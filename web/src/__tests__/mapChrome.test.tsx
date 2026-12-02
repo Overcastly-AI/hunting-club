@@ -7,7 +7,15 @@ import { globalCssFor } from '../theme/global';
 import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { BASEMAP_STORAGE_KEY, storedBasemap } from '../map/basemap';
 import { renderSignedIn } from '../testing/app';
-import { ADD_MENU, ground, usePointerEvents } from '../testing/mapPointer';
+import {
+  ADD_MENU,
+  ground,
+  openLineEditor,
+  translateOf,
+  usePointerEvents,
+} from '../testing/mapPointer';
+import { DRAW_PADDING } from '../map/ClubMap';
+import { PLACES_MENU_LABEL } from '../pages/MyClub';
 
 usePointerEvents();
 
@@ -52,7 +60,7 @@ describe('the top pill', () => {
     const pill = plan().querySelector('.map-pill')!;
     expect(pill.textContent).not.toContain('Oak Ridge Hunt Club');
     expect(pill.querySelector('.map-pill__next')!.textContent).toMatch(
-      /^(\d+ h )?\d+ min until sunset|^Overdue at \d|^Sunset \d/,
+      /^Sunset in (\d+h )?(\d+m)?$|^Overdue at \d|^Sunset \d/,
     );
     expect(pill.textContent).not.toMatch(/shooting|first light|last light/i);
     const toggle = within(pill as HTMLElement).getByRole('button', {
@@ -204,9 +212,35 @@ describe('the bottom sheet (phones and tablets)', () => {
     expect(chip.textContent).toBe(
       `${needs.textContent!.match(/\d+$/)![0]} ${needs.textContent!.endsWith(' 1') ? 'needs' : 'need'} you`,
     );
+    // Scrolled down the body (a banner or the editor above it): the chip brings Needs you to
+    // the body's top, with its heading focused, at half.
+    const body = sheet().querySelector('.map-sheet__body') as HTMLElement;
+    // jsdom lays nothing out, so the body's scroll is kept here.
+    let scrolled = 0;
+    Object.defineProperty(body, 'scrollTop', { get: () => scrolled, set: (v) => (scrolled = v) });
+    const placeAt = (el: Element, top: number) =>
+      Object.defineProperty(el, 'getBoundingClientRect', { value: () => ({ top }) as DOMRect });
+    placeAt(needs, 500);
+    placeAt(body, 380);
     fireEvent.click(chip);
     expect(detentOf()).toBe('half');
     expect(document.activeElement).toBe(needs);
+    expect(body.scrollTop).toBe(120);
+  });
+
+  it('keeps the map where it is when the sheet rises (no refit)', async () => {
+    phone();
+    await renderSignedIn();
+    await screen.findByRole('heading', { level: 2, name: /^Needs you/ });
+    const zoom = () => ground().getAttribute('data-zoom');
+    const at = zoom();
+    const more = () => within(sheet()).getByRole('button', { name: SHEET_TOGGLE.more });
+    fireEvent.click(more());
+    expect(detentOf()).toBe('half');
+    expect(zoom()).toBe(at);
+    fireEvent.click(more());
+    fireEvent.click(within(sheet()).getByRole('button', { name: SHEET_TOGGLE.less }));
+    expect(zoom()).toBe(at);
   });
 
   it('moves between peek, half and full; at full it covers the map with its own header', async () => {
@@ -219,12 +253,16 @@ describe('the bottom sheet (phones and tablets)', () => {
     expect(plan().classList.contains('plan--covered')).toBe(false);
     fireEvent.click(more);
     expect(detentOf()).toBe('full');
-    // The pill, the stack and the footer line hide; the sheet's header names the club.
+    // The pill, the stack and the footer line hide. Only the grabber and Show less head the
+    // sheet: the app bar already names the club, so the sheet never repeats it.
     expect(plan().classList.contains('plan--covered')).toBe(true);
     for (const piece of ['.map-pill', '.map-stack', '.plan__footer'])
       expect(plan().querySelector(piece)!.classList.contains('map-fade')).toBe(true);
-    const header = within(sheet().querySelector('.map-sheet__handle') as HTMLElement);
-    expect(header.getByRole('heading', { level: 2, name: 'Oak Ridge Hunt Club' })).toBeTruthy();
+    const handle = sheet().querySelector('.map-sheet__handle') as HTMLElement;
+    const header = within(handle);
+    expect(header.queryByRole('heading')).toBeNull();
+    expect(handle.textContent).toBe('');
+    expect(handle.querySelector('.map-sheet__grabber')).toBeTruthy();
     expect(header.queryByRole('button', { name: /needs? you$/ })).toBeNull();
     const less = within(sheet()).getByRole('button', { name: 'Show less' });
     fireEvent.keyDown(less, { key: 'ArrowDown' });
@@ -294,6 +332,25 @@ describe('the bottom sheet (phones and tablets)', () => {
       expect(detentOf()).toBe('half');
     },
   );
+
+  it('raised while placing a stand, opens at its top: the stand name and type first', async () => {
+    phone();
+    await renderSignedIn();
+    const body = sheet().querySelector('.map-sheet__body') as HTMLElement;
+    let scrolled = 0;
+    Object.defineProperty(body, 'scrollTop', { get: () => scrolled, set: (v) => (scrolled = v) });
+    fireEvent.click(await within(sheet()).findByRole('button', { name: ADD_MENU }));
+    fireEvent.click(screen.getByRole('button', { name: 'Add stand' }));
+    expect(detentOf()).toBe('peek');
+    // Scrolled down the panel earlier (the list under the editor's fields).
+    scrolled = 240;
+    fireEvent.click(within(sheet()).getByRole('button', { name: SHEET_TOGGLE.more }));
+    expect(detentOf()).toBe('half');
+    expect(scrolled).toBe(0);
+    const fields = sheet().querySelector('.map-sheet__body .draw__fields')!;
+    expect(within(fields as HTMLElement).getByText('Stand name')).toBeTruthy();
+    expect(within(fields as HTMLElement).getByText('Type')).toBeTruthy();
+  });
 
   it('rises when focus moves into it, so nothing focused is out of sight', async () => {
     phone();
@@ -365,6 +422,82 @@ describe('on a phone on its side (SHORT_MEDIA)', () => {
     }
   });
 
+  it('opens an editor with the property filling the open map beside the side sheet', async () => {
+    onItsSide();
+    try {
+      const map = { width: 734, height: 239 };
+      vi.spyOn(Element.prototype, 'getBoundingClientRect').mockReturnValue({
+        ...map,
+        left: 0,
+        top: 0,
+      } as DOMRect);
+      // jsdom has no layout: the map is its fallback size unless told (useElementSize).
+      await renderSignedIn();
+      await openLineEditor('Edit property line');
+      const points = [...document.querySelectorAll('.draw__corner')].map(translateOf);
+      const xs = points.map((p) => p[0]);
+      const ys = points.map((p) => p[1]);
+      // Beside the sheet's column, top to bottom of the map, touching the padding up and down.
+      const pad = DRAW_PADDING;
+      expect(Math.min(...xs)).toBeGreaterThanOrEqual(sideWidth + pad - 0.5);
+      expect(Math.max(...xs)).toBeLessThanOrEqual(map.width - pad + 0.5);
+      expect(Math.min(...ys)).toBeCloseTo(pad, 0);
+      expect(Math.max(...ys)).toBeCloseTo(map.height - pad, 0);
+      // No two corners' dots touch.
+      for (const [i, a] of points.entries())
+        for (const b of points.slice(i + 1))
+          expect(Math.hypot(a[0] - b[0], a[1] - b[1])).toBeGreaterThan(2 * 12);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it('fits a saved area itself into the open map when its editor opens, never a speck', async () => {
+    onItsSide();
+    try {
+      const map = { width: 814, height: 276 };
+      vi.spyOn(Element.prototype, 'getBoundingClientRect').mockReturnValue({
+        ...map,
+        left: 0,
+        top: 0,
+      } as DOMRect);
+      await renderSignedIn();
+      fireEvent.click(within(sheet()).getByRole('button', { name: SHEET_TOGGLE.more }));
+      fireEvent.click(await screen.findByRole('button', { name: 'Edit North 40' }));
+      const points = [...document.querySelectorAll('.draw__corner')].map(translateOf);
+      const ys = points.map((p) => p[1]);
+      const xs = points.map((p) => p[0]);
+      // The area fills the open map's height beside the sheet, corners well apart.
+      expect(Math.max(...ys) - Math.min(...ys)).toBeGreaterThan(map.height - 2 * DRAW_PADDING - 2);
+      expect(Math.min(...xs)).toBeGreaterThanOrEqual(sideWidth + DRAW_PADDING - 0.5);
+      for (const [i, a] of points.entries())
+        for (const b of points.slice(i + 1))
+          expect(Math.hypot(a[0] - b[0], a[1] - b[1])).toBeGreaterThanOrEqual(sizes.minTapTarget);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it('opens with the property filling most of the open map beside the sheet', async () => {
+    onItsSide();
+    try {
+      const map = { width: 734, height: 239 };
+      vi.spyOn(Element.prototype, 'getBoundingClientRect').mockReturnValue({
+        ...map,
+        left: 0,
+        top: 0,
+      } as DOMRect);
+      await renderSignedIn();
+      await screen.findByRole('heading', { level: 2, name: /^Needs you/ });
+      const d = ground().querySelector('.plan__line')!.getAttribute('d')!;
+      const ys = [...d.matchAll(/[ML][\d.-]+ ([\d.-]+)/g)].map((m) => Number(m[1]));
+      // Two thirds of the map's height and more (it was 72 px tall in a 239 px map).
+      expect(Math.max(...ys) - Math.min(...ys)).toBeGreaterThan((map.height * 2) / 3);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
   it('styles the short peek and the short tab bar from the shared constants, keeping 48 px targets', () => {
     const css = globalCssFor('/font.woff2');
     // Every rule inside a SHORT_MEDIA block, up to the next media rule.
@@ -388,38 +521,62 @@ describe('on a phone on its side (SHORT_MEDIA)', () => {
 });
 
 describe('on a desktop', () => {
-  it('keeps the side panel with the conditions in it, and the pill is plain text with the next time', async () => {
+  it('keeps the conditions in the side panel, always shown, and has no pill over the map', async () => {
     desktop();
     await renderSignedIn();
     const panel = within(screen.getByRole('complementary', { name: 'Club panel' }));
     expect(panel.getByRole('heading', { level: 2, name: 'Today' })).toBeTruthy();
     expect(panel.getByRole('list', { name: 'Conditions today' })).toBeTruthy();
     expect(screen.queryByRole('region', { name: 'Club panel' })).toBeNull();
-    // Nothing on the pill is a button: it announces no action it does not have.
-    const pill = plan().querySelector('.map-pill')!;
-    expect(pill.tagName).toBe('P');
-    expect(pill.classList.contains('map-pill--static')).toBe(true);
-    expect(pill.querySelector('button, [role], [tabindex]')).toBeNull();
-    expect(pill.textContent).not.toContain('Oak Ridge Hunt Club');
+    expect(plan().querySelector('.map-pill')).toBeNull();
     expect(screen.queryByRole('button', { name: /^Today at the property/ })).toBeNull();
+    // Editing still puts Done and Cancel in the pill.
+    fireEvent.click(await panel.findByRole('button', { name: ADD_MENU }));
+    fireEvent.click(screen.getByRole('button', { name: 'Add stand' }));
+    expect(plan().querySelector('.map-pill--edit')).toBeTruthy();
+  });
+
+  it('keeps each explainer to one line: Out now with its link, the overdue alert with details', async () => {
+    desktop();
+    await renderSignedIn();
+    const outNow = (await screen.findByRole('heading', { level: 2, name: 'Out now' })).closest(
+      'section',
+    )!;
+    const line = outNow.querySelector('p')!;
+    expect(line.classList.contains('side-section__one-line')).toBe(true);
+    expect(within(line).getByRole('link', { name: 'Get the app' })).toBeTruthy();
+    const overdue = screen.getByText(/^Overdue alert at sunset \+ \d+ min\.$/);
+    expect(overdue.classList.contains('side-section__one-line')).toBe(true);
+    const css = globalCssFor('/font.woff2');
+    expect(css).toMatch(
+      /\.side-section__one-line \{[^}]*white-space: nowrap[^}]*text-overflow: ellipsis/,
+    );
   });
 });
 
 describe('the panel (and the sheet body)', () => {
-  it('heads Stands and areas with one row: the title, Edit property line and one "+" menu', async () => {
+  it('heads Stands and areas with one row: the title and one "+" menu, the property line in it', async () => {
     desktop();
     await renderSignedIn();
     const title = await screen.findByRole('heading', { level: 2, name: 'Stands and areas' });
     const head = within(title.parentElement!);
     expect(
       head.getAllByRole('button').map((b) => b.getAttribute('aria-label') ?? b.textContent),
-    ).toEqual(['Edit property line', ADD_MENU]);
+    ).toEqual([ADD_MENU]);
+    // "+ Add": its word shows, and starts its name.
+    expect(head.getByRole('button', { name: ADD_MENU }).textContent).toBe(PLACES_MENU_LABEL);
+    expect(ADD_MENU.startsWith(PLACES_MENU_LABEL)).toBe(true);
     fireEvent.click(head.getByRole('button', { name: ADD_MENU }));
-    const menu = within(screen.getByRole('group', { name: 'Add to the map' }));
+    const menu = within(screen.getByRole('group', { name: ADD_MENU }));
     expect(menu.getAllByRole('button').map((b) => b.textContent)).toEqual([
       'Add stand',
       'Add area',
+      'Edit property line',
     ]);
+    // The club summary keeps Members, never the stand and area counts again.
+    const summary = within(screen.getByRole('list', { name: 'Club summary' }));
+    expect(summary.queryByText(/^(Stands|Areas)$/)).toBeNull();
+    expect(summary.getByText('Members')).toBeTruthy();
     // A row per stand and area: its icon, its name and a chevron.
     const rows = within(screen.getByRole('list', { name: 'Stands and areas' })).getAllByRole(
       'button',

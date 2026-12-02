@@ -9,7 +9,7 @@ import {
   STAND_TYPE_LABELS,
   propertyLinePolygon,
 } from '@huntclub/shared';
-import { sheetLayout, type SheetDetent } from '@huntclub/design';
+import { mapChrome, sheetLayout, type SheetDetent } from '@huntclub/design';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react-native';
 
 import { groundPoint } from '../../../map/geo';
@@ -277,6 +277,19 @@ describe('stands', () => {
       }),
     );
     expect(await screen.findByLabelText(editCopy.standMarker('Creek Ladder'))).toBeTruthy();
+  });
+});
+
+describe('the open map (openMapInsets, as on the web)', () => {
+  it('on a phone on its side puts the cross beside the side sheet, under the pill', () => {
+    const map = { width: 734, height: 300 };
+    const side = sheetLayout(map, 'peek', 'app', true);
+    const { x, y } = openMapCross(map, side, { top: 0, left: 0 });
+    expect(x).toBeGreaterThan(side.rect.width);
+    expect(y).toBeGreaterThan(mapChrome.inset + mapChrome.pill.height);
+    // Upright, above the sheet at its peek and its footer row.
+    const upright = sheetLayout(SIZE, 'peek', 'app', false);
+    expect(openMapCross(SIZE, upright, { top: 0, left: 0 }).y).toBeLessThan(upright.rect.y);
   });
 });
 

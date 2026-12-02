@@ -1,9 +1,9 @@
 // The map's one top pill (docs/DESIGN.md "Map chrome" 2), 48 px tall and about 200 wide: on the
-// web only the next time ("2 h 14 min until sunset", or when the overdue alert goes out), since
-// the app bar or the sidebar already names the club. Where the conditions are not beside the
-// map (phones, tablets), the pill is a button whose tap drops a card with them; on a desktop
-// they are in the panel, so the pill is plain text. While editing it becomes one line naming
-// what is being edited, with Done and Cancel (EditPill).
+// web only the next time (nextTimeReadout: "Sunset in 2h 14m", "Sunset 4:34 PM" or when the
+// overdue alert goes out), since the app bar or the sidebar already names the club. It shows on
+// phones and tablets only, where the conditions are not beside the map: a button whose tap drops
+// a card with them (a desktop has them in its panel, and no pill). While editing it becomes one
+// line naming what is being edited, with Done and Cancel (EditPill), on every width.
 import { ICON_SIZE } from '@huntclub/design';
 import { EDIT_PILL, type Wording } from '@huntclub/shared';
 import { ChevronDown, X, type LucideIcon } from 'lucide-react';
@@ -20,8 +20,8 @@ export function MapPill(props: {
   next: Wording;
   /** The next time's icon: sunset, or the overdue alarm. */
   icon: LucideIcon;
-  /** The card a tap drops (null: no card and no button, the conditions are beside the map). */
-  card: ReactNode | null;
+  /** The card a tap drops: the conditions. */
+  card: ReactNode;
 }) {
   const [open, setOpen] = useState(false);
   const root = useRef<HTMLDivElement>(null);
@@ -36,8 +36,6 @@ export function MapPill(props: {
       </span>
     </>
   );
-  if (props.card === null)
-    return <p className="map-pill map-pill--static map-pill__face map-fade">{time}</p>;
   return (
     <div
       ref={root}

@@ -77,8 +77,12 @@ describe('web theme from @huntclub/design', () => {
     expect(globalCss()).toContain('font-display: swap');
   });
 
-  it('never uses all-caps or letter-spaced labels', () => {
-    expect(globalCss()).not.toMatch(/text-transform:\s*uppercase|letter-spacing/);
+  it('never uses all-caps or letter-spaced labels (only an area name on the map is spaced)', () => {
+    const css = globalCss().replace(/\/\*[\s\S]*?\*\//g, '');
+    expect(css).not.toMatch(/text-transform:\s*uppercase/);
+    // The one exception (UI Director, 2026-11-29): an area's mixed-case name over the ground.
+    const spaced = css.match(/[^{}]*\{[^}]*letter-spacing[^}]*\}/g) ?? [];
+    expect(spaced.map((rule) => rule.split('{')[0]!.trim())).toEqual(['.plan__area-label']);
   });
 
   it('only pairs text and backgrounds at 4.5:1 or better', () => {

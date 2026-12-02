@@ -36,10 +36,11 @@ export const mapChrome = {
   inset: 12,
   /**
    * The one top pill. In the app: mesh dot, club name, the next time (up to `maxWidth`). On the
-   * web, whose app bar or sidebar already names the club: the next time only, `width` wide.
-   * A tap drops the conditions card where they are not beside the map.
+   * web, whose app bar or sidebar already names the club: the next time only, `width` wide, and
+   * only where the conditions are not beside the map (phones and tablets): a tap drops the
+   * conditions card, the map's width less the insets (at most `cardWidth`), so no cell wraps.
    */
-  pill: { height: sizes.minTapTarget, maxWidth: 300, width: 200 },
+  pill: { height: sizes.minTapTarget, maxWidth: 300, width: 200, cardWidth: 480 },
   /** The right-edge icon stack: Layers, (desktop) split zoom, Find me. */
   stack: {
     button: sizes.minTapTarget,
@@ -76,11 +77,12 @@ export const mapChrome = {
      * On a short window (a phone on its side) the sheet is a side sheet: docked to the map's
      * bottom left, `width` px wide (never wider than the map), with the map open beside it. A
      * full-width peek would take a fifth of so short a map; this one takes under a tenth. It
-     * rises from its peek to half the map and, at full, to the map's whole height (`full`, a
-     * share of the map), where it stands beside the map, never over it: the chrome stays, and
-     * the pill moves beside it (`sheetLayout`).
+     * rises from its peek to `half` of the map (three quarters: half of so short a map showed
+     * only two rows) and, at full, to the map's whole height (`full`, a share of the map), where
+     * it stands beside the map, never over it: the chrome stays, and the pill moves beside it
+     * (`sheetLayout`).
      */
-    side: { width: 360, full: 1 },
+    side: { width: 360, half: 0.75, full: 1 },
   },
   /**
    * The single footer line: scale bar and attribution, bottom left, above the peek. It moves
@@ -131,11 +133,12 @@ export const mapChrome = {
       haloColor: ThemeColorToken;
     },
     /**
-     * An area's name: drawn like a stand's label, centred `drop` px inside the area's north edge.
-     * Where it would sit on a stand it gives way (`placeAreaLabels`): it moves up or down by at
-     * most `maxShift` px, else it hides, so a tap there always lands on the stand.
+     * An area's name: drawn like a stand's label (13 px semibold on the 2 px halo), letter-spaced
+     * `letterSpacing` em so it reads as a place over the ground, and centred `drop` px inside the
+     * area's north edge. Where it would sit on a stand it gives way (`placeAreaLabels`): it moves
+     * up or down by at most `maxShift` px, else it hides, so a tap there always lands on the stand.
      */
-    area: { drop: 20, maxShift: sizes.minTapTarget },
+    area: { drop: 20, maxShift: sizes.minTapTarget, letterSpacing: 0.06 },
   },
   /**
    * Drawing on the map (the property line, an area; "Map chrome" 7), the web and the app alike:
@@ -323,11 +326,20 @@ export const LABEL_HEIGHT = Math.min(
 /** From a stand marker's centre to its label's near edge: half the marker, then the gap. */
 export const LABEL_FROM_CENTRE = mapChrome.labels.marker / 2 + mapChrome.labels.gap;
 
-/** A map label's text as drawn (cut to fit `labels.maxWidth`) and its width with the halo. */
-export function mapLabelText(name: string): { text: string; width: number } {
+/** An area name's letter spacing, px (`labels.area.letterSpacing` em of the label's size). */
+export const AREA_LABEL_SPACING = mapChrome.labels.area.letterSpacing * mapChrome.labels.text.size;
+
+/**
+ * A map label's text as drawn (cut to fit `labels.maxWidth`) and its width with the halo, with
+ * `spacing` px between letters (an area's name: `AREA_LABEL_SPACING`).
+ */
+export function mapLabelText(name: string, spacing = 0): { text: string; width: number } {
   const { maxWidth, text: spec } = mapChrome.labels;
-  const text = fitText(name, maxWidth - 2 * spec.halo, spec.size, fontWidth.normal);
-  const width = Math.min(maxWidth, 2 * spec.halo + textWidth(text, spec.size, fontWidth.normal));
+  const wide = (s: string) => textWidth(s, spec.size, fontWidth.normal) + s.length * spacing;
+  // Spacing widens each letter by the same share of an average letter.
+  const share = 1 + spacing / textWidth('m', spec.size, fontWidth.normal);
+  const text = fitText(name, (maxWidth - 2 * spec.halo) / share, spec.size, fontWidth.normal);
+  const width = Math.min(maxWidth, 2 * spec.halo + wide(text));
   return { text, width };
 }
 
@@ -420,7 +432,7 @@ export function standLabelCandidate(
 
 /** An area's name: its text as drawn and its rect, centred `area.drop` px below (`x`, `y`). */
 export function areaLabelBox(name: string, x: number, y: number): { text: string; rect: Rect } {
-  const { text, width } = mapLabelText(name);
+  const { text, width } = mapLabelText(name, AREA_LABEL_SPACING);
   const cy = y + mapChrome.labels.area.drop;
   return {
     text,
@@ -555,10 +567,11 @@ export function sheetDetentHeights(
 ): Record<SheetDetent, number> {
   const { detents, side } = mapChrome.sheet;
   const peek = sheetPeek(surface, short);
+  const half = short ? side.half : detents.half;
   const full = short ? side.full : detents.full;
   return {
     peek,
-    half: Math.max(peek, Math.round(mapHeight * detents.half)),
+    half: Math.max(peek, Math.round(mapHeight * half)),
     full: Math.max(peek, Math.round(mapHeight * full)),
   };
 }
@@ -578,7 +591,9 @@ export interface SheetLayout {
   /**
    * What the map keeps clear for it when it fits the plan and puts the cross, px, beyond the
    * footer line's row (which a bottom sheet lifts, so the map keeps clear above it already): a
-   * side sheet at its peek takes the `bottom`, a taller one the `left`.
+   * side sheet keeps its column on the `left` at every detent, so the open map is beside it, the
+   * map's whole height (a short window's peek row under the plan would leave it a sliver), and
+   * raising it never moves the plan.
    */
   room: { left: number; bottom: number };
   /** The footer line rides `lift` px up (over a bottom sheet) or `shift` px right (beside a side sheet). */
@@ -613,15 +628,59 @@ export function sheetLayout(
       footer: { lift: height, shift: 0 },
       pillShift: 0,
     };
-  const tall = height > sheetPeek(surface, true);
   const reachesPill = rect.y < 2 * mapChrome.inset + mapChrome.pill.height;
   return {
     rect,
     side: true,
     covers: false,
-    room: tall ? { left: width, bottom: 0 } : { left: 0, bottom: height },
+    room: { left: width, bottom: 0 },
     footer: { lift: 0, shift: width },
     pillShift: reachesPill ? width : 0,
+  };
+}
+
+/**
+ * What an editor keeps between the property and the open map's edges, px: half a corner's 48 px
+ * target and the chrome's inset, so every corner can be tapped and the property is as large as
+ * it can be (`openMapInsets`' `pad` while editing).
+ */
+export const EDIT_PADDING = sizes.minTapTarget / 2 + mapChrome.inset;
+
+/** Room kept clear along each edge of a map, px. */
+export interface MapInsets {
+  top: number;
+  right: number;
+  bottom: number;
+  left: number;
+}
+
+/**
+ * The open map (docs/DESIGN.md "Map chrome" 7): what a map keeps clear when it fits the property
+ * or puts the cross, the one rule for the app and the web. `top` is the pill's bottom (0 with no
+ * pill), and `pad` is kept from the map's edges and from every piece of chrome: for an editor,
+ * half a corner's 48 px target and the inset (so no corner handle sits under the chrome or off
+ * the map); at rest, more ground. `sheetGap` (default `pad`) is kept beside a sheet. A bottom
+ * sheet bounds it below, with the footer line's row over the sheet (`layout.footer.lift`); a
+ * side sheet keeps its column on the left (`layout.room`), so the open map is beside it, the
+ * map's whole height: a pill no wider than the column (`pillWidth`, by default the pill's
+ * `maxWidth`) sits over the column too, until a sheet that reaches it moves it beside
+ * (`layout.pillShift`); a wider pill (the app editor's, the map's width) keeps the top clear.
+ * With no sheet (a desktop panel beside the map), only the footer line's row.
+ */
+export function openMapInsets(
+  layout: SheetLayout | null,
+  chrome: { top: number; pad: number; sheetGap?: number; pillWidth?: number },
+): MapInsets {
+  const { pad, sheetGap = pad, pillWidth = mapChrome.pill.maxWidth } = chrome;
+  const room = layout?.room ?? { left: 0, bottom: 0 };
+  const footer = (layout?.footer.lift ?? 0) + mapChrome.footer.height + mapChrome.inset;
+  const pillOverColumn =
+    layout?.side && !layout.pillShift && mapChrome.inset + pillWidth <= layout.rect.width;
+  return {
+    top: (pillOverColumn ? 0 : chrome.top) + pad,
+    right: pad,
+    bottom: Math.max(room.bottom ? room.bottom + sheetGap : pad, footer),
+    left: room.left ? room.left + sheetGap : pad,
   };
 }
 

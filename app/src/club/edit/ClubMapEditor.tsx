@@ -1,7 +1,10 @@
 import {
+  EDIT_PADDING,
   isShortWindow,
   mapChrome,
+  openMapInsets,
   sheetLayout,
+  type MapInsets,
   type SheetDetent,
   type SheetLayout,
 } from '@huntclub/design';
@@ -78,8 +81,8 @@ import type { MapFrame } from './useMapDrag';
 /** What the admin is changing: the property line, or one stand (new or saved). */
 type Edit = { kind: 'line'; draw: DrawState } | { kind: 'stand'; draft: StandDraft };
 
-/** Ground kept around the property inside the open map when the editor opens on it. */
-const FIT = mapChrome.inset * 2;
+/** The editor's pill's bottom, from the map's top. */
+const PILL_BOTTOM = mapChrome.inset + mapChrome.pill.height;
 
 const TYPE_OPTIONS = STAND_TYPES.map((type) => STAND_TYPE_LABELS[type]);
 const typeOf = (label: string) =>
@@ -157,6 +160,16 @@ export function ClubMapEditor({
     height: Math.max(0, size.height - mapTop - insets.bottom),
   };
   const sheet = sheetLayout(sheetMap, detent, 'app', short);
+  // The open map (openMapInsets, the web's rule): under the pill (the map's width here), clear
+  // of the sheet, in the safe area; the editor fits the property into it, the cross at its middle.
+  const open = (pad: number) =>
+    openMapInsets(sheet, { top: PILL_BOTTOM, pad, pillWidth: Infinity });
+  const onScreen = (o: MapInsets) => ({
+    top: mapTop + o.top,
+    right: insets.right + o.right,
+    bottom: insets.bottom + o.bottom,
+    left: insets.left + o.left,
+  });
   const cross = openMapCross(sheetMap, sheet, { top: mapTop, left: insets.left });
   const atCross = frame ? groundPoint(cross, frame.view, frame.size) : null;
 
@@ -279,13 +292,7 @@ export function ClubMapEditor({
           onPress={onMapPress}
         >
           <Camera
-            initialViewState={openingView(plan, clubPack?.bounds, {
-              top: mapTop + mapChrome.pill.height + 2 * mapChrome.inset,
-              bottom:
-                insets.bottom + sheet.room.bottom + (sheet.side ? 0 : sheet.rect.height) + FIT,
-              left: insets.left + sheet.room.left + FIT,
-              right: insets.right + FIT,
-            })}
+            initialViewState={openingView(plan, clubPack?.bounds, onScreen(open(EDIT_PADDING)))}
           />
           {plan.boundary && edit?.kind !== 'line' ? (
             <PropertyLineLayer id="club-line" shape={plan.boundary} onLight={onLight} />
@@ -383,10 +390,11 @@ export function openMapCross(
   sheet: SheetLayout,
   at: { top: number; left: number },
 ): { x: number; y: number } {
-  const top = at.top + mapChrome.inset + mapChrome.pill.height;
-  const bottom = at.top + map.height - (sheet.side ? sheet.room.bottom : sheet.rect.height);
-  const left = at.left + sheet.room.left;
-  return { x: (left + at.left + map.width) / 2, y: (top + bottom) / 2 };
+  const open = openMapInsets(sheet, { top: PILL_BOTTOM, pad: 0, pillWidth: Infinity });
+  return {
+    x: at.left + (open.left + map.width - open.right) / 2,
+    y: at.top + (open.top + map.height - open.bottom) / 2,
+  };
 }
 
 /** What a mode puts in the sheet: its one line, the draw bar (the peek) and its fields. */

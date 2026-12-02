@@ -2,6 +2,7 @@ import { overdueAt } from '@huntclub/core';
 import {
   chromePinned,
   mapChrome,
+  openMapInsets,
   radii,
   sizes,
   sheetLayout,
@@ -47,7 +48,7 @@ import {
   type Subscription,
 } from '@huntclub/shared';
 import { DOWNLOAD_PATH } from '@huntclub/shared/app';
-import { AlarmClock, ChevronRight, CircleCheck, Plus, Sunset } from 'lucide-react';
+import { AlarmClock, ChevronRight, CircleCheck, Info, Plus, Sunset } from 'lucide-react';
 import { useRef, useState, type FormEvent, type ReactNode, type Ref } from 'react';
 import type { ClubApi } from '../api/types';
 import { ConditionsStrip, Spoken } from '../components/ConditionsStrip';
@@ -64,7 +65,7 @@ import { AreaFields, checkAreaName } from '../map/AreaFields';
 import { ClubMap, DRAW_PADDING, FIT_PADDING, PropertyLine, type MapFrame } from '../map/ClubMap';
 import { EditSlotsContext, type EditSlots } from '../map/editSlots';
 import { MapPill } from '../map/MapPill';
-import { MapSheet } from '../map/MapSheet';
+import { MapSheet, type SheetReveal } from '../map/MapSheet';
 import { boundsCentre, planBounds } from '../map/plan';
 import { DrawControls, DrawLayer } from '../map/PropertyLineEditor';
 import { StandFields, StandMarkerLayer } from '../map/StandEditor';
@@ -171,9 +172,21 @@ const PILL_BOTTOM = mapChrome.inset + mapChrome.pill.height;
  * and a link to get the app.
  */
 export const OUT_NOW_EMPTY = {
-  line: 'Live positions show only in the app.',
+  line: 'Live in the app only.',
   link: 'Get the app',
 } as const;
+
+/** The overdue alert in one line, and (behind its details button) the whole rule. */
+export const overdueLine = (graceMinutes: number) => ({
+  line: `Overdue alert at sunset + ${graceMinutes} min.`,
+  details: `The overdue alert goes to the club if anyone is still checked in at sunset plus ${pluralize(graceMinutes, 'minute')}.`,
+  label: 'About the overdue alert',
+});
+
+/** The "+" menu beside Stands and areas: add a stand or an area, or draw the property line. */
+export const PLACES_MENU = 'Add or edit on the map';
+/** Its visible word, beside the "+" (the start of its name, so voice control finds it). */
+export const PLACES_MENU_LABEL = 'Add';
 
 /** The map with nothing on it yet, for a member (an admin is offered the draw tool instead). */
 export const MAP_EMPTY = {
@@ -243,6 +256,10 @@ function ClubView(props: { api: ClubApi; club: Club; created: boolean }) {
   const [edit, setEdit] = useState<Edit | null>(null);
   const todo = details.status === 'ready' ? needsYou({ club, ...details.value, now }) : null;
   const needsHeading = useRef<HTMLHeadingElement>(null);
+  // Where the sheet's body scrolls to when it rises (MapSheet): Needs you, or an editor's top.
+  const [reveal, setReveal] = useState<SheetReveal | null>(null);
+  const revealed = (to: SheetReveal['to']) =>
+    setReveal((r: SheetReveal | null) => ({ key: (r?.key ?? 0) + 1, to }));
   // Where an editor puts its pill, draw bar and fields (map/editSlots.tsx).
   const [pillSlot, setPillSlot] = useState<HTMLElement | null>(null);
   const [barSlot, setBarSlot] = useState<HTMLElement | null>(null);
@@ -251,15 +268,23 @@ function ClubView(props: { api: ClubApi; club: Club; created: boolean }) {
     pill: pillSlot,
     bar: barSlot,
     body: bodySlot,
-    reveal: () => setDetent((d) => (d === 'peek' ? 'half' : d)),
+    reveal: () => raise('half'),
   };
-  // Where the sheet sits (sheetLayout): the plan's fit and the cross keep clear of it. The footer
-  // line rides a bottom sheet (the map keeps its row clear above it); beside a side sheet it sits
-  // on the map's bottom, and the map keeps the side sheet's peek clear along its bottom, or a
-  // taller side sheet along its left.
+  /**
+   * Moves the sheet to `next`. An editor's fields open scrolled to their top when the sheet rises
+   * from its peek (the stand's name and type first), however the panel was scrolled before.
+   */
+  const raise = (next: SheetDetent) => {
+    if (edit && detent === 'peek' && next !== 'peek') revealed(null);
+    setDetent(next);
+  };
+  // Where the sheet sits (sheetLayout): the plan's fit and the cross keep clear of it
+  // (openMapInsets). The footer line rides a bottom sheet (the map keeps its row clear above it);
+  // beside a side sheet it sits on the map's bottom, and the map keeps the sheet's column clear.
   const sheet = wide ? null : sheetLayout(sectionSize, detent, 'web', short);
   const footer = sheet?.footer.lift ?? 0;
-  const room = sheet?.room ?? { left: 0, bottom: 0 };
+  // The pill's bottom: a desktop has no pill at rest (the panel holds the conditions).
+  const pillBottom = wide && !edit ? 0 : PILL_BOTTOM;
   // At full a bottom sheet covers the map: only peek and half show the map's chrome.
   const covered = sheet?.covers ?? false;
   const begin = (next: Edit) => {
@@ -305,7 +330,13 @@ function ClubView(props: { api: ClubApi; club: Club; created: boolean }) {
     edit?.kind === 'stand' ? edit.stand?.id : edit?.kind === 'area' ? edit.area?.id : undefined;
   // Each editor opens with the property filling the open map (else everything drawn; with
   // nothing drawn yet, the map stays where the admin found the property).
-  const fitBounds = club.boundary ? polygonBounds(club.boundary) : bounds;
+  // A saved area's editor fits the area itself, so its corners spread over the open map.
+  const fitBounds =
+    edit?.kind === 'area' && edit.area
+      ? polygonBounds(edit.area.boundary)
+      : club.boundary
+        ? polygonBounds(club.boundary)
+        : bounds;
   const fit =
     edit && fitBounds ? { key: `${edit.kind}:${focusKey ?? 'new'}`, bounds: fitBounds } : null;
   const shownStands =
@@ -416,8 +447,9 @@ function ClubView(props: { api: ClubApi; club: Club; created: boolean }) {
           type="button"
           className="clubview__chip text-readout-inline"
           onClick={() => {
+            // Half, scrolled so Needs you is at the top, its heading focused.
             setDetent('half');
-            needsHeading.current?.focus();
+            revealed(() => needsHeading.current);
           }}
         >
           {needsYouChip(todo.length)}
@@ -485,12 +517,7 @@ function ClubView(props: { api: ClubApi; club: Club; created: boolean }) {
             />
             <MapKey />
             <OutNow />
-            {overdue === undefined ? null : (
-              <p className="clubview__overdue">
-                The overdue alert goes to the club if anyone is still checked in at sunset plus{' '}
-                {pluralize(club.overdueGraceMinutes, 'minute')}.
-              </p>
-            )}
+            {overdue === undefined ? null : <OverdueLine graceMinutes={club.overdueGraceMinutes} />}
             <ClubSummary details={value} />
           </>
         )}
@@ -517,20 +544,14 @@ function ClubView(props: { api: ClubApi; club: Club; created: boolean }) {
           interactive
           editing={edit !== null}
           pinned={chromePinned({ now, overdueAt: overdue })}
-          insets={
-            edit
-              ? {
-                  top: PILL_BOTTOM + DRAW_PADDING,
-                  right: DRAW_PADDING,
-                  bottom: room.bottom + DRAW_PADDING,
-                  left: room.left + DRAW_PADDING,
-                }
-              : {
-                  top: PILL_BOTTOM + FIT_PADDING,
-                  ...(room.left ? { left: room.left + mapChrome.inset } : {}),
-                  ...(room.bottom ? { bottom: room.bottom + mapChrome.inset } : {}),
-                }
-          }
+          // Editors fit the property into the open map as closely as a corner's target allows.
+          insets={openMapInsets(sheet, {
+            top: pillBottom,
+            // At rest a phone on its side keeps the editors' closer padding: its map is short.
+            ...(edit
+              ? { pad: DRAW_PADDING }
+              : { pad: short ? DRAW_PADDING : FIT_PADDING, sheetGap: mapChrome.inset }),
+          })}
           footer={footer}
           covered={covered}
           fit={fit}
@@ -562,13 +583,13 @@ function ClubView(props: { api: ClubApi; club: Club; created: boolean }) {
           </h1>
           {edit ? (
             <div ref={setPillSlot} className="clubview__pill" />
-          ) : (
+          ) : wide ? null : (
             <MapPill
               next={nextTimeReadout(sun, overdue, now)}
               icon={
                 sun.untilSunset || overdue === undefined || overdue <= now ? Sunset : AlarmClock
               }
-              card={wide ? null : conditions}
+              card={conditions}
             />
           )}
         </ClubMap>
@@ -581,11 +602,13 @@ function ClubView(props: { api: ClubApi; club: Club; created: boolean }) {
           <MapSheet
             label="Club panel"
             detent={detent}
-            onDetent={setDetent}
+            onDetent={raise}
             mapWidth={sectionSize.width}
             mapHeight={sectionSize.height}
             summary={edit ? bar : peek}
-            title={edit ? null : <h2 className="map-sheet__title">{club.name}</h2>}
+            // At full only the grabber heads it: the app bar already names the club.
+            fullSummary={edit !== null}
+            reveal={reveal}
           >
             {panel}
           </MapSheet>
@@ -613,10 +636,10 @@ interface PlacesAdmin {
 }
 
 /**
- * Stands and areas: one header row (the title, then for an admin the property line as a quiet
- * text action and one "+" menu with Add stand and Add area), what the club holds, then a row
- * per stand and area (its icon, name and a chevron). A stand opens its details; an area opens
- * in the area editor for an admin.
+ * Stands and areas: one header row (the title, then for an admin one "+" menu: Add stand, Add
+ * area and Draw or Edit property line), what the club holds, then a row per stand and area (its
+ * icon, name and a chevron). A stand opens its details; an area opens in the area editor for an
+ * admin.
  */
 function Places(props: {
   facts: string;
@@ -635,42 +658,40 @@ function Places(props: {
           Stands and areas
         </h2>
         {admin && !props.editing ? (
-          <>
-            <button type="button" className="side-section__quiet" onClick={admin.onLine}>
-              {admin.lineLabel}
-            </button>
-            <Popover
-              label="Add to the map"
-              tooltip="Add a stand or area"
-              trigger={<Plus size={sizes.icon} aria-hidden />}
-              placement="bottom-end"
-              triggerClassName="side-section__add"
-              panelClassName="add-menu"
-            >
-              {(close) => (
-                <>
-                  <Button
-                    size="sm"
-                    onClick={() => {
-                      close();
-                      admin.onAddStand();
-                    }}
-                  >
-                    Add stand
-                  </Button>
-                  <Button
-                    size="sm"
-                    onClick={() => {
-                      close();
-                      admin.onAddArea();
-                    }}
-                  >
-                    Add area
-                  </Button>
-                </>
-              )}
-            </Popover>
-          </>
+          <Popover
+            label={PLACES_MENU}
+            tooltip={PLACES_MENU}
+            trigger={
+              <>
+                <Plus size={sizes.icon} aria-hidden />
+                {PLACES_MENU_LABEL}
+              </>
+            }
+            placement="bottom-end"
+            triggerClassName="side-section__add"
+            panelClassName="add-menu"
+          >
+            {(close) =>
+              (
+                [
+                  ['Add stand', admin.onAddStand],
+                  ['Add area', admin.onAddArea],
+                  [admin.lineLabel, admin.onLine],
+                ] as const
+              ).map(([label, act]) => (
+                <Button
+                  key={label}
+                  size="sm"
+                  onClick={() => {
+                    close();
+                    act();
+                  }}
+                >
+                  {label}
+                </Button>
+              ))
+            }
+          </Popover>
         ) : null}
       </div>
       {props.facts ? <p className="clubview__facts">{props.facts}</p> : null}
@@ -817,10 +838,30 @@ function OutNow() {
       <h2 id="out-now" className="side-section__title">
         Out now
       </h2>
-      <p className="side-section__note">
+      <p className="side-section__note side-section__one-line">
         {OUT_NOW_EMPTY.line} <a href={DOWNLOAD_PATH}>{OUT_NOW_EMPTY.link}</a>
       </p>
     </section>
+  );
+}
+
+/** When the overdue alert goes out, in one line; its details button gives the whole rule. */
+function OverdueLine(props: { graceMinutes: number }) {
+  const words = overdueLine(props.graceMinutes);
+  return (
+    <div className="clubview__overdue">
+      <p className="side-section__note side-section__one-line">{words.line}</p>
+      <Popover
+        label={words.label}
+        tooltip={words.label}
+        trigger={<Info size={sizes.icon} aria-hidden />}
+        placement="bottom-end"
+        triggerClassName="clubview__details"
+        panelClassName="clubview__details-panel"
+      >
+        {() => <p className="side-section__note">{words.details}</p>}
+      </Popover>
+    </div>
   );
 }
 
@@ -883,17 +924,14 @@ function NeedsYou(props: {
   );
 }
 
-/** Members, stands, areas and subscription at a glance, each linking to its page. */
+/**
+ * Members and the subscription at a glance, each linking to its page (the stand and area counts
+ * are Stands and areas' own line).
+ */
 function ClubSummary({ details }: { details: ClubDetails }) {
   const rows: { href: string; label: string; value: string }[] = [
     ...(details.members
       ? [{ href: pageHref('roster'), label: 'Members', value: String(details.members.length) }]
-      : []),
-    ...(details.stands
-      ? [{ href: pageHref('stands'), label: 'Stands', value: String(details.stands.length) }]
-      : []),
-    ...(details.areas
-      ? [{ href: pageHref('stands'), label: 'Areas', value: String(details.areas.length) }]
       : []),
     ...(details.subscription !== undefined
       ? [

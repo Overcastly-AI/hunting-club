@@ -10,6 +10,7 @@ import {
   nextTimeReadout,
   OVERDUE_ALERT_LABEL,
   sunReadout,
+  SUNSET_COUNTDOWN_MS,
   temperatureReadout,
   untilSunset,
   windReadout,
@@ -82,28 +83,27 @@ describe('temperatureReadout', () => {
 
 describe('untilSunset', () => {
   const sunset = SUNSET.getTime();
+  const left = 2 * HOUR_MS + 14 * MINUTE_MS;
 
-  it('counts hours and minutes: "2 h 14 min until sunset"', () => {
-    expect(untilSunset(SUNSET, sunset - (2 * HOUR_MS + 14 * MINUTE_MS))).toEqual({
-      span: '2 h 14 min',
-      short: '2 h 14 min until sunset',
-      spoken: '2 hours 14 minutes until sunset',
+  it('counts hours and minutes: "Sunset in 2h 14m"', () => {
+    expect(untilSunset(SUNSET, sunset - left)).toEqual({
+      short: 'Sunset in 2h 14m',
+      spoken: 'Sunset in 2 hours 14 minutes',
+      ms: left,
     });
   });
 
   it('drops a zero part and uses the singular', () => {
-    expect(untilSunset(SUNSET, sunset - HOUR_MS)?.short).toBe('1 h until sunset');
-    expect(untilSunset(SUNSET, sunset - 45 * MINUTE_MS)?.short).toBe('45 min until sunset');
+    expect(untilSunset(SUNSET, sunset - HOUR_MS)?.short).toBe('Sunset in 1h');
+    expect(untilSunset(SUNSET, sunset - 45 * MINUTE_MS)?.short).toBe('Sunset in 45m');
     expect(untilSunset(SUNSET, sunset - (HOUR_MS + MINUTE_MS))?.spoken).toBe(
-      '1 hour 1 minute until sunset',
+      'Sunset in 1 hour 1 minute',
     );
   });
 
-  it('rounds up so it never says 0 min before sunset', () => {
-    expect(untilSunset(SUNSET, sunset - 10 * SECOND_MS)?.short).toBe('1 min until sunset');
-    expect(untilSunset(SUNSET, sunset - (2 * HOUR_MS + 13 * MINUTE_MS + 1))?.short).toBe(
-      '2 h 14 min until sunset',
-    );
+  it('rounds up so it never says 0m before sunset', () => {
+    expect(untilSunset(SUNSET, sunset - 10 * SECOND_MS)?.short).toBe('Sunset in 1m');
+    expect(untilSunset(SUNSET, sunset - (left - MINUTE_MS + 1))?.short).toBe('Sunset in 2h 14m');
   });
 
   it('is null at and after sunset, and for a bad date', () => {
@@ -120,9 +120,9 @@ describe('sunReadout', () => {
       sunrise: { short: formatClockTime(SUNRISE), spoken: formatClockTime(SUNRISE) },
       sunset: { short: formatClockTime(SUNSET), spoken: formatClockTime(SUNSET) },
       untilSunset: {
-        span: '2 h 14 min',
-        short: '2 h 14 min until sunset',
-        spoken: '2 hours 14 minutes until sunset',
+        short: 'Sunset in 2h 14m',
+        spoken: 'Sunset in 2 hours 14 minutes',
+        ms: 2 * HOUR_MS + 14 * MINUTE_MS,
       },
     });
   });
@@ -135,7 +135,7 @@ describe('sunReadout', () => {
 
   it('counts the whole day down before sunrise', () => {
     const view = sunReadout(PLACE, SUNRISE.getTime() - HOUR_MS, NORMAL);
-    expect(view.untilSunset?.short).toBe('10 h 29 min until sunset');
+    expect(view.untilSunset?.short).toBe('Sunset in 10h 29m');
   });
 
   it('handles a polar day and a polar night with no sunrise or sunset', () => {
@@ -190,7 +190,7 @@ describe('conditionsReadout', () => {
     expect(view.sunrise.short).toBe(formatClockTime(SUNRISE));
     expect(view.wind.short).toBe('NW 6 mph');
     expect(view.temperature.short).toBe('34°F');
-    expect(view.untilSunset?.short).toBe('30 min until sunset');
+    expect(view.untilSunset?.short).toBe('Sunset in 30m');
   });
 
   it('shows an em dash in every cell offline with no fix and no forecast', () => {
@@ -208,10 +208,25 @@ describe('nextTimeReadout', () => {
   const sunset = { short: '4:38 PM', spoken: '4:38 PM' };
   const base = { sunrise: sunset, sunset, untilSunset: null };
   const overdue = Date.parse('2026-11-30T23:08:00Z');
+  const before = (ms: number) => ({
+    ...base,
+    untilSunset: untilSunset(SUNSET, SUNSET.getTime() - ms),
+  });
 
-  it('is the sunset countdown while the sun is up', () => {
-    const until = untilSunset(SUNSET, SUNSET.getTime() - HOUR_MS)!;
-    expect(nextTimeReadout({ ...base, untilSunset: until }, overdue, 0)).toBe(until);
+  it('counts down to sunset from three hours before it', () => {
+    expect(nextTimeReadout(before(HOUR_MS), overdue, 0).short).toBe('Sunset in 1h');
+    expect(nextTimeReadout(before(7 * MINUTE_MS), overdue, 0).spoken).toBe('Sunset in 7 minutes');
+    expect(nextTimeReadout(before(SUNSET_COUNTDOWN_MS), overdue, 0).short).toBe('Sunset in 3h');
+  });
+
+  it('gives the sunset time while sunset is more than three hours out', () => {
+    expect(nextTimeReadout(before(SUNSET_COUNTDOWN_MS + MINUTE_MS), overdue, 0)).toEqual({
+      short: 'Sunset 4:38 PM',
+      spoken: 'Sunset 4:38 PM',
+    });
+    expect(nextTimeReadout(before(7 * HOUR_MS + 33 * MINUTE_MS), undefined, 0).short).toBe(
+      'Sunset 4:38 PM',
+    );
   });
 
   it('is the overdue time after sunset while it is ahead, then the sunset time', () => {
@@ -223,13 +238,14 @@ describe('nextTimeReadout', () => {
   });
 
   it('puts your overdue time first while you are checked in (overdueFirst)', () => {
-    const until = untilSunset(SUNSET, SUNSET.getTime() - HOUR_MS)!;
-    const sun = { ...base, untilSunset: until };
+    const sun = before(HOUR_MS);
     expect(nextTimeReadout(sun, overdue, 0, { overdueFirst: true }).short).toBe(
       `${OVERDUE_ALERT_LABEL} ${formatClockTime(new Date(overdue))}`,
     );
     // Once it has passed (or with none), the countdown again.
-    expect(nextTimeReadout(sun, overdue, overdue + 1, { overdueFirst: true })).toBe(until);
-    expect(nextTimeReadout(sun, undefined, 0, { overdueFirst: true })).toBe(until);
+    expect(nextTimeReadout(sun, overdue, overdue + 1, { overdueFirst: true })).toBe(
+      sun.untilSunset,
+    );
+    expect(nextTimeReadout(sun, undefined, 0, { overdueFirst: true })).toBe(sun.untilSunset);
   });
 });

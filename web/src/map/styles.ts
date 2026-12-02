@@ -53,6 +53,8 @@ export const mapCss = () => `
   stroke: var(--map-chrome-label-halo-color); stroke-width: calc(2 * var(--map-chrome-label-halo));
   stroke-linejoin: round; paint-order: stroke; }
 .plan__stand--closed .plan__stand-label { fill: ${color('textSecondary')}; }
+/* An area's name reads as a place over the ground: letter-spaced (mapChrome.labels.area). */
+.plan__area-label { letter-spacing: var(--map-chrome-area-label-spacing); }
 .plan__scale-bar { fill: none; stroke: ${mapColor('text')}; stroke-width: 2; ${halo} }
 .plan__scale-label { ${text('markerDetail')}; fill: ${mapColor('text')}; ${halo} }
 .plan__credit { ${text('markerDetail')}; font-weight: 600; fill: ${mapColor('text')}; ${halo} }
@@ -126,7 +128,8 @@ ${SHELL_BARS} { .draw--stand .draw__how { ${visuallyHidden} } }
 .stand-facts__notes { white-space: pre-line; overflow-wrap: anywhere; }
 .stand-edit { margin-top: ${gap(4)}; }
 .draw__confirm { display: grid; gap: ${gap(2)}; flex: 1 1 100%; }
-.draw__fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(10rem, 1fr)); gap: ${gap(3)}; }
+/* Name and type side by side down to a side sheet's width, so both labels show at half. */
+.draw__fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(8.5rem, 1fr)); gap: ${gap(3)}; }
 .plan__area-button .plan__area-label { pointer-events: none; }
 .stand-harvests { display: grid; gap: ${gap(3)}; justify-items: start; margin-top: ${gap(6)}; }
 .stand-harvests > .rows { justify-self: stretch; }
@@ -168,14 +171,23 @@ ${DESKTOP} { .map-stack__zoom { display: flex; } }
 .map-layers .ui-choice-group { margin: 0; }
 .map-layers__switches { display: grid; border-top: ${HAIR}; border-bottom: ${HAIR}; }
 .map-layers .ui-button { justify-self: stretch; }
-/* The top pill: the next time only, one line, 48 by about 200. On phones and tablets it is a
-   button whose tap drops the conditions card; on a desktop plain text (no hover, no pointer).
-   Beside a side sheet that reaches it, it moves right of the sheet (--map-pill-shift). */
+/* A phone on its side: the two switches share one row (a wider panel), so the whole panel, Fit
+   property and all, stands in the short map above the tab bar, beside the stack. */
+${SHORT} {
+  .map-layers.ui-popover__panel:not([hidden]) { width: min(280px, calc(100vw - 3 * ${INSET} - var(--map-chrome-stack-button) - ${gap(2)})); }
+  .map-layers__switches { grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: ${gap(2)}; }
+}
+/* The top pill (phones and tablets; a desktop has the conditions in its panel): the next time
+   only, one line, 48 by about 200, a button whose tap drops the conditions card. Beside a side
+   sheet that reaches it, it moves right of the sheet (--map-pill-shift). */
 .map-pill { position: absolute; z-index: 2; top: ${INSET}; left: calc(${INSET} + ${PILL_SHIFT}); box-sizing: border-box;
   width: max-content; min-width: var(--map-chrome-pill-width);
   max-width: min(var(--map-chrome-pill-max-width), calc(100% - 3 * ${INSET} - var(--map-chrome-stack-button) - ${PILL_SHIFT}));
   margin: 0; overflow: hidden; color: ${color('text')}; ${FLOATING} }
-.map-pill--open { width: min(var(--map-chrome-pill-max-width), calc(100% - 3 * ${INSET} - var(--map-chrome-stack-button) - ${PILL_SHIFT})); }
+/* Open, the card runs the map's width less the insets (over the stack, at most the card width),
+   so sunrise, sunset and the overdue time each keep to one line on a 375 px phone. */
+.map-pill--open { z-index: 3; width: min(var(--map-chrome-pill-card-width), calc(100% - 2 * ${INSET} - ${PILL_SHIFT}));
+  max-width: none; }
 .map-pill__face { display: flex; align-items: center; gap: ${gap(2)}; box-sizing: border-box;
   height: var(--map-chrome-pill-height); padding: 0 ${gap(3)}; }
 .map-pill__icon { flex: none; color: ${color('textSecondary')}; }
@@ -189,6 +201,8 @@ ${DESKTOP} { .map-stack__zoom { display: flex; } }
 .map-pill__card { border-top: ${HAIR}; }
 .map-pill__card[hidden] { display: none; }
 .map-pill__card .ui-stat-grid { border: 0; border-radius: 0; }
+.map-pill__card .ui-stat-tile__label, .map-pill__card .ui-stat-tile__value { white-space: nowrap; }
+.map-pill__card .ui-stat-tile__value { ${text('readoutCompact')} }
 /* Editing: one line, what is being edited, then Done and Cancel. The stack hides while editing,
    so the pill may run the map's width ("Drawing property line" whole on an iPhone SE). */
 .map-pill--edit { display: flex; align-items: center; gap: ${gap(1)}; height: var(--map-chrome-pill-height);
@@ -198,6 +212,10 @@ ${DESKTOP} { .map-stack__zoom { display: flex; } }
 .map-pill--edit .ui-button { flex: none; border-radius: 0; }
 .map-pill--edit .ui-button--primary { padding: 0 ${gap(3)}; }
 .map-pill--edit .ui-button--secondary { border: 0; background: transparent; }
+/* A phone on its side: the pill keeps to the side sheet's column, so the open map beside it runs
+   the map's whole height (openMapInsets). */
+${SHORT} { .map-pill--edit { max-width: min(calc(100% - 2 * ${INSET} - ${PILL_SHIFT}),
+  calc(var(--map-chrome-sheet-side-width) - ${INSET})); } }
 /* The footer line's credit is never covered: it sits left, its clearance above the sheet, and
    rides the sheet (--map-footer-lift, set by MapSheet; live, with no easing, while dragging), or
    on a phone on its side sits beside the side sheet (--map-footer-shift). */

@@ -69,6 +69,7 @@ describe('type tokens', () => {
       title3: 19,
       readout: 23,
       readoutInline: 17,
+      readoutCompact: 15,
       caption: 14,
       code: 16,
       codeField: 24,

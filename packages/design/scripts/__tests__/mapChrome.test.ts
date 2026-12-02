@@ -8,12 +8,15 @@ import {
   coverageBudget,
   coveredFraction,
   areaLabelBox,
+  AREA_LABEL_SPACING,
   formatCoverage,
   giveWay,
   LABEL_FROM_CENTRE,
   LABEL_HEIGHT,
   mapChrome,
+  mapLabelText,
   measureCoverage,
+  openMapInsets,
   placeAreaLabels,
   placeMapLabels,
   PLATE_EDGE_ROOM,
@@ -140,7 +143,7 @@ describe('mapChrome spec', () => {
     expect(css).toContain('--map-chrome-sheet-peek: 64px;');
     // A phone on its side takes the short peek, and the side sheet's full, from the same constants.
     expect(css).toContain(
-      `@media ${SHORT_MEDIA} { :root { --map-chrome-sheet-peek: 48px; --map-chrome-sheet-full: 100%; } }`,
+      `@media ${SHORT_MEDIA} { :root { --map-chrome-sheet-peek: 48px; --map-chrome-sheet-half: 75%; --map-chrome-sheet-full: 100%; } }`,
     );
     expect(mapChromeVariables()['--map-chrome-sheet-side-width']).toBe('360px');
     expect(css).toMatch(/prefers-reduced-motion[^}]*--map-chrome-fade: 0ms/);
@@ -289,6 +292,20 @@ describe('area labels give way to stands', () => {
     expect(r.x + r.width / 2).toBeCloseTo(200);
     expect(r.y + r.height / 2).toBe(100 + area.drop);
     expect(r.height).toBe(LABEL_HEIGHT);
+  });
+
+  it('is 13 px semibold on a 2 px halo, letter-spaced 0.06 em, its box as wide as its spacing', () => {
+    expect(mapChrome.labels.text).toMatchObject({ size: 13, weight: fontWeight.semiBold, halo: 2 });
+    expect(area.letterSpacing).toBe(0.06);
+    expect(AREA_LABEL_SPACING).toBeCloseTo(0.78);
+    const plain = mapLabelText('North 40');
+    const spaced = mapLabelText('North 40', AREA_LABEL_SPACING);
+    expect(spaced.width - plain.width).toBeCloseTo(8 * AREA_LABEL_SPACING);
+    expect(areaLabelBox('North 40', 0, 0).rect.width).toBe(spaced.width);
+    // A long name is still cut to the 140 px cap, spacing and all.
+    const long = mapLabelText('The Long Creek Bottom Hardwoods', AREA_LABEL_SPACING);
+    expect(long.text.endsWith('…')).toBe(true);
+    expect(long.width).toBeLessThanOrEqual(mapChrome.labels.maxWidth);
   });
 
   it('stays put when nothing is in the way', () => {
@@ -440,13 +457,45 @@ describe('the sheet', () => {
     for (const surface of ['web', 'app'] as const) {
       expect(sheetPeek(surface, true)).toBeLessThan(sheetPeek(surface));
       expect(sheetPeek(surface, true)).toBeGreaterThanOrEqual(sizes.minTapTarget);
-      // Full is the side sheet's: the map's whole height, beside the open map.
+      // Half is three quarters of the map, full the whole of it, beside the open map.
       expect(sheetDetentHeights(289, surface, true)).toEqual({
         peek: sheetPeek(surface, true),
-        half: 145,
+        half: 217,
         full: 289,
       });
     }
+  });
+});
+
+describe('the open map (openMapInsets)', () => {
+  const top = mapChrome.inset + mapChrome.pill.height;
+  const row = mapChrome.footer.height + mapChrome.inset;
+
+  it("over a bottom sheet keeps the footer line's row clear above it, and pad from the rest", () => {
+    const peek = sheetLayout({ width: 390, height: 724 }, 'peek');
+    expect(openMapInsets(peek, { top, pad: 36 })).toEqual({
+      top: top + 36,
+      right: 36,
+      bottom: peek.rect.height + row,
+      left: 36,
+    });
+  });
+
+  it('beside a desktop panel (no sheet) keeps only the footer line clear, and pad', () => {
+    expect(openMapInsets(null, { top: 0, pad: 48 })).toEqual({
+      top: 48,
+      right: 48,
+      bottom: 48,
+      left: 48,
+    });
+    expect(openMapInsets(null, { top: 0, pad: 12 }).bottom).toBe(row);
+  });
+
+  it('keeps sheetGap beside a side sheet, pad elsewhere', () => {
+    const layout = sheetLayout({ width: 734, height: 239 }, 'peek', 'web', true);
+    expect(openMapInsets(layout, { top, pad: 48, sheetGap: 12 }).left).toBe(
+      mapChrome.sheet.side.width + 12,
+    );
   });
 });
 
@@ -480,7 +529,8 @@ describe('the sheet on a short window: a side sheet', () => {
     const peek = sheetLayout(map, 'peek', 'web', true);
     expect(peek.rect).toEqual({ x: 0, y: 239 - 48, width: side.width, height: 48 });
     expect(peek).toMatchObject({ side: true, covers: false, pillShift: 0 });
-    expect(peek.room).toEqual({ left: 0, bottom: 48 });
+    // The map keeps the sheet's column clear: the open map is beside it, the map's whole height.
+    expect(peek.room).toEqual({ left: side.width, bottom: 0 });
     expect(peek.footer).toEqual({ lift: 0, shift: side.width });
     expect(coveredFraction({ x: 0, y: 0, ...map }, [peek.rect])).toBeLessThan(0.1);
     // The full-width peek it replaces took a fifth.
@@ -491,12 +541,14 @@ describe('the sheet on a short window: a side sheet', () => {
     expect(app.rect.height).toBe(sheetPeek('app', true));
   });
 
-  it('taller than its peek, the map keeps its left clear and the pill moves once it reaches it', () => {
+  it('taller than its peek, the map keeps the same room (it never refits) and the pill moves once it reaches it', () => {
     const half = sheetLayout(map, 'half', 'web', true);
-    expect(half.rect.height).toBe(120);
-    expect(half.room).toEqual({ left: side.width, bottom: 0 });
-    // Half of this map stops under the pill.
-    expect(half.pillShift).toBe(0);
+    // Three quarters of the map at half (half of 239 px showed two rows), the whole map at full.
+    expect(half.rect.height).toBe(Math.round(239 * side.half));
+    expect(side.half).toBe(0.75);
+    expect(half.room).toEqual(sheetLayout(map, 'peek', 'web', true).room);
+    // It reaches the pill's row, so the pill moves beside it.
+    expect(half.pillShift).toBe(side.width);
     const full = sheetLayout(map, 'full', 'web', true);
     expect(full.rect).toEqual({ x: 0, y: 0, width: side.width, height: map.height });
     expect(full).toMatchObject({ covers: false, pillShift: side.width });
@@ -506,6 +558,31 @@ describe('the sheet on a short window: a side sheet', () => {
     expect(sheetLayout(map, 'half', 'web', true, map.height - pillRoom + 1).pillShift).toBe(
       side.width,
     );
+  });
+
+  it('leaves the open map beside it, the whole height, the pill over its column (openMapInsets)', () => {
+    const top = mapChrome.inset + mapChrome.pill.height;
+    const pad = 36;
+    // The pill fits in the sheet's column, so the open map beside it runs from the top.
+    expect(mapChrome.inset + mapChrome.pill.maxWidth).toBeLessThan(side.width);
+    expect(openMapInsets(sheetLayout(map, 'peek', 'web', true), { top, pad })).toEqual({
+      top: pad,
+      right: pad,
+      bottom: pad,
+      left: side.width + pad,
+    });
+    // A pill as wide as the map (the app editor's) keeps the top clear at the peek too.
+    expect(
+      openMapInsets(sheetLayout(map, 'peek', 'web', true), { top, pad, pillWidth: map.width }).top,
+    ).toBe(top + pad);
+    // Raised, it reaches the pill, which moves beside it: the map keeps clear under the pill.
+    for (const detent of ['half', 'full'] as const)
+      expect(openMapInsets(sheetLayout(map, detent, 'web', true), { top, pad }).top).toBe(
+        top + pad,
+      );
+    // A 239 px map keeps 167 px open for the property, not the 59 above the peek row.
+    const open = openMapInsets(sheetLayout(map, 'peek', 'web', true), { top, pad });
+    expect(map.height - open.top - open.bottom).toBe(167);
   });
 
   it('leaves the cross most of the map beside it', () => {

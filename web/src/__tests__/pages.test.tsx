@@ -307,7 +307,7 @@ describe('club pages', () => {
     );
   });
 
-  it('sums up the club: members, stands, areas and subscription, each linking to its page', async () => {
+  it('sums up the club: members and subscription (the counts are in Stands and areas), each linking to its page', async () => {
     const data = sampleData();
     renderApp({ ...data, club: { ...data.club!, acreage: undefined } });
     await signIn();
@@ -317,8 +317,6 @@ describe('club pages', () => {
       .map((a) => [a.textContent, a.getAttribute('href')]);
     expect(links).toEqual([
       [`Members ${data.members.length}`, '#/roster'],
-      [`Stands ${data.stands.length}`, '#/stands'],
-      [`Areas ${data.areas.length}`, '#/stands'],
       ['Subscription Active', '#/billing'],
     ]);
     expect(screen.queryByText(/Acreage/)).toBeNull();

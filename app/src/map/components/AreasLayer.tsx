@@ -1,3 +1,4 @@
+import { AREA_LABEL_SPACING } from '@huntclub/design';
 import { GeoJSONSource, Layer, Marker } from '@maplibre/maplibre-react-native';
 import { useMemo } from 'react';
 
@@ -60,7 +61,12 @@ export function AreaNames({ labels }: { labels: readonly AreaLabel[] }) {
           anchor="center"
           offset={[0, label.dy]}
         >
-          <MapLabel testID="area-label" text={label.text} pointerEvents="none" />
+          <MapLabel
+            testID="area-label"
+            text={label.text}
+            pointerEvents="none"
+            letterSpacing={AREA_LABEL_SPACING}
+          />
         </Marker>
       ))}
     </>

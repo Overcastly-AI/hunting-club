@@ -8,6 +8,7 @@
 // geometry: nothing here is decoration or a sample unless the caller says so. Everything is
 // SVG with classes, so the CSP needs no inline styles.
 import {
+  EDIT_PADDING,
   fontSize,
   fontWidth,
   ICON_SIZE,
@@ -61,7 +62,6 @@ import { cx } from '../components/ui/cx';
 import { liveBasemap, type BasemapPicture } from './basemap';
 import {
   DEFAULT_VIEW,
-  fitPlan,
   fitView,
   LOCATION_ZOOM,
   panView,
@@ -125,7 +125,7 @@ const EDGE = FIT_PADDING;
  * While drawing, the plan fits closer to the edges: a corner's whole 48 px target and the
  * chrome's own gap stay inside the open map, and the property is as large as it can be.
  */
-export const DRAW_PADDING = sizes.minTapTarget / 2 + mapChrome.inset;
+export const DRAW_PADDING = EDIT_PADDING;
 /** The scale bar's longest length, in px: it shares the footer line with the credit. */
 const SCALE_MAX_PX = 96;
 /** Gaps on the footer line: bar to its length, length to the credit, in px. */
@@ -183,6 +183,29 @@ function mapLabels(
     projection.view.zoom,
     selected,
   );
+}
+
+/** The plan's own fit, and the map size and bounds it was made for. */
+interface OwnFit {
+  key: string;
+  view: View;
+}
+
+/**
+ * The plan's own fit (fitView into `insets`), made again only when the map's size, what it draws
+ * or the `round` (Fit property) changes, never when only the insets do: the sheet rising over
+ * the map, or its footer line moving, keeps the view the admin was looking at.
+ */
+export function fitOnce(
+  last: OwnFit | null,
+  bounds: Bounds,
+  size: Size,
+  insets: Insets,
+  round = 0,
+): OwnFit {
+  const key = [...bounds, size.width, size.height, round].join(',');
+  if (last?.key === key) return last;
+  return { key, view: fitView(bounds, size.width, size.height, insets) };
 }
 
 /** A label's middle, px. */
@@ -283,13 +306,12 @@ export function ClubMap(props: {
   const given = typeof props.insets === 'function' ? props.insets(size) : props.insets;
   // (While editing the stack hides, and the plan and the cross centre in the whole width.)
   const stackRoom =
-    interactive && !props.editing ? mapChrome.stack.button + 2 * mapChrome.inset : EDGE;
+    interactive && !props.editing ? mapChrome.stack.button + 2 * mapChrome.inset : 0;
   const footerRoom = footer + mapChrome.footer.height + mapChrome.inset;
   const insets: Insets = {
-    top: EDGE,
-    right: Math.max(EDGE, stackRoom),
-    left: EDGE,
-    ...given,
+    top: given?.top ?? EDGE,
+    right: Math.max(given?.right ?? EDGE, stackRoom),
+    left: given?.left ?? EDGE,
     bottom: Math.max(given?.bottom ?? EDGE, footerRoom),
   };
   // Auto-hide (docs/DESIGN.md "Map chrome" 5): moving the map fades the chrome; it comes back
@@ -321,6 +343,11 @@ export function ClubMap(props: {
   useEffect(() => () => clearTimeout(idle.current), []);
   // The view the admin moved to; until then, the plan's own fit (or the lower 48).
   const [view, setView] = useState<View | null>(null);
+  // The plan's own fit, kept while the map's size and what it draws stay the same: a sheet
+  // rising over the map (or a panel growing) moves the chrome, never the map (fitOnce).
+  const ownFit = useRef<OwnFit | null>(null);
+  // Fit property asks for it again, into the open map as it is then.
+  const [fitRound, setFitRound] = useState(0);
   // While something is drawn by tapping, the map holds still where it was (what it draws may
   // change, and a plate may resize, but it never refits).
   const pin = Boolean(props.onMapClick);
@@ -331,7 +358,11 @@ export function ClubMap(props: {
     : held
       ? viewProjection(held, width, height)
       : bounds
-        ? fitPlan(bounds, width, height, insets)
+        ? viewProjection(
+            (ownFit.current = fitOnce(ownFit.current, bounds, size, insets, fitRound)).view,
+            width,
+            height,
+          )
         : interactive
           ? viewProjection(DEFAULT_VIEW, width, height)
           : null;
@@ -633,7 +664,14 @@ export function ClubMap(props: {
           live={props.live ?? null}
           onLiveChange={props.onLiveChange}
           onZoom={(delta) => move(zoomView(projection.view, delta, width, height))}
-          onFit={bounds ? () => setView(null) : undefined}
+          onFit={
+            bounds
+              ? () => {
+                  setFitRound((n) => n + 1);
+                  setView(null);
+                }
+              : undefined
+          }
           onLocate={(lon, lat) => move({ lon, lat, zoom: LOCATION_ZOOM })}
           shown={shownLayers}
           onShownChange={setShownLayers}

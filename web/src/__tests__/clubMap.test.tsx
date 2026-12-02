@@ -1,6 +1,13 @@
 import { BASEMAPS } from '@huntclub/shared';
 import { fireEvent, render, screen, within } from '@testing-library/react';
-import { LABEL_HEIGHT, mapChrome, PLATE_EDGE_ROOM, sizes, STAND_PICKER } from '@huntclub/design';
+import {
+  LABEL_HEIGHT,
+  mapChrome,
+  mapChromeVariables,
+  PLATE_EDGE_ROOM,
+  sizes,
+  STAND_PICKER,
+} from '@huntclub/design';
 import { ClubMap, FIT_PADDING } from '../map/ClubMap';
 import { SAMPLE_PLAN } from '../map/sampleProperty';
 import { mapCss } from '../map/styles';
@@ -281,7 +288,7 @@ describe("the club map's area names (placeMapLabels, as in the app)", () => {
     expect(Math.abs(centreY! - free)).toBeLessThanOrEqual(mapChrome.labels.area.maxShift);
   });
 
-  it("draws area names like stand names: no box, the theme's text on a plate halo", () => {
+  it("draws area names like stand names (no box, the theme's text on a plate halo), letter-spaced", () => {
     const css = mapCss().replace(/\/\*[\s\S]*?\*\//g, '');
     const rule = (selector: string) =>
       css
@@ -294,7 +301,9 @@ describe("the club map's area names (placeMapLabels, as in the app)", () => {
         )
         .join('}');
     const area = rule('.plan__area-label');
-    expect(area).toBe(rule('.plan__stand-label'));
+    expect(area).toContain(rule('.plan__stand-label'));
+    expect(area).toContain('letter-spacing: var(--map-chrome-area-label-spacing)');
+    expect(mapChromeVariables()['--map-chrome-area-label-spacing']).toBe('0.06em');
     expect(area).toContain('fill: var(--map-chrome-label-color)');
     expect(area).toContain('stroke: var(--map-chrome-label-halo-color)');
     expect(area).not.toContain('--color-map-halo');

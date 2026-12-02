@@ -11,9 +11,10 @@ import { OVERDUE_ALERT_LABEL } from '@huntclub/shared';
 import { SAMPLE_PROPERTY } from '@huntclub/shared/sample';
 import { DOWNLOAD_PATH } from '@huntclub/shared/app';
 import { BASEMAP_STORAGE_KEY } from '../map/basemap';
-import { MAP_EMPTY, NEEDS_YOU_EMPTY, NO_LINE, OUT_NOW_EMPTY } from '../pages/MyClub';
+import { MAP_EMPTY, NEEDS_YOU_EMPTY, NO_LINE, OUT_NOW_EMPTY, overdueLine } from '../pages/MyClub';
 import { renderSignedIn } from '../testing/app';
 import { sampleData } from '../testing/fakeClubApi';
+import { ADD_MENU } from '../testing/mapPointer';
 import { packArchive, packFetch } from '../testing/packArchive';
 
 const iso = (ms: number) => new Date(ms).toISOString();
@@ -86,6 +87,7 @@ describe('My club', () => {
     expect(within(row).getByRole('button', { name: 'Draw' })).toBeTruthy();
     // The map goes anywhere, under the club's pill, with no empty plate in the way.
     expect(screen.getByText(NO_LINE)).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: ADD_MENU }));
     expect(screen.getByRole('button', { name: 'Draw property line' })).toBeTruthy();
     expect(screen.queryByRole('heading', { level: 3, name: MAP_EMPTY.title })).toBeNull();
     expect(screen.getByRole('button', { name: 'Zoom in' })).toBeTruthy();
@@ -141,11 +143,16 @@ describe('My club', () => {
     expect(document.body.textContent).not.toMatch(
       new RegExp(`${READOUT_LABELS.wind}|${READOUT_LABELS.temperature}`),
     );
-    await waitFor(() =>
-      expect(
-        screen.getByText(/overdue alert goes to the club .* at sunset plus 30 minutes\./),
-      ).toBeTruthy(),
-    );
+    // One line in the panel; its details button gives the whole rule.
+    const words = overdueLine(30);
+    expect(words.line).toBe('Overdue alert at sunset + 30 min.');
+    expect(await screen.findByText(words.line)).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: words.label }));
+    expect(
+      within(screen.getByRole('group', { name: words.label })).getByText(
+        /overdue alert goes to the club .* at sunset plus 30 minutes\./,
+      ),
+    ).toBeTruthy();
     expect(document.body.textContent).not.toMatch(/shooting|first light|last light/i);
   });
 

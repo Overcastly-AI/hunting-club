@@ -18,7 +18,7 @@ type Props = {
   groupLabel: string;
   mesh: MeshStatus;
   now: number;
-  /** The one next time: "2 h 14 min until sunset", or "Overdue at 5:08 PM" while checked in. */
+  /** The one next time (nextTimeReadout): "Sunset in 2h 14m", or "Overdue at 5:08 PM" while checked in. */
   next: Wording;
   readout: ConditionsReadout;
   /** "Updated 3 hr ago" once the forecast is old. */

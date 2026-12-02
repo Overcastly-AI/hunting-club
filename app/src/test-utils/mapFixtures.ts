@@ -32,7 +32,7 @@ export const openStandFixture: OpenStandOnMap = {
   position: { lat: 40.8, lon: -77.85 },
 };
 
-/** "2 h 14 min until sunset", counted from NOW. */
+/** "Sunset in 2h 14m", counted from NOW. */
 export const UNTIL_SUNSET_FIXTURE = untilSunset(new Date(NOW + 2 * HOUR_MS + 14 * MINUTE_MS), NOW);
 
 /** The props every MapBottomSheet takes, for a 390 x 701 map; override any. */

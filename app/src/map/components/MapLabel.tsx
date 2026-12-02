@@ -26,6 +26,8 @@ type Props = {
   testID?: string;
   /** `none` for a name that takes no taps (an area's), so they reach what is under it. */
   pointerEvents?: 'none' | 'auto';
+  /** Px between letters: an area's name is letter-spaced (`AREA_LABEL_SPACING`). */
+  letterSpacing?: number;
 };
 
 /**
@@ -34,8 +36,9 @@ type Props = {
  * the dark theme, dark on light in daylight), one line within the 140 px cap. Only the name is
  * read out; the halo's copies are hidden from screen readers.
  */
-export function MapLabel({ text, style, testID, pointerEvents = 'auto' }: Props) {
+export function MapLabel({ text, style, testID, pointerEvents = 'auto', letterSpacing }: Props) {
   const styles = useStyles();
+  const spaced = letterSpacing ? { letterSpacing } : null;
   return (
     <View testID={testID} pointerEvents={pointerEvents} style={[styles.label, style]}>
       <View
@@ -50,6 +53,7 @@ export function MapLabel({ text, style, testID, pointerEvents = 'auto' }: Props)
             maxFontSizeMultiplier={maxFontScale}
             style={[
               styles.text,
+              spaced,
               styles.halo,
               {
                 left: LABEL_TEXT.halo + dx,
@@ -62,7 +66,7 @@ export function MapLabel({ text, style, testID, pointerEvents = 'auto' }: Props)
           </Text>
         ))}
       </View>
-      <Text numberOfLines={1} maxFontSizeMultiplier={maxFontScale} style={styles.text}>
+      <Text numberOfLines={1} maxFontSizeMultiplier={maxFontScale} style={[styles.text, spaced]}>
         {text}
       </Text>
     </View>
