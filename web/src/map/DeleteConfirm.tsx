@@ -1,5 +1,7 @@
 // Deleting a stand or an area: a Delete button, then a confirm step that names what goes
-// (Delete it, or Keep it). Errors are the caller's (saveError), shown with its other words.
+// (Delete it, or Keep it; the words are DELETE_CONFIRM, shared with the app). Errors are the
+// caller's (saveError), shown with its other words.
+import { DELETE_CONFIRM } from '@huntclub/shared';
 import { Trash2 } from 'lucide-react';
 import { useState } from 'react';
 import { Button } from '../components/ui';
@@ -16,7 +18,7 @@ export function DeleteConfirm(props: {
 }) {
   const [confirming, setConfirming] = useState(false);
   const [busy, setBusy] = useState(false);
-  const label = `Delete ${props.noun}`;
+  const label = DELETE_CONFIRM.action(props.noun);
   if (!confirming)
     return (
       <Button
@@ -40,9 +42,7 @@ export function DeleteConfirm(props: {
   };
   return (
     <div className="draw__confirm" role="group" aria-label={label}>
-      <p className="draw__problem">
-        Delete {props.name.trim() || `this ${props.noun}`}? This cannot be undone.
-      </p>
+      <p className="draw__problem">{DELETE_CONFIRM.question(props.noun, props.name)}</p>
       <div className="draw__actions">
         <Button
           variant="danger-filled"
@@ -54,7 +54,7 @@ export function DeleteConfirm(props: {
           {label}
         </Button>
         <Button size="sm" onClick={() => setConfirming(false)} disabled={busy}>
-          Keep it
+          {DELETE_CONFIRM.keep}
         </Button>
       </div>
     </div>

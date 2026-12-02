@@ -27,13 +27,13 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useCheckInState } from '../checkin/CheckInRadio';
 import { overdueTime } from '../checkin/overdueNote';
 import { sortStands, type ClubStand } from '../checkin/placement';
-import { useClubMapPacks } from '../club/ClubProvider';
+import { useClubGround, useClubMapPacks } from '../club/ClubProvider';
 import { HarvestSheet } from '../harvest/HarvestSheet';
 import { CheckOutSheet } from '../checkin/CheckOutSheet';
 import { AskForHandSheet } from '../safety/components/AskForHandSheet';
 import { useIncomingAlerts } from '../safety/hooks';
 import { makeStyles, spacing } from '../theme';
-import { clockReadout, conditionsReadout, nextTimeReadout } from '@huntclub/shared';
+import { clockReadout, conditionsReadout, nextTimeReadout, polygonBounds } from '@huntclub/shared';
 
 import { useClubEntitlement } from '../club/entitlement';
 import {
@@ -54,6 +54,7 @@ import { MapControls } from './components/MapControls';
 import { MapFooter } from './components/MapFooter';
 import { MAP_CHROME_OFF, MapLayers } from './components/MapLayers';
 import { MapPill } from './components/MapPill';
+import { PropertyLineLayer } from './components/PropertyLineLayer';
 import { YouMarker } from './components/YouMarker';
 import { useNow } from '../hooks/useNow';
 import { useReduceMotion } from '../hooks/useReduceMotion';
@@ -151,6 +152,11 @@ export function MapScreen({
   const mapStyle = useMemo(() => basemapStyle(basemap, clubPack), [basemap, clubPack]);
   const clubStands = radio?.club?.stands;
   const clubAreas = radio?.club?.areas;
+  // The club's property line and areas as saved on this phone: every member sees them, offline
+  // too, with or without a radio (read only; admins change them in the club map editor).
+  const ground = useClubGround();
+  const groundAreas = ground?.areas;
+  const onLight = baseOf(basemap) === 'topo';
 
   const conditionsPlace = you ?? (view.zoom >= CONDITIONS_MIN_ZOOM ? view.center : null);
   const weather = useConditions(conditionsPlace, now);
@@ -196,12 +202,12 @@ export function MapScreen({
     () =>
       mapLabels(
         layers.stands ? data.openStands : [],
-        layers.areas ? (clubAreas ?? []) : [],
+        layers.areas ? (groundAreas ?? []) : [],
         view,
         size,
         selectedStand,
       ),
-    [data.openStands, clubAreas, layers.stands, layers.areas, view, size, selectedStand],
+    [data.openStands, groundAreas, layers.stands, layers.areas, view, size, selectedStand],
   );
 
   // A tap on a stand shows its name; on stands close together it asks which first.
@@ -241,8 +247,10 @@ export function MapScreen({
     }
   }, [locate]);
 
-  // The club's ground: its map pack's box, else around its stands. Nothing for a free party.
+  // The club's ground: its property line, else its map pack's box, else around its stands.
+  // Nothing for a free party.
   const property =
+    (ground?.boundary ? polygonBounds(ground.boundary) : undefined) ??
     clubPack?.bounds ??
     (clubStands?.length ? boundsAround(clubStands.map((s) => s.position)) : undefined);
   // Fit property frames it in the open map, as the web does (openMapInsets): under the pill,
@@ -286,7 +294,7 @@ export function MapScreen({
     stand: (id: number) => clubStands?.find((s) => s.meshId === id)?.name,
     area: (id: number) => clubAreas?.find((a) => a.meshId === id)?.name,
   };
-  const hasAreas = !!clubAreas?.some((a) => a.boundary);
+  const hasAreas = !!groundAreas?.length;
 
   // At full a bottom sheet covers the map with its own header: the pill, stack and footer hide.
   const sheetFull = sheet.covers;
@@ -330,7 +338,10 @@ export function MapScreen({
         onPress={onMapPress}
       >
         <Camera ref={cameraRef} initialViewState={initialView} />
-        {layers.areas && clubAreas ? <AreasLayer areas={clubAreas} /> : null}
+        {layers.areas && groundAreas ? <AreasLayer areas={groundAreas} onLight={onLight} /> : null}
+        {ground?.boundary ? (
+          <PropertyLineLayer id="club-line" shape={ground.boundary} onLight={onLight} />
+        ) : null}
         <AreaNames labels={labels.areas} />
         <MapLayers
           data={data}

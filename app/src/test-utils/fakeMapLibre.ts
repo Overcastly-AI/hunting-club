@@ -18,11 +18,18 @@ export const fakeLocationManager = {
  * Stand-ins for the map's components, so screens with a map (the map strips above Chat and
  * Check In) render in Jest. The map and its markers draw their React children as plain
  * views, which is what the screen tests audit (the markers' plates, labels and tap areas);
- * the basemap, sources and layers draw nothing.
+ * the basemap draws nothing, and sources and layers only name themselves (drawSource).
  */
 const drawChildren = ({ children, testID }: { children?: ReactNode; testID?: string }) =>
   createElement(View, { testID }, children);
-const drawNothing = () => null;
+/**
+ * A source and its layers: a source draws its layers as empty views named `source:<id>` and
+ * `layer:<id>`, the layer's paint on it, so a test can find what a map draws and in which colours.
+ */
+const drawSource = ({ children, id }: { children?: ReactNode; id: string }) =>
+  createElement(View, { testID: `source:${id}` }, children);
+const drawLayer = ({ id, paint }: { id: string; paint?: Record<string, unknown> }) =>
+  createElement(View, { testID: `layer:${id}`, pointerEvents: 'none', ...({ paint } as object) });
 
 /**
  * The map: its children, and its event props (`onRegionWillChange`, `onPress`, ...) on the view,
@@ -54,8 +61,8 @@ export const fakeMapLibreModule = {
   Map: drawMap,
   Marker: drawChildren,
   Camera: FakeCamera,
-  GeoJSONSource: drawChildren,
-  Layer: drawNothing,
+  GeoJSONSource: drawSource,
+  Layer: drawLayer,
 };
 
 /** Puts the phone at `place` (or nowhere with null). */

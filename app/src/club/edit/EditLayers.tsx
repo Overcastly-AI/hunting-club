@@ -7,7 +7,6 @@ import {
   drawnPolygon,
   type DrawAction,
   type DrawState,
-  type Polygon,
   type StandType,
 } from '@huntclub/shared';
 import { GeoJSONSource, Layer, Marker } from '@maplibre/maplibre-react-native';
@@ -15,57 +14,12 @@ import { useMemo } from 'react';
 import { Pressable, View } from 'react-native';
 
 import { StandSquare } from '../../components/StandSquare';
+import { PropertyLineLayer } from '../../map/components/PropertyLineLayer';
 import { boundary as line, makeStyles, radii, sizes } from '../../theme';
 import { editCopy } from './copy';
 import { useMapDrag, type MapFrame } from './useMapDrag';
 
 const lonLat = (p: LatLon): [number, number] => [p.lon, p.lat];
-
-/**
- * The club's property line (docs/DESIGN.md: white at 85% with a 1 px orange inner line; on the
- * light Topo basemap wider and solid over a dark halo, `boundary.onLight`), from the shared tokens.
- */
-export function PropertyLineLayer({
-  id,
-  shape,
-  onLight,
-}: {
-  id: string;
-  shape: Polygon;
-  onLight: boolean;
-}) {
-  const data = useMemo<GeoJSON.Feature>(
-    () => ({ type: 'Feature', properties: {}, geometry: shape as unknown as GeoJSON.Geometry }),
-    [shape],
-  );
-  return (
-    <GeoJSONSource id={id} data={data}>
-      {onLight ? (
-        <Layer
-          id={`${id}-halo`}
-          type="line"
-          paint={{ 'line-color': line.onLight.halo, 'line-width': line.onLight.haloWidth }}
-        />
-      ) : null}
-      <Layer
-        id={`${id}-stroke`}
-        type="line"
-        paint={{
-          'line-color': onLight ? line.onLight.stroke : line.stroke,
-          'line-width': onLight ? line.onLight.width : line.width,
-        }}
-      />
-      <Layer
-        id={`${id}-inner`}
-        type="line"
-        paint={{
-          'line-color': line.innerLine,
-          'line-width': onLight ? line.onLight.innerLineWidth : line.innerLineWidth,
-        }}
-      />
-    </GeoJSONSource>
-  );
-}
 
 /**
  * The shape being drawn: closed, it is the property line; open, a dashed line through its
@@ -104,16 +58,24 @@ export function DrawnShape({ state, onLight }: { state: DrawState; onLight: bool
  * A tap selects it, or on the first corner closes the shape (the shared cornerTap); a drag
  * moves it, one Undo step per drag. The selected corner is the orange one.
  */
-export function CornerHandles(props: {
+export function CornerHandles({
+  label,
+  ...props
+}: {
   state: DrawState;
   frame: MapFrame | null;
   dispatch: (action: DrawAction) => void;
+  /**
+   * What the corners belong to (DRAW_SUBJECTS: "Property line corners", "Area corners"), spoken
+   * after each corner's own name, as the web names their group.
+   */
+  label: string;
 }) {
   return (
     <>
       {props.state.corners.map(([lon, lat], index) => (
         <Marker key={index} id={`corner-${index}`} lngLat={[lon, lat]} anchor="center">
-          <CornerHandle {...props} index={index} at={{ lat, lon }} />
+          <CornerHandle {...props} group={label} index={index} at={{ lat, lon }} />
         </Marker>
       ))}
     </>
@@ -124,9 +86,11 @@ function CornerHandle({
   state,
   frame,
   dispatch,
+  group,
   index,
   at,
 }: {
+  group: string;
   state: DrawState;
   frame: MapFrame | null;
   dispatch: (action: DrawAction) => void;
@@ -146,6 +110,7 @@ function CornerHandle({
         testID="corner"
         accessibilityRole="button"
         accessibilityLabel={cornerLabel(state, index)}
+        accessibilityHint={group}
         accessibilityState={{ selected }}
         onPress={() => dispatch(cornerTap(state, index))}
         style={styles.hit}

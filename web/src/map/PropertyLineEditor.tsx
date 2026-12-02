@@ -114,7 +114,7 @@ export function DrawLayer(props: {
       height={height}
       viewBox={`0 0 ${width} ${height}`}
       role="group"
-      aria-label={props.label ?? 'Property line corners'}
+      aria-label={props.label ?? DRAW_SUBJECTS.line.corners}
     >
       {state.closed ? (
         <g aria-hidden="true">

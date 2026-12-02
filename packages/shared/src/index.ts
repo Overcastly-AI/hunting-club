@@ -19,6 +19,7 @@ export * from './maps';
 export * from './propertyLine';
 export * from './draw';
 export * from './standDraft';
+export * from './areaDraft';
 export * from './legal';
 export * from './secureKeys';
 export * from './pricing';

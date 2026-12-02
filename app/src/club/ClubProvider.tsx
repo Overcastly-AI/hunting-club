@@ -31,16 +31,21 @@ import type { RadioClub } from '../radio/RadioServices';
 import type { SecureStorage } from '../storage/secure';
 import {
   isQueued,
+  queueArea,
+  queueAreaDelete,
   queuePropertyLine,
   queueStand,
   reapplyQueuedEdits,
   sendQueuedEdits,
+  type AreaFields,
   type StandFields,
 } from './edits';
 import {
+  type ClubGround,
   type ClubPlan,
   type ClubRadio,
   type LocalClub,
+  loadClubGround,
   loadClubPlan,
   loadClubRadio,
   loadClubs,
@@ -80,7 +85,7 @@ export type ClubState = {
   sync(): Promise<{ failed: number }>;
   /** Re-reads clubs and sign-in state (after signing in or out). */
   reload(): Promise<void>;
-  /** The club's property line and stands as the map editor draws them (club admins). */
+  /** The club's property line, areas and stands as the map editor draws them (club admins). */
   loadPlan(clubId: string): Promise<ClubPlan>;
   /**
    * A club admin's map edits (edits.ts): saved on this phone at once, then sent if signed in
@@ -91,6 +96,11 @@ export type ClubState = {
     clubId: string,
     stand: { standId?: string | undefined; fields: StandFields },
   ): Promise<EditOutcome>;
+  saveArea(
+    clubId: string,
+    area: { areaId?: string | undefined; fields: AreaFields },
+  ): Promise<EditOutcome>;
+  deleteArea(clubId: string, areaId: string): Promise<EditOutcome>;
 };
 
 /** An edit reached the club, or waits on this phone for signal. */
@@ -105,6 +115,17 @@ const ClubMapPacksContext = createContext<readonly LocalClubMapPack[]>([]);
 
 export function useClubMapPacks(): readonly LocalClubMapPack[] {
   return useContext(ClubMapPacksContext);
+}
+
+/**
+ * The club's property line and areas on this phone, for the Map tab (every member, read only):
+ * the club the radio hunts with, as last synced or edited here. Null outside ClubProvider (free
+ * users) and with no club.
+ */
+export const ClubGroundContext = createContext<ClubGround | null>(null);
+
+export function useClubGround(): ClubGround | null {
+  return useContext(ClubGroundContext);
 }
 
 export function useClub(): ClubState {
@@ -149,6 +170,7 @@ export function ClubStateProvider({
   const myProfile: MyProfile | null = savedProfile ?? null;
   const [radio, setRadio] = useState<ClubRadio>(NO_CLUB_RADIO);
   const [mapPacks, setMapPacks] = useState<LocalClubMapPack[]>([]);
+  const [ground, setGround] = useState<ClubGround | null>(null);
 
   const reload = useCallback(
     () =>
@@ -156,10 +178,14 @@ export function ClubStateProvider({
         async ([loaded, isSignedIn, user, packs]) => {
           // The radio and the paid features follow the clubs listed for this account.
           const visible = clubsForAccount(loaded, isSignedIn ? user?.userId : undefined);
-          const nextRadio = await loadClubRadio(db, secrets, visible);
+          const [nextRadio, nextGround] = await Promise.all([
+            loadClubRadio(db, secrets, visible),
+            visible[0] ? loadClubGround(db, visible[0].id) : null,
+          ]);
           setClubs(visible);
           setSignedIn(isSignedIn);
           setRadio(nextRadio);
+          setGround(nextGround);
           setMapPacks(packs);
         },
       ),
@@ -204,6 +230,16 @@ export function ClubStateProvider({
       afterEdit((await queueStand(db, clubId, stand, now())).key),
     [afterEdit, db, now],
   );
+  const saveArea = useCallback(
+    async (clubId: string, area: { areaId?: string | undefined; fields: AreaFields }) =>
+      afterEdit((await queueArea(db, clubId, area, now())).key),
+    [afterEdit, db, now],
+  );
+  const deleteArea = useCallback(
+    async (clubId: string, areaId: string) =>
+      afterEdit(await queueAreaDelete(db, clubId, areaId, now())),
+    [afterEdit, db, now],
+  );
   const loadPlan = useCallback((clubId: string) => loadClubPlan(db, clubId), [db]);
 
   const join = useCallback(
@@ -244,15 +280,19 @@ export function ClubStateProvider({
       loadPlan,
       saveLine,
       saveStand,
+      saveArea,
+      deleteArea,
     }),
     [
       api,
       clubs,
+      deleteArea,
       join,
       loadPlan,
       myProfile,
       radio,
       reload,
+      saveArea,
       saveLine,
       saveStand,
       session,
@@ -265,7 +305,9 @@ export function ClubStateProvider({
   return (
     <ClubContext.Provider value={state}>
       <ClubEntitlementContext.Provider value={firstPaid}>
-        <ClubMapPacksContext.Provider value={mapPacks}>{children}</ClubMapPacksContext.Provider>
+        <ClubMapPacksContext.Provider value={mapPacks}>
+          <ClubGroundContext.Provider value={ground}>{children}</ClubGroundContext.Provider>
+        </ClubMapPacksContext.Provider>
       </ClubEntitlementContext.Provider>
     </ClubContext.Provider>
   );

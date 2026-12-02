@@ -7,6 +7,7 @@ import { SAMPLE_PROPERTY } from '@huntclub/shared/sample';
 import { chatItemId, groupConversation, type ChatItem } from '../chat/model';
 import type { ClubArea, ClubStand } from '../checkin/placement';
 import type { ClubEntitlement } from '../club/entitlement';
+import type { ClubGround } from '../club/store';
 import type { MyProfile } from '../db/appState';
 import type { HunterOnMap, HunterPlace, MapData } from '../map/types';
 
@@ -93,6 +94,17 @@ export const SCREENSHOT_CLUB: { stands: readonly ClubStand[]; areas: readonly Cl
     meshId: i + 1,
     name: a.name,
     boundary: a.boundary,
+  })),
+};
+
+/** The club's property line and its areas, as the Map tab draws them for every member. */
+export const SCREENSHOT_GROUND: ClubGround = {
+  boundary: SAMPLE_PROPERTY.boundary,
+  areas: SCREENSHOT_CLUB.areas.map((a) => ({
+    id: `area-${a.meshId}`,
+    name: a.name,
+    boundary: a.boundary!,
+    synced: true,
   })),
 };
 

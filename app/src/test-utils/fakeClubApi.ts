@@ -1,6 +1,11 @@
 import { encodeJoinUrl, generatePartyChannelSet } from '@huntclub/mesh';
 import { seededRandom } from '@huntclub/mesh/testing';
 import {
+  type Area,
+  type AreaCreate,
+  AreaCreateSchema,
+  type AreaUpdate,
+  AreaUpdateSchema,
   BASEMAPS,
   ClubApiRequestError,
   type ClubApiClient,
@@ -8,6 +13,7 @@ import {
   mapPackKey,
   type Member,
   type MemberProfileUpdate,
+  type Polygon,
   MemberProfileUpdateSchema,
   type Stand,
   type StandCreate,
@@ -56,6 +62,19 @@ export function stand(meshId: number, name: string): Stand {
   };
 }
 
+/** A club area as the API lists it: `meshId` makes its id, `over` its name and shape. */
+export function area(meshId: number, over: Pick<Area, 'name' | 'boundary'>): Area {
+  return {
+    id: `00000000-0000-4000-8000-a${String(meshId).padStart(11, '0')}`,
+    clubId: CLUB_ID,
+    meshId,
+    active: true,
+    createdAt: ISO,
+    updatedAt: ISO,
+    ...over,
+  };
+}
+
 /** A club map pack as the API lists it: ready unless `over` says otherwise. */
 export function mapPack(id: string, over: Partial<MapPack> = {}): MapPack {
   return {
@@ -77,8 +96,8 @@ export function mapPack(id: string, over: Partial<MapPack> = {}): MapPack {
 
 /**
  * An in-memory club API with one club ("Oak Ridge"); every method is a jest mock. The phone's
- * account is a member, or with `admin` the club's admin, who may change its property line and
- * stands (the shared schemas check what is sent, as the real API does).
+ * account is a member, or with `admin` the club's admin, who may change its property line,
+ * stands and areas (the shared schemas check what is sent, as the real API does).
  */
 export function fakeClubApi(
   options: {
@@ -86,6 +105,10 @@ export function fakeClubApi(
     offline?: boolean;
     mapPacks?: () => MapPack[];
     admin?: boolean;
+    /** The club's areas (none by default). */
+    areas?: Area[];
+    /** The club's property line (none by default). */
+    boundary?: Polygon;
   } = {},
 ) {
   const member: Member = {
@@ -108,10 +131,17 @@ export function fakeClubApi(
     name: 'Oak Ridge',
     region: 'US',
     overdueGraceMinutes: 30,
+    ...(options.boundary ? { boundary: options.boundary } : {}),
     createdAt: ISO,
     updatedAt: ISO,
   };
   const stands: Stand[] = [stand(1, 'Creek Stand'), stand(2, 'Ridge Ladder')];
+  const areas: Area[] = (options.areas ?? []).map((a) => ({ ...a }));
+  const findArea = (id: string) => {
+    const found = areas.find((a) => a.id === id);
+    if (!found) throw new ClubApiRequestError('not_found', 404);
+    return found;
+  };
   /** Only the admin changes the map; anyone else is refused, as by the club API. */
   const asAdmin = <A extends unknown[], T>(change: (...args: A) => T) =>
     jest.fn(async (...args: A) => {
@@ -131,8 +161,8 @@ export function fakeClubApi(
     ),
     listMembers: offline(() => [member]),
     listStands: offline(() => [...stands]),
-    listAreas: offline(() => []),
-    // Admins place, move and rename stands (the app and the web); areas are the web's for now.
+    listAreas: offline(() => [...areas]),
+    // Admins place, move and rename stands, and add, redraw, rename and delete areas.
     createStand: asAdmin((_clubId: string, create: StandCreate) => {
       const meshId = stands.length + 1;
       const made: Stand = { ...stand(meshId, ''), ...StandCreateSchema.parse(create) };
@@ -147,14 +177,21 @@ export function fakeClubApi(
     deleteStand: offline(() => {
       throw new ClubApiRequestError('forbidden', 403);
     }),
-    createArea: offline(() => {
-      throw new ClubApiRequestError('forbidden', 403);
+    createArea: asAdmin((_clubId: string, create: AreaCreate) => {
+      const meshId = areas.reduce((max, a) => Math.max(max, a.meshId), 100) + 1;
+      const made: Area = {
+        ...area(meshId, { name: '', boundary: { type: 'Polygon', coordinates: [] } }),
+        ...AreaCreateSchema.parse(create),
+      };
+      areas.push(made);
+      return made;
     }),
-    updateArea: offline(() => {
-      throw new ClubApiRequestError('forbidden', 403);
-    }),
-    deleteArea: offline(() => {
-      throw new ClubApiRequestError('forbidden', 403);
+    updateArea: asAdmin((_clubId: string, id: string, patch: AreaUpdate) =>
+      Object.assign(findArea(id), AreaUpdateSchema.parse(patch)),
+    ),
+    deleteArea: asAdmin((_clubId: string, id: string) => {
+      areas.splice(areas.indexOf(findArea(id)), 1);
+      return undefined;
     }),
     listHarvests: offline(() => []),
     listInvites: offline(() => []),

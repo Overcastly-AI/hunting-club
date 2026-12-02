@@ -1,24 +1,34 @@
-import { savedTitle } from '@huntclub/shared';
+import { deletedTitle, EDIT_MENU, savedTitle } from '@huntclub/shared';
+
+/** What a change says once Done: it reached the club, or waits on this phone for signal. */
+const outcomeLine = (title: string, outcome: 'sent' | 'queued') =>
+  outcome === 'sent'
+    ? `${title}.`
+    : `${title} on this phone. It goes to the club when you have signal.`;
 
 /**
- * The club map editor's own words (club admins only). The tools, the pill, the problems and
- * the stand's words are shared with the web admin (@huntclub/shared: draw.ts, standDraft.ts).
+ * The club map editor's own words (club admins only). The tools, the pill, the menu, the
+ * problems and the stand's and area's words are shared with the web admin (@huntclub/shared:
+ * draw.ts, standDraft.ts, areaDraft.ts).
  */
 export const editCopy = {
   title: 'Club map',
   close: 'Close',
   entry: 'Edit club map',
-  entryHint: 'Draw the property line and place stands',
+  entryHint: 'Draw the property line, place stands and draw areas',
   adminsOnly: 'Only club admins can change the club map.',
-  drawLine: 'Draw property line',
-  editLine: 'Edit property line',
-  addStand: 'Add stand',
-  restHow: 'Tap a stand to move or rename it.',
+  drawLine: EDIT_MENU.line(false),
+  editLine: EDIT_MENU.line(true),
+  addStand: EDIT_MENU.addStand,
+  addArea: EDIT_MENU.addArea,
+  restHow: 'Tap a stand or an area name to change it.',
+  /** The resting sheet's list of the club's areas, each opening in the area editor. */
+  areas: 'Areas',
   moveToCross: 'Move corner to the cross',
   lineHow: {
     open: 'Tap the map to add corners, or move the map and use Add corner. Tap the first corner to close the shape.',
     closed:
-      'Drag a corner to move it, or select it, move the map and use Move corner to the cross. Done saves the line.',
+      'Drag a corner to move it, or select it, move the map and use Move corner to the cross. Done saves the shape.',
   },
   standHow: {
     unplaced: 'Tap the map where the stand is, or move the map and use Put at the cross.',
@@ -26,13 +36,11 @@ export const editCopy = {
   },
   standName: 'Stand name',
   standType: 'Type',
-  /** After Done: the edit reached the club, or waits on this phone for signal. */
-  saved: (noun: string, outcome: 'sent' | 'queued') =>
-    outcome === 'sent'
-      ? `${savedTitle(noun)}.`
-      : `${savedTitle(noun)} on this phone. It goes to the club when you have signal.`,
-  corners: 'Property line corners',
+  saved: (noun: string, outcome: 'sent' | 'queued') => outcomeLine(savedTitle(noun), outcome),
+  deleted: (noun: string, outcome: 'sent' | 'queued') => outcomeLine(deletedTitle(noun), outcome),
   standMarker: (name: string) => `${name}. Tap to move or rename it`,
   standHandle: (name: string) => `${name}: drag it to move it`,
+  /** An area's name on the editor's map: a button that opens it. */
+  areaName: (name: string) => `${name}, area. Tap to change it`,
   cross: 'The cross: Add corner and Put at the cross put things here',
 } as const;

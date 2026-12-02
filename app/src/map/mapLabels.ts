@@ -1,7 +1,7 @@
 import { placeMapLabels } from '@huntclub/design';
 import { polygonRings, ringsLabelPoint } from '@huntclub/shared';
 
-import type { ClubArea } from '../checkin/placement';
+import type { PlanArea } from '../club/store';
 import { screenPoint, type CameraView } from './geo';
 import type { OpenStandOnMap } from './types';
 
@@ -28,6 +28,9 @@ export type MapLabels = {
 
 type MapSize = { width: number; height: number };
 
+/** An area to name: the club's, as saved on the phone (the Map tab and the editor alike). */
+export type LabelledArea = Pick<PlanArea, 'id' | 'name' | 'boundary'>;
+
 /**
  * Which names show on a map `size` points big at `view` (docs/DESIGN.md "Map chrome" 8), with
  * the same shared rule as the web (`placeMapLabels`): stands by `visibleLabels` (none below `labels.minZoom`
@@ -38,17 +41,17 @@ type MapSize = { width: number; height: number };
  */
 export function mapLabels(
   stands: readonly OpenStandOnMap[],
-  areas: readonly ClubArea[],
+  areas: readonly LabelledArea[],
   view: CameraView,
   size: MapSize,
   selected: string | null,
 ): MapLabels {
   const at = (p: { lat: number; lon: number }) => screenPoint(p, view, size);
   const areaPoints = areas.flatMap((area) => {
-    const point = area.boundary ? ringsLabelPoint(polygonRings(area.boundary)) : null;
+    const point = ringsLabelPoint(polygonRings(area.boundary));
     if (!point) return [];
     const position = { lon: point[0], lat: point[1] };
-    return [{ id: String(area.meshId), name: area.name, position, ...at(position) }];
+    return [{ id: area.id, name: area.name, position, ...at(position) }];
   });
   const placed = placeMapLabels(
     stands.map((stand) => ({ id: stand.id, name: stand.name, ...at(stand.position) })),

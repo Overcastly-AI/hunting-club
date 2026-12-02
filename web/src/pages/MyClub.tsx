@@ -18,7 +18,9 @@ import {
   DISPLAY_NAME_PURPOSE,
   INITIALS_HINT,
   INITIALS_MAX,
+  checkAreaName,
   DRAW_SUBJECTS,
+  EDIT_MENU,
   drawReducer,
   INITIALS_PROBLEM,
   newStand,
@@ -61,7 +63,7 @@ import { DESKTOP_QUERY } from '../components/ui/styles/shared';
 import { standIcon } from '../components/standIcons';
 import { Banner, Button, ButtonLink, EmptyState, Field, Input, Popover } from '../components/ui';
 import { useClubBasemap } from '../map/basemap';
-import { AreaFields, checkAreaName } from '../map/AreaFields';
+import { AreaFields } from '../map/AreaFields';
 import { ClubMap, DRAW_PADDING, FIT_PADDING, PropertyLine, type MapFrame } from '../map/ClubMap';
 import { EditSlotsContext, type EditSlots } from '../map/editSlots';
 import { MapPill } from '../map/MapPill';
@@ -184,9 +186,9 @@ export const overdueLine = (graceMinutes: number) => ({
 });
 
 /** The "+" menu beside Stands and areas: add a stand or an area, or draw the property line. */
-export const PLACES_MENU = 'Add or edit on the map';
+export const PLACES_MENU = EDIT_MENU.open.name;
 /** Its visible word, beside the "+" (the start of its name, so voice control finds it). */
-export const PLACES_MENU_LABEL = 'Add';
+export const PLACES_MENU_LABEL = EDIT_MENU.open.label;
 
 /** The map with nothing on it yet, for a member (an admin is offered the draw tool instead). */
 export const MAP_EMPTY = {
@@ -379,7 +381,7 @@ function ClubView(props: { api: ClubApi; club: Club; created: boolean }) {
           frame={frame}
           state={edit.draw}
           dispatch={dispatch}
-          label={area ? 'Area corners' : 'Property line corners'}
+          label={(area ? DRAW_SUBJECTS.area : DRAW_SUBJECTS.line).corners}
         />
         <DrawControls
           frame={frame}
@@ -424,7 +426,7 @@ function ClubView(props: { api: ClubApi; club: Club; created: boolean }) {
     );
   };
 
-  const lineLabel = club.boundary ? 'Edit property line' : 'Draw property line';
+  const lineLabel = EDIT_MENU.line(!!club.boundary);
   const conditions = <ConditionsStrip sun={sun} overdueAt={overdue} />;
   // The sheet's peek leads with what the admin acts on: when the overdue alert goes out (or the
   // most urgent to-do), and a chip with how many to-dos need them, which opens the list.
@@ -674,8 +676,8 @@ function Places(props: {
             {(close) =>
               (
                 [
-                  ['Add stand', admin.onAddStand],
-                  ['Add area', admin.onAddArea],
+                  [EDIT_MENU.addStand, admin.onAddStand],
+                  [EDIT_MENU.addArea, admin.onAddArea],
                   [admin.lineLabel, admin.onLine],
                 ] as const
               ).map(([label, act]) => (
@@ -712,7 +714,7 @@ function Places(props: {
               key={area.id}
               icon={AreaIcon}
               name={area.name}
-              label={`Edit ${area.name}`}
+              label={EDIT_MENU.edit(area.name)}
               onOpen={admin ? () => admin.onArea(area) : undefined}
               disabled={props.editing}
             />

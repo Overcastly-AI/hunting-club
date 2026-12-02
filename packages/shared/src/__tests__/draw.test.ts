@@ -15,15 +15,10 @@ import {
 } from '../draw';
 import { propertyLineProblem, PROPERTY_LINE_PROBLEMS } from '../propertyLine';
 import { SAMPLE_PROPERTY } from '../sample';
+import { TEST_SQUARE } from '../testing';
 
 type LonLat = [number, number];
-/** About a quarter mile on a side at 40° N (some 30 acres), clockwise from the north-west. */
-const SQUARE: LonLat[] = [
-  [-90.004, 40.004],
-  [-90, 40.004],
-  [-90, 40],
-  [-90.004, 40],
-];
+const SQUARE: LonLat[] = TEST_SQUARE;
 
 const drawn = (...corners: LonLat[]) =>
   corners.reduce<DrawState>((s, at) => drawReducer(s, { type: 'add', at }), startDrawing());

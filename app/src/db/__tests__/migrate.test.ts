@@ -206,3 +206,41 @@ describe('migration 14: the club outbox', () => {
     ).toThrow(/CHECK/);
   });
 });
+
+describe('migration 15: area edits in the club outbox', () => {
+  it('keeps every edit waiting, and takes area edits', async () => {
+    const db = createTestDatabase();
+    await migrate(db, migrations.slice(0, 14));
+    db.raw
+      .prepare(
+        `INSERT INTO pending_club_sync (key, kind, club_id, payload, revision, queued_at)
+         VALUES ('stand:c:s', 'stand', 'c', '{"create":true}', 3, 7)`,
+      )
+      .run();
+
+    await expect(migrate(db, migrations)).resolves.toBe(migrations.length);
+
+    expect(db.raw.prepare('SELECT * FROM pending_club_sync').all()).toEqual([
+      {
+        key: 'stand:c:s',
+        kind: 'stand',
+        club_id: 'c',
+        payload: '{"create":true}',
+        revision: 3,
+        queued_at: 7,
+      },
+    ]);
+    db.raw
+      .prepare(
+        `INSERT INTO pending_club_sync (key, kind, payload, queued_at) VALUES ('area:c:a', 'area', '{}', 8)`,
+      )
+      .run();
+    expect(() =>
+      db.raw
+        .prepare(
+          `INSERT INTO pending_club_sync (key, kind, payload, queued_at) VALUES ('x', 'nope', '{}', 1)`,
+        )
+        .run(),
+    ).toThrow(/CHECK/);
+  });
+});

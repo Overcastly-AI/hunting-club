@@ -12,6 +12,7 @@ import { LogBox } from 'react-native';
 import { ChatRadioContext, type ChatRadio } from '../chat/ChatRadio';
 import { chatStore } from '../chat/chatStore';
 import { CheckInRadioContext, type CheckInRadio } from '../checkin/CheckInRadio';
+import { ClubGroundContext } from '../club/ClubProvider';
 import { ClubEntitlementContext } from '../club/entitlement';
 import { loadOnboardedAt, markOnboarded, saveProfile } from '../db/appState';
 import { initDatabase } from '../db';
@@ -24,6 +25,7 @@ import {
   SCREENSHOT_CHECK_IN_STAND,
   SCREENSHOT_CLUB,
   SCREENSHOT_ENTITLEMENT,
+  SCREENSHOT_GROUND,
   SCREENSHOT_ME,
   SCREENSHOT_NODES,
   SCREENSHOT_NOW,
@@ -142,7 +144,7 @@ const noTransport = (): never => {
 
 /**
  * In place of AppRadioProvider: the real RadioProvider with no radio paired (so the Party tab
- * still works), and the sample club's Check In, chat and entitlement over it.
+ * still works), and the sample club's Check In, chat, entitlement and ground over it.
  */
 const checkIn = standInCheckIn();
 
@@ -152,11 +154,13 @@ function RadioStandIn({ children }: { children: ReactNode }) {
   return (
     <RadioProvider store={noPairedRadio} createTransport={noTransport} background={noBackground}>
       <ClubEntitlementContext.Provider value={SCREENSHOT_ENTITLEMENT}>
-        <CheckInRadioContext.Provider value={checkIn}>
-          <ChatRadioContext.Provider value={chat}>
-            <SafetyRadioContext.Provider value={safety}>{children}</SafetyRadioContext.Provider>
-          </ChatRadioContext.Provider>
-        </CheckInRadioContext.Provider>
+        <ClubGroundContext.Provider value={SCREENSHOT_GROUND}>
+          <CheckInRadioContext.Provider value={checkIn}>
+            <ChatRadioContext.Provider value={chat}>
+              <SafetyRadioContext.Provider value={safety}>{children}</SafetyRadioContext.Provider>
+            </ChatRadioContext.Provider>
+          </CheckInRadioContext.Provider>
+        </ClubGroundContext.Provider>
       </ClubEntitlementContext.Provider>
     </RadioProvider>
   );

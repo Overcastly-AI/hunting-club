@@ -3,7 +3,10 @@
 // and stand labels. Jest has no layout, so each piece's rect comes from what it rendered: its
 // position and size styles, and for the pieces sized by their words (the pill, the footer) the
 // shared text-width estimate of the words it drew.
+import { EDIT_MENU, polygonBounds, propertyLinePolygon } from '@huntclub/shared';
 import {
+  areaOutline,
+  boundary as line,
   darkTheme,
   fontSize,
   fontWidth,
@@ -23,7 +26,9 @@ import { AccessibilityInfo, StyleSheet } from 'react-native';
 import type { TestInstance } from 'test-renderer';
 
 import { CheckInRadioContext, type CheckInRadio } from '../../checkin/CheckInRadio';
+import { ClubGroundContext } from '../../club/ClubProvider';
 import { ClubEntitlementContext } from '../../club/entitlement';
+import type { ClubGround } from '../../club/store';
 import { tabBarHeight } from '../../navigation/tabBarLayout';
 import { ICON_SIZE, sizes, spacing } from '../../theme';
 import { createMapDataStore } from '../dataSource';
@@ -235,11 +240,43 @@ const STANDS = [
   { ...openStandFixture, id: 'b', name: 'Big Oak Ladder', position: { lat: 40.8, lon: -77.8498 } },
 ];
 
+/**
+ * The club's property line around the map's opening centre, and one area inside it, as a
+ * member's phone has them saved (the Map tab reads them from ClubProvider).
+ */
+const GROUND: ClubGround = {
+  boundary: propertyLinePolygon([
+    [-77.866, 40.804],
+    [-77.854, 40.804],
+    [-77.854, 40.796],
+    [-77.866, 40.796],
+  ]),
+  areas: [
+    {
+      id: 'north',
+      name: 'North 40',
+      boundary: propertyLinePolygon([
+        [-77.864, 40.803],
+        [-77.856, 40.803],
+        [-77.856, 40.801],
+        [-77.864, 40.801],
+      ]),
+      synced: true,
+    },
+  ],
+};
+
 async function showMap({
   checkedIn = false,
   mesh = heard(1),
   stands = [openStandFixture],
-}: { checkedIn?: boolean; mesh?: MapData['mesh']; stands?: MapData['openStands'] } = {}) {
+  ground = null,
+}: {
+  checkedIn?: boolean;
+  mesh?: MapData['mesh'];
+  stands?: MapData['openStands'];
+  ground?: ClubGround | null;
+} = {}) {
   const store = createMapDataStore({
     hunters: [hunterFixture(0, { heardAt: NOW - 2 * 60_000 })],
     openStands: stands,
@@ -250,9 +287,11 @@ async function showMap({
       <ClubEntitlementContext.Provider
         value={{ clubId: 'c1', clubName: 'Pine Ridge Hunt Club', featuresUntil: NOW + 1e9 }}
       >
-        <CheckInRadioContext.Provider value={clubRadio(checkedIn)}>
-          <MapScreen dataSource={store} initialView={{ center: [-77.86, 40.8], zoom: 14 }} />
-        </CheckInRadioContext.Provider>
+        <ClubGroundContext.Provider value={ground}>
+          <CheckInRadioContext.Provider value={clubRadio(checkedIn)}>
+            <MapScreen dataSource={store} initialView={{ center: [-77.86, 40.8], zoom: 14 }} />
+          </CheckInRadioContext.Provider>
+        </ClubGroundContext.Provider>
       </ClubEntitlementContext.Provider>,
       'dark',
     ),
@@ -318,6 +357,7 @@ describe('the coverage budget (25% of the map at rest)', () => {
     ['at rest', {}],
     ['checked in', { checkedIn: true }],
     ['quiet mesh', { mesh: heard(15) }],
+    ['with the property line and areas', { ground: GROUND }],
   ] as const)('%s', async (state, options) => {
     await showMap(options);
     const report = coverage();
@@ -425,6 +465,87 @@ describe('the icon stack', () => {
     }
     // This club's areas have no outlines on the phone, so there is nothing to show or hide.
     expect(screen.queryByRole('switch', { name: 'Club areas' })).toBeNull();
+  });
+});
+
+/**
+ * The club's ground on the Map tab (every member, read only, offline): the property line in the
+ * web's boundary style, and the areas dotted with their names placed by the shared rule.
+ */
+describe("the club's property line and areas", () => {
+  const paint = (id: string) => byId(`layer:${id}`).props.paint as Record<string, unknown>;
+
+  it('draws the line as the web does: white at 85% with a 1 px accent inner line', async () => {
+    await showMap({ ground: GROUND });
+    expect(paint('club-line-stroke')).toEqual({
+      'line-color': line.stroke,
+      'line-width': line.width,
+    });
+    expect(paint('club-line-inner')).toEqual({
+      'line-color': line.innerLine,
+      'line-width': line.innerLineWidth,
+    });
+    expect(line.stroke).toBe('rgba(255, 255, 255, 0.85)');
+    // No halo over the aerial: that is the light basemap's (boundary.onLight).
+    expect(
+      screen.queryByTestId('layer:club-line-halo', { includeHiddenElements: true }),
+    ).toBeNull();
+  });
+
+  it('draws the areas dotted, as the web plan does, and names them from zoom 15', async () => {
+    await showMap({ ground: GROUND });
+    expect(paint('club-areas-line')).toMatchObject({
+      'line-color': areaOutline.color,
+      'line-width': areaOutline.width,
+    });
+    expect(paint('club-areas-wash')).toEqual({
+      'fill-color': areaOutline.color,
+      'fill-opacity': areaOutline.fillOpacity,
+    });
+    expect(screen.queryByTestId('area-label')).toBeNull();
+    await fireEvent(map(), 'regionDidChange', region({ zoom: mapChrome.labels.minZoom + 1 }));
+    expect(screen.getByTestId('area-label')).toHaveTextContent(/North 40/);
+  });
+
+  it('gives a member nothing to edit: names take no taps, and no Add or Edit anywhere', async () => {
+    await showMap({ ground: GROUND });
+    await fireEvent(map(), 'regionDidChange', region({ zoom: mapChrome.labels.minZoom + 1 }));
+    expect(byId('area-label').props.pointerEvents).toBe('none');
+    expect(screen.queryByTestId('area-button', { includeHiddenElements: true })).toBeNull();
+    const hidden = { includeHiddenElements: true };
+    expect(screen.queryByLabelText(EDIT_MENU.open.name, hidden)).toBeNull();
+    expect(screen.queryByText(EDIT_MENU.addArea, hidden)).toBeNull();
+    expect(screen.queryByLabelText(EDIT_MENU.edit('North 40'), hidden)).toBeNull();
+    expect(screen.queryAllByTestId('corner', hidden)).toEqual([]);
+  });
+
+  it('on Topo draws the line wider over a dark halo, and the areas in the halo colour', async () => {
+    await showMap({ ground: GROUND });
+    await fireEvent.press(screen.getByRole('button', { name: CONTROL_LABELS.layers }));
+    await fireEvent.press(await screen.findByRole('button', { name: 'Topo' }));
+    expect(paint('club-line-halo')).toEqual({
+      'line-color': line.onLight.halo,
+      'line-width': line.onLight.haloWidth,
+    });
+    expect(paint('club-line-stroke')).toEqual({
+      'line-color': line.onLight.stroke,
+      'line-width': line.onLight.width,
+    });
+    expect(paint('club-areas-line')).toMatchObject({ 'line-color': areaOutline.onLight.color });
+  });
+
+  it('offers the areas switch, and Fit property frames the property line', async () => {
+    await showMap({ ground: GROUND });
+    await fireEvent.press(screen.getByRole('button', { name: CONTROL_LABELS.layers }));
+    expect(await screen.findByRole('switch', { name: 'Club areas' })).toBeTruthy();
+    await fireEvent.press(screen.getByRole('switch', { name: 'Club areas' }));
+    expect(
+      screen.queryByTestId('layer:club-areas-line', { includeHiddenElements: true }),
+    ).toBeNull();
+    expect(byId('layer:club-line-stroke')).toBeTruthy();
+    await fireEvent.press(screen.getByRole('button', { name: 'Fit property' }));
+    const { fakeCamera } = jest.requireActual('../../test-utils/fakeMapLibre');
+    expect(fakeCamera.fitBounds.mock.calls.at(-1)[0]).toEqual(polygonBounds(GROUND.boundary!));
   });
 });
 
@@ -690,7 +811,7 @@ describe('the club map editor', () => {
     await render(
       await inTheme(wrap(<ClubMapEditor clubId={CLUB_ID} onClose={jest.fn()} />), 'dark'),
     );
-    await screen.findByText(editCopy.addStand);
+    await screen.findByLabelText(EDIT_MENU.open.name);
     await fireEvent(screen.getByTestId('club-map-editor'), 'layout', {
       nativeEvent: { layout: { x: 0, y: 0, ...SCREEN } },
     });
@@ -718,9 +839,16 @@ describe('the club map editor', () => {
 
   const modes: [string, () => Promise<void>][] = [
     ['at rest', async () => undefined],
-    ['drawing the property line', () => fireEvent.press(screen.getByText(editCopy.drawLine))],
-    ['placing a stand', () => fireEvent.press(screen.getByText(editCopy.addStand))],
+    ['drawing the property line', () => fromMenu(editCopy.drawLine)],
+    ['placing a stand', () => fromMenu(editCopy.addStand)],
+    ['drawing an area', () => fromMenu(editCopy.addArea)],
   ];
+
+  /** Opens the Add menu (raising the sheet), then one of its rows: the editor opens at peek. */
+  async function fromMenu(item: string) {
+    await fireEvent.press(screen.getByLabelText(EDIT_MENU.open.name));
+    await fireEvent.press(screen.getByText(item));
+  }
 
   describe.each([
     ['upright', UPRIGHT],
