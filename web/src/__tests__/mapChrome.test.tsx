@@ -13,6 +13,7 @@ import { globalCssFor } from '../theme/global';
 import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { BASEMAP_STORAGE_KEY, storedBasemap } from '../map/basemap';
 import { renderSignedIn } from '../testing/app';
+import { atTime } from '../testing/clock';
 import {
   ADD_MENU,
   ground,
@@ -58,17 +59,36 @@ const desktop = () =>
   );
 
 describe('the top pill', () => {
+  // At the sample property sunset on 2026-11-30 is 4:35 PM (22:35:55 UTC).
+  it.each([
+    [
+      'counts down in the last three hours before sunset',
+      '2026-11-30T20:36:00Z',
+      'Sunset in 2h',
+      'Sunset in 2 hours',
+    ],
+    [
+      'gives the sunset time before that',
+      '2026-11-30T18:00:00Z',
+      'Sunset 4:35 PM',
+      'Sunset 4:35 PM',
+    ],
+  ])('%s: "%s" shows "%s"', async (_, iso, short, spoken) => {
+    atTime(iso);
+    await renderSignedIn();
+    const next = plan().querySelector('.map-pill .map-pill__next')!;
+    expect(next.querySelector('[aria-hidden="true"]')?.textContent ?? next.textContent).toBe(short);
+    expect(next.querySelector('.visually-hidden')?.textContent ?? next.textContent).toBe(spoken);
+  });
+
   it('shows only the next time (the app bar names the club) and drops the conditions card', async () => {
+    atTime('2026-11-30T20:36:00Z');
     await renderSignedIn();
     // The club's name is the page's heading for screen readers, not on the pill.
     const heading = screen.getByRole('heading', { level: 1, name: 'Oak Ridge Hunt Club' });
     expect(heading.classList.contains('visually-hidden')).toBe(true);
     const pill = plan().querySelector('.map-pill')!;
     expect(pill.textContent).not.toContain('Oak Ridge Hunt Club');
-    // What it shows (in the last three hours before sunset the spoken words ride beside it).
-    const next = pill.querySelector('.map-pill__next')!;
-    const shown = next.querySelector('[aria-hidden="true"]') ?? next;
-    expect(shown.textContent).toMatch(/^Sunset in (\d+h )?(\d+m)?$|^Overdue at \d|^Sunset \d/);
     expect(pill.textContent).not.toMatch(/shooting|first light|last light/i);
     const toggle = within(pill as HTMLElement).getByRole('button', {
       name: /^Today at the property, /,
@@ -207,10 +227,12 @@ describe('auto-hide', () => {
 describe('the bottom sheet (phones and tablets)', () => {
   it('peeks with what the admin acts on, and a Needs you chip that opens the list', async () => {
     phone();
+    // Sunset at the sample property is 4:35 PM; the club's grace is 30 minutes.
+    atTime('2026-11-30T20:36:00Z');
     await renderSignedIn();
     const handle = within(sheet().querySelector('.map-sheet__handle') as HTMLElement);
     await waitFor(() => expect(handle.getByRole('button', { name: /needs? you$/ })).toBeTruthy());
-    expect(handle.getByText(/^Overdue at \d{1,2}:\d{2} (AM|PM)$/)).toBeTruthy();
+    expect(handle.getByText('Overdue at 5:05 PM')).toBeTruthy();
     // The stand and area counts are in the body, not the peek.
     expect(handle.queryByText(/stands/)).toBeNull();
     expect(within(sheet()).getByText('640 acres, 3 stands, 2 areas')).toBeTruthy();

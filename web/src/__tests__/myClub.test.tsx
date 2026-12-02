@@ -13,6 +13,7 @@ import { DOWNLOAD_PATH } from '@huntclub/shared/app';
 import { BASEMAP_STORAGE_KEY } from '../map/basemap';
 import { MAP_EMPTY, NEEDS_YOU_EMPTY, NO_LINE, OUT_NOW_EMPTY, overdueLine } from '../pages/MyClub';
 import { renderSignedIn } from '../testing/app';
+import { atTime } from '../testing/clock';
 import { sampleData } from '../testing/fakeClubApi';
 import { ADD_MENU } from '../testing/mapPointer';
 import { packArchive, packFetch } from '../testing/packArchive';
@@ -122,24 +123,18 @@ describe('My club', () => {
   });
 
   it('reads out sunrise, sunset and the overdue alert time at the property, never shooting hours, and no wind or temperature', async () => {
+    atTime('2026-11-30T20:36:00Z');
     await renderSignedIn();
     await screen.findByRole('heading', { level: 1, name: 'Oak Ridge Hunt Club' });
     // Not on the map until asked for: a tap on the pill drops the card.
     expect(screen.queryByRole('list', { name: 'Conditions today' })).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: /^Today at the property/ }));
-    const cells = strip();
-    expect(cells.map((c) => c!.replace(/\d.*$/, ''))).toEqual([
-      READOUT_LABELS.sunrise,
-      READOUT_LABELS.sunset,
-      OVERDUE_ALERT_LABEL,
+    // At the sample property on 2026-11-30; the alert is sunset plus the club's grace (30 minutes).
+    expect(strip()).toEqual([
+      `${READOUT_LABELS.sunrise}7:01 AM`,
+      `${READOUT_LABELS.sunset}4:35 PM`,
+      `${OVERDUE_ALERT_LABEL}5:05 PM`,
     ]);
-    for (const cell of cells) expect(cell).toMatch(/\d{1,2}:\d{2} (AM|PM)$/);
-    // The alert is sunset plus the club's grace (30 minutes).
-    const minutes = (cell: string) => {
-      const [, h, m, ampm] = cell.match(/(\d{1,2}):(\d{2}) (AM|PM)$/)!;
-      return ((Number(h) % 12) + (ampm === 'PM' ? 12 : 0)) * 60 + Number(m);
-    };
-    expect(minutes(cells[2]!) - minutes(cells[1]!)).toBe(30);
     expect(document.body.textContent).not.toMatch(
       new RegExp(`${READOUT_LABELS.wind}|${READOUT_LABELS.temperature}`),
     );
