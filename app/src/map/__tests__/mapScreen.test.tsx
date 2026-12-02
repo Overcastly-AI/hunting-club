@@ -35,7 +35,7 @@ import { tabBarHeight } from '../../navigation/tabBarLayout';
 import { ICON_SIZE, sizes, spacing } from '../../theme';
 import { createMapDataStore } from '../dataSource';
 import { groundPoint } from '../geo';
-import { hunterFixture, openStandFixture } from '../../test-utils/mapFixtures';
+import { NOW, hunterFixture, openStandFixture } from '../../test-utils/mapFixtures';
 import { inTheme } from '../../test-utils/themeAudit';
 import { CONTROL_LABELS } from '../components/MapControls';
 import { FOOTER_GAP } from '../components/MapFooter';
@@ -94,9 +94,6 @@ jest.mock('react-native/Libraries/Utilities/useWindowDimensions', () => ({
   __esModule: true,
   default: () => mockWindow,
 }));
-
-/** The real clock (Testing Library's waits need it to run); every time here is from it. */
-const NOW = Date.now();
 
 let SCREEN = { width: UPRIGHT.width, height: UPRIGHT.height };
 /** The tab scene: the screen down to the top of the tab bar. */
@@ -360,6 +357,9 @@ const measured: Record<string, string> = {};
 
 beforeEach(() => {
   jest.spyOn(AccessibilityInfo, 'isReduceMotionEnabled').mockResolvedValue(true);
+  // A fixed day, so the pill's next time and the overdue alert never hang on when CI runs;
+  // the clock still runs from it, as Testing Library's waits need.
+  jest.useFakeTimers({ now: NOW, advanceTimers: true });
 });
 afterEach(() => jest.useRealTimers());
 afterAll(() => {

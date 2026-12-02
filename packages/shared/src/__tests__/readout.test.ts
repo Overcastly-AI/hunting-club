@@ -95,6 +95,17 @@ describe('untilSunset', () => {
 
   it('drops a zero part and uses the singular', () => {
     expect(untilSunset(SUNSET, sunset - HOUR_MS)?.short).toBe('Sunset in 1h');
+    // Whole hours have no trailing space or "0m", even rounded up from just under.
+    for (const left of [2 * HOUR_MS, 2 * HOUR_MS - 5 * SECOND_MS]) {
+      expect(untilSunset(SUNSET, sunset - left)).toMatchObject({
+        short: 'Sunset in 2h',
+        spoken: 'Sunset in 2 hours',
+      });
+    }
+    expect(untilSunset(SUNSET, sunset - (2 * HOUR_MS + 5 * MINUTE_MS))).toMatchObject({
+      short: 'Sunset in 2h 5m',
+      spoken: 'Sunset in 2 hours 5 minutes',
+    });
     expect(untilSunset(SUNSET, sunset - 45 * MINUTE_MS)?.short).toBe('Sunset in 45m');
     expect(untilSunset(SUNSET, sunset - (HOUR_MS + MINUTE_MS))?.spoken).toBe(
       'Sunset in 1 hour 1 minute',
@@ -103,6 +114,10 @@ describe('untilSunset', () => {
 
   it('rounds up so it never says 0m before sunset', () => {
     expect(untilSunset(SUNSET, sunset - 10 * SECOND_MS)?.short).toBe('Sunset in 1m');
+    expect(untilSunset(SUNSET, sunset - (MINUTE_MS - 1))).toMatchObject({
+      short: 'Sunset in 1m',
+      spoken: 'Sunset in 1 minute',
+    });
     expect(untilSunset(SUNSET, sunset - (left - MINUTE_MS + 1))?.short).toBe('Sunset in 2h 14m');
   });
 
