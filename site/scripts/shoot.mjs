@@ -2,7 +2,8 @@
 // scrolls sideways from a 360 px phone to the widest screen the hero covers (1920 px), the
 // home map hero is full-bleed and its words are at map text size or more, the content
 // column is 1120 px on wide screens, and the phone menu opens as a sheet under a 64 px
-// header. On the phones of the iPhone audit (PHONE_VIEWPORTS: SE and iPhone 15 upright, iPhone
+// header. The map in the strips between the window's edge and the hero's floating plates
+// continues under the plates, with no seam. On the phones of the iPhone audit (PHONE_VIEWPORTS: SE and iPhone 15 upright, iPhone
 // 15 and Pro Max on their side) no word on any page starts inside the 16 px phone gutter and no
 // label or plate on the home map is cut by the window's edge. Pages are served with the real
 // Content-Security-Policy (infra/src/security-headers.ts), and any violation fails the run, in
@@ -11,8 +12,8 @@
 // installs a browser):
 //   npm run build -w @huntclub/site
 //   NODE_PATH=/opt/node-tools/node_modules node site/scripts/shoot.mjs docs/redesign/m4
-// Writes <page>-<width>-<dark|daylight>.png at deviceScaleFactor 1 (home at 390, 1280, 1440
-// and 1920; pricing and /join at 1280 and 390), and home-390-menu-<theme>.png with the
+// Writes <page>-<width>-<dark|daylight>.png at deviceScaleFactor 1 (home at 390, 1024, 1280,
+// 1440 and 1920; pricing and /join at 1280 and 390), and home-390-menu-<theme>.png with the
 // menu open.
 import { createReadStream, existsSync, mkdirSync, statSync } from 'node:fs';
 import { createServer } from 'node:http';
@@ -42,7 +43,7 @@ const DIST = join(SITE, 'dist');
 const OUT = resolve(process.argv[2] ?? 'docs/redesign/m4');
 const PHONE = 390;
 const SHOTS = {
-  home: { path: '/', widths: [PHONE, 1280, 1440, MAP_COVERED_WIDTH] },
+  home: { path: '/', widths: [PHONE, 1024, 1280, 1440, MAP_COVERED_WIDTH] },
   pricing: { path: '/pricing', widths: [1280, PHONE] },
   join: { path: '/join', widths: [1280, PHONE] },
 };
@@ -96,6 +97,83 @@ const failures = [];
 const CSP_WATCH = `window.__csp = []; document.addEventListener('securitypolicyviolation',
   (e) => window.__csp.push(e.violatedDirective + ' ' + (e.blockedURI || 'inline')));`;
 const cspSeen = (page) => page.evaluate(() => window.__csp ?? []);
+
+/** A blank page that turns a PNG into its pixels (the site's own pages run under the CSP). */
+const pixelPage = await browser.newPage();
+/**
+ * Seams in the home map: the strips of map between the window's edge and a plate floating near
+ * it (the pitch's 40 px, the readout strip's 24 px) must read as the same map that runs under
+ * the plate. With the plates hidden, each row of a strip is compared with the SEAM.across px just
+ * across the plate's edge; a row whose colours differ by more than SEAM.diff (mean
+ * of R, G, B, 0-255) is a mismatch, and a strip with more than SEAM.rows of its rows mismatched
+ * shows a different piece of picture, cut at the plate: a seam (the UI review of 2026-11-28 found
+ * a 30 px sliver of a field at the window's left edge at 1280). A strip narrower than the phone
+ * gutter (the phone readout strip's 10 px inset) is too thin to show a picture of its own, and
+ * the property line running through it would read as a mismatch, so it is left out.
+ */
+const SEAM = { nearEdge: 64, minWidth: GUTTER.phone, across: 12, diff: 40, rows: 0.2 };
+async function heroSeams(page) {
+  const strips = await page.evaluate(
+    ([nearEdge, minWidth]) => {
+      const hero = document.querySelector('.hero').getBoundingClientRect();
+      const out = [];
+      for (const plate of document.querySelectorAll('.hero > .plate')) {
+        if (getComputedStyle(plate).position !== 'absolute') continue;
+        const r = plate.getBoundingClientRect();
+        const top = Math.max(r.top, hero.top) - hero.top;
+        const bottom = Math.min(r.bottom, hero.bottom) - hero.top;
+        const left = r.left - hero.left;
+        const right = hero.right - r.right;
+        const name = plate.className;
+        if (left >= minWidth && left <= nearEdge)
+          out.push({ name, side: 'left', width: left, top, bottom });
+        if (right >= minWidth && right <= nearEdge)
+          out.push({ name, side: 'right', width: right, top, bottom });
+      }
+      for (const plate of document.querySelectorAll('.hero > .plate'))
+        plate.style.visibility = 'hidden';
+      return out;
+    },
+    [SEAM.nearEdge, SEAM.minWidth],
+  );
+  const png = await page.locator('.hero').screenshot();
+  await page.evaluate(() => {
+    for (const plate of document.querySelectorAll('.hero > .plate')) plate.style.visibility = '';
+  });
+  return pixelPage.evaluate(
+    async ([b64, strips, { across: k, diff, rows }]) => {
+      const bytes = Uint8Array.from(atob(b64), (c) => c.charCodeAt(0));
+      const bitmap = await createImageBitmap(new Blob([bytes], { type: 'image/png' }));
+      const canvas = new OffscreenCanvas(bitmap.width, bitmap.height);
+      const ctx = canvas.getContext('2d');
+      ctx.drawImage(bitmap, 0, 0);
+      const mean = (x0, y, w) => {
+        const d = ctx.getImageData(x0, y, w, 1).data;
+        const m = [0, 0, 0];
+        for (let i = 0; i < d.length; i += 4) for (let c = 0; c < 3; c++) m[c] += d[i + c] / w;
+        return m;
+      };
+      const seams = [];
+      for (const s of strips) {
+        const w = Math.floor(s.width);
+        const edge = s.side === 'left' ? 0 : bitmap.width - w;
+        const across = s.side === 'left' ? w : bitmap.width - w - k;
+        let bad = 0;
+        let n = 0;
+        for (let y = Math.ceil(s.top); y < Math.floor(s.bottom); y++, n++) {
+          const a = mean(edge, y, w);
+          const b = mean(across, y, k);
+          if ((Math.abs(a[0] - b[0]) + Math.abs(a[1] - b[1]) + Math.abs(a[2] - b[2])) / 3 > diff)
+            bad++;
+        }
+        if (n && bad / n > rows)
+          seams.push(`${s.side} of ${s.name}: ${Math.round((100 * bad) / n)}% of rows mismatched`);
+      }
+      return seams;
+    },
+    [png.toString('base64'), strips, SEAM],
+  );
+}
 const open = async (path, width, colorScheme, height = 900) => {
   const page = await browser.newPage({
     viewport: { width, height },
@@ -258,6 +336,8 @@ try {
         failures.push(`Covered at ${checkWidth}px (${theme}): ${home.covered.join('; ')}`);
       if (home.column > CONTENT_MAX_WIDTH)
         failures.push(`The content column is ${home.column}px at ${checkWidth}px`);
+      for (const seam of await heroSeams(check))
+        failures.push(`Seam in the home map at ${checkWidth}px (${theme}), ${seam}`);
       await check.close();
     }
   }
@@ -336,5 +416,5 @@ if (failures.length) {
   process.exit(1);
 }
 console.log(
-  `No CSP violation; on the audit's phones no word sits in the ${GUTTER.phone}px gutter and no label on the home map is cut. No page scrolls sideways; the home map hero is full-bleed with map text of ${fontSize.mapLabelMin}px or more and no marker or scale bar under a plate, and the content column at most ${CONTENT_MAX_WIDTH}px, at ${CHECK_WIDTHS.join(', ')}px. The phone menu opens and closes.`,
+  `No CSP violation; on the audit's phones no word sits in the ${GUTTER.phone}px gutter and no label on the home map is cut. No page scrolls sideways; the home map hero is full-bleed with map text of ${fontSize.mapLabelMin}px or more and no marker or scale bar under a plate, no seam where the map meets a plate's edge strip, and the content column at most ${CONTENT_MAX_WIDTH}px, at ${CHECK_WIDTHS.join(', ')}px. The phone menu opens and closes.`,
 );
