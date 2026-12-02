@@ -13,6 +13,7 @@ import {
 } from '../../test-utils/fakeClubApi';
 import { createTestDatabase } from '../../test-utils/nodeSqlite';
 import { loadQueuedName, queueNameSync, sendQueuedName } from '../nameSync';
+import { loadOutbox } from '../outbox';
 import { joinClubFromLink, syncClub } from '../sync';
 
 const NOW = Date.parse('2026-11-27T12:00:00Z');
@@ -59,7 +60,7 @@ it('keeps only the latest of two edits', async () => {
   const db = await memberPhone();
   await queueNameSync(db, { displayName: 'Jake', initials: 'J' }, NOW);
   await queueNameSync(db, JAKE, NOW + 1);
-  expect(await db.getFirstAsync('SELECT count(*) AS n FROM pending_name_sync')).toEqual({ n: 1 });
+  expect(await loadOutbox(db, ['name'])).toHaveLength(1);
   const api = fakeClubApi();
   await sendQueuedName(db, api, USER_ID);
   expect(api.updateMemberProfile).toHaveBeenCalledTimes(1);

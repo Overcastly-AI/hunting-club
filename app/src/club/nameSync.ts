@@ -1,6 +1,6 @@
 /**
  * The hunter's name reaching their clubs. Renaming works offline: the latest name is queued
- * in the phone's database (one row, each edit replaces it) and sent with the club sync, to
+ * in the club outbox (outbox.ts: one row, each edit replaces it) and sent with the club sync, to
  * every club listed for the signed-in account (clubsForAccount), once signed in and online.
  * A free user with no account never gets here (the club sync needs a session). The name is
  * never logged.
@@ -13,9 +13,13 @@ import {
 } from '@huntclub/shared';
 
 import type { SqlDatabase } from '../db/types';
+import { loadOutboxEntry, putInOutbox, removeFromOutbox } from './outbox';
 import { loadClubs } from './store';
 
 export type QueuedName = MemberJoin & { queuedAt: number };
+
+/** The name's one row in the club outbox: each edit replaces it. */
+const NAME_KEY = 'name';
 
 /** Queues `profile` for the clubs, replacing any name still waiting. Local only. */
 export async function queueNameSync(
@@ -23,25 +27,21 @@ export async function queueNameSync(
   profile: MemberJoin,
   now: number,
 ): Promise<void> {
-  await db.runAsync(
-    `INSERT INTO pending_name_sync (id, display_name, initials, queued_at) VALUES (1, ?, ?, ?)
-     ON CONFLICT (id) DO UPDATE SET
-       display_name = excluded.display_name, initials = excluded.initials, queued_at = excluded.queued_at`,
-    profile.displayName,
-    profile.initials,
+  await putInOutbox(
+    db,
+    {
+      key: NAME_KEY,
+      kind: 'name',
+      clubId: null,
+      payload: { displayName: profile.displayName, initials: profile.initials },
+    },
     now,
   );
 }
 
 export async function loadQueuedName(db: SqlDatabase): Promise<QueuedName | null> {
-  const row = await db.getFirstAsync<{
-    display_name: string;
-    initials: string;
-    queued_at: number;
-  }>('SELECT display_name, initials, queued_at FROM pending_name_sync WHERE id = 1');
-  return row
-    ? { displayName: row.display_name, initials: row.initials, queuedAt: row.queued_at }
-    : null;
+  const entry = await loadOutboxEntry<MemberJoin>(db, NAME_KEY);
+  return entry ? { ...entry.payload, queuedAt: entry.queuedAt } : null;
 }
 
 /**
@@ -55,7 +55,7 @@ export async function sendQueuedName(
   api: ClubApiClient,
   userId: string,
 ): Promise<{ failed: number }> {
-  const queued = await loadQueuedName(db);
+  const queued = await loadOutboxEntry<MemberJoin>(db, NAME_KEY);
   if (!queued) return { failed: 0 };
   const clubs = clubsForAccount(await loadClubs(db), userId);
   let failed = 0;
@@ -68,18 +68,13 @@ export async function sendQueuedName(
     }
     try {
       await api.updateMemberProfile(club.id, userId, {
-        displayName: queued.displayName,
-        initials: queued.initials,
+        displayName: queued.payload.displayName,
+        initials: queued.payload.initials,
       });
     } catch (error) {
       if (!isNoClubAccess(error)) failed += 1;
     }
   }
-  if (failed === 0 && !waiting) {
-    await db.runAsync(
-      'DELETE FROM pending_name_sync WHERE id = 1 AND queued_at = ?',
-      queued.queuedAt,
-    );
-  }
+  if (failed === 0 && !waiting) await removeFromOutbox(db, queued);
   return { failed };
 }

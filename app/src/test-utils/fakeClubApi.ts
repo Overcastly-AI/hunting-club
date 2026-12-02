@@ -10,7 +10,14 @@ import {
   type MemberProfileUpdate,
   MemberProfileUpdateSchema,
   type Stand,
+  type StandCreate,
+  StandCreateSchema,
+  type StandUpdate,
+  StandUpdateSchema,
+  type Club,
   type ClubSession,
+  type ClubUpdate,
+  ClubUpdateSchema,
 } from '@huntclub/shared';
 
 import type { SecureStorage } from '../storage/secure';
@@ -68,16 +75,25 @@ export function mapPack(id: string, over: Partial<MapPack> = {}): MapPack {
   } as MapPack;
 }
 
-/** An in-memory club API with one club ("Oak Ridge"); every method is a jest mock. */
+/**
+ * An in-memory club API with one club ("Oak Ridge"); every method is a jest mock. The phone's
+ * account is a member, or with `admin` the club's admin, who may change its property line and
+ * stands (the shared schemas check what is sent, as the real API does).
+ */
 export function fakeClubApi(
-  options: { featuresUntil?: string; offline?: boolean; mapPacks?: () => MapPack[] } = {},
+  options: {
+    featuresUntil?: string;
+    offline?: boolean;
+    mapPacks?: () => MapPack[];
+    admin?: boolean;
+  } = {},
 ) {
   const member: Member = {
     clubId: CLUB_ID,
     userId: USER_ID,
     displayName: 'Max',
     initials: 'MX',
-    role: 'member',
+    role: options.admin ? 'admin' : 'member',
     createdAt: ISO,
     updatedAt: ISO,
   };
@@ -87,7 +103,7 @@ export function fakeClubApi(
       if (options.offline) throw new ClubApiRequestError('network', 0);
       return value();
     });
-  const club = {
+  const club: Club = {
     id: CLUB_ID,
     name: 'Oak Ridge',
     region: 'US',
@@ -95,6 +111,14 @@ export function fakeClubApi(
     createdAt: ISO,
     updatedAt: ISO,
   };
+  const stands: Stand[] = [stand(1, 'Creek Stand'), stand(2, 'Ridge Ladder')];
+  /** Only the admin changes the map; anyone else is refused, as by the club API. */
+  const asAdmin = <A extends unknown[], T>(change: (...args: A) => T) =>
+    jest.fn(async (...args: A) => {
+      if (options.offline) throw new ClubApiRequestError('network', 0);
+      if (!options.admin) throw new ClubApiRequestError('forbidden', 403);
+      return change(...args);
+    });
   const api = {
     listPlans: offline(() => []),
     listMyClubs: offline(() => (joined ? [{ club, membership: member }] : [])),
@@ -102,18 +126,23 @@ export function fakeClubApi(
       throw new ClubApiRequestError('forbidden', 403);
     }),
     getClub: offline(() => club),
-    updateClub: offline(() => {
-      throw new ClubApiRequestError('forbidden', 403);
-    }),
+    updateClub: asAdmin((_clubId: string, patch: ClubUpdate) =>
+      Object.assign(club, ClubUpdateSchema.parse(patch)),
+    ),
     listMembers: offline(() => [member]),
-    listStands: offline(() => [stand(1, 'Creek Stand'), stand(2, 'Ridge Ladder')]),
+    listStands: offline(() => [...stands]),
     listAreas: offline(() => []),
-    // The app reads stands and areas; only the web admin edits them.
-    createStand: offline(() => {
-      throw new ClubApiRequestError('forbidden', 403);
+    // Admins place, move and rename stands (the app and the web); areas are the web's for now.
+    createStand: asAdmin((_clubId: string, create: StandCreate) => {
+      const meshId = stands.length + 1;
+      const made: Stand = { ...stand(meshId, ''), ...StandCreateSchema.parse(create) };
+      stands.push(made);
+      return made;
     }),
-    updateStand: offline(() => {
-      throw new ClubApiRequestError('forbidden', 403);
+    updateStand: asAdmin((_clubId: string, id: string, patch: StandUpdate) => {
+      const found = stands.find((s) => s.id === id);
+      if (!found) throw new ClubApiRequestError('not_found', 404);
+      return Object.assign(found, StandUpdateSchema.parse(patch));
     }),
     deleteStand: offline(() => {
       throw new ClubApiRequestError('forbidden', 403);

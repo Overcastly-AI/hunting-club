@@ -16,10 +16,11 @@ describe('theme usage', () => {
 
   it('takes colours from the theme hook, except the map’s own symbols and labels', () => {
     // Map labels and their halo, your dot and scent cone, the help pin, the basemap background
-    // and the QR code keep fixed colours in both themes. Hunter and stand markers are drawn
+    // the QR code and the club map editor's cross keep fixed colours in both themes. Hunter and stand markers are drawn
     // like the chrome (plate, ink, the freshness ring), so they follow the theme like
     // everything else, through useTheme() or makeStyles().
     const STATIC_COLOR_FILES = [
+      'club/edit/Cross.tsx',
       'components/QrCode.tsx',
       'map/basemaps.ts',
       'map/components/AreasLayer.tsx',

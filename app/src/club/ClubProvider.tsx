@@ -8,6 +8,7 @@ import {
   type ClubApiClient,
   type ClubSession,
   type MemberJoin,
+  type Polygon,
 } from '@huntclub/shared';
 import type { ChannelSet } from '@huntclub/mesh';
 import { useSQLiteContext } from 'expo-sqlite';
@@ -28,7 +29,22 @@ import { useProfile } from '../profile/ProfileProvider';
 import { ClubEntitlementContext, entitlementOf } from './entitlement';
 import type { RadioClub } from '../radio/RadioServices';
 import type { SecureStorage } from '../storage/secure';
-import { type ClubRadio, type LocalClub, loadClubRadio, loadClubs } from './store';
+import {
+  isQueued,
+  queuePropertyLine,
+  queueStand,
+  reapplyQueuedEdits,
+  sendQueuedEdits,
+  type StandFields,
+} from './edits';
+import {
+  type ClubPlan,
+  type ClubRadio,
+  type LocalClub,
+  loadClubPlan,
+  loadClubRadio,
+  loadClubs,
+} from './store';
 import { type LocalClubMapPack, type MapPackSync, loadClubMapPacks } from './mapPacks';
 import { sendQueuedName } from './nameSync';
 import { joinClubFromLink, syncAllClubs } from './sync';
@@ -64,7 +80,21 @@ export type ClubState = {
   sync(): Promise<{ failed: number }>;
   /** Re-reads clubs and sign-in state (after signing in or out). */
   reload(): Promise<void>;
+  /** The club's property line and stands as the map editor draws them (club admins). */
+  loadPlan(clubId: string): Promise<ClubPlan>;
+  /**
+   * A club admin's map edits (edits.ts): saved on this phone at once, then sent if signed in
+   * and online; otherwise they wait for the next sync. Says which.
+   */
+  saveLine(clubId: string, boundary: Polygon): Promise<EditOutcome>;
+  saveStand(
+    clubId: string,
+    stand: { standId?: string | undefined; fields: StandFields },
+  ): Promise<EditOutcome>;
 };
+
+/** An edit reached the club, or waits on this phone for signal. */
+export type EditOutcome = 'sent' | 'queued';
 
 const ClubContext = createContext<ClubState | null>(null);
 
@@ -144,12 +174,37 @@ export function ClubStateProvider({
 
   const sync = useCallback(async () => {
     if (!api || !(await session.isSignedIn())) return { failed: 0 };
+    // Map edits made offline go first, so the download that follows has them.
+    const edits = await sendQueuedEdits(db, api).catch(() => ({ failed: 1, refused: 0 }));
     const { failed } = await syncAllClubs(db, api, now(), mapPackSync);
+    // Any edit still waiting stays on the map over what was downloaded.
+    await reapplyQueuedEdits(db, now());
     // After invites are redeemed, so a newly joined club gets the latest name too.
     const name = await sendName().catch(() => ({ failed: 1 }));
     await reload();
-    return { failed: failed.length + name.failed };
+    return { failed: failed.length + name.failed + edits.failed };
   }, [api, db, mapPackSync, now, reload, sendName, session]);
+
+  /** After an edit is saved here: shown at once, then sent with a sync when it can be. */
+  const afterEdit = useCallback(
+    async (key: string): Promise<EditOutcome> => {
+      await reload();
+      await sync().catch(() => undefined); // offline is normal: it waits queued
+      return (await isQueued(db, key)) ? 'queued' : 'sent';
+    },
+    [db, reload, sync],
+  );
+  const saveLine = useCallback(
+    async (clubId: string, boundary: Polygon) =>
+      afterEdit(await queuePropertyLine(db, clubId, boundary, now())),
+    [afterEdit, db, now],
+  );
+  const saveStand = useCallback(
+    async (clubId: string, stand: { standId?: string | undefined; fields: StandFields }) =>
+      afterEdit((await queueStand(db, clubId, stand, now())).key),
+    [afterEdit, db, now],
+  );
+  const loadPlan = useCallback((clubId: string) => loadClubPlan(db, clubId), [db]);
 
   const join = useCallback(
     async (url: string, profile: MemberJoin) => {
@@ -186,8 +241,24 @@ export function ClubStateProvider({
       join,
       sync,
       reload,
+      loadPlan,
+      saveLine,
+      saveStand,
     }),
-    [api, clubs, join, myProfile, radio, reload, session, signedIn, sync],
+    [
+      api,
+      clubs,
+      join,
+      loadPlan,
+      myProfile,
+      radio,
+      reload,
+      saveLine,
+      saveStand,
+      session,
+      signedIn,
+      sync,
+    ],
   );
   const firstPaid = clubs.map(entitlementOf).find((e) => e !== null) ?? null;
 

@@ -18,7 +18,7 @@ const EXPECTED_TABLES = [
   'members',
   'paired_radio',
   'party',
-  'pending_name_sync',
+  'pending_club_sync',
   'positions',
   'radios',
   'stands',
@@ -171,5 +171,38 @@ describe('migration 2: map pack downloads', () => {
     insert.run('a', 'downloading');
     insert.run('b', 'failed');
     expect(() => insert.run('c', 'paused')).toThrow(/CHECK/);
+  });
+});
+
+describe('migration 14: the club outbox', () => {
+  it('moves a name still waiting into the outbox, and gives clubs a property line', async () => {
+    const db = createTestDatabase();
+    await migrate(db, migrations.slice(0, 13));
+    db.raw
+      .prepare(
+        `INSERT INTO pending_name_sync (id, display_name, initials, queued_at) VALUES (1, 'Jake Smith', 'JS', 5)`,
+      )
+      .run();
+
+    await expect(migrate(db, migrations)).resolves.toBe(migrations.length);
+
+    const row = db.raw.prepare('SELECT key, kind, payload, queued_at FROM pending_club_sync').get();
+    expect(row).toEqual(expect.objectContaining({ key: 'name', kind: 'name', queued_at: 5 }));
+    expect(JSON.parse((row as { payload: string }).payload)).toEqual({
+      displayName: 'Jake Smith',
+      initials: 'JS',
+    });
+    db.raw
+      .prepare(
+        `INSERT INTO groups (id, kind, name, boundary, updated_at) VALUES ('c', 'club', 'C', '{}', 1)`,
+      )
+      .run();
+    expect(() =>
+      db.raw
+        .prepare(
+          `INSERT INTO pending_club_sync (key, kind, payload, queued_at) VALUES ('x', 'nope', '{}', 1)`,
+        )
+        .run(),
+    ).toThrow(/CHECK/);
   });
 });

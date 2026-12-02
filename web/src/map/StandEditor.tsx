@@ -2,69 +2,35 @@
 // stand goes where the map is tapped, or at the cross in the middle of the map (Put at the cross,
 // for the keyboard); a tap moves it, a drag moves it, and with the marker focused the arrow keys
 // move it. The plate names it,
-// sets its type (STAND_TYPE_LABELS) and saves it, or deletes it after a confirm step. Whether it
-// may be saved is the shared stand schema (StandCreateSchema), never a copy of it.
+// sets its type (STAND_TYPE_LABELS) and saves it, or deletes it after a confirm step. The draft and
+// whether it may be saved (the shared stand schema) are shared with the app (standDraft.ts in
+// @huntclub/shared), never a copy of them.
 import { radii, sizes } from '@huntclub/design';
 import {
+  checkStand,
+  isPlaced,
+  PUT_AT_CROSS,
+  saveError,
+  STAND_PLACE_STEP,
+  STAND_PROBLEMS,
   STAND_TYPE_LABELS,
   STAND_TYPES,
-  StandCreateSchema,
-  type Stand,
+  standDraftName,
+  standEditTitle,
+  TAP_SLOP,
   type StandCreate,
+  type StandDraft,
   type StandType,
 } from '@huntclub/shared';
 import { Crosshair } from 'lucide-react';
 import { useRef, useState, type KeyboardEvent, type PointerEvent } from 'react';
 import { standIcon } from '../components/standIcons';
 import { Button, Field, Input, Select, useToast } from '../components/ui';
-import { mapPoint, TAP_SLOP, type MapFrame } from './ClubMap';
+import { mapPoint, type MapFrame } from './ClubMap';
 import { DeleteConfirm } from './DeleteConfirm';
 import { InSlot, useEditSlots } from './editSlots';
 import { EditPill } from './MapPill';
-import { Cross, KEY_MOVE_PX, saveError, savedToast } from './PropertyLineEditor';
-
-/** The stand as it is being edited: an existing one (with its id) or a new one. */
-export interface StandDraft {
-  id?: string;
-  name: string;
-  type: StandType;
-  /** Where it is; a new stand has no place until the map is tapped. */
-  lat?: number;
-  lon?: number;
-}
-
-/** A new stand, not placed yet: a tree stand, the commonest kind, until the admin says otherwise. */
-export const newStand = (): StandDraft => ({ name: '', type: 'tree_stand' });
-
-/** An existing stand, to edit. */
-export const standDraft = (stand: Stand): StandDraft => ({
-  id: stand.id,
-  name: stand.name,
-  type: stand.type,
-  lat: stand.lat,
-  lon: stand.lon,
-});
-
-/** The words for a stand the shared schema refuses, by field. */
-export const STAND_PROBLEMS = {
-  name: 'Enter the stand name, up to 60 characters.',
-  place: 'Click the map where the stand is, or use Put at the cross.',
-} as const;
-
-/** What the shared stand schema makes of the draft: the stand to send, or what to fix. */
-export function checkStand(draft: StandDraft): StandCreate | string {
-  if (draft.lat === undefined || draft.lon === undefined) return STAND_PROBLEMS.place;
-  const result = StandCreateSchema.safeParse({
-    name: draft.name,
-    type: draft.type,
-    lat: draft.lat,
-    lon: draft.lon,
-  });
-  if (result.success) return result.data;
-  return result.error.issues.some((i) => i.path[0] === 'name')
-    ? STAND_PROBLEMS.name
-    : STAND_PROBLEMS.place;
-}
+import { Cross, KEY_MOVE_PX, savedToast } from './PropertyLineEditor';
 
 const HIT = sizes.minTapTarget;
 const BOX = sizes.standMarker;
@@ -78,8 +44,8 @@ export function StandMarkerLayer(props: {
 }) {
   const { frame, draft } = props;
   const { projection, width, height } = frame;
-  const placed = draft.lat !== undefined && draft.lon !== undefined;
-  const [x, y] = placed ? projection.project(draft.lon!, draft.lat!) : frame.cross;
+  const placed = isPlaced(draft);
+  const [x, y] = placed ? projection.project(draft.lon, draft.lat) : frame.cross;
   const drag = useRef<{ x: number; y: number; moved: boolean } | null>(null);
   const Icon = standIcon(draft.type);
   const onPointerDown = (e: PointerEvent<SVGGElement>) => {
@@ -124,7 +90,7 @@ export function StandMarkerLayer(props: {
           className="draw__corner draw__stand plan__stand--selected"
           role="button"
           tabIndex={0}
-          aria-label={`${draft.name.trim() || 'New stand'}: drag it, or use the arrow keys, to move it`}
+          aria-label={`${standDraftName(draft)}: drag it, or use the arrow keys, to move it`}
           onPointerDown={onPointerDown}
           onPointerMove={onPointerMove}
           onPointerUp={() => (drag.current = null)}
@@ -200,12 +166,12 @@ export function StandFields(props: {
       setBusy(false);
     }
   };
-  const placed = draft.lat !== undefined;
+  const placed = isPlaced(draft);
   return (
     <>
       <InSlot slot="pill">
         <EditPill
-          label={draft.id ? 'Moving the stand' : 'Placing a stand'}
+          label={standEditTitle(draft)}
           onDone={() => void save()}
           onCancel={props.onCancel}
           busy={busy}
@@ -213,13 +179,15 @@ export function StandFields(props: {
       </InSlot>
       <InSlot slot="bar">
         <div className="draw-bar" role="group" aria-label="Placing the stand">
-          <p className="draw__count">{placed ? 'Drag it to move it' : 'Tap the map where it is'}</p>
+          <p className="draw__count">
+            {placed ? STAND_PLACE_STEP.placed : STAND_PLACE_STEP.unplaced}
+          </p>
           {/* Put at the cross is how a keyboard places a new stand; a placed one moves with the arrows. */}
           {placed ? null : (
             <Button
               size="sm"
               iconOnly
-              label="Put at the cross"
+              label={PUT_AT_CROSS}
               icon={Crosshair}
               onClick={props.onPlaceAtCross}
             />
