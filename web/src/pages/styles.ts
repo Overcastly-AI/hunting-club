@@ -11,10 +11,12 @@ import {
   gap,
   HAIR,
   PHONE,
+  SELECTED_EDGE,
   SHELL_BARS,
   TAB_BAR_HEIGHT,
   TAP,
   text,
+  TOP_BAR,
 } from '../components/ui/styles/shared';
 
 const common = `
@@ -40,10 +42,10 @@ ${PHONE} { .page-pad { padding: ${gap(5)} ${gap(4)}; } }
 .filters__date { flex: 0 1 15rem; min-width: 10rem; }
 .filters__date .ui-input { display: flex; align-items: center; }
 ${PHONE} { .filters__date { flex: 1 1 0; } }
+/* The season preset: as wide as its longest name, a full row on a phone. */
+.filters__season { flex: 0 1 15rem; min-width: 12rem; }
+${PHONE} { .filters__season { flex: 1 1 100%; } }
 .filters .ui-choice-group__legend { margin-bottom: ${gap(2)}; }
-.toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: ${gap(2)}; margin-bottom: ${gap(4)}; }
-.toolbar__text { ${text('label')}; color: ${color('textSecondary')}; margin: 0 auto 0 0; }
-${PHONE} { .toolbar__text { flex: 1 1 100%; } .toolbar .ui-button { flex: 1 1 0; } }
 `;
 
 /** Sign-in: the form on a plate over the sample property; on a phone, the map is a band on top. */
@@ -210,6 +212,44 @@ ${DESKTOP} { .count-tables { grid-template-columns: repeat(2, minmax(0, 1fr)); a
 .status-reason { display: inline-flex; flex-wrap: wrap; align-items: center; gap: ${gap(2)}; }
 `;
 
+/**
+ * Stands and areas: the list and the club's map side by side from desktop (the list in a pane
+ * as wide as My club's panel, the map the rest of the window's height); narrower, the map is a
+ * band on top (40% of the window, held under the top bar while the list scrolls) over the list.
+ * Each row is one 64 px button: the place's mark, its name and what it is.
+ */
+const places = `
+.places { display: grid; }
+.places__list { min-width: 0; padding: ${gap(5)} ${gap(4)} ${gap(8)}; }
+.places__map { order: -1; position: sticky; top: 0; z-index: 2; height: 40vh; height: 40dvh;
+  border-bottom: ${HAIR}; }
+${SHELL_BARS} { .places__map { top: ${TOP_BAR}; } }
+${DESKTOP} {
+  .places { grid-template-columns: ${SHELL.sidePanelWidth}px minmax(0, 1fr);
+    height: calc(100vh - ${SAFE_AREA.bottom}); height: calc(100dvh - ${SAFE_AREA.bottom}); }
+  .places__list { min-height: 0; overflow-y: auto; padding: ${gap(6)} ${gap(6)} ${gap(8)}; border-right: ${HAIR}; }
+  .places__map { order: 0; position: relative; top: auto; height: auto; min-height: 0; border-bottom: 0; }
+}
+.place-list { list-style: none; margin: 0 0 ${gap(8)}; padding: 0; }
+.place-list > li + li { border-top: ${HAIR}; }
+/* Under the map band, a row scrolled to from the map stops below it. */
+.place-card { display: flex; align-items: center; gap: ${gap(3)}; box-sizing: border-box; width: 100%;
+  min-height: 64px; margin: 0; padding: ${gap(2)} ${gap(2)}; border: 0; border-radius: var(--radius-sm);
+  background: transparent; color: ${color('text')}; font: inherit; text-align: left; cursor: pointer;
+  scroll-margin-top: calc(40dvh + ${TOP_BAR} + ${gap(2)}); }
+${DESKTOP} { .place-card { scroll-margin-top: 0; } }
+.place-card--hot { background: ${color('raised')}; }
+.place-card[aria-pressed='true'] { background: ${color('raised')}; box-shadow: ${SELECTED_EDGE}; }
+.place-card:focus-visible { outline: 3px solid ${color('focusRing')}; outline-offset: -3px; }
+.place-card__text { flex: 1; min-width: 0; display: grid; }
+.place-card__name { ${text('label')}; font-weight: 750; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.place-card__detail { ${text('body')}; color: ${color('textSecondary')}; }
+.place-card .ui-badge { flex: none; }
+/* An area's own outline, on the map's ground (the same in both themes, like the map). */
+.place__mark--area { background: var(--color-map-ground); border: 0; }
+.place__mark--area .plan__area { stroke-dasharray: 2 3; }
+`;
+
 /** A person: initials in a ring, the name, the role under it. */
 const roster = `
 .person { display: inline-flex; align-items: center; gap: ${gap(3)}; min-width: 0; }
@@ -256,4 +296,4 @@ const billing = `
 `;
 
 export const pagesCss = () =>
-  [common, signin, clubview, besideMap, roster, qr, notFound, billing].join('\n');
+  [common, signin, clubview, besideMap, places, roster, qr, notFound, billing].join('\n');

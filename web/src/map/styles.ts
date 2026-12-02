@@ -68,6 +68,12 @@ export const mapCss = () => `
 .plan__stand--selected .plan__stand-box { stroke: ${color('accentBorder')}; stroke-width: ${sizes.selectedBorder}px;
   fill: ${color('accent')}; }
 .plan__stand--selected .plan__stand-icon { color: ${color('onAccent')}; }
+/* Lit up from its row in a list beside the map (Stands and areas): the stand ringed in orange
+   (the selected one is filled), the area's outline drawn solid in orange. */
+.plan__stand--hot:not(.plan__stand--selected) .plan__stand-box { stroke: ${color('accentBorder')};
+  stroke-width: ${sizes.selectedBorder}px; }
+.plan__area--hot, .plan--light .plan__area--hot { stroke: ${color('accentBorder')}; stroke-width: 3;
+  stroke-dasharray: none; fill: ${color('accent')}; fill-opacity: 0.14; }
 /* Which stand? (StandPicker): beside a tap on stands close together, a plate listing them, one
    48 px row each. Placed from script (--picker-left, --picker-top, --picker-room: the open map's
    height); never wider than the map. */

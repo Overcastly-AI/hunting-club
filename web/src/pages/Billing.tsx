@@ -15,7 +15,7 @@ import {
 import { CreditCard, ExternalLink, Radio, Receipt } from 'lucide-react';
 import { useState, type ReactNode } from 'react';
 import type { ClubApi } from '../api/types';
-import { billingAlert, clubStatus } from '../billingStatus';
+import { billingAlert, clubStatus, planLabel } from '../billingStatus';
 import { Loadable } from '../components/Loadable';
 import { Page } from '../components/Page';
 import { useAsync } from '../components/useAsync';
@@ -169,15 +169,6 @@ function graceLine(sub: Subscription, featuresUntil: string | undefined, now: nu
     : 'The grace period is over: club features are off.';
 }
 
-/** The plan's name (the plan record) and its price (CLUB_PRICING). */
-function planCell(sub: Subscription, plans: readonly Plan[]) {
-  const name = plans.find((p) => p.id === sub.planId)?.name ?? 'Club';
-  const pricing = sub.interval ? CLUB_PRICING.intervals[sub.interval] : undefined;
-  return pricing
-    ? { value: pricing.price, hint: `${name} plan, billed ${pricing.label.toLowerCase()}` }
-    : { value: name, hint: undefined };
-}
-
 /** Status, plan (name and price) and the date that matters next. */
 function Status(props: { subscription: Subscription | null; plans: readonly Plan[] }) {
   const { subscription } = props;
@@ -191,7 +182,7 @@ function Status(props: { subscription: Subscription | null; plans: readonly Plan
   const now = Date.now();
   const { featuresUntil } = entitlementFor(subscription.clubId, subscription);
   const pill = clubStatus(subscription, now);
-  const plan = planCell(subscription, props.plans);
+  const plan = planLabel(subscription, props.plans);
   return (
     <>
       {attention(subscription, featuresUntil)}
