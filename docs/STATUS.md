@@ -35,7 +35,7 @@ Coordinator log. Updated by the coordinating session; read this first when resum
 
 | # | Sent | Request | Status | Result |
 |---|---|---|---|---|
-| 12 | 2026-11-28 | Active test plan for the UAT map pack build (UAT 15:09 got 403 club_inactive) | **Done** 16:40 UTC: UAT Test Club 045585cf-5f17-4e03-ae02-8438629189ca in `hunt-club-mesh-dev`: planId club_standard, status active, paidThrough 2026-12-28; Stripe ids marked test_uat_seed. Cost under $0.01. Note: the Request #9 seed is a different "UAT Test Club" (04f40d22-a9c5-4c23-864b-13c69df41aef). Correction: the dev table is `hunt-club-mesh-dev`; `HuntClubMeshDataDev` is the CDK construct and stack id | UAT retest of Billing and the map pack build asked 17:43 UTC; no result as of 12-02 12:10 UTC |
+| 12 | 2026-11-28 | Active test plan for the UAT map pack build (UAT 15:09 got 403 club_inactive) | **Done** 16:40 UTC: UAT Test Club 045585cf-5f17-4e03-ae02-8438629189ca in `hunt-club-mesh-dev`: planId club_standard, status active, paidThrough 2026-12-28; Stripe ids marked test_uat_seed. Cost under $0.01. Note: the Request #9 seed is a different "UAT Test Club" (04f40d22-a9c5-4c23-864b-13c69df41aef). Correction: the dev table is `hunt-club-mesh-dev`; `HuntClubMeshDataDev` is the CDK construct and stack id | **Verified** in UAT retest 11-28 19:17 (read 12-02): Billing shows Active, renews 2026-12-28; build POST 202; Topo pack Ready at 288 KB |
 | 11 | 2026-11-26 19:10 | Cognito AuthSessionValidity 3 → 10 min on both clients (codes arrive in 8–11 s; hunters on weak signal) | **Done** 19:41 UTC: AuthSessionValidity 3 → 10 min on both clients = EMAIL_OTP code lifetime (API flow). Template updated | Copy update in club-data PR A |
 | 10 | 2026-11-26 18:10 | Owner rule: long-lived sign-in for hunters out of service. App client refresh token 365 d, web client 30 d (access 60 min unchanged, revocation on) | **Done** 18:36 UTC: app client refresh 365 d, web 30 d, access/ID 1 h, revocation on; Grok Bot's HuntClubMeshDataDev template updated. Existing tokens keep 30 d until next sign-in | |
 | 9 | 2026-11-26 17:08 | Seed dev "UAT Test Club" (seed:dev) for jonesjaycob+uitest@gmail.com once that user exists | BLOCKED 18:09 UTC: +uitest CONFIRMED but seed failed `Invalid UUID` (z.uuid rejects Cognito subs without RFC variant bits) — fix PR #59 merged; **Done 19:04 UTC**: UAT Test Club 04f40d22-a9c5-4c23-864b-13c69df41aef (admin +uitest), area North Timber, stands Creek Bottom / South Field Blind / Ridge Ladder, entitlement to 2027-02-24. Earlier: WAITING: +uitest not yet signed up (UAT signed up +huntclubuat at 17:39 UTC; returning sign-in blocked by 8-digit code bug) | |
@@ -67,14 +67,9 @@ Coordinator log. Updated by the coordinating session; read this first when resum
 
 | Task | Session | Branch / PR | Status |
 |---|---|---|---|
-| Merged | — | #1–#15, #17–#30, #32 | **Free version feature-complete in code** (onboarding done); club backend + app club layer done |
-| Chat history persistence + app bundle size | session_01QS5dr7YPxgw1iqGybujET3 | agent/m2-ble-transport | Active |
-| Club on radio #33; then parties inside a club (secondary channel) | session_01QS5dr3GmkJjvaYfcNrAN3b | agent/club-data | Active |
-| Weather worker | session_01QS5dr7o9U9xBRJaR86iMuW | agent/weather | Paused (#10, #27 merged) |
-| Map worker | session_01QS5dr3kB1sf3Bt86wVb3qW | agent/m4-offline-map | Paused (usage cap) |
-| CI/font/board worker | session_01QS5dr4qFtLFfyf7oVjMNAj | agent/m1-scaffold | Paused |
-| Web admin page + packages/design #31 (switching to shared client) | session_01QS5dr5ia6B5X5renWEXyAe | agent/m2-research | Active |
-| Mesh-sim CI #16 | session_01QS5dr5jAZ6wC472f8hsUHW | PR #16 | Paused; first real meshtasticd run failed (non-blocking) |
+| myclub-polish | — | #130 | Active: merging main |
+
+All other workers are idle. At most 2 workers at a time.
 
 ## Decisions log
 
