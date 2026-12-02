@@ -900,13 +900,15 @@ describe('errors, empty states and navigation', () => {
       await screen.findByRole('heading', { level: 2, name: NO_OTHER_MEMBERS.title }),
     ).toBeTruthy();
     expect(screen.getByText(NO_OTHER_MEMBERS.line)).toBeTruthy();
-    // One clear path: the header's "Invite members" is hidden while the empty state and the
-    // invite section show.
-    expect(screen.getByRole('heading', { level: 2, name: INVITE_TITLE })).toBeTruthy();
+    // One invite action: the empty state points to "Create invite link" in words, with no
+    // button of its own, and the header's "Invite members" is hidden.
+    const section = await inviteSection();
+    expect(screen.queryByRole('button', { name: INVITE_TITLE })).toBeNull();
     expect(screen.queryByRole('button', { name: 'Invite members' })).toBeNull();
-    // Its action leads to the invite section's QR code (still made only on request).
-    fireEvent.click(screen.getByRole('button', { name: INVITE_TITLE }));
-    expect(document.activeElement?.textContent).toBe(INVITE_TITLE);
+    const invites = screen
+      .getAllByRole('button')
+      .filter((b) => /invite/i.test(b.textContent ?? ''));
+    expect(invites).toEqual([within(section).getByRole('button', { name: CREATE_INVITE })]);
     go('#/stands');
     expect(await screen.findByRole('heading', { level: 2, name: 'Stands 0' })).toBeTruthy();
     expect(screen.getByText('No stands yet')).toBeTruthy();
@@ -921,7 +923,8 @@ describe('errors, empty states and navigation', () => {
     go('#/roster');
     expect(await screen.findByText('Ruth Keller')).toBeTruthy();
     expect(screen.queryByText(/No other members yet/)).toBeNull();
-    expect(screen.getByRole('button', { name: 'Invite members' })).toBeTruthy();
+    // It only leads to the invite section: "Create invite link" stays the one primary action.
+    expect(screen.getByRole('button', { name: 'Invite members' }).className).not.toMatch(/primary/);
   });
 
   it('heads the stands and areas lists with their counts', async () => {
