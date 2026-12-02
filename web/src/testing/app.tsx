@@ -11,9 +11,17 @@ export function go(hash: string) {
   window.dispatchEvent(new HashChangeEvent('hashchange'));
 }
 
+/**
+ * Opens the page at `hash`, as a fresh tab does: the URL is replaced with no hashchange, so no
+ * event from the route the last test left fires into the app this test renders.
+ */
+export function openAt(hash: string) {
+  history.replaceState(null, '', `${location.pathname}${location.search}${hash}`);
+}
+
 /** The admin over `data`, already signed in, opened at `hash`; resolves once the page shows. */
 export async function renderSignedIn(data = sampleData(), hash = '') {
-  window.location.hash = hash;
+  openAt(hash);
   const auth = fakeCognitoAuth();
   const session = new ClubSession(auth, memoryTokenStore(fakeTokens()));
   const client = fakeClubClient(data);
