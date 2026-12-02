@@ -4,12 +4,13 @@ import {
   DRAW_TOOLS,
   EDIT_PILL,
   PUT_AT_CROSS,
+  STAND_PLACE_STEP,
   STAND_PROBLEMS,
   STAND_TYPE_LABELS,
   propertyLinePolygon,
 } from '@huntclub/shared';
-import { mapChrome } from '@huntclub/design';
-import { fireEvent, render, screen, waitFor } from '@testing-library/react-native';
+import { sheetLayout, type SheetDetent } from '@huntclub/design';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react-native';
 
 import { groundPoint } from '../../../map/geo';
 import { a11yProblems, setLargeText } from '../../../test-utils/a11yAudit';
@@ -25,7 +26,7 @@ import {
 import { ClubSection } from '../../ClubSection';
 import { loadOutbox } from '../../outbox';
 import { joinClubFromLink, syncClub } from '../../sync';
-import { ClubMapEditor } from '../ClubMapEditor';
+import { ClubMapEditor, openMapCross } from '../ClubMapEditor';
 import { editCopy } from '../copy';
 
 jest.mock(
@@ -89,12 +90,20 @@ async function mapReady() {
 const tapMap = (at: LonLat) =>
   fireEvent(screen.getByTestId('map'), 'press', { nativeEvent: { lngLat: at, point: [0, 0] } });
 
-/** Where the cross is on the ground: the middle of the map between the pill and the plate. */
-const crossGround = () =>
+/** Where the cross is on the ground with the sheet at `detent` (the editor's own rule). */
+const crossGround = (detent: SheetDetent) =>
   groundPoint(
-    { x: SIZE.width / 2, y: (mapChrome.inset + mapChrome.pill.height + SIZE.height) / 2 },
+    openMapCross(SIZE, sheetLayout(SIZE, detent, 'app', false), { top: 0, left: 0 }),
     VIEW,
     SIZE,
+  );
+
+/** Raises the sheet a detent, as a screen reader's swipe up on its handle does. */
+const raiseSheet = () =>
+  act(() =>
+    screen
+      .getByTestId('map-sheet-handle')
+      .props.onAccessibilityAction({ nativeEvent: { actionName: 'increment' } }),
   );
 
 describe('who sees it', () => {
@@ -217,21 +226,30 @@ describe('the property line', () => {
 });
 
 describe('stands', () => {
-  it('adds a stand at the cross, named and typed, as on the web', async () => {
+  it('says where to put a stand before it has a place, and sends nothing', async () => {
+    const { cloud } = await openEditor('admin');
+    await fireEvent.press(await screen.findByText(editCopy.addStand));
+    await fireEvent.press(screen.getByText(EDIT_PILL.done));
+    expect(await screen.findByText(STAND_PROBLEMS.place)).toBeTruthy();
+    expect(cloud.createStand).not.toHaveBeenCalled();
+  });
+
+  it('opens at the peek with Put at the cross, then raises the name when Done needs it', async () => {
     const { cloud } = await openEditor('admin');
     await fireEvent.press(await screen.findByText(editCopy.addStand));
     await mapReady();
-    // Done before it has a place says where to put it, and sends nothing.
-    await fireEvent.press(screen.getByText(EDIT_PILL.done));
-    expect(await screen.findByText(STAND_PROBLEMS.place)).toBeTruthy();
+    // At the peek: the next step and Put at the cross; the fields are a Show more away.
+    expect(screen.getByText(STAND_PLACE_STEP.unplaced)).toBeTruthy();
+    expect(screen.queryByLabelText(editCopy.standName)).toBeNull();
     await fireEvent.press(screen.getByLabelText(PUT_AT_CROSS));
     expect(screen.getByTestId('stand-draft')).toBeTruthy();
+    expect(screen.getByText(STAND_PLACE_STEP.placed)).toBeTruthy();
     await fireEvent.press(screen.getByText(EDIT_PILL.done));
     expect(await screen.findByText(STAND_PROBLEMS.name)).toBeTruthy();
     await fireEvent.changeText(screen.getByLabelText(editCopy.standName), 'Field Blind');
     await fireEvent.press(screen.getByLabelText(STAND_TYPE_LABELS.ground_blind));
     await fireEvent.press(screen.getByText(EDIT_PILL.done));
-    const at = crossGround();
+    const at = crossGround('peek');
     await waitFor(() => expect(cloud.createStand).toHaveBeenCalled());
     const [clubId, sent] = cloud.createStand.mock.calls[0]!;
     expect(clubId).toBe(CLUB_ID);
@@ -245,6 +263,7 @@ describe('stands', () => {
     const { cloud } = await openEditor('admin');
     const creek = stand(1, 'Creek Stand');
     await fireEvent.press(await screen.findByLabelText(editCopy.standMarker(creek.name)));
+    await raiseSheet();
     expect(screen.getByDisplayValue('Creek Stand')).toBeTruthy();
     await fireEvent.changeText(screen.getByLabelText(editCopy.standName), 'Creek Ladder');
     await tapMap([-90.001, 40.003]);

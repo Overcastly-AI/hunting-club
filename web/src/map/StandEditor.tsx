@@ -11,6 +11,7 @@ import {
   isPlaced,
   PUT_AT_CROSS,
   saveError,
+  STAND_PLACE_STEP,
   STAND_PROBLEMS,
   STAND_TYPE_LABELS,
   STAND_TYPES,
@@ -178,7 +179,9 @@ export function StandFields(props: {
       </InSlot>
       <InSlot slot="bar">
         <div className="draw-bar" role="group" aria-label="Placing the stand">
-          <p className="draw__count">{placed ? 'Drag it to move it' : 'Tap the map where it is'}</p>
+          <p className="draw__count">
+            {placed ? STAND_PLACE_STEP.placed : STAND_PLACE_STEP.unplaced}
+          </p>
           {/* Put at the cross is how a keyboard places a new stand; a placed one moves with the arrows. */}
           {placed ? null : (
             <Button

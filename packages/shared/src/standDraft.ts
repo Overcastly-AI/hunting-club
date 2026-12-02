@@ -36,6 +36,12 @@ export const isPlaced = (draft: StandDraft): draft is StandDraft & { lat: number
 /** Where Put at the cross is: its tool's name. */
 export const PUT_AT_CROSS = 'Put at the cross';
 
+/** The draw bar's next step while a stand is placed: where it goes, then how to move it. */
+export const STAND_PLACE_STEP = {
+  unplaced: 'Tap the map where it is',
+  placed: 'Drag it to move it',
+} as const;
+
 /** The words for a stand the shared schema refuses, by field. */
 export const STAND_PROBLEMS = {
   name: 'Enter the stand name, up to 60 characters.',

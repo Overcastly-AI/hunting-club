@@ -1,4 +1,10 @@
-import { mapChrome } from '@huntclub/design';
+import {
+  isShortWindow,
+  mapChrome,
+  sheetLayout,
+  type SheetDetent,
+  type SheetLayout,
+} from '@huntclub/design';
 import type { LatLon } from '@huntclub/mesh';
 import {
   canClose,
@@ -19,6 +25,7 @@ import {
   PUT_AT_CROSS,
   ringAcres,
   saveError,
+  STAND_PLACE_STEP,
   STAND_PROBLEMS,
   STAND_TYPE_LABELS,
   STAND_TYPES,
@@ -33,13 +40,11 @@ import {
 } from '@huntclub/shared';
 import { Camera, Map, type ViewStateChangeEvent } from '@maplibre/maplibre-react-native';
 import { Crosshair, Pentagon, Plus, Trash2, Undo2 } from 'lucide-react-native';
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
 import {
-  KeyboardAvoidingView,
-  Platform,
   Pressable,
-  ScrollView,
   Text,
+  useWindowDimensions,
   View,
   type LayoutChangeEvent,
   type NativeSyntheticEvent,
@@ -51,7 +56,9 @@ import { Button } from '../../components/Button';
 import { Field } from '../../components/Field';
 import { OptionButtons } from '../../components/OptionButtons';
 import { baseOf, basemapStyle, CONTINENTAL_US_VIEW, DEFAULT_BASEMAP } from '../../map/basemaps';
+import { DetentSheet } from '../../map/components/DetentSheet';
 import { MAP_CHROME_OFF } from '../../map/components/MapLayers';
+import { useReduceMotion } from '../../hooks/useReduceMotion';
 import { boundsAround, groundPoint, type CameraView } from '../../map/geo';
 import { makeStyles, radii, sizes, spacing, textStyles } from '../../theme';
 import { useClub, useClubMapPacks, type EditOutcome } from '../ClubProvider';
@@ -71,11 +78,8 @@ import type { MapFrame } from './useMapDrag';
 /** What the admin is changing: the property line, or one stand (new or saved). */
 type Edit = { kind: 'line'; draw: DrawState } | { kind: 'stand'; draft: StandDraft };
 
-/** The plate at the bottom never covers more of the map than this; its body scrolls. */
-const PANEL_MAX = '55%';
-
-/** Room around the property when the editor opens on it. */
-const FIT_PADDING = { top: 120, bottom: 280, left: 48, right: 48 };
+/** Ground kept around the property inside the open map when the editor opens on it. */
+const FIT = mapChrome.inset * 2;
 
 const TYPE_OPTIONS = STAND_TYPES.map((type) => STAND_TYPE_LABELS[type]);
 const typeOf = (label: string) =>
@@ -84,23 +88,29 @@ const typeOf = (label: string) =>
 const lonLat = (p: LatLon): [number, number] => [p.lon, p.lat];
 
 /** Where the editor opens: on the property, else its stands, else its map pack, else the US. */
-function openingView(plan: ClubPlan, packBounds: [number, number, number, number] | undefined) {
+function openingView(
+  plan: ClubPlan,
+  packBounds: [number, number, number, number] | undefined,
+  padding: { top: number; bottom: number; left: number; right: number },
+) {
   const bounds = plan.boundary
     ? polygonBounds(plan.boundary)
     : (boundsAround(plan.stands.map((s) => ({ lat: s.lat, lon: s.lon }))) ?? packBounds);
-  return bounds ? { bounds, padding: FIT_PADDING } : CONTINENTAL_US_VIEW;
+  return bounds ? { bounds, padding } : CONTINENTAL_US_VIEW;
 }
 
 /**
  * The club map editor (club admins only; docs/DESIGN.md "Map chrome" 7: editing is its own
  * mode). The map runs edge to edge with the property line and the stands; the pill names what
- * is being changed with Done and Cancel, and the plate at the bottom holds the tools and fields.
- * The property line: tap the map (or move it and use Add corner) to add corners, drag a corner or
- * use Move corner to the cross to move it, Remove corner, Undo, and a tap on the first corner
- * closes the shape. A stand: Add stand, then tap the map or Put at the cross; drag it to move it;
- * name it and pick its type. The rules, words and tools are the web admin's (@huntclub/shared).
- * Done saves on the phone at once and sends when there is signal (edits.ts), so it all works
- * offline, the same on iOS and Android.
+ * is being changed with Done and Cancel, and the map's own sheet (DetentSheet, laid out by the
+ * shared `sheetLayout`: along the bottom, or on a short window the side sheet) holds the draw bar
+ * at its peek and the fields above it. Every editor opens at the peek, so the cross keeps the
+ * map. The property line: tap the map (or move it and use Add corner) to add corners, drag a
+ * corner or use Move corner to the cross to move it, Remove corner, Undo, and a tap on the first
+ * corner closes the shape. A stand: Add stand, then tap the map or Put at the cross; drag it to
+ * move it; its name and type are a Show more away, and Done raises them if one is missing. The
+ * rules, words and tools are the web admin's (@huntclub/shared). Done saves on the phone at once
+ * and sends when there is signal (edits.ts), so it all works offline, the same on iOS and Android.
  */
 export function ClubMapEditor({
   clubId,
@@ -113,6 +123,8 @@ export function ClubMapEditor({
 }) {
   const styles = useStyles();
   const insets = useSafeAreaInsets();
+  const window = useWindowDimensions();
+  const reduceMotion = useReduceMotion();
   const { clubs, loadPlan, saveLine, saveStand } = useClub();
   const club = clubs.find((c) => c.id === clubId);
   const canEdit = club?.role === 'admin' && hasClubFeatures(entitlementOf(club), now());
@@ -124,8 +136,8 @@ export function ClubMapEditor({
   const [message, setMessage] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [view, setView] = useState<CameraView | null>(null);
-  const [size, setSize] = useState<{ width: number; height: number } | null>(null);
-  const [panelHeight, setPanelHeight] = useState(0);
+  const [size, setSize] = useState({ width: window.width, height: window.height });
+  const [detent, setDetent] = useState<SheetDetent>('peek');
 
   const reloadPlan = useCallback(() => loadPlan(clubId).then(setPlan), [clubId, loadPlan]);
   useEffect(() => {
@@ -136,13 +148,17 @@ export function ClubMapEditor({
   const onLight = baseOf(basemap) === 'topo';
   const clubPack = clubPacks.find((pack) => pack.clubId === clubId);
   const mapStyle = useMemo(() => basemapStyle(basemap, clubPack), [basemap, clubPack]);
-  const frame: MapFrame | null = view && size ? { view, size } : null;
-  // The cross is the middle of the open map: between the pill and the plate at the bottom.
-  const pillBottom = insets.top + mapChrome.inset + mapChrome.pill.height;
-  const cross = size
-    ? { x: size.width / 2, y: (pillBottom + size.height - panelHeight) / 2 }
-    : null;
-  const atCross = frame && cross ? groundPoint(cross, frame.view, frame.size) : null;
+  const frame: MapFrame | null = view ? { view, size } : null;
+  // The map below the status bar, and the sheet on it (sheetLayout, as the Map tab lays it out).
+  const short = isShortWindow(window.width, window.height);
+  const mapTop = insets.top;
+  const sheetMap = {
+    width: Math.max(0, size.width - insets.left - insets.right),
+    height: Math.max(0, size.height - mapTop - insets.bottom),
+  };
+  const sheet = sheetLayout(sheetMap, detent, 'app', short);
+  const cross = openMapCross(sheetMap, sheet, { top: mapTop, left: insets.left });
+  const atCross = frame ? groundPoint(cross, frame.view, frame.size) : null;
 
   if (!canEdit) {
     return (
@@ -153,11 +169,19 @@ export function ClubMapEditor({
     );
   }
 
-  const begin = (next: Edit) => {
+  /** Every editor opens with the sheet at its peek: placing comes first, the cross keeps the map. */
+  const begin = (next: Edit | null) => {
     setEdit(next);
     setError(null);
     setNameError(null);
-    setMessage(null);
+    if (next) setMessage(null);
+    setDetent('peek');
+  };
+  /** Brings the fields and what to fix into view. */
+  const reveal = () => setDetent((d) => (d === 'peek' ? 'half' : d));
+  const fail = (message: string | null) => {
+    setError(message);
+    if (message) reveal();
   };
   const dispatch = (action: DrawAction) => {
     setError(null);
@@ -170,11 +194,11 @@ export function ClubMapEditor({
     setBusy(true);
     try {
       const outcome = await save();
-      setEdit(null);
+      begin(null);
       setMessage(editCopy.saved(noun, outcome));
       await reloadPlan();
     } catch (e) {
-      setError(saveError(e, noun));
+      fail(saveError(e, noun));
     } finally {
       setBusy(false);
     }
@@ -184,14 +208,17 @@ export function ClubMapEditor({
     if (edit.kind === 'line') {
       const subject = DRAW_SUBJECTS.line;
       const problem = drawProblem(edit.draw, subject.rule);
-      if (problem) return setError(drawStillNeeded(subject, problem));
+      if (problem) return fail(drawStillNeeded(subject, problem));
       return void finish(subject.noun, () => saveLine(clubId, drawnPolygon(edit.draw)));
     }
     // The shared stand schema first: a stand it refuses is never saved.
     const checked = checkStand(edit.draft);
-    setNameError(checked === STAND_PROBLEMS.name ? checked : null);
-    if (typeof checked === 'string')
-      return setError(checked === STAND_PROBLEMS.name ? null : checked);
+    const unnamed = checked === STAND_PROBLEMS.name;
+    setNameError(unnamed ? checked : null);
+    if (typeof checked === 'string') {
+      fail(unnamed ? null : checked);
+      return reveal();
+    }
     const fields = { name: checked.name, type: checked.type, lat: checked.lat, lon: checked.lon };
     return void finish('stand', () => saveStand(clubId, { standId: edit.draft.id, fields }));
   };
@@ -215,6 +242,25 @@ export function ClubMapEditor({
     : edit.kind === 'line'
       ? drawTitle(DRAW_SUBJECTS.line)
       : standEditTitle(edit.draft);
+  const panel: Panel = !edit
+    ? restPanel({
+        hasLine: !!plan?.boundary,
+        hasStands: !!plan?.stands.length,
+        message,
+        onLine: () => begin({ kind: 'line', draw: startDrawing(plan?.boundary ?? undefined) }),
+        onAddStand: () => begin({ kind: 'stand', draft: newStand() }),
+      })
+    : edit.kind === 'line'
+      ? linePanel({ state: edit.draw, dispatch, atCross, error })
+      : standPanel({
+          draft: edit.draft,
+          onChange: (draft) => setEdit({ kind: 'stand', draft }),
+          onPutAtCross: () => atCross && placeStand(atCross),
+          canPutAtCross: atCross !== null,
+          onNameFocus: () => setDetent('full'),
+          nameError,
+          error,
+        });
 
   return (
     <View
@@ -232,7 +278,15 @@ export function ClubMapEditor({
           onRegionDidChange={onRegionDidChange}
           onPress={onMapPress}
         >
-          <Camera initialViewState={openingView(plan, clubPack?.bounds)} />
+          <Camera
+            initialViewState={openingView(plan, clubPack?.bounds, {
+              top: mapTop + mapChrome.pill.height + 2 * mapChrome.inset,
+              bottom:
+                insets.bottom + sheet.room.bottom + (sheet.side ? 0 : sheet.rect.height) + FIT,
+              left: insets.left + sheet.room.left + FIT,
+              right: insets.right + FIT,
+            })}
+          />
           {plan.boundary && edit?.kind !== 'line' ? (
             <PropertyLineLayer id="club-line" shape={plan.boundary} onLight={onLight} />
           ) : null}
@@ -266,13 +320,18 @@ export function ClubMapEditor({
         </Map>
       ) : null}
 
-      {edit && cross ? <Cross at={cross} /> : null}
+      {edit ? <Cross at={cross} /> : null}
 
       <View
+        testID="edit-pill"
         style={[
           styles.pill,
-          { top: insets.top + mapChrome.inset, left: insets.left + mapChrome.inset },
-          { right: insets.right + mapChrome.inset },
+          {
+            top: mapTop + mapChrome.inset,
+            // Beside a side sheet that reaches it, as the Map tab's pill (sheetLayout).
+            left: insets.left + sheet.pillShift + mapChrome.inset,
+            right: insets.right + mapChrome.inset,
+          },
         ]}
         accessibilityRole="toolbar"
         accessibilityLabel={title}
@@ -280,7 +339,7 @@ export function ClubMapEditor({
         <Text style={styles.pillTitle}>{title}</Text>
         {edit ? (
           <>
-            <PillButton label={EDIT_PILL.cancel} onPress={() => setEdit(null)} disabled={busy} />
+            <PillButton label={EDIT_PILL.cancel} onPress={() => begin(null)} disabled={busy} />
             <PillButton
               label={busy ? EDIT_PILL.saving : EDIT_PILL.done}
               onPress={done}
@@ -293,200 +352,215 @@ export function ClubMapEditor({
         )}
       </View>
 
-      <KeyboardAvoidingView
-        behavior={Platform.OS === 'ios' ? 'padding' : undefined}
-        style={styles.panelWrap}
-        pointerEvents="box-none"
+      <DetentSheet
+        testID="edit-sheet"
+        mapTop={mapTop}
+        mapHeight={sheetMap.height}
+        mapLeft={insets.left}
+        mapWidth={sheetMap.width}
+        title={title}
+        detent={detent}
+        onDetent={setDetent}
+        reduceMotion={reduceMotion}
+        status={<Text style={styles.status}>{panel.status}</Text>}
+        statusSpoken={panel.status}
+        actions={<View style={styles.tools}>{panel.actions}</View>}
       >
-        <View
-          style={[styles.panel, { paddingBottom: insets.bottom + spacing.md }]}
-          onLayout={(e: LayoutChangeEvent) => setPanelHeight(e.nativeEvent.layout.height)}
-        >
-          <ScrollView contentContainerStyle={styles.panelBody} keyboardShouldPersistTaps="handled">
-            {!edit ? (
-              <RestPanel
-                hasLine={!!plan?.boundary}
-                hasStands={!!plan?.stands.length}
-                message={message}
-                onLine={() =>
-                  begin({ kind: 'line', draw: startDrawing(plan?.boundary ?? undefined) })
-                }
-                onAddStand={() => begin({ kind: 'stand', draft: newStand() })}
-              />
-            ) : edit.kind === 'line' ? (
-              <LinePanel state={edit.draw} dispatch={dispatch} atCross={atCross} error={error} />
-            ) : (
-              <StandPanel
-                draft={edit.draft}
-                onChange={(draft) => setEdit({ kind: 'stand', draft })}
-                onPutAtCross={() => atCross && placeStand(atCross)}
-                canPutAtCross={atCross !== null}
-                nameError={nameError}
-                error={error}
-              />
-            )}
-          </ScrollView>
-        </View>
-      </KeyboardAvoidingView>
+        {panel.body}
+      </DetentSheet>
     </View>
   );
 }
 
+/**
+ * The middle of the open map (docs/DESIGN.md "Map chrome" 7), in points on the screen: below the
+ * pill and clear of the sheet as `sheetLayout` puts it (above a bottom sheet; beside a taller
+ * side sheet, or above its peek). Add corner, Move corner to the cross and Put at the cross put
+ * things here.
+ */
+export function openMapCross(
+  map: { width: number; height: number },
+  sheet: SheetLayout,
+  at: { top: number; left: number },
+): { x: number; y: number } {
+  const top = at.top + mapChrome.inset + mapChrome.pill.height;
+  const bottom = at.top + map.height - (sheet.side ? sheet.room.bottom : sheet.rect.height);
+  const left = at.left + sheet.room.left;
+  return { x: (left + at.left + map.width) / 2, y: (top + bottom) / 2 };
+}
+
+/** What a mode puts in the sheet: its one line, the draw bar (the peek) and its fields. */
+type Panel = { status: string; actions: ReactNode; body: ReactNode };
+
 /** At rest: draw or edit the property line, add a stand, and what the last save did. */
-function RestPanel(props: {
+function restPanel(props: {
   hasLine: boolean;
   hasStands: boolean;
   message: string | null;
   onLine: () => void;
   onAddStand: () => void;
-}) {
-  const styles = useStyles();
-  return (
-    <>
-      {props.message ? (
-        <Banner tone="success" live>
-          {props.message}
-        </Banner>
-      ) : null}
-      {props.hasStands ? <Text style={styles.how}>{editCopy.restHow}</Text> : null}
-      <View style={styles.actions}>
-        <Button
+}): Panel {
+  return {
+    status: props.message ?? (props.hasStands ? editCopy.restHow : editCopy.title),
+    actions: (
+      <>
+        <Tool
           icon={Pentagon}
           label={props.hasLine ? editCopy.editLine : editCopy.drawLine}
           onPress={props.onLine}
+          words
         />
-        <Button icon={Plus} label={editCopy.addStand} onPress={props.onAddStand} />
-      </View>
-    </>
-  );
+        <Tool icon={Plus} label={editCopy.addStand} onPress={props.onAddStand} words />
+      </>
+    ),
+    body: props.message ? (
+      <Banner tone="success" live>
+        {props.message}
+      </Banner>
+    ) : null,
+  };
 }
 
 /** Drawing the property line: the count, the tools (the web's draw bar), how, and what to fix. */
-function LinePanel(props: {
+function linePanel(props: {
   state: DrawState;
   dispatch: (action: DrawAction) => void;
   atCross: LatLon | null;
   error: string | null;
-}) {
-  const styles = useStyles();
+}): Panel {
   const { state, dispatch, atCross } = props;
   const subject = DRAW_SUBJECTS.line;
   const problem = drawProblem(state, subject.rule);
   const still = state.closed && problem ? drawStillNeeded(subject, problem) : null;
-  const n = state.corners.length;
   const selected = state.selected;
-  return (
-    <>
-      <View style={styles.bar}>
-        <Text style={styles.count} accessibilityLiveRegion="polite">
-          {pluralize(n, 'corner')}
-          {state.closed && !problem
-            ? `, ${pluralize(Math.round(ringAcres(state.corners)), 'acre')}`
-            : ''}
-        </Text>
-        <View style={styles.tools}>
-          {state.closed ? null : (
-            <Tool
-              icon={Plus}
-              label={DRAW_TOOLS.add}
-              disabled={!atCross}
-              onPress={() => atCross && dispatch({ type: 'add', at: lonLat(atCross) })}
-            />
-          )}
+  const acres =
+    state.closed && !problem ? `, ${pluralize(Math.round(ringAcres(state.corners)), 'acre')}` : '';
+  return {
+    status: `${pluralize(state.corners.length, 'corner')}${acres}`,
+    actions: (
+      <>
+        {state.closed ? null : (
           <Tool
-            icon={Crosshair}
-            label={editCopy.moveToCross}
-            disabled={selected === null || !atCross}
-            onPress={() =>
-              selected !== null &&
-              atCross &&
-              dispatch({ type: 'move', index: selected, to: lonLat(atCross), record: true })
-            }
+            icon={Plus}
+            label={DRAW_TOOLS.add}
+            disabled={!atCross}
+            onPress={() => atCross && dispatch({ type: 'add', at: lonLat(atCross) })}
           />
+        )}
+        <Tool
+          icon={Crosshair}
+          label={editCopy.moveToCross}
+          disabled={selected === null || !atCross}
+          onPress={() =>
+            selected !== null &&
+            atCross &&
+            dispatch({ type: 'move', index: selected, to: lonLat(atCross), record: true })
+          }
+        />
+        <Tool
+          icon={Undo2}
+          label={DRAW_TOOLS.undo}
+          disabled={!state.history.length}
+          onPress={() => dispatch({ type: 'undo' })}
+        />
+        <Tool
+          icon={Trash2}
+          label={DRAW_TOOLS.remove}
+          disabled={selected === null}
+          onPress={() => selected !== null && dispatch({ type: 'remove', index: selected })}
+        />
+        {state.closed ? null : (
           <Tool
-            icon={Undo2}
-            label={DRAW_TOOLS.undo}
-            disabled={!state.history.length}
-            onPress={() => dispatch({ type: 'undo' })}
+            icon={Pentagon}
+            label={DRAW_TOOLS.close}
+            disabled={!canClose(state)}
+            onPress={() => dispatch({ type: 'close' })}
           />
-          <Tool
-            icon={Trash2}
-            label={DRAW_TOOLS.remove}
-            disabled={selected === null}
-            onPress={() => selected !== null && dispatch({ type: 'remove', index: selected })}
-          />
-          {state.closed ? null : (
-            <Tool
-              icon={Pentagon}
-              label={DRAW_TOOLS.close}
-              disabled={!canClose(state)}
-              onPress={() => dispatch({ type: 'close' })}
-            />
-          )}
-        </View>
-      </View>
-      <Text style={styles.how}>
-        {state.closed ? editCopy.lineHow.closed : editCopy.lineHow.open}
-      </Text>
-      {still && still !== props.error ? <Text style={styles.problem}>{still}</Text> : null}
-      <ErrorText error={props.error} />
-    </>
-  );
+        )}
+      </>
+    ),
+    body: (
+      <>
+        <HowText>{state.closed ? editCopy.lineHow.closed : editCopy.lineHow.open}</HowText>
+        {still && still !== props.error ? <ProblemText text={still} /> : null}
+        <ErrorText error={props.error} />
+      </>
+    ),
+  };
 }
 
-/** Placing a stand: Put at the cross, how, its name and type, and what to fix. */
-function StandPanel(props: {
+/** Placing a stand: the next step and Put at the cross at the peek; its name and type above. */
+function standPanel(props: {
   draft: StandDraft;
   onChange: (draft: StandDraft) => void;
   onPutAtCross: () => void;
   canPutAtCross: boolean;
+  onNameFocus: () => void;
   nameError: string | null;
   error: string | null;
-}) {
-  const styles = useStyles();
+}): Panel {
   const { draft } = props;
   const placed = isPlaced(draft);
-  return (
-    <>
-      <View style={styles.bar}>
-        <Text style={styles.how}>
-          {placed ? editCopy.standHow.placed : editCopy.standHow.unplaced}
-        </Text>
-        <Tool
-          icon={Crosshair}
-          label={PUT_AT_CROSS}
-          disabled={!props.canPutAtCross}
-          onPress={props.onPutAtCross}
+  return {
+    status: placed ? STAND_PLACE_STEP.placed : STAND_PLACE_STEP.unplaced,
+    actions: (
+      <Tool
+        icon={Crosshair}
+        label={PUT_AT_CROSS}
+        disabled={!props.canPutAtCross}
+        onPress={props.onPutAtCross}
+      />
+    ),
+    body: (
+      <>
+        <HowText>{placed ? editCopy.standHow.placed : editCopy.standHow.unplaced}</HowText>
+        <Field
+          label={editCopy.standName}
+          value={draft.name}
+          maxLength={60}
+          onFocus={props.onNameFocus}
+          onChangeText={(name) => props.onChange({ ...draft, name })}
+          {...(props.nameError ? { error: props.nameError } : {})}
         />
-      </View>
-      <Field
-        label={editCopy.standName}
-        value={draft.name}
-        maxLength={60}
-        onChangeText={(name) => props.onChange({ ...draft, name })}
-        {...(props.nameError ? { error: props.nameError } : {})}
-      />
-      <Text style={styles.label}>{editCopy.standType}</Text>
-      <OptionButtons
-        options={TYPE_OPTIONS}
-        selected={STAND_TYPE_LABELS[draft.type]}
-        onPress={(label) => props.onChange({ ...draft, type: typeOf(label) })}
-      />
-      <ErrorText error={props.error} />
-    </>
-  );
+        <LabelText text={editCopy.standType} />
+        <OptionButtons
+          options={TYPE_OPTIONS}
+          selected={STAND_TYPE_LABELS[draft.type]}
+          onPress={(label) => props.onChange({ ...draft, type: typeOf(label) })}
+        />
+        <ErrorText error={props.error} />
+      </>
+    ),
+  };
 }
 
-/** A draw tool: a 48 px icon button with its name spoken (as the web's draw bar). */
+function HowText({ children }: { children: string }) {
+  const styles = useStyles();
+  return <Text style={styles.how}>{children}</Text>;
+}
+
+function ProblemText({ text }: { text: string }) {
+  const styles = useStyles();
+  return <Text style={styles.problem}>{text}</Text>;
+}
+
+function LabelText({ text }: { text: string }) {
+  const styles = useStyles();
+  return <Text style={styles.label}>{text}</Text>;
+}
+
+/** A draw tool: a 48 px icon button with its name spoken (as the web's draw bar), or with words. */
 function Tool(props: {
   icon: typeof Plus;
   label: string;
   onPress: () => void;
   disabled?: boolean;
+  /** Its name beside the icon (the resting sheet's two actions), not only spoken. */
+  words?: boolean;
 }) {
   return (
     <Button
-      iconOnly
+      iconOnly={!props.words}
       icon={props.icon}
       label={props.label}
       onPress={props.onPress}
@@ -566,29 +640,16 @@ const useStyles = makeStyles((theme) => ({
   pillPrimaryPressed: { backgroundColor: theme.colors.accentBorder },
   pillLabel: { ...textStyles.button, color: theme.colors.text },
   pillPrimaryLabel: { color: theme.colors.onAccent },
-  // The plate at the bottom: the draw bar, how, and the fields.
-  // Over the whole map, so the plate's cap is a share of it (it scrolls past that).
-  panelWrap: {
-    position: 'absolute',
-    top: 0,
-    right: 0,
-    bottom: 0,
-    left: 0,
-    justifyContent: 'flex-end',
+  // The sheet's peek: its one line, and the draw bar (wrapping on a narrow side sheet).
+  status: { ...textStyles.readoutInline, color: theme.colors.text },
+  tools: {
+    flex: 1,
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    alignItems: 'center',
+    gap: spacing.xs,
+    paddingBottom: spacing.xs,
   },
-  panel: {
-    maxHeight: PANEL_MAX,
-    borderTopLeftRadius: radii.sheetTop,
-    borderTopRightRadius: radii.sheetTop,
-    borderTopWidth: 1,
-    borderColor: theme.colors.borderSubtle,
-    backgroundColor: theme.colors.plate,
-  },
-  panelBody: { padding: spacing.md, gap: spacing.md },
-  actions: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm },
-  bar: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: spacing.sm },
-  tools: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.xs },
-  count: { ...textStyles.readoutInline, color: theme.colors.textSecondary, flexGrow: 1 },
   how: { ...textStyles.body, color: theme.colors.text, flexShrink: 1, flexGrow: 1 },
   label: { ...textStyles.label, color: theme.colors.text },
   problem: { ...textStyles.label, color: theme.colors.text },

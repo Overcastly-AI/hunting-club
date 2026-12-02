@@ -33,6 +33,17 @@ import { FOOTER_GAP } from '../components/MapFooter';
 import { PARTY_LINK } from '../components/MapPill';
 import { SCALE_LABEL_GAP } from '../components/ScaleBar';
 import { MapScreen } from '../MapScreen';
+import { ClubMapEditor } from '../../club/edit/ClubMapEditor';
+import { editCopy } from '../../club/edit/copy';
+import { joinClubFromLink, syncClub } from '../../club/sync';
+import { clubWrapper } from '../../test-utils/clubFixture';
+import {
+  CLUB_ID,
+  clubJoinUrl,
+  fakeClubApi,
+  fakeSession,
+  memorySecureStorage,
+} from '../../test-utils/fakeClubApi';
 import type { MapData } from '../types';
 
 jest.mock(
@@ -164,14 +175,17 @@ function footerRect(): Rect {
   };
 }
 
-/** The sheet: from its top, moved down by its detent, to the tab bar; the width it was given. */
-function sheetRect(): Rect {
-  const style = flat(byId('map-chrome-sheet'));
+/**
+ * The sheet: from its top, moved down by its detent, to its `bottom` (the tab bar's top on the
+ * Map tab); the width it was given.
+ */
+function sheetRect(id = 'map-chrome-sheet', bottom = SCENE.height): Rect {
+  const style = flat(byId(id));
   const translate = (style.transform as { translateY: number }[])[0]!.translateY;
   const y = num(style.top) + translate;
   const x = num(style.left);
   const width = typeof style.width === 'number' ? style.width : SCENE.width - x - num(style.right);
-  return { x, y, width, height: SCENE.height - y };
+  return { x, y, width, height: bottom - y };
 }
 
 /** Every piece of chrome on the map: the faded ones count only while they show. */
@@ -633,5 +647,80 @@ describe('on its side (a short window): the sheet is a side sheet', () => {
     expect(flat(byId('map-chrome-stack')).opacity ?? 1).not.toBe(0);
     expect(pillRect().x).toBeGreaterThanOrEqual(sheet.x + sheet.width);
     expect(screen.getByRole('button', { name: CONTROL_LABELS.layers })).toBeTruthy();
+  });
+});
+
+/**
+ * The club map editor (club admins; "Map chrome" 7) keeps the same budget: its pill (Done and
+ * Cancel while editing) and the same sheet, at its peek in every mode. It is a screen of its
+ * own, so its map runs from the status bar to the bottom of the screen (no tab bar), and its
+ * sheet sits above the home indicator.
+ */
+describe('the club map editor', () => {
+  afterAll(() => hold(UPRIGHT));
+
+  async function showEditor() {
+    const cloud = fakeClubApi({ featuresUntil: '2099-01-01T00:00:00.000Z', admin: true });
+    const { db, wrap } = await clubWrapper({
+      session: fakeSession(true),
+      api: cloud,
+      secrets: memorySecureStorage(),
+    });
+    const me = { displayName: 'Max', initials: 'MX' };
+    await joinClubFromLink(db, memorySecureStorage(), clubJoinUrl(), me, NOW);
+    await syncClub(db, cloud, CLUB_ID, NOW);
+    await render(
+      await inTheme(wrap(<ClubMapEditor clubId={CLUB_ID} onClose={jest.fn()} />), 'dark'),
+    );
+    await screen.findByText(editCopy.addStand);
+    await fireEvent(screen.getByTestId('club-map-editor'), 'layout', {
+      nativeEvent: { layout: { x: 0, y: 0, ...SCREEN } },
+    });
+    await act(async () => undefined);
+  }
+
+  /** The editor's pill (inset from both edges, one tap target tall) and its sheet. */
+  function editorCoverage(): CoverageReport {
+    const pill = flat(byId('edit-pill'));
+    const pillRect = {
+      x: num(pill.left),
+      y: num(pill.top),
+      width: SCREEN.width - num(pill.left) - num(pill.right),
+      height: num(pill.minHeight),
+    };
+    const editorMap = {
+      x: 0,
+      y: mockInsets.top,
+      ...SCREEN,
+      height: SCREEN.height - mockInsets.top,
+    };
+    const sheet = sheetRect('edit-sheet', SCREEN.height - mockInsets.bottom);
+    return measureCoverage(editorMap, [pillRect, sheet], SCREEN.width);
+  }
+
+  const modes: [string, () => Promise<void>][] = [
+    ['at rest', async () => undefined],
+    ['drawing the property line', () => fireEvent.press(screen.getByText(editCopy.drawLine))],
+    ['placing a stand', () => fireEvent.press(screen.getByText(editCopy.addStand))],
+  ];
+
+  describe.each([
+    ['upright', UPRIGHT],
+    ['on its side', ON_ITS_SIDE],
+  ] as const)('%s', (way, phone) => {
+    beforeAll(() => hold(phone));
+
+    it.each(modes)('keeps the budget %s, the sheet at its peek', async (mode, open) => {
+      await showEditor();
+      await open();
+      expect(byId('map-sheet-handle').props.accessibilityValue).toEqual({ text: 'Peek' });
+      if (way === 'on its side') {
+        expect(sheetRect('edit-sheet').width).toBe(mapChrome.sheet.side.width);
+      }
+      const report = editorCoverage();
+      measured[`club map editor, ${way}, ${mode}`] = formatCoverage(report.fraction);
+      expect(report.budget).toBe(mapChrome.budget.phone);
+      expect(report.withinBudget).toBe(true);
+    });
   });
 });
