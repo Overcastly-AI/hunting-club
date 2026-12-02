@@ -1,6 +1,6 @@
 import { boundary } from '../../src/colors';
 import { contrastRatio } from '../../src/contrast';
-import { mapChromeVariables, rootVariablesCss } from '../../src/css';
+import { mapChromeVariables, rootVariablesCss, SHORT_MEDIA } from '../../src/css';
 import { themes } from '../../src/theme';
 import { fitText, fontSize, fontWeight } from '../../src/type';
 import {
@@ -20,13 +20,15 @@ import {
   plateSide,
   rectsOverlap,
   sheetDetentHeights,
+  sheetPeek,
   snapDetent,
   standLabelCandidate,
   standLabelLayout,
   visibleLabels,
   type Rect,
 } from '../../src/mapChrome';
-import { breakpoints, sizes } from '../../src/sizes';
+import { PHONE_VIEWPORTS } from '../../src/phones';
+import { breakpoints, isShortWindow, SHORT_WINDOW, sizes } from '../../src/sizes';
 
 const viewport: Rect = { x: 0, y: 0, width: 100, height: 100 };
 const rect = (x: number, y: number, width: number, height: number): Rect => ({
@@ -132,6 +134,8 @@ describe('mapChrome spec', () => {
     expect(mapChromeVariables()['--map-chrome-fade']).toBe('150ms');
     const css = rootVariablesCss();
     expect(css).toContain('--map-chrome-sheet-peek: 64px;');
+    // A phone on its side takes the short peek, from the same constant.
+    expect(css).toContain(`@media ${SHORT_MEDIA} { :root { --map-chrome-sheet-peek: 48px; } }`);
     expect(css).toMatch(/prefers-reduced-motion[^}]*--map-chrome-fade: 0ms/);
   });
 
@@ -351,15 +355,57 @@ describe('the sheet', () => {
 
   it("has one peek per surface: the app's holds the grabber zone and the action row", () => {
     const { peekBySurface, handleZone, actionRow, detents } = mapChrome.sheet;
-    expect(detents.peek).toBe(peekBySurface.web);
-    expect(peekBySurface.app).toBe(handleZone + actionRow);
+    expect(detents.peek).toBe(sheetPeek('web'));
+    expect(sheetPeek('web')).toBe(peekBySurface.web.tall);
+    expect(sheetPeek('app')).toBe(handleZone + actionRow);
     expect(actionRow).toBeGreaterThanOrEqual(sizes.minTapTarget);
     expect(sheetDetentHeights(700, 'app')).toEqual({
-      peek: peekBySurface.app,
+      peek: sheetPeek('app'),
       half: 350,
       full: 616,
     });
   });
+
+  it('takes a shorter peek on a short window, never under the 48 px handle zone', () => {
+    const { handleZone, actionRow } = mapChrome.sheet;
+    // The web: just the grabber zone with its one line. The app: the zone beside the action row.
+    expect(sheetPeek('web', true)).toBe(handleZone);
+    expect(sheetPeek('app', true)).toBe(Math.max(handleZone, actionRow));
+    for (const surface of ['web', 'app'] as const) {
+      expect(sheetPeek(surface, true)).toBeLessThan(sheetPeek(surface));
+      expect(sheetPeek(surface, true)).toBeGreaterThanOrEqual(sizes.minTapTarget);
+      expect(sheetDetentHeights(289, surface, true)).toEqual({
+        peek: sheetPeek(surface, true),
+        half: 145,
+        full: 254,
+      });
+    }
+  });
+});
+
+describe('a short window', () => {
+  it('is a phone on its side: under the desktop width and under the short height', () => {
+    expect(isShortWindow(852, 393)).toBe(true);
+    expect(isShortWindow(932, 430)).toBe(true);
+    for (const phone of [PHONE_VIEWPORTS.iphone15Landscape, PHONE_VIEWPORTS.proMaxLandscape])
+      expect(isShortWindow(phone.width, phone.height)).toBe(true);
+    for (const phone of [PHONE_VIEWPORTS.sePortrait, PHONE_VIEWPORTS.iphone15Portrait])
+      expect(isShortWindow(phone.width, phone.height)).toBe(false);
+    expect(isShortWindow(breakpoints.desktop, 400)).toBe(false);
+    expect(isShortWindow(800, breakpoints.shortHeight)).toBe(false);
+    expect(isShortWindow(SHORT_WINDOW.maxWidth, SHORT_WINDOW.maxHeight)).toBe(true);
+  });
+
+  it('is the same rule as SHORT_MEDIA', () => {
+    expect(SHORT_MEDIA).toBe(
+      `(max-width: ${SHORT_WINDOW.maxWidth}px) and (max-height: ${SHORT_WINDOW.maxHeight}px)`,
+    );
+    expect(SHORT_MEDIA).toBe('(max-width: 1023px) and (max-height: 479px)');
+  });
+});
+
+describe('the sheet, snapping', () => {
+  const heights = sheetDetentHeights(700);
 
   it('snaps a slow release to the nearest detent', () => {
     expect(snapDetent(heights, 'peek', 100, 0)).toBe('peek');

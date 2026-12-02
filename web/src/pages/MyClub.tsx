@@ -5,6 +5,7 @@ import {
   radii,
   sizes,
   sheetDetentHeights,
+  SHORT_MEDIA,
   type SheetDetent,
 } from '@huntclub/design';
 import {
@@ -212,6 +213,7 @@ function ClubView(props: { api: ClubApi; club: Club; created: boolean }) {
   const [now] = useState(() => Date.now());
   const heading = usePageHeadingFocus();
   const wide = useMediaQuery(DESKTOP_QUERY);
+  const short = useMediaQuery(SHORT_MEDIA);
   const [detent, setDetent] = useState<SheetDetent>('peek');
   const sectionRef = useRef<HTMLElement>(null);
   const sectionSize = useElementSize(sectionRef, { width: 0, height: 0 });
@@ -250,7 +252,7 @@ function ClubView(props: { api: ClubApi; club: Club; created: boolean }) {
     reveal: () => setDetent((d) => (d === 'peek' ? 'half' : d)),
   };
   // The sheet's top edge is the map's bottom: the footer line and the plan's fit sit above it.
-  const sheetHeight = wide ? 0 : sheetDetentHeights(sectionSize.height)[detent];
+  const sheetHeight = wide ? 0 : sheetDetentHeights(sectionSize.height, 'web', short)[detent];
   // At full the sheet covers the map: only peek and half show the map's chrome.
   const covered = !wide && detent === 'full';
   const begin = (next: Edit) => {

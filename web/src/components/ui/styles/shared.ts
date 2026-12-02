@@ -11,6 +11,7 @@ import {
   themeVar,
   type TextStyleName,
 } from '@huntclub/design';
+import { MOBILE_TAB_BAR_HEIGHT } from '../sizes';
 
 /** Phones (below the tablet breakpoint): the same query as the compact type sizes. */
 export const PHONE = `@media ${COMPACT_MEDIA}`;
@@ -25,6 +26,10 @@ export const SHELL_BARS_QUERY = `${COMPACT_MEDIA}, ${SHORT_MEDIA}`;
 export const SHELL_BARS = `@media ${SHELL_BARS_QUERY}`;
 /** The admin shell's icon rail: tablet widths tall enough to hold every item. */
 export const SHELL_RAIL = `@media ${TABLET_QUERY} and (min-height: ${breakpoints.shortHeight}px)`;
+/** A phone on its side (SHORT_MEDIA): the map's sheet takes its short peek, the tab bar its short height. */
+export const SHORT = `@media ${SHORT_MEDIA}`;
+/** The phone tab bar's height (MOBILE_TAB_BAR_HEIGHT), as the shell's stylesheet sets it for the window. */
+export const TAB_BAR_HEIGHT = `var(--shell-tab-bar, ${MOBILE_TAB_BAR_HEIGHT.tall}px)`;
 /** Tablet and up (not phones). */
 export const TABLET_UP = `@media (min-width: ${breakpoints.tablet}px)`;
 /** Desktop and up, as a query (for matchMedia) and as a media rule. */

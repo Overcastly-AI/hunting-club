@@ -21,6 +21,7 @@ import {
 
 import { Grabber } from '../../components/Grabber';
 import { ICON_SIZE, makeStyles, radii, sizes, spacing, textStyles, useTheme } from '../../theme';
+import { useShortWindow } from '../useShortWindow';
 
 /** What each detent is called to a screen reader. */
 export const DETENT_NAMES: Record<SheetDetent, string> = {
@@ -53,7 +54,8 @@ type Props = {
 
 /**
  * One bottom sheet with real detents (docs/DESIGN.md "Map chrome" 4): peek (the app's 104 px:
- * the grabber zone and the action row), half and full of the map. The 48 px grabber zone drags
+ * the grabber zone over the action row; on a short window, `useShortWindow`, the two side by
+ * side in one 56 px row, `sheetPeek('app', true)`), half and full of the map. The 48 px grabber zone drags
  * it; a release snaps to the nearest detent, and a flick moves one detent its way (snapDetent).
  * Screen readers move it with swipe up and down on the zone. The peek never hides. At full it
  * covers the map with its own header: the title (the club's name) and a 48 px collapse button
@@ -64,13 +66,14 @@ export function DetentSheet(props: Props) {
   const styles = useStyles();
   const theme = useTheme();
   const full = props.detent === 'full';
+  const short = useShortWindow();
   const [measuredPeek, setMeasuredPeek] = useState(0);
   const heights = useMemo(() => {
-    const spec = sheetDetentHeights(props.mapHeight, 'app');
+    const spec = sheetDetentHeights(props.mapHeight, 'app', short);
     // Large text makes the peek taller; it is never cut.
     const peek = Math.max(spec.peek, measuredPeek);
     return { peek, half: Math.max(peek, spec.half), full: Math.max(peek, spec.full) };
-  }, [props.mapHeight, measuredPeek]);
+  }, [props.mapHeight, measuredPeek, short]);
   const offsetOf = (detent: SheetDetent) => heights.full - heights[detent];
   const [translate] = useState(() => new Animated.Value(offsetOf(props.detent)));
 
@@ -131,8 +134,12 @@ export function DetentSheet(props: Props) {
         { transform: [{ translateY: translate }] },
       ]}
     >
-      <View onLayout={(e: LayoutChangeEvent) => setMeasuredPeek(e.nativeEvent.layout.height)}>
-        <View style={styles.zone}>
+      <View
+        testID="map-sheet-peek"
+        onLayout={(e: LayoutChangeEvent) => setMeasuredPeek(e.nativeEvent.layout.height)}
+        style={short ? styles.peekShort : null}
+      >
+        <View style={[styles.zone, short && styles.halfRow]}>
           <View
             {...pan.panHandlers}
             accessible
@@ -172,7 +179,7 @@ export function DetentSheet(props: Props) {
             </Pressable>
           ) : null}
         </View>
-        <View style={styles.actions}>{props.actions}</View>
+        <View style={[styles.actions, short && styles.halfRow]}>{props.actions}</View>
       </View>
       <ScrollView
         scrollEnabled={props.detent === 'full'}
@@ -199,6 +206,9 @@ const useStyles = makeStyles((theme) => ({
     borderTopWidth: 1,
     borderColor: theme.colors.borderSubtle,
   },
+  // On a short window the peek is one row: the grabber zone beside the action row.
+  peekShort: { flexDirection: 'row', alignItems: 'center' },
+  halfRow: { flex: 1 },
   // The 48 px zone: the part that drags (the grabber over the one status line, or at full the
   // title) and, at full, the collapse button beside it.
   zone: { flexDirection: 'row', alignItems: 'flex-end' },

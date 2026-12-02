@@ -1,4 +1,10 @@
-import { chromePinned, mapChrome, type SheetDetent } from '@huntclub/design';
+import {
+  chromePinned,
+  isShortWindow,
+  mapChrome,
+  sheetPeek,
+  type SheetDetent,
+} from '@huntclub/design';
 import {
   Camera,
   Map,
@@ -174,7 +180,8 @@ export function MapScreen({
 
   const mapTop = insets.top;
   const mapHeight = Math.max(0, size.height - mapTop);
-  const peekHeight = mapChrome.sheet.peekBySurface.app;
+  // A short window (a phone on its side) takes the short peek, as the sheet does.
+  const peekHeight = sheetPeek('app', isShortWindow(window.width, window.height));
   // Names on the map: stands beside their markers, areas clear of every stand (shared rules).
   const labels = useMemo(
     () =>
