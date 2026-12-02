@@ -328,6 +328,53 @@ export function standLabelLayout(
   return { text, width, side, offset };
 }
 
+/** A stand marker's tap target at (`x`, `y`) on the map: `sizes.minTapTarget` square, centred. */
+export function standTarget(x: number, y: number): Rect {
+  const hit = sizes.minTapTarget;
+  return { x: x - hit / 2, y: y - hit / 2, width: hit, height: hit };
+}
+
+/**
+ * Stands close together (docs/DESIGN.md "Map chrome" 8): where stands' tap targets overlap, at
+ * a low zoom or because they stand a few metres apart, no stand may hide another. So stands
+ * whose targets overlap, directly or through a chain of them, share one picker: a tap anywhere
+ * on any of their targets lists them all, one 48 px row each, and a row opens that stand. Each
+ * such stand maps to its group (the ids in the order given, one array per group); a stand whose
+ * target overlaps no other is not in the map, and a tap on it opens it at once.
+ */
+export function standGroups(
+  points: readonly { id: string; x: number; y: number }[],
+): Map<string, readonly string[]> {
+  const targets = points.map((p) => standTarget(p.x, p.y));
+  // Union-find over the overlaps; each root keeps the lowest index, so groups keep the order.
+  const root = points.map((_, i) => i);
+  const find = (i: number): number => (root[i] === i ? i : (root[i] = find(root[i]!)));
+  targets.forEach((a, i) => {
+    for (let j = 0; j < i; j++) {
+      if (!rectsOverlap(a, targets[j]!)) continue;
+      const [ri, rj] = [find(i), find(j)];
+      if (ri !== rj) root[Math.max(ri, rj)] = Math.min(ri, rj);
+    }
+  });
+  const members = new Map<number, string[]>();
+  points.forEach((p, i) => {
+    const r = find(i);
+    members.set(r, [...(members.get(r) ?? []), p.id]);
+  });
+  const groups = new Map<string, readonly string[]>();
+  for (const ids of members.values()) {
+    if (ids.length > 1) for (const id of ids) groups.set(id, ids);
+  }
+  return groups;
+}
+
+/**
+ * The picker that lists stands close together (`standGroups`), the app's and the web's: its
+ * title, then one `sizes.minTapTarget` row per stand. On the web it floats beside the tapped
+ * stand, `width` px wide at most; the app lists them in a sheet.
+ */
+export const STAND_PICKER = { title: 'Which stand?', width: 264 } as const;
+
 /**
  * A stand at (`x`, `y`) on the map as `visibleLabels` and `placeAreaLabels` see it: its 48 px
  * tap target and the label it would show.
@@ -338,11 +385,10 @@ export function standLabelCandidate(
   y: number,
   mapWidth: number,
 ): LabelCandidate {
-  const hit = sizes.minTapTarget;
   const { width, offset } = standLabelLayout(stand.name, x, mapWidth);
   return {
     id: stand.id,
-    marker: { x: x - hit / 2, y: y - hit / 2, width: hit, height: hit },
+    marker: standTarget(x, y),
     label: { x: x + offset, y: y - LABEL_HEIGHT / 2, width, height: LABEL_HEIGHT },
   };
 }
@@ -410,10 +456,14 @@ export interface MapLabelPoint {
   y: number;
 }
 
-/** Every name the map shows: the stands' (and on which side) and the areas' (and where). */
+/**
+ * Every name the map shows, the stands' (and on which side) and the areas' (and where), and
+ * the stands close together that share a picker (`standGroups`).
+ */
 export interface PlacedMapLabels {
   stands: Map<string, StandLabelLayout>;
   areas: Map<string, { text: string; rect: Rect }>;
+  groups: Map<string, readonly string[]>;
 }
 
 /**
@@ -421,7 +471,8 @@ export interface PlacedMapLabels {
  * 8), the one rule for the app and the web: stands by `visibleLabels`, on the side
  * `standLabelLayout` picks; then each area's name (`areaLabelBox`, at the point given for it)
  * by `placeAreaLabels`, giving way to every stand's 48 px target and every shown stand name, so
- * a tap on a stand never lands on an area's name. Ids missing from a map show no name.
+ * a tap on a stand never lands on an area's name. Ids missing from a map show no name. With them,
+ * at every zoom, the stands whose targets overlap (`standGroups`).
  */
 export function placeMapLabels(
   stands: readonly MapLabelPoint[],
@@ -448,7 +499,7 @@ export function placeMapLabels(
     const rect = placed.get(id);
     if (rect) areaLabels.set(id, { text, rect });
   }
-  return { stands: standLabels, areas: areaLabels };
+  return { stands: standLabels, areas: areaLabels, groups: standGroups(stands) };
 }
 
 /**

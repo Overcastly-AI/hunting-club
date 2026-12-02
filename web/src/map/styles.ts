@@ -1,7 +1,7 @@
 // The club plan's stylesheet (ClubMap.tsx). The ground, grid, property line and map text use
 // the map's own colours (the same in both themes, like the picture); stands and their plates
 // are chrome, so they follow the theme.
-import { boundary, fontFamily, fontWidth, sizes } from '@huntclub/design';
+import { boundary, fontFamily, fontWidth, sizes, STAND_PICKER } from '@huntclub/design';
 import {
   color,
   FLOATING,
@@ -66,6 +66,15 @@ export const mapCss = () => `
 .plan__stand--selected .plan__stand-box { stroke: ${color('accentBorder')}; stroke-width: ${sizes.selectedBorder}px;
   fill: ${color('accent')}; }
 .plan__stand--selected .plan__stand-icon { color: ${color('onAccent')}; }
+/* Which stand? (StandPicker): beside a tap on stands close together, a plate listing them, one
+   48 px row each. Placed from script (--picker-left, --picker-top, --picker-room: the open map's
+   height); never wider than the map. */
+.stand-picker { position: absolute; z-index: 3; left: var(--picker-left); top: var(--picker-top);
+  width: min(${STAND_PICKER.width}px, calc(100% - 2 * ${INSET})); max-height: var(--picker-room);
+  display: grid; align-content: start; padding: ${gap(2)}; overflow-y: auto; ${FLOATING} color: ${color('text')}; }
+.stand-picker__title { ${text('label')}; color: ${color('textSecondary')}; margin: 0; padding: ${gap(1)} ${gap(2)}; }
+.stand-picker .stand-picker__row { justify-content: flex-start; }
+.stand-picker .stand-picker__row--closed { color: ${color('textSecondary')}; }
 /* A map that pans and zooms owns every finger on it, on any layer (the ground, a stand, a name, a
    corner) and its chrome: a pinch zooms the map, never the page, and no drag scrolls the page. */
 .plan--interactive, .plan--interactive * { touch-action: none; }

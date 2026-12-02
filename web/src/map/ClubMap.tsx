@@ -16,6 +16,7 @@ import {
   radii,
   sizes,
   space,
+  STAND_PICKER,
   textWidth,
   type PlacedMapLabels,
   type Rect,
@@ -43,9 +44,12 @@ import {
 } from 'lucide-react';
 import {
   useEffect,
+  useId,
+  useLayoutEffect,
   useRef,
   useState,
   type KeyboardEvent,
+  type MouseEvent,
   type PointerEvent,
   type ReactNode,
 } from 'react';
@@ -150,7 +154,9 @@ const GESTURES = mapChrome.gestures;
 /** From a label's middle to its text's baseline, px (13 px text, centred on its halo). */
 const LABEL_BASELINE = LABEL.text.size * 0.35;
 /** No names (a compact map, or nothing drawn yet). */
-const NO_LABELS: PlacedMapLabels = { stands: new Map(), areas: new Map() };
+const NO_LABELS: PlacedMapLabels = { stands: new Map(), areas: new Map(), groups: new Map() };
+/** The gap between a tapped stand's 48 px target and the picker of the stands close to it. */
+const PICKER_GAP = space[1];
 
 /**
  * Which names show and where (docs/DESIGN.md "Map chrome" 8, the app's own rule): stands'
@@ -353,10 +359,23 @@ export function ClubMap(props: {
     setView(panView(centred, 0, (focus.top + bottom) / 2 - height / 2));
   }, [focus?.key, focus?.top]);
   const frame = (): DOMRect | undefined => box.current?.getBoundingClientRect();
-  const labels =
-    projection && !compact
-      ? mapLabels(stands, areas, projection, width, props.selectedStandId ?? null)
-      : NO_LABELS;
+  // A compact map shows no names, but its stands close together still share a picker.
+  const placed = projection
+    ? mapLabels(stands, areas, projection, width, props.selectedStandId ?? null)
+    : NO_LABELS;
+  const labels = compact ? { ...NO_LABELS, groups: placed.groups } : placed;
+  // Stands close together (`standGroups`): the one tapped, whose group the picker lists.
+  const [picking, setPicking] = useState<string | null>(null);
+  const pickGroup = picking ? labels.groups.get(picking) : undefined;
+  const tapped = pickGroup ? stands.find((s) => s.id === picking) : undefined;
+  useEffect(() => {
+    if (!picking) return;
+    const onKey = (e: globalThis.KeyboardEvent) => {
+      if (e.key === 'Escape') setPicking(null);
+    };
+    document.addEventListener('keydown', onKey);
+    return () => document.removeEventListener('keydown', onKey);
+  }, [picking]);
   const live = props.live && projection ? liveBasemap(props.live, projection, width, height) : null;
   // The pack shows under live tiles of its own basemap only, so the credit is always one.
   const pack =
@@ -366,7 +385,10 @@ export function ClubMap(props: {
   // A light basemap (Topo's paper) needs the property line's stronger stroke.
   const light = (props.live ?? pack?.basemap.id) === 'topo';
 
-  const move = (next: View) => setView(next);
+  const move = (next: View) => {
+    setPicking(null);
+    setView(next);
+  };
   const drag = useRef<{ x: number; y: number; from: View; moved: boolean } | null>(null);
   // The last tap on the ground, for a double tap (where, and when).
   const lastTap = useRef<{ at: [number, number]; time: number } | null>(null);
@@ -374,6 +396,7 @@ export function ClubMap(props: {
     if (!projection || (!interactive && !props.onMapClick)) return;
     if (e.button !== 0 || pinch.current) return;
     setLayersOpen(false);
+    setPicking(null);
     drag.current = { x: e.clientX, y: e.clientY, from: projection.view, moved: false };
     e.currentTarget.setPointerCapture?.(e.pointerId);
   };
@@ -476,6 +499,7 @@ export function ClubMap(props: {
       e.preventDefault();
       const delta = Math.max(-1, Math.min(1, -e.deltaY * WHEEL_ZOOM_PER_PX));
       moved();
+      setPicking(null);
       setView(zoomView(p.view, delta, w, h, mapPoint(frame(), e)));
     };
     element.addEventListener('wheel', onWheel, { passive: false });
@@ -559,8 +583,23 @@ export function ClubMap(props: {
           width={width}
           height={height}
           labels={labels.stands}
+          groups={labels.groups}
           onSelect={props.onStandSelect}
+          onPick={setPicking}
           selectedId={props.selectedStandId ?? null}
+        />
+      ) : null}
+      {projection && props.onStandSelect && pickGroup && tapped ? (
+        <StandPicker
+          stands={pickGroup.flatMap((id) => stands.filter((s) => s.id === id))}
+          at={projection.project(tapped.lon, tapped.lat)}
+          width={width}
+          height={height}
+          bottom={footer}
+          onSelect={(stand) => {
+            setPicking(null);
+            props.onStandSelect!(stand);
+          }}
         />
       ) : null}
       {projection && props.overlay
@@ -934,7 +973,9 @@ function AreaButtons(props: {
 /**
  * The stands as buttons, on a layer over the picture (whose role="img" hides what is inside it
  * from screen readers). Each reads out its name, type and status, and opens with a tap, Enter or
- * Space; the layer lets every other tap through to the map.
+ * Space; the layer lets every other tap through to the map. A tap on a stand close to others
+ * (`standGroups`: their 48 px targets overlap) asks which one (`onPick`, StandPicker), so none
+ * hides another; Enter, Space and a screen reader's click name the stand, and open it at once.
  */
 function StandButtons(props: {
   stands: readonly PlanStand[];
@@ -942,7 +983,9 @@ function StandButtons(props: {
   width: number;
   height: number;
   labels: PlacedMapLabels['stands'];
+  groups: PlacedMapLabels['groups'];
   onSelect: (stand: PlanStand) => void;
+  onPick: (id: string) => void;
   selectedId: string | null;
 }) {
   const { width, height } = props;
@@ -957,6 +1000,9 @@ function StandButtons(props: {
     >
       {props.stands.map((stand) => {
         const open = () => props.onSelect(stand);
+        // A pointer's click has a count (`detail`); a key's or a screen reader's has none.
+        const onClick = (e: MouseEvent) =>
+          props.groups.has(stand.id) && e.detail > 0 ? props.onPick(stand.id) : open();
         const onKeyDown = (e: KeyboardEvent) => {
           if (e.key !== 'Enter' && e.key !== ' ') return;
           e.preventDefault(); // Space would scroll the page
@@ -968,13 +1014,81 @@ function StandButtons(props: {
             stand={stand}
             at={props.projection.project(stand.lon, stand.lat)}
             label={props.labels.get(stand.id)}
-            button={{ onClick: open, onKeyDown, selected: stand.id === props.selectedId }}
+            button={{ onClick, onKeyDown, selected: stand.id === props.selectedId }}
           />
         );
       })}
     </svg>
   );
 }
+
+/**
+ * Which stand? The stands close together that a tap landed on (`standGroups`), one 48 px row
+ * each with its icon, name and status; a row opens that stand. It floats beside the tapped
+ * stand where there is room (the right first), else over it, and is centred on it up and down,
+ * within the map's inset and above the bar along its bottom (`bottom`, the sheet's peek); with
+ * more stands than fit, it scrolls. A tap on the map, a move or Esc closes it. Placed by custom
+ * properties set from script (CSSOM), so the CSP needs no inline styles.
+ */
+function StandPicker(props: {
+  stands: readonly PlanStand[];
+  at: [number, number];
+  width: number;
+  height: number;
+  /** Room taken along the map's bottom edge by a bar over it, px. */
+  bottom: number;
+  onSelect: (stand: PlanStand) => void;
+}) {
+  const panel = useRef<HTMLDivElement>(null);
+  const titleId = useId();
+  const [x, y] = props.at;
+  const inset = mapChrome.inset;
+  const wide = Math.min(STAND_PICKER.width, props.width - 2 * inset);
+  const off = HIT / 2 + PICKER_GAP;
+  const left =
+    x + off + wide <= props.width - inset
+      ? x + off
+      : x - off - wide >= inset
+        ? x - off - wide
+        : Math.max(inset, Math.min(x - wide / 2, props.width - inset - wide));
+  const room = props.height - props.bottom - 2 * inset;
+  useLayoutEffect(() => {
+    const element = panel.current;
+    if (!element) return;
+    const tall = Math.min(element.offsetHeight, room);
+    const top = Math.max(inset, Math.min(y - tall / 2, inset + room - tall));
+    element.style.setProperty('--picker-left', `${left}px`);
+    element.style.setProperty('--picker-top', `${top}px`);
+    element.style.setProperty('--picker-room', `${Math.max(HIT, room)}px`);
+  }, [left, y, room, props.stands.length]);
+  // Focus moves into it, so Tab, Enter and a screen reader start at the first stand.
+  useEffect(() => panel.current?.querySelector('button')?.focus(), []);
+  return (
+    <div ref={panel} className="stand-picker" role="dialog" aria-labelledby={titleId}>
+      <p id={titleId} className="stand-picker__title">
+        {STAND_PICKER.title}
+      </p>
+      {props.stands.map((stand) => (
+        <Button
+          key={stand.id}
+          variant="tertiary"
+          size="sm"
+          block
+          icon={standIcon(stand.type)}
+          className={cx('stand-picker__row', !stand.active && 'stand-picker__row--closed')}
+          aria-label={standSpoken(stand)}
+          onClick={() => props.onSelect(stand)}
+        >
+          {stand.name}
+        </Button>
+      ))}
+    </div>
+  );
+}
+
+/** A stand as read out: its name first (what a voice-control user says), its status and type. */
+const standSpoken = (stand: PlanStand) =>
+  `${stand.name}, ${STAND_STATUS_LABELS[stand.active ? 'open' : 'closed']}, ${STAND_TYPE_LABELS[stand.type]}`;
 
 /**
  * A stand: the 32 px rounded square with its type's icon (a 48 px target when it is a button)
@@ -988,12 +1102,15 @@ function Stand(props: {
   /** Its name, where it shows (`placeMapLabels`); else an icon only. */
   label?: StandLabelLayout | undefined;
   /** A stand that opens its details (StandButtons). */
-  button?: { onClick: () => void; onKeyDown: (e: KeyboardEvent) => void; selected: boolean };
+  button?: {
+    onClick: (e: MouseEvent) => void;
+    onKeyDown: (e: KeyboardEvent) => void;
+    selected: boolean;
+  };
 }) {
   const { stand, button } = props;
   const [x, y] = props.at;
   const Icon = standIcon(stand.type);
-  const status = STAND_STATUS_LABELS[stand.active ? 'open' : 'closed'];
   const label = props.label;
   return (
     <g
@@ -1008,8 +1125,7 @@ function Stand(props: {
         ? {
             role: 'button',
             tabIndex: 0,
-            // The name first (what a voice-control user says), then its status and type.
-            'aria-label': `${stand.name}, ${status}, ${STAND_TYPE_LABELS[stand.type]}`,
+            'aria-label': standSpoken(stand),
             'aria-haspopup': 'dialog' as const,
             onClick: button.onClick,
             onKeyDown: button.onKeyDown,
