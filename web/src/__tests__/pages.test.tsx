@@ -38,7 +38,7 @@ import {
   SIGNED_IN,
   testCode,
 } from '../testing/fakeClubApi';
-import { go, renderSignedIn } from '../testing/app';
+import { go, openAt, renderSignedIn } from '../testing/app';
 import { accountButton, requestCode, signIn } from '../testing/shell';
 import { statCells, statGrid } from '../testing/stats';
 import { tableRows } from '../testing/tables';
@@ -102,7 +102,7 @@ function renderApp(
     api: adminApi(fakeClubClient(data)),
   },
 ) {
-  window.location.hash = '';
+  openAt('');
   return render(<App {...services} />);
 }
 

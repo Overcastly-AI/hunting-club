@@ -58,8 +58,14 @@ const desktop = () =>
     vi.fn(() => ({ matches: true, addEventListener: () => {}, removeEventListener: () => {} })),
   );
 
+// At the sample property sunset on 2026-11-30 is 4:35 PM (22:35:55 UTC), and with the club's
+// 30-minute grace a hunter is overdue at 5:05 PM.
+/** Midday at the sample property: hours before the overdue time pins the chrome. */
+const MIDDAY = '2026-11-30T18:00:00Z';
+/** 4:39 PM at the sample property: inside the half hour before overdue, the chrome is pinned. */
+const NEAR_OVERDUE = '2026-11-30T22:39:00Z';
+
 describe('the top pill', () => {
-  // At the sample property sunset on 2026-11-30 is 4:35 PM (22:35:55 UTC).
   it.each([
     [
       'counts down in the last three hours before sunset',
@@ -67,12 +73,7 @@ describe('the top pill', () => {
       'Sunset in 2h',
       'Sunset in 2 hours',
     ],
-    [
-      'gives the sunset time before that',
-      '2026-11-30T18:00:00Z',
-      'Sunset 4:35 PM',
-      'Sunset 4:35 PM',
-    ],
+    ['gives the sunset time before that', MIDDAY, 'Sunset 4:35 PM', 'Sunset 4:35 PM'],
   ])('%s: "%s" shows "%s"', async (_, iso, short, spoken) => {
     atTime(iso);
     await renderSignedIn();
@@ -184,7 +185,10 @@ describe('the icon stack', () => {
 describe('auto-hide', () => {
   afterEach(() => vi.useRealTimers());
 
+  // Each test fixes the clock (the chrome is pinned near the overdue time, so the wall clock
+  // would decide the result) and, once rendered, drives the idle timer with fake timers.
   it('brings the chrome back 1.5 s after the last move, however long the map kept moving', async () => {
+    atTime(MIDDAY);
     await renderSignedIn();
     vi.useFakeTimers();
     const { idleMs } = mapChrome.autoHide;
@@ -203,6 +207,7 @@ describe('auto-hide', () => {
   });
 
   it('fades the chrome while the map moves and brings it back after 1.5 s still, or on a tap', async () => {
+    atTime(MIDDAY);
     await renderSignedIn();
     vi.useFakeTimers();
     fireEvent.keyDown(ground(), { key: 'ArrowLeft' });
@@ -220,6 +225,14 @@ describe('auto-hide', () => {
     expect(plan().classList.contains('plan--moving')).toBe(true);
     fireEvent.pointerDown(ground(), { clientX: 50, clientY: 50, pointerId: 1 });
     fireEvent.pointerUp(ground(), { clientX: 50, clientY: 50, pointerId: 1 });
+    expect(plan().classList.contains('plan--moving')).toBe(false);
+  });
+
+  it('keeps the chrome up in the half hour before a hunter is overdue', async () => {
+    atTime(NEAR_OVERDUE);
+    await renderSignedIn();
+    vi.useFakeTimers();
+    fireEvent.keyDown(ground(), { key: 'ArrowLeft' });
     expect(plan().classList.contains('plan--moving')).toBe(false);
   });
 });

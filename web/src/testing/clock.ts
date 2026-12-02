@@ -7,7 +7,9 @@ export const SAMPLE_TIME_ZONE = 'America/Chicago';
 
 /**
  * Sets the clock to `iso` in the sample club's time zone for the rest of this test. Only Date is
- * faked, so timers and Testing Library's waits run as usual.
+ * faked, so timers and Testing Library's waits run as usual. A later `vi.useFakeTimers()` (once
+ * rendered) fakes the timers too and keeps this clock. Everything is restored when the test ends,
+ * pass or fail.
  */
 export function atTime(iso: string) {
   vi.stubEnv('TZ', SAMPLE_TIME_ZONE);
