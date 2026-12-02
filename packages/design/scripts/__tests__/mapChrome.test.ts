@@ -15,6 +15,7 @@ import {
   mapChrome,
   measureCoverage,
   placeAreaLabels,
+  placeMapLabels,
   PLATE_EDGE_ROOM,
   plateSide,
   rectsOverlap,
@@ -322,6 +323,21 @@ describe('area labels give way to stands', () => {
     }
     expect(placed.has('a')).toBe(true);
     expect(placed.get('a')!.y).not.toBe(100);
+  });
+
+  it("places every name at once (placeMapLabels): an area's gives way to a stand and its name", () => {
+    const oak = { id: 'oak', name: 'Big Oak Ladder', x: 200, y: 100 };
+    const north = { id: 'n40', name: 'North 40', x: 200, y: 100 };
+    const far = { id: 'far', name: 'Far Field', x: 600, y: 400 };
+    expect(placeMapLabels([oak], [north, far], 1000, deep - 0.5).areas.size).toBe(0);
+    const { stands, areas } = placeMapLabels([oak], [north, far], 1000, deep);
+    expect(stands.get('oak')).toEqual(standLabelLayout(oak.name, oak.x, 1000));
+    expect(areas.get('far')).toEqual(areaLabelBox(far.name, far.x, far.y));
+    const { marker, label } = standLabelCandidate(oak, oak.x, oak.y, 1000);
+    const n40 = areas.get('n40')!;
+    expect(n40.text).toBe('North 40');
+    expect(rectsOverlap(n40.rect, marker) || rectsOverlap(n40.rect, label)).toBe(false);
+    expect(n40.rect.y).not.toBe(areaLabelBox(north.name, north.x, north.y).rect.y);
   });
 });
 

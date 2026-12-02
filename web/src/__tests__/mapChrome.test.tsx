@@ -1,7 +1,7 @@
 // My club's map chrome (docs/DESIGN.md "Map chrome"): the top pill, the icon stack and its
 // Layers popover, auto-hide, the bottom sheet and the desktop panel. Coverage itself is measured
 // on real layout by scripts/shoot.ts; jsdom lays nothing out.
-import { mapChrome } from '@huntclub/design';
+import { mapChrome, SHEET_TOGGLE } from '@huntclub/design';
 import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { BASEMAP_STORAGE_KEY, storedBasemap } from '../map/basemap';
 import { renderSignedIn } from '../testing/app';
@@ -221,6 +221,18 @@ describe('the bottom sheet (phones and tablets)', () => {
       key: 'ArrowDown',
     });
     expect(detentOf()).toBe('peek');
+  });
+
+  it('Show less at full lowers the sheet to half, as in the app', async () => {
+    phone();
+    await renderSignedIn();
+    const more = () => within(sheet()).getByRole('button', { name: SHEET_TOGGLE.more });
+    fireEvent.click(more());
+    fireEvent.click(more());
+    expect(detentOf()).toBe('full');
+    fireEvent.click(within(sheet()).getByRole('button', { name: SHEET_TOGGLE.less }));
+    expect(detentOf()).toBe('half');
+    expect(plan().classList.contains('plan--covered')).toBe(false);
   });
 
   it('follows a drag of its handle zone and settles on a detent', async () => {

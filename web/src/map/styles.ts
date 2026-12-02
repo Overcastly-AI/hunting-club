@@ -41,12 +41,11 @@ export const mapCss = () => `
 .plan--light .plan__line { stroke: ${boundary.onLight.stroke}; stroke-width: ${boundary.onLight.width}; }
 .plan--light .plan__line-inner { stroke-width: ${boundary.onLight.innerLineWidth}; }
 .plan--light .plan__area { stroke: ${boundary.onLight.halo}; fill: ${boundary.onLight.halo}; }
-.plan__label { ${text('markerDetail')}; font-weight: 750; fill: ${mapColor('text')}; ${halo} }
 .plan__stand-box { fill: ${color('plate')}; stroke: ${color('borderControl')}; stroke-width: var(--control-border); }
 .plan__stand-icon { color: ${color('text')}; }
 .plan__stand--closed .plan__stand-icon { color: ${color('textSecondary')}; }
-/* A stand's name: no box, 13 px semibold on a 2 px themed halo (mapChrome.labels.text). */
-.plan__stand-label { font-family: '${fontFamily}', sans-serif; font-size: var(--map-chrome-label-size);
+/* A stand's or an area's name: no box, 13 px semibold on a 2 px themed halo (mapChrome.labels.text). */
+.plan__stand-label, .plan__area-label { font-family: '${fontFamily}', sans-serif; font-size: var(--map-chrome-label-size);
   font-weight: var(--map-chrome-label-weight); fill: var(--map-chrome-label-color);
   stroke: var(--map-chrome-label-halo-color); stroke-width: calc(2 * var(--map-chrome-label-halo));
   stroke-linejoin: round; paint-order: stroke; }
@@ -110,7 +109,7 @@ ${PHONE} { .draw--stand .draw__how { ${visuallyHidden} } }
 .stand-edit { margin-top: ${gap(4)}; }
 .draw__confirm { display: grid; gap: ${gap(2)}; flex: 1 1 100%; }
 .draw__fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(10rem, 1fr)); gap: ${gap(3)}; }
-.plan__area-button .plan__label { pointer-events: none; }
+.plan__area-button .plan__area-label { pointer-events: none; }
 .stand-harvests { display: grid; gap: ${gap(3)}; justify-items: start; margin-top: ${gap(6)}; }
 .stand-harvests > .rows { justify-self: stretch; }
 .stand-harvests__title { ${text('title3')}; margin: 0; }

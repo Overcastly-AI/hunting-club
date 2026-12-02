@@ -8,18 +8,18 @@
 // geometry: nothing here is decoration or a sample unless the caller says so. Everything is
 // SVG with classes, so the CSP needs no inline styles.
 import {
-  breakpoints,
   fontSize,
   fontWidth,
   ICON_SIZE,
   mapChrome,
+  placeMapLabels,
   radii,
   sizes,
   space,
-  standLabelCandidate,
-  standLabelLayout,
   textWidth,
-  visibleLabels,
+  type PlacedMapLabels,
+  type Rect,
+  type StandLabelLayout,
 } from '@huntclub/design';
 import {
   BASEMAP_IDS,
@@ -121,8 +121,6 @@ const EDGE = FIT_PADDING;
  * chrome's own gap stay inside the open map, and the property is as large as it can be.
  */
 export const DRAW_PADDING = sizes.minTapTarget / 2 + mapChrome.inset;
-/** An area's name sits this far inside its north edge, in px. */
-const AREA_LABEL_DROP = mapChrome.labels.area.drop;
 /** The scale bar's longest length, in px: it shares the footer line with the credit. */
 const SCALE_MAX_PX = 96;
 /** Gaps on the footer line: bar to its length, length to the credit, in px. */
@@ -149,19 +147,41 @@ export const KEY_PAN_PX = 64;
 const WHEEL_ZOOM_PER_PX = 1 / 200;
 const GESTURES = mapChrome.gestures;
 
-/** Which stands show their name (mapChrome.labels): the rest are icons until tapped or zoomed. */
-function labelledStands(
+/** From a label's middle to its text's baseline, px (13 px text, centred on its halo). */
+const LABEL_BASELINE = LABEL.text.size * 0.35;
+/** No names (a compact map, or nothing drawn yet). */
+const NO_LABELS: PlacedMapLabels = { stands: new Map(), areas: new Map() };
+
+/**
+ * Which names show and where (docs/DESIGN.md "Map chrome" 8, the app's own rule): stands'
+ * names from zoom 15 where they fit, and each area's name inside its north edge, moved off or
+ * hidden from any stand or stand name it would cover (`placeMapLabels`).
+ */
+function mapLabels(
   stands: readonly PlanStand[],
+  areas: readonly PlanArea[],
   projection: Projection,
   mapWidth: number,
   selected: string | null,
-): Set<string> {
-  const candidates = stands.map((stand) => {
-    const [x, y] = projection.project(stand.lon, stand.lat);
-    return standLabelCandidate(stand, x, y, mapWidth);
-  });
-  return visibleLabels(candidates, projection.view.zoom, selected);
+): PlacedMapLabels {
+  const at = (lon: number, lat: number) => {
+    const [x, y] = projection.project(lon, lat);
+    return { x, y };
+  };
+  return placeMapLabels(
+    stands.map((stand) => ({ id: stand.id, name: stand.name, ...at(stand.lon, stand.lat) })),
+    areas.flatMap((area) => {
+      const point = ringsLabelPoint(polygonRings(area.boundary));
+      return point ? [{ id: area.id, name: area.name, ...at(...point) }] : [];
+    }),
+    mapWidth,
+    projection.view.zoom,
+    selected,
+  );
 }
+
+/** A label's middle, px. */
+const middle = (r: Rect): [number, number] => [r.x + r.width / 2, r.y + r.height / 2];
 
 /** What the Layers popover shows or hides on the map. */
 export interface ShownLayers {
@@ -238,8 +258,6 @@ export function ClubMap(props: {
   const compact = props.compact ?? false;
   const interactive = props.interactive ?? false;
   const footer = (typeof props.footer === 'function' ? props.footer(size) : props.footer) ?? 0;
-  // Under the tablet width stand names stay, but area names would sit on the stands.
-  const areaNames = !compact && width >= breakpoints.tablet;
   const bounds = planBounds(props);
   // The layers the Layers popover shows (all of them until it hides one).
   const [shownLayers, setShownLayers] = useState<ShownLayers>({ stands: true, areas: true });
@@ -335,10 +353,10 @@ export function ClubMap(props: {
     setView(panView(centred, 0, (focus.top + bottom) / 2 - height / 2));
   }, [focus?.key, focus?.top]);
   const frame = (): DOMRect | undefined => box.current?.getBoundingClientRect();
-  const labelled =
+  const labels =
     projection && !compact
-      ? labelledStands(stands, projection, width, props.selectedStandId ?? null)
-      : new Set<string>();
+      ? mapLabels(stands, areas, projection, width, props.selectedStandId ?? null)
+      : NO_LABELS;
   const live = props.live && projection ? liveBasemap(props.live, projection, width, height) : null;
   // The pack shows under live tiles of its own basemap only, so the credit is always one.
   const pack =
@@ -514,11 +532,9 @@ export function ClubMap(props: {
             {...props}
             areas={areas}
             stands={stands}
-            labelled={labelled}
+            labels={labels}
             basemap={pack}
             live={live}
-            compact={compact}
-            areaNames={areaNames}
             projection={projection}
             width={width}
             height={height}
@@ -526,11 +542,11 @@ export function ClubMap(props: {
           />
         ) : null}
       </svg>
-      {/* Like the names they are, only where there is room beside the stands (tablet up). */}
-      {projection && props.onAreaSelect && areaNames ? (
+      {/* Like the names they are: only those that show, clear of the stands (which sit above). */}
+      {projection && props.onAreaSelect ? (
         <AreaButtons
           areas={areas}
-          projection={projection}
+          labels={labels.areas}
           width={width}
           height={height}
           onSelect={props.onAreaSelect}
@@ -542,7 +558,7 @@ export function ClubMap(props: {
           projection={projection}
           width={width}
           height={height}
-          labelled={labelled}
+          labels={labels.stands}
           onSelect={props.onStandSelect}
           selectedId={props.selectedStandId ?? null}
         />
@@ -704,16 +720,14 @@ function MapEmptyPlate(props: MapEmpty) {
 function Drawing(
   props: Omit<Parameters<typeof ClubMap>[0], 'live' | 'footer'> & {
     footer: number;
-    labelled: ReadonlySet<string>;
+    labels: PlacedMapLabels;
     live: BasemapPicture | null;
     projection: Projection;
     width: number;
     height: number;
-    compact: boolean;
-    areaNames: boolean;
   },
 ) {
-  const { projection, width, height, compact } = props;
+  const { projection, width, height } = props;
   const scale = scaleBar(projection.metresPerPx, SCALE_MAX_PX);
   const boundary = props.boundary ? polygonRings(props.boundary) : [];
   const basemap = props.basemap;
@@ -735,23 +749,21 @@ function Drawing(
         />
       ))}
       {boundary.length > 0 ? <PropertyLine d={ringsPath(boundary, projection)} /> : null}
-      {/* Small maps leave names to the lists beside them: labels would sit on the stands. Areas
-          that open for editing are buttons, drawn on the layer above (AreaButtons). */}
-      {!props.areaNames || props.onAreaSelect
+      {/* The areas' names that show (none on a small map, which leaves names to the list beside
+          it). Areas that open for editing are buttons, drawn on the layer above (AreaButtons). */}
+      {props.onAreaSelect
         ? null
-        : props.areas.map((area) => {
-            const at = ringsLabelPoint(polygonRings(area.boundary));
-            if (!at) return null;
-            const [x, y] = projection.project(...at);
+        : [...props.labels.areas].map(([id, label]) => {
+            const [x, y] = middle(label.rect);
             return (
               <text
-                key={area.id}
-                className="plan__label"
-                x={x}
-                y={y + AREA_LABEL_DROP}
+                key={id}
+                className="plan__area-label"
+                x={x.toFixed(1)}
+                y={(y + LABEL_BASELINE).toFixed(1)}
                 textAnchor="middle"
               >
-                {area.name}
+                {label.text}
               </text>
             );
           })}
@@ -763,8 +775,7 @@ function Drawing(
               key={stand.id}
               stand={stand}
               at={projection.project(stand.lon, stand.lat)}
-              labelled={props.labelled.has(stand.id)}
-              mapWidth={width}
+              label={props.labels.stands.get(stand.id)}
             />
           ))}
       {/* The footer line (docs/DESIGN.md "Map chrome" 6): the scale bar, its length and the credit,
@@ -865,7 +876,8 @@ function Grid(props: { step: number; origin: [number, number]; width: number; he
  */
 function AreaButtons(props: {
   areas: readonly PlanArea[];
-  projection: Projection;
+  /** Where each shown area's name is (`placeMapLabels`); the rest have no button on the map. */
+  labels: PlacedMapLabels['areas'];
   width: number;
   height: number;
   onSelect: (area: PlanArea) => void;
@@ -881,18 +893,15 @@ function AreaButtons(props: {
       aria-label="Areas"
     >
       {props.areas.map((area) => {
-        const at = ringsLabelPoint(polygonRings(area.boundary));
-        if (!at) return null;
-        const [x, y] = props.projection.project(...at);
+        const label = props.labels.get(area.id);
+        if (!label) return null;
+        const [x, y] = middle(label.rect);
         const open = () => props.onSelect(area);
-        const wide = Math.max(
-          HIT,
-          textWidth(area.name, fontSize.mapLabelMin, fontWidth.markerDetail) + 2 * PLATE_PAD,
-        );
+        const wide = Math.max(HIT, label.rect.width + 2 * PLATE_PAD);
         return (
           <g
             key={area.id}
-            transform={`translate(${x.toFixed(1)} ${(y + AREA_LABEL_DROP).toFixed(1)})`}
+            transform={`translate(${x.toFixed(1)} ${y.toFixed(1)})`}
             className="plan__stand--button plan__area-button"
             role="button"
             tabIndex={0}
@@ -907,13 +916,13 @@ function AreaButtons(props: {
             <rect
               className="plan__stand-hit"
               x={-wide / 2}
-              y={-HIT / 2 - 4}
+              y={-HIT / 2}
               width={wide}
               height={HIT}
               rx={radii.md}
             />
-            <text className="plan__label" textAnchor="middle">
-              {area.name}
+            <text className="plan__area-label" y={LABEL_BASELINE.toFixed(1)} textAnchor="middle">
+              {label.text}
             </text>
           </g>
         );
@@ -932,7 +941,7 @@ function StandButtons(props: {
   projection: Projection;
   width: number;
   height: number;
-  labelled: ReadonlySet<string>;
+  labels: PlacedMapLabels['stands'];
   onSelect: (stand: PlanStand) => void;
   selectedId: string | null;
 }) {
@@ -958,8 +967,7 @@ function StandButtons(props: {
             key={stand.id}
             stand={stand}
             at={props.projection.project(stand.lon, stand.lat)}
-            labelled={props.labelled.has(stand.id)}
-            mapWidth={width}
+            label={props.labels.get(stand.id)}
             button={{ onClick: open, onKeyDown, selected: stand.id === props.selectedId }}
           />
         );
@@ -970,15 +978,15 @@ function StandButtons(props: {
 
 /**
  * A stand: the 32 px rounded square with its type's icon (a 48 px target when it is a button)
- * and, where there is room (`labelled`), its name beside it: no box, 13 px semibold text on a
+ * and, where there is room (`label`), its name beside it: no box, 13 px semibold text on a
  * 2 px themed halo (mapChrome.labels), capped at 140 px. Open or Closed is read out with the
  * name and shown in the stand's details; a closed stand's icon and name are drawn quieter.
  */
 function Stand(props: {
   stand: PlanStand;
   at: [number, number];
-  labelled: boolean;
-  mapWidth: number;
+  /** Its name, where it shows (`placeMapLabels`); else an icon only. */
+  label?: StandLabelLayout | undefined;
   /** A stand that opens its details (StandButtons). */
   button?: { onClick: () => void; onKeyDown: (e: KeyboardEvent) => void; selected: boolean };
 }) {
@@ -986,7 +994,7 @@ function Stand(props: {
   const [x, y] = props.at;
   const Icon = standIcon(stand.type);
   const status = STAND_STATUS_LABELS[stand.active ? 'open' : 'closed'];
-  const label = standLabelLayout(stand.name, x, props.mapWidth);
+  const label = props.label;
   return (
     <g
       transform={`translate(${x.toFixed(1)} ${y.toFixed(1)})`}
@@ -1027,11 +1035,11 @@ function Stand(props: {
         rx={radii.standMarker}
       />
       <Icon x={-ICON / 2} y={-ICON / 2} size={ICON} className="plan__stand-icon" />
-      {props.labelled ? (
+      {label ? (
         <text
           className={`plan__stand-label plan__stand-label--${label.side}`}
           x={(label.offset + LABEL.text.halo).toFixed(1)}
-          y={(LABEL.text.size * 0.35).toFixed(1)}
+          y={LABEL_BASELINE.toFixed(1)}
           data-width={label.width.toFixed(1)}
         >
           {label.text}

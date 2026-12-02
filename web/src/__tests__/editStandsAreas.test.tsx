@@ -220,6 +220,10 @@ describe('areas on My club (admins)', () => {
     const data = sampleData();
     const north = data.areas.find((a) => a.name === 'North 40')!;
     const { spy } = await myClub(data);
+    // Area names show from the label zoom (as in the app): zoom in until North 40's does.
+    const map = screen.getByRole('img', { name: /Arrow keys move the map/ });
+    for (let i = 0; i < 4 && !areaButtons().queryByRole('button', { name: 'North 40, area' }); i++)
+      fireEvent.keyDown(map, { key: '+' });
     fireEvent.click(areaButtons().getByRole('button', { name: 'North 40, area' }));
     // Its shape, closed, ready to change.
     expect(corners().getAllByRole('button')).toHaveLength(4);

@@ -115,7 +115,8 @@ export function MapSheet(props: {
           className="map-sheet__toggle"
           aria-label={top ? SHEET_TOGGLE.less : SHEET_TOGGLE.more}
           aria-expanded={props.detent !== 'peek'}
-          onClick={() => props.onDetent(top ? 'peek' : step(props.detent, 1))}
+          // Show more raises it a detent; Show less, at full, lowers it to half (as in the app).
+          onClick={() => props.onDetent(step(props.detent, top ? -1 : 1))}
           onKeyDown={(e) => {
             const by = e.key === 'ArrowUp' ? 1 : e.key === 'ArrowDown' ? -1 : 0;
             if (!by) return;

@@ -388,9 +388,58 @@ export function placeAreaLabels(
   return placed;
 }
 
+/** A stand or an area to label, at (`x`, `y`) in map px. */
+export interface MapLabelPoint {
+  id: string;
+  name: string;
+  x: number;
+  y: number;
+}
+
+/** Every name the map shows: the stands' (and on which side) and the areas' (and where). */
+export interface PlacedMapLabels {
+  stands: Map<string, StandLabelLayout>;
+  areas: Map<string, { text: string; rect: Rect }>;
+}
+
+/**
+ * Which names a map `mapWidth` px wide at `zoom` shows, and where (docs/DESIGN.md "Map chrome"
+ * 8), the one rule for the app and the web: stands by `visibleLabels`, on the side
+ * `standLabelLayout` picks; then each area's name (`areaLabelBox`, at the point given for it)
+ * by `placeAreaLabels`, giving way to every stand's 48 px target and every shown stand name, so
+ * a tap on a stand never lands on an area's name. Ids missing from a map show no name.
+ */
+export function placeMapLabels(
+  stands: readonly MapLabelPoint[],
+  areas: readonly MapLabelPoint[],
+  mapWidth: number,
+  zoom: number,
+  selected?: string | null,
+): PlacedMapLabels {
+  const candidates = stands.map((s) => standLabelCandidate(s, s.x, s.y, mapWidth));
+  const shown = visibleLabels(candidates, zoom, selected);
+  const standLabels = new Map<string, StandLabelLayout>();
+  const obstacles: Rect[] = [];
+  candidates.forEach((candidate, i) => {
+    obstacles.push(candidate.marker);
+    if (!shown.has(candidate.id)) return;
+    const stand = stands[i]!;
+    standLabels.set(stand.id, standLabelLayout(stand.name, stand.x, mapWidth));
+    obstacles.push(candidate.label);
+  });
+  const boxes = areas.map((a) => ({ id: a.id, ...areaLabelBox(a.name, a.x, a.y) }));
+  const placed = placeAreaLabels(boxes, obstacles, zoom);
+  const areaLabels = new Map<string, { text: string; rect: Rect }>();
+  for (const { id, text } of boxes) {
+    const rect = placed.get(id);
+    if (rect) areaLabels.set(id, { text, rect });
+  }
+  return { stands: standLabels, areas: areaLabels };
+}
+
 /**
  * The spoken names of the sheet's toggle: Show more raises it a detent; Show less, in the full
- * sheet's header beside the club's name, lowers it (the app to half, the web to peek).
+ * sheet's header beside the club's name, lowers it to half (the app and the web alike).
  */
 export const SHEET_TOGGLE = { more: 'Show more', less: 'Show less' } as const;
 
