@@ -16,6 +16,7 @@ import { Loading, type LoadingLayout } from '../components/Loading';
 import { SKELETON_DELAY_MS } from '../components/ui';
 import { SHELL } from '../components/ui/sizes';
 import { SAMPLE_PACK } from '../map/samplePack';
+import { CUSTOM_RANGE } from '../pages/Harvests';
 import { SAMPLE_PROPERTY } from '@huntclub/shared/sample';
 import { globalCss } from '../theme/css';
 import { renderSignedIn } from '../testing/app';
@@ -159,13 +160,17 @@ describe('wording', () => {
     expect(STAND_STATUS_LABELS.open).toBe('Available');
     await renderSignedIn(sampleData(), '#/stands');
     await screen.findByRole('heading', { level: 1, name: 'Stands and areas' });
-    const table = await screen.findByRole('table', { name: /^Stands/ });
-    expect(within(table).getAllByText('Available').length).toBeGreaterThan(0);
+    // The list shows a status only when it is not the default; the map reads it out.
+    await screen.findByRole('list', { name: 'Stands' });
+    expect(screen.getByRole('button', { name: /^Big Oak Ladder, Available,/ })).toBeTruthy();
     expect(screen.queryByText('Open')).toBeNull();
   });
 
   it('gives the season dates the same field box as the other filters', async () => {
     await renderSignedIn(sampleData(), '#/harvests');
+    fireEvent.change(await screen.findByLabelText('Season'), {
+      target: { value: CUSTOM_RANGE.value },
+    });
     const start = await screen.findByLabelText('Season starts');
     expect(start.closest('.ui-field')!.classList.contains('filters__date')).toBe(true);
     expect(start.classList.contains('ui-input')).toBe(true);

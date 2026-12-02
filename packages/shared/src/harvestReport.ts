@@ -59,14 +59,40 @@ export function weekStart(day: string): string {
 }
 
 /**
- * The default season: 1 September to 31 January, the one under way (or the last one,
- * from February to August). The admin changes it to their state's dates.
+ * The one season rule: a season opens on 1 September and closes on 31 January, and is known by
+ * the year it opens. These are the presets; an admin whose state differs picks a custom range.
  */
-export function defaultSeason(today: string): Season {
-  const [year, month] = today.split('-').map(Number) as [number, number];
-  const start = month >= 9 ? year : year - 1;
-  return { from: `${start}-09-01`, to: `${start + 1}-01-31` };
+const SEASON_DAYS = { opens: '09-01', closes: '01-31' } as const;
+
+/** The year the season under way on `today` opened (or the last one, from February to August). */
+export function seasonStartYear(today: string): number {
+  const year = Number(today.slice(0, 4));
+  return today.slice(5) >= SEASON_DAYS.opens ? year : year - 1;
 }
+
+/** The season that opens in `startYear`. */
+export const seasonOf = (startYear: number): Season => ({
+  from: `${startYear}-${SEASON_DAYS.opens}`,
+  to: `${startYear + 1}-${SEASON_DAYS.closes}`,
+});
+
+/** "2026–27 season". */
+export const seasonName = (startYear: number) =>
+  `${startYear}–${String((startYear + 1) % 100).padStart(2, '0')} season`;
+
+/** The season under way on `today` and the `count - 1` before it, newest first (start years). */
+export const recentSeasons = (today: string, count: number): number[] =>
+  Array.from({ length: count }, (_, i) => seasonStartYear(today) - i);
+
+/** The start year of the preset season this range is exactly, or null (a custom range). */
+export function seasonPreset(season: Season): number | null {
+  const year = Number(season.from.slice(0, 4));
+  const preset = seasonOf(year);
+  return preset.from === season.from && preset.to === season.to ? year : null;
+}
+
+/** The default season: the one under way (or the last one, from February to August). */
+export const defaultSeason = (today: string): Season => seasonOf(seasonStartYear(today));
 
 /** True when the season's days are valid and in order. */
 export function isSeason(season: Season): boolean {

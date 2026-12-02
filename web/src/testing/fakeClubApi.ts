@@ -214,7 +214,7 @@ export function fakeClubClient(data: FakeClubData = sampleData()): ClubApiClient
   };
   return {
     listPlans: async () => data.plans,
-    listMapPacks: async () => data.mapPacks,
+    listMapPacks: async () => [...data.mapPacks],
     async requestMapPack(_clubId, request) {
       const { basemap } = MapPackRequestSchema.parse(request);
       // The club service's own checks: an open plan, a property line, the size cap, one build at a time.

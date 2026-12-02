@@ -7,7 +7,12 @@ import {
   isSeason,
   localDay,
   memberNames,
+  recentSeasons,
   recentStandHarvests,
+  seasonName,
+  seasonPreset,
+  seasonStartYear,
+  seasonOf,
   weekStart,
 } from '../harvestReport';
 
@@ -46,6 +51,25 @@ describe('calendar days', () => {
     expect(defaultSeason('2026-11-26')).toEqual({ from: '2026-09-01', to: '2027-01-31' });
     expect(defaultSeason('2027-01-10')).toEqual({ from: '2026-09-01', to: '2027-01-31' });
     expect(defaultSeason('2027-06-01')).toEqual({ from: '2026-09-01', to: '2027-01-31' });
+  });
+
+  it('names each season preset from one rule: the year it opens', () => {
+    expect(seasonStartYear('2026-09-01')).toBe(2026);
+    expect(seasonStartYear('2026-08-31')).toBe(2025);
+    expect(seasonOf(2026)).toEqual(defaultSeason('2026-11-26'));
+    expect(seasonName(2026)).toBe('2026–27 season');
+    expect(seasonName(1999)).toBe('1999–00 season');
+  });
+
+  it('offers the season under way and the ones before it, newest first', () => {
+    expect(recentSeasons('2026-12-02', 3)).toEqual([2026, 2025, 2024]);
+    expect(recentSeasons('2027-03-01', 2)).toEqual([2026, 2025]);
+  });
+
+  it('finds the preset a date range matches, if any (else it is a custom range)', () => {
+    expect(seasonPreset(seasonOf(2025))).toBe(2025);
+    expect(seasonPreset({ from: '2025-09-01', to: '2026-01-15' })).toBeNull();
+    expect(seasonPreset({ from: '2025-10-01', to: '2026-01-31' })).toBeNull();
   });
 
   it('accepts only ordered, valid seasons', () => {

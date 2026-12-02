@@ -1,0 +1,366 @@
+// The admin pages rebuilt on 2026-11-29 (UI Director) and from UAT 2026-11-28: Stands and areas
+// as a list beside a full map, with rows and markers linked; map packs that update themselves;
+// Harvests by season preset; and the plan's price and cycle on Billing.
+import {
+  CLUB_PRICING,
+  DAY_MS,
+  defaultSeason,
+  localDay,
+  seasonName,
+  seasonOf,
+  type MapPack,
+  type Subscription,
+} from '@huntclub/shared';
+import { act, fireEvent, renderHook, screen, within } from '@testing-library/react';
+import { planLabel } from '../billingStatus';
+import { POLL, pollDelay, usePollWhile, useRefreshOnFocus } from '../components/usePolling';
+import { TIME_ZONE } from '../format';
+import { SUBSCRIPTION_STRIP } from '../pages/Billing';
+import {
+  hotPlaces,
+  NO_LINKS,
+  placeLinks,
+  type PlaceLinkAction,
+  type PlaceLinks,
+} from '../pages/placeLinks';
+import { CUSTOM_RANGE } from '../pages/Harvests';
+import { renderSignedIn } from '../testing/app';
+import { sampleData } from '../testing/fakeClubApi';
+import { statCells } from '../testing/stats';
+
+afterEach(() => {
+  vi.useRealTimers();
+  vi.restoreAllMocks();
+});
+
+const BIG_OAK = { kind: 'stand' as const, id: 'big-oak' };
+const FIELD = { kind: 'stand' as const, id: 'field' };
+const NORTH = { kind: 'area' as const, id: 'north-40' };
+
+describe('linking rows and markers (placeLinks)', () => {
+  const run = (...actions: PlaceLinkAction[]) => actions.reduce<PlaceLinks>(placeLinks, NO_LINKS);
+
+  it('selecting a row selects its marker and centres the map on it', () => {
+    const state = run({ type: 'select', ref: BIG_OAK, from: 'list' });
+    expect(state.selected).toEqual(BIG_OAK);
+    expect(state.focus).toMatchObject({ ref: BIG_OAK, centre: true });
+    expect(state.reveal).toBeNull();
+    expect(hotPlaces(state)).toEqual({ stand: 'big-oak', area: null });
+  });
+
+  it('selecting the same row again clears it; selecting another moves the focus', () => {
+    expect(run(...twice({ type: 'select', ref: BIG_OAK, from: 'list' })).selected).toBeNull();
+    const moved = run(
+      { type: 'select', ref: BIG_OAK, from: 'list' },
+      { type: 'select', ref: FIELD, from: 'list' },
+    );
+    expect(moved.selected).toEqual(FIELD);
+    expect(moved.focus?.ref).toEqual(FIELD);
+  });
+
+  it('every request to centre is new, so the same row centres again after the map moved', () => {
+    const a = run({ type: 'select', ref: BIG_OAK, from: 'list' });
+    const b = placeLinks(placeLinks(a, { type: 'select', ref: BIG_OAK, from: 'list' }), {
+      type: 'select',
+      ref: BIG_OAK,
+      from: 'list',
+    });
+    expect(b.focus!.seq).toBeGreaterThan(a.focus!.seq);
+  });
+
+  it('hovering a row highlights its marker, and brings it into view only when it is off the map', () => {
+    const state = run(
+      { type: 'select', ref: BIG_OAK, from: 'list' },
+      { type: 'hover', ref: FIELD, from: 'list' },
+    );
+    expect(hotPlaces(state)).toEqual({ stand: 'field', area: null });
+    expect(state.focus).toMatchObject({ ref: FIELD, centre: false });
+    // Leaving the row: the selection is what shows again, and the map stays put.
+    const left = placeLinks(state, { type: 'hover', ref: null, from: 'list' });
+    expect(hotPlaces(left)).toEqual({ stand: 'big-oak', area: null });
+    expect(left.focus).toBe(state.focus);
+  });
+
+  it('a marker picked or hovered on the map highlights its row; picking scrolls the row into view', () => {
+    const hovered = run({ type: 'hover', ref: NORTH, from: 'map' });
+    expect(hotPlaces(hovered)).toEqual({ stand: null, area: 'north-40' });
+    expect(hovered.focus).toBeNull(); // the map never moves under the pointer
+    const picked = placeLinks(hovered, { type: 'select', ref: BIG_OAK, from: 'map' });
+    expect(picked.selected).toEqual(BIG_OAK);
+    expect(picked.reveal?.ref).toEqual(BIG_OAK);
+    expect(picked.focus).toBeNull();
+    // A second tap on the same marker keeps it selected (the map has no toggle).
+    expect(placeLinks(picked, { type: 'select', ref: BIG_OAK, from: 'map' }).selected).toEqual(
+      BIG_OAK,
+    );
+  });
+});
+
+function twice(action: PlaceLinkAction): PlaceLinkAction[] {
+  return [action, action];
+}
+
+describe('polling while a map pack builds', () => {
+  it('backs off from the first delay, doubling, up to the cap', () => {
+    expect(pollDelay(0)).toBe(POLL.firstMs);
+    expect(pollDelay(1)).toBe(POLL.firstMs * 2);
+    expect(pollDelay(2)).toBe(POLL.firstMs * 4);
+    expect(pollDelay(50)).toBe(POLL.maxMs);
+  });
+
+  it('refreshes on that schedule only while active, and not while the tab is hidden', () => {
+    vi.useFakeTimers();
+    const refresh = vi.fn();
+    const { rerender } = renderHook(({ on }) => usePollWhile(on, refresh), {
+      initialProps: { on: true },
+    });
+    vi.advanceTimersByTime(pollDelay(0) - 1);
+    expect(refresh).not.toHaveBeenCalled();
+    vi.advanceTimersByTime(1);
+    expect(refresh).toHaveBeenCalledTimes(1);
+    vi.advanceTimersByTime(pollDelay(1));
+    expect(refresh).toHaveBeenCalledTimes(2);
+    const hidden = vi.spyOn(document, 'hidden', 'get').mockReturnValue(true);
+    vi.advanceTimersByTime(pollDelay(2));
+    expect(refresh).toHaveBeenCalledTimes(2);
+    hidden.mockRestore();
+    rerender({ on: false });
+    vi.advanceTimersByTime(POLL.maxMs * 4);
+    expect(refresh).toHaveBeenCalledTimes(2);
+    // Starting again starts the schedule over.
+    rerender({ on: true });
+    vi.advanceTimersByTime(pollDelay(0));
+    expect(refresh).toHaveBeenCalledTimes(3);
+  });
+
+  it('refreshes once when the tab comes back into focus', () => {
+    vi.useFakeTimers();
+    const refresh = vi.fn();
+    renderHook(() => useRefreshOnFocus(refresh));
+    // The browser sends both on return: one refresh.
+    act(() => {
+      window.dispatchEvent(new Event('focus'));
+      document.dispatchEvent(new Event('visibilitychange'));
+    });
+    expect(refresh).toHaveBeenCalledTimes(1);
+    vi.advanceTimersByTime(POLL.focusGapMs);
+    act(() => window.dispatchEvent(new Event('focus')));
+    expect(refresh).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe('map packs update themselves', () => {
+  it('shows a build Ready without a reload, and keeps Build map pack off until it is done', async () => {
+    const data = sampleData();
+    const { client } = await renderSignedIn(data, '#/maps');
+    const button = () =>
+      screen.getByRole('button', { name: 'Build map pack' }) as HTMLButtonElement;
+    // Off: disabled, or busy with the request (aria-disabled, clicks ignored).
+    const build = () => ({
+      disabled: button().disabled || button().getAttribute('aria-disabled') === 'true',
+    });
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    fireEvent.click(await screen.findByRole('button', { name: 'Build map pack' }));
+    // Off from the click, before the list shows the new pack: no second build.
+    expect(build().disabled).toBe(true);
+    await screen.findByText('Being built');
+    expect(build().disabled).toBe(true);
+    expect(screen.queryByRole('button', { name: 'Check again' })).toBeNull();
+    // The cloud finishes the build; the next poll shows it.
+    const pack = data.mapPacks.find((p) => p.status === 'building')!;
+    Object.assign(pack, {
+      status: 'ready',
+      sizeBytes: 3 * 1024 * 1024,
+      builtAt: pack.createdAt,
+    } satisfies Partial<MapPack>);
+    const lists = vi.mocked(client.listMapPacks);
+    await act(() => vi.advanceTimersByTimeAsync(pollDelay(0)));
+    await vi.waitFor(() => expect(screen.queryByText('Being built')).toBeNull());
+    expect(build().disabled).toBe(false);
+    expect(screen.queryByText(/A map pack is being built/)).toBeNull();
+    // Nothing building: no more polls.
+    const calls = lists.mock?.calls.length;
+    await act(() => vi.advanceTimersByTimeAsync(POLL.maxMs * 3));
+    expect(lists.mock?.calls.length).toBe(calls);
+  });
+
+  it('checks again when the tab gets focus', async () => {
+    const { client } = await renderSignedIn(sampleData(), '#/maps');
+    await screen.findByRole('table');
+    const lists = vi.spyOn(client, 'listMapPacks');
+    act(() => window.dispatchEvent(new Event('focus')));
+    await vi.waitFor(() => expect(lists).toHaveBeenCalledTimes(1));
+  });
+});
+
+describe('Harvests by season', () => {
+  const today = localDay(new Date().toISOString(), TIME_ZONE);
+  const current = Number(defaultSeason(today).from.slice(0, 4));
+  const seasonField = () => screen.findByLabelText('Season') as Promise<HTMLSelectElement>;
+
+  it('opens on the season under way, offers earlier ones and a custom range', async () => {
+    await renderSignedIn(sampleData(), '#/harvests');
+    const select = await seasonField();
+    expect(select.value).toBe(String(current));
+    const options = [...select.options].map((o) => o.textContent);
+    expect(options[0]).toBe(seasonName(current));
+    expect(options).toContain(seasonName(current - 1));
+    expect(options.at(-1)).toBe(CUSTOM_RANGE.label);
+    // No dates repeated over the report, no Refresh, and the date fields only for a custom range.
+    expect(screen.queryByLabelText('Season starts')).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Refresh' })).toBeNull();
+  });
+
+  it('loads the season picked, and shows Export CSV only once there is data', async () => {
+    const { client } = await renderSignedIn(sampleData(), '#/harvests');
+    const loads = vi.spyOn(client, 'listHarvests');
+    fireEvent.change(await seasonField(), { target: { value: String(current - 2) } });
+    expect(await screen.findByText('No shared harvests in this season yet')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Export CSV' })).toBeNull();
+    expect(loads).toHaveBeenCalledTimes(1);
+    fireEvent.change(await seasonField(), { target: { value: '2026' } });
+    await vi.waitFor(async () =>
+      expect(await statCells('Season at a glance')).toContain('Harvests5'),
+    );
+    expect(screen.getByRole('button', { name: 'Export CSV' })).toBeTruthy();
+    expect(loads).toHaveBeenCalledTimes(2);
+    expect(screen.queryByText(/September 1, 2026 to/)).toBeNull();
+  });
+
+  it('a custom range starts from the season shown, and its dates are the admin’s', async () => {
+    await renderSignedIn(sampleData(), '#/harvests');
+    fireEvent.change(await seasonField(), { target: { value: CUSTOM_RANGE.value } });
+    const start = (await screen.findByLabelText('Season starts')) as HTMLInputElement;
+    expect(start.value).toBe(seasonOf(current).from);
+    fireEvent.change(screen.getByLabelText('Season ends'), { target: { value: '2000-01-01' } });
+    expect((await screen.findByRole('alert')).textContent).toMatch(/on or after its start/);
+  });
+});
+
+describe("the plan's price and cycle (planLabel)", () => {
+  const sub = (over: Partial<Subscription>): Subscription => ({
+    ...sampleData().subscription!,
+    ...over,
+  });
+  const plans = sampleData().plans;
+
+  it('names the plan with its price and cycle, from CLUB_PRICING', () => {
+    expect(planLabel(sub({ interval: 'month' }), plans)).toEqual({
+      value: `Club · ${CLUB_PRICING.intervals.month.price}`,
+      hint: undefined,
+    });
+    expect(planLabel(sub({ interval: 'year' }), plans).value).toBe(
+      `Club · ${CLUB_PRICING.intervals.year.price}`,
+    );
+  });
+
+  it('says when the club is on its free trial', () => {
+    expect(planLabel(sub({ status: 'trialing', interval: 'year' }), plans).hint).toBe(
+      `On the ${CLUB_PRICING.trialDays}-day free trial`,
+    );
+  });
+
+  it('shows the plan name alone before a cycle is known', () => {
+    const { interval: _none, ...rest } = sub({});
+    expect(planLabel(rest as Subscription, plans).value).toBe('Club');
+  });
+
+  it('shows it in the Billing strip', async () => {
+    const data = sampleData();
+    await renderSignedIn(
+      {
+        ...data,
+        subscription: sub({
+          status: 'trialing',
+          interval: 'month',
+          paidThrough: new Date(Date.now() + 10 * DAY_MS).toISOString(),
+        }),
+      },
+      '#/billing',
+    );
+    expect(await statCells(SUBSCRIPTION_STRIP)).toContain(
+      `PlanClub · ${CLUB_PRICING.intervals.month.price}On the ${CLUB_PRICING.trialDays}-day free trial`,
+    );
+  });
+});
+
+describe('Stands and areas: a list beside the map', () => {
+  const standRow = (name: string) =>
+    within(screen.getByRole('list', { name: 'Stands' })).getByRole('button', {
+      name: new RegExp(`^${name}`),
+    });
+  const marker = (name: string) =>
+    document.querySelector(`.plan__stand--button[aria-label^="${name},"]`)!;
+
+  it('lists each stand once with its type and area, and a status only when it is not the default', async () => {
+    await renderSignedIn(sampleData(), '#/stands');
+    const stands = within(await screen.findByRole('list', { name: 'Stands' }));
+    const rows = stands.getAllByRole('listitem').map((li) => li.textContent);
+    expect(rows).toEqual([
+      'Big Oak LadderLadder stand · North 40',
+      'Creek StandTree stand · Creek Bottom',
+      'Field BlindGround blind · North 40Closed',
+    ]);
+    expect(screen.queryByText('Available')).toBeNull();
+    const areas = within(screen.getByRole('list', { name: 'Areas' }));
+    expect(areas.getAllByRole('listitem').map((li) => li.textContent)).toEqual([
+      'Creek Bottom1 stand',
+      'North 402 stands',
+    ]);
+  });
+
+  it('draws the names on the map the way My club does, and the map pans and zooms', async () => {
+    await renderSignedIn(sampleData(), '#/stands');
+    await screen.findByRole('list', { name: 'Stands' });
+    expect(screen.getByRole('button', { name: 'Layers' })).toBeTruthy();
+    // Every stand a button on the map, and the area names that show (placeMapLabels) too.
+    const named = (selector: string) =>
+      [...document.querySelectorAll(selector)].map(
+        (g) => g.getAttribute('aria-label')!.split(',')[0],
+      );
+    expect(named('.plan__stand.plan__stand--button').sort()).toEqual([
+      'Big Oak Ladder',
+      'Creek Stand',
+      'Field Blind',
+    ]);
+    expect(named('.plan__area-button').length).toBeGreaterThan(0);
+  });
+
+  it('links a row and its marker both ways', async () => {
+    await renderSignedIn(sampleData(), '#/stands');
+    await screen.findByRole('list', { name: 'Stands' });
+    // Hover a row: its marker lights up and its name shows.
+    fireEvent.pointerEnter(standRow('Creek Stand'));
+    expect(marker('Creek Stand').classList.contains('plan__stand--hot')).toBe(true);
+    expect(marker('Creek Stand').querySelector('.plan__stand-label')?.textContent).toBe(
+      'Creek Stand',
+    );
+    fireEvent.pointerLeave(standRow('Creek Stand'));
+    expect(marker('Creek Stand').classList.contains('plan__stand--hot')).toBe(false);
+    // Select a row: its marker is the selected one.
+    fireEvent.click(standRow('Field Blind'));
+    expect(standRow('Field Blind').getAttribute('aria-pressed')).toBe('true');
+    expect(marker('Field Blind').classList.contains('plan__stand--selected')).toBe(true);
+    // Pick a marker on the map: its row is selected and scrolled into view.
+    const scroll = vi.fn();
+    standRow('Big Oak Ladder').scrollIntoView = scroll;
+    fireEvent.click(marker('Big Oak Ladder'));
+    expect(standRow('Big Oak Ladder').getAttribute('aria-pressed')).toBe('true');
+    expect(standRow('Field Blind').getAttribute('aria-pressed')).toBe('false');
+    expect(scroll).toHaveBeenCalled();
+    // Hover a marker: its row lights up.
+    fireEvent.pointerEnter(marker('Creek Stand'));
+    expect(standRow('Creek Stand').classList.contains('place-card--hot')).toBe(true);
+  });
+
+  it('links an area row to its outline on the map', async () => {
+    await renderSignedIn(sampleData(), '#/stands');
+    const row = within(await screen.findByRole('list', { name: 'Areas' })).getByRole('button', {
+      name: /^North 40/,
+    });
+    fireEvent.pointerEnter(row);
+    expect(document.querySelectorAll('.plan__area--hot')).toHaveLength(1);
+    fireEvent.pointerLeave(row);
+    expect(document.querySelectorAll('.plan__area--hot')).toHaveLength(0);
+  });
+});

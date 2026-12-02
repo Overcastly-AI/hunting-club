@@ -4,6 +4,7 @@ import {
   BUTTON_HEIGHT,
   breakpoints,
   COMPACT_MEDIA,
+  SAFE_AREA,
   SHORT_MEDIA,
   space,
   textScale,
@@ -11,7 +12,7 @@ import {
   themeVar,
   type TextStyleName,
 } from '@huntclub/design';
-import { MOBILE_TAB_BAR_HEIGHT } from '../sizes';
+import { MOBILE_TAB_BAR_HEIGHT, SHELL } from '../sizes';
 
 /** Phones (below the tablet breakpoint): the same query as the compact type sizes. */
 export const PHONE = `@media ${COMPACT_MEDIA}`;
@@ -73,3 +74,9 @@ export const TAP = 'var(--tap-min)';
 
 /** Text fields line up with the default button (52 px). */
 export const FIELD_HEIGHT = `${BUTTON_HEIGHT.md}px`;
+
+/** The phone's top bar with the notch's room over it (a home-screen page in portrait). */
+export const TOP_BAR = `calc(${SHELL.topBarHeight}px + ${SAFE_AREA.top})`;
+
+/** The selected item's orange edge: inset, so it never shifts the word. */
+export const SELECTED_EDGE = `inset 3px 0 0 ${color('accent')}`;

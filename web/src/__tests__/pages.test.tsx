@@ -55,10 +55,10 @@ import {
 } from '../pages/Roster';
 
 /**
- * The Stands page's stands table, once it shows. A stand's name is also drawn on the map
- * beside it, so a test reads names from the table.
+ * The Stands page's list of stands, once it shows. A stand's name is also drawn on the map
+ * beside it, so a test reads names from the list.
  */
-const standsTable = () => screen.findByRole('table', { name: /^Stands \(\d+\)$/ });
+const standsList = () => screen.findByRole('list', { name: 'Stands' });
 
 /** The roster's invite section (which makes nothing until asked). */
 const inviteSection = () => screen.findByRole('region', { name: INVITE_TITLE });
@@ -421,9 +421,9 @@ describe('club pages', () => {
     renderApp();
     await signIn();
     go('#/stands');
-    const stands = within(await standsTable());
+    const stands = within(await standsList());
     expect(stands.getByText('Big Oak Ladder')).toBeTruthy();
-    expect(stands.getByText('Tree stand')).toBeTruthy();
+    expect(stands.getByText(/Tree stand/)).toBeTruthy();
     expect(screen.getAllByText('North 40').length).toBeGreaterThan(0);
     // The web edits them now: the page says where, not "in the app" alone.
     const heading = screen.getByRole('heading', { level: 1, name: 'Stands and areas' });
@@ -432,7 +432,7 @@ describe('club pages', () => {
     expect(description).not.toMatch(/Place and draw them in the app/);
   });
 
-  it('draws the stands and areas on the same basemap as My club: live aerial tiles, no chrome', async () => {
+  it('draws the stands and areas on the same basemap as My club: live aerial tiles', async () => {
     renderApp();
     await signIn();
     go('#/stands');
@@ -445,8 +445,6 @@ describe('club pages', () => {
       );
     }
     expect(map.querySelector('.plan__credit')!.textContent).toBe(BASEMAPS.aerial.credit);
-    // A map beside a list: no Layers or zoom controls over it.
-    expect(screen.queryByRole('button', { name: 'Layers' })).toBeNull();
   });
 
   describe('harvests', () => {
@@ -454,10 +452,8 @@ describe('club pages', () => {
       renderApp(data, services);
       await signIn();
       go('#/harvests');
-      fireEvent.change(await screen.findByLabelText('Season starts'), {
-        target: { value: '2026-09-01' },
-      });
-      fireEvent.change(screen.getByLabelText('Season ends'), { target: { value: '2027-01-31' } });
+      // The 2026–27 season: 1 September 2026 to 31 January 2027.
+      fireEvent.change(await screen.findByLabelText('Season'), { target: { value: '2026' } });
     }
     const rows = (title: string) => tableRows(screen.getByRole('region', { name: title }));
     /** Waits for the season's Harvests cell to read `count` (a bare number shows elsewhere too). */
@@ -488,25 +484,6 @@ describe('club pages', () => {
       expect(rows('By week')).toContainEqual(['November 15, 2026', '2']);
     });
 
-    it('offers no export, and no "0 harvests" line, for a season without harvests', async () => {
-      await openHarvests();
-      fireEvent.change(screen.getByLabelText('Season starts'), { target: { value: '2030-01-01' } });
-      fireEvent.change(screen.getByLabelText('Season ends'), { target: { value: '2030-12-31' } });
-      expect(await screen.findByText('No shared harvests in this season yet')).toBeTruthy();
-      const exportCsv = screen.getByRole('button', { name: 'Export CSV' }) as HTMLButtonElement;
-      expect(exportCsv.disabled).toBe(true);
-      expect(screen.getByText('Nothing to export yet').id).toBe(
-        exportCsv.getAttribute('aria-describedby'),
-      );
-      expect(screen.queryByText(/harvests from/)).toBeNull();
-    });
-
-    it('asks for a season that ends after it starts', async () => {
-      await openHarvests();
-      fireEvent.change(screen.getByLabelText('Season ends'), { target: { value: '2026-08-01' } });
-      expect((await screen.findByRole('alert')).textContent).toMatch(/on or after its start/);
-    });
-
     it('exports the season as CSV, safe for spreadsheets', async () => {
       const save = vi.spyOn(download, 'saveFile').mockImplementation(() => undefined);
       await openHarvests();
@@ -531,9 +508,9 @@ describe('club pages', () => {
       });
       await expectHarvestCount(5);
       vi.spyOn(client, 'listHarvests').mockRejectedValue(new ClubApiRequestError('network', 0));
-      fireEvent.click(screen.getByRole('button', { name: 'Refresh' }));
+      // Another season loads at once; offline, the last loaded harvests stay.
+      fireEvent.change(screen.getByLabelText('Season'), { target: { value: '2025' } });
       expect((await screen.findByRole('status')).textContent).toMatch(/No connection/);
-      expect(rows('By species')[0]).toEqual(['Deer', '4']);
     });
   });
 
@@ -689,8 +666,7 @@ describe('club pages', () => {
     const strip = within(await statGrid(SUBSCRIPTION_STRIP));
     expect(strip.getByText(SUBSCRIPTION_STATUS_LABELS.active)).toBeTruthy();
     const yearly = CLUB_PRICING.intervals.year;
-    expect(strip.getByText(yearly.price)).toBeTruthy();
-    expect(strip.getByText('Club plan, billed yearly')).toBeTruthy();
+    expect(strip.getByText(`Club · ${yearly.price}`)).toBeTruthy();
     expect(strip.getByText('Renews on')).toBeTruthy();
     expect(strip.getByText('August 1, 2027')).toBeTruthy();
     // The grace period is said only once a payment is past due.
@@ -897,7 +873,7 @@ describe('errors, empty states and navigation', () => {
     const list = vi.spyOn(client, 'listStands').mockRejectedValueOnce(offline());
     go('#/stands');
     fireEvent.click(await screen.findByRole('button', { name: 'Try again' }));
-    expect(within(await standsTable()).getByText('Big Oak Ladder')).toBeTruthy();
+    expect(within(await standsList()).getByText('Big Oak Ladder')).toBeTruthy();
     expect(list).toHaveBeenCalledTimes(2);
   });
 
@@ -908,7 +884,8 @@ describe('errors, empty states and navigation', () => {
     go('#/maps');
     expect(await screen.findByRole('table')).toBeTruthy();
     vi.spyOn(client, 'listMapPacks').mockRejectedValue(offline());
-    fireEvent.click(screen.getByRole('button', { name: 'Check again' }));
+    // The list checks again when the tab comes back.
+    act(() => window.dispatchEvent(new Event('focus')));
     expect((await screen.findByRole('status')).textContent).toMatch(/No connection/);
     expect(screen.getByRole('table')).toBeTruthy();
   });
@@ -947,19 +924,12 @@ describe('errors, empty states and navigation', () => {
     expect(screen.getByRole('button', { name: 'Invite members' })).toBeTruthy();
   });
 
-  it('names the stands and areas tables by their counted headings', async () => {
+  it('heads the stands and areas lists with their counts', async () => {
     renderApp();
     await signIn();
     go('#/stands');
     await screen.findByRole('heading', { level: 2, name: 'Stands 3' });
-    const stands = screen.getByRole('table', { name: 'Stands (3)' });
-    expect(within(stands).getByRole('columnheader', { name: 'Check-in' })).toBeTruthy();
-    expect(tableRows(stands)).toContainEqual(['Field Blind', 'Ground blind', 'North 40', 'Closed']);
     expect(screen.getByRole('heading', { level: 2, name: 'Areas 2' })).toBeTruthy();
-    expect(tableRows(screen.getByRole('table', { name: 'Areas (2)' }))).toEqual([
-      ['Creek Bottom', '1'],
-      ['North 40', '2'],
-    ]);
   });
 
   it('asks for a club before map packs', async () => {
@@ -975,7 +945,6 @@ describe('errors, empty states and navigation', () => {
     await signIn();
     for (const [hash, name] of [
       ['#/roster', 'Club members'],
-      ['#/stands', 'Stands (3)'],
       ['#/maps', 'Club map packs, newest first'],
     ] as const) {
       go(hash);

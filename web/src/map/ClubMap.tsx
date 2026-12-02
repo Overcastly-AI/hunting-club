@@ -238,13 +238,24 @@ export function ClubMap(props: {
   onStandSelect?: (stand: PlanStand) => void;
   /** The stand whose details are open: its marker is drawn as the selected item. */
   selectedStandId?: string | null;
+  /**
+   * A stand and an area lit up from elsewhere (their row in a list beside the map): the stand's
+   * marker is ringed and its name shows at any zoom; the area's outline is drawn solid.
+   */
+  hotStandId?: string | null;
+  hotAreaId?: string | null;
+  /** The pointer or focus reaching a stand on the map, and leaving it (null). With onStandSelect. */
+  onStandHover?: (stand: PlanStand | null) => void;
   /** Makes each area's name a button that calls this with it (an admin edits the area). */
   onAreaSelect?: (area: PlanArea) => void;
+  /** The pointer or focus reaching an area's name on the map, and leaving it. With onAreaSelect. */
+  onAreaHover?: (area: PlanArea | null) => void;
   /**
    * Brings a point into the open map once per `key` (what an editor opened): across the middle,
-   * halfway between `top` px (a plate's bottom) and the footer. `top` 0 waits for it.
+   * halfway between `top` px (a plate's bottom) and the footer. `top` 0 waits for it. With
+   * `ifHidden`, only when the point is not in the open map already.
    */
-  focus?: { key: string; at: [number, number]; top: number } | null;
+  focus?: { key: string; at: [number, number]; top: number; ifHidden?: boolean } | null;
   /**
    * Fits `bounds` (the property) into the open map once per `key` (an editor opened), within
    * the insets and above the footer, so what is drawn on fills the map. Then `focus` moves the
@@ -354,14 +365,14 @@ export function ClubMap(props: {
     const bottom = height - footerRoom;
     const [x, y] = viewProjection(shown.current, width, height).project(...focus.at);
     const open = x >= insets.left && x <= width - insets.right && y >= focus.top && y <= bottom;
-    if (fit && open) return;
+    if ((fit || focus.ifHidden) && open) return;
     const centred = { ...shown.current, lon: focus.at[0], lat: focus.at[1] };
     setView(panView(centred, 0, (focus.top + bottom) / 2 - height / 2));
   }, [focus?.key, focus?.top]);
   const frame = (): DOMRect | undefined => box.current?.getBoundingClientRect();
   // A compact map shows no names, but its stands close together still share a picker.
   const placed = projection
-    ? mapLabels(stands, areas, projection, width, props.selectedStandId ?? null)
+    ? mapLabels(stands, areas, projection, width, props.hotStandId ?? props.selectedStandId ?? null)
     : NO_LABELS;
   const labels = compact ? { ...NO_LABELS, groups: placed.groups } : placed;
   // Stands close together (`standGroups`): the one tapped, whose group the picker lists.
@@ -574,6 +585,7 @@ export function ClubMap(props: {
           width={width}
           height={height}
           onSelect={props.onAreaSelect}
+          onHover={props.onAreaHover}
         />
       ) : null}
       {projection && props.onStandSelect ? (
@@ -587,6 +599,8 @@ export function ClubMap(props: {
           onSelect={props.onStandSelect}
           onPick={setPicking}
           selectedId={props.selectedStandId ?? null}
+          hotId={props.hotStandId ?? null}
+          onHover={props.onStandHover}
         />
       ) : null}
       {projection && props.onStandSelect && pickGroup && tapped ? (
@@ -783,7 +797,7 @@ function Drawing(
       {props.areas.map((area) => (
         <path
           key={area.id}
-          className="plan__area"
+          className={cx('plan__area', area.id === props.hotAreaId && 'plan__area--hot')}
           d={ringsPath(polygonRings(area.boundary), projection)}
         />
       ))}
@@ -815,6 +829,7 @@ function Drawing(
               stand={stand}
               at={projection.project(stand.lon, stand.lat)}
               label={props.labels.stands.get(stand.id)}
+              hot={stand.id === props.hotStandId}
             />
           ))}
       {/* The footer line (docs/DESIGN.md "Map chrome" 6): the scale bar, its length and the credit,
@@ -920,8 +935,9 @@ function AreaButtons(props: {
   width: number;
   height: number;
   onSelect: (area: PlanArea) => void;
+  onHover?: ((area: PlanArea | null) => void) | undefined;
 }) {
-  const { width, height } = props;
+  const { width, height, onHover } = props;
   return (
     <svg
       className="plan__svg plan__stands"
@@ -951,6 +967,7 @@ function AreaButtons(props: {
               e.preventDefault();
               open();
             }}
+            {...hoverHandlers(onHover, area)}
           >
             <rect
               className="plan__stand-hit"
@@ -987,6 +1004,8 @@ function StandButtons(props: {
   onSelect: (stand: PlanStand) => void;
   onPick: (id: string) => void;
   selectedId: string | null;
+  hotId: string | null;
+  onHover?: ((stand: PlanStand | null) => void) | undefined;
 }) {
   const { width, height } = props;
   return (
@@ -1014,7 +1033,13 @@ function StandButtons(props: {
             stand={stand}
             at={props.projection.project(stand.lon, stand.lat)}
             label={props.labels.get(stand.id)}
-            button={{ onClick, onKeyDown, selected: stand.id === props.selectedId }}
+            button={{
+              onClick,
+              onKeyDown,
+              selected: stand.id === props.selectedId,
+              ...hoverHandlers(props.onHover, stand),
+            }}
+            hot={stand.id === props.hotId}
           />
         );
       })}
@@ -1086,6 +1111,17 @@ function StandPicker(props: {
   );
 }
 
+/** The pointer or focus reaching a stand or an area's name on the map, and leaving it. */
+type HoverHandlers = Partial<
+  Record<'onPointerEnter' | 'onPointerLeave' | 'onFocus' | 'onBlur', () => void>
+>;
+function hoverHandlers<T>(onHover: ((item: T | null) => void) | undefined, item: T): HoverHandlers {
+  if (!onHover) return {};
+  const on = () => onHover(item);
+  const off = () => onHover(null);
+  return { onPointerEnter: on, onPointerLeave: off, onFocus: on, onBlur: off };
+}
+
 /** A stand as read out: its name first (what a voice-control user says), its status and type. */
 const standSpoken = (stand: PlanStand) =>
   `${stand.name}, ${STAND_STATUS_LABELS[stand.active ? 'open' : 'closed']}, ${STAND_TYPE_LABELS[stand.type]}`;
@@ -1106,9 +1142,12 @@ function Stand(props: {
     onClick: (e: MouseEvent) => void;
     onKeyDown: (e: KeyboardEvent) => void;
     selected: boolean;
-  };
+  } & HoverHandlers;
+  /** Lit up from its row beside the map. */
+  hot?: boolean;
 }) {
   const { stand, button } = props;
+  const { selected: _selected, ...handlers } = button ?? {};
   const [x, y] = props.at;
   const Icon = standIcon(stand.type);
   const label = props.label;
@@ -1120,6 +1159,7 @@ function Stand(props: {
         !stand.active && 'plan__stand--closed',
         button && 'plan__stand--button',
         button?.selected && 'plan__stand--selected',
+        props.hot && 'plan__stand--hot',
       )}
       {...(button
         ? {
@@ -1127,8 +1167,7 @@ function Stand(props: {
             tabIndex: 0,
             'aria-label': standSpoken(stand),
             'aria-haspopup': 'dialog' as const,
-            onClick: button.onClick,
-            onKeyDown: button.onKeyDown,
+            ...handlers,
           }
         : {})}
     >
