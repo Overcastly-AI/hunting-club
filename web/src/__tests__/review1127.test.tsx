@@ -19,7 +19,7 @@ import { SAMPLE_PACK } from '../map/samplePack';
 import { CUSTOM_RANGE } from '../pages/Harvests';
 import { SAMPLE_PROPERTY } from '@huntclub/shared/sample';
 import { globalCss } from '../theme/css';
-import { renderSignedIn } from '../testing/app';
+import { openAt, renderSignedIn } from '../testing/app';
 import {
   fakeClubClient,
   fakeCognitoAuth,
@@ -33,7 +33,7 @@ import { requestCode } from '../testing/shell';
 function renderSignInPage() {
   const auth = fakeCognitoAuth();
   const session = new ClubSession(auth, memoryTokenStore());
-  window.location.hash = '';
+  openAt('');
   render(<App session={session} api={adminApi(fakeClubClient(sampleData()))} />);
   return { auth };
 }
