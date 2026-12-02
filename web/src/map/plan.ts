@@ -88,7 +88,11 @@ export const boundsCentre = ([west, south, east, north]: Bounds) => ({
   lon: (west + east) / 2,
 });
 
-/** A lone stand has no extent: show at least this much ground around it, in metres. */
+/**
+ * A lone stand (or stands on one spot) has no extent: show this much ground around it, in metres.
+ * Anything with an extent (an area, the property, stands apart) fits itself, down to VIEW_ZOOM.max,
+ * so a 2 acre area's corners spread over the open map.
+ */
 const MIN_SPAN_METRES = 400;
 
 const worldPx = (zoom: number) => USGS_TILE_SIZE * 2 ** zoom;
@@ -120,9 +124,11 @@ export function fitView(bounds: Bounds, width: number, height: number, insets: I
   const [west, south, east, north] = bounds;
   const [x0, y0] = mercatorXY(west, north);
   const [x1, y1] = mercatorXY(east, south);
-  const minSpan = MIN_SPAN_METRES / metresPerWorld(boundsCentre(bounds).lat);
-  const spanX = Math.max(x1 - x0, minSpan);
-  const spanY = Math.max(y1 - y0, minSpan);
+  const point = x1 - x0 <= 0 && y1 - y0 <= 0;
+  const minSpan = point ? MIN_SPAN_METRES / metresPerWorld(boundsCentre(bounds).lat) : 0;
+  // (A line of stands has no height: its length alone sets the zoom.)
+  const spanX = Math.max(x1 - x0, minSpan, Number.MIN_VALUE);
+  const spanY = Math.max(y1 - y0, minSpan, Number.MIN_VALUE);
   const roomX = Math.max(1, width - insets.left - insets.right);
   const roomY = Math.max(1, height - insets.top - insets.bottom);
   const zoom = Math.min(

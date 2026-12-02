@@ -40,11 +40,12 @@ const NORTH = { kind: 'area' as const, id: 'north-40' };
 describe('linking rows and markers (placeLinks)', () => {
   const run = (...actions: PlaceLinkAction[]) => actions.reduce<PlaceLinks>(placeLinks, NO_LINKS);
 
-  it('selecting a row selects its marker and centres the map on it', () => {
+  it('selecting a row selects its marker, centres the map on it and keeps the row in view', () => {
     const state = run({ type: 'select', ref: BIG_OAK, from: 'list' });
     expect(state.selected).toEqual(BIG_OAK);
     expect(state.focus).toMatchObject({ ref: BIG_OAK, centre: true });
-    expect(state.reveal).toBeNull();
+    // A row tapped half under a sticky map band scrolls clear of it.
+    expect(state.reveal?.ref).toEqual(BIG_OAK);
     expect(hotPlaces(state)).toEqual({ stand: 'big-oak', area: null });
   });
 
@@ -362,5 +363,22 @@ describe('Stands and areas: a list beside the map', () => {
     expect(document.querySelectorAll('.plan__area--hot')).toHaveLength(1);
     fireEvent.pointerLeave(row);
     expect(document.querySelectorAll('.plan__area--hot')).toHaveLength(0);
+  });
+
+  it('selecting an area row fits the map to the area', async () => {
+    await renderSignedIn(sampleData(), '#/stands');
+    const row = within(await screen.findByRole('list', { name: 'Areas' })).getByRole('button', {
+      name: /^Creek Bottom/,
+    });
+    // The outline's width on the map, px (its path's x coordinates).
+    const width = () => {
+      const d = document.querySelector('.plan__area--hot')!.getAttribute('d')!;
+      const xs = [...d.matchAll(/[ML]\s*(-?[\d.]+)[ ,]/g)].map((m) => Number(m[1]));
+      return Math.max(...xs) - Math.min(...xs);
+    };
+    fireEvent.pointerEnter(row);
+    const before = width();
+    fireEvent.click(row);
+    expect(width()).toBeGreaterThan(before * 1.5);
   });
 });

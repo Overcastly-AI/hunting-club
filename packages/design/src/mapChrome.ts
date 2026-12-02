@@ -40,7 +40,7 @@ export const mapChrome = {
    * The one top pill. In the app: mesh dot, club name, the next time (up to `maxWidth`). On the
    * web, whose app bar or sidebar already names the club: the next time only, `width` wide, and
    * only where the conditions are not beside the map (phones and tablets): a tap drops the
-   * conditions card, the map's width less the insets (at most `cardWidth`), so no cell wraps.
+   * conditions card, to the icon stack's left (at most `cardWidth`), so no cell wraps and the stack stays in reach.
    */
   pill: { height: sizes.minTapTarget, maxWidth: 300, width: 200, cardWidth: 480 },
   /** The right-edge icon stack: Layers, (desktop) split zoom, Find me. */

@@ -31,6 +31,8 @@ const mapColor = (name: 'text' | 'mapHalo' | 'mapGround' | 'mapGrid') =>
 const INSET = 'var(--map-chrome-inset)';
 /** How far the pill moves right, beside a side sheet that reaches it (MapSheet sets it). */
 const PILL_SHIFT = 'var(--map-pill-shift, 0px)';
+/** The room the pill (and its open card) has: the map's width left of the icon stack. */
+const PILL_ROOM = `calc(100% - 3 * ${INSET} - var(--map-chrome-stack-button) - ${PILL_SHIFT})`;
 
 const halo = `stroke: ${mapColor('mapHalo')}; stroke-width: ${sizes.mapHaloWidth}px; paint-order: stroke;
   stroke-linejoin: round;`;
@@ -190,11 +192,11 @@ ${SHORT} {
    sheet that reaches it, it moves right of the sheet (--map-pill-shift). */
 .map-pill { position: absolute; z-index: 2; top: ${INSET}; left: calc(${INSET} + ${PILL_SHIFT}); box-sizing: border-box;
   width: max-content; min-width: var(--map-chrome-pill-width);
-  max-width: min(var(--map-chrome-pill-max-width), calc(100% - 3 * ${INSET} - var(--map-chrome-stack-button) - ${PILL_SHIFT}));
+  max-width: min(var(--map-chrome-pill-max-width), ${PILL_ROOM});
   margin: 0; overflow: hidden; color: ${color('text')}; ${FLOATING} }
-/* Open, the card runs the map's width less the insets (over the stack, at most the card width),
-   so sunrise, sunset and the overdue time each keep to one line on a 375 px phone. */
-.map-pill--open { z-index: 3; width: min(var(--map-chrome-pill-card-width), calc(100% - 2 * ${INSET} - ${PILL_SHIFT}));
+/* Open, the card runs to the stack's left (at most the card width), as the app's does: Layers and
+   Find me stay in reach while it is open, and a tap on the map or Esc closes it. */
+.map-pill--open { z-index: 3; width: min(var(--map-chrome-pill-card-width), ${PILL_ROOM});
   max-width: none; }
 .map-pill__face { display: flex; align-items: center; gap: ${gap(2)}; box-sizing: border-box;
   height: var(--map-chrome-pill-height); padding: 0 ${gap(3)}; }

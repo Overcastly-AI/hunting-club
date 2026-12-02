@@ -44,6 +44,21 @@ describe('the club plan', () => {
     expect(metresPerPx * 400).toBeCloseTo(400, 6);
   });
 
+  it('fits a small area itself, so its corners spread over the room', () => {
+    // About 2 acres: 90 m on a side.
+    const metresPerDegree = EARTH_CIRCUMFERENCE_METRES / 360;
+    const dLat = 90 / metresPerDegree;
+    const dLon = dLat / Math.cos((40 * Math.PI) / 180);
+    const bounds: [number, number, number, number] = [-90, 40, -90 + dLon, 40 + dLat];
+    const room = { top: 60, right: 36, bottom: 60, left: 36 };
+    const { project } = fitPlan(bounds, 440, 300, room);
+    const [x0, y0] = project(-90, 40 + dLat);
+    const [x1, y1] = project(-90 + dLon, 40);
+    // The tighter side touches the room: 300 - 120 px tall.
+    expect(y1 - y0).toBeCloseTo(180, 0);
+    expect(x1 - x0).toBeGreaterThan(170);
+  });
+
   it('picks the longest round scale bar that fits, in feet then miles', () => {
     const ft = 0.3048;
     expect(scaleBar(1, 200)).toMatchObject({ label: '500 ft' });

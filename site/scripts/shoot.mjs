@@ -2,7 +2,7 @@
 // scrolls sideways from a 360 px phone to the widest screen the hero covers (1920 px), the
 // home map hero is full-bleed and its words are at map text size or more, the content
 // column is 1120 px on wide screens, and the phone menu opens as a sheet under a 64 px
-// header. On the home map no two plates or markers overlap, it floats no more plates than
+// header, and the header is one row at every width. On the home map no two plates or markers overlap, it floats no more plates than
 // HERO_MAX_PLATES, its fields show no smeared texture, and its first button shows on a
 // 390 x 844 screen without scrolling. The map in the strips between the window's edge and the
 // hero's floating plates continues under the plates, with no seam. On the phones of the iPhone
@@ -31,8 +31,13 @@ const SITE = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const source = async (file) => (await runnerImport(join(SITE, 'src', file))).module;
 const { HERO_MAX_PLATES, MAP_COVERED_WIDTH, MAP_STACKED_MAX_WIDTH } = await source('map/mapCss.ts');
 const { CONTENT_MAX_WIDTH, GUTTER, NARROWEST_PHONE } = await source('styles.ts');
-const { MENU_OPEN_CLASS, MENU_SHEET_ID, MENU_TOGGLE_CLASS, PHONE_HEADER_HEIGHT } =
-  await source('menu/menu.ts');
+const {
+  HEADER_ROW_WIDTHS,
+  MENU_OPEN_CLASS,
+  MENU_SHEET_ID,
+  MENU_TOGGLE_CLASS,
+  PHONE_HEADER_HEIGHT,
+} = await source('menu/menu.ts');
 const { fontSize } = (await runnerImport(join(SITE, '..', 'packages/design/src/type.ts'))).module;
 const { PHONE_VIEWPORTS } = (await runnerImport(join(SITE, '..', 'packages/design/src/phones.ts')))
   .module;
@@ -465,6 +470,25 @@ try {
       );
     await page.close();
   }
+  // The header is one row at every width: the phone row (logo and Menu) up to the breakpoint,
+  // the full row (logo, links, Sign in, Get the free app) from it (UAT 2026-12-02: two rows,
+  // 125 px tall, from 861 to 913 px). Every piece of the bar shares one line.
+  const headerWidths = [...new Set([...HEADER_ROW_WIDTHS, ...CHECK_WIDTHS])].sort((a, b) => a - b);
+  for (const width of headerWidths) {
+    const page = await open('/', width, 'dark');
+    const row = await page.evaluate(() => {
+      const parts = [...document.querySelector('.site-header .bar').children]
+        .map((el) => el.getBoundingClientRect())
+        .filter((r) => r.width > 0 && r.height > 0);
+      return {
+        oneRow: Math.max(...parts.map((r) => r.top)) < Math.min(...parts.map((r) => r.bottom)),
+        height: Math.round(document.querySelector('.site-header').getBoundingClientRect().height),
+      };
+    });
+    if (!row.oneRow)
+      failures.push(`The header wraps to two rows (${row.height}px tall) at ${width}px`);
+    await page.close();
+  }
   // The phones of the iPhone audit: words clear of the 16 px gutter, the hero's labels whole,
   // and no CSP violation, in Chromium and (where it is installed) WebKit.
   const engines = [['Chromium', browser]];
@@ -540,5 +564,5 @@ if (failures.length) {
   process.exit(1);
 }
 console.log(
-  `No CSP violation; on the audit's phones no word sits in the ${GUTTER.phone}px gutter and no label on the home map is cut. No page scrolls sideways; the home map hero is full-bleed with map text of ${fontSize.mapLabelMin}px or more, no two plates or markers overlapping, at most ${HERO_MAX_PLATES.wide} plates wide and ${HERO_MAX_PLATES.stacked} stacked, no smeared field, its first button above the fold at ${FOLD_SCREEN.width} x ${FOLD_SCREEN.height}, no seam where the map meets a plate's edge strip, and the content column at most ${CONTENT_MAX_WIDTH}px, at ${CHECK_WIDTHS.join(', ')}px. The phone menu opens and closes.`,
+  `No CSP violation; on the audit's phones no word sits in the ${GUTTER.phone}px gutter and no label on the home map is cut. No page scrolls sideways; the home map hero is full-bleed with map text of ${fontSize.mapLabelMin}px or more, no two plates or markers overlapping, at most ${HERO_MAX_PLATES.wide} plates wide and ${HERO_MAX_PLATES.stacked} stacked, no smeared field, its first button above the fold at ${FOLD_SCREEN.width} x ${FOLD_SCREEN.height}, the header one row at ${HEADER_ROW_WIDTHS.join(', ')}px and every checked width, no seam where the map meets a plate's edge strip, and the content column at most ${CONTENT_MAX_WIDTH}px, at ${CHECK_WIDTHS.join(', ')}px. The phone menu opens and closes.`,
 );

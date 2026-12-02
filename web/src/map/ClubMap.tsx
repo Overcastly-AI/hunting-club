@@ -126,6 +126,11 @@ const EDGE = FIT_PADDING;
  * chrome's own gap stay inside the open map, and the property is as large as it can be.
  */
 export const DRAW_PADDING = EDIT_PADDING;
+/**
+ * The padding a map at rest fits the property with: on a phone on its side (SHORT_MEDIA) the
+ * editors' closer padding, since that map is short; else FIT_PADDING.
+ */
+export const restPadding = (short: boolean) => (short ? DRAW_PADDING : FIT_PADDING);
 /** The scale bar's longest length, in px: it shares the footer line with the credit. */
 const SCALE_MAX_PX = 96;
 /** Gaps on the footer line: bar to its length, length to the credit, in px. */
