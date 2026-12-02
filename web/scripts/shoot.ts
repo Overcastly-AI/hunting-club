@@ -1,7 +1,7 @@
 // Browser checks and screenshots of the admin over sample data (the dev-only demo, src/demo),
 // served from the kit build with the real security headers (infra/src/security-headers.ts).
 // For every page at 1280 and 390 px wide (My club also at 500, and on the iPhone audit's phones
-// with touch: SE portrait, iPhone 15 portrait and landscape), in the dark and daylight themes (the
+// with touch: SE portrait, iPhone 15 portrait and landscape, Pro Max landscape), in the dark and daylight themes (the
 // phones dark only), it checks:
 // no Content-Security-Policy violation, no horizontal scroll, axe with no serious or critical
 // issue, and that the phone's More sheet takes focus and gives it back to the More tab. On My
@@ -72,6 +72,7 @@ const VIEWPORTS: readonly Viewport[] = [
   { name: 'se', width: 375, height: 667, touch: true, myClubOnly: true },
   { name: 'iphone15', width: 393, height: 852, touch: true, myClubOnly: true },
   { name: 'iphone15-landscape', width: 852, height: 393, touch: true, myClubOnly: true },
+  { name: 'promax-landscape', width: 932, height: 430, touch: true, myClubOnly: true },
 ];
 const viewportsFor = (shot: Shot) =>
   VIEWPORTS.filter((v) => !v.myClubOnly || shot.hash === '#/club').filter(

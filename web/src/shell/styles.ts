@@ -13,13 +13,15 @@ import {
   HAIR,
   SHELL_BARS,
   SHELL_RAIL,
+  SHORT,
+  TAB_BAR_HEIGHT,
   TAP,
   text,
   transition,
 } from '../components/ui/styles/shared';
 
 const SAFE_BOTTOM = SAFE_AREA.bottom;
-const TAB_BAR = `calc(${MOBILE_TAB_BAR_HEIGHT}px + ${SAFE_BOTTOM})`;
+const TAB_BAR = `calc(${TAB_BAR_HEIGHT} + ${SAFE_BOTTOM})`;
 /** The phone's top bar with the notch's room over it (a home-screen page in portrait). */
 const TOP_BAR = `calc(${SHELL.topBarHeight}px + ${SAFE_AREA.top})`;
 /** The selected item's orange edge: inset, so it never shifts the word. */
@@ -27,6 +29,8 @@ const SELECTED_EDGE = `inset 3px 0 0 ${color('accent')}`;
 
 /** Desktop is the base; the rail and the phone bars override it below. */
 const base = `
+:root { --shell-tab-bar: ${MOBILE_TAB_BAR_HEIGHT.tall}px; }
+${SHORT} { :root { --shell-tab-bar: ${MOBILE_TAB_BAR_HEIGHT.short}px; } }
 .shell { min-height: 100vh; background: ${color('canvas')}; color: ${color('text')}; }
 .shell-side { position: fixed; z-index: 20; top: 0; bottom: 0; left: 0; width: ${SHELL.sidebarWidth}px;
   display: flex; flex-direction: column; gap: ${gap(3)}; padding: ${gap(3)} ${gap(3)} ${gap(2)};
@@ -120,7 +124,7 @@ ${SHELL_BARS} {
     left: ${gap(4)}; right: ${gap(4)}; }
   .shell-nav { position: fixed; left: 0; right: 0; bottom: 0; height: ${TAB_BAR}; padding: 0 0 ${SAFE_BOTTOM};
     overflow: visible; background: ${color('canvas')}; border-top: ${HAIR}; }
-  .shell-nav__list { height: ${MOBILE_TAB_BAR_HEIGHT}px; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 0; }
+  .shell-nav__list { height: ${TAB_BAR_HEIGHT}; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 0; }
   .shell-nav__slot--more { display: block; }
   .shell-nav__item { ${text('tabLabel')}; flex-direction: column; justify-content: center; gap: 2px;
     height: 100%; padding: ${gap(1)} 2px; border-radius: 0; text-align: center; white-space: nowrap; }
@@ -142,6 +146,8 @@ ${SHELL_BARS} {
   .shell-main { margin: 0; padding: calc(${SHELL.topBarHeight}px + ${gap(5)}) ${gap(4)} calc(${TAB_BAR} + ${gap(8)}); }
   .shell-main--bleed { padding: ${SHELL.topBarHeight}px 0 ${TAB_BAR}; }
 }
+/* On its side the tab bar is one tap target tall (--shell-tab-bar): each word beside its icon. */
+${SHORT} { .shell-nav__item { flex-direction: row; gap: ${gap(2)}; } }
 `;
 
 /** Pages off /app/ (Checkout return, Page not found): the logo bar and one plate, no nav. */

@@ -5,6 +5,7 @@ import {
   lightTheme,
   mapChrome,
   sheetDetentHeights,
+  sheetPeek,
   type Theme,
   type ThemePreference,
 } from '@huntclub/design';
@@ -33,6 +34,11 @@ const styleOf = (testID: string, index = 0) =>
   flat(screen.getAllByTestId(testID)[index]!.props.style);
 
 const NEAR = { lat: 40.8, lon: -77.85 };
+
+// Whether the window is short (a phone on its side); `isShortWindow` itself is tested in
+// @huntclub/design.
+let mockShortWindow = false;
+jest.mock('../useShortWindow', () => ({ useShortWindow: () => mockShortWindow }));
 
 const THEMES: [ThemePreference, Theme][] = [
   ['dark', darkTheme],
@@ -255,10 +261,41 @@ describe('the bottom sheet', () => {
     const sheet = flat(screen.getByTestId('map-chrome-sheet').props.style);
     const { full } = sheetDetentHeights(701, 'app');
     expect(sheet.top).toBe(47 + 701 - full);
-    expect(sheet.transform).toEqual([{ translateY: full - mapChrome.sheet.peekBySurface.app }]);
-    expect(mapChrome.sheet.peekBySurface.app).toBe(104);
+    expect(sheet.transform).toEqual([{ translateY: full - sheetPeek('app') }]);
+    expect(sheetPeek('app')).toBe(104);
+    expect(styleOf('map-sheet-peek').flexDirection).toBeUndefined();
     expect(flat(screen.getByTestId('map-sheet-handle').props.style).minHeight).toBe(
       mapChrome.sheet.handleZone,
     );
+  });
+
+  it('on a short window peeks at 56 px: the grabber zone beside the action row', async () => {
+    mockShortWindow = true;
+    try {
+      await draw(
+        <MapBottomSheet {...sheetFixture()} state="notCheckedIn" onCheckIn={jest.fn()} />,
+        'dark',
+        NOT_CHECKED_IN,
+      );
+      const sheet = flat(screen.getByTestId('map-chrome-sheet').props.style);
+      const { full } = sheetDetentHeights(701, 'app', true);
+      expect(sheetPeek('app', true)).toBe(mapChrome.sheet.actionRow);
+      expect(sheet.transform).toEqual([{ translateY: full - sheetPeek('app', true) }]);
+      expect(styleOf('map-sheet-peek').flexDirection).toBe('row');
+      // Every target is still 48 px or more: the zone, Check In and Ask for a Hand.
+      expect(flat(screen.getByTestId('map-sheet-handle').props.style).minHeight).toBe(
+        mapChrome.sheet.handleZone,
+      );
+      const ask = flat(
+        screen.getByRole('button', { name: 'Ask for a Hand. Pings your party' }).props.style,
+      );
+      expect([ask.width, ask.height]).toEqual([
+        mapChrome.sheet.actionRow,
+        mapChrome.sheet.actionRow,
+      ]);
+      expect(screen.getByRole('button', { name: 'Check In' })).toBeTruthy();
+    } finally {
+      mockShortWindow = false;
+    }
   });
 });

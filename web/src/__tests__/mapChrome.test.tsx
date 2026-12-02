@@ -1,7 +1,9 @@
 // My club's map chrome (docs/DESIGN.md "Map chrome"): the top pill, the icon stack and its
 // Layers popover, auto-hide, the bottom sheet and the desktop panel. Coverage itself is measured
 // on real layout by scripts/shoot.ts; jsdom lays nothing out.
-import { mapChrome, SHEET_TOGGLE } from '@huntclub/design';
+import { mapChrome, SHEET_TOGGLE, sheetPeek, SHORT_MEDIA, sizes } from '@huntclub/design';
+import { MOBILE_TAB_BAR_HEIGHT } from '../components/ui/sizes';
+import { globalCssFor } from '../theme/global';
 import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { BASEMAP_STORAGE_KEY, storedBasemap } from '../map/basemap';
 import { renderSignedIn } from '../testing/app';
@@ -17,6 +19,17 @@ const phone = () =>
     left: 0,
     top: 0,
   } as DOMRect);
+
+/** A phone on its side: only SHORT_MEDIA matches (not the desktop query). */
+const onItsSide = () =>
+  vi.stubGlobal(
+    'matchMedia',
+    vi.fn((query: string) => ({
+      matches: query === SHORT_MEDIA,
+      addEventListener: () => {},
+      removeEventListener: () => {},
+    })),
+  );
 
 const sheet = () => screen.getByRole('region', { name: 'Club panel' });
 const detentOf = () =>
@@ -289,6 +302,48 @@ describe('the bottom sheet (phones and tablets)', () => {
     // The "+" menu shows once the club's places have loaded (after the heading): wait for it.
     (await within(sheet()).findByRole('button', { name: ADD_MENU })).focus();
     await waitFor(() => expect(detentOf()).toBe('half'));
+  });
+});
+
+describe('on a phone on its side (SHORT_MEDIA)', () => {
+  it('peeks at the short peek and lifts the footer line by it, raising as on any phone', async () => {
+    onItsSide();
+    try {
+      vi.spyOn(Element.prototype, 'getBoundingClientRect').mockReturnValue({
+        width: 852,
+        height: 289,
+        left: 0,
+        top: 0,
+      } as DOMRect);
+      await renderSignedIn();
+      expect(detentOf()).toBe('peek');
+      const lift = () =>
+        parseFloat(sheet().parentElement!.style.getPropertyValue('--map-footer-lift'));
+      await waitFor(() => expect(lift()).toBe(sheetPeek('web', true)));
+      expect(sheetPeek('web', true)).toBeLessThan(sheetPeek('web'));
+      fireEvent.click(within(sheet()).getByRole('button', { name: 'Show more' }));
+      expect(detentOf()).toBe('half');
+      await waitFor(() => expect(lift()).toBe(Math.round(289 * mapChrome.sheet.detents.half)));
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it('styles the short peek and the short tab bar from the shared constants, keeping 48 px targets', () => {
+    const css = globalCssFor('/font.woff2');
+    // Every rule inside a SHORT_MEDIA block, up to the next media rule.
+    const short = css
+      .split(`@media ${SHORT_MEDIA} {`)
+      .slice(1)
+      .map((part) => part.split('@media')[0])
+      .join('\n');
+    expect(short).toContain(`--map-chrome-sheet-peek: ${sheetPeek('web', true)}px;`);
+    expect(short).toContain(`--shell-tab-bar: ${MOBILE_TAB_BAR_HEIGHT.short}px;`);
+    expect(short).toMatch(/\.map-sheet__handle \{[^}]*padding-top: 0/);
+    expect(short).toMatch(/\.shell-nav__item \{[^}]*flex-direction: row/);
+    // The peek is the 48 px handle zone, never less; the tab bar is one tap target tall.
+    expect(sheetPeek('web', true)).toBe(mapChrome.sheet.handleZone);
+    expect(MOBILE_TAB_BAR_HEIGHT.short).toBeGreaterThanOrEqual(sizes.minTapTarget);
   });
 });
 

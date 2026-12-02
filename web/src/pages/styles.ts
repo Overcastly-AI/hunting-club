@@ -3,7 +3,7 @@
 // rows divided by hairlines, never boxes around each part. Components draw themselves
 // (components/ui/styles); this file only places them. Theme tokens only.
 import { opacity, SAFE_AREA, sizes, SHORT_MEDIA, textRulesCss, textScale } from '@huntclub/design';
-import { MOBILE_TAB_BAR_HEIGHT, SHELL } from '../components/ui/sizes';
+import { SHELL } from '../components/ui/sizes';
 import {
   color,
   FLOATING,
@@ -12,6 +12,7 @@ import {
   HAIR,
   PHONE,
   SHELL_BARS,
+  TAB_BAR_HEIGHT,
   TAP,
   text,
 } from '../components/ui/styles/shared';
@@ -95,7 +96,7 @@ ${PHONE} {
  * same panel as the bottom sheet over the map (docs/DESIGN.md "Map chrome" 9).
  */
 /** On a phone My club's map is the viewport less the top bar and the tab bar, and the insets they grow by. */
-const CLUBVIEW_PHONE_BARS = `${SHELL.topBarHeight}px - ${MOBILE_TAB_BAR_HEIGHT}px - ${SAFE_AREA.top} - ${SAFE_AREA.bottom}`;
+const CLUBVIEW_PHONE_BARS = `${SHELL.topBarHeight}px - ${TAB_BAR_HEIGHT} - ${SAFE_AREA.top} - ${SAFE_AREA.bottom}`;
 
 const clubview = `
 .clubview { position: relative; display: grid; overflow: hidden; isolation: isolate;

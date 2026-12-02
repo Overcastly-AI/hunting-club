@@ -1,8 +1,8 @@
 // CSS for the web surfaces (club admin and public site), generated from the tokens so no
 // page retypes a value. Plain strings: no DOM code here.
 import { colors, mapPlanColors } from './colors';
-import { mapChrome } from './mapChrome';
-import { breakpoints, motion, radii, sizes, spacing } from './sizes';
+import { mapChrome, sheetPeek } from './mapChrome';
+import { breakpoints, motion, radii, SHORT_WINDOW, sizes, spacing } from './sizes';
 import {
   THEME_ATTRIBUTE,
   THEME_STORAGE_KEY,
@@ -30,8 +30,8 @@ const kebab = (name: string) => name.replace(/[A-Z]|\d+/g, (c) => `-${c.toLowerC
 /** Below this width the compact type sizes apply (phones). */
 export const COMPACT_MEDIA = `(max-width: ${breakpoints.tablet - 1}px)`;
 
-/** Under desktop width and shorter than a tablet: a phone on its side. */
-export const SHORT_MEDIA = `(max-width: ${breakpoints.desktop - 1}px) and (max-height: ${breakpoints.shortHeight - 1}px)`;
+/** Under desktop width and shorter than a tablet: a phone on its side (`SHORT_WINDOW`). */
+export const SHORT_MEDIA = `(max-width: ${SHORT_WINDOW.maxWidth}px) and (max-height: ${SHORT_WINDOW.maxHeight}px)`;
 
 /** A phone held either way: narrower than `breakpoints.phone`, or on its side (SHORT_MEDIA). */
 export const PHONE_MEDIA = `(max-width: ${breakpoints.phone - 1}px), ${SHORT_MEDIA}`;
@@ -81,7 +81,7 @@ export function mapChromeVariables(): Record<string, string> {
     '--map-chrome-zoom-width': px(stack.zoomWidth),
     '--map-chrome-zoom-height': px(stack.zoomHeight),
     '--map-chrome-sheet-handle': px(sheet.handleZone),
-    '--map-chrome-sheet-peek': px(sheet.detents.peek),
+    '--map-chrome-sheet-peek': px(sheetPeek('web')),
     '--map-chrome-sheet-half': `${sheet.detents.half * 100}%`,
     '--map-chrome-sheet-full': `${sheet.detents.full * 100}%`,
     // The tallest any phone sheet gets (dialogs, menus), as a share of the window.
@@ -108,6 +108,8 @@ export function rootVariablesCss(): string {
   return [
     `:root { ${declarations(tokenVariables())} color-scheme: dark; }`,
     `@media (prefers-reduced-motion: reduce) { :root { --motion-fast: 0ms; --motion-base: 0ms; --map-chrome-fade: 0ms; } }`,
+    // A phone on its side: the shorter peek (mapChrome.sheet.peekBySurface).
+    `@media ${SHORT_MEDIA} { :root { --map-chrome-sheet-peek: ${sheetPeek('web', true)}px; } }`,
   ].join('\n');
 }
 
