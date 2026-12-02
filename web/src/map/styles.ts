@@ -8,7 +8,7 @@ import {
   DESKTOP,
   gap,
   HAIR,
-  PHONE,
+  SHELL_BARS,
   SHORT,
   TAP,
   text,
@@ -21,6 +21,8 @@ const mapColor = (name: 'text' | 'mapHalo' | 'mapGround' | 'mapGrid') =>
 
 /** Map text: 3 px of halo behind it, so it reads on any ground. */
 const INSET = 'var(--map-chrome-inset)';
+/** How far the pill moves right, beside a side sheet that reaches it (MapSheet sets it). */
+const PILL_SHIFT = 'var(--map-pill-shift, 0px)';
 
 const halo = `stroke: ${mapColor('mapHalo')}; stroke-width: ${sizes.mapHaloWidth}px; paint-order: stroke;
   stroke-linejoin: round;`;
@@ -102,8 +104,8 @@ export const mapCss = () => `
 .draw__problem { ${text('label')}; color: ${color('text')}; }
 .draw__error { ${text('label')}; color: ${color('danger')}; }
 .draw__actions { display: flex; flex-wrap: wrap; gap: ${gap(2)}; }
-/* A phone keeps the stand editor short: the how-to is read out, not shown. */
-${PHONE} { .draw--stand .draw__how { ${visuallyHidden} } }
+/* A phone either way up keeps the stand editor short: the how-to is read out, not shown. */
+${SHELL_BARS} { .draw--stand .draw__how { ${visuallyHidden} } }
 .plan__empty { position: absolute; left: 50%; top: 50%; translate: -50% -50%; width: min(36ch, calc(100% - 2 * ${gap(4)}));
   padding: ${gap(3)} ${gap(4)}; border-radius: var(--radius-lg); background: ${color('plate')};
   box-shadow: ${color('shadowPlate')}; color: ${color('text')}; margin: 0; }
@@ -161,12 +163,13 @@ ${DESKTOP} { .map-stack__zoom { display: flex; } }
 .map-layers__switches { display: grid; border-top: ${HAIR}; border-bottom: ${HAIR}; }
 .map-layers .ui-button { justify-self: stretch; }
 /* The top pill: the next time only, one line, 48 by about 200. On phones and tablets it is a
-   button whose tap drops the conditions card; on a desktop plain text (no hover, no pointer). */
-.map-pill { position: absolute; z-index: 2; top: ${INSET}; left: ${INSET}; box-sizing: border-box;
+   button whose tap drops the conditions card; on a desktop plain text (no hover, no pointer).
+   Beside a side sheet that reaches it, it moves right of the sheet (--map-pill-shift). */
+.map-pill { position: absolute; z-index: 2; top: ${INSET}; left: calc(${INSET} + ${PILL_SHIFT}); box-sizing: border-box;
   width: max-content; min-width: var(--map-chrome-pill-width);
-  max-width: min(var(--map-chrome-pill-max-width), calc(100% - 3 * ${INSET} - var(--map-chrome-stack-button)));
+  max-width: min(var(--map-chrome-pill-max-width), calc(100% - 3 * ${INSET} - var(--map-chrome-stack-button) - ${PILL_SHIFT}));
   margin: 0; overflow: hidden; color: ${color('text')}; ${FLOATING} }
-.map-pill--open { width: min(var(--map-chrome-pill-max-width), calc(100% - 3 * ${INSET} - var(--map-chrome-stack-button))); }
+.map-pill--open { width: min(var(--map-chrome-pill-max-width), calc(100% - 3 * ${INSET} - var(--map-chrome-stack-button) - ${PILL_SHIFT})); }
 .map-pill__face { display: flex; align-items: center; gap: ${gap(2)}; box-sizing: border-box;
   height: var(--map-chrome-pill-height); padding: 0 ${gap(3)}; }
 .map-pill__icon { flex: none; color: ${color('textSecondary')}; }
@@ -183,15 +186,16 @@ ${DESKTOP} { .map-stack__zoom { display: flex; } }
 /* Editing: one line, what is being edited, then Done and Cancel. The stack hides while editing,
    so the pill may run the map's width ("Drawing property line" whole on an iPhone SE). */
 .map-pill--edit { display: flex; align-items: center; gap: ${gap(1)}; height: var(--map-chrome-pill-height);
-  padding: 0 0 0 ${gap(3)}; max-width: calc(100% - 2 * ${INSET}); }
+  padding: 0 0 0 ${gap(3)}; max-width: calc(100% - 2 * ${INSET} - ${PILL_SHIFT}); }
 .map-pill__edit-label { ${text('label')}; font-weight: 750; font-stretch: ${fontWidth.title}%; flex: 1; min-width: 0; margin: 0 ${gap(1)} 0 0;
   overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .map-pill--edit .ui-button { flex: none; border-radius: 0; }
 .map-pill--edit .ui-button--primary { padding: 0 ${gap(3)}; }
 .map-pill--edit .ui-button--secondary { border: 0; background: transparent; }
 /* The footer line's credit is never covered: it sits left, its clearance above the sheet, and
-   rides the sheet (--map-footer-lift, set by MapSheet; live, with no easing, while dragging). */
-.plan__footer { pointer-events: none; translate: 0 calc(-1 * var(--map-footer-lift, 0px));
+   rides the sheet (--map-footer-lift, set by MapSheet; live, with no easing, while dragging), or
+   on a phone on its side sits beside the side sheet (--map-footer-shift). */
+.plan__footer { pointer-events: none; translate: var(--map-footer-shift, 0px) calc(-1 * var(--map-footer-lift, 0px));
   transition: opacity var(--map-chrome-fade) var(--motion-easing), visibility 0s, translate var(--motion-base) var(--motion-easing); }
 *:has(> .map-sheet--dragging) .plan__footer { transition: none; }
 /* The bottom sheet (phones and tablets): peek, half, full; the handle zone drags it. */
@@ -210,9 +214,11 @@ ${DESKTOP} { .map-stack__zoom { display: flex; } }
 .map-sheet__grabber { position: absolute; top: 6px; left: 50%; translate: -50% 0; width: ${sizes.grabberWidth}px;
   height: ${sizes.grabberHeight}px; border-radius: var(--radius-full); background: ${color('borderControl')}; }
 .map-sheet__summary { flex: 1; min-width: 0; }
-/* A phone on its side: the peek is just the 48 px handle zone (--map-chrome-sheet-peek follows),
-   its one line centred in it and the grabber over the line's empty middle. */
+/* A phone on its side: the side sheet (mapChrome.sheet.side), docked bottom left with the map
+   open beside it. The peek is just the 48 px handle zone (--map-chrome-sheet-peek follows), its
+   one line centred in it and the grabber over the line's empty middle. */
 ${SHORT} {
+  .map-sheet { right: auto; width: min(var(--map-chrome-sheet-side-width), 100%); }
   .map-sheet__handle { padding-top: 0; padding-bottom: 0; }
   .map-sheet__grabber { top: 4px; }
 }

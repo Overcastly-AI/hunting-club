@@ -3,6 +3,7 @@ import {
   SHEET_TOGGLE,
   mapChrome,
   sheetDetentHeights,
+  sheetWidth,
   snapDetent,
   type SheetDetent,
 } from '@huntclub/design';
@@ -37,6 +38,9 @@ type Props = {
   /** Where the map starts under the status bar, and how tall it is down to the tab bar. */
   mapTop: number;
   mapHeight: number;
+  /** Where the map's safe area starts at the left (the notch, on its side), and how wide it is. */
+  mapLeft: number;
+  mapWidth: number;
   /** At full, the header: this name in place of the status line, beside a collapse button. */
   title: string;
   detent: SheetDetent;
@@ -55,11 +59,14 @@ type Props = {
 /**
  * One bottom sheet with real detents (docs/DESIGN.md "Map chrome" 4): peek (the app's 104 px:
  * the grabber zone over the action row; on a short window, `useShortWindow`, the two side by
- * side in one 56 px row, `sheetPeek('app', true)`), half and full of the map. The 48 px grabber zone drags
+ * side in one 56 px row, `sheetPeek('app', true)`), half and full of the map. On a short window
+ * it is the side sheet (`mapChrome.sheet.side`, `sheetLayout`): docked bottom left, the map open
+ * beside it, and at full the map's whole height beside it rather than over it. The 48 px grabber zone drags
  * it; a release snaps to the nearest detent, and a flick moves one detent its way (snapDetent).
  * Screen readers move it with swipe up and down on the zone. The peek never hides. At full it
  * covers the map with its own header: the title (the club's name) and a 48 px collapse button
- * that returns it to half (the map screen hides its pill, stack and footer meanwhile). Built on
+ * that returns it to half (the map screen hides its pill, stack and footer meanwhile, but for
+ * a side sheet). Built on
  * React Native's own PanResponder and Animated: no gesture library.
  */
 export function DetentSheet(props: Props) {
@@ -130,6 +137,10 @@ export function DetentSheet(props: Props) {
       testID={props.testID}
       style={[
         styles.sheet,
+        // On a short window the side sheet: docked bottom left in the safe area, the map beside it.
+        short
+          ? { left: props.mapLeft, width: sheetWidth(props.mapWidth, true) }
+          : { left: 0, right: 0 },
         { top: props.mapTop + props.mapHeight - heights.full },
         { transform: [{ translateY: translate }] },
       ]}
@@ -197,8 +208,6 @@ export function DetentSheet(props: Props) {
 const useStyles = makeStyles((theme) => ({
   sheet: {
     position: 'absolute',
-    left: 0,
-    right: 0,
     bottom: 0,
     backgroundColor: theme.colors.plate,
     borderTopLeftRadius: radii.sheetTop,

@@ -40,6 +40,8 @@ export function sheetFixture(overrides: Partial<SheetCommon> = {}): SheetCommon 
   return {
     mapTop: 47,
     mapHeight: 701,
+    mapLeft: 0,
+    mapWidth: 390,
     title: 'Pine Ridge Hunt Club',
     detent: 'peek',
     onDetent: jest.fn(),

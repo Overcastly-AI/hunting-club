@@ -2,23 +2,36 @@
 // half and full (mapChrome.sheet), dragged by its 48 px handle zone, settling on the nearest
 // detent or, flicked, on the next one its way (snapDetent). The peek never hides. The handle's
 // button moves it from the keyboard (Enter, or the up and down arrows), and focus moving into
-// a peeking sheet raises it, so nothing focused is out of sight. At full it covers the map: its
-// handle zone becomes its own header (`title` and the collapse button) and the page hides the
-// map's chrome. It lifts the map's footer line with it (--map-footer-lift on its parent, live
-// while dragging), so the credit is never under it. Mouse, touch and pen drag it alike.
+// a peeking sheet raises it, so nothing focused is out of sight. At full its handle zone becomes
+// its own header (`title` and the collapse button), and it covers the map (the page hides the
+// map's chrome). On a phone on its side (SHORT_MEDIA) it is the side sheet instead: docked bottom
+// left, beside the open map even at full (mapChrome.sheet.side). Where it sits moves the map's
+// chrome clear of it (sheetLayout, as variables on its parent, live while dragging): the footer
+// line rides it up (--map-footer-lift) or sits beside it (--map-footer-shift), and the pill moves
+// beside a side sheet that reaches it (--map-pill-shift). Mouse, touch and pen drag it alike.
 import {
   ICON_SIZE,
   SHEET_DETENTS,
   SHORT_MEDIA,
   SHEET_TOGGLE,
   sheetDetentHeights,
+  sheetLayout,
   snapDetent,
   type SheetDetent,
+  type SheetLayout,
 } from '@huntclub/design';
 import { ChevronDown, ChevronUp } from 'lucide-react';
 import { useLayoutEffect, useRef, useState, type PointerEvent, type ReactNode } from 'react';
 import { cx } from '../components/ui/cx';
 import { useMediaQuery } from '../components/useMediaQuery';
+
+/** The variables the sheet sets on its parent for the map's chrome, in px. */
+const chromeShifts = ({ footer, pillShift }: SheetLayout) => ({
+  '--map-footer-lift': footer.lift,
+  '--map-footer-shift': footer.shift,
+  '--map-pill-shift': pillShift,
+});
+const SHIFTS = Object.keys(chromeShifts(sheetLayout({ width: 0, height: 0 }, 'peek')));
 
 const step = (detent: SheetDetent, by: 1 | -1): SheetDetent => {
   const at = SHEET_DETENTS.indexOf(detent) + by;
@@ -30,7 +43,8 @@ export function MapSheet(props: {
   label: string;
   detent: SheetDetent;
   onDetent: (detent: SheetDetent) => void;
-  /** The height of the map the sheet rises over, in px. */
+  /** The size of the map the sheet rises over, in px. */
+  mapWidth: number;
   mapHeight: number;
   /** The one line in the handle zone: a summary, or the draw bar while editing. */
   summary: ReactNode;
@@ -46,19 +60,26 @@ export function MapSheet(props: {
     velocity: number;
   } | null>(null);
   const [dragging, setDragging] = useState(false);
-  // A phone on its side takes the short peek, as the stylesheet does (SHORT_MEDIA).
-  const heights = sheetDetentHeights(props.mapHeight, 'web', useMediaQuery(SHORT_MEDIA));
+  // A phone on its side takes the short peek and the side sheet, as the stylesheet does.
+  const short = useMediaQuery(SHORT_MEDIA);
+  const heights = sheetDetentHeights(props.mapHeight, 'web', short);
   const height = (d: { y: number; from: number }, y: number) =>
     Math.max(heights.peek, Math.min(heights.full, d.from + d.y - y));
-  /** The sheet's top over the map, for the footer line above it. */
-  const lift = (px: number) =>
-    sheet.current?.parentElement?.style.setProperty('--map-footer-lift', `${px}px`);
+  /** Moves the map's chrome clear of the sheet, `px` tall (sheetLayout). */
+  const lift = (px: number) => {
+    const map = { width: props.mapWidth, height: props.mapHeight };
+    const style = sheet.current?.parentElement?.style;
+    const shifts = chromeShifts(sheetLayout(map, props.detent, 'web', short, px));
+    for (const [name, value] of Object.entries(shifts)) style?.setProperty(name, `${value}px`);
+  };
   useLayoutEffect(() => {
     lift(heights[props.detent]);
-  }, [props.detent, heights[props.detent]]);
+  }, [props.detent, heights[props.detent], props.mapWidth, short]);
   useLayoutEffect(() => {
     const parent = sheet.current?.parentElement;
-    return () => void parent?.style.removeProperty('--map-footer-lift');
+    return () => {
+      for (const name of SHIFTS) parent?.style.removeProperty(name);
+    };
   }, []);
   const onPointerDown = (e: PointerEvent<HTMLDivElement>) => {
     if (e.button !== 0 || (e.target as Element).closest('button, a, input, select, textarea'))

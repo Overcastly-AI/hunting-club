@@ -64,11 +64,23 @@ export const mapChrome = {
       peek: SHEET_PEEK.web.tall,
       /** Fraction of the map's height. */
       half: 0.5,
-      /** Fraction of the map's height. The sheet covers the map, and the web hides the map's chrome. */
+      /**
+       * Fraction of the map's height. The sheet covers the map, and the map's chrome hides
+       * (but for a side sheet, whose full is `side.full`, beside the map).
+       */
       full: 0.88,
     },
     /** A release faster than this (px per ms) moves one detent in the swipe's direction. */
     flickVelocity: 0.5,
+    /**
+     * On a short window (a phone on its side) the sheet is a side sheet: docked to the map's
+     * bottom left, `width` px wide (never wider than the map), with the map open beside it. A
+     * full-width peek would take a fifth of so short a map; this one takes under a tenth. It
+     * rises from its peek to half the map and, at full, to the map's whole height (`full`, a
+     * share of the map), where it stands beside the map, never over it: the chrome stays, and
+     * the pill moves beside it (`sheetLayout`).
+     */
+    side: { width: 360, full: 1 },
   },
   /**
    * The single footer line: scale bar and attribution, bottom left, above the peek. It moves
@@ -534,19 +546,82 @@ export const sheetPeek = (surface: ChromeSurface, short = false) =>
 
 /**
  * Each detent's height in px on a map this tall, on `surface` (the web by default), on a short
- * window or not (`sheetPeek`).
+ * window or not (`sheetPeek`; on a short window the side sheet's full is the map's height).
  */
 export function sheetDetentHeights(
   mapHeight: number,
   surface: ChromeSurface = 'web',
   short = false,
 ): Record<SheetDetent, number> {
-  const { half, full } = mapChrome.sheet.detents;
+  const { detents, side } = mapChrome.sheet;
   const peek = sheetPeek(surface, short);
+  const full = short ? side.full : detents.full;
   return {
     peek,
-    half: Math.max(peek, Math.round(mapHeight * half)),
+    half: Math.max(peek, Math.round(mapHeight * detents.half)),
     full: Math.max(peek, Math.round(mapHeight * full)),
+  };
+}
+
+/** The sheet's width over a map this wide: all of it, or on a short window the side sheet's. */
+export const sheetWidth = (mapWidth: number, short = false) =>
+  short ? Math.min(mapChrome.sheet.side.width, mapWidth) : mapWidth;
+
+/** Where the sheet is over the map at one detent, and what the map's chrome does about it. */
+export interface SheetLayout {
+  /** The sheet's box, px from the map's top left: along the bottom, or (short) its bottom left. */
+  rect: Rect;
+  /** A side sheet (a short window): the map stays open beside it. */
+  side: boolean;
+  /** It covers the map (full, on any but a short window): the pill, stack and footer line hide. */
+  covers: boolean;
+  /**
+   * What the map keeps clear for it when it fits the plan and puts the cross, px, beyond the
+   * footer line's row (which a bottom sheet lifts, so the map keeps clear above it already): a
+   * side sheet at its peek takes the `bottom`, a taller one the `left`.
+   */
+  room: { left: number; bottom: number };
+  /** The footer line rides `lift` px up (over a bottom sheet) or `shift` px right (beside a side sheet). */
+  footer: { lift: number; shift: number };
+  /** The top pill moves this far right: beside a side sheet that reaches it. */
+  pillShift: number;
+}
+
+/**
+ * The sheet over a `map`-sized map at `detent` (or, while dragged or as measured, `height` px
+ * tall) on `surface`, on a short window or not: the one layout rule for the app and the web.
+ * Below a short window it runs along the bottom and lifts the footer line; at full it covers
+ * the map. On a short window it is the side sheet (`sheet.side`): the footer line moves beside
+ * it, and where it reaches the pill (its top above the pill's bottom and an inset) the pill
+ * moves beside it too, so nothing is ever under it.
+ */
+export function sheetLayout(
+  map: { width: number; height: number },
+  detent: SheetDetent,
+  surface: ChromeSurface = 'web',
+  short = false,
+  height: number = sheetDetentHeights(map.height, surface, short)[detent],
+): SheetLayout {
+  const width = sheetWidth(map.width, short);
+  const rect = { x: 0, y: map.height - height, width, height };
+  if (!short)
+    return {
+      rect,
+      side: false,
+      covers: detent === 'full',
+      room: { left: 0, bottom: 0 },
+      footer: { lift: height, shift: 0 },
+      pillShift: 0,
+    };
+  const tall = height > sheetPeek(surface, true);
+  const reachesPill = rect.y < 2 * mapChrome.inset + mapChrome.pill.height;
+  return {
+    rect,
+    side: true,
+    covers: false,
+    room: tall ? { left: width, bottom: 0 } : { left: 0, bottom: height },
+    footer: { lift: 0, shift: width },
+    pillShift: reachesPill ? width : 0,
   };
 }
 

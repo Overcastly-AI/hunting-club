@@ -282,6 +282,12 @@ describe('the bottom sheet', () => {
       expect(sheetPeek('app', true)).toBe(mapChrome.sheet.actionRow);
       expect(sheet.transform).toEqual([{ translateY: full - sheetPeek('app', true) }]);
       expect(styleOf('map-sheet-peek').flexDirection).toBe('row');
+      // The side sheet: docked bottom left in the safe area, the map open beside it.
+      expect([sheet.left, sheet.width, sheet.right]).toEqual([
+        0,
+        Math.min(mapChrome.sheet.side.width, 390),
+        undefined,
+      ]);
       // Every target is still 48 px or more: the zone, Check In and Ask for a Hand.
       expect(flat(screen.getByTestId('map-sheet-handle').props.style).minHeight).toBe(
         mapChrome.sheet.handleZone,

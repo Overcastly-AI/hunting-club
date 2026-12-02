@@ -4,7 +4,7 @@ import {
   mapChrome,
   radii,
   sizes,
-  sheetDetentHeights,
+  sheetLayout,
   SHORT_MEDIA,
   type SheetDetent,
 } from '@huntclub/design';
@@ -253,15 +253,22 @@ function ClubView(props: { api: ClubApi; club: Club; created: boolean }) {
     body: bodySlot,
     reveal: () => setDetent((d) => (d === 'peek' ? 'half' : d)),
   };
-  // The sheet's top edge is the map's bottom: the footer line and the plan's fit sit above it.
-  const sheetHeight = wide ? 0 : sheetDetentHeights(sectionSize.height, 'web', short)[detent];
-  // At full the sheet covers the map: only peek and half show the map's chrome.
-  const covered = !wide && detent === 'full';
+  // Where the sheet sits (sheetLayout): the plan's fit and the cross keep clear of it. The footer
+  // line rides a bottom sheet (the map keeps its row clear above it); beside a side sheet it sits
+  // on the map's bottom, and the map keeps the side sheet's peek clear along its bottom, or a
+  // taller side sheet along its left.
+  const sheet = wide ? null : sheetLayout(sectionSize, detent, 'web', short);
+  const footer = sheet?.footer.lift ?? 0;
+  const room = sheet?.room ?? { left: 0, bottom: 0 };
+  // At full a bottom sheet covers the map: only peek and half show the map's chrome.
+  const covered = sheet?.covers ?? false;
   const begin = (next: Edit) => {
     setStandId(null);
     setEdit(next);
-    // A stand is mostly its fields; a shape is drawn on the map with the sheet down.
-    setDetent(next.kind === 'stand' ? 'half' : 'peek');
+    // Every editor opens with the sheet down, so the cross keeps the map (docs/DESIGN.md "Map
+    // chrome" 7): placing comes first, with what to do and Put at the cross in the peek; a
+    // stand's name and type are a Show more away, and Done raises them if one is missing.
+    setDetent('peek');
   };
   const startDraw = () => begin({ kind: 'line', draw: startDrawing(club.boundary) });
   const startArea = (area: Area | null) =>
@@ -515,12 +522,16 @@ function ClubView(props: { api: ClubApi; club: Club; created: boolean }) {
               ? {
                   top: PILL_BOTTOM + DRAW_PADDING,
                   right: DRAW_PADDING,
-                  bottom: DRAW_PADDING,
-                  left: DRAW_PADDING,
+                  bottom: room.bottom + DRAW_PADDING,
+                  left: room.left + DRAW_PADDING,
                 }
-              : { top: PILL_BOTTOM + FIT_PADDING }
+              : {
+                  top: PILL_BOTTOM + FIT_PADDING,
+                  ...(room.left ? { left: room.left + mapChrome.inset } : {}),
+                  ...(room.bottom ? { bottom: room.bottom + mapChrome.inset } : {}),
+                }
           }
-          footer={sheetHeight}
+          footer={footer}
           covered={covered}
           fit={fit}
           focus={focusAt && focusKey ? { key: focusKey, at: focusAt, top: PILL_BOTTOM } : null}
@@ -571,6 +582,7 @@ function ClubView(props: { api: ClubApi; club: Club; created: boolean }) {
             label="Club panel"
             detent={detent}
             onDetent={setDetent}
+            mapWidth={sectionSize.width}
             mapHeight={sectionSize.height}
             summary={edit ? bar : peek}
             title={edit ? null : <h2 className="map-sheet__title">{club.name}</h2>}
