@@ -67,9 +67,9 @@ Coordinator log. Updated by the coordinating session; read this first when resum
 
 | Task | Session | Branch / PR | Status |
 |---|---|---|---|
-| myclub-polish | — | #130 | Active: merging main |
+| app-landscape | — | #137 | Waiting on CI |
 
-All other workers are idle. At most 2 workers at a time.
+Active: none. All other workers are idle. At most 2 workers at a time.
 
 ## Decisions log
 
@@ -95,6 +95,8 @@ All other workers are idle. At most 2 workers at a time.
 | 2026-12-02 | The stand editor opens at the peek with "Put at the cross" in the draw bar, on every phone (#127). Needs UI Director review (reply in the UI Director thread) | At half it covered 55–58% |
 | 2026-12-02 | Roster "Invite members" header button is secondary (#131) | One primary invite CTA per page |
 | 2026-12-02 | Hero (#132): sunset moves to the You plate; the mesh line is dropped, the pitch keeps "no cell service" | At most 5 plates; CTA above the fold on 390x844 |
+| 2026-12-02 | App editor peek has a single "Add" button (coordinator accepted, #134) | Matches the web "+ Add" |
+| 2026-12-02 | Map labels give way to the sheet as drawn (plus scale and credit), not the whole column `openMapInsets` keeps clear; the property fit still uses `openMapInsets` (coordinator, #137) | Labels stay visible beside a narrow sheet; same rule on web My club and the app editor for parity |
 
 ## Backlog (coordinator)
 
@@ -112,8 +114,10 @@ All other workers are idle. At most 2 workers at a time.
 - 2026-11-28: #109–#112 merged. App rest coverage has 2 points of headroom, so any new phone map chrome must replace something. The app still has no editing for the property line, stands or areas; the web is the editing surface.
 - 2026-11-28 afternoon: **Merged:** #115 at 8c0179a; #116 at 73e791b (Deploy dev run 51 passed with smoke 16:36 UTC). **Merged later:** #117 at 1d2ff55 (phone map zoom; Deploy dev run 52, 17:19 UTC, smoke passed); #119 at d5a97c3 (phone layout; run 53, 17:35 UTC, smoke passed); #120 at b4e57c8 (flaky web test: Billing "Active" also in the club pill; Harvests and Stands assertions scoped); #118 (STATUS update). Retest emails to UAT and the UI Director 17:43 UTC.
 - 2026-12-02: **Merged:** #121 at 0146ab9 (app parity: full-sheet chrome hide, boxless stand labels, shared area-label give-way `placeAreaLabels`); #122 at 5f0f22b (hero seam + shoot seam check); #123 at 702590a (STATUS); #124 at a5ed604 (web labels via shared `placeMapLabels`, themed halo, Show less to half, area names at every width from zoom 15); #125 at 954f359 (short-screen peek; iPhone 15 landscape 31.4% → 23.9%); #126 at 182a0ce ("Which stand?" picker for overlapping stands, `standGroups` in mapChrome); #127 at 3717f2b (side sheet on short windows); #128 at 8461ec4 (app editing, first slice: admins edit the property line and stands in the app; shared `draw.ts`, `standDraft.ts`, `mapChrome.draw`; general offline club-edit queue, migration 14 folds in the #103 name queue); #129 at c73e946 (admin pages: Stands two-pane, map pack polling, Build disabled while building, harvest seasons in shared, billing price label).
-- 2026-12-02 **Open:** #130 (myclub-polish: all UI Director My club items, UAT editor fit, first view, Layers, sheet zoom; new tokens readoutCompact 15 and sheet.side.half 0.75; shared nextTimeReadout and openMapInsets), being updated for main. #131 (Roster single invite, map pack Download icon, `app-screenshots.yml` also on push to main for app/, packages/design, packages/shared). #132 (hero: crisp vector fields, at most 5 plates via HERO_MAX_PLATES, stacked hero up to 900px, CTA above the fold on 390x844; shoot checks overlap, smear, plate cap and fold).
-- Backlog (app editing, after #128): areas editing; the property line on the app's main Map tab; a mesh id for stands created offline; a UI message for refused edits; device checks of handle drag versus map pan and the Android keyboard. Per SPEC line 140.
+- 2026-12-02 evening: **Merged:** #131 at fa48354 (Roster single invite, map pack Download icon, `app-screenshots.yml` on push to main); #132 at a3960cf (hero: crisp fields, at most 5 plates, CTA above the fold); #133 at b0b56a8 (STATUS); #130 at 0d9b0f6 (myclub-polish: UI Director My club items, UAT editor fit, first view, Layers; shared nextTimeReadout and openMapInsets, which the app editor also uses via `pillWidth`; Stands page fitOnce); #134 at 9e5e7b7 (app areas editing: add, rename, corners, delete with confirm; offline area queue, migration 15; Map tab shows the line and areas read-only to every member via useClubGround; shared areaDraft.ts, PLACE_NAME_MAX, TEST_SQUARE, areaOutline token; device checks listed in the PR); #135 at a8118f0 (screenshots: screencap streamed to file, fixes `spawnSync adb ENOBUFS`; 1170x2532 frame; coverage diagnostics); #136 at 1d7552a (screenshots: no Expo dev menu or tools gear, coverage in both themes, editor and landscape shots).
+- 2026-12-02 **App screenshots:** run 46932519619 (a8118f0) gave 1170x2532 shots, map at rest 23.1%; daylight shots to the UI Director 17:40. Run 46940643883 (after #136) is clean in dark, daylight and editor (rest 23.1%, editor 17.9%), dark and editor shots sent 18:58. It failed on purpose: app landscape Map at rest 31.0% (oversized chrome wrappers, tall tab bar, Check In wrapping in the side peek, stand label under the sheet).
+- 2026-12-02 **Open:** #137 (app-landscape: wrappers fit their content, 48px short tab bar with `MOBILE_TAB_BAR_HEIGHT` in packages/design, stacked side peek, labels give way, opening fit; Jest model 21.6%). Waiting on CI; the push screenshot run after merge verifies landscape coverage.
+- Backlog (app editing, after #134): a mesh id for stands created offline; a UI message for refused edits; device checks of handle drag versus map pan and the Android keyboard. Per SPEC line 140.
 - Backlog (needs owner or SPEC decision): the Stands page "Checked in · name" status needs a backend feed; check-ins are mesh-only.
 - Check the Actions free-tier minutes now that `app-screenshots.yml` runs on push (#131).
 - All workers paused 15:15 UTC (remaining work waits on owner: GitHub dev env/variable, Stripe, Apple Team ID/Android fingerprints, field test).
@@ -132,6 +136,7 @@ Owner rule (2026-11-26): Grok Bot runs UAT and reviews UI decisions by email. Ev
 
 | Date | Thread / subject | Finding | Decision | PR |
 |---|---|---|---|---|
+| 2026-12-02 | UI Director (coordinator) | App screenshots: daylight set 17:40, dark and editor 18:58 | Sent for review; landscape fix in #137 | #135–#137 |
 | 2026-12-02 | UAT 15:26 | 0 Blocker, 0 Major, 2 Minor, 1 Polish. Verified: #126 picker, #124 labels, #125 and #127 landscape, Layers, Add stand in portrait, hero seam | Closed for the verified items | #124–#127 |
 | 2026-12-02 | UAT 15:26 | 1 Landscape editor fit; 2 landscape first view | Accepted | #130 |
 | 2026-12-02 | UAT 15:26 | 3 Hero plate overlap at 768/900 | Accepted | #132 |
