@@ -1,4 +1,4 @@
-import { AERIAL_PAINTS, AERIAL_WORLD, aerialSvg } from '../../src/aerial';
+import { AERIAL_FIELDS, AERIAL_PAINTS, AERIAL_WORLD, aerialSvg } from '../../src/aerial';
 import { boundary, mapPlanColors } from '../../src/colors';
 
 const club = {
@@ -53,5 +53,15 @@ describe('aerial stand-in', () => {
     );
     expect(svg).toContain(`stroke="${boundary.innerLine}"`);
     expect(svg.match(/stroke-dasharray/g)).toHaveLength(club.areas.length);
+  });
+
+  it('draws each field with crisp rows, never a texture stretched one way (UI review 2026-11-29)', () => {
+    const frequencies = [...svg.matchAll(/baseFrequency="([^"]+)"/g)].map(([, f]) => f!);
+    expect(frequencies.length).toBeGreaterThan(0);
+    for (const f of frequencies) expect(f.trim().split(/\s+/)).toHaveLength(1);
+    AERIAL_FIELDS.forEach((_, i) => {
+      expect(svg).toContain(`<clipPath id="a-f${i}">`);
+      expect(svg).toContain(`clip-path="url(#a-f${i})"`);
+    });
   });
 });

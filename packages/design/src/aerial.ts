@@ -87,17 +87,55 @@ function blob(cx: number, cy: number, r: number, wobble: number, seed: number, s
   return `M${out.join('L')}Z`;
 }
 
-type FieldKind = 'corn' | 'hay' | 'wheat' | 'plot';
+export type FieldKind = 'corn' | 'hay' | 'wheat' | 'plot';
 
-/** A farmed field: four slightly-off corners, with rows along its long side. */
-function field(
-  [cx, cy]: AerialPoint,
-  [fw, fh]: AerialPoint,
-  rot: number,
-  kind: FieldKind,
-  seed: number,
-) {
-  const p = random(seed);
+/** A farmed field: its centre, size (along its rows, then across), turn in degrees and crop. */
+export interface AerialField {
+  readonly at: AerialPoint;
+  readonly size: AerialPoint;
+  readonly turn: number;
+  readonly kind: FieldKind;
+}
+
+/**
+ * How each crop reads from the air, at 1 px to about 6 ft, as straight lines along the field's
+ * long side: harvested corn shows the combine's passes (a 7 px pass, a darker band in each),
+ * hay its mown swaths, wheat and a food plot their drill rows. Each band is `width` px of the
+ * dark (or `light`) paint every `every` px, at `opacity`. Crisp lines, never a stretched
+ * texture (the UI review of 2026-11-29 found the old streaked fields read as smeared).
+ */
+const ROWS = {
+  corn: { every: 7, width: 2.2, opacity: 0.2, light: false },
+  hay: { every: 12, width: 5, opacity: 0.09, light: true },
+  wheat: { every: 3.4, width: 1.1, opacity: 0.2, light: false },
+  plot: { every: 4, width: 1.4, opacity: 0.22, light: false },
+} as const satisfies Record<
+  FieldKind,
+  { every: number; width: number; opacity: number; light: boolean }
+>;
+
+/** The headland: the band round a field's edge where the machines turned, px wide. */
+const HEADLAND = { width: 14, opacity: 0.12 } as const;
+
+/**
+ * The property's fields. The corn field on the left is wide enough to run on under the site
+ * hero's pitch at every wide frame: cut short, its edge showed as a sliver in the strip left of
+ * the pitch (site/scripts/shoot.mjs checks it).
+ */
+export const AERIAL_FIELDS: readonly AerialField[] = [
+  { at: [760, 150], size: [560, 210], turn: 4, kind: 'corn' },
+  { at: [1255, 498], size: [214, 108], turn: -3, kind: 'corn' },
+  { at: [930, 548], size: [86, 50], turn: 12, kind: 'plot' },
+  { at: [1205, 850], size: [104, 56], turn: -20, kind: 'plot' },
+  { at: [548, 830], size: [300, 236], turn: 8, kind: 'hay' },
+  { at: [1690, 870], size: [340, 250], turn: -6, kind: 'wheat' },
+  { at: [1640, 150], size: [400, 210], turn: 2, kind: 'hay' },
+  { at: [150, 760], size: [320, 300], turn: -4, kind: 'corn' },
+];
+
+/** A farmed field: four slightly-off corners, with crisp rows along its long side. */
+function field({ at: [cx, cy], size: [fw, fh], turn, kind }: AerialField, i: number) {
+  const p = random(2 + 2 * i);
   const j = () => (p() - 0.5) * 22;
   const corners: AerialPoint[] = [
     [-fw / 2 + j(), -fh / 2 + j()],
@@ -106,7 +144,19 @@ function field(
     [-fw / 2 + j(), fh / 2 + j()],
   ];
   const d = `M${corners.map(([x, y]) => `${n(x)} ${n(y)}`).join('L')}Z`;
-  return `<g transform="translate(${cx} ${cy}) rotate(${rot})"><path fill="${AERIAL_PAINTS[kind]}" filter="url(#a-rows)" d="${d}"/></g>`;
+  const rows = ROWS[kind];
+  const reach = fh / 2 + 12;
+  let lines = '';
+  for (let y = -reach; y <= reach; y += rows.every)
+    lines += `M${n(-fw / 2 - 12)} ${n(y)}H${n(fw / 2 + 12)}`;
+  const id = `a-f${i}`;
+  const ink = rows.light ? AERIAL_PAINTS.light : AERIAL_PAINTS.bottom;
+  return (
+    `<g transform="translate(${cx} ${cy}) rotate(${turn})"><clipPath id="${id}"><path d="${d}"/></clipPath>` +
+    `<g clip-path="url(#${id})" filter="url(#a-grain)"><path fill="${AERIAL_PAINTS[kind]}" d="${d}"/>` +
+    `<path fill="none" stroke="${ink}" stroke-opacity="${rows.opacity}" stroke-width="${rows.width}" d="${lines}"/>` +
+    `<path fill="none" stroke="${AERIAL_PAINTS.bottom}" stroke-opacity="${HEADLAND.opacity}" stroke-width="${HEADLAND.width * 2}" d="${d}"/></g></g>`
+  );
 }
 
 const GREY = '<feColorMatrix type="matrix" values="1 0 0 0 0 1 0 0 0 0 1 0 0 0 0 0 0 0 0 1"/>';
@@ -181,7 +231,8 @@ export function aerialSvg(club: AerialClub): string {
       '0.06 0.1 0.15 0.2 0.26',
       '0.04 0.06 0.09 0.12 0.15',
     ) +
-    `<filter id="a-rows" x="-5%" y="-5%" width="110%" height="110%" color-interpolation-filters="sRGB"><feTurbulence type="fractalNoise" baseFrequency="0.006 0.36" numOctaves="2" seed="3"/>${GREY}<feComposite in="SourceGraphic" operator="arithmetic" k1="1.1" k2="0.42" k3="0" k4="0" result="t"/><feComposite in="t" in2="SourceGraphic" operator="in"/></filter>` +
+    // Stubble and sward: fine grain, the same in every direction (never streaked).
+    `<filter id="a-grain" x="-5%" y="-5%" width="110%" height="110%" color-interpolation-filters="sRGB"><feTurbulence type="fractalNoise" baseFrequency="0.9" numOctaves="2" seed="3"/>${GREY}<feComposite in="SourceGraphic" operator="arithmetic" k1="0.7" k2="0.65" k3="0" k4="0" result="t"/><feComposite in="t" in2="SourceGraphic" operator="in"/></filter>` +
     // Hill shading over the whole picture: lit noise, soft-light blended into the terrain.
     `<filter id="a-relief" ${whole} color-interpolation-filters="sRGB"><feTurbulence type="fractalNoise" baseFrequency="0.0032" numOctaves="4" seed="8"/><feDiffuseLighting surfaceScale="70" diffuseConstant="1.15" lighting-color="${P.light}" result="light"><feDistantLight azimuth="315" elevation="52"/></feDiffuseLighting>` +
     `<feBlend in="light" in2="SourceGraphic" mode="soft-light" result="lit"/><feComposite in="lit" in2="SourceGraphic" operator="arithmetic" k1="0" k2="0.85" k3="0.15" k4="0"/></filter>` +
@@ -191,6 +242,8 @@ export function aerialSvg(club: AerialClub): string {
 
   const stroke = (paint: string, width: number, extra = '') =>
     `fill="none" stroke="${paint}" stroke-width="${width}"${extra ? ` ${extra}` : ''}`;
+  // The fields lie flat on top of the hill shading, so its lit noise never ripples their rows.
+  const fields = AERIAL_FIELDS.map(field).join('');
   const terrain =
     `<rect width="${W}" height="${H}" fill="${P.ground}"/>` +
     `<rect width="${W}" height="${H}" filter="url(#a-hardwood)"/>` +
@@ -198,16 +251,6 @@ export function aerialSvg(club: AerialClub): string {
     // The creek's darker bottomland, then the powerline cut.
     `<path ${stroke(P.bottom, 54, 'stroke-opacity="0.5"')} filter="url(#a-softer)" d="${CREEK}"/>` +
     `<path ${stroke(P.cut, 24, 'stroke-opacity="0.8"')} d="${POWERLINE_CUT}"/>` +
-    field([760, 150], [560, 210], 4, 'corn', 2) +
-    field([1255, 498], [214, 108], -3, 'corn', 4) +
-    field([930, 548], [86, 50], 12, 'plot', 6) +
-    field([1188, 888], [104, 56], -20, 'plot', 8) +
-    field([548, 830], [300, 236], 8, 'hay', 10) +
-    field([1690, 870], [340, 250], -6, 'wheat', 12) +
-    field([1640, 150], [400, 210], 2, 'hay', 14) +
-    // Wide enough to run on under the site hero's pitch at every wide frame: cut short, its
-    // edge showed as a sliver in the strip left of the pitch (site/scripts/shoot.mjs checks it).
-    field([150, 760], [320, 300], -4, 'corn', 16) +
     `<ellipse fill="${P.yard}" cx="1052" cy="470" rx="30" ry="22"/><path fill="${P.roof}" d="M1040 460h18v12h-18zM1064 472h9v8h-9z"/>` +
     `<path ${stroke(P.contour, 1, 'stroke-opacity="0.12"')} d="${contours}"/>` +
     `<path ${stroke(P.water, 5, 'stroke-linecap="round"')} d="${CREEK}"/>` +
@@ -228,6 +271,6 @@ export function aerialSvg(club: AerialClub): string {
 
   return (
     `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}">` +
-    `<defs>${defs}</defs><g filter="url(#a-relief)">${terrain}</g>${clubInk}</svg>`
+    `<defs>${defs}</defs><g filter="url(#a-relief)">${terrain}</g>${fields}${clubInk}</svg>`
   );
 }

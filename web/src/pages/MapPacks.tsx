@@ -14,11 +14,12 @@ import {
   type ClubPlanState,
   type MapPack,
 } from '@huntclub/shared';
-import { CreditCard, Download, Hammer, Map as MapIcon } from 'lucide-react';
+import { CreditCard, Map as MapIcon } from 'lucide-react';
 import { useEffect, useState, type ReactNode } from 'react';
 import { NoClubError, type ClubApi } from '../api/types';
 import { Loadable } from '../components/Loadable';
 import { Page } from '../components/Page';
+import { MAP_PACK_ICON } from '../components/pageIcons';
 import { isOffline, useAsync } from '../components/useAsync';
 import { usePollWhile, useRefreshOnFocus } from '../components/usePolling';
 import {
@@ -267,7 +268,7 @@ function BuildPack(props: {
       <div className="form-plate__actions">
         <Button
           variant="primary"
-          icon={Hammer}
+          icon={MAP_PACK_ICON}
           loading={request.kind === 'busy'}
           disabled={props.building || estimate.overLimit !== null}
           onClick={() => void build()}
@@ -335,7 +336,7 @@ function PackTable(props: { packs: readonly MapPack[]; blocker: keyof typeof EMP
       rows={rows}
       rowKey={(r) => r.id}
       empty={
-        <EmptyState icon={Download} title="No map packs yet" titleAs="h3">
+        <EmptyState icon={MAP_PACK_ICON} title="No map packs yet" titleAs="h3">
           {EMPTY_PACKS_BODY[props.blocker]}
         </EmptyState>
       }

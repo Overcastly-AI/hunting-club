@@ -20,13 +20,11 @@ import {
 } from '@huntclub/design';
 import {
   CLUB_PRICING,
-  describeFreshness,
   FRESHNESS_THRESHOLDS_MS,
   LEGAL_DOCS,
   LEGAL_DRAFT_NOTICE,
   MINUTE_MS,
   SAFETY_NOTE,
-  SECOND_MS,
 } from '@huntclub/shared';
 import { ADMIN_PATH, SUPPORT_EMAIL, VIEWPORT_META } from '@huntclub/shared/app';
 import { renderJoin, renderNotFound, renderPage } from '../render';
@@ -35,18 +33,19 @@ import { FAQ, FAQ_PREVIEW } from '../faq';
 import { CONDITIONS, FEATURE_GROUPS, planWord } from '../features';
 import {
   HERO_HEIGHT,
+  HERO_MAX_PLATES,
   MAP_COVERED_WIDTH,
   MAP_FRAME,
-  MAP_PHONE_MAX_WIDTH,
+  MAP_STACKED_MAX_WIDTH,
   mapCss,
 } from '../map/mapCss';
-import { AT, MAP_DESCRIPTION, READOUT_LABELS, RING_CLASS } from '../map/MapView';
+import { AT, MAP_DESCRIPTION, RING_CLASS, YOU_PLATE } from '../map/MapView';
 import {
   hunterFreshness,
   openStands,
   SAMPLE_CLUB,
-  SAMPLE_CONDITIONS,
-  SAMPLE_MESH,
+  SAMPLE_LABELS,
+  SAMPLE_SUNSET,
 } from '../map/sampleClub';
 import { BETA_POINTS } from '../pages/Download';
 import { HOME_PROMISE, LEGEND } from '../pages/Home';
@@ -529,23 +528,18 @@ describe('home page map', () => {
     }
   });
 
-  it('reads out sunrise, sunset, the last known wind and the temperature, and the mesh', () => {
-    const cells = [...hero.querySelectorAll('.fields .field')].map((f) => [
-      f.querySelector('dt')!.textContent,
-      f.querySelector('dd')!.textContent,
-    ]);
-    const joined = (s: string) => s.replace(/ (AM|PM|mph)$/, '$1');
-    expect(cells).toEqual([
-      [READOUT_LABELS.sunrise, joined(SAMPLE_CONDITIONS.sunrise)],
-      [READOUT_LABELS.sunset, joined(SAMPLE_CONDITIONS.sunset)],
-      [READOUT_LABELS.wind, joined(SAMPLE_CONDITIONS.wind.short)],
-      [READOUT_LABELS.temperature, SAMPLE_CONDITIONS.temperature.short],
-    ]);
-    expect(READOUT_LABELS.wind).toBe('Last known wind');
-    expect(textOf(hero.outerHTML)).toContain(`${SAMPLE_MESH.heard.short}. No internet in use.`);
-    expect(SAMPLE_MESH.heard.short).toBe(
-      describeFreshness(MINUTE_MS, MINUTE_MS + 12 * SECOND_MS, 'heard').short,
+  it('floats only what it must prove: the pitch, you with sunset, two hunters and an open stand', () => {
+    const plates = [...hero.querySelectorAll(':scope > .plate, .world .mk .tag')];
+    expect(plates).toHaveLength(HERO_MAX_PLATES.wide);
+    expect(hero.querySelectorAll('.world .mk .tag')).toHaveLength(HERO_MAX_PLATES.stacked);
+    expect(hero.querySelectorAll(':scope > .plate')).toHaveLength(1);
+    expect(hero.querySelector('.mk.you .tag')!.textContent).toBe(
+      `${YOU_PLATE.name}${YOU_PLATE.detail}`,
     );
+    expect(YOU_PLATE.detail).toBe(`Sunset ${SAMPLE_SUNSET}`);
+    // A hunter checked in at a stand, one on the move, and an open stand.
+    expect(SAMPLE_CLUB.hunters.map((h) => h.where)).toEqual(['Creek Stand', 'On the move']);
+    expect(openStands().map((s) => s.name)).toEqual(['Oak Ridge']);
     // Sunrise and sunset only: no derived shooting times.
     expect(textOf(hero.outerHTML)).not.toMatch(/first light|last light|legal/i);
   });
@@ -553,12 +547,12 @@ describe('home page map', () => {
   it('frames the club differently on a phone, inside a window that clips the aerial', () => {
     expect(css).toMatch(/\.mapview \{[^}]*overflow: hidden/);
     const [wx, wy] = MAP_FRAME.wide;
-    const [px, py] = MAP_FRAME.phone;
+    const [sx, sy] = MAP_FRAME.stacked;
     expect(css).toContain(
       `.world { position: absolute; left: max(-${wx}px, calc(100% - ${AERIAL_WORLD.width}px)); top: -${wy}px;`,
     );
-    const phone = css.slice(css.indexOf(`@media (max-width: ${MAP_PHONE_MAX_WIDTH}px)`));
-    expect(phone).toContain(`.world { left: -${px}px; top: -${py}px; }`);
+    const stacked = css.slice(css.indexOf(`@media (max-width: ${MAP_STACKED_MAX_WIDTH}px)`));
+    expect(stacked).toContain(`.world { left: calc(50% - ${sx}px); top: -${sy}px; }`);
   });
 
   it('keeps the map hero full-bleed: the framed aerial reaches both edges at every width', () => {
@@ -572,9 +566,10 @@ describe('home page map', () => {
       expect([window, left(window) <= 0 && left(window) + width >= window]).toEqual([window, true]);
     }
     expect(height - MAP_FRAME.wide[1]).toBeGreaterThanOrEqual(HERO_HEIGHT.wide);
-    // Phone frame: up to the width where the hero stacks, over the map's height.
-    expect(width - MAP_FRAME.phone[0]).toBeGreaterThanOrEqual(MAP_PHONE_MAX_WIDTH);
-    expect(height - MAP_FRAME.phone[1]).toBeGreaterThanOrEqual(HERO_HEIGHT.phone);
+    // Stacked frame: centred, up to the width where the hero stacks, over the map's height.
+    const [sx, sy] = MAP_FRAME.stacked;
+    expect(Math.min(sx, width - sx)).toBeGreaterThanOrEqual(MAP_STACKED_MAX_WIDTH / 2);
+    expect(height - sy).toBeGreaterThanOrEqual(HERO_HEIGHT.stacked);
     // The hero is the section's own full width, never inside the page's centred column.
     expect(css).toMatch(/\.hero\.mapview \{ height: /);
     expect(doc.querySelector('.wrap .hero')).toBeNull();
@@ -680,9 +675,8 @@ describe('phone first', () => {
         ]);
       }
     }
-    const mapPhone = css.slice(css.indexOf(`@media (max-width: ${MAP_PHONE_MAX_WIDTH}px)`));
-    expect(mapPhone).toMatch(/\.hero \.live \{[^}]*width: auto/);
-    expect(mapPhone).toMatch(/\.hero \.pitch \{[^}]*width: auto/);
+    const mapStacked = css.slice(css.indexOf(`@media (max-width: ${MAP_STACKED_MAX_WIDTH}px)`));
+    expect(mapStacked).toMatch(/\.hero \.pitch \{[^}]*width: auto/);
     // Every multi-column grid becomes one column on a phone.
     const narrow = css.slice(css.indexOf(`@media (max-width: ${NARROW_MAX_WIDTH}px)`));
     expect(narrow).toMatch(/\.two, \.split \{ grid-template-columns: 1fr;/);
@@ -727,12 +721,13 @@ describe('phone margins and type', () => {
   });
 
   it('leaves out a hero label or plate at the widths where the window would cut it', () => {
-    // Pond Box's plate, on the left of a marker just off an SE's screen, was cut at 375 px.
-    const pond = SAMPLE_CLUB.stands.findIndex((s) => s.name === 'Pond Box');
+    // The creek's name sits off to the right of the stacked frame's centre: on a narrow window
+    // the edge would cut it.
+    const creek = SAMPLE_LABELS.findIndex((l) => l.text === 'Mill Creek');
     const hides = [
       ...css.matchAll(
         new RegExp(
-          `@media \\(min-width: (\\d+)px\\) and \\(max-width: (\\d+)px\\) \\{ \\.hero \\.${AT.stand(pond)} \\{ display: none; \\} \\}`,
+          `@media \\(min-width: (\\d+)px\\) and \\(max-width: (\\d+)px\\) \\{ \\.hero \\.${AT.label(creek)} \\{ display: none; \\} \\}`,
           'g',
         ),
       ),

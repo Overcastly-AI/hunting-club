@@ -2,19 +2,21 @@
 // scrolls sideways from a 360 px phone to the widest screen the hero covers (1920 px), the
 // home map hero is full-bleed and its words are at map text size or more, the content
 // column is 1120 px on wide screens, and the phone menu opens as a sheet under a 64 px
-// header. The map in the strips between the window's edge and the hero's floating plates
-// continues under the plates, with no seam. On the phones of the iPhone audit (PHONE_VIEWPORTS: SE and iPhone 15 upright, iPhone
-// 15 and Pro Max on their side) no word on any page starts inside the 16 px phone gutter and no
-// label or plate on the home map is cut by the window's edge. Pages are served with the real
-// Content-Security-Policy (infra/src/security-headers.ts), and any violation fails the run, in
-// Chromium and, where Playwright has it, WebKit. Widths and sizes come from the site's own
-// source (loaded with Vite), never retyped. Uses the Playwright already on the machine (never
-// installs a browser):
+// header. On the home map no two plates or markers overlap, it floats no more plates than
+// HERO_MAX_PLATES, its fields show no smeared texture, and its first button shows on a
+// 390 x 844 screen without scrolling. The map in the strips between the window's edge and the
+// hero's floating plates continues under the plates, with no seam. On the phones of the iPhone
+// audit (PHONE_VIEWPORTS: SE and iPhone 15 upright, iPhone 15 and Pro Max on their side) no
+// word on any page starts inside the 16 px phone gutter and no label or plate on the home map
+// is cut by the window's edge. Pages are served with the real Content-Security-Policy
+// (infra/src/security-headers.ts), and any violation fails the run, in Chromium and, where
+// Playwright has it, WebKit. Widths and sizes come from the site's own source (loaded with
+// Vite), never retyped. Uses the Playwright already on the machine (never installs a browser):
 //   npm run build -w @huntclub/site
 //   NODE_PATH=/opt/node-tools/node_modules node site/scripts/shoot.mjs docs/redesign/m4
-// Writes <page>-<width>-<dark|daylight>.png at deviceScaleFactor 1 (home at 390, 1024, 1280,
-// 1440 and 1920; pricing and /join at 1280 and 390), and home-390-menu-<theme>.png with the
-// menu open.
+// Writes <page>-<width>-<dark|daylight>.png at deviceScaleFactor 1 (home at 390, 768, 1024,
+// 1280, 1440 and 1920; pricing and /join at 1280 and 390), and home-390-menu-<theme>.png with
+// the menu open.
 import { createReadStream, existsSync, mkdirSync, statSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { createRequire } from 'node:module';
@@ -27,12 +29,14 @@ const { chromium, webkit } = require('playwright');
 
 const SITE = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const source = async (file) => (await runnerImport(join(SITE, 'src', file))).module;
-const { MAP_COVERED_WIDTH } = await source('map/mapCss.ts');
+const { HERO_MAX_PLATES, MAP_COVERED_WIDTH, MAP_STACKED_MAX_WIDTH } = await source('map/mapCss.ts');
 const { CONTENT_MAX_WIDTH, GUTTER, NARROWEST_PHONE } = await source('styles.ts');
 const { MENU_OPEN_CLASS, MENU_SHEET_ID, MENU_TOGGLE_CLASS, PHONE_HEADER_HEIGHT } =
   await source('menu/menu.ts');
 const { fontSize } = (await runnerImport(join(SITE, '..', 'packages/design/src/type.ts'))).module;
 const { PHONE_VIEWPORTS } = (await runnerImport(join(SITE, '..', 'packages/design/src/phones.ts')))
+  .module;
+const { AERIAL_FIELDS } = (await runnerImport(join(SITE, '..', 'packages/design/src/aerial.ts')))
   .module;
 const { contentSecurityPolicy } = (
   await runnerImport(join(SITE, '..', 'infra/src/security-headers.ts'))
@@ -43,7 +47,7 @@ const DIST = join(SITE, 'dist');
 const OUT = resolve(process.argv[2] ?? 'docs/redesign/m4');
 const PHONE = 390;
 const SHOTS = {
-  home: { path: '/', widths: [PHONE, 1024, 1280, 1440, MAP_COVERED_WIDTH] },
+  home: { path: '/', widths: [PHONE, 768, 1024, 1280, 1440, MAP_COVERED_WIDTH] },
   pricing: { path: '/pricing', widths: [1280, PHONE] },
   join: { path: '/join', widths: [1280, PHONE] },
 };
@@ -62,7 +66,20 @@ const PAGES = [
 ];
 const THEMES = { dark: 'dark', daylight: 'light' };
 // Widths checked for sideways scroll, and (on the home page) for a full-bleed map hero.
-const CHECK_WIDTHS = [NARROWEST_PHONE, PHONE, 600, 768, 1024, 1280, 1440, 1600, MAP_COVERED_WIDTH];
+const CHECK_WIDTHS = [
+  NARROWEST_PHONE,
+  PHONE,
+  600,
+  768,
+  900,
+  1024,
+  1280,
+  1440,
+  1600,
+  MAP_COVERED_WIDTH,
+];
+/** The screen the hero's first button must show on without scrolling (UAT, 2026-12-02). */
+const FOLD_SCREEN = { width: PHONE, height: 844 };
 const TYPES = {
   '.html': 'text/html',
   '.css': 'text/css',
@@ -174,6 +191,88 @@ async function heroSeams(page) {
     [png.toString('base64'), strips, SEAM],
   );
 }
+/**
+ * Smeared fields: with everything on the map hidden, each field showing in the hero (away from
+ * the pitch) is read in a patch at its centre, and its grain compared along and across x: the
+ * mean colour step between neighbouring pixels each way. The streaked fields the UI review of
+ * 2026-11-29 found (a texture stretched along the rows) measured 2.2 to 8.3 times finer one way;
+ * the crisp rows on an even grain that replaced them measure 1.0 to 1.8.
+ */
+const SMEAR = { patch: 28, ratio: 2.1 };
+async function smearedFields(page) {
+  const patches = await page.evaluate(
+    ([fields, size]) => {
+      const hero = document.querySelector('.hero').getBoundingClientRect();
+      const world = document.querySelector('.hero .world').getBoundingClientRect();
+      const pitchEl = document.querySelector('.hero .pitch');
+      const pitch = pitchEl.getBoundingClientRect();
+      const stacked = getComputedStyle(pitchEl).position !== 'absolute';
+      const bottom = stacked ? pitch.top : hero.bottom;
+      const out = [];
+      for (const [i, f] of fields.entries()) {
+        const x = world.left + f.at[0] - size / 2;
+        const y = world.top + f.at[1] - size / 2;
+        const box = { left: x, top: y, right: x + size, bottom: y + size };
+        const inside =
+          box.left >= hero.left &&
+          box.right <= hero.right &&
+          box.top >= hero.top &&
+          box.bottom <= bottom;
+        const underPitch =
+          !stacked &&
+          box.left < pitch.right &&
+          pitch.left < box.right &&
+          box.top < pitch.bottom &&
+          pitch.top < box.bottom;
+        if (inside && !underPitch)
+          out.push({
+            name: `field ${i} (${f.kind})`,
+            x: box.left - hero.left,
+            y: box.top - hero.top,
+          });
+      }
+      for (const el of document.querySelectorAll(
+        '.hero > :not(.world), .hero .world > :not(.world-map)',
+      ))
+        el.style.visibility = 'hidden';
+      return out;
+    },
+    [AERIAL_FIELDS, SMEAR.patch],
+  );
+  const png = await page.locator('.hero').screenshot();
+  await page.evaluate(() => {
+    for (const el of document.querySelectorAll('.hero *')) el.style.visibility = '';
+  });
+  if (!patches.length) return [];
+  return pixelPage.evaluate(
+    async ([b64, patches, { patch: size, ratio }]) => {
+      const bytes = Uint8Array.from(atob(b64), (c) => c.charCodeAt(0));
+      const bitmap = await createImageBitmap(new Blob([bytes], { type: 'image/png' }));
+      const canvas = new OffscreenCanvas(bitmap.width, bitmap.height);
+      const ctx = canvas.getContext('2d');
+      ctx.drawImage(bitmap, 0, 0);
+      const out = [];
+      for (const p of patches) {
+        const d = ctx.getImageData(Math.round(p.x), Math.round(p.y), size, size).data;
+        const at = (x, y, c) => d[(y * size + x) * 4 + c];
+        let along = 0;
+        let across = 0;
+        for (let y = 0; y < size - 1; y++)
+          for (let x = 0; x < size - 1; x++)
+            for (let c = 0; c < 3; c++) {
+              along += Math.abs(at(x + 1, y, c) - at(x, y, c));
+              across += Math.abs(at(x, y + 1, c) - at(x, y, c));
+            }
+        const r = Math.max(along, across) / Math.max(1, Math.min(along, across));
+        if (r > ratio)
+          out.push(`${p.name}: grain ${r.toFixed(1)} times finer one way than the other`);
+      }
+      return out;
+    },
+    [png.toString('base64'), patches, SMEAR],
+  );
+}
+
 const open = async (path, width, colorScheme, height = 900) => {
   const page = await browser.newPage({
     viewport: { width, height },
@@ -272,9 +371,10 @@ try {
             el.textContent.trim().slice(0, 24),
             parseFloat(getComputedStyle(el).fontSize),
           ]);
-        // Every marker (its shape and plate) and the scale bar, where they show in the map
-        // window, must stay clear of the plates floating over it (the pitch, the readout strip).
-        // On a phone the pitch is a sheet under the map, not over it: the window ends at its top.
+        // Every marker (its shape and plate), where it shows in the map window, must stay clear
+        // of every other marker and of the pitch floating over the map; no two floating plates
+        // may overlap (UAT 2026-12-02 found the readout strip 4 px over the pitch at 768 px).
+        // Stacked, the pitch is a sheet under the map, not over it: the window ends at its top.
         const box = (r) => ({ left: r.left, top: r.top, right: r.right, bottom: r.bottom });
         const pitch = document.querySelector('.hero .pitch');
         const sheet = getComputedStyle(pitch).position !== 'absolute';
@@ -293,24 +393,29 @@ try {
             name: el.className,
             ...box(el.getBoundingClientRect()),
           }));
-        const marks = [
-          ...[...document.querySelectorAll('.hero .world .mk')].map((mk) => ({
-            name: mk.textContent.trim() || mk.className,
-            parts: [...mk.querySelectorAll('.dot, .sq, .tag')],
-          })),
-          { name: 'scale bar', parts: [document.querySelector('.hero .scale')] },
+        const marks = [...document.querySelectorAll('.hero .world .mk')].map((mk) => ({
+          name: mk.textContent.trim() || mk.className,
+          boxes: [...mk.querySelectorAll('.dot, .sq, .tag')]
+            .map((part) => {
+              const r = part.getBoundingClientRect();
+              if (getComputedStyle(part).display === 'none' || r.width === 0) return null;
+              const seen = clip(box(r));
+              return seen.right > seen.left && seen.bottom > seen.top ? seen : null;
+            })
+            .filter(Boolean),
+          tags: mk.querySelectorAll('.tag').length,
+        }));
+        const floating = [
+          ...plates.map((p) => ({ name: p.name, boxes: [p], tags: 1 })),
+          ...marks.filter((m) => m.boxes.length),
         ];
         const covered = [];
-        for (const mark of marks) {
-          for (const part of mark.parts) {
-            const r = part.getBoundingClientRect();
-            if (getComputedStyle(part).display === 'none' || r.width === 0) continue;
-            const seen = clip(box(r));
-            if (seen.right <= seen.left || seen.bottom <= seen.top) continue;
-            for (const plate of plates)
-              if (meets(seen, plate)) covered.push(`${mark.name} under ${plate.name}`);
-          }
-        }
+        for (const [i, a] of floating.entries())
+          for (const b of floating.slice(i + 1))
+            if (a.boxes.some((x) => b.boxes.some((y) => meets(x, y))))
+              covered.push(`${a.name} and ${b.name}`);
+        // Plates on the map: the floating pitch and each marker's plate that shows.
+        const plateCount = floating.filter((f) => f.tags && f.boxes.length).length;
         const wrap = document.querySelector('main .wrap');
         const column = wrap.clientWidth - parseFloat(getComputedStyle(wrap).paddingLeft) * 2;
         return {
@@ -320,6 +425,7 @@ try {
           },
           words,
           covered: [...new Set(covered)],
+          plateCount,
           column,
         };
       });
@@ -333,13 +439,31 @@ try {
           `Hero text under ${fontSize.mapLabelMin}px at ${checkWidth}px: ${JSON.stringify(small)}`,
         );
       if (home.covered.length)
-        failures.push(`Covered at ${checkWidth}px (${theme}): ${home.covered.join('; ')}`);
+        failures.push(`Overlapping at ${checkWidth}px (${theme}): ${home.covered.join('; ')}`);
+      const cap =
+        checkWidth > MAP_STACKED_MAX_WIDTH ? HERO_MAX_PLATES.wide : HERO_MAX_PLATES.stacked;
+      if (home.plateCount > cap)
+        failures.push(`${home.plateCount} plates on the home map at ${checkWidth}px, over ${cap}`);
       if (home.column > CONTENT_MAX_WIDTH)
         failures.push(`The content column is ${home.column}px at ${checkWidth}px`);
       for (const seam of await heroSeams(check))
         failures.push(`Seam in the home map at ${checkWidth}px (${theme}), ${seam}`);
+      for (const smear of await smearedFields(check))
+        failures.push(`Smeared field in the home map at ${checkWidth}px (${theme}), ${smear}`);
       await check.close();
     }
+  }
+  // The hero's first button shows on a 390 x 844 screen without scrolling.
+  {
+    const page = await open('/', FOLD_SCREEN.width, 'dark', FOLD_SCREEN.height);
+    const bottom = await page.evaluate(
+      () => document.querySelector('.hero .pitch .btn').getBoundingClientRect().bottom,
+    );
+    if (!(bottom <= FOLD_SCREEN.height))
+      failures.push(
+        `The hero's first button ends at ${Math.round(bottom)}px, under the ${FOLD_SCREEN.height}px fold at ${FOLD_SCREEN.width}px`,
+      );
+    await page.close();
   }
   // The phones of the iPhone audit: words clear of the 16 px gutter, the hero's labels whole,
   // and no CSP violation, in Chromium and (where it is installed) WebKit.
@@ -416,5 +540,5 @@ if (failures.length) {
   process.exit(1);
 }
 console.log(
-  `No CSP violation; on the audit's phones no word sits in the ${GUTTER.phone}px gutter and no label on the home map is cut. No page scrolls sideways; the home map hero is full-bleed with map text of ${fontSize.mapLabelMin}px or more and no marker or scale bar under a plate, no seam where the map meets a plate's edge strip, and the content column at most ${CONTENT_MAX_WIDTH}px, at ${CHECK_WIDTHS.join(', ')}px. The phone menu opens and closes.`,
+  `No CSP violation; on the audit's phones no word sits in the ${GUTTER.phone}px gutter and no label on the home map is cut. No page scrolls sideways; the home map hero is full-bleed with map text of ${fontSize.mapLabelMin}px or more, no two plates or markers overlapping, at most ${HERO_MAX_PLATES.wide} plates wide and ${HERO_MAX_PLATES.stacked} stacked, no smeared field, its first button above the fold at ${FOLD_SCREEN.width} x ${FOLD_SCREEN.height}, no seam where the map meets a plate's edge strip, and the content column at most ${CONTENT_MAX_WIDTH}px, at ${CHECK_WIDTHS.join(', ')}px. The phone menu opens and closes.`,
 );
