@@ -1,9 +1,9 @@
-import { placeMapLabels } from '@huntclub/design';
+import { placeMapLabels, plateClear, type Rect } from '@huntclub/design';
 import { polygonRings, ringsLabelPoint } from '@huntclub/shared';
 
 import type { PlanArea } from '../club/store';
 import { screenPoint, type CameraView } from './geo';
-import type { OpenStandOnMap } from './types';
+import type { HunterOnMap, OpenStandOnMap } from './types';
 
 /** Which side of its marker a shown stand's name goes. */
 export type LabelSide = 'left' | 'right';
@@ -24,6 +24,8 @@ export type MapLabels = {
   areas: readonly AreaLabel[];
   /** Stands close together (`standGroups`): a tap on one asks which (StandPickerSheet). */
   groups: ReadonlyMap<string, readonly string[]>;
+  /** The hunters whose plate shows: their marker is clear of the sheet. */
+  hunterPlates: ReadonlySet<string>;
 };
 
 type MapSize = { width: number; height: number };
@@ -37,7 +39,9 @@ export type LabelledArea = Pick<PlanArea, 'id' | 'name' | 'boundary'>;
  * but the one tapped, none that would overlap another label or stand), on the side `plateSide`
  * picks; then areas by `placeAreaLabels`, each moving off or hiding from any stand or stand name
  * it would cover, so a tap there lands on the stand. With them, the stands whose 48 px targets
- * overlap at this view, which share a picker (`standGroups`).
+ * overlap at this view, which share a picker (`standGroups`). With `covered` (what the sheet and
+ * its footer line take of the map, `sheetCovers`), every name and hunter's plate gives way to the
+ * sheet: none sits under it.
  */
 export function mapLabels(
   stands: readonly OpenStandOnMap[],
@@ -45,6 +49,8 @@ export function mapLabels(
   view: CameraView,
   size: MapSize,
   selected: string | null,
+  covered: readonly Rect[] = [],
+  hunters: readonly Pick<HunterOnMap, 'id' | 'position'>[] = [],
 ): MapLabels {
   const at = (p: { lat: number; lon: number }) => screenPoint(p, view, size);
   const areaPoints = areas.flatMap((area) => {
@@ -59,6 +65,7 @@ export function mapLabels(
     size.width,
     view.zoom,
     selected,
+    covered,
   );
   const sides = new Map<string, LabelSide>(
     [...placed.stands].map(([id, layout]) => [id, layout.side]),
@@ -69,5 +76,11 @@ export function mapLabels(
       ? [{ id, text: label.text, position, dy: label.rect.y + label.rect.height / 2 - y }]
       : [];
   });
-  return { stands: sides, areas: areaLabels, groups: placed.groups };
+  const hunterPlates = new Set(
+    hunters.flatMap((hunter) => {
+      const { x, y } = at(hunter.position);
+      return plateClear(x, y, covered) ? [hunter.id] : [];
+    }),
+  );
+  return { stands: sides, areas: areaLabels, groups: placed.groups, hunterPlates };
 }

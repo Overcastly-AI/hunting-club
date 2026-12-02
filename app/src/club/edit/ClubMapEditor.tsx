@@ -3,6 +3,7 @@ import {
   isShortWindow,
   mapChrome,
   openMapInsets,
+  sheetCovers,
   sheetLayout,
   type MapInsets,
   type SheetDetent,
@@ -344,8 +345,9 @@ export function ClubMapEditor({
   const editingId = edit?.kind === 'stand' ? edit.draft.id : undefined;
   const editingArea = edit?.kind === 'area' ? edit.areaId : undefined;
   const shownAreas = plan?.areas.filter((a) => a.id !== editingArea) ?? [];
-  // The areas' names where they fit (the shared rule, as on the Map tab), clear of the stands.
-  // At rest each opens its area; while editing they are names only.
+  // The areas' names where they fit (the shared rule, as on the Map tab), clear of the stands
+  // and never under the sheet (`sheetCovers`). At rest each opens its area; while editing they
+  // are names only.
   const labels =
     frame && plan
       ? mapLabels(
@@ -354,6 +356,7 @@ export function ClubMapEditor({
           frame.view,
           frame.size,
           null,
+          sheetCovers(sheet, sheetMap, { x: insets.left, y: mapTop }),
         ).areas
       : [];
   const areaName = (id: string) => plan?.areas.find((a) => a.id === id)?.name ?? '';

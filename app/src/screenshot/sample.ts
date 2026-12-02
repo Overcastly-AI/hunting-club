@@ -27,13 +27,11 @@ export const SCREENSHOT_ME: MyProfile = { displayName: 'Jake S.', initials: 'JS'
 const MY_NODE = 0x0a11ce01;
 
 const [west, south, east, north] = polygonBounds(SAMPLE_PROPERTY.boundary);
-/** The Map tab opens over the whole sample property. */
-export const SCREENSHOT_VIEW = {
-  center: [(west + east) / 2, (south + north) / 2] as [number, number],
-  zoom: 14.6,
-};
-/** Where the emulator's GPS puts this phone: the middle of the property. */
-export const SCREENSHOT_HERE = { lat: SCREENSHOT_VIEW.center[1], lon: SCREENSHOT_VIEW.center[0] };
+/**
+ * Where the emulator's GPS puts this phone: the middle of the property. (The Map tab opens on the
+ * property itself, fitted to the open map, as it does for every member.)
+ */
+export const SCREENSHOT_HERE = { lat: (south + north) / 2, lon: (west + east) / 2 };
 
 const { north: northArea, creek: creekArea } = SAMPLE_PROPERTY.areas;
 

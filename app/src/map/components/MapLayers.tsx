@@ -36,6 +36,11 @@ type Props = {
   standLabels?: ReadonlyMap<string, LabelSide>;
   /** A tap on a stand (the Map tab shows its name). */
   onStandPress?: (id: string) => void;
+  /**
+   * The Map tab: the hunters whose plate shows (`mapLabels`: their marker is in the open map);
+   * the rest are rings only. Unset elsewhere, where every hunter has a plate (unless `compact`).
+   */
+  hunterPlates?: ReadonlySet<string>;
 };
 
 /**
@@ -50,6 +55,7 @@ export function MapLayers({
   compact,
   standLabels,
   onStandPress,
+  hunterPlates,
 }: Props) {
   return (
     <>
@@ -80,7 +86,11 @@ export function MapLayers({
               lngLat={[hunter.position.lon, hunter.position.lat]}
               {...MARKER_ANCHOR}
             >
-              <HunterMarker hunter={hunter} now={now} compact={compact} />
+              <HunterMarker
+                hunter={hunter}
+                now={now}
+                compact={compact || (hunterPlates ? !hunterPlates.has(hunter.id) : false)}
+              />
             </Marker>
           ))
         : null}

@@ -7,7 +7,7 @@ import { fitText, fontSize, fontWeight, fontWidth, textWidth } from './type';
 
 /** The sheet's draggable zone at its top, px: one tap target tall. */
 const HANDLE_ZONE = sizes.minTapTarget;
-/** The app's action row under (or, on a short window, beside) the grabber zone, px. */
+/** The app's action row under the grabber zone, px. */
 const ACTION_ROW = 56;
 
 /**
@@ -16,11 +16,13 @@ const ACTION_ROW = 56;
  * about a quarter of the map. The web's is the grabber and one summary line (on a short window,
  * just the 48 px grabber zone with that line in it). The app's is the 48 px grabber zone (grabber
  * and status line) over a 56 px action row (Check In or Check Out, and the 56 by 56 Ask for a
- * Hand); on a short window the two sit side by side in one row. Every target stays 48 px or more.
+ * Hand), on a short window too: there the peek is the 360 px side sheet (`sheet.side`), already
+ * under a tenth of the map, and a 360 px row has no room for the status line beside both buttons
+ * (Check In's word wrapped letter by letter). Every target stays 48 px or more.
  */
 const SHEET_PEEK = {
   web: { tall: 64, short: HANDLE_ZONE },
-  app: { tall: HANDLE_ZONE + ACTION_ROW, short: Math.max(HANDLE_ZONE, ACTION_ROW) },
+  app: { tall: HANDLE_ZONE + ACTION_ROW, short: HANDLE_ZONE + ACTION_ROW },
 } as const;
 export type ChromeSurface = keyof typeof SHEET_PEEK;
 
@@ -55,10 +57,7 @@ export const mapChrome = {
     handleZone: HANDLE_ZONE,
     /** The peek's height on each surface and window, px (`sheetPeek` picks one). Never hides. */
     peekBySurface: SHEET_PEEK,
-    /**
-     * The app's action row under the grabber zone (beside it on a short window): Check In or
-     * Check Out, and Ask for a Hand.
-     */
+    /** The app's action row under the grabber zone: Check In or Check Out, and Ask for a Hand. */
     actionRow: ACTION_ROW,
     detents: {
       /** px: the web's peek on most windows (`sheetPeek('web')`). */
@@ -278,12 +277,15 @@ export interface LabelCandidate {
 /**
  * Which markers show their label: none below `labels.minZoom` but the `selected` one; above it,
  * each in turn (the selected one first) unless its label would overlap a label already shown or
- * another marker. The rest are icons only, and show their name on a tap.
+ * another marker. None shows over `covered` (what the sheet takes of the map: `sheetCovers`),
+ * the selected one neither: a name never sits under the sheet. The rest are icons only, and
+ * show their name on a tap.
  */
 export function visibleLabels(
   candidates: readonly LabelCandidate[],
   zoom: number,
   selected?: string | null,
+  covered: readonly Rect[] = [],
 ): Set<string> {
   const shown = new Set<string>();
   const ordered = [...candidates].sort(
@@ -293,6 +295,7 @@ export function visibleLabels(
   for (const c of ordered) {
     const chosen = c.id === selected;
     if (!chosen && zoom < mapChrome.labels.minZoom) continue;
+    if (covered.some((r) => rectsOverlap(r, c.label))) continue;
     const blocked =
       placed.some((r) => rectsOverlap(r, c.label)) ||
       candidates.some((o) => o.id !== c.id && rectsOverlap(o.marker, c.label));
@@ -359,17 +362,39 @@ export interface StandLabelLayout {
   offset: number;
 }
 
-/** Where a stand's label goes beside a marker at `markerX` on a map `mapWidth` px wide. */
+/** A stand label's x from its marker's centre on `side`: its near edge `LABEL_FROM_CENTRE` away. */
+const labelOffset = (side: 'right' | 'left', width: number) =>
+  side === 'right' ? LABEL_FROM_CENTRE : -(LABEL_FROM_CENTRE + width);
+
+/** The rect of a stand's label laid out by `layout` beside a marker at (`x`, `y`). */
+const labelRect = (layout: StandLabelLayout, x: number, y: number): Rect => ({
+  x: x + layout.offset,
+  y: y - LABEL_HEIGHT / 2,
+  width: layout.width,
+  height: LABEL_HEIGHT,
+});
+
+/**
+ * Where a stand's label goes beside a marker at `markerX` (and `markerY`) on a map `mapWidth` px
+ * wide: right of the stand, or left of it where the right would run off the map; and where that
+ * side lies over `covered` (the sheet, `sheetCovers`) and the other does not, the other.
+ */
 export function standLabelLayout(
   name: string,
   markerX: number,
   mapWidth: number,
+  markerY = 0,
+  covered: readonly Rect[] = [],
 ): StandLabelLayout {
   const { text, width } = mapLabelText(name);
-  // Right of the stand, or left of it where the right would run off the map.
   const side = plateSide(markerX, LABEL_FROM_CENTRE, width, mapWidth);
-  const offset = side === 'right' ? LABEL_FROM_CENTRE : -(LABEL_FROM_CENTRE + width);
-  return { text, width, side, offset };
+  const layout: StandLabelLayout = { text, width, side, offset: labelOffset(side, width) };
+  const under = (l: StandLabelLayout) =>
+    covered.some((r) => rectsOverlap(r, labelRect(l, markerX, markerY)));
+  if (!under(layout)) return layout;
+  const other = side === 'right' ? 'left' : 'right';
+  const flipped: StandLabelLayout = { text, width, side: other, offset: labelOffset(other, width) };
+  return under(flipped) ? layout : flipped;
 }
 
 /** A stand marker's tap target at (`x`, `y`) on the map: `sizes.minTapTarget` square, centred. */
@@ -428,13 +453,10 @@ export function standLabelCandidate(
   x: number,
   y: number,
   mapWidth: number,
+  covered: readonly Rect[] = [],
 ): LabelCandidate {
-  const { width, offset } = standLabelLayout(stand.name, x, mapWidth);
-  return {
-    id: stand.id,
-    marker: standTarget(x, y),
-    label: { x: x + offset, y: y - LABEL_HEIGHT / 2, width, height: LABEL_HEIGHT },
-  };
+  const layout = standLabelLayout(stand.name, x, mapWidth, y, covered);
+  return { id: stand.id, marker: standTarget(x, y), label: labelRect(layout, x, y) };
 }
 
 /** An area's name: its text as drawn and its rect, centred `area.drop` px below (`x`, `y`). */
@@ -511,11 +533,43 @@ export interface PlacedMapLabels {
 }
 
 /**
+ * What the sheet takes of a `map`-sized map at its `layout` (`sheetLayout`), px from the map's
+ * top left plus `origin` (where the map starts on screen): the sheet itself and the footer line's
+ * row, above a bottom sheet or beside a side one, as `openMapInsets` keeps them clear for the fit.
+ * The map's names give way to it (`placeMapLabels`), so none sits under the sheet; above a side
+ * sheet's peek the map is open, and names show there.
+ */
+export function sheetCovers(
+  layout: SheetLayout,
+  map: { width: number; height: number },
+  origin: { x: number; y: number } = { x: 0, y: 0 },
+): Rect[] {
+  const row = mapChrome.footer.height + mapChrome.inset;
+  const { lift, shift } = layout.footer;
+  const at = (r: Rect): Rect => ({ ...r, x: r.x + origin.x, y: r.y + origin.y });
+  return [
+    layout.rect,
+    { x: shift, y: map.height - lift - row, width: map.width - shift, height: row },
+  ].map(at);
+}
+
+/**
+ * Whether a marker at (`x`, `y`) shows its plate: its 48 px target is clear of `covered`
+ * (`sheetCovers`), so no plate is drawn out from under the sheet (a hunter's plate;
+ * `placeMapLabels` places the stands' and areas' names).
+ */
+export const plateClear = (x: number, y: number, covered: readonly Rect[]) =>
+  !covered.some((r) => rectsOverlap(r, standTarget(x, y)));
+
+/**
  * Which names a map `mapWidth` px wide at `zoom` shows, and where (docs/DESIGN.md "Map chrome"
  * 8), the one rule for the app and the web: stands by `visibleLabels`, on the side
  * `standLabelLayout` picks; then each area's name (`areaLabelBox`, at the point given for it)
  * by `placeAreaLabels`, giving way to every stand's 48 px target and every shown stand name, so
- * a tap on a stand never lands on an area's name. Ids missing from a map show no name. With them,
+ * a tap on a stand never lands on an area's name. With `covered` (what the sheet and its footer
+ * line take of the map, `sheetCovers`), the names give way to the sheet: a stand's name
+ * goes on the side clear of it, else it hides, and an area's name moves or hides (`giveWay`)
+ * rather than sit under the sheet. Ids missing from a map show no name. With them,
  * at every zoom, the stands whose targets overlap (`standGroups`).
  */
 export function placeMapLabels(
@@ -524,16 +578,17 @@ export function placeMapLabels(
   mapWidth: number,
   zoom: number,
   selected?: string | null,
+  covered: readonly Rect[] = [],
 ): PlacedMapLabels {
-  const candidates = stands.map((s) => standLabelCandidate(s, s.x, s.y, mapWidth));
-  const shown = visibleLabels(candidates, zoom, selected);
+  const candidates = stands.map((s) => standLabelCandidate(s, s.x, s.y, mapWidth, covered));
+  const shown = visibleLabels(candidates, zoom, selected, covered);
   const standLabels = new Map<string, StandLabelLayout>();
-  const obstacles: Rect[] = [];
+  const obstacles: Rect[] = [...covered];
   candidates.forEach((candidate, i) => {
     obstacles.push(candidate.marker);
     if (!shown.has(candidate.id)) return;
     const stand = stands[i]!;
-    standLabels.set(stand.id, standLabelLayout(stand.name, stand.x, mapWidth));
+    standLabels.set(stand.id, standLabelLayout(stand.name, stand.x, mapWidth, stand.y, covered));
     obstacles.push(candidate.label);
   });
   const boxes = areas.map((a) => ({ id: a.id, ...areaLabelBox(a.name, a.x, a.y) }));

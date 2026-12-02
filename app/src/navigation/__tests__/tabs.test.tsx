@@ -1,17 +1,20 @@
 import { fireEvent, screen } from '@testing-library/react-native';
 import { renderRouter } from 'expo-router/testing-library';
-import { Text } from 'react-native';
+import { Dimensions, StyleSheet, Text } from 'react-native';
 
-import { darkTheme } from '@huntclub/design';
+import { darkTheme, MOBILE_TAB_BAR_HEIGHT } from '@huntclub/design';
 import TabLayout from '../../app/(tabs)/_layout';
 import { sizes } from '../../theme';
-import { TAB_ICON_SIZE, tabBarHeight } from '../tabBarLayout';
+import { TAB_ICON_SIZE, TAB_LABEL_BESIDE_GAP, tabBarHeight } from '../tabBarLayout';
 import { TABS } from '../tabs';
 
 // The tab layout's own data and radio layers are not what this test is about.
 jest.mock('../../onboarding/useOnboarded', () => ({ useOnboarded: () => true }));
 jest.mock('../../safety/SafetyLayer', () => ({ SafetyLayer: () => null }));
 jest.mock('../../chat/ChatConnector', () => ({ ChatConnector: () => null }));
+// Whether the window is short (a phone on its side); `isShortWindow` is tested in @huntclub/design.
+let mockShortWindow = false;
+jest.mock('../../map/useShortWindow', () => ({ useShortWindow: () => mockShortWindow }));
 
 async function renderTabs() {
   const screens = Object.fromEntries(
@@ -35,6 +38,41 @@ describe('bottom tab bar', () => {
       ['chat', 'Chat', 'MessageSquare'],
       ['party', 'Club', 'Users'],
     ]);
+  });
+
+  // These render on the Map tab: they run before the test that moves to Chat (the router keeps
+  // its place across renders).
+  it('on a short window (a phone on its side) is one tap target tall, each word beside its icon', async () => {
+    mockShortWindow = true;
+    try {
+      await renderTabs();
+      for (const { title } of TABS) {
+        const [word] = await screen.findAllByText(title, { includeHiddenElements: true });
+        expect(word!.props.numberOfLines).toBe(1);
+        expect(StyleSheet.flatten(word!.props.style).marginStart).toBe(TAB_LABEL_BESIDE_GAP);
+      }
+      // The bar: the web's short height (48 px), grown only for this test's enlarged text, and
+      // shorter than the bar upright.
+      const { fontScale } = Dimensions.get('window');
+      const height = tabBarHeight({ fontScale, bottomInset: 0, short: true });
+      expect(height).toBeLessThan(tabBarHeight({ fontScale, bottomInset: 0 }));
+      expect(tabBarHeight({ fontScale: 1, bottomInset: 0, short: true })).toBe(
+        MOBILE_TAB_BAR_HEIGHT.short,
+      );
+      const bars = screen.container.queryAll(
+        (n) => typeof n.type === 'string' && StyleSheet.flatten(n.props.style)?.height === height,
+      );
+      expect(bars.length).toBeGreaterThan(0);
+    } finally {
+      mockShortWindow = false;
+    }
+  });
+
+  it('upright, puts each word under its icon on up to two lines', async () => {
+    await renderTabs();
+    const [word] = await screen.findAllByText('Map', { includeHiddenElements: true });
+    expect(word!.props.numberOfLines).toBe(2);
+    expect(StyleSheet.flatten(word!.props.style).marginStart).toBeUndefined();
   });
 
   it('shows an icon above every word label, the selected one in the accent colour', async () => {

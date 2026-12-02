@@ -4,6 +4,7 @@ import {
   BUTTON_HEIGHT,
   breakpoints,
   COMPACT_MEDIA,
+  MOBILE_TAB_BAR_HEIGHT,
   SAFE_AREA,
   SHORT_MEDIA,
   space,
@@ -12,7 +13,7 @@ import {
   themeVar,
   type TextStyleName,
 } from '@huntclub/design';
-import { MOBILE_TAB_BAR_HEIGHT, SHELL } from '../sizes';
+import { SHELL } from '../sizes';
 
 /** Phones (below the tablet breakpoint): the same query as the compact type sizes. */
 export const PHONE = `@media ${COMPACT_MEDIA}`;

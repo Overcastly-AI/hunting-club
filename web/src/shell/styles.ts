@@ -3,8 +3,8 @@
 // 640 px, and below that a top bar and a docked tab bar. The selected item is raised with the
 // orange edge (orange's "selected item" job); everything else is ink and quiet. Theme colours
 // and tokens only; every target is 48 px or more.
-import { SAFE_AREA } from '@huntclub/design';
-import { MOBILE_TAB_BAR_HEIGHT, SHELL } from '../components/ui/sizes';
+import { MOBILE_TAB_BAR_HEIGHT, SAFE_AREA } from '@huntclub/design';
+import { SHELL } from '../components/ui/sizes';
 import {
   color,
   focusRing,

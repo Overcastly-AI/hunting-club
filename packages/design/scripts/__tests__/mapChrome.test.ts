@@ -20,8 +20,10 @@ import {
   placeAreaLabels,
   placeMapLabels,
   PLATE_EDGE_ROOM,
+  plateClear,
   plateSide,
   rectsOverlap,
+  sheetCovers,
   sheetDetentHeights,
   sheetLayout,
   sheetPeek,
@@ -35,7 +37,13 @@ import {
   type Rect,
 } from '../../src/mapChrome';
 import { PHONE_VIEWPORTS } from '../../src/phones';
-import { breakpoints, isShortWindow, SHORT_WINDOW, sizes } from '../../src/sizes';
+import {
+  breakpoints,
+  isShortWindow,
+  MOBILE_TAB_BAR_HEIGHT,
+  SHORT_WINDOW,
+  sizes,
+} from '../../src/sizes';
 
 const viewport: Rect = { x: 0, y: 0, width: 100, height: 100 };
 const rect = (x: number, y: number, width: number, height: number): Rect => ({
@@ -369,6 +377,80 @@ describe('area labels give way to stands', () => {
   });
 });
 
+describe('names give way to the sheet (sheetCovers)', () => {
+  const deep = mapChrome.labels.minZoom;
+  const { side } = mapChrome.sheet;
+  // An iPhone 15 on its side, the app's Map tab: 851 by 345, the side sheet at its peek.
+  const map = { width: 851, height: 345 };
+  const peek = sheetPeek('app', true);
+  const covered = sheetCovers(sheetLayout(map, 'peek', 'app', true), map);
+  const footerRow = mapChrome.footer.height + mapChrome.inset;
+
+  it("is the sheet and the footer line's row, as openMapInsets keeps them clear", () => {
+    expect(covered).toEqual([
+      { x: 0, y: map.height - peek, width: side.width, height: peek },
+      {
+        x: side.width,
+        y: map.height - footerRow,
+        width: map.width - side.width,
+        height: footerRow,
+      },
+    ]);
+    // Upright, over a bottom sheet: the sheet and the footer line's row above it.
+    const upright = { width: 390, height: 701 };
+    const bottom = sheetCovers(sheetLayout(upright, 'peek', 'app'), upright, { x: 0, y: 47 });
+    expect(bottom).toEqual([
+      { x: 0, y: 47 + 701 - sheetPeek('app'), width: 390, height: sheetPeek('app') },
+      { x: 0, y: 47 + 701 - sheetPeek('app') - footerRow, width: 390, height: footerRow },
+    ]);
+  });
+
+  it("hides a stand's name that would sit on the sheet, the selected one too", () => {
+    // Creek Stand under the sheet's edge: its name, either side, is on the sheet.
+    const creek = { id: 'creek', name: 'Creek Stand', x: side.width - 30, y: map.height - 40 };
+    expect(placeMapLabels([creek], [], map.width, deep).stands.has('creek')).toBe(true);
+    expect(placeMapLabels([creek], [], map.width, deep, null, covered).stands.size).toBe(0);
+    expect(placeMapLabels([creek], [], map.width, deep, 'creek', covered).stands.size).toBe(0);
+    // Its target still joins a picker with a stand close to it.
+    const near = { ...creek, id: 'near', x: creek.x + 10 };
+    expect(placeMapLabels([creek, near], [], map.width, deep, null, covered).groups.size).toBe(2);
+    // Above the peek the map is open beside nothing: the name shows there.
+    const above = { ...creek, id: 'above', y: 100 };
+    expect(placeMapLabels([above], [], map.width, deep, null, covered).stands.has('above')).toBe(
+      true,
+    );
+  });
+
+  it('puts a name on the side clear of the sheet', () => {
+    // Just right of the sheet, where the right would run off a narrow map: right, clear of it.
+    const narrow = { width: side.width + 120, height: 345 };
+    const besideSheet = sheetCovers(sheetLayout(narrow, 'full', 'app', true), narrow);
+    const east = { id: 'east', name: 'Big Oak Ladder', x: side.width + 40, y: 200 };
+    expect(standLabelLayout(east.name, east.x, narrow.width).side).toBe('left');
+    expect(standLabelLayout(east.name, east.x, narrow.width, east.y, besideSheet).side).toBe(
+      'right',
+    );
+    const label = standLabelCandidate(east, east.x, east.y, narrow.width, besideSheet).label;
+    expect(besideSheet.some((r) => rectsOverlap(r, label))).toBe(false);
+  });
+
+  it("moves an area's name up off the footer line's row, or hides it on the sheet", () => {
+    const low = { id: 'low', name: 'Bottom Field', x: 600, y: map.height - footerRow - 30 };
+    // Its name in the middle of the peek: no move within one tap target clears it.
+    const under = { id: 'under', name: 'North 40', x: 150, y: map.height - peek / 2 - 20 };
+    const { areas } = placeMapLabels([], [low, under], map.width, deep, null, covered);
+    expect(areas.has('under')).toBe(false);
+    expect(covered.some((r) => rectsOverlap(r, areas.get('low')!.rect))).toBe(false);
+  });
+
+  it("keeps a hunter's plate only while the hunter's marker is clear of the sheet", () => {
+    expect(plateClear(side.width + 30, 200, covered)).toBe(true);
+    expect(plateClear(side.width - 30, map.height - 40, covered)).toBe(false);
+    expect(plateClear(600, map.height - 10, covered)).toBe(false);
+    expect(plateClear(600, map.height - 10, [])).toBe(true);
+  });
+});
+
 describe('stands close together share a picker', () => {
   const hit = sizes.minTapTarget;
   const at = (id: string, x: number, y: number) => ({ id, name: id, x, y });
@@ -449,13 +531,17 @@ describe('the sheet', () => {
     });
   });
 
-  it('takes a shorter peek on a short window, never under the 48 px handle zone', () => {
-    const { handleZone, actionRow } = mapChrome.sheet;
-    // The web: just the grabber zone with its one line. The app: the zone beside the action row.
+  it('on a short window: the web takes a shorter peek, the app its status over the action row', () => {
+    const { handleZone, actionRow, side } = mapChrome.sheet;
+    // The web: just the grabber zone with its one line.
     expect(sheetPeek('web', true)).toBe(handleZone);
-    expect(sheetPeek('app', true)).toBe(Math.max(handleZone, actionRow));
+    expect(sheetPeek('web', true)).toBeLessThan(sheetPeek('web'));
+    // The app: the status line over Check In and Ask for a Hand, as upright. Beside them in one
+    // 360 px row, Check In's word wrapped letter by letter ("Ch / eck / In").
+    expect(sheetPeek('app', true)).toBe(handleZone + actionRow);
+    // Still under a tenth of an iPhone 15 on its side's map (851 by 345 above a 48 px tab bar).
+    expect((side.width * sheetPeek('app', true)) / (851 * 345)).toBeLessThan(0.15);
     for (const surface of ['web', 'app'] as const) {
-      expect(sheetPeek(surface, true)).toBeLessThan(sheetPeek(surface));
       expect(sheetPeek(surface, true)).toBeGreaterThanOrEqual(sizes.minTapTarget);
       // Half is three quarters of the map, full the whole of it, beside the open map.
       expect(sheetDetentHeights(289, surface, true)).toEqual({
@@ -535,7 +621,7 @@ describe('the sheet on a short window: a side sheet', () => {
     expect(coveredFraction({ x: 0, y: 0, ...map }, [peek.rect])).toBeLessThan(0.1);
     // The full-width peek it replaces took a fifth.
     expect(48 / map.height).toBeGreaterThan(0.2);
-    // The app's peek (Check In and Ask for a Hand beside the status) too.
+    // The app's peek (the status over Check In and Ask for a Hand) too.
     const app = sheetLayout({ width: 734, height: 314 }, 'peek', 'app', true);
     expect(app.rect.width).toBe(side.width);
     expect(app.rect.height).toBe(sheetPeek('app', true));
@@ -609,6 +695,11 @@ describe('a short window', () => {
       `(max-width: ${SHORT_WINDOW.maxWidth}px) and (max-height: ${SHORT_WINDOW.maxHeight}px)`,
     );
     expect(SHORT_MEDIA).toBe('(max-width: 1023px) and (max-height: 479px)');
+  });
+
+  it('takes the one tap target tall tab bar, on the app and the web alike', () => {
+    expect(MOBILE_TAB_BAR_HEIGHT.short).toBe(sizes.minTapTarget);
+    expect(MOBILE_TAB_BAR_HEIGHT.short).toBeLessThan(MOBILE_TAB_BAR_HEIGHT.tall);
   });
 });
 
