@@ -2,7 +2,7 @@ import {
   chromePinned,
   isShortWindow,
   mapChrome,
-  sheetPeek,
+  sheetLayout,
   type SheetDetent,
 } from '@huntclub/design';
 import {
@@ -183,8 +183,13 @@ export function MapScreen({
 
   const mapTop = insets.top;
   const mapHeight = Math.max(0, size.height - mapTop);
-  // A short window (a phone on its side) takes the short peek, as the sheet does.
-  const peekHeight = sheetPeek('app', isShortWindow(window.width, window.height));
+  // Where the sheet sits (sheetLayout), as the sheet itself does: along the bottom, or on a short
+  // window (a phone on its side) the side sheet, docked bottom left inside the safe area.
+  const short = isShortWindow(window.width, window.height);
+  const sheetMap = { width: size.width - insets.left - insets.right, height: mapHeight };
+  const sheet = sheetLayout(sheetMap, detent, 'app', short);
+  // The footer line sits above the peek, or beside a side sheet on the map's bottom.
+  const footerAt = sheetLayout(sheetMap, 'peek', 'app', short).footer;
   // Names on the map: stands beside their markers, areas clear of every stand (shared rules).
   const labels = useMemo(
     () =>
@@ -272,8 +277,8 @@ export function MapScreen({
   };
   const hasAreas = !!clubAreas?.some((a) => a.boundary);
 
-  // At full the sheet covers the map with its own header: the pill, stack and footer hide.
-  const sheetFull = detent === 'full';
+  // At full a bottom sheet covers the map with its own header: the pill, stack and footer hide.
+  const sheetFull = sheet.covers;
   const hidden = chrome.hidden || sheetFull;
   // The faded or hidden pieces take no taps and are hidden from screen readers.
   const fade = {
@@ -286,6 +291,8 @@ export function MapScreen({
   const sheetCommon = {
     mapTop,
     mapHeight,
+    mapLeft: insets.left,
+    mapWidth: sheetMap.width,
     title: groupLabel,
     detent,
     onDetent: setDetent,
@@ -335,14 +342,10 @@ export function MapScreen({
           styles.pill,
           {
             top: mapTop + mapChrome.inset,
-            left: insets.left + mapChrome.inset,
+            // Beside a side sheet that reaches it.
+            left: insets.left + mapChrome.inset + sheet.pillShift,
             // Room to the stack's left: the pill and its card never run under it.
-            width:
-              size.width -
-              insets.left -
-              insets.right -
-              3 * mapChrome.inset -
-              mapChrome.stack.button,
+            width: sheetMap.width - 3 * mapChrome.inset - mapChrome.stack.button - sheet.pillShift,
           },
           fade.style,
         ]}
@@ -390,9 +393,9 @@ export function MapScreen({
         style={[
           styles.footer,
           {
-            left: insets.left + mapChrome.inset,
+            left: insets.left + mapChrome.inset + footerAt.shift,
             right: insets.right + mapChrome.inset,
-            bottom: peekHeight + FOOTER_ABOVE_PEEK,
+            bottom: footerAt.lift + FOOTER_ABOVE_PEEK,
           },
           fade.style,
         ]}

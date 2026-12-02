@@ -84,6 +84,7 @@ export function mapChromeVariables(): Record<string, string> {
     '--map-chrome-sheet-peek': px(sheetPeek('web')),
     '--map-chrome-sheet-half': `${sheet.detents.half * 100}%`,
     '--map-chrome-sheet-full': `${sheet.detents.full * 100}%`,
+    '--map-chrome-sheet-side-width': px(sheet.side.width),
     // The tallest any phone sheet gets (dialogs, menus), as a share of the window.
     '--map-chrome-sheet-max': `${sheet.detents.full * 100}dvh`,
     '--map-chrome-footer-height': px(footer.height),
@@ -108,8 +109,9 @@ export function rootVariablesCss(): string {
   return [
     `:root { ${declarations(tokenVariables())} color-scheme: dark; }`,
     `@media (prefers-reduced-motion: reduce) { :root { --motion-fast: 0ms; --motion-base: 0ms; --map-chrome-fade: 0ms; } }`,
-    // A phone on its side: the shorter peek (mapChrome.sheet.peekBySurface).
-    `@media ${SHORT_MEDIA} { :root { --map-chrome-sheet-peek: ${sheetPeek('web', true)}px; } }`,
+    // A phone on its side: the shorter peek (mapChrome.sheet.peekBySurface), and the side
+    // sheet's full, the map's whole height (mapChrome.sheet.side).
+    `@media ${SHORT_MEDIA} { :root { --map-chrome-sheet-peek: ${sheetPeek('web', true)}px; --map-chrome-sheet-full: ${mapChrome.sheet.side.full * 100}%; } }`,
   ].join('\n');
 }
 
