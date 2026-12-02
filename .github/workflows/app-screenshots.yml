@@ -5,12 +5,22 @@ name: App screenshots
 # Chat and Check In, at 390 dp (390x844) in the dark and daylight themes, uploaded as an artifact
 # with captions.txt (each shot's caption; a map shot's includes its chrome coverage, measured on
 # the real layout). The list is app/src/screenshot/shots.ts.
-# Manual only (Actions > App screenshots > Run workflow), so it spends free minutes only when
-# someone runs it: about 23 minutes on a cold cache, 12 once the Gradle and AVD caches are warm.
+# Runs on each push to main that changes the app, packages/design, packages/shared or this file,
+# so fresh screenshots are there without a manual start; it can still be run by hand (Actions >
+# App screenshots > Run workflow). No pull_request trigger. The repo is public, so standard-runner
+# minutes are free: about 23 minutes on a cold cache, 12 once the Gradle and AVD caches are warm.
+# A newer push to the same ref cancels a run still in progress (concurrency below).
 # The app runs in its dev-only screenshot mode (app/src/screenshot): sample club, stand-in radio,
 # fixed clock, no account. Production builds have no screenshot mode.
 
 on:
+  push:
+    branches: [main]
+    paths:
+      - 'app/**'
+      - 'packages/design/**'
+      - 'packages/shared/**'
+      - '.github/workflows/app-screenshots.yml'
   workflow_dispatch:
 
 permissions:

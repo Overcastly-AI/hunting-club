@@ -6,7 +6,7 @@ import {
   type Member,
   type MemberRole,
 } from '@huntclub/shared';
-import { Link2, Plus, QrCode as QrCodeIcon, Search, UserPlus } from 'lucide-react';
+import { Link2, Plus, Search, UserPlus } from 'lucide-react';
 import { useRef, useState } from 'react';
 import type { ClubApi } from '../api/types';
 import { Loadable } from '../components/Loadable';
@@ -70,6 +70,9 @@ function otherMembers(list: readonly Member[], me: string | undefined): number {
 /** The roster's invite section, which the header's "Invite members" leads to. */
 export const INVITE_TITLE = 'Invite hunters';
 
+/** The button that makes the invite: the roster's one primary invite action. */
+export const CREATE_INVITE = 'Create invite link';
+
 /** Members, their roles and radios, and beside them the club's invite QR code and link. */
 export function Roster(props: { api: ClubApi }) {
   const members = useAsync(() => props.api.listMembers(), [props.api], { keepLastOn: isOffline });
@@ -79,8 +82,8 @@ export function Roster(props: { api: ClubApi }) {
   const inviteHeading = useRef<HTMLHeadingElement>(null);
   const ready = members.status === 'ready';
   const me = useSignedInUser()?.userId;
-  // While nobody else has joined, the empty state's "Invite hunters" and the invite section are
-  // the one path to inviting, so the header does not offer a second button for the same thing.
+  // While nobody else has joined, the invite section is the one path to inviting (the empty
+  // state points to it in words), so the header does not offer a button for the same thing.
   const alone = ready && otherMembers(members.value, me) === 0;
   const makeInvite = () => {
     setInvite({ kind: 'busy' });
@@ -98,7 +101,8 @@ export function Roster(props: { api: ClubApi }) {
       // Invites need a club: only offered once the roster has loaded (and not twice when empty).
       actions={
         ready && !alone ? (
-          <Button variant="primary" icon={Plus} onClick={goToInvite}>
+          // Secondary: "Create invite link" is the page's one primary invite action.
+          <Button icon={Plus} onClick={goToInvite}>
             Invite members
           </Button>
         ) : null
@@ -108,7 +112,7 @@ export function Roster(props: { api: ClubApi }) {
         {(list) => (
           <div className="roster">
             <div className="roster__members">
-              <Members list={list} onInvite={goToInvite} />
+              <Members list={list} />
             </div>
             <section className="roster__invite" aria-labelledby="invite-title">
               <h2 id="invite-title" className="section-title" tabIndex={-1} ref={inviteHeading}>
@@ -123,13 +127,16 @@ export function Roster(props: { api: ClubApi }) {
   );
 }
 
-/** Said under the table while the admin is the only member. */
+/**
+ * Said under the table while the admin is the only member. It points to the invite section in
+ * words, with no button of its own: "Create invite link" is the one invite action.
+ */
 export const NO_OTHER_MEMBERS = {
   title: 'No other members yet',
-  line: "Invite your hunters with the club's QR code. They scan it with their phone camera.",
+  line: `Use ${CREATE_INVITE} under ${INVITE_TITLE} to make the club's QR code. Hunters scan it with their phone camera.`,
 } as const;
 
-function Members(props: { list: readonly Member[]; onInvite: () => void }) {
+function Members(props: { list: readonly Member[] }) {
   const me = useSignedInUser()?.userId;
   const [query, setQuery] = useState('');
   const [filter, setFilter] = useState<Filter>('all');
@@ -208,16 +215,7 @@ function Members(props: { list: readonly Member[]; onInvite: () => void }) {
         }
       />
       {otherMembers(props.list, me) === 0 ? (
-        <EmptyState
-          icon={UserPlus}
-          title={NO_OTHER_MEMBERS.title}
-          titleAs="h2"
-          action={
-            <Button icon={QrCodeIcon} onClick={props.onInvite}>
-              {INVITE_TITLE}
-            </Button>
-          }
-        >
+        <EmptyState icon={UserPlus} title={NO_OTHER_MEMBERS.title} titleAs="h2">
           {NO_OTHER_MEMBERS.line}
         </EmptyState>
       ) : null}
@@ -258,9 +256,6 @@ async function createInviteLink(api: ClubApi): Promise<InviteState> {
     };
   }
 }
-
-/** The button that makes the invite: the only thing that writes one. */
-export const CREATE_INVITE = 'Create invite link';
 
 /** The copy button's word: what it copies. */
 export const COPY_INVITE = 'Copy invite link';

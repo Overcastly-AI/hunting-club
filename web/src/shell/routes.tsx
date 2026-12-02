@@ -1,13 +1,7 @@
-import {
-  ClipboardList,
-  CreditCard,
-  Download,
-  Map as MapIcon,
-  Users,
-  type LucideIcon,
-} from 'lucide-react';
+import { ClipboardList, CreditCard, Map as MapIcon, Users, type LucideIcon } from 'lucide-react';
 import { lazy, type ReactNode } from 'react';
 import type { ClubApi } from '../api/types';
+import { MAP_PACK_ICON } from '../components/pageIcons';
 import { standIcon } from '../components/standIcons';
 
 // Each admin page loads on first visit (the roster also pulls in the mesh codec and QR encoder).
@@ -65,7 +59,7 @@ export const PAGES = [
   {
     path: 'maps',
     label: 'Map packs',
-    icon: Download,
+    icon: MAP_PACK_ICON,
     inMore: true,
     render: (api: ClubApi) => <MapPacks api={api} />,
   },
