@@ -22,6 +22,8 @@ export type MapLabels = {
   stands: ReadonlyMap<string, LabelSide>;
   /** The areas whose name shows, clear of every stand. */
   areas: readonly AreaLabel[];
+  /** Stands close together (`standGroups`): a tap on one asks which (StandPickerSheet). */
+  groups: ReadonlyMap<string, readonly string[]>;
 };
 
 type MapSize = { width: number; height: number };
@@ -31,7 +33,8 @@ type MapSize = { width: number; height: number };
  * the same shared rule as the web (`placeMapLabels`): stands by `visibleLabels` (none below `labels.minZoom`
  * but the one tapped, none that would overlap another label or stand), on the side `plateSide`
  * picks; then areas by `placeAreaLabels`, each moving off or hiding from any stand or stand name
- * it would cover, so a tap there lands on the stand.
+ * it would cover, so a tap there lands on the stand. With them, the stands whose 48 px targets
+ * overlap at this view, which share a picker (`standGroups`).
  */
 export function mapLabels(
   stands: readonly OpenStandOnMap[],
@@ -63,5 +66,5 @@ export function mapLabels(
       ? [{ id, text: label.text, position, dy: label.rect.y + label.rect.height / 2 - y }]
       : [];
   });
-  return { stands: sides, areas: areaLabels };
+  return { stands: sides, areas: areaLabels, groups: placed.groups };
 }

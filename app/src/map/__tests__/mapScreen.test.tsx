@@ -10,6 +10,7 @@ import {
   formatCoverage,
   mapChrome,
   SHEET_TOGGLE,
+  STAND_PICKER,
   measureCoverage,
   textWidth,
   type CoverageReport,
@@ -466,10 +467,28 @@ describe('stand labels', () => {
   const labelled = () => screen.queryAllByText(/Ridge Stand|Big Oak Ladder/);
 
   it('are icons only below the zoom threshold, and a tap shows the name', async () => {
-    await showMap({ stands: STANDS });
+    await showMap({ stands: [openStandFixture] });
     expect(labelled()).toHaveLength(0);
-    await fireEvent.press(screen.getByRole('button', { name: /^Big Oak Ladder, ladder stand/ }));
-    expect(screen.getAllByText('Big Oak Ladder')).toHaveLength(1);
+    await fireEvent.press(screen.getByRole('button', { name: /^Ridge Stand, ladder stand/ }));
+    expect(screen.queryByText(STAND_PICKER.title)).toBeNull();
+    expect(screen.getAllByText('Ridge Stand')).toHaveLength(1);
+  });
+
+  it('ask which stand where their 48 px targets overlap, a 48 px row each (standGroups)', async () => {
+    // A few metres apart: at the map's opening zoom one target covers the other.
+    await showMap({ stands: STANDS });
+    await fireEvent.press(screen.getByRole('button', { name: /^Ridge Stand, ladder stand/ }));
+    expect(screen.queryByTestId('stand-label')).toBeNull();
+    expect(screen.getByText(STAND_PICKER.title)).toBeTruthy();
+    const rows = screen.getAllByTestId('stand-picker-row');
+    expect(rows.map((row) => row.props.accessibilityLabel)).toEqual([
+      expect.stringMatching(/^Ridge Stand,/),
+      expect.stringMatching(/^Big Oak Ladder,/),
+    ]);
+    for (const row of rows) expect(flat(row).minHeight).toBeGreaterThanOrEqual(sizes.minTapTarget);
+    await fireEvent.press(rows[1]!);
+    expect(screen.queryByText(STAND_PICKER.title)).toBeNull();
+    expect(screen.getByTestId('stand-label')).toHaveTextContent(/^(Big Oak Ladder)+$/);
   });
 
   it('show from zoom 15, one line within the 140 px cap, dropping one that would overlap', async () => {

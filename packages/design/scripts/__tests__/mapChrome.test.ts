@@ -21,7 +21,9 @@ import {
   rectsOverlap,
   sheetDetentHeights,
   snapDetent,
+  standGroups,
   standLabelCandidate,
+  standTarget,
   standLabelLayout,
   visibleLabels,
   type Rect,
@@ -338,6 +340,65 @@ describe('area labels give way to stands', () => {
     expect(n40.text).toBe('North 40');
     expect(rectsOverlap(n40.rect, marker) || rectsOverlap(n40.rect, label)).toBe(false);
     expect(n40.rect.y).not.toBe(areaLabelBox(north.name, north.x, north.y).rect.y);
+  });
+});
+
+describe('stands close together share a picker', () => {
+  const hit = sizes.minTapTarget;
+  const at = (id: string, x: number, y: number) => ({ id, name: id, x, y });
+
+  it('gives each stand a 48 px target centred on its marker', () => {
+    expect(standTarget(100, 50)).toEqual(rect(100 - hit / 2, 50 - hit / 2, hit, hit));
+    expect(standLabelCandidate(at('a', 100, 50), 100, 50, 1000).marker).toEqual(
+      standTarget(100, 50),
+    );
+  });
+
+  it('leaves a stand alone where its target overlaps no other', () => {
+    const groups = standGroups([at('a', 100, 100), at('b', 100 + hit, 100), at('c', 400, 400)]);
+    expect(groups.size).toBe(0);
+  });
+
+  it('groups stands whose targets overlap, however close (one on top of another too)', () => {
+    // Big Oak Ladder under Field Blind at the fit in iPhone 15 landscape: 30 px apart.
+    const oak = at('oak', 300, 200);
+    const blind = at('blind', 320, 222);
+    const twin = at('twin', 600, 300);
+    const same = at('same', 600, 300);
+    const groups = standGroups([oak, blind, twin, same, at('far', 900, 300)]);
+    expect(groups.get('oak')).toEqual(['oak', 'blind']);
+    expect(groups.get('blind')).toBe(groups.get('oak'));
+    expect(groups.get('twin')).toEqual(['twin', 'same']);
+    expect(groups.has('far')).toBe(false);
+  });
+
+  it('chains: a stand overlapping any of a group joins it', () => {
+    const groups = standGroups([at('a', 100, 100), at('c', 180, 100), at('b', 140, 100)]);
+    expect(groups.get('a')).toEqual(['a', 'c', 'b']);
+  });
+
+  it("reaches every stand with a target at least 48 px: its own, or its group's picker", () => {
+    // A dense cluster of stands at a low zoom.
+    const points = Array.from({ length: 12 }, (_, i) =>
+      at(`s${i}`, 100 + ((i * 37) % 90), 100 + ((i * 53) % 70)),
+    );
+    const groups = standGroups(points);
+    for (const p of points) {
+      const others = points.filter((o) => o.id !== p.id);
+      const clashes = others.filter((o) =>
+        rectsOverlap(standTarget(p.x, p.y), standTarget(o.x, o.y)),
+      );
+      if (clashes.length === 0) expect(groups.has(p.id)).toBe(false);
+      // Any tap on its target lists it, and every stand its target overlaps, in the picker.
+      else for (const o of clashes) expect(groups.get(p.id)).toContain(o.id);
+    }
+  });
+
+  it('comes with the names (placeMapLabels), at every zoom', () => {
+    const stands = [at('oak', 300, 200), at('blind', 320, 222)];
+    for (const zoom of [12, mapChrome.labels.minZoom + 1]) {
+      expect(placeMapLabels(stands, [], 852, zoom).groups.get('oak')).toEqual(['oak', 'blind']);
+    }
   });
 });
 

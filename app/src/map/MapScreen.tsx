@@ -41,6 +41,7 @@ import { useAutoHide } from './chrome/useAutoHide';
 import { AreaNames, AreasLayer } from './components/AreasLayer';
 import { DownloadAreaSheet } from './components/DownloadAreaSheet';
 import { LayersSheet } from './components/LayersSheet';
+import { StandPickerSheet } from './components/StandPickerSheet';
 import { MapBottomSheet, type NearestStand } from './components/MapBottomSheet';
 import { MapControls } from './components/MapControls';
 import { MapFooter } from './components/MapFooter';
@@ -132,6 +133,8 @@ export function MapScreen({
   }
   const [cardOpen, setCardOpen] = useState(false);
   const [selectedStand, setSelectedStand] = useState<string | null>(null);
+  // Stands close together that a tap landed on (`standGroups`): the picker asks which.
+  const [pickingStands, setPickingStands] = useState<readonly string[] | null>(null);
   const [downloadBounds, setDownloadBounds] = useState<Bounds | null>(null);
   const { position: you, locate } = useYourLocation();
   const { packs, progress, start, remove } = useMapPacks();
@@ -186,6 +189,16 @@ export function MapScreen({
         selectedStand,
       ),
     [data.openStands, clubAreas, layers.stands, layers.areas, view, size, selectedStand],
+  );
+
+  // A tap on a stand shows its name; on stands close together it asks which first.
+  const onStandPress = useCallback(
+    (id: string) => {
+      const group = labels.groups.get(id);
+      if (group) setPickingStands(group);
+      else setSelectedStand(id);
+    },
+    [labels.groups],
   );
 
   const onLayout = useCallback((event: LayoutChangeEvent) => {
@@ -300,7 +313,7 @@ export function MapScreen({
           now={now}
           layers={layers}
           standLabels={labels.stands}
-          onStandPress={setSelectedStand}
+          onStandPress={onStandPress}
         />
         {/* No scent cone while the wind is calm or unknown, or with its layer off. */}
         {you ? (
@@ -401,6 +414,17 @@ export function MapScreen({
         />
       )}
 
+      <StandPickerSheet
+        stands={(pickingStands ?? []).flatMap((id) =>
+          data.openStands.filter((stand) => stand.id === id),
+        )}
+        visible={pickingStands !== null}
+        onSelect={(id) => {
+          setPickingStands(null);
+          setSelectedStand(id);
+        }}
+        onClose={() => setPickingStands(null)}
+      />
       <LayersSheet
         visible={panel === 'layers'}
         basemap={basemap}

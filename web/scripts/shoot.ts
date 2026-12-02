@@ -33,6 +33,7 @@ import {
   measureCoverage,
   PHONE_VIEWPORTS,
   type PhoneViewport,
+  STAND_PICKER,
   THEME_STORAGE_KEY,
   type Rect,
 } from '@huntclub/design';
@@ -193,8 +194,22 @@ const keys = async (page: Page, ...pressed: string[]) => {
   await settle(page);
 };
 /** My club with a stand's details open (the side panel; a bottom sheet on phones). */
+/**
+ * Big Oak Ladder's details, opened as a finger would: a tap on the middle of its marker, which
+ * must land on a stand (never the chrome or a name). Where stands sit close together at this
+ * zoom (Field Blind, in some viewports) the tap asks which stand (StandPicker): its row.
+ */
 const openStand = async (page: Page) => {
-  await page.getByRole('button', { name: /^Big Oak Ladder,/ }).click();
+  const [x, y] = await standAt(page, 'Big Oak Ladder');
+  const onStand = await page.evaluate<boolean>(
+    `!!document.elementFromPoint(${x}, ${y})?.closest('.plan__stand--button')`,
+  );
+  if (!onStand) throw new Error(`Big Oak Ladder's middle (${x}, ${y}) is not on a stand`);
+  await page.mouse.click(x, y);
+  const asked = await page.evaluate<boolean>(
+    `document.querySelector('.stand-picker')?.textContent.startsWith(${JSON.stringify(STAND_PICKER.title)}) ?? false`,
+  );
+  if (asked) await page.locator('.stand-picker button[aria-label^="Big Oak Ladder,"]').click();
   await page.waitForSelector('.ui-dialog--side[open] .stand-facts');
   await page.waitForTimeout(250);
 };
