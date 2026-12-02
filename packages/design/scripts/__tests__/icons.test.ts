@@ -4,16 +4,14 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { APP_ICONS, FAVICON_ICO } from '../../src/logo';
 import { packIco, renderAppIcon, renderFaviconIco } from '../icons';
+import { pngSize } from '../pngSize';
 
 const ASSETS = join(__dirname, '..', '..', '..', '..', 'app', 'assets');
-
-/** Width and height from a PNG's IHDR chunk. */
-const pngSize = (png: Buffer) => [png.readUInt32BE(16), png.readUInt32BE(20)];
 
 describe.each(APP_ICONS)('$file', (icon) => {
   it('is in sync with the logo mark', () => {
     const committed = readFileSync(join(ASSETS, icon.file));
-    expect(pngSize(committed)).toEqual([icon.size, icon.size]);
+    expect(pngSize(committed)).toEqual({ width: icon.size, height: icon.size });
     expect(committed.equals(renderAppIcon(icon))).toBe(true);
   });
 });
@@ -35,7 +33,7 @@ describe(FAVICON_ICO.file, () => {
       expect([committed.readUInt8(entry), committed.readUInt8(entry + 1)]).toEqual([size, size]);
       const offset = committed.readUInt32LE(entry + 12);
       const png = committed.subarray(offset, offset + committed.readUInt32LE(entry + 8));
-      expect(pngSize(png)).toEqual([size, size]);
+      expect(pngSize(png)).toEqual({ width: size, height: size });
     });
   });
 

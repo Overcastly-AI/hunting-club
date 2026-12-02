@@ -33,6 +33,10 @@ concurrency:
 env:
   API_LEVEL: 34
   METRO_LOG: ${{ github.workspace }}/metro.log
+  # Run before each emulator launch: the AVD's display becomes the 1170x2532 px, density 480
+  # frame (app/scripts/avd-frame.ts reads it from app/src/screenshot/shots.ts). The runner's
+  # default AVD is named test.
+  AVD_FRAME: cd "$GITHUB_WORKSPACE/app" && node ../scripts/run-ts.mjs scripts/avd-frame.ts "$HOME/.android/avd/test.avd/config.ini"
 
 jobs:
   app-screenshots:
@@ -80,7 +84,9 @@ jobs:
           path: |
             ~/.android/avd/*
             ~/.android/adb*
-          key: avd-${{ env.API_LEVEL }}-google_apis-x86_64
+          # The frame script is in the key: an AVD (and snapshot) made before it, or with another
+          # display, is not reused.
+          key: avd-${{ env.API_LEVEL }}-google_apis-x86_64-${{ hashFiles('app/scripts/avd-frame.ts', 'app/scripts/avdConfig.ts') }}
 
       - name: Make the emulator snapshot
         if: steps.avd-cache.outputs.cache-hit != 'true'
@@ -90,6 +96,7 @@ jobs:
           target: google_apis
           arch: x86_64
           force-avd-creation: false
+          pre-emulator-launch-script: ${{ env.AVD_FRAME }}
           emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
           disable-animations: false
           script: echo "Emulator snapshot made"
@@ -102,6 +109,7 @@ jobs:
           target: google_apis
           arch: x86_64
           force-avd-creation: false
+          pre-emulator-launch-script: ${{ env.AVD_FRAME }}
           emulator-options: -no-snapshot-save -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
           disable-animations: true
           working-directory: app

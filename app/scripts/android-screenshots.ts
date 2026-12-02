@@ -8,10 +8,11 @@
 //
 //   cd app && node ../scripts/run-ts.mjs scripts/android-screenshots.ts <out-dir>
 import { APP_ID, URL_SCHEME } from '@huntclub/shared/app';
-import { mkdirSync, writeFileSync } from 'node:fs';
+import { pngSize } from '@huntclub/design/pngSize';
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 
-import { chromeCoverage, shotCaption } from '../src/screenshot/coverage';
+import { chromeCoverage, dumpRects, MAP_TEST_ID, shotCaption } from '../src/screenshot/coverage';
 import { SCREENSHOT_HERE } from '../src/screenshot/sample';
 import {
   CAPTIONS_FILE,
@@ -39,17 +40,38 @@ const view = (url: string) =>
 
 const LAYOUT_DUMP = '/sdcard/hc-layout.xml';
 
-/** The screen's layout (`uiautomator dump`), or null when it cannot be read (best effort). */
+const message = (error: unknown) => (error instanceof Error ? error.message : String(error));
+
+/**
+ * The screen's layout (`uiautomator dump`), or null when it cannot be read (best effort; the
+ * reason is logged). uiautomator exits 0 even when it writes nothing (for example "ERROR: could
+ * not get idle state." while the screen keeps changing), so its own words are the reason.
+ */
 function layoutDump(): string | null {
+  let said = '';
   try {
     // Removed first, so a failed dump never reads the previous shot's layout.
     shell('rm', '-f', LAYOUT_DUMP);
-    shell('uiautomator', 'dump', LAYOUT_DUMP);
-    return adb('exec-out', 'cat', LAYOUT_DUMP);
+    said = shell('uiautomator', 'dump', LAYOUT_DUMP).trim();
+    // `adb shell` (not exec-out) so a missing file fails instead of reading cat's error as XML.
+    const xml = shell('cat', LAYOUT_DUMP);
+    if (!xml.includes('<hierarchy')) throw new Error(`not a layout: ${xml.slice(0, 200)}`);
+    return xml;
   } catch (error) {
-    console.warn(`  layout dump failed: ${error instanceof Error ? error.message : String(error)}`);
+    console.warn(`  layout dump failed: ${said ? `${said} / ` : ''}${message(error)}`);
     return null;
   }
+}
+
+/** Fails the run at the first shot that is not the design's frame, rather than after all of them. */
+function checkFrame(file: string) {
+  const { width, height } = pngSize(readFileSync(file));
+  const { widthPx, heightPx } = SCREENSHOT_FRAME;
+  if (width !== widthPx || height !== heightPx)
+    throw new Error(
+      `${file} is ${width}x${height} px, not the ${widthPx}x${heightPx} frame: ` +
+        "check the AVD's display (scripts/avd-frame.ts, the workflow's pre-emulator-launch-script)",
+    );
 }
 
 /** Opens the dev build on the local Metro (no dev-launcher screen, no dev-menu tour). */
@@ -64,9 +86,11 @@ async function launch(waitMs: number) {
 async function main() {
   mkdirSync(OUT, { recursive: true });
   adb('reverse', `tcp:${METRO_PORT}`, `tcp:${METRO_PORT}`);
-  // The 390 dp frame, and the phone in the sample property, in its own time zone.
-  shell('wm', 'size', `${SCREENSHOT_FRAME.widthPx}x${SCREENSHOT_FRAME.heightPx}`);
-  shell('wm', 'density', String(SCREENSHOT_FRAME.density));
+  // The 390 dp frame is the AVD's own display (scripts/avd-frame.ts; a `wm size` override on the
+  // stock AVD came out 1170x1920), so clear any override; checkFrame checks each shot. And the
+  // phone in the sample property, in its own time zone.
+  shell('wm', 'size', 'reset');
+  shell('wm', 'density', 'reset');
   shell('service', 'call', 'alarm', '3', 's16', 'America/Chicago');
   adb('emu', 'geo', 'fix', String(SCREENSHOT_HERE.lon), String(SCREENSHOT_HERE.lat));
   // Answered up front, so no permission prompt covers a shot.
@@ -84,13 +108,18 @@ async function main() {
       await sleep(SETTLE_MS);
       const file = join(OUT, shotFile(shot, theme));
       screencap(file);
+      checkFrame(file);
       let caption: string = shot.caption;
       if (shot.map) {
         const dump = layoutDump();
-        caption = shotCaption(
-          shot.caption,
-          dump === null ? null : chromeCoverage(dump, SCREENSHOT_FRAME.widthDp),
-        );
+        const report = dump === null ? null : chromeCoverage(dump, SCREENSHOT_FRAME.widthDp);
+        if (dump !== null && report === null) {
+          const ids = [...dumpRects(dump).keys()];
+          console.warn(
+            `  no '${MAP_TEST_ID}' box in the layout; resource-ids on screen: ${ids.join(', ') || 'none'}`,
+          );
+        }
+        caption = shotCaption(shot.caption, report);
       }
       captions.push(`${shotFile(shot, theme)}: ${caption}, ${theme}`);
       console.log(`${file}\n  ${caption}`);
