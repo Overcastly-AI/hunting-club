@@ -4,6 +4,7 @@
 import { ClubApiRequestError } from './apiClient';
 import { StandCreateSchema, type Stand, type StandCreate } from './club';
 import type { StandType } from './enums';
+import { PLACE_NAME_MAX } from './limits';
 
 /** The stand as it is being edited: an existing one (with its id) or a new one. */
 export interface StandDraft {
@@ -44,7 +45,7 @@ export const STAND_PLACE_STEP = {
 
 /** The words for a stand the shared schema refuses, by field. */
 export const STAND_PROBLEMS = {
-  name: 'Enter the stand name, up to 60 characters.',
+  name: `Enter the stand name, up to ${PLACE_NAME_MAX} characters.`,
   place: `Tap the map where the stand is, or use ${PUT_AT_CROSS}.`,
 } as const;
 

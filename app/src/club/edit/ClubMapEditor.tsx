@@ -10,8 +10,11 @@ import {
 } from '@huntclub/design';
 import type { LatLon } from '@huntclub/mesh';
 import {
+  AREA_NAME_LABEL,
   canClose,
+  checkArea,
   checkStand,
+  DELETE_CONFIRM,
   DRAW_SUBJECTS,
   DRAW_TOOLS,
   drawnPolygon,
@@ -19,10 +22,12 @@ import {
   drawReducer,
   drawStillNeeded,
   drawTitle,
+  EDIT_MENU,
   EDIT_PILL,
   hasClubFeatures,
   isPlaced,
   newStand,
+  PLACE_NAME_MAX,
   pluralize,
   polygonBounds,
   PUT_AT_CROSS,
@@ -38,12 +43,19 @@ import {
   startDrawing,
   type DrawAction,
   type DrawState,
+  type Bounds,
+  type DrawSubject,
   type StandDraft,
   type StandType,
 } from '@huntclub/shared';
-import { Camera, Map, type ViewStateChangeEvent } from '@maplibre/maplibre-react-native';
-import { Crosshair, Pentagon, Plus, Trash2, Undo2 } from 'lucide-react-native';
-import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
+import {
+  Camera,
+  Map,
+  type CameraRef,
+  type ViewStateChangeEvent,
+} from '@maplibre/maplibre-react-native';
+import { Crosshair, Pencil, Pentagon, Plus, Trash2, Undo2 } from 'lucide-react-native';
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import {
   Pressable,
   Text,
@@ -59,27 +71,39 @@ import { Button } from '../../components/Button';
 import { Field } from '../../components/Field';
 import { OptionButtons } from '../../components/OptionButtons';
 import { baseOf, basemapStyle, CONTINENTAL_US_VIEW, DEFAULT_BASEMAP } from '../../map/basemaps';
+import { AreaNames, AreasLayer } from '../../map/components/AreasLayer';
 import { DetentSheet } from '../../map/components/DetentSheet';
 import { MAP_CHROME_OFF } from '../../map/components/MapLayers';
+import { PropertyLineLayer } from '../../map/components/PropertyLineLayer';
+import { mapLabels } from '../../map/mapLabels';
 import { useReduceMotion } from '../../hooks/useReduceMotion';
 import { boundsAround, groundPoint, type CameraView } from '../../map/geo';
 import { makeStyles, radii, sizes, spacing, textStyles } from '../../theme';
 import { useClub, useClubMapPacks, type EditOutcome } from '../ClubProvider';
 import { entitlementOf } from '../entitlement';
-import type { ClubPlan, PlanStand } from '../store';
+import type { ClubPlan, PlanArea, PlanStand } from '../store';
 import { editCopy } from './copy';
 import { Cross } from './Cross';
-import {
-  CornerHandles,
-  DrawnShape,
-  PropertyLineLayer,
-  StandHandle,
-  StandMarker,
-} from './EditLayers';
+import { CornerHandles, DrawnShape, StandHandle, StandMarker } from './EditLayers';
 import type { MapFrame } from './useMapDrag';
 
-/** What the admin is changing: the property line, or one stand (new or saved). */
-type Edit = { kind: 'line'; draw: DrawState } | { kind: 'stand'; draft: StandDraft };
+/**
+ * What the admin is changing: the property line, one stand or one area (new or saved). An area
+ * has its name, and a saved one its Delete step (`confirming` once Delete area is tapped).
+ */
+type Edit =
+  | { kind: 'line'; draw: DrawState }
+  | { kind: 'stand'; draft: StandDraft }
+  | { kind: 'area'; areaId?: string; name: string; draw: DrawState; confirming: boolean };
+
+/** Starts the area editor: a new area, or a saved one with its name and corners. */
+const areaEdit = (area?: PlanArea): Edit => ({
+  kind: 'area',
+  ...(area ? { areaId: area.id } : {}),
+  name: area?.name ?? '',
+  draw: startDrawing(area?.boundary),
+  confirming: false,
+});
 
 /** The editor's pill's bottom, from the map's top. */
 const PILL_BOTTOM = mapChrome.inset + mapChrome.pill.height;
@@ -111,8 +135,10 @@ function openingView(
  * map. The property line: tap the map (or move it and use Add corner) to add corners, drag a
  * corner or use Move corner to the cross to move it, Remove corner, Undo, and a tap on the first
  * corner closes the shape. A stand: Add stand, then tap the map or Put at the cross; drag it to
- * move it; its name and type are a Show more away, and Done raises them if one is missing. The
- * rules, words and tools are the web admin's (@huntclub/shared). Done saves on the phone at once
+ * move it; its name and type are a Show more away, and Done raises them if one is missing. An
+ * area: Add area (or tap an area's name, or its row in the sheet) draws it with the property
+ * line's tools; its name is a Show more away, and a saved area can be deleted after a confirm
+ * step. The rules, words and tools are the web admin's (@huntclub/shared). Done saves on the phone at once
  * and sends when there is signal (edits.ts), so it all works offline, the same on iOS and Android.
  */
 export function ClubMapEditor({
@@ -128,7 +154,7 @@ export function ClubMapEditor({
   const insets = useSafeAreaInsets();
   const window = useWindowDimensions();
   const reduceMotion = useReduceMotion();
-  const { clubs, loadPlan, saveLine, saveStand } = useClub();
+  const { clubs, loadPlan, saveLine, saveStand, saveArea, deleteArea } = useClub();
   const club = clubs.find((c) => c.id === clubId);
   const canEdit = club?.role === 'admin' && hasClubFeatures(entitlementOf(club), now());
   const clubPacks = useClubMapPacks();
@@ -141,6 +167,12 @@ export function ClubMapEditor({
   const [view, setView] = useState<CameraView | null>(null);
   const [size, setSize] = useState({ width: window.width, height: window.height });
   const [detent, setDetent] = useState<SheetDetent>('peek');
+  const cameraRef = useRef<CameraRef>(null);
+  // Where the camera fits next (a saved area's editor opening): moved once it is asked for.
+  const [fit, setFit] = useState<{ bounds: Bounds; padding: MapInsets } | null>(null);
+  useEffect(() => {
+    if (fit) cameraRef.current?.fitBounds(fit.bounds, { padding: fit.padding });
+  }, [fit]);
 
   const reloadPlan = useCallback(() => loadPlan(clubId).then(setPlan), [clubId, loadPlan]);
   useEffect(() => {
@@ -162,8 +194,8 @@ export function ClubMapEditor({
   const sheet = sheetLayout(sheetMap, detent, 'app', short);
   // The open map (openMapInsets, the web's rule): under the pill (the map's width here), clear
   // of the sheet, in the safe area; the editor fits the property into it, the cross at its middle.
-  const open = (pad: number) =>
-    openMapInsets(sheet, { top: PILL_BOTTOM, pad, pillWidth: Infinity });
+  const open = (pad: number, at: SheetLayout = sheet) =>
+    openMapInsets(at, { top: PILL_BOTTOM, pad, pillWidth: Infinity });
   const onScreen = (o: MapInsets) => ({
     top: mapTop + o.top,
     right: insets.right + o.right,
@@ -182,13 +214,24 @@ export function ClubMapEditor({
     );
   }
 
-  /** Every editor opens with the sheet at its peek: placing comes first, the cross keeps the map. */
-  const begin = (next: Edit | null) => {
+  /**
+   * Every editor opens with the sheet at its peek: placing comes first, the cross keeps the map.
+   * A saved area's editor fits the area itself into the open map, so its corners spread out.
+   */
+  const begin = (next: Edit | null, fit?: PlanArea) => {
     setEdit(next);
     setError(null);
     setNameError(null);
     if (next) setMessage(null);
     setDetent('peek');
+    // The editor opens at its peek, so the area fits the open map above (or beside) the peek.
+    const peek = sheetLayout(sheetMap, 'peek', 'app', short);
+    if (fit)
+      setFit({ bounds: polygonBounds(fit.boundary), padding: onScreen(open(EDIT_PADDING, peek)) });
+  };
+  const openArea = (id: string) => {
+    const area = plan?.areas.find((a) => a.id === id);
+    if (area) begin(areaEdit(area), area);
   };
   /** Brings the fields and what to fix into view. */
   const reveal = () => setDetent((d) => (d === 'peek' ? 'half' : d));
@@ -198,17 +241,21 @@ export function ClubMapEditor({
   };
   const dispatch = (action: DrawAction) => {
     setError(null);
-    setEdit((e) => (e?.kind === 'line' ? { kind: 'line', draw: drawReducer(e.draw, action) } : e));
+    setEdit((e) => (e && e.kind !== 'stand' ? { ...e, draw: drawReducer(e.draw, action) } : e));
   };
   const placeStand = (to: LatLon) =>
     setEdit((e) => (e?.kind === 'stand' ? { ...e, draft: { ...e.draft, ...to } } : e));
 
-  const finish = async (noun: string, save: () => Promise<EditOutcome>) => {
+  const finish = async (
+    noun: string,
+    save: () => Promise<EditOutcome>,
+    said: (noun: string, outcome: EditOutcome) => string = editCopy.saved,
+  ) => {
     setBusy(true);
     try {
       const outcome = await save();
       begin(null);
-      setMessage(editCopy.saved(noun, outcome));
+      setMessage(said(noun, outcome));
       await reloadPlan();
     } catch (e) {
       fail(saveError(e, noun));
@@ -223,6 +270,15 @@ export function ClubMapEditor({
       const problem = drawProblem(edit.draw, subject.rule);
       if (problem) return fail(drawStillNeeded(subject, problem));
       return void finish(subject.noun, () => saveLine(clubId, drawnPolygon(edit.draw)));
+    }
+    if (edit.kind === 'area') {
+      // The shared area rules first (its name, then its shape): an area they refuse is never saved.
+      const checked = checkArea(edit.name, edit.draw);
+      if (typeof checked === 'string') return fail(checked);
+      const { areaId } = edit;
+      return void finish(DRAW_SUBJECTS.area.noun, () =>
+        saveArea(clubId, { areaId, fields: checked }),
+      );
     }
     // The shared stand schema first: a stand it refuses is never saved.
     const checked = checkStand(edit.draft);
@@ -239,7 +295,7 @@ export function ClubMapEditor({
   const onMapPress = (event: NativeSyntheticEvent<{ lngLat: [number, number] }>) => {
     const [lon, lat] = event.nativeEvent.lngLat;
     if (edit?.kind === 'stand') placeStand({ lat, lon });
-    else if (edit?.kind === 'line')
+    else if (edit)
       dispatch(
         edit.draw.closed ? { type: 'select', index: null } : { type: 'add', at: [lon, lat] },
       );
@@ -250,21 +306,71 @@ export function ClubMapEditor({
   };
 
   const editingId = edit?.kind === 'stand' ? edit.draft.id : undefined;
+  const editingArea = edit?.kind === 'area' ? edit.areaId : undefined;
+  const shownAreas = plan?.areas.filter((a) => a.id !== editingArea) ?? [];
+  // The areas' names where they fit (the shared rule, as on the Map tab), clear of the stands.
+  // At rest each opens its area; while editing they are names only.
+  const labels =
+    frame && plan
+      ? mapLabels(
+          plan.stands.map((s) => ({ id: s.id, name: s.name, type: s.type, position: s })),
+          shownAreas,
+          frame.view,
+          frame.size,
+          null,
+        ).areas
+      : [];
+  const areaName = (id: string) => plan?.areas.find((a) => a.id === id)?.name ?? '';
+  const subject: DrawSubject | null =
+    edit?.kind === 'line' ? DRAW_SUBJECTS.line : edit?.kind === 'area' ? DRAW_SUBJECTS.area : null;
   const title = !edit
     ? (club?.name ?? editCopy.title)
-    : edit.kind === 'line'
-      ? drawTitle(DRAW_SUBJECTS.line)
-      : standEditTitle(edit.draft);
+    : edit.kind === 'stand'
+      ? standEditTitle(edit.draft)
+      : drawTitle(subject!);
   const panel: Panel = !edit
     ? restPanel({
         hasLine: !!plan?.boundary,
-        hasStands: !!plan?.stands.length,
+        areas: plan?.areas ?? [],
         message,
+        onMenu: () => setDetent((d) => (d === 'peek' ? 'half' : d)),
         onLine: () => begin({ kind: 'line', draw: startDrawing(plan?.boundary ?? undefined) }),
         onAddStand: () => begin({ kind: 'stand', draft: newStand() }),
+        onAddArea: () => begin(areaEdit()),
+        onArea: openArea,
       })
-    : edit.kind === 'line'
-      ? linePanel({ state: edit.draw, dispatch, atCross, error })
+    : edit.kind !== 'stand'
+      ? shapePanel({
+          subject: subject!,
+          state: edit.draw,
+          dispatch,
+          atCross,
+          error,
+          fields:
+            edit.kind === 'area' ? (
+              <AreaFields
+                name={edit.name}
+                onName={(name) => setEdit({ ...edit, name })}
+                onNameFocus={() => setDetent('full')}
+                {...(edit.areaId
+                  ? {
+                      confirming: edit.confirming,
+                      onConfirming: (confirming: boolean) => setEdit({ ...edit, confirming }),
+                      onDelete: () => {
+                        const { areaId } = edit;
+                        if (!areaId) return;
+                        void finish(
+                          DRAW_SUBJECTS.area.noun,
+                          () => deleteArea(clubId, areaId),
+                          editCopy.deleted,
+                        );
+                      },
+                    }
+                  : {})}
+                busy={busy}
+              />
+            ) : null,
+        })
       : standPanel({
           draft: edit.draft,
           onChange: (draft) => setEdit({ kind: 'stand', draft }),
@@ -292,15 +398,28 @@ export function ClubMapEditor({
           onPress={onMapPress}
         >
           <Camera
+            ref={cameraRef}
             initialViewState={openingView(plan, clubPack?.bounds, onScreen(open(EDIT_PADDING)))}
           />
+          <AreasLayer id="club-areas" areas={shownAreas} onLight={onLight} />
           {plan.boundary && edit?.kind !== 'line' ? (
             <PropertyLineLayer id="club-line" shape={plan.boundary} onLight={onLight} />
           ) : null}
-          {edit?.kind === 'line' ? (
+          <AreaNames
+            labels={labels}
+            {...(edit
+              ? {}
+              : { onPress: openArea, spoken: (id) => editCopy.areaName(areaName(id)) })}
+          />
+          {edit && edit.kind !== 'stand' ? (
             <>
               <DrawnShape state={edit.draw} onLight={onLight} />
-              <CornerHandles state={edit.draw} frame={frame} dispatch={dispatch} />
+              <CornerHandles
+                state={edit.draw}
+                frame={frame}
+                dispatch={dispatch}
+                label={subject!.corners}
+              />
             </>
           ) : null}
           {plan.stands
@@ -400,44 +519,75 @@ export function openMapCross(
 /** What a mode puts in the sheet: its one line, the draw bar (the peek) and its fields. */
 type Panel = { status: string; actions: ReactNode; body: ReactNode };
 
-/** At rest: draw or edit the property line, add a stand, and what the last save did. */
+/**
+ * At rest: the one Add menu (docs/DESIGN.md "Map chrome" 7, as the web's "+ Add"): its button in
+ * the peek raises the sheet to the menu, Add stand, Add area and Draw (or Edit) property line;
+ * then the club's areas, each opening in the area editor; and what the last change did.
+ */
 function restPanel(props: {
   hasLine: boolean;
-  hasStands: boolean;
+  areas: readonly PlanArea[];
   message: string | null;
+  onMenu: () => void;
   onLine: () => void;
   onAddStand: () => void;
+  onAddArea: () => void;
+  onArea: (id: string) => void;
 }): Panel {
   return {
-    status: props.message ?? (props.hasStands ? editCopy.restHow : editCopy.title),
+    status: props.message ?? editCopy.restHow,
     actions: (
+      <Button
+        icon={Plus}
+        label={EDIT_MENU.open.label}
+        spoken={EDIT_MENU.open.name}
+        onPress={props.onMenu}
+      />
+    ),
+    body: (
       <>
-        <Tool
-          icon={Pentagon}
-          label={props.hasLine ? editCopy.editLine : editCopy.drawLine}
-          onPress={props.onLine}
-          words
-        />
-        <Tool icon={Plus} label={editCopy.addStand} onPress={props.onAddStand} words />
+        {props.message ? (
+          <Banner tone="success" live>
+            {props.message}
+          </Banner>
+        ) : null}
+        <Menu>
+          <MenuRow icon={Plus} label={EDIT_MENU.addStand} onPress={props.onAddStand} />
+          <MenuRow icon={Plus} label={EDIT_MENU.addArea} onPress={props.onAddArea} />
+          <MenuRow icon={Pentagon} label={EDIT_MENU.line(props.hasLine)} onPress={props.onLine} />
+        </Menu>
+        {props.areas.length ? (
+          <>
+            <LabelText text={editCopy.areas} />
+            {props.areas.map((area) => (
+              <MenuRow
+                key={area.id}
+                icon={Pencil}
+                label={area.name}
+                spoken={EDIT_MENU.edit(area.name)}
+                onPress={() => props.onArea(area.id)}
+              />
+            ))}
+          </>
+        ) : null}
       </>
     ),
-    body: props.message ? (
-      <Banner tone="success" live>
-        {props.message}
-      </Banner>
-    ) : null,
   };
 }
 
-/** Drawing the property line: the count, the tools (the web's draw bar), how, and what to fix. */
-function linePanel(props: {
+/**
+ * Drawing a shape (the property line, an area): the count, the tools (the web's draw bar), how,
+ * the subject's own fields (an area's name and delete), and what to fix.
+ */
+function shapePanel(props: {
+  subject: DrawSubject;
   state: DrawState;
   dispatch: (action: DrawAction) => void;
   atCross: LatLon | null;
   error: string | null;
+  fields: ReactNode;
 }): Panel {
-  const { state, dispatch, atCross } = props;
-  const subject = DRAW_SUBJECTS.line;
+  const { state, dispatch, atCross, subject } = props;
   const problem = drawProblem(state, subject.rule);
   const still = state.closed && problem ? drawStillNeeded(subject, problem) : null;
   const selected = state.selected;
@@ -490,6 +640,7 @@ function linePanel(props: {
     body: (
       <>
         <HowText>{state.closed ? editCopy.lineHow.closed : editCopy.lineHow.open}</HowText>
+        {props.fields}
         {still && still !== props.error ? <ProblemText text={still} /> : null}
         <ErrorText error={props.error} />
       </>
@@ -525,7 +676,7 @@ function standPanel(props: {
         <Field
           label={editCopy.standName}
           value={draft.name}
-          maxLength={60}
+          maxLength={PLACE_NAME_MAX}
           onFocus={props.onNameFocus}
           onChangeText={(name) => props.onChange({ ...draft, name })}
           {...(props.nameError ? { error: props.nameError } : {})}
@@ -540,6 +691,94 @@ function standPanel(props: {
       </>
     ),
   };
+}
+
+/**
+ * An area's own fields while its shape is drawn: its name, and for a saved area Delete area,
+ * then a confirm step that names what goes (DELETE_CONFIRM, the web's words).
+ */
+function AreaFields(props: {
+  name: string;
+  onName: (name: string) => void;
+  onNameFocus: () => void;
+  confirming?: boolean;
+  onConfirming?: (confirming: boolean) => void;
+  onDelete?: () => void;
+  busy: boolean;
+}) {
+  const styles = useStyles();
+  const noun = DRAW_SUBJECTS.area.noun;
+  const deleteLabel = DELETE_CONFIRM.action(noun);
+  return (
+    <>
+      <Field
+        label={AREA_NAME_LABEL}
+        value={props.name}
+        maxLength={PLACE_NAME_MAX}
+        onFocus={props.onNameFocus}
+        onChangeText={props.onName}
+      />
+      {props.onDelete && props.onConfirming ? (
+        props.confirming ? (
+          <View style={styles.confirm} accessibilityRole="alert">
+            <ProblemText text={DELETE_CONFIRM.question(noun, props.name)} />
+            <View style={styles.confirmActions}>
+              <Button
+                variant="danger"
+                icon={Trash2}
+                label={deleteLabel}
+                onPress={props.onDelete}
+                {...(props.busy ? { disabled: true } : {})}
+              />
+              <Button
+                label={DELETE_CONFIRM.keep}
+                onPress={() => props.onConfirming?.(false)}
+                {...(props.busy ? { disabled: true } : {})}
+              />
+            </View>
+          </View>
+        ) : (
+          <View style={styles.confirmActions}>
+            <Button
+              variant="danger"
+              icon={Trash2}
+              label={deleteLabel}
+              onPress={() => props.onConfirming?.(true)}
+            />
+          </View>
+        )
+      ) : null}
+    </>
+  );
+}
+
+/** The Add menu's rows, named as its button is. */
+function Menu({ children }: { children: ReactNode }) {
+  const styles = useStyles();
+  return (
+    <View style={styles.menu} accessibilityRole="menu" accessibilityLabel={EDIT_MENU.open.name}>
+      {children}
+    </View>
+  );
+}
+
+/** One row of the resting sheet: a menu item or a saved area, a full-width 48 px button. */
+function MenuRow(props: {
+  icon: typeof Plus;
+  label: string;
+  /** Its spoken name, when it is not the label alone (an area's "Edit North 40"). */
+  spoken?: string;
+  onPress: () => void;
+}) {
+  return (
+    <Button
+      variant="tertiary"
+      icon={props.icon}
+      label={props.label}
+      {...(props.spoken ? { spoken: props.spoken } : {})}
+      onPress={props.onPress}
+    />
+  );
 }
 
 function HowText({ children }: { children: string }) {
@@ -662,4 +901,7 @@ const useStyles = makeStyles((theme) => ({
   label: { ...textStyles.label, color: theme.colors.text },
   problem: { ...textStyles.label, color: theme.colors.text },
   error: { ...textStyles.label, color: theme.colors.danger },
+  menu: { gap: spacing.xs },
+  confirm: { gap: spacing.sm },
+  confirmActions: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm },
 }));

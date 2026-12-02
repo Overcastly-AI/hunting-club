@@ -58,6 +58,11 @@ type Props = {
   loading?: boolean;
   accessibilityHint?: string;
   /**
+   * Its spoken name when it is more than the label: a short word that starts it ("Add", spoken
+   * "Add or edit on the map"), so voice control still finds it by what it shows.
+   */
+  spoken?: string;
+  /**
    * A square of the size's height with the icon only (the map's 56 by 56 Ask for a Hand). The
    * label and detail are still spoken; give an icon.
    */
@@ -84,6 +89,7 @@ export function Button({
   disabled,
   loading,
   accessibilityHint,
+  spoken,
   iconOnly,
 }: Props) {
   const styles = useStyles();
@@ -94,7 +100,7 @@ export function Button({
   return (
     <Pressable
       accessibilityRole="button"
-      accessibilityLabel={detail ? `${label}. ${detail}` : label}
+      accessibilityLabel={detail ? `${spoken ?? label}. ${detail}` : (spoken ?? label)}
       accessibilityHint={accessibilityHint}
       accessibilityState={{ disabled: !!disabled, busy: !!loading }}
       disabled={inactive}

@@ -9,6 +9,7 @@ import { radii, sizes } from '@huntclub/design';
 import {
   checkStand,
   isPlaced,
+  PLACE_NAME_MAX,
   PUT_AT_CROSS,
   saveError,
   STAND_PLACE_STEP,
@@ -204,7 +205,7 @@ export function StandFields(props: {
           <div className="draw__fields">
             <Field label="Stand name" error={nameError}>
               <Input
-                maxLength={60}
+                maxLength={PLACE_NAME_MAX}
                 value={draft.name}
                 onChange={(e) => props.onChange({ ...draft, name: e.target.value })}
               />

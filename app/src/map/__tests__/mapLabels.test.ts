@@ -2,23 +2,22 @@
 // packages/design: stand names beside their markers, and area names that give way to stands.
 import { LABEL_HEIGHT, mapChrome, rectsOverlap, standLabelCandidate } from '@huntclub/design';
 
-import type { ClubArea } from '../../checkin/placement';
 import { openStandFixture } from '../../test-utils/mapFixtures';
 import { screenPoint, type CameraView } from '../geo';
-import { mapLabels } from '../mapLabels';
+import { mapLabels, type LabelledArea } from '../mapLabels';
 
 const SIZE = { width: 390, height: 701 };
 const CENTRE = { lat: 40.8, lon: -77.85 };
 const view = (zoom: number): CameraView => ({ center: CENTRE, zoom, bearing: 0 });
 
 /** A square area whose north edge runs `northOf` degrees above the map's centre. */
-const area = (meshId: number, name: string, northOf: number): ClubArea => {
+const area = (id: number, name: string, northOf: number): LabelledArea => {
   const n = CENTRE.lat + northOf;
   const s = n - 0.002;
   const w = CENTRE.lon - 0.001;
   const e = CENTRE.lon + 0.001;
   return {
-    meshId,
+    id: String(id),
     name,
     boundary: {
       type: 'Polygon',
@@ -32,7 +31,7 @@ const area = (meshId: number, name: string, northOf: number): ClubArea => {
         ],
       ],
     },
-  } as ClubArea;
+  };
 };
 
 /** The stand at the map's centre, and its 48 px target on screen. */
@@ -72,8 +71,8 @@ describe('mapLabels', () => {
     expect(rectsOverlap(rect, standTarget(zoom))).toBe(false);
   });
 
-  it('shows no area names below zoom 15, and none for areas with no outline on the phone', () => {
-    const areas = [area(1, 'North 40', 0.001), { meshId: 3, name: 'No outline' }];
+  it('shows no area names below zoom 15', () => {
+    const areas = [area(1, 'North 40', 0.001)];
     expect(mapLabels([], areas, view(mapChrome.labels.minZoom - 0.5), SIZE, null).areas).toEqual(
       [],
     );

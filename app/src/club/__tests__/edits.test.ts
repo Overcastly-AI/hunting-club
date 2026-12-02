@@ -2,10 +2,12 @@
 // (as a rename is), sent with the club sync once online, and kept over a download until sent.
 import { ClubApiRequestError, propertyLinePolygon, type ClubApiClient } from '@huntclub/shared';
 import { SAMPLE_PROPERTY } from '@huntclub/shared/sample';
+import { TEST_SQUARE } from '@huntclub/shared/testing';
 
 import { migrate } from '../../db/migrate';
 import { migrations } from '../../db/migrations';
 import {
+  area,
   CLUB_ID,
   clubJoinUrl,
   fakeClubApi,
@@ -15,13 +17,15 @@ import {
 import { createTestDatabase } from '../../test-utils/nodeSqlite';
 import {
   isQueued,
+  queueArea,
+  queueAreaDelete,
   queuePropertyLine,
   queueStand,
   reapplyQueuedEdits,
   sendQueuedEdits,
 } from '../edits';
 import { loadOutbox } from '../outbox';
-import { loadClubPlan } from '../store';
+import { loadClubAreas, loadClubPlan } from '../store';
 import { joinClubFromLink, syncClub } from '../sync';
 
 const NOW = Date.parse('2026-12-02T12:00:00Z');
@@ -30,6 +34,8 @@ const CREEK = stand(1, 'Creek Stand');
 const NEW_ID = '00000000-0000-4000-8000-00000000beef';
 const newId = () => NEW_ID;
 const BLIND = { name: 'Field Blind', type: 'ground_blind' as const, lat: 40.001, lon: -90.002 };
+const NORTH = area(101, SAMPLE_PROPERTY.areas.north);
+const PLOT = { name: 'Food Plot', boundary: propertyLinePolygon(TEST_SQUARE) };
 
 /** An admin's phone that joined and synced CLUB_ID through `cloud` (the club's admin by default). */
 async function adminPhone(cloud = fakeClubApi({ admin: true })) {
@@ -59,12 +65,7 @@ describe('the property line', () => {
 
   it('keeps only the latest of two edits', async () => {
     const db = await adminPhone();
-    const square = propertyLinePolygon([
-      [-90.004, 40.004],
-      [-90, 40.004],
-      [-90, 40],
-      [-90.004, 40],
-    ]);
+    const square = propertyLinePolygon(TEST_SQUARE);
     await queuePropertyLine(db, CLUB_ID, square, NOW);
     await queuePropertyLine(db, CLUB_ID, LINE, NOW + 1);
     expect(await loadOutbox(db, ['propertyLine'])).toHaveLength(1);
@@ -171,5 +172,126 @@ describe('stands', () => {
     api.createStand.mockRejectedValueOnce(new ClubApiRequestError('internal', 500));
     expect(await sendQueuedEdits(db, api)).toEqual({ failed: 1, refused: 0 });
     expect(await isQueued(db, key)).toBe(true);
+  });
+});
+
+describe('areas', () => {
+  /** An admin's phone whose club has North 40, synced through `api`. */
+  const areaPhone = async (api = fakeClubApi({ admin: true, areas: [NORTH] })) => ({
+    api,
+    db: await adminPhone(api),
+  });
+  const planAreas = async (db: Awaited<ReturnType<typeof adminPhone>>) =>
+    (await loadClubPlan(db, CLUB_ID)).areas;
+
+  it('keeps the club areas on the phone from the sync, for offline use', async () => {
+    const { db } = await areaPhone();
+    expect(await planAreas(db)).toEqual([
+      { id: NORTH.id, name: 'North 40', boundary: NORTH.boundary, synced: true },
+    ]);
+    // Check-in uses it by its mesh id.
+    expect(await loadClubAreas(db, CLUB_ID)).toEqual([
+      { meshId: 101, name: 'North 40', boundary: NORTH.boundary },
+    ]);
+  });
+
+  it('adds an area offline with its own id, then the cloud creates it once', async () => {
+    const { api, db } = await areaPhone();
+    const { areaId, key } = await queueArea(db, CLUB_ID, { fields: PLOT }, NOW, newId);
+    expect(areaId).toBe(NEW_ID);
+    expect(await planAreas(db)).toContainEqual({ id: NEW_ID, ...PLOT, synced: false });
+    // Not on the radio until the cloud gives it a mesh id.
+    expect((await loadClubAreas(db, CLUB_ID)).map((a) => a.name)).toEqual(['North 40']);
+
+    expect(await sendQueuedEdits(db, fakeClubApi({ admin: true, offline: true }))).toEqual({
+      failed: 1,
+      refused: 0,
+    });
+    expect(await isQueued(db, key)).toBe(true);
+
+    await sendQueuedEdits(db, api);
+    expect(api.createArea).toHaveBeenCalledTimes(1);
+    expect(api.createArea).toHaveBeenCalledWith(CLUB_ID, PLOT);
+    expect(await isQueued(db, key)).toBe(false);
+    await syncClub(db, api, CLUB_ID, NOW + 1);
+    const areas = await planAreas(db);
+    expect(areas.find((a) => a.name === 'Food Plot')).toMatchObject({ synced: true });
+    expect(areas.some((a) => a.id === NEW_ID)).toBe(false);
+  });
+
+  it('renames and redraws an area created offline before it reaches the cloud: one create', async () => {
+    const { api, db } = await areaPhone();
+    const { areaId } = await queueArea(db, CLUB_ID, { fields: PLOT }, NOW, newId);
+    const renamed = { name: 'Bean Field', boundary: SAMPLE_PROPERTY.areas.creek.boundary };
+    await queueArea(db, CLUB_ID, { areaId, fields: renamed }, NOW + 1);
+    expect(await loadOutbox(db, ['area'])).toHaveLength(1);
+    expect(await planAreas(db)).toContainEqual({ id: NEW_ID, ...renamed, synced: false });
+    await sendQueuedEdits(db, api);
+    expect(api.createArea).toHaveBeenCalledTimes(1);
+    expect(api.createArea).toHaveBeenCalledWith(CLUB_ID, renamed);
+    expect(api.updateArea).not.toHaveBeenCalled();
+  });
+
+  it('renames and redraws a saved area on the phone, then in the cloud', async () => {
+    const { api, db } = await areaPhone();
+    const fields = { name: 'North Forty', boundary: PLOT.boundary };
+    await queueArea(db, CLUB_ID, { areaId: NORTH.id, fields }, NOW);
+    expect(await planAreas(db)).toEqual([{ id: NORTH.id, ...fields, synced: true }]);
+    await sendQueuedEdits(db, api);
+    expect(api.updateArea).toHaveBeenCalledWith(CLUB_ID, NORTH.id, fields);
+    expect(api.createArea).not.toHaveBeenCalled();
+  });
+
+  it('deletes a saved area from the phone at once, and from the cloud with signal', async () => {
+    const { api, db } = await areaPhone();
+    const key = await queueAreaDelete(db, CLUB_ID, NORTH.id, NOW);
+    expect(await planAreas(db)).toEqual([]);
+    // A download before the delete is sent keeps it deleted on the phone.
+    await syncClub(db, api, CLUB_ID, NOW + 1);
+    await reapplyQueuedEdits(db, NOW + 1);
+    expect(await planAreas(db)).toEqual([]);
+    await sendQueuedEdits(db, api);
+    expect(api.deleteArea).toHaveBeenCalledWith(CLUB_ID, NORTH.id);
+    expect(await isQueued(db, key)).toBe(false);
+  });
+
+  it('never sends an area created and deleted offline', async () => {
+    const { api, db } = await areaPhone();
+    const { areaId, key } = await queueArea(db, CLUB_ID, { fields: PLOT }, NOW, newId);
+    await queueAreaDelete(db, CLUB_ID, areaId, NOW + 1);
+    expect(await planAreas(db)).toEqual([
+      { id: NORTH.id, name: 'North 40', boundary: NORTH.boundary, synced: true },
+    ]);
+    await sendQueuedEdits(db, api);
+    expect(api.createArea).not.toHaveBeenCalled();
+    expect(api.deleteArea).not.toHaveBeenCalled();
+    expect(await isQueued(db, key)).toBe(false);
+  });
+
+  it('deletes the new area in the cloud when it was deleted while its create was on the way', async () => {
+    const { api, db } = await areaPhone();
+    await queueArea(db, CLUB_ID, { fields: PLOT }, NOW, newId);
+    const create = api.createArea.getMockImplementation()!;
+    api.createArea.mockImplementationOnce(async (...args: Parameters<typeof create>) => {
+      await queueAreaDelete(db, CLUB_ID, NEW_ID, NOW + 1);
+      return create(...args);
+    });
+    await sendQueuedEdits(db, api);
+    const [waiting] = await loadOutbox(db, ['area']);
+    expect(waiting?.payload).toMatchObject({ create: false, delete: true });
+    await sendQueuedEdits(db, api);
+    expect(api.deleteArea).toHaveBeenCalledWith(CLUB_ID, expect.not.stringMatching(NEW_ID));
+    expect(await loadOutbox(db, ['area'])).toEqual([]);
+    expect(await api.listAreas()).toEqual([NORTH]);
+  });
+
+  it('drops an area edit the club API refuses (no longer an admin)', async () => {
+    const { db } = await areaPhone();
+    const key = await queueAreaDelete(db, CLUB_ID, NORTH.id, NOW);
+    expect(await sendQueuedEdits(db, fakeClubApi({ areas: [NORTH] }))).toEqual({
+      failed: 0,
+      refused: 1,
+    });
+    expect(await isQueued(db, key)).toBe(false);
   });
 });

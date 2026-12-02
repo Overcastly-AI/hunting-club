@@ -6,7 +6,7 @@
 // counters). Field groups are plain objects spread into each schema, so every rule
 // is written once.
 import { z } from 'zod';
-import { CLUB_NAME_MAX } from './limits';
+import { CLUB_NAME_MAX, PLACE_NAME_MAX } from './limits';
 import { areaShapeSchema, propertyLineSchema } from './propertyLine';
 import {
   displayNameSchema,
@@ -254,7 +254,7 @@ export type InviteCreate = z.input<typeof InviteCreateSchema>;
 // Areas and stands -------------------------------------------------------------------
 
 const placeFields = {
-  name: trimmedText(60),
+  name: trimmedText(PLACE_NAME_MAX),
   notes: notesSchema.optional(),
   active: z.boolean(),
 };

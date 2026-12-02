@@ -1,7 +1,15 @@
 // The club plan's stylesheet (ClubMap.tsx). The ground, grid, property line and map text use
 // the map's own colours (the same in both themes, like the picture); stands and their plates
 // are chrome, so they follow the theme.
-import { boundary, fontFamily, fontWidth, mapChrome, sizes, STAND_PICKER } from '@huntclub/design';
+import {
+  areaOutline,
+  boundary,
+  fontFamily,
+  fontWidth,
+  mapChrome,
+  sizes,
+  STAND_PICKER,
+} from '@huntclub/design';
 import {
   color,
   FLOATING,
@@ -32,8 +40,8 @@ export const mapCss = () => `
 .plan__svg { position: absolute; inset: 0; display: block; }
 .plan__ground { fill: ${mapColor('mapGround')}; }
 .plan__grid { stroke: ${mapColor('mapGrid')}; stroke-opacity: 0.12; stroke-width: 1; fill: none; }
-.plan__area { fill: ${mapColor('text')}; fill-opacity: 0.06; stroke: ${mapColor('text')}; stroke-width: 1.5;
-  stroke-dasharray: 2 5; stroke-linecap: round; }
+.plan__area { fill: ${mapColor('text')}; fill-opacity: ${areaOutline.fillOpacity}; stroke: ${mapColor('text')};
+  stroke-width: ${areaOutline.width}; stroke-dasharray: ${areaOutline.dash.join(' ')}; stroke-linecap: round; }
 .plan__line { fill: none; stroke: ${boundary.stroke}; stroke-width: ${boundary.width}; stroke-linejoin: round; }
 .plan__line-inner { fill: none; stroke: ${boundary.innerLine}; stroke-width: ${boundary.innerLineWidth};
   stroke-linejoin: round; }
@@ -43,7 +51,7 @@ export const mapCss = () => `
 .plan--light .plan__line-halo { display: inline; }
 .plan--light .plan__line { stroke: ${boundary.onLight.stroke}; stroke-width: ${boundary.onLight.width}; }
 .plan--light .plan__line-inner { stroke-width: ${boundary.onLight.innerLineWidth}; }
-.plan--light .plan__area { stroke: ${boundary.onLight.halo}; fill: ${boundary.onLight.halo}; }
+.plan--light .plan__area { stroke: ${areaOutline.onLight.color}; fill: ${areaOutline.onLight.color}; }
 .plan__stand-box { fill: ${color('plate')}; stroke: ${color('borderControl')}; stroke-width: var(--control-border); }
 .plan__stand-icon { color: ${color('text')}; }
 .plan__stand--closed .plan__stand-icon { color: ${color('textSecondary')}; }

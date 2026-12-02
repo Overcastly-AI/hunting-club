@@ -57,6 +57,20 @@ export const boundary = {
   onLight: { stroke: '#FFFFFF', width: 5, halo: colors.mapHalo, haloWidth: 9, innerLineWidth: 2 },
 } as const;
 
+/**
+ * A club area's outline (docs/DESIGN.md "Dotted club areas"): dotted in the map's text colour
+ * over a faint wash of it, on the web plan and the app's maps alike. On a light basemap (Topo)
+ * it is drawn in the map's dark halo colour, as the property line's halo is (`boundary.onLight`).
+ * `dash` is in px: a dot, then a gap.
+ */
+export const areaOutline = {
+  color: colors.text,
+  width: 1.5,
+  dash: [2, 5],
+  fillOpacity: 0.06,
+  onLight: { color: boundary.onLight.halo },
+} as const;
+
 export type ColorToken = keyof typeof colors;
 
 /**

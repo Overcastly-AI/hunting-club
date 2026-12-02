@@ -1,4 +1,5 @@
 import {
+  AREA_NAME_PROBLEM,
   AREA_PROBLEMS,
   areaProblem,
   STAND_PROBLEMS,
@@ -8,7 +9,6 @@ import {
 } from '@huntclub/shared';
 import { mapChrome } from '@huntclub/design';
 import { fireEvent, screen, waitFor, within } from '@testing-library/react';
-import { AREA_NAME_PROBLEM } from '../map/AreaFields';
 import { SAVING } from '../map/MapPill';
 import { renderSignedIn } from '../testing/app';
 import { sampleData, type FakeClubData } from '../testing/fakeClubApi';

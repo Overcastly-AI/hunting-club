@@ -145,13 +145,20 @@ export function drawProblem<P extends string = PropertyLineProblem>(
 /** What is being drawn: its name in words, and its shared rule and words. */
 export interface DrawSubject {
   noun: string;
+  /** The corners' group name, spoken (the editors' corner layer). */
+  corners: string;
   rule: (polygon: Polygon) => string | null;
   problems: Readonly<Record<string, string>>;
 }
 
 export const DRAW_SUBJECTS = {
-  line: { noun: 'property line', rule: propertyLineProblem, problems: PROPERTY_LINE_PROBLEMS },
-  area: { noun: 'area', rule: areaProblem, problems: AREA_PROBLEMS },
+  line: {
+    noun: 'property line',
+    corners: 'Property line corners',
+    rule: propertyLineProblem,
+    problems: PROPERTY_LINE_PROBLEMS,
+  },
+  area: { noun: 'area', corners: 'Area corners', rule: areaProblem, problems: AREA_PROBLEMS },
 } as const satisfies Record<string, DrawSubject>;
 
 /** What an open shape still needs before it can be saved. */
@@ -167,8 +174,13 @@ export const drawTitle = (subject: DrawSubject) => `Drawing ${subject.noun}`;
 /** The editing pill's buttons (docs/DESIGN.md "Map chrome" 7), the same on the web and in the app. */
 export const EDIT_PILL = { done: 'Done', cancel: 'Cancel', saving: 'Saving…' } as const;
 
+const capitalized = (noun: string) => `${noun.charAt(0).toUpperCase()}${noun.slice(1)}`;
+
 /** What a save says once it went through: "Stand saved", "Property line saved". */
-export const savedTitle = (noun: string) => `${noun.charAt(0).toUpperCase()}${noun.slice(1)} saved`;
+export const savedTitle = (noun: string) => `${capitalized(noun)} saved`;
+
+/** What a delete says once it went through: "Area deleted". */
+export const deletedTitle = (noun: string) => `${capitalized(noun)} deleted`;
 
 /** The draw tools' names, the same on the web and in the app. */
 export const DRAW_TOOLS = {
@@ -176,4 +188,31 @@ export const DRAW_TOOLS = {
   undo: 'Undo',
   remove: 'Remove corner',
   close: 'Close shape',
+} as const;
+
+/**
+ * What an admin can start on the club map (docs/DESIGN.md "Map chrome" 7: the web's "+" menu
+ * and the app editor's resting sheet): add a stand or an area, or draw (edit) the property line.
+ */
+export const EDIT_MENU = {
+  /** The menu's button: its visible word, and its full name (spoken, the tooltip). */
+  open: { label: 'Add', name: 'Add or edit on the map' },
+  addStand: 'Add stand',
+  addArea: 'Add area',
+  line: (hasLine: boolean) => (hasLine ? 'Edit property line' : 'Draw property line'),
+  /** A saved place's row, which opens it in its editor: "Edit North 40". */
+  edit: (name: string) => `Edit ${name}`,
+} as const;
+
+/**
+ * Deleting a stand or an area: a Delete button, then a confirm step that names what goes, the
+ * same on the web and in the app.
+ */
+export const DELETE_CONFIRM = {
+  /** "Delete area": the first button, and the one that confirms. */
+  action: (noun: string) => `Delete ${noun}`,
+  /** "Delete North 40? This cannot be undone." */
+  question: (noun: string, name: string) =>
+    `Delete ${name.trim() || `this ${noun}`}? This cannot be undone.`,
+  keep: 'Keep it',
 } as const;

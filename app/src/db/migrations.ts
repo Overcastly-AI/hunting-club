@@ -324,21 +324,38 @@ CREATE TABLE pending_name_sync (
  * outbox (club/outbox.ts) for every club change made offline. The name queue of version 13
  * moves into it, so a rename and a map edit wait and go out the same way.
  */
-const clubOutbox = `
-ALTER TABLE groups ADD COLUMN boundary TEXT;
-CREATE TABLE pending_club_sync (
+/** The club outbox's table, its kinds checked against the app's list (club/outboxKinds.ts). */
+const outboxTable = (name: string) => `
+CREATE TABLE ${name} (
   key TEXT PRIMARY KEY NOT NULL,
   kind TEXT NOT NULL CHECK (kind IN (${sqlList(OUTBOX_KINDS)})),
   club_id TEXT,
   payload TEXT NOT NULL,
   revision INTEGER NOT NULL DEFAULT 1,
   queued_at INTEGER NOT NULL
-);
+);`;
+
+const clubOutbox = `
+ALTER TABLE groups ADD COLUMN boundary TEXT;
+${outboxTable('pending_club_sync')}
 INSERT INTO pending_club_sync (key, kind, club_id, payload, queued_at)
   SELECT 'name', 'name', NULL,
          json_object('displayName', display_name, 'initials', initials), queued_at
   FROM pending_name_sync;
 DROP TABLE pending_name_sync;
+`;
+
+/**
+ * Club areas edited in the app (club/edits.ts): the outbox takes area edits too. SQLite cannot
+ * change a CHECK, so the table is rebuilt with the app's current kinds, keeping every waiting
+ * edit as it was.
+ */
+const areaEdits = `
+${outboxTable('pending_club_sync_next')}
+INSERT INTO pending_club_sync_next (key, kind, club_id, payload, revision, queued_at)
+  SELECT key, kind, club_id, payload, revision, queued_at FROM pending_club_sync;
+DROP TABLE pending_club_sync;
+ALTER TABLE pending_club_sync_next RENAME TO pending_club_sync;
 `;
 
 export const migrations: readonly Migration[] = [
@@ -356,4 +373,5 @@ export const migrations: readonly Migration[] = [
   { version: 12, name: 'name prompt skipped', sql: nameSkipped },
   { version: 13, name: 'pending name sync', sql: pendingNameSync },
   { version: 14, name: 'club map edits outbox', sql: clubOutbox },
+  { version: 15, name: 'club area edits', sql: areaEdits },
 ];
