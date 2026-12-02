@@ -256,8 +256,9 @@ describe('fitting the property for drawing', () => {
 
 describe('the edit pill on a phone', () => {
   it('may run the map\'s width while editing (the stack hides), so "Drawing property line" is whole', () => {
+    // Less only a side sheet that reaches it (--map-pill-shift, 0 otherwise).
     expect(mapCss()).toMatch(
-      /\.map-pill--edit \{[^}]*max-width: calc\(100% - 2 \* var\(--map-chrome-inset\)\); \}/,
+      /\.map-pill--edit \{[^}]*max-width: calc\(100% - 2 \* var\(--map-chrome-inset\) - var\(--map-pill-shift, 0px\)\); \}/,
     );
   });
 });

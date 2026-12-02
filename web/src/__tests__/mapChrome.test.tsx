@@ -306,7 +306,11 @@ describe('the bottom sheet (phones and tablets)', () => {
 });
 
 describe('on a phone on its side (SHORT_MEDIA)', () => {
-  it('peeks at the short peek and lifts the footer line by it, raising as on any phone', async () => {
+  /** The sheet's parent's map-chrome variable, in px (MapSheet sets them from sheetLayout). */
+  const shifted = (name: string) => parseFloat(sheet().parentElement!.style.getPropertyValue(name));
+  const sideWidth = mapChrome.sheet.side.width;
+
+  it('is a side sheet: its footer line beside it, never lifted, the map open at full', async () => {
     onItsSide();
     try {
       vi.spyOn(Element.prototype, 'getBoundingClientRect').mockReturnValue({
@@ -317,13 +321,45 @@ describe('on a phone on its side (SHORT_MEDIA)', () => {
       } as DOMRect);
       await renderSignedIn();
       expect(detentOf()).toBe('peek');
-      const lift = () =>
-        parseFloat(sheet().parentElement!.style.getPropertyValue('--map-footer-lift'));
-      await waitFor(() => expect(lift()).toBe(sheetPeek('web', true)));
+      await waitFor(() => expect(shifted('--map-footer-shift')).toBe(sideWidth));
+      expect(shifted('--map-footer-lift')).toBe(0);
+      expect(shifted('--map-pill-shift')).toBe(0);
       expect(sheetPeek('web', true)).toBeLessThan(sheetPeek('web'));
       fireEvent.click(within(sheet()).getByRole('button', { name: 'Show more' }));
       expect(detentOf()).toBe('half');
-      await waitFor(() => expect(lift()).toBe(Math.round(289 * mapChrome.sheet.detents.half)));
+      fireEvent.click(within(sheet()).getByRole('button', { name: 'Show more' }));
+      expect(detentOf()).toBe('full');
+      // Full stands beside the map, not over it: the chrome stays and the pill moves beside it.
+      expect(plan().classList.contains('plan--covered')).toBe(false);
+      await waitFor(() => expect(shifted('--map-pill-shift')).toBe(sideWidth));
+      expect(plan().querySelector('.map-pill')).toBeTruthy();
+      expect(screen.getByRole('button', { name: 'Layers' })).toBeTruthy();
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it('places a stand with the sheet at its peek: Put at the cross in reach, the map open', async () => {
+    onItsSide();
+    try {
+      vi.spyOn(Element.prototype, 'getBoundingClientRect').mockReturnValue({
+        width: 734,
+        height: 239,
+        left: 0,
+        top: 0,
+      } as DOMRect);
+      await renderSignedIn();
+      fireEvent.click(await within(sheet()).findByRole('button', { name: ADD_MENU }));
+      fireEvent.click(screen.getByRole('button', { name: 'Add stand' }));
+      await waitFor(() => expect(detentOf()).toBe('peek'));
+      const handle = sheet().querySelector('.map-sheet__handle') as HTMLElement;
+      expect(within(handle).getByRole('button', { name: 'Put at the cross' })).toBeTruthy();
+      // The cross: the middle of the open map, clear of the pill and the sheet's peek.
+      const d = plan().querySelector('.draw__cross')!.getAttribute('d')!;
+      const [, y] = /M[\d.-]+ ([\d.-]+) H/.exec(d)!.map(Number);
+      const pillBottom = mapChrome.inset + mapChrome.pill.height;
+      expect(y).toBeGreaterThan(pillBottom);
+      expect(y).toBeLessThan(239 - sheetPeek('web', true));
     } finally {
       vi.unstubAllGlobals();
     }
@@ -340,6 +376,10 @@ describe('on a phone on its side (SHORT_MEDIA)', () => {
     expect(short).toContain(`--map-chrome-sheet-peek: ${sheetPeek('web', true)}px;`);
     expect(short).toContain(`--shell-tab-bar: ${MOBILE_TAB_BAR_HEIGHT.short}px;`);
     expect(short).toMatch(/\.map-sheet__handle \{[^}]*padding-top: 0/);
+    // The side sheet: docked bottom left, the side width (never wider than the map).
+    expect(short).toMatch(
+      /\.map-sheet \{[^}]*right: auto;[^}]*width: min\(var\(--map-chrome-sheet-side-width\), 100%\)/,
+    );
     expect(short).toMatch(/\.shell-nav__item \{[^}]*flex-direction: row/);
     // The peek is the 48 px handle zone, never less; the tab bar is one tap target tall.
     expect(sheetPeek('web', true)).toBe(mapChrome.sheet.handleZone);

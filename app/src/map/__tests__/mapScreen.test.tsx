@@ -57,29 +57,44 @@ jest.mock('../../weather/useConditions', () => ({
     updatedSpoken: null,
   }),
 }));
-// An iPhone-sized 390 x 844: the status bar and the home indicator.
-const mockInsets = { top: 47, bottom: 34, left: 0, right: 0 };
+/** An iPhone 15 held upright (the status bar and the home indicator), or on its side (the notch). */
+const UPRIGHT = { width: 390, height: 844, insets: { top: 47, bottom: 34, left: 0, right: 0 } };
+const ON_ITS_SIDE = {
+  width: 852,
+  height: 393,
+  insets: { top: 0, bottom: 21, left: 59, right: 59 },
+};
+const mockInsets = { ...UPRIGHT.insets };
+const mockWindow = { width: UPRIGHT.width, height: UPRIGHT.height, scale: 3, fontScale: 1 };
 jest.mock('react-native-safe-area-context', () => ({
   ...jest.requireActual('react-native-safe-area-context/jest/mock').default,
   useSafeAreaInsets: () => mockInsets,
+}));
+jest.mock('react-native/Libraries/Utilities/useWindowDimensions', () => ({
+  __esModule: true,
+  default: () => mockWindow,
 }));
 
 /** The real clock (Testing Library's waits need it to run); every time here is from it. */
 const NOW = Date.now();
 
-const SCREEN = { width: 390, height: 844 };
+let SCREEN = { width: UPRIGHT.width, height: UPRIGHT.height };
 /** The tab scene: the screen down to the top of the tab bar. */
-const SCENE = {
-  width: SCREEN.width,
-  height: SCREEN.height - tabBarHeight({ fontScale: 1, bottomInset: mockInsets.bottom }),
-};
+let SCENE = SCREEN;
 /** The map, for the budget: between the status bar and the tab bar. */
-const MAP: Rect = {
-  x: 0,
-  y: mockInsets.top,
-  width: SCENE.width,
-  height: SCENE.height - mockInsets.top,
-};
+let MAP: Rect = { x: 0, y: 0, ...SCREEN };
+/** Holds the phone one way up: its window, safe-area insets, tab scene and map. */
+function hold(phone: typeof UPRIGHT) {
+  Object.assign(mockInsets, phone.insets);
+  Object.assign(mockWindow, { width: phone.width, height: phone.height });
+  SCREEN = { width: phone.width, height: phone.height };
+  SCENE = {
+    width: SCREEN.width,
+    height: SCREEN.height - tabBarHeight({ fontScale: 1, bottomInset: mockInsets.bottom }),
+  };
+  MAP = { x: 0, y: mockInsets.top, width: SCENE.width, height: SCENE.height - mockInsets.top };
+}
+hold(UPRIGHT);
 
 const flat = (node: TestInstance) =>
   (StyleSheet.flatten(node.props.style) ?? {}) as Record<string, unknown>;
@@ -149,12 +164,14 @@ function footerRect(): Rect {
   };
 }
 
-/** The sheet: from its top, moved down by its detent, to the tab bar. */
+/** The sheet: from its top, moved down by its detent, to the tab bar; the width it was given. */
 function sheetRect(): Rect {
   const style = flat(byId('map-chrome-sheet'));
   const translate = (style.transform as { translateY: number }[])[0]!.translateY;
   const y = num(style.top) + translate;
-  return { x: 0, y, width: SCENE.width, height: SCENE.height - y };
+  const x = num(style.left);
+  const width = typeof style.width === 'number' ? style.width : SCENE.width - x - num(style.right);
+  return { x, y, width, height: SCENE.height - y };
 }
 
 /** Every piece of chrome on the map: the faded ones count only while they show. */
@@ -274,7 +291,7 @@ beforeEach(() => {
 afterEach(() => jest.useRealTimers());
 afterAll(() => {
   console.log(
-    `Map chrome coverage at 390 x 844 (map ${MAP.width} x ${MAP.height}):\n` +
+    `Map chrome coverage (map between the status bar and the tab bar):\n` +
       Object.entries(measured)
         .map(([state, value]) => `  ${state}: ${value}`)
         .join('\n'),
@@ -576,5 +593,45 @@ describe('the sheet at full', () => {
     for (const id of chromeIds) expect(flat(byId(id)).opacity).toBe(1);
     expect(screen.queryByRole('button', { name: SHEET_TOGGLE.less })).toBeNull();
     expect(screen.getByRole('button', { name: /^Pine Ridge Hunt Club\./ })).toBeTruthy();
+  });
+});
+
+describe('on its side (a short window): the sheet is a side sheet', () => {
+  beforeAll(() => hold(ON_ITS_SIDE));
+  afterAll(() => hold(UPRIGHT));
+  const side = (label: string) => `on its side, ${label} (map ${MAP.width} x ${MAP.height})`;
+
+  it('keeps the budget at rest, the sheet docked bottom left beside the notch', async () => {
+    await showMap();
+    const sheet = sheetRect();
+    expect(sheet.x).toBe(ON_ITS_SIDE.insets.left);
+    expect(sheet.width).toBe(mapChrome.sheet.side.width);
+    // The footer line sits beside it on the map's bottom, never under it.
+    expect(footerRect().x).toBeGreaterThanOrEqual(sheet.x + sheet.width);
+    const report = coverage();
+    measured[side('at rest')] = formatCoverage(report.fraction);
+    expect(report.budget).toBe(mapChrome.budget.phone);
+    expect(report.withinBudget).toBe(true);
+    // Check In and Ask for a Hand stay in the peek, each 48 px or more.
+    expect(screen.getByRole('button', { name: 'Check In' })).toBeTruthy();
+  });
+
+  it('keeps the budget checked in', async () => {
+    await showMap({ checkedIn: true });
+    const report = coverage();
+    measured[side('checked in')] = formatCoverage(report.fraction);
+    expect(report.withinBudget).toBe(true);
+  });
+
+  it('at full stands beside the map: the chrome stays and the pill moves beside it', async () => {
+    await showMap();
+    await swipe('increment');
+    await swipe('increment');
+    const sheet = sheetRect();
+    expect(sheet.y).toBe(MAP.y);
+    expect(sheet.height).toBe(MAP.height);
+    expect(flat(byId('map-chrome-stack')).opacity ?? 1).not.toBe(0);
+    expect(pillRect().x).toBeGreaterThanOrEqual(sheet.x + sheet.width);
+    expect(screen.getByRole('button', { name: CONTROL_LABELS.layers })).toBeTruthy();
   });
 });

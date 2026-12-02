@@ -24,6 +24,9 @@ export type NearestStand = { stand: ClubStand; distance: string | null };
 type Common = {
   mapTop: number;
   mapHeight: number;
+  /** The map's safe area: where it starts at the left, and how wide it is. */
+  mapLeft: number;
+  mapWidth: number;
   /** The club's name (or Party): the full sheet's header, beside the collapse button. */
   title: string;
   detent: SheetDetent;
@@ -70,6 +73,8 @@ export function MapBottomSheet(props: MapBottomSheetProps) {
       testID="map-chrome-sheet"
       mapTop={props.mapTop}
       mapHeight={props.mapHeight}
+      mapLeft={props.mapLeft}
+      mapWidth={props.mapWidth}
       title={props.title}
       detent={props.detent}
       onDetent={props.onDetent}

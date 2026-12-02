@@ -20,7 +20,9 @@ import {
   plateSide,
   rectsOverlap,
   sheetDetentHeights,
+  sheetLayout,
   sheetPeek,
+  sheetWidth,
   snapDetent,
   standGroups,
   standLabelCandidate,
@@ -136,8 +138,11 @@ describe('mapChrome spec', () => {
     expect(mapChromeVariables()['--map-chrome-fade']).toBe('150ms');
     const css = rootVariablesCss();
     expect(css).toContain('--map-chrome-sheet-peek: 64px;');
-    // A phone on its side takes the short peek, from the same constant.
-    expect(css).toContain(`@media ${SHORT_MEDIA} { :root { --map-chrome-sheet-peek: 48px; } }`);
+    // A phone on its side takes the short peek, and the side sheet's full, from the same constants.
+    expect(css).toContain(
+      `@media ${SHORT_MEDIA} { :root { --map-chrome-sheet-peek: 48px; --map-chrome-sheet-full: 100%; } }`,
+    );
+    expect(mapChromeVariables()['--map-chrome-sheet-side-width']).toBe('360px');
     expect(css).toMatch(/prefers-reduced-motion[^}]*--map-chrome-fade: 0ms/);
   });
 
@@ -435,12 +440,77 @@ describe('the sheet', () => {
     for (const surface of ['web', 'app'] as const) {
       expect(sheetPeek(surface, true)).toBeLessThan(sheetPeek(surface));
       expect(sheetPeek(surface, true)).toBeGreaterThanOrEqual(sizes.minTapTarget);
+      // Full is the side sheet's: the map's whole height, beside the open map.
       expect(sheetDetentHeights(289, surface, true)).toEqual({
         peek: sheetPeek(surface, true),
         half: 145,
-        full: 254,
+        full: 289,
       });
     }
+  });
+});
+
+describe('the sheet on a short window: a side sheet', () => {
+  const { side } = mapChrome.sheet;
+  // iPhone 15 on its side in Safari with its bars showing: My club's map under the web's bars.
+  const map = { width: 734, height: 239 };
+
+  it('runs the width of the map, or on a short window takes the side width', () => {
+    expect(sheetWidth(390)).toBe(390);
+    expect(sheetWidth(734, true)).toBe(side.width);
+    // Never wider than the map.
+    expect(sheetWidth(300, true)).toBe(300);
+  });
+
+  it('below a short window: along the bottom, lifting the footer line, covering the map at full', () => {
+    const peek = sheetLayout({ width: 390, height: 724 }, 'peek');
+    expect(peek).toEqual({
+      rect: { x: 0, y: 724 - 64, width: 390, height: 64 },
+      side: false,
+      covers: false,
+      // The footer line rides it, and the map keeps that line's row clear above it.
+      room: { left: 0, bottom: 0 },
+      footer: { lift: 64, shift: 0 },
+      pillShift: 0,
+    });
+    expect(sheetLayout({ width: 390, height: 724 }, 'full').covers).toBe(true);
+  });
+
+  it('at its peek: bottom left, the footer line beside it, under a tenth of the map', () => {
+    const peek = sheetLayout(map, 'peek', 'web', true);
+    expect(peek.rect).toEqual({ x: 0, y: 239 - 48, width: side.width, height: 48 });
+    expect(peek).toMatchObject({ side: true, covers: false, pillShift: 0 });
+    expect(peek.room).toEqual({ left: 0, bottom: 48 });
+    expect(peek.footer).toEqual({ lift: 0, shift: side.width });
+    expect(coveredFraction({ x: 0, y: 0, ...map }, [peek.rect])).toBeLessThan(0.1);
+    // The full-width peek it replaces took a fifth.
+    expect(48 / map.height).toBeGreaterThan(0.2);
+    // The app's peek (Check In and Ask for a Hand beside the status) too.
+    const app = sheetLayout({ width: 734, height: 314 }, 'peek', 'app', true);
+    expect(app.rect.width).toBe(side.width);
+    expect(app.rect.height).toBe(sheetPeek('app', true));
+  });
+
+  it('taller than its peek, the map keeps its left clear and the pill moves once it reaches it', () => {
+    const half = sheetLayout(map, 'half', 'web', true);
+    expect(half.rect.height).toBe(120);
+    expect(half.room).toEqual({ left: side.width, bottom: 0 });
+    // Half of this map stops under the pill.
+    expect(half.pillShift).toBe(0);
+    const full = sheetLayout(map, 'full', 'web', true);
+    expect(full.rect).toEqual({ x: 0, y: 0, width: side.width, height: map.height });
+    expect(full).toMatchObject({ covers: false, pillShift: side.width });
+    // While dragged: the pill moves as soon as the sheet's top passes the pill's bottom.
+    const pillRoom = 2 * mapChrome.inset + mapChrome.pill.height;
+    expect(sheetLayout(map, 'half', 'web', true, map.height - pillRoom).pillShift).toBe(0);
+    expect(sheetLayout(map, 'half', 'web', true, map.height - pillRoom + 1).pillShift).toBe(
+      side.width,
+    );
+  });
+
+  it('leaves the cross most of the map beside it', () => {
+    for (const phone of [PHONE_VIEWPORTS.iphone15Landscape, PHONE_VIEWPORTS.proMaxLandscape])
+      expect(side.width).toBeLessThan(phone.width / 2);
   });
 });
 

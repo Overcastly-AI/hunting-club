@@ -1,12 +1,14 @@
 // Browser checks and screenshots of the admin over sample data (the dev-only demo, src/demo),
 // served from the kit build with the real security headers (infra/src/security-headers.ts).
 // For every page at 1280 and 390 px wide (My club also at 500, and on the iPhone audit's phones
-// with touch: SE portrait, iPhone 15 portrait and landscape, Pro Max landscape), in the dark and daylight themes (the
-// phones dark only), it checks:
+// with touch: SE portrait, iPhone 15 portrait and landscape, Pro Max landscape, and those two on
+// their side again with Safari's bars showing, PHONE_VIEWPORTS), in the dark and daylight themes
+// (the phones dark only), it checks:
 // no Content-Security-Policy violation, no horizontal scroll, axe with no serious or critical
 // issue, and that the phone's More sheet takes focus and gives it back to the More tab. On My
 // club it measures the map chrome's real rects against the coverage budget (docs/DESIGN.md
-// "Map chrome" 1, the shared measureCoverage) and fails above it at rest and while drawing;
+// "Map chrome" 1, the shared measureCoverage) and fails above it at rest, while drawing and
+// while placing a stand;
 // every My club shot's coverage is printed. On every My club shot no area name takes a tap at a
 // stand's middle and no stand marker covers an area name. On the touch phones My club is also pinched (one finger
 // on a stand) and double tapped with real touch events: the map must zoom and the page must not.
@@ -74,11 +76,18 @@ const VIEWPORTS: readonly Viewport[] = [
   { name: 'iphone15', width: 393, height: 852, touch: true, myClubOnly: true },
   { name: 'iphone15-landscape', width: 852, height: 393, touch: true, myClubOnly: true },
   { name: 'promax-landscape', width: 932, height: 430, touch: true, myClubOnly: true },
+  // The same two on their side in Safari with its bars showing (PHONE_VIEWPORTS): the shortest maps.
+  ...(
+    [
+      ['iphone15-safari-landscape', PHONE_VIEWPORTS.iphone15Landscape],
+      ['promax-safari-landscape', PHONE_VIEWPORTS.proMaxLandscape],
+    ] as const
+  ).map(([name, { width, height }]) => ({ name, width, height, touch: true, myClubOnly: true })),
 ];
 const viewportsFor = (shot: Shot) =>
   VIEWPORTS.filter((v) => !v.myClubOnly || shot.hash === '#/club').filter(
-    // `only` names widths of the main three; the phones take every My club shot that has none.
-    (v) => !v.touch || !shot.only,
+    // The phones take every My club shot with no `only`, and those whose `only` names their width.
+    (v) => !v.touch || !shot.only || shot.only.some(([w]) => w === v.width),
   );
 /** File name word for each stored theme preference. */
 const THEMES = { dark: 'dark', light: 'daylight' } as const;
@@ -412,12 +421,16 @@ const openAccount = async (page: Page) => {
   await page.waitForTimeout(250);
 };
 
-/** States that only phones and tablets have (the pill's card, the sheet): 500 and 390, both themes. */
+/**
+ * States that only phones and tablets have (the pill's card, the sheet): 500 and 390, both
+ * themes, and the shortest phone on its side (Safari's bars showing), where the sheet is a side sheet.
+ */
 const PHONES = [
   [500, 'dark'],
   [500, 'light'],
   [390, 'dark'],
   [390, 'light'],
+  [PHONE_VIEWPORTS.iphone15Landscape.width, 'dark'],
 ] as const;
 
 /** Extra states: desktop dark only, or that plus the phone in daylight. */
@@ -478,7 +491,19 @@ const SHOTS: readonly Shot[] = [
     scenario: 'trial',
     hash: '#/club',
     act: addStand,
+    coverage: 'budget',
+  },
+  // Show more while placing a stand: its name and type.
+  {
+    name: 'my-club-stand-fields',
+    scenario: 'trial',
+    hash: '#/club',
+    act: async (page) => {
+      await addStand(page);
+      await sheetHalf(page);
+    },
     coverage: 'report',
+    only: PHONES,
   },
   {
     name: 'my-club-line-edit',
