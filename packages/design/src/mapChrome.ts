@@ -211,6 +211,13 @@ export function coveredFraction(viewport: Rect, overlays: readonly Rect[]): numb
   return covered / area;
 }
 
+/**
+ * How a screenshot holds its map chrome's coverage: to the budget (the run fails above it: at
+ * rest, drawing, placing a stand) or reported only (a raised sheet or an open panel, over the
+ * budget by design). The web's shoot and the app's screenshot job both use it.
+ */
+export type CoverageCheck = 'budget' | 'report';
+
 /** A coverage measurement against the budget for that width. */
 export interface CoverageReport {
   fraction: number;

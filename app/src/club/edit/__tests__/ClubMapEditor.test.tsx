@@ -4,7 +4,9 @@ import {
   AREA_NAME_LABEL,
   AREA_NAME_PROBLEM,
   DELETE_CONFIRM,
+  DRAW_SUBJECTS,
   DRAW_TOOLS,
+  drawTitle,
   EDIT_MENU,
   EDIT_PILL,
   polygonBounds,
@@ -14,6 +16,8 @@ import {
   STAND_PROBLEMS,
   STAND_TYPE_LABELS,
   propertyLinePolygon,
+  standEditTitle,
+  newStand,
 } from '@huntclub/shared';
 import { mapChrome, sheetLayout, type SheetDetent } from '@huntclub/design';
 import { TEST_SQUARE } from '@huntclub/shared/testing';
@@ -35,7 +39,7 @@ import {
 import { ClubSection } from '../../ClubSection';
 import { loadOutbox } from '../../outbox';
 import { joinClubFromLink, syncClub } from '../../sync';
-import { ClubMapEditor, openMapCross } from '../ClubMapEditor';
+import { ClubMapEditor, openMapCross, type EditorOpening } from '../ClubMapEditor';
 import { editCopy } from '../copy';
 
 jest.mock(
@@ -58,7 +62,11 @@ const VIEW = { center: { lon: -90.002, lat: 40.002 }, zoom: 16, bearing: 0 };
  */
 async function openEditor(
   role: 'admin' | 'member',
-  { offline = false, areas = [] }: { offline?: boolean; areas?: Area[] } = {},
+  {
+    offline = false,
+    areas = [],
+    opening,
+  }: { offline?: boolean; areas?: Area[]; opening?: EditorOpening } = {},
 ) {
   const admin = role === 'admin';
   const cloud = fakeClubApi({ ...PAID, admin, offline, areas });
@@ -77,7 +85,7 @@ async function openEditor(
   await syncClub(db, synced, CLUB_ID, NOW);
   const onClose = jest.fn();
   const view = await render(
-    wrap(<ClubMapEditor clubId={CLUB_ID} onClose={onClose} now={() => NOW} />),
+    wrap(<ClubMapEditor clubId={CLUB_ID} onClose={onClose} now={() => NOW} opening={opening} />),
   );
   return { db, cloud, onClose, view };
 }
@@ -447,5 +455,34 @@ describe('accessibility', () => {
     for (const corner of SQUARE) await tapMap(corner);
     await raiseSheet();
     expect(a11yProblems(view.container)).toEqual([]);
+  });
+});
+
+describe('opening on an editor (the screenshot mode shots)', () => {
+  const pillTitle = () => screen.getByTestId('edit-pill').props.accessibilityLabel as string;
+  const PLOT = area(101, { name: 'Food Plot', boundary: propertyLinePolygon(SQUARE) });
+
+  it('opens on the property line, as Edit property line does', async () => {
+    await openEditor('admin', { opening: { kind: 'line' } });
+    await waitFor(() => expect(pillTitle()).toBe(drawTitle(DRAW_SUBJECTS.line)));
+  });
+
+  it('opens on a new stand with Put at the cross, as Add stand does', async () => {
+    await openEditor('admin', { opening: { kind: 'stand' } });
+    await mapReady();
+    await waitFor(() => expect(pillTitle()).toBe(standEditTitle(newStand())));
+    expect(screen.getByLabelText(PUT_AT_CROSS)).toBeTruthy();
+  });
+
+  it('opens on a saved area by its name, as a tap on it does', async () => {
+    await openEditor('admin', { areas: [PLOT], opening: { kind: 'area', name: PLOT.name } });
+    await waitFor(() => expect(pillTitle()).toBe(drawTitle(DRAW_SUBJECTS.area)));
+    expect(screen.getAllByTestId('corner')).toHaveLength(4);
+  });
+
+  it('stays at rest with no opening, and for a member opens nothing', async () => {
+    await openEditor('member', { opening: { kind: 'line' } });
+    expect(await screen.findByText(editCopy.adminsOnly)).toBeTruthy();
+    expect(screen.queryByTestId('edit-pill')).toBeNull();
   });
 });

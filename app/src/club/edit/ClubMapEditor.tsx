@@ -55,7 +55,15 @@ import {
   type ViewStateChangeEvent,
 } from '@maplibre/maplibre-react-native';
 import { Crosshair, Pencil, Pentagon, Plus, Trash2, Undo2 } from 'lucide-react-native';
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import {
+  useCallback,
+  useEffect,
+  useEffectEvent,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode,
+} from 'react';
 import {
   Pressable,
   Text,
@@ -95,6 +103,13 @@ type Edit =
   | { kind: 'line'; draw: DrawState }
   | { kind: 'stand'; draft: StandDraft }
   | { kind: 'area'; areaId?: string; name: string; draw: DrawState; confirming: boolean };
+
+/**
+ * What the editor can open on, as an admin would reach it from the editor at rest: the property
+ * line (the menu's Edit property line), a new stand (Add stand: placed at the cross or by a tap)
+ * or a saved area by its name (a tap on its name). The dev-only screenshot mode opens each.
+ */
+export type EditorOpening = { kind: 'line' } | { kind: 'stand' } | { kind: 'area'; name: string };
 
 /** Starts the area editor: a new area, or a saved one with its name and corners. */
 const areaEdit = (area?: PlanArea): Edit => ({
@@ -145,10 +160,13 @@ export function ClubMapEditor({
   clubId,
   onClose,
   now = Date.now,
+  opening,
 }: {
   clubId: string;
   onClose: () => void;
   now?: () => number;
+  /** What the editor opens on once the plan loads; at rest unless set. */
+  opening?: EditorOpening | undefined;
 }) {
   const styles = useStyles();
   const insets = useSafeAreaInsets();
@@ -175,9 +193,6 @@ export function ClubMapEditor({
   }, [fit]);
 
   const reloadPlan = useCallback(() => loadPlan(clubId).then(setPlan), [clubId, loadPlan]);
-  useEffect(() => {
-    if (canEdit) void reloadPlan();
-  }, [canEdit, reloadPlan]);
 
   const basemap = DEFAULT_BASEMAP;
   const onLight = baseOf(basemap) === 'topo';
@@ -205,15 +220,6 @@ export function ClubMapEditor({
   const cross = openMapCross(sheetMap, sheet, { top: mapTop, left: insets.left });
   const atCross = frame ? groundPoint(cross, frame.view, frame.size) : null;
 
-  if (!canEdit) {
-    return (
-      <View style={[styles.root, styles.refused, { paddingTop: insets.top + spacing.lg }]}>
-        <Text style={styles.body}>{editCopy.adminsOnly}</Text>
-        <Button label={editCopy.close} onPress={onClose} />
-      </View>
-    );
-  }
-
   /**
    * Every editor opens with the sheet at its peek: placing comes first, the cross keeps the map.
    * A saved area's editor fits the area itself into the open map, so its corners spread out.
@@ -229,10 +235,14 @@ export function ClubMapEditor({
     if (fit)
       setFit({ bounds: polygonBounds(fit.boundary), padding: onScreen(open(EDIT_PADDING, peek)) });
   };
+  const editArea = (area: PlanArea) => begin(areaEdit(area), area);
   const openArea = (id: string) => {
     const area = plan?.areas.find((a) => a.id === id);
-    if (area) begin(areaEdit(area), area);
+    if (area) editArea(area);
   };
+  const editLine = (line = plan?.boundary) =>
+    begin({ kind: 'line', draw: startDrawing(line ?? undefined) });
+  const addStand = () => begin({ kind: 'stand', draft: newStand() });
   /** Brings the fields and what to fix into view. */
   const reveal = () => setDetent((d) => (d === 'peek' ? 'half' : d));
   const fail = (message: string | null) => {
@@ -305,6 +315,32 @@ export function ClubMapEditor({
     setView({ center: { lon: center[0], lat: center[1] }, zoom, bearing: bearing ?? 0 });
   };
 
+  // Once the plan is here, opens on what `opening` names, through the menu's own steps.
+  const openOn = useEffectEvent((on: EditorOpening, loaded: ClubPlan) => {
+    if (on.kind === 'line') editLine(loaded.boundary);
+    else if (on.kind === 'stand') addStand();
+    else {
+      const area = loaded.areas.find((a) => a.name === on.name);
+      if (area) editArea(area);
+    }
+  });
+  useEffect(() => {
+    if (!canEdit) return;
+    void loadPlan(clubId).then((loaded) => {
+      setPlan(loaded);
+      if (opening) openOn(opening, loaded);
+    });
+  }, [canEdit, clubId, loadPlan, opening]);
+
+  if (!canEdit) {
+    return (
+      <View style={[styles.root, styles.refused, { paddingTop: insets.top + spacing.lg }]}>
+        <Text style={styles.body}>{editCopy.adminsOnly}</Text>
+        <Button label={editCopy.close} onPress={onClose} />
+      </View>
+    );
+  }
+
   const editingId = edit?.kind === 'stand' ? edit.draft.id : undefined;
   const editingArea = edit?.kind === 'area' ? edit.areaId : undefined;
   const shownAreas = plan?.areas.filter((a) => a.id !== editingArea) ?? [];
@@ -334,8 +370,8 @@ export function ClubMapEditor({
         areas: plan?.areas ?? [],
         message,
         onMenu: () => setDetent((d) => (d === 'peek' ? 'half' : d)),
-        onLine: () => begin({ kind: 'line', draw: startDrawing(plan?.boundary ?? undefined) }),
-        onAddStand: () => begin({ kind: 'stand', draft: newStand() }),
+        onLine: () => editLine(),
+        onAddStand: addStand,
         onAddArea: () => begin(areaEdit()),
         onArea: openArea,
       })

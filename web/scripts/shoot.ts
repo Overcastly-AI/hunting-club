@@ -35,8 +35,10 @@
 //   cd web && NODE_USE_ENV_PROXY=1 NODE_PATH=/opt/node-tools/node_modules \
 //     node ../scripts/run-ts.mjs scripts/shoot.ts [folder] [shot,shot,...]
 import {
+  type CoverageCheck,
   EDIT_PADDING,
   formatCoverage,
+  IPHONE_15_SCREEN,
   mapChrome,
   measureCoverage,
   PHONE_VIEWPORTS,
@@ -82,8 +84,14 @@ const VIEWPORTS: readonly Viewport[] = [
   { name: '390', width: 390, height: 844 },
   // The iPhone audit (2026-11-28): CSS px of each phone's browser viewport.
   { name: 'se', width: 375, height: 667, touch: true, pages: MY_CLUB },
-  { name: 'iphone15', width: 393, height: 852, touch: true, pages: MY_CLUB },
-  { name: 'iphone15-landscape', width: 852, height: 393, touch: true, pages: MY_CLUB },
+  { name: 'iphone15', ...IPHONE_15_SCREEN, touch: true, pages: MY_CLUB },
+  {
+    name: 'iphone15-landscape',
+    width: IPHONE_15_SCREEN.height,
+    height: IPHONE_15_SCREEN.width,
+    touch: true,
+    pages: MY_CLUB,
+  },
   { name: 'promax-landscape', width: 932, height: 430, touch: true, pages: MY_CLUB },
   // The same two on their side in Safari with its bars showing (PHONE_VIEWPORTS): the shortest maps.
   ...(
@@ -114,7 +122,7 @@ interface Shot {
   /** Where the browser says it is (granted), for "My location". */
   geolocation?: { latitude: number; longitude: number };
   /** My club's map chrome: measured, and with `budget` failing the run above the budget. */
-  coverage?: 'budget' | 'report';
+  coverage?: CoverageCheck;
   /** Checks of this state after `act`, adding what is wrong to `problems`. */
   check?: (page: Page, label: string, problems: string[]) => Promise<void>;
 }

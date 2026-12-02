@@ -1,6 +1,7 @@
 // The one sample property, shared by the web admin (drawn behind the sign-in form, captioned as a
 // sample, and the tests' and demo's in-memory club) and the app's dev-only screenshot mode. Made
 // up, in central Illinois: about a square mile, L-shaped, with two areas and three stands.
+import type { Area, Club, Stand } from './club';
 import type { StandType } from './enums';
 
 /** A closed GeoJSON Polygon from [lon, lat] points (the first point repeated last). */
@@ -70,6 +71,54 @@ export const SAMPLE_PROPERTY = {
 
 /** Every sample stand is a real stand type (checked here, not at each use). */
 SAMPLE_PROPERTY.stands satisfies readonly { type: StandType }[];
+
+/** The sample club's id and its areas' ids, as the club service would have stored them. */
+export const SAMPLE_CLUB_ID = '0b9c4b6e-6a43-4c55-9a1e-2f6a8f0c1a01';
+const SAMPLE_AREA_IDS = {
+  north: '1f0c5c1a-2f4b-4b7e-8d2a-7c1e0a5b9d02',
+  creek: '2a7d9e3b-5c6f-4e1a-9b8c-0d2e4f6a8b03',
+} as const;
+/** When every sample record was made and last changed. */
+export const SAMPLE_RECORD_TIME = '2026-11-01T12:00:00.000Z';
+const sampleTimestamps = { createdAt: SAMPLE_RECORD_TIME, updatedAt: SAMPLE_RECORD_TIME };
+
+/**
+ * The sample property as the club service stores it (the shared wire types): the club, its two
+ * areas and three stands, each with its id and radio (mesh) id. Fresh objects on each call, so a
+ * caller may change them. The web's fake club API serves them; the app's screenshot mode saves
+ * them on the phone as a synced club.
+ */
+export function sampleClubRecords(): { club: Club; areas: Area[]; stands: Stand[] } {
+  const areas = (['north', 'creek'] as const).map((key, i): Area => ({
+    id: SAMPLE_AREA_IDS[key],
+    clubId: SAMPLE_CLUB_ID,
+    meshId: i + 1,
+    ...SAMPLE_PROPERTY.areas[key],
+    active: true,
+    ...sampleTimestamps,
+  }));
+  const stands = SAMPLE_PROPERTY.stands.map(({ area, ...stand }, i): Stand => ({
+    id: `4d9f2a3b-5c6e-4f7a-9b0c-1d2e3f4a5b${String(i + 1).padStart(2, '0')}`,
+    clubId: SAMPLE_CLUB_ID,
+    meshId: i + 1,
+    areaId: SAMPLE_AREA_IDS[area],
+    ...stand,
+    ...sampleTimestamps,
+  }));
+  return {
+    club: {
+      id: SAMPLE_CLUB_ID,
+      name: SAMPLE_PROPERTY.name,
+      acreage: 640,
+      boundary: SAMPLE_PROPERTY.boundary,
+      region: 'US',
+      overdueGraceMinutes: 30,
+      ...sampleTimestamps,
+    },
+    areas,
+    stands,
+  };
+}
 
 /**
  * The sample property's public aerial map pack: the archive is committed at

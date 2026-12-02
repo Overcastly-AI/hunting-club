@@ -26,8 +26,27 @@ Build notes:
   size, and streams each capture to its file (a PNG is over Node's 1 MB sync buffer).
 - Captions: the artifact has `captions.txt`, one line per file. A map shot's caption has its map
   chrome coverage, measured with the shared `measureCoverage` on the real layout (the screen's
-  `uiautomator dump`, where each testID is a resource-id; `app/src/screenshot/coverage.ts`). A
-  shot whose map is behind a panel's own window says it was not measured.
+  `uiautomator dump`, where each testID is a resource-id; `app/src/screenshot/coverage.ts`). As on
+  the web (`CoverageCheck`), the map at rest, checked in, at peek and every club map editor shot
+  are held to the budget; the raised sheet (half, full) is reported, not budgeted. Ask for a Hand
+  and Layers are panels in a window of their own, which `uiautomator dump` cannot see past, so
+  their captions say they are not measured.
+- The dev client: the launch link carries the dev launcher's reserved params
+  `__expo_disable_onboarding`, `__expo_disable_auto_launch` and `__expo_disable_fab`
+  (`app/scripts/devClient.ts`), so neither the dev menu (which a fresh install opens once at
+  launch: the first pass's shots had it open) nor the floating Tools button covers a shot. Every
+  shot's layout is checked for the dev client's words and button; a dev menu that opens anyway is
+  closed with Back at launch.
+- The run fails, after every shot is taken and uploaded, if a shot shows the dev client, a
+  measured map shot has no coverage, or one held to the budget is over it.
+- The club map editor's shots: screenshot mode saves the shared sample club
+  (`sampleClubRecords` in `@huntclub/shared/sample`, the web fake club API's too) on the phone as
+  a synced club with this phone's hunter as admin, and the editor opens on each state by its
+  `shot` param (`EDITOR_SHOTS`).
+- On its side: a third pass turns the phone (`user_rotation`) and sets `wm density 476`, so the
+  AVD's 2532 x 1170 px display is 851 x 393 dp, an iPhone 15 on its side (852 x 393) within a dp;
+  screenshot mode lets the screens follow the phone's rotation (the app is otherwise upright).
+  Files are named by width: `phone-map-852-dark.png`.
 
 ## Why
 
