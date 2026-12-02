@@ -54,8 +54,9 @@ function AppStack() {
         screenOptions={{
           headerShown: false,
           contentStyle: { backgroundColor: theme.colors.plate },
-          // The app is portrait; only the clubhouse board turns landscape.
-          orientation: 'portrait',
+          // The app is portrait; only the clubhouse board turns landscape (and the dev-only
+          // screenshot mode follows the phone, for its pass on its side).
+          orientation: screenshotMode?.orientation ?? 'portrait',
         }}
       >
         <Stack.Screen name="board" options={{ orientation: 'landscape' }} />

@@ -14,13 +14,14 @@ import { chatStore } from '../chat/chatStore';
 import { CheckInRadioContext, type CheckInRadio } from '../checkin/CheckInRadio';
 import { ClubGroundContext } from '../club/ClubProvider';
 import { ClubEntitlementContext } from '../club/entitlement';
+import { saveClubSnapshot } from '../club/store';
 import { loadOnboardedAt, markOnboarded, saveProfile } from '../db/appState';
 import { initDatabase } from '../db';
 import { mapDataStore } from '../map/dataSource';
 import type { MapScreenProps } from '../map/MapScreen';
 import { RadioProvider } from '../radio/RadioProvider';
 import { SafetyRadioContext, type SafetyRadio } from '../safety/SafetyRadio';
-import { mapShotState } from './shots';
+import { editorShotOpening, mapShotState } from './shots';
 import {
   SCREENSHOT_CHECK_IN_STAND,
   SCREENSHOT_CLUB,
@@ -31,6 +32,7 @@ import {
   SCREENSHOT_NOW,
   SCREENSHOT_VIEW,
   screenshotChat,
+  screenshotClubSnapshot,
   screenshotMapData,
 } from './sample';
 
@@ -125,11 +127,15 @@ export function standInSafety(chat: ChatRadio): SafetyRadio {
   };
 }
 
-/** The app's database, set up as after onboarding: this phone's hunter, onboarded. */
+/**
+ * The app's database, set up as after onboarding and a club sync: this phone's hunter, onboarded,
+ * and the sample club with this hunter as its admin (the club map editor's shots).
+ */
 async function screenshotDatabase(db: SQLiteDatabase): Promise<void> {
   await initDatabase(db);
   await saveProfile(db, SCREENSHOT_ME);
   if ((await loadOnboardedAt(db)) === null) await markOnboarded(db, Date.now());
+  await saveClubSnapshot(db, screenshotClubSnapshot(), Date.now());
 }
 
 const noPairedRadio = {
@@ -188,7 +194,19 @@ export function startScreenshotMode() {
   const now = Date.now();
   mapDataStore.set(screenshotMapData(now));
   for (const item of screenshotChat(now)) chatStore.add(item);
-  return { initDatabase: screenshotDatabase, RadioStandIn, mapProps, prepareMapShot };
+  return {
+    initDatabase: screenshotDatabase,
+    RadioStandIn,
+    mapProps,
+    prepareMapShot,
+    /** What the club map editor opens on for an editor shot (shots.ts EDITOR_SHOTS). */
+    editorOpening: editorShotOpening,
+    /**
+     * The screens follow the phone's rotation (the app is otherwise upright), so the job's pass
+     * on its side shows the short window; the upright passes hold the phone upright.
+     */
+    orientation: 'default' as const,
+  };
 }
 
 export type ScreenshotMode = ReturnType<typeof startScreenshotMode>;

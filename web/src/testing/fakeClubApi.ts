@@ -1,6 +1,11 @@
 import { defaultRandom } from '@huntclub/mesh';
 import { fakeIdToken } from '@huntclub/shared/testing';
-import { SAMPLE_PROPERTY } from '@huntclub/shared/sample';
+import {
+  SAMPLE_CLUB_ID,
+  SAMPLE_PROPERTY,
+  SAMPLE_RECORD_TIME,
+  sampleClubRecords,
+} from '@huntclub/shared/sample';
 import {
   type AuthTokens,
   ClubApiRequestError,
@@ -53,13 +58,12 @@ export interface FakeClubData {
   paymentsConfigured?: boolean;
 }
 
-const CLUB = '0b9c4b6e-6a43-4c55-9a1e-2f6a8f0c1a01';
-const AREA_NORTH = '1f0c5c1a-2f4b-4b7e-8d2a-7c1e0a5b9d02';
-const AREA_CREEK = '2a7d9e3b-5c6f-4e1a-9b8c-0d2e4f6a8b03';
-const T = '2026-11-01T12:00:00.000Z';
-const timestamps = { createdAt: T, updatedAt: T };
+const CLUB = SAMPLE_CLUB_ID;
+const timestamps = { createdAt: SAMPLE_RECORD_TIME, updatedAt: SAMPLE_RECORD_TIME };
 const userId = (n: number) => `3c8e1f2a-4b5d-4e6f-8a9b-0c1d2e3f4a${String(n).padStart(2, '0')}`;
-const STAND_OAK = '4d9f2a3b-5c6e-4f7a-9b0c-1d2e3f4a5b02';
+const SAMPLE = sampleClubRecords();
+const STAND_OAK = SAMPLE.stands.find((s) => s.name === 'Big Oak Ladder')!.id;
+const AREA_NORTH = SAMPLE.areas.find((a) => a.name === SAMPLE_PROPERTY.areas.north.name)!.id;
 
 function harvest(
   n: number,
@@ -108,48 +112,15 @@ export function sampleData(): FakeClubData {
     role,
     ...timestamps,
   });
-  const AREA_IDS = { north: AREA_NORTH, creek: AREA_CREEK } as const;
-  const stands: Stand[] = SAMPLE_PROPERTY.stands.map(({ area, ...stand }, i) => ({
-    id: `4d9f2a3b-5c6e-4f7a-9b0c-1d2e3f4a5b${String(i + 1).padStart(2, '0')}`,
-    clubId: CLUB,
-    meshId: i + 1,
-    areaId: AREA_IDS[area],
-    ...stand,
-    ...timestamps,
-  }));
+  const { club, areas, stands } = sampleClubRecords();
   return {
-    club: {
-      id: CLUB,
-      name: SAMPLE_PROPERTY.name,
-      acreage: 640,
-      boundary: SAMPLE_PROPERTY.boundary,
-      region: 'US',
-      overdueGraceMinutes: 30,
-      ...timestamps,
-    },
+    club,
     members: [
       { ...member(1, 'Dale Morgan', 'DM', 'admin'), nodeId: 0xdb01a2c4 },
       { ...member(2, 'Ruth Keller', 'RK', 'member'), nodeId: 0x3fe10b7d },
       { ...member(3, 'Sam Ortiz', 'SO', 'guest'), expiresAt: '2026-12-31T00:00:00.000Z' },
     ],
-    areas: [
-      {
-        id: AREA_NORTH,
-        clubId: CLUB,
-        meshId: 1,
-        ...SAMPLE_PROPERTY.areas.north,
-        active: true,
-        ...timestamps,
-      },
-      {
-        id: AREA_CREEK,
-        clubId: CLUB,
-        meshId: 2,
-        ...SAMPLE_PROPERTY.areas.creek,
-        active: true,
-        ...timestamps,
-      },
-    ],
+    areas,
     invites: [],
     stands,
     harvests: [

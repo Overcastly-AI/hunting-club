@@ -21,3 +21,10 @@ export const PHONE_VIEWPORTS: Readonly<Record<PhoneName, PhoneViewport>> = {
   iphone15Landscape: { name: 'iPhone 15 landscape', width: 734, height: 343 },
   proMaxLandscape: { name: 'iPhone 15 Pro Max landscape', width: 814, height: 380 },
 };
+
+/**
+ * An iPhone 15's whole screen held upright, in points: the app's window and the web shoot's
+ * full-screen phone. On its side it is 852 by 393, the short window the design's coverage budget
+ * names (docs/DESIGN.md "Map chrome" 1).
+ */
+export const IPHONE_15_SCREEN = { width: 393, height: 852 } as const;

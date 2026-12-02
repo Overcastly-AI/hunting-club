@@ -1,10 +1,10 @@
 // The dev-only screenshot mode (src/screenshot) and its shot list: off unless a dev bundle is
 // built with EXPO_PUBLIC_SCREENSHOT_MODE=1, kept out of every other file, and its stand-in radio
 // fills Check In and Chat with the sample club.
-import { formatCoverage } from '@huntclub/design';
-import { polygonBounds, STAND_STATUS_LABELS } from '@huntclub/shared';
+import { formatCoverage, IPHONE_15_SCREEN, isShortWindow } from '@huntclub/design';
+import { hasClubFeatures, polygonBounds, STAND_STATUS_LABELS } from '@huntclub/shared';
 import { URL_SCHEME } from '@huntclub/shared/app';
-import { SAMPLE_PROPERTY } from '@huntclub/shared/sample';
+import { SAMPLE_CLUB_ID, SAMPLE_PROPERTY } from '@huntclub/shared/sample';
 import { render, screen } from '@testing-library/react-native';
 import { readFileSync } from 'node:fs';
 import { join, relative } from 'node:path';
@@ -20,7 +20,21 @@ import { answerPermissionAlerts } from '../../test-utils/alerts';
 import { placePhone } from '../../test-utils/fakeMapLibre';
 import { SRC, sourceFiles } from '../../test-utils/sourceFiles';
 import { screenshotMode } from '../index';
-import { CHROME_TEST_IDS, chromeCoverage, dumpRects, MAP_TEST_ID, shotCaption } from '../coverage';
+import { entitlementOf } from '../../club/entitlement';
+import { loadClubPlan, loadClubs, saveClubSnapshot } from '../../club/store';
+import { migrate } from '../../db/migrate';
+import { migrations } from '../../db/migrations';
+import { createTestDatabase } from '../../test-utils/nodeSqlite';
+import {
+  CHROME_TEST_IDS,
+  chromeCoverage,
+  coverageProblem,
+  devClientOnScreen,
+  devMenuOpen,
+  dumpRects,
+  MAP_TEST_ID,
+  shotCaption,
+} from '../coverage';
 import { fixClock, standInChat, standInCheckIn, standInSafety } from '../mode';
 import {
   SCREENSHOT_CHECK_IN_STAND,
@@ -28,14 +42,18 @@ import {
   SCREENSHOT_HERE,
   SCREENSHOT_NOW,
   screenshotChat,
+  screenshotClubSnapshot,
   screenshotMapData,
 } from '../sample';
 import {
+  densityFor,
+  EDITOR_SHOTS,
+  editorShotOpening,
   MAP_SHOTS,
   mapShotState,
   SCREENSHOT_FRAME,
-  SCREENSHOT_SHOTS,
-  SCREENSHOT_THEMES,
+  SCREENSHOT_LANDSCAPE_FRAME,
+  SCREENSHOT_PASSES,
   shotFile,
   shotUrl,
 } from '../shots';
@@ -55,7 +73,7 @@ describe('screenshot mode', () => {
   it('is reached only through the guarded entry, so release bundles drop it', () => {
     const dir = join(SRC, 'screenshot');
     const outside = sourceFiles(SRC, /\.tsx?$/, [dir]).filter((file) =>
-      /from '[./]*screenshot\/(mode|sample)'/.test(readFileSync(file, 'utf8')),
+      /from '[./]*screenshot\/(mode|sample|shots)'/.test(readFileSync(file, 'utf8')),
     );
     expect(outside.map((file) => relative(SRC, file))).toEqual([]);
     const entry = readFileSync(join(dir, 'index.ts'), 'utf8');
@@ -86,6 +104,29 @@ describe('the sample club', () => {
     expect(data.openStands.map((s) => s.name)).toEqual(['Big Oak Ladder']);
     for (const p of [...data.hunters, ...data.openStands]) expect(inside(p.position)).toBe(true);
     expect(inside(SCREENSHOT_HERE)).toBe(true);
+  });
+
+  it('is saved on the phone as a synced club with this hunter as its admin, features open', async () => {
+    const db = createTestDatabase();
+    await migrate(db, migrations);
+    // Saved at every start: the same club, not a second one.
+    await saveClubSnapshot(db, screenshotClubSnapshot(), SCREENSHOT_NOW);
+    await saveClubSnapshot(db, screenshotClubSnapshot(), SCREENSHOT_NOW);
+    const clubs = await loadClubs(db);
+    expect(clubs).toHaveLength(1);
+    const [club] = clubs as [(typeof clubs)[number]];
+    expect(club).toMatchObject({ name: SAMPLE_PROPERTY.name, role: 'admin' });
+    expect(hasClubFeatures(entitlementOf(club), SCREENSHOT_NOW)).toBe(true);
+    const plan = await loadClubPlan(db, club.id);
+    expect(plan.boundary).toEqual(SAMPLE_PROPERTY.boundary);
+    expect(plan.areas.map((a) => a.name).sort()).toEqual(
+      Object.values(SAMPLE_PROPERTY.areas)
+        .map((a) => a.name)
+        .sort(),
+    );
+    expect(plan.stands.map((s) => s.name)).toEqual(
+      SCREENSHOT_CLUB.stands.map((s) => s.name).sort(),
+    );
   });
 
   it('offers only open stands at check-in (Field Blind is closed)', () => {
@@ -141,19 +182,23 @@ describe('the stand-in radio', () => {
 });
 
 describe('the shots', () => {
-  it('are the map at rest, checked in, the sheet at each detent, Ask for a Hand, Layers, Chat and Check In, in dark and daylight at 390x844, opened by deep link', () => {
-    const dp = SCREENSHOT_FRAME.density / 160;
-    expect(SCREENSHOT_FRAME.widthPx / dp).toBe(390);
-    expect(SCREENSHOT_FRAME.heightPx / dp).toBe(844);
-    const files = Object.keys(SCREENSHOT_THEMES).flatMap((theme) =>
-      SCREENSHOT_SHOTS.map((shot) => shotFile(shot, theme as keyof typeof SCREENSHOT_THEMES)),
+  const dpOf = (px: number, density: number) => (px * 160) / density;
+
+  it('are the map states, Chat, Check In and the club map editor at 390x844 in dark and daylight, then the map on its side in the dark, opened by deep link', () => {
+    expect(dpOf(SCREENSHOT_FRAME.widthPx, SCREENSHOT_FRAME.density)).toBe(390);
+    expect(dpOf(SCREENSHOT_FRAME.heightPx, SCREENSHOT_FRAME.density)).toBe(844);
+    const files = SCREENSHOT_PASSES.flatMap(({ theme, frame, shots }) =>
+      shots.map((shot) => shotFile(shot, theme, frame)),
     );
-    expect(new Set(files).size).toBe(18);
+    expect(new Set(files).size).toBe(files.length);
+    expect(files).toHaveLength(13 * 2 + 2);
     expect(files).toContain('phone-layers-390-daylight.png');
     expect(files).toContain('phone-checked-in-390-dark.png');
-    expect(files).toContain('phone-ask-for-hand-390-daylight.png');
-    expect(files).toContain('phone-sheet-full-390-dark.png');
-    expect(SCREENSHOT_SHOTS.map(shotUrl)).toEqual([
+    expect(files).toContain('phone-editor-stand-390-daylight.png');
+    expect(files).toContain('phone-map-852-dark.png');
+    expect(files).toContain('phone-sheet-half-852-dark.png');
+    const editor = `${URL_SCHEME}:///club-map?clubId=${SAMPLE_CLUB_ID}&shot=`;
+    expect(SCREENSHOT_PASSES[0]!.shots.map(shotUrl)).toEqual([
       `${URL_SCHEME}:///?shot=map`,
       `${URL_SCHEME}:///?shot=checked-in`,
       `${URL_SCHEME}:///?shot=sheet-peek`,
@@ -163,7 +208,68 @@ describe('the shots', () => {
       `${URL_SCHEME}:///?shot=layers`,
       `${URL_SCHEME}:///chat`,
       `${URL_SCHEME}:///check-in`,
+      `${editor}editor`,
+      `${editor}editor-line`,
+      `${editor}editor-stand`,
+      `${editor}editor-area`,
     ]);
+  });
+
+  it('turns the phone on its side as an iPhone 15 on its side, within a dp: a short window', () => {
+    const { widthPx, heightPx, density, rotation } = SCREENSHOT_LANDSCAPE_FRAME;
+    expect([widthPx, heightPx, rotation]).toEqual([
+      SCREENSHOT_FRAME.heightPx,
+      SCREENSHOT_FRAME.widthPx,
+      1,
+    ]);
+    const width = dpOf(widthPx, density);
+    const height = dpOf(heightPx, density);
+    expect(Math.abs(width - IPHONE_15_SCREEN.height)).toBeLessThan(1);
+    expect(Math.abs(height - IPHONE_15_SCREEN.width)).toBeLessThan(1);
+    expect(isShortWindow(width, height)).toBe(true);
+    expect(isShortWindow(390, 844)).toBe(false);
+  });
+
+  it('picks the whole density nearest on the worse side', () => {
+    expect(densityFor({ widthPx: 2532, heightPx: 1170 }, { width: 852, height: 393 })).toBe(476);
+    expect(densityFor({ widthPx: 1170, heightPx: 2532 }, { width: 390, height: 844 })).toBe(480);
+  });
+
+  it('holds the map at rest, at peek and every editor to the budget, and reports the raised sheet', () => {
+    const coverage = Object.fromEntries(
+      SCREENSHOT_PASSES[0]!.shots.map((shot) => [
+        shot.name,
+        'coverage' in shot ? shot.coverage : 'none',
+      ]),
+    );
+    expect(coverage).toEqual({
+      map: 'budget',
+      'checked-in': 'budget',
+      'sheet-peek': 'budget',
+      'sheet-half': 'report',
+      'sheet-full': 'report',
+      'ask-for-hand': 'panel',
+      layers: 'panel',
+      chat: 'none',
+      'check-in': 'none',
+      editor: 'budget',
+      'editor-line': 'budget',
+      'editor-stand': 'budget',
+      'editor-area': 'budget',
+    });
+  });
+
+  it('opens the club map editor on each editor shot, at rest for the first', () => {
+    expect(editorShotOpening('editor')).toBeUndefined();
+    expect(editorShotOpening('editor-line')).toEqual({ kind: 'line' });
+    expect(editorShotOpening('editor-stand')).toEqual({ kind: 'stand' });
+    expect(editorShotOpening('editor-area')).toEqual({
+      kind: 'area',
+      name: SAMPLE_PROPERTY.areas.north.name,
+    });
+    expect(editorShotOpening('map')).toBeUndefined();
+    expect(editorShotOpening(undefined)).toBeUndefined();
+    expect(Object.keys(EDITOR_SHOTS)).toHaveLength(4);
   });
 
   it('checks the stand-in radio in at the open stand for the checked-in shot only', () => {
@@ -185,7 +291,8 @@ describe('the shots', () => {
   });
 
   it('gives every shot a caption', () => {
-    for (const shot of SCREENSHOT_SHOTS) expect(shot.caption.length).toBeGreaterThan(0);
+    for (const { shots } of SCREENSHOT_PASSES)
+      for (const shot of shots) expect(shot.caption.length).toBeGreaterThan(0);
     expect(MAP_SHOTS.map.caption).toBe('Map at rest');
   });
 });
@@ -217,14 +324,73 @@ describe('a shot caption with its chrome coverage', () => {
     );
     const report = chromeCoverage(xml, SCREENSHOT_FRAME.widthDp)!;
     expect(report.fraction).toBeCloseTo(0.15, 5);
-    expect(shotCaption('Map at rest', report)).toBe(
+    expect(shotCaption('Map at rest', 'budget', report)).toBe(
       `Map at rest: chrome covers 15.0% of the map (budget ${formatCoverage(report.budget)})`,
     );
+    expect(shotCaption('Sheet half open', 'report', report)).toBe(
+      'Sheet half open: chrome covers 15.0% of the map (reported, not budgeted)',
+    );
+    expect(coverageProblem('budget', report)).toBeNull();
   });
 
-  it('says when it cannot measure, and leaves non-map shots as they are', () => {
+  it("measures the club map editor's pill and sheet", () => {
+    const xml = dump(
+      map,
+      node('edit-pill', [0, 100, 1000, 300]), // 10%
+      node('edit-sheet', [0, 1700, 1000, 2100]), // 20%
+    );
+    expect(chromeCoverage(xml, SCREENSHOT_FRAME.widthDp)!.fraction).toBeCloseTo(0.3, 5);
+  });
+
+  it('fails a measured shot with no map layout, or a budgeted one over the budget', () => {
+    const over = chromeCoverage(dump(map, node('map-chrome-sheet', [0, 1000, 1000, 2100])), 390)!;
+    expect(over.withinBudget).toBe(false);
+    expect(coverageProblem('budget', over)).toMatch(/over the 25\.0% budget/);
+    expect(coverageProblem('report', over)).toBeNull();
+    expect(coverageProblem('budget', null)).toMatch(/not measured/);
+    expect(coverageProblem('report', null)).toMatch(/not measured/);
+    expect(coverageProblem('panel', null)).toBeNull();
+    expect(coverageProblem(undefined, null)).toBeNull();
+  });
+
+  it('says why a panel or a missing layout is not measured, and leaves non-map shots as they are', () => {
     expect(chromeCoverage(dump(node('map-chrome-sheet', [0, 0, 10, 10])), 390)).toBeNull();
-    expect(shotCaption('Ask for a Hand open', null)).toMatch(/not measured/);
-    expect(shotCaption('Chat', undefined)).toBe('Chat');
+    expect(shotCaption('Ask for a Hand open', 'panel', null)).toMatch(
+      /not measured \(the panel is a window of its own/,
+    );
+    expect(shotCaption('Map at rest', 'budget', null)).toMatch(/not measured \(no map layout/);
+    expect(shotCaption('Chat', undefined, null)).toBe('Chat');
+  });
+});
+
+describe('the Expo dev client on screen', () => {
+  const text = (value: string) =>
+    `<node text="${value}" resource-id="" content-desc="" bounds="[0,0][10,10]" />`;
+  const desc = (value: string) =>
+    `<node text="" resource-id="" content-desc="${value}" bounds="[0,0][10,10]" />`;
+  const dump = (...nodes: string[]) => `<hierarchy rotation="0">${nodes.join('')}</hierarchy>`;
+
+  it('finds its menu (the runtime version, Go home) and its Tools button', () => {
+    const menu = dump(
+      text('Hunt Club Mesh'),
+      text('Runtime version: exposdk:58.0.0'),
+      text('Go home'),
+    );
+    expect(devClientOnScreen(menu)).toEqual(['Runtime version: exposdk:58.0.0', 'Go home']);
+    expect(devMenuOpen(menu)).toBe(true);
+    const fab = dump(text('Oak Ridge Hunt Club'), desc('Tools'));
+    expect(devClientOnScreen(fab)).toEqual(['Tools button']);
+    expect(devMenuOpen(fab)).toBe(false);
+  });
+
+  it('finds nothing on the app alone', () => {
+    const app = dump(
+      text('Oak Ridge Hunt Club'),
+      text('Reload map'),
+      desc('Layers'),
+      text('Sunset 4:38 PM'),
+    );
+    expect(devClientOnScreen(app)).toEqual([]);
+    expect(devMenuOpen(app)).toBe(false);
   });
 });

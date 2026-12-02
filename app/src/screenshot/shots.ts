@@ -1,13 +1,22 @@
 // What the Android screenshot job captures (.github/workflows/app-screenshots.yml, driven by
-// scripts/android-screenshots.ts): the screens, how a deep link opens each, the themes and the
-// file names. Plain data, so the Node driver and the app read the same list.
-import type { SheetDetent } from '@huntclub/design';
+// scripts/android-screenshots.ts): the screens, how a deep link opens each, the themes, the
+// frames (the phone upright and on its side) and the file names. Plain data, so the Node driver
+// and the app read the same list.
+import { IPHONE_15_SCREEN, type CoverageCheck, type SheetDetent } from '@huntclub/design';
 import { URL_SCHEME } from '@huntclub/shared/app';
+import { SAMPLE_CLUB_ID, SAMPLE_PROPERTY } from '@huntclub/shared/sample';
 
+import type { EditorOpening } from '../club/edit/ClubMapEditor';
+import { CLUB_MAP_ROUTE } from '../club/routes';
 import type { RequestedPanel } from '../map/MapScreen';
+import { SHOT_PARAM } from './shotParam';
 
-/** The Map tab's `shot` search param: which state of the map the screenshot shows. */
-export const MAP_SHOT_PARAM = 'shot';
+/**
+ * How a shot's map chrome coverage is held (CoverageCheck: to the budget, or reported only), or
+ * `panel`: not measured, because the panel is a window of its own in front of the map and
+ * `uiautomator dump` reads only the window in front.
+ */
+export type ShotCoverage = CoverageCheck | 'panel';
 
 /** One map state: checked in or not, the sheet's detent (peek unless set) and an open panel. */
 export interface MapShotState {
@@ -19,38 +28,85 @@ export interface MapShotState {
 /**
  * The map's states the UI Director reviews (docs/DESIGN.md "Map chrome"): at rest, checked in,
  * the sheet at each detent, Ask for a Hand open and Layers open, each with the caption that goes
- * with its file. At rest the sheet is at peek too: sheet-peek names that state for the detent
- * set. The app has no drawing mode, so there is no drawing shot.
+ * with its file and how its coverage is held. At rest the sheet is at peek too: sheet-peek names
+ * that state for the detent set. The raised sheet is over the budget by design (reported, as on
+ * the web). The app has no drawing mode on the Map tab; drawing is the club map editor's.
  */
 export const MAP_SHOTS = {
-  map: { state: {}, caption: 'Map at rest' },
-  'checked-in': { state: { checkedIn: true }, caption: 'Map, checked in at a stand' },
-  'sheet-peek': { state: { detent: 'peek' }, caption: 'Sheet at peek' },
-  'sheet-half': { state: { detent: 'half' }, caption: 'Sheet half open' },
+  map: { state: {}, caption: 'Map at rest', coverage: 'budget' },
+  'checked-in': {
+    state: { checkedIn: true },
+    caption: 'Map, checked in at a stand',
+    coverage: 'budget',
+  },
+  'sheet-peek': { state: { detent: 'peek' }, caption: 'Sheet at peek', coverage: 'budget' },
+  'sheet-half': { state: { detent: 'half' }, caption: 'Sheet half open', coverage: 'report' },
   'sheet-full': {
     state: { detent: 'full' },
     caption: 'Sheet full open: the club name and Show less; no pill, stack or footer',
+    coverage: 'report',
   },
   'ask-for-hand': {
     state: { checkedIn: true, panel: 'askForHand' },
     caption: 'Ask for a Hand open, checked in',
+    coverage: 'panel',
   },
-  layers: { state: { panel: 'layers' }, caption: 'Layers open' },
-} as const satisfies Record<string, { state: MapShotState; caption: string }>;
+  layers: { state: { panel: 'layers' }, caption: 'Layers open', coverage: 'panel' },
+} as const satisfies Record<
+  string,
+  { state: MapShotState; caption: string; coverage: ShotCoverage }
+>;
 export type MapShotName = keyof typeof MAP_SHOTS;
 
 /** The state a map shot's `shot` param names; none for any other value. */
 export const mapShotState = (shot: string | undefined): MapShotState | undefined =>
   shot !== undefined && shot in MAP_SHOTS ? MAP_SHOTS[shot as MapShotName].state : undefined;
 
+/**
+ * The club map editor as the sample club's admin (PRs 128 and 134): at rest, then each editor it opens
+ * as an admin reaches it (the property line, a new stand at the cross, the North 40 area). All
+ * are held to the budget, as the web's editors are.
+ */
+export const EDITOR_SHOTS = {
+  editor: {
+    opening: null,
+    caption: 'Club map editor at rest: the property line, areas and stands',
+  },
+  'editor-line': { opening: { kind: 'line' }, caption: 'Club map editor: the property line' },
+  'editor-stand': {
+    opening: { kind: 'stand' },
+    caption: 'Club map editor: placing a new stand at the cross',
+  },
+  'editor-area': {
+    opening: { kind: 'area', name: SAMPLE_PROPERTY.areas.north.name },
+    caption: `Club map editor: the ${SAMPLE_PROPERTY.areas.north.name} area`,
+  },
+} as const satisfies Record<string, { opening: EditorOpening | null; caption: string }>;
+export type EditorShotName = keyof typeof EDITOR_SHOTS;
+
+/** What an editor shot's `shot` param opens the editor on; none at rest or for any other value. */
+export const editorShotOpening = (shot: string | undefined): EditorOpening | undefined =>
+  shot !== undefined && shot in EDITOR_SHOTS
+    ? (EDITOR_SHOTS[shot as EditorShotName].opening ?? undefined)
+    : undefined;
+
 const mapShot = <N extends MapShotName>(name: N) =>
   ({
     name,
-    path: `/?${MAP_SHOT_PARAM}=${name}`,
+    path: `/?${SHOT_PARAM}=${name}`,
     caption: MAP_SHOTS[name].caption,
-    map: true,
+    coverage: MAP_SHOTS[name].coverage,
   }) as const;
 
+const editorShot = <N extends EditorShotName>(name: N) =>
+  ({
+    name,
+    path: `${CLUB_MAP_ROUTE}?clubId=${SAMPLE_CLUB_ID}&${SHOT_PARAM}=${name}`,
+    caption: EDITOR_SHOTS[name].caption,
+    coverage: 'budget',
+  }) as const;
+
+/** The upright passes' shots. The editor's come last: the screens before them are tabs. */
 export const SCREENSHOT_SHOTS = [
   mapShot('map'),
   mapShot('checked-in'),
@@ -59,27 +115,108 @@ export const SCREENSHOT_SHOTS = [
   mapShot('sheet-full'),
   mapShot('ask-for-hand'),
   mapShot('layers'),
-  { name: 'chat', path: '/chat', caption: 'Chat', map: false },
-  { name: 'check-in', path: '/check-in', caption: 'Check In', map: false },
+  { name: 'chat', path: '/chat', caption: 'Chat' },
+  { name: 'check-in', path: '/check-in', caption: 'Check In' },
+  editorShot('editor'),
+  editorShot('editor-line'),
+  editorShot('editor-stand'),
+  editorShot('editor-area'),
 ] as const;
 export type ScreenshotShot = (typeof SCREENSHOT_SHOTS)[number];
+
+/** The phone on its side (the short window, docs/DESIGN.md "Map chrome" 4): the map at rest and half open. */
+export const LANDSCAPE_SHOTS = [mapShot('map'), mapShot('sheet-half')] as const;
 
 /** The phone's appearance for each theme (`adb shell cmd uimode night <value>`); the app is on System. */
 export const SCREENSHOT_THEMES = { dark: 'yes', daylight: 'no' } as const;
 export type ScreenshotTheme = keyof typeof SCREENSHOT_THEMES;
 
 /**
- * The design's 390-wide phone frame: 1170 x 2532 px at density 480 (3x) is 390 x 844 dp, the
- * iPhone-sized frame the mockups and the web's phone shots use.
+ * A frame the shots are taken in: the screen in px, its density, its width in dp (in the file
+ * names, and the coverage budget's width) and how the phone is turned (`user_rotation`: 0
+ * upright, 1 on its left side).
  */
-export const SCREENSHOT_FRAME = { widthPx: 1170, heightPx: 2532, density: 480, widthDp: 390 };
+export interface ScreenshotFrame {
+  widthPx: number;
+  heightPx: number;
+  density: number;
+  widthDp: number;
+  rotation: 0 | 1;
+}
+
+/**
+ * The design's 390-wide phone frame: 1170 x 2532 px at density 480 (3x) is 390 x 844 dp, the
+ * iPhone-sized frame the mockups and the web's phone shots use. It is the AVD's own display
+ * (scripts/avd-frame.ts).
+ */
+export const SCREENSHOT_FRAME = {
+  widthPx: 1170,
+  heightPx: 2532,
+  density: 480,
+  widthDp: 390,
+  rotation: 0,
+} as const satisfies ScreenshotFrame;
+
+/** dp across `px` at `density`. */
+const dpAt = (px: number, density: number) => (px * 160) / density;
+
+/**
+ * The whole density (`wm density`) that brings a `widthPx` x `heightPx` screen nearest to
+ * `widthDp` x `heightDp`: the one with the smallest error on the worse side.
+ */
+export function densityFor(
+  px: { widthPx: number; heightPx: number },
+  dp: { width: number; height: number },
+): number {
+  const error = (density: number) =>
+    Math.max(
+      Math.abs(dpAt(px.widthPx, density) - dp.width),
+      Math.abs(dpAt(px.heightPx, density) - dp.height),
+    );
+  const exact = [(px.widthPx * 160) / dp.width, (px.heightPx * 160) / dp.height];
+  const candidates = exact.flatMap((d) => [Math.floor(d), Math.ceil(d)]);
+  return candidates.reduce((best, d) => (error(d) < error(best) ? d : best));
+}
+
+/**
+ * The phone on its side: the AVD's display turned (2532 x 1170 px) at the density that makes it
+ * an iPhone 15 on its side, 852 x 393 dp, within a dp (an exact 852 x 393 would need a 2556 x
+ * 1179 px display, and a `wm size` override does not give the AVD a larger screen).
+ */
+const SIDEWAYS_PX = { widthPx: SCREENSHOT_FRAME.heightPx, heightPx: SCREENSHOT_FRAME.widthPx };
+export const SCREENSHOT_LANDSCAPE_FRAME: ScreenshotFrame = {
+  ...SIDEWAYS_PX,
+  density: densityFor(SIDEWAYS_PX, {
+    width: IPHONE_15_SCREEN.height,
+    height: IPHONE_15_SCREEN.width,
+  }),
+  widthDp: IPHONE_15_SCREEN.height,
+  rotation: 1,
+};
+
+/** One pass: the app relaunched in a theme and frame, then each of its shots. */
+export interface ScreenshotPass {
+  theme: ScreenshotTheme;
+  frame: ScreenshotFrame;
+  shots: readonly ScreenshotShot[];
+}
+
+/** Upright in both themes, then on its side in the dark (as the web's phones on their side). */
+export const SCREENSHOT_PASSES: readonly ScreenshotPass[] = [
+  { theme: 'dark', frame: SCREENSHOT_FRAME, shots: SCREENSHOT_SHOTS },
+  { theme: 'daylight', frame: SCREENSHOT_FRAME, shots: SCREENSHOT_SHOTS },
+  { theme: 'dark', frame: SCREENSHOT_LANDSCAPE_FRAME, shots: LANDSCAPE_SHOTS },
+];
 
 /** The deep link that opens a shot: huntclub:///chat. */
 export const shotUrl = (shot: ScreenshotShot) => `${URL_SCHEME}://${shot.path}`;
 
-/** Named like the web's shots: phone-map-390-dark.png. */
-export const shotFile = (shot: ScreenshotShot, theme: ScreenshotTheme) =>
-  `phone-${shot.name}-${SCREENSHOT_FRAME.widthDp}-${theme}.png`;
+/** Named like the web's shots: phone-map-390-dark.png, phone-map-852-dark.png. */
+export const shotFile = (
+  shot: ScreenshotShot,
+  theme: ScreenshotTheme,
+  frame: ScreenshotFrame = SCREENSHOT_FRAME,
+) => `phone-${shot.name}-${frame.widthDp}-${theme}.png`;
 
 /** Each file's caption, one line per shot, beside the PNGs in the artifact. */
 export const CAPTIONS_FILE = 'captions.txt';

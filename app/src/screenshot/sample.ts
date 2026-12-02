@@ -2,12 +2,17 @@
 // the web's sign-in backdrop): its stands and areas, three other hunters' radios at fixed places,
 // and a short club chat. Made up; nothing here comes from a radio or the network.
 import { DAY_MS, MINUTE_MS, polygonBounds } from '@huntclub/shared';
-import { SAMPLE_PROPERTY } from '@huntclub/shared/sample';
+import {
+  SAMPLE_CLUB_ID,
+  SAMPLE_PROPERTY,
+  SAMPLE_RECORD_TIME,
+  sampleClubRecords,
+} from '@huntclub/shared/sample';
 
 import { chatItemId, groupConversation, type ChatItem } from '../chat/model';
 import type { ClubArea, ClubStand } from '../checkin/placement';
 import type { ClubEntitlement } from '../club/entitlement';
-import type { ClubGround } from '../club/store';
+import type { ClubGround, ClubSnapshot } from '../club/store';
 import type { MyProfile } from '../db/appState';
 import type { HunterOnMap, HunterPlace, MapData } from '../map/types';
 
@@ -75,11 +80,44 @@ const HUNTERS: readonly Hunter[] = [
   },
 ];
 
+/** The sample club's features are open for a year from the fixed day. */
+const FEATURES_UNTIL = SCREENSHOT_NOW + 365 * DAY_MS;
+
 export const SCREENSHOT_ENTITLEMENT: ClubEntitlement = {
-  clubId: '5e0a3b4c-6d7e-4f8a-9b0c-00000000c1ab',
+  clubId: SAMPLE_CLUB_ID,
   clubName: SAMPLE_PROPERTY.name,
-  featuresUntil: SCREENSHOT_NOW + 365 * DAY_MS,
+  featuresUntil: FEATURES_UNTIL,
 };
+
+/** This phone's hunter's account (made up). */
+const MY_USER_ID = '3c8e1f2a-4b5d-4e6f-8a9b-0c1d2e3f4a0a';
+
+/**
+ * The sample club as a sync saves it on the phone (the shared sample records), with this phone's
+ * hunter as its admin and its features open: so the Club tab offers Edit club map and the club
+ * map editor opens on the property line, its areas and stands.
+ */
+export function screenshotClubSnapshot(): ClubSnapshot {
+  const { club, areas, stands } = sampleClubRecords();
+  return {
+    club,
+    areas,
+    stands,
+    membership: {
+      clubId: SAMPLE_CLUB_ID,
+      userId: MY_USER_ID,
+      ...SCREENSHOT_ME,
+      role: 'admin',
+      createdAt: SAMPLE_RECORD_TIME,
+      updatedAt: SAMPLE_RECORD_TIME,
+    },
+    entitlement: {
+      clubId: SAMPLE_CLUB_ID,
+      status: 'active',
+      featuresUntil: new Date(FEATURES_UNTIL).toISOString(),
+    },
+  };
+}
 
 /** Stands and areas for Check In: Creek Stand is taken (Dale is in it). */
 export const SCREENSHOT_CLUB: { stands: readonly ClubStand[]; areas: readonly ClubArea[] } = {
