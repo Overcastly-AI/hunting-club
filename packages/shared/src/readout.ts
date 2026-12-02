@@ -1,6 +1,6 @@
 /**
  * The conditions readout strip (sunrise, sunset, wind, temperature) and the
- * "2 h 14 min until sunset" line: the one wording for the phone's map, the
+ * map pill's next time ("Sunset in 2h 14m"): the one wording for the phone's map, the
  * admin's My club and the site hero. Pure and offline: sunrise and sunset are
  * computed on the device (sun.ts); wind and temperature are whatever the
  * caller already holds (the phone's cached forecast), and anything missing is
@@ -73,15 +73,20 @@ export function temperatureReadout(fahrenheit: number | null | undefined): Wordi
   return { short, spoken: short };
 }
 
-/** The sunset countdown, and its number alone ("2 h 14 min") for a readout over "until sunset". */
-export type UntilSunset = Wording & { span: string };
-
-/** The words under a countdown's `span` on the phone's map sheet. */
-export const UNTIL_SUNSET = 'until sunset';
+/** The sunset countdown: "Sunset in 2h 14m", and how long is left. */
+export type UntilSunset = Wording & { ms: number };
 
 /**
- * "2 h 14 min until sunset" ("2 hours 14 minutes until sunset" spoken), rounded
- * up to the minute so it never says 0. Null once the sun has set.
+ * The map pill counts down to sunset only from this long before it; earlier it gives the
+ * sunset's clock time ("Sunset 4:34 PM"), which reads quicker than a long count.
+ */
+export const SUNSET_COUNTDOWN_MS = 3 * HOUR_MS;
+
+const SUNSET_IN = 'Sunset in';
+
+/**
+ * "Sunset in 2h 14m" ("Sunset in 2 hours 14 minutes" spoken), rounded up to the minute so it
+ * never says 0. Null once the sun has set.
  */
 export function untilSunset(sunset: Date, now: number): UntilSunset | null {
   const left = sunset.getTime() - now;
@@ -89,17 +94,13 @@ export function untilSunset(sunset: Date, now: number): UntilSunset | null {
   const totalMinutes = Math.ceil(left / MINUTE_MS);
   const hours = Math.floor(totalMinutes / (HOUR_MS / MINUTE_MS));
   const minutes = totalMinutes % (HOUR_MS / MINUTE_MS);
-  const short = [hours ? `${hours} h` : '', minutes ? `${minutes} min` : ''].filter(Boolean);
+  const short = [hours ? `${hours}h` : '', minutes ? `${minutes}m` : ''];
   const spoken = [
     hours ? pluralize(hours, 'hour') : '',
     minutes ? pluralize(minutes, 'minute') : '',
   ];
-  const span = short.join(' ');
-  return {
-    span,
-    short: `${span} ${UNTIL_SUNSET}`,
-    spoken: `${spoken.filter(Boolean).join(' ')} ${UNTIL_SUNSET}`,
-  };
+  const words = (parts: string[]) => `${SUNSET_IN} ${parts.filter(Boolean).join(' ')}`;
+  return { short: words(short), spoken: words(spoken), ms: left };
 }
 
 export type SunReadout = {
@@ -166,10 +167,11 @@ export function conditionsReadout(input: ConditionsInput): ConditionsReadout {
 export const OVERDUE_ALERT_LABEL = 'Overdue at';
 
 /**
- * The one next time for the map's top pill (docs/DESIGN.md "Map chrome"): the sunset countdown
- * while the sun is up, then the overdue time while it is still ahead, then the sunset time.
- * `overdueFirst` (the phone while you are checked in) puts your overdue time ahead of the
- * countdown. Sunrise and sunset only, never legal shooting hours.
+ * The one next time for the map's top pill (docs/DESIGN.md "Map chrome"), the app's and the
+ * web's: while the sun is up, "Sunset in 2h 14m" from SUNSET_COUNTDOWN_MS before it and
+ * "Sunset 4:34 PM" before that; after sunset the overdue time while it is still ahead, then the
+ * sunset time. `overdueFirst` (the phone while you are checked in) puts your overdue time ahead
+ * of the sunset. Sunrise and sunset only, never legal shooting hours.
  */
 export function nextTimeReadout(
   sun: SunReadout,
@@ -178,8 +180,9 @@ export function nextTimeReadout(
   { overdueFirst = false }: { overdueFirst?: boolean } = {},
 ): Wording {
   const overdueAhead = overdueAt !== undefined && overdueAt > now;
-  if (sun.untilSunset && !(overdueFirst && overdueAhead)) return sun.untilSunset;
-  if (overdueAhead) {
+  const countdown = overdueFirst && overdueAhead ? null : sun.untilSunset;
+  if (countdown && countdown.ms <= SUNSET_COUNTDOWN_MS) return countdown;
+  if (overdueAhead && !countdown) {
     const at = clockReadout(overdueAt);
     return {
       short: `${OVERDUE_ALERT_LABEL} ${at.short}`,

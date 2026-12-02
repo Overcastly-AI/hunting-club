@@ -2,6 +2,7 @@ import {
   chromePinned,
   isShortWindow,
   mapChrome,
+  openMapInsets,
   sheetLayout,
   type SheetDetent,
 } from '@huntclub/design';
@@ -73,8 +74,8 @@ const CENTER_ON_ME_ZOOM = 15.5;
 const SHOW_STAND_ZOOM = 16;
 /** Below this zoom the map centre is too vague for sunrise and sunset. */
 const CONDITIONS_MIN_ZOOM = 8;
-/** Room around the property when framing it. */
-const FIT_PADDING = { top: spacing.xl, bottom: spacing.xl, left: spacing.xl, right: spacing.xl };
+/** Ground kept around the property when framing it, inside the open map (openMapInsets). */
+const FIT_PAD = spacing.xl;
 /** The footer line sits this far above the sheet's peek. */
 const FOOTER_ABOVE_PEEK = spacing.xs;
 
@@ -244,10 +245,20 @@ export function MapScreen({
   const property =
     clubPack?.bounds ??
     (clubStands?.length ? boundsAround(clubStands.map((s) => s.position)) : undefined);
+  // Fit property frames it in the open map, as the web does (openMapInsets): under the pill,
+  // above a bottom sheet and its footer line, or beside a side sheet; inside the safe area.
   const fitProperty = useCallback(() => {
-    if (property) cameraRef.current?.fitBounds(property, { padding: FIT_PADDING });
+    const pill = mapChrome.inset + mapChrome.pill.height;
+    const open = openMapInsets(sheet, { top: pill, pad: FIT_PAD });
+    const padding = {
+      top: mapTop + open.top,
+      right: insets.right + open.right,
+      bottom: open.bottom,
+      left: insets.left + open.left,
+    };
+    if (property) cameraRef.current?.fitBounds(property, { padding });
     setPanel(null);
-  }, [property]);
+  }, [property, sheet, mapTop, insets.left, insets.right]);
 
   const showStand = useCallback((stand: ClubStand) => {
     cameraRef.current?.flyTo({

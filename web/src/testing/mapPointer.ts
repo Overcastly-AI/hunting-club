@@ -1,6 +1,7 @@
 // Pointer and map helpers for tests that tap, drag and read positions on the club map (jsdom
 // lays nothing out: every map is its 960 by 640 fallback, at the page's top left).
 import { fireEvent, screen } from '@testing-library/react';
+import { PLACES_MENU } from '../pages/MyClub';
 
 /**
  * jsdom's PointerEvent drops the mouse fields (clientX, button) a test gives it: a MouseEvent
@@ -70,7 +71,7 @@ export function crossAt(): [number, number] {
 }
 
 /** My club's "+" menu beside Stands and areas (admins). */
-export const ADD_MENU = 'Add a stand or area';
+export const ADD_MENU = PLACES_MENU;
 
 /** Starts adding a stand or an area from My club's "+" menu. */
 export function addToMap(what: 'stand' | 'area') {
@@ -78,4 +79,10 @@ export function addToMap(what: 'stand' | 'area') {
   fireEvent.click(
     screen.getByRole('button', { name: what === 'stand' ? 'Add stand' : 'Add area' }),
   );
+}
+
+/** Opens the property line editor from My club's "+" menu ("Draw" or "Edit property line"). */
+export async function openLineEditor(label: 'Draw property line' | 'Edit property line') {
+  fireEvent.click(await screen.findByRole('button', { name: ADD_MENU }));
+  fireEvent.click(screen.getByRole('button', { name: label }));
 }

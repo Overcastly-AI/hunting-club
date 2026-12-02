@@ -1,4 +1,4 @@
-import { createElement, type ReactNode } from 'react';
+import { createElement, forwardRef, useImperativeHandle, type ReactNode } from 'react';
 import { View } from 'react-native';
 
 import type { LatLon } from '@huntclub/mesh';
@@ -42,11 +42,18 @@ const drawMap = ({
     children,
   );
 
+/** The camera's moves a screen asks for (Fit property, Find me), for a test to read. */
+export const fakeCamera = { fitBounds: jest.fn(), flyTo: jest.fn(), easeTo: jest.fn() };
+const FakeCamera = forwardRef<typeof fakeCamera>(function FakeCamera(_props, ref) {
+  useImperativeHandle(ref, () => fakeCamera);
+  return null;
+});
+
 export const fakeMapLibreModule = {
   LocationManager: fakeLocationManager,
   Map: drawMap,
   Marker: drawChildren,
-  Camera: drawNothing,
+  Camera: FakeCamera,
   GeoJSONSource: drawChildren,
   Layer: drawNothing,
 };

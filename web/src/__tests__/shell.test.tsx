@@ -51,6 +51,17 @@ describe('navigation', () => {
     await waitFor(() => expect(screen.queryByRole('dialog', { name: MORE_LABEL })).toBeNull());
   });
 
+  it('closes the More sheet when the page changes another way (Back, a link on the page)', async () => {
+    await renderSignedIn(sampleData(), '#/roster');
+    fireEvent.click(within(nav()).getByRole('button', { name: MORE_LABEL }));
+    await screen.findByRole('dialog', { name: MORE_LABEL });
+    go('#/club');
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: MORE_LABEL })).toBeNull());
+    expect(
+      within(nav()).getByRole('button', { name: MORE_LABEL }).getAttribute('aria-expanded'),
+    ).toBe('false');
+  });
+
   it('puts the warning dot on Billing (and More) with its reason when payment is past due', async () => {
     const data = sampleData();
     await renderSignedIn({ ...data, subscription: { ...data.subscription!, status: 'past_due' } });

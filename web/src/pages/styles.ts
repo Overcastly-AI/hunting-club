@@ -120,26 +120,28 @@ const clubview = `
 /* A column that scrolls: flex, so no row shrinks under its contents (grid rows would). */
 .clubview__side { display: flex; flex-direction: column; gap: ${gap(6)}; min-height: 0; overflow-y: auto;
   padding: ${gap(5)} ${gap(5)} ${gap(8)}; background: ${color('plate')}; border-left: ${HAIR}; }
-.clubview__overdue { ${text('body')}; color: ${color('textSecondary')}; margin: 0; padding-top: ${gap(3)};
-  border-top: ${HAIR}; }
+/* The overdue alert in one line, its details button (the whole rule) at the line's end. */
+.clubview__overdue { display: flex; align-items: center; gap: ${gap(1)}; padding-top: ${gap(2)}; border-top: ${HAIR}; }
+.clubview__details { display: inline-flex; align-items: center; justify-content: center; width: ${TAP}; padding: 0;
+  color: ${color('textSecondary')}; background: transparent; }
+.clubview__details-panel.ui-popover__panel:not([hidden]) { width: min(280px, calc(100vw - 2 * ${gap(4)})); min-width: 0;
+  padding: ${gap(3)}; }
 .side-section__title { ${text('title3')}; display: flex; justify-content: space-between; align-items: baseline;
   margin: 0 0 ${gap(2)}; }
 .side-section__count { color: ${color('textSecondary')}; }
 .side-section__title:focus { outline: none; }
 .side-section__title:focus-visible { outline: 3px solid ${color('focusRing')}; outline-offset: 2px; }
-/* One header row: the title, a quiet text action and the "+" menu. */
+/* One header row: the title and the "+" menu. */
 .side-section__head { display: flex; align-items: center; gap: ${gap(1)}; margin: 0 0 ${gap(2)}; }
 .side-section__head .side-section__title { flex: 1; min-width: 0; margin: 0; white-space: nowrap; }
-.side-section__quiet { ${text('label')}; font-weight: 650; min-height: ${TAP}; margin: 0; padding: 0 ${gap(1)}; border: 0;
-  white-space: nowrap;
-  border-radius: var(--radius-md); background: transparent; color: ${color('accentText')}; cursor: pointer; }
-.side-section__quiet:hover { background: ${color('raised')}; }
-.side-section__quiet:focus-visible { outline: 3px solid ${color('focusRing')}; outline-offset: -3px; }
-.side-section__add { display: inline-flex; align-items: center; justify-content: center; width: ${TAP}; padding: 0;
+.side-section__add { display: inline-flex; align-items: center; justify-content: center; gap: ${gap(1)};
+  min-width: ${TAP}; padding: 0 ${gap(3)} 0 ${gap(2)}; ${text('label')};
   border: var(--control-border) solid ${color('borderControl')}; }
 .add-menu.ui-popover__panel:not([hidden]) { display: grid; gap: ${gap(2)}; min-width: 200px; padding: ${gap(2)}; }
 .side-section__note { ${text('body')}; color: ${color('textSecondary')}; margin: 0; }
 .side-section__note a { color: ${color('accentText')}; font-weight: 650; }
+/* An explainer kept to one line: its link or details button says the rest. */
+.side-section__one-line { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 /* A stand or area: its icon, name and a chevron, the whole row one 48 px target. */
 .place-row { display: flex; align-items: center; gap: ${gap(3)}; box-sizing: border-box; width: 100%; min-height: ${TAP};
   margin: 0; padding: ${gap(1)} ${gap(1)}; border: 0; border-radius: var(--radius-sm); background: transparent;

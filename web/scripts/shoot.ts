@@ -10,7 +10,12 @@
 // "Map chrome" 1, the shared measureCoverage) and fails above it at rest, while drawing and
 // while placing a stand;
 // every My club shot's coverage is printed. On every My club shot no area name takes a tap at a
-// stand's middle and no stand marker covers an area name. On the touch phones My club is also pinched (one finger
+// stand's middle and no stand marker covers an area name. Editors (property line, area, Add
+// stand) must fill the open map with the property, no corner handles overlapping; Layers must
+// sit whole inside the map and off the sheet (Fit property and Areas on top); the pill's card
+// keeps every cell to one line (at 375 too); raising the sheet must not move the map; and Show
+// more while placing a stand opens at the top with Stand name and Type in sight (SE and iPhone
+// 15 upright). On the touch phones My club is also pinched (one finger
 // on a stand) and double tapped with real touch events: the map must zoom and the page must not.
 // On phones (PHONE_VIEWPORTS, from the iPhone audit)
 // it checks that the sign-in email field is in the first screen on an SE, the "Sample property"
@@ -30,6 +35,7 @@
 //   cd web && NODE_USE_ENV_PROXY=1 NODE_PATH=/opt/node-tools/node_modules \
 //     node ../scripts/run-ts.mjs scripts/shoot.ts [folder] [shot,shot,...]
 import {
+  EDIT_PADDING,
   formatCoverage,
   mapChrome,
   measureCoverage,
@@ -106,6 +112,8 @@ interface Shot {
   geolocation?: { latitude: number; longitude: number };
   /** My club's map chrome: measured, and with `budget` failing the run above the budget. */
   coverage?: 'budget' | 'report';
+  /** Checks of this state after `act`, adding what is wrong to `problems`. */
+  check?: (page: Page, label: string, problems: string[]) => Promise<void>;
 }
 
 /** The Playwright surface used here (the package is loaded from NODE_PATH at run time). */
@@ -309,20 +317,21 @@ const openClubSwitcher = async (page: Page) => {
 };
 /** My club with a new stand being placed (the "+" menu beside Stands and areas, Add stand). */
 const addStand = async (page: Page) => {
-  // From the panel or the sheet (at its peek on a phone), as drawLine does.
-  await page.evaluate(`document.querySelector('.side-section__add').click()`);
-  await page.waitForSelector('.add-menu:not([hidden])');
-  await page.evaluate(
-    `[...document.querySelectorAll('.add-menu .ui-button')].find((b) => b.textContent === 'Add stand').click()`,
-  );
+  await placesMenu(page, 'Add stand');
   await page.waitForSelector('.draw__cross');
   await settle(page);
 };
-/** My club with its property line open in the editor (the panel's or sheet's text action). */
-const editLine = async (page: Page) => {
+/** Picks `item` from the "+" menu beside Stands and areas (in the panel, or the sheet at its peek). */
+const placesMenu = async (page: Page, item: string) => {
+  await page.evaluate(`document.querySelector('.side-section__add').click()`);
+  await page.waitForSelector('.add-menu:not([hidden])');
   await page.evaluate(
-    `[...document.querySelectorAll('.side-section__quiet')].find((b) => b.textContent === 'Edit property line').click()`,
+    `[...document.querySelectorAll('.add-menu .ui-button')].find((b) => b.textContent === ${JSON.stringify(item)}).click()`,
   );
+};
+/** My club with its property line open in the editor (the "+" menu's Edit property line). */
+const editLine = async (page: Page) => {
+  await placesMenu(page, 'Edit property line');
   await page.waitForSelector('.draw__corner');
   await settle(page);
 };
@@ -378,6 +387,151 @@ async function touchChecks(page: Page, cdp: Cdp, label: string, problems: string
 }
 const touchReport: string[] = [];
 
+/** Boxes in page px, from the page. */
+interface PageBox {
+  left: number;
+  top: number;
+  right: number;
+  bottom: number;
+}
+/** The page-side helpers the checks below share: `box(el)`, `meets(a, b)`, `inside(a, b)`. */
+const BOX_JS = `const box = (el) => { const r = el.getBoundingClientRect(); return { left: r.left, top: r.top, right: r.right, bottom: r.bottom }; };
+  const meets = (a, b) => a.left < b.right - 1 && b.left < a.right - 1 && a.top < b.bottom - 1 && b.top < a.bottom - 1;
+  const inside = (a, b) => a.left >= b.left - 1 && a.right <= b.right + 1 && a.top >= b.top - 1 && a.bottom <= b.bottom + 1;`;
+const fillReport: string[] = [];
+
+/**
+ * An editor opened (UAT 11-28, 12-02): the property (an area's editor: the area) fills the map left open (beside a side sheet, or
+ * above a bottom sheet, under the pill), less the editor's padding (EDIT_PADDING) all round: at
+ * least 95% of that width or height, and inside it. No two corner handles overlap.
+ */
+const fillsOpenMap = async (page: Page, label: string, problems: string[]) => {
+  const found = await page.evaluate<{ open: PageBox; line: PageBox | null; dots: PageBox[] }>(
+    `(() => { ${BOX_JS}
+      const map = box(document.querySelector('.clubview__map'));
+      const open = { ...map };
+      const sheet = document.querySelector('.map-sheet');
+      if (sheet) { const s = box(sheet);
+        if (s.right < map.right - 1) open.left = Math.max(open.left, s.right); else open.bottom = Math.min(open.bottom, s.top); }
+      const pill = document.querySelector('.map-pill');
+      if (pill) { const p = box(pill); if (p.right > open.left && p.left < open.right) open.top = Math.max(open.top, p.bottom); }
+      // The shape being edited (its corners' middles: an area, or the line), else the property line.
+      const corners = [...document.querySelectorAll('.draw__dot')].map(box)
+        .map((d) => { const x = (d.left + d.right) / 2, y = (d.top + d.bottom) / 2; return { left: x, right: x, top: y, bottom: y }; });
+      const lines = corners.length ? corners : [...document.querySelectorAll('.clubview__map .plan__line')].map(box);
+      const line = lines.length ? { left: Math.min(...lines.map((l) => l.left)), top: Math.min(...lines.map((l) => l.top)),
+        right: Math.max(...lines.map((l) => l.right)), bottom: Math.max(...lines.map((l) => l.bottom)) } : null;
+      return { open, line, dots: [...document.querySelectorAll('.draw__dot')].map(box) };
+    })()`,
+  );
+  const { open, line, dots } = found;
+  if (!line) return void problems.push(`${label}: no property line on the map`);
+  const share = Math.max(
+    (line.right - line.left) / (open.right - open.left - 2 * EDIT_PADDING),
+    (line.bottom - line.top) / (open.bottom - open.top - 2 * EDIT_PADDING),
+  );
+  fillReport.push(
+    `${label}: the property is ${Math.round(line.right - line.left)} x ${Math.round(line.bottom - line.top)} px, ${Math.round(share * 100)}% of the open map inside its padding (${Math.round(open.right - open.left)} x ${Math.round(open.bottom - open.top)})`,
+  );
+  if (share < 0.95)
+    problems.push(`${label}: the property fills only ${Math.round(share * 100)}% of the open map`);
+  const slack = 4; // the line's own stroke
+  if (
+    line.left < open.left - slack ||
+    line.right > open.right + slack ||
+    line.top < open.top - slack ||
+    line.bottom > open.bottom + slack
+  )
+    problems.push(`${label}: the property runs under the chrome ${JSON.stringify({ line, open })}`);
+  for (const [i, a] of dots.entries())
+    for (const b of dots.slice(i + 1))
+      if (a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom)
+        problems.push(`${label}: two corner handles overlap`);
+};
+
+/**
+ * Layers (UAT 11-28): the panel lies inside the map and off the sheet, and Fit property and the
+ * Areas switch are whole, on screen and on top.
+ */
+const layersInView = async (page: Page, label: string, problems: string[]) => {
+  const found = await page.evaluate<string[]>(
+    `(() => { ${BOX_JS}
+      const out = [];
+      const map = box(document.querySelector('.clubview__map'));
+      const view = { left: 0, top: 0, right: innerWidth, bottom: innerHeight };
+      const panel = document.querySelector('.map-layers:not([hidden])');
+      if (!panel) return ['Layers is not open'];
+      const p = box(panel);
+      if (!inside(p, map)) out.push('the Layers panel runs off the map ' + JSON.stringify({ p, map }));
+      const sheet = document.querySelector('.map-sheet');
+      if (sheet && meets(p, box(sheet))) out.push('the sheet covers the Layers panel');
+      const fit = [...panel.querySelectorAll('button')].find((b) => b.textContent.trim() === 'Fit property');
+      const areas = [...panel.querySelectorAll('.ui-switch')].find((s) => s.textContent.trim() === 'Areas');
+      for (const [name, el] of [['Fit property', fit], ['the Areas switch', areas]]) {
+        if (!el) { out.push(name + ' is missing'); continue; }
+        const b = box(el);
+        if (!inside(b, map) || !inside(b, view)) out.push(name + ' is cut off ' + JSON.stringify(b));
+        const hit = document.elementFromPoint((b.left + b.right) / 2, (b.top + b.bottom) / 2);
+        if (!hit || !el.contains(hit)) out.push(name + ' is under something');
+      }
+      return out;
+    })()`,
+  );
+  for (const f of found) problems.push(`${label}: ${f}`);
+};
+
+/** The pill's card (UI Director 11-29): every label and time whole on one line, on the map. */
+const pillCardOneLine = async (page: Page, label: string, problems: string[]) => {
+  const found = await page.evaluate<string[]>(
+    `(() => { ${BOX_JS}
+      const out = [];
+      const card = document.querySelector('.map-pill__card:not([hidden])');
+      if (!card) return ['the card is not open'];
+      if (!inside(box(card), box(document.querySelector('.clubview__map')))) out.push('the card runs off the map');
+      for (const el of card.querySelectorAll('.ui-stat-tile__label, .ui-stat-tile__value'))
+        if (el.scrollWidth > el.clientWidth + 1 || el.getClientRects().length > 1)
+          out.push('"' + el.textContent + '" does not fit on one line');
+      return out;
+    })()`,
+  );
+  for (const f of found) problems.push(`${label}: ${f}`);
+};
+
+/** Show more while placing a stand (UAT 11-28): the panel's top, Stand name and Type in sight. */
+const standFieldsInView = async (page: Page, label: string, problems: string[]) => {
+  const found = await page.evaluate<string[]>(
+    `(() => { ${BOX_JS}
+      const out = [];
+      const body = document.querySelector('.map-sheet__body');
+      if (!body) return out; // a desktop: the fields are in the panel
+      if (body.scrollTop > 0) out.push('the sheet opened scrolled down by ' + body.scrollTop + 'px');
+      const view = { left: 0, top: 0, right: innerWidth, bottom: innerHeight };
+      for (const name of ['Stand name', 'Type']) {
+        const el = [...body.querySelectorAll('.draw__fields label')].find((l) => l.textContent.trim().startsWith(name));
+        if (!el) { out.push(name + ' is missing'); continue; }
+        const b = box(el);
+        if (!inside(b, box(body)) || !inside(b, view)) out.push('the "' + name + '" label is out of sight');
+      }
+      return out;
+    })()`,
+  );
+  for (const f of found) problems.push(`${label}: ${f}`);
+};
+
+/** The map's zoom, kept on the page before an act moves the sheet. */
+const ZOOM_JS = `document.querySelector('.plan__svg--ground').dataset.zoom`;
+/** Raises the sheet to half, noting the map's zoom first (sheetKeepsView compares). */
+const sheetHalfFrom = async (page: Page) => {
+  await page.evaluate(`window.__zoom = ${ZOOM_JS}`);
+  await sheetHalf(page);
+};
+/** The sheet rose (UAT 11-28): the map kept its view, never zooming out. */
+const sheetKeepsView = async (page: Page, label: string, problems: string[]) => {
+  const [before, after] = await page.evaluate<[string, string]>(`[window.__zoom, ${ZOOM_JS}]`);
+  if (before !== after)
+    problems.push(`${label}: raising the sheet moved the map (zoom ${before} → ${after})`);
+};
+
 /** The middle of the sample property: where "My location" puts the browser for the draw shot. */
 const [west, south, east, north] = polygonBounds(SAMPLE_PROPERTY.boundary);
 const AT_THE_PROPERTY = { latitude: (south + north) / 2, longitude: (west + east) / 2 };
@@ -390,11 +544,9 @@ const drawLine = async (page: Page) => {
   await page.getByRole('button', { name: 'Find me' }).click();
   await page.waitForTimeout(250);
   await keys(page, '+');
-  // Off the map (no focus ring round it in the shot), then the panel's or sheet's text action.
+  // Off the map (no focus ring round it in the shot), then the "+" menu's Draw property line.
   await page.evaluate(`document.activeElement.blur()`);
-  await page.evaluate(
-    `[...document.querySelectorAll('.side-section__quiet')].find((b) => b.textContent === 'Draw property line').click()`,
-  );
+  await placesMenu(page, 'Draw property line');
   await page.waitForSelector('.map-pill--edit');
   const open = await page.evaluate<{ left: number; right: number; top: number; bottom: number }>(
     `(() => {
@@ -439,6 +591,12 @@ const ONCE_EACH = [
   [1280, 'dark'],
   [390, 'light'],
 ] as const;
+/** PHONES and the two phones held upright (an SE at 375, the narrowest; an iPhone 15). */
+const PHONES_UPRIGHT = [
+  ...PHONES,
+  [PHONE_VIEWPORTS.sePortrait.width, 'dark'],
+  [PHONE_VIEWPORTS.iphone15Portrait.width, 'dark'],
+] as const;
 
 const SHOTS: readonly Shot[] = [
   { name: 'signin', scenario: 'signedOut', hash: '' },
@@ -458,6 +616,7 @@ const SHOTS: readonly Shot[] = [
     hash: '#/club',
     act: openLayers,
     coverage: 'report',
+    check: layersInView,
   },
   {
     name: 'my-club-pill',
@@ -465,15 +624,17 @@ const SHOTS: readonly Shot[] = [
     hash: '#/club',
     act: openPill,
     coverage: 'report',
-    only: PHONES,
+    only: PHONES_UPRIGHT,
+    check: pillCardOneLine,
   },
   {
     name: 'my-club-sheet',
     scenario: 'trial',
     hash: '#/club',
-    act: sheetHalf,
+    act: sheetHalfFrom,
     coverage: 'report',
     only: PHONES,
+    check: sheetKeepsView,
   },
   {
     name: 'my-club-sheet-full',
@@ -484,6 +645,19 @@ const SHOTS: readonly Shot[] = [
     only: PHONES,
   },
   { name: 'my-club-topo', scenario: 'trial', hash: '#/club', act: topo, only: ONCE_EACH },
+  // The desktop panel's end: Out now and the overdue alert, one line each, and the club summary.
+  {
+    name: 'my-club-panel-end',
+    scenario: 'trial',
+    hash: '#/club',
+    act: async (page) => {
+      await page.evaluate(
+        `(() => { const side = document.querySelector('.clubview__side'); side.scrollTop = side.scrollHeight; })()`,
+      );
+      await page.waitForTimeout(250);
+    },
+    only: ONCE,
+  },
   { name: 'my-club-stand', scenario: 'trial', hash: '#/club', act: openStand },
   { name: 'my-club-stand-edit', scenario: 'trial', hash: '#/club', act: editStand },
   {
@@ -492,6 +666,7 @@ const SHOTS: readonly Shot[] = [
     hash: '#/club',
     act: addStand,
     coverage: 'budget',
+    check: fillsOpenMap,
   },
   // Show more while placing a stand: its name and type.
   {
@@ -503,7 +678,8 @@ const SHOTS: readonly Shot[] = [
       await sheetHalf(page);
     },
     coverage: 'report',
-    only: PHONES,
+    only: PHONES_UPRIGHT,
+    check: standFieldsInView,
   },
   {
     name: 'my-club-line-edit',
@@ -511,6 +687,7 @@ const SHOTS: readonly Shot[] = [
     hash: '#/club',
     act: editLine,
     coverage: 'budget',
+    check: fillsOpenMap,
   },
   {
     name: 'my-club-area-edit',
@@ -518,6 +695,7 @@ const SHOTS: readonly Shot[] = [
     hash: '#/club',
     act: editArea,
     coverage: 'budget',
+    check: fillsOpenMap,
   },
   { name: 'roster', scenario: 'trial', hash: '#/roster' },
   { name: 'roster-invite', scenario: 'trial', hash: '#/roster', act: openInvite },
@@ -855,6 +1033,7 @@ async function main() {
               );
           }
           if (shot.hash === '#/club') await labelChecks(page, label, problems);
+          if (shot.check) await shot.check(page, label, problems);
           const csp = await page.evaluate<string[]>('window.__csp');
           for (const v of csp) problems.push(`${label}: CSP violation ${v}`);
           for (const e of errors) problems.push(`${label}: console error ${e}`);
@@ -902,6 +1081,8 @@ async function main() {
   console.log(`${count} screenshots in ${OUT}`);
   if (coverage.length) console.log(['Map chrome coverage:', ...coverage].join('\n'));
   if (touchReport.length) console.log(['Touch (map zoom):', ...touchReport].join('\n'));
+  if (fillReport.length)
+    console.log(['Editors (the property in the open map):', ...fillReport].join('\n'));
   if (problems.length) {
     console.error(problems.join('\n'));
     process.exit(1);

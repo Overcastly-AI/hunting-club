@@ -76,6 +76,7 @@ export function mapChromeVariables(): Record<string, string> {
     '--map-chrome-pill-height': px(pill.height),
     '--map-chrome-pill-max-width': px(pill.maxWidth),
     '--map-chrome-pill-width': px(pill.width),
+    '--map-chrome-pill-card-width': px(pill.cardWidth),
     '--map-chrome-stack-button': px(stack.button),
     '--map-chrome-stack-gap': px(stack.gap),
     '--map-chrome-zoom-width': px(stack.zoomWidth),
@@ -96,6 +97,7 @@ export function mapChromeVariables(): Record<string, string> {
     '--map-chrome-label-halo': px(labels.text.halo),
     '--map-chrome-label-color': themeVar(labels.text.color),
     '--map-chrome-label-halo-color': themeVar(labels.text.haloColor),
+    '--map-chrome-area-label-spacing': `${labels.area.letterSpacing}em`,
   };
 }
 
@@ -111,7 +113,7 @@ export function rootVariablesCss(): string {
     `@media (prefers-reduced-motion: reduce) { :root { --motion-fast: 0ms; --motion-base: 0ms; --map-chrome-fade: 0ms; } }`,
     // A phone on its side: the shorter peek (mapChrome.sheet.peekBySurface), and the side
     // sheet's full, the map's whole height (mapChrome.sheet.side).
-    `@media ${SHORT_MEDIA} { :root { --map-chrome-sheet-peek: ${sheetPeek('web', true)}px; --map-chrome-sheet-full: ${mapChrome.sheet.side.full * 100}%; } }`,
+    `@media ${SHORT_MEDIA} { :root { --map-chrome-sheet-peek: ${sheetPeek('web', true)}px; --map-chrome-sheet-half: ${mapChrome.sheet.side.half * 100}%; --map-chrome-sheet-full: ${mapChrome.sheet.side.full * 100}%; } }`,
   ].join('\n');
 }
 

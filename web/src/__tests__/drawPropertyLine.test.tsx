@@ -18,7 +18,16 @@ import { DEFAULT_VIEW, panView, VIEW_ZOOM, viewProjection, zoomView } from '../m
 import { SAMPLE_PLAN } from '../map/sampleProperty';
 import { renderSignedIn } from '../testing/app';
 import { sampleData } from '../testing/fakeClubApi';
-import { ground, MAP_H, MAP_W, tap, translateOf, usePointerEvents } from '../testing/mapPointer';
+import {
+  ADD_MENU,
+  ground,
+  MAP_H,
+  MAP_W,
+  openLineEditor,
+  tap,
+  translateOf,
+  usePointerEvents,
+} from '../testing/mapPointer';
 
 usePointerEvents();
 
@@ -180,7 +189,7 @@ async function noLineYet() {
   const view = await renderSignedIn({ ...data, club, areas: [], stands: [] });
   for (let i = 0; i < 12; i++) fireEvent.keyDown(ground(), { key: '+' });
   const save = vi.spyOn(view.client, 'updateClub');
-  fireEvent.click(await screen.findByRole('button', { name: 'Draw property line' }));
+  await openLineEditor('Draw property line');
   return { ...view, save, data };
 }
 
@@ -224,8 +233,9 @@ describe('drawing the property line on My club', () => {
     expect(boundary.type).toBe('Polygon');
     expect((boundary.coordinates[0] as unknown[]).length).toBe(5);
     expect(propertyLineProblem(boundary)).toBeNull();
-    // Saved: the line is the club's, and the panel offers to edit it.
-    expect(await screen.findByRole('button', { name: 'Edit property line' })).toBeTruthy();
+    // Saved: the line is the club's, and the "+" menu offers to edit it.
+    fireEvent.click(await screen.findByRole('button', { name: ADD_MENU }));
+    expect(screen.getByRole('button', { name: 'Edit property line' })).toBeTruthy();
     expect(screen.getByText('Property line saved')).toBeTruthy();
     expect(ground().querySelectorAll('.plan__line')).toHaveLength(1);
     expect(screen.queryByText(/^Draw your property line/)).toBeNull();
@@ -288,6 +298,7 @@ describe('drawing the property line on My club', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
     expect(save).not.toHaveBeenCalled();
     expect(screen.queryByRole('group', { name: 'Property line corners' })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: ADD_MENU }));
     expect(screen.getByRole('button', { name: 'Draw property line' })).toBeTruthy();
     expect(document.querySelector('.map-pill:not(.map-pill--edit)')).toBeTruthy();
     expect(ground().querySelectorAll('.plan__line')).toHaveLength(0);
@@ -295,11 +306,11 @@ describe('drawing the property line on My club', () => {
 
   it("edits the club's own line with the property filling the open map, however far out it was", async () => {
     const view = await renderSignedIn();
-    const edit = await screen.findByRole('button', { name: 'Edit property line' });
+    await screen.findByRole('button', { name: ADD_MENU });
     // Far out first (the audit's refit to 1,000 ft): the editor brings the property back.
     for (let i = 0; i < 3; i++) fireEvent.keyDown(ground(), { key: '-' });
     const save = vi.spyOn(view.client, 'updateClub');
-    fireEvent.click(edit);
+    await openLineEditor('Edit property line');
     // The line is closed, and its corners fill the open map: within the padding under the pill
     // and at the sides, touching it on the side that binds, never closer than a 48 px target.
     const points = corners()

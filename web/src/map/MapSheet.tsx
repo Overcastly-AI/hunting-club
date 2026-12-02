@@ -2,9 +2,10 @@
 // half and full (mapChrome.sheet), dragged by its 48 px handle zone, settling on the nearest
 // detent or, flicked, on the next one its way (snapDetent). The peek never hides. The handle's
 // button moves it from the keyboard (Enter, or the up and down arrows), and focus moving into
-// a peeking sheet raises it, so nothing focused is out of sight. At full its handle zone becomes
-// its own header (`title` and the collapse button), and it covers the map (the page hides the
-// map's chrome). On a phone on its side (SHORT_MEDIA) it is the side sheet instead: docked bottom
+// a peeking sheet raises it, so nothing focused is out of sight. At full its handle zone is just
+// the grabber and the collapse button (the app bar already names the club; an editor keeps its
+// draw bar there), and it covers the map (the page hides the map's chrome). When it rises the
+// page can say where its body scrolls to (`reveal`): a section's heading, or the top. On a phone on its side (SHORT_MEDIA) it is the side sheet instead: docked bottom
 // left, beside the open map even at full (mapChrome.sheet.side). Where it sits moves the map's
 // chrome clear of it (sheetLayout, as variables on its parent, live while dragging): the footer
 // line rides it up (--map-footer-lift) or sits beside it (--map-footer-shift), and the pill moves
@@ -24,6 +25,15 @@ import { ChevronDown, ChevronUp } from 'lucide-react';
 import { useLayoutEffect, useRef, useState, type PointerEvent, type ReactNode } from 'react';
 import { cx } from '../components/ui/cx';
 import { useMediaQuery } from '../components/useMediaQuery';
+
+/**
+ * Where the body scrolls once the sheet has moved: `to` (a section, brought to the top and
+ * focused) or, with none, the top. A new `key` asks again.
+ */
+export interface SheetReveal {
+  key: number;
+  to: (() => HTMLElement | null) | null;
+}
 
 /** The variables the sheet sets on its parent for the map's chrome, in px. */
 const chromeShifts = ({ footer, pillShift }: SheetLayout) => ({
@@ -48,11 +58,24 @@ export function MapSheet(props: {
   mapHeight: number;
   /** The one line in the handle zone: a summary, or the draw bar while editing. */
   summary: ReactNode;
-  /** At full, the header in place of the summary (null: keep the summary, e.g. the draw bar). */
-  title?: ReactNode;
+  /** Keep the summary at full (the draw bar); else at full only the grabber heads the sheet. */
+  fullSummary?: boolean;
+  /** Where the body scrolls to after the sheet moves (SheetReveal). */
+  reveal?: SheetReveal | null;
   children: ReactNode;
 }) {
   const sheet = useRef<HTMLElement>(null);
+  const body = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    const scroller = body.current;
+    if (!props.reveal || !scroller) return;
+    const to = props.reveal.to?.();
+    // Only the body scrolls (never the page or the map): `to`'s top to the body's top.
+    scroller.scrollTop = to
+      ? scroller.scrollTop + to.getBoundingClientRect().top - scroller.getBoundingClientRect().top
+      : 0;
+    to?.focus({ preventScroll: true });
+  }, [props.reveal?.key]);
   const drag = useRef<{
     y: number;
     from: number;
@@ -133,7 +156,7 @@ export function MapSheet(props: {
         }}
       >
         <span className="map-sheet__grabber" aria-hidden="true" />
-        <div className="map-sheet__summary">{top && props.title ? props.title : props.summary}</div>
+        <div className="map-sheet__summary">{top && !props.fullSummary ? null : props.summary}</div>
         <button
           type="button"
           className="map-sheet__toggle"
@@ -156,6 +179,7 @@ export function MapSheet(props: {
         </button>
       </div>
       <div
+        ref={body}
         className="map-sheet__body"
         onFocus={() => {
           if (props.detent === 'peek') props.onDetent('half');

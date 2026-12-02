@@ -100,6 +100,8 @@ export const fontSize = {
   readout: 23,
   /** A readout in a line of text or a list row ("2 min"). */
   readoutInline: 17,
+  /** A readout in a narrow cell that must not wrap (the map pill's conditions card). */
+  readoutCompact: 15,
   /** Hints, table headers, meta text, badges. The smallest text outside the map. */
   caption: 14,
   /** Invite codes. */
@@ -180,6 +182,8 @@ export const textScale = {
   readout: { ...readout, size: fontSize.readout, lineHeight: 28 },
   /** A readout in a line or a list row. */
   readoutInline: { ...readout, size: fontSize.readoutInline, lineHeight: 22 },
+  /** A readout in a narrow cell (the map pill's conditions card): one line at 375 px. */
+  readoutCompact: { ...readout, size: fontSize.readoutCompact, lineHeight: 20 },
   body: { weight: fontWeight.regular, size: fontSize.body, lineHeight: 24 },
   /** Body text on the web, page descriptions and lead text (body-lg). */
   bodyLarge: { weight: fontWeight.regular, size: fontSize.bodyLarge, lineHeight: 26 },

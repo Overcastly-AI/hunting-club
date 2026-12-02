@@ -1,7 +1,7 @@
 import { ICON_SIZE } from '@huntclub/design';
 import type { SignedInUser } from '@huntclub/shared';
 import { Ellipsis } from 'lucide-react';
-import { useId, useState, type ReactNode } from 'react';
+import { useEffect, useId, useState, type ReactNode } from 'react';
 import type { ClubApi } from '../api/types';
 import { BILLING_ALERT_LABELS, billingAlert, type BillingAlert } from '../billingStatus';
 import { cx } from '../components/ui/cx';
@@ -33,6 +33,12 @@ export function Shell(props: {
   const club = useShellClub(props.api);
   const [moreOpen, setMoreOpen] = useState(false);
   const moreSheet = useId();
+  // Any move to another page (a link, Back, a typed address) closes the More sheet.
+  useEffect(() => {
+    const close = () => setMoreOpen(false);
+    window.addEventListener('hashchange', close);
+    return () => window.removeEventListener('hashchange', close);
+  }, []);
   const alert = club.status === 'ready' ? billingAlert(club.value.subscription) : undefined;
   const me = club.status === 'ready' ? club.value.me : null;
   const current = PAGES.find((p) => p.path === props.path);

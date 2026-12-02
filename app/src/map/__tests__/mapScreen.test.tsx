@@ -10,6 +10,7 @@ import {
   formatCoverage,
   mapChrome,
   SHEET_TOGGLE,
+  sheetPeek,
   STAND_PICKER,
   measureCoverage,
   textWidth,
@@ -24,7 +25,7 @@ import type { TestInstance } from 'test-renderer';
 import { CheckInRadioContext, type CheckInRadio } from '../../checkin/CheckInRadio';
 import { ClubEntitlementContext } from '../../club/entitlement';
 import { tabBarHeight } from '../../navigation/tabBarLayout';
-import { ICON_SIZE, sizes } from '../../theme';
+import { ICON_SIZE, sizes, spacing } from '../../theme';
 import { createMapDataStore } from '../dataSource';
 import { hunterFixture, openStandFixture } from '../../test-utils/mapFixtures';
 import { inTheme } from '../../test-utils/themeAudit';
@@ -349,7 +350,7 @@ describe('the top pill', () => {
   it('shows the mesh dot, the club and one next time, and drops the card on a tap', async () => {
     await showMap();
     const pill = screen.getByRole('button', { name: /^Pine Ridge Hunt Club\./ });
-    expect(screen.getByText(/until sunset$/)).toBeTruthy();
+    expect(screen.getByText(/^Sunset (in \d|\d)/)).toBeTruthy();
     expect(flat(screen.getByTestId('mesh-dot')).backgroundColor).toBe(darkTheme.colors.fresh);
     // Sunset shows once: in the pill, not in the sheet too.
     expect(screen.queryAllByText(/sunset/i)).toHaveLength(1);
@@ -410,6 +411,23 @@ describe('the icon stack', () => {
     }
     // This club's areas have no outlines on the phone, so there is nothing to show or hide.
     expect(screen.queryByRole('switch', { name: 'Club areas' })).toBeNull();
+  });
+});
+
+describe('Fit property', () => {
+  it('frames the property in the open map: under the pill, above the sheet and its footer line', async () => {
+    await showMap();
+    await fireEvent.press(screen.getByRole('button', { name: CONTROL_LABELS.layers }));
+    await fireEvent.press(await screen.findByRole('button', { name: 'Fit property' }));
+    const { fakeCamera } = jest.requireActual('../../test-utils/fakeMapLibre');
+    const [, options] = fakeCamera.fitBounds.mock.calls.at(-1);
+    const pillBottom = mapChrome.inset + mapChrome.pill.height;
+    expect(options.padding.top).toBeGreaterThan(pillBottom);
+    // The sheet at its peek, and the footer line's row above it.
+    expect(options.padding.bottom).toBe(
+      sheetPeek('app') + mapChrome.footer.height + mapChrome.inset,
+    );
+    expect(options.padding.right).toBeGreaterThanOrEqual(spacing.xl);
   });
 });
 
