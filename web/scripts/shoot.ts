@@ -7,7 +7,8 @@
 // issue, and that the phone's More sheet takes focus and gives it back to the More tab. On My
 // club it measures the map chrome's real rects against the coverage budget (docs/DESIGN.md
 // "Map chrome" 1, the shared measureCoverage) and fails above it at rest and while drawing;
-// every My club shot's coverage is printed. On the touch phones My club is also pinched (one finger
+// every My club shot's coverage is printed. On every My club shot no area name takes a tap at a
+// stand's middle and no stand marker covers an area name. On the touch phones My club is also pinched (one finger
 // on a stand) and double tapped with real touch events: the map must zoom and the page must not.
 // On phones (PHONE_VIEWPORTS, from the iPhone audit)
 // it checks that the sign-in email field is in the first screen on an SE, the "Sample property"
@@ -101,7 +102,10 @@ interface Page {
   goto(url: string): Promise<unknown>;
   touchscreen: { tap(x: number, y: number): Promise<void> };
   waitForLoadState(state: 'networkidle'): Promise<void>;
-  mouse: { click(x: number, y: number): Promise<void> };
+  mouse: {
+    click(x: number, y: number): Promise<void>;
+  };
+  locator(selector: string): { click(): Promise<void> };
   waitForSelector(selector: string): Promise<unknown>;
   waitForTimeout(ms: number): Promise<void>;
   evaluate<T>(fn: string | (() => T)): Promise<T>;
@@ -194,22 +198,79 @@ const openStand = async (page: Page) => {
   await page.waitForSelector('.ui-dialog--side[open] .stand-facts');
   await page.waitForTimeout(250);
 };
+/** The map's zoom and the page's own (pinch) scale. */
+const zooms = (page: Page) =>
+  page.evaluate<{ map: number; page: number }>(
+    `({ map: Number(document.querySelector('.plan__svg--ground').dataset.zoom), page: visualViewport.scale })`,
+  );
+/** The middle of a stand's 48 px target, in page px. */
+const standAt = (page: Page, stand: string) =>
+  page.evaluate<[number, number]>(
+    `(() => {
+      const s = [...document.querySelectorAll('.plan__stand.plan__stand--button')].find((b) => b.getAttribute('aria-label').startsWith(${JSON.stringify(stand)} + ','));
+      const r = s.querySelector('.plan__stand-hit').getBoundingClientRect();
+      return [r.left + r.width / 2, r.top + r.height / 2];
+    })()`,
+  );
+/**
+ * My club zoomed in about Big Oak Ladder past the label zoom, where stand and area names show,
+ * then still. Wheel notches (half a level each) go to the map itself at the stand, wherever the
+ * chrome sits over it (the pill, at some widths).
+ */
+const zoomToNames = async (page: Page) => {
+  const [x, y] = await standAt(page, 'Big Oak Ladder');
+  for (let i = 0; i < 12 && (await zooms(page)).map < mapChrome.labels.minZoom + 0.25; i++) {
+    await page.evaluate(
+      `document.querySelector('.plan__svg--ground').dispatchEvent(new WheelEvent('wheel', { deltaY: -100, clientX: ${x}, clientY: ${y}, bubbles: true, cancelable: true }))`,
+    );
+    await page.waitForTimeout(60);
+  }
+  await settle(page);
+};
+/**
+ * Names never get in a stand's way (docs/DESIGN.md "Map chrome" 8): no area name is the top
+ * element at a stand's middle, so a tap there is the stand's, and no stand marker covers an
+ * area name, so a name that shows can be read.
+ */
+const labelChecks = async (page: Page, label: string, problems: string[]) => {
+  const found = await page.evaluate<string[]>(
+    `(() => {
+      const out = [];
+      const stands = [...document.querySelectorAll('.plan__stand.plan__stand--button')];
+      const name = (s) => s.getAttribute('aria-label').split(',')[0];
+      for (const s of stands) {
+        const r = s.querySelector('.plan__stand-hit').getBoundingClientRect();
+        const x = r.left + r.width / 2, y = r.top + r.height / 2;
+        if (x < 0 || y < 0 || x > innerWidth || y > innerHeight) continue;
+        const top = document.elementFromPoint(x, y);
+        if (top && top.closest('.plan__area-button')) out.push('a tap on ' + name(s) + ' lands on an area name');
+      }
+      const boxes = stands.map((s) => [name(s), s.querySelector('.plan__stand-box').getBoundingClientRect()]);
+      for (const t of document.querySelectorAll('.plan__area-label')) {
+        const a = t.getBoundingClientRect();
+        for (const [n, b] of boxes)
+          if (a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom)
+            out.push('the ' + n + ' marker covers "' + t.textContent + '"');
+      }
+      return out;
+    })()`,
+  );
+  for (const f of found) problems.push(`${label}: ${f}`);
+};
 /** My club with a placed stand open in the stand editor (from its details: Edit stand). */
 const editStand = async (page: Page) => {
   await openStand(page);
   await page.getByRole('button', { name: 'Edit stand' }).click();
   await page.waitForSelector('.draw__stand');
 };
-/** My club with an area open in the area editor (its name on the map, from the tablet width up; else the list). */
+/**
+ * My club with an area open in the area editor: a real click on its name where the map shows
+ * it (from zoom 15, clear of every stand), else Edit in the list.
+ */
 const editArea = async (page: Page) => {
-  const onMap = await page.evaluate<boolean>(
-    `!!document.querySelector('.plan__area-button[aria-label^="North 40"]')`,
-  );
-  // (A dispatched click: on a phone on its side a stand's marker sits over the name.)
-  if (onMap)
-    await page.evaluate(
-      `document.querySelector('.plan__area-button[aria-label^="North 40"]').dispatchEvent(new MouseEvent('click', { bubbles: true, detail: 1 }))`,
-    );
+  const name = '.plan__area-button[aria-label^="North 40"]';
+  const onMap = await page.evaluate<boolean>(`!!document.querySelector('${name}')`);
+  if (onMap) await page.locator(name).click();
   else {
     await sheetHalf(page);
     await page.getByRole('button', { name: 'Edit North 40' }).click();
@@ -241,10 +302,6 @@ const editLine = async (page: Page) => {
   await settle(page);
 };
 /** The map's zoom (the ground's data-zoom) and the page's own pinch zoom. */
-const zooms = (page: Page) =>
-  page.evaluate<{ map: number; page: number }>(
-    `({ map: Number(document.querySelector('.plan__svg--ground').dataset.zoom), page: visualViewport.scale })`,
-  );
 /**
  * Real touch on My club (CDP touch events, as a phone sends them): a pinch with one finger on a
  * stand and one beside it, then a double tap on open ground. The map zooms in each time; the page
@@ -358,6 +415,14 @@ const SHOTS: readonly Shot[] = [
   { name: 'signin', scenario: 'signedOut', hash: '' },
   { name: 'signin-code', scenario: 'signedOut', hash: '', act: codeStep },
   { name: 'my-club', scenario: 'trial', hash: '#/club', coverage: 'budget' },
+  // Zoomed in: stand and area names show, each clear of every stand.
+  {
+    name: 'my-club-names',
+    scenario: 'trial',
+    hash: '#/club',
+    act: zoomToNames,
+    coverage: 'budget',
+  },
   {
     name: 'my-club-layers',
     scenario: 'trial',
@@ -748,6 +813,7 @@ async function main() {
                 `${label}: map chrome covers ${formatCoverage(report.fraction)}, over the ${formatCoverage(report.budget)} budget`,
               );
           }
+          if (shot.hash === '#/club') await labelChecks(page, label, problems);
           const csp = await page.evaluate<string[]>('window.__csp');
           for (const v of csp) problems.push(`${label}: CSP violation ${v}`);
           for (const e of errors) problems.push(`${label}: console error ${e}`);

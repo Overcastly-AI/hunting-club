@@ -1,11 +1,4 @@
-import {
-  areaLabelBox,
-  placeAreaLabels,
-  standLabelCandidate,
-  standLabelLayout,
-  visibleLabels,
-  type Rect,
-} from '@huntclub/design';
+import { placeMapLabels } from '@huntclub/design';
 import { polygonRings, ringsLabelPoint } from '@huntclub/shared';
 
 import type { ClubArea } from '../checkin/placement';
@@ -35,8 +28,8 @@ type MapSize = { width: number; height: number };
 
 /**
  * Which names show on a map `size` points big at `view` (docs/DESIGN.md "Map chrome" 8), with
- * the same shared rules as the web: stands by `visibleLabels` (none below `labels.minZoom` but
- * the one tapped, none that would overlap another label or stand), on the side `plateSide`
+ * the same shared rule as the web (`placeMapLabels`): stands by `visibleLabels` (none below `labels.minZoom`
+ * but the one tapped, none that would overlap another label or stand), on the side `plateSide`
  * picks; then areas by `placeAreaLabels`, each moving off or hiding from any stand or stand name
  * it would cover, so a tap there lands on the stand.
  */
@@ -48,36 +41,27 @@ export function mapLabels(
   selected: string | null,
 ): MapLabels {
   const at = (p: { lat: number; lon: number }) => screenPoint(p, view, size);
-  const candidates = stands.map((stand) => {
-    const { x, y } = at(stand.position);
-    return { candidate: standLabelCandidate(stand, x, y, size.width), x };
-  });
-  const shown = visibleLabels(
-    candidates.map((c) => c.candidate),
-    view.zoom,
-    selected,
-  );
-  const sides = new Map<string, LabelSide>();
-  const obstacles: Rect[] = [];
-  candidates.forEach(({ candidate, x }, i) => {
-    obstacles.push(candidate.marker);
-    if (!shown.has(candidate.id)) return;
-    sides.set(candidate.id, standLabelLayout(stands[i]!.name, x, size.width).side);
-    obstacles.push(candidate.label);
-  });
-
-  const boxes = areas.flatMap((area) => {
+  const areaPoints = areas.flatMap((area) => {
     const point = area.boundary ? ringsLabelPoint(polygonRings(area.boundary)) : null;
     if (!point) return [];
     const position = { lon: point[0], lat: point[1] };
-    const { x, y } = at(position);
-    const { text, rect } = areaLabelBox(area.name, x, y);
-    return [{ id: String(area.meshId), text, position, y, rect }];
+    return [{ id: String(area.meshId), name: area.name, position, ...at(position) }];
   });
-  const placed = placeAreaLabels(boxes, obstacles, view.zoom);
-  const areaLabels = boxes.flatMap(({ id, text, position, y }) => {
-    const rect = placed.get(id);
-    return rect ? [{ id, text, position, dy: rect.y + rect.height / 2 - y }] : [];
+  const placed = placeMapLabels(
+    stands.map((stand) => ({ id: stand.id, name: stand.name, ...at(stand.position) })),
+    areaPoints,
+    size.width,
+    view.zoom,
+    selected,
+  );
+  const sides = new Map<string, LabelSide>(
+    [...placed.stands].map(([id, layout]) => [id, layout.side]),
+  );
+  const areaLabels = areaPoints.flatMap(({ id, position, y }) => {
+    const label = placed.areas.get(id);
+    return label
+      ? [{ id, text: label.text, position, dy: label.rect.y + label.rect.height / 2 - y }]
+      : [];
   });
   return { stands: sides, areas: areaLabels };
 }

@@ -1,8 +1,9 @@
 import { BASEMAPS } from '@huntclub/shared';
 import { fireEvent, render, screen } from '@testing-library/react';
-import { mapChrome, PLATE_EDGE_ROOM } from '@huntclub/design';
+import { LABEL_HEIGHT, mapChrome, PLATE_EDGE_ROOM, sizes } from '@huntclub/design';
 import { ClubMap, FIT_PADDING } from '../map/ClubMap';
 import { SAMPLE_PLAN } from '../map/sampleProperty';
+import { mapCss } from '../map/styles';
 import { translateOf } from '../testing/mapPointer';
 
 /** Lays every element out at `width` by `height` (jsdom has no layout). */
@@ -71,14 +72,14 @@ describe('the club map', () => {
     expect(markerAt(east!)[0] + x).toBeGreaterThanOrEqual(PLATE_EDGE_ROOM);
   });
 
-  it('collapses stand names to icons below the label zoom, and leaves area names to wider maps', () => {
+  it('collapses stand and area names to icons below the label zoom', () => {
     laidOutAt(390, 320);
     render(<ClubMap {...SAMPLE_PLAN} label="Narrow" />);
     const map = screen.getByRole('img', { name: 'Narrow' });
     // The whole property on a small map is below the label zoom: icons only.
     expect(map.querySelectorAll('.plan__stand')).toHaveLength(SAMPLE_PLAN.stands.length);
     expect(map.querySelectorAll('.plan__stand-label')).toHaveLength(0);
-    expect(map.querySelectorAll('.plan__label')).toHaveLength(0);
+    expect(map.querySelectorAll('.plan__area-label')).toHaveLength(0);
   });
 
   it('hides stand names below zoom 15 and shows them from it, as the map zooms', () => {
@@ -121,7 +122,7 @@ describe('the club map', () => {
     render(<ClubMap {...SAMPLE_PLAN} compact label="Inset" />);
     const map = screen.getByRole('img', { name: 'Inset' });
     expect(map.querySelectorAll('.plan__stand-label')).toHaveLength(0);
-    expect(map.querySelectorAll('.plan__label')).toHaveLength(0);
+    expect(map.querySelectorAll('.plan__area-label')).toHaveLength(0);
   });
 
   it("draws the club's map pack under the plan, with its credit, instead of the grid", () => {
@@ -150,5 +151,102 @@ describe('the club map', () => {
     // The picture is under everything else.
     const order = [...map().querySelectorAll('.plan__basemap, .plan__line, .plan__stand')];
     expect(order[0]!.classList.contains('plan__basemap')).toBe(true);
+  });
+});
+
+describe("the club map's area names (placeMapLabels, as in the app)", () => {
+  // About 250 by 220 m: the map fits it well past the label zoom.
+  const AREA = {
+    id: 'n40',
+    name: 'North 40',
+    boundary: {
+      type: 'Polygon',
+      coordinates: [
+        [
+          [-90, 40],
+          [-89.997, 40],
+          [-89.997, 40.002],
+          [-90, 40.002],
+          [-90, 40],
+        ],
+      ],
+    },
+  };
+  /** A stand on the area's north edge, right where its name would sit. */
+  const ON_NAME = { ...WEST, id: 'oak', name: 'Big Oak Ladder', lon: -89.9985, lat: 40.002 };
+  /** A stand well inside the area, clear of its name. */
+  const SOUTH = { ...WEST, id: 'south', name: 'Creek Stand', lon: -89.9985, lat: 40.0002 };
+  const baseline = mapChrome.labels.text.size * 0.35;
+
+  function draw(stands: (typeof WEST)[], onAreaSelect?: () => void) {
+    laidOutAt(1000, 600);
+    const { unmount } = render(
+      <ClubMap
+        areas={[AREA]}
+        stands={stands}
+        label="Areas"
+        onStandSelect={() => {}}
+        {...(onAreaSelect ? { onAreaSelect } : {})}
+      />,
+    );
+    const map = screen.getByRole('img', { name: 'Areas' });
+    expect(Number(map.getAttribute('data-zoom'))).toBeGreaterThanOrEqual(mapChrome.labels.minZoom);
+    // The name's middle: a button's own translate, else the text's baseline less its drop.
+    const text = document.querySelector('.plan__area-label');
+    const button = text?.closest('.plan__area-button');
+    const centreY = !text
+      ? null
+      : button
+        ? translateOf(button)[1]
+        : Number(text.getAttribute('y')) - baseline;
+    const stand = (name: string) =>
+      translateOf(screen.getByRole('button', { name: new RegExp(`^${name},`) }));
+    return { centreY, stand, unmount };
+  }
+
+  it('sits just inside the north edge where no stand is near', () => {
+    const { centreY, stand } = draw([SOUTH]);
+    expect(centreY).not.toBeNull();
+    expect(stand(SOUTH.name)[1] - centreY!).toBeGreaterThan(sizes.minTapTarget);
+  });
+
+  it.each([
+    ['drawn', undefined],
+    ['a button', () => {}],
+  ])('moves off a stand on its spot, as %s', (_, onAreaSelect) => {
+    const before = draw([SOUTH], onAreaSelect);
+    const free = before.centreY!;
+    before.unmount();
+    const { centreY, stand } = draw([SOUTH, ON_NAME], onAreaSelect);
+    const [, y] = stand(ON_NAME.name);
+    // Where it would have been, it sits on the stand's 48 px target.
+    expect(Math.abs(free - y)).toBeLessThan(sizes.minTapTarget / 2 + LABEL_HEIGHT / 2);
+    // Here there is room below the stand, so it moves (where there is none it hides).
+    expect(centreY).not.toBeNull();
+    expect(centreY).not.toBeCloseTo(free, 0);
+    expect(Math.abs(centreY! - y)).toBeGreaterThanOrEqual(
+      sizes.minTapTarget / 2 + LABEL_HEIGHT / 2,
+    );
+    expect(Math.abs(centreY! - free)).toBeLessThanOrEqual(mapChrome.labels.area.maxShift);
+  });
+
+  it("draws area names like stand names: no box, the theme's text on a plate halo", () => {
+    const css = mapCss().replace(/\/\*[\s\S]*?\*\//g, '');
+    const rule = (selector: string) =>
+      css
+        .split('}')
+        .filter((r) =>
+          r
+            .split('{')[0]!
+            .split(',')
+            .some((s) => s.trim() === selector),
+        )
+        .join('}');
+    const area = rule('.plan__area-label');
+    expect(area).toBe(rule('.plan__stand-label'));
+    expect(area).toContain('fill: var(--map-chrome-label-color)');
+    expect(area).toContain('stroke: var(--map-chrome-label-halo-color)');
+    expect(area).not.toContain('--color-map-halo');
+    expect(mapChrome.labels.text).toMatchObject({ color: 'text', haloColor: 'plate' });
   });
 });
