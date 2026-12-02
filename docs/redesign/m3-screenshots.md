@@ -20,6 +20,10 @@ Build notes:
   National Weather Service, so they can differ between runs.
 - The Android build steps are shared with CI's Android job
   (`.github/actions/android-debug-build`).
+- The 390 dp frame is the AVD's own display (1170 x 2532 px at density 480), written into its
+  config.ini by `app/scripts/avd-frame.ts` before each emulator launch; a `wm size` override on
+  the stock 320 x 640 AVD came out 1170 x 1920. The driver fails at the first shot of any other
+  size, and streams each capture to its file (a PNG is over Node's 1 MB sync buffer).
 - Captions: the artifact has `captions.txt`, one line per file. A map shot's caption has its map
   chrome coverage, measured with the shared `measureCoverage` on the real layout (the screen's
   `uiautomator dump`, where each testID is a resource-id; `app/src/screenshot/coverage.ts`). A

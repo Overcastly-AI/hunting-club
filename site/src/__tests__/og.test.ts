@@ -1,11 +1,10 @@
 import { join } from 'node:path';
 import { colors } from '@huntclub/design';
+import { pngSize } from '@huntclub/design/pngSize';
 import { ogImageSvg, OG_FONT_FILE, renderPng, wrapText } from '../og';
 import { JOIN_PAGE, OG_IMAGE, ogHeadline, ogImagePath, ROUTES } from '../routes';
 
 const FONT = join(__dirname, '..', '..', '..', OG_FONT_FILE);
-/** Width and height from a PNG's IHDR chunk. */
-const pngSize = (png: Buffer) => [png.readUInt32BE(16), png.readUInt32BE(20)];
 const cards = [
   ...ROUTES.map((r) => ({ path: r.path, headline: ogHeadline(r.title), subline: r.description })),
   { path: JOIN_PAGE.path, headline: JOIN_PAGE.ogHeadline, subline: JOIN_PAGE.description },
@@ -42,7 +41,7 @@ describe('Open Graph cards', () => {
 
   it('renders to a 1200×630 PNG with Archivo, small enough to share', () => {
     const png = renderPng(ogImageSvg(cards[0]!), FONT);
-    expect(pngSize(png)).toEqual([OG_IMAGE.width, OG_IMAGE.height]);
+    expect(pngSize(png)).toEqual({ width: OG_IMAGE.width, height: OG_IMAGE.height });
     expect(png.length).toBeLessThan(300_000);
   });
 });
