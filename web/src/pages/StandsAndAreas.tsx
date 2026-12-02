@@ -1,6 +1,7 @@
-import { ICON_SIZE } from '@huntclub/design';
+import { ICON_SIZE, SHORT_MEDIA } from '@huntclub/design';
 import {
   pluralize,
+  polygonBounds,
   polygonRings,
   ringsLabelPoint,
   STAND_TYPE_LABELS,
@@ -17,10 +18,11 @@ import { Page } from '../components/Page';
 import { standIcon } from '../components/standIcons';
 import { StandStatus } from '../components/StandStatus';
 import { isOffline, useAsync } from '../components/useAsync';
+import { useMediaQuery } from '../components/useMediaQuery';
 import { EmptyState } from '../components/ui';
 import { cx } from '../components/ui/cx';
 import { useClubBasemap } from '../map/basemap';
-import { ClubMap, FIT_PADDING } from '../map/ClubMap';
+import { ClubMap, restPadding } from '../map/ClubMap';
 import { fitPlan, planBounds, ringsPath } from '../map/plan';
 import { HOME_PATH, PAGES } from '../shell/routes';
 import {
@@ -108,8 +110,16 @@ function PlacesMap(
   const { live, setLive, basemap } = useClubBasemap(props.packs);
   const hot = hotPlaces(links);
   const selected = links.selected?.kind === 'stand' ? links.selected.id : null;
-  const focusAt = links.focus ? placePoint(links.focus.ref, stands, areas) : null;
   const ref = (kind: PlaceKind, id: string): PlaceRef => ({ kind, id });
+  // The property fills the map; on a phone on its side, as closely as My club's map at rest.
+  const pad = restPadding(useMediaQuery(SHORT_MEDIA));
+  const focus = links.focus;
+  const focusKey = focus && `${focus.ref.kind}:${focus.ref.id}:${focus.seq}`;
+  // An area's row selected fits the map to the area; a stand's centres it; a row hovered brings
+  // its place into view only when it is off the map.
+  const fitArea =
+    focus?.centre && focus.ref.kind === 'area' ? areas.find((a) => a.id === focus.ref.id) : null;
+  const focusAt = focus && !fitArea ? placePoint(focus.ref, stands, areas) : null;
   return (
     <ClubMap
       className="places__map"
@@ -132,21 +142,18 @@ function PlacesMap(
       onStandHover={(s) => dispatch({ type: 'hover', ref: s && ref('stand', s.id), from: 'map' })}
       onAreaSelect={(a) => dispatch({ type: 'select', ref: ref('area', a.id), from: 'map' })}
       onAreaHover={(a) => dispatch({ type: 'hover', ref: a && ref('area', a.id), from: 'map' })}
+      insets={{ top: pad, right: pad, bottom: pad, left: pad }}
+      fit={fitArea && focusKey ? { key: focusKey, bounds: polygonBounds(fitArea.boundary) } : null}
       focus={
-        links.focus && focusAt
-          ? {
-              key: `${links.focus.ref.kind}:${links.focus.ref.id}:${links.focus.seq}`,
-              at: focusAt,
-              top: FIT_PADDING,
-              ifHidden: !links.focus.centre,
-            }
+        focus && focusAt && focusKey
+          ? { key: focusKey, at: focusAt, top: pad, ifHidden: !focus.centre }
           : null
       }
     />
   );
 }
 
-/** Where a place is on the map: a stand's spot, or where its area's name goes. */
+/** Where a place is on the map: a stand's spot, or where its area's name goes (a row hovered). */
 function placePoint(
   ref: PlaceRef,
   stands: readonly Stand[],
@@ -242,8 +249,8 @@ function Lists(props: Links & { stands: readonly Stand[]; areas: readonly Area[]
 
 /**
  * One stand or area: its mark, name and what it is, and a status only when it is not the
- * usual. The whole row is one button: it selects the place (and the map centres on it), and
- * pointing at it lights the place up on the map.
+ * usual. The whole row is one button: it selects the place (the map centres on a stand or fits
+ * an area, and the row stays in view), and pointing at it lights the place up on the map.
  */
 function PlaceCard(props: {
   mark: ReactNode;

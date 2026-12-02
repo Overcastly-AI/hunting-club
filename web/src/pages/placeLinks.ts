@@ -1,6 +1,6 @@
 // Stands and areas: each row in the list and its place on the map are one thing. Hovering or
 // selecting either lights up the other; a row selected moves the map to its place, and a place
-// picked on the map brings its row into view. Pure, so the rules are tested on their own.
+// selected either way brings its row into view. Pure, so the rules are tested on their own.
 
 export type PlaceKind = 'stand' | 'area';
 export interface PlaceRef {
@@ -14,11 +14,11 @@ export interface PlaceLinks {
   selected: PlaceRef | null;
   hovered: PlaceRef | null;
   /**
-   * Move the map to this place: centred on it (a row selected), or only into view when it is
-   * off the map (a row hovered). `seq` makes each request new, so a row centres again.
+   * Move the map to this place: fitted to it (an area's row selected) or centred on it (a stand's),
+   * or only into view when it is off the map (a row hovered). `seq` makes each request new, so a row centres again.
    */
   focus: { ref: PlaceRef; centre: boolean; seq: number } | null;
-  /** Bring this place's row into view (a place picked on the map); `seq` as for focus. */
+  /** Bring this place's row into view (a place picked on the map or its row selected); `seq` as for focus. */
   reveal: { ref: PlaceRef; seq: number } | null;
   seq: number;
 }
@@ -50,7 +50,8 @@ export function placeLinks(state: PlaceLinks, action: PlaceLinkAction): PlaceLin
   if (from === 'map') return { ...state, selected: ref, reveal: { ref, seq }, seq };
   // A row selected again is cleared, as a toggle button is.
   if (samePlace(state.selected, ref)) return { ...state, selected: null, seq };
-  return { ...state, selected: ref, focus: { ref, centre: true, seq }, seq };
+  // The row stays in view too: one tapped half under a sticky map band scrolls clear of it.
+  return { ...state, selected: ref, focus: { ref, centre: true, seq }, reveal: { ref, seq }, seq };
 }
 
 /** The stand and the area lit up now: the one under the pointer, else the selected one. */

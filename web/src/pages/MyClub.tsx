@@ -65,7 +65,7 @@ import { standIcon } from '../components/standIcons';
 import { Banner, Button, ButtonLink, EmptyState, Field, Input, Popover } from '../components/ui';
 import { useClubBasemap } from '../map/basemap';
 import { AreaFields } from '../map/AreaFields';
-import { ClubMap, DRAW_PADDING, FIT_PADDING, PropertyLine, type MapFrame } from '../map/ClubMap';
+import { ClubMap, DRAW_PADDING, PropertyLine, restPadding, type MapFrame } from '../map/ClubMap';
 import { EditSlotsContext, type EditSlots } from '../map/editSlots';
 import { MapPill } from '../map/MapPill';
 import { MapSheet, type SheetReveal } from '../map/MapSheet';
@@ -553,7 +553,7 @@ function ClubView(props: { api: ClubApi; club: Club; created: boolean }) {
             // At rest a phone on its side keeps the editors' closer padding: its map is short.
             ...(edit
               ? { pad: DRAW_PADDING }
-              : { pad: short ? DRAW_PADDING : FIT_PADDING, sheetGap: mapChrome.inset }),
+              : { pad: restPadding(short), sheetGap: mapChrome.inset }),
           })}
           footer={footer}
           covered={covered}

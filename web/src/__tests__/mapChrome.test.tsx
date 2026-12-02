@@ -65,9 +65,10 @@ describe('the top pill', () => {
     expect(heading.classList.contains('visually-hidden')).toBe(true);
     const pill = plan().querySelector('.map-pill')!;
     expect(pill.textContent).not.toContain('Oak Ridge Hunt Club');
-    expect(pill.querySelector('.map-pill__next')!.textContent).toMatch(
-      /^Sunset in (\d+h )?(\d+m)?$|^Overdue at \d|^Sunset \d/,
-    );
+    // What it shows (in the last three hours before sunset the spoken words ride beside it).
+    const next = pill.querySelector('.map-pill__next')!;
+    const shown = next.querySelector('[aria-hidden="true"]') ?? next;
+    expect(shown.textContent).toMatch(/^Sunset in (\d+h )?(\d+m)?$|^Overdue at \d|^Sunset \d/);
     expect(pill.textContent).not.toMatch(/shooting|first light|last light/i);
     const toggle = within(pill as HTMLElement).getByRole('button', {
       name: /^Today at the property, /,

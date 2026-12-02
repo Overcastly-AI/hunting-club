@@ -13,6 +13,7 @@ import {
   PHONE,
   SELECTED_EDGE,
   SHELL_BARS,
+  SHORT,
   TAB_BAR_HEIGHT,
   TAP,
   text,
@@ -97,8 +98,8 @@ ${PHONE} {
  * map chrome on it (map/styles.ts); the side panel beside it on a desktop, and below that the
  * same panel as the bottom sheet over the map (docs/DESIGN.md "Map chrome" 9).
  */
-/** On a phone My club's map is the viewport less the top bar and the tab bar, and the insets they grow by. */
-const CLUBVIEW_PHONE_BARS = `${SHELL.topBarHeight}px - ${TAB_BAR_HEIGHT} - ${SAFE_AREA.top} - ${SAFE_AREA.bottom}`;
+/** On a phone a map page is the viewport less the top bar and the tab bar, and the insets they grow by. */
+const PHONE_BARS = `${SHELL.topBarHeight}px - ${TAB_BAR_HEIGHT} - ${SAFE_AREA.top} - ${SAFE_AREA.bottom}`;
 
 const clubview = `
 .clubview { position: relative; display: grid; overflow: hidden; isolation: isolate;
@@ -185,7 +186,7 @@ button.place-row:disabled { cursor: default; color: ${color('textTertiary')}; ba
 .row-link:hover { background: ${color('raised')}; }
 .row-link__label { ${text('body')}; color: ${color('textSecondary')}; }
 ${SHELL_BARS} {
-  .clubview { height: calc(100vh - ${CLUBVIEW_PHONE_BARS}); height: calc(100dvh - ${CLUBVIEW_PHONE_BARS}); }
+  .clubview { height: calc(100vh - ${PHONE_BARS}); height: calc(100dvh - ${PHONE_BARS}); }
 }
 ${DESKTOP} {
   .clubview { grid-template-columns: minmax(0, 1fr) ${SHELL.sidePanelWidth}px; }
@@ -216,9 +217,11 @@ ${DESKTOP} { .count-tables { grid-template-columns: repeat(2, minmax(0, 1fr)); a
 
 /**
  * Stands and areas: the list and the club's map side by side from desktop (the list in a pane
- * as wide as My club's panel, the map the rest of the window's height); narrower, the map is a
- * band on top (40% of the window, held under the top bar while the list scrolls) over the list.
- * Each row is one 64 px button: the place's mark, its name and what it is.
+ * as wide as My club's panel, the map the rest of the window's height), and on a phone on its
+ * side (SHORT_MEDIA: a band there was 137 px tall), where the list is the side sheet's column and
+ * the map the rest, between the bars. Narrower and taller, the map is a band on top (40% of the
+ * window, held under the top bar while the list scrolls) over the list. Each row is one 64 px
+ * button: the place's mark, its name and what it is.
  */
 const places = `
 .places { display: grid; }
@@ -240,6 +243,13 @@ ${DESKTOP} {
   background: transparent; color: ${color('text')}; font: inherit; text-align: left; cursor: pointer;
   scroll-margin-top: calc(40dvh + ${TOP_BAR} + ${gap(2)}); }
 ${DESKTOP} { .place-card { scroll-margin-top: 0; } }
+${SHORT} {
+  .places { grid-template-columns: min(var(--map-chrome-sheet-side-width), 50%) minmax(0, 1fr);
+    height: calc(100vh - ${PHONE_BARS}); height: calc(100dvh - ${PHONE_BARS}); }
+  .places__list { min-height: 0; overflow-y: auto; padding: ${gap(4)} ${gap(4)} ${gap(8)}; border-right: ${HAIR}; }
+  .places__map { order: 0; position: relative; top: auto; height: auto; min-height: 0; border-bottom: 0; }
+  .place-card { scroll-margin-top: 0; }
+}
 .place-card--hot { background: ${color('raised')}; }
 .place-card[aria-pressed='true'] { background: ${color('raised')}; box-shadow: ${SELECTED_EDGE}; }
 .place-card:focus-visible { outline: 3px solid ${color('focusRing')}; outline-offset: -3px; }

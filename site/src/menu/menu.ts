@@ -4,8 +4,16 @@
  * self-hosted script (./main.ts); never inline, under the strict CSP.
  */
 
-/** Phones and small tablets: the header is the logo and the one Menu button. */
-export const PHONE_HEADER_MAX_WIDTH = 860;
+/**
+ * Phones and tablets: the header is the logo and the one Menu button (the sheet holds Sign in and
+ * Get the free app too). The full row (logo, links, Sign in, Get the free app) needs about 913 px
+ * at the wide gutters; from 861 to 913 px it wrapped to two rows (UAT 2026-12-02), so the full
+ * row starts at 960 with room to spare for each engine's text widths. The shoot checks it is one
+ * row at every width (HEADER_ROW_WIDTHS).
+ */
+export const PHONE_HEADER_MAX_WIDTH = 959;
+/** Widths the shoot holds the header to one row at: around where the full row starts. */
+export const HEADER_ROW_WIDTHS = [861, 880, 900, 914, 940, PHONE_HEADER_MAX_WIDTH + 1] as const;
 export const PHONE_HEADER_MEDIA = `(max-width: ${PHONE_HEADER_MAX_WIDTH}px)`;
 /** The phone header: one row this tall; the sheet opens right under it. */
 export const PHONE_HEADER_HEIGHT = 64;
