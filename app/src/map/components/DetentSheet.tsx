@@ -58,9 +58,8 @@ type Props = {
 
 /**
  * One bottom sheet with real detents (docs/DESIGN.md "Map chrome" 4): peek (the app's 104 px:
- * the grabber zone over the action row; on a short window, `useShortWindow`, the two side by
- * side in one 56 px row, `sheetPeek('app', true)`), half and full of the map. On a short window
- * it is the side sheet (`mapChrome.sheet.side`, `sheetLayout`): docked bottom left, the map open
+ * the grabber zone over the action row, on a short window too, `sheetPeek('app', true)`), half
+ * and full of the map. On a short window (`useShortWindow`) it is the side sheet (`mapChrome.sheet.side`, `sheetLayout`): docked bottom left, the map open
  * beside it, and at full the map's whole height beside it rather than over it. The 48 px grabber zone drags
  * it; a release snaps to the nearest detent, and a flick moves one detent its way (snapDetent).
  * Screen readers move it with swipe up and down on the zone. The peek never hides. At full it
@@ -148,9 +147,8 @@ export function DetentSheet(props: Props) {
       <View
         testID="map-sheet-peek"
         onLayout={(e: LayoutChangeEvent) => setMeasuredPeek(e.nativeEvent.layout.height)}
-        style={short ? styles.peekShort : null}
       >
-        <View style={[styles.zone, short && styles.halfRow]}>
+        <View style={styles.zone}>
           <View
             {...pan.panHandlers}
             accessible
@@ -190,7 +188,9 @@ export function DetentSheet(props: Props) {
             </Pressable>
           ) : null}
         </View>
-        <View style={[styles.actions, short && styles.halfRow]}>{props.actions}</View>
+        <View testID="map-sheet-peek-actions" style={styles.actions}>
+          {props.actions}
+        </View>
       </View>
       <ScrollView
         scrollEnabled={props.detent === 'full'}
@@ -215,9 +215,6 @@ const useStyles = makeStyles((theme) => ({
     borderTopWidth: 1,
     borderColor: theme.colors.borderSubtle,
   },
-  // On a short window the peek is one row: the grabber zone beside the action row.
-  peekShort: { flexDirection: 'row', alignItems: 'center' },
-  halfRow: { flex: 1 },
   // The 48 px zone: the part that drags (the grabber over the one status line, or at full the
   // title) and, at full, the collapse button beside it.
   zone: { flexDirection: 'row', alignItems: 'flex-end' },

@@ -5,6 +5,7 @@ import {
   openMapInsets,
   radii,
   sizes,
+  sheetCovers,
   sheetLayout,
   SHORT_MEDIA,
   type SheetDetent,
@@ -556,6 +557,7 @@ function ClubView(props: { api: ClubApi; club: Club; created: boolean }) {
           })}
           footer={footer}
           covered={covered}
+          {...(sheet ? { sheetRects: sheetCovers(sheet, sectionSize) } : {})}
           fit={fit}
           focus={focusAt && focusKey ? { key: focusKey, at: focusAt, top: PILL_BOTTOM } : null}
           empty={details.status === 'ready' && !canDraw ? MAP_EMPTY : null}

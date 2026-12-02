@@ -1,22 +1,25 @@
 // The map-first map chrome (docs/DESIGN.md): the freshness ring, padded marker tap areas, the
 // readout strip with missing data, and the bottom sheet's states, in both themes.
 import {
+  BUTTON_PADDING,
   darkTheme,
   lightTheme,
   mapChrome,
   sheetDetentHeights,
   sheetPeek,
+  textScale,
+  textWidth,
   type Theme,
   type ThemePreference,
 } from '@huntclub/design';
 import { CALM, UNKNOWN_VALUE, conditionsReadout, type ConditionsReadout } from '@huntclub/shared';
-import { render, screen } from '@testing-library/react-native';
+import { render, screen, within } from '@testing-library/react-native';
 import type { ReactElement } from 'react';
 import { StyleSheet } from 'react-native';
 
 import { NOW, hunterFixture, openStandFixture, sheetFixture } from '../../test-utils/mapFixtures';
 import { inTheme } from '../../test-utils/themeAudit';
-import { sizes } from '../../theme';
+import { ICON_SIZE, maxFontScale, sizes, spacing } from '../../theme';
 import { FRESHNESS_RING, HunterMarker } from '../components/HunterMarker';
 import {
   MapBottomSheet,
@@ -32,6 +35,7 @@ const flat = (style: unknown) =>
   (StyleSheet.flatten(style as never) ?? {}) as Record<string, unknown>;
 const styleOf = (testID: string, index = 0) =>
   flat(screen.getAllByTestId(testID)[index]!.props.style);
+const num = (value: unknown) => (typeof value === 'number' ? value : 0);
 
 const NEAR = { lat: 40.8, lon: -77.85 };
 
@@ -269,7 +273,7 @@ describe('the bottom sheet', () => {
     );
   });
 
-  it('on a short window peeks at 56 px: the grabber zone beside the action row', async () => {
+  it('on a short window (851 by 393) keeps the status over Check In and Ask for a Hand, in the 360 px side sheet', async () => {
     mockShortWindow = true;
     try {
       await draw(
@@ -279,9 +283,12 @@ describe('the bottom sheet', () => {
       );
       const sheet = flat(screen.getByTestId('map-chrome-sheet').props.style);
       const { full } = sheetDetentHeights(701, 'app', true);
-      expect(sheetPeek('app', true)).toBe(mapChrome.sheet.actionRow);
+      // The grabber zone (status) over the action row, as upright: a 360 px row has no room
+      // for the status beside both buttons.
+      expect(sheetPeek('app', true)).toBe(mapChrome.sheet.handleZone + mapChrome.sheet.actionRow);
       expect(sheet.transform).toEqual([{ translateY: full - sheetPeek('app', true) }]);
-      expect(styleOf('map-sheet-peek').flexDirection).toBe('row');
+      expect(styleOf('map-sheet-peek').flexDirection).toBeUndefined();
+      expect(screen.getByText(NOBODY_SEES_YOU, { exact: false })).toBeTruthy();
       // The side sheet: docked bottom left in the safe area, the map open beside it.
       expect([sheet.left, sheet.width, sheet.right]).toEqual([
         0,
@@ -299,7 +306,26 @@ describe('the bottom sheet', () => {
         mapChrome.sheet.actionRow,
         mapChrome.sheet.actionRow,
       ]);
-      expect(screen.getByRole('button', { name: 'Check In' })).toBeTruthy();
+      // Gold on its wash, never the danger red of an emergency call.
+      expect(ask.backgroundColor).toBe(darkTheme.colors.warningTint);
+      expect(ask.borderColor).toBe(darkTheme.colors.warning);
+      // Check In's word is never cut (200% text grows it) and never broken letter by letter
+      // ("Ch / eck / In"): the row gives it the width of one line, at the largest text size too.
+      const word = within(screen.getByRole('button', { name: 'Check In' })).getByText('Check In');
+      expect(word.props.numberOfLines).toBeUndefined();
+      const row = styleOf('map-sheet-peek-actions');
+      const room =
+        mapChrome.sheet.side.width -
+        2 * num(row.paddingHorizontal) -
+        num(row.gap) -
+        mapChrome.sheet.actionRow;
+      const { size, width } = textScale.button;
+      const needs =
+        2 * (BUTTON_PADDING.md + sizes.controlBorder) +
+        ICON_SIZE.md +
+        spacing.sm +
+        textWidth('Check In', size * maxFontScale, width);
+      expect(room).toBeGreaterThanOrEqual(needs);
     } finally {
       mockShortWindow = false;
     }

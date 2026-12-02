@@ -1,3 +1,5 @@
+import { MOBILE_TAB_BAR_HEIGHT } from '@huntclub/design';
+
 import { maxFontScale, sizes, textStyles } from '../../theme';
 import {
   LIBRARY_TAB_ITEM_PADDING,
@@ -5,6 +7,8 @@ import {
   TAB_ICON_SIZE,
   TAB_LABEL_MAX_LINES,
   tabBarHeight,
+  tabLabelLines,
+  tabLabelPosition,
   tabLabelScale,
 } from '../tabBarLayout';
 
@@ -44,6 +48,36 @@ describe('tabBarHeight', () => {
     expect(tabBarHeight({ fontScale: 0.85, bottomInset: 0 })).toBe(
       tabBarHeight({ fontScale: 1, bottomInset: 0 }),
     );
+  });
+});
+
+describe('tabBarHeight on a short window (a phone on its side)', () => {
+  /** iPhone on its side (21) and Android with gesture navigation (0). */
+  const SIDE_INSETS = [21, 0];
+  const short = (fontScale: number, bottomInset = 0) =>
+    tabBarHeight({ fontScale, bottomInset, short: true });
+
+  it.each(SIDE_INSETS)(
+    "is the web's 48 px above a %i px inset at the default text size",
+    (inset) => {
+      expect(short(1, inset)).toBe(MOBILE_TAB_BAR_HEIGHT.short + inset);
+      expect(short(1, inset) - inset).toBeLessThan(tabBarHeight({ fontScale: 1, bottomInset: 0 }));
+    },
+  );
+
+  it('fits the icon and one line of enlarged text beside it, and stops at the cap', () => {
+    expect(short(2)).toBeGreaterThanOrEqual(LINE * maxFontScale);
+    expect(short(2)).toBeGreaterThan(short(1));
+    expect(short(3.1)).toBe(short(maxFontScale));
+    expect(short(0.85)).toBe(short(1));
+  });
+
+  it('puts each word beside its icon on one line, upright under it on up to two', () => {
+    expect([tabLabelPosition(true), tabLabelLines(true)]).toEqual(['beside-icon', 1]);
+    expect([tabLabelPosition(false), tabLabelLines(false)]).toEqual([
+      'below-icon',
+      TAB_LABEL_MAX_LINES,
+    ]);
   });
 });
 

@@ -11,7 +11,9 @@ import {
   fontSize,
   fontWidth,
   formatCoverage,
+  isShortWindow,
   mapChrome,
+  MOBILE_TAB_BAR_HEIGHT,
   SHEET_TOGGLE,
   sheetPeek,
   STAND_PICKER,
@@ -32,6 +34,7 @@ import type { ClubGround } from '../../club/store';
 import { tabBarHeight } from '../../navigation/tabBarLayout';
 import { ICON_SIZE, sizes, spacing } from '../../theme';
 import { createMapDataStore } from '../dataSource';
+import { groundPoint } from '../geo';
 import { hunterFixture, openStandFixture } from '../../test-utils/mapFixtures';
 import { inTheme } from '../../test-utils/themeAudit';
 import { CONTROL_LABELS } from '../components/MapControls';
@@ -105,9 +108,11 @@ function hold(phone: typeof UPRIGHT) {
   Object.assign(mockInsets, phone.insets);
   Object.assign(mockWindow, { width: phone.width, height: phone.height });
   SCREEN = { width: phone.width, height: phone.height };
+  // On its side the tab bar is the short one (the web's rule): one tap target over the inset.
+  const short = isShortWindow(phone.width, phone.height);
   SCENE = {
     width: SCREEN.width,
-    height: SCREEN.height - tabBarHeight({ fontScale: 1, bottomInset: mockInsets.bottom }),
+    height: SCREEN.height - tabBarHeight({ fontScale: 1, bottomInset: mockInsets.bottom, short }),
   };
   MAP = { x: 0, y: mockInsets.top, width: SCENE.width, height: SCENE.height - mockInsets.top };
 }
@@ -130,9 +135,15 @@ const textOf = (node: TestInstance): string =>
     .join('');
 const byId = (id: string) => screen.getByTestId(id, { includeHiddenElements: true });
 
-/** The pill: at its wrapper's corner, as wide as its words (at most 300), 48 tall. */
+/**
+ * The pill: at its wrapper's corner, as wide as its words (at most 300), 48 tall. The emulator's
+ * shoot measures the wrapper's own box, so at rest the wrapper hugs the pill (no fixed width):
+ * a fixed width there counted 767 px of empty wrapper on a phone on its side (31% at rest).
+ */
 function pillRect(): Rect {
   const wrapper = flat(byId('map-chrome-pill'));
+  if (typeof wrapper.width === 'number')
+    return { x: num(wrapper.left), y: num(wrapper.top), width: wrapper.width, height: 48 };
   const pill = byId('map-pill');
   const [name, next] = pill.queryAll((n) => n.type === 'Text').map((n) => textOf(n));
   const words = Math.max(
@@ -145,7 +156,7 @@ function pillRect(): Rect {
   return {
     x: num(wrapper.left),
     y: num(wrapper.top),
-    width: Math.min(num(maxWidth), num(wrapper.width), width),
+    width: Math.min(num(maxWidth), num(wrapper.maxWidth), width),
     height: num(minHeight),
   };
 }
@@ -165,9 +176,13 @@ function stackRect(): Rect {
   };
 }
 
-/** The footer: the scale bar, its length and the credit on one 24 px line, above the peek. */
+/**
+ * The footer: the scale bar, its length and the credit on one 24 px line, above the peek. Its
+ * wrapper hugs the line (no right edge), so the emulator's shoot measures just the line.
+ */
 function footerRect(): Rect {
   const wrapper = flat(byId('map-chrome-footer'));
+  expect(wrapper.right).toBeUndefined();
   const footer = byId('map-chrome-footer');
   const bar = footer.queryAll((n) => n.type === 'View' && typeof flat(n).width === 'number')[0]!;
   const [label, credit] = footer.queryAll((n) => n.type === 'Text').map((n) => textOf(n));
@@ -266,22 +281,26 @@ const GROUND: ClubGround = {
   ],
 };
 
+/** Where the map opens in these tests, unless a test lets it open on the property. */
+const OPENING = { center: [-77.86, 40.8] as [number, number], zoom: 14 };
+
 async function showMap({
   checkedIn = false,
   mesh = heard(1),
   stands = [openStandFixture],
+  hunters = [hunterFixture(0, { heardAt: NOW - 2 * 60_000 })],
   ground = null,
+  initialView = OPENING,
 }: {
   checkedIn?: boolean;
   mesh?: MapData['mesh'];
   stands?: MapData['openStands'];
+  hunters?: MapData['hunters'];
   ground?: ClubGround | null;
+  /** Null: no view asked for, so the map opens on the property. */
+  initialView?: typeof OPENING | null;
 } = {}) {
-  const store = createMapDataStore({
-    hunters: [hunterFixture(0, { heardAt: NOW - 2 * 60_000 })],
-    openStands: stands,
-    mesh,
-  });
+  const store = createMapDataStore({ hunters, openStands: stands, mesh });
   await render(
     await inTheme(
       <ClubEntitlementContext.Provider
@@ -289,7 +308,7 @@ async function showMap({
       >
         <ClubGroundContext.Provider value={ground}>
           <CheckInRadioContext.Provider value={clubRadio(checkedIn)}>
-            <MapScreen dataSource={store} initialView={{ center: [-77.86, 40.8], zoom: 14 }} />
+            <MapScreen dataSource={store} {...(initialView ? { initialView } : {})} />
           </CheckInRadioContext.Provider>
         </ClubGroundContext.Provider>
       </ClubEntitlementContext.Provider>,
@@ -774,6 +793,89 @@ describe('on its side (a short window): the sheet is a side sheet', () => {
     const report = coverage();
     measured[side('checked in')] = formatCoverage(report.fraction);
     expect(report.withinBudget).toBe(true);
+  });
+
+  it('has the short tab bar (48 px over the inset), so the map keeps its height', () => {
+    const { bottom } = ON_ITS_SIDE.insets;
+    expect(SCREEN.height - SCENE.height).toBe(MOBILE_TAB_BAR_HEIGHT.short + bottom);
+    expect(SCENE.height).toBeGreaterThan(
+      SCREEN.height - tabBarHeight({ fontScale: 1, bottomInset: bottom }),
+    );
+  });
+
+  it('measures what the shoot measures: the pill and footer boxes hug what they show', async () => {
+    await showMap();
+    const pill = flat(byId('map-chrome-pill'));
+    expect(pill.width).toBeUndefined();
+    expect(num(pill.maxWidth)).toBeGreaterThan(mapChrome.pill.maxWidth);
+    expect(pillRect().width).toBeLessThanOrEqual(mapChrome.pill.maxWidth);
+    expect(flat(byId('map-chrome-footer')).right).toBeUndefined();
+    // The card, open, takes the room to the stack's left again.
+    await fireEvent.press(screen.getByTestId('map-pill'));
+    expect(flat(byId('map-chrome-pill')).width).toBe(pill.maxWidth);
+  });
+
+  it('peeks with the status over Check In and Ask for a Hand: under a tenth of the map', async () => {
+    await showMap();
+    const sheet = sheetRect();
+    expect(sheet.height).toBe(sheetPeek('app', true));
+    expect(screen.getByText(/Nobody can see you yet/)).toBeTruthy();
+    // Check In's word has its row's width (the 851 by 393 room for it is tested with the sheet).
+    expect(
+      within(screen.getByRole('button', { name: 'Check In' })).getByText('Check In'),
+    ).toBeTruthy();
+    expect(
+      flat(screen.getByRole('button', { name: 'Ask for a Hand. Pings club members' })).height,
+    ).toBe(mapChrome.sheet.actionRow);
+    expect((sheet.width * sheet.height) / (MAP.width * MAP.height)).toBeLessThan(0.15);
+  });
+
+  it("gives way to the sheet: no stand's name or hunter's plate on it, names above it", async () => {
+    const view = { center: { lon: -77.86, lat: 40.8 }, zoom: 16, bearing: 0 };
+    const at = (x: number, y: number) => groundPoint({ x, y }, view, SCENE);
+    // On the sheet's peek, bottom left; and in the open map above it.
+    const onSheet = at(ON_ITS_SIDE.insets.left + 150, SCENE.height - 40);
+    const above = at(ON_ITS_SIDE.insets.left + 150, 120);
+    await showMap({
+      stands: [
+        { ...openStandFixture, id: 'under', name: 'Creek Stand', position: onSheet },
+        { ...openStandFixture, id: 'above', name: 'Ridge Stand', position: above },
+      ],
+      hunters: [hunterFixture(0, { position: onSheet, place: { kind: 'stand', name: 'Creek' } })],
+    });
+    await fireEvent(map(), 'regionDidChange', region({ zoom: view.zoom }));
+    expect(screen.queryByText('Creek Stand')).toBeNull();
+    expect(screen.getByText('Ridge Stand')).toBeTruthy();
+    // The hunter on the sheet keeps the ring, not the plate.
+    expect(screen.getAllByTestId('freshness-ring', { includeHiddenElements: true })).toHaveLength(
+      1,
+    );
+    expect(screen.queryByText('Creek')).toBeNull();
+    // Moved off the sheet (the map centred on them), the same hunter's plate shows.
+    await fireEvent(
+      map(),
+      'regionDidChange',
+      region({ zoom: view.zoom, center: [onSheet.lon, onSheet.lat] }),
+    );
+    expect(screen.getByText('Creek')).toBeTruthy();
+  });
+
+  it('opens on the property, fitted to the open map beside the sheet', async () => {
+    const { fakeCamera } = jest.requireActual('../../test-utils/fakeMapLibre');
+    fakeCamera.fitBounds.mockClear();
+    await showMap({ ground: GROUND, initialView: null });
+    const [bounds, options] = fakeCamera.fitBounds.mock.calls.at(-1);
+    expect(bounds).toEqual(polygonBounds(GROUND.boundary!));
+    expect(options.duration).toBe(0);
+    // Beside the side sheet (in the safe area), not under it; the map's whole height.
+    expect(options.padding.left).toBe(
+      ON_ITS_SIDE.insets.left + mapChrome.sheet.side.width + spacing.xl,
+    );
+    expect(options.padding.bottom).toBe(mapChrome.footer.height + mapChrome.inset);
+    // Moving the sheet never refits it.
+    const calls = fakeCamera.fitBounds.mock.calls.length;
+    await swipe('increment');
+    expect(fakeCamera.fitBounds.mock.calls.length).toBe(calls);
   });
 
   it('at full stands beside the map: the chrome stays and the pill moves beside it', async () => {

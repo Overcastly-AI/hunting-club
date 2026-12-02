@@ -1,8 +1,14 @@
 // My club's map chrome (docs/DESIGN.md "Map chrome"): the top pill, the icon stack and its
 // Layers popover, auto-hide, the bottom sheet and the desktop panel. Coverage itself is measured
 // on real layout by scripts/shoot.ts; jsdom lays nothing out.
-import { mapChrome, SHEET_TOGGLE, sheetPeek, SHORT_MEDIA, sizes } from '@huntclub/design';
-import { MOBILE_TAB_BAR_HEIGHT } from '../components/ui/sizes';
+import {
+  mapChrome,
+  MOBILE_TAB_BAR_HEIGHT,
+  SHEET_TOGGLE,
+  sheetPeek,
+  SHORT_MEDIA,
+  sizes,
+} from '@huntclub/design';
 import { globalCssFor } from '../theme/global';
 import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { BASEMAP_STORAGE_KEY, storedBasemap } from '../map/basemap';

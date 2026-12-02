@@ -3,6 +3,7 @@ import {
   isShortWindow,
   mapChrome,
   openMapInsets,
+  sheetCovers,
   sheetLayout,
   type SheetDetent,
 } from '@huntclub/design';
@@ -14,7 +15,7 @@ import {
   type ViewStateChangeEvent,
 } from '@maplibre/maplibre-react-native';
 import { router } from 'expo-router';
-import { useCallback, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Animated,
   View,
@@ -87,7 +88,10 @@ export type RequestedPanel = Extract<Panel, 'layers' | 'askForHand'>;
 export type MapScreenProps = {
   /** Hunters, open stands and mesh status; defaults to the app store the radio will feed. */
   dataSource?: MapDataSource;
-  /** Where the map opens (default: the continental US). */
+  /**
+   * Where the map opens. Unset, it opens on the club's property, fitted to the open map beside or
+   * above the sheet (as Fit property does), or on the continental US with no property.
+   */
   initialView?: { center: [number, number]; zoom: number };
   /** Opens a panel (Layers, Ask for a Hand) or closes any, when it changes (the dev-only screenshot mode). */
   panel?: RequestedPanel | null;
@@ -103,10 +107,11 @@ export type MapScreenProps = {
  */
 export function MapScreen({
   dataSource,
-  initialView = CONTINENTAL_US_VIEW,
+  initialView: givenView,
   panel: requestedPanel,
   detent: requestedDetent,
 }: MapScreenProps) {
+  const initialView = givenView ?? CONTINENTAL_US_VIEW;
   const styles = useStyles();
   const data = useMapData(dataSource);
   const { radio, current } = useCheckInState();
@@ -197,7 +202,12 @@ export function MapScreen({
   const sheet = sheetLayout(sheetMap, detent, 'app', short);
   // The footer line sits above the peek, or beside a side sheet on the map's bottom.
   const footerAt = sheetLayout(sheetMap, 'peek', 'app', short).footer;
-  // Names on the map: stands beside their markers, areas clear of every stand (shared rules).
+  // What the sheet and its footer line's row take of the map on screen (the rects openMapInsets
+  // keeps clear for Fit property): the names and hunters' plates give way to them.
+  const covered = sheetCovers(sheet, sheetMap, { x: insets.left, y: mapTop });
+  const coveredKey = JSON.stringify(covered);
+  // Names on the map: stands beside their markers, areas clear of every stand, none under the
+  // sheet (shared rules); hunters' plates only where their marker is in the open map.
   const labels = useMemo(
     () =>
       mapLabels(
@@ -206,8 +216,23 @@ export function MapScreen({
         view,
         size,
         selectedStand,
+        covered,
+        layers.hunters ? data.hunters : [],
       ),
-    [data.openStands, groundAreas, layers.stands, layers.areas, view, size, selectedStand],
+    // `covered` is new each render; its key says when it moved.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [
+      data.openStands,
+      data.hunters,
+      groundAreas,
+      layers.stands,
+      layers.areas,
+      layers.hunters,
+      view,
+      size,
+      selectedStand,
+      coveredKey,
+    ],
   );
 
   // A tap on a stand shows its name; on stands close together it asks which first.
@@ -255,18 +280,33 @@ export function MapScreen({
     (clubStands?.length ? boundsAround(clubStands.map((s) => s.position)) : undefined);
   // Fit property frames it in the open map, as the web does (openMapInsets): under the pill,
   // above a bottom sheet and its footer line, or beside a side sheet; inside the safe area.
-  const fitProperty = useCallback(() => {
+  const fitPadding = useCallback(() => {
     const pill = mapChrome.inset + mapChrome.pill.height;
-    const open = openMapInsets(sheet, { top: pill, pad: FIT_PAD });
-    const padding = {
-      top: mapTop + open.top,
-      right: insets.right + open.right,
-      bottom: open.bottom,
-      left: insets.left + open.left,
+    const room = openMapInsets(sheet, { top: pill, pad: FIT_PAD });
+    return {
+      top: mapTop + room.top,
+      right: insets.right + room.right,
+      bottom: room.bottom,
+      left: insets.left + room.left,
     };
-    if (property) cameraRef.current?.fitBounds(property, { padding });
+  }, [sheet, mapTop, insets.left, insets.right]);
+  const fitProperty = useCallback(() => {
+    if (property) cameraRef.current?.fitBounds(property, { padding: fitPadding() });
     setPanel(null);
-  }, [property, sheet, mapTop, insets.left, insets.right]);
+  }, [property, fitPadding]);
+  // With no view asked for, the map opens on the property fitted to the open map, and fits it
+  // again when the map's size or the property changes (a phone turned on its side), as the web's
+  // plan does; never when only the sheet moves.
+  const openingFit = givenView
+    ? null
+    : property
+      ? `${property.join(',')}|${size.width}x${size.height}`
+      : null;
+  useEffect(() => {
+    if (openingFit && property)
+      cameraRef.current?.fitBounds(property, { padding: fitPadding(), duration: 0 });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [openingFit]);
 
   const showStand = useCallback((stand: ClubStand) => {
     cameraRef.current?.flyTo({
@@ -307,6 +347,7 @@ export function MapScreen({
     importantForAccessibility: hidden ? ('no-hide-descendants' as const) : ('auto' as const),
   };
   const groupLabel = club?.clubName ?? 'Party';
+  const pillRoom = sheetMap.width - 3 * mapChrome.inset - mapChrome.stack.button - sheet.pillShift;
   const sheetCommon = {
     mapTop,
     mapHeight,
@@ -337,7 +378,12 @@ export function MapScreen({
         onRegionDidChange={onRegionDidChange}
         onPress={onMapPress}
       >
-        <Camera ref={cameraRef} initialViewState={initialView} />
+        <Camera
+          ref={cameraRef}
+          initialViewState={
+            !givenView && property ? { bounds: property, padding: fitPadding() } : initialView
+          }
+        />
         {layers.areas && groundAreas ? <AreasLayer areas={groundAreas} onLight={onLight} /> : null}
         {ground?.boundary ? (
           <PropertyLineLayer id="club-line" shape={ground.boundary} onLight={onLight} />
@@ -349,6 +395,7 @@ export function MapScreen({
           now={now}
           layers={layers}
           standLabels={labels.stands}
+          hunterPlates={labels.hunterPlates}
           onStandPress={onStandPress}
         />
         {/* No scent cone while the wind is calm or unknown, or with its layer off. */}
@@ -366,8 +413,9 @@ export function MapScreen({
             top: mapTop + mapChrome.inset,
             // Beside a side sheet that reaches it.
             left: insets.left + mapChrome.inset + sheet.pillShift,
-            // Room to the stack's left: the pill and its card never run under it.
-            width: sheetMap.width - 3 * mapChrome.inset - mapChrome.stack.button - sheet.pillShift,
+            // As wide as the pill (it covers only itself), and with the card open the room to the
+            // stack's left: the pill and its card never run under it.
+            ...(cardOpen ? { width: pillRoom } : { maxWidth: pillRoom }),
           },
           fade.style,
         ]}
@@ -416,7 +464,8 @@ export function MapScreen({
           styles.footer,
           {
             left: insets.left + mapChrome.inset + footerAt.shift,
-            right: insets.right + mapChrome.inset,
+            // As wide as its line (it covers only that), wrapping before the map's right edge.
+            maxWidth: sheetMap.width - 2 * mapChrome.inset - footerAt.shift,
             bottom: footerAt.lift + FOOTER_ABOVE_PEEK,
           },
           fade.style,

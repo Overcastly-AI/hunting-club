@@ -30,7 +30,6 @@ import {
   SCREENSHOT_ME,
   SCREENSHOT_NODES,
   SCREENSHOT_NOW,
-  SCREENSHOT_VIEW,
   screenshotChat,
   screenshotClubSnapshot,
   screenshotMapData,
@@ -172,13 +171,13 @@ function RadioStandIn({ children }: { children: ReactNode }) {
   );
 }
 
-/** The Map tab for a shot (shots.ts MAP_SHOTS): over the sample property, in that state. */
+/**
+ * The Map tab for a shot (shots.ts MAP_SHOTS), in that state. It opens on the sample property
+ * fitted to the open map, as for any member, upright and on its side alike.
+ */
 function mapProps(shot: string | undefined): MapScreenProps {
   const state = mapShotState(shot) ?? {};
-  return {
-    initialView: SCREENSHOT_VIEW,
-    ...(shot === undefined ? {} : { panel: state.panel ?? null, detent: state.detent ?? 'peek' }),
-  };
+  return shot === undefined ? {} : { panel: state.panel ?? null, detent: state.detent ?? 'peek' };
 }
 
 /** Puts the stand-in radio in the shot's state: checked in only where the shot says so. */

@@ -9,10 +9,13 @@ import { useOnboarded } from '../../onboarding/useOnboarded';
 import {
   TAB_BAR_PADDING,
   TAB_ICON_SIZE,
-  TAB_LABEL_MAX_LINES,
+  TAB_LABEL_BESIDE_GAP,
   tabBarHeight,
+  tabLabelLines,
+  tabLabelPosition,
 } from '../../navigation/tabBarLayout';
 import { TABS } from '../../navigation/tabs';
+import { useShortWindow } from '../../map/useShortWindow';
 import { SafetyLayer } from '../../safety/SafetyLayer';
 import { maxFontScale, sizes, textStyles, useTheme } from '../../theme';
 
@@ -21,6 +24,8 @@ export default function TabLayout() {
   const insets = useSafeAreaInsets();
   const theme = useTheme();
   const onboarded = useOnboarded();
+  // A phone on its side: one tap target tall, each word beside its icon (the web's rule).
+  const short = useShortWindow();
 
   if (onboarded === undefined) return null;
   // First launch: onboarding once, then straight to the tabs.
@@ -40,16 +45,16 @@ export default function TabLayout() {
             backgroundColor: theme.colors.canvas,
             borderTopColor: theme.colors.borderSubtle,
             // Includes the bottom safe-area inset (home indicator, Android gesture bar).
-            height: tabBarHeight({ fontScale, bottomInset: insets.bottom }),
+            height: tabBarHeight({ fontScale, bottomInset: insets.bottom, short }),
           },
           tabBarItemStyle: styles.item,
-          tabBarLabelPosition: 'below-icon',
+          tabBarLabelPosition: tabLabelPosition(short),
           tabBarIconStyle: styles.icon,
           tabBarLabel: ({ color, children }) => (
             <Text
               maxFontSizeMultiplier={maxFontScale}
-              numberOfLines={TAB_LABEL_MAX_LINES}
-              style={[styles.label, { color }]}
+              numberOfLines={tabLabelLines(short)}
+              style={[styles.label, short && styles.labelBeside, { color }]}
             >
               {children}
             </Text>
@@ -88,4 +93,5 @@ const styles = StyleSheet.create({
   // A fixed icon box on every phone (the library's default box changes with the screen size).
   icon: { width: TAB_ICON_SIZE, height: TAB_ICON_SIZE },
   label: { ...textStyles.tabLabel, textAlign: 'center' },
+  labelBeside: { marginStart: TAB_LABEL_BESIDE_GAP },
 });

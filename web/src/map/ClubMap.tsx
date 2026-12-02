@@ -160,7 +160,8 @@ const PICKER_GAP = space[1];
 /**
  * Which names show and where (docs/DESIGN.md "Map chrome" 8, the app's own rule): stands'
  * names from zoom 15 where they fit, and each area's name inside its north edge, moved off or
- * hidden from any stand or stand name it would cover (`placeMapLabels`).
+ * hidden from any stand or stand name it would cover, and none on the sheet (`covered`,
+ * `sheetCovers`; `placeMapLabels`).
  */
 function mapLabels(
   stands: readonly PlanStand[],
@@ -168,6 +169,7 @@ function mapLabels(
   projection: Projection,
   mapWidth: number,
   selected: string | null,
+  covered: readonly Rect[] = [],
 ): PlacedMapLabels {
   const at = (lon: number, lat: number) => {
     const [x, y] = projection.project(lon, lat);
@@ -182,6 +184,7 @@ function mapLabels(
     mapWidth,
     projection.view.zoom,
     selected,
+    covered,
   );
 }
 
@@ -288,6 +291,11 @@ export function ClubMap(props: {
   editing?: boolean;
   /** A sheet covers the map (its full detent): the pill, the stack and the footer line hide. */
   covered?: boolean;
+  /**
+   * What the sheet and its footer line's row take of the map (`sheetCovers`), px: the names give
+   * way to it, so none sits on the sheet.
+   */
+  sheetRects?: readonly Rect[];
   /** The chrome never fades while the map moves (an alert, a quiet mesh, near an overdue time). */
   pinned?: boolean;
 }) {
@@ -402,7 +410,14 @@ export function ClubMap(props: {
   const frame = (): DOMRect | undefined => box.current?.getBoundingClientRect();
   // A compact map shows no names, but its stands close together still share a picker.
   const placed = projection
-    ? mapLabels(stands, areas, projection, width, props.hotStandId ?? props.selectedStandId ?? null)
+    ? mapLabels(
+        stands,
+        areas,
+        projection,
+        width,
+        props.hotStandId ?? props.selectedStandId ?? null,
+        props.sheetRects,
+      )
     : NO_LABELS;
   const labels = compact ? { ...NO_LABELS, groups: placed.groups } : placed;
   // Stands close together (`standGroups`): the one tapped, whose group the picker lists.

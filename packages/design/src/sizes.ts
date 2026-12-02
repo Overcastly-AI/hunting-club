@@ -153,6 +153,15 @@ export const SHORT_WINDOW = {
 export const isShortWindow = (width: number, height: number) =>
   width <= SHORT_WINDOW.maxWidth && height <= SHORT_WINDOW.maxHeight;
 
+/**
+ * The phone tab bar's height in px, above the bottom safe area: `tall` on most windows (the web's
+ * fixed bar; the app's grows from the icon over its label with the text size, never under it),
+ * `short` on a short window (`isShortWindow`, the web's `SHORT_MEDIA`): one tap target tall, each
+ * word beside its icon (as iOS does on its side), so the short map keeps more of its height. The
+ * one rule for the app and the web.
+ */
+export const MOBILE_TAB_BAR_HEIGHT = { tall: 64, short: sizes.minTapTarget } as const;
+
 /** Motion (docs/UI_REDESIGN.md 4.4). Under prefers-reduced-motion: no transforms, instant. */
 export const motion = {
   /** Hover and press, in ms. */
