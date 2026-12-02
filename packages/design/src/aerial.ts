@@ -205,7 +205,9 @@ export function aerialSvg(club: AerialClub): string {
     field([548, 830], [300, 236], 8, 'hay', 10) +
     field([1690, 870], [340, 250], -6, 'wheat', 12) +
     field([1640, 150], [400, 210], 2, 'hay', 14) +
-    field([150, 760], [240, 300], -4, 'corn', 16) +
+    // Wide enough to run on under the site hero's pitch at every wide frame: cut short, its
+    // edge showed as a sliver in the strip left of the pitch (site/scripts/shoot.mjs checks it).
+    field([150, 760], [320, 300], -4, 'corn', 16) +
     `<ellipse fill="${P.yard}" cx="1052" cy="470" rx="30" ry="22"/><path fill="${P.roof}" d="M1040 460h18v12h-18zM1064 472h9v8h-9z"/>` +
     `<path ${stroke(P.contour, 1, 'stroke-opacity="0.12"')} d="${contours}"/>` +
     `<path ${stroke(P.water, 5, 'stroke-linecap="round"')} d="${CREEK}"/>` +
