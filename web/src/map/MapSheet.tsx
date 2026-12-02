@@ -9,6 +9,7 @@
 import {
   ICON_SIZE,
   SHEET_DETENTS,
+  SHORT_MEDIA,
   SHEET_TOGGLE,
   sheetDetentHeights,
   snapDetent,
@@ -17,6 +18,7 @@ import {
 import { ChevronDown, ChevronUp } from 'lucide-react';
 import { useLayoutEffect, useRef, useState, type PointerEvent, type ReactNode } from 'react';
 import { cx } from '../components/ui/cx';
+import { useMediaQuery } from '../components/useMediaQuery';
 
 const step = (detent: SheetDetent, by: 1 | -1): SheetDetent => {
   const at = SHEET_DETENTS.indexOf(detent) + by;
@@ -44,7 +46,8 @@ export function MapSheet(props: {
     velocity: number;
   } | null>(null);
   const [dragging, setDragging] = useState(false);
-  const heights = sheetDetentHeights(props.mapHeight);
+  // A phone on its side takes the short peek, as the stylesheet does (SHORT_MEDIA).
+  const heights = sheetDetentHeights(props.mapHeight, 'web', useMediaQuery(SHORT_MEDIA));
   const height = (d: { y: number; from: number }, y: number) =>
     Math.max(heights.peek, Math.min(heights.full, d.from + d.y - y));
   /** The sheet's top over the map, for the footer line above it. */

@@ -139,6 +139,20 @@ export const breakpoints = {
   shortHeight: 480,
 } as const;
 
+/**
+ * A short window: under the desktop width and under `breakpoints.shortHeight` tall, so a phone on
+ * its side (or a short split-screen window). The one rule: the web reads it as `SHORT_MEDIA`, the
+ * app as `isShortWindow` on its window's size.
+ */
+export const SHORT_WINDOW = {
+  maxWidth: breakpoints.desktop - 1,
+  maxHeight: breakpoints.shortHeight - 1,
+} as const;
+
+/** Whether a window this many px wide and tall is short (`SHORT_WINDOW`). */
+export const isShortWindow = (width: number, height: number) =>
+  width <= SHORT_WINDOW.maxWidth && height <= SHORT_WINDOW.maxHeight;
+
 /** Motion (docs/UI_REDESIGN.md 4.4). Under prefers-reduced-motion: no transforms, instant. */
 export const motion = {
   /** Hover and press, in ms. */

@@ -9,6 +9,7 @@ import {
   gap,
   HAIR,
   PHONE,
+  SHORT,
   TAP,
   text,
   visuallyHidden,
@@ -209,6 +210,12 @@ ${DESKTOP} { .map-stack__zoom { display: flex; } }
 .map-sheet__grabber { position: absolute; top: 6px; left: 50%; translate: -50% 0; width: ${sizes.grabberWidth}px;
   height: ${sizes.grabberHeight}px; border-radius: var(--radius-full); background: ${color('borderControl')}; }
 .map-sheet__summary { flex: 1; min-width: 0; }
+/* A phone on its side: the peek is just the 48 px handle zone (--map-chrome-sheet-peek follows),
+   its one line centred in it and the grabber over the line's empty middle. */
+${SHORT} {
+  .map-sheet__handle { padding-top: 0; padding-bottom: 0; }
+  .map-sheet__grabber { top: 4px; }
+}
 .map-sheet__toggle { flex: none; display: inline-flex; align-items: center; justify-content: center;
   width: ${TAP}; height: ${TAP}; margin: 0; padding: 0; border: 0; border-radius: var(--radius-md);
   background: transparent; color: ${color('text')}; cursor: pointer; }

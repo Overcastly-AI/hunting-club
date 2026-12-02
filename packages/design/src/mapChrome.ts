@@ -5,12 +5,23 @@ import { breakpoints, sizes } from './sizes';
 import type { ThemeColorToken } from './theme';
 import { fitText, fontSize, fontWeight, fontWidth, textWidth } from './type';
 
+/** The sheet's draggable zone at its top, px: one tap target tall. */
+const HANDLE_ZONE = sizes.minTapTarget;
+/** The app's action row under (or, on a short window, beside) the grabber zone, px. */
+const ACTION_ROW = 56;
+
 /**
- * The sheet's peek on each surface, px. The web's is the grabber and one summary line; the
- * app's is the 48 px grabber zone (grabber and status line) over a 56 px action row (Check In
- * or Check Out, and the 56 by 56 Ask for a Hand).
+ * The sheet's peek on each surface, px: `tall` on most windows, `short` on a short one (a phone
+ * on its side: `SHORT_WINDOW`, the web's `SHORT_MEDIA`), where the tall peek alone would take
+ * about a quarter of the map. The web's is the grabber and one summary line (on a short window,
+ * just the 48 px grabber zone with that line in it). The app's is the 48 px grabber zone (grabber
+ * and status line) over a 56 px action row (Check In or Check Out, and the 56 by 56 Ask for a
+ * Hand); on a short window the two sit side by side in one row. Every target stays 48 px or more.
  */
-const SHEET_PEEK = { web: 64, app: 104 } as const;
+const SHEET_PEEK = {
+  web: { tall: 64, short: HANDLE_ZONE },
+  app: { tall: HANDLE_ZONE + ACTION_ROW, short: Math.max(HANDLE_ZONE, ACTION_ROW) },
+} as const;
 export type ChromeSurface = keyof typeof SHEET_PEEK;
 
 /** The map chrome spec, in px, ms and fractions. */
@@ -39,15 +50,18 @@ export const mapChrome = {
   },
   /** The bottom sheet on phones (the app, and the web below the desktop breakpoint). */
   sheet: {
-    /** The draggable zone at the top of the sheet; the whole peek is this tall. */
-    handleZone: sizes.minTapTarget,
-    /** The peek's height on each surface, px. Never hides. */
+    /** The draggable zone at the top of the sheet; the web's short peek is just this. */
+    handleZone: HANDLE_ZONE,
+    /** The peek's height on each surface and window, px (`sheetPeek` picks one). Never hides. */
     peekBySurface: SHEET_PEEK,
-    /** The app's action row under the grabber zone: Check In or Check Out, and Ask for a Hand. */
-    actionRow: 56,
+    /**
+     * The app's action row under the grabber zone (beside it on a short window): Check In or
+     * Check Out, and Ask for a Hand.
+     */
+    actionRow: ACTION_ROW,
     detents: {
-      /** px: the web's peek (`peekBySurface.web`). */
-      peek: SHEET_PEEK.web,
+      /** px: the web's peek on most windows (`sheetPeek('web')`). */
+      peek: SHEET_PEEK.web.tall,
       /** Fraction of the map's height. */
       half: 0.5,
       /** Fraction of the map's height. The sheet covers the map, and the web hides the map's chrome. */
@@ -498,13 +512,24 @@ export const SHEET_TOGGLE = { more: 'Show more', less: 'Show less' } as const;
 export const SHEET_DETENTS = ['peek', 'half', 'full'] as const;
 export type SheetDetent = (typeof SHEET_DETENTS)[number];
 
-/** Each detent's height in px on a map this tall, on `surface` (the web by default). */
+/**
+ * The sheet's peek in px on `surface`: the short one on a short window (`isShortWindow` in the
+ * app, `SHORT_MEDIA` on the web), else the tall one.
+ */
+export const sheetPeek = (surface: ChromeSurface, short = false) =>
+  SHEET_PEEK[surface][short ? 'short' : 'tall'];
+
+/**
+ * Each detent's height in px on a map this tall, on `surface` (the web by default), on a short
+ * window or not (`sheetPeek`).
+ */
 export function sheetDetentHeights(
   mapHeight: number,
   surface: ChromeSurface = 'web',
+  short = false,
 ): Record<SheetDetent, number> {
   const { half, full } = mapChrome.sheet.detents;
-  const peek = mapChrome.sheet.peekBySurface[surface];
+  const peek = sheetPeek(surface, short);
   return {
     peek,
     half: Math.max(peek, Math.round(mapHeight * half)),

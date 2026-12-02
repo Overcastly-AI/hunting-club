@@ -1,6 +1,7 @@
 // Web-only component sizes in px, shared by the components and their stylesheets. Sizes
 // both platforms use (icons, buttons) are ICON_SIZE, BUTTON_HEIGHT and BUTTON_PADDING in
 // @huntclub/design.
+import { sizes } from '@huntclub/design';
 
 /** Initials avatars. */
 export const AVATAR = { sm: 32, md: 40, lg: 48 } as const;
@@ -9,8 +10,11 @@ export type AvatarSize = keyof typeof AVATAR;
 /** DataTable body rows. */
 export const TABLE_ROW_HEIGHT = 56;
 
-/** The phone tab bar (P2 shell); toasts sit above it. */
-export const MOBILE_TAB_BAR_HEIGHT = 64;
+/**
+ * The phone tab bar (P2 shell); toasts sit above it. On a phone on its side (SHORT_MEDIA) it is
+ * one tap target tall, each word beside its icon, so the short map keeps more of its height.
+ */
+export const MOBILE_TAB_BAR_HEIGHT = { tall: 64, short: sizes.minTapTarget } as const;
 
 /**
  * The admin shell (docs/DESIGN.md "Admin, My club"): the desktop rail with words, the tablet

@@ -2,7 +2,7 @@
 // map-first look (docs/DESIGN.md). Things that float over the page are plates with the floating shadow; a
 // tooltip is inverted (plate on ink); tabs are words with the orange bar under the chosen one.
 import { SAFE_AREA } from '@huntclub/design';
-import { MOBILE_TAB_BAR_HEIGHT, SHELL } from '../sizes';
+import { SHELL } from '../sizes';
 import {
   color,
   focusRing,
@@ -10,6 +10,7 @@ import {
   HAIR,
   PHONE,
   SHELL_BARS,
+  TAB_BAR_HEIGHT,
   TABLET_UP,
   TAP,
   text,
@@ -62,7 +63,7 @@ const toast = `
   width: min(420px, calc(100vw - 2 * ${gap(4)})); margin: 0; padding: 0; list-style: none; outline: none; }
 ${SHELL_BARS} {
   .ui-toast-viewport { left: ${gap(3)}; right: ${gap(3)}; width: auto;
-    bottom: calc(${MOBILE_TAB_BAR_HEIGHT}px + ${SAFE_AREA.bottom} + ${gap(3)}); }
+    bottom: calc(${TAB_BAR_HEIGHT} + ${SAFE_AREA.bottom} + ${gap(3)}); }
 }
 .ui-toast { ${popover} display: flex; align-items: flex-start; gap: ${gap(3)}; padding: ${gap(1)} ${gap(1)} ${gap(1)} ${gap(4)};
   border-radius: var(--radius-lg); }
