@@ -29,6 +29,8 @@ Coordinator log. Updated by the coordinating session; read this first when resum
 
 **Reading Grok Bot replies:** always open the full thread with `get_thread`. Search previews show stale message counts and miss replies.
 
+**Never use `-in:sent` in Grok Bot searches (lesson 2026-12-02).** Grok Bot writes from the owner's address, so its mail carries SENT. That filter hid the UI Director (11-28 21:59, 11-29 15:10) and UAT retest (11-28 19:17) emails until 12-02 15:10; both answered ~15:20. List threads by date and open each with `get_thread` (METADATA_ONLY to triage).
+
 ## AWS requests (Grok Bot)
 
 | # | Sent | Request | Status | Result |
@@ -50,7 +52,7 @@ Coordinator log. Updated by the coordinating session; read this first when resum
 
 - **Usage limit (2026-11-26):** 7 workers + coordinator hit the plan's 5-hour usage limit at ~06:55 UTC; everything stopped until the 09:30 reset. Run at most 3 workers at a time, prioritise merges, and keep worker messages short. Hit again at 11:41 UTC with 3 workers (reset 14:30). **Now at most 2 workers** (club-data on #41, onboarding on M12 app side); web worker paused with M13 + map-packs admin pushed to agent/m2-research.
 - **Weekly usage limit (2026-11-28):** two workers stopped on the weekly limit. The coordinator session was idle from 11-29 to 12-02. Both workers resumed on 12-02 after the reset.
-- **Disk (2026-11-28):** the session disk filled up (317 MB free); merged, clean worktrees were removed. Workers must remove their worktree after their PR merges. Kept for review: `followups-1127` (agent-aab452ca9499dd667, 30 uncommitted files) and `dawn-scene-integration` (agent-a7b24208a7567ba14, 4 unpushed commits).
+- **Disk (2026-11-28):** the session disk filled up (317 MB free); merged, clean worktrees were removed. Workers must remove their worktree after their PR merges. Kept for review: `dawn-scene-integration` (agent-a7b24208a7567ba14, 4 unpushed commits). `followups-1127` was triaged 12-02 and removed: its staged index was a pre-merge leftover (tree of 6399ec5) that would only have reverted #94; the real work is on main via #96. Nothing ported.
 
 - The owner delegated full control to the coordinator (2026-11-26). Hard limits that still need the owner: spending money beyond free tiers and the dev DNS zone, deleting the owner's data, emails to anyone but the owner.
 - Coordinator session: `session_01QS5dr3XTYjo26Gf4MeA3GC`. Wakes hourly at :34 via scheduled task `trig_01SRzKhjqQDZWWfR6krcCifn`: checks Grok Bot email, workers and PRs; reviews and merges; starts the next tasks.
@@ -58,7 +60,7 @@ Coordinator log. Updated by the coordinating session; read this first when resum
 - **Never leave a worker idle (owner rule):** the moment a worker finishes or stops, give it the next task (reuse the idle session) or start a new one. Timed wake-ups are only a backup; worker messages are the main signal.
 - Workers: separate cloud sessions, up to ~5 at a time on non-overlapping files, one task each, branch `agent/<task>`, PR into `main`. Playbook: `docs/AGENTS.md`.
 - **Email is checked every 30 minutes** (owner rule): hourly check-in at :34 (`trig_01SRzKhjqQDZWWfR6krcCifn`) plus an email check at :04 (`trig_01RboB5HqcNxpdXgKpAZU6YK`), both opening every thread in full.
-- Daily status email to the owner around 13:00 UTC, subject starting "Hunt Club Mesh status" (never "Grok Bot", which is reserved for AWS requests). Last sent: 2026-11-28 13:05 UTC. None went out on Nov 29, 30 or Dec 1 (coordinator idle, see below).
+- Daily status email to the owner around 13:00 UTC, subject starting "Hunt Club Mesh status" (never "Grok Bot", which is reserved for AWS requests). Last sent: 2026-12-02 13:05 UTC (it noted the missed days). None went out on Nov 29, 30 or Dec 1 (coordinator idle, see above).
 - Commits authored as `Overcastly-AI <282247350+Overcastly-AI@users.noreply.github.com>`.
 
 ## Workers
@@ -94,6 +96,10 @@ Coordinator log. Updated by the coordinating session; read this first when resum
 | 2026-11-28 | On touch, the web club map zooms by pinch and double tap; no visible +/- buttons. Fit property in Layers is the one-finger way to zoom out | DESIGN "Map chrome" 3 and the coverage budget (SE at rest 21.1% of 25%) |
 | 2026-11-28 | On both surfaces, "Show less" from the full sheet goes to half | One sheet behaviour for app and web |
 | 2026-11-28 | Map packs stay a paid club feature. The no-plan state says so up front and links to Billing (#115) | SPEC: paid club feature; UAT 15:09 found the 403 copy misleading |
+| 2026-12-02 | Short screens: SHORT_MEDIA with a shorter peek (48 web / 56 app) and a 48px tab bar; 48px targets kept (#125). Short windows get a 360px side sheet (`mapChrome.sheet.side`) (#127) | iPhone 15 landscape chrome was 31% against the 25% budget; now every phone state, Safari landscape included, is within 25% |
+| 2026-12-02 | The stand editor opens at the peek with "Put at the cross" in the draw bar, on every phone (#127). Needs UI Director review (reply in the UI Director thread) | At half it covered 55–58% |
+| 2026-12-02 | Roster "Invite members" header button is secondary (#131) | One primary invite CTA per page |
+| 2026-12-02 | Hero (#132): sunset moves to the You plate; the mesh line is dropped, the pitch keeps "no cell service" | At most 5 plates; CTA above the fold on 390x844 |
 
 ## Backlog (coordinator)
 
@@ -110,9 +116,11 @@ Coordinator log. Updated by the coordinating session; read this first when resum
 - 2026-11-28: **Merged and deployed:** #104 through #108. **Open owner questions:** the app-screenshots workflow run, Out now positions, the dawn scene, TestFlight or Android, the public theme toggle, Stripe and the older items. **Backlog:** the phone app has no property-line, stand or area editing yet. The web is the editing surface. App drawing tools are a later milestone.
 - 2026-11-28: #109–#112 merged. App rest coverage has 2 points of headroom, so any new phone map chrome must replace something. The app still has no editing for the property line, stands or areas; the web is the editing surface.
 - 2026-11-28 afternoon: **Merged:** #115 at 8c0179a; #116 at 73e791b (Deploy dev run 51 passed with smoke 16:36 UTC). **Merged later:** #117 at 1d2ff55 (phone map zoom; Deploy dev run 52, 17:19 UTC, smoke passed); #119 at d5a97c3 (phone layout; run 53, 17:35 UTC, smoke passed); #120 at b4e57c8 (flaky web test: Billing "Active" also in the club pill; Harvests and Stands assertions scoped); #118 (STATUS update). Retest emails to UAT and the UI Director 17:43 UTC.
-- 2026-12-02: **Merged:** #121 at 0146ab9 (app parity: full-sheet chrome hide, boxless stand labels, shared area-label give-way `placeAreaLabels`). **Open:** #122 (hero seam fix at 1280 plus a seam check in `site/scripts/shoot.mjs`). **In progress:** web labels + "Show less" on branch `web-label-parity`.
-- Follow-up: web area names should use `placeAreaLabels` and the themed halo.
-- Backlog: app editing for the property line, stands and areas.
+- 2026-12-02: **Merged:** #121 at 0146ab9 (app parity: full-sheet chrome hide, boxless stand labels, shared area-label give-way `placeAreaLabels`); #122 at 5f0f22b (hero seam + shoot seam check); #123 at 702590a (STATUS); #124 at a5ed604 (web labels via shared `placeMapLabels`, themed halo, Show less to half, area names at every width from zoom 15); #125 at 954f359 (short-screen peek; iPhone 15 landscape 31.4% → 23.9%); #126 at 182a0ce ("Which stand?" picker for overlapping stands, `standGroups` in mapChrome); #127 at 3717f2b (side sheet on short windows); #128 at 8461ec4 (app editing, first slice: admins edit the property line and stands in the app; shared `draw.ts`, `standDraft.ts`, `mapChrome.draw`; general offline club-edit queue, migration 14 folds in the #103 name queue); #129 at c73e946 (admin pages: Stands two-pane, map pack polling, Build disabled while building, harvest seasons in shared, billing price label).
+- 2026-12-02 **Open:** #130 (myclub-polish: all UI Director My club items, UAT editor fit, first view, Layers, sheet zoom; new tokens readoutCompact 15 and sheet.side.half 0.75; shared nextTimeReadout and openMapInsets), being updated for main. #131 (Roster single invite, map pack Download icon, `app-screenshots.yml` also on push to main for app/, packages/design, packages/shared). #132 (hero: crisp vector fields, at most 5 plates via HERO_MAX_PLATES, stacked hero up to 900px, CTA above the fold on 390x844; shoot checks overlap, smear, plate cap and fold).
+- Backlog (app editing, after #128): areas editing; the property line on the app's main Map tab; a mesh id for stands created offline; a UI message for refused edits; device checks of handle drag versus map pan and the Android keyboard. Per SPEC line 140.
+- Backlog (needs owner or SPEC decision): the Stands page "Checked in · name" status needs a backend feed; check-ins are mesh-only.
+- Check the Actions free-tier minutes now that `app-screenshots.yml` runs on push (#131).
 - All workers paused 15:15 UTC (remaining work waits on owner: GitHub dev env/variable, Stripe, Apple Team ID/Android fingerprints, field test).
 - Was in progress: M12 app side (onboarding worker); map packs #41 backend → app (club-data); #41 review then web Map packs admin (web).
 
@@ -129,8 +137,28 @@ Owner rule (2026-11-26): Grok Bot runs UAT and reviews UI decisions by email. Ev
 
 | Date | Thread / subject | Finding | Decision | PR |
 |---|---|---|---|---|
-| 2026-11-28 | UAT iPhone audit 16:09 | 1 Blocker, 3 Major, 6 Minor, 6 Polish | All accepted. B1 no pinch zoom, M1 pinch on a stand zooms the page 5x, M2 draw modes zoom far out, m3 dvh and safe areas, m5 Add stand panel on SE, p5 → #117 (merged). M3 public pages have no side margin, m1 sign-in oversized, m2 landscape nav, m4 text-size-adjust, m6 sheet heights, p1–p4 (p4 WebKit CSP stylesheet error), p6 → #119 (merged). Retest asked 17:43 UTC: real-iPhone check of B1, M1, M2, m3, m4; the p4 WebKit console line; map pack and Billing (Request #12). No results as of 12-02 12:10 UTC | #117, #119 |
-| 2026-11-28 | UI Director 15:10 | 12 items | Accepted: items 1–5 and 8–12 → #116; item 6 → #115. Item 7 (phone app screenshots) blocked on the owner running the "App screenshots" workflow. Hero seam at 1280 → #122 (open). Retest asked 17:43 UTC; no result as of 12-02 12:10 UTC. Accepted departures: full sheet at 88%, title3 headings, pill about 200–250 wide | #115, #116 |
+| 2026-12-02 | UAT 15:26 | 0 Blocker, 0 Major, 2 Minor, 1 Polish. Verified: #126 picker, #124 labels, #125 and #127 landscape, Layers, Add stand in portrait, hero seam | Closed for the verified items | #124–#127 |
+| 2026-12-02 | UAT 15:26 | 1 Landscape editor fit; 2 landscape first view | Accepted | #130 |
+| 2026-12-02 | UAT 15:26 | 3 Hero plate overlap at 768/900 | Accepted | #132 |
+| 2026-12-02 | UAT 15:26 | Side sheet only ~120px tall when raised in landscape | Accepted | #130 |
+| 2026-12-02 | UI Director 15:12 | 11 Roster duplicate invite CTA | Accepted: one invite; the header "Invite members" button is secondary | #131 |
+| 2026-12-02 | UI Director 15:12 | 12 Map packs icon | Accepted: Download icon | #131 |
+| 2026-12-02 | UI Director 15:12 | Must 1: `app-screenshots.yml` should also run on push to main | Accepted: on push touching app/, packages/design, packages/shared; check Actions free-tier minutes | #131 |
+| 2026-12-02 | UI Director 15:12 | Remaining items | Mapped to myclub-polish, hero-clean or #129 | #129, #130, #132 |
+| 2026-12-02 | UI Director (coordinator note) | Stand editor opens at the peek with "Put at the cross" in the draw bar | Coordinator decision; asked for UI Director review | #127 |
+| 2026-11-29 | UI Director 15:10 (read 12-02) | 1 Phone app screenshots | Needs the owner; #131 also runs the workflow on push to main | #131 |
+| 2026-11-29 | UI Director 15:10 | 2 Desktop pill; 5 Today card; 6 Full sheet header; 8 Pill copy; 9 Side panel; 13 Need-you chip; 14 More sheet | Accepted | #130 |
+| 2026-11-29 | UI Director 15:10 | 3 Stands two-pane rebuild; 11 Harvests; 12 Billing price | Accepted | #129 |
+| 2026-11-29 | UI Director 15:10 | 4 Hero | Seam fixed (#122); smeared fields and fewer plates in #132 (sunset to the You plate, mesh line dropped) | #122, #132 |
+| 2026-11-29 | UI Director 15:10 | 7 Show less | Done | #124 |
+| 2026-11-29 | UI Director 15:10 | 10 Area labels | Accepted at 13px, not 12 (CLAUDE.md minimum map text) | #130 |
+| 2026-11-29 | UI Director 15:10 | Stands page: show who is checked in | Backlog: needs a backend feed (check-ins are mesh-only); owner or SPEC decision | — |
+| 2026-11-28 | UAT retest 19:17 (read 12-02) | M2 landscape editors | Accepted | #127, #130 |
+| 2026-11-28 | UAT retest 19:17 | m5 Add stand panel; Layers cut off | Accepted | #130 |
+| 2026-11-28 | UAT retest 19:17 | Landscape map space | Accepted | #125, #127 |
+| 2026-11-28 | UAT retest 19:17 | Map pack status polling; Build button during a build | Accepted | #129 |
+| 2026-11-28 | UAT iPhone audit 16:09 | 1 Blocker, 3 Major, 6 Minor, 6 Polish | All accepted. B1 no pinch zoom, M1 pinch on a stand zooms the page 5x, M2 draw modes zoom far out, m3 dvh and safe areas, m5 Add stand panel on SE, p5 → #117 (merged). M3 public pages have no side margin, m1 sign-in oversized, m2 landscape nav, m4 text-size-adjust, m6 sheet heights, p1–p4 (p4 WebKit CSP stylesheet error), p6 → #119 (merged). Retest asked 17:43 UTC: real-iPhone check of B1, M1, M2, m3, m4; the p4 WebKit console line; map pack and Billing (Request #12). Retest came 11-28 19:17 (read 12-02, rows above) | #117, #119 |
+| 2026-11-28 | UI Director 15:10 | 12 items | Accepted: items 1–5 and 8–12 → #116; item 6 → #115. Item 7 (phone app screenshots) blocked on the owner running the "App screenshots" workflow. Hero seam at 1280 → #122 (merged). Retest came as UI Director 11-29 15:10 (rows above). Accepted departures: full sheet at 88%, title3 headings, pill about 200–250 wide | #115, #116 |
 | 2026-11-28 | UAT 15:09 | MAJOR: map pack build 403 (club_inactive; a paid feature with misleading copy). POLISH: errors shown twice, faint Topo line, basemap not remembered; no save progress. Q: legend | Accepted: paid-state UI (#115) plus Request #12 (active test plan). Errors, Topo line, basemap → #116; save progress → #115; legend restored as "Map key" in #116 | #115, #116 |
 | 2026-11-28 | UI Director 02:13 | The map was buried in chrome (owner: "overwhelming with buttons"). The Director set a coverage budget (25% on phones, 15% on desktop) and asked for a pill, an icon stack, a sheet with detents, and auto-hide | Accepted. Pushbacks kept: a 48 handle, not 44; no wind or temperature on the web (CSP); no mesh dot or people toggle on the web. Result: #110 shared spec; #111 web, rest coverage 15.4% / 14.0% / 3.9% at 390 / 500 / 1280; #112 app, rest coverage 23.0% at 390x844. Still pending: phone screenshots, which need the owner to run `app-screenshots.yml` | #110–#112 |
 | 2026-11-27 | Owner | "The maps do not work and you cannot draw property lines." The web map had no basemap, and no surface could draw the line | Fixed: live USGS basemap and property-line drawing on the web (#106), a phone draw bar (#107), and stands and areas editing for admins (#108). The CSP img-src now allows the USGS basemap host only, and geolocation=(self) for Find me | #106–#108 |
