@@ -571,6 +571,10 @@ describe('the sheet on a short window: a side sheet', () => {
       bottom: pad,
       left: side.width + pad,
     });
+    // A pill as wide as the map (the app editor's) keeps the top clear at the peek too.
+    expect(
+      openMapInsets(sheetLayout(map, 'peek', 'web', true), { top, pad, pillWidth: map.width }).top,
+    ).toBe(top + pad);
     // Raised, it reaches the pill, which moves beside it: the map keeps clear under the pill.
     for (const detent of ['half', 'full'] as const)
       expect(openMapInsets(sheetLayout(map, detent, 'web', true), { top, pad }).top).toBe(

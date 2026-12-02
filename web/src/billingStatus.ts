@@ -1,4 +1,4 @@
-import type { Subscription } from '@huntclub/shared';
+import { CLUB_PRICING, type Plan, type Subscription } from '@huntclub/shared';
 import type { Status } from './components/ui';
 
 /** A free trial "is ending" (warning dot on Billing) within this many days of its end. */
@@ -40,4 +40,20 @@ export function billingAlert(sub: Subscription | null, now = Date.now()): Billin
   if (!sub) return undefined;
   if (sub.status === 'past_due' || sub.status === 'unpaid') return 'pastDue';
   return trialEnding(sub, now) ? 'trialEnding' : undefined;
+}
+
+/**
+ * The plan as Billing shows it: its name (the plan record) with its price and cycle
+ * (CLUB_PRICING), "Club · $100/year", and under it the free trial while the club is on one.
+ */
+export function planLabel(
+  sub: Subscription,
+  plans: readonly Plan[],
+): { value: string; hint: string | undefined } {
+  const name = plans.find((p) => p.id === sub.planId)?.name ?? 'Club';
+  const pricing = sub.interval ? CLUB_PRICING.intervals[sub.interval] : undefined;
+  return {
+    value: pricing ? `${name} · ${pricing.price}` : name,
+    hint: sub.status === 'trialing' ? `On the ${CLUB_PRICING.trialDays}-day free trial` : undefined,
+  };
 }

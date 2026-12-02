@@ -11,10 +11,12 @@ import {
   gap,
   DESKTOP,
   HAIR,
+  SELECTED_EDGE,
   SHELL_BARS,
   SHELL_RAIL,
   SHORT,
   TAB_BAR_HEIGHT,
+  TOP_BAR,
   TAP,
   text,
   transition,
@@ -22,10 +24,6 @@ import {
 
 const SAFE_BOTTOM = SAFE_AREA.bottom;
 const TAB_BAR = `calc(${TAB_BAR_HEIGHT} + ${SAFE_BOTTOM})`;
-/** The phone's top bar with the notch's room over it (a home-screen page in portrait). */
-const TOP_BAR = `calc(${SHELL.topBarHeight}px + ${SAFE_AREA.top})`;
-/** The selected item's orange edge: inset, so it never shifts the word. */
-const SELECTED_EDGE = `inset 3px 0 0 ${color('accent')}`;
 
 /** Desktop is the base; the rail and the phone bars override it below. */
 const base = `

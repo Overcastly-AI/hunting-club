@@ -13,7 +13,6 @@ import { act, fireEvent, render, screen, waitFor, within } from '@testing-librar
 import { useState } from 'react';
 import { liveBasemap } from '../map/basemap';
 import { ClubMap, DRAW_PADDING } from '../map/ClubMap';
-import { canClose, drawProblem, drawReducer, startDrawing, type DrawState } from '../map/draw';
 import { DEFAULT_VIEW, panView, VIEW_ZOOM, viewProjection, zoomView } from '../map/plan';
 import { SAMPLE_PLAN } from '../map/sampleProperty';
 import { renderSignedIn } from '../testing/app';
@@ -33,76 +32,6 @@ usePointerEvents();
 
 const W = MAP_W;
 const H = MAP_H;
-
-const lonLat = (x: number, y: number) =>
-  viewProjection({ lon: -90, lat: 40, zoom: 16 }, W, H).unproject(x, y);
-/** A 300 px square's corners at zoom 16 (about 64 acres at 40° N), clockwise from top left. */
-const SQUARE = [lonLat(330, 170), lonLat(630, 170), lonLat(630, 470), lonLat(330, 470)];
-
-const drawn = (...corners: [number, number][]) =>
-  corners.reduce<DrawState>((s, at) => drawReducer(s, { type: 'add', at }), startDrawing());
-
-describe('drawing state', () => {
-  it('adds corners, closes the shape, moves a corner and undoes each step', () => {
-    let state = drawn(...SQUARE);
-    expect(state.corners).toHaveLength(4);
-    expect(state.selected).toBe(3);
-    expect(canClose(state)).toBe(true);
-    expect(drawProblem(state)).toBe('open');
-    state = drawReducer(state, { type: 'close' });
-    expect(state.closed).toBe(true);
-    expect(drawProblem(state)).toBeNull();
-    // Closed: a tap on the map adds nothing.
-    expect(drawReducer(state, { type: 'add', at: lonLat(10, 10) })).toBe(state);
-    const moved = drawReducer(state, {
-      type: 'move',
-      index: 1,
-      to: lonLat(700, 100),
-      record: true,
-    });
-    expect(moved.corners[1]).toEqual(lonLat(700, 100));
-    // A drag records once, at its start: one Undo puts the corner back.
-    const dragged = drawReducer(moved, {
-      type: 'move',
-      index: 1,
-      to: lonLat(720, 90),
-      record: false,
-    });
-    expect(drawReducer(dragged, { type: 'undo' }).corners).toEqual(state.corners);
-    // Undo walks back through closing and every corner.
-    let back = drawReducer(state, { type: 'undo' });
-    expect(back.closed).toBe(false);
-    for (let i = 0; i < 4; i++) back = drawReducer(back, { type: 'undo' });
-    expect(back.corners).toEqual([]);
-    expect(drawReducer(back, { type: 'undo' })).toBe(back);
-  });
-
-  it('removes a corner, opening the shape when too few are left', () => {
-    let state = drawReducer(drawn(...SQUARE.slice(0, 3)), { type: 'close' });
-    state = drawReducer(state, { type: 'remove', index: 0 });
-    expect(state.corners).toEqual(SQUARE.slice(1, 3));
-    expect(state.closed).toBe(false);
-    expect(canClose(state)).toBe(false);
-    expect(drawReducer(state, { type: 'close' })).toBe(state);
-  });
-
-  it("starts from the club's line, closed, and refuses a shape the shared rule refuses", () => {
-    const state = startDrawing(SAMPLE_PROPERTY.boundary);
-    expect(state.closed).toBe(true);
-    expect(state.corners).toHaveLength(6);
-    expect(drawProblem(state)).toBeNull();
-    const bowTie = drawReducer(drawn(SQUARE[0]!, SQUARE[2]!, SQUARE[1]!, SQUARE[3]!), {
-      type: 'close',
-    });
-    expect(drawProblem(bowTie)).toBe('crosses');
-    expect(drawProblem(bowTie)).toBe(
-      propertyLineProblem({
-        type: 'Polygon',
-        coordinates: [[...bowTie.corners, bowTie.corners[0]!]],
-      }),
-    );
-  });
-});
 
 describe('the map view', () => {
   it('pans with the ground under the pointer and zooms around a point', () => {

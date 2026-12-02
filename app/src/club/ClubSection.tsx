@@ -2,7 +2,14 @@ import { router } from 'expo-router';
 import { useState } from 'react';
 import { Text, View } from 'react-native';
 
-import { LogIn, LogOut, RefreshCw, ShieldCheck, UserRound } from 'lucide-react-native';
+import {
+  LogIn,
+  LogOut,
+  Map as MapIcon,
+  RefreshCw,
+  ShieldCheck,
+  UserRound,
+} from 'lucide-react-native';
 
 import { Badge } from '../components/Badge';
 import { Banner } from '../components/Banner';
@@ -13,7 +20,8 @@ import { useClub } from './ClubProvider';
 import { clubCopy } from './copy';
 import { hasClubFeatures } from '@huntclub/shared';
 import { entitlementOf } from './entitlement';
-import { SIGN_IN_ROUTE } from './routes';
+import { editCopy } from './edit/copy';
+import { CLUB_MAP_ROUTE, SIGN_IN_ROUTE } from './routes';
 
 const copy = clubCopy.section;
 
@@ -58,6 +66,15 @@ export function ClubSection({ now = Date.now }: { now?: () => number }) {
             ) : (
               <Banner tone="warning">{copy.featuresClosed}</Banner>
             )
+          ) : null}
+          {/* Club admins draw the property line and place stands; members never see this. */}
+          {club.role === 'admin' && hasClubFeatures(entitlementOf(club), now()) ? (
+            <Button
+              icon={MapIcon}
+              label={editCopy.entry}
+              detail={editCopy.entryHint}
+              onPress={() => router.push({ pathname: CLUB_MAP_ROUTE, params: { clubId: club.id } })}
+            />
           ) : null}
         </View>
       ))}

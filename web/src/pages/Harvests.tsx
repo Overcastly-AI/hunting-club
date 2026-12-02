@@ -6,6 +6,10 @@ import {
   isSeason,
   localDay,
   memberNames,
+  recentSeasons,
+  seasonName,
+  seasonOf,
+  seasonPreset,
   type Area,
   type CountRow,
   type Harvest,
@@ -14,7 +18,7 @@ import {
   type Season,
   type Stand,
 } from '@huntclub/shared';
-import { ClipboardList, Download, RefreshCw } from 'lucide-react';
+import { ClipboardList, Download } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import type { ClubApi } from '../api/types';
 import { Loadable } from '../components/Loadable';
@@ -27,6 +31,7 @@ import {
   EmptyState,
   Field,
   Input,
+  Select,
   StatGrid,
   StatTile,
 } from '../components/ui';
@@ -44,11 +49,23 @@ interface ClubHarvests {
 /** The season's stat strip (harvests, species, members, weeks). */
 export const SEASON_AT_A_GLANCE = 'Season at a glance';
 
+/** How many seasons the picker offers: the one under way and those before it. */
+const SEASONS_OFFERED = 5;
+
+/** The picker's last choice: the admin's own dates (their state's season, or part of one). */
+export const CUSTOM_RANGE = { value: 'custom', label: 'Custom range' } as const;
+
 /**
- * Season summaries of the harvests members shared with the club. The season is
- * whatever date range the admin picks; changing it needs no network.
+ * Season summaries of the harvests members shared with the club, for a season preset (the
+ * shared season rule) or a custom range. A new season loads at once: there is no Refresh.
  */
 export function Harvests(props: { api: ClubApi }) {
+  const today = localDay(new Date().toISOString(), TIME_ZONE);
+  const [season, setSeason] = useState<Season>(() => defaultSeason(today));
+  const [custom, setCustom] = useState(false);
+  const preset = custom ? null : seasonPreset(season);
+  // Loads again for each season picked (a custom range once its dates are in order).
+  const loadKey = isSeason(season) ? `${season.from}/${season.to}` : null;
   const club = useAsync(
     async (): Promise<ClubHarvests> => {
       const [harvests, members, stands, areas] = await Promise.all([
@@ -59,35 +76,77 @@ export function Harvests(props: { api: ClubApi }) {
       ]);
       return { harvests, members, stands, areas };
     },
-    [props.api],
+    [props.api, loadKey],
     { keepLastOn: isOffline },
   );
-  const [season, setSeason] = useState<Season>(() =>
-    defaultSeason(localDay(new Date().toISOString(), TIME_ZONE)),
+  const seasons = recentSeasons(today, SEASONS_OFFERED);
+  const data = club.status === 'ready' ? club.value : null;
+  const report = useMemo(
+    () => (data && isSeason(season) ? harvestReport(data.harvests, season, TIME_ZONE) : null),
+    [data, season],
   );
+  const names = useMemo(() => memberNames(data?.members ?? []), [data]);
+  const exportCsv = () =>
+    report &&
+    data &&
+    saveFile(
+      `harvests-${season.from}-to-${season.to}.csv`,
+      harvestCsv(report, data, names),
+      'text/csv;charset=utf-8',
+    );
 
   return (
-    <Page title="Harvests" description="Harvests that members shared with the club.">
+    <Page
+      title="Harvests"
+      description="Harvests that members shared with the club."
+      // Only once the season has harvests to export.
+      actions={
+        report && report.total > 0 ? (
+          <Button icon={Download} onClick={exportCsv}>
+            Export CSV
+          </Button>
+        ) : null
+      }
+    >
       <div className="filters">
-        <Field label="Season starts" className="filters__date">
-          <Input
-            type="date"
-            value={season.from}
-            onChange={(e) => setSeason((s) => ({ ...s, from: e.target.value }))}
+        <Field label="Season" className="filters__season">
+          <Select
+            options={[
+              ...seasons.map((year) => ({ value: String(year), label: seasonName(year) })),
+              CUSTOM_RANGE,
+            ]}
+            value={preset === null ? CUSTOM_RANGE.value : String(preset)}
+            onChange={(e) => {
+              const own = e.target.value === CUSTOM_RANGE.value;
+              setCustom(own);
+              // A custom range starts from the season on screen.
+              if (!own) setSeason(seasonOf(Number(e.target.value)));
+            }}
           />
         </Field>
-        <Field label="Season ends" className="filters__date">
-          <Input
-            type="date"
-            value={season.to}
-            onChange={(e) => setSeason((s) => ({ ...s, to: e.target.value }))}
-          />
-        </Field>
+        {preset === null ? (
+          <>
+            <Field label="Season starts" className="filters__date">
+              <Input
+                type="date"
+                value={season.from}
+                onChange={(e) => setSeason((s) => ({ ...s, from: e.target.value }))}
+              />
+            </Field>
+            <Field label="Season ends" className="filters__date">
+              <Input
+                type="date"
+                value={season.to}
+                onChange={(e) => setSeason((s) => ({ ...s, to: e.target.value }))}
+              />
+            </Field>
+          </>
+        ) : null}
       </div>
       <Loadable state={club} skeleton="stats">
-        {(data) =>
-          isSeason(season) ? (
-            <Report data={data} season={season} onRefresh={club.reload} />
+        {() =>
+          report ? (
+            <Report report={report} names={names} />
           ) : (
             <div role="alert">
               <Banner tone="danger">Pick a season end on or after its start.</Banner>
@@ -99,44 +158,10 @@ export function Harvests(props: { api: ClubApi }) {
   );
 }
 
-function Report(props: { data: ClubHarvests; season: Season; onRefresh: () => void }) {
-  const { data, season } = props;
-  const report = useMemo(
-    () => harvestReport(data.harvests, season, TIME_ZONE),
-    [data.harvests, season],
-  );
-  const names = useMemo(() => memberNames(data.members), [data.members]);
-
-  const exportCsv = () =>
-    saveFile(
-      `harvests-${season.from}-to-${season.to}.csv`,
-      harvestCsv(report, data, names),
-      'text/csv;charset=utf-8',
-    );
-
+function Report(props: { report: HarvestReport; names: (userId: string) => string }) {
+  const { report, names } = props;
   return (
     <>
-      <div className="toolbar">
-        <p className="toolbar__text">
-          {formatDay(season.from)} to {formatDay(season.to)}
-        </p>
-        <Button icon={RefreshCw} onClick={props.onRefresh}>
-          Refresh
-        </Button>
-        <Button
-          icon={Download}
-          disabled={report.total === 0}
-          aria-describedby={report.total === 0 ? 'export-hint' : undefined}
-          onClick={exportCsv}
-        >
-          Export CSV
-        </Button>
-        {report.total === 0 ? (
-          <span id="export-hint" className="visually-hidden">
-            Nothing to export yet
-          </span>
-        ) : null}
-      </div>
       {report.total === 0 ? (
         <EmptyState icon={ClipboardList} title="No shared harvests in this season yet">
           Members log harvests in the app and choose to share them with the club.

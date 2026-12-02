@@ -140,6 +140,19 @@ export const mapChrome = {
      */
     area: { drop: 20, maxShift: sizes.minTapTarget, letterSpacing: 0.06 },
   },
+  /**
+   * Drawing on the map (the property line, an area; "Map chrome" 7), the web and the app alike:
+   * each corner is a dot of `corner` px radius (`closes` px for the first corner once a tap on it
+   * closes the shape) in a `sizes.minTapTarget` square that takes its taps; the open line is
+   * dashed; the cross where Add corner and Put at the cross put things reaches `cross` px each way.
+   */
+  draw: {
+    corner: 9,
+    closes: 12,
+    cross: 12,
+    crossWidth: 2,
+    line: { width: 3, dash: [8, 6] },
+  },
 } as const;
 
 /** The coverage budget for a map this many px wide. */
@@ -649,18 +662,20 @@ export interface MapInsets {
  * the map); at rest, more ground. `sheetGap` (default `pad`) is kept beside a sheet. A bottom
  * sheet bounds it below, with the footer line's row over the sheet (`layout.footer.lift`); a
  * side sheet keeps its column on the left (`layout.room`), so the open map is beside it, the
- * map's whole height: the pill (never wider than the column) sits over the column too, until a
- * sheet that reaches it moves it beside (`layout.pillShift`). With no sheet (a desktop panel
- * beside the map), only the footer line's row.
+ * map's whole height: a pill no wider than the column (`pillWidth`, by default the pill's
+ * `maxWidth`) sits over the column too, until a sheet that reaches it moves it beside
+ * (`layout.pillShift`); a wider pill (the app editor's, the map's width) keeps the top clear.
+ * With no sheet (a desktop panel beside the map), only the footer line's row.
  */
 export function openMapInsets(
   layout: SheetLayout | null,
-  chrome: { top: number; pad: number; sheetGap?: number },
+  chrome: { top: number; pad: number; sheetGap?: number; pillWidth?: number },
 ): MapInsets {
-  const { pad, sheetGap = pad } = chrome;
+  const { pad, sheetGap = pad, pillWidth = mapChrome.pill.maxWidth } = chrome;
   const room = layout?.room ?? { left: 0, bottom: 0 };
   const footer = (layout?.footer.lift ?? 0) + mapChrome.footer.height + mapChrome.inset;
-  const pillOverColumn = layout?.side && !layout.pillShift;
+  const pillOverColumn =
+    layout?.side && !layout.pillShift && mapChrome.inset + pillWidth <= layout.rect.width;
   return {
     top: (pillOverColumn ? 0 : chrome.top) + pad,
     right: pad,

@@ -47,7 +47,7 @@ describe('Billing states', () => {
     const yearly = CLUB_PRICING.intervals.year;
     expect(await cells()).toEqual([
       'StatusActive',
-      `Plan${yearly.price}Club plan, billed yearly`,
+      `PlanClub · ${yearly.price}`,
       'Renews onAugust 1, 2027',
     ]);
     expect(screen.queryAllByText(/grace period/i)).toHaveLength(0);

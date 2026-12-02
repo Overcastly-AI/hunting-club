@@ -1,6 +1,7 @@
 import {
   AREA_PROBLEMS,
   areaProblem,
+  STAND_PROBLEMS,
   STAND_TYPE_LABELS,
   type Polygon,
   type Stand,
@@ -9,7 +10,6 @@ import { mapChrome } from '@huntclub/design';
 import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { AREA_NAME_PROBLEM } from '../map/AreaFields';
 import { SAVING } from '../map/MapPill';
-import { STAND_PROBLEMS } from '../map/StandEditor';
 import { renderSignedIn } from '../testing/app';
 import { sampleData, type FakeClubData } from '../testing/fakeClubApi';
 import {

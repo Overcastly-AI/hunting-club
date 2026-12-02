@@ -53,6 +53,7 @@ export const PAGES = [
     label: 'Stands and areas',
     shortLabel: 'Stands',
     icon: standIcon('ladder'),
+    bleed: true,
     render: (api: ClubApi) => <StandsAndAreas api={api} />,
   },
   {

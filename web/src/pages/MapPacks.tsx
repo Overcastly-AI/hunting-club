@@ -14,12 +14,13 @@ import {
   type ClubPlanState,
   type MapPack,
 } from '@huntclub/shared';
-import { CreditCard, Download, Hammer, Map as MapIcon, RefreshCw } from 'lucide-react';
-import { useState, type ReactNode } from 'react';
+import { CreditCard, Download, Hammer, Map as MapIcon } from 'lucide-react';
+import { useEffect, useState, type ReactNode } from 'react';
 import { NoClubError, type ClubApi } from '../api/types';
 import { Loadable } from '../components/Loadable';
 import { Page } from '../components/Page';
 import { isOffline, useAsync } from '../components/useAsync';
+import { usePollWhile, useRefreshOnFocus } from '../components/usePolling';
 import {
   Badge,
   Banner,
@@ -95,6 +96,14 @@ export function MapPacks(props: { api: ClubApi }) {
   );
   // The basemap a new pack is built from; the map beside the form shows it live.
   const [basemap, setBasemap] = useState<BasemapId>(BASEMAP_IDS[0]!);
+  // A build was just asked for: it counts as building until the next list (which shows it).
+  const [requested, setRequested] = useState(false);
+  const packs = state.status === 'ready' ? state.value[1] : undefined;
+  useEffect(() => setRequested(false), [packs]);
+  const building = requested || (packs?.some((p) => p.status === 'building') ?? false);
+  // The list checks itself while a pack builds, and whenever the tab comes back.
+  usePollWhile(building, state.reload);
+  useRefreshOnFocus(state.reload);
 
   return (
     <Page
@@ -112,8 +121,11 @@ export function MapPacks(props: { api: ClubApi }) {
                   plan={plan}
                   basemap={basemap}
                   onBasemap={setBasemap}
-                  building={packs.some((p) => p.status === 'building')}
-                  onStarted={state.reload}
+                  building={building}
+                  onStarted={() => {
+                    setRequested(true);
+                    state.reload();
+                  }}
                 />
               </div>
               <ClubMap
@@ -134,11 +146,6 @@ export function MapPacks(props: { api: ClubApi }) {
             </div>
             <div className="section-head">
               <h2 className="section-title">Map packs</h2>
-              {packs.length > 0 ? (
-                <Button icon={RefreshCw} size="sm" onClick={state.reload}>
-                  Check again
-                </Button>
-              ) : null}
             </div>
             <PackTable packs={packs} blocker={buildBlocker(club, plan)} />
           </>
@@ -253,7 +260,8 @@ function BuildPack(props: {
       )}
       {props.building ? (
         <Banner tone="info" live>
-          A map pack is being built. It can take up to {BUILD_MINUTES}.
+          A map pack is being built. It can take up to {BUILD_MINUTES}; this list updates on its
+          own.
         </Banner>
       ) : null}
       <div className="form-plate__actions">

@@ -5,7 +5,7 @@
 // a card with them (a desktop has them in its panel, and no pill). While editing it becomes one
 // line naming what is being edited, with Done and Cancel (EditPill), on every width.
 import { ICON_SIZE } from '@huntclub/design';
-import type { Wording } from '@huntclub/shared';
+import { EDIT_PILL, type Wording } from '@huntclub/shared';
 import { ChevronDown, X, type LucideIcon } from 'lucide-react';
 import { useId, useRef, useState, type ReactNode } from 'react';
 import { Spoken } from '../components/ConditionsStrip';
@@ -62,7 +62,7 @@ export function MapPill(props: {
 }
 
 /** What the save button says while the club service saves (then the editor closes). */
-export const SAVING = 'Saving…';
+export const SAVING = EDIT_PILL.saving;
 
 /** The pill while editing: what is being edited, Done (saves; "Saving…" with a spinner) and Cancel. */
 export function EditPill(props: {
@@ -81,12 +81,12 @@ export function EditPill(props: {
         loadingLabel={SAVING}
         onClick={props.onDone}
       >
-        Done
+        {EDIT_PILL.done}
       </Button>
       <Button
         size="sm"
         iconOnly
-        label="Cancel"
+        label={EDIT_PILL.cancel}
         icon={X}
         onClick={props.onCancel}
         disabled={props.busy}

@@ -10,3 +10,10 @@ jest.mock(
 // Its first load pulls in a large module graph: on a cold CI transform cache that
 // took over 3 s inside the first test that rendered a sheet (PartyStep, 2026-11-26).
 void Modal;
+
+// jest-expo stubs expo-crypto's native module, so its randomUUID returns undefined; new local
+// records (a stand an admin adds offline) need real ids, which Node's own crypto gives.
+jest.mock('expo-crypto', () => ({
+  ...jest.requireActual('expo-crypto'),
+  randomUUID: () => jest.requireActual<typeof import('node:crypto')>('node:crypto').randomUUID(),
+}));

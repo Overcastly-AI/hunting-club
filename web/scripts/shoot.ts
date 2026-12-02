@@ -1,7 +1,7 @@
 // Browser checks and screenshots of the admin over sample data (the dev-only demo, src/demo),
 // served from the kit build with the real security headers (infra/src/security-headers.ts).
-// For every page at 1280 and 390 px wide (My club also at 500, and on the iPhone audit's phones
-// with touch: SE portrait, iPhone 15 portrait and landscape, Pro Max landscape, and those two on
+// For every page at 1280 and 390 px wide (My club and Stands and areas also at 500; My club
+// on the iPhone audit's phones with touch: SE portrait, iPhone 15 portrait and landscape, Pro Max landscape, and those two on
 // their side again with Safari's bars showing, PHONE_VIEWPORTS), in the dark and daylight themes
 // (the phones dark only), it checks:
 // no Content-Security-Policy violation, no horizontal scroll, axe with no serious or critical
@@ -69,29 +69,32 @@ interface Viewport {
   height: number;
   /** A phone with touch (isMobile: the page can be pinch-zoomed, as Safari can). */
   touch?: boolean;
-  /** Only My club is shot here. */
-  myClubOnly?: boolean;
+  /** Only these pages are shot here (default: every page). */
+  pages?: readonly string[];
 }
+/** My club's map, and Stands and areas' list beside the map, at the in-between width. */
+const MAP_PAGES = ['#/club', '#/stands'] as const;
+const MY_CLUB = ['#/club'] as const;
 const VIEWPORTS: readonly Viewport[] = [
   { name: '1280', width: 1280, height: 860 },
   // The map-chrome review's in-between width.
-  { name: '500', width: 500, height: 844, myClubOnly: true },
+  { name: '500', width: 500, height: 844, pages: MAP_PAGES },
   { name: '390', width: 390, height: 844 },
   // The iPhone audit (2026-11-28): CSS px of each phone's browser viewport.
-  { name: 'se', width: 375, height: 667, touch: true, myClubOnly: true },
-  { name: 'iphone15', width: 393, height: 852, touch: true, myClubOnly: true },
-  { name: 'iphone15-landscape', width: 852, height: 393, touch: true, myClubOnly: true },
-  { name: 'promax-landscape', width: 932, height: 430, touch: true, myClubOnly: true },
+  { name: 'se', width: 375, height: 667, touch: true, pages: MY_CLUB },
+  { name: 'iphone15', width: 393, height: 852, touch: true, pages: MY_CLUB },
+  { name: 'iphone15-landscape', width: 852, height: 393, touch: true, pages: MY_CLUB },
+  { name: 'promax-landscape', width: 932, height: 430, touch: true, pages: MY_CLUB },
   // The same two on their side in Safari with its bars showing (PHONE_VIEWPORTS): the shortest maps.
   ...(
     [
       ['iphone15-safari-landscape', PHONE_VIEWPORTS.iphone15Landscape],
       ['promax-safari-landscape', PHONE_VIEWPORTS.proMaxLandscape],
     ] as const
-  ).map(([name, { width, height }]) => ({ name, width, height, touch: true, myClubOnly: true })),
+  ).map(([name, { width, height }]) => ({ name, width, height, touch: true, pages: MY_CLUB })),
 ];
 const viewportsFor = (shot: Shot) =>
-  VIEWPORTS.filter((v) => !v.myClubOnly || shot.hash === '#/club').filter(
+  VIEWPORTS.filter((v) => !v.pages || v.pages.includes(shot.hash)).filter(
     // The phones take every My club shot with no `only`, and those whose `only` names their width.
     (v) => !v.touch || !shot.only || shot.only.some(([w]) => w === v.width),
   );
@@ -568,6 +571,38 @@ const drawLine = async (page: Page) => {
     await page.mouse.click(x(sx), y(sy));
   await settle(page);
 };
+/**
+ * Stands and areas with Field Blind's row selected: its marker must turn selected and show its
+ * name (the map's own label); then a tap on Big Oak Ladder's marker must select its row.
+ */
+const linkStand = async (page: Page) => {
+  await page.locator('.place-list button:has-text("Field Blind")').click();
+  await page.waitForSelector(
+    '.plan__stand--selected[aria-label^="Field Blind,"] .plan__stand-label',
+  );
+  const [x, y] = await standAt(page, 'Big Oak Ladder');
+  await page.mouse.click(x, y);
+  await page.waitForSelector('.place-list button[aria-pressed="true"]:has-text("Big Oak Ladder")');
+  // Back to Field Blind for the picture: the map centres on it.
+  await page.locator('.place-list button:has-text("Field Blind")').click();
+  await settle(page);
+};
+/** Map packs right after Build map pack: the new pack building, the button off. */
+const buildPack = async (page: Page) => {
+  await page.getByRole('button', { name: 'Build map pack' }).click();
+  await page.waitForSelector('.ui-badge:has-text("Being built")');
+  const off = await page.evaluate<boolean>(
+    `[...document.querySelectorAll('button')].find((b) => b.textContent.includes('Build map pack')).disabled`,
+  );
+  if (!off) throw new Error('Build map pack is still on while a pack is being built');
+};
+/** Harvests with a custom range picked: the two date fields after the season preset. */
+const customRange = async (page: Page) => {
+  await page.evaluate(
+    `(() => { const s = document.querySelector('.filters__season select'); s.value = 'custom'; s.dispatchEvent(new Event('change', { bubbles: true })); })()`,
+  );
+  await page.waitForSelector('.filters__date');
+};
 const openAccount = async (page: Page) => {
   await page.getByRole('button', { name: /Account/ }).click();
   await page.waitForTimeout(250);
@@ -711,8 +746,24 @@ const SHOTS: readonly Shot[] = [
     only: ONCE_EACH,
   },
   { name: 'stands', scenario: 'trial', hash: '#/stands' },
+  { name: 'stands-selected', scenario: 'trial', hash: '#/stands', act: linkStand },
+  { name: 'stands-empty', scenario: 'noLine', hash: '#/stands', only: ONCE_EACH },
   { name: 'harvests', scenario: 'trial', hash: '#/harvests' },
+  {
+    name: 'harvests-custom',
+    scenario: 'trial',
+    hash: '#/harvests',
+    act: customRange,
+    only: ONCE_EACH,
+  },
   { name: 'map-packs', scenario: 'trial', hash: '#/maps' },
+  {
+    name: 'map-packs-building',
+    scenario: 'trial',
+    hash: '#/maps',
+    act: buildPack,
+    only: ONCE_EACH,
+  },
   { name: 'billing', scenario: 'trial', hash: '#/billing' },
   { name: 'not-found', scenario: 'trial', hash: '#/no-such-page' },
   { name: 'account-menu', scenario: 'active', hash: '#/roster', act: openAccount },

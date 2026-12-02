@@ -18,17 +18,25 @@ import {
   DISPLAY_NAME_PURPOSE,
   INITIALS_HINT,
   INITIALS_MAX,
+  DRAW_SUBJECTS,
+  drawReducer,
   INITIALS_PROBLEM,
+  newStand,
   needsYou,
   nextTimeReadout,
   OVERDUE_ALERT_LABEL,
   pluralize,
   polygonBounds,
+  saveError,
+  standDraft,
+  startDrawing,
   SUBSCRIPTION_STATUS_LABELS,
   SUN,
   sunReadout,
   type Area,
   type Club,
+  type DrawAction,
+  type DrawState,
   type Harvest,
   type Invite,
   type MapPack,
@@ -36,6 +44,7 @@ import {
   type NeedsYouAction,
   type NeedsYouItem,
   type Stand,
+  type StandDraft,
   type Subscription,
 } from '@huntclub/shared';
 import { DOWNLOAD_PATH } from '@huntclub/shared/app';
@@ -54,19 +63,12 @@ import { Banner, Button, ButtonLink, EmptyState, Field, Input, Popover } from '.
 import { useClubBasemap } from '../map/basemap';
 import { AreaFields, checkAreaName } from '../map/AreaFields';
 import { ClubMap, DRAW_PADDING, FIT_PADDING, PropertyLine, type MapFrame } from '../map/ClubMap';
-import { drawReducer, startDrawing, type DrawAction, type DrawState } from '../map/draw';
 import { EditSlotsContext, type EditSlots } from '../map/editSlots';
 import { MapPill } from '../map/MapPill';
 import { MapSheet, type SheetReveal } from '../map/MapSheet';
 import { boundsCentre, planBounds } from '../map/plan';
-import { DRAW_SUBJECTS, DrawControls, DrawLayer, saveError } from '../map/PropertyLineEditor';
-import {
-  newStand,
-  StandFields,
-  StandMarkerLayer,
-  standDraft,
-  type StandDraft,
-} from '../map/StandEditor';
+import { DrawControls, DrawLayer } from '../map/PropertyLineEditor';
+import { StandFields, StandMarkerLayer } from '../map/StandEditor';
 import { StandDrawer } from '../map/StandDrawer';
 import { cx } from '../components/ui/cx';
 import { pageHref, PAGES, type PagePath } from '../shell/routes';
