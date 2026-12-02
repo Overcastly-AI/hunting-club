@@ -1,0 +1,80 @@
+// A stand as a club admin places and edits it, on the web admin and in the app: the draft, what
+// the shared stand schema (StandCreateSchema) makes of it, and the plain words for what to fix or
+// why the club API refused a save. Pure, so both editors share it and it is tested in Node.
+import { ClubApiRequestError } from './apiClient';
+import { StandCreateSchema, type Stand, type StandCreate } from './club';
+import type { StandType } from './enums';
+
+/** The stand as it is being edited: an existing one (with its id) or a new one. */
+export interface StandDraft {
+  id?: string;
+  name: string;
+  type: StandType;
+  /** Where it is; a new stand has no place until the map is tapped or Put at the cross. */
+  lat?: number;
+  lon?: number;
+}
+
+/** A new stand, not placed yet: a tree stand, the commonest kind, until the admin says otherwise. */
+export const newStand = (): StandDraft => ({ name: '', type: 'tree_stand' });
+
+/** An existing stand, to edit. */
+export const standDraft = (
+  stand: Pick<Stand, 'id' | 'name' | 'type' | 'lat' | 'lon'>,
+): StandDraft => ({
+  id: stand.id,
+  name: stand.name,
+  type: stand.type,
+  lat: stand.lat,
+  lon: stand.lon,
+});
+
+/** The draft has a place on the map. */
+export const isPlaced = (draft: StandDraft): draft is StandDraft & { lat: number; lon: number } =>
+  draft.lat !== undefined && draft.lon !== undefined;
+
+/** Where Put at the cross is: its tool's name. */
+export const PUT_AT_CROSS = 'Put at the cross';
+
+/** The words for a stand the shared schema refuses, by field. */
+export const STAND_PROBLEMS = {
+  name: 'Enter the stand name, up to 60 characters.',
+  place: `Tap the map where the stand is, or use ${PUT_AT_CROSS}.`,
+} as const;
+
+/** What the shared stand schema makes of the draft: the stand to send, or what to fix. */
+export function checkStand(draft: StandDraft): StandCreate | string {
+  if (!isPlaced(draft)) return STAND_PROBLEMS.place;
+  const result = StandCreateSchema.safeParse({
+    name: draft.name,
+    type: draft.type,
+    lat: draft.lat,
+    lon: draft.lon,
+  });
+  if (result.success) return result.data;
+  return result.error.issues.some((i) => i.path[0] === 'name')
+    ? STAND_PROBLEMS.name
+    : STAND_PROBLEMS.place;
+}
+
+/** The stand's spoken name while it is placed: its name, or "New stand" before it has one. */
+export const standDraftName = (draft: StandDraft) => draft.name.trim() || 'New stand';
+
+/** The editing pill's one line for a stand. */
+export const standEditTitle = (draft: StandDraft) =>
+  draft.id ? 'Moving the stand' : 'Placing a stand';
+
+/** Plain words for the club API's refusals of a save (of a shape, a stand or a deletion). */
+export function saveError(error: unknown, noun: string): string {
+  if (error instanceof ClubApiRequestError) {
+    switch (error.code) {
+      case 'invalid':
+        return error.message;
+      case 'forbidden':
+        return `Only club admins can change the ${noun}.`;
+      case 'network':
+        return 'No connection. Try again when you are online.';
+    }
+  }
+  return `Could not save the ${noun}. Try again.`;
+}

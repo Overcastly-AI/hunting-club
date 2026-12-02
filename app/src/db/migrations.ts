@@ -6,6 +6,7 @@ import { CHAT_ITEM_KINDS, SEND_STATES } from '../chat/model';
 import { AUDIENCES } from '../domain/audience';
 import { SHARE_TARGETS } from '../harvest/harvests';
 import { MAP_PACK_STATUSES } from '../map/mapPacks';
+import { OUTBOX_KINDS } from '../club/outboxKinds';
 import type { Migration } from './types';
 
 /**
@@ -318,6 +319,28 @@ CREATE TABLE pending_name_sync (
 );
 `;
 
+/**
+ * Club map editing in the app (club/edits.ts): the club's property line on the phone, and one
+ * outbox (club/outbox.ts) for every club change made offline. The name queue of version 13
+ * moves into it, so a rename and a map edit wait and go out the same way.
+ */
+const clubOutbox = `
+ALTER TABLE groups ADD COLUMN boundary TEXT;
+CREATE TABLE pending_club_sync (
+  key TEXT PRIMARY KEY NOT NULL,
+  kind TEXT NOT NULL CHECK (kind IN (${sqlList(OUTBOX_KINDS)})),
+  club_id TEXT,
+  payload TEXT NOT NULL,
+  revision INTEGER NOT NULL DEFAULT 1,
+  queued_at INTEGER NOT NULL
+);
+INSERT INTO pending_club_sync (key, kind, club_id, payload, queued_at)
+  SELECT 'name', 'name', NULL,
+         json_object('displayName', display_name, 'initials', initials), queued_at
+  FROM pending_name_sync;
+DROP TABLE pending_name_sync;
+`;
+
 export const migrations: readonly Migration[] = [
   { version: 1, name: 'initial local schema', sql: initialSchema },
   { version: 2, name: 'map pack downloads', sql: mapPackDownloads },
@@ -332,4 +355,5 @@ export const migrations: readonly Migration[] = [
   { version: 11, name: 'theme preference', sql: themePreference },
   { version: 12, name: 'name prompt skipped', sql: nameSkipped },
   { version: 13, name: 'pending name sync', sql: pendingNameSync },
+  { version: 14, name: 'club map edits outbox', sql: clubOutbox },
 ];

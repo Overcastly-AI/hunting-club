@@ -1,5 +1,5 @@
 import type { LatLon } from '@huntclub/mesh';
-import { downwindBearing } from '@huntclub/shared';
+import { downwindBearing, mercatorLonLat, mercatorXY } from '@huntclub/shared';
 
 import type { Bounds } from './tiles';
 
@@ -9,9 +9,13 @@ const DEG = Math.PI / 180;
 const FOOT_M = 0.3048;
 export const MILE_M = 1609.344;
 
+/** The world's width in screen points at MapLibre zoom 0 (its zoom is 512 px based). */
+const WORLD_POINTS_AT_ZOOM_0 = 512;
+const worldPoints = (zoom: number) => WORLD_POINTS_AT_ZOOM_0 * 2 ** zoom;
+
 /** Ground metres per screen point at a MapLibre (512 px based) zoom. */
 export function metersPerPoint(lat: number, zoom: number): number {
-  return (EARTH_CIRCUMFERENCE_M * Math.cos(lat * DEG)) / (512 * 2 ** zoom);
+  return (EARTH_CIRCUMFERENCE_M * Math.cos(lat * DEG)) / worldPoints(zoom);
 }
 
 /** Scale bar lengths, shortest first. 500 ft is the spec's default at hunting zooms. */
@@ -167,16 +171,35 @@ export function screenPoint(
   view: CameraView,
   size: { width: number; height: number },
 ): { x: number; y: number } {
-  const world = 512 * 2 ** view.zoom;
-  const mercX = (lon: number) => ((lon + 180) / 360) * world;
-  const mercY = (lat: number) =>
-    ((1 - Math.log(Math.tan(Math.PI / 4 + (lat * DEG) / 2)) / Math.PI) / 2) * world;
-  const dx = mercX(point.lon) - mercX(view.center.lon);
-  const dy = mercY(point.lat) - mercY(view.center.lat);
+  const world = worldPoints(view.zoom);
+  const [px, py] = mercatorXY(point.lon, point.lat);
+  const [cx, cy] = mercatorXY(view.center.lon, view.center.lat);
+  const dx = (px - cx) * world;
+  const dy = (py - cy) * world;
   // The map turned `bearing` degrees clockwise turns the ground the other way on screen.
   const b = view.bearing * DEG;
   return {
     x: size.width / 2 + dx * Math.cos(b) + dy * Math.sin(b),
     y: size.height / 2 - dx * Math.sin(b) + dy * Math.cos(b),
   };
+}
+
+/**
+ * The ground under a screen point (the inverse of screenPoint): where a dragged corner or stand
+ * lands, and what is under the cross. Pure, like screenPoint, so it needs no native map call.
+ */
+export function groundPoint(
+  at: { x: number; y: number },
+  view: CameraView,
+  size: { width: number; height: number },
+): LatLon {
+  const world = worldPoints(view.zoom);
+  const sx = at.x - size.width / 2;
+  const sy = at.y - size.height / 2;
+  const b = view.bearing * DEG;
+  const dx = sx * Math.cos(b) - sy * Math.sin(b);
+  const dy = sx * Math.sin(b) + sy * Math.cos(b);
+  const [cx, cy] = mercatorXY(view.center.lon, view.center.lat);
+  const [lon, lat] = mercatorLonLat(cx + dx / world, cy + dy / world);
+  return { lat, lon };
 }

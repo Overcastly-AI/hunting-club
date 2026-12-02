@@ -1,19 +1,28 @@
-// Drawing a shape on the web (the property line, an area): the corners, whether the shape is closed, the selected
-// corner and the undo history. Pure, so it is tested without a browser; the editor
-// (PropertyLineEditor.tsx) turns taps, drags and keys into these actions. Whether a line may be
-// saved is the shared rule (propertyLineProblem in @huntclub/shared), never a copy of it.
+// Drawing a shape on the club map (the property line, an area), on the web admin and in the app:
+// the corners, whether the shape is closed, the selected corner and the undo history, plus the
+// words both say about it. Pure, so it is tested without a browser or a phone; each editor turns
+// taps, drags and keys into these actions. Whether a line may be saved is the shared rule
+// (propertyLineProblem, areaProblem), never a copy of it.
+import type { Polygon } from './fields';
+import { polygonRings, type Ring } from './maps';
 import {
-  polygonRings,
+  AREA_PROBLEMS,
+  areaProblem,
+  PROPERTY_LINE_LIMITS,
+  PROPERTY_LINE_PROBLEMS,
   propertyLinePolygon,
   propertyLineProblem,
-  PROPERTY_LINE_LIMITS,
   ringCorners,
-  type Polygon,
   type PropertyLineProblem,
-  type Ring,
-} from '@huntclub/shared';
+} from './propertyLine';
 
 type LonLat = [lon: number, lat: number];
+
+/**
+ * A press that moves less than this many px is a tap, not a drag (a corner, a stand, the map),
+ * on the web and in the app alike.
+ */
+export const TAP_SLOP = 4;
 
 interface Shape {
   corners: Ring;
@@ -22,14 +31,14 @@ interface Shape {
 }
 
 export interface DrawState extends Shape {
-  /** The corner that moves with the arrow keys and that Remove corner takes away. */
+  /** The corner that moves (arrow keys, a drag) and that Remove corner takes away. */
   selected: number | null;
   /** Earlier shapes, newest last (Undo). */
   history: Shape[];
 }
 
 export type DrawAction =
-  /** A tap on the map: a new corner after the last (only while the shape is open). */
+  /** A tap on the map, or Add corner: a new corner after the last (only while the shape is open). */
   | { type: 'add'; at: LonLat }
   /** A corner moved to `to`. `record` keeps the shape before it for Undo (once per drag). */
   | { type: 'move'; index: number; to: LonLat; record: boolean }
@@ -39,7 +48,7 @@ export type DrawAction =
   | { type: 'undo' };
 
 /**
- * Where drawing starts: the club's line, closed, to edit (its first ring: the web draws one
+ * Where drawing starts: the club's line, closed, to edit (its first ring: the editors draw one
  * polygon), or nothing yet.
  */
 export function startDrawing(boundary?: { coordinates: unknown }): DrawState {
@@ -103,6 +112,20 @@ export function drawReducer(state: DrawState, action: DrawAction): DrawState {
 export const canClose = (state: DrawState) =>
   !state.closed && state.corners.length >= PROPERTY_LINE_LIMITS.minPoints;
 
+/** A tap on this corner closes the shape: the first corner, once the shape can be closed. */
+export const closesShape = (state: DrawState, index: number) => index === 0 && canClose(state);
+
+/**
+ * What a tap (not a drag) on a corner does: the first corner closes a shape that can close;
+ * any other tap selects the corner.
+ */
+export const cornerTap = (state: DrawState, index: number): DrawAction =>
+  closesShape(state, index) ? { type: 'close' } : { type: 'select', index };
+
+/** A corner's spoken name: "Corner 2 of 5", and whether a tap on it closes the shape. */
+export const cornerLabel = (state: DrawState, index: number) =>
+  `Corner ${index + 1} of ${state.corners.length}${closesShape(state, index) ? ', closes the shape' : ''}`;
+
 /** The line as it is saved: a closed GeoJSON Polygon. */
 export const drawnPolygon = (state: DrawState): Polygon => propertyLinePolygon(state.corners);
 
@@ -118,3 +141,39 @@ export function drawProblem<P extends string = PropertyLineProblem>(
     return state.corners.length < PROPERTY_LINE_LIMITS.minPoints ? 'tooFewPoints' : 'open';
   return rule(drawnPolygon(state));
 }
+
+/** What is being drawn: its name in words, and its shared rule and words. */
+export interface DrawSubject {
+  noun: string;
+  rule: (polygon: Polygon) => string | null;
+  problems: Readonly<Record<string, string>>;
+}
+
+export const DRAW_SUBJECTS = {
+  line: { noun: 'property line', rule: propertyLineProblem, problems: PROPERTY_LINE_PROBLEMS },
+  area: { noun: 'area', rule: areaProblem, problems: AREA_PROBLEMS },
+} as const satisfies Record<string, DrawSubject>;
+
+/** What an open shape still needs before it can be saved. */
+export const DRAW_OPEN = 'Close the shape to save it: tap the first corner, or Close shape.';
+
+/** What a drawn shape still needs, in words: closing, else its subject's problem. */
+export const drawStillNeeded = (subject: DrawSubject, problem: string) =>
+  problem === 'open' ? DRAW_OPEN : (subject.problems[problem] ?? problem);
+
+/** The editing pill's one line: "Drawing property line". */
+export const drawTitle = (subject: DrawSubject) => `Drawing ${subject.noun}`;
+
+/** The editing pill's buttons (docs/DESIGN.md "Map chrome" 7), the same on the web and in the app. */
+export const EDIT_PILL = { done: 'Done', cancel: 'Cancel', saving: 'Saving…' } as const;
+
+/** What a save says once it went through: "Stand saved", "Property line saved". */
+export const savedTitle = (noun: string) => `${noun.charAt(0).toUpperCase()}${noun.slice(1)} saved`;
+
+/** The draw tools' names, the same on the web and in the app. */
+export const DRAW_TOOLS = {
+  add: 'Add corner',
+  undo: 'Undo',
+  remove: 'Remove corner',
+  close: 'Close shape',
+} as const;

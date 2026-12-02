@@ -29,6 +29,7 @@ import {
   ringsLabelPoint,
   STAND_STATUS_LABELS,
   STAND_TYPE_LABELS,
+  TAP_SLOP,
   type BasemapId,
   type Bounds,
   type StandType,
@@ -143,8 +144,6 @@ const HIT = sizes.minTapTarget;
 const ICON = ICON_SIZE.md;
 /** Padding around an area name's tap target. */
 const PLATE_PAD = 8;
-/** A press that moves less than this many px is a tap, not a drag. */
-export const TAP_SLOP = 4;
 /** Arrow keys move the map this many px (ten times that with Shift). */
 export const KEY_PAN_PX = 64;
 /** One wheel notch (100 px of scroll) zooms this many levels. */

@@ -6,12 +6,14 @@ import {
   destination,
   distanceAndDirection,
   distanceMeters,
+  groundPoint,
   metersPerPoint,
   MILE_M,
   MIN_BOUNDS_SPAN_DEG,
   scaleBar,
   scentConeRing,
   SCENT_CONE,
+  screenPoint,
 } from '../geo';
 
 describe('scaleBar', () => {
@@ -103,5 +105,31 @@ describe('boundsAroundPoint', () => {
     ]) {
       expect(distanceMeters(center, corner)).toBeCloseTo(MILE_M, 0);
     }
+  });
+});
+
+describe('groundPoint', () => {
+  const size = { width: 390, height: 700 };
+
+  it('undoes screenPoint, north up or turned', () => {
+    const point = { lat: 40.0012, lon: -89.9987 };
+    for (const bearing of [0, 37, 200]) {
+      const view = { center: { lat: 40, lon: -90 }, zoom: 16, bearing };
+      const ground = groundPoint(screenPoint(point, view, size), view, size);
+      expect(ground.lat).toBeCloseTo(point.lat, 9);
+      expect(ground.lon).toBeCloseTo(point.lon, 9);
+    }
+  });
+
+  it('puts the middle of the map on its centre, and a drag right to the east', () => {
+    const view = { center: { lat: 40, lon: -90 }, zoom: 15, bearing: 0 };
+    const middle = groundPoint({ x: 195, y: 350 }, view, size);
+    expect(middle.lat).toBeCloseTo(40, 9);
+    expect(middle.lon).toBeCloseTo(-90, 9);
+    const east = groundPoint({ x: 195 + 100, y: 350 }, view, size);
+    expect(east.lon).toBeGreaterThan(-90);
+    expect(east.lat).toBeCloseTo(40, 9);
+    // 100 points at zoom 15 is 100 * metersPerPoint on the ground.
+    expect(distanceMeters(view.center, east)).toBeCloseTo(100 * metersPerPoint(40, 15), 0);
   });
 });

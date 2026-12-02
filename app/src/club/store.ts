@@ -112,10 +112,10 @@ export async function saveClubSnapshot(
   await db.withTransactionAsync(async () => {
     await db.runAsync(
       `INSERT INTO groups (id, kind, name, region, overdue_grace_minutes, my_user_id, my_role,
-                           subscription_status, features_until, synced_at, updated_at)
-       VALUES (?, 'club', ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                           subscription_status, features_until, synced_at, boundary, updated_at)
+       VALUES (?, 'club', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
        ON CONFLICT (id) DO UPDATE SET
-         name = excluded.name, region = excluded.region,
+         name = excluded.name, region = excluded.region, boundary = excluded.boundary,
          overdue_grace_minutes = excluded.overdue_grace_minutes,
          my_user_id = excluded.my_user_id, my_role = excluded.my_role,
          subscription_status = excluded.subscription_status,
@@ -131,6 +131,7 @@ export async function saveClubSnapshot(
       entitlement.status ?? null,
       ms(entitlement.featuresUntil),
       now,
+      club.boundary ? JSON.stringify(club.boundary) : null,
       ms(club.updatedAt) ?? now,
     );
     // Areas before stands (stands reference areas).
@@ -230,6 +231,45 @@ export async function loadClubAreas(db: SqlDatabase, clubId: string): Promise<Cl
     const shape = boundary ? (JSON.parse(boundary) as Polygon | null) : null;
     return shape ? { ...area, boundary: shape } : area;
   });
+}
+
+/** A stand as the club map editor shows it: every one, a new one not synced yet too. */
+export type PlanStand = {
+  id: string;
+  name: string;
+  type: StandType;
+  lat: number;
+  lon: number;
+  /** In the cloud with its mesh id (check-in can use it). */
+  synced: boolean;
+};
+
+/** What the club map editor draws: the property line (null before one is drawn) and the stands. */
+export type ClubPlan = { boundary: Polygon | null; stands: PlanStand[] };
+
+export async function loadClubPlan(db: SqlDatabase, clubId: string): Promise<ClubPlan> {
+  const [club, stands] = await Promise.all([
+    db.getFirstAsync<{ boundary: string | null }>(
+      'SELECT boundary FROM groups WHERE id = ?',
+      clubId,
+    ),
+    db.getAllAsync<{
+      id: string;
+      name: string;
+      type: StandType;
+      lat: number;
+      lon: number;
+      mesh_id: number | null;
+    }>(
+      `SELECT id, name, type, lat, lon, mesh_id FROM stands
+       WHERE club_id = ? AND active = 1 ORDER BY name`,
+      clubId,
+    ),
+  ]);
+  return {
+    boundary: club?.boundary ? (JSON.parse(club.boundary) as Polygon) : null,
+    stands: stands.map(({ mesh_id, ...stand }) => ({ ...stand, synced: mesh_id !== null })),
+  };
 }
 
 /** What the radio uses of the clubs: the account's club, and channels it must never use. */

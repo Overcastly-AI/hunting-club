@@ -125,6 +125,19 @@ export const mapChrome = {
      */
     area: { drop: 20, maxShift: sizes.minTapTarget },
   },
+  /**
+   * Drawing on the map (the property line, an area; "Map chrome" 7), the web and the app alike:
+   * each corner is a dot of `corner` px radius (`closes` px for the first corner once a tap on it
+   * closes the shape) in a `sizes.minTapTarget` square that takes its taps; the open line is
+   * dashed; the cross where Add corner and Put at the cross put things reaches `cross` px each way.
+   */
+  draw: {
+    corner: 9,
+    closes: 12,
+    cross: 12,
+    crossWidth: 2,
+    line: { width: 3, dash: [8, 6] },
+  },
 } as const;
 
 /** The coverage budget for a map this many px wide. */

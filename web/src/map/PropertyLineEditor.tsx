@@ -2,36 +2,45 @@
 // that too). Tap or click the map to add corners, drag a corner to move it, tap the first corner
 // or Close shape to finish, then Save. Every corner is a 48 px button: focus selects it, the arrow
 // keys move it, Delete removes it. "Add corner" puts one at the cross in the middle of the map,
-// so the whole shape can be drawn from the keyboard. The state is draw.ts; whether a shape may be
-// saved is its shared rule (DRAW_SUBJECTS), and saving goes through the shared club API client.
-import { radii, sizes } from '@huntclub/design';
+// so the whole shape can be drawn from the keyboard. The state, the corners' words and whether a
+// shape may be saved are shared with the app (draw.ts and DRAW_SUBJECTS in @huntclub/shared), and
+// saving goes through the shared club API client.
+import { mapChrome, radii, sizes } from '@huntclub/design';
 import {
-  AREA_PROBLEMS,
-  areaProblem,
-  ClubApiRequestError,
+  canClose,
+  closesShape,
+  cornerLabel,
+  cornerTap,
+  DRAW_SUBJECTS,
+  DRAW_TOOLS,
+  drawnPolygon,
+  drawProblem,
+  drawStillNeeded,
+  drawTitle,
   pluralize,
-  PROPERTY_LINE_PROBLEMS,
-  propertyLineProblem,
   ringAcres,
+  saveError,
+  savedTitle,
+  TAP_SLOP,
+  type DrawAction,
+  type DrawState,
+  type DrawSubject,
   type Polygon,
 } from '@huntclub/shared';
 import { Pentagon, Plus, Trash2, Undo2, type LucideIcon } from 'lucide-react';
 import { useRef, useState, type KeyboardEvent, type PointerEvent, type ReactNode } from 'react';
 import { Button, useToast, type ToastMessage } from '../components/ui';
 import { cx } from '../components/ui/cx';
-import { mapPoint, PropertyLine, TAP_SLOP, type MapFrame } from './ClubMap';
+import { mapPoint, PropertyLine, type MapFrame } from './ClubMap';
 import { InSlot, useEditSlots } from './editSlots';
 import { EditPill } from './MapPill';
-import { canClose, drawnPolygon, drawProblem, type DrawAction, type DrawState } from './draw';
 import { ringsPath } from './plan';
 
-/** A corner's dot, and the 48 px square that takes its taps. */
-const DOT = 9;
+/** A corner's dot (mapChrome.draw, shared with the app), and the 48 px square that takes its taps. */
+const { corner: DOT, closes: DOT_CLOSES, cross: CROSS } = mapChrome.draw;
 const HIT = sizes.minTapTarget;
 /** Arrow keys move the selected corner this many px (ten times that with Shift). */
 export const KEY_MOVE_PX = 4;
-/** How far each arm of the cross reaches from its middle, in px. */
-const CROSS = 12;
 
 type Dispatch = (action: DrawAction) => void;
 
@@ -49,7 +58,6 @@ export function DrawLayer(props: {
   const { projection, width, height } = frame;
   const points = state.corners.map(([lon, lat]) => projection.project(lon, lat));
   const drag = useRef<{ index: number; x: number; y: number; moved: boolean } | null>(null);
-  const closable = canClose(state);
 
   const onPointerDown = (index: number) => (e: PointerEvent<SVGGElement>) => {
     if (e.button !== 0) return;
@@ -70,8 +78,8 @@ export function DrawLayer(props: {
   const onPointerUp = (index: number) => () => {
     const d = drag.current;
     drag.current = null;
-    // A tap on the first corner closes the shape.
-    if (d && !d.moved && index === 0 && closable) dispatch({ type: 'close' });
+    // A tap on the first corner closes the shape (the press already selected it).
+    if (d && !d.moved && closesShape(state, index)) dispatch(cornerTap(state, index));
   };
   const onKeyDown = (index: number) => (e: KeyboardEvent) => {
     const step = e.shiftKey ? KEY_MOVE_PX * 10 : KEY_MOVE_PX;
@@ -92,8 +100,8 @@ export function DrawLayer(props: {
       });
     } else if (e.key === 'Delete' || e.key === 'Backspace') {
       dispatch({ type: 'remove', index });
-    } else if ((e.key === 'Enter' || e.key === ' ') && index === 0 && closable) {
-      dispatch({ type: 'close' });
+    } else if ((e.key === 'Enter' || e.key === ' ') && closesShape(state, index)) {
+      dispatch(cornerTap(state, index));
     } else return;
     e.preventDefault();
   };
@@ -126,7 +134,7 @@ export function DrawLayer(props: {
         </g>
       )}
       {points.map(([x, y], index) => {
-        const closes = index === 0 && closable;
+        const closes = closesShape(state, index);
         return (
           <g
             key={index}
@@ -138,7 +146,7 @@ export function DrawLayer(props: {
             )}
             role="button"
             tabIndex={0}
-            aria-label={`Corner ${index + 1} of ${n}${closes ? ', closes the shape' : ''}`}
+            aria-label={cornerLabel(state, index)}
             aria-pressed={state.selected === index}
             onPointerDown={onPointerDown(index)}
             onPointerMove={onPointerMove}
@@ -155,7 +163,7 @@ export function DrawLayer(props: {
               height={HIT}
               rx={radii.md}
             />
-            <circle className="draw__dot" r={closes ? DOT + 3 : DOT} />
+            <circle className="draw__dot" r={closes ? DOT_CLOSES : DOT} />
           </g>
         );
       })}
@@ -175,45 +183,11 @@ export function Cross(props: { at: [number, number] }) {
   );
 }
 
-/** What is being drawn: its name in words, and its shared rule and words. */
-export interface DrawSubject {
-  noun: string;
-  rule: (polygon: Polygon) => string | null;
-  problems: Readonly<Record<string, string>>;
-}
-
-export const DRAW_SUBJECTS = {
-  line: {
-    noun: 'property line',
-    rule: propertyLineProblem,
-    problems: PROPERTY_LINE_PROBLEMS,
-  },
-  area: { noun: 'area', rule: areaProblem, problems: AREA_PROBLEMS },
-} as const satisfies Record<string, DrawSubject>;
-
 /** The toast once a save went through ("Stand saved"); the editor has closed by then. */
 export const savedToast = (noun: string): ToastMessage => ({
   tone: 'success',
-  title: `${noun.charAt(0).toUpperCase()}${noun.slice(1)} saved`,
+  title: savedTitle(noun),
 });
-
-/** Plain words for the club API's refusals of a save (of a shape, a stand or a deletion). */
-export function saveError(error: unknown, noun: string): string {
-  if (error instanceof ClubApiRequestError) {
-    switch (error.code) {
-      case 'invalid':
-        return error.message;
-      case 'forbidden':
-        return `Only club admins can change the ${noun}.`;
-      case 'network':
-        return 'No connection. Try again when you are online.';
-    }
-  }
-  return `Could not save the ${noun}. Try again.`;
-}
-
-/** What an open shape still needs before it can be saved. */
-const OPEN = 'Close the shape to save it: tap the first corner, or Close shape.';
 
 /** A draw-bar tool: a 48 px icon button with its name as a tooltip. */
 function Action(props: {
@@ -256,8 +230,7 @@ export function DrawControls(props: {
   const { state, dispatch } = props;
   const slots = useEditSlots();
   const subject: DrawSubject = props.subject ?? DRAW_SUBJECTS.line;
-  const stillNeeded = (problem: string) =>
-    problem === 'open' ? OPEN : (subject.problems[problem] ?? problem);
+  const stillNeeded = (problem: string) => drawStillNeeded(subject, problem);
   const [busy, setBusy] = useState(false);
   const toast = useToast();
   const [error, setErrorState] = useState<string | null>(null);
@@ -304,7 +277,7 @@ export function DrawControls(props: {
     <>
       <InSlot slot="pill">
         <EditPill
-          label={`Drawing ${subject.noun}`}
+          label={drawTitle(subject)}
           onDone={() => void save()}
           onCancel={props.onCancel}
           busy={busy}
@@ -315,7 +288,7 @@ export function DrawControls(props: {
           {count}
           {state.closed ? null : (
             <Action icon={Plus} onClick={() => act({ type: 'add', at: centre(props.frame) })}>
-              Add corner
+              {DRAW_TOOLS.add}
             </Action>
           )}
           <Action
@@ -323,7 +296,7 @@ export function DrawControls(props: {
             onClick={() => act({ type: 'undo' })}
             disabled={!state.history.length}
           >
-            Undo
+            {DRAW_TOOLS.undo}
           </Action>
           <Action
             icon={Trash2}
@@ -332,7 +305,7 @@ export function DrawControls(props: {
             }
             disabled={state.selected === null}
           >
-            Remove corner
+            {DRAW_TOOLS.remove}
           </Action>
           {state.closed ? null : (
             <Action
@@ -340,7 +313,7 @@ export function DrawControls(props: {
               onClick={() => act({ type: 'close' })}
               disabled={!canClose(state)}
             >
-              Close shape
+              {DRAW_TOOLS.close}
             </Action>
           )}
         </div>
