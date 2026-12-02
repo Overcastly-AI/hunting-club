@@ -8,10 +8,7 @@ import {
   formatClockTime,
   type FreshnessView,
   MINUTE_MS,
-  SECOND_MS,
   type StandType,
-  temperatureReadout,
-  windReadout,
 } from '@huntclub/shared';
 
 export interface SampleStand {
@@ -49,7 +46,6 @@ interface SampleClub extends AerialClub {
   readonly stands: readonly SampleStand[];
   readonly hunters: readonly SampleHunter[];
   readonly you: AerialPoint;
-  readonly camp: AerialPoint;
 }
 
 export const SAMPLE_CLUB = {
@@ -90,14 +86,12 @@ export const SAMPLE_CLUB = {
       ],
     },
   ],
+  // The hero shows only what it must prove (the UI review of 2026-11-29: at most five plates):
+  // a hunter checked in at a stand and heard just now, one on the move not heard lately, an
+  // open stand, and you.
   stands: [
     { name: 'Creek Stand', type: 'ladder', at: [872, 612] },
     { name: 'Oak Ridge', type: 'ladder', at: [975, 520] },
-    { name: 'Hickory Flat', type: 'tree_stand', at: [905, 850] },
-    { name: 'Powerline', type: 'ground_blind', at: [1236, 733] },
-    { name: 'Pond Box', type: 'ground_blind', at: [1232, 640], left: true },
-    { name: 'South Plot', type: 'tree_stand', at: [1125, 930] },
-    { name: 'Corn Corner', type: 'ladder', at: [1335, 462], left: true },
   ],
   hunters: [
     {
@@ -112,50 +106,17 @@ export const SAMPLE_CLUB = {
       name: 'Ray T.',
       where: 'On the move',
       heardAgoMs: 9 * MINUTE_MS,
-      at: [1035, 690],
-      left: true,
-    },
-    {
-      initials: 'JH',
-      name: 'June H.',
-      where: 'Hickory Flat',
-      heardAgoMs: MINUTE_MS,
-      at: [905, 850],
-    },
-    {
-      initials: 'MW',
-      name: 'Marcus W.',
-      where: 'Powerline',
-      heardAgoMs: 4 * MINUTE_MS,
-      at: [1236, 733],
-    },
-    {
-      initials: 'TA',
-      name: 'Tom A.',
-      where: 'My spot',
-      heardAgoMs: 30 * SECOND_MS,
-      at: [1338, 560],
+      at: [1040, 660],
       left: true,
     },
   ],
-  you: [985, 745],
-  camp: [1052, 470],
+  you: [985, 712],
 } as const satisfies SampleClub;
 
 export const SAMPLE_LABELS: readonly SampleLabel[] = [
-  { text: 'Mill Creek', at: [930, 742], kind: 'water', turn: 44 },
-  { text: 'Duck Pond', at: [1352, 622], kind: 'water' },
-  { text: 'County Road 12', at: [1420, 306], kind: 'road', turn: -4 },
+  { text: 'Mill Creek', at: [1160, 872], kind: 'water', turn: 28 },
   { text: `${SAMPLE_CLUB.name}, ${SAMPLE_CLUB.acres} acres`, at: [990, 420], kind: 'name' },
-  ...SAMPLE_CLUB.areas.map((a) => ({ text: a.name, at: a.at, kind: 'name' as const })),
 ];
-
-/** "Your scent", downwind of your dot. */
-export const SCENT_LABEL = {
-  text: 'Your scent',
-  at: [SAMPLE_CLUB.you[0] + 128, SAMPLE_CLUB.you[1] + 58],
-  kind: 'name',
-} as const satisfies SampleLabel;
 
 /** The moment the example map shows. */
 const SAMPLE_NOW = Date.UTC(2026, 10, 14, 17, 0);
@@ -170,23 +131,9 @@ export const openStands = (): readonly SampleStand[] => {
   return SAMPLE_CLUB.stands.filter((s) => !taken.has(s.name));
 };
 
-/** How many radios the example mesh hears, and when it last heard one. */
-export const SAMPLE_MESH = {
-  radios: 3,
-  heard: describeFreshness(SAMPLE_NOW - 12 * SECOND_MS, SAMPLE_NOW, 'heard'),
-} as const;
-
 /** A clock time on the sample day (local, so it reads the same on any build machine). */
 const sampleClock = (hours: number, minutes: number) =>
   formatClockTime(new Date(2026, 10, 14, hours, minutes));
 
-/** The readout strip's sample values, worded by the shared readout functions. */
-export const SAMPLE_CONDITIONS = {
-  sunrise: sampleClock(6, 52),
-  sunset: sampleClock(16, 38),
-  wind: windReadout(6, 315),
-  temperature: temperatureReadout(34),
-} as const;
-
-/** The scale bar: 84 px of the aerial (1 px is about 6 ft). */
-export const SAMPLE_SCALE = { px: 84, label: '500 ft' } as const;
+/** The sample day's sunset, worded by the shared clock function (sunrise and sunset only). */
+export const SAMPLE_SUNSET = sampleClock(16, 38);

@@ -1,4 +1,4 @@
-// CSS for the map window, its markers, plates and the readout strip (docs/DESIGN.md). Every
+// CSS for the map window, its markers and plates (docs/DESIGN.md). Every
 // colour is a token: chrome from the theme (--theme-*), the map's own ink (text on the aerial,
 // its halo, the you dot and the property line) from `colors` (--color-*), the same in both
 // themes because the picture is. Marker positions are classes generated from SAMPLE_CLUB.
@@ -13,30 +13,39 @@ import {
   textStyleCss,
   textWidth,
 } from '@huntclub/design';
-import { AT } from './MapView';
+import { GUTTER, NARROW_MAX_WIDTH } from '../styles';
+import { AT, YOU_PLATE } from './MapView';
 import {
   hunterFreshness,
   openStands,
   SAMPLE_CLUB,
-  SAMPLE_CONDITIONS,
   SAMPLE_LABELS,
-  SAMPLE_SCALE,
-  SCENT_LABEL,
   type SampleLabel,
 } from './sampleClub';
 
-/** At this width and below the hero stacks: the map on top, the pitch rising over it as a sheet. */
-export const MAP_PHONE_MAX_WIDTH = 700;
+/**
+ * At this width and below the hero stacks: the map on top, the pitch rising over it as a sheet.
+ * Phones and tablets upright: a floating pitch there left no room beside it for the club.
+ */
+export const MAP_STACKED_MAX_WIDTH = 900;
 
 /**
- * Which part of the aerial each layout frames: its top-left corner, in aerial px. Chosen with
- * HERO_HEIGHT so no marker or the scale bar sits under a floating plate: on a wide screen the
- * club sits between the pitch and the readout strip, which has the band under the property to
- * itself; on a phone the club sits below the strip. site/scripts/shoot.mjs checks it.
+ * The most plates the hero floats on its map (the UI review of 2026-11-29 and 2026-12-02): on a
+ * wide screen the pitch and four marker plates (you, two hunters, one stand); stacked, where the
+ * pitch is a sheet under the map, the four marker plates. site/scripts/shoot.mjs counts them.
+ */
+export const HERO_MAX_PLATES = { wide: 5, stacked: 4 } as const;
+
+/**
+ * Which part of the aerial each layout frames, in aerial px. Wide: the window's top-left corner,
+ * so the club sits right of the pitch. Stacked: the point at the top centre of the window, so
+ * the club is centred at any width; the map (HERO_HEIGHT.stacked) is just tall enough for the
+ * four marker plates, which puts the pitch's first button on a 390 x 844 screen without
+ * scrolling. site/scripts/shoot.mjs checks both.
  */
 export const MAP_FRAME = {
   wide: [240, 360],
-  phone: [790, 368],
+  stacked: [983, 478],
 } as const satisfies Record<string, AerialPoint>;
 
 /**
@@ -45,8 +54,11 @@ export const MAP_FRAME = {
  */
 export const MAP_COVERED_WIDTH = 1920;
 
-/** The hero's height on a wide screen, and the map's height above the sheet on a phone. */
-export const HERO_HEIGHT = { wide: 720, phone: 400 } as const;
+/** The hero's height on a wide screen, and the map's height above the sheet when stacked. */
+export const HERO_HEIGHT = { wide: 720, stacked: 276 } as const;
+
+/** The stacked pitch's line length, px: about 70 characters of body text. */
+const PITCH_MEASURE = 600;
 
 /** A marker's plate starts this far from the marker's point (your own: `you`). */
 const TAG_OFFSET = { marker: 28, you: 20 } as const;
@@ -72,8 +84,6 @@ function positionsCss(): string {
     ...SAMPLE_CLUB.stands.map((s, i) => `.${AT.stand(i)} { ${at(s.at)} }`),
     ...SAMPLE_CLUB.hunters.map((h, i) => `.${AT.hunter(i)} { ${at(h.at)} }`),
     `.${AT.you} { ${at(SAMPLE_CLUB.you)} }`,
-    `.${AT.camp} { ${at(SAMPLE_CLUB.camp)} }`,
-    `.${AT.scentLabel} { ${at(SCENT_LABEL.at)} }`,
   ];
   return rules.join('\n');
 }
@@ -112,7 +122,6 @@ function reaches(): Reach[] {
   const open = new Set(openStands().map((s) => s.name));
   const standHalf = sizes.standMarker / 2 + sizes.controlBorder;
   const hunterHalf = sizes.hunterMarker / 2 + sizes.freshnessRing;
-  const camp = tagWidth('Camp') / 2;
   return [
     ...SAMPLE_LABELS.map((l, i) => {
       const half = labelWidth(l) / 2;
@@ -136,48 +145,45 @@ function reaches(): Reach[] {
       cls: AT.you,
       x: SAMPLE_CLUB.you[0],
       left: sizes.youPulse / 2,
-      right: TAG_OFFSET.you + tagWidth('You'),
-    },
-    { cls: AT.camp, x: SAMPLE_CLUB.camp[0], left: camp, right: camp },
-    {
-      cls: AT.scentLabel,
-      x: SCENT_LABEL.at[0],
-      left: labelWidth(SCENT_LABEL) / 2,
-      right: labelWidth(SCENT_LABEL) / 2,
+      right: TAG_OFFSET.you + tagWidth(YOU_PLATE.name, YOU_PLATE.detail),
     },
   ];
 }
 
 /**
- * The window widths over which each frame holds still: the phone frame up to
- * MAP_PHONE_MAX_WIDTH, then the wide frame until the aerial's right edge reaches the window's
- * (past that it slides with the window).
+ * The window widths a thing on the map is cut at, so it is left out there: stacked, the window
+ * shows the aerial centred on the frame's x, so a thing is cut on any window narrower than twice
+ * its far edge's distance from that centre; wide, the window shows the aerial from the frame's
+ * left edge to the window's width (until the aerial's right edge reaches the window's, past
+ * which it slides with the window).
  */
-const STILL_FRAMES = [
-  { x: MAP_FRAME.phone[0], from: 0, to: MAP_PHONE_MAX_WIDTH },
-  {
-    x: MAP_FRAME.wide[0],
-    from: MAP_PHONE_MAX_WIDTH + 1,
-    to: AERIAL_WORLD.width - MAP_FRAME.wide[0],
-  },
-] as const;
+function cutWidths({ x, left, right }: Reach): [number, number][] {
+  const [cx] = MAP_FRAME.stacked;
+  const wx = MAP_FRAME.wide[0];
+  const stacked = Math.min(
+    MAP_STACKED_MAX_WIDTH,
+    Math.ceil(2 * Math.max(cx - x + left, x + right - cx)),
+  );
+  const wide = [
+    Math.max(MAP_STACKED_MAX_WIDTH + 1, Math.floor(x - wx - left)),
+    Math.min(AERIAL_WORLD.width - wx, Math.ceil(x - wx + right)),
+  ] as [number, number];
+  return [[0, stacked] as [number, number], wide].filter(([from, to]) => from <= to);
+}
 
 /**
- * The map window shows the aerial from its frame's left edge to the window's width. A label or
- * marker whose plate would run off that edge is left out at the widths where it would be cut,
- * so nothing on the hero is ever half a word (site/scripts/shoot.mjs checks it).
+ * A label or marker whose plate would run off the window's edge is left out at the widths where
+ * it would be cut, so nothing on the hero is ever half a word (site/scripts/shoot.mjs checks it).
  */
 function edgeCss(): string {
-  return STILL_FRAMES.flatMap((frame) =>
-    reaches().flatMap(({ cls, x, left, right }) => {
-      const from = Math.max(frame.from, Math.floor(x - frame.x - left));
-      const to = Math.min(frame.to, Math.ceil(x - frame.x + right));
-      if (to < from) return [];
-      return [
-        `@media (min-width: ${from}px) and (max-width: ${to}px) { .hero .${cls} { display: none; } }`,
-      ];
-    }),
-  ).join('\n');
+  return reaches()
+    .flatMap((thing) =>
+      cutWidths(thing).map(
+        ([from, to]) =>
+          `@media (min-width: ${from}px) and (max-width: ${to}px) { .hero .${thing.cls} { display: none; } }`,
+      ),
+    )
+    .join('\n');
 }
 
 /** Text on the aerial: map ink with a dark halo, so it reads over any picture. */
@@ -186,7 +192,7 @@ const halo = `text-shadow: 0 0 3px var(--color-map-halo), 0 0 3px var(--color-ma
 export function mapCss(): string {
   const { width, height } = AERIAL_WORLD;
   const [wx, wy] = MAP_FRAME.wide;
-  const [px, py] = MAP_FRAME.phone;
+  const [sx, sy] = MAP_FRAME.stacked;
   const ring = sizes.freshnessRing;
   return `
 /* The map window: .world is the whole aerial behind it, moved to frame the club. */
@@ -226,49 +232,32 @@ ${positionsCss()}
   color: var(--theme-text); box-shadow: var(--theme-shadow-plate); white-space: nowrap; line-height: 1.12; }
 .mk.left .tag { left: auto; right: ${TAG_OFFSET.marker}px; }
 .mk.you .tag { left: ${TAG_OFFSET.you}px; }
-.mk.place .tag { left: 0; transform: translate(-50%, 14px); padding: 2px 7px 3px; }
 .mk .tag b { display: block; ${textStyleCss(textScale.markerName)}; }
-.mk.place .tag b { ${textStyleCss(textScale.mapLabel)}; font-weight: 700; }
 .mk .tag i { display: block; font-style: normal; ${textStyleCss(textScale.markerDetail)}; color: var(--theme-text-secondary); }
 .mk .tag i.open { color: var(--theme-fresh); }
 
 /* Chrome floating over the map. */
 .plate { background: var(--theme-plate); color: var(--theme-text); border-radius: ${radii.lg}px; box-shadow: var(--theme-shadow-plate); }
-.fields { display: grid; grid-template-columns: 1fr 1fr 1.4fr 0.78fr; margin: 0; }
-.field { padding: 7px 10px 8px; border-left: 1px solid var(--theme-border-subtle); min-width: 0; }
-.field:first-child { border-left: 0; }
-.field dt { display: flex; align-items: center; gap: 4px; ${textStyleCss(textScale.labelNarrow)}; font-size: ${rem(13)};
-  color: var(--theme-text-secondary); white-space: nowrap; }
-.field dd { margin: 0; ${textStyleCss(textScale.readout)}; line-height: 1.05; white-space: nowrap; }
-.field dd small { ${textStyleCss(textScale.mapLabel)}; color: var(--theme-text-secondary); margin-left: 2px; }
-.field .toward { display: inline-block; margin-left: 3px; vertical-align: -1px; color: var(--theme-wind);
-  transform: rotate(${SAMPLE_CONDITIONS.wind.towardDeg ?? 0}deg); }
-.live .mesh { display: flex; align-items: center; gap: 8px; margin: 0; padding: 8px 12px;
-  border-top: 1px solid var(--theme-border-subtle); ${textStyleCss(textScale.labelNarrow)}; font-size: ${rem(15)}; }
-.meshdot { width: 10px; height: 10px; border-radius: 50%; background: var(--theme-fresh); flex: none; }
-.scale { position: absolute; width: ${SAMPLE_SCALE.px}px; padding-bottom: 3px; border: 3px solid var(--color-text);
-  border-top: 0; color: var(--color-text); ${textStyleCss(textScale.mapLabel)}; font-weight: 700; text-align: center; ${halo} }
 .map-note { position: absolute; margin: 0; color: var(--color-text); ${textStyleCss(textScale.mapLabel)}; ${halo} }
 
-/* The home hero: the map is the page; the pitch and the readout strip float on it. */
+/* The home hero: the map is the page; the pitch floats on it. */
 .hero.mapview { height: ${HERO_HEIGHT.wide}px; }
 .hero .pitch { position: absolute; left: 40px; top: 52px; width: 484px; padding: 30px 30px 26px; z-index: 2; }
 .hero .pitch h1 { margin-bottom: 16px; }
 .hero .pitch p { color: var(--theme-text-secondary); }
 .hero .pitch .lede { margin: 0; }
 .hero .pitch .fine { margin: 0; }
-.hero .live { position: absolute; right: 24px; bottom: 20px; width: 404px; z-index: 2; }
-.hero .scale { right: 452px; bottom: 24px; }
 .hero .map-note { left: 40px; bottom: 16px; }
-@media (max-width: ${MAP_PHONE_MAX_WIDTH}px) {
-  .world { left: -${px}px; top: -${py}px; }
-  .hero.mapview { height: auto; padding-top: ${HERO_HEIGHT.phone}px; }
-  .hero .live { top: 10px; bottom: auto; left: 10px; right: 10px; width: auto; }
-  .hero .pitch { position: relative; left: auto; top: auto; width: auto; padding: 24px 16px 22px;
+@media (max-width: ${MAP_STACKED_MAX_WIDTH}px) {
+  .world { left: calc(50% - ${sx}px); top: -${sy}px; }
+  .hero.mapview { height: auto; padding-top: ${HERO_HEIGHT.stacked}px; }
+  .hero .pitch { position: relative; left: auto; top: auto; width: auto; padding: 28px ${GUTTER.wide}px 26px;
     border-radius: ${radii.sheetTop}px ${radii.sheetTop}px 0 0; }
-  .hero .pitch .btn { width: 100%; }
-  .hero .scale, .live .mesh { display: none; }
-  .hero .map-note { left: 16px; top: ${HERO_HEIGHT.phone - 40}px; bottom: auto; }
+  .hero .pitch > * { max-width: ${PITCH_MEASURE}px; }
+  .hero .map-note { left: ${GUTTER.phone}px; top: 12px; bottom: auto; }
+}
+@media (max-width: ${NARROW_MAX_WIDTH}px) {
+  .hero .pitch { padding: 24px ${GUTTER.phone}px 22px; }
 }
 ${edgeCss()}
 

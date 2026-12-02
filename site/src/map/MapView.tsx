@@ -1,27 +1,21 @@
 // The map-first pieces of the site (docs/DESIGN.md): the example club on the aerial, its
-// markers (the same components draw the home page's legend), and the readout strip.
+// markers (the same components draw the home page's legend), and the hero's map window.
 // Positions come from SAMPLE_CLUB through classes in mapCss(): no style attributes (CSP).
 import { AERIAL_WORLD } from '@huntclub/design/aerial';
-import { type Freshness, STAND_TYPE_ICON_NAMES, type StandType } from '@huntclub/shared';
 import {
-  ArrowUp,
-  ArrowUpFromLine,
-  type LucideIcon,
-  Sunrise,
-  Sunset,
-  Tent,
-  TreePine,
-} from 'lucide-react';
+  type Freshness,
+  READOUT_LABELS,
+  STAND_TYPE_ICON_NAMES,
+  type StandType,
+} from '@huntclub/shared';
+import { ArrowUpFromLine, type LucideIcon, Tent, TreePine } from 'lucide-react';
 import type { ReactNode } from 'react';
 import {
   hunterFreshness,
   openStands,
   SAMPLE_CLUB,
-  SAMPLE_CONDITIONS,
   SAMPLE_LABELS,
-  SAMPLE_MESH,
-  SAMPLE_SCALE,
-  SCENT_LABEL,
+  SAMPLE_SUNSET,
 } from './sampleClub';
 
 /** One lucide icon per stand type, by the shared names the app and the admin use. */
@@ -36,8 +30,12 @@ export const AT = {
   stand: (i: number) => `at-s${i}`,
   hunter: (i: number) => `at-h${i}`,
   you: 'at-you',
-  camp: 'at-camp',
-  scentLabel: 'at-scent',
+} as const;
+
+/** Your plate: you, and the one time that matters in the field today (sunrise and sunset only). */
+export const YOU_PLATE = {
+  name: 'You',
+  detail: `${READOUT_LABELS.sunset} ${SAMPLE_SUNSET}`,
 } as const;
 
 /** The ring around a hunter, by how fresh their position is (freshness.ts). */
@@ -124,10 +122,6 @@ export function World(props: { aerialUrl: string }) {
         </span>
       ))}
       <ScentCone className={AT.you} />
-      <span className={`lbl lbl-name ${AT.scentLabel}`}>{SCENT_LABEL.text}</span>
-      <span className={`mk place ${AT.camp}`}>
-        <Plate name="Camp" />
-      </span>
       {SAMPLE_CLUB.stands.map((s, i) =>
         open.has(s.name) ? (
           <StandMarker
@@ -153,77 +147,18 @@ export function World(props: { aerialUrl: string }) {
         );
       })}
       <YouMarker className={AT.you}>
-        <Plate name="You" />
+        <Plate name={YOU_PLATE.name} detail={YOU_PLATE.detail} />
       </YouMarker>
     </div>
   );
 }
 
-/** "6:52 AM" → ["6:52", "AM"]; "NW 6 mph" → ["NW 6", "mph"]; "34°F" → ["34", "°F"]. */
-export function splitUnit(readout: string): [string, string] {
-  const m = /^(.*?)\s?(AM|PM|mph|°F)$/.exec(readout);
-  return m ? [m[1]!, m[2]!] : [readout, ''];
-}
-
-/** The strip's cell labels. Wind is always "last known": it comes from the last forecast synced. */
-export const READOUT_LABELS = {
-  sunrise: 'Sunrise',
-  sunset: 'Sunset',
-  wind: 'Last known wind',
-  temperature: 'Temp',
-} as const;
-
-function Cell(props: { label: string; value: string; icon?: LucideIcon; after?: ReactNode }) {
-  const [figure, unit] = splitUnit(props.value);
-  const Icon = props.icon;
-  return (
-    <div className="field">
-      <dt>
-        {Icon ? <Icon className="ic" aria-hidden="true" size={15} /> : null}
-        {props.label}
-      </dt>
-      <dd className="num">
-        {figure}
-        {unit ? <small>{unit}</small> : null}
-        {props.after}
-      </dd>
-    </div>
-  );
-}
-
-/** The four-cell readout strip (sunrise, sunset, wind, temperature) and the mesh line. */
-export function ReadoutStrip() {
-  const c = SAMPLE_CONDITIONS;
-  return (
-    <div className="live plate">
-      <dl className="fields">
-        <Cell label={READOUT_LABELS.sunrise} value={c.sunrise} icon={Sunrise} />
-        <Cell label={READOUT_LABELS.sunset} value={c.sunset} icon={Sunset} />
-        <Cell
-          label={READOUT_LABELS.wind}
-          value={c.wind.short}
-          after={<ArrowUp className="ic toward" aria-hidden="true" size={17} />}
-        />
-        <Cell label={READOUT_LABELS.temperature} value={c.temperature.short} />
-      </dl>
-      <p className="mesh">
-        <span className="meshdot" aria-hidden="true" />
-        Mesh: {SAMPLE_MESH.radios} radios, {SAMPLE_MESH.heard.short}. No internet in use.
-      </p>
-    </div>
-  );
-}
-
-/** The map window: the example club behind floating plates (the hero's own plate is `children`). */
+/** The map window: the example club behind the hero's one floating plate (`children`). */
 export function MapHero(props: { aerialUrl: string; children: ReactNode }) {
   return (
     <section className="hero mapview">
       <World aerialUrl={props.aerialUrl} />
       {props.children}
-      <ReadoutStrip />
-      <div className="scale" aria-hidden="true">
-        {SAMPLE_SCALE.label}
-      </div>
       <p className="map-note">Example club</p>
     </section>
   );
