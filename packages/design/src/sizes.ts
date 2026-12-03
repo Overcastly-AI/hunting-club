@@ -46,7 +46,7 @@ export const sizes = {
   /** The mesh status dot. */
   meshDot: 10,
   /** The grab handle on top of a sheet. */
-  grabberWidth: 40,
+  grabberWidth: 36,
   grabberHeight: 4,
   /** The strip of map above the chat thread, and the peek of map above Check In. */
   chatMapStrip: 96,

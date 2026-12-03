@@ -2,8 +2,6 @@ import { STAND_TYPE_ICON_NAMES, type StandType, type StandTypeIconName } from '@
 import {
   ArrowUp,
   ArrowUpFromLine,
-  Layers,
-  LocateFixed,
   Navigation2,
   Tent,
   TreePine,
@@ -33,20 +31,10 @@ function useIconColor(color: string | undefined): string {
   return color ?? theme.colors.text;
 }
 
-/** Map layers. */
-export function LayersIcon({ color }: IconProps) {
-  return <Layers {...DRAW} color={useIconColor(color)} />;
-}
-
 /** North-up: a red compass needle (the north arrow is one of only two reds, with the unread badge). */
 export function NorthIcon({ color }: IconProps) {
   const theme = useTheme();
   return <Navigation2 {...DRAW} color={color ?? theme.colors.alert} fill={theme.colors.alert} />;
-}
-
-/** Center on me. */
-export function LocateIcon({ color }: IconProps) {
-  return <LocateFixed {...DRAW} color={useIconColor(color)} />;
 }
 
 /** Arrow pointing `towardDeg` clockwise from north (up): where the wind blows toward. */
@@ -71,8 +59,15 @@ export const STAND_ICON_COMPONENTS = {
   Tent,
 } as const satisfies Record<StandTypeIconName, LucideIcon>;
 
-/** Tree stand: a pine. Ladder: an arrow up from the ground. Ground blind: a tent. */
-export function StandTypeIcon({ type, color }: IconProps & { type: StandType }) {
+/**
+ * Tree stand: a pine. Ladder: an arrow up from the ground. Ground blind: a tent. `size` px (a
+ * stand marker's 16, redesign spec 3), else the icons' size.
+ */
+export function StandTypeIcon({
+  type,
+  color,
+  size = S,
+}: IconProps & { type: StandType; size?: number }) {
   const Icon = STAND_ICON_COMPONENTS[STAND_TYPE_ICON_NAMES[type]];
-  return <Icon {...DRAW} color={useIconColor(color)} />;
+  return <Icon {...DRAW} size={size} color={useIconColor(color)} />;
 }

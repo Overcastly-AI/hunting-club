@@ -7,22 +7,39 @@ import { fitText, fontSize, fontWeight, fontWidth, textWidth } from './type';
 
 /** The sheet's draggable zone at its top, px: one tap target tall. */
 const HANDLE_ZONE = sizes.minTapTarget;
-/** The app's action row under the grabber zone, px. */
-const ACTION_ROW = 56;
+/**
+ * The grabber (redesign spec 3, 6.8): `sizes.grabberWidth` x `sizes.grabberHeight`, `top` px
+ * from the sheet's top; in the app the action row starts `gap` px under it.
+ */
+const GRABBER = { top: 6, gap: 10 } as const;
+/**
+ * The app's action row (redesign spec 6.8): the status block, Ask for a Hand (48 x 48) and Check
+ * In or Check Out (48 tall), side by side; one tap target tall.
+ */
+const ACTION_ROW = sizes.minTapTarget;
+/** Under the app's action row, above the tab bar, px. */
+const PEEK_FOOT = 20;
+/** The app's peek: the grabber band, the action row and its foot (88). */
+const APP_PEEK = GRABBER.top + sizes.grabberHeight + GRABBER.gap + ACTION_ROW + PEEK_FOOT;
+/** A stand marker's square, px (redesign spec 3): `markers.stand` and the label beside it. */
+const STAND_MARKER = 28;
+/** The club map editor's tool row (the draw bar), under its 48 px grabber zone. */
+const EDITOR_TOOL_ROW = 56;
 
 /**
- * The sheet's peek on each surface, px: `tall` on most windows, `short` on a short one (a phone
- * on its side: `SHORT_WINDOW`, the web's `SHORT_MEDIA`), where the tall peek alone would take
- * about a quarter of the map. The web's is the grabber and one summary line (on a short window,
- * just the 48 px grabber zone with that line in it). The app's is the 48 px grabber zone (grabber
- * and status line) over a 56 px action row (Check In or Check Out, and the 56 by 56 Ask for a
- * Hand), on a short window too: there the peek is the 360 px side sheet (`sheet.side`), already
- * under a tenth of the map, and a 360 px row has no room for the status line beside both buttons
- * (Check In's word wrapped letter by letter). Every target stays 48 px or more.
+ * The sheet's peek on each surface and window, px: `tall` on most windows, `short` on a short one
+ * (a phone on its side: `SHORT_WINDOW`, the web's `SHORT_MEDIA`), where the tall peek alone would
+ * take about a quarter of the map. The web's is the grabber and one summary line (on a short
+ * window, just the 48 px grabber zone with that line in it). The app's Map tab peeks 88 (redesign
+ * spec 6.8): the grabber, then one 48 px row with the status, Ask for a Hand and Check In, on a
+ * short window too, where it is the 360 px side sheet (`sheet.side`), under a tenth of the map.
+ * The club map editor's is its 48 px grabber zone (grabber and status line) over its 56 px tool
+ * row. Every target stays 48 px or more.
  */
 const SHEET_PEEK = {
   web: { tall: 64, short: HANDLE_ZONE },
-  app: { tall: HANDLE_ZONE + ACTION_ROW, short: HANDLE_ZONE + ACTION_ROW },
+  app: { tall: APP_PEEK, short: APP_PEEK },
+  editor: { tall: HANDLE_ZONE + EDITOR_TOOL_ROW, short: HANDLE_ZONE + EDITOR_TOOL_ROW },
 } as const;
 export type ChromeSurface = keyof typeof SHEET_PEEK;
 
@@ -42,7 +59,22 @@ export const mapChrome = {
    * only where the conditions are not beside the map (phones and tablets): a tap drops the
    * conditions card, to the icon stack's left (at most `cardWidth`), so no cell wraps and the stack stays in reach.
    */
-  pill: { height: sizes.minTapTarget, maxWidth: 300, width: 200, cardWidth: 480 },
+  pill: {
+    height: sizes.minTapTarget,
+    maxWidth: 300,
+    width: 200,
+    cardWidth: 480,
+    /**
+     * Its parts (redesign spec 6.4, 6.8), drawn `uiControl.pill` tall (its hit area `height`): the
+     * mesh dot, the club's name at most `nameMax` wide, a 1 x `divider` rule, the time's `icon`,
+     * `padding` px each side.
+     */
+    dot: 8,
+    nameMax: 150,
+    divider: 16,
+    icon: 14,
+    padding: { desktop: 12, touch: 14 },
+  },
   /** The right-edge icon stack: Layers, (desktop) split zoom, Find me. */
   stack: {
     button: sizes.minTapTarget,
@@ -51,14 +83,59 @@ export const mapChrome = {
     zoomWidth: sizes.minTapTarget,
     zoomHeight: sizes.minTapTarget * 2,
   },
+  /**
+   * The joined HUD icon group (redesign spec 3, MapIconGroup): one HUD surface, cells divided by
+   * 1 px hairlines, radius lg. Drawn `width` wide with cells `cell` tall: 36 x 36 on desktop,
+   * 40 wide x 48 tall on touch (so every cell is a full tap target tall).
+   */
+  iconGroup: {
+    width: { desktop: 36, touch: 40 },
+    cell: { desktop: 36, touch: sizes.minTapTarget },
+  },
+  /**
+   * The markers on a map (redesign spec 3), the app's and the web's: each in a
+   * `sizes.minTapTarget` hit square, its label beside it (`labels`).
+   */
+  markers: {
+    /** A stand: a `size` px square, radius md, card fill, 1 px edge, its type's `icon` px icon. */
+    stand: { size: STAND_MARKER, icon: 16 },
+    /** A hunter: a `size` px circle, initials 13/600, ringed `ring` px by its freshness. */
+    hunter: { size: 32, ring: 2 },
+    /** The selected stand's ring, px (primary). */
+    selectedRing: 2,
+    /**
+     * You: a `dot` px dot with a `border` px plate edge and a `halo` px primary halo at `haloAlpha`;
+     * your scent cone in primary, its fill at `cone.fill` and its `cone.width` px edge at `cone.edge`.
+     */
+    you: {
+      dot: 16,
+      border: 2.5,
+      halo: 6,
+      haloAlpha: 0.22,
+      cone: { fill: 0.16, edge: 0.55, width: 1 },
+    },
+  },
   /** The bottom sheet on phones (the app, and the web below the desktop breakpoint). */
   sheet: {
     /** The draggable zone at the top of the sheet; the web's short peek is just this. */
     handleZone: HANDLE_ZONE,
     /** The peek's height on each surface and window, px (`sheetPeek` picks one). Never hides. */
     peekBySurface: SHEET_PEEK,
-    /** The app's action row under the grabber zone: Check In or Check Out, and Ask for a Hand. */
+    /** Where the grabber sits, and the app's gap from it to the action row. */
+    grabber: GRABBER,
+    /** The app's action row: the status, Ask for a Hand and Check In or Check Out. */
     actionRow: ACTION_ROW,
+    /** Under the app's action row at its peek, px. */
+    peekFoot: PEEK_FOOT,
+    /**
+     * The row's two controls (redesign spec 3): Check In or Check Out, the one primary, an
+     * `actionRow` tall and at least `minWidth` wide, `padding` px each side; Ask for a Hand, an
+     * `actionRow` square outline with an `icon` px hand.
+     */
+    checkIn: { minWidth: 128, padding: 20 },
+    askForHand: { icon: 22 },
+    /** The club map editor's tool row under its grabber zone. */
+    editorToolRow: EDITOR_TOOL_ROW,
     detents: {
       /** px: the web's peek on most windows (`sheetPeek('web')`). */
       peek: SHEET_PEEK.web.tall,
@@ -110,7 +187,7 @@ export const mapChrome = {
     /** Below this map zoom, stands are icons only; the name shows on tap. */
     minZoom: 15,
     /** The stand marker a label sits beside, px (its tap target stays `sizes.minTapTarget`). */
-    marker: 32,
+    marker: STAND_MARKER,
     /** Gap between the marker's edge and its label, px. */
     gap: 6,
     /**

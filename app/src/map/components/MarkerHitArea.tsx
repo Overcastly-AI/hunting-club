@@ -1,0 +1,53 @@
+import { mapChrome } from '@huntclub/design';
+import type { ReactNode } from 'react';
+import { View } from 'react-native';
+
+import { makeStyles, sizes } from '../../theme';
+
+/**
+ * A marker sits on its point inside a box padded to the 48 px tap minimum, with its label beside
+ * it, on the right unless `side` is left. MapLibre anchors the marker by that end of the row; the
+ * offset puts the centre of the `box` px box there (the circle, square or your dot) on the point.
+ */
+export function markerAnchor(
+  box: number,
+  side: 'left' | 'right' = 'right',
+): { anchor: 'left' | 'right'; offset: [number, number] } {
+  return side === 'right'
+    ? { anchor: 'left', offset: [-box / 2, 0] }
+    : { anchor: 'right', offset: [box / 2, 0] };
+}
+
+/**
+ * From a marker's 48 px box edge to its label's box, px, for a marker `marker` px across: the
+ * label's near edge `labels.gap` past the marker's, as the shared label rects have it (negative:
+ * inside the box).
+ */
+export const labelFromBox = (marker: number) =>
+  marker / 2 + mapChrome.labels.gap - sizes.minTapTarget / 2;
+
+/** Hunters and stands: the centre of the 48 px box on the point. */
+export const MARKER_ANCHOR = markerAnchor(sizes.minTapTarget);
+
+/**
+ * The box a hunter or stand marker is drawn in (redesign spec 3): padded to the 48 px tap minimum
+ * around the 32 px circle or 28 px square, so a gloved thumb can hit it while the map stays
+ * readable.
+ */
+export function MarkerHitArea({ children, testID }: { children: ReactNode; testID?: string }) {
+  const styles = useStyles();
+  return (
+    <View testID={testID} style={styles.hitArea}>
+      {children}
+    </View>
+  );
+}
+
+const useStyles = makeStyles(() => ({
+  hitArea: {
+    minWidth: sizes.minTapTarget,
+    minHeight: sizes.minTapTarget,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+}));

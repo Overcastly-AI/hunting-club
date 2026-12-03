@@ -1,15 +1,17 @@
+import { mapChrome } from '@huntclub/design';
 import { GeoJSONSource, Layer, Marker } from '@maplibre/maplibre-react-native';
 import { useEffect, useMemo, useState } from 'react';
-import { Animated, Easing, StyleSheet, View } from 'react-native';
+import { Animated, Easing, View } from 'react-native';
 
 import { useReduceMotion } from '../../hooks/useReduceMotion';
 
-import { colors, opacity, sizes } from '../../theme';
+import { colors, makeUiStyles, sizes } from '../../theme';
 import { scentConeRing, scentLabelPosition } from '../geo';
 import { YOUR_SCENT, yourAccessibilityLabel } from '../labels';
 import type { LatLon } from '@huntclub/mesh';
 import { HaloText } from './HaloText';
-import { MarkerPlate, markerAnchor } from './MarkerPlate';
+import { MapLabel } from './MapLabel';
+import { labelFromBox, markerAnchor } from './MarkerHitArea';
 
 type Props = {
   position: LatLon;
@@ -19,17 +21,26 @@ type Props = {
 
 const PULSE_MS = 1800;
 
-/** The plate beside your dot. */
+/** The label beside your dot. */
 export const YOU = 'You';
 
-/** Anchored so the centre of your dot (not the row with its plate) is on your position. */
-const YOU_ANCHOR = markerAnchor(sizes.youPulse);
+/** Your dot (redesign spec 3): 16 px, a 2.5 px plate edge, and a 6 px primary halo around it. */
+const { you: DOT } = mapChrome.markers;
+/** The halo at its largest: the dot and 6 px round it. */
+const HALO = DOT.dot + 2 * DOT.halo;
+/** The box the dot sits in: the 48 px of every marker. */
+const BOX = sizes.minTapTarget;
+
+/** Anchored so the centre of your dot (not the row with its label) is on your position. */
+const YOU_ANCHOR = markerAnchor(BOX);
 
 /**
- * Your orange dot (the one orange dot on any map) with a pulse and a "You" plate, and your
- * scent cone drifting downwind. The dot and cone are map symbols: the same in both themes.
+ * Your orange dot (the one orange dot on any map) in its halo, the "You" label in the one orange
+ * text (`accentText`), and your scent cone drifting downwind. The halo breathes, still under
+ * reduced motion; the cone is a map symbol, the same in both themes.
  */
 export function YouMarker({ position, windFromDeg }: Props) {
+  const styles = useStyles();
   const showScent = windFromDeg !== undefined && windFromDeg !== null;
   return (
     <>
@@ -40,7 +51,7 @@ export function YouMarker({ position, windFromDeg }: Props) {
             <Pulse />
             <View style={styles.dot} />
           </View>
-          <MarkerPlate title={YOU} />
+          <MapLabel text={YOU} color="accentText" style={styles.label} />
         </View>
       </Marker>
     </>
@@ -63,17 +74,15 @@ function ScentCone({ position, windFromDeg }: { position: LatLon; windFromDeg: n
         <Layer
           id="your-scent-fill"
           type="fill"
-          paint={{ 'fill-color': colors.text, 'fill-opacity': opacity.scentFill }}
+          paint={{ 'fill-color': colors.accent, 'fill-opacity': DOT.cone.fill }}
         />
         <Layer
           id="your-scent-line"
           type="line"
           paint={{
-            'line-color': colors.text,
-            'line-opacity': opacity.scentLine,
-            'line-width': sizes.hairline,
-            // Dashed: a drift, not a boundary.
-            'line-dasharray': [2, 2],
+            'line-color': colors.accent,
+            'line-opacity': DOT.cone.edge,
+            'line-width': DOT.cone.width,
           }}
         />
       </GeoJSONSource>
@@ -87,6 +96,7 @@ function ScentCone({ position, windFromDeg }: { position: LatLon; windFromDeg: n
 }
 
 function Pulse() {
+  const styles = useStyles();
   const [progress] = useState(() => new Animated.Value(0));
   const reduceMotion = useReduceMotion();
   useEffect(() => {
@@ -104,33 +114,37 @@ function Pulse() {
   }, [progress, reduceMotion]);
   const scale = progress.interpolate({
     inputRange: [0, 1],
-    outputRange: [sizes.youDot / sizes.youPulse, 1],
+    outputRange: [DOT.dot / HALO, 1],
   });
-  const fade = progress.interpolate({ inputRange: [0, 1], outputRange: [opacity.scentLine, 0] });
-  return <Animated.View style={[styles.pulse, { opacity: fade, transform: [{ scale }] }]} />;
+  // Still under reduced motion: the halo at its full size, at its 22%.
+  const fade = reduceMotion
+    ? DOT.haloAlpha
+    : progress.interpolate({ inputRange: [0, 1], outputRange: [DOT.haloAlpha, 0] });
+  return (
+    <Animated.View
+      style={[styles.pulse, { opacity: fade, transform: reduceMotion ? [] : [{ scale }] }]}
+    />
+  );
 }
 
-const styles = StyleSheet.create({
+const useStyles = makeUiStyles((ui) => ({
   row: { flexDirection: 'row', alignItems: 'center' },
-  box: {
-    width: sizes.youPulse,
-    height: sizes.youPulse,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
+  box: { width: BOX, height: BOX, alignItems: 'center', justifyContent: 'center' },
   pulse: {
     position: 'absolute',
-    width: sizes.youPulse,
-    height: sizes.youPulse,
-    borderRadius: sizes.youPulse / 2,
-    backgroundColor: colors.accent,
+    width: HALO,
+    height: HALO,
+    borderRadius: ui.radius.full,
+    backgroundColor: ui.colors.primary,
   },
   dot: {
-    width: sizes.youDot,
-    height: sizes.youDot,
-    borderRadius: sizes.youDot / 2,
-    backgroundColor: colors.accent,
-    borderWidth: sizes.hairline,
-    borderColor: colors.text,
+    width: DOT.dot,
+    height: DOT.dot,
+    borderRadius: ui.radius.full,
+    backgroundColor: ui.colors.primary,
+    borderWidth: DOT.border,
+    borderColor: ui.colors.card,
+    boxShadow: ui.effects['ui-shadow-lg'],
   },
-});
+  label: { marginLeft: labelFromBox(DOT.dot) },
+}));

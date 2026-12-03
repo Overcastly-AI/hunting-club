@@ -51,7 +51,7 @@ import { DownloadAreaSheet } from './components/DownloadAreaSheet';
 import { LayersSheet } from './components/LayersSheet';
 import { StandPickerSheet } from './components/StandPickerSheet';
 import { MapBottomSheet, type NearestStand } from './components/MapBottomSheet';
-import { MapControls } from './components/MapControls';
+import { GROUP_CELL, MapControls } from './components/MapControls';
 import { MapFooter } from './components/MapFooter';
 import { MAP_CHROME_OFF, MapLayers } from './components/MapLayers';
 import { MapPill } from './components/MapPill';
@@ -100,9 +100,9 @@ export type MapScreenProps = {
 };
 
 /**
- * The Map tab, map first (docs/DESIGN.md "Map chrome"): the map edge to edge under one top
- * pill, a right-edge stack of Layers and Find me, one footer line and one bottom sheet with
- * detents. Moving the map fades the pill, stack and footer; the sheet's peek never hides.
+ * The Map tab, map first (docs/design/redesign-spec.md 6.8): the map edge to edge under one top
+ * pill, a right-edge icon group of Layers and Find me, one footer line and one bottom sheet with
+ * detents. Moving the map fades the pill, group and footer; the sheet's peek never hides.
  * Everything here works offline and the same on iOS and Android.
  */
 export function MapScreen({
@@ -347,7 +347,7 @@ export function MapScreen({
     importantForAccessibility: hidden ? ('no-hide-descendants' as const) : ('auto' as const),
   };
   const groupLabel = club?.clubName ?? 'Party';
-  const pillRoom = sheetMap.width - 3 * mapChrome.inset - mapChrome.stack.button - sheet.pillShift;
+  const pillRoom = sheetMap.width - 3 * mapChrome.inset - GROUP_CELL.width - sheet.pillShift;
   const sheetCommon = {
     mapTop,
     mapHeight,
@@ -397,6 +397,7 @@ export function MapScreen({
           standLabels={labels.stands}
           hunterPlates={labels.hunterPlates}
           onStandPress={onStandPress}
+          selectedStand={selectedStand}
         />
         {/* No scent cone while the wind is calm or unknown, or with its layer off. */}
         {you ? (

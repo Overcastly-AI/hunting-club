@@ -10,10 +10,10 @@ import type { MeshStatus } from './types';
 
 export type MeshTone = 'ok' | 'quiet' | 'none';
 
-/** Status dot colour token for each tone: green when heard, gold when quiet, grey with no radio. */
+/** Status dot colour token for each tone (redesign spec 6.8): fresh when heard, stale when quiet, muted with no radio. */
 export const MESH_TONE_COLOR: Record<MeshTone, ThemeColorToken> = {
   ok: 'fresh',
-  quiet: 'warning',
+  quiet: 'stale',
   none: 'textSecondary',
 };
 

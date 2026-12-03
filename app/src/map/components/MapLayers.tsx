@@ -7,7 +7,7 @@ import { ALL_LAYERS_ON, type MapLayerVisibility } from '../layers';
 import type { LabelSide } from '../mapLabels';
 import type { MapData } from '../types';
 import { HunterMarker } from './HunterMarker';
-import { MARKER_ANCHOR, markerAnchor } from './MarkerPlate';
+import { MARKER_ANCHOR, markerAnchor } from './MarkerHitArea';
 import { OpenStandMarker } from './OpenStandMarker';
 
 /** A stand whose name shows on the left is anchored by its right end. */
@@ -27,18 +27,20 @@ type Props = {
   now: number;
   /** Which layers the hunter has switched on (Map layers sheet). */
   layers?: MapLayerVisibility;
-  /** Rings only, no plates or stands: the chat's strip of map. */
+  /** Rings only, no labels or stands: the chat’s strip of map. */
   compact?: boolean;
   /**
    * The Map tab: the stands that show their name and on which side (`mapLabels`); the rest are
-   * icons. Unset elsewhere, where every stand has its full plate.
+   * icons. Unset elsewhere, where every stand has its name and status.
    */
   standLabels?: ReadonlyMap<string, LabelSide>;
   /** A tap on a stand (the Map tab shows its name). */
   onStandPress?: (id: string) => void;
+  /** The stand the hunter tapped: its 2 px primary ring. */
+  selectedStand?: string | null;
   /**
-   * The Map tab: the hunters whose plate shows (`mapLabels`: their marker is in the open map);
-   * the rest are rings only. Unset elsewhere, where every hunter has a plate (unless `compact`).
+   * The Map tab: the hunters whose label shows (`mapLabels`: their marker is in the open map);
+   * the rest are rings only. Unset elsewhere, where every hunter has a label (unless `compact`).
    */
   hunterPlates?: ReadonlySet<string>;
 };
@@ -55,6 +57,7 @@ export function MapLayers({
   compact,
   standLabels,
   onStandPress,
+  selectedStand = null,
   hunterPlates,
 }: Props) {
   return (
@@ -72,6 +75,7 @@ export function MapLayers({
                 <OpenStandMarker
                   stand={stand}
                   label={label}
+                  selected={stand.id === selectedStand}
                   {...(onStandPress ? { onPress: () => onStandPress(stand.id) } : {})}
                 />
               </Marker>

@@ -1,6 +1,7 @@
 import {
   SHEET_DETENTS,
   SHEET_TOGGLE,
+  UI_BORDER_WIDTH,
   mapChrome,
   sheetDetentHeights,
   sheetWidth,
@@ -12,7 +13,6 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import {
   Animated,
   PanResponder,
-  Pressable,
   ScrollView,
   Text,
   View,
@@ -20,8 +20,8 @@ import {
   type LayoutChangeEvent,
 } from 'react-native';
 
-import { SheetGrabber } from '../../ui';
-import { ICON_SIZE, makeStyles, radii, sizes, spacing, textStyles, useTheme } from '../../theme';
+import { Button, SheetGrabber } from '../../ui';
+import { makeUiStyles, spacing, uiText } from '../../theme';
 import { useShortWindow } from '../useShortWindow';
 
 /** What each detent is called to a screen reader. */
@@ -35,21 +35,27 @@ export const DETENT_NAMES: Record<SheetDetent, string> = {
 const DRAG_SLOP = 4;
 
 type Props = {
+  /**
+   * Which peek it has (`sheetPeek`): `app`, the Map tab's 88 px, the status beside the actions in
+   * one 48 px row under the grabber (redesign spec 6.8); `editor`, the club map editor's, its 48
+   * px grabber zone (with the status) over its tool row.
+   */
+  surface: 'app' | 'editor';
   /** Where the map starts under the status bar, and how tall it is down to the tab bar. */
   mapTop: number;
   mapHeight: number;
   /** Where the map's safe area starts at the left (the notch, on its side), and how wide it is. */
   mapLeft: number;
   mapWidth: number;
-  /** At full, the header: this name in place of the status line, beside a collapse button. */
+  /** At full, the header: this name in place of the status, beside a collapse button. */
   title: string;
   detent: SheetDetent;
   onDetent: (detent: SheetDetent) => void;
   reduceMotion: boolean;
-  /** The status line, inside the 48 px grabber zone; its words are spoken for the zone. */
+  /** The status (the Map tab's two lines, the editor's one); its words are spoken for the handle. */
   status: ReactNode;
   statusSpoken: string;
-  /** The action row under the grabber zone: always on screen. */
+  /** The actions in the peek: always on screen. */
   actions: ReactNode;
   /** What half and full show under the peek. */
   children: ReactNode;
@@ -57,29 +63,29 @@ type Props = {
 };
 
 /**
- * One bottom sheet with real detents (docs/DESIGN.md "Map chrome" 4): peek (the app's 104 px:
- * the grabber zone over the action row, on a short window too, `sheetPeek('app', true)`), half
- * and full of the map. On a short window (`useShortWindow`) it is the side sheet (`mapChrome.sheet.side`, `sheetLayout`): docked bottom left, the map open
- * beside it, and at full the map's whole height beside it rather than over it. The 48 px grabber zone drags
- * it; a release snaps to the nearest detent, and a flick moves one detent its way (snapDetent).
- * Screen readers move it with swipe up and down on the zone. The peek never hides. At full it
- * covers the map with its own header: the title (the club's name) and a 48 px collapse button
- * that returns it to half (the map screen hides its pill, stack and footer meanwhile, but for
- * a side sheet). Built on
- * React Native's own PanResponder and Animated: no gesture library.
+ * One bottom sheet with real detents (docs/design/redesign-spec.md 6.8): peek (`sheetPeek`), half
+ * and full of the map. `--card`, top radius 12, a 1 px `--border` top edge and the grabber 36 x 4
+ * at 6 from the top. On a short window (`useShortWindow`) it is the side sheet
+ * (`mapChrome.sheet.side`, `sheetLayout`): docked bottom left, the map open beside it, and at full
+ * the map's whole height beside it rather than over it. The whole peek drags it (a press on a
+ * button there is still a press); a release snaps to the nearest detent, and a flick moves one
+ * detent its way (snapDetent). Screen readers move it with swipe up and down on the status. The
+ * peek never hides. At full it covers the map with its own header: the title (the club's name)
+ * and a 48 px collapse button that returns it to half (the map screen hides its pill, icon group
+ * and footer meanwhile, but for a side sheet). Built on React Native's own PanResponder and
+ * Animated: no gesture library.
  */
 export function DetentSheet(props: Props) {
   const styles = useStyles();
-  const theme = useTheme();
   const full = props.detent === 'full';
   const short = useShortWindow();
   const [measuredPeek, setMeasuredPeek] = useState(0);
   const heights = useMemo(() => {
-    const spec = sheetDetentHeights(props.mapHeight, 'app', short);
+    const spec = sheetDetentHeights(props.mapHeight, props.surface, short);
     // Large text makes the peek taller; it is never cut.
     const peek = Math.max(spec.peek, measuredPeek);
     return { peek, half: Math.max(peek, spec.half), full: Math.max(peek, spec.full) };
-  }, [props.mapHeight, measuredPeek, short]);
+  }, [props.mapHeight, props.surface, measuredPeek, short]);
   const offsetOf = (detent: SheetDetent) => heights.full - heights[detent];
   const [translate] = useState(() => new Animated.Value(offsetOf(props.detent)));
 
@@ -131,6 +137,40 @@ export function DetentSheet(props: Props) {
     props.onDetent(next);
   };
 
+  const inline = props.surface === 'app';
+  const handle = (
+    <View
+      accessible
+      accessibilityRole="adjustable"
+      accessibilityLabel={full ? props.title : props.statusSpoken}
+      accessibilityValue={{ text: DETENT_NAMES[props.detent] }}
+      accessibilityHint="Swipe up or down to show more or less"
+      accessibilityActions={[{ name: 'increment' }, { name: 'decrement' }]}
+      onAccessibilityAction={step}
+      style={inline ? styles.status : styles.zoneHandle}
+      testID="map-sheet-handle"
+    >
+      {inline ? null : <SheetGrabber />}
+      {full ? (
+        <Text testID="map-sheet-title" style={styles.title}>
+          {props.title}
+        </Text>
+      ) : (
+        props.status
+      )}
+    </View>
+  );
+  // Outside the handle's one accessible element, so a screen reader reaches it on its own.
+  const collapse = full ? (
+    <Button
+      variant="ghost"
+      size="icon"
+      icon={ChevronDown}
+      label={SHEET_TOGGLE.less}
+      onPress={() => props.onDetent('half')}
+    />
+  ) : null;
+
   return (
     <Animated.View
       testID={props.testID}
@@ -145,56 +185,36 @@ export function DetentSheet(props: Props) {
       ]}
     >
       <View
+        {...pan.panHandlers}
         testID="map-sheet-peek"
+        style={inline ? styles.peek : null}
         onLayout={(e: LayoutChangeEvent) => setMeasuredPeek(e.nativeEvent.layout.height)}
       >
-        <View style={styles.zone}>
-          <View
-            {...pan.panHandlers}
-            accessible
-            accessibilityRole="adjustable"
-            accessibilityLabel={full ? props.title : props.statusSpoken}
-            accessibilityValue={{ text: DETENT_NAMES[props.detent] }}
-            accessibilityHint="Swipe up or down to show more or less"
-            accessibilityActions={[{ name: 'increment' }, { name: 'decrement' }]}
-            onAccessibilityAction={step}
-            style={styles.handle}
-            testID="map-sheet-handle"
-          >
+        {inline ? (
+          <>
             <SheetGrabber />
-            {full ? (
-              <Text testID="map-sheet-title" numberOfLines={1} style={styles.title}>
-                {props.title}
-              </Text>
-            ) : (
-              props.status
-            )}
-          </View>
-          {full ? (
-            // Outside the zone's one accessible element, so a screen reader reaches it on its own.
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel={SHEET_TOGGLE.less}
-              onPress={() => props.onDetent('half')}
-              style={({ pressed }) => [styles.collapse, pressed && styles.pressed]}
-              testID="map-sheet-collapse"
-            >
-              <ChevronDown
-                size={ICON_SIZE.md}
-                color={theme.colors.text}
-                accessibilityElementsHidden
-                importantForAccessibility="no-hide-descendants"
-              />
-            </Pressable>
-          ) : null}
-        </View>
-        <View testID="map-sheet-peek-actions" style={styles.actions}>
-          {props.actions}
-        </View>
+            {/* The one row: the status (or, at full, the title and Show less), then the actions. */}
+            <View testID="map-sheet-peek-actions" style={styles.row}>
+              {handle}
+              {collapse}
+              {props.actions}
+            </View>
+          </>
+        ) : (
+          <>
+            <View style={styles.zone}>
+              {handle}
+              {collapse}
+            </View>
+            <View testID="map-sheet-peek-actions" style={styles.tools}>
+              {props.actions}
+            </View>
+          </>
+        )}
       </View>
       <ScrollView
         scrollEnabled={props.detent === 'full'}
-        contentContainerStyle={styles.more}
+        contentContainerStyle={inline ? styles.sections : styles.more}
         // Hidden from screen readers at peek, where it is off screen.
         importantForAccessibility={props.detent === 'peek' ? 'no-hide-descendants' : 'auto'}
         accessibilityElementsHidden={props.detent === 'peek'}
@@ -205,42 +225,65 @@ export function DetentSheet(props: Props) {
   );
 }
 
-const useStyles = makeStyles((theme) => ({
+/**
+ * The status block's share of the row before the actions take theirs, px: with the actions (Ask
+ * for a Hand 48 and Check In 128, 8 apart) it fills a 360 px side sheet's row, and at large text
+ * sizes, where Check In grows, the actions wrap under it instead of breaking its words.
+ */
+const STATUS_BASIS = 120;
+
+/** The sheet's side padding (redesign spec 4). */
+const SIDE = spacing[4];
+
+const useStyles = makeUiStyles((ui) => ({
   sheet: {
     position: 'absolute',
     bottom: 0,
-    backgroundColor: theme.colors.plate,
-    borderTopLeftRadius: radii.sheetTop,
-    borderTopRightRadius: radii.sheetTop,
-    borderTopWidth: 1,
-    borderColor: theme.colors.borderSubtle,
+    backgroundColor: ui.colors.card,
+    borderTopLeftRadius: ui.radius.xl,
+    borderTopRightRadius: ui.radius.xl,
+    borderTopWidth: UI_BORDER_WIDTH,
+    borderColor: ui.colors.border,
+    boxShadow: ui.effects['ui-shadow-lg'],
   },
-  // The 48 px zone: the part that drags (the grabber over the one status line, or at full the
-  // title) and, at full, the collapse button beside it.
+  // The Map tab's peek: the grabber, 10 below it the 48 px row, and the foot under the row.
+  peek: { paddingBottom: mapChrome.sheet.peekFoot },
+  row: {
+    minHeight: mapChrome.sheet.actionRow,
+    marginTop: mapChrome.sheet.grabber.gap,
+    flexDirection: 'row',
+    // With large text the actions wrap under the status rather than squeeze its words.
+    flexWrap: 'wrap',
+    alignItems: 'center',
+    justifyContent: 'flex-end',
+    gap: spacing[2],
+    paddingHorizontal: SIDE,
+  },
+  status: {
+    minHeight: mapChrome.sheet.actionRow,
+    flexGrow: 1,
+    flexShrink: 1,
+    flexBasis: STATUS_BASIS,
+    justifyContent: 'center',
+  },
+  title: { ...uiText('title'), color: ui.colors.foreground },
+  // The club map editor's 48 px zone (the grabber over its status line), then its tool row.
   zone: { flexDirection: 'row', alignItems: 'flex-end' },
-  handle: {
+  zoneHandle: {
     flex: 1,
     minHeight: mapChrome.sheet.handleZone,
-    paddingHorizontal: spacing.md,
-    paddingBottom: spacing.xs,
-    gap: spacing.xs,
+    paddingHorizontal: SIDE,
+    paddingBottom: spacing[1],
+    gap: spacing[1],
   },
-  title: { ...textStyles.label, color: theme.colors.text },
-  collapse: {
-    width: sizes.minTapTarget,
-    height: sizes.minTapTarget,
-    marginRight: spacing.xs,
-    alignItems: 'center',
-    justifyContent: 'center',
-    borderRadius: radii.control,
-  },
-  pressed: { backgroundColor: theme.colors.raised },
-  actions: {
-    minHeight: mapChrome.sheet.actionRow,
+  tools: {
+    minHeight: mapChrome.sheet.editorToolRow,
     flexDirection: 'row',
     alignItems: 'stretch',
-    gap: spacing.sm,
-    paddingHorizontal: spacing.sm + spacing.xs,
+    gap: spacing[2],
+    paddingHorizontal: spacing[3],
   },
-  more: { gap: spacing.sm, padding: spacing.sm + spacing.xs },
+  more: { gap: spacing[2], padding: spacing[3] },
+  // The Map tab's sections: hairlines between them, 16 from the sides.
+  sections: { paddingHorizontal: SIDE, paddingBottom: spacing[4] },
 }));

@@ -4,14 +4,7 @@ import { render, screen } from '@testing-library/react-native';
 import type { ReactTestRendererJSON } from 'react-test-renderer';
 
 import { sizes } from '../../theme';
-import {
-  LayersIcon,
-  LocateIcon,
-  NorthIcon,
-  STAND_ICON_COMPONENTS,
-  StandTypeIcon,
-  WindArrowIcon,
-} from '../icons';
+import { NorthIcon, STAND_ICON_COMPONENTS, StandTypeIcon, WindArrowIcon } from '../icons';
 
 type Node = ReactTestRendererJSON;
 
@@ -45,17 +38,13 @@ describe('icons (Lucide)', () => {
   it('draws control icons in the theme text colour at the icon size, hidden from screen readers', async () => {
     await render(
       <>
-        <LayersIcon />
         <NorthIcon />
-        <LocateIcon />
         <StandTypeIcon type="ladder" />
       </>,
     );
     const icons = drawnIcons();
     expect(icons.map((n) => n.props.className)).toEqual([
-      'lucide lucide-layers lucide-layers-3',
       'lucide lucide-navigation-2',
-      'lucide lucide-locate-fixed',
       'lucide lucide-arrow-up-from-line',
     ]);
     for (const icon of icons) {
@@ -68,6 +57,11 @@ describe('icons (Lucide)', () => {
         importantForAccessibility: 'no-hide-descendants',
       });
     }
+  });
+
+  it("draws a stand marker's icon at the 16 px it asks for", async () => {
+    await render(<StandTypeIcon type="tree_stand" size={16} />);
+    expect(drawnIcons()[0]!.props.width).toBe(16);
   });
 
   it('turns the wind arrow toward where the wind blows, in the wind colour', async () => {

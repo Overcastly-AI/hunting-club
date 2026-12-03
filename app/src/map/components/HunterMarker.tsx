@@ -1,24 +1,26 @@
+import { mapChrome } from '@huntclub/design';
 import { describeFreshness, type Freshness } from '@huntclub/shared';
 import { Text, View } from 'react-native';
 
 import {
-  makeStyles,
+  makeUiStyles,
   maxFontScale,
   opacity,
-  radii,
-  sizes,
-  textStyles,
+  uiText,
   useTheme,
   type ThemeColorToken,
 } from '../../theme';
-import { hunterAccessibilityLabel, hunterPlateDetail, placeLabel } from '../labels';
+import { hunterAccessibilityLabel } from '../labels';
 import type { HunterOnMap } from '../types';
-import { MarkerHitArea, MarkerPlate } from './MarkerPlate';
+import { MapLabel } from './MapLabel';
+import { MarkerHitArea, labelFromBox } from './MarkerHitArea';
+
+const { hunter: HUNTER } = mapChrome.markers;
 
 type Props = {
   hunter: HunterOnMap;
   now: number;
-  /** Just the ring and initials, no plate (the chat's strip of map). */
+  /** Just the ring and initials, no label (the chat's strip of map; a hunter under the sheet). */
   compact?: boolean;
 };
 
@@ -37,51 +39,68 @@ export const FRESHNESS_RING: Record<
 };
 
 /**
- * Another hunter: initials in a 42 px circle with the freshness ring, in a box padded to
- * 48 px, and a plate with where they are and how long ago their radio was heard.
+ * A hunter's initials (13/600) in a 32 px circle on `--card`, ringed 2 px by their freshness
+ * (redesign spec 3, HunterMarker): on the map, and as the avatar of their row in the sheet.
+ */
+export function HunterRing({ hunter, now }: Pick<Props, 'hunter' | 'now'>) {
+  const styles = useStyles();
+  const theme = useTheme();
+  const ring = FRESHNESS_RING[describeFreshness(hunter.heardAt, now).freshness];
+  return (
+    <View
+      testID="freshness-ring"
+      style={[
+        styles.circle,
+        styles[ring.borderStyle],
+        { borderColor: theme.colors[ring.color], opacity: ring.opacity },
+      ]}
+    >
+      <Text maxFontSizeMultiplier={maxFontScale} style={styles.initials}>
+        {hunter.initials}
+      </Text>
+    </View>
+  );
+}
+
+/**
+ * Another hunter on the map: the ring in a box padded to 48 px, and beside it, with no box, their
+ * name over how long ago their radio was heard. Only the circle fades: the label keeps full
+ * contrast, and its age says how old.
  */
 export function HunterMarker({ hunter, now, compact }: Props) {
   const styles = useStyles();
-  const theme = useTheme();
-  const view = describeFreshness(hunter.heardAt, now);
-  const ring = FRESHNESS_RING[view.freshness];
   return (
     <View accessible accessibilityLabel={hunterAccessibilityLabel(hunter, now)} style={styles.row}>
       <MarkerHitArea testID="hunter-hit-area">
-        {/* Only the circle fades: the plate keeps full contrast, and its age says how old. */}
-        <View
-          testID="freshness-ring"
-          style={[
-            styles.circle,
-            styles[ring.borderStyle],
-            { borderColor: theme.colors[ring.color], opacity: ring.opacity },
-          ]}
-        >
-          <Text maxFontSizeMultiplier={maxFontScale} style={styles.initials}>
-            {hunter.initials}
-          </Text>
-        </View>
+        <HunterRing hunter={hunter} now={now} />
       </MarkerHitArea>
       {compact ? null : (
-        <MarkerPlate title={placeLabel(hunter.place)} detail={hunterPlateDetail(hunter, now)} />
+        <MapLabel
+          testID="hunter-label"
+          text={hunter.displayName}
+          detail={describeFreshness(hunter.heardAt, now).short}
+          style={styles.label}
+        />
       )}
     </View>
   );
 }
 
-const useStyles = makeStyles((theme) => ({
+const useStyles = makeUiStyles((ui) => ({
   row: { flexDirection: 'row', alignItems: 'center' },
   // A minimum, not a fixed size: at the largest text sizes the initials grow and the circle with them.
   circle: {
-    minWidth: sizes.hunterMarker,
-    minHeight: sizes.hunterMarker,
-    borderRadius: radii.full,
-    borderWidth: sizes.freshnessRing,
-    backgroundColor: theme.colors.plate,
+    minWidth: HUNTER.size,
+    minHeight: HUNTER.size,
+    borderRadius: ui.radius.full,
+    borderWidth: HUNTER.ring,
+    backgroundColor: ui.colors.card,
     alignItems: 'center',
     justifyContent: 'center',
+    boxShadow: ui.effects['ui-shadow-lg'],
   },
   solid: { borderStyle: 'solid' },
   dashed: { borderStyle: 'dashed' },
-  initials: { ...textStyles.markerName, color: theme.colors.text },
+  initials: { ...uiText('initials'), color: ui.colors.foreground },
+  label: { marginLeft: labelFromBox(HUNTER.size) },
 }));

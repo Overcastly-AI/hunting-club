@@ -112,7 +112,7 @@ const tapMap = (at: LonLat) =>
 /** Where the cross is on the ground with the sheet at `detent` (the editor's own rule). */
 const crossGround = (detent: SheetDetent) =>
   groundPoint(
-    openMapCross(SIZE, sheetLayout(SIZE, detent, 'app', false), { top: 0, left: 0 }),
+    openMapCross(SIZE, sheetLayout(SIZE, detent, 'editor', false), { top: 0, left: 0 }),
     VIEW,
     SIZE,
   );
@@ -428,12 +428,12 @@ describe('areas', () => {
 describe('the open map (openMapInsets, as on the web)', () => {
   it('on a phone on its side puts the cross beside the side sheet, under the pill', () => {
     const map = { width: 734, height: 300 };
-    const side = sheetLayout(map, 'peek', 'app', true);
+    const side = sheetLayout(map, 'peek', 'editor', true);
     const { x, y } = openMapCross(map, side, { top: 0, left: 0 });
     expect(x).toBeGreaterThan(side.rect.width);
     expect(y).toBeGreaterThan(mapChrome.inset + mapChrome.pill.height);
     // Upright, above the sheet at its peek and its footer row.
-    const upright = sheetLayout(SIZE, 'peek', 'app', false);
+    const upright = sheetLayout(SIZE, 'peek', 'editor', false);
     expect(openMapCross(SIZE, upright, { top: 0, left: 0 }).y).toBeLessThan(upright.rect.y);
   });
 });

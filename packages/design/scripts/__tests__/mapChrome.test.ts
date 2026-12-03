@@ -157,13 +157,14 @@ describe('mapChrome spec', () => {
     expect(css).toMatch(/prefers-reduced-motion[^}]*--map-chrome-fade: 0ms/);
   });
 
-  it('draws stand labels as 13px semibold text on a 2px themed halo, 6px from a 32px marker', () => {
+  it('draws stand labels as 13px semibold text on a 2px themed halo, 6px from a 28px marker', () => {
     const { marker, gap, text, maxHeight } = mapChrome.labels;
     expect(text.size).toBe(fontSize.mapLabelMin);
     expect(text.size).toBeGreaterThanOrEqual(13);
     expect(text.weight).toBe(fontWeight.semiBold);
     expect(text.halo).toBe(2);
-    expect([marker, gap]).toEqual([32, 6]);
+    expect([marker, gap]).toEqual([mapChrome.markers.stand.size, 6]);
+    expect(marker).toBe(28);
     expect(marker).toBeLessThan(sizes.minTapTarget);
     expect(text.size + 2 * text.halo).toBeLessThanOrEqual(maxHeight);
     const vars = mapChromeVariables();
@@ -518,12 +519,17 @@ describe('the sheet', () => {
     expect(sheetDetentHeights(50).half).toBe(mapChrome.sheet.detents.peek);
   });
 
-  it("has one peek per surface: the app's holds the grabber zone and the action row", () => {
-    const { peekBySurface, handleZone, actionRow, detents } = mapChrome.sheet;
+  it("has one peek per surface: the app's is the grabber band over its one 48 px row (88)", () => {
+    const { peekBySurface, handleZone, grabber, actionRow, editorToolRow, detents } =
+      mapChrome.sheet;
     expect(detents.peek).toBe(sheetPeek('web'));
     expect(sheetPeek('web')).toBe(peekBySurface.web.tall);
-    expect(sheetPeek('app')).toBe(handleZone + actionRow);
-    expect(actionRow).toBeGreaterThanOrEqual(sizes.minTapTarget);
+    // Redesign spec 6.8: grabber 6 from the top, 10 to the row, the 48 row, 20 under it.
+    expect(sheetPeek('app')).toBe(88);
+    expect(grabber.top + sizes.grabberHeight + grabber.gap + actionRow).toBeLessThan(88);
+    expect(actionRow).toBe(sizes.minTapTarget);
+    // The club map editor keeps its grabber zone over its tool row.
+    expect(sheetPeek('editor')).toBe(handleZone + editorToolRow);
     expect(sheetDetentHeights(700, 'app')).toEqual({
       peek: sheetPeek('app'),
       half: 350,
@@ -531,17 +537,17 @@ describe('the sheet', () => {
     });
   });
 
-  it('on a short window: the web takes a shorter peek, the app its status over the action row', () => {
-    const { handleZone, actionRow, side } = mapChrome.sheet;
+  it('on a short window: the web takes a shorter peek, the app the same one row', () => {
+    const { handleZone, side } = mapChrome.sheet;
     // The web: just the grabber zone with its one line.
     expect(sheetPeek('web', true)).toBe(handleZone);
     expect(sheetPeek('web', true)).toBeLessThan(sheetPeek('web'));
-    // The app: the status line over Check In and Ask for a Hand, as upright. Beside them in one
-    // 360 px row, Check In's word wrapped letter by letter ("Ch / eck / In").
-    expect(sheetPeek('app', true)).toBe(handleZone + actionRow);
+    // The app: the same 88 px peek, its row in the 360 px side sheet.
+    expect(sheetPeek('app', true)).toBe(sheetPeek('app'));
+    expect(sheetPeek('editor', true)).toBe(sheetPeek('editor'));
     // Still under a tenth of an iPhone 15 on its side's map (851 by 345 above a 48 px tab bar).
     expect((side.width * sheetPeek('app', true)) / (851 * 345)).toBeLessThan(0.15);
-    for (const surface of ['web', 'app'] as const) {
+    for (const surface of ['web', 'app', 'editor'] as const) {
       expect(sheetPeek(surface, true)).toBeGreaterThanOrEqual(sizes.minTapTarget);
       // Half is three quarters of the map, full the whole of it, beside the open map.
       expect(sheetDetentHeights(289, surface, true)).toEqual({
@@ -621,7 +627,7 @@ describe('the sheet on a short window: a side sheet', () => {
     expect(coveredFraction({ x: 0, y: 0, ...map }, [peek.rect])).toBeLessThan(0.1);
     // The full-width peek it replaces took a fifth.
     expect(48 / map.height).toBeGreaterThan(0.2);
-    // The app's peek (the status over Check In and Ask for a Hand) too.
+    // The app's peek (the status beside Ask for a Hand and Check In) too.
     const app = sheetLayout({ width: 734, height: 314 }, 'peek', 'app', true);
     expect(app.rect.width).toBe(side.width);
     expect(app.rect.height).toBe(sheetPeek('app', true));

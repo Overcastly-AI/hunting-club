@@ -205,7 +205,7 @@ export function ClubMapEditor({
     width: Math.max(0, size.width - insets.left - insets.right),
     height: Math.max(0, size.height - mapTop - insets.bottom),
   };
-  const sheet = sheetLayout(sheetMap, detent, 'app', short);
+  const sheet = sheetLayout(sheetMap, detent, 'editor', short);
   // The open map (openMapInsets, the web's rule): under the pill (the map's width here), clear
   // of the sheet, in the safe area; the editor fits the property into it, the cross at its middle.
   const open = (pad: number, at: SheetLayout = sheet) =>
@@ -230,7 +230,7 @@ export function ClubMapEditor({
     if (next) setMessage(null);
     setDetent('peek');
     // The editor opens at its peek, so the area fits the open map above (or beside) the peek.
-    const peek = sheetLayout(sheetMap, 'peek', 'app', short);
+    const peek = sheetLayout(sheetMap, 'peek', 'editor', short);
     if (fit)
       setFit({ bounds: polygonBounds(fit.boundary), padding: onScreen(open(EDIT_PADDING, peek)) });
   };
@@ -517,6 +517,7 @@ export function ClubMapEditor({
 
       <DetentSheet
         testID="edit-sheet"
+        surface="editor"
         mapTop={mapTop}
         mapHeight={sheetMap.height}
         mapLeft={insets.left}
