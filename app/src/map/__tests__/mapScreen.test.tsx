@@ -725,7 +725,7 @@ describe('stand labels', () => {
     expect(labelled()).toHaveLength(0);
   });
 
-  it('draw no box: 13 px semibold theme text on a 2 px plate halo, beside a 28 px marker, in a 48 px target', async () => {
+  it('draw no box: 13 px semibold theme text on a 3 px plate halo, beside a 28 px marker, in a 48 px target', async () => {
     await showMap({ stands: [openStandFixture] });
     await fireEvent(map(), 'regionDidChange', region({ zoom: 16, center: [-77.8501, 40.8] }));
     const { text, marker, halo } = { ...mapChrome.labels, halo: mapChrome.labels.text.halo };

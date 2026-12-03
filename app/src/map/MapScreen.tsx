@@ -33,7 +33,7 @@ import { HarvestSheet } from '../harvest/HarvestSheet';
 import { CheckOutSheet } from '../checkin/CheckOutSheet';
 import { AskForHandSheet } from '../safety/components/AskForHandSheet';
 import { useIncomingAlerts } from '../safety/hooks';
-import { makeStyles, spacing } from '../theme';
+import { makeStyles, mapTextScale, spacing } from '../theme';
 import { clockReadout, conditionsReadout, nextTimeReadout, polygonBounds } from '@huntclub/shared';
 
 import { useClubEntitlement } from '../club/entitlement';
@@ -83,7 +83,7 @@ const FOOTER_ABOVE_PEEK = spacing.xs;
 
 type Panel = 'layers' | 'download' | 'checkOut' | 'askForHand' | 'harvest' | null;
 /** The panels the dev-only screenshot mode can open. */
-export type RequestedPanel = Extract<Panel, 'layers' | 'askForHand'>;
+export type RequestedPanel = Extract<Panel, 'layers' | 'askForHand' | 'harvest'>;
 
 export type MapScreenProps = {
   /** Hunters, open stands and mesh status; defaults to the app store the radio will feed. */
@@ -93,7 +93,7 @@ export type MapScreenProps = {
    * above the sheet (as Fit property does), or on the continental US with no property.
    */
   initialView?: { center: [number, number]; zoom: number };
-  /** Opens a panel (Layers, Ask for a Hand) or closes any, when it changes (the dev-only screenshot mode). */
+  /** Opens a panel (Layers, Ask for a Hand, Log a harvest) or closes any, when it changes (the dev-only screenshot mode). */
   panel?: RequestedPanel | null;
   /** Moves the sheet to a detent when it changes (the dev-only screenshot mode). */
   detent?: SheetDetent;
@@ -220,6 +220,7 @@ export function MapScreen({
         covered,
         layers.hunters ? data.hunters : [],
         now,
+        mapTextScale(window.fontScale),
       ),
     // `covered` is new each render; its key says when it moved.
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -235,6 +236,7 @@ export function MapScreen({
       selectedStand,
       coveredKey,
       now,
+      window.fontScale,
     ],
   );
 

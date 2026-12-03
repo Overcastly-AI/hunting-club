@@ -1,7 +1,12 @@
 import type { ViewStateChangeEvent } from '@maplibre/maplibre-react-native';
 import { useCallback, useMemo, useState } from 'react';
-import type { LayoutChangeEvent, NativeSyntheticEvent } from 'react-native';
+import {
+  useWindowDimensions,
+  type LayoutChangeEvent,
+  type NativeSyntheticEvent,
+} from 'react-native';
 
+import { mapTextScale } from '../theme';
 import { cameraViewOf, type CameraView } from './geo';
 import { mapLabels, type LabelSide } from './mapLabels';
 import type { MapData } from './types';
@@ -25,6 +30,7 @@ export function usePlacedLabels(
 } {
   const [size, setSize] = useState<{ width: number; height: number } | null>(null);
   const [view, setView] = useState<CameraView | null>(null);
+  const textScale = mapTextScale(useWindowDimensions().fontScale);
   const onLayout = useCallback((event: LayoutChangeEvent) => {
     const { width, height } = event.nativeEvent.layout;
     setSize({ width, height });
@@ -34,8 +40,10 @@ export function usePlacedLabels(
   }, []);
   const labels = useMemo(
     () =>
-      size && view ? mapLabels(data.openStands, [], view, size, null, [], data.hunters, now) : null,
-    [data.openStands, data.hunters, view, size, now],
+      size && view
+        ? mapLabels(data.openStands, [], view, size, null, [], data.hunters, now, textScale)
+        : null,
+    [data.openStands, data.hunters, view, size, now, textScale],
   );
   return {
     stands: labels?.stands ?? NONE,

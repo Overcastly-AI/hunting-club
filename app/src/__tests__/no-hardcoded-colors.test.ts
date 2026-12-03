@@ -28,7 +28,6 @@ describe('theme usage', () => {
       'map/components/HaloText.tsx',
       'map/components/ScaleBar.tsx',
       'map/components/YouMarker.tsx',
-      'safety/components/HelpMarker.tsx',
     ];
     const importers = sourceFiles(SRC, /\.tsx?$/, ALLOWED_DIRS)
       .filter((file) =>

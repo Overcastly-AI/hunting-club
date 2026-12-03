@@ -7,12 +7,8 @@ export const sizes = {
   /** Primary buttons: 62–66 px tall. */
   primaryButtonMinHeight: 62,
   primaryButtonMaxHeight: 66,
-  /** Width of the dark outline behind all map text. */
+  /** Width of the halo behind all map text (redesign spec 2: 3 px; `mapChrome.labels.text.halo`). */
   mapHaloWidth: 3,
-  /** Hunter marker circle (initials inside). */
-  hunterMarker: 42,
-  /** Freshness ring around a hunter marker. */
-  freshnessRing: 3,
   /** Club stand marker (rounded square). */
   standMarker: 38,
   /** Your orange dot. */

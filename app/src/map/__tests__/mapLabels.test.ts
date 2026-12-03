@@ -3,6 +3,7 @@
 import { LABEL_HEIGHT, mapChrome, rectsOverlap, standLabelCandidate } from '@huntclub/design';
 
 import { NOW, hunterFixture, openStandFixture } from '../../test-utils/mapFixtures';
+import { mapTextScale, maxFontScale } from '../../theme';
 import { screenPoint, type CameraView } from '../geo';
 import { mapLabels, type LabelledArea } from '../mapLabels';
 
@@ -89,5 +90,25 @@ describe('mapLabels', () => {
     // A hunter under the sheet keeps the ring only.
     const sheet = [{ x: 0, y: 0, width: SIZE.width, height: SIZE.height }];
     expect(mapLabels([], [], view(deep), SIZE, null, sheet, [dale], NOW).hunters.size).toBe(0);
+  });
+
+  it('keeps room for names that wrap at 200% text (mapTextScale)', () => {
+    expect([0.85, 1, 1.5, 2, 3.1].map(mapTextScale)).toEqual([
+      1,
+      1,
+      1.5,
+      maxFontScale,
+      maxFontScale,
+    ]);
+    // Big Oak Ladder about 40 px below Ridge Stand: at 100% each name is one line, clear of the
+    // other's 48 px target; at 200% each wraps to two lines and would reach the other's target.
+    const zoom = 19;
+    const oak = { ...openStandFixture, id: 'oak', name: 'Big Oak Ladder', position: CENTRE };
+    const ridge = { ...stand, position: { ...CENTRE, lat: CENTRE.lat + 0.0000407 } };
+    const gap = screenPoint(oak.position, view(zoom), SIZE).y;
+    expect(gap - screenPoint(ridge.position, view(zoom), SIZE).y).toBeCloseTo(40, 0);
+    expect(mapLabels([ridge, oak], [], view(zoom), SIZE, null).stands.size).toBe(2);
+    const big = mapLabels([ridge, oak], [], view(zoom), SIZE, null, [], [], 0, mapTextScale(2));
+    expect(big.stands.size).toBe(0);
   });
 });

@@ -45,7 +45,9 @@ export type LabelledArea = Pick<PlanArea, 'id' | 'name' | 'boundary'>;
  * overlap at this view, which share a picker (`standGroups`). With `covered` (what the sheet and
  * its footer line take of the map, `sheetCovers`), every name gives way to the sheet: none sits
  * under it. With `hunters` (heard as of `now`), their names go first and every stand's and
- * area's name gives way to them: no two names are drawn over each other.
+ * area's name gives way to them: no two names are drawn over each other. `textScale` is the
+ * system text size the map's text follows (`mapTextScale`): at large text a name wraps, and its
+ * box is as tall as its lines.
  */
 export function mapLabels(
   stands: readonly OpenStandOnMap[],
@@ -56,6 +58,7 @@ export function mapLabels(
   covered: readonly Rect[] = [],
   hunters: readonly Pick<HunterOnMap, 'id' | 'position' | 'displayName' | 'heardAt'>[] = [],
   now = 0,
+  textScale = 1,
 ): MapLabels {
   const at = (p: { lat: number; lon: number }) => screenPoint(p, view, size);
   const areaPoints = areas.flatMap((area) => {
@@ -77,6 +80,7 @@ export function mapLabels(
       detail: describeFreshness(h.heardAt, now).short,
       ...at(h.position),
     })),
+    textScale,
   );
   const sides = new Map<string, LabelSide>(
     [...placed.stands].map(([id, layout]) => [id, layout.side]),

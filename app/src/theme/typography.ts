@@ -64,6 +64,13 @@ export const textStyles = Object.fromEntries(
  */
 export const maxFontScale = 2;
 
+/**
+ * How many times its size map text is drawn at the system text size `fontScale`: followed up to
+ * `maxFontScale`, never below 1 (placement keeps room for the 13 px minimum). The shared label
+ * placement (`placeMapLabels`) sizes each label's box to the lines it wraps to at this scale.
+ */
+export const mapTextScale = (fontScale: number) => Math.min(maxFontScale, Math.max(1, fontScale));
+
 /** Dark outline behind all text drawn on the map (map-halo token, 3 px). */
 export const mapTextHalo = {
   textShadowColor: colors.mapHalo,
