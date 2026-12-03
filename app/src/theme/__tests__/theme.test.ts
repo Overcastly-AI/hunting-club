@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
+import { UI_FONT_FACES } from '@huntclub/design';
 import type { TextStyle } from 'react-native';
 
 import { readFontFile } from '../../test-utils/fontFile';
@@ -11,10 +12,12 @@ import {
   fontAxisLimits,
   fontFamily,
   fontSize,
+  fontSources,
   fontWeight,
   radii,
   sizes,
   theme,
+  uiThemes,
 } from '..';
 
 describe('color tokens', () => {
@@ -141,6 +144,29 @@ describe('bundled font file', () => {
   it('ships with its OFL license', () => {
     const license = readFileSync(join(__dirname, '../../../assets/fonts/Archivo-OFL.txt'), 'utf8');
     expect(license).toContain('SIL Open Font License, Version 1.1');
+  });
+});
+
+describe('the static Archivo cuts the shadcn port draws with (UI_FONT_FACES)', () => {
+  it.each(Object.entries(UI_FONT_FACES))(
+    '%s is %s: a static cut at that weight',
+    (weight, face) => {
+      const path = join(__dirname, '../../../assets/fonts', `${face}.ttf`);
+      const font = readFontFile(path);
+      expect(font.axes).toEqual([]);
+      expect(font.weightClass).toBe(Number(weight));
+      expect(fontSources[face as keyof typeof fontSources]).toBeDefined();
+    },
+  );
+
+  it('fits in every line height of the type scale, so glyphs are never clipped', () => {
+    const font = readFontFile(
+      join(__dirname, '../../../assets/fonts', `${UI_FONT_FACES[400]}.ttf`),
+    );
+    const tooTight = Object.entries(uiThemes.dark.text)
+      .filter(([, style]) => style.lineHeight < Math.ceil(font.lineHeightEm * style.size))
+      .map(([name]) => name);
+    expect(tooTight).toEqual([]);
   });
 });
 

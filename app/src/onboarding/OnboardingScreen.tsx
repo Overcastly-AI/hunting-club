@@ -1,6 +1,5 @@
 import { useState } from 'react';
 
-import { Button } from '../components/Button';
 import { Screen } from '../components/Screen';
 import type { MyProfile } from '../db/appState';
 import type { DownloadRequest } from '../map/offline';
@@ -11,6 +10,7 @@ import { onboardingCopy } from './copy';
 import { MapDownloadStep } from './MapDownloadStep';
 import { NameStep } from './NameStep';
 import { PermissionsStep } from './PermissionsStep';
+import { Button } from '../ui';
 
 /**
  * Onboarding steps in order (spec: Screens → 5. Onboarding).
@@ -75,7 +75,7 @@ export function OnboardingScreen({
   }
   return (
     <Screen title={onboardingCopy.welcome.title} description={onboardingCopy.welcome.body}>
-      <Button variant="primary" size="lg" label={onboardingCopy.welcome.start} onPress={next} />
+      <Button variant="default" size="lg" label={onboardingCopy.welcome.start} onPress={next} />
     </Screen>
   );
 }

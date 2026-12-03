@@ -2,7 +2,7 @@ import type { ReactNode } from 'react';
 import { ScrollView, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
-import { makeStyles, spacing, textStyles } from '../theme';
+import { makeUiStyles, spacing, uiText } from '../theme';
 
 type Props = {
   title: string;
@@ -12,7 +12,10 @@ type Props = {
   children?: ReactNode;
 };
 
-/** Standard screen frame: safe area, page title (title-1), optional description (body-lg). */
+/**
+ * Standard screen frame: safe area on the page fill (`--background`, so Cards stand off it),
+ * page title (20/28/600) and an optional muted description, 16 from the sides.
+ */
 export function Screen({ title, description, scroll = true, children }: Props) {
   const styles = useStyles();
   const header = (
@@ -40,24 +43,24 @@ export function Screen({ title, description, scroll = true, children }: Props) {
   );
 }
 
-const useStyles = makeStyles((theme) => ({
+const useStyles = makeUiStyles((ui) => ({
   safeArea: {
     flex: 1,
-    backgroundColor: theme.colors.plate,
+    backgroundColor: ui.colors.background,
   },
   content: {
-    padding: spacing.lg,
-    gap: spacing.md,
+    padding: spacing[4],
+    gap: spacing[4],
   },
   fill: {
     flex: 1,
   },
   title: {
-    ...textStyles.title1,
-    color: theme.colors.text,
+    ...uiText('pageTitle'),
+    color: ui.colors.foreground,
   },
   description: {
-    ...textStyles.bodyLarge,
-    color: theme.colors.textSecondary,
+    ...uiText('body'),
+    color: ui.colors['muted-foreground'],
   },
 }));

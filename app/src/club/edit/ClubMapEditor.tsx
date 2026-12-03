@@ -75,9 +75,6 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { Banner } from '../../components/Banner';
-import { Button } from '../../components/Button';
-import { Field } from '../../components/Field';
 import { OptionButtons } from '../../components/OptionButtons';
 import { baseOf, basemapStyle, CONTINENTAL_US_VIEW, DEFAULT_BASEMAP } from '../../map/basemaps';
 import { AreaNames, AreasLayer } from '../../map/components/AreasLayer';
@@ -95,6 +92,7 @@ import { editCopy } from './copy';
 import { Cross } from './Cross';
 import { CornerHandles, DrawnShape, StandHandle, StandMarker } from './EditLayers';
 import type { MapFrame } from './useMapDrag';
+import { Alert, Button, TextField } from '../../ui';
 
 /**
  * What the admin is changing: the property line, one stand or one area (new or saved). An area
@@ -337,7 +335,7 @@ export function ClubMapEditor({
     return (
       <View style={[styles.root, styles.refused, { paddingTop: insets.top + spacing.lg }]}>
         <Text style={styles.body}>{editCopy.adminsOnly}</Text>
-        <Button label={editCopy.close} onPress={onClose} />
+        <Button variant="outline" label={editCopy.close} onPress={onClose} />
       </View>
     );
   }
@@ -577,6 +575,7 @@ function restPanel(props: {
     status: props.message ?? editCopy.restHow,
     actions: (
       <Button
+        variant="outline"
         icon={Plus}
         label={EDIT_MENU.open.label}
         spoken={EDIT_MENU.open.name}
@@ -586,9 +585,9 @@ function restPanel(props: {
     body: (
       <>
         {props.message ? (
-          <Banner tone="success" live>
+          <Alert variant="success" live>
             {props.message}
-          </Banner>
+          </Alert>
         ) : null}
         <Menu>
           <MenuRow icon={Plus} label={EDIT_MENU.addStand} onPress={props.onAddStand} />
@@ -712,7 +711,7 @@ function standPanel(props: {
     body: (
       <>
         <HowText>{placed ? editCopy.standHow.placed : editCopy.standHow.unplaced}</HowText>
-        <Field
+        <TextField
           label={editCopy.standName}
           value={draft.name}
           maxLength={PLACE_NAME_MAX}
@@ -750,7 +749,7 @@ function AreaFields(props: {
   const deleteLabel = DELETE_CONFIRM.action(noun);
   return (
     <>
-      <Field
+      <TextField
         label={AREA_NAME_LABEL}
         value={props.name}
         maxLength={PLACE_NAME_MAX}
@@ -763,13 +762,14 @@ function AreaFields(props: {
             <ProblemText text={DELETE_CONFIRM.question(noun, props.name)} />
             <View style={styles.confirmActions}>
               <Button
-                variant="danger"
+                variant="destructive"
                 icon={Trash2}
                 label={deleteLabel}
                 onPress={props.onDelete}
                 {...(props.busy ? { disabled: true } : {})}
               />
               <Button
+                variant="outline"
                 label={DELETE_CONFIRM.keep}
                 onPress={() => props.onConfirming?.(false)}
                 {...(props.busy ? { disabled: true } : {})}
@@ -778,8 +778,9 @@ function AreaFields(props: {
           </View>
         ) : (
           <View style={styles.confirmActions}>
+            {/* Filled destructive is for the confirm step only (redesign spec 1.2). */}
             <Button
-              variant="danger"
+              variant="outline"
               icon={Trash2}
               label={deleteLabel}
               onPress={() => props.onConfirming?.(true)}
@@ -811,7 +812,7 @@ function MenuRow(props: {
 }) {
   return (
     <Button
-      variant="tertiary"
+      variant="ghost"
       icon={props.icon}
       label={props.label}
       {...(props.spoken ? { spoken: props.spoken } : {})}
@@ -846,7 +847,8 @@ function Tool(props: {
 }) {
   return (
     <Button
-      iconOnly={!props.words}
+      variant="outline"
+      size={props.words ? 'default' : 'icon'}
       icon={props.icon}
       label={props.label}
       onPress={props.onPress}
@@ -933,7 +935,8 @@ const useStyles = makeStyles((theme) => ({
     flexDirection: 'row',
     flexWrap: 'wrap',
     alignItems: 'center',
-    gap: spacing.xs,
+    // 40 px buttons 8 apart: their 48 hit areas touch but never overlap.
+    gap: spacing.sm,
     paddingBottom: spacing.xs,
   },
   how: { ...textStyles.body, color: theme.colors.text, flexShrink: 1, flexGrow: 1 },

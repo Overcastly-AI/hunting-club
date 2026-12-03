@@ -17,7 +17,7 @@ import { fontSources } from './fonts';
 import { makeStyles } from './makeStyles';
 import { ThemeProvider, resolveThemeName, useTheme, useThemePreference } from './ThemeProvider';
 import { archivo, mapTextHalo, maxFontScale, tabularNums, textStyles } from './typography';
-import { uiThemes, useUiTheme, type UiTheme } from './ui';
+import { makeUiStyles, uiText, uiThemes, useUiTheme, type UiTheme } from './ui';
 
 export {
   archivo,
@@ -31,6 +31,7 @@ export {
   fontWeight,
   fontWidth,
   makeStyles,
+  makeUiStyles,
   mapTextHalo,
   maxFontScale,
   opacity,
@@ -43,6 +44,7 @@ export {
   ThemeProvider,
   useTheme,
   useThemePreference,
+  uiText,
   uiThemes,
   useUiTheme,
 };
@@ -56,16 +58,11 @@ export type {
   ThemePreference,
 } from '@huntclub/design';
 export {
-  BUTTON_HEIGHT,
-  BUTTON_PADDING,
   ICON_SIZE,
-  STATUS_TONE_COLORS,
-  STATUS_TONES,
   THEME_LABEL,
   THEME_PREFERENCE_LABELS,
   THEME_PREFERENCES,
 } from '@huntclub/design';
-export type { ButtonSize, StatusTone } from '@huntclub/design';
 
 /**
  * Static tokens. `colors` and `boundary` here are the map's own colours (markers,

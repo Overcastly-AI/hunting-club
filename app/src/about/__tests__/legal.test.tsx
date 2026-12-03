@@ -7,9 +7,9 @@ import {
 } from '@huntclub/shared';
 import { fireEvent, render, screen } from '@testing-library/react-native';
 import { router, useLocalSearchParams } from 'expo-router';
-import { StyleSheet } from 'react-native';
 
 import LegalRoute from '../../app/legal/[doc]';
+import { hitHeight } from '../../test-utils/a11yAudit';
 import { sizes } from '../../theme';
 import { AboutSection } from '../AboutSection';
 import { LegalScreen } from '../LegalScreen';
@@ -27,17 +27,12 @@ jest.mock('expo-router', () => ({
 beforeEach(() => jest.clearAllMocks());
 
 describe('Settings → About', () => {
-  it('opens Privacy and Terms with buttons of at least 48 px', async () => {
+  it('opens Privacy and Terms with buttons whose hit area is at least 48 px', async () => {
     await render(<AboutSection />);
     expect(screen.getByRole('header', { name: 'About' })).toBeTruthy();
     for (const [id, doc] of Object.entries(LEGAL_DOCS)) {
       const button = screen.getByRole('button', { name: doc.title });
-      const style = StyleSheet.flatten(
-        typeof button.props.style === 'function'
-          ? button.props.style({ pressed: false })
-          : button.props.style,
-      );
-      expect(style.minHeight).toBeGreaterThanOrEqual(sizes.minTapTarget);
+      expect(hitHeight(button)).toBeGreaterThanOrEqual(sizes.minTapTarget);
       await fireEvent.press(button);
       expect(router.push).toHaveBeenLastCalledWith(legalRoute(id as keyof typeof LEGAL_DOCS));
     }

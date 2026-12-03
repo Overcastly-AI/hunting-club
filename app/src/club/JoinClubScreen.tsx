@@ -4,13 +4,12 @@ import { router } from 'expo-router';
 import { LogIn, UserPlus } from 'lucide-react-native';
 import { useState } from 'react';
 
-import { Banner } from '../components/Banner';
-import { Button } from '../components/Button';
 import { Screen } from '../components/Screen';
 import { ProfileFields, useProfileDraft } from '../profile/ProfileFields';
 import { useClub } from './ClubProvider';
 import { clubCopy } from './copy';
 import { SIGN_IN_ROUTE } from './routes';
+import { Alert, Button } from '../ui';
 
 const copy = clubCopy.join;
 
@@ -35,11 +34,11 @@ export function JoinClubScreen({ url, onDone }: { url: string | null; onDone: ()
     return (
       <Screen title={copy.title}>
         {kind === 'party' ? (
-          <Banner tone="info">{copy.notClub}</Banner>
+          <Alert variant="info">{copy.notClub}</Alert>
         ) : (
-          <Banner tone="warning">{copy.badLink}</Banner>
+          <Alert variant="warning">{copy.badLink}</Alert>
         )}
-        <Button variant="primary" label={copy.done} onPress={onDone} />
+        <Button variant="default" label={copy.done} onPress={onDone} />
       </Screen>
     );
   }
@@ -49,17 +48,17 @@ export function JoinClubScreen({ url, onDone }: { url: string | null; onDone: ()
     const canSignIn = !signedIn && cloudAvailable;
     return (
       <Screen title={copy.title}>
-        <Banner tone="success">{copy.joined}</Banner>
+        <Alert variant="success">{copy.joined}</Alert>
         {canSignIn ? (
           <Button
-            variant="primary"
+            variant="default"
             size="lg"
             icon={LogIn}
             label={copy.signInToFinish}
             onPress={() => router.replace(SIGN_IN_ROUTE)}
           />
         ) : null}
-        <Button variant={canSignIn ? 'secondary' : 'primary'} label={copy.done} onPress={onDone} />
+        <Button variant={canSignIn ? 'outline' : 'default'} label={copy.done} onPress={onDone} />
       </Screen>
     );
   }
@@ -88,7 +87,7 @@ function JoinForm({
     <Screen title={copy.title} description={copy.intro}>
       <ProfileFields draft={draft} />
       <Button
-        variant="primary"
+        variant="default"
         size="lg"
         icon={UserPlus}
         label={copy.join}

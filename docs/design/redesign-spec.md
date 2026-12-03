@@ -216,7 +216,7 @@ laptops) gets the touch column at every width.
 ## 5. Component inventory
 
 All names, variants and sizes are shadcn's and identical on web and app (`packages/ui` for web
-and site; `app/src/components/ui` for the hand-port).
+and site; `app/src/ui` for the hand-port).
 
 | Component | Variants | Sizes | Notes |
 |---|---|---|---|

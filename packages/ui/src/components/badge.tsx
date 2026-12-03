@@ -8,7 +8,7 @@ import { cn } from '../lib/utils';
  * status is never colour alone. `count` is the 20 tall tabular count.
  */
 export const badgeVariants = cva(
-  'inline-flex w-fit shrink-0 items-center justify-center gap-1 whitespace-nowrap rounded-md border border-transparent text-badge [&>svg]:pointer-events-none [&>svg]:size-3.5',
+  'inline-flex w-fit shrink-0 items-center justify-center gap-1 whitespace-nowrap rounded-md border border-transparent text-badge [&>svg]:pointer-events-none [&>svg]:size-badge-icon',
   {
     variants: {
       variant: {

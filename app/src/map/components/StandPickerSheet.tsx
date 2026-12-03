@@ -1,9 +1,9 @@
-import { STAND_PICKER } from '@huntclub/design';
+import { STAND_PICKER, UI_BORDER_WIDTH } from '@huntclub/design';
 import { Pressable, Text } from 'react-native';
 
-import { Sheet } from '../../components/Sheet';
 import { StandSquare } from '../../components/StandSquare';
-import { makeStyles, sizes, spacing, textStyles } from '../../theme';
+import { makeUiStyles, spacing, uiText } from '../../theme';
+import { Sheet } from '../../ui';
 import { openStandAccessibilityLabel } from '../labels';
 import type { OpenStandOnMap } from '../types';
 
@@ -45,16 +45,16 @@ export function StandPickerSheet({ stands, visible, onSelect, onClose }: Props) 
   );
 }
 
-const useStyles = makeStyles((theme) => ({
+const useStyles = makeUiStyles((ui) => ({
   row: {
-    minHeight: sizes.listRow,
+    minHeight: ui.control.listRow,
     flexDirection: 'row',
     alignItems: 'center',
     gap: spacing.sm + spacing.xs,
     paddingHorizontal: spacing.xs / 2,
-    borderTopWidth: 1,
-    borderColor: theme.colors.borderSubtle,
+    borderTopWidth: UI_BORDER_WIDTH,
+    borderColor: ui.colors.border,
   },
-  pressed: { backgroundColor: theme.colors.raised },
-  name: { ...textStyles.body, color: theme.colors.text, flex: 1 },
+  pressed: { backgroundColor: ui.colors.accent },
+  name: { ...uiText('body'), color: ui.colors.foreground, flex: 1 },
 }));

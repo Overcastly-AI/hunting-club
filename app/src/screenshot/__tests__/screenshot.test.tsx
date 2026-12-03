@@ -184,14 +184,14 @@ describe('the stand-in radio', () => {
 describe('the shots', () => {
   const dpOf = (px: number, density: number) => (px * 160) / density;
 
-  it('are the map states, Chat, Check In and the club map editor at 390x844 in dark and daylight, then the map on its side in the dark, opened by deep link', () => {
+  it('are the map states, Chat, Check In, the Club tab, sign-in and the club map editor at 390x844 in dark and daylight, then the map on its side in the dark, opened by deep link', () => {
     expect(dpOf(SCREENSHOT_FRAME.widthPx, SCREENSHOT_FRAME.density)).toBe(390);
     expect(dpOf(SCREENSHOT_FRAME.heightPx, SCREENSHOT_FRAME.density)).toBe(844);
     const files = SCREENSHOT_PASSES.flatMap(({ theme, frame, shots }) =>
       shots.map((shot) => shotFile(shot, theme, frame)),
     );
     expect(new Set(files).size).toBe(files.length);
-    expect(files).toHaveLength(13 * 2 + 2);
+    expect(files).toHaveLength(15 * 2 + 2);
     expect(files).toContain('phone-layers-390-daylight.png');
     expect(files).toContain('phone-checked-in-390-dark.png');
     expect(files).toContain('phone-editor-stand-390-daylight.png');
@@ -208,6 +208,8 @@ describe('the shots', () => {
       `${URL_SCHEME}:///?shot=layers`,
       `${URL_SCHEME}:///chat`,
       `${URL_SCHEME}:///check-in`,
+      `${URL_SCHEME}:///party`,
+      `${URL_SCHEME}:///sign-in`,
       `${editor}editor`,
       `${editor}editor-line`,
       `${editor}editor-stand`,
@@ -252,6 +254,8 @@ describe('the shots', () => {
       layers: 'panel',
       chat: 'none',
       'check-in': 'none',
+      club: 'none',
+      'sign-in': 'none',
       editor: 'budget',
       'editor-line': 'budget',
       'editor-stand': 'budget',

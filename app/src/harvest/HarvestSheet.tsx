@@ -4,12 +4,8 @@ import { useContext, useState } from 'react';
 import { Text } from 'react-native';
 
 import { useCheckInState } from '../checkin/CheckInRadio';
-import { Button } from '../components/Button';
 import { OptionButtons } from '../components/OptionButtons';
-import { SegmentedControl } from '../components/SegmentedControl';
-import { Sheet } from '../components/Sheet';
-import { Field } from '../components/Field';
-import { makeStyles, textStyles } from '../theme';
+import { makeUiStyles, uiText } from '../theme';
 import {
   COMMON_SPECIES,
   EMPTY_DRAFT,
@@ -21,6 +17,7 @@ import {
 import { HarvestRadioContext, shareHarvest } from './HarvestRadio';
 import { insertHarvest, type SharedWith } from './harvests';
 import { harvestsChanged } from './useHarvests';
+import { Button, Sheet, Tabs, TabsList, TabsTrigger, TextField } from '../ui';
 
 type Props = { visible: boolean; onClose: () => void };
 
@@ -60,32 +57,37 @@ export function HarvestSheet({ visible, onClose }: Props) {
         selected={COMMON_SPECIES.find((s) => s === draft.species.trim())}
         onPress={(species) => setDraft((d) => ({ ...d, species }))}
       />
-      <Field
+      <TextField
         label="Species"
         value={draft.species}
         onChangeText={(species) => setDraft((d) => ({ ...d, species }))}
       />
-      <SegmentedControl
-        segments={HARVEST_SEXES}
-        labels={HARVEST_SEX_LABELS}
-        selected={draft.sex}
-        onSelect={(sex) => setDraft((d) => ({ ...d, sex }))}
-      />
+      <Tabs value={draft.sex} onValueChange={(sex) => setDraft((d) => ({ ...d, sex }))}>
+        <TabsList style={styles.stretch}>
+          {HARVEST_SEXES.map((sex) => (
+            <TabsTrigger key={sex} value={sex} label={HARVEST_SEX_LABELS[sex]} />
+          ))}
+        </TabsList>
+      </Tabs>
       <Text style={styles.body}>
         {where ? `Where: ${where} (from your check-in)` : 'Where: not checked in'}
       </Text>
-      <Field
+      <TextField
         label="Notes (optional)"
         value={draft.notes}
         onChangeText={(notes) => setDraft((d) => ({ ...d, notes }))}
         multiline
       />
-      <SegmentedControl<SharedWith>
-        segments={choices}
-        labels={SHARE_LABELS}
-        selected={draft.share}
-        onSelect={(share) => setDraft((d) => ({ ...d, share }))}
-      />
+      <Tabs<SharedWith>
+        value={draft.share}
+        onValueChange={(share) => setDraft((d) => ({ ...d, share }))}
+      >
+        <TabsList style={styles.stretch}>
+          {choices.map((share) => (
+            <TabsTrigger key={share} value={share} label={SHARE_LABELS[share]} />
+          ))}
+        </TabsList>
+      </Tabs>
       <Text style={styles.body}>
         {draft.share === 'none'
           ? 'Private: only on this phone.'
@@ -94,7 +96,7 @@ export function HarvestSheet({ visible, onClose }: Props) {
             : 'Connect your radio to share. It will be saved as private.'}
       </Text>
       <Button
-        variant="primary"
+        variant="default"
         label="Save harvest"
         onPress={() => void save()}
         disabled={!!problem}
@@ -110,7 +112,8 @@ export function HarvestSheet({ visible, onClose }: Props) {
   );
 }
 
-const useStyles = makeStyles((theme) => ({
-  body: { ...textStyles.body, color: theme.colors.textSecondary },
-  status: { ...textStyles.body, color: theme.colors.success },
+const useStyles = makeUiStyles((ui) => ({
+  stretch: { alignSelf: 'stretch' },
+  body: { ...uiText('body'), color: ui.colors['muted-foreground'] },
+  status: { ...uiText('body'), color: ui.colors.success },
 }));

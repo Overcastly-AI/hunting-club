@@ -12,6 +12,7 @@ import { act, fireEvent, render, screen, waitFor } from '@testing-library/react-
 import { AccessibilityInfo, StyleSheet } from 'react-native';
 
 import { sizes } from '../../theme';
+import { hitHeight } from '../../test-utils/a11yAudit';
 import { clubWrapper } from '../../test-utils/clubFixture';
 import { fakeClubApi, fakeSession, memorySecureStorage } from '../../test-utils/fakeClubApi';
 import { SignInScreen } from '../SignInScreen';
@@ -104,15 +105,14 @@ describe('Send a new code', () => {
     jest.restoreAllMocks();
   });
 
-  it('waits the shared cooldown, counting down on a 48 px tertiary button', async () => {
+  it('waits the shared cooldown, counting down on a ghost button with a 48 px hit area', async () => {
     expect(RESEND_CODE_COOLDOWN_SECONDS).toBe(30);
     await signInWith(challenge);
 
     const waitingButton = screen.getByRole('button', { name: signInCopy.resendIn(30) });
     expect(waitingButton).toBeDisabled();
-    const style = StyleSheet.flatten(waitingButton.props.style);
-    expect(style.minHeight).toBeGreaterThanOrEqual(sizes.minTapTarget);
-    expect(style.backgroundColor).toBe('transparent');
+    expect(hitHeight(waitingButton)).toBeGreaterThanOrEqual(sizes.minTapTarget);
+    expect(StyleSheet.flatten(waitingButton.props.style).backgroundColor).toBe('transparent');
 
     await tick(6);
     expect(screen.getByRole('button', { name: signInCopy.resendIn(24) })).toBeDisabled();

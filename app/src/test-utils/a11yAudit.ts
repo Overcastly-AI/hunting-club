@@ -59,17 +59,37 @@ function textProblems(node: TestInstance): string[] {
   return problems;
 }
 
+/** How far the hit area reaches past the drawn box (hitSlop), across and down. */
+export function slopOf(node: TestInstance): { across: number; down: number } {
+  const slop = node.props.hitSlop as number | Partial<Record<string, number>> | undefined;
+  if (typeof slop === 'number') return { across: 2 * slop, down: 2 * slop };
+  return {
+    across: (slop?.left ?? 0) + (slop?.right ?? 0),
+    down: (slop?.top ?? 0) + (slop?.bottom ?? 0),
+  };
+}
+
+/** A control's hit area height: its drawn box (min height or height) plus its hitSlop. */
+export function hitHeight(node: TestInstance): number {
+  const style = styleOf(node);
+  return Math.max(Number(style.minHeight ?? 0), Number(style.height ?? 0)) + slopOf(node).down;
+}
+
+/** The hit area (drawn box plus hitSlop) must be 48 x 48; the box itself may be drawn smaller. */
 function tappableProblems(node: TestInstance): string[] {
   const style = styleOf(node);
+  const slop = slopOf(node);
   const problems: string[] = [];
   if (!node.props.accessibilityLabel) problems.push(`${describeNode(node)} has no spoken label`);
-  const height = Math.max(Number(style.minHeight ?? 0), Number(style.height ?? 0));
+  const height = hitHeight(node);
   if (height < sizes.minTapTarget) {
-    problems.push(`${describeNode(node)} is ${height} px tall (min ${sizes.minTapTarget})`);
+    problems.push(`${describeNode(node)} hits ${height} px tall (min ${sizes.minTapTarget})`);
   }
   const width = style.width ?? style.minWidth;
-  if (typeof width === 'number' && width < sizes.minTapTarget) {
-    problems.push(`${describeNode(node)} is ${width} px wide (min ${sizes.minTapTarget})`);
+  if (typeof width === 'number' && width + slop.across < sizes.minTapTarget) {
+    problems.push(
+      `${describeNode(node)} hits ${width + slop.across} px wide (min ${sizes.minTapTarget})`,
+    );
   }
   return problems;
 }

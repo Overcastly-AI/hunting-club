@@ -168,5 +168,7 @@ export const motion = {
   fast: 120,
   /** Dialogs and menus, in ms. */
   base: 200,
+  /** Half of a Skeleton's pulse (Tailwind's animate-pulse: 2 s to half opacity and back), in ms. */
+  pulse: 1000,
   easing: 'ease-out',
 } as const;
