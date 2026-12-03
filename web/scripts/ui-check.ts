@@ -9,9 +9,9 @@
 //   (1280 wide, fine pointer) and on a phone (390 wide, touch); on touch each one's hit area must
 //   take a tap anywhere in the 48 x 48 square around its centre.
 // - Layers: Tailwind's utilities win (the old `legacy` stylesheet is gone since #151).
-// Uses the preinstalled Playwright (never `playwright install`): here /opt/node-tools; in CI
-// (ci.yml) the same pinned version, outside the repo, driving the runner's Google Chrome
-// (PLAYWRIGHT_CHANNEL=chrome). Prints a report; exits 1 on any problem, which fails CI.
+// Uses the preinstalled Playwright (never `playwright install`); PLAYWRIGHT_CHANNEL=chrome drives
+// an installed Google Chrome instead of Playwright's Chromium. Prints a report; exits 1 on any
+// problem.
 //
 //   npm run build:kit -w @huntclub/web
 //   cd web && NODE_PATH=/opt/node-tools/node_modules node ../scripts/run-ts.mjs scripts/ui-check.ts
