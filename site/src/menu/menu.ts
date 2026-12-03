@@ -1,62 +1,62 @@
 /**
- * The phone header's menu: one button (Menu / Close) that opens the site links as a sheet
- * fixed under the header. Shared by the header (Shell.tsx renders the hooks) and the
- * self-hosted script (./main.ts); never inline, under the strict CSP.
+ * The phone header's menu: a ghost icon button that opens the site links in the kit's Sheet,
+ * a native <dialog> opened with showModal() (packages/ui lib/modal.tsx: no injected styles under
+ * the strict CSP, the page behind inert and not scrolling). Shared by the header (Shell.tsx
+ * renders the hooks) and the self-hosted script (./main.ts); never inline.
  */
-
-/**
- * Phones and tablets: the header is the logo and the one Menu button (the sheet holds Sign in and
- * Get the free app too). The full row (logo, links, Sign in, Get the free app) needs about 913 px
- * at the wide gutters; from 861 to 913 px it wrapped to two rows (UAT 2026-12-02), so the full
- * row starts at 960 with room to spare for each engine's text widths. The shoot checks it is one
- * row at every width (HEADER_ROW_WIDTHS).
- */
-export const PHONE_HEADER_MAX_WIDTH = 959;
-/** Widths the shoot holds the header to one row at: around where the full row starts. */
-export const HEADER_ROW_WIDTHS = [861, 880, 900, 914, 940, PHONE_HEADER_MAX_WIDTH + 1] as const;
-export const PHONE_HEADER_MEDIA = `(max-width: ${PHONE_HEADER_MAX_WIDTH}px)`;
-/** The phone header: one row this tall; the sheet opens right under it. */
-export const PHONE_HEADER_HEIGHT = 64;
 
 /** The sheet's id: the toggle's aria-controls. */
 export const MENU_SHEET_ID = 'site-menu';
-/** The toggle button's class. */
-export const MENU_TOGGLE_CLASS = 'menu-toggle';
-/** On <html> while the sheet is open: locks the page's scroll under it. */
-export const MENU_OPEN_CLASS = 'menu-open';
-/** The toggle's word while the sheet is closed, and while it is open. */
-export const MENU_LABELS = { closed: 'Menu', open: 'Close' } as const;
+
+/** On the toggle button: the media query (the phone header's widths) the menu belongs to. */
+export const MENU_TOGGLE_ATTR = 'data-menu-media';
+
+/** The sheet's close button (the kit's SheetContent draws it). */
+export const MENU_CLOSE_SELECTOR = '[data-slot="sheet-close"]';
+
+/** The toggle's accessible name. */
+export const MENU_LABEL = 'Menu';
 
 /**
- * Wires the toggle: opens and closes the sheet, keeps aria-expanded and the word in step,
- * locks the page's scroll while open, and closes on Escape, on a link tap, and when the
- * window grows past `phoneMedia` (where the header shows its own nav). Returns `close`.
+ * Wires the toggle: opens the sheet, keeps aria-expanded in step, and closes it on Escape, a
+ * tap on the scrim, its close button or a link, and when the window grows past the phone
+ * header (where the header shows its own links). Focus goes back to the toggle. Returns `close`.
  */
-export function setUpMenu(doc: Document, phoneMedia?: MediaQueryList): (() => void) | undefined {
-  const toggle = doc.querySelector<HTMLButtonElement>(`.${MENU_TOGGLE_CLASS}`);
+export function setUpMenu(
+  doc: Document,
+  media?: (query: string) => MediaQueryList,
+): (() => void) | undefined {
+  const toggle = doc.querySelector<HTMLButtonElement>(`[${MENU_TOGGLE_ATTR}]`);
   const sheet = doc.getElementById(MENU_SHEET_ID);
-  if (!toggle || !sheet) return undefined;
+  if (!toggle || !sheet || sheet.tagName !== 'DIALOG') return undefined;
+  const dialog = sheet as HTMLDialogElement;
 
-  const isOpen = () => toggle.getAttribute('aria-expanded') === 'true';
-  const set = (open: boolean) => {
-    toggle.setAttribute('aria-expanded', String(open));
-    toggle.textContent = open ? MENU_LABELS.open : MENU_LABELS.closed;
-    sheet.hidden = !open;
-    doc.documentElement.classList.toggle(MENU_OPEN_CLASS, open);
+  const close = () => {
+    if (dialog.open) dialog.close();
   };
-  const close = () => set(false);
-
-  toggle.addEventListener('click', () => set(!isOpen()));
-  sheet.addEventListener('click', (event) => {
-    if ((event.target as Element | null)?.closest('a')) close();
+  toggle.addEventListener('click', () => {
+    if (!dialog.open) dialog.showModal();
+    toggle.setAttribute('aria-expanded', 'true');
   });
-  doc.addEventListener('keydown', (event) => {
-    if (event.key !== 'Escape' || !isOpen()) return;
-    close();
+  dialog.addEventListener('close', () => {
+    toggle.setAttribute('aria-expanded', 'false');
     toggle.focus();
   });
-  phoneMedia?.addEventListener('change', (event) => {
-    if (!event.matches) close();
+  // Escape: close it the same way as every other way out.
+  dialog.addEventListener('cancel', (event) => {
+    event.preventDefault();
+    close();
   });
+  dialog.addEventListener('click', (event) => {
+    const target = event.target as Element | null;
+    // Only a tap on the scrim lands on the <dialog> itself: the sheet's content fills it.
+    if (target === dialog || target?.closest(`a, ${MENU_CLOSE_SELECTOR}`)) close();
+  });
+  const query = toggle.getAttribute(MENU_TOGGLE_ATTR);
+  if (query && media) {
+    media(query).addEventListener('change', (event) => {
+      if (!event.matches) close();
+    });
+  }
   return close;
 }

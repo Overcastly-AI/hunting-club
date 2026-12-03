@@ -1,17 +1,18 @@
-import { CLUB_PRICING, formatUsd, FREE_PARTY_MAX_MEMBERS } from '@huntclub/shared';
-import { Check, ChevronDown, Minus } from 'lucide-react';
+import { CLUB_PRICING, FREE_PARTY_MAX_MEMBERS } from '@huntclub/shared';
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from '@huntclub/ui/components/table';
+import { Check, Minus } from 'lucide-react';
 import { CONDITIONS } from '../features';
-import { GET_THE_APP, START_A_CLUB } from '../routes';
+import { Band, PageHead, Questions, SectionHead, Ticks } from '../layout';
+import { PricingPlans } from '../plans';
 
-const { intervals, defaultInterval } = CLUB_PRICING;
-const shown = intervals[defaultInterval];
-const other = intervals[defaultInterval === 'year' ? 'month' : 'year'];
-
-/** "$100" and "/year": the shown interval's price, its figure set large. */
-export const CLUB_AMOUNT = formatUsd(shown.amountCents);
-export const CLUB_UNIT = `${shown.price.slice(CLUB_AMOUNT.length)} per club`;
-/** "2 months free, or $10/month." */
-export const CLUB_ALTERNATIVE = `${shown.badge ? `${shown.badge}, or ` : 'Or '}${other.price}.`;
+const { intervals } = CLUB_PRICING;
 
 /** A cell of the plan table: a tick and "Yes", a dash and "No", or a few words. */
 export type PlanValue = 'yes' | 'no' | string;
@@ -57,7 +58,13 @@ export const COMPARISON: readonly { group: string; rows: readonly ComparisonRow[
   },
 ];
 
-const BILLING_FAQ = [
+/** What a hunter needs besides the app. */
+export const NEEDS = [
+  'A phone: iPhone or Android.',
+  'A Meshtastic radio with GPS for each hunter, sold separately.',
+] as const;
+
+export const BILLING_FAQ = [
   {
     q: 'Who pays?',
     a: 'The club pays once for everyone. Members join free.',
@@ -83,16 +90,16 @@ const BILLING_FAQ = [
 function Value(props: { value: PlanValue }) {
   if (props.value === 'yes') {
     return (
-      <span className="yes">
-        <Check className="ic" aria-hidden="true" size={20} />
+      <span className="inline-flex items-center gap-2">
+        <Check aria-hidden="true" className="size-4 shrink-0" />
         Yes
       </span>
     );
   }
   if (props.value === 'no') {
     return (
-      <span className="no">
-        <Minus className="ic" aria-hidden="true" size={18} />
+      <span className="inline-flex items-center gap-2 text-muted-foreground">
+        <Minus aria-hidden="true" className="size-4 shrink-0" />
         No
       </span>
     );
@@ -100,108 +107,81 @@ function Value(props: { value: PlanValue }) {
   return <>{props.value}</>;
 }
 
+/** The id of the plans section (its tabs link to it). */
+export const PLANS_ID = 'plans';
+
 export function Pricing() {
   return (
     <>
-      <div className="wrap">
-        <div className="page-head">
-          <h1>Free in the field. One price for the whole club.</h1>
-          <p className="lede">
-            Everything that travels over the radios is free, for good. A club pays for the shared
-            setup and the admin tools, and its members pay nothing.
-          </p>
-        </div>
+      <PageHead
+        title="Free in the field. One price for the whole club."
+        lede="Everything that travels over the radios is free, for good. A club pays for the shared setup and the admin tools, and its members pay nothing."
+      />
 
-        <div className="plans">
-          <div className="plan-heads">
-            <p>What each one includes</p>
-            <div className="plan">
-              <h2>Free</h2>
-              <p className="amount">$0</p>
-              <p>Any hunter. No account. Parties of up to {FREE_PARTY_MAX_MEMBERS}.</p>
-              <a className="btn" href={GET_THE_APP.href}>
-                {GET_THE_APP.label}
-              </a>
-            </div>
-            <div className="plan">
-              <h2>Club</h2>
-              <p className="amount">
-                {CLUB_AMOUNT}
-                <small>{CLUB_UNIT}</small>
-              </p>
-              <p>{CLUB_ALTERNATIVE}</p>
-              <a className="btn go" href={START_A_CLUB.href}>
-                {START_A_CLUB.label}
-              </a>
-              <p className="fine">{CLUB_PRICING.terms}</p>
-            </div>
-          </div>
-          <table className="compare">
-            <caption className="sr-only">Free and Club compared</caption>
-            <colgroup>
-              <col className="feature" />
-              <col className="plan-col" />
-              <col className="plan-col" />
-            </colgroup>
-            <thead>
-              <tr>
-                <th scope="col">Feature</th>
-                <th scope="col">Free</th>
-                <th scope="col">Club</th>
-              </tr>
-            </thead>
-            {COMPARISON.map((part) => (
-              <tbody key={part.group}>
-                <tr className="group">
-                  <th scope="colgroup" colSpan={3}>
-                    {part.group}
-                  </th>
-                </tr>
-                {part.rows.map((row) => (
-                  <tr key={row.feature}>
-                    <th scope="row">{row.feature}</th>
-                    <td>
-                      <Value value={row.free} />
-                    </td>
-                    <td>
-                      <Value value={row.club} />
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            ))}
-          </table>
-        </div>
-      </div>
+      <Band id={PLANS_ID}>
+        <PricingPlans id={PLANS_ID} primary heading={<h2 className="text-headline">Plans</h2>} />
+      </Band>
 
-      <section className="band">
-        <div className="wrap two">
-          <div>
-            <h2>If a club stops paying</h2>
-            <p className="lede">
-              The radios, the map, chat, Ask for a Hand and overdue alerts keep working. Only the
-              club&apos;s shared setup and admin tools pause until it renews.
-            </p>
-            <h3>What you need</h3>
-            <ul className="ticks">
-              <li>A phone: iPhone or Android.</li>
-              <li>A Meshtastic radio with GPS for each hunter, sold separately.</li>
-            </ul>
-          </div>
-          <div className="faq">
-            <h2>Billing questions</h2>
-            {BILLING_FAQ.map((item) => (
-              <details key={item.q}>
-                <summary>
-                  {item.q}
-                  <ChevronDown className="ic" aria-hidden="true" size={22} />
-                </summary>
-                <p>{item.a}</p>
-              </details>
-            ))}
+      <Band>
+        <SectionHead title="Free and Club compared" />
+        <Table className="mt-6 max-w-[55rem] table-fixed">
+          <caption className="sr-only">Free and Club compared</caption>
+          <colgroup>
+            <col />
+            <col className="w-24 sm:w-36" />
+            <col className="w-24 sm:w-36" />
+          </colgroup>
+          <TableHeader>
+            <TableRow className="hover:bg-transparent">
+              <TableHead scope="col">Feature</TableHead>
+              <TableHead scope="col">Free</TableHead>
+              <TableHead scope="col">Club</TableHead>
+            </TableRow>
+          </TableHeader>
+          {COMPARISON.map((part) => (
+            <TableBody key={part.group}>
+              <TableRow className="bg-muted hover:bg-muted">
+                <TableHead scope="colgroup" colSpan={3} className="text-section-head">
+                  {part.group}
+                </TableHead>
+              </TableRow>
+              {part.rows.map((row) => (
+                <TableRow key={row.feature} className="hover:bg-transparent">
+                  <TableHead
+                    scope="row"
+                    className="py-3 text-body whitespace-normal text-foreground"
+                  >
+                    {row.feature}
+                  </TableHead>
+                  <TableCell className="py-3 whitespace-normal">
+                    <Value value={row.free} />
+                  </TableCell>
+                  <TableCell className="py-3 whitespace-normal">
+                    <Value value={row.club} />
+                  </TableCell>
+                </TableRow>
+              ))}
+            </TableBody>
+          ))}
+        </Table>
+      </Band>
+
+      <Band wrapClassName="grid items-start gap-12 lg:grid-cols-2">
+        <div className="grid gap-6">
+          <SectionHead
+            title="If a club stops paying"
+            lede="The radios, the map, chat, Ask for a Hand and overdue alerts keep working. Only the club’s shared setup and admin tools pause until it renews."
+          />
+          <div className="grid gap-3">
+            <h3 className="text-title">What you need</h3>
+            <Ticks items={NEEDS} />
           </div>
         </div>
-      </section>
+        <div>
+          <h2 className="mb-4 text-headline">Billing questions</h2>
+          <Questions items={BILLING_FAQ} />
+        </div>
+      </Band>
     </>
   );
 }

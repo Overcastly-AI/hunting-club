@@ -1,0 +1,88 @@
+// The site's pictures: real captures of the phone app and the club admin, in the dark and the
+// daylight theme, and the USGS aerial behind the home hero. scripts/images.py writes the files
+// and img/images.json (each one's size); Vite fingerprints them into assets/ at build time.
+import SIZES from './img/images.json';
+
+const URLS = import.meta.glob<string>('./img/*.{webp,avif}', {
+  query: '?url',
+  import: 'default',
+  eager: true,
+});
+
+function url(file: string): string {
+  const found = URLS[`./img/${file}`];
+  if (!found) throw new Error(`No picture ${file} in site/src/img (scripts/images.py)`);
+  return found;
+}
+
+function size(name: string): { width: number; height: number } {
+  const found = (SIZES as Record<string, { width: number; height: number }>)[name];
+  if (!found) throw new Error(`No size for ${name} in site/src/img/images.json`);
+  return found;
+}
+
+/** A capture in both themes: the page shows the one matching the device's light or dark setting. */
+export interface Shot {
+  /** The dark capture, and the default. */
+  readonly dark: string;
+  /** The daylight capture, shown when the device prefers light. */
+  readonly daylight: string;
+  readonly width: number;
+  readonly height: number;
+  /** What it shows, for a screen reader. */
+  readonly alt: string;
+}
+
+const shot = (name: string, alt: string): Shot => ({
+  dark: url(`${name}-dark.webp`),
+  daylight: url(`${name}-daylight.webp`),
+  ...size(`${name}-dark`),
+  alt,
+});
+
+/** The home hero's ground: the example property from the air (decorative, so no words). */
+export const HERO_AERIAL = {
+  avif: url('hero-aerial.avif'),
+  webp: url('hero-aerial.webp'),
+  ...size('hero-aerial'),
+} as const;
+
+export const SHOTS = {
+  heroApp: shot(
+    'hero-app',
+    'The app’s map of a club: three hunters, each ringed by how long ago their radio was heard, and Check In at the bottom.',
+  ),
+  party: shot(
+    'tile-party',
+    'Two hunters on the map, each with their name and how many minutes ago their radio was heard.',
+  ),
+  checkIn: shot(
+    'tile-check-in',
+    'The bottom of the map: Not checked in, Nobody can see you yet, with Ask for a Hand and Check In.',
+  ),
+  offline: shot(
+    'tile-offline',
+    'Map layers: Aerial, Topo or Hybrid, and switches for stands, club areas, hunters and wind.',
+  ),
+  admin: shot(
+    'tile-admin',
+    'The club admin in a browser: the stands list beside the property map.',
+  ),
+  featureMap: shot(
+    'feature-map',
+    'The live map with the club’s property line and three hunters out.',
+  ),
+  featureCheckIn: shot(
+    'feature-check-in',
+    'Check In: at a stand, in an area, right here or on the move, with the nearest stands.',
+  ),
+  featureSafety: shot(
+    'feature-safety',
+    'Ask for a Hand: it pings club members with where you are, sent with a slide.',
+  ),
+  featureChat: shot(
+    'feature-chat',
+    'Whole-club chat over the radio, with quick replies along the bottom.',
+  ),
+  featureRoster: shot('feature-roster', 'The club roster in the club admin.'),
+} as const satisfies Record<string, Shot>;

@@ -2,7 +2,7 @@ import { cva, type VariantProps } from 'class-variance-authority';
 import { Slot } from 'radix-ui';
 import type { ComponentProps } from 'react';
 import { cn } from '../lib/utils';
-import { controlIcon, focusRing, touchHit } from '../lib/styles';
+import { controlIcon, focusRing, textLink, touchHit } from '../lib/styles';
 
 /**
  * Button (redesign spec 3 and 5). Drawn 36 tall on desktop (`sm` 32, `lg` 40, `icon` 36 square)
@@ -29,7 +29,10 @@ export const buttonVariants = cva(
           'text-foreground hover:bg-accent hover:text-accent-foreground disabled:border-transparent disabled:bg-transparent',
         destructive:
           'border-destructive bg-destructive text-destructive-foreground hover:bg-destructive/90',
-        link: 'h-auto px-0 text-foreground underline decoration-muted-foreground underline-offset-4 hover:decoration-foreground disabled:border-transparent disabled:bg-transparent',
+        link: [
+          'h-auto px-0 text-foreground disabled:border-transparent disabled:bg-transparent',
+          textLink,
+        ],
       },
       size: {
         sm: 'h-control-sm gap-1.5 px-3',

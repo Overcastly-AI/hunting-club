@@ -4,6 +4,10 @@
 export const focusRing =
   'outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background';
 
+/** A link in words: foreground text, underlined in muted (never orange; Button's `link` variant). */
+export const textLink =
+  'underline decoration-muted-foreground underline-offset-4 hover:decoration-foreground';
+
 /** The 48 px touch hit area (the `hit` utility in theme.css) on a control drawn smaller. */
 export const touchHit = 'relative hit';
 
