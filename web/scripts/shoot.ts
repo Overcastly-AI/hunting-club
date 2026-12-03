@@ -242,10 +242,17 @@ const openStand = async (page: Page) => {
   await page.waitForTimeout(250);
 };
 /**
+ * The map has drawn the view a row selected (or an editor) asked for: ClubMap moves to a fit or
+ * focus in an effect, a task after the render that shows the selection, and says so with
+ * `data-settled`. Until then a stand measured is where the map is about to move it from.
+ */
+const mapSettled = (page: Page) => page.waitForSelector('.plan__svg--ground[data-settled="true"]');
+/**
  * A tap on the middle of a stand's marker, which must land on a stand (never the chrome or a
  * name); where stands share the spot at this zoom it asks which stand (StandPicker): its row.
  */
 const tapStand = async (page: Page, stand: string) => {
+  await mapSettled(page);
   const [x, y] = await standAt(page, stand);
   const onStand = await page.evaluate<boolean>(
     `!!document.elementFromPoint(${x}, ${y})?.closest('.plan__stand--button')`,
@@ -645,11 +652,13 @@ const linkStand = async (page: Page) => {
   await page.waitForSelector('.place-list button[aria-pressed="true"]:has-text("Big Oak Ladder")');
   // Back to Field Blind for the picture: the map centres on it.
   await page.locator('.place-list button:has-text("Field Blind")').click();
+  await mapSettled(page);
   await settle(page);
 };
 /** Stands and areas with Creek Bottom's row selected: the map fits the area. */
 const pickAreaRow = async (page: Page) => {
   await page.locator('.place-list[aria-label="Areas"] button:has-text("Creek Bottom")').click();
+  await mapSettled(page);
   await settle(page);
 };
 const standsReport: string[] = [];
