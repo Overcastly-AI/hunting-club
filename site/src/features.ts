@@ -66,9 +66,7 @@ export const FEATURE_GROUPS: readonly FeatureGroup[] = [
     summary: 'Log a harvest in a few taps, and it stays private unless you share it.',
     free: 'Log a harvest. It is private; you choose, one at a time, whether to share it with your party.',
     club: 'Share with the club, and admins get harvest reports and season summaries with CSV export.',
-    // The app's Log a harvest capture (scripts/images.py `feature-harvests`) takes this frame's
-    // place once the App screenshots workflow has run on main with its `log-harvest` shot.
-    shot: { comingSoon: 'A season harvest report', aspect: '16:10' },
+    shot: SHOTS.featureHarvests,
   },
   {
     id: 'club-board',

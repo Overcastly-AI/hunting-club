@@ -15,6 +15,14 @@
     "width": 780,
     "height": 976
   },
+  "feature-harvests-dark": {
+    "width": 780,
+    "height": 1312
+  },
+  "feature-harvests-daylight": {
+    "width": 780,
+    "height": 1312
+  },
   "feature-map-dark": {
     "width": 780,
     "height": 976
