@@ -4,8 +4,12 @@
 // Testing Library cleans up after each test automatically when vitest globals are on.
 
 if (typeof HTMLDialogElement !== 'undefined' && !HTMLDialogElement.prototype.showModal) {
+  // As a browser does: open it, then focus its first focusable control (or one marked autofocus).
   HTMLDialogElement.prototype.showModal = function showModal(this: HTMLDialogElement) {
     this.setAttribute('open', '');
+    this.querySelector<HTMLElement>(
+      '[autofocus], a[href], button:not([disabled]), input:not([disabled]), select, textarea, [tabindex]:not([tabindex="-1"])',
+    )?.focus();
   };
   HTMLDialogElement.prototype.close = function close(this: HTMLDialogElement) {
     if (!this.hasAttribute('open')) return;

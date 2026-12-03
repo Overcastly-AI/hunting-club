@@ -36,6 +36,12 @@ export const BILLING_ALERT_LABELS: Record<BillingAlert, string> = {
   trialEnding: 'Free trial ending',
 };
 
+/** Billing's status Badge for each alert (its tone, icon and short word). */
+export const BILLING_ALERT_STATUS: Record<BillingAlert, Status> = {
+  pastDue: 'pastDue',
+  trialEnding: 'ending',
+};
+
 export function billingAlert(sub: Subscription | null, now = Date.now()): BillingAlert | undefined {
   if (!sub) return undefined;
   if (sub.status === 'past_due' || sub.status === 'unpaid') return 'pastDue';

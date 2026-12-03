@@ -1,4 +1,4 @@
-import { ClubSession, CognitoAuthError, SECURE_KEYS } from '@huntclub/shared';
+import { ClubSession, CognitoAuthError, SECURE_KEYS, signInCopy } from '@huntclub/shared';
 import { render, screen, within } from '@testing-library/react';
 import { adminApi } from '../api/admin';
 import { App, SESSION_EXPIRED } from '../App';
@@ -95,7 +95,7 @@ describe('the web session across reloads', () => {
     auth.refresh = vi.fn(async () => Promise.reject(new CognitoAuthError('code_expired')));
     load(storage, auth);
     expect((await screen.findByText(SESSION_EXPIRED)).getAttribute('role')).toBe('status');
-    expect(screen.getByRole('heading', { level: 1, name: 'Sign in' })).toBeTruthy();
+    expect(screen.getByRole('heading', { level: 1, name: signInCopy.title })).toBeTruthy();
     expect(storage.getItem(KEY)).toBeNull();
   });
 
@@ -105,7 +105,7 @@ describe('the web session across reloads', () => {
     auth.refresh = vi.fn(auth.refresh);
     window.location.hash = '#/roster';
     load(storage, auth);
-    expect(await screen.findByRole('heading', { level: 1, name: 'Sign in' })).toBeTruthy();
+    expect(await screen.findByRole('heading', { level: 1, name: signInCopy.title })).toBeTruthy();
     // Nothing was kept, so nothing expired: no notice, and no refresh was tried.
     expect(screen.queryByText(SESSION_EXPIRED)).toBeNull();
     expect(screen.queryByRole('status')).toBeNull();
@@ -136,7 +136,7 @@ describe('the web session across reloads', () => {
     auth.refresh = vi.fn(async () => Promise.reject(new TypeError('Failed to fetch')));
     window.location.hash = '#/roster';
     load(storage, auth);
-    expect(await screen.findByRole('heading', { level: 1, name: 'Sign in' })).toBeTruthy();
+    expect(await screen.findByRole('heading', { level: 1, name: signInCopy.title })).toBeTruthy();
     expect(screen.queryByText(SESSION_EXPIRED)).toBeNull();
     // The kept session is not thrown away for a network error.
     expect(storage.getItem(KEY)).toBe('kept');
@@ -150,7 +150,7 @@ describe('the web session across reloads', () => {
     window.location.hash = '';
     load(storage, auth);
     await signOutFromMenu();
-    await screen.findByRole('heading', { level: 1, name: 'Sign in' });
+    await screen.findByRole('heading', { level: 1, name: signInCopy.title });
     // Asked for, so never "session expired".
     expect(screen.queryByText(SESSION_EXPIRED)).toBeNull();
     expect(auth.revoke).toHaveBeenCalledWith('r');

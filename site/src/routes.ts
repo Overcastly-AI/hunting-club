@@ -8,6 +8,7 @@ import {
   ADMIN_PATH,
   CHECKOUT_RETURN_PATHS,
   DOWNLOAD_PATH,
+  GET_APP_LABEL,
   JOIN_PATH,
   LEGAL_PATHS,
   WEB_DOMAINS,
@@ -128,7 +129,7 @@ export const NAV_LINKS: readonly SiteLink[] = [
 ];
 
 /** The header's main action. */
-export const GET_THE_APP: SiteLink = { label: 'Get the free app', href: PAGE_PATHS.download };
+export const GET_THE_APP: SiteLink = { label: GET_APP_LABEL, href: PAGE_PATHS.download };
 
 export const SIGN_IN: SiteLink = { label: 'Sign in', href: ADMIN_PATH };
 

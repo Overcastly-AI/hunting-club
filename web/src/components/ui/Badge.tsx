@@ -36,7 +36,7 @@ export function Badge(props: { tone: StatusTone; icon?: LucideIcon; children: Re
 }
 
 /**
- * The statuses the admin shows (docs/UI_REDESIGN.md section 6), each with its tone, icon and word.
+ * The statuses the admin shows (the 2026-11-26 brief, section 6, in git history of docs/UI_REDESIGN.md), each with its tone, icon and word.
  * Roles and subscription statuses use the shared words, so a pill and a table cell never differ.
  */
 export const STATUSES = {

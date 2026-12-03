@@ -22,11 +22,12 @@
 // is centred, and the selected row is in view, clear of the map. On the touch phones My club is also pinched (one finger
 // on a stand) and double tapped with real touch events: the map must zoom and the page must not.
 // On phones (PHONE_VIEWPORTS, from the iPhone audit)
-// it checks that the sign-in email field is in the first screen on an SE, the "Sample property"
-// label is clear of the form in landscape, every page plus the club switcher and More are on
-// screen in landscape, the More sheet, account menu and stand drawer stay within the sheet's
-// full detent with Sign out reachable, and the roster filter's words keep to one line ("phones"
-// in the shot list runs only these). Screenshots (deviceScaleFactor 1) go to
+// it checks that the sign-in email field is in the first screen on an SE and no sample map shows
+// there, every tab and More are on screen either way up, the More sheet (with the club and the
+// account) and the stand drawer stay within the sheet's full detent with Sign out reachable, and
+// the roster filter's words keep to one line ("phones" in the shot list runs only these). The
+// shell and sign-in (redesign 1b) are shot at SHELL_VIEWPORTS in both themes, measuring every UI
+// kit Button's height and every shell control's 48 x 48 touch hit area. Screenshots (deviceScaleFactor 1) go to
 // docs/redesign/<folder>/ (m2 unless named), optionally only the named shots. The sample
 // property's committed aerial map pack (sample-pack/, built by scripts/sample-pack.ts) is
 // served with range requests, as CloudFront serves packs: at the demo club's key (My club)
@@ -39,6 +40,7 @@
 //   cd web && NODE_USE_ENV_PROXY=1 NODE_PATH=/opt/node-tools/node_modules \
 //     node ../scripts/run-ts.mjs scripts/shoot.ts [folder] [shot,shot,...]
 import {
+  breakpoints,
   type CoverageCheck,
   EDIT_PADDING,
   formatCoverage,
@@ -48,11 +50,14 @@ import {
   PHONE_VIEWPORTS,
   type PhoneViewport,
   SHORT_MEDIA,
+  sizes,
   STAND_PICKER,
   THEME_STORAGE_KEY,
+  TOUCH_MEDIA,
+  uiControl,
   type Rect,
 } from '@huntclub/design';
-import { polygonBounds } from '@huntclub/shared';
+import { polygonBounds, signInCopy } from '@huntclub/shared';
 import { SAMPLE_PROPERTY } from '@huntclub/shared/sample';
 import { ADMIN_PATH } from '@huntclub/shared/app';
 import { mkdirSync, readFileSync } from 'node:fs';
@@ -61,6 +66,8 @@ import { join, resolve } from 'node:path';
 import { DEMO_SMALL_AREA } from '../src/demo/demoServices';
 import { VIEW_ZOOM } from '../src/map/plan';
 import { PAGES } from '../src/shell/routes';
+import { MEASURED_CONTROLS, type MeasuredControl } from '@huntclub/ui/kit/gallery';
+import { UI_KIT_HASH } from '../src/kit/routes';
 import { serveKit } from './kitServer';
 
 const WEB = process.cwd();
@@ -112,10 +119,21 @@ const VIEWPORTS: readonly Viewport[] = [
   })),
 ];
 const viewportsFor = (shot: Shot) =>
+  shot.viewports ??
   VIEWPORTS.filter((v) => !v.pages || v.pages.includes(shot.hash)).filter(
     // The phones take every My club shot with no `only`, and those whose `only` names their width.
     (v) => !v.touch || !shot.only || shot.only.some(([w]) => w === v.width),
   );
+/**
+ * The shell and sign-in review (redesign 1b): a desktop with a mouse, a tablet, an SE upright
+ * and a phone on its side, the last three with touch; every one in both themes.
+ */
+const SHELL_VIEWPORTS: readonly Viewport[] = [
+  { name: '1280', width: 1280, height: 800 },
+  { name: '768', width: 768, height: 1024, touch: true },
+  { name: '375', width: 375, height: 667, touch: true },
+  { name: '851x393', width: 851, height: 393, touch: true },
+];
 /** File name word for each stored theme preference. */
 const THEMES = { dark: 'dark', light: 'daylight' } as const;
 
@@ -135,6 +153,12 @@ interface Shot {
   coverage?: CoverageCheck;
   /** Checks of this state after `act`, adding what is wrong to `problems`. */
   check?: (page: Page, label: string, problems: string[]) => Promise<void>;
+  /** Only these viewports, each in both themes (default: VIEWPORTS, the phones dark only). */
+  viewports?: readonly Viewport[];
+  /** The address after ADMIN_PATH (default: the demo scenario and the hash). */
+  path?: string;
+  /** The window only, not the whole page (a sheet or menu over the page; default: the whole page). */
+  windowOnly?: boolean;
 }
 
 /** The Playwright surface used here (the package is loaded from NODE_PATH at run time). */
@@ -169,9 +193,9 @@ const openInvite = async (page: Page) => {
 };
 /** Sign-in's second step: an email sent, the code field showing. */
 const codeStep = async (page: Page) => {
-  await page.getByRole('textbox', { name: 'Email address' }).fill('dale@example.com');
-  await page.getByRole('button', { name: 'Email me a code' }).click();
-  await page.waitForSelector('.signin__code');
+  await page.getByRole('textbox', { name: signInCopy.email }).fill('dale@example.com');
+  await page.getByRole('button', { name: signInCopy.sendCode }).click();
+  await page.waitForSelector('input[autocomplete="one-time-code"]');
 };
 /** The map chrome measured over My club's map: the pill, the stack, the sheet and the footer line. */
 const CHROME = [
@@ -352,7 +376,9 @@ const editAreaFromRow = (area: string) => async (page: Page) => {
   await page.waitForSelector('.draw__corner');
   await settle(page);
 };
+/** The club switcher (beside the sidebar), or the More sheet that holds the club on a phone. */
 const openClubSwitcher = async (page: Page) => {
+  if (await tabBarShown(page)) return openMore(page);
   await page.getByRole('button', { name: /Club:/ }).click();
   await page.waitForTimeout(250);
 };
@@ -764,10 +790,138 @@ const customRange = async (page: Page) => {
   );
   await page.waitForSelector('.filters__date');
 };
+/** True when the phone's tab bar shows (the account and the club are then in its More sheet). */
+const tabBarShown = (page: Page) =>
+  page.evaluate<boolean>(
+    `!!document.querySelector('[data-slot="shell-tab-bar"]')?.getClientRects().length`,
+  );
+/** The account menu (beside the sidebar), or the More sheet that holds the account on a phone. */
 const openAccount = async (page: Page) => {
-  await page.getByRole('button', { name: /Account/ }).click();
+  if (await tabBarShown(page)) return openMore(page);
+  await page.getByRole('button', { name: /^Account/ }).click();
   await page.waitForTimeout(250);
 };
+
+/** What the shell's touch checks press: its links, buttons and fields (sidebar, topbar, tab bar, sign-in). */
+const SHELL_CHROME = ['sidebar', 'shell-topbar', 'shell-tab-bar', 'sign-in']
+  .map((slot) => `[data-slot="${slot}"]`)
+  .join(', ');
+const controlReport: string[] = [];
+/**
+ * The redesign's sizes (spec 3), measured: every UI kit Button its drawn height (a default one
+ * 36 on a desktop, 40 on touch), and on touch every control of the shell takes a tap anywhere in
+ * the 48 x 48 square around its centre (its own hit area, never a neighbour's).
+ */
+const controlSizes = async (page: Page, label: string, problems: string[]) => {
+  const touch = await page.evaluate<boolean>(`matchMedia(${JSON.stringify(TOUCH_MEDIA)}).matches`);
+  const buttons = await page.evaluate<{ size: string; height: number; text: string }[]>(
+    `[...document.querySelectorAll('[data-slot="button"]:not([data-variant="link"])')]
+      .filter((el) => el.getClientRects().length && !el.closest('[aria-hidden="true"], [hidden]'))
+      .map((el) => ({ size: el.dataset.size, height: el.getBoundingClientRect().height,
+        text: (el.getAttribute('aria-label') || el.textContent).trim().slice(0, 24) }))`,
+  );
+  const seen = new Map<string, number[]>();
+  for (const b of buttons) {
+    const control = MEASURED_CONTROLS[`button-${b.size}` as MeasuredControl];
+    if (!control) continue;
+    const want = uiControl[control.height][touch ? 'touch' : 'desktop'];
+    seen.set(b.size, [...(seen.get(b.size) ?? []), Math.round(b.height * 10) / 10]);
+    if (Math.abs(b.height - want) > 0.5)
+      problems.push(`${label}: Button ${b.size} "${b.text}" is ${b.height}px tall, not ${want}`);
+  }
+  if (seen.size)
+    controlReport.push(
+      `${label}: Button ${[...seen].map(([size, hs]) => `${size} ${[...new Set(hs)].join('/')}`).join(', ')}`,
+    );
+  if (!touch) return;
+  const hit = sizes.minTapTarget;
+  const misses = await page.evaluate<string[]>(
+    `(() => {
+      const out = [];
+      // 3 px in from each corner of the square: a rounded box does not take its own corner tip.
+      const half = ${hit / 2} - 3;
+      const own = (el, at) => !!at && (el.contains(at) || at.contains(el) && at.dataset.slot === 'field-hit');
+      // What is on top: an open sheet or menu (the page behind is inert or covered), else the shell.
+      const top = document.querySelector('dialog[open], [data-slot="dropdown-menu-content"]');
+      for (const el of top ? [top] : document.querySelectorAll(${JSON.stringify(SHELL_CHROME)})) {
+        for (const c of el.querySelectorAll('a[href], button, input, select, [role^="menuitem"]')) {
+          if (!c.getClientRects().length || c.disabled || c.closest('[aria-hidden="true"], [hidden], [inert]')) continue;
+          const r = c.getBoundingClientRect();
+          const x = r.left + r.width / 2, y = r.top + r.height / 2;
+          const corners = [[x - half, y - half], [x + half, y - half], [x - half, y + half], [x + half, y + half]]
+            .filter(([px, py]) => px >= 0 && py >= 0 && px < innerWidth && py < innerHeight);
+          if (!corners.length) continue;
+          const miss = corners.find(([px, py]) => !own(c, document.elementFromPoint(px, py)));
+          if (miss) out.push((c.getAttribute('aria-label') || c.textContent || c.name || c.tagName).trim().slice(0, 30)
+            + ' (' + Math.round(r.width) + ' x ' + Math.round(r.height) + ')');
+        }
+      }
+      return out;
+    })()`,
+  );
+  for (const m of misses) problems.push(`${label}: ${m} has no ${hit} x ${hit} hit area`);
+  controlReport.push(
+    `${label}: touch hit areas ${misses.length ? 'missing on ' + misses.length : `${hit} x ${hit} on every shell control`}`,
+  );
+};
+/** Desktop windows the sign-in map pane is checked at (spec 6.3: the map shows from 1024 wide). */
+const SIGN_IN_MAP_VIEWPORTS: readonly Viewport[] = [
+  { name: '1024', width: 1024, height: 768 },
+  { name: '1280', width: 1280, height: 800 },
+  { name: '1440', width: 1440, height: 900 },
+  { name: '1920', width: 1920, height: 1080 },
+];
+const paneReport: string[] = [];
+/**
+ * The sign-in map pane (spec 6.3) is aerial edge to edge: every point of the rounded inset, on an
+ * 8 px grid, lies on a basemap tile (no plain ground showing), and the property is whole inside it.
+ */
+const mapPaneCovered = async (page: Page, label: string, problems: string[]) => {
+  const found = await page.evaluate<{
+    shown: boolean;
+    open: number;
+    points: number;
+    property: boolean;
+  }>(
+    `(() => { ${BOX_JS}
+      const map = document.querySelector('.map-backdrop');
+      if (!map || !map.getClientRects().length) return { shown: false, open: 0, points: 0, property: true };
+      const pane = box(map);
+      const tiles = [...map.querySelectorAll('.plan__basemap image')].map(box);
+      let open = 0, points = 0;
+      for (let y = pane.top + 1; y < pane.bottom - 1; y += 8)
+        for (let x = pane.left + 1; x < pane.right - 1; x += 8) {
+          points++;
+          if (!tiles.some((t) => x >= t.left - 0.5 && x <= t.right + 0.5 && y >= t.top - 0.5 && y <= t.bottom + 0.5)) open++;
+        }
+      const lines = [...map.querySelectorAll('.plan__line')].map(box);
+      return { shown: true, open, points, property: lines.length > 0 && lines.every((l) => inside(l, pane)) };
+    })()`,
+  );
+  if (!found.shown) return;
+  paneReport.push(`${label}: ${found.points - found.open} of ${found.points} points on the aerial`);
+  if (found.open)
+    problems.push(
+      `${label}: the sign-in map pane shows plain ground at ${found.open} of ${found.points} points`,
+    );
+  if (!found.property)
+    problems.push(`${label}: the property is not whole inside the sign-in map pane`);
+};
+
+/** The phone's More sheet (the tab bar's last tab). */
+const openMore = async (page: Page) => {
+  await page.getByRole('button', { name: /^More/ }).click();
+  await page.waitForTimeout(250);
+};
+/** The sidebar folded to its icon rail (Ctrl+B). */
+const collapse = async (page: Page) => {
+  await page.keyboard.press('Control+b');
+  await page.waitForTimeout(300);
+};
+/** The UI kit's primitives in the shell's review: a default Button among them. */
+const UI_KIT = { path: UI_KIT_HASH, ready: '[data-slot="button"]' };
+/** The shell review's two phones, upright and on its side: the More sheet is in their tab bar. */
+const SHELL_PHONES = SHELL_VIEWPORTS.filter((v) => ['375', '851x393'].includes(v.name));
 
 /**
  * States that only phones and tablets have (the pill's card, the sheet): 500 and 390, both
@@ -795,8 +949,55 @@ const PHONES_UPRIGHT = [
 ] as const;
 
 const SHOTS: readonly Shot[] = [
-  { name: 'signin', scenario: 'signedOut', hash: '' },
-  { name: 'signin-code', scenario: 'signedOut', hash: '', act: codeStep },
+  // The shell and sign-in (redesign 1b): every SHELL_VIEWPORTS size, both themes, measured.
+  ...(
+    [
+      { name: 'signin', scenario: 'signedOut', hash: '' },
+      { name: 'signin-code', scenario: 'signedOut', hash: '', act: codeStep },
+      { name: 'shell-my-club', scenario: 'trial', hash: '#/club' },
+      { name: 'shell-roster', scenario: 'trial', hash: '#/roster' },
+      { name: 'shell-stands', scenario: 'trial', hash: '#/stands' },
+      { name: 'shell-billing', scenario: 'trial', hash: '#/billing' },
+      { name: 'shell-account', scenario: 'active', hash: '#/roster', act: openAccount },
+      { name: 'shell-switcher', scenario: 'active', hash: '#/roster', act: openClubSwitcher },
+      { name: 'ui-kit', scenario: '', hash: '', ...UI_KIT },
+    ] satisfies Shot[]
+  ).map((shot) => ({
+    ...shot,
+    viewports: SHELL_VIEWPORTS,
+    check: async (page: Page, label: string, problems: string[]) => {
+      await controlSizes(page, label, problems);
+      await mapPaneCovered(page, label, problems);
+    },
+    windowOnly: true,
+  })),
+  // The sign-in map pane at every desktop width: aerial edge to edge, the property framed.
+  {
+    name: 'signin-map',
+    scenario: 'signedOut',
+    hash: '',
+    viewports: SIGN_IN_MAP_VIEWPORTS,
+    check: mapPaneCovered,
+    windowOnly: true,
+  },
+  {
+    name: 'shell-more',
+    scenario: 'active',
+    hash: '#/roster',
+    act: openMore,
+    viewports: SHELL_PHONES,
+    check: controlSizes,
+    windowOnly: true,
+  },
+  {
+    name: 'shell-rail',
+    scenario: 'trial',
+    hash: '#/roster',
+    act: collapse,
+    viewports: SHELL_VIEWPORTS.slice(0, 1),
+    check: controlSizes,
+    windowOnly: true,
+  },
   { name: 'my-club', scenario: 'trial', hash: '#/club', coverage: 'budget' },
   // Zoomed in: stand and area names show, each clear of every stand.
   {
@@ -993,8 +1194,6 @@ const boxOf = (page: Page, selector: string) =>
     `(() => { const el = document.querySelector(${JSON.stringify(selector)}); if (!el) return null;
       const r = el.getBoundingClientRect(); return { top: r.top, bottom: r.bottom, left: r.left, right: r.right, height: r.height }; })()`,
   );
-const meets = (a: Box, b: Box) =>
-  a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom;
 
 /**
  * The iPhone audit's checks (docs/STATUS.md, 2026-11-28), on the phones in PHONE_VIEWPORTS.
@@ -1013,7 +1212,7 @@ async function phoneChecks(
     });
   const sheetMax = (phone: PhoneViewport) => phone.height * mapChrome.sheet.detents.full + 1;
 
-  // Sign-in: the email field in the first screen on an SE; in landscape, the caption off the form.
+  // Sign-in: the email field in the first screen on an SE; no map band on a phone either way up.
   for (const phone of [sePortrait, iphone15Portrait, iphone15Landscape, proMaxLandscape]) {
     const page = await open('signedOut', '', phone);
     const field = await boxOf(page, 'input[type="email"]');
@@ -1024,20 +1223,24 @@ async function phoneChecks(
       problems.push(
         `${phone.name}: the sign-in email field ends at ${field?.bottom}px, below the fold`,
       );
-    const door = await boxOf(page, '.signin__door');
-    const caption = await boxOf(page, '.signin__sample');
-    if (door && caption && meets(door, caption))
-      problems.push(`${phone.name}: the "Sample property" label is under the sign-in form`);
+    if (
+      await page.evaluate<boolean>(
+        `!!document.querySelector('.map-backdrop')?.getClientRects().length`,
+      )
+    )
+      problems.push(
+        `${phone.name}: the sign-in page shows the sample map (the Card alone, spec 6.3)`,
+      );
     await shoot(page, 'signin', phone);
     await page.close();
   }
 
-  // Every page, the club switcher and More are on screen and on top, both ways up.
+  // Every tab and More (which holds the club and the account) are on screen and on top, both ways up.
   const navTargets = [
-    ...PAGES.filter((p) => !('inMore' in p)).map((p) => `.shell-nav a[href="#/${p.path}"]`),
-    '.shell-nav__slot--more button',
-    '.shell-club__button',
-    '.shell-account__button',
+    ...PAGES.filter((p) => !('inMore' in p)).map(
+      (p) => `[data-slot="shell-tab-bar"] a[href="#/${p.path}"]`,
+    ),
+    '[data-slot="shell-tab-bar"] button',
   ];
   for (const phone of [sePortrait, iphone15Portrait, iphone15Landscape, proMaxLandscape]) {
     const page = await open('active', '#/roster', phone);
@@ -1069,12 +1272,8 @@ async function phoneChecks(
   // Phone sheets: as tall as their contents, never over the full detent, Sign out reachable.
   for (const phone of [sePortrait, iphone15Portrait]) {
     const sheets: [string, string, (page: PhonePage) => Promise<void>][] = [
-      [
-        'More sheet',
-        '.ui-dialog[open]',
-        (page) => page.getByRole('button', { name: /^More/ }).click(),
-      ],
-      ['Account menu', '.shell-account__panel:not([hidden])', openAccount],
+      // The More sheet holds the club and the account (Theme, Privacy, Terms, Sign out).
+      ['More sheet', 'dialog[open]', openMore],
     ];
     for (const [name, selector, act] of sheets) {
       const page = await open('active', '#/roster', phone);
@@ -1094,7 +1293,8 @@ async function phoneChecks(
           b.scrollIntoView({ block: 'nearest' }); const r = b.getBoundingClientRect();
           return { top: r.top, bottom: r.bottom, left: r.left, right: r.right, height: r.height }; })()`,
       );
-      if (!button || button.top < 0 || button.bottom > phone.height)
+      // 1 px of slack for the sheet's subpixel top (scrolled to, it ends on the window's edge).
+      if (!button || button.top < 0 || button.bottom > phone.height + 1)
         problems.push(`${phone.name}: Sign out in the ${name} cannot be reached`);
       await shoot(page, name.toLowerCase().replaceAll(' ', '-'), phone);
       await page.close();
@@ -1173,7 +1373,7 @@ async function main() {
         const { width } = viewport;
         for (const theme of Object.keys(THEMES) as (keyof typeof THEMES)[]) {
           if (shot.only && !shot.only.some(([w, t]) => w === width && t === theme)) continue;
-          if (viewport.touch && theme !== 'dark') continue;
+          if (viewport.touch && !shot.viewports && theme !== 'dark') continue;
           const context = await browser.newContext({
             viewport: { width, height: viewport.height },
             deviceScaleFactor: 1,
@@ -1196,13 +1396,16 @@ async function main() {
             if (m.type() === 'error') errors.push(m.text());
           });
           const label = `${shot.name} ${viewport.name} ${THEMES[theme]}`;
-          await page.goto(`${origin}${ADMIN_PATH}?demo=${shot.scenario}${shot.hash}`);
+          await page.goto(
+            `${origin}${ADMIN_PATH}${shot.path ?? `?demo=${shot.scenario}${shot.hash}`}`,
+          );
           await page.waitForSelector(shot.ready ?? 'h1');
           await page.waitForTimeout(400);
           // My club and sign-in draw the sample pack once the archive is read.
           if (
             (shot.hash === '#/club' && !['noClub', 'loading', 'noLine'].includes(shot.scenario)) ||
-            shot.scenario === 'signedOut'
+            // Sign-in draws the sample's map beside the form on a desktop only.
+            (shot.scenario === 'signedOut' && width >= breakpoints.desktop)
           )
             await page.waitForSelector('.plan__basemap image');
           if (shot.act) await shot.act(page);
@@ -1237,21 +1440,21 @@ async function main() {
           if (shot.name === 'roster' && width === 390) {
             // The More tab: expanded and its sheet holding focus while open, focus back on close.
             await page.getByRole('button', { name: /^More/ }).click();
-            await page.waitForSelector('.ui-dialog[open]');
+            await page.waitForSelector('dialog[open]');
             for (let i = 0; i < 12; i++) await page.keyboard.press('Tab');
             const inside = await page.evaluate<boolean>(
-              "!!document.activeElement && !!document.activeElement.closest('.ui-dialog[open]')",
+              "!!document.activeElement && !!document.activeElement.closest('dialog[open]')",
             );
             if (!inside) problems.push(`${label}: focus left the More sheet`);
             await page.keyboard.press('Escape');
             const back = await page.evaluate<string>(
-              "document.querySelector('.ui-dialog[open]') ? 'open' : (document.activeElement && document.activeElement.getAttribute('aria-expanded')) || ''",
+              "document.querySelector('dialog[open]') ? 'open' : (document.activeElement && document.activeElement.getAttribute('aria-expanded')) || ''",
             );
             if (back !== 'false') problems.push(`${label}: Esc did not return focus to More`);
           }
           await page.screenshot({
             path: join(OUT, `${shot.name}-${viewport.name}-${THEMES[theme]}.png`),
-            fullPage: true,
+            fullPage: !shot.windowOnly,
           });
           if (viewport.touch && shot.name === 'my-club')
             await touchChecks(page, await context.newCDPSession(page), label, problems);
@@ -1270,6 +1473,8 @@ async function main() {
   if (fillReport.length)
     console.log(['Editors (the property in the open map):', ...fillReport].join('\n'));
   if (standsReport.length) console.log(['Stands and areas:', ...standsReport].join('\n'));
+  if (controlReport.length) console.log(['Control sizes:', ...controlReport].join('\n'));
+  if (paneReport.length) console.log(['Sign-in map pane:', ...paneReport].join('\n'));
   if (problems.length) {
     console.error(problems.join('\n'));
     process.exit(1);

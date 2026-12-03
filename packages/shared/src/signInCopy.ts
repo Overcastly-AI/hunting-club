@@ -37,12 +37,18 @@ export function emailCodeRules(kind: CodeChallenge['kind']): EmailCodeRules {
   return CODE_RULES[kind];
 }
 
+/** A countdown in minutes and seconds: "0:42". */
+const minutesSeconds = (seconds: number) =>
+  `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`;
+
 export const signInCopy = {
-  title: 'Sign in',
-  intro: 'We email you a code. No password to remember.',
-  email: 'Email address',
+  title: 'Sign in to your club',
+  intro: 'For club admins and members. We email you a code, no password.',
+  /** The code step's title. */
+  checkEmail: 'Check your email',
+  email: 'Email',
   emailPlaceholder: 'you@example.com',
-  sendCode: 'Email me a code',
+  sendCode: 'Send code',
   sending: 'Sending code… this can take a few seconds',
   codeSent: (email: string) => `Enter the code from the email we sent to ${email}.`,
   codeHelp: (kind: CodeChallenge['kind']) =>
@@ -54,10 +60,12 @@ export const signInCopy = {
   confirm: 'Sign in',
   signingIn: 'Signing in…',
   resend: 'Send a new code',
-  /** The resend button while it waits: "Send again in 24s". */
-  resendIn: (seconds: number) => `Send again in ${seconds}s`,
+  /** The resend button while it waits: "Send a new code in 0:24". */
+  resendIn: (seconds: number) => `Send a new code in ${minutesSeconds(seconds)}`,
   resent: 'We sent a new code.',
   useOtherEmail: 'Use a different email',
+  /** Under the web sign-in form, for a hunter with no club: the app needs no account. */
+  freeApp: 'Hunting with friends? The app is free and needs no account.',
   errors: {
     wrong_code: 'That code is not right. Check the email and try again.',
     code_expired: 'That code has expired. Ask for a new one.',

@@ -53,6 +53,8 @@ export const LEGAL_PATHS = { privacy: '/privacy', terms: '/terms' } as const;
  * from the admin wherever it sends someone to the app.
  */
 export const DOWNLOAD_PATH = '/download';
+/** The words of every link to DOWNLOAD_PATH (the site's header, web sign-in). */
+export const GET_APP_LABEL = 'Get the free app';
 
 /** Path of the join page that club and party invite links open. */
 export const JOIN_PATH = '/join';

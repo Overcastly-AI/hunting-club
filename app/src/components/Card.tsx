@@ -14,7 +14,7 @@ type Props = {
 };
 
 /**
- * Card, as on the club admin (docs/UI_REDESIGN.md 4.4 and 6): plate with a 1 px subtle
+ * Card, as on the club admin (the 2026-11-26 brief, 4.4 and 6, in git history of docs/UI_REDESIGN.md): plate with a 1 px subtle
  * edge (never a card without one), the plate radius and 20 px padding.
  */
 export function Card({ title, status, children, footer }: Props) {

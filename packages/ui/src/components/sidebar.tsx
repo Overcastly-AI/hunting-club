@@ -21,8 +21,10 @@ import { Tooltip, TooltipContent, TooltipTrigger } from './tooltip';
 /**
  * The admin sidebar (redesign spec 6.1): variant `inset`, collapsible to a 48 icon rail by the
  * topbar's toggle or Cmd/Ctrl+B, remembered per browser. 240 wide on desktop; collapsed by
- * default from the tablet width to the desktop width; no sidebar under the tablet width (the
- * phone has the tab bar). Items 36 tall, 2 apart, the active one on `--accent`, never orange.
+ * default from the tablet width to the desktop width; no sidebar on a phone either way up
+ * (`docked:` is SIDEBAR_MEDIA; the phone has the tab bar). Items 36 tall, 2 apart, the active
+ * one on `--accent`, never orange; on touch each item is 48 tall, and 48 square on the rail
+ * (the whole rail's width), so every hit area is the item itself and never a neighbour's.
  */
 export const SIDEBAR_STORAGE_KEY = 'hcm-sidebar';
 export const SIDEBAR_KEYBOARD_SHORTCUT = 'b';
@@ -134,7 +136,7 @@ export function Sidebar({
       data-collapsible={collapsed ? 'icon' : ''}
       data-variant={variant}
       data-side={side}
-      className="group peer hidden text-sidebar-foreground sm:block"
+      className="group peer hidden text-sidebar-foreground docked:block"
     >
       {/* Holds the sidebar's width in the flow; the sidebar itself is fixed. */}
       <div
@@ -144,13 +146,16 @@ export function Sidebar({
       <div
         data-slot="sidebar-container"
         className={cn(
-          'fixed inset-y-0 z-10 hidden h-svh w-sidebar transition-[left,right,width] duration-200 ease-out group-data-[collapsible=icon]:w-sidebar-rail sm:flex',
+          'fixed inset-y-0 z-10 hidden h-svh w-sidebar transition-[left,right,width] duration-200 ease-out group-data-[collapsible=icon]:w-sidebar-rail docked:flex',
           side === 'left' ? 'left-0' : 'right-0',
           className,
         )}
         {...props}
       >
-        <div data-slot="sidebar-inner" className="flex size-full flex-col gap-2 bg-sidebar p-2">
+        <div
+          data-slot="sidebar-inner"
+          className="flex size-full flex-col gap-2 bg-sidebar p-2 touch:group-data-[collapsible=icon]:px-0"
+        >
           {children}
         </div>
       </div>
@@ -164,7 +169,7 @@ export function SidebarInset({ className, ...props }: ComponentProps<'main'>) {
     <main
       data-slot="sidebar-inset"
       className={cn(
-        'relative flex w-full flex-1 flex-col bg-background sm:peer-data-[variant=inset]:m-2 sm:peer-data-[variant=inset]:ml-0 sm:peer-data-[variant=inset]:overflow-hidden sm:peer-data-[variant=inset]:rounded-xl sm:peer-data-[variant=inset]:border sm:peer-data-[variant=inset]:border-border sm:peer-data-[variant=inset]:bg-card',
+        'relative flex w-full min-w-0 flex-1 flex-col bg-background docked:peer-data-[variant=inset]:m-2 docked:peer-data-[variant=inset]:ml-0 docked:peer-data-[variant=inset]:overflow-hidden docked:peer-data-[variant=inset]:rounded-xl docked:peer-data-[variant=inset]:border docked:peer-data-[variant=inset]:border-border docked:peer-data-[variant=inset]:bg-card',
         className,
       )}
       {...props}
@@ -292,6 +297,8 @@ export const sidebarMenuButtonVariants = cva(
     'data-[active=true]:bg-sidebar-accent data-[active=true]:text-sidebar-accent-foreground',
     'disabled:pointer-events-none aria-disabled:pointer-events-none',
     'group-data-[collapsible=icon]:size-8 group-data-[collapsible=icon]:justify-center group-data-[collapsible=icon]:p-0',
+    // Touch: the whole 48 rail, the icon (or avatar) where it sits on a desktop, the words clipped.
+    'touch:group-data-[collapsible=icon]:size-hit touch:group-data-[collapsible=icon]:justify-start',
     '[&>span:last-child]:truncate',
     focusRing,
     controlIcon,
@@ -299,9 +306,9 @@ export const sidebarMenuButtonVariants = cva(
   {
     variants: {
       size: {
-        default: 'h-sidebar-item',
+        default: 'h-sidebar-item touch:h-hit touch:group-data-[collapsible=icon]:px-4',
         /** The club switcher and the account row: 48 tall. */
-        lg: 'h-12 group-data-[collapsible=icon]:size-8',
+        lg: 'h-12 group-data-[collapsible=icon]:size-8 touch:group-data-[collapsible=icon]:px-2',
       },
     },
     defaultVariants: { size: 'default' },

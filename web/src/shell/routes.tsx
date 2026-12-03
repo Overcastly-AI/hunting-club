@@ -2,7 +2,7 @@ import { ClipboardList, CreditCard, Map as MapIcon, Users, type LucideIcon } fro
 import { lazy, type ReactNode } from 'react';
 import type { ClubApi } from '../api/types';
 import { MAP_PACK_ICON } from '../components/pageIcons';
-import { standIcon } from '../components/standIcons';
+import { STAND_ICON_COMPONENTS } from '../components/standIcons';
 
 // Each admin page loads on first visit (the roster also pulls in the mesh codec and QR encoder).
 const MyClub = lazy(() => import('../pages/MyClub').then((m) => ({ default: m.MyClub })));
@@ -18,19 +18,24 @@ export interface AdminPage {
   path: string;
   /** The page's name: its title and its nav item on desktop. */
   label: string;
-  /** The start of `label` that the tablet rail and the phone tab bar show (14 px labels). */
+  /** The start of `label` that the phone tab bar shows (its 13 px labels share the width). */
   shortLabel?: string;
   icon: LucideIcon;
   /** On phones the page sits in the More sheet, not in the tab bar. */
   inMore?: boolean;
+  /** In the sidebar's Account group (the rest are in its Club group). */
+  account?: boolean;
   /** The map is the page: no content column or padding (the page lays itself out). */
   bleed?: boolean;
+  /** No topbar over the page (My club: the map runs to the inset's top edge). */
+  noTopbar?: boolean;
   render: (api: ClubApi) => ReactNode;
 }
 
 /**
- * Pages reachable once signed in, in navigation order (hash routes: no server rewrites).
- * My club is the map; Stands and areas wears the ladder stand's icon (as in the mockups);
+ * Pages reachable once signed in, in navigation order (hash routes: no server rewrites): the
+ * sidebar's Club group, then its Account group.
+ * My club is the map; Stands and areas wears the tree stand's icon (TreePine, as in the mockups);
  * Harvests is ClipboardList, never Crosshair.
  */
 export const PAGES = [
@@ -39,6 +44,7 @@ export const PAGES = [
     label: 'My club',
     icon: MapIcon,
     bleed: true,
+    noTopbar: true,
     render: (api: ClubApi) => <MyClub api={api} />,
   },
   { path: 'roster', label: 'Roster', icon: Users, render: (api: ClubApi) => <Roster api={api} /> },
@@ -46,7 +52,7 @@ export const PAGES = [
     path: 'stands',
     label: 'Stands and areas',
     shortLabel: 'Stands',
-    icon: standIcon('ladder'),
+    icon: STAND_ICON_COMPONENTS.TreePine,
     bleed: true,
     render: (api: ClubApi) => <StandsAndAreas api={api} />,
   },
@@ -68,6 +74,7 @@ export const PAGES = [
     label: 'Billing',
     icon: CreditCard,
     inMore: true,
+    account: true,
     render: (api: ClubApi) => <Billing api={api} />,
   },
 ] as const satisfies readonly AdminPage[];

@@ -1,11 +1,10 @@
 import {
-  APP_DESCRIPTION,
-  APP_NAME,
-  CLUB_PRICING,
   type ClubSession,
   type CodeChallenge,
   CognitoAuthError,
+  DOWNLOAD_PATH,
   emailCodeRules,
+  GET_APP_LABEL,
   isPlausibleEmail,
   LEGAL_PATHS,
   RESEND_CODE_COOLDOWN_SECONDS,
@@ -13,30 +12,40 @@ import {
 } from '@huntclub/shared';
 import { useCodeEntry } from '@huntclub/shared/useCodeEntry';
 import { useCooldown } from '@huntclub/shared/useCooldown';
-import { breakpoints } from '@huntclub/design';
-import { Mail } from 'lucide-react';
-import { useState, type ClipboardEvent, type FormEvent } from 'react';
-import { LogoMark } from '../components/LogoMark';
+import { Button } from '@huntclub/ui/components/button';
+import { Card } from '@huntclub/ui/components/card';
+import { Field, FieldDescription, FieldLabel } from '@huntclub/ui/components/field';
+import { Input } from '@huntclub/ui/components/input';
+import { Separator } from '@huntclub/ui/components/separator';
+import { focusRing } from '@huntclub/ui/lib/styles';
+import { cn } from '@huntclub/ui/lib/utils';
+import { CircleAlert, Map as MapIcon } from 'lucide-react';
+import { useId, useState, type ClipboardEvent, type FormEvent, type ReactNode } from 'react';
 import { usePageHeadingFocus } from '../components/Page';
-import { Button, Field, Input, PageHeader } from '../components/ui';
-import { SHELL } from '../components/ui/sizes';
 import { ClubMap } from '../map/ClubMap';
 import { useBasemap } from '../map/basemap';
 import { SAMPLE_PACK } from '../map/samplePack';
-import { SAMPLE_PROPERTY } from '@huntclub/shared/sample';
 import { SAMPLE_PLAN } from '../map/sampleProperty';
+import { Brand } from '../shell/PublicShell';
 
 type Busy = null | 'send' | 'resend' | 'confirm';
 
-/** The words under the form for someone with no account yet. */
-export const NEW_HERE = `New here? Sign in with your email, then start your club with a ${CLUB_PRICING.trialDays}-day free trial.`;
-/** The caption on the map behind the form: nobody is signed in, so it is a made-up club. */
-export const SAMPLE_CAPTION = `Sample property: ${SAMPLE_PROPERTY.name}`;
+/** The chip on the map beside the form: nobody is signed in, so it is a made-up club. */
+export const SAMPLE_CAPTION = 'Sample club map';
+/** Room the chip takes along the map's bottom edge (16 from the edge, 28 tall), kept clear of the property. */
+const SAMPLE_CHIP_ROOM = 44;
+
+/** Privacy and Terms under the form: 13 muted, each a 48 px target on touch. */
+const legalLink = cn(
+  'relative hit rounded-sm text-muted-foreground underline-offset-4 hover:text-foreground hover:underline',
+  focusRing,
+);
 
 /**
  * Email, then the code from that email (the shared sign-in client). No passwords. Submit
- * stays enabled; input is checked on submit and problems show under the field. The form
- * floats on a plate over a sample property (docs/DESIGN.md: the map is the page).
+ * stays enabled; input is checked on submit and problems show under the field.
+ * Redesign spec 6.3: on a desktop, the form in a 560 px column beside the sample club's map (in
+ * an inset, the aerial dimmed); on a phone or tablet, the form alone in a Card on the page.
  */
 export function SignIn(props: {
   session: ClubSession;
@@ -53,6 +62,7 @@ export function SignIn(props: {
   const [busy, setBusy] = useState<Busy>(null);
   const cooldown = useCooldown(RESEND_CODE_COOLDOWN_SECONDS);
   const heading = usePageHeadingFocus();
+  const id = useId();
   // The sample's aerial, read as My club reads a club's pack; the plain ground until it loads.
   const basemap = useBasemap(SAMPLE_PACK);
 
@@ -138,117 +148,178 @@ export function SignIn(props: {
     setNotice(null);
   };
 
+  const fieldId = `${id}-field`;
+  const hintId = `${id}-hint`;
+  const errorId = `${id}-error`;
+  const describedBy = [challenge ? hintId : null, fieldError ? errorId : null]
+    .filter(Boolean)
+    .join(' ');
+  /** What the field says about itself: its hint and, after a submit, what is wrong. */
+  const fieldNotes = (
+    <>
+      {challenge ? (
+        <FieldDescription id={hintId}>{copy.codeHelp(challenge.kind)}</FieldDescription>
+      ) : null}
+      {fieldError ? (
+        <p id={errorId} className="m-0 flex items-start gap-1.5 text-small text-destructive">
+          <CircleAlert aria-hidden className="mt-0.5 size-3.5 shrink-0" />
+          {fieldError}
+        </p>
+      ) : null}
+    </>
+  );
+  const fieldA11y = {
+    id: fieldId,
+    'aria-invalid': fieldError ? true : undefined,
+    'aria-describedby': describedBy || undefined,
+  };
+
   return (
-    <div className="signin">
-      <section className="signin__door" aria-labelledby="sign-in-title">
-        <div className="signin__brand">
-          <LogoMark size={SHELL.logo} />
-          <p className="signin__app-name">{APP_NAME}</p>
-        </div>
-        <PageHeader
-          title={copy.title}
-          titleId="sign-in-title"
-          titleRef={heading}
-          description={APP_DESCRIPTION}
-        />
-        {challenge === null ? (
-          <form className="signin__form" onSubmit={sendCode} noValidate>
-            <Field label={copy.email} error={fieldError}>
-              <Input
-                type="email"
-                inputMode="email"
-                autoComplete="email"
-                autoCapitalize="none"
-                spellCheck={false}
-                placeholder={copy.emailPlaceholder}
-                required
-                value={email}
-                onChange={(e) => setEmail(e.target.value)}
-              />
-            </Field>
-            <Button
-              variant="primary"
-              size="lg"
-              block
-              type="submit"
-              icon={Mail}
-              loading={busy === 'send'}
-            >
-              {busy === 'send' ? copy.sending : copy.sendCode}
-            </Button>
-            <p className="signin__note">{copy.intro}</p>
-          </form>
-        ) : (
-          <form className="signin__form" onSubmit={confirm} noValidate>
-            <p className="signin__note">{copy.codeSent(challenge.email)}</p>
-            <Field
-              label={copy.code(challenge.kind)}
-              hint={copy.codeHelp(challenge.kind)}
-              error={fieldError}
-            >
-              <Input
-                className="signin__code"
-                inputMode="numeric"
-                autoComplete="one-time-code"
-                maxLength={emailCodeRules(challenge.kind).length}
-                required
-                value={entry.code}
-                onChange={(e) => entry.change(e.target.value)}
-                onPaste={pasteCode}
-              />
-            </Field>
-            <Button variant="primary" size="lg" block type="submit" loading={busy === 'confirm'}>
-              {busy === 'confirm' ? copy.signingIn : copy.confirm}
-            </Button>
-            <div className="signin__secondary">
-              <Button
-                variant="secondary"
-                disabled={busy !== null || cooldown.remaining > 0}
-                onClick={resend}
-              >
-                {busy === 'resend'
-                  ? copy.sending
-                  : cooldown.remaining > 0
-                    ? copy.resendIn(cooldown.remaining)
-                    : copy.resend}
-              </Button>
-              <Button variant="tertiary" disabled={busy !== null} onClick={otherEmail}>
-                {copy.useOtherEmail}
-              </Button>
-            </div>
-          </form>
-        )}
-        {notice ? (
-          <p className="signin__note" role="status">
-            {notice}
-          </p>
-        ) : null}
-        {error ? (
-          <p className="signin__error" role="alert">
-            {error}
-          </p>
-        ) : null}
-        <footer className="signin__footer">
-          <p>{NEW_HERE}</p>
-          <p className="signin__legal">
-            <a href={LEGAL_PATHS.privacy}>Privacy</a>
-            <a href={LEGAL_PATHS.terms}>Terms</a>
-          </p>
-        </footer>
-      </section>
-      <ClubMap
-        className="signin__map"
-        {...SAMPLE_PLAN}
-        basemap={basemap}
-        label={`${SAMPLE_CAPTION}: a property line with two areas and three stands.`}
-        insets={({ width }) =>
-          width >= breakpoints.tablet ? { left: SHELL.signInDoorRoom } : { top: 56, bottom: 32 }
-        }
+    <div data-slot="sign-in" className="min-h-svh bg-background lg:flex lg:h-svh">
+      <section
+        aria-labelledby="sign-in-title"
+        className="relative px-4 pb-6 lg:grid lg:w-[560px] lg:flex-none lg:place-items-center lg:p-8"
       >
-        <p className="signin__sample" aria-hidden="true">
+        <Brand className="justify-center pt-5 lg:absolute lg:top-7 lg:left-8 lg:pt-0" />
+        <Card className="mx-auto mt-10 w-full max-w-[440px] gap-6 p-6 lg:mt-0 lg:w-[360px] lg:max-w-none lg:border-0 lg:bg-transparent lg:p-0">
+          <div>
+            <h1
+              id="sign-in-title"
+              ref={heading}
+              tabIndex={-1}
+              className={cn('m-0 rounded-sm text-page-title', focusRing)}
+            >
+              {challenge ? copy.checkEmail : copy.title}
+            </h1>
+            <p className="m-0 mt-1.5 text-body text-muted-foreground">
+              {challenge ? copy.codeSent(challenge.email) : copy.intro}
+            </p>
+          </div>
+          {challenge === null ? (
+            <form className="grid gap-6" onSubmit={sendCode} noValidate>
+              <Field>
+                <FieldLabel htmlFor={fieldId}>{copy.email}</FieldLabel>
+                <Input
+                  {...fieldA11y}
+                  type="email"
+                  inputMode="email"
+                  autoComplete="email"
+                  autoCapitalize="none"
+                  spellCheck={false}
+                  placeholder={copy.emailPlaceholder}
+                  required
+                  value={email}
+                  onChange={(e) => setEmail(e.target.value)}
+                />
+                {fieldNotes}
+              </Field>
+              <Button size="lg" className="w-full" type="submit" aria-busy={busy === 'send'}>
+                {busy === 'send' ? copy.sending : copy.sendCode}
+              </Button>
+            </form>
+          ) : (
+            <form className="grid gap-6" onSubmit={confirm} noValidate>
+              <Field>
+                <FieldLabel htmlFor={fieldId}>{copy.code(challenge.kind)}</FieldLabel>
+                {/* One field, not a slot per digit: the code fills from the email (one-time-code). */}
+                <Input
+                  {...fieldA11y}
+                  className="h-11 text-center text-stat tracking-[0.3em] touch:h-12"
+                  inputMode="numeric"
+                  autoComplete="one-time-code"
+                  maxLength={emailCodeRules(challenge.kind).length}
+                  required
+                  value={entry.code}
+                  onChange={(e) => entry.change(e.target.value)}
+                  onPaste={pasteCode}
+                />
+                {fieldNotes}
+              </Field>
+              <div className="grid gap-2">
+                <Button size="lg" className="w-full" type="submit" aria-busy={busy === 'confirm'}>
+                  {busy === 'confirm' ? copy.signingIn : copy.confirm}
+                </Button>
+                <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    className="-ml-3"
+                    disabled={busy !== null}
+                    onClick={otherEmail}
+                  >
+                    {copy.useOtherEmail}
+                  </Button>
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    className="-mr-3 tabular-nums"
+                    disabled={busy !== null || cooldown.remaining > 0}
+                    onClick={resend}
+                  >
+                    {busy === 'resend'
+                      ? copy.sending
+                      : cooldown.remaining > 0
+                        ? copy.resendIn(cooldown.remaining)
+                        : copy.resend}
+                  </Button>
+                </div>
+              </div>
+            </form>
+          )}
+          {notice ? <Message role="status">{notice}</Message> : null}
+          {error ? (
+            <Message role="alert" tone="destructive">
+              {error}
+            </Message>
+          ) : null}
+          <Separator />
+          <div className="grid justify-items-start gap-2">
+            <p className="m-0 text-label font-normal text-muted-foreground">{copy.freeApp}</p>
+            <Button asChild variant="link" className="h-auto px-0">
+              <a href={DOWNLOAD_PATH}>{GET_APP_LABEL}</a>
+            </Button>
+          </div>
+        </Card>
+        <p className="m-0 mt-6 flex justify-center gap-1.5 text-small text-muted-foreground lg:absolute lg:bottom-6 lg:left-8 lg:mt-0">
+          <a className={legalLink} href={LEGAL_PATHS.terms}>
+            Terms
+          </a>
+          <span aria-hidden="true">·</span>
+          <a className={legalLink} href={LEGAL_PATHS.privacy}>
+            Privacy
+          </a>
+        </p>
+      </section>
+      {/* The map's scale and credit line rides above the chip (16 from the edge, 28 tall: 44). */}
+      <div className="relative m-2 hidden min-w-0 flex-1 overflow-hidden rounded-xl border border-border bg-background [--map-footer-lift:calc(var(--spacing)*11)] lg:block">
+        <ClubMap
+          className="map-backdrop absolute inset-0"
+          {...SAMPLE_PLAN}
+          compact
+          basemap={basemap}
+          label={`${SAMPLE_CAPTION}: a property line with two areas and three stands.`}
+          insets={{ bottom: SAMPLE_CHIP_ROOM }}
+        />
+        <p
+          aria-hidden="true"
+          className="absolute bottom-4 left-4 m-0 flex h-7 items-center gap-1.5 rounded-full border border-hud-border bg-hud px-2.5 text-badge shadow-lg backdrop-blur-md [&_svg]:size-3.5"
+        >
+          <MapIcon aria-hidden />
           {SAMPLE_CAPTION}
         </p>
-      </ClubMap>
+      </div>
     </div>
+  );
+}
+
+/** A line under the form: a notice (muted) or what went wrong (destructive), announced. */
+function Message(props: { role: 'status' | 'alert'; tone?: 'destructive'; children: ReactNode }) {
+  return (
+    <p
+      role={props.role}
+      className={cn('m-0 text-small', props.tone ? 'text-destructive' : 'text-muted-foreground')}
+    >
+      {props.children}
+    </p>
   );
 }
