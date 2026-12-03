@@ -156,24 +156,6 @@ const banner = `
 ${toneCss('ui-banner', BANNER_TONES)}
 `;
 
-const pageHeader = `
-.ui-page-header { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between;
-  gap: ${gap(4)}; margin-bottom: ${gap(5)}; color: ${color('text')}; }
-.ui-page-header__main { display: grid; gap: ${gap(1)}; min-width: 0; flex: 1 1 32ch; }
-.ui-page-header__back { justify-self: start; margin-left: calc(-1 * ${gap(1)}); }
-.ui-page-header__title-row { display: flex; flex-wrap: wrap; align-items: center; gap: ${gap(3)}; }
-.ui-page-header__title { margin: 0; }
-.ui-page-header__title:focus { outline: none; }
-.ui-page-header__title:focus-visible { ${FOCUS_OUTLINE} }
-.ui-page-header__description { ${text('bodyLarge')}; color: ${color('textSecondary')}; max-width: 68ch; margin: 0; }
-.ui-page-header__actions { display: flex; flex-wrap: wrap; gap: ${gap(2)}; }
-${PHONE} {
-  .ui-page-header__actions { width: 100%; }
-  .ui-page-header__actions > .ui-button { flex: 1 1 0; }
-  .ui-page-header__actions > .ui-button--primary { order: -1; flex: 1 1 100%; }
-}
-`;
-
 /** Forced colours drop the tint: an outline keeps a badge reading as one tag. */
 const forcedColors = `@media (forced-colors: active) { .ui-badge { border: 1px solid currentColor; } }`;
 
@@ -187,7 +169,6 @@ export const contentCss = () =>
     badge,
     avatar,
     banner,
-    pageHeader,
     forcedColors,
     focusRing(['.ui-table__sort', '.ui-table-wrap']),
   ].join('\n');

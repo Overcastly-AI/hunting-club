@@ -4,6 +4,7 @@ import { render, screen } from '@testing-library/react';
 import { adminApi } from '../api/admin';
 import { App } from '../App';
 import { fakeClubClient, fakeCognitoAuth, fakeTokens, sampleData } from './fakeClubApi';
+import { ADMIN_NAV_LABEL } from '../shell/Shell';
 
 /** Follows a hash link, as the browser does. */
 export function go(hash: string) {
@@ -26,7 +27,7 @@ export async function renderSignedIn(data = sampleData(), hash = '') {
   const session = new ClubSession(auth, memoryTokenStore(fakeTokens()));
   const client = fakeClubClient(data);
   const view = render(<App session={session} api={adminApi(client, session)} />);
-  await screen.findByRole('navigation', { name: 'Club admin' });
+  await screen.findByRole('navigation', { name: ADMIN_NAV_LABEL });
   // The page's heading takes focus when it mounts: wait for it, so a menu opened next stays open.
   await screen.findByRole('heading', { level: 1 });
   return { ...view, auth, session, client };

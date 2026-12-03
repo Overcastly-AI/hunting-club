@@ -185,6 +185,8 @@
   --ui-text-sheet-title-lh: 1.5rem;
   --ui-text-title: 1rem;
   --ui-text-title-lh: 1.5rem;
+  --ui-text-brand: 0.9375rem;
+  --ui-text-brand-lh: 1.25rem;
   --ui-text-stat: 1.25rem;
   --ui-text-stat-lh: 1.75rem;
   --ui-text-body: 1rem;
@@ -358,6 +360,10 @@
   --text-title--line-height: var(--ui-text-title-lh);
   --text-title--font-weight: 600;
   --text-title--letter-spacing: -0.01em;
+  --text-brand: var(--ui-text-brand);
+  --text-brand--line-height: var(--ui-text-brand-lh);
+  --text-brand--font-weight: 600;
+  --text-brand--letter-spacing: -0.01em;
   --text-stat: var(--ui-text-stat);
   --text-stat--line-height: var(--ui-text-stat-lh);
   --text-stat--font-weight: 600;
@@ -442,7 +448,16 @@
   --breakpoint-sm: 640px;
   --breakpoint-lg: 1024px;
 }
-@custom-variant touch (@media (max-width: 1023px), (pointer: coarse));
+@custom-variant touch {
+  @media (max-width: 1023px), (pointer: coarse) {
+    @slot;
+  }
+}
+@custom-variant docked {
+  @media (min-width: 1024px), (min-width: 640px) and (min-height: 480px) {
+    @slot;
+  }
+}
 @utility hit {
   @media (pointer: coarse) {
     &::after {

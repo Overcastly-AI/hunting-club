@@ -4,6 +4,7 @@ import {
   ClubApiRequestError,
   ClubSession,
   memoryTokenStore,
+  signInCopy,
   type AuthTokens,
   type ClubApiClient,
   type SignedInUser,
@@ -88,7 +89,7 @@ describe('switching accounts on one browser', () => {
     expect(requested).toContain(a.club!.id);
 
     await signOutFromMenu();
-    await screen.findByRole('heading', { level: 1, name: 'Sign in' });
+    await screen.findByRole('heading', { level: 1, name: signInCopy.title });
     const fromSignOut = requested.length;
     auth.confirmCode = async () => tokensFor(B_USER);
     await signIn();

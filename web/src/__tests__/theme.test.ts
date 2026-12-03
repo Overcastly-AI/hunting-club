@@ -38,7 +38,6 @@ describe('web theme from @huntclub/design', () => {
     expect(sizes.minTapTarget).toBe(48);
     const css = globalCss();
     expect(css).toMatch(/\.ui-button--md \{ min-height: 52px/);
-    expect(css).toMatch(/\.shell-nav__item \{[^}]*min-height: var\(--tap-min\)/);
     expect(css).toMatch(/\.ui-input, \.ui-select, \.ui-textarea \{[^}]*min-height: 52px/);
     expect(css).toMatch(/\.row-link \{[^}]*min-height: var\(--tap-min\)/);
   });

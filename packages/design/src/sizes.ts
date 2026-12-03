@@ -67,8 +67,8 @@ export const opacity = {
   pressed: 0.7,
   /** Backing of a marker plate over the aerial, so busy imagery never shows through its text. */
   markerPlate: 0.94,
-  /** A map behind a form (web sign-in): the aerial over the plain ground, so it reads as a quiet backdrop. */
-  backdrop: 0.4,
+  /** A map beside a form (web sign-in, redesign spec 6.3): the aerial at 45% over the plain ground, a quiet backdrop. */
+  backdrop: 0.45,
   /** Hybrid basemap: the topo map drawn over the aerial at this opacity. */
   hybridTopo: 0.45,
 } as const;
@@ -103,7 +103,7 @@ export const radii = {
   sheetTop: radius.xl,
 } as const;
 
-/** The 4/8 spacing scale in px (docs/UI_REDESIGN.md 4.3): `space-1` … `space-16`. */
+/** The 4/8 spacing scale in px (the 2026-11-26 brief, 4.3, in git history of docs/UI_REDESIGN.md): `space-1` … `space-16`. */
 export const space = {
   1: 4,
   2: 8,
@@ -162,7 +162,7 @@ export const isShortWindow = (width: number, height: number) =>
  */
 export const MOBILE_TAB_BAR_HEIGHT = { tall: 64, short: sizes.minTapTarget } as const;
 
-/** Motion (docs/UI_REDESIGN.md 4.4). Under prefers-reduced-motion: no transforms, instant. */
+/** Motion (the 2026-11-26 brief, 4.4, in git history of docs/UI_REDESIGN.md). Under prefers-reduced-motion: no transforms, instant. */
 export const motion = {
   /** Hover and press, in ms. */
   fast: 120,

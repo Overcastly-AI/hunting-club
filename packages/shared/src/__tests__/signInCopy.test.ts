@@ -28,7 +28,7 @@ describe('emailed code rules', () => {
 
   it('wait 30 seconds before a new code, and say how long is left', () => {
     expect(RESEND_CODE_COOLDOWN_SECONDS).toBe(30);
-    expect(signInCopy.resendIn(24)).toBe('Send again in 24s');
+    expect(signInCopy.resendIn(24)).toBe('Send a new code in 0:24');
   });
 
   it('keep every digit of a paste and drop everything else', () => {

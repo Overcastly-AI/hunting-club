@@ -1,6 +1,6 @@
 // UI Director review, 2026-11-27, batch 2: the sign-in code step and backdrop, loading
 // skeletons, empty states and wording.
-import { opacity, PHONE_MEDIA } from '@huntclub/design';
+import { opacity, uiTextScale } from '@huntclub/design';
 import {
   ClubSession,
   emailCodeRules,
@@ -14,7 +14,6 @@ import { adminApi } from '../api/admin';
 import { App } from '../App';
 import { Loading, type LoadingLayout } from '../components/Loading';
 import { SKELETON_DELAY_MS } from '../components/ui';
-import { SHELL } from '../components/ui/sizes';
 import { SAMPLE_PACK } from '../map/samplePack';
 import { CUSTOM_RANGE } from '../pages/Harvests';
 import { SAMPLE_PROPERTY } from '@huntclub/shared/sample';
@@ -29,6 +28,7 @@ import {
 } from '../testing/fakeClubApi';
 import { packArchive, packFetch } from '../testing/packArchive';
 import { requestCode } from '../testing/shell';
+import { ADMIN_NAV_LABEL } from '../shell/Shell';
 
 function renderSignInPage() {
   const auth = fakeCognitoAuth();
@@ -60,19 +60,19 @@ describe('sign-in code step', () => {
     fireEvent.change(input, { target: { value: code } });
     fireEvent.click(screen.getByRole('button', { name: signInCopy.signingIn }));
     fireEvent.submit(input.closest('form')!);
-    await screen.findByRole('navigation', { name: 'Club admin' });
+    await screen.findByRole('navigation', { name: ADMIN_NAV_LABEL });
     expect(confirm).toHaveBeenCalledTimes(1);
   });
 });
 
-describe('sign-in page', () => {
-  it("draws the sample property's aerial behind the form, read like a club's pack and dimmed", async () => {
+describe('sign-in page (redesign spec 6.3)', () => {
+  it("puts the sample property's aerial in the map beside the form, read like a club's pack and dimmed", async () => {
     const fetch = packFetch(SAMPLE_PACK, packArchive(polygonBounds(SAMPLE_PROPERTY.boundary)));
     vi.stubGlobal('fetch', fetch);
     try {
       renderSignInPage();
       await screen.findByLabelText(signInCopy.email);
-      const map = document.querySelector('.signin__map')!;
+      const map = document.querySelector('.map-backdrop')!;
       await waitFor(() =>
         expect(map.querySelectorAll('.plan__basemap image').length).toBeGreaterThan(0),
       );
@@ -80,31 +80,33 @@ describe('sign-in page', () => {
     } finally {
       vi.unstubAllGlobals();
     }
-    expect(globalCss()).toContain(`.signin__map .plan__basemap { opacity: ${opacity.backdrop}; }`);
+    expect(opacity.backdrop).toBe(0.45);
+    expect(globalCss()).toContain(`.map-backdrop .plan__basemap { opacity: ${opacity.backdrop}; }`);
   });
 
-  it('on a phone: a short sample map and a smaller title, so the email field is in the first screen', () => {
-    const css = globalCss();
-    expect(css).toContain(
-      `.signin__map { position: relative; inset: auto; z-index: 0; order: -1; height: ${SHELL.signInMapHeightPhone}px;`,
+  it('on a phone or tablet: the Card alone on the page, no map band, a 16 px email field', async () => {
+    renderSignInPage();
+    const email = await screen.findByLabelText(signInCopy.email);
+    // The map's pane shows from the desktop width only.
+    const pane = document.querySelector('.map-backdrop')!.parentElement!;
+    expect(pane.className.split(' ')).toEqual(expect.arrayContaining(['hidden', 'lg:block']));
+    // The Card on the page fill; on a desktop the same block sits plain in its column.
+    const card = email.closest('[data-slot="card"]')!;
+    expect(card.className.split(' ')).toEqual(
+      expect.arrayContaining(['p-6', 'lg:border-0', 'lg:bg-transparent', 'lg:p-0']),
     );
-    expect(css).toContain(
-      `@media ${PHONE_MEDIA} { .signin__door .ui-page-header__title { font-size: 1.875rem; line-height: 2.25rem; } }`,
-    );
-    // From the tablet width up, the caption wraps before it reaches the form's room.
-    expect(css).toContain(`max-width: calc(100% - ${SHELL.signInDoorRoom}px - var(--space-6));`);
+    // iOS zooms into a field under 16 px: the email is the field style, 16 on touch.
+    expect(email.className).toContain('text-field');
+    expect(uiTextScale.field.size.touch).toBe(16);
   });
 
-  it('sizes the form plate to its contents, centred, with the field on the plate fill', () => {
-    const css = globalCss();
-    const door = /\.signin__door \{[^}]*\}/.exec(css)![0];
-    expect(door).not.toMatch(/min-height/);
-    expect(css).toMatch(/\.signin \{[^}]*display: flex; align-items: center;/);
-    expect(css).toContain('.signin__door .ui-input { background: var(--theme-plate); }');
-    // The control edge stays the field's own.
-    expect(css).toMatch(
-      /\.ui-input, \.ui-select, \.ui-textarea \{[^}]*border: var\(--control-border\) solid var\(--theme-border-control\)/,
-    );
+  it('draws the code as one field of tabular figures, filled from the email (one-time-code)', async () => {
+    renderSignInPage();
+    const code = (await requestCode()) as HTMLInputElement;
+    expect(code.getAttribute('autocomplete')).toBe('one-time-code');
+    expect(code.className).toContain('text-stat');
+    expect(uiTextScale.stat.tabular).toBe(true);
+    expect(screen.getByRole('heading', { level: 1, name: signInCopy.checkEmail })).toBeTruthy();
   });
 });
 

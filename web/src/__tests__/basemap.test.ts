@@ -78,7 +78,7 @@ describe('reading a pack', () => {
 });
 
 describe('the sample pack behind the sign-in form', () => {
-  it('is committed at its bucket key, small, and draws the whole sample property in aerial', async () => {
+  it('is committed at its bucket key, small, and draws the sample property and its surroundings in aerial', async () => {
     const archive = readFileSync(samplePackFile());
     expect(samplePackFile().endsWith(`sample-pack/${SAMPLE_PACK.s3Key}`)).toBe(true);
     expect(archive.length).toBeLessThan(2 * 1024 * 1024);
@@ -88,7 +88,14 @@ describe('the sample pack behind the sign-in form', () => {
       gunzip: nodeGunzip,
     });
     expect(picture.basemap.id).toBe('aerial');
-    expect(picture.tiles).toHaveLength(rangeTileCount(tileRangeAt(BOUNDS, header.maxZoom)));
+    expect(picture.tiles).toHaveLength(
+      rangeTileCount(tileRangeAt(SAMPLE_PACK.bounds, header.maxZoom)),
+    );
+    // Aerial on every side of the property, so the sign-in map pane is imagery edge to edge.
+    const [west, south, east, north] = SAMPLE_PACK.bounds;
+    expect(west < BOUNDS[0] && south < BOUNDS[1] && east > BOUNDS[2] && north > BOUNDS[3]).toBe(
+      true,
+    );
     for (const tile of picture.tiles) expect(tile.href).toMatch(/^data:image\/jpeg;base64,/);
   });
 });

@@ -89,6 +89,31 @@ describe('the club map', () => {
     expect(map.querySelectorAll('.plan__area-label')).toHaveLength(0);
   });
 
+  it('says it has settled (data-settled) only once the focus asked for has moved it', () => {
+    laidOutAt(1000, 600);
+    const map = (focus: Parameters<typeof ClubMap>[0]['focus']) => (
+      <ClubMap areas={[]} stands={[WEST, EAST]} label="Settling" interactive focus={focus} />
+    );
+    const { rerender } = render(map(null));
+    const ground = screen.getByRole('img', { name: /^Settling/ });
+    const settled = () => ground.getAttribute('data-settled');
+    const west = () => markerAt(ground.querySelector('.plan__stand')!);
+    expect(settled()).toBe('true');
+    // A focus waiting for its plate (top 0) has not moved the map yet: not settled.
+    const at: [number, number] = [WEST.lon, WEST.lat];
+    rerender(map({ key: 'west', at, top: 0 }));
+    expect(settled()).toBe('false');
+    expect(west()[0]).toBeCloseTo(FIT_PADDING, 0);
+    // Then it centres West Ladder (across the middle) and has settled.
+    rerender(map({ key: 'west', at, top: FIT_PADDING }));
+    expect(west()[0]).toBeCloseTo(500, 0);
+    expect(settled()).toBe('true');
+    // Cleared and asked again with the same key (a row picked again): it waits and moves again.
+    rerender(map(null));
+    rerender(map({ key: 'west', at, top: 0 }));
+    expect(settled()).toBe('false');
+  });
+
   it('hides stand names below zoom 15 and shows them from it, as the map zooms', () => {
     laidOutAt(1000, 600);
     render(<ClubMap areas={[]} stands={[WEST, EAST]} label="Zooming" interactive />);

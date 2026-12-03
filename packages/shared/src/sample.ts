@@ -125,7 +125,7 @@ export function sampleClubRecords(): { club: Club; areas: Area[]; stands: Stand[
  * web/sample-pack/<key> (built by web/scripts/sample-pack.ts) and deployed by infra's Web stack
  * to packs/sample/<id>.pmtiles. A new archive takes a new id: packs are cached for a year.
  */
-export const SAMPLE_PACK_ID = '5e0a3b4c-6d7e-4f8a-9b0c-1d2e3f4a5b90';
+export const SAMPLE_PACK_ID = '5e0a3b4c-6d7e-4f8a-9b0c-1d2e3f4a5c01';
 /** The key folder of the public sample pack (not a club). */
 export const SAMPLE_PACK_OWNER = 'sample';
 /**

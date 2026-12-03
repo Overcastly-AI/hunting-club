@@ -1,12 +1,11 @@
 // The admin pages' layouts, in the map-first look (docs/DESIGN.md): the map is the page on
-// sign-in and My club, with plates floating on it; away from the map, content is tables and
+// My club, with plates floating on it; away from the map, content is tables and
 // rows divided by hairlines, never boxes around each part. Components draw themselves
 // (components/ui/styles); this file only places them. Theme tokens only.
-import { opacity, SAFE_AREA, sizes, SHORT_MEDIA, textRulesCss, textScale } from '@huntclub/design';
+import { sizes } from '@huntclub/design';
 import { SHELL } from '../components/ui/sizes';
 import {
   color,
-  FLOATING,
   DESKTOP,
   gap,
   HAIR,
@@ -14,15 +13,14 @@ import {
   SELECTED_EDGE,
   SHELL_BARS,
   SHORT,
-  TAB_BAR_HEIGHT,
   TAP,
   text,
-  TOP_BAR,
 } from '../components/ui/styles/shared';
+import { SHELL_VIEW_HEIGHT } from '../shell/layout';
 
 const common = `
-.page-pad { padding: ${gap(6)} ${gap(8)}; max-width: calc(${SHELL.contentMaxWidth}px + 2 * ${gap(8)}); margin: 0 auto; }
-${PHONE} { .page-pad { padding: ${gap(5)} ${gap(4)}; } }
+.page-pad { padding: 0 ${gap(6)} ${gap(10)}; max-width: calc(${SHELL.contentMaxWidth}px + 2 * ${gap(6)}); margin: 0 auto; }
+${SHELL_BARS} { .page-pad { padding: 0 ${gap(4)} ${gap(8)}; } }
 .loading--stats, .loading--page { gap: ${gap(3)}; }
 .stale-notice { margin-bottom: ${gap(4)}; }
 .quiet { color: ${color('textSecondary')}; }
@@ -49,63 +47,16 @@ ${PHONE} { .filters__season { flex: 1 1 100%; } }
 .filters .ui-choice-group__legend { margin-bottom: ${gap(2)}; }
 `;
 
-/** Sign-in: the form on a plate over the sample property; on a phone, the map is a band on top. */
-const signin = `
-.signin { position: relative; display: flex; align-items: center; min-height: 100vh; isolation: isolate;
-  padding: ${gap(10)}; }
-.signin__map { position: absolute; inset: 0; z-index: -1; }
-/* The sample's aerial, dimmed into the plain ground: a quiet backdrop, never competing with the form. */
-.signin__map .plan__basemap { opacity: ${opacity.backdrop}; }
-/* Sized to its contents and centred on the map's height: no empty slab under the form. */
-.signin__door { position: relative; display: flex; flex-direction: column; gap: ${gap(4)}; width: 440px;
-  padding: ${gap(8)} ${gap(8)} ${gap(5)}; ${FLOATING} }
-/* The field on the plate: the plate fill inside the control edge (the placeholder is textTertiary, 4.5:1 on it). */
-.signin__door .ui-input { background: ${color('plate')}; }
-.signin__brand { display: flex; align-items: center; gap: ${gap(3)}; }
-.signin__app-name { ${text('title3')}; margin: 0; }
-.signin__door .ui-page-header { margin: ${gap(6)} 0 0; }
-${textRulesCss('.signin__door .ui-page-header__title', textScale.display)}
-.signin__door .ui-page-header__description { ${text('body')}; }
-.signin__form { display: grid; gap: ${gap(4)}; }
-.signin__code { ${text('codeField')}; }
-.signin__secondary { display: flex; flex-wrap: wrap; gap: ${gap(2)}; }
-.signin__note { ${text('body')}; color: ${color('textSecondary')}; margin: 0; }
-.signin__error { ${text('label')}; color: ${color('danger')}; margin: 0; }
-.signin__footer { padding-top: ${gap(4)}; border-top: ${HAIR}; display: grid; gap: ${gap(1)};
-  color: ${color('textSecondary')}; }
-.signin__footer p { margin: 0; }
-.signin__legal { display: flex; gap: ${gap(5)}; }
-.signin__legal a { ${text('label')}; display: inline-flex; align-items: center; min-height: ${TAP};
-  color: ${color('accentText')}; }
-/* Top right, never under the form's plate: it wraps before it reaches the plate's room. */
-.signin__sample { position: absolute; right: ${gap(6)}; top: ${gap(6)}; margin: 0; padding: ${gap(2)} ${gap(3)};
-  max-width: calc(100% - ${SHELL.signInDoorRoom}px - ${gap(6)}); ${text('label')}; ${FLOATING} }
-/* A phone on its side: the plate starts near the top, so the field is in the first screen. */
-@media ${SHORT_MEDIA} { .signin { padding: ${gap(4)} ${gap(6)}; } .signin__door { padding-top: ${gap(5)}; } }
-${PHONE} {
-  .signin { flex-direction: column; align-items: stretch; padding: 0; }
-  .signin__map { position: relative; inset: auto; z-index: 0; order: -1; height: ${SHELL.signInMapHeightPhone}px; flex: none; }
-  .signin__door { width: auto; min-height: 0; flex: 1; margin: -${gap(4)} 0 0; padding: ${gap(6)} ${gap(4)} ${gap(4)};
-    border-radius: var(--radius-xl) var(--radius-xl) 0 0; z-index: 1; }
-  .signin__door .ui-page-header { margin-top: ${gap(2)}; }
-  .signin__sample { top: ${gap(3)}; bottom: auto; left: ${gap(3)}; right: auto; max-width: calc(100% - 2 * ${gap(3)});
-    ${text('caption')}; font-weight: 700; }
-}
-`;
-
 /**
  * My club: the map fills the page (between the top bar and the tab bar on a phone), with the
  * map chrome on it (map/styles.ts); the side panel beside it on a desktop, and below that the
  * same panel as the bottom sheet over the map (docs/DESIGN.md "Map chrome" 9).
  */
-/** On a phone a map page is the viewport less the top bar and the tab bar, and the insets they grow by. */
-const PHONE_BARS = `${SHELL.topBarHeight}px - ${TAB_BAR_HEIGHT} - ${SAFE_AREA.top} - ${SAFE_AREA.bottom}`;
+/** A map page's height: what the shell leaves it (shell/layout.ts), on every layout. */
+const VIEW_HEIGHT = `var(${SHELL_VIEW_HEIGHT})`;
 
 const clubview = `
-.clubview { position: relative; display: grid; overflow: hidden; isolation: isolate;
-  /* The visible height (dvh: not under Safari's toolbar), less the home indicator; vh before it
-     for browsers without dvh. */
-  height: calc(100vh - ${SAFE_AREA.bottom}); height: calc(100dvh - ${SAFE_AREA.bottom}); }
+.clubview { position: relative; display: grid; overflow: hidden; isolation: isolate; height: ${VIEW_HEIGHT}; }
 .clubview > .clubview__map { position: absolute; inset: 0; }
 .clubview__pill { display: contents; }
 .clubview__facts { ${text('body')}; color: ${color('textSecondary')}; margin: 0 0 ${gap(2)}; }
@@ -185,9 +136,6 @@ button.place-row:disabled { cursor: default; color: ${color('textTertiary')}; ba
   padding: 0 ${gap(1)}; color: ${color('text')}; text-decoration: none; border-radius: var(--radius-sm); }
 .row-link:hover { background: ${color('raised')}; }
 .row-link__label { ${text('body')}; color: ${color('textSecondary')}; }
-${SHELL_BARS} {
-  .clubview { height: calc(100vh - ${PHONE_BARS}); height: calc(100dvh - ${PHONE_BARS}); }
-}
 ${DESKTOP} {
   .clubview { grid-template-columns: minmax(0, 1fr) ${SHELL.sidePanelWidth}px; }
   .clubview > .clubview__map { position: relative; inset: auto; min-height: 0; }
@@ -228,10 +176,8 @@ const places = `
 .places__list { min-width: 0; padding: ${gap(5)} ${gap(4)} ${gap(8)}; }
 .places__map { order: -1; position: sticky; top: 0; z-index: 2; height: 40vh; height: 40dvh;
   border-bottom: ${HAIR}; }
-${SHELL_BARS} { .places__map { top: ${TOP_BAR}; } }
 ${DESKTOP} {
-  .places { grid-template-columns: ${SHELL.sidePanelWidth}px minmax(0, 1fr);
-    height: calc(100vh - ${SAFE_AREA.bottom}); height: calc(100dvh - ${SAFE_AREA.bottom}); }
+  .places { grid-template-columns: ${SHELL.sidePanelWidth}px minmax(0, 1fr); height: ${VIEW_HEIGHT}; }
   .places__list { min-height: 0; overflow-y: auto; padding: ${gap(6)} ${gap(6)} ${gap(8)}; border-right: ${HAIR}; }
   .places__map { order: 0; position: relative; top: auto; height: auto; min-height: 0; border-bottom: 0; }
 }
@@ -241,11 +187,11 @@ ${DESKTOP} {
 .place-card { display: flex; align-items: center; gap: ${gap(3)}; box-sizing: border-box; width: 100%;
   min-height: 64px; margin: 0; padding: ${gap(2)} ${gap(2)}; border: 0; border-radius: var(--radius-sm);
   background: transparent; color: ${color('text')}; font: inherit; text-align: left; cursor: pointer;
-  scroll-margin-top: calc(40dvh + ${TOP_BAR} + ${gap(2)}); }
+  scroll-margin-top: calc(40dvh + ${gap(2)}); }
 ${DESKTOP} { .place-card { scroll-margin-top: 0; } }
 ${SHORT} {
   .places { grid-template-columns: min(var(--map-chrome-sheet-side-width), 50%) minmax(0, 1fr);
-    height: calc(100vh - ${PHONE_BARS}); height: calc(100dvh - ${PHONE_BARS}); }
+    height: ${VIEW_HEIGHT}; }
   .places__list { min-height: 0; overflow-y: auto; padding: ${gap(4)} ${gap(4)} ${gap(8)}; border-right: ${HAIR}; }
   .places__map { order: 0; position: relative; top: auto; height: auto; min-height: 0; border-bottom: 0; }
   .place-card { scroll-margin-top: 0; }
@@ -308,4 +254,4 @@ const billing = `
 `;
 
 export const pagesCss = () =>
-  [common, signin, clubview, besideMap, places, roster, qr, notFound, billing].join('\n');
+  [common, clubview, besideMap, places, roster, qr, notFound, billing].join('\n');

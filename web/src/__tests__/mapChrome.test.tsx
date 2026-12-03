@@ -1,14 +1,7 @@
 // My club's map chrome (docs/DESIGN.md "Map chrome"): the top pill, the icon stack and its
 // Layers popover, auto-hide, the bottom sheet and the desktop panel. Coverage itself is measured
 // on real layout by scripts/shoot.ts; jsdom lays nothing out.
-import {
-  mapChrome,
-  MOBILE_TAB_BAR_HEIGHT,
-  SHEET_TOGGLE,
-  sheetPeek,
-  SHORT_MEDIA,
-  sizes,
-} from '@huntclub/design';
+import { mapChrome, SHEET_TOGGLE, sheetPeek, SHORT_MEDIA, sizes } from '@huntclub/design';
 import { globalCssFor } from '../theme/global';
 import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { BASEMAP_STORAGE_KEY, storedBasemap } from '../map/basemap';
@@ -540,7 +533,7 @@ describe('on a phone on its side (SHORT_MEDIA)', () => {
     }
   });
 
-  it('styles the short peek and the short tab bar from the shared constants, keeping 48 px targets', () => {
+  it('styles the short peek from the shared constants, keeping 48 px targets', () => {
     const css = globalCssFor('/font.woff2');
     // Every rule inside a SHORT_MEDIA block, up to the next media rule.
     const short = css
@@ -549,16 +542,14 @@ describe('on a phone on its side (SHORT_MEDIA)', () => {
       .map((part) => part.split('@media')[0])
       .join('\n');
     expect(short).toContain(`--map-chrome-sheet-peek: ${sheetPeek('web', true)}px;`);
-    expect(short).toContain(`--shell-tab-bar: ${MOBILE_TAB_BAR_HEIGHT.short}px;`);
     expect(short).toMatch(/\.map-sheet__handle \{[^}]*padding-top: 0/);
     // The side sheet: docked bottom left, the side width (never wider than the map).
     expect(short).toMatch(
       /\.map-sheet \{[^}]*right: auto;[^}]*width: min\(var\(--map-chrome-sheet-side-width\), 100%\)/,
     );
-    expect(short).toMatch(/\.shell-nav__item \{[^}]*flex-direction: row/);
-    // The peek is the 48 px handle zone, never less; the tab bar is one tap target tall.
+    // The peek is the 48 px handle zone, never less (the shell's tab bar: shell.test.tsx).
     expect(sheetPeek('web', true)).toBe(mapChrome.sheet.handleZone);
-    expect(MOBILE_TAB_BAR_HEIGHT.short).toBeGreaterThanOrEqual(sizes.minTapTarget);
+    expect(sheetPeek('web', true)).toBeGreaterThanOrEqual(sizes.minTapTarget);
   });
 });
 

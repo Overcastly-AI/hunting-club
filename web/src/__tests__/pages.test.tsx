@@ -1,13 +1,14 @@
 import { decodeJoinUrl, JOIN_WEB_PATH } from '@huntclub/mesh';
 import {
   ADMIN_PATH,
-  APP_DESCRIPTION,
   APP_NAME,
   BASEMAPS,
   CHECKOUT_RETURN_PATHS,
   CLUB_PRICING,
   type ClubApiClient,
+  DOWNLOAD_PATH,
   emailCodeRules,
+  GET_APP_LABEL,
   INITIALS_MAX,
   LEGAL_PATHS,
   ClubApiRequestError,
@@ -53,6 +54,7 @@ import {
   NO_OTHER_MEMBERS,
   NO_RADIO,
 } from '../pages/Roster';
+import { ADMIN_NAV_LABEL } from '../shell/Shell';
 
 /**
  * The Stands page's list of stands, once it shows. A stand's name is also drawn on the map
@@ -120,7 +122,7 @@ describe('sign in', () => {
     await vi.waitFor(() => expect(button.textContent).toContain(me.displayName));
   });
 
-  it('floats the form over a sample property, captioned as a sample', async () => {
+  it("puts a sample club's map beside the form, captioned as a sample", async () => {
     renderApp();
     await screen.findByLabelText(signInCopy.email);
     const map = screen.getByRole('img', { name: new RegExp(`^${SAMPLE_CAPTION}`) });
@@ -169,7 +171,7 @@ describe('sign in', () => {
       expectFieldError(input, signInCopy.codeIncomplete(kind));
       expect(signInCopy.codeIncomplete(kind)).toContain(String(length));
       fireEvent.change(input, { target: { value: testCode(kind) } });
-      await screen.findByRole('navigation', { name: 'Club admin' });
+      await screen.findByRole('navigation', { name: ADMIN_NAV_LABEL });
     },
   );
 
@@ -244,13 +246,18 @@ describe('sign in', () => {
     expect(screen.getByLabelText(signInCopy.code('signIn'))).toBeTruthy();
   });
 
-  it('shows the app name, logo, description and Privacy and Terms links', async () => {
+  it('shows the app name, logo, who it is for, the free app and Privacy and Terms links', async () => {
     renderApp();
     await screen.findByLabelText(signInCopy.email);
     expect(screen.getByText(APP_NAME)).toBeTruthy();
-    expect(screen.getByText(APP_DESCRIPTION)).toBeTruthy();
-    expect(document.querySelector('.signin__brand img')?.getAttribute('src')).toMatch(
+    expect(screen.getByText(signInCopy.intro)).toBeTruthy();
+    expect(document.querySelector('[data-slot="brand"] img')?.getAttribute('src')).toMatch(
       /^data:image\/svg\+xml,/,
+    );
+    // A hunter with no club gets the free app, which needs no account.
+    expect(screen.getByText(signInCopy.freeApp)).toBeTruthy();
+    expect(screen.getByRole('link', { name: GET_APP_LABEL }).getAttribute('href')).toBe(
+      DOWNLOAD_PATH,
     );
     expect(screen.getByRole('link', { name: 'Privacy' }).getAttribute('href')).toBe(
       LEGAL_PATHS.privacy,
@@ -273,7 +280,7 @@ describe('club pages', () => {
     expect(
       await screen.findByRole('heading', { level: 1, name: 'Oak Ridge Hunt Club' }),
     ).toBeTruthy();
-    const nav = screen.getByRole('navigation', { name: 'Club admin' });
+    const nav = screen.getByRole('navigation', { name: ADMIN_NAV_LABEL });
     const labels = ['My club', 'Roster', 'Stands and areas', 'Harvests', 'Map packs', 'Billing'];
     for (const label of labels) {
       expect(within(nav).getByRole('link', { name: label })).toBeTruthy();
@@ -425,7 +432,7 @@ describe('club pages', () => {
     expect(screen.getAllByText('North 40').length).toBeGreaterThan(0);
     // The web edits them now: the page says where, not "in the app" alone.
     const heading = screen.getByRole('heading', { level: 1, name: 'Stands and areas' });
-    const description = heading.closest('.ui-page-header')!.textContent!;
+    const description = heading.closest('[data-slot="page-header"]')!.textContent!;
     expect(description).toContain('Add and edit them on the My club map or in the app.');
     expect(description).not.toMatch(/Place and draw them in the app/);
   });
@@ -976,7 +983,7 @@ describe('errors, empty states and navigation', () => {
     go('#/stands');
     const heading = await screen.findByRole('heading', { level: 1, name: 'Stands and areas' });
     await vi.waitFor(() => expect(document.activeElement).toBe(heading));
-    const nav = screen.getByRole('navigation', { name: 'Club admin' });
+    const nav = screen.getByRole('navigation', { name: ADMIN_NAV_LABEL });
     expect(
       within(nav).getByRole('link', { name: 'Stands and areas' }).getAttribute('aria-current'),
     ).toBe('page');
@@ -984,10 +991,8 @@ describe('errors, empty states and navigation', () => {
       .getAllByRole('link')
       .filter((link) => link.hasAttribute('aria-current'));
     expect(current.map((link) => link.textContent)).toEqual(['Stands and areas']);
-    // The selected item is raised with the orange edge, never a colour alone.
-    expect(globalCss()).toMatch(
-      /\.shell-nav__item\[aria-current='page'\], \.shell-nav__item--current \{[^}]*box-shadow: inset 3px 0 0 var\(--theme-accent\)/,
-    );
+    // The selected item is on --accent (data-active), never orange (redesign spec 6.1).
+    expect(within(nav).getByRole('link', { name: 'Stands and areas' }).dataset.active).toBe('true');
   });
 
   it('announces loading as a status and offers a skip link to the page', async () => {

@@ -2,7 +2,7 @@
 // source in theme.ts: the web's theme.css (packages/ui/src/theme.css, written by uiThemeCss())
 // and the app's theme object (uiThemes) are both built from here, and a parity test in the app
 // holds the two equal. No React Native or DOM code.
-import { kebab, rem } from './css';
+import { COMPACT_MEDIA, kebab, rem, SHORT_MEDIA } from './css';
 import { breakpoints, sizes } from './sizes';
 import {
   THEME_ATTRIBUTE,
@@ -145,6 +145,8 @@ export const uiTextScale = {
   sheetTitle: style(17, 24, semibold, -0.01),
   /** A card, section or plan title. */
   title: style(16, 24, semibold, -0.01),
+  /** The app's name beside the logo (sign-in, the site header). */
+  brand: style(15, 20, semibold, -0.01),
   /** A readout cell's value. */
   stat: style(20, 28, semibold, -0.01, true),
   body: style(16, 24, normal),
@@ -231,6 +233,15 @@ export const UI_CHECK_STROKE = 2.5;
 export const TOUCH_MEDIA = `(max-width: ${breakpoints.desktop - 1}px), (pointer: coarse)`;
 /** Where the hit area grows to 48: any coarse pointer. */
 export const COARSE_POINTER_MEDIA = '(pointer: coarse)';
+
+/**
+ * The admin shell's two layouts (redesign spec 6.1, 6.2): the bottom tab bar on a phone held
+ * either way (narrower than the tablet width, or a short window: a phone on its side), and the
+ * sidebar everywhere else (collapsed to its icon rail by default below the desktop width).
+ * SIDEBAR_MEDIA is exactly the rest; on the web it is the `docked:` variant.
+ */
+export const TAB_BAR_MEDIA = `${COMPACT_MEDIA}, ${SHORT_MEDIA}`;
+export const SIDEBAR_MEDIA = `(min-width: ${breakpoints.desktop}px), (min-width: ${breakpoints.tablet}px) and (min-height: ${breakpoints.shortHeight}px)`;
 
 /** Cascade layers, lowest first: the old css-in-strings stylesheet sits above Tailwind's preflight and below its utilities. */
 export const CSS_LAYERS = ['theme', 'base', 'legacy', 'components', 'utilities'] as const;
@@ -385,6 +396,10 @@ function tailwindTheme(): Record<string, string> {
   return t;
 }
 
+/** A Tailwind variant for a media query (a list of queries kept whole). */
+const customVariant = (name: string, media: string) =>
+  `@custom-variant ${name} {\n  @media ${media} {\n    @slot;\n  }\n}`;
+
 /** What `@huntclub/ui/theme.css` says it is (and the test that it is up to date names the script). */
 export const UI_THEME_CSS_HEADER =
   '/* Generated from @huntclub/design (theme.ts, ui.ts) by `npm run theme -w @huntclub/ui`. Do not edit. */';
@@ -417,7 +432,9 @@ export function uiThemeCss(): string {
       '--breakpoint-*': 'initial',
     }),
     block('@theme inline', tailwindTheme()),
-    `@custom-variant touch (@media ${TOUCH_MEDIA});`,
+    // The block form: the one-line form keeps only a media list's first query.
+    customVariant('touch', TOUCH_MEDIA),
+    customVariant('docked', SIDEBAR_MEDIA),
     // The 48 px touch hit area, centred, invisible, never inflating the box. The control needs
     // `relative` (in its own classes, so tailwind-merge can resolve it against `absolute`).
     `@utility hit {\n  @media ${COARSE_POINTER_MEDIA} {\n${block(

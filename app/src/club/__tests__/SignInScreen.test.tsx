@@ -93,7 +93,7 @@ describe('Send a new code', () => {
     jest
       .mocked(AccessibilityInfo.announceForAccessibility)
       .mock.calls.map(([message]) => message)
-      .filter((m) => m === signInCopy.resend || m.startsWith('Send again'));
+      .filter((m) => m.startsWith(signInCopy.resend));
   const tick = (seconds: number) => act(() => jest.advanceTimersByTime(seconds * 1000));
 
   beforeEach(() => {
