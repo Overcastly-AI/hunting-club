@@ -18,7 +18,11 @@ import {
   themeBootstrapJs,
   themeCss,
   themes,
+  uiColors,
+  uiControl,
 } from '@huntclub/design';
+import { buttonVariants } from '@huntclub/ui/components/button';
+import { fieldClasses } from '@huntclub/ui/components/input';
 import type { Plugin } from 'vite';
 import { themeBootstrap, themeBootstrapFileName } from '../../theme-bootstrap';
 import { globalCss, textStyleCss, tokenVariables } from '../theme/css';
@@ -36,9 +40,18 @@ describe('web theme from @huntclub/design', () => {
     expect(vars['--color-map-ground']).toBe(mapPlanColors.mapGround);
   });
 
-  it('keeps tap targets at 48 px', () => {
+  it('keeps tap targets at 48 px and primary buttons at the spec height', () => {
     expect(tokenVariables()['--tap-min']).toBe(`${sizes.minTapTarget}px`);
     expect(sizes.minTapTarget).toBe(48);
+    expect(uiControl.hit).toEqual({ desktop: 48, touch: 48 });
+    // A primary Button: 36 on a desktop, 40 on touch, its hit area 48 on a coarse pointer.
+    const primary = buttonVariants();
+    expect(primary).toContain('h-control ');
+    expect(primary).toMatch(/\bhit\b/);
+    expect(uiControl.control).toEqual({ desktop: 36, touch: 40 });
+    // Fields: 36 on a desktop, 44 on touch (redesign spec 3).
+    expect(fieldClasses).toContain('h-field');
+    expect(uiControl.field).toEqual({ desktop: 36, touch: 44 });
     // Panel list rows: 40 on a desktop, the 48 px hit on touch (the shared listRow).
     expect(listRow).toContain('h-list-row');
   });
@@ -53,8 +66,14 @@ describe('web theme from @huntclub/design', () => {
     expect(fontSize.body).toBeGreaterThanOrEqual(16);
   });
 
-  it('outlines inputs at 3:1 or better in both themes', () => {
+  it('outlines inputs at 3:1 or better in both themes, and focuses them in the focus colour', () => {
+    expect(fieldClasses).toContain('border-input');
+    expect(fieldClasses).toContain('focus-visible:ring-ring');
     for (const theme of Object.values(themes)) {
+      expect(uiColors(theme)).toMatchObject({
+        input: theme.colors.borderControl,
+        ring: theme.colors.focusRing,
+      });
       for (const bg of ['canvas', 'plate'] as const) {
         for (const edge of ['borderControl', 'focusRing'] as const) {
           expect(contrastRatio(theme.colors[edge], theme.colors[bg])).toBeGreaterThanOrEqual(

@@ -1,0 +1,123 @@
+// Keyboard behaviour of the kit's primitives, on the kit's own sections. jsdom has no default
+// actions for keys (Space does not click a button there), so native controls are checked for
+// being native, focusable and in tab order, and for reacting to the activation the key would
+// cause; Radix widgets get real key events.
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { Button } from '../components/button';
+import { fieldClasses } from '../components/input';
+import { renderKitSection, tabStops } from '../testing/kit';
+
+describe('Button', () => {
+  it('is a native button in tab order, so Enter and Space activate it', () => {
+    const onClick = vi.fn();
+    const { container } = render(<Button onClick={onClick}>Save</Button>);
+    const button = screen.getByRole('button', { name: 'Save' });
+    expect(button.tagName).toBe('BUTTON');
+    expect(tabStops(container)).toEqual([button]);
+    act(() => button.focus());
+    expect(document.activeElement).toBe(button);
+    fireEvent.click(button);
+    expect(onClick).toHaveBeenCalledTimes(1);
+  });
+
+  it('names an icon-only button and shows its tooltip on keyboard focus', async () => {
+    renderKitSection('buttons');
+    const button = screen.getByRole('button', { name: 'Add stand' });
+    expect(button.textContent).toBe('');
+    act(() => button.focus());
+    expect((await screen.findByRole('tooltip')).textContent).toBe('Add stand');
+  });
+});
+
+describe('Field, Input, Select, Textarea', () => {
+  it('labels each control, describes it by its hint and its error, and keeps it in tab order', () => {
+    const { container } = renderKitSection('form');
+    const email = screen.getByRole('textbox', { name: 'Email' });
+    expect(email.getAttribute('aria-describedby')).toBe(
+      screen.getByText(/We email you an 8-digit code/).id,
+    );
+    const stand = screen.getByRole('textbox', { name: 'Stand name' });
+    expect(stand.getAttribute('aria-invalid')).toBe('true');
+    expect(stand.getAttribute('aria-describedby')).toBe(
+      screen.getByText(/Give the stand a name/).closest('[id]')!.id,
+    );
+    const select = screen.getByRole('combobox', { name: 'Invite expires' });
+    const notes = screen.getByRole('textbox', { name: 'Notes' });
+    expect(tabStops(container).slice(0, 4)).toEqual([email, stand, select, notes]);
+  });
+
+  it('focuses a field in the focus colour, over its control edge', () => {
+    expect(fieldClasses).toContain('border-input');
+    expect(fieldClasses).toContain('focus-visible:ring-ring');
+    renderKitSection('form');
+    for (const control of [
+      screen.getByRole('textbox', { name: 'Email' }),
+      screen.getByRole('combobox', { name: 'Invite expires' }),
+      screen.getByRole('textbox', { name: 'Notes' }),
+    ]) {
+      expect(control.className).toContain('focus-visible:ring-ring');
+    }
+  });
+});
+
+describe('Checkbox and Switch', () => {
+  it('are native buttons (Space toggles) in tab order, the switch with role="switch"', () => {
+    renderKitSection('form');
+    const box = screen.getByRole('checkbox', { name: 'Show guests on the board' });
+    const sw = screen.getByRole('switch', { name: 'Wind and your scent' });
+    for (const control of [box, sw]) {
+      expect(control.tagName).toBe('BUTTON');
+      expect(control.tabIndex).toBe(0);
+    }
+    expect([box, sw].map((c) => c.getAttribute('aria-checked'))).toEqual(['false', 'true']);
+    fireEvent.click(box);
+    fireEvent.click(sw);
+    expect([box, sw].map((c) => c.getAttribute('aria-checked'))).toEqual(['true', 'false']);
+  });
+});
+
+describe('Card', () => {
+  it('adds no tab stops of its own: only the actions inside it', () => {
+    const { container } = renderKitSection('cards');
+    expect(tabStops(container)).toEqual([screen.getByRole('button', { name: 'Share link' })]);
+  });
+});
+
+describe('DataTable', () => {
+  it('sorts from a header button (a native button: Enter), updating aria-sort', () => {
+    renderKitSection('tables');
+    const header = screen.getByRole('columnheader', { name: /^Name/ });
+    const sort = within(header).getByRole('button');
+    expect(sort.tagName).toBe('BUTTON');
+    expect(header.hasAttribute('aria-sort')).toBe(false);
+    fireEvent.click(sort);
+    expect(header.getAttribute('aria-sort')).toBe('ascending');
+    fireEvent.click(sort);
+    expect(header.getAttribute('aria-sort')).toBe('descending');
+    // An unsortable column has no button and no aria-sort.
+    const status = screen.getByRole('columnheader', { name: 'Status' });
+    expect(within(status).queryByRole('button')).toBeNull();
+  });
+
+  it('sits in a focusable scroll region named by its caption', () => {
+    renderKitSection('tables');
+    const region = screen.getByRole('region', { name: 'Stands' });
+    expect(region.tabIndex).toBe(0);
+    expect(within(region).getByRole('table', { name: 'Stands' })).toBeTruthy();
+  });
+});
+
+describe('Tabs', () => {
+  it('moves between tabs with the arrow keys, Home and End', async () => {
+    renderKitSection('tabs');
+    const [everyone, admins, guests] = screen.getAllByRole('tab');
+    act(() => everyone!.focus());
+    fireEvent.keyDown(everyone!, { key: 'ArrowRight' });
+    await waitFor(() => expect(admins!.getAttribute('aria-selected')).toBe('true'));
+    fireEvent.keyDown(admins!, { key: 'End' });
+    await waitFor(() => expect(guests!.getAttribute('aria-selected')).toBe('true'));
+    fireEvent.keyDown(guests!, { key: 'Home' });
+    await waitFor(() => expect(everyone!.getAttribute('aria-selected')).toBe('true'));
+    expect(document.activeElement).toBe(everyone);
+  });
+});

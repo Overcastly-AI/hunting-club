@@ -515,9 +515,12 @@ function Form() {
           type="email"
           placeholder="you@example.com"
           autoComplete="email"
+          aria-describedby="kit-email-hint"
           {...measure('input')}
         />
-        <FieldDescription>We email you an 8-digit code, no password.</FieldDescription>
+        <FieldDescription id="kit-email-hint">
+          We email you an 8-digit code, no password.
+        </FieldDescription>
       </Field>
       <Field data-invalid="true">
         <FieldLabel htmlFor="kit-stand">Stand name</FieldLabel>

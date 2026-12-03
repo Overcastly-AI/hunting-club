@@ -57,6 +57,8 @@ import {
 import { ADMIN_NAV_LABEL } from '../shell/Shell';
 import { slot } from '../map/slots';
 import { DATA_TABLE_STACK_MEDIA } from '@huntclub/ui/components/data-table';
+import { axeViolations } from '@huntclub/ui/testing/axe';
+import { tabStops } from '@huntclub/ui/testing/kit';
 import { matchMediaOnly } from '@huntclub/ui/testing/media';
 
 /** An Empty block (a page's empty state). */
@@ -335,6 +337,8 @@ describe('club pages', () => {
       [`Members ${data.members.length}`, '#/roster'],
       ['Subscription Active', '#/billing'],
     ]);
+    // Each summary row is one link: nothing else in it takes a tab stop.
+    expect(tabStops(summary)).toEqual(within(summary).getAllByRole('link'));
     expect(screen.queryByText(/Acreage/)).toBeNull();
   });
 
@@ -428,6 +432,15 @@ describe('club pages', () => {
     expect(within(section).getByRole('img', { name: 'Club invite QR code' })).toBeTruthy();
     expect(within(section).getByRole('button', { name: COPY_INVITE })).toBeTruthy();
     expect(client.createInvite).toHaveBeenCalledTimes(1);
+  });
+
+  it('passes axe with the invite Dialog open, its link and QR code showing', async () => {
+    renderApp();
+    await signIn();
+    go('#/roster');
+    const dialog = await createInviteLink();
+    await screen.findByTestId('invite-link');
+    expect(await axeViolations(dialog)).toEqual([]);
   });
 
   it('lists stands with plain-language types, and areas', async () => {
@@ -538,6 +551,13 @@ describe('club pages', () => {
         ['Aerial', 'Failed', 'failed November 12, 2026', 'USGS did not answer'],
         ['Topo', 'Ready', '12 MB · built November 20, 2026'],
       ]);
+    });
+
+    it('passes axe with the build Dialog open', async () => {
+      await openMaps();
+      const dialog = await openBuildDialog();
+      expect(within(dialog).getByRole('list', { name: 'Estimate' })).toBeTruthy();
+      expect(await axeViolations(dialog)).toEqual([]);
     });
 
     it('shows the estimate, starts a build, and then shows it building', async () => {

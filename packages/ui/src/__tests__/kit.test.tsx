@@ -1,34 +1,21 @@
 import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import { Button, buttonVariants } from '../components/button';
 import { DATA_TABLE_STACK_MEDIA } from '../components/data-table';
-import { TooltipProvider } from '../components/tooltip';
 import { RUNTIME_PRIMITIVES, UI_KIT_SECTIONS, UiKitSections } from '../kit/gallery';
+import { kitOpener, renderKitSection } from '../testing/kit';
 import { cn } from '../lib/utils';
 import { matchMediaOnly } from '../testing/media';
 import { axeViolations } from '../testing/axe';
 
-const renderSection = (id: string) => {
-  const section = UI_KIT_SECTIONS.find((s) => s.id === id)!;
-  return render(
-    <TooltipProvider>
-      <section.Demo />
-    </TooltipProvider>,
-  );
-};
-
-/** The opener of a runtime primitive (the kit marks each with data-ui-open). */
-const opener = (id: keyof typeof RUNTIME_PRIMITIVES) =>
-  document.querySelector<HTMLElement>(`[data-ui-open="${id}"]`)!;
-
 describe('axe: every kit section', () => {
   it.each(UI_KIT_SECTIONS.map((s) => [s.title, s.id] as const))('%s', async (_title, id) => {
-    const { container } = renderSection(id);
+    const { container } = renderKitSection(id);
     expect(await axeViolations(container)).toEqual([]);
   });
 
   it.each(['dialog', 'alert-dialog', 'sheet'] as const)('%s, open', async (id) => {
     render(<UiKitSections />);
-    fireEvent.click(opener(id));
+    fireEvent.click(kitOpener(id));
     const open = document.querySelector(`[data-slot="${RUNTIME_PRIMITIVES[id]}"]`)!;
     expect(await axeViolations(open)).toEqual([]);
   });
@@ -37,7 +24,7 @@ describe('axe: every kit section', () => {
 describe('modal primitives on the native <dialog>', () => {
   it('opens a Dialog named by its title, closes it with Done and gives focus back', () => {
     render(<UiKitSections />);
-    const trigger = opener('dialog');
+    const trigger = kitOpener('dialog');
     trigger.focus();
     fireEvent.click(trigger);
     const dialog = screen.getByRole('dialog', { name: 'Invite members' });
@@ -50,18 +37,18 @@ describe('modal primitives on the native <dialog>', () => {
 
   it('closes a Dialog on Esc and on a click on the scrim', () => {
     render(<UiKitSections />);
-    fireEvent.click(opener('dialog'));
+    fireEvent.click(kitOpener('dialog'));
     const dialog = screen.getByRole('dialog', { name: 'Invite members' });
     fireEvent(dialog, new Event('cancel', { cancelable: true }));
     expect(dialog).toHaveProperty('open', false);
-    fireEvent.click(opener('dialog'));
+    fireEvent.click(kitOpener('dialog'));
     fireEvent.click(dialog);
     expect(dialog).toHaveProperty('open', false);
   });
 
   it('keeps an AlertDialog open on a click on the scrim, and closes it on Cancel', () => {
     render(<UiKitSections />);
-    fireEvent.click(opener('alert-dialog'));
+    fireEvent.click(kitOpener('alert-dialog'));
     const dialog = screen.getByRole('alertdialog', { name: 'Remove Dale from the club?' });
     fireEvent.click(dialog);
     expect(dialog).toHaveProperty('open', true);
@@ -71,7 +58,7 @@ describe('modal primitives on the native <dialog>', () => {
 
   it('portals a popover opened inside a dialog into that dialog (the top layer)', () => {
     render(<UiKitSections />);
-    fireEvent.click(opener('dialog'));
+    fireEvent.click(kitOpener('dialog'));
     const dialog = screen.getByRole('dialog', { name: 'Invite members' });
     fireEvent.click(within(dialog).getByRole('button', { name: 'Who can use it?' }));
     const popover = document.querySelector('[data-slot="popover-content"]');
@@ -84,7 +71,7 @@ describe('no <style> element from any primitive', () => {
   it('opens every runtime primitive without adding a <style>', async () => {
     render(<UiKitSections />);
     for (const id of Object.keys(RUNTIME_PRIMITIVES) as (keyof typeof RUNTIME_PRIMITIVES)[]) {
-      const el = opener(id);
+      const el = kitOpener(id);
       await act(async () => {
         fireEvent.pointerDown(el, { button: 0, pointerType: 'mouse' });
         fireEvent.click(el);
@@ -123,7 +110,7 @@ describe('Button', () => {
 
 describe('DataTable', () => {
   it('filters by the stand name and sorts by a header', () => {
-    renderSection('tables');
+    renderKitSection('tables');
     const names = () =>
       screen
         .getAllByRole('row')
@@ -142,7 +129,7 @@ describe('DataTable', () => {
   it('stacks the rows on a phone: the name over a muted line, the badge and actions at the end', () => {
     matchMediaOnly(DATA_TABLE_STACK_MEDIA);
     try {
-      renderSection('tables');
+      renderKitSection('tables');
       const list = screen.getByRole('list', { name: 'Stands' });
       const rows = within(list).getAllByRole('listitem');
       expect(rows).toHaveLength(3);
@@ -157,7 +144,7 @@ describe('DataTable', () => {
   });
 
   it('marks the selected row, never in orange', () => {
-    renderSection('tables');
+    renderKitSection('tables');
     const selected = document.querySelectorAll('[data-state="selected"]');
     expect(selected.length).toBe(2);
     for (const row of selected) expect(row.className).toContain('data-[state=selected]:bg-muted');
