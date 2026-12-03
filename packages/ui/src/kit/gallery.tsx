@@ -223,7 +223,7 @@ const STAND_COLUMNS: DataTableColumn<Stand>[] = [
     accessorKey: 'status',
     header: 'Status',
     enableSorting: false,
-    meta: { stack: 'end' },
+    meta: { stack: 'badge' },
     cell: ({ row }) => <StandStatusBadge status={row.original.status} />,
   },
   {

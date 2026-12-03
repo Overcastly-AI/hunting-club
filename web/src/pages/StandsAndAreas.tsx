@@ -1,6 +1,7 @@
 import { SHORT_MEDIA } from '@huntclub/design';
 import {
   assignedStandsLabel,
+  formatAcres,
   pluralize,
   polygonBounds,
   polygonRings,
@@ -148,8 +149,7 @@ const MAP_PANE =
 
 /** "3 stands and 2 areas on 640 acres. Every member's map has them." */
 function summary(stands: readonly Stand[], areas: readonly Area[], club: Club | null): string {
-  const acres =
-    club?.acreage === undefined ? '' : ` on ${club.acreage.toLocaleString('en-US')} acres`;
+  const acres = club?.acreage === undefined ? '' : ` on ${formatAcres(club.acreage)}`;
   return `${pluralize(stands.length, 'stand')} and ${pluralize(areas.length, 'area')}${acres}. Every member's map has them.`;
 }
 
@@ -265,7 +265,9 @@ function Lists(
   useEffect(() => {
     if (!links.reveal) return;
     const { kind, id } = links.reveal.ref;
-    names.current.get(`${kind}:${id}`)?.scrollIntoView?.({ block: 'nearest', behavior: 'smooth' });
+    // The whole row (its name, its second line and its Badge), not just the name's button.
+    const name = names.current.get(`${kind}:${id}`);
+    (name?.closest('tr, li') ?? name)?.scrollIntoView?.({ block: 'nearest', behavior: 'smooth' });
   }, [links.reveal?.seq]);
   const row = (kind: PlaceKind, id: string): PlaceRow => {
     const ref = { kind, id };
@@ -282,7 +284,9 @@ function Lists(
   };
   const rowProps = (place: PlaceRow) => ({
     'data-hot': place.hot ? '' : undefined,
-    className: 'relative data-hot:bg-accent',
+    // Under the phone's map band, a row scrolled to from the map stops below it.
+    className:
+      'relative scroll-mt-[calc(40dvh+8px)] data-hot:bg-accent docked:scroll-mt-0 short:scroll-mt-0',
     onPointerEnter: () => place.hover(true),
     onPointerLeave: () => place.hover(false),
   });
@@ -406,8 +410,7 @@ const muted = (text: string) => <span className="text-muted-foreground">{text}</
 
 /**
  * A row's name: a button that selects the place (the map centres on a stand or fits an area, and
- * the row stays in view), stretched over its row so the whole row takes the click. Under the
- * phone's map band, a row scrolled to from the map stops below it.
+ * the row stays in view), stretched over its row so the whole row takes the click.
  */
 function PlaceName(props: { place: PlaceRow; mark: ReactNode; name: string }) {
   const { place } = props;
@@ -420,7 +423,7 @@ function PlaceName(props: { place: PlaceRow; mark: ReactNode; name: string }) {
       onFocus={() => place.hover(true)}
       onBlur={() => place.hover(false)}
       className={cn(
-        'flex min-w-0 scroll-mt-[calc(40dvh+8px)] items-center gap-2.5 rounded-sm text-left text-body font-medium text-foreground after:absolute after:inset-0 docked:scroll-mt-0 short:scroll-mt-0',
+        'flex min-w-0 items-center gap-2.5 rounded-sm text-left text-body font-medium text-foreground after:absolute after:inset-0',
         focusRing,
       )}
     >
@@ -510,7 +513,8 @@ const STAND_COLUMNS: DataTableColumn<StandRow>[] = [
   {
     accessorKey: 'status',
     header: 'Status',
-    meta: { stack: 'end' },
+    // Stacked: after the type and area, so the top row keeps the name and its menu.
+    meta: { stack: 'badge' },
     cell: ({ row: { original: r } }) => <StandStatus active={r.active} />,
   },
   {
@@ -554,9 +558,10 @@ const AREA_COLUMNS: DataTableColumn<AreaRow>[] = [
   },
   {
     accessorKey: 'acres',
-    header: 'Acres',
+    header: 'Size',
     meta: { numeric: true },
-    cell: ({ row: { original: r } }) => Math.round(r.acres).toLocaleString('en-US'),
+    // With its unit, so a stacked row reads "No assigned stands · 3 acres".
+    cell: ({ row: { original: r } }) => formatAcres(r.acres),
   },
   {
     id: 'actions',

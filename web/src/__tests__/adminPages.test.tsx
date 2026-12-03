@@ -349,7 +349,8 @@ describe('Stands and areas: tables beside the map', () => {
       ['Creek Bottom', '1 assigned stand'],
       ['North 40', '2 assigned stands'],
     ]);
-    for (const row of areas) expect(row[2]).toMatch(/^\d[\d,]*$/);
+    // The size with its unit, from the shared formatter (a stacked row reads "… · 3 acres").
+    for (const row of areas) expect(row[2]).toMatch(/^\d[\d,]* acres?$/);
   });
 
   it('draws the names on the map the way My club does, and the map pans and zooms', async () => {
@@ -381,8 +382,9 @@ describe('Stands and areas: tables beside the map', () => {
     expect(standRow('Field Blind').getAttribute('aria-pressed')).toBe('true');
     expect(marker('Field Blind').hasAttribute('data-selected')).toBe(true);
     // Pick a marker on the map: its row is selected and scrolled into view.
+    // The whole row comes into view (its name, second line and status), not just the name.
     const scroll = vi.fn();
-    standRow('Big Oak Ladder').scrollIntoView = scroll;
+    standRow('Big Oak Ladder').closest('tr')!.scrollIntoView = scroll;
     fireEvent.click(marker('Big Oak Ladder'));
     expect(standRow('Big Oak Ladder').getAttribute('aria-pressed')).toBe('true');
     expect(standRow('Field Blind').getAttribute('aria-pressed')).toBe('false');

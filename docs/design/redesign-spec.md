@@ -366,8 +366,8 @@ use the same shell, header, Card and Table specs; their layouts:
   `sm` 32 x 220 with Search "Filter stands"), Table: Name (28 type tile `--secondary` + 16 icon,
   name body/500), Type (muted), Area (muted), Status (success "Open" with CircleCheck / secondary
   with the hunter's name / outline "Closed"), actions (ghost icon-sm Ellipsis). Card "Areas 2"
-  with an outline `sm` "Draw area" (Pentagon): Name, Stands (right, tabular), Acres (right,
-  tabular). Right pane: live map, 1 px left `--border`, icon group as 6.4, fit to the property.
+  with an outline `sm` "Draw area" (Pentagon): Name, Stands (right, tabular), Size (right,
+  tabular, "3 acres" from `formatAcres`). Right pane: live map, 1 px left `--border`, icon group as 6.4, fit to the property.
   Selecting a row fills it `--muted` and rings that stand in orange on the map (the selected
   stand is this view's second orange use, allowed by rule). Empty: Empty block (TreePine 48,
   "No stands yet", "Add the stands members check in at. Stands are optional.", one default
@@ -396,8 +396,9 @@ use the same shell, header, Card and Table specs; their layouts:
   tabular, payment method row (CreditCard 16, "Visa ending 4242", ghost sm "Change"), footer one
   outline "Manage subscription". Invoices Card: Table Date, Amount (right, tabular), Status Badge,
   Download ghost icon-sm; Empty "No invoices yet".
-- Phone (< 640): tables become stacked rows (48+, hairlines, name body/500 over a 13 muted meta
-  line, Badge right); page title 20/28; header actions collapse to one button plus an Ellipsis.
+- Phone (< 640): tables become stacked rows (48+, hairlines; top row: name body/500 with the
+  actions or a role Badge at its right; under it the 13 muted meta line, empty parts left out
+  with their middots, then a status Badge; UAT 12-03); page title 20/28; header actions collapse to one button plus an Ellipsis.
 
 Desktop body size choice (owner decision D2): `admin-body-16-vs-14.html`
 (`shots/admin-body-16-vs-14-dark.png`) shows the same Stands content at 16/24 rows 44 (current

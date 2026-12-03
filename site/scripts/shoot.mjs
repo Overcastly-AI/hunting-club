@@ -249,6 +249,44 @@ for (const [theme, scheme] of Object.entries(THEMES)) {
   await context.close();
 }
 
+// 3b. The menu on a phone on its side in Safari with its bars showing (734 x 343, the shortest
+// window, PHONE_VIEWPORTS): the sheet fits the window and scrolls to its last button.
+{
+  const SIDEWAYS = { width: 734, height: 343 };
+  const context = await browser.newContext({
+    viewport: SIDEWAYS,
+    hasTouch: true,
+    isMobile: true,
+    deviceScaleFactor: 1,
+  });
+  const page = await context.newPage();
+  await open(page, '/');
+  await page.locator(`[${MENU_TOGGLE_ATTR}]`).click();
+  await page.waitForTimeout(300);
+  const menu = await page.evaluate((id) => {
+    const sheet = document.getElementById(id);
+    const last = [...sheet.querySelectorAll('a')].at(-1);
+    last.scrollIntoView({ block: 'end' });
+    const r = last.getBoundingClientRect();
+    return {
+      height: sheet.getBoundingClientRect().height,
+      lastBottom: r.bottom,
+      lastText: last.textContent,
+    };
+  }, MENU_SHEET_ID);
+  console.log(
+    `menu at 734 x 343: ${Math.round(menu.height)} px tall, "${menu.lastText}" ends at ${Math.round(menu.lastBottom)}`,
+  );
+  if (menu.height > SIDEWAYS.height) fail(`menu at 734 x 343: ${menu.height} px tall`);
+  if (menu.lastBottom > SIDEWAYS.height) fail(`menu at 734 x 343: "${menu.lastText}" cut off`);
+  await page.screenshot({
+    path: join(OUT, 'home-734x343-menu-dark.jpg'),
+    type: 'jpeg',
+    quality: 80,
+  });
+  await context.close();
+}
+
 // 4. axe-core in both themes (CSP bypassed only so the checker itself can load).
 for (const [theme, scheme] of Object.entries(THEMES)) {
   for (const viewport of [DESKTOP, PHONE]) {

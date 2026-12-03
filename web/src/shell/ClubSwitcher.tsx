@@ -1,4 +1,5 @@
 import { joinMeta } from '@huntclub/design';
+import { formatAcres } from '@huntclub/shared';
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -37,7 +38,7 @@ function ClubIdentity(props: { value: WithClub }) {
   const status = clubStatus(subscription);
   const facts = joinMeta([
     status ? STATUSES[status].label : null,
-    club.acreage === undefined ? null : `${club.acreage.toLocaleString('en-US')} acres`,
+    club.acreage === undefined ? null : formatAcres(club.acreage),
   ]);
   return (
     <>

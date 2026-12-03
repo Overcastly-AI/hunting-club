@@ -280,6 +280,12 @@
     --ui-icon: 20px;
   }
 }
+@media (max-width: 479px), (max-width: 1023px) and (max-height: 479px) {
+  :root {
+    --ui-text-display: 1.875rem;
+    --ui-text-display-lh: 2.25rem;
+  }
+}
 @theme {
   --color-*: initial;
   --font-*: initial;

@@ -10,6 +10,7 @@ import {
   type SheetDetent,
 } from '@huntclub/design';
 import {
+  formatAcres,
   CLUB_PRICING,
   clockReadout,
   ClubCreateRequestSchema,
@@ -211,7 +212,7 @@ const ACTION_PAGES: Record<NeedsYouAction, PagePath | null> = {
 /** "412 acres, 3 stands, 2 areas": what the club holds, from what loaded. */
 function clubFacts(club: Club, details: ClubDetails): string {
   return [
-    club.acreage === undefined ? null : `${club.acreage.toLocaleString('en-US')} acres`,
+    club.acreage === undefined ? null : formatAcres(club.acreage),
     details.stands ? pluralize(details.stands.length, 'stand') : null,
     details.areas ? pluralize(details.areas.length, 'area') : null,
   ]

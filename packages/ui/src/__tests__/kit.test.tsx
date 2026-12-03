@@ -1,5 +1,6 @@
 import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import { Button, buttonVariants } from '../components/button';
+import { sheetVariants } from '../components/sheet';
 import { META_SEPARATOR } from '@huntclub/design';
 import { DATA_TABLE_STACK_MEDIA, DataTable, type DataTableColumn } from '../components/data-table';
 import { RUNTIME_PRIMITIVES, UI_KIT_SECTIONS, UiKitSections } from '../kit/gallery';
@@ -109,6 +110,18 @@ describe('Button', () => {
   });
 });
 
+describe('Sheet', () => {
+  it('never runs past the dynamic viewport from any edge, so its content scrolls', () => {
+    // UAT 12-03: the site's top menu was 373 px tall in a 343 px window (iPhone 15 on its side).
+    // As SheetContent applies them (cn: the side's height wins over the base's max-h-none).
+    const classes = (side: 'top' | 'bottom' | 'left' | 'right') => cn(sheetVariants({ side }));
+    for (const side of ['top', 'bottom', 'left', 'right'] as const)
+      expect(classes(side)).toMatch(/(^| )(max-h-dvh|max-h-\[88dvh\]|h-dvh)( |$)/);
+    expect(classes('top')).toContain('max-h-dvh');
+    expect(classes('top')).not.toContain('max-h-none');
+  });
+});
+
 describe('DataTable', () => {
   it('filters by the stand name and sorts by a header', () => {
     renderKitSection('tables');
@@ -144,7 +157,7 @@ describe('DataTable', () => {
     }
   });
 
-  it("keeps a stacked row's layout under a page's row classes, and leaves out empty parts", () => {
+  it("keeps a stacked row's layout under a page's row classes: menu on top, status by the line", () => {
     matchMediaOnly(DATA_TABLE_STACK_MEDIA);
     try {
       type Row = { name: string; type: string; area: string };
@@ -155,8 +168,8 @@ describe('DataTable', () => {
         {
           id: 'status',
           header: 'Status',
-          meta: { stack: 'end' },
-          cell: () => <span>Available</span>,
+          meta: { stack: 'badge' },
+          cell: () => <span data-testid="status">Available</span>,
         },
         {
           id: 'actions',
@@ -178,14 +191,15 @@ describe('DataTable', () => {
       );
       const rows = within(screen.getByRole('list', { name: 'Stands' })).getAllByRole('listitem');
       for (const row of rows) {
-        // One flex row (the page's classes added, not replacing it): name, then status and menu.
-        expect(row.className).toContain('flex');
-        expect(row.className).toContain('items-center');
+        // The page's classes are added to the row's own layout, never in place of it.
+        expect(row.className).toContain('grid');
         expect(row.className).toContain('relative');
-        const parts = [...row.children];
-        expect(parts).toHaveLength(3);
-        expect(parts[1]!.textContent).toBe('Available');
-        expect(parts[2]!.querySelector('button')).toBeTruthy();
+        // Top row: the name, then the menu at its right; second row: the line, then the status.
+        const [name, end, second] = [...row.children];
+        expect(name!.textContent).toMatch(/^(Creek blind|Big Oak)$/);
+        expect(end!.querySelector('button')).toBeTruthy();
+        expect(second!.className).toContain('col-span-2');
+        expect(second!.lastElementChild!.textContent).toBe('Available');
       }
       const lines = rows.map((row) => row.querySelector('p')?.textContent);
       expect(lines).toEqual(['Ground blind', `Ladder stand${META_SEPARATOR}North 40`]);

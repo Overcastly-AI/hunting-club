@@ -32,10 +32,11 @@ import {
 export interface DataTableColumnMeta {
   /**
    * Where the cell goes when the rows stack on a phone (redesign spec 6.6): the row's name
-   * (`title`), the muted second line under it (`line`, the default), its right end (`end`: a
-   * Badge, the actions), or nowhere (`none`).
+   * (`title`), the muted second line under it (`line`, the default), after that line on the same
+   * row (`badge`: a status Badge), the top row's right end (`end`: the actions, a role Badge),
+   * or nowhere (`none`).
    */
-  stack?: 'title' | 'line' | 'end' | 'none';
+  stack?: 'title' | 'line' | 'badge' | 'end' | 'none';
   /** A count, an acreage or an amount: right-aligned, tabular figures. */
   numeric?: boolean;
   /** As narrow as its content (the actions column). */
@@ -65,8 +66,8 @@ export type DataTableRowProps = HTMLAttributes<HTMLElement> & { [data: `data-${s
  * DataTable (redesign spec 5 and 6.6): the Table on TanStack Table, with sortable headers and a
  * filter, either its own Input above it (`filterLabel`) or the page's (`filterValue`, e.g. in a
  * Card's header). The selected row is `--muted`, never orange. On a phone the rows stack: each is
- * 48 or taller, its name over a 13 muted line of the other cells, a Badge and the actions at its
- * right, hairlines between. `caption` names the table, its scroll region (or the list) for
+ * 48 or taller, its name with the actions at the right of that top row, under it a 13 muted line
+ * of the other cells with a status Badge after it, hairlines between. `caption` names the table, its scroll region (or the list) for
  * screen readers.
  */
 export function DataTable<TData extends RowData>({
@@ -141,6 +142,7 @@ export function DataTable<TData extends RowData>({
                 cells.filter((c) => (c.column.columnDef.meta?.stack ?? 'line') === place);
               // A cell with no value (a stand in no area) has no part in the line, nor a separator.
               const line = at('line').filter((c) => isMetaPart(c.getValue()));
+              const badges = at('badge');
               const own = rowProps?.(row.original);
               return (
                 <li
@@ -149,32 +151,44 @@ export function DataTable<TData extends RowData>({
                   data-state={selected(row.id)}
                   {...own}
                   className={cn(
-                    'flex min-h-hit items-center gap-3 border-b border-border px-4 py-2 transition-colors last:border-b-0 hover:bg-accent data-[state=selected]:bg-muted',
+                    'grid min-h-hit grid-cols-[minmax(0,1fr)_auto] content-center items-center gap-x-3 gap-y-0.5 border-b border-border px-4 py-2 transition-colors last:border-b-0 hover:bg-accent data-[state=selected]:bg-muted',
                     own?.className,
                   )}
                 >
-                  <div className="grid min-w-0 flex-1 gap-0.5">
+                  <div className="min-w-0">
                     {at('title').map((cell) => (
                       <div key={cell.id} className="min-w-0 truncate">
                         <table.FlexRender cell={cell} />
                       </div>
                     ))}
-                    {line.length ? (
-                      <p className="m-0 truncate text-small text-muted-foreground">
-                        {line.map((cell, i) => (
-                          <Fragment key={cell.id}>
-                            {i ? META_SEPARATOR : null}
-                            <table.FlexRender cell={cell} />
-                          </Fragment>
-                        ))}
-                      </p>
-                    ) : null}
                   </div>
-                  {at('end').map((cell) => (
-                    <div key={cell.id} className="flex shrink-0 items-center">
-                      <table.FlexRender cell={cell} />
+                  {/* The top row's right end: the actions stay beside the name. */}
+                  <div className="flex shrink-0 items-center gap-1 justify-self-end">
+                    {at('end').map((cell) => (
+                      <Fragment key={cell.id}>
+                        <table.FlexRender cell={cell} />
+                      </Fragment>
+                    ))}
+                  </div>
+                  {line.length || badges.length ? (
+                    <div className="col-span-2 flex min-w-0 items-center gap-2">
+                      {line.length ? (
+                        <p className="m-0 min-w-0 truncate text-small text-muted-foreground">
+                          {line.map((cell, i) => (
+                            <Fragment key={cell.id}>
+                              {i ? META_SEPARATOR : null}
+                              <table.FlexRender cell={cell} />
+                            </Fragment>
+                          ))}
+                        </p>
+                      ) : null}
+                      {badges.map((cell) => (
+                        <div key={cell.id} className="flex shrink-0 items-center">
+                          <table.FlexRender cell={cell} />
+                        </div>
+                      ))}
                     </div>
-                  ))}
+                  ) : null}
                 </li>
               );
             })}

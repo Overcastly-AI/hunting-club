@@ -43,7 +43,8 @@ structural requirements below still apply, restated for the new kit.
   state is an Empty (48 icon, title, one line, one action); errors say what went wrong and how to fix
   it; status is an icon and a word, never colour alone.
 - **Tables** (DataTable): sortable headers with `aria-sort`, rows 44 on a desktop; on a phone each
-  row becomes a stacked 48+ row (name over a 13 muted line, Badge right), never a key/value sheet.
+  row becomes a stacked 48+ row (the name with the actions on its top row, a 13 muted line under
+  it with a status Badge after it), never a key/value sheet.
 - **Dialogs and sheets**: the native modal `<dialog>` (focus moves in, Esc closes, focus returns to
   the opener, the page behind is inert and does not scroll); bottom sheets on phones, at most 88% of
   the window.
