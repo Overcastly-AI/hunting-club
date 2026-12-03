@@ -14,6 +14,7 @@ import {
   HUNTER_LABEL_HEIGHT,
   LABEL_FROM_CENTRE,
   LABEL_HEIGHT,
+  labelBlockHeight,
   mapChrome,
   mapLabelText,
   measureCoverage,
@@ -36,6 +37,7 @@ import {
   standTarget,
   standLabelLayout,
   visibleLabels,
+  wrappedLines,
   type Rect,
 } from '../../src/mapChrome';
 import { PHONE_VIEWPORTS } from '../../src/phones';
@@ -159,12 +161,14 @@ describe('mapChrome spec', () => {
     expect(css).toMatch(/prefers-reduced-motion[^}]*--map-chrome-fade: 0ms/);
   });
 
-  it('draws stand labels as 13px semibold text on a 2px themed halo, 6px from a 28px marker', () => {
+  it('draws stand labels as 13px semibold text on a 3px themed halo, 6px from a 28px marker', () => {
     const { marker, gap, text, maxHeight } = mapChrome.labels;
     expect(text.size).toBe(fontSize.mapLabelMin);
     expect(text.size).toBeGreaterThanOrEqual(13);
     expect(text.weight).toBe(fontWeight.semiBold);
-    expect(text.halo).toBe(2);
+    // Redesign spec 2: a 3 px halo, the one value the app's text shadow uses too.
+    expect(text.halo).toBe(3);
+    expect(text.halo).toBe(sizes.mapHaloWidth);
     expect([marker, gap]).toEqual([mapChrome.markers.stand.size, 6]);
     expect(marker).toBe(28);
     expect(marker).toBeLessThan(sizes.minTapTarget);
@@ -305,8 +309,8 @@ describe('area labels give way to stands', () => {
     expect(r.height).toBe(LABEL_HEIGHT);
   });
 
-  it('is 13 px semibold on a 2 px halo, letter-spaced 0.06 em, its box as wide as its spacing', () => {
-    expect(mapChrome.labels.text).toMatchObject({ size: 13, weight: fontWeight.semiBold, halo: 2 });
+  it('is 13 px semibold on a 3 px halo, letter-spaced 0.06 em, its box as wide as its spacing', () => {
+    expect(mapChrome.labels.text).toMatchObject({ size: 13, weight: fontWeight.semiBold, halo: 3 });
     expect(area.letterSpacing).toBe(0.06);
     expect(AREA_LABEL_SPACING).toBeCloseTo(0.78);
     const plain = mapLabelText('North 40');
@@ -438,6 +442,72 @@ describe("hunters' names (placeHunterLabels, placeMapLabels)", () => {
         if (rects.get(h.id)?.rect !== a) expect(rectsOverlap(a, circle(h))).toBe(false);
       }
     }
+  });
+});
+
+describe('names at large text (200%: the app follows the system text size)', () => {
+  const deep = mapChrome.labels.minZoom;
+  const { maxWidth, text } = mapChrome.labels;
+  const room = maxWidth - 2 * text.halo;
+  const LONG = 'East Ridge Box Blind by the Creek Bottom';
+
+  it('is one line at 100%, and wraps word by word within the 140 px at 200%', () => {
+    for (const name of ['Creek', 'Big Oak Ladder', LONG]) {
+      expect(mapLabelText(name).lines).toBe(1);
+      expect(mapLabelText(name).height).toBe(LABEL_HEIGHT);
+    }
+    expect(mapLabelText('Creek', 0, 2).lines).toBe(1);
+    // "Big Oak Ladder" is about 204 px at 26 px: "Big Oak" over "Ladder".
+    expect(mapLabelText('Big Oak Ladder', 0, 2).lines).toBe(2);
+    const long = mapLabelText(LONG, 0, 2);
+    expect(long.lines).toBeGreaterThanOrEqual(2);
+    expect(long.width).toBeLessThanOrEqual(maxWidth);
+    expect(long.height).toBe(labelBlockHeight(long.lines, 2));
+    expect(labelBlockHeight(2, 2)).toBeGreaterThan(2 * LABEL_HEIGHT);
+  });
+
+  it('breaks a word wider than a whole line, and counts the words after it', () => {
+    expect(wrappedLines('', room)).toBe(1);
+    expect(wrappedLines('Ridge', room, 2)).toBe(1);
+    // One unbroken word about 2.5 lines wide at 200%, then a short one on its last line.
+    const word = 'W'.repeat(Math.ceil((2.5 * room) / (text.size * 2 * 0.56)));
+    expect(wrappedLines(word, room, 2)).toBe(3);
+    expect(wrappedLines(`${word} 4`, room, 2)).toBe(3);
+    expect(wrappedLines(`4 ${word}`, room, 2)).toBe(4);
+  });
+
+  it("sizes each label's box to its lines, so a wrapped name never sits on another", () => {
+    const oak = { id: 'oak', name: 'Big Oak Ladder', x: 200, y: 200 };
+    expect(standLabelLayout(oak.name, oak.x, 1000).height).toBe(LABEL_HEIGHT);
+    const big = standLabelLayout(oak.name, oak.x, 1000, oak.y, [], 2);
+    expect(big.height).toBe(labelBlockHeight(2, 2));
+    expect(standLabelCandidate(oak, oak.x, oak.y, 1000, [], 2).label.height).toBe(big.height);
+    expect(areaLabelBox('The Long Creek Bottom', 0, 0, 2).rect.height).toBeGreaterThan(
+      LABEL_HEIGHT,
+    );
+    // A stand just below Oak: one line clears it at 100%; Oak's two lines at 200% do not.
+    const below = { id: 'below', name: 'Creek', x: 250, y: 252 };
+    const at1 = placeMapLabels([oak, below], [], 1000, deep);
+    expect([...at1.stands.keys()].sort()).toEqual(['below', 'oak']);
+    const at2 = placeMapLabels([oak, below], [], 1000, deep, null, [], [], 2);
+    expect(at2.stands.size).toBe(1);
+  });
+
+  it("makes a hunter's name and age as tall as their lines (Dale Brubaker over 12 min ago)", () => {
+    const dale = { id: 'd', name: 'Dale Brubaker', detail: '12 min ago', x: 200, y: 100 };
+    expect(placeHunterLabels([dale], 1000, []).get('d')!.rect.height).toBe(HUNTER_LABEL_HEIGHT);
+    const lines = mapLabelText(dale.name, 0, 2).lines + mapLabelText(dale.detail, 0, 2).lines;
+    expect(lines).toBeGreaterThan(2);
+    const big = placeHunterLabels([dale], 1000, [], [], 2).get('d')!.rect;
+    expect(big.height).toBe(labelBlockHeight(lines, 2));
+    expect(big.y + big.height / 2).toBe(dale.y);
+    // A stand just under Dale's two lines on the right: at 200% his four lines would cover its
+    // marker there, so his name goes on the left and both names show.
+    const creek = { id: 'c', name: 'Creek', x: 240, y: 150 };
+    const at1 = placeMapLabels([creek], [], 1000, deep, null, [], [dale]);
+    expect([at1.hunters.get('d'), at1.stands.has('c')]).toEqual(['right', true]);
+    const at2 = placeMapLabels([creek], [], 1000, deep, null, [], [dale], 2);
+    expect([at2.hunters.get('d'), at2.stands.has('c')]).toEqual(['left', true]);
   });
 });
 

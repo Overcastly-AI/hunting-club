@@ -35,7 +35,8 @@ import {
   MAP_TEST_ID,
   shotCaption,
 } from '../coverage';
-import { fixClock, standInChat, standInCheckIn, standInSafety } from '../mode';
+import { fixClock, standInChat, standInCheckIn, standInHarvest, standInSafety } from '../mode';
+import { shareChoices } from '../../harvest/form';
 import {
   SCREENSHOT_CHECK_IN_STAND,
   SCREENSHOT_CLUB,
@@ -184,14 +185,14 @@ describe('the stand-in radio', () => {
 describe('the shots', () => {
   const dpOf = (px: number, density: number) => (px * 160) / density;
 
-  it('are the map states, Chat, Check In, the Club tab, sign-in and the club map editor at 390x844 in dark and daylight, then the map on its side in the dark, opened by deep link', () => {
+  it('are the map states (Log a harvest among them), Chat, Check In, the Club tab, sign-in and the club map editor at 390x844 in dark and daylight, then the map on its side in the dark, opened by deep link', () => {
     expect(dpOf(SCREENSHOT_FRAME.widthPx, SCREENSHOT_FRAME.density)).toBe(390);
     expect(dpOf(SCREENSHOT_FRAME.heightPx, SCREENSHOT_FRAME.density)).toBe(844);
     const files = SCREENSHOT_PASSES.flatMap(({ theme, frame, shots }) =>
       shots.map((shot) => shotFile(shot, theme, frame)),
     );
     expect(new Set(files).size).toBe(files.length);
-    expect(files).toHaveLength(15 * 2 + 2);
+    expect(files).toHaveLength(16 * 2 + 2);
     expect(files).toContain('phone-layers-390-daylight.png');
     expect(files).toContain('phone-checked-in-390-dark.png');
     expect(files).toContain('phone-editor-stand-390-daylight.png');
@@ -206,6 +207,7 @@ describe('the shots', () => {
       `${URL_SCHEME}:///?shot=sheet-full`,
       `${URL_SCHEME}:///?shot=ask-for-hand`,
       `${URL_SCHEME}:///?shot=layers`,
+      `${URL_SCHEME}:///?shot=log-harvest`,
       `${URL_SCHEME}:///chat`,
       `${URL_SCHEME}:///check-in`,
       `${URL_SCHEME}:///party`,
@@ -252,6 +254,7 @@ describe('the shots', () => {
       'sheet-full': 'report',
       'ask-for-hand': 'panel',
       layers: 'panel',
+      'log-harvest': 'panel',
       chat: 'none',
       'check-in': 'none',
       club: 'none',
@@ -289,9 +292,18 @@ describe('the shots', () => {
     expect(changed).toHaveBeenCalledTimes(2);
     expect(mapShotState('checked-in')).toEqual({ checkedIn: true });
     expect(mapShotState('ask-for-hand')).toEqual({ checkedIn: true, panel: 'askForHand' });
+    expect(mapShotState('log-harvest')).toEqual({ checkedIn: true, panel: 'harvest' });
     expect(mapShotState('sheet-half')).toEqual({ detent: 'half' });
     expect(mapShotState('map')?.checkedIn).toBeUndefined();
     expect(mapShotState('chat')).toBeUndefined();
+  });
+
+  it('offers the Log a harvest shot the club to share with, over the stand-in chat radio', () => {
+    const chat = standInChat(SCREENSHOT_NOW);
+    const harvest = standInHarvest(chat);
+    expect(harvest.audience).toBe('club');
+    expect(shareChoices(harvest.audience)).toContain('club');
+    expect(harvest.channelOf('party')).toBe(chat.channelOf('party'));
   });
 
   it('gives every shot a caption', () => {

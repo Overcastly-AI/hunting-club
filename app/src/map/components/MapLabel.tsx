@@ -19,8 +19,11 @@ export const HALO_STEPS = Array.from({ length: 8 }, (_, i) => {
   };
 });
 
-/** A second line's ink: muted by default; `fresh` for a stand that is open. */
-export type LabelDetailTone = Extract<ThemeColorToken, 'textSecondary' | 'fresh'>;
+/**
+ * A second line's ink: muted by default; `fresh` for a stand that is open; `warning` for someone
+ * who asked for a hand (Ask for a Hand's gold, text on every surface).
+ */
+export type LabelDetailTone = Extract<ThemeColorToken, 'textSecondary' | 'fresh' | 'warning'>;
 
 type Props = {
   /** The words as drawn (`mapLabelText`: cut to fit the label's 140 px). */
@@ -42,7 +45,8 @@ type Props = {
  * Words on the map with no box (redesign spec 2, `mapChrome.labels.text`): the first line 13/600
  * in `--foreground` (or `color`), an optional second line 13/400 muted, both on a halo of
  * `--map-halo` (light on dark in the dark theme, dark on light in daylight), one line each within
- * the 140 px cap. Only the words are read out; the halo's copies are hidden from screen readers.
+ * the 140 px cap (at large text a line wraps within it; `placeMapLabels` sizes the box to its
+ * lines). Only the words are read out; the halo's copies are hidden from screen readers.
  */
 export function MapLabel({
   text,

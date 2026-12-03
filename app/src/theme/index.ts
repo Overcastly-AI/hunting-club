@@ -16,7 +16,14 @@ import {
 import { fontSources } from './fonts';
 import { makeStyles } from './makeStyles';
 import { ThemeProvider, resolveThemeName, useTheme, useThemePreference } from './ThemeProvider';
-import { archivo, mapTextHalo, maxFontScale, tabularNums, textStyles } from './typography';
+import {
+  archivo,
+  mapTextHalo,
+  mapTextScale,
+  maxFontScale,
+  tabularNums,
+  textStyles,
+} from './typography';
 import { makeUiStyles, uiText, uiThemes, useUiTheme, type UiTheme } from './ui';
 
 export {
@@ -33,6 +40,7 @@ export {
   makeStyles,
   makeUiStyles,
   mapTextHalo,
+  mapTextScale,
   maxFontScale,
   opacity,
   radii,

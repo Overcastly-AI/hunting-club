@@ -17,6 +17,7 @@ import { ClubEntitlementContext } from '../club/entitlement';
 import { saveClubSnapshot } from '../club/store';
 import { loadOnboardedAt, markOnboarded, saveProfile } from '../db/appState';
 import { initDatabase } from '../db';
+import { HarvestRadioContext, type HarvestRadio } from '../harvest/HarvestRadio';
 import { mapDataStore } from '../map/dataSource';
 import type { MapScreenProps } from '../map/MapScreen';
 import { RadioProvider } from '../radio/RadioProvider';
@@ -126,6 +127,15 @@ export function standInSafety(chat: ChatRadio): SafetyRadio {
   };
 }
 
+/** Sharing a harvest with the sample club (the Log a harvest shot): nothing is sent. */
+export function standInHarvest(chat: ChatRadio): HarvestRadio {
+  return {
+    sharer: { share: sent } as unknown as HarvestRadio['sharer'],
+    audience: chat.audience,
+    channelOf: chat.channelOf,
+  };
+}
+
 /**
  * The app's database, set up as after onboarding and a club sync: this phone's hunter, onboarded,
  * and the sample club with this hunter as its admin (the club map editor's shots).
@@ -149,20 +159,26 @@ const noTransport = (): never => {
 
 /**
  * In place of AppRadioProvider: the real RadioProvider with no radio paired (so the Party tab
- * still works), and the sample club's Check In, chat, entitlement and ground over it.
+ * still works), and the sample club's Check In, chat, harvest sharing, entitlement and ground
+ * over it.
  */
 const checkIn = standInCheckIn();
 
 function RadioStandIn({ children }: { children: ReactNode }) {
   const [chat] = useState(() => standInChat(Date.now()));
   const [safety] = useState(() => standInSafety(chat));
+  const [harvest] = useState(() => standInHarvest(chat));
   return (
     <RadioProvider store={noPairedRadio} createTransport={noTransport} background={noBackground}>
       <ClubEntitlementContext.Provider value={SCREENSHOT_ENTITLEMENT}>
         <ClubGroundContext.Provider value={SCREENSHOT_GROUND}>
           <CheckInRadioContext.Provider value={checkIn}>
             <ChatRadioContext.Provider value={chat}>
-              <SafetyRadioContext.Provider value={safety}>{children}</SafetyRadioContext.Provider>
+              <SafetyRadioContext.Provider value={safety}>
+                <HarvestRadioContext.Provider value={harvest}>
+                  {children}
+                </HarvestRadioContext.Provider>
+              </SafetyRadioContext.Provider>
             </ChatRadioContext.Provider>
           </CheckInRadioContext.Provider>
         </ClubGroundContext.Provider>

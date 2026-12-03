@@ -102,6 +102,13 @@ export const mapChrome = {
     stand: { size: STAND_MARKER, icon: 16 },
     /** A hunter: a `size` px circle, initials 13/600, ringed `ring` px by its freshness. */
     hunter: { size: 32, ring: 2 },
+    /**
+     * Someone who asked for a hand, or is overdue: a hunter's circle and ring (`hunter`), so it
+     * reads as a person, but filled `--warning-tint`, ringed solid `--warning` and holding an
+     * `icon` px hand (an alarm clock when overdue) where the initials go. Ask for a Hand's own
+     * gold (docs/DESIGN.md): never red, never a siren or a flash, never like a 911 call.
+     */
+    help: { icon: 16 },
     /** The selected stand's ring, px (primary). */
     selectedRing: 2,
     /**
@@ -198,8 +205,8 @@ export const mapChrome = {
     text: {
       size: fontSize.mapLabelMin,
       weight: fontWeight.semiBold,
-      /** The halo's width around each glyph, px. */
-      halo: 2,
+      /** The halo's width around each glyph, px (redesign spec 2: 3 px; `sizes.mapHaloWidth`). */
+      halo: sizes.mapHaloWidth,
       color: 'text',
       haloColor: 'plate',
     } as const satisfies {
@@ -210,7 +217,7 @@ export const mapChrome = {
       haloColor: ThemeColorToken;
     },
     /**
-     * An area's name: drawn like a stand's label (13 px semibold on the 2 px halo), letter-spaced
+     * An area's name: drawn like a stand's label (13 px semibold on the 3 px halo), letter-spaced
      * `letterSpacing` em so it reads as a place over the ground, and centred `drop` px inside the
      * area's north edge. Where it would sit on a stand it gives way (`placeAreaLabels`): it moves
      * up or down by at most `maxShift` px, else it hides, so a tap there always lands on the stand.
@@ -421,11 +428,15 @@ export function plateSide(
   return markerX > mapWidth / 2 ? 'left' : 'right';
 }
 
+/** One line of map label text at `scale` times its size, px (13/16, the 1.25 leading rounded up). */
+const labelLineHeight = (scale: number) => Math.ceil(mapChrome.labels.text.size * scale * 1.25);
+
+/** A map label's height, px: `lines` lines of its text at `scale` times its size, over its halo. */
+export const labelBlockHeight = (lines: number, scale = 1) =>
+  lines * labelLineHeight(scale) + 2 * mapChrome.labels.text.halo;
+
 /** A map label's height: one line of its text over its halo, within `labels.maxHeight`. */
-export const LABEL_HEIGHT = Math.min(
-  mapChrome.labels.maxHeight,
-  Math.ceil(mapChrome.labels.text.size * 1.25) + 2 * mapChrome.labels.text.halo,
-);
+export const LABEL_HEIGHT = labelBlockHeight(1);
 
 /** From a stand marker's centre to its label's near edge: half the marker, then the gap. */
 export const LABEL_FROM_CENTRE = mapChrome.labels.marker / 2 + mapChrome.labels.gap;
@@ -434,23 +445,66 @@ export const LABEL_FROM_CENTRE = mapChrome.labels.marker / 2 + mapChrome.labels.
 export const AREA_LABEL_SPACING = mapChrome.labels.area.letterSpacing * mapChrome.labels.text.size;
 
 /**
- * A map label's text as drawn (cut to fit `labels.maxWidth`) and its width with the halo, with
- * `spacing` px between letters (an area's name: `AREA_LABEL_SPACING`).
+ * How many lines `text` takes drawn `scale` times its size with `spacing` px between letters at
+ * that size, in a box `maxPx` wide (by the `textWidth` estimate): word by word, a word wider than
+ * a line breaking inside it, as React Native and the browser wrap.
  */
-export function mapLabelText(name: string, spacing = 0): { text: string; width: number } {
+export function wrappedLines(text: string, maxPx: number, scale = 1, spacing = 0): number {
+  const { size } = mapChrome.labels.text;
+  const wide = (s: string) => (textWidth(s, size, fontWidth.normal) + s.length * spacing) * scale;
+  const space = wide(' ');
+  let lines = 1;
+  // How much of the current line is taken, px.
+  let used = 0;
+  for (const word of text.split(/\s+/).filter(Boolean)) {
+    const w = wide(word);
+    const next = used ? used + space + w : w;
+    if (next <= maxPx) {
+      used = next;
+      continue;
+    }
+    if (used) lines += 1;
+    // A word wider than a whole line breaks across as many lines as it needs.
+    const parts = Math.max(1, Math.ceil(w / maxPx));
+    lines += parts - 1;
+    used = w - (parts - 1) * maxPx;
+  }
+  return lines;
+}
+
+/** A map label as drawn: its text, its width and height with the halo, and its line count. */
+export interface MapLabelBox {
+  text: string;
+  width: number;
+  height: number;
+  lines: number;
+}
+
+/**
+ * A map label's text as drawn (cut to fit `labels.maxWidth` on one line at its 13 px size) and
+ * its box with the halo, with `spacing` px between letters (an area's name: `AREA_LABEL_SPACING`).
+ * At `scale` (the app follows the system text size, up to 200%: `scale` 2) the cut text is drawn
+ * larger in the same `labels.maxWidth` and can wrap: the box is as many lines tall as it takes
+ * (`wrappedLines`), so placement keeps every line clear of other names and markers.
+ */
+export function mapLabelText(name: string, spacing = 0, scale = 1): MapLabelBox {
   const { maxWidth, text: spec } = mapChrome.labels;
   const wide = (s: string) => textWidth(s, spec.size, fontWidth.normal) + s.length * spacing;
   // Spacing widens each letter by the same share of an average letter.
   const share = 1 + spacing / textWidth('m', spec.size, fontWidth.normal);
-  const text = fitText(name, (maxWidth - 2 * spec.halo) / share, spec.size, fontWidth.normal);
-  const width = Math.min(maxWidth, 2 * spec.halo + wide(text));
-  return { text, width };
+  const room = maxWidth - 2 * spec.halo;
+  const text = fitText(name, room / share, spec.size, fontWidth.normal);
+  const width = Math.min(maxWidth, 2 * spec.halo + wide(text) * scale);
+  const lines = wrappedLines(text, room, scale, spacing);
+  return { text, width, height: labelBlockHeight(lines, scale), lines };
 }
 
-/** A stand's label: its text, its width with the halo, its side and its x from the marker's centre. */
+/** A stand's label: its text, its box with the halo, its side and its x from the marker's centre. */
 export interface StandLabelLayout {
   text: string;
   width: number;
+  /** Its height with the halo: one line, or more where large text wraps (`mapLabelText`). */
+  height: number;
   side: 'right' | 'left';
   /** The label's left edge, px from the marker's centre (negative on the left). */
   offset: number;
@@ -460,18 +514,19 @@ export interface StandLabelLayout {
 const labelOffset = (side: 'right' | 'left', width: number) =>
   side === 'right' ? LABEL_FROM_CENTRE : -(LABEL_FROM_CENTRE + width);
 
-/** The rect of a stand's label laid out by `layout` beside a marker at (`x`, `y`). */
+/** The rect of a stand's label laid out by `layout` beside a marker at (`x`, `y`), centred on it. */
 const labelRect = (layout: StandLabelLayout, x: number, y: number): Rect => ({
   x: x + layout.offset,
-  y: y - LABEL_HEIGHT / 2,
+  y: y - layout.height / 2,
   width: layout.width,
-  height: LABEL_HEIGHT,
+  height: layout.height,
 });
 
 /**
  * Where a stand's label goes beside a marker at `markerX` (and `markerY`) on a map `mapWidth` px
  * wide: right of the stand, or left of it where the right would run off the map; and where that
- * side lies over `covered` (the sheet, `sheetCovers`) and the other does not, the other.
+ * side lies over `covered` (the sheet, `sheetCovers`) and the other does not, the other. Its text
+ * at `scale` times its size (`mapLabelText`).
  */
 export function standLabelLayout(
   name: string,
@@ -479,15 +534,22 @@ export function standLabelLayout(
   mapWidth: number,
   markerY = 0,
   covered: readonly Rect[] = [],
+  scale = 1,
 ): StandLabelLayout {
-  const { text, width } = mapLabelText(name);
+  const { text, width, height } = mapLabelText(name, 0, scale);
   const side = plateSide(markerX, LABEL_FROM_CENTRE, width, mapWidth);
-  const layout: StandLabelLayout = { text, width, side, offset: labelOffset(side, width) };
+  const at = (s: 'right' | 'left'): StandLabelLayout => ({
+    text,
+    width,
+    height,
+    side: s,
+    offset: labelOffset(s, width),
+  });
+  const layout = at(side);
   const under = (l: StandLabelLayout) =>
     covered.some((r) => rectsOverlap(r, labelRect(l, markerX, markerY)));
   if (!under(layout)) return layout;
-  const other = side === 'right' ? 'left' : 'right';
-  const flipped: StandLabelLayout = { text, width, side: other, offset: labelOffset(other, width) };
+  const flipped = at(side === 'right' ? 'left' : 'right');
   return under(flipped) ? layout : flipped;
 }
 
@@ -548,19 +610,25 @@ export function standLabelCandidate(
   y: number,
   mapWidth: number,
   covered: readonly Rect[] = [],
+  scale = 1,
 ): LabelCandidate {
-  const layout = standLabelLayout(stand.name, x, mapWidth, y, covered);
+  const layout = standLabelLayout(stand.name, x, mapWidth, y, covered, scale);
   return { id: stand.id, marker: standTarget(x, y), label: labelRect(layout, x, y) };
 }
 
-/** An area's name: its text as drawn and its rect, centred `area.drop` px below (`x`, `y`). */
-export function areaLabelBox(name: string, x: number, y: number): { text: string; rect: Rect } {
-  const { text, width } = mapLabelText(name, AREA_LABEL_SPACING);
+/**
+ * An area's name: its text as drawn and its rect, centred `area.drop` px below (`x`, `y`), its
+ * text at `scale` times its size (`mapLabelText`).
+ */
+export function areaLabelBox(
+  name: string,
+  x: number,
+  y: number,
+  scale = 1,
+): { text: string; rect: Rect } {
+  const { text, width, height } = mapLabelText(name, AREA_LABEL_SPACING, scale);
   const cy = y + mapChrome.labels.area.drop;
-  return {
-    text,
-    rect: { x: x - width / 2, y: cy - LABEL_HEIGHT / 2, width, height: LABEL_HEIGHT },
-  };
+  return { text, rect: { x: x - width / 2, y: cy - height / 2, width, height } };
 }
 
 const MARKERS = mapChrome.markers;
@@ -573,9 +641,8 @@ const drawnMarker = (x: number, y: number, size: number): Rect => ({
   height: size,
 });
 
-/** A hunter's label: two lines (the name over how long ago), each over its halo. */
-export const HUNTER_LABEL_HEIGHT =
-  2 * Math.ceil(mapChrome.labels.text.size * 1.25) + 2 * mapChrome.labels.text.halo;
+/** A hunter's label: two lines (the name over how long ago), over its halo. */
+export const HUNTER_LABEL_HEIGHT = labelBlockHeight(2);
 
 /** From a hunter marker's centre to its label's near edge: half the circle, then the gap. */
 const HUNTER_LABEL_FROM_CENTRE = MARKERS.hunter.size / 2 + mapChrome.labels.gap;
@@ -591,19 +658,23 @@ export interface HunterLabelPoint extends MapLabelPoint {
  * `plateClear`) and its label overlaps none of `covered`, no marker but its own (`markers`:
  * every stand and hunter as drawn) and no hunter label placed
  * before it. Hunters show at every zoom: who is out matters more than a place name, so stand
- * and area names give way to them (`placeMapLabels`). Ids missing show the ring only.
+ * and area names give way to them (`placeMapLabels`). Ids missing show the ring only. At
+ * `scale` (large text) the name and the age each take as many lines as they wrap to.
  */
 export function placeHunterLabels(
   hunters: readonly HunterLabelPoint[],
   mapWidth: number,
   markers: readonly { id: string; rect: Rect }[],
   covered: readonly Rect[] = [],
+  scale = 1,
 ): Map<string, { side: 'right' | 'left'; rect: Rect }> {
   const placed = new Map<string, { side: 'right' | 'left'; rect: Rect }>();
   for (const h of hunters) {
     // A hunter under the sheet keeps the ring only: no label is drawn out from under it.
     if (!plateClear(h.x, h.y, covered)) continue;
-    const width = Math.max(mapLabelText(h.name).width, mapLabelText(h.detail).width);
+    const [name, detail] = [mapLabelText(h.name, 0, scale), mapLabelText(h.detail, 0, scale)];
+    const width = Math.max(name.width, detail.width);
+    const height = labelBlockHeight(name.lines + detail.lines, scale);
     const preferred = plateSide(h.x, HUNTER_LABEL_FROM_CENTRE, width, mapWidth);
     const sides =
       preferred === 'right' ? (['right', 'left'] as const) : (['left', 'right'] as const);
@@ -611,7 +682,7 @@ export function placeHunterLabels(
     for (const side of sides) {
       const x =
         side === 'right' ? h.x + HUNTER_LABEL_FROM_CENTRE : h.x - HUNTER_LABEL_FROM_CENTRE - width;
-      const rect = { x, y: h.y - HUNTER_LABEL_HEIGHT / 2, width, height: HUNTER_LABEL_HEIGHT };
+      const rect = { x, y: h.y - height / 2, width, height };
       const clear =
         !taken.some((r) => rectsOverlap(r, rect)) &&
         !markers.some((m) => m.id !== h.id && rectsOverlap(m.rect, rect));
@@ -732,7 +803,14 @@ export const plateClear = (x: number, y: number, covered: readonly Rect[]) =>
  * rather than sit under the sheet. With `hunters`, their names go first (`placeHunterLabels`), and
  * every stand and area name gives way to each hunter's 48 px target and shown label, so no two
  * names are ever drawn over each other. Ids missing from a map show no name. With them, at
- * every zoom, the stands whose targets overlap (`standGroups`).
+ * every zoom, the stands whose targets overlap (`standGroups`). `textScale` is how many times
+ * its 13 px size the text is drawn: the app follows the system text size up to 200%, where a
+ * name can wrap within its 140 px, and each label's box is as tall as its lines (`mapLabelText`).
+ *
+ * Hunters are the app's alone. The web never has a hunter's position (positions travel only over
+ * the mesh, and the club API stores none: the web's "Out now" says "Live in the app only."), so
+ * the web passes none and places stands and areas only; nor does it scale text (the browser's
+ * zoom scales the whole map, so its `textScale` is 1).
  */
 export function placeMapLabels(
   stands: readonly MapLabelPoint[],
@@ -742,8 +820,11 @@ export function placeMapLabels(
   selected?: string | null,
   covered: readonly Rect[] = [],
   hunters: readonly HunterLabelPoint[] = [],
+  textScale = 1,
 ): PlacedMapLabelsWithHunters {
-  const candidates = stands.map((s) => standLabelCandidate(s, s.x, s.y, mapWidth, covered));
+  const candidates = stands.map((s) =>
+    standLabelCandidate(s, s.x, s.y, mapWidth, covered, textScale),
+  );
   const hunterTargets = hunters.map((h) => standTarget(h.x, h.y));
   const people = placeHunterLabels(
     hunters,
@@ -756,6 +837,7 @@ export function placeMapLabels(
       })),
     ],
     covered,
+    textScale,
   );
   const hunterRects = [...hunterTargets, ...[...people.values()].map((p) => p.rect)];
   const shown = visibleLabels(candidates, zoom, selected, covered, hunterRects);
@@ -765,10 +847,13 @@ export function placeMapLabels(
     obstacles.push(candidate.marker);
     if (!shown.has(candidate.id)) return;
     const stand = stands[i]!;
-    standLabels.set(stand.id, standLabelLayout(stand.name, stand.x, mapWidth, stand.y, covered));
+    standLabels.set(
+      stand.id,
+      standLabelLayout(stand.name, stand.x, mapWidth, stand.y, covered, textScale),
+    );
     obstacles.push(candidate.label);
   });
-  const boxes = areas.map((a) => ({ id: a.id, ...areaLabelBox(a.name, a.x, a.y) }));
+  const boxes = areas.map((a) => ({ id: a.id, ...areaLabelBox(a.name, a.x, a.y, textScale) }));
   const placed = placeAreaLabels(boxes, obstacles, zoom);
   const areaLabels = new Map<string, { text: string; rect: Rect }>();
   for (const { id, text } of boxes) {

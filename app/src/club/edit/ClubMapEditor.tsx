@@ -84,7 +84,7 @@ import { PropertyLineLayer } from '../../map/components/PropertyLineLayer';
 import { mapLabels } from '../../map/mapLabels';
 import { useReduceMotion } from '../../hooks/useReduceMotion';
 import { boundsAround, cameraViewOf, groundPoint, type CameraView } from '../../map/geo';
-import { makeStyles, radii, sizes, spacing, textStyles } from '../../theme';
+import { makeStyles, mapTextScale, radii, sizes, spacing, textStyles } from '../../theme';
 import { useClub, useClubMapPacks, type EditOutcome } from '../ClubProvider';
 import { entitlementOf } from '../entitlement';
 import type { ClubPlan, PlanArea, PlanStand } from '../store';
@@ -354,6 +354,9 @@ export function ClubMapEditor({
           frame.size,
           null,
           sheetCovers(sheet, sheetMap, { x: insets.left, y: mapTop }),
+          [],
+          0,
+          mapTextScale(window.fontScale),
         ).areas
       : [];
   const areaName = (id: string) => plan?.areas.find((a) => a.id === id)?.name ?? '';

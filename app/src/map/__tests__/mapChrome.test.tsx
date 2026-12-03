@@ -23,13 +23,15 @@ import {
   type ConditionsReadout,
 } from '@huntclub/shared';
 import { render, screen, within } from '@testing-library/react-native';
-import { Hand } from 'lucide-react-native';
+import { AlarmClock, Hand } from 'lucide-react-native';
 import type { ReactElement } from 'react';
 import { StyleSheet } from 'react-native';
 
 import { NOW, hunterFixture, openStandFixture, sheetFixture } from '../../test-utils/mapFixtures';
 import { iconsOf } from '../../test-utils/icons';
 import { inTheme } from '../../test-utils/themeAudit';
+import type { IncomingAlert } from '../../safety/alerts';
+import { HELP_MARKER_WORDS, HelpMarker } from '../../safety/components/HelpMarker';
 import { maxFontScale, sizes, spacing } from '../../theme';
 import { FRESHNESS_RING, HunterMarker } from '../components/HunterMarker';
 import {
@@ -49,6 +51,11 @@ const styleOf = (testID: string, index = 0) =>
 const num = (value: unknown) => (typeof value === 'number' ? value : 0);
 
 const NEAR = { lat: 40.8, lon: -77.85 };
+
+jest.mock(
+  '@maplibre/maplibre-react-native',
+  () => jest.requireActual('../../test-utils/fakeMapLibre').fakeMapLibreModule,
+);
 
 // Whether the window is short (a phone on its side); `isShortWindow` itself is tested in
 // @huntclub/design.
@@ -166,6 +173,63 @@ describe('markers (redesign spec 3)', () => {
     ]);
     expect([square.width, square.margin]).toEqual([MARKERS.stand.size + 2 * grow, -grow]);
     expect(screen.getByRole('button', { selected: true })).toBeTruthy();
+  });
+
+  describe('someone who asked for a hand (HelpMarker)', () => {
+    const asked: IncomingAlert = {
+      kind: 'help',
+      key: 'help:1:2',
+      node: 1,
+      name: 'Dale',
+      heardAt: NOW - 2 * 60_000,
+      pin: NEAR,
+      seen: false,
+    };
+
+    it.each(THEMES)(
+      "is a hunter's 32 px circle in a 48 px box, gold with a hand, never red (%s)",
+      async (name, theme) => {
+        const view = await draw(<HelpMarker alert={asked} now={NOW} />, name, 'Dale');
+        const ui = uiThemes[name === 'dark' ? 'dark' : 'light'];
+        const hit = styleOf('help-hit-area');
+        expect([hit.minWidth, hit.minHeight]).toEqual([sizes.minTapTarget, sizes.minTapTarget]);
+        const ring = styleOf('help-ring');
+        expect([ring.minWidth, ring.minHeight, ring.borderWidth, ring.borderStyle]).toEqual([
+          MARKERS.hunter.size,
+          MARKERS.hunter.size,
+          MARKERS.hunter.ring,
+          'solid',
+        ]);
+        expect([ring.borderColor, ring.backgroundColor]).toEqual([
+          ui.colors.warning,
+          ui.colors['warning-tint'],
+        ]);
+        // Ask for a Hand's gold: no red (destructive or the alert red) anywhere on it.
+        const reds = [ui.colors.destructive, ui.colors.alert, darkTheme.colors.alert];
+        expect(reds).not.toContain(ring.borderColor);
+        expect(reds).not.toContain(ring.backgroundColor);
+        expect(iconsOf(view, Hand)).toEqual([
+          { size: MARKERS.help.icon, color: ui.colors.warning },
+        ]);
+        expect(iconsOf(view, AlarmClock)).toEqual([]);
+        // The name over what, in gold, and how long ago: never "SOS" or "Emergency".
+        const what = screen.getAllByText(`${HELP_MARKER_WORDS.help}, 2 min ago`);
+        expect(flat(what[what.length - 1]!.props.style).color).toBe(theme.colors.warning);
+        expect(screen.queryByText(/SOS|emergency|911/i)).toBeNull();
+        expect(screen.getByLabelText('Dale asked for a hand, 2 minutes ago')).toBeTruthy();
+      },
+    );
+
+    it('shows an alarm clock for someone overdue, and nothing without a pin', async () => {
+      const overdue: IncomingAlert = { ...asked, kind: 'overdue', key: 'overdue:1:3' };
+      const view = await draw(<HelpMarker alert={overdue} now={NOW} />, 'dark', 'Dale');
+      expect(iconsOf(view, AlarmClock)).toHaveLength(1);
+      expect(iconsOf(view, Hand)).toEqual([]);
+      expect(screen.getByLabelText('Dale is overdue, 2 minutes ago')).toBeTruthy();
+      const { pin: _pin, ...unpinned } = asked;
+      await render(await inTheme(<HelpMarker alert={unpinned} now={NOW} />, 'dark'));
+      expect(screen.queryByTestId('help-ring')).toBeNull();
+    });
   });
 
   it('puts the centre of the 48 px box, not the label, on the point', () => {

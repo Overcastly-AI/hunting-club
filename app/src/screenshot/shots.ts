@@ -27,7 +27,8 @@ export interface MapShotState {
 
 /**
  * The map's states the UI Director reviews (docs/DESIGN.md "Map chrome"): at rest, checked in,
- * the sheet at each detent, Ask for a Hand open and Layers open, each with the caption that goes
+ * the sheet at each detent, Ask for a Hand open, Layers open and Log a harvest open (the public
+ * site's harvest log picture), each with the caption that goes
  * with its file and how its coverage is held. At rest the sheet is at peek too: sheet-peek names
  * that state for the detent set. The raised sheet is over the budget by design (reported, as on
  * the web). The app has no drawing mode on the Map tab; drawing is the club map editor's.
@@ -52,6 +53,11 @@ export const MAP_SHOTS = {
     coverage: 'panel',
   },
   layers: { state: { panel: 'layers' }, caption: 'Layers open', coverage: 'panel' },
+  'log-harvest': {
+    state: { checkedIn: true, panel: 'harvest' },
+    caption: 'Log a harvest open, checked in',
+    coverage: 'panel',
+  },
 } as const satisfies Record<
   string,
   { state: MapShotState; caption: string; coverage: ShotCoverage }
@@ -115,6 +121,7 @@ export const SCREENSHOT_SHOTS = [
   mapShot('sheet-full'),
   mapShot('ask-for-hand'),
   mapShot('layers'),
+  mapShot('log-harvest'),
   { name: 'chat', path: '/chat', caption: 'Chat' },
   { name: 'check-in', path: '/check-in', caption: 'Check In' },
   // The shadcn port's generic components (app/src/ui): Cards, Badges, Alerts, Buttons and Tabs.

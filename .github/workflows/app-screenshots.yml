@@ -1,14 +1,14 @@
 name: App screenshots
 
 # Screenshots of the phone app on an Android emulator (docs/redesign/m3-screenshots.md): the Map
-# at rest, checked in, the sheet at peek, half and full, Ask for a Hand open and Layers open, Chat
-# and Check In, then the club map editor (at rest, the property line, a new stand, an area), at
-# 390 dp (390x844) in the dark and daylight themes, and the Map at rest and half open on its side
-# (852x393 dp, within a dp) in the dark, uploaded as an artifact with captions.txt (each shot's
-# caption; a map shot's includes its chrome coverage, measured on the real layout). The list is
-# app/src/screenshot/shots.ts. The driver opens the dev build with the Expo dev menu and its
-# Tools button off, and fails the run (after every shot is taken and uploaded) if the dev client
-# shows in a shot, a map shot has no coverage, or one held to the budget is over it.
+# at rest, checked in, the sheet at peek, half and full, Ask for a Hand, Layers and Log a harvest
+# open, Chat and Check In, then the club map editor (at rest, the property line, a new stand, an
+# area), at 390 dp (390x844) in the dark and daylight themes, and the Map at rest and half open
+# on its side (852x393 dp, within a dp) in the dark, uploaded as an artifact with captions.txt
+# (each shot's caption; a map shot's includes its chrome coverage, measured on the real layout).
+# The list is app/src/screenshot/shots.ts. The driver opens the dev build with the Expo dev menu
+# and its Tools button off, and fails the run (after every shot is taken and uploaded) if the dev
+# client shows in a shot, a map shot has no coverage, or one held to the budget is over it.
 # Runs on each push to main that changes the app, packages/design, packages/shared or this file,
 # so fresh screenshots are there without a manual start; it can still be run by hand (Actions >
 # App screenshots > Run workflow). No pull_request trigger. The repo is public, so standard-runner
