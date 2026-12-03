@@ -3,6 +3,8 @@
 // (og/*.png). Vite builds this file for Node
 // with the font emitted to dist/assets; `npm run build` then runs it.
 import fontUrl from '@huntclub/design/fonts/Archivo-Latin.woff2?url';
+// The UI kit's Tailwind stylesheet, compiled by @tailwindcss/vite and emitted as a hashed file.
+import uiCssUrl from './ui.css?url';
 import { createHash } from 'node:crypto';
 import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
@@ -51,6 +53,7 @@ const clientScript = (entry: string) => {
 const assets = {
   fontUrl,
   cssUrl: hashedAsset('site', 'css', siteCss(fontUrl)),
+  uiCssUrl,
   // The home page's old-bookmark forward.
   forwardScriptUrl: hashedAsset('forward', 'js', HASH_FORWARD_SCRIPT),
   // The phone header menu, on every page.

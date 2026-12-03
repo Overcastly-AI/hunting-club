@@ -1,5 +1,6 @@
 import {
   baseCss,
+  legacyLayerCss,
   breakpoints,
   BUTTON_HEIGHT,
   radii,
@@ -48,12 +49,14 @@ export const SIZED_CONTROLS = [
 const FOCUS = 'outline: 3px solid var(--theme-focus-ring); outline-offset: 2px;';
 
 /**
- * The whole site stylesheet (a hashed file, never inline). Colours are tokens only: the theme
+ * The whole site stylesheet (a hashed file, never inline), in the `legacy` cascade layer: above
+ * Tailwind's preflight and below its utilities (src/ui.css), until the pages move to
+ * @huntclub/ui. Colours are tokens only: the theme
  * (`--theme-*`, dark by default and daylight when the device asks for light) for the chrome,
  * and the map's own colours (`--color-*`) on the aerial.
  */
 export function siteCss(fontUrl: string): string {
-  return `
+  return legacyLayerCss(`
 ${baseCss(fontUrl)}
 body { ${textStyleCss(textScale.bodyLarge)}; }
 h1, h2, h3 { margin: 0; }
@@ -116,7 +119,7 @@ p a { color: var(--theme-accent-text); font-weight: 650; }
 .${MENU_TOGGLE_CLASS}[aria-expanded="true"] { background: var(--theme-raised); }
 #${MENU_SHEET_ID} { position: fixed; top: ${PHONE_HEADER_HEIGHT}px; left: 0; right: 0; z-index: 10;
   max-height: calc(100dvh - ${PHONE_HEADER_HEIGHT}px); overflow-y: auto; overscroll-behavior: contain;
-  padding: 0 ${GUTTER.phone}px var(--space-4); background: var(--theme-plate); box-shadow: var(--theme-shadow-popover); }
+  padding: 0 ${GUTTER.phone}px var(--space-4); background: var(--theme-plate); box-shadow: var(--theme-shadow-md); }
 .nav-list a { display: flex; align-items: center; min-height: 56px; padding: 0 var(--space-1); font-weight: 650;
   text-decoration: none; border-top: 1px solid var(--theme-border-subtle); }
 #${MENU_SHEET_ID} .nav-list { margin: 0; }
@@ -266,5 +269,5 @@ ${mapCss()}
    page keeps clear of them (a phone on its side), the canvas tone running under them. */
 body { padding: 0 ${SAFE_AREA.right} ${SAFE_AREA.bottom} ${SAFE_AREA.left}; }
 #${MENU_SHEET_ID} { left: ${SAFE_AREA.left}; right: ${SAFE_AREA.right}; }
-`;
+`);
 }

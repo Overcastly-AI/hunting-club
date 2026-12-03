@@ -1,6 +1,7 @@
 import { runInNewContext } from 'node:vm';
 import { colors } from '../../src/colors';
 import {
+  blendOver,
   contrastRatio,
   MIN_DAYLIGHT_BODY_CONTRAST,
   MIN_TEXT_CONTRAST,
@@ -21,6 +22,9 @@ import { radii, space, spacing } from '../../src/sizes';
 import {
   THEME_ATTRIBUTE,
   DAYLIGHT_BODY_TOKENS,
+  HUD_ALPHA,
+  HUD_TEXT_TOKENS,
+  HUD_WORST_GROUND,
   THEME_CONTRAST_RULES,
   THEME_PREFERENCE_LABELS,
   THEME_PREFERENCES,
@@ -102,8 +106,9 @@ describe('theme contrast (fails the build if any pair drops under its threshold)
     const [r, g, b] = [1, 3, 5].map((i) =>
       parseInt(themes.light.colors.canvas.slice(i, i + 2), 16),
     );
-    expect(r).toBeLessThan(g!);
-    expect(b).toBeGreaterThanOrEqual(r!);
+    // Green leads; red never does (cream is red over green over blue).
+    expect(g).toBeGreaterThan(r!);
+    expect(g).toBeGreaterThanOrEqual(b!);
   });
 
   it('never puts white on the accent fill', () => {
@@ -114,10 +119,19 @@ describe('theme contrast (fails the build if any pair drops under its threshold)
     }
   });
 
-  it('gives the daylight accent fill an ink edge, because orange alone does not read on white', () => {
+  it('gives the daylight accent fill a deeper orange edge, because orange alone does not read on white', () => {
     const c = themes.light.colors;
     expect(contrastRatio(c.accent, c.plate)).toBeLessThan(MIN_UI_CONTRAST);
-    expect(c.accentBorder).toBe(c.text);
+    expect(contrastRatio(c.accentBorder, c.plate)).toBeGreaterThanOrEqual(MIN_UI_CONTRAST);
+    expect(c.accentBorder).not.toBe(c.text);
+  });
+
+  it.each(THEME_NAMES)('keeps HUD text readable over the worst imagery in the %s theme', (name) => {
+    const c = themes[name].colors;
+    const hud = blendOver(c.plate, HUD_WORST_GROUND[name], HUD_ALPHA);
+    for (const fg of HUD_TEXT_TOKENS)
+      expect(contrastRatio(c[fg], hud)).toBeGreaterThanOrEqual(MIN_TEXT_CONTRAST);
+    expect(themes[name].effects.hud.toLowerCase()).toBe(`${c.plate}eb`.toLowerCase());
   });
 
   it('keeps the map tokens equal to their theme sources', () => {
@@ -137,7 +151,7 @@ describe('theme CSS', () => {
     const vars = themeVariables(themes.dark);
     expect(vars['--theme-plate']).toBe(themes.dark.colors.plate);
     expect(vars['--theme-text-secondary']).toBe(themes.dark.colors.textSecondary);
-    expect(vars['--theme-shadow-dialog']).toBe(themes.dark.effects.shadowDialog);
+    expect(vars['--theme-shadow-lg']).toBe(themes.dark.effects.shadowLg);
     expect(vars['--theme-color-scheme']).toBe('dark');
     expect(Object.keys(vars)).toHaveLength(
       Object.keys(themes.dark.colors).length + Object.keys(themes.dark.effects).length + 1,

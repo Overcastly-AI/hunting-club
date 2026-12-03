@@ -56,7 +56,7 @@ export const fontWidth = {
 
 /** Axis ranges allowed by the design system. */
 export const fontAxisLimits = {
-  weight: { min: 450, max: 800 },
+  weight: { min: 400, max: 800 },
   width: { min: 75, max: 100 },
 } as const;
 

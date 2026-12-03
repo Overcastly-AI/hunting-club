@@ -1,0 +1,30 @@
+// Class fragments more than one primitive uses (one source each).
+
+/** The focus ring: 2 px `--ring`, 2 px offset, on :focus-visible only (redesign spec 1.2). */
+export const focusRing =
+  'outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background';
+
+/** The 48 px touch hit area (the `hit` utility in theme.css) on a control drawn smaller. */
+export const touchHit = 'relative hit';
+
+/** A control's 1 px `--input` edge on the page fill (Input, Select, Checkbox, Radio, Switch). */
+export const controlEdge = 'border border-input bg-background shadow-xs';
+
+/** Invalid: a destructive edge (the error text says what is wrong; never colour alone). */
+export const invalidEdge = 'aria-invalid:border-destructive';
+
+/** Things that float over the page: popovers, menus, the Select list. */
+export const floatingSurface =
+  'z-50 rounded-lg border border-border bg-popover text-popover-foreground shadow-md';
+
+/** Enter and exit for floating things (tw-animate-css; instant under reduced motion). */
+export const floatingMotion =
+  'data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0 data-[state=closed]:zoom-out-95 data-[state=open]:zoom-in-95';
+
+/** An icon inside a control: 16 on desktop, 20 on touch, unless the icon sets its own size. */
+export const controlIcon =
+  "[&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-icon";
+
+/** A row in a menu: 32 on desktop, 48 on touch (rows touch but never overlap). */
+export const menuRow =
+  'relative flex min-h-control-sm touch:min-h-hit cursor-default items-center gap-2 rounded-md px-2 text-label outline-none select-none focus:bg-accent focus:text-accent-foreground data-[disabled]:pointer-events-none data-[disabled]:text-muted-foreground';

@@ -42,7 +42,8 @@ export interface Paint {
 export const DAWN_PAINTS = {
   /** The sky is the page colour with first light in it: a wash of the control outline grey. */
   skyBase: { token: 'surface', opacity: 1 },
-  skyLight: { token: 'controlBorder', opacity: 0.3 },
+  // 0.2 keeps second-line text at 4.5:1 under the glow with the redesign's darker textSecondary.
+  skyLight: { token: 'controlBorder', opacity: 0.2 },
   /** Three wide rings of light round the sun; they stack, so the sky warms towards it. */
   glow: { token: 'accent', opacity: 0.06 },
   /** The sun itself: the one solid piece of accent in the picture. */

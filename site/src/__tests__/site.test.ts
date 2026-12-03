@@ -634,7 +634,7 @@ describe('phone first', () => {
     expect(sheet).toContain('position: fixed;');
     expect(sheet).toContain(`top: ${PHONE_HEADER_HEIGHT}px; left: 0; right: 0;`);
     expect(sheet).toContain('background: var(--theme-plate);');
-    expect(sheet).toContain('box-shadow: var(--theme-shadow-popover);');
+    expect(sheet).toContain('box-shadow: var(--theme-shadow-md);');
     expect(phoneRules).toContain(
       `html.${MENU_OPEN_CLASS}, html.${MENU_OPEN_CLASS} body { overflow: hidden; }`,
     );

@@ -1,6 +1,6 @@
 import { fireEvent, screen } from '@testing-library/react';
 import { KIT_SECTIONS } from '../../../kit/examples';
-import { axeViolations } from './axe';
+import { axeViolations } from '@huntclub/ui/testing/axe';
 import { renderKitSection } from './kit';
 
 // The kit's examples are the single list of every component in every state: each one is

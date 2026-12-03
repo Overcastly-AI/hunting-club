@@ -12,7 +12,7 @@ import { ADMIN_PATH, emailStandInName, LEGAL_PATHS, signInCopy } from '@huntclub
 import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { SESSION_EXPIRED } from '../App';
 import { BILLING_ALERT_LABELS } from '../billingStatus';
-import { axeViolations } from '../components/ui/__tests__/axe';
+import { axeViolations } from '@huntclub/ui/testing/axe';
 import { accountIdentity } from '../shell/Account';
 import { MORE_LABEL } from '../shell/Shell';
 import { PAGES, pageHref } from '../shell/routes';

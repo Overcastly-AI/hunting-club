@@ -1,0 +1,4 @@
+/* The admin's Tailwind stylesheet: the UI kit (packages/ui, its theme generated from
+   @huntclub/design). Pages add an @source line here as they move to the kit. */
+@import '@huntclub/ui/styles.css';
+@source './kit/UiKit.tsx';

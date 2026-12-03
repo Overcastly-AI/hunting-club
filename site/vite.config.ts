@@ -1,3 +1,4 @@
+import tailwindcss from '@tailwindcss/vite';
 import { defineConfig } from 'vitest/config';
 
 /** `vite build --mode client`: the browser scripts (the header menu's, and the /join page's). */
@@ -14,6 +15,8 @@ export const MENU_SCRIPT_ENTRY = 'src/menu/main.ts';
  * static HTML file per page (see src/routes.ts).
  */
 export default defineConfig(({ mode }) => ({
+  // The UI kit's stylesheet (src/ui.css): static CSS at build time, no client script.
+  plugins: [tailwindcss()],
   build:
     mode === CLIENT_MODE
       ? {

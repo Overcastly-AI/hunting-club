@@ -20,12 +20,12 @@ import {
 describe('color tokens', () => {
   it('match the map-first values in docs/SPEC.md exactly', () => {
     expect(colors).toEqual({
-      surface: '#14191C',
-      surfaceRaised: '#232B30',
-      border: '#353F45',
-      controlBorder: '#7F8B91',
-      text: '#F3F1EA',
-      textSecondary: '#AEB7B6',
+      surface: '#121614',
+      surfaceRaised: '#1A1F1C',
+      border: '#252B28',
+      controlBorder: '#6F7A74',
+      text: '#ECEEEC',
+      textSecondary: '#9CA6A0',
       accent: '#FF7A1F',
       help: '#F5C04E',
       fresh: '#4ADE80',
@@ -84,9 +84,9 @@ describe('type tokens', () => {
     expect(theme.textStyles.label.fontSize).toBeGreaterThanOrEqual(16);
   });
 
-  it('use the spec axis limits: weight 450–800, width 75–100', () => {
+  it('use the spec axis limits: weight 400–800, width 75–100', () => {
     expect(fontAxisLimits).toEqual({
-      weight: { min: 450, max: 800 },
+      weight: { min: 400, max: 800 },
       width: { min: 75, max: 100 },
     });
   });

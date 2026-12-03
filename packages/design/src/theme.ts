@@ -1,15 +1,16 @@
 /**
- * Dark and light themes: the map-first direction (docs/DESIGN.md "Palette"). Dark ("gunmetal")
- * is the default; light is the direction's "daylight" ("overcast"): a cool grey-green white
- * chosen for glare, never cream. Both themes have the same semantic names, so a component
- * written against one works in the other. Every pair the direction draws is held to WCAG
- * contrast by THEME_CONTRAST_RULES below (scripts/__tests__/theme.test.ts), in both themes.
+ * Dark ("field") and light ("daylight") themes: the one source of every colour in the app, the
+ * club admin and the site (docs/design/redesign-spec.md 1.2). Dark is the default; daylight is a
+ * clean white on a faint grey-green page, chosen for glare, never cream. Both themes have the
+ * same semantic names, so a component written against one works in the other. Every pair the
+ * design draws is held to WCAG contrast by THEME_CONTRAST_RULES below
+ * (scripts/__tests__/theme.test.ts, and docs/design/contrast-table.md generated from them), in
+ * both themes. The web's shadcn variables (`--background`, `--card`, …) are generated from these
+ * names one to one (ui.ts, packages/ui/src/theme.css).
  *
- * The chrome is three tones, deepest to highest: `canvas` (the direction's pit), `plate` and
- * `raised`. Orange (`accent`, the direction's blaze) has three jobs only: you, the main action
- * and the selected item.
+ * The chrome is a ladder, deepest to highest: `canvas`, `plate`, `raised` and `pressed`. Orange
+ * (`accent`, blaze) has three jobs only: you, the main action and the selected item.
  */
-
 /** Hex colours of one theme. Every theme defines every name. */
 export interface ThemeColors {
   /** The page; also the tab bar, the admin rail and text fields (the direction's pit). */
@@ -33,11 +34,11 @@ export interface ThemeColors {
   /** Fill of the main action, the selected item and you (the direction's blaze). */
   readonly accent: string;
   readonly accentHover: string;
-  /** Edge of an accent fill. Light: ink, because orange alone does not pass 3:1 on white. */
+  /** Edge of an accent fill. Light: a deeper orange, because orange alone does not pass 3:1 on white. */
   readonly accentBorder: string;
   /** Text and icons on an accent fill: near-black. White on accent is banned (2.6:1). */
   readonly onAccent: string;
-  /** Orange as text: links, the selected tab and nav item (the direction's blaze-ink). */
+  /** Orange as text: only the "You" map label (redesign spec 1.2). */
   readonly accentText: string;
   /** Focus ring, on :focus-visible only (orange as text, so it passes 3:1). */
   readonly focusRing: string;
@@ -64,18 +65,30 @@ export interface ThemeColors {
   readonly infoTint: string;
   /** The wind arrow in the conditions readout. */
   readonly wind: string;
+  /** The property line and area edges over imagery (the same in both themes). */
+  readonly mapLine: string;
+  /** The dark casing under the property line (the same in both themes). */
+  readonly mapCasing: string;
 }
 
-/** Shadows and the dialog scrim (CSS values, not contrast-checked). */
+/**
+ * Elevation and the HUD (docs/design/redesign-spec.md 1.4): CSS values, not contrast-checked.
+ * Shadows only go under things that float (the HUD, popovers, dialogs, sheets, map markers);
+ * cards on a page never get one.
+ */
 export interface ThemeEffects {
-  /**
-   * A plate floating over imagery (the map or a scene): a 1 px dark ring and a soft drop.
-   * Plates on the page have none: shadows only go under things that float over a picture.
-   */
-  readonly shadowPlate: string;
-  readonly shadowPopover: string;
-  readonly shadowDialog: string;
+  /** Button outline, Input, the active Tabs trigger. */
+  readonly shadowXs: string;
+  /** Popover, DropdownMenu, Select content, Tooltip. */
+  readonly shadowMd: string;
+  /** Dialog, Sheet and every HUD object. */
+  readonly shadowLg: string;
+  /** Behind a Dialog and a modal Sheet. */
   readonly scrim: string;
+  /** The HUD fill: `plate` at HUD_ALPHA over the map (#RRGGBBAA). */
+  readonly hud: string;
+  /** The HUD's 1 px edge over imagery. */
+  readonly hudBorder: string;
 }
 
 export interface Theme {
@@ -85,117 +98,138 @@ export interface Theme {
   readonly effects: ThemeEffects;
 }
 
+/** The HUD (map pill, icon group, layers popover) is `plate` at 92% over the map. */
+export const HUD_ALPHA = 0.92;
+/** `hex` at `alpha` as #RRGGBBAA (the HUD fill). */
+const withAlpha = (hex: string, alpha: number) =>
+  `${hex}${Math.round(alpha * 255)
+    .toString(16)
+    .toUpperCase()
+    .padStart(2, '0')}`;
+
 /** Hunter orange: the same fill in both themes. */
 const BLAZE = '#FF7A1F';
 const BLAZE_HOVER = '#FF8F40';
 /** Near-black text on orange (7.3:1). */
 const ON_BLAZE = '#160E06';
 const WHITE = '#FFFFFF';
+/** The property line and its casing are drawn over imagery: the same in both themes. */
+const MAP_LINE = '#F4F2EA';
+const MAP_CASING = '#0A0C0B';
 
-/** Dark ("gunmetal") values that more than one token uses. */
-const GUNMETAL = {
-  pit: '#0B0E10',
-  ink: '#F3F1EA',
+/** Field (dark) values that more than one token uses. */
+const FIELD = {
+  canvas: MAP_CASING,
+  plate: '#121614',
   green: '#4ADE80',
   gold: '#F5C04E',
   sky: '#8EC5FF',
-  red: '#FF5A4E',
   onRed: '#1A0503',
 } as const;
 
+/** Field (dark): a loden-tinted charcoal ladder (redesign spec 1.2). The default. */
 export const darkTheme = {
   colorScheme: 'dark',
   colors: {
-    canvas: GUNMETAL.pit,
-    plate: '#14191C',
-    raised: '#232B30',
-    pressed: '#2A3338',
-    borderSubtle: '#353F45',
-    borderControl: '#7F8B91',
-    text: GUNMETAL.ink,
-    textSecondary: '#AEB7B6',
-    textTertiary: '#97A1A0',
+    canvas: FIELD.canvas,
+    plate: FIELD.plate,
+    raised: '#1A1F1C',
+    pressed: '#232925',
+    borderSubtle: '#252B28',
+    borderControl: '#6F7A74',
+    text: '#ECEEEC',
+    textSecondary: '#9CA6A0',
+    textTertiary: '#8F9993',
     accent: BLAZE,
     accentHover: BLAZE_HOVER,
     accentBorder: BLAZE,
     onAccent: ON_BLAZE,
-    accentText: BLAZE,
-    focusRing: BLAZE,
-    success: GUNMETAL.green,
-    successTint: '#16291E',
-    onSuccess: GUNMETAL.pit,
-    fresh: GUNMETAL.green,
-    stale: GUNMETAL.gold,
-    warning: GUNMETAL.gold,
-    warningTint: '#2A2412',
+    accentText: BLAZE_HOVER,
+    focusRing: BLAZE_HOVER,
+    success: FIELD.green,
+    successTint: '#13251A',
+    onSuccess: FIELD.canvas,
+    fresh: FIELD.green,
+    stale: FIELD.gold,
+    warning: FIELD.gold,
+    warningTint: '#2A2310',
     // A touch lighter than alert, so it still reads as text on a pressed fill.
-    danger: '#FF6B5E',
-    dangerTint: '#3A1C1A',
-    onDanger: GUNMETAL.onRed,
-    alert: GUNMETAL.red,
-    onAlert: GUNMETAL.onRed,
-    info: GUNMETAL.sky,
-    infoTint: '#1A2733',
-    wind: GUNMETAL.sky,
+    danger: '#F2655A',
+    dangerTint: '#331A18',
+    onDanger: FIELD.onRed,
+    alert: '#FF5A4E',
+    onAlert: FIELD.onRed,
+    info: FIELD.sky,
+    infoTint: '#15212C',
+    wind: FIELD.sky,
+    mapLine: MAP_LINE,
+    mapCasing: MAP_CASING,
   },
   effects: {
-    shadowPlate: '0 0 0 1px rgba(0, 0, 0, 0.6), 0 6px 18px rgba(0, 0, 0, 0.45)',
-    shadowPopover: '0 0 0 1px rgba(0, 0, 0, 0.6), 0 8px 24px rgba(0, 0, 0, 0.45)',
-    shadowDialog: '0 0 0 1px rgba(0, 0, 0, 0.6), 0 16px 48px rgba(0, 0, 0, 0.6)',
+    shadowXs: '0 1px 2px rgba(0, 0, 0, 0.4)',
+    shadowMd: '0 4px 12px rgba(0, 0, 0, 0.45), 0 0 0 1px rgba(0, 0, 0, 0.5)',
+    shadowLg: '0 8px 24px rgba(0, 0, 0, 0.35)',
     scrim: 'rgba(0, 0, 0, 0.6)',
+    hud: withAlpha(FIELD.plate, HUD_ALPHA),
+    hudBorder: 'rgba(255, 255, 255, 0.1)',
   },
 } as const satisfies Theme;
 
-/** Daylight ("overcast") values that more than one token uses. */
-const OVERCAST = {
-  ink: '#0E1416',
-  blazeInk: '#A8420A',
+/** Daylight values that more than one token uses. */
+const DAYLIGHT = {
   blue: '#1B5EA6',
 } as const;
 
-/** Daylight ("overcast"): body text at 7:1 or better on every surface. Not cream. */
+/**
+ * Daylight (light): clean white on a faint grey-green page, body text at 7:1 or better on every
+ * surface. Not cream.
+ */
 export const lightTheme = {
   colorScheme: 'light',
   colors: {
-    canvas: '#DCE1DF',
-    plate: '#FBFCFB',
-    raised: '#E7EBE9',
-    pressed: '#E0E5E3',
-    borderSubtle: '#C9D0CD',
-    borderControl: '#66706C',
-    text: OVERCAST.ink,
+    canvas: '#F6F7F5',
+    plate: WHITE,
+    raised: '#EFF1EE',
+    pressed: '#E6E9E5',
+    borderSubtle: '#E0E4DF',
+    borderControl: '#7A847F',
+    text: '#0E1412',
     // 7:1 or better on every daylight surface, like body text (DAYLIGHT_BODY_TOKENS).
-    textSecondary: '#3D4845',
-    textTertiary: '#545F5B',
+    textSecondary: '#424D48',
+    textTertiary: '#56615B',
     accent: BLAZE,
     accentHover: BLAZE_HOVER,
-    // Orange is always outlined in ink in daylight, so its edge passes 3:1.
-    accentBorder: OVERCAST.ink,
+    // A deeper orange edge (3:1 on white) instead of an ink outline around orange.
+    accentBorder: '#C4540C',
     onAccent: ON_BLAZE,
-    accentText: OVERCAST.blazeInk,
-    focusRing: OVERCAST.blazeInk,
+    accentText: '#A8420A',
+    focusRing: '#B84D0A',
     // Darker than fresh: success text sits on every surface, fresh text only on a plate.
     success: '#0F6B3A',
-    successTint: '#DDEFE2',
+    successTint: '#E1F1E6',
     onSuccess: WHITE,
     fresh: '#157F3C',
     stale: '#8A6200',
     warning: '#6B4C00',
-    warningTint: '#FBE7B0',
+    warningTint: '#FBEBC0',
     danger: '#B3261E',
-    dangerTint: '#F7E0DD',
+    dangerTint: '#FAE3E0',
     onDanger: WHITE,
     alert: '#C2281C',
     onAlert: WHITE,
-    info: OVERCAST.blue,
-    infoTint: '#DCE8F5',
-    wind: OVERCAST.blue,
+    info: DAYLIGHT.blue,
+    infoTint: '#E1EBF6',
+    wind: DAYLIGHT.blue,
+    mapLine: MAP_LINE,
+    mapCasing: MAP_CASING,
   },
   effects: {
-    shadowPlate: '0 0 0 1px rgba(28, 38, 34, 0.55), 0 6px 18px rgba(28, 38, 34, 0.3)',
-    shadowPopover: '0 0 0 1px rgba(28, 38, 34, 0.35), 0 8px 24px rgba(28, 38, 34, 0.2)',
-    shadowDialog: '0 0 0 1px rgba(28, 38, 34, 0.35), 0 16px 48px rgba(28, 38, 34, 0.3)',
-    scrim: 'rgba(14, 20, 22, 0.5)',
+    shadowXs: '0 1px 2px rgba(0, 0, 0, 0.05)',
+    shadowMd: '0 4px 12px rgba(0, 0, 0, 0.1), 0 0 0 1px rgba(0, 0, 0, 0.04)',
+    shadowLg: '0 8px 24px rgba(0, 0, 0, 0.16)',
+    scrim: 'rgba(0, 0, 0, 0.4)',
+    hud: withAlpha(WHITE, HUD_ALPHA),
+    hudBorder: 'rgba(0, 0, 0, 0.1)',
   },
 } as const satisfies Theme;
 
@@ -285,3 +319,17 @@ export const THEME_CONTRAST_RULES: readonly ContrastRule[] = [
   // Ask for a Hand's second line ("Pings club members") is ink on the gold wash.
   { foreground: 'text', backgrounds: ['warningTint'], kind: 'text' },
 ];
+
+/**
+ * The HUD over the worst imagery for its theme: the dark HUD over white ground (snow, a bright
+ * field), the daylight HUD over black. Text on it is held to 4.5:1 (HUD_TEXT_TOKENS).
+ */
+export const HUD_WORST_GROUND = { dark: '#FFFFFF', light: '#000000' } as const satisfies Record<
+  ThemeName,
+  string
+>;
+/** Text drawn on the HUD: words and second lines. */
+export const HUD_TEXT_TOKENS = [
+  'text',
+  'textSecondary',
+] as const satisfies readonly ThemeColorToken[];

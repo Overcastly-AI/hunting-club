@@ -22,6 +22,8 @@ export interface PageAssets {
   readonly fontUrl: string;
   /** The site stylesheet's URL (a content-hashed file in assets/, so the CSP needs no inline styles). */
   readonly cssUrl: string;
+  /** The UI kit's Tailwind stylesheet (src/ui.css, compiled to a hashed file). */
+  readonly uiCssUrl: string;
   /** The home page's bookmark forward (HASH_FORWARD_SCRIPT) as a content-hashed file. */
   readonly forwardScriptUrl: string;
   /** The phone header menu's script (src/menu/main.ts), a self-hosted module on every page. */
@@ -95,6 +97,7 @@ export function Document(props: { meta: PageMeta; assets: PageAssets; children: 
         <link rel="icon" href={`/${FAVICON_ICO.file}`} sizes="48x48" />
         <link rel="icon" type="image/svg+xml" href={`/${FAVICON_SVG}`} />
         <link rel="preload" as="font" type="font/woff2" href={assets.fontUrl} crossOrigin="" />
+        <link rel="stylesheet" href={assets.uiCssUrl} />
         <link rel="stylesheet" href={assets.cssUrl} />
         {meta.blockingScriptSrc ? <script src={meta.blockingScriptSrc} /> : null}
         <script type="module" src={assets.menuScriptUrl} />

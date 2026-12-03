@@ -17,6 +17,7 @@ import { fontSources } from './fonts';
 import { makeStyles } from './makeStyles';
 import { ThemeProvider, resolveThemeName, useTheme, useThemePreference } from './ThemeProvider';
 import { archivo, mapTextHalo, maxFontScale, tabularNums, textStyles } from './typography';
+import { uiThemes, useUiTheme, type UiTheme } from './ui';
 
 export {
   archivo,
@@ -42,7 +43,10 @@ export {
   ThemeProvider,
   useTheme,
   useThemePreference,
+  uiThemes,
+  useUiTheme,
 };
+export type { UiTheme };
 export type {
   ColorToken,
   FontWeight,

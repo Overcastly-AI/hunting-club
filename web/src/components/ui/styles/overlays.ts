@@ -18,14 +18,14 @@ import {
 } from './shared';
 
 /** Floating layers (toasts): a plate with a hairline edge and the popover shadow. */
-const popover = `background: ${color('plate')}; border: ${HAIR}; box-shadow: ${color('shadowPopover')};
+const popover = `background: ${color('plate')}; border: ${HAIR}; box-shadow: ${color('shadowMd')};
   color: ${color('text')};`;
 
 const dialog = `
 html.ui-scroll-lock { overflow: hidden; }
 .ui-dialog { width: min(560px, calc(100vw - 2 * ${gap(4)})); max-height: calc(100dvh - 2 * ${gap(8)}); padding: 0;
   border: ${HAIR}; border-radius: var(--radius-xl); background: ${color('plate')};
-  color: ${color('text')}; box-shadow: ${color('shadowDialog')}; color-scheme: var(--theme-color-scheme); }
+  color: ${color('text')}; box-shadow: ${color('shadowLg')}; color-scheme: var(--theme-color-scheme); }
 .ui-dialog[open] { display: flex; flex-direction: column; animation: ui-fade-in var(--motion-base) var(--motion-easing); }
 .ui-dialog:focus { outline: none; }
 .ui-dialog::backdrop { background: ${color('scrim')}; }

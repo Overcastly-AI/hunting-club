@@ -1,0 +1,35 @@
+/* Generated from @huntclub/design (theme.ts, ui.ts) by `npm run theme -w @huntclub/ui`. Do not edit. */
+@layer theme, base, legacy, components, utilities;
+@import 'tailwindcss' source(none);
+@import 'tw-animate-css';
+@import './theme.css';
+@source '.';
+
+@layer base {
+  * {
+    @apply border-border outline-ring;
+  }
+  html {
+    font-stretch: 100%;
+    -webkit-text-size-adjust: 100%;
+    text-size-adjust: 100%;
+  }
+  body {
+    @apply bg-background text-foreground font-sans text-body;
+  }
+  /* A modal <dialog> is open: the page behind does not scroll. */
+  html:has(:modal) {
+    overflow: hidden;
+  }
+  ::placeholder {
+    color: var(--placeholder);
+  }
+  @media (prefers-reduced-motion: reduce) {
+    [data-slot],
+    [data-slot]::before,
+    [data-slot]::after {
+      animation-duration: 0s !important;
+      transition-duration: 0s !important;
+    }
+  }
+}

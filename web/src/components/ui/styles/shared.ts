@@ -52,7 +52,7 @@ export const edge = (token: Parameters<typeof themeVar>[0] = 'borderControl') =>
   `var(--control-border) solid ${color(token)}`;
 
 /** A plate floating over the map: the plate tone and the floating shadow (over imagery only). */
-export const FLOATING = `background: ${color('plate')}; border-radius: var(--radius-lg); box-shadow: ${color('shadowPlate')};`;
+export const FLOATING = `background: ${color('plate')}; border-radius: var(--radius-lg); box-shadow: ${color('shadowLg')};`;
 
 /** A hairline: 1 px of border-subtle, dividing cells and rows. */
 export const HAIR = `1px solid ${color('borderSubtle')}`;
