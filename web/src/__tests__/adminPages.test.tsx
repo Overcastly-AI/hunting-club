@@ -27,6 +27,7 @@ import { CUSTOM_RANGE } from '../pages/Harvests';
 import { renderSignedIn } from '../testing/app';
 import { sampleData } from '../testing/fakeClubApi';
 import { statCells } from '../testing/stats';
+import { slot } from '../map/slots';
 
 afterEach(() => {
   vi.useRealTimers();
@@ -291,7 +292,7 @@ describe('Stands and areas: a list beside the map', () => {
       name: new RegExp(`^${name}`),
     });
   const marker = (name: string) =>
-    document.querySelector(`.plan__stand--button[aria-label^="${name},"]`)!;
+    document.querySelector(`${slot('stand')}[role="button"][aria-label^="${name},"]`)!;
 
   it('lists each stand once with its type and area, and a status only when it is not the default', async () => {
     await renderSignedIn(sampleData(), '#/stands');
@@ -319,12 +320,8 @@ describe('Stands and areas: a list beside the map', () => {
       [...document.querySelectorAll(selector)].map(
         (g) => g.getAttribute('aria-label')!.split(',')[0],
       );
-    expect(named('.plan__stand.plan__stand--button').sort()).toEqual([
-      'Big Oak Ladder',
-      'Creek Stand',
-      'Field Blind',
-    ]);
-    expect(named('.plan__area-button').length).toBeGreaterThan(0);
+    expect(named(slot('stand')).sort()).toEqual(['Big Oak Ladder', 'Creek Stand', 'Field Blind']);
+    expect(named(slot('areaButton')).length).toBeGreaterThan(0);
   });
 
   it('links a row and its marker both ways', async () => {
@@ -332,16 +329,16 @@ describe('Stands and areas: a list beside the map', () => {
     await screen.findByRole('list', { name: 'Stands' });
     // Hover a row: its marker lights up and its name shows.
     fireEvent.pointerEnter(standRow('Creek Stand'));
-    expect(marker('Creek Stand').classList.contains('plan__stand--hot')).toBe(true);
-    expect(marker('Creek Stand').querySelector('.plan__stand-label')?.textContent).toBe(
+    expect(marker('Creek Stand').hasAttribute('data-hot')).toBe(true);
+    expect(marker('Creek Stand').querySelector(slot('standLabel'))?.textContent).toBe(
       'Creek Stand',
     );
     fireEvent.pointerLeave(standRow('Creek Stand'));
-    expect(marker('Creek Stand').classList.contains('plan__stand--hot')).toBe(false);
+    expect(marker('Creek Stand').hasAttribute('data-hot')).toBe(false);
     // Select a row: its marker is the selected one.
     fireEvent.click(standRow('Field Blind'));
     expect(standRow('Field Blind').getAttribute('aria-pressed')).toBe('true');
-    expect(marker('Field Blind').classList.contains('plan__stand--selected')).toBe(true);
+    expect(marker('Field Blind').hasAttribute('data-selected')).toBe(true);
     // Pick a marker on the map: its row is selected and scrolled into view.
     const scroll = vi.fn();
     standRow('Big Oak Ladder').scrollIntoView = scroll;
@@ -360,9 +357,9 @@ describe('Stands and areas: a list beside the map', () => {
       name: /^North 40/,
     });
     fireEvent.pointerEnter(row);
-    expect(document.querySelectorAll('.plan__area--hot')).toHaveLength(1);
+    expect(document.querySelectorAll(`${slot('area')}[data-hot]`)).toHaveLength(1);
     fireEvent.pointerLeave(row);
-    expect(document.querySelectorAll('.plan__area--hot')).toHaveLength(0);
+    expect(document.querySelectorAll(`${slot('area')}[data-hot]`)).toHaveLength(0);
   });
 
   it('selecting an area row fits the map to the area', async () => {
@@ -372,7 +369,7 @@ describe('Stands and areas: a list beside the map', () => {
     });
     // The outline's width on the map, px (its path's x coordinates).
     const width = () => {
-      const d = document.querySelector('.plan__area--hot')!.getAttribute('d')!;
+      const d = document.querySelector(`${slot('area')}[data-hot] path`)!.getAttribute('d')!;
       const xs = [...d.matchAll(/[ML]\s*(-?[\d.]+)[ ,]/g)].map((m) => Number(m[1]));
       return Math.max(...xs) - Math.min(...xs);
     };

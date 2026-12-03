@@ -15,7 +15,7 @@ import { accountIdentity } from '../shell/Account';
 import { SHELL_VIEW_HEIGHT } from '../shell/layout';
 import { ADMIN_NAV_LABEL, MORE_LABEL, TAB_BAR_LABEL } from '../shell/Shell';
 import { PAGES, pageHref } from '../shell/routes';
-import { globalCss } from '../theme/css';
+import { slot } from '../map/slots';
 import { go, renderSignedIn } from '../testing/app';
 import { sampleData, SIGNED_IN } from '../testing/fakeClubApi';
 import {
@@ -237,14 +237,15 @@ describe('the layouts', () => {
     expect(main.className).toContain(
       `docked:[${SHELL_VIEW_HEIGHT}:calc(100dvh-var(--spacing)*4-2px)]`,
     );
+    // My club takes that height whole.
+    expect(
+      document.querySelector(slot('clubView'))!.classList.contains(`h-(${SHELL_VIEW_HEIGHT})`),
+    ).toBe(true);
     go('#/stands');
     await screen.findByRole('heading', { level: 1, name: 'Stands and areas' });
     // Under the 48 px topbar.
     expect(main.className).toContain(
       `docked:[${SHELL_VIEW_HEIGHT}:calc(100dvh-var(--spacing)*16-2px)]`,
-    );
-    expect(globalCss()).toContain(
-      `.clubview { position: relative; display: grid; overflow: hidden; isolation: isolate; height: var(${SHELL_VIEW_HEIGHT}); }`,
     );
   });
 

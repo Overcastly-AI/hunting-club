@@ -2,9 +2,10 @@
 // (Delete it, or Keep it; the words are DELETE_CONFIRM, shared with the app). Errors are the
 // caller's (saveError), shown with its other words.
 import { DELETE_CONFIRM } from '@huntclub/shared';
-import { Trash2 } from 'lucide-react';
+import { Button } from '@huntclub/ui/components/button';
+import { LoaderCircle, Trash2 } from 'lucide-react';
 import { useState } from 'react';
-import { Button } from '../components/ui';
+import { drawNote } from './classes';
 
 export function DeleteConfirm(props: {
   /** "stand", "area": the button says Delete stand. */
@@ -22,12 +23,13 @@ export function DeleteConfirm(props: {
   if (!confirming)
     return (
       <Button
-        variant="danger"
+        variant="outline"
         size="sm"
-        icon={Trash2}
+        className="justify-self-start text-destructive"
         onClick={() => setConfirming(true)}
         disabled={props.disabled}
       >
+        <Trash2 aria-hidden />
         {label}
       </Button>
     );
@@ -41,19 +43,24 @@ export function DeleteConfirm(props: {
     }
   };
   return (
-    <div className="draw__confirm" role="group" aria-label={label}>
-      <p className="draw__problem">{DELETE_CONFIRM.question(props.noun, props.name)}</p>
-      <div className="draw__actions">
+    <div className="grid gap-2" role="group" aria-label={label}>
+      <p className={drawNote}>{DELETE_CONFIRM.question(props.noun, props.name)}</p>
+      <div className="flex flex-wrap gap-2">
         <Button
-          variant="danger-filled"
+          variant="destructive"
           size="sm"
-          icon={Trash2}
-          loading={busy}
+          aria-busy={busy || undefined}
+          disabled={busy}
           onClick={() => void remove()}
         >
+          {busy ? (
+            <LoaderCircle data-slot="spinner" aria-hidden className="animate-spin" />
+          ) : (
+            <Trash2 aria-hidden />
+          )}
           {label}
         </Button>
-        <Button size="sm" onClick={() => setConfirming(false)} disabled={busy}>
+        <Button variant="outline" size="sm" onClick={() => setConfirming(false)} disabled={busy}>
           {DELETE_CONFIRM.keep}
         </Button>
       </div>

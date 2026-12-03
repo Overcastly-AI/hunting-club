@@ -83,6 +83,8 @@ export interface ThemeEffects {
   readonly shadowMd: string;
   /** Dialog, Sheet and every HUD object. */
   readonly shadowLg: string;
+  /** The map's bottom sheet, cast up over the map from its top edge (redesign spec 6.5). */
+  readonly shadowSheet: string;
   /** Behind a Dialog and a modal Sheet. */
   readonly scrim: string;
   /** The HUD fill: `plate` at HUD_ALPHA over the map (#RRGGBBAA). */
@@ -169,6 +171,7 @@ export const darkTheme = {
     shadowXs: '0 1px 2px rgba(0, 0, 0, 0.4)',
     shadowMd: '0 4px 12px rgba(0, 0, 0, 0.45), 0 0 0 1px rgba(0, 0, 0, 0.5)',
     shadowLg: '0 8px 24px rgba(0, 0, 0, 0.35)',
+    shadowSheet: '0 -8px 24px rgba(0, 0, 0, 0.28)',
     scrim: 'rgba(0, 0, 0, 0.6)',
     hud: withAlpha(FIELD.plate, HUD_ALPHA),
     hudBorder: 'rgba(255, 255, 255, 0.1)',
@@ -227,6 +230,7 @@ export const lightTheme = {
     shadowXs: '0 1px 2px rgba(0, 0, 0, 0.05)',
     shadowMd: '0 4px 12px rgba(0, 0, 0, 0.1), 0 0 0 1px rgba(0, 0, 0, 0.04)',
     shadowLg: '0 8px 24px rgba(0, 0, 0, 0.16)',
+    shadowSheet: '0 -8px 24px rgba(0, 0, 0, 0.12)',
     scrim: 'rgba(0, 0, 0, 0.4)',
     hud: withAlpha(WHITE, HUD_ALPHA),
     hudBorder: 'rgba(0, 0, 0, 0.1)',

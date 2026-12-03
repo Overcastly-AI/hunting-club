@@ -13,6 +13,12 @@ export const controlEdge = 'border border-input bg-background shadow-xs';
 /** Invalid: a destructive edge (the error text says what is wrong; never colour alone). */
 export const invalidEdge = 'aria-invalid:border-destructive';
 
+/**
+ * The map's HUD (redesign spec 1.4): `--card` at 92% over the imagery, its own 1 px edge,
+ * shadow-lg and a 12 px blur. The pill, the icon group, the stand picker and the sample chip.
+ */
+export const hudSurface = 'border border-hud-border bg-hud shadow-lg backdrop-blur-md';
+
 /** Things that float over the page: popovers, menus, the Select list. */
 export const floatingSurface =
   'z-50 rounded-lg border border-border bg-popover text-popover-foreground shadow-md';

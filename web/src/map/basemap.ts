@@ -117,6 +117,17 @@ export function liveBasemap(
   return { basemap: BASEMAPS[id], tiles };
 }
 
+/**
+ * A basemap's thumbnail in the Layers chooser: the one live USGS tile under the map's middle,
+ * a few levels out so it reads as that basemap (redesign spec 6.4: 72 x 48, cropped to fill).
+ */
+export function basemapThumb(id: BasemapId, projection: Projection): string {
+  const z = Math.max(0, Math.min(USGS_MAX_TILE_ZOOM, Math.round(projection.view.zoom) - 2));
+  const { lon, lat } = projection.view;
+  const range = tileRangeAt([lon, lat, lon, lat], z);
+  return tileUrl(id, z, range.minX, range.minY);
+}
+
 /** The deepest zoom in the archive whose tiles over its bounds stay within `maxTiles`. */
 export function basemapZoom(header: PmtilesHeader, maxTiles = BASEMAP_MAX_TILES): number {
   for (let z = header.maxZoom; z > header.minZoom; z--) {

@@ -150,7 +150,7 @@ describe('mapChrome spec', () => {
     expect(mapChromeVariables()['--map-chrome-pill-max-width']).toBe('300px');
     expect(mapChromeVariables()['--map-chrome-fade']).toBe('150ms');
     const css = rootVariablesCss();
-    expect(css).toContain('--map-chrome-sheet-peek: 64px;');
+    expect(css).toContain('--map-chrome-sheet-peek: 56px;');
     // A phone on its side takes the short peek, and the side sheet's full, from the same constants.
     expect(css).toContain(
       `@media ${SHORT_MEDIA} { :root { --map-chrome-sheet-peek: 48px; --map-chrome-sheet-half: 75%; --map-chrome-sheet-full: 100%; } }`,
@@ -274,7 +274,7 @@ describe('stand label layout', () => {
     expect(LABEL_HEIGHT).toBeGreaterThanOrEqual(text.size + 2 * text.halo);
   });
 
-  it('sits 6 px from the 32 px marker, on the right unless that crosses the edge', () => {
+  it('sits 6 px from the 28 px marker, on the right unless that crosses the edge', () => {
     expect(LABEL_FROM_CENTRE).toBe(marker / 2 + gap);
     const right = standLabelLayout('Creek', 100, 1000);
     expect([right.side, right.offset]).toEqual(['right', LABEL_FROM_CENTRE]);
@@ -668,13 +668,14 @@ describe('the sheet on a short window: a side sheet', () => {
 
   it('below a short window: along the bottom, lifting the footer line, covering the map at full', () => {
     const peek = sheetLayout({ width: 390, height: 724 }, 'peek');
+    const tall = sheetPeek('web');
     expect(peek).toEqual({
-      rect: { x: 0, y: 724 - 64, width: 390, height: 64 },
+      rect: { x: 0, y: 724 - tall, width: 390, height: tall },
       side: false,
       covers: false,
       // The footer line rides it, and the map keeps that line's row clear above it.
       room: { left: 0, bottom: 0 },
-      footer: { lift: 64, shift: 0 },
+      footer: { lift: tall, shift: 0 },
       pillShift: 0,
     });
     expect(sheetLayout({ width: 390, height: 724 }, 'full').covers).toBe(true);

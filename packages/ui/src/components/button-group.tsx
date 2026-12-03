@@ -1,6 +1,7 @@
 import { cva, type VariantProps } from 'class-variance-authority';
 import type { ComponentProps } from 'react';
 import { cn } from '../lib/utils';
+import { hudSurface } from '../lib/styles';
 import { Separator } from './separator';
 
 /**
@@ -20,7 +21,7 @@ export const buttonGroupVariants = cva(
       },
       surface: {
         plain: '',
-        hud: 'rounded-lg border border-hud-border bg-hud shadow-lg backdrop-blur-md [&>*]:border-0 [&>*:first-child]:rounded-t-lg [&>*:last-child]:rounded-b-lg [&>[data-slot=button]]:touch:h-hit',
+        hud: `rounded-lg ${hudSurface} [&>*]:border-0 [&>*:first-child]:rounded-t-lg [&>*:last-child]:rounded-b-lg [&>[data-slot=button]]:touch:h-hit`,
       },
     },
     defaultVariants: { orientation: 'horizontal', surface: 'plain' },

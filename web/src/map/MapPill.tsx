@@ -1,20 +1,30 @@
-// The map's one top pill (docs/DESIGN.md "Map chrome" 2), 48 px tall and about 200 wide: on the
-// web only the next time (nextTimeReadout: "Sunset in 2h 14m", "Sunset 4:34 PM" or when the
-// overdue alert goes out), since the app bar or the sidebar already names the club. It shows on
-// phones and tablets only, where the conditions are not beside the map: a button whose tap drops
-// a card with them (a desktop has them in its panel, and no pill). While editing it becomes one
-// line naming what is being edited, with Done and Cancel (EditPill), on every width.
-import { ICON_SIZE } from '@huntclub/design';
+// The map's one top pill (redesign spec 6.4, 6.5): the HUD, round, 36 tall on a desktop and 40 on
+// touch, at the map's top left. On the web it shows the next time only (nextTimeReadout: "Sunset
+// in 2h", "Sunset 4:35 PM" or when the overdue alert goes out), since the sidebar or the tab bar
+// already names the club, and no "N out" (positions only ever travel over the mesh). It is the
+// conditions card's trigger: a popover under it with sunrise, sunset and the overdue time. While
+// editing it becomes one line naming what is being edited, with Done and Cancel (EditPill).
+import { mapChrome } from '@huntclub/design';
 import { EDIT_PILL, type Wording } from '@huntclub/shared';
-import { ChevronDown, X, type LucideIcon } from 'lucide-react';
-import { useId, useRef, useState, type ReactNode } from 'react';
+import { Button } from '@huntclub/ui/components/button';
+import { Popover, PopoverContent, PopoverTrigger } from '@huntclub/ui/components/popover';
+import { Tooltip, TooltipContent, TooltipTrigger } from '@huntclub/ui/components/tooltip';
+import { focusRing, touchHit } from '@huntclub/ui/lib/styles';
+import { cn } from '@huntclub/ui/lib/utils';
+import { ChevronDown, LoaderCircle, X, type LucideIcon } from 'lucide-react';
+import type { ReactNode } from 'react';
 import { Spoken } from '../components/ConditionsStrip';
-import { Button } from '../components/ui';
-import { cx } from '../components/ui/cx';
-import { useDismiss } from '../components/ui/useDismiss';
+import { mapFade, pillSurface, topLeft } from './classes';
+import { MAP_SLOTS } from './slots';
 
 /** The pill's button name, before the time it shows. */
 export const PILL_LABEL = 'Today at the property';
+
+/**
+ * The room the card keeps clear at the map's right: the icon group and the inset either side,
+ * so Layers and Find me stay in reach while it is open.
+ */
+const CLEAR_OF_CONTROLS = 2 * mapChrome.inset + mapChrome.stack.button;
 
 export function MapPill(props: {
   next: Wording;
@@ -23,74 +33,99 @@ export function MapPill(props: {
   /** The card a tap drops: the conditions. */
   card: ReactNode;
 }) {
-  const [open, setOpen] = useState(false);
-  const root = useRef<HTMLDivElement>(null);
-  const toggle = useRef<HTMLButtonElement>(null);
-  const id = useId();
-  const onKeyDown = useDismiss(open, () => setOpen(false), root, toggle);
-  const time = (
-    <>
-      <props.icon size={ICON_SIZE.sm} aria-hidden className="map-pill__icon" />
-      <span className="map-pill__next text-readout-inline">
-        <Spoken wording={props.next} />
-      </span>
-    </>
-  );
   return (
-    <div
-      ref={root}
-      className={cx('map-pill', 'map-fade', open && 'map-pill--open')}
-      onKeyDown={onKeyDown}
-    >
-      <button
-        ref={toggle}
-        type="button"
-        className="map-pill__face map-pill__toggle"
-        aria-expanded={open}
-        aria-controls={id}
-        onClick={() => setOpen((o) => !o)}
+    <Popover>
+      <PopoverTrigger
+        data-slot={MAP_SLOTS.pill}
+        className={cn(
+          topLeft,
+          pillSurface,
+          mapFade,
+          touchHit,
+          focusRing,
+          'group/pill max-w-[calc(100%-3*var(--map-chrome-inset)-var(--map-chrome-stack-button)-var(--map-pill-shift,0px))] cursor-pointer hover:bg-accent data-[state=open]:bg-accent [&_svg]:size-3.5 [&_svg]:shrink-0 [&_svg]:text-muted-foreground',
+        )}
       >
-        <span className="visually-hidden">{PILL_LABEL}, </span>
-        {time}
-        <ChevronDown size={ICON_SIZE.sm} aria-hidden className="map-pill__chevron" />
-      </button>
-      <div id={id} className="map-pill__card" hidden={!open}>
-        {open ? props.card : null}
-      </div>
-    </div>
+        <span className="sr-only">{PILL_LABEL}, </span>
+        <props.icon aria-hidden />
+        <span data-slot={MAP_SLOTS.pillNext} className="min-w-0 truncate">
+          <Spoken wording={props.next} />
+        </span>
+        <ChevronDown
+          aria-hidden
+          className="transition-transform group-data-[state=open]/pill:rotate-180"
+        />
+      </PopoverTrigger>
+      <PopoverContent
+        data-slot={MAP_SLOTS.conditions}
+        align="start"
+        sideOffset={mapChrome.inset}
+        collisionPadding={{ left: mapChrome.inset, right: CLEAR_OF_CONTROLS }}
+        aria-label={PILL_LABEL}
+        className="w-[min(20rem,var(--radix-popover-content-available-width))] p-2"
+      >
+        {props.card}
+      </PopoverContent>
+    </Popover>
   );
 }
 
 /** What the save button says while the club service saves (then the editor closes). */
 export const SAVING = EDIT_PILL.saving;
 
-/** The pill while editing: what is being edited, Done (saves; "Saving…" with a spinner) and Cancel. */
+/**
+ * The pill while editing: what is being edited, Done (the view's one orange action; it saves,
+ * saying "Saving…" with a spinner meanwhile) and Cancel. The icon group hides while editing, so
+ * the pill may run the map's width ("Drawing property line" whole on an iPhone SE); beside a
+ * phone's side sheet it keeps to the sheet's column, so the open map runs its whole height.
+ */
 export function EditPill(props: {
   label: string;
   onDone: () => void;
   onCancel: () => void;
   busy?: boolean;
 }) {
+  const busy = props.busy ?? false;
   return (
-    <div className="map-pill map-pill--edit map-fade" role="group" aria-label={props.label}>
-      <p className="map-pill__edit-label">{props.label}</p>
+    <div
+      data-slot={MAP_SLOTS.editPill}
+      role="group"
+      aria-label={props.label}
+      className={cn(
+        topLeft,
+        pillSurface,
+        mapFade,
+        'max-w-[calc(100%-2*var(--map-chrome-inset)-var(--map-pill-shift,0px))] gap-1 pr-1 touch:gap-2 short:max-w-[min(calc(100%-2*var(--map-chrome-inset)-var(--map-pill-shift,0px)),calc(var(--map-chrome-sheet-side-width)-var(--map-chrome-inset)))] touch:pr-1',
+      )}
+    >
+      <p className="m-0 mr-1 min-w-0 flex-1 truncate font-semibold">{props.label}</p>
       <Button
-        variant="primary"
         size="sm"
-        loading={props.busy ?? false}
-        loadingLabel={SAVING}
-        onClick={props.onDone}
+        className="h-7 rounded-full touch:h-8"
+        aria-busy={busy || undefined}
+        aria-disabled={busy || undefined}
+        onClick={() => {
+          if (!busy) props.onDone();
+        }}
       >
-        {EDIT_PILL.done}
+        {busy ? <LoaderCircle data-slot="spinner" aria-hidden className="animate-spin" /> : null}
+        {busy ? SAVING : EDIT_PILL.done}
       </Button>
-      <Button
-        size="sm"
-        iconOnly
-        label={EDIT_PILL.cancel}
-        icon={X}
-        onClick={props.onCancel}
-        disabled={props.busy}
-      />
+      <Tooltip>
+        <TooltipTrigger asChild>
+          <Button
+            variant="ghost"
+            size="icon-sm"
+            className="size-7 rounded-full touch:size-8"
+            aria-label={EDIT_PILL.cancel}
+            onClick={props.onCancel}
+            disabled={busy}
+          >
+            <X aria-hidden />
+          </Button>
+        </TooltipTrigger>
+        <TooltipContent>{EDIT_PILL.cancel}</TooltipContent>
+      </Tooltip>
     </div>
   );
 }

@@ -82,6 +82,9 @@ export function mapChromeVariables(): Record<string, string> {
     '--map-chrome-zoom-width': px(stack.zoomWidth),
     '--map-chrome-zoom-height': px(stack.zoomHeight),
     '--map-chrome-sheet-handle': px(sheet.handleZone),
+    '--map-chrome-grabber-width': px(sizes.grabberWidth),
+    '--map-chrome-grabber-height': px(sizes.grabberHeight),
+    '--map-chrome-grabber-top': px(sheet.grabber.top),
     '--map-chrome-sheet-peek': px(sheetPeek('web')),
     '--map-chrome-sheet-half': `${sheet.detents.half * 100}%`,
     '--map-chrome-sheet-full': `${sheet.detents.full * 100}%`,
@@ -97,7 +100,6 @@ export function mapChromeVariables(): Record<string, string> {
     '--map-chrome-label-halo': px(labels.text.halo),
     '--map-chrome-label-color': themeVar(labels.text.color),
     '--map-chrome-label-halo-color': themeVar(labels.text.haloColor),
-    '--map-chrome-area-label-spacing': `${labels.area.letterSpacing}em`,
   };
 }
 

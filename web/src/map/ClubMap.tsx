@@ -6,19 +6,18 @@
 // on touch a two-finger pinch anywhere on the map or a double tap on its ground) and goes
 // anywhere, so an admin with nothing drawn yet can find the property. It draws only real
 // geometry: nothing here is decoration or a sample unless the caller says so. Everything is
-// SVG with classes, so the CSP needs no inline styles.
+// SVG with theme-token classes and the shared spec's numbers as attributes (mapChrome), so the
+// CSP needs no inline styles. Parts are named by `data-slot` (slots.ts) for tests and the shoot.
 import {
+  COMPACT_MEDIA,
   EDIT_PADDING,
-  fontSize,
-  fontWidth,
-  ICON_SIZE,
   mapChrome,
+  opacity,
   placeMapLabels,
-  radii,
   sizes,
   space,
   STAND_PICKER,
-  textWidth,
+  uiRadius,
   type PlacedMapLabels,
   type Rect,
   type StandLabelLayout,
@@ -35,6 +34,28 @@ import {
   type Bounds,
   type StandType,
 } from '@huntclub/shared';
+import { Button } from '@huntclub/ui/components/button';
+import { ButtonGroup, ButtonGroupSeparator } from '@huntclub/ui/components/button-group';
+import {
+  Empty,
+  EmptyContent,
+  EmptyDescription,
+  EmptyHeader,
+  EmptyMedia,
+  EmptyTitle,
+} from '@huntclub/ui/components/empty';
+import { Popover, PopoverContent, PopoverTrigger } from '@huntclub/ui/components/popover';
+import { Separator } from '@huntclub/ui/components/separator';
+import { Sheet, SheetContent, SheetHeader, SheetTitle } from '@huntclub/ui/components/sheet';
+import { Switch } from '@huntclub/ui/components/switch';
+import {
+  Tooltip,
+  TooltipContent,
+  TooltipProvider,
+  TooltipTrigger,
+} from '@huntclub/ui/components/tooltip';
+import { focusRing, hudSurface } from '@huntclub/ui/lib/styles';
+import { cn } from '@huntclub/ui/lib/utils';
 import {
   Layers,
   LocateFixed,
@@ -55,11 +76,11 @@ import {
   type PointerEvent,
   type ReactNode,
 } from 'react';
-import { Button, EmptyState, Popover, Segmented, Switch } from '../components/ui';
 import { standIcon } from '../components/standIcons';
 import { useElementSize, type Size } from '../components/useElementSize';
-import { cx } from '../components/ui/cx';
-import { liveBasemap, type BasemapPicture } from './basemap';
+import { useMediaQuery } from '../components/useMediaQuery';
+import { basemapThumb, liveBasemap, type BasemapPicture } from './basemap';
+import { haloText, mapBox, mapFade } from './classes';
 import {
   DEFAULT_VIEW,
   fitView,
@@ -77,6 +98,7 @@ import {
   type Projection,
   type View,
 } from './plan';
+import { MAP_SLOTS, slot } from './slots';
 
 export interface PlanStand {
   id: string;
@@ -131,22 +153,28 @@ export const DRAW_PADDING = EDIT_PADDING;
  * editors' closer padding, since that map is short; else FIT_PADDING.
  */
 export const restPadding = (short: boolean) => (short ? DRAW_PADDING : FIT_PADDING);
-/** The scale bar's longest length, in px: it shares the footer line with the credit. */
-const SCALE_MAX_PX = 96;
+/** The scale bar (mapChrome.scale): it shares the footer line with its length and the credit. */
+const SCALE = mapChrome.scale;
 /** Gaps on the footer line: bar to its length, length to the credit, in px. */
 const FOOTER_GAP = { label: 6, credit: 12 };
+/** Stand marker and label geometry (mapChrome.labels). */
+const LABEL = mapChrome.labels;
 /**
  * Where the footer line's baseline sits above the map's bottom (or the sheet's top), in px: the
  * clearance, then room for the text's descenders and its halo.
  */
 const FOOTER_BASELINE =
-  mapChrome.footer.clearance + Math.ceil(fontSize.mapLabelMin * 0.25 + sizes.mapHaloWidth / 2);
-/** Stand marker and label geometry (mapChrome.labels). */
-const LABEL = mapChrome.labels;
-const STAND = LABEL.marker;
+  mapChrome.footer.clearance + Math.ceil(LABEL.text.size * 0.25 + LABEL.text.halo);
+/** A stand's box and its type icon (mapChrome.markers: 28 and 16). */
+const STAND = mapChrome.markers.stand.size;
+/** The selected or lit-up stand's `primary` ring, this far outside its box (spec 1.4). */
+const RING_GAP = 2;
+const RING_WIDTH = mapChrome.markers.selectedRing;
 /** A stand that opens its details is tapped over a 48 px square around the marker. */
 const HIT = sizes.minTapTarget;
-const ICON = ICON_SIZE.md;
+const ICON = mapChrome.markers.stand.icon;
+/** The faint distance grid where no basemap shows (offline with no map pack). */
+const GRID_OPACITY = 0.12;
 /** Padding around an area name's tap target. */
 const PLATE_PAD = 8;
 /** Arrow keys move the map this many px (ten times that with Shift). */
@@ -303,6 +331,8 @@ export function ClubMap(props: {
   sheetRects?: readonly Rect[];
   /** The chrome never fades while the map moves (an alert, a quiet mesh, near an overdue time). */
   pinned?: boolean;
+  /** A quiet backdrop (web sign-in): the basemap dimmed into the plain ground. */
+  backdrop?: boolean;
 }) {
   const box = useRef<HTMLDivElement>(null);
   const size = useElementSize(box, FALLBACK_SIZE);
@@ -520,7 +550,8 @@ export function ClubMap(props: {
   const onFingerDown = (e: PointerEvent<HTMLDivElement>) => {
     if (fingers.current.size === 0) pinched.current = false;
     if (!interactive || !projection || e.pointerType === 'mouse') return;
-    if (!(e.target as Element).closest('.plan__svg')) return; // the chrome takes its own taps
+    // The chrome takes its own taps; the picture and the layers over it are the map's.
+    if (!(e.target as Element).closest(`${slot('ground')}, ${slot('layer')}`)) return;
     fingers.current.set(e.pointerId, mapPoint(frame(), e));
     if (fingers.current.size !== 2) return;
     pinch.current = { from: twoFingers(), start: projection.view };
@@ -582,156 +613,203 @@ export function ClubMap(props: {
   }, [interactive]);
 
   return (
-    <div
-      ref={box}
-      className={cx(
-        'plan',
-        interactive && 'plan--interactive',
-        moving && !props.pinned && 'plan--moving',
-        props.covered && 'plan--covered',
-        light && 'plan--light',
-        props.className,
-      )}
-      // Focus reaching the chrome (Tab from the map) brings it back.
-      onFocus={(e) => {
-        if ((e.target as Element) !== svg.current) still();
-      }}
-      onPointerDownCapture={onFingerDown}
-      onPointerMoveCapture={onFingerMove}
-      onPointerUpCapture={onFingerUp}
-      onPointerCancelCapture={onFingerUp}
-      // A stand under a finger that pinched does not open (a click from a key still does).
-      onClickCapture={(e) => {
-        if (pinched.current && e.detail > 0) e.stopPropagation();
-      }}
-    >
-      <svg
-        ref={svg}
-        className={cx('plan__svg', (interactive || props.onMapClick) && 'plan__svg--ground')}
-        width={width}
-        height={height}
-        viewBox={`0 0 ${width} ${height}`}
-        role="img"
-        data-zoom={projection?.view.zoom.toFixed(2)}
-        data-settled={settled}
-        aria-label={
-          interactive
-            ? `${props.label} Arrow keys move the map; plus and minus zoom in and out.`
-            : props.label
-        }
-        {...(interactive
-          ? { tabIndex: 0, onKeyDown, onPointerDown, onPointerMove, onPointerUp }
-          : props.onMapClick
-            ? { onPointerDown, onPointerUp }
-            : {})}
-        onPointerCancel={() => (drag.current = null)}
+    // Its own tooltips work wherever the map is drawn (the sign-in page has no shell).
+    <TooltipProvider>
+      <div
+        ref={box}
+        data-slot={MAP_SLOTS.map}
+        data-moving={(moving && !props.pinned) || undefined}
+        data-covered={props.covered || undefined}
+        data-light={light || undefined}
+        data-interactive={interactive || undefined}
+        className={cn(
+          mapBox,
+          // A map that pans and zooms owns every finger on it, on any layer and its chrome: a pinch
+          // zooms the map, never the page, and no drag scrolls the page.
+          interactive && 'touch-none [&_*]:touch-none',
+          props.className,
+        )}
+        // Focus reaching the chrome (Tab from the map) brings it back.
+        onFocus={(e) => {
+          if ((e.target as Element) !== svg.current) still();
+        }}
+        onPointerDownCapture={onFingerDown}
+        onPointerMoveCapture={onFingerMove}
+        onPointerUpCapture={onFingerUp}
+        onPointerCancelCapture={onFingerUp}
+        // A stand under a finger that pinched does not open (a click from a key still does).
+        onClickCapture={(e) => {
+          if (pinched.current && e.detail > 0) e.stopPropagation();
+        }}
       >
-        <rect className="plan__ground" width={width} height={height} />
-        {projection ? (
-          <Drawing
-            {...props}
+        <svg
+          ref={svg}
+          data-slot={MAP_SLOTS.ground}
+          className={cn(
+            'absolute inset-0 block',
+            (interactive || props.onMapClick) &&
+              'cursor-crosshair touch-none outline-none focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring',
+            interactive && 'cursor-grab active:cursor-grabbing',
+          )}
+          width={width}
+          height={height}
+          viewBox={`0 0 ${width} ${height}`}
+          role="img"
+          data-zoom={projection?.view.zoom.toFixed(2)}
+          data-settled={settled}
+          aria-label={
+            interactive
+              ? `${props.label} Arrow keys move the map; plus and minus zoom in and out.`
+              : props.label
+          }
+          {...(interactive
+            ? { tabIndex: 0, onKeyDown, onPointerDown, onPointerMove, onPointerUp }
+            : props.onMapClick
+              ? { onPointerDown, onPointerUp }
+              : {})}
+          onPointerCancel={() => (drag.current = null)}
+        >
+          <rect className="fill-(--color-map-ground)" width={width} height={height} />
+          {projection ? (
+            <Drawing
+              {...props}
+              areas={areas}
+              stands={stands}
+              labels={labels}
+              basemap={pack}
+              live={live}
+              projection={projection}
+              width={width}
+              height={height}
+              footer={footer}
+            />
+          ) : null}
+        </svg>
+        {/* Like the names they are: only those that show, clear of the stands (which sit above). */}
+        {projection && props.onAreaSelect ? (
+          <AreaButtons
             areas={areas}
+            labels={labels.areas}
+            width={width}
+            height={height}
+            onSelect={props.onAreaSelect}
+            onHover={props.onAreaHover}
+          />
+        ) : null}
+        {projection && props.onStandSelect ? (
+          <StandButtons
             stands={stands}
-            labels={labels}
-            basemap={pack}
-            live={live}
             projection={projection}
             width={width}
             height={height}
-            footer={footer}
+            labels={labels.stands}
+            groups={labels.groups}
+            onSelect={props.onStandSelect}
+            onPick={setPicking}
+            selectedId={props.selectedStandId ?? null}
+            hotId={props.hotStandId ?? null}
+            onHover={props.onStandHover}
           />
         ) : null}
-      </svg>
-      {/* Like the names they are: only those that show, clear of the stands (which sit above). */}
-      {projection && props.onAreaSelect ? (
-        <AreaButtons
-          areas={areas}
-          labels={labels.areas}
-          width={width}
-          height={height}
-          onSelect={props.onAreaSelect}
-          onHover={props.onAreaHover}
-        />
-      ) : null}
-      {projection && props.onStandSelect ? (
-        <StandButtons
-          stands={stands}
-          projection={projection}
-          width={width}
-          height={height}
-          labels={labels.stands}
-          groups={labels.groups}
-          onSelect={props.onStandSelect}
-          onPick={setPicking}
-          selectedId={props.selectedStandId ?? null}
-          hotId={props.hotStandId ?? null}
-          onHover={props.onStandHover}
-        />
-      ) : null}
-      {projection && props.onStandSelect && pickGroup && tapped ? (
-        <StandPicker
-          stands={pickGroup.flatMap((id) => stands.filter((s) => s.id === id))}
-          at={projection.project(tapped.lon, tapped.lat)}
-          width={width}
-          height={height}
-          bottom={footer}
-          onSelect={(stand) => {
-            setPicking(null);
-            props.onStandSelect!(stand);
-          }}
-        />
-      ) : null}
-      {projection && props.overlay
-        ? props.overlay({
-            projection,
-            width,
-            height,
-            box: frame,
-            cross: [
-              (insets.left + width - insets.right) / 2,
-              (insets.top + height - insets.bottom) / 2,
-            ],
-          })
-        : null}
-      {props.children}
-      {interactive && projection && !props.editing ? (
-        <MapStack
-          live={props.live ?? null}
-          onLiveChange={props.onLiveChange}
-          onZoom={(delta) => move(zoomView(projection.view, delta, width, height))}
-          onFit={
-            bounds
-              ? () => {
-                  setFitRound((n) => n + 1);
-                  setView(null);
-                }
-              : undefined
-          }
-          onLocate={(lon, lat) => move({ lon, lat, zoom: LOCATION_ZOOM })}
-          shown={shownLayers}
-          onShownChange={setShownLayers}
-          open={layersOpen}
-          onOpenChange={setLayersOpen}
-        />
-      ) : null}
-      {/* After the plates, so its heading follows the page's own in the outline. */}
-      {bounds || !props.empty ? null : <MapEmptyPlate {...props.empty} />}
-    </div>
+        {projection && props.onStandSelect && pickGroup && tapped ? (
+          <StandPicker
+            stands={pickGroup.flatMap((id) => stands.filter((s) => s.id === id))}
+            at={projection.project(tapped.lon, tapped.lat)}
+            width={width}
+            height={height}
+            bottom={footer}
+            onSelect={(stand) => {
+              setPicking(null);
+              props.onStandSelect!(stand);
+            }}
+          />
+        ) : null}
+        {projection && props.overlay
+          ? props.overlay({
+              projection,
+              width,
+              height,
+              box: frame,
+              cross: [
+                (insets.left + width - insets.right) / 2,
+                (insets.top + height - insets.bottom) / 2,
+              ],
+            })
+          : null}
+        {props.children}
+        {interactive && projection && !props.editing ? (
+          <MapControls
+            live={props.live ?? null}
+            onLiveChange={props.onLiveChange}
+            projection={projection}
+            onZoom={(delta) => move(zoomView(projection.view, delta, width, height))}
+            onFit={
+              bounds
+                ? () => {
+                    setFitRound((n) => n + 1);
+                    setView(null);
+                  }
+                : undefined
+            }
+            onLocate={(lon, lat) => move({ lon, lat, zoom: LOCATION_ZOOM })}
+            shown={shownLayers}
+            onShownChange={setShownLayers}
+            open={layersOpen}
+            onOpenChange={setLayersOpen}
+          />
+        ) : null}
+        {/* After the plates, so its heading follows the page's own in the outline. */}
+        {bounds || !props.empty ? null : <MapEmptyPlate {...props.empty} />}
+      </div>
+    </TooltipProvider>
   );
 }
 
 /** Whether this browser can find where it is (none in tests or with location turned off). */
 const canLocate = () => typeof navigator !== 'undefined' && 'geolocation' in navigator;
 
+/** A cell of the right edge's icon group: an icon button named by its tooltip (on its left). */
+function ControlCell(props: {
+  label: string;
+  icon: LucideIcon;
+  onClick?: () => void;
+  busy?: boolean;
+  className?: string;
+  /** Wraps the button (a Popover trigger) inside the tooltip's trigger. */
+  wrap?: (button: ReactNode) => ReactNode;
+}) {
+  const button = (
+    <Button
+      variant="ghost"
+      size="icon"
+      aria-label={props.label}
+      aria-busy={props.busy || undefined}
+      onClick={props.onClick}
+      className={cn('rounded-none bg-transparent aria-expanded:bg-accent', props.className)}
+    >
+      <props.icon aria-hidden />
+    </Button>
+  );
+  return (
+    <Tooltip>
+      <TooltipTrigger asChild>{props.wrap ? props.wrap(button) : button}</TooltipTrigger>
+      <TooltipContent side="left">{props.label}</TooltipContent>
+    </Tooltip>
+  );
+}
+
 /**
- * The map's own controls (docs/DESIGN.md "Map chrome" 3): one stack of 48 px icon buttons at the
- * right edge, each with a name and a tooltip. Layers opens beside the stack (never over it): the
- * basemap, the stands' and areas' show and hide, and Fit property. Then, on a desktop, the split
- * zoom; then Find me (the admin's own location, used here only and never sent).
+ * The map's own controls (redesign spec 6.4, 6.5): one joined HUD icon group at the right edge,
+ * 36 wide on a desktop and 40 on touch (its cells 48 tall there), each cell named by its tooltip.
+ * Layers opens beside it (a popover to its left; a short sheet on an upright phone): the
+ * basemap, the stands' and areas' show and hide, and Fit property. Then, on a desktop, zoom in
+ * and out (touch zooms with the fingers); then Find me (the admin's own location, used here only
+ * and never sent).
  */
-function MapStack(props: {
+function MapControls(props: {
   live: BasemapId | null;
   onLiveChange?: ((basemap: BasemapId) => void) | undefined;
+  projection: Projection;
   onZoom: (delta: number) => void;
   onFit?: (() => void) | undefined;
   onLocate: (lon: number, lat: number) => void;
@@ -740,6 +818,9 @@ function MapStack(props: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
 }) {
+  // A popover from the tablet width up (and on a phone on its side, where a bottom sheet would
+  // cover the short map); a short bottom sheet on an upright phone.
+  const wide = !useMediaQuery(COMPACT_MEDIA);
   const [locating, setLocating] = useState<'idle' | 'busy' | 'failed'>('idle');
   const locate = () => {
     setLocating('busy');
@@ -752,93 +833,194 @@ function MapStack(props: {
       { maximumAge: 60_000, timeout: 15_000 },
     );
   };
-  const toggle = (layer: keyof ShownLayers, label: string) => (
-    <Switch
-      label={label}
-      checked={props.shown[layer]}
-      onChange={(e) => props.onShownChange({ ...props.shown, [layer]: e.target.checked })}
+  const layers = (
+    <LayersPanel
+      {...props}
+      onFit={
+        props.onFit
+          ? () => {
+              props.onFit!();
+              props.onOpenChange(false);
+            }
+          : undefined
+      }
     />
   );
   return (
-    <div className="map-stack map-fade" role="group" aria-label="Map controls">
-      <Popover
-        label="Map layers"
-        tooltip="Layers"
-        trigger={<Layers size={sizes.icon} aria-hidden />}
-        placement="left-start"
-        className="map-stack__layers"
-        triggerClassName="map-stack__button"
-        panelClassName="map-layers"
-        open={props.open}
-        onOpenChange={props.onOpenChange}
-      >
-        {(close) => (
-          <>
-            {props.live && props.onLiveChange ? (
-              <Segmented
-                legend="Basemap"
-                hideLegend
-                block
-                options={BASEMAP_IDS.map((id) => ({ value: id, label: BASEMAPS[id].label }))}
-                value={props.live}
-                onChange={props.onLiveChange}
-              />
-            ) : null}
-            <div className="map-layers__switches">
-              {toggle('stands', 'Stands')}
-              {toggle('areas', 'Areas')}
-            </div>
-            {props.onFit ? (
-              <Button
-                size="sm"
-                icon={Maximize}
-                onClick={() => {
-                  props.onFit!();
-                  close();
-                }}
-              >
-                Fit property
-              </Button>
-            ) : null}
-          </>
+    <div
+      data-slot={MAP_SLOTS.controls}
+      className={cn(
+        'absolute top-(--map-chrome-inset) right-(--map-chrome-inset) z-2 flex flex-col items-end gap-2',
+        mapFade,
+      )}
+    >
+      <ButtonGroup orientation="vertical" surface="hud" aria-label="Map controls">
+        {wide ? (
+          <Popover open={props.open} onOpenChange={props.onOpenChange}>
+            <ControlCell
+              label="Layers"
+              icon={Layers}
+              wrap={(button) => <PopoverTrigger asChild>{button}</PopoverTrigger>}
+            />
+            <PopoverContent
+              side="left"
+              align="start"
+              sideOffset={mapChrome.inset}
+              data-slot={MAP_SLOTS.layers}
+              aria-label="Map layers"
+              className="max-h-(--radix-popover-content-available-height) w-[min(18.75rem,var(--radix-popover-content-available-width))] overflow-y-auto"
+            >
+              {layers}
+            </PopoverContent>
+          </Popover>
+        ) : (
+          <ControlCell
+            label="Layers"
+            icon={Layers}
+            onClick={() => props.onOpenChange(!props.open)}
+          />
         )}
-      </Popover>
-      <div className="map-stack__zoom" role="group" aria-label="Zoom">
-        <Button size="sm" iconOnly label="Zoom in" icon={Plus} onClick={() => props.onZoom(1)} />
-        <Button size="sm" iconOnly label="Zoom out" icon={Minus} onClick={() => props.onZoom(-1)} />
-      </div>
-      {canLocate() ? (
-        <Button
-          size="sm"
-          iconOnly
-          label="Find me"
-          icon={LocateFixed}
-          loading={locating === 'busy'}
-          onClick={locate}
-          className="map-stack__button"
+        <ButtonGroupSeparator orientation="horizontal" className="max-lg:hidden" />
+        <ControlCell
+          label="Zoom in"
+          icon={Plus}
+          onClick={() => props.onZoom(1)}
+          className="max-lg:hidden"
         />
-      ) : null}
+        <ButtonGroupSeparator orientation="horizontal" className="max-lg:hidden" />
+        <ControlCell
+          label="Zoom out"
+          icon={Minus}
+          onClick={() => props.onZoom(-1)}
+          className="max-lg:hidden"
+        />
+        {canLocate() ? (
+          <>
+            <ButtonGroupSeparator orientation="horizontal" />
+            <ControlCell
+              label="Find me"
+              icon={LocateFixed}
+              busy={locating === 'busy'}
+              onClick={locate}
+            />
+          </>
+        ) : null}
+      </ButtonGroup>
       {locating === 'failed' ? (
-        <p className="map-stack__note" role="status">
+        <p
+          data-slot={MAP_SLOTS.locateNote}
+          role="status"
+          className={cn(
+            'm-0 w-[min(16rem,calc(100vw-4*var(--map-chrome-inset)))] rounded-lg px-3 py-2 text-small text-foreground',
+            hudSurface,
+          )}
+        >
           Location is off for this site. Turn it on in the browser, or move the map by hand.
         </p>
+      ) : null}
+      {wide ? null : (
+        <Sheet open={props.open} onOpenChange={props.onOpenChange}>
+          <SheetContent side="bottom" data-slot={MAP_SLOTS.layers}>
+            <SheetHeader className="pb-0">
+              <SheetTitle>Map layers</SheetTitle>
+            </SheetHeader>
+            <div className="px-4 pb-4">{layers}</div>
+          </SheetContent>
+        </Sheet>
+      )}
+    </div>
+  );
+}
+
+/**
+ * What Layers holds (redesign spec 6.4): the basemaps as 72 x 48 thumbnails (the selected one
+ * ringed in `primary`), the credit, then a switch row each for the stands and the club's areas,
+ * then Fit property.
+ */
+function LayersPanel(props: {
+  live: BasemapId | null;
+  onLiveChange?: ((basemap: BasemapId) => void) | undefined;
+  projection: Projection;
+  onFit?: (() => void) | undefined;
+  shown: ShownLayers;
+  onShownChange: (shown: ShownLayers) => void;
+}) {
+  const name = useId();
+  const toggle = (layer: keyof ShownLayers, label: string) => (
+    <label className="flex min-h-list-row items-center justify-between gap-3 text-label font-normal">
+      {label}
+      <Switch
+        checked={props.shown[layer]}
+        onCheckedChange={(on) => props.onShownChange({ ...props.shown, [layer]: on })}
+      />
+    </label>
+  );
+  return (
+    <div role="group" aria-label="Map layers" className="grid gap-3">
+      {props.live && props.onLiveChange ? (
+        <fieldset className="m-0 grid gap-2 border-0 p-0">
+          <legend className="sr-only">Basemap</legend>
+          <div className="flex gap-3">
+            {BASEMAP_IDS.map((id) => (
+              <label
+                key={id}
+                className="grid cursor-pointer justify-items-start gap-1.5 text-small font-medium text-muted-foreground has-checked:text-foreground"
+              >
+                <input
+                  type="radio"
+                  name={name}
+                  value={id}
+                  checked={props.live === id}
+                  onChange={() => props.onLiveChange!(id)}
+                  className="peer sr-only"
+                />
+                <img
+                  src={basemapThumb(id, props.projection)}
+                  alt=""
+                  width={72}
+                  height={48}
+                  className="h-12 w-18 rounded-md border border-border bg-(color:--color-map-ground) object-cover peer-checked:ring-2 peer-checked:ring-primary peer-checked:ring-offset-2 peer-checked:ring-offset-popover peer-focus-visible:outline-2 peer-focus-visible:outline-offset-4 peer-focus-visible:outline-ring"
+                />
+                {BASEMAPS[id].label}
+              </label>
+            ))}
+          </div>
+          <p className="m-0 text-small text-muted-foreground">{BASEMAPS[props.live].credit}</p>
+        </fieldset>
+      ) : null}
+      <Separator />
+      <div className="grid">
+        {toggle('stands', 'Stands')}
+        {toggle('areas', 'Club areas')}
+      </div>
+      {props.onFit ? (
+        <Button variant="outline" size="sm" className="w-full" onClick={props.onFit}>
+          <Maximize aria-hidden />
+          Fit property
+        </Button>
       ) : null}
     </div>
   );
 }
 
 function MapEmptyPlate(props: MapEmpty) {
+  const Icon = props.icon ?? MapPinOff;
   return (
-    <div className="plan__empty">
-      <EmptyState
-        icon={props.icon ?? MapPinOff}
-        title={props.title}
-        titleAs="h3"
-        action={props.action}
-      >
-        {props.line}
-      </EmptyState>
-    </div>
+    <Empty
+      data-slot={MAP_SLOTS.empty}
+      className="absolute top-1/2 left-1/2 w-[min(36ch,calc(100%-2rem))] flex-none -translate-1/2 bg-card p-4 shadow-lg"
+    >
+      <EmptyHeader>
+        <EmptyMedia>
+          <Icon aria-hidden />
+        </EmptyMedia>
+        <EmptyTitle role="heading" aria-level={3}>
+          {props.title}
+        </EmptyTitle>
+        <EmptyDescription>{props.line}</EmptyDescription>
+      </EmptyHeader>
+      {props.action ? <EmptyContent>{props.action}</EmptyContent> : null}
+    </Empty>
   );
 }
 
@@ -853,24 +1035,27 @@ function Drawing(
   },
 ) {
   const { projection, width, height } = props;
-  const scale = scaleBar(projection.metresPerPx, SCALE_MAX_PX);
+  const scale = scaleBar(projection.metresPerPx, SCALE.maxWidth);
   const boundary = props.boundary ? polygonRings(props.boundary) : [];
   const basemap = props.basemap;
   const credit = props.live?.basemap.credit ?? basemap?.basemap.credit;
+  const bar = `M0 ${-SCALE.tick} V0 H${scale.px.toFixed(1)} V${-SCALE.tick}`;
   return (
     <g aria-hidden="true">
       {/* The pack, else the grid (which shows wherever live tiles cannot load, e.g. offline). */}
       {basemap ? (
-        <Basemap picture={basemap} projection={projection} />
+        <Basemap picture={basemap} projection={projection} backdrop={props.backdrop} />
       ) : (
         <Grid step={scale.px} origin={projection.project(0, 0)} width={width} height={height} />
       )}
-      {props.live ? <Basemap picture={props.live} projection={projection} live /> : null}
+      {props.live ? (
+        <Basemap picture={props.live} projection={projection} backdrop={props.backdrop} live />
+      ) : null}
       {props.areas.map((area) => (
-        <path
+        <AreaShape
           key={area.id}
-          className={cx('plan__area', area.id === props.hotAreaId && 'plan__area--hot')}
           d={ringsPath(polygonRings(area.boundary), projection)}
+          hot={area.id === props.hotAreaId}
         />
       ))}
       {boundary.length > 0 ? <PropertyLine d={ringsPath(boundary, projection)} /> : null}
@@ -881,15 +1066,9 @@ function Drawing(
         : [...props.labels.areas].map(([id, label]) => {
             const [x, y] = middle(label.rect);
             return (
-              <text
-                key={id}
-                className="plan__area-label"
-                x={x.toFixed(1)}
-                y={(y + LABEL_BASELINE).toFixed(1)}
-                textAnchor="middle"
-              >
+              <AreaLabel key={id} x={x} y={y}>
                 {label.text}
-              </text>
+              </AreaLabel>
             );
           })}
       {/* Stands that open their details are buttons, drawn on the layer above (StandButtons). */}
@@ -904,56 +1083,125 @@ function Drawing(
               hot={stand.id === props.hotStandId}
             />
           ))}
-      {/* The footer line (docs/DESIGN.md "Map chrome" 6): the scale bar, its length and the credit,
-          bottom left. A sheet over the map lifts it by --map-footer-lift (MapSheet sets it, live
-          while dragging), so it rides the sheet's top with the clearance under it. */}
+      {/* The footer line (redesign spec 6.4): the scale bar, its length and the credit, bottom
+          left, on the map's halo with no box. A sheet over the map lifts it by --map-footer-lift
+          (MapSheet sets it, live while dragging), so it rides the sheet's top with the clearance
+          under it; beside a side sheet it moves right (--map-footer-shift). */}
       <g
+        data-slot={MAP_SLOTS.footer}
         transform={`translate(${mapChrome.inset} ${height - FOOTER_BASELINE})`}
-        className="plan__footer map-fade"
+        className={cn(
+          mapFade,
+          'pointer-events-none transition-[opacity,visibility,translate] [translate:var(--map-footer-shift,0px)_calc(-1*var(--map-footer-lift,0px))] in-data-sheet-dragging:transition-none',
+        )}
       >
-        <g className="plan__scale">
-          <path className="plan__scale-bar" d={`M0 -8 V0 H${scale.px.toFixed(1)} V-8`} />
-          <text className="plan__scale-label" x={scale.px + FOOTER_GAP.label} y={0}>
-            {scale.label}
-          </text>
-        </g>
-        {credit ? (
-          <text
-            className="plan__credit"
-            x={
-              scale.px +
-              FOOTER_GAP.label +
-              textWidth(scale.label, fontSize.mapLabelMin, fontWidth.markerDetail) +
-              FOOTER_GAP.credit
-            }
-            y={0}
-          >
-            {credit}
-          </text>
-        ) : null}
+        <path
+          d={bar}
+          className="fill-none stroke-map-halo [stroke-linejoin:round]"
+          strokeWidth={SCALE.stroke + 2 * LABEL.text.halo}
+        />
+        <path d={bar} className="fill-none stroke-foreground" strokeWidth={SCALE.stroke} />
+        <text
+          x={scale.px + FOOTER_GAP.label}
+          y={0}
+          className={cn(haloText, 'text-small font-medium tabular-nums')}
+        >
+          {scale.label}
+          {credit ? (
+            <tspan data-slot={MAP_SLOTS.credit} dx={FOOTER_GAP.credit}>
+              {credit}
+            </tspan>
+          ) : null}
+        </text>
       </g>
     </g>
   );
 }
 
+/** A casing under each club line, drawn whole (not at its opacity) on Topo's light paper. */
+const casing = 'fill-none stroke-map-casing group-data-light/map:[stroke-opacity:1]';
+
 /**
- * The club's property line: the white line with its orange inner line, over a dark halo that
- * only shows on a light basemap (`.plan--light`, Topo), where the white alone would vanish.
+ * The club's property line (redesign spec 1.2): `map-line` solid over its dark `map-casing`, so
+ * it reads on the aerial and on Topo's paper alike (mapChrome.lines.property).
  */
 export function PropertyLine(props: { d: string }) {
+  const line = mapChrome.lines.property;
   return (
-    <>
-      <path className="plan__line-halo" d={props.d} />
-      <path className="plan__line" d={props.d} />
-      <path className="plan__line-inner" d={props.d} />
-    </>
+    <g data-slot={MAP_SLOTS.propertyLine} className="[stroke-linejoin:round]">
+      <path
+        data-slot={MAP_SLOTS.propertyCasing}
+        d={props.d}
+        className={casing}
+        strokeWidth={line.casing}
+        strokeOpacity={line.casingOpacity}
+      />
+      <path d={props.d} className="fill-none stroke-map-line" strokeWidth={line.width} />
+    </g>
   );
 }
 
-/** A basemap picture (the club's map pack, or live USGS tiles): each tile where it lies on the ground. */
-function Basemap(props: { picture: BasemapPicture; projection: Projection; live?: boolean }) {
+/**
+ * A club area: its edge dashed in `map-line` over a casing and a faint wash; lit up from its row
+ * beside the map (`hot`), solid in `primary` over a stronger wash (mapChrome.lines).
+ */
+export function AreaShape(props: { d: string; hot?: boolean }) {
+  const { area, hotArea } = mapChrome.lines;
   return (
-    <g className={cx('plan__basemap', props.live && 'plan__basemap--live')}>
+    <g
+      data-slot={MAP_SLOTS.area}
+      data-hot={props.hot || undefined}
+      className="[stroke-linecap:round] [stroke-linejoin:round]"
+    >
+      <path
+        d={props.d}
+        className={casing}
+        strokeWidth={area.casing}
+        strokeOpacity={area.casingOpacity}
+      />
+      <path
+        d={props.d}
+        className={props.hot ? 'fill-primary stroke-primary' : 'fill-map-line stroke-map-line'}
+        fillOpacity={props.hot ? hotArea.fillOpacity : area.fillOpacity}
+        strokeWidth={props.hot ? hotArea.width : area.width}
+        strokeDasharray={props.hot ? undefined : area.dash.join(' ')}
+      />
+    </g>
+  );
+}
+
+/** An area's name over the ground: 13/500, letter-spaced, on the map's halo, centred on (x, y). */
+function AreaLabel(props: { x: number; y: number; children: string }) {
+  return (
+    <text
+      data-slot={MAP_SLOTS.areaLabel}
+      className={cn(haloText, 'pointer-events-none text-area-label')}
+      x={props.x.toFixed(1)}
+      y={(props.y + LABEL_BASELINE).toFixed(1)}
+      textAnchor="middle"
+    >
+      {props.children}
+    </text>
+  );
+}
+
+/**
+ * A basemap picture (the club's map pack, or live USGS tiles): each tile where it lies on the
+ * ground; as a quiet backdrop (web sign-in) dimmed into the plain ground.
+ */
+function Basemap(props: {
+  picture: BasemapPicture;
+  projection: Projection;
+  live?: boolean;
+  backdrop?: boolean | undefined;
+}) {
+  return (
+    <g
+      data-slot={MAP_SLOTS.basemap}
+      data-live={props.live || undefined}
+      data-backdrop={props.backdrop || undefined}
+      opacity={props.backdrop ? opacity.backdrop : undefined}
+    >
       {props.picture.tiles.map((tile) => {
         const [west, south, east, north] = tile.bounds;
         const [x0, y0] = props.projection.project(west, north);
@@ -986,11 +1234,59 @@ function Grid(props: { step: number; origin: [number, number]; width: number; he
   for (let y = offset(props.origin[1]); y < height; y += step) ys.push(y);
   return (
     <path
-      className="plan__grid"
+      data-slot={MAP_SLOTS.grid}
+      className="fill-none stroke-(--color-map-grid)"
+      strokeOpacity={GRID_OPACITY}
+      strokeWidth={1}
       d={[
         ...xs.map((x) => `M${x.toFixed(1)} 0 V${height}`),
         ...ys.map((y) => `M0 ${y.toFixed(1)} H${width}`),
       ].join(' ')}
+    />
+  );
+}
+
+/** A layer over the picture: it lets every tap through except on what it marks as a target. */
+export function MapLayer(props: {
+  width: number;
+  height: number;
+  label: string;
+  children: ReactNode;
+}) {
+  const { width, height } = props;
+  return (
+    <svg
+      data-slot={MAP_SLOTS.layer}
+      className="pointer-events-none absolute inset-0 block"
+      width={width}
+      height={height}
+      viewBox={`0 0 ${width} ${height}`}
+      role="group"
+      aria-label={props.label}
+    >
+      {props.children}
+    </svg>
+  );
+}
+
+/** A map target (a stand, an area's name, a corner): it takes taps, and focus rings its 48 px square. */
+export const mapTarget = 'group/target pointer-events-auto cursor-pointer outline-none';
+/** The 48 px square that takes a target's taps; focus draws the ring around it. */
+export const targetHit =
+  'fill-transparent stroke-none group-focus-visible/target:stroke-ring group-focus-visible/target:[stroke-width:2]';
+
+/** A 48 px square around (0, 0) (or `wide` across) that takes a map target's taps. */
+export function TargetHit(props: { wide?: number; slot?: string }) {
+  const wide = props.wide ?? HIT;
+  return (
+    <rect
+      data-slot={props.slot ?? MAP_SLOTS.standHit}
+      className={targetHit}
+      x={-wide / 2}
+      y={-HIT / 2}
+      width={wide}
+      height={HIT}
+      rx={uiRadius.md}
     />
   );
 }
@@ -1009,27 +1305,20 @@ function AreaButtons(props: {
   onSelect: (area: PlanArea) => void;
   onHover?: ((area: PlanArea | null) => void) | undefined;
 }) {
-  const { width, height, onHover } = props;
+  const { onHover } = props;
   return (
-    <svg
-      className="plan__svg plan__stands"
-      width={width}
-      height={height}
-      viewBox={`0 0 ${width} ${height}`}
-      role="group"
-      aria-label="Areas"
-    >
+    <MapLayer width={props.width} height={props.height} label="Areas">
       {props.areas.map((area) => {
         const label = props.labels.get(area.id);
         if (!label) return null;
         const [x, y] = middle(label.rect);
         const open = () => props.onSelect(area);
-        const wide = Math.max(HIT, label.rect.width + 2 * PLATE_PAD);
         return (
           <g
             key={area.id}
+            data-slot={MAP_SLOTS.areaButton}
             transform={`translate(${x.toFixed(1)} ${y.toFixed(1)})`}
-            className="plan__stand--button plan__area-button"
+            className={mapTarget}
             role="button"
             tabIndex={0}
             aria-label={`${area.name}, area`}
@@ -1041,21 +1330,14 @@ function AreaButtons(props: {
             }}
             {...hoverHandlers(onHover, area)}
           >
-            <rect
-              className="plan__stand-hit"
-              x={-wide / 2}
-              y={-HIT / 2}
-              width={wide}
-              height={HIT}
-              rx={radii.md}
-            />
-            <text className="plan__area-label" y={LABEL_BASELINE.toFixed(1)} textAnchor="middle">
+            <TargetHit wide={Math.max(HIT, label.rect.width + 2 * PLATE_PAD)} />
+            <AreaLabel x={0} y={0}>
               {label.text}
-            </text>
+            </AreaLabel>
           </g>
         );
       })}
-    </svg>
+    </MapLayer>
   );
 }
 
@@ -1079,16 +1361,8 @@ function StandButtons(props: {
   hotId: string | null;
   onHover?: ((stand: PlanStand | null) => void) | undefined;
 }) {
-  const { width, height } = props;
   return (
-    <svg
-      className="plan__svg plan__stands"
-      width={width}
-      height={height}
-      viewBox={`0 0 ${width} ${height}`}
-      role="group"
-      aria-label="Stands"
-    >
+    <MapLayer width={props.width} height={props.height} label="Stands">
       {props.stands.map((stand) => {
         const open = () => props.onSelect(stand);
         // A pointer's click has a count (`detail`); a key's or a screen reader's has none.
@@ -1115,7 +1389,7 @@ function StandButtons(props: {
           />
         );
       })}
-    </svg>
+    </MapLayer>
   );
 }
 
@@ -1156,29 +1430,41 @@ function StandPicker(props: {
     const top = Math.max(inset, Math.min(y - tall / 2, inset + room - tall));
     element.style.setProperty('--picker-left', `${left}px`);
     element.style.setProperty('--picker-top', `${top}px`);
+    element.style.setProperty('--picker-width', `${wide}px`);
     element.style.setProperty('--picker-room', `${Math.max(HIT, room)}px`);
-  }, [left, y, room, props.stands.length]);
+  }, [left, y, room, wide, props.stands.length]);
   // Focus moves into it, so Tab, Enter and a screen reader start at the first stand.
   useEffect(() => panel.current?.querySelector('button')?.focus(), []);
   return (
-    <div ref={panel} className="stand-picker" role="dialog" aria-labelledby={titleId}>
-      <p id={titleId} className="stand-picker__title">
+    <div
+      ref={panel}
+      data-slot={MAP_SLOTS.standPicker}
+      role="dialog"
+      aria-labelledby={titleId}
+      className={cn(
+        'absolute top-(--picker-top) left-(--picker-left) z-3 grid max-h-(--picker-room) w-(--picker-width) content-start overflow-y-auto rounded-lg p-1 text-foreground',
+        hudSurface,
+      )}
+    >
+      <p id={titleId} className="m-0 px-2 py-1.5 text-section-head text-muted-foreground">
         {STAND_PICKER.title}
       </p>
-      {props.stands.map((stand) => (
-        <Button
-          key={stand.id}
-          variant="tertiary"
-          size="sm"
-          block
-          icon={standIcon(stand.type)}
-          className={cx('stand-picker__row', !stand.active && 'stand-picker__row--closed')}
-          aria-label={standSpoken(stand)}
-          onClick={() => props.onSelect(stand)}
-        >
-          {stand.name}
-        </Button>
-      ))}
+      {props.stands.map((stand) => {
+        const Icon = standIcon(stand.type);
+        return (
+          <Button
+            key={stand.id}
+            variant="ghost"
+            data-closed={!stand.active || undefined}
+            className="h-hit w-full justify-start px-2 text-body font-normal data-closed:text-muted-foreground"
+            aria-label={standSpoken(stand)}
+            onClick={() => props.onSelect(stand)}
+          >
+            <Icon aria-hidden className="text-muted-foreground" />
+            <span className="truncate">{stand.name}</span>
+          </Button>
+        );
+      })}
     </div>
   );
 }
@@ -1199,10 +1485,58 @@ const standSpoken = (stand: PlanStand) =>
   `${stand.name}, ${STAND_STATUS_LABELS[stand.active ? 'open' : 'closed']}, ${STAND_TYPE_LABELS[stand.type]}`;
 
 /**
- * A stand: the 32 px rounded square with its type's icon (a 48 px target when it is a button)
- * and, where there is room (`label`), its name beside it: no box, 13 px semibold text on a
- * 2 px themed halo (mapChrome.labels), capped at 140 px. Open or Closed is read out with the
- * name and shown in the stand's details; a closed stand's icon and name are drawn quieter.
+ * A stand's marker (redesign spec 3): a 28 px rounded square in `card` with a 1 px edge and its
+ * type's 16 px icon; the stand that is open (`selected`) or lit up from its row (`hot`) gets a
+ * 2 px `primary` ring. A closed stand's icon and name are drawn quieter.
+ */
+export function StandMarker(props: {
+  type: StandType;
+  closed?: boolean;
+  ring?: boolean;
+  /** The marker's box size, px (the map key draws it smaller). */
+  size?: number;
+}) {
+  const size = props.size ?? STAND;
+  const Icon = standIcon(props.type);
+  const ring = size + 2 * (RING_GAP + RING_WIDTH / 2);
+  return (
+    <>
+      {props.ring ? (
+        <rect
+          className="fill-none stroke-primary"
+          x={-ring / 2}
+          y={-ring / 2}
+          width={ring}
+          height={ring}
+          rx={uiRadius.md + RING_GAP}
+          strokeWidth={RING_WIDTH}
+        />
+      ) : null}
+      <rect
+        data-slot={MAP_SLOTS.standBox}
+        className="fill-card stroke-hud-border [filter:drop-shadow(var(--ui-shadow-xs))] group-hover/target:fill-accent"
+        x={-size / 2}
+        y={-size / 2}
+        width={size}
+        height={size}
+        rx={uiRadius.md}
+        strokeWidth={1}
+      />
+      <Icon
+        x={-ICON / 2}
+        y={-ICON / 2}
+        size={ICON}
+        aria-hidden
+        className={props.closed ? 'text-muted-foreground' : 'text-foreground'}
+      />
+    </>
+  );
+}
+
+/**
+ * A stand: its marker (a 48 px target when it is a button) and, where there is room (`label`),
+ * its name beside it: no box, 13 px semibold text on the map's halo (mapChrome.labels), capped
+ * at 140 px. Open or Closed is read out with the name and shown in the stand's details.
  */
 function Stand(props: {
   stand: PlanStand;
@@ -1219,20 +1553,17 @@ function Stand(props: {
   hot?: boolean;
 }) {
   const { stand, button } = props;
-  const { selected: _selected, ...handlers } = button ?? {};
+  const { selected, ...handlers } = button ?? {};
   const [x, y] = props.at;
-  const Icon = standIcon(stand.type);
   const label = props.label;
   return (
     <g
+      data-slot={MAP_SLOTS.stand}
+      data-selected={selected || undefined}
+      data-hot={props.hot || undefined}
+      data-closed={!stand.active || undefined}
       transform={`translate(${x.toFixed(1)} ${y.toFixed(1)})`}
-      className={cx(
-        'plan__stand',
-        !stand.active && 'plan__stand--closed',
-        button && 'plan__stand--button',
-        button?.selected && 'plan__stand--selected',
-        props.hot && 'plan__stand--hot',
-      )}
+      className={button ? mapTarget : undefined}
       {...(button
         ? {
             role: 'button',
@@ -1243,28 +1574,21 @@ function Stand(props: {
           }
         : {})}
     >
-      {button ? (
-        <rect
-          className="plan__stand-hit"
-          x={-HIT / 2}
-          y={-HIT / 2}
-          width={HIT}
-          height={HIT}
-          rx={radii.md}
-        />
-      ) : null}
-      <rect
-        className="plan__stand-box"
-        x={-STAND / 2}
-        y={-STAND / 2}
-        width={STAND}
-        height={STAND}
-        rx={radii.standMarker}
+      {button ? <TargetHit /> : null}
+      <StandMarker
+        type={stand.type}
+        closed={!stand.active}
+        ring={Boolean(selected) || Boolean(props.hot)}
       />
-      <Icon x={-ICON / 2} y={-ICON / 2} size={ICON} className="plan__stand-icon" />
       {label ? (
         <text
-          className={`plan__stand-label plan__stand-label--${label.side}`}
+          data-slot={MAP_SLOTS.standLabel}
+          data-side={label.side}
+          className={cn(
+            haloText,
+            'pointer-events-none text-map-label',
+            !stand.active && 'fill-muted-foreground',
+          )}
           x={(label.offset + LABEL.text.halo).toFixed(1)}
           y={LABEL_BASELINE.toFixed(1)}
           data-width={label.width.toFixed(1)}

@@ -13,7 +13,6 @@ import {
   SELECTED_EDGE,
   SHELL_BARS,
   SHORT,
-  TAP,
   text,
 } from '../components/ui/styles/shared';
 import { SHELL_VIEW_HEIGHT } from '../shell/layout';
@@ -47,100 +46,8 @@ ${PHONE} { .filters__season { flex: 1 1 100%; } }
 .filters .ui-choice-group__legend { margin-bottom: ${gap(2)}; }
 `;
 
-/**
- * My club: the map fills the page (between the top bar and the tab bar on a phone), with the
- * map chrome on it (map/styles.ts); the side panel beside it on a desktop, and below that the
- * same panel as the bottom sheet over the map (docs/DESIGN.md "Map chrome" 9).
- */
 /** A map page's height: what the shell leaves it (shell/layout.ts), on every layout. */
 const VIEW_HEIGHT = `var(${SHELL_VIEW_HEIGHT})`;
-
-const clubview = `
-.clubview { position: relative; display: grid; overflow: hidden; isolation: isolate; height: ${VIEW_HEIGHT}; }
-.clubview > .clubview__map { position: absolute; inset: 0; }
-.clubview__pill { display: contents; }
-.clubview__facts { ${text('body')}; color: ${color('textSecondary')}; margin: 0 0 ${gap(2)}; }
-/* The sheet's peek: what the admin acts on, and the chip that opens Needs you. */
-.clubview__peek { display: flex; align-items: center; gap: ${gap(2)}; min-width: 0; }
-.clubview__lead { ${text('label')}; font-weight: 750; flex: 1; min-width: 0; margin: 0; overflow: hidden;
-  text-overflow: ellipsis; white-space: nowrap; }
-.clubview__chip { flex: none; display: inline-flex; align-items: center; min-height: ${TAP}; margin: 0;
-  padding: 0 ${gap(3)}; border: var(--control-border) solid ${color('borderControl')}; border-radius: var(--radius-full);
-  background: ${color('raised')}; color: ${color('text')}; font-size: 1rem; cursor: pointer; white-space: nowrap; }
-.clubview__chip:hover { background: ${color('pressed')}; }
-.clubview__chip:focus-visible { outline: 3px solid ${color('focusRing')}; outline-offset: 2px; }
-.clubview__editor[hidden] { display: none; }
-.clubview__side > *, .map-sheet__body > * { flex: none; }
-/* A column that scrolls: flex, so no row shrinks under its contents (grid rows would). */
-.clubview__side { display: flex; flex-direction: column; gap: ${gap(6)}; min-height: 0; overflow-y: auto;
-  padding: ${gap(5)} ${gap(5)} ${gap(8)}; background: ${color('plate')}; border-left: ${HAIR}; }
-/* The overdue alert in one line, its details button (the whole rule) at the line's end. */
-.clubview__overdue { display: flex; align-items: center; gap: ${gap(1)}; padding-top: ${gap(2)}; border-top: ${HAIR}; }
-.clubview__details { display: inline-flex; align-items: center; justify-content: center; width: ${TAP}; padding: 0;
-  color: ${color('textSecondary')}; background: transparent; }
-.clubview__details-panel.ui-popover__panel:not([hidden]) { width: min(280px, calc(100vw - 2 * ${gap(4)})); min-width: 0;
-  padding: ${gap(3)}; }
-.side-section__title { ${text('title3')}; display: flex; justify-content: space-between; align-items: baseline;
-  margin: 0 0 ${gap(2)}; }
-.side-section__count { color: ${color('textSecondary')}; }
-.side-section__title:focus { outline: none; }
-.side-section__title:focus-visible { outline: 3px solid ${color('focusRing')}; outline-offset: 2px; }
-/* One header row: the title and the "+" menu. */
-.side-section__head { display: flex; align-items: center; gap: ${gap(1)}; margin: 0 0 ${gap(2)}; }
-.side-section__head .side-section__title { flex: 1; min-width: 0; margin: 0; white-space: nowrap; }
-.side-section__add { display: inline-flex; align-items: center; justify-content: center; gap: ${gap(1)};
-  min-width: ${TAP}; padding: 0 ${gap(3)} 0 ${gap(2)}; ${text('label')};
-  border: var(--control-border) solid ${color('borderControl')}; }
-.add-menu.ui-popover__panel:not([hidden]) { display: grid; gap: ${gap(2)}; min-width: 200px; padding: ${gap(2)}; }
-.side-section__note { ${text('body')}; color: ${color('textSecondary')}; margin: 0; }
-.side-section__note a { color: ${color('accentText')}; font-weight: 650; }
-/* An explainer kept to one line: its link or details button says the rest. */
-.side-section__one-line { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-/* A stand or area: its icon, name and a chevron, the whole row one 48 px target. */
-.place-row { display: flex; align-items: center; gap: ${gap(3)}; box-sizing: border-box; width: 100%; min-height: ${TAP};
-  margin: 0; padding: ${gap(1)} ${gap(1)}; border: 0; border-radius: var(--radius-sm); background: transparent;
-  color: ${color('text')}; font: inherit; text-align: left; }
-button.place-row { cursor: pointer; }
-button.place-row:hover { background: ${color('raised')}; }
-button.place-row:focus-visible { outline: 3px solid ${color('focusRing')}; outline-offset: -3px; }
-button.place-row:disabled { cursor: default; color: ${color('textTertiary')}; background: transparent; }
-.place-row > svg { flex: none; }
-.place-row__name { ${text('body')}; flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.place-row__chevron { color: ${color('textSecondary')}; }
-.place-row__area .plan__area { fill: currentColor; stroke: currentColor; }
-/* The map key: folded away under one 48 px line, the marks drawn with the map's own classes. */
-.map-key__summary { ${text('label')}; font-weight: 750; display: flex; align-items: center; gap: ${gap(2)};
-  min-height: ${TAP}; cursor: pointer; list-style: none; }
-.map-key__summary::-webkit-details-marker { display: none; }
-.map-key__summary::after { content: ''; width: 8px; height: 8px; margin-left: ${gap(1)}; border: solid currentColor;
-  border-width: 0 2px 2px 0; rotate: 45deg; translate: 0 -2px; transition: rotate var(--motion-fast) var(--motion-easing); }
-.map-key[open] > .map-key__summary::after { rotate: 225deg; translate: 0 2px; }
-.map-key__summary:focus-visible { outline: 3px solid ${color('focusRing')}; outline-offset: 2px; }
-.map-key__list { list-style: none; margin: 0; padding: 0; }
-.map-key__row { display: flex; align-items: center; gap: ${gap(3)}; min-height: 40px; border-top: ${HAIR};
-  ${text('body')}; }
-/* On the map's own ground, which is the same in both themes, like the map. */
-.map-key__swatch { flex: none; border-radius: var(--radius-sm); background: var(--color-map-ground); }
-.side-section__empty-state { border-top: ${HAIR}; }
-.side-section__hint { ${text('body')}; color: ${color('textSecondary')}; margin: 0; }
-.side-section__empty-state .ui-empty { padding: ${gap(4)} 0 ${gap(2)}; }
-.your-name .form-plate { padding-top: ${gap(3)}; border-top: ${HAIR}; }
-.rows { list-style: none; margin: 0; padding: 0; }
-.rows > li { border-top: ${HAIR}; }
-.row-item { display: flex; align-items: center; gap: ${gap(3)}; min-height: 64px; padding: ${gap(2)} 0; }
-.row-item__text { flex: 1; min-width: 0; }
-.row-item__title { ${text('label')}; font-weight: 750; margin: 0; }
-.row-item__detail { ${text('caption')}; color: ${color('textSecondary')}; margin: 2px 0 0; }
-.row-item__where { ${text('caption')}; font-weight: 600; color: ${color('textSecondary')}; white-space: nowrap; }
-.row-link { display: flex; align-items: center; justify-content: space-between; gap: ${gap(3)}; min-height: ${TAP};
-  padding: 0 ${gap(1)}; color: ${color('text')}; text-decoration: none; border-radius: var(--radius-sm); }
-.row-link:hover { background: ${color('raised')}; }
-.row-link__label { ${text('body')}; color: ${color('textSecondary')}; }
-${DESKTOP} {
-  .clubview { grid-template-columns: minmax(0, 1fr) ${SHELL.sidePanelWidth}px; }
-  .clubview > .clubview__map { position: relative; inset: auto; min-height: 0; }
-}
-`;
 
 /** Lists beside a small map: the map on top on phones, to the right (sticky) from desktop. */
 const besideMap = `
@@ -205,7 +112,6 @@ ${SHORT} {
 .place-card .ui-badge { flex: none; }
 /* An area's own outline, on the map's ground (the same in both themes, like the map). */
 .place__mark--area { background: var(--color-map-ground); border: 0; }
-.place__mark--area .plan__area { stroke-dasharray: 2 3; }
 `;
 
 /** A person: initials in a ring, the name, the role under it. */
@@ -253,5 +159,4 @@ const billing = `
 .billing__invoices .ui-empty { padding: ${gap(4)} 0 0; border-top: ${HAIR}; }
 `;
 
-export const pagesCss = () =>
-  [common, clubview, besideMap, places, roster, qr, notFound, billing].join('\n');
+export const pagesCss = () => [common, besideMap, places, roster, qr, notFound, billing].join('\n');

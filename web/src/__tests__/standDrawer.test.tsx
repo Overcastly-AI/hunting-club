@@ -9,6 +9,7 @@ import { formatLocalDay } from '../format';
 import { STAND_HARVESTS_EMPTY, STAND_HARVESTS_UNKNOWN } from '../map/StandDrawer';
 import { renderSignedIn } from '../testing/app';
 import { sampleData, type FakeClubData } from '../testing/fakeClubApi';
+import { slot } from '../map/slots';
 
 /** A sample stand by name, from the shared sample property. */
 const sampleStand = (data: FakeClubData, name: string) => data.stands.find((s) => s.name === name)!;
@@ -27,7 +28,7 @@ async function openMyClub(data: FakeClubData, stand: Stand) {
 
 /** The open drawer's facts as "Label: value". */
 const facts = (drawer: HTMLElement) =>
-  [...drawer.querySelectorAll('.stand-facts__row')].map(
+  [...drawer.querySelectorAll(slot('standFact'))].map(
     (row) =>
       `${row.querySelector('dt')!.textContent}: ${row.querySelector('dd')!.textContent!.trim()}`,
   );
@@ -45,7 +46,8 @@ describe('stand details on the club map', () => {
     marker.focus();
     fireEvent.click(marker);
     const drawer = await screen.findByRole('dialog', { name: stand.name });
-    expect(drawer.classList.contains('ui-dialog--side')).toBe(true);
+    // A Sheet down the right edge from the tablet width up (a bottom sheet on phones).
+    expect(drawer.getAttribute('data-slot')).toBe('sheet-content');
     expect(within(drawer).getByText('In North 40')).toBeTruthy();
     expect(facts(drawer)).toEqual([
       `Type: ${STAND_TYPE_LABELS.ladder}`,
@@ -54,12 +56,12 @@ describe('stand details on the club map', () => {
     // Names, not coordinates (docs/SPEC.md).
     expect(drawer.textContent).not.toMatch(/Coordinates|°|40\.01/);
     // The open stand is the selected item on the map.
-    expect(marker.classList.contains('plan__stand--selected')).toBe(true);
+    expect(marker.hasAttribute('data-selected')).toBe(true);
 
     fireEvent.click(within(drawer).getByRole('button', { name: 'Close' }));
     await closed();
     expect(document.activeElement).toBe(marker);
-    expect(marker.classList.contains('plan__stand--selected')).toBe(false);
+    expect(marker.hasAttribute('data-selected')).toBe(false);
   });
 
   it('opens with Enter or Space, closes with Esc, and gives focus back to the marker', async () => {

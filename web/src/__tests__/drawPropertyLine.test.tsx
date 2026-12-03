@@ -19,6 +19,7 @@ import { renderSignedIn } from '../testing/app';
 import { sampleData } from '../testing/fakeClubApi';
 import {
   ADD_MENU,
+  openAddMenu,
   ground,
   MAP_H,
   MAP_W,
@@ -27,6 +28,7 @@ import {
   translateOf,
   usePointerEvents,
 } from '../testing/mapPointer';
+import { slot } from '../map/slots';
 
 usePointerEvents();
 
@@ -79,17 +81,19 @@ describe('live basemap tiles', () => {
     render(<Map />);
     const map = screen.getByRole('img', { name: /^Club/ });
     const hrefs = () =>
-      [...map.querySelectorAll('.plan__basemap--live image')].map((i) => i.getAttribute('href')!);
+      [...map.querySelectorAll(`${slot('basemap')}[data-live] image`)].map((i) =>
+        i.getAttribute('href')!,
+      );
     expect(hrefs().length).toBeGreaterThan(0);
     const template = (id: 'topo' | 'aerial') =>
       new RegExp(`^${BASEMAPS[id].tileUrl.replace(/[.]/g, '\\.').replace(/\{[zxy]\}/g, '\\d+')}$`);
     for (const href of hrefs()) expect(href).toMatch(template('aerial'));
-    expect(map.querySelector('.plan__credit')!.textContent).toBe(BASEMAPS.aerial.credit);
+    expect(map.querySelector(slot('credit'))!.textContent).toBe(BASEMAPS.aerial.credit);
     // The basemap is in the Layers popover, on the icon stack.
     fireEvent.click(screen.getByRole('button', { name: 'Layers' }));
     fireEvent.click(screen.getByRole('radio', { name: 'Topo' }));
     for (const href of hrefs()) expect(href).toMatch(template('topo'));
-    expect(map.querySelector('.plan__credit')!.textContent).toBe(BASEMAPS.topo.credit);
+    expect(map.querySelector(slot('credit'))!.textContent).toBe(BASEMAPS.topo.credit);
     const zoomOf = () => Number(hrefs()[0]!.match(/tile\/(\d+)\//)![1]);
     const before = zoomOf();
     fireEvent.click(screen.getByRole('button', { name: 'Zoom out' }));
@@ -102,7 +106,7 @@ describe('live basemap tiles', () => {
     render(<ClubMap areas={[]} stands={[]} label="Empty" interactive live="topo" />);
     const map = screen.getByRole('img', { name: /^Empty/ });
     const z = Math.round(DEFAULT_VIEW.zoom);
-    expect(map.querySelector('.plan__basemap--live image')!.getAttribute('href')).toMatch(
+    expect(map.querySelector(`${slot('basemap')}[data-live] image`)!.getAttribute('href')).toMatch(
       new RegExp(`/tile/${z}/`),
     );
   });
@@ -154,7 +158,9 @@ describe('drawing the property line on My club', () => {
     fireEvent.pointerDown(first, { clientX: 330, clientY: 170, pointerId: 3 });
     fireEvent.pointerUp(first, { clientX: 330, clientY: 170, pointerId: 3 });
     expect(screen.queryByRole('button', { name: 'Close shape' })).toBeNull();
-    expect(document.querySelector('.draw__count')!.textContent).toMatch(/^4 corners, \d+ acres$/);
+    expect(document.querySelector(slot('drawCount'))!.textContent).toMatch(
+      /^4 corners, \d+ acres$/,
+    );
     fireEvent.click(screen.getByRole('button', { name: 'Done' }));
     await waitFor(() => expect(save).toHaveBeenCalledTimes(1));
     const [, patch] = save.mock.calls[0]!;
@@ -163,10 +169,10 @@ describe('drawing the property line on My club', () => {
     expect((boundary.coordinates[0] as unknown[]).length).toBe(5);
     expect(propertyLineProblem(boundary)).toBeNull();
     // Saved: the line is the club's, and the "+" menu offers to edit it.
-    fireEvent.click(await screen.findByRole('button', { name: ADD_MENU }));
-    expect(screen.getByRole('button', { name: 'Edit property line' })).toBeTruthy();
+    await openAddMenu();
+    expect(screen.getByRole('menuitem', { name: 'Edit property line' })).toBeTruthy();
     expect(screen.getByText('Property line saved')).toBeTruthy();
-    expect(ground().querySelectorAll('.plan__line')).toHaveLength(1);
+    expect(ground().querySelectorAll(slot('propertyLine'))).toHaveLength(1);
     expect(screen.queryByText(/^Draw your property line/)).toBeNull();
   });
 
@@ -227,10 +233,10 @@ describe('drawing the property line on My club', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
     expect(save).not.toHaveBeenCalled();
     expect(screen.queryByRole('group', { name: 'Property line corners' })).toBeNull();
-    fireEvent.click(screen.getByRole('button', { name: ADD_MENU }));
-    expect(screen.getByRole('button', { name: 'Draw property line' })).toBeTruthy();
-    expect(document.querySelector('.map-pill:not(.map-pill--edit)')).toBeTruthy();
-    expect(ground().querySelectorAll('.plan__line')).toHaveLength(0);
+    await openAddMenu();
+    expect(screen.getByRole('menuitem', { name: 'Draw property line' })).toBeTruthy();
+    expect(document.querySelector(slot('pill'))).toBeTruthy();
+    expect(ground().querySelectorAll(slot('propertyLine'))).toHaveLength(0);
   });
 
   it("edits the club's own line with the property filling the open map, however far out it was", async () => {
@@ -315,10 +321,10 @@ describe('drawing is its own mode', () => {
     const sheet = screen.getByRole('region', { name: 'Club panel' });
     const bar = within(within(sheet).getByRole('group', { name: 'Drawing the property line' }));
     expect(bar.getByText('0 corners')).toBeTruthy();
-    expect(sheet.querySelector('.map-sheet__handle .draw-bar')).toBeTruthy();
-    expect(sheet.classList.contains('map-sheet--peek')).toBe(true);
+    expect(sheet.querySelector(`${slot('sheetHandle')} ${slot('drawBar')}`)).toBeTruthy();
+    expect(sheet.getAttribute('data-detent')).toBe('peek');
     // The footer line (scale bar and credit) rides the sheet, its clearance above the peek.
-    const footer = ground().querySelector('.plan__footer')!.getAttribute('transform')!;
+    const footer = ground().querySelector(slot('footer'))!.getAttribute('transform')!;
     const lift = parseFloat(sheet.parentElement!.style.getPropertyValue('--map-footer-lift'));
     expect(lift).toBe(mapChrome.sheet.detents.peek);
     expect(Number(footer.match(/ ([-\d.]+)\)$/)![1]) - lift).toBeLessThanOrEqual(
@@ -333,7 +339,7 @@ describe('drawing is its own mode', () => {
     add();
     expect(bar.getByText('3 corners')).toBeTruthy();
     fireEvent.click(bar.getByRole('button', { name: 'Close shape' }));
-    expect(document.querySelector('.draw-bar .draw__count')!.textContent).toMatch(
+    expect(document.querySelector(`${slot('drawBar')} ${slot('drawCount')}`)!.textContent).toMatch(
       /^3 corners, \d+ acres$/,
     );
     fireEvent.click(pill.getByRole('button', { name: 'Done' }));
@@ -349,8 +355,8 @@ describe('drawing is its own mode', () => {
     tap(630, 470);
     fireEvent.click(screen.getByRole('button', { name: 'Done' }));
     expect(screen.getByRole('alert').textContent).toMatch(/^Close the shape to save it/);
-    expect(
-      screen.getByRole('region', { name: 'Club panel' }).classList.contains('map-sheet--half'),
-    ).toBe(true);
+    expect(screen.getByRole('region', { name: 'Club panel' }).getAttribute('data-detent')).toBe(
+      'half',
+    );
   });
 });

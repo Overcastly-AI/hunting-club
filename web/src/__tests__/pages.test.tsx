@@ -55,6 +55,7 @@ import {
   NO_RADIO,
 } from '../pages/Roster';
 import { ADMIN_NAV_LABEL } from '../shell/Shell';
+import { slot } from '../map/slots';
 
 /**
  * The Stands page's list of stands, once it shows. A stand's name is also drawn on the map
@@ -126,7 +127,7 @@ describe('sign in', () => {
     renderApp();
     await screen.findByLabelText(signInCopy.email);
     const map = screen.getByRole('img', { name: new RegExp(`^${SAMPLE_CAPTION}`) });
-    expect(map.querySelectorAll('.plan__stand')).toHaveLength(3);
+    expect(map.querySelectorAll(slot('stand'))).toHaveLength(3);
     expect(screen.getByText(SAMPLE_CAPTION)).toBeTruthy();
     await signIn();
     // Signed-in pages draw only the club's own map.
@@ -442,14 +443,14 @@ describe('club pages', () => {
     await signIn();
     go('#/stands');
     const map = await screen.findByRole('img', { name: /^Map of the club/ });
-    const tiles = [...map.querySelectorAll('.plan__basemap--live image')];
+    const tiles = [...map.querySelectorAll(`${slot('basemap')}[data-live] image`)];
     expect(tiles.length).toBeGreaterThan(0);
     for (const tile of tiles) {
       expect(tile.getAttribute('href')!.startsWith(BASEMAPS.aerial.tileUrl.split('{z}')[0]!)).toBe(
         true,
       );
     }
-    expect(map.querySelector('.plan__credit')!.textContent).toBe(BASEMAPS.aerial.credit);
+    expect(map.querySelector(slot('credit'))!.textContent).toBe(BASEMAPS.aerial.credit);
   });
 
   describe('harvests', () => {

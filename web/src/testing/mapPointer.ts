@@ -1,7 +1,9 @@
 // Pointer and map helpers for tests that tap, drag and read positions on the club map (jsdom
 // lays nothing out: every map is its 960 by 640 fallback, at the page's top left).
 import { fireEvent, screen } from '@testing-library/react';
+import { slot } from '../map/slots';
 import { PLACES_MENU } from '../pages/MyClub';
+import { pressMenuTrigger } from './shell';
 
 /**
  * jsdom's PointerEvent drops the mouse fields (clientX, button) a test gives it: a MouseEvent
@@ -64,7 +66,7 @@ export const translateOf = (el: Element) =>
 
 /** Where the cross (Add corner, Put at the cross) is drawn: its middle, from its path. */
 export function crossAt(): [number, number] {
-  const d = document.querySelector('.draw__cross')!.getAttribute('d')!;
+  const d = document.querySelector(slot('drawCross'))!.getAttribute('d')!;
   // "M{left} {y} H{right} M{x} {top} V{bottom}"
   const [, y, x] = d.match(/^M[-\d.]+ ([-\d.]+) H[-\d.]+ M([-\d.]+)/)!;
   return [Number(x), Number(y)];
@@ -73,16 +75,22 @@ export function crossAt(): [number, number] {
 /** My club's "+" menu beside Stands and areas (admins). */
 export const ADD_MENU = PLACES_MENU;
 
+/** Opens My club's "+" menu (a Radix menu: it opens from the keyboard in jsdom, see pressMenuTrigger). */
+export async function openAddMenu() {
+  pressMenuTrigger(await screen.findByRole('button', { name: ADD_MENU }));
+  return screen.findByRole('menu');
+}
+
 /** Starts adding a stand or an area from My club's "+" menu. */
-export function addToMap(what: 'stand' | 'area') {
-  fireEvent.click(screen.getByRole('button', { name: ADD_MENU }));
+export async function addToMap(what: 'stand' | 'area') {
+  await openAddMenu();
   fireEvent.click(
-    screen.getByRole('button', { name: what === 'stand' ? 'Add stand' : 'Add area' }),
+    screen.getByRole('menuitem', { name: what === 'stand' ? 'Add stand' : 'Add area' }),
   );
 }
 
 /** Opens the property line editor from My club's "+" menu ("Draw" or "Edit property line"). */
 export async function openLineEditor(label: 'Draw property line' | 'Edit property line') {
-  fireEvent.click(await screen.findByRole('button', { name: ADD_MENU }));
-  fireEvent.click(screen.getByRole('button', { name: label }));
+  await openAddMenu();
+  fireEvent.click(screen.getByRole('menuitem', { name: label }));
 }

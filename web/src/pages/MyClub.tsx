@@ -3,8 +3,6 @@ import {
   chromePinned,
   mapChrome,
   openMapInsets,
-  radii,
-  sizes,
   sheetCovers,
   sheetLayout,
   SHORT_MEDIA,
@@ -46,12 +44,49 @@ import {
   type Member,
   type NeedsYouAction,
   type NeedsYouItem,
+  type NeedsYouKind,
   type Stand,
   type StandDraft,
   type Subscription,
 } from '@huntclub/shared';
 import { DOWNLOAD_PATH } from '@huntclub/shared/app';
-import { AlarmClock, ChevronRight, CircleCheck, Info, Plus, Sunset } from 'lucide-react';
+import { Alert, AlertDescription, AlertTitle } from '@huntclub/ui/components/alert';
+import { Badge } from '@huntclub/ui/components/badge';
+import { Button } from '@huntclub/ui/components/button';
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from '@huntclub/ui/components/dropdown-menu';
+import {
+  Empty,
+  EmptyDescription,
+  EmptyHeader,
+  EmptyMedia,
+  EmptyTitle,
+} from '@huntclub/ui/components/empty';
+import { Popover, PopoverContent, PopoverTrigger } from '@huntclub/ui/components/popover';
+import { Tooltip, TooltipContent, TooltipTrigger } from '@huntclub/ui/components/tooltip';
+import { focusRing, touchHit } from '@huntclub/ui/lib/styles';
+import { cn } from '@huntclub/ui/lib/utils';
+import {
+  AlarmClock,
+  ChevronDown,
+  ChevronRight,
+  CircleAlert,
+  CircleCheck,
+  Clock,
+  CreditCard,
+  Info,
+  Package,
+  PenLine,
+  Plus,
+  SquareDashed,
+  Sunset,
+  UserPlus,
+  type LucideIcon,
+} from 'lucide-react';
 import { useRef, useState, type FormEvent, type ReactNode, type Ref } from 'react';
 import type { ClubApi } from '../api/types';
 import { ConditionsStrip, Spoken } from '../components/ConditionsStrip';
@@ -61,19 +96,31 @@ import { isOffline, useAsync } from '../components/useAsync';
 import { useElementSize } from '../components/useElementSize';
 import { useMediaQuery } from '../components/useMediaQuery';
 import { DESKTOP_QUERY } from '../components/ui/styles/shared';
+import { StandStatus } from '../components/StandStatus';
 import { standIcon } from '../components/standIcons';
-import { Banner, Button, ButtonLink, EmptyState, Field, Input, Popover } from '../components/ui';
+import { Button as LegacyButton, Field, Input } from '../components/ui';
+import { formatWeekday } from '../format';
 import { useClubBasemap } from '../map/basemap';
 import { AreaFields } from '../map/AreaFields';
-import { ClubMap, DRAW_PADDING, PropertyLine, restPadding, type MapFrame } from '../map/ClubMap';
+import { panelSection, sectionHead } from '../map/classes';
+import {
+  AreaShape,
+  ClubMap,
+  DRAW_PADDING,
+  PropertyLine,
+  restPadding,
+  StandMarker,
+  type MapFrame,
+} from '../map/ClubMap';
 import { EditSlotsContext, type EditSlots } from '../map/editSlots';
 import { MapPill } from '../map/MapPill';
 import { MapSheet, type SheetReveal } from '../map/MapSheet';
 import { boundsCentre, planBounds } from '../map/plan';
 import { DrawControls, DrawLayer } from '../map/PropertyLineEditor';
 import { StandFields, StandMarkerLayer } from '../map/StandEditor';
+import { MAP_SLOTS } from '../map/slots';
 import { StandDrawer } from '../map/StandDrawer';
-import { cx } from '../components/ui/cx';
+import { listRow } from '../shell/listRow';
 import { pageHref, PAGES, type PagePath } from '../shell/routes';
 import { useReloadShell } from '../shell/shellClub';
 import { useSignedInUser } from '../signedInUser';
@@ -286,8 +333,6 @@ function ClubView(props: { api: ClubApi; club: Club; created: boolean }) {
   // beside a side sheet it sits on the map's bottom, and the map keeps the sheet's column clear.
   const sheet = wide ? null : sheetLayout(sectionSize, detent, 'web', short);
   const footer = sheet?.footer.lift ?? 0;
-  // The pill's bottom: a desktop has no pill at rest (the panel holds the conditions).
-  const pillBottom = wide && !edit ? 0 : PILL_BOTTOM;
   // At full a bottom sheet covers the map: only peek and half show the map's chrome.
   const covered = sheet?.covers ?? false;
   const begin = (next: Edit) => {
@@ -428,9 +473,8 @@ function ClubView(props: { api: ClubApi; club: Club; created: boolean }) {
   };
 
   const lineLabel = EDIT_MENU.line(!!club.boundary);
-  const conditions = <ConditionsStrip sun={sun} overdueAt={overdue} />;
   // The sheet's peek leads with what the admin acts on: when the overdue alert goes out (or the
-  // most urgent to-do), and a chip with how many to-dos need them, which opens the list.
+  // most urgent to-do), and a Badge with how many to-dos need them, which opens the list.
   const lead: ReactNode =
     overdue !== undefined ? (
       <Spoken
@@ -443,53 +487,66 @@ function ClubView(props: { api: ClubApi; club: Club; created: boolean }) {
       (todo?.[0]?.title ?? (facts || club.name))
     );
   const peek = (
-    <div className="clubview__peek">
-      <p className="clubview__lead">{lead}</p>
+    <div className="flex min-w-0 items-center gap-2">
+      <p className="m-0 min-w-0 flex-1 truncate text-title tabular-nums">{lead}</p>
       {todo?.length ? (
-        <button
-          type="button"
-          className="clubview__chip text-readout-inline"
-          onClick={() => {
-            // Half, scrolled so Needs you is at the top, its heading focused.
-            setDetent('half');
-            revealed(() => needsHeading.current);
-          }}
-        >
-          {needsYouChip(todo.length)}
-        </button>
+        <Badge asChild variant="warning">
+          <button
+            type="button"
+            className={cn(touchHit, focusRing, 'cursor-pointer tabular-nums')}
+            onClick={() => {
+              // Half, scrolled so Needs you is at the top, its heading focused.
+              setDetent('half');
+              revealed(() => needsHeading.current);
+            }}
+          >
+            <CircleAlert aria-hidden />
+            {needsYouChip(todo.length)}
+          </button>
+        </Badge>
       ) : null}
     </div>
   );
   // The editor's draw bar, in the peek or at the top of the panel.
-  const bar = <div ref={setBarSlot} className="clubview__bar" />;
+  const bar = <div ref={setBarSlot} className="min-w-0" />;
   const panel = (
     <>
-      <div ref={setBodySlot} className="clubview__editor" hidden={!edit} />
-      {props.created ? (
-        <Banner tone="success" live title="Club created">
-          Start your {CLUB_PRICING.trialDays}-day free trial on{' '}
-          <a href={pageHref('billing')}>Billing</a>.
-        </Banner>
+      <div ref={setBodySlot} hidden={!edit} />
+      {props.created || (askName && me) ? (
+        <div className={cn(panelSection, 'grid gap-4')}>
+          {props.created ? (
+            <Alert variant="success">
+              <CircleCheck aria-hidden />
+              <AlertTitle>Club created</AlertTitle>
+              <AlertDescription>
+                <p className="m-0">
+                  Start your {CLUB_PRICING.trialDays}-day free trial on{' '}
+                  <a className="font-medium text-current underline" href={pageHref('billing')}>
+                    Billing
+                  </a>
+                  .
+                </p>
+              </AlertDescription>
+            </Alert>
+          ) : null}
+          {askName && me ? (
+            <YourNamePrompt
+              api={props.api}
+              me={me}
+              onDone={() => {
+                setNameDone(true);
+                details.reload();
+                reloadShell(); // the account menu shows the new name
+              }}
+            />
+          ) : null}
+        </div>
       ) : null}
-      {askName && me ? (
-        <YourNamePrompt
-          api={props.api}
-          me={me}
-          onDone={() => {
-            setNameDone(true);
-            details.reload();
-            reloadShell(); // the account menu shows the new name
-          }}
-        />
-      ) : null}
-      {wide ? (
-        <section className="side-section" aria-labelledby="today">
-          <h2 id="today" className="side-section__title">
-            Today
-          </h2>
-          {conditions}
-        </section>
-      ) : null}
+      <Today
+        now={now}
+        conditions={<ConditionsStrip sun={sun} overdueAt={overdue} />}
+        graceMinutes={overdue === undefined ? undefined : club.overdueGraceMinutes}
+      />
       <Loadable state={details} skeleton="table">
         {(value) => (
           <>
@@ -499,6 +556,7 @@ function ClubView(props: { api: ClubApi; club: Club; created: boolean }) {
               drawing={edit?.kind === 'line'}
               headingRef={needsHeading}
             />
+            <OutNow />
             <Places
               facts={facts}
               stands={value.stands ?? []}
@@ -518,10 +576,8 @@ function ClubView(props: { api: ClubApi; club: Club; created: boolean }) {
                   }
                 : {})}
             />
-            <MapKey />
-            <OutNow />
-            {overdue === undefined ? null : <OverdueLine graceMinutes={club.overdueGraceMinutes} />}
             <ClubSummary details={value} />
+            <MapKey />
           </>
         )}
       </Loadable>
@@ -532,11 +588,13 @@ function ClubView(props: { api: ClubApi; club: Club; created: boolean }) {
     <EditSlotsContext.Provider value={slots}>
       <section
         ref={sectionRef}
-        className={cx('clubview', edit && 'clubview--drawing')}
+        data-slot={MAP_SLOTS.clubView}
+        data-editing={edit ? edit.kind : undefined}
+        className="relative isolate grid h-(--shell-view-height) overflow-hidden lg:grid-cols-[minmax(0,1fr)_360px]"
         aria-labelledby="club-title"
       >
         <ClubMap
-          className="clubview__map"
+          className="absolute inset-0 lg:relative lg:inset-auto lg:min-h-0"
           boundary={edit?.kind === 'line' ? undefined : club.boundary}
           areas={shownAreas}
           stands={shownStands}
@@ -549,7 +607,7 @@ function ClubView(props: { api: ClubApi; club: Club; created: boolean }) {
           pinned={chromePinned({ now, overdueAt: overdue })}
           // Editors fit the property into the open map as closely as a corner's target allows.
           insets={openMapInsets(sheet, {
-            top: pillBottom,
+            top: PILL_BOTTOM,
             // At rest a phone on its side keeps the editors' closer padding: its map is short.
             ...(edit
               ? { pad: DRAW_PADDING }
@@ -580,26 +638,30 @@ function ClubView(props: { api: ClubApi; club: Club; created: boolean }) {
                   : {}),
               })}
         >
-          {/* The app bar (phones) or the sidebar (desktop) shows the club's name; here it is
-              the page's heading for screen readers, and the pill shows only the next time. */}
-          <h1 id="club-title" className="visually-hidden" tabIndex={-1} ref={heading}>
+          {/* The sidebar (desktop) or the tab bar's page (phones) names the club; here it is the
+              page's heading for screen readers, and the pill shows only the next time. */}
+          <h1 id="club-title" className="sr-only" tabIndex={-1} ref={heading}>
             {club.name}
           </h1>
           {edit ? (
-            <div ref={setPillSlot} className="clubview__pill" />
-          ) : wide ? null : (
+            <div ref={setPillSlot} className="contents" />
+          ) : (
             <MapPill
               next={nextTimeReadout(sun, overdue, now)}
               icon={
                 sun.untilSunset || overdue === undefined || overdue <= now ? Sunset : AlarmClock
               }
-              card={conditions}
+              card={<ConditionsStrip sun={sun} overdueAt={overdue} compact />}
             />
           )}
         </ClubMap>
         {wide ? (
-          <aside className="clubview__side" aria-label="Club panel">
-            {edit ? bar : null}
+          <aside
+            data-slot={MAP_SLOTS.clubPanel}
+            aria-label="Club panel"
+            className="flex min-h-0 flex-col overflow-y-auto overscroll-contain border-l border-border bg-background"
+          >
+            {edit ? <div className="border-b border-border px-4 py-1">{bar}</div> : null}
             {panel}
           </aside>
         ) : (
@@ -610,7 +672,7 @@ function ClubView(props: { api: ClubApi; club: Club; created: boolean }) {
             mapWidth={sectionSize.width}
             mapHeight={sectionSize.height}
             summary={edit ? bar : peek}
-            // At full only the grabber heads it: the app bar already names the club.
+            // At full only the grabber heads it: the tab bar's page already names the club.
             fullSummary={edit !== null}
             reveal={reveal}
           >
@@ -630,6 +692,62 @@ function ClubView(props: { api: ClubApi; club: Club; created: boolean }) {
   );
 }
 
+/**
+ * A section's head (redesign spec 6.4: 13/500 muted, 32 tall): its title, a count Badge with the
+ * title's words (so the heading reads "Needs you 3"), and an action at the right.
+ */
+function SectionHead(props: {
+  id: string;
+  title: string;
+  count?: number;
+  action?: ReactNode;
+  headingRef?: Ref<HTMLHeadingElement> | undefined;
+}) {
+  return (
+    <div className={sectionHead}>
+      <h2
+        id={props.id}
+        tabIndex={-1}
+        ref={props.headingRef}
+        className={cn(
+          'm-0 flex min-w-0 flex-1 items-center justify-between gap-2 rounded-sm text-section-head',
+          focusRing,
+        )}
+      >
+        {props.title}
+        {props.count === undefined ? null : (
+          <>
+            {' '}
+            <Badge variant="secondary" size="count">
+              {props.count}
+            </Badge>
+          </>
+        )}
+      </h2>
+      {props.action}
+    </div>
+  );
+}
+
+/**
+ * Today (redesign spec 6.4): the day, the 3-cell stat row (sunrise, sunset and when the overdue
+ * alert goes out) and that rule in one line, its details behind an info button.
+ */
+function Today(props: { now: number; conditions: ReactNode; graceMinutes: number | undefined }) {
+  return (
+    <section className={cn(panelSection, 'grid gap-3')} aria-labelledby="today">
+      <div className="flex items-baseline justify-between gap-2">
+        <h2 id="today" className="m-0 text-title">
+          Today
+        </h2>
+        <span className="text-small text-muted-foreground">{formatWeekday(props.now)}</span>
+      </div>
+      {props.conditions}
+      {props.graceMinutes === undefined ? null : <OverdueLine graceMinutes={props.graceMinutes} />}
+    </section>
+  );
+}
+
 /** What the admin can do to the club's places: the property line, and adding stands and areas. */
 interface PlacesAdmin {
   lineLabel: string;
@@ -640,10 +758,10 @@ interface PlacesAdmin {
 }
 
 /**
- * Stands and areas: one header row (the title, then for an admin one "+" menu: Add stand, Add
- * area and Draw or Edit property line), what the club holds, then a row per stand and area (its
- * icon, name and a chevron). A stand opens its details; an area opens in the area editor for an
- * admin.
+ * Stands and areas: one header row (the title, then for an admin the ghost "+ Add" menu: Add
+ * stand, Add area and Draw or Edit property line), what the club holds, then a 40 px row per
+ * stand and area (its icon, name, Closed when it is, and a chevron). A stand opens its details;
+ * an area opens in the area editor for an admin.
  */
 function Places(props: {
   facts: string;
@@ -655,58 +773,24 @@ function Places(props: {
   admin?: PlacesAdmin;
 }) {
   const { admin } = props;
+  const note = 'm-0 text-small text-muted-foreground';
   return (
-    <section className="side-section" aria-labelledby="places">
-      <div className="side-section__head">
-        <h2 id="places" className="side-section__title">
-          Stands and areas
-        </h2>
-        {admin && !props.editing ? (
-          <Popover
-            label={PLACES_MENU}
-            tooltip={PLACES_MENU}
-            trigger={
-              <>
-                <Plus size={sizes.icon} aria-hidden />
-                {PLACES_MENU_LABEL}
-              </>
-            }
-            placement="bottom-end"
-            triggerClassName="side-section__add"
-            panelClassName="add-menu"
-          >
-            {(close) =>
-              (
-                [
-                  [EDIT_MENU.addStand, admin.onAddStand],
-                  [EDIT_MENU.addArea, admin.onAddArea],
-                  [admin.lineLabel, admin.onLine],
-                ] as const
-              ).map(([label, act]) => (
-                <Button
-                  key={label}
-                  size="sm"
-                  onClick={() => {
-                    close();
-                    act();
-                  }}
-                >
-                  {label}
-                </Button>
-              ))
-            }
-          </Popover>
-        ) : null}
-      </div>
-      {props.facts ? <p className="clubview__facts">{props.facts}</p> : null}
-      {props.noLine ? <p className="side-section__hint">{NO_LINE}</p> : null}
+    <section className={cn(panelSection, 'grid gap-1')} aria-labelledby="places">
+      <SectionHead
+        id="places"
+        title="Stands and areas"
+        action={admin && !props.editing ? <PlacesMenu admin={admin} /> : null}
+      />
+      {props.facts ? <p className={note}>{props.facts}</p> : null}
+      {props.noLine ? <p className={note}>{NO_LINE}</p> : null}
       {props.stands.length || props.areas.length ? (
-        <ul className="rows" aria-label="Stands and areas">
+        <ul className="m-0 mt-1 -mx-2 grid list-none p-0" aria-label="Stands and areas">
           {props.stands.map((stand) => (
             <PlaceRow
               key={stand.id}
               icon={standIcon(stand.type)}
               name={stand.name}
+              closed={!stand.active}
               onOpen={() => props.onStand(stand)}
               disabled={props.editing}
             />
@@ -714,7 +798,7 @@ function Places(props: {
           {props.areas.map((area) => (
             <PlaceRow
               key={area.id}
-              icon={AreaIcon}
+              icon={SquareDashed}
               name={area.name}
               label={EDIT_MENU.edit(area.name)}
               onOpen={admin ? () => admin.onArea(area) : undefined}
@@ -727,38 +811,60 @@ function Places(props: {
   );
 }
 
-/** An area's mark in the lists: the map's own dotted outline. */
-function AreaIcon(props: { size?: number | string; 'aria-hidden'?: boolean | 'true' }) {
-  const size = Number(props.size ?? sizes.icon);
+/** The ghost "+ Add" menu beside Stands and areas (admins). */
+function PlacesMenu(props: { admin: PlacesAdmin }) {
+  const { admin } = props;
+  const items = [
+    [EDIT_MENU.addStand, admin.onAddStand],
+    [EDIT_MENU.addArea, admin.onAddArea],
+    [admin.lineLabel, admin.onLine],
+  ] as const;
   return (
-    <svg
-      width={size}
-      height={size}
-      viewBox="0 0 24 24"
-      aria-hidden="true"
-      className="place-row__area"
-    >
-      <rect className="plan__area" x={3} y={3} width={18} height={18} rx={3} />
-    </svg>
+    <DropdownMenu>
+      <Tooltip>
+        <TooltipTrigger asChild>
+          <DropdownMenuTrigger asChild>
+            <Button
+              data-slot={MAP_SLOTS.placesAdd}
+              variant="ghost"
+              size="sm"
+              aria-label={PLACES_MENU}
+              className="-mr-2 text-foreground"
+            >
+              <Plus aria-hidden />
+              {PLACES_MENU_LABEL}
+            </Button>
+          </DropdownMenuTrigger>
+        </TooltipTrigger>
+        <TooltipContent>{PLACES_MENU}</TooltipContent>
+      </Tooltip>
+      <DropdownMenuContent align="end">
+        {items.map(([label, act]) => (
+          <DropdownMenuItem key={label} onSelect={act}>
+            {label}
+          </DropdownMenuItem>
+        ))}
+      </DropdownMenuContent>
+    </DropdownMenu>
   );
 }
 
-/** One stand or area: its icon, name and, when it opens, a chevron. */
+/** One stand or area: its icon, name, Closed for a closed stand and, when it opens, a chevron. */
 function PlaceRow(props: {
-  icon: (p: { size?: number | string; 'aria-hidden'?: boolean | 'true' }) => ReactNode;
+  icon: LucideIcon;
   name: string;
   /** The button's name, when it is not the name alone (an area's "Edit North 40"). */
   label?: string;
+  closed?: boolean;
   onOpen?: (() => void) | undefined;
   disabled?: boolean;
 }) {
   const content = (
     <>
-      <props.icon size={sizes.icon} aria-hidden />
-      <span className="place-row__name">{props.name}</span>
-      {props.onOpen ? (
-        <ChevronRight size={sizes.icon} aria-hidden className="place-row__chevron" />
-      ) : null}
+      <props.icon aria-hidden />
+      <span className="min-w-0 flex-1 truncate">{props.name}</span>
+      {props.closed ? <StandStatus active={false} /> : null}
+      {props.onOpen ? <ChevronRight aria-hidden /> : null}
     </>
   );
   return (
@@ -766,7 +872,10 @@ function PlaceRow(props: {
       {props.onOpen ? (
         <button
           type="button"
-          className="place-row"
+          className={cn(
+            listRow,
+            'cursor-pointer disabled:cursor-default disabled:text-muted-foreground disabled:hover:bg-transparent',
+          )}
           aria-label={props.label}
           onClick={props.onOpen}
           disabled={props.disabled}
@@ -774,55 +883,54 @@ function PlaceRow(props: {
           {content}
         </button>
       ) : (
-        <div className="place-row">{content}</div>
+        <div className={cn(listRow, 'hover:bg-transparent')}>{content}</div>
       )}
     </li>
   );
 }
 
 /**
- * The map key: what each mark on the map means, folded away under one line so the map itself
- * keeps its room. The marks are drawn with the map's own classes, so they always match.
+ * The map key: what each mark on the map means, folded away under one row so the panel keeps
+ * its room. The marks are the map's own (PropertyLine, AreaShape, StandMarker), so they match.
  */
 function MapKey() {
   const swatch = (children: ReactNode) => (
-    <svg className="map-key__swatch" width={48} height={32} viewBox="0 0 48 32" aria-hidden="true">
+    <svg
+      className="shrink-0 rounded-sm bg-(color:--color-map-ground)"
+      width={48}
+      height={32}
+      viewBox="0 0 48 32"
+      aria-hidden="true"
+    >
       {children}
     </svg>
   );
-  const marker = (className: string) =>
+  const marker = (ring: boolean) =>
     swatch(
-      <g transform="translate(24 16)" className={className}>
-        <rect
-          className="plan__stand-box"
-          x={-12}
-          y={-12}
-          width={24}
-          height={24}
-          rx={radii.standMarker}
-        />
+      <g transform="translate(24 16)">
+        <StandMarker type="ladder" size={20} ring={ring} />
       </g>,
     );
   const rows: { key: string; mark: ReactNode; label: string }[] = [
     { key: 'line', mark: swatch(<PropertyLine d="M4 26 L16 6 L44 10" />), label: 'Property line' },
-    {
-      key: 'area',
-      mark: swatch(<rect className="plan__area" x={6} y={6} width={36} height={20} rx={3} />),
-      label: 'Club area',
-    },
-    { key: 'stand', mark: marker('plan__stand'), label: 'Stand' },
-    {
-      key: 'selected',
-      mark: marker('plan__stand plan__stand--selected'),
-      label: 'Stand you opened',
-    },
+    { key: 'area', mark: swatch(<AreaShape d="M6 6 H42 V26 H6 Z" />), label: 'Club area' },
+    { key: 'stand', mark: marker(false), label: 'Stand' },
+    { key: 'selected', mark: marker(true), label: 'Stand you opened' },
   ];
   return (
-    <details className="map-key side-section">
-      <summary className="map-key__summary">Map key</summary>
-      <ul className="map-key__list">
+    <details className={cn(panelSection, 'group/key py-2')}>
+      <summary
+        className={cn(
+          listRow,
+          '-mx-2 w-[calc(100%+1rem)] cursor-pointer list-none text-section-head text-muted-foreground [&::-webkit-details-marker]:hidden',
+        )}
+      >
+        <span className="flex-1">Map key</span>
+        <ChevronDown aria-hidden className="transition-transform group-open/key:rotate-180" />
+      </summary>
+      <ul className="m-0 grid list-none p-0">
         {rows.map((row) => (
-          <li key={row.key} className="map-key__row">
+          <li key={row.key} className="flex min-h-list-row items-center gap-3 text-body">
             {row.mark}
             <span>{row.label}</span>
           </li>
@@ -838,12 +946,13 @@ function MapKey() {
  */
 function OutNow() {
   return (
-    <section className="side-section" aria-labelledby="out-now">
-      <h2 id="out-now" className="side-section__title">
-        Out now
-      </h2>
-      <p className="side-section__note side-section__one-line">
-        {OUT_NOW_EMPTY.line} <a href={DOWNLOAD_PATH}>{OUT_NOW_EMPTY.link}</a>
+    <section className={cn(panelSection, 'grid gap-1')} aria-labelledby="out-now">
+      <SectionHead id="out-now" title="Out now" />
+      <p className="m-0 truncate text-small text-muted-foreground">
+        {OUT_NOW_EMPTY.line}{' '}
+        <Button asChild variant="link" className="text-small">
+          <a href={DOWNLOAD_PATH}>{OUT_NOW_EMPTY.link}</a>
+        </Button>
       </p>
     </section>
   );
@@ -853,62 +962,109 @@ function OutNow() {
 function OverdueLine(props: { graceMinutes: number }) {
   const words = overdueLine(props.graceMinutes);
   return (
-    <div className="clubview__overdue">
-      <p className="side-section__note side-section__one-line">{words.line}</p>
-      <Popover
-        label={words.label}
-        tooltip={words.label}
-        trigger={<Info size={sizes.icon} aria-hidden />}
-        placement="bottom-end"
-        triggerClassName="clubview__details"
-        panelClassName="clubview__details-panel"
-      >
-        {() => <p className="side-section__note">{words.details}</p>}
+    <div className="flex items-center gap-1">
+      <p className="m-0 min-w-0 flex-1 truncate text-small text-muted-foreground">{words.line}</p>
+      <Popover>
+        <Tooltip>
+          <TooltipTrigger asChild>
+            <PopoverTrigger asChild>
+              <Button variant="ghost" size="icon-sm" aria-label={words.label}>
+                <Info aria-hidden />
+              </Button>
+            </PopoverTrigger>
+          </TooltipTrigger>
+          <TooltipContent>{words.label}</TooltipContent>
+        </Tooltip>
+        <PopoverContent
+          align="end"
+          aria-label={words.label}
+          className="w-[min(18rem,calc(100vw-2rem))]"
+        >
+          <p className="m-0 text-small">{words.details}</p>
+        </PopoverContent>
       </Popover>
     </div>
   );
 }
+
+/** A to-do's tile (redesign spec 6.4): its tone's tint and icon, or quiet. */
+const NEEDS_YOU_TILE: Record<NeedsYouKind, { icon: LucideIcon; tone: string }> = {
+  paymentProblem: { icon: CreditCard, tone: 'bg-destructive-tint text-destructive' },
+  subscriptionEnded: { icon: CreditCard, tone: 'bg-destructive-tint text-destructive' },
+  subscriptionPaused: { icon: CreditCard, tone: 'bg-warning-tint text-warning' },
+  noSubscription: { icon: CreditCard, tone: 'bg-secondary text-muted-foreground' },
+  trialEnding: { icon: CreditCard, tone: 'bg-warning-tint text-warning' },
+  subscriptionEnding: { icon: CreditCard, tone: 'bg-warning-tint text-warning' },
+  noPropertyLine: { icon: PenLine, tone: 'bg-secondary text-muted-foreground' },
+  noMapPack: { icon: Package, tone: 'bg-secondary text-muted-foreground' },
+  mapPackFailed: { icon: Package, tone: 'bg-destructive-tint text-destructive' },
+  guestPassEnding: { icon: Clock, tone: 'bg-warning-tint text-warning' },
+  invitesNotUsed: { icon: UserPlus, tone: 'bg-secondary text-muted-foreground' },
+};
 
 /** The admin's to-dos (the shared needsYou rules), each with the way to deal with it. */
 function NeedsYou(props: {
   items: readonly NeedsYouItem[];
   onDraw?: (() => void) | undefined;
   drawing?: boolean;
-  /** The heading, focused when the peek's chip opens the list. */
+  /** The heading, focused when the peek's Badge opens the list. */
   headingRef?: Ref<HTMLHeadingElement>;
 }) {
   return (
-    <section className="side-section" aria-labelledby="needs-you">
-      <h2 id="needs-you" className="side-section__title" tabIndex={-1} ref={props.headingRef}>
-        Needs you{' '}
-        <span className="side-section__count text-readout-inline">{props.items.length}</span>
-      </h2>
+    <section className={cn(panelSection, 'grid gap-1')} aria-labelledby="needs-you">
+      <SectionHead
+        id="needs-you"
+        title="Needs you"
+        count={props.items.length}
+        headingRef={props.headingRef}
+      />
       {props.items.length === 0 ? (
-        <div className="side-section__empty-state">
-          <EmptyState icon={CircleCheck} title={NEEDS_YOU_EMPTY.title} titleAs="h3">
-            {NEEDS_YOU_EMPTY.line}
-          </EmptyState>
-        </div>
+        <Empty className="p-4">
+          <EmptyHeader>
+            <EmptyMedia>
+              <CircleCheck aria-hidden />
+            </EmptyMedia>
+            <EmptyTitle role="heading" aria-level={3}>
+              {NEEDS_YOU_EMPTY.title}
+            </EmptyTitle>
+            <EmptyDescription>{NEEDS_YOU_EMPTY.line}</EmptyDescription>
+          </EmptyHeader>
+        </Empty>
       ) : (
-        <ul className="rows">
+        <ul className="m-0 grid list-none divide-y divide-border p-0">
           {props.items.map((item) => {
             const page = ACTION_PAGES[item.action];
             const label = page ? PAGES.find((p) => p.path === page)!.label : null;
             const titleId = `needs-${item.id}`;
+            const tile = NEEDS_YOU_TILE[item.kind];
             return (
-              <li key={item.id} className="row-item">
-                <div className="row-item__text">
-                  <p id={titleId} className="row-item__title">
+              <li key={item.id} className="flex items-center gap-3 py-2.5">
+                <span
+                  aria-hidden
+                  className={cn(
+                    'grid size-7 shrink-0 place-items-center rounded-md [&_svg]:size-4',
+                    tile.tone,
+                  )}
+                >
+                  <tile.icon />
+                </span>
+                <div data-slot={MAP_SLOTS.needsYouText} className="min-w-0 flex-1">
+                  <p id={titleId} className="m-0 text-body font-medium">
                     {item.title}
                   </p>
-                  {item.detail ? <p className="row-item__detail">{item.detail}</p> : null}
+                  {item.detail ? (
+                    <p className="m-0 text-small text-muted-foreground">{item.detail}</p>
+                  ) : null}
                 </div>
                 {page && label ? (
-                  <ButtonLink size="sm" href={pageHref(page)} aria-describedby={titleId}>
-                    {label}
-                  </ButtonLink>
+                  <Button asChild variant="outline" size="sm">
+                    <a href={pageHref(page)} aria-describedby={titleId}>
+                      {label}
+                    </a>
+                  </Button>
                 ) : item.action === 'drawPropertyLine' && props.onDraw ? (
                   <Button
+                    variant="outline"
                     size="sm"
                     onClick={props.onDraw}
                     disabled={props.drawing}
@@ -917,7 +1073,9 @@ function NeedsYou(props: {
                     {props.drawing ? 'Drawing' : 'Draw'}
                   </Button>
                 ) : (
-                  <span className="row-item__where">In the app</span>
+                  <span className="text-small whitespace-nowrap text-muted-foreground">
+                    In the app
+                  </span>
                 )}
               </li>
             );
@@ -929,8 +1087,8 @@ function NeedsYou(props: {
 }
 
 /**
- * Members and the subscription at a glance, each linking to its page (the stand and area counts
- * are Stands and areas' own line).
+ * Members and the subscription at a glance, each a 40 px row linking to its page (the stand and
+ * area counts are Stands and areas' own line).
  */
 function ClubSummary({ details }: { details: ClubDetails }) {
   const rows: { href: string; label: string; value: string }[] = [
@@ -950,16 +1108,15 @@ function ClubSummary({ details }: { details: ClubDetails }) {
       : []),
   ];
   return (
-    <section className="side-section" aria-labelledby="club-summary">
-      <h2 id="club-summary" className="side-section__title">
-        The club
-      </h2>
-      <ul className="rows" aria-label="Club summary">
+    <section className={cn(panelSection, 'grid gap-1')} aria-labelledby="club-summary">
+      <SectionHead id="club-summary" title="The club" />
+      <ul className="m-0 -mx-2 grid list-none p-0" aria-label="Club summary">
         {rows.map((row) => (
           <li key={row.label}>
-            <a className="row-link" href={row.href}>
-              <span className="row-link__label">{row.label}</span>{' '}
-              <span className="row-link__value text-readout-inline">{row.value}</span>
+            <a className={listRow} href={row.href}>
+              <span className="flex-1 text-muted-foreground">{row.label}</span>{' '}
+              <span className="tabular-nums">{row.value}</span>
+              <ChevronRight aria-hidden />
             </a>
           </li>
         ))}
@@ -1041,9 +1198,9 @@ function CreateClub(props: { api: ClubApi; onCreated: () => void }) {
         />
       </Field>
       <div className="form-plate__actions">
-        <Button variant="primary" type="submit" loading={busy}>
+        <LegacyButton variant="primary" type="submit" loading={busy}>
           {busy ? 'Creating club…' : 'Create club'}
-        </Button>
+        </LegacyButton>
       </div>
       {error ? (
         <p className="form-error" role="alert">

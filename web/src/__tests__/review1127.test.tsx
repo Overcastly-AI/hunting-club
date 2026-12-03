@@ -29,6 +29,7 @@ import {
 import { packArchive, packFetch } from '../testing/packArchive';
 import { requestCode } from '../testing/shell';
 import { ADMIN_NAV_LABEL } from '../shell/Shell';
+import { slot } from '../map/slots';
 
 function renderSignInPage() {
   const auth = fakeCognitoAuth();
@@ -72,23 +73,24 @@ describe('sign-in page (redesign spec 6.3)', () => {
     try {
       renderSignInPage();
       await screen.findByLabelText(signInCopy.email);
-      const map = document.querySelector('.map-backdrop')!;
+      const map = document.querySelector(slot('map'))!;
       await waitFor(() =>
-        expect(map.querySelectorAll('.plan__basemap image').length).toBeGreaterThan(0),
+        expect(map.querySelectorAll(`${slot('basemap')} image`).length).toBeGreaterThan(0),
       );
       for (const [url] of fetch.mock.calls) expect(url).toBe(`/${SAMPLE_PACK.s3Key}`);
     } finally {
       vi.unstubAllGlobals();
     }
     expect(opacity.backdrop).toBe(0.45);
-    expect(globalCss()).toContain(`.map-backdrop .plan__basemap { opacity: ${opacity.backdrop}; }`);
+    const basemap = document.querySelector(`${slot('basemap')}[data-backdrop]`)!;
+    expect(basemap.getAttribute('opacity')).toBe(String(opacity.backdrop));
   });
 
   it('on a phone or tablet: the Card alone on the page, no map band, a 16 px email field', async () => {
     renderSignInPage();
     const email = await screen.findByLabelText(signInCopy.email);
     // The map's pane shows from the desktop width only.
-    const pane = document.querySelector('.map-backdrop')!.parentElement!;
+    const pane = document.querySelector(slot('map'))!.parentElement!;
     expect(pane.className.split(' ')).toEqual(expect.arrayContaining(['hidden', 'lg:block']));
     // The Card on the page fill; on a desktop the same block sits plain in its column.
     const card = email.closest('[data-slot="card"]')!;

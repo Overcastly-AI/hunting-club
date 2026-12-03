@@ -1,7 +1,6 @@
 import { X } from 'lucide-react';
 import { useEffect, useId, useRef, type ReactNode } from 'react';
 import { Button } from './Button';
-import { cx } from './cx';
 
 /** On <html> while any dialog is open: the page behind does not scroll. */
 const SCROLL_LOCK = 'ui-scroll-lock';
@@ -13,8 +12,7 @@ let openDialogs = 0;
  * stays inside; Esc and a click on the scrim call onClose (an open tooltip takes the first
  * Esc, as the top layer); focus goes back to the control that opened it, even when the
  * dialog is unmounted with its content; the opener may be an SVG control (a map marker). A bottom
- * sheet under 640 px; above it, centred, or a panel down the right edge (`placement="side"`, for
- * details of something picked on the map). Footer: secondary actions first, the main one last.
+ * sheet under 640 px; above it, centred. Footer: secondary actions first, the main one last.
  */
 export function Dialog(props: {
   open: boolean;
@@ -27,8 +25,6 @@ export function Dialog(props: {
   closeLabel?: string;
   /** The <dialog>'s id, for the opener's aria-controls (it stays in the page while closed). */
   id?: string;
-  /** Centred (default), or a panel down the right edge from the tablet width up. */
-  placement?: 'center' | 'side';
 }) {
   const ref = useRef<HTMLDialogElement>(null);
   const id = useId();
@@ -58,7 +54,7 @@ export function Dialog(props: {
     <dialog
       ref={ref}
       id={props.id}
-      className={cx('ui-dialog', props.placement === 'side' && 'ui-dialog--side')}
+      className="ui-dialog"
       tabIndex={-1}
       aria-labelledby={`${id}-title`}
       aria-describedby={props.description ? `${id}-description` : undefined}

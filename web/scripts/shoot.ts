@@ -1,9 +1,9 @@
 // Browser checks and screenshots of the admin over sample data (the dev-only demo, src/demo),
 // served from the kit build with the real security headers (infra/src/security-headers.ts).
-// For every page at 1280 and 390 px wide (My club and Stands and areas also at 500; My club
-// on the iPhone audit's phones with touch: SE portrait, iPhone 15 portrait and landscape, Pro Max landscape, and those two on
-// their side again with Safari's bars showing, PHONE_VIEWPORTS), in the dark and daylight themes
-// (the phones dark only), it checks:
+// For every page at 1280 and 390 px wide (Stands and areas also at 500 and on the iPhone audit's
+// phones on their side, PHONE_VIEWPORTS; My club at CLUB_VIEWPORTS: 1280, a 768 tablet, a 390
+// phone and an 851 x 393 phone on its side, the last three with touch), in the dark and
+// daylight themes (the audit's phones dark only), it checks:
 // no Content-Security-Policy violation, no horizontal scroll, axe with no serious or critical
 // issue, and that the phone's More sheet takes focus and gives it back to the More tab. On My
 // club it measures the map chrome's real rects against the coverage budget (docs/DESIGN.md
@@ -65,6 +65,7 @@ import { createRequire } from 'node:module';
 import { join, resolve } from 'node:path';
 import { DEMO_SMALL_AREA } from '../src/demo/demoServices';
 import { VIEW_ZOOM } from '../src/map/plan';
+import { slot } from '../src/map/slots';
 import { PAGES } from '../src/shell/routes';
 import { MEASURED_CONTROLS, type MeasuredControl } from '@huntclub/ui/kit/gallery';
 import { UI_KIT_HASH } from '../src/kit/routes';
@@ -85,7 +86,6 @@ interface Viewport {
 }
 /** My club's map, and Stands and areas' list beside the map, at the in-between width. */
 const MAP_PAGES = ['#/club', '#/stands'] as const;
-const MY_CLUB = ['#/club'] as const;
 /** On a phone on its side the Stands page is two panes too (UAT 12-02: a 137 px map band). */
 const LANDSCAPE_PAGES = MAP_PAGES;
 const VIEWPORTS: readonly Viewport[] = [
@@ -94,8 +94,6 @@ const VIEWPORTS: readonly Viewport[] = [
   { name: '500', width: 500, height: 844, pages: MAP_PAGES },
   { name: '390', width: 390, height: 844 },
   // The iPhone audit (2026-11-28): CSS px of each phone's browser viewport.
-  { name: 'se', width: 375, height: 667, touch: true, pages: MY_CLUB },
-  { name: 'iphone15', ...IPHONE_15_SCREEN, touch: true, pages: MY_CLUB },
   {
     name: 'iphone15-landscape',
     width: IPHONE_15_SCREEN.height,
@@ -133,6 +131,16 @@ const SHELL_VIEWPORTS: readonly Viewport[] = [
   { name: '768', width: 768, height: 1024, touch: true },
   { name: '375', width: 375, height: 667, touch: true },
   { name: '851x393', width: 851, height: 393, touch: true },
+];
+/**
+ * My club (redesign 2a): a desktop with a mouse, a tablet, a phone upright and a phone on its
+ * side (the side sheet), the last three with touch; every one in both themes.
+ */
+const CLUB_VIEWPORTS: readonly Viewport[] = [
+  SHELL_VIEWPORTS[0]!,
+  SHELL_VIEWPORTS[1]!,
+  { name: '390', width: 390, height: 844, touch: true },
+  SHELL_VIEWPORTS[3]!,
 ];
 /** File name word for each stored theme preference. */
 const THEMES = { dark: 'dark', light: 'daylight' } as const;
@@ -197,16 +205,26 @@ const codeStep = async (page: Page) => {
   await page.getByRole('button', { name: signInCopy.sendCode }).click();
   await page.waitForSelector('input[autocomplete="one-time-code"]');
 };
-/** The map chrome measured over My club's map: the pill, the stack, the sheet and the footer line. */
+/** My club's map box (the club view's ClubMap). */
+const CLUB_MAP = `${slot('clubView')} ${slot('map')}`;
+/** The ground: the picture that takes the keys and the wheel, with its zoom and settled state. */
+const GROUND = slot('ground');
+/** A stand a tap opens (not an editor's draft). */
+const STAND_BUTTON = `${slot('stand')}[role="button"]`;
+/** An open sheet (packages/ui Sheet on the native dialog): a stand's details, phones' Layers. */
+const OPEN_SHEET = 'dialog[open][data-slot="sheet-content"]';
+/**
+ * The map chrome measured over My club's map: the pill (or the editor's), its conditions card,
+ * the right edge's icon group and its note, Layers, the sheet and the footer line.
+ */
 const CHROME = [
-  '.map-pill',
-  '.map-stack .ui-popover__trigger',
-  '.map-stack > .ui-button',
-  '.map-stack__zoom',
-  '.map-stack__note',
-  '.map-layers:not([hidden])',
-  '.map-sheet',
-  '.plan__footer',
+  slot('pill'),
+  slot('editPill'),
+  slot('conditions'),
+  `${slot('controls')} > *`,
+  slot('layers'),
+  slot('sheet'),
+  slot('footer'),
 ].join(', ');
 /** Chrome comes back once the map has been still this long (mapChrome.autoHide). */
 const settle = (page: Page) => page.waitForTimeout(mapChrome.autoHide.idleMs + 250);
@@ -217,7 +235,7 @@ const chromeRects = (page: Page) =>
       const box = (el) => { const r = el.getBoundingClientRect(); return { x: r.left, y: r.top, width: r.width, height: r.height }; };
       const shown = (el) => { const s = getComputedStyle(el); return s.display !== 'none' && s.visibility !== 'hidden' && Number(s.opacity) > 0; };
       return {
-        map: box(document.querySelector('.clubview__map')),
+        map: box(document.querySelector('${CLUB_MAP}')),
         overlays: [...document.querySelectorAll(${JSON.stringify(CHROME)})].filter(shown).map(box),
       };
     })()`,
@@ -225,20 +243,21 @@ const chromeRects = (page: Page) =>
 /** Opens the Layers popover from the icon stack. */
 const openLayers = async (page: Page) => {
   await page.getByRole('button', { name: 'Layers' }).click();
-  await page.waitForSelector('.map-layers:not([hidden])');
+  await page.waitForSelector(slot('layers'));
 };
 /** Switches the basemap to Topo (the property line's stronger stroke), then closes Layers. */
 const topo = async (page: Page) => {
   await openLayers(page);
-  await page.getByRole('radio', { name: 'Topo' }).click();
+  // The thumbnail's label (its radio is visually hidden under it), as a pointer picks it.
+  await page.locator(`${slot('layers')} label:has-text("Topo")`).click();
   await page.keyboard.press('Escape');
   await page.evaluate(`document.activeElement.blur()`);
   await page.waitForTimeout(250);
 };
-/** Drops the pill's card (phones and tablets: on a desktop the conditions are in the panel). */
+/** Drops the pill's conditions card (a popover under it, on every layout). */
 const openPill = async (page: Page) => {
   await page.getByRole('button', { name: /^Today at the property/ }).click();
-  await page.waitForSelector('.map-pill__card:not([hidden])');
+  await page.waitForSelector(slot('conditions'));
 };
 /** Raises the sheet to half with its handle's button. */
 const sheetHalf = async (page: Page) => {
@@ -252,7 +271,7 @@ const sheetFull = async (page: Page) => {
 };
 /** Moves the map from the keyboard (+ zooms in), then waits for the chrome to come back. */
 const keys = async (page: Page, ...pressed: string[]) => {
-  await page.evaluate(`document.querySelector('.plan__svg--ground').focus()`);
+  await page.evaluate(`document.querySelector('${GROUND}').focus()`);
   for (const key of pressed) await page.keyboard.press(key);
   await settle(page);
 };
@@ -262,7 +281,7 @@ const keys = async (page: Page, ...pressed: string[]) => {
  */
 const openStand = async (page: Page) => {
   await tapStand(page, 'Big Oak Ladder');
-  await page.waitForSelector('.ui-dialog--side[open] .stand-facts');
+  await page.waitForSelector(`${OPEN_SHEET} ${slot('standFact')}`);
   await page.waitForTimeout(250);
 };
 /**
@@ -270,7 +289,7 @@ const openStand = async (page: Page) => {
  * focus in an effect, a task after the render that shows the selection, and says so with
  * `data-settled`. Until then a stand measured is where the map is about to move it from.
  */
-const mapSettled = (page: Page) => page.waitForSelector('.plan__svg--ground[data-settled="true"]');
+const mapSettled = (page: Page) => page.waitForSelector(`${GROUND}[data-settled="true"]`);
 /**
  * A tap on the middle of a stand's marker, which must land on a stand (never the chrome or a
  * name); where stands share the spot at this zoom it asks which stand (StandPicker): its row.
@@ -279,26 +298,26 @@ const tapStand = async (page: Page, stand: string) => {
   await mapSettled(page);
   const [x, y] = await standAt(page, stand);
   const onStand = await page.evaluate<boolean>(
-    `!!document.elementFromPoint(${x}, ${y})?.closest('.plan__stand--button')`,
+    `!!document.elementFromPoint(${x}, ${y})?.closest('${STAND_BUTTON}')`,
   );
   if (!onStand) throw new Error(`${stand}'s middle (${x}, ${y}) is not on a stand`);
   await page.mouse.click(x, y);
   const asked = await page.evaluate<boolean>(
-    `document.querySelector('.stand-picker')?.textContent.startsWith(${JSON.stringify(STAND_PICKER.title)}) ?? false`,
+    `document.querySelector('${slot('standPicker')}')?.textContent.startsWith(${JSON.stringify(STAND_PICKER.title)}) ?? false`,
   );
-  if (asked) await page.locator(`.stand-picker button[aria-label^="${stand},"]`).click();
+  if (asked) await page.locator(`${slot('standPicker')} button[aria-label^="${stand},"]`).click();
 };
 /** The map's zoom and the page's own (pinch) scale. */
 const zooms = (page: Page) =>
   page.evaluate<{ map: number; page: number }>(
-    `({ map: Number(document.querySelector('.plan__svg--ground').dataset.zoom), page: visualViewport.scale })`,
+    `({ map: Number(document.querySelector('${GROUND}').dataset.zoom), page: visualViewport.scale })`,
   );
 /** The middle of a stand's 48 px target, in page px. */
 const standAt = (page: Page, stand: string) =>
   page.evaluate<[number, number]>(
     `(() => {
-      const s = [...document.querySelectorAll('.plan__stand.plan__stand--button')].find((b) => b.getAttribute('aria-label').startsWith(${JSON.stringify(stand)} + ','));
-      const r = s.querySelector('.plan__stand-hit').getBoundingClientRect();
+      const s = [...document.querySelectorAll('${STAND_BUTTON}')].find((b) => b.getAttribute('aria-label').startsWith(${JSON.stringify(stand)} + ','));
+      const r = s.querySelector('${slot('standHit')}').getBoundingClientRect();
       return [r.left + r.width / 2, r.top + r.height / 2];
     })()`,
   );
@@ -311,7 +330,7 @@ const zoomToNames = async (page: Page) => {
   const [x, y] = await standAt(page, 'Big Oak Ladder');
   for (let i = 0; i < 12 && (await zooms(page)).map < mapChrome.labels.minZoom + 0.25; i++) {
     await page.evaluate(
-      `document.querySelector('.plan__svg--ground').dispatchEvent(new WheelEvent('wheel', { deltaY: -100, clientX: ${x}, clientY: ${y}, bubbles: true, cancelable: true }))`,
+      `document.querySelector('${GROUND}').dispatchEvent(new WheelEvent('wheel', { deltaY: -100, clientX: ${x}, clientY: ${y}, bubbles: true, cancelable: true }))`,
     );
     await page.waitForTimeout(60);
   }
@@ -326,17 +345,17 @@ const labelChecks = async (page: Page, label: string, problems: string[]) => {
   const found = await page.evaluate<string[]>(
     `(() => {
       const out = [];
-      const stands = [...document.querySelectorAll('.plan__stand.plan__stand--button')];
+      const stands = [...document.querySelectorAll('${STAND_BUTTON}')];
       const name = (s) => s.getAttribute('aria-label').split(',')[0];
       for (const s of stands) {
-        const r = s.querySelector('.plan__stand-hit').getBoundingClientRect();
+        const r = s.querySelector('${slot('standHit')}').getBoundingClientRect();
         const x = r.left + r.width / 2, y = r.top + r.height / 2;
         if (x < 0 || y < 0 || x > innerWidth || y > innerHeight) continue;
         const top = document.elementFromPoint(x, y);
-        if (top && top.closest('.plan__area-button')) out.push('a tap on ' + name(s) + ' lands on an area name');
+        if (top && top.closest('${slot('areaButton')}')) out.push('a tap on ' + name(s) + ' lands on an area name');
       }
-      const boxes = stands.map((s) => [name(s), s.querySelector('.plan__stand-box').getBoundingClientRect()]);
-      for (const t of document.querySelectorAll('.plan__area-label')) {
+      const boxes = stands.map((s) => [name(s), s.querySelector('${slot('standBox')}').getBoundingClientRect()]);
+      for (const t of document.querySelectorAll('${slot('areaLabel')}')) {
         const a = t.getBoundingClientRect();
         for (const [n, b] of boxes)
           if (a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom)
@@ -347,22 +366,39 @@ const labelChecks = async (page: Page, label: string, problems: string[]) => {
   );
   for (const f of found) problems.push(`${label}: ${f}`);
 };
+/**
+ * My club zoomed out until stands share a spot, then a tap on Big Oak Ladder's middle: the
+ * StandPicker asks which stand.
+ */
+const openPicker = async (page: Page) => {
+  await mapSettled(page);
+  for (let i = 0; i < 8; i++) {
+    const [x, y] = await standAt(page, 'Big Oak Ladder');
+    await page.mouse.click(x, y);
+    await page.waitForTimeout(150);
+    if (await page.evaluate<boolean>(`!!document.querySelector('${slot('standPicker')}')`)) return;
+    // A stand on its own opened its details: close them, then step out a level.
+    await page.keyboard.press('Escape');
+    await keys(page, '-');
+  }
+  throw new Error('no zoom put two stands on one spot');
+};
 /** My club with a placed stand open in the stand editor (from its details: Edit stand). */
 const editStand = async (page: Page) => {
   await openStand(page);
   await page.getByRole('button', { name: 'Edit stand' }).click();
-  await page.waitForSelector('.draw__stand');
+  await page.waitForSelector(slot('standDraft'));
 };
 /**
  * My club with an area open in the area editor: a real click on its name where the map shows
  * it (from zoom 15, clear of every stand), else Edit in the list.
  */
 const editArea = async (page: Page) => {
-  const name = '.plan__area-button[aria-label^="North 40"]';
+  const name = `${slot('areaButton')}[aria-label^="North 40"]`;
   const onMap = await page.evaluate<boolean>(`!!document.querySelector('${name}')`);
   if (onMap) {
     await page.locator(name).click();
-    await page.waitForSelector('.draw__corner');
+    await page.waitForSelector(slot('drawCorner'));
     await settle(page);
   } else await editAreaFromRow('North 40')(page);
 };
@@ -371,9 +407,10 @@ const editArea = async (page: Page) => {
  * panel, as UAT 12-02 opened a 2 acre area: the editor must fit the area, not the property.
  */
 const editAreaFromRow = (area: string) => async (page: Page) => {
-  if (await page.evaluate<boolean>(`!!document.querySelector('.map-sheet')`)) await sheetHalf(page);
+  if (await page.evaluate<boolean>(`!!document.querySelector('${slot('sheet')}')`))
+    await sheetHalf(page);
   await page.getByRole('button', { name: `Edit ${area}` }).click();
-  await page.waitForSelector('.draw__corner');
+  await page.waitForSelector(slot('drawCorner'));
   await settle(page);
 };
 /** The club switcher (beside the sidebar), or the More sheet that holds the club on a phone. */
@@ -385,21 +422,26 @@ const openClubSwitcher = async (page: Page) => {
 /** My club with a new stand being placed (the "+" menu beside Stands and areas, Add stand). */
 const addStand = async (page: Page) => {
   await placesMenu(page, 'Add stand');
-  await page.waitForSelector('.draw__cross');
+  await page.waitForSelector(slot('drawCross'));
   await settle(page);
 };
-/** Picks `item` from the "+" menu beside Stands and areas (in the panel, or the sheet at its peek). */
+/**
+ * Picks `item` from the "+ Add" menu beside Stands and areas (in the panel, or the sheet at its
+ * peek, where the button may be below the fold): focused and opened from the keyboard, as the
+ * DropdownMenu opens on a key or a press, never a synthetic click.
+ */
 const placesMenu = async (page: Page, item: string) => {
-  await page.evaluate(`document.querySelector('.side-section__add').click()`);
-  await page.waitForSelector('.add-menu:not([hidden])');
+  await page.evaluate(`document.querySelector('${slot('placesAdd')}').focus()`);
+  await page.keyboard.press('Enter');
+  await page.waitForSelector('[role="menu"]');
   await page.evaluate(
-    `[...document.querySelectorAll('.add-menu .ui-button')].find((b) => b.textContent === ${JSON.stringify(item)}).click()`,
+    `[...document.querySelectorAll('[role="menuitem"]')].find((b) => b.textContent === ${JSON.stringify(item)}).click()`,
   );
 };
 /** My club with its property line open in the editor (the "+" menu's Edit property line). */
 const editLine = async (page: Page) => {
   await placesMenu(page, 'Edit property line');
-  await page.waitForSelector('.draw__corner');
+  await page.waitForSelector(slot('drawCorner'));
   await settle(page);
 };
 /** The map's zoom (the ground's data-zoom) and the page's own pinch zoom. */
@@ -411,8 +453,8 @@ const editLine = async (page: Page) => {
 async function touchChecks(page: Page, cdp: Cdp, label: string, problems: string[]) {
   const at = await page.evaluate<{ stand: [number, number]; ground: [number, number] }>(
     `(() => {
-      const s = document.querySelector('.plan__stand--button .plan__stand-hit').getBoundingClientRect();
-      const m = document.querySelector('.clubview__map').getBoundingClientRect();
+      const s = document.querySelector('${STAND_BUTTON} ${slot('standHit')}').getBoundingClientRect();
+      const m = document.querySelector('${CLUB_MAP}').getBoundingClientRect();
       return { stand: [s.left + s.width / 2, s.top + s.height / 2], ground: [m.left + 24, m.top + m.height * 0.45] };
     })()`,
   );
@@ -436,7 +478,7 @@ async function touchChecks(page: Page, cdp: Cdp, label: string, problems: string
   await touch('touchEnd', []);
   await page.waitForTimeout(300);
   const pinched = await zooms(page);
-  const opened = await page.evaluate<boolean>(`!!document.querySelector('.ui-dialog--side[open]')`);
+  const opened = await page.evaluate<boolean>(`!!document.querySelector('${OPEN_SHEET}')`);
   await page.touchscreen.tap(...at.ground);
   await page.waitForTimeout(80);
   await page.touchscreen.tap(...at.ground);
@@ -475,20 +517,20 @@ const fillReport: string[] = [];
 const fillsOpenMap = async (page: Page, label: string, problems: string[]) => {
   const found = await page.evaluate<{ open: PageBox; line: PageBox | null; dots: PageBox[] }>(
     `(() => { ${BOX_JS}
-      const map = box(document.querySelector('.clubview__map'));
+      const map = box(document.querySelector('${CLUB_MAP}'));
       const open = { ...map };
-      const sheet = document.querySelector('.map-sheet');
+      const sheet = document.querySelector('${slot('sheet')}');
       if (sheet) { const s = box(sheet);
         if (s.right < map.right - 1) open.left = Math.max(open.left, s.right); else open.bottom = Math.min(open.bottom, s.top); }
-      const pill = document.querySelector('.map-pill');
+      const pill = document.querySelector('${slot('pill')}, ${slot('editPill')}');
       if (pill) { const p = box(pill); if (p.right > open.left && p.left < open.right) open.top = Math.max(open.top, p.bottom); }
       // The shape being edited (its corners' middles: an area, or the line), else the property line.
-      const corners = [...document.querySelectorAll('.draw__dot')].map(box)
+      const corners = [...document.querySelectorAll('${slot('drawDot')}')].map(box)
         .map((d) => { const x = (d.left + d.right) / 2, y = (d.top + d.bottom) / 2; return { left: x, right: x, top: y, bottom: y }; });
-      const lines = corners.length ? corners : [...document.querySelectorAll('.clubview__map .plan__line')].map(box);
+      const lines = corners.length ? corners : [...document.querySelectorAll('${CLUB_MAP} ${slot('propertyLine')}')].map(box);
       const line = lines.length ? { left: Math.min(...lines.map((l) => l.left)), top: Math.min(...lines.map((l) => l.top)),
         right: Math.max(...lines.map((l) => l.right)), bottom: Math.max(...lines.map((l) => l.bottom)) } : null;
-      return { open, line, dots: [...document.querySelectorAll('.draw__dot')].map(box) };
+      return { open, line, dots: [...document.querySelectorAll('${slot('drawDot')}')].map(box) };
     })()`,
   );
   const { open, line, dots } = found;
@@ -519,24 +561,26 @@ const fillsOpenMap = async (page: Page, label: string, problems: string[]) => {
 };
 
 /**
- * Layers (UAT 11-28): the panel lies inside the map and off the sheet, and Fit property and the
- * Areas switch are whole, on screen and on top.
+ * Layers (UAT 11-28): the popover lies inside the map and off the sheet (on a phone, a short
+ * sheet: inside the window), and Fit property and the Club areas switch are whole, on screen and
+ * on top.
  */
 const layersInView = async (page: Page, label: string, problems: string[]) => {
   const found = await page.evaluate<string[]>(
     `(() => { ${BOX_JS}
       const out = [];
-      const map = box(document.querySelector('.clubview__map'));
       const view = { left: 0, top: 0, right: innerWidth, bottom: innerHeight };
-      const panel = document.querySelector('.map-layers:not([hidden])');
+      const panel = document.querySelector('${slot('layers')}');
       if (!panel) return ['Layers is not open'];
+      const asSheet = panel.matches('dialog');
+      const map = asSheet ? view : box(document.querySelector('${CLUB_MAP}'));
       const p = box(panel);
       if (!inside(p, map)) out.push('the Layers panel runs off the map ' + JSON.stringify({ p, map }));
-      const sheet = document.querySelector('.map-sheet');
-      if (sheet && meets(p, box(sheet))) out.push('the sheet covers the Layers panel');
+      const sheet = document.querySelector('${slot('sheet')}');
+      if (sheet && !asSheet && meets(p, box(sheet))) out.push('the sheet covers the Layers panel');
       const fit = [...panel.querySelectorAll('button')].find((b) => b.textContent.trim() === 'Fit property');
-      const areas = [...panel.querySelectorAll('.ui-switch')].find((s) => s.textContent.trim() === 'Areas');
-      for (const [name, el] of [['Fit property', fit], ['the Areas switch', areas]]) {
+      const areas = [...panel.querySelectorAll('label')].find((l) => l.textContent.trim() === 'Club areas')?.querySelector('[role="switch"]');
+      for (const [name, el] of [['Fit property', fit], ['the Club areas switch', areas]]) {
         if (!el) { out.push(name + ' is missing'); continue; }
         const b = box(el);
         if (!inside(b, map) || !inside(b, view)) out.push(name + ' is cut off ' + JSON.stringify(b));
@@ -554,10 +598,10 @@ const pillCardOneLine = async (page: Page, label: string, problems: string[]) =>
   const found = await page.evaluate<string[]>(
     `(() => { ${BOX_JS}
       const out = [];
-      const card = document.querySelector('.map-pill__card:not([hidden])');
+      const card = document.querySelector('${slot('conditions')}');
       if (!card) return ['the card is not open'];
-      if (!inside(box(card), box(document.querySelector('.clubview__map')))) out.push('the card runs off the map');
-      for (const el of card.querySelectorAll('.ui-stat-tile__label, .ui-stat-tile__value'))
+      if (!inside(box(card), box(document.querySelector('${CLUB_MAP}')))) out.push('the card runs off the map');
+      for (const el of card.querySelectorAll('li > span'))
         if (el.scrollWidth > el.clientWidth + 1 || el.getClientRects().length > 1)
           out.push('"' + el.textContent + '" does not fit on one line');
       return out;
@@ -574,9 +618,9 @@ const stackReachable = async (page: Page, label: string, problems: string[]) => 
   const found = await page.evaluate<string[]>(
     `(() => { ${BOX_JS}
       const out = [];
-      const card = document.querySelector('.map-pill--open');
+      const card = document.querySelector('${slot('conditions')}');
       for (const name of ['Layers', 'Find me']) {
-        const el = document.querySelector('.map-stack [aria-label="' + name + '"]');
+        const el = document.querySelector('${slot('controls')} [aria-label="' + name + '"]');
         if (!el) { out.push(name + ' is missing'); continue; }
         const b = box(el);
         if (card && meets(box(card), b)) out.push('the card covers ' + name);
@@ -599,12 +643,12 @@ const standFieldsInView = async (page: Page, label: string, problems: string[]) 
   const found = await page.evaluate<string[]>(
     `(() => { ${BOX_JS}
       const out = [];
-      const body = document.querySelector('.map-sheet__body');
+      const body = document.querySelector('${slot('sheetBody')}');
       if (!body) return out; // a desktop: the fields are in the panel
       if (body.scrollTop > 0) out.push('the sheet opened scrolled down by ' + body.scrollTop + 'px');
       const view = { left: 0, top: 0, right: innerWidth, bottom: innerHeight };
       for (const name of ['Stand name', 'Type']) {
-        const el = [...body.querySelectorAll('.draw__fields label')].find((l) => l.textContent.trim().startsWith(name));
+        const el = [...body.querySelectorAll('${slot('drawFields')} label')].find((l) => l.textContent.trim().startsWith(name));
         if (!el) { out.push(name + ' is missing'); continue; }
         const b = box(el);
         if (!inside(b, box(body)) || !inside(b, view)) out.push('the "' + name + '" label is out of sight');
@@ -616,7 +660,7 @@ const standFieldsInView = async (page: Page, label: string, problems: string[]) 
 };
 
 /** The map's zoom, kept on the page before an act moves the sheet. */
-const ZOOM_JS = `document.querySelector('.plan__svg--ground').dataset.zoom`;
+const ZOOM_JS = `document.querySelector('${GROUND}').dataset.zoom`;
 /** Raises the sheet to half, noting the map's zoom first (sheetKeepsView compares). */
 const sheetHalfFrom = async (page: Page) => {
   await page.evaluate(`window.__zoom = ${ZOOM_JS}`);
@@ -644,12 +688,12 @@ const drawLine = async (page: Page) => {
   // Off the map (no focus ring round it in the shot), then the "+" menu's Draw property line.
   await page.evaluate(`document.activeElement.blur()`);
   await placesMenu(page, 'Draw property line');
-  await page.waitForSelector('.map-pill--edit');
+  await page.waitForSelector(slot('editPill'));
   const open = await page.evaluate<{ left: number; right: number; top: number; bottom: number }>(
     `(() => {
-      const map = document.querySelector('.clubview__map').getBoundingClientRect();
-      const pill = document.querySelector('.map-pill--edit').getBoundingClientRect();
-      const sheet = document.querySelector('.map-sheet');
+      const map = document.querySelector('${CLUB_MAP}').getBoundingClientRect();
+      const pill = document.querySelector('${slot('editPill')}').getBoundingClientRect();
+      const sheet = document.querySelector('${slot('sheet')}');
       const bottom = sheet ? sheet.getBoundingClientRect().top : map.bottom;
       return { left: map.left, right: map.right, top: pill.bottom + 24, bottom: bottom - 48 };
     })()`,
@@ -672,7 +716,7 @@ const drawLine = async (page: Page) => {
 const linkStand = async (page: Page) => {
   await page.locator('.place-list button:has-text("Field Blind")').click();
   await page.waitForSelector(
-    '.plan__stand--selected[aria-label^="Field Blind,"] .plan__stand-label',
+    `${slot('stand')}[data-selected][aria-label^="Field Blind,"] ${slot('standLabel')}`,
   );
   await tapStand(page, 'Big Oak Ladder');
   await page.waitForSelector('.place-list button[aria-pressed="true"]:has-text("Big Oak Ladder")');
@@ -700,7 +744,7 @@ const standsLayout = async (page: Page, label: string, problems: string[]) => {
     line: PageBox | null;
   }>(
     `(() => { ${BOX_JS}
-      const lines = [...document.querySelectorAll('.places__map .plan__line')].map(box);
+      const lines = [...document.querySelectorAll('.places__map ${slot('propertyLine')}')].map(box);
       return {
         short: matchMedia(${JSON.stringify(SHORT_MEDIA)}).matches,
         map: box(document.querySelector('.places__map')),
@@ -750,7 +794,7 @@ const standSelected = async (page: Page, label: string, problems: string[]) => {
   const off = await page.evaluate<number>(
     `(() => {
       const m = document.querySelector('.places__map').getBoundingClientRect();
-      const s = document.querySelector('.plan__stand--selected .plan__stand-hit').getBoundingClientRect();
+      const s = document.querySelector('${slot('stand')}[data-selected] ${slot('standHit')}').getBoundingClientRect();
       return Math.max(Math.abs(s.left + s.width / 2 - (m.left + m.width / 2)) / m.width,
         Math.abs(s.top + s.height / 2 - (m.top + m.height / 2)) / m.height);
     })()`,
@@ -765,7 +809,7 @@ const areaSelected = async (page: Page, label: string, problems: string[]) => {
   const fill = await page.evaluate<number>(
     `(() => {
       const m = document.querySelector('.places__map').getBoundingClientRect();
-      const a = document.querySelector('.places__map .plan__area--hot').getBoundingClientRect();
+      const a = document.querySelector('.places__map ${slot('area')}[data-hot]').getBoundingClientRect();
       return Math.max(a.width / m.width, a.height / m.height);
     })()`,
   );
@@ -884,17 +928,17 @@ const mapPaneCovered = async (page: Page, label: string, problems: string[]) => 
     property: boolean;
   }>(
     `(() => { ${BOX_JS}
-      const map = document.querySelector('.map-backdrop');
+      const map = document.querySelector('${slot('map')}');
       if (!map || !map.getClientRects().length) return { shown: false, open: 0, points: 0, property: true };
       const pane = box(map);
-      const tiles = [...map.querySelectorAll('.plan__basemap image')].map(box);
+      const tiles = [...map.querySelectorAll('${slot('basemap')} image')].map(box);
       let open = 0, points = 0;
       for (let y = pane.top + 1; y < pane.bottom - 1; y += 8)
         for (let x = pane.left + 1; x < pane.right - 1; x += 8) {
           points++;
           if (!tiles.some((t) => x >= t.left - 0.5 && x <= t.right + 0.5 && y >= t.top - 0.5 && y <= t.bottom + 0.5)) open++;
         }
-      const lines = [...map.querySelectorAll('.plan__line')].map(box);
+      const lines = [...map.querySelectorAll('${slot('propertyLine')}')].map(box);
       return { shown: true, open, points, property: lines.length > 0 && lines.every((l) => inside(l, pane)) };
     })()`,
   );
@@ -924,16 +968,12 @@ const UI_KIT = { path: UI_KIT_HASH, ready: '[data-slot="button"]' };
 const SHELL_PHONES = SHELL_VIEWPORTS.filter((v) => ['375', '851x393'].includes(v.name));
 
 /**
- * States that only phones and tablets have (the pill's card, the sheet): 500 and 390, both
- * themes, and the shortest phone on its side (Safari's bars showing), where the sheet is a side sheet.
+ * States that only tablets and phones have (the sheet): CLUB_VIEWPORTS under the desktop width,
+ * both themes (on its side the sheet is a side sheet).
  */
-const PHONES = [
-  [500, 'dark'],
-  [500, 'light'],
-  [390, 'dark'],
-  [390, 'light'],
-  [PHONE_VIEWPORTS.iphone15Landscape.width, 'dark'],
-] as const;
+const PHONES = CLUB_VIEWPORTS.filter((v) => v.width < breakpoints.desktop).flatMap((v) =>
+  (Object.keys(THEMES) as (keyof typeof THEMES)[]).map((t) => [v.width, t] as const),
+);
 
 /** Extra states: desktop dark only, or that plus the phone in daylight. */
 const ONCE = [[1280, 'dark']] as const;
@@ -941,14 +981,8 @@ const ONCE_EACH = [
   [1280, 'dark'],
   [390, 'light'],
 ] as const;
-/** PHONES and the two phones held upright (an SE at 375, the narrowest; an iPhone 15). */
-const PHONES_UPRIGHT = [
-  ...PHONES,
-  [PHONE_VIEWPORTS.sePortrait.width, 'dark'],
-  [PHONE_VIEWPORTS.iphone15Portrait.width, 'dark'],
-] as const;
 
-const SHOTS: readonly Shot[] = [
+const ALL_SHOTS: readonly Shot[] = [
   // The shell and sign-in (redesign 1b): every SHELL_VIEWPORTS size, both themes, measured.
   ...(
     [
@@ -1021,7 +1055,6 @@ const SHOTS: readonly Shot[] = [
     hash: '#/club',
     act: openPill,
     coverage: 'report',
-    only: PHONES_UPRIGHT,
     check: pillCardChecks,
   },
   {
@@ -1049,13 +1082,15 @@ const SHOTS: readonly Shot[] = [
     hash: '#/club',
     act: async (page) => {
       await page.evaluate(
-        `(() => { const side = document.querySelector('.clubview__side'); side.scrollTop = side.scrollHeight; })()`,
+        `(() => { const side = document.querySelector('${slot('clubPanel')}'); side.scrollTop = side.scrollHeight; })()`,
       );
       await page.waitForTimeout(250);
     },
     only: ONCE,
   },
   { name: 'my-club-stand', scenario: 'trial', hash: '#/club', act: openStand },
+  // Stands that share the spot at this zoom: a tap asks which one.
+  { name: 'my-club-stand-picker', scenario: 'trial', hash: '#/club', act: openPicker },
   { name: 'my-club-stand-edit', scenario: 'trial', hash: '#/club', act: editStand },
   {
     name: 'my-club-stand-add',
@@ -1075,7 +1110,7 @@ const SHOTS: readonly Shot[] = [
       await sheetHalf(page);
     },
     coverage: 'report',
-    only: PHONES_UPRIGHT,
+    only: PHONES,
     check: standFieldsInView,
   },
   {
@@ -1177,6 +1212,10 @@ const SHOTS: readonly Shot[] = [
   },
   { name: 'map-packs-no-line', scenario: 'noLine', hash: '#/maps', only: ONCE_EACH },
 ];
+/** Every My club state at CLUB_VIEWPORTS (the shell's own My club shot keeps its own). */
+const SHOTS: readonly Shot[] = ALL_SHOTS.map((shot) =>
+  shot.hash === '#/club' && !shot.viewports ? { ...shot, viewports: CLUB_VIEWPORTS } : shot,
+);
 
 /** A page the phone checks open (closing it closes its context). */
 type PhonePage = Page;
@@ -1225,7 +1264,7 @@ async function phoneChecks(
       );
     if (
       await page.evaluate<boolean>(
-        `!!document.querySelector('.map-backdrop')?.getClientRects().length`,
+        `!!document.querySelector('${slot('map')}')?.getClientRects().length`,
       )
     )
       problems.push(
@@ -1300,9 +1339,9 @@ async function phoneChecks(
       await page.close();
     }
     const page = await open('trial', '#/club', phone);
-    await page.waitForSelector('.plan__basemap image');
+    await page.waitForSelector(`${slot('basemap')} image`);
     await openStand(page);
-    const drawer = await boxOf(page, '.ui-dialog--side[open]');
+    const drawer = await boxOf(page, OPEN_SHEET);
     console.log(`${phone.name}: stand drawer ${drawer?.height}px of ${phone.height}px`);
     if (!drawer || drawer.height > sheetMax(phone))
       problems.push(
@@ -1407,7 +1446,7 @@ async function main() {
             // Sign-in draws the sample's map beside the form on a desktop only.
             (shot.scenario === 'signedOut' && width >= breakpoints.desktop)
           )
-            await page.waitForSelector('.plan__basemap image');
+            await page.waitForSelector(`${slot('basemap')} image`);
           if (shot.act) await shot.act(page);
           await page.waitForLoadState('networkidle');
           if (shot.coverage) {

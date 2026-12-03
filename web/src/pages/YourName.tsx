@@ -100,8 +100,8 @@ export function YourNamePrompt(props: {
   };
 
   return (
-    <section className="side-section your-name" aria-labelledby="your-name">
-      <h2 id="your-name" className="side-section__title">
+    <section className="grid gap-3" aria-labelledby="your-name">
+      <h2 id="your-name" className="m-0 text-title">
         {YOUR_NAME.title}
       </h2>
       <form className="form-plate" onSubmit={submit} noValidate>
