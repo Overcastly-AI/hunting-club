@@ -2,7 +2,7 @@ import { sizes } from '../../src/sizes';
 import { themes, type ThemeColorToken } from '../../src/theme';
 import {
   CSS_LAYER_ORDER,
-  legacyLayerCss,
+  layerCss,
   SIDEBAR_MEDIA,
   TAB_BAR_MEDIA,
   TOUCH_MEDIA,
@@ -119,8 +119,8 @@ describe('shadcn tokens from theme.ts (redesign spec 1 to 3)', () => {
     expect(css).not.toMatch(/wdth|font-stretch: (?!100%)/);
   });
 
-  it('layers the old stylesheet between preflight and the utilities', () => {
-    expect(CSS_LAYER_ORDER).toBe('@layer theme, base, legacy, components, utilities;');
-    expect(legacyLayerCss('a{}')).toBe(`${CSS_LAYER_ORDER}\n@layer legacy {\na{}\n}\n`);
+  it('layers the base between preflight and the utilities, with no old stylesheet layer', () => {
+    expect(CSS_LAYER_ORDER).toBe('@layer theme, base, components, utilities;');
+    expect(layerCss('base', 'a{}')).toBe(`${CSS_LAYER_ORDER}\n@layer base {\na{}\n}\n`);
   });
 });

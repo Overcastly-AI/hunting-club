@@ -59,8 +59,6 @@ export function tokenVariables(): Record<string, string> {
   }
   for (const [name, value] of Object.entries(spacing)) vars[`--space-${name}`] = `${value}px`;
   for (const [name, value] of Object.entries(radii)) vars[`--radius-${kebab(name)}`] = `${value}px`;
-  vars['--tap-min'] = `${sizes.minTapTarget}px`;
-  vars['--button-min-height'] = `${sizes.primaryButtonMinHeight}px`;
   vars['--control-border'] = `${sizes.controlBorder}px`;
   vars['--selected-border'] = `${sizes.selectedBorder}px`;
   vars['--motion-fast'] = `${motion.fast}ms`;

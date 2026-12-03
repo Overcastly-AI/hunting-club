@@ -174,8 +174,6 @@ describe('shape and size tokens', () => {
   it('use the spec sizes and corners', () => {
     expect(sizes.control).toBe(52);
     expect(radii.control).toBe(12);
-    expect(sizes.primaryButtonMinHeight).toBe(62);
-    expect(sizes.primaryButtonMaxHeight).toBe(66);
     expect(radii.primaryButton).toBe(10);
     expect(radii.sheetTop).toBe(16);
     expect(sizes.mapHaloWidth).toBe(3);
@@ -184,6 +182,6 @@ describe('shape and size tokens', () => {
   it('never go below the 48 px minimum tap target', () => {
     expect(sizes.minTapTarget).toBe(48);
     expect(sizes.control).toBeGreaterThanOrEqual(sizes.minTapTarget);
-    expect(sizes.primaryButtonMinHeight).toBeGreaterThanOrEqual(sizes.minTapTarget);
+    expect(uiThemes.dark.control.hit).toBe(sizes.minTapTarget);
   });
 });
