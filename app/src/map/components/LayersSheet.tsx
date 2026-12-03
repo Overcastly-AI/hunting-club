@@ -1,7 +1,9 @@
 import { UI_BORDER_WIDTH } from '@huntclub/design';
-import { formatShortDate } from '@huntclub/shared';
+import { formatShortDate, pluralize } from '@huntclub/shared';
 import {
   Check,
+  ChevronLeft,
+  ChevronRight,
   Download,
   Fullscreen,
   Map as MapIcon,
@@ -11,7 +13,7 @@ import {
   Wind,
   type LucideIcon,
 } from 'lucide-react-native';
-import type { ReactNode } from 'react';
+import { useState, type ReactNode } from 'react';
 import { Alert, Pressable, Text, View } from 'react-native';
 
 import type { LocalClubMapPack } from '../../club/mapPacks';
@@ -90,10 +92,22 @@ export const SAVED_ON_THIS_PHONE = 'Saved on this phone';
 /** The Layers button that frames the club's ground. */
 export const FIT_PROPERTY = 'Fit property';
 
+/** The Saved on this phone row's second line: the club's map, else how many areas, else none. */
+export function savedSummary(packs: readonly MapPack[], clubPack?: LocalClubMapPack): string {
+  if (clubPack) return clubPackText(clubPack);
+  if (packs.length) return pluralize(packs.length, 'area');
+  return 'None yet';
+}
+
+/** The Back button's spoken name on the saved maps page. */
+export const BACK_TO_LAYERS = 'Back to map layers';
+
 /**
- * Map layers (docs/DESIGN.md "Map chrome" 3, "Phone, layers open"): the three basemap
- * thumbnails, Fit property, the on/off rows for what is drawn over them (stands, club areas,
- * hunters, your scent), then the maps saved on this phone so they work offline.
+ * Map layers (redesign spec 6.8), a half-height sheet: Fit property in its header beside Close,
+ * the three 72 x 48 basemap thumbnails (the chosen one ringed in primary), the credit, a 48 px
+ * row with a Switch for each thing drawn over them (stands, club areas, hunters, wind and your
+ * scent), then the maps saved on this phone, a row that opens them (so they work offline): each
+ * downloaded area with its state and Delete, and Download the map for this area.
  */
 export function LayersSheet({
   visible,
@@ -111,31 +125,108 @@ export function LayersSheet({
   onClose,
 }: Props) {
   const styles = useStyles();
+  const ui = useUiTheme();
+  const [saved, setSaved] = useState(false);
+  const close = () => {
+    setSaved(false);
+    onClose();
+  };
   const confirmDelete = (pack: MapPack) =>
     Alert.alert('Delete this area?', `${pack.name} will no longer work without internet.`, [
       { text: 'Keep', style: 'cancel' },
       { text: 'Delete', style: 'destructive', onPress: () => onDelete(pack.id) },
     ]);
 
-  return (
-    <Sheet visible={visible} title="Map layers" onClose={onClose}>
-      <View style={styles.thumbs}>
-        {BASEMAP_VIEWS.map((view) => (
-          <BasemapThumb
-            key={view}
-            view={view}
-            label={BASEMAP_VIEW_LABELS[view]}
-            selected={view === basemap}
-            onPress={() => onSelect(view)}
+  if (saved) {
+    return (
+      <Sheet
+        visible={visible}
+        title={SAVED_ON_THIS_PHONE}
+        onClose={close}
+        headerAction={
+          <Button
+            variant="ghost"
+            size="icon-sm"
+            icon={ChevronLeft}
+            label={BACK_TO_LAYERS}
+            onPress={() => setSaved(false)}
           />
-        ))}
-      </View>
-      <Text style={styles.credit}>Map data: {BASEMAPS[baseOf(basemap)].attribution}</Text>
-      {onFitProperty ? (
-        <Button variant="outline" icon={Fullscreen} label={FIT_PROPERTY} onPress={onFitProperty} />
-      ) : null}
+        }
+      >
+        {packs.length === 0 && !clubPack ? (
+          <Empty icon={MapIcon} title="No areas saved yet">
+            Download the area you hunt so the map works with no signal.
+          </Empty>
+        ) : (
+          <View style={styles.rows}>
+            {clubPack ? (
+              <SavedRow icon={Check} title="Club map" detail={clubPackText(clubPack)} />
+            ) : null}
+            {packs.map((pack) => (
+              <SavedRow
+                key={pack.id}
+                icon={Download}
+                title={`${pack.name}, ${basemapBySource(pack.source)?.label ?? pack.source}`}
+                status={
+                  <Badge
+                    variant={PACK_STATUS_TONE[pack.status]}
+                    label={packStatusText(pack, progress[pack.id])}
+                  />
+                }
+              >
+                <Button
+                  variant="outline"
+                  icon={Trash2}
+                  label="Delete"
+                  accessibilityHint={`Deletes ${pack.name} from this phone`}
+                  onPress={() => confirmDelete(pack)}
+                />
+              </SavedRow>
+            ))}
+          </View>
+        )}
+        <Button
+          variant="default"
+          icon={Download}
+          label="Download the map for this area"
+          onPress={onDownload}
+        />
+      </Sheet>
+    );
+  }
 
-      <View style={styles.rows}>
+  return (
+    <Sheet
+      visible={visible}
+      title="Map layers"
+      onClose={close}
+      headerAction={
+        onFitProperty ? (
+          <Button
+            variant="ghost"
+            size="icon-sm"
+            icon={Fullscreen}
+            label={FIT_PROPERTY}
+            onPress={onFitProperty}
+          />
+        ) : null
+      }
+    >
+      <View style={styles.basemaps}>
+        <View style={styles.thumbs}>
+          {BASEMAP_VIEWS.map((view) => (
+            <BasemapThumb
+              key={view}
+              view={view}
+              label={BASEMAP_VIEW_LABELS[view]}
+              selected={view === basemap}
+              onPress={() => onSelect(view)}
+            />
+          ))}
+        </View>
+        <Text style={styles.credit}>Map data: {BASEMAPS[baseOf(basemap)].attribution}</Text>
+      </View>
+      <View>
         {available.map((id) => (
           <LayerRow
             key={id}
@@ -145,49 +236,28 @@ export function LayersSheet({
             onChange={(on) => onLayerChange(id, on)}
           />
         ))}
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={`${SAVED_ON_THIS_PHONE}. ${savedSummary(packs, clubPack)}`}
+          onPress={() => setSaved(true)}
+          style={({ pressed }) => [styles.layer, pressed && styles.pressed]}
+        >
+          <ControlIcon
+            icon={Download}
+            size={ui.control.icon}
+            color={ui.colors['muted-foreground']!}
+          />
+          <View style={styles.layerTexts}>
+            <Text style={styles.layerLabel}>{SAVED_ON_THIS_PHONE}</Text>
+            <Text style={styles.savedDetail}>{savedSummary(packs, clubPack)}</Text>
+          </View>
+          <ControlIcon
+            icon={ChevronRight}
+            size={ui.control.icon}
+            color={ui.colors['muted-foreground']!}
+          />
+        </Pressable>
       </View>
-
-      <Text accessibilityRole="header" style={styles.heading}>
-        {SAVED_ON_THIS_PHONE}
-      </Text>
-      {packs.length === 0 && !clubPack ? (
-        <Empty icon={MapIcon} title="No areas saved yet">
-          Download the area you hunt so the map works with no signal.
-        </Empty>
-      ) : (
-        <View style={styles.rows}>
-          {clubPack ? (
-            <SavedRow icon={Check} title="Club map" detail={clubPackText(clubPack)} />
-          ) : null}
-          {packs.map((pack) => (
-            <SavedRow
-              key={pack.id}
-              icon={Download}
-              title={`${pack.name}, ${basemapBySource(pack.source)?.label ?? pack.source}`}
-              status={
-                <Badge
-                  variant={PACK_STATUS_TONE[pack.status]}
-                  label={packStatusText(pack, progress[pack.id])}
-                />
-              }
-            >
-              <Button
-                variant="outline"
-                icon={Trash2}
-                label="Delete"
-                accessibilityHint={`Deletes ${pack.name} from this phone`}
-                onPress={() => confirmDelete(pack)}
-              />
-            </SavedRow>
-          ))}
-        </View>
-      )}
-      <Button
-        variant="default"
-        icon={Download}
-        label="Download the map for this area"
-        onPress={onDownload}
-      />
     </Sheet>
   );
 }
@@ -218,7 +288,7 @@ function LayerRow({
       style={({ pressed }) => [styles.layer, pressed && styles.pressed]}
     >
       <ControlIcon icon={icon} size={ui.control.icon} color={ui.colors['muted-foreground']!} />
-      <Text style={styles.layerLabel}>{label}</Text>
+      <Text style={[styles.layerLabel, styles.layerTexts]}>{label}</Text>
       <Switch checked={on} />
     </Pressable>
   );
@@ -256,9 +326,9 @@ function SavedRow({
 }
 
 const useStyles = makeUiStyles((ui) => ({
-  thumbs: { flexDirection: 'row', gap: spacing.sm },
+  basemaps: { gap: spacing[2] },
+  thumbs: { flexDirection: 'row', gap: spacing[3] },
   rows: { borderBottomWidth: UI_BORDER_WIDTH, borderColor: ui.colors.border },
-  heading: { ...uiText('sectionHead'), color: ui.colors['muted-foreground'] },
   credit: { ...uiText('small'), color: ui.colors['muted-foreground'] },
   layer: {
     minHeight: ui.control.listRow,
@@ -269,7 +339,8 @@ const useStyles = makeUiStyles((ui) => ({
     borderColor: ui.colors.border,
   },
   pressed: { backgroundColor: ui.colors.accent },
-  layerLabel: { ...uiText('body'), color: ui.colors.foreground, flex: 1 },
+  layerTexts: { flex: 1 },
+  layerLabel: { ...uiText('body'), color: ui.colors.foreground },
   saved: {
     minHeight: ui.control.listRow,
     gap: spacing.sm,

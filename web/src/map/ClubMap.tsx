@@ -11,7 +11,6 @@
 import {
   COMPACT_MEDIA,
   EDIT_PADDING,
-  ICON_SIZE,
   mapChrome,
   opacity,
   placeMapLabels,
@@ -166,14 +165,14 @@ const LABEL = mapChrome.labels;
  */
 const FOOTER_BASELINE =
   mapChrome.footer.clearance + Math.ceil(LABEL.text.size * 0.25 + LABEL.text.halo);
-const STAND = LABEL.marker;
-/** The selected or lit-up stand's 2 px `primary` ring, this far outside its box (spec 1.4). */
+/** A stand's box and its type icon (mapChrome.markers: 28 and 16). */
+const STAND = mapChrome.markers.stand.size;
+/** The selected or lit-up stand's `primary` ring, this far outside its box (spec 1.4). */
 const RING_GAP = 2;
-const RING_WIDTH = 2;
+const RING_WIDTH = mapChrome.markers.selectedRing;
 /** A stand that opens its details is tapped over a 48 px square around the marker. */
 const HIT = sizes.minTapTarget;
-/** The stand's type icon inside its 28 px box (redesign spec 3: 16). */
-const ICON = ICON_SIZE.sm;
+const ICON = mapChrome.markers.stand.icon;
 /** The faint distance grid where no basemap shows (offline with no map pack). */
 const GRID_OPACITY = 0.12;
 /** Padding around an area name's tap target. */

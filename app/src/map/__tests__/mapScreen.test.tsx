@@ -12,6 +12,9 @@ import {
   fontWidth,
   formatCoverage,
   isShortWindow,
+  UI_BORDER_WIDTH,
+  UI_FONT_FACES,
+  uiThemes,
   mapChrome,
   MOBILE_TAB_BAR_HEIGHT,
   SHEET_TOGGLE,
@@ -32,12 +35,13 @@ import { ClubGroundContext } from '../../club/ClubProvider';
 import { ClubEntitlementContext } from '../../club/entitlement';
 import type { ClubGround } from '../../club/store';
 import { tabBarHeight } from '../../navigation/tabBarLayout';
-import { ICON_SIZE, sizes, spacing } from '../../theme';
+import { sizes, spacing } from '../../theme';
 import { createMapDataStore } from '../dataSource';
 import { groundPoint } from '../geo';
 import { NOW, hunterFixture, openStandFixture } from '../../test-utils/mapFixtures';
+import { hitHeight, slopOf } from '../../test-utils/a11yAudit';
 import { inTheme } from '../../test-utils/themeAudit';
-import { CONTROL_LABELS } from '../components/MapControls';
+import { CONTROL_LABELS, GROUP_CELL } from '../components/MapControls';
 import { FOOTER_GAP } from '../components/MapFooter';
 import { PARTY_LINK } from '../components/MapPill';
 import { SCALE_LABEL_GAP } from '../components/ScaleBar';
@@ -54,6 +58,8 @@ import {
   memorySecureStorage,
 } from '../../test-utils/fakeClubApi';
 import type { MapData } from '../types';
+import { HELP_AUDIENCE_TEXT } from '../../domain/audience';
+import { ASK_FOR_A_HAND } from '../../safety/wording';
 
 jest.mock(
   '@maplibre/maplibre-react-native',
@@ -132,44 +138,47 @@ const textOf = (node: TestInstance): string =>
     .join('');
 const byId = (id: string) => screen.getByTestId(id, { includeHiddenElements: true });
 
+/** The pill's words (the touch column's 14/500). */
+const PILL_TEXT = uiThemes.dark.text.pill;
+
 /**
- * The pill: at its wrapper's corner, as wide as its words (at most 300), 48 tall. The emulator's
+ * The pill: at its wrapper's corner, as wide as what it shows (at most 300), 40 tall (redesign
+ * spec 6.8; its 48 px hit area reaches past the drawn box and covers nothing). The emulator's
  * shoot measures the wrapper's own box, so at rest the wrapper hugs the pill (no fixed width):
  * a fixed width there counted 767 px of empty wrapper on a phone on its side (31% at rest).
  */
 function pillRect(): Rect {
   const wrapper = flat(byId('map-chrome-pill'));
-  if (typeof wrapper.width === 'number')
-    return { x: num(wrapper.left), y: num(wrapper.top), width: wrapper.width, height: 48 };
   const pill = byId('map-pill');
-  const [name, next] = pill.queryAll((n) => n.type === 'Text').map((n) => textOf(n));
-  const words = Math.max(
-    textWidth(name!, fontSize.markerName, fontWidth.marker),
-    textWidth(next!, fontSize.mapLabelMin, fontWidth.markerDetail),
-  );
   const { paddingHorizontal, gap, borderWidth, minHeight, maxWidth } = flat(pill);
-  const content = 2 * num(paddingHorizontal) + 2 * num(borderWidth) + 2 * num(gap);
-  const width = content + 10 + words + ICON_SIZE.sm;
+  const height = num(minHeight);
+  if (typeof wrapper.width === 'number')
+    return { x: num(wrapper.left), y: num(wrapper.top), width: wrapper.width, height };
+  const [name, next] = pill.queryAll((n) => n.type === 'Text').map((n) => textOf(n));
+  const words = (text: string) => textWidth(text, PILL_TEXT.size, fontWidth.normal);
+  const { dot, nameMax, icon } = mapChrome.pill;
+  // The dot, the name (at most nameMax), the 1 px divider, the icon and the time, 4 gaps apart.
+  const parts = dot + Math.min(nameMax, words(name!)) + num(borderWidth) + icon + words(next!);
+  const width = 2 * num(paddingHorizontal) + 2 * num(borderWidth) + 4 * num(gap) + parts;
   return {
     x: num(wrapper.left),
     y: num(wrapper.top),
     width: Math.min(num(maxWidth), num(wrapper.maxWidth), width),
-    height: num(minHeight),
+    height,
   };
 }
 
-/** The stack: its buttons, 48 px each and 8 apart, from the right edge. */
+/** The icon group: its cells, 40 wide and 48 tall each, hairlines inside, from the right edge. */
 function stackRect(): Rect {
   const wrapper = flat(byId('map-chrome-stack'));
-  const buttons = byId('map-chrome-stack').queryAll(
+  const cells = byId('map-chrome-stack').queryAll(
     (n) => n.props.accessibilityRole === 'button' && typeof n.type === 'string',
   ).length;
-  const { button, gap } = mapChrome.stack;
   return {
-    x: SCENE.width - num(wrapper.right) - button,
+    x: SCENE.width - num(wrapper.right) - GROUP_CELL.width,
     y: num(wrapper.top),
-    width: button,
-    height: buttons * button + (buttons - 1) * gap,
+    width: GROUP_CELL.width,
+    height: cells * GROUP_CELL.height + 2 * UI_BORDER_WIDTH,
   };
 }
 
@@ -370,6 +379,13 @@ afterAll(() => {
         .join('\n'),
   );
 });
+
+/** Ask for a Hand: its name, with who it pings as its hint (never worded like an emergency). */
+function askForHand() {
+  const ask = screen.getByRole('button', { name: ASK_FOR_A_HAND });
+  expect(ask.props.accessibilityHint).toBe(HELP_AUDIENCE_TEXT.club);
+  return ask;
+}
 
 describe('the coverage budget (25% of the map at rest)', () => {
   it.each([
@@ -592,7 +608,7 @@ describe('the sheet', () => {
       text: 'Peek',
     });
     expect(screen.getByRole('button', { name: 'Check In' })).toBeTruthy();
-    expect(screen.getByRole('button', { name: 'Ask for a Hand. Pings club members' })).toBeTruthy();
+    expect(askForHand()).toBeTruthy();
     await swipe('increment');
     expect(screen.getByTestId('map-sheet-handle').props.accessibilityValue).toEqual({
       text: 'Half open',
@@ -610,9 +626,10 @@ describe('the sheet', () => {
 
   it('checked in: the status, Ask for a Hand and Check Out', async () => {
     await showMap({ checkedIn: true });
-    expect(screen.getByText(/at Ridge Stand, since 40 min ago/)).toBeTruthy();
+    expect(screen.getByText('At Ridge Stand')).toBeTruthy();
+    expect(screen.getByText(/^Since .* · 40 min ago$/)).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Check Out' })).toBeTruthy();
-    expect(screen.getByRole('button', { name: 'Ask for a Hand. Pings club members' })).toBeTruthy();
+    expect(askForHand()).toBeTruthy();
   });
 });
 
@@ -686,8 +703,9 @@ describe('stand labels', () => {
     // The two stands are about 15 px apart at zoom 16: only one name fits.
     expect(labelled()).toHaveLength(1);
     const text = labelled()[0]!;
-    expect(text.props.numberOfLines).toBe(1);
-    expect(flat(text.parent!).maxWidth).toBe(mapChrome.labels.maxWidth);
+    // One line as drawn (mapLabelText cuts the words to fit), never clipped at large text.
+    expect(text.props.numberOfLines).toBeUndefined();
+    expect(flat(byId('stand-label')).maxWidth).toBe(mapChrome.labels.maxWidth);
     expect(screen.queryByText('Available')).toBeNull();
     // Zoomed in with both on screen, each name fits beside its stand.
     await fireEvent(map(), 'regionDidChange', region({ zoom: 19, center: [-77.84985, 40.8] }));
@@ -707,13 +725,13 @@ describe('stand labels', () => {
     expect(labelled()).toHaveLength(0);
   });
 
-  it('draw no box: 13 px semibold theme text on a 2 px plate halo, beside a 32 px marker, in a 48 px target', async () => {
+  it('draw no box: 13 px semibold theme text on a 2 px plate halo, beside a 28 px marker, in a 48 px target', async () => {
     await showMap({ stands: [openStandFixture] });
     await fireEvent(map(), 'regionDidChange', region({ zoom: 16, center: [-77.8501, 40.8] }));
     const { text, marker, halo } = { ...mapChrome.labels, halo: mapChrome.labels.text.halo };
     const name = flat(screen.getByText('Ridge Stand'));
     expect([name.fontSize, name.color]).toEqual([text.size, darkTheme.colors[text.color]]);
-    expect(name.fontVariationSettings).toMatchObject({ wght: text.weight });
+    expect(name.fontFamily).toBe(UI_FONT_FACES[text.weight]);
     expect(name.fontSize).toBeGreaterThanOrEqual(13);
     // The halo: the name again in the plate colour, 2 px around it, hidden from screen readers.
     const copies = byId('stand-label').queryAll(
@@ -722,7 +740,7 @@ describe('stand labels', () => {
     expect(copies.length).toBeGreaterThan(0);
     for (const copy of copies) {
       const { left, top } = flat(copy);
-      expect(Math.hypot(num(left) - halo, num(top) - halo)).toBeCloseTo(halo, 1);
+      expect(Math.hypot(num(left), num(top))).toBeCloseTo(halo, 1);
     }
     // No plate behind it.
     expect(flat(byId('stand-label')).backgroundColor).toBeUndefined();
@@ -752,12 +770,13 @@ describe('the sheet at full', () => {
     expect(screen.queryByRole('button', { name: /^Pine Ridge Hunt Club\./ })).toBeNull();
     expect(within(byId('map-chrome-sheet')).getByText('Pine Ridge Hunt Club')).toBeTruthy();
     // Ask for a Hand stays one tap away at every detent.
-    expect(screen.getByRole('button', { name: 'Ask for a Hand. Pings club members' })).toBeTruthy();
+    expect(askForHand()).toBeTruthy();
+    // A ghost icon button, its hit area padded to 48 (hitSlop).
     const collapse = screen.getByRole('button', { name: SHEET_TOGGLE.less });
-    expect([flat(collapse).width, flat(collapse).height]).toEqual([
+    expect(num(flat(collapse).width) + slopOf(collapse).across).toBeGreaterThanOrEqual(
       sizes.minTapTarget,
-      sizes.minTapTarget,
-    ]);
+    );
+    expect(hitHeight(collapse)).toBeGreaterThanOrEqual(sizes.minTapTarget);
     await fireEvent.press(collapse);
     expect(screen.getByTestId('map-sheet-handle').props.accessibilityValue).toEqual({
       text: 'Half open',
@@ -824,13 +843,11 @@ describe('on its side (a short window): the sheet is a side sheet', () => {
     expect(
       within(screen.getByRole('button', { name: 'Check In' })).getByText('Check In'),
     ).toBeTruthy();
-    expect(
-      flat(screen.getByRole('button', { name: 'Ask for a Hand. Pings club members' })).height,
-    ).toBe(mapChrome.sheet.actionRow);
+    expect(flat(askForHand()).height).toBe(mapChrome.sheet.actionRow);
     expect((sheet.width * sheet.height) / (MAP.width * MAP.height)).toBeLessThan(0.15);
   });
 
-  it("gives way to the sheet: no stand's name or hunter's plate on it, names above it", async () => {
+  it("gives way to the sheet: no stand's or hunter's name on it, names above it", async () => {
     const view = { center: { lon: -77.86, lat: 40.8 }, zoom: 16, bearing: 0 };
     const at = (x: number, y: number) => groundPoint({ x, y }, view, SCENE);
     // On the sheet's peek, bottom left; and in the open map above it.
@@ -846,18 +863,18 @@ describe('on its side (a short window): the sheet is a side sheet', () => {
     await fireEvent(map(), 'regionDidChange', region({ zoom: view.zoom }));
     expect(screen.queryByText('Creek Stand')).toBeNull();
     expect(screen.getByText('Ridge Stand')).toBeTruthy();
-    // The hunter on the sheet keeps the ring, not the plate.
-    expect(screen.getAllByTestId('freshness-ring', { includeHiddenElements: true })).toHaveLength(
-      1,
-    );
-    expect(screen.queryByText('Creek')).toBeNull();
-    // Moved off the sheet (the map centred on them), the same hunter's plate shows.
+    // The hunter on the sheet keeps the ring, not the label.
+    expect(
+      within(byId('map')).getAllByTestId('freshness-ring', { includeHiddenElements: true }),
+    ).toHaveLength(1);
+    expect(screen.queryByTestId('hunter-label', { includeHiddenElements: true })).toBeNull();
+    // Moved off the sheet (the map centred on them), the same hunter's label shows.
     await fireEvent(
       map(),
       'regionDidChange',
       region({ zoom: view.zoom, center: [onSheet.lon, onSheet.lat] }),
     );
-    expect(screen.getByText('Creek')).toBeTruthy();
+    expect(within(screen.getByTestId('hunter-label')).getByText('Dale')).toBeTruthy();
   });
 
   it('opens on the property, fitted to the open map beside the sheet', async () => {

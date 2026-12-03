@@ -83,7 +83,7 @@ import { MAP_CHROME_OFF } from '../../map/components/MapLayers';
 import { PropertyLineLayer } from '../../map/components/PropertyLineLayer';
 import { mapLabels } from '../../map/mapLabels';
 import { useReduceMotion } from '../../hooks/useReduceMotion';
-import { boundsAround, groundPoint, type CameraView } from '../../map/geo';
+import { boundsAround, cameraViewOf, groundPoint, type CameraView } from '../../map/geo';
 import { makeStyles, radii, sizes, spacing, textStyles } from '../../theme';
 import { useClub, useClubMapPacks, type EditOutcome } from '../ClubProvider';
 import { entitlementOf } from '../entitlement';
@@ -205,7 +205,7 @@ export function ClubMapEditor({
     width: Math.max(0, size.width - insets.left - insets.right),
     height: Math.max(0, size.height - mapTop - insets.bottom),
   };
-  const sheet = sheetLayout(sheetMap, detent, 'app', short);
+  const sheet = sheetLayout(sheetMap, detent, 'editor', short);
   // The open map (openMapInsets, the web's rule): under the pill (the map's width here), clear
   // of the sheet, in the safe area; the editor fits the property into it, the cross at its middle.
   const open = (pad: number, at: SheetLayout = sheet) =>
@@ -230,7 +230,7 @@ export function ClubMapEditor({
     if (next) setMessage(null);
     setDetent('peek');
     // The editor opens at its peek, so the area fits the open map above (or beside) the peek.
-    const peek = sheetLayout(sheetMap, 'peek', 'app', short);
+    const peek = sheetLayout(sheetMap, 'peek', 'editor', short);
     if (fit)
       setFit({ bounds: polygonBounds(fit.boundary), padding: onScreen(open(EDIT_PADDING, peek)) });
   };
@@ -310,8 +310,7 @@ export function ClubMapEditor({
       );
   };
   const onRegionDidChange = (event: NativeSyntheticEvent<ViewStateChangeEvent>) => {
-    const { center, zoom, bearing } = event.nativeEvent;
-    setView({ center: { lon: center[0], lat: center[1] }, zoom, bearing: bearing ?? 0 });
+    setView(cameraViewOf(event.nativeEvent));
   };
 
   // Once the plan is here, opens on what `opening` names, through the menu's own steps.
@@ -517,6 +516,7 @@ export function ClubMapEditor({
 
       <DetentSheet
         testID="edit-sheet"
+        surface="editor"
         mapTop={mapTop}
         mapHeight={sheetMap.height}
         mapLeft={insets.left}

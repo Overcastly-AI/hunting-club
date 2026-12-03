@@ -1,6 +1,8 @@
 import { MOBILE_TAB_BAR_HEIGHT } from '@huntclub/design';
 
-import { maxFontScale, sizes, spacing, textStyles } from '../theme';
+import { maxFontScale, spacing, uiThemes } from '../theme';
+
+const { control, text } = uiThemes.dark;
 
 /**
  * Padding React Navigation puts inside every bottom-tab button
@@ -12,8 +14,20 @@ export const LIBRARY_TAB_ITEM_PADDING = 5;
 /** Space between the tab button and the edge of the bar, above and below. */
 export const TAB_BAR_PADDING = spacing.xs;
 
-/** Tab icons sit above the labels at Lucide's 24 px size (the 2026-11-26 brief, section 4, in git history of docs/UI_REDESIGN.md). */
-export const TAB_ICON_SIZE = 24;
+/** Tab icons sit above the labels at the touch icon size, 20 (redesign spec 6.2). */
+export const TAB_ICON_SIZE = control.icon;
+
+/** Between a tab's icon and the word under it, px (redesign spec 6.2). */
+export const TAB_ICON_GAP = spacing[1] / 2;
+
+/** The selected tab's mark: 24 x 2 in `--foreground` on the bar's top edge (redesign spec 6.2). */
+export const TAB_INDICATOR = { width: 24, height: 2 } as const;
+
+/** The upright bar above the safe area at the default text size: 56 (redesign spec 6.2). */
+export const TAB_BAR_HEIGHT = control.tabBar;
+
+/** The tab words' type: 13/500 (redesign spec 2). */
+export const TAB_LABEL_TEXT = text.tabLabel;
 
 /** Long labels wrap onto a second line at large text sizes instead of clipping. */
 export const TAB_LABEL_MAX_LINES = 2;
@@ -36,8 +50,8 @@ export function tabLabelScale(fontScale: number): number {
 }
 
 /**
- * Height of the bottom tab bar, including the bottom safe-area inset: the icon,
- * the label under it and the padding around them.
+ * Height of the bottom tab bar, including the bottom safe-area inset: 56 (redesign spec 6.2), or
+ * taller to fit the icon, the label under it and the padding around them.
  *
  * At the default text size a label fits on one line. Above it, room for two
  * lines is reserved, because the longest labels wrap at a quarter of a phone's
@@ -59,12 +73,14 @@ export function tabBarHeight({
   const scale = tabLabelScale(fontScale);
   const padding = 2 * (LIBRARY_TAB_ITEM_PADDING + TAB_BAR_PADDING);
   if (short) {
-    const line = Math.ceil(textStyles.tabLabel.lineHeight * scale);
+    const line = Math.ceil(TAB_LABEL_TEXT.lineHeight * scale);
     return (
       Math.max(MOBILE_TAB_BAR_HEIGHT.short, Math.max(TAB_ICON_SIZE, line) + padding) + bottomInset
     );
   }
   const lines = scale > 1 ? TAB_LABEL_MAX_LINES : 1;
-  const labelHeight = Math.ceil(lines * textStyles.tabLabel.lineHeight * scale);
-  return Math.max(sizes.minTapTarget, TAB_ICON_SIZE + labelHeight + padding) + bottomInset;
+  const labelHeight = Math.ceil(lines * TAB_LABEL_TEXT.lineHeight * scale);
+  return (
+    Math.max(TAB_BAR_HEIGHT, TAB_ICON_SIZE + TAB_ICON_GAP + labelHeight + padding) + bottomInset
+  );
 }

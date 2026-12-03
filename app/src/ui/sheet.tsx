@@ -1,4 +1,4 @@
-import { UI_BORDER_WIDTH } from '@huntclub/design';
+import { mapChrome, UI_BORDER_WIDTH } from '@huntclub/design';
 import { X } from 'lucide-react-native';
 import type { ReactNode } from 'react';
 import { Modal, Pressable, ScrollView, Text, View } from 'react-native';
@@ -19,6 +19,8 @@ type Props = {
   children: ReactNode;
   /** SheetFooter: the sheet's actions, pinned under the scrolling content. */
   footer?: ReactNode;
+  /** One ghost icon-sm Button in the header, before Close (Map layers' Fit property). */
+  headerAction?: ReactNode;
 };
 
 /**
@@ -27,7 +29,15 @@ type Props = {
  * icon-sm close) and the content, 16 from the sides. A modal over the map; the map's own sheet
  * (peek, half, full) keeps its detent logic (map/components/DetentSheet) and shares the grabber.
  */
-export function Sheet({ visible, title, description, onClose, children, footer }: Props) {
+export function Sheet({
+  visible,
+  title,
+  description,
+  onClose,
+  children,
+  footer,
+  headerAction,
+}: Props) {
   const styles = useStyles();
   const insets = useSafeAreaInsets();
   return (
@@ -47,13 +57,16 @@ export function Sheet({ visible, title, description, onClose, children, footer }
           <SheetGrabber />
           <SheetHeader
             close={
-              <Button
-                variant="ghost"
-                size="icon-sm"
-                icon={X}
-                label={SHEET_CLOSE}
-                onPress={onClose}
-              />
+              <>
+                {headerAction}
+                <Button
+                  variant="ghost"
+                  size="icon-sm"
+                  icon={X}
+                  label={SHEET_CLOSE}
+                  onPress={onClose}
+                />
+              </>
             }
           >
             <SheetTitle>{title}</SheetTitle>
@@ -67,7 +80,10 @@ export function Sheet({ visible, title, description, onClose, children, footer }
   );
 }
 
-/** The grab handle at the top of a sheet (`--input`). Decoration: hidden from screen readers. */
+/**
+ * The grab handle at the top of a sheet: 36 x 4 in `--input`, 6 from the top (redesign spec 3).
+ * Decoration: hidden from screen readers.
+ */
 export function SheetGrabber() {
   return (
     <View style={useStyles().grabber} importantForAccessibility="no" accessibilityElementsHidden />
@@ -119,7 +135,7 @@ const useStyles = makeUiStyles((ui) => ({
     height: sizes.grabberHeight,
     borderRadius: ui.radius.full,
     backgroundColor: ui.colors.input,
-    marginTop: space[2],
+    marginTop: mapChrome.sheet.grabber.top,
   },
   header: {
     flexDirection: 'row',

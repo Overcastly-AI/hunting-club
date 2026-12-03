@@ -1,17 +1,20 @@
-import { mapChrome } from '@huntclub/design';
+import { mapChrome, UI_BORDER_WIDTH } from '@huntclub/design';
 import { OVERDUE_ALERT_LABEL, type ConditionsReadout, type Wording } from '@huntclub/shared';
-import { ChevronDown, ChevronUp, Users } from 'lucide-react-native';
+import { AlarmClock, Sunset, Users } from 'lucide-react-native';
 import { Pressable, Text, View } from 'react-native';
 
-import { ICON_SIZE, makeStyles, radii, sizes, spacing, textStyles, useTheme } from '../../theme';
+import { makeUiStyles, spacing, uiText, useTheme, useUiTheme } from '../../theme';
+import { Button, hitSlop } from '../../ui';
+import { ControlIcon } from '../../ui/icon';
 import { MESH_QUIET_DETAIL, MESH_TONE_COLOR, describeMeshStatus } from '../meshStatus';
 import type { MeshStatus } from '../types';
 import { ReadoutStrip } from './ReadoutStrip';
-import { Button } from '../../ui';
 
 /** The pill's spoken hint, and the card's Party link. */
 export const PILL_HINT = 'Shows sunrise, sunset, wind, temperature and the mesh';
 export const PARTY_LINK = 'Party and club';
+
+const PILL = mapChrome.pill;
 
 type Props = {
   /** The club's name, or "Party" for free users. */
@@ -31,17 +34,22 @@ type Props = {
 };
 
 /**
- * The one top pill (docs/DESIGN.md "Map chrome" 2): the mesh status dot, the club or party and
- * the next time, 48 px tall and at most 300 wide. A quiet mesh turns the dot gold; there is no
- * banner. A tap drops the card under it: sunrise, sunset, wind and temperature, the overdue
- * time, the mesh in words and the Party link. Sunrise and sunset only, never shooting hours.
+ * The one top pill (redesign spec 6.8): 40 tall (its hit area 48), radius full, on the HUD
+ * surface (the card at 92% with its edge): the mesh dot (fresh heard, stale quiet, muted with no
+ * radio), the club or party, a divider and the one next time, the overdue time in `--warning`.
+ * A quiet mesh turns the dot gold; there is no banner. A tap drops the card under it: sunrise,
+ * sunset, wind and temperature, the overdue time, the mesh in words and the Party link. Sunrise
+ * and sunset only, never shooting hours.
  */
 export function MapPill(props: Props) {
   const styles = useStyles();
   const theme = useTheme();
+  const ui = useUiTheme();
   const status = describeMeshStatus(props.mesh, props.now);
   const quiet = status.tone === 'quiet';
-  const Chevron = props.open ? ChevronUp : ChevronDown;
+  const overdue = props.next.short.startsWith(OVERDUE_ALERT_LABEL);
+  const timeInk = overdue ? ui.colors.warning! : ui.colors.foreground!;
+  const dot = { backgroundColor: theme.colors[MESH_TONE_COLOR[status.tone]] };
   return (
     <View style={styles.column} pointerEvents="box-none">
       <Pressable
@@ -52,22 +60,14 @@ export function MapPill(props: Props) {
         accessibilityState={{ expanded: props.open }}
         accessibilityLiveRegion={quiet ? 'polite' : 'none'}
         onPress={props.onToggle}
+        hitSlop={hitSlop(ui.control.pill)}
         style={({ pressed }) => [styles.pill, pressed && styles.pressed]}
       >
-        <View
-          testID="mesh-dot"
-          style={[styles.dot, { backgroundColor: theme.colors[MESH_TONE_COLOR[status.tone]] }]}
-        />
-        <View style={styles.texts}>
-          <Text style={styles.name}>{props.groupLabel}</Text>
-          <Text style={styles.next}>{props.next.short}</Text>
-        </View>
-        <Chevron
-          size={ICON_SIZE.sm}
-          color={theme.colors.textSecondary}
-          accessibilityElementsHidden
-          importantForAccessibility="no-hide-descendants"
-        />
+        <View testID="mesh-dot" style={[styles.dot, dot]} />
+        <Text style={styles.name}>{props.groupLabel}</Text>
+        <View style={styles.divider} />
+        <ControlIcon icon={overdue ? AlarmClock : Sunset} size={PILL.icon} color={timeInk} />
+        <Text style={[styles.next, { color: timeInk }]}>{props.next.short}</Text>
       </Pressable>
       {props.open ? (
         <View testID="map-pill-card" style={styles.card}>
@@ -83,9 +83,7 @@ export function MapPill(props: Props) {
             </View>
           ) : null}
           <View accessible style={styles.row}>
-            <View
-              style={[styles.dot, { backgroundColor: theme.colors[MESH_TONE_COLOR[status.tone]] }]}
-            />
+            <View style={[styles.dot, dot]} />
             <View style={styles.texts}>
               <Text style={[styles.rowValue, quiet && styles.quiet]}>{status.text}</Text>
               {quiet ? <Text style={styles.rowLabel}>{MESH_QUIET_DETAIL}</Text> : null}
@@ -100,52 +98,51 @@ export function MapPill(props: Props) {
   );
 }
 
-const useStyles = makeStyles((theme) => ({
-  column: { alignItems: 'flex-start', gap: spacing.sm },
+const useStyles = makeUiStyles((ui) => ({
+  column: { alignItems: 'flex-start', gap: spacing[3] },
   pill: {
-    minHeight: mapChrome.pill.height,
-    maxWidth: mapChrome.pill.maxWidth,
+    minHeight: ui.control.pill,
+    // The name gives way (it wraps, never cut) so the pill stays within 300.
+    maxWidth: PILL.maxWidth,
     flexDirection: 'row',
     alignItems: 'center',
-    gap: spacing.sm,
-    paddingHorizontal: spacing.sm + spacing.xs,
-    paddingVertical: spacing.xs,
-    borderRadius: radii.full,
-    borderWidth: 1,
-    borderColor: theme.colors.borderSubtle,
-    backgroundColor: theme.colors.plate,
+    gap: spacing[2],
+    paddingHorizontal: PILL.padding.touch,
+    borderRadius: ui.radius.full,
+    borderWidth: UI_BORDER_WIDTH,
+    borderColor: ui.colors['hud-border'],
+    backgroundColor: ui.colors.hud,
+    boxShadow: ui.effects['ui-shadow-lg'],
   },
-  pressed: { backgroundColor: theme.colors.raised },
-  dot: { width: sizes.meshDot, height: sizes.meshDot, borderRadius: radii.full },
-  texts: { flexShrink: 1 },
-  name: { ...textStyles.markerName, color: theme.colors.text },
-  next: { ...textStyles.markerDetail, color: theme.colors.textSecondary },
-  // The card drops from the pill: hairline-divided rows, not a stack of cards.
+  pressed: { backgroundColor: ui.colors.accent },
+  dot: { width: PILL.dot, height: PILL.dot, borderRadius: ui.radius.full },
+  name: { ...uiText('pill'), color: ui.colors.foreground, flexShrink: 1, maxWidth: PILL.nameMax },
+  divider: { width: UI_BORDER_WIDTH, height: PILL.divider, backgroundColor: ui.colors.border },
+  next: { ...uiText('pill'), flexShrink: 0 },
+  // The card drops from the pill (a popover): hairline-divided rows, not a stack of cards.
   card: {
     alignSelf: 'stretch',
-    backgroundColor: theme.colors.plate,
-    borderRadius: radii.lg,
-    borderWidth: 1,
-    borderColor: theme.colors.borderSubtle,
+    backgroundColor: ui.colors.popover,
+    borderRadius: ui.radius.lg,
+    borderWidth: UI_BORDER_WIDTH,
+    borderColor: ui.colors.border,
+    boxShadow: ui.effects['ui-shadow-md'],
     overflow: 'hidden',
   },
   row: {
-    minHeight: sizes.minTapTarget,
+    minHeight: ui.control.listRow,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    gap: spacing.sm,
-    paddingHorizontal: spacing.sm + spacing.xs / 2,
-    paddingVertical: spacing.xs,
-    borderTopWidth: 1,
-    borderColor: theme.colors.borderSubtle,
+    gap: spacing[2],
+    paddingHorizontal: spacing[3],
+    paddingVertical: spacing[1],
+    borderTopWidth: UI_BORDER_WIDTH,
+    borderColor: ui.colors.border,
   },
-  rowLabel: { ...textStyles.caption, color: theme.colors.textSecondary },
-  rowValue: { ...textStyles.label, color: theme.colors.text },
-  quiet: { color: theme.colors.warning },
-  link: {
-    padding: spacing.sm,
-    borderTopWidth: 1,
-    borderColor: theme.colors.borderSubtle,
-  },
+  texts: { flex: 1 },
+  rowLabel: { ...uiText('small'), color: ui.colors['muted-foreground'] },
+  rowValue: { ...uiText('label'), color: ui.colors.foreground },
+  quiet: { color: ui.colors.warning },
+  link: { padding: spacing[3], borderTopWidth: UI_BORDER_WIDTH, borderColor: ui.colors.border },
 }));

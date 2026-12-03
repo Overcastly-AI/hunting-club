@@ -19,11 +19,15 @@ import {
   standEditTitle,
   newStand,
 } from '@huntclub/shared';
-import { mapChrome, sheetLayout, type SheetDetent } from '@huntclub/design';
+import { mapChrome, sheetLayout, uiThemes, type SheetDetent } from '@huntclub/design';
 import { TEST_SQUARE } from '@huntclub/shared/testing';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react-native';
 
+import { ChevronRight } from 'lucide-react-native';
+import { StyleSheet } from 'react-native';
+
 import { groundPoint } from '../../../map/geo';
+import { iconsOf } from '../../../test-utils/icons';
 import { fakeCamera } from '../../../test-utils/fakeMapLibre';
 import { a11yProblems, setLargeText } from '../../../test-utils/a11yAudit';
 import { clubWrapper } from '../../../test-utils/clubFixture';
@@ -112,7 +116,7 @@ const tapMap = (at: LonLat) =>
 /** Where the cross is on the ground with the sheet at `detent` (the editor's own rule). */
 const crossGround = (detent: SheetDetent) =>
   groundPoint(
-    openMapCross(SIZE, sheetLayout(SIZE, detent, 'app', false), { top: 0, left: 0 }),
+    openMapCross(SIZE, sheetLayout(SIZE, detent, 'editor', false), { top: 0, left: 0 }),
     VIEW,
     SIZE,
   );
@@ -152,7 +156,13 @@ describe('who sees it', () => {
     );
     await syncClub(db, synced, CLUB_ID, NOW);
     await render(wrap(<ClubSection now={() => NOW} />));
-    expect(await screen.findByRole('button', { name: new RegExp(editCopy.entry) })).toBeTruthy();
+    const row = await screen.findByRole('button', { name: new RegExp(editCopy.entry) });
+    // A 48 list row (the web's listRow): icon, title, a muted 13 line and a chevron, no button edge.
+    const box = StyleSheet.flatten(row.props.style) as Record<string, unknown>;
+    expect([box.minHeight, box.borderWidth]).toEqual([uiThemes.dark.control.listRow, undefined]);
+    const hint = StyleSheet.flatten(screen.getByText(editCopy.entryHint).props.style);
+    expect([hint.fontSize, hint.color]).toEqual([13, uiThemes.dark.colors['muted-foreground']]);
+    expect(iconsOf(row, ChevronRight)).toHaveLength(1);
   });
 
   it('shows a member no editor on the Club tab', async () => {
@@ -428,12 +438,12 @@ describe('areas', () => {
 describe('the open map (openMapInsets, as on the web)', () => {
   it('on a phone on its side puts the cross beside the side sheet, under the pill', () => {
     const map = { width: 734, height: 300 };
-    const side = sheetLayout(map, 'peek', 'app', true);
+    const side = sheetLayout(map, 'peek', 'editor', true);
     const { x, y } = openMapCross(map, side, { top: 0, left: 0 });
     expect(x).toBeGreaterThan(side.rect.width);
     expect(y).toBeGreaterThan(mapChrome.inset + mapChrome.pill.height);
     // Upright, above the sheet at its peek and its footer row.
-    const upright = sheetLayout(SIZE, 'peek', 'app', false);
+    const upright = sheetLayout(SIZE, 'peek', 'editor', false);
     expect(openMapCross(SIZE, upright, { top: 0, left: 0 }).y).toBeLessThan(upright.rect.y);
   });
 });

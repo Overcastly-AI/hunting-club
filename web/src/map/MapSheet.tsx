@@ -177,7 +177,7 @@ export function MapSheet(props: {
         <span
           data-slot={MAP_SLOTS.sheetGrabber}
           aria-hidden="true"
-          className="absolute top-1.5 left-1/2 h-1 w-9 -translate-x-1/2 rounded-full bg-input short:top-1"
+          className="absolute top-(--map-chrome-grabber-top) left-1/2 h-(--map-chrome-grabber-height) w-(--map-chrome-grabber-width) -translate-x-1/2 rounded-full bg-input short:top-1"
         />
         <div className="min-w-0 flex-1">{top && !props.fullSummary ? null : props.summary}</div>
         <Button

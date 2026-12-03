@@ -1,7 +1,9 @@
 // The Check In screen in the map-first design: the four modes, stands nearest first, the overdue
 // line (sunset plus grace) and the slider.
+import { UI_BORDER_WIDTH, UI_RING, uiThemes } from '@huntclub/design';
 import { CheckInMode } from '@huntclub/mesh';
 import { fireEvent, render, screen } from '@testing-library/react-native';
+import { StyleSheet } from 'react-native';
 
 import { answerPermissionAlerts } from '../../test-utils/alerts';
 import { CHECK_IN_HERE, checkInRadio } from '../../test-utils/checkInFixtures';
@@ -41,6 +43,27 @@ describe('Check In modes', () => {
         .map((label: string) => label.split('.')[0]),
     ).toEqual(['At a stand', 'In an area', 'Right here', 'On the move']);
     expect(screen.getByRole('radio', { name: /^At a stand/ })).toBeSelected();
+  });
+
+  it('rings the picked mode 2 px in --primary, as a picked stand and basemap; the rest keep the edge', async () => {
+    await show(checkInRadio('club'));
+    const edge = (name: RegExp) =>
+      StyleSheet.flatten(screen.getByRole('radio', { name }).props.style) as Record<
+        string,
+        unknown
+      >;
+    const { colors } = uiThemes.dark;
+    expect([edge(/^At a stand/).borderWidth, edge(/^At a stand/).borderColor]).toEqual([
+      UI_RING.width,
+      colors.primary,
+    ]);
+    expect([edge(/^In an area/).borderWidth, edge(/^In an area/).borderColor]).toEqual([
+      UI_BORDER_WIDTH,
+      colors.border,
+    ]);
+    await fireEvent.press(screen.getByRole('radio', { name: /^On the move/ }));
+    expect(edge(/^On the move/).borderColor).toBe(colors.primary);
+    expect(edge(/^At a stand/).borderColor).toBe(colors.border);
   });
 
   it('needs no stand: a free party gets Right here and On the move', async () => {

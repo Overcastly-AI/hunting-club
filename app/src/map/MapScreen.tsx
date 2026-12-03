@@ -51,7 +51,7 @@ import { DownloadAreaSheet } from './components/DownloadAreaSheet';
 import { LayersSheet } from './components/LayersSheet';
 import { StandPickerSheet } from './components/StandPickerSheet';
 import { MapBottomSheet, type NearestStand } from './components/MapBottomSheet';
-import { MapControls } from './components/MapControls';
+import { GROUP_CELL, MapControls } from './components/MapControls';
 import { MapFooter } from './components/MapFooter';
 import { MAP_CHROME_OFF, MapLayers } from './components/MapLayers';
 import { MapPill } from './components/MapPill';
@@ -60,7 +60,7 @@ import { YouMarker } from './components/YouMarker';
 import { useNow } from '../hooks/useNow';
 import { useReduceMotion } from '../hooks/useReduceMotion';
 import { useMapData, type MapDataSource } from './dataSource';
-import { boundsAround, distanceMeters, formatDistance, type CameraView } from './geo';
+import { boundsAround, cameraViewOf, distanceMeters, formatDistance, type CameraView } from './geo';
 import { describeMeshStatus } from './meshStatus';
 import type { Bounds } from './tiles';
 import { ALL_LAYERS_ON, MAP_LAYER_IDS, type MapLayerVisibility } from './layers';
@@ -100,9 +100,9 @@ export type MapScreenProps = {
 };
 
 /**
- * The Map tab, map first (docs/DESIGN.md "Map chrome"): the map edge to edge under one top
- * pill, a right-edge stack of Layers and Find me, one footer line and one bottom sheet with
- * detents. Moving the map fades the pill, stack and footer; the sheet's peek never hides.
+ * The Map tab, map first (docs/design/redesign-spec.md 6.8): the map edge to edge under one top
+ * pill, a right-edge icon group of Layers and Find me, one footer line and one bottom sheet with
+ * detents. Moving the map fades the pill, group and footer; the sheet's peek never hides.
  * Everything here works offline and the same on iOS and Android.
  */
 export function MapScreen({
@@ -207,7 +207,8 @@ export function MapScreen({
   const covered = sheetCovers(sheet, sheetMap, { x: insets.left, y: mapTop });
   const coveredKey = JSON.stringify(covered);
   // Names on the map: stands beside their markers, areas clear of every stand, none under the
-  // sheet (shared rules); hunters' plates only where their marker is in the open map.
+  // sheet, and none over a hunter or their name (shared rules); hunters' names only where their
+  // marker is in the open map.
   const labels = useMemo(
     () =>
       mapLabels(
@@ -218,6 +219,7 @@ export function MapScreen({
         selectedStand,
         covered,
         layers.hunters ? data.hunters : [],
+        now,
       ),
     // `covered` is new each render; its key says when it moved.
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -232,6 +234,7 @@ export function MapScreen({
       size,
       selectedStand,
       coveredKey,
+      now,
     ],
   );
 
@@ -252,8 +255,7 @@ export function MapScreen({
 
   const onRegionDidChange = useCallback(
     (event: NativeSyntheticEvent<ViewStateChangeEvent>) => {
-      const { center, zoom, bearing } = event.nativeEvent;
-      setView({ center: { lon: center[0], lat: center[1] }, zoom, bearing: bearing ?? 0 });
+      setView(cameraViewOf(event.nativeEvent));
       onMoveEnd();
     },
     [onMoveEnd],
@@ -347,7 +349,7 @@ export function MapScreen({
     importantForAccessibility: hidden ? ('no-hide-descendants' as const) : ('auto' as const),
   };
   const groupLabel = club?.clubName ?? 'Party';
-  const pillRoom = sheetMap.width - 3 * mapChrome.inset - mapChrome.stack.button - sheet.pillShift;
+  const pillRoom = sheetMap.width - 3 * mapChrome.inset - GROUP_CELL.width - sheet.pillShift;
   const sheetCommon = {
     mapTop,
     mapHeight,
@@ -395,8 +397,9 @@ export function MapScreen({
           now={now}
           layers={layers}
           standLabels={labels.stands}
-          hunterPlates={labels.hunterPlates}
+          hunterLabels={labels.hunters}
           onStandPress={onStandPress}
+          selectedStand={selectedStand}
         />
         {/* No scent cone while the wind is calm or unknown, or with its layer off. */}
         {you ? (

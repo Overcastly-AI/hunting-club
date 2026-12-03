@@ -1,10 +1,13 @@
 import { MOBILE_TAB_BAR_HEIGHT } from '@huntclub/design';
 
-import { maxFontScale, sizes, textStyles } from '../../theme';
+import { maxFontScale, sizes } from '../../theme';
 import {
   LIBRARY_TAB_ITEM_PADDING,
+  TAB_BAR_HEIGHT,
   TAB_BAR_PADDING,
+  TAB_ICON_GAP,
   TAB_ICON_SIZE,
+  TAB_LABEL_TEXT,
   TAB_LABEL_MAX_LINES,
   tabBarHeight,
   tabLabelLines,
@@ -12,8 +15,8 @@ import {
   tabLabelScale,
 } from '../tabBarLayout';
 
-const PADDING = 2 * (LIBRARY_TAB_ITEM_PADDING + TAB_BAR_PADDING) + TAB_ICON_SIZE;
-const LINE = textStyles.tabLabel.lineHeight;
+const PADDING = 2 * (LIBRARY_TAB_ITEM_PADDING + TAB_BAR_PADDING) + TAB_ICON_SIZE + TAB_ICON_GAP;
+const LINE = TAB_LABEL_TEXT.lineHeight;
 /** iPhone home-indicator inset (34) and a device with none (Android 3-button nav). */
 const INSETS = [34, 0];
 
@@ -24,6 +27,8 @@ describe('tabBarHeight', () => {
       const height = tabBarHeight({ fontScale: 1, bottomInset });
       expect(height - bottomInset).toBeGreaterThanOrEqual(LINE + PADDING);
       expect(height - bottomInset).toBeGreaterThanOrEqual(sizes.minTapTarget);
+      // Redesign spec 6.2: the bar is 56 above the safe area at the default text size.
+      expect(height - bottomInset).toBe(TAB_BAR_HEIGHT);
     },
   );
 

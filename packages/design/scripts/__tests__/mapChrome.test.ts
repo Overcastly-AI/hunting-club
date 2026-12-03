@@ -11,6 +11,7 @@ import {
   AREA_LABEL_SPACING,
   formatCoverage,
   giveWay,
+  HUNTER_LABEL_HEIGHT,
   LABEL_FROM_CENTRE,
   LABEL_HEIGHT,
   mapChrome,
@@ -18,6 +19,7 @@ import {
   measureCoverage,
   openMapInsets,
   placeAreaLabels,
+  placeHunterLabels,
   placeMapLabels,
   PLATE_EDGE_ROOM,
   plateClear,
@@ -163,7 +165,8 @@ describe('mapChrome spec', () => {
     expect(text.size).toBeGreaterThanOrEqual(13);
     expect(text.weight).toBe(fontWeight.semiBold);
     expect(text.halo).toBe(2);
-    expect([marker, gap]).toEqual([28, 6]);
+    expect([marker, gap]).toEqual([mapChrome.markers.stand.size, 6]);
+    expect(marker).toBe(28);
     expect(marker).toBeLessThan(sizes.minTapTarget);
     expect(text.size + 2 * text.halo).toBeLessThanOrEqual(maxHeight);
     const vars = mapChromeVariables();
@@ -377,6 +380,67 @@ describe('area labels give way to stands', () => {
   });
 });
 
+describe("hunters' names (placeHunterLabels, placeMapLabels)", () => {
+  const deep = mapChrome.labels.minZoom;
+  const dale = { id: 'dale', name: 'Dale', detail: '1 min ago', x: 200, y: 100 };
+  const { size } = mapChrome.markers.hunter;
+  /** A hunter's circle as drawn. */
+  const circle = (h: { x: number; y: number }): Rect => ({
+    x: h.x - size / 2,
+    y: h.y - size / 2,
+    width: size,
+    height: size,
+  });
+  const drawn = (h: { id: string; x: number; y: number }) => ({ id: h.id, rect: circle(h) });
+
+  it('puts a hunter on the right, else the left; under the sheet, the ring only', () => {
+    expect(placeHunterLabels([dale], 1000, []).get('dale')!.side).toBe('right');
+    // A second hunter just right of Dale: Dale's name goes left.
+    const rk = { id: 'rk', name: 'RK', detail: '2 min ago', x: 260, y: 100 };
+    const placed = placeHunterLabels([dale, rk], 1000, [drawn(dale), drawn(rk)]);
+    expect(placed.get('dale')!.side).toBe('left');
+    expect(placed.get('dale')!.rect.height).toBe(HUNTER_LABEL_HEIGHT);
+    const sheet = [{ x: 0, y: 80, width: 1000, height: 100 }];
+    expect(placeHunterLabels([dale], 1000, [], sheet).size).toBe(0);
+  });
+
+  it("never draws a stand's or an area's name over a hunter's (Creek Bottom over Dale)", () => {
+    const creekBottom = { id: 'cb', name: 'Creek Bottom', x: 200, y: 118 };
+    const north = { id: 'n', name: 'North 40', x: 240, y: 90 };
+    const alone = placeMapLabels([creekBottom], [north], 1000, deep);
+    expect(alone.stands.has('cb')).toBe(true);
+    const placed = placeMapLabels([creekBottom], [north], 1000, deep, null, [], [dale]);
+    expect(placed.hunters.get('dale')).toBe('right');
+    const hunterLabel = placeHunterLabels([dale], 1000, []).get('dale')!.rect;
+    const target = standTarget(dale.x, dale.y);
+    // The stand's name hides (or the stand's tap target would sit on Dale's), the area's moves.
+    expect(placed.stands.has('cb')).toBe(false);
+    for (const { rect } of placed.areas.values()) {
+      expect(rectsOverlap(rect, hunterLabel) || rectsOverlap(rect, target)).toBe(false);
+    }
+  });
+
+  it('keeps every hunter label clear of every other hunter (RK over On the move)', () => {
+    const hunters = [0, 1, 2, 3].map((i) => ({
+      id: `h${i}`,
+      name: `Hunter ${i}`,
+      detail: 'Just now',
+      x: 200 + i * 12,
+      y: 100 + i * 6,
+    }));
+    const { hunters: shown } = placeMapLabels([], [], 1000, deep, null, [], hunters);
+    const rects = placeHunterLabels(hunters, 1000, hunters.map(drawn));
+    expect(shown.size).toBe(rects.size);
+    const list = [...rects.values()].map((r) => r.rect);
+    for (const [i, a] of list.entries()) {
+      for (const b of list.slice(i + 1)) expect(rectsOverlap(a, b)).toBe(false);
+      for (const h of hunters) {
+        if (rects.get(h.id)?.rect !== a) expect(rectsOverlap(a, circle(h))).toBe(false);
+      }
+    }
+  });
+});
+
 describe('names give way to the sheet (sheetCovers)', () => {
   const deep = mapChrome.labels.minZoom;
   const { side } = mapChrome.sheet;
@@ -518,12 +582,17 @@ describe('the sheet', () => {
     expect(sheetDetentHeights(50).half).toBe(mapChrome.sheet.detents.peek);
   });
 
-  it("has one peek per surface: the app's holds the grabber zone and the action row", () => {
-    const { peekBySurface, handleZone, actionRow, detents } = mapChrome.sheet;
+  it("has one peek per surface: the app's is the grabber band over its one 48 px row (88)", () => {
+    const { peekBySurface, handleZone, grabber, actionRow, editorToolRow, detents } =
+      mapChrome.sheet;
     expect(detents.peek).toBe(sheetPeek('web'));
     expect(sheetPeek('web')).toBe(peekBySurface.web.tall);
-    expect(sheetPeek('app')).toBe(handleZone + actionRow);
-    expect(actionRow).toBeGreaterThanOrEqual(sizes.minTapTarget);
+    // Redesign spec 6.8: grabber 6 from the top, 10 to the row, the 48 row, 20 under it.
+    expect(sheetPeek('app')).toBe(88);
+    expect(grabber.top + sizes.grabberHeight + grabber.gap + actionRow).toBeLessThan(88);
+    expect(actionRow).toBe(sizes.minTapTarget);
+    // The club map editor keeps its grabber zone over its tool row.
+    expect(sheetPeek('editor')).toBe(handleZone + editorToolRow);
     expect(sheetDetentHeights(700, 'app')).toEqual({
       peek: sheetPeek('app'),
       half: 350,
@@ -531,17 +600,17 @@ describe('the sheet', () => {
     });
   });
 
-  it('on a short window: the web takes a shorter peek, the app its status over the action row', () => {
-    const { handleZone, actionRow, side } = mapChrome.sheet;
+  it('on a short window: the web takes a shorter peek, the app the same one row', () => {
+    const { handleZone, side } = mapChrome.sheet;
     // The web: just the grabber zone with its one line.
     expect(sheetPeek('web', true)).toBe(handleZone);
     expect(sheetPeek('web', true)).toBeLessThan(sheetPeek('web'));
-    // The app: the status line over Check In and Ask for a Hand, as upright. Beside them in one
-    // 360 px row, Check In's word wrapped letter by letter ("Ch / eck / In").
-    expect(sheetPeek('app', true)).toBe(handleZone + actionRow);
+    // The app: the same 88 px peek, its row in the 360 px side sheet.
+    expect(sheetPeek('app', true)).toBe(sheetPeek('app'));
+    expect(sheetPeek('editor', true)).toBe(sheetPeek('editor'));
     // Still under a tenth of an iPhone 15 on its side's map (851 by 345 above a 48 px tab bar).
     expect((side.width * sheetPeek('app', true)) / (851 * 345)).toBeLessThan(0.15);
-    for (const surface of ['web', 'app'] as const) {
+    for (const surface of ['web', 'app', 'editor'] as const) {
       expect(sheetPeek(surface, true)).toBeGreaterThanOrEqual(sizes.minTapTarget);
       // Half is three quarters of the map, full the whole of it, beside the open map.
       expect(sheetDetentHeights(289, surface, true)).toEqual({
@@ -622,7 +691,7 @@ describe('the sheet on a short window: a side sheet', () => {
     expect(coveredFraction({ x: 0, y: 0, ...map }, [peek.rect])).toBeLessThan(0.1);
     // The full-width peek it replaces took a fifth.
     expect(48 / map.height).toBeGreaterThan(0.2);
-    // The app's peek (the status over Check In and Ask for a Hand) too.
+    // The app's peek (the status beside Ask for a Hand and Check In) too.
     const app = sheetLayout({ width: 734, height: 314 }, 'peek', 'app', true);
     expect(app.rect.width).toBe(side.width);
     expect(app.rect.height).toBe(sheetPeek('app', true));
