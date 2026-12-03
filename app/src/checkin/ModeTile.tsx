@@ -16,7 +16,7 @@ type Props = {
 
 /**
  * One check-in mode in the 2 x 2 grid (redesign spec 6.8): a tile with the `--border` edge,
- * radius lg, icon over the label. Picked: the 2 px `--primary` ring (`UI_RING`), as a selected
+ * radius lg, the icon beside the label, 48 tall (`sizes.modeButton`, the tap floor). Picked: the 2 px `--primary` ring (`UI_RING`), as a selected
  * stand and basemap have it; its contents keep their place. A radio in a radiogroup.
  */
 export function ModeTile({ label, detail, icon, selected, onPress }: Props) {
@@ -30,7 +30,7 @@ export function ModeTile({ label, detail, icon, selected, onPress }: Props) {
       onPress={onPress}
       style={({ pressed }) => [styles.tile, pressed && styles.pressed, selected && styles.picked]}
     >
-      <ControlIcon icon={icon} size={ui.control.icon} color={ui.colors.foreground!} />
+      <ControlIcon icon={icon} size={ui.control.icon} color={ui.colors.foreground} />
       <Text style={styles.label}>{label}</Text>
     </Pressable>
   );
@@ -39,9 +39,10 @@ export function ModeTile({ label, detail, icon, selected, onPress }: Props) {
 const useStyles = makeUiStyles((ui) => ({
   tile: {
     minHeight: sizes.modeButton,
+    flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    gap: spacing.xs,
+    gap: spacing.sm,
     padding: spacing.sm,
     borderRadius: ui.radius.lg,
     borderWidth: UI_BORDER_WIDTH,
@@ -55,5 +56,5 @@ const useStyles = makeUiStyles((ui) => ({
     borderColor: ui.colors.primary,
     padding: spacing.sm - (UI_RING.width - UI_BORDER_WIDTH),
   },
-  label: { ...uiText('label'), color: ui.colors.foreground, textAlign: 'center' },
+  label: { ...uiText('label'), color: ui.colors.foreground, textAlign: 'center', flexShrink: 1 },
 }));

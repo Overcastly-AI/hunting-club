@@ -8,14 +8,22 @@ import { StyleSheet } from 'react-native';
 import { answerPermissionAlerts } from '../../test-utils/alerts';
 import { CHECK_IN_HERE, checkInRadio } from '../../test-utils/checkInFixtures';
 import { placePhone } from '../../test-utils/fakeMapLibre';
+import { sizes } from '../../theme';
 import { CheckInRadioContext, type CheckInRadio } from '../CheckInRadio';
-import { CheckInScreen, WHERE_ARE_YOU_HUNTING, slideLabel } from '../CheckInScreen';
+import { CheckInScreen, PANEL_BOTTOM, WHERE_ARE_YOU_HUNTING, slideLabel } from '../CheckInScreen';
+import { SLIDE_TO_CHECK_OUT } from '../CheckOutSheet';
 import { STANDS_NEAREST_FIRST } from '../StandList';
 
 jest.mock(
   '@maplibre/maplibre-react-native',
   () => jest.requireActual('../../test-utils/fakeMapLibre').fakeMapLibreModule,
 );
+// A phone with a home indicator (or Android's gesture bar): 34 px of bottom inset.
+const mockInsets = { top: 47, bottom: 34, left: 0, right: 0 };
+jest.mock('react-native-safe-area-context', () => ({
+  ...jest.requireActual('react-native-safe-area-context/jest/mock').default,
+  useSafeAreaInsets: () => mockInsets,
+}));
 
 beforeEach(() => {
   answerPermissionAlerts();
@@ -125,6 +133,44 @@ describe('Check In modes', () => {
     expect(line).toBeTruthy();
     expect(screen.getByText(/^\d{1,2}:\d{2} [AP]M$/)).toBeTruthy();
     expect(screen.queryByText(/shooting|legal|first light|last light/i)).toBeNull();
+  });
+});
+
+const flat = (node: { props: { style?: unknown } }) =>
+  StyleSheet.flatten(node.props.style as never) as Record<string, unknown>;
+
+describe('Check In fits a phone (UI review 2026-12-03)', () => {
+  it('draws the mode tiles 48 tall, icon beside the word', async () => {
+    await show(checkInRadio('club'));
+    for (const tile of screen.getAllByRole('radio').slice(0, 4)) {
+      expect([flat(tile).minHeight, flat(tile).flexDirection]).toEqual([sizes.modeButton, 'row']);
+    }
+    expect(sizes.modeButton).toBe(sizes.minTapTarget);
+  });
+
+  it('draws the slide track 48 tall, the tap floor', async () => {
+    await show(checkInRadio('club'));
+    const track = screen.getByRole('button', { name: /^Slide to check in/ });
+    expect(flat(track).minHeight).toBe(sizes.minTapTarget);
+    expect(sizes.slideTrack).toBe(sizes.minTapTarget);
+  });
+
+  it('scrolls, and keeps Slide to check out clear of the bottom inset', async () => {
+    const radio = checkInRadio('club');
+    (radio.checkIns as { current: unknown }).current = {
+      placement: { mode: CheckInMode.Moving },
+      checkedInAt: Date.now(),
+    };
+    await render(
+      <CheckInRadioContext.Provider value={radio}>
+        <CheckInScreen />
+      </CheckInRadioContext.Provider>,
+    );
+    expect(await screen.findByRole('button', { name: SLIDE_TO_CHECK_OUT })).toBeTruthy();
+    expect(screen.getByTestId('check-in-scroll').type).toBe('RCTScrollView');
+    expect(flat(screen.getByTestId('check-in-panel')).paddingBottom).toBe(
+      PANEL_BOTTOM + mockInsets.bottom,
+    );
   });
 });
 

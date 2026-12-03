@@ -74,6 +74,25 @@ export const UI_EFFECT_VARIABLES = {
   hudBorder: 'hud-border',
 } as const satisfies Record<keyof ThemeEffects, string>;
 
+/**
+ * The effects that are colours (a fill or an edge, not a shadow): the HUD's fill and edge and the
+ * scrim. They are colours too, by their variable name: Tailwind's `bg-hud` on the web and
+ * `ui.colors.hud` in the app (the app read `ui.colors.hud` while only `ui.effects.hud` existed,
+ * so the map HUD drew with no fill on either platform).
+ */
+export const UI_EFFECT_COLORS = [
+  'hud',
+  'hudBorder',
+  'scrim',
+] as const satisfies readonly (keyof ThemeEffects)[];
+
+/** Every colour name the app's `ui.colors` has: each token's shadcn variables and the effect colours. */
+export type UiColorName =
+  | (typeof UI_COLOR_VARIABLES)[ThemeColorToken][number]
+  | (typeof UI_EFFECT_VARIABLES)[(typeof UI_EFFECT_COLORS)[number]];
+/** Every effect name the app's `ui.effects` has. */
+export type UiEffectName = (typeof UI_EFFECT_VARIABLES)[keyof ThemeEffects];
+
 /** Every edge is 1 px (redesign spec 1.4); 2 px only for the rings below. */
 export const UI_BORDER_WIDTH = 1;
 /** The focus ring: 2 px of `--ring`, 2 px outside the box (`:focus-visible` on the web). */
@@ -259,9 +278,12 @@ export const legacyLayerCss = (css: string) => layerCss(LEGACY_LAYER, css);
 /** One theme as the app reads it: shadcn names, effects, radii, and the touch type and control sizes. */
 export interface UiTheme {
   readonly colorScheme: Theme['colorScheme'];
-  /** By shadcn variable name: `background`, `card`, `primary-foreground`, … */
-  readonly colors: Readonly<Record<string, string>>;
-  readonly effects: Readonly<Record<string, string>>;
+  /**
+   * By shadcn variable name: `background`, `card`, `primary-foreground`, … and the effect
+   * colours (`hud`, `hud-border`, `scrim`). Typed by name, so a missing colour fails typecheck.
+   */
+  readonly colors: Readonly<Record<UiColorName, string>>;
+  readonly effects: Readonly<Record<UiEffectName, string>>;
   readonly radius: typeof uiRadius;
   readonly text: {
     readonly [K in UiTextStyleName]: Omit<UiTextStyle, 'size' | 'lineHeight'> & {
@@ -272,7 +294,7 @@ export interface UiTheme {
   readonly control: { readonly [K in UiControlName]: number };
 }
 
-/** A theme's colours by shadcn variable name. */
+/** A theme's colours by shadcn variable name (the theme tokens only, not the effect colours). */
 export function uiColors(theme: Theme): Record<string, string> {
   const out: Record<string, string> = {};
   for (const [token, names] of Object.entries(UI_COLOR_VARIABLES) as [
@@ -296,11 +318,15 @@ function uiEffects(theme: Theme): Record<string, string> {
 const mapValues = <T, U>(o: Record<string, T>, f: (v: T) => U) =>
   Object.fromEntries(Object.entries(o).map(([k, v]) => [k, f(v)]));
 
+/** The effect colours by variable name (`hud`, `hud-border`, `scrim`). */
+const uiEffectColors = (theme: Theme) =>
+  Object.fromEntries(UI_EFFECT_COLORS.map((k) => [UI_EFFECT_VARIABLES[k], theme.effects[k]]));
+
 function uiTheme(theme: Theme): UiTheme {
   return {
     colorScheme: theme.colorScheme,
-    colors: uiColors(theme),
-    effects: uiEffects(theme),
+    colors: { ...uiColors(theme), ...uiEffectColors(theme) } as UiTheme['colors'],
+    effects: uiEffects(theme) as UiTheme['effects'],
     radius: uiRadius,
     text: mapValues(uiTextScale, (s: UiTextStyle) => ({
       ...s,
@@ -372,9 +398,10 @@ function tailwindTheme(): Record<string, string> {
   const t: Record<string, string> = {};
   for (const names of Object.values(UI_COLOR_VARIABLES))
     for (const name of names) t[`--color-${name}`] = `var(--${name})`;
-  t['--color-hud'] = 'var(--hud)';
-  t['--color-hud-border'] = 'var(--hud-border)';
-  t['--color-scrim'] = 'var(--scrim)';
+  for (const k of UI_EFFECT_COLORS) {
+    const name = UI_EFFECT_VARIABLES[k];
+    t[`--color-${name}`] = `var(--${name})`;
+  }
   t['--font-sans'] = `'${fontFamily}', ui-sans-serif, system-ui, sans-serif`;
   for (const [name, w] of Object.entries(uiFontWeight)) t[`--font-weight-${name}`] = String(w);
   for (const [name, s] of Object.entries(uiTextScale) as [UiTextStyleName, UiTextStyle][]) {

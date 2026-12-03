@@ -3,7 +3,7 @@ import { CheckInMode, type LatLon } from '@huntclub/mesh';
 import { Footprints, MapPin, Pentagon, X, type LucideIcon } from 'lucide-react-native';
 import { useState } from 'react';
 import { ScrollView, Text, View } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { STAND_ICON_COMPONENTS } from '../components/icons';
 import { SlideToConfirm } from '../components/SlideToConfirm';
@@ -64,6 +64,8 @@ export function CheckInScreen({
   onClose,
 }: { onCheckedIn?: () => void; onClose?: () => void } = {}) {
   const styles = useStyles();
+  // The panel runs under the home indicator or navigation bar; its last control scrolls clear of it.
+  const { bottom } = useSafeAreaInsets();
   const { radio, current } = useCheckInState();
   const now = useNow();
   const { checkIn, checkOut, status } = useCheckInActions(radio);
@@ -111,9 +113,12 @@ export function CheckInScreen({
 
   return (
     <SafeAreaView style={styles.safe} edges={['top', 'left', 'right']}>
-      <ScrollView contentContainerStyle={styles.scroll}>
+      <ScrollView testID="check-in-scroll" contentContainerStyle={styles.scroll}>
         <MapStrip height={sizes.checkInMapPeek} />
-        <View style={styles.panel}>
+        <View
+          testID="check-in-panel"
+          style={[styles.panel, { paddingBottom: PANEL_BOTTOM + bottom }]}
+        >
           <View style={styles.head}>
             {current ? (
               <View accessible accessibilityRole="header" style={styles.headText}>
@@ -223,6 +228,9 @@ function OverdueLine({ text, time }: { text: string; time: string | null }) {
   );
 }
 
+/** Space under the panel's last control, above the bottom safe-area inset. */
+export const PANEL_BOTTOM = spacing.md;
+
 const useStyles = makeStyles((theme) => ({
   safe: { flex: 1, backgroundColor: theme.colors.canvas },
   scroll: { flexGrow: 1 },
@@ -235,7 +243,6 @@ const useStyles = makeStyles((theme) => ({
     borderTopRightRadius: radii.sheetTop,
     paddingHorizontal: spacing.sm + spacing.xs,
     paddingTop: spacing.md,
-    paddingBottom: spacing.md,
     gap: spacing.sm + spacing.xs,
   },
   head: { flexDirection: 'row', alignItems: 'flex-start', gap: spacing.sm },

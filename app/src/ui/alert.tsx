@@ -34,7 +34,7 @@ export function Alert({ variant = 'default', title, children, icon, action, live
   const styles = useStyles();
   const ui = useUiTheme();
   const tone = variant === 'default' ? undefined : TONES[variant as Tone];
-  const ink = ui.colors[tone ? tone.color : 'card-foreground']!;
+  const ink = ui.colors[tone ? tone.color : 'card-foreground'];
   const spoken = title ? `${title}. ${children}` : children;
   useAnnounce(live ? spoken : undefined);
   return (

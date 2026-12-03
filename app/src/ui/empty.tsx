@@ -30,7 +30,7 @@ export function Empty({ icon, title, children, action }: Props) {
         style={styles.header}
       >
         <View style={styles.media}>
-          <ControlIcon icon={icon} size={ICON_SIZE.empty} color={ui.colors['muted-foreground']!} />
+          <ControlIcon icon={icon} size={ICON_SIZE.empty} color={ui.colors['muted-foreground']} />
         </View>
         <Text style={styles.title}>{title}</Text>
         {children ? <Text style={styles.description}>{children}</Text> : null}

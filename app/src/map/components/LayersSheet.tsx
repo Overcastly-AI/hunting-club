@@ -245,7 +245,7 @@ export function LayersSheet({
           <ControlIcon
             icon={Download}
             size={ui.control.icon}
-            color={ui.colors['muted-foreground']!}
+            color={ui.colors['muted-foreground']}
           />
           <View style={styles.layerTexts}>
             <Text style={styles.layerLabel}>{SAVED_ON_THIS_PHONE}</Text>
@@ -254,7 +254,7 @@ export function LayersSheet({
           <ControlIcon
             icon={ChevronRight}
             size={ui.control.icon}
-            color={ui.colors['muted-foreground']!}
+            color={ui.colors['muted-foreground']}
           />
         </Pressable>
       </View>
@@ -287,7 +287,7 @@ function LayerRow({
       onPress={() => onChange(!on)}
       style={({ pressed }) => [styles.layer, pressed && styles.pressed]}
     >
-      <ControlIcon icon={icon} size={ui.control.icon} color={ui.colors['muted-foreground']!} />
+      <ControlIcon icon={icon} size={ui.control.icon} color={ui.colors['muted-foreground']} />
       <Text style={[styles.layerLabel, styles.layerTexts]}>{label}</Text>
       <Switch checked={on} />
     </Pressable>
@@ -313,7 +313,7 @@ function SavedRow({
   return (
     <View style={styles.saved}>
       <View style={styles.savedHead}>
-        <ControlIcon icon={Icon} size={ui.control.icon} color={ui.colors['muted-foreground']!} />
+        <ControlIcon icon={Icon} size={ui.control.icon} color={ui.colors['muted-foreground']} />
         <View style={styles.savedTexts}>
           <Text style={styles.savedTitle}>{title}</Text>
           {detail ? <Text style={styles.savedDetail}>{detail}</Text> : null}

@@ -48,7 +48,7 @@ export function MapPill(props: Props) {
   const status = describeMeshStatus(props.mesh, props.now);
   const quiet = status.tone === 'quiet';
   const overdue = props.next.short.startsWith(OVERDUE_ALERT_LABEL);
-  const timeInk = overdue ? ui.colors.warning! : ui.colors.foreground!;
+  const timeInk = overdue ? ui.colors.warning : ui.colors.foreground;
   const dot = { backgroundColor: theme.colors[MESH_TONE_COLOR[status.tone]] };
   return (
     <View style={styles.column} pointerEvents="box-none">
@@ -64,7 +64,11 @@ export function MapPill(props: Props) {
         style={({ pressed }) => [styles.pill, pressed && styles.pressed]}
       >
         <View testID="mesh-dot" style={[styles.dot, dot]} />
-        <Text style={styles.name}>{props.groupLabel}</Text>
+        {/* One line, cut with an ellipsis so the pill stays one 40 px row; the pill's spoken
+            label says the whole name. */}
+        <Text style={styles.name} numberOfLines={1} ellipsizeMode="tail">
+          {props.groupLabel}
+        </Text>
         <View style={styles.divider} />
         <ControlIcon icon={overdue ? AlarmClock : Sunset} size={PILL.icon} color={timeInk} />
         <Text style={[styles.next, { color: timeInk }]}>{props.next.short}</Text>
@@ -102,7 +106,7 @@ const useStyles = makeUiStyles((ui) => ({
   column: { alignItems: 'flex-start', gap: spacing[3] },
   pill: {
     minHeight: ui.control.pill,
-    // The name gives way (it wraps, never cut) so the pill stays within 300.
+    // The name gives way (one line, ellipsised at nameMax) so the pill stays one row within 300.
     maxWidth: PILL.maxWidth,
     flexDirection: 'row',
     alignItems: 'center',

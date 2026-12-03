@@ -1,5 +1,5 @@
 import { mapChrome, UI_BORDER_WIDTH } from '@huntclub/design';
-import type { UiControlName } from '@huntclub/design';
+import type { UiColorName, UiControlName } from '@huntclub/design';
 import type { LucideIcon } from 'lucide-react-native';
 import {
   ActivityIndicator,
@@ -93,7 +93,7 @@ function sizeBox(size: ButtonSize | AppButtonSize, ui: UiTheme) {
 }
 
 /** Words and icon colour per variant, and when disabled (shadcn variable names). */
-const INK: Record<ButtonVariant | 'disabled', string> = {
+const INK: Record<ButtonVariant | 'disabled', UiColorName> = {
   default: 'primary-foreground',
   secondary: 'secondary-foreground',
   outline: 'foreground',
@@ -150,7 +150,7 @@ export function Button({
   const link = variant === 'link';
   const box = sizeBox(size, ui);
   const height = link ? ui.text.label.lineHeight : box.height;
-  const ink = ui.colors[INK[disabled ? 'disabled' : variant]]!;
+  const ink = ui.colors[INK[disabled ? 'disabled' : variant]];
   const name = spoken ?? label;
   return (
     <Pressable
@@ -187,7 +187,7 @@ export function Button({
         <ControlIcon
           icon={icon}
           size={size === 'icon-action' ? mapChrome.sheet.askForHand.icon : ui.control.icon}
-          color={iconColor && !disabled ? ui.colors[iconColor]! : ink}
+          color={iconColor && !disabled ? ui.colors[iconColor] : ink}
         />
       ) : null}
       {iconOnly ? null : (
