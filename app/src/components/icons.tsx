@@ -8,7 +8,7 @@ import {
   type LucideIcon,
 } from 'lucide-react-native';
 
-import { sizes, useTheme } from '../theme';
+import { sizes, useUiTheme } from '../theme';
 
 /**
  * Icons inside controls and markers, from Lucide (drawn with react-native-svg).
@@ -27,23 +27,23 @@ const DRAW = {
 } as const;
 
 function useIconColor(color: string | undefined): string {
-  const theme = useTheme();
-  return color ?? theme.colors.text;
+  const ui = useUiTheme();
+  return color ?? ui.colors.foreground;
 }
 
 /** North-up: a red compass needle (the north arrow is one of only two reds, with the unread badge). */
 export function NorthIcon({ color }: IconProps) {
-  const theme = useTheme();
-  return <Navigation2 {...DRAW} color={color ?? theme.colors.alert} fill={theme.colors.alert} />;
+  const ui = useUiTheme();
+  return <Navigation2 {...DRAW} color={color ?? ui.colors.alert} fill={ui.colors.alert} />;
 }
 
 /** Arrow pointing `towardDeg` clockwise from north (up): where the wind blows toward. */
 export function WindArrowIcon({ towardDeg, color }: IconProps & { towardDeg: number }) {
-  const theme = useTheme();
+  const ui = useUiTheme();
   return (
     <ArrowUp
       {...DRAW}
-      color={color ?? theme.colors.wind}
+      color={color ?? ui.colors.wind}
       style={{ transform: [{ rotate: `${towardDeg}deg` }] }}
     />
   );

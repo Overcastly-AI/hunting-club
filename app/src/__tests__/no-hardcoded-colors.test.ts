@@ -20,7 +20,7 @@ describe('theme usage', () => {
     // Map labels and their halo, your dot and scent cone, the help pin, the basemap background
     // the QR code and the club map editor's cross keep fixed colours in both themes. Hunter and stand markers are drawn
     // like the chrome (plate, ink, the freshness ring), so they follow the theme like
-    // everything else, through useTheme() or makeStyles().
+    // everything else, through useUiTheme() or makeUiStyles().
     const STATIC_COLOR_FILES = [
       'club/edit/Cross.tsx',
       'components/QrCode.tsx',
@@ -45,12 +45,21 @@ describe('theme usage', () => {
     for (const file of ui) expect(scanned).toContain(file);
   });
 
+  /**
+   * The pre-redesign tokens and helpers (UI Director review 2026-12-03, MF4): the old type scale,
+   * radii, button heights, `theme.colors` and makeStyles(). Every colour, radius and type style
+   * comes from useUiTheme() / makeUiStyles / uiText (ui.ts via theme.ts) instead.
+   */
+  const OLD_TOKEN: [string, RegExp] = [
+    'an old token',
+    /\b(?:textStyles|radii|BUTTON_HEIGHT|primaryButtonM(?:in|ax)Height|theme\.colors)\b|\bmakeStyles\(/,
+  ];
+
   it('draws src/ui from the ui tokens only: no literal colour, size, radius, type or old token', () => {
     // Every colour, radius, control size and type style comes from useUiTheme() / makeUiStyles
-    // (ui.ts via theme.ts) and every spacing from the 4 px scale; the pre-redesign tokens
-    // (textStyles, radii, theme.colors, BUTTON_HEIGHT) are not used.
+    // (ui.ts via theme.ts) and every spacing from the 4 px scale.
     const RULES: [string, RegExp][] = [
-      ['an old token', /\b(?:textStyles|radii|BUTTON_HEIGHT|theme\.colors)\b|\bmakeStyles\(/],
+      OLD_TOKEN,
       [
         'a literal size',
         /\b(?:fontSize|lineHeight|letterSpacing|borderRadius|(?:min|max)?(?:[Hh]eight|[Ww]idth)|padding\w*|margin\w*|gap|border\w*Width)\s*:\s*[1-9]/,
@@ -64,6 +73,30 @@ describe('theme usage', () => {
       );
     });
     expect(offenders).toEqual([]);
+  });
+
+  it('draws every screen in src from the ui tokens: no old token outside src/theme', () => {
+    // src/theme defines makeUiStyles on top of makeStyles; nothing else reaches past it.
+    const offenders = sourceFiles(SRC, /\.tsx?$/, ALLOWED_DIRS)
+      .filter((file) => OLD_TOKEN[1].test(readFileSync(file, 'utf8')))
+      .map((file) => relative(SRC, file));
+    expect(offenders).toEqual([]);
+  });
+
+  it('the old-token check itself catches each old token', () => {
+    for (const line of [
+      '...textStyles.body',
+      'borderRadius: radii.lg',
+      'height: BUTTON_HEIGHT.md',
+      'minHeight: sizes.primaryButtonMinHeight',
+      'color: theme.colors.text',
+      'const useStyles = makeStyles((theme) => ({}))',
+    ]) {
+      expect(OLD_TOKEN[1].test(line)).toBe(true);
+    }
+    expect(
+      OLD_TOKEN[1].test('const useStyles = makeUiStyles((ui) => ({ a: ui.colors.card }))'),
+    ).toBe(false);
   });
 
   it('never fades a disabled control (faded text drops under 4.5:1 in the light theme)', () => {

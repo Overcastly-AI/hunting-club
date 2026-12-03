@@ -2,7 +2,7 @@ import { mapChrome, mapLabelText } from '@huntclub/design';
 import { Pressable, View } from 'react-native';
 
 import { StandSquare } from '../../components/StandSquare';
-import { makeStyles, sizes } from '../../theme';
+import { makeUiStyles, sizes } from '../../theme';
 import { OPEN_STAND, openStandAccessibilityLabel } from '../labels';
 import type { LabelSide } from '../mapLabels';
 import type { OpenStandOnMap } from '../types';
@@ -69,7 +69,7 @@ export function OpenStandMarker({ stand, label = 'full', selected = false, onPre
   );
 }
 
-const useStyles = makeStyles(() => ({
+const useStyles = makeUiStyles(() => ({
   row: { flexDirection: 'row', alignItems: 'center' },
   reversed: { flexDirection: 'row-reverse' },
   tappable: { minHeight: sizes.minTapTarget },

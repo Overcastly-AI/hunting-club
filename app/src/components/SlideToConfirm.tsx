@@ -1,3 +1,4 @@
+import { UI_BORDER_WIDTH } from '@huntclub/design';
 import { useEffect, useRef, useState } from 'react';
 import {
   Animated,
@@ -10,7 +11,7 @@ import {
 
 import { ChevronRight } from 'lucide-react-native';
 
-import { ICON_SIZE, makeStyles, radii, sizes, spacing, textStyles, useTheme } from '../theme';
+import { ICON_SIZE, makeUiStyles, sizes, spacing, uiText, useUiTheme } from '../theme';
 import { clampSlide, slideConfirms } from './slide';
 
 type Props = {
@@ -37,7 +38,7 @@ export function SlideToConfirm({
   tone = 'primary',
 }: Props) {
   const styles = useStyles();
-  const theme = useTheme();
+  const ui = useUiTheme();
   const [travel, setTravel] = useState(0);
   const [x] = useState(() => new Animated.Value(0));
   // The pan responder is created once; it reads the latest props and track size from these refs.
@@ -101,7 +102,9 @@ export function SlideToConfirm({
         >
           <ChevronRight
             size={ICON_SIZE.lg}
-            color={theme.colors[disabled ? 'textTertiary' : tone === 'help' ? 'plate' : 'onAccent']}
+            color={
+              ui.colors[disabled ? 'placeholder' : tone === 'help' ? 'card' : 'primary-foreground']
+            }
             accessibilityElementsHidden
             importantForAccessibility="no-hide-descendants"
           />
@@ -115,20 +118,20 @@ export function SlideToConfirm({
 const INSET = spacing.xs;
 const THUMB = sizes.slideTrack - 2 * INSET;
 
-const useStyles = makeStyles((theme) => ({
+const useStyles = makeUiStyles((ui) => ({
   wrap: { gap: spacing.sm },
   // The track sits in the deepest tone with a control edge; the thumb is the main action.
   track: {
     minHeight: sizes.slideTrack,
-    borderRadius: radii.lg,
-    backgroundColor: theme.colors.canvas,
-    borderWidth: sizes.controlBorder,
-    borderColor: theme.colors.borderControl,
+    borderRadius: ui.radius.lg,
+    backgroundColor: ui.colors.background,
+    borderWidth: UI_BORDER_WIDTH,
+    borderColor: ui.colors.input,
     justifyContent: 'center',
   },
   label: {
-    ...textStyles.button,
-    color: theme.colors.text,
+    ...uiText('title'),
+    color: ui.colors.foreground,
     textAlign: 'center',
     paddingLeft: THUMB + spacing.md,
     paddingRight: spacing.md,
@@ -139,19 +142,19 @@ const useStyles = makeStyles((theme) => ({
     left: INSET,
     width: THUMB,
     height: THUMB,
-    borderRadius: radii.lg - INSET / 2,
-    backgroundColor: theme.colors.accent,
-    borderWidth: sizes.controlBorder,
-    borderColor: theme.colors.accentBorder,
+    borderRadius: ui.radius.lg - INSET / 2,
+    backgroundColor: ui.colors.primary,
+    borderWidth: UI_BORDER_WIDTH,
+    borderColor: ui.colors['primary-edge'],
     alignItems: 'center',
     justifyContent: 'center',
   },
   // Gold thumb (Ask for a Hand), its chevron in the plate colour: dark ink in the dark theme,
   // white on the light theme's deep gold.
-  helpThumb: { backgroundColor: theme.colors.warning, borderColor: theme.colors.warning },
+  helpThumb: { backgroundColor: ui.colors.warning, borderColor: ui.colors.warning },
   // Disabled is its own look, not a fade: tertiary text and a grey thumb, 4.5:1 in both themes.
-  disabledTrack: { backgroundColor: theme.colors.plate },
-  disabledText: { color: theme.colors.textTertiary },
-  disabledThumb: { backgroundColor: theme.colors.pressed, borderColor: theme.colors.borderSubtle },
-  reason: { ...textStyles.body, color: theme.colors.textSecondary },
+  disabledTrack: { backgroundColor: ui.colors.card },
+  disabledText: { color: ui.colors.placeholder },
+  disabledThumb: { backgroundColor: ui.colors.accent, borderColor: ui.colors.border },
+  reason: { ...uiText('body'), color: ui.colors['muted-foreground'] },
 }));

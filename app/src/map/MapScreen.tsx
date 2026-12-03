@@ -33,7 +33,7 @@ import { HarvestSheet } from '../harvest/HarvestSheet';
 import { CheckOutSheet } from '../checkin/CheckOutSheet';
 import { AskForHandSheet } from '../safety/components/AskForHandSheet';
 import { useIncomingAlerts } from '../safety/hooks';
-import { makeStyles, mapTextScale, spacing } from '../theme';
+import { makeUiStyles, mapTextScale, spacing } from '../theme';
 import { clockReadout, conditionsReadout, nextTimeReadout, polygonBounds } from '@huntclub/shared';
 
 import { useClubEntitlement } from '../club/entitlement';
@@ -539,9 +539,9 @@ export function MapScreen({
   );
 }
 
-const useStyles = makeStyles((theme) => ({
+const useStyles = makeUiStyles((ui) => ({
   // Clips the sheet where it slides below the tab bar's edge.
-  root: { flex: 1, backgroundColor: theme.colors.plate, overflow: 'hidden' },
+  root: { flex: 1, backgroundColor: ui.colors.card, overflow: 'hidden' },
   map: { flex: 1 },
   pill: { position: 'absolute' },
   stack: { position: 'absolute' },

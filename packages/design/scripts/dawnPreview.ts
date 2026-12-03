@@ -37,7 +37,7 @@ ${dawnSceneCss()}
 h1 { font-size: clamp(40px, 4.6vw, 56px); line-height: 1.08; font-weight: 800; font-stretch: 82%; margin: 0 0 20px; }
 p { font-size: 20px; line-height: 30px; font-weight: 500; color: ${colors.textSecondary}; margin: 0 0 28px; }
 .button { font: inherit; font-weight: 700; font-size: 18px; border-radius: 12px; border: 0; padding: 0 24px; cursor: pointer; }
-.primary { min-height: ${sizes.primaryButtonMinHeight}px; background: ${colors.accent}; color: ${colors.surface}; }
+.primary { min-height: ${sizes.minTapTarget}px; background: ${colors.accent}; color: ${colors.surface}; }
 .button:focus-visible { outline: 3px solid ${colors.accent}; outline-offset: 2px; }
 </style>
 </head>

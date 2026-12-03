@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { join, relative } from 'node:path';
 
-import { fontSize, sizes } from '../theme';
+import { fontSize, sizes, uiThemes } from '../theme';
 import { SRC, sourceFiles } from '../test-utils/sourceFiles';
 
 const tsxFiles = (dir: string) => sourceFiles(dir, /\.tsx$/);
@@ -43,7 +43,8 @@ describe('accessibility rules from docs/SPEC.md', () => {
   });
 
   it('keeps tap targets at 48 px or more', () => {
-    for (const size of [sizes.control, sizes.primaryButtonMinHeight]) {
+    // The round map controls and every Button's hit area (the kit draws under it, hitSlop adds the rest).
+    for (const size of [sizes.control, uiThemes.dark.control.hit, uiThemes.light.control.hit]) {
       expect(size).toBeGreaterThanOrEqual(sizes.minTapTarget);
     }
     expect(sizes.minTapTarget).toBe(48);

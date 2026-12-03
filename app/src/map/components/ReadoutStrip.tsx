@@ -1,9 +1,10 @@
+import { UI_BORDER_WIDTH } from '@huntclub/design';
 import { READOUT_LABELS, type ConditionsReadout, type Wording } from '@huntclub/shared';
 import { Sunrise, Sunset, type LucideIcon } from 'lucide-react-native';
 import { Text, View, useWindowDimensions } from 'react-native';
 
 import { WindArrowIcon } from '../../components/icons';
-import { ICON_SIZE, makeStyles, spacing, textStyles, useTheme } from '../../theme';
+import { ICON_SIZE, makeUiStyles, spacing, uiText, useUiTheme } from '../../theme';
 
 /** Units drawn small after a readout: "6:52" "am", "NW 6" "mph", "34" "°F". */
 const UNIT = /^(.*\S)\s?(AM|PM|am|pm|mph|°F)$/;
@@ -90,7 +91,7 @@ function Cell({
   edgeTop,
 }: CellSpec & { twoRows: boolean; edgeLeft: boolean; edgeTop: boolean }) {
   const styles = useStyles();
-  const theme = useTheme();
+  const ui = useUiTheme();
   const { value: number, unit } = splitUnit(value);
   return (
     <View
@@ -106,7 +107,7 @@ function Cell({
         {Icon ? (
           <Icon
             size={ICON_SIZE.sm}
-            color={theme.colors.textSecondary}
+            color={ui.colors['muted-foreground']}
             accessibilityElementsHidden
             importantForAccessibility="no-hide-descendants"
           />
@@ -124,7 +125,7 @@ function Cell({
   );
 }
 
-const useStyles = makeStyles((theme) => ({
+const useStyles = makeUiStyles((ui) => ({
   cells: { flexDirection: 'row', flexWrap: 'wrap' },
   cell: {
     flexGrow: 1,
@@ -132,22 +133,22 @@ const useStyles = makeStyles((theme) => ({
     flexBasis: 0,
     paddingHorizontal: spacing.sm + spacing.xs / 2,
     paddingVertical: spacing.sm,
-    borderColor: theme.colors.borderSubtle,
+    borderColor: ui.colors.border,
     gap: spacing.xs / 2,
   },
-  edgeLeft: { borderLeftWidth: 1 },
-  edgeTop: { borderTopWidth: 1 },
+  edgeLeft: { borderLeftWidth: UI_BORDER_WIDTH },
+  edgeTop: { borderTopWidth: UI_BORDER_WIDTH },
   // The wind cell holds the longest readout ("NW 12 mph"): a little more room.
   wide: { flexGrow: 1.3 },
   half: { flexBasis: '50%' },
   labelRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.xs },
-  label: { ...textStyles.markerDetail, color: theme.colors.textSecondary },
+  label: { ...uiText('small'), color: ui.colors['muted-foreground'] },
   valueRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.xs / 2 },
-  value: { ...textStyles.readout, color: theme.colors.text },
-  unit: { ...textStyles.markerDetail, color: theme.colors.textSecondary },
+  value: { ...uiText('stat'), color: ui.colors.foreground },
+  unit: { ...uiText('small'), color: ui.colors['muted-foreground'] },
   updated: {
-    ...textStyles.caption,
-    color: theme.colors.textSecondary,
+    ...uiText('small'),
+    color: ui.colors['muted-foreground'],
     paddingHorizontal: spacing.sm + spacing.xs / 2,
     paddingBottom: spacing.sm,
   },

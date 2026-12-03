@@ -7,9 +7,6 @@ export const sizes = {
   minTapTarget: MIN_TAP_TARGET,
   /** Round map controls (layers, north-up, center on me). */
   control: 52,
-  /** Primary buttons: 62–66 px tall. */
-  primaryButtonMinHeight: 62,
-  primaryButtonMaxHeight: 66,
   /** Width of the halo behind all map text (redesign spec 2: 3 px; `mapChrome.labels.text.halo`). */
   mapHaloWidth: 3,
   /** Club stand marker (rounded square). */

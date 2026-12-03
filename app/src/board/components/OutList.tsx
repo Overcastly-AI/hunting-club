@@ -1,13 +1,14 @@
+import { UI_BORDER_WIDTH, UI_RING } from '@huntclub/design';
 import { TriangleAlert } from 'lucide-react-native';
 import { Text, View } from 'react-native';
 
-import { ICON_SIZE, makeStyles, radii, sizes, spacing, textStyles, useTheme } from '../../theme';
+import { ICON_SIZE, makeUiStyles, spacing, uiText, useUiTheme } from '../../theme';
 import { entryAccessibilityLabel, entryTimeText, type BoardEntry } from '../boardModel';
 
 /** Everyone out, big enough to read from across the clubhouse. Overdue hunters first, outlined in gold. */
 export function OutList({ entries }: { entries: readonly BoardEntry[] }) {
   const styles = useStyles();
-  const theme = useTheme();
+  const ui = useUiTheme();
   return (
     <View style={styles.section}>
       <Text accessibilityRole="header" style={styles.heading}>
@@ -29,7 +30,7 @@ export function OutList({ entries }: { entries: readonly BoardEntry[] }) {
               {entry.overdue ? (
                 <TriangleAlert
                   size={ICON_SIZE.lg}
-                  color={theme.colors.warning}
+                  color={ui.colors.warning}
                   accessibilityElementsHidden
                   importantForAccessibility="no-hide-descendants"
                 />
@@ -45,24 +46,24 @@ export function OutList({ entries }: { entries: readonly BoardEntry[] }) {
   );
 }
 
-const useStyles = makeStyles((theme) => ({
+const useStyles = makeUiStyles((ui) => ({
   section: { gap: spacing.md },
-  heading: { ...textStyles.boardName, color: theme.colors.text },
-  empty: { ...textStyles.boardDetail, color: theme.colors.textSecondary },
+  heading: { ...uiText('headline'), color: ui.colors.foreground },
+  empty: { ...uiText('pageTitle'), color: ui.colors['muted-foreground'] },
   /** A card per hunter (plate, subtle edge, large radius), as on the phone. */
   row: {
     padding: spacing[5],
     gap: spacing.xs,
-    borderRadius: radii.lg,
-    borderWidth: 1,
-    borderColor: theme.colors.borderSubtle,
-    backgroundColor: theme.colors.plate,
+    borderRadius: ui.radius.lg,
+    borderWidth: UI_BORDER_WIDTH,
+    borderColor: ui.colors.border,
+    backgroundColor: ui.colors.card,
   },
   /** Overdue: thick gold outline and a warning sign, like the full-screen alert. Never red. */
-  overdue: { borderColor: theme.colors.warning, borderWidth: sizes.hairline * 2 },
-  name: { ...textStyles.boardName, color: theme.colors.text },
-  detail: { ...textStyles.boardDetail, color: theme.colors.textSecondary },
+  overdue: { borderColor: ui.colors.warning, borderWidth: UI_RING.width },
+  name: { ...uiText('headline'), color: ui.colors.foreground },
+  detail: { ...uiText('pageTitle'), color: ui.colors['muted-foreground'] },
   timeRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
   time: { flexShrink: 1 },
-  overdueText: { color: theme.colors.warning },
+  overdueText: { color: ui.colors.warning },
 }));
