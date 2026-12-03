@@ -855,6 +855,50 @@ const controlSizes = async (page: Page, label: string, problems: string[]) => {
     `${label}: touch hit areas ${misses.length ? 'missing on ' + misses.length : `${hit} x ${hit} on every shell control`}`,
   );
 };
+/** Desktop windows the sign-in map pane is checked at (spec 6.3: the map shows from 1024 wide). */
+const SIGN_IN_MAP_VIEWPORTS: readonly Viewport[] = [
+  { name: '1024', width: 1024, height: 768 },
+  { name: '1280', width: 1280, height: 800 },
+  { name: '1440', width: 1440, height: 900 },
+  { name: '1920', width: 1920, height: 1080 },
+];
+const paneReport: string[] = [];
+/**
+ * The sign-in map pane (spec 6.3) is aerial edge to edge: every point of the rounded inset, on an
+ * 8 px grid, lies on a basemap tile (no plain ground showing), and the property is whole inside it.
+ */
+const mapPaneCovered = async (page: Page, label: string, problems: string[]) => {
+  const found = await page.evaluate<{
+    shown: boolean;
+    open: number;
+    points: number;
+    property: boolean;
+  }>(
+    `(() => { ${BOX_JS}
+      const map = document.querySelector('.map-backdrop');
+      if (!map || !map.getClientRects().length) return { shown: false, open: 0, points: 0, property: true };
+      const pane = box(map);
+      const tiles = [...map.querySelectorAll('.plan__basemap image')].map(box);
+      let open = 0, points = 0;
+      for (let y = pane.top + 1; y < pane.bottom - 1; y += 8)
+        for (let x = pane.left + 1; x < pane.right - 1; x += 8) {
+          points++;
+          if (!tiles.some((t) => x >= t.left - 0.5 && x <= t.right + 0.5 && y >= t.top - 0.5 && y <= t.bottom + 0.5)) open++;
+        }
+      const lines = [...map.querySelectorAll('.plan__line')].map(box);
+      return { shown: true, open, points, property: lines.length > 0 && lines.every((l) => inside(l, pane)) };
+    })()`,
+  );
+  if (!found.shown) return;
+  paneReport.push(`${label}: ${found.points - found.open} of ${found.points} points on the aerial`);
+  if (found.open)
+    problems.push(
+      `${label}: the sign-in map pane shows plain ground at ${found.open} of ${found.points} points`,
+    );
+  if (!found.property)
+    problems.push(`${label}: the property is not whole inside the sign-in map pane`);
+};
+
 /** The phone's More sheet (the tab bar's last tab). */
 const openMore = async (page: Page) => {
   await page.getByRole('button', { name: /^More/ }).click();
@@ -912,9 +956,21 @@ const SHOTS: readonly Shot[] = [
   ).map((shot) => ({
     ...shot,
     viewports: SHELL_VIEWPORTS,
-    check: controlSizes,
+    check: async (page: Page, label: string, problems: string[]) => {
+      await controlSizes(page, label, problems);
+      await mapPaneCovered(page, label, problems);
+    },
     windowOnly: true,
   })),
+  // The sign-in map pane at every desktop width: aerial edge to edge, the property framed.
+  {
+    name: 'signin-map',
+    scenario: 'signedOut',
+    hash: '',
+    viewports: SIGN_IN_MAP_VIEWPORTS,
+    check: mapPaneCovered,
+    windowOnly: true,
+  },
   {
     name: 'shell-more',
     scenario: 'active',
@@ -1409,6 +1465,7 @@ async function main() {
     console.log(['Editors (the property in the open map):', ...fillReport].join('\n'));
   if (standsReport.length) console.log(['Stands and areas:', ...standsReport].join('\n'));
   if (controlReport.length) console.log(['Control sizes:', ...controlReport].join('\n'));
+  if (paneReport.length) console.log(['Sign-in map pane:', ...paneReport].join('\n'));
   if (problems.length) {
     console.error(problems.join('\n'));
     process.exit(1);
