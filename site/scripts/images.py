@@ -35,6 +35,8 @@ APP = [
     ("feature-check-in", "phone-check-in", (0, 540, 1170, 2004), 780),
     ("feature-safety", "phone-ask-for-hand", (0, 1068, 1170, 2532), 780),
     ("feature-chat", "phone-chat", (0, 0, 1170, 1464), 780),
+    # Log a harvest (the "log-harvest" shot, app/src/screenshot/shots.ts): the sheet, as for safety.
+    ("feature-harvests", "phone-log-harvest", (0, 1068, 1170, 2532), 780),
 ]
 # Crops of the admin's 1280 x 800 captures.
 ADMIN_CROPS = [
