@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="en" class="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Admin, My club, phone</title>
+<link rel="stylesheet" href="tokens.css">
+<link rel="stylesheet" href="base.css">
+<style>
+  .screen { position: relative; width: 390px; height: 844px; overflow: hidden; }
+  .mapwrap { position: absolute; left: 0; right: 0; top: 0; bottom: 56px; }
+  .peek { bottom: 56px; height: 56px; }
+  .peekrow { display: flex; align-items: center; gap: 8px; height: 46px; padding: 0 16px; }
+  .peekrow b { flex: 1; min-width: 0; font-size: 16px; line-height: 24px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+</style>
+</head>
+<body class="touch">
+<div class="screen">
+  <div class="mapwrap">
+    <div class="map" id="map"></div>
+    <button class="pill hud hit" style="left:12px;top:12px">
+      <span class="dot"></span>3 out
+      <span class="div"></span>
+      <i data-i="sunset" data-s="14"></i>4:35 PM
+      <i data-i="chevron-down" data-s="14"></i>
+    </button>
+    <div class="stack hud" style="right:12px;top:12px">
+      <button aria-label="Map layers"><i data-i="layers"></i></button>
+      <button aria-label="Find me"><i data-i="locate-fixed"></i></button>
+    </div>
+    <div class="mapfoot halo" style="left:12px;bottom:64px"><span class="scale"></span><span class="num">500 ft</span><span>USGS The National Map</span></div>
+  </div>
+  <div class="sheet peek">
+    <div class="grab"></div>
+    <div class="peekrow">
+      <b>Oak Ridge Hunt Club</b>
+      <span class="badge warning"><i data-i="circle-alert"></i>3 need you</span>
+    </div>
+  </div>
+  <nav class="tabbar">
+    <a class="on"><i data-i="map"></i>My club</a>
+    <a><i data-i="users"></i>Roster</a>
+    <a><i data-i="tree-pine"></i>Stands</a>
+    <a><i data-i="clipboard-list"></i>Harvests</a>
+    <a><i data-i="ellipsis"></i>More</a>
+  </nav>
+</div>
+<script src="icons.js"></script>
+<script src="map.js"></script>
+<script>
+  drawIcons();
+  mapScene(document.getElementById('map'), {
+    cx: 900, cy: 1000, zoom: 0.5,
+    stands: { 'Creek Stand': { sub: 'Dale B. · 3 min' }, 'Field Blind': { sub: 'Closed' }, 'Big Oak Ladder': {} },
+    hunters: [
+      { at: [900, 640], initials: 'RK', name: 'Ruth K.', sub: 'On the move · 2 min' },
+      { at: [1080, 1290], initials: 'SL', name: 'Sam L.', sub: '14 min ago', stale: true },
+    ],
+  });
+</script>
+</body>
+</html>

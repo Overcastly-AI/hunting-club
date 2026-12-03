@@ -1,0 +1,98 @@
+<!doctype html>
+<html lang="en" class="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Admin body 16 or 14</title>
+<link rel="stylesheet" href="tokens.css">
+<link rel="stylesheet" href="base.css">
+<style>
+  .two { flex: 1; min-height: 0; display: flex; }
+  .left { width: 600px; flex: none; overflow: hidden; padding: 24px; display: grid; align-content: start; gap: 16px; }
+  .right { flex: 1; position: relative; border-left: 1px solid var(--border); }
+  .card .card-h { padding: 12px 12px 8px 16px; }
+  .card .table td:first-child, .card .table th:first-child { padding-left: 16px; }
+  .nm { display: flex; align-items: center; gap: 10px; font-weight: 500; }
+  .nm .ti { width: 28px; height: 28px; border-radius: var(--r-md); background: var(--secondary); display: grid; place-items: center; }
+  .nm .ti svg.i { width: 16px; height: 16px; }
+  .table td.mu { color: var(--muted-foreground); }
+  .table td.n, .table th.n { text-align: right; font-variant-numeric: tabular-nums; }
+  .search { width: 220px; height: 32px; }
+
+  .cmp { display: grid; grid-template-columns: 1fr 1fr; gap: 24px; padding: 24px; }
+  .col { display: grid; gap: 16px; align-content: start; }
+  .cap { display: flex; align-items: baseline; gap: 8px; }
+</style>
+</head>
+<body>
+<div class="cmp">
+  <div class="col">
+    <div class="cap"><span class="t-title">Body 16, rows 44</span><span class="badge secondary">Current rule</span></div>
+    <div class="page-h" style="padding:0"><div><h1 class="t-page">Stands and areas</h1><p class="muted t-body">3 stands and 2 areas on 640 acres.</p></div><button class="btn default"><i data-i="plus"></i>Add stand</button></div>
+    <section class="card">
+          <div class="card-h">
+            <h2 class="t-title">Stands <span class="muted num" style="font-weight:400">3</span></h2>
+            <div class="input search" style="width:180px"><i data-i="search"></i><span class="ph" style="font-size:14px">Filter stands</span></div>
+          </div>
+          <table class="table">
+            <thead><tr><th>Name</th><th>Type</th><th>Area</th><th>Status</th><th></th></tr></thead>
+            <tbody>
+              <tr class="sel"><td><span class="nm"><span class="ti"><i data-i="arrow-up-from-line"></i></span>Big Oak Ladder</span></td><td class="mu">Ladder</td><td class="mu">North 40</td><td><span class="badge success"><i data-i="circle-check"></i>Open</span></td><td class="act"><button class="btn ghost icon sm" aria-label="Actions"><i data-i="ellipsis"></i></button></td></tr>
+              <tr><td><span class="nm"><span class="ti"><i data-i="tree-pine"></i></span>Creek Stand</span></td><td class="mu">Tree stand</td><td class="mu">Creek Bottom</td><td><span class="badge secondary">Dale B.</span></td><td class="act"><button class="btn ghost icon sm" aria-label="Actions"><i data-i="ellipsis"></i></button></td></tr>
+              <tr><td><span class="nm"><span class="ti"><i data-i="tent"></i></span>Field Blind</span></td><td class="mu">Ground blind</td><td class="mu">North 40</td><td><span class="badge outline">Closed</span></td><td class="act"><button class="btn ghost icon sm" aria-label="Actions"><i data-i="ellipsis"></i></button></td></tr>
+            </tbody>
+          </table>
+        </section>
+
+        <section class="card">
+          <div class="card-h">
+            <h2 class="t-title">Areas <span class="muted num" style="font-weight:400">2</span></h2>
+            <button class="btn outline sm"><i data-i="pentagon"></i>Draw area</button>
+          </div>
+          <table class="table">
+            <thead><tr><th>Name</th><th class="n">Stands</th><th class="n">Acres</th><th></th></tr></thead>
+            <tbody>
+              <tr><td><span class="nm"><span class="ti"><i data-i="square-dashed"></i></span>North 40</span></td><td class="n">2</td><td class="n">41</td><td class="act"><button class="btn ghost icon sm" aria-label="Actions"><i data-i="ellipsis"></i></button></td></tr>
+              <tr><td><span class="nm"><span class="ti"><i data-i="square-dashed"></i></span>Creek Bottom</span></td><td class="n">1</td><td class="n">58</td><td class="act"><button class="btn ghost icon sm" aria-label="Actions"><i data-i="ellipsis"></i></button></td></tr>
+            </tbody>
+          </table>
+        </section>
+  </div>
+  <div class="col body-14">
+    <div class="cap"><span class="t-title">Body 14, rows 40</span><span class="badge warning">Needs owner approval</span></div>
+    <div class="page-h" style="padding:0"><div><h1 class="t-page">Stands and areas</h1><p class="muted t-body">3 stands and 2 areas on 640 acres.</p></div><button class="btn default"><i data-i="plus"></i>Add stand</button></div>
+    <section class="card">
+          <div class="card-h">
+            <h2 class="t-title">Stands <span class="muted num" style="font-weight:400">3</span></h2>
+            <div class="input search" style="width:180px"><i data-i="search"></i><span class="ph" style="font-size:14px">Filter stands</span></div>
+          </div>
+          <table class="table">
+            <thead><tr><th>Name</th><th>Type</th><th>Area</th><th>Status</th><th></th></tr></thead>
+            <tbody>
+              <tr class="sel"><td><span class="nm"><span class="ti"><i data-i="arrow-up-from-line"></i></span>Big Oak Ladder</span></td><td class="mu">Ladder</td><td class="mu">North 40</td><td><span class="badge success"><i data-i="circle-check"></i>Open</span></td><td class="act"><button class="btn ghost icon sm" aria-label="Actions"><i data-i="ellipsis"></i></button></td></tr>
+              <tr><td><span class="nm"><span class="ti"><i data-i="tree-pine"></i></span>Creek Stand</span></td><td class="mu">Tree stand</td><td class="mu">Creek Bottom</td><td><span class="badge secondary">Dale B.</span></td><td class="act"><button class="btn ghost icon sm" aria-label="Actions"><i data-i="ellipsis"></i></button></td></tr>
+              <tr><td><span class="nm"><span class="ti"><i data-i="tent"></i></span>Field Blind</span></td><td class="mu">Ground blind</td><td class="mu">North 40</td><td><span class="badge outline">Closed</span></td><td class="act"><button class="btn ghost icon sm" aria-label="Actions"><i data-i="ellipsis"></i></button></td></tr>
+            </tbody>
+          </table>
+        </section>
+
+        <section class="card">
+          <div class="card-h">
+            <h2 class="t-title">Areas <span class="muted num" style="font-weight:400">2</span></h2>
+            <button class="btn outline sm"><i data-i="pentagon"></i>Draw area</button>
+          </div>
+          <table class="table">
+            <thead><tr><th>Name</th><th class="n">Stands</th><th class="n">Acres</th><th></th></tr></thead>
+            <tbody>
+              <tr><td><span class="nm"><span class="ti"><i data-i="square-dashed"></i></span>North 40</span></td><td class="n">2</td><td class="n">41</td><td class="act"><button class="btn ghost icon sm" aria-label="Actions"><i data-i="ellipsis"></i></button></td></tr>
+              <tr><td><span class="nm"><span class="ti"><i data-i="square-dashed"></i></span>Creek Bottom</span></td><td class="n">1</td><td class="n">58</td><td class="act"><button class="btn ghost icon sm" aria-label="Actions"><i data-i="ellipsis"></i></button></td></tr>
+            </tbody>
+          </table>
+        </section>
+  </div>
+</div>
+<script src="icons.js"></script>
+<script src="map.js"></script>
+<script>drawIcons();</script>
+</body>
+</html>

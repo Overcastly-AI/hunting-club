@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="en" class="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Archivo or Inter</title>
+<link rel="stylesheet" href="tokens.css">
+<link rel="stylesheet" href="base.css">
+<style>
+  .cmp { display: grid; grid-template-columns: 1fr 1fr; height: 100vh; }
+  .col { padding: 32px; display: grid; gap: 20px; align-content: start; }
+  .col + .col { border-left: 1px solid var(--border); }
+  .inter { font-family: "Inter", system-ui, sans-serif; }
+  .inter .t-display { letter-spacing: -0.035em; }
+  .maptile { position: relative; height: 240px; border-radius: var(--r-lg); overflow: hidden; border: 1px solid var(--border); }
+  .cap { display: flex; gap: 8px; align-items: baseline; }
+</style>
+</head>
+<body>
+<div class="cmp">
+  <div class="col" data-font="Archivo">
+    <div class="cap"><span class="t-title">Archivo</span><span class="badge secondary">Owner rule, designed with</span></div>
+    <div class="t-display" style="font-size:44px;line-height:48px">See where everyone is hunting</div>
+    <p class="t-body muted">Your phone pairs with a small radio. The radios carry your party’s positions, texts and check-ins across the property.</p>
+    <div style="display:flex;gap:24px"><div><div class="t-small muted">Sunrise</div><div class="t-stat">7:03 AM</div></div><div><div class="t-small muted">Sunset</div><div class="t-stat">4:35 PM</div></div><div><div class="t-small muted">Acres</div><div class="t-stat">640</div></div></div>
+    <div style="display:flex;gap:8px"><button class="btn default">Check In</button><button class="btn outline">Invite members</button><span class="badge success">Open</span></div>
+    <div class="maptile"><div class="map m"></div></div>
+  </div>
+  <div class="col inter" data-font="Inter">
+    <div class="cap"><span class="t-title">Inter</span><span class="badge outline">Director's pick, for comparison</span></div>
+    <div class="t-display" style="font-size:44px;line-height:48px">See where everyone is hunting</div>
+    <p class="t-body muted">Your phone pairs with a small radio. The radios carry your party’s positions, texts and check-ins across the property.</p>
+    <div style="display:flex;gap:24px"><div><div class="t-small muted">Sunrise</div><div class="t-stat">7:03 AM</div></div><div><div class="t-small muted">Sunset</div><div class="t-stat">4:35 PM</div></div><div><div class="t-small muted">Acres</div><div class="t-stat">640</div></div></div>
+    <div style="display:flex;gap:8px"><button class="btn default">Check In</button><button class="btn outline">Invite members</button><span class="badge success">Open</span></div>
+    <div class="maptile"><div class="map m"></div></div>
+  </div>
+</div>
+<script src="icons.js"></script>
+<script src="map.js"></script>
+<script>
+  drawIcons();
+  document.querySelectorAll('.m').forEach(function (el) {
+    mapScene(el, { cx: 800, cy: 720, zoom: 1, stands: { 'Big Oak Ladder': { sub: 'Open' }, 'Field Blind': { sub: 'Closed' } },
+      hunters: [{ at: [900, 640], initials: 'RK', name: 'Ruth K.', sub: 'On the move · 2 min' }] });
+  });
+</script>
+</body>
+</html>

@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="en" class="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Sign in</title>
+<link rel="stylesheet" href="tokens.css">
+<link rel="stylesheet" href="base.css">
+<style>
+  .split { display: flex; height: 100vh; }
+  .formcol { width: 560px; flex: none; position: relative; display: grid; place-items: center; padding: 32px; }
+  .brand { position: absolute; left: 32px; top: 28px; display: flex; align-items: center; gap: 10px; font-size: 15px; font-weight: 600; letter-spacing: -0.01em; }
+  .brand svg { width: 24px; height: 24px; }
+  .form { width: 100%; max-width: 360px; display: grid; gap: 24px; }
+  .form h1 { margin-bottom: 6px; }
+  .legal { position: absolute; left: 32px; bottom: 24px; font-size: 13px; color: var(--muted-foreground); }
+  .mappane { flex: 1; position: relative; margin: 8px; border-radius: var(--r-xl); overflow: hidden; border: 1px solid var(--border); background: var(--background); }
+  .sample { position: absolute; left: 16px; bottom: 16px; height: 28px; padding: 0 10px; border-radius: 999px; display: flex; align-items: center; gap: 6px; font-size: 13px; font-weight: 500; }
+  .alt { display: flex; gap: 6px; font-size: 14px; line-height: 20px; color: var(--muted-foreground); flex-wrap: wrap; }
+  @media (max-width: 1023px) {
+    .mappane { display: none; }
+    .split { display: block; }
+    .formcol { width: auto; display: block; padding: 0 16px; }
+    .brand { position: static; padding: 20px 0 0; justify-content: center; }
+    .card.phone { margin-top: 40px; padding: 24px; }
+    .form h1 { font-size: 20px; line-height: 28px; }
+    .legal { position: static; text-align: center; margin-top: 24px; }
+  }
+  @media (min-width: 1024px) { .card.phone { background: none; border: 0; padding: 0; } }
+</style>
+</head>
+<body>
+<div class="split">
+  <div class="formcol touch-on-phone">
+    <div class="brand">
+      <svg viewBox="0 0 64 64" aria-hidden="true"><g stroke="var(--muted-foreground)" stroke-width="4" stroke-linecap="round"><line x1="32" y1="17" x2="17" y2="45"/><line x1="17" y1="45" x2="47" y2="45"/><line x1="47" y1="45" x2="32" y2="17"/></g><circle cx="32" cy="17" r="7" fill="var(--primary)"/><circle cx="17" cy="45" r="7" fill="var(--foreground)"/><circle cx="47" cy="45" r="7" fill="var(--foreground)"/></svg>
+      Hunt Club Mesh
+    </div>
+    <div class="card phone">
+      <form class="form">
+        <div>
+          <h1 class="t-page">Sign in to your club</h1>
+          <p class="muted">For club admins and members. We email you an 8&#8209;digit code, no password.</p>
+        </div>
+        <div class="field">
+          <label class="label" for="e">Email</label>
+          <div class="input" id="e"><span class="ph">you@example.com</span></div>
+        </div>
+        <button class="btn default lg block hit" type="button">Send code</button>
+        <hr class="sep">
+        <p class="alt">Hunting with friends? The app is free and needs no account. <a class="btn link" style="font-size:14px">Get the free app</a></p>
+      </form>
+    </div>
+    <div class="legal">Terms · Privacy</div>
+  </div>
+  <div class="mappane">
+    <div class="map" id="map"></div>
+    <div class="sample hud"><i data-i="map" data-s="14"></i>Sample club map</div>
+  </div>
+</div>
+<script src="icons.js"></script>
+<script src="map.js"></script>
+<script>
+  drawIcons();
+  if (innerWidth < 1024) document.body.classList.add('touch');
+  var m = document.getElementById('map');
+  if (m.clientWidth) mapScene(m, { cx: 955, cy: 983, zoom: 0.7, dim: 0.55, labels: false, areaLabels: false });
+</script>
+</body>
+</html>
