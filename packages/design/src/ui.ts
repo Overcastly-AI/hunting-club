@@ -90,6 +90,14 @@ export const UI_EFFECT_COLORS = [
 export type UiColorName =
   | (typeof UI_COLOR_VARIABLES)[ThemeColorToken][number]
   | (typeof UI_EFFECT_VARIABLES)[(typeof UI_EFFECT_COLORS)[number]];
+/**
+ * A theme token's own shadcn name (its first variable), e.g. `textSecondary` is `muted-foreground`:
+ * for a token the shared specs name (`mapChrome.labels.text.color`), read from the app's `ui.colors`.
+ */
+export const uiColorName = <T extends ThemeColorToken>(
+  token: T,
+): (typeof UI_COLOR_VARIABLES)[T][0] => UI_COLOR_VARIABLES[token][0];
+
 /** Every effect name the app's `ui.effects` has. */
 export type UiEffectName = (typeof UI_EFFECT_VARIABLES)[keyof ThemeEffects];
 

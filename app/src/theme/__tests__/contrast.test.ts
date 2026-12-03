@@ -10,6 +10,7 @@ import {
   type Theme,
   type ThemeColorToken,
   type ThemeName,
+  UI_COLOR_VARIABLES,
 } from '@huntclub/design';
 import { SRC, sourceFiles } from '../../test-utils/sourceFiles';
 
@@ -42,12 +43,24 @@ describe('map text contrast (spec: at least 4.5:1)', () => {
 const SCREEN_BACKGROUNDS = ['plate', 'raised'] as const satisfies readonly ThemeColorToken[];
 const THEMES = Object.entries(themes) as [ThemeName, Theme][];
 
-/** Every theme token the app's source uses as a text colour (`color: theme.colors.x`). */
+/** The theme token behind each shadcn colour name (`muted-foreground` is `textSecondary`). */
+const TOKEN_OF = Object.fromEntries(
+  (Object.entries(UI_COLOR_VARIABLES) as [ThemeColorToken, readonly string[]][]).flatMap(
+    ([token, names]) => names.map((name) => [name, token]),
+  ),
+) as Record<string, ThemeColorToken>;
+
+/**
+ * Every theme token the app's source uses as a text colour (`color: ui.colors.x` or
+ * `color: ui.colors['x-y']`), by the token behind its shadcn name.
+ */
 function textColorTokens(): ThemeColorToken[] {
   const used = sourceFiles(SRC, /\.tsx?$/).flatMap((file) =>
-    [...readFileSync(file, 'utf8').matchAll(/\bcolor: theme\.colors\.(\w+)/g)].map((m) => m[1]!),
+    [...readFileSync(file, 'utf8').matchAll(/\bcolor: ui\.colors(?:\.(\w+)|\['([\w-]+)'\])/g)].map(
+      (m) => TOKEN_OF[(m[1] ?? m[2])!]!,
+    ),
   );
-  return [...new Set(used)].sort() as ThemeColorToken[];
+  return [...new Set(used)].sort();
 }
 
 describe.each(THEMES)('%s theme: app text contrast (at least 4.5:1)', (_name, theme) => {
@@ -55,9 +68,8 @@ describe.each(THEMES)('%s theme: app text contrast (at least 4.5:1)', (_name, th
   const tokens = textColorTokens();
 
   it('finds the text colours it checks', () => {
-    expect(tokens).toEqual(
-      expect.arrayContaining(['text', 'textSecondary', 'warning', 'onAccent']),
-    );
+    // The primary label (onAccent) is the kit Button's ink, checked on its fill below.
+    expect(tokens).toEqual(expect.arrayContaining(['text', 'textSecondary', 'warning', 'danger']));
   });
 
   // Text that only ever sits on one fill is checked on that fill, below: the primary button

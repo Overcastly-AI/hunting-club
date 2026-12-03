@@ -1,9 +1,4 @@
-import {
-  basemapSwatch,
-  UI_EFFECT_COLORS,
-  type Theme,
-  type ThemePreference,
-} from '@huntclub/design';
+import { basemapSwatch, uiThemes, type Theme, type ThemePreference } from '@huntclub/design';
 import type { ReactElement } from 'react';
 import { StyleSheet } from 'react-native';
 import type { TestInstance } from 'test-renderer';
@@ -46,18 +41,17 @@ function colorsOf(node: TestInstance): [string, string][] {
 const IMAGERY = Object.values(basemapSwatch);
 
 /**
- * Every colour on the rendered screen that is not one of `theme`'s tokens, its effect colours
- * (the HUD's fill and edge, the scrim) or imagery, for
+ * Every colour on the rendered screen that is not one of `theme`'s colours as the app draws them
+ * (`uiThemes`: its tokens by shadcn name and its effect colours, the HUD's fill and edge and the
+ * scrim) or imagery, for
  * example a static dark colour left behind in the light theme. Empty when the screen follows
  * the theme.
  */
 export function offThemeColors(container: TestInstance, theme: Theme): string[] {
   const allowed = new Set(
-    [
-      ...Object.values(theme.colors),
-      ...UI_EFFECT_COLORS.map((name) => theme.effects[name]),
-      ...IMAGERY,
-    ].map((value) => value.toUpperCase()),
+    [...Object.values(uiThemes[theme.colorScheme].colors), ...IMAGERY].map((value) =>
+      value.toUpperCase(),
+    ),
   );
   return container
     .queryAll(() => true)
