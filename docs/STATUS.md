@@ -67,9 +67,9 @@ Coordinator log. Updated by the coordinating session; read this first when resum
 
 | Task | Session | Branch / PR | Status |
 |---|---|---|---|
-| app-landscape | — | #137 | Waiting on CI |
+| — | — | — | No PRs open |
 
-Active: none. All other workers are idle. At most 2 workers at a time.
+Active: none. At most 2 workers at a time.
 
 ## Decisions log
 
@@ -116,7 +116,8 @@ Active: none. All other workers are idle. At most 2 workers at a time.
 - 2026-12-02: **Merged:** #121 at 0146ab9 (app parity: full-sheet chrome hide, boxless stand labels, shared area-label give-way `placeAreaLabels`); #122 at 5f0f22b (hero seam + shoot seam check); #123 at 702590a (STATUS); #124 at a5ed604 (web labels via shared `placeMapLabels`, themed halo, Show less to half, area names at every width from zoom 15); #125 at 954f359 (short-screen peek; iPhone 15 landscape 31.4% → 23.9%); #126 at 182a0ce ("Which stand?" picker for overlapping stands, `standGroups` in mapChrome); #127 at 3717f2b (side sheet on short windows); #128 at 8461ec4 (app editing, first slice: admins edit the property line and stands in the app; shared `draw.ts`, `standDraft.ts`, `mapChrome.draw`; general offline club-edit queue, migration 14 folds in the #103 name queue); #129 at c73e946 (admin pages: Stands two-pane, map pack polling, Build disabled while building, harvest seasons in shared, billing price label).
 - 2026-12-02 evening: **Merged:** #131 at fa48354 (Roster single invite, map pack Download icon, `app-screenshots.yml` on push to main); #132 at a3960cf (hero: crisp fields, at most 5 plates, CTA above the fold); #133 at b0b56a8 (STATUS); #130 at 0d9b0f6 (myclub-polish: UI Director My club items, UAT editor fit, first view, Layers; shared nextTimeReadout and openMapInsets, which the app editor also uses via `pillWidth`; Stands page fitOnce); #134 at 9e5e7b7 (app areas editing: add, rename, corners, delete with confirm; offline area queue, migration 15; Map tab shows the line and areas read-only to every member via useClubGround; shared areaDraft.ts, PLACE_NAME_MAX, TEST_SQUARE, areaOutline token; device checks listed in the PR); #135 at a8118f0 (screenshots: screencap streamed to file, fixes `spawnSync adb ENOBUFS`; 1170x2532 frame; coverage diagnostics); #136 at 1d7552a (screenshots: no Expo dev menu or tools gear, coverage in both themes, editor and landscape shots).
 - 2026-12-02 **App screenshots:** run 46932519619 (a8118f0) gave 1170x2532 shots, map at rest 23.1%; daylight shots to the UI Director 17:40. Run 46940643883 (after #136) is clean in dark, daylight and editor (rest 23.1%, editor 17.9%), dark and editor shots sent 18:58. It failed on purpose: app landscape Map at rest 31.0% (oversized chrome wrappers, tall tab bar, Check In wrapping in the side peek, stand label under the sheet).
-- 2026-12-02 **Open:** #137 (app-landscape: wrappers fit their content, 48px short tab bar with `MOBILE_TAB_BAR_HEIGHT` in packages/design, stacked side peek, labels give way, opening fit; Jest model 21.6%). Waiting on CI; the push screenshot run after merge verifies landscape coverage.
+- 2026-12-02 night: **Merged:** #137 at 6a3695f (app-landscape: wrappers fit their content, 48px short tab bar with `MOBILE_TAB_BAR_HEIGHT` in packages/design, stacked side peek, labels give way, opening fit); #138 at 881fd4b (STATUS); #139 at 0af40f9 (UAT 19:24 fixes: small-area editor fit, Stands side by side in landscape, site header one row, Today card clear of map buttons); #140 at d424817 (fixed-clock tests for the sunset and overdue readouts; main CI green again).
+- 2026-12-02 **App screenshots green on main:** run 46953699914 (after #137): landscape Map at rest 20.7% (was 31.0%), portrait 20.5%, editor 17.9%. Sent to the UI Director 20:10.
 - Backlog (app editing, after #134): a mesh id for stands created offline; a UI message for refused edits; device checks of handle drag versus map pan and the Android keyboard. Per SPEC line 140.
 - Backlog (needs owner or SPEC decision): the Stands page "Checked in · name" status needs a backend feed; check-ins are mesh-only.
 - Check the Actions free-tier minutes now that `app-screenshots.yml` runs on push (#131).
@@ -136,6 +137,11 @@ Owner rule (2026-11-26): Grok Bot runs UAT and reviews UI decisions by email. Ev
 
 | Date | Thread / subject | Finding | Decision | PR |
 |---|---|---|---|---|
+| 2026-12-02 | Main CI 0af40f9 | Clock-dependent web test failed ("Sunset in 2h" against a regex expecting "2h "); Deploy dev and screenshots passed | Fixed: fake clock plus readout edge-case tests | #140 |
+| 2026-12-02 | UI Director (coordinator) 20:10 | App screenshots run 46953699914 green: landscape at rest 20.7% (was 31.0%), portrait 20.5%, editor 17.9% | Sent for review | #137 |
+| 2026-12-02 | UAT 19:24 | 0 Blocker, 0 Major, 2 Minor, 2 Polish. Verified: landscape first view and editors, side sheet, hero, #128 stand and line editing, #129 polling, two-pane, seasons, billing, #131 roster and icon | Closed for the verified items | #128–#132 |
+| 2026-12-02 | UAT 19:24 | 1 Saved area editor fits the property, not the area; 2 Stands page cramped in landscape; 3 Public header wraps at 861–914px; 4 Today pill card covers Layers and Find me | Accepted; fixed | #139 |
+| 2026-12-02 | UAT 19:24 | Q: how are area stand counts made? | Answered 19:40: by assignment | — |
 | 2026-12-02 | UI Director (coordinator) | App screenshots: daylight set 17:40, dark and editor 18:58 | Sent for review; landscape fix in #137 | #135–#137 |
 | 2026-12-02 | UAT 15:26 | 0 Blocker, 0 Major, 2 Minor, 1 Polish. Verified: #126 picker, #124 labels, #125 and #127 landscape, Layers, Add stand in portrait, hero seam | Closed for the verified items | #124–#127 |
 | 2026-12-02 | UAT 15:26 | 1 Landscape editor fit; 2 landscape first view | Accepted | #130 |
