@@ -12,7 +12,7 @@ import { useAnnounce } from '../components/announce';
 import { Screen } from '../components/Screen';
 import { useCodeEntry } from '@huntclub/shared/useCodeEntry';
 import { useCooldown } from '@huntclub/shared/useCooldown';
-import { makeStyles, textStyles } from '../theme';
+import { makeUiStyles, uiText } from '../theme';
 import { useClub } from './ClubProvider';
 import { clubCopy } from './copy';
 import { Alert, Button, TextField } from '../ui';
@@ -177,8 +177,8 @@ export function SignInScreen({ onDone }: { onDone: () => void }) {
   );
 }
 
-const useStyles = makeStyles((theme) => ({
-  body: { ...textStyles.bodyLarge, color: theme.colors.text },
-  /** The code itself: code-field type (24/32, fixed-width digits). */
-  code: { ...textStyles.codeField, color: theme.colors.text },
+const useStyles = makeUiStyles((ui) => ({
+  body: { ...uiText('body'), color: ui.colors.foreground },
+  /** The code itself: the stat type (20/28, fixed-width digits). */
+  code: { ...uiText('stat'), color: ui.colors.foreground },
 }));

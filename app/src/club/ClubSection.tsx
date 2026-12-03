@@ -11,7 +11,7 @@ import {
   UserRound,
 } from 'lucide-react-native';
 
-import { makeStyles, spacing, textStyles } from '../theme';
+import { makeUiStyles, spacing, uiText } from '../theme';
 import { useClub } from './ClubProvider';
 import { clubCopy } from './copy';
 import { hasClubFeatures } from '@huntclub/shared';
@@ -134,9 +134,9 @@ export function ClubSection({ now = Date.now }: { now?: () => number }) {
   );
 }
 
-const useStyles = makeStyles((theme) => ({
+const useStyles = makeUiStyles((ui) => ({
   club: { gap: spacing.sm },
   nameRow: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: spacing.sm },
-  name: { ...textStyles.title3, color: theme.colors.text },
-  body: { ...textStyles.body, color: theme.colors.textSecondary },
+  name: { ...uiText('title'), color: ui.colors.foreground },
+  body: { ...uiText('body'), color: ui.colors['muted-foreground'] },
 }));
