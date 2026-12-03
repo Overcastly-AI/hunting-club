@@ -14,7 +14,7 @@ type Props = {
 };
 
 /**
- * What an empty list says instead of "No X yet." (docs/UI_REDESIGN.md section 6): a 48 px
+ * What an empty list says instead of "No X yet." (the 2026-11-26 brief, section 6, in git history of docs/UI_REDESIGN.md): a 48 px
  * line icon, a title (title-3), a short body and one action. No box or disc behind the icon.
  */
 export function EmptyState({ icon: Icon, title, children, action }: Props) {

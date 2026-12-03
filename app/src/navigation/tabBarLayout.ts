@@ -12,7 +12,7 @@ export const LIBRARY_TAB_ITEM_PADDING = 5;
 /** Space between the tab button and the edge of the bar, above and below. */
 export const TAB_BAR_PADDING = spacing.xs;
 
-/** Tab icons sit above the labels at Lucide's 24 px size (docs/UI_REDESIGN.md section 4). */
+/** Tab icons sit above the labels at Lucide's 24 px size (the 2026-11-26 brief, section 4, in git history of docs/UI_REDESIGN.md). */
 export const TAB_ICON_SIZE = 24;
 
 /** Long labels wrap onto a second line at large text sizes instead of clipping. */

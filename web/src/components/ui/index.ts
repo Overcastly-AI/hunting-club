@@ -1,4 +1,4 @@
-// The admin's component library (docs/UI_REDESIGN.md section 6). Styles: ./styles, shipped
+// The admin's component library (the 2026-11-26 brief, section 6, in git history of docs/UI_REDESIGN.md). Styles: ./styles, shipped
 // in the global stylesheet file. Every state is on the dev-only kit page (src/kit).
 export { Avatar } from './Avatar';
 export { Badge, STATUSES, StatusPill, type Status } from './Badge';

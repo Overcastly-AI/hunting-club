@@ -19,7 +19,7 @@ type Props = Omit<TextInputProps, 'accessibilityLabel' | 'placeholderTextColor'>
 };
 
 /**
- * Field, as on the club admin (docs/UI_REDESIGN.md section 6): label (label style), a 48 px
+ * Field, as on the club admin (the 2026-11-26 brief, section 6, in git history of docs/UI_REDESIGN.md): label (label style), a 48 px
  * input with a control-coloured edge that turns into a 2 px accent edge on focus, a hint
  * (caption) and an error (danger icon and text).
  */

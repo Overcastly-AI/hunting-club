@@ -27,7 +27,7 @@ type Props = {
 };
 
 /**
- * An inline message (docs/UI_REDESIGN.md section 6): icon, optional title, text and one
+ * An inline message (the 2026-11-26 brief, section 6, in git history of docs/UI_REDESIGN.md): icon, optional title, text and one
  * action, all in the tone's colour on its tint.
  */
 export function Banner({ tone, title, children, action, live }: Props) {

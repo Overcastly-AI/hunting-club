@@ -22,11 +22,12 @@
 // is centred, and the selected row is in view, clear of the map. On the touch phones My club is also pinched (one finger
 // on a stand) and double tapped with real touch events: the map must zoom and the page must not.
 // On phones (PHONE_VIEWPORTS, from the iPhone audit)
-// it checks that the sign-in email field is in the first screen on an SE, the "Sample property"
-// label is clear of the form in landscape, every page plus the club switcher and More are on
-// screen in landscape, the More sheet, account menu and stand drawer stay within the sheet's
-// full detent with Sign out reachable, and the roster filter's words keep to one line ("phones"
-// in the shot list runs only these). Screenshots (deviceScaleFactor 1) go to
+// it checks that the sign-in email field is in the first screen on an SE and no sample map shows
+// there, every tab and More are on screen either way up, the More sheet (with the club and the
+// account) and the stand drawer stay within the sheet's full detent with Sign out reachable, and
+// the roster filter's words keep to one line ("phones" in the shot list runs only these). The
+// shell and sign-in (redesign 1b) are shot at SHELL_VIEWPORTS in both themes, measuring every UI
+// kit Button's height and every shell control's 48 x 48 touch hit area. Screenshots (deviceScaleFactor 1) go to
 // docs/redesign/<folder>/ (m2 unless named), optionally only the named shots. The sample
 // property's committed aerial map pack (sample-pack/, built by scripts/sample-pack.ts) is
 // served with range requests, as CloudFront serves packs: at the demo club's key (My club)
@@ -1128,8 +1129,6 @@ const boxOf = (page: Page, selector: string) =>
     `(() => { const el = document.querySelector(${JSON.stringify(selector)}); if (!el) return null;
       const r = el.getBoundingClientRect(); return { top: r.top, bottom: r.bottom, left: r.left, right: r.right, height: r.height }; })()`,
   );
-const meets = (a: Box, b: Box) =>
-  a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom;
 
 /**
  * The iPhone audit's checks (docs/STATUS.md, 2026-11-28), on the phones in PHONE_VIEWPORTS.
@@ -1148,7 +1147,7 @@ async function phoneChecks(
     });
   const sheetMax = (phone: PhoneViewport) => phone.height * mapChrome.sheet.detents.full + 1;
 
-  // Sign-in: the email field in the first screen on an SE; in landscape, the caption off the form.
+  // Sign-in: the email field in the first screen on an SE; no map band on a phone either way up.
   for (const phone of [sePortrait, iphone15Portrait, iphone15Landscape, proMaxLandscape]) {
     const page = await open('signedOut', '', phone);
     const field = await boxOf(page, 'input[type="email"]');
@@ -1159,20 +1158,24 @@ async function phoneChecks(
       problems.push(
         `${phone.name}: the sign-in email field ends at ${field?.bottom}px, below the fold`,
       );
-    const door = await boxOf(page, '.signin__door');
-    const caption = await boxOf(page, '.signin__sample');
-    if (door && caption && meets(door, caption))
-      problems.push(`${phone.name}: the "Sample property" label is under the sign-in form`);
+    if (
+      await page.evaluate<boolean>(
+        `!!document.querySelector('.map-backdrop')?.getClientRects().length`,
+      )
+    )
+      problems.push(
+        `${phone.name}: the sign-in page shows the sample map (the Card alone, spec 6.3)`,
+      );
     await shoot(page, 'signin', phone);
     await page.close();
   }
 
-  // Every page, the club switcher and More are on screen and on top, both ways up.
+  // Every tab and More (which holds the club and the account) are on screen and on top, both ways up.
   const navTargets = [
-    ...PAGES.filter((p) => !('inMore' in p)).map((p) => `.shell-nav a[href="#/${p.path}"]`),
-    '.shell-nav__slot--more button',
-    '.shell-club__button',
-    '.shell-account__button',
+    ...PAGES.filter((p) => !('inMore' in p)).map(
+      (p) => `[data-slot="shell-tab-bar"] a[href="#/${p.path}"]`,
+    ),
+    '[data-slot="shell-tab-bar"] button',
   ];
   for (const phone of [sePortrait, iphone15Portrait, iphone15Landscape, proMaxLandscape]) {
     const page = await open('active', '#/roster', phone);
@@ -1204,12 +1207,8 @@ async function phoneChecks(
   // Phone sheets: as tall as their contents, never over the full detent, Sign out reachable.
   for (const phone of [sePortrait, iphone15Portrait]) {
     const sheets: [string, string, (page: PhonePage) => Promise<void>][] = [
-      [
-        'More sheet',
-        '.ui-dialog[open]',
-        (page) => page.getByRole('button', { name: /^More/ }).click(),
-      ],
-      ['Account menu', '.shell-account__panel:not([hidden])', openAccount],
+      // The More sheet holds the club and the account (Theme, Privacy, Terms, Sign out).
+      ['More sheet', 'dialog[open]', openMore],
     ];
     for (const [name, selector, act] of sheets) {
       const page = await open('active', '#/roster', phone);
@@ -1229,7 +1228,8 @@ async function phoneChecks(
           b.scrollIntoView({ block: 'nearest' }); const r = b.getBoundingClientRect();
           return { top: r.top, bottom: r.bottom, left: r.left, right: r.right, height: r.height }; })()`,
       );
-      if (!button || button.top < 0 || button.bottom > phone.height)
+      // 1 px of slack for the sheet's subpixel top (scrolled to, it ends on the window's edge).
+      if (!button || button.top < 0 || button.bottom > phone.height + 1)
         problems.push(`${phone.name}: Sign out in the ${name} cannot be reached`);
       await shoot(page, name.toLowerCase().replaceAll(' ', '-'), phone);
       await page.close();
@@ -1375,15 +1375,15 @@ async function main() {
           if (shot.name === 'roster' && width === 390) {
             // The More tab: expanded and its sheet holding focus while open, focus back on close.
             await page.getByRole('button', { name: /^More/ }).click();
-            await page.waitForSelector('.ui-dialog[open]');
+            await page.waitForSelector('dialog[open]');
             for (let i = 0; i < 12; i++) await page.keyboard.press('Tab');
             const inside = await page.evaluate<boolean>(
-              "!!document.activeElement && !!document.activeElement.closest('.ui-dialog[open]')",
+              "!!document.activeElement && !!document.activeElement.closest('dialog[open]')",
             );
             if (!inside) problems.push(`${label}: focus left the More sheet`);
             await page.keyboard.press('Escape');
             const back = await page.evaluate<string>(
-              "document.querySelector('.ui-dialog[open]') ? 'open' : (document.activeElement && document.activeElement.getAttribute('aria-expanded')) || ''",
+              "document.querySelector('dialog[open]') ? 'open' : (document.activeElement && document.activeElement.getAttribute('aria-expanded')) || ''",
             );
             if (back !== 'false') problems.push(`${label}: Esc did not return focus to More`);
           }

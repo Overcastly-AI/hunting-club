@@ -275,7 +275,7 @@ export function SignIn(props: {
           <Separator />
           <div className="grid justify-items-start gap-2">
             <p className="m-0 text-label font-normal text-muted-foreground">{copy.freeApp}</p>
-            <Button asChild variant="link" className="h-auto">
+            <Button asChild variant="link" className="h-auto px-0">
               <a href={DOWNLOAD_PATH}>{GET_APP_LABEL}</a>
             </Button>
           </div>
@@ -290,7 +290,8 @@ export function SignIn(props: {
           </a>
         </p>
       </section>
-      <div className="relative m-2 hidden min-w-0 flex-1 overflow-hidden rounded-xl border border-border bg-background lg:block">
+      {/* The map's scale and credit line rides above the chip (16 from the edge, 28 tall: 44). */}
+      <div className="relative m-2 hidden min-w-0 flex-1 overflow-hidden rounded-xl border border-border bg-background [--map-footer-lift:calc(var(--spacing)*11)] lg:block">
         <ClubMap
           className="map-backdrop absolute inset-0"
           {...SAMPLE_PLAN}
@@ -298,7 +299,6 @@ export function SignIn(props: {
           basemap={basemap}
           label={`${SAMPLE_CAPTION}: a property line with two areas and three stands.`}
           insets={{ bottom: SAMPLE_CHIP_ROOM }}
-          footer={SAMPLE_CHIP_ROOM}
         />
         <p
           aria-hidden="true"
