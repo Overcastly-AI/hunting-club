@@ -25,7 +25,7 @@ import {
   type PlaceLinkAction,
   type PlaceLinks,
 } from '../pages/placeLinks';
-import { CUSTOM_RANGE } from '../pages/Harvests';
+import { CUSTOM_RANGE, NO_RANGE, rangeLabel, REFRESH, SEASON_DATES } from '../pages/Harvests';
 import { renderSignedIn } from '../testing/app';
 import { sampleData } from '../testing/fakeClubApi';
 import { buildButton, packList, startBuild } from '../testing/mapPacks';
@@ -207,9 +207,43 @@ describe('Harvests by season', () => {
     expect(options[0]).toBe(seasonName(current));
     expect(options).toContain(seasonName(current - 1));
     expect(options.at(-1)).toBe(CUSTOM_RANGE.label);
-    // No dates repeated over the report, no Refresh, and the date fields only for a custom range.
+    // The season's dates on the range trigger; their fields only once it is opened.
     expect(screen.queryByLabelText('Season starts')).toBeNull();
-    expect(screen.queryByRole('button', { name: 'Refresh' })).toBeNull();
+    expect(screen.getByRole('button', { name: new RegExp(`^${SEASON_DATES}`) }).textContent).toBe(
+      `${SEASON_DATES}: ${rangeLabel(seasonOf(current))}`,
+    );
+  });
+
+  it('names a range in short tabular dates, with the years only across a new year', () => {
+    expect(rangeLabel({ from: '2026-11-01', to: '2026-12-03' })).toBe('Nov 1 to Dec 3');
+    expect(rangeLabel({ from: '2026-09-01', to: '2027-01-31' })).toBe(
+      'Sep 1, 2026 to Jan 31, 2027',
+    );
+    expect(rangeLabel({ from: '', to: '2026-12-03' })).toBe(NO_RANGE);
+  });
+
+  it('opens the dates in a Popover; changing one makes the range custom', async () => {
+    await renderSignedIn(sampleData(), '#/harvests');
+    await seasonField();
+    fireEvent.click(screen.getByRole('button', { name: new RegExp(`^${SEASON_DATES}`) }));
+    const start = (await screen.findByLabelText('Season starts')) as HTMLInputElement;
+    expect(start.value).toBe(seasonOf(current).from);
+    fireEvent.change(start, { target: { value: `${current}-11-01` } });
+    expect((await seasonField()).value).toBe(CUSTOM_RANGE.value);
+    expect(screen.getByRole('button', { name: new RegExp(`^${SEASON_DATES}`) }).textContent).toBe(
+      `${SEASON_DATES}: ${rangeLabel({ from: `${current}-11-01`, to: seasonOf(current).to })}`,
+    );
+  });
+
+  it('refreshes the harvests from the toolbar and says when they were loaded', async () => {
+    const { client } = await renderSignedIn(sampleData(), '#/harvests');
+    await vi.waitFor(async () =>
+      expect((await statCells('Season at a glance')).length).toBeGreaterThan(0),
+    );
+    expect(screen.getByText('Updated just now')).toBeTruthy();
+    const loads = vi.spyOn(client, 'listHarvests');
+    fireEvent.click(screen.getByRole('button', { name: REFRESH }));
+    await vi.waitFor(() => expect(loads).toHaveBeenCalledTimes(1));
   });
 
   it('loads the season picked, and shows Export CSV only once there is data', async () => {
@@ -245,14 +279,17 @@ describe("the plan's price and cycle (planLabel)", () => {
   });
   const plans = sampleData().plans;
 
-  it('names the plan with its price and cycle, from CLUB_PRICING', () => {
+  const { year, month } = CLUB_PRICING.intervals;
+
+  it('names the plan, with its price and cycle from CLUB_PRICING', () => {
     expect(planLabel(sub({ interval: 'month' }), plans)).toEqual({
-      value: `Club · ${CLUB_PRICING.intervals.month.price}`,
+      value: 'Club',
+      prices: [{ amount: month.amount, per: 'month' }],
       hint: undefined,
     });
-    expect(planLabel(sub({ interval: 'year' }), plans).value).toBe(
-      `Club · ${CLUB_PRICING.intervals.year.price}`,
-    );
+    expect(planLabel(sub({ interval: 'year' }), plans).prices).toEqual([
+      { amount: year.amount, per: 'year' },
+    ]);
   });
 
   it('says when the club is on its free trial', () => {
@@ -261,9 +298,15 @@ describe("the plan's price and cycle (planLabel)", () => {
     );
   });
 
-  it('shows the plan name alone before a cycle is known', () => {
+  it('shows both prices, the default first, while the cycle is not known', () => {
     const { interval: _none, ...rest } = sub({});
-    expect(planLabel(rest as Subscription, plans).value).toBe('Club');
+    expect(planLabel(rest as Subscription, plans)).toMatchObject({
+      value: 'Club',
+      prices: [
+        { amount: year.amount, per: 'year' },
+        { amount: month.amount, per: 'month' },
+      ],
+    });
   });
 
   it('shows it in the Billing strip', async () => {
@@ -280,7 +323,7 @@ describe("the plan's price and cycle (planLabel)", () => {
       '#/billing',
     );
     expect(await statCells(SUBSCRIPTION_STRIP)).toContain(
-      `PlanClub · ${CLUB_PRICING.intervals.month.price}On the ${CLUB_PRICING.trialDays}-day free trial`,
+      `PlanClub${CLUB_PRICING.intervals.month.amount} / monthOn the ${CLUB_PRICING.trialDays}-day free trial`,
     );
   });
 });

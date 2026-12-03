@@ -5,8 +5,10 @@ import { mapChrome, sheetPeek } from './mapChrome';
 import { breakpoints, motion, radii, SHORT_WINDOW, sizes, spacing } from './sizes';
 import {
   THEME_ATTRIBUTE,
+  THEME_PREFERENCES,
   THEME_STORAGE_KEY,
   themes,
+  WEB_DEFAULT_THEME_PREFERENCE,
   type Theme,
   type ThemeEffects,
   type ThemeColorToken,
@@ -162,15 +164,16 @@ export function themeCss(): string {
 /**
  * The theme bootstrap: a tiny classic script, loaded from its own file in <head> before the
  * stylesheet (no inline script: the CSP is strict). It reads the reader's choice from
- * localStorage and sets data-theme on <html> before first paint. "system", no choice, an
- * unknown value or blocked storage leave the attribute off, so the device setting applies.
+ * localStorage and sets data-theme on <html> before first paint. No choice, an unknown value or
+ * blocked storage take WEB_DEFAULT_THEME_PREFERENCE (dark); "system" leaves the attribute off,
+ * so the device setting applies.
  */
 export function themeBootstrapJs(): string {
-  const forced = JSON.stringify(Object.keys(themes));
+  const json = JSON.stringify;
   return (
-    `(function(){try{var t=localStorage.getItem(${JSON.stringify(THEME_STORAGE_KEY)});` +
-    `if(${forced}.indexOf(t)>=0)document.documentElement.setAttribute(${JSON.stringify(THEME_ATTRIBUTE)},t)}` +
-    `catch(e){}})();\n`
+    `(function(){var t=${json(WEB_DEFAULT_THEME_PREFERENCE)};` +
+    `try{var s=localStorage.getItem(${json(THEME_STORAGE_KEY)});if(${json(THEME_PREFERENCES)}.indexOf(s)>=0)t=s}catch(e){}` +
+    `if(${json(Object.keys(themes))}.indexOf(t)>=0)document.documentElement.setAttribute(${json(THEME_ATTRIBUTE)},t)})();\n`
   );
 }
 

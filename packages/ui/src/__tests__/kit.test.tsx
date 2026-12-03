@@ -1,6 +1,7 @@
 import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import { Button, buttonVariants } from '../components/button';
-import { DATA_TABLE_STACK_MEDIA } from '../components/data-table';
+import { META_SEPARATOR } from '@huntclub/design';
+import { DATA_TABLE_STACK_MEDIA, DataTable, type DataTableColumn } from '../components/data-table';
 import { RUNTIME_PRIMITIVES, UI_KIT_SECTIONS, UiKitSections } from '../kit/gallery';
 import { kitOpener, renderKitSection } from '../testing/kit';
 import { cn } from '../lib/utils';
@@ -138,6 +139,56 @@ describe('DataTable', () => {
       expect(rows[0]!.dataset.state).toBe('selected');
       expect(rows[0]!.querySelector('p')?.textContent).toBe('Ladder · North timber');
       expect(within(rows[0]!).getByRole('button', { name: /Big Oak Ladder/ })).toBeTruthy();
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it("keeps a stacked row's layout under a page's row classes, and leaves out empty parts", () => {
+    matchMediaOnly(DATA_TABLE_STACK_MEDIA);
+    try {
+      type Row = { name: string; type: string; area: string };
+      const columns: DataTableColumn<Row>[] = [
+        { accessorKey: 'name', header: 'Name', meta: { stack: 'title' } },
+        { accessorKey: 'type', header: 'Type' },
+        { accessorKey: 'area', header: 'Area' },
+        {
+          id: 'status',
+          header: 'Status',
+          meta: { stack: 'end' },
+          cell: () => <span>Available</span>,
+        },
+        {
+          id: 'actions',
+          header: 'Actions',
+          meta: { stack: 'end', fit: true },
+          cell: ({ row }) => <button type="button">Actions for {row.original.name}</button>,
+        },
+      ];
+      render(
+        <DataTable
+          caption="Stands"
+          columns={columns}
+          data={[
+            { name: 'Creek blind', type: 'Ground blind', area: '' },
+            { name: 'Big Oak', type: 'Ladder stand', area: 'North 40' },
+          ]}
+          rowProps={() => ({ className: 'relative data-hot:bg-accent' })}
+        />,
+      );
+      const rows = within(screen.getByRole('list', { name: 'Stands' })).getAllByRole('listitem');
+      for (const row of rows) {
+        // One flex row (the page's classes added, not replacing it): name, then status and menu.
+        expect(row.className).toContain('flex');
+        expect(row.className).toContain('items-center');
+        expect(row.className).toContain('relative');
+        const parts = [...row.children];
+        expect(parts).toHaveLength(3);
+        expect(parts[1]!.textContent).toBe('Available');
+        expect(parts[2]!.querySelector('button')).toBeTruthy();
+      }
+      const lines = rows.map((row) => row.querySelector('p')?.textContent);
+      expect(lines).toEqual(['Ground blind', `Ladder stand${META_SEPARATOR}North 40`]);
     } finally {
       vi.unstubAllGlobals();
     }

@@ -47,13 +47,26 @@ describe('Billing states', () => {
     const yearly = CLUB_PRICING.intervals.year;
     expect(await cells()).toEqual([
       'StatusActive',
-      `PlanClub · ${yearly.price}`,
+      `PlanClub${yearly.amount} / year`,
       'Renews onAugust 1, 2027',
     ]);
     expect(screen.queryAllByText(/grace period/i)).toHaveLength(0);
     expect(manage()).toBeTruthy();
     expect(cta()).toBeNull();
     expect(screen.queryByRole('alert')).toBeNull();
+  });
+
+  it('active, monthly: the price and cycle under the plan name', async () => {
+    await billing({ status: 'active', interval: 'month' });
+    expect((await cells())[1]).toBe(`PlanClub${CLUB_PRICING.intervals.month.amount} / month`);
+  });
+
+  it('active, synced before the cycle was recorded: both prices, never none', async () => {
+    // The sample subscription, like the dev club's, has no interval.
+    expect(sampleData().subscription!.interval).toBeUndefined();
+    await billing({ status: 'active' });
+    const { year, month } = CLUB_PRICING.intervals;
+    expect((await cells())[1]).toBe(`PlanClub${year.amount} / year or ${month.amount} / month`);
   });
 
   it('trial ending soon: a warning with the days left', async () => {

@@ -255,3 +255,17 @@ export function fitText(text: string, maxPx: number, size: number, width: number
   const chars = Math.max(1, Math.floor(maxPx / textWidth('m', size, width)) - 1);
   return `${text.slice(0, chars).trimEnd()}…`;
 }
+
+/** What goes between the parts of a meta line ("Ladder stand · North 40"). */
+export const META_SEPARATOR = ' · ';
+
+/** A part of a meta line that is there: not empty, null, undefined or false. */
+export const isMetaPart = <T>(part: T): part is Exclude<T, '' | null | undefined | false> =>
+  part !== '' && part !== null && part !== undefined && part !== false;
+
+/**
+ * A meta line from its parts, the empty ones left out, so a missing part never leaves a stray
+ * separator ("Ground blind", not "Ground blind ·").
+ */
+export const joinMeta = (parts: readonly (string | number | null | undefined | false)[]) =>
+  parts.filter(isMetaPart).join(META_SEPARATOR);

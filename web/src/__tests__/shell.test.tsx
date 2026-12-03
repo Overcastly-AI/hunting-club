@@ -104,15 +104,19 @@ describe('navigation', () => {
     ).toBeTruthy();
   });
 
-  it("puts a breadcrumb over every page but My club, whose map runs to the inset's top", async () => {
+  it('puts the topbar (sidebar toggle and breadcrumb) over every page, My club included', async () => {
     await renderSignedIn(sampleData(), '#/roster');
-    const crumbs = screen.getByRole('navigation', { name: 'Breadcrumb' });
-    expect(within(crumbs).getByRole('link', { name: sampleData().club!.name })).toBeTruthy();
-    expect(within(crumbs).getByText('Roster').getAttribute('aria-current')).toBe('page');
+    const crumbs = () => screen.getByRole('navigation', { name: 'Breadcrumb' });
+    expect(within(crumbs()).getByRole('link', { name: sampleData().club!.name })).toBeTruthy();
+    expect(within(crumbs()).getByText('Roster').getAttribute('aria-current')).toBe('page');
     expect(screen.getByRole('button', { name: 'Toggle sidebar' })).toBeTruthy();
     go('#/club');
     await screen.findByRole('heading', { level: 2, name: /^Needs you/ });
-    expect(screen.queryByRole('navigation', { name: 'Breadcrumb' })).toBeNull();
+    // The same topbar over the map: the toggle, and My club alone (no link back to itself).
+    expect(document.querySelectorAll('[data-slot="shell-topbar"]')).toHaveLength(1);
+    expect(screen.getByRole('button', { name: 'Toggle sidebar' })).toBeTruthy();
+    expect(within(crumbs()).getByText('My club').getAttribute('aria-current')).toBe('page');
+    expect(within(crumbs()).queryByRole('link')).toBeNull();
   });
 
   it('folds the sidebar to its icon rail from the toggle and with Ctrl+B, and remembers it', async () => {
@@ -232,10 +236,10 @@ describe('the layouts', () => {
   it("tells a map page its height on every layout, from the shell's one variable", async () => {
     await renderSignedIn(sampleData(), '#/club');
     const main = document.getElementById('main')!;
-    // A phone (the tab bar), and beside the sidebar (no topbar on My club).
+    // A phone (the tab bar), and beside the sidebar (under the 48 px topbar, My club too).
     expect(main.className).toContain(`[${SHELL_VIEW_HEIGHT}:calc(100dvh-var(--ui-tab-bar)`);
     expect(main.className).toContain(
-      `docked:[${SHELL_VIEW_HEIGHT}:calc(100dvh-var(--spacing)*4-2px)]`,
+      `docked:[${SHELL_VIEW_HEIGHT}:calc(100dvh-var(--spacing)*16-2px)]`,
     );
     // My club takes that height whole.
     expect(

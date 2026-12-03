@@ -37,6 +37,20 @@ jobs:
       - name: Test
         run: npm test
 
+      # The UI kit's primitives in Chromium under the real CSP (style-src 'self'): any CSP
+      # violation, injected <style> or undersized control fails the build (web/scripts/ui-check.ts).
+      # Playwright is not a repo dependency: the version pinned here is installed outside the
+      # repo and drives the runner's preinstalled Google Chrome (no browser download).
+      - name: UI kit check (CSP, control sizes)
+        run: |
+          npm install --no-save --no-package-lock --prefix "$RUNNER_TEMP/playwright" "playwright@$PLAYWRIGHT_VERSION"
+          npm run build:kit -w @huntclub/web
+          cd web && node ../scripts/run-ts.mjs scripts/ui-check.ts
+        env:
+          PLAYWRIGHT_VERSION: 1.63.0
+          PLAYWRIGHT_CHANNEL: chrome
+          NODE_PATH: ${{ runner.temp }}/playwright/node_modules
+
       - name: CDK synth (no AWS credentials needed)
         run: npm run synth
 

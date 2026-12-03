@@ -192,6 +192,8 @@
   --ui-text-brand-lh: 1.25rem;
   --ui-text-stat: 1.25rem;
   --ui-text-stat-lh: 1.75rem;
+  --ui-text-price: 2.25rem;
+  --ui-text-price-lh: 2.5rem;
   --ui-text-body: 1rem;
   --ui-text-body-lh: 1.5rem;
   --ui-text-lede: 1.125rem;
@@ -371,6 +373,10 @@
   --text-stat--line-height: var(--ui-text-stat-lh);
   --text-stat--font-weight: 600;
   --text-stat--letter-spacing: -0.01em;
+  --text-price: var(--ui-text-price);
+  --text-price--line-height: var(--ui-text-price-lh);
+  --text-price--font-weight: 600;
+  --text-price--letter-spacing: -0.02em;
   --text-body: var(--ui-text-body);
   --text-body--line-height: var(--ui-text-body-lh);
   --text-body--font-weight: 400;

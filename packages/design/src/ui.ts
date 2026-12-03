@@ -150,6 +150,8 @@ export const uiTextScale = {
   brand: style(15, 20, semibold, -0.01),
   /** A readout cell's value. */
   stat: style(20, 28, semibold, -0.01, true),
+  /** A plan's price figure on the site (redesign spec 6.7; add `tabular-nums`). */
+  price: style(36, 40, semibold, -0.02, true),
   body: style(16, 24, normal),
   /** The site's lead paragraph (muted). */
   lede: style(r(18, 16), r(28, 24), normal),

@@ -71,7 +71,7 @@ const IN_MORE = PAGES.filter((p) => 'inMore' in p);
  * `docked:` variant): shadcn's Sidebar, variant `inset`, collapsible to its 48 icon rail (open on
  * a desktop, the rail on a tablet), with the club switcher on top and the account at the bottom;
  * the page sits in a rounded inset with a 1 px border, under a 48 px topbar (sidebar toggle and
- * breadcrumb) on every page but My club. On a phone either way up: no sidebar and no top bar,
+ * breadcrumb) on every page, My club's map included. On a phone either way up: no sidebar and no top bar,
  * the bottom tab bar (My club, Roster, Stands, Harvests, More), and the More sheet with the
  * other pages, the club and the account. Pages are at most 1152 px wide with 24 px gutters (16
  * on a phone), except where the map is the page (`bleed`), which fills the inset.
@@ -98,7 +98,6 @@ export function Shell(props: {
   const clubName = club.status === 'ready' ? club.value.club?.name : undefined;
   const current = PAGES.find((p) => p.path === props.path);
   const currentInMore = current && 'inMore' in current ? current : undefined;
-  const topbar = !(current && 'noTopbar' in current);
   const signOut = () => {
     setMoreOpen(false);
     props.onSignOut();
@@ -152,12 +151,11 @@ export function Shell(props: {
               // A phone: clear of the notch, the home indicator and the tab bar.
               'pt-[env(safe-area-inset-top)] pr-[env(safe-area-inset-right)] pb-[calc(var(--ui-tab-bar)+env(safe-area-inset-bottom))] pl-[env(safe-area-inset-left)] docked:p-0',
               '[--shell-view-height:calc(100dvh-var(--ui-tab-bar)-env(safe-area-inset-top)-env(safe-area-inset-bottom))]',
-              topbar
-                ? 'docked:[--shell-view-height:calc(100dvh-var(--spacing)*16-2px)]'
-                : 'docked:[--shell-view-height:calc(100dvh-var(--spacing)*4-2px)]',
+              // Beside the sidebar: the inset's margins, border and the 48 px topbar.
+              'docked:[--shell-view-height:calc(100dvh-var(--spacing)*16-2px)]',
             )}
           >
-            {topbar ? <Topbar clubName={clubName} page={current} /> : null}
+            <Topbar clubName={clubName} page={current} />
             {current && 'bleed' in current ? (
               <div className="flex min-h-0 flex-1 flex-col">{props.children}</div>
             ) : (
@@ -257,7 +255,8 @@ function Topbar(props: { clubName: string | undefined; page: AdminPage | undefin
       <Separator orientation="vertical" className="data-[orientation=vertical]:h-4" />
       <Breadcrumb className="min-w-0">
         <BreadcrumbList className="flex-nowrap">
-          {props.clubName ? (
+          {/* The club's name leads back to My club, so My club itself shows only its own name. */}
+          {props.clubName && props.page?.path !== PAGES[0].path ? (
             <>
               <BreadcrumbItem className="min-w-0">
                 <BreadcrumbLink

@@ -220,7 +220,7 @@ and site; `app/src/ui` for the hand-port).
 
 | Component | Variants | Sizes | Notes |
 |---|---|---|---|
-| Button | default, secondary, outline, ghost, destructive, link | sm, default, lg, icon, icon-sm | default = orange, max one per view. outline = card fill, `--border`, shadow-xs. link = foreground, underline in muted, never orange |
+| Button | default, solid, secondary, outline, ghost, destructive, link | sm, default, lg, icon, icon-sm | default = orange, max one per view. solid = `--foreground` fill, `--background` text: a main action where the view's orange is taken. outline = card fill, `--border`, shadow-xs. link = foreground, underline in muted, never orange |
 | ButtonGroup | vertical (map), horizontal | follows Button | Joined icon group: shared HUD surface, 1 px `--border` dividers, radius lg |
 | Badge | secondary, outline, success, warning, info, destructive (and default, unused in product) | 22; count 20 | Tone badges carry an icon and a word |
 | Card | Header, Title, Description, Content, Footer, Action | p-4 | No shadow on a page |
@@ -303,10 +303,11 @@ Mockups: `sign-in.html` at 1280 and 390, `shots/sign-in-*.png`.
 
 Mockup: `admin-my-club-1280.html` (`shots/admin-my-club-1280-dark.png`, `-light.png`).
 
-- The inset holds two columns, no topbar: the map (flex 1; 670 x 782 at 1280 x 800) and the side
-  panel (360, 1 px left `--border`, scrolls on its own).
+- The inset holds two columns under the 48 topbar (sidebar toggle and "My club"; UI Director,
+  2026-12-03): the map (flex 1) and the side panel (360, 1 px left `--border`, scrolls on its own).
 - HUD, all 12 from the map's edges:
-  - Pill, top-left: 36 tall, radius full, HUD surface, padding 0 12, gap 8, 13/500 tabular:
+  - Pill, top-left (only while editing on a desktop: at rest the side panel's Today has the
+    times, so the map has no pill beside it; UI Director, 2026-12-03): 36 tall, radius full, HUD surface, padding 0 12, gap 8, 13/500 tabular:
     `fresh` 8 dot, "3 out", 1 x 16 divider, `Sunset` 14 "4:35 PM", `ChevronDown` 14. It is the
     conditions trigger: a Popover (320 wide, radius lg, shadow-md, 12 below the pill) with
     sunrise, sunset, the last known wind (`--wind` arrow), the club's overdue time. Never legal
@@ -380,7 +381,8 @@ use the same shell, header, Card and Table specs; their layouts:
   (7 days default), footer: outline "Done". No second invite button or card anywhere.
 - **Harvests**: header (title, muted line, ghost "Export" with Download). Filter bar: Select
   "2026 season" (200), date-range Popover trigger (outline, Calendar icon, "Nov 1 to Dec 3"
-  tabular), right side quiet text "Updated 2 min ago". Three summary Cards in a row (Total, By
+  tabular; changing a date makes the Select read "Custom range"), right side quiet text "Updated
+  2 minutes ago" and a ghost `sm` "Refresh" (RefreshCw). Three summary Cards in a row (Total, By
   species, By stand): title 13/500 muted, value 24/32 600 tabular, a 13 muted breakdown line.
   DataTable: Date (tabular), Species, Hunter, Stand or place, Notes (truncate), actions.
 - **Map packs**: header (title, muted "Offline maps members download before they go.", default
@@ -434,8 +436,9 @@ menu script.
 - Pricing: h2 with Tabs "Monthly / Yearly" right-aligned on the same baseline (static: two
   anchored sections or `:target`, no JS). Two Cards (max 880 together), padding 24: plan title,
   price 36/40 600 tabular with a 15 muted unit, ticks (Check 16 muted) and a block button:
-  outline "Get the free app" / secondary "Start a 14-day free trial". $10 per month, $100 per
-  year. The page's one orange button stays in the hero.
+  outline "Get the free app" / solid "Start your 14-day free trial" (high-contrast, not the
+  washed-out secondary; UI Director, 2026-12-03). $10 per month, $100 per year. The page's one
+  orange button stays in the hero; on /pricing the trial button is the orange one.
 - FAQ: `<details>` rows 56, body/500 summary with ChevronDown 16, hairline below, answer muted.
 - Footer: 14 muted, 32/48 padding.
 

@@ -1,5 +1,7 @@
 import {
   defaultSeason,
+  describeAge,
+  MINUTE_MS,
   HARVEST_SEX_LABELS,
   HARVEST_SEXES,
   harvestReport,
@@ -24,8 +26,9 @@ import { Card, CardContent, CardHeader, CardTitle } from '@huntclub/ui/component
 import { DataTable, type DataTableColumn } from '@huntclub/ui/components/data-table';
 import { Input } from '@huntclub/ui/components/input';
 import { NativeSelect, NativeSelectOption } from '@huntclub/ui/components/native-select';
-import { CircleAlert, ClipboardList, Download } from 'lucide-react';
-import { useMemo, useState } from 'react';
+import { Popover, PopoverContent, PopoverTrigger } from '@huntclub/ui/components/popover';
+import { Calendar, CircleAlert, ClipboardList, Download, RefreshCw } from 'lucide-react';
+import { useEffect, useMemo, useState } from 'react';
 import type { ClubApi } from '../api/types';
 import { EmptyState } from '../components/EmptyState';
 import { LabelledField } from '../components/LabelledField';
@@ -34,7 +37,7 @@ import { isOffline, useAsync } from '../components/useAsync';
 import { Page } from '../components/Page';
 import { toCsv } from '../csv';
 import { saveFile } from '../download';
-import { formatDay, TIME_ZONE } from '../format';
+import { formatDay, formatShortDay, TIME_ZONE } from '../format';
 
 interface ClubHarvests {
   harvests: readonly Harvest[];
@@ -56,15 +59,35 @@ export const CUSTOM_RANGE = { value: 'custom', label: 'Custom range' } as const;
 const nameOf = (list: readonly { id: string; name: string }[], id?: string) =>
   (id && list.find((p) => p.id === id)?.name) ?? '';
 
+/** The date-range trigger's and its Popover's name. */
+export const SEASON_DATES = 'Season dates';
+/** The toolbar's control that loads the harvests again (members share them from the field). */
+export const REFRESH = 'Refresh';
+
+/** A calendar day as a date Input gives it (empty while the admin clears the field). */
+const DAY = /^\d{4}-\d{2}-\d{2}$/;
+
+/** The range trigger's words while a date is cleared. */
+export const NO_RANGE = 'Pick the dates';
+
+/** "Nov 1 to Dec 3", with the years when the range crosses one ("Sep 1, 2026 to Jan 31, 2027"). */
+export function rangeLabel(range: Season): string {
+  if (!DAY.test(range.from) || !DAY.test(range.to)) return NO_RANGE;
+  const sameYear = range.from.slice(0, 4) === range.to.slice(0, 4);
+  return `${formatShortDay(range.from, !sameYear)} to ${formatShortDay(range.to, !sameYear)}`;
+}
+
 /**
  * Season summaries of the harvests members shared with the club (redesign spec 6.6), for a season
- * preset (the shared season rule) or a custom range: three summary Cards, then every harvest in a
- * DataTable. A new season loads at once: there is no Refresh.
+ * preset (the shared season rule) or a custom range. The toolbar: the Season picker, the season's
+ * dates in a Popover (changing them makes a custom range), and at its right when the harvests
+ * were loaded with Refresh. Then three summary Cards and every harvest in a DataTable.
  */
 export function Harvests(props: { api: ClubApi }) {
   const today = localDay(new Date().toISOString(), TIME_ZONE);
   const [season, setSeason] = useState<Season>(() => defaultSeason(today));
   const [custom, setCustom] = useState(false);
+  const [rangeOpen, setRangeOpen] = useState(false);
   const preset = custom ? null : seasonPreset(season);
   // Loads again for each season picked (a custom range once its dates are in order).
   const loadKey = isSeason(season) ? `${season.from}/${season.to}` : null;
@@ -83,6 +106,12 @@ export function Harvests(props: { api: ClubApi }) {
   );
   const seasons = recentSeasons(today, SEASONS_OFFERED);
   const data = club.status === 'ready' ? club.value : null;
+  // When the harvests on screen came in: each new load (one that fails offline keeps the last
+  // value, and so its time).
+  const [loadedAt, setLoadedAt] = useState<number | null>(null);
+  useEffect(() => {
+    if (data) setLoadedAt(Date.now());
+  }, [data]);
   const report = useMemo(
     () => (data && isSeason(season) ? harvestReport(data.harvests, season, TIME_ZONE) : null),
     [data, season],
@@ -120,8 +149,9 @@ export function Harvests(props: { api: ClubApi }) {
               onChange={(e) => {
                 const own = e.target.value === CUSTOM_RANGE.value;
                 setCustom(own);
-                // A custom range starts from the season on screen.
-                if (!own) setSeason(seasonOf(Number(e.target.value)));
+                // A custom range starts from the season on screen, its dates open to change.
+                if (own) setRangeOpen(true);
+                else setSeason(seasonOf(Number(e.target.value)));
               }}
             >
               {seasons.map((year) => (
@@ -135,20 +165,46 @@ export function Harvests(props: { api: ClubApi }) {
             </NativeSelect>
           )}
         </LabelledField>
-        {preset === null ? (
-          <>
+        <Popover open={rangeOpen} onOpenChange={setRangeOpen}>
+          <PopoverTrigger asChild>
+            <Button variant="outline" className="h-field tabular-nums">
+              <Calendar aria-hidden />
+              <span className="sr-only">{SEASON_DATES}: </span>
+              {rangeLabel(season)}
+            </Button>
+          </PopoverTrigger>
+          <PopoverContent align="start" className="grid w-auto gap-3" aria-label={SEASON_DATES}>
+            {/* Changing a date makes the range the admin's own (the Season picker says so). */}
             <DateField
               label="Season starts"
               value={season.from}
-              onChange={(from) => setSeason((s) => ({ ...s, from }))}
+              onChange={(from) => {
+                setCustom(true);
+                setSeason((s) => ({ ...s, from }));
+              }}
             />
             <DateField
               label="Season ends"
               value={season.to}
-              onChange={(to) => setSeason((s) => ({ ...s, to }))}
+              onChange={(to) => {
+                setCustom(true);
+                setSeason((s) => ({ ...s, to }));
+              }}
             />
-          </>
-        ) : null}
+          </PopoverContent>
+        </Popover>
+        <div className="ml-auto flex items-center gap-2">
+          {loadedAt === null ? null : <UpdatedAgo at={loadedAt} />}
+          <Button
+            variant="ghost"
+            size="sm"
+            onClick={club.reload}
+            disabled={club.status === 'loading'}
+          >
+            <RefreshCw aria-hidden />
+            {REFRESH}
+          </Button>
+        </div>
       </div>
       <Loadable state={club} skeleton="stats">
         {(loaded) =>
@@ -163,6 +219,21 @@ export function Harvests(props: { api: ClubApi }) {
         }
       </Loadable>
     </Page>
+  );
+}
+
+/** "Updated 2 minutes ago", kept current once a minute. */
+function UpdatedAgo(props: { at: number }) {
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    setNow(Date.now());
+    const timer = setInterval(() => setNow(Date.now()), MINUTE_MS);
+    return () => clearInterval(timer);
+  }, [props.at]);
+  return (
+    <p className="m-0 text-small text-muted-foreground">
+      Updated {describeAge(Math.max(0, now - props.at)).spoken}
+    </p>
   );
 }
 

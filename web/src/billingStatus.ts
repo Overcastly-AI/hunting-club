@@ -1,4 +1,10 @@
-import { CLUB_PRICING, type Plan, type Subscription } from '@huntclub/shared';
+import {
+  BILLING_INTERVALS,
+  type BillingInterval,
+  CLUB_PRICING,
+  type Plan,
+  type Subscription,
+} from '@huntclub/shared';
 import type { Status } from './components/StatusBadge';
 
 /** A free trial "is ending" (warning dot on Billing) within this many days of its end. */
@@ -48,18 +54,30 @@ export function billingAlert(sub: Subscription | null, now = Date.now()): Billin
   return trialEnding(sub, now) ? 'trialEnding' : undefined;
 }
 
+/** A price as Billing sets it: the amount and what it is per ("$100", "year"). */
+export interface PlanPrice {
+  amount: string;
+  per: BillingInterval;
+}
+
 /**
- * The plan as Billing shows it: its name (the plan record) with its price and cycle
- * (CLUB_PRICING), "Club · $100/year", and under it the free trial while the club is on one.
+ * The plan as Billing shows it: its name (the plan record), its price and cycle (CLUB_PRICING)
+ * under the name, and under that the free trial while the club is on one. A subscription synced
+ * before the interval was recorded (#129) has none: it shows both prices, the default first, so
+ * the card never goes without a price.
  */
 export function planLabel(
   sub: Subscription,
   plans: readonly Plan[],
-): { value: string; hint: string | undefined } {
+): { value: string; prices: readonly PlanPrice[]; hint: string | undefined } {
   const name = plans.find((p) => p.id === sub.planId)?.name ?? 'Club';
-  const pricing = sub.interval ? CLUB_PRICING.intervals[sub.interval] : undefined;
+  const per: readonly BillingInterval[] = sub.interval ? [sub.interval] : BILLING_INTERVALS;
   return {
-    value: pricing ? `${name} · ${pricing.price}` : name,
+    value: name,
+    prices: per.map((interval) => ({
+      amount: CLUB_PRICING.intervals[interval].amount,
+      per: interval,
+    })),
     hint: sub.status === 'trialing' ? `On the ${CLUB_PRICING.trialDays}-day free trial` : undefined,
   };
 }

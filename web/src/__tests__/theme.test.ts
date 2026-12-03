@@ -17,6 +17,7 @@ import {
   THEME_STORAGE_KEY,
   themeBootstrapJs,
   themeCss,
+  WEB_DEFAULT_THEME_PREFERENCE,
   themes,
   uiColors,
   uiControl,
@@ -26,6 +27,7 @@ import { fieldClasses } from '@huntclub/ui/components/input';
 import type { Plugin } from 'vite';
 import { themeBootstrap, themeBootstrapFileName } from '../../theme-bootstrap';
 import { globalCss, textStyleCss, tokenVariables } from '../theme/css';
+import { readThemePreference } from '../theme/preference';
 import { listRow } from '../shell/listRow';
 
 describe('web theme from @huntclub/design', () => {
@@ -165,6 +167,15 @@ describe('dark and light themes', () => {
     expect(hook(plugin, 'transformIndexHtml')()).toEqual([
       { tag: 'script', attrs: { src: `/app/${file}` }, injectTo: 'head' },
     ]);
+  });
+
+  it('starts a fresh browser on Dark ("field"), the one web default', () => {
+    expect(WEB_DEFAULT_THEME_PREFERENCE).toBe('dark');
+    localStorage.removeItem(THEME_STORAGE_KEY);
+    new Function(themeBootstrapJs())();
+    expect(document.documentElement.getAttribute(THEME_ATTRIBUTE)).toBe('dark');
+    expect(readThemePreference()).toBe('dark');
+    document.documentElement.removeAttribute(THEME_ATTRIBUTE);
   });
 
   it('sets data-theme from the stored choice before the app runs', () => {

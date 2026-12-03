@@ -1,4 +1,4 @@
-import { TAB_BAR_MEDIA } from '@huntclub/design';
+import { isMetaPart, META_SEPARATOR, TAB_BAR_MEDIA } from '@huntclub/design';
 import {
   columnFilteringFeature,
   createFilteredRowModel,
@@ -139,14 +139,19 @@ export function DataTable<TData extends RowData>({
               const cells = row.getAllCells();
               const at = (place: NonNullable<DataTableColumnMeta['stack']>) =>
                 cells.filter((c) => (c.column.columnDef.meta?.stack ?? 'line') === place);
-              const line = at('line');
+              // A cell with no value (a stand in no area) has no part in the line, nor a separator.
+              const line = at('line').filter((c) => isMetaPart(c.getValue()));
+              const own = rowProps?.(row.original);
               return (
                 <li
                   key={row.id}
                   data-slot="data-table-row"
                   data-state={selected(row.id)}
-                  className="flex min-h-hit items-center gap-3 border-b border-border px-4 py-2 transition-colors last:border-b-0 hover:bg-accent data-[state=selected]:bg-muted"
-                  {...rowProps?.(row.original)}
+                  {...own}
+                  className={cn(
+                    'flex min-h-hit items-center gap-3 border-b border-border px-4 py-2 transition-colors last:border-b-0 hover:bg-accent data-[state=selected]:bg-muted',
+                    own?.className,
+                  )}
                 >
                   <div className="grid min-w-0 flex-1 gap-0.5">
                     {at('title').map((cell) => (
@@ -158,7 +163,7 @@ export function DataTable<TData extends RowData>({
                       <p className="m-0 truncate text-small text-muted-foreground">
                         {line.map((cell, i) => (
                           <Fragment key={cell.id}>
-                            {i ? ' · ' : null}
+                            {i ? META_SEPARATOR : null}
                             <table.FlexRender cell={cell} />
                           </Fragment>
                         ))}

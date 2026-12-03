@@ -27,8 +27,6 @@ export interface AdminPage {
   account?: boolean;
   /** The map is the page: no content column or padding (the page lays itself out). */
   bleed?: boolean;
-  /** No topbar over the page (My club: the map runs to the inset's top edge). */
-  noTopbar?: boolean;
   render: (api: ClubApi) => ReactNode;
 }
 
@@ -44,7 +42,6 @@ export const PAGES = [
     label: 'My club',
     icon: MapIcon,
     bleed: true,
-    noTopbar: true,
     render: (api: ClubApi) => <MyClub api={api} />,
   },
   { path: 'roster', label: 'Roster', icon: Users, render: (api: ClubApi) => <Roster api={api} /> },

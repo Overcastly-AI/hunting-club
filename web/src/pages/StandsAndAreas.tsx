@@ -8,6 +8,7 @@ import {
   shapeAcres,
   STAND_STATUS_LABELS,
   STAND_TYPE_LABELS,
+  UNKNOWN_VALUE,
   type Area,
   type Club,
   type MapPack,
@@ -495,7 +496,16 @@ const STAND_COLUMNS: DataTableColumn<StandRow>[] = [
   {
     accessorKey: 'area',
     header: 'Area',
-    cell: ({ row: { original: r } }) => (r.area ? muted(r.area) : null),
+    // No area: a muted "—" holds the cell (the stacked row leaves the part out instead).
+    cell: ({ row: { original: r } }) =>
+      r.area ? (
+        muted(r.area)
+      ) : (
+        <span className="text-muted-foreground">
+          <span aria-hidden>{UNKNOWN_VALUE}</span>
+          <span className="sr-only">No area</span>
+        </span>
+      ),
   },
   {
     accessorKey: 'status',

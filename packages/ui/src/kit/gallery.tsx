@@ -289,7 +289,8 @@ function Buttons() {
         <Button {...measure('button-default')}>
           <MapPin /> Check In
         </Button>
-        <Button variant="secondary">Start a free trial</Button>
+        <Button variant="solid">Start a free trial</Button>
+        <Button variant="secondary">Show more</Button>
         <Button variant="outline">Manage subscription</Button>
         <Button variant="ghost">Use a different email</Button>
         <Button variant="destructive">Remove member</Button>
