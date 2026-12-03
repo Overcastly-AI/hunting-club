@@ -1,3 +1,4 @@
+import { UI_BORDER_WIDTH } from '@huntclub/design';
 import { CORE_CONFIG } from '@huntclub/core';
 import { CheckInMode, type LatLon } from '@huntclub/mesh';
 import { Footprints, MapPin, Pentagon, X, type LucideIcon } from 'lucide-react-native';
@@ -12,7 +13,7 @@ import { MapStrip } from '../map/components/MapStrip';
 import { placeLabel } from '../map/labels';
 import { placeOf } from '../map/place';
 import { ensureLocationPermission } from '../permissions/location';
-import { makeStyles, radii, sizes, spacing, textStyles } from '../theme';
+import { makeUiStyles, sizes, spacing, uiText } from '../theme';
 import { useCheckInActions, useCheckInState } from './CheckInRadio';
 import { SLIDE_TO_CHECK_OUT } from './CheckOutSheet';
 import { checkInChoices } from './modes';
@@ -21,7 +22,7 @@ import { placementFrom, type CheckInDraft } from './placement';
 import { SendStatusText } from './SendStatusText';
 import { ModeTile } from './ModeTile';
 import { STANDS_NEAREST_FIRST, StandList } from './StandList';
-import { Button, TextField, RadioGroup, RadioGroupItem } from '../ui';
+import { Button, ListSection, RadioGroup, RadioGroupItem, TextField } from '../ui';
 
 const NO_RADIO =
   'Connect your radio to check in. Check-ins travel over the radio so your party can see you.';
@@ -134,11 +135,7 @@ export function CheckInScreen({
               <Button variant="ghost" size="icon" icon={X} label={BACK_TO_MAP} onPress={onClose} />
             ) : null}
           </View>
-          {changing ? (
-            <Text accessibilityRole="header" style={styles.heading}>
-              Change mode
-            </Text>
-          ) : null}
+          {changing ? <ListSection title="Change mode" /> : null}
 
           <View accessibilityRole="radiogroup" style={styles.modes}>
             {choices.map((choice) => (
@@ -166,9 +163,7 @@ export function CheckInScreen({
 
           {club && draft.mode === CheckInMode.Stand ? (
             <View>
-              <Text accessibilityRole="header" style={styles.heading}>
-                {STANDS_NEAREST_FIRST}
-              </Text>
+              <ListSection title={STANDS_NEAREST_FIRST} />
               <StandList
                 stands={club.stands}
                 here={pin}
@@ -231,35 +226,34 @@ function OverdueLine({ text, time }: { text: string; time: string | null }) {
 /** Space under the panel's last control, above the bottom safe-area inset. */
 export const PANEL_BOTTOM = spacing.md;
 
-const useStyles = makeStyles((theme) => ({
-  safe: { flex: 1, backgroundColor: theme.colors.canvas },
+const useStyles = makeUiStyles((ui) => ({
+  safe: { flex: 1, backgroundColor: ui.colors.background },
   scroll: { flexGrow: 1 },
   // The panel rises over the peek of map like a sheet.
   panel: {
     flexGrow: 1,
     marginTop: -spacing.md,
-    backgroundColor: theme.colors.plate,
-    borderTopLeftRadius: radii.sheetTop,
-    borderTopRightRadius: radii.sheetTop,
+    backgroundColor: ui.colors.card,
+    borderTopLeftRadius: ui.radius.xl,
+    borderTopRightRadius: ui.radius.xl,
     paddingHorizontal: spacing.sm + spacing.xs,
     paddingTop: spacing.md,
     gap: spacing.sm + spacing.xs,
   },
   head: { flexDirection: 'row', alignItems: 'flex-start', gap: spacing.sm },
   headText: { flex: 1 },
-  overline: { ...textStyles.body, color: theme.colors.textSecondary },
-  title: { ...textStyles.sheetTitle, color: theme.colors.text },
-  heading: { ...textStyles.label, color: theme.colors.text, paddingVertical: spacing.xs },
+  overline: { ...uiText('body'), color: ui.colors['muted-foreground'] },
+  title: { ...uiText('sheetTitle'), color: ui.colors.foreground },
   modes: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm },
   // Two modes to a row.
   mode: { flexGrow: 1, flexBasis: '40%' },
-  modeDetail: { ...textStyles.body, color: theme.colors.textSecondary },
+  modeDetail: { ...uiText('body'), color: ui.colors['muted-foreground'] },
   note: {
-    ...textStyles.body,
-    color: theme.colors.textSecondary,
+    ...uiText('body'),
+    color: ui.colors['muted-foreground'],
     paddingTop: spacing.sm + spacing.xs / 2,
-    borderTopWidth: 1,
-    borderColor: theme.colors.borderSubtle,
+    borderTopWidth: UI_BORDER_WIDTH,
+    borderColor: ui.colors.border,
   },
-  noteTime: { ...textStyles.label, color: theme.colors.text },
+  noteTime: { ...uiText('label'), color: ui.colors.foreground },
 }));

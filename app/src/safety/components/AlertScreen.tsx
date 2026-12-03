@@ -1,8 +1,9 @@
+import { UI_RING } from '@huntclub/design';
 import { useEffect, type ReactNode } from 'react';
 import { AccessibilityInfo, Modal, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
-import { makeStyles, radii, sizes, spacing, textStyles } from '../../theme';
+import { makeUiStyles, spacing, uiText } from '../../theme';
 
 type Props = { visible: boolean; title: string; detail: string; children: ReactNode };
 
@@ -31,21 +32,21 @@ export function AlertScreen({ visible, title, detail, children }: Props) {
   );
 }
 
-const useStyles = makeStyles((theme) => ({
+const useStyles = makeUiStyles((ui) => ({
   screen: {
     flex: 1,
-    backgroundColor: theme.colors.plate,
+    backgroundColor: ui.colors.card,
     justifyContent: 'center',
     padding: spacing.md,
   },
   card: {
-    borderWidth: sizes.hairline,
-    borderColor: theme.colors.warning,
-    borderRadius: radii.xl,
+    borderWidth: UI_RING.width,
+    borderColor: ui.colors.warning,
+    borderRadius: ui.radius.xl,
     padding: spacing.lg,
     gap: spacing.md,
   },
-  title: { ...textStyles.title1, color: theme.colors.warning },
-  detail: { ...textStyles.bodyLarge, color: theme.colors.text },
+  title: { ...uiText('pageTitle'), color: ui.colors.warning },
+  detail: { ...uiText('body'), color: ui.colors.foreground },
   actions: { gap: spacing.sm },
 }));

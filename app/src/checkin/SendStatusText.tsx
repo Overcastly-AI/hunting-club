@@ -1,27 +1,28 @@
+import type { UiColorName } from '@huntclub/design';
 import { StyleSheet, Text } from 'react-native';
 
-import { textStyles, useTheme, type ThemeColorToken } from '../theme';
+import { uiText, useUiTheme } from '../theme';
 import type { SendStatus } from './CheckInRadio';
 
 const TONE = {
-  busy: 'textSecondary',
+  busy: 'muted-foreground',
   ok: 'success',
   problem: 'warning',
-} as const satisfies Record<NonNullable<SendStatus>['tone'], ThemeColorToken>;
+} as const satisfies Record<NonNullable<SendStatus>['tone'], UiColorName>;
 
 /** One line saying whether the check-in or check-out went out; announced by screen readers. */
 export function SendStatusText({ status }: { status: SendStatus }) {
-  const theme = useTheme();
+  const ui = useUiTheme();
   if (!status) return null;
   return (
     <Text
       accessibilityLiveRegion="polite"
       accessibilityRole="text"
-      style={[styles.text, { color: theme.colors[TONE[status.tone]] }]}
+      style={[styles.text, { color: ui.colors[TONE[status.tone]] }]}
     >
       {status.text}
     </Text>
   );
 }
 
-const styles = StyleSheet.create({ text: { ...textStyles.body } });
+const styles = StyleSheet.create({ text: { ...uiText('body') } });
