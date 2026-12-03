@@ -1,7 +1,10 @@
+import { Alert, AlertDescription } from '@huntclub/ui/components/alert';
+import { Button } from '@huntclub/ui/components/button';
+import { CircleAlert, WifiOff } from 'lucide-react';
 import type { ReactNode } from 'react';
+import { PAGE_COLUMN } from '../shell/layout';
 import { Loading, type LoadingLayout } from './Loading';
 import { NoClub, NoClubAccess } from './NoClub';
-import { Banner, Button } from './ui';
 import type { AsyncResult } from './useAsync';
 
 /** Said while a reload failed for lack of a connection and the last good data stays up. */
@@ -10,7 +13,7 @@ export const STALE_NOTICE = 'No connection to the club service. Showing what was
 /**
  * Renders loading and error states the same way on every page. `noClub` replaces the
  * standard "Create your club first" for a page that has something to show before a club.
- * `padded`: on a page where the map is the page, the states get the page's padding.
+ * `padded`: on a page where the map is the page, the states get the page's column.
  * `skeleton`: the placeholder's layout while loading, matching the page (default `page`);
  * a map placeholder runs edge to edge, never padded.
  */
@@ -22,7 +25,8 @@ export function Loadable<T>(props: {
   skeleton?: LoadingLayout;
 }) {
   const { state } = props;
-  const pad = (node: ReactNode) => (props.padded ? <div className="page-pad">{node}</div> : node);
+  const pad = (node: ReactNode) =>
+    props.padded ? <div className={PAGE_COLUMN}>{node}</div> : node;
   if (state.status === 'loading') {
     const loading = <Loading layout={props.skeleton} />;
     return props.skeleton === 'map' ? loading : pad(loading);
@@ -31,28 +35,24 @@ export function Loadable<T>(props: {
   if (state.status === 'noAccess') return pad(<NoClubAccess onStart={state.reload} />);
   if (state.status === 'error') {
     return pad(
-      <div role="alert">
-        <Banner
-          tone="danger"
-          action={
-            <Button size="sm" onClick={state.reload}>
-              Try again
-            </Button>
-          }
-        >
-          {state.message}
-        </Banner>
-      </div>,
+      <Alert variant="destructive" role="alert" className="mt-6">
+        <CircleAlert aria-hidden />
+        <AlertDescription>
+          <p className="m-0">{state.message}</p>
+          <Button variant="outline" size="sm" onClick={state.reload}>
+            Try again
+          </Button>
+        </AlertDescription>
+      </Alert>,
     );
   }
   return (
     <>
       {state.stale ? (
-        <div className="stale-notice">
-          <Banner tone="warning" live>
-            {STALE_NOTICE}
-          </Banner>
-        </div>
+        <Alert variant="warning" className="mb-4">
+          <WifiOff aria-hidden />
+          <AlertDescription>{STALE_NOTICE}</AlertDescription>
+        </Alert>
       ) : null}
       {props.children(state.value)}
     </>

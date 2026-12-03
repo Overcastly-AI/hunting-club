@@ -10,8 +10,6 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from '@huntclub/ui/components/dropdown-menu';
-import { Label } from '@huntclub/ui/components/label';
-import { RadioGroup, RadioGroupItem } from '@huntclub/ui/components/radio-group';
 import {
   SidebarMenu,
   SidebarMenuButton,
@@ -19,8 +17,8 @@ import {
   useSidebar,
 } from '@huntclub/ui/components/sidebar';
 import { ChevronsUpDown, FileText, LogOut, Shield, type LucideIcon } from 'lucide-react';
-import { useId } from 'react';
-import { THEME_OPTIONS, useThemePreference } from '../components/ui';
+import { ChoiceGroup } from '../components/ChoiceGroup';
+import { THEME_OPTIONS, useThemePreference } from '../theme/useThemePreference';
 import { ADMIN_TITLE } from '../title';
 import { InitialsAvatar } from './InitialsAvatar';
 import { listRow } from './listRow';
@@ -153,8 +151,6 @@ export function AccountMenu(props: AccountProps) {
  * Privacy, Terms and Sign out.
  */
 export function AccountPanel(props: AccountProps) {
-  const [theme, setTheme] = useThemePreference();
-  const id = useId();
   return (
     <div className="grid gap-4">
       {props.me || props.user?.email ? (
@@ -162,27 +158,7 @@ export function AccountPanel(props: AccountProps) {
           <Who user={props.user} me={props.me} second="email" />
         </p>
       ) : null}
-      <div className="grid gap-1">
-        <p id={`${id}-theme`} className="m-0 text-section-head text-muted-foreground">
-          {THEME_LABEL}
-        </p>
-        <RadioGroup
-          aria-labelledby={`${id}-theme`}
-          value={theme}
-          onValueChange={(next) => setTheme(next as ThemePreference)}
-          className="gap-0"
-        >
-          {THEME_OPTIONS.map(({ value, label, icon: Icon }) => (
-            <div key={value} className="flex h-list-row items-center gap-3 px-2">
-              <RadioGroupItem value={value} id={`${id}-${value}`} />
-              <Label htmlFor={`${id}-${value}`} className="flex-1 gap-3 self-stretch">
-                {Icon ? <Icon aria-hidden className="size-icon text-muted-foreground" /> : null}
-                {label}
-              </Label>
-            </div>
-          ))}
-        </RadioGroup>
-      </div>
+      <ThemeChoice />
       <ul className="m-0 grid list-none gap-0 border-t border-border p-0 pt-2">
         {LEGAL_LINKS.map(({ label, href, icon: Icon }) => (
           <li key={label}>
@@ -200,5 +176,18 @@ export function AccountPanel(props: AccountProps) {
         </li>
       </ul>
     </div>
+  );
+}
+
+/** Theme: System / Dark / Light as rows 48 tall (the More sheet, the UI kit page). */
+export function ThemeChoice() {
+  const [theme, setTheme] = useThemePreference();
+  return (
+    <ChoiceGroup<ThemePreference>
+      label={THEME_LABEL}
+      choices={THEME_OPTIONS}
+      value={theme}
+      onChange={setTheme}
+    />
   );
 }

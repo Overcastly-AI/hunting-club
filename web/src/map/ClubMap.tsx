@@ -78,7 +78,7 @@ import {
 } from 'react';
 import { standIcon } from '../components/standIcons';
 import { useElementSize, type Size } from '../components/useElementSize';
-import { useMediaQuery } from '../components/useMediaQuery';
+import { useMediaQuery } from '@huntclub/ui/hooks/use-media-query';
 import { basemapThumb, liveBasemap, type BasemapPicture } from './basemap';
 import { haloText, mapBox, mapFade } from './classes';
 import {

@@ -8,6 +8,7 @@ import {
   propertyLineProblem,
   ringAcres,
   ringCorners,
+  shapeAcres,
   ringCrossesItself,
 } from '../propertyLine';
 import { SAMPLE_PROPERTY } from '../sample';
@@ -79,6 +80,14 @@ describe('the property line rule', () => {
   it('measures acres and refuses a slip of the mouse or a property too big for a map pack', () => {
     // 0.01° square at 40° N: about 1113 m by 853 m, 234 acres.
     expect(ringAcres(square(0.01))).toBeCloseTo(234.6, 0);
+    // A shape's acres are its rings' (an area's table row, the property line rule).
+    expect(shapeAcres(propertyLinePolygon(square(0.01)))).toBeCloseTo(234.6, 0);
+    expect(
+      shapeAcres({
+        type: 'MultiPolygon',
+        coordinates: [square(0.01), square(0.01)].map((r) => propertyLinePolygon(r).coordinates),
+      }),
+    ).toBeCloseTo(469.2, 0);
     expect(propertyLineProblem(propertyLinePolygon(square(0.0005)))).toBe('tooSmall');
     expect(propertyLineProblem(propertyLinePolygon(square(1)))).toBe('tooBig');
   });

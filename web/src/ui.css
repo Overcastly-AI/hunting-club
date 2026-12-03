@@ -1,13 +1,5 @@
 /* The admin's Tailwind stylesheet: the UI kit (packages/ui, its theme generated from
-   @huntclub/design). Pages add an @source line here as they move to the kit. */
+   @huntclub/design) and every class the admin's own components use. */
 @import '@huntclub/ui/styles.css';
-@source './kit/UiKit.tsx';
-@source './shell';
-@source './map';
-@source './pages/SignIn.tsx';
-@source './pages/MyClub.tsx';
-@source './pages/YourName.tsx';
-@source './pages/StandsAndAreas.tsx';
-@source './components/ui/PageHeader.tsx';
-@source './components/ConditionsStrip.tsx';
-@source './components/StandStatus.tsx';
+@source '.';
+@source not './__tests__';

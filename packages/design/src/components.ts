@@ -1,5 +1,5 @@
 // Component sizes and status tones from the 2026-11-26 brief, sections 4 to 6, in git history of docs/UI_REDESIGN.md, shared by the
-// app's components (app/src/components) and the club admin's (web/src/components/ui). Only
+// app's components (app/src/components) and the web's kit (packages/ui). Only
 // the names, sizes and colour pairs are shared; each platform draws its own components.
 import { sizes, space } from './sizes';
 import type { ThemeColorToken } from './theme';

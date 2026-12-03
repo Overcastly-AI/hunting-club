@@ -12,5 +12,11 @@ export function QrCode(props: { value: string; label: string; size?: number }) {
     () => qrSvg(value, { label, ...(size ? { size } : {}) }),
     [value, label, size],
   );
-  return <span className="qr" dangerouslySetInnerHTML={{ __html: svg }} />;
+  return (
+    <span
+      data-slot="qr-code"
+      className="block overflow-hidden rounded-md [&_svg]:block [&_svg]:h-auto [&_svg]:w-full"
+      dangerouslySetInnerHTML={{ __html: svg }}
+    />
+  );
 }

@@ -7,3 +7,10 @@
  * sidebar.
  */
 export const SHELL_VIEW_HEIGHT = '--shell-view-height';
+
+/**
+ * A page's content column (redesign spec 4 and 6.1): at most 1152 wide, centred, with the 24
+ * gutters beside the sidebar (16 on a phone). The shell puts every page but the map pages in it;
+ * a map page's own states (loading, no club) use it too.
+ */
+export const PAGE_COLUMN = 'mx-auto w-full max-w-6xl px-4 pb-10 docked:px-6';

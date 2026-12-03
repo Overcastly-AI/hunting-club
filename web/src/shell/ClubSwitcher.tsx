@@ -16,7 +16,7 @@ import { cn } from '@huntclub/ui/lib/utils';
 import { Check, ChevronsUpDown, Plus } from 'lucide-react';
 import { clubStatus } from '../billingStatus';
 import type { AsyncResult } from '../components/useAsync';
-import { STATUSES } from '../components/ui';
+import { STATUSES } from '../components/StatusBadge';
 import { InitialsAvatar } from './InitialsAvatar';
 import { listRow } from './listRow';
 import { TONE_DOT } from './tones';

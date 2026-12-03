@@ -2,7 +2,7 @@ import { ADMIN_PATH, CHECKOUT_RETURN_PATHS } from '@huntclub/shared';
 import { lazy, Suspense, type ReactNode } from 'react';
 import type { WebClubServices } from './cloud';
 import { Loading } from './components/Loading';
-import { KIT_HASH, UI_KIT_HASH } from './kit/routes';
+import { UI_KIT_HASH } from './kit/routes';
 import { PublicShell } from './shell/PublicShell';
 
 // Each entry path loads only its own code: the Checkout pages don't pull in the admin,
@@ -14,12 +14,11 @@ const CheckoutReturn = lazy(() =>
 );
 
 /**
- * The component kit (/app/#/_kit): every UI component in every state, for development and
- * review. Only `vite dev` and `npm run build:kit` (mode "kit") include it; a production
- * build drops this branch and never emits the kit's code.
+ * The UI kit (/app/#/_kit/ui): every primitive in every state, for development and review.
+ * Only `vite dev` and `npm run build:kit` (mode "kit") include it; a production build drops
+ * this branch and never emits the kit's code.
  */
 const KIT_ENABLED = import.meta.env.DEV || import.meta.env.MODE === 'kit';
-const Kit = KIT_ENABLED ? lazy(() => import('./kit/Kit').then((m) => ({ default: m.Kit }))) : null;
 const UiKit = KIT_ENABLED
   ? lazy(() => import('./kit/UiKit').then((m) => ({ default: m.UiKit })))
   : null;
@@ -43,12 +42,6 @@ export function Root(
     return (
       <Suspense fallback={<Loading />}>
         <UiKit />
-      </Suspense>
-    );
-  if (Kit && isAdminPath(path) && location.hash === KIT_HASH)
-    return (
-      <Suspense fallback={<Loading />}>
-        <Kit />
       </Suspense>
     );
   const demo = new URL(location.href).searchParams.get(DEMO_PARAM);

@@ -2,6 +2,7 @@
 // Lambdas and club-data store or send. Hand-written; nothing generates these.
 // Values are stored in DynamoDB and sent over the API, so never rename one.
 import { z } from 'zod';
+import { pluralize } from './freshness';
 
 export const MEMBER_ROLES = ['admin', 'member', 'guest'] as const;
 export const MemberRoleSchema = z.enum(MEMBER_ROLES);
@@ -47,6 +48,13 @@ export const STAND_TYPE_LABELS: Record<StandType, string> = {
  * flag). Who sits in a stand travels only over the mesh, never to the club service.
  */
 export const STAND_STATUS_LABELS = { open: 'Available', closed: 'Closed' } as const;
+
+/**
+ * An area's stand count (UAT 12-03): a stand belongs to an area only when it is assigned to it,
+ * so the count says so ("2 assigned stands"), and none reads "No assigned stands", never "0 stands".
+ */
+export const assignedStandsLabel = (count: number) =>
+  count === 0 ? 'No assigned stands' : pluralize(count, 'assigned stand');
 
 /** Harvest sex keys. Their wire codes live in @huntclub/mesh (HARVEST_SEX_CODES). */
 export const HARVEST_SEXES = ['male', 'female', 'unknown'] as const;

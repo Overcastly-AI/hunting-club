@@ -1,8 +1,10 @@
 import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import { Button, buttonVariants } from '../components/button';
+import { DATA_TABLE_STACK_MEDIA } from '../components/data-table';
 import { TooltipProvider } from '../components/tooltip';
 import { RUNTIME_PRIMITIVES, UI_KIT_SECTIONS, UiKitSections } from '../kit/gallery';
 import { cn } from '../lib/utils';
+import { matchMediaOnly } from '../testing/media';
 import { axeViolations } from '../testing/axe';
 
 const renderSection = (id: string) => {
@@ -135,6 +137,23 @@ describe('DataTable', () => {
       target: { value: 'creek' },
     });
     expect(names()).toEqual(['Creek Bottom']);
+  });
+
+  it('stacks the rows on a phone: the name over a muted line, the badge and actions at the end', () => {
+    matchMediaOnly(DATA_TABLE_STACK_MEDIA);
+    try {
+      renderSection('tables');
+      const list = screen.getByRole('list', { name: 'Stands' });
+      const rows = within(list).getAllByRole('listitem');
+      expect(rows).toHaveLength(3);
+      // Hairlines between, 48 or taller (the hit row), the selected one on --muted.
+      for (const row of rows) expect(row.className).toContain('min-h-hit');
+      expect(rows[0]!.dataset.state).toBe('selected');
+      expect(rows[0]!.querySelector('p')?.textContent).toBe('Ladder · North timber');
+      expect(within(rows[0]!).getByRole('button', { name: /Big Oak Ladder/ })).toBeTruthy();
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 
   it('marks the selected row, never in orange', () => {

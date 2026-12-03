@@ -5,6 +5,7 @@ import {
   MIN_UI_CONTRAST,
   colors,
   contrastRatio,
+  CSS_LAYER_ORDER,
   FAVICON_SVG,
   fontSize,
   logoMarkSvg,
@@ -35,12 +36,9 @@ describe('web theme from @huntclub/design', () => {
     expect(vars['--color-map-ground']).toBe(mapPlanColors.mapGround);
   });
 
-  it('keeps tap targets at 48 px and primary buttons at the spec height', () => {
+  it('keeps tap targets at 48 px', () => {
     expect(tokenVariables()['--tap-min']).toBe(`${sizes.minTapTarget}px`);
     expect(sizes.minTapTarget).toBe(48);
-    const css = globalCss();
-    expect(css).toMatch(/\.ui-button--md \{ min-height: 52px/);
-    expect(css).toMatch(/\.ui-input, \.ui-select, \.ui-textarea \{[^}]*min-height: 52px/);
     // Panel list rows: 40 on a desktop, the 48 px hit on touch (the shared listRow).
     expect(listRow).toContain('h-list-row');
   });
@@ -55,7 +53,7 @@ describe('web theme from @huntclub/design', () => {
     expect(fontSize.body).toBeGreaterThanOrEqual(16);
   });
 
-  it('outlines inputs at 3:1 or better in both themes, and focuses them in the focus colour', () => {
+  it('outlines inputs at 3:1 or better in both themes', () => {
     for (const theme of Object.values(themes)) {
       for (const bg of ['canvas', 'plate'] as const) {
         for (const edge of ['borderControl', 'focusRing'] as const) {
@@ -65,13 +63,11 @@ describe('web theme from @huntclub/design', () => {
         }
       }
     }
-    const css = globalCss();
-    expect(css).toMatch(
-      /\.ui-input, \.ui-select, \.ui-textarea \{[^}]*border: var\(--control-border\) solid var\(--theme-border-control\)/,
-    );
-    expect(css).toMatch(
-      /\.ui-input:focus, [^{]*\{[^}]*border-color: var\(--theme-focus-ring\);[^}]*var\(--theme-focus-ring\)/,
-    );
+  });
+
+  it('puts the base stylesheet in the base cascade layer, under the kit and its utilities', () => {
+    expect(globalCss().startsWith(`${CSS_LAYER_ORDER}\n@layer base {`)).toBe(true);
+    expect(globalCss()).not.toMatch(/@layer legacy \{/);
   });
 
   it('loads Archivo as WOFF2 with font-display swap', () => {

@@ -1,6 +1,6 @@
 import { ADMIN_PATH } from '@huntclub/shared/app';
+import { Button } from '@huntclub/ui/components/button';
 import { Page } from '../components/Page';
-import { ButtonLink } from '../components/ui';
 import { useDocumentTitle } from '../title';
 
 /** Where Stripe Checkout sends the admin back to (CHECKOUT_RETURN_PATHS). */
@@ -17,9 +17,9 @@ export function CheckoutReturn(props: { outcome: 'done' | 'cancel' }) {
           : 'Nothing was charged. You can pay any time from the Billing page.'
       }
       actions={
-        <ButtonLink variant="primary" href={`${ADMIN_PATH}#/billing`}>
-          Back to club admin
-        </ButtonLink>
+        <Button asChild>
+          <a href={`${ADMIN_PATH}#/billing`}>Back to club admin</a>
+        </Button>
       }
     />
   );

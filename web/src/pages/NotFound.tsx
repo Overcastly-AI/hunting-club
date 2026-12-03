@@ -1,8 +1,14 @@
-import { ICON_SIZE } from '@huntclub/design';
 import { ADMIN_PATH } from '@huntclub/shared/app';
+import { Button } from '@huntclub/ui/components/button';
 import { MapPinOff } from 'lucide-react';
+import {
+  Empty,
+  EmptyContent,
+  EmptyDescription,
+  EmptyHeader,
+  EmptyMedia,
+} from '@huntclub/ui/components/empty';
 import { Page } from '../components/Page';
-import { ButtonLink } from '../components/ui';
 import { PAGES, pageHref, type PagePath } from '../shell/routes';
 import { useDocumentTitle } from '../title';
 
@@ -19,38 +25,39 @@ export function NotFound(props: { signedIn: boolean }) {
   useDocumentTitle(NOT_FOUND_TITLE);
   return (
     <Page title={NOT_FOUND_TITLE}>
-      <div className="not-found">
-        <span className="not-found__icon">
-          <MapPinOff size={ICON_SIZE.empty} strokeWidth={1.5} aria-hidden />
-        </span>
-        <p className="form-note">
-          {props.signedIn
-            ? 'This page does not exist. Check the link, or go to one of these.'
-            : 'This page does not exist. Check the link.'}
-        </p>
-        <div className="not-found__links">
+      <Empty className="items-start px-0 text-left">
+        <EmptyHeader className="items-start">
+          <EmptyMedia>
+            <MapPinOff aria-hidden />
+          </EmptyMedia>
+          <EmptyDescription>
+            {props.signedIn
+              ? 'This page does not exist. Check the link, or go to one of these.'
+              : 'This page does not exist. Check the link.'}
+          </EmptyDescription>
+        </EmptyHeader>
+        <EmptyContent className="flex-row flex-wrap items-start gap-2">
           {props.signedIn ? (
             NOT_FOUND_LINKS.map((path, i) => {
               const page = PAGES.find((p) => p.path === path)!;
+              const Icon = page.icon;
               return (
-                <ButtonLink
-                  key={path}
-                  variant={i === 0 ? 'primary' : 'secondary'}
-                  icon={page.icon}
-                  // From any path: the admin's address with the page's hash route.
-                  href={`${ADMIN_PATH}${pageHref(path)}`}
-                >
-                  {page.label}
-                </ButtonLink>
+                <Button key={path} asChild variant={i === 0 ? 'default' : 'outline'}>
+                  {/* From any path: the admin's address with the page's hash route. */}
+                  <a href={`${ADMIN_PATH}${pageHref(path)}`}>
+                    <Icon aria-hidden />
+                    {page.label}
+                  </a>
+                </Button>
               );
             })
           ) : (
-            <ButtonLink variant="primary" href={ADMIN_PATH}>
-              Back to sign in
-            </ButtonLink>
+            <Button asChild>
+              <a href={ADMIN_PATH}>Back to sign in</a>
+            </Button>
           )}
-        </div>
-      </div>
+        </EmptyContent>
+      </Empty>
     </Page>
   );
 }

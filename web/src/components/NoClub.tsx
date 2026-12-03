@@ -1,7 +1,8 @@
+import { Button } from '@huntclub/ui/components/button';
 import { UserX, Users } from 'lucide-react';
 import { HOME_PATH, pageHref } from '../shell/routes';
 import { useReloadShell } from '../shell/shellClub';
-import { ButtonLink, EmptyState } from './ui';
+import { EmptyState } from './EmptyState';
 
 /** Pages that need a club, before there is one (the same words everywhere). */
 export function NoClub() {
@@ -10,9 +11,9 @@ export function NoClub() {
       icon={Users}
       title="Create your club first"
       action={
-        <ButtonLink variant="primary" href={pageHref(HOME_PATH)}>
-          Go to My club
-        </ButtonLink>
+        <Button asChild>
+          <a href={pageHref(HOME_PATH)}>Go to My club</a>
+        </Button>
       }
     >
       Stands, areas, the roster and map packs all belong to a club.
@@ -34,16 +35,17 @@ export function NoClubAccess(props: { onStart: () => void }) {
       icon={UserX}
       title={NO_ACCESS_TITLE}
       action={
-        <ButtonLink
-          variant="primary"
-          href={pageHref(HOME_PATH)}
-          onClick={() => {
-            props.onStart();
-            reloadShell();
-          }}
-        >
-          Start a club
-        </ButtonLink>
+        <Button asChild>
+          <a
+            href={pageHref(HOME_PATH)}
+            onClick={() => {
+              props.onStart();
+              reloadShell();
+            }}
+          >
+            Start a club
+          </a>
+        </Button>
       }
     >
       This account isn&apos;t an admin of it. If you run your club with another email, sign out from

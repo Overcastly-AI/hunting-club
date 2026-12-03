@@ -11,7 +11,8 @@ import { Popover, PopoverContent, PopoverTrigger } from '@huntclub/ui/components
 import { Tooltip, TooltipContent, TooltipTrigger } from '@huntclub/ui/components/tooltip';
 import { focusRing, touchHit } from '@huntclub/ui/lib/styles';
 import { cn } from '@huntclub/ui/lib/utils';
-import { ChevronDown, LoaderCircle, X, type LucideIcon } from 'lucide-react';
+import { ChevronDown, X, type LucideIcon } from 'lucide-react';
+import { BusyButton } from '../components/BusyButton';
 import type { ReactNode } from 'react';
 import { Spoken } from '../components/ConditionsStrip';
 import { mapFade, pillSurface, topLeft } from './classes';
@@ -99,18 +100,15 @@ export function EditPill(props: {
       )}
     >
       <p className="m-0 mr-1 min-w-0 flex-1 truncate font-semibold">{props.label}</p>
-      <Button
+      <BusyButton
         size="sm"
         className="h-7 rounded-full touch:h-8"
-        aria-busy={busy || undefined}
-        aria-disabled={busy || undefined}
-        onClick={() => {
-          if (!busy) props.onDone();
-        }}
+        busy={busy}
+        busyLabel={SAVING}
+        onClick={props.onDone}
       >
-        {busy ? <LoaderCircle data-slot="spinner" aria-hidden className="animate-spin" /> : null}
-        {busy ? SAVING : EDIT_PILL.done}
-      </Button>
+        {EDIT_PILL.done}
+      </BusyButton>
       <Tooltip>
         <TooltipTrigger asChild>
           <Button

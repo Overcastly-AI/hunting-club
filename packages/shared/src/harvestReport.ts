@@ -34,6 +34,8 @@ export interface HarvestReport {
   bySpecies: CountRow[];
   bySex: Record<HarvestSex, number>;
   byMember: CountRow[];
+  /** By stand id, most first (harvests taken away from a stand are not counted here). */
+  byStand: CountRow[];
   /** Every week of the season (Sunday start), including weeks with none. */
   byWeek: CountRow[];
 }
@@ -163,6 +165,11 @@ export function harvestReport(
       harvests,
       (h) => h.userId,
       (h) => h.userId,
+    ),
+    byStand: countBy(
+      harvests.filter((h) => h.standId),
+      (h) => h.standId!,
+      (h) => h.standId!,
     ),
     byWeek,
   };

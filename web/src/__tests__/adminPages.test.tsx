@@ -2,12 +2,14 @@
 // as a list beside a full map, with rows and markers linked; map packs that update themselves;
 // Harvests by season preset; and the plan's price and cycle on Billing.
 import {
+  AREA_NAME_LABEL,
   CLUB_PRICING,
   DAY_MS,
   defaultSeason,
   localDay,
   seasonName,
   seasonOf,
+  STAND_STATUS_LABELS,
   type MapPack,
   type Subscription,
 } from '@huntclub/shared';
@@ -26,7 +28,9 @@ import {
 import { CUSTOM_RANGE } from '../pages/Harvests';
 import { renderSignedIn } from '../testing/app';
 import { sampleData } from '../testing/fakeClubApi';
+import { buildButton, packList, startBuild } from '../testing/mapPacks';
 import { statCells } from '../testing/stats';
+import { tableRows } from '../testing/tables';
 import { slot } from '../map/slots';
 
 afterEach(() => {
@@ -155,16 +159,11 @@ describe('map packs update themselves', () => {
   it('shows a build Ready without a reload, and keeps Build map pack off until it is done', async () => {
     const data = sampleData();
     const { client } = await renderSignedIn(data, '#/maps');
-    const button = () =>
-      screen.getByRole('button', { name: 'Build map pack' }) as HTMLButtonElement;
-    // Off: disabled, or busy with the request (aria-disabled, clicks ignored).
-    const build = () => ({
-      disabled: button().disabled || button().getAttribute('aria-disabled') === 'true',
-    });
+    const build = () => ({ disabled: buildButton().disabled });
     vi.useFakeTimers({ shouldAdvanceTime: true });
-    fireEvent.click(await screen.findByRole('button', { name: 'Build map pack' }));
-    // Off from the click, before the list shows the new pack: no second build.
-    expect(build().disabled).toBe(true);
+    await startBuild();
+    // Off once the build starts, before the list shows the new pack: no second build.
+    await vi.waitFor(() => expect(build().disabled).toBe(true));
     await screen.findByText('Being built');
     expect(build().disabled).toBe(true);
     expect(screen.queryByRole('button', { name: 'Check again' })).toBeNull();
@@ -188,7 +187,7 @@ describe('map packs update themselves', () => {
 
   it('checks again when the tab gets focus', async () => {
     const { client } = await renderSignedIn(sampleData(), '#/maps');
-    await screen.findByRole('table');
+    await packList();
     const lists = vi.spyOn(client, 'listMapPacks');
     act(() => window.dispatchEvent(new Event('focus')));
     await vi.waitFor(() => expect(lists).toHaveBeenCalledTimes(1));
@@ -222,7 +221,7 @@ describe('Harvests by season', () => {
     expect(loads).toHaveBeenCalledTimes(1);
     fireEvent.change(await seasonField(), { target: { value: '2026' } });
     await vi.waitFor(async () =>
-      expect(await statCells('Season at a glance')).toContain('Harvests5'),
+      expect((await statCells('Season at a glance'))[0]).toMatch(/^Total5/),
     );
     expect(screen.getByRole('button', { name: 'Export CSV' })).toBeTruthy();
     expect(loads).toHaveBeenCalledTimes(2);
@@ -286,34 +285,33 @@ describe("the plan's price and cycle (planLabel)", () => {
   });
 });
 
-describe('Stands and areas: a list beside the map', () => {
+describe('Stands and areas: tables beside the map', () => {
+  const table = (name: 'Stands' | 'Areas') => screen.getByRole('table', { name });
   const standRow = (name: string) =>
-    within(screen.getByRole('list', { name: 'Stands' })).getByRole('button', {
-      name: new RegExp(`^${name}`),
-    });
+    within(table('Stands')).getByRole('button', { name: new RegExp(`^${name}`) });
   const marker = (name: string) =>
     document.querySelector(`${slot('stand')}[role="button"][aria-label^="${name},"]`)!;
 
-  it('lists each stand once with its type and area, and a status only when it is not the default', async () => {
+  it('lists each stand once with its type, area and status, and each area with its assigned stands', async () => {
     await renderSignedIn(sampleData(), '#/stands');
-    const stands = within(await screen.findByRole('list', { name: 'Stands' }));
-    const rows = stands.getAllByRole('listitem').map((li) => li.textContent);
-    expect(rows).toEqual([
-      'Big Oak LadderLadder stand · North 40',
-      'Creek StandTree stand · Creek Bottom',
-      'Field BlindGround blind · North 40Closed',
+    await screen.findByRole('table', { name: 'Stands' });
+    expect(tableRows(table('Stands'))).toEqual([
+      ['Big Oak Ladder', 'Ladder stand', 'North 40', STAND_STATUS_LABELS.open, ''],
+      ['Creek Stand', 'Tree stand', 'Creek Bottom', STAND_STATUS_LABELS.open, ''],
+      ['Field Blind', 'Ground blind', 'North 40', STAND_STATUS_LABELS.closed, ''],
     ]);
-    expect(screen.queryByText('Available')).toBeNull();
-    const areas = within(screen.getByRole('list', { name: 'Areas' }));
-    expect(areas.getAllByRole('listitem').map((li) => li.textContent)).toEqual([
-      'Creek Bottom1 stand',
-      'North 402 stands',
+    const areas = tableRows(table('Areas'));
+    // The UAT wording (2026-11-28): stands are assigned to an area, from one shared helper.
+    expect(areas.map((r) => r.slice(0, 2))).toEqual([
+      ['Creek Bottom', '1 assigned stand'],
+      ['North 40', '2 assigned stands'],
     ]);
+    for (const row of areas) expect(row[2]).toMatch(/^\d[\d,]*$/);
   });
 
   it('draws the names on the map the way My club does, and the map pans and zooms', async () => {
     await renderSignedIn(sampleData(), '#/stands');
-    await screen.findByRole('list', { name: 'Stands' });
+    await screen.findByRole('table', { name: 'Stands' });
     expect(screen.getByRole('button', { name: 'Layers' })).toBeTruthy();
     // Every stand a button on the map, and the area names that show (placeMapLabels) too.
     const named = (selector: string) =>
@@ -326,7 +324,7 @@ describe('Stands and areas: a list beside the map', () => {
 
   it('links a row and its marker both ways', async () => {
     await renderSignedIn(sampleData(), '#/stands');
-    await screen.findByRole('list', { name: 'Stands' });
+    await screen.findByRole('table', { name: 'Stands' });
     // Hover a row: its marker lights up and its name shows.
     fireEvent.pointerEnter(standRow('Creek Stand'));
     expect(marker('Creek Stand').hasAttribute('data-hot')).toBe(true);
@@ -348,12 +346,12 @@ describe('Stands and areas: a list beside the map', () => {
     expect(scroll).toHaveBeenCalled();
     // Hover a marker: its row lights up.
     fireEvent.pointerEnter(marker('Creek Stand'));
-    expect(standRow('Creek Stand').classList.contains('place-card--hot')).toBe(true);
+    expect(standRow('Creek Stand').closest('tr')!.hasAttribute('data-hot')).toBe(true);
   });
 
   it('links an area row to its outline on the map', async () => {
     await renderSignedIn(sampleData(), '#/stands');
-    const row = within(await screen.findByRole('list', { name: 'Areas' })).getByRole('button', {
+    const row = within(await screen.findByRole('table', { name: 'Areas' })).getByRole('button', {
       name: /^North 40/,
     });
     fireEvent.pointerEnter(row);
@@ -364,7 +362,7 @@ describe('Stands and areas: a list beside the map', () => {
 
   it('selecting an area row fits the map to the area', async () => {
     await renderSignedIn(sampleData(), '#/stands');
-    const row = within(await screen.findByRole('list', { name: 'Areas' })).getByRole('button', {
+    const row = within(await screen.findByRole('table', { name: 'Areas' })).getByRole('button', {
       name: /^Creek Bottom/,
     });
     // The outline's width on the map, px (its path's x coordinates).
@@ -377,5 +375,29 @@ describe('Stands and areas: a list beside the map', () => {
     const before = width();
     fireEvent.click(row);
     expect(width()).toBeGreaterThan(before * 1.5);
+  });
+});
+
+describe('Stands and areas send an admin to My club to edit', () => {
+  it('opens the stand editor from Add stand, and the area editor from Draw area', async () => {
+    await renderSignedIn(sampleData(), '#/stands');
+    fireEvent.click(await screen.findByRole('button', { name: 'Add stand' }));
+    expect(await screen.findByRole('textbox', { name: 'Stand name' })).toBeTruthy();
+    expect(window.location.hash).toBe('#/club');
+    act(() => {
+      window.location.hash = '#/stands';
+    });
+    fireEvent.click(await screen.findByRole('button', { name: 'Draw area' }));
+    expect(await screen.findByRole('textbox', { name: AREA_NAME_LABEL })).toBeTruthy();
+  });
+
+  it('offers a member no Add stand or Draw area', async () => {
+    const data = sampleData();
+    data.members[0] = { ...data.members[0]!, role: 'member' };
+    data.members[1] = { ...data.members[1]!, role: 'admin' };
+    await renderSignedIn(data, '#/stands');
+    await screen.findByRole('table', { name: 'Stands' });
+    expect(screen.queryByRole('button', { name: 'Add stand' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Draw area' })).toBeNull();
   });
 });

@@ -28,16 +28,16 @@ async function billing(change: Partial<Subscription> | null, data = sampleData()
 /** The subscription strip's cells as "Label value". */
 const cells = () => statCells(SUBSCRIPTION_STRIP);
 
-/** A banner's title (the strip may say the same word in its Status cell). */
+/** An Alert's title (the plan's facts may say the same word in their Status cell). */
 const bannerTitle = (title: string) =>
-  screen.getAllByText(title).find((el) => el.classList.contains('ui-banner__title'));
+  screen.getAllByText(title).find((el) => el.getAttribute('data-slot') === 'alert-title');
 
 const cta = () => screen.queryByRole('button', { name: CLUB_PRICING.cta });
 const manage = () => screen.queryByRole('button', { name: 'Manage subscription' });
 
 /** The grace period line under Status, which only a past-due payment shows. */
 const grace = () =>
-  [...document.querySelectorAll('.ui-stat-tile__hint')].find((e) =>
+  [...document.querySelectorAll('[data-slot="fact-hint"]')].find((e) =>
     /grace period/i.test(e.textContent ?? ''),
   ) ?? null;
 
@@ -127,7 +127,7 @@ describe('Billing states', () => {
         within(section).getByRole('heading', { level: 3, name: NO_INVOICES.title }),
       ).toBeTruthy();
       expect(within(section).getByText(NO_INVOICES.line)).toBeTruthy();
-      expect(section.querySelector('.ui-empty__icon svg')).toBeTruthy();
+      expect(section.querySelector('[data-slot="empty-media"] svg')).toBeTruthy();
       view.unmount();
     }
   });

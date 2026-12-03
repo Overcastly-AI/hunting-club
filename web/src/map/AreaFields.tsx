@@ -5,7 +5,7 @@ import { AREA_NAME_LABEL, PLACE_NAME_MAX } from '@huntclub/shared';
 import { Input } from '@huntclub/ui/components/input';
 import { drawError } from './classes';
 import { DeleteConfirm } from './DeleteConfirm';
-import { LabelledField } from './LabelledField';
+import { LabelledField } from '../components/LabelledField';
 
 export function AreaFields(props: {
   name: string;

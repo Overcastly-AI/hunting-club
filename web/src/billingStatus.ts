@@ -1,5 +1,5 @@
 import { CLUB_PRICING, type Plan, type Subscription } from '@huntclub/shared';
-import type { Status } from './components/ui';
+import type { Status } from './components/StatusBadge';
 
 /** A free trial "is ending" (warning dot on Billing) within this many days of its end. */
 export const TRIAL_ENDING_DAYS = 3;

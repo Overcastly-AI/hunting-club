@@ -10,7 +10,7 @@ import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { SESSION_EXPIRED } from '../App';
 import { BILLING_ALERT_LABELS } from '../billingStatus';
 import { axeViolations } from '@huntclub/ui/testing/axe';
-import { STATUSES } from '../components/ui';
+import { STATUSES } from '../components/StatusBadge';
 import { accountIdentity } from '../shell/Account';
 import { SHELL_VIEW_HEIGHT } from '../shell/layout';
 import { ADMIN_NAV_LABEL, MORE_LABEL, TAB_BAR_LABEL } from '../shell/Shell';

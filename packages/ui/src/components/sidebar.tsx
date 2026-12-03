@@ -11,7 +11,7 @@ import {
   type ComponentProps,
   type MouseEvent,
 } from 'react';
-import { breakpoints } from '@huntclub/design';
+import { DESKTOP_MEDIA } from '@huntclub/design';
 import { cn } from '../lib/utils';
 import { controlIcon, focusRing } from '../lib/styles';
 import { Button } from './button';
@@ -53,9 +53,7 @@ function initialOpen(defaultOpen: boolean | undefined): boolean {
     // Blocked storage: fall through to the default.
   }
   if (defaultOpen !== undefined) return defaultOpen;
-  return typeof matchMedia === 'function'
-    ? matchMedia(`(min-width: ${breakpoints.desktop}px)`).matches
-    : true;
+  return typeof matchMedia === 'function' ? matchMedia(DESKTOP_MEDIA).matches : true;
 }
 
 export function SidebarProvider({

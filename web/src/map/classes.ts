@@ -3,6 +3,7 @@
 // @huntclub/design) or from the UI kit's control sizes (`h-pill`, `size-control-icon`).
 import { hudSurface } from '@huntclub/ui/lib/styles';
 import { cn } from '@huntclub/ui/lib/utils';
+import { formError } from '../components/formText';
 
 /** The map's box: the plain ground under the picture (the same in both themes, like the imagery). */
 export const mapBox = 'group/map relative isolate overflow-hidden bg-(color:--color-map-ground)';
@@ -47,4 +48,4 @@ export const drawPanel = 'grid gap-3 border-b border-border p-4';
 /** What is still needed to save, in the editor's panel. */
 export const drawNote = 'm-0 text-label';
 /** Why a save or delete failed. */
-export const drawError = 'm-0 text-label text-destructive';
+export const drawError = formError;
