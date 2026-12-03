@@ -112,7 +112,7 @@ export const THEME_COLOR = {
 
 /** Sections of the home page that other pages link to (ids on the page). */
 export const HOME_SECTIONS = {
-  forClubs: 'for-clubs',
+  pricing: 'pricing',
 } as const;
 
 export interface SiteLink {

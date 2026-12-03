@@ -1,4 +1,5 @@
 import { APP_NAME } from '@huntclub/shared';
+import { Band, LinkButton, PageHead, Rows, SectionHead } from '../layout';
 import { PAGE_PATHS } from '../routes';
 
 /** What "beta" means here, in plain words. No store badges or links until the listings exist. */
@@ -11,70 +12,56 @@ export const BETA_POINTS = [
 export function Download() {
   return (
     <>
-      <div className="wrap page-head">
-        <h1>Get {APP_NAME}</h1>
-        <p className="lede">
-          {APP_NAME} is in beta. It is not in the App Store or Google Play yet.
-        </p>
-      </div>
-      <section className="band">
-        <div className="wrap two">
-          <h2>What beta means</h2>
-          <div>
-            <ul className="rows">
-              {BETA_POINTS.map((point) => (
-                <li key={point}>
-                  <p>{point}</p>
-                </li>
-              ))}
-            </ul>
-            <h3>What to do now</h3>
-            <p className="quiet">
+      <PageHead
+        title={`Get ${APP_NAME}`}
+        lede={`${APP_NAME} is in beta. It is not in the App Store or Google Play yet.`}
+      />
+
+      <Band wrapClassName="grid items-start gap-8 lg:grid-cols-2 lg:gap-12">
+        <SectionHead title="What beta means" />
+        <div className="grid gap-6">
+          <Rows plain rows={BETA_POINTS.map((point) => ({ title: point }))} />
+          <div className="grid gap-2">
+            <h3 className="text-title">What to do now</h3>
+            <p className="text-muted-foreground">
               Want to help test it? Ask on the contact page. When the app is in the stores, this
               page will link to it.
             </p>
-            <div className="actions">
-              <a className="btn go" href={PAGE_PATHS.contact}>
-                Ask about testing
-              </a>
-            </div>
+          </div>
+          <div>
+            <LinkButton link={{ label: 'Ask about testing', href: PAGE_PATHS.contact }} />
           </div>
         </div>
-      </section>
+      </Band>
 
-      <section className="band">
-        <div className="wrap two">
-          <h2>What you need</h2>
-          <ul className="rows">
-            <li>
-              <h3>A phone</h3>
-              <p>iPhone or Android, with the same features on both.</p>
-            </li>
-            <li>
-              <h3>A radio for each hunter</h3>
-              <p>
-                A Meshtastic radio with GPS, running stock Meshtastic firmware. Sold separately.
-              </p>
-            </li>
-          </ul>
-        </div>
-      </section>
+      <Band wrapClassName="grid items-start gap-8 lg:grid-cols-2 lg:gap-12">
+        <SectionHead title="What you need" />
+        <Rows
+          rows={[
+            { title: 'A phone', text: 'iPhone or Android, with the same features on both.' },
+            {
+              title: 'A radio for each hunter',
+              text: 'A Meshtastic radio with GPS, running stock Meshtastic firmware. Sold separately.',
+            },
+          ]}
+        />
+      </Band>
 
-      <section className="band">
-        <div className="wrap two">
-          <h2>Joining someone?</h2>
-          <ul className="rows">
-            <li>
-              <h3>Hunting with a party</h3>
-              <p>Ask the host for the party QR code and scan it in the app.</p>
-            </li>
-            <li>
-              <h3>Joining a club</h3>
-              <p>Your club admin sends you an invite link or QR code.</p>
-            </li>
-          </ul>
-        </div>
-      </section>
+      <Band wrapClassName="grid items-start gap-8 lg:grid-cols-2 lg:gap-12">
+        <SectionHead title="Joining someone?" />
+        <Rows
+          rows={[
+            {
+              title: 'Hunting with a party',
+              text: 'Ask the host for the party QR code and scan it in the app.',
+            },
+            {
+              title: 'Joining a club',
+              text: 'Your club admin sends you an invite link or QR code.',
+            },
+          ]}
+        />
+      </Band>
     </>
   );
 }

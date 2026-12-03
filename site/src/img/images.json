@@ -1,0 +1,86 @@
+{
+  "feature-chat-dark": {
+    "width": 780,
+    "height": 976
+  },
+  "feature-chat-daylight": {
+    "width": 780,
+    "height": 976
+  },
+  "feature-check-in-dark": {
+    "width": 780,
+    "height": 976
+  },
+  "feature-check-in-daylight": {
+    "width": 780,
+    "height": 976
+  },
+  "feature-map-dark": {
+    "width": 780,
+    "height": 976
+  },
+  "feature-map-daylight": {
+    "width": 780,
+    "height": 976
+  },
+  "feature-roster-dark": {
+    "width": 1040,
+    "height": 650
+  },
+  "feature-roster-daylight": {
+    "width": 1040,
+    "height": 650
+  },
+  "feature-safety-dark": {
+    "width": 780,
+    "height": 976
+  },
+  "feature-safety-daylight": {
+    "width": 780,
+    "height": 976
+  },
+  "hero-aerial": {
+    "width": 1600,
+    "height": 859
+  },
+  "hero-app-dark": {
+    "width": 608,
+    "height": 1316
+  },
+  "hero-app-daylight": {
+    "width": 608,
+    "height": 1316
+  },
+  "tile-admin-dark": {
+    "width": 763,
+    "height": 220
+  },
+  "tile-admin-daylight": {
+    "width": 763,
+    "height": 220
+  },
+  "tile-check-in-dark": {
+    "width": 780,
+    "height": 481
+  },
+  "tile-check-in-daylight": {
+    "width": 780,
+    "height": 481
+  },
+  "tile-offline-dark": {
+    "width": 780,
+    "height": 480
+  },
+  "tile-offline-daylight": {
+    "width": 780,
+    "height": 480
+  },
+  "tile-party-dark": {
+    "width": 1170,
+    "height": 370
+  },
+  "tile-party-daylight": {
+    "width": 1170,
+    "height": 370
+  }
+}
