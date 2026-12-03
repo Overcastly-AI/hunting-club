@@ -1,0 +1,159 @@
+<!doctype html>
+<html lang="en" class="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Site home</title>
+<link rel="stylesheet" href="tokens.css">
+<link rel="stylesheet" href="base.css">
+<style>
+  body { overflow: auto; }
+  .wrap { max-width: 1152px; margin: 0 auto; padding: 0 24px; }
+  header.site { position: sticky; top: 0; z-index: 10; height: 56px; border-bottom: 1px solid var(--border); background: color-mix(in srgb, var(--background) 85%, transparent); backdrop-filter: blur(12px); }
+  header.site .wrap { height: 100%; display: flex; align-items: center; gap: 24px; }
+  .brand { display: flex; align-items: center; gap: 10px; font-size: 15px; font-weight: 600; letter-spacing: -0.01em; }
+  .brand svg { width: 24px; height: 24px; }
+  .nav { display: flex; gap: 4px; }
+  .nav a { height: 32px; display: flex; align-items: center; padding: 0 10px; border-radius: var(--r-md); font-size: 14px; font-weight: 500; color: var(--muted-foreground); }
+  .hdr-r { margin-left: auto; display: flex; gap: 8px; align-items: center; }
+  .menu { display: none; }
+
+  .hero { position: relative; height: 744px; overflow: hidden; border-bottom: 1px solid var(--border); }
+  .hero .bg { position: absolute; inset: 0; background: url(img/aerial-usgs.jpg) 58% 46% / 1500px auto no-repeat; }
+  .hero .scrim { position: absolute; inset: 0; background: linear-gradient(90deg, var(--background) 0%, var(--background) 38%, color-mix(in srgb, var(--background) 70%, transparent) 55%, color-mix(in srgb, var(--background) 10%, transparent) 100%); }
+  .hero .wrap { position: relative; height: 100%; display: flex; align-items: center; }
+  .pitch { max-width: 600px; display: grid; gap: 24px; }
+  .pitch .sub { font-size: 18px; line-height: 28px; color: var(--muted-foreground); max-width: 480px; }
+  .ctas { display: flex; gap: 12px; }
+  .ctas .btn { height: 44px; padding: 0 20px; font-size: 15px; }
+  .proof { display: flex; gap: 16px; font-size: 14px; color: var(--muted-foreground); flex-wrap: wrap; }
+  .proof span { display: inline-flex; align-items: center; gap: 6px; }
+  .phone { position: absolute; right: 96px; top: 64px; width: 320px; height: 692px; border-radius: 48px; padding: 8px; background: var(--card); border: 1px solid var(--hud-border); box-shadow: var(--shadow-lg), 0 40px 80px rgba(0,0,0,.45); }
+  .phone .glass { width: 100%; height: 100%; border-radius: 40px; overflow: hidden; position: relative; }
+  .phone iframe { border: 0; width: 390px; height: 844px; transform: scale(0.7795); transform-origin: 0 0; position: absolute; left: 0; top: 0; }
+
+  section.band { padding: 72px 0; border-bottom: 1px solid var(--border); }
+  .band h2 { max-width: 640px; }
+  .band .lead { margin-top: 8px; color: var(--muted-foreground); max-width: 600px; }
+  .bento { display: grid; grid-template-columns: repeat(6, 1fr); gap: 16px; margin-top: 32px; }
+  .tile { overflow: hidden; display: flex; flex-direction: column; }
+  .tile .shot { flex: 1; min-height: 220px; background-repeat: no-repeat; border-bottom: 1px solid var(--border); }
+  .tile .cap { padding: 16px; }
+  .tile .cap p { color: var(--muted-foreground); margin-top: 4px; font-size: 15px; line-height: 22px; }
+  .steps { display: grid; grid-template-columns: repeat(3, 1fr); gap: 24px; margin-top: 32px; }
+  .steps .n { font-size: 28px; line-height: 32px; font-weight: 600; color: var(--muted-foreground); font-variant-numeric: tabular-nums; }
+  .steps h3 { margin-top: 12px; }
+  .steps p { margin-top: 4px; color: var(--muted-foreground); }
+  .plans { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; margin-top: 24px; max-width: 880px; }
+  .plan { padding: 24px; display: grid; gap: 16px; align-content: start; }
+  .price { font-size: 36px; line-height: 40px; font-weight: 600; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; }
+  .price small { font-size: 15px; font-weight: 400; color: var(--muted-foreground); letter-spacing: 0; }
+  .ticks { display: grid; gap: 8px; list-style: none; }
+  .ticks li { display: flex; gap: 10px; }
+  .ticks li svg.i { margin-top: 4px; color: var(--muted-foreground); }
+  details { border-bottom: 1px solid var(--border); }
+  summary { list-style: none; display: flex; justify-content: space-between; align-items: center; height: 56px; font-weight: 500; cursor: pointer; }
+  details p { padding-bottom: 16px; color: var(--muted-foreground); max-width: 680px; }
+  footer.site { padding: 32px 0 48px; font-size: 14px; color: var(--muted-foreground); }
+
+  @media (max-width: 767px) {
+    .wrap { padding: 0 16px; }
+    .nav, .hdr-r .ghost:not(.menu) { display: none; }
+    .hdr-r .btn.default { display: none; }
+    .menu { display: inline-flex; }
+    .hero { height: auto; padding: 32px 0 0; }
+    .hero .bg { top: 470px; background-position: 50% 30%; background-size: 1100px auto; }
+    .hero .scrim { background: linear-gradient(180deg, var(--background) 0%, var(--background) 470px, color-mix(in srgb, var(--background) 30%, transparent) 600px, transparent 100%); }
+    .hero .wrap { display: block; }
+    .pitch { gap: 20px; }
+    .t-display { font-size: 36px; line-height: 40px; }
+    .pitch .sub { font-size: 16px; line-height: 24px; }
+    .ctas { flex-direction: column; }
+    .ctas .btn { width: 100%; }
+    .phone { position: relative; right: auto; top: auto; margin: 40px auto 0; width: 280px; height: 606px; border-bottom-left-radius: 0; border-bottom-right-radius: 0; }
+    .phone iframe { transform: scale(0.6769); }
+    .bento, .steps, .plans { grid-template-columns: 1fr; }
+    .tile { grid-column: auto !important; }
+  }
+</style>
+</head>
+<body>
+<header class="site">
+  <div class="wrap">
+    <a class="brand"><svg viewBox="0 0 64 64" aria-hidden="true"><g stroke="var(--muted-foreground)" stroke-width="4" stroke-linecap="round"><line x1="32" y1="17" x2="17" y2="45"/><line x1="17" y1="45" x2="47" y2="45"/><line x1="47" y1="45" x2="32" y2="17"/></g><circle cx="32" cy="17" r="7" fill="var(--primary)"/><circle cx="17" cy="45" r="7" fill="var(--foreground)"/><circle cx="47" cy="45" r="7" fill="var(--foreground)"/></svg>Hunt Club Mesh</a>
+    <nav class="nav"><a>Features</a><a>For clubs</a><a>Pricing</a><a>Questions</a></nav>
+    <div class="hdr-r">
+      <a class="btn ghost sm">Sign in</a>
+      <a class="btn default sm">Get the free app</a>
+      <button class="btn ghost icon menu hit" aria-label="Menu"><i data-i="ellipsis" data-s="20"></i></button>
+    </div>
+  </div>
+</header>
+
+<section class="hero">
+  <div class="bg"></div><div class="scrim"></div>
+  <div class="wrap">
+    <div class="pitch">
+      <h1 class="t-display">See where everyone is hunting, with no cell service</h1>
+      <p class="sub">Your phone pairs with a small radio. The radios carry your party’s positions, texts and check-ins across the property, so the map stays live where your phone has no bars.</p>
+      <div class="ctas">
+        <a class="btn default hit">Get the free app</a>
+        <a class="btn outline hit">Set up your club</a>
+      </div>
+      <div class="proof"><span><i data-i="users" data-s="16"></i>Free for parties of up to 3</span><span><i data-i="radio" data-s="16"></i>Stock Meshtastic radios</span><span><i data-i="smartphone" data-s="16"></i>iPhone and Android</span></div>
+    </div>
+    <div class="phone"><div class="glass"><iframe src="app-map-390.html?peek" title="The app's map" scrolling="no" tabindex="-1"></iframe></div></div>
+  </div>
+</section>
+
+<section class="band">
+  <div class="wrap">
+    <h2 class="t-h2">One map for the whole property</h2>
+    <p class="lead">Stands, areas and the property line on every member’s phone, and who is out right now.</p>
+    <div class="bento">
+      <div class="card tile" style="grid-column: span 4"><div class="shot" style="background-image:url(shots/admin-my-club-1280-dark.png);background-position:-266px -150px;background-size:1400px auto"></div><div class="cap"><h3 class="t-title">Your party, live</h3><p>A solid ring means their radio was heard just now. A broken ring means it has been a while.</p></div></div>
+      <div class="card tile" style="grid-column: span 2"><div class="shot" style="background-image:url(shots/app-map-peek-390-dark.png);background-position:0 -466px;background-size:356px auto"></div><div class="cap"><h3 class="t-title">Check in, at a stand or not</h3><p>Your location is shared only while you are checked in.</p></div></div>
+      <div class="card tile" style="grid-column: span 2"><div class="shot" style="background-image:url(shots/app-map-layers-390-dark.png);background-position:0 -400px;background-size:390px auto"></div><div class="cap"><h3 class="t-title">Works offline</h3><p>Save the property’s map to the phone before you go.</p></div></div>
+      <div class="card tile" style="grid-column: span 4"><div class="shot" style="background-image:url(shots/stands-1280-dark.png);background-position:-240px -60px;background-size:1280px auto"></div><div class="cap"><h3 class="t-title">Run the club from a browser</h3><p>Stands, areas, the roster and invites, with a 14-day free trial.</p></div></div>
+    </div>
+  </div>
+</section>
+
+<section class="band">
+  <div class="wrap">
+    <h2 class="t-h2">Set up in a few minutes</h2>
+    <div class="steps">
+      <div><div class="n">1</div><h3 class="t-title">Pair a radio</h3><p>Any radio with GPS that runs stock Meshtastic firmware. The app sets it up over Bluetooth.</p></div>
+      <div><div class="n">2</div><h3 class="t-title">Scan your party’s code</h3><p>Up to 3 of you on the same map and chat. No channels or radio settings to learn.</p></div>
+      <div><div class="n">3</div><h3 class="t-title">Check in</h3><p>At a stand, right where you are, or on the move.</p></div>
+    </div>
+  </div>
+</section>
+
+<section class="band">
+  <div class="wrap">
+    <div style="display:flex;align-items:end;justify-content:space-between;max-width:880px">
+      <h2 class="t-h2">Pricing</h2>
+      <div class="tabs"><span class="tab on">Monthly</span><span class="tab">Yearly</span></div>
+    </div>
+    <div class="plans">
+      <div class="card plan"><h3 class="t-title">Hunters</h3><div class="price">$0 <small>forever</small></div><ul class="ticks"><li><i data-i="check"></i>Live map, sunrise and sunset, last known wind</li><li><i data-i="check"></i>Party chat and check-in for up to 3</li><li><i data-i="check"></i>Ask for a Hand, and an alert if someone is not back</li></ul><a class="btn outline block">Get the free app</a></div>
+      <div class="card plan"><h3 class="t-title">Club</h3><div class="price">$10 <small>per month</small></div><ul class="ticks"><li><i data-i="check"></i>The property line, stands and areas on every map</li><li><i data-i="check"></i>Roster, invites and guest passes</li><li><i data-i="check"></i>A clubhouse board for the sign-in sheet</li></ul><a class="btn secondary block">Start a 14-day free trial</a></div>
+    </div>
+  </div>
+</section>
+
+<section class="band">
+  <div class="wrap" style="max-width:880px;margin:0 auto 0 max(24px, calc((100% - 1152px) / 2))">
+    <h2 class="t-h2" style="margin-bottom:16px">Questions</h2>
+    <details open><summary>Do I need cell service?<i data-i="chevron-down" data-s="16"></i></summary><p>No. Positions, chat and check-ins travel radio to radio. Sign-in and club setup need the internet once.</p></details>
+    <details><summary>Which radios work?<i data-i="chevron-down" data-s="16"></i></summary></details>
+    <details><summary>What does the club plan add?<i data-i="chevron-down" data-s="16"></i></summary></details>
+  </div>
+</section>
+<footer class="site"><div class="wrap">Hunt Club Mesh · Terms · Privacy · Contact</div></footer>
+<script src="icons.js"></script>
+<script src="map.js"></script>
+<script>drawIcons();</script>
+</body>
+</html>

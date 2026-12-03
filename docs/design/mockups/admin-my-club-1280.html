@@ -1,0 +1,119 @@
+<!doctype html>
+<html lang="en" class="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Admin, My club, 1280</title>
+<link rel="stylesheet" href="tokens.css">
+<link rel="stylesheet" href="base.css">
+<style>
+  .panel { width: 360px; flex: none; border-left: 1px solid var(--border); overflow: hidden; display: flex; flex-direction: column; }
+  .sec { padding: 16px; }
+  .sec-h { display: flex; align-items: center; gap: 8px; height: 32px; margin-top: -6px; }
+  .sec-h .t-section { flex: 1; }
+  .stats { display: grid; grid-template-columns: 1fr 1fr 1fr; margin-top: 12px; border: 1px solid var(--border); border-radius: var(--r-lg); }
+  .stats > div { padding: 10px 12px; }
+  .stats > div + div { border-left: 1px solid var(--border); }
+  .stats .k { display: flex; align-items: center; gap: 6px; font-size: 13px; line-height: 18px; color: var(--muted-foreground); }
+  .need { display: flex; align-items: center; gap: 12px; padding: 10px 0; }
+  .need + .need { border-top: 1px solid var(--border); }
+  .need .ico { width: 28px; height: 28px; border-radius: var(--r-md); display: grid; place-items: center; flex: none; }
+  .need .grow { flex: 1; min-width: 0; }
+  .need .grow b { display: block; font-weight: 500; font-size: var(--t-body); line-height: var(--lh-body); }
+  .need .grow span { display: block; font-size: 13px; line-height: 18px; color: var(--muted-foreground); }
+  .lrow { display: flex; align-items: center; gap: 10px; height: 40px; color: var(--foreground); }
+  .lrow svg.i { color: var(--muted-foreground); }
+  .lrow .grow { flex: 1; }
+  .who { display: flex; align-items: center; gap: 12px; height: 48px; }
+  .who + .who { border-top: 1px solid var(--border); }
+  .who .grow { flex: 1; min-width: 0; line-height: 20px; }
+  .who .grow b { display: block; font-weight: 500; }
+  .who .grow span { display: block; font-size: 13px; line-height: 18px; color: var(--muted-foreground); }
+  .ring-stale { box-shadow: 0 0 0 2px var(--card), 0 0 0 4px var(--stale); }
+</style>
+</head>
+<body>
+<div class="shell">
+  <aside data-sidebar="My club"></aside>
+
+  <main class="inset" style="flex-direction:row">
+    <section style="position:relative;flex:1;min-width:0">
+      <div class="map" id="map"></div>
+      <button class="pill hud" style="left:12px;top:12px">
+        <span class="dot"></span>3 out
+        <span class="div"></span>
+        <i data-i="sunset" data-s="14"></i>4:35 PM
+        <i data-i="chevron-down" data-s="14"></i>
+      </button>
+      <div class="stack hud" style="right:12px;top:12px">
+        <button aria-label="Map layers"><i data-i="layers"></i></button>
+        <button aria-label="Zoom in"><i data-i="plus"></i></button>
+        <button aria-label="Zoom out"><i data-i="minus"></i></button>
+        <button aria-label="Fit property"><i data-i="locate-fixed"></i></button>
+      </div>
+      <div class="mapfoot halo" style="left:12px;bottom:10px"><span class="scale"></span><span class="num">500 ft</span><span class="muted" style="color:var(--foreground)">USGS The National Map</span></div>
+    </section>
+
+    <aside class="panel">
+      <div class="sec">
+        <div style="display:flex;align-items:baseline;justify-content:space-between">
+          <h1 class="t-title">Today</h1><span class="t-small muted num">Thu, Dec 3</span>
+        </div>
+        <div class="stats">
+          <div><div class="k"><i data-i="sunrise" data-s="14"></i>Sunrise</div><div class="t-stat">7:03 AM</div></div>
+          <div><div class="k"><i data-i="sunset" data-s="14"></i>Sunset</div><div class="t-stat">4:35 PM</div></div>
+          <div><div class="k"><i data-i="alarm-clock" data-s="14"></i>Overdue</div><div class="t-stat">5:05 PM</div></div>
+        </div>
+      </div>
+      <hr class="sep">
+      <div class="sec">
+        <div class="sec-h"><span class="t-section">Needs you</span><span class="badge secondary count">3</span></div>
+        <div class="need">
+          <span class="ico" style="background:var(--warning-tint);color:var(--warning)"><i data-i="credit-card" data-s="16"></i></span>
+          <div class="grow"><b>Free trial ends in 2 days</b><span class="num">Billing starts Sat, Dec 5</span></div>
+          <button class="btn outline sm">Billing</button>
+        </div>
+        <div class="need">
+          <span class="ico" style="background:var(--secondary);color:var(--muted-foreground)"><i data-i="clock" data-s="16"></i></span>
+          <div class="grow"><b>Guest pass ends Sunday</b><span>Cal Reed</span></div>
+          <button class="btn outline sm">Extend</button>
+        </div>
+        <div class="need">
+          <span class="ico" style="background:var(--secondary);color:var(--muted-foreground)"><i data-i="user-plus" data-s="16"></i></span>
+          <div class="grow"><b>1 invite not used</b><span>Sent 4 days ago</span></div>
+          <button class="btn outline sm">Resend</button>
+        </div>
+      </div>
+      <hr class="sep">
+      <div class="sec">
+        <div class="sec-h"><span class="t-section">Out now</span><span class="badge secondary count">3</span></div>
+        <div class="who"><span class="avatar s28 ring-fresh">DB</span><div class="grow"><b>Dale B.</b><span>Creek Stand</span></div><span class="t-small muted num">3 min</span></div>
+        <div class="who"><span class="avatar s28 ring-fresh">RK</span><div class="grow"><b>Ruth K.</b><span>On the move · North 40</span></div><span class="t-small muted num">2 min</span></div>
+        <div class="who"><span class="avatar s28 ring-stale">SL</span><div class="grow"><b>Sam L.</b><span>Right here · Creek Bottom</span></div><span class="t-small num" style="color:var(--warning)">14 min</span></div>
+      </div>
+      <hr class="sep">
+      <div class="sec">
+        <div class="sec-h"><span class="t-section">Stands and areas</span><button class="btn ghost sm" style="margin-right:-8px"><i data-i="plus"></i>Add</button></div>
+        <a class="lrow"><i data-i="tree-pine"></i><span class="grow">Creek Stand</span><i data-i="chevron-right"></i></a>
+        <a class="lrow"><i data-i="arrow-up-from-line"></i><span class="grow">Big Oak Ladder</span><i data-i="chevron-right"></i></a>
+        <a class="lrow"><i data-i="tent"></i><span class="grow">Field Blind</span><span class="badge outline">Closed</span><i data-i="chevron-right"></i></a>
+      </div>
+    </aside>
+  </main>
+</div>
+<script src="shell.js"></script>
+<script src="icons.js"></script>
+<script src="map.js"></script>
+<script>
+  drawIcons();
+  mapScene(document.getElementById('map'), {
+    cx: 962, cy: 985, zoom: 0.66,
+    stands: { 'Creek Stand': { sub: 'Dale B. · 3 min' }, 'Field Blind': { sub: 'Closed' } },
+    hunters: [
+      { at: [870, 680], initials: 'RK', name: 'Ruth K.', sub: 'On the move · 2 min' },
+      { at: [1010, 1265], initials: 'SL', name: 'Sam L.', sub: '14 min ago', stale: true },
+    ],
+  });
+</script>
+</body>
+</html>
