@@ -6,6 +6,7 @@ import { CONTINENTAL_US_VIEW, basemapStyle, DEFAULT_BASEMAP } from '../../map/ba
 import { MAP_CHROME_OFF, MapLayers } from '../../map/components/MapLayers';
 import { createMapDataStore, useMapData } from '../../map/dataSource';
 import { useFramedBounds } from '../../map/useFramedBounds';
+import { usePlacedLabels } from '../../map/usePlacedLabels';
 import { connectMapData, nodePosition } from '../../map/meshMapData';
 import { useIncomingAlerts } from '../../safety/hooks';
 import { spacing } from '../../theme';
@@ -17,6 +18,8 @@ export function BoardMap({ radio, now }: { radio: BoardRadio | null; now: number
   const data = useMapData(store);
   const alerts = useIncomingAlerts();
   const mapStyle = useMemo(() => basemapStyle(DEFAULT_BASEMAP), []);
+  // The names placed by the shared rule, so none is drawn over another.
+  const placed = usePlacedLabels(data, now);
 
   useEffect(() => (radio ? connectMapData(radio, store, radio.names) : undefined), [radio, store]);
 
@@ -29,13 +32,25 @@ export function BoardMap({ radio, now }: { radio: BoardRadio | null; now: number
   ]);
 
   return (
-    <Map style={styles.map} mapStyle={mapStyle} {...MAP_CHROME_OFF}>
+    <Map
+      style={styles.map}
+      mapStyle={mapStyle}
+      {...MAP_CHROME_OFF}
+      onLayout={placed.onLayout}
+      onRegionDidChange={placed.onRegionDidChange}
+    >
       {bounds ? (
         <Camera bounds={bounds} padding={MAP_PADDING} duration={1000} />
       ) : (
         <Camera initialViewState={CONTINENTAL_US_VIEW} />
       )}
-      <MapLayers data={data} alerts={alerts} now={now} />
+      <MapLayers
+        data={data}
+        alerts={alerts}
+        now={now}
+        standLabels={placed.stands}
+        hunterLabels={placed.hunters}
+      />
     </Map>
   );
 }

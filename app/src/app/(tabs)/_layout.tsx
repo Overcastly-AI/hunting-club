@@ -1,14 +1,17 @@
 import { Redirect } from 'expo-router';
 import { Tabs } from 'expo-router/js-tabs';
-import { StyleSheet, Text, useWindowDimensions } from 'react-native';
+import { Text, View, useWindowDimensions } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { ChatConnector } from '../../chat/ChatConnector';
 import { ONBOARDING_ROUTE } from '../../onboarding/routes';
 import { useOnboarded } from '../../onboarding/useOnboarded';
 import {
+  LIBRARY_TAB_ITEM_PADDING,
   TAB_BAR_PADDING,
+  TAB_ICON_GAP,
   TAB_ICON_SIZE,
+  TAB_INDICATOR,
   TAB_LABEL_BESIDE_GAP,
   tabBarHeight,
   tabLabelLines,
@@ -17,12 +20,13 @@ import {
 import { TABS } from '../../navigation/tabs';
 import { useShortWindow } from '../../map/useShortWindow';
 import { SafetyLayer } from '../../safety/SafetyLayer';
-import { maxFontScale, sizes, textStyles, useTheme } from '../../theme';
+import { makeUiStyles, maxFontScale, sizes, uiText, useUiTheme } from '../../theme';
 
 export default function TabLayout() {
   const { fontScale } = useWindowDimensions();
   const insets = useSafeAreaInsets();
-  const theme = useTheme();
+  const ui = useUiTheme();
+  const styles = useStyles();
   const onboarded = useOnboarded();
   // A phone on its side: one tap target tall, each word beside its icon (the web's rule).
   const short = useShortWindow();
@@ -36,14 +40,14 @@ export default function TabLayout() {
       <Tabs
         screenOptions={{
           headerShown: false,
-          sceneStyle: { backgroundColor: theme.colors.canvas },
-          // Selected tab: accent icon and label. Others: secondary text colour.
-          tabBarActiveTintColor: theme.colors.accentText,
-          tabBarInactiveTintColor: theme.colors.textSecondary,
-          // The tab bar sits in the deepest tone, under the map's plates (docs/DESIGN.md).
+          sceneStyle: { backgroundColor: ui.colors.background },
+          // Redesign spec 6.2: the selected tab in --foreground with its mark on the bar's top
+          // edge; the others in --muted-foreground. No orange.
+          tabBarActiveTintColor: ui.colors.foreground,
+          tabBarInactiveTintColor: ui.colors['muted-foreground'],
           tabBarStyle: {
-            backgroundColor: theme.colors.canvas,
-            borderTopColor: theme.colors.borderSubtle,
+            backgroundColor: ui.colors.background,
+            borderTopColor: ui.colors.border,
             // Includes the bottom safe-area inset (home indicator, Android gesture bar).
             height: tabBarHeight({ fontScale, bottomInset: insets.bottom, short }),
           },
@@ -54,7 +58,7 @@ export default function TabLayout() {
             <Text
               maxFontSizeMultiplier={maxFontScale}
               numberOfLines={tabLabelLines(short)}
-              style={[styles.label, short && styles.labelBeside, { color }]}
+              style={[styles.label, short ? styles.labelBeside : styles.labelUnder, { color }]}
             >
               {children}
             </Text>
@@ -68,15 +72,21 @@ export default function TabLayout() {
             options={{
               title,
               tabBarAccessibilityLabel: accessibilityLabel,
-              // The word label is spoken; the icon is decoration.
-              tabBarIcon: ({ color }) => (
-                <Icon
-                  testID={`tab-icon-${name}`}
-                  size={TAB_ICON_SIZE}
-                  color={color}
-                  accessibilityElementsHidden
-                  importantForAccessibility="no-hide-descendants"
-                />
+              // The word label is spoken; the icon is decoration. The selected tab's mark sits
+              // on the bar's top edge, above its icon.
+              tabBarIcon: ({ color, focused }) => (
+                <>
+                  {focused && !short ? (
+                    <View testID={`tab-indicator-${name}`} style={styles.indicator} />
+                  ) : null}
+                  <Icon
+                    testID={`tab-icon-${name}`}
+                    size={TAB_ICON_SIZE}
+                    color={color}
+                    accessibilityElementsHidden
+                    importantForAccessibility="no-hide-descendants"
+                  />
+                </>
               ),
             }}
           />
@@ -88,10 +98,22 @@ export default function TabLayout() {
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = makeUiStyles((ui) => ({
   item: { minHeight: sizes.minTapTarget, paddingVertical: TAB_BAR_PADDING },
   // A fixed icon box on every phone (the library's default box changes with the screen size).
   icon: { width: TAB_ICON_SIZE, height: TAB_ICON_SIZE },
-  label: { ...textStyles.tabLabel, textAlign: 'center' },
+  label: { ...uiText('tabLabel'), textAlign: 'center' },
+  labelUnder: { marginTop: TAB_ICON_GAP },
   labelBeside: { marginStart: TAB_LABEL_BESIDE_GAP },
-});
+  // 24 x 2 on the bar's top edge: up past the item's padding and the library's.
+  indicator: {
+    position: 'absolute',
+    top: -(TAB_BAR_PADDING + LIBRARY_TAB_ITEM_PADDING),
+    alignSelf: 'center',
+    width: TAB_INDICATOR.width,
+    height: TAB_INDICATOR.height,
+    borderBottomLeftRadius: TAB_INDICATOR.height,
+    borderBottomRightRadius: TAB_INDICATOR.height,
+    backgroundColor: ui.colors.foreground,
+  },
+}));

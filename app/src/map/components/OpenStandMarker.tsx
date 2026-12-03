@@ -1,4 +1,4 @@
-import { LABEL_FROM_CENTRE, mapChrome, mapLabelText } from '@huntclub/design';
+import { mapChrome, mapLabelText } from '@huntclub/design';
 import { Pressable, View } from 'react-native';
 
 import { StandSquare } from '../../components/StandSquare';
@@ -7,46 +7,42 @@ import { OPEN_STAND, openStandAccessibilityLabel } from '../labels';
 import type { LabelSide } from '../mapLabels';
 import type { OpenStandOnMap } from '../types';
 import { MapLabel } from './MapLabel';
-import { MarkerHitArea, MarkerPlate } from './MarkerPlate';
+import { MarkerHitArea, labelFromBox } from './MarkerHitArea';
 
-/** From the 48 px box's edge to the label: the 6 px gap from the 32 px marker, past the box. */
-const LABEL_FROM_BOX = LABEL_FROM_CENTRE - sizes.minTapTarget / 2;
+/** From the 48 px box's edge to the label: the 6 px gap from the 28 px marker, past the box. */
+const LABEL_FROM_BOX = labelFromBox(mapChrome.labels.marker);
 
 type Props = {
   stand: OpenStandOnMap;
   /**
-   * The Map tab (docs/DESIGN.md "Map chrome" 8) draws the 32 px marker with its name beside it on
-   * this side, no box, or `none` for the icon only. Elsewhere (the clubhouse board), `full`: the
-   * 38 px square and the plate with "Available".
+   * The Map tab (docs/DESIGN.md "Map chrome" 8) draws its name beside it on this side, or `none`
+   * for the icon only. Elsewhere (the clubhouse board), `full`: its name over "Available".
    */
   label?: 'full' | 'none' | LabelSide;
+  /** The stand the hunter tapped: the 2 px primary ring. */
+  selected?: boolean;
   /** A tap on the stand: shows its name when it is an icon only. */
   onPress?: () => void;
 };
 
 /**
- * A club stand nobody is in: a rounded square with the stand-type icon, in a box padded to
- * 48 px, and its name. The whole row, name included, is one tap target at least 48 px tall.
+ * A club stand nobody is in (redesign spec 3, StandMarker): the 28 px square with its type's
+ * icon, in a box padded to 48 px, and its name beside it with no box, on the map's halo. The
+ * whole row, name included, is one tap target at least 48 px tall.
  */
-export function OpenStandMarker({ stand, label = 'full', onPress }: Props) {
+export function OpenStandMarker({ stand, label = 'full', selected = false, onPress }: Props) {
   const styles = useStyles();
-  const onMap = label !== 'full';
   const body = (
     <>
       <MarkerHitArea testID="stand-hit-area">
-        <StandSquare
-          testID="stand-square"
-          type={stand.type}
-          {...(onMap ? { size: mapChrome.labels.marker } : {})}
-        />
+        <StandSquare testID="stand-square" type={stand.type} selected={selected} />
       </MarkerHitArea>
-      {label === 'full' ? (
-        <MarkerPlate title={stand.name} detail={OPEN_STAND} detailTone="fresh" />
-      ) : label === 'none' ? null : (
+      {label === 'none' ? null : (
         <MapLabel
           testID="stand-label"
           text={mapLabelText(stand.name).text}
-          style={label === 'right' ? styles.labelRight : styles.labelLeft}
+          {...(label === 'full' ? { detail: OPEN_STAND, detailTone: 'fresh' as const } : {})}
+          style={label === 'left' ? styles.labelLeft : styles.labelRight}
         />
       )}
     </>
@@ -64,6 +60,7 @@ export function OpenStandMarker({ stand, label = 'full', onPress }: Props) {
     <Pressable
       accessibilityRole="button"
       accessibilityLabel={spoken}
+      accessibilityState={{ selected }}
       onPress={onPress}
       style={[row, styles.tappable]}
     >

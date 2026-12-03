@@ -18,7 +18,17 @@ import { hasClubFeatures } from '@huntclub/shared';
 import { entitlementOf } from './entitlement';
 import { editCopy } from './edit/copy';
 import { CLUB_MAP_ROUTE, SIGN_IN_ROUTE } from './routes';
-import { Alert, Badge, Button, Card, CardContent, CardHeader, CardTitle } from '../ui';
+import {
+  Alert,
+  Badge,
+  Button,
+  Card,
+  CardContent,
+  CardHeader,
+  CardTitle,
+  ListRow,
+  ListRowIcon,
+} from '../ui';
 
 const copy = clubCopy.section;
 
@@ -70,11 +80,13 @@ export function ClubSection({ now = Date.now }: { now?: () => number }) {
             ) : null}
             {/* Club admins draw the property line and place stands; members never see this. */}
             {club.role === 'admin' && hasClubFeatures(entitlementOf(club), now()) ? (
-              <Button
-                variant="outline"
-                icon={MapIcon}
-                label={editCopy.entry}
+              <ListRow
+                divided={false}
+                leading={<ListRowIcon icon={MapIcon} />}
+                title={editCopy.entry}
                 detail={editCopy.entryHint}
+                chevron
+                accessibilityLabel={`${editCopy.entry}. ${editCopy.entryHint}`}
                 onPress={() =>
                   router.push({ pathname: CLUB_MAP_ROUTE, params: { clubId: club.id } })
                 }

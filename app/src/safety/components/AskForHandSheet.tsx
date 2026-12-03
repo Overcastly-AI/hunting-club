@@ -1,19 +1,21 @@
+import { Hand } from 'lucide-react-native';
 import { Text } from 'react-native';
 
 import { SlideToConfirm } from '../../components/SlideToConfirm';
 import { HELP_AUDIENCE_TEXT } from '../../domain/audience';
 import { memberIdentity } from '../../map/meshMapData';
 import { makeUiStyles, uiText } from '../../theme';
-import { Button, Sheet } from '../../ui';
+import { Alert, Button, Sheet } from '../../ui';
 import { useHelpState, useSafetyRadio } from '../hooks';
 import { ASK_FOR_A_HAND, helpProgress } from '../wording';
 
 type Props = { visible: boolean; onClose: () => void };
 
 /**
- * Ask for a Hand: slide to send (no accidental sends), then live progress
- * ("Sent twice…", "Seen by Dale") with a way to stop. Help from your party,
- * not an emergency call.
+ * Ask for a Hand (redesign spec 6.8): a bottom sheet, never a full-screen takeover. Who it pings
+ * on the warning wash with the hand, then slide to send (no accidental sends), then live progress
+ * ("Sent twice…", "Seen by Dale") with a way to stop. Help from your party, not an emergency
+ * call: no red, no siren, no flashing.
  */
 export function AskForHandSheet({ visible, onClose }: Props) {
   const styles = useStyles();
@@ -44,10 +46,9 @@ export function AskForHandSheet({ visible, onClose }: Props) {
         </>
       ) : (
         <>
-          <Text style={styles.body}>
-            {HELP_AUDIENCE_TEXT[audience]} with where you are, and keeps trying until someone sees
-            it.
-          </Text>
+          <Alert variant="warning" icon={Hand}>
+            {`${HELP_AUDIENCE_TEXT[audience]} with where you are, and keeps trying until someone sees it.`}
+          </Alert>
           {progress ? <Text style={styles.body}>{progress.detail}</Text> : null}
           <SlideToConfirm
             tone="help"

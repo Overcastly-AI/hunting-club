@@ -1,18 +1,27 @@
-// The map-first map chrome (docs/DESIGN.md): the freshness ring, padded marker tap areas, the
-// readout strip with missing data, and the bottom sheet's states, in both themes.
+// The map-first map chrome (docs/DESIGN.md, redesign spec 3 and 6.8): the freshness ring, padded
+// marker tap areas, the readout strip with missing data, and the bottom sheet's states, in both
+// themes.
 import {
   darkTheme,
   fontWidth,
   UI_BORDER_WIDTH,
+  UI_FONT_FACES,
   lightTheme,
   mapChrome,
   sheetDetentHeights,
   sheetPeek,
   textWidth,
+  uiThemes,
   type Theme,
   type ThemePreference,
 } from '@huntclub/design';
-import { CALM, UNKNOWN_VALUE, conditionsReadout, type ConditionsReadout } from '@huntclub/shared';
+import {
+  CALM,
+  UNKNOWN_VALUE,
+  conditionsReadout,
+  describeFreshness,
+  type ConditionsReadout,
+} from '@huntclub/shared';
 import { render, screen, within } from '@testing-library/react-native';
 import { Hand } from 'lucide-react-native';
 import type { ReactElement } from 'react';
@@ -20,9 +29,8 @@ import { StyleSheet } from 'react-native';
 
 import { NOW, hunterFixture, openStandFixture, sheetFixture } from '../../test-utils/mapFixtures';
 import { iconsOf } from '../../test-utils/icons';
-import { BUTTON_PADDING } from '../../ui';
 import { inTheme } from '../../test-utils/themeAudit';
-import { maxFontScale, sizes, spacing, uiThemes } from '../../theme';
+import { maxFontScale, sizes, spacing } from '../../theme';
 import { FRESHNESS_RING, HunterMarker } from '../components/HunterMarker';
 import {
   MapBottomSheet,
@@ -30,7 +38,7 @@ import {
   NOT_CHECKED_IN,
   OUT_NOW,
 } from '../components/MapBottomSheet';
-import { MARKER_ANCHOR } from '../components/MarkerPlate';
+import { MARKER_ANCHOR } from '../components/MarkerHitArea';
 import { OpenStandMarker } from '../components/OpenStandMarker';
 import { ReadoutStrip, splitUnit } from '../components/ReadoutStrip';
 
@@ -52,6 +60,8 @@ const THEMES: [ThemePreference, Theme][] = [
   ['light', lightTheme],
 ];
 
+const { markers: MARKERS, sheet: SHEET } = mapChrome;
+
 async function draw(ui: ReactElement, theme: ThemePreference, ready: string | RegExp) {
   const view = await render(await inTheme(ui, theme));
   await screen.findAllByText(ready);
@@ -69,7 +79,7 @@ describe('the freshness ring', () => {
           <HunterMarker hunter={hunterFixture(30)} now={NOW} />
         </>,
         name,
-        'Dale, 1 min ago',
+        'Dale',
       );
       const rings = [0, 1, 2].map((i) => styleOf('freshness-ring', i));
       expect(rings.map((r) => [r.borderColor, r.borderStyle, r.opacity])).toEqual([
@@ -78,47 +88,87 @@ describe('the freshness ring', () => {
         [theme.colors.textSecondary, 'solid', FRESHNESS_RING.faded.opacity],
       ]);
       expect(FRESHNESS_RING.faded.opacity).toBeLessThan(1);
-      // The plate keeps full contrast and says how old: an old position never reads as live.
-      expect(screen.getByText('Dale, 5 min ago')).toBeTruthy();
-      expect(screen.getByText('Dale, 30 min ago')).toBeTruthy();
+      // The label keeps full contrast and says how old: an old position never reads as live.
+      for (const minutes of [5, 30]) {
+        const age = describeFreshness(NOW - minutes * 60_000, NOW).short;
+        expect(screen.getByText(age)).toBeTruthy();
+      }
       expect(screen.getByLabelText(/30 minutes ago, last known position$/)).toBeTruthy();
     },
   );
 
   it('never draws a radio with a wrong clock as live', async () => {
-    await draw(<HunterMarker hunter={hunterFixture(-30)} now={NOW} />, 'dark', /time unknown/);
+    await draw(<HunterMarker hunter={hunterFixture(-30)} now={NOW} />, 'dark', /time unknown/i);
     expect(styleOf('freshness-ring').borderStyle).toBe('dashed');
   });
 
-  it('draws rings only, no plate, in the chat’s strip', async () => {
+  it('draws the ring only, no label, in the chat’s strip', async () => {
     await draw(<HunterMarker hunter={hunterFixture(1)} now={NOW} compact />, 'dark', 'DM');
-    expect(screen.queryByText('Creek Stand')).toBeNull();
+    expect(screen.queryByTestId('hunter-label')).toBeNull();
+    expect(screen.queryByText('Dale')).toBeNull();
   });
 });
 
-describe('marker tap areas', () => {
-  it('pads the 42 px hunter circle to a 48 px tap area', async () => {
-    await draw(<HunterMarker hunter={hunterFixture(1)} now={NOW} />, 'dark', 'Creek Stand');
+describe('markers (redesign spec 3)', () => {
+  it('draws a hunter as 13/600 initials in a 32 px card circle, padded to a 48 px tap area', async () => {
+    await draw(<HunterMarker hunter={hunterFixture(1)} now={NOW} />, 'dark', 'DM');
     const hit = styleOf('hunter-hit-area');
-    expect(hit.minWidth).toBe(sizes.minTapTarget);
-    expect(hit.minHeight).toBe(sizes.minTapTarget);
+    expect([hit.minWidth, hit.minHeight]).toEqual([sizes.minTapTarget, sizes.minTapTarget]);
     const ring = styleOf('freshness-ring');
-    expect(ring.minWidth).toBe(sizes.hunterMarker);
-    expect(sizes.hunterMarker).toBe(42);
-    expect(sizes.hunterMarker).toBeLessThan(sizes.minTapTarget);
+    expect([ring.minWidth, ring.minHeight, ring.borderWidth]).toEqual([
+      MARKERS.hunter.size,
+      MARKERS.hunter.size,
+      MARKERS.hunter.ring,
+    ]);
+    expect(ring.backgroundColor).toBe(uiThemes.dark.colors.card);
+    expect(MARKERS.hunter.size).toBe(32);
+    const initials = flat(screen.getByText('DM').props.style);
+    expect([initials.fontSize, initials.fontFamily]).toEqual([
+      13,
+      UI_FONT_FACES[uiThemes.dark.text.initials.weight],
+    ]);
+    expect(uiThemes.dark.text.initials.weight).toBe(600);
+    // The label: the name over the age, boxless.
+    expect(flat(screen.getByTestId('hunter-label').props.style).backgroundColor).toBeUndefined();
   });
 
-  it('pads the 38 px stand square to a 48 px tap area, with "Available" on its plate (the shared stand wording)', async () => {
+  it('draws a stand as a 28 px card square with a 1 px border, padded to 48, "Available" on its label', async () => {
     await draw(<OpenStandMarker stand={openStandFixture} />, 'dark', 'Ridge Stand');
     const hit = styleOf('stand-hit-area');
     expect([hit.minWidth, hit.minHeight]).toEqual([sizes.minTapTarget, sizes.minTapTarget]);
     const square = styleOf('stand-square');
-    expect([square.width, square.height]).toEqual([38, 38]);
+    expect([square.width, square.height, square.borderWidth, square.borderRadius]).toEqual([
+      28,
+      28,
+      UI_BORDER_WIDTH,
+      uiThemes.dark.radius.md,
+    ]);
+    expect([square.backgroundColor, square.borderColor]).toEqual([
+      uiThemes.dark.colors.card,
+      uiThemes.dark.colors.border,
+    ]);
+    expect(MARKERS.stand.size).toBe(28);
     expect(flat(screen.getByText('Available').props.style).color).toBe(darkTheme.colors.fresh);
     expect(screen.getByLabelText('Ridge Stand, ladder stand, available')).toBeTruthy();
   });
 
-  it('puts the centre of the 48 px box, not the plate, on the point', () => {
+  it('rings the selected stand 2 px in --primary, keeping its centre', async () => {
+    await draw(
+      <OpenStandMarker stand={openStandFixture} selected onPress={jest.fn()} />,
+      'dark',
+      'Ridge Stand',
+    );
+    const square = styleOf('stand-square');
+    const grow = MARKERS.selectedRing - UI_BORDER_WIDTH;
+    expect([square.borderWidth, square.borderColor]).toEqual([
+      MARKERS.selectedRing,
+      uiThemes.dark.colors.primary,
+    ]);
+    expect([square.width, square.margin]).toEqual([MARKERS.stand.size + 2 * grow, -grow]);
+    expect(screen.getByRole('button', { selected: true })).toBeTruthy();
+  });
+
+  it('puts the centre of the 48 px box, not the label, on the point', () => {
     expect(MARKER_ANCHOR).toEqual({ anchor: 'left', offset: [-sizes.minTapTarget / 2, 0] });
   });
 });
@@ -183,7 +233,7 @@ describe('the readout strip', () => {
 });
 
 describe('the bottom sheet', () => {
-  it('not checked in: one status line, Check In and the 56 px Ask for a Hand, no sunset', async () => {
+  it('not checked in: the status, Check In (48 tall) and Ask for a Hand (a 48 outline square), no sunset', async () => {
     await draw(
       <MapBottomSheet
         {...sheetFixture({ audience: 'club' })}
@@ -193,33 +243,35 @@ describe('the bottom sheet', () => {
       'dark',
       NOT_CHECKED_IN,
     );
-    expect(screen.getByText(new RegExp(NOBODY_SEES_YOU))).toBeTruthy();
+    expect(screen.getByText(NOBODY_SEES_YOU)).toBeTruthy();
     // The sunset time is in the top pill only.
     expect(screen.queryByText(/until sunset|Sunset/)).toBeNull();
-    expect(screen.getByRole('button', { name: 'Check In' })).toBeTruthy();
-    const ask = flat(
-      screen.getByRole('button', { name: 'Ask for a Hand. Pings club members' }).props.style,
-    );
-    expect([ask.width, ask.height]).toEqual([mapChrome.sheet.actionRow, mapChrome.sheet.actionRow]);
+    const checkIn = flat(screen.getByRole('button', { name: 'Check In' }).props.style);
+    expect([checkIn.minHeight, checkIn.backgroundColor]).toEqual([
+      SHEET.actionRow,
+      uiThemes.dark.colors.primary,
+    ]);
+    const ask = screen.getByRole('button', { name: 'Ask for a Hand' });
+    expect(ask.props.accessibilityHint).toBe('Pings club members');
+    const box = flat(ask.props.style);
+    expect([box.width, box.height]).toEqual([SHEET.actionRow, SHEET.actionRow]);
   });
 
   it.each(THEMES)(
     'draws Ask for a Hand as an outline with a gold hand, never red (%s)',
     async (name, theme) => {
+      const ui = uiThemes[name === 'light' ? 'light' : 'dark'];
       await draw(
         <MapBottomSheet {...sheetFixture()} state="notCheckedIn" onCheckIn={jest.fn()} />,
         name,
         NOT_CHECKED_IN,
       );
-      const ask = flat(
-        screen.getByRole('button', { name: 'Ask for a Hand. Pings your party' }).props.style,
-      );
-      expect([ask.backgroundColor, ask.borderColor]).toEqual([
-        theme.colors.plate,
-        theme.colors.borderSubtle,
+      const ask = flat(screen.getByRole('button', { name: 'Ask for a Hand' }).props.style);
+      expect([ask.backgroundColor, ask.borderColor]).toEqual([ui.colors.card, ui.colors.border]);
+      expect(iconsOf(screen.root!, Hand)).toEqual([
+        { size: SHEET.askForHand.icon, color: ui.colors.warning },
       ]);
-      expect(iconsOf(screen.root!, Hand).map((icon) => icon.color)).toEqual([theme.colors.warning]);
-      for (const red of [theme.colors.alert, theme.colors.danger]) {
+      for (const red of [theme.colors.alert, theme.colors.danger, ui.colors.destructive]) {
         expect([ask.backgroundColor, ask.borderColor]).not.toContain(red);
       }
       expect(screen.queryByText(/SOS|911|emergency/i)).toBeNull();
@@ -244,23 +296,33 @@ describe('the bottom sheet', () => {
         onChangeSpot={jest.fn()}
       />,
       'dark',
-      /On the move, since 5 min ago/,
+      'On the move',
     );
+    expect(screen.getByText(/^Since .* · 5 min ago$/)).toBeTruthy();
     expect(screen.queryByText(NOBODY_SEES_YOU)).toBeNull();
     for (const name of [
       'Check Out',
-      'Ask for a Hand. Pings your party',
+      'Ask for a Hand',
       'Change spot',
       'Log a harvest. Private',
       'Nearest stand: Ridge Ladder, 0.3 mi away',
     ]) {
       expect(screen.getByRole('button', { name })).toBeTruthy();
     }
+    // Out now, with its count, then each hunter's row: ring, name, where and how long ago.
     expect(screen.getByText(OUT_NOW)).toBeTruthy();
-    expect(screen.getByText('Dale, 2 min ago')).toBeTruthy();
+    expect(screen.getByText('1')).toBeTruthy();
+    expect(screen.getByLabelText(/^Dale, Creek Stand, 2 minutes ago$/)).toBeTruthy();
+    // Only the primary action is orange.
+    const orange = screen.container.queryAll(
+      (n) =>
+        typeof n.type === 'string' &&
+        flat(n.props.style).backgroundColor === uiThemes.dark.colors.primary,
+    );
+    expect(orange).toHaveLength(1);
   });
 
-  it("peeks at the app's 104 px, the grabber zone over the action row", async () => {
+  it("peeks at the app's 88 px: the grabber, then one 48 px row of the status and the actions", async () => {
     await draw(
       <MapBottomSheet {...sheetFixture()} state="notCheckedIn" onCheckIn={jest.fn()} />,
       'dark',
@@ -270,14 +332,19 @@ describe('the bottom sheet', () => {
     const { full } = sheetDetentHeights(701, 'app');
     expect(sheet.top).toBe(47 + 701 - full);
     expect(sheet.transform).toEqual([{ translateY: full - sheetPeek('app') }]);
-    expect(sheetPeek('app')).toBe(104);
-    expect(styleOf('map-sheet-peek').flexDirection).toBeUndefined();
+    expect(sheetPeek('app')).toBe(88);
+    expect([sheet.borderTopLeftRadius, sheet.backgroundColor]).toEqual([
+      uiThemes.dark.radius.xl,
+      uiThemes.dark.colors.card,
+    ]);
+    const row = styleOf('map-sheet-peek-actions');
+    expect([row.flexDirection, row.minHeight]).toEqual(['row', SHEET.actionRow]);
     expect(flat(screen.getByTestId('map-sheet-handle').props.style).minHeight).toBe(
-      mapChrome.sheet.handleZone,
+      SHEET.actionRow,
     );
   });
 
-  it('on a short window (851 by 393) keeps the status over Check In and Ask for a Hand, in the 360 px side sheet', async () => {
+  it('on a short window (851 by 393) keeps the status and both actions in the 360 px side sheet', async () => {
     mockShortWindow = true;
     try {
       await draw(
@@ -287,53 +354,35 @@ describe('the bottom sheet', () => {
       );
       const sheet = flat(screen.getByTestId('map-chrome-sheet').props.style);
       const { full } = sheetDetentHeights(701, 'app', true);
-      // The grabber zone (status) over the action row, as upright: a 360 px row has no room
-      // for the status beside both buttons.
-      expect(sheetPeek('app', true)).toBe(mapChrome.sheet.handleZone + mapChrome.sheet.actionRow);
+      expect(sheetPeek('app', true)).toBe(sheetPeek('app'));
       expect(sheet.transform).toEqual([{ translateY: full - sheetPeek('app', true) }]);
-      expect(styleOf('map-sheet-peek').flexDirection).toBeUndefined();
-      expect(screen.getByText(NOBODY_SEES_YOU, { exact: false })).toBeTruthy();
+      expect(screen.getByText(NOBODY_SEES_YOU)).toBeTruthy();
       // The side sheet: docked bottom left in the safe area, the map open beside it.
       expect([sheet.left, sheet.width, sheet.right]).toEqual([
         0,
-        Math.min(mapChrome.sheet.side.width, 390),
+        Math.min(SHEET.side.width, 390),
         undefined,
       ]);
-      // Every target is still 48 px or more: the zone, Check In and Ask for a Hand.
+      // Every target is still 48 px or more: the status, Check In and Ask for a Hand.
       expect(flat(screen.getByTestId('map-sheet-handle').props.style).minHeight).toBe(
-        mapChrome.sheet.handleZone,
+        SHEET.actionRow,
       );
-      const ask = flat(
-        screen.getByRole('button', { name: 'Ask for a Hand. Pings your party' }).props.style,
-      );
-      expect([ask.width, ask.height]).toEqual([
-        mapChrome.sheet.actionRow,
-        mapChrome.sheet.actionRow,
-      ]);
-      // An outline with a gold hand, never the danger red of an emergency call.
-      expect([ask.backgroundColor, ask.borderColor]).toEqual([
-        darkTheme.colors.plate,
-        darkTheme.colors.borderSubtle,
-      ]);
-      expect(iconsOf(screen.root!, Hand)).toEqual([
-        { size: uiThemes.dark.control.icon, color: darkTheme.colors.warning },
-      ]);
-      // Check In's word is never cut (200% text grows it) and never broken letter by letter
-      // ("Ch / eck / In"): the row gives it the width of one line, at the largest text size too.
+      const ask = flat(screen.getByRole('button', { name: 'Ask for a Hand' }).props.style);
+      expect([ask.width, ask.height]).toEqual([SHEET.actionRow, SHEET.actionRow]);
+      // Check In's word is never cut (200% text grows it) and never broken letter by letter: the
+      // row wraps (the actions under the status) and gives it one line at the largest text size.
       const word = within(screen.getByRole('button', { name: 'Check In' })).getByText('Check In');
       expect(word.props.numberOfLines).toBeUndefined();
       const row = styleOf('map-sheet-peek-actions');
+      expect(row.flexWrap).toBe('wrap');
       const room =
-        mapChrome.sheet.side.width -
-        2 * num(row.paddingHorizontal) -
-        num(row.gap) -
-        mapChrome.sheet.actionRow;
+        SHEET.side.width - 2 * num(row.paddingHorizontal) - num(row.gap) - SHEET.actionRow;
       const { text, control } = uiThemes.dark;
       const needs =
-        2 * (BUTTON_PADDING.lg + UI_BORDER_WIDTH) +
+        2 * (SHEET.checkIn.padding + UI_BORDER_WIDTH) +
         control.icon +
-        spacing.sm +
-        textWidth('Check In', text.label.size * maxFontScale, fontWidth.normal);
+        spacing[2] +
+        textWidth('Check In', text.title.size * maxFontScale, fontWidth.title);
       expect(room).toBeGreaterThanOrEqual(needs);
     } finally {
       mockShortWindow = false;

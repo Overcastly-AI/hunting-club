@@ -2,7 +2,7 @@
 // packages/design: stand names beside their markers, and area names that give way to stands.
 import { LABEL_HEIGHT, mapChrome, rectsOverlap, standLabelCandidate } from '@huntclub/design';
 
-import { openStandFixture } from '../../test-utils/mapFixtures';
+import { NOW, hunterFixture, openStandFixture } from '../../test-utils/mapFixtures';
 import { screenPoint, type CameraView } from '../geo';
 import { mapLabels, type LabelledArea } from '../mapLabels';
 
@@ -77,5 +77,17 @@ describe('mapLabels', () => {
       [],
     );
     expect(mapLabels([], areas, view(deep), SIZE, null).areas.map((a) => a.id)).toEqual(['1']);
+  });
+
+  it("names hunters first, and a stand's name gives way to a hunter beside it", () => {
+    // Dale just below the stand: alone the stand is named; with Dale there, only Dale is.
+    const dale = hunterFixture(1, { position: { lat: CENTRE.lat - 0.00003, lon: CENTRE.lon } });
+    expect(mapLabels([stand], [], view(deep), SIZE, null).stands.has(stand.id)).toBe(true);
+    const labels = mapLabels([stand], [], view(deep), SIZE, null, [], [dale], NOW);
+    expect([...labels.hunters]).toEqual([[dale.id, 'right']]);
+    expect(labels.stands.has(stand.id)).toBe(false);
+    // A hunter under the sheet keeps the ring only.
+    const sheet = [{ x: 0, y: 0, width: SIZE.width, height: SIZE.height }];
+    expect(mapLabels([], [], view(deep), SIZE, null, sheet, [dale], NOW).hunters.size).toBe(0);
   });
 });

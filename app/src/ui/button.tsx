@@ -1,4 +1,4 @@
-import { UI_BORDER_WIDTH } from '@huntclub/design';
+import { mapChrome, UI_BORDER_WIDTH } from '@huntclub/design';
 import type { UiControlName } from '@huntclub/design';
 import type { LucideIcon } from 'lucide-react-native';
 import {
@@ -40,6 +40,14 @@ export type ButtonVariant = (typeof BUTTON_VARIANTS)[number];
 export const BUTTON_SIZES = ['sm', 'default', 'lg', 'icon', 'icon-sm'] as const;
 export type ButtonSize = (typeof BUTTON_SIZES)[number];
 
+/**
+ * The app's own two sizes, for the Map tab's sheet only (redesign spec 3; not in the web's kit,
+ * so not in BUTTON_SIZES): `action`, Check In or Check Out, 48 tall, at least 128 wide, 16/600;
+ * `icon-action`, Ask for a Hand, a 48 square with a 22 icon.
+ */
+export const APP_BUTTON_SIZES = ['action', 'icon-action'] as const;
+export type AppButtonSize = (typeof APP_BUTTON_SIZES)[number];
+
 /** Each size's drawn height (the web's `h-control-*` / `size-control-icon*`). */
 export const BUTTON_SIZE_CONTROL: Record<ButtonSize, UiControlName> = {
   sm: 'controlSm',
@@ -65,7 +73,24 @@ const GAP: Record<ButtonSize, number> = {
   'icon-sm': 0,
 };
 
-const isIconSize = (size: ButtonSize) => size === 'icon' || size === 'icon-sm';
+const isIconSize = (size: ButtonSize | AppButtonSize) =>
+  size === 'icon' || size === 'icon-sm' || size === 'icon-action';
+
+/** Drawn height, side padding and icon-to-label gap of any size, the app's own two included. */
+function sizeBox(size: ButtonSize | AppButtonSize, ui: UiTheme) {
+  if (size === 'action' || size === 'icon-action') {
+    return {
+      height: mapChrome.sheet.actionRow,
+      padding: size === 'action' ? mapChrome.sheet.checkIn.padding : 0,
+      gap: size === 'action' ? space[2] : 0,
+    };
+  }
+  return {
+    height: ui.control[BUTTON_SIZE_CONTROL[size]],
+    padding: BUTTON_PADDING[size],
+    gap: GAP[size],
+  };
+}
 
 /** Words and icon colour per variant, and when disabled (shadcn variable names). */
 const INK: Record<ButtonVariant | 'disabled', string> = {
@@ -83,7 +108,7 @@ export type ButtonProps = {
   /** A second line under the label (13 px), spoken after it. */
   detail?: string;
   variant?: ButtonVariant;
-  size?: ButtonSize;
+  size?: ButtonSize | AppButtonSize;
   /** Leading Lucide icon (20 px). With size `icon` or `icon-sm` it is all that is drawn. */
   icon?: LucideIcon;
   /** The icon's colour when it is not the label's (shadcn variable name), e.g. Ask for a Hand's `warning`. */
@@ -123,7 +148,8 @@ export function Button({
   const ui = useUiTheme();
   const iconOnly = isIconSize(size);
   const link = variant === 'link';
-  const height = link ? ui.text.label.lineHeight : ui.control[BUTTON_SIZE_CONTROL[size]];
+  const box = sizeBox(size, ui);
+  const height = link ? ui.text.label.lineHeight : box.height;
   const ink = ui.colors[INK[disabled ? 'disabled' : variant]]!;
   const name = spoken ?? label;
   return (
@@ -145,9 +171,10 @@ export function Button({
           ? { width: height, height, minHeight: height }
           : {
               minHeight: height,
-              paddingHorizontal: link ? 0 : BUTTON_PADDING[size],
-              gap: GAP[size],
+              paddingHorizontal: link ? 0 : box.padding,
+              gap: box.gap,
             },
+        size === 'action' && styles.action,
         styles[variant],
         pressed && styles[`${variant}Pressed`],
         disabled && (variant === 'ghost' || link ? styles.disabledQuiet : styles.disabled),
@@ -159,13 +186,22 @@ export function Button({
       ) : icon ? (
         <ControlIcon
           icon={icon}
-          size={ui.control.icon}
+          size={size === 'icon-action' ? mapChrome.sheet.askForHand.icon : ui.control.icon}
           color={iconColor && !disabled ? ui.colors[iconColor]! : ink}
         />
       ) : null}
       {iconOnly ? null : (
         <View style={styles.texts}>
-          <Text style={[styles.label, link && styles.linkLabel, { color: ink }]}>{label}</Text>
+          <Text
+            style={[
+              styles.label,
+              size === 'action' && styles.actionLabel,
+              link && styles.linkLabel,
+              { color: ink },
+            ]}
+          >
+            {label}
+          </Text>
           {detail ? <Text style={[styles.detail, { color: ink }]}>{detail}</Text> : null}
         </View>
       )}
@@ -184,6 +220,8 @@ const useStyles = makeUiStyles((ui) => ({
   },
   texts: { alignItems: 'center', flexShrink: 1 },
   label: { ...uiText('label'), textAlign: 'center' },
+  action: { minWidth: mapChrome.sheet.checkIn.minWidth },
+  actionLabel: uiText('title'),
   detail: { ...uiText('small'), textAlign: 'center' },
   linkLabel: {
     textDecorationLine: 'underline',

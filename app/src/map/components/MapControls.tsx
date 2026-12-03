@@ -1,9 +1,12 @@
-import { mapChrome } from '@huntclub/design';
+import { mapChrome, UI_BORDER_WIDTH } from '@huntclub/design';
+import { Layers, LocateFixed, type LucideIcon } from 'lucide-react-native';
 import type { ReactNode } from 'react';
 import { Pressable, View } from 'react-native';
 
-import { makeStyles, radii } from '../../theme';
-import { LayersIcon, LocateIcon, NorthIcon } from '../../components/icons';
+import { NorthIcon } from '../../components/icons';
+import { makeUiStyles, useUiTheme } from '../../theme';
+import { hitSlop } from '../../ui';
+import { ControlIcon } from '../../ui/icon';
 
 /** Each control's spoken name. */
 export const CONTROL_LABELS = {
@@ -21,6 +24,12 @@ export const isRotated = (bearing: number) => {
   return Math.min(off, 360 - off) >= ROTATED_DEG;
 };
 
+/** The group's cells on touch: 40 wide, 48 tall (`mapChrome.iconGroup`). */
+export const GROUP_CELL = {
+  width: mapChrome.iconGroup.width.touch,
+  height: mapChrome.iconGroup.cell.touch,
+} as const;
+
 type Props = {
   onLayers: () => void;
   onCenterOnMe: () => void;
@@ -30,65 +39,76 @@ type Props = {
 };
 
 /**
- * The right-edge icon stack (docs/DESIGN.md "Map chrome" 3): 48 px icon buttons 8 px apart,
- * Layers and Find me, each with a spoken name. No zoom buttons (pinch zooms); a compass,
- * its needle on north, shows only while the map is turned, and a tap turns it north up.
+ * The right-edge icon group (redesign spec 6.8, MapIconGroup): one HUD surface, radius lg, its
+ * cells 40 wide and 48 tall divided by 1 px hairlines: Layers and Find me, each with a spoken
+ * name. No zoom buttons (pinch and double-tap zoom); a compass, its needle on north, joins the
+ * group only while the map is turned, and a tap turns it north up.
  */
 export function MapControls({ onLayers, onCenterOnMe, bearing, onNorthUp }: Props) {
   const styles = useStyles();
   return (
-    <View style={styles.stack} pointerEvents="box-none">
-      <ControlButton label={CONTROL_LABELS.layers} onPress={onLayers} icon={<LayersIcon />} />
-      <ControlButton label={CONTROL_LABELS.findMe} onPress={onCenterOnMe} icon={<LocateIcon />} />
+    <View style={styles.group}>
+      <Cell label={CONTROL_LABELS.layers} onPress={onLayers} icon={Layers} />
+      <Cell label={CONTROL_LABELS.findMe} onPress={onCenterOnMe} icon={LocateFixed} divided />
       {isRotated(bearing) ? (
-        <ControlButton
-          label={CONTROL_LABELS.northUp}
-          onPress={onNorthUp}
-          icon={
-            <View style={{ transform: [{ rotate: `${-bearing}deg` }] }}>
-              <NorthIcon />
-            </View>
-          }
-        />
+        <Cell label={CONTROL_LABELS.northUp} onPress={onNorthUp} divided>
+          <View style={{ transform: [{ rotate: `${-bearing}deg` }] }}>
+            <NorthIcon />
+          </View>
+        </Cell>
       ) : null}
     </View>
   );
 }
 
-function ControlButton({
+function Cell({
   label,
   onPress,
   icon,
+  divided,
+  children,
 }: {
   label: string;
   onPress: () => void;
-  icon: ReactNode;
+  icon?: LucideIcon;
+  /** A hairline above it, between it and the cell before. */
+  divided?: boolean;
+  children?: ReactNode;
 }) {
   const styles = useStyles();
+  const ui = useUiTheme();
   return (
     <Pressable
       accessibilityRole="button"
       accessibilityLabel={label}
       onPress={onPress}
-      style={({ pressed }) => [styles.button, pressed && styles.pressed]}
+      hitSlop={hitSlop(GROUP_CELL.height, GROUP_CELL.width)}
+      style={({ pressed }) => [styles.cell, divided && styles.divided, pressed && styles.pressed]}
     >
-      {icon}
+      {icon ? (
+        <ControlIcon icon={icon} size={ui.control.icon} color={ui.colors.foreground!} />
+      ) : (
+        children
+      )}
     </Pressable>
   );
 }
 
-const useStyles = makeStyles((theme) => ({
-  stack: { gap: mapChrome.stack.gap },
-  // Squared icon buttons, each its own small plate on the imagery.
-  button: {
-    width: mapChrome.stack.button,
-    height: mapChrome.stack.button,
+const useStyles = makeUiStyles((ui) => ({
+  group: {
+    width: GROUP_CELL.width,
+    borderRadius: ui.radius.lg,
+    borderWidth: UI_BORDER_WIDTH,
+    borderColor: ui.colors['hud-border'],
+    backgroundColor: ui.colors.hud,
+    boxShadow: ui.effects['ui-shadow-lg'],
+    overflow: 'hidden',
+  },
+  cell: {
+    height: GROUP_CELL.height,
     alignItems: 'center',
     justifyContent: 'center',
-    borderRadius: radii.control,
-    borderWidth: 1,
-    borderColor: theme.colors.borderSubtle,
-    backgroundColor: theme.colors.plate,
   },
-  pressed: { backgroundColor: theme.colors.raised },
+  divided: { borderTopWidth: UI_BORDER_WIDTH, borderColor: ui.colors.border },
+  pressed: { backgroundColor: ui.colors.accent },
 }));

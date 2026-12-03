@@ -1,5 +1,5 @@
-import { placeMapLabels, plateClear, type Rect } from '@huntclub/design';
-import { polygonRings, ringsLabelPoint } from '@huntclub/shared';
+import { placeMapLabels, type Rect } from '@huntclub/design';
+import { describeFreshness, polygonRings, ringsLabelPoint } from '@huntclub/shared';
 
 import type { PlanArea } from '../club/store';
 import { screenPoint, type CameraView } from './geo';
@@ -24,8 +24,11 @@ export type MapLabels = {
   areas: readonly AreaLabel[];
   /** Stands close together (`standGroups`): a tap on one asks which (StandPickerSheet). */
   groups: ReadonlyMap<string, readonly string[]>;
-  /** The hunters whose plate shows: their marker is clear of the sheet. */
-  hunterPlates: ReadonlySet<string>;
+  /**
+   * The hunters whose label shows, and on which side (`placeHunterLabels`): their marker is clear
+   * of the sheet and their name clear of every other marker and name. The rest are rings only.
+   */
+  hunters: ReadonlyMap<string, LabelSide>;
 };
 
 type MapSize = { width: number; height: number };
@@ -40,8 +43,9 @@ export type LabelledArea = Pick<PlanArea, 'id' | 'name' | 'boundary'>;
  * picks; then areas by `placeAreaLabels`, each moving off or hiding from any stand or stand name
  * it would cover, so a tap there lands on the stand. With them, the stands whose 48 px targets
  * overlap at this view, which share a picker (`standGroups`). With `covered` (what the sheet and
- * its footer line take of the map, `sheetCovers`), every name and hunter's plate gives way to the
- * sheet: none sits under it.
+ * its footer line take of the map, `sheetCovers`), every name gives way to the sheet: none sits
+ * under it. With `hunters` (heard as of `now`), their names go first and every stand's and
+ * area's name gives way to them: no two names are drawn over each other.
  */
 export function mapLabels(
   stands: readonly OpenStandOnMap[],
@@ -50,7 +54,8 @@ export function mapLabels(
   size: MapSize,
   selected: string | null,
   covered: readonly Rect[] = [],
-  hunters: readonly Pick<HunterOnMap, 'id' | 'position'>[] = [],
+  hunters: readonly Pick<HunterOnMap, 'id' | 'position' | 'displayName' | 'heardAt'>[] = [],
+  now = 0,
 ): MapLabels {
   const at = (p: { lat: number; lon: number }) => screenPoint(p, view, size);
   const areaPoints = areas.flatMap((area) => {
@@ -66,6 +71,12 @@ export function mapLabels(
     view.zoom,
     selected,
     covered,
+    hunters.map((h) => ({
+      id: h.id,
+      name: h.displayName,
+      detail: describeFreshness(h.heardAt, now).short,
+      ...at(h.position),
+    })),
   );
   const sides = new Map<string, LabelSide>(
     [...placed.stands].map(([id, layout]) => [id, layout.side]),
@@ -76,11 +87,5 @@ export function mapLabels(
       ? [{ id, text: label.text, position, dy: label.rect.y + label.rect.height / 2 - y }]
       : [];
   });
-  const hunterPlates = new Set(
-    hunters.flatMap((hunter) => {
-      const { x, y } = at(hunter.position);
-      return plateClear(x, y, covered) ? [hunter.id] : [];
-    }),
-  );
-  return { stands: sides, areas: areaLabels, groups: placed.groups, hunterPlates };
+  return { stands: sides, areas: areaLabels, groups: placed.groups, hunters: placed.hunters };
 }

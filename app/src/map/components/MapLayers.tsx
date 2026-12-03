@@ -7,10 +7,10 @@ import { ALL_LAYERS_ON, type MapLayerVisibility } from '../layers';
 import type { LabelSide } from '../mapLabels';
 import type { MapData } from '../types';
 import { HunterMarker } from './HunterMarker';
-import { MARKER_ANCHOR, markerAnchor } from './MarkerPlate';
+import { MARKER_ANCHOR, markerAnchor } from './MarkerHitArea';
 import { OpenStandMarker } from './OpenStandMarker';
 
-/** A stand whose name shows on the left is anchored by its right end. */
+/** A stand or hunter whose name shows on the left is anchored by its right end. */
 const LEFT_LABEL_ANCHOR = markerAnchor(sizes.minTapTarget, 'left');
 
 /** MapLibre's own logo, attribution, compass and scale bar are off; the app draws its own. */
@@ -27,20 +27,23 @@ type Props = {
   now: number;
   /** Which layers the hunter has switched on (Map layers sheet). */
   layers?: MapLayerVisibility;
-  /** Rings only, no plates or stands: the chat's strip of map. */
+  /** Rings only, no labels or stands: the chat’s strip of map. */
   compact?: boolean;
   /**
    * The Map tab: the stands that show their name and on which side (`mapLabels`); the rest are
-   * icons. Unset elsewhere, where every stand has its full plate.
+   * icons. Unset elsewhere, where every stand has its name and status.
    */
   standLabels?: ReadonlyMap<string, LabelSide>;
   /** A tap on a stand (the Map tab shows its name). */
   onStandPress?: (id: string) => void;
+  /** The stand the hunter tapped: its 2 px primary ring. */
+  selectedStand?: string | null;
   /**
-   * The Map tab: the hunters whose plate shows (`mapLabels`: their marker is in the open map);
-   * the rest are rings only. Unset elsewhere, where every hunter has a plate (unless `compact`).
+   * The hunters whose label shows and on which side (`mapLabels`: placed with the stands' and
+   * areas' names so none overlap); the rest are rings only. Unset: every hunter has a label on
+   * the right (unless `compact`).
    */
-  hunterPlates?: ReadonlySet<string>;
+  hunterLabels?: ReadonlyMap<string, LabelSide>;
 };
 
 /**
@@ -55,7 +58,8 @@ export function MapLayers({
   compact,
   standLabels,
   onStandPress,
-  hunterPlates,
+  selectedStand = null,
+  hunterLabels,
 }: Props) {
   return (
     <>
@@ -72,6 +76,7 @@ export function MapLayers({
                 <OpenStandMarker
                   stand={stand}
                   label={label}
+                  selected={stand.id === selectedStand}
                   {...(onStandPress ? { onPress: () => onStandPress(stand.id) } : {})}
                 />
               </Marker>
@@ -79,20 +84,24 @@ export function MapLayers({
           })
         : null}
       {layers.hunters
-        ? data.hunters.map((hunter) => (
-            <Marker
-              key={hunter.id}
-              id={`hunter-${hunter.id}`}
-              lngLat={[hunter.position.lon, hunter.position.lat]}
-              {...MARKER_ANCHOR}
-            >
-              <HunterMarker
-                hunter={hunter}
-                now={now}
-                compact={compact || (hunterPlates ? !hunterPlates.has(hunter.id) : false)}
-              />
-            </Marker>
-          ))
+        ? data.hunters.map((hunter) => {
+            const side = hunterLabels ? hunterLabels.get(hunter.id) : 'right';
+            return (
+              <Marker
+                key={hunter.id}
+                id={`hunter-${hunter.id}`}
+                lngLat={[hunter.position.lon, hunter.position.lat]}
+                {...(side === 'left' ? LEFT_LABEL_ANCHOR : MARKER_ANCHOR)}
+              >
+                <HunterMarker
+                  hunter={hunter}
+                  now={now}
+                  compact={compact || !side}
+                  labelSide={side ?? 'right'}
+                />
+              </Marker>
+            );
+          })
         : null}
       {alerts.map((alert) => (
         <HelpMarker key={alert.key} alert={alert} now={now} />

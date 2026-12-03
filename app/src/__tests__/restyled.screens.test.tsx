@@ -17,7 +17,7 @@ import {
 } from '@huntclub/shared';
 import { fireEvent, render, screen } from '@testing-library/react-native';
 import { getPermissionsAsync, requestPermissionsAsync } from 'expo-notifications';
-import type { ReactElement } from 'react';
+import type { ComponentProps, ReactElement } from 'react';
 import type { TestInstance } from 'test-renderer';
 
 import { LegalScreen } from '../about/LegalScreen';
@@ -32,7 +32,13 @@ import { ClubEntitlementContext } from '../club/entitlement';
 import { JoinClubScreen } from '../club/JoinClubScreen';
 import { SignInScreen } from '../club/SignInScreen';
 import { DownloadAreaSheet } from '../map/components/DownloadAreaSheet';
-import { FIT_PROPERTY, LayersSheet, SAVED_ON_THIS_PHONE } from '../map/components/LayersSheet';
+import {
+  BACK_TO_LAYERS,
+  FIT_PROPERTY,
+  LayersSheet,
+  SAVED_ON_THIS_PHONE,
+} from '../map/components/LayersSheet';
+import { ASK_FOR_A_HAND } from '../safety/wording';
 import { MapBottomSheet } from '../map/components/MapBottomSheet';
 import { CONTROL_LABELS, MapControls } from '../map/components/MapControls';
 import { HunterMarker } from '../map/components/HunterMarker';
@@ -132,9 +138,33 @@ type Case = {
   /** Needs a radio (RadioProvider with the fake radio). */
   radio?: boolean;
   /** Spoken labels that must still be there: buttons, switches, then fields. */
-  buttons?: readonly string[];
+  buttons?: readonly (string | RegExp)[];
   switches?: readonly string[];
   fields?: readonly string[];
+};
+
+/** The Layers sheet with three saved areas (one done, one coming down, one failed). */
+const layersProps = (): ComponentProps<typeof LayersSheet> => ({
+  visible: true,
+  basemap: 'topo',
+  layers: { stands: true, areas: true, hunters: false, scent: true },
+  onLayerChange: jest.fn(),
+  onFitProperty: jest.fn(),
+  packs: [pack('a', 'complete'), pack('b', 'downloading'), pack('c', 'failed')],
+  progress: { b: 40 },
+  onSelect: jest.fn(),
+  onDownload: jest.fn(),
+  onDelete: jest.fn(),
+  onClose: jest.fn(),
+});
+
+/** The Layers sheet's row that opens its saved areas (its name starts the spoken label). */
+const SAVED_ROW = new RegExp(`^${SAVED_ON_THIS_PHONE}`);
+
+/** Opens the saved areas from the Layers sheet. */
+const openSaved = async () => {
+  await fireEvent.press(screen.getByRole('button', { name: SAVED_ROW }));
+  await screen.findByRole('button', { name: BACK_TO_LAYERS });
 };
 
 const CASES: Record<string, Case> = {
@@ -171,7 +201,7 @@ const CASES: Record<string, Case> = {
     ),
     ready: 'Check Out',
     buttons: [
-      'Ask for a Hand. Pings your party',
+      ASK_FOR_A_HAND,
       'Check Out',
       'Change spot',
       'Log a harvest. Private',
@@ -187,7 +217,7 @@ const CASES: Record<string, Case> = {
       />
     ),
     ready: 'Check In',
-    buttons: ['Check In', 'Ask for a Hand. Pings club members'],
+    buttons: ['Check In', ASK_FOR_A_HAND],
   },
   'map pill, mesh heard, card open with the full readout': {
     ui: () => (
@@ -369,49 +399,33 @@ const CASES: Record<string, Case> = {
     ready: 'Clubhouse board',
   },
   'map layers, with downloaded areas': {
-    ui: () => (
-      <LayersSheet
-        visible
-        basemap="topo"
-        layers={{ stands: true, areas: true, hunters: false, scent: true }}
-        onLayerChange={jest.fn()}
-        onFitProperty={jest.fn()}
-        packs={[pack('a', 'complete'), pack('b', 'downloading'), pack('c', 'failed')]}
-        progress={{ b: 40 }}
-        onSelect={jest.fn()}
-        onDownload={jest.fn()}
-        onDelete={jest.fn()}
-        onClose={jest.fn()}
-      />
-    ),
+    ui: () => <LayersSheet {...layersProps()} />,
     ready: SAVED_ON_THIS_PHONE,
-    buttons: [
-      'Aerial',
-      'Topo',
-      'Hybrid',
-      FIT_PROPERTY,
-      'Download the map for this area',
-      'Delete',
-      'Close',
-    ],
+    buttons: ['Aerial', 'Topo', 'Hybrid', FIT_PROPERTY, SAVED_ROW, 'Close'],
     switches: Object.values(MAP_LAYER_LABELS),
+  },
+  'map layers, saved on this phone': {
+    ui: () => <LayersSheet {...layersProps()} />,
+    ready: SAVED_ON_THIS_PHONE,
+    then: () => openSaved(),
+    buttons: [BACK_TO_LAYERS, 'Download the map for this area', 'Delete', 'Close'],
   },
   'map layers, none downloaded': {
     ui: () => (
       <LayersSheet
-        visible
+        {...layersProps()}
         basemap="hybrid"
         layers={ALL_LAYERS_ON}
-        onLayerChange={jest.fn()}
+        onFitProperty={undefined}
         packs={[]}
         progress={{}}
-        onSelect={jest.fn()}
-        onDownload={jest.fn()}
-        onDelete={jest.fn()}
-        onClose={jest.fn()}
       />
     ),
-    ready: 'No areas saved yet',
+    ready: SAVED_ON_THIS_PHONE,
+    then: async () => {
+      await openSaved();
+      await screen.findByText('No areas saved yet');
+    },
   },
   'download this area': {
     ui: () => (
