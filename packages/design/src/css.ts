@@ -97,7 +97,6 @@ export function mapChromeVariables(): Record<string, string> {
     '--map-chrome-label-halo': px(labels.text.halo),
     '--map-chrome-label-color': themeVar(labels.text.color),
     '--map-chrome-label-halo-color': themeVar(labels.text.haloColor),
-    '--map-chrome-area-label-spacing': `${labels.area.letterSpacing}em`,
   };
 }
 

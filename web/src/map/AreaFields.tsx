@@ -2,8 +2,10 @@
 // name, checked by the shared area name rule (checkAreaName, areaDraft.ts in @huntclub/shared,
 // as the app's editor does), and for a saved area, Delete area.
 import { AREA_NAME_LABEL, PLACE_NAME_MAX } from '@huntclub/shared';
-import { Field, Input } from '../components/ui';
+import { Input } from '@huntclub/ui/components/input';
+import { drawError } from './classes';
 import { DeleteConfirm } from './DeleteConfirm';
+import { LabelledField } from './LabelledField';
 
 export function AreaFields(props: {
   name: string;
@@ -16,13 +18,16 @@ export function AreaFields(props: {
 }) {
   return (
     <>
-      <Field label={AREA_NAME_LABEL}>
-        <Input
-          maxLength={PLACE_NAME_MAX}
-          value={props.name}
-          onChange={(e) => props.onName(e.target.value)}
-        />
-      </Field>
+      <LabelledField label={AREA_NAME_LABEL}>
+        {(a11y) => (
+          <Input
+            {...a11y}
+            maxLength={PLACE_NAME_MAX}
+            value={props.name}
+            onChange={(e) => props.onName(e.target.value)}
+          />
+        )}
+      </LabelledField>
       {props.onDelete ? (
         <DeleteConfirm
           noun="area"
@@ -32,7 +37,7 @@ export function AreaFields(props: {
         />
       ) : null}
       {props.error ? (
-        <p className="draw__error" role="alert">
+        <p className={drawError} role="alert">
           {props.error}
         </p>
       ) : null}

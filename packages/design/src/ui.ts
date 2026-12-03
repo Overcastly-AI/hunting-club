@@ -68,6 +68,7 @@ export const UI_EFFECT_VARIABLES = {
   shadowXs: 'ui-shadow-xs',
   shadowMd: 'ui-shadow-md',
   shadowLg: 'ui-shadow-lg',
+  shadowSheet: 'ui-shadow-sheet',
   scrim: 'scrim',
   hud: 'hud',
   hudBorder: 'hud-border',
@@ -362,6 +363,7 @@ function tailwindTheme(): Record<string, string> {
   t['--shadow-xs'] = 'var(--ui-shadow-xs)';
   t['--shadow-md'] = 'var(--ui-shadow-md)';
   t['--shadow-lg'] = 'var(--ui-shadow-lg)';
+  t['--shadow-sheet'] = 'var(--ui-shadow-sheet)';
   for (const name of Object.keys(uiControl) as UiControlName[]) {
     const v = uiControlVariable(name);
     t[v.theme] = `var(${v.raw})`;
@@ -410,6 +412,8 @@ export function uiThemeCss(): string {
     // The block form: the one-line form keeps only a media list's first query.
     customVariant('touch', TOUCH_MEDIA),
     customVariant('docked', SIDEBAR_MEDIA),
+    // A phone on its side: the map's sheet is the side sheet with its short peek.
+    customVariant('short', SHORT_MEDIA),
     // The 48 px touch hit area, centred, invisible, never inflating the box. The control needs
     // `relative` (in its own classes, so tailwind-merge can resolve it against `absolute`).
     `@utility hit {\n  @media ${COARSE_POINTER_MEDIA} {\n${block(

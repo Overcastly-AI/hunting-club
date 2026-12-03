@@ -22,7 +22,7 @@ import { useMediaQuery } from '../components/useMediaQuery';
 import { EmptyState } from '../components/ui';
 import { cx } from '../components/ui/cx';
 import { useClubBasemap } from '../map/basemap';
-import { ClubMap, restPadding } from '../map/ClubMap';
+import { AreaShape as AreaOutline, ClubMap, restPadding } from '../map/ClubMap';
 import { fitPlan, planBounds, ringsPath } from '../map/plan';
 import { HOME_PATH, PAGES } from '../shell/routes';
 import {
@@ -89,7 +89,7 @@ export function StandsAndAreas(props: { api: ClubApi }) {
         />
       ) : (
         // The map's ground holds its place while the lists load.
-        <div className="places__map plan" aria-hidden="true" />
+        <div className="places__map bg-(color:--color-map-ground)" aria-hidden="true" />
       )}
     </div>
   );
@@ -308,7 +308,7 @@ function AreaShape(props: { area: Area }) {
       viewBox={`0 0 ${size} ${size}`}
       aria-hidden="true"
     >
-      <path className="plan__area" d={d} />
+      <AreaOutline d={d} />
     </svg>
   );
 }

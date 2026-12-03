@@ -18,3 +18,7 @@ export const formatDay = (day: string) => formatDate(`${day}T00:00:00.000Z`);
 
 /** "November 15, 2026": the admin's local calendar day of an instant (a harvest's date). */
 export const formatLocalDay = (iso: string) => formatDay(localDay(iso, TIME_ZONE));
+
+/** "Thu, Dec 3": a day as a panel's heading names it (Today on My club). */
+export const formatWeekday = (at: number) =>
+  new Date(at).toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' });

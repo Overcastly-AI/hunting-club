@@ -1,0 +1,62 @@
+// The club map's parts by name (shadcn's `data-slot`): one list for the components that draw
+// them, the tests that find them and the browser checks (scripts/shoot.ts) that measure them.
+// States are data attributes beside the slot (`data-selected`, `data-moving`, `data-detent`).
+
+export const MAP_SLOTS = {
+  /** The map's root box (ClubMap). */
+  map: 'map',
+  /** The picture that takes taps, drags, the wheel and the arrow keys. */
+  ground: 'map-ground',
+  /** A layer over the picture: the stands, the areas' names, an editor's corners. */
+  layer: 'map-layer',
+  grid: 'map-grid',
+  /** A basemap's tiles (`data-live` for live USGS tiles over the club's map pack). */
+  basemap: 'map-basemap',
+  area: 'map-area',
+  areaLabel: 'map-area-label',
+  areaButton: 'map-area-button',
+  propertyLine: 'property-line',
+  propertyCasing: 'property-line-casing',
+  stand: 'stand-marker',
+  standBox: 'stand-box',
+  standHit: 'stand-hit',
+  standLabel: 'stand-label',
+  footer: 'map-footer',
+  credit: 'map-credit',
+  empty: 'map-empty',
+  standPicker: 'stand-picker',
+  /** The right edge's joined icon group, and the Layers popover it opens. */
+  controls: 'map-controls',
+  layers: 'map-layers',
+  locateNote: 'map-locate-note',
+  pill: 'map-pill',
+  pillNext: 'map-pill-next',
+  conditions: 'conditions-card',
+  editPill: 'edit-pill',
+  sheet: 'map-sheet',
+  sheetHandle: 'map-sheet-handle',
+  sheetGrabber: 'map-sheet-grabber',
+  sheetBody: 'map-sheet-body',
+  /** My club: the page and the desktop side panel. */
+  clubView: 'club-view',
+  clubPanel: 'club-panel',
+  placesAdd: 'places-add',
+  needsYouText: 'needs-you-text',
+  /** Editors (PropertyLineEditor, StandEditor). */
+  drawCorner: 'draw-corner',
+  drawDot: 'draw-dot',
+  drawHit: 'draw-hit',
+  drawLine: 'draw-line',
+  drawCross: 'draw-cross',
+  drawBar: 'draw-bar',
+  drawCount: 'draw-count',
+  drawPanel: 'draw-panel',
+  drawFields: 'draw-fields',
+  standDraft: 'stand-draft',
+  standFact: 'stand-fact',
+} as const;
+
+export type MapSlot = keyof typeof MAP_SLOTS;
+
+/** A CSS selector for one part: `slot('stand')` → `[data-slot="stand-marker"]`. */
+export const slot = (name: MapSlot) => `[data-slot="${MAP_SLOTS[name]}"]`;

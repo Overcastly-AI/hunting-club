@@ -7,8 +7,10 @@ import { fireEvent, render, screen } from '@testing-library/react';
 import { ClubMap, DRAW_PADDING } from '../map/ClubMap';
 import { planBounds, VIEW_ZOOM } from '../map/plan';
 import { SAMPLE_PLAN } from '../map/sampleProperty';
-import { mapCss } from '../map/styles';
+import { TooltipProvider } from '@huntclub/ui/components/tooltip';
+import { EditPill } from '../map/MapPill';
 import { MAP_H, MAP_W, translateOf, usePointerEvents } from '../testing/mapPointer';
+import { slot } from '../map/slots';
 
 usePointerEvents();
 
@@ -194,17 +196,17 @@ describe('double tap', () => {
 describe('the map owns every finger on it', () => {
   it('sets touch-action: none on the map container and every layer over it', () => {
     renderMap();
-    const css = mapCss().replace(/\/\*[\s\S]*?\*\//g, '');
-    const rules = [...css.matchAll(/([^{}]+)\{([^{}]*)\}/g)]
-      .filter(([, , body]) => /touch-action:\s*none/.test(body!))
-      .map(([, selector]) => selector!.trim());
-    const owned = (el: Element) => rules.some((selector) => el.matches(selector));
-    const container = ground().closest('.plan')!;
-    expect(owned(container)).toBe(true);
-    const layers = [...container.querySelectorAll('.plan__svg')];
+    // The container's own classes: touch-none on it and on everything inside it ([&_*]).
+    const owned = (el: Element) =>
+      el.classList.contains('touch-none') ||
+      [...ground().closest(slot('map'))!.classList].includes('[&_*]:touch-none');
+    const container = ground().closest(slot('map'))!;
+    expect(container.classList).toContain('touch-none');
+    expect(container.classList).toContain('[&_*]:touch-none');
+    const layers = [...container.querySelectorAll(`${slot('ground')}, ${slot('layer')}`)];
     // The ground and the stands' layer at least, and everything drawn on them.
     expect(layers.length).toBeGreaterThanOrEqual(2);
-    for (const el of [...layers, ...container.querySelectorAll('.plan__svg *')])
+    for (const el of [...layers, ...container.querySelectorAll(`${slot('layer')} *`)])
       expect(owned(el)).toBe(true);
   });
 });
@@ -233,7 +235,9 @@ describe('fitting the property for drawing', () => {
     // Laid out first, then the editor opens (as on the page).
     const { rerender } = render(map(null));
     rerender(map({ key: 'line', bounds: planBounds({ ...SAMPLE_PLAN, areas: [], stands: [] })! }));
-    const d = ground().querySelector('.plan__line')!.getAttribute('d')!;
+    const d = ground()
+      .querySelector(`${slot('propertyLine')} path`)!
+      .getAttribute('d')!;
     const points = [...d.matchAll(/[ML]([-\d.]+) ([-\d.]+)/g)].map((m) => [
       Number(m[1]),
       Number(m[2]),
@@ -257,8 +261,14 @@ describe('fitting the property for drawing', () => {
 describe('the edit pill on a phone', () => {
   it('may run the map\'s width while editing (the stack hides), so "Drawing property line" is whole', () => {
     // Less only a side sheet that reaches it (--map-pill-shift, 0 otherwise).
-    expect(mapCss()).toMatch(
-      /\.map-pill--edit \{[^}]*max-width: calc\(100% - 2 \* var\(--map-chrome-inset\) - var\(--map-pill-shift, 0px\)\); \}/,
+    render(
+      <TooltipProvider>
+        <EditPill label="Drawing property line" onDone={() => {}} onCancel={() => {}} />
+      </TooltipProvider>,
+    );
+    const pill = screen.getByRole('group', { name: 'Drawing property line' });
+    expect(pill.classList).toContain(
+      'max-w-[calc(100%-2*var(--map-chrome-inset)-var(--map-pill-shift,0px))]',
     );
   });
 });

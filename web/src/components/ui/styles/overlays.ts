@@ -2,7 +2,6 @@
 // map-first look (docs/DESIGN.md). Things that float over the page are plates with the floating shadow; a
 // tooltip is inverted (plate on ink); tabs are words with the orange bar under the chosen one.
 import { SAFE_AREA } from '@huntclub/design';
-import { SHELL } from '../sizes';
 import {
   color,
   focusRing,
@@ -11,7 +10,6 @@ import {
   PHONE,
   SHELL_BARS,
   TAB_BAR_HEIGHT,
-  TABLET_UP,
   TAP,
   text,
   transition,
@@ -37,14 +35,6 @@ html.ui-scroll-lock { overflow: hidden; }
 .ui-dialog__footer { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: ${gap(2)};
   padding: ${gap(3)} ${gap(5)} ${gap(4)}; border-top: ${HAIR}; }
 @keyframes ui-fade-in { from { opacity: 0; } }
-@keyframes ui-slide-in-end { from { opacity: 0; translate: ${gap(6)} 0; } }
-/* Side panel (tablet up): full height down the right edge, as wide as My club's side panel, with
-   the sheet's 16 px corners on its map side. On phones it is the same bottom sheet as any dialog. */
-${TABLET_UP} {
-  .ui-dialog--side { margin: 0 0 0 auto; width: min(${SHELL.sidePanelWidth}px, 100vw); height: 100dvh;
-    max-height: 100dvh; border-width: 0 0 0 1px; border-radius: var(--radius-xl) 0 0 var(--radius-xl); }
-  .ui-dialog--side[open] { animation: ui-slide-in-end var(--motion-base) var(--motion-easing); }
-}
 /* Phones: a sheet rising from the bottom (16 px top corners), the main action on top, full width,
    as tall as its contents up to the sheet's full detent (mapChrome); the body scrolls past that. */
 ${PHONE} {
@@ -86,22 +76,6 @@ const tooltip = `
 .ui-tooltip__arrow { fill: ${color('text')}; }
 `;
 
-const popoverCss = `
-.ui-popover { position: relative; }
-.ui-popover__trigger { font: inherit; color: inherit; min-height: ${TAP}; margin: 0; border: 0; border-radius: var(--radius-md);
-  background: transparent; cursor: pointer; ${transition('background-color')} }
-.ui-popover__trigger:hover, .ui-popover__trigger[aria-expanded='true'] { background: ${color('raised')}; }
-.ui-popover__panel { ${popover} position: absolute; z-index: 90; width: max-content; min-width: 240px;
-  max-width: min(340px, calc(100vw - 2 * ${gap(4)})); padding: ${gap(2)}; border-radius: var(--radius-md);
-  animation: ui-fade-in var(--motion-base) var(--motion-easing); }
-.ui-popover__panel[hidden] { display: none; }
-.ui-popover__panel--bottom-start { top: calc(100% + ${gap(2)}); left: 0; }
-.ui-popover__panel--bottom-end { top: calc(100% + ${gap(2)}); right: 0; }
-.ui-popover__panel--top-start { bottom: calc(100% + ${gap(2)}); left: 0; }
-.ui-popover__panel--right-end { bottom: 0; left: calc(100% + ${gap(2)}); }
-.ui-popover__panel--left-start { top: 0; right: calc(100% + ${gap(2)}); }
-`;
-
 const tabs = `
 .ui-tabs__list { display: flex; gap: ${gap(1)}; border-bottom: ${HAIR}; overflow-x: auto; margin-bottom: ${gap(5)}; }
 .ui-tabs__tab { ${text('label')}; position: relative; flex: none; min-height: ${TAP}; padding: 0 ${gap(3)}; border: 0;
@@ -120,6 +94,5 @@ export const overlaysCss = () =>
     dialog,
     toast,
     tooltip,
-    popoverCss,
     tabs,
   ].join('\n');

@@ -24,6 +24,7 @@ import {
   translateOf,
   usePointerEvents,
 } from '../testing/mapPointer';
+import { slot } from '../map/slots';
 
 usePointerEvents();
 
@@ -51,7 +52,7 @@ const nameField = (label: string) => screen.getByRole('textbox', { name: label }
 describe('stands on My club (admins)', () => {
   it('places a new stand with a tap, names it, sets its type and saves it through the club API', async () => {
     const { spy } = await myClub();
-    addToMap('stand');
+    await addToMap('stand');
     // Not placed yet: Save says where to put it, and nothing is sent.
     fireEvent.change(nameField('Stand name'), { target: { value: 'Fence Row' } });
     fireEvent.click(screen.getByRole('button', { name: 'Done' }));
@@ -85,14 +86,14 @@ describe('stands on My club (admins)', () => {
       await held;
       return client.createStand(...args);
     });
-    addToMap('stand');
+    await addToMap('stand');
     fireEvent.change(nameField('Stand name'), { target: { value: 'Fence Row' } });
     tap(400, 300);
     fireEvent.click(screen.getByRole('button', { name: 'Done' }));
     const saving = await screen.findByRole('button', { name: SAVING });
     expect(saving.getAttribute('aria-busy')).toBe('true');
     expect(saving.getAttribute('aria-disabled')).toBe('true');
-    expect(saving.querySelector('.ui-spinner')).toBeTruthy();
+    expect(saving.querySelector('[data-slot="spinner"]')).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Cancel' }).hasAttribute('disabled')).toBe(true);
     // A second click while it saves sends nothing more.
     fireEvent.click(saving);
@@ -104,7 +105,7 @@ describe('stands on My club (admins)', () => {
 
   it('places a stand from the keyboard, refuses a blank name with the shared rule, and cancels', async () => {
     const { spy } = await myClub();
-    addToMap('stand');
+    await addToMap('stand');
     // The cross is in the middle of the open map: under the pill, above the sheet or footer.
     const cross = crossAt();
     expect(cross[0]).toBe(MAP_W / 2);
@@ -141,7 +142,7 @@ describe('stands on My club (admins)', () => {
     // The stand being edited is drawn by the editor alone, not also as part of the plan
     // (one level closer, past the zoom where stands show their names).
     fireEvent.keyDown(ground(), { key: '+' });
-    const names = [...ground().querySelectorAll('.plan__stand-label')].map((t) => t.textContent);
+    const names = [...ground().querySelectorAll(slot('standLabel'))].map((t) => t.textContent);
     expect(names).not.toContain('Big Oak Ladder');
     expect(names).toContain('Creek Stand');
     fireEvent.change(nameField('Stand name'), { target: { value: 'Big Oak' } });
@@ -185,7 +186,7 @@ describe('stands on My club (admins)', () => {
 describe('areas on My club (admins)', () => {
   it('draws a new area with the polygon tool, names it and saves it through the club API', async () => {
     const { spy } = await myClub();
-    addToMap('area');
+    await addToMap('area');
     tap(300, 300);
     tap(500, 300);
     tap(500, 450);
@@ -204,7 +205,7 @@ describe('areas on My club (admins)', () => {
 
   it('refuses an area that crosses itself, with the shared words, and sends nothing', async () => {
     const { spy } = await myClub();
-    addToMap('area');
+    await addToMap('area');
     fireEvent.change(nameField('Area name'), { target: { value: 'Bow Tie' } });
     tap(300, 300);
     tap(500, 450);

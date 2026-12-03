@@ -17,7 +17,7 @@ import { Card } from '@huntclub/ui/components/card';
 import { Field, FieldDescription, FieldLabel } from '@huntclub/ui/components/field';
 import { Input } from '@huntclub/ui/components/input';
 import { Separator } from '@huntclub/ui/components/separator';
-import { focusRing } from '@huntclub/ui/lib/styles';
+import { focusRing, hudSurface } from '@huntclub/ui/lib/styles';
 import { cn } from '@huntclub/ui/lib/utils';
 import { CircleAlert, Map as MapIcon } from 'lucide-react';
 import { useId, useState, type ClipboardEvent, type FormEvent, type ReactNode } from 'react';
@@ -293,7 +293,8 @@ export function SignIn(props: {
       {/* The map's scale and credit line rides above the chip (16 from the edge, 28 tall: 44). */}
       <div className="relative m-2 hidden min-w-0 flex-1 overflow-hidden rounded-xl border border-border bg-background [--map-footer-lift:calc(var(--spacing)*11)] lg:block">
         <ClubMap
-          className="map-backdrop absolute inset-0"
+          className="absolute inset-0"
+          backdrop
           {...SAMPLE_PLAN}
           compact
           basemap={basemap}
@@ -302,7 +303,10 @@ export function SignIn(props: {
         />
         <p
           aria-hidden="true"
-          className="absolute bottom-4 left-4 m-0 flex h-7 items-center gap-1.5 rounded-full border border-hud-border bg-hud px-2.5 text-badge shadow-lg backdrop-blur-md [&_svg]:size-3.5"
+          className={cn(
+            'absolute bottom-4 left-4 m-0 flex h-7 items-center gap-1.5 rounded-full px-2.5 text-badge [&_svg]:size-3.5',
+            hudSurface,
+          )}
         >
           <MapIcon aria-hidden />
           {SAMPLE_CAPTION}

@@ -13,7 +13,8 @@ const ACTION_ROW = 56;
 /**
  * The sheet's peek on each surface, px: `tall` on most windows, `short` on a short one (a phone
  * on its side: `SHORT_WINDOW`, the web's `SHORT_MEDIA`), where the tall peek alone would take
- * about a quarter of the map. The web's is the grabber and one summary line (on a short window,
+ * about a quarter of the map. The web's is the grabber (6 from the top) over one 46 px status
+ * row (redesign spec 6.5: 56 in all; on a short window,
  * just the 48 px grabber zone with that line in it). The app's is the 48 px grabber zone (grabber
  * and status line) over a 56 px action row (Check In or Check Out, and the 56 by 56 Ask for a
  * Hand), on a short window too: there the peek is the 360 px side sheet (`sheet.side`), already
@@ -21,7 +22,7 @@ const ACTION_ROW = 56;
  * (Check In's word wrapped letter by letter). Every target stays 48 px or more.
  */
 const SHEET_PEEK = {
-  web: { tall: 64, short: HANDLE_ZONE },
+  web: { tall: 56, short: HANDLE_ZONE },
   app: { tall: HANDLE_ZONE + ACTION_ROW, short: HANDLE_ZONE + ACTION_ROW },
 } as const;
 export type ChromeSurface = keyof typeof SHEET_PEEK;
@@ -109,8 +110,11 @@ export const mapChrome = {
     maxHeight: 32,
     /** Below this map zoom, stands are icons only; the name shows on tap. */
     minZoom: 15,
-    /** The stand marker a label sits beside, px (its tap target stays `sizes.minTapTarget`). */
-    marker: 32,
+    /**
+     * The stand marker a label sits beside, px (redesign spec 3: a 28 px rounded square with a
+     * 16 px icon; its tap target stays `sizes.minTapTarget`).
+     */
+    marker: 28,
     /** Gap between the marker's edge and its label, px. */
     gap: 6,
     /**
@@ -152,6 +156,20 @@ export const mapChrome = {
     crossWidth: 2,
     line: { width: 3, dash: [8, 6] },
   },
+  /**
+   * The club's own lines over the imagery (redesign spec 1.2 `mapLine` over `mapCasing`, both
+   * themes): the property line solid, an area's edge dashed over a faint wash, each on a dark
+   * casing so it reads on the aerial and on Topo's paper (where the casing is drawn whole, not
+   * at its opacity). Widths in px.
+   */
+  lines: {
+    property: { width: 2.5, casing: 5, casingOpacity: 0.55 },
+    area: { width: 1.5, dash: [6, 4], casing: 3, casingOpacity: 0.35, fillOpacity: 0.06 },
+    /** An area lit up from its row beside the map: solid, in `primary`, over a stronger wash. */
+    hotArea: { width: 2, fillOpacity: 0.14 },
+  },
+  /** The footer line's scale bar: at most `maxWidth` px long, its end ticks `tick` px tall. */
+  scale: { maxWidth: 56, tick: 6, stroke: 1.5 },
 } as const;
 
 /** The coverage budget for a map this many px wide. */

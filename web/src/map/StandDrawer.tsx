@@ -1,7 +1,7 @@
-// A stand's details, opened from its marker on the club map: a panel down the right edge from the
-// tablet width up and a bottom sheet on phones (Dialog placement="side"), so the map stays the
+// A stand's details, opened from its marker on the club map: a Sheet down the right edge from the
+// tablet width up and from the bottom on phones (packages/ui Sheet), so the map stays the
 // page. Members read it; an admin gets Edit stand, which closes it and opens the stand editor.
-import { ICON_SIZE } from '@huntclub/design';
+import { COMPACT_MEDIA } from '@huntclub/design';
 import {
   HARVEST_SEX_LABELS,
   memberNames,
@@ -12,13 +12,22 @@ import {
   type Member,
   type Stand,
 } from '@huntclub/shared';
+import { Button } from '@huntclub/ui/components/button';
+import {
+  Sheet,
+  SheetContent,
+  SheetDescription,
+  SheetHeader,
+  SheetTitle,
+} from '@huntclub/ui/components/sheet';
 import { PenLine } from 'lucide-react';
-import { useId } from 'react';
+import { useId, type ReactNode } from 'react';
 import { StandStatus } from '../components/StandStatus';
 import { standIcon } from '../components/standIcons';
-import { Button, ButtonLink, Dialog } from '../components/ui';
+import { useMediaQuery } from '../components/useMediaQuery';
 import { formatLocalDay } from '../format';
 import { pageHref } from '../shell/routes';
+import { MAP_SLOTS } from './slots';
 
 /** What the drawer says when the stand has no shared harvests, or they did not load. */
 export const STAND_HARVESTS_EMPTY = 'No harvests shared at this stand yet.';
@@ -26,9 +35,11 @@ export const STAND_HARVESTS_UNKNOWN =
   'Harvests could not be loaded. Try again when you are online.';
 
 /**
- * The stand's name, type, status, area and notes (names, not coordinates: docs/SPEC.md), and the latest harvests members shared
- * from it. `stand` null: closed. Lists that failed to load are undefined. Esc, the close button
- * and a tap outside close it, and focus goes back to the marker.
+ * The stand's name, type, status, area and notes (names, not coordinates: docs/SPEC.md), and
+ * the latest harvests members shared from it, in a Sheet (redesign spec 6.4): from the right,
+ * 360 wide over the side panel, from the tablet width up; from the bottom on phones. `stand`
+ * null: closed. Lists that failed to load are undefined. Esc, the close button and a tap outside
+ * close it, and focus goes back to the marker.
  */
 export function StandDrawer(props: {
   stand: Stand | null;
@@ -36,20 +47,33 @@ export function StandDrawer(props: {
   areas?: readonly Area[] | undefined;
   harvests?: readonly Harvest[] | undefined;
   members?: readonly Member[] | undefined;
-  /** Admins: Edit stand, which opens the stand editor on the map. */
+  /** Admins: Edit stand, which closes it and opens the stand editor on the map. */
   onEdit?: ((stand: Stand) => void) | undefined;
 }) {
   const { stand } = props;
+  const phone = useMediaQuery(COMPACT_MEDIA);
+  const area = stand ? areaLine(stand, props.areas) : undefined;
   return (
-    <Dialog
+    <Sheet
       open={stand !== null}
-      onClose={props.onClose}
-      placement="side"
-      title={stand?.name}
-      description={stand ? areaLine(stand, props.areas) : undefined}
+      onOpenChange={(open) => {
+        if (!open) props.onClose();
+      }}
     >
-      {stand ? <StandDetails {...props} stand={stand} /> : null}
-    </Dialog>
+      <SheetContent side={phone ? 'bottom' : 'right'}>
+        {stand ? (
+          <>
+            <SheetHeader>
+              <SheetTitle>{stand.name}</SheetTitle>
+              {area ? <SheetDescription>{area}</SheetDescription> : null}
+            </SheetHeader>
+            <div className="grid gap-6 px-4 pb-6">
+              <StandDetails {...props} stand={stand} />
+            </div>
+          </>
+        ) : null}
+      </SheetContent>
+    </Sheet>
   );
 }
 
@@ -59,39 +83,52 @@ function areaLine(stand: Stand, areas?: readonly Area[]) {
   return area ? `In ${area.name}` : undefined;
 }
 
+/** A labelled row of the stand's facts: 48 tall, divided by hairlines. */
+function Fact(props: { label: string; children: ReactNode; className?: string }) {
+  return (
+    <div
+      data-slot={MAP_SLOTS.standFact}
+      className="grid min-h-hit grid-cols-[7rem_minmax(0,1fr)] items-center gap-3 border-b border-border py-2"
+    >
+      <dt className="text-small text-muted-foreground">{props.label}</dt>
+      <dd className={props.className ?? 'm-0 min-w-0 text-body'}>{props.children}</dd>
+    </div>
+  );
+}
+
 function StandDetails(props: Parameters<typeof StandDrawer>[0] & { stand: Stand }) {
   const { stand } = props;
   const Icon = standIcon(stand.type);
   const notes = stand.notes?.trim();
   return (
     <>
-      <dl className="stand-facts">
-        <div className="stand-facts__row">
-          <dt>Type</dt>
-          <dd className="stand-facts__type">
-            <Icon size={ICON_SIZE.md} aria-hidden />
-            {STAND_TYPE_LABELS[stand.type]}
-          </dd>
-        </div>
-        <div className="stand-facts__row">
-          <dt>Check-in</dt>
-          <dd>
-            <StandStatus active={stand.active} />
-          </dd>
-        </div>
+      <dl className="m-0 border-t border-border">
+        <Fact label="Type" className="m-0 flex items-center gap-2 text-body">
+          <Icon aria-hidden className="size-4 text-muted-foreground" />
+          {STAND_TYPE_LABELS[stand.type]}
+        </Fact>
+        <Fact label="Check-in">
+          <StandStatus active={stand.active} />
+        </Fact>
         {notes ? (
-          <div className="stand-facts__row">
-            <dt>Notes</dt>
-            <dd className="stand-facts__notes">{notes}</dd>
-          </div>
+          <Fact
+            label="Notes"
+            className="m-0 min-w-0 text-body whitespace-pre-line [overflow-wrap:anywhere]"
+          >
+            {notes}
+          </Fact>
         ) : null}
       </dl>
       {props.onEdit ? (
-        <div className="stand-edit">
-          <Button size="sm" icon={PenLine} onClick={() => props.onEdit!(stand)}>
-            Edit stand
-          </Button>
-        </div>
+        <Button
+          variant="outline"
+          size="sm"
+          className="justify-self-start"
+          onClick={() => props.onEdit!(stand)}
+        >
+          <PenLine aria-hidden />
+          Edit stand
+        </Button>
       ) : null}
       <RecentHarvests stand={stand} harvests={props.harvests} members={props.members} />
     </>
@@ -106,33 +143,37 @@ function RecentHarvests(props: {
   const id = useId();
   const recent = props.harvests ? recentStandHarvests(props.harvests, props.stand.id) : undefined;
   const name = memberNames(props.members ?? []);
+  const note = 'm-0 text-body text-muted-foreground';
   return (
-    <section className="stand-harvests" aria-labelledby={id}>
-      <h3 id={id} className="stand-harvests__title">
+    <section className="grid justify-items-start gap-3" aria-labelledby={id}>
+      <h3 id={id} className="m-0 text-section-head text-muted-foreground">
         Recent harvests
       </h3>
       {!recent ? (
-        <p className="stand-harvests__empty">{STAND_HARVESTS_UNKNOWN}</p>
+        <p className={note}>{STAND_HARVESTS_UNKNOWN}</p>
       ) : recent.length === 0 ? (
-        <p className="stand-harvests__empty">{STAND_HARVESTS_EMPTY}</p>
+        <p className={note}>{STAND_HARVESTS_EMPTY}</p>
       ) : (
-        <ul className="rows">
+        <ul className="m-0 grid list-none self-stretch p-0">
           {recent.map((h) => (
-            <li key={h.id} className="row-item">
-              <div className="row-item__text">
-                <p className="row-item__title">{h.species.trim()}</p>
-                <p className="row-item__detail">
+            <li
+              key={h.id}
+              className="flex min-h-hit items-center gap-3 border-t border-border py-2"
+            >
+              <div className="min-w-0 flex-1">
+                <p className="m-0 text-body font-medium">{h.species.trim()}</p>
+                <p className="m-0 text-small text-muted-foreground">
                   {formatLocalDay(h.harvestedAt)}, {name(h.userId)}
                 </p>
               </div>
-              <span className="row-item__where">{HARVEST_SEX_LABELS[h.sex]}</span>
+              <span className="text-small text-muted-foreground">{HARVEST_SEX_LABELS[h.sex]}</span>
             </li>
           ))}
         </ul>
       )}
-      <ButtonLink size="sm" href={pageHref('harvests')}>
-        All harvests
-      </ButtonLink>
+      <Button asChild variant="outline" size="sm">
+        <a href={pageHref('harvests')}>All harvests</a>
+      </Button>
     </section>
   );
 }

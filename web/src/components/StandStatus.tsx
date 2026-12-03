@@ -1,14 +1,18 @@
 import { STAND_STATUS_LABELS } from '@huntclub/shared';
-import { Badge } from './ui';
+import { Badge } from '@huntclub/ui/components/badge';
+import { CircleCheck } from 'lucide-react';
 
 /**
- * A stand's check-in status as a badge: "Available" (offered at check-in in the app) or "Closed"
- * (hidden from it; the stand's `active` flag). One drawing for the stands table and the map.
+ * A stand's check-in status as a Badge (redesign spec 5: a tone badge carries an icon and a
+ * word): Open in the success tone, Closed as the quiet outline.
  */
 export function StandStatus(props: { active: boolean }) {
   return props.active ? (
-    <Badge tone="success">{STAND_STATUS_LABELS.open}</Badge>
+    <Badge variant="success">
+      <CircleCheck aria-hidden />
+      {STAND_STATUS_LABELS.open}
+    </Badge>
   ) : (
-    <Badge tone="neutral">{STAND_STATUS_LABELS.closed}</Badge>
+    <Badge variant="outline">{STAND_STATUS_LABELS.closed}</Badge>
   );
 }

@@ -1,17 +1,17 @@
-// The bottom sheet over the map on phones and tablets (docs/DESIGN.md "Map chrome" 4): peek,
-// half and full (mapChrome.sheet), dragged by its 48 px handle zone, settling on the nearest
+// The bottom sheet over the map on phones and tablets (redesign spec 6.5: `card`, radius 12 at
+// the top, the HUD's edge, a 36 x 4 grabber): peek, half and full (mapChrome.sheet), dragged by
+// its 48 px handle zone, settling on the nearest
 // detent or, flicked, on the next one its way (snapDetent). The peek never hides. The handle's
 // button moves it from the keyboard (Enter, or the up and down arrows), and focus moving into
 // a peeking sheet raises it, so nothing focused is out of sight. At full its handle zone is just
 // the grabber and the collapse button (the app bar already names the club; an editor keeps its
 // draw bar there), and it covers the map (the page hides the map's chrome). When it rises the
-// page can say where its body scrolls to (`reveal`): a section's heading, or the top. On a phone on its side (SHORT_MEDIA) it is the side sheet instead: docked bottom
-// left, beside the open map even at full (mapChrome.sheet.side). Where it sits moves the map's
+// page can say where its body scrolls to (`reveal`): a section's heading, or the top. On a
+// phone on its side (SHORT_MEDIA) it is the side sheet instead: docked bottom left, beside the open map even at full (mapChrome.sheet.side). Where it sits moves the map's
 // chrome clear of it (sheetLayout, as variables on its parent, live while dragging): the footer
 // line rides it up (--map-footer-lift) or sits beside it (--map-footer-shift), and the pill moves
 // beside a side sheet that reaches it (--map-pill-shift). Mouse, touch and pen drag it alike.
 import {
-  ICON_SIZE,
   SHEET_DETENTS,
   SHORT_MEDIA,
   SHEET_TOGGLE,
@@ -21,10 +21,12 @@ import {
   type SheetDetent,
   type SheetLayout,
 } from '@huntclub/design';
+import { Button } from '@huntclub/ui/components/button';
+import { cn } from '@huntclub/ui/lib/utils';
 import { ChevronDown, ChevronUp } from 'lucide-react';
 import { useLayoutEffect, useRef, useState, type PointerEvent, type ReactNode } from 'react';
-import { cx } from '../components/ui/cx';
 import { useMediaQuery } from '../components/useMediaQuery';
+import { MAP_SLOTS } from './slots';
 
 /**
  * Where the body scrolls once the sheet has moved: `to` (a section, brought to the top and
@@ -104,6 +106,10 @@ export function MapSheet(props: {
       for (const name of SHIFTS) parent?.style.removeProperty(name);
     };
   }, []);
+  // While dragging, the chrome that rides the sheet follows it with no easing (`data-sheet-dragging`).
+  useLayoutEffect(() => {
+    sheet.current?.parentElement?.toggleAttribute('data-sheet-dragging', dragging);
+  }, [dragging]);
   const onPointerDown = (e: PointerEvent<HTMLDivElement>) => {
     if (e.button !== 0 || (e.target as Element).closest('button, a, input, select, textarea'))
       return;
@@ -141,11 +147,24 @@ export function MapSheet(props: {
   return (
     <section
       ref={sheet}
-      className={cx('map-sheet', `map-sheet--${props.detent}`, dragging && 'map-sheet--dragging')}
+      data-slot={MAP_SLOTS.sheet}
+      data-detent={props.detent}
+      data-dragging={dragging || undefined}
       aria-label={props.label}
+      className={cn(
+        'absolute inset-x-0 bottom-0 z-3 flex flex-col overflow-hidden rounded-t-xl border-t border-hud-border bg-card text-card-foreground shadow-sheet',
+        'transition-[height] duration-200 ease-out data-dragging:h-(--sheet-drag) data-dragging:transition-none',
+        'data-[detent=peek]:h-(--map-chrome-sheet-peek) data-[detent=half]:h-(--map-chrome-sheet-half) data-[detent=full]:h-(--map-chrome-sheet-full)',
+        // A phone on its side: the side sheet, docked bottom left with the map open beside it.
+        'short:right-auto short:w-[min(var(--map-chrome-sheet-side-width),100%)] short:rounded-tl-none short:border-r',
+      )}
     >
       <div
-        className="map-sheet__handle"
+        data-slot={MAP_SLOTS.sheetHandle}
+        className={cn(
+          'relative flex min-h-(--map-chrome-sheet-handle) flex-none cursor-grab touch-none items-center gap-2 pt-2.5 pr-2 pl-4 select-none short:py-0',
+          top && 'border-b border-border',
+        )}
         onPointerDown={onPointerDown}
         onPointerMove={onPointerMove}
         onPointerUp={onPointerUp}
@@ -155,11 +174,15 @@ export function MapSheet(props: {
           lift(heights[props.detent]);
         }}
       >
-        <span className="map-sheet__grabber" aria-hidden="true" />
-        <div className="map-sheet__summary">{top && !props.fullSummary ? null : props.summary}</div>
-        <button
-          type="button"
-          className="map-sheet__toggle"
+        <span
+          data-slot={MAP_SLOTS.sheetGrabber}
+          aria-hidden="true"
+          className="absolute top-1.5 left-1/2 h-1 w-9 -translate-x-1/2 rounded-full bg-input short:top-1"
+        />
+        <div className="min-w-0 flex-1">{top && !props.fullSummary ? null : props.summary}</div>
+        <Button
+          variant="ghost"
+          size="icon-sm"
           aria-label={top ? SHEET_TOGGLE.less : SHEET_TOGGLE.more}
           aria-expanded={props.detent !== 'peek'}
           // Show more raises it a detent; Show less, at full, lowers it to half (as in the app).
@@ -171,16 +194,13 @@ export function MapSheet(props: {
             props.onDetent(step(props.detent, by));
           }}
         >
-          {top ? (
-            <ChevronDown size={ICON_SIZE.md} aria-hidden />
-          ) : (
-            <ChevronUp size={ICON_SIZE.md} aria-hidden />
-          )}
-        </button>
+          {top ? <ChevronDown aria-hidden /> : <ChevronUp aria-hidden />}
+        </Button>
       </div>
       <div
         ref={body}
-        className="map-sheet__body"
+        data-slot={MAP_SLOTS.sheetBody}
+        className="min-h-0 flex-1 overflow-y-auto overscroll-contain pb-8"
         onFocus={() => {
           if (props.detent === 'peek') props.onDetent('half');
         }}

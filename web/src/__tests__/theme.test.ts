@@ -8,6 +8,7 @@ import {
   FAVICON_SVG,
   fontSize,
   logoMarkSvg,
+  mapChrome,
   mapPlanColors,
   sizes,
   textScale,
@@ -20,6 +21,7 @@ import {
 import type { Plugin } from 'vite';
 import { themeBootstrap, themeBootstrapFileName } from '../../theme-bootstrap';
 import { globalCss, textStyleCss, tokenVariables } from '../theme/css';
+import { listRow } from '../shell/listRow';
 
 describe('web theme from @huntclub/design', () => {
   it('exposes every color token as a CSS variable with the same value', () => {
@@ -39,7 +41,8 @@ describe('web theme from @huntclub/design', () => {
     const css = globalCss();
     expect(css).toMatch(/\.ui-button--md \{ min-height: 52px/);
     expect(css).toMatch(/\.ui-input, \.ui-select, \.ui-textarea \{[^}]*min-height: 52px/);
-    expect(css).toMatch(/\.row-link \{[^}]*min-height: var\(--tap-min\)/);
+    // Panel list rows: 40 on a desktop, the 48 px hit on touch (the shared listRow).
+    expect(listRow).toContain('h-list-row');
   });
 
   it('sets body text at 16 px or more in Archivo with the shared axes', () => {
@@ -79,9 +82,10 @@ describe('web theme from @huntclub/design', () => {
   it('never uses all-caps or letter-spaced labels (only an area name on the map is spaced)', () => {
     const css = globalCss().replace(/\/\*[\s\S]*?\*\//g, '');
     expect(css).not.toMatch(/text-transform:\s*uppercase/);
-    // The one exception (UI Director, 2026-11-29): an area's mixed-case name over the ground.
-    const spaced = css.match(/[^{}]*\{[^}]*letter-spacing[^}]*\}/g) ?? [];
-    expect(spaced.map((rule) => rule.split('{')[0]!.trim())).toEqual(['.plan__area-label']);
+    expect(css).not.toMatch(/letter-spacing/);
+    // The one exception (UI Director, 2026-11-29): an area's mixed-case name over the ground,
+    // spaced by its own text style (text-area-label), never the legacy layer.
+    expect(mapChrome.labels.area.letterSpacing).toBeGreaterThan(0);
   });
 
   it('only pairs text and backgrounds at 4.5:1 or better', () => {

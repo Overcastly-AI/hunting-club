@@ -5,7 +5,7 @@
 // so the whole shape can be drawn from the keyboard. The state, the corners' words and whether a
 // shape may be saved are shared with the app (draw.ts and DRAW_SUBJECTS in @huntclub/shared), and
 // saving goes through the shared club API client.
-import { mapChrome, radii, sizes } from '@huntclub/design';
+import { mapChrome } from '@huntclub/design';
 import {
   canClose,
   closesShape,
@@ -27,18 +27,23 @@ import {
   type DrawSubject,
   type Polygon,
 } from '@huntclub/shared';
+import { Button } from '@huntclub/ui/components/button';
+import { Tooltip, TooltipContent, TooltipTrigger } from '@huntclub/ui/components/tooltip';
+import { cn } from '@huntclub/ui/lib/utils';
 import { Pentagon, Plus, Trash2, Undo2, type LucideIcon } from 'lucide-react';
 import { useRef, useState, type KeyboardEvent, type PointerEvent, type ReactNode } from 'react';
-import { Button, useToast, type ToastMessage } from '../components/ui';
-import { cx } from '../components/ui/cx';
-import { mapPoint, PropertyLine, type MapFrame } from './ClubMap';
+import { useToast, type ToastMessage } from '../components/ui';
+import { MapLayer, mapPoint, mapTarget, PropertyLine, TargetHit, type MapFrame } from './ClubMap';
+import { drawError, drawNote, drawPanel } from './classes';
 import { InSlot, useEditSlots } from './editSlots';
 import { EditPill } from './MapPill';
 import { ringsPath } from './plan';
+import { MAP_SLOTS } from './slots';
 
-/** A corner's dot (mapChrome.draw, shared with the app), and the 48 px square that takes its taps. */
-const { corner: DOT, closes: DOT_CLOSES, cross: CROSS } = mapChrome.draw;
-const HIT = sizes.minTapTarget;
+/** A corner's dot (mapChrome.draw, shared with the app); a 48 px square takes its taps. */
+const { corner: DOT, closes: DOT_CLOSES, cross: CROSS, crossWidth: CROSS_WIDTH } = mapChrome.draw;
+/** The halo around the cross and the line being drawn, px each way (the map labels' halo). */
+const HALO = mapChrome.labels.text.halo;
 /** Arrow keys move the selected corner this many px (ten times that with Shift). */
 export const KEY_MOVE_PX = 4;
 
@@ -107,15 +112,11 @@ export function DrawLayer(props: {
   };
 
   const n = state.corners.length;
+  const line = points
+    .map(([x, y], i) => `${i ? 'L' : 'M'}${x.toFixed(1)} ${y.toFixed(1)}`)
+    .join(' ');
   return (
-    <svg
-      className="plan__svg plan__draw"
-      width={width}
-      height={height}
-      viewBox={`0 0 ${width} ${height}`}
-      role="group"
-      aria-label={props.label ?? DRAW_SUBJECTS.line.corners}
-    >
+    <MapLayer width={width} height={height} label={props.label ?? DRAW_SUBJECTS.line.corners}>
       {state.closed ? (
         <g aria-hidden="true">
           <PropertyLine d={ringsPath([state.corners], projection)} />
@@ -123,31 +124,39 @@ export function DrawLayer(props: {
       ) : (
         <g aria-hidden="true">
           {n > 1 ? (
-            <path
-              className="draw__line"
-              d={points
-                .map(([x, y], i) => `${i ? 'L' : 'M'}${x.toFixed(1)} ${y.toFixed(1)}`)
-                .join(' ')}
-            />
+            <g data-slot={MAP_SLOTS.drawLine} className="fill-none [stroke-linejoin:round]">
+              <path
+                d={line}
+                className="stroke-map-casing"
+                strokeOpacity={mapChrome.lines.property.casingOpacity}
+                strokeWidth={mapChrome.draw.line.width + 2 * HALO}
+              />
+              <path
+                d={line}
+                className="stroke-map-line"
+                strokeWidth={mapChrome.draw.line.width}
+                strokeDasharray={mapChrome.draw.line.dash.join(' ')}
+              />
+            </g>
           ) : null}
           <Cross at={frame.cross} />
         </g>
       )}
       {points.map(([x, y], index) => {
         const closes = closesShape(state, index);
+        const selected = state.selected === index;
         return (
           <g
             key={index}
+            data-slot={MAP_SLOTS.drawCorner}
+            data-selected={selected || undefined}
+            data-closes={closes || undefined}
             transform={`translate(${x.toFixed(1)} ${y.toFixed(1)})`}
-            className={cx(
-              'draw__corner',
-              state.selected === index && 'draw__corner--selected',
-              closes && 'draw__corner--closes',
-            )}
+            className={cn(mapTarget, 'cursor-move')}
             role="button"
             tabIndex={0}
             aria-label={cornerLabel(state, index)}
-            aria-pressed={state.selected === index}
+            aria-pressed={selected}
             onPointerDown={onPointerDown(index)}
             onPointerMove={onPointerMove}
             onPointerUp={onPointerUp(index)}
@@ -155,31 +164,36 @@ export function DrawLayer(props: {
             onFocus={() => dispatch({ type: 'select', index })}
             onKeyDown={onKeyDown(index)}
           >
-            <rect
-              className="draw__hit"
-              x={-HIT / 2}
-              y={-HIT / 2}
-              width={HIT}
-              height={HIT}
-              rx={radii.md}
+            <TargetHit slot={MAP_SLOTS.drawHit} />
+            <circle
+              data-slot={MAP_SLOTS.drawDot}
+              className={
+                selected ? 'fill-primary stroke-primary-edge' : 'fill-card stroke-foreground'
+              }
+              r={closes ? DOT_CLOSES : DOT}
+              strokeWidth={closes ? 4 : 2}
             />
-            <circle className="draw__dot" r={closes ? DOT_CLOSES : DOT} />
           </g>
         );
       })}
-    </svg>
+    </MapLayer>
   );
 }
 
 /** The cross in the middle of the open map (MapFrame.cross): where Add corner and Put at the cross put things. */
 export function Cross(props: { at: [number, number] }) {
   const [x, y] = props.at;
+  const d = `M${x - CROSS} ${y} H${x + CROSS} M${x} ${y - CROSS} V${y + CROSS}`;
   return (
-    <path
-      className="draw__cross"
-      aria-hidden="true"
-      d={`M${x - CROSS} ${y} H${x + CROSS} M${x} ${y - CROSS} V${y + CROSS}`}
-    />
+    <g aria-hidden="true" className="fill-none">
+      <path d={d} className="stroke-map-halo" strokeWidth={CROSS_WIDTH + 2 * HALO} />
+      <path
+        data-slot={MAP_SLOTS.drawCross}
+        d={d}
+        className="stroke-foreground"
+        strokeWidth={CROSS_WIDTH}
+      />
+    </g>
   );
 }
 
@@ -189,24 +203,48 @@ export const savedToast = (noun: string): ToastMessage => ({
   title: savedTitle(noun),
 });
 
-/** A draw-bar tool: a 48 px icon button with its name as a tooltip. */
-function Action(props: {
+/** A draw-bar tool: an icon button (a 48 px target on touch) with its name as a tooltip. */
+export function DrawTool(props: {
   icon: LucideIcon;
   onClick: () => void;
   disabled?: boolean;
   children: string;
 }) {
   return (
-    <Button
-      size="sm"
-      iconOnly
-      label={props.children}
-      icon={props.icon}
-      onClick={props.onClick}
-      disabled={props.disabled}
-    />
+    <Tooltip>
+      <TooltipTrigger asChild>
+        <Button
+          variant="ghost"
+          size="icon"
+          aria-label={props.children}
+          onClick={props.onClick}
+          disabled={props.disabled}
+        >
+          <props.icon aria-hidden />
+        </Button>
+      </TooltipTrigger>
+      <TooltipContent>{props.children}</TooltipContent>
+    </Tooltip>
   );
 }
+
+/** The draw bar: the editor's count (or next step) and its tools, one 48 px row. */
+export function DrawBar(props: { label: string; count: ReactNode; children?: ReactNode }) {
+  return (
+    <div
+      data-slot={MAP_SLOTS.drawBar}
+      role="group"
+      aria-label={props.label}
+      className="flex min-h-hit items-center gap-1 touch:gap-2"
+    >
+      {props.count}
+      {props.children}
+    </div>
+  );
+}
+
+/** The draw bar's count or next step: one line, cut short to fit. */
+export const drawCount = 'm-0 min-w-0 flex-1 truncate text-label';
 
 /**
  * The shape editor's chrome, in the page's edit slots (editSlots.tsx): the pill names what is
@@ -261,16 +299,11 @@ export function DrawControls(props: {
   };
 
   const count = (
-    <p className="draw__count" aria-live="polite">
-      <span className="text-readout-inline">{pluralize(n, 'corner')}</span>
-      {state.closed && !problem ? (
-        <>
-          {', '}
-          <span className="text-readout-inline">
-            {pluralize(Math.round(ringAcres(state.corners)), 'acre')}
-          </span>
-        </>
-      ) : null}
+    <p data-slot={MAP_SLOTS.drawCount} className={cn(drawCount, 'tabular-nums')} aria-live="polite">
+      {pluralize(n, 'corner')}
+      {state.closed && !problem
+        ? `, ${pluralize(Math.round(ringAcres(state.corners)), 'acre')}`
+        : null}
     </p>
   );
   return (
@@ -284,21 +317,20 @@ export function DrawControls(props: {
         />
       </InSlot>
       <InSlot slot="bar">
-        <div className="draw-bar" role="group" aria-label={`Drawing the ${subject.noun}`}>
-          {count}
+        <DrawBar label={`Drawing the ${subject.noun}`} count={count}>
           {state.closed ? null : (
-            <Action icon={Plus} onClick={() => act({ type: 'add', at: centre(props.frame) })}>
+            <DrawTool icon={Plus} onClick={() => act({ type: 'add', at: centre(props.frame) })}>
               {DRAW_TOOLS.add}
-            </Action>
+            </DrawTool>
           )}
-          <Action
+          <DrawTool
             icon={Undo2}
             onClick={() => act({ type: 'undo' })}
             disabled={!state.history.length}
           >
             {DRAW_TOOLS.undo}
-          </Action>
-          <Action
+          </DrawTool>
+          <DrawTool
             icon={Trash2}
             onClick={() =>
               state.selected !== null && act({ type: 'remove', index: state.selected })
@@ -306,21 +338,21 @@ export function DrawControls(props: {
             disabled={state.selected === null}
           >
             {DRAW_TOOLS.remove}
-          </Action>
+          </DrawTool>
           {state.closed ? null : (
-            <Action
+            <DrawTool
               icon={Pentagon}
               onClick={() => act({ type: 'close' })}
               disabled={!canClose(state)}
             >
               {DRAW_TOOLS.close}
-            </Action>
+            </DrawTool>
           )}
-        </div>
+        </DrawBar>
       </InSlot>
       <InSlot slot="body">
-        <div className="draw">
-          <p className="draw__how">
+        <div data-slot={MAP_SLOTS.drawPanel} className={drawPanel}>
+          <p className="m-0 text-body">
             {state.closed
               ? 'Drag a corner to move it, or select it and use the arrow keys. Done saves the shape.'
               : 'Click the map to add corners, or move the map and use Add corner. Drag a corner to move it.'}
@@ -328,10 +360,10 @@ export function DrawControls(props: {
           {props.fields}
           {/* What is still needed, unless the error below already says it: each once. */}
           {state.closed && problem && error !== stillNeeded(problem) ? (
-            <p className="draw__problem">{stillNeeded(problem)}</p>
+            <p className={drawNote}>{stillNeeded(problem)}</p>
           ) : null}
           {error ? (
-            <p className="draw__error" role="alert">
+            <p className={drawError} role="alert">
               {error}
             </p>
           ) : null}

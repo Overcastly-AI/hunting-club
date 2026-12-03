@@ -15,8 +15,9 @@ import { MAP_EMPTY, NEEDS_YOU_EMPTY, NO_LINE, OUT_NOW_EMPTY, overdueLine } from 
 import { renderSignedIn } from '../testing/app';
 import { atTime } from '../testing/clock';
 import { sampleData } from '../testing/fakeClubApi';
-import { ADD_MENU } from '../testing/mapPointer';
+import { ADD_MENU, openAddMenu } from '../testing/mapPointer';
 import { packArchive, packFetch } from '../testing/packArchive';
+import { slot } from '../map/slots';
 
 const iso = (ms: number) => new Date(ms).toISOString();
 
@@ -28,15 +29,15 @@ async function needsYou() {
   return within(section)
     .queryAllByRole('listitem')
     .map((row) => ({
-      text: row.querySelector('.row-item__text')!.textContent,
+      text: row.querySelector(slot('needsYouText'))!.textContent,
       to:
         row.querySelector('a')?.getAttribute('href') ?? row.textContent!.match(/In the app$/)?.[0],
     }));
 }
 
-/** The conditions strip's cells as "Label value" (in the card the top pill drops). */
-const strip = () =>
-  within(screen.getByRole('list', { name: 'Conditions today' }))
+/** The conditions strip's cells as "Label value" (in `root`: the card the top pill drops). */
+const strip = (root: HTMLElement) =>
+  within(within(root).getByRole('list', { name: 'Conditions today' }))
     .getAllByRole('listitem')
     .map((cell) => cell.textContent);
 
@@ -88,8 +89,8 @@ describe('My club', () => {
     expect(within(row).getByRole('button', { name: 'Draw' })).toBeTruthy();
     // The map goes anywhere, under the club's pill, with no empty plate in the way.
     expect(screen.getByText(NO_LINE)).toBeTruthy();
-    fireEvent.click(screen.getByRole('button', { name: ADD_MENU }));
-    expect(screen.getByRole('button', { name: 'Draw property line' })).toBeTruthy();
+    await openAddMenu();
+    expect(screen.getByRole('menuitem', { name: 'Draw property line' })).toBeTruthy();
     expect(screen.queryByRole('heading', { level: 3, name: MAP_EMPTY.title })).toBeNull();
     expect(screen.getByRole('button', { name: 'Zoom in' })).toBeTruthy();
   });
@@ -102,10 +103,10 @@ describe('My club', () => {
     data.members[1] = { ...data.members[1]!, role: 'admin' };
     await renderSignedIn({ ...data, club, areas: [], stands: [] });
     const map = (await screen.findByRole('heading', { level: 3, name: MAP_EMPTY.title })).closest(
-      '.plan__empty',
+      slot('empty'),
     )!;
-    // The empty map uses the EmptyState pattern: an icon, a title and one line, on a plate.
-    expect(map.querySelector('.ui-empty__icon svg')).toBeTruthy();
+    // The empty map uses the Empty pattern: an icon, a title and one line, on a plate.
+    expect(map.querySelector('[data-slot="empty-media"] svg')).toBeTruthy();
     expect(within(map as HTMLElement).getByText(MAP_EMPTY.line)).toBeTruthy();
     expect(screen.queryByRole('button', { name: /property line|^Draw$/ })).toBeNull();
     expect(await needsYou()).toEqual([
@@ -117,7 +118,9 @@ describe('My club', () => {
     const data = sampleData();
     await renderSignedIn({ ...data, mapPacks: data.mapPacks.filter((p) => p.status === 'ready') });
     const empty = await screen.findByRole('heading', { level: 3, name: NEEDS_YOU_EMPTY.title });
-    expect(empty.closest('.ui-empty')!.querySelector('.ui-empty__icon svg')).toBeTruthy();
+    expect(
+      empty.closest('[data-slot="empty"]')!.querySelector('[data-slot="empty-media"] svg'),
+    ).toBeTruthy();
     expect(screen.getByText(NEEDS_YOU_EMPTY.line)).toBeTruthy();
     expect(await needsYou()).toEqual([]);
   });
@@ -127,10 +130,11 @@ describe('My club', () => {
     await renderSignedIn();
     await screen.findByRole('heading', { level: 1, name: 'Oak Ridge Hunt Club' });
     // Not on the map until asked for: a tap on the pill drops the card.
-    expect(screen.queryByRole('list', { name: 'Conditions today' })).toBeNull();
+    const card = () => document.querySelector<HTMLElement>(slot('conditions'));
+    expect(card()).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: /^Today at the property/ }));
     // At the sample property on 2026-11-30; the alert is sunset plus the club's grace (30 minutes).
-    expect(strip()).toEqual([
+    expect(strip(card()!)).toEqual([
       `${READOUT_LABELS.sunrise}7:01 AM`,
       `${READOUT_LABELS.sunset}4:35 PM`,
       `${OVERDUE_ALERT_LABEL}5:05 PM`,
@@ -144,7 +148,7 @@ describe('My club', () => {
     expect(await screen.findByText(words.line)).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: words.label }));
     expect(
-      within(screen.getByRole('group', { name: words.label })).getByText(
+      within(screen.getByRole('dialog', { name: words.label })).getByText(
         /overdue alert goes to the club .* at sunset plus 30 minutes\./,
       ),
     ).toBeTruthy();
@@ -178,16 +182,15 @@ describe('My club', () => {
       // The pack is topo: it shows under live tiles of its own basemap.
       fireEvent.click(screen.getByRole('button', { name: 'Layers' }));
       fireEvent.click(screen.getByRole('radio', { name: 'Topo' }));
-      const packImages = () =>
-        map.querySelectorAll('.plan__basemap:not(.plan__basemap--live) image');
+      const packImages = () => map.querySelectorAll(`${slot('basemap')}:not([data-live]) image`);
       await waitFor(() => expect(packImages().length).toBeGreaterThan(0));
-      expect(map.querySelector('.plan__credit')!.textContent).toBe(BASEMAPS.topo.credit);
+      expect(map.querySelector(slot('credit'))!.textContent).toBe(BASEMAPS.topo.credit);
       for (const [url] of fetch.mock.calls) expect(url).toBe(`/${pack.s3Key}`);
       for (const image of packImages()) {
         expect(image.getAttribute('href')).toMatch(/^data:image\/jpeg;base64,/);
       }
       // Live tiles go over it (it shows where they cannot load).
-      const live = map.querySelector('.plan__basemap--live')!;
+      const live = map.querySelector(`${slot('basemap')}[data-live]`)!;
       expect(live.compareDocumentPosition(packImages()[0]!)).toBe(Node.DOCUMENT_POSITION_PRECEDING);
     } finally {
       vi.unstubAllGlobals();
@@ -203,9 +206,9 @@ describe('My club', () => {
     try {
       await renderSignedIn();
       const map = await screen.findByRole('img', { name: /^Map of Oak Ridge Hunt Club/ });
-      await waitFor(() => expect(stands().querySelectorAll('.plan__stand')).toHaveLength(3));
+      await waitFor(() => expect(stands().querySelectorAll(slot('stand'))).toHaveLength(3));
       // The grid under the live tiles, which a browser with no connection cannot load.
-      expect(map.querySelector('.plan__grid')).toBeTruthy();
+      expect(map.querySelector(slot('grid'))).toBeTruthy();
       for (const image of map.querySelectorAll('image')) {
         expect(image.getAttribute('href')).toMatch(/^https:\/\/basemap\.nationalmap\.gov\//);
       }
@@ -221,9 +224,9 @@ describe('My club', () => {
       'Map of Oak Ridge Hunt Club: the property line, 2 areas and 3 stands. Arrow keys move the map; plus and minus zoom in and out.',
     );
     // Stands open their details, so they are buttons on the layer over the picture.
-    await waitFor(() => expect(stands().querySelectorAll('.plan__stand')).toHaveLength(3));
-    expect(map.querySelectorAll('.plan__area')).toHaveLength(2);
-    expect(map.querySelectorAll('.plan__line')).toHaveLength(1);
+    await waitFor(() => expect(stands().querySelectorAll(slot('stand'))).toHaveLength(3));
+    expect(map.querySelectorAll(slot('area'))).toHaveLength(2);
+    expect(map.querySelectorAll(slot('propertyLine'))).toHaveLength(1);
     expect(screen.getByText('640 acres, 3 stands, 2 areas')).toBeTruthy();
     // No positions: nobody's location reaches the club service.
     expect(map.querySelectorAll('.plan__hunter, circle')).toHaveLength(0);

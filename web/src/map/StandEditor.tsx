@@ -5,7 +5,6 @@
 // sets its type (STAND_TYPE_LABELS) and saves it, or deletes it after a confirm step. The draft and
 // whether it may be saved (the shared stand schema) are shared with the app (standDraft.ts in
 // @huntclub/shared), never a copy of them.
-import { radii, sizes } from '@huntclub/design';
 import {
   checkStand,
   isPlaced,
@@ -23,19 +22,20 @@ import {
   type StandDraft,
   type StandType,
 } from '@huntclub/shared';
+import { Input } from '@huntclub/ui/components/input';
+import { NativeSelect, NativeSelectOption } from '@huntclub/ui/components/native-select';
+import { cn } from '@huntclub/ui/lib/utils';
 import { Crosshair } from 'lucide-react';
 import { useRef, useState, type KeyboardEvent, type PointerEvent } from 'react';
-import { standIcon } from '../components/standIcons';
-import { Button, Field, Input, Select, useToast } from '../components/ui';
-import { mapPoint, type MapFrame } from './ClubMap';
+import { useToast } from '../components/ui';
+import { MapLayer, mapPoint, mapTarget, StandMarker, TargetHit, type MapFrame } from './ClubMap';
+import { drawError, drawPanel } from './classes';
 import { DeleteConfirm } from './DeleteConfirm';
 import { InSlot, useEditSlots } from './editSlots';
+import { LabelledField } from './LabelledField';
 import { EditPill } from './MapPill';
-import { Cross, KEY_MOVE_PX, savedToast } from './PropertyLineEditor';
-
-const HIT = sizes.minTapTarget;
-const BOX = sizes.standMarker;
-const ICON = sizes.icon;
+import { Cross, DrawBar, drawCount, DrawTool, KEY_MOVE_PX, savedToast } from './PropertyLineEditor';
+import { MAP_SLOTS } from './slots';
 
 /** The stand being placed, over the map: a 48 px button to drag or move with the arrow keys. */
 export function StandMarkerLayer(props: {
@@ -48,7 +48,6 @@ export function StandMarkerLayer(props: {
   const placed = isPlaced(draft);
   const [x, y] = placed ? projection.project(draft.lon, draft.lat) : frame.cross;
   const drag = useRef<{ x: number; y: number; moved: boolean } | null>(null);
-  const Icon = standIcon(draft.type);
   const onPointerDown = (e: PointerEvent<SVGGElement>) => {
     if (e.button !== 0) return;
     e.stopPropagation();
@@ -76,19 +75,13 @@ export function StandMarkerLayer(props: {
     props.onMove(projection.unproject(x + by[0], y + by[1]));
   };
   return (
-    <svg
-      className="plan__svg plan__draw"
-      width={width}
-      height={height}
-      viewBox={`0 0 ${width} ${height}`}
-      role="group"
-      aria-label="Stand being placed"
-    >
+    <MapLayer width={width} height={height} label="Stand being placed">
       {placed ? null : <Cross at={frame.cross} />}
       {!placed ? null : (
         <g
+          data-slot={MAP_SLOTS.standDraft}
           transform={`translate(${x.toFixed(1)} ${y.toFixed(1)})`}
-          className="draw__corner draw__stand plan__stand--selected"
+          className={cn(mapTarget, 'cursor-move')}
           role="button"
           tabIndex={0}
           aria-label={`${standDraftName(draft)}: drag it, or use the arrow keys, to move it`}
@@ -98,30 +91,13 @@ export function StandMarkerLayer(props: {
           onPointerCancel={() => (drag.current = null)}
           onKeyDown={onKeyDown}
         >
-          <rect
-            className="draw__hit"
-            x={-HIT / 2}
-            y={-HIT / 2}
-            width={HIT}
-            height={HIT}
-            rx={radii.md}
-          />
-          <rect
-            className="plan__stand-box"
-            x={-BOX / 2}
-            y={-BOX / 2}
-            width={BOX}
-            height={BOX}
-            rx={radii.standMarker}
-          />
-          <Icon x={-ICON / 2} y={-ICON / 2} size={ICON} className="plan__stand-icon" />
+          <TargetHit slot={MAP_SLOTS.drawHit} />
+          <StandMarker type={draft.type} ring />
         </g>
       )}
-    </svg>
+    </MapLayer>
   );
 }
-
-const TYPE_OPTIONS = STAND_TYPES.map((type) => ({ value: type, label: STAND_TYPE_LABELS[type] }));
 
 /**
  * The stand editor's chrome, in the page's edit slots (editSlots.tsx): the pill with Done
@@ -179,58 +155,72 @@ export function StandFields(props: {
         />
       </InSlot>
       <InSlot slot="bar">
-        <div className="draw-bar" role="group" aria-label="Placing the stand">
-          <p className="draw__count">
-            {placed ? STAND_PLACE_STEP.placed : STAND_PLACE_STEP.unplaced}
-          </p>
+        <DrawBar
+          label="Placing the stand"
+          count={
+            <p data-slot={MAP_SLOTS.drawCount} className={drawCount}>
+              {placed ? STAND_PLACE_STEP.placed : STAND_PLACE_STEP.unplaced}
+            </p>
+          }
+        >
           {/* Put at the cross is how a keyboard places a new stand; a placed one moves with the arrows. */}
           {placed ? null : (
-            <Button
-              size="sm"
-              iconOnly
-              label={PUT_AT_CROSS}
-              icon={Crosshair}
-              onClick={props.onPlaceAtCross}
-            />
+            <DrawTool icon={Crosshair} onClick={props.onPlaceAtCross}>
+              {PUT_AT_CROSS}
+            </DrawTool>
           )}
-        </div>
+        </DrawBar>
       </InSlot>
       <InSlot slot="body">
-        <div className="draw draw--stand">
-          <p className="draw__how">
+        <div data-slot={MAP_SLOTS.drawPanel} className={drawPanel}>
+          {/* A phone either way up keeps the stand editor short: the how-to is read out, not shown. */}
+          <p className="m-0 text-body max-sm:sr-only short:sr-only">
             {placed
               ? 'Click the map to move the stand there, or drag it. With the stand selected, the arrow keys move it.'
               : 'Click the map where the stand is, or move the map and use Put at the cross.'}
           </p>
-          <div className="draw__fields">
-            <Field label="Stand name" error={nameError}>
-              <Input
-                maxLength={PLACE_NAME_MAX}
-                value={draft.name}
-                onChange={(e) => props.onChange({ ...draft, name: e.target.value })}
-              />
-            </Field>
-            <Field label="Type">
-              <Select
-                options={TYPE_OPTIONS}
-                value={draft.type}
-                onChange={(e) => props.onChange({ ...draft, type: e.target.value as StandType })}
-              />
-            </Field>
+          {/* Name and type side by side down to a side sheet's width, so both labels show at half. */}
+          <div
+            data-slot={MAP_SLOTS.drawFields}
+            className="grid grid-cols-[repeat(auto-fit,minmax(8.5rem,1fr))] gap-3"
+          >
+            <LabelledField label="Stand name" error={nameError}>
+              {(a11y) => (
+                <Input
+                  {...a11y}
+                  maxLength={PLACE_NAME_MAX}
+                  value={draft.name}
+                  onChange={(e) => props.onChange({ ...draft, name: e.target.value })}
+                />
+              )}
+            </LabelledField>
+            <LabelledField label="Type">
+              {(a11y) => (
+                <NativeSelect
+                  {...a11y}
+                  value={draft.type}
+                  onChange={(e) => props.onChange({ ...draft, type: e.target.value as StandType })}
+                >
+                  {STAND_TYPES.map((type) => (
+                    <NativeSelectOption key={type} value={type}>
+                      {STAND_TYPE_LABELS[type]}
+                    </NativeSelectOption>
+                  ))}
+                </NativeSelect>
+              )}
+            </LabelledField>
           </div>
           {props.onDelete ? (
-            <div className="draw__actions">
-              <DeleteConfirm
-                noun="stand"
-                name={draft.name}
-                onDelete={props.onDelete}
-                onError={failed}
-                disabled={busy}
-              />
-            </div>
+            <DeleteConfirm
+              noun="stand"
+              name={draft.name}
+              onDelete={props.onDelete}
+              onError={failed}
+              disabled={busy}
+            />
           ) : null}
           {error ? (
-            <p className="draw__error" role="alert">
+            <p className={drawError} role="alert">
               {error}
             </p>
           ) : null}

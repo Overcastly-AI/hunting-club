@@ -1,17 +1,11 @@
 import { BASEMAPS } from '@huntclub/shared';
 import { fireEvent, render, screen, within } from '@testing-library/react';
-import {
-  LABEL_HEIGHT,
-  mapChrome,
-  mapChromeVariables,
-  PLATE_EDGE_ROOM,
-  sizes,
-  STAND_PICKER,
-} from '@huntclub/design';
+import { LABEL_HEIGHT, mapChrome, PLATE_EDGE_ROOM, sizes, STAND_PICKER } from '@huntclub/design';
 import { ClubMap, FIT_PADDING } from '../map/ClubMap';
 import { SAMPLE_PLAN } from '../map/sampleProperty';
-import { mapCss } from '../map/styles';
+import { haloText } from '../map/classes';
 import { translateOf } from '../testing/mapPointer';
+import { slot } from '../map/slots';
 
 /** Lays every element out at `width` by `height` (jsdom has no layout). */
 function laidOutAt(width: number, height: number) {
@@ -47,7 +41,7 @@ function drawStands(width: number, height: number) {
   laidOutAt(width, height);
   render(<ClubMap areas={[]} stands={[WEST, EAST]} label="Stands" />);
   const map = screen.getByRole('img', { name: 'Stands' });
-  return [...map.querySelectorAll('.plan__stand')];
+  return [...map.querySelectorAll(slot('stand'))];
 }
 
 describe('the club map', () => {
@@ -66,13 +60,13 @@ describe('the club map', () => {
   it('puts a label to the left of its stand where the right would cross the edge', () => {
     const [west, east] = drawStands(1000, 600);
     const { marker, gap, text } = mapChrome.labels;
-    // No box: the name alone, 6 px from the 32 px marker's edge (past its halo).
-    expect(west!.querySelector('.plan__plate, .plan__stand-label rect')).toBeNull();
-    const right = west!.querySelector('.plan__stand-label--right')!;
+    // No box: the name alone, 6 px from the 28 px marker's edge (past its halo).
+    expect(west!.querySelector(`${slot('standLabel')} rect`)).toBeNull();
+    const right = west!.querySelector(`${slot('standLabel')}[data-side="right"]`)!;
     expect(Number(right.getAttribute('x'))).toBeCloseTo(marker / 2 + gap + text.halo, 1);
-    expect(Number(west!.querySelector('.plan__stand-box')!.getAttribute('width'))).toBe(marker);
+    expect(Number(west!.querySelector(slot('standBox'))!.getAttribute('width'))).toBe(marker);
     // The flipped label ends left of the marker, inside the map.
-    const left = east!.querySelector('.plan__stand-label--left')!;
+    const left = east!.querySelector(`${slot('standLabel')}[data-side="left"]`)!;
     const x = Number(left.getAttribute('x')) - text.halo;
     const width = Number(left.getAttribute('data-width'));
     expect(x + width).toBeCloseTo(-(marker / 2 + gap), 1);
@@ -84,9 +78,9 @@ describe('the club map', () => {
     render(<ClubMap {...SAMPLE_PLAN} label="Narrow" />);
     const map = screen.getByRole('img', { name: 'Narrow' });
     // The whole property on a small map is below the label zoom: icons only.
-    expect(map.querySelectorAll('.plan__stand')).toHaveLength(SAMPLE_PLAN.stands.length);
-    expect(map.querySelectorAll('.plan__stand-label')).toHaveLength(0);
-    expect(map.querySelectorAll('.plan__area-label')).toHaveLength(0);
+    expect(map.querySelectorAll(slot('stand'))).toHaveLength(SAMPLE_PLAN.stands.length);
+    expect(map.querySelectorAll(slot('standLabel'))).toHaveLength(0);
+    expect(map.querySelectorAll(slot('areaLabel'))).toHaveLength(0);
   });
 
   it('says it has settled (data-settled) only once the focus asked for has moved it', () => {
@@ -97,7 +91,7 @@ describe('the club map', () => {
     const { rerender } = render(map(null));
     const ground = screen.getByRole('img', { name: /^Settling/ });
     const settled = () => ground.getAttribute('data-settled');
-    const west = () => markerAt(ground.querySelector('.plan__stand')!);
+    const west = () => markerAt(ground.querySelector(slot('stand'))!);
     expect(settled()).toBe('true');
     // A focus waiting for its plate (top 0) has not moved the map yet: not settled.
     const at: [number, number] = [WEST.lon, WEST.lat];
@@ -119,7 +113,7 @@ describe('the club map', () => {
     render(<ClubMap areas={[]} stands={[WEST, EAST]} label="Zooming" interactive />);
     const map = screen.getByRole('img', { name: /^Zooming/ });
     const zoom = () => Number(map.getAttribute('data-zoom'));
-    const names = () => map.querySelectorAll('.plan__stand-label').length;
+    const names = () => map.querySelectorAll(slot('standLabel')).length;
     const key = (k: string) => fireEvent.keyDown(map, { key: k });
     // Out until below the label zoom, then in, a level at a time, checking each side of it.
     while (zoom() >= mapChrome.labels.minZoom) key('-');
@@ -136,7 +130,7 @@ describe('the club map', () => {
   it('caps every stand label at 140 px, cutting a long name, within the 32 px label height', () => {
     const stands = drawStands(1000, 600);
     for (const stand of stands) {
-      const label = stand.querySelector('.plan__stand-label')!;
+      const label = stand.querySelector(slot('standLabel'))!;
       expect(Number(label.getAttribute('data-width'))).toBeLessThanOrEqual(
         mapChrome.labels.maxWidth,
       );
@@ -144,7 +138,7 @@ describe('the club map', () => {
     expect(mapChrome.labels.text.size + 2 * mapChrome.labels.text.halo).toBeLessThanOrEqual(
       mapChrome.labels.maxHeight,
     );
-    const names = stands.map((s) => s.querySelector('.plan__stand-label')!.textContent!);
+    const names = stands.map((s) => s.querySelector(slot('standLabel'))!.textContent!);
     expect(names[0]).toBe(WEST.name);
     expect(names[1]).toMatch(/^East Ridge .*…$/);
   });
@@ -153,8 +147,8 @@ describe('the club map', () => {
     laidOutAt(1000, 600);
     render(<ClubMap {...SAMPLE_PLAN} compact label="Inset" />);
     const map = screen.getByRole('img', { name: 'Inset' });
-    expect(map.querySelectorAll('.plan__stand-label')).toHaveLength(0);
-    expect(map.querySelectorAll('.plan__area-label')).toHaveLength(0);
+    expect(map.querySelectorAll(slot('standLabel'))).toHaveLength(0);
+    expect(map.querySelectorAll(slot('areaLabel'))).toHaveLength(0);
   });
 
   it("draws the club's map pack under the plan, with its credit, instead of the grid", () => {
@@ -166,7 +160,7 @@ describe('the club map', () => {
     };
     const { rerender } = render(<ClubMap {...SAMPLE_PLAN} label="Plan" />);
     const map = () => screen.getByRole('img', { name: 'Plan' });
-    expect(map().querySelector('.plan__grid')).toBeTruthy();
+    expect(map().querySelector(slot('grid'))).toBeTruthy();
     expect(map().querySelectorAll('image')).toHaveLength(0);
     rerender(
       <ClubMap
@@ -178,11 +172,13 @@ describe('the club map', () => {
     const image = map().querySelector('image')!;
     expect(image.getAttribute('href')).toBe(tile.href);
     expect(Number(image.getAttribute('width'))).toBeGreaterThan(0);
-    expect(map().querySelector('.plan__grid')).toBeNull();
-    expect(map().querySelector('.plan__credit')!.textContent).toBe(BASEMAPS.aerial.credit);
+    expect(map().querySelector(slot('grid'))).toBeNull();
+    expect(map().querySelector(slot('credit'))!.textContent).toBe(BASEMAPS.aerial.credit);
     // The picture is under everything else.
-    const order = [...map().querySelectorAll('.plan__basemap, .plan__line, .plan__stand')];
-    expect(order[0]!.classList.contains('plan__basemap')).toBe(true);
+    const order = [
+      ...map().querySelectorAll(`${slot('basemap')}, ${slot('propertyLine')}, ${slot('stand')}`),
+    ];
+    expect(order[0]!.matches(slot('basemap'))).toBe(true);
   });
 });
 
@@ -210,7 +206,8 @@ describe('stands close together (standGroups, as in the app)', () => {
     const picker = screen.getByRole('dialog', { name: STAND_PICKER.title });
     const rows = within(picker).getAllByRole('button');
     expect(rows.map((r) => r.textContent)).toEqual([OAK.name, BLIND.name]);
-    for (const row of rows) expect(row.classList.contains('ui-button--sm')).toBe(true);
+    // A 48 px row each (h-hit), on every pointer.
+    for (const row of rows) expect(row.classList.contains('h-hit')).toBe(true);
     expect(document.activeElement).toBe(rows[0]);
     fireEvent.click(rows[0]!);
     expect(onStandSelect).toHaveBeenCalledWith(OAK);
@@ -275,8 +272,8 @@ describe("the club map's area names (placeMapLabels, as in the app)", () => {
     const map = screen.getByRole('img', { name: 'Areas' });
     expect(Number(map.getAttribute('data-zoom'))).toBeGreaterThanOrEqual(mapChrome.labels.minZoom);
     // The name's middle: a button's own translate, else the text's baseline less its drop.
-    const text = document.querySelector('.plan__area-label');
-    const button = text?.closest('.plan__area-button');
+    const text = document.querySelector(slot('areaLabel'));
+    const button = text?.closest(slot('areaButton'));
     const centreY = !text
       ? null
       : button
@@ -313,25 +310,17 @@ describe("the club map's area names (placeMapLabels, as in the app)", () => {
     expect(Math.abs(centreY! - free)).toBeLessThanOrEqual(mapChrome.labels.area.maxShift);
   });
 
-  it("draws area names like stand names (no box, the theme's text on a plate halo), letter-spaced", () => {
-    const css = mapCss().replace(/\/\*[\s\S]*?\*\//g, '');
-    const rule = (selector: string) =>
-      css
-        .split('}')
-        .filter((r) =>
-          r
-            .split('{')[0]!
-            .split(',')
-            .some((s) => s.trim() === selector),
-        )
-        .join('}');
-    const area = rule('.plan__area-label');
-    expect(area).toContain(rule('.plan__stand-label'));
-    expect(area).toContain('letter-spacing: var(--map-chrome-area-label-spacing)');
-    expect(mapChromeVariables()['--map-chrome-area-label-spacing']).toBe('0.06em');
-    expect(area).toContain('fill: var(--map-chrome-label-color)');
-    expect(area).toContain('stroke: var(--map-chrome-label-halo-color)');
-    expect(area).not.toContain('--color-map-halo');
+  it("draws area names like stand names (no box, the theme's text on the map's halo), letter-spaced", () => {
+    draw([SOUTH]);
+    const area = document.querySelector(slot('areaLabel'))!;
+    const stand = drawStands(1000, 600)[0]!.querySelector(slot('standLabel'))!;
+    // One halo for both (haloText: the theme's text over the plate's halo, paint-order stroke).
+    for (const label of [area, stand])
+      for (const name of haloText.split(' ')) expect(label.classList).toContain(name);
+    // An area's name is the letter-spaced area style, a stand's the map label style.
+    expect(area.classList).toContain('text-area-label');
+    expect(stand.classList).toContain('text-map-label');
+    expect(mapChrome.labels.area.letterSpacing).toBe(0.06);
     expect(mapChrome.labels.text).toMatchObject({ color: 'text', haloColor: 'plate' });
   });
 });

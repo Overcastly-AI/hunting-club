@@ -7,10 +7,9 @@
 import { baseCss, legacyLayerCss, textClasses, textScale, textStyleCss } from '@huntclub/design';
 import { uiCss } from '../components/ui/styles';
 import { color, FOCUS_OUTLINE, gap } from '../components/ui/styles/shared';
-import { mapCss } from '../map/styles';
 import { pagesCss } from '../pages/styles';
 
-/** The whole stylesheet: font face, tokens, base elements, components, the map and pages (the shell is Tailwind, src/ui.css). */
+/** The whole stylesheet: font face, tokens, base elements, components and pages (the shell, My club and its map are Tailwind, src/ui.css). */
 export function globalCssFor(fontUrl: string): string {
   return legacyLayerCss(`
 ${baseCss(fontUrl)}
@@ -24,7 +23,6 @@ a { color: ${color('accentText')}; text-underline-offset: 3px; }
 .visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden;
   clip-path: inset(50%); white-space: nowrap; }
 ${uiCss()}
-${mapCss()}
 ${pagesCss()}
 `);
 }

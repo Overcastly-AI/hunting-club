@@ -3,5 +3,11 @@
 @import '@huntclub/ui/styles.css';
 @source './kit/UiKit.tsx';
 @source './shell';
+@source './map';
 @source './pages/SignIn.tsx';
+@source './pages/MyClub.tsx';
+@source './pages/YourName.tsx';
+@source './pages/StandsAndAreas.tsx';
 @source './components/ui/PageHeader.tsx';
+@source './components/ConditionsStrip.tsx';
+@source './components/StandStatus.tsx';
