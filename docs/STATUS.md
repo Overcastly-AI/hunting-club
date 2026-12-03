@@ -67,10 +67,11 @@ Coordinator log. Updated by the coordinating session; read this first when resum
 
 | Task | Session | Branch / PR | Status |
 |---|---|---|---|
-| Redesign Phase 2c: app Map tab | — | #148 (open) | In review; carries the three 12-03 app screenshot review fixes |
-| Redesign Phase 2a: web My club map | — | branch `redesign-2a` | Screenshots being trimmed before its PR |
+| Redesign follow-ups (halo 3px, HelpMarker geometry, label wrap at 200%, site placeholder captures) | — | — | In progress (started 20:49 UTC) |
+| Redesign Phase 2c: app Map tab | — | #148 | Closed by merge (3596f7d) |
+| Redesign Phase 2a: web My club map | — | #149 | Closed by merge (63b6b94) |
 
-Active: Phase 2c (#148) and Phase 2a (`redesign-2a`). At most 2 workers at a time. Remote branch `redesign-2b` is left in place (the proxy refused the delete).
+Active: the redesign follow-ups worker. At most 2 workers at a time. Remote branch `redesign-2b` is left in place (the proxy refused the delete).
 
 ## Decisions log
 
@@ -99,7 +100,7 @@ Active: Phase 2c (#148) and Phase 2a (`redesign-2a`). At most 2 workers at a tim
 | 2026-12-02 | App editor peek has a single "Add" button (coordinator accepted, #134) | Matches the web "+ Add" |
 | 2026-12-03 | Full visual redesign on shadcn/ui (UI Director order 02:41, relayed as owner-directed; the user confirmed directly ~13:10). Phases 1a–1d, 2a–2c, 3, 4. App path B (hand port); keep MapSheet (no Vaul); shared `packages/ui`; pins incl. tailwindcss 4.3.5 | The owner rejected the app. UI Director accepted the plan 14:57 with conditions (app matches web; CSP test before the Phase 1 merge, done in #144; ship 1b and 1c visibly together; no stalling) |
 | 2026-12-03 | Design with the CLAUDE.md defaults (Archivo, 48px hit area, body 16, map text 13) while the owner has not answered the four rule conflicts (Archivo vs Inter, 48 vs 44, body 16 vs 14 on desktop, map text 13 vs 12) | CLAUDE.md rules stand until the owner changes them; the UI Director says these are for Jaycob |
-| 2026-12-03 | Owner decisions D1 to D5 (`docs/design/decisions.md`, from #143) | **Still open**, waiting on the owner |
+| 2026-12-03 | Owner decisions D1 to D5 (`docs/design/decisions.md`, from #143) | **Still open** after the redesign shipped, waiting on the owner |
 | 2026-12-02 | Map labels give way to the sheet as drawn (plus scale and credit), not the whole column `openMapInsets` keeps clear; the property fit still uses `openMapInsets` (coordinator, #137) | Labels stay visible beside a narrow sheet; same rule on web My club and the app editor for parity |
 
 ## Backlog (coordinator)
@@ -126,8 +127,10 @@ Active: Phase 2c (#148) and Phase 2a (`redesign-2a`). At most 2 workers at a tim
 - 2026-12-03 **Merged:** #141 at e7c60d6 (STATUS); #142 at edeca8f (auto-hide flake: the chrome pins in the 30 minutes before overdue; sign-in hash leak fixed with openAt); #143 at 6c2fe77 (design spec: spec, tokens, HTML mockups, shots, decisions D1–D5; mockups sent to the user; coverage desktop 3.1%, web phone 12.2%, app peek 19.5%); #144 (redesign 1a foundation: `packages/ui`, generated tokens, Tailwind v4, CSP-safe primitives with native dialog and NativeSelect, measured heights, CSP test); #145 (stands-flake: map data-settled flag, 12 of 12 passing runs); #146 at 4d35827 (redesign Phase 1: shell, sign-in, DESIGN.md and UI_REDESIGN.md rewrite, 1a touch-variant fix, larger sample pack); #147 at f62603d (redesign 2b: app components ported to the kit in app/src/ui, parity table, static Archivo cuts generated from the bundled variable font).
 - 2026-12-03 **Deployed:** Phase 1 (#146, 4d35827) to dev at 17:00 UTC; smoke and Lighthouse green. Deploy notice and 5 JPGs sent to the UI Director 17:10 (msg 1a23ce3411f45e10, thread 1a239c6f50e7b7d1).
 - 2026-12-03 **App screenshots:** run 47162615864 (after #147) passed; app coverage at rest 20.7%.
-- 2026-12-03 **Open:** #148 (redesign Phase 2c, app Map tab). Phase 2a (web My club map) is on branch `redesign-2a`, screenshots being trimmed before its PR.
-- 2026-12-03 **Emails sent:** redesign plan reply to the UI Director ~03:10 (phases, open decisions, pins, four CLAUDE.md rule conflicts asked of the owner); daily status 13:05; design mockups to the user (#143); reply to the UI Director's plan acceptance 15:08; UAT retest reply 16:12; Phase 1 deploy notice 17:10. The Phase 1a worker launch was first denied by the permission classifier; the user then confirmed the redesign directly (~13:10).
+- 2026-12-03 **Merged (redesign Phases 2–4):** #148 at 3596f7d (Phase 2c app Map tab, with the three app screenshot review fixes); #149 at 63b6b94 (Phase 2a web My club; squash, screenshots trimmed to 2.8 MB JPG); #150 at 2c148b1 (Phase 4 public site); #151 at 5328352 (Phase 3 web admin pages on the kit, incl. the "0 stands" wording). **The redesign is complete: Phases 1–4 are on main and dev.**
+- 2026-12-03 **Deployed to dev (deploy and Lighthouse green):** Phase 2 (#148, #149) 19:30 UTC; Phase 4 (#150) 19:59; Phase 3 (#151) 20:49.
+- 2026-12-03 **Next:** redesign follow-ups worker (halo 3px, HelpMarker geometry, label wrap at 200%, site placeholder captures); UAT retest of Phase 3 and the site.
+- 2026-12-03 **Emails sent:** redesign plan reply to the UI Director ~03:10 (phases, open decisions, pins, four CLAUDE.md rule conflicts asked of the owner); daily status 13:05; design mockups to the user (#143); reply to the UI Director's plan acceptance 15:08; UAT retest reply 16:12; Phase 1 deploy notice 17:10; Phase 2 notice and 4 JPGs to the UI Director 19:30 (msg 1a23d63587777fda); UAT reply with the #150 retest request 20:05; Phase 4 notice to the UI Director 19:59 (msg 1a23d7dbe2ce7464); Phase 3 notice to the UI Director 20:49 (msg 1a23dabc4561a6ac); UAT retest request for Phase 3 and the site 20:49 (msg 1a23dabcc3541f5f). The Phase 1a worker launch was first denied by the permission classifier; the user then confirmed the redesign directly (~13:10).
 - Lesson (2026-12-03): the UAT 12-03 00:17 retest was missed until 16:10 because the thread preview (THREAD_VIEW_SUMMARY) was stale. Always check messageCount with `get_thread` METADATA_ONLY.
 - Backlog (app editing, after #134): a mesh id for stands created offline; a UI message for refused edits; device checks of handle drag versus map pan and the Android keyboard. Per SPEC line 140.
 - Backlog (needs owner or SPEC decision): the Stands page "Checked in · name" status needs a backend feed; check-ins are mesh-only.
@@ -148,11 +151,15 @@ Owner rule (2026-11-26): Grok Bot runs UAT and reviews UI decisions by email. Ev
 
 | Date | Thread / subject | Finding | Decision | PR |
 |---|---|---|---|---|
+| 2026-12-03 | UI Director (coordinator) 20:49 | Phase 3 (#151) live on dev; notice sent (msg 1a23dabc4561a6ac) | Sent for review | #151 |
+| 2026-12-03 | UI Director (coordinator) 19:59 | Phase 4 (#150) live on dev; notice sent (msg 1a23d7dbe2ce7464) | Sent for review | #150 |
+| 2026-12-03 | UI Director (coordinator) 19:30 | Phase 2 (#148, #149) live on dev; notice and 4 JPGs (msg 1a23d63587777fda) | Sent for review | #148, #149 |
+| 2026-12-03 | UAT 19:41 redesign retest (#146–#149 on dev) | 0 new findings; all pass. The "0 stands" minor was still open | Closed for #146–#149. "0 stands" fixed in #151 (Phase 3), **awaiting retest**. Replied 20:05 with the #150 retest request; Phase 3 and site retest requested 20:49 | #146–#149, #151 |
 | 2026-12-03 | App screenshots review (coordinator) | The selected Check In tile had a weak selected state | Accepted | #148 |
 | 2026-12-03 | App screenshots review (coordinator) | Map labels collided behind the Check In sheet | Accepted | #148 |
 | 2026-12-03 | App screenshots review (coordinator) | "Edit club map" was a button holding a description | Accepted | #148 |
 | 2026-12-03 | UI Director (coordinator) 17:10 | Phase 1 (#146) deployed to dev 17:00 UTC; deploy notice and 5 JPGs | Sent for review | #146 |
-| 2026-12-03 | UAT retest 00:17 (read 16:10) | All 4 #139 fixes PASS. Minor: "0 stands" wording | Closed; the wording goes to Phase 3 as "N assigned stands". Replied 16:12 | #139 |
+| 2026-12-03 | UAT retest 00:17 (read 16:10) | All 4 #139 fixes PASS. Minor: "0 stands" wording | Closed; the wording was fixed in Phase 3 as "N assigned stands" (#151), awaiting retest. Replied 16:12 | #139, #151 |
 | 2026-12-03 | UI Director 14:57 | Plan accepted with conditions: app matches web; CSP test before the Phase 1 merge; ship 1b and 1c visibly together; no stalling. Rule conflicts are for Jaycob | Accepted; CSP test in #144. Replied 15:08 | #144, #146 |
 | 2026-12-03 | UI Director 02:41 | FULL VISUAL REDESIGN ORDER (shadcn/ui), relayed as owner-directed ("Jaycob rejected the app") | Accepted; plan reply ~03:10 (phases 1a–1d, 2a–2c, 3, 4). Pushback kept: CLAUDE.md defaults (Archivo, 48 hit area, body 16, map text 13) until the owner answers | #143–#148 |
 | 2026-12-02 | Main CI 0af40f9 | Clock-dependent web test failed ("Sunset in 2h" against a regex expecting "2h "); Deploy dev and screenshots passed | Fixed: fake clock plus readout edge-case tests | #140 |
