@@ -61,7 +61,7 @@ export function SystemCard({ item }: { item: System }) {
       <ControlIcon
         icon={help ? Hand : MapPin}
         size={ui.control.badgeIcon}
-        color={ui.colors[help ? 'warning' : 'muted-foreground']!}
+        color={ui.colors[help ? 'warning' : 'muted-foreground']}
       />
       <Text style={[styles.systemText, help && styles.helpText]}>
         {item.text}, {time}

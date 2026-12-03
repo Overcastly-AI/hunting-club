@@ -27,7 +27,7 @@ export function StandSquare({
 }) {
   const styles = useStyles();
   const ui = useUiTheme();
-  const ink = ui.colors.foreground!;
+  const ink = ui.colors.foreground;
   // The ring is drawn outside the square: the box grows by it and keeps its centre.
   const grow = selected ? SELECTED_RING - UI_BORDER_WIDTH : 0;
   return (

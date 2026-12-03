@@ -5,25 +5,31 @@ import { makeStyles, maxFontScale, uiText, useTheme, type ThemeColorToken } from
 
 const { text: LABEL_TEXT, maxWidth: LABEL_MAX_WIDTH } = mapChrome.labels;
 
+/** The widest gap, px, between neighbouring copies on one ring of the halo. */
+const HALO_MAX_GAP = 1.25;
+
 /**
- * Where the halo's copies sit around the text: eight steps of `halo` px around a circle. React
- * Native has no text stroke, and a text shadow blurs, so the halo is the words drawn in the halo
- * colour at each step, under the words themselves. The same on iOS and Android.
+ * Where the halo's copies sit around the text. React Native has no text stroke, and a text
+ * shadow blurs, so the halo is the words drawn in the halo colour at each step, under the words
+ * themselves; the same on iOS and Android. One ring of copies at `halo` px drew an outline with a
+ * gap inside it, speckled on thin 13 px strokes (UI review 2026-12-03), so the copies fill two
+ * rings, at half the halo and at the halo, never more than HALO_MAX_GAP px apart: a solid halo.
  */
-export const HALO_STEPS = Array.from({ length: 8 }, (_, i) => {
-  const angle = (i * Math.PI) / 4;
+export const HALO_STEPS = [LABEL_TEXT.halo / 2, LABEL_TEXT.halo].flatMap((radius) => {
+  const count = Math.max(8, 4 * Math.ceil((2 * Math.PI * radius) / HALO_MAX_GAP / 4));
   const round = (n: number) => Math.round(n * 100) / 100;
-  return {
-    dx: round(Math.cos(angle) * LABEL_TEXT.halo),
-    dy: round(Math.sin(angle) * LABEL_TEXT.halo),
-  };
+  return Array.from({ length: count }, (_, i) => {
+    const angle = (i * 2 * Math.PI) / count;
+    return { dx: round(Math.cos(angle) * radius), dy: round(Math.sin(angle) * radius) };
+  });
 });
 
 /**
- * A second line's ink: muted by default; `fresh` for a stand that is open; `warning` for someone
- * who asked for a hand (Ask for a Hand's gold, text on every surface).
+ * A second line's ink: `--foreground` by default (a hunter's "2 min ago": muted grey over aerial
+ * imagery did not read, UI review 2026-12-03); `fresh` for a stand that is open; `warning` for
+ * someone who asked for a hand (Ask for a Hand's gold, text on every surface).
  */
-export type LabelDetailTone = Extract<ThemeColorToken, 'textSecondary' | 'fresh' | 'warning'>;
+export type LabelDetailTone = Extract<ThemeColorToken, 'text' | 'fresh' | 'warning'>;
 
 type Props = {
   /** The words as drawn (`mapLabelText`: cut to fit the label's 140 px). */
@@ -43,7 +49,8 @@ type Props = {
 
 /**
  * Words on the map with no box (redesign spec 2, `mapChrome.labels.text`): the first line 13/600
- * in `--foreground` (or `color`), an optional second line 13/400 muted, both on a halo of
+ * in `--foreground` (or `color`), an optional second line 13/400 in `--foreground` (or its tone),
+ * both on a solid halo of
  * `--map-halo` (light on dark in the dark theme, dark on light in daylight), one line each within
  * the 140 px cap (at large text a line wraps within it; `placeMapLabels` sizes the box to its
  * lines). Only the words are read out; the halo's copies are hidden from screen readers.
@@ -51,7 +58,7 @@ type Props = {
 export function MapLabel({
   text,
   detail,
-  detailTone = 'textSecondary',
+  detailTone = 'text',
   color = LABEL_TEXT.color,
   style,
   testID,

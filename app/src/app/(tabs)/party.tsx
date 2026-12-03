@@ -5,6 +5,7 @@ import { AboutSection } from '../../about/AboutSection';
 import { ClubSection } from '../../club/ClubSection';
 import { Screen } from '../../components/Screen';
 import { HarvestList } from '../../harvest/HarvestList';
+import { tabTitle } from '../../navigation/tabs';
 import { PartyQr } from '../../party/PartyQr';
 import { YourNameSection } from '../../profile/NamePrompt';
 import { radioCopy } from '../../radio/copy';
@@ -16,7 +17,10 @@ import { Button, Card, CardContent, CardHeader, CardTitle } from '../../ui';
 
 export default function PartyScreen() {
   return (
-    <Screen title="Party" description="Start a party or scan a Party QR code to hunt together.">
+    <Screen
+      title={tabTitle('party')}
+      description="Start a party or scan a Party QR code to hunt together."
+    >
       <ClubSection />
       <PartyQr />
       <YourNameSection />

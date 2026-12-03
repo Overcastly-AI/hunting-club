@@ -86,7 +86,7 @@ function Cell({
       style={({ pressed }) => [styles.cell, divided && styles.divided, pressed && styles.pressed]}
     >
       {icon ? (
-        <ControlIcon icon={icon} size={ui.control.icon} color={ui.colors.foreground!} />
+        <ControlIcon icon={icon} size={ui.control.icon} color={ui.colors.foreground} />
       ) : (
         children
       )}

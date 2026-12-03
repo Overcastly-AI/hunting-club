@@ -158,7 +158,7 @@ anywhere**, on or off the map.
 | badge | 13/16 | 13/16 | 500 |
 | tab bar label | n/a | 13/16 | 500 |
 | map label, first line | 13/16 | 13/16 | 600, 3 px stroke halo in `plate` (`paint-order: stroke fill`) |
-| map label, second line | 13/16 | 13/16 | 400, muted-foreground, same halo |
+| map label, second line | 13/16 | 13/16 | 400, foreground (UI review 2026-12-03: muted did not read on imagery), same solid halo |
 | area label | 13/16 | 13/16 | 500, +0.06em, halo |
 | hunter initials | 13 | 13 | 600 |
 | map pill | 13/18 | 14/18 | 500, tabular |

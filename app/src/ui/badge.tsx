@@ -1,4 +1,4 @@
-import { UI_BORDER_WIDTH } from '@huntclub/design';
+import { UI_BORDER_WIDTH, type UiColorName } from '@huntclub/design';
 import type { LucideIcon } from 'lucide-react-native';
 import { Text, View } from 'react-native';
 
@@ -24,7 +24,7 @@ export type BadgeVariant = (typeof BADGE_VARIANTS)[number];
 export type BadgeSize = 'default' | 'count';
 
 /** Words and icon colour per variant (shadcn variable names). */
-const INK: Record<BadgeVariant, string> = {
+const INK: Record<BadgeVariant, UiColorName> = {
   default: 'primary-foreground',
   secondary: 'secondary-foreground',
   outline: 'foreground',
@@ -57,7 +57,7 @@ export function Badge({ label, variant = 'secondary', size = 'default', icon }: 
   const styles = useStyles();
   const ui = useUiTheme();
   const Icon = icon ?? (variant in TONES ? TONES[variant as keyof typeof TONES].icon : undefined);
-  const ink = ui.colors[INK[variant]]!;
+  const ink = ui.colors[INK[variant]];
   return (
     <View
       accessible

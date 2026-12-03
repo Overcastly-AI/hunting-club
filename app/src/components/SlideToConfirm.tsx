@@ -113,13 +113,13 @@ export function SlideToConfirm({
 }
 
 const INSET = spacing.xs;
-const THUMB = sizes.primaryButtonMaxHeight - 2 * INSET;
+const THUMB = sizes.slideTrack - 2 * INSET;
 
 const useStyles = makeStyles((theme) => ({
   wrap: { gap: spacing.sm },
   // The track sits in the deepest tone with a control edge; the thumb is the main action.
   track: {
-    minHeight: sizes.primaryButtonMaxHeight,
+    minHeight: sizes.slideTrack,
     borderRadius: radii.lg,
     backgroundColor: theme.colors.canvas,
     borderWidth: sizes.controlBorder,

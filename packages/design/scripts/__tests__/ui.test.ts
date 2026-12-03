@@ -9,6 +9,8 @@ import {
   TAB_BAR_MEDIA,
   TOUCH_MEDIA,
   UI_COLOR_VARIABLES,
+  UI_EFFECT_COLORS,
+  UI_EFFECT_VARIABLES,
   UI_MIN_TEXT,
   uiColors,
   uiControl,
@@ -49,7 +51,13 @@ describe('shadcn tokens from theme.ts (redesign spec 1 to 3)', () => {
       const colors = uiColors(themes[name]);
       expect(colors.background).toBe(themes[name].colors.canvas);
       expect(colors.popover).toBe(themes[name].colors.plate);
-      expect(uiThemes[name].colors).toEqual(colors);
+      // The app's colours are those plus the effect colours (the HUD's fill and edge, the scrim),
+      // so `ui.colors.hud` is the HUD fill the web's theme.css draws, never undefined.
+      const effectColors = Object.fromEntries(
+        UI_EFFECT_COLORS.map((k) => [UI_EFFECT_VARIABLES[k], themes[name].effects[k]]),
+      );
+      expect(uiThemes[name].colors).toEqual({ ...colors, ...effectColors });
+      expect(uiThemes[name].colors.hud).toBe(themes[name].effects.hud);
     }
   });
 

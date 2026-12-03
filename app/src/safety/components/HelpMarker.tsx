@@ -43,7 +43,7 @@ export function HelpMarker({ alert, now }: { alert: IncomingAlert; now: number }
             <ControlIcon
               icon={alert.kind === 'help' ? Hand : AlarmClock}
               size={HELP.icon}
-              color={ui.colors.warning!}
+              color={ui.colors.warning}
             />
           </View>
         </MarkerHitArea>
