@@ -84,5 +84,9 @@ export const SHOTS = {
     'feature-chat',
     'Whole-club chat over the radio, with quick replies along the bottom.',
   ),
+  featureHarvests: shot(
+    'feature-harvests',
+    'Log a harvest: pick the species, sex and who to share it with, private by default.',
+  ),
   featureRoster: shot('feature-roster', 'The club roster in the club admin.'),
 } as const satisfies Record<string, Shot>;
