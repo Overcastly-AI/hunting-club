@@ -11,6 +11,7 @@ import {
   AREA_LABEL_SPACING,
   formatCoverage,
   giveWay,
+  HUNTER_LABEL_HEIGHT,
   LABEL_FROM_CENTRE,
   LABEL_HEIGHT,
   mapChrome,
@@ -18,6 +19,7 @@ import {
   measureCoverage,
   openMapInsets,
   placeAreaLabels,
+  placeHunterLabels,
   placeMapLabels,
   PLATE_EDGE_ROOM,
   plateClear,
@@ -375,6 +377,67 @@ describe('area labels give way to stands', () => {
     expect(n40.text).toBe('North 40');
     expect(rectsOverlap(n40.rect, marker) || rectsOverlap(n40.rect, label)).toBe(false);
     expect(n40.rect.y).not.toBe(areaLabelBox(north.name, north.x, north.y).rect.y);
+  });
+});
+
+describe("hunters' names (placeHunterLabels, placeMapLabels)", () => {
+  const deep = mapChrome.labels.minZoom;
+  const dale = { id: 'dale', name: 'Dale', detail: '1 min ago', x: 200, y: 100 };
+  const { size } = mapChrome.markers.hunter;
+  /** A hunter's circle as drawn. */
+  const circle = (h: { x: number; y: number }): Rect => ({
+    x: h.x - size / 2,
+    y: h.y - size / 2,
+    width: size,
+    height: size,
+  });
+  const drawn = (h: { id: string; x: number; y: number }) => ({ id: h.id, rect: circle(h) });
+
+  it('puts a hunter on the right, else the left; under the sheet, the ring only', () => {
+    expect(placeHunterLabels([dale], 1000, []).get('dale')!.side).toBe('right');
+    // A second hunter just right of Dale: Dale's name goes left.
+    const rk = { id: 'rk', name: 'RK', detail: '2 min ago', x: 260, y: 100 };
+    const placed = placeHunterLabels([dale, rk], 1000, [drawn(dale), drawn(rk)]);
+    expect(placed.get('dale')!.side).toBe('left');
+    expect(placed.get('dale')!.rect.height).toBe(HUNTER_LABEL_HEIGHT);
+    const sheet = [{ x: 0, y: 80, width: 1000, height: 100 }];
+    expect(placeHunterLabels([dale], 1000, [], sheet).size).toBe(0);
+  });
+
+  it("never draws a stand's or an area's name over a hunter's (Creek Bottom over Dale)", () => {
+    const creekBottom = { id: 'cb', name: 'Creek Bottom', x: 200, y: 118 };
+    const north = { id: 'n', name: 'North 40', x: 240, y: 90 };
+    const alone = placeMapLabels([creekBottom], [north], 1000, deep);
+    expect(alone.stands.has('cb')).toBe(true);
+    const placed = placeMapLabels([creekBottom], [north], 1000, deep, null, [], [dale]);
+    expect(placed.hunters.get('dale')).toBe('right');
+    const hunterLabel = placeHunterLabels([dale], 1000, []).get('dale')!.rect;
+    const target = standTarget(dale.x, dale.y);
+    // The stand's name hides (or the stand's tap target would sit on Dale's), the area's moves.
+    expect(placed.stands.has('cb')).toBe(false);
+    for (const { rect } of placed.areas.values()) {
+      expect(rectsOverlap(rect, hunterLabel) || rectsOverlap(rect, target)).toBe(false);
+    }
+  });
+
+  it('keeps every hunter label clear of every other hunter (RK over On the move)', () => {
+    const hunters = [0, 1, 2, 3].map((i) => ({
+      id: `h${i}`,
+      name: `Hunter ${i}`,
+      detail: 'Just now',
+      x: 200 + i * 12,
+      y: 100 + i * 6,
+    }));
+    const { hunters: shown } = placeMapLabels([], [], 1000, deep, null, [], hunters);
+    const rects = placeHunterLabels(hunters, 1000, hunters.map(drawn));
+    expect(shown.size).toBe(rects.size);
+    const list = [...rects.values()].map((r) => r.rect);
+    for (const [i, a] of list.entries()) {
+      for (const b of list.slice(i + 1)) expect(rectsOverlap(a, b)).toBe(false);
+      for (const h of hunters) {
+        if (rects.get(h.id)?.rect !== a) expect(rectsOverlap(a, circle(h))).toBe(false);
+      }
+    }
   });
 });
 

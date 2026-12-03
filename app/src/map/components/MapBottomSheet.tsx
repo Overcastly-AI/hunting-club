@@ -7,14 +7,12 @@ import { StandSquare } from '../../components/StandSquare';
 import { HELP_AUDIENCE_TEXT, type Audience } from '../../domain/audience';
 import { ASK_FOR_A_HAND } from '../../safety/wording';
 import { makeUiStyles, spacing, tabularNums, uiText, useUiTheme } from '../../theme';
-import { Badge, Button } from '../../ui';
-import { ControlIcon } from '../../ui/icon';
+import { Badge, Button, ListRow, ListRowIcon, ListSection } from '../../ui';
 import type { ClubStand } from '../../checkin/placement';
 import { OPEN_STAND, placeLabel } from '../labels';
 import type { HunterOnMap, HunterPlace } from '../types';
 import { DetentSheet } from './DetentSheet';
 import { HunterRing } from './HunterMarker';
-import { SheetRow, SheetSection } from './SheetRow';
 
 /** What the sheet says before you check in: nobody sees your location until you do. */
 export const NOT_CHECKED_IN = 'Not checked in';
@@ -117,8 +115,8 @@ export function MapBottomSheet(props: MapBottomSheetProps) {
       }
     >
       {checkedIn ? (
-        <SheetRow
-          leading={<RowIcon icon={Repeat2} />}
+        <ListRow
+          leading={<ListRowIcon icon={Repeat2} />}
           title="Change spot"
           chevron
           onPress={props.onChangeSpot}
@@ -127,12 +125,12 @@ export function MapBottomSheet(props: MapBottomSheetProps) {
       <OutNow hunters={props.hunters} now={props.now} />
       {props.nearestStand ? (
         <>
-          <SheetSection title={NEAREST_STAND} />
+          <ListSection title={NEAREST_STAND} />
           <NearestStandRow nearest={props.nearestStand} onPress={props.onShowStand} />
         </>
       ) : null}
-      <SheetRow
-        leading={<RowIcon icon={ClipboardList} />}
+      <ListRow
+        leading={<ListRowIcon icon={ClipboardList} />}
         title={LOG_A_HARVEST}
         trailing={<Text style={styles.aside}>{HARVEST_PRIVATE}</Text>}
         accessibilityLabel={`${LOG_A_HARVEST}. ${HARVEST_PRIVATE}`}
@@ -152,17 +150,6 @@ function checkedInStatus(p: Extract<MapBottomSheetProps, { state: 'checkedIn' }>
   };
 }
 
-/** A row's 20 px icon, muted, where a tile would be. */
-function RowIcon({ icon }: { icon: typeof Hand }) {
-  const ui = useUiTheme();
-  const styles = useStyles();
-  return (
-    <View style={styles.rowIcon}>
-      <ControlIcon icon={icon} size={ui.control.icon} color={ui.colors['muted-foreground']!} />
-    </View>
-  );
-}
-
 /** The nearest stand's 32 px tile, its name, how far and that it is open: a tap shows it on the map. */
 function NearestStandRow({
   nearest,
@@ -175,7 +162,7 @@ function NearestStandRow({
   const ui = useUiTheme();
   const { stand, distance } = nearest;
   return (
-    <SheetRow
+    <ListRow
       leading={<StandSquare type={stand.type} size={ui.control.avatar} />}
       title={stand.name}
       detail={
@@ -197,17 +184,17 @@ function OutNow({ hunters, now }: { hunters: readonly HunterOnMap[]; now: number
   const styles = useStyles();
   return (
     <View>
-      <SheetSection
+      <ListSection
         title={OUT_NOW}
         aside={<Badge size="count" variant="secondary" label={String(hunters.length)} />}
       />
       {hunters.length === 0 ? (
-        <SheetRow title="Nobody else is checked in" />
+        <ListRow title="Nobody else is checked in" />
       ) : (
         hunters.map((hunter) => {
           const heard = describeFreshness(hunter.heardAt, now);
           return (
-            <SheetRow
+            <ListRow
               key={hunter.id}
               leading={<HunterRing hunter={hunter} now={now} />}
               title={hunter.displayName}
@@ -230,7 +217,6 @@ const useStyles = makeUiStyles((ui) => ({
   statusTitle: { ...uiText('title'), color: ui.colors.foreground },
   statusRest: { ...uiText('small'), color: ui.colors['muted-foreground'] },
   actions: { flexDirection: 'row', gap: spacing[2], alignItems: 'center' },
-  rowIcon: { width: ui.control.avatar, alignItems: 'center' },
   aside: { ...uiText('small'), color: ui.colors['muted-foreground'] },
   open: { color: ui.colors.fresh },
   time: { ...uiText('small'), ...tabularNums, color: ui.colors['muted-foreground'] },

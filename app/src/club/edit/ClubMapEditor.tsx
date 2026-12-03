@@ -83,7 +83,7 @@ import { MAP_CHROME_OFF } from '../../map/components/MapLayers';
 import { PropertyLineLayer } from '../../map/components/PropertyLineLayer';
 import { mapLabels } from '../../map/mapLabels';
 import { useReduceMotion } from '../../hooks/useReduceMotion';
-import { boundsAround, groundPoint, type CameraView } from '../../map/geo';
+import { boundsAround, cameraViewOf, groundPoint, type CameraView } from '../../map/geo';
 import { makeStyles, radii, sizes, spacing, textStyles } from '../../theme';
 import { useClub, useClubMapPacks, type EditOutcome } from '../ClubProvider';
 import { entitlementOf } from '../entitlement';
@@ -310,8 +310,7 @@ export function ClubMapEditor({
       );
   };
   const onRegionDidChange = (event: NativeSyntheticEvent<ViewStateChangeEvent>) => {
-    const { center, zoom, bearing } = event.nativeEvent;
-    setView({ center: { lon: center[0], lat: center[1] }, zoom, bearing: bearing ?? 0 });
+    setView(cameraViewOf(event.nativeEvent));
   };
 
   // Once the plan is here, opens on what `opening` names, through the menu's own steps.

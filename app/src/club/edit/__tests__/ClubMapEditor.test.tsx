@@ -19,11 +19,15 @@ import {
   standEditTitle,
   newStand,
 } from '@huntclub/shared';
-import { mapChrome, sheetLayout, type SheetDetent } from '@huntclub/design';
+import { mapChrome, sheetLayout, uiThemes, type SheetDetent } from '@huntclub/design';
 import { TEST_SQUARE } from '@huntclub/shared/testing';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react-native';
 
+import { ChevronRight } from 'lucide-react-native';
+import { StyleSheet } from 'react-native';
+
 import { groundPoint } from '../../../map/geo';
+import { iconsOf } from '../../../test-utils/icons';
 import { fakeCamera } from '../../../test-utils/fakeMapLibre';
 import { a11yProblems, setLargeText } from '../../../test-utils/a11yAudit';
 import { clubWrapper } from '../../../test-utils/clubFixture';
@@ -152,7 +156,13 @@ describe('who sees it', () => {
     );
     await syncClub(db, synced, CLUB_ID, NOW);
     await render(wrap(<ClubSection now={() => NOW} />));
-    expect(await screen.findByRole('button', { name: new RegExp(editCopy.entry) })).toBeTruthy();
+    const row = await screen.findByRole('button', { name: new RegExp(editCopy.entry) });
+    // A 48 list row (the web's listRow): icon, title, a muted 13 line and a chevron, no button edge.
+    const box = StyleSheet.flatten(row.props.style) as Record<string, unknown>;
+    expect([box.minHeight, box.borderWidth]).toEqual([uiThemes.dark.control.listRow, undefined]);
+    const hint = StyleSheet.flatten(screen.getByText(editCopy.entryHint).props.style);
+    expect([hint.fontSize, hint.color]).toEqual([13, uiThemes.dark.colors['muted-foreground']]);
+    expect(iconsOf(row, ChevronRight)).toHaveLength(1);
   });
 
   it('shows a member no editor on the Club tab', async () => {

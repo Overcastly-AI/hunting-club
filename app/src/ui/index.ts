@@ -37,6 +37,7 @@ export {
 export { HIT, hitSlop } from './hit';
 export { Input, Textarea, type InputProps, type InputRef } from './input';
 export { Label } from './label';
+export { ListRow, ListRowIcon, ListSection } from './list-row';
 export { RadioGroup, RadioGroupIndicator, RadioGroupItem } from './radio-group';
 export { Separator } from './separator';
 export {

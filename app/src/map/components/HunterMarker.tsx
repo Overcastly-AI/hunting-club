@@ -11,6 +11,7 @@ import {
   type ThemeColorToken,
 } from '../../theme';
 import { hunterAccessibilityLabel } from '../labels';
+import type { LabelSide } from '../mapLabels';
 import type { HunterOnMap } from '../types';
 import { MapLabel } from './MapLabel';
 import { MarkerHitArea, labelFromBox } from './MarkerHitArea';
@@ -22,6 +23,8 @@ type Props = {
   now: number;
   /** Just the ring and initials, no label (the chat's strip of map; a hunter under the sheet). */
   compact?: boolean;
+  /** Which side of the ring the label goes (`placeHunterLabels`): the right by default. */
+  labelSide?: LabelSide;
 };
 
 /**
@@ -67,10 +70,15 @@ export function HunterRing({ hunter, now }: Pick<Props, 'hunter' | 'now'>) {
  * name over how long ago their radio was heard. Only the circle fades: the label keeps full
  * contrast, and its age says how old.
  */
-export function HunterMarker({ hunter, now, compact }: Props) {
+export function HunterMarker({ hunter, now, compact, labelSide = 'right' }: Props) {
   const styles = useStyles();
+  const left = labelSide === 'left';
   return (
-    <View accessible accessibilityLabel={hunterAccessibilityLabel(hunter, now)} style={styles.row}>
+    <View
+      accessible
+      accessibilityLabel={hunterAccessibilityLabel(hunter, now)}
+      style={[styles.row, left && styles.reversed]}
+    >
       <MarkerHitArea testID="hunter-hit-area">
         <HunterRing hunter={hunter} now={now} />
       </MarkerHitArea>
@@ -79,7 +87,7 @@ export function HunterMarker({ hunter, now, compact }: Props) {
           testID="hunter-label"
           text={hunter.displayName}
           detail={describeFreshness(hunter.heardAt, now).short}
-          style={styles.label}
+          style={left ? styles.labelLeft : styles.labelRight}
         />
       )}
     </View>
@@ -102,5 +110,7 @@ const useStyles = makeUiStyles((ui) => ({
   solid: { borderStyle: 'solid' },
   dashed: { borderStyle: 'dashed' },
   initials: { ...uiText('initials'), color: ui.colors.foreground },
-  label: { marginLeft: labelFromBox(HUNTER.size) },
+  reversed: { flexDirection: 'row-reverse' },
+  labelRight: { marginLeft: labelFromBox(HUNTER.size) },
+  labelLeft: { marginRight: labelFromBox(HUNTER.size) },
 }));

@@ -46,18 +46,11 @@ function Swatch({ view }: { view: BasemapView }) {
 }
 
 /**
- * A thumbnail (redesign spec 6.4, 6.8): its picture 72 x 48, radius 6, a 1 px `--border` edge,
- * its name 13/500 under it, 6 apart. The chosen one has a 2 px `--primary` ring 2 px outside the
- * picture, and its name in `--foreground` (the others' in `--muted-foreground`).
+ * A thumbnail (redesign spec 6.4, 6.8): its picture 72 x 48, radius md, a 1 px `--border` edge,
+ * its name 13/500 under it, 6 apart. The chosen one has the 2 px `--primary` ring (`UI_RING`) 2 px
+ * outside the picture, and its name in `--foreground` (the others' in `--muted-foreground`).
  */
-export const BASEMAP_THUMB = {
-  width: 72,
-  height: 48,
-  radius: 6,
-  gap: 6,
-  ring: 2,
-  offset: 2,
-} as const;
+export const BASEMAP_THUMB = { width: 72, height: 48, gap: 6 } as const;
 
 type Props = { view: BasemapView; label: string; selected: boolean; onPress: () => void };
 

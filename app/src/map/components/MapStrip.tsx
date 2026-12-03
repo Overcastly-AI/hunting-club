@@ -8,6 +8,7 @@ import { makeStyles, radii, spacing, textStyles } from '../../theme';
 import { CONTINENTAL_US_VIEW, basemapStyle, DEFAULT_BASEMAP } from '../basemaps';
 import { useMapData, type MapDataSource } from '../dataSource';
 import { useFramedBounds } from '../useFramedBounds';
+import { usePlacedLabels } from '../usePlacedLabels';
 import { MAP_CHROME_OFF, MapLayers } from './MapLayers';
 
 /** "5 out now. Tap to see the map." over the chat's strip of map. */
@@ -39,6 +40,8 @@ export function MapStrip({ height, onPress, dataSource }: Props) {
   const mapStyle = useMemo(() => basemapStyle(DEFAULT_BASEMAP), []);
   const bounds = useFramedBounds(data.hunters.map((h) => h.position));
   const compact = !!onPress;
+  // Above Check In: the names placed by the shared rule, so none is drawn over another.
+  const placed = usePlacedLabels(data, now);
 
   const map = (
     <Map
@@ -49,13 +52,22 @@ export function MapStrip({ height, onPress, dataSource }: Props) {
       touchZoom={false}
       touchRotate={false}
       touchPitch={false}
+      onLayout={placed.onLayout}
+      onRegionDidChange={placed.onRegionDidChange}
     >
       {bounds ? (
         <Camera bounds={bounds} padding={PADDING} />
       ) : (
         <Camera initialViewState={CONTINENTAL_US_VIEW} />
       )}
-      <MapLayers data={data} alerts={alerts} now={now} compact={compact} />
+      <MapLayers
+        data={data}
+        alerts={alerts}
+        now={now}
+        compact={compact}
+        standLabels={placed.stands}
+        hunterLabels={placed.hunters}
+      />
     </Map>
   );
 

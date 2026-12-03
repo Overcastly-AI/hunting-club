@@ -2,10 +2,9 @@ import { STAND_PICKER } from '@huntclub/design';
 
 import { StandSquare } from '../../components/StandSquare';
 import { useUiTheme } from '../../theme';
-import { Sheet } from '../../ui';
+import { ListRow, Sheet } from '../../ui';
 import { openStandAccessibilityLabel } from '../labels';
 import type { OpenStandOnMap } from '../types';
-import { SheetRow } from './SheetRow';
 
 type Props = {
   /** The stands close together that a tap landed on (`standGroups`), in the map's order. */
@@ -27,7 +26,7 @@ export function StandPickerSheet({ stands, visible, onSelect, onClose }: Props) 
   return (
     <Sheet visible={visible} title={STAND_PICKER.title} onClose={onClose}>
       {stands.map((stand) => (
-        <SheetRow
+        <ListRow
           key={stand.id}
           testID="stand-picker-row"
           leading={<StandSquare type={stand.type} size={ui.control.avatar} />}

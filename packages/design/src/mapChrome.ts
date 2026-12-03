@@ -353,8 +353,8 @@ export interface LabelCandidate {
 
 /**
  * Which markers show their label: none below `labels.minZoom` but the `selected` one; above it,
- * each in turn (the selected one first) unless its label would overlap a label already shown or
- * another marker. None shows over `covered` (what the sheet takes of the map: `sheetCovers`),
+ * each in turn (the selected one first) unless its label would overlap a label already shown (or
+ * one of `taken`) or another marker. None shows over `covered` (what the sheet takes of the map: `sheetCovers`),
  * the selected one neither: a name never sits under the sheet. The rest are icons only, and
  * show their name on a tap.
  */
@@ -363,12 +363,14 @@ export function visibleLabels(
   zoom: number,
   selected?: string | null,
   covered: readonly Rect[] = [],
+  taken: readonly Rect[] = [],
 ): Set<string> {
   const shown = new Set<string>();
   const ordered = [...candidates].sort(
     (a, b) => Number(b.id === selected) - Number(a.id === selected),
   );
-  const placed: Rect[] = [];
+  // `taken`: what is already on the map (the hunters' markers and labels) counts as shown.
+  const placed: Rect[] = [...taken];
   for (const c of ordered) {
     const chosen = c.id === selected;
     if (!chosen && zoom < mapChrome.labels.minZoom) continue;
@@ -546,6 +548,67 @@ export function areaLabelBox(name: string, x: number, y: number): { text: string
   };
 }
 
+const MARKERS = mapChrome.markers;
+
+/** A marker as drawn, `size` px square, centred on (`x`, `y`) (its tap target is larger). */
+const drawnMarker = (x: number, y: number, size: number): Rect => ({
+  x: x - size / 2,
+  y: y - size / 2,
+  width: size,
+  height: size,
+});
+
+/** A hunter's label: two lines (the name over how long ago), each over its halo. */
+export const HUNTER_LABEL_HEIGHT =
+  2 * Math.ceil(mapChrome.labels.text.size * 1.25) + 2 * mapChrome.labels.text.halo;
+
+/** From a hunter marker's centre to its label's near edge: half the circle, then the gap. */
+const HUNTER_LABEL_FROM_CENTRE = MARKERS.hunter.size / 2 + mapChrome.labels.gap;
+
+/** A hunter at (`x`, `y`) to label: their name over `detail` (how long ago they were heard). */
+export interface HunterLabelPoint extends MapLabelPoint {
+  detail: string;
+}
+
+/**
+ * Which hunters show their label, and on which side (redesign spec 3, HunterMarker): each in
+ * turn, on the right, else the left, where its marker is clear of `covered` (the sheet, as
+ * `plateClear`) and its label overlaps none of `covered`, no marker but its own (`markers`:
+ * every stand and hunter as drawn) and no hunter label placed
+ * before it. Hunters show at every zoom: who is out matters more than a place name, so stand
+ * and area names give way to them (`placeMapLabels`). Ids missing show the ring only.
+ */
+export function placeHunterLabels(
+  hunters: readonly HunterLabelPoint[],
+  mapWidth: number,
+  markers: readonly { id: string; rect: Rect }[],
+  covered: readonly Rect[] = [],
+): Map<string, { side: 'right' | 'left'; rect: Rect }> {
+  const placed = new Map<string, { side: 'right' | 'left'; rect: Rect }>();
+  for (const h of hunters) {
+    // A hunter under the sheet keeps the ring only: no label is drawn out from under it.
+    if (!plateClear(h.x, h.y, covered)) continue;
+    const width = Math.max(mapLabelText(h.name).width, mapLabelText(h.detail).width);
+    const preferred = plateSide(h.x, HUNTER_LABEL_FROM_CENTRE, width, mapWidth);
+    const sides =
+      preferred === 'right' ? (['right', 'left'] as const) : (['left', 'right'] as const);
+    const taken = [...covered, ...[...placed.values()].map((p) => p.rect)];
+    for (const side of sides) {
+      const x =
+        side === 'right' ? h.x + HUNTER_LABEL_FROM_CENTRE : h.x - HUNTER_LABEL_FROM_CENTRE - width;
+      const rect = { x, y: h.y - HUNTER_LABEL_HEIGHT / 2, width, height: HUNTER_LABEL_HEIGHT };
+      const clear =
+        !taken.some((r) => rectsOverlap(r, rect)) &&
+        !markers.some((m) => m.id !== h.id && rectsOverlap(m.rect, rect));
+      if (clear) {
+        placed.set(h.id, { side, rect });
+        break;
+      }
+    }
+  }
+  return placed;
+}
+
 /**
  * Where `label` goes so it overlaps none of `obstacles`: where it is, else moved straight up or
  * down just clear of one (with `labels.gap` to spare), the smallest move first and down before
@@ -609,6 +672,11 @@ export interface PlacedMapLabels {
   groups: Map<string, readonly string[]>;
 }
 
+/** With them, the hunters whose label shows and on which side (`placeHunterLabels`). */
+export interface PlacedMapLabelsWithHunters extends PlacedMapLabels {
+  hunters: Map<string, 'right' | 'left'>;
+}
+
 /**
  * What the sheet takes of a `map`-sized map at its `layout` (`sheetLayout`), px from the map's
  * top left plus `origin` (where the map starts on screen): the sheet itself and the footer line's
@@ -646,8 +714,10 @@ export const plateClear = (x: number, y: number, covered: readonly Rect[]) =>
  * a tap on a stand never lands on an area's name. With `covered` (what the sheet and its footer
  * line take of the map, `sheetCovers`), the names give way to the sheet: a stand's name
  * goes on the side clear of it, else it hides, and an area's name moves or hides (`giveWay`)
- * rather than sit under the sheet. Ids missing from a map show no name. With them,
- * at every zoom, the stands whose targets overlap (`standGroups`).
+ * rather than sit under the sheet. With `hunters`, their names go first (`placeHunterLabels`), and
+ * every stand and area name gives way to each hunter's 48 px target and shown label, so no two
+ * names are ever drawn over each other. Ids missing from a map show no name. With them, at
+ * every zoom, the stands whose targets overlap (`standGroups`).
  */
 export function placeMapLabels(
   stands: readonly MapLabelPoint[],
@@ -656,11 +726,26 @@ export function placeMapLabels(
   zoom: number,
   selected?: string | null,
   covered: readonly Rect[] = [],
-): PlacedMapLabels {
+  hunters: readonly HunterLabelPoint[] = [],
+): PlacedMapLabelsWithHunters {
   const candidates = stands.map((s) => standLabelCandidate(s, s.x, s.y, mapWidth, covered));
-  const shown = visibleLabels(candidates, zoom, selected, covered);
+  const hunterTargets = hunters.map((h) => standTarget(h.x, h.y));
+  const people = placeHunterLabels(
+    hunters,
+    mapWidth,
+    [
+      ...hunters.map((h) => ({ id: h.id, rect: drawnMarker(h.x, h.y, MARKERS.hunter.size) })),
+      ...stands.map((s) => ({
+        id: `stand:${s.id}`,
+        rect: drawnMarker(s.x, s.y, MARKERS.stand.size),
+      })),
+    ],
+    covered,
+  );
+  const hunterRects = [...hunterTargets, ...[...people.values()].map((p) => p.rect)];
+  const shown = visibleLabels(candidates, zoom, selected, covered, hunterRects);
   const standLabels = new Map<string, StandLabelLayout>();
-  const obstacles: Rect[] = [...covered];
+  const obstacles: Rect[] = [...covered, ...hunterRects];
   candidates.forEach((candidate, i) => {
     obstacles.push(candidate.marker);
     if (!shown.has(candidate.id)) return;
@@ -675,7 +760,13 @@ export function placeMapLabels(
     const rect = placed.get(id);
     if (rect) areaLabels.set(id, { text, rect });
   }
-  return { stands: standLabels, areas: areaLabels, groups: standGroups(stands) };
+  const hunterSides = new Map([...people].map(([id, { side }]) => [id, side]));
+  return {
+    stands: standLabels,
+    areas: areaLabels,
+    groups: standGroups(stands),
+    hunters: hunterSides,
+  };
 }
 
 /**

@@ -161,6 +161,19 @@ export function boundsAroundPoint(center: LatLon, radius: number): Bounds {
 /** Where the map's camera is: its centre, zoom (MapLibre's 512 px based) and bearing. */
 export type CameraView = { center: LatLon; zoom: number; bearing: number };
 
+/** The camera a MapLibre region event reports (`onRegionDidChange`), as a `CameraView`. */
+export function cameraViewOf(state: {
+  center: readonly number[];
+  zoom: number;
+  bearing?: number;
+}): CameraView {
+  return {
+    center: { lon: state.center[0]!, lat: state.center[1]! },
+    zoom: state.zoom,
+    bearing: state.bearing ?? 0,
+  };
+}
+
 /**
  * Where `point` is drawn on a map `size` points big showing `view` (Web Mercator, the map's
  * own projection), in points from the map's top left. Pure, so stand labels can be placed
