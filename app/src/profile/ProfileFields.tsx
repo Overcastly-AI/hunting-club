@@ -12,11 +12,10 @@ import {
 import { useState } from 'react';
 import { View } from 'react-native';
 
-import { Button } from '../components/Button';
-import { Field } from '../components/Field';
 import type { MyProfile } from '../db/appState';
 import { makeStyles, spacing } from '../theme';
 import { nameCopy } from './copy';
+import { Button, TextField } from '../ui';
 
 type DraftSource = {
   /** The profile saved on this phone, if any: it wins over the radio. */
@@ -76,22 +75,22 @@ export function ProfileFields({
 }) {
   return (
     <>
-      <Field
+      <TextField
         label={nameLabel}
         value={draft.displayName}
         maxLength={DISPLAY_NAME_MAX}
         autoCapitalize="words"
         autoComplete="name"
-        hint={draft.fromRadio ? nameCopy.fromRadio : undefined}
+        description={draft.fromRadio ? nameCopy.fromRadio : undefined}
         error={nameError(draft.displayName)}
         onChangeText={draft.setDisplayName}
       />
-      <Field
+      <TextField
         label={initialsLabel}
         value={draft.initials}
         maxLength={INITIALS_MAX}
         autoCapitalize="characters"
-        hint={nameCopy.initialsHint}
+        description={nameCopy.initialsHint}
         error={initialsError(draft.initials)}
         onChangeText={draft.setInitials}
       />
@@ -126,13 +125,13 @@ export function NameForm({
     <View style={styles.form}>
       <ProfileFields draft={draft} />
       <Button
-        variant="primary"
+        variant="default"
         size="lg"
         label={saveLabel}
         disabled={!profile}
         onPress={() => profile && onSave(profile)}
       />
-      {onSkip ? <Button variant="tertiary" label={nameCopy.skip} onPress={onSkip} /> : null}
+      {onSkip ? <Button variant="ghost" label={nameCopy.skip} onPress={onSkip} /> : null}
     </View>
   );
 }

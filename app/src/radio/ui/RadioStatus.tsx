@@ -1,9 +1,8 @@
 import { Radio, RadioOff } from 'lucide-react-native';
 import { Text, View } from 'react-native';
 
-import { Badge } from '../../components/Badge';
-
-import { makeStyles, spacing, textStyles } from '../../theme';
+import { makeUiStyles, spacing, uiText } from '../../theme';
+import { Badge } from '../../ui';
 import { radioCopy } from '../copy';
 import { useRadio } from '../RadioProvider';
 
@@ -31,7 +30,7 @@ export function RadioStatus() {
   return (
     <View style={styles.status} accessibilityRole="summary">
       <Badge
-        tone={ready ? 'success' : 'neutral'}
+        variant={ready ? 'success' : 'secondary'}
         icon={ready ? Radio : RadioOff}
         label={radioCopy.link[link]}
       />
@@ -41,8 +40,8 @@ export function RadioStatus() {
   );
 }
 
-const useStyles = makeStyles((theme) => ({
+const useStyles = makeUiStyles((ui) => ({
   status: { gap: spacing.xs },
-  name: { ...textStyles.label, color: theme.colors.text },
-  detail: { ...textStyles.body, color: theme.colors.textSecondary },
+  name: { ...uiText('label'), color: ui.colors.foreground },
+  detail: { ...uiText('body'), color: ui.colors['muted-foreground'] },
 }));

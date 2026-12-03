@@ -1,3 +1,4 @@
+import { UI_BORDER_WIDTH } from '@huntclub/design';
 import { formatShortDate } from '@huntclub/shared';
 import {
   Check,
@@ -11,24 +12,11 @@ import {
   type LucideIcon,
 } from 'lucide-react-native';
 import type { ReactNode } from 'react';
-import { Alert, Text, View } from 'react-native';
+import { Alert, Pressable, Text, View } from 'react-native';
 
 import type { LocalClubMapPack } from '../../club/mapPacks';
-import { Badge } from '../../components/Badge';
-import { Button } from '../../components/Button';
-import { EmptyState } from '../../components/EmptyState';
 import { STAND_ICON_COMPONENTS } from '../../components/icons';
-import { Sheet } from '../../components/Sheet';
-import { ToggleRow } from '../../components/ToggleRow';
-import {
-  ICON_SIZE,
-  makeStyles,
-  sizes,
-  spacing,
-  textStyles,
-  useTheme,
-  type StatusTone,
-} from '../../theme';
+import { makeUiStyles, spacing, uiText, useUiTheme } from '../../theme';
 import {
   BASEMAP_VIEWS,
   BASEMAP_VIEW_LABELS,
@@ -46,6 +34,8 @@ import {
 import type { MapPack, MapPackStatus } from '../mapPacks';
 import { formatBytes } from '../tiles';
 import { BasemapThumb } from './BasemapThumb';
+import { Badge, Button, Empty, Sheet, Switch, type BadgeVariant } from '../../ui';
+import { ControlIcon } from '../../ui/icon';
 
 type Props = {
   visible: boolean;
@@ -82,7 +72,7 @@ export function packStatusText(pack: MapPack, percentage: number | undefined): s
 }
 
 /** The badge tone beside a downloaded area's status (the word says it too). */
-export const PACK_STATUS_TONE: Record<MapPackStatus, StatusTone> = {
+export const PACK_STATUS_TONE: Record<MapPackStatus, BadgeVariant> = {
   complete: 'success',
   downloading: 'info',
   failed: 'warning',
@@ -142,12 +132,12 @@ export function LayersSheet({
       </View>
       <Text style={styles.credit}>Map data: {BASEMAPS[baseOf(basemap)].attribution}</Text>
       {onFitProperty ? (
-        <Button icon={Fullscreen} label={FIT_PROPERTY} onPress={onFitProperty} />
+        <Button variant="outline" icon={Fullscreen} label={FIT_PROPERTY} onPress={onFitProperty} />
       ) : null}
 
       <View style={styles.rows}>
         {available.map((id) => (
-          <ToggleRow
+          <LayerRow
             key={id}
             label={MAP_LAYER_LABELS[id]}
             icon={LAYER_ICONS[id]}
@@ -161,9 +151,9 @@ export function LayersSheet({
         {SAVED_ON_THIS_PHONE}
       </Text>
       {packs.length === 0 && !clubPack ? (
-        <EmptyState icon={MapIcon} title="No areas saved yet">
+        <Empty icon={MapIcon} title="No areas saved yet">
           Download the area you hunt so the map works with no signal.
-        </EmptyState>
+        </Empty>
       ) : (
         <View style={styles.rows}>
           {clubPack ? (
@@ -176,13 +166,13 @@ export function LayersSheet({
               title={`${pack.name}, ${basemapBySource(pack.source)?.label ?? pack.source}`}
               status={
                 <Badge
-                  tone={PACK_STATUS_TONE[pack.status]}
+                  variant={PACK_STATUS_TONE[pack.status]}
                   label={packStatusText(pack, progress[pack.id])}
                 />
               }
             >
               <Button
-                variant="danger"
+                variant="outline"
                 icon={Trash2}
                 label="Delete"
                 accessibilityHint={`Deletes ${pack.name} from this phone`}
@@ -193,12 +183,44 @@ export function LayersSheet({
         </View>
       )}
       <Button
-        variant="primary"
+        variant="default"
         icon={Download}
         label="Download the map for this area"
         onPress={onDownload}
       />
     </Sheet>
+  );
+}
+
+/**
+ * A layer's on/off row, 48 tall: icon, label and the Switch. The whole row is the switch (its
+ * hit area), so the Switch inside only draws the state (the knob's side says it, not colour alone).
+ */
+function LayerRow({
+  label,
+  icon,
+  on,
+  onChange,
+}: {
+  label: string;
+  icon: LucideIcon;
+  on: boolean;
+  onChange: (on: boolean) => void;
+}) {
+  const styles = useStyles();
+  const ui = useUiTheme();
+  return (
+    <Pressable
+      accessibilityRole="switch"
+      accessibilityLabel={label}
+      accessibilityState={{ checked: on }}
+      onPress={() => onChange(!on)}
+      style={({ pressed }) => [styles.layer, pressed && styles.pressed]}
+    >
+      <ControlIcon icon={icon} size={ui.control.icon} color={ui.colors['muted-foreground']!} />
+      <Text style={styles.layerLabel}>{label}</Text>
+      <Switch checked={on} />
+    </Pressable>
   );
 }
 
@@ -217,16 +239,11 @@ function SavedRow({
   children?: ReactNode;
 }) {
   const styles = useStyles();
-  const theme = useTheme();
+  const ui = useUiTheme();
   return (
     <View style={styles.saved}>
       <View style={styles.savedHead}>
-        <Icon
-          size={ICON_SIZE.md}
-          color={theme.colors.textSecondary}
-          accessibilityElementsHidden
-          importantForAccessibility="no-hide-descendants"
-        />
+        <ControlIcon icon={Icon} size={ui.control.icon} color={ui.colors['muted-foreground']!} />
         <View style={styles.savedTexts}>
           <Text style={styles.savedTitle}>{title}</Text>
           {detail ? <Text style={styles.savedDetail}>{detail}</Text> : null}
@@ -238,21 +255,31 @@ function SavedRow({
   );
 }
 
-const useStyles = makeStyles((theme) => ({
+const useStyles = makeUiStyles((ui) => ({
   thumbs: { flexDirection: 'row', gap: spacing.sm },
-  rows: { borderBottomWidth: 1, borderColor: theme.colors.borderSubtle },
-  heading: { ...textStyles.title3, color: theme.colors.text },
-  credit: { ...textStyles.caption, color: theme.colors.textSecondary },
+  rows: { borderBottomWidth: UI_BORDER_WIDTH, borderColor: ui.colors.border },
+  heading: { ...uiText('sectionHead'), color: ui.colors['muted-foreground'] },
+  credit: { ...uiText('small'), color: ui.colors['muted-foreground'] },
+  layer: {
+    minHeight: ui.control.listRow,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing[3],
+    borderTopWidth: UI_BORDER_WIDTH,
+    borderColor: ui.colors.border,
+  },
+  pressed: { backgroundColor: ui.colors.accent },
+  layerLabel: { ...uiText('body'), color: ui.colors.foreground, flex: 1 },
   saved: {
-    minHeight: sizes.listRow,
+    minHeight: ui.control.listRow,
     gap: spacing.sm,
     paddingVertical: spacing.sm,
     paddingHorizontal: spacing.xs / 2,
-    borderTopWidth: 1,
-    borderColor: theme.colors.borderSubtle,
+    borderTopWidth: UI_BORDER_WIDTH,
+    borderColor: ui.colors.border,
   },
   savedHead: { flexDirection: 'row', alignItems: 'flex-start', gap: spacing.sm + spacing.xs },
   savedTexts: { flex: 1, gap: spacing.xs },
-  savedTitle: { ...textStyles.label, color: theme.colors.text },
-  savedDetail: { ...textStyles.caption, color: theme.colors.textSecondary },
+  savedTitle: { ...uiText('label'), color: ui.colors.foreground },
+  savedDetail: { ...uiText('small'), color: ui.colors['muted-foreground'] },
 }));

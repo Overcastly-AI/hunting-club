@@ -5,12 +5,8 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { ChevronLeft, MessagesSquare, UserRound, Users } from 'lucide-react-native';
 
-import { Banner } from '../components/Banner';
-import { Button } from '../components/Button';
-import { EmptyState } from '../components/EmptyState';
-import { SegmentedControl } from '../components/SegmentedControl';
 import { MapStrip } from '../map/components/MapStrip';
-import { makeStyles, sizes, spacing, textStyles } from '../theme';
+import { makeStyles, sizes, spacing, uiText } from '../theme';
 import { ChatRadioContext, ChatSendError, nameOf, sendChat } from './ChatRadio';
 import { chatStore, useChatItems } from './chatStore';
 import { Composer, MessageBubble, QuickReplies, SystemCard } from './components';
@@ -24,6 +20,7 @@ import {
   type ChatSegment,
   type ConversationKey,
 } from './model';
+import { Alert, Button, Empty, Tabs, TabsList, TabsTrigger } from '../ui';
 
 export const NO_RADIO =
   'Connect your radio to chat. Messages travel over the radio, no cell service needed.';
@@ -91,16 +88,20 @@ export function ChatScreen() {
           <Text accessibilityRole="header" style={styles.title}>
             Chat
           </Text>
-          <SegmentedControl
-            segments={segments}
-            labels={SEGMENT_LABELS}
-            selected={segment}
-            onSelect={(s) => {
+          <Tabs
+            value={segment}
+            onValueChange={(s) => {
               setSegment(s);
               setPeer(null);
             }}
-          />
-          {!radio ? <Banner tone="info">{NO_RADIO}</Banner> : null}
+          >
+            <TabsList style={styles.stretch}>
+              {segments.map((s) => (
+                <TabsTrigger key={s} value={s} label={SEGMENT_LABELS[s]} />
+              ))}
+            </TabsList>
+          </Tabs>
+          {!radio ? <Alert variant="info">{NO_RADIO}</Alert> : null}
         </View>
         <MapStrip height={sizes.chatMapStrip} onPress={() => router.navigate('/')} />
 
@@ -110,12 +111,13 @@ export function ChatScreen() {
             data={people}
             keyExtractor={(n) => String(n)}
             ListEmptyComponent={
-              <EmptyState icon={Users} title="Nobody to message yet">
+              <Empty icon={Users} title="Nobody to message yet">
                 People appear once your radio hears them.
-              </EmptyState>
+              </Empty>
             }
             renderItem={({ item: node }) => (
               <Button
+                variant="outline"
                 icon={UserRound}
                 label={radio ? nameOf(radio, node) : `!${node.toString(16)}`}
                 onPress={() => setPeer(node)}
@@ -127,7 +129,7 @@ export function ChatScreen() {
             {segment === 'direct' && peer !== null ? (
               <View style={styles.header}>
                 <Button
-                  variant="tertiary"
+                  variant="ghost"
                   icon={ChevronLeft}
                   label={`Back to people · ${radio ? nameOf(radio, peer) : ''}`}
                   onPress={() => setPeer(null)}
@@ -143,10 +145,10 @@ export function ChatScreen() {
               ListEmptyComponent={
                 // The list is inverted, so its empty slot is drawn upside down without this.
                 <View style={styles.inverted}>
-                  <EmptyState icon={MessagesSquare} title="No messages yet">
+                  <Empty icon={MessagesSquare} title="No messages yet">
                     Texts, check-ins and shared harvests show up here. They travel over the radio,
                     no cell service needed.
-                  </EmptyState>
+                  </Empty>
                 </View>
               }
               renderItem={({ item }) =>
@@ -166,9 +168,9 @@ export function ChatScreen() {
                 disabled={!radio}
               />
               {problem ? (
-                <Banner tone="warning" live>
+                <Alert variant="warning" live>
                   {problem}
-                </Banner>
+                </Alert>
               ) : null}
             </View>
           </>
@@ -189,7 +191,8 @@ const useStyles = makeStyles((theme) => ({
     gap: spacing.sm,
     backgroundColor: theme.colors.plate,
   },
-  title: { ...textStyles.title2, color: theme.colors.text },
+  title: { ...uiText('pageTitle'), color: theme.colors.text },
+  stretch: { alignSelf: 'stretch' },
   list: { padding: spacing.sm + spacing.xs, gap: spacing.sm, flexGrow: 1 },
   inverted: { transform: [{ scaleY: -1 }] },
   footer: {

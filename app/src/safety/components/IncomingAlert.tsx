@@ -1,12 +1,12 @@
 import type { LatLon } from '@huntclub/mesh';
 import { router } from 'expo-router';
 
-import { Button } from '../../components/Button';
 import { QUICK_REPLIES } from '../../domain/quickReplies';
 import { alertStore } from '../alertStore';
 import type { IncomingAlert as Alert } from '../alerts';
 import { useSafetyRadio } from '../hooks';
 import { incomingAlertText } from '../wording';
+import { Button } from '../../ui';
 import { AlertScreen } from './AlertScreen';
 
 type Props = {
@@ -34,7 +34,7 @@ export function IncomingAlert({ alert, me, onShowOnMap = goToMapTab, canReply = 
     <AlertScreen visible title={title} detail={alert.note ? `${detail}\n“${alert.note}”` : detail}>
       {alert.kind === 'help' && canReply ? (
         <Button
-          variant="primary"
+          variant="default"
           label="On my way"
           detail={`Sends “${QUICK_REPLIES.comingToYou}”`}
           onPress={() => {
@@ -43,8 +43,8 @@ export function IncomingAlert({ alert, me, onShowOnMap = goToMapTab, canReply = 
           }}
         />
       ) : null}
-      <Button label="Show on map" onPress={showOnMap} />
-      <Button label="Close" onPress={close} />
+      <Button variant="outline" label="Show on map" onPress={showOnMap} />
+      <Button variant="ghost" label="Close" onPress={close} />
     </AlertScreen>
   );
 }

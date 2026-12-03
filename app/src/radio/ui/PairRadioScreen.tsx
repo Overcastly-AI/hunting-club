@@ -3,10 +3,6 @@ import { BluetoothSearching, Radio, RadioOff, Settings, Unlink } from 'lucide-re
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Linking, Platform, Pressable, Text, View } from 'react-native';
 
-import { Banner } from '../../components/Banner';
-import { Button } from '../../components/Button';
-import { Card } from '../../components/Card';
-import { EmptyState } from '../../components/EmptyState';
 import { ensureBluetoothPermission, type BluetoothReadiness } from '../../permissions/bluetooth';
 import { Screen } from '../../components/Screen';
 import {
@@ -24,6 +20,7 @@ import { useRadio } from '../RadioProvider';
 import { scanForRadios, type FoundRadio } from '../scan';
 import { signalLabel } from '../signal';
 import { RadioStatus } from './RadioStatus';
+import { Alert, Button, Card, CardContent, CardHeader, CardTitle, Empty } from '../../ui';
 
 const ANDROID_BLUETOOTH_SETTINGS = 'android.settings.BLUETOOTH_SETTINGS';
 
@@ -97,41 +94,51 @@ export function PairRadioScreen({ onDone, onSkip }: Props) {
   const linked = pairedRadio !== null && link !== 'none' && link !== 'disconnected';
 
   const openSettings = (
-    <Button icon={Settings} label={radioCopy.repair.openSettings} onPress={openBluetoothSettings} />
+    <Button
+      variant="outline"
+      icon={Settings}
+      label={radioCopy.repair.openSettings}
+      onPress={openBluetoothSettings}
+    />
   );
 
   return (
     <Screen title={radioCopy.pair.title} description={linked ? undefined : radioCopy.pair.intro}>
       {pairedRadio ? (
-        <Card title={radioCopy.settingsEntry}>
-          <RadioStatus />
-          {link === 'ready' && onDone ? (
-            <Button variant="primary" size="lg" label={radioCopy.pair.done} onPress={onDone} />
-          ) : null}
-          <Button
-            variant="danger"
-            icon={Unlink}
-            label={radioCopy.repair.forgetHere}
-            onPress={() => void forget()}
-          />
+        <Card>
+          <CardHeader>
+            <CardTitle>{radioCopy.settingsEntry}</CardTitle>
+          </CardHeader>
+          <CardContent>
+            <RadioStatus />
+            {link === 'ready' && onDone ? (
+              <Button variant="default" size="lg" label={radioCopy.pair.done} onPress={onDone} />
+            ) : null}
+            <Button
+              variant="destructive"
+              icon={Unlink}
+              label={radioCopy.repair.forgetHere}
+              onPress={() => void forget()}
+            />
+          </CardContent>
         </Card>
       ) : null}
 
       {repairNeeded ? (
-        <Banner tone="warning" action={openSettings}>
+        <Alert variant="warning" action={openSettings}>
           {radioCopy.repair.needed}
-        </Banner>
+        </Alert>
       ) : null}
 
       {readiness === 'bluetoothOff' ? (
-        <Banner tone="warning" action={openSettings}>
+        <Alert variant="warning" action={openSettings}>
           {radioCopy.permissions.bluetoothOff}
-        </Banner>
+        </Alert>
       ) : null}
 
       {!linked ? (
         <Button
-          variant="primary"
+          variant="default"
           size="lg"
           icon={BluetoothSearching}
           label={
@@ -148,9 +155,9 @@ export function PairRadioScreen({ onDone, onSkip }: Props) {
       ) : null}
 
       {failed ? (
-        <Banner tone="warning" live>
+        <Alert variant="warning" live>
           {radioCopy.pair.failed}
-        </Banner>
+        </Alert>
       ) : null}
 
       {!linked && found.length > 0 ? (
@@ -187,28 +194,38 @@ export function PairRadioScreen({ onDone, onSkip }: Props) {
       ) : null}
 
       {!linked && !scanning && readiness === 'granted' && found.length === 0 ? (
-        <EmptyState icon={RadioOff} title={radioCopy.pair.noneFoundTitle}>
+        <Empty icon={RadioOff} title={radioCopy.pair.noneFoundTitle}>
           {radioCopy.pair.noneFound}
-        </EmptyState>
+        </Empty>
       ) : null}
 
       {onSkip && !linked ? (
-        <Button variant="tertiary" label={radioCopy.pair.setUpLater} onPress={onSkip} />
+        <Button variant="ghost" label={radioCopy.pair.setUpLater} onPress={onSkip} />
       ) : null}
 
-      <Card title={radioCopy.pin.title}>
-        <Text style={styles.body}>
-          {radioCopy.pin.body} <Text style={styles.pin}>{MESHTASTIC_BLE.defaultFixedPin}</Text>.
-        </Text>
+      <Card>
+        <CardHeader>
+          <CardTitle>{radioCopy.pin.title}</CardTitle>
+        </CardHeader>
+        <CardContent>
+          <Text style={styles.body}>
+            {radioCopy.pin.body} <Text style={styles.pin}>{MESHTASTIC_BLE.defaultFixedPin}</Text>.
+          </Text>
+        </CardContent>
       </Card>
 
-      <Card title={radioCopy.repair.title}>
-        {radioCopy.repair.body.map((line) => (
-          <Text key={line} style={styles.body}>
-            {line}
-          </Text>
-        ))}
-        {openSettings}
+      <Card>
+        <CardHeader>
+          <CardTitle>{radioCopy.repair.title}</CardTitle>
+        </CardHeader>
+        <CardContent>
+          {radioCopy.repair.body.map((line) => (
+            <Text key={line} style={styles.body}>
+              {line}
+            </Text>
+          ))}
+          {openSettings}
+        </CardContent>
       </Card>
     </Screen>
   );

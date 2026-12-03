@@ -1,3 +1,4 @@
+import { UI_CHECK_STROKE } from '@huntclub/design';
 import { Check } from 'lucide-react';
 import { Checkbox as CheckboxPrimitive } from 'radix-ui';
 import type { ComponentProps } from 'react';
@@ -22,7 +23,7 @@ export function Checkbox({ className, ...props }: ComponentProps<typeof Checkbox
         data-slot="checkbox-indicator"
         className="grid place-content-center text-current"
       >
-        <Check className="size-[calc(var(--ui-check)-4px)]" strokeWidth={2.5} />
+        <Check className="size-[calc(var(--ui-check)-4px)]" strokeWidth={UI_CHECK_STROKE} />
       </CheckboxPrimitive.Indicator>
     </CheckboxPrimitive.Root>
   );

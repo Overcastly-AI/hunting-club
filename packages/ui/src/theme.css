@@ -226,6 +226,7 @@
   --ui-tabs: 36px;
   --ui-tabs-trigger: 30px;
   --ui-badge: 22px;
+  --ui-badge-icon: 14px;
   --ui-count: 20px;
   --ui-table-head: 36px;
   --ui-table-row: 44px;
@@ -238,6 +239,8 @@
   --ui-switch-height: 18px;
   --ui-switch-knob: 12px;
   --ui-check: 16px;
+  --ui-avatar: 32px;
+  --ui-avatar-sm: 28px;
   --ui-pill: 36px;
   --ui-icon: 16px;
   --ui-hit: 48px;
@@ -424,6 +427,7 @@
   --spacing-tabs: var(--ui-tabs);
   --spacing-tabs-trigger: var(--ui-tabs-trigger);
   --spacing-badge: var(--ui-badge);
+  --spacing-badge-icon: var(--ui-badge-icon);
   --spacing-count: var(--ui-count);
   --spacing-table-head: var(--ui-table-head);
   --spacing-table-row: var(--ui-table-row);
@@ -436,6 +440,8 @@
   --spacing-switch-height: var(--ui-switch-height);
   --spacing-switch-knob: var(--ui-switch-knob);
   --spacing-check: var(--ui-check);
+  --spacing-avatar: var(--ui-avatar);
+  --spacing-avatar-sm: var(--ui-avatar-sm);
   --spacing-pill: var(--ui-pill);
   --spacing-icon: var(--ui-icon);
   --spacing-hit: var(--ui-hit);

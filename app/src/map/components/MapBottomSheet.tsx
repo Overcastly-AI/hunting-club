@@ -1,9 +1,8 @@
-import type { SheetDetent } from '@huntclub/design';
+import { mapChrome, type SheetDetent } from '@huntclub/design';
 import { describeAge, positionAge } from '@huntclub/shared';
 import { Hand, MapPin, NotebookPen, Repeat2 } from 'lucide-react-native';
 import { Pressable, Text, View } from 'react-native';
 
-import { Button } from '../../components/Button';
 import { StandSquare } from '../../components/StandSquare';
 import { HELP_AUDIENCE_TEXT, type Audience } from '../../domain/audience';
 import { ASK_FOR_A_HAND } from '../../safety/wording';
@@ -12,6 +11,7 @@ import { hunterPlateDetail, placeLabel } from '../labels';
 import type { HunterOnMap, HunterPlace } from '../types';
 import type { ClubStand } from '../../checkin/placement';
 import { DetentSheet } from './DetentSheet';
+import { Button } from '../../ui';
 
 /** What the sheet says before you check in: nobody sees your location until you do. */
 export const NOT_CHECKED_IN = 'Not checked in';
@@ -89,23 +89,31 @@ export function MapBottomSheet(props: MapBottomSheetProps) {
         <>
           <View style={styles.main}>
             {checkedIn ? (
-              <Button variant="primary" size="sheet" label="Check Out" onPress={props.onCheckOut} />
+              <Button
+                variant="default"
+                size="lg"
+                style={styles.sheetAction}
+                label="Check Out"
+                onPress={props.onCheckOut}
+              />
             ) : (
               <Button
-                variant="primary"
-                size="sheet"
+                variant="default"
+                size="lg"
+                style={styles.sheetAction}
                 icon={MapPin}
                 label="Check In"
                 onPress={props.onCheckIn}
               />
             )}
           </View>
-          {/* Gold, a hand, and who it pings. Never red, never worded like an emergency. */}
+          {/* A gold hand, and who it pings. Never red, never worded like an emergency. */}
           <Button
-            variant="help"
-            size="sheet"
-            iconOnly
+            variant="outline"
+            size="icon"
+            style={styles.sheetSquare}
             icon={Hand}
+            iconColor="warning"
             label={ASK_FOR_A_HAND}
             detail={HELP_AUDIENCE_TEXT[props.audience]}
             onPress={props.onAskForHand}
@@ -114,9 +122,10 @@ export function MapBottomSheet(props: MapBottomSheetProps) {
       }
     >
       {checkedIn ? (
-        <Button icon={Repeat2} label="Change spot" onPress={props.onChangeSpot} />
+        <Button variant="outline" icon={Repeat2} label="Change spot" onPress={props.onChangeSpot} />
       ) : null}
       <Button
+        variant="outline"
         icon={NotebookPen}
         label="Log a harvest"
         detail="Private"
@@ -195,6 +204,14 @@ const useStyles = makeStyles((theme) => ({
   status: { ...textStyles.body, color: theme.colors.textSecondary },
   statusTitle: { ...textStyles.label, color: theme.colors.text },
   main: { flexGrow: 1, flexShrink: 1, flexBasis: 0 },
+  // The action row keeps its 56 px height (mapChrome.sheet.actionRow) until the sheet's peek
+  // is restyled (redesign Phase 2c: Check In 48, Ask for a Hand 48 x 48).
+  sheetAction: { minHeight: mapChrome.sheet.actionRow },
+  sheetSquare: {
+    width: mapChrome.sheet.actionRow,
+    height: mapChrome.sheet.actionRow,
+    minHeight: mapChrome.sheet.actionRow,
+  },
   heading: { ...textStyles.label, color: theme.colors.text, paddingVertical: spacing.xs },
   row: {
     minHeight: sizes.listRow,

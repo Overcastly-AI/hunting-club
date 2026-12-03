@@ -5,9 +5,6 @@ import { useState } from 'react';
 import { ScrollView, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
-import { Button } from '../components/Button';
-import { Choice } from '../components/Choice';
-import { Field } from '../components/Field';
 import { STAND_ICON_COMPONENTS } from '../components/icons';
 import { SlideToConfirm } from '../components/SlideToConfirm';
 import { useNow } from '../hooks/useNow';
@@ -22,7 +19,9 @@ import { checkInChoices } from './modes';
 import { overdueNote } from './overdueNote';
 import { placementFrom, type CheckInDraft } from './placement';
 import { SendStatusText } from './SendStatusText';
+import { ModeTile } from './ModeTile';
 import { STANDS_NEAREST_FIRST, StandList } from './StandList';
+import { Button, TextField, RadioGroup, RadioGroupItem } from '../ui';
 
 const NO_RADIO =
   'Connect your radio to check in. Check-ins travel over the radio so your party can see you.';
@@ -127,7 +126,7 @@ export function CheckInScreen({
               </Text>
             )}
             {onClose ? (
-              <Button variant="tertiary" iconOnly icon={X} label={BACK_TO_MAP} onPress={onClose} />
+              <Button variant="ghost" size="icon" icon={X} label={BACK_TO_MAP} onPress={onClose} />
             ) : null}
           </View>
           {changing ? (
@@ -139,8 +138,7 @@ export function CheckInScreen({
           <View accessibilityRole="radiogroup" style={styles.modes}>
             {choices.map((choice) => (
               <View key={choice.mode} style={styles.mode}>
-                <Choice
-                  look="tile"
+                <ModeTile
                   icon={MODE_ICONS[choice.mode]}
                   label={choice.label}
                   detail={choice.detail}
@@ -153,7 +151,7 @@ export function CheckInScreen({
           {chosen ? <Text style={styles.modeDetail}>{chosen.detail}</Text> : null}
 
           {draft.mode === CheckInMode.Spot ? (
-            <Field
+            <TextField
               label="Name this spot (optional)"
               value={draft.spotName ?? ''}
               onChangeText={(spotName) => setDraft((d) => ({ ...d, spotName }))}
@@ -176,16 +174,14 @@ export function CheckInScreen({
           ) : null}
 
           {club && draft.mode === CheckInMode.Area ? (
-            <View accessibilityRole="radiogroup" style={styles.group}>
+            <RadioGroup
+              value={draft.areaId}
+              onValueChange={(areaId) => setDraft((d) => ({ ...d, areaId }))}
+            >
               {club.areas.map((area) => (
-                <Choice
-                  key={area.meshId}
-                  label={area.name}
-                  selected={draft.areaId === area.meshId}
-                  onPress={() => setDraft((d) => ({ ...d, areaId: area.meshId }))}
-                />
+                <RadioGroupItem key={area.meshId} value={area.meshId} label={area.name} />
               ))}
-            </View>
+            </RadioGroup>
           ) : null}
 
           <OverdueLine text={note.text} time={note.time} />
@@ -251,7 +247,6 @@ const useStyles = makeStyles((theme) => ({
   // Two modes to a row.
   mode: { flexGrow: 1, flexBasis: '40%' },
   modeDetail: { ...textStyles.body, color: theme.colors.textSecondary },
-  group: { gap: spacing.sm },
   note: {
     ...textStyles.body,
     color: theme.colors.textSecondary,

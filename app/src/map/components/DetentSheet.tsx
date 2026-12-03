@@ -20,7 +20,7 @@ import {
   type LayoutChangeEvent,
 } from 'react-native';
 
-import { Grabber } from '../../components/Grabber';
+import { SheetGrabber } from '../../ui';
 import { ICON_SIZE, makeStyles, radii, sizes, spacing, textStyles, useTheme } from '../../theme';
 import { useShortWindow } from '../useShortWindow';
 
@@ -161,7 +161,7 @@ export function DetentSheet(props: Props) {
             style={styles.handle}
             testID="map-sheet-handle"
           >
-            <Grabber />
+            <SheetGrabber />
             {full ? (
               <Text testID="map-sheet-title" numberOfLines={1} style={styles.title}>
                 {props.title}

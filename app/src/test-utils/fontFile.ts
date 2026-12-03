@@ -3,7 +3,13 @@ import { readFileSync } from 'node:fs';
 export type FontAxis = { tag: string; min: number; default: number; max: number };
 
 /** Natural line height of the font as a multiple of its font size (`hhea` ascender + descender + line gap). */
-export type FontFile = { axes: FontAxis[]; family: string | undefined; lineHeightEm: number };
+export type FontFile = {
+  axes: FontAxis[];
+  family: string | undefined;
+  lineHeightEm: number;
+  /** OS/2 usWeightClass (400 regular, 500 medium, 600 semibold). */
+  weightClass: number | undefined;
+};
 
 /** Reads the variation axes, typographic family name and line metrics of a TrueType font. */
 export function readFontFile(path: string): FontFile {
@@ -41,7 +47,9 @@ export function readFontFile(path: string): FontFile {
   const descender = data.readInt16BE(hhea + 6);
   const lineGap = data.readInt16BE(hhea + 8);
 
+  const os2 = tables.get('OS/2');
   return {
+    weightClass: os2 === undefined ? undefined : data.readUInt16BE(os2 + 4),
     axes,
     family: readName(data, tables.get('name'), 16),
     lineHeightEm: (ascender - descender + lineGap) / unitsPerEm,

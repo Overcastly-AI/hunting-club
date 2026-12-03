@@ -11,12 +11,8 @@ import type { ReactElement } from 'react';
 import { Pressable, Text, View } from 'react-native';
 
 import { CheckInRadioContext, type CheckInRadio } from '../checkin/CheckInRadio';
-import { Button } from '../components/Button';
-import { Choice } from '../components/Choice';
 import { OptionButtons } from '../components/OptionButtons';
-import { SegmentedControl } from '../components/SegmentedControl';
 import { SlideToConfirm } from '../components/SlideToConfirm';
-import { Field } from '../components/Field';
 import { onboardingCopy } from '../onboarding/copy';
 import { MapDownloadStep } from '../onboarding/MapDownloadStep';
 import { NameStep } from '../onboarding/NameStep';
@@ -33,6 +29,19 @@ import { answerPermissionAlerts } from '../test-utils/alerts';
 import { placePhone } from '../test-utils/fakeMapLibre';
 import { renderWithRadio } from '../test-utils/renderWithRadio';
 import { resetBluetoothForTests } from '../test-utils/resetBluetooth';
+import {
+  BUTTON_SIZES,
+  BUTTON_VARIANTS,
+  Button,
+  Checkbox,
+  RadioGroup,
+  RadioGroupItem,
+  Switch,
+  Tabs,
+  TabsList,
+  TabsTrigger,
+  TextField,
+} from '../ui';
 
 jest.mock(
   'react-native-ble-manager',
@@ -159,27 +168,42 @@ describe('safety alerts at 200 % text', () => {
 });
 
 describe('shared controls at 200 % text (every tappable thing outside the map)', () => {
-  it.each(['primary', 'secondary', 'help'] as const)('%s button', async (variant) => {
+  it.each(BUTTON_VARIANTS)('%s button, every size: a 48 hit area', async (variant) => {
     expect(
       await audit(
-        <Button variant={variant} label="Check in" detail="Pings your party" onPress={jest.fn()} />,
+        <View>
+          {BUTTON_SIZES.map((size) => (
+            <Button
+              key={size}
+              variant={variant}
+              size={size}
+              label="Check in"
+              detail="Pings your party"
+              onPress={jest.fn()}
+            />
+          ))}
+        </View>,
       ),
     ).toEqual([]);
   });
 
-  it('choice, segmented control, option buttons, slider and text field', async () => {
+  it('radio group, tabs, switch, checkbox, option buttons, slider and text field', async () => {
     const problems = await audit(
       <View>
-        <Choice label="Most detail" detail="About 40 MB" selected onPress={jest.fn()} />
-        <SegmentedControl
-          segments={['party', 'direct'] as const}
-          labels={{ party: 'Party', direct: 'Direct' }}
-          selected="party"
-          onSelect={jest.fn()}
-        />
+        <RadioGroup value="most" onValueChange={jest.fn()}>
+          <RadioGroupItem value="most" label="Most detail" detail="About 40 MB" />
+        </RadioGroup>
+        <Tabs value="party" onValueChange={jest.fn()}>
+          <TabsList>
+            <TabsTrigger value="party" label="Party" />
+            <TabsTrigger value="direct" label="Direct" />
+          </TabsList>
+        </Tabs>
+        <Switch checked accessibilityLabel="Stands" onCheckedChange={jest.fn()} />
+        <Checkbox checked accessibilityLabel="Share" onCheckedChange={jest.fn()} />
         <OptionButtons options={['Buck', 'Doe'] as const} onPress={jest.fn()} />
         <SlideToConfirm label="Slide to ask for a hand" tone="help" onConfirm={jest.fn()} />
-        <Field label="Name this area (optional)" />
+        <TextField label="Name this area (optional)" />
       </View>,
     );
     expect(problems).toEqual([]);
@@ -199,10 +223,27 @@ describe('the audit itself', () => {
     );
     expect(problems).toEqual([
       'View has no spoken label',
-      'View is 30 px tall (min 48)',
+      'View hits 30 px tall (min 48)',
       'Text "Go" is cut to 1 line(s)',
       'Text "Go" stops growing at 1.3×',
       'Text "Go" sits in a fixed-height View',
+    ]);
+  });
+
+  it('counts hitSlop: a box drawn under 48 passes only when its hit area reaches 48', async () => {
+    const control = (slop: number) => (
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={`Slop ${slop}`}
+        hitSlop={{ top: slop, bottom: slop, left: slop, right: slop }}
+        style={{ width: 40, height: 40 }}
+        onPress={jest.fn()}
+      />
+    );
+    expect(await audit(control(4))).toEqual([]);
+    expect(await audit(control(2))).toEqual([
+      'View "Slop 2" hits 44 px tall (min 48)',
+      'View "Slop 2" hits 44 px wide (min 48)',
     ]);
   });
 });

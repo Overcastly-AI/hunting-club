@@ -1,10 +1,9 @@
 import { Download } from 'lucide-react-native';
 import { useMemo, useState } from 'react';
-import { Text, View } from 'react-native';
+import { Text } from 'react-native';
 
-import { Button } from '../../components/Button';
 import { formatShortDate } from '@huntclub/shared';
-import { makeStyles, spacing, textStyles } from '../../theme';
+import { makeUiStyles, uiText } from '../../theme';
 import { BASEMAP_IDS, BASEMAPS, type BasemapId } from '../basemaps';
 import type { DownloadRequest } from '../offline';
 import {
@@ -15,9 +14,7 @@ import {
   type Bounds,
   type DetailLevel,
 } from '../tiles';
-import { Choice } from '../../components/Choice';
-import { Sheet } from '../../components/Sheet';
-import { Field } from '../../components/Field';
+import { Button, RadioGroup, RadioGroupItem, Sheet, TextField } from '../../ui';
 
 type LayerChoice = BasemapId | 'both';
 
@@ -97,41 +94,40 @@ export function DownloadAreaSheet({
       <Text accessibilityRole="header" style={styles.heading}>
         Layers
       </Text>
-      <View accessibilityRole="radiogroup" style={styles.group}>
+      <RadioGroup value={layer} onValueChange={setLayer}>
         {LAYER_CHOICES.map((choice) => (
-          <Choice
-            key={choice.id}
-            label={choice.label}
-            selected={layer === choice.id}
-            onPress={() => setLayer(choice.id)}
-          />
+          <RadioGroupItem key={choice.id} value={choice.id} label={choice.label} />
         ))}
-      </View>
+      </RadioGroup>
 
       <Text accessibilityRole="header" style={styles.heading}>
         Detail
       </Text>
-      <View accessibilityRole="radiogroup" style={styles.group}>
+      <RadioGroup value={levelId} onValueChange={setLevelId}>
         {estimates.map(({ level, bytes, tooBig }) => (
-          <Choice
+          <RadioGroupItem
             key={level.id}
+            value={level.id}
             label={level.label}
             detail={tooBig ? 'Too big. Zoom in to a smaller area' : `About ${formatBytes(bytes)}`}
-            selected={levelId === level.id}
             disabled={tooBig}
-            onPress={() => setLevelId(level.id)}
           />
         ))}
-      </View>
+      </RadioGroup>
       <Text style={styles.caption}>
         Limit: {DOWNLOAD_LIMITS.maxTiles.toLocaleString()} map tiles or{' '}
         {formatBytes(DOWNLOAD_LIMITS.maxBytes)} per layer.
       </Text>
 
-      <Field label="Name this area (optional)" value={name} onChangeText={setName} maxLength={40} />
+      <TextField
+        label="Name this area (optional)"
+        value={name}
+        onChangeText={setName}
+        maxLength={40}
+      />
 
       <Button
-        variant="primary"
+        variant="default"
         size="lg"
         icon={Download}
         label={busy ? 'Starting download…' : 'Download'}
@@ -144,9 +140,8 @@ export function DownloadAreaSheet({
   );
 }
 
-const useStyles = makeStyles((theme) => ({
-  group: { gap: spacing.sm },
-  heading: { ...textStyles.title3, color: theme.colors.text },
-  body: { ...textStyles.body, color: theme.colors.textSecondary },
-  caption: { ...textStyles.caption, color: theme.colors.textSecondary },
+const useStyles = makeUiStyles((ui) => ({
+  heading: { ...uiText('sectionHead'), color: ui.colors['muted-foreground'] },
+  body: { ...uiText('body'), color: ui.colors['muted-foreground'] },
+  caption: { ...uiText('small'), color: ui.colors['muted-foreground'] },
 }));

@@ -9,15 +9,13 @@ import { LogIn, Mail, RefreshCw } from 'lucide-react-native';
 import { Text } from 'react-native';
 
 import { useAnnounce } from '../components/announce';
-import { Banner } from '../components/Banner';
-import { Button } from '../components/Button';
 import { Screen } from '../components/Screen';
-import { Field } from '../components/Field';
 import { useCodeEntry } from '@huntclub/shared/useCodeEntry';
 import { useCooldown } from '@huntclub/shared/useCooldown';
 import { makeStyles, textStyles } from '../theme';
 import { useClub } from './ClubProvider';
 import { clubCopy } from './copy';
+import { Alert, Button, TextField } from '../ui';
 
 const copy = clubCopy.signIn;
 
@@ -98,7 +96,7 @@ export function SignInScreen({ onDone }: { onDone: () => void }) {
     <Screen title={copy.title} description={copy.intro}>
       {challenge === null ? (
         <>
-          <Field
+          <TextField
             label={copy.email}
             placeholder={copy.emailPlaceholder}
             value={email}
@@ -109,7 +107,7 @@ export function SignInScreen({ onDone }: { onDone: () => void }) {
             textContentType="emailAddress"
           />
           <Button
-            variant="primary"
+            variant="default"
             size="lg"
             icon={Mail}
             label={busy === 'send' ? copy.sending : copy.sendCode}
@@ -121,9 +119,9 @@ export function SignInScreen({ onDone }: { onDone: () => void }) {
       ) : (
         <>
           <Text style={styles.body}>{copy.codeSent(challenge.email)}</Text>
-          <Field
+          <TextField
             label={copy.code(challenge.kind)}
-            hint={copy.codeHelp(challenge.kind)}
+            description={copy.codeHelp(challenge.kind)}
             value={entry.code}
             onChangeText={entry.change}
             keyboardType="number-pad"
@@ -132,7 +130,7 @@ export function SignInScreen({ onDone }: { onDone: () => void }) {
             style={styles.code}
           />
           <Button
-            variant="primary"
+            variant="default"
             size="lg"
             icon={LogIn}
             label={busy === 'confirm' ? copy.signingIn : copy.confirm}
@@ -141,7 +139,7 @@ export function SignInScreen({ onDone }: { onDone: () => void }) {
             onPress={entry.submit}
           />
           <Button
-            variant="tertiary"
+            variant="ghost"
             icon={RefreshCw}
             label={
               waiting
@@ -155,7 +153,7 @@ export function SignInScreen({ onDone }: { onDone: () => void }) {
             onPress={() => void resend()}
           />
           <Button
-            variant="tertiary"
+            variant="ghost"
             label={copy.useOtherEmail}
             disabled={busy !== null}
             onPress={() => {
@@ -166,14 +164,14 @@ export function SignInScreen({ onDone }: { onDone: () => void }) {
         </>
       )}
       {notice ? (
-        <Banner tone="success" live>
+        <Alert variant="success" live>
           {notice}
-        </Banner>
+        </Alert>
       ) : null}
       {error ? (
-        <Banner tone="danger" live>
+        <Alert variant="destructive" live>
           {error}
-        </Banner>
+        </Alert>
       ) : null}
     </Screen>
   );
