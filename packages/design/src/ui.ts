@@ -1,0 +1,460 @@
+// The redesign's shadcn/ui tokens (docs/design/redesign-spec.md 1 to 3), derived from the one
+// source in theme.ts: the web's theme.css (packages/ui/src/theme.css, written by uiThemeCss())
+// and the app's theme object (uiThemes) are both built from here, and a parity test in the app
+// holds the two equal. No React Native or DOM code.
+import { kebab, rem } from './css';
+import { breakpoints, sizes } from './sizes';
+import {
+  THEME_ATTRIBUTE,
+  themes,
+  type Theme,
+  type ThemeColorToken,
+  type ThemeEffects,
+  type ThemeName,
+} from './theme';
+import { fontFamily } from './type';
+
+/**
+ * Each theme token's shadcn variable(s), one to one (redesign spec 1.2). The first name is the
+ * token's own; the rest are shadcn's aliases of the same job (the sidebar's, and every
+ * `*-foreground` of a neutral surface).
+ */
+export const UI_COLOR_VARIABLES = {
+  canvas: ['background', 'sidebar'],
+  text: [
+    'foreground',
+    'card-foreground',
+    'popover-foreground',
+    'secondary-foreground',
+    'muted-foreground-strong',
+    'accent-foreground',
+    'sidebar-foreground',
+    'sidebar-accent-foreground',
+  ],
+  plate: ['card', 'popover', 'map-halo'],
+  raised: ['muted', 'secondary'],
+  pressed: ['accent', 'sidebar-accent'],
+  textSecondary: ['muted-foreground'],
+  textTertiary: ['placeholder'],
+  borderSubtle: ['border', 'sidebar-border'],
+  borderControl: ['input'],
+  accent: ['primary', 'sidebar-primary'],
+  accentHover: ['primary-hover'],
+  onAccent: ['primary-foreground', 'sidebar-primary-foreground'],
+  accentBorder: ['primary-edge'],
+  accentText: ['primary-text'],
+  focusRing: ['ring', 'sidebar-ring'],
+  danger: ['destructive'],
+  dangerTint: ['destructive-tint'],
+  onDanger: ['destructive-foreground'],
+  success: ['success'],
+  successTint: ['success-tint'],
+  onSuccess: ['success-foreground'],
+  warning: ['warning'],
+  warningTint: ['warning-tint'],
+  info: ['info'],
+  infoTint: ['info-tint'],
+  fresh: ['fresh'],
+  stale: ['stale'],
+  alert: ['alert'],
+  onAlert: ['alert-foreground'],
+  wind: ['wind'],
+  mapLine: ['map-line'],
+  mapCasing: ['map-casing'],
+} as const satisfies Record<ThemeColorToken, readonly [string, ...string[]]>;
+
+/** Each effect's CSS variable (`--ui-` because Tailwind owns `--shadow-*` in @theme). */
+export const UI_EFFECT_VARIABLES = {
+  shadowXs: 'ui-shadow-xs',
+  shadowMd: 'ui-shadow-md',
+  shadowLg: 'ui-shadow-lg',
+  scrim: 'scrim',
+  hud: 'hud',
+  hudBorder: 'hud-border',
+} as const satisfies Record<keyof ThemeEffects, string>;
+
+/** Corner radii in px (redesign spec 1.4). `base` is shadcn's `--radius` (`rounded-lg`). */
+export const uiRadius = { base: 8, sm: 4, md: 6, lg: 8, xl: 12, full: 999 } as const;
+export type UiRadius = Exclude<keyof typeof uiRadius, 'base'>;
+
+/** Archivo at normal width only (never the `wdth` axis), three weights (redesign spec 2). */
+export const uiFontWeight = { normal: 400, medium: 500, semibold: 600 } as const;
+export const UI_FONT_STRETCH = '100%';
+
+/** A size in px on desktop (>= 1024 with a fine pointer) and on touch (the app; phones, tablets). */
+export interface Responsive {
+  readonly desktop: number;
+  readonly touch: number;
+}
+const both = (px: number): Responsive => ({ desktop: px, touch: px });
+
+/** One style of the type scale: px sizes, weight, tracking in em, tabular figures. */
+export interface UiTextStyle {
+  readonly size: Responsive;
+  readonly lineHeight: Responsive;
+  readonly weight: (typeof uiFontWeight)[keyof typeof uiFontWeight];
+  /** Letter spacing in em (0 for none). */
+  readonly tracking: number;
+  /** Tabular figures: anything measured (a time, a distance, a count, a price). */
+  readonly tabular?: true;
+}
+
+const style = (
+  size: number | Responsive,
+  lineHeight: number | Responsive,
+  weight: UiTextStyle['weight'],
+  tracking = 0,
+  tabular?: true,
+): UiTextStyle => ({
+  size: typeof size === 'number' ? both(size) : size,
+  lineHeight: typeof lineHeight === 'number' ? both(lineHeight) : lineHeight,
+  weight,
+  tracking,
+  ...(tabular ? { tabular } : {}),
+});
+const { normal, medium, semibold } = uiFontWeight;
+const r = (desktop: number, touch: number): Responsive => ({ desktop, touch });
+
+/**
+ * The type scale (redesign spec 2): Tailwind's `text-<name>` on the web (kebab case), the same
+ * names in the app (touch sizes). No text under 13 px anywhere; body 16.
+ */
+export const uiTextScale = {
+  /** The site hero headline. */
+  display: style(r(56, 36), r(60, 40), semibold, -0.03),
+  /** A site section heading (the spec's h2). */
+  headline: style(r(32, 26), r(38, 32), semibold, -0.02),
+  pageTitle: style(r(24, 20), r(32, 28), semibold, -0.02),
+  sheetTitle: style(17, 24, semibold, -0.01),
+  /** A card, section or plan title. */
+  title: style(16, 24, semibold, -0.01),
+  /** A readout cell's value. */
+  stat: style(20, 28, semibold, -0.01, true),
+  body: style(16, 24, normal),
+  /** The site's lead paragraph (muted). */
+  lede: style(r(18, 16), r(28, 24), normal),
+  /** Labels, buttons and nav items. */
+  label: style(r(14, 16), 20, medium),
+  /** Text typed into an input (16 on touch: iOS zooms into anything smaller). */
+  field: style(16, 24, normal),
+  tableHead: style(13, 18, medium),
+  /** A section header in a panel or sheet (muted). */
+  sectionHead: style(13, 18, medium),
+  /** Captions and second lines (muted). */
+  small: style(13, 18, normal),
+  badge: style(13, 16, medium),
+  tabLabel: style(13, 16, medium),
+  mapLabel: style(13, 16, semibold),
+  mapDetail: style(13, 16, normal),
+  areaLabel: style(13, 16, medium, 0.06),
+  initials: style(13, 16, semibold),
+  /** The map pill (tabular). */
+  pill: style(r(13, 14), 18, medium, 0, true),
+} as const satisfies Record<string, UiTextStyle>;
+export type UiTextStyleName = keyof typeof uiTextScale;
+
+/** The smallest text anywhere, on or off the map. */
+export const UI_MIN_TEXT = 13;
+
+/**
+ * Drawn control sizes in px (redesign spec 3). The drawn box follows density; the hit area is
+ * `sizes.minTapTarget` (48) on any touch input, added invisibly (the `hit` utility on the web,
+ * `hitSlop` in the app), never by inflating the box.
+ */
+export const uiControl = {
+  /** Button `sm`, `default`, `lg`. */
+  controlSm: r(32, 36),
+  control: r(36, 40),
+  controlLg: r(40, 44),
+  /** Button `icon` and `icon-sm` (square). */
+  controlIcon: r(36, 40),
+  controlIconSm: r(32, 36),
+  /** Input and Select trigger. */
+  field: r(36, 44),
+  /** Tabs track and trigger. */
+  tabs: r(36, 40),
+  tabsTrigger: r(30, 34),
+  badge: both(22),
+  count: both(20),
+  tableHead: both(36),
+  /** A table row; stacked rows on touch. */
+  tableRow: r(44, 48),
+  /** A list row in a panel. */
+  listRow: r(40, 48),
+  sidebarItem: both(36),
+  /** The sidebar, open and collapsed to its icon rail. */
+  sidebar: both(240),
+  sidebarRail: both(48),
+  /** The phone tab bar (above the safe area). */
+  tabBar: both(56),
+  /** Switch track and knob. */
+  switchWidth: r(32, 40),
+  switchHeight: r(18, 24),
+  switchKnob: r(12, 18),
+  /** Checkbox and radio. */
+  check: r(16, 20),
+  /** The map pill. */
+  pill: r(36, 40),
+  /** Lucide icons inside controls. */
+  icon: r(16, 20),
+  /** The touch hit area (owner rule). */
+  hit: both(sizes.minTapTarget),
+} as const satisfies Record<string, Responsive>;
+export type UiControlName = keyof typeof uiControl;
+
+/** Desktop sizes apply at >= 1024 with a fine pointer; anything else is touch (redesign spec 3). */
+export const TOUCH_MEDIA = `(max-width: ${breakpoints.desktop - 1}px), (pointer: coarse)`;
+/** Where the hit area grows to 48: any coarse pointer. */
+export const COARSE_POINTER_MEDIA = '(pointer: coarse)';
+
+/** Cascade layers, lowest first: the old css-in-strings stylesheet sits above Tailwind's preflight and below its utilities. */
+export const CSS_LAYERS = ['theme', 'base', 'legacy', 'components', 'utilities'] as const;
+export const LEGACY_LAYER = 'legacy' satisfies (typeof CSS_LAYERS)[number];
+export const CSS_LAYER_ORDER = `@layer ${CSS_LAYERS.join(', ')};`;
+
+/** The old stylesheet (web and site) wrapped in its cascade layer, after the layer order. */
+export const legacyLayerCss = (css: string) =>
+  `${CSS_LAYER_ORDER}\n@layer ${LEGACY_LAYER} {\n${css}\n}\n`;
+
+/** One theme as the app reads it: shadcn names, effects, radii, and the touch type and control sizes. */
+export interface UiTheme {
+  readonly colorScheme: Theme['colorScheme'];
+  /** By shadcn variable name: `background`, `card`, `primary-foreground`, … */
+  readonly colors: Readonly<Record<string, string>>;
+  readonly effects: Readonly<Record<string, string>>;
+  readonly radius: typeof uiRadius;
+  readonly text: {
+    readonly [K in UiTextStyleName]: Omit<UiTextStyle, 'size' | 'lineHeight'> & {
+      readonly size: number;
+      readonly lineHeight: number;
+    };
+  };
+  readonly control: { readonly [K in UiControlName]: number };
+}
+
+/** A theme's colours by shadcn variable name. */
+export function uiColors(theme: Theme): Record<string, string> {
+  const out: Record<string, string> = {};
+  for (const [token, names] of Object.entries(UI_COLOR_VARIABLES) as [
+    ThemeColorToken,
+    readonly string[],
+  ][]) {
+    for (const name of names) out[name] = theme.colors[token];
+  }
+  return out;
+}
+
+function uiEffects(theme: Theme): Record<string, string> {
+  return Object.fromEntries(
+    (Object.entries(UI_EFFECT_VARIABLES) as [keyof ThemeEffects, string][]).map(([k, name]) => [
+      name,
+      theme.effects[k],
+    ]),
+  );
+}
+
+const mapValues = <T, U>(o: Record<string, T>, f: (v: T) => U) =>
+  Object.fromEntries(Object.entries(o).map(([k, v]) => [k, f(v)]));
+
+function uiTheme(theme: Theme): UiTheme {
+  return {
+    colorScheme: theme.colorScheme,
+    colors: uiColors(theme),
+    effects: uiEffects(theme),
+    radius: uiRadius,
+    text: mapValues(uiTextScale, (s: UiTextStyle) => ({
+      ...s,
+      size: s.size.touch,
+      lineHeight: s.lineHeight.touch,
+    })) as UiTheme['text'],
+    control: mapValues(uiControl, (c: Responsive) => c.touch) as UiTheme['control'],
+  };
+}
+
+/** The app's theme objects (touch sizes), one per theme; the parity test compares them with theme.css. */
+export const uiThemes = {
+  dark: uiTheme(themes.dark),
+  light: uiTheme(themes.light),
+} as const satisfies Record<ThemeName, UiTheme>;
+
+const emOf = (em: number) => `${em}em`;
+
+/** CSS variable names of one type style (raw, set per media) and its Tailwind theme key. */
+export const uiTextVariable = (name: UiTextStyleName) => ({
+  size: `--ui-text-${kebab(name)}`,
+  lineHeight: `--ui-text-${kebab(name)}-lh`,
+  theme: `--text-${kebab(name)}`,
+});
+export const uiControlVariable = (name: UiControlName) => ({
+  raw: `--ui-${kebab(name)}`,
+  theme: `--spacing-${kebab(name)}`,
+});
+
+const block = (selector: string, decls: Record<string, string>, indent = '') =>
+  [
+    `${indent}${selector} {`,
+    ...Object.entries(decls).map(([k, v]) => `${indent}  ${k}: ${v};`),
+    `${indent}}`,
+  ].join('\n');
+
+function themeDeclarations(theme: Theme): Record<string, string> {
+  return {
+    'color-scheme': theme.colorScheme,
+    ...mapKeys(uiColors(theme), (k) => `--${k}`),
+    ...mapKeys(uiEffects(theme), (k) => `--${k}`),
+  };
+}
+const mapKeys = (o: Record<string, string>, f: (k: string) => string) =>
+  Object.fromEntries(Object.entries(o).map(([k, v]) => [f(k), v]));
+
+function sizeDeclarations(at: keyof Responsive): Record<string, string> {
+  const decls: Record<string, string> = {};
+  for (const [name, s] of Object.entries(uiTextScale) as [UiTextStyleName, UiTextStyle][]) {
+    const v = uiTextVariable(name);
+    decls[v.size] = rem(s.size[at]);
+    decls[v.lineHeight] = rem(s.lineHeight[at]);
+  }
+  for (const [name, c] of Object.entries(uiControl) as [UiControlName, Responsive][]) {
+    decls[uiControlVariable(name).raw] = `${c[at]}px`;
+  }
+  return decls;
+}
+
+/** Only the sizes that differ on touch, so the touch block stays short. */
+function touchOverrides(): Record<string, string> {
+  const desktop = sizeDeclarations('desktop');
+  return Object.fromEntries(
+    Object.entries(sizeDeclarations('touch')).filter(([k, v]) => desktop[k] !== v),
+  );
+}
+
+function tailwindTheme(): Record<string, string> {
+  const t: Record<string, string> = {};
+  for (const names of Object.values(UI_COLOR_VARIABLES))
+    for (const name of names) t[`--color-${name}`] = `var(--${name})`;
+  t['--color-hud'] = 'var(--hud)';
+  t['--color-hud-border'] = 'var(--hud-border)';
+  t['--color-scrim'] = 'var(--scrim)';
+  t['--font-sans'] = `'${fontFamily}', ui-sans-serif, system-ui, sans-serif`;
+  for (const [name, w] of Object.entries(uiFontWeight)) t[`--font-weight-${name}`] = String(w);
+  for (const [name, s] of Object.entries(uiTextScale) as [UiTextStyleName, UiTextStyle][]) {
+    const v = uiTextVariable(name);
+    t[v.theme] = `var(${v.size})`;
+    t[`${v.theme}--line-height`] = `var(${v.lineHeight})`;
+    t[`${v.theme}--font-weight`] = String(s.weight);
+    if (s.tracking) t[`${v.theme}--letter-spacing`] = emOf(s.tracking);
+  }
+  for (const [name, px] of Object.entries(uiRadius)) {
+    if (name === 'base' || name === 'full') continue;
+    t[`--radius-${name}`] = `${px}px`;
+  }
+  t['--shadow-xs'] = 'var(--ui-shadow-xs)';
+  t['--shadow-md'] = 'var(--ui-shadow-md)';
+  t['--shadow-lg'] = 'var(--ui-shadow-lg)';
+  for (const name of Object.keys(uiControl) as UiControlName[]) {
+    const v = uiControlVariable(name);
+    t[v.theme] = `var(${v.raw})`;
+  }
+  t['--breakpoint-sm'] = `${breakpoints.tablet}px`;
+  t['--breakpoint-lg'] = `${breakpoints.desktop}px`;
+  return t;
+}
+
+/** What `@huntclub/ui/theme.css` says it is (and the test that it is up to date names the script). */
+export const UI_THEME_CSS_HEADER =
+  '/* Generated from @huntclub/design (theme.ts, ui.ts) by `npm run theme -w @huntclub/ui`. Do not edit. */';
+
+/**
+ * packages/ui/src/theme.css: the themes as shadcn variables (dark on :root, daylight where
+ * data-theme="light" is set or the device prefers light with no choice made, the same
+ * mechanism as the old stylesheet's themeCss()), the type and control sizes (desktop, then
+ * touch under TOUCH_MEDIA), and Tailwind v4's theme mapped onto them. Tailwind's own palette,
+ * type sizes, radii, shadows and weights are cleared, so only tokens can be used.
+ */
+export function uiThemeCss(): string {
+  const attr = (name: ThemeName) => `[${THEME_ATTRIBUTE}="${name}"]`;
+  const dark = themeDeclarations(themes.dark);
+  const light = themeDeclarations(themes.light);
+  return [
+    UI_THEME_CSS_HEADER,
+    block(`:root,\n${attr('dark')}`, { ...dark, '--radius': `${uiRadius.base}px` }),
+    `@media (prefers-color-scheme: light) {\n${block(`:root:not(${attr('dark')})`, light, '  ')}\n}`,
+    block(attr('light'), light),
+    block(':root', sizeDeclarations('desktop')),
+    `@media ${TOUCH_MEDIA} {\n${block(':root', touchOverrides(), '  ')}\n}`,
+    block('@theme', {
+      '--color-*': 'initial',
+      '--font-*': 'initial',
+      '--font-weight-*': 'initial',
+      '--text-*': 'initial',
+      '--radius-*': 'initial',
+      '--shadow-*': 'initial',
+      '--breakpoint-*': 'initial',
+    }),
+    block('@theme inline', tailwindTheme()),
+    `@custom-variant touch (@media ${TOUCH_MEDIA});`,
+    // The 48 px touch hit area, centred, invisible, never inflating the box. The control needs
+    // `relative` (in its own classes, so tailwind-merge can resolve it against `absolute`).
+    `@utility hit {\n  @media ${COARSE_POINTER_MEDIA} {\n${block(
+      '&::after',
+      {
+        content: '""',
+        position: 'absolute',
+        left: '50%',
+        top: '50%',
+        width: `max(100%, var(${uiControlVariable('hit').raw}))`,
+        height: `max(100%, var(${uiControlVariable('hit').raw}))`,
+        transform: 'translate(-50%, -50%)',
+      },
+      '    ',
+    )}\n  }\n}`,
+    '',
+  ].join('\n');
+}
+
+/**
+ * packages/ui/src/styles.css, the entry a web surface imports: the layer order first (so the
+ * old stylesheet's `legacy` layer sits between preflight and the utilities), Tailwind with no
+ * automatic source scanning (each surface adds its own @source), tw-animate-css, the theme,
+ * and the base rules. Under reduced motion every primitive is instant.
+ */
+export function uiStylesCss(): string {
+  return [
+    UI_THEME_CSS_HEADER,
+    CSS_LAYER_ORDER,
+    "@import 'tailwindcss' source(none);",
+    "@import 'tw-animate-css';",
+    "@import './theme.css';",
+    "@source '.';",
+    '',
+    '@layer base {',
+    '  * {',
+    '    @apply border-border outline-ring;',
+    '  }',
+    '  html {',
+    `    font-stretch: ${UI_FONT_STRETCH};`,
+    '    -webkit-text-size-adjust: 100%;',
+    '    text-size-adjust: 100%;',
+    '  }',
+    '  body {',
+    '    @apply bg-background text-foreground font-sans text-body;',
+    '  }',
+    '  /* A modal <dialog> is open: the page behind does not scroll. */',
+    '  html:has(:modal) {',
+    '    overflow: hidden;',
+    '  }',
+    '  ::placeholder {',
+    '    color: var(--placeholder);',
+    '  }',
+    '  @media (prefers-reduced-motion: reduce) {',
+    '    [data-slot],',
+    '    [data-slot]::before,',
+    '    [data-slot]::after {',
+    '      animation-duration: 0s !important;',
+    '      transition-duration: 0s !important;',
+    '    }',
+    '  }',
+    '}',
+    '',
+  ].join('\n');
+}

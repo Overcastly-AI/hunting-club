@@ -1,5 +1,7 @@
 # Design: Map-first
 
+> Colour values here are superseded by the shadcn redesign (docs/design/redesign-spec.md 1.2, built in Phase 1a; `packages/design/src/theme.ts` is the source). Phase 1 rewrites this file from the redesign spec.
+
 The owner approved this direction on 2026-11-27. It is the visual source of truth for the app, the club admin and the public site, and it supersedes the visual spec in docs/UI_REDESIGN.md (whose structure, layout and accessibility requirements still apply). The values below live in `packages/design` (see "Tokens in code" at the end); the static mockups, their screenshots and the tools that built them are on the `design-map-first` branch under `docs/redesign/directions/map-first/`.
 
 One direction for the site, the club admin and the phone app. It follows the owner's note after the P1b kit, First Light and Tag Board were turned down: "Go more onX and research what is out there." The research is in [docs/redesign/research/README.md](redesign/research/README.md). These are static mockups, not production code. Member names, counts and dates are sample data.

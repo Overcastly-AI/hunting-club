@@ -1,0 +1,66 @@
+// The kit build (dist-kit) served as CloudFront serves the admin: under ADMIN_PATH, with the
+// real security headers (infra/src/security-headers.ts), and the committed sample pack answered
+// with range requests at the demo club's key and the public sample key. Used by the browser
+// checks: shoot.ts (pages) and ui-check.ts (the UI kit's primitives).
+import { mapPackPath } from '@huntclub/shared';
+import { ADMIN_PATH } from '@huntclub/shared/app';
+import { createReadStream, existsSync, readFileSync, statSync } from 'node:fs';
+import { createServer, type Server } from 'node:http';
+import { extname, join, resolve } from 'node:path';
+import { contentSecurityPolicy, PERMISSIONS_POLICY } from '../../infra/src/security-headers';
+import { SAMPLE_PACK, samplePack } from '../src/map/samplePack';
+import { sampleData } from '../src/testing/fakeClubApi';
+import { samplePackFile } from './samplePackFile';
+
+/** The kit build, from web/ (where the scripts run). */
+export const KIT_DIST = (web = process.cwd()) => resolve(web, 'dist-kit');
+
+const TYPES: Record<string, string> = {
+  '.html': 'text/html; charset=utf-8',
+  '.js': 'text/javascript',
+  '.css': 'text/css',
+  '.woff2': 'font/woff2',
+  '.svg': 'image/svg+xml',
+  '.ico': 'image/x-icon',
+  '.png': 'image/png',
+  '.json': 'application/json',
+};
+
+/** Serves the kit build at a local origin (port chosen by the system). */
+export function serveKit(web = process.cwd()): Promise<{ server: Server; origin: string }> {
+  const dist = KIT_DIST(web);
+  if (!existsSync(join(dist, 'index.html')))
+    throw new Error('Build the kit first: npm run build:kit');
+  const packArchive = readFileSync(samplePackFile(web));
+  const csp = contentSecurityPolicy({ name: 'dev' });
+  const packPaths = [samplePack(sampleData().club!.id), SAMPLE_PACK].map(mapPackPath);
+  const server = createServer((req, res) => {
+    const url = new URL(req.url ?? '/', 'http://localhost');
+    if (packPaths.includes(url.pathname)) {
+      // CloudFront answers a range of an S3 object with 206.
+      const [, from, to] = /bytes=(\d+)-(\d+)/.exec(req.headers.range ?? '')?.map(Number) ?? [];
+      res.setHeader('Content-Type', 'application/octet-stream');
+      if (from === undefined || to === undefined) return void res.end(packArchive);
+      const end = Math.min(to, packArchive.length - 1);
+      res.statusCode = 206;
+      res.setHeader('Content-Range', `bytes ${from}-${end}/${packArchive.length}`);
+      return void res.end(packArchive.subarray(from, end + 1));
+    }
+    let file = url.pathname.startsWith(ADMIN_PATH)
+      ? join(dist, url.pathname.slice(ADMIN_PATH.length))
+      : join(dist, url.pathname);
+    if (!existsSync(file) || statSync(file).isDirectory()) file = join(dist, 'index.html');
+    res.setHeader('Content-Security-Policy', csp);
+    res.setHeader(PERMISSIONS_POLICY.header, PERMISSIONS_POLICY.value);
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.setHeader('Content-Type', TYPES[extname(file)] ?? 'application/octet-stream');
+    createReadStream(file).pipe(res);
+  });
+  return new Promise((done) =>
+    server.listen(0, '127.0.0.1', () => {
+      const address = server.address();
+      const port = typeof address === 'object' && address ? address.port : 0;
+      done({ server, origin: `http://127.0.0.1:${port}` });
+    }),
+  );
+}

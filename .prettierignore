@@ -13,3 +13,6 @@ packages/design/src/dawnSprites.generated.ts
 .claude/skills/
 # Claude Code worktrees (local checkouts, not this tree)
 .claude/worktrees/
+# Generated from @huntclub/design by `npm run theme -w @huntclub/ui`
+packages/ui/src/theme.css
+packages/ui/src/styles.css

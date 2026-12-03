@@ -1,0 +1,21 @@
+{
+  "$schema": "https://ui.shadcn.com/schema.json",
+  "style": "new-york",
+  "rsc": false,
+  "tsx": true,
+  "tailwind": {
+    "config": "",
+    "css": "src/styles.css",
+    "baseColor": "neutral",
+    "cssVariables": true,
+    "prefix": ""
+  },
+  "iconLibrary": "lucide",
+  "aliases": {
+    "components": "@huntclub/ui/components",
+    "utils": "@huntclub/ui/lib/utils",
+    "hooks": "@huntclub/ui/hooks",
+    "lib": "@huntclub/ui/lib",
+    "ui": "@huntclub/ui/components"
+  }
+}

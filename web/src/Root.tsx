@@ -2,6 +2,7 @@ import { ADMIN_PATH, CHECKOUT_RETURN_PATHS } from '@huntclub/shared';
 import { lazy, Suspense, type ReactNode } from 'react';
 import type { WebClubServices } from './cloud';
 import { Loading } from './components/Loading';
+import { KIT_HASH, UI_KIT_HASH } from './kit/routes';
 import { PublicShell } from './shell/PublicShell';
 
 // Each entry path loads only its own code: the Checkout pages don't pull in the admin,
@@ -18,8 +19,10 @@ const CheckoutReturn = lazy(() =>
  * build drops this branch and never emits the kit's code.
  */
 const KIT_ENABLED = import.meta.env.DEV || import.meta.env.MODE === 'kit';
-export const KIT_HASH = '#/_kit';
 const Kit = KIT_ENABLED ? lazy(() => import('./kit/Kit').then((m) => ({ default: m.Kit }))) : null;
+const UiKit = KIT_ENABLED
+  ? lazy(() => import('./kit/UiKit').then((m) => ({ default: m.UiKit })))
+  : null;
 /** The admin over sample data, for screenshots and review (/app/?demo=<scenario>): kit builds only. */
 export const DEMO_PARAM = 'demo';
 const Demo = KIT_ENABLED
@@ -36,6 +39,12 @@ export function Root(
 ) {
   const { location, ...services } = props;
   const path = location.pathname.length > 1 ? location.pathname.replace(/\/+$/, '') : '/';
+  if (UiKit && isAdminPath(path) && location.hash === UI_KIT_HASH)
+    return (
+      <Suspense fallback={<Loading />}>
+        <UiKit />
+      </Suspense>
+    );
   if (Kit && isAdminPath(path) && location.hash === KIT_HASH)
     return (
       <Suspense fallback={<Loading />}>

@@ -229,7 +229,7 @@ ${positionsCss()}
 .mk .tag { position: absolute; left: ${TAG_OFFSET.marker}px; top: 0; transform: translateY(-50%); display: block;
   padding: 4px ${TAG_PADDING_X}px 5px;
   border-radius: ${radii.markerPlate}px; background: color-mix(in srgb, var(--theme-plate) ${pct(opacity.markerPlate)}, transparent);
-  color: var(--theme-text); box-shadow: var(--theme-shadow-plate); white-space: nowrap; line-height: 1.12; }
+  color: var(--theme-text); box-shadow: var(--theme-shadow-lg); white-space: nowrap; line-height: 1.12; }
 .mk.left .tag { left: auto; right: ${TAG_OFFSET.marker}px; }
 .mk.you .tag { left: ${TAG_OFFSET.you}px; }
 .mk .tag b { display: block; ${textStyleCss(textScale.markerName)}; }
@@ -237,7 +237,7 @@ ${positionsCss()}
 .mk .tag i.open { color: var(--theme-fresh); }
 
 /* Chrome floating over the map. */
-.plate { background: var(--theme-plate); color: var(--theme-text); border-radius: ${radii.lg}px; box-shadow: var(--theme-shadow-plate); }
+.plate { background: var(--theme-plate); color: var(--theme-text); border-radius: ${radii.lg}px; box-shadow: var(--theme-shadow-lg); }
 .map-note { position: absolute; margin: 0; color: var(--color-text); ${textStyleCss(textScale.mapLabel)}; ${halo} }
 
 /* The home hero: the map is the page; the pitch floats on it. */

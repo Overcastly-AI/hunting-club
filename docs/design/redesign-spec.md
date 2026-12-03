@@ -27,9 +27,9 @@ selected stand. Everything else is neutral.
 ### 1.1 Source of truth and generation
 
 - `packages/design/src/theme.ts` stays the one source of hex values. Phase 1 replaces its values
-  with the table below (the proposal lives in `docs/design/tokens.py`, which also generates the
-  mockups' `tokens.css` and `docs/design/contrast-table.md`; delete tokens.py once theme.ts holds
-  the values).
+  with the table below (done in Phase 1a; `docs/design/tokens.py` is gone, and the mockups'
+  `tokens.css` and `docs/design/contrast-table.md` are generated from theme.ts by
+  `npm run docs -w @huntclub/design`).
 - Generate from theme.ts: `packages/ui/src/theme.css` (`:root` = dark, `.light` = daylight, plus a
   Tailwind v4 `@theme inline` block mapping `--color-background: var(--background)` and so on) and
   the app's theme object. The parity test compares the two.

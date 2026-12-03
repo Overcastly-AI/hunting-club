@@ -21,7 +21,8 @@
     "typecheck": "tsc --noEmit && tsc --noEmit -p tsconfig.scripts.json",
     "test": "jest",
     "icons": "node ../../scripts/run-ts.mjs scripts/icons.ts",
-    "dawn:preview": "node ../../scripts/run-ts.mjs scripts/dawnPreview.ts"
+    "dawn:preview": "node ../../scripts/run-ts.mjs scripts/dawnPreview.ts",
+    "docs": "node ../../scripts/run-ts.mjs scripts/designDocs.ts"
   },
   "devDependencies": {
     "@resvg/resvg-js": "2.6.2",

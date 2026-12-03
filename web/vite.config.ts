@@ -1,3 +1,4 @@
+import tailwindcss from '@tailwindcss/vite';
 import react from '@vitejs/plugin-react';
 import { defineConfig } from 'vitest/config';
 import { ADMIN_PATH } from '@huntclub/shared/app';
@@ -12,6 +13,7 @@ export default defineConfig({
   base: ADMIN_PATH,
   plugins: [
     react(),
+    tailwindcss(),
     noEvalEntry(),
     globalStylesheet(),
     siteHead(),

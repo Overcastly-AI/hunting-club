@@ -1,37 +1,39 @@
-| theme.ts | shadcn variable | Field (dark) | Daylight (light) | Job |
-|---|---|---|---|---|
-| `canvas` | `--background` | `#0A0C0B` | `#F6F7F5` | Page; tab bar; sidebar |
-| `text` | `--foreground` | `#ECEEEC` | `#0E1412` | Words, readouts, icons |
-| `plate` | `--card / --popover` | `#121614` | `#FFFFFF` | Cards, popovers, sheets, HUD (at 92%) |
-| `raised` | `--muted / --secondary` | `#1A1F1C` | `#EFF1EE` | Secondary button, table head, selected row |
-| `pressed` | `--accent` | `#232925` | `#E6E9E5` | Hover and pressed fill; selected nav item |
-| `textSecondary` | `--muted-foreground` | `#9CA6A0` | `#424D48` | Second lines, captions, table heads |
-| `textTertiary` | `--placeholder` | `#8F9993` | `#56615B` | Placeholders only |
-| `borderSubtle` | `--border` | `#252B28` | `#E0E4DF` | Hairlines: cards, tables, dividers (decorative) |
-| `borderControl` | `--input` | `#6F7A74` | `#7A847F` | 1 px edge of inputs, selects, checkbox, radio, switch track |
-| `accent` | `--primary` | `#FF7A1F` | `#FF7A1F` | The one main action; you; the selected stand |
-| `accentHover` | `--primary-hover` | `#FF8F40` | `#FF8F40` | Primary while hovered |
-| `onAccent` | `--primary-foreground` | `#160E06` | `#160E06` | Text and icons on primary |
-| `accentBorder` | `--primary-edge` | `#FF7A1F` | `#C4540C` | 1 px edge of a primary fill (light: darker orange, 3:1) |
-| `accentText` | `--primary-text` | `#FF8F40` | `#A8420A` | Orange as text: the 'You' label only |
-| `focusRing` | `--ring` | `#FF8F40` | `#B84D0A` | 2 px focus ring, :focus-visible only |
-| `danger` | `--destructive` | `#F2655A` | `#B3261E` | Destructive actions, errors |
-| `dangerTint` | `--destructive-tint` | `#331A18` | `#FAE3E0` | Destructive Alert / Badge fill |
-| `onDanger` | `--destructive-foreground` | `#1A0503` | `#FFFFFF` | Text on a filled destructive button |
-| `success` | `--success` | `#4ADE80` | `#0F6B3A` | Success text and icons |
-| `successTint` | `--success-tint` | `#13251A` | `#E1F1E6` | Success Badge / Alert fill |
-| `onSuccess` | `--success-foreground` | `#0A0C0B` | `#FFFFFF` | Text on a success fill |
-| `warning` | `--warning` | `#F5C04E` | `#6B4C00` | Ask for a Hand, warning text |
-| `warningTint` | `--warning-tint` | `#2A2310` | `#FBEBC0` | Ask for a Hand wash, warning Badge |
-| `info` | `--info` | `#8EC5FF` | `#1B5EA6` | Info text |
-| `infoTint` | `--info-tint` | `#15212C` | `#E1EBF6` | Info Badge / Alert fill |
-| `fresh` | `--fresh` | `#4ADE80` | `#157F3C` | Heard just now: solid ring, mesh dot |
-| `stale` | `--stale` | `#F5C04E` | `#8A6200` | Not heard lately: broken ring |
-| `alert` | `--alert` | `#FF5A4E` | `#C2281C` | Unread badge, north arrow |
-| `onAlert` | `--alert-foreground` | `#1A0503` | `#FFFFFF` | Text on alert |
-| `wind` | `--wind` | `#8EC5FF` | `#1B5EA6` | Wind arrow |
-| `mapLine` | `--map-line` | `#F4F2EA` | `#F4F2EA` | Property line and area edges over imagery (both themes) |
-| `mapCasing` | `--map-casing` | `#0A0C0B` | `#0A0C0B` | Dark casing under the property line (both themes) |
+<!-- Generated from packages/design/src/theme.ts by `npm run docs -w @huntclub/design`. Do not edit. -->
+
+| theme.ts | shadcn variable | Field (dark) | Daylight (light) |
+|---|---|---|---|
+| `canvas` | `--background`, `--sidebar` | `#0A0C0B` | `#F6F7F5` |
+| `text` | `--foreground`, `--card-foreground`, `--popover-foreground`, `--secondary-foreground`, `--muted-foreground-strong`, `--accent-foreground`, `--sidebar-foreground`, `--sidebar-accent-foreground` | `#ECEEEC` | `#0E1412` |
+| `plate` | `--card`, `--popover`, `--map-halo` | `#121614` | `#FFFFFF` |
+| `raised` | `--muted`, `--secondary` | `#1A1F1C` | `#EFF1EE` |
+| `pressed` | `--accent`, `--sidebar-accent` | `#232925` | `#E6E9E5` |
+| `textSecondary` | `--muted-foreground` | `#9CA6A0` | `#424D48` |
+| `textTertiary` | `--placeholder` | `#8F9993` | `#56615B` |
+| `borderSubtle` | `--border`, `--sidebar-border` | `#252B28` | `#E0E4DF` |
+| `borderControl` | `--input` | `#6F7A74` | `#7A847F` |
+| `accent` | `--primary`, `--sidebar-primary` | `#FF7A1F` | `#FF7A1F` |
+| `accentHover` | `--primary-hover` | `#FF8F40` | `#FF8F40` |
+| `onAccent` | `--primary-foreground`, `--sidebar-primary-foreground` | `#160E06` | `#160E06` |
+| `accentBorder` | `--primary-edge` | `#FF7A1F` | `#C4540C` |
+| `accentText` | `--primary-text` | `#FF8F40` | `#A8420A` |
+| `focusRing` | `--ring`, `--sidebar-ring` | `#FF8F40` | `#B84D0A` |
+| `danger` | `--destructive` | `#F2655A` | `#B3261E` |
+| `dangerTint` | `--destructive-tint` | `#331A18` | `#FAE3E0` |
+| `onDanger` | `--destructive-foreground` | `#1A0503` | `#FFFFFF` |
+| `success` | `--success` | `#4ADE80` | `#0F6B3A` |
+| `successTint` | `--success-tint` | `#13251A` | `#E1F1E6` |
+| `onSuccess` | `--success-foreground` | `#0A0C0B` | `#FFFFFF` |
+| `warning` | `--warning` | `#F5C04E` | `#6B4C00` |
+| `warningTint` | `--warning-tint` | `#2A2310` | `#FBEBC0` |
+| `info` | `--info` | `#8EC5FF` | `#1B5EA6` |
+| `infoTint` | `--info-tint` | `#15212C` | `#E1EBF6` |
+| `fresh` | `--fresh` | `#4ADE80` | `#157F3C` |
+| `stale` | `--stale` | `#F5C04E` | `#8A6200` |
+| `alert` | `--alert` | `#FF5A4E` | `#C2281C` |
+| `onAlert` | `--alert-foreground` | `#1A0503` | `#FFFFFF` |
+| `wind` | `--wind` | `#8EC5FF` | `#1B5EA6` |
+| `mapLine` | `--map-line` | `#F4F2EA` | `#F4F2EA` |
+| `mapCasing` | `--map-casing` | `#0A0C0B` | `#0A0C0B` |
 
 **Field (dark): 74 pairs checked, 0 below the floor.**
 

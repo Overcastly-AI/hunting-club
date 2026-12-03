@@ -52,23 +52,18 @@ import {
   THEME_STORAGE_KEY,
   type Rect,
 } from '@huntclub/design';
-import { mapPackPath, polygonBounds } from '@huntclub/shared';
+import { polygonBounds } from '@huntclub/shared';
 import { SAMPLE_PROPERTY } from '@huntclub/shared/sample';
 import { ADMIN_PATH } from '@huntclub/shared/app';
-import { createReadStream, existsSync, mkdirSync, readFileSync, statSync } from 'node:fs';
-import { createServer, type Server } from 'node:http';
+import { mkdirSync, readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
-import { extname, join, resolve } from 'node:path';
-import { contentSecurityPolicy, PERMISSIONS_POLICY } from '../../infra/src/security-headers';
+import { join, resolve } from 'node:path';
 import { DEMO_SMALL_AREA } from '../src/demo/demoServices';
 import { VIEW_ZOOM } from '../src/map/plan';
-import { SAMPLE_PACK, samplePack } from '../src/map/samplePack';
-import { sampleData } from '../src/testing/fakeClubApi';
 import { PAGES } from '../src/shell/routes';
-import { samplePackFile } from './samplePackFile';
+import { serveKit } from './kitServer';
 
 const WEB = process.cwd();
-const DIST = resolve(WEB, 'dist-kit');
 const [FOLDER = 'm2', ONLY_SHOTS] = process.argv.slice(2);
 const OUT = resolve(WEB, '../docs/redesign', FOLDER);
 interface Viewport {
@@ -973,52 +968,6 @@ const SHOTS: readonly Shot[] = [
   { name: 'map-packs-no-line', scenario: 'noLine', hash: '#/maps', only: ONCE_EACH },
 ];
 
-const TYPES: Record<string, string> = {
-  '.html': 'text/html; charset=utf-8',
-  '.js': 'text/javascript',
-  '.css': 'text/css',
-  '.woff2': 'font/woff2',
-  '.svg': 'image/svg+xml',
-  '.ico': 'image/x-icon',
-  '.png': 'image/png',
-  '.json': 'application/json',
-};
-
-/** The kit build under ADMIN_PATH, with the site's real security headers; the sample pack. */
-function serve(packArchive: Buffer): Promise<{ server: Server; origin: string }> {
-  const csp = contentSecurityPolicy({ name: 'dev' });
-  const packPaths = [samplePack(sampleData().club!.id), SAMPLE_PACK].map(mapPackPath);
-  const server = createServer((req, res) => {
-    const url = new URL(req.url ?? '/', 'http://localhost');
-    if (packPaths.includes(url.pathname)) {
-      // CloudFront answers a range of an S3 object with 206.
-      const [, from, to] = /bytes=(\d+)-(\d+)/.exec(req.headers.range ?? '')?.map(Number) ?? [];
-      res.setHeader('Content-Type', 'application/octet-stream');
-      if (from === undefined || to === undefined) return void res.end(packArchive);
-      const end = Math.min(to, packArchive.length - 1);
-      res.statusCode = 206;
-      res.setHeader('Content-Range', `bytes ${from}-${end}/${packArchive.length}`);
-      return void res.end(packArchive.subarray(from, end + 1));
-    }
-    let file = url.pathname.startsWith(ADMIN_PATH)
-      ? join(DIST, url.pathname.slice(ADMIN_PATH.length))
-      : join(DIST, url.pathname);
-    if (!existsSync(file) || statSync(file).isDirectory()) file = join(DIST, 'index.html');
-    res.setHeader('Content-Security-Policy', csp);
-    res.setHeader(PERMISSIONS_POLICY.header, PERMISSIONS_POLICY.value);
-    res.setHeader('X-Content-Type-Options', 'nosniff');
-    res.setHeader('Content-Type', TYPES[extname(file)] ?? 'application/octet-stream');
-    createReadStream(file).pipe(res);
-  });
-  return new Promise((done) =>
-    server.listen(0, '127.0.0.1', () => {
-      const address = server.address();
-      const port = typeof address === 'object' && address ? address.port : 0;
-      done({ server, origin: `http://127.0.0.1:${port}` });
-    }),
-  );
-}
-
 /** A page the phone checks open (closing it closes its context). */
 type PhonePage = Page;
 
@@ -1156,8 +1105,6 @@ async function phoneChecks(
 }
 
 async function main() {
-  if (!existsSync(join(DIST, 'index.html')))
-    throw new Error('Build the kit first: npm run build:kit');
   mkdirSync(OUT, { recursive: true });
   const load = createRequire(join(WEB, 'package.json'));
   // Loaded by name at run time, from NODE_PATH (the preinstalled copy), never bundled.
@@ -1177,7 +1124,7 @@ async function main() {
     close(): Promise<void>;
   }
   const axeSource = readFileSync(load.resolve('axe-core/axe.min.js'), 'utf8');
-  const { server, origin } = await serve(readFileSync(samplePackFile(WEB)));
+  const { server, origin } = await serveKit(WEB);
   const only = ONLY_SHOTS?.split(',');
   // Live USGS tiles go out through the session's proxy when there is one; the demo stays local.
   const proxy = process.env.HTTPS_PROXY ?? process.env.https_proxy;

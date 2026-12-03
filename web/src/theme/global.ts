@@ -1,8 +1,10 @@
 // The admin's whole stylesheet as a pure function of the font URL: the Vite plugin
 // (../../global-stylesheet.ts) writes it to a hashed file at build time, so the page needs
 // no inline styles under its Content-Security-Policy; tests and `vite dev` use globalCss().
-// Colours are the theme's (`--theme-*`), so dark and daylight both work.
-import { baseCss, textClasses, textScale, textStyleCss } from '@huntclub/design';
+// Colours are the theme's (`--theme-*`), so dark and daylight both work. It sits in the
+// `legacy` cascade layer, between Tailwind's preflight and its utilities (src/ui.css), until the
+// pages move to @huntclub/ui.
+import { baseCss, legacyLayerCss, textClasses, textScale, textStyleCss } from '@huntclub/design';
 import { uiCss } from '../components/ui/styles';
 import { color, FOCUS_OUTLINE, gap } from '../components/ui/styles/shared';
 import { mapCss } from '../map/styles';
@@ -11,7 +13,7 @@ import { shellCss } from '../shell/styles';
 
 /** The whole stylesheet: font face, tokens, base elements, components, the map, pages and shell. */
 export function globalCssFor(fontUrl: string): string {
-  return `
+  return legacyLayerCss(`
 ${baseCss(fontUrl)}
 body { ${textStyleCss(textScale.body)}; }
 ${textClasses()}
@@ -29,5 +31,5 @@ ${uiCss()}
 ${mapCss()}
 ${pagesCss()}
 ${shellCss()}
-`;
+`);
 }

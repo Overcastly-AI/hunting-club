@@ -25,7 +25,7 @@ export const ROOT_FONT_PX = 16;
 export const rem = (px: number) => `${px / ROOT_FONT_PX}rem`;
 
 /** `surfaceRaised` → `surface-raised`, `surface0` → `surface-0`, `title1` → `title-1`. */
-const kebab = (name: string) => name.replace(/[A-Z]|\d+/g, (c) => `-${c.toLowerCase()}`);
+export const kebab = (name: string) => name.replace(/[A-Z]|\d+/g, (c) => `-${c.toLowerCase()}`);
 
 /** Below this width the compact type sizes apply (phones). */
 export const COMPACT_MEDIA = `(max-width: ${breakpoints.tablet - 1}px)`;
@@ -119,7 +119,7 @@ export function rootVariablesCss(): string {
 
 /**
  * CSS custom properties for one theme: `--theme-plate`, `--theme-text`,
- * `--theme-shadow-plate`, `--theme-scrim`, … and `--theme-color-scheme` (`dark` or `light`),
+ * `--theme-shadow-lg`, `--theme-scrim`, … and `--theme-color-scheme` (`dark` or `light`),
  * which a page applies with `color-scheme: var(--theme-color-scheme)` when it adopts the theme.
  */
 /**

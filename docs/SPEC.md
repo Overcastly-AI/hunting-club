@@ -128,6 +128,11 @@ Everything that matters in the field travels over the LoRa mesh, with no server 
 | Payments | Stripe Checkout + webhooks on the web admin page | No app store cut; per-sale fees only |
 | Sun and wind | Sunrise and sunset computed on device; wind from forecast when online, cached | Works offline after the morning sync |
 | Icons | Lucide: `lucide-react` (web admin) and `lucide-react-native` (app, drawn through react-native-svg), exact pinned versions | Approved in docs/UI_REDESIGN.md (coordinator decisions); one icon set on both, stand-type icons shared through `STAND_TYPE_ICON_NAMES` in `@huntclub/shared` |
+| Web UI kit | shadcn/ui ("new-york", CSS variables) in `packages/ui`, one copy for the web admin and the site; the app hand-ports the same names and sizes | Owner-ordered redesign (docs/design/redesign-spec.md); components are source in the repo, not a dependency |
+| Web styling | `tailwindcss` 4.3.5 and `@tailwindcss/vite` 4.3.5; `tw-animate-css` 1.4.0 (enter and exit animations) | Owner-ordered (shadcn on Tailwind v4); compiled to static CSS files at build time, so the CSP needs no inline styles |
+| Web UI primitives | `radix-ui` 1.8.1 (replaces `@radix-ui/react-tabs`, `-toast` and `-tooltip`) | Owner-ordered; each runtime primitive is checked in Chromium under the real CSP (`packages/ui` CSP check); Dialog, AlertDialog, Sheet and Select are not Radix, because their Radix versions inject `<style>` elements the CSP blocks |
+| Class helpers | `class-variance-authority` 0.7.1, `clsx` 2.1.1, `tailwind-merge` 3.7.3 | Owner-ordered; shadcn's variant and `cn()` helpers |
+| Tables | `@tanstack/react-table` 9.3.1 | Owner-ordered; shadcn DataTable (sorting, filtering) |
 
 ## Clubs and subscriptions
 
@@ -229,19 +234,19 @@ The look is the map-first direction, approved by the owner on 2026-11-27: docs/D
 
 **Themes:** dark ("gunmetal") first, with a daylight ("overcast") theme for both the app and the club admin: a cool grey-green white chosen for glare, never cream. The theme choice is System / Dark / Light (System follows the device). Both themes use the same semantic tokens (`themes` in `@huntclub/design`), and a test holds every pair the direction draws at 4.5:1 for text and 3:1 for control edges and rings, in both.
 
-**Color tokens (dark; daylight values in docs/DESIGN.md)**
+**Color tokens (dark; the redesign's values from Phase 1a, docs/design/redesign-spec.md 1.2, which also lists daylight; `packages/design/src/theme.ts` is the source)**
 
 | Token | Direction name | Value | Use |
 |---|---|---|---|
-| canvas | pit | #0B0E10 | Page, tab bar, admin rail, text fields |
-| plate | plate | #14191C | Anything floating on the map; sheets, panels, tables |
-| raised | raised | #232B30 | Secondary buttons, table heads, the selected row |
-| border-subtle | hair | #353F45 | Hairlines between cells and rows |
-| border-control | edge | #7F8B91 | Outlines of controls (≥3:1 on every surface) |
-| text | ink | #F3F1EA | Text and readouts |
-| text-secondary | quiet | #AEB7B6 | Second-line text, inactive tabs |
+| canvas | pit | #0A0C0B | Page, tab bar, admin rail, text fields |
+| plate | plate | #121614 | Anything floating on the map; sheets, panels, tables |
+| raised | raised | #1A1F1C | Secondary buttons, table heads, the selected row |
+| border-subtle | hair | #252B28 | Hairlines between cells and rows |
+| border-control | edge | #6F7A74 | Outlines of controls (≥3:1 on every surface) |
+| text | ink | #ECEEEC | Text and readouts |
+| text-secondary | quiet | #9CA6A0 | Second-line text, inactive tabs |
 | accent | blaze | #FF7A1F | You, the main action, the selected item. Text on it is #160E06 |
-| warning | lantern | #F5C04E | Ask for a Hand (on its #2A2412 wash) |
+| warning | lantern | #F5C04E | Ask for a Hand (on its #2A2310 wash) |
 | fresh | fresh | #4ADE80 | Position heard just now (solid ring), "Open", mesh connected |
 | stale | stale | #F5C04E | Position not heard just now (broken ring) |
 | alert | alert | #FF5A4E | Unread badge, north arrow: the only red |
@@ -252,7 +257,7 @@ The look is the map-first direction, approved by the owner on 2026-11-27: docs/D
 
 **Public site:** drawn in the same two themes as the app and the admin (dark by default, daylight when the device prefers light); there are no separate light bands.
 
-**Type:** Archivo variable font only (width 75–100, weight 450–800). Words are set at normal width; anything measured (times, distances, counts, "2 min", prices) is condensed (76%) with tabular figures. Titles 800 at 88%; buttons 750 at 92%, 17 px; body 16–17 px at 450; tab labels 14 px; marker plate 15 px / 800 at 86% over a 13 px second line; map labels at least 13 px. Mixed case, left aligned; no capitals-only labels, no monospace.
+**Type:** Archivo variable font only (width 75–100, weight 400–800; the redesign uses normal width and 400, 500 and 600 only, with its scale in `uiTextScale`). Words are set at normal width; anything measured (times, distances, counts, "2 min", prices) is condensed (76%) with tabular figures. Titles 800 at 88%; buttons 750 at 92%, 17 px; body 16–17 px at 450; tab labels 14 px; marker plate 15 px / 800 at 86% over a 13 px second line; map labels at least 13 px. Mixed case, left aligned; no capitals-only labels, no monospace.
 
 **Shape and size:** three radii with jobs: 6 px for a marker plate, 10–12 px for controls and plates, 16 px for the top of a sheet. Control outlines 1.5 px. Buttons 52 px (48 in a header, 64 for the one big action). Hunters are 42 px circles with a freshness ring, stands 38 px rounded squares with a type icon, each with a name plate; their tap areas are padded to 48 px. Shadows only under things floating over imagery. Minimum tap target is 48 px everywhere.
 

@@ -126,7 +126,7 @@ export const mapCss = () => `
 ${SHELL_BARS} { .draw--stand .draw__how { ${visuallyHidden} } }
 .plan__empty { position: absolute; left: 50%; top: 50%; translate: -50% -50%; width: min(36ch, calc(100% - 2 * ${gap(4)}));
   padding: ${gap(3)} ${gap(4)}; border-radius: var(--radius-lg); background: ${color('plate')};
-  box-shadow: ${color('shadowPlate')}; color: ${color('text')}; margin: 0; }
+  box-shadow: ${color('shadowLg')}; color: ${color('text')}; margin: 0; }
 .plan__empty .ui-empty { padding: 0; }
 /* A stand's details (StandDrawer): labelled rows divided by hairlines, then its recent harvests. */
 .stand-facts { margin: 0; }
@@ -234,7 +234,7 @@ ${SHORT} { .map-pill--edit { max-width: min(calc(100% - 2 * ${INSET} - ${PILL_SH
 *:has(> .map-sheet--dragging) .plan__footer { transition: none; }
 /* The bottom sheet (phones and tablets): peek, half, full; the handle zone drags it. */
 .map-sheet { position: absolute; z-index: 3; left: 0; right: 0; bottom: 0; display: flex; flex-direction: column;
-  background: ${color('plate')}; border-radius: var(--radius-xl) var(--radius-xl) 0 0; box-shadow: ${color('shadowPlate')};
+  background: ${color('plate')}; border-radius: var(--radius-xl) var(--radius-xl) 0 0; box-shadow: ${color('shadowLg')};
   overflow: hidden; transition: height var(--motion-base) var(--motion-easing); }
 .map-sheet--peek { height: var(--map-chrome-sheet-peek); }
 .map-sheet--half { height: var(--map-chrome-sheet-half); }

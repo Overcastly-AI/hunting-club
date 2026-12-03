@@ -1,0 +1,47 @@
+{
+  "name": "@huntclub/ui",
+  "version": "0.0.0",
+  "private": true,
+  "description": "The shadcn/ui kit (new-york, Tailwind v4, CSS variables) for the web admin and the public site: one copy of every primitive, sized to docs/design/redesign-spec.md, with theme.css generated from @huntclub/design.",
+  "type": "module",
+  "exports": {
+    "./styles.css": "./src/styles.css",
+    "./theme.css": "./src/theme.css",
+    "./lib/*": "./src/lib/*.ts",
+    "./hooks/*": "./src/hooks/*.ts",
+    "./components/*": "./src/components/*.tsx",
+    "./testing/*": "./src/testing/*.ts",
+    "./kit/*": "./src/kit/*.tsx"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "theme": "node ../../scripts/run-ts.mjs scripts/theme.ts"
+  },
+  "dependencies": {
+    "@huntclub/design": "*",
+    "@tanstack/react-table": "9.3.1",
+    "class-variance-authority": "0.7.1",
+    "clsx": "2.1.1",
+    "lucide-react": "1.72.0",
+    "radix-ui": "1.8.1",
+    "tailwind-merge": "3.7.3",
+    "tailwindcss": "4.3.5",
+    "tw-animate-css": "1.4.0"
+  },
+  "devDependencies": {
+    "@testing-library/dom": "10.4.2",
+    "@testing-library/react": "16.3.3",
+    "@types/node": "^22.20.7",
+    "@types/react": "~19.3.0",
+    "@types/react-dom": "19.3.0",
+    "axe-core": "4.14.0",
+    "jsdom": "31.0.1",
+    "typescript": "~6.0.3",
+    "vitest": "5.1.2"
+  },
+  "peerDependencies": {
+    "react": "*",
+    "react-dom": "*"
+  }
+}

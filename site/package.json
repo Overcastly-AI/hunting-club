@@ -13,15 +13,18 @@
     "@huntclub/design": "*",
     "@huntclub/mesh": "*",
     "@huntclub/shared": "*",
+    "@huntclub/ui": "*",
     "lucide-react": "1.72.0",
     "react": "19.3.0",
     "react-dom": "19.3.0"
   },
   "devDependencies": {
+    "@tailwindcss/vite": "4.3.5",
     "@types/node": "^22.20.7",
     "@types/react": "~19.3.0",
     "@types/react-dom": "19.3.0",
     "jsdom": "31.0.1",
+    "tailwindcss": "4.3.5",
     "typescript": "~6.0.3",
     "vite": "8.3.8",
     "vitest": "5.1.2"
