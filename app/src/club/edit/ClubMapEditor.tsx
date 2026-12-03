@@ -8,6 +8,7 @@ import {
   type MapInsets,
   type SheetDetent,
   type SheetLayout,
+  UI_BORDER_WIDTH,
 } from '@huntclub/design';
 import type { LatLon } from '@huntclub/mesh';
 import {
@@ -67,7 +68,6 @@ import {
   type ReactNode,
 } from 'react';
 import {
-  Pressable,
   Text,
   useWindowDimensions,
   View,
@@ -85,7 +85,7 @@ import { PropertyLineLayer } from '../../map/components/PropertyLineLayer';
 import { mapLabels } from '../../map/mapLabels';
 import { useReduceMotion } from '../../hooks/useReduceMotion';
 import { boundsAround, cameraViewOf, groundPoint, type CameraView } from '../../map/geo';
-import { makeStyles, mapTextScale, radii, sizes, spacing, textStyles } from '../../theme';
+import { makeUiStyles, mapTextScale, spacing, uiText } from '../../theme';
 import { useClub, useClubMapPacks, type EditOutcome } from '../ClubProvider';
 import { entitlementOf } from '../entitlement';
 import type { ClubPlan, PlanArea, PlanStand } from '../store';
@@ -870,39 +870,29 @@ function ErrorText({ error }: { error: string | null }) {
   );
 }
 
-/** A word button in the pill, one tap target tall; Done is the one main action (orange). */
+/** A word button in the pill (the kit's Button, 36 drawn, its hit area 48); Done is the one main action (orange). */
 function PillButton(props: {
   label: string;
   onPress: () => void;
   primary?: boolean;
   disabled?: boolean;
 }) {
-  const styles = useStyles();
   return (
-    <Pressable
-      accessibilityRole="button"
-      accessibilityLabel={props.label}
-      accessibilityState={{ disabled: !!props.disabled }}
-      disabled={props.disabled}
+    <Button
+      variant={props.primary ? 'default' : 'ghost'}
+      size="sm"
+      label={props.label}
       onPress={props.onPress}
-      style={({ pressed }) => [
-        styles.pillButton,
-        props.primary && styles.pillPrimary,
-        pressed && (props.primary ? styles.pillPrimaryPressed : styles.pillPressed),
-      ]}
-    >
-      <Text style={[styles.pillLabel, props.primary && styles.pillPrimaryLabel]}>
-        {props.label}
-      </Text>
-    </Pressable>
+      {...(props.disabled ? { disabled: true } : {})}
+    />
   );
 }
 
-const useStyles = makeStyles((theme) => ({
-  root: { flex: 1, backgroundColor: theme.colors.plate, overflow: 'hidden' },
+const useStyles = makeUiStyles((ui) => ({
+  root: { flex: 1, backgroundColor: ui.colors.card, overflow: 'hidden' },
   refused: { padding: spacing.lg, gap: spacing.md },
   map: { flex: 1 },
-  body: { ...textStyles.body, color: theme.colors.text },
+  body: { ...uiText('body'), color: ui.colors.foreground },
   // The one top pill, as on the map: a plate floating over the imagery.
   pill: {
     position: 'absolute',
@@ -912,27 +902,14 @@ const useStyles = makeStyles((theme) => ({
     gap: spacing.xs,
     paddingLeft: spacing.md,
     paddingRight: spacing.xs,
-    borderRadius: radii.full,
-    borderWidth: 1,
-    borderColor: theme.colors.borderSubtle,
-    backgroundColor: theme.colors.plate,
+    borderRadius: ui.radius.full,
+    borderWidth: UI_BORDER_WIDTH,
+    borderColor: ui.colors.border,
+    backgroundColor: ui.colors.card,
   },
-  pillTitle: { ...textStyles.label, color: theme.colors.text, flex: 1 },
-  pillButton: {
-    minHeight: sizes.minTapTarget,
-    minWidth: sizes.minTapTarget,
-    paddingHorizontal: spacing.md,
-    alignItems: 'center',
-    justifyContent: 'center',
-    borderRadius: radii.full,
-  },
-  pillPressed: { backgroundColor: theme.colors.raised },
-  pillPrimary: { backgroundColor: theme.colors.accent },
-  pillPrimaryPressed: { backgroundColor: theme.colors.accentBorder },
-  pillLabel: { ...textStyles.button, color: theme.colors.text },
-  pillPrimaryLabel: { color: theme.colors.onAccent },
+  pillTitle: { ...uiText('label'), color: ui.colors.foreground, flex: 1 },
   // The sheet's peek: its one line, and the draw bar (wrapping on a narrow side sheet).
-  status: { ...textStyles.readoutInline, color: theme.colors.text },
+  status: { ...uiText('title'), color: ui.colors.foreground },
   tools: {
     flex: 1,
     flexDirection: 'row',
@@ -942,10 +919,10 @@ const useStyles = makeStyles((theme) => ({
     gap: spacing.sm,
     paddingBottom: spacing.xs,
   },
-  how: { ...textStyles.body, color: theme.colors.text, flexShrink: 1, flexGrow: 1 },
-  label: { ...textStyles.label, color: theme.colors.text },
-  problem: { ...textStyles.label, color: theme.colors.text },
-  error: { ...textStyles.label, color: theme.colors.danger },
+  how: { ...uiText('body'), color: ui.colors.foreground, flexShrink: 1, flexGrow: 1 },
+  label: { ...uiText('label'), color: ui.colors.foreground },
+  problem: { ...uiText('label'), color: ui.colors.foreground },
+  error: { ...uiText('label'), color: ui.colors.destructive },
   menu: { gap: spacing.xs },
   confirm: { gap: spacing.sm },
   confirmActions: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm },

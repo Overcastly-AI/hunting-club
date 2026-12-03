@@ -1,7 +1,7 @@
 import { Check } from 'lucide-react-native';
 import { View } from 'react-native';
 
-import { makeStyles, spacing } from '../theme';
+import { makeUiStyles, spacing } from '../theme';
 import { Button } from '../ui';
 
 type Props<T extends string> = {
@@ -52,7 +52,7 @@ export function OptionButtons<T extends string>({
   );
 }
 
-const useStyles = makeStyles(() => ({
+const useStyles = makeUiStyles(() => ({
   row: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm },
   // Two per row: each takes half the row less half the gap.
   half: { flexGrow: 1, flexBasis: '40%' },

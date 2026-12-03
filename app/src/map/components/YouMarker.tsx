@@ -51,7 +51,7 @@ export function YouMarker({ position, windFromDeg }: Props) {
             <Pulse />
             <View style={styles.dot} />
           </View>
-          <MapLabel text={YOU} color="accentText" style={styles.label} />
+          <MapLabel text={YOU} color="primary-text" style={styles.label} />
         </View>
       </Marker>
     </>

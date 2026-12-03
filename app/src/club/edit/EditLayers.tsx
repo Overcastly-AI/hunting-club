@@ -1,4 +1,4 @@
-import { mapChrome } from '@huntclub/design';
+import { mapChrome, UI_RING } from '@huntclub/design';
 import type { LatLon } from '@huntclub/mesh';
 import {
   closesShape,
@@ -15,7 +15,7 @@ import { Pressable, View } from 'react-native';
 
 import { StandSquare } from '../../components/StandSquare';
 import { PropertyLineLayer } from '../../map/components/PropertyLineLayer';
-import { boundary as line, makeStyles, radii, sizes } from '../../theme';
+import { boundary as line, makeUiStyles, sizes } from '../../theme';
 import { editCopy } from './copy';
 import { useMapDrag, type MapFrame } from './useMapDrag';
 
@@ -177,7 +177,7 @@ export function StandHandle(props: {
   );
 }
 
-const useStyles = makeStyles((theme) => ({
+const useStyles = makeUiStyles((ui) => ({
   hit: {
     width: sizes.minTapTarget,
     height: sizes.minTapTarget,
@@ -186,16 +186,16 @@ const useStyles = makeStyles((theme) => ({
   },
   // A corner as the web draws it: the plate's colour inside an ink ring; the selected one orange.
   dot: {
-    borderRadius: radii.full,
-    backgroundColor: theme.colors.plate,
-    borderColor: theme.colors.text,
-    borderWidth: sizes.selectedBorder,
+    borderRadius: ui.radius.full,
+    backgroundColor: ui.colors.card,
+    borderColor: ui.colors.foreground,
+    borderWidth: UI_RING.width,
   },
-  closes: { borderWidth: sizes.selectedBorder * 2 },
-  selected: { backgroundColor: theme.colors.accent, borderColor: theme.colors.accentBorder },
+  closes: { borderWidth: UI_RING.width * 2 },
+  selected: { backgroundColor: ui.colors.primary, borderColor: ui.colors['primary-edge'] },
   selectedStand: {
-    borderRadius: radii.md,
-    borderWidth: sizes.selectedBorder,
-    borderColor: theme.colors.accent,
+    borderRadius: ui.radius.md,
+    borderWidth: UI_RING.width,
+    borderColor: ui.colors.primary,
   },
 }));

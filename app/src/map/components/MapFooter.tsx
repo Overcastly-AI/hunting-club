@@ -1,7 +1,7 @@
 import { mapChrome } from '@huntclub/design';
 import { StyleSheet, View } from 'react-native';
 
-import { spacing, textStyles } from '../../theme';
+import { spacing, uiText } from '../../theme';
 import { HaloText } from './HaloText';
 import { ScaleBar } from './ScaleBar';
 
@@ -30,5 +30,5 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     columnGap: FOOTER_GAP,
   },
-  credit: textStyles.markerDetail,
+  credit: uiText('mapDetail'),
 });

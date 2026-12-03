@@ -1,3 +1,4 @@
+import { UI_BORDER_WIDTH } from '@huntclub/design';
 import { router } from 'expo-router';
 import { useContext, useMemo, useState } from 'react';
 import { FlatList, KeyboardAvoidingView, Platform, Text, View } from 'react-native';
@@ -6,7 +7,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { ChevronLeft, MessagesSquare, UserRound, Users } from 'lucide-react-native';
 
 import { MapStrip } from '../map/components/MapStrip';
-import { makeStyles, sizes, spacing, uiText } from '../theme';
+import { makeUiStyles, sizes, spacing, uiText } from '../theme';
 import { ChatRadioContext, ChatSendError, nameOf, sendChat } from './ChatRadio';
 import { chatStore, useChatItems } from './chatStore';
 import { Composer, MessageBubble, QuickReplies, SystemCard } from './components';
@@ -180,26 +181,26 @@ export function ChatScreen() {
   );
 }
 
-const useStyles = makeStyles((theme) => ({
-  safe: { flex: 1, backgroundColor: theme.colors.plate },
+const useStyles = makeUiStyles((ui) => ({
+  safe: { flex: 1, backgroundColor: ui.colors.card },
   // The thread sits in the deepest tone, between the plate header and the plate composer.
-  flex: { flex: 1, backgroundColor: theme.colors.canvas },
+  flex: { flex: 1, backgroundColor: ui.colors.background },
   header: {
     paddingHorizontal: spacing.sm + spacing.xs,
     paddingTop: spacing.sm,
     paddingBottom: spacing.sm + spacing.xs / 2,
     gap: spacing.sm,
-    backgroundColor: theme.colors.plate,
+    backgroundColor: ui.colors.card,
   },
-  title: { ...uiText('pageTitle'), color: theme.colors.text },
+  title: { ...uiText('pageTitle'), color: ui.colors.foreground },
   stretch: { alignSelf: 'stretch' },
   list: { padding: spacing.sm + spacing.xs, gap: spacing.sm, flexGrow: 1 },
   inverted: { transform: [{ scaleY: -1 }] },
   footer: {
     padding: spacing.sm + spacing.xs,
     gap: spacing.sm,
-    borderTopWidth: 1,
-    borderColor: theme.colors.borderSubtle,
-    backgroundColor: theme.colors.plate,
+    borderTopWidth: UI_BORDER_WIDTH,
+    borderColor: ui.colors.border,
+    backgroundColor: ui.colors.card,
   },
 }));

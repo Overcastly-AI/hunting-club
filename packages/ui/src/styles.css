@@ -1,5 +1,5 @@
 /* Generated from @huntclub/design (theme.ts, ui.ts) by `npm run theme -w @huntclub/ui`. Do not edit. */
-@layer theme, base, legacy, components, utilities;
+@layer theme, base, components, utilities;
 @import 'tailwindcss' source(none);
 @import 'tw-animate-css';
 @import './theme.css';

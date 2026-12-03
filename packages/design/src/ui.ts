@@ -90,6 +90,14 @@ export const UI_EFFECT_COLORS = [
 export type UiColorName =
   | (typeof UI_COLOR_VARIABLES)[ThemeColorToken][number]
   | (typeof UI_EFFECT_VARIABLES)[(typeof UI_EFFECT_COLORS)[number]];
+/**
+ * A theme token's own shadcn name (its first variable), e.g. `textSecondary` is `muted-foreground`:
+ * for a token the shared specs name (`mapChrome.labels.text.color`), read from the app's `ui.colors`.
+ */
+export const uiColorName = <T extends ThemeColorToken>(
+  token: T,
+): (typeof UI_COLOR_VARIABLES)[T][0] => UI_COLOR_VARIABLES[token][0];
+
 /** Every effect name the app's `ui.effects` has. */
 export type UiEffectName = (typeof UI_EFFECT_VARIABLES)[keyof ThemeEffects];
 
@@ -271,17 +279,13 @@ export const COARSE_POINTER_MEDIA = '(pointer: coarse)';
 export const TAB_BAR_MEDIA = `${COMPACT_MEDIA}, ${SHORT_MEDIA}`;
 export const SIDEBAR_MEDIA = `${DESKTOP_MEDIA}, (min-width: ${breakpoints.tablet}px) and (min-height: ${breakpoints.shortHeight}px)`;
 
-/** Cascade layers, lowest first: the old css-in-strings stylesheet sits above Tailwind's preflight and below its utilities. */
-export const CSS_LAYERS = ['theme', 'base', 'legacy', 'components', 'utilities'] as const;
-export const LEGACY_LAYER = 'legacy' satisfies (typeof CSS_LAYERS)[number];
+/** Cascade layers, lowest first: Tailwind's theme and preflight, the web's base, then the kit. */
+export const CSS_LAYERS = ['theme', 'base', 'components', 'utilities'] as const;
 export const CSS_LAYER_ORDER = `@layer ${CSS_LAYERS.join(', ')};`;
 
 /** A stylesheet wrapped in one cascade layer, after the layer order (so file order never matters). */
 export const layerCss = (layer: (typeof CSS_LAYERS)[number], css: string) =>
   `${CSS_LAYER_ORDER}\n@layer ${layer} {\n${css}\n}\n`;
-
-/** The old stylesheet (the public site) wrapped in its cascade layer, after the layer order. */
-export const legacyLayerCss = (css: string) => layerCss(LEGACY_LAYER, css);
 
 /** One theme as the app reads it: shadcn names, effects, radii, and the touch type and control sizes. */
 export interface UiTheme {
@@ -511,7 +515,7 @@ export function uiThemeCss(): string {
 
 /**
  * packages/ui/src/styles.css, the entry a web surface imports: the layer order first (so the
- * old stylesheet's `legacy` layer sits between preflight and the utilities), Tailwind with no
+ * web's `base` layer sits between preflight and the utilities), Tailwind with no
  * automatic source scanning (each surface adds its own @source), tw-animate-css, the theme,
  * and the base rules. Under reduced motion every primitive is instant.
  */

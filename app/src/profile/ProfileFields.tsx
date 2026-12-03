@@ -13,7 +13,7 @@ import { useState } from 'react';
 import { View } from 'react-native';
 
 import type { MyProfile } from '../db/appState';
-import { makeStyles, spacing } from '../theme';
+import { makeUiStyles, spacing } from '../theme';
 import { nameCopy } from './copy';
 import { Button, TextField } from '../ui';
 
@@ -136,6 +136,6 @@ export function NameForm({
   );
 }
 
-const useStyles = makeStyles(() => ({
+const useStyles = makeUiStyles(() => ({
   form: { gap: spacing.sm + spacing.xs },
 }));

@@ -3,7 +3,7 @@ import { OVERDUE_ALERT_LABEL, type ConditionsReadout, type Wording } from '@hunt
 import { AlarmClock, Sunset, Users } from 'lucide-react-native';
 import { Pressable, Text, View } from 'react-native';
 
-import { makeUiStyles, spacing, uiText, useTheme, useUiTheme } from '../../theme';
+import { makeUiStyles, spacing, uiText, useUiTheme } from '../../theme';
 import { Button, hitSlop } from '../../ui';
 import { ControlIcon } from '../../ui/icon';
 import { MESH_QUIET_DETAIL, MESH_TONE_COLOR, describeMeshStatus } from '../meshStatus';
@@ -43,13 +43,12 @@ type Props = {
  */
 export function MapPill(props: Props) {
   const styles = useStyles();
-  const theme = useTheme();
   const ui = useUiTheme();
   const status = describeMeshStatus(props.mesh, props.now);
   const quiet = status.tone === 'quiet';
   const overdue = props.next.short.startsWith(OVERDUE_ALERT_LABEL);
   const timeInk = overdue ? ui.colors.warning : ui.colors.foreground;
-  const dot = { backgroundColor: theme.colors[MESH_TONE_COLOR[status.tone]] };
+  const dot = { backgroundColor: ui.colors[MESH_TONE_COLOR[status.tone]] };
   return (
     <View style={styles.column} pointerEvents="box-none">
       <Pressable

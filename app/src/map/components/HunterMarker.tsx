@@ -1,15 +1,8 @@
-import { mapChrome } from '@huntclub/design';
+import { mapChrome, type UiColorName } from '@huntclub/design';
 import { describeFreshness, type Freshness } from '@huntclub/shared';
 import { Text, View } from 'react-native';
 
-import {
-  makeUiStyles,
-  maxFontScale,
-  opacity,
-  uiText,
-  useTheme,
-  type ThemeColorToken,
-} from '../../theme';
+import { makeUiStyles, maxFontScale, opacity, uiText, useUiTheme } from '../../theme';
 import { hunterAccessibilityLabel } from '../labels';
 import type { LabelSide } from '../mapLabels';
 import type { HunterOnMap } from '../types';
@@ -34,11 +27,11 @@ type Props = {
  */
 export const FRESHNESS_RING: Record<
   Freshness,
-  { color: ThemeColorToken; borderStyle: 'solid' | 'dashed'; opacity: number }
+  { color: UiColorName; borderStyle: 'solid' | 'dashed'; opacity: number }
 > = {
   fresh: { color: 'fresh', borderStyle: 'solid', opacity: 1 },
   stale: { color: 'stale', borderStyle: 'dashed', opacity: 1 },
-  faded: { color: 'textSecondary', borderStyle: 'solid', opacity: opacity.faded },
+  faded: { color: 'muted-foreground', borderStyle: 'solid', opacity: opacity.faded },
 };
 
 /**
@@ -47,7 +40,7 @@ export const FRESHNESS_RING: Record<
  */
 export function HunterRing({ hunter, now }: Pick<Props, 'hunter' | 'now'>) {
   const styles = useStyles();
-  const theme = useTheme();
+  const ui = useUiTheme();
   const ring = FRESHNESS_RING[describeFreshness(hunter.heardAt, now).freshness];
   return (
     <View
@@ -55,7 +48,7 @@ export function HunterRing({ hunter, now }: Pick<Props, 'hunter' | 'now'>) {
       style={[
         styles.circle,
         styles[ring.borderStyle],
-        { borderColor: theme.colors[ring.color], opacity: ring.opacity },
+        { borderColor: ui.colors[ring.color], opacity: ring.opacity },
       ]}
     >
       <Text maxFontSizeMultiplier={maxFontScale} style={styles.initials}>

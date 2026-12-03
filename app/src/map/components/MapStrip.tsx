@@ -4,7 +4,7 @@ import { Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { useNow } from '../../hooks/useNow';
 import { useIncomingAlerts } from '../../safety/hooks';
-import { makeStyles, radii, spacing, textStyles } from '../../theme';
+import { makeUiStyles, spacing, uiText } from '../../theme';
 import { CONTINENTAL_US_VIEW, basemapStyle, DEFAULT_BASEMAP } from '../basemaps';
 import { useMapData, type MapDataSource } from '../dataSource';
 import { useFramedBounds } from '../useFramedBounds';
@@ -90,15 +90,15 @@ export function MapStrip({ height, onPress, dataSource }: Props) {
   );
 }
 
-const useStyles = makeStyles((theme) => ({
-  strip: { justifyContent: 'flex-end', overflow: 'hidden', backgroundColor: theme.colors.canvas },
+const useStyles = makeUiStyles((ui) => ({
+  strip: { justifyContent: 'flex-end', overflow: 'hidden', backgroundColor: ui.colors.background },
   caption: {
     alignSelf: 'flex-start',
     margin: spacing.sm,
     paddingHorizontal: spacing.sm,
     paddingVertical: spacing.xs,
-    borderRadius: radii.markerPlate,
-    backgroundColor: theme.colors.plate,
+    borderRadius: ui.radius.md,
+    backgroundColor: ui.colors.card,
   },
-  captionText: { ...textStyles.badge, color: theme.colors.text },
+  captionText: { ...uiText('badge'), color: ui.colors.foreground },
 }));

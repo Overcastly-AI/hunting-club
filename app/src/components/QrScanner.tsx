@@ -1,8 +1,7 @@
+import { uiRadius } from '@huntclub/design';
 import { CameraView } from 'expo-camera';
 import { useRef } from 'react';
 import { StyleSheet } from 'react-native';
-
-import { radii } from '../theme';
 
 /** Square camera view; large enough to frame a phone screen at arm's length. */
 export const QR_SCANNER_SIZE = 280;
@@ -39,7 +38,7 @@ const styles = StyleSheet.create({
     width: QR_SCANNER_SIZE,
     height: QR_SCANNER_SIZE,
     alignSelf: 'center',
-    borderRadius: radii.lg,
+    borderRadius: uiRadius.lg,
     overflow: 'hidden',
   },
 });

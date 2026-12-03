@@ -21,6 +21,7 @@ import {
   themes,
   uiColors,
   uiControl,
+  uiThemeCss,
 } from '@huntclub/design';
 import { buttonVariants } from '@huntclub/ui/components/button';
 import { fieldClasses } from '@huntclub/ui/components/input';
@@ -43,7 +44,10 @@ describe('web theme from @huntclub/design', () => {
   });
 
   it('keeps tap targets at 48 px and primary buttons at the spec height', () => {
-    expect(tokenVariables()['--tap-min']).toBe(`${sizes.minTapTarget}px`);
+    // One tap minimum: sizes.minTapTarget, drawn on the web as the kit's --ui-hit (no --tap-min).
+    expect(uiThemeCss()).toContain(`--ui-hit: ${sizes.minTapTarget}px;`);
+    expect(tokenVariables()).not.toHaveProperty('--tap-min');
+    expect(tokenVariables()).not.toHaveProperty('--button-min-height');
     expect(sizes.minTapTarget).toBe(48);
     expect(uiControl.hit).toEqual({ desktop: 48, touch: 48 });
     // A primary Button: 36 on a desktop, 40 on touch, its hit area 48 on a coarse pointer.

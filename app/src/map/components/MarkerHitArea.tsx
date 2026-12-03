@@ -2,7 +2,7 @@ import { mapChrome } from '@huntclub/design';
 import type { ReactNode } from 'react';
 import { View } from 'react-native';
 
-import { makeStyles, sizes } from '../../theme';
+import { makeUiStyles, sizes } from '../../theme';
 
 /**
  * A marker sits on its point inside a box padded to the 48 px tap minimum, with its label beside
@@ -43,7 +43,7 @@ export function MarkerHitArea({ children, testID }: { children: ReactNode; testI
   );
 }
 
-const useStyles = makeStyles(() => ({
+const useStyles = makeUiStyles(() => ({
   hitArea: {
     minWidth: sizes.minTapTarget,
     minHeight: sizes.minTapTarget,

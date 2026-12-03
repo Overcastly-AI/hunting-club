@@ -4,7 +4,7 @@ import { sizes } from '../../src/sizes';
 import { themes, type ThemeColorToken } from '../../src/theme';
 import {
   CSS_LAYER_ORDER,
-  legacyLayerCss,
+  layerCss,
   SIDEBAR_MEDIA,
   TAB_BAR_MEDIA,
   TOUCH_MEDIA,
@@ -12,6 +12,7 @@ import {
   UI_EFFECT_COLORS,
   UI_EFFECT_VARIABLES,
   UI_MIN_TEXT,
+  uiColorName,
   uiColors,
   uiControl,
   uiFontWeight,
@@ -40,8 +41,10 @@ describe('shadcn tokens from theme.ts (redesign spec 1 to 3)', () => {
       focusRing: 'ring',
       danger: 'destructive',
     };
-    for (const [token, name] of Object.entries(first))
+    for (const [token, name] of Object.entries(first)) {
       expect(UI_COLOR_VARIABLES[token as ThemeColorToken][0]).toBe(name);
+      expect(uiColorName(token as ThemeColorToken)).toBe(name);
+    }
     expect(UI_COLOR_VARIABLES.plate).toContain('popover');
     expect(UI_COLOR_VARIABLES.raised).toContain('secondary');
   });
@@ -127,8 +130,8 @@ describe('shadcn tokens from theme.ts (redesign spec 1 to 3)', () => {
     expect(css).not.toMatch(/wdth|font-stretch: (?!100%)/);
   });
 
-  it('layers the old stylesheet between preflight and the utilities', () => {
-    expect(CSS_LAYER_ORDER).toBe('@layer theme, base, legacy, components, utilities;');
-    expect(legacyLayerCss('a{}')).toBe(`${CSS_LAYER_ORDER}\n@layer legacy {\na{}\n}\n`);
+  it('layers the base between preflight and the utilities, with no old stylesheet layer', () => {
+    expect(CSS_LAYER_ORDER).toBe('@layer theme, base, components, utilities;');
+    expect(layerCss('base', 'a{}')).toBe(`${CSS_LAYER_ORDER}\n@layer base {\na{}\n}\n`);
   });
 });

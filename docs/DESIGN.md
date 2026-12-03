@@ -233,5 +233,9 @@ The freshness ring with its label: "Creek Stand / Dale B., 2 min ago". It is the
   the web.
 - Every admin page is on the kit (Phase 3, 2026-12-03): the old stylesheet is gone from the web,
   whose `theme/global.ts` is only the font face and token variables in the `base` layer. Lists are
-  the kit's DataTable (TanStack Table), stacked rows on a phone. The public site (`site/`) still
-  uses the `legacy` cascade layer until Phase 4.
+  the kit's DataTable (TanStack Table), stacked rows on a phone. Nothing uses a `legacy` cascade
+  layer any more; it is gone from the layer order.
+- Every app screen is on the app's kit (`app/src/ui`) and its tokens (`useUiTheme()`,
+  `makeUiStyles`, `uiText`; UI review 2026-12-03, MF4): no screen uses the old `makeStyles`,
+  `textStyles`, `radii` or `theme.colors`, and `__tests__/no-hardcoded-colors.test.ts` keeps it
+  so across `app/src`. The one tap minimum is `sizes.minTapTarget` (the web's `--ui-hit`).

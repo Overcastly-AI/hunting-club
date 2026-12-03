@@ -17,8 +17,8 @@ import {
   themeCss,
   themeVariables,
 } from '../../src/css';
-import { BUTTON_HEIGHT, STATUS_TONE_COLORS, STATUS_TONES } from '../../src/components';
-import { radii, space, spacing } from '../../src/sizes';
+import { STATUS_TONE_COLORS, STATUS_TONES } from '../../src/components';
+import { radii, sizes, space, spacing } from '../../src/sizes';
 import {
   THEME_ATTRIBUTE,
   WEB_DEFAULT_THEME_PREFERENCE,
@@ -36,6 +36,7 @@ import {
   type ThemeName,
 } from '../../src/theme';
 import { fontAxisLimits, fontSize, fontWidth, textScale } from '../../src/type';
+import { uiControl } from '../../src/ui';
 
 const THEME_NAMES = Object.keys(themes) as ThemeName[];
 const MIN = { text: MIN_TEXT_CONTRAST, ui: MIN_UI_CONTRAST } as const;
@@ -324,11 +325,19 @@ describe('theme choice labels', () => {
 });
 
 describe('component sizes and status tones', () => {
-  it('keeps every button at the 48 px tap minimum or more', () => {
-    for (const height of Object.values(BUTTON_HEIGHT)) {
-      expect(height).toBeGreaterThanOrEqual(48);
+  it('keeps every button hit area at the 48 px tap minimum, whatever it draws', () => {
+    // The kit's Button sizes (uiControl) draw under 48 and take taps over the 48 hit area.
+    expect(uiControl.hit).toEqual({ desktop: sizes.minTapTarget, touch: sizes.minTapTarget });
+    for (const name of [
+      'controlSm',
+      'control',
+      'controlLg',
+      'controlIcon',
+      'controlIconSm',
+    ] as const) {
+      expect(uiControl[name].touch).toBeLessThanOrEqual(uiControl.hit.touch);
+      expect(uiControl[name].desktop).toBeLessThanOrEqual(uiControl.hit.desktop);
     }
-    expect(BUTTON_HEIGHT).toEqual({ sm: 48, md: 52, lg: 64 });
   });
 
   it.each(THEME_NAMES)('draws every status tone readably in the %s theme', (name) => {

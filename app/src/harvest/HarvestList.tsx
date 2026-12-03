@@ -1,3 +1,4 @@
+import { UI_BORDER_WIDTH } from '@huntclub/design';
 import { useSQLiteContext } from 'expo-sqlite';
 import { useContext, useState } from 'react';
 import { Text, View } from 'react-native';
@@ -5,7 +6,7 @@ import { Text, View } from 'react-native';
 import { Crosshair, Lock, NotebookPen, Share2, Users } from 'lucide-react-native';
 
 import { HARVEST_SEX_LABELS, formatClockTime, formatShortDate } from '@huntclub/shared';
-import { makeStyles, spacing, textStyles } from '../theme';
+import { makeUiStyles, spacing, uiText } from '../theme';
 import { SHARE_LABELS } from './form';
 import { HarvestRadioContext, shareHarvest } from './HarvestRadio';
 import { HarvestSheet } from './HarvestSheet';
@@ -89,12 +90,12 @@ export function HarvestList() {
   );
 }
 
-const useStyles = makeStyles((theme) => ({
+const useStyles = makeUiStyles((ui) => ({
   row: {
     gap: spacing.sm,
-    borderTopWidth: 1,
-    borderColor: theme.colors.borderSubtle,
+    borderTopWidth: UI_BORDER_WIDTH,
+    borderColor: ui.colors.border,
     paddingTop: spacing.md,
   },
-  summary: { ...textStyles.bodyLarge, color: theme.colors.text },
+  summary: { ...uiText('body'), color: ui.colors.foreground },
 }));
