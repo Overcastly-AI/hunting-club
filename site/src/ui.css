@@ -1,3 +1,7 @@
 /* The site's Tailwind stylesheet: the UI kit (packages/ui, its theme generated from
-   @huntclub/design). Pages add an @source line here as they move to the kit. */
+   @huntclub/design) and the classes the site's pages use. The build puts the font's
+   @font-face in front of it (src/prerender.tsx), as one content-hashed file. */
 @import '@huntclub/ui/styles.css';
+@source '.';
+@source not './__tests__';
+@source not './img';

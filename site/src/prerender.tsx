@@ -9,11 +9,9 @@ import { createHash } from 'node:crypto';
 import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { FAVICON_SVG, logoMarkSvg } from '@huntclub/design';
-import { aerialSvg } from '@huntclub/design/aerial';
+import { FAVICON_SVG, fontFaceCss, logoMarkSvg } from '@huntclub/design';
 import { ogImageSvg, OG_FONT_FILE, renderPng } from './og';
 import { JOIN_SCRIPT_ENTRY, MENU_SCRIPT_ENTRY } from '../vite.config';
-import { SAMPLE_CLUB } from './map/sampleClub';
 import { renderJoin, renderNotFound, renderPage } from './render';
 import {
   HASH_FORWARD_SCRIPT,
@@ -27,7 +25,6 @@ import {
   SITEMAP_FILE,
   sitemapXml,
 } from './routes';
-import { siteCss } from './styles';
 
 /** dist/, the parent of dist/.server where this file runs from. */
 const DIST = join(dirname(fileURLToPath(import.meta.url)), '..');
@@ -49,17 +46,25 @@ const clientScript = (entry: string) => {
   return `/${file}`;
 };
 
+/**
+ * The one stylesheet: the font's @font-face, then the kit's compiled Tailwind CSS (src/ui.css,
+ * emitted by Vite), as one content-hashed file. Vite's own copy is removed.
+ */
+function siteStylesheet(): string {
+  const tailwind = join(DIST, uiCssUrl);
+  const css = `${fontFaceCss(fontUrl)}\n${readFileSync(tailwind, 'utf8')}`;
+  rmSync(tailwind);
+  return hashedAsset('site', 'css', css);
+}
+
 // Stylesheets and scripts are all files: no inline code under the CSP.
 const assets = {
   fontUrl,
-  cssUrl: hashedAsset('site', 'css', siteCss(fontUrl)),
-  uiCssUrl,
+  cssUrl: siteStylesheet(),
   // The home page's old-bookmark forward.
   forwardScriptUrl: hashedAsset('forward', 'js', HASH_FORWARD_SCRIPT),
   // The phone header menu, on every page.
   menuScriptUrl: clientScript(MENU_SCRIPT_ENTRY),
-  // The home hero's aerial picture with the example club's line and areas.
-  aerialUrl: hashedAsset('aerial', 'svg', aerialSvg(SAMPLE_CLUB)),
 };
 for (const route of ROUTES) {
   const file = join(DIST, outputFile(route.path));

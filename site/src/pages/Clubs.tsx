@@ -1,7 +1,10 @@
 import { CLUB_PRICING } from '@huntclub/shared';
+import { Actions, Band, LinkButton, PageHead, Rows, SectionHead, Steps } from '../layout';
 import { CLUB_PRICE_LINE, PAGE_PATHS, START_A_CLUB } from '../routes';
 
-const QUESTIONS = [
+const SEE_PRICING = { label: 'See club pricing', href: PAGE_PATHS.pricing };
+
+export const QUESTIONS = [
   'Who is in the north stand?',
   'Who is not back yet?',
   'Where is the club hunting today?',
@@ -53,84 +56,45 @@ const FEATURES = [
 export function Clubs() {
   return (
     <>
-      <div className="wrap page-head">
-        <h1>Retire the paper sign-in sheet.</h1>
-        <p className="lede">
-          See who is in which stand, who is overdue and where the club hunts, even with no cell
-          service.
-        </p>
-        <div className="actions">
-          <a className="btn go" href={START_A_CLUB.href}>
-            {START_A_CLUB.label}
-          </a>
-          <a className="btn" href={PAGE_PATHS.pricing}>
-            See club pricing
-          </a>
-        </div>
-      </div>
+      <PageHead
+        title="Retire the paper sign-in sheet."
+        lede="See who is in which stand, who is overdue and where the club hunts, even with no cell service."
+      >
+        <LinkButton link={START_A_CLUB} />
+        <LinkButton link={SEE_PRICING} variant="outline" />
+      </PageHead>
 
-      <section className="band">
-        <div className="wrap two">
-          <h2>The questions every club asks at dawn</h2>
-          <div>
-            <ul className="rows">
-              {QUESTIONS.map((q) => (
-                <li key={q}>
-                  <h3>{q}</h3>
-                </li>
-              ))}
-            </ul>
-            <p className="lede">The app answers them on one shared map, over the radio.</p>
-          </div>
-        </div>
-      </section>
+      <Band wrapClassName="grid items-start gap-8 lg:grid-cols-2 lg:gap-12">
+        <SectionHead
+          title="The questions every club asks at dawn"
+          lede="The app answers them on one shared map, over the radio."
+        />
+        <Rows rows={QUESTIONS.map((q) => ({ title: q }))} />
+      </Band>
 
-      <section className="band lifted">
-        <div className="wrap two">
-          <h2>Set up in three steps</h2>
-          <ol className="steps">
-            {STEPS.map((s) => (
-              <li key={s.title}>
-                <h3>{s.title}</h3>
-                <p>{s.text}</p>
-              </li>
-            ))}
-          </ol>
-        </div>
-      </section>
+      <Band>
+        <SectionHead title="Set up in three steps" />
+        <Steps steps={STEPS} />
+      </Band>
 
-      <section className="band">
-        <div className="wrap">
-          <h2>What a club gets</h2>
-          <ul className="rows cols">
-            {FEATURES.map((f) => (
-              <li key={f.title}>
-                <h3>{f.title}</h3>
-                <p>{f.text}</p>
-              </li>
-            ))}
-          </ul>
-        </div>
-      </section>
+      <Band>
+        <SectionHead title="What a club gets" />
+        <Rows rows={FEATURES} columns className="mt-8" />
+      </Band>
 
-      <section className="band">
-        <div className="wrap narrow">
-          <h2>One price for the whole club</h2>
-          <p className="lede">
-            One price per club: {CLUB_PRICE_LINE}, with a {CLUB_PRICING.trialDays}-day free trial.
-            Members join free.
-          </p>
-          <div className="actions">
-            <a className="btn go" href={START_A_CLUB.href}>
-              {START_A_CLUB.label}
-            </a>
-            <a className="btn" href={PAGE_PATHS.pricing}>
-              See club pricing
-            </a>
-          </div>
-          <p className="fine">{CLUB_PRICING.terms}</p>
+      <Band>
+        <div className="grid max-w-[40rem] gap-4">
+          <SectionHead
+            title="One price for the whole club"
+            lede={`One price per club: ${CLUB_PRICE_LINE}, with a ${CLUB_PRICING.trialDays}-day free trial. Members join free.`}
+          />
+          <Actions>
+            <LinkButton link={START_A_CLUB} variant="secondary" />
+            <LinkButton link={SEE_PRICING} variant="outline" />
+          </Actions>
+          <p className="text-small text-muted-foreground">{CLUB_PRICING.terms}</p>
         </div>
-      </section>
+      </Band>
     </>
   );
 }

@@ -1,85 +1,84 @@
 import {
-  APP_NAME,
+  CLUB_PRICING,
   FREE_PARTY_MAX_MEMBERS,
   FRESHNESS_THRESHOLDS_MS,
   MINUTE_MS,
 } from '@huntclub/shared';
-import { Check, ChevronDown } from 'lucide-react';
+import { Card } from '@huntclub/ui/components/card';
+import { cn } from '@huntclub/ui/lib/utils';
+import { Radio, Smartphone, Users } from 'lucide-react';
 import { FAQ_PREVIEW } from '../faq';
-import { FEATURE_GROUPS, planWord } from '../features';
-import { HunterMarker, MapHero, ScentCone, StandMarker, YouMarker } from '../map/MapView';
-import { CLUB_PRICE_LINE, GET_THE_APP, HOME_SECTIONS, PAGE_PATHS } from '../routes';
+import { HERO_AERIAL, type Shot, SHOTS } from '../images';
+import {
+  Actions,
+  Band,
+  LinkButton,
+  Picture,
+  Questions,
+  SectionHead,
+  StandaloneLink,
+  Steps,
+  Wrap,
+} from '../layout';
+import { PricingPlans } from '../plans';
+import { GET_THE_APP, HOME_SECTIONS, PAGE_PATHS } from '../routes';
+
+/** The hero's three facts under the buttons, each with its icon. */
+export const HERO_PROOF = [
+  { icon: Users, text: `Free for parties of up to ${FREE_PARTY_MAX_MEMBERS}` },
+  { icon: Radio, text: 'Stock Meshtastic radios' },
+  { icon: Smartphone, text: 'iPhone and Android' },
+] as const;
 
 const minutes = (ms: number) => ms / MINUTE_MS;
 
-/**
- * What the map adds to the land: your party, live, with no cell service, and how long ago each
- * radio was heard. Worded without naming or claiming anything about other apps.
- */
-export const HOME_PROMISE =
-  'A map of the land is easy to find. This one shows your party on it, live, with no cell service: each hunter’s radio tells your phone where they are, and the ring says how long ago it was heard.';
+/** The bento: four real captures, each with one sentence (spans 4 + 2, then 2 + 4). */
+export const TILES: readonly {
+  shot: Shot;
+  title: string;
+  text: string;
+  wide: boolean;
+  /** Which part of the capture a narrower tile keeps. */
+  focus?: string;
+}[] = [
+  {
+    shot: SHOTS.party,
+    title: 'Your party, live',
+    text: `A solid ring means their radio was heard in the last ${minutes(FRESHNESS_THRESHOLDS_MS.fresh)} minutes. A broken ring means it has been longer, and the label says how long.`,
+    wide: true,
+    focus: 'object-[30%_50%]',
+  },
+  {
+    shot: SHOTS.checkIn,
+    title: 'Check in, at a stand or not',
+    text: 'Your location is shared only while you are checked in.',
+    wide: false,
+    focus: 'object-bottom',
+  },
+  {
+    shot: SHOTS.offline,
+    title: 'Works offline',
+    text: 'Save the property’s map to the phone before you go.',
+    wide: false,
+    focus: 'object-top',
+  },
+  {
+    shot: SHOTS.admin,
+    title: 'Run the club from a browser',
+    text: `Stands, areas, the roster and invites, with a ${CLUB_PRICING.trialDays}-day free trial.`,
+    wide: true,
+    focus: 'object-left-top',
+  },
+];
 
-/** The freshness-ring legend: what each mark on the map means (freshness.ts thresholds). */
-export const LEGEND = [
-  {
-    title: 'You',
-    text: 'The one orange dot. Your scent cone points downwind.',
-    sym: (
-      <>
-        <ScentCone />
-        <YouMarker />
-      </>
-    ),
-  },
-  {
-    title: 'A hunter heard just now',
-    text: `A solid green ring: their radio was heard in the last ${minutes(FRESHNESS_THRESHOLDS_MS.fresh)} minutes. The plate says where and how long ago.`,
-    sym: <HunterMarker initials="DB" freshness="fresh" />,
-  },
-  {
-    title: 'A hunter not heard lately',
-    text: `A broken gold ring: not heard for ${minutes(FRESHNESS_THRESHOLDS_MS.fresh)} to ${minutes(FRESHNESS_THRESHOLDS_MS.stale)} minutes. An old position is never drawn as a live one.`,
-    sym: <HunterMarker initials="RT" freshness="stale" />,
-  },
-  {
-    title: 'A last known position',
-    text: `After ${minutes(FRESHNESS_THRESHOLDS_MS.stale)} minutes the marker fades: it shows where they were, not where they are.`,
-    sym: <HunterMarker initials="JH" freshness="faded" />,
-  },
-  {
-    title: 'A stand',
-    text: 'Open, or the name of who is in it. Stands are optional: check in at a spot or on the move.',
-    sym: <StandMarker type="ladder" />,
-  },
-  {
-    title: 'The property line',
-    text: 'Drawn once by the club and sent to every member’s phone.',
-    sym: (
-      <svg className="draw" viewBox="0 0 76 60" aria-hidden="true" focusable="false">
-        <path className="s-line" d="M-4 44L30 14l50 10" />
-        <path className="s-inner" d="M-4 44L30 14l50 10" />
-      </svg>
-    ),
-  },
-  {
-    title: 'A club area',
-    text: 'A named part of the property, such as Creek Bottom.',
-    sym: (
-      <svg className="draw" viewBox="0 0 76 60" aria-hidden="true" focusable="false">
-        <path className="s-area" d="M12 12l44-4 10 30-30 14-26-12z" />
-      </svg>
-    ),
-  },
-] as const;
-
-const STEPS = [
+export const STEPS = [
   {
     title: 'Pair a radio',
-    text: 'Any radio with GPS that runs stock Meshtastic firmware. The app connects over Bluetooth and sets it up for you.',
+    text: 'Any radio with GPS that runs stock Meshtastic firmware. The app sets it up over Bluetooth.',
   },
   {
     title: 'Scan your party’s QR code',
-    text: `That puts up to ${FREE_PARTY_MAX_MEMBERS} of you on the same map and chat. There are no channels or radio settings to learn.`,
+    text: `Up to ${FREE_PARTY_MAX_MEMBERS} of you on the same map and chat. No channels or radio settings to learn.`,
   },
   {
     title: 'Check in',
@@ -87,153 +86,136 @@ const STEPS = [
   },
 ] as const;
 
-const FREE_TICKS = [
-  'Live map, sunrise and sunset, and the last known wind',
-  `Party chat and check-in for up to ${FREE_PARTY_MAX_MEMBERS} people`,
-  'Ask for a Hand, and an alert if someone is not back after sunset',
-] as const;
-
-const CLUB_TICKS = [
-  'The property line, stands and areas on every member’s map',
-  'A roster, invites and guest passes',
-  'A clubhouse board that replaces the paper sign-in sheet',
-] as const;
-
-function Ticks(props: { items: readonly string[] }) {
+/** The example property from the air, behind the hero (decorative). */
+function Aerial() {
   return (
-    <ul className="ticks">
-      {props.items.map((item) => (
-        <li key={item}>
-          <Check className="ic" aria-hidden="true" size={20} />
-          {item}
-        </li>
-      ))}
-    </ul>
+    <picture>
+      <source type="image/avif" srcSet={HERO_AERIAL.avif} />
+      <img
+        src={HERO_AERIAL.webp}
+        width={HERO_AERIAL.width}
+        height={HERO_AERIAL.height}
+        alt=""
+        decoding="async"
+        className="absolute inset-x-0 bottom-0 h-[27.5rem] w-full object-cover object-[58%_46%] lg:top-0 lg:h-full"
+      />
+    </picture>
   );
 }
 
-export function Home(props: { aerialUrl: string }) {
+/**
+ * The hero: the pitch on the left of the aerial, a scrim fading it in from the page, and the
+ * app's real map at peek in a phone frame on the right. On a phone the pitch comes first and
+ * the phone rises from an aerial strip, cropped by the hero's bottom edge.
+ */
+function Hero() {
   return (
-    <>
-      <MapHero aerialUrl={props.aerialUrl}>
-        <div className="pitch plate">
-          <h1>See where everyone is hunting, with no cell service</h1>
-          <p className="lede">
+    <section className="relative overflow-hidden border-b border-border lg:h-[46.5rem]">
+      <Aerial />
+      <div
+        aria-hidden="true"
+        className="absolute inset-x-0 bottom-0 h-[27.5rem] bg-linear-to-b from-background from-0% to-background/0 to-45% lg:hidden"
+      />
+      <div
+        aria-hidden="true"
+        className="absolute inset-0 hidden bg-linear-to-r from-background from-38% via-background/70 via-55% to-background/10 lg:block"
+      />
+      <Wrap className="relative pt-8 lg:flex lg:h-full lg:items-center lg:pt-0">
+        <div className="grid max-w-[37.5rem] gap-5 lg:gap-6">
+          <h1 className="text-display text-balance">
+            See where everyone is hunting, with no cell service
+          </h1>
+          <p className="max-w-[30rem] text-lede text-muted-foreground">
             Your phone pairs with a small radio. The radios carry your party’s positions, texts and
             check-ins across the property, so the map stays live where your phone has no bars.
           </p>
-          <div className="actions">
-            <a className="btn go big" href={GET_THE_APP.href}>
-              {GET_THE_APP.label}
-            </a>
-            <a className="btn big" href={PAGE_PATHS.clubs}>
-              Set up your club
-            </a>
-          </div>
-          <p className="fine">
-            Free for parties of up to {FREE_PARTY_MAX_MEMBERS}, with no account. iPhone and Android.
-          </p>
-        </div>
-      </MapHero>
-
-      <section className="band">
-        <div className="wrap two">
-          <div>
-            <h2>What you see on the map</h2>
-            <p className="lede">{HOME_PROMISE}</p>
-          </div>
-          <dl className="legend rows">
-            {LEGEND.map((row) => (
-              <div key={row.title}>
-                <dt>
-                  <span className="sym" aria-hidden="true">
-                    {row.sym}
-                  </span>
-                  <span className="term">{row.title}</span>
-                </dt>
-                <dd>{row.text}</dd>
-              </div>
-            ))}
-          </dl>
-        </div>
-      </section>
-
-      <section className="band lifted">
-        <div className="wrap">
-          <h2>What {APP_NAME} does</h2>
-          <ul className="rows cols">
-            {FEATURE_GROUPS.map((f) => (
-              <li key={f.id}>
-                <h3>
-                  <a className="tap" href={`${PAGE_PATHS.features}#${f.id}`}>
-                    {f.title}
-                  </a>
-                  <span className="plan-word">{planWord(f)}</span>
-                </h3>
-                <p>{f.summary}</p>
+          <Actions>
+            <LinkButton link={GET_THE_APP} className="h-11 px-5" />
+            <LinkButton
+              link={{ label: 'Set up your club', href: PAGE_PATHS.clubs }}
+              variant="outline"
+              className="h-11 px-5"
+            />
+          </Actions>
+          <ul className="flex flex-wrap gap-x-4 gap-y-2 text-label text-muted-foreground">
+            {HERO_PROOF.map(({ icon: Icon, text }) => (
+              <li key={text} className="flex items-center gap-1.5">
+                <Icon aria-hidden="true" className="size-4 shrink-0" />
+                {text}
               </li>
             ))}
           </ul>
         </div>
-      </section>
-
-      <section className="band">
-        <div className="wrap two">
-          <div>
-            <h2>In the woods in three steps</h2>
-            <p className="lede">If you can scan a QR code, you can use it.</p>
-          </div>
-          <ol className="steps">
-            {STEPS.map((s) => (
-              <li key={s.title}>
-                <h3>{s.title}</h3>
-                <p>{s.text}</p>
-              </li>
-            ))}
-          </ol>
+        <div className="relative mt-10 h-[25rem] lg:absolute lg:top-16 lg:right-6 lg:mt-0 lg:h-auto min-[75rem]:right-24">
+          <figure className="mx-auto h-[37.875rem] w-[17.5rem] rounded-t-[3rem] border border-hud-border bg-card p-2 shadow-lg lg:h-[43.25rem] lg:w-80 lg:rounded-[3rem]">
+            <Picture
+              shot={SHOTS.heroApp}
+              priority
+              className="size-full rounded-[2.5rem] object-cover object-top"
+            />
+          </figure>
         </div>
-      </section>
+      </Wrap>
+    </section>
+  );
+}
 
-      <section className="band" id={HOME_SECTIONS.forClubs}>
-        <div className="wrap split">
-          <div>
-            <h2>Free for hunters</h2>
-            <p className="price">$0, with no account</p>
-            <Ticks items={FREE_TICKS} />
-            <a className="btn go" href={GET_THE_APP.href}>
-              {GET_THE_APP.label}
-            </a>
-          </div>
-          <div>
-            <h2>For hunting clubs</h2>
-            <p className="price">{CLUB_PRICE_LINE} per club</p>
-            <Ticks items={CLUB_TICKS} />
-            <a className="btn" href={PAGE_PATHS.pricing}>
-              See what a club gets
-            </a>
-          </div>
-        </div>
-      </section>
+export function Home() {
+  return (
+    <>
+      <Hero />
 
-      <section className="band">
-        <div className="wrap two">
-          <h2>Questions</h2>
-          <div className="faq">
-            {FAQ_PREVIEW.map((item) => (
-              <details key={item.q}>
-                <summary>
-                  {item.q}
-                  <ChevronDown className="ic" aria-hidden="true" size={22} />
-                </summary>
-                <p>{item.a}</p>
-              </details>
-            ))}
-            <a className="tap" href={PAGE_PATHS.faq}>
-              All questions
-            </a>
-          </div>
+      <Band>
+        <SectionHead
+          title="One map for the whole property"
+          lede="Stands, areas and the property line on every member’s phone, and who is out right now."
+        />
+        <div className="mt-8 grid gap-4 sm:grid-cols-2 lg:grid-cols-6">
+          {TILES.map((tile) => (
+            <Card
+              key={tile.title}
+              className={cn(
+                'gap-0 overflow-hidden py-0',
+                tile.wide ? 'lg:col-span-4' : 'lg:col-span-2',
+              )}
+            >
+              <Picture
+                shot={tile.shot}
+                className={cn(
+                  'h-[13.75rem] w-full border-b border-border object-cover',
+                  tile.focus,
+                )}
+              />
+              <div className="grid gap-1 p-4">
+                <h3 className="text-title">{tile.title}</h3>
+                <p className="text-muted-foreground">{tile.text}</p>
+              </div>
+            </Card>
+          ))}
         </div>
-      </section>
+      </Band>
+
+      <Band>
+        <SectionHead title="Set up in a few minutes" />
+        <Steps steps={STEPS} />
+      </Band>
+
+      <Band id={HOME_SECTIONS.pricing}>
+        <PricingPlans
+          id={HOME_SECTIONS.pricing}
+          heading={<h2 className="text-headline">Pricing</h2>}
+        />
+      </Band>
+
+      <Band>
+        <div className="max-w-[55rem]">
+          <h2 className="mb-4 text-headline">Questions</h2>
+          <Questions items={FAQ_PREVIEW} />
+          <StandaloneLink href={PAGE_PATHS.faq} className="mt-4">
+            All questions
+          </StandaloneLink>
+        </div>
+      </Band>
     </>
   );
 }

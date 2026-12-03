@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { HERO_AERIAL } from '../images';
 import { assets } from './fixtures';
 import { channelSetWithKey, decodeJoinUrl, encodeJoinUrl, type JoinTarget } from '@huntclub/mesh';
 import { renderJoin } from '../render';
@@ -54,9 +55,9 @@ describe('the /join page', () => {
     expect(html).not.toMatch(/(src|href)="(https?:)?\/\//);
   });
 
-  it('never carries the home page map or its picture', () => {
-    expect(html).not.toContain(assets.aerialUrl);
-    expect(html).not.toContain('class="world"');
+  it('never carries the home page aerial or the app captures', () => {
+    expect(html).not.toContain(HERO_AERIAL.webp);
+    expect(html).not.toContain('<img');
   });
 
   it('has the content for every state, with the general invite shown before the script runs', () => {

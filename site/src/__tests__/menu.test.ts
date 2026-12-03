@@ -1,71 +1,75 @@
 // @vitest-environment jsdom
-// The header menu script on the prerendered home page: open, close, scroll lock and ARIA.
+// The header menu script on the prerendered home page: the kit's Sheet on a native <dialog>,
+// opened and closed, with ARIA in step and focus back on the toggle.
+import '@huntclub/ui/testing/setup';
 import { assets } from './fixtures';
-import {
-  MENU_LABELS,
-  MENU_OPEN_CLASS,
-  MENU_SHEET_ID,
-  MENU_TOGGLE_CLASS,
-  setUpMenu,
-} from '../menu/menu';
+import { MENU_CLOSE_SELECTOR, MENU_SHEET_ID, MENU_TOGGLE_ATTR, setUpMenu } from '../menu/menu';
 import { renderPage } from '../render';
+import { MENU_MEDIA } from '../Shell';
 
 const html = renderPage('/', assets);
 
-/** A stand-in for matchMedia's list: `grow()` fires what a browser fires past the phone width. */
+/** A stand-in for matchMedia: `grow()` fires what a browser fires past the phone header. */
 function fakeMedia() {
   const target = new EventTarget();
-  const media = target as unknown as MediaQueryList;
+  const queries: string[] = [];
+  const media = (query: string) => {
+    queries.push(query);
+    return target as unknown as MediaQueryList;
+  };
   const grow = () => target.dispatchEvent(Object.assign(new Event('change'), { matches: false }));
-  return { media, grow };
+  return { media, grow, queries };
 }
 
 /** Loads the prerendered page and runs the menu script on it. */
 function load() {
-  document.documentElement.className = '';
   document.documentElement.innerHTML = html.replace(/^<!doctype html><html[^>]*>|<\/html>$/g, '');
-  const { media, grow } = fakeMedia();
+  const { media, grow, queries } = fakeMedia();
   setUpMenu(document, media);
-  const toggle = document.querySelector<HTMLButtonElement>(`.${MENU_TOGGLE_CLASS}`)!;
-  const sheet = document.getElementById(MENU_SHEET_ID)!;
-  const state = () => ({
-    expanded: toggle.getAttribute('aria-expanded'),
-    word: toggle.textContent,
-    hidden: sheet.hidden,
-    locked: document.documentElement.classList.contains(MENU_OPEN_CLASS),
-  });
-  return { toggle, sheet, state, grow };
+  const toggle = document.querySelector<HTMLButtonElement>(`[${MENU_TOGGLE_ATTR}]`)!;
+  const sheet = document.getElementById(MENU_SHEET_ID) as HTMLDialogElement;
+  const state = () => ({ expanded: toggle.getAttribute('aria-expanded'), open: sheet.open });
+  return { toggle, sheet, state, grow, queries };
 }
 
-const CLOSED = { expanded: 'false', word: MENU_LABELS.closed, hidden: true, locked: false };
-const OPEN = { expanded: 'true', word: MENU_LABELS.open, hidden: false, locked: true };
+const CLOSED = { expanded: 'false', open: false };
+const OPEN = { expanded: 'true', open: true };
 
 describe('the header menu', () => {
-  it('starts closed, and its toggle names the sheet it controls', () => {
-    const { toggle, state } = load();
+  it('starts closed: a named button controlling a dialog that holds every link', () => {
+    const { toggle, sheet, state, queries } = load();
     expect(state()).toEqual(CLOSED);
     expect(toggle.tagName).toBe('BUTTON');
     expect(toggle.getAttribute('aria-controls')).toBe(MENU_SHEET_ID);
+    expect(toggle.getAttribute('aria-haspopup')).toBe('dialog');
+    expect(toggle.getAttribute('aria-label')).toBeTruthy();
+    expect(sheet.tagName).toBe('DIALOG');
+    expect(sheet.querySelectorAll('a').length).toBeGreaterThan(4);
+    expect(sheet.querySelector(MENU_CLOSE_SELECTOR)).not.toBeNull();
+    // It listens on the phone header's widths, the ones the header hides its links at.
+    expect(queries).toEqual([MENU_MEDIA]);
   });
 
-  it('opens on a tap, says Close, and locks the page scroll; a second tap closes it', () => {
-    const { toggle, state } = load();
+  it('opens on a tap, and its close button closes it, focus back on the toggle', () => {
+    const { toggle, sheet, state } = load();
     toggle.click();
     expect(state()).toEqual(OPEN);
-    toggle.click();
-    expect(state()).toEqual(CLOSED);
-  });
-
-  it('closes on Escape and gives focus back to the toggle', () => {
-    const { toggle, state } = load();
-    toggle.click();
-    document.body.focus();
-    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    sheet.querySelector<HTMLElement>(MENU_CLOSE_SELECTOR)!.click();
     expect(state()).toEqual(CLOSED);
     expect(document.activeElement).toBe(toggle);
   });
 
-  it('closes when a link in it is tapped, but not on a tap between links', () => {
+  it('closes on Escape', () => {
+    const { toggle, sheet, state } = load();
+    toggle.click();
+    const escape = new Event('cancel', { cancelable: true });
+    sheet.dispatchEvent(escape);
+    expect(escape.defaultPrevented).toBe(true);
+    expect(state()).toEqual(CLOSED);
+    expect(document.activeElement).toBe(toggle);
+  });
+
+  it('closes on a tap on the scrim or a link, but not on a tap between links', () => {
     const { toggle, sheet, state } = load();
     toggle.click();
     sheet.querySelector('ul')!.dispatchEvent(new MouseEvent('click', { bubbles: true }));
@@ -73,6 +77,9 @@ describe('the header menu', () => {
     const link = sheet.querySelector('a')!;
     link.addEventListener('click', (e) => e.preventDefault());
     link.click();
+    expect(state()).toEqual(CLOSED);
+    toggle.click();
+    sheet.dispatchEvent(new MouseEvent('click', { bubbles: true }));
     expect(state()).toEqual(CLOSED);
   });
 

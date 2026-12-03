@@ -26,7 +26,7 @@ export function renderPage(path: SitePath, assets: PageAssets): string {
     ...(STRUCTURED_DATA[path] ? { structuredData: STRUCTURED_DATA[path] } : {}),
     ...home,
   };
-  return html(meta, assets, PAGE_CONTENT[path](assets));
+  return html(meta, assets, PAGE_CONTENT[path]());
 }
 
 /** The branded 404 page (noindex, no canonical). */

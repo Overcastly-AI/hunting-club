@@ -1,0 +1,72 @@
+"""The site's pictures: real captures of the app and the club admin, and the USGS aerial.
+
+Writes site/src/img/<name>.webp (and the hero aerial as .avif too) and site/src/img/images.json,
+the width and height of each, which src/images.ts reads (so no size is typed twice). Run it when
+the product's look changes, with the phone app's screenshots (the "App screenshots" workflow's
+artifact, 1170 x 2532 px captures at 390 dp) unzipped into a folder:
+
+    python3 site/scripts/images.py <app-screenshots folder>
+
+The admin captures come from docs/redesign/shadcn-1b/after (web/scripts/shoot.ts) and the
+aerial from docs/design/mockups/img/aerial-usgs.jpg (USGS The National Map orthoimagery, public
+domain). Uses Pillow (with WebP and AVIF), already on the machine; nothing is added to the build.
+"""
+
+import json
+import sys
+from pathlib import Path
+
+from PIL import Image
+
+ROOT = Path(__file__).resolve().parents[2]
+OUT = ROOT / "site" / "src" / "img"
+ADMIN = ROOT / "docs" / "redesign" / "shadcn-1b" / "after"
+AERIAL = ROOT / "docs" / "design" / "mockups" / "img" / "aerial-usgs.jpg"
+THEMES = ("dark", "daylight")
+QUALITY = 78
+
+# Crops of the app's captures: (name, capture, box in capture px, output width).
+APP = [
+    ("hero-app", "phone-sheet-peek", (0, 0, 1170, 2532), 608),
+    ("tile-party", "phone-checked-in", (0, 1230, 1170, 1600), 1170),
+    ("tile-check-in", "phone-sheet-peek", (0, 1642, 1170, 2364), 780),
+    ("tile-offline", "phone-layers", (0, 1155, 1170, 1875), 780),
+    ("feature-map", "phone-checked-in", (0, 0, 1170, 1464), 780),
+    ("feature-check-in", "phone-check-in", (0, 540, 1170, 2004), 780),
+    ("feature-safety", "phone-ask-for-hand", (0, 1068, 1170, 2532), 780),
+    ("feature-chat", "phone-chat", (0, 0, 1170, 1464), 780),
+]
+# Crops of the admin's 1280 x 800 captures.
+ADMIN_CROPS = [
+    ("tile-admin", "shell-stands-1280", (250, 100, 1013, 320), 763),
+    ("feature-roster", "shell-roster-1280", (240, 0, 1280, 650), 1040),
+]
+
+
+def save(image, name, width, sizes, avif=False):
+    if image.width != width:
+        image = image.resize((width, round(image.height * width / image.width)), Image.LANCZOS)
+    image = image.convert("RGB")
+    image.save(OUT / f"{name}.webp", "WEBP", quality=QUALITY, method=6)
+    if avif:
+        image.save(OUT / f"{name}.avif", "AVIF", quality=55)
+    sizes[name] = {"width": image.width, "height": image.height}
+
+
+def main(app_dir):
+    OUT.mkdir(parents=True, exist_ok=True)
+    sizes = {}
+    for theme in THEMES:
+        for name, capture, box, width in APP:
+            save(Image.open(Path(app_dir) / f"{capture}-390-{theme}.png").crop(box), f"{name}-{theme}", width, sizes)
+        for name, capture, box, width in ADMIN_CROPS:
+            save(Image.open(ADMIN / f"{capture}-{theme}.png").crop(box), f"{name}-{theme}", width, sizes)
+    # The hero's ground: the sample property's band of the aerial, 1600 wide.
+    save(Image.open(AERIAL).crop((0, 420, 2048, 1520)), "hero-aerial", 1600, sizes, avif=True)
+    (OUT / "images.json").write_text(json.dumps(dict(sorted(sizes.items())), indent=2) + "\n")
+
+
+if __name__ == "__main__":
+    if len(sys.argv) != 2:
+        sys.exit(__doc__)
+    main(sys.argv[1])
