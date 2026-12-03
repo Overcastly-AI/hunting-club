@@ -5,25 +5,31 @@ import {
   THEME_PREFERENCES,
   THEME_STORAGE_KEY,
 } from '@huntclub/design';
-import { SAFE_AREA } from '@huntclub/design';
-import { globalCss } from '../theme/css';
-import { SHELL_BARS_QUERY } from '../components/ui/styles/shared';
 import { ADMIN_PATH, emailStandInName, LEGAL_PATHS, signInCopy } from '@huntclub/shared';
 import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { SESSION_EXPIRED } from '../App';
 import { BILLING_ALERT_LABELS } from '../billingStatus';
 import { axeViolations } from '@huntclub/ui/testing/axe';
+import { STATUSES } from '../components/ui';
 import { accountIdentity } from '../shell/Account';
-import { MORE_LABEL } from '../shell/Shell';
+import { SHELL_VIEW_HEIGHT } from '../shell/layout';
+import { ADMIN_NAV_LABEL, MORE_LABEL, TAB_BAR_LABEL } from '../shell/Shell';
 import { PAGES, pageHref } from '../shell/routes';
+import { globalCss } from '../theme/css';
 import { go, renderSignedIn } from '../testing/app';
 import { sampleData, SIGNED_IN } from '../testing/fakeClubApi';
-import { accountButton, openAccountMenu, signOutFromMenu } from '../testing/shell';
+import {
+  accountButton,
+  openAccountMenu,
+  pressMenuTrigger,
+  signOutFromMenu,
+} from '../testing/shell';
 
-const nav = () => screen.getByRole('navigation', { name: 'Club admin' });
+const nav = () => screen.getByRole('navigation', { name: ADMIN_NAV_LABEL });
+const tabs = () => screen.getByRole('navigation', { name: TAB_BAR_LABEL });
 
 describe('navigation', () => {
-  it('lists every page in order, marks the current one, and keeps a More slot for phones', async () => {
+  it('lists every page in the sidebar in order, in its Club and Account groups, and marks the current one', async () => {
     await renderSignedIn(sampleData(), '#/harvests');
     const links = within(nav()).getAllByRole('link');
     expect(links.map((a) => a.textContent)).toEqual(PAGES.map((p) => p.label));
@@ -31,13 +37,30 @@ describe('navigation', () => {
     expect(links.filter((a) => a.getAttribute('aria-current') === 'page')).toEqual([
       within(nav()).getByRole('link', { name: 'Harvests' }),
     ]);
-    // The phone's fifth tab: it opens a sheet with the pages that do not fit and the account.
-    expect(within(nav()).getByRole('button', { name: MORE_LABEL })).toBeTruthy();
+    // The current item is on --accent, never orange.
+    const current = within(nav()).getByRole('link', { name: 'Harvests' });
+    expect(current.getAttribute('data-active')).toBe('true');
+    expect(current.className).not.toMatch(/primary/);
+    expect(within(nav()).getByText('Club')).toBeTruthy();
+    expect(within(nav()).getByText('Account')).toBeTruthy();
   });
 
-  it('opens the More sheet with Map packs, Billing and the account, and names a page inside it', async () => {
+  it('gives the phone a tab bar of the main pages and a More tab', async () => {
+    await renderSignedIn(sampleData(), '#/harvests');
+    const links = within(tabs()).getAllByRole('link');
+    const main = PAGES.filter((p) => !('inMore' in p));
+    expect(links.map((a) => a.getAttribute('href'))).toEqual(main.map((p) => pageHref(p.path)));
+    expect(links.map((a) => a.textContent)).toEqual(['My club', 'Roster', 'Stands', 'Harvests']);
+    expect(
+      within(tabs()).getByRole('link', { name: 'Harvests' }).getAttribute('aria-current'),
+    ).toBe('page');
+    // The phone's fifth tab: it opens a sheet with the pages that do not fit and the account.
+    expect(within(tabs()).getByRole('button', { name: MORE_LABEL })).toBeTruthy();
+  });
+
+  it('opens the More sheet with Map packs, Billing, the club and the account, and names a page inside it', async () => {
     await renderSignedIn(sampleData(), '#/maps');
-    const more = within(nav()).getByRole('button', {
+    const more = within(tabs()).getByRole('button', {
       name: new RegExp(`^${MORE_LABEL} ?, current page: Map packs$`),
     });
     fireEvent.click(more);
@@ -46,6 +69,9 @@ describe('navigation', () => {
       within(sheet).getByRole('navigation', { name: 'More pages' }),
     ).getAllByRole('link');
     expect(pages.map((a) => a.textContent)).toEqual(['Map packs', 'Billing']);
+    expect(
+      within(sheet).getByRole('link', { name: new RegExp(`^Club: ${sampleData().club!.name}`) }),
+    ).toBeTruthy();
     expect(within(sheet).getByRole('button', { name: 'Sign out' })).toBeTruthy();
     fireEvent.click(within(sheet).getByRole('link', { name: 'Billing' }));
     await waitFor(() => expect(screen.queryByRole('dialog', { name: MORE_LABEL })).toBeNull());
@@ -53,25 +79,54 @@ describe('navigation', () => {
 
   it('closes the More sheet when the page changes another way (Back, a link on the page)', async () => {
     await renderSignedIn(sampleData(), '#/roster');
-    fireEvent.click(within(nav()).getByRole('button', { name: MORE_LABEL }));
+    fireEvent.click(within(tabs()).getByRole('button', { name: MORE_LABEL }));
     await screen.findByRole('dialog', { name: MORE_LABEL });
     go('#/club');
     await waitFor(() => expect(screen.queryByRole('dialog', { name: MORE_LABEL })).toBeNull());
     expect(
-      within(nav()).getByRole('button', { name: MORE_LABEL }).getAttribute('aria-expanded'),
+      within(tabs()).getByRole('button', { name: MORE_LABEL }).getAttribute('aria-expanded'),
     ).toBe('false');
   });
 
-  it('puts the warning dot on Billing (and More) with its reason when payment is past due', async () => {
+  it('puts a status Badge on Billing (a dot on More) with its reason when payment is past due', async () => {
     const data = sampleData();
     await renderSignedIn({ ...data, subscription: { ...data.subscription!, status: 'past_due' } });
     const reason = BILLING_ALERT_LABELS.pastDue;
+    const billing = await within(nav()).findByRole('link', {
+      name: new RegExp(`^Billing ?, ${reason}$`),
+    });
+    // The Badge's word beside it (never colour alone), hidden from screen readers, who hear the reason.
+    const badge = billing.closest('li')!.querySelector('[data-slot="badge"]')!;
+    expect(badge.textContent).toBe(STATUSES.pastDue.label);
+    expect(badge.closest('[aria-hidden="true"]')).toBeTruthy();
     expect(
-      await within(nav()).findByRole('link', { name: new RegExp(`^Billing ?, ${reason}$`) }),
+      within(tabs()).getByRole('button', { name: new RegExp(`^${MORE_LABEL} ?, ${reason}$`) }),
     ).toBeTruthy();
-    expect(
-      within(nav()).getByRole('button', { name: new RegExp(`^${MORE_LABEL} ?, ${reason}$`) }),
-    ).toBeTruthy();
+  });
+
+  it("puts a breadcrumb over every page but My club, whose map runs to the inset's top", async () => {
+    await renderSignedIn(sampleData(), '#/roster');
+    const crumbs = screen.getByRole('navigation', { name: 'Breadcrumb' });
+    expect(within(crumbs).getByRole('link', { name: sampleData().club!.name })).toBeTruthy();
+    expect(within(crumbs).getByText('Roster').getAttribute('aria-current')).toBe('page');
+    expect(screen.getByRole('button', { name: 'Toggle sidebar' })).toBeTruthy();
+    go('#/club');
+    await screen.findByRole('heading', { level: 2, name: /^Needs you/ });
+    expect(screen.queryByRole('navigation', { name: 'Breadcrumb' })).toBeNull();
+  });
+
+  it('folds the sidebar to its icon rail from the toggle and with Ctrl+B, and remembers it', async () => {
+    localStorage.removeItem('hcm-sidebar');
+    await renderSignedIn(sampleData(), '#/roster');
+    const sidebar = () => document.querySelector('[data-slot="sidebar"]')!;
+    const toggle = screen.getByRole('button', { name: 'Toggle sidebar' });
+    const open = sidebar().getAttribute('data-state');
+    fireEvent.click(toggle);
+    expect(sidebar().getAttribute('data-state')).not.toBe(open);
+    fireEvent.keyDown(window, { key: 'b', ctrlKey: true });
+    expect(sidebar().getAttribute('data-state')).toBe(open);
+    expect(localStorage.getItem('hcm-sidebar')).toBe(open === 'expanded' ? 'open' : 'collapsed');
+    localStorage.removeItem('hcm-sidebar');
   });
 });
 
@@ -83,7 +138,7 @@ describe('the account menu', () => {
     await renderSignedIn(data);
     const button = await accountButton();
     await waitFor(() => expect(within(button).getByText(me.displayName)).toBeTruthy());
-    expect(button.querySelector('.ui-avatar')?.textContent).toBe('DX');
+    expect(button.querySelector('[data-slot="avatar-fallback"]')?.textContent).toBe('DX');
     const menu = await openAccountMenu();
     expect(within(menu).getByText(me.displayName)).toBeTruthy();
     expect(within(menu).getByText(SIGNED_IN.email)).toBeTruthy();
@@ -101,141 +156,106 @@ describe('the account menu', () => {
 
   it('is the only place with Sign out, and holds who is signed in, Theme, Privacy and Terms', async () => {
     await renderSignedIn();
+    expect(screen.queryByRole('menuitem', { name: 'Sign out' })).toBeNull();
     expect(screen.queryByRole('button', { name: 'Sign out' })).toBeNull();
     const button = await accountButton();
     expect(button.getAttribute('aria-expanded')).toBe('false');
     const menu = await openAccountMenu();
     expect(button.getAttribute('aria-expanded')).toBe('true');
     expect(within(menu).getByText(SIGNED_IN.email)).toBeTruthy();
-    expect(within(menu).getByRole('group', { name: 'Theme' })).toBeTruthy();
-    expect(within(menu).getByRole('link', { name: 'Privacy' }).getAttribute('href')).toBe(
+    expect(within(menu).getByRole('group', { name: THEME_LABEL })).toBeTruthy();
+    expect(within(menu).getByRole('menuitem', { name: 'Privacy' }).getAttribute('href')).toBe(
       LEGAL_PATHS.privacy,
     );
-    expect(within(menu).getByRole('link', { name: 'Terms' }).getAttribute('href')).toBe(
+    expect(within(menu).getByRole('menuitem', { name: 'Terms' }).getAttribute('href')).toBe(
       LEGAL_PATHS.terms,
     );
-    expect(screen.getAllByRole('button', { name: 'Sign out' })).toHaveLength(1);
+    expect(screen.getAllByRole('menuitem', { name: 'Sign out' })).toHaveLength(1);
     // Esc closes it and puts focus back on the button.
     fireEvent.keyDown(menu, { key: 'Escape' });
-    expect(button.getAttribute('aria-expanded')).toBe('false');
-    expect(document.activeElement).toBe(button);
-    expect(screen.queryByRole('button', { name: 'Sign out' })).toBeNull();
+    await waitFor(() => expect(button.getAttribute('aria-expanded')).toBe('false'));
+    await waitFor(() => expect(document.activeElement).toBe(button));
+    expect(screen.queryByRole('menuitem', { name: 'Sign out' })).toBeNull();
   });
 
   it('switches the theme at once and keeps the choice in this browser', async () => {
     await renderSignedIn();
-    const menu = await openAccountMenu();
-    fireEvent.click(within(menu).getByRole('radio', { name: 'Light' }));
+    const pick = async (name: string) =>
+      fireEvent.click(within(await openAccountMenu()).getByRole('menuitemradio', { name }));
+    await pick('Light');
     expect(document.documentElement.getAttribute(THEME_ATTRIBUTE)).toBe('light');
     expect(localStorage.getItem(THEME_STORAGE_KEY)).toBe('light');
-    fireEvent.click(within(menu).getByRole('radio', { name: 'Dark' }));
+    await pick('Dark');
     expect(document.documentElement.getAttribute(THEME_ATTRIBUTE)).toBe('dark');
     // System: the device decides, so the attribute goes.
-    fireEvent.click(within(menu).getByRole('radio', { name: 'System' }));
+    await pick('System');
     expect(document.documentElement.hasAttribute(THEME_ATTRIBUTE)).toBe(false);
     expect(localStorage.getItem(THEME_STORAGE_KEY)).toBe('system');
     localStorage.removeItem(THEME_STORAGE_KEY);
   });
 
-  it('offers the same Theme control, with the same words, in the desktop menu and the phone More sheet', async () => {
+  it('offers the same Theme choice, with the same words, in the sidebar menu and the phone More sheet', async () => {
     await renderSignedIn();
-    const words = (group: HTMLElement) =>
-      within(group)
-        .getAllByRole('radio')
-        .map((r) => r.closest('label')!.textContent);
     const expected = THEME_PREFERENCES.map((p) => THEME_PREFERENCE_LABELS[p]);
     const menu = await openAccountMenu();
-    expect(words(within(menu).getByRole('group', { name: THEME_LABEL }))).toEqual(expected);
+    const inMenu = within(within(menu).getByRole('group', { name: THEME_LABEL }))
+      .getAllByRole('menuitemradio')
+      .map((r) => r.textContent);
+    expect(inMenu).toEqual(expected);
     fireEvent.keyDown(menu, { key: 'Escape' });
-    fireEvent.click(within(nav()).getByRole('button', { name: MORE_LABEL }));
+    fireEvent.click(within(tabs()).getByRole('button', { name: MORE_LABEL }));
     const sheet = await screen.findByRole('dialog', { name: MORE_LABEL });
-    expect(words(within(sheet).getByRole('group', { name: THEME_LABEL }))).toEqual(expected);
+    const inSheet = within(within(sheet).getByRole('radiogroup', { name: THEME_LABEL }))
+      .getAllByRole('radio')
+      .map((r) => r.closest('div')!.textContent);
+    expect(inSheet).toEqual(expected);
   });
 });
 
 describe('the club switcher', () => {
-  it('opens 4 px under its button, as wide as the rail, and full width under the phone top bar', () => {
-    const css = globalCss();
-    expect(css).toContain(
-      '.shell-club .ui-popover__panel.shell-club__panel { top: calc(100% + var(--space-1)); left: 0; right: 0; width: auto;',
-    );
+  it('names the club with its status and acreage, and opens a menu of the clubs', async () => {
+    await renderSignedIn(sampleData(), '#/roster');
+    const club = sampleData().club!;
+    const trigger = await screen.findByRole('button', { name: new RegExp(`^Club: `) });
+    expect(trigger.textContent).toContain(club.name);
+    expect(trigger.textContent).toMatch(/· [\d,]+ acres$/);
+    expect(trigger.querySelector('[data-slot="club-status-dot"]')).toBeTruthy();
+    pressMenuTrigger(trigger);
+    const menu = await screen.findByRole('menu');
+    const item = within(menu).getByRole('menuitem');
+    expect(item.getAttribute('href')).toBe(pageHref(PAGES[0].path));
+    expect(item.textContent).toContain(club.name);
   });
 });
 
-describe('phone layout', () => {
-  const rulesUnder = (css: string, query: string) =>
-    css.split(`@media ${query} {`).slice(1).join('');
-
-  it('on its side keeps the top bar and tab bar (every tab, the club switcher and More), not the rail', () => {
-    const css = globalCss();
-    const bars = rulesUnder(css, SHELL_BARS_QUERY);
-    expect(SHELL_BARS_QUERY).toBe(
-      '(max-width: 639px), (max-width: 1023px) and (max-height: 479px)',
+describe('the layouts', () => {
+  it("tells a map page its height on every layout, from the shell's one variable", async () => {
+    await renderSignedIn(sampleData(), '#/club');
+    const main = document.getElementById('main')!;
+    // A phone (the tab bar), and beside the sidebar (no topbar on My club).
+    expect(main.className).toContain(`[${SHELL_VIEW_HEIGHT}:calc(100dvh-var(--ui-tab-bar)`);
+    expect(main.className).toContain(
+      `docked:[${SHELL_VIEW_HEIGHT}:calc(100dvh-var(--spacing)*4-2px)]`,
     );
-    expect(bars).toMatch(/\.shell-nav \{ position: fixed; left: 0; right: 0; bottom: 0;/);
-    expect(bars).toMatch(/\.shell-nav__slot--more \{ display: block; \}/);
-    // The icon rail is for tablets tall enough to hold every item.
-    expect(css).toContain(
-      '@media (min-width: 640px) and (max-width: 1023px) and (min-height: 480px) {\n  .shell-side { width: 88px;',
+    go('#/stands');
+    await screen.findByRole('heading', { level: 1, name: 'Stands and areas' });
+    // Under the 48 px topbar.
+    expect(main.className).toContain(
+      `docked:[${SHELL_VIEW_HEIGHT}:calc(100dvh-var(--spacing)*16-2px)]`,
     );
-  });
-
-  it('sizes sheets and menus to their contents, up to the full detent', () => {
-    const css = globalCss();
-    expect(css).toMatch(
-      /\.ui-dialog \{ width: 100%; max-width: 100%; margin: auto 0 0; max-height: var\(--map-chrome-sheet-max\);/,
-    );
-    expect(rulesUnder(css, SHELL_BARS_QUERY)).toContain(
-      '.shell-account .ui-popover__panel, .shell-club .ui-popover__panel.shell-club__panel {\n    max-height: calc(var(--map-chrome-sheet-max) - calc(56px + env(safe-area-inset-top, 0px)) - var(--space-2)); overflow-y: auto;',
-    );
-  });
-
-  it('keeps each segment of a filter on one line, as wide as its words', () => {
     expect(globalCss()).toContain(
-      '.ui-segment { flex: 1 1 auto; padding-inline: var(--space-2); white-space: nowrap; }',
+      `.clubview { position: relative; display: grid; overflow: hidden; isolation: isolate; height: var(${SHELL_VIEW_HEIGHT}); }`,
     );
   });
-});
 
-describe('the notch and the home indicator (viewport-fit=cover)', () => {
-  it('keeps every width clear of the safe-area insets, not only phones', () => {
-    const css = globalCss();
-    const media = (query: string) =>
-      css
-        .split(`@media ${query}`)
-        .slice(1)
-        .map((block) => block.slice(0, block.indexOf('\n}')))
-        .join('');
-    const tablet = media('(min-width: 640px) and (max-width: 1023px)');
-    const desktop = media('(min-width: 1024px)');
-    const phone = media('(max-width: 639px)');
-    for (const [name, block] of [
-      ['tablet', tablet],
-      ['desktop', desktop],
-    ] as const) {
-      // The rail or sidebar widens by the left inset; the content keeps clear of the right one.
-      expect(block, name).toContain(`.shell-side { width: calc(`);
-      expect(block, name).toContain(SAFE_AREA.left);
-      expect(block, name).toMatch(
-        new RegExp(
-          `\\.shell-main--bleed \\{ padding: 0 ${escape(SAFE_AREA.right)} ${escape(SAFE_AREA.bottom)} 0; \\}`,
-        ),
-      );
-    }
-    expect(phone).toContain(`padding-top: ${SAFE_AREA.top}`);
-  });
-
-  it("sizes My club's map to the visible height (dvh, with a vh fallback) at every width", () => {
-    const css = globalCss();
-    expect(css).toContain(
-      `height: calc(100vh - ${SAFE_AREA.bottom}); height: calc(100dvh - ${SAFE_AREA.bottom}); }`,
-    );
-    expect(css).not.toMatch(/\.clubview \{[^}]*height: 100vh;/);
+  it('keeps every layout clear of the notch and the home indicator (viewport-fit=cover)', async () => {
+    await renderSignedIn(sampleData(), '#/roster');
+    const main = document.getElementById('main')!;
+    for (const side of ['top', 'right', 'bottom', 'left'])
+      expect(main.className).toContain(`env(safe-area-inset-${side})`);
+    expect(tabs().className).toContain('pb-[env(safe-area-inset-bottom)]');
   });
 });
-
-/** `text` for a RegExp. */
-const escape = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
 describe('signing out', () => {
   it('goes back to sign in with no hash and no "session expired", and revokes the session', async () => {
@@ -254,7 +274,7 @@ describe('dialogs', () => {
   it('open modally and take focus, so the page behind is inert until they close', async () => {
     const showModal = vi.spyOn(HTMLDialogElement.prototype, 'showModal');
     await renderSignedIn(sampleData(), '#/roster');
-    const more = within(nav()).getByRole('button', { name: MORE_LABEL });
+    const more = within(tabs()).getByRole('button', { name: MORE_LABEL });
     // The More tab says whether its sheet is open, and which element the sheet is.
     expect(more.getAttribute('aria-expanded')).toBe('false');
     const sheetId = more.getAttribute('aria-controls')!;

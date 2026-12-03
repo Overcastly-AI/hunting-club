@@ -7,6 +7,7 @@ import {
   fontFamily,
   fontWidth,
   mapChrome,
+  opacity,
   sizes,
   STAND_PICKER,
 } from '@huntclub/design';
@@ -38,6 +39,8 @@ const halo = `stroke: ${mapColor('mapHalo')}; stroke-width: ${sizes.mapHaloWidth
   stroke-linejoin: round;`;
 
 export const mapCss = () => `
+/* A map as a quiet backdrop (web sign-in): its aerial dimmed into the plain ground. */
+.map-backdrop .plan__basemap { opacity: ${opacity.backdrop}; }
 .plan { position: relative; overflow: hidden; background: ${mapColor('mapGround')}; isolation: isolate; }
 .plan__svg { position: absolute; inset: 0; display: block; }
 .plan__ground { fill: ${mapColor('mapGround')}; }

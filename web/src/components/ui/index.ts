@@ -29,6 +29,6 @@ export {
   SkeletonText,
 } from './Skeleton';
 export { Tabs, type TabItem } from './Tabs';
-export { ThemeToggle } from './ThemeToggle';
+export { THEME_OPTIONS, ThemeToggle, useThemePreference } from './ThemeToggle';
 export { ToastProvider, useToast, type ToastMessage, type ToastTone } from './Toast';
 export { Tooltip } from './Tooltip';

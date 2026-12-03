@@ -2,3 +2,6 @@
    @huntclub/design). Pages add an @source line here as they move to the kit. */
 @import '@huntclub/ui/styles.css';
 @source './kit/UiKit.tsx';
+@source './shell';
+@source './pages/SignIn.tsx';
+@source './components/ui/PageHeader.tsx';

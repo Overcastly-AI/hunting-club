@@ -4,16 +4,15 @@ import {
   BUTTON_HEIGHT,
   breakpoints,
   COMPACT_MEDIA,
-  MOBILE_TAB_BAR_HEIGHT,
-  SAFE_AREA,
   SHORT_MEDIA,
   space,
+  TAB_BAR_MEDIA,
   textScale,
   textStyleCss,
   themeVar,
   type TextStyleName,
+  uiControlVariable,
 } from '@huntclub/design';
-import { SHELL } from '../sizes';
 
 /** Phones (below the tablet breakpoint): the same query as the compact type sizes. */
 export const PHONE = `@media ${COMPACT_MEDIA}`;
@@ -21,17 +20,14 @@ const TABLET_QUERY = `(min-width: ${breakpoints.tablet}px) and (max-width: ${bre
 /** Tablets: from the tablet breakpoint up to desktop. */
 export const TABLET = `@media ${TABLET_QUERY}`;
 /**
- * The admin shell's phone layout (a top bar and the docked tab bar): a phone held upright, or
- * on its side (SHORT_MEDIA), so landscape has every tab, the club switcher and More, as portrait.
+ * The admin shell's phone layout (no sidebar, the bottom tab bar): a phone held upright, or on
+ * its side (SHORT_MEDIA), so landscape has every tab and More, as portrait (TAB_BAR_MEDIA).
  */
-export const SHELL_BARS_QUERY = `${COMPACT_MEDIA}, ${SHORT_MEDIA}`;
-export const SHELL_BARS = `@media ${SHELL_BARS_QUERY}`;
-/** The admin shell's icon rail: tablet widths tall enough to hold every item. */
-export const SHELL_RAIL = `@media ${TABLET_QUERY} and (min-height: ${breakpoints.shortHeight}px)`;
-/** A phone on its side (SHORT_MEDIA): the map's sheet takes its short peek, the tab bar its short height. */
+export const SHELL_BARS = `@media ${TAB_BAR_MEDIA}`;
+/** A phone on its side (SHORT_MEDIA): the map's sheet takes its short peek. */
 export const SHORT = `@media ${SHORT_MEDIA}`;
-/** The phone tab bar's height (MOBILE_TAB_BAR_HEIGHT), as the shell's stylesheet sets it for the window. */
-export const TAB_BAR_HEIGHT = `var(--shell-tab-bar, ${MOBILE_TAB_BAR_HEIGHT.tall}px)`;
+/** The phone tab bar's height (uiControl.tabBar, from the UI kit's theme). */
+export const TAB_BAR_HEIGHT = `var(${uiControlVariable('tabBar').raw})`;
 /** Tablet and up (not phones). */
 export const TABLET_UP = `@media (min-width: ${breakpoints.tablet}px)`;
 /** Desktop and up, as a query (for matchMedia) and as a media rule. */
@@ -75,9 +71,6 @@ export const TAP = 'var(--tap-min)';
 
 /** Text fields line up with the default button (52 px). */
 export const FIELD_HEIGHT = `${BUTTON_HEIGHT.md}px`;
-
-/** The phone's top bar with the notch's room over it (a home-screen page in portrait). */
-export const TOP_BAR = `calc(${SHELL.topBarHeight}px + ${SAFE_AREA.top})`;
 
 /** The selected item's orange edge: inset, so it never shifts the word. */
 export const SELECTED_EDGE = `inset 3px 0 0 ${color('accent')}`;
