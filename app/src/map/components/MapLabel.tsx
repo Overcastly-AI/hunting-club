@@ -1,7 +1,7 @@
-import { mapChrome } from '@huntclub/design';
+import { mapChrome, uiColorName, type UiColorName } from '@huntclub/design';
 import { StyleSheet, Text, View, type StyleProp, type ViewStyle } from 'react-native';
 
-import { makeStyles, maxFontScale, uiText, useTheme, type ThemeColorToken } from '../../theme';
+import { makeUiStyles, maxFontScale, uiText, useUiTheme } from '../../theme';
 
 const { text: LABEL_TEXT, maxWidth: LABEL_MAX_WIDTH } = mapChrome.labels;
 
@@ -29,7 +29,7 @@ export const HALO_STEPS = [LABEL_TEXT.halo / 2, LABEL_TEXT.halo].flatMap((radius
  * imagery did not read, UI review 2026-12-03); `fresh` for a stand that is open; `warning` for
  * someone who asked for a hand (Ask for a Hand's gold, text on every surface).
  */
-export type LabelDetailTone = Extract<ThemeColorToken, 'text' | 'fresh' | 'warning'>;
+export type LabelDetailTone = Extract<UiColorName, 'foreground' | 'fresh' | 'warning'>;
 
 type Props = {
   /** The words as drawn (`mapLabelText`: cut to fit the label's 140 px). */
@@ -37,8 +37,8 @@ type Props = {
   /** A second line, 13/400 (redesign spec 2, map label second line): a hunter's age, "Available". */
   detail?: string;
   detailTone?: LabelDetailTone;
-  /** `accentText` for the one orange label, "You" (redesign spec 1.2). */
-  color?: Extract<ThemeColorToken, 'text' | 'accentText'>;
+  /** `primary-text` for the one orange label, "You" (redesign spec 1.2). */
+  color?: Extract<UiColorName, 'foreground' | 'primary-text'>;
   style?: StyleProp<ViewStyle>;
   testID?: string;
   /** `none` for a name that takes no taps (an area's), so they reach what is under it. */
@@ -58,21 +58,21 @@ type Props = {
 export function MapLabel({
   text,
   detail,
-  detailTone = 'text',
-  color = LABEL_TEXT.color,
+  detailTone = 'foreground',
+  color = uiColorName(LABEL_TEXT.color),
   style,
   testID,
   pointerEvents = 'auto',
   letterSpacing,
 }: Props) {
   const styles = useStyles();
-  const theme = useTheme();
+  const ui = useUiTheme();
   const spaced = letterSpacing ? { letterSpacing } : null;
   return (
     <View testID={testID} pointerEvents={pointerEvents} style={[styles.label, style]}>
-      <HaloLine text={text} style={[styles.name, spaced, { color: theme.colors[color] }]} />
+      <HaloLine text={text} style={[styles.name, spaced, { color: ui.colors[color] }]} />
       {detail ? (
-        <HaloLine text={detail} style={[styles.detail, { color: theme.colors[detailTone] }]} />
+        <HaloLine text={detail} style={[styles.detail, { color: ui.colors[detailTone] }]} />
       ) : null}
     </View>
   );
@@ -105,10 +105,10 @@ function HaloLine({ text, style }: { text: string; style: StyleProp<object> }) {
   );
 }
 
-const useStyles = makeStyles((theme) => ({
+const useStyles = makeUiStyles((ui) => ({
   label: { maxWidth: LABEL_MAX_WIDTH, padding: LABEL_TEXT.halo },
   haloLayer: { ...StyleSheet.absoluteFill },
   name: { ...uiText('mapLabel'), fontSize: LABEL_TEXT.size },
   detail: { ...uiText('mapDetail'), fontSize: LABEL_TEXT.size },
-  halo: { position: 'absolute', color: theme.colors[LABEL_TEXT.haloColor] },
+  halo: { position: 'absolute', color: ui.colors[uiColorName(LABEL_TEXT.haloColor)] },
 }));

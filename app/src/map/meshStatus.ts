@@ -1,3 +1,4 @@
+import type { UiColorName } from '@huntclub/design';
 import {
   FRESHNESS_THRESHOLDS_MS,
   describeFreshness,
@@ -5,16 +6,15 @@ import {
   pluralize,
 } from '@huntclub/shared';
 
-import type { ThemeColorToken } from '../theme';
 import type { MeshStatus } from './types';
 
 export type MeshTone = 'ok' | 'quiet' | 'none';
 
 /** Status dot colour token for each tone (redesign spec 6.8): fresh when heard, stale when quiet, muted with no radio. */
-export const MESH_TONE_COLOR: Record<MeshTone, ThemeColorToken> = {
+export const MESH_TONE_COLOR: Record<MeshTone, UiColorName> = {
   ok: 'fresh',
   quiet: 'stale',
-  none: 'textSecondary',
+  none: 'muted-foreground',
 };
 
 /** Second line of the mesh-down banner: nothing on the map is live. */

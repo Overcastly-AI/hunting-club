@@ -1,6 +1,6 @@
 import { StyleSheet, View } from 'react-native';
 
-import { colors, mapTextHalo, sizes, spacing, textStyles } from '../../theme';
+import { colors, mapTextHalo, sizes, spacing, uiText } from '../../theme';
 import { scaleBar } from '../geo';
 import { HaloText } from './HaloText';
 
@@ -41,5 +41,5 @@ const styles = StyleSheet.create({
   },
   left: { left: 0 },
   right: { right: 0 },
-  label: textStyles.markerDetail,
+  label: uiText('mapDetail'),
 });
