@@ -254,6 +254,12 @@ export const THEME_PREFERENCE_LABELS = {
   light: 'Light',
 } as const satisfies Record<ThemePreference, string>;
 
+/**
+ * Web (the club admin): the theme before the reader picks one, or when the stored choice is
+ * unreadable. Dark ("field") on a fresh browser (UI Director, 2026-12-03); "system" only when
+ * picked. The one source for the bootstrap script and the admin's theme menu.
+ */
+export const WEB_DEFAULT_THEME_PREFERENCE: ThemePreference = 'dark';
 /** Web: localStorage key holding the reader's ThemePreference. */
 export const THEME_STORAGE_KEY = 'hcm-theme';
 /** Web: attribute on <html> that forces a theme (absent means "system"). */

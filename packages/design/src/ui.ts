@@ -2,7 +2,7 @@
 // source in theme.ts: the web's theme.css (packages/ui/src/theme.css, written by uiThemeCss())
 // and the app's theme object (uiThemes) are both built from here, and a parity test in the app
 // holds the two equal. No React Native or DOM code.
-import { COMPACT_MEDIA, DESKTOP_MEDIA, kebab, rem, SHORT_MEDIA } from './css';
+import { COMPACT_MEDIA, DESKTOP_MEDIA, kebab, PHONE_MEDIA, rem, SHORT_MEDIA } from './css';
 import { breakpoints, sizes } from './sizes';
 import {
   THEME_ATTRIBUTE,
@@ -12,7 +12,7 @@ import {
   type ThemeEffects,
   type ThemeName,
 } from './theme';
-import { fontFamily } from './type';
+import { fontFamily, textScale } from './type';
 
 /**
  * Each theme token's shadcn variable(s), one to one (redesign spec 1.2). The first name is the
@@ -142,6 +142,8 @@ export interface UiTextStyle {
   readonly tracking: number;
   /** Tabular figures: anything measured (a time, a distance, a count, a price). */
   readonly tabular?: true;
+  /** A smaller step on a phone held either way (PHONE_MEDIA), over the touch size. */
+  readonly phone?: { readonly size: number; readonly lineHeight: number };
 }
 
 const style = (
@@ -166,7 +168,11 @@ const r = (desktop: number, touch: number): Responsive => ({ desktop, touch });
  */
 export const uiTextScale = {
   /** The site hero headline. */
-  display: style(r(56, 36), r(60, 40), semibold, -0.03),
+  display: {
+    ...style(r(56, 36), r(60, 40), semibold, -0.03),
+    // About 30 on a phone (UAT 12-02, kept since): the legacy scale's phone step, one source.
+    phone: textScale.display.phone,
+  },
   /** A site section heading (the spec's h2). */
   headline: style(r(32, 26), r(38, 32), semibold, -0.02),
   pageTitle: style(r(24, 20), r(32, 28), semibold, -0.02),
@@ -177,6 +183,8 @@ export const uiTextScale = {
   brand: style(15, 20, semibold, -0.01),
   /** A readout cell's value. */
   stat: style(20, 28, semibold, -0.01, true),
+  /** A plan's price figure on the site (redesign spec 6.7; add `tabular-nums`). */
+  price: style(36, 40, semibold, -0.02, true),
   body: style(16, 24, normal),
   /** The site's lead paragraph (muted). */
   lede: style(r(18, 16), r(28, 24), normal),
@@ -390,6 +398,18 @@ function sizeDeclarations(at: keyof Responsive): Record<string, string> {
   return decls;
 }
 
+/** The text styles' phone steps (PHONE_MEDIA), e.g. the site's display headline at 30. */
+function phoneOverrides(): Record<string, string> {
+  const decls: Record<string, string> = {};
+  for (const [name, s] of Object.entries(uiTextScale) as [UiTextStyleName, UiTextStyle][]) {
+    if (!s.phone) continue;
+    const v = uiTextVariable(name);
+    decls[v.size] = rem(s.phone.size);
+    decls[v.lineHeight] = rem(s.phone.lineHeight);
+  }
+  return decls;
+}
+
 /** Only the sizes that differ on touch, so the touch block stays short. */
 function touchOverrides(): Record<string, string> {
   const desktop = sizeDeclarations('desktop');
@@ -458,6 +478,7 @@ export function uiThemeCss(): string {
     block(attr('light'), light),
     block(':root', sizeDeclarations('desktop')),
     `@media ${TOUCH_MEDIA} {\n${block(':root', touchOverrides(), '  ')}\n}`,
+    `@media ${PHONE_MEDIA} {\n${block(':root', phoneOverrides(), '  ')}\n}`,
     block('@theme', {
       '--color-*': 'initial',
       '--font-*': 'initial',

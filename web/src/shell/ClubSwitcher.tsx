@@ -1,3 +1,5 @@
+import { joinMeta } from '@huntclub/design';
+import { formatAcres } from '@huntclub/shared';
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -34,10 +36,10 @@ export const CREATE_CLUB = 'Create club';
 function ClubIdentity(props: { value: WithClub }) {
   const { club, subscription } = props.value;
   const status = clubStatus(subscription);
-  const facts = [
+  const facts = joinMeta([
     status ? STATUSES[status].label : null,
-    club.acreage === undefined ? null : `${club.acreage.toLocaleString('en-US')} acres`,
-  ].filter(Boolean);
+    club.acreage === undefined ? null : formatAcres(club.acreage),
+  ]);
   return (
     <>
       <InitialsAvatar name={club.name} shape="square">
@@ -53,10 +55,8 @@ function ClubIdentity(props: { value: WithClub }) {
       </InitialsAvatar>
       <span className="grid min-w-0 flex-1 text-left">
         <span className="truncate text-label font-semibold text-foreground">{club.name}</span>
-        {facts.length ? (
-          <span className="truncate text-small text-muted-foreground tabular-nums">
-            {facts.join(' · ')}
-          </span>
+        {facts ? (
+          <span className="truncate text-small text-muted-foreground tabular-nums">{facts}</span>
         ) : null}
       </span>
     </>

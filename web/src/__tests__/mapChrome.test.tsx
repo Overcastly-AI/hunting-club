@@ -562,20 +562,32 @@ describe('on a phone on its side (SHORT_MEDIA)', () => {
 });
 
 describe('on a desktop', () => {
-  it('keeps the conditions in the side panel, always shown, with the pill over the map as its card', async () => {
+  it('keeps the conditions in the side panel, always shown, and no pill over the map beside it', async () => {
     desktop();
     await renderSignedIn();
     const panel = within(screen.getByRole('complementary', { name: 'Club panel' }));
     expect(panel.getByRole('heading', { level: 2, name: 'Today' })).toBeTruthy();
     expect(panel.getByRole('list', { name: 'Conditions today' })).toBeTruthy();
     expect(screen.queryByRole('region', { name: 'Club panel' })).toBeNull();
-    // The pill also shows on a desktop (redesign spec 6.4), the conditions card's trigger.
-    expect(plan().querySelector(slot('pill'))).toBe(
-      screen.getByRole('button', { name: /^Today at the property/ }),
-    );
+    // While Today shows in the side panel, the map has no sunset pill (UI Director, 2026-12-03).
+    expect(plan().querySelector(slot('pill'))).toBeNull();
+    expect(screen.queryByRole('button', { name: /^Today at the property/ })).toBeNull();
     // Editing still puts Done and Cancel in the pill.
     await addToMap('stand');
     expect(plan().querySelector(slot('editPill'))).toBeTruthy();
+  });
+
+  it('keeps the pill where the panel is a sheet (phones, tablets), at its peek or raised', async () => {
+    // No desktop media: the panel is the bottom sheet, folded to its peek.
+    await renderSignedIn();
+    expect(screen.queryByRole('complementary', { name: 'Club panel' })).toBeNull();
+    expect(detentOf()).toBe('peek');
+    expect(plan().querySelector(slot('pill'))).toBe(
+      screen.getByRole('button', { name: /^Today at the property/ }),
+    );
+    fireEvent.click(within(sheet()).getByRole('button', { name: 'Show more' }));
+    expect(detentOf()).toBe('half');
+    expect(plan().querySelector(slot('pill'))).toBeTruthy();
   });
 
   it('keeps each explainer to one line: Out now with its link, the overdue alert with details', async () => {

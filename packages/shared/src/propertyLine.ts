@@ -135,6 +135,15 @@ function outerRings(polygon: { type: string; coordinates: unknown }): Ring[] {
 
 type Shape = { type: string; coordinates: unknown };
 
+/**
+ * An area's size as people read it: "640 acres", "1 acre" (whole acres, US grouping). The one
+ * wording for a club's acreage, an area's row and a drawn shape's size, in the app and the web.
+ */
+export function formatAcres(acres: number): string {
+  const whole = Math.round(acres);
+  return `${whole.toLocaleString('en-US')} ${whole === 1 ? 'acre' : 'acres'}`;
+}
+
 /** The acres inside a property line or an area (every outer ring of a Polygon or MultiPolygon). */
 export function shapeAcres(polygon: Shape): number {
   return outerRings(polygon).reduce((sum, r) => sum + ringAcres(r), 0);

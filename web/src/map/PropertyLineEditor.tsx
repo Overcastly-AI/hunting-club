@@ -18,6 +18,7 @@ import {
   drawStillNeeded,
   drawTitle,
   pluralize,
+  formatAcres,
   ringAcres,
   saveError,
   savedTitle,
@@ -301,9 +302,7 @@ export function DrawControls(props: {
   const count = (
     <p data-slot={MAP_SLOTS.drawCount} className={cn(drawCount, 'tabular-nums')} aria-live="polite">
       {pluralize(n, 'corner')}
-      {state.closed && !problem
-        ? `, ${pluralize(Math.round(ringAcres(state.corners)), 'acre')}`
-        : null}
+      {state.closed && !problem ? `, ${formatAcres(ringAcres(state.corners))}` : null}
     </p>
   );
   return (

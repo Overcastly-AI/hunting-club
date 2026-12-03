@@ -16,7 +16,8 @@ value comes from `packages/design` (see "Tokens in code").
 A field instrument, not a web form. The map is the product, so on a map the chrome is a few small,
 dark-glass objects floating on real imagery: one pill, one joined icon group, one sheet. Type is
 Archivo at normal width, set small and tight, with tabular figures on everything measured, like a
-GPS readout. Surfaces are a quiet loden-tinted charcoal ladder (dark, the default) or clean white on
+GPS readout. Surfaces are a quiet loden-tinted charcoal ladder (dark, the default; the web admin
+opens dark on a fresh browser, `WEB_DEFAULT_THEME_PREFERENCE`) or clean white on
 a faint grey-green page (daylight). Hairlines separate; boxes are rare. Blaze orange is the one bright
 thing on any screen: the main action, you on the map, or the selected stand.
 

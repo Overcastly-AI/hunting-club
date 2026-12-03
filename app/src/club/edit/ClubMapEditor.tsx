@@ -33,6 +33,7 @@ import {
   pluralize,
   polygonBounds,
   PUT_AT_CROSS,
+  formatAcres,
   ringAcres,
   saveError,
   STAND_PLACE_STEP,
@@ -632,8 +633,7 @@ function shapePanel(props: {
   const problem = drawProblem(state, subject.rule);
   const still = state.closed && problem ? drawStillNeeded(subject, problem) : null;
   const selected = state.selected;
-  const acres =
-    state.closed && !problem ? `, ${pluralize(Math.round(ringAcres(state.corners)), 'acre')}` : '';
+  const acres = state.closed && !problem ? `, ${formatAcres(ringAcres(state.corners))}` : '';
   return {
     status: `${pluralize(state.corners.length, 'corner')}${acres}`,
     actions: (

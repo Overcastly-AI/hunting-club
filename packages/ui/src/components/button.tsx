@@ -7,7 +7,9 @@ import { controlIcon, focusRing, textLink, touchHit } from '../lib/styles';
 /**
  * Button (redesign spec 3 and 5). Drawn 36 tall on desktop (`sm` 32, `lg` 40, `icon` 36 square)
  * and 4 taller on touch; on a coarse pointer the hit area is 48 x 48, added invisibly. `default`
- * is orange: at most one per view. `link` is never orange. Disabled controls are not faded (faded
+ * is orange: at most one per view. `solid` is the high-contrast fill (foreground on background)
+ * for a main action where the view's orange is already used (the site's sticky header button).
+ * `link` is never orange. Disabled controls are not faded (faded
  * text drops under 4.5:1); they turn muted.
  */
 export const buttonVariants = cva(
@@ -23,6 +25,7 @@ export const buttonVariants = cva(
       variant: {
         default:
           'border-primary-edge bg-primary text-primary-foreground hover:border-primary-hover hover:bg-primary-hover',
+        solid: 'border-foreground bg-foreground text-background hover:bg-foreground/90',
         secondary: 'bg-secondary text-secondary-foreground hover:bg-accent',
         outline: 'border-border bg-card text-foreground shadow-xs hover:bg-accent',
         ghost:

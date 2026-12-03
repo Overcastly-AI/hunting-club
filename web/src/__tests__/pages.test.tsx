@@ -699,7 +699,10 @@ describe('club pages', () => {
     const strip = within(await statGrid(SUBSCRIPTION_STRIP));
     expect(strip.getByText(SUBSCRIPTION_STATUS_LABELS.active)).toBeTruthy();
     const yearly = CLUB_PRICING.intervals.year;
-    expect(strip.getByText(`Club · ${yearly.price}`)).toBeTruthy();
+    expect(strip.getByText('Club')).toBeTruthy();
+    expect(document.querySelector('[data-slot="plan-price"]')?.textContent).toBe(
+      `${yearly.amount} / year`,
+    );
     expect(strip.getByText('Renews on')).toBeTruthy();
     expect(strip.getByText('August 1, 2027')).toBeTruthy();
     // The grace period is said only once a payment is past due.

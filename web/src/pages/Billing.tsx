@@ -24,9 +24,9 @@ import {
   TriangleAlert,
   type LucideIcon,
 } from 'lucide-react';
-import { useState, type ReactNode } from 'react';
+import { Fragment, useState, type ReactNode } from 'react';
 import type { ClubApi } from '../api/types';
-import { billingAlert, clubStatus, planLabel } from '../billingStatus';
+import { billingAlert, clubStatus, planLabel, type PlanPrice } from '../billingStatus';
 import { BusyButton } from '../components/BusyButton';
 import { ChoiceGroup } from '../components/ChoiceGroup';
 import { EmptyState } from '../components/EmptyState';
@@ -238,7 +238,16 @@ function PlanCard(props: {
               ),
               hint: graceLine(subscription, featuresUntil, now),
             },
-            { label: 'Plan', value: plan.value, hint: plan.hint },
+            {
+              label: 'Plan',
+              value: (
+                <span className="grid gap-0.5">
+                  {plan.value}
+                  <PlanPrices prices={plan.prices} />
+                </span>
+              ),
+              hint: plan.hint,
+            },
             // While trialing, paidThrough is the trial's end.
             {
               label: dateLabel(subscription),
@@ -253,6 +262,21 @@ function PlanCard(props: {
         <ManageSubscription api={props.api} />
       </CardFooter>
     </Card>
+  );
+}
+
+/** "$100 / year" under the plan's name: the amount in tabular figures, its cycle muted. */
+function PlanPrices(props: { prices: readonly PlanPrice[] }) {
+  return (
+    <span data-slot="plan-price" className="text-stat tabular-nums">
+      {props.prices.map((price, i) => (
+        <Fragment key={price.per}>
+          {i ? <span className="text-body font-normal text-muted-foreground"> or </span> : null}
+          {price.amount}
+          <span className="text-body font-normal text-muted-foreground"> / {price.per}</span>
+        </Fragment>
+      ))}
+    </span>
   );
 }
 

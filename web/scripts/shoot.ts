@@ -1119,6 +1119,8 @@ const ALL_SHOTS: readonly Shot[] = [
     hash: '#/club',
     act: openPill,
     coverage: 'report',
+    // A desktop has no pill at rest: Today is in its side panel.
+    only: PHONES,
     check: pillCardChecks,
   },
   {

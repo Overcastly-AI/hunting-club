@@ -37,7 +37,7 @@ export const CLUB_TICKS = [
 
 /** "$100" and "per year, per club": the amount set large, its unit muted. */
 export const clubPrice = (interval: BillingInterval) => ({
-  amount: formatUsd(intervals[interval].amountCents),
+  amount: intervals[interval].amount,
   unit: `per ${interval}, per club`,
 });
 
@@ -46,7 +46,7 @@ export const periodId = (id: string, interval: BillingInterval) => `${id}-${inte
 
 function Price(props: { amount: string; unit: string }) {
   return (
-    <p className="flex flex-wrap items-baseline gap-x-2 text-headline tabular-nums">
+    <p className="flex flex-wrap items-baseline gap-x-2 text-price tabular-nums">
       {props.amount}
       <span className="text-body text-muted-foreground">{props.unit}</span>
     </p>
@@ -67,7 +67,8 @@ export const BILLING_PERIOD_LABEL = 'Club billing period';
 
 /**
  * The two plans. `id` is the section's own id: the default period's tab links to it, the other
- * period's to its panel. `primary` makes the club's button the page's one orange action.
+ * period's to its panel. `primary` makes the club's button the page's one orange action; else it
+ * is the high-contrast solid button (the home page's orange stays in its hero and header).
  */
 export function PricingPlans(props: { id: string; heading: ReactNode; primary?: boolean }) {
   return (
@@ -114,7 +115,7 @@ export function PricingPlans(props: { id: string; heading: ReactNode; primary?: 
               <div className="mt-auto grid gap-2">
                 <LinkButton
                   link={START_A_CLUB}
-                  variant={props.primary ? 'default' : 'secondary'}
+                  variant={props.primary ? 'default' : 'solid'}
                   className="w-full"
                 />
                 <p className="text-small text-muted-foreground">{intervals[shown].trial}</p>

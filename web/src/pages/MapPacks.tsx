@@ -1,3 +1,4 @@
+import { joinMeta } from '@huntclub/design';
 import {
   BASEMAP_IDS,
   BASEMAPS,
@@ -410,7 +411,7 @@ function PackGrid(props: { packs: readonly MapPack[]; blocker: keyof typeof EMPT
               </CardHeader>
               <CardContent className="grid gap-1">
                 <p className="m-0 text-small text-muted-foreground tabular-nums">
-                  {[size, when].filter(Boolean).join(' · ')}
+                  {joinMeta([size, when])}
                 </p>
                 {reason ? <p className="m-0 text-body">{reason}</p> : null}
               </CardContent>

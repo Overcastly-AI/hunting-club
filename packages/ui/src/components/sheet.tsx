@@ -32,7 +32,9 @@ export const sheetVariants = cva(
         left: 'inset-y-0 right-auto left-0 h-dvh w-[min(360px,100%)] border-r open:slide-in-from-left',
         bottom:
           'inset-x-0 top-auto bottom-0 h-auto max-h-[88dvh] w-full rounded-t-xl border-t open:slide-in-from-bottom',
-        top: 'inset-x-0 top-0 bottom-auto h-auto w-full border-b open:slide-in-from-top',
+        // At most the dynamic viewport (Safari's toolbars showing), scrolling inside: a phone on
+        // its side (734 x 343) is shorter than the site's menu.
+        top: 'inset-x-0 top-0 bottom-auto h-auto max-h-dvh w-full border-b open:slide-in-from-top',
       },
     },
     defaultVariants: { side: 'right' },

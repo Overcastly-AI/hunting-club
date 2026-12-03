@@ -1,6 +1,8 @@
 import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import { Button, buttonVariants } from '../components/button';
-import { DATA_TABLE_STACK_MEDIA } from '../components/data-table';
+import { sheetVariants } from '../components/sheet';
+import { META_SEPARATOR } from '@huntclub/design';
+import { DATA_TABLE_STACK_MEDIA, DataTable, type DataTableColumn } from '../components/data-table';
 import { RUNTIME_PRIMITIVES, UI_KIT_SECTIONS, UiKitSections } from '../kit/gallery';
 import { kitOpener, renderKitSection } from '../testing/kit';
 import { cn } from '../lib/utils';
@@ -108,6 +110,18 @@ describe('Button', () => {
   });
 });
 
+describe('Sheet', () => {
+  it('never runs past the dynamic viewport from any edge, so its content scrolls', () => {
+    // UAT 12-03: the site's top menu was 373 px tall in a 343 px window (iPhone 15 on its side).
+    // As SheetContent applies them (cn: the side's height wins over the base's max-h-none).
+    const classes = (side: 'top' | 'bottom' | 'left' | 'right') => cn(sheetVariants({ side }));
+    for (const side of ['top', 'bottom', 'left', 'right'] as const)
+      expect(classes(side)).toMatch(/(^| )(max-h-dvh|max-h-\[88dvh\]|h-dvh)( |$)/);
+    expect(classes('top')).toContain('max-h-dvh');
+    expect(classes('top')).not.toContain('max-h-none');
+  });
+});
+
 describe('DataTable', () => {
   it('filters by the stand name and sorts by a header', () => {
     renderKitSection('tables');
@@ -138,6 +152,57 @@ describe('DataTable', () => {
       expect(rows[0]!.dataset.state).toBe('selected');
       expect(rows[0]!.querySelector('p')?.textContent).toBe('Ladder · North timber');
       expect(within(rows[0]!).getByRole('button', { name: /Big Oak Ladder/ })).toBeTruthy();
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it("keeps a stacked row's layout under a page's row classes: menu on top, status by the line", () => {
+    matchMediaOnly(DATA_TABLE_STACK_MEDIA);
+    try {
+      type Row = { name: string; type: string; area: string };
+      const columns: DataTableColumn<Row>[] = [
+        { accessorKey: 'name', header: 'Name', meta: { stack: 'title' } },
+        { accessorKey: 'type', header: 'Type' },
+        { accessorKey: 'area', header: 'Area' },
+        {
+          id: 'status',
+          header: 'Status',
+          meta: { stack: 'badge' },
+          cell: () => <span data-testid="status">Available</span>,
+        },
+        {
+          id: 'actions',
+          header: 'Actions',
+          meta: { stack: 'end', fit: true },
+          cell: ({ row }) => <button type="button">Actions for {row.original.name}</button>,
+        },
+      ];
+      render(
+        <DataTable
+          caption="Stands"
+          columns={columns}
+          data={[
+            { name: 'Creek blind', type: 'Ground blind', area: '' },
+            { name: 'Big Oak', type: 'Ladder stand', area: 'North 40' },
+          ]}
+          rowProps={() => ({ className: 'relative data-hot:bg-accent' })}
+        />,
+      );
+      const rows = within(screen.getByRole('list', { name: 'Stands' })).getAllByRole('listitem');
+      for (const row of rows) {
+        // The page's classes are added to the row's own layout, never in place of it.
+        expect(row.className).toContain('grid');
+        expect(row.className).toContain('relative');
+        // Top row: the name, then the menu at its right; second row: the line, then the status.
+        const [name, end, second] = [...row.children];
+        expect(name!.textContent).toMatch(/^(Creek blind|Big Oak)$/);
+        expect(end!.querySelector('button')).toBeTruthy();
+        expect(second!.className).toContain('col-span-2');
+        expect(second!.lastElementChild!.textContent).toBe('Available');
+      }
+      const lines = rows.map((row) => row.querySelector('p')?.textContent);
+      expect(lines).toEqual(['Ground blind', `Ladder stand${META_SEPARATOR}North 40`]);
     } finally {
       vi.unstubAllGlobals();
     }

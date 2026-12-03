@@ -392,6 +392,17 @@ describe('page content', () => {
       expect(starts.map((a) => a.textContent)).toContain(CLUB_PRICING.cta);
       expect(starts.some((a) => a.getAttribute('data-variant') === 'default')).toBe(true);
     }
+    // On the home page's band (its orange is in the hero and header): the solid, never the
+    // washed-out secondary. The price figure is 36 px in tabular figures (text-price).
+    const home = domOf(page('/')).querySelector('main')!;
+    const trial = [...home.querySelectorAll(`a[href="${ADMIN_PATH}"]`)].filter(
+      (a) => a.textContent === CLUB_PRICING.cta,
+    );
+    expect(trial.length).toBeGreaterThan(0);
+    for (const a of trial) expect(a.getAttribute('data-variant')).toBe('solid');
+    const figures = [...home.querySelectorAll('p.text-price')];
+    expect(figures.map((p) => p.firstChild?.textContent)).toContain(clubPrice('year').amount);
+    for (const p of figures) expect(p.classList.contains('tabular-nums')).toBe(true);
   });
 
   it('switches the club period with tabs that need no script: the default, then the :target', () => {

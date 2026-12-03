@@ -1,5 +1,6 @@
 import { AreaCreateSchema, AreaUpdateSchema, ClubCreateSchema, ClubUpdateSchema } from '../club';
 import {
+  formatAcres,
   AREA_PROBLEMS,
   areaProblem,
   PROPERTY_LINE_LIMITS,
@@ -130,5 +131,13 @@ describe('the area rule', () => {
       AreaCreateSchema.safeParse({ name: 'Plot', boundary: propertyLinePolygon(square(0.0005)) })
         .success,
     ).toBe(true);
+  });
+});
+
+describe('formatAcres', () => {
+  it('says an area size with its unit, in whole acres with US grouping', () => {
+    expect(formatAcres(3.2)).toBe('3 acres');
+    expect(formatAcres(0.6)).toBe('1 acre');
+    expect(formatAcres(1280.4)).toBe('1,280 acres');
   });
 });

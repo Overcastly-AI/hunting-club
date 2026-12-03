@@ -8,8 +8,9 @@
 // - Sizes: every MEASURED_CONTROLS control is measured against its uiControl size, on a desktop
 //   (1280 wide, fine pointer) and on a phone (390 wide, touch); on touch each one's hit area must
 //   take a tap anywhere in the 48 x 48 square around its centre.
-// - Layers: the old stylesheet (`legacy`) beats Tailwind's preflight and loses to its utilities.
-// Uses the preinstalled Playwright (never `playwright install`). Prints a report; exits 1 on any
+// - Layers: Tailwind's utilities win (the old `legacy` stylesheet is gone since #151).
+// Uses the preinstalled Playwright (never `playwright install`); PLAYWRIGHT_CHANNEL=chrome drives
+// an installed Google Chrome instead of Playwright's Chromium. Prints a report; exits 1 on any
 // problem.
 //
 //   npm run build:kit -w @huntclub/web
@@ -195,26 +196,17 @@ async function sizeChecks(browser: Browser, origin: string, at: 'desktop' | 'tou
   await context.close();
 }
 
-/** The old stylesheet sits above preflight and below the utilities. */
+/** Tailwind's utilities win over preflight and the kit's base layer (no stylesheet beats them). */
 async function layerChecks(page: Page) {
-  const result = await page.evaluate<{
-    legacyOverPreflight: string;
-    utilityOverLegacy: string;
-    primary: string;
-  }>(`(() => {
-    const a = document.createElement('div'); a.className = 'layout'; document.body.append(a);
-    const b = document.createElement('a'); b.className = 'skip-link bg-primary'; document.body.append(b);
-    const out = { legacyOverPreflight: getComputedStyle(a).paddingTop, utilityOverLegacy: getComputedStyle(b).backgroundColor,
+  const result = await page.evaluate<{ utility: string; primary: string }>(`(() => {
+    const b = document.createElement('a'); b.className = 'bg-primary'; document.body.append(b);
+    const out = { utility: getComputedStyle(b).backgroundColor,
       primary: getComputedStyle(document.documentElement).getPropertyValue('--primary') };
-    a.remove(); b.remove(); return out; })()`);
-  // .layout has 24 px of padding in the old stylesheet; preflight sets 0.
-  const legacyOk = result.legacyOverPreflight === '24px';
+    b.remove(); return out; })()`);
   // #FF7A1F, as the browser reports a background colour.
-  const utilityOk = result.utilityOverLegacy === 'rgb(255, 122, 31)';
-  report.push(
-    `Layers: legacy over preflight ${legacyOk ? 'pass' : 'FAIL'} (${result.legacyOverPreflight}); utilities over legacy ${utilityOk ? 'pass' : 'FAIL'} (${result.utilityOverLegacy})`,
-  );
-  if (!legacyOk || !utilityOk) problems.push(`layers: ${JSON.stringify(result)}`);
+  const utilityOk = result.utility === 'rgb(255, 122, 31)';
+  report.push(`Layers: utilities apply ${utilityOk ? 'pass' : 'FAIL'} (${result.utility})`);
+  if (!utilityOk) problems.push(`layers: ${JSON.stringify(result)}`);
 }
 
 async function main() {
@@ -223,7 +215,9 @@ async function main() {
     chromium: { launch(o?: object): Promise<Browser> };
   };
   const { server, origin } = await serveKit(WEB);
-  const browser = await chromium.launch();
+  // A named browser (CI: the runner's Chrome), else Playwright's own Chromium.
+  const channel = process.env.PLAYWRIGHT_CHANNEL;
+  const browser = await chromium.launch(channel ? { channel } : {});
   try {
     await cspChecks(browser, origin);
     await sizeChecks(browser, origin, 'desktop');

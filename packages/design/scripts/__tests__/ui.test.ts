@@ -1,3 +1,5 @@
+import { PHONE_MEDIA } from '../../src/css';
+import { fontSize } from '../../src/type';
 import { sizes } from '../../src/sizes';
 import { themes, type ThemeColorToken } from '../../src/theme';
 import {
@@ -71,6 +73,15 @@ describe('shadcn tokens from theme.ts (redesign spec 1 to 3)', () => {
     expect(UI_MIN_TEXT).toBe(13);
     expect(uiTextScale.body.size).toEqual({ desktop: 16, touch: 16 });
     expect(uiTextScale.field.size.touch).toBe(16);
+  });
+
+  it('sets the site headline about 30 on a phone, from the one phone step, in theme.css', () => {
+    // Regression (UAT 12-03): the kit's display token had only desktop and touch sizes (36).
+    expect(uiTextScale.display.phone).toEqual({ size: fontSize.displayPhone, lineHeight: 36 });
+    expect(fontSize.displayPhone).toBe(30);
+    expect(uiThemeCss()).toContain(
+      `@media ${PHONE_MEDIA} {\n  :root {\n    --ui-text-display: 1.875rem;\n    --ui-text-display-lh: 2.25rem;\n  }\n}`,
+    );
   });
 
   it('draws controls to the spec: Button 36 desktop and 40 touch, hit area 48', () => {

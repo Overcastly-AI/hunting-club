@@ -21,6 +21,7 @@ import { STATUS_TONE_COLORS, STATUS_TONES } from '../../src/components';
 import { radii, sizes, space, spacing } from '../../src/sizes';
 import {
   THEME_ATTRIBUTE,
+  WEB_DEFAULT_THEME_PREFERENCE,
   DAYLIGHT_BODY_TOKENS,
   HUD_ALPHA,
   HUD_TEXT_TOKENS,
@@ -223,15 +224,19 @@ describe('theme bootstrap script', () => {
     expect(run('light')).toBe('light');
   });
 
-  it('leaves "system", no choice and unknown values to the device', () => {
+  it('leaves "system" to the device', () => {
     expect(THEME_PREFERENCES).toContain('system');
     expect(run('system')).toBeUndefined();
-    expect(run(null)).toBeUndefined();
-    expect(run('sepia')).toBeUndefined();
   });
 
-  it('survives blocked storage', () => {
-    expect(run(new Error('SecurityError'))).toBeUndefined();
+  it('is dark on a fresh browser, or with an unknown value (the web default)', () => {
+    expect(WEB_DEFAULT_THEME_PREFERENCE).toBe('dark');
+    expect(run(null)).toBe('dark');
+    expect(run('sepia')).toBe('dark');
+  });
+
+  it('survives blocked storage, on the default', () => {
+    expect(run(new Error('SecurityError'))).toBe(WEB_DEFAULT_THEME_PREFERENCE);
   });
 
   it('stays tiny', () => {

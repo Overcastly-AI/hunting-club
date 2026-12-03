@@ -31,8 +31,8 @@ structural requirements below still apply, restated for the new kit.
 
 - **Shell** (spec 6.1, 6.2): beside the sidebar (`SIDEBAR_MEDIA`, the `docked:` variant) the shadcn
   Sidebar (inset, folds to a 48 icon rail; club switcher on top, account at the bottom, Club and
-  Account groups) and the page in a rounded inset under a 48 topbar with a breadcrumb (none on My
-  club). On a phone either way up (`TAB_BAR_MEDIA`) the bottom tab bar (My club, Roster, Stands,
+  Account groups) and the page in a rounded inset under a 48 topbar with the sidebar toggle and a
+  breadcrumb (on My club too, just "My club", above its map; UI Director, 2026-12-03). On a phone either way up (`TAB_BAR_MEDIA`) the bottom tab bar (My club, Roster, Stands,
   Harvests, More) and the More sheet with the other pages, the club, Theme, Privacy, Terms and Sign
   out. Sign out lives only in the account menu and the More sheet.
 - **Page header** on every page: title, one muted line, actions right-aligned (at most one primary),
@@ -43,7 +43,8 @@ structural requirements below still apply, restated for the new kit.
   state is an Empty (48 icon, title, one line, one action); errors say what went wrong and how to fix
   it; status is an icon and a word, never colour alone.
 - **Tables** (DataTable): sortable headers with `aria-sort`, rows 44 on a desktop; on a phone each
-  row becomes a stacked 48+ row (name over a 13 muted line, Badge right), never a key/value sheet.
+  row becomes a stacked 48+ row (the name with the actions on its top row, a 13 muted line under
+  it with a status Badge after it), never a key/value sheet.
 - **Dialogs and sheets**: the native modal `<dialog>` (focus moves in, Esc closes, focus returns to
   the opener, the page behind is inert and does not scroll); bottom sheets on phones, at most 88% of
   the window.

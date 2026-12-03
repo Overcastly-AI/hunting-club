@@ -36,6 +36,8 @@ export interface IntervalPricing {
   amountCents: number;
   /** "Yearly" / "Monthly". */
   label: string;
+  /** "$100": the figure a price is set in, without its cycle (the interval). */
+  amount: string;
   /** "$100/year". */
   price: string;
   /** Highlight shown next to the price ("2 months free"). */
@@ -62,6 +64,7 @@ export const CLUB_PRICING: {
     year: {
       amountCents: YEAR_CENTS,
       label: 'Yearly',
+      amount: formatUsd(YEAR_CENTS),
       price: `${formatUsd(YEAR_CENTS)}/year`,
       badge: `${MONTHS_FREE} months free`,
       savings: `save ${formatUsd(YEAR_SAVES_CENTS)}`,
@@ -70,6 +73,7 @@ export const CLUB_PRICING: {
     month: {
       amountCents: MONTH_CENTS,
       label: 'Monthly',
+      amount: formatUsd(MONTH_CENTS),
       price: `${formatUsd(MONTH_CENTS)}/month`,
       trial: trialLine(`${formatUsd(MONTH_CENTS)}/month`),
     },

@@ -10,6 +10,7 @@ import {
   type SheetDetent,
 } from '@huntclub/design';
 import {
+  formatAcres,
   CLUB_PRICING,
   clockReadout,
   ClubCreateRequestSchema,
@@ -211,7 +212,7 @@ const ACTION_PAGES: Record<NeedsYouAction, PagePath | null> = {
 /** "412 acres, 3 stands, 2 areas": what the club holds, from what loaded. */
 function clubFacts(club: Club, details: ClubDetails): string {
   return [
-    club.acreage === undefined ? null : `${club.acreage.toLocaleString('en-US')} acres`,
+    club.acreage === undefined ? null : formatAcres(club.acreage),
     details.stands ? pluralize(details.stands.length, 'stand') : null,
     details.areas ? pluralize(details.areas.length, 'area') : null,
   ]
@@ -598,6 +599,9 @@ function ClubView(props: { api: ClubApi; club: Club; created: boolean }) {
     </>
   );
 
+  // A desktop at rest has no pill (the side panel's Today has the times): nothing to fit under.
+  const pillBottom = edit || !wide ? PILL_BOTTOM : 0;
+
   return (
     <EditSlotsContext.Provider value={slots}>
       <section
@@ -621,7 +625,7 @@ function ClubView(props: { api: ClubApi; club: Club; created: boolean }) {
           pinned={chromePinned({ now, overdueAt: overdue })}
           // Editors fit the property into the open map as closely as a corner's target allows.
           insets={openMapInsets(sheet, {
-            top: PILL_BOTTOM,
+            top: pillBottom,
             // At rest a phone on its side keeps the editors' closer padding: its map is short.
             ...(edit
               ? { pad: DRAW_PADDING }
@@ -631,7 +635,7 @@ function ClubView(props: { api: ClubApi; club: Club; created: boolean }) {
           covered={covered}
           {...(sheet ? { sheetRects: sheetCovers(sheet, sectionSize) } : {})}
           fit={fit}
-          focus={focusAt && focusKey ? { key: focusKey, at: focusAt, top: PILL_BOTTOM } : null}
+          focus={focusAt && focusKey ? { key: focusKey, at: focusAt, top: pillBottom } : null}
           empty={details.status === 'ready' && !canDraw ? MAP_EMPTY : null}
           {...(edit
             ? {
@@ -657,9 +661,11 @@ function ClubView(props: { api: ClubApi; club: Club; created: boolean }) {
           <h1 id="club-title" className="sr-only" tabIndex={-1} ref={heading}>
             {club.name}
           </h1>
+          {/* An editor's pill goes in its slot. At rest a desktop has no pill (docs/DESIGN.md
+              "Map chrome" 2): the side panel's Today section shows the same times. */}
           {edit ? (
             <div ref={setPillSlot} className="contents" />
-          ) : (
+          ) : wide ? null : (
             <MapPill
               next={nextTimeReadout(sun, overdue, now)}
               icon={
