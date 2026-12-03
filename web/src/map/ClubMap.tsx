@@ -385,9 +385,18 @@ export function ClubMap(props: {
   }, [pin]);
   const fitted = useRef<string | null>(null);
   const fit = props.fit;
+  // The fit and focus keys last carried out (or found already in view), committed with the view
+  // they made: until both match the props the map is about to move (`data-settled`).
+  const [done, setDone] = useState<{ fit: string | null; focus: string | null }>({
+    fit: null,
+    focus: null,
+  });
+  const markDone = (kind: 'fit' | 'focus', key: string | null) =>
+    setDone((d) => (d[kind] === key ? d : { ...d, [kind]: key }));
   useEffect(() => {
     if (!fit) {
       fitted.current = null;
+      markDone('fit', null);
       return;
     }
     if (fitted.current === fit.key) return;
@@ -395,16 +404,19 @@ export function ClubMap(props: {
     // Shown at once, so a focus on the same opening starts from it.
     shown.current = fitView(fit.bounds, width, height, insets);
     setView(shown.current);
+    markDone('fit', fit.key);
   }, [fit?.key]);
   const focused = useRef<string | null>(null);
   const focus = props.focus;
   useEffect(() => {
     if (!focus) {
       focused.current = null;
+      markDone('focus', null);
       return;
     }
     if (focus.top <= 0 || focused.current === focus.key || !shown.current) return;
     focused.current = focus.key;
+    markDone('focus', focus.key);
     const bottom = height - footerRoom;
     const [x, y] = viewProjection(shown.current, width, height).project(...focus.at);
     const open = x >= insets.left && x <= width - insets.right && y >= focus.top && y <= bottom;
@@ -412,6 +424,8 @@ export function ClubMap(props: {
     const centred = { ...shown.current, lon: focus.at[0], lat: focus.at[1] };
     setView(panView(centred, 0, (focus.top + bottom) / 2 - height / 2));
   }, [focus?.key, focus?.top]);
+  // The view a fit or focus asks for is drawn: it moves in an effect after the render that asked.
+  const settled = (!fit || done.fit === fit.key) && (!focus || done.focus === focus.key);
   const frame = (): DOMRect | undefined => box.current?.getBoundingClientRect();
   // A compact map shows no names, but its stands close together still share a picker.
   const placed = projection
@@ -599,6 +613,7 @@ export function ClubMap(props: {
         viewBox={`0 0 ${width} ${height}`}
         role="img"
         data-zoom={projection?.view.zoom.toFixed(2)}
+        data-settled={settled}
         aria-label={
           interactive
             ? `${props.label} Arrow keys move the map; plus and minus zoom in and out.`
