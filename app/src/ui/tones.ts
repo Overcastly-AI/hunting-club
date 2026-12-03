@@ -1,3 +1,4 @@
+import type { UiColorName } from '@huntclub/design';
 import {
   CircleAlert,
   CircleCheck,
@@ -15,5 +16,5 @@ export const TONES = {
   warning: { color: 'warning', tint: 'warning-tint', icon: TriangleAlert },
   info: { color: 'info', tint: 'info-tint', icon: Info },
   destructive: { color: 'destructive', tint: 'destructive-tint', icon: CircleAlert },
-} as const satisfies Record<string, { color: string; tint: string; icon: LucideIcon }>;
+} as const satisfies Record<string, { color: UiColorName; tint: UiColorName; icon: LucideIcon }>;
 export type Tone = keyof typeof TONES;

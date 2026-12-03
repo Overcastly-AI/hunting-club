@@ -40,11 +40,25 @@ function fixedHeightAbove(node: TestInstance): TestInstance | undefined {
   return undefined;
 }
 
+/**
+ * The control this text sits in speaks the whole text: a line cut short there (the map pill's
+ * club name, one line with an ellipsis) still reaches a screen reader whole.
+ */
+function spokenWholeAbove(node: TestInstance, words: string): boolean {
+  for (let up = node.parent; up; up = up.parent) {
+    const label = up.props.accessibilityLabel;
+    if (TAPPABLE_ROLES.has(up.props.accessibilityRole) && typeof label === 'string')
+      return words.length > 0 && label.includes(words);
+  }
+  return false;
+}
+
 function textProblems(node: TestInstance): string[] {
   const { props } = node;
-  const text = `Text "${[props.children].flat().join('')}"`;
+  const words = [props.children].flat().join('');
+  const text = `Text "${words}"`;
   const problems: string[] = [];
-  if (props.numberOfLines !== undefined)
+  if (props.numberOfLines !== undefined && !spokenWholeAbove(node, words))
     problems.push(`${text} is cut to ${props.numberOfLines} line(s)`);
   if (props.adjustsFontSizeToFit) problems.push(`${text} shrinks to fit`);
   if (props.allowFontScaling === false) problems.push(`${text} ignores the text size setting`);

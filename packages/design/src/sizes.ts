@@ -1,7 +1,10 @@
+/** Minimum tap target everywhere (owner rule): also the floor the smallest controls are drawn at. */
+const MIN_TAP_TARGET = 48;
+
 /** Shape and size tokens in px from the design system. */
 export const sizes = {
   /** Minimum tap target everywhere. */
-  minTapTarget: 48,
+  minTapTarget: MIN_TAP_TARGET,
   /** Round map controls (layers, north-up, center on me). */
   control: 52,
   /** Primary buttons: 62–66 px tall. */
@@ -25,8 +28,13 @@ export const sizes = {
   controlBorder: 1.5,
   /** Outline of the selected option (a basemap, a check-in mode): 2 px of accent edge. */
   selectedBorder: 2,
-  /** A check-in mode button (At a stand, In an area, Right here, On the move). */
-  modeButton: 58,
+  /**
+   * A check-in mode tile (At a stand, In an area, Right here, On the move), icon beside its word:
+   * the tap floor, so the Check In sheet fits a phone (UI review 2026-12-03 asked 44 to 48).
+   */
+  modeButton: MIN_TAP_TARGET,
+  /** The slide-to-confirm track (check in, check out, Ask for a Hand): the tap floor, as above. */
+  slideTrack: MIN_TAP_TARGET,
   /** A row in a sheet list (stands to check in at, map layers). */
   listRow: 56,
   /** The radio mark at the end of a pick-one row. */

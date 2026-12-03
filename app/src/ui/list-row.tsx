@@ -51,7 +51,7 @@ export function ListRow(props: RowProps) {
         <ControlIcon
           icon={ChevronRight}
           size={ui.control.icon}
-          color={ui.colors['muted-foreground']!}
+          color={ui.colors['muted-foreground']}
         />
       ) : null}
     </>
@@ -88,7 +88,7 @@ export function ListRowIcon({ icon }: { icon: LucideIcon }) {
   const ui = useUiTheme();
   return (
     <View style={styles.icon}>
-      <ControlIcon icon={icon} size={ui.control.icon} color={ui.colors['muted-foreground']!} />
+      <ControlIcon icon={icon} size={ui.control.icon} color={ui.colors['muted-foreground']} />
     </View>
   );
 }

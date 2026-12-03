@@ -43,6 +43,7 @@ import { hitHeight, slopOf } from '../../test-utils/a11yAudit';
 import { inTheme } from '../../test-utils/themeAudit';
 import { CONTROL_LABELS, GROUP_CELL } from '../components/MapControls';
 import { FOOTER_GAP } from '../components/MapFooter';
+import { HALO_STEPS } from '../components/MapLabel';
 import { PARTY_LINK } from '../components/MapPill';
 import { SCALE_LABEL_GAP } from '../components/ScaleBar';
 import { MapScreen } from '../MapScreen';
@@ -470,6 +471,24 @@ describe('the top pill', () => {
     expect(screen.queryByText(/where they were last heard/)).toBeNull();
   });
 
+  it('sits on the HUD surface (the card at 92%), its hairline edge and a shadow', async () => {
+    await showMap();
+    const pill = flat(byId('map-pill'));
+    expect([pill.backgroundColor, pill.borderColor, pill.boxShadow]).toEqual([
+      uiThemes.dark.colors.hud,
+      uiThemes.dark.colors['hud-border'],
+      uiThemes.dark.effects['ui-shadow-lg'],
+    ]);
+    expect(pill.minHeight).toBe(uiThemes.dark.control.pill);
+  });
+
+  it('keeps the club name to one line, cut with an ellipsis, and speaks it whole', async () => {
+    await showMap();
+    const name = screen.getByText('Pine Ridge Hunt Club');
+    expect([name.props.numberOfLines, name.props.ellipsizeMode]).toEqual([1, 'tail']);
+    expect(screen.getByRole('button', { name: /^Pine Ridge Hunt Club\./ })).toBeTruthy();
+  });
+
   it('has no duplicate chips: one pill, and Party only from its card', async () => {
     await showMap();
     expect(screen.queryAllByRole('button', { name: /^Pine Ridge Hunt Club/ })).toHaveLength(1);
@@ -486,6 +505,19 @@ describe('the icon stack', () => {
       .map((n) => n.props.accessibilityLabel);
     expect(names).toEqual([CONTROL_LABELS.layers, CONTROL_LABELS.findMe]);
     expect(screen.queryByRole('button', { name: /zoom/i })).toBeNull();
+  });
+
+  it('sits on the HUD surface with its hairline edge and a shadow', async () => {
+    await showMap();
+    const surface = byId('map-chrome-stack').queryAll(
+      (n) => typeof n.type === 'string' && flat(n).backgroundColor === uiThemes.dark.colors.hud,
+    );
+    expect(surface.length).toBeGreaterThan(0);
+    const box = flat(surface[0]!);
+    expect([box.borderColor, box.boxShadow]).toEqual([
+      uiThemes.dark.colors['hud-border'],
+      uiThemes.dark.effects['ui-shadow-lg'],
+    ]);
   });
 
   it('opens Layers with the basemaps, Fit property and stands, hunters and scent', async () => {
@@ -733,15 +765,16 @@ describe('stand labels', () => {
     expect([name.fontSize, name.color]).toEqual([text.size, darkTheme.colors[text.color]]);
     expect(name.fontFamily).toBe(UI_FONT_FACES[text.weight]);
     expect(name.fontSize).toBeGreaterThanOrEqual(13);
-    // The halo: the name again in the plate colour, 2 px around it, hidden from screen readers.
+    // The halo: the name again in the plate colour, filling the 3 px around it (two rings of
+    // copies, at half the halo and at the halo), hidden from screen readers.
     const copies = byId('stand-label').queryAll(
       (n) => n.type === 'Text' && flat(n).color === darkTheme.colors[text.haloColor],
     );
-    expect(copies.length).toBeGreaterThan(0);
-    for (const copy of copies) {
-      const { left, top } = flat(copy);
-      expect(Math.hypot(num(left), num(top))).toBeCloseTo(halo, 1);
-    }
+    const radii = copies.map((copy) => Math.hypot(num(flat(copy).left), num(flat(copy).top)));
+    expect(copies).toHaveLength(HALO_STEPS.length);
+    for (const r of radii) expect(r).toBeLessThanOrEqual(halo + 0.01);
+    expect(Math.max(...radii)).toBeCloseTo(halo, 1);
+    expect(Math.min(...radii)).toBeCloseTo(halo / 2, 1);
     // No plate behind it.
     expect(flat(byId('stand-label')).backgroundColor).toBeUndefined();
     expect(flat(byId('stand-square')).width).toBe(marker);

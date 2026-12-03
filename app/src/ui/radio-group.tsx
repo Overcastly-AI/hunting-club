@@ -103,7 +103,7 @@ export function RadioGroupItem({
         <ControlIcon
           icon={icon}
           size={ui.control.icon}
-          color={disabled ? ui.colors['muted-foreground']! : ui.colors.foreground!}
+          color={disabled ? ui.colors['muted-foreground'] : ui.colors.foreground}
         />
       ) : null}
       {leading}

@@ -40,6 +40,7 @@ import {
   NOT_CHECKED_IN,
   OUT_NOW,
 } from '../components/MapBottomSheet';
+import { HALO_STEPS } from '../components/MapLabel';
 import { MARKER_ANCHOR } from '../components/MarkerHitArea';
 import { OpenStandMarker } from '../components/OpenStandMarker';
 import { ReadoutStrip, splitUnit } from '../components/ReadoutStrip';
@@ -113,6 +114,38 @@ describe('the freshness ring', () => {
     await draw(<HunterMarker hunter={hunterFixture(1)} now={NOW} compact />, 'dark', 'DM');
     expect(screen.queryByTestId('hunter-label')).toBeNull();
     expect(screen.queryByText('Dale')).toBeNull();
+  });
+});
+
+describe("a hunter's label (UI review 2026-12-03: crisp words on a solid halo)", () => {
+  it.each(THEMES)(
+    "draws the age in the theme's foreground, not muted grey (%s)",
+    async (name, theme) => {
+      const hunter = hunterFixture(2);
+      const age = describeFreshness(hunter.heardAt, NOW).short;
+      await draw(<HunterMarker hunter={hunter} now={NOW} />, name, age);
+      // The words themselves (the halo's copies are hidden from screen readers).
+      expect(flat(screen.getByText(age).props.style).color).toBe(theme.colors.text);
+      const halo = within(screen.getByTestId('hunter-label')).getAllByText(age, {
+        includeHiddenElements: true,
+      });
+      const copies = halo.filter((n) => flat(n.props.style).color === theme.colors.plate);
+      expect(copies).toHaveLength(HALO_STEPS.length);
+    },
+  );
+
+  it('fills the halo: two rings of copies, no gap over 1.25 px on a ring', () => {
+    const halo = mapChrome.labels.text.halo;
+    const byRing = new Map<number, { dx: number; dy: number }[]>();
+    for (const step of HALO_STEPS) {
+      const r = Math.round(Math.hypot(step.dx, step.dy) * 10) / 10;
+      byRing.set(r, [...(byRing.get(r) ?? []), step]);
+    }
+    expect([...byRing.keys()].sort()).toEqual([halo / 2, halo]);
+    for (const [r, steps] of byRing) {
+      const gap = 2 * r * Math.sin(Math.PI / steps.length);
+      expect(gap).toBeLessThanOrEqual(1.25);
+    }
   });
 });
 

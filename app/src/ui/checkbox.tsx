@@ -48,7 +48,7 @@ export function Checkbox({
           <ControlIcon
             icon={Check}
             size={size - space[1]}
-            color={disabled ? ui.colors['muted-foreground']! : ui.colors.background!}
+            color={disabled ? ui.colors['muted-foreground'] : ui.colors.background}
             strokeWidth={UI_CHECK_STROKE}
           />
         </View>
