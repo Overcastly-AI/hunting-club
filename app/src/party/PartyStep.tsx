@@ -7,7 +7,7 @@ import { QrScanner } from '../components/QrScanner';
 import { Screen } from '../components/Screen';
 import { ensureCameraPermission } from '../permissions/camera';
 import { radioCopy } from '../radio/copy';
-import { makeStyles, textStyles } from '../theme';
+import { makeUiStyles, uiText } from '../theme';
 import { partyCopy } from './copy';
 import { joinErrorText } from './joinError';
 import { PartyRadioContext } from './PartyRadio';
@@ -129,6 +129,6 @@ export function PartyStep({ onNext, onClubCode }: Props) {
   );
 }
 
-const useStyles = makeStyles((theme) => ({
-  body: { ...textStyles.bodyLarge, color: theme.colors.textSecondary },
+const useStyles = makeUiStyles((ui) => ({
+  body: { ...uiText('body'), color: ui.colors['muted-foreground'] },
 }));

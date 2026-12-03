@@ -11,7 +11,7 @@ import { DATABASE_NAME, initDatabase } from '../db';
 import { ProfileProvider } from '../profile/ProfileProvider';
 import { AppRadioProvider } from '../radio/AppRadioProvider';
 import { screenshotMode } from '../screenshot';
-import { fontSources, ThemeProvider, useTheme } from '../theme';
+import { fontSources, ThemeProvider, useUiTheme } from '../theme';
 
 void SplashScreen.preventAutoHideAsync();
 
@@ -46,14 +46,14 @@ export default function RootLayout() {
 
 /** Every screen, on the current theme's background, with status bar text that reads on it. */
 function AppStack() {
-  const theme = useTheme();
+  const ui = useUiTheme();
   return (
     <>
-      <StatusBar style={theme.colorScheme === 'dark' ? 'light' : 'dark'} />
+      <StatusBar style={ui.colorScheme === 'dark' ? 'light' : 'dark'} />
       <Stack
         screenOptions={{
           headerShown: false,
-          contentStyle: { backgroundColor: theme.colors.plate },
+          contentStyle: { backgroundColor: ui.colors.card },
           // The app is portrait; only the clubhouse board turns landscape (and the dev-only
           // screenshot mode follows the phone, for its pass on its side).
           orientation: screenshotMode?.orientation ?? 'portrait',

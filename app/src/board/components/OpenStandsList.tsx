@@ -2,7 +2,7 @@ import { Text, View } from 'react-native';
 
 import type { ClubStand } from '../../checkin/placement';
 import { OPEN_STAND } from '../../map/labels';
-import { makeStyles, spacing, textStyles } from '../../theme';
+import { makeUiStyles, spacing, uiText } from '../../theme';
 
 /** Club stands nobody is in, listed apart from the hunters. */
 export function OpenStandsList({ stands }: { stands: readonly ClubStand[] }) {
@@ -21,9 +21,9 @@ export function OpenStandsList({ stands }: { stands: readonly ClubStand[] }) {
   );
 }
 
-const useStyles = makeStyles((theme) => ({
+const useStyles = makeUiStyles((ui) => ({
   section: { gap: spacing.sm },
-  heading: { ...textStyles.boardName, color: theme.colors.text },
-  empty: { ...textStyles.boardDetail, color: theme.colors.textSecondary },
-  list: { ...textStyles.boardDetail, color: theme.colors.text },
+  heading: { ...uiText('headline'), color: ui.colors.foreground },
+  empty: { ...uiText('pageTitle'), color: ui.colors['muted-foreground'] },
+  list: { ...uiText('pageTitle'), color: ui.colors.foreground },
 }));

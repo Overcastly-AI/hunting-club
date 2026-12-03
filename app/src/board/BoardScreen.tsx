@@ -11,7 +11,7 @@ import { useNow } from '../hooks/useNow';
 import { sunSentence } from './sunLine';
 import { nodePosition } from '../map/meshMapData';
 import { SafetyLayer } from '../safety/SafetyLayer';
-import { ICON_SIZE, makeStyles, spacing, tabularNums, textStyles, useTheme } from '../theme';
+import { ICON_SIZE, makeUiStyles, spacing, tabularNums, uiText, useUiTheme } from '../theme';
 import { useBoardRadio, type BoardRadio } from './BoardRadio';
 import { boardLinkStatus, buildBoard } from './boardModel';
 import { BoardMap } from './components/BoardMap';
@@ -48,7 +48,7 @@ function useBoardRadioUpdates(radio: BoardRadio | null): void {
  */
 export function BoardScreen() {
   const styles = useStyles();
-  const theme = useTheme();
+  const ui = useUiTheme();
   useKeepAwake();
   const radio = useBoardRadio();
   const entitlement = useClubEntitlement();
@@ -99,7 +99,7 @@ export function BoardScreen() {
         <View style={styles.sunRow}>
           <Sunrise
             size={ICON_SIZE.lg}
-            color={theme.colors.textSecondary}
+            color={ui.colors['muted-foreground']}
             accessibilityElementsHidden
             importantForAccessibility="no-hide-descendants"
           />
@@ -118,8 +118,8 @@ export function BoardScreen() {
 
 const EMPTY = { myNodeNum: 0, nodes: new Map() };
 
-const useStyles = makeStyles((theme) => ({
-  root: { flex: 1, flexDirection: 'row', backgroundColor: theme.colors.plate },
+const useStyles = makeUiStyles((ui) => ({
+  root: { flex: 1, flexDirection: 'row', backgroundColor: ui.colors.card },
   mapPane: { flex: 1 },
   listPane: { flex: 1, padding: spacing.lg, gap: spacing.md },
   header: {
@@ -128,11 +128,11 @@ const useStyles = makeStyles((theme) => ({
     alignItems: 'baseline',
     gap: spacing.md,
   },
-  /** Club name and clock in the display style (40/48, 800), the biggest type in the app. */
-  title: { ...textStyles.boardTitle, color: theme.colors.text, flexShrink: 1 },
+  /** Club name and clock in the display style (36/40, 600), the biggest type in the app. */
+  title: { ...uiText('display'), color: ui.colors.foreground, flexShrink: 1 },
   /** Fixed-width digits, so the clock does not shift as the minutes change. */
   clock: tabularNums,
   sunRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
-  sun: { ...textStyles.boardDetail, color: theme.colors.text, flexShrink: 1 },
+  sun: { ...uiText('pageTitle'), color: ui.colors.foreground, flexShrink: 1 },
   lists: { gap: spacing.xl, paddingBottom: spacing.xl },
 }));

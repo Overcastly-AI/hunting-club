@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { Text } from 'react-native';
 
 import { useRadio } from '../radio/RadioProvider';
-import { makeStyles, textStyles } from '../theme';
+import { makeUiStyles, uiText } from '../theme';
 import { nameCopy } from './copy';
 import { NameForm } from './ProfileFields';
 import { useProfile } from './ProfileProvider';
@@ -88,7 +88,7 @@ export function YourNameSection() {
   );
 }
 
-const useStyles = makeStyles((theme) => ({
-  body: { ...textStyles.body, color: theme.colors.textSecondary },
-  name: { ...textStyles.bodyLarge, color: theme.colors.text },
+const useStyles = makeUiStyles((ui) => ({
+  body: { ...uiText('body'), color: ui.colors['muted-foreground'] },
+  name: { ...uiText('body'), color: ui.colors.foreground },
 }));

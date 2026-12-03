@@ -27,6 +27,10 @@ type RowProps = {
    * web's `listRow`: no edge, radius md, `--accent` when pressed.
    */
   divided?: boolean;
+  /** Takes no presses (and says so): while something else is under way. */
+  disabled?: boolean;
+  /** Its action is under way (screen readers hear "busy"). */
+  busy?: boolean;
   testID?: string;
 };
 
@@ -74,6 +78,8 @@ export function ListRow(props: RowProps) {
       accessibilityRole="button"
       accessibilityLabel={props.accessibilityLabel ?? props.title}
       accessibilityHint={props.accessibilityHint}
+      accessibilityState={{ disabled: !!props.disabled, busy: !!props.busy }}
+      disabled={!!props.disabled}
       onPress={props.onPress}
       style={({ pressed }) => [styles.row, box, pressed && styles.pressed]}
     >

@@ -1,26 +1,27 @@
 import { MESHTASTIC_BLE } from '@huntclub/mesh';
 import { BluetoothSearching, Radio, RadioOff, Settings, Unlink } from 'lucide-react-native';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Linking, Platform, Pressable, Text, View } from 'react-native';
+import { Linking, Platform, Text, View } from 'react-native';
 
 import { ensureBluetoothPermission, type BluetoothReadiness } from '../../permissions/bluetooth';
 import { Screen } from '../../components/Screen';
-import {
-  ICON_SIZE,
-  makeStyles,
-  radii,
-  sizes,
-  spacing,
-  tabularNums,
-  textStyles,
-  useTheme,
-} from '../../theme';
+import { makeUiStyles, tabularNums, uiText } from '../../theme';
 import { radioCopy } from '../copy';
 import { useRadio } from '../RadioProvider';
 import { scanForRadios, type FoundRadio } from '../scan';
 import { signalLabel } from '../signal';
 import { RadioStatus } from './RadioStatus';
-import { Alert, Button, Card, CardContent, CardHeader, CardTitle, Empty } from '../../ui';
+import {
+  Alert,
+  Button,
+  Card,
+  CardContent,
+  CardHeader,
+  CardTitle,
+  Empty,
+  ListRow,
+  ListRowIcon,
+} from '../../ui';
 
 const ANDROID_BLUETOOTH_SETTINGS = 'android.settings.BLUETOOTH_SETTINGS';
 
@@ -42,7 +43,6 @@ type Props = {
 /** Onboarding step 1 and Club tab settings: find, pair and connect a radio. */
 export function PairRadioScreen({ onDone, onSkip }: Props) {
   const styles = useStyles();
-  const theme = useTheme();
   const { link, pairedRadio, repairNeeded, pair, forget } = useRadio();
   const [found, setFound] = useState<FoundRadio[]>([]);
   const [scanning, setScanning] = useState(false);
@@ -161,33 +161,25 @@ export function PairRadioScreen({ onDone, onSkip }: Props) {
       ) : null}
 
       {!linked && found.length > 0 ? (
-        <View style={styles.list} accessibilityRole="list">
+        <View accessibilityRole="list">
           {found.map((radio) => {
             const busy = connectingId === radio.id;
             return (
-              <Pressable
+              <ListRow
                 key={radio.id}
-                accessibilityRole="button"
+                leading={<ListRowIcon icon={Radio} />}
+                title={radio.name}
+                detail={signalLabel(radio.rssi)}
+                trailing={
+                  <Text style={styles.action}>
+                    {busy ? radioCopy.pair.connecting : radioCopy.pair.connect}
+                  </Text>
+                }
                 accessibilityLabel={`${radioCopy.pair.connect} ${radio.name}, ${signalLabel(radio.rssi)}`}
-                accessibilityState={{ disabled: connectingId !== null, busy }}
                 disabled={connectingId !== null}
+                busy={busy}
                 onPress={() => void connect(radio)}
-                style={({ pressed }) => [styles.radioRow, pressed && styles.pressed]}
-              >
-                <Radio
-                  size={ICON_SIZE.lg}
-                  color={theme.colors.textSecondary}
-                  accessibilityElementsHidden
-                  importantForAccessibility="no-hide-descendants"
-                />
-                <View style={styles.radioText}>
-                  <Text style={styles.radioName}>{radio.name}</Text>
-                  <Text style={styles.detail}>{signalLabel(radio.rssi)}</Text>
-                </View>
-                <Text style={styles.action}>
-                  {busy ? radioCopy.pair.connecting : radioCopy.pair.connect}
-                </Text>
-              </Pressable>
+              />
             );
           })}
         </View>
@@ -231,28 +223,9 @@ export function PairRadioScreen({ onDone, onSkip }: Props) {
   );
 }
 
-const RADIO_ROW_HEIGHT = 64;
-
-const useStyles = makeStyles((theme) => ({
-  body: { ...textStyles.body, color: theme.colors.textSecondary },
-  detail: { ...textStyles.body, color: theme.colors.textSecondary },
-  pin: { ...textStyles.label, ...tabularNums, color: theme.colors.text },
-  list: { gap: spacing.sm },
-  radioRow: {
-    minHeight: Math.max(RADIO_ROW_HEIGHT, sizes.minTapTarget),
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: spacing.md,
-    paddingHorizontal: spacing.md,
-    paddingVertical: spacing.sm,
-    borderRadius: radii.md,
-    borderWidth: 1,
-    borderColor: theme.colors.borderSubtle,
-    backgroundColor: theme.colors.raised,
-  },
-  // Pressed is a tone step, never a fade (faded text drops under 4.5:1 in the light theme).
-  pressed: { backgroundColor: theme.colors.pressed },
-  radioText: { flex: 1, gap: spacing.xs },
-  radioName: { ...textStyles.label, color: theme.colors.text },
-  action: { ...textStyles.label, color: theme.colors.text },
+const useStyles = makeUiStyles((ui) => ({
+  body: { ...uiText('body'), color: ui.colors['muted-foreground'] },
+  detail: { ...uiText('body'), color: ui.colors['muted-foreground'] },
+  pin: { ...uiText('label'), ...tabularNums, color: ui.colors.foreground },
+  action: { ...uiText('label'), color: ui.colors.foreground },
 }));
