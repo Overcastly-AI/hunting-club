@@ -1,6 +1,7 @@
 import { overdueAt } from '@huntclub/core';
 import {
   chromePinned,
+  DESKTOP_MEDIA,
   mapChrome,
   openMapInsets,
   sheetCovers,
@@ -53,6 +54,7 @@ import { DOWNLOAD_PATH } from '@huntclub/shared/app';
 import { Alert, AlertDescription, AlertTitle } from '@huntclub/ui/components/alert';
 import { Badge } from '@huntclub/ui/components/badge';
 import { Button } from '@huntclub/ui/components/button';
+import { Input } from '@huntclub/ui/components/input';
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -87,18 +89,20 @@ import {
   UserPlus,
   type LucideIcon,
 } from 'lucide-react';
-import { useRef, useState, type FormEvent, type ReactNode, type Ref } from 'react';
+import { useEffect, useRef, useState, type FormEvent, type ReactNode, type Ref } from 'react';
 import type { ClubApi } from '../api/types';
 import { ConditionsStrip, Spoken } from '../components/ConditionsStrip';
 import { Loadable } from '../components/Loadable';
 import { Page, usePageHeadingFocus } from '../components/Page';
 import { isOffline, useAsync } from '../components/useAsync';
 import { useElementSize } from '../components/useElementSize';
-import { useMediaQuery } from '../components/useMediaQuery';
-import { DESKTOP_QUERY } from '../components/ui/styles/shared';
+import { useMediaQuery } from '@huntclub/ui/hooks/use-media-query';
 import { StandStatus } from '../components/StandStatus';
 import { standIcon } from '../components/standIcons';
-import { Button as LegacyButton, Field, Input } from '../components/ui';
+import { BusyButton } from '../components/BusyButton';
+import { formActions, formColumn, formError, formNote } from '../components/formText';
+import { LabelledField } from '../components/LabelledField';
+import { PAGE_COLUMN } from '../shell/layout';
 import { formatWeekday } from '../format';
 import { useClubBasemap } from '../map/basemap';
 import { AreaFields } from '../map/AreaFields';
@@ -116,6 +120,7 @@ import { EditSlotsContext, type EditSlots } from '../map/editSlots';
 import { MapPill } from '../map/MapPill';
 import { MapSheet, type SheetReveal } from '../map/MapSheet';
 import { boundsCentre, planBounds } from '../map/plan';
+import { takeEditIntent } from '../map/editIntent';
 import { DrawControls, DrawLayer } from '../map/PropertyLineEditor';
 import { StandFields, StandMarkerLayer } from '../map/StandEditor';
 import { MAP_SLOTS } from '../map/slots';
@@ -123,7 +128,7 @@ import { StandDrawer } from '../map/StandDrawer';
 import { listRow } from '../shell/listRow';
 import { pageHref, PAGES, type PagePath } from '../shell/routes';
 import { useReloadShell } from '../shell/shellClub';
-import { useSignedInUser } from '../signedInUser';
+import { useMyMembership, useSignedInUser } from '../signedInUser';
 import { needsYourName, YourNamePrompt } from './YourName';
 
 /** Your club, or a form to start one. Payment is on the Billing page. */
@@ -138,7 +143,7 @@ export function MyClub(props: { api: ClubApi }) {
         club ? (
           <ClubView api={props.api} club={club} created={created} />
         ) : (
-          <div className="page-pad">
+          <div className={PAGE_COLUMN}>
             <Page
               title="My club"
               description="Start a club to share stands, areas and the club radio channel with your members."
@@ -277,7 +282,7 @@ function ClubView(props: { api: ClubApi; club: Club; created: boolean }) {
   const details = useClubDetails(props.api);
   const [now] = useState(() => Date.now());
   const heading = usePageHeadingFocus();
-  const wide = useMediaQuery(DESKTOP_QUERY);
+  const wide = useMediaQuery(DESKTOP_MEDIA);
   const short = useMediaQuery(SHORT_MEDIA);
   const [detent, setDetent] = useState<SheetDetent>('peek');
   const sectionRef = useRef<HTMLElement>(null);
@@ -297,7 +302,7 @@ function ClubView(props: { api: ClubApi; club: Club; created: boolean }) {
   const stand = stands.find((s) => s.id === standId) ?? null;
   // A name that is only the email's stand-in: ask for the one they go by.
   const user = useSignedInUser();
-  const me = loaded.members?.find((m) => m.userId === user?.userId);
+  const me = useMyMembership(loaded.members);
   const [nameDone, setNameDone] = useState(false);
   const reloadShell = useReloadShell();
   const askName = !nameDone && needsYourName(me, user?.email);
@@ -365,6 +370,15 @@ function ClubView(props: { api: ClubApi; club: Club; created: boolean }) {
     close();
     details.reload();
   };
+  // Stands and areas' Add stand, Draw area or Edit: that editor opens once the places load (an
+  // admin's only; anyone else's note is dropped).
+  useEffect(() => {
+    if (details.status !== 'ready' || !me) return;
+    const intent = takeEditIntent();
+    if (!intent || !canDraw) return;
+    if (intent.kind === 'stand') startStand(stands.find((s) => s.id === intent.id) ?? null);
+    else startArea(areas.find((a) => a.id === intent.id) ?? null);
+  }, [details.status, me]);
   // What is being edited is drawn by its editor, not as part of the plan.
   const shownAreas = edit?.kind === 'area' ? areas.filter((a) => a.id !== edit.area?.id) : areas;
   // A saved stand or area is brought into the open map when its editor opens.
@@ -1177,37 +1191,55 @@ function CreateClub(props: { api: ClubApi; onCreated: () => void }) {
   };
 
   return (
-    <form className="form-plate" onSubmit={submit} noValidate>
-      <Field label="Club name" error={invalid['club.name']}>
-        <Input required maxLength={80} value={name} onChange={(e) => setName(e.target.value)} />
-      </Field>
-      <Field label="Your name" hint={DISPLAY_NAME_PURPOSE} error={invalid['admin.displayName']}>
-        <Input
-          required
-          maxLength={DISPLAY_NAME_MAX}
-          value={displayName}
-          onChange={(e) => setDisplayName(e.target.value)}
-        />
-      </Field>
-      <Field label="Your initials" hint={INITIALS_HINT} error={invalid['admin.initials']}>
-        <Input
-          required
-          maxLength={INITIALS_MAX}
-          value={initials}
-          onChange={(e) => setInitials(e.target.value)}
-        />
-      </Field>
-      <div className="form-plate__actions">
-        <LegacyButton variant="primary" type="submit" loading={busy}>
-          {busy ? 'Creating club…' : 'Create club'}
-        </LegacyButton>
+    <form className={formColumn} onSubmit={submit} noValidate>
+      <LabelledField label="Club name" error={invalid['club.name']}>
+        {(a11y) => (
+          <Input
+            {...a11y}
+            required
+            maxLength={80}
+            value={name}
+            onChange={(e) => setName(e.target.value)}
+          />
+        )}
+      </LabelledField>
+      <LabelledField
+        label="Your name"
+        hint={DISPLAY_NAME_PURPOSE}
+        error={invalid['admin.displayName']}
+      >
+        {(a11y) => (
+          <Input
+            {...a11y}
+            required
+            maxLength={DISPLAY_NAME_MAX}
+            value={displayName}
+            onChange={(e) => setDisplayName(e.target.value)}
+          />
+        )}
+      </LabelledField>
+      <LabelledField label="Your initials" hint={INITIALS_HINT} error={invalid['admin.initials']}>
+        {(a11y) => (
+          <Input
+            {...a11y}
+            required
+            maxLength={INITIALS_MAX}
+            value={initials}
+            onChange={(e) => setInitials(e.target.value)}
+          />
+        )}
+      </LabelledField>
+      <div className={formActions}>
+        <BusyButton type="submit" busy={busy} busyLabel="Creating club…">
+          Create club
+        </BusyButton>
       </div>
       {error ? (
-        <p className="form-error" role="alert">
+        <p className={formError} role="alert">
           {error}
         </p>
       ) : null}
-      <p className="form-note">Next, start the free trial on the Billing page.</p>
+      <p className={formNote}>Next, start the free trial on the Billing page.</p>
     </form>
   );
 }

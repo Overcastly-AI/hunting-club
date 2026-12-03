@@ -1,4 +1,5 @@
 import {
+  assignedStandsLabel,
   HARVEST_SEXES,
   MEMBER_ROLES,
   MEMBER_ROLE_LABELS,
@@ -33,4 +34,10 @@ it('names each stand type the way a hunter says it', () => {
     ladder: 'Ladder stand',
     ground_blind: 'Ground blind',
   });
+});
+
+it('counts an area\'s stands as assigned ones, never "0 stands" (UAT 12-03)', () => {
+  expect(assignedStandsLabel(0)).toBe('No assigned stands');
+  expect(assignedStandsLabel(1)).toBe('1 assigned stand');
+  expect(assignedStandsLabel(3)).toBe('3 assigned stands');
 });

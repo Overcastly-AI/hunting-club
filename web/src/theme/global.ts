@@ -1,28 +1,11 @@
-// The admin's whole stylesheet as a pure function of the font URL: the Vite plugin
-// (../../global-stylesheet.ts) writes it to a hashed file at build time, so the page needs
-// no inline styles under its Content-Security-Policy; tests and `vite dev` use globalCss().
-// Colours are the theme's (`--theme-*`), so dark and daylight both work. It sits in the
-// `legacy` cascade layer, between Tailwind's preflight and its utilities (src/ui.css), until the
-// pages move to @huntclub/ui.
-import { baseCss, legacyLayerCss, textClasses, textScale, textStyleCss } from '@huntclub/design';
-import { uiCss } from '../components/ui/styles';
-import { color, FOCUS_OUTLINE, gap } from '../components/ui/styles/shared';
-import { pagesCss } from '../pages/styles';
+// The admin's base stylesheet as a pure function of the font URL: the Vite plugin
+// (../../global-stylesheet.ts) writes it to a hashed file at build time, so the page needs no
+// inline styles under its Content-Security-Policy; tests and `vite dev` use globalCss(). It is
+// the Archivo face and the token variables (the map's `--map-chrome-*` sizes among them) under
+// the UI kit's Tailwind stylesheet (src/ui.css), in the `base` cascade layer.
+import { baseCss, layerCss } from '@huntclub/design';
 
-/** The whole stylesheet: font face, tokens, base elements, components and pages (the shell, My club and its map are Tailwind, src/ui.css). */
+/** The font face, the token and theme variables, and the page's base. */
 export function globalCssFor(fontUrl: string): string {
-  return legacyLayerCss(`
-${baseCss(fontUrl)}
-body { ${textStyleCss(textScale.body)}; }
-${textClasses()}
-h1, h2, h3, p { margin: 0; }
-a { color: ${color('accentText')}; text-underline-offset: 3px; }
-:focus-visible { ${FOCUS_OUTLINE} }
-/* Before the shell: "not available yet" and the first load. */
-.layout { max-width: calc(960px + 2 * ${gap(4)}); margin: 0 auto; padding: ${gap(6)} ${gap(4)}; }
-.visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden;
-  clip-path: inset(50%); white-space: nowrap; }
-${uiCss()}
-${pagesCss()}
-`);
+  return layerCss('base', baseCss(fontUrl));
 }

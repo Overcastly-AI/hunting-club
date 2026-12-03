@@ -3,7 +3,11 @@ import { Suspense, useEffect, useState } from 'react';
 import { bundleBuildId, newerBuildIsLive } from './buildVersion';
 import type { WebClubServices } from './cloud';
 import { Loading } from './components/Loading';
-import { Banner, ToastProvider } from './components/ui';
+import { Alert, AlertDescription } from '@huntclub/ui/components/alert';
+import { cn } from '@huntclub/ui/lib/utils';
+import { TriangleAlert } from 'lucide-react';
+import { ToastProvider } from './components/Toasts';
+import { PAGE_COLUMN } from './shell/layout';
 import { SignIn } from './pages/SignIn';
 import { NOT_FOUND_TITLE, NotFound } from './pages/NotFound';
 import { Shell } from './shell/Shell';
@@ -80,15 +84,18 @@ export function App(props: WebClubServices) {
 
   if (notReady) {
     return (
-      <main className="layout">
-        <Banner tone="warning">{NOT_READY}</Banner>
+      <main className={cn(PAGE_COLUMN, 'pt-6')}>
+        <Alert variant="warning">
+          <TriangleAlert aria-hidden />
+          <AlertDescription>{NOT_READY}</AlertDescription>
+        </Alert>
       </main>
     );
   }
 
   if (auth.kind === 'restoring') {
     return (
-      <main className="layout">
+      <main className={PAGE_COLUMN}>
         <Loading />
       </main>
     );

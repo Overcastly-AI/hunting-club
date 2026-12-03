@@ -230,5 +230,7 @@ The freshness ring with its label: "Creek Stand / Dale B., 2 min ago". It is the
 - The map's geometry and budgets (`mapChrome`, `coveredFraction`, `placeMapLabels`, `sheetLayout`,
   `openMapInsets`, `standGroups`) are in `packages/design/src/mapChrome.ts`, shared by the app and
   the web.
-- Pages not yet moved to the kit (Phase 2 and 3) still use the old stylesheet (`web/src/components/ui`
-  and `--theme-*` variables), in the `legacy` cascade layer under Tailwind's utilities.
+- Every admin page is on the kit (Phase 3, 2026-12-03): the old stylesheet is gone from the web,
+  whose `theme/global.ts` is only the font face and token variables in the `base` layer. Lists are
+  the kit's DataTable (TanStack Table), stacked rows on a phone. The public site (`site/`) still
+  uses the `legacy` cascade layer until Phase 4.

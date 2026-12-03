@@ -14,7 +14,11 @@ import {
 import { useState, type FormEvent } from 'react';
 import type { ClubApi } from '../api/types';
 import { isOffline } from '../components/useAsync';
-import { Button, Field, Input } from '../components/ui';
+import { Button } from '@huntclub/ui/components/button';
+import { Input } from '@huntclub/ui/components/input';
+import { BusyButton } from '../components/BusyButton';
+import { formActions, formColumn, formError, formNote } from '../components/formText';
+import { LabelledField } from '../components/LabelledField';
 
 /** Every word the Your name prompt shows. */
 export const YOUR_NAME = {
@@ -104,46 +108,52 @@ export function YourNamePrompt(props: {
       <h2 id="your-name" className="m-0 text-title">
         {YOUR_NAME.title}
       </h2>
-      <form className="form-plate" onSubmit={submit} noValidate>
-        <p className="form-note">
+      <form className={formColumn} onSubmit={submit} noValidate>
+        <p className={formNote}>
           {YOUR_NAME.standIn(standIn)} {DISPLAY_NAME_PURPOSE}
         </p>
-        <Field
+        <LabelledField
           label={YOUR_NAME.nameLabel}
           error={nameError ? DISPLAY_NAME_PROBLEMS[nameError] : undefined}
         >
-          <Input
-            required
-            autoComplete="name"
-            maxLength={DISPLAY_NAME_MAX}
-            value={displayName}
-            onChange={(e) => {
-              setDisplayName(e.target.value);
-              if (!initialsEdited) setInitials(suggestInitials(e.target.value));
-            }}
-          />
-        </Field>
-        <Field
+          {(a11y) => (
+            <Input
+              {...a11y}
+              required
+              autoComplete="name"
+              maxLength={DISPLAY_NAME_MAX}
+              value={displayName}
+              onChange={(e) => {
+                setDisplayName(e.target.value);
+                if (!initialsEdited) setInitials(suggestInitials(e.target.value));
+              }}
+            />
+          )}
+        </LabelledField>
+        <LabelledField
           label={YOUR_NAME.initialsLabel}
           hint={INITIALS_HINT}
           error={initialsError ? INITIALS_PROBLEM : undefined}
         >
-          <Input
-            required
-            maxLength={INITIALS_MAX}
-            value={initials}
-            onChange={(e) => {
-              setInitialsEdited(true);
-              setInitials(e.target.value);
-            }}
-          />
-        </Field>
-        <div className="form-plate__actions">
-          <Button variant="primary" type="submit" loading={busy}>
-            {busy ? YOUR_NAME.saving : YOUR_NAME.save}
-          </Button>
+          {(a11y) => (
+            <Input
+              {...a11y}
+              required
+              maxLength={INITIALS_MAX}
+              value={initials}
+              onChange={(e) => {
+                setInitialsEdited(true);
+                setInitials(e.target.value);
+              }}
+            />
+          )}
+        </LabelledField>
+        <div className={formActions}>
+          <BusyButton type="submit" busy={busy} busyLabel={YOUR_NAME.saving}>
+            {YOUR_NAME.save}
+          </BusyButton>
           <Button
-            variant="tertiary"
+            variant="ghost"
             type="button"
             onClick={() => {
               rememberKept(props.me.userId);
@@ -154,7 +164,7 @@ export function YourNamePrompt(props: {
           </Button>
         </div>
         {error ? (
-          <p className="form-error" role="alert">
+          <p className={formError} role="alert">
             {error}
           </p>
         ) : null}

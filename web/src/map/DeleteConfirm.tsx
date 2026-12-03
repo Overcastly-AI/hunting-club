@@ -3,7 +3,8 @@
 // caller's (saveError), shown with its other words.
 import { DELETE_CONFIRM } from '@huntclub/shared';
 import { Button } from '@huntclub/ui/components/button';
-import { LoaderCircle, Trash2 } from 'lucide-react';
+import { Trash2 } from 'lucide-react';
+import { Spinner } from '@huntclub/ui/components/spinner';
 import { useState } from 'react';
 import { drawNote } from './classes';
 
@@ -53,11 +54,7 @@ export function DeleteConfirm(props: {
           disabled={busy}
           onClick={() => void remove()}
         >
-          {busy ? (
-            <LoaderCircle data-slot="spinner" aria-hidden className="animate-spin" />
-          ) : (
-            <Trash2 aria-hidden />
-          )}
+          {busy ? <Spinner /> : <Trash2 aria-hidden />}
           {label}
         </Button>
         <Button variant="outline" size="sm" onClick={() => setConfirming(false)} disabled={busy}>

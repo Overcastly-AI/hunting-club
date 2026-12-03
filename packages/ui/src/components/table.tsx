@@ -1,13 +1,24 @@
 import type { ComponentProps } from 'react';
 import { cn } from '../lib/utils';
+import { focusRing } from '../lib/styles';
 
 /**
  * Table (redesign spec 5): header 36 (13/500 muted), rows 44 on desktop and 48 on touch, 1 px
  * hairlines, cells 12 from the side (the first 16). The selected row is `--muted`, never orange.
+ * `scrollLabel` names its container as a region a keyboard can focus and scroll, for a table
+ * wider than the page.
  */
-export function Table({ className, ...props }: ComponentProps<'table'>) {
+export function Table({
+  className,
+  scrollLabel,
+  ...props
+}: ComponentProps<'table'> & { scrollLabel?: string }) {
   return (
-    <div data-slot="table-container" className="relative w-full overflow-x-auto">
+    <div
+      data-slot="table-container"
+      className={cn('relative w-full overflow-x-auto', scrollLabel && focusRing)}
+      {...(scrollLabel ? { role: 'region', 'aria-label': scrollLabel, tabIndex: 0 } : {})}
+    >
       <table
         data-slot="table"
         className={cn('w-full caption-bottom text-body', className)}

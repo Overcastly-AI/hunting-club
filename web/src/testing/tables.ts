@@ -1,5 +1,4 @@
-// Reads a DataTable the way a person reads it: the body rows' values, without the labels the
-// table repeats in each cell for phones.
+// Reads a DataTable the way a person reads it: the body rows' values, each cell's own content.
 import { within } from '@testing-library/react';
 
 /** Each body row's cell values. */

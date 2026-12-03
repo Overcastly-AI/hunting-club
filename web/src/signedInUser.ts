@@ -1,4 +1,4 @@
-import type { ClubSession, SignedInUser } from '@huntclub/shared';
+import type { ClubSession, Member, SignedInUser } from '@huntclub/shared';
 import type { ClubApi } from './api/types';
 import { createContext, useContext } from 'react';
 
@@ -6,6 +6,12 @@ import { createContext, useContext } from 'react';
 export const SignedInUserContext = createContext<SignedInUser | undefined>(undefined);
 
 export const useSignedInUser = () => useContext(SignedInUserContext);
+
+/** The signed-in user's own row among the club's `members`, once both are known. */
+export function useMyMembership(members: readonly Member[] | undefined): Member | undefined {
+  const user = useSignedInUser();
+  return user ? members?.find((m) => m.userId === user.userId) : undefined;
+}
 
 /**
  * Signs out and forgets everything kept for that account (its refresh token, its selected

@@ -199,6 +199,7 @@ const STAND_COLUMNS: DataTableColumn<Stand>[] = [
   {
     accessorKey: 'name',
     header: 'Name',
+    meta: { stack: 'title' },
     cell: ({ row }) => (
       <span className="flex items-center gap-3 font-medium">
         <span className="grid size-7 place-items-center rounded-md bg-secondary">
@@ -222,11 +223,13 @@ const STAND_COLUMNS: DataTableColumn<Stand>[] = [
     accessorKey: 'status',
     header: 'Status',
     enableSorting: false,
+    meta: { stack: 'end' },
     cell: ({ row }) => <StandStatusBadge status={row.original.status} />,
   },
   {
     id: 'actions',
     header: () => <span className="sr-only">Actions</span>,
+    meta: { stack: 'end', fit: true },
     cell: ({ row }) => <StandMenu name={row.original.name} />,
   },
 ];
@@ -464,6 +467,7 @@ function Tables() {
       <DataTable
         columns={STAND_COLUMNS}
         data={STANDS}
+        caption="Stands"
         getRowId={(s) => s.id}
         filterColumn="name"
         filterLabel="Filter stands"
@@ -511,9 +515,12 @@ function Form() {
           type="email"
           placeholder="you@example.com"
           autoComplete="email"
+          aria-describedby="kit-email-hint"
           {...measure('input')}
         />
-        <FieldDescription>We email you an 8-digit code, no password.</FieldDescription>
+        <FieldDescription id="kit-email-hint">
+          We email you an 8-digit code, no password.
+        </FieldDescription>
       </Field>
       <Field data-invalid="true">
         <FieldLabel htmlFor="kit-stand">Stand name</FieldLabel>

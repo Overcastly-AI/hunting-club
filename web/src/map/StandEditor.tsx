@@ -27,12 +27,12 @@ import { NativeSelect, NativeSelectOption } from '@huntclub/ui/components/native
 import { cn } from '@huntclub/ui/lib/utils';
 import { Crosshair } from 'lucide-react';
 import { useRef, useState, type KeyboardEvent, type PointerEvent } from 'react';
-import { useToast } from '../components/ui';
+import { useToast } from '../components/Toasts';
 import { MapLayer, mapPoint, mapTarget, StandMarker, TargetHit, type MapFrame } from './ClubMap';
 import { drawError, drawPanel } from './classes';
 import { DeleteConfirm } from './DeleteConfirm';
 import { InSlot, useEditSlots } from './editSlots';
-import { LabelledField } from './LabelledField';
+import { LabelledField } from '../components/LabelledField';
 import { EditPill } from './MapPill';
 import { Cross, DrawBar, drawCount, DrawTool, KEY_MOVE_PX, savedToast } from './PropertyLineEditor';
 import { MAP_SLOTS } from './slots';

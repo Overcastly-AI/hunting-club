@@ -4,13 +4,12 @@ import { APP_NAME } from '@huntclub/shared/app';
 import { cn } from '@huntclub/ui/lib/utils';
 import type { ReactNode } from 'react';
 import { LogoMark } from '../components/LogoMark';
-import { SHELL } from '../components/ui/sizes';
 
 /** The logo mark (24) and the app's name (15/600), 10 apart (redesign spec 6.3). */
 export function Brand(props: { className?: string }) {
   return (
     <div data-slot="brand" className={cn('flex items-center gap-2.5', props.className)}>
-      <LogoMark size={SHELL.logo} className="shrink-0" />
+      <LogoMark className="shrink-0" />
       <span className="text-brand">{APP_NAME}</span>
     </div>
   );

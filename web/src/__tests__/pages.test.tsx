@@ -29,7 +29,6 @@ import * as download from '../download';
 import * as navigate from '../navigate';
 import { Loading, LOADING_LABEL } from '../components/Loading';
 import { Root } from '../Root';
-import { globalCss } from '../theme/css';
 import { pageTitle } from '../title';
 import type { WebClubServices } from '../cloud';
 import {
@@ -46,7 +45,8 @@ import { tableRows } from '../testing/tables';
 import { SAMPLE_CAPTION } from '../pages/SignIn';
 import { SUBSCRIPTION_STRIP } from '../pages/Billing';
 import { SEASON_AT_A_GLANCE } from '../pages/Harvests';
-import { DRAW_LINE_FIRST, PLAN_NEEDED } from '../pages/MapPacks';
+import { DRAW_LINE_FIRST, PLAN_NEEDED, START_BUILD } from '../pages/MapPacks';
+import { buildButton, openBuildDialog, packCards, packList, startBuild } from '../testing/mapPacks';
 import {
   COPY_INVITE,
   CREATE_INVITE,
@@ -56,21 +56,31 @@ import {
 } from '../pages/Roster';
 import { ADMIN_NAV_LABEL } from '../shell/Shell';
 import { slot } from '../map/slots';
+import { DATA_TABLE_STACK_MEDIA } from '@huntclub/ui/components/data-table';
+import { axeViolations } from '@huntclub/ui/testing/axe';
+import { tabStops } from '@huntclub/ui/testing/kit';
+import { matchMediaOnly } from '@huntclub/ui/testing/media';
+
+/** An Empty block (a page's empty state). */
+const EMPTY = '[data-slot="empty"]';
 
 /**
- * The Stands page's list of stands, once it shows. A stand's name is also drawn on the map
- * beside it, so a test reads names from the list.
+ * The Stands page's table of stands, once it shows. A stand's name is also drawn on the map
+ * beside it, so a test reads names from the table.
  */
-const standsList = () => screen.findByRole('list', { name: 'Stands' });
+const standsList = () => screen.findByRole('table', { name: 'Stands' });
 
-/** The roster's invite section (which makes nothing until asked). */
-const inviteSection = () => screen.findByRole('region', { name: INVITE_TITLE });
+/** Opens the roster's invite Dialog from the header (which makes nothing until asked). */
+async function openInvite() {
+  fireEvent.click(await screen.findByRole('button', { name: INVITE_TITLE }));
+  return screen.findByRole('dialog', { name: INVITE_TITLE });
+}
 
-/** Asks the roster's invite section for the link; resolves to the section. */
+/** Asks the invite Dialog for the link; resolves to the Dialog. */
 async function createInviteLink() {
-  const section = await inviteSection();
-  fireEvent.click(within(section).getByRole('button', { name: CREATE_INVITE }));
-  return section;
+  const dialog = await openInvite();
+  fireEvent.click(within(dialog).getByRole('button', { name: CREATE_INVITE }));
+  return dialog;
 }
 
 /** Every call that changes club data on the server: none may run just from opening a page. */
@@ -327,6 +337,8 @@ describe('club pages', () => {
       [`Members ${data.members.length}`, '#/roster'],
       ['Subscription Active', '#/billing'],
     ]);
+    // Each summary row is one link: nothing else in it takes a tab stop.
+    expect(tabStops(summary)).toEqual(within(summary).getAllByRole('link'));
     expect(screen.queryByText(/Acreage/)).toBeNull();
   });
 
@@ -353,7 +365,7 @@ describe('club pages', () => {
     go('#/nope');
     const heading = await screen.findByRole('heading', { name: 'Page not found' });
     // A crossed-out map pin, then links to My club and Roster.
-    expect(heading.closest('section')!.querySelector('.not-found__icon svg')).toBeTruthy();
+    expect(heading.closest('section')!.querySelector('[data-slot="empty-media"] svg')).toBeTruthy();
     const main = screen.getByRole('main');
     expect(within(main).getByRole('link', { name: 'My club' }).getAttribute('href')).toBe(
       `${ADMIN_PATH}#/club`,
@@ -394,7 +406,7 @@ describe('club pages', () => {
     ruth.initials = 'RUK';
     await renderSignedIn(data, '#/roster');
     const avatar = (name: string) =>
-      screen.getByText(name).closest('tr')?.querySelector('.ui-avatar')?.textContent;
+      screen.getByText(name).closest('tr')?.querySelector('[data-slot="avatar"]')?.textContent;
     expect(await screen.findByText('Ruth Keller')).toBeTruthy();
     expect(avatar('Ruth Keller')).toBe('RUK');
   });
@@ -407,20 +419,28 @@ describe('club pages', () => {
     renderApp(undefined, servicesFor(client));
     await signIn();
     go('#/roster');
-    // "Invite members" takes the admin to the invite section, and makes nothing.
-    fireEvent.click(await screen.findByRole('button', { name: 'Invite members' }));
-    const section = await inviteSection();
-    expect(document.activeElement).toBe(within(section).getByRole('heading', { level: 2 }));
+    // "Invite members" opens the invite Dialog, focus inside it, and makes nothing.
+    const section = await openInvite();
+    expect(section.contains(document.activeElement)).toBe(true);
     await act(async () => new Promise((done) => setTimeout(done, 50)));
     for (const write of writes) expect(write).not.toHaveBeenCalled();
     expect(within(section).queryByRole('img', { name: 'Club invite QR code' })).toBeNull();
     expect(screen.queryByTestId('invite-link')).toBeNull();
-    // Asking makes exactly one, and the page shows its QR code and the copy action.
-    await createInviteLink();
+    // Asking makes exactly one, and the Dialog shows its QR code and the copy action.
+    fireEvent.click(within(section).getByRole('button', { name: CREATE_INVITE }));
     await screen.findByTestId('invite-link');
     expect(within(section).getByRole('img', { name: 'Club invite QR code' })).toBeTruthy();
     expect(within(section).getByRole('button', { name: COPY_INVITE })).toBeTruthy();
     expect(client.createInvite).toHaveBeenCalledTimes(1);
+  });
+
+  it('passes axe with the invite Dialog open, its link and QR code showing', async () => {
+    renderApp();
+    await signIn();
+    go('#/roster');
+    const dialog = await createInviteLink();
+    await screen.findByTestId('invite-link');
+    expect(await axeViolations(dialog)).toEqual([]);
   });
 
   it('lists stands with plain-language types, and areas', async () => {
@@ -431,11 +451,12 @@ describe('club pages', () => {
     expect(stands.getByText('Big Oak Ladder')).toBeTruthy();
     expect(stands.getByText(/Tree stand/)).toBeTruthy();
     expect(screen.getAllByText('North 40').length).toBeGreaterThan(0);
-    // The web edits them now: the page says where, not "in the app" alone.
+    // The header counts them, and says every member's map has them (redesign spec 6.6).
     const heading = screen.getByRole('heading', { level: 1, name: 'Stands and areas' });
     const description = heading.closest('[data-slot="page-header"]')!.textContent!;
-    expect(description).toContain('Add and edit them on the My club map or in the app.');
-    expect(description).not.toMatch(/Place and draw them in the app/);
+    expect(description).toMatch(
+      /3 stands and 2 areas( on [\d,]+ acres)?\. Every member's map has them\./,
+    );
   });
 
   it('draws the stands and areas on the same basemap as My club: live aerial tiles', async () => {
@@ -461,33 +482,31 @@ describe('club pages', () => {
       // The 2026–27 season: 1 September 2026 to 31 January 2027.
       fireEvent.change(await screen.findByLabelText('Season'), { target: { value: '2026' } });
     }
-    const rows = (title: string) => tableRows(screen.getByRole('region', { name: title }));
-    /** Waits for the season's Harvests cell to read `count` (a bare number shows elsewhere too). */
+    /** Waits for the season's Total Card to read `count` (a bare number shows elsewhere too). */
     const expectHarvestCount = (count: number) =>
       vi.waitFor(async () =>
-        expect(await statCells(SEASON_AT_A_GLANCE)).toContain(`Harvests${count}`),
+        expect((await statCells(SEASON_AT_A_GLANCE))[0]).toMatch(new RegExp(`^Total${count}\\D`)),
       );
 
     it('summarizes the shared harvests of the season the admin picks', async () => {
       await openHarvests();
       // 7 sample harvests: one private and one from March are left out.
       await expectHarvestCount(5);
-      expect(rows('By species')).toEqual([
-        ['Deer', '4'],
-        ['Turkey', '1'],
-      ]);
-      expect(rows('By sex')).toEqual([
-        ['Male', '3'],
-        ['Female', '2'],
-        ['Not sure', '0'],
-      ]);
-      expect(rows('By member')).toEqual([
-        ['Ruth Keller', '2'],
-        ['Dale Morgan', '1'],
-        ['Former member', '1'],
-        ['Sam Ortiz', '1'],
-      ]);
-      expect(rows('By week')).toContainEqual(['November 15, 2026', '2']);
+      // The summary Cards: the total by sex and members, by species, by stand.
+      const [total, species, stands] = await statCells(SEASON_AT_A_GLANCE);
+      expect(total).toBe('Total5Male 3 · Female 2 · 4 members');
+      expect(species).toBe('By species2Deer 4 · Turkey 1');
+      expect(stands).toMatch(/^By stand\d/);
+      // Every harvest of the season, newest first, with who took it and where.
+      const harvests = tableRows(screen.getByRole('table', { name: 'Harvests in the season' }));
+      expect(harvests).toHaveLength(5);
+      expect(harvests.map((r) => r[0])).toContain('November 15, 2026');
+      expect(new Set(harvests.map((r) => r[2]))).toEqual(
+        new Set(['Ruth Keller', 'Dale Morgan', 'Former member', 'Sam Ortiz']),
+      );
+      expect(harvests).toContainEqual(
+        expect.arrayContaining(['November 15, 2026', 'Deer', 'Dale Morgan', 'Big Oak Ladder']),
+      );
     });
 
     it('exports the season as CSV, safe for spreadsheets', async () => {
@@ -526,27 +545,35 @@ describe('club pages', () => {
       await signIn();
       go('#/maps');
     }
-    const packRows = async () => tableRows(await screen.findByRole('table'));
-    const buildButton = () =>
-      screen.getByRole('button', { name: 'Build map pack' }) as HTMLButtonElement;
-
     it('lists packs with their status, size and reason', async () => {
       await openMaps();
-      expect(await packRows()).toEqual([
-        ['Aerial', 'Failed USGS did not answer', '—', 'November 12, 2026'],
-        ['Topo', 'Ready', '12 MB', 'November 20, 2026'],
+      expect(await packCards()).toEqual([
+        ['Aerial', 'Failed', 'failed November 12, 2026', 'USGS did not answer'],
+        ['Topo', 'Ready', '12 MB · built November 20, 2026'],
       ]);
+    });
+
+    it('passes axe with the build Dialog open', async () => {
+      await openMaps();
+      const dialog = await openBuildDialog();
+      expect(within(dialog).getByRole('list', { name: 'Estimate' })).toBeTruthy();
+      expect(await axeViolations(dialog)).toEqual([]);
     });
 
     it('shows the estimate, starts a build, and then shows it building', async () => {
       await openMaps();
-      fireEvent.click(await screen.findByRole('radio', { name: 'Aerial' }));
-      expect(screen.getByRole('list', { name: 'Estimate' }).textContent).toMatch(
+      const dialog = await openBuildDialog();
+      fireEvent.click(within(dialog).getByRole('radio', { name: 'Aerial' }));
+      expect(within(dialog).getByRole('list', { name: 'Estimate' }).textContent).toMatch(
         /Map tilesAbout [\d,]+DownloadAbout [\d.]+ [KM]B/,
       );
-      fireEvent.click(buildButton());
+      fireEvent.click(within(dialog).getByRole('button', { name: START_BUILD }));
       await screen.findByText(/A map pack is being built/);
-      expect((await packRows())[0]).toEqual(['Aerial', 'Being built', '—', 'November 13, 2026']);
+      expect((await packCards())[0]).toEqual([
+        'Aerial',
+        'Being built',
+        'started November 13, 2026',
+      ]);
       expect(buildButton().disabled).toBe(true); // one build at a time
     });
 
@@ -559,7 +586,7 @@ describe('club pages', () => {
         session: new ClubSession(fakeCognitoAuth(), memoryTokenStore()),
         api: adminApi(client),
       });
-      fireEvent.click(await screen.findByRole('button', { name: 'Build map pack' }));
+      await startBuild();
       expect((await screen.findByRole('alert')).textContent).toMatch(
         /already being built.*up to 15 minutes/,
       );
@@ -585,7 +612,7 @@ describe('club pages', () => {
 
     it('shows the paid state up front, with the way to Billing, for a club with no plan', async () => {
       await openMaps({ ...sampleData(), subscription: null });
-      const plate = (await screen.findByText(PLAN_NEEDED.title)).closest('.ui-empty')!;
+      const plate = (await screen.findByText(PLAN_NEEDED.title)).closest(EMPTY)!;
       expect(plate.textContent).toMatch(/Start the 14-day free trial in Billing/);
       expect(
         within(plate as HTMLElement)
@@ -593,16 +620,16 @@ describe('club pages', () => {
           .getAttribute('href'),
       ).toBe('#/billing');
       expect(screen.queryByRole('button', { name: 'Build map pack' })).toBeNull();
-      expect(screen.queryByText(/Build one above/)).toBeNull();
+      expect(screen.queryByText(/Build map pack above/)).toBeNull();
     });
 
     it('asks a lapsed club to renew, and keeps the packs it built', async () => {
       const data = sampleData();
       await openMaps({ ...data, subscription: { ...data.subscription!, status: 'canceled' } });
-      expect(
-        (await screen.findByText(PLAN_NEEDED.title)).closest('.ui-empty')!.textContent,
-      ).toMatch(/Renew the club plan in Billing/);
-      expect((await packRows()).length).toBe(2);
+      expect((await screen.findByText(PLAN_NEEDED.title)).closest(EMPTY)!.textContent).toMatch(
+        /Renew the club plan in Billing/,
+      );
+      expect((await packCards()).length).toBe(2);
     });
 
     it('turns a 403 club_inactive from the build into the same paid state, keeping the club', async () => {
@@ -619,15 +646,15 @@ describe('club pages', () => {
         session: new ClubSession(fakeCognitoAuth(), memoryTokenStore()),
         api: adminApi(client),
       });
-      fireEvent.click(await screen.findByRole('button', { name: 'Build map pack' }));
-      const plate = (await screen.findByText(PLAN_NEEDED.title)).closest('.ui-empty')!;
+      await startBuild();
+      const plate = (await screen.findByText(PLAN_NEEDED.title)).closest(EMPTY)!;
       expect(plate.textContent).toMatch(/Renew the club plan in Billing/);
       expect(screen.queryByText(/Could not start the map pack/)).toBeNull();
       expect(screen.queryByText(/access to this club/)).toBeNull();
       // Not an access refusal: the club stays chosen (no fresh lookup of the account's clubs).
       const lookups = listMyClubs.mock.calls.length;
       go('#/maps');
-      await screen.findByRole('table');
+      await packList();
       expect(listMyClubs.mock.calls.length).toBe(lookups);
     });
 
@@ -635,7 +662,7 @@ describe('club pages', () => {
       const data = sampleData();
       const { boundary: _none, ...club } = data.club!;
       await openMaps({ ...data, club });
-      const ask = (await screen.findByText('Draw the property line first')).closest('.ui-empty')!;
+      const ask = (await screen.findByText('Draw the property line first')).closest(EMPTY)!;
       // It points to the draw tool on My club's map.
       expect(within(ask as HTMLElement).getByText(DRAW_LINE_FIRST)).toBeTruthy();
       expect(
@@ -653,12 +680,12 @@ describe('club pages', () => {
       expect(
         await screen.findByText(/Draw the property line on the My club map first/),
       ).toBeTruthy();
-      expect(screen.queryByText(/Build one above/)).toBeNull();
+      expect(screen.queryByText(/Build map pack above/)).toBeNull();
     });
 
     it('tells an empty list to build one above when the build control is there', async () => {
       await openMaps({ ...sampleData(), mapPacks: [] });
-      expect(await screen.findByText(/Build one above/)).toBeTruthy();
+      expect(await screen.findByText(/Use Build map pack above/)).toBeTruthy();
       expect(screen.queryByText(/Draw the property line on the My club map first/)).toBeNull();
     });
   });
@@ -721,7 +748,7 @@ describe('club pages', () => {
     };
     const first = await open();
     const yearly = screen.getByRole('radio', { name: /Yearly: \$100\/year · 2 months free/ });
-    expect((yearly as HTMLInputElement).checked).toBe(true);
+    expect(yearly.getAttribute('aria-checked')).toBe('true');
     expect(screen.getByRole('radio', { name: /Monthly: \$10\/month/ })).toBeTruthy();
     expect(
       screen.getByText(
@@ -888,12 +915,12 @@ describe('errors, empty states and navigation', () => {
     renderApp(undefined, servicesFor(client));
     await signIn();
     go('#/maps');
-    expect(await screen.findByRole('table')).toBeTruthy();
+    expect(await packList()).toBeTruthy();
     vi.spyOn(client, 'listMapPacks').mockRejectedValue(offline());
     // The list checks again when the tab comes back.
     act(() => window.dispatchEvent(new Event('focus')));
     expect((await screen.findByRole('status')).textContent).toMatch(/No connection/);
-    expect(screen.getByRole('table')).toBeTruthy();
+    expect(await packList()).toBeTruthy();
   });
 
   it('says so when nobody but the admin has joined, and there are no stands or areas', async () => {
@@ -906,15 +933,13 @@ describe('errors, empty states and navigation', () => {
       await screen.findByRole('heading', { level: 2, name: NO_OTHER_MEMBERS.title }),
     ).toBeTruthy();
     expect(screen.getByText(NO_OTHER_MEMBERS.line)).toBeTruthy();
-    // One invite action: the empty state points to "Create invite link" in words, with no
-    // button of its own, and the header's "Invite members" is hidden.
-    const section = await inviteSection();
-    expect(screen.queryByRole('button', { name: INVITE_TITLE })).toBeNull();
-    expect(screen.queryByRole('button', { name: 'Invite members' })).toBeNull();
+    // One invite action: the empty state points to the header's "Invite members" in words, with
+    // no button of its own, and nothing is made until the Dialog is asked.
     const invites = screen
       .getAllByRole('button')
       .filter((b) => /invite/i.test(b.textContent ?? ''));
-    expect(invites).toEqual([within(section).getByRole('button', { name: CREATE_INVITE })]);
+    expect(invites).toEqual([screen.getByRole('button', { name: INVITE_TITLE })]);
+    expect(screen.queryByRole('button', { name: CREATE_INVITE })).toBeNull();
     go('#/stands');
     expect(await screen.findByRole('heading', { level: 2, name: 'Stands 0' })).toBeTruthy();
     expect(screen.getByText('No stands yet')).toBeTruthy();
@@ -929,8 +954,11 @@ describe('errors, empty states and navigation', () => {
     go('#/roster');
     expect(await screen.findByText('Ruth Keller')).toBeTruthy();
     expect(screen.queryByText(/No other members yet/)).toBeNull();
-    // It only leads to the invite section: "Create invite link" stays the one primary action.
-    expect(screen.getByRole('button', { name: 'Invite members' }).className).not.toMatch(/primary/);
+    // "Invite members" is the page's one primary action (redesign spec 6.6).
+    const primary = screen
+      .getAllByRole('button')
+      .filter((b) => b.getAttribute('data-variant') === 'default');
+    expect(primary).toEqual([screen.getByRole('button', { name: INVITE_TITLE })]);
   });
 
   it('heads the stands and areas lists with their counts', async () => {
@@ -949,33 +977,33 @@ describe('errors, empty states and navigation', () => {
     expect(screen.getByRole('link', { name: 'Go to My club' }).getAttribute('href')).toBe('#/club');
   });
 
-  it('puts each table in a labelled scroll region that becomes labelled rows at 390 px', async () => {
+  it('puts each table in a labelled scroll region, and stacks its rows on a phone', async () => {
     renderApp();
     await signIn();
     for (const [hash, name] of [
       ['#/roster', 'Club members'],
-      ['#/maps', 'Club map packs, newest first'],
+      ['#/stands', 'Stands'],
     ] as const) {
       go(hash);
       const region = await screen.findByRole('region', { name });
       expect(region.getAttribute('tabindex')).toBe('0');
-      const table = within(region).getByRole('table', { name });
-      // Under 640 px each row is a card: every cell after the first carries its column's word.
-      const headers = within(table)
-        .getAllByRole('columnheader')
-        .map((th) => th.textContent);
-      const cells = [...table.querySelectorAll('tbody tr:first-child td')].slice(1);
-      expect(cells.map((td) => td.querySelector('.ui-table__label')?.textContent)).toEqual(
-        headers.slice(1),
-      );
+      expect(within(region).getByRole('table', { name })).toBeTruthy();
     }
-    // At 390 px (the phone query) the head is hidden and rows stack; nothing scrolls sideways.
-    const phone = globalCss().split('@media (max-width: 639px)').slice(1).join('');
-    expect(phone).toMatch(/\.ui-table thead \{ position: absolute; width: 1px/);
-    expect(phone).toMatch(
-      /\.ui-table, \.ui-table tbody, \.ui-table tr, \.ui-table td \{ display: block; \}/,
-    );
-    expect(phone).toMatch(/\.ui-table-wrap \{ overflow-x: visible; \}/);
+  });
+
+  it('stacks the roster on a phone: 48 or taller rows, the name over a muted line', async () => {
+    matchMediaOnly(DATA_TABLE_STACK_MEDIA);
+    try {
+      await renderSignedIn(sampleData(), '#/roster');
+      const list = await screen.findByRole('list', { name: 'Club members' });
+      expect(screen.queryByRole('table')).toBeNull();
+      const rows = within(list).getAllByRole('listitem');
+      expect(rows.length).toBe(sampleData().members.length);
+      for (const row of rows) expect(row.className).toContain('min-h-hit');
+      expect(within(list).getByText('Ruth Keller')).toBeTruthy();
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 
   it('focuses the new page heading on a route change and marks the current tab', async () => {
@@ -1013,9 +1041,8 @@ describe('errors, empty states and navigation', () => {
     await signIn();
     go('#/billing');
     const yearly = await screen.findByRole('radio', { name: /Yearly/ });
-    expect(yearly.closest('label')?.classList.contains('ui-radio--card')).toBe(true);
-    expect(yearly.closest('.ui-radio-list')?.querySelectorAll('input[type="radio"]')).toHaveLength(
-      2,
-    );
+    const group = yearly.closest('[role="radiogroup"]') as HTMLElement;
+    expect(group.getAttribute('aria-labelledby')).toBeTruthy();
+    expect(within(group).getAllByRole('radio')).toHaveLength(2);
   });
 });

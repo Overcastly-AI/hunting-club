@@ -1,9 +1,9 @@
 // The dev-only kit of the new UI primitives (packages/ui, shadcn) at /app/#/_kit/ui: every
 // primitive in its variants and sizes, with the theme switch on top. The Chromium check
 // (scripts/ui-check.ts) opens each runtime primitive here under the real CSP and measures the
-// controls. Like the component kit, production builds never include it.
+// controls. Production builds never include it.
 import { UiKitSections } from '@huntclub/ui/kit/gallery';
-import { ThemeToggle } from '../components/ui';
+import { ThemeChoice } from '../shell/Account';
 
 export function UiKit() {
   return (
@@ -16,7 +16,7 @@ export function UiKit() {
               The shadcn primitives in packages/ui, sized to the redesign spec. Development only.
             </p>
           </div>
-          <ThemeToggle />
+          <ThemeChoice />
         </header>
         <main>
           <UiKitSections />

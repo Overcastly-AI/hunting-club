@@ -135,6 +135,11 @@ function outerRings(polygon: { type: string; coordinates: unknown }): Ring[] {
 
 type Shape = { type: string; coordinates: unknown };
 
+/** The acres inside a property line or an area (every outer ring of a Polygon or MultiPolygon). */
+export function shapeAcres(polygon: Shape): number {
+  return outerRings(polygon).reduce((sum, r) => sum + ringAcres(r), 0);
+}
+
 /** Why a drawn shape is refused (corners, crossing sides), or null when it is a good one. */
 export function shapeProblem(polygon: Shape): ShapeProblem | null {
   const rings = outerRings(polygon);
@@ -149,9 +154,7 @@ export function shapeProblem(polygon: Shape): ShapeProblem | null {
 export function propertyLineProblem(polygon: Shape): PropertyLineProblem | null {
   const shape = shapeProblem(polygon);
   if (shape) return shape;
-  const rings = outerRings(polygon);
-  if (rings.reduce((sum, r) => sum + ringAcres(r), 0) < PROPERTY_LINE_LIMITS.minAcres)
-    return 'tooSmall';
+  if (shapeAcres(polygon) < PROPERTY_LINE_LIMITS.minAcres) return 'tooSmall';
   // Every basemap's map pack must be buildable: the same size rule the map-pack request uses.
   if (BASEMAP_IDS.some((basemap) => estimateClubPack(polygon, { basemap }).overLimit))
     return 'tooBig';

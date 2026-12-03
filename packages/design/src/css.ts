@@ -27,6 +27,9 @@ export const rem = (px: number) => `${px / ROOT_FONT_PX}rem`;
 /** `surfaceRaised` → `surface-raised`, `surface0` → `surface-0`, `title1` → `title-1`. */
 export const kebab = (name: string) => name.replace(/[A-Z]|\d+/g, (c) => `-${c.toLowerCase()}`);
 
+/** Desktop width and wider (the admin's two-pane layouts). */
+export const DESKTOP_MEDIA = `(min-width: ${breakpoints.desktop}px)`;
+
 /** Below this width the compact type sizes apply (phones). */
 export const COMPACT_MEDIA = `(max-width: ${breakpoints.tablet - 1}px)`;
 

@@ -13,11 +13,10 @@ import { act, fireEvent, render, screen, waitFor, within } from '@testing-librar
 import { adminApi } from '../api/admin';
 import { App } from '../App';
 import { Loading, type LoadingLayout } from '../components/Loading';
-import { SKELETON_DELAY_MS } from '../components/ui';
+import { SKELETON_DELAY_MS } from '../components/Loading';
 import { SAMPLE_PACK } from '../map/samplePack';
 import { CUSTOM_RANGE } from '../pages/Harvests';
 import { SAMPLE_PROPERTY } from '@huntclub/shared/sample';
-import { globalCss } from '../theme/css';
 import { openAt, renderSignedIn } from '../testing/app';
 import {
   fakeClubClient,
@@ -112,14 +111,17 @@ describe('sign-in page (redesign spec 6.3)', () => {
   });
 });
 
+/** A Skeleton placeholder shape. */
+const SKELETON = '[data-slot="skeleton"]';
+
 describe('loading', () => {
   afterEach(() => vi.useRealTimers());
 
   it.each<[LoadingLayout, string]>([
-    ['table', '.ui-table-wrap .ui-table tbody tr'],
-    ['stats', '.ui-stat-grid .ui-skeleton--tile'],
-    ['map', '.ui-skeleton--map'],
-    ['page', '.ui-skeleton--title'],
+    ['table', '[data-shape="table"] [data-slot="skeleton"]'],
+    ['stats', '[data-shape="tile"]'],
+    ['map', '[data-shape="map"]'],
+    ['page', '[data-shape="title"]'],
   ])(
     'shows nothing for 200 ms, then the %s skeleton, with a polite status throughout',
     (layout, shape) => {
@@ -127,23 +129,26 @@ describe('loading', () => {
       const { container } = render(<Loading layout={layout} />);
       const status = within(container).getByRole('status');
       expect(status.getAttribute('aria-live')).toBe('polite');
-      expect(container.querySelector('.ui-skeleton')).toBeNull();
+      expect(container.querySelector(SKELETON)).toBeNull();
       act(() => vi.advanceTimersByTime(SKELETON_DELAY_MS - 1));
-      expect(container.querySelector('.ui-skeleton')).toBeNull();
+      expect(container.querySelector(SKELETON)).toBeNull();
       act(() => vi.advanceTimersByTime(1));
       expect(container.querySelector(shape)).toBeTruthy();
       // The shapes are hidden from screen readers, which hear the status once.
-      for (const el of container.querySelectorAll('.ui-skeleton'))
+      for (const el of container.querySelectorAll(SKELETON))
         expect(el.closest('[aria-hidden="true"]')).toBeTruthy();
     },
   );
 
   it('draws skeleton table rows at the table row height, and keeps every skeleton still under reduced motion', () => {
-    const css = globalCss();
-    expect(css).toMatch(/\.ui-table td \{ height: \d+px;/);
-    expect(css).toMatch(
-      /@media \(prefers-reduced-motion: reduce\) \{ \.ui-skeleton \{ animation: none; background-image: none; \} \}/,
-    );
+    vi.useFakeTimers();
+    const { container } = render(<Loading layout="table" />);
+    act(() => vi.advanceTimersByTime(SKELETON_DELAY_MS));
+    const rows = container.querySelectorAll('[data-shape="table"] > div');
+    expect(rows.length).toBeGreaterThan(0);
+    for (const row of rows) expect(row.classList.contains('h-table-row')).toBe(true);
+    for (const el of container.querySelectorAll(SKELETON))
+      expect(el.classList.contains('motion-reduce:animate-none')).toBe(true);
   });
 
   it('has no "Loading…" line left anywhere', async () => {
@@ -154,7 +159,11 @@ describe('loading', () => {
     const session = new ClubSession(fakeCognitoAuth(), memoryTokenStore(fakeTokens()));
     render(<App session={session} api={adminApi(client)} />);
     await screen.findByRole('heading', { level: 1, name: 'Roster' });
-    await waitFor(() => expect(document.querySelector('.loading--table .ui-table')).toBeTruthy());
+    await waitFor(() =>
+      expect(
+        document.querySelector('[data-slot="loading"][data-layout="table"] [data-shape="table"]'),
+      ).toBeTruthy(),
+    );
     expect(screen.queryByText(/Loading…/)).toBeNull();
   });
 });
@@ -164,8 +173,9 @@ describe('wording', () => {
     expect(STAND_STATUS_LABELS.open).toBe('Available');
     await renderSignedIn(sampleData(), '#/stands');
     await screen.findByRole('heading', { level: 1, name: 'Stands and areas' });
-    // The list shows a status only when it is not the default; the map reads it out.
-    await screen.findByRole('list', { name: 'Stands' });
+    // The table's status column and the map both say it.
+    const table = await screen.findByRole('table', { name: 'Stands' });
+    expect(within(table).getAllByText('Available').length).toBeGreaterThan(0);
     expect(screen.getByRole('button', { name: /^Big Oak Ladder, Available,/ })).toBeTruthy();
     expect(screen.queryByText('Open')).toBeNull();
   });
@@ -176,8 +186,13 @@ describe('wording', () => {
       target: { value: CUSTOM_RANGE.value },
     });
     const start = await screen.findByLabelText('Season starts');
-    expect(start.closest('.ui-field')!.classList.contains('filters__date')).toBe(true);
-    expect(start.classList.contains('ui-input')).toBe(true);
-    expect(globalCss()).toContain('.filters__date { flex: 0 1 15rem; min-width: 10rem; }');
+    const season = screen.getByLabelText('Season');
+    // The kit's field box: the same height and edge as the Season select beside it.
+    expect(start.getAttribute('data-slot')).toBe('input');
+    expect(season.getAttribute('data-slot')).toBe('native-select');
+    for (const c of ['h-field', 'rounded-md']) {
+      expect(start.classList.contains(c)).toBe(true);
+      expect(season.classList.contains(c)).toBe(true);
+    }
   });
 });

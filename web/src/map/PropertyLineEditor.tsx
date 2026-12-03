@@ -32,7 +32,7 @@ import { Tooltip, TooltipContent, TooltipTrigger } from '@huntclub/ui/components
 import { cn } from '@huntclub/ui/lib/utils';
 import { Pentagon, Plus, Trash2, Undo2, type LucideIcon } from 'lucide-react';
 import { useRef, useState, type KeyboardEvent, type PointerEvent, type ReactNode } from 'react';
-import { useToast, type ToastMessage } from '../components/ui';
+import { useToast, type ToastMessage } from '../components/Toasts';
 import { MapLayer, mapPoint, mapTarget, PropertyLine, TargetHit, type MapFrame } from './ClubMap';
 import { drawError, drawNote, drawPanel } from './classes';
 import { InSlot, useEditSlots } from './editSlots';

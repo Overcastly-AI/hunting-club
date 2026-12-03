@@ -1,30 +1,48 @@
-import { ICON_SIZE, SHORT_MEDIA } from '@huntclub/design';
+import { SHORT_MEDIA } from '@huntclub/design';
 import {
+  assignedStandsLabel,
   pluralize,
   polygonBounds,
   polygonRings,
   ringsLabelPoint,
+  shapeAcres,
+  STAND_STATUS_LABELS,
   STAND_TYPE_LABELS,
   type Area,
   type Club,
   type MapPack,
+  type Member,
   type Stand,
 } from '@huntclub/shared';
-import { MapPin } from 'lucide-react';
-import { useEffect, useReducer, useRef, type ReactNode } from 'react';
+import { Button } from '@huntclub/ui/components/button';
+import { Card, CardAction, CardContent, CardHeader, CardTitle } from '@huntclub/ui/components/card';
+import { DataTable, type DataTableColumn } from '@huntclub/ui/components/data-table';
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuTrigger,
+} from '@huntclub/ui/components/dropdown-menu';
+import { useMediaQuery } from '@huntclub/ui/hooks/use-media-query';
+import { focusRing } from '@huntclub/ui/lib/styles';
+import { cn } from '@huntclub/ui/lib/utils';
+import { Ellipsis, MapPin, Pentagon, Plus, Settings, TreePine } from 'lucide-react';
+import { useEffect, useReducer, useRef, useState, type ReactNode } from 'react';
 import type { ClubApi } from '../api/types';
+import { EmptyState } from '../components/EmptyState';
 import { Loadable } from '../components/Loadable';
 import { Page } from '../components/Page';
+import { SearchInput } from '../components/SearchInput';
 import { standIcon } from '../components/standIcons';
 import { StandStatus } from '../components/StandStatus';
 import { isOffline, useAsync } from '../components/useAsync';
-import { useMediaQuery } from '../components/useMediaQuery';
-import { EmptyState } from '../components/ui';
-import { cx } from '../components/ui/cx';
 import { useClubBasemap } from '../map/basemap';
 import { AreaShape as AreaOutline, ClubMap, restPadding } from '../map/ClubMap';
+import { requestEdit, type EditIntent } from '../map/editIntent';
 import { fitPlan, planBounds, ringsPath } from '../map/plan';
-import { HOME_PATH, PAGES } from '../shell/routes';
+import { HOME_PATH, pageHref, PAGES } from '../shell/routes';
+import { useMyMembership } from '../signedInUser';
 import {
   hotPlaces,
   NO_LINKS,
@@ -37,15 +55,20 @@ import {
 } from './placeLinks';
 
 /** Where the web edits them: My club's map (its name from the routes). */
-const ON_THE_MAP = `on the ${PAGES.find((p) => p.path === HOME_PATH)!.label} map`;
+const MY_CLUB = PAGES.find((p) => p.path === HOME_PATH)!.label;
 
-const byName = <T extends { name: string }>(list: readonly T[]) =>
-  [...list].sort((a, b) => a.name.localeCompare(b.name));
+/** Opens an editor on My club's map (Stands and areas has none of its own). */
+function editOnMyClub(intent: EditIntent) {
+  requestEdit(intent);
+  window.location.hash = pageHref(HOME_PATH);
+}
 
 /**
- * The club's stands and named areas: the list beside the club's map (docs/DESIGN.md "The map
- * is the page"), each row linked to its place on the map. They are placed and drawn on My
- * club's map, or in the app at the spot; this page finds them.
+ * The club's stands and named areas (redesign spec 6.6): two tables beside the club's map, each
+ * row linked to its place on the map. Stands are placed and areas drawn on My club's map (or in
+ * the app at the spot): an admin's Add stand, Draw area and Edit open that editor there. The
+ * tables' pane is 640 at most (the spec's 600 plus room for the "Available" and "Ladder stand"
+ * words, so the Stands table fits whole at 1280) and never more than 62% of the view.
  */
 export function StandsAndAreas(props: { api: ClubApi }) {
   // Both lists together: stand rows show their area's name, area rows count their stands.
@@ -57,42 +80,76 @@ export function StandsAndAreas(props: { api: ClubApi }) {
         props.api.listAreas(),
         props.api.getClub(),
         props.api.listMapPacks().catch((): MapPack[] => []),
+        props.api.listMembers().catch((): Member[] => []),
       ] as const),
     [props.api],
     { keepLastOn: isOffline },
   );
   const [links, dispatch] = useReducer(placeLinks, NO_LINKS);
   const ready = places.status === 'ready' ? places.value : null;
+  // Only club admins place stands and draw areas (the club API refuses anyone else too).
+  const admin = useMyMembership(ready?.[4])?.role === 'admin';
 
   return (
-    <div className="places">
-      <div className="places__list">
+    <div className="grid docked:h-(--shell-view-height) docked:grid-cols-[minmax(0,min(640px,62%))_minmax(0,1fr)] short:h-(--shell-view-height) short:grid-cols-[min(var(--map-chrome-sheet-side-width),50%)_minmax(0,1fr)]">
+      <div
+        data-slot="places-list"
+        className="min-w-0 px-4 pb-10 docked:min-h-0 docked:overflow-y-auto docked:px-6 short:min-h-0 short:overflow-y-auto"
+      >
         <Page
           title="Stands and areas"
-          description={`Add and edit them ${ON_THE_MAP} or in the app.`}
+          description={ready ? summary(ready[0], ready[1], ready[2]) : null}
+          actions={
+            admin ? (
+              <Button onClick={() => editOnMyClub({ kind: 'stand', id: null })}>
+                <Plus aria-hidden />
+                Add stand
+              </Button>
+            ) : null
+          }
         >
           <Loadable state={places} skeleton="table">
             {([stands, areas]) => (
-              <Lists stands={stands} areas={areas} links={links} dispatch={dispatch} />
+              <Lists
+                stands={stands}
+                areas={areas}
+                admin={admin}
+                links={links}
+                dispatch={dispatch}
+              />
             )}
           </Loadable>
         </Page>
       </div>
-      {ready ? (
-        <PlacesMap
-          stands={ready[0]}
-          areas={ready[1]}
-          club={ready[2]}
-          packs={ready[3]}
-          links={links}
-          dispatch={dispatch}
-        />
-      ) : (
-        // The map's ground holds its place while the lists load.
-        <div className="places__map bg-(color:--color-map-ground)" aria-hidden="true" />
-      )}
+      <div data-slot="places-map" className={cn(MAP_PANE, !ready && 'bg-(--color-map-ground)')}>
+        {ready ? (
+          <PlacesMap
+            stands={ready[0]}
+            areas={ready[1]}
+            club={ready[2]}
+            packs={ready[3]}
+            links={links}
+            dispatch={dispatch}
+          />
+        ) : null}
+      </div>
     </div>
   );
+}
+
+/**
+ * The map pane: a band over the lists on a phone (sticky, so a row tapped shows its place), the
+ * right pane beside them on a desktop or a phone on its side, 1 px `--border` between. The map's
+ * ground holds its place while the lists load.
+ */
+const MAP_PANE =
+  'sticky top-0 z-2 order-first h-[40dvh] border-b border-border docked:static docked:order-none docked:h-auto docked:min-h-0 docked:border-b-0 docked:border-l short:static short:order-none short:h-auto short:min-h-0 short:border-b-0 short:border-l';
+
+/** "3 stands and 2 areas on 640 acres. Every member's map has them." */
+function summary(stands: readonly Stand[], areas: readonly Area[], club: Club | null): string {
+  const acres =
+    club?.acreage === undefined ? '' : ` on ${club.acreage.toLocaleString('en-US')} acres`;
+  return `${pluralize(stands.length, 'stand')} and ${pluralize(areas.length, 'area')}${acres}. Every member's map has them.`;
 }
 
 type Links = { links: PlaceLinks; dispatch: (action: PlaceLinkAction) => void };
@@ -122,7 +179,7 @@ function PlacesMap(
   const focusAt = focus && !fitArea ? placePoint(focus.ref, stands, areas) : null;
   return (
     <ClubMap
-      className="places__map"
+      className="h-full"
       boundary={props.club?.boundary}
       areas={areas}
       stands={stands}
@@ -130,10 +187,10 @@ function PlacesMap(
       onLiveChange={setLive}
       basemap={basemap}
       interactive
-      label={`Map of the club: ${pluralize(areas.length, 'area')} and ${pluralize(stands.length, 'stand')}. Pick a stand or an area name to find it in the list.`}
+      label={`Map of the club: ${pluralize(areas.length, 'area')} and ${pluralize(stands.length, 'stand')}. Pick a stand or an area name to find it in the tables.`}
       empty={{
         title: 'Nothing to draw yet',
-        line: `Place stands and draw areas ${ON_THE_MAP} or in the app.`,
+        line: `Place stands and draw areas on the ${MY_CLUB} map or in the app.`,
       }}
       selectedStandId={selected}
       hotStandId={hot.stand}
@@ -167,131 +224,350 @@ function placePoint(
   return area ? ringsLabelPoint(polygonRings(area.boundary)) : null;
 }
 
-function Lists(props: Links & { stands: readonly Stand[]; areas: readonly Area[] }) {
-  const { stands, areas, links, dispatch } = props;
+/** One place's row: its name selects it, pointing at the row lights it up on the map. */
+interface PlaceRow {
+  hot: boolean;
+  selected: boolean;
+  nameRef: (el: HTMLButtonElement | null) => void;
+  select: () => void;
+  hover: (on: boolean) => void;
+}
+
+/** A row's data, with its link to the map and whether this admin may edit it. */
+interface Linked {
+  place: PlaceRow;
+  admin: boolean;
+}
+
+interface StandRow extends Linked {
+  stand: Stand;
+  type: string;
+  area: string;
+  status: string;
+  active: boolean;
+}
+
+interface AreaRow extends Linked {
+  area: Area;
+  standCount: number;
+  acres: number;
+}
+
+function Lists(
+  props: Links & { stands: readonly Stand[]; areas: readonly Area[]; admin: boolean },
+) {
+  const { stands, areas, links, dispatch, admin } = props;
   const hot = hotPlaces(links);
+  const [filter, setFilter] = useState('');
   // A place picked on the map: its row scrolls into view.
-  const rows = useRef(new Map<string, HTMLButtonElement>());
+  const names = useRef(new Map<string, HTMLButtonElement>());
   useEffect(() => {
     if (!links.reveal) return;
     const { kind, id } = links.reveal.ref;
-    rows.current.get(`${kind}:${id}`)?.scrollIntoView?.({ block: 'nearest', behavior: 'smooth' });
+    names.current.get(`${kind}:${id}`)?.scrollIntoView?.({ block: 'nearest', behavior: 'smooth' });
   }, [links.reveal?.seq]);
-  const row = (kind: PlaceKind, id: string) => {
+  const row = (kind: PlaceKind, id: string): PlaceRow => {
     const ref = { kind, id };
     return {
       hot: hot[kind] === id,
       selected: samePlace(links.selected, ref),
-      buttonRef: (el: HTMLButtonElement | null) => {
-        if (el) rows.current.set(`${kind}:${id}`, el);
-        else rows.current.delete(`${kind}:${id}`);
+      nameRef: (el) => {
+        if (el) names.current.set(`${kind}:${id}`, el);
+        else names.current.delete(`${kind}:${id}`);
       },
-      onSelect: () => dispatch({ type: 'select', ref, from: 'list' }),
-      onHover: (on: boolean) => dispatch({ type: 'hover', ref: on ? ref : null, from: 'list' }),
+      select: () => dispatch({ type: 'select', ref, from: 'list' }),
+      hover: (on) => dispatch({ type: 'hover', ref: on ? ref : null, from: 'list' }),
     };
   };
-  const areaName = (id?: string) => areas.find((a) => a.id === id)?.name;
+  const rowProps = (place: PlaceRow) => ({
+    'data-hot': place.hot ? '' : undefined,
+    className: 'relative data-hot:bg-accent',
+    onPointerEnter: () => place.hover(true),
+    onPointerLeave: () => place.hover(false),
+  });
+  const standRows: StandRow[] = stands.map((stand) => ({
+    place: row('stand', stand.id),
+    admin,
+    stand,
+    type: STAND_TYPE_LABELS[stand.type],
+    area: areas.find((a) => a.id === stand.areaId)?.name ?? '',
+    status: stand.active ? STAND_STATUS_LABELS.open : STAND_STATUS_LABELS.closed,
+    active: stand.active,
+  }));
+  const areaRows: AreaRow[] = areas.map((area) => ({
+    place: row('area', area.id),
+    admin,
+    area,
+    standCount: stands.filter((s) => s.areaId === area.id).length,
+    acres: shapeAcres(area.boundary),
+  }));
+  const selected = (kind: PlaceKind) =>
+    links.selected?.kind === kind ? `${kind}:${links.selected.id}` : null;
+
   return (
-    <>
-      <h2 className="section-title">
-        Stands <span className="section-title__count text-readout-inline">{stands.length}</span>
-      </h2>
-      {stands.length ? (
-        <ul className="place-list" aria-label="Stands">
-          {byName(stands).map((stand) => {
-            const Icon = standIcon(stand.type);
-            const area = areaName(stand.areaId);
-            return (
-              <PlaceCard
-                key={stand.id}
-                {...row('stand', stand.id)}
-                mark={
-                  <span className="place__mark">
-                    <Icon size={ICON_SIZE.md} aria-hidden />
-                  </span>
-                }
-                name={stand.name}
-                detail={[STAND_TYPE_LABELS[stand.type], area].filter(Boolean).join(' · ')}
-                // Open is the default (offered at check-in): only a closed stand says so.
-                status={stand.active ? null : <StandStatus active={false} />}
+    <div className="grid grid-cols-[minmax(0,1fr)] gap-4">
+      <Card>
+        <CardHeader className="items-center">
+          <CardTitle role="heading" aria-level={2}>
+            Stands <Count n={stands.length} />
+          </CardTitle>
+          {stands.length ? (
+            <CardAction className="self-center">
+              <SearchInput
+                label="Filter stands"
+                value={filter}
+                onChange={(e) => setFilter(e.target.value)}
+                wrapperClassName="w-[220px]"
+                className="h-control-sm"
               />
-            );
-          })}
-        </ul>
-      ) : (
-        <EmptyState icon={MapPin} title="No stands yet" titleAs="h3">
-          Add stands {ON_THE_MAP}, or in the app standing at the spot.
-        </EmptyState>
-      )}
-      <h2 className="section-title">
-        Areas <span className="section-title__count text-readout-inline">{areas.length}</span>
-      </h2>
-      {areas.length ? (
-        <ul className="place-list" aria-label="Areas">
-          {byName(areas).map((area) => (
-            <PlaceCard
-              key={area.id}
-              {...row('area', area.id)}
-              mark={<AreaShape area={area} />}
-              name={area.name}
-              detail={pluralize(stands.filter((s) => s.areaId === area.id).length, 'stand')}
+            </CardAction>
+          ) : null}
+        </CardHeader>
+        <CardContent className="px-0">
+          {stands.length ? (
+            <DataTable
+              columns={STAND_COLUMNS}
+              data={standRows}
+              caption="Stands"
+              getRowId={(r) => `stand:${r.stand.id}`}
+              selectedRowId={selected('stand')}
+              rowProps={(r) => rowProps(r.place)}
+              filterColumn="name"
+              filterValue={filter}
+              initialSorting={[{ id: 'name', desc: false }]}
+              empty="No stands match."
             />
-          ))}
-        </ul>
-      ) : (
-        <EmptyState icon={MapPin} title="No areas yet" titleAs="h3">
-          Draw areas {ON_THE_MAP} or in the app to split the property into named parts.
-        </EmptyState>
-      )}
-    </>
+          ) : (
+            <EmptyState
+              icon={TreePine}
+              title="No stands yet"
+              titleAs="h3"
+              action={
+                admin ? (
+                  <Button onClick={() => editOnMyClub({ kind: 'stand', id: null })}>
+                    <Plus aria-hidden />
+                    Add stand
+                  </Button>
+                ) : null
+              }
+            >
+              Add the stands members check in at. Stands are optional.
+            </EmptyState>
+          )}
+        </CardContent>
+      </Card>
+      <Card>
+        <CardHeader className="items-center">
+          <CardTitle role="heading" aria-level={2}>
+            Areas <Count n={areas.length} />
+          </CardTitle>
+          {admin ? (
+            <CardAction className="self-center">
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => editOnMyClub({ kind: 'area', id: null })}
+              >
+                <Pentagon aria-hidden />
+                Draw area
+              </Button>
+            </CardAction>
+          ) : null}
+        </CardHeader>
+        <CardContent className="px-0">
+          {areas.length ? (
+            <DataTable
+              columns={AREA_COLUMNS}
+              data={areaRows}
+              caption="Areas"
+              getRowId={(r) => `area:${r.area.id}`}
+              selectedRowId={selected('area')}
+              rowProps={(r) => rowProps(r.place)}
+              initialSorting={[{ id: 'name', desc: false }]}
+            />
+          ) : (
+            <EmptyState icon={Pentagon} title="No areas yet" titleAs="h3">
+              Draw areas to split the property into named parts, like North 40 or Creek Bottom.
+            </EmptyState>
+          )}
+        </CardContent>
+      </Card>
+    </div>
   );
 }
+
+/** A Card title's count: muted, tabular. */
+const Count = ({ n }: { n: number }) => (
+  <span className="text-muted-foreground tabular-nums">{n}</span>
+);
+
+const muted = (text: string) => <span className="text-muted-foreground">{text}</span>;
 
 /**
- * One stand or area: its mark, name and what it is, and a status only when it is not the
- * usual. The whole row is one button: it selects the place (the map centres on a stand or fits
- * an area, and the row stays in view), and pointing at it lights the place up on the map.
+ * A row's name: a button that selects the place (the map centres on a stand or fits an area, and
+ * the row stays in view), stretched over its row so the whole row takes the click. Under the
+ * phone's map band, a row scrolled to from the map stops below it.
  */
-function PlaceCard(props: {
-  mark: ReactNode;
-  name: string;
-  detail: string;
-  status?: ReactNode;
-  hot: boolean;
-  selected: boolean;
-  buttonRef: (el: HTMLButtonElement | null) => void;
-  onSelect: () => void;
-  onHover: (on: boolean) => void;
-}) {
+function PlaceName(props: { place: PlaceRow; mark: ReactNode; name: string }) {
+  const { place } = props;
   return (
-    <li>
-      <button
-        ref={props.buttonRef}
-        type="button"
-        className={cx('place-card', props.hot && 'place-card--hot')}
-        aria-pressed={props.selected}
-        onClick={props.onSelect}
-        onPointerEnter={() => props.onHover(true)}
-        onPointerLeave={() => props.onHover(false)}
-        onFocus={() => props.onHover(true)}
-        onBlur={() => props.onHover(false)}
-      >
-        {props.mark}
-        <span className="place-card__text">
-          <span className="place-card__name">{props.name}</span>
-          <span className="place-card__detail">{props.detail}</span>
-        </span>
-        {props.status ?? null}
-      </button>
-    </li>
+    <button
+      ref={place.nameRef}
+      type="button"
+      aria-pressed={place.selected}
+      onClick={place.select}
+      onFocus={() => place.hover(true)}
+      onBlur={() => place.hover(false)}
+      className={cn(
+        'flex min-w-0 scroll-mt-[calc(40dvh+8px)] items-center gap-2.5 rounded-sm text-left text-body font-medium text-foreground after:absolute after:inset-0 docked:scroll-mt-0 short:scroll-mt-0',
+        focusRing,
+      )}
+    >
+      {props.mark}
+      <span className="truncate">{props.name}</span>
+    </button>
   );
 }
 
-/** The mark's box, in px, and the room kept around the shape inside it. */
-const SHAPE = { size: 32, pad: 4 } as const;
+/** The 28 type tile: `--secondary` with the 16 icon (a stand's type, an area's own outline). */
+const Tile = ({ children }: { children: ReactNode }) => (
+  <span className="grid size-7 shrink-0 place-items-center rounded-md bg-secondary text-secondary-foreground [&_svg:not([class*='size-'])]:size-4">
+    {children}
+  </span>
+);
+
+/** The actions menu over its stretched row (raised above the name's hit area). */
+function PlaceMenu(props: { name: string; place: PlaceRow; edit: EditIntent | null }) {
+  return (
+    <DropdownMenu>
+      <DropdownMenuTrigger asChild>
+        <Button
+          variant="ghost"
+          size="icon-sm"
+          className="relative z-[1]"
+          aria-label={`Actions for ${props.name}`}
+        >
+          <Ellipsis aria-hidden />
+        </Button>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="end">
+        <DropdownMenuLabel>{props.name}</DropdownMenuLabel>
+        <DropdownMenuItem onSelect={() => (props.place.selected ? null : props.place.select())}>
+          <MapPin aria-hidden />
+          Show on the map
+        </DropdownMenuItem>
+        {props.edit ? (
+          <DropdownMenuItem onSelect={() => editOnMyClub(props.edit!)}>
+            <Settings aria-hidden />
+            Edit on {MY_CLUB}
+          </DropdownMenuItem>
+        ) : null}
+      </DropdownMenuContent>
+    </DropdownMenu>
+  );
+}
+
+// Module constants: a column's cell is a component to React, so a new one each render would
+// remount every row (losing the scroll target and the pointer under it).
+const STAND_COLUMNS: DataTableColumn<StandRow>[] = [
+  {
+    id: 'name',
+    accessorFn: (r) => r.stand.name,
+    header: 'Name',
+    filterFn: 'includesString',
+    meta: { stack: 'title' },
+    cell: ({ row: { original: r } }) => {
+      const Icon = standIcon(r.stand.type);
+      return (
+        <PlaceName
+          place={r.place}
+          name={r.stand.name}
+          mark={
+            <Tile>
+              <Icon aria-hidden />
+            </Tile>
+          }
+        />
+      );
+    },
+  },
+  { accessorKey: 'type', header: 'Type', cell: ({ row: { original: r } }) => muted(r.type) },
+  {
+    accessorKey: 'area',
+    header: 'Area',
+    cell: ({ row: { original: r } }) => (r.area ? muted(r.area) : null),
+  },
+  {
+    accessorKey: 'status',
+    header: 'Status',
+    meta: { stack: 'end' },
+    cell: ({ row: { original: r } }) => <StandStatus active={r.active} />,
+  },
+  {
+    id: 'actions',
+    header: () => <span className="sr-only">Actions</span>,
+    enableSorting: false,
+    meta: { stack: 'end', fit: true },
+    cell: ({ row: { original: r } }) => (
+      <PlaceMenu
+        name={r.stand.name}
+        place={r.place}
+        edit={r.admin ? { kind: 'stand', id: r.stand.id } : null}
+      />
+    ),
+  },
+];
+
+const AREA_COLUMNS: DataTableColumn<AreaRow>[] = [
+  {
+    id: 'name',
+    accessorFn: (r) => r.area.name,
+    header: 'Name',
+    meta: { stack: 'title' },
+    cell: ({ row: { original: r } }) => (
+      <PlaceName
+        place={r.place}
+        name={r.area.name}
+        mark={
+          <Tile>
+            <AreaMark area={r.area} />
+          </Tile>
+        }
+      />
+    ),
+  },
+  {
+    accessorKey: 'standCount',
+    header: 'Stands',
+    meta: { numeric: true },
+    cell: ({ row: { original: r } }) => assignedStandsLabel(r.standCount),
+  },
+  {
+    accessorKey: 'acres',
+    header: 'Acres',
+    meta: { numeric: true },
+    cell: ({ row: { original: r } }) => Math.round(r.acres).toLocaleString('en-US'),
+  },
+  {
+    id: 'actions',
+    header: () => <span className="sr-only">Actions</span>,
+    enableSorting: false,
+    meta: { stack: 'end', fit: true },
+    cell: ({ row: { original: r } }) => (
+      <PlaceMenu
+        name={r.area.name}
+        place={r.place}
+        edit={r.admin ? { kind: 'area', id: r.area.id } : null}
+      />
+    ),
+  },
+];
+
+/** The tile's box, in px, and the room kept around the shape inside it. */
+const SHAPE = { size: 28, pad: 4 } as const;
 
 /** An area's own outline, drawn as the map draws it (dotted), so the row reads like its place. */
-function AreaShape(props: { area: Area }) {
+function AreaMark(props: { area: Area }) {
   const bounds = planBounds({ areas: [props.area], stands: [] });
   const { size, pad } = SHAPE;
   const d = bounds
@@ -302,7 +578,7 @@ function AreaShape(props: { area: Area }) {
     : '';
   return (
     <svg
-      className="place__mark place__mark--area"
+      className="size-7"
       width={size}
       height={size}
       viewBox={`0 0 ${size} ${size}`}

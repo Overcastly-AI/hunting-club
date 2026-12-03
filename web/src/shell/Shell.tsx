@@ -1,5 +1,4 @@
 import type { SignedInUser } from '@huntclub/shared';
-import { Badge } from '@huntclub/ui/components/badge';
 import {
   Breadcrumb,
   BreadcrumbItem,
@@ -43,13 +42,14 @@ import {
   billingAlert,
   type BillingAlert,
 } from '../billingStatus';
-import { STATUSES } from '../components/ui';
+import { STATUSES, StatusBadge } from '../components/StatusBadge';
 import { AccountMenu, AccountPanel } from './Account';
 import { ClubRow, ClubSwitcher } from './ClubSwitcher';
 import { listRow } from './listRow';
 import { PAGES, pageHref, type AdminPage, type PagePath } from './routes';
 import { ShellReloadContext, useShellClub } from './shellClub';
-import { TONE_BADGE, TONE_DOT } from './tones';
+import { PAGE_COLUMN } from './layout';
+import { TONE_DOT } from './tones';
 
 /** The sidebar's navigation, and the phone's tab bar (only one shows at a time). */
 export const ADMIN_NAV_LABEL = 'Club admin';
@@ -161,9 +161,7 @@ export function Shell(props: {
             {current && 'bleed' in current ? (
               <div className="flex min-h-0 flex-1 flex-col">{props.children}</div>
             ) : (
-              <div className="mx-auto w-full max-w-6xl px-4 pb-10 docked:px-6">
-                {props.children}
-              </div>
+              <div className={PAGE_COLUMN}>{props.children}</div>
             )}
           </SidebarInset>
           <TabBar
@@ -398,13 +396,7 @@ function MoreLink(props: {
 
 /** Billing's status Badge (icon and word, never colour alone): "Past due", "Ending". */
 function AlertBadge(props: { alert: BillingAlert }) {
-  const { tone, icon: Icon, label } = STATUSES[BILLING_ALERT_STATUS[props.alert]];
-  return (
-    <Badge variant={TONE_BADGE[tone]} aria-hidden="true">
-      <Icon aria-hidden />
-      {label}
-    </Badge>
-  );
+  return <StatusBadge status={BILLING_ALERT_STATUS[props.alert]} aria-hidden="true" />;
 }
 
 /** Why Billing needs you, for screen readers, read after the page's name. */

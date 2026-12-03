@@ -26,6 +26,8 @@
 // there, every tab and More are on screen either way up, the More sheet (with the club and the
 // account) and the stand drawer stay within the sheet's full detent with Sign out reachable, and
 // the roster filter's words keep to one line ("phones" in the shot list runs only these). The
+// admin pages (Roster, Stands and areas, Harvests, Map packs, Billing) measure every Button,
+// their DataTables stacked into rows 48 or taller with the tab bar, and no words under 13 px. The
 // shell and sign-in (redesign 1b) are shot at SHELL_VIEWPORTS in both themes, measuring every UI
 // kit Button's height and every shell control's 48 x 48 touch hit area. Screenshots (deviceScaleFactor 1) go to
 // docs/redesign/<folder>/ (m2 unless named), optionally only the named shots. The sample
@@ -41,6 +43,7 @@
 //     node ../scripts/run-ts.mjs scripts/shoot.ts [folder] [shot,shot,...]
 import {
   breakpoints,
+  COARSE_POINTER_MEDIA,
   type CoverageCheck,
   EDIT_PADDING,
   formatCoverage,
@@ -51,6 +54,7 @@ import {
   type PhoneViewport,
   SHORT_MEDIA,
   sizes,
+  TAB_BAR_MEDIA,
   STAND_PICKER,
   THEME_STORAGE_KEY,
   TOUCH_MEDIA,
@@ -196,8 +200,9 @@ interface Cdp {
 }
 
 const openInvite = async (page: Page) => {
+  await page.getByRole('button', { name: 'Invite members' }).click();
   await page.getByRole('button', { name: 'Create invite link' }).click();
-  await page.waitForSelector('.roster__invite .qr svg');
+  await page.waitForSelector('dialog[open] [data-slot="qr-code"] svg');
 };
 /** Sign-in's second step: an email sent, the code field showing. */
 const codeStep = async (page: Page) => {
@@ -709,25 +714,32 @@ const drawLine = async (page: Page) => {
     await page.mouse.click(x(sx), y(sy));
   await settle(page);
 };
+/** Stands and areas' two panes: the tables (stacked rows on a phone) and the map. */
+const PLACES_LIST = '[data-slot="places-list"]';
+const PLACES_MAP = '[data-slot="places-map"]';
+/** A stand's or area's name in its row: the button that selects it. */
+const placeRow = (name: string) => `${PLACES_LIST} button[aria-pressed]:has-text("${name}")`;
 /**
  * Stands and areas with Field Blind's row selected: its marker must turn selected and show its
  * name (the map's own label); then a tap on Big Oak Ladder's marker must select its row.
  */
 const linkStand = async (page: Page) => {
-  await page.locator('.place-list button:has-text("Field Blind")').click();
+  await page.locator(placeRow('Field Blind')).click();
   await page.waitForSelector(
     `${slot('stand')}[data-selected][aria-label^="Field Blind,"] ${slot('standLabel')}`,
   );
   await tapStand(page, 'Big Oak Ladder');
-  await page.waitForSelector('.place-list button[aria-pressed="true"]:has-text("Big Oak Ladder")');
+  await page.waitForSelector(
+    `${PLACES_LIST} button[aria-pressed="true"]:has-text("Big Oak Ladder")`,
+  );
   // Back to Field Blind for the picture: the map centres on it.
-  await page.locator('.place-list button:has-text("Field Blind")').click();
+  await page.locator(placeRow('Field Blind')).click();
   await mapSettled(page);
   await settle(page);
 };
 /** Stands and areas with Creek Bottom's row selected: the map fits the area. */
 const pickAreaRow = async (page: Page) => {
-  await page.locator('.place-list[aria-label="Areas"] button:has-text("Creek Bottom")').click();
+  await page.locator(placeRow('Creek Bottom')).click();
   await mapSettled(page);
   await settle(page);
 };
@@ -744,11 +756,11 @@ const standsLayout = async (page: Page, label: string, problems: string[]) => {
     line: PageBox | null;
   }>(
     `(() => { ${BOX_JS}
-      const lines = [...document.querySelectorAll('.places__map ${slot('propertyLine')}')].map(box);
+      const lines = [...document.querySelectorAll('${PLACES_MAP} ${slot('propertyLine')}')].map(box);
       return {
         short: matchMedia(${JSON.stringify(SHORT_MEDIA)}).matches,
-        map: box(document.querySelector('.places__map')),
-        list: box(document.querySelector('.places__list')),
+        map: box(document.querySelector('${PLACES_MAP}')),
+        list: box(document.querySelector('${PLACES_LIST}')),
         line: lines.length ? { left: Math.min(...lines.map((l) => l.left)), top: Math.min(...lines.map((l) => l.top)),
           right: Math.max(...lines.map((l) => l.right)), bottom: Math.max(...lines.map((l) => l.bottom)) } : null,
       };
@@ -775,13 +787,13 @@ const STANDS_FILL = 0.6;
 const rowInView = async (page: Page, label: string, problems: string[]) => {
   const found = await page.evaluate<string[]>(
     `(() => { ${BOX_JS}
-      const row = document.querySelector('.place-card[aria-pressed="true"]');
+      const row = document.querySelector('${PLACES_LIST} button[aria-pressed="true"]')?.closest('tr, li');
       if (!row) return ['no row is selected'];
       const r = box(row);
       const out = [];
       if (r.top < -1 || r.bottom > innerHeight + 1) out.push('the selected row is off screen ' + JSON.stringify(r));
-      if (meets(r, box(document.querySelector('.places__map')))) out.push('the selected row is under the map');
-      const pane = box(document.querySelector('.places__list'));
+      if (meets(r, box(document.querySelector('${PLACES_MAP}')))) out.push('the selected row is under the map');
+      const pane = box(document.querySelector('${PLACES_LIST}'));
       if (!inside(r, { ...pane, top: Math.max(pane.top, 0), bottom: Math.min(pane.bottom, innerHeight) }))
         out.push('the selected row is outside the list pane');
       return out;
@@ -793,7 +805,7 @@ const rowInView = async (page: Page, label: string, problems: string[]) => {
 const standSelected = async (page: Page, label: string, problems: string[]) => {
   const off = await page.evaluate<number>(
     `(() => {
-      const m = document.querySelector('.places__map').getBoundingClientRect();
+      const m = document.querySelector('${PLACES_MAP}').getBoundingClientRect();
       const s = document.querySelector('${slot('stand')}[data-selected] ${slot('standHit')}').getBoundingClientRect();
       return Math.max(Math.abs(s.left + s.width / 2 - (m.left + m.width / 2)) / m.width,
         Math.abs(s.top + s.height / 2 - (m.top + m.height / 2)) / m.height);
@@ -808,8 +820,8 @@ const standSelected = async (page: Page, label: string, problems: string[]) => {
 const areaSelected = async (page: Page, label: string, problems: string[]) => {
   const fill = await page.evaluate<number>(
     `(() => {
-      const m = document.querySelector('.places__map').getBoundingClientRect();
-      const a = document.querySelector('.places__map ${slot('area')}[data-hot]').getBoundingClientRect();
+      const m = document.querySelector('${PLACES_MAP}').getBoundingClientRect();
+      const a = document.querySelector('${PLACES_MAP} ${slot('area')}[data-hot]').getBoundingClientRect();
       return Math.max(a.width / m.width, a.height / m.height);
     })()`,
   );
@@ -818,10 +830,16 @@ const areaSelected = async (page: Page, label: string, problems: string[]) => {
     problems.push(`${label}: the selected area fills only ${Math.round(fill * 100)}% of the map`);
   await rowInView(page, label, problems);
 };
-/** Map packs right after Build map pack: the new pack building, the button off. */
-const buildPack = async (page: Page) => {
+/** Map packs with the build Dialog open: the basemap and its estimate. */
+const openBuild = async (page: Page) => {
   await page.getByRole('button', { name: 'Build map pack' }).click();
-  await page.waitForSelector('.ui-badge:has-text("Being built")');
+  await page.waitForSelector('dialog[open] [data-slot="fact-list"]');
+};
+/** Map packs right after Start building: the new pack building, Build map pack off. */
+const buildPack = async (page: Page) => {
+  await openBuild(page);
+  await page.getByRole('button', { name: 'Start building' }).click();
+  await page.waitForSelector('[data-slot="badge"]:has-text("Being built")');
   const off = await page.evaluate<boolean>(
     `[...document.querySelectorAll('button')].find((b) => b.textContent.includes('Build map pack')).disabled`,
   );
@@ -830,9 +848,9 @@ const buildPack = async (page: Page) => {
 /** Harvests with a custom range picked: the two date fields after the season preset. */
 const customRange = async (page: Page) => {
   await page.evaluate(
-    `(() => { const s = document.querySelector('.filters__season select'); s.value = 'custom'; s.dispatchEvent(new Event('change', { bubbles: true })); })()`,
+    `(() => { const s = [...document.querySelectorAll('label')].find((l) => l.textContent === 'Season').control; s.value = 'custom'; s.dispatchEvent(new Event('change', { bubbles: true })); })()`,
   );
-  await page.waitForSelector('.filters__date');
+  await page.waitForSelector('input[type="date"]');
 };
 /** True when the phone's tab bar shows (the account and the club are then in its More sheet). */
 const tabBarShown = (page: Page) =>
@@ -877,7 +895,12 @@ const controlSizes = async (page: Page, label: string, problems: string[]) => {
     controlReport.push(
       `${label}: Button ${[...seen].map(([size, hs]) => `${size} ${[...new Set(hs)].join('/')}`).join(', ')}`,
     );
-  if (!touch) return;
+  // The 48 hit area grows on a coarse pointer only (the kit's `hit`): a narrow window with a
+  // mouse draws touch sizes but needs no larger target.
+  if (
+    !(await page.evaluate<boolean>(`matchMedia(${JSON.stringify(COARSE_POINTER_MEDIA)}).matches`))
+  )
+    return;
   const hit = sizes.minTapTarget;
   const misses = await page.evaluate<string[]>(
     `(() => {
@@ -908,6 +931,47 @@ const controlSizes = async (page: Page, label: string, problems: string[]) => {
     `${label}: touch hit areas ${misses.length ? 'missing on ' + misses.length : `${hit} x ${hit} on every shell control`}`,
   );
 };
+const adminReport: string[] = [];
+/**
+ * The admin pages on the kit (redesign phase 3, spec 6.6): every Button its drawn height
+ * (controlSizes); with the phone's tab bar, every DataTable stacked into rows 48 or taller (no
+ * table to scroll sideways); and no words under 13 px anywhere on the page.
+ */
+const adminChecks = async (page: Page, label: string, problems: string[]) => {
+  await controlSizes(page, label, problems);
+  const found = await page.evaluate<{ rows: number[]; tables: number; small: string[] }>(
+    `(() => {
+      const phone = matchMedia(${JSON.stringify(TAB_BAR_MEDIA)}).matches;
+      const rows = [...document.querySelectorAll('[data-slot="data-table-row"]')]
+        .filter((r) => r.getClientRects().length).map((r) => r.getBoundingClientRect().height);
+      const tables = phone ? document.querySelectorAll('[data-slot="data-table"] table').length : 0;
+      const small = [];
+      const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+      for (let n = walker.nextNode(); n; n = walker.nextNode()) {
+        const el = n.parentElement;
+        if (!n.textContent.trim() || !el || !el.getClientRects().length) continue;
+        if (el.closest('[aria-hidden="true"], .sr-only, svg, [hidden]')) continue;
+        const size = parseFloat(getComputedStyle(el).fontSize);
+        if (size < 13) small.push(n.textContent.trim().slice(0, 30) + ' (' + size + 'px)');
+      }
+      return { rows, tables, small: [...new Set(small)] };
+    })()`,
+  );
+  const short = found.rows.filter((h) => h < sizes.minTapTarget - 0.5);
+  for (const h of short) problems.push(`${label}: a stacked row is ${h}px tall, under 48`);
+  if (found.tables) problems.push(`${label}: ${found.tables} table(s) not stacked on a phone`);
+  for (const t of found.small) problems.push(`${label}: "${t}" is under 13 px`);
+  adminReport.push(
+    `${label}: ${found.rows.length ? `${found.rows.length} stacked rows, ${Math.round(Math.min(...found.rows))}px or taller` : 'tables'}, no text under 13 px${found.small.length ? ' (but ' + found.small.length + ')' : ''}`,
+  );
+};
+/** A page's own check and then adminChecks. */
+const andAdmin =
+  (check: NonNullable<Shot['check']>): NonNullable<Shot['check']> =>
+  async (page, label, problems) => {
+    await check(page, label, problems);
+    await adminChecks(page, label, problems);
+  };
 /** Desktop windows the sign-in map pane is checked at (spec 6.3: the map shows from 1024 wide). */
 const SIGN_IN_MAP_VIEWPORTS: readonly Viewport[] = [
   { name: '1024', width: 1024, height: 768 },
@@ -1138,9 +1202,22 @@ const ALL_SHOTS: readonly Shot[] = [
     coverage: 'budget',
     check: fillsOpenMap,
   },
-  { name: 'roster', scenario: 'trial', hash: '#/roster' },
-  { name: 'roster-invite', scenario: 'trial', hash: '#/roster', act: openInvite },
-  { name: 'roster-empty', scenario: 'alone', hash: '#/roster', only: ONCE_EACH },
+  { name: 'roster', scenario: 'trial', hash: '#/roster', check: adminChecks },
+  {
+    name: 'roster-invite',
+    scenario: 'trial',
+    hash: '#/roster',
+    act: openInvite,
+    check: adminChecks,
+    windowOnly: true,
+  },
+  {
+    name: 'roster-empty',
+    scenario: 'alone',
+    hash: '#/roster',
+    only: ONCE_EACH,
+    check: adminChecks,
+  },
   // The club service never answers: the skeletons, past their 200 ms wait.
   { name: 'loading', scenario: 'loading', hash: '#/roster' },
   { name: 'loading-harvests', scenario: 'loading', hash: '#/harvests', only: ONCE_EACH },
@@ -1148,42 +1225,58 @@ const ALL_SHOTS: readonly Shot[] = [
     name: 'loading-my-club',
     scenario: 'loading',
     hash: '#/club',
-    ready: '.ui-skeleton--map',
+    ready: '[data-shape="map"]',
     only: ONCE_EACH,
   },
-  { name: 'stands', scenario: 'trial', hash: '#/stands', check: standsLayout },
+  { name: 'stands', scenario: 'trial', hash: '#/stands', check: andAdmin(standsLayout) },
   {
     name: 'stands-selected',
     scenario: 'trial',
     hash: '#/stands',
     act: linkStand,
-    check: standSelected,
+    check: andAdmin(standSelected),
   },
   {
     name: 'stands-area',
     scenario: 'trial',
     hash: '#/stands',
     act: pickAreaRow,
-    check: areaSelected,
+    check: andAdmin(areaSelected),
   },
-  { name: 'stands-empty', scenario: 'noLine', hash: '#/stands', only: ONCE_EACH },
-  { name: 'harvests', scenario: 'trial', hash: '#/harvests' },
+  {
+    name: 'stands-empty',
+    scenario: 'noLine',
+    hash: '#/stands',
+    only: ONCE_EACH,
+    check: adminChecks,
+  },
+  { name: 'harvests', scenario: 'trial', hash: '#/harvests', check: adminChecks },
   {
     name: 'harvests-custom',
     scenario: 'trial',
     hash: '#/harvests',
     act: customRange,
     only: ONCE_EACH,
+    check: adminChecks,
   },
-  { name: 'map-packs', scenario: 'trial', hash: '#/maps' },
+  { name: 'map-packs', scenario: 'trial', hash: '#/maps', check: adminChecks },
+  {
+    name: 'map-packs-build',
+    scenario: 'trial',
+    hash: '#/maps',
+    act: openBuild,
+    check: adminChecks,
+    windowOnly: true,
+  },
   {
     name: 'map-packs-building',
     scenario: 'trial',
     hash: '#/maps',
     act: buildPack,
     only: ONCE_EACH,
+    check: adminChecks,
   },
-  { name: 'billing', scenario: 'trial', hash: '#/billing' },
+  { name: 'billing', scenario: 'trial', hash: '#/billing', check: adminChecks },
   { name: 'not-found', scenario: 'trial', hash: '#/no-such-page' },
   { name: 'account-menu', scenario: 'active', hash: '#/roster', act: openAccount },
   {
@@ -1195,9 +1288,21 @@ const ALL_SHOTS: readonly Shot[] = [
   },
   { name: 'billing-active', scenario: 'active', hash: '#/billing', only: ONCE },
   { name: 'billing-ending', scenario: 'ending', hash: '#/billing', only: ONCE },
-  { name: 'billing-past-due', scenario: 'pastDue', hash: '#/billing', only: ONCE_EACH },
+  {
+    name: 'billing-past-due',
+    scenario: 'pastDue',
+    hash: '#/billing',
+    only: ONCE_EACH,
+    check: adminChecks,
+  },
   { name: 'billing-canceled', scenario: 'canceled', hash: '#/billing', only: ONCE },
-  { name: 'billing-none', scenario: 'none', hash: '#/billing', only: ONCE_EACH },
+  {
+    name: 'billing-none',
+    scenario: 'none',
+    hash: '#/billing',
+    only: ONCE_EACH,
+    check: adminChecks,
+  },
   { name: 'billing-no-plans', scenario: 'noPlans', hash: '#/billing', only: ONCE },
   { name: 'billing-no-club', scenario: 'noClub', hash: '#/billing', only: ONCE },
   { name: 'my-club-no-club', scenario: 'noClub', hash: '#/club', only: ONCE_EACH },
@@ -1299,9 +1404,9 @@ async function phoneChecks(
             `(() => { const el = document.querySelector(${JSON.stringify(sel)}); if (!el) return 'missing'; const r = el.getBoundingClientRect(); const h = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2); return JSON.stringify([r.left, r.top, r.right, r.bottom, innerWidth, innerHeight, h && h.className]); })()`,
           )),
       );
-    // The roster filter: each segment's words on one line (a segment is one 48 px row).
+    // The roster filter: each tab's words on one line (a tab is one row, under 48 px).
     const wrapped = await page.evaluate<string[]>(
-      `[...document.querySelectorAll('.filters .ui-segment')].filter((el) => el.getBoundingClientRect().height > ${mapChrome.stack.button} + 1).map((el) => el.textContent)`,
+      `[...document.querySelectorAll('[data-slot="tabs-trigger"]')].filter((el) => el.getBoundingClientRect().height > ${mapChrome.stack.button} + 1).map((el) => el.textContent)`,
     );
     for (const w of wrapped) problems.push(`${phone.name}: the roster filter "${w}" wraps`);
     await shoot(page, 'roster', phone);
@@ -1513,6 +1618,7 @@ async function main() {
     console.log(['Editors (the property in the open map):', ...fillReport].join('\n'));
   if (standsReport.length) console.log(['Stands and areas:', ...standsReport].join('\n'));
   if (controlReport.length) console.log(['Control sizes:', ...controlReport].join('\n'));
+  if (adminReport.length) console.log(['Admin pages (rows, text):', ...adminReport].join('\n'));
   if (paneReport.length) console.log(['Sign-in map pane:', ...paneReport].join('\n'));
   if (problems.length) {
     console.error(problems.join('\n'));

@@ -114,6 +114,12 @@ describe('harvest report', () => {
     ]);
   });
 
+  it('counts by stand, leaving out harvests away from a stand', () => {
+    expect(report.byStand.reduce((sum, r) => sum + r.count, 0)).toBe(
+      report.harvests.filter((h) => h.standId).length,
+    );
+  });
+
   it('lists every week of the season, including empty ones', () => {
     expect(report.byWeek[0]).toEqual({ key: '2026-08-30', label: '2026-08-30', count: 0 });
     expect(report.byWeek.at(-1)!.key).toBe('2026-12-27');

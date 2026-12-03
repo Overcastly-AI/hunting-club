@@ -25,7 +25,7 @@ import { Button } from '@huntclub/ui/components/button';
 import { cn } from '@huntclub/ui/lib/utils';
 import { ChevronDown, ChevronUp } from 'lucide-react';
 import { useLayoutEffect, useRef, useState, type PointerEvent, type ReactNode } from 'react';
-import { useMediaQuery } from '../components/useMediaQuery';
+import { useMediaQuery } from '@huntclub/ui/hooks/use-media-query';
 import { MAP_SLOTS } from './slots';
 
 /**

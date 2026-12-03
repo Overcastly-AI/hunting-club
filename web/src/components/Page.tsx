@@ -1,5 +1,5 @@
 import { useEffect, useId, useRef, type ReactNode, type RefObject } from 'react';
-import { PageHeader } from './ui';
+import { PageHeader } from './PageHeader';
 
 /** True until the first page heading of this page load has mounted. */
 let firstHeading = true;

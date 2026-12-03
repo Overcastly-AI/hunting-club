@@ -24,7 +24,7 @@ import { PenLine } from 'lucide-react';
 import { useId, type ReactNode } from 'react';
 import { StandStatus } from '../components/StandStatus';
 import { standIcon } from '../components/standIcons';
-import { useMediaQuery } from '../components/useMediaQuery';
+import { useMediaQuery } from '@huntclub/ui/hooks/use-media-query';
 import { formatLocalDay } from '../format';
 import { pageHref } from '../shell/routes';
 import { MAP_SLOTS } from './slots';

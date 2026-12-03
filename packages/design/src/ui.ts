@@ -2,7 +2,7 @@
 // source in theme.ts: the web's theme.css (packages/ui/src/theme.css, written by uiThemeCss())
 // and the app's theme object (uiThemes) are both built from here, and a parity test in the app
 // holds the two equal. No React Native or DOM code.
-import { COMPACT_MEDIA, kebab, rem, SHORT_MEDIA } from './css';
+import { COMPACT_MEDIA, DESKTOP_MEDIA, kebab, rem, SHORT_MEDIA } from './css';
 import { breakpoints, sizes } from './sizes';
 import {
   THEME_ATTRIBUTE,
@@ -242,16 +242,19 @@ export const COARSE_POINTER_MEDIA = '(pointer: coarse)';
  * SIDEBAR_MEDIA is exactly the rest; on the web it is the `docked:` variant.
  */
 export const TAB_BAR_MEDIA = `${COMPACT_MEDIA}, ${SHORT_MEDIA}`;
-export const SIDEBAR_MEDIA = `(min-width: ${breakpoints.desktop}px), (min-width: ${breakpoints.tablet}px) and (min-height: ${breakpoints.shortHeight}px)`;
+export const SIDEBAR_MEDIA = `${DESKTOP_MEDIA}, (min-width: ${breakpoints.tablet}px) and (min-height: ${breakpoints.shortHeight}px)`;
 
 /** Cascade layers, lowest first: the old css-in-strings stylesheet sits above Tailwind's preflight and below its utilities. */
 export const CSS_LAYERS = ['theme', 'base', 'legacy', 'components', 'utilities'] as const;
 export const LEGACY_LAYER = 'legacy' satisfies (typeof CSS_LAYERS)[number];
 export const CSS_LAYER_ORDER = `@layer ${CSS_LAYERS.join(', ')};`;
 
-/** The old stylesheet (web and site) wrapped in its cascade layer, after the layer order. */
-export const legacyLayerCss = (css: string) =>
-  `${CSS_LAYER_ORDER}\n@layer ${LEGACY_LAYER} {\n${css}\n}\n`;
+/** A stylesheet wrapped in one cascade layer, after the layer order (so file order never matters). */
+export const layerCss = (layer: (typeof CSS_LAYERS)[number], css: string) =>
+  `${CSS_LAYER_ORDER}\n@layer ${layer} {\n${css}\n}\n`;
+
+/** The old stylesheet (the public site) wrapped in its cascade layer, after the layer order. */
+export const legacyLayerCss = (css: string) => layerCss(LEGACY_LAYER, css);
 
 /** One theme as the app reads it: shadcn names, effects, radii, and the touch type and control sizes. */
 export interface UiTheme {

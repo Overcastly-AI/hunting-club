@@ -1,4 +1,3 @@
-import { ICON_SIZE } from '@huntclub/design';
 import {
   BILLING_INTERVALS,
   type BillingInterval,
@@ -12,23 +11,31 @@ import {
   type Plan,
   type Subscription,
 } from '@huntclub/shared';
-import { CreditCard, ExternalLink, Radio, Receipt } from 'lucide-react';
+import { Alert, AlertDescription, AlertTitle } from '@huntclub/ui/components/alert';
+import { Button } from '@huntclub/ui/components/button';
+import { Card, CardContent, CardFooter, CardHeader, CardTitle } from '@huntclub/ui/components/card';
+import {
+  CircleAlert,
+  CreditCard,
+  ExternalLink,
+  Info,
+  Radio,
+  Receipt,
+  TriangleAlert,
+  type LucideIcon,
+} from 'lucide-react';
 import { useState, type ReactNode } from 'react';
 import type { ClubApi } from '../api/types';
 import { billingAlert, clubStatus, planLabel } from '../billingStatus';
+import { BusyButton } from '../components/BusyButton';
+import { ChoiceGroup } from '../components/ChoiceGroup';
+import { EmptyState } from '../components/EmptyState';
+import { FactList } from '../components/FactList';
+import { formError, formNote } from '../components/formText';
 import { Loadable } from '../components/Loadable';
 import { Page } from '../components/Page';
+import { StatusBadge } from '../components/StatusBadge';
 import { useAsync } from '../components/useAsync';
-import {
-  Banner,
-  Button,
-  ButtonLink,
-  EmptyState,
-  RadioGroup,
-  StatGrid,
-  StatTile,
-  StatusPill,
-} from '../components/ui';
 import { formatDate } from '../format';
 import { navigateTo } from '../navigate';
 import { pageHref } from '../shell/routes';
@@ -37,7 +44,7 @@ import { pageHref } from '../shell/routes';
 export const MESH_STAYS_FREE =
   'The radio, chat and Ask for a Hand keep working whatever the billing status.';
 
-/** The subscription strip's name (Status, Plan and the next date). */
+/** The plan's facts' name (Status, Plan and the next date). */
 export const SUBSCRIPTION_STRIP = 'Subscription';
 
 /** The invoice list's empty state: invoices are not listed on the web yet. */
@@ -46,31 +53,35 @@ export const NO_INVOICES = {
   line: 'Invoices appear here once payments are set up.',
 } as const;
 
-/** Subscription status, and Stripe Checkout (free trial first) when the club needs to pay. */
+/**
+ * The club's plan and invoices (redesign spec 6.6): two columns on a desktop (the plan 1fr, the
+ * invoices 1.4fr), with what needs attention above them. Stripe Checkout (free trial first) when
+ * the club needs to pay; Stripe's portal for the card and the plan.
+ */
 export function Billing(props: { api: ClubApi }) {
   const billing = useAsync(
     () => Promise.all([props.api.getSubscription(), props.api.listPlans()]),
     [props.api],
   );
-  const subscription = billing.status === 'ready' ? billing.value[0] : null;
 
   return (
-    <Page
-      title="Billing"
-      description="Your club's plan, payment and invoices."
-      actions={subscription ? <ManageSubscription api={props.api} /> : null}
-    >
+    <Page title="Billing" description="Your club's plan, payment and invoices.">
       <Loadable state={billing} noClub={<PlansBeforeClub />} skeleton="stats">
         {([sub, plans]) => (
-          <div className="billing">
-            <Status subscription={sub} plans={plans} />
-            {sub && isEntitledStatus(sub.status) ? null : <Pay api={props.api} plans={plans} />}
-            <Invoices />
+          <div className="grid grid-cols-[minmax(0,1fr)] gap-4">
+            {sub ? attention(sub, entitlementFor(sub.clubId, sub).featuresUntil) : null}
+            <div className="grid items-start gap-4 docked:grid-cols-[minmax(0,1fr)_minmax(0,1.4fr)]">
+              <div className="grid grid-cols-[minmax(0,1fr)] gap-4">
+                <PlanCard api={props.api} subscription={sub} plans={plans} />
+                {sub && isEntitledStatus(sub.status) ? null : <Pay api={props.api} plans={plans} />}
+              </div>
+              <Invoices />
+            </div>
           </div>
         )}
       </Loadable>
-      <p className="billing__free">
-        <Radio size={ICON_SIZE.md} aria-hidden />
+      <p className="mt-6 flex items-center gap-2 text-small text-muted-foreground">
+        <Radio className="size-4 shrink-0" aria-hidden />
         {MESH_STAYS_FREE}
       </p>
     </Page>
@@ -86,28 +97,29 @@ const priceLabel = (interval: BillingInterval) => {
 /** Prices for an admin who has not created the club yet. */
 function PlansBeforeClub() {
   return (
-    <div className="billing">
-      <StatGrid aria-label="Prices">
-        {BILLING_INTERVALS.map((interval) => {
-          const pricing = CLUB_PRICING.intervals[interval];
-          return (
-            <StatTile
-              key={interval}
-              label={pricing.label}
-              value={pricing.price}
-              hint={pricing.badge}
-            />
-          );
-        })}
-      </StatGrid>
-      <p className="form-note">{CLUB_PRICING.terms}</p>
-      <div>
-        <ButtonLink variant="primary" href={pageHref('club')}>
-          Create your club
-        </ButtonLink>
-      </div>
-      <p className="form-note">Create your club first, then start the free trial here.</p>
-    </div>
+    <Card className="max-w-xl">
+      <CardHeader>
+        <CardTitle role="heading" aria-level={2}>
+          Club plan
+        </CardTitle>
+      </CardHeader>
+      <CardContent className="grid gap-4">
+        <FactList
+          label="Prices"
+          facts={BILLING_INTERVALS.map((interval) => {
+            const pricing = CLUB_PRICING.intervals[interval];
+            return { label: pricing.label, value: pricing.price, hint: pricing.badge };
+          })}
+        />
+        <p className={formNote}>{CLUB_PRICING.terms}</p>
+        <p className={formNote}>Create your club first, then start the free trial here.</p>
+      </CardContent>
+      <CardFooter>
+        <Button asChild>
+          <a href={pageHref('club')}>Create your club</a>
+        </Button>
+      </CardFooter>
+    </Card>
   );
 }
 
@@ -119,40 +131,58 @@ function dateLabel(sub: Subscription): string {
   return sub.cancelAtPeriodEnd || sub.status === 'canceled' ? 'Ends on' : 'Renews on';
 }
 
-/** The banner for a subscription that needs attention, if it does. */
+const ALERT_ICONS: Record<'warning' | 'destructive' | 'info', LucideIcon> = {
+  warning: TriangleAlert,
+  destructive: CircleAlert,
+  info: Info,
+};
+
+/** An Alert with its tone's icon, a title and a line. */
+function Notice(props: { tone: keyof typeof ALERT_ICONS; title: string; children: ReactNode }) {
+  const Icon = ALERT_ICONS[props.tone];
+  return (
+    <Alert variant={props.tone}>
+      <Icon aria-hidden />
+      <AlertTitle>{props.title}</AlertTitle>
+      <AlertDescription>{props.children}</AlertDescription>
+    </Alert>
+  );
+}
+
+/** The Alert for a subscription that needs attention, if it does. */
 function attention(sub: Subscription, featuresUntil: string | undefined): ReactNode {
   const now = Date.now();
   switch (billingAlert(sub, now)) {
     case 'pastDue':
       return (
-        <Banner tone="danger" title={SUBSCRIPTION_STATUS_LABELS[sub.status]}>
+        <Notice tone="destructive" title={SUBSCRIPTION_STATUS_LABELS[sub.status]}>
           {inGrace(featuresUntil, now)
             ? 'Update the card under Manage subscription before the grace period ends.'
             : 'Club features are off until a payment goes through. Update the card under Manage subscription.'}
-        </Banner>
+        </Notice>
       );
     case 'trialEnding':
       return (
-        <Banner
+        <Notice
           tone="warning"
           title={`The free trial ends ${inDays(Date.parse(sub.paidThrough!), now)}`}
         >
           Billing starts then. Change the plan or card under Manage subscription.
-        </Banner>
+        </Notice>
       );
   }
   if (sub.cancelAtPeriodEnd && sub.paidThrough)
     return (
-      <Banner tone="info" title="Set not to renew">
+      <Notice tone="info" title="Set not to renew">
         The subscription ends on {formatDate(sub.paidThrough)}. Turn renewal back on under Manage
         subscription.
-      </Banner>
+      </Notice>
     );
   if (!isEntitledStatus(sub.status))
     return (
-      <Banner tone="warning" title={SUBSCRIPTION_STATUS_LABELS[sub.status]}>
+      <Notice tone="warning" title={SUBSCRIPTION_STATUS_LABELS[sub.status]}>
         Club features need a subscription. Start one below.
-      </Banner>
+      </Notice>
     );
   return null;
 }
@@ -169,52 +199,79 @@ function graceLine(sub: Subscription, featuresUntil: string | undefined, now: nu
     : 'The grace period is over: club features are off.';
 }
 
-/** Status, plan (name and price) and the date that matters next. */
-function Status(props: { subscription: Subscription | null; plans: readonly Plan[] }) {
+/** The plan Card: its name and status, price and cycle, the next date, and Manage subscription. */
+function PlanCard(props: {
+  api: ClubApi;
+  subscription: Subscription | null;
+  plans: readonly Plan[];
+}) {
   const { subscription } = props;
   if (!subscription)
     return (
-      <Banner tone="info" title="No subscription yet.">
+      <Notice tone="info" title="No subscription yet.">
         Start the free trial below. Club stands, areas and the property line reach members once the
         club is paid for.
-      </Banner>
+      </Notice>
     );
   const now = Date.now();
   const { featuresUntil } = entitlementFor(subscription.clubId, subscription);
-  const pill = clubStatus(subscription, now);
+  const status = clubStatus(subscription, now);
   const plan = planLabel(subscription, props.plans);
   return (
-    <>
-      {attention(subscription, featuresUntil)}
-      <StatGrid aria-label={SUBSCRIPTION_STRIP} three>
-        <StatTile
-          label="Status"
-          value={
-            pill ? <StatusPill status={pill} /> : SUBSCRIPTION_STATUS_LABELS[subscription.status]
-          }
-          hint={graceLine(subscription, featuresUntil, now)}
+    <Card>
+      <CardHeader>
+        <CardTitle role="heading" aria-level={2}>
+          Club plan
+        </CardTitle>
+      </CardHeader>
+      <CardContent>
+        <FactList
+          label={SUBSCRIPTION_STRIP}
+          className="grid gap-4"
+          facts={[
+            {
+              label: 'Status',
+              value: status ? (
+                <StatusBadge status={status} />
+              ) : (
+                SUBSCRIPTION_STATUS_LABELS[subscription.status]
+              ),
+              hint: graceLine(subscription, featuresUntil, now),
+            },
+            { label: 'Plan', value: plan.value, hint: plan.hint },
+            // While trialing, paidThrough is the trial's end.
+            {
+              label: dateLabel(subscription),
+              value: subscription.paidThrough
+                ? formatDate(subscription.paidThrough)
+                : 'Not paid yet',
+            },
+          ]}
         />
-        <StatTile label="Plan" value={plan.value} hint={plan.hint} />
-        {/* While trialing, paidThrough is the trial's end. */}
-        <StatTile
-          label={dateLabel(subscription)}
-          value={subscription.paidThrough ? formatDate(subscription.paidThrough) : 'Not paid yet'}
-        />
-      </StatGrid>
-    </>
+      </CardContent>
+      <CardFooter className="flex-col items-start">
+        <ManageSubscription api={props.api} />
+      </CardFooter>
+    </Card>
   );
 }
 
 /** Invoices: not listed on the web yet, so an empty state says when they will be. */
 function Invoices() {
   return (
-    <section className="billing__invoices" aria-labelledby="invoices">
-      <h2 id="invoices" className="section-title">
-        Invoices
-      </h2>
-      <EmptyState icon={Receipt} title={NO_INVOICES.title} titleAs="h3">
-        {NO_INVOICES.line}
-      </EmptyState>
+    <section aria-labelledby="invoices">
+      <Card>
+        <CardHeader>
+          <CardTitle id="invoices" role="heading" aria-level={2}>
+            Invoices
+          </CardTitle>
+        </CardHeader>
+        <CardContent>
+          <EmptyState icon={Receipt} title={NO_INVOICES.title} titleAs="h3">
+            {NO_INVOICES.line}
+          </EmptyState>
+        </CardContent>
+      </Card>
     </section>
   );
 }
@@ -245,7 +302,7 @@ function useStripeRedirect() {
     }
   };
   const alert = error ? (
-    <p className="form-error" role="alert">
+    <p className={formError} role="alert">
       {REDIRECT_ERRORS[error]}
     </p>
   ) : null;
@@ -256,16 +313,18 @@ function useStripeRedirect() {
 function ManageSubscription(props: { api: ClubApi }) {
   const portal = useStripeRedirect();
   return (
-    <div className="stack-action">
-      <Button
-        icon={ExternalLink}
-        loading={portal.busy}
+    <>
+      <BusyButton
+        variant="outline"
+        busy={portal.busy}
+        busyLabel="Opening…"
+        icon={<ExternalLink aria-hidden />}
         onClick={() => void portal.go(() => props.api.openBillingPortal())}
       >
         Manage subscription
-      </Button>
+      </BusyButton>
       {portal.alert}
-    </div>
+    </>
   );
 }
 
@@ -276,39 +335,47 @@ function Pay(props: { api: ClubApi; plans: readonly Plan[] }) {
 
   if (!plan)
     return (
-      <Banner tone="info" title="Payments are not open yet.">
+      <Notice tone="info" title="Payments are not open yet.">
         Check back soon.
-      </Banner>
+      </Notice>
     );
 
   return (
-    <section className="form-plate" aria-labelledby="subscribe">
-      <h2 id="subscribe" className="section-title">
-        Subscribe the club
-      </h2>
-      <RadioGroup
-        legend="Billing"
-        options={BILLING_INTERVALS.map((option) => ({
-          value: option,
-          label: priceLabel(option),
-          hint: CLUB_PRICING.intervals[option].trial,
-        }))}
-        value={interval}
-        onChange={setChosenInterval}
-      />
-      <div className="form-plate__actions">
-        <Button
-          variant="primary"
-          icon={CreditCard}
-          loading={checkout.busy}
-          onClick={() => void checkout.go(() => props.api.startCheckout(plan.id, interval))}
-        >
-          {CLUB_PRICING.cta}
-        </Button>
-      </div>
-      <p className="form-note">{CLUB_PRICING.terms}</p>
-      <p className="form-note">Payment is handled by Stripe. You come back here when it is done.</p>
-      {checkout.alert}
+    <section aria-labelledby="subscribe">
+      <Card>
+        <CardHeader>
+          <CardTitle id="subscribe" role="heading" aria-level={2}>
+            Subscribe the club
+          </CardTitle>
+        </CardHeader>
+        <CardContent className="grid gap-4">
+          <ChoiceGroup<BillingInterval>
+            label="Billing"
+            choices={BILLING_INTERVALS.map((option) => ({
+              value: option,
+              label: priceLabel(option),
+              hint: CLUB_PRICING.intervals[option].trial,
+            }))}
+            value={interval}
+            onChange={setChosenInterval}
+          />
+          <p className={formNote}>{CLUB_PRICING.terms}</p>
+          <p className={formNote}>
+            Payment is handled by Stripe. You come back here when it is done.
+          </p>
+        </CardContent>
+        <CardFooter className="flex-col items-start">
+          <BusyButton
+            busy={checkout.busy}
+            busyLabel="Opening…"
+            icon={<CreditCard aria-hidden />}
+            onClick={() => void checkout.go(() => props.api.startCheckout(plan.id, interval))}
+          >
+            {CLUB_PRICING.cta}
+          </BusyButton>
+          {checkout.alert}
+        </CardFooter>
+      </Card>
     </section>
   );
 }
