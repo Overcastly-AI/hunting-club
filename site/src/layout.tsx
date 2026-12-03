@@ -214,22 +214,3 @@ export function Picture(props: { shot: Shot; className?: string; priority?: bool
 
 /** The frame a capture sits in on a page: a hairline, radius xl, no shadow. */
 export const SHOT_FRAME = 'overflow-hidden rounded-xl border border-border bg-card';
-
-/** Where a real capture will go, at its final crop, until there is one (never a mock-up). */
-export function ShotPlaceholder(props: { label: string; aspect: '4:5' | '16:10' }) {
-  return (
-    <figure className="grid gap-2">
-      <div
-        role="img"
-        aria-label={`Screenshot coming soon: ${props.label}`}
-        className={cn(
-          'grid place-items-center rounded-xl border border-dashed border-input text-muted-foreground',
-          props.aspect === '4:5' ? 'aspect-[4/5] max-w-sm' : 'aspect-[16/10]',
-        )}
-      >
-        <span>Screenshot coming soon</span>
-      </div>
-      <figcaption className="text-small text-muted-foreground">{props.label}</figcaption>
-    </figure>
-  );
-}

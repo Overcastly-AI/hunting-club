@@ -1,13 +1,13 @@
 import { APP_NAME } from '@huntclub/shared';
 import { cn } from '@huntclub/ui/lib/utils';
 import { FEATURE_GROUPS, type FeatureGroup } from '../features';
-import { Band, LinkButton, PageHead, Picture, SHOT_FRAME, ShotPlaceholder } from '../layout';
+import type { Shot } from '../images';
+import { Band, LinkButton, PageHead, Picture, SHOT_FRAME } from '../layout';
 import { GET_THE_APP, PAGE_PATHS } from '../routes';
 
-/** A feature's picture: the real capture, or a labelled frame where one is still to come. */
-function FeatureShot(props: { shot: FeatureGroup['shot'] }) {
+/** A feature's picture: a real capture of the app or the club admin. */
+function FeatureShot(props: { shot: Shot }) {
   const { shot } = props;
-  if ('comingSoon' in shot) return <ShotPlaceholder label={shot.comingSoon} aspect={shot.aspect} />;
   const phone = shot.height > shot.width;
   return (
     <div className={cn(SHOT_FRAME, phone && 'max-w-sm')}>
@@ -53,13 +53,16 @@ export function Features() {
         <Band
           key={group.id}
           id={group.id}
-          wrapClassName="grid items-start gap-8 lg:grid-cols-[5fr_7fr] lg:gap-16"
+          wrapClassName={cn(
+            'grid items-start gap-8',
+            group.shot && 'lg:grid-cols-[5fr_7fr] lg:gap-16',
+          )}
         >
-          <div className="grid gap-4">
+          <div className={cn('grid gap-4', !group.shot && 'max-w-[68ch]')}>
             <h2 className="text-page-title">{group.title}</h2>
             <Plans group={group} />
           </div>
-          <FeatureShot shot={group.shot} />
+          {group.shot && <FeatureShot shot={group.shot} />}
         </Band>
       ))}
     </>
