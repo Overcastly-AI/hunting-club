@@ -6,7 +6,6 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { formatClockTime, hasClubFeatures, sunReadout } from '@huntclub/shared';
 import { useClubEntitlement } from '../club/entitlement';
-import { EmptyState } from '../components/EmptyState';
 import { Screen } from '../components/Screen';
 import { useNow } from '../hooks/useNow';
 import { sunSentence } from './sunLine';
@@ -19,6 +18,7 @@ import { BoardMap } from './components/BoardMap';
 import { LinkBanner } from './components/LinkBanner';
 import { OpenStandsList } from './components/OpenStandsList';
 import { OutList } from './components/OutList';
+import { Empty } from '../ui';
 
 /** Clock and ages on the board refresh every 15 s. */
 const BOARD_TICK_MS = 15_000;
@@ -59,10 +59,10 @@ export function BoardScreen() {
     return (
       <>
         <Screen title="Clubhouse board">
-          <EmptyState icon={Tablet} title="The clubhouse board is part of a club subscription">
+          <Empty icon={Tablet} title="The clubhouse board is part of a club subscription">
             Ask your club admin to sign this tablet in to the club. Ask for a Hand and overdue
             alerts still show here.
-          </EmptyState>
+          </Empty>
         </Screen>
         <SafetyLayer canReply={false} onShowOnMap={() => undefined} />
       </>

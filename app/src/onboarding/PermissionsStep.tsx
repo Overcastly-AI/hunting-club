@@ -2,10 +2,6 @@ import { Bell, Bluetooth, MapPin, type LucideIcon } from 'lucide-react-native';
 import { useState } from 'react';
 import { Text } from 'react-native';
 
-import { Badge } from '../components/Badge';
-import { Banner } from '../components/Banner';
-import { Button } from '../components/Button';
-import { Card } from '../components/Card';
 import { Screen } from '../components/Screen';
 import type { PermissionCopy } from '../permissions/askPermission';
 import { BLUETOOTH_PERMISSION_COPY, ensureBluetoothPermission } from '../permissions/bluetooth';
@@ -15,8 +11,9 @@ import {
   NOTIFICATIONS_PERMISSION_COPY,
 } from '../permissions/notifications';
 import { radioCopy } from '../radio/copy';
-import { makeStyles, textStyles } from '../theme';
+import { makeUiStyles, uiText } from '../theme';
 import { onboardingCopy } from './copy';
+import { Alert, Badge, Button, Card, CardAction, CardContent, CardHeader, CardTitle } from '../ui';
 
 const copy = onboardingCopy.permissions;
 
@@ -93,31 +90,38 @@ export function PermissionsStep({ onNext }: { onNext: () => void }) {
       {ROWS.map((row) => {
         const outcome = outcomes[row.id];
         return (
-          <Card
-            key={row.id}
-            title={copy[row.id]}
-            status={outcome === 'allowed' ? <Badge tone="success" label={copy.allowed} /> : null}
-          >
-            <Text style={styles.body}>{row.reason.askBody}</Text>
-            {outcome && outcome !== 'allowed' ? (
-              <Banner tone="warning" live>
-                {NOT_ALLOWED_TEXT[outcome]}
-              </Banner>
-            ) : null}
-            {outcome !== 'allowed' ? (
-              <Button
-                icon={row.icon}
-                label={copy.allow[row.id]}
-                disabled={asking !== null && asking !== row.id}
-                loading={asking === row.id}
-                onPress={() => void ask(row)}
-              />
-            ) : null}
+          <Card key={row.id}>
+            <CardHeader>
+              <CardTitle>{copy[row.id]}</CardTitle>
+              {outcome === 'allowed' ? (
+                <CardAction>
+                  <Badge variant="success" label={copy.allowed} />
+                </CardAction>
+              ) : null}
+            </CardHeader>
+            <CardContent>
+              <Text style={styles.body}>{row.reason.askBody}</Text>
+              {outcome && outcome !== 'allowed' ? (
+                <Alert variant="warning" live>
+                  {NOT_ALLOWED_TEXT[outcome]}
+                </Alert>
+              ) : null}
+              {outcome !== 'allowed' ? (
+                <Button
+                  variant="outline"
+                  icon={row.icon}
+                  label={copy.allow[row.id]}
+                  disabled={asking !== null && asking !== row.id}
+                  loading={asking === row.id}
+                  onPress={() => void ask(row)}
+                />
+              ) : null}
+            </CardContent>
           </Card>
         );
       })}
       <Button
-        variant="primary"
+        variant="default"
         size="lg"
         label={copy.continue}
         disabled={asking !== null}
@@ -127,6 +131,6 @@ export function PermissionsStep({ onNext }: { onNext: () => void }) {
   );
 }
 
-const useStyles = makeStyles((theme) => ({
-  body: { ...textStyles.body, color: theme.colors.textSecondary },
+const useStyles = makeUiStyles((ui) => ({
+  body: { ...uiText('body'), color: ui.colors['muted-foreground'] },
 }));

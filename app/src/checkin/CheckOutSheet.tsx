@@ -1,8 +1,8 @@
 import { Text } from 'react-native';
 
-import { Sheet } from '../components/Sheet';
 import { SlideToConfirm } from '../components/SlideToConfirm';
-import { makeStyles, textStyles } from '../theme';
+import { makeUiStyles, uiText } from '../theme';
+import { Sheet } from '../ui';
 import { useCheckInActions, type CheckInRadio } from './CheckInRadio';
 import { SendStatusText } from './SendStatusText';
 
@@ -30,6 +30,6 @@ export function CheckOutSheet({ radio, visible, onClose }: Props) {
   );
 }
 
-const useStyles = makeStyles((theme) => ({
-  body: { ...textStyles.body, color: theme.colors.textSecondary },
+const useStyles = makeUiStyles((ui) => ({
+  body: { ...uiText('body'), color: ui.colors['muted-foreground'] },
 }));

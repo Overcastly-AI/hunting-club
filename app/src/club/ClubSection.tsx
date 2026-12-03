@@ -11,10 +11,6 @@ import {
   UserRound,
 } from 'lucide-react-native';
 
-import { Badge } from '../components/Badge';
-import { Banner } from '../components/Banner';
-import { Button } from '../components/Button';
-import { Card } from '../components/Card';
 import { makeStyles, spacing, textStyles } from '../theme';
 import { useClub } from './ClubProvider';
 import { clubCopy } from './copy';
@@ -22,6 +18,7 @@ import { hasClubFeatures } from '@huntclub/shared';
 import { entitlementOf } from './entitlement';
 import { editCopy } from './edit/copy';
 import { CLUB_MAP_ROUTE, SIGN_IN_ROUTE } from './routes';
+import { Alert, Badge, Button, Card, CardContent, CardHeader, CardTitle } from '../ui';
 
 const copy = clubCopy.section;
 
@@ -45,68 +42,82 @@ export function ClubSection({ now = Date.now }: { now?: () => number }) {
   };
 
   return (
-    <Card title={copy.heading}>
-      {clubs.length === 0 ? <Text style={styles.body}>{copy.none}</Text> : null}
-      {clubs.map((club) => (
-        <View key={club.id} style={styles.club}>
-          <View style={styles.nameRow}>
-            <Text style={styles.name}>{club.name}</Text>
-            {club.role ? (
-              <Badge
-                tone={club.role === 'admin' ? 'info' : 'neutral'}
-                icon={club.role === 'admin' ? ShieldCheck : UserRound}
-                label={copy.role[club.role]}
+    <Card>
+      <CardHeader>
+        <CardTitle>{copy.heading}</CardTitle>
+      </CardHeader>
+      <CardContent>
+        {clubs.length === 0 ? <Text style={styles.body}>{copy.none}</Text> : null}
+        {clubs.map((club) => (
+          <View key={club.id} style={styles.club}>
+            <View style={styles.nameRow}>
+              <Text style={styles.name}>{club.name}</Text>
+              {club.role ? (
+                <Badge
+                  variant={club.role === 'admin' ? 'info' : 'secondary'}
+                  icon={club.role === 'admin' ? ShieldCheck : UserRound}
+                  label={copy.role[club.role]}
+                />
+              ) : null}
+            </View>
+            {club.pendingInvite ? <Alert variant="info">{copy.pending}</Alert> : null}
+            {club.syncedAt !== null ? (
+              hasClubFeatures(entitlementOf(club), now()) ? (
+                <Badge variant="success" label={copy.featuresOpen} />
+              ) : (
+                <Alert variant="warning">{copy.featuresClosed}</Alert>
+              )
+            ) : null}
+            {/* Club admins draw the property line and place stands; members never see this. */}
+            {club.role === 'admin' && hasClubFeatures(entitlementOf(club), now()) ? (
+              <Button
+                variant="outline"
+                icon={MapIcon}
+                label={editCopy.entry}
+                detail={editCopy.entryHint}
+                onPress={() =>
+                  router.push({ pathname: CLUB_MAP_ROUTE, params: { clubId: club.id } })
+                }
               />
             ) : null}
           </View>
-          {club.pendingInvite ? <Banner tone="info">{copy.pending}</Banner> : null}
-          {club.syncedAt !== null ? (
-            hasClubFeatures(entitlementOf(club), now()) ? (
-              <Badge tone="success" label={copy.featuresOpen} />
-            ) : (
-              <Banner tone="warning">{copy.featuresClosed}</Banner>
-            )
-          ) : null}
-          {/* Club admins draw the property line and place stands; members never see this. */}
-          {club.role === 'admin' && hasClubFeatures(entitlementOf(club), now()) ? (
+        ))}
+        {failed ? (
+          <Alert variant="warning" live>
+            {copy.syncFailed}
+          </Alert>
+        ) : null}
+        {!cloudAvailable ? (
+          clubs.length > 0 ? (
+            <Alert variant="info">{copy.unavailable}</Alert>
+          ) : null
+        ) : signedIn ? (
+          <>
+            {clubs.length > 0 ? (
+              <Button
+                variant="outline"
+                icon={RefreshCw}
+                label={busy ? copy.syncing : copy.sync}
+                loading={busy}
+                onPress={() => void runSync()}
+              />
+            ) : null}
             <Button
-              icon={MapIcon}
-              label={editCopy.entry}
-              detail={editCopy.entryHint}
-              onPress={() => router.push({ pathname: CLUB_MAP_ROUTE, params: { clubId: club.id } })}
+              variant="ghost"
+              icon={LogOut}
+              label={copy.signOut}
+              onPress={() => void session.signOut().then(reload)}
             />
-          ) : null}
-        </View>
-      ))}
-      {failed ? (
-        <Banner tone="warning" live>
-          {copy.syncFailed}
-        </Banner>
-      ) : null}
-      {!cloudAvailable ? (
-        clubs.length > 0 ? (
-          <Banner tone="info">{copy.unavailable}</Banner>
-        ) : null
-      ) : signedIn ? (
-        <>
-          {clubs.length > 0 ? (
-            <Button
-              icon={RefreshCw}
-              label={busy ? copy.syncing : copy.sync}
-              loading={busy}
-              onPress={() => void runSync()}
-            />
-          ) : null}
+          </>
+        ) : (
           <Button
-            variant="tertiary"
-            icon={LogOut}
-            label={copy.signOut}
-            onPress={() => void session.signOut().then(reload)}
+            variant="outline"
+            icon={LogIn}
+            label={copy.signIn}
+            onPress={() => router.push(SIGN_IN_ROUTE)}
           />
-        </>
-      ) : (
-        <Button icon={LogIn} label={copy.signIn} onPress={() => router.push(SIGN_IN_ROUTE)} />
-      )}
+        )}
+      </CardContent>
     </Card>
   );
 }

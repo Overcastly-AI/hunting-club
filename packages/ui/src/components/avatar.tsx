@@ -7,7 +7,7 @@ import { cn } from '../lib/utils';
 export const avatarVariants = cva('relative flex shrink-0 overflow-hidden', {
   variants: {
     shape: { round: 'rounded-full', square: 'rounded-md' },
-    size: { sm: 'size-7', default: 'size-8' },
+    size: { sm: 'size-avatar-sm', default: 'size-avatar' },
   },
   defaultVariants: { shape: 'round', size: 'default' },
 });

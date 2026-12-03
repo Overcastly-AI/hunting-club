@@ -74,6 +74,11 @@ export const UI_EFFECT_VARIABLES = {
   hudBorder: 'hud-border',
 } as const satisfies Record<keyof ThemeEffects, string>;
 
+/** Every edge is 1 px (redesign spec 1.4); 2 px only for the rings below. */
+export const UI_BORDER_WIDTH = 1;
+/** The focus ring: 2 px of `--ring`, 2 px outside the box (`:focus-visible` on the web). */
+export const UI_RING = { width: 2, offset: 2 } as const;
+
 /** Corner radii in px (redesign spec 1.4). `base` is shadcn's `--radius` (`rounded-lg`). */
 export const uiRadius = { base: 8, sm: 4, md: 6, lg: 8, xl: 12, full: 999 } as const;
 export type UiRadius = Exclude<keyof typeof uiRadius, 'base'>;
@@ -81,6 +86,18 @@ export type UiRadius = Exclude<keyof typeof uiRadius, 'base'>;
 /** Archivo at normal width only (never the `wdth` axis), three weights (redesign spec 2). */
 export const uiFontWeight = { normal: 400, medium: 500, semibold: 600 } as const;
 export const UI_FONT_STRETCH = '100%';
+export type UiFontWeight = (typeof uiFontWeight)[keyof typeof uiFontWeight];
+
+/**
+ * The app's static Archivo cuts, one font family per weight (React Native cannot pick a weight
+ * from one family reliably on both platforms). Each is app/assets/fonts/<name>.ttf, made from
+ * the variable file at normal width (app/assets/fonts/README.md).
+ */
+export const UI_FONT_FACES = {
+  400: 'Archivo-Regular',
+  500: 'Archivo-Medium',
+  600: 'Archivo-SemiBold',
+} as const satisfies Record<UiFontWeight, string>;
 
 /** A size in px on desktop (>= 1024 with a fine pointer) and on touch (the app; phones, tablets). */
 export interface Responsive {
@@ -93,7 +110,7 @@ const both = (px: number): Responsive => ({ desktop: px, touch: px });
 export interface UiTextStyle {
   readonly size: Responsive;
   readonly lineHeight: Responsive;
-  readonly weight: (typeof uiFontWeight)[keyof typeof uiFontWeight];
+  readonly weight: UiFontWeight;
   /** Letter spacing in em (0 for none). */
   readonly tracking: number;
   /** Tabular figures: anything measured (a time, a distance, a count, a price). */
@@ -178,6 +195,8 @@ export const uiControl = {
   tabs: r(36, 40),
   tabsTrigger: r(30, 34),
   badge: both(22),
+  /** A Badge's icon. */
+  badgeIcon: both(14),
   count: both(20),
   tableHead: both(36),
   /** A table row; stacked rows on touch. */
@@ -196,6 +215,9 @@ export const uiControl = {
   switchKnob: r(12, 18),
   /** Checkbox and radio. */
   check: r(16, 20),
+  /** Avatar `default` and `sm` (round for a person, square for a club). */
+  avatar: both(32),
+  avatarSm: both(28),
   /** The map pill. */
   pill: r(36, 40),
   /** Lucide icons inside controls. */
@@ -204,6 +226,9 @@ export const uiControl = {
   hit: both(sizes.minTapTarget),
 } as const satisfies Record<string, Responsive>;
 export type UiControlName = keyof typeof uiControl;
+
+/** The Checkbox tick's stroke (heavier than the icons' so it reads at 12 to 16 px). */
+export const UI_CHECK_STROKE = 2.5;
 
 /** Desktop sizes apply at >= 1024 with a fine pointer; anything else is touch (redesign spec 3). */
 export const TOUCH_MEDIA = `(max-width: ${breakpoints.desktop - 1}px), (pointer: coarse)`;

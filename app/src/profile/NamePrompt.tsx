@@ -1,14 +1,12 @@
 import { useState } from 'react';
 import { Text } from 'react-native';
 
-import { Button } from '../components/Button';
-import { Card } from '../components/Card';
-import { Sheet } from '../components/Sheet';
 import { useRadio } from '../radio/RadioProvider';
 import { makeStyles, textStyles } from '../theme';
 import { nameCopy } from './copy';
 import { NameForm } from './ProfileFields';
 import { useProfile } from './ProfileProvider';
+import { Button, Card, CardContent, CardHeader, CardTitle, Sheet } from '../ui';
 
 type SheetProps = {
   visible: boolean;
@@ -71,15 +69,21 @@ export function YourNameSection() {
   const { profile } = useProfile();
   const [open, setOpen] = useState(false);
   return (
-    <Card title={nameCopy.title}>
-      <Text style={profile ? styles.name : styles.body}>
-        {profile ? `${profile.displayName} (${profile.initials})` : nameCopy.section.notSet}
-      </Text>
-      <Button
-        label={profile ? nameCopy.section.change : nameCopy.section.set}
-        onPress={() => setOpen(true)}
-      />
-      <NamePromptSheet visible={open} onClose={() => setOpen(false)} />
+    <Card>
+      <CardHeader>
+        <CardTitle>{nameCopy.title}</CardTitle>
+      </CardHeader>
+      <CardContent>
+        <Text style={profile ? styles.name : styles.body}>
+          {profile ? `${profile.displayName} (${profile.initials})` : nameCopy.section.notSet}
+        </Text>
+        <Button
+          variant="outline"
+          label={profile ? nameCopy.section.change : nameCopy.section.set}
+          onPress={() => setOpen(true)}
+        />
+        <NamePromptSheet visible={open} onClose={() => setOpen(false)} />
+      </CardContent>
     </Card>
   );
 }

@@ -3,11 +3,11 @@ import { OVERDUE_ALERT_LABEL, type ConditionsReadout, type Wording } from '@hunt
 import { ChevronDown, ChevronUp, Users } from 'lucide-react-native';
 import { Pressable, Text, View } from 'react-native';
 
-import { Button } from '../../components/Button';
 import { ICON_SIZE, makeStyles, radii, sizes, spacing, textStyles, useTheme } from '../../theme';
 import { MESH_QUIET_DETAIL, MESH_TONE_COLOR, describeMeshStatus } from '../meshStatus';
 import type { MeshStatus } from '../types';
 import { ReadoutStrip } from './ReadoutStrip';
+import { Button } from '../../ui';
 
 /** The pill's spoken hint, and the card's Party link. */
 export const PILL_HINT = 'Shows sunrise, sunset, wind, temperature and the mesh';
@@ -92,7 +92,7 @@ export function MapPill(props: Props) {
             </View>
           </View>
           <View style={styles.link}>
-            <Button icon={Users} label={PARTY_LINK} onPress={props.onParty} />
+            <Button variant="outline" icon={Users} label={PARTY_LINK} onPress={props.onParty} />
           </View>
         </View>
       ) : null}

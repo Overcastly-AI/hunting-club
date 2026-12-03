@@ -4,7 +4,7 @@ import { StyleSheet } from 'react-native';
 import { useTheme } from './ThemeProvider';
 
 /** What StyleSheet.create accepts: named view, text and image styles. */
-type NamedStyles = Parameters<typeof StyleSheet.create>[0];
+export type NamedStyles = Parameters<typeof StyleSheet.create>[0];
 
 /**
  * A component's styles built from the current theme:

@@ -3,11 +3,8 @@ import { ScanQrCode, Users } from 'lucide-react-native';
 import { useContext, useState } from 'react';
 import { Text } from 'react-native';
 
-import { Banner } from '../components/Banner';
-import { Button } from '../components/Button';
 import { QrScanner } from '../components/QrScanner';
 import { Screen } from '../components/Screen';
-import { Sheet } from '../components/Sheet';
 import { ensureCameraPermission } from '../permissions/camera';
 import { radioCopy } from '../radio/copy';
 import { makeStyles, textStyles } from '../theme';
@@ -15,6 +12,7 @@ import { partyCopy } from './copy';
 import { joinErrorText } from './joinError';
 import { PartyRadioContext } from './PartyRadio';
 import { usePartyView } from './usePartyView';
+import { Alert, Button, Sheet } from '../ui';
 
 type Props = {
   onNext: () => void;
@@ -75,24 +73,24 @@ export function PartyStep({ onNext, onClubCode }: Props) {
     <Screen title={copy.title} description={copy.body}>
       {party ? (
         <>
-          <Banner tone="success">{party.role === 'creator' ? copy.started : copy.joined}</Banner>
-          <Button variant="primary" size="lg" label={copy.continue} onPress={onNext} />
+          <Alert variant="success">{party.role === 'creator' ? copy.started : copy.joined}</Alert>
+          <Button variant="default" size="lg" label={copy.continue} onPress={onNext} />
         </>
       ) : (
         <>
-          {!service ? <Banner tone="info">{copy.needsRadio}</Banner> : null}
+          {!service ? <Alert variant="info">{copy.needsRadio}</Alert> : null}
           {error ? (
-            <Banner tone="warning" live>
+            <Alert variant="warning" live>
               {error}
-            </Banner>
+            </Alert>
           ) : null}
           {busy === 'joining' ? (
-            <Banner tone="info" live>
+            <Alert variant="info" live>
               {partyCopy.scan.joining}
-            </Banner>
+            </Alert>
           ) : null}
           <Button
-            variant="primary"
+            variant="default"
             size="lg"
             icon={Users}
             label={busy === 'starting' ? copy.starting : copy.start}
@@ -107,13 +105,14 @@ export function PartyStep({ onNext, onClubCode }: Props) {
             }
           />
           <Button
+            variant="outline"
             icon={ScanQrCode}
             label={copy.scan}
             disabled={!service || busy !== null}
             onPress={() => void scan()}
           />
           <Button
-            variant="tertiary"
+            variant="ghost"
             label={radioCopy.pair.setUpLater}
             onPress={onNext}
             disabled={busy !== null}

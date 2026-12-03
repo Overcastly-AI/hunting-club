@@ -1,12 +1,13 @@
+import { UI_BORDER_WIDTH } from '@huntclub/design';
 import type { LatLon } from '@huntclub/mesh';
 import { STAND_TYPE_LABELS } from '@huntclub/shared';
-import { Pressable, Text, View } from 'react-native';
+import { Text, View } from 'react-native';
 
-import { RadioMark } from '../components/RadioMark';
 import { StandSquare } from '../components/StandSquare';
 import { distanceMeters, formatDistance } from '../map/geo';
 import { OPEN_STAND } from '../map/labels';
-import { makeStyles, sizes, spacing, textStyles } from '../theme';
+import { makeUiStyles, tabularNums, uiText } from '../theme';
+import { RadioGroup, RadioGroupItem } from '../ui';
 import { sortStands, type ClubStand } from './placement';
 
 /** The heading over the list. */
@@ -28,56 +29,36 @@ type Props = {
 
 /**
  * The club's stands to check in at: open stands nearest first, taken ones last (you can't
- * pick those). Each row: the stand-type square, name and state, distance, and a radio mark.
+ * pick those). Each row: the stand-type square, name and state, distance, and the radio.
  */
 export function StandList({ stands, here, chosen, onChoose }: Props) {
   const styles = useStyles();
   return (
-    <View accessibilityRole="radiogroup">
+    <RadioGroup value={chosen} onValueChange={onChoose} style={styles.group}>
       {sortStands(stands, here).map((stand) => {
-        const taken = !!stand.occupiedBy;
-        const selected = chosen === stand.meshId;
         const distance = here ? formatDistance(distanceMeters(here, stand.position)) : null;
         const detail = standDetail(stand);
         return (
-          <Pressable
-            key={stand.meshId}
-            accessibilityRole="radio"
-            accessibilityLabel={`${stand.name}. ${detail}${distance ? `, ${distance} away` : ''}`}
-            accessibilityState={{ selected, disabled: taken }}
-            disabled={taken}
-            onPress={() => onChoose(stand.meshId)}
-            style={({ pressed }) => [styles.row, pressed && styles.pressed]}
-          >
-            <StandSquare type={stand.type} />
-            <View style={styles.texts}>
-              <Text style={[styles.name, taken && styles.taken]}>{stand.name}</Text>
-              <Text style={styles.detail}>{detail}</Text>
-            </View>
-            {distance ? <Text style={styles.distance}>{distance}</Text> : null}
-            {taken ? null : <RadioMark chosen={selected} />}
-          </Pressable>
+          <View key={stand.meshId} style={styles.row}>
+            <RadioGroupItem
+              value={stand.meshId}
+              label={stand.name}
+              detail={detail}
+              accessibilityLabel={`${stand.name}. ${detail}${distance ? `, ${distance} away` : ''}`}
+              disabled={!!stand.occupiedBy}
+              leading={<StandSquare type={stand.type} />}
+              trailing={distance ? <Text style={styles.distance}>{distance}</Text> : null}
+            />
+          </View>
         );
       })}
-    </View>
+    </RadioGroup>
   );
 }
 
-const useStyles = makeStyles((theme) => ({
-  row: {
-    minHeight: sizes.listRow,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: spacing.sm + spacing.xs,
-    paddingHorizontal: spacing.xs / 2,
-    paddingVertical: spacing.xs,
-    borderTopWidth: 1,
-    borderColor: theme.colors.borderSubtle,
-  },
-  pressed: { backgroundColor: theme.colors.raised },
-  texts: { flex: 1 },
-  name: { ...textStyles.label, color: theme.colors.text },
-  taken: { color: theme.colors.textSecondary },
-  detail: { ...textStyles.caption, color: theme.colors.textSecondary },
-  distance: { ...textStyles.readoutInline, color: theme.colors.text },
+const useStyles = makeUiStyles((ui) => ({
+  // Rows touch, divided by hairlines.
+  group: { gap: 0 },
+  row: { borderTopWidth: UI_BORDER_WIDTH, borderColor: ui.colors.border },
+  distance: { ...uiText('label'), ...tabularNums, color: ui.colors.foreground },
 }));

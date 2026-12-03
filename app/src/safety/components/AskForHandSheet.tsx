@@ -1,11 +1,10 @@
 import { Text } from 'react-native';
 
-import { Button } from '../../components/Button';
-import { Sheet } from '../../components/Sheet';
 import { SlideToConfirm } from '../../components/SlideToConfirm';
 import { HELP_AUDIENCE_TEXT } from '../../domain/audience';
 import { memberIdentity } from '../../map/meshMapData';
-import { makeStyles, textStyles } from '../../theme';
+import { makeUiStyles, uiText } from '../../theme';
+import { Button, Sheet } from '../../ui';
 import { useHelpState, useSafetyRadio } from '../hooks';
 import { ASK_FOR_A_HAND, helpProgress } from '../wording';
 
@@ -36,7 +35,11 @@ export function AskForHandSheet({ visible, onClose }: Props) {
             {progress.detail}
           </Text>
           {state?.status === 'sending' ? (
-            <Button label="I’m OK, stop asking" onPress={() => radio?.help.cancel()} />
+            <Button
+              variant="outline"
+              label="I’m OK, stop asking"
+              onPress={() => radio?.help.cancel()}
+            />
           ) : null}
         </>
       ) : (
@@ -59,7 +62,7 @@ export function AskForHandSheet({ visible, onClose }: Props) {
   );
 }
 
-const useStyles = makeStyles((theme) => ({
-  title: { ...textStyles.title2, color: theme.colors.warning },
-  body: { ...textStyles.bodyLarge, color: theme.colors.text },
+const useStyles = makeUiStyles((ui) => ({
+  title: { ...uiText('title'), color: ui.colors.warning },
+  body: { ...uiText('body'), color: ui.colors.foreground },
 }));

@@ -1,25 +1,28 @@
 // The map-first map chrome (docs/DESIGN.md): the freshness ring, padded marker tap areas, the
 // readout strip with missing data, and the bottom sheet's states, in both themes.
 import {
-  BUTTON_PADDING,
   darkTheme,
+  fontWidth,
+  UI_BORDER_WIDTH,
   lightTheme,
   mapChrome,
   sheetDetentHeights,
   sheetPeek,
-  textScale,
   textWidth,
   type Theme,
   type ThemePreference,
 } from '@huntclub/design';
 import { CALM, UNKNOWN_VALUE, conditionsReadout, type ConditionsReadout } from '@huntclub/shared';
 import { render, screen, within } from '@testing-library/react-native';
+import { Hand } from 'lucide-react-native';
 import type { ReactElement } from 'react';
 import { StyleSheet } from 'react-native';
 
 import { NOW, hunterFixture, openStandFixture, sheetFixture } from '../../test-utils/mapFixtures';
+import { iconsOf } from '../../test-utils/icons';
+import { BUTTON_PADDING } from '../../ui';
 import { inTheme } from '../../test-utils/themeAudit';
-import { ICON_SIZE, maxFontScale, sizes, spacing } from '../../theme';
+import { maxFontScale, sizes, spacing, uiThemes } from '../../theme';
 import { FRESHNESS_RING, HunterMarker } from '../components/HunterMarker';
 import {
   MapBottomSheet,
@@ -201,7 +204,7 @@ describe('the bottom sheet', () => {
   });
 
   it.each(THEMES)(
-    'draws Ask for a Hand gold on its wash with a hand, never red (%s)',
+    'draws Ask for a Hand as an outline with a gold hand, never red (%s)',
     async (name, theme) => {
       await draw(
         <MapBottomSheet {...sheetFixture()} state="notCheckedIn" onCheckIn={jest.fn()} />,
@@ -212,9 +215,10 @@ describe('the bottom sheet', () => {
         screen.getByRole('button', { name: 'Ask for a Hand. Pings your party' }).props.style,
       );
       expect([ask.backgroundColor, ask.borderColor]).toEqual([
-        theme.colors.warningTint,
-        theme.colors.warning,
+        theme.colors.plate,
+        theme.colors.borderSubtle,
       ]);
+      expect(iconsOf(screen.root!, Hand).map((icon) => icon.color)).toEqual([theme.colors.warning]);
       for (const red of [theme.colors.alert, theme.colors.danger]) {
         expect([ask.backgroundColor, ask.borderColor]).not.toContain(red);
       }
@@ -306,9 +310,14 @@ describe('the bottom sheet', () => {
         mapChrome.sheet.actionRow,
         mapChrome.sheet.actionRow,
       ]);
-      // Gold on its wash, never the danger red of an emergency call.
-      expect(ask.backgroundColor).toBe(darkTheme.colors.warningTint);
-      expect(ask.borderColor).toBe(darkTheme.colors.warning);
+      // An outline with a gold hand, never the danger red of an emergency call.
+      expect([ask.backgroundColor, ask.borderColor]).toEqual([
+        darkTheme.colors.plate,
+        darkTheme.colors.borderSubtle,
+      ]);
+      expect(iconsOf(screen.root!, Hand)).toEqual([
+        { size: uiThemes.dark.control.icon, color: darkTheme.colors.warning },
+      ]);
       // Check In's word is never cut (200% text grows it) and never broken letter by letter
       // ("Ch / eck / In"): the row gives it the width of one line, at the largest text size too.
       const word = within(screen.getByRole('button', { name: 'Check In' })).getByText('Check In');
@@ -319,12 +328,12 @@ describe('the bottom sheet', () => {
         2 * num(row.paddingHorizontal) -
         num(row.gap) -
         mapChrome.sheet.actionRow;
-      const { size, width } = textScale.button;
+      const { text, control } = uiThemes.dark;
       const needs =
-        2 * (BUTTON_PADDING.md + sizes.controlBorder) +
-        ICON_SIZE.md +
+        2 * (BUTTON_PADDING.lg + UI_BORDER_WIDTH) +
+        control.icon +
         spacing.sm +
-        textWidth('Check In', size * maxFontScale, width);
+        textWidth('Check In', text.label.size * maxFontScale, fontWidth.normal);
       expect(room).toBeGreaterThanOrEqual(needs);
     } finally {
       mockShortWindow = false;

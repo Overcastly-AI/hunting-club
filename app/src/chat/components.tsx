@@ -1,33 +1,24 @@
+import { UI_BORDER_WIDTH } from '@huntclub/design';
 import { MAX_TEXT_CHARS } from '@huntclub/mesh';
 import { formatClockTime } from '@huntclub/shared';
 import { Hand, MapPin, Send } from 'lucide-react-native';
 import { Text, View } from 'react-native';
 
-import { Button } from '../components/Button';
-import { Field } from '../components/Field';
 import { OptionButtons } from '../components/OptionButtons';
 import { QUICK_REPLIES } from '../domain/quickReplies';
 import { placeLabel } from '../map/labels';
-import {
-  ICON_SIZE,
-  makeStyles,
-  radii,
-  sizes,
-  spacing,
-  tabularNums,
-  textStyles,
-  useTheme,
-} from '../theme';
+import { makeUiStyles, spacing, tabularNums, uiText, useUiTheme } from '../theme';
 import type { ChatItem } from './model';
 import { bubbleLabel, charactersLeft, deliveryText } from './wording';
+import { Button, TextField } from '../ui';
+import { ControlIcon } from '../ui/icon';
 
 type Text_ = Extract<ChatItem, { kind: 'text' }>;
 type System = Extract<ChatItem, { kind: 'system' }>;
 
 /**
- * A message plate: who (bold), where they are and the time, then the text. Yours sits on the
- * right in the raised tone with an orange edge (orange's first job is you); how far it got
- * is under it.
+ * A message: who, where they are and the time (13, muted), then the text (16/24). Yours sits on
+ * the right on `--muted`; how far it got is under it.
  */
 export function MessageBubble({ item }: { item: Text_ }) {
   const styles = useStyles();
@@ -58,21 +49,19 @@ export function MessageBubble({ item }: { item: Text_ }) {
  */
 export function SystemCard({ item }: { item: System }) {
   const styles = useStyles();
-  const theme = useTheme();
+  const ui = useUiTheme();
   const time = formatClockTime(new Date(item.at));
   const help = item.event === 'help';
-  const Icon = help ? Hand : MapPin;
   return (
     <View
       accessible
       accessibilityLabel={`${item.text}, ${time}`}
       style={[styles.system, help && styles.help]}
     >
-      <Icon
-        size={ICON_SIZE.sm}
-        color={help ? theme.colors.warning : theme.colors.textSecondary}
-        accessibilityElementsHidden
-        importantForAccessibility="no-hide-descendants"
+      <ControlIcon
+        icon={help ? Hand : MapPin}
+        size={ui.control.badgeIcon}
+        color={ui.colors[help ? 'warning' : 'muted-foreground']!}
       />
       <Text style={[styles.systemText, help && styles.helpText]}>
         {item.text}, {time}
@@ -117,7 +106,7 @@ export function Composer({ value, onChange, onSend, disabled, placeholder }: Com
   return (
     <View style={styles.composer}>
       <View style={styles.field}>
-        <Field
+        <TextField
           label="Message"
           hideLabel
           placeholder={placeholder}
@@ -136,7 +125,8 @@ export function Composer({ value, onChange, onSend, disabled, placeholder }: Com
         />
       </View>
       <Button
-        variant="primary"
+        variant="secondary"
+        size="icon"
         icon={Send}
         label="Send"
         onPress={onSend}
@@ -146,38 +136,35 @@ export function Composer({ value, onChange, onSend, disabled, placeholder }: Com
   );
 }
 
-const useStyles = makeStyles((theme) => ({
+const useStyles = makeUiStyles((ui) => ({
   message: { gap: spacing.xs },
   plate: {
     maxWidth: '86%',
-    paddingHorizontal: spacing.sm + spacing.xs,
-    paddingTop: spacing.sm,
-    paddingBottom: spacing.sm + 1,
+    paddingHorizontal: spacing[3],
+    paddingVertical: spacing[2],
     gap: spacing.xs / 2,
+    borderRadius: ui.radius.xl,
   },
-  // Theirs: a plate with its corner toward the left; yours: raised, corner toward the right.
+  // Theirs: `--card` with a hairline, the tail corner toward the left; yours: `--muted`, the
+  // tail toward the right. No orange edge: orange stays for the main action and you on the map.
   theirs: {
     alignSelf: 'flex-start',
-    backgroundColor: theme.colors.plate,
-    borderWidth: 1,
-    borderColor: theme.colors.borderSubtle,
-    borderRadius: radii.lg,
-    borderTopLeftRadius: radii.sm - 2,
+    backgroundColor: ui.colors.card,
+    borderWidth: UI_BORDER_WIDTH,
+    borderColor: ui.colors.border,
+    borderTopLeftRadius: ui.radius.sm,
   },
   mine: {
     alignSelf: 'flex-end',
-    backgroundColor: theme.colors.raised,
-    borderRightWidth: sizes.mineEdge,
-    borderColor: theme.colors.accent,
-    borderRadius: radii.lg,
-    borderTopRightRadius: radii.sm - 2,
+    backgroundColor: ui.colors.muted,
+    borderTopRightRadius: ui.radius.sm,
   },
   meta: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'baseline', columnGap: spacing.sm },
-  who: { ...textStyles.markerName, color: theme.colors.text },
-  metaText: { ...textStyles.caption, color: theme.colors.textSecondary },
-  body: { ...textStyles.bodyLarge, color: theme.colors.text },
-  delivery: { ...textStyles.caption, color: theme.colors.textSecondary, alignSelf: 'flex-end' },
-  problem: { color: theme.colors.warning },
+  who: { ...uiText('sectionHead'), color: ui.colors['muted-foreground'] },
+  metaText: { ...uiText('small'), ...tabularNums, color: ui.colors['muted-foreground'] },
+  body: { ...uiText('body'), color: ui.colors.foreground },
+  delivery: { ...uiText('small'), color: ui.colors['muted-foreground'], alignSelf: 'flex-end' },
+  problem: { color: ui.colors.warning },
   system: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -185,16 +172,14 @@ const useStyles = makeStyles((theme) => ({
     paddingVertical: spacing.xs,
   },
   help: {
-    borderRadius: radii.lg,
-    borderWidth: 1,
-    borderColor: theme.colors.warning,
-    backgroundColor: theme.colors.warningTint,
-    paddingHorizontal: spacing.sm + spacing.xs,
+    borderRadius: ui.radius.lg,
+    backgroundColor: ui.colors['warning-tint'],
+    paddingHorizontal: spacing[3],
     paddingVertical: spacing.sm,
   },
-  systemText: { ...textStyles.caption, color: theme.colors.textSecondary, flexShrink: 1 },
-  helpText: { ...textStyles.badge, color: theme.colors.warning },
+  systemText: { ...uiText('small'), color: ui.colors['muted-foreground'], flexShrink: 1 },
+  helpText: { ...uiText('badge'), color: ui.colors.warning },
   composer: { flexDirection: 'row', alignItems: 'flex-end', gap: spacing.sm },
   field: { flex: 1 },
-  counter: { ...textStyles.caption, ...tabularNums, color: theme.colors.textSecondary },
+  counter: { ...uiText('small'), ...tabularNums, color: ui.colors['muted-foreground'] },
 }));

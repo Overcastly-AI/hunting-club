@@ -2,10 +2,9 @@ import { LEGAL_DRAFT_NOTICE, type LegalDoc } from '@huntclub/shared';
 import { ArrowLeft, FilePen } from 'lucide-react-native';
 import { Text, View } from 'react-native';
 
-import { Badge } from '../components/Badge';
-import { Button } from '../components/Button';
 import { Screen } from '../components/Screen';
-import { makeStyles, spacing, textStyles } from '../theme';
+import { makeUiStyles, spacing, uiText } from '../theme';
+import { Badge, Button } from '../ui';
 
 type Props = { doc: LegalDoc; onDone: () => void };
 
@@ -17,7 +16,7 @@ export function LegalScreen({ doc, onDone }: Props) {
   const styles = useStyles();
   return (
     <Screen title={doc.title} description={doc.intro}>
-      <Badge tone="warning" icon={FilePen} label={LEGAL_DRAFT_NOTICE} />
+      <Badge variant="warning" icon={FilePen} label={LEGAL_DRAFT_NOTICE} />
       {doc.sections.map((section) => (
         <View key={section.heading} style={styles.section}>
           <Text accessibilityRole="header" style={styles.heading}>
@@ -30,13 +29,13 @@ export function LegalScreen({ doc, onDone }: Props) {
           ))}
         </View>
       ))}
-      <Button icon={ArrowLeft} label="Back" onPress={onDone} />
+      <Button variant="outline" icon={ArrowLeft} label="Back" onPress={onDone} />
     </Screen>
   );
 }
 
-const useStyles = makeStyles((theme) => ({
+const useStyles = makeUiStyles((ui) => ({
   section: { gap: spacing.sm, marginTop: spacing.sm },
-  heading: { ...textStyles.title3, color: theme.colors.text },
-  body: { ...textStyles.body, color: theme.colors.textSecondary },
+  heading: { ...uiText('title'), color: ui.colors.foreground },
+  body: { ...uiText('body'), color: ui.colors['muted-foreground'] },
 }));

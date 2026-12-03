@@ -7,7 +7,7 @@ import { URL_SCHEME } from '@huntclub/shared/app';
 import { SAMPLE_CLUB_ID, SAMPLE_PROPERTY } from '@huntclub/shared/sample';
 
 import type { EditorOpening } from '../club/edit/ClubMapEditor';
-import { CLUB_MAP_ROUTE } from '../club/routes';
+import { CLUB_MAP_ROUTE, SIGN_IN_ROUTE } from '../club/routes';
 import type { RequestedPanel } from '../map/MapScreen';
 import { SHOT_PARAM } from './shotParam';
 
@@ -117,6 +117,13 @@ export const SCREENSHOT_SHOTS = [
   mapShot('layers'),
   { name: 'chat', path: '/chat', caption: 'Chat' },
   { name: 'check-in', path: '/check-in', caption: 'Check In' },
+  // The shadcn port's generic components (app/src/ui): Cards, Badges, Alerts, Buttons and Tabs.
+  {
+    name: 'club',
+    path: '/party',
+    caption: 'Club tab: Card, Badge, Alert, Button and Tabs from the shadcn port',
+  },
+  { name: 'sign-in', path: SIGN_IN_ROUTE, caption: 'Club sign-in: Field, Input and Button' },
   editorShot('editor'),
   editorShot('editor-line'),
   editorShot('editor-stand'),
