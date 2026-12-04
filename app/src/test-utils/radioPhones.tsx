@@ -16,9 +16,10 @@ import { CheckInRadioContext, type CheckInRadio } from '../checkin/CheckInRadio'
 import { createMapDataStore } from '../map/dataSource';
 import { useRadio, type RadioContextValue } from '../radio/RadioProvider';
 import type { RadioClub } from '../radio/RadioServices';
+import { createAlertStore, type AlertStore } from '../safety/alerts';
 import { AskForHandSheet } from '../safety/components/AskForHandSheet';
 import { StillOutPrompt } from '../safety/components/StillOutPrompt';
-import { SafetyRadioContext, type SafetyRadio } from '../safety/SafetyRadio';
+import { SafetyRadioContext, connectSafetyAlerts, type SafetyRadio } from '../safety/SafetyRadio';
 import { RADIO_A, RADIO_B } from './radioFixtures';
 import { renderWithRadio } from './renderWithRadio';
 
@@ -47,6 +48,16 @@ function Probe({ into }: { into: Contexts }) {
 function ChatFeed({ store }: { store: ReturnType<typeof createChatStore> }) {
   const radio = useContext(ChatRadioContext);
   useEffect(() => (radio ? connectChat(radio, store) : undefined), [radio, store]);
+  return null;
+}
+
+/**
+ * What SafetyLayer does in the app: others' Ask for a Hand and overdue alerts into the phone's
+ * alert store (one per app launch, as the app's module store is).
+ */
+function AlertFeed({ store }: { store: AlertStore }) {
+  const radio = useContext(SafetyRadioContext);
+  useEffect(() => (radio ? connectSafetyAlerts(radio, store) : undefined), [radio, store]);
   return null;
 }
 
@@ -99,11 +110,13 @@ export async function phone(
   if (!existing) air.attach(radio);
   const contexts: Contexts = { checkIn: null, safety: null, chat: null, board: null, radio: null };
   const chat = createChatStore();
+  const alerts = createAlertStore();
   const mapStore = createMapDataStore();
   const rendered = await renderWithRadio(
     <>
       <Probe into={contexts} />
       <ChatFeed store={chat} />
+      <AlertFeed store={alerts} />
       {ui}
     </>,
     {
@@ -118,7 +131,7 @@ export async function phone(
   /** The club layer reloads (a sync), or the account changes: the provider gets the club again. */
   const reload = (next: RadioClub | null = clubLoad()) =>
     act(async () => rendered.setClub(next ?? undefined));
-  return { ...rendered, contexts, chat, mapStore, reload };
+  return { ...rendered, contexts, chat, alerts, mapStore, reload };
 }
 
 /** Our phone shows Ask for a Hand and "Still out?". */

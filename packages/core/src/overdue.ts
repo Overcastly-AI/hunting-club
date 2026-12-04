@@ -24,7 +24,7 @@ import {
   type Unsubscribe,
 } from '@huntclub/mesh';
 import type { CheckInBoard, CheckInController, MemberCheckIn, OpenCheckIn } from './checkIn';
-import { CORE_CONFIG, DAY_MS, MINUTE_MS, type CoreConfig } from './config';
+import { CORE_CONFIG, DAY_MS, KEPT_SAFETY_RECORDS, MINUTE_MS, type CoreConfig } from './config';
 import { SUN, type SunApi } from '@huntclub/shared';
 import {
   randomFraction,
@@ -88,9 +88,6 @@ export interface OverdueState {
   /** Our "Still out?" prompt, while it is up. */
   selfPrompt: SelfPromptEvent | null;
 }
-
-/** Most alerts remembered in OverdueState (older ones are long past). */
-const KEPT_ALERTS = 64;
 
 export interface OverdueEvents {
   /** Someone (or we) is overdue and the party has been or is being alerted. */
@@ -179,7 +176,7 @@ export class OverdueMonitor extends Emitter<OverdueEvents> {
 
   /** What to keep on the phone (see OverdueState). */
   get state(): OverdueState {
-    return { alerted: [...this.alerted].slice(-KEPT_ALERTS), selfPrompt: this.selfPrompt };
+    return { alerted: [...this.alerted].slice(-KEPT_SAFETY_RECORDS), selfPrompt: this.selfPrompt };
   }
 
   /**

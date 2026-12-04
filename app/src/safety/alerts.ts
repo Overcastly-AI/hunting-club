@@ -19,8 +19,14 @@ export type IncomingAlert = {
   seen: boolean;
 };
 
-/** How long a help or overdue pin stays on the map after it was last heard. */
+/**
+ * How long a help or overdue pin stays on the map after it was heard. An Ask for a Hand not yet
+ * closed stays (docs/SPEC.md gives it no end; the radio's HelpInbox keeps it until closed).
+ */
 export const ALERT_PIN_TTL_MS = HOUR_MS;
+
+const expired = (alert: IncomingAlert, now: number) =>
+  now - alert.heardAt >= ALERT_PIN_TTL_MS && (alert.seen || alert.kind !== 'help');
 
 export type AlertStore = {
   getSnapshot(): readonly IncomingAlert[];
@@ -28,7 +34,7 @@ export type AlertStore = {
   /** Adds an alert; a repeat of the same key keeps its `seen` state and updates the rest. */
   add(alert: Omit<IncomingAlert, 'seen'>): void;
   markSeen(key: string): void;
-  /** Drops alerts older than the pin lifetime. */
+  /** Drops alerts older than the pin lifetime, except an Ask for a Hand not yet closed. */
   expire(now: number): void;
 };
 
@@ -54,7 +60,7 @@ export function createAlertStore(): AlertStore {
       set(alerts.map((a) => (a.key === key ? { ...a, seen: true } : a)));
     },
     expire(now) {
-      const kept = alerts.filter((a) => now - a.heardAt < ALERT_PIN_TTL_MS);
+      const kept = alerts.filter((a) => !expired(a, now));
       if (kept.length !== alerts.length) set(kept);
     },
   };

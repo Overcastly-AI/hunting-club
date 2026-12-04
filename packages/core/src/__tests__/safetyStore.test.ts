@@ -1,9 +1,11 @@
 import { AppMessageType, CheckInMode } from '@huntclub/mesh';
 import { collect, tick } from '@huntclub/mesh/testing';
 import { CheckInBoard, CheckInController } from '../checkIn';
-import { CORE_CONFIG, MINUTE_MS } from '../config';
+import { CORE_CONFIG, KEPT_SAFETY_RECORDS, MINUTE_MS } from '../config';
 import { HelpRequester } from '../help';
+import { HelpInbox } from '../helpInbox';
 import { OverdueMonitor } from '../overdue';
+import { ReceiptService } from '../receipts';
 import { MemorySafetyStore, SafetyKeeper, type SafetyStore } from '../safetyStore';
 import { HOME, T0, fixedSun, onAir, party, type Phone } from '../testing/party';
 
@@ -16,11 +18,15 @@ const until = (at: number) => tick(at - Date.now());
 
 /**
  * One phone's safety services, as RadioServices builds them for each radio link or club, kept in
- * `store`. Building them again on the same phone is what a relaunch or a new link does.
+ * `store`. Building them again on the same phone is what a relaunch or a new link does (its
+ * receipts too: the phone's own stop).
  */
 function safety(p: Phone, store: SafetyStore, group = 'party') {
+  p.receipts.stop();
+  const receipts = new ReceiptService(p.ctx, { jitterMs: 0 }).start();
   const checkIns = new CheckInController(p.ctx);
   const board = new CheckInBoard(p.ctx);
+  const helpInbox = new HelpInbox(p.ctx, board);
   const help = new HelpRequester(p.ctx, { getLocation: () => HOME, checkIns });
   const overdue = new OverdueMonitor(p.ctx, {
     checkIns,
@@ -28,14 +34,25 @@ function safety(p: Phone, store: SafetyStore, group = 'party') {
     sun: fixedSun(),
     locationOf: () => HOME,
   }).start();
-  const keeper = new SafetyKeeper({ store, checkIns, help, overdue, board, group });
+  const keeper = new SafetyKeeper({
+    store,
+    checkIns,
+    help,
+    overdue,
+    board,
+    helpInbox,
+    receipts,
+    group,
+  });
   const dispose = () => {
     keeper.dispose();
     overdue.stop();
     help.dispose();
+    helpInbox.dispose();
+    receipts.stop();
     board.dispose();
   };
-  return { checkIns, board, help, overdue, keeper, dispose };
+  return { checkIns, board, help, helpInbox, overdue, keeper, dispose };
 }
 
 it('brings back our check-in and an Ask for a Hand, which keeps retrying until someone sees it', async () => {
@@ -175,5 +192,131 @@ it('what the new services started before the store answered wins', async () => {
   expect(fresh.id).not.toBe(old.id);
   expect(after.help.current!.id).toBe(fresh.id);
   expect(after.checkIns.current!.placement).toEqual(placement);
+  after.dispose();
+});
+
+/** Bob's Ask for a Hand (one copy; a retry is the same id again). */
+const bobAsks = (bob: Phone, id: number, note = 'Truck stuck') =>
+  bob.client.sendAppMessage({
+    type: AppMessageType.HelpRequest,
+    id,
+    sender: bob.client.myNodeNum,
+    pin: HOME,
+    note,
+  });
+/** Receipts Alice's phone sent for message `id`. */
+const receiptsFrom = (air: Air, alice: Phone, id: number) =>
+  onAir(air, AppMessageType.Receipt).filter(
+    (r) => r.sender === alice.client.myNodeNum && r.ackedId === id,
+  );
+type Air = Awaited<ReturnType<typeof party>>['air'];
+
+it("brings back others' Ask for a Hand not yet closed, as it first arrived, with no second receipt", async () => {
+  const { phones, air } = await party({ size: 2 });
+  const [alice, bob] = phones;
+  const store = new MemorySafetyStore();
+  const before = safety(alice!, store, 'club-a');
+  await before.keeper.restored;
+  bob!.checkIns.checkIn({ mode: CheckInMode.Spot, pin: HOME });
+  await tick(5_000);
+  bobAsks(bob!, 77);
+  await tick(5_000);
+  const heard = before.helpInbox.all;
+  expect(heard).toEqual([
+    expect.objectContaining({
+      id: 77,
+      sender: bob!.client.myNodeNum,
+      pin: HOME,
+      note: 'Truck stuck',
+      checkIn: expect.objectContaining({ mode: CheckInMode.Spot }),
+    }),
+  ]);
+  expect(receiptsFrom(air, alice!, 77)).toHaveLength(1);
+  await before.keeper.flushed();
+  before.dispose();
+
+  // Relaunched later: the same request, at the time it first arrived; Bob's retry is not a second
+  // alert and gets no second receipt (however long since the first).
+  await tick(30 * MINUTE_MS);
+  const after = safety(alice!, store, 'club-a');
+  const changes = collect(after.helpInbox, 'change');
+  await after.keeper.restored;
+  expect(after.helpInbox.all).toEqual(heard);
+  bobAsks(bob!, 77);
+  await tick(5 * MINUTE_MS);
+  bobAsks(bob!, 77);
+  await tick(5 * MINUTE_MS);
+  expect(after.helpInbox.all).toEqual(heard);
+  expect(changes).toHaveLength(1);
+  expect(receiptsFrom(air, alice!, 77)).toHaveLength(1);
+
+  // A new request from Bob is a new alert, receipted as usual.
+  bobAsks(bob!, 78);
+  await tick(5_000);
+  expect(after.helpInbox.all.map((h) => h.id)).toEqual([77, 78]);
+  expect(receiptsFrom(air, alice!, 78)).toHaveLength(1);
+  after.dispose();
+});
+
+it("a closed Ask for a Hand stays closed, and another group's are not brought back", async () => {
+  const { phones, air } = await party({ size: 2 });
+  const [alice, bob] = phones;
+  const store = new MemorySafetyStore();
+  const before = safety(alice!, store, 'club-a');
+  await before.keeper.restored;
+  bobAsks(bob!, 77);
+  bobAsks(bob!, 78);
+  await tick(5_000);
+  before.helpInbox.dismiss(bob!.client.myNodeNum, 77);
+  expect(before.helpInbox.all.map((h) => h.id)).toEqual([78]);
+  await before.keeper.flushed();
+  before.dispose();
+
+  const after = safety(alice!, store, 'club-a');
+  await after.keeper.restored;
+  expect(after.helpInbox.all.map((h) => h.id)).toEqual([78]);
+  // Heard again: still closed, no receipt.
+  bobAsks(bob!, 77);
+  await tick(5 * MINUTE_MS);
+  expect(after.helpInbox.all.map((h) => h.id)).toEqual([78]);
+  expect(receiptsFrom(air, alice!, 77)).toHaveLength(1);
+  await after.keeper.flushed();
+  after.dispose();
+
+  // Another club (or none): other people, so nothing of theirs comes back.
+  const other = safety(alice!, store, 'party');
+  await other.keeper.restored;
+  expect(other.helpInbox.all).toEqual([]);
+  other.dispose();
+});
+
+it('keeps the latest Ask for a Hand records, and reads a snapshot from before they were kept', async () => {
+  const { phones } = await party({ size: 2 });
+  const [alice, bob] = phones;
+  const store = new MemorySafetyStore();
+  const before = safety(alice!, store);
+  await before.keeper.restored;
+  // More than are kept, both open and closed: the latest of each are kept.
+  const closed = KEPT_SAFETY_RECORDS + 2;
+  const count = 2 * closed;
+  for (let id = 1; id <= count; id++) bobAsks(bob!, id);
+  await tick(MINUTE_MS);
+  for (let id = 1; id <= closed; id++) before.helpInbox.dismiss(bob!.client.myNodeNum, id);
+  expect(before.helpInbox.all).toHaveLength(count - closed);
+  await before.keeper.flushed();
+  const saved = (await store.load())!.helpInbox!;
+  expect(saved.open.map((h) => h.id)).toEqual(
+    before.helpInbox.all.slice(-KEPT_SAFETY_RECORDS).map((h) => h.id),
+  );
+  expect(saved.open.at(-1)!.id).toBe(count);
+  expect(saved.closed).toHaveLength(KEPT_SAFETY_RECORDS);
+  expect(saved.closed.at(-1)).toEqual({ sender: bob!.client.myNodeNum, id: closed });
+  before.dispose();
+
+  // Written before others' Ask for a Hand were kept: everything else still comes back.
+  const { helpInbox: _dropped, ...older } = (await store.load())!;
+  const after = safety(alice!, new MemorySafetyStore(older));
+  await after.keeper.restored;
+  expect(after.helpInbox.all).toEqual([]);
   after.dispose();
 });

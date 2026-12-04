@@ -31,6 +31,9 @@ export function resolveContext(ctx: CoreContext): ResolvedContext {
   };
 }
 
+/** A copy of plain JSON data (what the phone's stores write): a JSON round trip. */
+export const jsonCopy = <T>(value: T): T => JSON.parse(JSON.stringify(value)) as T;
+
 /** Unix seconds for app-message timestamps. */
 export const unixSeconds = (ms: number): number => Math.floor(ms / 1000);
 

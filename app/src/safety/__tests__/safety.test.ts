@@ -1,12 +1,13 @@
 import type {
   CheckInBoard,
+  HelpInbox as HelpInboxType,
   HelpRequester,
   HelpState,
   MemberCheckIn,
   OverdueEvents,
   OverdueMonitor,
 } from '@huntclub/core';
-import { MINUTE_MS } from '@huntclub/core';
+import { HelpInbox, MINUTE_MS } from '@huntclub/core';
 import {
   AppMessageType,
   CheckInMode,
@@ -34,6 +35,7 @@ import {
 // Compile-time checks: core and mesh objects are what RadioProvider will pass.
 type Fits<T, U extends T> = U;
 export type HelpFits = Fits<SafetyRadio['help'], HelpRequester>;
+export type HelpInboxFits = Fits<SafetyRadio['helpInbox'], HelpInboxType>;
 export type OverdueFits = Fits<SafetyRadio['overdue'], OverdueMonitor>;
 export type BoardFits = Fits<SafetyRadio['board'], CheckInBoard>;
 export type ClientFits = Fits<SafetyRadio['client'], MeshClient>;
@@ -137,6 +139,7 @@ describe('alert store', () => {
     const store = createAlertStore();
     store.add({ ...base, key: 'a' });
     store.add({ ...base, key: 'b', heardAt: NOW + 1 });
+    store.add({ ...base, kind: 'overdue', key: 'c', heardAt: NOW + 1 });
     expect(nextUnseen(store.getSnapshot())?.key).toBe('a');
 
     store.markSeen('a');
@@ -147,8 +150,12 @@ describe('alert store', () => {
     });
     expect(nextUnseen(store.getSnapshot())?.key).toBe('b');
 
+    // An Ask for a Hand not yet closed stays however old it is; the rest go after the pin time.
     store.expire(NOW + 1 + ALERT_PIN_TTL_MS);
-    expect(store.getSnapshot().map((x) => x.key)).toEqual(['a']);
+    expect(store.getSnapshot().map((x) => x.key)).toEqual(['a', 'b']);
+    store.markSeen('b');
+    store.expire(NOW + 2 + ALERT_PIN_TTL_MS);
+    expect(store.getSnapshot()).toEqual([]);
   });
 });
 
@@ -190,17 +197,23 @@ describe('connectSafetyAlerts', () => {
       checkInId: 9,
       since: NOW,
     };
+    const board = { get: (n: number) => (n === DALE ? checkIn : undefined) };
+    const helpInbox = new HelpInbox(
+      { client: client as unknown as MeshClient, now: () => NOW },
+      board,
+    );
     const radio = {
       client,
       overdue,
       help: {} as SafetyRadio['help'],
-      board: { get: (n: number) => (n === DALE ? checkIn : undefined) },
+      helpInbox,
+      board,
       audience: 'party',
       names: { stand: () => 'Creek Stand' },
     } satisfies SafetyRadio;
     const store = createAlertStore();
     const stop = connectSafetyAlerts(radio, store, () => NOW);
-    return { client, overdue, store, stop };
+    return { client, overdue, store, stop, helpInbox, checkIn };
   };
 
   it('alerts on another hunter’s help request with their latest location', () => {
@@ -226,6 +239,29 @@ describe('connectSafetyAlerts', () => {
         seen: false,
       },
     ]);
+  });
+
+  it('shows one brought back after a relaunch as it first arrived, and closing it closes it for good', () => {
+    const { store, helpInbox, checkIn } = setup();
+    const asked = NOW - 30 * MINUTE_MS;
+    // Kept from before the relaunch: Dale was at the Creek Stand when he asked half an hour ago.
+    helpInbox.restore({
+      open: [{ id: 5, sender: DALE, heardAt: asked, pin: NEAR, checkIn }],
+      closed: [],
+    });
+    expect(store.getSnapshot()).toEqual([
+      expect.objectContaining({
+        key: `help:${DALE}:5`,
+        heardAt: asked,
+        pin: NEAR,
+        place: { kind: 'stand', name: 'Creek Stand' },
+        seen: false,
+      }),
+    ]);
+
+    store.markSeen(`help:${DALE}:5`);
+    expect(helpInbox.all).toEqual([]);
+    expect(helpInbox.state.closed).toEqual([{ sender: DALE, id: 5 }]);
   });
 
   it('ignores our own messages and other message types', () => {

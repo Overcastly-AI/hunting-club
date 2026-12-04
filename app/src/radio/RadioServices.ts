@@ -5,6 +5,7 @@ import {
   CheckInController,
   DeliveryTracker,
   HarvestSharer,
+  HelpInbox,
   HelpRequester,
   MemoryPartyStore,
   OverdueMonitor,
@@ -83,8 +84,9 @@ export type RadioServicesOptions = Omit<CoreContext, 'client'> & {
   /** Where the free party is kept (the app: SQLite). Default: in memory. */
   partyStore?: PartyStore;
   /**
-   * Where our check-in, an Ask for a Hand, "Still out?" and the board's heard check-ins are kept
-   * (the app: SQLite), so new services (a relaunch, a new radio link, another club) carry them on.
+   * Where our check-in, an Ask for a Hand, "Still out?", the board's heard check-ins and others'
+   * Ask for a Hand are kept (the app: SQLite), so new services (a relaunch, a new radio link,
+   * another club) carry them on.
    * Default: in memory, for these services only.
    */
   safetyStore?: SafetyStore;
@@ -114,12 +116,15 @@ export const DEFAULT_SERVICES_OPTIONS: RadioServicesOptions = {
  *
  * When they are built again (the app relaunched, a new radio link, another club or none), the
  * SafetyStore puts our check-in, an Ask for a Hand still unseen and "Still out?" back into the new
- * ones, and the board's heard check-ins too when the club is the same (core SafetyKeeper).
+ * ones, and the board's heard check-ins and others' Ask for a Hand not closed yet too when the club
+ * is the same (core SafetyKeeper).
  */
 export class RadioServices extends Emitter<{ change: void }> {
   readonly checkIns: CheckInController;
   readonly board: CheckInBoard;
   readonly help: HelpRequester;
+  /** Others' Ask for a Hand heard here, until the hunter closes them. */
+  readonly helpInbox: HelpInbox;
   readonly overdue: OverdueMonitor;
   readonly receipts: ReceiptService;
   readonly delivery: DeliveryTracker;
@@ -201,6 +206,7 @@ export class RadioServices extends Emitter<{ change: void }> {
       checkIns: this.checkIns,
       ...(helpSchedule ? { schedule: helpSchedule } : {}),
     });
+    this.helpInbox = new HelpInbox(ctx, this.board);
     this.overdue = new OverdueMonitor(ctx, {
       checkIns: this.checkIns,
       board: this.board,
@@ -213,6 +219,8 @@ export class RadioServices extends Emitter<{ change: void }> {
       help: this.help,
       overdue: this.overdue,
       board: this.board,
+      helpInbox: this.helpInbox,
+      receipts: this.receipts,
       group: clubInfo?.clubId ?? 'party',
     });
 
@@ -228,6 +236,7 @@ export class RadioServices extends Emitter<{ change: void }> {
     this.safetyRadio = {
       client,
       help: this.help,
+      helpInbox: this.helpInbox,
       overdue: this.overdue,
       board: this.board,
       audience,
@@ -364,6 +373,7 @@ export class RadioServices extends Emitter<{ change: void }> {
     this.overdue.stop();
     this.receipts.stop();
     this.help.dispose();
+    this.helpInbox.dispose();
     this.delivery.dispose();
     this.board.dispose();
   }

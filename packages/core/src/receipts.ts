@@ -10,6 +10,7 @@
 import {
   AppMessageType,
   Emitter,
+  appMessageKey,
   randomUint32,
   type AppMessage,
   type MeshClient,
@@ -49,12 +50,17 @@ interface Bucket {
   updatedAt: number;
 }
 
+/** "sender:messageId" (a text's packet id stands in for its message id). */
+const receiptKey = (sender: number, id: number) => appMessageKey({ sender, id });
+
 export class ReceiptService {
   private readonly ctx: ResolvedContext;
   private readonly policy: ReceiptPolicy;
   private readonly buckets = new Map<number, Bucket>();
   /** Last time we sent a receipt for "sender:messageId". */
   private readonly answered = new Map<string, number>();
+  /** Messages answered before the app was relaunched or the radio linked again: never again. */
+  private readonly answeredBefore = new Set<string>();
   private offs: Unsubscribe[] = [];
   /** Receipts not sent because of the rate limit (for diagnostics). */
   suppressed = 0;
@@ -81,6 +87,14 @@ export class ReceiptService {
     this.offs = [];
   }
 
+  /**
+   * A message these services did not hear but this phone already did (core's SafetyKeeper brings
+   * back an Ask for a Hand heard before a relaunch): heard again, it gets no second receipt.
+   */
+  alreadyAnswered(sender: number, messageId: number): void {
+    this.answeredBefore.add(receiptKey(sender, messageId));
+  }
+
   private considerApp(message: AppMessage, repeat: boolean): void {
     if (RECEIPTED_TYPES.includes(message.type)) this.consider(message.sender, message.id, repeat);
   }
@@ -88,7 +102,8 @@ export class ReceiptService {
   private consider(sender: number, messageId: number, repeat: boolean): void {
     const { client, now } = this.ctx;
     if (sender === client.myNodeNum || sender === 0 || messageId === 0) return;
-    const key = `${sender >>> 0}:${messageId >>> 0}`;
+    const key = receiptKey(sender, messageId);
+    if (this.answeredBefore.has(key)) return;
     const t = now();
     const last = this.answered.get(key);
     if (last !== undefined && (!repeat || t - last < this.policy.repeatMinMs)) return;
