@@ -67,14 +67,17 @@ Coordinator log. Updated by the coordinating session; read this first when resum
 
 | Task | Session | Branch / PR | Status |
 |---|---|---|---|
-| Board map polish (open stand marker and name, area visibility, tablet "Available stands" row) | — | `board-map-polish` | In progress (2026-12-04 03:00 UTC) |
+| Area outline dots, second attempt (circle dots on sampled edge points; Android drew no dots with line-dasharray or the #174 symbol layer) | — | `area-dots-2` | In progress (2026-12-04 05:58 UTC) |
+| Area outline dots as a symbol layer (web reads `areaOutline`) | — | #174 | Closed by merge (61596b0); dots still missing on Android |
+| Screenshot script import fix (`openStandOnMap` to `checkin/placement.ts`; runTsEntries test) | — | #173 | Closed by merge (7f9dcd8) |
+| Board map polish (ladder-stand marker and name, area visibility, tablet "Available stands" row) | — | #172 | Closed by merge (f546c18) |
 | Board shot fixes (board ground and framing, tablet taskbar, pack wording) | — | #169 | Closed by merge (038aa9a) |
 | Open club stands on the Map tab (`openClubStands`) | — | #170 | Closed by merge (dafe7b3) |
 | Redesign follow-ups (halo 3px, HelpMarker geometry, label wrap at 200%, site placeholder captures) | — | #152 | Closed by merge (41b3fb1) |
 | Redesign Phase 2c: app Map tab | — | #148 | Closed by merge (3596f7d) |
 | Redesign Phase 2a: web My club map | — | #149 | Closed by merge (63b6b94) |
 
-Active: board-map-polish. At most 2 workers at a time. Remote branch `redesign-2b` is left in place (the proxy refused the delete).
+Active: area-dots-2. At most 2 workers at a time. Remote branch `redesign-2b` is left in place (the proxy refused the delete).
 
 ## Decisions log
 
@@ -141,7 +144,10 @@ Active: board-map-polish. At most 2 workers at a time. Remote branch `redesign-2
 - 2026-12-04 **First tablet screenshots (run 47243520730):** board shows the Android taskbar with third-party icons, and its map isn't fitted to the property (no line or stands, a hunter cut off at the edge); the pack row repeats "Club map". **Done** in #169 (below).
 - 2026-12-04 ~03:00: **Merged:** #168 (STATUS); #169 at 038aa9a (board map draws the club's ground: property line, areas, stands, pack, framed to the property; tablet shots without the taskbar; one map pack wording, `mapPackMeta`); #170 at dafe7b3 (Map tab shows the club's open stands from the mesh; one rule, `openClubStands` in `app/src/checkin/placement.ts`, used by the Map tab, the board and the screenshot fixture). The open-stands follow-up, the tablet taskbar and the board framing are done.
 - 2026-12-04 **Screenshot review 03:00 UTC (App screenshots run 47251874369 on main):** the tablet board has no taskbar, the property is framed with its line, and the pack reads "Downloaded Nov 14 · 1.9 MB". **Still open, in progress on branch `board-map-polish`:** (1) the open stand marker reads like an upload button and has no name; (2) club areas barely visible; (3) the tablet board's "Available stands" row is cut off at 1280x800. **Next, after that merges and the shots are re-run:** put pictures back on the site's /features board and map pack sections (`site/scripts/images.py`).
-- 2026-12-04 **Waiting on:** the UI Director re-review (requested 00:35 UTC) and the UAT retest (requested 00:35 UTC); no replies as of 02:34 UTC.
+- 2026-12-04 ~03:30–05:30: **Merged:** #171 (STATUS); #172 at f546c18 (board map: ladder-stand marker with its name, shared `LADDER_STAND_GLYPH`; visible club areas, casing + wash; available stands fit the tablet; stand and area names from zoom 13); #173 at 7f9dcd8 (screenshot script bundles for node again: `openStandOnMap` moved to `checkin/placement.ts`; a jest test bundles every workflow run-ts entry); #174 at 61596b0 (area outline dots as a symbol layer; the web reads `areaOutline`, `mapChrome.lines.area` removed).
+- Lesson (2026-12-04): an App screenshots run broke after #172 because a script import pulled in React Native. The new runTsEntries test (#173) bundles every workflow run-ts entry for node and guards it.
+- 2026-12-04 **Screenshot review 05:58 UTC (App screenshots run 47274150010):** done: the ladder stand is labelled "Big Oak Ladder", the areas are named and visible, and the tablet's Available stands row fits. **Still open:** the area outline dots do not render on Android; neither `line-dasharray` nor the #174 symbol layer drew them. Second attempt in progress on branch `area-dots-2` (circle dots on sampled edge points). **After that:** restore the /features board and map pack pictures (`site/scripts/images.py`).
+- 2026-12-04 **Waiting on:** the UI Director re-review (requested 00:35 UTC) and the UAT retest (requested 00:35 UTC); no replies as of 05:34 UTC.
 - 2026-12-03 **Emails sent:** redesign plan reply to the UI Director ~03:10 (phases, open decisions, pins, four CLAUDE.md rule conflicts asked of the owner); daily status 13:05; design mockups to the user (#143); reply to the UI Director's plan acceptance 15:08; UAT retest reply 16:12; Phase 1 deploy notice 17:10; Phase 2 notice and 4 JPGs to the UI Director 19:30 (msg 1a23d63587777fda); UAT reply with the #150 retest request 20:05; Phase 4 notice to the UI Director 19:59 (msg 1a23d7dbe2ce7464); Phase 3 notice to the UI Director 20:49 (msg 1a23dabc4561a6ac); UAT retest request for Phase 3 and the site 20:49 (msg 1a23dabcc3541f5f). The Phase 1a worker launch was first denied by the permission classifier; the user then confirmed the redesign directly (~13:10).
 - Lesson (2026-12-03): the UAT 12-03 00:17 retest was missed until 16:10 because the thread preview (THREAD_VIEW_SUMMARY) was stale. Always check messageCount with `get_thread` METADATA_ONLY.
 - Backlog (app editing, after #134): a mesh id for stands created offline; a UI message for refused edits; device checks of handle drag versus map pan and the Android keyboard. Per SPEC line 140.
@@ -163,6 +169,7 @@ Owner rule (2026-11-26): Grok Bot runs UAT and reviews UI decisions by email. Ev
 
 | Date | Thread / subject | Finding | Decision | PR |
 |---|---|---|---|---|
+| 2026-12-04 | App screenshots review (coordinator) 05:58, run 47274150010 | Done: ladder stand labelled "Big Oak Ladder", named areas, tablet "Available stands" row fits. Open: area outline dots do not render on Android (neither `line-dasharray` nor the #174 symbol layer drew them) | Accepted; second attempt on `area-dots-2` (circle dots on sampled edge points). Then restore the /features board and map pack pictures (`site/scripts/images.py`) | #172–#174 |
 | 2026-12-03 | UI Director (coordinator) 20:49 | Phase 3 (#151) live on dev; notice sent (msg 1a23dabc4561a6ac) | Sent for review | #151 |
 | 2026-12-03 | UI Director (coordinator) 19:59 | Phase 4 (#150) live on dev; notice sent (msg 1a23d7dbe2ce7464) | Sent for review | #150 |
 | 2026-12-03 | UI Director (coordinator) 19:30 | Phase 2 (#148, #149) live on dev; notice and 4 JPGs (msg 1a23d63587777fda) | Sent for review | #148, #149 |
