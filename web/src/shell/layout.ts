@@ -8,9 +8,15 @@
  */
 export const SHELL_VIEW_HEIGHT = '--shell-view-height';
 
+/** A page's side gutters (redesign spec 4 and 6.1): 24 beside the sidebar, 16 on a phone. */
+export const PAGE_GUTTER_X = 'px-4 docked:px-6';
+
+/** The gutters and the room under a page's last line: a map page's own pane of content. */
+export const PAGE_GUTTERS = `${PAGE_GUTTER_X} pb-10`;
+
 /**
- * A page's content column (redesign spec 4 and 6.1): at most 1152 wide, centred, with the 24
- * gutters beside the sidebar (16 on a phone). The shell puts every page but the map pages in it;
- * a map page's own states (loading, no club) use it too.
+ * A page's content column (redesign spec 4 and 6.1): at most 1152 wide, centred, in the page's
+ * gutters. The shell puts every page but the map pages in it; a map page's own states (loading,
+ * no club) and anything that stands in for a page before it loads use it too.
  */
-export const PAGE_COLUMN = 'mx-auto w-full max-w-6xl px-4 pb-10 docked:px-6';
+export const PAGE_COLUMN = `mx-auto w-full max-w-6xl ${PAGE_GUTTERS}`;

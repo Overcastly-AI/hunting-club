@@ -17,6 +17,8 @@ import { SKELETON_DELAY_MS } from '../components/Loading';
 import { CUSTOM_RANGE } from '../pages/Harvests';
 import { SAMPLE_PACK, SAMPLE_PROPERTY } from '@huntclub/shared/sample';
 import { openAt, renderSignedIn } from '../testing/app';
+import { PAGE_GUTTER_X } from '../shell/layout';
+import { bleeds, pageHref, PAGES } from '../shell/routes';
 import {
   fakeClubClient,
   fakeCognitoAuth,
@@ -113,6 +115,14 @@ describe('sign-in page (redesign spec 6.3)', () => {
 /** A Skeleton placeholder shape. */
 const SKELETON = '[data-slot="skeleton"]';
 
+/** Whether `el` or a box around it has the page's side gutters (PAGE_GUTTER_X). */
+const inPageGutters = (el: Element) => {
+  const gutters = PAGE_GUTTER_X.split(' ');
+  for (let box: Element | null = el; box; box = box.parentElement)
+    if (gutters.every((c) => box!.classList.contains(c))) return true;
+  return false;
+};
+
 describe('loading', () => {
   afterEach(() => vi.useRealTimers());
 
@@ -148,6 +158,52 @@ describe('loading', () => {
     for (const row of rows) expect(row.classList.contains('h-table-row')).toBe(true);
     for (const el of container.querySelectorAll(SKELETON))
       expect(el.classList.contains('motion-reduce:animate-none')).toBe(true);
+  });
+
+  // UAT 2026-12-04: on a phone Stands and areas' placeholder ran edge to edge, then its page
+  // came in 16 px from each side. Every placeholder but a map's sits in the page's gutters.
+  it.each(PAGES.map((p) => p.path))(
+    'keeps every placeholder on %s in the page gutters while it loads',
+    async (path) => {
+      const client = fakeClubClient(sampleData());
+      for (const [name, value] of Object.entries(client))
+        if (typeof value === 'function')
+          vi.spyOn(client, name as keyof typeof client).mockImplementation(
+            () => new Promise<never>(() => undefined),
+          );
+      const seen: HTMLElement[] = [];
+      const outside: string[] = [];
+      const check = () => {
+        for (const el of document.querySelectorAll<HTMLElement>('[data-slot="loading"]')) {
+          if (seen.includes(el)) continue;
+          seen.push(el);
+          if (el.dataset.layout !== 'map' && !inPageGutters(el)) outside.push(el.dataset.layout!);
+        }
+      };
+      const observer = new MutationObserver(check);
+      observer.observe(document.body, { childList: true, subtree: true });
+      try {
+        openAt(pageHref(path));
+        const session = new ClubSession(fakeCognitoAuth(), memoryTokenStore(fakeTokens()));
+        render(<App session={session} api={adminApi(client, session)} />);
+        check();
+        await waitFor(() => {
+          check();
+          expect(document.querySelector(`[data-slot="loading"] ${SKELETON}`)).toBeTruthy();
+        });
+      } finally {
+        observer.disconnect();
+      }
+      expect(seen.length).toBeGreaterThan(0);
+      expect(outside).toEqual([]);
+    },
+  );
+
+  it('pads the placeholder that stands in for a page with nothing around it', () => {
+    const { container } = render(<Loading padded />);
+    expect(inPageGutters(container.querySelector('[data-slot="loading"]')!)).toBe(true);
+    // A map page's code loading gets it; a page in the shell's column already has the gutters.
+    expect(PAGES.filter(bleeds).map((p) => p.path)).toEqual(['club', 'stands']);
   });
 
   it('has no "Loading…" line left anywhere', async () => {

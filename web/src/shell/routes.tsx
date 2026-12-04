@@ -78,6 +78,9 @@ export const PAGES = [
 
 export type PagePath = (typeof PAGES)[number]['path'];
 
+/** The map is the page (`bleed`): the shell gives it no content column. */
+export const bleeds = (page: AdminPage | undefined): boolean => page?.bleed === true;
+
 /** The first page: no hash, and where sign-out returns to. */
 export const HOME_PATH: PagePath = PAGES[0].path;
 

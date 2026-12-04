@@ -4,6 +4,7 @@ import { APP_NAME } from '@huntclub/shared/app';
 import { cn } from '@huntclub/ui/lib/utils';
 import type { ReactNode } from 'react';
 import { LogoMark } from '../components/LogoMark';
+import { PAGE_COLUMN, PAGE_GUTTER_X } from './layout';
 
 /** The logo mark (24) and the app's name (15/600), 10 apart (redesign spec 6.3). */
 export function Brand(props: { className?: string }) {
@@ -22,10 +23,10 @@ export function Brand(props: { className?: string }) {
 export function PublicShell(props: { children: ReactNode }) {
   return (
     <div className="min-h-svh bg-background">
-      <header className="flex h-14 items-center border-b border-border px-4 docked:px-6">
+      <header className={cn('flex h-14 items-center border-b border-border', PAGE_GUTTER_X)}>
         <Brand />
       </header>
-      <main id="main" className="mx-auto w-full max-w-6xl px-4 pb-10 docked:px-6">
+      <main id="main" className={PAGE_COLUMN}>
         {props.children}
       </main>
     </div>

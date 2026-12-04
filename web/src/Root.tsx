@@ -40,14 +40,14 @@ export function Root(
   const path = location.pathname.length > 1 ? location.pathname.replace(/\/+$/, '') : '/';
   if (UiKit && isAdminPath(path) && location.hash === UI_KIT_HASH)
     return (
-      <Suspense fallback={<Loading />}>
+      <Suspense fallback={<Loading padded />}>
         <UiKit />
       </Suspense>
     );
   const demo = new URL(location.href).searchParams.get(DEMO_PARAM);
   if (Demo && isAdminPath(path) && demo !== null)
     return (
-      <Suspense fallback={<Loading />}>
+      <Suspense fallback={<Loading padded />}>
         <Demo scenario={demo} />
       </Suspense>
     );
@@ -70,7 +70,7 @@ export function Root(
       </Page>
     );
   return (
-    <Suspense fallback={<Loading />}>
+    <Suspense fallback={<Loading padded />}>
       <App {...services} />
     </Suspense>
   );
@@ -82,7 +82,7 @@ const isAdminPath = (path: string) => path === ADMIN_ROOT || path.startsWith(`${
 
 function Page(props: { children: ReactNode }) {
   return (
-    <Suspense fallback={<Loading />}>
+    <Suspense fallback={<Loading padded />}>
       <PublicShell>{props.children}</PublicShell>
     </Suspense>
   );

@@ -11,7 +11,7 @@ import { PAGE_COLUMN } from './shell/layout';
 import { SignIn } from './pages/SignIn';
 import { NOT_FOUND_TITLE, NotFound } from './pages/NotFound';
 import { Shell } from './shell/Shell';
-import { currentPath, HOME_PATH, PAGES, type PagePath } from './shell/routes';
+import { bleeds, currentPath, HOME_PATH, PAGES, type PagePath } from './shell/routes';
 import { ADMIN_TITLE, useDocumentTitle } from './title';
 import { SignedInUserContext, signOutAndForget } from './signedInUser';
 
@@ -129,7 +129,8 @@ export function App(props: WebClubServices) {
       <Shell api={api} user={auth.user} path={page ? page.path : null} onSignOut={signOut}>
         {/* Keyed by page: each page mounts fresh, and its heading takes focus. */}
         <SignedInUserContext.Provider value={auth.user}>
-          <Suspense key={page?.path ?? ''} fallback={<Loading />}>
+          {/* A map page's code loading: no column around it, so the placeholder takes one. */}
+          <Suspense key={page?.path ?? ''} fallback={<Loading padded={bleeds(page)} />}>
             {page ? page.render(api) : <NotFound signedIn />}
           </Suspense>
         </SignedInUserContext.Provider>

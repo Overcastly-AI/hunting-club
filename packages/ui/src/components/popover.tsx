@@ -1,6 +1,7 @@
 import { Popover as PopoverPrimitive } from 'radix-ui';
 import type { ComponentProps } from 'react';
 import { cn } from '../lib/utils';
+import { focusChosenRadio } from '../lib/focus';
 import { usePortalContainer } from '../lib/modal';
 import { floatingMotion, floatingSurface } from '../lib/styles';
 
@@ -25,6 +26,7 @@ export function PopoverContent({
   className,
   align = 'center',
   sideOffset = 8,
+  onOpenAutoFocus,
   ...props
 }: ComponentProps<typeof PopoverPrimitive.Content>) {
   return (
@@ -39,6 +41,14 @@ export function PopoverContent({
           floatingMotion,
           className,
         )}
+        onOpenAutoFocus={(event) => {
+          onOpenAutoFocus?.(event);
+          if (event.defaultPrevented) return;
+          // Radix focuses the first control right after this event: in a radio group, move
+          // that to its chosen one.
+          const content = event.currentTarget as HTMLElement;
+          queueMicrotask(() => focusChosenRadio(content));
+        }}
         {...props}
       />
     </PopoverPrimitive.Portal>

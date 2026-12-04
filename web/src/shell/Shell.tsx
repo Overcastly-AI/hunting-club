@@ -46,7 +46,7 @@ import { STATUSES, StatusBadge } from '../components/StatusBadge';
 import { AccountMenu, AccountPanel } from './Account';
 import { ClubRow, ClubSwitcher } from './ClubSwitcher';
 import { listRow } from './listRow';
-import { PAGES, pageHref, type AdminPage, type PagePath } from './routes';
+import { bleeds, PAGES, pageHref, type AdminPage, type PagePath } from './routes';
 import { ShellReloadContext, useShellClub } from './shellClub';
 import { PAGE_COLUMN } from './layout';
 import { TONE_DOT } from './tones';
@@ -156,7 +156,7 @@ export function Shell(props: {
             )}
           >
             <Topbar clubName={clubName} page={current} />
-            {current && 'bleed' in current ? (
+            {bleeds(current) ? (
               <div className="flex min-h-0 flex-1 flex-col">{props.children}</div>
             ) : (
               <div className={PAGE_COLUMN}>{props.children}</div>
