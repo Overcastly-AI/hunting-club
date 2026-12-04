@@ -18,7 +18,7 @@ import { CopyButton } from '../components/CopyButton';
 import { EmptyState } from '../components/EmptyState';
 import { LabelledField } from '../components/LabelledField';
 import { Loadable } from '../components/Loadable';
-import { LOADING_LABEL, SKELETON_DELAY_MS } from '../components/Loading';
+import { Loading, LOADING_LABEL, LOADING_LAYOUTS, SKELETON_DELAY_MS } from '../components/Loading';
 import { PageHeader } from '../components/PageHeader';
 import { StatusBadge } from '../components/StatusBadge';
 import { ToastProvider, useToast } from '../components/Toasts';
@@ -235,6 +235,33 @@ describe('a table while it loads', () => {
       expect(container.querySelector('[data-shape="table"]')).toBeTruthy();
       expect(screen.queryByRole('table')).toBeNull();
       expect(tabStops(container)).toEqual([]);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+});
+
+describe('the loading placeholder on a phone', () => {
+  // jsdom has no layout, so this guards the classes that let every shape fit 320 to 390 px.
+  it.each(LOADING_LAYOUTS)('never holds the page wider than its column (%s)', (layout) => {
+    vi.useFakeTimers();
+    try {
+      const { container } = render(<Loading layout={layout} />);
+      act(() => vi.advanceTimersByTime(SKELETON_DELAY_MS));
+      const root = container.querySelector<HTMLElement>('[data-slot="loading"]')!;
+      // An auto grid track grows to its content's min-content width; minmax(0, 1fr) does not.
+      const grids = [root, ...root.querySelectorAll<HTMLElement>('.grid')];
+      for (const grid of grids) expect(grid.classList).toContain('grid-cols-1');
+      // Flex rows and fixed-width shapes can shrink below their set width.
+      for (const row of root.querySelectorAll<HTMLElement>('.flex'))
+        expect(row.classList).toContain('min-w-0');
+      for (const shape of root.querySelectorAll<HTMLElement>('[data-slot="skeleton"]')) {
+        const fixed = [...shape.classList].some((c) => /^w-\d+$/.test(c));
+        if (fixed)
+          expect(
+            shape.classList.contains('min-w-0') || shape.classList.contains('max-w-full'),
+          ).toBe(true);
+      }
     } finally {
       vi.useRealTimers();
     }

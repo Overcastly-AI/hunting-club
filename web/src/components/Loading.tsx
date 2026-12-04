@@ -7,7 +7,8 @@ import { useEffect, useState, type ReactNode } from 'react';
  * lines (`page`), a table at its own row height (`table`), the readout cards over a table
  * (`stats`), or a map block (`map`).
  */
-export type LoadingLayout = 'page' | 'table' | 'stats' | 'map';
+export const LOADING_LAYOUTS = ['page', 'table', 'stats', 'map'] as const;
+export type LoadingLayout = (typeof LOADING_LAYOUTS)[number];
 
 /** What screen readers hear while anything loads. */
 export const LOADING_LABEL = 'Loading';
@@ -17,6 +18,13 @@ export const SKELETON_DELAY_MS = 200;
 
 /** Placeholder rows in a table's shape. */
 const SKELETON_ROWS = 3;
+
+/**
+ * Every grid in the placeholder has one `minmax(0, 1fr)` column, never an `auto` one: an auto
+ * track grows to its content's min-content width, so the table rows' fixed cell widths would
+ * hold the page open past a phone's width (28 px at 390). The cells then shrink with the row.
+ */
+const SHAPE_GRID = 'grid grid-cols-1';
 
 /** True once `ms` have passed since mount. */
 function useDelayed(ms: number): boolean {
@@ -42,7 +50,7 @@ export function Loading(props: { layout?: LoadingLayout; label?: string }) {
       data-slot="loading"
       data-layout={layout}
       aria-busy="true"
-      className={cn('grid gap-3', layout === 'map' ? 'min-h-0 flex-1' : 'pt-6')}
+      className={cn(SHAPE_GRID, 'gap-3', layout === 'map' ? 'min-h-0 flex-1' : 'pt-6')}
     >
       <span role="status" aria-live="polite" className="sr-only">
         {props.label ?? LOADING_LABEL}
@@ -61,7 +69,7 @@ function Shapes(props: { layout: LoadingLayout }) {
     case 'stats':
       return (
         <>
-          <div className="grid gap-4 sm:grid-cols-3">
+          <div className={cn(SHAPE_GRID, 'gap-4 sm:grid-cols-3')}>
             {[0, 1, 2].map((i) => (
               <Skeleton key={i} data-shape="tile" className="h-24 rounded-lg" />
             ))}
@@ -72,7 +80,7 @@ function Shapes(props: { layout: LoadingLayout }) {
     case 'page':
       return (
         <>
-          <Skeleton data-shape="title" className="h-8 w-48" />
+          <Skeleton data-shape="title" className="h-8 w-48 max-w-full" />
           {[0, 1, 2].map((i) => (
             <Skeleton key={i} className={cn('h-4', i === 2 ? 'w-1/2' : 'w-full max-w-xl')} />
           ))}
@@ -84,15 +92,15 @@ function Shapes(props: { layout: LoadingLayout }) {
 /** A table's placeholder: its frame and rows at the row height, no header words to invent. */
 function TableShape() {
   return (
-    <div data-shape="table" className="grid rounded-lg border border-border">
+    <div data-shape="table" className={cn(SHAPE_GRID, 'rounded-lg border border-border')}>
       {Array.from({ length: SKELETON_ROWS }, (_, i) => (
         <div
           key={i}
-          className="flex h-table-row items-center gap-6 border-b border-border px-4 last:border-b-0"
+          className="flex h-table-row min-w-0 items-center gap-6 border-b border-border px-4 last:border-b-0"
         >
-          <Skeleton className="h-4 w-40" />
-          <Skeleton className="h-4 w-24" />
-          <Skeleton className="h-4 w-16" />
+          <Skeleton className="h-4 w-40 min-w-0" />
+          <Skeleton className="h-4 w-24 min-w-0" />
+          <Skeleton className="h-4 w-16 min-w-0" />
         </div>
       ))}
     </div>
