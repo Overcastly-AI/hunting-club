@@ -270,3 +270,10 @@ export const isMetaPart = <T>(part: T): part is Exclude<T, '' | null | undefined
  */
 export const joinMeta = (parts: readonly (string | number | null | undefined | false)[]) =>
   parts.filter(isMetaPart).join(META_SEPARATOR);
+
+/**
+ * A map pack's meta line, the same on the phone's Saved on this phone page and the web's Map
+ * packs page: what last happened to it and when, then its size ("Downloaded Nov 14 · 1.9 MB",
+ * "Built November 14, 2026 · 12 MB"). The pack's name is its row's title, never repeated here.
+ */
+export const mapPackMeta = (when: string, size?: string) => joinMeta([when, size]);

@@ -548,8 +548,8 @@ describe('club pages', () => {
     it('lists packs with their status, size and reason', async () => {
       await openMaps();
       expect(await packCards()).toEqual([
-        ['Aerial', 'Failed', 'failed November 12, 2026', 'USGS did not answer'],
-        ['Topo', 'Ready', '12 MB · built November 20, 2026'],
+        ['Aerial', 'Failed', 'Failed November 12, 2026', 'USGS did not answer'],
+        ['Topo', 'Ready', 'Built November 20, 2026 · 12 MB'],
       ]);
     });
 
@@ -572,7 +572,7 @@ describe('club pages', () => {
       expect((await packCards())[0]).toEqual([
         'Aerial',
         'Being built',
-        'started November 13, 2026',
+        'Started November 13, 2026',
       ]);
       expect(buildButton().disabled).toBe(true); // one build at a time
     });

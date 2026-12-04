@@ -275,7 +275,8 @@ describe('the stand-in radio', () => {
       />,
     );
     expect(await screen.findByText(MAP_SHOTS['map-pack'].onScreen)).toBeTruthy();
-    expect(screen.getByText(/^Club map: downloaded .*, 1\.9 MB$/)).toBeTruthy();
+    expect(screen.getByText(/^Downloaded \S+ \d+ · 1\.9 MB$/)).toBeTruthy();
+    expect(screen.queryByText(/^Club map:/)).toBeNull();
   });
 
   it('shows the Whole club thread with no "connect a radio" banner', async () => {
@@ -504,7 +505,7 @@ describe('a shot caption with its chrome coverage', () => {
   it("finds a shot's words in the dump only as a whole text", () => {
     const xml = dump(
       `<node text="Club map" resource-id="" bounds="[0,0][10,10]" />`,
-      `<node text="Club map: downloaded Nov 14, 1.9 MB" resource-id="" bounds="[0,0][10,10]" />`,
+      `<node text="Club map · Downloaded Nov 14 · 1.9 MB" resource-id="" bounds="[0,0][10,10]" />`,
     );
     expect(textOnScreen(xml, 'Club map')).toBe(true);
     expect(textOnScreen(xml, 'Club')).toBe(false);

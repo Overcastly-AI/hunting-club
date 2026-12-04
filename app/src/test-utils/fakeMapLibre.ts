@@ -49,12 +49,23 @@ const drawMap = ({
     children,
   );
 
-/** The camera's moves a screen asks for (Fit property, Find me), for a test to read. */
-export const fakeCamera = { fitBounds: jest.fn(), flyTo: jest.fn(), easeTo: jest.fn() };
-const FakeCamera = forwardRef<typeof fakeCamera>(function FakeCamera(_props, ref) {
-  useImperativeHandle(ref, () => fakeCamera);
-  return null;
-});
+/**
+ * The camera's moves a screen asks for (Fit property, Find me), and each render's props (the
+ * `bounds` and `padding` a map frames), for a test to read.
+ */
+export const fakeCamera = {
+  fitBounds: jest.fn(),
+  flyTo: jest.fn(),
+  easeTo: jest.fn(),
+  rendered: jest.fn<void, [Record<string, unknown>]>(),
+};
+const FakeCamera = forwardRef<typeof fakeCamera, Record<string, unknown>>(
+  function FakeCamera(props, ref) {
+    useImperativeHandle(ref, () => fakeCamera);
+    fakeCamera.rendered(props);
+    return null;
+  },
+);
 
 export const fakeMapLibreModule = {
   LocationManager: fakeLocationManager,
