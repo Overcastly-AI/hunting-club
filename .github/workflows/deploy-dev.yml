@@ -1,7 +1,8 @@
 name: Deploy dev
 
 # Deploys the Web and Api stacks to the dev account from main: automatically on every
-# push to main that touches deployable code (paths below; app/ and docs/ don't deploy),
+# push to main that touches deployable code (paths below: the Web stack serves both web/
+# and the public site in site/; app/ and docs/ don't deploy),
 # and manually from Actions → Deploy dev.
 # Credentials come from GitHub OIDC (no stored AWS keys). The role ARN is the repo
 # variable AWS_DEPLOY_ROLE_ARN; that role trusts only this repo's "dev" environment
@@ -12,6 +13,7 @@ on:
     paths:
       - 'infra/**'
       - 'web/**'
+      - 'site/**'
       - 'packages/**'
       - 'scripts/**'
       - 'package.json'
