@@ -1,5 +1,6 @@
 import {
   createContext,
+  useCallback,
   useContext,
   useEffect,
   useMemo,
@@ -23,6 +24,7 @@ import { RadioController, type RadioControllerDeps, type RadioSnapshot } from '.
 import {
   DEFAULT_SERVICES_OPTIONS,
   RadioServices,
+  clubLinkKey,
   type RadioClub,
   type RadioServicesOptions,
 } from './RadioServices';
@@ -31,6 +33,8 @@ export type RadioContextValue = RadioSnapshot &
   Pick<RadioController, 'pair' | 'reconnect' | 'forget' | 'setOwner'>;
 
 const RadioContext = createContext<RadioContextValue | null>(null);
+
+const noServices = () => undefined;
 
 /** Radio link state and actions. The only way screens talk to the radio. */
 export function useRadio(): RadioContextValue {
@@ -43,7 +47,10 @@ type Props = RadioControllerDeps & {
   children: ReactNode;
   /** Settings for the core services (defaults: free party). Read once, at mount. */
   services?: Partial<RadioServicesOptions>;
-  /** The signed-in account's club (from the club layer); changing it rebuilds the services. */
+  /**
+   * The signed-in account's club (from the club layer). A reload of the same club goes into the
+   * live services (RadioServices.setClub); another club, or none, builds new ones (clubLinkKey).
+   */
   club?: RadioClub | null;
   /** Hidden clubs' channels (another account's): never used (RadioServicesOptions). */
   hiddenClubChannels?: readonly ChannelSet[];
@@ -89,44 +96,60 @@ export function RadioProvider({
     [baseOptions, club, hiddenClubChannels],
   );
   const [services, setServices] = useState<RadioServices | null>(null);
+  const linkKey = clubLinkKey(club);
 
-  // The services last built: on the same radio link, new ones (the club reloaded) keep our
-  // open check-in rather than forget it.
-  const last = useRef<RadioServices | null>(null);
+  // The options the next services start from (read when a radio link comes or the club link
+  // changes); set before the effect below runs.
+  const latest = useRef(options);
+  useEffect(() => {
+    latest.current = options;
+  }, [options]);
 
-  // New services for each radio link; the old ones are disposed with it.
+  // New services for each radio link, or another club; the old ones are disposed with it.
   useEffect(() => {
     let current: RadioServices | null = null;
     const replace = (next: RadioServices | null) => {
       current?.dispose();
       current = next;
-      last.current = next;
       setServices(next);
     };
-    const build = (client: MeshClient) => {
-      const previous = last.current;
-      const resumeCheckIn = previous?.client === client ? previous.checkIns.current : null;
-      return new RadioServices(client, { ...options, resumeCheckIn });
-    };
+    const build = (client: MeshClient) => new RadioServices(client, latest.current);
     const off = controller.on('client', (client) => replace(client ? build(client) : null));
     if (controller.client) replace(build(controller.client));
     return () => {
       off();
       current?.dispose();
     };
-  }, [controller, options]);
+  }, [controller, linkKey]);
+
+  // The same club reloaded (a sync, an admin's edit): into the live services, never rebuilt, so
+  // an Ask for a Hand, our check-in, "Still out?" and what the board heard all carry on.
+  useEffect(() => {
+    services?.setClub({
+      ...(options.club ? { club: options.club } : {}),
+      ...(options.hiddenClubChannels ? { hiddenClubChannels: options.hiddenClubChannels } : {}),
+    });
+  }, [services, options]);
+  // The club's views (stands, areas, grace time) are new after setClub: render them.
+  const subscribe = useCallback(
+    (onChange: () => void) => services?.on('change', onChange) ?? noServices,
+    [services],
+  );
+  const mapRadio = useSyncExternalStore(subscribe, () => services?.mapRadio ?? null);
+  const checkInRadio = useSyncExternalStore(subscribe, () => services?.checkInRadio ?? null);
+  const boardRadio = useSyncExternalStore(subscribe, () => services?.boardRadio ?? null);
 
   // The map shows live party members while there is a link.
   useEffect(() => {
-    if (!services) return;
-    const stop = connectMapData(services.mapRadio, mapStore, options.names);
+    if (!mapRadio) return;
+    const stop = connectMapData(mapRadio, mapStore, options.names);
     return () => {
       stop();
       // Keep the last known positions, but never show them as live.
       const last = mapStore.getSnapshot();
       mapStore.set({ ...last, mesh: { ...last.mesh, radioConnected: false } });
     };
-  }, [services, mapStore, options.names]);
+  }, [mapRadio, mapStore, options.names]);
 
   const snapshot = useSyncExternalStore(controller.subscribe, controller.getSnapshot);
   const value = useMemo<RadioContextValue>(
@@ -142,11 +165,11 @@ export function RadioProvider({
 
   return (
     <RadioContext.Provider value={value}>
-      <CheckInRadioContext.Provider value={services?.checkInRadio ?? null}>
+      <CheckInRadioContext.Provider value={checkInRadio}>
         <SafetyRadioContext.Provider value={services?.safetyRadio ?? null}>
           <ChatRadioContext.Provider value={services?.chatRadio ?? null}>
             <HarvestRadioContext.Provider value={services?.harvestRadio ?? null}>
-              <BoardRadioContext.Provider value={services?.boardRadio ?? null}>
+              <BoardRadioContext.Provider value={boardRadio}>
                 <PartyRadioContext.Provider value={services?.party ?? null}>
                   {children}
                 </PartyRadioContext.Provider>

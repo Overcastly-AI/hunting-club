@@ -109,7 +109,7 @@ export class PartyService extends Emitter<PartyServiceEvents> {
   private readonly config: CoreConfig['party'];
   /** null = no cap (parties inside a club). */
   private readonly maxMembers: number | null;
-  private readonly clubChannelSet: ChannelSet | undefined;
+  private clubChannelSet: ChannelSet | undefined;
   /** Where our party lives on the radio: primary, or the secondary next to the club's. */
   private readonly partyChannel: number;
   private party: StoredParty | null = null;
@@ -245,6 +245,15 @@ export class PartyService extends Emitter<PartyServiceEvents> {
         { alone: true },
       );
     });
+  }
+
+  /**
+   * The club's channels changed (its key was reset): later provisioning writes these. Same
+   * club, same slots, so a club party stays the secondary channel. Only inside a club.
+   */
+  setClubChannelSet(channelSet: ChannelSet): void {
+    if (!this.clubChannelSet) throw new Error('A party outside a club has no club channels');
+    this.clubChannelSet = channelSet;
   }
 
   /** True when the radio already holds the saved party's channel at its slot (or there is none). */

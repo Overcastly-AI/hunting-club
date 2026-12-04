@@ -16,6 +16,7 @@ import {
   encodeJoinUrl,
   expandPsk,
   generatePartyChannelSet,
+  sameChannelSet,
 } from '../codec/channelUrl';
 import { base64UrlEncode } from '../codec/base64url';
 import { seededRandom } from '../testing/seededRandom';
@@ -78,6 +79,16 @@ describe('party channel generator', () => {
 
 describe('Meshtastic channel URL', () => {
   const cs = generatePartyChannelSet({ random: seededRandom(7) });
+
+  it('tells the same channels read again from a new key or preset', () => {
+    expect(sameChannelSet(cs, decodeChannelSetUrl(encodeChannelSetUrl(cs)).channelSet)).toBe(true);
+    expect(sameChannelSet(cs, generatePartyChannelSet({ random: seededRandom(8) }))).toBe(false);
+    const slower = decodeChannelSet(encodeChannelSet(cs));
+    slower.loraConfig!.modemPreset = Config.Config_LoRaConfig_ModemPreset.LONG_SLOW;
+    expect(sameChannelSet(cs, slower)).toBe(false);
+    expect(sameChannelSet(undefined, undefined)).toBe(true);
+    expect(sameChannelSet(cs, undefined)).toBe(false);
+  });
 
   it('stays small enough for a QR code (research prototype: 57 bytes, 102 chars)', () => {
     expect(encodeChannelSet(cs).length).toBeLessThanOrEqual(60);

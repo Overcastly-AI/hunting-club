@@ -226,20 +226,4 @@ describe('a club place renumbered (its derived mesh id claimed first elsewhere)'
     expect(onAir(air, AppMessageType.CheckIn)).toHaveLength(3);
     expect(c.current!.placement).toEqual({ mode: CheckInMode.Spot, pin: HOME });
   });
-
-  it('takes over a check-in still open from the controller it replaces, sending nothing', async () => {
-    const { phones, air } = await party({ size: 2, clubModes: true });
-    const [alice] = phones;
-    alice!.checkIns.checkIn({ mode: CheckInMode.Stand, standId: DERIVED });
-    const open = alice!.checkIns.current;
-    const next = new CheckInController(
-      { client: alice!.client },
-      { clubModes: true, resume: open },
-    );
-    expect(next.current).toBe(open);
-    expect(next.sharingLocation).toBe(true);
-    next.renumber(renumbered);
-    await tick(1000);
-    expect(onAir(air, AppMessageType.CheckIn).map((m) => m.standId)).toEqual([DERIVED, COUNTED]);
-  });
 });

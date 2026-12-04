@@ -227,6 +227,26 @@ describe('configuration and location', () => {
     m.stop();
   });
 
+  it('takes a new grace time while running: the deadline moves, an open prompt is cleared', async () => {
+    const { phones } = await party({ size: 2 });
+    const m = monitor(phones[0]!);
+    const prompts = collect(m, 'selfPrompt');
+    const cleared = collect(m, 'selfPromptCleared');
+    phones[0]!.checkIns.checkIn({ mode: CheckInMode.Moving });
+    await until(DEADLINE + NOTICE);
+    expect(prompts).toHaveLength(1);
+
+    // The admin gives the club an hour: no longer overdue, so the prompt goes.
+    m.setGraceMinutes(60);
+    expect(cleared).toEqual([{ reason: 'extended' }]);
+    expect(m.selfDeadline).toBe(SUNSET + 60 * MINUTE_MS);
+    m.setGraceMinutes(60); // the same time again changes nothing
+    await until(SUNSET + 60 * MINUTE_MS + NOTICE);
+    expect(prompts).toHaveLength(2);
+    expect(prompts[1]!.overdueAt).toBe(SUNSET + 60 * MINUTE_MS);
+    m.stop();
+  });
+
   it('cannot compute a deadline without a location', async () => {
     const { phones } = await party({ size: 2 });
     const m = monitor(phones[0]!, { locationOf: () => undefined });
