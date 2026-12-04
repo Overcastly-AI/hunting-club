@@ -1,5 +1,6 @@
 import { HOUR_MS, MINUTE_MS, untilSunset } from '@huntclub/shared';
 import type { MapBottomSheetProps } from '../map/components/MapBottomSheet';
+import type { MapNode } from '../map/meshMapData';
 import type { HunterOnMap, OpenStandOnMap } from '../map/types';
 
 type SheetCommon = Omit<
@@ -8,6 +9,10 @@ type SheetCommon = Omit<
 >;
 
 export const NOW = Date.UTC(2026, 10, 26, 12, 0, 0);
+
+/** A radio node DB (node number to record), the shape MeshClient.nodes has. */
+export const nodeDb = (nodes: readonly MapNode[]): ReadonlyMap<number, MapNode> =>
+  new Map(nodes.map((n) => [n.num, n]));
 
 /** A hunter heard `minutesAgo` before NOW; override any field. */
 export function hunterFixture(

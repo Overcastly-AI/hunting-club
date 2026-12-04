@@ -41,7 +41,11 @@ export type MapNames = PlaceNames & {
 export type MeshSnapshot = {
   myNodeNum: number;
   radioConnected: boolean;
-  nodes: Iterable<MapNode>;
+  /**
+   * The radio's node DB keyed by node number. A collection, never a one-shot
+   * iterator: the map reads it more than once (hunters, then mesh status).
+   */
+  nodes: ReadonlyMap<number, MapNode>;
   checkIns: readonly MemberCheckIn[];
 };
 
@@ -93,7 +97,7 @@ function hunterFrom(
 export function meshStatusOf(snapshot: MeshSnapshot, now: number): MeshStatus {
   let radioCount = 0;
   let lastHeardAt: number | null = null;
-  for (const node of snapshot.nodes) {
+  for (const node of snapshot.nodes.values()) {
     if (node.num === snapshot.myNodeNum || !node.lastHeard) continue;
     const heardAt = node.lastHeard * SECOND_MS;
     if (positionAge(heardAt, now) < FRESHNESS_THRESHOLDS_MS.stale) radioCount++;
@@ -103,11 +107,9 @@ export function meshStatusOf(snapshot: MeshSnapshot, now: number): MeshStatus {
 }
 
 export function buildMapData(snapshot: MeshSnapshot, names: MapNames, now: number): MapData {
-  const nodes = new Map<number, MapNode>();
-  for (const node of snapshot.nodes) nodes.set(node.num, node);
   const hunters = snapshot.checkIns
     .filter((checkIn) => checkIn.node !== snapshot.myNodeNum)
-    .map((checkIn) => hunterFrom(checkIn, nodes.get(checkIn.node), names))
+    .map((checkIn) => hunterFrom(checkIn, snapshot.nodes.get(checkIn.node), names))
     .filter((hunter): hunter is HunterOnMap => hunter !== undefined);
   // Club open stands arrive with club stand sync (Milestone 10).
   return { hunters, openStands: [], mesh: meshStatusOf(snapshot, now) };
@@ -137,7 +139,7 @@ export function connectMapData(
         {
           myNodeNum: radio.client.myNodeNum,
           radioConnected: radio.client.state === READY,
-          nodes: radio.client.nodes.values(),
+          nodes: radio.client.nodes,
           checkIns: radio.board.all,
         },
         names,
