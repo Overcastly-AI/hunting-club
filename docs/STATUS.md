@@ -67,7 +67,8 @@ Coordinator log. Updated by the coordinating session; read this first when resum
 
 | Task | Session | Branch / PR | Status |
 |---|---|---|---|
-| Safety-state audit | — | `safety-state-audit` | In progress (2026-12-04 09:10 UTC) |
+| Other hunters' Ask for a Hand kept until closed (incoming-help-persist) | — | #184 | Closed by merge (9d919f1) |
+| Safety-state audit (safety-state-audit: own check-in, Ask for a Hand, "Still out?" and heard check-ins persisted) | — | #183 | Closed by merge (7767d8b) |
 | Radio services survive club syncs (radio-survives-sync) | — | #181 | Closed by merge (4afcdcb) |
 | Mesh id follow-ups (meshid-followups: re-send a check-in after a renumber, refused-rename note) | — | #180 | Closed by merge (86f1f07) |
 | App editing follow-ups (app-edit-followups: a mesh id for stands created offline; a UI message for refused edits) | — | #179 | Closed by merge (f047e6f) |
@@ -82,7 +83,7 @@ Coordinator log. Updated by the coordinating session; read this first when resum
 | Redesign Phase 2c: app Map tab | — | #148 | Closed by merge (3596f7d) |
 | Redesign Phase 2a: web My club map | — | #149 | Closed by merge (63b6b94) |
 
-Active: safety-state audit (branch `safety-state-audit`), in progress. At most 2 workers at a time. Remote branch `redesign-2b` is left in place (the proxy refused the delete).
+Active: none (2026-12-04 10:10 UTC). At most 2 workers at a time. Remote branch `redesign-2b` is left in place (the proxy refused the delete).
 
 ## Decisions log
 
@@ -175,6 +176,30 @@ Active: safety-state audit (branch `safety-state-audit`), in progress. At most 2
   - Syncing while checked in keeps the check-in and location sharing.
 - 2026-12-04 **Open questions (conservative choices made, not blocking):** a check-in naming a stand this phone hasn't synced yet shows with no name; refusal notes have no badge and no expiry.
 - 2026-12-04 **Waiting on:** the UI Director re-review (requested 00:35 UTC) and the UAT retest (requested 00:35 UTC); no replies as of 09:04 UTC.
+- 2026-12-04 ~09:20–10:10: **Merged:** #182 (STATUS); #183 at 7767d8b (**SAFETY**, see below); #184 at 9d919f1 (**SAFETY**, see below).
+- 2026-12-04 **SAFETY: safety state persisted (#183, 7767d8b).** The hunter's own check-in, an unseen Ask for a Hand, "Still out?" and the board's heard check-ins are now kept in SQLite (core `safetyStore.ts`: `SafetyStore`/`SafetyKeeper`; app migration 17 `safety_state`). They survive:
+  - an OS relaunch
+  - forget and re-pair
+  - a club switch or sign-out
+
+  A BLE drop and reconnect to the same radio was already fine. Shared test harness: `app/src/test-utils/radioPhones.tsx`.
+- 2026-12-04 **SAFETY: other hunters' Ask for a Hand kept until closed (#184, 9d919f1).** Incoming help alerts survive relaunch and re-pair (core `HelpInbox`) and are never receipted twice. Unclosed help alerts no longer expire after an hour. Shared constant `KEPT_SAFETY_RECORDS` = 64.
+- 2026-12-04 **Conservative choices (#183, #184):**
+  - Only an unseen own Ask for a Hand is restored, however old.
+  - A restored check-in is not re-sent.
+  - A restored alert is never receipted again.
+- 2026-12-04 **Device checks needed (iOS and Android)** for #183 and #184 (add to the #179–#181 list above):
+  - iOS BLE state restoration relaunch: the SQLite state comes back and the Ask for a Hand resumes. Retries and "Still out?" timing while backgrounded.
+  - Android foreground service on a relaunch with the radio out of range.
+  - A radio reboot during an Ask for a Hand.
+  - Forget and re-pair after GATT 133 or a lost bond.
+  - Force-quit with another hunter's unclosed alert: it returns with the same place and time, and only one "Seen by" is sent.
+  - A closed alert does not return.
+  - An unseen alert left for more than an hour stays full-screen.
+- 2026-12-04 **Waiting on (owner questions, protocol/SPEC changes; ask in the 13:00 status email):**
+  1. Add a `HelpResolved` app message, sent on "I'm OK, stop asking", so other phones clear the sender's Ask for a Hand. Today nothing on the air says the sender stopped, so receivers keep the alert until they close it.
+  2. Switching radios mid-hunt: other phones keep the old radio's check-in, and a check-out from the new radio doesn't clear it, which can raise a false overdue alert. Needs a protocol decision, for example a check-in keyed by hunter rather than by radio node.
+- 2026-12-04 **Waiting on:** the UI Director re-review and the UAT retest; no replies as of 10:04 UTC.
 - 2026-12-03 **Emails sent:** redesign plan reply to the UI Director ~03:10 (phases, open decisions, pins, four CLAUDE.md rule conflicts asked of the owner); daily status 13:05; design mockups to the user (#143); reply to the UI Director's plan acceptance 15:08; UAT retest reply 16:12; Phase 1 deploy notice 17:10; Phase 2 notice and 4 JPGs to the UI Director 19:30 (msg 1a23d63587777fda); UAT reply with the #150 retest request 20:05; Phase 4 notice to the UI Director 19:59 (msg 1a23d7dbe2ce7464); Phase 3 notice to the UI Director 20:49 (msg 1a23dabc4561a6ac); UAT retest request for Phase 3 and the site 20:49 (msg 1a23dabcc3541f5f). The Phase 1a worker launch was first denied by the permission classifier; the user then confirmed the redesign directly (~13:10).
 - Lesson (2026-12-03): the UAT 12-03 00:17 retest was missed until 16:10 because the thread preview (THREAD_VIEW_SUMMARY) was stale. Always check messageCount with `get_thread` METADATA_ONLY.
 - Backlog (app editing, after #134): a mesh id for stands created offline (**done**, #179, #180); a UI message for refused edits (**done**, #179, #180); device checks of the mesh id and refused-edit work (**open**, see the 2026-12-04 list above); device checks of handle drag versus map pan and the Android keyboard. Per SPEC line 140.
