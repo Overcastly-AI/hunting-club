@@ -15,8 +15,11 @@ import { fontSources, ThemeProvider, useUiTheme } from '../theme';
 
 void SplashScreen.preventAutoHideAsync();
 
-/** Club sign-in and API clients (inert for free users: nothing is called until they join). */
-const clubServices = createAppClubServices();
+/**
+ * Club sign-in and API clients (inert for free users: nothing is called until they join). The
+ * dev-only screenshot mode signs its sample admin in, with no club service (src/screenshot).
+ */
+const clubServices = screenshotMode?.clubServices ?? createAppClubServices();
 
 export default function RootLayout() {
   const [fontsLoaded, fontError] = useFonts(fontSources);

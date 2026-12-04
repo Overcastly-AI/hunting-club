@@ -1,3 +1,5 @@
+import type { Placement } from '@huntclub/core';
+
 import type { CheckInRadio } from '../checkin/CheckInRadio';
 import type { ClubStand } from '../checkin/placement';
 
@@ -29,9 +31,17 @@ export function checkInRadio(audience: 'club' | 'party'): CheckInRadio {
       current: null,
       on: () => () => undefined,
       checkIn: jest.fn(() => ({ result: new Promise(() => undefined) })),
+      checkOut: jest.fn(() => ({ result: new Promise(() => undefined) })),
     },
     ...(audience === 'club'
       ? { club: { stands: CLUB_STANDS, areas: [{ meshId: 9, name: 'North 40' }] } }
       : {}),
   } as unknown as CheckInRadio;
+}
+
+/** The same radio, already checked in at `placement` (since now). */
+export function checkedInRadio(audience: 'club' | 'party', placement: Placement): CheckInRadio {
+  const radio = checkInRadio(audience);
+  (radio.checkIns as { current: unknown }).current = { placement, checkedInAt: Date.now() };
+  return radio;
 }

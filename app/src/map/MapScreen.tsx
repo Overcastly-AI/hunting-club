@@ -27,7 +27,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { useCheckInState } from '../checkin/CheckInRadio';
 import { overdueTime } from '../checkin/overdueNote';
-import { sortStands, type ClubStand } from '../checkin/placement';
+import { clubPlaceNames, sortStands, type ClubStand } from '../checkin/placement';
 import { useClubGround, useClubMapPacks } from '../club/ClubProvider';
 import { HarvestSheet } from '../harvest/HarvestSheet';
 import { CheckOutSheet } from '../checkin/CheckOutSheet';
@@ -156,7 +156,6 @@ export function MapScreen({
   const clubPack = clubPackFor(clubPacks, basemap);
   const mapStyle = useMemo(() => basemapStyle(basemap, clubPack), [basemap, clubPack]);
   const clubStands = radio?.club?.stands;
-  const clubAreas = radio?.club?.areas;
   // The club's property line and areas as saved on this phone: every member sees them, offline
   // too, with or without a radio (read only; admins change them in the club map editor).
   const ground = useClubGround();
@@ -334,10 +333,7 @@ export function MapScreen({
           distance: you ? formatDistance(distanceMeters(you, nearest.position)) : null,
         }
       : null;
-  const names = {
-    stand: (id: number) => clubStands?.find((s) => s.meshId === id)?.name,
-    area: (id: number) => clubAreas?.find((a) => a.meshId === id)?.name,
-  };
+  const names = clubPlaceNames(radio?.club);
   const hasAreas = !!groundAreas?.length;
 
   // At full a bottom sheet covers the map with its own header: the pill, stack and footer hide.

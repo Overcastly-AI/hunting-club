@@ -1,18 +1,25 @@
-import { joinMeta, UI_BORDER_WIDTH } from '@huntclub/design';
+import { joinMeta } from '@huntclub/design';
 import { useSQLiteContext } from 'expo-sqlite';
 import { useContext, useState } from 'react';
-import { Text, View } from 'react-native';
 
-import { Crosshair, Lock, NotebookPen, Share2, Users } from 'lucide-react-native';
+import { Lock, Share2, Users } from 'lucide-react-native';
 
 import { HARVEST_SEX_LABELS, formatClockTime, formatShortDate } from '@huntclub/shared';
-import { makeUiStyles, spacing, uiText } from '../theme';
 import { SHARE_LABELS } from './form';
 import { HarvestRadioContext, shareHarvest } from './HarvestRadio';
 import { HarvestSheet } from './HarvestSheet';
 import type { LocalHarvest } from './harvests';
+import { LogHarvestRow } from './LogHarvestRow';
 import { harvestsChanged, useHarvests } from './useHarvests';
-import { Badge, Button, Card, CardContent, CardHeader, CardTitle, Empty } from '../ui';
+import { Button, ListGroup, ListRow, ListRowIcon } from '../ui';
+
+/** The group's heading on the Club tab. */
+export const MY_HARVESTS = 'My harvests';
+/** Under Log a harvest while nothing is logged. */
+export const NO_HARVESTS_YET =
+  'Nothing logged yet. A harvest stays on this phone until you share it.';
+/** The share button on a private harvest's row. */
+export const SHARE_WITH_PARTY = 'Share with party';
 
 /** One line about a harvest: "Deer · Male · Creek Stand · Nov 30, 6:52 AM". */
 export function harvestSummary(h: LocalHarvest): string {
@@ -25,9 +32,17 @@ export function harvestSummary(h: LocalHarvest): string {
   ]);
 }
 
-/** My harvests (Club tab): private unless shared, with a share button for private ones. */
+/** Who sees a harvest: "Private", or "Shared with party". */
+const sharedLabel = (h: LocalHarvest) =>
+  h.sharedWith === 'none'
+    ? SHARE_LABELS.none
+    : `Shared with ${SHARE_LABELS[h.sharedWith].toLowerCase()}`;
+
+/**
+ * My harvests (Club tab): the Log a harvest row, then a row per harvest with who sees it; a
+ * private one has a small Share button at its right when a radio can send it.
+ */
 export function HarvestList() {
-  const styles = useStyles();
   const db = useSQLiteContext();
   const radio = useContext(HarvestRadioContext);
   const harvests = useHarvests();
@@ -37,63 +52,33 @@ export function HarvestList() {
     if (radio && (await shareHarvest(radio, db, h, 'party'))) harvestsChanged();
   };
 
-  const logButton = (
-    <Button
-      variant="outline"
-      icon={NotebookPen}
-      label="Log a harvest"
-      detail="Private unless you share it"
-      onPress={() => setLogging(true)}
-    />
-  );
-
   return (
-    <Card>
-      <CardHeader>
-        <CardTitle>My harvests</CardTitle>
-      </CardHeader>
-      <CardContent>
-        {harvests.length === 0 ? (
-          <Empty icon={Crosshair} title="No harvests logged yet" action={logButton}>
-            Log a harvest when you take one. It stays on this phone until you share it.
-          </Empty>
-        ) : (
-          logButton
-        )}
+    <>
+      <ListGroup title={MY_HARVESTS}>
+        <LogHarvestRow key="log" onPress={() => setLogging(true)} />
+        {harvests.length === 0 ? <ListRow key="none" title={NO_HARVESTS_YET} /> : null}
         {harvests.map((h) => (
-          <View key={h.id} style={styles.row}>
-            <Text style={styles.summary}>{harvestSummary(h)}</Text>
-            {h.sharedWith === 'none' ? (
-              <Badge variant="secondary" icon={Lock} label={SHARE_LABELS.none} />
-            ) : (
-              <Badge
-                variant="info"
-                icon={Users}
-                label={`Shared with ${SHARE_LABELS[h.sharedWith].toLowerCase()}`}
-              />
-            )}
-            {h.sharedWith === 'none' && radio ? (
-              <Button
-                variant="outline"
-                icon={Share2}
-                label="Share with party"
-                onPress={() => void share(h)}
-              />
-            ) : null}
-          </View>
+          <ListRow
+            key={h.id}
+            leading={<ListRowIcon icon={h.sharedWith === 'none' ? Lock : Users} />}
+            title={harvestSummary(h)}
+            detail={sharedLabel(h)}
+            action={
+              h.sharedWith === 'none' && radio ? (
+                <Button
+                  variant="outline"
+                  size="sm"
+                  icon={Share2}
+                  label="Share"
+                  spoken={SHARE_WITH_PARTY}
+                  onPress={() => void share(h)}
+                />
+              ) : null
+            }
+          />
         ))}
-        <HarvestSheet visible={logging} onClose={() => setLogging(false)} />
-      </CardContent>
-    </Card>
+      </ListGroup>
+      <HarvestSheet visible={logging} onClose={() => setLogging(false)} />
+    </>
   );
 }
-
-const useStyles = makeUiStyles((ui) => ({
-  row: {
-    gap: spacing.sm,
-    borderTopWidth: UI_BORDER_WIDTH,
-    borderColor: ui.colors.border,
-    paddingTop: spacing.md,
-  },
-  summary: { ...uiText('body'), color: ui.colors.foreground },
-}));

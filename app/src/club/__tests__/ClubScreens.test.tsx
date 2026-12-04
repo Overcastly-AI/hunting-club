@@ -15,7 +15,9 @@ import {
   partyJoinUrl,
   USER_ID,
 } from '../../test-utils/fakeClubApi';
-import { Text } from 'react-native';
+import { StyleSheet, Text } from 'react-native';
+import { uiThemes } from '@huntclub/design';
+import { router } from 'expo-router';
 
 import { ClubSection } from '../ClubSection';
 import { useClub } from '../ClubProvider';
@@ -28,6 +30,7 @@ import { queueStand } from '../edits';
 import { queueNameSync } from '../nameSync';
 import { loadOutbox } from '../outbox';
 import { loadRefusedEdits, NOT_KEPT, recordRefusal, REFUSAL_DISMISS } from '../refusals';
+import { SIGN_IN_ROUTE } from '../routes';
 import { loadClubs } from '../store';
 import { joinClubFromLink, syncClub } from '../sync';
 
@@ -87,6 +90,63 @@ it('when signed in, syncs on open and shows club mode with features on', async (
   expect(screen.getByText(clubCopy.section.role.member)).toBeTruthy();
   expect(screen.getByText(clubCopy.section.featuresOpen)).toBeTruthy();
   expect(api.redeemInvite).toHaveBeenCalledTimes(1);
+});
+
+describe('the Club tab as a list (UI review 2026-12-04)', () => {
+  /** Rows the club account offers, by spoken name; each a 48 list row, never a full-width button. */
+  const accountRows = () =>
+    screen.getAllByRole('button').map((node) => {
+      const box = StyleSheet.flatten(node.props.style) as Record<string, unknown>;
+      expect([box.minHeight, box.borderWidth]).toEqual([uiThemes.dark.control.listRow, undefined]);
+      return node.props.accessibilityLabel as string;
+    });
+
+  it('never offers Sign in once signed in: Update club info and Sign out rows instead', async () => {
+    const { db, wrap } = await setup({
+      session: fakeSession(true),
+      api: fakeClubApi({ admin: true, featuresUntil: '2027-09-01T00:00:00.000Z' }),
+      secrets: memorySecureStorage(),
+    });
+    await joinClubFromLink(
+      db,
+      memorySecureStorage(),
+      clubJoinUrl(),
+      { displayName: 'Max', initials: 'MX' },
+      NOW,
+    );
+    await render(wrap(<ClubSection now={() => NOW} />));
+    // The header: the club's name, the role and whether its features are on.
+    expect(await screen.findByRole('header', { name: 'Oak Ridge' })).toBeTruthy();
+    expect(await screen.findByText(clubCopy.section.role.admin)).toBeTruthy();
+    expect(screen.getByText(clubCopy.section.featuresOpen)).toBeTruthy();
+    expect(screen.getByRole('header', { name: clubCopy.section.account })).toBeTruthy();
+    expect(screen.queryByText(clubCopy.section.signIn)).toBeNull();
+    expect(accountRows()).toEqual([
+      expect.stringMatching(/^Edit club map/),
+      clubCopy.section.sync,
+      clubCopy.section.signOut,
+    ]);
+  });
+
+  it('signed out, says so and offers Sign in as a row that opens the sign-in screen', async () => {
+    const { db, wrap } = await setup({
+      session: fakeSession(false),
+      api: fakeClubApi(),
+      secrets: memorySecureStorage(),
+    });
+    await joinClubFromLink(
+      db,
+      memorySecureStorage(),
+      clubJoinUrl(),
+      { displayName: 'Max', initials: 'MX' },
+      NOW,
+    );
+    await render(wrap(<ClubSection now={() => NOW} />));
+    expect(await screen.findByText(clubCopy.section.signedOut)).toBeTruthy();
+    expect(accountRows()).toEqual([clubCopy.section.signIn]);
+    await fireEvent.press(screen.getByRole('button', { name: clubCopy.section.signIn }));
+    expect(router.push).toHaveBeenCalledWith(SIGN_IN_ROUTE);
+  });
 });
 
 it("hides another account's club after a user switch, keeps it saved, and shows it again for its own account", async () => {

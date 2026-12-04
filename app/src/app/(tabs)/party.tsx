@@ -13,32 +13,31 @@ import { PAIR_RADIO_ROUTE } from '../../radio/routes';
 import { RadioStatus } from '../../radio/ui/RadioStatus';
 import { SafetyNote } from '../../safety/components/SafetyNote';
 import { ThemeSection } from '../../settings/ThemeSection';
-import { Button, Card, CardContent, CardHeader, CardTitle } from '../../ui';
+import { ListGroup, ListGroupBody, ListRow, ListRowIcon } from '../../ui';
 
-export default function PartyScreen() {
+/**
+ * The Club tab, laid out as a settings list: the club (its header and rows, and the club
+ * account), the Party QR code, your name, My harvests, your radio, Theme and About, each a group
+ * of rows. No subtitle: the groups say what is here.
+ */
+export default function ClubTabScreen() {
   return (
-    <Screen
-      title={tabTitle('party')}
-      description="Start a party or scan a Party QR code to hunt together."
-    >
+    <Screen title={tabTitle('party')}>
       <ClubSection />
       <PartyQr />
       <YourNameSection />
       <HarvestList />
-      <Card>
-        <CardHeader>
-          <CardTitle>{radioCopy.settingsEntry}</CardTitle>
-        </CardHeader>
-        <CardContent>
+      <ListGroup title={radioCopy.settingsEntry}>
+        <ListGroupBody>
           <RadioStatus />
-          <Button
-            variant="outline"
-            icon={Bluetooth}
-            label={radioCopy.pair.title}
-            onPress={() => router.push(PAIR_RADIO_ROUTE)}
-          />
-        </CardContent>
-      </Card>
+        </ListGroupBody>
+        <ListRow
+          leading={<ListRowIcon icon={Bluetooth} />}
+          title={radioCopy.pair.title}
+          chevron
+          onPress={() => router.push(PAIR_RADIO_ROUTE)}
+        />
+      </ListGroup>
       <ThemeSection />
       <AboutSection />
       <SafetyNote />

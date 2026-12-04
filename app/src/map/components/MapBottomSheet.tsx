@@ -1,6 +1,6 @@
 import { joinMeta, META_SEPARATOR, type SheetDetent } from '@huntclub/design';
 import { clockReadout, describeAge, describeFreshness, positionAge } from '@huntclub/shared';
-import { ClipboardList, Hand, LogOut, MapPin, Repeat2 } from 'lucide-react-native';
+import { Hand, LogOut, MapPin, Repeat2 } from 'lucide-react-native';
 import { Text, View } from 'react-native';
 
 import { StandSquare } from '../../components/StandSquare';
@@ -11,6 +11,7 @@ import { Badge, Button, ListRow, ListRowIcon, ListSection } from '../../ui';
 import type { ClubStand } from '../../checkin/placement';
 import { OPEN_STAND, placeLabel } from '../labels';
 import type { HunterOnMap, HunterPlace } from '../types';
+import { LogHarvestRow } from '../../harvest/LogHarvestRow';
 import { DetentSheet } from './DetentSheet';
 import { HunterRing } from './HunterMarker';
 
@@ -19,9 +20,6 @@ export const NOT_CHECKED_IN = 'Not checked in';
 export const NOBODY_SEES_YOU = 'Nobody can see you yet';
 export const OUT_NOW = 'Out now';
 export const NEAREST_STAND = 'Nearest stand';
-export const LOG_A_HARVEST = 'Log a harvest';
-/** Your harvest log stays on this phone. */
-export const HARVEST_PRIVATE = 'Private';
 
 /** The nearest open stand, and how far, for the half sheet. */
 export type NearestStand = { stand: ClubStand; distance: string | null };
@@ -129,13 +127,7 @@ export function MapBottomSheet(props: MapBottomSheetProps) {
           <NearestStandRow nearest={props.nearestStand} onPress={props.onShowStand} />
         </>
       ) : null}
-      <ListRow
-        leading={<ListRowIcon icon={ClipboardList} />}
-        title={LOG_A_HARVEST}
-        trailing={<Text style={styles.aside}>{HARVEST_PRIVATE}</Text>}
-        accessibilityLabel={`${LOG_A_HARVEST}. ${HARVEST_PRIVATE}`}
-        onPress={props.onLogHarvest}
-      />
+      <LogHarvestRow onPress={props.onLogHarvest} />
     </DetentSheet>
   );
 }
@@ -220,7 +212,6 @@ const useStyles = makeUiStyles((ui) => ({
   statusTitle: { ...uiText('title'), color: ui.colors.foreground },
   statusRest: { ...uiText('small'), color: ui.colors['muted-foreground'] },
   actions: { flexDirection: 'row', gap: spacing[2], alignItems: 'center' },
-  aside: { ...uiText('small'), color: ui.colors['muted-foreground'] },
   open: { color: ui.colors.fresh },
   time: { ...uiText('small'), ...tabularNums, color: ui.colors['muted-foreground'] },
   late: { color: ui.colors.warning },

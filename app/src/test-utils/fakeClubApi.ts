@@ -27,6 +27,7 @@ import {
   ClubUpdateSchema,
 } from '@huntclub/shared';
 
+import { fixedClubSession } from '../club/fixedSession';
 import type { SecureStorage } from '../storage/secure';
 
 export const CLUB_ID = '00000000-0000-4000-8000-00000000c1ab';
@@ -256,10 +257,7 @@ function keptOrCounted(
 /** A session stub: signed in (as `userId`, USER_ID by default) or not, no network. */
 export function fakeSession(signedIn: boolean, userId: string = USER_ID): ClubSession {
   return {
-    isSignedIn: async () => signedIn,
-    user: async () => (signedIn ? { userId } : undefined),
-    accessToken: async () => (signedIn ? 'token' : undefined),
-    refresh: async () => signedIn,
+    ...fixedClubSession(signedIn, userId),
     requestCode: jest.fn(),
     confirmCode: jest.fn(),
     signOut: jest.fn(async () => undefined),

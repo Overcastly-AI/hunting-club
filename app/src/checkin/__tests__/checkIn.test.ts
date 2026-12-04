@@ -4,7 +4,14 @@ import { CheckInMode } from '@huntclub/mesh';
 import { describeDelivery, type CheckInRadio } from '../CheckInRadio';
 import { checkInChoices } from '../modes';
 import { overdueNote } from '../overdueNote';
-import { placementFrom, sortStands, type ClubStand } from '../placement';
+import {
+  clubPlaceNames,
+  draftOf,
+  isNewPlacement,
+  placementFrom,
+  sortStands,
+  type ClubStand,
+} from '../placement';
 import { placeLabel } from '../../map/labels';
 import { placeOf } from '../../map/place';
 
@@ -130,5 +137,54 @@ describe('describeDelivery', () => {
     expect(describeDelivery({ status: 'failed', code: 1, reason: 'x' }, 'Checked in').text).toMatch(
       /radio/,
     );
+  });
+});
+
+describe('changing a check-in', () => {
+  const stand = { mode: CheckInMode.Stand, standId: 1 } as const;
+  const spot = { mode: CheckInMode.Spot, pin: HERE, name: 'Big Oak' } as const;
+
+  it('opens Check In on the open check-in', () => {
+    expect(draftOf({ ...stand, pin: HERE })).toEqual({ mode: CheckInMode.Stand, standId: 1 });
+    expect(draftOf({ mode: CheckInMode.Area, areaId: 9 })).toEqual({
+      mode: CheckInMode.Area,
+      areaId: 9,
+    });
+    expect(draftOf(spot)).toEqual({ mode: CheckInMode.Spot, spotName: 'Big Oak' });
+    expect(draftOf({ mode: CheckInMode.Moving, pin: HERE })).toEqual({ mode: CheckInMode.Moving });
+    // The draft rebuilds the same check-in (a spot once its pin is known again).
+    for (const placement of [stand, spot, { mode: CheckInMode.Moving } as const]) {
+      const again = placementFrom({ ...draftOf(placement), pin: HERE });
+      expect(again.ok && isNewPlacement(again.placement, placement)).toBe(false);
+    }
+  });
+
+  it('is a change only for another mode, stand, area, or spot name or place', () => {
+    expect(isNewPlacement(stand, stand)).toBe(false);
+    expect(isNewPlacement({ ...stand, pin: HERE }, stand)).toBe(false);
+    expect(isNewPlacement({ ...stand, standId: 2 }, stand)).toBe(true);
+    expect(isNewPlacement({ mode: CheckInMode.Moving }, stand)).toBe(true);
+    expect(
+      isNewPlacement({ mode: CheckInMode.Area, areaId: 9 }, { mode: CheckInMode.Area, areaId: 9 }),
+    ).toBe(false);
+    expect(
+      isNewPlacement({ mode: CheckInMode.Area, areaId: 8 }, { mode: CheckInMode.Area, areaId: 9 }),
+    ).toBe(true);
+    expect(isNewPlacement(spot, spot)).toBe(false);
+    expect(isNewPlacement({ ...spot, name: 'Creek' }, spot)).toBe(true);
+    expect(isNewPlacement({ ...spot, pin: { lat: 40.8, lon: -77.86 } }, spot)).toBe(true);
+    expect(
+      isNewPlacement({ mode: CheckInMode.Moving, pin: HERE }, { mode: CheckInMode.Moving }),
+    ).toBe(false);
+  });
+
+  it('names the club’s stands and areas for placeOf; a free party has none', () => {
+    const names = clubPlaceNames({
+      stands: [{ meshId: 1, name: 'Oak Ridge', position: HERE }],
+      areas: [{ meshId: 9, name: 'North 40' }],
+    });
+    expect(placeLabel(placeOf(stand, names))).toBe('Oak Ridge');
+    expect(placeLabel(placeOf({ mode: CheckInMode.Area, areaId: 9 }, names))).toBe('North 40');
+    expect(placeLabel(placeOf(stand, clubPlaceNames(undefined)))).toBe('Club stand');
   });
 });

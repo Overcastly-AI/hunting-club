@@ -112,7 +112,7 @@ describe('name prompt at the first check-in', () => {
   });
 });
 
-describe('Party tab → Your name', () => {
+describe('Club tab → Your name', () => {
   it('says the radio’s name shows until one is set, then sets it', async () => {
     const db = await database();
     await renderWithRadio(
@@ -121,7 +121,12 @@ describe('Party tab → Your name', () => {
       </ProfileProvider>,
     );
     expect(await screen.findByText(nameCopy.section.notSet)).toBeTruthy();
-    await fireEvent.press(screen.getByRole('button', { name: nameCopy.section.set }));
+    // One row (no full-width button): Your name over who others see, and what a tap does.
+    const row = screen.getByRole('button', {
+      name: `${nameCopy.title}. ${nameCopy.section.notSet}`,
+    });
+    expect(row.props.accessibilityHint).toBe(nameCopy.section.set);
+    await fireEvent.press(row);
     // No radio linked here: nothing to default to, and no Skip (Close leaves it as it is).
     expect(screen.getByLabelText(nameCopy.nameLabel).props.value).toBe('');
     expect(screen.queryByRole('button', { name: nameCopy.skip })).toBeNull();
@@ -129,7 +134,10 @@ describe('Party tab → Your name', () => {
     await fireEvent.changeText(screen.getByLabelText(nameCopy.nameLabel), 'Dale Earl');
     await fireEvent.press(screen.getByRole('button', { name: nameCopy.save }));
     expect(await screen.findByText('Dale Earl (DE)')).toBeTruthy();
-    expect(screen.getByRole('button', { name: nameCopy.section.change })).toBeTruthy();
+    expect(
+      screen.getByRole('button', { name: `${nameCopy.title}. Dale Earl (DE)` }).props
+        .accessibilityHint,
+    ).toBe(nameCopy.section.change);
     expect(await loadProfile(db)).toEqual({ displayName: 'Dale Earl', initials: 'DE' });
   });
 });

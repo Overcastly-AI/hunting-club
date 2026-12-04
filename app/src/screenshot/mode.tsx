@@ -1,7 +1,8 @@
 // The screenshot mode itself: loaded only through ./index (dev builds started with
 // EXPO_PUBLIC_SCREENSHOT_MODE=1), never in a production bundle. It fixes the clock, skips
 // onboarding, and puts a stand-in radio under the screens: the sample club's stands and chat
-// and three other hunters' radios (sample.ts). No Bluetooth, no account, no club service.
+// and three other hunters' radios (sample.ts), and this hunter signed in to the club account
+// as its admin. No Bluetooth, no sign-in service, no club service.
 import type { OpenCheckIn } from '@huntclub/core';
 import { CheckInMode } from '@huntclub/mesh';
 import { type ClubApiClient, MINUTE_MS } from '@huntclub/shared';
@@ -15,8 +16,9 @@ import { BoardRadioContext, type BoardRadio } from '../board/BoardRadio';
 import { ChatRadioContext, type ChatRadio } from '../chat/ChatRadio';
 import { chatStore } from '../chat/chatStore';
 import { CheckInRadioContext, type CheckInRadio } from '../checkin/CheckInRadio';
-import { ClubGroundContext } from '../club/ClubProvider';
-import { ENVIRONMENT_NAME } from '../club/cloud';
+import { ClubGroundContext, type ClubServices } from '../club/ClubProvider';
+import { createAppClubServices, ENVIRONMENT_NAME } from '../club/cloud';
+import { fixedClubSession } from '../club/fixedSession';
 import { ClubEntitlementContext } from '../club/entitlement';
 import { clubMapPackFile } from '../club/mapPackFiles';
 import { syncClubMapPacks, type MapPackFiles } from '../club/mapPacks';
@@ -36,6 +38,7 @@ import {
   SCREENSHOT_ENTITLEMENT,
   SCREENSHOT_GRACE_MINUTES,
   SCREENSHOT_GROUND,
+  SCREENSHOT_USER_ID,
   SCREENSHOT_ME,
   SCREENSHOT_NODES,
   SCREENSHOT_NOW,
@@ -204,6 +207,27 @@ async function screenshotDatabase(db: SQLiteDatabase): Promise<void> {
   await saveSamplePack(db);
 }
 
+/** What every club API call does in screenshot mode: fail, as with no signal in the field. */
+export const NO_CLUB_SERVICE = 'Screenshot mode has no club service';
+
+/**
+ * The club account as after signing in on this phone and syncing: this hunter, the sample club's
+ * admin, signed in, with no club service to reach (every call fails, as offline, so the synced
+ * club on the phone stays as it is). The Club tab then shows what a signed-in admin sees:
+ * Update club info and Sign out, never Sign in.
+ */
+export function screenshotClubServices(): ClubServices {
+  const offline = new Proxy(
+    {},
+    { get: () => () => Promise.reject(new Error(NO_CLUB_SERVICE)) },
+  ) as ClubApiClient;
+  return {
+    ...createAppClubServices(),
+    session: fixedClubSession(true, SCREENSHOT_USER_ID),
+    api: offline,
+  };
+}
+
 const noPairedRadio = {
   load: async () => null,
   save: async () => undefined,
@@ -269,6 +293,7 @@ export function startScreenshotMode() {
   for (const item of screenshotChat(now)) chatStore.add(item);
   return {
     initDatabase: screenshotDatabase,
+    clubServices: screenshotClubServices(),
     RadioStandIn,
     mapProps,
     prepareMapShot,
