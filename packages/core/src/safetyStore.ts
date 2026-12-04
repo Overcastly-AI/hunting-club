@@ -1,16 +1,20 @@
 /**
  * Safety state on the phone (docs/SPEC.md "Local data model": the phone's SQLite database is the
  * source of truth in the field). Our check-in, an Ask for a Hand still waiting to be seen, the
- * overdue monitor's "Still out?" prompt and sent alerts, and the check-ins the board has heard are
- * kept, so a relaunch (the OS killed the app), a new radio link (re-paired, another radio) or a
- * switch of club neither drops them nor silently stops them.
+ * overdue monitor's "Still out?" prompt and sent alerts, the check-ins the board has heard and
+ * others' Ask for a Hand not closed yet are kept, so a relaunch (the OS killed the app), a new
+ * radio link (re-paired, another radio) or a switch of club neither drops them nor silently stops
+ * them.
  *
  * The app implements SafetyStore (SQLite); core never touches storage directly (as PartyStore).
- * It holds no channel keys. Never log it: a help note is something the hunter typed.
+ * It holds no channel keys. Never log it: a help note is something a hunter typed.
  */
+import { jsonCopy } from './context';
 import type { CheckInBoard, CheckInController, MemberCheckIn, OpenCheckIn } from './checkIn';
 import type { HelpRequester, SavedHelp } from './help';
+import type { HelpInbox, HelpInboxState } from './helpInbox';
 import type { OverdueMonitor, OverdueState } from './overdue';
+import type { ReceiptService } from './receipts';
 
 export interface SafetySnapshot {
   checkIn: OpenCheckIn | null;
@@ -18,6 +22,11 @@ export interface SafetySnapshot {
   overdue: OverdueState;
   /** Others' open check-ins, and the group (club id, or the party) they were heard in. */
   board: { group: string; checkIns: MemberCheckIn[] };
+  /**
+   * Others' Ask for a Hand not closed yet, and those closed, with the group they were heard in.
+   * Absent in a snapshot written before it was kept.
+   */
+  helpInbox?: { group: string } & HelpInboxState;
 }
 
 export interface SafetyStore {
@@ -31,17 +40,14 @@ export class MemorySafetyStore implements SafetyStore {
   constructor(private snapshot: SafetySnapshot | null = null) {}
 
   async load(): Promise<SafetySnapshot | null> {
-    return this.snapshot && copy(this.snapshot);
+    return this.snapshot && jsonCopy(this.snapshot);
   }
 
   async save(snapshot: SafetySnapshot): Promise<void> {
     this.saves++;
-    this.snapshot = copy(snapshot);
+    this.snapshot = jsonCopy(snapshot);
   }
 }
-
-/** The snapshot is plain JSON (what the SQLite store writes), so a JSON round trip copies it. */
-const copy = (s: SafetySnapshot): SafetySnapshot => JSON.parse(JSON.stringify(s));
 
 export interface SafetyKeeperOptions {
   store: SafetyStore;
@@ -49,9 +55,13 @@ export interface SafetyKeeperOptions {
   help: HelpRequester;
   overdue: OverdueMonitor;
   board: CheckInBoard;
+  helpInbox: HelpInbox;
+  /** Told about the others' Ask for a Hand that come back, so none is receipted twice. */
+  receipts: Pick<ReceiptService, 'alreadyAnswered'>;
   /**
-   * Who the board hears now: a club id, or the party. Heard check-ins come back only into the same
-   * group; our own check-in and Ask for a Hand always come back (they are the hunter's own).
+   * Who the board hears now: a club id, or the party. Heard check-ins and others' Ask for a Hand
+   * come back only into the same group; our own check-in and Ask for a Hand always come back (they
+   * are the hunter's own).
    */
   group: string;
 }
@@ -86,7 +96,7 @@ export class SafetyKeeper {
   }
 
   private async restore(): Promise<void> {
-    const { store, checkIns, help, overdue, board, group } = this.opts;
+    const { store, checkIns, help, overdue, board, helpInbox, receipts, group } = this.opts;
     const saved = await store.load().catch(() => null);
     if (this.disposed) return;
     if (saved) {
@@ -94,6 +104,12 @@ export class SafetyKeeper {
       // prompt's time; the check-in before the Ask for a Hand, which carries its place.
       overdue.restore(saved.overdue);
       if (saved.board.group === group) board.restore(saved.board.checkIns);
+      if (saved.helpInbox?.group === group) {
+        // Receipted when first heard: heard again now, not receipted twice.
+        for (const { sender, id } of helpInbox.restore(saved.helpInbox)) {
+          receipts.alreadyAnswered(sender, id);
+        }
+      }
       if (saved.checkIn) checkIns.restore(saved.checkIn);
       if (saved.help) help.resume(saved.help);
     }
@@ -102,6 +118,7 @@ export class SafetyKeeper {
       help.on('change', this.save),
       overdue.on('state', this.save),
       board.on('change', this.save),
+      helpInbox.on('change', this.save),
     ];
     this.save();
   }
@@ -119,12 +136,13 @@ export class SafetyKeeper {
   };
 
   private snapshot(): SafetySnapshot {
-    const { checkIns, help, overdue, board, group } = this.opts;
+    const { checkIns, help, overdue, board, helpInbox, group } = this.opts;
     return {
       checkIn: checkIns.current,
       help: help.saved,
       overdue: overdue.state,
       board: { group, checkIns: board.all },
+      helpInbox: { group, ...helpInbox.state },
     };
   }
 }

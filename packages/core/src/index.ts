@@ -4,6 +4,7 @@ export * from './party';
 export * from './checkIn';
 export * from './overdue';
 export * from './help';
+export * from './helpInbox';
 export * from './receipts';
 export * from './partyStore';
 export * from './partyService';

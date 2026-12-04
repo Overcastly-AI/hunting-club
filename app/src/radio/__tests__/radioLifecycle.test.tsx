@@ -1,13 +1,19 @@
 /**
  * Safety state through the radio's other lifecycle events: the Bluetooth link dropping and coming
  * back, re-pairing the radio, the app relaunched (the OS killed it), another club, signing out and
- * forgetting the radio. Our check-in, an Ask for a Hand still unseen and "Still out?" are never
- * dropped (core SafetyKeeper; SQLite in the app). Two phones over one simulated mesh (FakeAir),
+ * forgetting the radio. Our check-in, an Ask for a Hand still unseen, "Still out?" and others' Ask
+ * for a Hand not yet closed are never dropped (core SafetyKeeper; SQLite in the app). Two phones over one simulated mesh (FakeAir),
  * each with the app's whole radio stack.
  */
 import { CORE_CONFIG, type SelfPromptEvent } from '@huntclub/core';
 import { T0, onAir } from '@huntclub/core/testing';
-import { AppMessageType, CheckInMode } from '@huntclub/mesh';
+import {
+  AppMessageType,
+  CheckInMode,
+  HUNTCLUB_PORT,
+  tryDecodeAppMessage,
+  type HelpRequest,
+} from '@huntclub/mesh';
 import { act } from '@testing-library/react-native';
 
 import { migrate } from '../../db/migrate';
@@ -50,6 +56,55 @@ async function outAndAsking(me: Awaited<ReturnType<typeof twoHunters>>['me']) {
     open: me.contexts.checkIn!.checkIns.current!,
   };
 }
+
+type Phone = Awaited<ReturnType<typeof twoHunters>>['me'];
+
+/** Sam, at the Creek Stand, asks for a hand; our phone hears it and receipts it (he stops). */
+async function samAsks(other: Phone) {
+  await act(async () => {
+    other.contexts.checkIn!.checkIns.checkIn({ mode: CheckInMode.Stand, standId: 1, pin: PIN });
+  });
+  await wait(1_000);
+  await act(async () => {
+    other.contexts.safety!.help.ask('Truck stuck');
+  });
+  await wait(5_000);
+  expect(other.contexts.safety!.help.current!.status).toBe('acknowledged');
+  return other.contexts.safety!.help.current!.id;
+}
+
+/**
+ * The alerts on a phone as they arrived: which request, from whom, where and when (the name is
+ * whatever the radio knows of the sender now).
+ */
+const asArrived = (p: Phone) =>
+  p.alerts.getSnapshot().map(({ key, node, heardAt, pin, place, note, seen }) => ({
+    key,
+    node,
+    heardAt,
+    pin,
+    place,
+    note,
+    seen,
+  }));
+
+/** Our receipts for message `id`. */
+const ourReceipts = (air: Air, id: number) =>
+  onAir(air, AppMessageType.Receipt).filter(
+    (r) => r.sender === RADIO_A.nodeNum && r.ackedId === id,
+  );
+
+/** A relay repeats Sam's request `id`: a new radio link hears it as new. */
+const heardAgain = (air: Air, id: number) =>
+  act(async () => {
+    air.rebroadcast(
+      air.log.findIndex((p) => {
+        if (Number(p.data.portnum) !== HUNTCLUB_PORT) return false;
+        const m = tryDecodeAppMessage(p.data.payload);
+        return m?.type === AppMessageType.HelpRequest && (m as HelpRequest).id === id;
+      }),
+    );
+  });
 
 async function sqliteStore() {
   const db = createTestDatabase();
@@ -202,5 +257,116 @@ it('another club, signing out and forgetting the radio never drop the Ask for a 
   await wait(1_000);
   expect(me.contexts.safety!.help.current).toBeNull();
   await me.view.unmount();
+  await other.view.unmount();
+});
+
+it("another hunter's Ask for a Hand comes back after a relaunch as it arrived, and is receipted once", async () => {
+  const safetyStore = await sqliteStore();
+  const { air, me, other } = await twoHunters({ safetyStore });
+  const id = await samAsks(other);
+  const shown = asArrived(me);
+  expect(shown).toEqual([
+    expect.objectContaining({
+      key: `help:${RADIO_B.nodeNum}:${id}`,
+      place: expect.objectContaining({ kind: 'stand' }),
+      note: 'Truck stuck',
+      seen: false,
+    }),
+  ]);
+  expect(ourReceipts(air, id)).toHaveLength(1);
+
+  // The OS kills the app before the hunter looks; opened again 20 minutes later.
+  await me.view.unmount();
+  await wait(20 * MINUTE);
+  const again = await phone(air, RADIO_A, 11, { ui: SAFETY_UI, safetyStore, radio: me.radio });
+  await wait(2_000);
+  expect(asArrived(again)).toEqual(shown);
+
+  // Heard again (a relay, a retry) and Sam moves on: still the one alert, where and when he asked,
+  // and no second receipt.
+  await heardAgain(air, id);
+  await act(async () => {
+    other.contexts.checkIn!.checkIns.checkIn({ mode: CheckInMode.Moving, pin: PIN });
+  });
+  await wait(10 * MINUTE);
+  expect(again.contexts.safety!.board.get(RADIO_B.nodeNum)?.mode).toBe(CheckInMode.Moving);
+  expect(asArrived(again)).toEqual(shown);
+  expect(ourReceipts(air, id)).toHaveLength(1);
+  await again.view.unmount();
+  await other.view.unmount();
+});
+
+it('"I\'m OK, stop asking" sends nothing on the air: the alert stays until we close it, then stays closed', async () => {
+  const safetyStore = await sqliteStore();
+  const { air, me, other } = await twoHunters({ safetyStore });
+  await samAsks(other);
+  const shown = asArrived(me);
+  await me.view.unmount();
+
+  // Sam says he's OK while our app is closed: nothing goes on the air that could clear it.
+  const onAirBefore = air.log.length;
+  await act(async () => other.contexts.safety!.help.cancel());
+  await wait(MINUTE);
+  expect(air.log.slice(onAirBefore).filter((p) => p.from === RADIO_B.nodeNum)).toEqual([]);
+
+  // Relaunched: still there, so the hunter decides. Closed, it is gone for good.
+  const again = await phone(air, RADIO_A, 11, { ui: SAFETY_UI, safetyStore, radio: me.radio });
+  await wait(2_000);
+  expect(asArrived(again)).toEqual(shown);
+  await act(async () => again.alerts.markSeen(shown[0]!.key));
+  expect(again.contexts.safety!.helpInbox.all).toEqual([]);
+  await wait(2_000);
+  await again.view.unmount();
+
+  const third = await phone(air, RADIO_A, 12, { ui: SAFETY_UI, safetyStore, radio: me.radio });
+  await wait(2_000);
+  expect(third.alerts.getSnapshot()).toEqual([]);
+  await third.view.unmount();
+  await other.view.unmount();
+});
+
+it('an Ask for a Hand we closed does not come back after a relaunch, even heard again', async () => {
+  const safetyStore = await sqliteStore();
+  const { air, me, other } = await twoHunters({ safetyStore });
+  const id = await samAsks(other);
+  await act(async () => me.alerts.markSeen(me.alerts.getSnapshot()[0]!.key));
+  await wait(2_000);
+  await me.view.unmount();
+
+  const again = await phone(air, RADIO_A, 11, { ui: SAFETY_UI, safetyStore, radio: me.radio });
+  await wait(2_000);
+  expect(again.alerts.getSnapshot()).toEqual([]);
+  await heardAgain(air, id);
+  await wait(MINUTE);
+  expect(again.alerts.getSnapshot()).toEqual([]);
+  expect(ourReceipts(air, id)).toHaveLength(1);
+  await again.view.unmount();
+  await other.view.unmount();
+});
+
+it("another club's Ask for a Hand is not brought back into this club", async () => {
+  const safetyStore = await sqliteStore();
+  const { air, me, other } = await twoHunters({ safetyStore });
+  await samAsks(other);
+  expect(me.contexts.safety!.helpInbox.all).toHaveLength(1);
+
+  // Another club (another account signed in): new services, without the old club's alerts.
+  const otherClub = clubLoad({ clubId: '00000000-0000-4000-8000-0000000000b1' });
+  await me.reload(otherClub);
+  await wait(1_000);
+  expect(me.contexts.safety!.helpInbox.all).toEqual([]);
+  await wait(2_000);
+  await me.view.unmount();
+
+  // Relaunched in that club: nothing of the old club's comes back.
+  const again = await phone(air, RADIO_A, 11, {
+    ui: SAFETY_UI,
+    safetyStore,
+    radio: me.radio,
+    club: otherClub,
+  });
+  await wait(2_000);
+  expect(again.alerts.getSnapshot()).toEqual([]);
+  await again.view.unmount();
   await other.view.unmount();
 });

@@ -11,6 +11,12 @@ import { DAY_MS, HOUR_MS, MINUTE_MS, SECOND_MS } from '@huntclub/shared';
 /** Time units in ms, defined once in @huntclub/shared (time.ts). */
 export { DAY_MS, HOUR_MS, MINUTE_MS, SECOND_MS };
 
+/**
+ * Most records of one kind the safety state keeps on the phone (core's SafetyKeeper): overdue
+ * alerts already sent, others' Ask for a Hand still open or closed. Older ones are long past.
+ */
+export const KEPT_SAFETY_RECORDS = 64;
+
 export interface CoreConfig {
   receipts: {
     /** Receipts a single sender can trigger in a burst. */
