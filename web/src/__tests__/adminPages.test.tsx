@@ -25,7 +25,16 @@ import {
   type PlaceLinkAction,
   type PlaceLinks,
 } from '../pages/placeLinks';
-import { CUSTOM_RANGE, NO_RANGE, rangeLabel, REFRESH, SEASON_DATES } from '../pages/Harvests';
+import {
+  CUSTOM_RANGE,
+  EXPORT_CSV,
+  EXPORT_UNAVAILABLE,
+  NO_HARVESTS,
+  NO_RANGE,
+  rangeLabel,
+  REFRESH,
+  SEASON_DATES,
+} from '../pages/Harvests';
 import { renderSignedIn } from '../testing/app';
 import { sampleData } from '../testing/fakeClubApi';
 import { buildButton, packList, startBuild } from '../testing/mapPacks';
@@ -246,18 +255,26 @@ describe('Harvests by season', () => {
     await vi.waitFor(() => expect(loads).toHaveBeenCalledTimes(1));
   });
 
-  it('loads the season picked, and shows Export CSV only once there is data', async () => {
+  it('loads the season picked, and offers Export CSV only once there is data', async () => {
     const { client } = await renderSignedIn(sampleData(), '#/harvests');
     const loads = vi.spyOn(client, 'listHarvests');
     fireEvent.change(await seasonField(), { target: { value: String(current - 2) } });
-    expect(await screen.findByText('No shared harvests in this season yet')).toBeTruthy();
-    expect(screen.queryByRole('button', { name: 'Export CSV' })).toBeNull();
+    expect(await screen.findByText(NO_HARVESTS.title)).toBeTruthy();
+    // Still in the header (it keeps its shape), but disabled, and it says why.
+    const unavailable = screen.getByRole('button', { name: EXPORT_CSV }) as HTMLButtonElement;
+    expect(unavailable.disabled).toBe(true);
+    expect(unavailable.getAttribute('aria-describedby')).toBeTruthy();
+    expect(
+      document.getElementById(unavailable.getAttribute('aria-describedby')!)!.textContent,
+    ).toBe(EXPORT_UNAVAILABLE.none);
     expect(loads).toHaveBeenCalledTimes(1);
     fireEvent.change(await seasonField(), { target: { value: '2026' } });
     await vi.waitFor(async () =>
       expect((await statCells('Season at a glance'))[0]).toMatch(/^Total5/),
     );
-    expect(screen.getByRole('button', { name: 'Export CSV' })).toBeTruthy();
+    const available = screen.getByRole('button', { name: EXPORT_CSV }) as HTMLButtonElement;
+    expect(available.disabled).toBe(false);
+    expect(available.hasAttribute('aria-describedby')).toBe(false);
     expect(loads).toHaveBeenCalledTimes(2);
     expect(screen.queryByText(/September 1, 2026 to/)).toBeNull();
   });

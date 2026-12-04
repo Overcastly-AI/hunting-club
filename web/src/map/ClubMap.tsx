@@ -1154,31 +1154,46 @@ export function PropertyLine(props: { d: string }) {
 }
 
 /**
- * A club area (`areaOutline`, as the app draws it): its edge dotted in `map-line` (a zero-length
- * dash with round caps every `spacing` px) over a casing and a faint wash; lit up from its row
- * beside the map (`hot`), solid in `primary` over a stronger wash (mapChrome.lines.hotArea).
+ * A club area (`areaOutline`, as the app draws it): its edge one 2 px dashed line in the area
+ * colour (`dash` on, `gap` off) over a wider light halo (drawn whole on Topo's light paper) and a
+ * light wash of the colour; lit up from its row beside the map (`hot`), solid in `primary` over
+ * a stronger wash (mapChrome.lines.hotArea).
  */
 export function AreaShape(props: { d: string; hot?: boolean }) {
   const { hotArea } = mapChrome.lines;
+  const { halo } = areaOutline;
   return (
     <g
       data-slot={MAP_SLOTS.area}
       data-hot={props.hot || undefined}
-      className="[stroke-linecap:round] [stroke-linejoin:round]"
+      className="[stroke-linejoin:round]"
     >
       <path
+        data-slot={MAP_SLOTS.areaHalo}
         d={props.d}
-        className={casing}
-        strokeWidth={areaOutline.casing.width}
-        strokeOpacity={areaOutline.casing.opacity}
+        className="fill-none group-data-light/map:[stroke-opacity:1]"
+        stroke={halo.color}
+        strokeWidth={halo.width}
+        strokeOpacity={halo.opacity}
       />
-      <path
-        d={props.d}
-        className={props.hot ? 'fill-primary stroke-primary' : 'fill-map-line stroke-map-line'}
-        fillOpacity={props.hot ? hotArea.fillOpacity : areaOutline.fillOpacity}
-        strokeWidth={props.hot ? hotArea.width : areaOutline.width}
-        strokeDasharray={props.hot ? undefined : `0 ${areaOutline.spacing}`}
-      />
+      {props.hot ? (
+        <path
+          d={props.d}
+          className="fill-primary stroke-primary"
+          fillOpacity={hotArea.fillOpacity}
+          strokeWidth={hotArea.width}
+        />
+      ) : (
+        <path
+          data-slot={MAP_SLOTS.areaEdge}
+          d={props.d}
+          fill={areaOutline.color}
+          fillOpacity={areaOutline.fillOpacity}
+          stroke={areaOutline.color}
+          strokeWidth={areaOutline.width}
+          strokeDasharray={`${areaOutline.dash} ${areaOutline.gap}`}
+        />
+      )}
     </g>
   );
 }

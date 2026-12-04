@@ -86,7 +86,7 @@ export function StandsAndAreas(props: { api: ClubApi }) {
         props.api.listMembers().catch((): Member[] => []),
       ] as const),
     [props.api],
-    { keepLastOn: isOffline },
+    { keepLastOn: isOffline, cache: 'places' },
   );
   const [links, dispatch] = useReducer(placeLinks, NO_LINKS);
   const ready = places.status === 'ready' ? places.value : null;
@@ -585,7 +585,7 @@ const AREA_COLUMNS: DataTableColumn<AreaRow>[] = [
 /** The tile's box, in px, and the room kept around the shape inside it. */
 const SHAPE = { size: 28, pad: 4 } as const;
 
-/** An area's own outline, drawn as the map draws it (dotted), so the row reads like its place. */
+/** An area's own outline, drawn as the map draws it (dashed), so the row reads like its place. */
 function AreaMark(props: { area: Area }) {
   const bounds = planBounds({ areas: [props.area], stands: [] });
   const { size, pad } = SHAPE;

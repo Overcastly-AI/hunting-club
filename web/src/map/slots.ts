@@ -13,6 +13,10 @@ export const MAP_SLOTS = {
   /** A basemap's tiles (`data-live` for live USGS tiles over the club's map pack). */
   basemap: 'map-basemap',
   area: 'map-area',
+  /** An area's light halo, under its dashed edge. */
+  areaHalo: 'map-area-halo',
+  /** An area's dashed edge and wash (not while it is lit up). */
+  areaEdge: 'map-area-edge',
   areaLabel: 'map-area-label',
   areaButton: 'map-area-button',
   propertyLine: 'property-line',

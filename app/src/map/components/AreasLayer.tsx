@@ -1,4 +1,5 @@
 import { AREA_LABEL_SPACING, areaOutline } from '@huntclub/design';
+import { edgeDashes } from '@huntclub/shared';
 import {
   GeoJSONSource,
   Layer,
@@ -9,25 +10,29 @@ import { useMemo } from 'react';
 import { Pressable } from 'react-native';
 
 import { sizes } from '../../theme';
-import { areaDots } from '../areaDots';
 import type { AreaLabel, LabelledArea } from '../mapLabels';
 import { MapLabel } from './MapLabel';
 
 /**
- * The dots a map shows at its zoom (`areaDots`): each from its own `minZoom`. A filter, not a
- * layer per zoom, so the dots are one layer over the casing.
+ * The dashes a map shows at its zoom (`edgeDashes`): those laid for it. A filter, not a layer per
+ * zoom, so the dashes are one layer over the halo.
  */
-const DOTS_AT_ZOOM: FilterSpecification = ['>=', ['zoom'], ['get', 'minZoom']];
+const DASHES_AT_ZOOM: FilterSpecification = [
+  'all',
+  ['>=', ['zoom'], ['get', 'minZoom']],
+  ['<', ['zoom'], ['get', 'maxZoom']],
+];
+
+/** How the dashes are laid (`areaOutline`). */
+const DASHES = { dash: areaOutline.dash, gap: areaOutline.gap, zooms: areaOutline.dashZooms };
 
 /**
- * The club's areas (docs/DESIGN.md "Dotted club areas", `areaOutline`): each outline dotted in the
- * map's text colour over a soft dark casing and a light wash of it, so it reads on the aerial at
- * the zoom the whole ground is framed at, the same in both themes like the other map symbols; on
- * the light Topo basemap dotted in the map's dark halo colour over a white casing, so it reads on
- * paper. The Map tab (every member), the clubhouse board and the club map editor draw it.
- * The dots are a circle layer over points laid along each edge (`areaDots`), above the casing:
- * on Android neither a `line-dasharray` line nor dot icons placed along the edge drew anything
- * (`areaOutline`), while a circle needs no texture, only the points.
+ * The club's areas (docs/DESIGN.md "Map chrome" 7, `areaOutline`): each outline one 2 px dashed
+ * line in the area colour over a wider light halo and a light wash of the colour, the same in
+ * both themes like the other map symbols; on the light Topo basemap the halo is drawn whole. The
+ * Map tab (every member), the clubhouse board and the club map editor draw it. The dashes are
+ * geometry (shared `edgeDashes`) drawn by a plain line layer: on Android's software GL neither a
+ * `line-dasharray` nor symbol icons draw anything, while a plain line does.
  */
 export function AreasLayer({
   areas,
@@ -50,13 +55,18 @@ export function AreasLayer({
     }),
     [areas],
   );
-  const dots = useMemo<GeoJSON.FeatureCollection>(
-    () => ({ type: 'FeatureCollection', features: areaDots(areas.map((area) => area.boundary)) }),
+  const dashes = useMemo<GeoJSON.FeatureCollection>(
+    () => ({
+      type: 'FeatureCollection',
+      features: edgeDashes(
+        areas.map((area) => area.boundary),
+        DASHES,
+      ),
+    }),
     [areas],
   );
   if (shapes.features.length === 0) return null;
-  const color = onLight ? areaOutline.onLight.color : areaOutline.color;
-  const casing = onLight ? areaOutline.onLight.casingColor : areaOutline.casing.color;
+  const { color, halo } = areaOutline;
   return (
     <>
       <GeoJSONSource id={id} data={shapes}>
@@ -66,23 +76,24 @@ export function AreasLayer({
           paint={{ 'fill-color': color, 'fill-opacity': areaOutline.fillOpacity }}
         />
         <Layer
-          id={`${id}-casing`}
+          id={`${id}-halo`}
           type="line"
           layout={{ 'line-join': 'round' }}
           paint={{
-            'line-color': casing,
-            'line-width': areaOutline.casing.width,
-            'line-opacity': areaOutline.casing.opacity,
+            'line-color': halo.color,
+            'line-width': halo.width,
+            'line-opacity': onLight ? areaOutline.onLight.haloOpacity : halo.opacity,
           }}
         />
       </GeoJSONSource>
-      {/* Mounted after the outlines' source, so the dots stack over the casing. */}
-      <GeoJSONSource id={`${id}-dots`} data={dots}>
+      {/* Mounted after the outlines' source, so the dashes stack over the halo. */}
+      <GeoJSONSource id={`${id}-dashes`} data={dashes}>
         <Layer
-          id={`${id}-dots`}
-          type="circle"
-          filter={DOTS_AT_ZOOM}
-          paint={{ 'circle-radius': areaOutline.width / 2, 'circle-color': color }}
+          id={`${id}-dashes`}
+          type="line"
+          filter={DASHES_AT_ZOOM}
+          layout={{ 'line-cap': 'butt', 'line-join': 'round' }}
+          paint={{ 'line-color': color, 'line-width': areaOutline.width }}
         />
       </GeoJSONSource>
     </>

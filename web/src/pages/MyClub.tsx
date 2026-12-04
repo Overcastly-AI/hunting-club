@@ -134,7 +134,7 @@ import { needsYourName, YourNamePrompt } from './YourName';
 
 /** Your club, or a form to start one. Payment is on the Billing page. */
 export function MyClub(props: { api: ClubApi }) {
-  const state = useAsync(() => props.api.getClub(), [props.api]);
+  const state = useAsync(() => props.api.getClub(), [props.api], { cache: 'club' });
   const [created, setCreated] = useState(false);
   const reloadShell = useReloadShell();
 
@@ -197,7 +197,7 @@ function useClubDetails(api: ClubApi) {
       return { members, stands, areas, subscription, invites, mapPacks, harvests };
     },
     [api],
-    { keepLastOn: isOffline },
+    { keepLastOn: isOffline, cache: 'clubDetails' },
   );
 }
 

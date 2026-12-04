@@ -63,6 +63,7 @@ export function Billing(props: { api: ClubApi }) {
   const billing = useAsync(
     () => Promise.all([props.api.getSubscription(), props.api.listPlans()]),
     [props.api],
+    { cache: 'billing' },
   );
 
   return (

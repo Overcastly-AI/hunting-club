@@ -217,13 +217,31 @@ describe('the property line on a light basemap', () => {
 });
 
 describe('a club area outline', () => {
-  it('draws dots of the outline width with a gap to the next one, over a wider casing', () => {
-    expect(areaOutline.spacing).toBeGreaterThan(areaOutline.width);
-    expect(areaOutline.casing.width).toBeGreaterThan(areaOutline.width);
+  /** USGS Topo's paper and its tint for wooded land, the lightest grounds an area crosses. */
+  const TOPO_GROUNDS = ['#FFFFFF', '#F4F2EC', '#D3E9C8'];
+
+  it('is one 2 px dashed line over a wider light halo, with a 10 to 15% wash', () => {
+    expect(areaOutline.width).toBe(2);
+    expect(areaOutline.dash).toBeGreaterThan(areaOutline.width);
+    expect(areaOutline.gap).toBeGreaterThan(0);
+    expect(areaOutline.halo.width).toBeGreaterThan(areaOutline.width);
+    expect(areaOutline.fillOpacity).toBeGreaterThanOrEqual(0.1);
+    expect(areaOutline.fillOpacity).toBeLessThanOrEqual(0.15);
   });
 
-  it('steps its dots over the zooms a club is framed and named at', () => {
-    const { min, max } = areaOutline.dotZooms;
+  it('reads against its halo, and on Topo paper where the halo vanishes', () => {
+    expect(contrastRatio(areaOutline.color, areaOutline.halo.color)).toBeGreaterThanOrEqual(3);
+    for (const ground of TOPO_GROUNDS)
+      expect(contrastRatio(areaOutline.color, ground)).toBeGreaterThanOrEqual(3);
+  });
+
+  it('is not the property line', () => {
+    expect(areaOutline.color).not.toBe(boundary.stroke);
+    expect(areaOutline.color).not.toBe(boundary.innerLine);
+  });
+
+  it('lays its dashes over the zooms a club is framed and named at', () => {
+    const { min, max } = areaOutline.dashZooms;
     expect(Number.isInteger(min) && Number.isInteger(max)).toBe(true);
     // A club's whole ground is framed at zoom 13.5 to 14.5, and names show from labels.minZoom.
     expect(min).toBeLessThan(mapChrome.labels.minZoom);

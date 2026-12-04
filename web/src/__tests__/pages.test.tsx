@@ -862,6 +862,49 @@ describe('errors, empty states and navigation', () => {
     expect(createInvite).not.toHaveBeenCalled();
   });
 
+  it('opens a page on what it last loaded at once, and refreshes it behind (stale-while-revalidate)', async () => {
+    const client = fakeClubClient(sampleData());
+    renderApp(undefined, servicesFor(client));
+    await signIn();
+    go('#/stands');
+    expect(within(await standsList()).getByText('Big Oak Ladder')).toBeTruthy();
+    go('#/roster');
+    await screen.findByRole('heading', { level: 1, name: 'Roster' });
+    // Back on Stands with the club service slow: the last list shows at once, no placeholder.
+    let answer!: (stands: Awaited<ReturnType<typeof client.listStands>>) => void;
+    const [first, ...rest] = await client.listStands(sampleData().club!.id);
+    const loads = vi
+      .spyOn(client, 'listStands')
+      .mockReturnValue(new Promise((resolve) => (answer = resolve)));
+    go('#/stands');
+    const cached = within(await standsList());
+    expect(cached.getByText('Big Oak Ladder')).toBeTruthy();
+    expect(screen.queryByText(LOADING_LABEL)).toBeNull();
+    expect(loads).toHaveBeenCalledTimes(1);
+    // The fresh list replaces it when it lands.
+    await act(async () => answer([{ ...first!, name: 'Big Oak Double' }, ...rest]));
+    expect(within(await standsList()).getByText('Big Oak Double')).toBeTruthy();
+  });
+
+  it('puts a page’s empty state under its header, in the page column, with what to do next', async () => {
+    renderApp({ ...sampleData(), mapPacks: [] });
+    await signIn();
+    go('#/maps');
+    const empty = (await screen.findByText('No map packs yet')).closest(EMPTY) as HTMLElement;
+    expect(empty.dataset.placement).toBe('page');
+    // Not centred in a void: left aligned like the header, at the top, as wide as its line.
+    expect(empty.className).not.toMatch(/\bjustify-center\b|\btext-center\b|\bflex-1\b/);
+    expect(empty.className).toMatch(/\bitems-start\b/);
+    expect(empty.className).toMatch(/\bmax-w-\[60ch\]/);
+    // In the page, after its header, inside the capped content column.
+    const page = screen.getByRole('region', { name: 'Map packs' });
+    expect(page.contains(empty)).toBe(true);
+    const header = page.querySelector('[data-slot="page-header"]')!;
+    expect(header.compareDocumentPosition(empty) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(empty.closest('.max-w-6xl')).toBeTruthy();
+    expect(within(empty).getAllByRole('listitem').length).toBeGreaterThan(0);
+  });
+
   describe('copying the invite link', () => {
     async function invite() {
       renderApp();

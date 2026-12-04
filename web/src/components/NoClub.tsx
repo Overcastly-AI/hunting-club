@@ -8,6 +8,7 @@ import { EmptyState } from './EmptyState';
 export function NoClub() {
   return (
     <EmptyState
+      placement="page"
       icon={Users}
       title="Create your club first"
       action={
@@ -32,6 +33,7 @@ export function NoClubAccess(props: { onStart: () => void }) {
   const reloadShell = useReloadShell();
   return (
     <EmptyState
+      placement="page"
       icon={UserX}
       title={NO_ACCESS_TITLE}
       action={

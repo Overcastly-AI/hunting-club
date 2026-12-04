@@ -28,8 +28,9 @@ import { DataTable, type DataTableColumn } from '@huntclub/ui/components/data-ta
 import { Input } from '@huntclub/ui/components/input';
 import { NativeSelect, NativeSelectOption } from '@huntclub/ui/components/native-select';
 import { Popover, PopoverContent, PopoverTrigger } from '@huntclub/ui/components/popover';
+import { Tooltip, TooltipContent, TooltipTrigger } from '@huntclub/ui/components/tooltip';
 import { Calendar, CircleAlert, ClipboardList, Download, RefreshCw } from 'lucide-react';
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useId, useMemo, useState } from 'react';
 import type { ClubApi } from '../api/types';
 import { EmptyState } from '../components/EmptyState';
 import { LabelledField } from '../components/LabelledField';
@@ -64,6 +65,25 @@ const nameOf = (list: readonly { id: string; name: string }[], id?: string) =>
 export const SEASON_DATES = 'Season dates';
 /** The toolbar's control that loads the harvests again (members share them from the field). */
 export const REFRESH = 'Refresh';
+
+/** The header's one action: the season's harvests as a CSV file. */
+export const EXPORT_CSV = 'Export CSV';
+/** Why Export CSV is unavailable, said under it (its description) and in its tooltip. */
+export const EXPORT_UNAVAILABLE = {
+  loading: 'The harvests are still loading.',
+  badRange: 'Pick a season end on or after its start.',
+  none: 'No shared harvests in this season to export.',
+} as const;
+
+/** Said while the season has no shared harvests. */
+export const NO_HARVESTS = {
+  title: 'No shared harvests in this season yet',
+  steps: [
+    'A member logs a harvest in the app, at a stand or on the move.',
+    'They choose to share it with the club.',
+    `It shows here once their phone has a connection. Use ${REFRESH} to check.`,
+  ],
+} as const;
 
 /** A calendar day as a date Input gives it (empty while the admin clears the field). */
 const DAY = /^\d{4}-\d{2}-\d{2}$/;
@@ -103,16 +123,13 @@ export function Harvests(props: { api: ClubApi }) {
       return { harvests, members, stands, areas };
     },
     [props.api, loadKey],
-    { keepLastOn: isOffline },
+    { keepLastOn: isOffline, cache: `harvests:${loadKey}` },
   );
   const seasons = recentSeasons(today, SEASONS_OFFERED);
   const data = club.status === 'ready' ? club.value : null;
-  // When the harvests on screen came in: each new load (one that fails offline keeps the last
-  // value, and so its time).
-  const [loadedAt, setLoadedAt] = useState<number | null>(null);
-  useEffect(() => {
-    if (data) setLoadedAt(Date.now());
-  }, [data]);
+  // When the harvests on screen came from the club service: a cached season shows its own time
+  // until the fresh load lands, and a load that fails offline keeps the last value and its time.
+  const loadedAt = club.status === 'ready' ? (club.loadedAt ?? null) : null;
   const report = useMemo(
     () => (data && isSeason(season) ? harvestReport(data.harvests, season, TIME_ZONE) : null),
     [data, season],
@@ -131,14 +148,20 @@ export function Harvests(props: { api: ClubApi }) {
     <Page
       title="Harvests"
       description="Harvests that members shared with the club."
-      // Only once the season has harvests to export.
+      // Always there, so the header keeps its shape; unavailable (and why) without harvests.
       actions={
-        report && report.total > 0 ? (
-          <Button variant="ghost" onClick={exportCsv}>
-            <Download aria-hidden />
-            Export CSV
-          </Button>
-        ) : null
+        <ExportButton
+          onExport={exportCsv}
+          unavailable={
+            !data
+              ? EXPORT_UNAVAILABLE.loading
+              : !report
+                ? EXPORT_UNAVAILABLE.badRange
+                : report.total === 0
+                  ? EXPORT_UNAVAILABLE.none
+                  : null
+          }
+        />
       }
     >
       <div className="mb-6 flex flex-wrap items-end gap-3">
@@ -214,12 +237,48 @@ export function Harvests(props: { api: ClubApi }) {
           ) : (
             <Alert variant="destructive" role="alert">
               <CircleAlert aria-hidden />
-              <AlertDescription>Pick a season end on or after its start.</AlertDescription>
+              <AlertDescription>{EXPORT_UNAVAILABLE.badRange}</AlertDescription>
             </Alert>
           )
         }
       </Loadable>
     </Page>
+  );
+}
+
+/**
+ * Export CSV, in the header whether or not there is anything to export. While there is not, it
+ * is disabled and says why: in its accessible description and in a tooltip on hover (the
+ * tooltip's trigger is a wrapper, since a disabled button takes no pointer events).
+ */
+function ExportButton(props: { onExport: () => void; unavailable: string | null }) {
+  const reason = useId();
+  const button = (
+    <Button
+      variant="ghost"
+      onClick={props.onExport}
+      disabled={props.unavailable !== null}
+      aria-describedby={props.unavailable === null ? undefined : reason}
+    >
+      <Download aria-hidden />
+      {EXPORT_CSV}
+    </Button>
+  );
+  if (props.unavailable === null) return button;
+  return (
+    <>
+      <Tooltip>
+        <TooltipTrigger asChild>
+          <span data-slot="export-unavailable" className="inline-flex">
+            {button}
+          </span>
+        </TooltipTrigger>
+        <TooltipContent>{props.unavailable}</TooltipContent>
+      </Tooltip>
+      <span id={reason} className="sr-only">
+        {props.unavailable}
+      </span>
+    </>
   );
 }
 
@@ -267,9 +326,12 @@ function Report(props: {
   const { report, data, names } = props;
   if (report.total === 0)
     return (
-      <EmptyState icon={ClipboardList} title="No shared harvests in this season yet">
-        Members log harvests in the app and choose to share them with the club.
-      </EmptyState>
+      <EmptyState
+        icon={ClipboardList}
+        title={NO_HARVESTS.title}
+        placement="page"
+        steps={NO_HARVESTS.steps}
+      />
     );
   const sexes = HARVEST_SEXES.filter((sex) => report.bySex[sex] > 0).map((sex) => ({
     label: HARVEST_SEX_LABELS[sex],
