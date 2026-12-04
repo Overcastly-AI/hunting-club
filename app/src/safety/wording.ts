@@ -1,4 +1,5 @@
 import type { HelpState, SelfPromptEvent } from '@huntclub/core';
+import { joinMeta } from '@huntclub/design';
 import type { LatLon } from '@huntclub/mesh';
 
 import { formatClockTime } from '@huntclub/shared';
@@ -58,11 +59,11 @@ export function incomingAlertText(
     alert.kind === 'help'
       ? `${alert.name} is asking for a hand`
       : `${alert.name} hasn’t checked out`;
-  const where = [
+  const where = joinMeta([
     alert.place ? placeLabel(alert.place) : undefined,
     alert.pin && me ? distanceAndDirection(me, alert.pin) : undefined,
-  ].filter(Boolean);
-  const detail = where.length ? where.join(' · ') : 'Location not known';
+  ]);
+  const detail = where || 'Location not known';
   return { title, detail };
 }
 

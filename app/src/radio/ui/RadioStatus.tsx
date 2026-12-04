@@ -1,3 +1,4 @@
+import { joinMeta } from '@huntclub/design';
 import { Radio, RadioOff } from 'lucide-react-native';
 import { Text, View } from 'react-native';
 
@@ -14,17 +15,17 @@ export function RadioStatus() {
   const styles = useStyles();
   const { link, radio, pairedRadio } = useRadio();
   const ready = link === 'ready';
-  const details: string[] = [];
-  if (ready && radio) {
-    if (radio.batteryLevel !== undefined) {
-      details.push(
-        radio.batteryLevel >= PLUGGED_IN_LEVEL
-          ? radioCopy.info.plugged
-          : radioCopy.info.battery(radio.batteryLevel),
-      );
-    }
-    if (radio.firmwareVersion) details.push(radioCopy.info.firmware(radio.firmwareVersion));
-  }
+  const details =
+    ready && radio
+      ? joinMeta([
+          radio.batteryLevel === undefined
+            ? null
+            : radio.batteryLevel >= PLUGGED_IN_LEVEL
+              ? radioCopy.info.plugged
+              : radioCopy.info.battery(radio.batteryLevel),
+          radio.firmwareVersion ? radioCopy.info.firmware(radio.firmwareVersion) : null,
+        ])
+      : '';
   const name = radio?.longName ?? pairedRadio?.name;
 
   return (
@@ -35,7 +36,7 @@ export function RadioStatus() {
         label={radioCopy.link[link]}
       />
       {name ? <Text style={styles.name}>{name}</Text> : null}
-      {details.length > 0 ? <Text style={styles.detail}>{details.join(' · ')}</Text> : null}
+      {details ? <Text style={styles.detail}>{details}</Text> : null}
     </View>
   );
 }

@@ -1,3 +1,4 @@
+import { joinMeta } from '@huntclub/design';
 import { Text, View } from 'react-native';
 
 import type { ClubStand } from '../../checkin/placement';
@@ -15,7 +16,7 @@ export function OpenStandsList({ stands }: { stands: readonly ClubStand[] }) {
       {stands.length === 0 ? (
         <Text style={styles.empty}>No open stands.</Text>
       ) : (
-        <Text style={styles.list}>{stands.map((stand) => stand.name).join(' · ')}</Text>
+        <Text style={styles.list}>{joinMeta(stands.map((stand) => stand.name))}</Text>
       )}
     </View>
   );

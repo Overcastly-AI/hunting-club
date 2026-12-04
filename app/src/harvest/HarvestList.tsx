@@ -1,4 +1,4 @@
-import { UI_BORDER_WIDTH } from '@huntclub/design';
+import { joinMeta, UI_BORDER_WIDTH } from '@huntclub/design';
 import { useSQLiteContext } from 'expo-sqlite';
 import { useContext, useState } from 'react';
 import { Text, View } from 'react-native';
@@ -17,14 +17,12 @@ import { Badge, Button, Card, CardContent, CardHeader, CardTitle, Empty } from '
 /** One line about a harvest: "Deer · Male · Creek Stand · Nov 30, 6:52 AM". */
 export function harvestSummary(h: LocalHarvest): string {
   const when = new Date(h.harvestedAt);
-  return [
+  return joinMeta([
     h.species,
     HARVEST_SEX_LABELS[h.sex],
     h.placeLabel,
     `${formatShortDate(when)}, ${formatClockTime(when)}`,
-  ]
-    .filter(Boolean)
-    .join(' · ');
+  ]);
 }
 
 /** My harvests (Club tab): private unless shared, with a share button for private ones. */

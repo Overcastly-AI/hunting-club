@@ -1,4 +1,4 @@
-import { UI_BORDER_WIDTH } from '@huntclub/design';
+import { joinMeta, UI_BORDER_WIDTH } from '@huntclub/design';
 import { router } from 'expo-router';
 import { useContext, useMemo, useState } from 'react';
 import { FlatList, KeyboardAvoidingView, Platform, Text, View } from 'react-native';
@@ -132,7 +132,7 @@ export function ChatScreen() {
                 <Button
                   variant="ghost"
                   icon={ChevronLeft}
-                  label={`Back to people · ${radio ? nameOf(radio, peer) : ''}`}
+                  label={joinMeta(['Back to people', radio ? nameOf(radio, peer) : null])}
                   onPress={() => setPeer(null)}
                 />
               </View>

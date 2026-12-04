@@ -1,4 +1,4 @@
-import { type SheetDetent } from '@huntclub/design';
+import { joinMeta, META_SEPARATOR, type SheetDetent } from '@huntclub/design';
 import { clockReadout, describeAge, describeFreshness, positionAge } from '@huntclub/shared';
 import { ClipboardList, Hand, LogOut, MapPin, Repeat2 } from 'lucide-react-native';
 import { Text, View } from 'react-native';
@@ -146,7 +146,10 @@ function checkedInStatus(p: Extract<MapBottomSheetProps, { state: 'checkedIn' }>
   const where = placeLabel(p.place);
   return {
     title: p.place.kind === 'moving' ? where : `At ${where}`,
-    rest: `Since ${clockReadout(p.checkedInAt).short} · ${since === 'Just now' ? 'just now' : since}`,
+    rest: joinMeta([
+      `Since ${clockReadout(p.checkedInAt).short}`,
+      since === 'Just now' ? 'just now' : since,
+    ]),
   };
 }
 
@@ -167,7 +170,7 @@ function NearestStandRow({
       title={stand.name}
       detail={
         <>
-          {distance ? `${distance} · ` : null}
+          {distance ? `${distance}${META_SEPARATOR}` : null}
           <Text style={styles.open}>{OPEN_STAND}</Text>
         </>
       }

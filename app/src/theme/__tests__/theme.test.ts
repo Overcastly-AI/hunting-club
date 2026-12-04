@@ -2,21 +2,17 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
 import { UI_FONT_FACES } from '@huntclub/design';
-import type { TextStyle } from 'react-native';
 
 import { readFontFile } from '../../test-utils/fontFile';
 import {
-  archivo,
   boundary,
   colors,
   fontAxisLimits,
   fontFamily,
   fontSize,
   fontSources,
-  fontWeight,
-  radii,
   sizes,
-  theme,
+  uiText,
   uiThemes,
 } from '..';
 
@@ -50,7 +46,7 @@ describe('color tokens', () => {
 });
 
 describe('type tokens', () => {
-  const styles = Object.entries(theme.textStyles);
+  const styles = Object.entries(uiThemes.dark.text);
 
   it('use the spec sizes', () => {
     expect(fontSize).toEqual({
@@ -80,11 +76,11 @@ describe('type tokens', () => {
   });
 
   it('keep map text at 13 px or more and body text at 16 px or more', () => {
-    expect(theme.textStyles.mapLabel.fontSize).toBeGreaterThanOrEqual(13);
-    expect(theme.textStyles.markerName.fontSize).toBeGreaterThanOrEqual(13);
-    expect(theme.textStyles.body.fontSize).toBeGreaterThanOrEqual(16);
-    expect(theme.textStyles.bodyLarge.fontSize).toBeGreaterThanOrEqual(16);
-    expect(theme.textStyles.label.fontSize).toBeGreaterThanOrEqual(16);
+    expect(uiText('mapLabel').fontSize).toBeGreaterThanOrEqual(13);
+    expect(uiText('mapDetail').fontSize).toBeGreaterThanOrEqual(13);
+    expect(uiText('body').fontSize).toBeGreaterThanOrEqual(16);
+    expect(uiText('field').fontSize).toBeGreaterThanOrEqual(16);
+    expect(uiText('label').fontSize).toBeGreaterThanOrEqual(16);
   });
 
   it('use the spec axis limits: weight 400–800, width 75–100', () => {
@@ -94,27 +90,27 @@ describe('type tokens', () => {
     });
   });
 
-  it.each(styles)('%s uses Archivo with both axes inside the limits', (_name, style) => {
-    expect(style.fontFamily).toBe(fontFamily);
-    expect(style.fontWeight).toBe('normal');
-    const { wght, wdth } = style.fontVariationSettings;
-    expect(wght).toBeGreaterThanOrEqual(fontAxisLimits.weight.min);
-    expect(wght).toBeLessThanOrEqual(fontAxisLimits.weight.max);
-    expect(wdth).toBeGreaterThanOrEqual(fontAxisLimits.width.min);
-    expect(wdth).toBeLessThanOrEqual(fontAxisLimits.width.max);
+  it.each(styles)('%s uses a static Archivo cut at a weight inside the limits', (name, style) => {
+    expect(uiText(name as keyof typeof uiThemes.dark.text).fontWeight).toBe('normal');
+    expect(style.weight).toBeGreaterThanOrEqual(fontAxisLimits.weight.min);
+    expect(style.weight).toBeLessThanOrEqual(fontAxisLimits.weight.max);
   });
 
-  it('draws marker names at 800 and 86% width and the sheet title at 800 and 88% width', () => {
-    expect(theme.textStyles.markerName.fontVariationSettings).toEqual({ wght: 800, wdth: 86 });
-    expect(theme.textStyles.sheetTitle.fontVariationSettings).toEqual({ wght: 800, wdth: 88 });
+  it('draws map names and the sheet title semibold (600)', () => {
+    expect(uiText('mapLabel').fontFamily).toBe(UI_FONT_FACES[600]);
+    expect(uiText('sheetTitle').fontFamily).toBe(UI_FONT_FACES[600]);
   });
 
-  it('archivo() defaults to normal width', () => {
-    expect(archivo(fontWeight.bold)).toEqual({
-      fontFamily,
+  it('uiText() is the static cut at normal weight, with tracking in px and tabular figures', () => {
+    expect(uiText('title')).toMatchObject({
+      fontFamily: UI_FONT_FACES[600],
       fontWeight: 'normal',
-      fontVariationSettings: { wght: 700, wdth: 100 },
+      fontSize: 16,
+      lineHeight: 24,
     });
+    expect(uiText('title').letterSpacing).toBeCloseTo(-0.16);
+    expect(uiText('title')).not.toHaveProperty('fontVariant');
+    expect(uiText('stat').fontVariant).toEqual(['tabular-nums']);
   });
 });
 
@@ -131,14 +127,6 @@ describe('bundled font file', () => {
     expect(axis('wght')?.max).toBeGreaterThanOrEqual(fontAxisLimits.weight.max);
     expect(axis('wdth')?.min).toBeLessThanOrEqual(fontAxisLimits.width.min);
     expect(axis('wdth')?.max).toBeGreaterThanOrEqual(fontAxisLimits.width.max);
-  });
-
-  it('fits in every line height a text style sets, so glyphs are never clipped', () => {
-    const tooTight = Object.entries(theme.textStyles as Record<string, TextStyle>)
-      .filter(([, style]) => style.lineHeight !== undefined)
-      .filter(([, style]) => style.lineHeight! < Math.ceil(font.lineHeightEm * style.fontSize!))
-      .map(([name]) => name);
-    expect(tooTight).toEqual([]);
   });
 
   it('ships with its OFL license', () => {
@@ -159,23 +147,24 @@ describe('the static Archivo cuts the shadcn port draws with (UI_FONT_FACES)', (
     },
   );
 
-  it('fits in every line height of the type scale, so glyphs are never clipped', () => {
-    const font = readFontFile(
-      join(__dirname, '../../../assets/fonts', `${UI_FONT_FACES[400]}.ttf`),
-    );
-    const tooTight = Object.entries(uiThemes.dark.text)
-      .filter(([, style]) => style.lineHeight < Math.ceil(font.lineHeightEm * style.size))
-      .map(([name]) => name);
-    expect(tooTight).toEqual([]);
-  });
+  it.each(Object.entries(UI_FONT_FACES))(
+    '%s (%s) fits in every line height of the type scale at that weight, so glyphs are never clipped',
+    (weight, face) => {
+      const font = readFontFile(join(__dirname, '../../../assets/fonts', `${face}.ttf`));
+      const tooTight = Object.entries(uiThemes.dark.text)
+        .filter(([, style]) => style.weight === Number(weight))
+        .filter(([, style]) => style.lineHeight < Math.ceil(font.lineHeightEm * style.size))
+        .map(([name]) => name);
+      expect(tooTight).toEqual([]);
+    },
+  );
 });
 
 describe('shape and size tokens', () => {
   it('use the spec sizes and corners', () => {
     expect(sizes.control).toBe(52);
-    expect(radii.control).toBe(12);
-    expect(radii.primaryButton).toBe(10);
-    expect(radii.sheetTop).toBe(16);
+    expect(uiThemes.dark.radius).toEqual({ base: 8, sm: 4, md: 6, lg: 8, xl: 12, full: 999 });
+    expect(uiThemes.light.radius).toBe(uiThemes.dark.radius);
     expect(sizes.mapHaloWidth).toBe(3);
   });
 

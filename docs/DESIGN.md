@@ -236,6 +236,6 @@ The freshness ring with its label: "Creek Stand / Dale B., 2 min ago". It is the
   the kit's DataTable (TanStack Table), stacked rows on a phone. Nothing uses a `legacy` cascade
   layer any more; it is gone from the layer order.
 - Every app screen is on the app's kit (`app/src/ui`) and its tokens (`useUiTheme()`,
-  `makeUiStyles`, `uiText`; UI review 2026-12-03, MF4): no screen uses the old `makeStyles`,
-  `textStyles`, `radii` or `theme.colors`, and `__tests__/no-hardcoded-colors.test.ts` keeps it
-  so across `app/src`. The one tap minimum is `sizes.minTapTarget` (the web's `--ui-hit`).
+  `makeUiStyles`, `uiText`; UI review 2026-12-03, MF4): the old `makeStyles`, `textStyles`,
+  `radii` and `theme` exports are deleted from `app/src/theme` (makeUiStyles memoises per
+  UiTheme itself), and `__tests__/no-hardcoded-colors.test.ts` keeps them out of all of `app/src`. The one tap minimum is `sizes.minTapTarget` (the web's `--ui-hit`).
