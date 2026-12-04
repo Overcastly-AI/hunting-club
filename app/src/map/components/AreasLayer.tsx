@@ -1,5 +1,5 @@
-import { AREA_LABEL_SPACING, areaOutline } from '@huntclub/design';
-import { GeoJSONSource, Layer, Marker } from '@maplibre/maplibre-react-native';
+import { AREA_DOT_ICON, AREA_DOT_SCALE, AREA_LABEL_SPACING, areaOutline } from '@huntclub/design';
+import { GeoJSONSource, Images, Layer, Marker } from '@maplibre/maplibre-react-native';
 import { useMemo } from 'react';
 import { Pressable } from 'react-native';
 
@@ -7,8 +7,10 @@ import { sizes } from '../../theme';
 import type { AreaLabel, LabelledArea } from '../mapLabels';
 import { MapLabel } from './MapLabel';
 
-/** The dash in line widths (MapLibre's unit), from the shared outline's px. */
-const DASH = areaOutline.dash.map((px) => px / areaOutline.width);
+/** The area dot (`AREA_DOT_ICON`), a distance field that takes `icon-color`. */
+const DOT_IMAGES = {
+  [AREA_DOT_ICON.name]: { source: require('../../../assets/area-dot.png'), sdf: true },
+};
 
 /**
  * The club's areas (docs/DESIGN.md "Dotted club areas", `areaOutline`): each outline dotted in the
@@ -16,6 +18,8 @@ const DASH = areaOutline.dash.map((px) => px / areaOutline.width);
  * the zoom the whole ground is framed at, the same in both themes like the other map symbols; on
  * the light Topo basemap dotted in the map's dark halo colour over a white casing, so it reads on
  * paper. The Map tab (every member), the clubhouse board and the club map editor draw it.
+ * The dots are the dot icon placed every `areaOutline.spacing` px along each edge, above the
+ * casing: a `line-dasharray` line drew nothing on Android (`areaOutline`).
  */
 export function AreasLayer({
   areas,
@@ -42,29 +46,39 @@ export function AreasLayer({
   const color = onLight ? areaOutline.onLight.color : areaOutline.color;
   const casing = onLight ? areaOutline.onLight.casingColor : areaOutline.casing.color;
   return (
-    <GeoJSONSource id={id} data={shapes}>
-      <Layer
-        id={`${id}-wash`}
-        type="fill"
-        paint={{ 'fill-color': color, 'fill-opacity': areaOutline.fillOpacity }}
-      />
-      <Layer
-        id={`${id}-casing`}
-        type="line"
-        layout={{ 'line-join': 'round' }}
-        paint={{
-          'line-color': casing,
-          'line-width': areaOutline.casing.width,
-          'line-opacity': areaOutline.casing.opacity,
-        }}
-      />
-      <Layer
-        id={`${id}-line`}
-        type="line"
-        layout={{ 'line-cap': 'round', 'line-join': 'round' }}
-        paint={{ 'line-color': color, 'line-width': areaOutline.width, 'line-dasharray': DASH }}
-      />
-    </GeoJSONSource>
+    <>
+      <Images images={DOT_IMAGES} />
+      <GeoJSONSource id={id} data={shapes}>
+        <Layer
+          id={`${id}-wash`}
+          type="fill"
+          paint={{ 'fill-color': color, 'fill-opacity': areaOutline.fillOpacity }}
+        />
+        <Layer
+          id={`${id}-casing`}
+          type="line"
+          layout={{ 'line-join': 'round' }}
+          paint={{
+            'line-color': casing,
+            'line-width': areaOutline.casing.width,
+            'line-opacity': areaOutline.casing.opacity,
+          }}
+        />
+        <Layer
+          id={`${id}-dots`}
+          type="symbol"
+          layout={{
+            'symbol-placement': 'line',
+            'symbol-spacing': areaOutline.spacing,
+            'icon-image': AREA_DOT_ICON.name,
+            'icon-size': AREA_DOT_SCALE,
+            'icon-allow-overlap': true,
+            'icon-ignore-placement': true,
+          }}
+          paint={{ 'icon-color': color }}
+        />
+      </GeoJSONSource>
+    </>
   );
 }
 

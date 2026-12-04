@@ -1,6 +1,13 @@
 import { BASEMAPS } from '@huntclub/shared';
 import { fireEvent, render, screen, within } from '@testing-library/react';
-import { LABEL_HEIGHT, mapChrome, PLATE_EDGE_ROOM, sizes, STAND_PICKER } from '@huntclub/design';
+import {
+  areaOutline,
+  LABEL_HEIGHT,
+  mapChrome,
+  PLATE_EDGE_ROOM,
+  sizes,
+  STAND_PICKER,
+} from '@huntclub/design';
 import { ClubMap, FIT_PADDING } from '../map/ClubMap';
 import { SAMPLE_PLAN } from '../map/sampleProperty';
 import { haloText } from '../map/classes';
@@ -284,6 +291,20 @@ describe("the club map's area names (placeMapLabels, as in the app)", () => {
       translateOf(screen.getByRole('button', { name: new RegExp(`^${name},`) }));
     return { centreY, stand, unmount };
   }
+
+  it('dots the edge over its casing, as the app does (areaOutline)', () => {
+    draw([SOUTH]);
+    const area = document.querySelector(slot('area'))!;
+    expect(area.getAttribute('class')).toContain('[stroke-linecap:round]');
+    // The casing first, so the dots draw over it: zero-length dashes, round-capped into dots.
+    const [casing, dots] = [...area.querySelectorAll('path')];
+    expect(casing!.getAttribute('stroke-width')).toBe(String(areaOutline.casing.width));
+    expect(casing!.getAttribute('stroke-opacity')).toBe(String(areaOutline.casing.opacity));
+    expect(casing!.hasAttribute('stroke-dasharray')).toBe(false);
+    expect(dots!.getAttribute('stroke-width')).toBe(String(areaOutline.width));
+    expect(dots!.getAttribute('stroke-dasharray')).toBe(`0 ${areaOutline.spacing}`);
+    expect(dots!.getAttribute('fill-opacity')).toBe(String(areaOutline.fillOpacity));
+  });
 
   it('sits just inside the north edge where no stand is near', () => {
     const { centreY, stand } = draw([SOUTH]);
