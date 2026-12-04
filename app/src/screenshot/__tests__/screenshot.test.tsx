@@ -157,7 +157,7 @@ describe('the sample club', () => {
       {
         myNodeNum: board.myNodeNum,
         radioConnected: true,
-        nodes: [...board.nodes.values()],
+        nodes: board.nodes,
         checkIns: board.checkIns,
       },
       board.names,
