@@ -209,7 +209,7 @@ laptops) gets the touch column at every width.
 - Map chrome inset from the map edge: 12 everywhere.
 - Icons: lucide, stroke 1.75. 16 in desktop controls, rows, sidebar and badges (14); 20 in touch
   controls and the tab bar; 22 for Ask for a Hand only; 48 only in an Empty state. Never a 24 icon
-  in a box under 48. Stand types keep `STAND_TYPE_ICON_NAMES` (TreePine, ArrowUpFromLine, Tent).
+  in a box under 48. Stand types keep `STAND_TYPE_ICON_NAMES` (TreePine, LadderStand from `LADDER_STAND_GLYPH`, Tent).
   Map packs use `Package` in nav and `PackagePlus` for "Build map pack". Fit property uses
   `LocateFixed` on desktop; Find me uses `LocateFixed` in the app.
 

@@ -50,6 +50,17 @@ import {
 } from '../../src/sizes';
 
 const viewport: Rect = { x: 0, y: 0, width: 100, height: 100 };
+/** A stand's label rect, laid out by `layout` around the stand at (`x`, `y`). */
+const standLabelRectAt = (
+  layout: { offset: number; dy: number; width: number; height: number },
+  at: { x: number; y: number },
+): Rect => ({
+  x: at.x + layout.offset,
+  y: at.y + layout.dy - layout.height / 2,
+  width: layout.width,
+  height: layout.height,
+});
+
 const rect = (x: number, y: number, width: number, height: number): Rect => ({
   x,
   y,
@@ -287,6 +298,28 @@ describe('stand label layout', () => {
     expect(left.offset + left.width).toBe(-LABEL_FROM_CENTRE);
   });
 
+  it('moves the name off a hunter beside the stand: the other side, else under, else over it', () => {
+    const name = 'Big Oak Ladder';
+    const sideOf = (avoid: Rect[], x = 300) => standLabelLayout(name, x, 1000, 200, [], 1, avoid);
+    // A hunter's target just right of the stand.
+    const east = rect(330, 176, 48, 48);
+    expect(sideOf([east]).side).toBe('left');
+    // Near the west edge the left runs off the map: under it, centred.
+    const hunter = rect(130, 182, 48, 34);
+    const under = sideOf([hunter], 100);
+    expect(under.side).toBe('below');
+    expect(under.offset).toBe(-under.width / 2);
+    expect(under.dy - under.height / 2).toBe(LABEL_FROM_CENTRE);
+    // Under it taken too: over it.
+    const over = sideOf([hunter, rect(60, 230, 80, 40)], 100);
+    expect(over.side).toBe('above');
+    expect(over.dy + over.height / 2).toBe(-LABEL_FROM_CENTRE);
+    // Nowhere clear: the first side, which visibleLabels then drops.
+    expect(sideOf([rect(0, 0, 1000, 400)]).side).toBe('right');
+    // With nothing beside it, the right as before.
+    expect(sideOf([]).side).toBe('right');
+  });
+
   it("gives visibleLabels the stand's 48 px target and its label's rect", () => {
     const c = standLabelCandidate({ id: 's', name: 'Creek' }, 100, 200, 1000);
     expect(c.marker).toEqual(rect(76, 176, 48, 48));
@@ -349,7 +382,7 @@ describe('area labels give way to stands', () => {
     expect(area.maxShift).toBe(sizes.minTapTarget);
   });
 
-  it('places area labels clear of stands and of each other, and none below zoom 15', () => {
+  it('places area labels clear of stands and of each other, and none below the label zoom', () => {
     const labels = [
       { id: 'a', rect: rect(100, 100, 80, 21) },
       { id: 'b', rect: rect(110, 105, 80, 21) },
@@ -417,8 +450,11 @@ describe("hunters' names (placeHunterLabels, placeMapLabels)", () => {
     expect(placed.hunters.get('dale')).toBe('right');
     const hunterLabel = placeHunterLabels([dale], 1000, []).get('dale')!.rect;
     const target = standTarget(dale.x, dale.y);
-    // The stand's name hides (or the stand's tap target would sit on Dale's), the area's moves.
-    expect(placed.stands.has('cb')).toBe(false);
+    // Beside the stand its name would sit on Dale's: it goes under the stand, and the area's moves.
+    const cb = placed.stands.get('cb')!;
+    expect(cb.side).toBe('below');
+    const cbRect = standLabelRectAt(cb, creekBottom);
+    expect(rectsOverlap(cbRect, hunterLabel) || rectsOverlap(cbRect, target)).toBe(false);
     for (const { rect } of placed.areas.values()) {
       expect(rectsOverlap(rect, hunterLabel) || rectsOverlap(rect, target)).toBe(false);
     }
@@ -485,12 +521,25 @@ describe('names at large text (200%: the app follows the system text size)', () 
     expect(areaLabelBox('The Long Creek Bottom', 0, 0, 2).rect.height).toBeGreaterThan(
       LABEL_HEIGHT,
     );
-    // A stand just below Oak: one line clears it at 100%; Oak's two lines at 200% do not.
+    // A stand just below Oak: one line clears it at 100%; Oak's two lines at 200% would reach
+    // it, so Oak's name moves off it (over Oak) and none sits on another or on a stand.
     const below = { id: 'below', name: 'Creek', x: 250, y: 252 };
     const at1 = placeMapLabels([oak, below], [], 1000, deep);
     expect([...at1.stands.keys()].sort()).toEqual(['below', 'oak']);
+    expect(at1.stands.get('oak')!.side).toBe('right');
     const at2 = placeMapLabels([oak, below], [], 1000, deep, null, [], [], 2);
-    expect(at2.stands.size).toBe(1);
+    expect(at2.stands.get('oak')!.side).not.toBe('right');
+    const stands = [oak, below];
+    for (const s of stands) {
+      const layout = at2.stands.get(s.id);
+      if (!layout) continue;
+      const r = standLabelRectAt(layout, s);
+      for (const o of stands.filter((o) => o.id !== s.id)) {
+        expect(rectsOverlap(r, standTarget(o.x, o.y))).toBe(false);
+        const other = at2.stands.get(o.id);
+        if (other) expect(rectsOverlap(r, standLabelRectAt(other, o))).toBe(false);
+      }
+    }
   });
 
   it("makes a hunter's name and age as tall as their lines (Dale Brubaker over 12 min ago)", () => {

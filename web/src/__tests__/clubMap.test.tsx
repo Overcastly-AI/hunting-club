@@ -74,10 +74,11 @@ describe('the club map', () => {
   });
 
   it('collapses stand and area names to icons below the label zoom', () => {
-    laidOutAt(390, 320);
+    laidOutAt(160, 120);
     render(<ClubMap {...SAMPLE_PLAN} label="Narrow" />);
     const map = screen.getByRole('img', { name: 'Narrow' });
-    // The whole property on a small map is below the label zoom: icons only.
+    // The whole property on a thumbnail of a map is below the label zoom: icons only.
+    expect(Number(map.getAttribute('data-zoom'))).toBeLessThan(mapChrome.labels.minZoom);
     expect(map.querySelectorAll(slot('stand'))).toHaveLength(SAMPLE_PLAN.stands.length);
     expect(map.querySelectorAll(slot('standLabel'))).toHaveLength(0);
     expect(map.querySelectorAll(slot('areaLabel'))).toHaveLength(0);
@@ -108,7 +109,7 @@ describe('the club map', () => {
     expect(settled()).toBe('false');
   });
 
-  it('hides stand names below zoom 15 and shows them from it, as the map zooms', () => {
+  it('hides stand names below the label zoom and shows them from it, as the map zooms', () => {
     laidOutAt(1000, 600);
     render(<ClubMap areas={[]} stands={[WEST, EAST]} label="Zooming" interactive />);
     const map = screen.getByRole('img', { name: /^Zooming/ });

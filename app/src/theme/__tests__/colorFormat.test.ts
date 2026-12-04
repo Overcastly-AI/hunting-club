@@ -33,6 +33,8 @@ const APP_COLOURS: [string, string][] = [
   ['boundary.onLight.halo', boundary.onLight.halo],
   ['areaOutline.color', areaOutline.color],
   ['areaOutline.onLight.color', areaOutline.onLight.color],
+  ['areaOutline.casing.color', areaOutline.casing.color],
+  ['areaOutline.onLight.casingColor', areaOutline.onLight.casingColor],
   ['mapTextHalo.textShadowColor', mapTextHalo.textShadowColor],
 ];
 

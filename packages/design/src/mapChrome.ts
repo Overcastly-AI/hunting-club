@@ -192,8 +192,14 @@ export const mapChrome = {
   labels: {
     maxWidth: 140,
     maxHeight: 32,
-    /** Below this map zoom, stands are icons only; the name shows on tap. */
-    minZoom: 15,
+    /**
+     * Below this map zoom, stands are icons only (the name shows on tap) and areas unnamed. A
+     * club's whole ground framed on a phone or the clubhouse board is about zoom 13.5 to 14.5 (the
+     * square-mile sample: 13.6 on a 390 px phone, 14.3 on the 1280 px board), so its names show
+     * there; where two would overlap one still drops (`visibleLabels`). It was 15, which left
+     * the framed map with no names at all (UI review 2026-12-04).
+     */
+    minZoom: 13,
     /** The stand marker a label sits beside, px (its tap target stays `sizes.minTapTarget`). */
     marker: STAND_MARKER,
     /** Gap between the marker's edge and its label, px. */
@@ -499,25 +505,49 @@ export function mapLabelText(name: string, spacing = 0, scale = 1): MapLabelBox 
   return { text, width, height: labelBlockHeight(lines, scale), lines };
 }
 
-/** A stand's label: its text, its box with the halo, its side and its x from the marker's centre. */
+/**
+ * Where a stand's name sits from its marker: beside it on the right or the left, or centred under
+ * or over it where neither side is clear (a hunter right beside the stand).
+ */
+export const STAND_LABEL_SIDES = ['right', 'left', 'below', 'above'] as const;
+export type StandLabelSide = (typeof STAND_LABEL_SIDES)[number];
+
+/**
+ * A stand's label: its text, its box with the halo, its side, and where its box sits from the
+ * marker's centre.
+ */
 export interface StandLabelLayout {
   text: string;
   width: number;
   /** Its height with the halo: one line, or more where large text wraps (`mapLabelText`). */
   height: number;
-  side: 'right' | 'left';
+  side: StandLabelSide;
   /** The label's left edge, px from the marker's centre (negative on the left). */
   offset: number;
+  /** The label's middle, px below the marker's centre (0 beside it; negative over it). */
+  dy: number;
 }
 
-/** A stand label's x from its marker's centre on `side`: its near edge `LABEL_FROM_CENTRE` away. */
-const labelOffset = (side: 'right' | 'left', width: number) =>
-  side === 'right' ? LABEL_FROM_CENTRE : -(LABEL_FROM_CENTRE + width);
+/** A stand label laid out on `side`: its near edge `LABEL_FROM_CENTRE` from the marker's centre. */
+function sideLayout(
+  side: StandLabelSide,
+  label: { text: string; width: number; height: number },
+): StandLabelLayout {
+  const { width, height } = label;
+  const across = LABEL_FROM_CENTRE + height / 2;
+  const at = {
+    right: { offset: LABEL_FROM_CENTRE, dy: 0 },
+    left: { offset: -(LABEL_FROM_CENTRE + width), dy: 0 },
+    below: { offset: -width / 2, dy: across },
+    above: { offset: -width / 2, dy: -across },
+  }[side];
+  return { ...label, side, ...at };
+}
 
-/** The rect of a stand's label laid out by `layout` beside a marker at (`x`, `y`), centred on it. */
+/** The rect of a stand's label laid out by `layout` around a marker at (`x`, `y`). */
 const labelRect = (layout: StandLabelLayout, x: number, y: number): Rect => ({
   x: x + layout.offset,
-  y: y - layout.height / 2,
+  y: y + layout.dy - layout.height / 2,
   width: layout.width,
   height: layout.height,
 });
@@ -525,8 +555,12 @@ const labelRect = (layout: StandLabelLayout, x: number, y: number): Rect => ({
 /**
  * Where a stand's label goes beside a marker at `markerX` (and `markerY`) on a map `mapWidth` px
  * wide: right of the stand, or left of it where the right would run off the map; and where that
- * side lies over `covered` (the sheet, `sheetCovers`) and the other does not, the other. Its text
- * at `scale` times its size (`mapLabelText`).
+ * side lies over `covered` (the sheet, `sheetCovers`) and the other does not, the other. Where
+ * that side runs into `avoid` (a hunter's marker or name, another stand's target), the first of
+ * the other side, under the marker and over it that is clear of `avoid` and `covered` and inside
+ * the map's edges, so a stand with a hunter just beside it is still named (as a hunter's name
+ * moves sides, `placeHunterLabels`); with none clear, the first side (`visibleLabels` then drops
+ * it). Its text at `scale` times its size (`mapLabelText`).
  */
 export function standLabelLayout(
   name: string,
@@ -535,22 +569,26 @@ export function standLabelLayout(
   markerY = 0,
   covered: readonly Rect[] = [],
   scale = 1,
+  avoid: readonly Rect[] = [],
 ): StandLabelLayout {
   const { text, width, height } = mapLabelText(name, 0, scale);
   const side = plateSide(markerX, LABEL_FROM_CENTRE, width, mapWidth);
-  const at = (s: 'right' | 'left'): StandLabelLayout => ({
-    text,
-    width,
-    height,
-    side: s,
-    offset: labelOffset(s, width),
-  });
+  const at = (s: StandLabelSide) => sideLayout(s, { text, width, height });
   const layout = at(side);
-  const under = (l: StandLabelLayout) =>
-    covered.some((r) => rectsOverlap(r, labelRect(l, markerX, markerY)));
-  if (!under(layout)) return layout;
   const flipped = at(side === 'right' ? 'left' : 'right');
-  return under(flipped) ? layout : flipped;
+  const rect = (l: StandLabelLayout) => labelRect(l, markerX, markerY);
+  const hits = (l: StandLabelLayout, rects: readonly Rect[]) =>
+    rects.some((r) => rectsOverlap(r, rect(l)));
+  if (hits(layout, covered)) return hits(flipped, covered) ? layout : flipped;
+  if (!hits(layout, avoid)) return layout;
+  const onMap = (l: StandLabelLayout) => {
+    const r = rect(l);
+    return r.x >= PLATE_EDGE_ROOM && r.x + r.width <= mapWidth - PLATE_EDGE_ROOM && r.y >= 0;
+  };
+  const clear = [flipped, at('below'), at('above')].find(
+    (l) => onMap(l) && !hits(l, covered) && !hits(l, avoid),
+  );
+  return clear ?? layout;
 }
 
 /** A stand marker's tap target at (`x`, `y`) on the map: `sizes.minTapTarget` square, centred. */
@@ -602,7 +640,8 @@ export const STAND_PICKER = { title: 'Which stand?', width: 264 } as const;
 
 /**
  * A stand at (`x`, `y`) on the map as `visibleLabels` and `placeAreaLabels` see it: its 48 px
- * tap target and the label it would show.
+ * tap target and the label it would show (`standLabelLayout`, on the side clear of `avoid` where
+ * one is), with that layout.
  */
 export function standLabelCandidate(
   stand: { id: string; name: string },
@@ -611,9 +650,10 @@ export function standLabelCandidate(
   mapWidth: number,
   covered: readonly Rect[] = [],
   scale = 1,
-): LabelCandidate {
-  const layout = standLabelLayout(stand.name, x, mapWidth, y, covered, scale);
-  return { id: stand.id, marker: standTarget(x, y), label: labelRect(layout, x, y) };
+  avoid: readonly Rect[] = [],
+): LabelCandidate & { layout: StandLabelLayout } {
+  const layout = standLabelLayout(stand.name, x, mapWidth, y, covered, scale, avoid);
+  return { id: stand.id, marker: standTarget(x, y), label: labelRect(layout, x, y), layout };
 }
 
 /**
@@ -795,7 +835,7 @@ export const plateClear = (x: number, y: number, covered: readonly Rect[]) =>
 /**
  * Which names a map `mapWidth` px wide at `zoom` shows, and where (docs/DESIGN.md "Map chrome"
  * 8), the one rule for the app and the web: stands by `visibleLabels`, on the side
- * `standLabelLayout` picks; then each area's name (`areaLabelBox`, at the point given for it)
+ * `standLabelLayout` picks (clear of the hunters and the other stands where it can be); then each area's name (`areaLabelBox`, at the point given for it)
  * by `placeAreaLabels`, giving way to every stand's 48 px target and every shown stand name, so
  * a tap on a stand never lands on an area's name. With `covered` (what the sheet and its footer
  * line take of the map, `sheetCovers`), the names give way to the sheet: a stand's name
@@ -822,9 +862,6 @@ export function placeMapLabels(
   hunters: readonly HunterLabelPoint[] = [],
   textScale = 1,
 ): PlacedMapLabelsWithHunters {
-  const candidates = stands.map((s) =>
-    standLabelCandidate(s, s.x, s.y, mapWidth, covered, textScale),
-  );
   const hunterTargets = hunters.map((h) => standTarget(h.x, h.y));
   const people = placeHunterLabels(
     hunters,
@@ -840,17 +877,20 @@ export function placeMapLabels(
     textScale,
   );
   const hunterRects = [...hunterTargets, ...[...people.values()].map((p) => p.rect)];
+  // Each stand's name on the side clear of the hunters and the other stands, where one is.
+  const candidates = stands.map((s) =>
+    standLabelCandidate(s, s.x, s.y, mapWidth, covered, textScale, [
+      ...hunterRects,
+      ...stands.filter((o) => o.id !== s.id).map((o) => standTarget(o.x, o.y)),
+    ]),
+  );
   const shown = visibleLabels(candidates, zoom, selected, covered, hunterRects);
   const standLabels = new Map<string, StandLabelLayout>();
   const obstacles: Rect[] = [...covered, ...hunterRects];
   candidates.forEach((candidate, i) => {
     obstacles.push(candidate.marker);
     if (!shown.has(candidate.id)) return;
-    const stand = stands[i]!;
-    standLabels.set(
-      stand.id,
-      standLabelLayout(stand.name, stand.x, mapWidth, stand.y, covered, textScale),
-    );
+    standLabels.set(stands[i]!.id, candidate.layout);
     obstacles.push(candidate.label);
   });
   const boxes = areas.map((a) => ({ id: a.id, ...areaLabelBox(a.name, a.x, a.y, textScale) }));

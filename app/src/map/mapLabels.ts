@@ -1,12 +1,15 @@
-import { placeMapLabels, type Rect } from '@huntclub/design';
+import { placeMapLabels, type Rect, type StandLabelSide } from '@huntclub/design';
 import { describeFreshness, polygonRings, ringsLabelPoint } from '@huntclub/shared';
 
 import type { PlanArea } from '../club/store';
 import { screenPoint, type CameraView } from './geo';
 import type { HunterOnMap, OpenStandOnMap } from './types';
 
-/** Which side of its marker a shown stand's name goes. */
+/** Which side of its marker a shown hunter's name goes. */
 export type LabelSide = 'left' | 'right';
+
+/** Where a shown stand's name goes: beside its marker, or under or over it (`standLabelLayout`). */
+export type { StandLabelSide };
 
 /** An area's name on the map: where it is, its words, and how far below that point it sits. */
 export type AreaLabel = {
@@ -19,7 +22,7 @@ export type AreaLabel = {
 
 export type MapLabels = {
   /** The stands that show their name, and on which side; the rest are icons. */
-  stands: ReadonlyMap<string, LabelSide>;
+  stands: ReadonlyMap<string, StandLabelSide>;
   /** The areas whose name shows, clear of every stand. */
   areas: readonly AreaLabel[];
   /** Stands close together (`standGroups`): a tap on one asks which (StandPickerSheet). */
@@ -82,7 +85,7 @@ export function mapLabels(
     })),
     textScale,
   );
-  const sides = new Map<string, LabelSide>(
+  const sides = new Map<string, StandLabelSide>(
     [...placed.stands].map(([id, layout]) => [id, layout.side]),
   );
   const areaLabels = areaPoints.flatMap(({ id, position, y }) => {

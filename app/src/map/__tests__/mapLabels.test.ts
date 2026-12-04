@@ -2,6 +2,10 @@
 // packages/design: stand names beside their markers, and area names that give way to stands.
 import { LABEL_HEIGHT, mapChrome, rectsOverlap, standLabelCandidate } from '@huntclub/design';
 
+import { polygonBounds } from '@huntclub/shared';
+import { SAMPLE_PROPERTY } from '@huntclub/shared/sample';
+
+import { SCREENSHOT_GROUND, SCREENSHOT_NOW, screenshotMapData } from '../../screenshot/sample';
 import { NOW, hunterFixture, openStandFixture } from '../../test-utils/mapFixtures';
 import { mapTextScale, maxFontScale } from '../../theme';
 import { screenPoint, type CameraView } from '../geo';
@@ -43,12 +47,15 @@ const standTarget = (zoom: number) => {
 };
 
 describe('mapLabels', () => {
-  const deep = mapChrome.labels.minZoom + 1;
+  /** Close in: the stands' names and the areas' all show. */
+  const deep = 16;
 
   it('names the stands beside their markers, on the right with room there', () => {
     const labels = mapLabels([stand], [], view(deep), SIZE, null);
     expect([...labels.stands]).toEqual([[stand.id, 'right']]);
-    expect(mapLabels([stand], [], view(deep - 2), SIZE, null).stands.size).toBe(0);
+    expect(mapLabels([stand], [], view(mapChrome.labels.minZoom - 1), SIZE, null).stands.size).toBe(
+      0,
+    );
   });
 
   it('leaves an area name where it is when no stand is under it', () => {
@@ -72,12 +79,40 @@ describe('mapLabels', () => {
     expect(rectsOverlap(rect, standTarget(zoom))).toBe(false);
   });
 
-  it('shows no area names below zoom 15', () => {
+  it('shows no area names below the label zoom', () => {
     const areas = [area(1, 'North 40', 0.001)];
     expect(mapLabels([], areas, view(mapChrome.labels.minZoom - 0.5), SIZE, null).areas).toEqual(
       [],
     );
     expect(mapLabels([], areas, view(deep), SIZE, null).areas.map((a) => a.id)).toEqual(['1']);
+  });
+
+  it.each([
+    // The square-mile sample fitted to each map: the 390 pt phone's open map, the board's map pane.
+    ['the phone', { width: 390, height: 701 }, 13.6],
+    ['the clubhouse board', { width: 616, height: 800 }, 14.3],
+  ])("names the club's open stand and areas on its framed ground on %s", (_, size, zoom) => {
+    const [west, south, east, north] = polygonBounds(SAMPLE_PROPERTY.boundary);
+    const framed: CameraView = {
+      center: { lat: (south + north) / 2, lon: (west + east) / 2 },
+      zoom,
+      bearing: 0,
+    };
+    const { hunters, openStands } = screenshotMapData(SCREENSHOT_NOW);
+    const labels = mapLabels(
+      openStands,
+      SCREENSHOT_GROUND.areas,
+      framed,
+      size,
+      null,
+      [],
+      hunters,
+      SCREENSHOT_NOW,
+    );
+    expect(zoom).toBeGreaterThanOrEqual(mapChrome.labels.minZoom);
+    expect([...labels.stands.keys()]).toEqual(openStands.map((s) => s.id));
+    expect(labels.areas.map((a) => a.text).sort()).toEqual(['Creek Bottom', 'North 40']);
+    expect(labels.hunters.size).toBe(hunters.length);
   });
 
   it("names hunters first, and a stand's name gives way to a hunter beside it", () => {
@@ -101,7 +136,8 @@ describe('mapLabels', () => {
       maxFontScale,
     ]);
     // Big Oak Ladder about 40 px below Ridge Stand: at 100% each name is one line, clear of the
-    // other's 48 px target; at 200% each wraps to two lines and would reach the other's target.
+    // other's 48 px target; at 200% each wraps to two lines and would reach the other's target
+    // beside it, so each moves clear of it: Ridge Stand's over its marker, Big Oak's under it.
     const zoom = 19;
     const oak = { ...openStandFixture, id: 'oak', name: 'Big Oak Ladder', position: CENTRE };
     const ridge = { ...stand, position: { ...CENTRE, lat: CENTRE.lat + 0.0000407 } };
@@ -109,6 +145,9 @@ describe('mapLabels', () => {
     expect(gap - screenPoint(ridge.position, view(zoom), SIZE).y).toBeCloseTo(40, 0);
     expect(mapLabels([ridge, oak], [], view(zoom), SIZE, null).stands.size).toBe(2);
     const big = mapLabels([ridge, oak], [], view(zoom), SIZE, null, [], [], 0, mapTextScale(2));
-    expect(big.stands.size).toBe(0);
+    expect([...big.stands]).toEqual([
+      [ridge.id, 'above'],
+      [oak.id, 'below'],
+    ]);
   });
 });

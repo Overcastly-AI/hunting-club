@@ -1,4 +1,4 @@
-import { mapChrome } from '@huntclub/design';
+import { mapChrome, type StandLabelSide } from '@huntclub/design';
 import type { ReactNode } from 'react';
 import { View } from 'react-native';
 
@@ -6,16 +6,20 @@ import { makeUiStyles, sizes } from '../../theme';
 
 /**
  * A marker sits on its point inside a box padded to the 48 px tap minimum, with its label beside
- * it, on the right unless `side` is left. MapLibre anchors the marker by that end of the row; the
- * offset puts the centre of the `box` px box there (the circle, square or your dot) on the point.
+ * it, on the right unless `side` is left (a stand's name can also go under or over it). MapLibre
+ * anchors the marker by the box's end of the row (or column); the offset puts the centre of the
+ * `box` px box there (the circle, square or your dot) on the point.
  */
 export function markerAnchor(
   box: number,
-  side: 'left' | 'right' = 'right',
-): { anchor: 'left' | 'right'; offset: [number, number] } {
-  return side === 'right'
-    ? { anchor: 'left', offset: [-box / 2, 0] }
-    : { anchor: 'right', offset: [box / 2, 0] };
+  side: StandLabelSide = 'right',
+): { anchor: 'left' | 'right' | 'top' | 'bottom'; offset: [number, number] } {
+  return {
+    right: { anchor: 'left' as const, offset: [-box / 2, 0] as [number, number] },
+    left: { anchor: 'right' as const, offset: [box / 2, 0] as [number, number] },
+    below: { anchor: 'top' as const, offset: [0, -box / 2] as [number, number] },
+    above: { anchor: 'bottom' as const, offset: [0, box / 2] as [number, number] },
+  }[side];
 }
 
 /**
