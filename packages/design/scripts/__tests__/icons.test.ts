@@ -1,11 +1,9 @@
-// The committed app icons, the map's area dot and web favicon.ico must be exactly what their
-// tokens render to.
+// The committed app icons and web favicon.ico must be exactly what the mark renders to.
 // If this fails, run `npm run icons -w @huntclub/design` and commit app/assets and site/public.
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { AREA_DOT_ICON, AREA_DOT_SCALE, AREA_DOT_SIZE, areaOutline } from '../../src/colors';
 import { APP_ICONS, FAVICON_ICO } from '../../src/logo';
-import { packIco, renderAppIcon, renderAreaDot, renderFaviconIco } from '../icons';
+import { packIco, renderAppIcon, renderFaviconIco } from '../icons';
 import { pngSize } from '../pngSize';
 
 const ASSETS = join(__dirname, '..', '..', '..', '..', 'app', 'assets');
@@ -15,20 +13,6 @@ describe.each(APP_ICONS)('$file', (icon) => {
     const committed = readFileSync(join(ASSETS, icon.file));
     expect(pngSize(committed)).toEqual({ width: icon.size, height: icon.size });
     expect(committed.equals(renderAppIcon(icon))).toBe(true);
-  });
-});
-
-describe(AREA_DOT_ICON.file, () => {
-  const committed = readFileSync(join(ASSETS, AREA_DOT_ICON.file));
-
-  it('is in sync with the token', () => {
-    expect(pngSize(committed)).toEqual({ width: AREA_DOT_SIZE, height: AREA_DOT_SIZE });
-    expect(committed.equals(renderAreaDot())).toBe(true);
-  });
-
-  it('draws a dot of the outline width, with a gap to the next one', () => {
-    expect(AREA_DOT_SCALE * 2 * AREA_DOT_ICON.radius).toBe(areaOutline.width);
-    expect(areaOutline.spacing).toBeGreaterThan(areaOutline.width);
   });
 });
 

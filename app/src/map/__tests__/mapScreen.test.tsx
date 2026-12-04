@@ -5,8 +5,6 @@
 // shared text-width estimate of the words it drew.
 import { EDIT_MENU, polygonBounds, propertyLinePolygon } from '@huntclub/shared';
 import {
-  AREA_DOT_ICON,
-  AREA_DOT_SCALE,
   areaOutline,
   boundary as line,
   darkTheme,
@@ -39,6 +37,7 @@ import type { ClubGround } from '../../club/store';
 import { tabBarHeight } from '../../navigation/tabBarLayout';
 import { sizes, spacing } from '../../theme';
 import { createMapDataStore } from '../dataSource';
+import { areaDots } from '../areaDots';
 import { groundPoint } from '../geo';
 import { NOW, hunterFixture, openStandFixture } from '../../test-utils/mapFixtures';
 import { hitHeight, slopOf } from '../../test-utils/a11yAudit';
@@ -576,21 +575,26 @@ describe("the club's property line and areas", () => {
     expect(areaLayers().map((layer) => [layer.testID, layer.type])).toEqual([
       ['layer:club-areas-wash', 'fill'],
       ['layer:club-areas-casing', 'line'],
-      ['layer:club-areas-dots', 'symbol'],
+      ['layer:club-areas-dots', 'circle'],
     ]);
-    // Round dot icons along each edge, never a line-dasharray (it drew nothing on Android).
-    expect(byId('layer:club-areas-dots').props.layout).toEqual({
-      'symbol-placement': 'line',
-      'symbol-spacing': areaOutline.spacing,
-      'icon-image': AREA_DOT_ICON.name,
-      'icon-size': AREA_DOT_SCALE,
-      'icon-allow-overlap': true,
-      'icon-ignore-placement': true,
+    // Round dots on points laid along each edge (areaDots), never a line-dasharray or dot icons
+    // (neither drew on Android); each dot shows from its own zoom.
+    expect(byId('layer:club-areas-dots').props.filter).toEqual([
+      '>=',
+      ['zoom'],
+      ['get', 'minZoom'],
+    ]);
+    expect(paint('club-areas-dots')).toEqual({
+      'circle-radius': areaOutline.width / 2,
+      'circle-color': areaOutline.color,
     });
-    expect(paint('club-areas-dots')).toEqual({ 'icon-color': areaOutline.color });
-    for (const layer of areaLayers()) expect(JSON.stringify(layer)).not.toMatch(/dasharray/);
-    // The dot is a distance field, so it takes the icon colour.
-    expect(byId('images').props.images[AREA_DOT_ICON.name]).toMatchObject({ sdf: true });
+    const outlines = byId('source:club-areas').props.data as GeoJSON.FeatureCollection;
+    expect(outlines.features).toHaveLength(GROUND.areas.length);
+    expect(byId('source:club-areas-dots').props.data).toEqual({
+      type: 'FeatureCollection',
+      features: areaDots(outlines.features.map((area) => area.geometry as GeoJSON.Polygon)),
+    });
+    for (const layer of areaLayers()) expect(JSON.stringify(layer)).not.toMatch(/dasharray|icon/);
     expect(paint('club-areas-casing')).toEqual({
       'line-color': areaOutline.casing.color,
       'line-width': areaOutline.casing.width,
@@ -631,7 +635,9 @@ describe("the club's property line and areas", () => {
       'line-color': line.onLight.stroke,
       'line-width': line.onLight.width,
     });
-    expect(paint('club-areas-dots')).toEqual({ 'icon-color': areaOutline.onLight.color });
+    expect(paint('club-areas-dots')).toMatchObject({
+      'circle-color': areaOutline.onLight.color,
+    });
     expect(paint('club-areas-casing')).toMatchObject({
       'line-color': areaOutline.onLight.casingColor,
     });

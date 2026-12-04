@@ -11,7 +11,8 @@ export const MILE_M = 1609.344;
 
 /** The world's width in screen points at MapLibre zoom 0 (its zoom is 512 px based). */
 const WORLD_POINTS_AT_ZOOM_0 = 512;
-const worldPoints = (zoom: number) => WORLD_POINTS_AT_ZOOM_0 * 2 ** zoom;
+/** The world's width in screen points at a MapLibre zoom. */
+export const worldPoints = (zoom: number) => WORLD_POINTS_AT_ZOOM_0 * 2 ** zoom;
 
 /** Ground metres per screen point at a MapLibre (512 px based) zoom. */
 export function metersPerPoint(lat: number, zoom: number): number {
