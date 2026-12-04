@@ -1,4 +1,4 @@
-import { boundary } from '../../src/colors';
+import { areaOutline, boundary } from '../../src/colors';
 import { contrastRatio } from '../../src/contrast';
 import { mapChromeVariables, rootVariablesCss, SHORT_MEDIA } from '../../src/css';
 import { themes } from '../../src/theme';
@@ -213,6 +213,21 @@ describe('the property line on a light basemap', () => {
     for (const ground of TOPO_GROUNDS)
       expect(contrastRatio(onLight.halo, ground)).toBeGreaterThanOrEqual(3);
     expect(contrastRatio(onLight.stroke, onLight.halo)).toBeGreaterThanOrEqual(3);
+  });
+});
+
+describe('a club area outline', () => {
+  it('draws dots of the outline width with a gap to the next one, over a wider casing', () => {
+    expect(areaOutline.spacing).toBeGreaterThan(areaOutline.width);
+    expect(areaOutline.casing.width).toBeGreaterThan(areaOutline.width);
+  });
+
+  it('steps its dots over the zooms a club is framed and named at', () => {
+    const { min, max } = areaOutline.dotZooms;
+    expect(Number.isInteger(min) && Number.isInteger(max)).toBe(true);
+    // A club's whole ground is framed at zoom 13.5 to 14.5, and names show from labels.minZoom.
+    expect(min).toBeLessThan(mapChrome.labels.minZoom);
+    expect(max).toBeGreaterThan(14.5);
   });
 });
 

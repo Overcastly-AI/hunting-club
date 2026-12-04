@@ -1,11 +1,10 @@
 /**
- * Renders the app's icon and splash PNGs (APP_ICONS), the map's area dot (AREA_DOT_ICON) and
- * the web page's favicon.ico (FAVICON_ICO) with resvg. Node only (dev tool):
+ * Renders the app's icon and splash PNGs (APP_ICONS) and the web page's favicon.ico
+ * (FAVICON_ICO) from the logo mark with resvg. Node only (dev tool):
  * `npm run icons -w @huntclub/design` rewrites app/assets and site/public.
  */
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { AREA_DOT_ICON, areaDotSvg } from '../src/colors';
 import { APP_ICONS, FAVICON_ICO, logoMarkSvg, type LogoMarkOptions } from '../src/logo';
 import { svgToPng } from './png';
 
@@ -22,11 +21,6 @@ const renderPng = (mark: LogoMarkOptions, size: number) =>
 
 export function renderAppIcon(icon: AppIcon): Buffer {
   return renderPng(icon.mark, icon.size);
-}
-
-/** The area dot icon: its distance field at the image's own size. */
-export function renderAreaDot(): Buffer {
-  return svgToPng(areaDotSvg());
 }
 
 /**
@@ -64,8 +58,6 @@ if (require.main === module) {
     writeFileSync(join(APP_ASSETS_DIR, icon.file), renderAppIcon(icon));
     console.log(`${icon.file} ${icon.size}x${icon.size}`);
   }
-  writeFileSync(join(APP_ASSETS_DIR, AREA_DOT_ICON.file), renderAreaDot());
-  console.log(`${AREA_DOT_ICON.file}`);
   mkdirSync(SITE_PUBLIC_DIR, { recursive: true });
   writeFileSync(join(SITE_PUBLIC_DIR, FAVICON_ICO.file), renderFaviconIco());
   console.log(`site/public/${FAVICON_ICO.file} ${FAVICON_ICO.sizes.join(', ')}`);

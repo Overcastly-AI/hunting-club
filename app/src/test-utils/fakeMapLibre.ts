@@ -24,23 +24,22 @@ const drawChildren = ({ children, testID }: { children?: ReactNode; testID?: str
   createElement(View, { testID }, children);
 /**
  * A source and its layers: a source draws its layers as empty views named `source:<id>` and
- * `layer:<id>`, in the order the map stacks them, the layer's type, layout and paint on it, so a
- * test can find what a map draws, in which colours and over what.
+ * `layer:<id>`, in the order the map stacks them, the source's data on it and the layer's type,
+ * filter, layout and paint on it, so a test can find what a map draws, in which colours and over
+ * what.
  */
-const drawSource = ({ children, id }: { children?: ReactNode; id: string }) =>
-  createElement(View, { testID: `source:${id}` }, children);
+const drawSource = ({ children, id, data }: { children?: ReactNode; id: string; data?: unknown }) =>
+  createElement(View, { testID: `source:${id}`, ...({ data } as object) }, children);
 const drawLayer = ({
   id,
   ...style
 }: {
   id: string;
   type?: string;
+  filter?: unknown;
   layout?: Record<string, unknown>;
   paint?: Record<string, unknown>;
 }) => createElement(View, { testID: `layer:${id}`, pointerEvents: 'none', ...(style as object) });
-/** The images a map's style is given, by name, on an empty view named `images`. */
-const drawImages = ({ images }: { images: Record<string, unknown> }) =>
-  createElement(View, { testID: 'images', pointerEvents: 'none', ...({ images } as object) });
 
 /**
  * The map: its children, and its event props (`onRegionWillChange`, `onPress`, ...) on the view,
@@ -85,7 +84,6 @@ export const fakeMapLibreModule = {
   Camera: FakeCamera,
   GeoJSONSource: drawSource,
   Layer: drawLayer,
-  Images: drawImages,
 };
 
 /** Puts the phone at `place` (or nowhere with null). */

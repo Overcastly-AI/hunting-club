@@ -1,16 +1,23 @@
-import { AREA_DOT_ICON, AREA_DOT_SCALE, AREA_LABEL_SPACING, areaOutline } from '@huntclub/design';
-import { GeoJSONSource, Images, Layer, Marker } from '@maplibre/maplibre-react-native';
+import { AREA_LABEL_SPACING, areaOutline } from '@huntclub/design';
+import {
+  GeoJSONSource,
+  Layer,
+  Marker,
+  type FilterSpecification,
+} from '@maplibre/maplibre-react-native';
 import { useMemo } from 'react';
 import { Pressable } from 'react-native';
 
 import { sizes } from '../../theme';
+import { areaDots } from '../areaDots';
 import type { AreaLabel, LabelledArea } from '../mapLabels';
 import { MapLabel } from './MapLabel';
 
-/** The area dot (`AREA_DOT_ICON`), a distance field that takes `icon-color`. */
-const DOT_IMAGES = {
-  [AREA_DOT_ICON.name]: { source: require('../../../assets/area-dot.png'), sdf: true },
-};
+/**
+ * The dots a map shows at its zoom (`areaDots`): each from its own `minZoom`. A filter, not a
+ * layer per zoom, so the dots are one layer over the casing.
+ */
+const DOTS_AT_ZOOM: FilterSpecification = ['>=', ['zoom'], ['get', 'minZoom']];
 
 /**
  * The club's areas (docs/DESIGN.md "Dotted club areas", `areaOutline`): each outline dotted in the
@@ -18,8 +25,9 @@ const DOT_IMAGES = {
  * the zoom the whole ground is framed at, the same in both themes like the other map symbols; on
  * the light Topo basemap dotted in the map's dark halo colour over a white casing, so it reads on
  * paper. The Map tab (every member), the clubhouse board and the club map editor draw it.
- * The dots are the dot icon placed every `areaOutline.spacing` px along each edge, above the
- * casing: a `line-dasharray` line drew nothing on Android (`areaOutline`).
+ * The dots are a circle layer over points laid along each edge (`areaDots`), above the casing:
+ * on Android neither a `line-dasharray` line nor dot icons placed along the edge drew anything
+ * (`areaOutline`), while a circle needs no texture, only the points.
  */
 export function AreasLayer({
   areas,
@@ -42,12 +50,15 @@ export function AreasLayer({
     }),
     [areas],
   );
+  const dots = useMemo<GeoJSON.FeatureCollection>(
+    () => ({ type: 'FeatureCollection', features: areaDots(areas.map((area) => area.boundary)) }),
+    [areas],
+  );
   if (shapes.features.length === 0) return null;
   const color = onLight ? areaOutline.onLight.color : areaOutline.color;
   const casing = onLight ? areaOutline.onLight.casingColor : areaOutline.casing.color;
   return (
     <>
-      <Images images={DOT_IMAGES} />
       <GeoJSONSource id={id} data={shapes}>
         <Layer
           id={`${id}-wash`}
@@ -64,18 +75,14 @@ export function AreasLayer({
             'line-opacity': areaOutline.casing.opacity,
           }}
         />
+      </GeoJSONSource>
+      {/* Mounted after the outlines' source, so the dots stack over the casing. */}
+      <GeoJSONSource id={`${id}-dots`} data={dots}>
         <Layer
           id={`${id}-dots`}
-          type="symbol"
-          layout={{
-            'symbol-placement': 'line',
-            'symbol-spacing': areaOutline.spacing,
-            'icon-image': AREA_DOT_ICON.name,
-            'icon-size': AREA_DOT_SCALE,
-            'icon-allow-overlap': true,
-            'icon-ignore-placement': true,
-          }}
-          paint={{ 'icon-color': color }}
+          type="circle"
+          filter={DOTS_AT_ZOOM}
+          paint={{ 'circle-radius': areaOutline.width / 2, 'circle-color': color }}
         />
       </GeoJSONSource>
     </>
