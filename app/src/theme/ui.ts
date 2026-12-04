@@ -1,12 +1,12 @@
 import { UI_FONT_FACES, uiThemes, type UiTextStyleName, type UiTheme } from '@huntclub/design';
-import type { TextStyle } from 'react-native';
+import { StyleSheet, type TextStyle } from 'react-native';
 
-import { makeStyles, type NamedStyles } from './makeStyles';
 import { useTheme } from './ThemeProvider';
+import { tabularNums } from './typography';
 
 /**
  * The redesign's theme object for the app's hand-ported shadcn components (app/src/ui):
- * shadcn colour names, effects, radii, and the touch type and control sizes, built from
+ * shadcn colour names, effects, corner radius, and the touch type and control sizes, built from
  * @huntclub/design's theme.ts like the web's theme.css. The parity test
  * (__tests__/uiParity.test.ts) holds the two equal.
  */
@@ -31,14 +31,30 @@ export function uiText(name: UiTextStyleName) {
     fontSize: style.size,
     lineHeight: style.lineHeight,
     letterSpacing: style.tracking * style.size,
-    ...(style.tabular ? { fontVariant: ['tabular-nums'] } : {}),
+    ...(style.tabular ? tabularNums : {}),
   } as const satisfies TextStyle;
 }
 
+/** What StyleSheet.create accepts: named view, text and image styles. */
+type NamedStyles = Parameters<typeof StyleSheet.create>[0];
+
 /**
- * makeStyles for the shadcn port: the styles are built from the current UiTheme (memoised per
- * theme, like makeStyles, which this is built on).
+ * A component's styles built from the current UiTheme:
+ * `const useStyles = makeUiStyles((ui) => ({ … }))` at module level, then
+ * `const styles = useStyles()` in the component. Each theme's StyleSheet is built once and
+ * shared by every instance (memoised per theme).
  */
-export function makeUiStyles<S extends NamedStyles>(build: (ui: UiTheme) => S & NamedStyles) {
-  return makeStyles<S>((theme) => build(uiThemes[theme.colorScheme]));
+export function makeUiStyles<S extends NamedStyles>(
+  build: (ui: UiTheme) => S & NamedStyles,
+): () => Readonly<S> {
+  const cache = new WeakMap<UiTheme, Readonly<S>>();
+  return function useStyles() {
+    const ui = useUiTheme();
+    let styles = cache.get(ui);
+    if (!styles) {
+      styles = StyleSheet.create(build(ui));
+      cache.set(ui, styles);
+    }
+    return styles;
+  };
 }

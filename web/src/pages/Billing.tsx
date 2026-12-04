@@ -1,3 +1,4 @@
+import { joinMeta } from '@huntclub/design';
 import {
   BILLING_INTERVALS,
   type BillingInterval,
@@ -91,7 +92,7 @@ export function Billing(props: { api: ClubApi }) {
 /** "Yearly: $100/year · 2 months free", from CLUB_PRICING. */
 const priceLabel = (interval: BillingInterval) => {
   const pricing = CLUB_PRICING.intervals[interval];
-  return `${pricing.label}: ${pricing.price}${pricing.badge ? ` · ${pricing.badge}` : ''}`;
+  return `${pricing.label}: ${joinMeta([pricing.price, pricing.badge])}`;
 };
 
 /** Prices for an admin who has not created the club yet. */

@@ -1,3 +1,4 @@
+import { joinMeta } from '@huntclub/design';
 import {
   defaultSeason,
   describeAge,
@@ -256,7 +257,7 @@ function DateField(props: { label: string; value: string; onChange: (day: string
 
 /** "Deer 4 · Turkey 1": a summary Card's breakdown line, most first. */
 const breakdown = (rows: readonly { label: string; count: number }[]) =>
-  rows.map((r) => `${r.label} ${r.count}`).join(' · ');
+  joinMeta(rows.map((r) => `${r.label} ${r.count}`));
 
 function Report(props: {
   report: HarvestReport;
@@ -293,7 +294,7 @@ function Report(props: {
         <SummaryCard
           title="Total"
           value={report.total}
-          line={`${breakdown(sexes)} · ${pluralize(report.byMember.length, 'member')}`}
+          line={joinMeta([breakdown(sexes), pluralize(report.byMember.length, 'member')])}
         />
         <SummaryCard
           title="By species"

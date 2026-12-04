@@ -7,9 +7,10 @@ import { migrate } from '../../db/migrate';
 import { migrations } from '../../db/migrations';
 import { createTestDatabase } from '../../test-utils/nodeSqlite';
 import {
-  makeStyles,
+  makeUiStyles,
   resolveThemeName,
   ThemeProvider,
+  uiThemes,
   useTheme,
   useThemePreference,
   type ThemePreference,
@@ -128,8 +129,8 @@ describe('useTheme outside a provider', () => {
   });
 });
 
-describe('makeStyles', () => {
-  const useStyles = makeStyles((theme) => ({ box: { backgroundColor: theme.colors.plate } }));
+describe('makeUiStyles', () => {
+  const useStyles = makeUiStyles((ui) => ({ box: { backgroundColor: ui.colors.card } }));
 
   it('builds each theme once and switches with the theme', async () => {
     const db = await migratedDb();
@@ -145,7 +146,7 @@ describe('makeStyles', () => {
         <Probe />
       </ThemeProvider>,
     );
-    expect(await screen.findByText(darkTheme.colors.plate)).toBeTruthy();
+    expect(await screen.findByText(uiThemes.dark.colors.card)).toBeTruthy();
     await view.rerender(
       <ThemeProvider db={db}>
         <Box />
@@ -156,6 +157,7 @@ describe('makeStyles', () => {
     expect(seen[seen.length - 1]).toBe(seen[0]);
 
     await act(() => setPreference('light'));
-    expect(screen.getByText(lightTheme.colors.plate)).toBeTruthy();
+    expect(uiThemes.light.colors.card).not.toBe(uiThemes.dark.colors.card);
+    expect(screen.getByText(uiThemes.light.colors.card)).toBeTruthy();
   });
 });

@@ -1,3 +1,4 @@
+import { joinMeta } from '@huntclub/design';
 import { APP_NAME } from '@huntclub/shared/app';
 import { useEffect } from 'react';
 
@@ -6,7 +7,7 @@ export const ADMIN_TITLE = 'Club admin';
 
 /** "Roster · Club admin · Hunt Club Mesh": most specific first, the app name last. */
 export function pageTitle(...parts: readonly string[]): string {
-  return [...parts, APP_NAME].join(' · ');
+  return joinMeta([...parts, APP_NAME]);
 }
 
 /** Sets the browser tab title while the calling screen is shown. */

@@ -75,9 +75,9 @@ describe('theme usage', () => {
     expect(offenders).toEqual([]);
   });
 
-  it('draws every screen in src from the ui tokens: no old token outside src/theme', () => {
-    // src/theme defines makeUiStyles on top of makeStyles; nothing else reaches past it.
-    const offenders = sourceFiles(SRC, /\.tsx?$/, ALLOWED_DIRS)
+  it('draws every screen in src from the ui tokens: no old token anywhere, src/theme included', () => {
+    // The old helpers are gone from src/theme too; makeUiStyles and uiText are all there is.
+    const offenders = sourceFiles(SRC, /\.tsx?$/)
       .filter((file) => OLD_TOKEN[1].test(readFileSync(file, 'utf8')))
       .map((file) => relative(SRC, file));
     expect(offenders).toEqual([]);
