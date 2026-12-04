@@ -12,6 +12,7 @@ import {
   drawTitle,
   startDrawing,
   type DrawState,
+  refusedTitle,
 } from '../draw';
 import { propertyLineProblem, PROPERTY_LINE_PROBLEMS } from '../propertyLine';
 import { SAMPLE_PROPERTY } from '../sample';
@@ -107,5 +108,13 @@ describe('the corner handles', () => {
     expect(drawStillNeeded(DRAW_SUBJECTS.line, 'open')).toBe(DRAW_OPEN);
     expect(drawStillNeeded(DRAW_SUBJECTS.line, 'crosses')).toBe(PROPERTY_LINE_PROBLEMS.crosses);
     expect(drawTitle(DRAW_SUBJECTS.line)).toBe('Drawing property line');
+  });
+});
+
+describe('a refused change', () => {
+  it('names what did not save, and a delete as not deleted', () => {
+    expect(refusedTitle('stand', 'Creek Ladder')).toBe('Stand “Creek Ladder” not saved');
+    expect(refusedTitle('area', 'North 40', true)).toBe('Area “North 40” not deleted');
+    expect(refusedTitle('property line', null)).toBe('Property line not saved');
   });
 });

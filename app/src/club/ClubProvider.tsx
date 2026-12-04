@@ -52,6 +52,7 @@ import {
 } from './store';
 import { type LocalClubMapPack, type MapPackSync, loadClubMapPacks } from './mapPacks';
 import { sendQueuedName } from './nameSync';
+import { dismissRefusedEdit, isRefusedSince, loadRefusedEdits, type RefusedEdit } from './refusals';
 import { joinClubFromLink, syncAllClubs } from './sync';
 
 export type ClubServices = {
@@ -101,10 +102,16 @@ export type ClubState = {
     area: { areaId?: string | undefined; fields: AreaFields },
   ): Promise<EditOutcome>;
   deleteArea(clubId: string, areaId: string): Promise<EditOutcome>;
+  /**
+   * Queued map edits the club API refused (refusals.ts): discarded, each shown until dismissed.
+   * Only this account's clubs.
+   */
+  refusedEdits: readonly RefusedEdit[];
+  dismissRefusedEdit(key: string): Promise<void>;
 };
 
-/** An edit reached the club, or waits on this phone for signal. */
-export type EditOutcome = 'sent' | 'queued';
+/** An edit reached the club, waits on this phone for signal, or the club refused it. */
+export type EditOutcome = 'sent' | 'queued' | 'refused';
 
 const ClubContext = createContext<ClubState | null>(null);
 
@@ -171,24 +178,31 @@ export function ClubStateProvider({
   const [radio, setRadio] = useState<ClubRadio>(NO_CLUB_RADIO);
   const [mapPacks, setMapPacks] = useState<LocalClubMapPack[]>([]);
   const [ground, setGround] = useState<ClubGround | null>(null);
+  const [refusedEdits, setRefusedEdits] = useState<RefusedEdit[]>([]);
 
   const reload = useCallback(
     () =>
-      Promise.all([loadClubs(db), session.isSignedIn(), session.user(), loadClubMapPacks(db)]).then(
-        async ([loaded, isSignedIn, user, packs]) => {
-          // The radio and the paid features follow the clubs listed for this account.
-          const visible = clubsForAccount(loaded, isSignedIn ? user?.userId : undefined);
-          const [nextRadio, nextGround] = await Promise.all([
-            loadClubRadio(db, secrets, visible),
-            visible[0] ? loadClubGround(db, visible[0].id) : null,
-          ]);
-          setClubs(visible);
-          setSignedIn(isSignedIn);
-          setRadio(nextRadio);
-          setGround(nextGround);
-          setMapPacks(packs);
-        },
-      ),
+      Promise.all([
+        loadClubs(db),
+        session.isSignedIn(),
+        session.user(),
+        loadClubMapPacks(db),
+        loadRefusedEdits(db),
+      ]).then(async ([loaded, isSignedIn, user, packs, refused]) => {
+        // The radio and the paid features follow the clubs listed for this account.
+        const visible = clubsForAccount(loaded, isSignedIn ? user?.userId : undefined);
+        const [nextRadio, nextGround] = await Promise.all([
+          loadClubRadio(db, secrets, visible),
+          visible[0] ? loadClubGround(db, visible[0].id) : null,
+        ]);
+        setClubs(visible);
+        setSignedIn(isSignedIn);
+        setRadio(nextRadio);
+        setGround(nextGround);
+        setMapPacks(packs);
+        const shown = new Set(visible.map((club) => club.id));
+        setRefusedEdits(refused.filter((edit) => shown.has(edit.clubId)));
+      }),
     [db, secrets, session],
   );
 
@@ -201,7 +215,7 @@ export function ClubStateProvider({
   const sync = useCallback(async () => {
     if (!api || !(await session.isSignedIn())) return { failed: 0 };
     // Map edits made offline go first, so the download that follows has them.
-    const edits = await sendQueuedEdits(db, api).catch(() => ({ failed: 1, refused: 0 }));
+    const edits = await sendQueuedEdits(db, api, now()).catch(() => ({ failed: 1, refused: 0 }));
     const { failed } = await syncAllClubs(db, api, now(), mapPackSync);
     // Any edit still waiting stays on the map over what was downloaded.
     await reapplyQueuedEdits(db, now());
@@ -214,11 +228,20 @@ export function ClubStateProvider({
   /** After an edit is saved here: shown at once, then sent with a sync when it can be. */
   const afterEdit = useCallback(
     async (key: string): Promise<EditOutcome> => {
+      const sentAt = now();
       await reload();
       await sync().catch(() => undefined); // offline is normal: it waits queued
-      return (await isQueued(db, key)) ? 'queued' : 'sent';
+      if (await isQueued(db, key)) return 'queued';
+      return (await isRefusedSince(db, key, sentAt)) ? 'refused' : 'sent';
     },
-    [db, reload, sync],
+    [db, now, reload, sync],
+  );
+  const dismissRefused = useCallback(
+    async (key: string) => {
+      await dismissRefusedEdit(db, key);
+      await reload();
+    },
+    [db, reload],
   );
   const saveLine = useCallback(
     async (clubId: string, boundary: Polygon) =>
@@ -282,15 +305,19 @@ export function ClubStateProvider({
       saveStand,
       saveArea,
       deleteArea,
+      refusedEdits,
+      dismissRefusedEdit: dismissRefused,
     }),
     [
       api,
       clubs,
       deleteArea,
+      dismissRefused,
       join,
       loadPlan,
       myProfile,
       radio,
+      refusedEdits,
       reload,
       saveArea,
       saveLine,

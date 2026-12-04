@@ -22,6 +22,7 @@ import {
   StandUpdateSchema,
   type Club,
   type ClubSession,
+  isDerivedMeshId,
   type ClubUpdate,
   ClubUpdateSchema,
 } from '@huntclub/shared';
@@ -164,8 +165,9 @@ export function fakeClubApi(
     listAreas: offline(() => [...areas]),
     // Admins place, move and rename stands, and add, redraw, rename and delete areas.
     createStand: asAdmin((_clubId: string, create: StandCreate) => {
-      const meshId = stands.length + 1;
-      const made: Stand = { ...stand(meshId, ''), ...StandCreateSchema.parse(create) };
+      const { meshId: proposed, ...fields } = StandCreateSchema.parse(create);
+      const meshId = keptOrCounted(stands, proposed, 0);
+      const made: Stand = { ...stand(meshId, ''), ...fields };
       stands.push(made);
       return made;
     }),
@@ -178,10 +180,11 @@ export function fakeClubApi(
       throw new ClubApiRequestError('forbidden', 403);
     }),
     createArea: asAdmin((_clubId: string, create: AreaCreate) => {
-      const meshId = areas.reduce((max, a) => Math.max(max, a.meshId), 100) + 1;
+      const { meshId: proposed, ...fields } = AreaCreateSchema.parse(create);
+      const meshId = keptOrCounted(areas, proposed, 100);
       const made: Area = {
         ...area(meshId, { name: '', boundary: { type: 'Polygon', coordinates: [] } }),
-        ...AreaCreateSchema.parse(create),
+        ...fields,
       };
       areas.push(made);
       return made;
@@ -233,6 +236,21 @@ export function fakeClubApi(
     }),
   } satisfies ClubApiClient;
   return api;
+}
+
+/**
+ * The mesh id the club API gives a new place (club-data places.ts, by the shared rule): the
+ * derived id its phone proposed unless another place has it, else the next counted one (here
+ * after the highest counted id, or `from`).
+ */
+function keptOrCounted(
+  places: readonly { meshId: number }[],
+  proposed: number | undefined,
+  from: number,
+): number {
+  if (proposed !== undefined && !places.some((p) => p.meshId === proposed)) return proposed;
+  const counted = places.map((p) => p.meshId).filter((id) => !isDerivedMeshId(id));
+  return Math.max(from, ...counted) + 1;
 }
 
 /** A session stub: signed in (as `userId`, USER_ID by default) or not, no network. */

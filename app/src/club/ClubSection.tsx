@@ -17,6 +17,7 @@ import { clubCopy } from './copy';
 import { hasClubFeatures } from '@huntclub/shared';
 import { entitlementOf } from './entitlement';
 import { editCopy } from './edit/copy';
+import { RefusedEdits } from './RefusedEdits';
 import { CLUB_MAP_ROUTE, SIGN_IN_ROUTE } from './routes';
 import {
   Alert,
@@ -71,6 +72,8 @@ export function ClubSection({ now = Date.now }: { now?: () => number }) {
               ) : null}
             </View>
             {club.pendingInvite ? <Alert variant="info">{copy.pending}</Alert> : null}
+            {/* Map edits from this phone the club refused: what did not save, and why. */}
+            <RefusedEdits clubId={club.id} />
             {club.syncedAt !== null ? (
               hasClubFeatures(entitlementOf(club), now()) ? (
                 <Badge variant="success" label={copy.featuresOpen} />

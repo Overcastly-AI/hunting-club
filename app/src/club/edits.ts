@@ -6,9 +6,14 @@
  * client before it downloads the club, and lays any edit still waiting back over what it
  * downloaded. Whether an edit may be saved is the shared rule (propertyLineProblem, checkStand, checkArea),
  * and the club API checks the admin role again. Members never get here (the editor is admins only).
+ *
+ * A new stand or area gets its mesh id on the phone at once, derived from its id by the shared
+ * rule (@huntclub/shared meshIds.ts), so a check-in over the mesh can name it before it syncs;
+ * its create proposes that id, and the club API keeps it unless another place claimed it first.
+ * An edit the club API refuses is discarded and noted for the hunter (refusals.ts).
  */
 import {
-  ClubApiRequestError,
+  derivedMeshId,
   type AreaCreate,
   type ClubApiClient,
   type Polygon,
@@ -17,7 +22,7 @@ import {
 } from '@huntclub/shared';
 import { randomUUID } from 'expo-crypto';
 
-import type { SqlDatabase } from '../db/types';
+import type { SqlDatabase, SqlValue } from '../db/types';
 import {
   loadOutbox,
   loadOutboxEntry,
@@ -27,9 +32,10 @@ import {
   type OutboxEntry,
 } from './outbox';
 import type { OutboxKind } from './outboxKinds';
+import { isRefusal, recordRefusal, type EditKind, type RefusedEdit } from './refusals';
 
 /** The map edits in the outbox (the name has its own sender, nameSync.ts). */
-const EDIT_KINDS = ['propertyLine', 'stand', 'area'] as const satisfies readonly OutboxKind[];
+const EDIT_KINDS = ['propertyLine', 'stand', 'area'] as const satisfies readonly EditKind[];
 
 /** A stand's fields as the editor saves them (what the shared stand schema passed). */
 export type StandFields = Pick<StandCreate, 'name' | 'type' | 'lat' | 'lon'>;
@@ -41,11 +47,15 @@ type LineEdit = { boundary: Polygon };
 type Pending = { create: boolean };
 type StandEdit = Pending & { standId: string; fields: StandFields };
 /**
- * An area's edit: its fields, or a delete. A delete of an area the cloud never had (`create`)
- * is never sent; one made while its create was on the way deletes it once created.
+ * An area's edit: its fields, or a delete (with the area's name, for a refusal's note). A delete
+ * of an area the cloud never had (`create`) is never sent; one made while its create was on the
+ * way deletes it once created.
  */
 type AreaEdit = Pending &
-  ({ areaId: string; fields: AreaFields; delete?: never } | { areaId: string; delete: true });
+  (
+    | { areaId: string; fields: AreaFields; delete?: never }
+    | { areaId: string; delete: true; name?: string | null }
+  );
 
 const lineKey = (clubId: string) => `line:${clubId}`;
 const standKey = (clubId: string, standId: string) => `stand:${clubId}:${standId}`;
@@ -154,6 +164,14 @@ export async function queueAreaDelete(
   areaId: string,
   now: number,
 ): Promise<string> {
+  const name =
+    (
+      await db.getFirstAsync<{ name: string }>(
+        'SELECT name FROM areas WHERE id = ? AND club_id = ?',
+        areaId,
+        clubId,
+      )
+    )?.name ?? null;
   const { key } = await queuePlace<AreaEdit>(
     db,
     {
@@ -161,7 +179,7 @@ export async function queueAreaDelete(
       kind: 'area',
       key: (id) => areaKey(clubId, id),
       id: areaId,
-      edit: (id, create) => ({ areaId: id, create, delete: true }),
+      edit: (id, create) => ({ areaId: id, create, delete: true, name }),
       apply: (edit) => applyArea(db, clubId, edit, now),
     },
     now,
@@ -170,33 +188,36 @@ export async function queueAreaDelete(
   return key;
 }
 
+/** The ids of the new stands and areas made on this phone that the cloud does not have yet. */
+export async function unsyncedPlaceIds(db: SqlDatabase, clubId: string): Promise<Set<string>> {
+  const waiting = await loadOutbox(db, ['stand', 'area']);
+  return new Set(
+    waiting.flatMap(({ clubId: club, payload }) => {
+      const edit = payload as StandEdit | AreaEdit;
+      if (club !== clubId || !edit.create) return [];
+      return ['standId' in edit ? edit.standId : edit.areaId];
+    }),
+  );
+}
+
 /** The edit is still waiting for the cloud. */
 export const isQueued = async (db: SqlDatabase, key: string) =>
   (await loadOutboxEntry(db, key)) !== null;
 
 /**
- * A refusal that sending again will not change (the club API said no: not an admin, a shape it
- * refuses, a club that lapsed), as opposed to no signal or a server hiccup.
- */
-const refused = (error: unknown) =>
-  error instanceof ClubApiRequestError &&
-  error.status >= 400 &&
-  error.status < 500 &&
-  error.status !== 401 &&
-  error.status !== 429;
-
-/**
  * Sends every map edit waiting, oldest first. A sent edit leaves the outbox unless a newer edit
  * of the same thing replaced it meanwhile; a stand the cloud has just created keeps that newer
- * edit as an update under its new id. An edit the club API refuses is dropped (sending it again
- * would be refused too; the next download shows the club as it is). No signal keeps it waiting.
+ * edit as an update under its new id. An edit the club API refuses is discarded, never sent
+ * again (it would be refused again; the next download shows the club as it is), and noted for
+ * the hunter (refusals.ts). No signal or a server hiccup keeps it waiting.
  */
 export async function sendQueuedEdits(
   db: SqlDatabase,
   api: ClubApiClient,
+  now: number = Date.now(),
 ): Promise<{ failed: number; refused: number }> {
   let failed = 0;
-  let dropped = 0;
+  let refused = 0;
   for (const entry of await loadOutbox(db, EDIT_KINDS)) {
     const clubId = entry.clubId;
     if (!clubId) continue;
@@ -210,15 +231,32 @@ export async function sendQueuedEdits(
         await sendArea(db, api, clubId, entry as OutboxEntry<AreaEdit>);
       }
     } catch (error) {
-      if (!refused(error)) {
+      if (!isRefusal(error)) {
         failed += 1;
         continue;
       }
-      dropped += 1;
-      await removeFromOutbox(db, entry);
+      refused += 1;
+      // Noted only once discarded: a newer edit of the same thing made meanwhile still goes.
+      await db.withTransactionAsync(async () => {
+        if (await removeFromOutbox(db, entry)) {
+          await recordRefusal(db, refusedEdit(entry, clubId), error, now);
+        }
+      });
     }
   }
-  return { failed, refused: dropped };
+  return { failed, refused };
+}
+
+/** What a refused edit's note says it was: its kind, a delete or not, and its name. */
+function refusedEdit(
+  entry: OutboxEntry,
+  clubId: string,
+): Pick<RefusedEdit, 'key' | 'clubId' | 'kind' | 'deleted' | 'name'> {
+  const base = { key: entry.key, clubId, kind: entry.kind as EditKind };
+  if (entry.kind === 'propertyLine') return { ...base, deleted: false, name: null };
+  const edit = entry.payload as StandEdit | AreaEdit;
+  if ('fields' in edit) return { ...base, deleted: false, name: edit.fields.name };
+  return { ...base, deleted: true, name: edit.name ?? null };
 }
 
 /**
@@ -257,7 +295,7 @@ const sendStand = (
 ) => {
   const { standId, fields } = entry.payload;
   return sendPlace(db, entry, {
-    create: () => api.createStand(clubId, fields),
+    create: () => api.createStand(clubId, { ...fields, meshId: derivedMeshId(standId) }),
     update: () => api.updateStand(clubId, standId, fields),
     remove: () => api.deleteStand(clubId, standId),
     created: (newer, id) => ({
@@ -279,7 +317,7 @@ const sendArea = (
     return edit.fields;
   };
   return sendPlace(db, entry, {
-    create: () => api.createArea(clubId, fields()),
+    create: () => api.createArea(clubId, { ...fields(), meshId: derivedMeshId(edit.areaId) }),
     update: () => api.updateArea(clubId, edit.areaId, fields()),
     remove: () => api.deleteArea(clubId, edit.areaId),
     created: (newer, id) => ({
@@ -311,7 +349,24 @@ async function applyLine(db: SqlDatabase, clubId: string, edit: LineEdit): Promi
   );
 }
 
-/** A new stand has no mesh id until the cloud gives it one, so check-in waits for the sync. */
+/**
+ * The mesh id a place gets on the phone: a new one (`create`) its derived id at once, so check-in
+ * can use it before it syncs, unless another place of the club here has that id (then none, and
+ * check-in waits for the club API to give it one); an existing one keeps the id it has.
+ */
+function localMeshId(
+  table: 'stands' | 'areas',
+  place: { clubId: string; id: string; create: boolean },
+): { sql: string; params: SqlValue[] } {
+  if (!place.create) return { sql: 'NULL', params: [] };
+  const meshId = derivedMeshId(place.id);
+  return {
+    sql: `(SELECT ? WHERE NOT EXISTS
+            (SELECT 1 FROM ${table} WHERE club_id = ? AND mesh_id = ? AND id <> ?))`,
+    params: [meshId, place.clubId, meshId, place.id],
+  };
+}
+
 async function applyStand(
   db: SqlDatabase,
   clubId: string,
@@ -319,14 +374,16 @@ async function applyStand(
   now: number,
 ): Promise<void> {
   const { name, type, lat, lon } = edit.fields;
+  const meshId = localMeshId('stands', { clubId, id: edit.standId, create: edit.create });
   await db.runAsync(
-    `INSERT INTO stands (id, club_id, name, type, lat, lon, active, updated_at)
-     VALUES (?, ?, ?, ?, ?, ?, 1, ?)
+    `INSERT INTO stands (id, club_id, mesh_id, name, type, lat, lon, active, updated_at)
+     VALUES (?, ?, ${meshId.sql}, ?, ?, ?, ?, 1, ?)
      ON CONFLICT (id) DO UPDATE SET
        name = excluded.name, type = excluded.type, lat = excluded.lat, lon = excluded.lon,
        updated_at = excluded.updated_at`,
     edit.standId,
     clubId,
+    ...meshId.params,
     name,
     type satisfies StandType,
     lat,
@@ -336,8 +393,8 @@ async function applyStand(
 }
 
 /**
- * An area on the phone as edited: saved (a new one has no mesh id until the cloud gives it one,
- * so check-in waits for the sync), or deleted, its stands left in no area.
+ * An area on the phone as edited: saved (a new one with its derived mesh id: localMeshId), or
+ * deleted, its stands left in no area.
  */
 async function applyArea(
   db: SqlDatabase,
@@ -354,13 +411,15 @@ async function applyArea(
     await db.runAsync('DELETE FROM areas WHERE id = ? AND club_id = ?', edit.areaId, clubId);
     return;
   }
+  const meshId = localMeshId('areas', { clubId, id: edit.areaId, create: edit.create });
   await db.runAsync(
-    `INSERT INTO areas (id, club_id, name, boundary, active, updated_at)
-     VALUES (?, ?, ?, ?, 1, ?)
+    `INSERT INTO areas (id, club_id, mesh_id, name, boundary, active, updated_at)
+     VALUES (?, ?, ${meshId.sql}, ?, ?, 1, ?)
      ON CONFLICT (id) DO UPDATE SET
        name = excluded.name, boundary = excluded.boundary, updated_at = excluded.updated_at`,
     edit.areaId,
     clubId,
+    ...meshId.params,
     edit.fields.name,
     JSON.stringify(edit.fields.boundary),
     now,

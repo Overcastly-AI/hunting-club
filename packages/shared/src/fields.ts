@@ -30,7 +30,10 @@ export const notesSchema = z.string().max(NOTES_MAX);
 export const latitudeSchema = z.number().min(-90).max(90);
 export const longitudeSchema = z.number().min(-180).max(180);
 export const uint32Schema = z.number().int().min(0).max(UINT32_MAX);
-/** Stand and area radio ids: assigned by the server, from 1, never reused. */
+/**
+ * Stand and area radio ids, stored: counted by the server from 1, or derived on a phone that made
+ * the place offline (meshIds.ts). Never reused.
+ */
 export const meshIdSchema = z.number().int().min(1).max(UINT32_MAX);
 
 /** A GeoJSON Polygon or MultiPolygon (property lines, areas). */

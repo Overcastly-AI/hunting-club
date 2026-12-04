@@ -18,6 +18,7 @@ import type {
 
 import type { ClubArea, ClubStand } from '../checkin/placement';
 import type { SqlDatabase } from '../db/types';
+import { unsyncedPlaceIds } from './edits';
 import type { RadioClub } from '../radio/RadioServices';
 import { SECURE_KEYS, type SecureStorage } from '../storage/secure';
 
@@ -242,7 +243,7 @@ export type PlanStand = {
   type: StandType;
   lat: number;
   lon: number;
-  /** In the cloud with its mesh id (check-in can use it). */
+  /** In the cloud (a new one made here waits for signal; check-in can use it either way). */
   synced: boolean;
 };
 
@@ -251,7 +252,7 @@ export type PlanArea = {
   id: string;
   name: string;
   boundary: Polygon;
-  /** In the cloud with its mesh id (check-in can use it). */
+  /** In the cloud (a new one made here waits for signal; check-in can use it either way). */
   synced: boolean;
 };
 
@@ -266,45 +267,40 @@ export type ClubPlan = ClubGround & { stands: PlanStand[] };
 
 /** The club's property line and areas as saved on this phone (works offline). */
 export async function loadClubGround(db: SqlDatabase, clubId: string): Promise<ClubGround> {
-  const [club, areas] = await Promise.all([
+  const [club, areas, unsynced] = await Promise.all([
     db.getFirstAsync<{ boundary: string | null }>(
       'SELECT boundary FROM groups WHERE id = ?',
       clubId,
     ),
-    db.getAllAsync<{ id: string; name: string; boundary: string | null; mesh_id: number | null }>(
-      `SELECT id, name, boundary, mesh_id FROM areas
+    db.getAllAsync<{ id: string; name: string; boundary: string | null }>(
+      `SELECT id, name, boundary FROM areas
        WHERE club_id = ? AND active = 1 ORDER BY name`,
       clubId,
     ),
+    unsyncedPlaceIds(db, clubId),
   ]);
   return {
     boundary: parsePolygon(club?.boundary ?? null),
-    areas: areas.flatMap(({ mesh_id, boundary, ...area }) => {
+    areas: areas.flatMap(({ boundary, ...area }) => {
       const shape = parsePolygon(boundary);
-      return shape ? [{ ...area, boundary: shape, synced: mesh_id !== null }] : [];
+      return shape ? [{ ...area, boundary: shape, synced: !unsynced.has(area.id) }] : [];
     }),
   };
 }
 
 export async function loadClubPlan(db: SqlDatabase, clubId: string): Promise<ClubPlan> {
-  const [ground, stands] = await Promise.all([
+  const [ground, stands, unsynced] = await Promise.all([
     loadClubGround(db, clubId),
-    db.getAllAsync<{
-      id: string;
-      name: string;
-      type: StandType;
-      lat: number;
-      lon: number;
-      mesh_id: number | null;
-    }>(
-      `SELECT id, name, type, lat, lon, mesh_id FROM stands
+    db.getAllAsync<Omit<PlanStand, 'synced'>>(
+      `SELECT id, name, type, lat, lon FROM stands
        WHERE club_id = ? AND active = 1 ORDER BY name`,
       clubId,
     ),
+    unsyncedPlaceIds(db, clubId),
   ]);
   return {
     ...ground,
-    stands: stands.map(({ mesh_id, ...stand }) => ({ ...stand, synced: mesh_id !== null })),
+    stands: stands.map((stand) => ({ ...stand, synced: !unsynced.has(stand.id) })),
   };
 }
 

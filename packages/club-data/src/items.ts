@@ -45,6 +45,12 @@ export const keys = {
     key(`${PARTITION_PREFIXES.subscription}${clubId}`, 'SUBSCRIPTION'),
   meshCounter: (clubId: string, kind: PlaceKind) =>
     key(clubPk(clubId), `MESHID#${kind.toUpperCase()}`),
+  /**
+   * Uniqueness guard: a derived mesh id (one a phone proposed for a place it made offline) is
+   * claimed by one place of the club and kind, for good (kept after a delete: never reused).
+   */
+  meshIdClaim: (clubId: string, kind: PlaceKind, meshId: number) =>
+    key(clubPk(clubId), `MESHCLAIM#${kind.toUpperCase()}#${meshId}`),
   inClub: (clubId: string, collection: ClubCollection, id: string) =>
     key(clubPk(clubId), `${CLUB_COLLECTIONS[collection]}${id}`),
   invite: (token: string) => key(`INVITE#${token}`, 'INVITE'),

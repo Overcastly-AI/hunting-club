@@ -2,8 +2,8 @@
 //
 // For each entity: the stored shape (`XSchema`, what the API returns) and the
 // inputs clients may send (`XCreateSchema`, `XUpdateSchema`). Inputs are strict, so a
-// client can never set server-owned fields (ids, mesh ids, club ids, timestamps,
-// counters). Field groups are plain objects spread into each schema, so every rule
+// client can never set server-owned fields (ids, counted mesh ids, club ids, timestamps,
+// counters); a new place may only propose a derived mesh id (meshIds.ts). Field groups are plain objects spread into each schema, so every rule
 // is written once.
 import { z } from 'zod';
 import { CLUB_NAME_MAX, PLACE_NAME_MAX } from './limits';
@@ -14,6 +14,7 @@ import {
   storedDisplayNameSchema,
   storedInitialsSchema,
 } from './names';
+import { derivedMeshIdSchema } from './meshIds';
 import { BILLING_INTERVALS } from './pricing';
 import {
   HarvestSexSchema,
@@ -260,6 +261,11 @@ const placeFields = {
 };
 /** Server-owned fields of stands and areas. meshId and clubId never change. */
 const placeIdentity = { id: idSchema, clubId: idSchema, meshId: meshIdSchema };
+/**
+ * A new place made on a phone offline proposes the mesh id it already used on the radio
+ * (derivedMeshId); the club API keeps it unless another place claimed it first. Create only.
+ */
+const proposedMeshId = { meshId: derivedMeshIdSchema.optional() };
 
 const areaEditable = { ...placeFields, boundary: polygonSchema };
 /** What a client may send for an area: its shape must pass the shared rule (propertyLine.ts). */
@@ -270,6 +276,7 @@ export type Area = z.infer<typeof AreaSchema>;
 export const AreaCreateSchema = z.strictObject({
   ...areaInput,
   active: placeFields.active.default(true),
+  ...proposedMeshId,
 });
 export type AreaCreate = z.input<typeof AreaCreateSchema>;
 export const AreaUpdateSchema = z.strictObject(areaInput).partial();
@@ -288,6 +295,7 @@ export type Stand = z.infer<typeof StandSchema>;
 export const StandCreateSchema = z.strictObject({
   ...standEditable,
   active: placeFields.active.default(true),
+  ...proposedMeshId,
 });
 export type StandCreate = z.input<typeof StandCreateSchema>;
 export const StandUpdateSchema = z.strictObject(standEditable).partial();

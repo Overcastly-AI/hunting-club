@@ -182,6 +182,13 @@ export const savedTitle = (noun: string) => `${capitalized(noun)} saved`;
 /** What a delete says once it went through: "Area deleted". */
 export const deletedTitle = (noun: string) => `${capitalized(noun)} deleted`;
 
+/**
+ * What a change the club API refused says: "Stand “Creek Ladder” not saved", "Area “North 40”
+ * not deleted", "Property line not saved".
+ */
+export const refusedTitle = (noun: string, name: string | null, deleted = false) =>
+  `${capitalized(noun)}${name ? ` “${name}”` : ''} not ${deleted ? 'deleted' : 'saved'}`;
+
 /** The draw tools' names, the same on the web and in the app. */
 export const DRAW_TOOLS = {
   add: 'Add corner',
