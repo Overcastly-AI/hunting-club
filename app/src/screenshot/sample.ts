@@ -104,7 +104,7 @@ export const SCREENSHOT_ENTITLEMENT: ClubEntitlement = {
 export const SCREENSHOT_GRACE_MINUTES = sampleClubRecords().club.overdueGraceMinutes;
 
 /** This phone's hunter's account (made up). */
-const MY_USER_ID = '3c8e1f2a-4b5d-4e6f-8a9b-0c1d2e3f4a0a';
+export const SCREENSHOT_USER_ID = '3c8e1f2a-4b5d-4e6f-8a9b-0c1d2e3f4a0a';
 
 /**
  * The sample club as a sync saves it on the phone (the shared sample records), with this phone's
@@ -119,7 +119,7 @@ export function screenshotClubSnapshot(): ClubSnapshot {
     stands,
     membership: {
       clubId: SAMPLE_CLUB_ID,
-      userId: MY_USER_ID,
+      userId: SCREENSHOT_USER_ID,
       ...SCREENSHOT_ME,
       role: 'admin',
       createdAt: SAMPLE_RECORD_TIME,

@@ -12,13 +12,20 @@ import { useNow } from '../hooks/useNow';
 import { MapStrip } from '../map/components/MapStrip';
 import { placeLabel } from '../map/labels';
 import { placeOf } from '../map/place';
+import type { HunterPlace } from '../map/types';
 import { ensureLocationPermission } from '../permissions/location';
 import { makeUiStyles, sizes, spacing, uiText } from '../theme';
 import { useCheckInActions, useCheckInState } from './CheckInRadio';
 import { SLIDE_TO_CHECK_OUT } from './CheckOutSheet';
 import { checkInChoices } from './modes';
 import { overdueNote } from './overdueNote';
-import { placementFrom, type CheckInDraft } from './placement';
+import {
+  clubPlaceNames,
+  draftOf,
+  isNewPlacement,
+  placementFrom,
+  type CheckInDraft,
+} from './placement';
 import { SendStatusText } from './SendStatusText';
 import { ModeTile } from './ModeTile';
 import { STANDS_NEAREST_FIRST, StandList } from './StandList';
@@ -50,6 +57,21 @@ export function slideLabel(changing: boolean, place: string | null): string {
   return place ? `Slide to check in at ${place}` : 'Slide to check in';
 }
 
+/** Over the place while checked in. */
+export const CHECKED_IN = 'Checked in';
+/** The title while checked in at a spot or on the move. */
+export const NOT_AT_A_STAND = 'Not at a stand';
+
+/**
+ * The header while checked in: the stand's (or area's) real name; at a spot or on the move,
+ * "Not at a stand" over the spot's name or On the move.
+ */
+export function checkedInHeading(place: HunterPlace): { title: string; detail: string | null } {
+  return place.kind === 'stand' || place.kind === 'area'
+    ? { title: placeLabel(place), detail: null }
+    : { title: NOT_AT_A_STAND, detail: placeLabel(place) };
+}
+
 /** The way back to the map from Check In. */
 export const BACK_TO_MAP = 'Back to the map';
 
@@ -72,13 +94,25 @@ export function CheckInScreen({
   const { checkIn, checkOut, status } = useCheckInActions(radio);
   const club = radio?.audience === 'club' ? radio.club : undefined;
   const choices = checkInChoices(!!club);
-  const [draft, setDraft] = useState<CheckInDraft>({ mode: choices[0]!.mode });
+  // Opens on where you are checked in now, so nothing reads as a change until you pick one.
+  const [draft, setDraft] = useState<CheckInDraft>(() =>
+    current ? draftOf(current.placement) : { mode: choices[0]!.mode },
+  );
   const [locating, setLocating] = useState(false);
   const [pin, setPin] = useState<LatLon | undefined>();
 
   const result = placementFrom({ ...draft, pin });
   const changing = current !== null;
+  // Checked in: one slide at a time. Change mode once a different, complete check-in is picked;
+  // else Check out.
+  const offerChange =
+    current !== null && result.ok && isNewPlacement(result.placement, current.placement);
   const chosen = choices.find((choice) => choice.mode === draft.mode);
+  const names = clubPlaceNames(club);
+  const heading = current ? checkedInHeading(placeOf(current.placement, names)) : null;
+  // "Pick a stand" sits in the stand list's header, not under the slide.
+  const standHint =
+    club && draft.mode === CheckInMode.Stand && !result.ok ? result.missing : undefined;
 
   const choose = async (mode: CheckInMode) => {
     setDraft((d) => ({ ...d, mode }));
@@ -98,13 +132,11 @@ export function CheckInScreen({
       : undefined;
   const picked = result.ok && draft.mode !== CheckInMode.Moving ? result.placement : null;
   const pickedName =
-    picked && club
-      ? picked.mode === CheckInMode.Stand
-        ? club.stands.find((s) => s.meshId === picked.standId)?.name
-        : picked.mode === CheckInMode.Area
-          ? club.areas.find((a) => a.meshId === picked.areaId)?.name
-          : undefined
-      : undefined;
+    picked?.mode === CheckInMode.Stand
+      ? names.stand?.(picked.standId)
+      : picked?.mode === CheckInMode.Area
+        ? names.area?.(picked.areaId)
+        : undefined;
   const note = overdueNote(
     current?.checkedInAt ?? now,
     pin,
@@ -121,10 +153,11 @@ export function CheckInScreen({
           style={[styles.panel, { paddingBottom: PANEL_BOTTOM + bottom }]}
         >
           <View style={styles.head}>
-            {current ? (
+            {heading ? (
               <View accessible accessibilityRole="header" style={styles.headText}>
-                <Text style={styles.overline}>Checked in at</Text>
-                <Text style={styles.title}>{placeLabel(placeOf(current.placement))}</Text>
+                <Text style={styles.overline}>{CHECKED_IN}</Text>
+                <Text style={styles.title}>{heading.title}</Text>
+                {heading.detail ? <Text style={styles.overline}>{heading.detail}</Text> : null}
               </View>
             ) : (
               <Text accessibilityRole="header" style={[styles.title, styles.headText]}>
@@ -163,7 +196,10 @@ export function CheckInScreen({
 
           {club && draft.mode === CheckInMode.Stand ? (
             <View>
-              <ListSection title={STANDS_NEAREST_FIRST} />
+              <ListSection
+                title={STANDS_NEAREST_FIRST}
+                aside={standHint ? <Text style={styles.hint}>{standHint}</Text> : null}
+              />
               <StandList
                 stands={club.stands}
                 here={pin}
@@ -186,23 +222,27 @@ export function CheckInScreen({
 
           <OverdueLine text={note.text} time={note.time} />
 
-          <SlideToConfirm
-            label={slideLabel(changing, pickedName ?? null)}
-            onConfirm={() => {
-              if (!result.ok) return;
-              checkIn(result.placement);
-              if (!changing) onCheckedIn?.();
-            }}
-            disabled={!!missing}
-            disabledReason={missing}
-          />
-          {current ? (
+          {/* Keyed apart, so a finished slide never carries over to the other action. */}
+          {!current || offerChange ? (
             <SlideToConfirm
+              key="checkIn"
+              label={slideLabel(changing, pickedName ?? null)}
+              onConfirm={() => {
+                if (!result.ok) return;
+                checkIn(result.placement);
+                if (!changing) onCheckedIn?.();
+              }}
+              disabled={!!missing}
+              disabledReason={missing === standHint ? undefined : missing}
+            />
+          ) : (
+            <SlideToConfirm
+              key="checkOut"
               label={SLIDE_TO_CHECK_OUT}
               onConfirm={() => void checkOut()}
               disabled={!radio}
             />
-          ) : null}
+          )}
           <SendStatusText status={status} />
         </View>
       </ScrollView>
@@ -256,4 +296,5 @@ const useStyles = makeUiStyles((ui) => ({
     borderColor: ui.colors.border,
   },
   noteTime: { ...uiText('label'), color: ui.colors.foreground },
+  hint: { ...uiText('small'), color: ui.colors['muted-foreground'] },
 }));

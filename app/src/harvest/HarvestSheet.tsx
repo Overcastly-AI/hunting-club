@@ -16,6 +16,7 @@ import {
 } from './form';
 import { HarvestRadioContext, shareHarvest } from './HarvestRadio';
 import { insertHarvest, type SharedWith } from './harvests';
+import { LOG_A_HARVEST } from './LogHarvestRow';
 import { harvestsChanged } from './useHarvests';
 import { Button, Sheet, Tabs, TabsList, TabsTrigger, TextField } from '../ui';
 
@@ -51,7 +52,7 @@ export function HarvestSheet({ visible, onClose }: Props) {
   };
 
   return (
-    <Sheet visible={visible} title="Log a harvest" onClose={onClose}>
+    <Sheet visible={visible} title={LOG_A_HARVEST} onClose={onClose}>
       <OptionButtons
         options={COMMON_SPECIES}
         selected={COMMON_SPECIES.find((s) => s === draft.species.trim())}

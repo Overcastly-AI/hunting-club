@@ -1,4 +1,4 @@
-import { darkTheme, lightTheme, uiThemes, type Theme } from '@huntclub/design';
+import { darkTheme, lightTheme, UI_BORDER_WIDTH, uiThemes, type Theme } from '@huntclub/design';
 import { fireEvent, render, screen } from '@testing-library/react-native';
 import { Hand, Users } from 'lucide-react-native';
 import { AccessibilityInfo, Platform, StyleSheet, Text } from 'react-native';
@@ -27,6 +27,9 @@ import {
   CardTitle,
   Checkbox,
   Empty,
+  ListGroup,
+  ListGroupBody,
+  ListRow,
   RadioGroup,
   RadioGroupItem,
   Separator,
@@ -398,5 +401,64 @@ describe('the kit at 200 % text', () => {
       </Card>,
     );
     expect(a11yProblems(view.container)).toEqual([]);
+  });
+});
+
+describe('ListGroup (the Club tab’s settings list)', () => {
+  it('heads one card plate whose rows are divided by inset hairlines, never edged themselves', async () => {
+    await render(
+      <ListGroup title="About" testID="group">
+        <ListRow title="Privacy" chevron onPress={jest.fn()} />
+        {false}
+        <ListRow title="Terms" chevron onPress={jest.fn()} />
+        <ListGroupBody>
+          <Text>Body</Text>
+        </ListGroupBody>
+      </ListGroup>,
+    );
+    expect(screen.getByRole('header', { name: 'About' })).toBeTruthy();
+    for (const name of ['Privacy', 'Terms']) {
+      const row = flat(button(name).props.style);
+      // 48 tall (the tap floor), no hairline or edge of its own.
+      expect([row.minHeight, row.borderTopWidth, row.borderWidth]).toEqual([
+        dark.control.listRow,
+        undefined,
+        undefined,
+      ]);
+    }
+    // Three items (the false is dropped): a hairline between each, none above the first.
+    const hairlines = screen.getAllByTestId('list-group-hairline', {
+      includeHiddenElements: true,
+    });
+    expect(hairlines).toHaveLength(2);
+    expect(flat(hairlines[0]!.props.style)).toMatchObject({
+      height: UI_BORDER_WIDTH,
+      backgroundColor: dark.colors.border,
+    });
+  });
+
+  it('draws nothing with no rows', async () => {
+    await render(
+      <ListGroup title="My harvests" testID="empty">
+        {null}
+      </ListGroup>,
+    );
+    expect(screen.queryByTestId('empty')).toBeNull();
+    expect(screen.queryByText('My harvests')).toBeNull();
+  });
+
+  it('keeps a row’s own small control reachable for screen readers', async () => {
+    const share = jest.fn();
+    await render(
+      <ListGroup>
+        <ListRow
+          title="Deer"
+          detail="Private"
+          action={<Button size="sm" label="Share" spoken="Share with party" onPress={share} />}
+        />
+      </ListGroup>,
+    );
+    await fireEvent.press(button('Share with party'));
+    expect(share).toHaveBeenCalled();
   });
 });

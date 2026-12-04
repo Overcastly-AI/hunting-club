@@ -42,9 +42,14 @@ import {
   shotCaption,
   textOnScreen,
 } from '../coverage';
+import { ClubSection } from '../../club/ClubSection';
+import { clubCopy } from '../../club/copy';
+import { clubWrapper } from '../../test-utils/clubFixture';
 import {
   fixClock,
+  NO_CLUB_SERVICE,
   saveSamplePack,
+  screenshotClubServices,
   standInBoard,
   standInChat,
   standInCheckIn,
@@ -149,6 +154,22 @@ describe('the sample club', () => {
     expect(plan.stands.map((s) => s.name)).toEqual(
       SCREENSHOT_CLUB.stands.map((s) => s.name).sort(),
     );
+  });
+
+  it('signs its admin in with no club service: the Club tab offers Sign out, never Sign in', async () => {
+    const services = screenshotClubServices();
+    expect(await services.session.isSignedIn()).toBe(true);
+    await expect(services.api!.listMyClubs()).rejects.toThrow(NO_CLUB_SERVICE);
+    const { db, wrap } = await clubWrapper(services, () => SCREENSHOT_NOW);
+    await saveClubSnapshot(db, screenshotClubSnapshot(), SCREENSHOT_NOW);
+    await render(wrap(<ClubSection now={() => SCREENSHOT_NOW} />));
+    expect(await screen.findByText(clubCopy.section.signOut)).toBeTruthy();
+    expect(screen.getByRole('header', { name: SAMPLE_PROPERTY.name })).toBeTruthy();
+    expect(screen.getByText(clubCopy.section.role.admin)).toBeTruthy();
+    expect(screen.getByRole('button', { name: /^Edit club map/ })).toBeTruthy();
+    expect(screen.queryByText(clubCopy.section.signIn)).toBeNull();
+    // The offline sync left the synced club as it was.
+    expect((await loadClubs(db)).map((c) => c.role)).toEqual(['admin']);
   });
 
   it("gives the board's radio the map's three hunters, checked in where the map puts them, and its open stands", () => {

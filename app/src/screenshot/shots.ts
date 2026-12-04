@@ -145,11 +145,12 @@ export const SCREENSHOT_SHOTS = [
   mapShot('log-harvest'),
   { name: 'chat', path: '/chat', caption: 'Chat' },
   { name: 'check-in', path: '/check-in', caption: 'Check In' },
-  // The shadcn port's generic components (app/src/ui): Cards, Badges, Alerts, Buttons and Tabs.
+  // The Club tab as a settings list (app/src/ui ListGroup and ListRow), signed in as the admin.
   {
     name: 'club',
     path: '/party',
-    caption: 'Club tab: Card, Badge, Alert, Button and Tabs from the shadcn port',
+    caption:
+      'Club tab, signed in as the admin: the club header (name, role, features), then grouped rows',
   },
   { name: 'sign-in', path: SIGN_IN_ROUTE, caption: 'Club sign-in: Field, Input and Button' },
   editorShot('editor'),
