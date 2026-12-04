@@ -68,3 +68,22 @@ it('leaving a club party keeps the club channel and drops only the party channel
   expect(b!.radio.channels[0]!.settings!.psk).toEqual(clubKey);
   expect(b!.radio.channels[CLUB_PARTY_CHANNEL]!.role).toBe(Channel.Channel_Role.DISABLED);
 });
+
+it('takes the reset club key in place: the party stays on its secondary channel under it', async () => {
+  const [a, b] = await clubMembers();
+  await settle(a!.party.create());
+  await settle(b!.party.join(a!.party.qrLink()!));
+  const partyKey = b!.radio.channels[CLUB_PARTY_CHANNEL]!.settings!.psk;
+  const reset = generatePartyChannelSet({ random: seededRandom(0x5e7), name: 'Club' });
+
+  b!.party.setClubChannelSet(reset);
+  await settle(b!.party.reprovision());
+  expect(b!.radio.channels[0]!.settings!.psk).toEqual(reset.settings[0]!.psk);
+  expect(b!.radio.channels[CLUB_PARTY_CHANNEL]!.settings!.psk).toEqual(partyKey);
+  expect(b!.party.current?.size).toBe(2);
+
+  // A free party has no club channels to change.
+  const { phones } = await party({ size: 2 });
+  const free = new PartyService(phones[0]!.ctx, { store: new MemoryPartyStore() });
+  expect(() => free.setClubChannelSet(reset)).toThrow();
+});

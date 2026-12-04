@@ -107,7 +107,7 @@ interface SelfPrompt {
 export class OverdueMonitor extends Emitter<OverdueEvents> {
   private readonly ctx: ResolvedContext;
   private readonly opts: OverdueOptions;
-  private readonly config: CoreConfig['overdue'];
+  private config: CoreConfig['overdue'];
   /** "subject:deadline" already raised as overdue. */
   private readonly raised = new Set<string>();
   /** "subject:deadline" some phone already sent an OverdueAlert for. */
@@ -154,6 +154,16 @@ export class OverdueMonitor extends Emitter<OverdueEvents> {
   get selfDeadline(): number | undefined {
     const mine = this.opts.checkIns.current;
     return mine ? this.deadlineForSelf(mine) : undefined;
+  }
+
+  /**
+   * The club admin changed the grace time: every deadline moves, checked again now. What was
+   * raised, alerted or prompted stays (a prompt whose deadline moved is cleared as extended).
+   */
+  setGraceMinutes(minutes: number): void {
+    if (minutes === this.config.graceMinutes) return;
+    this.config = { ...this.config, graceMinutes: minutes };
+    this.check();
   }
 
   /** "Still out? Extend": convenience for the prompt's button. */

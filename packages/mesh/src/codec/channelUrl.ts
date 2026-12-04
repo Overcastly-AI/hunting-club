@@ -44,6 +44,17 @@ export function encodeChannelSet(cs: ChannelSet): Uint8Array {
   return toBinary(AppOnly.ChannelSetSchema, cs);
 }
 
+/**
+ * True when two channel sets would put the same channels on a radio (keys, names, LoRa preset
+ * and region): the same set read again, not a reset key or a new preset. Absent equals absent.
+ */
+export function sameChannelSet(a: ChannelSet | undefined, b: ChannelSet | undefined): boolean {
+  if (!a || !b) return a === b;
+  const x = encodeChannelSet(a);
+  const y = encodeChannelSet(b);
+  return x.length === y.length && x.every((byte, i) => byte === y[i]);
+}
+
 export function decodeChannelSet(bytes: Uint8Array): ChannelSet {
   return fromBinary(AppOnly.ChannelSetSchema, bytes);
 }

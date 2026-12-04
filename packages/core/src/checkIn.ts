@@ -63,11 +63,6 @@ export interface CheckInEvents {
 export interface CheckInOptions {
   /** Club members can use At a stand and In an area. Default false (free party). */
   clubModes?: boolean;
-  /**
-   * Our check-in still open from the controller this one replaces on the same radio link
-   * (the app rebuilds its services when the club reloads). Taken over as it is: nothing is sent.
-   */
-  resume?: OpenCheckIn | null;
 }
 
 /**
@@ -89,7 +84,6 @@ export class CheckInController extends Emitter<CheckInEvents> {
     super();
     this.ctx = resolveContext(ctx);
     this.clubModes = opts.clubModes ?? false;
-    this.open = opts.resume ?? null;
   }
 
   get current(): OpenCheckIn | null {

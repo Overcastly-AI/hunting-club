@@ -13,12 +13,11 @@ import {
   type CoreConfig,
   type CoreContext,
   type MeshIdRenumbering,
-  type OpenCheckIn,
   type PartyStore,
   type SunApi,
   radioHasChannelSet,
 } from '@huntclub/core';
-import type { ChannelSet, MeshClient } from '@huntclub/mesh';
+import { Emitter, sameChannelSet, type ChannelSet, type MeshClient } from '@huntclub/mesh';
 
 import type { BoardRadio } from '../board/BoardRadio';
 import type { ChatRadio } from '../chat/ChatRadio';
@@ -48,6 +47,16 @@ export type RadioClub = {
   renumbered?: MeshIdRenumbering;
 };
 
+/**
+ * What a club reload can't change in place (RadioServices.setClub): which club (none, for a
+ * free party), and whether its channels are on this phone (they decide the party's radio slot
+ * and the check-in modes). Services are built again only when this changes, or the radio does.
+ */
+export function clubLinkKey(club: RadioClub | null | undefined): string {
+  if (!club) return 'party';
+  return `club:${club.clubId}:${club.channelSet ? 'channels' : 'no-channels'}`;
+}
+
 export type RadioServicesOptions = Omit<CoreContext, 'client'> & {
   /** Free party or club (a club given in `club` makes it 'club'). */
   audience: Audience;
@@ -70,12 +79,14 @@ export type RadioServicesOptions = Omit<CoreContext, 'client'> & {
   sun?: SunApi;
   /** Where the free party is kept (the app: SQLite). Default: in memory. */
   partyStore?: PartyStore;
-  /**
-   * Our check-in still open in the services these replace on the same radio link (the club
-   * reloaded): kept, not sent again, unless its place was renumbered.
-   */
-  resumeCheckIn?: OpenCheckIn | null;
 };
+
+const sameChannelSets = (a: readonly ChannelSet[] = [], b: readonly ChannelSet[] = []) =>
+  a.length === b.length && a.every((set, i) => sameChannelSet(set, b[i]));
+
+type ChannelOutcome = 'already' | 'applied' | 'removed' | 'failed';
+
+type ClubUpdate = Pick<RadioServicesOptions, 'club' | 'hiddenClubChannels'>;
 
 export const DEFAULT_SERVICES_OPTIONS: RadioServicesOptions = {
   audience: 'party',
@@ -86,8 +97,13 @@ export const DEFAULT_SERVICES_OPTIONS: RadioServicesOptions = {
  * Every core service for one radio link, created once in one place and
  * disposed when the link goes. The screens read them through the context
  * values below (CheckInRadio, SafetyRadio, ChatRadio, HarvestRadio, BoardRadio).
+ *
+ * A club reload (sync, an admin edit) never rebuilds them: setClub() takes the new stands,
+ * areas, grace time and channels in place, so our check-in, an Ask for a Hand, a "Still out?"
+ * prompt and the check-ins the board has heard all carry on. 'change' says the club-dependent
+ * views (mapRadio, checkInRadio, boardRadio) were replaced.
  */
-export class RadioServices {
+export class RadioServices extends Emitter<{ change: void }> {
   readonly checkIns: CheckInController;
   readonly board: CheckInBoard;
   readonly help: HelpRequester;
@@ -97,17 +113,35 @@ export class RadioServices {
   readonly sharer: HarvestSharer;
   readonly party: PartyService;
 
-  readonly mapRadio: MapRadio;
-  readonly checkInRadio: CheckInRadio;
+  // The views of the club's stands, areas and grace time: replaced by setClub().
+  mapRadio!: MapRadio;
+  checkInRadio!: CheckInRadio;
+  boardRadio!: BoardRadio;
+  // Fixed for the services' life (the audience follows the club link: clubLinkKey).
   readonly safetyRadio: SafetyRadio;
   readonly chatRadio: ChatRadio;
   readonly harvestRadio: HarvestRadio;
-  readonly boardRadio: BoardRadio;
+
+  /** The club and hidden channels the services follow now (setClub). */
+  private current: ClubUpdate;
+  private readonly audience: Audience;
+  private readonly names: { names?: MapNames };
+  /** The saved party put back (PartyService.restore): channel changes wait for it. */
+  private readonly restored: Promise<unknown>;
+  private disposed = false;
+
+  /**
+   * Settles once the radio's club channel is right (or failed: the radio keeps its old
+   * channels): the account's club put on ('applied'), or a hidden club's taken off ('removed').
+   * A new club key from setClub() is checked after the one before.
+   */
+  clubChannel: Promise<ChannelOutcome> = Promise.resolve('already');
 
   constructor(
     readonly client: MeshClient,
     readonly options: RadioServicesOptions = DEFAULT_SERVICES_OPTIONS,
   ) {
+    super();
     const {
       names,
       receipts,
@@ -117,17 +151,20 @@ export class RadioServices {
       partyStore,
       club: clubInfo,
       hiddenClubChannels,
-      resumeCheckIn,
       ...rest
     } = options;
     const { audience: partyAudience, graceMinutes: partyGrace, ...context } = rest;
     const ctx: CoreContext = { ...context, client };
     const club = clubInfo !== undefined;
     const audience: Audience = club ? 'club' : partyAudience;
-    const graceMinutes = clubInfo?.graceMinutes ?? partyGrace;
+    this.audience = audience;
+    this.current = {
+      ...(clubInfo ? { club: clubInfo } : {}),
+      ...(hiddenClubChannels ? { hiddenClubChannels } : {}),
+    };
+    const graceMinutes = this.graceMinutes;
 
-    this.checkIns = new CheckInController(ctx, { clubModes: club, resume: resumeCheckIn ?? null });
-    if (clubInfo?.renumbered) this.checkIns.renumber(clubInfo.renumbered);
+    this.checkIns = new CheckInController(ctx, { clubModes: club });
     this.board = new CheckInBoard(ctx);
     this.receipts = new ReceiptService(ctx, receipts).start();
     this.delivery = new DeliveryTracker(client);
@@ -138,7 +175,7 @@ export class RadioServices {
       // Inside a club, a party is a secondary channel next to the club's (no cap).
       ...(clubInfo?.channelSet ? { clubChannelSet: clubInfo.channelSet } : {}),
     });
-    const restored = this.party.restore();
+    this.restored = this.party.restore();
     this.help = new HelpRequester(ctx, {
       getLocation: () => {
         const mine = client.nodes.get(client.myNodeNum);
@@ -156,19 +193,14 @@ export class RadioServices {
     }).start();
 
     const withNames = names ? { names } : {};
+    this.names = withNames;
     // The primary channel is the party's, or the club's in a club; a party inside a
     // club is the secondary CLUB_PARTY_CHANNEL.
     const channelOf = (group: Audience) =>
       club && group === 'party' ? CLUB_PARTY_CHANNEL : PRIMARY_CHANNEL;
     const segmentOfChannel = (channel: number): Audience =>
       club && channel !== CLUB_PARTY_CHANNEL ? 'club' : 'party';
-    this.mapRadio = { client, board: this.board, ...(clubInfo ? { stands: clubInfo.stands } : {}) };
-    this.checkInRadio = {
-      checkIns: this.checkIns,
-      audience,
-      graceMinutes,
-      ...(clubInfo ? { club: { stands: clubInfo.stands, areas: clubInfo.areas } } : {}),
-    };
+    this.buildClubViews();
     this.safetyRadio = {
       client,
       help: this.help,
@@ -195,37 +227,87 @@ export class RadioServices {
       segmentOfChannel,
     };
     this.harvestRadio = { sharer: this.sharer, audience, channelOf };
-    this.boardRadio = {
-      ...this.mapRadio,
-      graceMinutes,
-      stands: clubInfo?.stands ?? [],
-      ...withNames,
-    };
-    // The account's own club replaces whatever the radio had; with none, a hidden club's
-    // channel is taken off so only the party's is used.
-    if (clubInfo?.channelSet) this.clubChannel = this.ensureChannel(clubInfo.channelSet, restored);
-    else if (hiddenClubChannels?.length) {
-      this.clubChannel = this.dropHiddenChannels(hiddenClubChannels, restored);
-    }
+    this.settleChannels();
+  }
+
+  /** The overdue grace time: the club's (admin-set), else the party's. */
+  private get graceMinutes(): number {
+    return this.current.club?.graceMinutes ?? this.options.graceMinutes;
   }
 
   /**
-   * Settles once the radio's club channel is right (or failed: the radio keeps its old
-   * channels): the account's club put on ('applied'), or a hidden club's taken off ('removed').
+   * The club reloaded on the same radio link (same club: clubLinkKey): new stands, areas, grace
+   * time or channels go into the live services. A renumbered place our check-in names is
+   * announced again under its new id (once: after that the check-in names the new id). A new
+   * club key is put on the radio. Returns false, changing nothing, when there is nothing new,
+   * when disposed, or when the club link changed (the caller builds new services for that).
    */
-  readonly clubChannel: Promise<'already' | 'applied' | 'removed' | 'failed'> =
-    Promise.resolve('already');
+  setClub(next: ClubUpdate): boolean {
+    const prev = this.current;
+    if (this.disposed || clubLinkKey(next.club) !== clubLinkKey(prev.club)) return false;
+    if (next.club === prev.club && next.hiddenClubChannels === prev.hiddenClubChannels) {
+      return false;
+    }
+    this.current = next;
+    const club = next.club;
+    if (club?.renumbered) this.checkIns.renumber(club.renumbered);
+    this.overdue.setGraceMinutes(this.graceMinutes);
+    // Only new channels (a reset key, a new preset) are put on the radio, never the same ones
+    // read again.
+    const newClubChannels = !sameChannelSet(club?.channelSet, prev.club?.channelSet);
+    if (club?.channelSet && newClubChannels) this.party.setClubChannelSet(club.channelSet);
+    if (newClubChannels || !sameChannelSets(next.hiddenClubChannels, prev.hiddenClubChannels)) {
+      this.settleChannels();
+    }
+    this.buildClubViews();
+    this.emit('change', undefined);
+    return true;
+  }
+
+  /** The views that carry the club's stands, areas and grace time (new objects each time). */
+  private buildClubViews(): void {
+    const club = this.current.club;
+    const graceMinutes = this.graceMinutes;
+    this.mapRadio = {
+      client: this.client,
+      board: this.board,
+      ...(club ? { stands: club.stands } : {}),
+    };
+    this.checkInRadio = {
+      checkIns: this.checkIns,
+      audience: this.audience,
+      graceMinutes,
+      ...(club ? { club: { stands: club.stands, areas: club.areas } } : {}),
+    };
+    this.boardRadio = {
+      ...this.mapRadio,
+      graceMinutes,
+      stands: club?.stands ?? [],
+      ...this.names,
+    };
+  }
+
+  /**
+   * The account's own club replaces whatever the radio had; with none, a hidden club's
+   * channel is taken off so only the party's is used. Runs after the check before it.
+   */
+  private settleChannels(): void {
+    const { club, hiddenClubChannels } = this.current;
+    const channelSet = club?.channelSet;
+    if (channelSet) {
+      this.clubChannel = this.clubChannel.then(() => this.ensureChannel(channelSet));
+    } else if (hiddenClubChannels?.length) {
+      this.clubChannel = this.clubChannel.then(() => this.dropHiddenChannels(hiddenClubChannels));
+    }
+  }
 
   /**
    * Puts the club channels on the radio, with a saved party's channel at its slot in the
    * same write (PartyService.reprovision), unless the radio already holds both.
    */
-  private async ensureChannel(
-    channelSet: ChannelSet,
-    restored: Promise<unknown>,
-  ): Promise<'already' | 'applied' | 'failed'> {
+  private async ensureChannel(channelSet: ChannelSet): Promise<ChannelOutcome> {
     try {
-      await restored;
+      await this.restored;
       await this.client.waitUntilReady();
       if (radioHasChannelSet(this.client, channelSet) && this.party.radioHasParty()) {
         return 'already';
@@ -238,12 +320,9 @@ export class RadioServices {
   }
 
   /** Moves a radio still on a hidden club's channel to the party's own channels. */
-  private async dropHiddenChannels(
-    hidden: readonly ChannelSet[],
-    restored: Promise<unknown>,
-  ): Promise<'already' | 'removed' | 'failed'> {
+  private async dropHiddenChannels(hidden: readonly ChannelSet[]): Promise<ChannelOutcome> {
     try {
-      await restored;
+      await this.restored;
       await this.client.waitUntilReady();
       if (!hidden.some((set) => radioHasChannelSet(this.client, set))) return 'already';
       await this.party.reprovision();
@@ -254,6 +333,7 @@ export class RadioServices {
   }
 
   dispose(): void {
+    this.disposed = true;
     this.party.dispose();
     this.overdue.stop();
     this.receipts.stop();
