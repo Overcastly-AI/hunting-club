@@ -5,6 +5,7 @@ import { CheckInMode } from '@huntclub/mesh';
 
 import type { ClubStand } from '../../checkin/placement';
 import type { MapNode } from '../../map/meshMapData';
+import { nodeDb } from '../../test-utils/mapFixtures';
 import {
   boardLinkStatus,
   buildBoard,
@@ -55,7 +56,7 @@ const stands: ClubStand[] = [
 function input(checkIns: MemberCheckIn[], nodes: MapNode[] = []): BoardInput {
   return {
     myNodeNum: BOARD,
-    nodes: new Map([node(BOARD, 'Clubhouse', HOME), ...nodes].map((n) => [n.num, n])),
+    nodes: nodeDb([node(BOARD, 'Clubhouse', HOME), ...nodes]),
     checkIns,
     stands,
     graceMinutes: GRACE,

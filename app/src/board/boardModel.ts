@@ -118,7 +118,7 @@ export function boardLinkStatus(
       {
         myNodeNum: input.myNodeNum,
         radioConnected: true,
-        nodes: input.nodes.values(),
+        nodes: input.nodes,
         checkIns: [],
       },
       now,

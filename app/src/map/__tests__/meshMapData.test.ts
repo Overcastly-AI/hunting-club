@@ -9,7 +9,7 @@ import {
 
 import { MINUTE_MS } from '@huntclub/core';
 
-import { NOW } from '../../test-utils/mapFixtures';
+import { NOW, nodeDb } from '../../test-utils/mapFixtures';
 import { createMapDataStore } from '../dataSource';
 import { UNNAMED_STAND } from '../labels';
 import {
@@ -62,11 +62,11 @@ const checkIn = (
 const snapshot = (over: Partial<MeshSnapshot> = {}): MeshSnapshot => ({
   myNodeNum: ME,
   radioConnected: true,
-  nodes: [
+  nodes: nodeDb([
     node(ME, 'Me', 'ME', 40.7, -77.8),
     node(DALE, 'Dale', 'DM', 40.79, -77.86, 90),
     node(SAM, 'Sam', 'SK', 40.8, -77.85),
-  ],
+  ]),
   checkIns: [checkIn(DALE, CheckInMode.Stand, { standId: 7 })],
   ...over,
 });
@@ -99,7 +99,9 @@ describe('buildMapData', () => {
     const pin = { lat: 40.81, lon: -77.84 };
     const data = buildMapData(
       snapshot({
-        nodes: [{ num: SAM, lastHeard: secondsAgo(5), position: { latitudeI: 0, longitudeI: 0 } }],
+        nodes: nodeDb([
+          { num: SAM, lastHeard: secondsAgo(5), position: { latitudeI: 0, longitudeI: 0 } },
+        ]),
         checkIns: [checkIn(SAM, CheckInMode.Spot, { pin })],
       }),
       {},
@@ -115,7 +117,7 @@ describe('buildMapData', () => {
   it('drops a hunter on the move with no position rather than guessing', () => {
     const data = buildMapData(
       snapshot({
-        nodes: [{ num: SAM, lastHeard: secondsAgo(5) }],
+        nodes: nodeDb([{ num: SAM, lastHeard: secondsAgo(5) }]),
         checkIns: [checkIn(SAM, CheckInMode.Moving)],
       }),
       {},
@@ -137,7 +139,9 @@ describe('buildMapData', () => {
 
     const anonymous = buildMapData(
       snapshot({
-        nodes: [{ num: DALE, position: { latitudeI: 1, longitudeI: 1, time: secondsAgo(1) } }],
+        nodes: nodeDb([
+          { num: DALE, position: { latitudeI: 1, longitudeI: 1, time: secondsAgo(1) } },
+        ]),
       }),
       {},
       NOW,
@@ -157,11 +161,11 @@ describe('buildMapData', () => {
   it('counts radios heard in the last 10 minutes, not ours', () => {
     const data = buildMapData(
       snapshot({
-        nodes: [
+        nodes: nodeDb([
           node(ME, 'Me', 'ME'),
           node(DALE, 'Dale', 'DM', undefined, undefined, 20),
           node(SAM, 'Sam', 'SK', undefined, undefined, 15 * 60),
-        ],
+        ]),
       }),
       {},
       NOW,
@@ -210,5 +214,23 @@ describe('connectMapData', () => {
     stop();
     board.set([checkIn(DALE, CheckInMode.Moving)]);
     expect(store.getSnapshot().hunters).toEqual([]);
+  });
+
+  it('counts radios heard and shows hunters from the same radio node DB', () => {
+    const client = new FakeClient();
+    const board = new FakeBoard();
+    const store = createMapDataStore();
+    client.nodes.set(ME, node(ME, 'Me', 'ME'));
+    client.nodes.set(DALE, node(DALE, 'Dale', 'DM', 40.79, -77.86, 20));
+    client.nodes.set(SAM, node(SAM, 'Sam', 'SK', 40.8, -77.85, 60));
+    board.all = [checkIn(DALE, CheckInMode.Moving)];
+    connectMapData({ client, board }, store, {}, () => NOW);
+    const data = store.getSnapshot();
+    expect(data.hunters.map((h) => h.displayName)).toEqual(['Dale']);
+    expect(data.mesh).toEqual({
+      radioConnected: true,
+      radioCount: 2,
+      lastHeardAt: secondsAgo(20) * 1000,
+    });
   });
 });
