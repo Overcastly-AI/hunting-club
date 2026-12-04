@@ -2,10 +2,13 @@
 
 Writes site/src/img/<name>.webp (and the hero aerial as .avif too) and site/src/img/images.json,
 the width and height of each, which src/images.ts reads (so no size is typed twice). Run it when
-the product's look changes, with the phone app's screenshots (the "App screenshots" workflow's
-artifact, 1170 x 2532 px captures at 390 dp) unzipped into a folder:
+the product's look changes, with the "App screenshots" workflow's artifacts unzipped into folders:
+the phone's (app-screenshots-390, 1170 x 2532 px captures at 390 dp) and the wall tablet's
+(app-screenshots-tablet-1280, 1920 x 1200 px), from the same run:
 
-    python3 site/scripts/images.py <app-screenshots folder>
+    python3 site/scripts/images.py <app-screenshots-390 folder> <app-screenshots-tablet-1280 folder>
+
+Each capture is looked up by name in whichever folder holds it.
 
 The admin captures come from docs/redesign/shadcn-1b/after (web/scripts/shoot.ts) and the
 aerial from docs/design/mockups/img/aerial-usgs.jpg (USGS The National Map orthoimagery, public
@@ -27,17 +30,21 @@ QUALITY = 78
 
 # Crops of the app's captures: (name, capture, box in capture px, output width).
 APP = [
-    ("hero-app", "phone-sheet-peek", (0, 0, 1170, 2532), 608),
-    ("tile-party", "phone-checked-in", (0, 1230, 1170, 1600), 1170),
-    ("tile-check-in", "phone-sheet-peek", (0, 1642, 1170, 2364), 780),
-    ("tile-offline", "phone-layers", (0, 1155, 1170, 1875), 780),
-    ("feature-map", "phone-checked-in", (0, 0, 1170, 1464), 780),
-    ("feature-check-in", "phone-check-in", (0, 540, 1170, 2004), 780),
-    ("feature-safety", "phone-ask-for-hand", (0, 1068, 1170, 2532), 780),
-    ("feature-chat", "phone-chat", (0, 0, 1170, 1464), 780),
+    ("hero-app", "phone-sheet-peek-390", (0, 0, 1170, 2532), 608),
+    ("tile-party", "phone-checked-in-390", (0, 1230, 1170, 1600), 1170),
+    ("tile-check-in", "phone-sheet-peek-390", (0, 1642, 1170, 2364), 780),
+    ("tile-offline", "phone-layers-390", (0, 1155, 1170, 1875), 780),
+    ("feature-map", "phone-checked-in-390", (0, 0, 1170, 1464), 780),
+    ("feature-check-in", "phone-check-in-390", (0, 540, 1170, 2004), 780),
+    ("feature-safety", "phone-ask-for-hand-390", (0, 1068, 1170, 2532), 780),
+    ("feature-chat", "phone-chat-390", (0, 0, 1170, 1464), 780),
     # Log a harvest (the "log-harvest" shot, app/src/screenshot/shots.ts): the whole sheet, from a
     # strip of map above its top edge (y 627) to the bottom, so a tall phone crop, not 4:5.
-    ("feature-harvests", "phone-log-harvest", (0, 564, 1170, 2532), 780),
+    ("feature-harvests", "phone-log-harvest-390", (0, 564, 1170, 2532), 780),
+    # The club map pack (the "map-pack" shot): Saved on this phone over the property's lower half.
+    ("feature-map-pack", "phone-map-pack-390", (0, 1068, 1170, 2532), 780),
+    # The clubhouse board on the wall tablet: the whole screen below the status bar.
+    ("feature-board", "tablet-board-1280", (0, 48, 1920, 1200), 1280),
 ]
 # Crops of the admin's 1280 x 800 captures.
 ADMIN_CROPS = [
@@ -56,12 +63,20 @@ def save(image, name, width, sizes, avif=False):
     sizes[name] = {"width": image.width, "height": image.height}
 
 
-def main(app_dir):
+def capture_file(app_dirs, file):
+    found = [Path(d) / file for d in app_dirs if (Path(d) / file).is_file()]
+    if not found:
+        sys.exit(f"No {file} in {', '.join(app_dirs)}")
+    return found[0]
+
+
+def main(app_dirs):
     OUT.mkdir(parents=True, exist_ok=True)
     sizes = {}
     for theme in THEMES:
         for name, capture, box, width in APP:
-            save(Image.open(Path(app_dir) / f"{capture}-390-{theme}.png").crop(box), f"{name}-{theme}", width, sizes)
+            image = Image.open(capture_file(app_dirs, f"{capture}-{theme}.png")).crop(box)
+            save(image, f"{name}-{theme}", width, sizes)
         for name, capture, box, width in ADMIN_CROPS:
             save(Image.open(ADMIN / f"{capture}-{theme}.png").crop(box), f"{name}-{theme}", width, sizes)
     # The hero's ground: the sample property's band of the aerial, 1600 wide.
@@ -70,6 +85,6 @@ def main(app_dir):
 
 
 if __name__ == "__main__":
-    if len(sys.argv) != 2:
+    if len(sys.argv) < 2:
         sys.exit(__doc__)
-    main(sys.argv[1])
+    main(sys.argv[1:])
