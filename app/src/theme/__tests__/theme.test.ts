@@ -1,14 +1,13 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
-import { UI_FONT_FACES } from '@huntclub/design';
+import { fontFamily, UI_FONT_FACES, type UiTextStyleName } from '@huntclub/design';
 
 import { readFontFile } from '../../test-utils/fontFile';
 import {
   boundary,
   colors,
   fontAxisLimits,
-  fontFamily,
   fontSize,
   fontSources,
   sizes,
@@ -114,7 +113,7 @@ describe('type tokens', () => {
   });
 });
 
-describe('bundled font file', () => {
+describe('the variable Archivo file (source of the static cuts, not loaded by the app)', () => {
   const font = readFontFile(join(__dirname, '../../../assets/fonts/Archivo-Variable.ttf'));
 
   it('is the Archivo family', () => {
@@ -158,6 +157,16 @@ describe('the static Archivo cuts the shadcn port draws with (UI_FONT_FACES)', (
       expect(tooTight).toEqual([]);
     },
   );
+});
+
+describe('loaded fonts (fontSources)', () => {
+  const usedFamilies = (Object.keys(uiThemes.dark.text) as UiTextStyleName[]).map(
+    (name) => uiText(name).fontFamily,
+  );
+
+  it('loads exactly the families the type scale draws with: none unused, none missing', () => {
+    expect(Object.keys(fontSources).sort()).toEqual([...new Set(usedFamilies)].sort());
+  });
 });
 
 describe('shape and size tokens', () => {
