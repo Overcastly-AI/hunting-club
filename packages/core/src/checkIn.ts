@@ -4,7 +4,8 @@
  * - CheckInController: our own check-in. One open check-in at a time; the
  *   mode can change without checking out; each check-in or mode change sends
  *   a CheckIn app message, check-out sends CheckOut. Location is shared only
- *   while checked in (`sharingLocation`).
+ *   while checked in (`sharingLocation`). A club place that gets a new mesh id
+ *   (renumber) is announced again under it.
  * - CheckInBoard: everyone else's open check-ins, from the CheckIn/CheckOut
  *   messages we hear. Overdue detection and the map read it.
  *
@@ -62,6 +63,21 @@ export interface CheckInEvents {
 export interface CheckInOptions {
   /** Club members can use At a stand and In an area. Default false (free party). */
   clubModes?: boolean;
+  /**
+   * Our check-in still open from the controller this one replaces on the same radio link
+   * (the app rebuilds its services when the club reloads). Taken over as it is: nothing is sent.
+   */
+  resume?: OpenCheckIn | null;
+}
+
+/**
+ * Club places whose mesh id changed (old id to new id), by kind. A stand or area made on a phone
+ * offline proposes a derived id (@huntclub/shared meshIds.ts); the club API counts a new one out
+ * when another place claimed it first.
+ */
+export interface MeshIdRenumbering {
+  stands?: ReadonlyMap<number, number>;
+  areas?: ReadonlyMap<number, number>;
 }
 
 export class CheckInController extends Emitter<CheckInEvents> {
@@ -73,6 +89,7 @@ export class CheckInController extends Emitter<CheckInEvents> {
     super();
     this.ctx = resolveContext(ctx);
     this.clubModes = opts.clubModes ?? false;
+    this.open = opts.resume ?? null;
   }
 
   get current(): OpenCheckIn | null {
@@ -101,6 +118,30 @@ export class CheckInController extends Emitter<CheckInEvents> {
   extend(minutes: number = CORE_CONFIG.overdue.extendMinutes): SendHandle {
     if (!this.open) throw new CheckInError('Not checked in');
     return this.send(this.open.placement, this.ctx.now() + minutes * MINUTE_MS);
+  }
+
+  /**
+   * Our open check-in names a stand or area whose mesh id changed: sends a fresh CheckIn under
+   * the new id (same mode, check-in time and extension), so the club hears the place it is now.
+   * Returns null, sending nothing, when not checked in, or checked in at no place that changed.
+   */
+  renumber(ids: MeshIdRenumbering): SendHandle | null {
+    const open = this.open;
+    if (!open) return null;
+    const p = open.placement;
+    const changed = (id: number | undefined, map: ReadonlyMap<number, number> | undefined) => {
+      const next = id ? map?.get(id) : undefined;
+      return next !== undefined && next !== id ? next : undefined;
+    };
+    const standId = 'standId' in p ? changed(p.standId, ids.stands) : undefined;
+    const areaId = 'areaId' in p ? changed(p.areaId, ids.areas) : undefined;
+    if (standId === undefined && areaId === undefined) return null;
+    const placement = {
+      ...p,
+      ...(standId === undefined ? {} : { standId }),
+      ...(areaId === undefined ? {} : { areaId }),
+    } as Placement;
+    return this.send(placement, open.until);
   }
 
   private send(placement: Placement, until: number | undefined): SendHandle {

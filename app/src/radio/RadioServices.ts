@@ -12,6 +12,8 @@ import {
   ReceiptService,
   type CoreConfig,
   type CoreContext,
+  type MeshIdRenumbering,
+  type OpenCheckIn,
   type PartyStore,
   type SunApi,
   radioHasChannelSet,
@@ -39,6 +41,11 @@ export type RadioClub = {
   areas: readonly ClubArea[];
   /** From the Club QR code; put on the radio when its primary channel isn't the club's. */
   channelSet?: ChannelSet;
+  /**
+   * Places the club sync just gave another mesh id (club/edits.ts Renumbered): a check-in
+   * there is announced again under the new id. Only on the load right after that sync.
+   */
+  renumbered?: MeshIdRenumbering;
 };
 
 export type RadioServicesOptions = Omit<CoreContext, 'client'> & {
@@ -63,6 +70,11 @@ export type RadioServicesOptions = Omit<CoreContext, 'client'> & {
   sun?: SunApi;
   /** Where the free party is kept (the app: SQLite). Default: in memory. */
   partyStore?: PartyStore;
+  /**
+   * Our check-in still open in the services these replace on the same radio link (the club
+   * reloaded): kept, not sent again, unless its place was renumbered.
+   */
+  resumeCheckIn?: OpenCheckIn | null;
 };
 
 export const DEFAULT_SERVICES_OPTIONS: RadioServicesOptions = {
@@ -105,6 +117,7 @@ export class RadioServices {
       partyStore,
       club: clubInfo,
       hiddenClubChannels,
+      resumeCheckIn,
       ...rest
     } = options;
     const { audience: partyAudience, graceMinutes: partyGrace, ...context } = rest;
@@ -113,7 +126,8 @@ export class RadioServices {
     const audience: Audience = club ? 'club' : partyAudience;
     const graceMinutes = clubInfo?.graceMinutes ?? partyGrace;
 
-    this.checkIns = new CheckInController(ctx, { clubModes: club });
+    this.checkIns = new CheckInController(ctx, { clubModes: club, resume: resumeCheckIn ?? null });
+    if (clubInfo?.renumbered) this.checkIns.renumber(clubInfo.renumbered);
     this.board = new CheckInBoard(ctx);
     this.receipts = new ReceiptService(ctx, receipts).start();
     this.delivery = new DeliveryTracker(client);

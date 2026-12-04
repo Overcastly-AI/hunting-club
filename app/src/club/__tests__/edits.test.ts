@@ -28,6 +28,7 @@ import {
   queuePropertyLine,
   queueStand,
   reapplyQueuedEdits,
+  renumberingOf,
   sendQueuedEdits,
 } from '../edits';
 import { loadOutbox } from '../outbox';
@@ -61,11 +62,11 @@ describe('the property line', () => {
     expect((await loadClubPlan(db, CLUB_ID)).boundary).toEqual(LINE);
 
     const offline = fakeClubApi({ admin: true, offline: true });
-    expect(await sendQueuedEdits(db, offline)).toEqual({ failed: 1, refused: 0 });
+    expect(await sendQueuedEdits(db, offline)).toEqual({ failed: 1, refused: 0, renumbered: [] });
     expect(await isQueued(db, key)).toBe(true);
 
     const online = fakeClubApi({ admin: true });
-    expect(await sendQueuedEdits(db, online)).toEqual({ failed: 0, refused: 0 });
+    expect(await sendQueuedEdits(db, online)).toEqual({ failed: 0, refused: 0, renumbered: [] });
     expect(online.updateClub).toHaveBeenCalledWith(CLUB_ID, { boundary: LINE });
     expect(await isQueued(db, key)).toBe(false);
   });
@@ -86,7 +87,7 @@ describe('the property line', () => {
     const db = await adminPhone();
     const key = await queuePropertyLine(db, CLUB_ID, LINE, NOW);
     const member = fakeClubApi();
-    expect(await sendQueuedEdits(db, member)).toEqual({ failed: 0, refused: 1 });
+    expect(await sendQueuedEdits(db, member)).toEqual({ failed: 0, refused: 1, renumbered: [] });
     expect(await isQueued(db, key)).toBe(false);
   });
 });
@@ -181,7 +182,7 @@ describe('stands', () => {
     const { key } = await queueStand(db, CLUB_ID, { fields: BLIND }, NOW, newId);
     const api = fakeClubApi({ admin: true });
     api.createStand.mockRejectedValueOnce(new ClubApiRequestError('internal', 500));
-    expect(await sendQueuedEdits(db, api)).toEqual({ failed: 1, refused: 0 });
+    expect(await sendQueuedEdits(db, api)).toEqual({ failed: 1, refused: 0, renumbered: [] });
     expect(await isQueued(db, key)).toBe(true);
   });
 });
@@ -220,6 +221,7 @@ describe('areas', () => {
     expect(await sendQueuedEdits(db, fakeClubApi({ admin: true, offline: true }))).toEqual({
       failed: 1,
       refused: 0,
+      renumbered: [],
     });
     expect(await isQueued(db, key)).toBe(true);
 
@@ -311,6 +313,7 @@ describe('areas', () => {
     expect(await sendQueuedEdits(db, fakeClubApi({ areas: [NORTH] }))).toEqual({
       failed: 0,
       refused: 1,
+      renumbered: [],
     });
     expect(await isQueued(db, key)).toBe(false);
   });
@@ -327,7 +330,8 @@ describe('mesh ids for places made offline (the shared rule, @huntclub/shared me
     await queueStand(db, CLUB_ID, { fields: BLIND }, NOW, newId);
     // Check-in lists it before the cloud has it.
     expect(await meshIdOf(db, BLIND.name)).toBe(derivedMeshId(NEW_ID));
-    await sendQueuedEdits(db, api, NOW);
+    // Nothing to announce again.
+    expect((await sendQueuedEdits(db, api, NOW)).renumbered).toEqual([]);
     await syncClub(db, api, CLUB_ID, NOW + 1);
     // The club kept the id the radio already used.
     expect(await meshIdOf(db, BLIND.name)).toBe(derivedMeshId(NEW_ID));
@@ -338,12 +342,33 @@ describe('mesh ids for places made offline (the shared rule, @huntclub/shared me
     const db = await adminPhone(api);
     await queueStand(db, CLUB_ID, { fields: BLIND }, NOW, newId);
     await api.createStand(CLUB_ID, OTHER_PHONE); // the other phone synced first
-    await sendQueuedEdits(db, api, NOW);
+    // Reported, so a check-in there is announced again under the new id.
+    expect((await sendQueuedEdits(db, api, NOW)).renumbered).toEqual([
+      { clubId: CLUB_ID, kind: 'stand', from: derivedMeshId(NEW_ID), to: 3 },
+    ]);
     await syncClub(db, api, CLUB_ID, NOW + 1);
     expect(await meshIdOf(db, 'Other Phone')).toBe(derivedMeshId(NEW_ID));
     const mine = await meshIdOf(db, BLIND.name);
     expect(mine).toBe(3);
     expect(isDerivedMeshId(mine!)).toBe(false);
+  });
+
+  it('reports an area the club renumbered the same way, as the check-in needs it', async () => {
+    const api = fakeClubApi({ admin: true });
+    const db = await adminPhone(api);
+    await queueArea(db, CLUB_ID, { fields: PLOT }, NOW, newId);
+    await api.createArea(CLUB_ID, { ...PLOT, name: 'Other Phone', meshId: derivedMeshId(NEW_ID) });
+    const { renumbered } = await sendQueuedEdits(db, api, NOW);
+    expect(renumbered).toEqual([
+      { clubId: CLUB_ID, kind: 'area', from: derivedMeshId(NEW_ID), to: expect.any(Number) },
+    ]);
+    const to = renumbered[0]!.to;
+    expect(isDerivedMeshId(to)).toBe(false);
+    expect(renumberingOf(CLUB_ID, renumbered)).toEqual({
+      stands: new Map(),
+      areas: new Map([[derivedMeshId(NEW_ID), to]]),
+    });
+    expect(renumberingOf('00000000-0000-4000-8000-0000000000aa', renumbered)).toBeUndefined();
   });
 
   it('waits for the club to give one when a place here already has its id (never two)', async () => {
@@ -358,7 +383,8 @@ describe('mesh ids for places made offline (the shared rule, @huntclub/shared me
       ...BLIND,
       synced: false,
     });
-    await sendQueuedEdits(db, api, NOW);
+    // Never on the radio under the derived id (the other place has it): nothing to announce.
+    expect((await sendQueuedEdits(db, api, NOW)).renumbered).toEqual([]);
     await syncClub(db, api, CLUB_ID, NOW + 1);
     expect(await meshIdOf(db, BLIND.name)).toBe(3);
   });
@@ -409,7 +435,11 @@ describe('edits the club API refuses', () => {
     const { key } = await queueStand(db, CLUB_ID, { fields: BLIND }, NOW, newId);
     const api = fakeClubApi({ admin: true });
     api.createStand.mockRejectedValueOnce(error);
-    expect(await sendQueuedEdits(db, api, NOW + 5)).toEqual({ failed: 0, refused: 1 });
+    expect(await sendQueuedEdits(db, api, NOW + 5)).toEqual({
+      failed: 0,
+      refused: 1,
+      renumbered: [],
+    });
     expect(await isQueued(db, key)).toBe(false);
 
     const [refusal, ...more] = await loadRefusedEdits(db);
@@ -426,7 +456,11 @@ describe('edits the club API refuses', () => {
     expect(refusalNotice(refusal!)).toEqual({ title: STAND_TITLE, body: `${why} ${NOT_KEPT}` });
 
     // Not retried: the next sync sends nothing.
-    expect(await sendQueuedEdits(db, api, NOW + 6)).toEqual({ failed: 0, refused: 0 });
+    expect(await sendQueuedEdits(db, api, NOW + 6)).toEqual({
+      failed: 0,
+      refused: 0,
+      renumbered: [],
+    });
     expect(api.createStand).toHaveBeenCalledTimes(1);
   });
 
@@ -440,7 +474,7 @@ describe('edits the club API refuses', () => {
     const { key } = await queueStand(db, CLUB_ID, { fields: BLIND }, NOW, newId);
     const api = fakeClubApi({ admin: true });
     api.createStand.mockRejectedValueOnce(error);
-    expect(await sendQueuedEdits(db, api, NOW)).toEqual({ failed: 1, refused: 0 });
+    expect(await sendQueuedEdits(db, api, NOW)).toEqual({ failed: 1, refused: 0, renumbered: [] });
     expect(await isQueued(db, key)).toBe(true);
     expect(await loadRefusedEdits(db)).toEqual([]);
   });
@@ -450,7 +484,11 @@ describe('edits the club API refuses', () => {
     await queuePropertyLine(db, CLUB_ID, LINE, NOW);
     await queueAreaDelete(db, CLUB_ID, NORTH.id, NOW + 1);
     const member = fakeClubApi({ areas: [NORTH] });
-    expect(await sendQueuedEdits(db, member, NOW + 2)).toEqual({ failed: 0, refused: 2 });
+    expect(await sendQueuedEdits(db, member, NOW + 2)).toEqual({
+      failed: 0,
+      refused: 2,
+      renumbered: [],
+    });
     expect((await loadRefusedEdits(db)).map(refusalNotice)).toEqual([
       {
         title: 'Property line not saved',
@@ -471,7 +509,7 @@ describe('edits the club API refuses', () => {
       await queueStand(db, CLUB_ID, { standId: NEW_ID, fields: { ...BLIND, lat: 40.002 } }, NOW);
       throw new ClubApiRequestError('invalid', 400, 'Too far from the property line');
     });
-    expect(await sendQueuedEdits(db, api, NOW)).toEqual({ failed: 0, refused: 1 });
+    expect(await sendQueuedEdits(db, api, NOW)).toEqual({ failed: 0, refused: 1, renumbered: [] });
     expect(await loadRefusedEdits(db)).toEqual([]);
     await sendQueuedEdits(db, api, NOW + 1);
     expect(api.createStand).toHaveBeenLastCalledWith(

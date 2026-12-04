@@ -18,7 +18,7 @@ import type {
 
 import type { ClubArea, ClubStand } from '../checkin/placement';
 import type { SqlDatabase } from '../db/types';
-import { unsyncedPlaceIds } from './edits';
+import { renumberingOf, unsyncedPlaceIds, type Renumbered } from './edits';
 import type { RadioClub } from '../radio/RadioServices';
 import { SECURE_KEYS, type SecureStorage } from '../storage/secure';
 
@@ -316,11 +316,14 @@ export type ClubRadio = {
  * (clubsForAccount): the first one's stands and areas with mesh ids, the admin's grace
  * time, and the club channels from the saved Club QR link when it is that club's. A saved
  * link for a club hidden from the account is returned only as channels never to use.
+ * `renumbered`: the places the sync just gave another mesh id (edits.ts), for the radio to
+ * announce a check-in there again.
  */
 export async function loadClubRadio(
   db: SqlDatabase,
   secrets: Pick<SecureStorage, 'get'>,
   visible: readonly LocalClub[],
+  renumbered: readonly Renumbered[] = [],
 ): Promise<ClubRadio> {
   const link = await secrets.get(SECURE_KEYS.clubJoinLink);
   const parsed = link ? decodeJoinUrl(link) : undefined;
@@ -336,12 +339,14 @@ export async function loadClubRadio(
     loadClubStands(db, club.id),
     loadClubAreas(db, club.id),
   ]);
+  const renumbering = renumberingOf(club.id, renumbered);
   return {
     club: {
       clubId: club.id,
       graceMinutes: club.graceMinutes,
       stands,
       areas,
+      ...(renumbering ? { renumbered: renumbering } : {}),
       ...(saved?.clubId === club.id ? { channelSet: saved.channelSet } : {}),
     },
     hiddenClubChannels,

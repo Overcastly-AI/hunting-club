@@ -204,7 +204,7 @@ Use stock Meshtastic channels, positions and text messages. Put the hunting-spec
 **Rules**
 
 - Encode app messages as small protobufs with: message ID, sender node ID, timestamp, mode, stand or area ID or pin location, and payload. De-duplicate on (sender, message ID). **The exact wire format's single source of truth is the field table in `packages/mesh/src/codec/appPort.ts`;** this spec doesn't repeat it.
-- Stands and areas travel on the mesh as a small integer `mesh_id` (uint32, unique within the club), not their UUIDs, to fit the size budgets.
+- Stands and areas travel on the mesh as a small integer `mesh_id` (uint32, unique within the club), not their UUIDs, to fit the size budgets. Two ranges, one rule in `packages/shared/src/meshIds.ts`: **counted** (1 to 2^31−1), the club API's per-club counter for places made with signal; **derived** (2^31 to 2^32−1), FNV-1a of the place's UUID, proposed by a phone that made it offline and claimed first-come. A place whose derived id was claimed first gets a counted one, and a check-in there is sent again under it.
 - Show delivery state in the UI (for example, "Delivered to 5 of 6") using **app-level receipts** on our port: a firmware ack on a broadcast only proves one neighbour heard it. Receipts are de-duplicated and rate-limited to protect airtime. Ask for a Hand retries until at least one receipt arrives.
 - Mark positions as stale in the UI: solid ring under 2 min, dashed between 2 and 10 min, faded after that.
 - Keep the hop limit at the Meshtastic default (3) and avoid chatty updates. Airtime is shared by everyone in range.

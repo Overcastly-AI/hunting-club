@@ -1,8 +1,8 @@
 // RadioServices in a club: club check-in places, the board's stands, whole-club chat
 // and the club channels put on the radio (over the mesh FakeRadio, no Bluetooth).
-import { CLUB_PARTY_CHANNEL, MemoryPartyStore } from '@huntclub/core';
-import { party, savedParty } from '@huntclub/core/testing';
-import { generatePartyChannelSet } from '@huntclub/mesh';
+import { CLUB_PARTY_CHANNEL, MemoryPartyStore, type OpenCheckIn } from '@huntclub/core';
+import { onAir, party, savedParty } from '@huntclub/core/testing';
+import { AppMessageType, CheckInMode, generatePartyChannelSet } from '@huntclub/mesh';
 import { connectedMesh, seededRandom, tick } from '@huntclub/mesh/testing';
 
 import {
@@ -37,7 +37,7 @@ const club = (overrides: Partial<RadioClub> = {}): RadioClub => ({
 });
 
 async function services(clubInfo?: RadioClub) {
-  const { phones } = await party({ size: 2 });
+  const { phones, air } = await party({ size: 2 });
   const phone = phones[0]!;
   const s = new RadioServices(phone.client, {
     ...DEFAULT_SERVICES_OPTIONS,
@@ -45,7 +45,7 @@ async function services(clubInfo?: RadioClub) {
   });
   created.push(s);
   for (const p of phones) p.receipts.stop();
-  return { s, client: phone.client, radio: phone.radio };
+  return { s, client: phone.client, radio: phone.radio, air };
 }
 
 it('switches every screen to the club: audience, grace time, places, board, chat', async () => {
@@ -208,5 +208,46 @@ describe('after a user switch (the club channel follows the signed-in account)',
     expect(await clubChannelOf(s)).toBe('already');
     expect(provision).not.toHaveBeenCalled();
     expect(client.channels.get(0)?.settings?.psk).toEqual(before);
+  });
+});
+
+describe('the club reloads while we are checked in (new services on the same radio link)', () => {
+  const DERIVED = 0x8000_0abc;
+  const offline = club({
+    stands: [{ meshId: DERIVED, name: 'Field Blind', position: { lat: 40, lon: -90 } }],
+  });
+  /** The services after the sync: the stand now under `to`, our check-in taken over. */
+  async function reloaded(checkIn: OpenCheckIn['placement'], renumbered: RadioClub['renumbered']) {
+    const { s, client, air } = await services(offline);
+    s.checkIns.checkIn(checkIn);
+    const next = new RadioServices(client, {
+      ...DEFAULT_SERVICES_OPTIONS,
+      club: club({ ...(renumbered ? { renumbered } : {}) }),
+      resumeCheckIn: s.checkIns.current,
+    });
+    created.push(next);
+    await tick(1000);
+    return { next, sent: onAir(air, AppMessageType.CheckIn) };
+  }
+  const atBlind = { mode: CheckInMode.Stand, standId: DERIVED } as const;
+
+  it('announces our check-in again, once, under the id the club gave the stand', async () => {
+    const { next, sent } = await reloaded(atBlind, { stands: new Map([[DERIVED, 3]]) });
+    expect(sent.map((m) => m.standId)).toEqual([DERIVED, 3]);
+    expect(next.checkIns.current?.placement).toEqual({ mode: CheckInMode.Stand, standId: 3 });
+  });
+
+  it('keeps the check-in, sending nothing, when its id did not change', async () => {
+    const { next, sent } = await reloaded(atBlind, undefined);
+    expect(sent).toHaveLength(1);
+    expect(next.checkIns.current?.placement).toEqual(atBlind);
+    expect(next.checkIns.sharingLocation).toBe(true);
+  });
+
+  it('sends nothing when we are checked in at another place', async () => {
+    const elsewhere = { mode: CheckInMode.Stand, standId: 1 } as const;
+    const { next, sent } = await reloaded(elsewhere, { stands: new Map([[DERIVED, 3]]) });
+    expect(sent).toHaveLength(1);
+    expect(next.checkIns.current?.placement).toEqual(elsewhere);
   });
 });

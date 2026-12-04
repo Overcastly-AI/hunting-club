@@ -25,6 +25,7 @@ import { JoinClubScreen } from '../JoinClubScreen';
 import { nameCopy } from '../../profile/copy';
 import { clubCopy } from '../copy';
 import { queueStand } from '../edits';
+import { queueNameSync } from '../nameSync';
 import { loadOutbox } from '../outbox';
 import { loadRefusedEdits, NOT_KEPT, recordRefusal, REFUSAL_DISMISS } from '../refusals';
 import { loadClubs } from '../store';
@@ -258,4 +259,27 @@ describe('a queued map edit the club refused in a background sync', () => {
     expect(await screen.findByText('Oak Ridge')).toBeTruthy();
     expect(screen.queryByText('Property line not saved')).toBeNull();
   });
+});
+
+it('shows a renamed name the club refused in the same place, why in its words, until OK', async () => {
+  // The club lapsed after this hunter synced it: it refuses the new name.
+  const cloud = fakeClubApi();
+  cloud.updateMemberProfile.mockRejectedValue(new ClubApiRequestError('club_inactive', 403));
+  const { db, wrap } = await setup({
+    session: fakeSession(true),
+    api: cloud,
+    secrets: memorySecureStorage(),
+  });
+  const max = { displayName: 'Max', initials: 'MX' };
+  await joinClubFromLink(db, memorySecureStorage(), clubJoinUrl(), max, NOW);
+  await syncClub(db, fakeClubApi(), CLUB_ID, NOW);
+  await queueNameSync(db, { displayName: 'Jake Smith', initials: 'JS' }, NOW);
+
+  await render(wrap(<ClubSection now={() => NOW} />));
+  const title = 'Name “Jake Smith” not saved';
+  expect(await screen.findByText(title)).toBeTruthy();
+  expect(screen.getByText('Club features are paused until the club renews.')).toBeTruthy();
+  await fireEvent.press(screen.getByLabelText(REFUSAL_DISMISS.spoken(title)));
+  await waitFor(() => expect(screen.queryByText(title)).toBeNull());
+  expect(await loadRefusedEdits(db)).toEqual([]);
 });

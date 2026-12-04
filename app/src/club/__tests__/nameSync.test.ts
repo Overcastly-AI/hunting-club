@@ -14,6 +14,7 @@ import {
 import { createTestDatabase } from '../../test-utils/nodeSqlite';
 import { loadQueuedName, queueNameSync, sendQueuedName } from '../nameSync';
 import { loadOutbox } from '../outbox';
+import { loadRefusedEdits, refusalNotice } from '../refusals';
 import { joinClubFromLink, syncClub } from '../sync';
 
 const NOW = Date.parse('2026-11-27T12:00:00Z');
@@ -67,14 +68,81 @@ it('keeps only the latest of two edits', async () => {
   expect(api.updateMemberProfile).toHaveBeenCalledWith(CLUB_ID, USER_ID, JAKE);
 });
 
-it('ignores a 403 from a club that refuses the account, and calls no club another account synced', async () => {
-  const db = await memberPhone();
-  await queueNameSync(db, JAKE, NOW);
-  const refused = fakeClubApi();
-  refused.updateMemberProfile.mockRejectedValueOnce(new ClubApiRequestError('forbidden', 403));
-  expect(await sendQueuedName(db, refused, USER_ID)).toEqual({ failed: 0 });
-  expect(await loadQueuedName(db)).toBeNull();
+describe('a club that refuses the name', () => {
+  const TITLE = 'Name “Jake Smith” not saved';
 
+  it.each([
+    [
+      'a membership no longer active',
+      new ClubApiRequestError('forbidden', 403),
+      'Your club membership is not active.',
+    ],
+    [
+      'a member gone from the roster',
+      new ClubApiRequestError('not_found', 404),
+      'Your club membership is not active.',
+    ],
+    [
+      'a club that lapsed',
+      new ClubApiRequestError('club_inactive', 403),
+      'Club features are paused until the club renews.',
+    ],
+    ['a name it will not take', new ClubApiRequestError('invalid', 400, 'Too long'), 'Too long'],
+  ])('%s: notes what and why, and never sends it again', async (_kind, error, why) => {
+    const db = await memberPhone();
+    await queueNameSync(db, JAKE, NOW);
+    const api = fakeClubApi();
+    api.updateMemberProfile.mockRejectedValueOnce(error);
+    expect(await sendQueuedName(db, api, USER_ID, NOW + 5)).toEqual({ failed: 0 });
+    expect(await loadQueuedName(db)).toBeNull();
+
+    const [refusal, ...more] = await loadRefusedEdits(db);
+    expect(more).toEqual([]);
+    expect(refusal).toMatchObject({
+      key: `name:${CLUB_ID}`,
+      clubId: CLUB_ID,
+      kind: 'name',
+      name: JAKE.displayName,
+      code: error.code,
+      refusedAt: NOW + 5,
+    });
+    // The name stays on this phone, so the note says only what and why.
+    expect(refusalNotice(refusal!)).toEqual({ title: TITLE, body: why });
+
+    expect(await sendQueuedName(db, api, USER_ID, NOW + 6)).toEqual({ failed: 0 });
+    expect(api.updateMemberProfile).toHaveBeenCalledTimes(1);
+  });
+
+  it('keeps the name queued with no note on no signal or a server hiccup', async () => {
+    const db = await memberPhone();
+    await queueNameSync(db, JAKE, NOW);
+    const api = fakeClubApi();
+    api.updateMemberProfile.mockRejectedValueOnce(new ClubApiRequestError('internal', 500));
+    expect(await sendQueuedName(db, api, USER_ID, NOW)).toEqual({ failed: 1 });
+    expect(await loadQueuedName(db)).toMatchObject(JAKE);
+    expect(await loadRefusedEdits(db)).toEqual([]);
+  });
+
+  it('keeps one note per club, the latest name, until the club takes a later one', async () => {
+    const db = await memberPhone();
+    const refusing = fakeClubApi();
+    refusing.updateMemberProfile.mockRejectedValue(new ClubApiRequestError('club_inactive', 403));
+    await queueNameSync(db, { displayName: 'Jake', initials: 'J' }, NOW);
+    await sendQueuedName(db, refusing, USER_ID, NOW);
+    await queueNameSync(db, JAKE, NOW + 1);
+    await sendQueuedName(db, refusing, USER_ID, NOW + 1);
+    expect((await loadRefusedEdits(db)).map(refusalNotice)).toEqual([
+      { title: TITLE, body: 'Club features are paused until the club renews.' },
+    ]);
+
+    await queueNameSync(db, JAKE, NOW + 2);
+    await sendQueuedName(db, fakeClubApi(), USER_ID, NOW + 2);
+    expect(await loadRefusedEdits(db)).toEqual([]);
+  });
+});
+
+it('calls no club another account synced', async () => {
+  const db = await memberPhone();
   // Another account signed in on this phone: CLUB_ID is hidden from it, so it is never asked.
   await queueNameSync(db, JAKE, NOW + 1);
   const other = fakeClubApi();

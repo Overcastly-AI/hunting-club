@@ -1,4 +1,5 @@
-import { CheckInMode } from '@huntclub/mesh';
+import { onAir } from '@huntclub/core/testing';
+import { AppMessageType, CheckInMode } from '@huntclub/mesh';
 import { FakeAir, FakeRadio } from '@huntclub/mesh/testing';
 import { act, render, screen, waitFor } from '@testing-library/react-native';
 import { useContext, useEffect } from 'react';
@@ -20,6 +21,7 @@ import { RADIO_A, RADIO_B } from '../../test-utils/radioFixtures';
 import { renderWithRadio } from '../../test-utils/renderWithRadio';
 import { radioCopy } from '../copy';
 import { useRadio } from '../RadioProvider';
+import type { RadioClub } from '../RadioServices';
 import { RadioStatus } from '../ui/RadioStatus';
 
 const REMEMBERED = { peripheralId: 'AA:BB:CC:DD:EE:FF', name: 'Meshtastic 3c4d', pairedAt: 1 };
@@ -72,6 +74,46 @@ describe('RadioProvider', () => {
 
     expect(await screen.findByText(radioCopy.link.none)).toBeTruthy();
     expect(contexts).toEqual({ checkIn: null, safety: null, chat: null });
+  });
+
+  it('keeps our check-in when the club reloads, and announces it again if its stand was renumbered', async () => {
+    const a = new FakeRadio(RADIO_A);
+    const air = new FakeAir();
+    air.attach(a, new FakeRadio(RADIO_B));
+    const derived = 0x8000_0abc;
+    const club = (meshId: number, renumbered?: RadioClub['renumbered']): RadioClub => ({
+      clubId: '00000000-0000-4000-8000-00000000c1ab',
+      graceMinutes: 45,
+      stands: [{ meshId, name: 'Field Blind', position: { lat: 40, lon: -90 } }],
+      areas: [],
+      ...(renumbered ? { renumbered } : {}),
+    });
+    const contexts: Contexts = { checkIn: null, safety: null, chat: null };
+    const phone = await renderWithRadio(
+      <Probe onChange={(next) => Object.assign(contexts, next)} />,
+      { radio: a, remembered: REMEMBERED, seed: 1, club: club(derived) },
+    );
+    await waitFor(() => expect(contexts.chat?.client.myNodeNum).toBe(RADIO_A.nodeNum));
+    await act(async () => {
+      contexts.checkIn!.checkIns.checkIn({ mode: CheckInMode.Stand, standId: derived });
+    });
+    const sentStands = () => onAir(air, AppMessageType.CheckIn).map((m) => m.standId);
+    await waitFor(() => expect(sentStands()).toEqual([derived]));
+
+    // A sync with nothing renumbered: new services, the same check-in, nothing sent.
+    const first = contexts.checkIn;
+    await act(async () => phone.setClub(club(derived)));
+    await waitFor(() => expect(contexts.checkIn).not.toBe(first));
+    expect(contexts.checkIn!.checkIns.current?.placement).toEqual({
+      mode: CheckInMode.Stand,
+      standId: derived,
+    });
+
+    // The club gave the stand a counted id: announced again under it, once.
+    await act(async () => phone.setClub(club(3, { stands: new Map([[derived, 3]]) })));
+    await waitFor(() => expect(sentStands()).toEqual([derived, 3]));
+    expect(contexts.checkIn!.checkIns.current?.placement).toMatchObject({ standId: 3 });
+    phone.view.unmount();
   });
 
   it('refuses to be used outside the provider', () => {

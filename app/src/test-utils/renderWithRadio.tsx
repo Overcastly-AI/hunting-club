@@ -6,7 +6,7 @@ import type { ReactElement } from 'react';
 import type { PairedRadio } from '../db/pairedRadio';
 import type { MapDataStore } from '../map/dataSource';
 import { RadioProvider } from '../radio/RadioProvider';
-import type { RadioServicesOptions } from '../radio/RadioServices';
+import type { RadioClub, RadioServicesOptions } from '../radio/RadioServices';
 import { backgroundSpy, memoryStore, RADIO_A } from './radioFixtures';
 
 type Options = {
@@ -16,23 +16,30 @@ type Options = {
   seed?: number;
   services?: Partial<RadioServicesOptions>;
   mapStore?: MapDataStore;
+  /** The club layer's club (what a club sync gives the radio). */
+  club?: RadioClub;
 };
 
 export async function renderWithRadio(ui: ReactElement, opts: Options = {}) {
   const radio = opts.radio ?? new FakeRadio(RADIO_A);
   const store = memoryStore(opts.remembered ?? null);
   const background = backgroundSpy();
-  const view = await render(
+  const clientOptions = { random: seededRandom(opts.seed ?? 1), pacingMs: 0 };
+  const tree = (club: RadioClub | undefined) => (
     <RadioProvider
       store={store}
       background={background}
       createTransport={() => radio}
-      clientOptions={{ random: seededRandom(opts.seed ?? 1), pacingMs: 0 }}
+      clientOptions={clientOptions}
       {...(opts.services ? { services: opts.services } : {})}
       {...(opts.mapStore ? { mapStore: opts.mapStore } : {})}
+      {...(club ? { club } : {})}
     >
       {ui}
-    </RadioProvider>,
+    </RadioProvider>
   );
-  return { radio, store, background, view };
+  const view = await render(tree(opts.club));
+  /** The club reloaded (a sync): the provider gets the new club, as the app's does. */
+  const setClub = (club: RadioClub) => view.rerender(tree(club));
+  return { radio, store, background, view, setClub };
 }

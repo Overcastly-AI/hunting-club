@@ -9,9 +9,11 @@
  *
  * A new stand or area gets its mesh id on the phone at once, derived from its id by the shared
  * rule (@huntclub/shared meshIds.ts), so a check-in over the mesh can name it before it syncs;
- * its create proposes that id, and the club API keeps it unless another place claimed it first.
+ * its create proposes that id, and the club API keeps it unless another place claimed it first;
+ * then the sync reports the new id (Renumbered), so a check-in there is announced again under it.
  * An edit the club API refuses is discarded and noted for the hunter (refusals.ts).
  */
+import type { MeshIdRenumbering } from '@huntclub/core';
 import {
   derivedMeshId,
   type AreaCreate,
@@ -56,6 +58,25 @@ type AreaEdit = Pending &
     | { areaId: string; fields: AreaFields; delete?: never }
     | { areaId: string; delete: true; name?: string | null }
   );
+
+/**
+ * A stand or area this phone made offline that the club created under a different mesh id than
+ * its derived one (another place claimed that first): `from` is the id this phone used on the
+ * radio, `to` the club's.
+ */
+export type Renumbered = { clubId: string; kind: 'stand' | 'area'; from: number; to: number };
+
+/** The club's renumbered places as the check-in needs them (old id to new, by kind), if any. */
+export function renumberingOf(
+  clubId: string,
+  renumbered: readonly Renumbered[],
+): MeshIdRenumbering | undefined {
+  const mine = renumbered.filter((r) => r.clubId === clubId);
+  if (mine.length === 0) return undefined;
+  const of = (kind: Renumbered['kind']) =>
+    new Map(mine.filter((r) => r.kind === kind).map((r) => [r.from, r.to] as const));
+  return { stands: of('stand'), areas: of('area') };
+}
 
 const lineKey = (clubId: string) => `line:${clubId}`;
 const standKey = (clubId: string, standId: string) => `stand:${clubId}:${standId}`;
@@ -209,15 +230,17 @@ export const isQueued = async (db: SqlDatabase, key: string) =>
  * of the same thing replaced it meanwhile; a stand the cloud has just created keeps that newer
  * edit as an update under its new id. An edit the club API refuses is discarded, never sent
  * again (it would be refused again; the next download shows the club as it is), and noted for
- * the hunter (refusals.ts). No signal or a server hiccup keeps it waiting.
+ * the hunter (refusals.ts). No signal or a server hiccup keeps it waiting. Also returns the new
+ * places the club gave another mesh id than the one used here (Renumbered).
  */
 export async function sendQueuedEdits(
   db: SqlDatabase,
   api: ClubApiClient,
   now: number = Date.now(),
-): Promise<{ failed: number; refused: number }> {
+): Promise<{ failed: number; refused: number; renumbered: Renumbered[] }> {
   let failed = 0;
   let refused = 0;
+  const renumbered: Renumbered[] = [];
   for (const entry of await loadOutbox(db, EDIT_KINDS)) {
     const clubId = entry.clubId;
     if (!clubId) continue;
@@ -226,9 +249,11 @@ export async function sendQueuedEdits(
         await api.updateClub(clubId, { boundary: (entry.payload as LineEdit).boundary });
         await removeFromOutbox(db, entry);
       } else if (entry.kind === 'stand') {
-        await sendStand(db, api, clubId, entry as OutboxEntry<StandEdit>);
+        const ids = await sendStand(db, api, clubId, entry as OutboxEntry<StandEdit>);
+        if (ids) renumbered.push({ clubId, kind: 'stand', ...ids });
       } else {
-        await sendArea(db, api, clubId, entry as OutboxEntry<AreaEdit>);
+        const ids = await sendArea(db, api, clubId, entry as OutboxEntry<AreaEdit>);
+        if (ids) renumbered.push({ clubId, kind: 'area', ...ids });
       }
     } catch (error) {
       if (!isRefusal(error)) {
@@ -244,7 +269,7 @@ export async function sendQueuedEdits(
       });
     }
   }
-  return { failed, refused };
+  return { failed, refused, renumbered };
 }
 
 /** What a refused edit's note says it was: its kind, a delete or not, and its name. */
@@ -263,28 +288,38 @@ function refusedEdit(
  * Sends one stand or area edit: an update, a create, or (an area) a delete; a delete of one the
  * cloud never had is not sent at all. A place the cloud has just created keeps any newer edit
  * made meanwhile (a move, a rename, a delete) as an edit of the new place, under its new id.
+ * Returns the place's mesh ids when the club created it under another one than this phone used
+ * (`from`, its derived id, set here only when no other place here had it: localMeshId).
  */
 async function sendPlace<E extends Pending & { delete?: true }>(
   db: SqlDatabase,
   entry: OutboxEntry<E>,
+  place: { table: 'stands' | 'areas'; id: string },
   send: {
-    create: () => Promise<{ id: string }>;
+    create: () => Promise<{ id: string; meshId: number }>;
     update: () => Promise<unknown>;
     remove: () => Promise<unknown>;
     /** The newer edit, now of the place the cloud created as `id`, and its key. */
     created: (newer: E, id: string) => { key: string; payload: E };
   },
-): Promise<void> {
+): Promise<Pick<Renumbered, 'from' | 'to'> | null> {
   const { create } = entry.payload;
   if (entry.payload.delete || !create) {
     if (!create) await (entry.payload.delete ? send.remove() : send.update());
     await removeFromOutbox(db, entry);
-    return;
+    return null;
   }
+  const used = await db.getFirstAsync<{ mesh_id: number | null }>(
+    `SELECT mesh_id FROM ${place.table} WHERE id = ?`,
+    place.id,
+  );
   const saved = await send.create();
-  if (await removeFromOutbox(db, entry)) return;
+  const from = used?.mesh_id ?? null;
+  const ids = from !== null && from !== saved.meshId ? { from, to: saved.meshId } : null;
+  if (await removeFromOutbox(db, entry)) return ids;
   const newer = await loadOutboxEntry<E>(db, entry.key);
   if (newer) await rekeyOutboxEntry<E>(db, entry.key, send.created(newer.payload, saved.id));
+  return ids;
 }
 
 const sendStand = (
@@ -294,15 +329,20 @@ const sendStand = (
   entry: OutboxEntry<StandEdit>,
 ) => {
   const { standId, fields } = entry.payload;
-  return sendPlace(db, entry, {
-    create: () => api.createStand(clubId, { ...fields, meshId: derivedMeshId(standId) }),
-    update: () => api.updateStand(clubId, standId, fields),
-    remove: () => api.deleteStand(clubId, standId),
-    created: (newer, id) => ({
-      key: standKey(clubId, id),
-      payload: { ...newer, standId: id, create: false },
-    }),
-  });
+  return sendPlace(
+    db,
+    entry,
+    { table: 'stands', id: standId },
+    {
+      create: () => api.createStand(clubId, { ...fields, meshId: derivedMeshId(standId) }),
+      update: () => api.updateStand(clubId, standId, fields),
+      remove: () => api.deleteStand(clubId, standId),
+      created: (newer, id) => ({
+        key: standKey(clubId, id),
+        payload: { ...newer, standId: id, create: false },
+      }),
+    },
+  );
 };
 
 const sendArea = (
@@ -316,15 +356,20 @@ const sendArea = (
     if (edit.delete) throw new Error('an area delete has no fields');
     return edit.fields;
   };
-  return sendPlace(db, entry, {
-    create: () => api.createArea(clubId, { ...fields(), meshId: derivedMeshId(edit.areaId) }),
-    update: () => api.updateArea(clubId, edit.areaId, fields()),
-    remove: () => api.deleteArea(clubId, edit.areaId),
-    created: (newer, id) => ({
-      key: areaKey(clubId, id),
-      payload: { ...newer, areaId: id, create: false },
-    }),
-  });
+  return sendPlace(
+    db,
+    entry,
+    { table: 'areas', id: edit.areaId },
+    {
+      create: () => api.createArea(clubId, { ...fields(), meshId: derivedMeshId(edit.areaId) }),
+      update: () => api.updateArea(clubId, edit.areaId, fields()),
+      remove: () => api.deleteArea(clubId, edit.areaId),
+      created: (newer, id) => ({
+        key: areaKey(clubId, id),
+        payload: { ...newer, areaId: id, create: false },
+      }),
+    },
+  );
 };
 
 /**
