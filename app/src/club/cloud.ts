@@ -17,7 +17,7 @@ import { appMapPackFiles } from './mapPackFiles';
 import { secureTokenStore } from './secureTokenStore';
 
 /** The app talks to dev until a production environment exists. */
-const ENVIRONMENT_NAME = 'dev' as const satisfies keyof typeof CLOUD_ENVIRONMENTS &
+export const ENVIRONMENT_NAME = 'dev' as const satisfies keyof typeof CLOUD_ENVIRONMENTS &
   keyof typeof WEB_DOMAINS;
 const ENVIRONMENT: CloudEnvironment = CLOUD_ENVIRONMENTS[ENVIRONMENT_NAME];
 

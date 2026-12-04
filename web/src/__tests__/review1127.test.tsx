@@ -14,9 +14,8 @@ import { adminApi } from '../api/admin';
 import { App } from '../App';
 import { Loading, type LoadingLayout } from '../components/Loading';
 import { SKELETON_DELAY_MS } from '../components/Loading';
-import { SAMPLE_PACK } from '../map/samplePack';
 import { CUSTOM_RANGE } from '../pages/Harvests';
-import { SAMPLE_PROPERTY } from '@huntclub/shared/sample';
+import { SAMPLE_PACK, SAMPLE_PROPERTY } from '@huntclub/shared/sample';
 import { openAt, renderSignedIn } from '../testing/app';
 import {
   fakeClubClient,

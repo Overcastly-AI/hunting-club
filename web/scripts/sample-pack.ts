@@ -5,11 +5,11 @@
 // cached for a year).
 //
 //   cd web && NODE_USE_ENV_PROXY=1 node ../scripts/run-ts.mjs scripts/sample-pack.ts
-import { SAMPLE_PACK_OWNER } from '@huntclub/shared/sample';
+import { SAMPLE_PACK_OWNER, samplePack } from '@huntclub/shared/sample';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { dirname } from 'node:path';
 import { buildMapPack, politeTileFetcher } from '../../packages/api/src/mapPackBuilder';
-import { samplePack, samplePackBuild } from '../src/map/samplePack';
+import { samplePackBuild } from '../src/map/samplePack';
 import { samplePackFile } from './samplePackFile';
 
 /**

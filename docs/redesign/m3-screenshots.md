@@ -47,6 +47,15 @@ Build notes:
   AVD's 2532 x 1170 px display is 851 x 393 dp, an iPhone 15 on its side (852 x 393) within a dp;
   screenshot mode lets the screens follow the phone's rotation (the app is otherwise upright).
   Files are named by width: `phone-map-852-dark.png`.
+- The club's map pack (`phone-map-pack-390-*.png`, Layers on its Saved on this phone page): the
+  driver copies the committed sample archive (`web/sample-pack`, `SAMPLE_PACK_ARCHIVE`) into the
+  debug build's club map pack folder with `run-as`, and screenshot mode saves it through the real
+  `syncClubMapPacks` as the sample club's aerial pack, so every club map shot draws it. The shot
+  fails the run if its Club map row is not on screen.
+- The clubhouse board (`tablet-board-1280-*.png`): a second job (a `device` matrix) runs a tablet
+  AVD whose own display is 1920 x 1200 px at density 240 (1280 x 800 dp, landscape as it stands),
+  artifact `app-screenshots-tablet-1280`. The board reads a stand-in board radio with the map's
+  three hunters checked in; the shot fails the run if the open stand is not listed.
 
 ## Why
 

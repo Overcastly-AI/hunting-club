@@ -1,8 +1,9 @@
 // The one sample property, shared by the web admin (drawn behind the sign-in form, captioned as a
 // sample, and the tests' and demo's in-memory club) and the app's dev-only screenshot mode. Made
 // up, in central Illinois: about a square mile, L-shaped, with two areas and three stands.
-import type { Area, Club, Stand } from './club';
+import type { Area, Club, MapPack, Stand } from './club';
 import type { StandType } from './enums';
+import { BASEMAPS, mapPackKey, polygonBounds, type BasemapId, type Bounds } from './maps';
 
 /** A closed GeoJSON Polygon from [lon, lat] points (the first point repeated last). */
 const polygon = (...points: [number, number][]) => ({
@@ -133,3 +134,53 @@ export const SAMPLE_PACK_OWNER = 'sample';
  * (web/sample-pack/packs/sample/<id>.pmtiles): infra deploys the folder as it is.
  */
 export const SAMPLE_PACK_FOLDER = 'sample-pack';
+
+/** The basemap the sample pack is cut from. */
+export const SAMPLE_PACK_BASEMAP: BasemapId = 'aerial';
+/** One map zoom: the deepest USGS level, a square mile in about two dozen tiles. */
+const SAMPLE_PACK_ZOOM = 15;
+const SAMPLE_PACK_BUILT_AT = '2026-12-03T12:00:00.000Z';
+/**
+ * Aerial beyond the property on every side, as a share of its width and height: the web's
+ * sign-in map pane fits the property and must be imagery edge to edge, from a tall 1024 window
+ * (the pane about 450 wide) to a wide 1920 one (redesign spec 6.3; web/scripts/shoot.ts checks it).
+ */
+const SAMPLE_PACK_SURROUND = 1;
+
+/** `bounds` grown by `share` of its own width and height on every side. */
+const grown = ([west, south, east, north]: Bounds, share: number): Bounds => {
+  const dx = (east - west) * share;
+  const dy = (north - south) * share;
+  return [west - dx, south - dy, east + dx, north + dy];
+};
+
+/**
+ * The sample pack as the club API would list it for `owner` (a club id, or SAMPLE_PACK_OWNER):
+ * the web's sign-in backdrop and demo club, and the club map pack the app's screenshot mode
+ * saves on the phone.
+ */
+export function samplePack(owner: string): Extract<MapPack, { status: 'ready' }> {
+  return {
+    id: SAMPLE_PACK_ID,
+    clubId: owner,
+    bounds: grown(polygonBounds(SAMPLE_PROPERTY.boundary), SAMPLE_PACK_SURROUND),
+    minZoom: SAMPLE_PACK_ZOOM,
+    maxZoom: SAMPLE_PACK_ZOOM,
+    source: BASEMAPS[SAMPLE_PACK_BASEMAP].source,
+    s3Key: mapPackKey(owner, SAMPLE_PACK_ID),
+    status: 'ready',
+    sizeBytes: 0,
+    builtAt: SAMPLE_PACK_BUILT_AT,
+    createdAt: SAMPLE_PACK_BUILT_AT,
+    updatedAt: SAMPLE_PACK_BUILT_AT,
+  };
+}
+
+/** The public sample pack: packs/sample/<id>.pmtiles. */
+export const SAMPLE_PACK = samplePack(SAMPLE_PACK_OWNER);
+
+/**
+ * The committed archive's path in the web workspace (sample-pack/packs/sample/<id>.pmtiles), for
+ * the scripts that read it: the web's (from web/) and the app's screenshot driver.
+ */
+export const SAMPLE_PACK_ARCHIVE = `${SAMPLE_PACK_FOLDER}/${SAMPLE_PACK.s3Key}`;

@@ -1,16 +1,21 @@
 // Takes the app's screenshots on a running Android emulator (.github/workflows/app-screenshots.yml).
 // Expects the debug build installed and Metro serving the app with EXPO_PUBLIC_SCREENSHOT_MODE=1
-// on port 8081. For each pass (src/screenshot/shots.ts SCREENSHOT_PASSES: upright in the dark and
-// daylight themes, then on its side) it turns the phone, sets its density and appearance,
+// on port 8081, on the device's AVD (phone or tablet, scripts/avd-frame.ts). It first puts the
+// committed sample map pack where the app keeps club map packs (the screenshot mode saves it as
+// the sample club's pack). For each of the device's passes (src/screenshot/shots.ts
+// SCREENSHOT_PASSES: the phone upright in the dark and daylight themes, then on its side; the
+// tablet's clubhouse board in both themes) it turns the device, sets its density and appearance,
 // restarts the app with the Expo dev client's menu and Tools button off, opens each shot by deep
 // link and saves `adb exec-out screencap -p` (streamed to the file: a PNG is over Node's 1 MB
 // sync buffer, scripts/adb.ts). Each shot's caption goes to captions.txt beside the PNGs; a map
 // shot's caption has its chrome coverage, measured on the screen's real layout
 // (src/screenshot/coverage.ts). It takes every shot, then fails if any shot showed the dev
-// client, a measured map shot had no coverage or a budgeted one was over the budget.
+// client, a measured map shot had no coverage, a budgeted one was over the budget or a shot
+// lacked the words it must show (its `onScreen`).
 //
-//   cd app && node ../scripts/run-ts.mjs scripts/android-screenshots.ts <out-dir>
+//   cd app && node ../scripts/run-ts.mjs scripts/android-screenshots.ts <out-dir> [phone|tablet]
 import { APP_ID, URL_SCHEME } from '@huntclub/shared/app';
+import { SAMPLE_PACK_ARCHIVE, SAMPLE_PACK_ID } from '@huntclub/shared/sample';
 import { pngSize } from '@huntclub/design/pngSize';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
@@ -23,21 +28,30 @@ import {
   dumpRects,
   MAP_TEST_ID,
   shotCaption,
+  textOnScreen,
 } from '../src/screenshot/coverage';
+import { CLUB_MAP_PACK_FOLDER, clubMapPackFileName } from '../src/club/mapPacks';
 import { SCREENSHOT_HERE } from '../src/screenshot/sample';
 import {
   CAPTIONS_FILE,
-  SCREENSHOT_FRAME,
-  SCREENSHOT_PASSES,
+  DEVICE_FRAMES,
+  devicePasses,
+  SCREENSHOT_DEVICES,
   SCREENSHOT_THEMES,
   shotFile,
   shotUrl,
+  type ScreenshotDevice,
   type ScreenshotFrame,
 } from '../src/screenshot/shots';
 import { adb, screencap } from './adb';
 import { devClientLaunchUrl } from './devClient';
 
 const OUT = resolve(process.argv[2] ?? 'screenshots');
+const DEVICE = (process.argv[3] ?? 'phone') as ScreenshotDevice;
+if (!SCREENSHOT_DEVICES.includes(DEVICE)) {
+  console.error(`device must be one of ${SCREENSHOT_DEVICES.join(', ')}, not ${DEVICE}`);
+  process.exit(2);
+}
 const METRO_PORT = 8081;
 /** First start: the dev build fetches the whole bundle from Metro. */
 const FIRST_LOAD_MS = Number(process.env.FIRST_LOAD_MS ?? 120_000);
@@ -91,14 +105,33 @@ function checkFrame(file: string, frame: ScreenshotFrame) {
 }
 
 /**
- * Turns the phone for the frame (auto-rotate off, then its rotation) and sets its density: the
- * AVD's own upright, `wm density` on its side (SCREENSHOT_LANDSCAPE_FRAME).
+ * Turns the device for the frame (auto-rotate off, then its rotation) and sets its density: the
+ * AVD's own (DEVICE_FRAMES) as it stands, `wm density` on its side (SCREENSHOT_LANDSCAPE_FRAME).
  */
 function setFrame(frame: ScreenshotFrame) {
   shell('settings', 'put', 'system', 'accelerometer_rotation', '0');
   shell('settings', 'put', 'system', 'user_rotation', String(frame.rotation));
-  if (frame.density === SCREENSHOT_FRAME.density) shell('wm', 'density', 'reset');
+  if (frame.density === DEVICE_FRAMES[frame.device].density) shell('wm', 'density', 'reset');
   else shell('wm', 'density', String(frame.density));
+}
+
+/** Where the archive is copied through on the device (adb can write here; the app can't). */
+const PACK_STAGING = '/data/local/tmp/hc-sample-pack.pmtiles';
+
+/**
+ * Puts the committed sample map pack (web/sample-pack, @huntclub/shared/sample) in the app's
+ * club map pack folder, as a club sync's download leaves it: <files>/club-map-packs/<id>.pmtiles.
+ * The debug build is debuggable, so `run-as` writes into the app's own files; the archive is
+ * piped in by the shell user, which can read the staged copy.
+ */
+function placeSamplePack() {
+  adb('push', resolve('..', 'web', SAMPLE_PACK_ARCHIVE), PACK_STAGING);
+  const target = `files/${CLUB_MAP_PACK_FOLDER}/${clubMapPackFileName(SAMPLE_PACK_ID)}`;
+  // One command line for the device's shell (adb joins its arguments), so the pipe runs there.
+  shell(
+    `cat ${PACK_STAGING} | run-as ${APP_ID} sh -c 'mkdir -p files/${CLUB_MAP_PACK_FOLDER} && cat > ${target}'`,
+  );
+  shell('rm', '-f', PACK_STAGING);
 }
 
 /**
@@ -123,20 +156,21 @@ async function launch(waitMs: number) {
 async function main() {
   mkdirSync(OUT, { recursive: true });
   adb('reverse', `tcp:${METRO_PORT}`, `tcp:${METRO_PORT}`);
-  // The 390 dp frame is the AVD's own display (scripts/avd-frame.ts; a `wm size` override on the
-  // stock AVD came out 1170x1920), so clear any override; checkFrame checks each shot. And the
-  // phone in the sample property, in its own time zone.
+  // Each device's frame is its AVD's own display (scripts/avd-frame.ts; a `wm size` override on
+  // the stock AVD came out 1170x1920), so clear any override; checkFrame checks each shot. And the
+  // device in the sample property, in its own time zone.
   shell('wm', 'size', 'reset');
   shell('service', 'call', 'alarm', '3', 's16', 'America/Chicago');
   adb('emu', 'geo', 'fix', String(SCREENSHOT_HERE.lon), String(SCREENSHOT_HERE.lat));
   // Answered up front, so no permission prompt covers a shot.
   for (const permission of ['ACCESS_FINE_LOCATION', 'ACCESS_COARSE_LOCATION', 'POST_NOTIFICATIONS'])
     shell('pm', 'grant', APP_ID, `android.permission.${permission}`);
+  placeSamplePack();
 
   const captions: string[] = [];
   const problems: string[] = [];
   let first = true;
-  for (const { theme, frame, shots } of SCREENSHOT_PASSES) {
+  for (const { theme, frame, shots } of devicePasses(DEVICE)) {
     setFrame(frame);
     shell('cmd', 'uimode', 'night', SCREENSHOT_THEMES[theme]);
     await launch(first ? FIRST_LOAD_MS : LOAD_MS);
@@ -164,6 +198,10 @@ async function main() {
       }
       const problem = coverageProblem(coverage, report);
       if (problem) problems.push(`${name}: ${problem}`);
+      const onScreen = 'onScreen' in shot ? shot.onScreen : undefined;
+      if (onScreen && dump === null) console.warn(`  "${onScreen}" not checked: no layout dump`);
+      if (onScreen && dump !== null && !textOnScreen(dump, onScreen))
+        problems.push(`${name}: "${onScreen}" is not on screen`);
       const caption = shotCaption(shot.caption, coverage, report);
       captions.push(`${name}: ${caption}, ${theme}`);
       console.log(`${file}\n  ${caption}`);

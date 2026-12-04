@@ -13,6 +13,15 @@ import {
 
 import type { SqlDatabase } from '../db/types';
 
+/** The folder, in the app's documents, that holds downloaded club map pack archives. */
+export const CLUB_MAP_PACK_FOLDER = 'club-map-packs';
+
+/** A downloaded archive's file name in that folder. */
+export const clubMapPackFileName = (packId: string) => `${packId}.pmtiles`;
+
+/** What the club's map pack is called where the phone lists what it has saved (Layers). */
+export const CLUB_MAP_TITLE = 'Club map';
+
 /** A club map pack saved on this phone. */
 export type LocalClubMapPack = {
   clubId: string;

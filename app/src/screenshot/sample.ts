@@ -1,7 +1,9 @@
 // The screenshot mode's sample club, built from the one sample property (@huntclub/shared/sample,
 // the web's sign-in backdrop): its stands and areas, three other hunters' radios at fixed places,
 // and a short club chat. Made up; nothing here comes from a radio or the network.
-import { DAY_MS, MINUTE_MS, polygonBounds } from '@huntclub/shared';
+import type { MemberCheckIn } from '@huntclub/core';
+import { CHECK_IN_MODE_BY_KEY } from '@huntclub/mesh';
+import { DAY_MS, MINUTE_MS, polygonBounds, SECOND_MS } from '@huntclub/shared';
 import {
   SAMPLE_CLUB_ID,
   SAMPLE_PROPERTY,
@@ -14,6 +16,7 @@ import type { ClubArea, ClubStand } from '../checkin/placement';
 import type { ClubEntitlement } from '../club/entitlement';
 import type { ClubGround, ClubSnapshot } from '../club/store';
 import type { MyProfile } from '../db/appState';
+import type { MapNames, MapNode } from '../map/meshMapData';
 import type { HunterOnMap, HunterPlace, MapData } from '../map/types';
 
 /**
@@ -48,6 +51,8 @@ type Hunter = {
   position: { lat: number; lon: number };
   place: HunterPlace;
   heardMinutesAgo: number;
+  /** How long ago they checked in (the clubhouse board's "Since"). */
+  outForMinutes: number;
 };
 
 /** The three other hunters out today, each heard by this phone's radio. */
@@ -59,6 +64,7 @@ const HUNTERS: readonly Hunter[] = [
     position: { lat: creekStand.lat, lon: creekStand.lon },
     place: { kind: 'stand', name: creekStand.name },
     heardMinutesAgo: 2,
+    outForMinutes: 560,
   },
   {
     node: 0x0a11ce03,
@@ -67,6 +73,7 @@ const HUNTERS: readonly Hunter[] = [
     position: { lat: 40.0126, lon: -89.9938 },
     place: { kind: 'moving', areaName: northArea.name },
     heardMinutesAgo: 1,
+    outForMinutes: 110,
   },
   {
     node: 0x0a11ce04,
@@ -75,6 +82,7 @@ const HUNTERS: readonly Hunter[] = [
     position: { lat: 40.0027, lon: -89.9915 },
     place: { kind: 'area', name: creekArea.name },
     heardMinutesAgo: 6,
+    outForMinutes: 85,
   },
 ];
 
@@ -86,6 +94,9 @@ export const SCREENSHOT_ENTITLEMENT: ClubEntitlement = {
   clubName: SAMPLE_PROPERTY.name,
   featuresUntil: FEATURES_UNTIL,
 };
+
+/** The sample club's overdue grace time (the club record's), for Check In and the board. */
+export const SCREENSHOT_GRACE_MINUTES = sampleClubRecords().club.overdueGraceMinutes;
 
 /** This phone's hunter's account (made up). */
 const MY_USER_ID = '3c8e1f2a-4b5d-4e6f-8a9b-0c1d2e3f4a0a';
@@ -211,4 +222,89 @@ export function screenshotChat(now: number): ChatItem[] {
       ...(from ? {} : { delivered: { to: HUNTERS.length, of: HUNTERS.length } }),
     } satisfies ChatItem;
   });
+}
+
+/** The clubhouse board's own radio, at the middle of the property (SCREENSHOT_HERE). */
+export const SCREENSHOT_BOARD_NODE = 0x0a11ce00;
+
+const meshIdOf = (places: readonly { meshId: number; name: string }[], name: string) =>
+  places.find((p) => p.name === name)!.meshId;
+
+/** A hunter's open check-in as the board's radio heard it, from their place on the map. */
+function checkInOf(hunter: Hunter, i: number, now: number): MemberCheckIn {
+  const { place } = hunter;
+  const areaName =
+    place.kind === 'area' ? place.name : place.kind === 'moving' ? place.areaName : undefined;
+  return {
+    node: hunter.node,
+    mode: CHECK_IN_MODE_BY_KEY[place.kind],
+    ...(place.kind === 'stand' ? { standId: meshIdOf(SCREENSHOT_CLUB.stands, place.name) } : {}),
+    ...(areaName ? { areaId: meshIdOf(SCREENSHOT_CLUB.areas, areaName) } : {}),
+    checkInId: 0x4000 + i,
+    since: now - hunter.outForMinutes * MINUTE_MS,
+  };
+}
+
+/** A radio's node record, heard `heardAt` (ms) at `position`. */
+function nodeRecord(
+  num: number,
+  user: { longName: string; shortName: string },
+  position: { lat: number; lon: number },
+  heardAt: number,
+): MapNode {
+  const seconds = Math.floor(heardAt / SECOND_MS);
+  return {
+    num,
+    lastHeard: seconds,
+    user,
+    position: {
+      latitudeI: Math.round(position.lat * 1e7),
+      longitudeI: Math.round(position.lon * 1e7),
+      time: seconds,
+    },
+  };
+}
+
+/**
+ * What the clubhouse board's own radio knows (the board shot): itself, the three other hunters'
+ * radios where the map puts them and their open check-ins, the club's open stands and the names
+ * of its stands and areas.
+ */
+export function screenshotBoard(now: number) {
+  const nodes = new Map<number, MapNode>([
+    [
+      SCREENSHOT_BOARD_NODE,
+      nodeRecord(
+        SCREENSHOT_BOARD_NODE,
+        { longName: 'Clubhouse board', shortName: 'CB' },
+        SCREENSHOT_HERE,
+        now,
+      ),
+    ],
+    ...HUNTERS.map(
+      (h) =>
+        [
+          h.node,
+          nodeRecord(
+            h.node,
+            { longName: h.displayName, shortName: h.initials },
+            h.position,
+            now - h.heardMinutesAgo * MINUTE_MS,
+          ),
+        ] as const,
+    ),
+  ]);
+  const standNames = new Map(SCREENSHOT_CLUB.stands.map((s) => [s.meshId, s.name]));
+  const areaNames = new Map(SCREENSHOT_CLUB.areas.map((a) => [a.meshId, a.name]));
+  const names: MapNames = {
+    stand: (meshId) => standNames.get(meshId),
+    area: (meshId) => areaNames.get(meshId),
+  };
+  return {
+    myNodeNum: SCREENSHOT_BOARD_NODE,
+    nodes,
+    checkIns: HUNTERS.map((h, i) => checkInOf(h, i, now)),
+    stands: SCREENSHOT_CLUB.stands,
+    names,
+  };
 }

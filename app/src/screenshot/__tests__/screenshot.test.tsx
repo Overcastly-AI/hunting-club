@@ -2,13 +2,15 @@
 // built with EXPO_PUBLIC_SCREENSHOT_MODE=1, kept out of every other file, and its stand-in radio
 // fills Check In and Chat with the sample club.
 import { formatCoverage, IPHONE_15_SCREEN, isShortWindow } from '@huntclub/design';
-import { hasClubFeatures, polygonBounds, STAND_STATUS_LABELS } from '@huntclub/shared';
+import { BASEMAPS, hasClubFeatures, polygonBounds, STAND_STATUS_LABELS } from '@huntclub/shared';
 import { URL_SCHEME } from '@huntclub/shared/app';
-import { SAMPLE_CLUB_ID, SAMPLE_PROPERTY } from '@huntclub/shared/sample';
+import { SAMPLE_CLUB_ID, SAMPLE_PACK_ID, SAMPLE_PROPERTY } from '@huntclub/shared/sample';
 import { render, screen } from '@testing-library/react-native';
 import { readFileSync } from 'node:fs';
 import { join, relative } from 'node:path';
 
+import { BoardRadioContext } from '../../board/BoardRadio';
+import { BoardScreen } from '../../board/BoardScreen';
 import { ChatRadioContext } from '../../chat/ChatRadio';
 import { ChatScreen, NO_RADIO } from '../../chat/ChatScreen';
 import { chatStore } from '../../chat/chatStore';
@@ -20,7 +22,11 @@ import { answerPermissionAlerts } from '../../test-utils/alerts';
 import { placePhone } from '../../test-utils/fakeMapLibre';
 import { SRC, sourceFiles } from '../../test-utils/sourceFiles';
 import { screenshotMode } from '../index';
-import { entitlementOf } from '../../club/entitlement';
+import { ClubEntitlementContext, entitlementOf } from '../../club/entitlement';
+import { loadClubMapPacks } from '../../club/mapPacks';
+import { baseOf, DEFAULT_BASEMAP } from '../../map/basemaps';
+import { LayersSheet } from '../../map/components/LayersSheet';
+import { buildMapData } from '../../map/meshMapData';
 import { loadClubPlan, loadClubs, saveClubSnapshot } from '../../club/store';
 import { migrate } from '../../db/migrate';
 import { migrations } from '../../db/migrations';
@@ -34,20 +40,33 @@ import {
   dumpRects,
   MAP_TEST_ID,
   shotCaption,
+  textOnScreen,
 } from '../coverage';
-import { fixClock, standInChat, standInCheckIn, standInHarvest, standInSafety } from '../mode';
+import {
+  fixClock,
+  saveSamplePack,
+  standInBoard,
+  standInChat,
+  standInCheckIn,
+  standInHarvest,
+  standInSafety,
+} from '../mode';
 import { shareChoices } from '../../harvest/form';
 import {
   SCREENSHOT_CHECK_IN_STAND,
   SCREENSHOT_CLUB,
+  SCREENSHOT_ENTITLEMENT,
   SCREENSHOT_HERE,
   SCREENSHOT_NOW,
+  screenshotBoard,
   screenshotChat,
   screenshotClubSnapshot,
   screenshotMapData,
 } from '../sample';
 import {
   densityFor,
+  devicePasses,
+  DEVICE_FRAMES,
   EDITOR_SHOTS,
   editorShotOpening,
   MAP_SHOTS,
@@ -55,8 +74,10 @@ import {
   SCREENSHOT_FRAME,
   SCREENSHOT_LANDSCAPE_FRAME,
   SCREENSHOT_PASSES,
+  SCREENSHOT_TABLET_FRAME,
   shotFile,
   shotUrl,
+  TABLET_SHOTS,
 } from '../shots';
 
 jest.mock(
@@ -130,6 +151,49 @@ describe('the sample club', () => {
     );
   });
 
+  it("gives the board's radio the map's three hunters, checked in where the map puts them", () => {
+    const board = screenshotBoard(SCREENSHOT_NOW);
+    const fromRadio = buildMapData(
+      {
+        myNodeNum: board.myNodeNum,
+        radioConnected: true,
+        nodes: [...board.nodes.values()],
+        checkIns: board.checkIns,
+      },
+      board.names,
+      SCREENSHOT_NOW,
+    );
+    const placeOf = ({ hunters }: { hunters: readonly { id: string; place: unknown }[] }) =>
+      Object.fromEntries(hunters.map((h) => [h.id, h.place]));
+    expect(placeOf(fromRadio)).toEqual(placeOf(screenshotMapData(SCREENSHOT_NOW)));
+    expect(fromRadio.mesh.radioCount).toBe(3);
+  });
+
+  it("saves the sample pack as the club's map pack for the map's basemap, only when the archive is there", async () => {
+    const db = createTestDatabase();
+    await migrate(db, migrations);
+    const missing = { exists: false, size: 0, uri: 'file:///nowhere.pmtiles' };
+    const warn = jest.spyOn(console, 'warn').mockImplementation(() => undefined);
+    await saveSamplePack(db, missing);
+    expect(warn).toHaveBeenCalledWith('Screenshot mode: no sample map pack saved');
+    warn.mockRestore();
+    expect(await loadClubMapPacks(db)).toEqual([]);
+    const archive = { exists: true, size: 1_989_147, uri: 'file:///files/pack.pmtiles' };
+    // Saved at every start: the same pack, once.
+    await saveSamplePack(db, archive);
+    await saveSamplePack(db, archive);
+    const packs = await loadClubMapPacks(db);
+    expect(packs).toEqual([
+      expect.objectContaining({
+        clubId: SAMPLE_CLUB_ID,
+        packId: SAMPLE_PACK_ID,
+        source: BASEMAPS[baseOf(DEFAULT_BASEMAP)].source,
+        sizeBytes: archive.size,
+        localUri: archive.uri,
+      }),
+    ]);
+  });
+
   it('offers only open stands at check-in (Field Blind is closed)', () => {
     const active = SAMPLE_PROPERTY.stands.filter((s) => s.active).map((s) => s.name);
     expect(SCREENSHOT_CLUB.stands.map((s) => s.name)).toEqual(active);
@@ -169,6 +233,51 @@ describe('the stand-in radio', () => {
     expect(screen.queryByText(/Connect your radio/)).toBeNull();
   });
 
+  it("fills the clubhouse board from the board's radio: everyone out and the open stand", async () => {
+    const restore = fixClock();
+    try {
+      await render(
+        <ClubEntitlementContext.Provider value={SCREENSHOT_ENTITLEMENT}>
+          <BoardRadioContext.Provider value={standInBoard(SCREENSHOT_NOW)}>
+            <BoardScreen />
+          </BoardRadioContext.Provider>
+        </ClubEntitlementContext.Provider>,
+      );
+      expect(await screen.findByText(SAMPLE_PROPERTY.name)).toBeTruthy();
+      for (const name of ['Dale B.', 'Ruth K.', 'Sam L.'])
+        expect(screen.getByText(name)).toBeTruthy();
+      expect(screen.getByText(SCREENSHOT_CHECK_IN_STAND.name)).toBeTruthy();
+      expect(screen.queryByText(/Board radio not/)).toBeNull();
+    } finally {
+      restore();
+    }
+  });
+
+  it("opens Layers on Saved on this phone with the club's map pack, for the map-pack shot", async () => {
+    const db = createTestDatabase();
+    await migrate(db, migrations);
+    await saveSamplePack(db, { exists: true, size: 1_989_147, uri: 'file:///pack.pmtiles' });
+    const [clubPack] = await loadClubMapPacks(db);
+    await render(
+      <LayersSheet
+        visible
+        openSaved={mapShotState('map-pack')?.panel === 'savedMaps'}
+        basemap={DEFAULT_BASEMAP}
+        layers={{ stands: true, areas: true, hunters: true, scent: true }}
+        onLayerChange={jest.fn()}
+        packs={[]}
+        {...(clubPack ? { clubPack } : {})}
+        progress={{}}
+        onSelect={jest.fn()}
+        onDownload={jest.fn()}
+        onDelete={jest.fn()}
+        onClose={jest.fn()}
+      />,
+    );
+    expect(await screen.findByText(MAP_SHOTS['map-pack'].onScreen)).toBeTruthy();
+    expect(screen.getByText(/^Club map: downloaded .*, 1\.9 MB$/)).toBeTruthy();
+  });
+
   it('shows the Whole club thread with no "connect a radio" banner', async () => {
     for (const item of screenshotChat(SCREENSHOT_NOW)) chatStore.add(item);
     await render(
@@ -192,8 +301,12 @@ describe('the shots', () => {
       shots.map((shot) => shotFile(shot, theme, frame)),
     );
     expect(new Set(files).size).toBe(files.length);
-    expect(files).toHaveLength(16 * 2 + 2);
+    expect(files).toHaveLength(17 * 2 + 2 + 2);
     expect(files).toContain('phone-layers-390-daylight.png');
+    expect(files).toContain('phone-map-pack-390-dark.png');
+    expect(files).toContain('phone-map-pack-390-daylight.png');
+    expect(files).toContain('tablet-board-1280-dark.png');
+    expect(files).toContain('tablet-board-1280-daylight.png');
     expect(files).toContain('phone-checked-in-390-dark.png');
     expect(files).toContain('phone-editor-stand-390-daylight.png');
     expect(files).toContain('phone-map-852-dark.png');
@@ -207,6 +320,7 @@ describe('the shots', () => {
       `${URL_SCHEME}:///?shot=sheet-full`,
       `${URL_SCHEME}:///?shot=ask-for-hand`,
       `${URL_SCHEME}:///?shot=layers`,
+      `${URL_SCHEME}:///?shot=map-pack`,
       `${URL_SCHEME}:///?shot=log-harvest`,
       `${URL_SCHEME}:///chat`,
       `${URL_SCHEME}:///check-in`,
@@ -217,6 +331,22 @@ describe('the shots', () => {
       `${editor}editor-stand`,
       `${editor}editor-area`,
     ]);
+  });
+
+  it("takes the clubhouse board on a 1280x800 dp landscape tablet, its AVD's own display, in both themes", () => {
+    const { widthPx, heightPx, density, widthDp, rotation } = SCREENSHOT_TABLET_FRAME;
+    expect([dpOf(widthPx, density), dpOf(heightPx, density), widthDp]).toEqual([1280, 800, 1280]);
+    expect(rotation).toBe(0);
+    expect(DEVICE_FRAMES.tablet).toBe(SCREENSHOT_TABLET_FRAME);
+    expect(DEVICE_FRAMES.phone).toBe(SCREENSHOT_FRAME);
+    const tablet = devicePasses('tablet');
+    expect(tablet.map((p) => p.theme)).toEqual(['dark', 'daylight']);
+    expect(tablet.flatMap((p) => p.shots.map(shotUrl))).toEqual([
+      `${URL_SCHEME}:///board`,
+      `${URL_SCHEME}:///board`,
+    ]);
+    expect(devicePasses('phone')).toHaveLength(3);
+    expect(TABLET_SHOTS[0].onScreen).toBe(SCREENSHOT_CHECK_IN_STAND.name);
   });
 
   it('turns the phone on its side as an iPhone 15 on its side, within a dp: a short window', () => {
@@ -254,6 +384,7 @@ describe('the shots', () => {
       'sheet-full': 'report',
       'ask-for-hand': 'panel',
       layers: 'panel',
+      'map-pack': 'panel',
       'log-harvest': 'panel',
       chat: 'none',
       'check-in': 'none',
@@ -294,6 +425,7 @@ describe('the shots', () => {
     expect(mapShotState('ask-for-hand')).toEqual({ checkedIn: true, panel: 'askForHand' });
     expect(mapShotState('log-harvest')).toEqual({ checkedIn: true, panel: 'harvest' });
     expect(mapShotState('sheet-half')).toEqual({ detent: 'half' });
+    expect(mapShotState('map-pack')).toEqual({ panel: 'savedMaps' });
     expect(mapShotState('map')?.checkedIn).toBeUndefined();
     expect(mapShotState('chat')).toBeUndefined();
   });
@@ -367,6 +499,16 @@ describe('a shot caption with its chrome coverage', () => {
     expect(coverageProblem('report', null)).toMatch(/not measured/);
     expect(coverageProblem('panel', null)).toBeNull();
     expect(coverageProblem(undefined, null)).toBeNull();
+  });
+
+  it("finds a shot's words in the dump only as a whole text", () => {
+    const xml = dump(
+      `<node text="Club map" resource-id="" bounds="[0,0][10,10]" />`,
+      `<node text="Club map: downloaded Nov 14, 1.9 MB" resource-id="" bounds="[0,0][10,10]" />`,
+    );
+    expect(textOnScreen(xml, 'Club map')).toBe(true);
+    expect(textOnScreen(xml, 'Club')).toBe(false);
+    expect(textOnScreen(dump(), 'Club map')).toBe(false);
   });
 
   it('says why a panel or a missing layout is not measured, and leaves non-map shots as they are', () => {

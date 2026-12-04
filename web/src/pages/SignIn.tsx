@@ -24,7 +24,7 @@ import { useId, useState, type ClipboardEvent, type FormEvent, type ReactNode } 
 import { usePageHeadingFocus } from '../components/Page';
 import { ClubMap } from '../map/ClubMap';
 import { useBasemap } from '../map/basemap';
-import { SAMPLE_PACK } from '../map/samplePack';
+import { SAMPLE_PACK } from '@huntclub/shared/sample';
 import { SAMPLE_PLAN } from '../map/sampleProperty';
 import { Brand } from '../shell/PublicShell';
 

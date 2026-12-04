@@ -1,4 +1,4 @@
-import { SCREENSHOT_FRAME } from '../../src/screenshot/shots';
+import { SCREENSHOT_FRAME, SCREENSHOT_TABLET_FRAME } from '../../src/screenshot/shots';
 import { avdFrameKeys, setIniKeys } from '../avdConfig';
 
 describe('setIniKeys', () => {
@@ -23,6 +23,14 @@ describe('avdFrameKeys', () => {
       'hw.lcd.height': '2532',
       'hw.lcd.density': '480',
       'skin.name': '1170x2532',
+    });
+  });
+
+  it("makes the board tablet's frame its AVD's display, landscape as it stands", () => {
+    expect(avdFrameKeys(SCREENSHOT_TABLET_FRAME)).toMatchObject({
+      'hw.lcd.width': '1920',
+      'hw.lcd.height': '1200',
+      'hw.lcd.density': '240',
     });
   });
 });
