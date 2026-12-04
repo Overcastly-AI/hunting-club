@@ -1,11 +1,11 @@
 import { Directory, File, Paths } from 'expo-file-system';
 
-import type { MapPackFiles } from './mapPacks';
+import { CLUB_MAP_PACK_FOLDER, clubMapPackFileName, type MapPackFiles } from './mapPacks';
 
-/** Folder (in the app's documents) that holds downloaded club map packs. */
-const FOLDER = 'club-map-packs';
+const folder = () => new Directory(Paths.document, CLUB_MAP_PACK_FOLDER);
 
-const folder = () => new Directory(Paths.document, FOLDER);
+/** Where pack `packId`'s archive is kept once downloaded. */
+export const clubMapPackFile = (packId: string) => new File(folder(), clubMapPackFileName(packId));
 
 /**
  * Club map pack archives on the phone (iOS and Android alike). A download goes
@@ -15,8 +15,8 @@ const folder = () => new Directory(Paths.document, FOLDER);
 export const appMapPackFiles: MapPackFiles = {
   async download(url, packId) {
     folder().create({ idempotent: true, intermediates: true });
-    const part = new File(folder(), `${packId}.pmtiles.part`);
-    const done = new File(folder(), `${packId}.pmtiles`);
+    const done = clubMapPackFile(packId);
+    const part = new File(folder(), `${done.name}.part`);
     await File.downloadFileAsync(url, part, { idempotent: true });
     if (done.exists) done.delete();
     await part.move(done);

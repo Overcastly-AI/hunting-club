@@ -81,9 +81,10 @@ const FIT_PAD = spacing.xl;
 /** The footer line sits this far above the sheet's peek. */
 const FOOTER_ABOVE_PEEK = spacing.xs;
 
-type Panel = 'layers' | 'download' | 'checkOut' | 'askForHand' | 'harvest' | null;
+/** `savedMaps` is Layers open on its Saved on this phone page. */
+type Panel = 'layers' | 'savedMaps' | 'download' | 'checkOut' | 'askForHand' | 'harvest' | null;
 /** The panels the dev-only screenshot mode can open. */
-export type RequestedPanel = Extract<Panel, 'layers' | 'askForHand' | 'harvest'>;
+export type RequestedPanel = Extract<Panel, 'layers' | 'savedMaps' | 'askForHand' | 'harvest'>;
 
 export type MapScreenProps = {
   /** Hunters, open stands and mesh status; defaults to the app store the radio will feed. */
@@ -93,7 +94,7 @@ export type MapScreenProps = {
    * above the sheet (as Fit property does), or on the continental US with no property.
    */
   initialView?: { center: [number, number]; zoom: number };
-  /** Opens a panel (Layers, Ask for a Hand, Log a harvest) or closes any, when it changes (the dev-only screenshot mode). */
+  /** Opens a panel (Layers, its saved maps, Ask for a Hand, Log a harvest) or closes any, when it changes (the dev-only screenshot mode). */
   panel?: RequestedPanel | null;
   /** Moves the sheet to a detent when it changes (the dev-only screenshot mode). */
   detent?: SheetDetent;
@@ -512,7 +513,8 @@ export function MapScreen({
         onClose={() => setPickingStands(null)}
       />
       <LayersSheet
-        visible={panel === 'layers'}
+        visible={panel === 'layers' || panel === 'savedMaps'}
+        openSaved={panel === 'savedMaps'}
         basemap={basemap}
         layers={layers}
         onLayerChange={(layer, on) => setLayers((shown) => ({ ...shown, [layer]: on }))}

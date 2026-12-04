@@ -16,7 +16,7 @@ import {
 import { useState, type ReactNode } from 'react';
 import { Alert, Pressable, Text, View } from 'react-native';
 
-import type { LocalClubMapPack } from '../../club/mapPacks';
+import { CLUB_MAP_TITLE, type LocalClubMapPack } from '../../club/mapPacks';
 import { STAND_ICON_COMPONENTS } from '../../components/icons';
 import { makeUiStyles, spacing, uiText, useUiTheme } from '../../theme';
 import {
@@ -41,6 +41,8 @@ import { ControlIcon } from '../../ui/icon';
 
 type Props = {
   visible: boolean;
+  /** Opens (or turns) to the Saved on this phone page when it changes (the dev-only screenshot mode). */
+  openSaved?: boolean;
   basemap: BasemapView;
   /** Which layers are drawn over the basemap. */
   layers: MapLayerVisibility;
@@ -83,7 +85,7 @@ export const PACK_STATUS_TONE: Record<MapPackStatus, BadgeVariant> = {
 /** "Club map: downloaded Nov 26, 48 MB". */
 export function clubPackText(pack: LocalClubMapPack): string {
   const date = formatShortDate(new Date(pack.downloadedAt));
-  return `Club map: downloaded ${date}, ${formatBytes(pack.sizeBytes)}`;
+  return `${CLUB_MAP_TITLE}: downloaded ${date}, ${formatBytes(pack.sizeBytes)}`;
 }
 
 /** What is saved on this phone: the heading, then the club's map and each downloaded area. */
@@ -111,6 +113,7 @@ export const BACK_TO_LAYERS = 'Back to map layers';
  */
 export function LayersSheet({
   visible,
+  openSaved = false,
   basemap,
   layers,
   onLayerChange,
@@ -126,7 +129,13 @@ export function LayersSheet({
 }: Props) {
   const styles = useStyles();
   const ui = useUiTheme();
-  const [saved, setSaved] = useState(false);
+  const [saved, setSaved] = useState(openSaved);
+  // A new request applies during render (no effect round trip), as MapScreen's panel does.
+  const [lastOpenSaved, setLastOpenSaved] = useState(openSaved);
+  if (openSaved !== lastOpenSaved) {
+    setLastOpenSaved(openSaved);
+    setSaved(openSaved);
+  }
   const close = () => {
     setSaved(false);
     onClose();
@@ -160,7 +169,7 @@ export function LayersSheet({
         ) : (
           <View style={styles.rows}>
             {clubPack ? (
-              <SavedRow icon={Check} title="Club map" detail={clubPackText(clubPack)} />
+              <SavedRow icon={Check} title={CLUB_MAP_TITLE} detail={clubPackText(clubPack)} />
             ) : null}
             {packs.map((pack) => (
               <SavedRow

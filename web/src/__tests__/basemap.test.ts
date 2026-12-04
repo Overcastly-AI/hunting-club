@@ -1,10 +1,9 @@
 import { polygonBounds, rangeTileCount, tileRangeAt, type MapPack } from '@huntclub/shared';
 import { parseHeader } from '@huntclub/pmtiles/reader';
 import { basemapPack, basemapZoom, BASEMAP_MAX_TILES, loadBasemap } from '../map/basemap';
-import { SAMPLE_PROPERTY } from '@huntclub/shared/sample';
+import { SAMPLE_PACK, SAMPLE_PROPERTY } from '@huntclub/shared/sample';
 import { readFileSync } from 'node:fs';
 import { samplePackFile } from '../../scripts/samplePackFile';
-import { SAMPLE_PACK } from '../map/samplePack';
 import { sampleData } from '../testing/fakeClubApi';
 import { memoryRead, nodeGunzip, packArchive, packFetch } from '../testing/packArchive';
 

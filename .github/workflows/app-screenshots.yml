@@ -1,21 +1,26 @@
 name: App screenshots
 
-# Screenshots of the phone app on an Android emulator (docs/redesign/m3-screenshots.md): the Map
-# at rest, checked in, the sheet at peek, half and full, Ask for a Hand, Layers and Log a harvest
-# open, Chat and Check In, then the club map editor (at rest, the property line, a new stand, an
-# area), at 390 dp (390x844) in the dark and daylight themes, and the Map at rest and half open
-# on its side (852x393 dp, within a dp) in the dark, uploaded as an artifact with captions.txt
-# (each shot's caption; a map shot's includes its chrome coverage, measured on the real layout).
+# Screenshots of the app on Android emulators (docs/redesign/m3-screenshots.md), one job per
+# device. The phone: the Map at rest, checked in, the sheet at peek, half and full, Ask for a
+# Hand, Layers, its Saved on this phone page with the club's map pack, and Log a harvest open,
+# Chat and Check In, then the club map editor (at rest, the property line, a new stand, an area),
+# at 390 dp (390x844) in the dark and daylight themes, and the Map at rest and half open on its
+# side (852x393 dp, within a dp) in the dark. The tablet: the clubhouse board on a 1280x800 dp
+# landscape tablet in both themes. Each job uploads an artifact with captions.txt (each shot's
+# caption; a map shot's includes its chrome coverage, measured on the real layout).
 # The list is app/src/screenshot/shots.ts. The driver opens the dev build with the Expo dev menu
 # and its Tools button off, and fails the run (after every shot is taken and uploaded) if the dev
-# client shows in a shot, a map shot has no coverage, or one held to the budget is over it.
+# client shows in a shot, a map shot has no coverage, one held to the budget is over it, or a
+# shot lacks the words it must show (the map pack's Club map row, the board's open stand).
 # Runs on each push to main that changes the app, packages/design, packages/shared or this file,
 # so fresh screenshots are there without a manual start; it can still be run by hand (Actions >
 # App screenshots > Run workflow). No pull_request trigger. The repo is public, so standard-runner
-# minutes are free: about 23 minutes on a cold cache, 12 once the Gradle and AVD caches are warm.
+# minutes are free: about 23 minutes on a cold cache, 12 once the Gradle and AVD caches are warm
+# (the two device jobs run side by side).
 # A newer push to the same ref cancels a run still in progress (concurrency below).
-# The app runs in its dev-only screenshot mode (app/src/screenshot): sample club, stand-in radio,
-# fixed clock, no account. Production builds have no screenshot mode.
+# The app runs in its dev-only screenshot mode (app/src/screenshot): sample club and its map pack
+# (the committed web/sample-pack archive), stand-in radio, fixed clock, no account. Production
+# builds have no screenshot mode.
 
 on:
   push:
@@ -37,16 +42,27 @@ concurrency:
 env:
   API_LEVEL: 34
   METRO_LOG: ${{ github.workspace }}/metro.log
-  # Run before each emulator launch: the AVD's display becomes the 1170x2532 px, density 480
-  # frame (app/scripts/avd-frame.ts reads it from app/src/screenshot/shots.ts). The runner's
-  # default AVD is named test.
-  AVD_FRAME: cd "$GITHUB_WORKSPACE/app" && node ../scripts/run-ts.mjs scripts/avd-frame.ts "$HOME/.android/avd/test.avd/config.ini"
 
 jobs:
   app-screenshots:
-    name: Android screenshots (390 dp, dark and daylight)
+    name: Android screenshots (${{ matrix.label }})
     runs-on: ubuntu-latest
     timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - device: phone
+            label: phone 390 dp, dark and daylight
+            artifact: app-screenshots-390
+          - device: tablet
+            label: clubhouse board tablet 1280 dp, dark and daylight
+            artifact: app-screenshots-tablet-1280
+    env:
+      # Run before each emulator launch: the AVD's display becomes the device's frame (the phone's
+      # 1170x2532 px at density 480, the tablet's 1920x1200 px at density 240; app/scripts/avd-frame.ts
+      # reads it from app/src/screenshot/shots.ts). The runner's default AVD is named test.
+      AVD_FRAME: cd "$GITHUB_WORKSPACE/app" && node ../scripts/run-ts.mjs scripts/avd-frame.ts "$HOME/.android/avd/test.avd/config.ini" ${{ matrix.device }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
@@ -88,9 +104,9 @@ jobs:
           path: |
             ~/.android/avd/*
             ~/.android/adb*
-          # The frame script is in the key: an AVD (and snapshot) made before it, or with another
-          # display, is not reused.
-          key: avd-${{ env.API_LEVEL }}-google_apis-x86_64-${{ hashFiles('app/scripts/avd-frame.ts', 'app/scripts/avdConfig.ts') }}
+          # The device and the frame script are in the key: an AVD (and snapshot) made before it, or
+          # with another display, is not reused.
+          key: avd-${{ env.API_LEVEL }}-google_apis-x86_64-${{ matrix.device }}-${{ hashFiles('app/scripts/avd-frame.ts', 'app/scripts/avdConfig.ts') }}
 
       - name: Make the emulator snapshot
         if: steps.avd-cache.outputs.cache-hit != 'true'
@@ -119,7 +135,7 @@ jobs:
           working-directory: app
           script: |
             adb install -r android/app/build/outputs/apk/debug/app-debug.apk
-            node ../scripts/run-ts.mjs scripts/android-screenshots.ts ../screenshots
+            node ../scripts/run-ts.mjs scripts/android-screenshots.ts ../screenshots ${{ matrix.device }}
 
       - name: Metro log
         if: failure()
@@ -129,7 +145,7 @@ jobs:
       - uses: actions/upload-artifact@330a01c490aca151604b8cf639adc76d48f6c5d4 # v5.0.0
         if: ${{ !cancelled() }}
         with:
-          name: app-screenshots-390
+          name: ${{ matrix.artifact }}
           path: |
             screenshots/*.png
             screenshots/captions.txt

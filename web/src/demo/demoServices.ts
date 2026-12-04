@@ -5,7 +5,7 @@ import { ClubSession, DAY_MS, memoryTokenStore, type Member } from '@huntclub/sh
 import { adminApi } from '../api/admin';
 import type { ClubApi } from '../api/types';
 import type { WebClubServices } from '../cloud';
-import { samplePack } from '../map/samplePack';
+import { samplePack } from '@huntclub/shared/sample';
 import {
   fakeClubClient,
   fakeCognitoAuth,

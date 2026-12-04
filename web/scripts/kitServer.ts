@@ -8,7 +8,7 @@ import { createReadStream, existsSync, readFileSync, statSync } from 'node:fs';
 import { createServer, type Server } from 'node:http';
 import { extname, join, resolve } from 'node:path';
 import { contentSecurityPolicy, PERMISSIONS_POLICY } from '../../infra/src/security-headers';
-import { SAMPLE_PACK, samplePack } from '../src/map/samplePack';
+import { SAMPLE_PACK, samplePack } from '@huntclub/shared/sample';
 import { sampleData } from '../src/testing/fakeClubApi';
 import { samplePackFile } from './samplePackFile';
 

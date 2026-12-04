@@ -54,6 +54,10 @@ export function dumpRects(xml: string): Map<string, Rect> {
   return rects;
 }
 
+/** Whether a node in a `uiautomator dump` has exactly this text. */
+export const textOnScreen = (xml: string, text: string) =>
+  dumpNodes(xml).some((node) => node.text === text);
+
 /**
  * What only the Expo dev client draws (expo-dev-menu): its menu's sheet (the build's runtime
  * version, Go home) and its floating Tools button. None of these words is the app's.

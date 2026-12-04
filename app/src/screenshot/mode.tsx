@@ -4,19 +4,26 @@
 // and three other hunters' radios (sample.ts). No Bluetooth, no account, no club service.
 import type { OpenCheckIn } from '@huntclub/core';
 import { CheckInMode } from '@huntclub/mesh';
-import { MINUTE_MS } from '@huntclub/shared';
+import { type ClubApiClient, MINUTE_MS } from '@huntclub/shared';
+import { SAMPLE_CLUB_ID, SAMPLE_PACK_ID, samplePack } from '@huntclub/shared/sample';
+import type { File } from 'expo-file-system';
 import type { SQLiteDatabase } from 'expo-sqlite';
 import { useState, type ReactNode } from 'react';
 import { LogBox } from 'react-native';
 
+import { BoardRadioContext, type BoardRadio } from '../board/BoardRadio';
 import { ChatRadioContext, type ChatRadio } from '../chat/ChatRadio';
 import { chatStore } from '../chat/chatStore';
 import { CheckInRadioContext, type CheckInRadio } from '../checkin/CheckInRadio';
 import { ClubGroundContext } from '../club/ClubProvider';
+import { ENVIRONMENT_NAME } from '../club/cloud';
 import { ClubEntitlementContext } from '../club/entitlement';
+import { clubMapPackFile } from '../club/mapPackFiles';
+import { syncClubMapPacks, type MapPackFiles } from '../club/mapPacks';
 import { saveClubSnapshot } from '../club/store';
 import { loadOnboardedAt, markOnboarded, saveProfile } from '../db/appState';
 import { initDatabase } from '../db';
+import type { SqlDatabase } from '../db/types';
 import { HarvestRadioContext, type HarvestRadio } from '../harvest/HarvestRadio';
 import { mapDataStore } from '../map/dataSource';
 import type { MapScreenProps } from '../map/MapScreen';
@@ -27,10 +34,12 @@ import {
   SCREENSHOT_CHECK_IN_STAND,
   SCREENSHOT_CLUB,
   SCREENSHOT_ENTITLEMENT,
+  SCREENSHOT_GRACE_MINUTES,
   SCREENSHOT_GROUND,
   SCREENSHOT_ME,
   SCREENSHOT_NODES,
   SCREENSHOT_NOW,
+  screenshotBoard,
   screenshotChat,
   screenshotClubSnapshot,
   screenshotMapData,
@@ -64,7 +73,7 @@ export function standInCheckIn(): CheckInRadio & { setCheckedIn: (on: boolean) =
   };
   return {
     audience: 'club',
-    graceMinutes: 30,
+    graceMinutes: SCREENSHOT_GRACE_MINUTES,
     club: SCREENSHOT_CLUB,
     checkIns: checkIns as unknown as CheckInRadio['checkIns'],
     /** Checked in at the open stand since 40 minutes ago, or not checked in. */
@@ -137,14 +146,61 @@ export function standInHarvest(chat: ChatRadio): HarvestRadio {
 }
 
 /**
+ * The clubhouse board's own radio (the board shot): the three other hunters heard and checked in
+ * where the map puts them, the club's stands and their names. Nothing changes while it is shown.
+ */
+export function standInBoard(now: number): BoardRadio {
+  const { myNodeNum, nodes, checkIns, stands, names } = screenshotBoard(now);
+  return {
+    client: { on: never, myNodeNum, nodes, state: 'ready' },
+    board: { on: never, all: checkIns },
+    graceMinutes: SCREENSHOT_GRACE_MINUTES,
+    stands,
+    names,
+  };
+}
+
+/**
+ * The sample club's map pack, saved on the phone by the real club sync (syncClubMapPacks) as a
+ * member's phone saves its club's: the committed aerial archive of the sample property
+ * (@huntclub/shared/sample samplePack). The screenshot driver puts the archive in the app's club
+ * map pack folder before launch (scripts/android-screenshots.ts), so the download is that file
+ * and nothing is fetched. With no archive there, nothing is listed or saved (the map-pack shot
+ * then fails the run: its Club map row is not on screen).
+ */
+export async function saveSamplePack(
+  db: SqlDatabase,
+  archive: Pick<File, 'exists' | 'size' | 'uri'> = clubMapPackFile(SAMPLE_PACK_ID),
+): Promise<void> {
+  const pack = samplePack(SAMPLE_CLUB_ID);
+  const api = {
+    listMapPacks: async () => (archive.exists ? [{ ...pack, sizeBytes: archive.size }] : []),
+  } as unknown as ClubApiClient;
+  const files: MapPackFiles = {
+    download: async () => archive.uri,
+    remove: async () => undefined,
+  };
+  const { failed } = await syncClubMapPacks(
+    db,
+    api,
+    files,
+    ENVIRONMENT_NAME,
+    SAMPLE_CLUB_ID,
+    Date.now(),
+  );
+  if (!archive.exists || failed.length) console.warn('Screenshot mode: no sample map pack saved');
+}
+
+/**
  * The app's database, set up as after onboarding and a club sync: this phone's hunter, onboarded,
- * and the sample club with this hunter as its admin (the club map editor's shots).
+ * the sample club with this hunter as its admin (the club map editor's shots) and its map pack.
  */
 async function screenshotDatabase(db: SQLiteDatabase): Promise<void> {
   await initDatabase(db);
   await saveProfile(db, SCREENSHOT_ME);
   if ((await loadOnboardedAt(db)) === null) await markOnboarded(db, Date.now());
   await saveClubSnapshot(db, screenshotClubSnapshot(), Date.now());
+  await saveSamplePack(db);
 }
 
 const noPairedRadio = {
@@ -159,8 +215,8 @@ const noTransport = (): never => {
 
 /**
  * In place of AppRadioProvider: the real RadioProvider with no radio paired (so the Party tab
- * still works), and the sample club's Check In, chat, harvest sharing, entitlement and ground
- * over it.
+ * still works), and the sample club's Check In, chat, harvest sharing, clubhouse board,
+ * entitlement and ground over it.
  */
 const checkIn = standInCheckIn();
 
@@ -168,6 +224,7 @@ function RadioStandIn({ children }: { children: ReactNode }) {
   const [chat] = useState(() => standInChat(Date.now()));
   const [safety] = useState(() => standInSafety(chat));
   const [harvest] = useState(() => standInHarvest(chat));
+  const [board] = useState(() => standInBoard(Date.now()));
   return (
     <RadioProvider store={noPairedRadio} createTransport={noTransport} background={noBackground}>
       <ClubEntitlementContext.Provider value={SCREENSHOT_ENTITLEMENT}>
@@ -176,7 +233,7 @@ function RadioStandIn({ children }: { children: ReactNode }) {
             <ChatRadioContext.Provider value={chat}>
               <SafetyRadioContext.Provider value={safety}>
                 <HarvestRadioContext.Provider value={harvest}>
-                  {children}
+                  <BoardRadioContext.Provider value={board}>{children}</BoardRadioContext.Provider>
                 </HarvestRadioContext.Provider>
               </SafetyRadioContext.Provider>
             </ChatRadioContext.Provider>
