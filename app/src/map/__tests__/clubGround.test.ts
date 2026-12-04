@@ -3,9 +3,10 @@ import { BASEMAPS, polygonBounds } from '@huntclub/shared';
 import { SAMPLE_PROPERTY } from '@huntclub/shared/sample';
 
 import { boardFramePoints } from '../../board/boardFrame';
+import { openStandOnMap } from '../../checkin/placement';
 import { SCREENSHOT_CLUB } from '../../screenshot/sample';
 import { baseOf, DEFAULT_BASEMAP } from '../basemaps';
-import { boundsCorners, clubPackFor, openStandOnMap, propertyBounds } from '../clubGround';
+import { boundsCorners, clubPackFor, propertyBounds } from '../clubGround';
 import { boundsAround } from '../geo';
 import type { Bounds } from '../tiles';
 

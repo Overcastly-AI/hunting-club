@@ -3,6 +3,7 @@ import { CheckInMode, type LatLon } from '@huntclub/mesh';
 import type { Polygon, StandType } from '@huntclub/shared';
 
 import { distanceMeters } from '../map/geo';
+import type { OpenStandOnMap } from '../map/types';
 
 /** What the hunter has picked so far on the Check In screen. */
 export type CheckInDraft = {
@@ -78,3 +79,14 @@ export function openClubStands(
     .filter((stand) => !stand.occupiedBy && !taken.has(stand.meshId))
     .sort((a, b) => a.name.localeCompare(b.name));
 }
+
+/**
+ * A club stand nobody is in, as the map draws it (OpenStandMarker; a pin when its type is unknown).
+ * Here, not with the map's React Native code, so the screenshot driver's sample data can use it.
+ */
+export const openStandOnMap = (stand: ClubStand): OpenStandOnMap => ({
+  id: `stand-${stand.meshId}`,
+  name: stand.name,
+  ...(stand.type ? { type: stand.type } : {}),
+  position: stand.position,
+});
