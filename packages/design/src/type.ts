@@ -8,8 +8,9 @@
  */
 
 /**
- * Archivo variable font (axes `wght` and `wdth`). The single font file lives in
- * app/assets/fonts/Archivo-Variable.ttf; the web build bundles its Latin subset.
+ * Archivo variable font (axes `wght` and `wdth`). The file lives in
+ * app/assets/fonts/Archivo-Variable.ttf (source of the app's static cuts, UI_FONT_FACES, which
+ * are all the app loads); the web build bundles its Latin subset.
  */
 export const fontFamily = 'Archivo';
 
