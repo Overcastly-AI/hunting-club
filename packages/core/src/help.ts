@@ -51,6 +51,17 @@ export interface HelpState {
   startedAt: number;
 }
 
+/**
+ * An Ask for a Hand still waiting for anyone to see it, as kept on the phone (core's SafetyKeeper)
+ * so it carries on after the app is relaunched or the radio links again.
+ */
+export interface SavedHelp {
+  id: number;
+  attempts: number;
+  startedAt: number;
+  note?: string;
+}
+
 export interface HelpOptions {
   /** Our current location (GPS); spec: current location, not just the stand. */
   getLocation: () => LatLon | undefined;
@@ -76,6 +87,7 @@ export class HelpRequester extends Emitter<{ change: HelpState }> {
   private airtimePenalty = 0;
   private note: string | undefined;
   private readonly offReceipt: Unsubscribe;
+  private offReady: Unsubscribe | undefined;
 
   constructor(ctx: CoreContext, opts: HelpOptions) {
     super();
@@ -116,6 +128,48 @@ export class HelpRequester extends Emitter<{ change: HelpState }> {
     return this.current!;
   }
 
+  /** The request to keep while it is still being sent (null once seen, stopped or never asked). */
+  get saved(): SavedHelp | null {
+    const s = this.state;
+    if (!s || s.status !== 'sending') return null;
+    return {
+      id: s.id,
+      attempts: s.attempts,
+      startedAt: s.startedAt,
+      ...(this.note !== undefined ? { note: this.note } : {}),
+    };
+  }
+
+  /**
+   * Carries on an Ask for a Hand made before the app was relaunched or the radio linked again:
+   * same message id (receivers de-duplicate it and receipt it again), sent again as soon as the
+   * radio knows its node number, then retried on the usual schedule until someone sees it.
+   * Returns false, changing nothing, when these services already have a request.
+   */
+  resume(saved: SavedHelp): boolean {
+    if (this.state) return false;
+    this.state = {
+      id: saved.id,
+      status: 'sending',
+      attempts: saved.attempts,
+      acknowledgedBy: [],
+      startedAt: saved.startedAt,
+    };
+    this.note = saved.note;
+    this.airtimePenalty = 0;
+    this.emit('change', this.current!);
+    const { client } = this.ctx;
+    if (client.myNodeNum) {
+      this.sendCopy();
+    } else {
+      this.offReady = client.once('ready', () => {
+        this.offReady = undefined;
+        this.sendCopy();
+      });
+    }
+    return true;
+  }
+
   /** Stops retrying (for example "I'm OK"). Receipts still update the state. */
   cancel(): void {
     if (!this.state || this.state.status !== 'sending') return;
@@ -126,6 +180,7 @@ export class HelpRequester extends Emitter<{ change: HelpState }> {
 
   dispose(): void {
     this.clearTimer();
+    this.offReady?.();
     this.offReceipt();
   }
 

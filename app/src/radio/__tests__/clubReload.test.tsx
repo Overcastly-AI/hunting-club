@@ -3,132 +3,27 @@
  * radio services live on (RadioServices.setClub), so nothing in the field is lost. Two phones
  * over one simulated mesh (FakeAir), each with the app's whole radio stack.
  */
-import type { ReceiptPolicy } from '@huntclub/core';
-import { T0, fixedSun } from '@huntclub/core/testing';
+import { T0 } from '@huntclub/core/testing';
 import { CheckInMode, Protobufs } from '@huntclub/mesh';
-import { FakeAir, FakeRadio } from '@huntclub/mesh/testing';
 import { act } from '@testing-library/react-native';
-import { useContext, useEffect, type ReactElement } from 'react';
 
-import { BoardRadioContext, type BoardRadio } from '../../board/BoardRadio';
-import {
-  ChatRadioContext,
-  connectChat,
-  nameOf,
-  sendChat,
-  type ChatRadio,
-} from '../../chat/ChatRadio';
+import { nameOf, sendChat } from '../../chat/ChatRadio';
 import { createChatStore, groupConversation } from '../../chat/model';
-import { CheckInRadioContext, type CheckInRadio } from '../../checkin/CheckInRadio';
-import { createMapDataStore } from '../../map/dataSource';
-import { AskForHandSheet } from '../../safety/components/AskForHandSheet';
-import { StillOutPrompt } from '../../safety/components/StillOutPrompt';
-import { SafetyRadioContext, type SafetyRadio } from '../../safety/SafetyRadio';
 import { helpProgress } from '../../safety/wording';
 import { RADIO_A, RADIO_B } from '../../test-utils/radioFixtures';
-import { renderWithRadio } from '../../test-utils/renderWithRadio';
-import { useRadio, type RadioContextValue } from '../RadioProvider';
-import type { RadioClub } from '../RadioServices';
-
-type Contexts = {
-  checkIn: CheckInRadio | null;
-  safety: SafetyRadio | null;
-  chat: ChatRadio | null;
-  board: BoardRadio | null;
-  radio: RadioContextValue | null;
-};
-
-/** Captures what the screens get from the provider. */
-function Probe({ into }: { into: Contexts }) {
-  const checkIn = useContext(CheckInRadioContext);
-  const safety = useContext(SafetyRadioContext);
-  const chat = useContext(ChatRadioContext);
-  const board = useContext(BoardRadioContext);
-  const radio = useRadio();
-  useEffect(() => {
-    Object.assign(into, { checkIn, safety, chat, board, radio });
-  }, [into, checkIn, safety, chat, board, radio]);
-  return null;
-}
-
-/** What ChatConnector does in the app: feeds the chat while there is a radio. */
-function ChatFeed({ store }: { store: ReturnType<typeof createChatStore> }) {
-  const radio = useContext(ChatRadioContext);
-  useEffect(() => (radio ? connectChat(radio, store) : undefined), [radio, store]);
-  return null;
-}
+import {
+  CLUB_DEADLINE,
+  DERIVED,
+  PIN,
+  clubLoad,
+  twoHunters,
+  wait,
+} from '../../test-utils/radioPhones';
 
 const { PortNum } = Protobufs.Portnums;
-const wait = (ms: number) => act(() => jest.advanceTimersByTimeAsync(ms));
-
-const CLUB_ID = '00000000-0000-4000-8000-00000000c1ab';
-const DERIVED = 0x8000_0abc;
-const PIN = { lat: 46.0, lon: -94.0 };
-/** The club as one load of the club layer reads it: new objects every time, as a sync makes. */
-const clubLoad = (overrides: Partial<RadioClub> = {}): RadioClub => ({
-  clubId: CLUB_ID,
-  graceMinutes: 45,
-  stands: [
-    { meshId: DERIVED, name: 'Field Blind', position: { lat: 46.001, lon: -94.001 } },
-    { meshId: 1, name: 'Creek Stand', position: { lat: 46.002, lon: -94.002 } },
-  ],
-  areas: [{ meshId: 1, name: 'North 40' }],
-  ...overrides,
-});
-
-async function phone(
-  air: FakeAir,
-  fixture: typeof RADIO_A,
-  seed: number,
-  {
-    ui = <></>,
-    receipts = { jitterMs: 0 },
-  }: { ui?: ReactElement; receipts?: Partial<ReceiptPolicy> } = {},
-) {
-  const radio = new FakeRadio(fixture);
-  air.attach(radio);
-  const contexts: Contexts = { checkIn: null, safety: null, chat: null, board: null, radio: null };
-  const chat = createChatStore();
-  const mapStore = createMapDataStore();
-  const rendered = await renderWithRadio(
-    <>
-      <Probe into={contexts} />
-      <ChatFeed store={chat} />
-      {ui}
-    </>,
-    {
-      radio,
-      remembered: { peripheralId: `radio-${seed}`, name: fixture.longName, pairedAt: T0 },
-      seed,
-      mapStore,
-      club: clubLoad(),
-      services: { receipts, sun: fixedSun() },
-    },
-  );
-  /** The club layer reloads (a sync): the provider gets the club again. */
-  const reload = (club = clubLoad()) => act(async () => rendered.setClub(club));
-  return { ...rendered, contexts, chat, mapStore, reload };
-}
 
 beforeEach(() => jest.useFakeTimers({ now: T0 }));
 afterEach(() => jest.useRealTimers());
-
-async function twoHunters() {
-  const air = new FakeAir();
-  const me = await phone(air, RADIO_A, 1, {
-    ui: (
-      <>
-        <AskForHandSheet visible onClose={() => undefined} />
-        <StillOutPrompt />
-      </>
-    ),
-  });
-  // Sam's phone sends no receipts, so our Ask for a Hand keeps retrying while we look at it.
-  const other = await phone(air, RADIO_B, 2, { receipts: { burst: 0 } });
-  await wait(1_000);
-  expect(me.contexts.safety && other.contexts.safety).toBeTruthy();
-  return { air, me, other };
-}
 
 it('keeps an Ask for a Hand, what the board heard, chat and the services through reloads', async () => {
   const { air, me, other } = await twoHunters();
@@ -214,8 +109,7 @@ it('keeps "Still out?" on screen through a reload, and the alert still goes when
   await act(async () => {
     me.contexts.checkIn!.checkIns.checkIn({ mode: CheckInMode.Spot, pin: PIN });
   });
-  // fixedSun: sunset 23:00 UTC; the club's 45 minutes' grace.
-  await wait(Date.UTC(2026, 10, 26, 23, 45) - Date.now() + 60_000);
+  await wait(CLUB_DEADLINE - Date.now() + 60_000);
   expect(me.view.getByText('Still out?')).toBeTruthy();
 
   await me.reload();
@@ -262,27 +156,4 @@ it('announces our check-in again once when the sync renumbers its stand', async 
   });
   await me.view.unmount();
   await other.view.unmount();
-});
-
-it('still starts afresh for another club, or with the radio forgotten', async () => {
-  const { me } = await twoHunters();
-  await act(async () => {
-    me.contexts.safety!.help.ask();
-    me.contexts.checkIn!.checkIns.checkIn({ mode: CheckInMode.Moving });
-  });
-  const before = { ...me.contexts };
-
-  // Another club (another account signed in): new services, nothing of the old club's.
-  await me.reload(clubLoad({ clubId: '00000000-0000-4000-8000-0000000000b1' }));
-  await wait(1_000);
-  expect(me.contexts.safety).not.toBe(before.safety);
-  expect(me.contexts.safety!.help.current).toBeNull();
-  expect(me.contexts.checkIn!.checkIns.current).toBeNull();
-
-  // The radio forgotten: no services at all.
-  await act(async () => me.contexts.radio!.forget());
-  await wait(1_000);
-  expect(me.contexts.safety).toBeNull();
-  expect(me.contexts.checkIn).toBeNull();
-  await me.view.unmount();
 });

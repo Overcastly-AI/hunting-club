@@ -10,6 +10,7 @@ import {
   type ReactNode,
 } from 'react';
 
+import { MemorySafetyStore } from '@huntclub/core';
 import type { ChannelSet, MeshClient } from '@huntclub/mesh';
 
 import { BoardRadioContext } from '../board/BoardRadio';
@@ -83,6 +84,8 @@ export function RadioProvider({
 
   const [baseOptions] = useState<RadioServicesOptions>(() => ({
     ...DEFAULT_SERVICES_OPTIONS,
+    // One store for every services this provider builds (the app gives SQLite's).
+    safetyStore: new MemorySafetyStore(),
     ...(deps.clientOptions?.random ? { random: deps.clientOptions.random } : {}),
     ...(deps.now ? { now: deps.now } : {}),
     ...serviceOptions,
@@ -105,7 +108,8 @@ export function RadioProvider({
     latest.current = options;
   }, [options]);
 
-  // New services for each radio link, or another club; the old ones are disposed with it.
+  // New services for each radio link, or another club; the old ones are disposed with it. Our
+  // check-in, an Ask for a Hand and "Still out?" come back into the new ones (safetyStore).
   useEffect(() => {
     let current: RadioServices | null = null;
     const replace = (next: RadioServices | null) => {

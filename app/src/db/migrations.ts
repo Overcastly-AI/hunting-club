@@ -377,6 +377,20 @@ CREATE TABLE refused_club_edits (
 );
 `;
 
+/**
+ * Safety state in the field (core's SafetySnapshot, as JSON): our open check-in, an Ask for a Hand
+ * still waiting to be seen, the "Still out?" prompt and overdue alerts already sent, and the
+ * check-ins the board heard. Kept so a relaunch or a new radio link carries them on
+ * (db/safetyStore.ts). One row at most. Mesh-level state (node numbers, mesh ids, message ids),
+ * not the synced `check_ins` and `help_requests` records. No channel keys; never logged.
+ */
+const safetyState = `
+CREATE TABLE safety_state (
+  id INTEGER PRIMARY KEY NOT NULL CHECK (id = 1),
+  data TEXT NOT NULL
+);
+`;
+
 export const migrations: readonly Migration[] = [
   { version: 1, name: 'initial local schema', sql: initialSchema },
   { version: 2, name: 'map pack downloads', sql: mapPackDownloads },
@@ -394,4 +408,5 @@ export const migrations: readonly Migration[] = [
   { version: 14, name: 'club map edits outbox', sql: clubOutbox },
   { version: 15, name: 'club area edits', sql: areaEdits },
   { version: 16, name: 'refused club edits', sql: refusedClubEdits },
+  { version: 17, name: 'safety state', sql: safetyState },
 ];

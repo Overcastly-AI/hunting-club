@@ -130,7 +130,7 @@ export function standInSafety(chat: ChatRadio): SafetyRadio {
       ask: () => undefined,
       cancel: () => undefined,
     } as unknown as SafetyRadio['help'],
-    overdue: { on: never } as unknown as SafetyRadio['overdue'],
+    overdue: { on: never, selfPrompt: null } as unknown as SafetyRadio['overdue'],
     board: chat.board,
     audience: chat.audience,
   };

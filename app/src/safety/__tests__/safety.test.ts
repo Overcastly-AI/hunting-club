@@ -173,6 +173,7 @@ class FakeClient extends Emitter<MeshClientEvents> {
   }
 }
 class FakeOverdue extends Emitter<OverdueEvents> {
+  selfPrompt = null;
   fire<K extends keyof OverdueEvents>(event: K, payload: OverdueEvents[K]) {
     this.emit(event, payload);
   }

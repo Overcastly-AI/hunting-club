@@ -5,6 +5,7 @@ import { startRadioService, stopRadioService } from '../../modules/radio-service
 import { useClub } from '../club/ClubProvider';
 import { clearPairedRadio, loadPairedRadio, savePairedRadio } from '../db/pairedRadio';
 import { sqlitePartyStore } from '../db/partyStore';
+import { sqliteSafetyStore } from '../db/safetyStore';
 import { useProfile } from '../profile/ProfileProvider';
 import { BleTransport } from './BleTransport';
 import { radioCopy } from './copy';
@@ -39,7 +40,11 @@ export function AppRadioProvider({ children }: { children: ReactNode }) {
     }),
     [db],
   );
-  const services = useMemo(() => ({ partyStore: sqlitePartyStore(db) }), [db]);
+  // The party, and our check-in, Ask for a Hand and "Still out?" across relaunches and new links.
+  const services = useMemo(
+    () => ({ partyStore: sqlitePartyStore(db), safetyStore: sqliteSafetyStore(db) }),
+    [db],
+  );
   // Club check-in, whole-club chat and the club channel of the signed-in account's club;
   // another account's club channel is never used.
   const { radioClub, hiddenClubChannels } = useClub();
