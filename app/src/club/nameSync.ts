@@ -2,18 +2,15 @@
  * The hunter's name reaching their clubs. Renaming works offline: the latest name is queued
  * in the club outbox (outbox.ts: one row, each edit replaces it) and sent with the club sync, to
  * every club listed for the signed-in account (clubsForAccount), once signed in and online.
+ * A club that refuses it gets a note for the hunter, as a refused map edit does (refusals.ts).
  * A free user with no account never gets here (the club sync needs a session). The name is
  * never logged.
  */
-import {
-  clubsForAccount,
-  isNoClubAccess,
-  type ClubApiClient,
-  type MemberJoin,
-} from '@huntclub/shared';
+import { clubsForAccount, type ClubApiClient, type MemberJoin } from '@huntclub/shared';
 
 import type { SqlDatabase } from '../db/types';
 import { loadOutboxEntry, putInOutbox, removeFromOutbox } from './outbox';
+import { dismissRefusedEdit, isRefusal, nameRefusalKey, recordRefusal } from './refusals';
 import { loadClubs } from './store';
 
 export type QueuedName = MemberJoin & { queuedAt: number };
@@ -45,15 +42,18 @@ export async function loadQueuedName(db: SqlDatabase): Promise<QueuedName | null
 }
 
 /**
- * Sends the queued name to each club listed for `userId`. A club that refuses the account (403:
- * not theirs, or no longer) is skipped. The queue is cleared only when every other club has the
- * name and no invite is still waiting to be redeemed; otherwise it stays for the next sync (a
- * newer edit made meanwhile always stays). Returns how many clubs failed.
+ * Sends the queued name to each club listed for `userId`. A club that refuses it (its
+ * membership no longer active, the club lapsed: refusals.ts isRefusal) is not asked again for
+ * it, and a note says so until dismissed or the club takes a later name. The queue is cleared
+ * only when every other club has the name and no invite is still waiting to be redeemed;
+ * otherwise it stays for the next sync (a newer edit made meanwhile always stays). Returns how
+ * many clubs failed.
  */
 export async function sendQueuedName(
   db: SqlDatabase,
   api: ClubApiClient,
   userId: string,
+  now: number = Date.now(),
 ): Promise<{ failed: number }> {
   const queued = await loadOutboxEntry<MemberJoin>(db, NAME_KEY);
   if (!queued) return { failed: 0 };
@@ -66,13 +66,21 @@ export async function sendQueuedName(
       waiting = true;
       continue;
     }
+    const refusalKey = nameRefusalKey(NAME_KEY, club.id);
     try {
       await api.updateMemberProfile(club.id, userId, {
         displayName: queued.payload.displayName,
         initials: queued.payload.initials,
       });
+      // The club has the hunter's name now: an older name's note no longer holds.
+      await dismissRefusedEdit(db, refusalKey);
     } catch (error) {
-      if (!isNoClubAccess(error)) failed += 1;
+      if (!isRefusal(error)) {
+        failed += 1;
+        continue;
+      }
+      const edit = { key: refusalKey, clubId: club.id, kind: 'name', deleted: false } as const;
+      await recordRefusal(db, { ...edit, name: queued.payload.displayName }, error, now);
     }
   }
   if (failed === 0 && !waiting) await removeFromOutbox(db, queued);

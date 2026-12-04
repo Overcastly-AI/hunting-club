@@ -70,4 +70,13 @@ describe('save errors', () => {
     );
     expect(refusalWords({ code: 'invalid', message: 'Too small' }, 'area')).toBe('Too small');
   });
+
+  it("words a refusal of the hunter's own change (their name) by their membership", () => {
+    const own = (code: ClubApiRequestError['code']) =>
+      refusalWords({ code, message: code }, 'name', true);
+    expect(own('forbidden')).toBe('Your club membership is not active.');
+    expect(own('not_found')).toBe('Your club membership is not active.');
+    expect(own('club_inactive')).toBe(refusalWords({ code: 'club_inactive', message: '' }, 'name'));
+    expect(own('conflict')).toBe('It conflicts with what the club already has.');
+  });
 });

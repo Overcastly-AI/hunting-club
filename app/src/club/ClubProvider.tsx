@@ -38,6 +38,7 @@ import {
   reapplyQueuedEdits,
   sendQueuedEdits,
   type AreaFields,
+  type Renumbered,
   type StandFields,
 } from './edits';
 import {
@@ -180,8 +181,9 @@ export function ClubStateProvider({
   const [ground, setGround] = useState<ClubGround | null>(null);
   const [refusedEdits, setRefusedEdits] = useState<RefusedEdit[]>([]);
 
-  const reload = useCallback(
-    () =>
+  /** Reads the clubs again; `renumbered` (from a sync's edits) goes to the radio once. */
+  const load = useCallback(
+    (renumbered: readonly Renumbered[] = []) =>
       Promise.all([
         loadClubs(db),
         session.isSignedIn(),
@@ -192,7 +194,7 @@ export function ClubStateProvider({
         // The radio and the paid features follow the clubs listed for this account.
         const visible = clubsForAccount(loaded, isSignedIn ? user?.userId : undefined);
         const [nextRadio, nextGround] = await Promise.all([
-          loadClubRadio(db, secrets, visible),
+          loadClubRadio(db, secrets, visible, renumbered),
           visible[0] ? loadClubGround(db, visible[0].id) : null,
         ]);
         setClubs(visible);
@@ -205,25 +207,32 @@ export function ClubStateProvider({
       }),
     [db, secrets, session],
   );
+  const reload = useCallback(() => load(), [load]);
 
   /** Sends a renamed hunter's queued name to their clubs (signed in only; never for free users). */
   const sendName = useCallback(async () => {
     const userId = api && (await session.isSignedIn()) ? (await session.user())?.userId : undefined;
-    return api && userId ? sendQueuedName(db, api, userId) : { failed: 0 };
-  }, [api, db, session]);
+    return api && userId ? sendQueuedName(db, api, userId, now()) : { failed: 0 };
+  }, [api, db, now, session]);
 
   const sync = useCallback(async () => {
     if (!api || !(await session.isSignedIn())) return { failed: 0 };
     // Map edits made offline go first, so the download that follows has them.
-    const edits = await sendQueuedEdits(db, api, now()).catch(() => ({ failed: 1, refused: 0 }));
+    const edits = await sendQueuedEdits(db, api, now()).catch(() => ({
+      failed: 1,
+      refused: 0,
+      renumbered: [],
+    }));
     const { failed } = await syncAllClubs(db, api, now(), mapPackSync);
     // Any edit still waiting stays on the map over what was downloaded.
     await reapplyQueuedEdits(db, now());
     // After invites are redeemed, so a newly joined club gets the latest name too.
     const name = await sendName().catch(() => ({ failed: 1 }));
-    await reload();
+    // A place this phone made offline that the club gave another mesh id: the radio announces
+    // a check-in there again under it.
+    await load(edits.renumbered);
     return { failed: failed.length + name.failed + edits.failed };
-  }, [api, db, mapPackSync, now, reload, sendName, session]);
+  }, [api, db, load, mapPackSync, now, sendName, session]);
 
   /** After an edit is saved here: shown at once, then sent with a sync when it can be. */
   const afterEdit = useCallback(

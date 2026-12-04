@@ -3,12 +3,13 @@ import {
   useContext,
   useEffect,
   useMemo,
+  useRef,
   useState,
   useSyncExternalStore,
   type ReactNode,
 } from 'react';
 
-import type { ChannelSet } from '@huntclub/mesh';
+import type { ChannelSet, MeshClient } from '@huntclub/mesh';
 
 import { BoardRadioContext } from '../board/BoardRadio';
 import { ChatRadioContext } from '../chat/ChatRadio';
@@ -89,18 +90,26 @@ export function RadioProvider({
   );
   const [services, setServices] = useState<RadioServices | null>(null);
 
+  // The services last built: on the same radio link, new ones (the club reloaded) keep our
+  // open check-in rather than forget it.
+  const last = useRef<RadioServices | null>(null);
+
   // New services for each radio link; the old ones are disposed with it.
   useEffect(() => {
     let current: RadioServices | null = null;
     const replace = (next: RadioServices | null) => {
       current?.dispose();
       current = next;
+      last.current = next;
       setServices(next);
     };
-    const off = controller.on('client', (client) =>
-      replace(client ? new RadioServices(client, options) : null),
-    );
-    if (controller.client) replace(new RadioServices(controller.client, options));
+    const build = (client: MeshClient) => {
+      const previous = last.current;
+      const resumeCheckIn = previous?.client === client ? previous.checkIns.current : null;
+      return new RadioServices(client, { ...options, resumeCheckIn });
+    };
+    const off = controller.on('client', (client) => replace(client ? build(client) : null));
+    if (controller.client) replace(build(controller.client));
     return () => {
       off();
       current?.dispose();

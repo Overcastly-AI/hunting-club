@@ -74,6 +74,9 @@ export const standDraftName = (draft: StandDraft) => draft.name.trim() || 'New s
 export const standEditTitle = (draft: StandDraft) =>
   draft.id ? 'Moving the stand' : 'Placing a stand';
 
+/** Why the club refused the hunter's own change: they are not (or no longer) an active member. */
+const MEMBERSHIP_NOT_ACTIVE = 'Your club membership is not active.';
+
 /** Plain words for the club API's refusals of a save (of a shape, a stand or a deletion). */
 export function saveError(error: unknown, noun: string): string {
   return error instanceof ClubApiRequestError
@@ -84,21 +87,23 @@ export function saveError(error: unknown, noun: string): string {
 /**
  * Why the club API refused a change to the `noun`, in plain words, from its error code (and its
  * message for `invalid`). The editors' save errors and the app's note on a queued edit the club
- * refused (club/refusals.ts) both say it this way.
+ * refused (club/refusals.ts) both say it this way. `own`: a change to the hunter's own member
+ * profile (their name), which any active member may make, so a refusal means the membership.
  */
 export function refusalWords(
   refusal: Pick<ClubApiRequestError, 'code' | 'message'>,
   noun: string,
+  own = false,
 ): string {
   switch (refusal.code) {
     case 'invalid':
       return refusal.message;
     case 'forbidden':
-      return `Only club admins can change the ${noun}.`;
+      return own ? MEMBERSHIP_NOT_ACTIVE : `Only club admins can change the ${noun}.`;
     case 'club_inactive':
       return 'Club features are paused until the club renews.';
     case 'not_found':
-      return `The ${noun} is no longer on the club map.`;
+      return own ? MEMBERSHIP_NOT_ACTIVE : `The ${noun} is no longer on the club map.`;
     case 'conflict':
       return 'It conflicts with what the club already has.';
     case 'network':

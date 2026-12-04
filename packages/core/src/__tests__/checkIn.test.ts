@@ -160,3 +160,86 @@ describe('check-in', () => {
     expect(deliveries).toHaveLength(2);
   });
 });
+
+describe('a club place renumbered (its derived mesh id claimed first elsewhere)', () => {
+  const DERIVED = 0x8000_1234;
+  const COUNTED = 7;
+  const renumbered = { stands: new Map([[DERIVED, COUNTED]]), areas: new Map([[DERIVED, 8]]) };
+
+  it('re-announces our check-in at that stand once, under the new id, keeping its times', async () => {
+    const { phones, air } = await party({ size: 2, clubModes: true });
+    const [alice, bob] = phones;
+    alice!.checkIns.checkIn({ mode: CheckInMode.Stand, standId: DERIVED, pin: HOME });
+    await tick(HOUR_MS);
+    alice!.checkIns.extend();
+    const before = alice!.checkIns.current!;
+
+    expect(alice!.checkIns.renumber(renumbered)).not.toBeNull();
+    // Already under the new id: nothing more to say.
+    expect(alice!.checkIns.renumber(renumbered)).toBeNull();
+    await tick(1000);
+
+    const sent = onAir(air, AppMessageType.CheckIn);
+    expect(sent).toHaveLength(3);
+    expect(sent.at(-1)).toMatchObject({ standId: COUNTED, mode: CheckInMode.Stand });
+    expect(alice!.checkIns.current).toMatchObject({
+      placement: { mode: CheckInMode.Stand, standId: COUNTED, pin: HOME },
+      checkedInAt: before.checkedInAt,
+      modeSince: before.modeSince,
+      until: before.until,
+    });
+    expect(bob!.board.get(alice!.client.myNodeNum)).toMatchObject({ standId: COUNTED });
+    expect(onAir(air, AppMessageType.CheckOut)).toEqual([]);
+  });
+
+  it('re-announces an area, and the area named while on the move', async () => {
+    const { phones, air } = await party({ size: 2, clubModes: true });
+    const c = phones[0]!.checkIns;
+    c.checkIn({ mode: CheckInMode.Moving, areaId: DERIVED });
+    c.renumber(renumbered);
+    await tick(1000);
+    expect(onAir(air, AppMessageType.CheckIn).at(-1)).toMatchObject({ areaId: 8 });
+    expect(c.current!.placement).toEqual({ mode: CheckInMode.Moving, areaId: 8 });
+  });
+
+  it('sends nothing when the id did not change', async () => {
+    const { phones, air } = await party({ size: 2, clubModes: true });
+    const c = phones[0]!.checkIns;
+    c.checkIn({ mode: CheckInMode.Stand, standId: COUNTED });
+    expect(c.renumber({ stands: new Map([[COUNTED, COUNTED]]) })).toBeNull();
+    await tick(1000);
+    expect(onAir(air, AppMessageType.CheckIn)).toHaveLength(1);
+  });
+
+  it('sends nothing when checked in at another place, or not checked in', async () => {
+    const { phones, air } = await party({ size: 2, clubModes: true });
+    const c = phones[0]!.checkIns;
+    expect(c.renumber(renumbered)).toBeNull();
+    c.checkIn({ mode: CheckInMode.Stand, standId: 3 });
+    expect(c.renumber(renumbered)).toBeNull();
+    // A stand's renumbering never moves an area check-in with the same number, or a spot.
+    c.checkIn({ mode: CheckInMode.Area, areaId: COUNTED });
+    expect(c.renumber({ stands: new Map([[COUNTED, 9]]) })).toBeNull();
+    c.checkIn({ mode: CheckInMode.Spot, pin: HOME });
+    expect(c.renumber(renumbered)).toBeNull();
+    await tick(1000);
+    expect(onAir(air, AppMessageType.CheckIn)).toHaveLength(3);
+    expect(c.current!.placement).toEqual({ mode: CheckInMode.Spot, pin: HOME });
+  });
+
+  it('takes over a check-in still open from the controller it replaces, sending nothing', async () => {
+    const { phones, air } = await party({ size: 2, clubModes: true });
+    const [alice] = phones;
+    alice!.checkIns.checkIn({ mode: CheckInMode.Stand, standId: DERIVED });
+    const open = alice!.checkIns.current;
+    const next = new CheckInController(
+      { client: alice!.client },
+      { clubModes: true, resume: open },
+    );
+    expect(next.current).toBe(open);
+    expect(next.sharingLocation).toBe(true);
+    next.renumber(renumbered);
+    await tick(1000);
+    expect(onAir(air, AppMessageType.CheckIn).map((m) => m.standId)).toEqual([DERIVED, COUNTED]);
+  });
+});
