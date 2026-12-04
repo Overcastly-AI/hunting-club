@@ -19,6 +19,7 @@ import {
   type ReactNode,
   type SyntheticEvent,
 } from 'react';
+import { focusChosenRadio } from './focus';
 
 interface ModalContext {
   open: boolean;
@@ -143,7 +144,11 @@ export function ModalContent({
     if (!dialog || !open) return;
     const active = document.activeElement;
     const opener = active instanceof HTMLElement || active instanceof SVGElement ? active : null;
-    if (!dialog.open) dialog.showModal();
+    if (!dialog.open) {
+      dialog.showModal();
+      // showModal() focused the first control: in a radio group, its chosen one instead.
+      focusChosenRadio(dialog);
+    }
     return () => {
       if (dialog.open) dialog.close();
       // Back to the opener, also when the page removed the dialog with its content.

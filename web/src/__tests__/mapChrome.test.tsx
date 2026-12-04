@@ -1,7 +1,15 @@
 // My club's map chrome (docs/DESIGN.md "Map chrome"): the top pill, the icon stack and its
 // Layers popover, auto-hide, the bottom sheet and the desktop panel. Coverage itself is measured
 // on real layout by scripts/shoot.ts; jsdom lays nothing out.
-import { mapChrome, SHEET_TOGGLE, sheetPeek, SHORT_MEDIA, sizes } from '@huntclub/design';
+import {
+  COMPACT_MEDIA,
+  mapChrome,
+  SHEET_TOGGLE,
+  sheetPeek,
+  SHORT_MEDIA,
+  sizes,
+} from '@huntclub/design';
+import { matchMediaOnly } from '@huntclub/ui/testing/media';
 import { globalCssFor } from '../theme/global';
 import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { BASEMAP_STORAGE_KEY, storedBasemap } from '../map/basemap';
@@ -16,7 +24,7 @@ import {
   translateOf,
   usePointerEvents,
 } from '../testing/mapPointer';
-import { DRAW_PADDING } from '../map/ClubMap';
+import { BASEMAP_FOCUS, DRAW_PADDING } from '../map/ClubMap';
 import { PLACES_MENU_LABEL } from '../pages/MyClub';
 import { slot } from '../map/slots';
 
@@ -139,6 +147,37 @@ describe('the icon stack', () => {
     fireEvent.click(layers.getByRole('switch', { name: 'Club areas' }));
     expect(ground().querySelectorAll(slot('area'))).toHaveLength(0);
   });
+
+  // UAT 2026-12-04: on an iPhone the sheet opened with focus on Topo, its focus ring the same
+  // orange as the chosen Aerial's ring, so both looked picked.
+  it.each([
+    ['the sheet on an upright phone', () => matchMediaOnly(COMPACT_MEDIA)],
+    ['the popover on a desktop', desktop],
+  ])(
+    'opens Layers (%s) with focus on the chosen basemap, ringed apart from it',
+    async (_, size) => {
+      localStorage.removeItem(BASEMAP_STORAGE_KEY);
+      size();
+      await renderSignedIn();
+      fireEvent.click(screen.getByRole('button', { name: 'Layers' }));
+      const panel = screen.getByRole('group', { name: 'Map layers' });
+      const radios = within(panel).getAllByRole('radio') as HTMLInputElement[];
+      const aerial = within(panel).getByRole('radio', { name: 'Aerial' }) as HTMLInputElement;
+      // Not the first radio: the chosen one, as Tab would reach it.
+      expect(radios[0]).not.toBe(aerial);
+      expect(aerial.checked).toBe(true);
+      await waitFor(() => expect(document.activeElement).toBe(aerial));
+      // Focus is drawn in its own colour, outside the chosen ring, never the orange `--ring`.
+      for (const radio of radios) {
+        const thumb = radio.parentElement!.querySelector('img')!;
+        expect(thumb.getAttribute('class')).toContain(BASEMAP_FOCUS);
+        expect(thumb.getAttribute('class')).toContain('peer-checked:ring-primary');
+        expect(thumb.getAttribute('class')).not.toMatch(
+          /focus-visible:(outline|ring)-(ring|primary)\b/,
+        );
+      }
+    },
+  );
 
   it('closes Layers on a tap on the map and on Esc', async () => {
     await renderSignedIn();

@@ -43,6 +43,7 @@ import { useClubBasemap } from '../map/basemap';
 import { AreaShape as AreaOutline, ClubMap, restPadding } from '../map/ClubMap';
 import { requestEdit, type EditIntent } from '../map/editIntent';
 import { fitPlan, planBounds, ringsPath } from '../map/plan';
+import { PAGE_GUTTERS } from '../shell/layout';
 import { HOME_PATH, pageHref, PAGES } from '../shell/routes';
 import { useMyMembership } from '../signedInUser';
 import {
@@ -96,7 +97,10 @@ export function StandsAndAreas(props: { api: ClubApi }) {
     <div className="grid docked:h-(--shell-view-height) docked:grid-cols-[minmax(0,min(640px,62%))_minmax(0,1fr)] short:h-(--shell-view-height) short:grid-cols-[min(var(--map-chrome-sheet-side-width),50%)_minmax(0,1fr)]">
       <div
         data-slot="places-list"
-        className="min-w-0 px-4 pb-10 docked:min-h-0 docked:overflow-y-auto docked:px-6 short:min-h-0 short:overflow-y-auto"
+        className={cn(
+          'min-w-0 docked:min-h-0 docked:overflow-y-auto short:min-h-0 short:overflow-y-auto',
+          PAGE_GUTTERS,
+        )}
       >
         <Page
           title="Stands and areas"

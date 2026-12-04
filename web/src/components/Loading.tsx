@@ -1,6 +1,7 @@
 import { Skeleton } from '@huntclub/ui/components/skeleton';
 import { cn } from '@huntclub/ui/lib/utils';
 import { useEffect, useState, type ReactNode } from 'react';
+import { PAGE_COLUMN } from '../shell/layout';
 
 /**
  * What the placeholder looks like, matching the page it stands in for: a page heading and
@@ -40,9 +41,11 @@ function useDelayed(ms: number): boolean {
 /**
  * The one loading state: a polite status says "Loading" at once; the placeholder shapes (the
  * kit's Skeleton, still under reduced motion) follow after SKELETON_DELAY_MS in the page's
- * layout, so a quick load shows nothing at all.
+ * layout, so a quick load shows nothing at all. `padded`: where nothing around it gives the
+ * page's column (a page's code still loading, or a map page's own), it takes PAGE_COLUMN
+ * itself, so the page that replaces it starts where it did.
  */
-export function Loading(props: { layout?: LoadingLayout; label?: string }) {
+export function Loading(props: { layout?: LoadingLayout; label?: string; padded?: boolean }) {
   const layout = props.layout ?? 'page';
   const shown = useDelayed(SKELETON_DELAY_MS);
   return (
@@ -50,7 +53,12 @@ export function Loading(props: { layout?: LoadingLayout; label?: string }) {
       data-slot="loading"
       data-layout={layout}
       aria-busy="true"
-      className={cn(SHAPE_GRID, 'gap-3', layout === 'map' ? 'min-h-0 flex-1' : 'pt-6')}
+      className={cn(
+        SHAPE_GRID,
+        'gap-3',
+        layout === 'map' ? 'min-h-0 flex-1' : 'pt-6',
+        props.padded && PAGE_COLUMN,
+      )}
     >
       <span role="status" aria-live="polite" className="sr-only">
         {props.label ?? LOADING_LABEL}

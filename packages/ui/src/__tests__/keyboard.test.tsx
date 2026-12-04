@@ -5,6 +5,8 @@
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { Button } from '../components/button';
 import { fieldClasses } from '../components/input';
+import { Popover, PopoverContent, PopoverTrigger } from '../components/popover';
+import { Sheet, SheetContent, SheetTitle } from '../components/sheet';
 import { renderKitSection, tabStops } from '../testing/kit';
 
 describe('Button', () => {
@@ -119,5 +121,47 @@ describe('Tabs', () => {
     fireEvent.keyDown(guests!, { key: 'Home' });
     await waitFor(() => expect(everyone!.getAttribute('aria-selected')).toBe('true'));
     expect(document.activeElement).toBe(everyone);
+  });
+});
+
+describe('Sheet and Popover opening on a radio group', () => {
+  // Both focus their first control on open; in a radio group that must be the chosen radio (as
+  // Tab reaches it), or WebKit rings an unchosen option on open (UAT 2026-12-04).
+  const Choices = () => (
+    <fieldset>
+      <legend>Basemap</legend>
+      {['Topo', 'Aerial'].map((label) => (
+        <label key={label}>
+          <input type="radio" name="basemap" defaultChecked={label === 'Aerial'} />
+          {label}
+        </label>
+      ))}
+    </fieldset>
+  );
+
+  it('focuses the chosen radio when a Sheet opens', () => {
+    render(
+      <Sheet open onOpenChange={() => {}}>
+        <SheetContent side="bottom">
+          <SheetTitle>Map layers</SheetTitle>
+          <Choices />
+        </SheetContent>
+      </Sheet>,
+    );
+    expect(document.activeElement).toBe(screen.getByRole('radio', { name: 'Aerial' }));
+  });
+
+  it('focuses the chosen radio when a Popover opens', async () => {
+    render(
+      <Popover open>
+        <PopoverTrigger>Layers</PopoverTrigger>
+        <PopoverContent aria-label="Map layers">
+          <Choices />
+        </PopoverContent>
+      </Popover>,
+    );
+    await waitFor(() =>
+      expect(document.activeElement).toBe(screen.getByRole('radio', { name: 'Aerial' })),
+    );
   });
 });

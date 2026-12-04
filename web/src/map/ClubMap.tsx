@@ -936,8 +936,16 @@ function MapControls(props: {
 /**
  * What Layers holds (redesign spec 6.4): the basemaps as 72 x 48 thumbnails (the selected one
  * ringed in `primary`), the credit, then a switch row each for the stands and the club's areas,
- * then Fit property.
+ * then Fit property. Focus on a thumbnail (BASEMAP_FOCUS) never looks like that ring.
  */
+/**
+ * Keyboard focus on a basemap thumbnail: a 2 px `--foreground` outline outside the selected
+ * ring's room (2 offset + 2 ring), not the orange `--ring`, which beside the `--primary` ring
+ * would read as a second selection (UAT 2026-12-04).
+ */
+export const BASEMAP_FOCUS =
+  'peer-focus-visible:outline-2 peer-focus-visible:outline-offset-4 peer-focus-visible:outline-foreground';
+
 function LayersPanel(props: {
   live: BasemapId | null;
   onLiveChange?: ((basemap: BasemapId) => void) | undefined;
@@ -980,7 +988,10 @@ function LayersPanel(props: {
                   alt=""
                   width={72}
                   height={48}
-                  className="h-12 w-18 rounded-md border border-border bg-(color:--color-map-ground) object-cover peer-checked:ring-2 peer-checked:ring-primary peer-checked:ring-offset-2 peer-checked:ring-offset-popover peer-focus-visible:outline-2 peer-focus-visible:outline-offset-4 peer-focus-visible:outline-ring"
+                  className={cn(
+                    'h-12 w-18 rounded-md border border-border bg-(color:--color-map-ground) object-cover peer-checked:ring-2 peer-checked:ring-primary peer-checked:ring-offset-2 peer-checked:ring-offset-popover',
+                    BASEMAP_FOCUS,
+                  )}
                 />
                 {BASEMAPS[id].label}
               </label>
