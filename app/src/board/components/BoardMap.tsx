@@ -4,18 +4,12 @@ import { useEffect, useMemo } from 'react';
 import { StyleSheet } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import type { ClubStand } from '../../checkin/placement';
 import { useClubGround, useClubMapPacks } from '../../club/ClubProvider';
 import { CONTINENTAL_US_VIEW, baseOf, basemapStyle, DEFAULT_BASEMAP } from '../../map/basemaps';
 import { AreaNames, AreasLayer } from '../../map/components/AreasLayer';
 import { MAP_CHROME_OFF, MapLayers } from '../../map/components/MapLayers';
 import { PropertyLineLayer } from '../../map/components/PropertyLineLayer';
-import {
-  clubPackFor,
-  openStandOnMap,
-  PROPERTY_FIT_PAD,
-  propertyBounds,
-} from '../../map/clubGround';
+import { clubPackFor, PROPERTY_FIT_PAD, propertyBounds } from '../../map/clubGround';
 import { createMapDataStore, useMapData } from '../../map/dataSource';
 import { useFramedBounds } from '../../map/useFramedBounds';
 import { usePlacedLabels } from '../../map/usePlacedLabels';
@@ -33,18 +27,10 @@ const ROOM = openMapInsets(null, { top: 0, pad: PROPERTY_FIT_PAD });
  * help/overdue pins. Framed on the club's ground and everyone on it (boardFramePoints), inside
  * the safe area, so nobody sits under the system bars or off the edge.
  */
-export function BoardMap({
-  radio,
-  now,
-  openStands,
-}: {
-  radio: BoardRadio | null;
-  now: number;
-  /** The club's stands nobody is in (buildBoard), as the list beside the map shows them. */
-  openStands: readonly ClubStand[];
-}) {
+export function BoardMap({ radio, now }: { radio: BoardRadio | null; now: number }) {
   const store = useMemo(() => createMapDataStore(), []);
-  const mesh = useMapData(store);
+  // Open stands come from the same rule as the list beside the map (openClubStands).
+  const data = useMapData(store);
   const alerts = useIncomingAlerts();
   const ground = useClubGround();
   const clubPack = clubPackFor(useClubMapPacks(), DEFAULT_BASEMAP);
@@ -54,8 +40,6 @@ export function BoardMap({
 
   useEffect(() => (radio ? connectMapData(radio, store, radio.names) : undefined), [radio, store]);
 
-  const standsOnMap = useMemo(() => openStands.map(openStandOnMap), [openStands]);
-  const data = useMemo(() => ({ ...mesh, openStands: standsOnMap }), [mesh, standsOnMap]);
   const areas = ground?.areas;
   // The names placed by the shared rule, so none is drawn over another.
   const placed = usePlacedLabels(data, now, areas);

@@ -1,7 +1,7 @@
 import { SUN, overdueAt, type MemberCheckIn, type SunApi } from '@huntclub/core';
 import type { ClientState, LatLon } from '@huntclub/mesh';
 
-import type { ClubStand } from '../checkin/placement';
+import { openClubStands, type ClubStand } from '../checkin/placement';
 import { formatClockTime } from '@huntclub/shared';
 import { placeLabel } from '../map/labels';
 import {
@@ -78,12 +78,7 @@ export function buildBoard(input: BoardInput, now: number): BoardModel {
         (a.overdue ? a.overdueAt! - b.overdueAt! : a.since - b.since),
     );
 
-  const taken = new Set(input.checkIns.map((c) => c.standId).filter((id) => id !== undefined));
-  const openStands = input.stands
-    .filter((stand) => !stand.occupiedBy && !taken.has(stand.meshId))
-    .sort((a, b) => a.name.localeCompare(b.name));
-
-  return { out, openStands };
+  return { out, openStands: openClubStands(input.stands, input.checkIns) };
 }
 
 /** "Since 6:12 AM" or "Overdue since 5:12 PM" — what the board prints under a name. */

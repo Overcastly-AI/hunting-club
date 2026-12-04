@@ -14,13 +14,15 @@ import {
 } from '@huntclub/mesh';
 import { INITIALS_MAX } from '@huntclub/shared';
 
+import { openClubStands, type ClubStand } from '../checkin/placement';
+import { openStandOnMap } from './clubGround';
 import type { MapDataStore } from './dataSource';
 import { placeOf, type PlaceNames } from './place';
 import type { HunterOnMap, MapData, MeshStatus } from './types';
 
 /**
  * Turns what the radio knows (node DB, positions, everyone's open check-ins)
- * into what the map draws. Pure and radio-agnostic: the RadioProvider passes
+ * and the club's stands saved on this phone into what the map draws. Pure and radio-agnostic: the RadioProvider passes
  * its MeshClient and CheckInBoard to `connectMapData`.
  *
  * Privacy: only hunters with an open check-in are shown (location is shared
@@ -47,6 +49,11 @@ export type MeshSnapshot = {
    */
   nodes: ReadonlyMap<number, MapNode>;
   checkIns: readonly MemberCheckIn[];
+  /**
+   * The club's stands from the last club sync saved on this phone (works offline). Absent for a
+   * free party, which has no account and no club stands.
+   */
+  stands?: readonly ClubStand[] | undefined;
 };
 
 /** Short Meshtastic-style id for a node with no name, e.g. "!a1b2". */
@@ -111,14 +118,16 @@ export function buildMapData(snapshot: MeshSnapshot, names: MapNames, now: numbe
     .filter((checkIn) => checkIn.node !== snapshot.myNodeNum)
     .map((checkIn) => hunterFrom(checkIn, snapshot.nodes.get(checkIn.node), names))
     .filter((hunter): hunter is HunterOnMap => hunter !== undefined);
-  // Club open stands arrive with club stand sync (Milestone 10).
-  return { hunters, openStands: [], mesh: meshStatusOf(snapshot, now) };
+  const openStands = openClubStands(snapshot.stands ?? [], snapshot.checkIns).map(openStandOnMap);
+  return { hunters, openStands, mesh: meshStatusOf(snapshot, now) };
 }
 
 /** The parts of the radio's public API the map listens to. */
 export type MapRadio = {
   client: Pick<MeshClient, 'on' | 'myNodeNum' | 'state'> & { nodes: ReadonlyMap<number, MapNode> };
   board: Pick<CheckInBoard, 'on' | 'all'>;
+  /** The club's stands from club sync; absent for a free party. */
+  stands?: readonly ClubStand[] | undefined;
 };
 
 const READY: ClientState = 'ready';
@@ -141,6 +150,7 @@ export function connectMapData(
           radioConnected: radio.client.state === READY,
           nodes: radio.client.nodes,
           checkIns: radio.board.all,
+          stands: radio.stands,
         },
         names,
         now(),

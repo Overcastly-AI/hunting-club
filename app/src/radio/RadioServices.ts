@@ -148,7 +148,7 @@ export class RadioServices {
       club && group === 'party' ? CLUB_PARTY_CHANNEL : PRIMARY_CHANNEL;
     const segmentOfChannel = (channel: number): Audience =>
       club && channel !== CLUB_PARTY_CHANNEL ? 'club' : 'party';
-    this.mapRadio = { client, board: this.board };
+    this.mapRadio = { client, board: this.board, ...(clubInfo ? { stands: clubInfo.stands } : {}) };
     this.checkInRadio = {
       checkIns: this.checkIns,
       audience,
