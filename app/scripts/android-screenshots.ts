@@ -5,13 +5,14 @@
 // the sample club's pack). For each of the device's passes (src/screenshot/shots.ts
 // SCREENSHOT_PASSES: the phone upright in the dark and daylight themes, then on its side; the
 // tablet's clubhouse board in both themes) it turns the device, sets its density and appearance,
-// restarts the app with the Expo dev client's menu and Tools button off, opens each shot by deep
+// restarts the app with the Expo dev client's menu and Tools button off (gesture navigation, and
+// on the tablet the launcher's taskbar off, scripts/systemBars.ts), opens each shot by deep
 // link and saves `adb exec-out screencap -p` (streamed to the file: a PNG is over Node's 1 MB
 // sync buffer, scripts/adb.ts). Each shot's caption goes to captions.txt beside the PNGs; a map
 // shot's caption has its chrome coverage, measured on the screen's real layout
 // (src/screenshot/coverage.ts). It takes every shot, then fails if any shot showed the dev
-// client, a measured map shot had no coverage, a budgeted one was over the budget or a shot
-// lacked the words it must show (its `onScreen`).
+// client or the launcher's taskbar, a measured map shot had no coverage, a budgeted one was over
+// the budget or a shot lacked the words it must show (its `onScreen`).
 //
 //   cd app && node ../scripts/run-ts.mjs scripts/android-screenshots.ts <out-dir> [phone|tablet]
 import { APP_ID, URL_SCHEME } from '@huntclub/shared/app';
@@ -45,6 +46,7 @@ import {
 } from '../src/screenshot/shots';
 import { adb, screencap } from './adb';
 import { devClientLaunchUrl } from './devClient';
+import { HOME_APPS_QUERY, systemBarCommands, taskbarOnScreen } from './systemBars';
 
 const OUT = resolve(process.argv[2] ?? 'screenshots');
 const DEVICE = (process.argv[3] ?? 'phone') as ScreenshotDevice;
@@ -115,6 +117,28 @@ function setFrame(frame: ScreenshotFrame) {
   else shell('wm', 'density', String(frame.density));
 }
 
+/**
+ * Clears the bottom of the device's shots (scripts/systemBars.ts): gesture navigation, and on the
+ * tablet the launcher's taskbar off, so no button bar or other apps' icons show; done at the
+ * capture, never cropped later. Each command is logged; the shots are checked for the taskbar.
+ */
+function hideSystemBars(device: ScreenshotDevice) {
+  for (const command of systemBarCommands(DEVICE_FRAMES[device], shell(...HOME_APPS_QUERY))) {
+    console.log(`  ${command.join(' ')}`);
+    shell(...command);
+  }
+}
+
+/** Whether the launcher's taskbar is on screen (`dumpsys window windows`; best effort). */
+function taskbarShown(): boolean {
+  try {
+    return taskbarOnScreen(shell('dumpsys', 'window', 'windows'));
+  } catch (error) {
+    console.warn(`  taskbar not checked: ${message(error)}`);
+    return false;
+  }
+}
+
 /** Where the archive is copied through on the device (adb can write here; the app can't). */
 const PACK_STAGING = '/data/local/tmp/hc-sample-pack.pmtiles';
 
@@ -166,6 +190,7 @@ async function main() {
   for (const permission of ['ACCESS_FINE_LOCATION', 'ACCESS_COARSE_LOCATION', 'POST_NOTIFICATIONS'])
     shell('pm', 'grant', APP_ID, `android.permission.${permission}`);
   placeSamplePack();
+  hideSystemBars(DEVICE);
 
   const captions: string[] = [];
   const problems: string[] = [];
@@ -187,6 +212,7 @@ async function main() {
       const devClient = dump === null ? [] : devClientOnScreen(dump);
       if (devClient.length)
         problems.push(`${name}: the Expo dev client on screen (${devClient.join(', ')})`);
+      if (taskbarShown()) problems.push(`${name}: the launcher's taskbar on screen`);
       const coverage = 'coverage' in shot ? shot.coverage : undefined;
       const measured = coverage === 'budget' || coverage === 'report';
       const report = measured && dump !== null ? chromeCoverage(dump, frame.widthDp) : null;

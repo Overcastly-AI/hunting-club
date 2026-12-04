@@ -34,7 +34,7 @@ import { CheckOutSheet } from '../checkin/CheckOutSheet';
 import { AskForHandSheet } from '../safety/components/AskForHandSheet';
 import { useIncomingAlerts } from '../safety/hooks';
 import { makeUiStyles, mapTextScale, spacing } from '../theme';
-import { clockReadout, conditionsReadout, nextTimeReadout, polygonBounds } from '@huntclub/shared';
+import { clockReadout, conditionsReadout, nextTimeReadout } from '@huntclub/shared';
 
 import { useClubEntitlement } from '../club/entitlement';
 import {
@@ -60,7 +60,8 @@ import { YouMarker } from './components/YouMarker';
 import { useNow } from '../hooks/useNow';
 import { useReduceMotion } from '../hooks/useReduceMotion';
 import { useMapData, type MapDataSource } from './dataSource';
-import { boundsAround, cameraViewOf, distanceMeters, formatDistance, type CameraView } from './geo';
+import { clubPackFor, PROPERTY_FIT_PAD, propertyBounds } from './clubGround';
+import { cameraViewOf, distanceMeters, formatDistance, type CameraView } from './geo';
 import { describeMeshStatus } from './meshStatus';
 import type { Bounds } from './tiles';
 import { ALL_LAYERS_ON, MAP_LAYER_IDS, type MapLayerVisibility } from './layers';
@@ -76,8 +77,6 @@ const CENTER_ON_ME_ZOOM = 15.5;
 const SHOW_STAND_ZOOM = 16;
 /** Below this zoom the map centre is too vague for sunrise and sunset. */
 const CONDITIONS_MIN_ZOOM = 8;
-/** Ground kept around the property when framing it, inside the open map (openMapInsets). */
-const FIT_PAD = spacing.xl;
 /** The footer line sits this far above the sheet's peek. */
 const FOOTER_ABOVE_PEEK = spacing.xs;
 
@@ -154,7 +153,7 @@ export function MapScreen({
   const { packs, progress, start, remove } = useMapPacks();
 
   const clubPacks = useClubMapPacks();
-  const clubPack = clubPacks.find((pack) => pack.source === BASEMAPS[baseOf(basemap)].source);
+  const clubPack = clubPackFor(clubPacks, basemap);
   const mapStyle = useMemo(() => basemapStyle(basemap, clubPack), [basemap, clubPack]);
   const clubStands = radio?.club?.stands;
   const clubAreas = radio?.club?.areas;
@@ -277,17 +276,17 @@ export function MapScreen({
     }
   }, [locate]);
 
-  // The club's ground: its property line, else its map pack's box, else around its stands.
-  // Nothing for a free party.
-  const property =
-    (ground?.boundary ? polygonBounds(ground.boundary) : undefined) ??
-    clubPack?.bounds ??
-    (clubStands?.length ? boundsAround(clubStands.map((s) => s.position)) : undefined);
+  // The club's ground (propertyBounds); nothing for a free party.
+  const property = propertyBounds({
+    boundary: ground?.boundary,
+    pack: clubPack,
+    stands: clubStands,
+  });
   // Fit property frames it in the open map, as the web does (openMapInsets): under the pill,
   // above a bottom sheet and its footer line, or beside a side sheet; inside the safe area.
   const fitPadding = useCallback(() => {
     const pill = mapChrome.inset + mapChrome.pill.height;
-    const room = openMapInsets(sheet, { top: pill, pad: FIT_PAD });
+    const room = openMapInsets(sheet, { top: pill, pad: PROPERTY_FIT_PAD });
     return {
       top: mapTop + room.top,
       right: insets.right + room.right,

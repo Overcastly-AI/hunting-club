@@ -42,9 +42,10 @@ export function hunterAccessibilityLabel(hunter: HunterOnMap, now: number): stri
   return parts.join(', ');
 }
 
-/** Screen-reader label, for example "Ridge Stand, ladder stand, available". */
+/** Screen-reader label, for example "Ridge Stand, ladder stand, available" ("Ridge Stand, available" with no type). */
 export function openStandAccessibilityLabel(stand: OpenStandOnMap): string {
-  return `${stand.name}, ${STAND_TYPE_LABELS[stand.type].toLowerCase()}, ${OPEN_STAND.toLowerCase()}`;
+  const type = stand.type ? STAND_TYPE_LABELS[stand.type].toLowerCase() : undefined;
+  return [stand.name, type, OPEN_STAND.toLowerCase()].filter(Boolean).join(', ');
 }
 
 /** Screen-reader label for your own marker. */

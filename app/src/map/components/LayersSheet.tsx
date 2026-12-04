@@ -1,4 +1,4 @@
-import { UI_BORDER_WIDTH } from '@huntclub/design';
+import { joinMeta, mapPackMeta, UI_BORDER_WIDTH } from '@huntclub/design';
 import { formatShortDate, pluralize } from '@huntclub/shared';
 import {
   Check,
@@ -82,11 +82,12 @@ export const PACK_STATUS_TONE: Record<MapPackStatus, BadgeVariant> = {
   failed: 'warning',
 };
 
-/** "Club map: downloaded Nov 26, 48 MB". */
-export function clubPackText(pack: LocalClubMapPack): string {
-  const date = formatShortDate(new Date(pack.downloadedAt));
-  return `${CLUB_MAP_TITLE}: downloaded ${date}, ${formatBytes(pack.sizeBytes)}`;
-}
+/** The club map row's second line, under its Club map title: "Downloaded Nov 26 · 48 MB". */
+export const clubPackText = (pack: LocalClubMapPack): string =>
+  mapPackMeta(
+    `Downloaded ${formatShortDate(new Date(pack.downloadedAt))}`,
+    formatBytes(pack.sizeBytes),
+  );
 
 /** What is saved on this phone: the heading, then the club's map and each downloaded area. */
 export const SAVED_ON_THIS_PHONE = 'Saved on this phone';
@@ -96,7 +97,7 @@ export const FIT_PROPERTY = 'Fit property';
 
 /** The Saved on this phone row's second line: the club's map, else how many areas, else none. */
 export function savedSummary(packs: readonly MapPack[], clubPack?: LocalClubMapPack): string {
-  if (clubPack) return clubPackText(clubPack);
+  if (clubPack) return joinMeta([CLUB_MAP_TITLE, clubPackText(clubPack)]);
   if (packs.length) return pluralize(packs.length, 'area');
   return 'None yet';
 }

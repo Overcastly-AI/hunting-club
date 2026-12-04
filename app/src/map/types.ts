@@ -32,7 +32,8 @@ export type HunterOnMap = {
 export type OpenStandOnMap = {
   id: string;
   name: string;
-  type: StandType;
+  /** Unknown for a stand heard only over the mesh: its marker is a pin (StandSquare). */
+  type?: StandType;
   position: LatLon;
 };
 

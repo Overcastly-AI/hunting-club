@@ -1,4 +1,4 @@
-import { joinMeta } from '@huntclub/design';
+import { mapPackMeta } from '@huntclub/design';
 import {
   BASEMAP_IDS,
   BASEMAPS,
@@ -341,7 +341,7 @@ function packState(p: MapPack) {
     case 'building':
       return {
         badge: <Badge variant="info">Being built</Badge>,
-        when: `started ${formatDate(p.createdAt)}`,
+        when: `Started ${formatDate(p.createdAt)}`,
       };
     case 'ready':
       return {
@@ -351,13 +351,13 @@ function packState(p: MapPack) {
             Ready
           </Badge>
         ),
-        when: `built ${formatDate(p.builtAt)}`,
+        when: `Built ${formatDate(p.builtAt)}`,
         size: formatBytes(p.sizeBytes),
       };
     case 'failed':
       return {
         badge: <Badge variant="destructive">Failed</Badge>,
-        when: `failed ${formatDate(p.updatedAt)}`,
+        when: `Failed ${formatDate(p.updatedAt)}`,
         reason: p.reason,
       };
   }
@@ -411,7 +411,7 @@ function PackGrid(props: { packs: readonly MapPack[]; blocker: keyof typeof EMPT
               </CardHeader>
               <CardContent className="grid gap-1">
                 <p className="m-0 text-small text-muted-foreground tabular-nums">
-                  {joinMeta([size, when])}
+                  {mapPackMeta(when, size)}
                 </p>
                 {reason ? <p className="m-0 text-body">{reason}</p> : null}
               </CardContent>
