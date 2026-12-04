@@ -11,10 +11,11 @@ import { MapLabel } from './MapLabel';
 const DASH = areaOutline.dash.map((px) => px / areaOutline.width);
 
 /**
- * The club's areas, as the web's plan draws them (docs/DESIGN.md "Dotted club areas",
- * `areaOutline`): each outline dotted in the map's text colour over a faint wash of it, the same
- * in both themes like the other map symbols; on the light Topo basemap in the map's dark halo
- * colour, so it reads on paper. The Map tab (every member) and the club map editor draw it.
+ * The club's areas (docs/DESIGN.md "Dotted club areas", `areaOutline`): each outline dotted in the
+ * map's text colour over a soft dark casing and a light wash of it, so it reads on the aerial at
+ * the zoom the whole ground is framed at, the same in both themes like the other map symbols; on
+ * the light Topo basemap dotted in the map's dark halo colour over a white casing, so it reads on
+ * paper. The Map tab (every member), the clubhouse board and the club map editor draw it.
  */
 export function AreasLayer({
   areas,
@@ -39,12 +40,23 @@ export function AreasLayer({
   );
   if (shapes.features.length === 0) return null;
   const color = onLight ? areaOutline.onLight.color : areaOutline.color;
+  const casing = onLight ? areaOutline.onLight.casingColor : areaOutline.casing.color;
   return (
     <GeoJSONSource id={id} data={shapes}>
       <Layer
         id={`${id}-wash`}
         type="fill"
         paint={{ 'fill-color': color, 'fill-opacity': areaOutline.fillOpacity }}
+      />
+      <Layer
+        id={`${id}-casing`}
+        type="line"
+        layout={{ 'line-join': 'round' }}
+        paint={{
+          'line-color': casing,
+          'line-width': areaOutline.casing.width,
+          'line-opacity': areaOutline.casing.opacity,
+        }}
       />
       <Layer
         id={`${id}-line`}

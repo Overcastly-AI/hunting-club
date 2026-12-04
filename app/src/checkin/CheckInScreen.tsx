@@ -32,7 +32,7 @@ export const WHERE_ARE_YOU_HUNTING = 'Where are you hunting?';
 
 /** Each mode's icon: a ladder stand, an area's outline, a pin, footprints. */
 export const MODE_ICONS: Record<CheckInMode, LucideIcon> = {
-  [CheckInMode.Stand]: STAND_ICON_COMPONENTS.ArrowUpFromLine,
+  [CheckInMode.Stand]: STAND_ICON_COMPONENTS.LadderStand,
   [CheckInMode.Area]: Pentagon,
   [CheckInMode.Spot]: MapPin,
   [CheckInMode.Moving]: Footprints,

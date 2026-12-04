@@ -192,7 +192,7 @@ const PICKER_GAP = space[1];
 
 /**
  * Which names show and where (docs/DESIGN.md "Map chrome" 8, the app's own rule): stands'
- * names from zoom 15 where they fit, and each area's name inside its north edge, moved off or
+ * names from `labels.minZoom` (13) where they fit, and each area's name inside its north edge, moved off or
  * hidden from any stand or stand name it would cover, and none on the sheet (`covered`,
  * `sheetCovers`; `placeMapLabels`).
  */
@@ -1590,7 +1590,7 @@ function Stand(props: {
             !stand.active && 'fill-muted-foreground',
           )}
           x={(label.offset + LABEL.text.halo).toFixed(1)}
-          y={LABEL_BASELINE.toFixed(1)}
+          y={(label.dy + LABEL_BASELINE).toFixed(1)}
           data-width={label.width.toFixed(1)}
         >
           {label.text}

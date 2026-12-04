@@ -63,7 +63,7 @@ type Props = {
 
 /** Each layer's icon in its row. */
 const LAYER_ICONS: Record<MapLayerId, LucideIcon> = {
-  stands: STAND_ICON_COMPONENTS.ArrowUpFromLine,
+  stands: STAND_ICON_COMPONENTS.LadderStand,
   areas: Pentagon,
   hunters: Users,
   scent: Wind,

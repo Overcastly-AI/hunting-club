@@ -4,7 +4,7 @@ import { HelpMarker } from '../../safety/components/HelpMarker';
 import type { IncomingAlert } from '../../safety/alerts';
 import { sizes } from '../../theme';
 import { ALL_LAYERS_ON, type MapLayerVisibility } from '../layers';
-import type { LabelSide } from '../mapLabels';
+import type { LabelSide, StandLabelSide } from '../mapLabels';
 import type { MapData } from '../types';
 import { HunterMarker } from './HunterMarker';
 import { MARKER_ANCHOR, markerAnchor } from './MarkerHitArea';
@@ -12,6 +12,16 @@ import { OpenStandMarker } from './OpenStandMarker';
 
 /** A stand or hunter whose name shows on the left is anchored by its right end. */
 const LEFT_LABEL_ANCHOR = markerAnchor(sizes.minTapTarget, 'left');
+
+/** A stand's anchor for where its name goes (`markerAnchor`); an icon only, by its centre. */
+const STAND_ANCHORS = {
+  right: MARKER_ANCHOR,
+  full: MARKER_ANCHOR,
+  none: MARKER_ANCHOR,
+  left: LEFT_LABEL_ANCHOR,
+  below: markerAnchor(sizes.minTapTarget, 'below'),
+  above: markerAnchor(sizes.minTapTarget, 'above'),
+} as const;
 
 /** MapLibre's own logo, attribution, compass and scale bar are off; the app draws its own. */
 export const MAP_CHROME_OFF = {
@@ -33,7 +43,7 @@ type Props = {
    * The Map tab: the stands that show their name and on which side (`mapLabels`); the rest are
    * icons. Unset elsewhere, where every stand has its name and status.
    */
-  standLabels?: ReadonlyMap<string, LabelSide>;
+  standLabels?: ReadonlyMap<string, StandLabelSide>;
   /** A tap on a stand (the Map tab shows its name). */
   onStandPress?: (id: string) => void;
   /** The stand the hunter tapped: its 2 px primary ring. */
@@ -71,7 +81,7 @@ export function MapLayers({
                 key={stand.id}
                 id={`stand-${stand.id}`}
                 lngLat={[stand.position.lon, stand.position.lat]}
-                {...(label === 'left' ? LEFT_LABEL_ANCHOR : MARKER_ANCHOR)}
+                {...STAND_ANCHORS[label]}
               >
                 <OpenStandMarker
                   stand={stand}

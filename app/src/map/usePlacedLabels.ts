@@ -8,10 +8,16 @@ import {
 
 import { mapTextScale } from '../theme';
 import { cameraViewOf, type CameraView } from './geo';
-import { mapLabels, type LabelledArea, type LabelSide, type MapLabels } from './mapLabels';
+import {
+  mapLabels,
+  type LabelledArea,
+  type LabelSide,
+  type MapLabels,
+  type StandLabelSide,
+} from './mapLabels';
 import type { MapData } from './types';
 
-const NONE: ReadonlyMap<string, LabelSide> = new Map();
+const NONE = new Map<string, never>();
 const NO_AREAS: readonly LabelledArea[] = [];
 const NO_AREA_LABELS: MapLabels['areas'] = [];
 
@@ -27,7 +33,7 @@ export function usePlacedLabels(
   now: number,
   areas: readonly LabelledArea[] = NO_AREAS,
 ): {
-  stands: ReadonlyMap<string, LabelSide>;
+  stands: ReadonlyMap<string, StandLabelSide>;
   hunters: ReadonlyMap<string, LabelSide>;
   areas: MapLabels['areas'];
   onLayout: (event: LayoutChangeEvent) => void;

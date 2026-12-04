@@ -1,10 +1,14 @@
+import { LADDER_STAND_GLYPH, LADDER_STAND_GLYPH_NAME } from '@huntclub/design';
 import { STAND_TYPE_ICON_NAMES, type StandType, type StandTypeIconName } from '@huntclub/shared';
-import { ArrowUpFromLine, Tent, TreePine, type LucideIcon } from 'lucide-react';
+import { createLucideIcon, Tent, TreePine, type LucideIcon } from 'lucide-react';
 
-/** Lucide's components for the shared stand icon names (the app maps the same names). */
+/**
+ * Lucide's components for the shared stand icon names (the app maps the same names); the ladder
+ * stand is the shared glyph (`LADDER_STAND_GLYPH`), drawn as a Lucide icon.
+ */
 export const STAND_ICON_COMPONENTS: Record<StandTypeIconName, LucideIcon> = {
   TreePine,
-  ArrowUpFromLine,
+  LadderStand: createLucideIcon(LADDER_STAND_GLYPH_NAME, LADDER_STAND_GLYPH),
   Tent,
 };
 

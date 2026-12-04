@@ -1,4 +1,4 @@
-import { darkTheme } from '@huntclub/design';
+import { darkTheme, LADDER_STAND_GLYPH, LADDER_STAND_GLYPH_NAME } from '@huntclub/design';
 import { STAND_TYPE_ICON_NAMES, STAND_TYPES } from '@huntclub/shared';
 import { render, screen } from '@testing-library/react-native';
 import type { ReactTestRendererJSON } from 'react-test-renderer';
@@ -45,7 +45,7 @@ describe('icons (Lucide)', () => {
     const icons = drawnIcons();
     expect(icons.map((n) => n.props.className)).toEqual([
       'lucide lucide-navigation-2',
-      'lucide lucide-arrow-up-from-line',
+      `lucide lucide-${LADDER_STAND_GLYPH_NAME}`,
     ]);
     for (const icon of icons) {
       // The north needle is red (alert): the map's only other red, with the unread badge.
@@ -57,6 +57,18 @@ describe('icons (Lucide)', () => {
         importantForAccessibility: 'no-hide-descendants',
       });
     }
+  });
+
+  it('draws a ladder stand as the shared glyph, not an arrow that reads as upload', async () => {
+    await render(<StandTypeIcon type="ladder" />);
+    const drawn: string[] = [];
+    const visit = (node: Node | string) => {
+      if (typeof node === 'string') return;
+      if (typeof node.props.d === 'string') drawn.push(node.props.d);
+      node.children?.forEach(visit);
+    };
+    visit(drawnIcons()[0]!);
+    expect(drawn).toEqual(LADDER_STAND_GLYPH.map(([, { d }]) => d));
   });
 
   it("draws a stand marker's icon at the 16 px it asks for", async () => {

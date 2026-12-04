@@ -134,5 +134,6 @@ const useStyles = makeUiStyles((ui) => ({
   clock: tabularNums,
   sunRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
   sun: { ...uiText('pageTitle'), color: ui.colors.foreground, flexShrink: 1 },
-  lists: { gap: spacing.xl, paddingBottom: spacing.xl },
+  /** Out now, then the open stands: scrolls if more are out than the tablet holds. */
+  lists: { gap: spacing.lg, paddingBottom: spacing.lg },
 }));

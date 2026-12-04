@@ -1,7 +1,8 @@
+import { LADDER_STAND_GLYPH, LADDER_STAND_GLYPH_NAME } from '@huntclub/design';
 import { STAND_TYPE_ICON_NAMES, type StandType, type StandTypeIconName } from '@huntclub/shared';
 import {
   ArrowUp,
-  ArrowUpFromLine,
+  createLucideIcon,
   Navigation2,
   Tent,
   TreePine,
@@ -51,16 +52,17 @@ export function WindArrowIcon({ towardDeg, color }: IconProps & { towardDeg: num
 
 /**
  * lucide-react-native component for each stand-type icon name. The choice of icon per
- * stand type is STAND_TYPE_ICON_NAMES in @huntclub/shared, shared with the club admin.
+ * stand type is STAND_TYPE_ICON_NAMES in @huntclub/shared, shared with the club admin; the
+ * ladder stand is the shared glyph (`LADDER_STAND_GLYPH`), drawn as a Lucide icon.
  */
 export const STAND_ICON_COMPONENTS = {
   TreePine,
-  ArrowUpFromLine,
+  LadderStand: createLucideIcon(LADDER_STAND_GLYPH_NAME, LADDER_STAND_GLYPH),
   Tent,
 } as const satisfies Record<StandTypeIconName, LucideIcon>;
 
 /**
- * Tree stand: a pine. Ladder: an arrow up from the ground. Ground blind: a tent. `size` px (a
+ * Tree stand: a pine. Ladder: a ladder stand's seat on its ladder. Ground blind: a tent. `size` px (a
  * stand marker's 16, redesign spec 3), else the icons' size.
  */
 export function StandTypeIcon({

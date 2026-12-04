@@ -2,7 +2,8 @@
 // the open stands and everyone out, framed on the club's ground (docs/SPEC.md screen 6).
 import { polygonBounds } from '@huntclub/shared';
 import { SAMPLE_PROPERTY } from '@huntclub/shared/sample';
-import { render, screen, within } from '@testing-library/react-native';
+import { mapChrome } from '@huntclub/design';
+import { fireEvent, render, screen, within } from '@testing-library/react-native';
 
 import { ClubGroundContext } from '../../club/ClubProvider';
 import { ClubEntitlementContext } from '../../club/entitlement';
@@ -80,6 +81,40 @@ it("frames the club's whole ground with everyone out on it, clear of the safe ar
     padding: Record<string, number>;
   };
   for (const side of ['top', 'right', 'bottom', 'left']) expect(padding[side]).toBeGreaterThan(0);
+});
+
+it("names the open stand and the club's areas at the zoom it frames the ground at", async () => {
+  const map = await renderBoard();
+  const [west, south, east, north] = polygonBounds(SAMPLE_PROPERTY.boundary);
+  // The board's map pane on a 1280 x 800 tablet, framed on the square-mile sample (zoom 14.3).
+  await fireEvent(screen.getByTestId('board-map'), 'layout', {
+    nativeEvent: { layout: { x: 0, y: 0, width: 616, height: 800 } },
+  });
+  const zoom = 14.3;
+  expect(zoom).toBeGreaterThanOrEqual(mapChrome.labels.minZoom);
+  await fireEvent(screen.getByTestId('board-map'), 'regionDidChange', {
+    nativeEvent: { center: [(west + east) / 2, (south + north) / 2], zoom, bearing: 0 },
+  });
+  // The label's text, once over its halo's copies.
+  expect(map.getByTestId('stand-label')).toHaveTextContent(
+    new RegExp(`^(${SCREENSHOT_CHECK_IN_STAND.name})+$`),
+  );
+  expect(map.getAllByTestId('area-label')).toHaveLength(2);
+  expect(map.getByText('North 40')).toBeTruthy();
+  expect(map.getByText('Creek Bottom')).toBeTruthy();
+  for (const initials of ['DB', 'RK', 'SL']) expect(map.getByText(initials)).toBeTruthy();
+});
+
+it('lists everyone out in two-line cards: the name and time on one line, the place under', async () => {
+  await renderBoard();
+  const heads = screen.getAllByTestId('out-entry-head');
+  expect(heads).toHaveLength(3);
+  for (const head of heads) {
+    expect(within(head).getByText(/^Since /)).toBeTruthy();
+    expect(head.props.style).toMatchObject({ flexDirection: 'row' });
+  }
+  // The open stands follow straight after, in the same scrolling column.
+  expect(screen.getByRole('header', { name: /^Available stands \(1\)$/ })).toBeTruthy();
 });
 
 it('with no club ground yet, frames everyone out as before', async () => {

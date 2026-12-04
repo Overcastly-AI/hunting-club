@@ -288,8 +288,12 @@ const GROUND: ClubGround = {
   ],
 };
 
-/** Where the map opens in these tests, unless a test lets it open on the property. */
-const OPENING = { center: [-77.86, 40.8] as [number, number], zoom: 14 };
+/**
+ * Where the map opens in these tests, unless a test lets it open on the property: a zoom out, just
+ * below the one stand and area names show from.
+ */
+const OPENING_ZOOM = mapChrome.labels.minZoom - 1;
+const OPENING = { center: [-77.86, 40.8] as [number, number], zoom: OPENING_ZOOM };
 
 async function showMap({
   checkedIn = false,
@@ -340,7 +344,7 @@ const region = (
 ) => ({
   nativeEvent: {
     center: [-77.86, 40.8],
-    zoom: 14,
+    zoom: OPENING_ZOOM,
     bearing: 0,
     pitch: 0,
     animated: false,
@@ -559,12 +563,19 @@ describe("the club's property line and areas", () => {
     ).toBeNull();
   });
 
-  it('draws the areas dotted, as the web plan does, and names them from zoom 15', async () => {
+  it('draws the areas dotted over a dark casing, and names them from the label zoom', async () => {
     await showMap({ ground: GROUND });
     expect(paint('club-areas-line')).toMatchObject({
       'line-color': areaOutline.color,
       'line-width': areaOutline.width,
     });
+    expect(paint('club-areas-casing')).toEqual({
+      'line-color': areaOutline.casing.color,
+      'line-width': areaOutline.casing.width,
+      'line-opacity': areaOutline.casing.opacity,
+    });
+    // Wider than the dots, so the band shows either side of them.
+    expect(areaOutline.casing.width).toBeGreaterThan(areaOutline.width);
     expect(paint('club-areas-wash')).toEqual({
       'fill-color': areaOutline.color,
       'fill-opacity': areaOutline.fillOpacity,
@@ -599,6 +610,9 @@ describe("the club's property line and areas", () => {
       'line-width': line.onLight.width,
     });
     expect(paint('club-areas-line')).toMatchObject({ 'line-color': areaOutline.onLight.color });
+    expect(paint('club-areas-casing')).toMatchObject({
+      'line-color': areaOutline.onLight.casingColor,
+    });
   });
 
   it('offers the areas switch, and Fit property frames the property line', async () => {
@@ -729,7 +743,7 @@ describe('stand labels', () => {
     expect(screen.getByTestId('stand-label')).toHaveTextContent(/^(Big Oak Ladder)+$/);
   });
 
-  it('show from zoom 15, one line within the 140 px cap, dropping one that would overlap', async () => {
+  it('show from the label zoom, one line within the 140 px cap, dropping one that would overlap', async () => {
     await showMap({ stands: STANDS });
     await fireEvent(map(), 'regionDidChange', region({ zoom: mapChrome.labels.minZoom + 1 }));
     // The two stands are about 15 px apart at zoom 16: only one name fits.
@@ -744,7 +758,7 @@ describe('stand labels', () => {
     expect(labelled()).toHaveLength(2);
   });
 
-  it('hide just below zoom 15 and show at it', async () => {
+  it('hide just below the label zoom and show at it', async () => {
     await showMap({ stands: [openStandFixture] });
     const at = (zoom: number) =>
       fireEvent(map(), 'regionDidChange', region({ zoom, center: [-77.8501, 40.8] }));
