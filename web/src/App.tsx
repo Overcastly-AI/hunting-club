@@ -126,15 +126,16 @@ export function App(props: WebClubServices) {
   return (
     // Toasts outlive the view that raised them (an editor closes once its save went through).
     <ToastProvider>
-      <Shell api={api} user={auth.user} path={page ? page.path : null} onSignOut={signOut}>
-        {/* Keyed by page: each page mounts fresh, and its heading takes focus. */}
-        <SignedInUserContext.Provider value={auth.user}>
+      {/* Around the shell too: its club block reads the same account's cached data. */}
+      <SignedInUserContext.Provider value={auth.user}>
+        <Shell api={api} user={auth.user} path={page ? page.path : null} onSignOut={signOut}>
+          {/* Keyed by page: each page mounts fresh, and its heading takes focus. */}
           {/* A map page's code loading: no column around it, so the placeholder takes one. */}
           <Suspense key={page?.path ?? ''} fallback={<Loading padded={bleeds(page)} />}>
             {page ? page.render(api) : <NotFound signedIn />}
           </Suspense>
-        </SignedInUserContext.Provider>
-      </Shell>
+        </Shell>
+      </SignedInUserContext.Provider>
     </ToastProvider>
   );
 }

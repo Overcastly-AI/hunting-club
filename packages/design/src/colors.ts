@@ -58,35 +58,33 @@ export const boundary = {
 } as const;
 
 /**
- * A club area's outline (docs/DESIGN.md "Dotted club areas"): round dots in the map's text colour
- * over a dark casing (`casing`) and a light wash of it, on the app's maps and the web plan alike.
- * On a light basemap (Topo) the dots are the map's dark halo colour over the paper-white band, as
- * the property line's halo is (`boundary.onLight`). The app draws the dots as a MapLibre circle
- * layer over points laid along each edge (app `areaDots`), stepped by zoom (`dotZooms`): on
- * Android a `line-dasharray` line drew nothing at all, whatever the dash, and neither did dot
- * icons placed along the edge (UI review 2026-12-04). The web draws them as a zero-length dash
- * with round caps every `spacing` px.
+ * A club area's outline (docs/DESIGN.md "Club areas"): one 2 px dashed line in the area colour
+ * over a light halo, and a light wash of the colour inside, on the app's maps and the web plan
+ * alike. The colour is the violet of a survey's overlay: no other map symbol uses it, it is
+ * not the property line's white, and it reads at 3:1 or better on Topo's paper and against its
+ * own halo on the aerial. Dashes are `dash` px on and `gap` px off. The app cuts them into
+ * geometry (shared `edgeDashes`), laid afresh at each whole zoom in `dashZooms`, and draws them
+ * as a plain line layer over a wider halo line: Android's software GL draws neither a
+ * `line-dasharray` nor symbol icons (UI review 2026-12-04). The web draws the same dash and gap
+ * as an SVG dash array. On a light basemap (Topo) the halo is drawn whole (`onLight`).
  */
 export const areaOutline = {
-  color: colors.text,
-  /** A dot's diameter, px. */
-  width: 2.5,
-  /** Dot centre to dot centre along the edge, px. */
-  spacing: 6,
+  color: '#8A4FE0',
+  /** The dashed line's width, px. */
+  width: 2,
+  /** A dash and the gap after it, px along the edge. */
+  dash: 7,
+  gap: 5,
   /**
-   * The app's dots are laid every `spacing` px at zoom `max`; each zoom out shows every other one
-   * of them, down to `min` (below it the `min` dots show, closer). A club's whole ground is framed
-   * at zoom 13.5 to 14.5 (docs/DESIGN.md "Map chrome" 8); past `max` the dots spread apart.
+   * The app lays its dashes at each whole zoom from `min` to `max` (below `min` the `min` dashes
+   * show, above `max` the `max` ones). A club's whole ground is framed at zoom 13.5 to 14.5
+   * (docs/DESIGN.md "Map chrome" 8).
    */
-  dotZooms: { min: 11, max: 17 },
-  fillOpacity: 0.1,
-  /**
-   * Under the dots, a soft band of the map's halo colour, as the property line has its casing:
-   * 1.5 px dots alone at a 6 % wash all but vanished on the aerial at the zoom a club's whole
-   * ground is framed at (UI review 2026-12-04). On Topo the band is the paper-white stroke.
-   */
-  casing: { color: colors.mapHalo, width: 5, opacity: 0.55 },
-  onLight: { color: boundary.onLight.halo, casingColor: boundary.onLight.stroke },
+  dashZooms: { min: 11, max: 17 },
+  fillOpacity: 0.12,
+  /** The light band under the dashes, so they read on dark timber and pale fields alike. */
+  halo: { color: '#FFFFFF', width: 5, opacity: 0.6 },
+  onLight: { haloOpacity: 1 },
 } as const;
 
 export type ColorToken = keyof typeof colors;

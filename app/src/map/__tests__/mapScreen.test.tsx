@@ -3,7 +3,7 @@
 // and stand labels. Jest has no layout, so each piece's rect comes from what it rendered: its
 // position and size styles, and for the pieces sized by their words (the pill, the footer) the
 // shared text-width estimate of the words it drew.
-import { EDIT_MENU, polygonBounds, propertyLinePolygon } from '@huntclub/shared';
+import { EDIT_MENU, edgeDashes, polygonBounds, propertyLinePolygon } from '@huntclub/shared';
 import {
   areaOutline,
   boundary as line,
@@ -37,7 +37,6 @@ import type { ClubGround } from '../../club/store';
 import { tabBarHeight } from '../../navigation/tabBarLayout';
 import { sizes, spacing } from '../../theme';
 import { createMapDataStore } from '../dataSource';
-import { areaDots } from '../areaDots';
 import { groundPoint } from '../geo';
 import { NOW, hunterFixture, openStandFixture } from '../../test-utils/mapFixtures';
 import { hitHeight, slopOf } from '../../test-utils/a11yAudit';
@@ -569,39 +568,42 @@ describe("the club's property line and areas", () => {
     ).toBeNull();
   });
 
-  it('draws the areas dotted over a dark casing, and names them from the label zoom', async () => {
+  it('draws the areas as dashes over a light halo, and names them from the label zoom', async () => {
     await showMap({ ground: GROUND });
-    // The dots over the casing over the wash: under the casing they would not show.
+    // The dashes over the halo over the wash: under the halo they would not show.
     expect(areaLayers().map((layer) => [layer.testID, layer.type])).toEqual([
       ['layer:club-areas-wash', 'fill'],
-      ['layer:club-areas-casing', 'line'],
-      ['layer:club-areas-dots', 'circle'],
+      ['layer:club-areas-halo', 'line'],
+      ['layer:club-areas-dashes', 'line'],
     ]);
-    // Round dots on points laid along each edge (areaDots), never a line-dasharray or dot icons
-    // (neither drew on Android); each dot shows from its own zoom.
-    expect(byId('layer:club-areas-dots').props.filter).toEqual([
-      '>=',
-      ['zoom'],
-      ['get', 'minZoom'],
+    // Dashes cut into geometry along each edge (edgeDashes) and drawn as a plain line, never a
+    // line-dasharray or icons (neither drew on Android); each zoom shows the dashes laid for it.
+    expect(byId('layer:club-areas-dashes').props.filter).toEqual([
+      'all',
+      ['>=', ['zoom'], ['get', 'minZoom']],
+      ['<', ['zoom'], ['get', 'maxZoom']],
     ]);
-    expect(paint('club-areas-dots')).toEqual({
-      'circle-radius': areaOutline.width / 2,
-      'circle-color': areaOutline.color,
+    expect(paint('club-areas-dashes')).toEqual({
+      'line-color': areaOutline.color,
+      'line-width': areaOutline.width,
     });
     const outlines = byId('source:club-areas').props.data as GeoJSON.FeatureCollection;
     expect(outlines.features).toHaveLength(GROUND.areas.length);
-    expect(byId('source:club-areas-dots').props.data).toEqual({
+    expect(byId('source:club-areas-dashes').props.data).toEqual({
       type: 'FeatureCollection',
-      features: areaDots(outlines.features.map((area) => area.geometry as GeoJSON.Polygon)),
+      features: edgeDashes(
+        outlines.features.map((area) => area.geometry as GeoJSON.Polygon),
+        { dash: areaOutline.dash, gap: areaOutline.gap, zooms: areaOutline.dashZooms },
+      ),
     });
     for (const layer of areaLayers()) expect(JSON.stringify(layer)).not.toMatch(/dasharray|icon/);
-    expect(paint('club-areas-casing')).toEqual({
-      'line-color': areaOutline.casing.color,
-      'line-width': areaOutline.casing.width,
-      'line-opacity': areaOutline.casing.opacity,
+    expect(paint('club-areas-halo')).toEqual({
+      'line-color': areaOutline.halo.color,
+      'line-width': areaOutline.halo.width,
+      'line-opacity': areaOutline.halo.opacity,
     });
-    // Wider than the dots, so the band shows either side of them.
-    expect(areaOutline.casing.width).toBeGreaterThan(areaOutline.width);
+    // Wider than the dashes, so the halo shows either side of them.
+    expect(areaOutline.halo.width).toBeGreaterThan(areaOutline.width);
     expect(paint('club-areas-wash')).toEqual({
       'fill-color': areaOutline.color,
       'fill-opacity': areaOutline.fillOpacity,
@@ -623,7 +625,7 @@ describe("the club's property line and areas", () => {
     expect(screen.queryAllByTestId('corner', hidden)).toEqual([]);
   });
 
-  it('on Topo draws the line wider over a dark halo, and the areas in the halo colour', async () => {
+  it('on Topo draws the line wider over a dark halo, and the areas over their whole halo', async () => {
     await showMap({ ground: GROUND });
     await fireEvent.press(screen.getByRole('button', { name: CONTROL_LABELS.layers }));
     await fireEvent.press(await screen.findByRole('button', { name: 'Topo' }));
@@ -635,11 +637,9 @@ describe("the club's property line and areas", () => {
       'line-color': line.onLight.stroke,
       'line-width': line.onLight.width,
     });
-    expect(paint('club-areas-dots')).toMatchObject({
-      'circle-color': areaOutline.onLight.color,
-    });
-    expect(paint('club-areas-casing')).toMatchObject({
-      'line-color': areaOutline.onLight.casingColor,
+    expect(paint('club-areas-dashes')).toMatchObject({ 'line-color': areaOutline.color });
+    expect(paint('club-areas-halo')).toMatchObject({
+      'line-opacity': areaOutline.onLight.haloOpacity,
     });
   });
 
@@ -649,7 +649,7 @@ describe("the club's property line and areas", () => {
     expect(await screen.findByRole('switch', { name: 'Club areas' })).toBeTruthy();
     await fireEvent.press(screen.getByRole('switch', { name: 'Club areas' }));
     expect(
-      screen.queryByTestId('layer:club-areas-dots', { includeHiddenElements: true }),
+      screen.queryByTestId('layer:club-areas-dashes', { includeHiddenElements: true }),
     ).toBeNull();
     expect(byId('layer:club-line-stroke')).toBeTruthy();
     await fireEvent.press(screen.getByRole('button', { name: 'Fit property' }));

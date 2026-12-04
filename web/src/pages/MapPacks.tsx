@@ -105,7 +105,7 @@ export function MapPacks(props: { api: ClubApi }) {
       return [club, packs, clubPlanState(subscription, Date.now())] as const;
     },
     [props.api],
-    { keepLastOn: isOffline },
+    { keepLastOn: isOffline, cache: 'mapPacks' },
   );
   // A build was just asked for: it counts as building until the next list (which shows it).
   const [requested, setRequested] = useState(false);
@@ -175,6 +175,7 @@ function Blocker(props: { club: Club; plan: ClubPlanState }) {
   if (props.plan !== 'open')
     return (
       <EmptyState
+        placement="page"
         icon={CreditCard}
         title={PLAN_NEEDED.title}
         titleAs="h2"
@@ -191,6 +192,7 @@ function Blocker(props: { club: Club; plan: ClubPlanState }) {
   if (!props.club.boundary)
     return (
       <EmptyState
+        placement="page"
         icon={MapIcon}
         title="Draw the property line first"
         titleAs="h2"
@@ -370,6 +372,12 @@ const EMPTY_PACKS_BODY = {
   needsPlan: 'Built packs show here once the club has a plan. Start one in Billing.',
 } as const;
 
+/** What comes once the first pack is built. */
+const FIRST_PACK_STEPS = [
+  'Members download it in the app before they head out.',
+  'Their map then shows the property with no cell service.',
+] as const;
+
 /** The packs' list name, for screen readers. */
 export const PACK_LIST = 'Club map packs, newest first';
 
@@ -377,7 +385,13 @@ function PackGrid(props: { packs: readonly MapPack[]; blocker: keyof typeof EMPT
   const packs = [...props.packs].sort((a, b) => b.createdAt.localeCompare(a.createdAt));
   if (!packs.length)
     return (
-      <EmptyState icon={MAP_PACK_ICON} title="No map packs yet" titleAs="h2">
+      <EmptyState
+        icon={MAP_PACK_ICON}
+        title="No map packs yet"
+        titleAs="h2"
+        placement="page"
+        steps={props.blocker === 'canBuild' ? FIRST_PACK_STEPS : undefined}
+      >
         {EMPTY_PACKS_BODY[props.blocker]}
       </EmptyState>
     );

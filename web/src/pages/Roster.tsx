@@ -102,7 +102,10 @@ export const CREATE_INVITE = 'Create invite link';
  * invite Dialog: the club's QR code and link. There is no second invite button or card.
  */
 export function Roster(props: { api: ClubApi }) {
-  const members = useAsync(() => props.api.listMembers(), [props.api], { keepLastOn: isOffline });
+  const members = useAsync(() => props.api.listMembers(), [props.api], {
+    keepLastOn: isOffline,
+    cache: 'members',
+  });
   // Nothing is made on open: the invite is made only by its "Create invite link" button
   // (never by an effect, which could run twice and leave unused invites behind).
   const [invite, setInvite] = useState<InviteState>({ kind: 'idle' });
@@ -145,6 +148,10 @@ export function Roster(props: { api: ClubApi }) {
 export const NO_OTHER_MEMBERS = {
   title: 'No other members yet',
   line: `Use ${INVITE_TITLE} above to make the club's QR code. Hunters scan it with their phone camera.`,
+  steps: [
+    'Their app joins the club: its map, stands and areas.',
+    'They show up in this list once their phone has a connection.',
+  ],
 } as const;
 
 const FILTERS: readonly { value: Filter; label: string }[] = [
@@ -205,7 +212,13 @@ function Members(props: { list: readonly Member[] }) {
         ))}
       </Tabs>
       {otherMembers(props.list, me) === 0 ? (
-        <EmptyState icon={UserPlus} title={NO_OTHER_MEMBERS.title} titleAs="h2">
+        <EmptyState
+          icon={UserPlus}
+          title={NO_OTHER_MEMBERS.title}
+          titleAs="h2"
+          placement="page"
+          steps={NO_OTHER_MEMBERS.steps}
+        >
           {NO_OTHER_MEMBERS.line}
         </EmptyState>
       ) : null}

@@ -27,7 +27,7 @@ export function useShellClub(api: ClubApi): AsyncResult<ShellClub> {
       return { club, subscription, me };
     },
     [api],
-    { keepLastOn: isOffline },
+    { keepLastOn: isOffline, cache: 'shell' },
   );
 }
 

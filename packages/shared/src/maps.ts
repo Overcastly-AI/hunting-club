@@ -23,8 +23,14 @@ export const USGS_BASEMAP_ORIGIN = new URL(USGS_BASEMAP_ROOT).origin;
 export const USGS_MAX_TILE_ZOOM = 16;
 /** USGS tiles are 256 px. MapLibre zoom is 512 px based, so map zoom = tile zoom - 1. */
 export const USGS_TILE_SIZE = 256;
+/** MapLibre's zoom is 512 px based: the world is this many px wide at map zoom 0. */
+export const MAP_TILE_SIZE = 512;
+/** The world's width in screen px at a MapLibre (512 px based) zoom. */
+export const mapWorldSize = (zoom: number) => MAP_TILE_SIZE * 2 ** zoom;
+/** MapLibre's deepest zoom. */
+export const MAP_MAX_ZOOM = 24;
 /** Tile zoom = map zoom + this. */
-export const TILE_ZOOM_OFFSET = Math.log2(512 / USGS_TILE_SIZE);
+export const TILE_ZOOM_OFFSET = Math.log2(MAP_TILE_SIZE / USGS_TILE_SIZE);
 
 export type BasemapId = 'topo' | 'aerial';
 

@@ -246,8 +246,8 @@ export const mapChrome = {
   /**
    * The club's own lines over the imagery (redesign spec 1.2 `mapLine` over `mapCasing`, both
    * themes): the property line solid on a dark casing so it reads on the aerial and on Topo's
-   * paper (where the casing is drawn whole, not at its opacity). Widths in px. An area's dotted
-   * edge, casing and wash are `areaOutline` (colors.ts), the app's and the web's alike.
+   * paper (where the casing is drawn whole, not at its opacity). Widths in px. An area's dashed
+   * edge, halo and wash are `areaOutline` (colors.ts), the app's and the web's alike.
    */
   lines: {
     property: { width: 2.5, casing: 5, casingOpacity: 0.55 },

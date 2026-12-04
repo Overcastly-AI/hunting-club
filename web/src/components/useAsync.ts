@@ -1,11 +1,16 @@
 import { ClubApiRequestError } from '@huntclub/shared';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { NoClubAccessError, NoClubError } from '../api/types';
+import { useSignedInUser } from '../signedInUser';
+import { forgetCached, queryKey, readCached, writeCached, type CachedValue } from './queryCache';
 
 export type AsyncState<T> =
   | { status: 'loading' }
-  /** `stale`: the last good value, shown because a reload failed (e.g. offline). */
-  | { status: 'ready'; value: T; stale?: boolean }
+  /**
+   * `stale`: the last good value, shown because a reload failed (e.g. offline). `loadedAt`: when
+   * the value came from the club service (ms), earlier than now while a cached one shows.
+   */
+  | { status: 'ready'; value: T; stale?: boolean; loadedAt?: number }
   | { status: 'error'; message: string }
   /** The person runs no club yet: not an error, the page asks them to create one. */
   | { status: 'noClub' }
@@ -18,6 +23,12 @@ export type AsyncResult<T> = AsyncState<T> & { reload: () => void };
 export interface AsyncOptions {
   /** Keep showing the last loaded value (marked stale) when a reload fails like this. */
   keepLastOn?: (error: unknown) => boolean;
+  /**
+   * The query's name in the admin's cache (`queryCache`), including whatever else it depends on
+   * (a season): the page opens on what it last loaded for the signed-in account, at once, and
+   * loads afresh behind it (stale-while-revalidate). Without a signed-in account, not cached.
+   */
+  cache?: string;
 }
 
 /** The club service could not be reached: keep what was loaded rather than an error. */
@@ -26,35 +37,55 @@ export const isOffline = (error: unknown) =>
 
 export const LOAD_ERROR = 'Could not load this.';
 
-/** Loads `load()` once per `deps` change or reload(); ignores results that arrive after unmount. */
+const ready = <T>(kept: CachedValue<T>, stale?: boolean): AsyncState<T> => ({
+  status: 'ready',
+  value: kept.value,
+  loadedAt: kept.at,
+  ...(stale ? { stale } : {}),
+});
+
+/**
+ * Loads `load()` once per `deps` change or reload(); ignores results that arrive after unmount.
+ * With `cache`, what was last loaded shows at once (from the cache) while it loads again.
+ */
 export function useAsync<T>(
   load: () => Promise<T>,
   deps: readonly unknown[],
   options: AsyncOptions = {},
 ): AsyncResult<T> {
-  const [state, setState] = useState<AsyncState<T>>({ status: 'loading' });
+  const userId = useSignedInUser()?.userId;
+  const key = options.cache && userId ? queryKey(userId, options.cache) : null;
+  const cached = () => (key ? readCached<T>(key) : undefined);
+  const last = useRef<CachedValue<T> | null>(null);
+  const [state, setState] = useState<AsyncState<T>>(() => {
+    last.current = cached() ?? null;
+    return last.current ? ready(last.current) : { status: 'loading' };
+  });
   const [attempt, setAttempt] = useState(0);
-  const last = useRef<{ value: T } | null>(null);
   const reload = useCallback(() => setAttempt((n) => n + 1), []);
   // Re-runs only when a dependency changes or on reload() (the deps array is the caller's contract).
   useEffect(() => {
     let live = true;
-    // While reloading, keep the last value on screen rather than flashing "Loading".
-    setState(last.current ? { status: 'ready', value: last.current.value } : { status: 'loading' });
+    // What this query last loaded, else the last value: on screen while it loads rather than
+    // "Loading".
+    last.current = cached() ?? last.current;
+    setState(last.current ? ready(last.current) : { status: 'loading' });
     load().then(
       (value) => {
         if (!live) return;
-        last.current = { value };
-        setState({ status: 'ready', value });
+        last.current = key ? writeCached(key, value) : { value, at: Date.now() };
+        setState(ready(last.current));
       },
       (error: unknown) => {
         if (!live) return;
         if (error instanceof NoClubError) {
+          if (key) forgetCached(key);
           setState({ status: 'noClub' });
         } else if (error instanceof NoClubAccessError) {
+          if (key) forgetCached(key);
           setState({ status: 'noAccess' });
         } else if (last.current && options.keepLastOn?.(error)) {
-          setState({ status: 'ready', value: last.current.value, stale: true });
+          setState(ready(last.current, true));
         } else {
           setState({ status: 'error', message: LOAD_ERROR });
         }
@@ -63,6 +94,6 @@ export function useAsync<T>(
     return () => {
       live = false;
     };
-  }, [...deps, attempt]);
+  }, [...deps, key, attempt]);
   return { ...state, reload };
 }

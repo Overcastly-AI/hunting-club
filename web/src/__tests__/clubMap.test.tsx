@@ -12,7 +12,7 @@ import { ClubMap, FIT_PADDING } from '../map/ClubMap';
 import { SAMPLE_PLAN } from '../map/sampleProperty';
 import { haloText } from '../map/classes';
 import { translateOf } from '../testing/mapPointer';
-import { slot } from '../map/slots';
+import { MAP_SLOTS, slot } from '../map/slots';
 
 /** Lays every element out at `width` by `height` (jsdom has no layout). */
 function laidOutAt(width: number, height: number) {
@@ -292,18 +292,22 @@ describe("the club map's area names (placeMapLabels, as in the app)", () => {
     return { centreY, stand, unmount };
   }
 
-  it('dots the edge over its casing, as the app does (areaOutline)', () => {
+  it('dashes the edge in the area colour over a light halo, as the app does (areaOutline)', () => {
     draw([SOUTH]);
     const area = document.querySelector(slot('area'))!;
-    expect(area.getAttribute('class')).toContain('[stroke-linecap:round]');
-    // The casing first, so the dots draw over it: zero-length dashes, round-capped into dots.
-    const [casing, dots] = [...area.querySelectorAll('path')];
-    expect(casing!.getAttribute('stroke-width')).toBe(String(areaOutline.casing.width));
-    expect(casing!.getAttribute('stroke-opacity')).toBe(String(areaOutline.casing.opacity));
-    expect(casing!.hasAttribute('stroke-dasharray')).toBe(false);
-    expect(dots!.getAttribute('stroke-width')).toBe(String(areaOutline.width));
-    expect(dots!.getAttribute('stroke-dasharray')).toBe(`0 ${areaOutline.spacing}`);
-    expect(dots!.getAttribute('fill-opacity')).toBe(String(areaOutline.fillOpacity));
+    // The halo first, so the dashes draw over it.
+    const [halo, edge] = [...area.querySelectorAll('path')];
+    expect(halo!.getAttribute('data-slot')).toBe(MAP_SLOTS.areaHalo);
+    expect(halo!.getAttribute('stroke')).toBe(areaOutline.halo.color);
+    expect(halo!.getAttribute('stroke-width')).toBe(String(areaOutline.halo.width));
+    expect(halo!.getAttribute('stroke-opacity')).toBe(String(areaOutline.halo.opacity));
+    expect(halo!.hasAttribute('stroke-dasharray')).toBe(false);
+    expect(edge!.getAttribute('data-slot')).toBe(MAP_SLOTS.areaEdge);
+    expect(edge!.getAttribute('stroke')).toBe(areaOutline.color);
+    expect(edge!.getAttribute('stroke-width')).toBe(String(areaOutline.width));
+    expect(edge!.getAttribute('stroke-dasharray')).toBe(`${areaOutline.dash} ${areaOutline.gap}`);
+    expect(edge!.getAttribute('fill')).toBe(areaOutline.color);
+    expect(edge!.getAttribute('fill-opacity')).toBe(String(areaOutline.fillOpacity));
   });
 
   it('sits just inside the north edge where no stand is near', () => {
