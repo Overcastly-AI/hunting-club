@@ -151,7 +151,7 @@ describe('the sample club', () => {
     );
   });
 
-  it("gives the board's radio the map's three hunters, checked in where the map puts them", () => {
+  it("gives the board's radio the map's three hunters, checked in where the map puts them, and its open stands", () => {
     const board = screenshotBoard(SCREENSHOT_NOW);
     const fromRadio = buildMapData(
       {
@@ -159,6 +159,7 @@ describe('the sample club', () => {
         radioConnected: true,
         nodes: board.nodes,
         checkIns: board.checkIns,
+        stands: board.stands,
       },
       board.names,
       SCREENSHOT_NOW,
@@ -167,6 +168,7 @@ describe('the sample club', () => {
       Object.fromEntries(hunters.map((h) => [h.id, h.place]));
     expect(placeOf(fromRadio)).toEqual(placeOf(screenshotMapData(SCREENSHOT_NOW)));
     expect(fromRadio.mesh.radioCount).toBe(3);
+    expect(fromRadio.openStands).toEqual(screenshotMapData(SCREENSHOT_NOW).openStands);
   });
 
   it("saves the sample pack as the club's map pack for the map's basemap, only when the archive is there", async () => {

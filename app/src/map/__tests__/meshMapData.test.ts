@@ -9,8 +9,11 @@ import {
 
 import { MINUTE_MS } from '@huntclub/core';
 
+import { CLUB_STANDS } from '../../test-utils/checkInFixtures';
 import { NOW, nodeDb } from '../../test-utils/mapFixtures';
+import { openStandOnMap } from '../clubGround';
 import { createMapDataStore } from '../dataSource';
+import { openClubStands, type ClubStand } from '../../checkin/placement';
 import { UNNAMED_STAND } from '../labels';
 import {
   buildMapData,
@@ -178,6 +181,55 @@ describe('buildMapData', () => {
   });
 });
 
+describe('buildMapData open stands', () => {
+  // CLUB_STANDS: Oak Ridge (1) and Pond Box (2) free; Creek Stand (3) taken in the club's list.
+  const [pondBox, , oakRidge] = CLUB_STANDS as [ClubStand, ClubStand, ClubStand];
+  const openOf = (over: Partial<MeshSnapshot>) =>
+    buildMapData(snapshot({ stands: CLUB_STANDS, ...over }), {}, NOW).openStands;
+
+  it("shows the club's stands nobody is in, by name, as the map draws them", () => {
+    expect(openOf({ checkIns: [] })).toEqual([oakRidge, pondBox].map(openStandOnMap));
+  });
+
+  it('closes a stand someone is checked in to over the mesh, ours included', () => {
+    expect(openOf({ checkIns: [checkIn(DALE, CheckInMode.Stand, { standId: 1 })] })).toEqual([
+      openStandOnMap(pondBox),
+    ]);
+    expect(openOf({ checkIns: [checkIn(ME, CheckInMode.Stand, { standId: 2 })] })).toEqual([
+      openStandOnMap(oakRidge),
+    ]);
+  });
+
+  it('leaves every free stand open for a hunter on the move, at a spot or in an area', () => {
+    const data = buildMapData(
+      snapshot({
+        stands: CLUB_STANDS,
+        checkIns: [
+          checkIn(SAM, CheckInMode.Moving),
+          checkIn(DALE, CheckInMode.Spot, { pin: { lat: 40.81, lon: -77.84 } }),
+          checkIn(ME, CheckInMode.Area, { areaId: 9 }),
+        ],
+      }),
+      {},
+      NOW,
+    );
+    expect(data.openStands.map((s) => s.name)).toEqual(['Oak Ridge', 'Pond Box']);
+    expect(data.hunters.map((h) => h.displayName)).toEqual(['Sam', 'Dale']);
+  });
+
+  it('shows no open stands with no club saved here (a free party, offline), and still the hunters', () => {
+    const data = buildMapData(snapshot({ stands: undefined }), {}, NOW);
+    expect(data.openStands).toEqual([]);
+    expect(data.hunters.map((h) => h.displayName)).toEqual(['Dale']);
+    expect(buildMapData(snapshot({ stands: [] }), {}, NOW).openStands).toEqual([]);
+  });
+
+  it("lists the same open stands as the clubhouse board's list", () => {
+    const checkIns = [checkIn(DALE, CheckInMode.Stand, { standId: 1 })];
+    expect(openOf({ checkIns })).toEqual(openClubStands(CLUB_STANDS, checkIns).map(openStandOnMap));
+  });
+});
+
 class FakeClient extends Emitter<MeshClientEvents> {
   nodes = new Map<number, MapNode>();
   myNodeNum = ME;
@@ -214,6 +266,20 @@ describe('connectMapData', () => {
     stop();
     board.set([checkIn(DALE, CheckInMode.Moving)]);
     expect(store.getSnapshot().hunters).toEqual([]);
+  });
+
+  it("keeps the club's open stands in step with check-ins, and none without club stands", () => {
+    const client = new FakeClient();
+    const board = new FakeBoard();
+    const store = createMapDataStore();
+    connectMapData({ client, board, stands: CLUB_STANDS }, store, {}, () => NOW);
+    expect(store.getSnapshot().openStands.map((s) => s.name)).toEqual(['Oak Ridge', 'Pond Box']);
+    board.set([checkIn(DALE, CheckInMode.Stand, { standId: 2 })]);
+    expect(store.getSnapshot().openStands.map((s) => s.name)).toEqual(['Oak Ridge']);
+
+    const free = createMapDataStore();
+    connectMapData({ client, board }, free, {}, () => NOW);
+    expect(free.getSnapshot().openStands).toEqual([]);
   });
 
   it('counts radios heard and shows hunters from the same radio node DB', () => {

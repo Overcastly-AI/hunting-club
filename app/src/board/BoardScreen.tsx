@@ -87,7 +87,7 @@ export function BoardScreen() {
   return (
     <View style={styles.root}>
       <View style={styles.mapPane}>
-        <BoardMap radio={radio} now={now} openStands={board.openStands} />
+        <BoardMap radio={radio} now={now} />
       </View>
       <SafeAreaView style={styles.listPane} edges={['top', 'right', 'bottom']}>
         <View style={styles.header}>

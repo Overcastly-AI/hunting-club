@@ -12,10 +12,11 @@ import {
 } from '@huntclub/shared/sample';
 
 import { chatItemId, groupConversation, type ChatItem } from '../chat/model';
-import type { ClubArea, ClubStand } from '../checkin/placement';
+import { openClubStands, type ClubArea, type ClubStand } from '../checkin/placement';
 import type { ClubEntitlement } from '../club/entitlement';
 import type { ClubGround, ClubSnapshot } from '../club/store';
 import type { MyProfile } from '../db/appState';
+import { openStandOnMap } from '../map/clubGround';
 import type { MapNames, MapNode } from '../map/meshMapData';
 import type { HunterOnMap, HunterPlace, MapData } from '../map/types';
 
@@ -180,14 +181,8 @@ export function screenshotMapData(now: number): MapData {
   }));
   return {
     hunters,
-    openStands: [
-      {
-        id: bigOak.name,
-        name: bigOak.name,
-        type: bigOak.type,
-        position: { lat: bigOak.lat, lon: bigOak.lon },
-      },
-    ],
+    // The same rule as the radio's map data: Creek Stand is taken (Dale is in it).
+    openStands: openClubStands(SCREENSHOT_CLUB.stands, []).map(openStandOnMap),
     mesh: {
       radioConnected: true,
       radioCount: HUNTERS.length,

@@ -1,4 +1,4 @@
-import type { Placement } from '@huntclub/core';
+import type { MemberCheckIn, Placement } from '@huntclub/core';
 import { CheckInMode, type LatLon } from '@huntclub/mesh';
 import type { Polygon, StandType } from '@huntclub/shared';
 
@@ -62,4 +62,19 @@ export function sortStands(stands: readonly ClubStand[], here: LatLon | undefine
   return [...stands].sort(
     (a, b) => Number(!!a.occupiedBy) - Number(!!b.occupiedBy) || distance(a) - distance(b),
   );
+}
+
+/**
+ * Club stands nobody is in, by name: the one rule for the Map tab and the clubhouse board. A stand
+ * is taken when the club's list says someone is in it, or anyone's open check-in heard over the
+ * mesh (ours included) is for it. Hunters at a spot, in an area or on the move take no stand.
+ */
+export function openClubStands(
+  stands: readonly ClubStand[],
+  checkIns: readonly Pick<MemberCheckIn, 'standId'>[],
+): ClubStand[] {
+  const taken = new Set(checkIns.map((c) => c.standId).filter((id) => id !== undefined));
+  return stands
+    .filter((stand) => !stand.occupiedBy && !taken.has(stand.meshId))
+    .sort((a, b) => a.name.localeCompare(b.name));
 }
