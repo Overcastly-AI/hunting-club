@@ -508,7 +508,7 @@ describe('page content', () => {
 });
 
 describe('features and FAQ', () => {
-  it('gives every feature group an anchor, words for Free and Club, and a real capture or a labelled frame', () => {
+  it('gives every feature group an anchor, words for Free and Club, and a real capture or none', () => {
     const features = domOf(page(PAGE_PATHS.features));
     const ids = FEATURE_GROUPS.map((g) => g.id);
     expect(new Set(ids).size).toBe(ids.length);
@@ -520,10 +520,8 @@ describe('features and FAQ', () => {
         ...(group.free ? ['Free'] : []),
         ...(group.club ? [group.free ? 'Club adds' : 'Club'] : []),
       ]);
-      if ('comingSoon' in group.shot) {
-        expect(
-          band.querySelector(`[aria-label="Screenshot coming soon: ${group.shot.comingSoon}"]`),
-        ).not.toBeNull();
+      if (!group.shot) {
+        expect(band.querySelector('img, [role="img"]')).toBeNull();
       } else {
         const img = band.querySelector('img')!;
         expect([img.getAttribute('src'), img.getAttribute('alt')]).toEqual([
