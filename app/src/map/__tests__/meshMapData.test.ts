@@ -11,9 +11,8 @@ import { MINUTE_MS } from '@huntclub/core';
 
 import { CLUB_STANDS } from '../../test-utils/checkInFixtures';
 import { NOW, nodeDb } from '../../test-utils/mapFixtures';
-import { openStandOnMap } from '../clubGround';
 import { createMapDataStore } from '../dataSource';
-import { openClubStands, type ClubStand } from '../../checkin/placement';
+import { openClubStands, openStandOnMap, type ClubStand } from '../../checkin/placement';
 import { UNNAMED_STAND } from '../labels';
 import {
   buildMapData,
