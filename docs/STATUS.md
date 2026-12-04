@@ -67,7 +67,10 @@ Coordinator log. Updated by the coordinating session; read this first when resum
 
 | Task | Session | Branch / PR | Status |
 |---|---|---|---|
-| App editing follow-ups (a mesh id for stands created offline; a UI message for refused edits) | — | `app-edit-followups` | In progress (2026-12-04 07:34 UTC) |
+| Safety-state audit | — | `safety-state-audit` | In progress (2026-12-04 09:10 UTC) |
+| Radio services survive club syncs (radio-survives-sync) | — | #181 | Closed by merge (4afcdcb) |
+| Mesh id follow-ups (meshid-followups: re-send a check-in after a renumber, refused-rename note) | — | #180 | Closed by merge (86f1f07) |
+| App editing follow-ups (app-edit-followups: a mesh id for stands created offline; a UI message for refused edits) | — | #179 | Closed by merge (f047e6f) |
 | Site /features board and map pack pictures (all 29 site images regenerated from run 47281729820) | — | #177 | Closed by merge (b36ab08) |
 | Area outline dots, second attempt (circle layer over sampled edge points; Android drew no dots with line-dasharray or the #174 symbol layer) | — | #176 | Closed by merge (7281403); dots render in both themes and on the tablet board |
 | Area outline dots as a symbol layer (web reads `areaOutline`) | — | #174 | Closed by merge (61596b0); dots still missing on Android |
@@ -79,7 +82,7 @@ Coordinator log. Updated by the coordinating session; read this first when resum
 | Redesign Phase 2c: app Map tab | — | #148 | Closed by merge (3596f7d) |
 | Redesign Phase 2a: web My club map | — | #149 | Closed by merge (63b6b94) |
 
-Active: app-edit-followups. At most 2 workers at a time. Remote branch `redesign-2b` is left in place (the proxy refused the delete).
+Active: safety-state audit (branch `safety-state-audit`), in progress. At most 2 workers at a time. Remote branch `redesign-2b` is left in place (the proxy refused the delete).
 
 ## Decisions log
 
@@ -152,10 +155,29 @@ Active: app-edit-followups. At most 2 workers at a time. Remote branch `redesign
 - 2026-12-04 ~06:10–07:30: **Merged:** #175 (STATUS); #176 at 7281403 (club area dots as a circle layer over sampled edge points, `app/src/map/areaDots.ts`; dot image and symbol layer removed); #177 at b36ab08 (site: clubhouse board and map pack pictures back on /features; all 29 site images regenerated from App screenshots run 47281729820; `images.py` takes several artifact folders).
 - 2026-12-04 **Screenshot review 06:58 UTC (App screenshots run 47281729820):** the area outline dots render in both themes and on the tablet board. With that, every 03:00 and 05:58 review item is done. Verified 07:34 UTC: /features on dev serves the board and map pack pictures (both 200).
 - Lesson (2026-12-04): on the Android screenshot emulator (software GL), neither `line-dasharray` nor symbol icons rendered, but circle layers do. Prefer circle, fill and line layers for map chrome that must show in screenshots.
-- 2026-12-04 **Waiting on:** the UI Director re-review (requested 00:35 UTC) and the UAT retest (requested 00:35 UTC); no replies as of 07:34 UTC.
+- 2026-12-04 ~07:50–09:10: **Merged:** #178 (STATUS); #179 at f047e6f (mesh ids for stands and areas made offline: one rule in `packages/shared/src/meshIds.ts`, counted ids 1 to 2^31−1, derived ids (FNV-1a of the UUID) 2^31 to 2^32−1; the club API keeps the first claim via `MESHCLAIM` guard items; refused edits are no longer dropped but show as notes: `refused_club_edits`, migration 16, `RefusedEdits`, `refusalWords`); #180 at 86f1f07 (a check-in is re-sent once when a stand's mesh id is renumbered after a collision, `CheckInController.renumber`; refused renames show a note; SPEC line on the mesh id ranges); #181 at 4afcdcb (**SAFETY**, see below).
+- 2026-12-04 **SAFETY fix (#181, 4afcdcb):** every club sync (app open, the Sync button, any admin edit) rebuilt the radio services. That lost:
+  - an Ask for a Hand in progress and its retries
+  - the board's heard check-ins
+  - "Still out?" prompts and alerts
+  - receipt rate limits and chat delivery tracking
+
+  `RadioServices.setClub()` now applies a reload of the same club in place. Services are rebuilt only on a new radio link or a `clubLinkKey()` change.
+- Lesson (2026-12-04): a reload must never rebuild safety services. New provider-level tests in `clubReload.test.tsx` guard this.
+- 2026-12-04 **Device checks needed (iOS and Android)** for #179–#181:
+  - Add a stand in airplane mode and check in at it.
+  - Two phones each add a stand offline: the ids must be distinct after sync.
+  - A forced id collision is re-announced once.
+  - Demote an admin who has queued edits: a note appears and VoiceOver/TalkBack read it.
+  - A refused rename shows a note.
+  - Start an Ask for a Hand, then sync from the Club tab: it stays active and retrying.
+  - With another hunter checked in, sync: the board keeps them.
+  - Syncing while checked in keeps the check-in and location sharing.
+- 2026-12-04 **Open questions (conservative choices made, not blocking):** a check-in naming a stand this phone hasn't synced yet shows with no name; refusal notes have no badge and no expiry.
+- 2026-12-04 **Waiting on:** the UI Director re-review (requested 00:35 UTC) and the UAT retest (requested 00:35 UTC); no replies as of 09:04 UTC.
 - 2026-12-03 **Emails sent:** redesign plan reply to the UI Director ~03:10 (phases, open decisions, pins, four CLAUDE.md rule conflicts asked of the owner); daily status 13:05; design mockups to the user (#143); reply to the UI Director's plan acceptance 15:08; UAT retest reply 16:12; Phase 1 deploy notice 17:10; Phase 2 notice and 4 JPGs to the UI Director 19:30 (msg 1a23d63587777fda); UAT reply with the #150 retest request 20:05; Phase 4 notice to the UI Director 19:59 (msg 1a23d7dbe2ce7464); Phase 3 notice to the UI Director 20:49 (msg 1a23dabc4561a6ac); UAT retest request for Phase 3 and the site 20:49 (msg 1a23dabcc3541f5f). The Phase 1a worker launch was first denied by the permission classifier; the user then confirmed the redesign directly (~13:10).
 - Lesson (2026-12-03): the UAT 12-03 00:17 retest was missed until 16:10 because the thread preview (THREAD_VIEW_SUMMARY) was stale. Always check messageCount with `get_thread` METADATA_ONLY.
-- Backlog (app editing, after #134): a mesh id for stands created offline (**in progress** on branch `app-edit-followups`); a UI message for refused edits (**in progress** on branch `app-edit-followups`); device checks of handle drag versus map pan and the Android keyboard. Per SPEC line 140.
+- Backlog (app editing, after #134): a mesh id for stands created offline (**done**, #179, #180); a UI message for refused edits (**done**, #179, #180); device checks of the mesh id and refused-edit work (**open**, see the 2026-12-04 list above); device checks of handle drag versus map pan and the Android keyboard. Per SPEC line 140.
 - Backlog (needs owner or SPEC decision): the Stands page "Checked in · name" status needs a backend feed; check-ins are mesh-only.
 - Check the Actions free-tier minutes now that `app-screenshots.yml` runs on push (#131).
 - All workers paused 15:15 UTC (remaining work waits on owner: GitHub dev env/variable, Stripe, Apple Team ID/Android fingerprints, field test).
