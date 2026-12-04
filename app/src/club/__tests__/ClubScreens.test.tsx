@@ -1,5 +1,6 @@
 // Club mode on the Club tab and the join screen, on an in-memory database and a
 // fake club API (no network, no native modules).
+import { ClubApiRequestError } from '@huntclub/shared';
 import { Fragment } from 'react';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react-native';
 
@@ -23,6 +24,9 @@ import type { ClubServices } from '../ClubProvider';
 import { JoinClubScreen } from '../JoinClubScreen';
 import { nameCopy } from '../../profile/copy';
 import { clubCopy } from '../copy';
+import { queueStand } from '../edits';
+import { loadOutbox } from '../outbox';
+import { loadRefusedEdits, NOT_KEPT, recordRefusal, REFUSAL_DISMISS } from '../refusals';
 import { loadClubs } from '../store';
 import { joinClubFromLink, syncClub } from '../sync';
 
@@ -191,4 +195,67 @@ it('sends party QR codes and other links elsewhere', async () => {
   expect(await screen.findByText(clubCopy.join.notClub)).toBeTruthy();
   await rerender(wrap(<JoinClubScreen url="https://example.com" onDone={jest.fn()} />));
   await waitFor(() => expect(screen.getByText(clubCopy.join.badLink)).toBeTruthy());
+});
+
+describe('a queued map edit the club refused in a background sync', () => {
+  it('shows on the Club tab what did not save and why until OK, and is not sent again', async () => {
+    const synced = fakeClubApi({ admin: true });
+    // The club has since made this admin a member: the club API refuses map edits.
+    const cloud = fakeClubApi();
+    const { db, wrap } = await setup({
+      session: fakeSession(true),
+      api: cloud,
+      secrets: memorySecureStorage(),
+    });
+    await joinClubFromLink(
+      db,
+      memorySecureStorage(),
+      clubJoinUrl(),
+      { displayName: 'Max', initials: 'MX' },
+      NOW,
+    );
+    await syncClub(db, synced, CLUB_ID, NOW);
+    const blind = { name: 'Field Blind', type: 'ground_blind' as const, lat: 40, lon: -90 };
+    await queueStand(db, CLUB_ID, { fields: blind }, NOW);
+
+    await render(wrap(<ClubSection now={() => NOW} />));
+    const title = 'Stand “Field Blind” not saved';
+    expect(await screen.findByText(title)).toBeTruthy();
+    expect(screen.getByText(`Only club admins can change the stand. ${NOT_KEPT}`)).toBeTruthy();
+    expect(cloud.createStand).toHaveBeenCalledTimes(1);
+    expect(await loadOutbox(db, ['stand'])).toEqual([]);
+
+    // OK, spoken with what it dismisses, clears it for good.
+    const ok = screen.getByLabelText(REFUSAL_DISMISS.spoken(title));
+    expect(ok).toBeTruthy();
+    await fireEvent.press(ok);
+    await waitFor(() => expect(screen.queryByText(title)).toBeNull());
+    expect(await loadRefusedEdits(db)).toEqual([]);
+  });
+
+  it("shows nothing for another club's refusals", async () => {
+    const { db, wrap } = await setup({
+      session: fakeSession(true),
+      api: fakeClubApi(),
+      secrets: memorySecureStorage(),
+    });
+    await joinClubFromLink(
+      db,
+      memorySecureStorage(),
+      clubJoinUrl(),
+      { displayName: 'Max', initials: 'MX' },
+      NOW,
+    );
+    await syncClub(db, fakeClubApi({ admin: true }), CLUB_ID, NOW);
+    const other = '00000000-0000-4000-8000-0000000000ff';
+    await recordRefusal(
+      db,
+      { key: `line:${other}`, clubId: other, kind: 'propertyLine', deleted: false, name: null },
+      new ClubApiRequestError('forbidden', 403),
+      NOW,
+    );
+    await render(wrap(<ClubSection now={() => NOW} />));
+    expect(await screen.findByText('Oak Ridge')).toBeTruthy();
+    expect(screen.queryByText('Property line not saved')).toBeNull();
+  });
 });

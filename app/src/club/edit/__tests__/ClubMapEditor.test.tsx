@@ -41,6 +41,8 @@ import {
   stand,
 } from '../../../test-utils/fakeClubApi';
 import { ClubSection } from '../../ClubSection';
+import { NOT_KEPT, REFUSAL_DISMISS } from '../../refusals';
+import { TONES } from '../../../ui/tones';
 import { loadOutbox } from '../../outbox';
 import { joinClubFromLink, syncClub } from '../../sync';
 import { ClubMapEditor, openMapCross, type EditorOpening } from '../ClubMapEditor';
@@ -62,7 +64,7 @@ const VIEW = { center: { lon: -90.002, lat: 40.002 }, zoom: 16, bearing: 0 };
 
 /**
  * A phone that synced CLUB_ID (with `areas`) as `role`, then opens the editor with the club API
- * (signed in): online unless `offline`.
+ * (signed in): online unless `offline`; `demoted`: the club has made the admin a member since.
  */
 async function openEditor(
   role: 'admin' | 'member',
@@ -70,10 +72,11 @@ async function openEditor(
     offline = false,
     areas = [],
     opening,
-  }: { offline?: boolean; areas?: Area[]; opening?: EditorOpening } = {},
+    demoted = false,
+  }: { offline?: boolean; areas?: Area[]; opening?: EditorOpening; demoted?: boolean } = {},
 ) {
   const admin = role === 'admin';
-  const cloud = fakeClubApi({ ...PAID, admin, offline, areas });
+  const cloud = fakeClubApi({ ...PAID, admin: admin && !demoted, offline, areas });
   const synced = fakeClubApi({ ...PAID, admin, areas });
   const { db, wrap } = await clubWrapper(
     { session: fakeSession(true), api: cloud, secrets: memorySecureStorage() },
@@ -257,6 +260,30 @@ describe('the property line', () => {
   });
 });
 
+describe('a change the club refuses', () => {
+  it('says what did not save and why, in the warning note with OK, not as saved', async () => {
+    const { cloud, db } = await openEditor('admin', { demoted: true });
+    await fromMenu(editCopy.drawLine);
+    for (const corner of SQUARE) await tapMap(corner);
+    await fireEvent.press(screen.getByLabelText(DRAW_TOOLS.close));
+    await fireEvent.press(screen.getByText(EDIT_PILL.done));
+    const title = await screen.findByText('Property line not saved');
+    expect(cloud.updateClub).toHaveBeenCalledTimes(1);
+    expect(
+      screen.getByText(`Only club admins can change the property line. ${NOT_KEPT}`),
+    ).toBeTruthy();
+    expect(screen.queryByText(editCopy.saved('property line', 'sent'))).toBeNull();
+    expect(screen.queryByText(editCopy.saved('property line', 'queued'))).toBeNull();
+    // In the theme's warning tone (never red), spoken when it appears.
+    const { colors } = uiThemes.dark;
+    expect(StyleSheet.flatten(title.props.style).color).toBe(colors[TONES.warning.color]);
+    // Discarded, not queued to try again.
+    expect(await loadOutbox(db, ['propertyLine'])).toEqual([]);
+    await fireEvent.press(screen.getByLabelText(REFUSAL_DISMISS.spoken('Property line not saved')));
+    await waitFor(() => expect(screen.queryByText('Property line not saved')).toBeNull());
+  });
+});
+
 describe('stands', () => {
   it('says where to put a stand before it has a place, and sends nothing', async () => {
     const { cloud } = await openEditor('admin');
@@ -341,6 +368,8 @@ describe('areas', () => {
       expect(cloud.createArea).toHaveBeenCalledWith(CLUB_ID, {
         name: 'Bean Field',
         boundary: propertyLinePolygon(SQUARE),
+        // The mesh id it has on this phone already (the shared rule), proposed to the club.
+        meshId: expect.any(Number),
       }),
     );
     expect(await screen.findByText(editCopy.saved('area', 'sent'))).toBeTruthy();

@@ -4,6 +4,7 @@ import {
   checkStand,
   isPlaced,
   newStand,
+  refusalWords,
   saveError,
   STAND_PROBLEMS,
   standDraft,
@@ -49,5 +50,24 @@ describe('save errors', () => {
     expect(saveError(new Error('x'), 'property line')).toBe(
       'Could not save the property line. Try again.',
     );
+  });
+
+  it('says why for a paused club, a place gone from the club and a conflict', () => {
+    expect(saveError(new ClubApiRequestError('club_inactive', 403), 'stand')).toBe(
+      'Club features are paused until the club renews.',
+    );
+    expect(saveError(new ClubApiRequestError('not_found', 404), 'area')).toBe(
+      'The area is no longer on the club map.',
+    );
+    expect(saveError(new ClubApiRequestError('conflict', 409), 'stand')).toBe(
+      'It conflicts with what the club already has.',
+    );
+  });
+
+  it('words a stored refusal (code and message) as it words the error', () => {
+    expect(refusalWords({ code: 'forbidden', message: 'forbidden' }, 'property line')).toBe(
+      saveError(new ClubApiRequestError('forbidden', 403), 'property line'),
+    );
+    expect(refusalWords({ code: 'invalid', message: 'Too small' }, 'area')).toBe('Too small');
   });
 });

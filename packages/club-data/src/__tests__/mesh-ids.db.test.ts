@@ -1,6 +1,8 @@
 // Port of supabase/tests/database/45_mesh_ids.test.sql: radio ids for stands and
-// areas are server-assigned, per club and kind, from 1, never reused, immutable.
+// areas are server-assigned, per club and kind, from 1, never reused, immutable; and the
+// derived ids phones propose for places they made offline.
 import { QueryCommand } from '@aws-sdk/lib-dynamodb';
+import { derivedMeshId, isDerivedMeshId } from '@huntclub/shared';
 import { SERVICE } from '../index';
 import { ATTR, keys } from '../items';
 import { POLYGON, World, expectCode } from '../testing/world';
@@ -101,4 +103,87 @@ it('area mesh ids are unique within a club, even when created concurrently', asy
   );
   const ids = (await w.data.listAreas(SERVICE, oak())).map((a) => a.meshId).sort((a, b) => a - b);
   expect(ids).toEqual(Array.from({ length: 11 }, (_, i) => i + 1));
+});
+
+describe('a place made on a phone offline (derived mesh ids, @huntclub/shared meshIds.ts)', () => {
+  const pine = () => w.club('Pine Hollow');
+  const proposed = derivedMeshId('00000000-0000-4000-8000-0000000b1e55');
+  const counter = async (kind: 'STAND' | 'AREA') =>
+    (
+      await w.raw.send(
+        new QueryCommand({
+          TableName: w.tableName,
+          KeyConditionExpression: '#pk = :pk AND #sk = :sk',
+          ExpressionAttributeNames: { '#pk': ATTR.PK, '#sk': ATTR.SK },
+          ExpressionAttributeValues: { ':pk': keys.club(pine())[ATTR.PK], ':sk': `MESHID#${kind}` },
+        }),
+      )
+    ).Items?.[0]?.lastValue as number | undefined;
+
+  it('keeps the derived id the phone proposed (and already used on the radio)', async () => {
+    const before = await counter('STAND');
+    const made = await w.data.createStand(w.as('pat'), pine(), {
+      ...stand('Offline Blind'),
+      meshId: proposed,
+    });
+    expect(made.meshId).toBe(proposed);
+    expect((await w.data.listStands(SERVICE, pine())).map((s) => s.meshId)).toContain(proposed);
+    // The counter is untouched: counted ids carry on from where they were.
+    expect(await counter('STAND')).toBe(before);
+  });
+
+  it('gives the next counted id to a second place proposing a claimed id', async () => {
+    const before = (await counter('STAND'))!;
+    const second = await w.data.createStand(w.as('pat'), pine(), {
+      ...stand('Other Phone'),
+      meshId: proposed,
+    });
+    expect(second.meshId).toBe(before + 1);
+    expect(isDerivedMeshId(second.meshId)).toBe(false);
+    const ids = await meshIds(pine());
+    expect(new Set(ids).size).toBe(ids.length);
+  });
+
+  it("never hands a deleted place's derived id to another", async () => {
+    const offline = (await w.data.listStands(SERVICE, pine())).find((s) => s.meshId === proposed)!;
+    await w.data.deleteStand(w.as('pat'), pine(), offline.id);
+    const again = await w.data.createStand(w.as('pat'), pine(), {
+      ...stand('Later'),
+      meshId: proposed,
+    });
+    expect(again.meshId).not.toBe(proposed);
+    expect(isDerivedMeshId(again.meshId)).toBe(false);
+  });
+
+  it('claims area ids apart from stand ids', async () => {
+    const made = await w.data.createArea(w.as('pat'), pine(), {
+      name: 'Offline Zone',
+      boundary: POLYGON,
+      meshId: proposed,
+    });
+    expect(made.meshId).toBe(proposed);
+  });
+
+  it('lets one of two phones proposing the same id at once keep it', async () => {
+    const both = derivedMeshId('00000000-0000-4000-8000-00000000d0b1');
+    const made = await Promise.all(
+      Array.from({ length: 5 }, (_, i) =>
+        w.data.createStand(w.as('pat'), pine(), { ...stand(`Race ${i}`), meshId: both }),
+      ),
+    );
+    expect(made.filter((s) => s.meshId === both)).toHaveLength(1);
+    const ids = await meshIds(pine());
+    expect(new Set(ids).size).toBe(ids.length);
+  });
+
+  it('refuses a proposal for a place in another club area, as any create', async () => {
+    await expectCode(
+      w.data.createStand(w.as('pat'), pine(), {
+        ...stand('Wrong Area'),
+        areaId: (await w.data.listAreas(SERVICE, oak()))[0]!.id,
+        meshId: derivedMeshId('00000000-0000-4000-8000-0000000a4ea0'),
+      }),
+      'invalid',
+    );
+  });
 });

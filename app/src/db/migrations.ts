@@ -358,6 +358,25 @@ DROP TABLE pending_club_sync;
 ALTER TABLE pending_club_sync_next RENAME TO pending_club_sync;
 `;
 
+/**
+ * Queued club edits the club API refused (club/refusals.ts): each was discarded from the outbox,
+ * and this note says what did not save and why until the hunter dismisses it. One per outbox key.
+ * `code` is the club API's error code (@huntclub/shared CLUB_API_ERRORS); `message` its words,
+ * shown only for `invalid`. Never a channel key or message body.
+ */
+const refusedClubEdits = `
+CREATE TABLE refused_club_edits (
+  key TEXT PRIMARY KEY NOT NULL,
+  club_id TEXT NOT NULL,
+  kind TEXT NOT NULL,
+  deleted INTEGER NOT NULL DEFAULT 0 CHECK (deleted IN (0, 1)),
+  name TEXT,
+  code TEXT NOT NULL,
+  message TEXT NOT NULL,
+  refused_at INTEGER NOT NULL
+);
+`;
+
 export const migrations: readonly Migration[] = [
   { version: 1, name: 'initial local schema', sql: initialSchema },
   { version: 2, name: 'map pack downloads', sql: mapPackDownloads },
@@ -374,4 +393,5 @@ export const migrations: readonly Migration[] = [
   { version: 13, name: 'pending name sync', sql: pendingNameSync },
   { version: 14, name: 'club map edits outbox', sql: clubOutbox },
   { version: 15, name: 'club area edits', sql: areaEdits },
+  { version: 16, name: 'refused club edits', sql: refusedClubEdits },
 ];

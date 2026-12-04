@@ -1,6 +1,9 @@
 import { deletedTitle, EDIT_MENU, savedTitle } from '@huntclub/shared';
 
-/** What a change says once Done: it reached the club, or waits on this phone for signal. */
+/**
+ * What a change says once Done: it reached the club, or waits on this phone for signal. One the
+ * club refused says so in its own note instead (club/refusals.ts).
+ */
 const outcomeLine = (title: string, outcome: 'sent' | 'queued') =>
   outcome === 'sent'
     ? `${title}.`

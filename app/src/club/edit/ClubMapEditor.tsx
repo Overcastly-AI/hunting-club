@@ -37,6 +37,7 @@ import {
   ringAcres,
   saveError,
   STAND_PLACE_STEP,
+  STAND_NOUN,
   STAND_PROBLEMS,
   STAND_TYPE_LABELS,
   STAND_TYPES,
@@ -88,6 +89,7 @@ import { boundsAround, cameraViewOf, groundPoint, type CameraView } from '../../
 import { makeUiStyles, mapTextScale, spacing, uiText } from '../../theme';
 import { useClub, useClubMapPacks, type EditOutcome } from '../ClubProvider';
 import { entitlementOf } from '../entitlement';
+import { RefusedEdits } from '../RefusedEdits';
 import type { ClubPlan, PlanArea, PlanStand } from '../store';
 import { editCopy } from './copy';
 import { Cross } from './Cross';
@@ -259,13 +261,15 @@ export function ClubMapEditor({
   const finish = async (
     noun: string,
     save: () => Promise<EditOutcome>,
-    said: (noun: string, outcome: EditOutcome) => string = editCopy.saved,
+    said: (noun: string, outcome: Exclude<EditOutcome, 'refused'>) => string = editCopy.saved,
   ) => {
     setBusy(true);
     try {
       const outcome = await save();
       begin(null);
-      setMessage(said(noun, outcome));
+      // A change the club refused says so in its own note (RefusedEdits), raised into view.
+      setMessage(outcome === 'refused' ? null : said(noun, outcome));
+      if (outcome === 'refused') reveal();
       await reloadPlan();
     } catch (e) {
       fail(saveError(e, noun));
@@ -299,7 +303,7 @@ export function ClubMapEditor({
       return reveal();
     }
     const fields = { name: checked.name, type: checked.type, lat: checked.lat, lon: checked.lon };
-    return void finish('stand', () => saveStand(clubId, { standId: edit.draft.id, fields }));
+    return void finish(STAND_NOUN, () => saveStand(clubId, { standId: edit.draft.id, fields }));
   };
 
   const onMapPress = (event: NativeSyntheticEvent<{ lngLat: [number, number] }>) => {
@@ -373,6 +377,7 @@ export function ClubMapEditor({
         hasLine: !!plan?.boundary,
         areas: plan?.areas ?? [],
         message,
+        refused: <RefusedEdits clubId={clubId} />,
         onMenu: () => setDetent((d) => (d === 'peek' ? 'half' : d)),
         onLine: () => editLine(),
         onAddStand: addStand,
@@ -569,6 +574,8 @@ function restPanel(props: {
   hasLine: boolean;
   areas: readonly PlanArea[];
   message: string | null;
+  /** This club's refused edits (RefusedEdits), above what the last change did. */
+  refused: ReactNode;
   onMenu: () => void;
   onLine: () => void;
   onAddStand: () => void;
@@ -588,6 +595,7 @@ function restPanel(props: {
     ),
     body: (
       <>
+        {props.refused}
         {props.message ? (
           <Alert variant="success" live>
             {props.message}

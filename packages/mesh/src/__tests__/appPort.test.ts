@@ -15,6 +15,7 @@ import {
   tryDecodeAppMessage,
   type AppMessage,
 } from '../codec/appPort';
+import { DERIVED_MESH_IDS, derivedMeshId } from '@huntclub/shared';
 import { seededRandom } from '../testing/seededRandom';
 
 const MAX_U32 = 0xffffffff;
@@ -106,6 +107,21 @@ describe('app-port codec', () => {
       expect(size).toBeLessThanOrEqual(MAX_APP_PAYLOAD_BYTES);
     },
   );
+
+  it('carries a stand or area made offline by its derived mesh id, in budget (shared rule)', () => {
+    const standId = derivedMeshId('00000000-0000-4000-8000-00000000beef');
+    const areaId = DERIVED_MESH_IDS.max;
+    const msg: AppMessage = {
+      ...base,
+      type: AppMessageType.CheckIn,
+      mode: CheckInMode.Stand,
+      standId,
+      areaId,
+    };
+    const bytes = encodeAppMessage(msg);
+    expect(decodeAppMessage(bytes)).toMatchObject({ standId, areaId });
+    expect(isWithinBudget(AppMessageType.CheckIn, bytes)).toBe(true);
+  });
 
   it('budgets match the spec table', () => {
     expect(APP_MESSAGE_BUDGETS).toEqual({

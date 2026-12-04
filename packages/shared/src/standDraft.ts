@@ -34,6 +34,9 @@ export const standDraft = (
 export const isPlaced = (draft: StandDraft): draft is StandDraft & { lat: number; lon: number } =>
   draft.lat !== undefined && draft.lon !== undefined;
 
+/** What the editors and their messages call a stand ("Stand saved"). */
+export const STAND_NOUN = 'stand';
+
 /** Where Put at the cross is: its tool's name. */
 export const PUT_AT_CROSS = 'Put at the cross';
 
@@ -73,15 +76,33 @@ export const standEditTitle = (draft: StandDraft) =>
 
 /** Plain words for the club API's refusals of a save (of a shape, a stand or a deletion). */
 export function saveError(error: unknown, noun: string): string {
-  if (error instanceof ClubApiRequestError) {
-    switch (error.code) {
-      case 'invalid':
-        return error.message;
-      case 'forbidden':
-        return `Only club admins can change the ${noun}.`;
-      case 'network':
-        return 'No connection. Try again when you are online.';
-    }
+  return error instanceof ClubApiRequestError
+    ? refusalWords(error, noun)
+    : `Could not save the ${noun}. Try again.`;
+}
+
+/**
+ * Why the club API refused a change to the `noun`, in plain words, from its error code (and its
+ * message for `invalid`). The editors' save errors and the app's note on a queued edit the club
+ * refused (club/refusals.ts) both say it this way.
+ */
+export function refusalWords(
+  refusal: Pick<ClubApiRequestError, 'code' | 'message'>,
+  noun: string,
+): string {
+  switch (refusal.code) {
+    case 'invalid':
+      return refusal.message;
+    case 'forbidden':
+      return `Only club admins can change the ${noun}.`;
+    case 'club_inactive':
+      return 'Club features are paused until the club renews.';
+    case 'not_found':
+      return `The ${noun} is no longer on the club map.`;
+    case 'conflict':
+      return 'It conflicts with what the club already has.';
+    case 'network':
+      return 'No connection. Try again when you are online.';
   }
   return `Could not save the ${noun}. Try again.`;
 }

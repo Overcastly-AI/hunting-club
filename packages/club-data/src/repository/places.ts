@@ -1,17 +1,19 @@
 /**
  * Stands and areas ("places"): members read, admins write. Each gets a mesh id,
  * the short number the radio protocol sends instead of the UUID: per club and kind,
- * from 1, allocated atomically from a counter item, never reused (a radio holding an
- * old id must never resolve it to a new place) and never changed.
+ * never reused (a radio holding an old id must never resolve it to a new place) and
+ * never changed. The rule is shared (@huntclub/shared meshIds.ts): counted from 1 from
+ * a counter item, or the derived id a phone proposes for a place it made offline (and
+ * already used on the radio), kept unless another place of the club claimed it first.
  */
 import {
   AreaCreateSchema,
   AreaSchema,
   AreaUpdateSchema,
+  COUNTED_MESH_IDS,
   StandCreateSchema,
   StandSchema,
   StandUpdateSchema,
-  UINT32_MAX,
 } from '@huntclub/shared';
 import type { z } from 'zod';
 import type { Actor } from '../actor';
@@ -45,12 +47,12 @@ const REFERENCES: Record<PlaceKind, { attr: string; collections: ClubCollection[
   stand: { attr: 'standId', collections: ['harvest'] },
 };
 
-/** Atomically takes the next mesh id for this club and kind. */
+/** Atomically takes the next counted mesh id for this club and kind. */
 export async function allocateMeshId(ctx: Ctx, clubId: string, kind: PlaceKind): Promise<number> {
   try {
     const out = await update(ctx, keys.meshCounter(clubId, kind), 'ADD lastValue :one', {
       condition: 'attribute_not_exists(lastValue) OR lastValue < :max',
-      values: { ':one': 1, ':max': UINT32_MAX },
+      values: { ':one': 1, ':max': COUNTED_MESH_IDS.max },
     });
     return Number(out.lastValue);
   } catch (e) {
@@ -79,20 +81,39 @@ export async function createPlace<K extends PlaceKind>(
   input: z.input<Places[K]['create']>,
 ): Promise<Place<K>> {
   await authorizeClub(ctx, actor, clubId, 'writePlaces');
-  const fields = validate(PLACES[kind].create, input);
-  const meshId = await allocateMeshId(ctx, clubId, kind);
+  const { meshId: proposed, ...fields } = validate(PLACES[kind].create, input);
   const now = ctx.nowIso();
-  const place = { id: ctx.newId(), clubId, meshId, ...fields, createdAt: now, updatedAt: now };
-  try {
-    await transact(ctx, [
+  const id = ctx.newId();
+  /**
+   * Writes the place with `meshId`. A proposed (derived) id also puts its claim, last; null when
+   * only the claim failed (another place of the club has that id).
+   */
+  const write = async (meshId: number, claim: boolean): Promise<Place<K> | null> => {
+    const place = { id, clubId, meshId, ...fields, createdAt: now, updatedAt: now };
+    const items: TxItem[] = [
       { check: keys.club(clubId), condition: EXISTS },
       ...areaCheck(clubId, 'areaId' in fields ? fields.areaId : undefined),
-      { put: { ...keys.inClub(clubId, kind, place.id), ...place }, condition: NOT_EXISTS },
-    ]);
-  } catch (e) {
-    placeFailure(e);
-  }
-  return fromItem(PLACES[kind].entity, place) as Place<K>;
+      { put: { ...keys.inClub(clubId, kind, id), ...place }, condition: NOT_EXISTS },
+    ];
+    if (claim) {
+      items.push({
+        put: { ...keys.meshIdClaim(clubId, kind, meshId), placeId: id },
+        condition: NOT_EXISTS,
+      });
+    }
+    try {
+      await transact(ctx, items);
+    } catch (e) {
+      const last = items.length - 1;
+      if (claim && e instanceof TransactionFailed && e.failed.size === 1 && e.failed.has(last)) {
+        return null;
+      }
+      placeFailure(e);
+    }
+    return fromItem(PLACES[kind].entity, place) as Place<K>;
+  };
+  const kept = proposed === undefined ? null : await write(proposed, true);
+  return kept ?? (await write(await allocateMeshId(ctx, clubId, kind), false))!;
 }
 
 export async function listPlaces<K extends PlaceKind>(

@@ -11,6 +11,7 @@ import {
   PLACE_NAME_MAX,
   PUT_AT_CROSS,
   saveError,
+  STAND_NOUN,
   STAND_PLACE_STEP,
   STAND_PROBLEMS,
   STAND_TYPE_LABELS,
@@ -120,7 +121,7 @@ export function StandFields(props: {
   const [error, setError] = useState<string | null>(null);
   const [nameError, setNameError] = useState<string | null>(null);
   const failed = (e: unknown) => {
-    setError(saveError(e, 'stand'));
+    setError(saveError(e, STAND_NOUN));
     slots.reveal();
   };
   const save = async () => {

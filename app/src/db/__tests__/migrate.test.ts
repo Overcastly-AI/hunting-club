@@ -21,6 +21,7 @@ const EXPECTED_TABLES = [
   'pending_club_sync',
   'positions',
   'radios',
+  'refused_club_edits',
   'stands',
 ];
 

@@ -1,6 +1,12 @@
 // A club admin's map edits in the app: saved on the phone at once, queued in the club outbox
 // (as a rename is), sent with the club sync once online, and kept over a download until sent.
-import { ClubApiRequestError, propertyLinePolygon, type ClubApiClient } from '@huntclub/shared';
+import {
+  ClubApiRequestError,
+  derivedMeshId,
+  isDerivedMeshId,
+  propertyLinePolygon,
+  type ClubApiClient,
+} from '@huntclub/shared';
 import { SAMPLE_PROPERTY } from '@huntclub/shared/sample';
 import { TEST_SQUARE } from '@huntclub/shared/testing';
 
@@ -25,7 +31,8 @@ import {
   sendQueuedEdits,
 } from '../edits';
 import { loadOutbox } from '../outbox';
-import { loadClubAreas, loadClubPlan } from '../store';
+import { dismissRefusedEdit, loadRefusedEdits, NOT_KEPT, refusalNotice } from '../refusals';
+import { loadClubAreas, loadClubPlan, loadClubStands } from '../store';
 import { joinClubFromLink, syncClub } from '../sync';
 
 const NOW = Date.parse('2026-12-02T12:00:00Z');
@@ -114,7 +121,11 @@ describe('stands', () => {
     await queueStand(db, CLUB_ID, { standId, fields: { ...BLIND, name: 'Big Field' } }, NOW + 1);
     await sendQueuedEdits(db, api);
     expect(api.createStand).toHaveBeenCalledTimes(1);
-    expect(api.createStand).toHaveBeenCalledWith(CLUB_ID, { ...BLIND, name: 'Big Field' });
+    expect(api.createStand).toHaveBeenCalledWith(CLUB_ID, {
+      ...BLIND,
+      name: 'Big Field',
+      meshId: derivedMeshId(NEW_ID),
+    });
     expect(await isQueued(db, key)).toBe(false);
 
     // The sync then brings it back from the cloud with its mesh id.
@@ -200,8 +211,11 @@ describe('areas', () => {
     const { areaId, key } = await queueArea(db, CLUB_ID, { fields: PLOT }, NOW, newId);
     expect(areaId).toBe(NEW_ID);
     expect(await planAreas(db)).toContainEqual({ id: NEW_ID, ...PLOT, synced: false });
-    // Not on the radio until the cloud gives it a mesh id.
-    expect((await loadClubAreas(db, CLUB_ID)).map((a) => a.name)).toEqual(['North 40']);
+    // On the radio at once, by its derived mesh id (the shared rule), before the cloud has it.
+    expect(await loadClubAreas(db, CLUB_ID)).toContainEqual({
+      meshId: derivedMeshId(NEW_ID),
+      ...PLOT,
+    });
 
     expect(await sendQueuedEdits(db, fakeClubApi({ admin: true, offline: true }))).toEqual({
       failed: 1,
@@ -211,7 +225,10 @@ describe('areas', () => {
 
     await sendQueuedEdits(db, api);
     expect(api.createArea).toHaveBeenCalledTimes(1);
-    expect(api.createArea).toHaveBeenCalledWith(CLUB_ID, PLOT);
+    expect(api.createArea).toHaveBeenCalledWith(CLUB_ID, {
+      ...PLOT,
+      meshId: derivedMeshId(NEW_ID),
+    });
     expect(await isQueued(db, key)).toBe(false);
     await syncClub(db, api, CLUB_ID, NOW + 1);
     const areas = await planAreas(db);
@@ -228,7 +245,10 @@ describe('areas', () => {
     expect(await planAreas(db)).toContainEqual({ id: NEW_ID, ...renamed, synced: false });
     await sendQueuedEdits(db, api);
     expect(api.createArea).toHaveBeenCalledTimes(1);
-    expect(api.createArea).toHaveBeenCalledWith(CLUB_ID, renamed);
+    expect(api.createArea).toHaveBeenCalledWith(CLUB_ID, {
+      ...renamed,
+      meshId: derivedMeshId(NEW_ID),
+    });
     expect(api.updateArea).not.toHaveBeenCalled();
   });
 
@@ -293,5 +313,184 @@ describe('areas', () => {
       refused: 1,
     });
     expect(await isQueued(db, key)).toBe(false);
+  });
+});
+
+describe('mesh ids for places made offline (the shared rule, @huntclub/shared meshIds.ts)', () => {
+  const OTHER_PHONE = { ...BLIND, name: 'Other Phone', meshId: derivedMeshId(NEW_ID) };
+  const meshIdOf = async (db: Awaited<ReturnType<typeof adminPhone>>, name: string) =>
+    (await loadClubStands(db, CLUB_ID)).find((s) => s.name === name)?.meshId;
+
+  it('gives a new stand its derived id at once, for check-in over the mesh, and keeps it', async () => {
+    const api = fakeClubApi({ admin: true });
+    const db = await adminPhone(api);
+    await queueStand(db, CLUB_ID, { fields: BLIND }, NOW, newId);
+    // Check-in lists it before the cloud has it.
+    expect(await meshIdOf(db, BLIND.name)).toBe(derivedMeshId(NEW_ID));
+    await sendQueuedEdits(db, api, NOW);
+    await syncClub(db, api, CLUB_ID, NOW + 1);
+    // The club kept the id the radio already used.
+    expect(await meshIdOf(db, BLIND.name)).toBe(derivedMeshId(NEW_ID));
+  });
+
+  it("gets the club's next counted id when another phone's place claimed it first", async () => {
+    const api = fakeClubApi({ admin: true });
+    const db = await adminPhone(api);
+    await queueStand(db, CLUB_ID, { fields: BLIND }, NOW, newId);
+    await api.createStand(CLUB_ID, OTHER_PHONE); // the other phone synced first
+    await sendQueuedEdits(db, api, NOW);
+    await syncClub(db, api, CLUB_ID, NOW + 1);
+    expect(await meshIdOf(db, 'Other Phone')).toBe(derivedMeshId(NEW_ID));
+    const mine = await meshIdOf(db, BLIND.name);
+    expect(mine).toBe(3);
+    expect(isDerivedMeshId(mine!)).toBe(false);
+  });
+
+  it('waits for the club to give one when a place here already has its id (never two)', async () => {
+    const api = fakeClubApi({ admin: true });
+    await api.createStand(CLUB_ID, OTHER_PHONE);
+    const db = await adminPhone(api);
+    await queueStand(db, CLUB_ID, { fields: BLIND }, NOW, newId);
+    expect(await meshIdOf(db, BLIND.name)).toBeUndefined();
+    // It is still on the editor's map, waiting for signal.
+    expect((await loadClubPlan(db, CLUB_ID)).stands).toContainEqual({
+      id: NEW_ID,
+      ...BLIND,
+      synced: false,
+    });
+    await sendQueuedEdits(db, api, NOW);
+    await syncClub(db, api, CLUB_ID, NOW + 1);
+    expect(await meshIdOf(db, BLIND.name)).toBe(3);
+  });
+
+  it("keeps a saved stand's counted id when it is moved", async () => {
+    const db = await adminPhone();
+    await queueStand(
+      db,
+      CLUB_ID,
+      { standId: CREEK.id, fields: { ...BLIND, name: CREEK.name } },
+      NOW,
+    );
+    expect(await meshIdOf(db, CREEK.name)).toBe(CREEK.meshId);
+  });
+});
+
+describe('edits the club API refuses', () => {
+  const STAND_TITLE = 'Stand “Field Blind” not saved';
+
+  it.each([
+    [
+      'no longer an admin',
+      new ClubApiRequestError('forbidden', 403),
+      'Only club admins can change the stand.',
+    ],
+    [
+      'a stand it will not take',
+      new ClubApiRequestError('invalid', 400, 'Too far from the property line'),
+      'Too far from the property line',
+    ],
+    [
+      'a conflict',
+      new ClubApiRequestError('conflict', 409),
+      'It conflicts with what the club already has.',
+    ],
+    [
+      'a club that lapsed',
+      new ClubApiRequestError('club_inactive', 403),
+      'Club features are paused until the club renews.',
+    ],
+    [
+      'a stand gone from the club',
+      new ClubApiRequestError('not_found', 404),
+      'The stand is no longer on the club map.',
+    ],
+  ])('%s: discards it, never sends it again, and says what and why', async (_kind, error, why) => {
+    const db = await adminPhone();
+    const { key } = await queueStand(db, CLUB_ID, { fields: BLIND }, NOW, newId);
+    const api = fakeClubApi({ admin: true });
+    api.createStand.mockRejectedValueOnce(error);
+    expect(await sendQueuedEdits(db, api, NOW + 5)).toEqual({ failed: 0, refused: 1 });
+    expect(await isQueued(db, key)).toBe(false);
+
+    const [refusal, ...more] = await loadRefusedEdits(db);
+    expect(more).toEqual([]);
+    expect(refusal).toMatchObject({
+      key,
+      clubId: CLUB_ID,
+      kind: 'stand',
+      deleted: false,
+      name: BLIND.name,
+      code: error.code,
+      refusedAt: NOW + 5,
+    });
+    expect(refusalNotice(refusal!)).toEqual({ title: STAND_TITLE, body: `${why} ${NOT_KEPT}` });
+
+    // Not retried: the next sync sends nothing.
+    expect(await sendQueuedEdits(db, api, NOW + 6)).toEqual({ failed: 0, refused: 0 });
+    expect(api.createStand).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([
+    ['no signal', new ClubApiRequestError('network', 0)],
+    ['an expired sign-in', new ClubApiRequestError('not_authenticated', 401)],
+    ['a rate limit', new ClubApiRequestError('internal', 429)],
+    ['a server hiccup', new ClubApiRequestError('internal', 500)],
+  ])('%s: keeps it waiting, with no note', async (_kind, error) => {
+    const db = await adminPhone();
+    const { key } = await queueStand(db, CLUB_ID, { fields: BLIND }, NOW, newId);
+    const api = fakeClubApi({ admin: true });
+    api.createStand.mockRejectedValueOnce(error);
+    expect(await sendQueuedEdits(db, api, NOW)).toEqual({ failed: 1, refused: 0 });
+    expect(await isQueued(db, key)).toBe(true);
+    expect(await loadRefusedEdits(db)).toEqual([]);
+  });
+
+  it('names a refused property line, and an area delete as not deleted', async () => {
+    const db = await adminPhone(fakeClubApi({ admin: true, areas: [NORTH] }));
+    await queuePropertyLine(db, CLUB_ID, LINE, NOW);
+    await queueAreaDelete(db, CLUB_ID, NORTH.id, NOW + 1);
+    const member = fakeClubApi({ areas: [NORTH] });
+    expect(await sendQueuedEdits(db, member, NOW + 2)).toEqual({ failed: 0, refused: 2 });
+    expect((await loadRefusedEdits(db)).map(refusalNotice)).toEqual([
+      {
+        title: 'Property line not saved',
+        body: `Only club admins can change the property line. ${NOT_KEPT}`,
+      },
+      {
+        title: 'Area “North 40” not deleted',
+        body: `Only club admins can change the area. ${NOT_KEPT}`,
+      },
+    ]);
+  });
+
+  it('sends a newer edit made while the refused one was on the way, with no note', async () => {
+    const db = await adminPhone();
+    await queueStand(db, CLUB_ID, { fields: BLIND }, NOW, newId);
+    const api = fakeClubApi({ admin: true });
+    api.createStand.mockImplementationOnce(async () => {
+      await queueStand(db, CLUB_ID, { standId: NEW_ID, fields: { ...BLIND, lat: 40.002 } }, NOW);
+      throw new ClubApiRequestError('invalid', 400, 'Too far from the property line');
+    });
+    expect(await sendQueuedEdits(db, api, NOW)).toEqual({ failed: 0, refused: 1 });
+    expect(await loadRefusedEdits(db)).toEqual([]);
+    await sendQueuedEdits(db, api, NOW + 1);
+    expect(api.createStand).toHaveBeenLastCalledWith(
+      CLUB_ID,
+      expect.objectContaining({ lat: 40.002 }),
+    );
+    expect(await loadOutbox(db, ['stand'])).toEqual([]);
+  });
+
+  it('keeps the note until it is dismissed', async () => {
+    const api = fakeClubApi({ admin: true });
+    const db = await adminPhone(api);
+    const key = await queuePropertyLine(db, CLUB_ID, LINE, NOW);
+    await sendQueuedEdits(db, fakeClubApi(), NOW);
+    expect(await loadRefusedEdits(db)).toHaveLength(1);
+    // A later sync (the club as it is) leaves it for the hunter to read.
+    await syncClub(db, api, CLUB_ID, NOW + 1);
+    expect(await loadRefusedEdits(db)).toHaveLength(1);
+    await dismissRefusedEdit(db, key);
+    expect(await loadRefusedEdits(db)).toEqual([]);
   });
 });
