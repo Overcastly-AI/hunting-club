@@ -78,6 +78,20 @@ export interface SelfPromptEvent {
   alertAt: number;
 }
 
+/**
+ * What the monitor keeps on the phone (core's SafetyKeeper), so a relaunch or a new radio link
+ * neither alerts twice nor gives an unanswered "Still out?" more time.
+ */
+export interface OverdueState {
+  /** "subject:deadline" some phone already sent an OverdueAlert for (most recent last). */
+  alerted: string[];
+  /** Our "Still out?" prompt, while it is up. */
+  selfPrompt: SelfPromptEvent | null;
+}
+
+/** Most alerts remembered in OverdueState (older ones are long past). */
+const KEPT_ALERTS = 64;
+
 export interface OverdueEvents {
   /** Someone (or we) is overdue and the party has been or is being alerted. */
   overdue: OverdueEvent;
@@ -85,6 +99,8 @@ export interface OverdueEvents {
   selfPrompt: SelfPromptEvent;
   /** We answered the prompt in time. */
   selfPromptCleared: { reason: 'extended' | 'checkedOut' };
+  /** What `state` returns changed (an alert sent or heard, the prompt up or answered). */
+  state: OverdueState;
 }
 
 export interface OverdueOptions {
@@ -101,6 +117,7 @@ export interface OverdueOptions {
 interface SelfPrompt {
   key: string;
   overdueAt: number;
+  alertAt: number;
   timer: unknown;
 }
 
@@ -114,6 +131,8 @@ export class OverdueMonitor extends Emitter<OverdueEvents> {
   private readonly alerted = new Set<string>();
   private readonly pending = new Map<string, unknown>();
   private prompt: SelfPrompt | null = null;
+  /** A prompt that was up before a relaunch (restore): it keeps its alert time. */
+  private restoredPrompt: SelfPromptEvent | null = null;
   private timer: unknown;
   private offs: Unsubscribe[] = [];
 
@@ -131,6 +150,8 @@ export class OverdueMonitor extends Emitter<OverdueEvents> {
       }),
       // Extend or check out answers the prompt right away.
       this.opts.checkIns.on('change', () => this.checkSelf(this.ctx.now())),
+      // A new radio link knows our node number only now: check our own deadline at once.
+      this.ctx.client.on('ready', () => this.check()),
     );
     const loop = () => {
       this.check();
@@ -148,6 +169,28 @@ export class OverdueMonitor extends Emitter<OverdueEvents> {
     this.pending.clear();
     this.offs.forEach((off) => off());
     this.offs = [];
+  }
+
+  /** Our "Still out?" prompt while it is up (as last sent in 'selfPrompt'), else null. */
+  get selfPrompt(): SelfPromptEvent | null {
+    const prompt = this.prompt;
+    return prompt ? { overdueAt: prompt.overdueAt, alertAt: prompt.alertAt } : null;
+  }
+
+  /** What to keep on the phone (see OverdueState). */
+  get state(): OverdueState {
+    return { alerted: [...this.alerted].slice(-KEPT_ALERTS), selfPrompt: this.selfPrompt };
+  }
+
+  /**
+   * Takes back what was kept before a relaunch or a new radio link: alerts already sent are not
+   * sent again, and a "Still out?" prompt that was up comes back with its original alert time (the
+   * alert goes at once if that has passed). Everything is checked again now.
+   */
+  restore(state: OverdueState): void {
+    for (const key of state.alerted) this.alerted.add(key);
+    if (!this.prompt && state.selfPrompt) this.restoredPrompt = state.selfPrompt;
+    this.check();
   }
 
   /** Our current deadline (ms), if computable. */
@@ -192,28 +235,45 @@ export class OverdueMonitor extends Emitter<OverdueEvents> {
     if (due === undefined || t < due) return;
     const key = keyOf(me, due);
     if (this.prompt || this.raised.has(key) || this.alerted.has(key)) return;
-    const alertAt = t + this.config.selfPromptMinutes * MINUTE_MS;
+    // The prompt that was up before a relaunch keeps its time: no extra minutes unanswered.
+    const restored = this.restoredPrompt?.overdueAt === due ? this.restoredPrompt : null;
+    this.restoredPrompt = null;
+    const alertAt = restored?.alertAt ?? t + this.config.selfPromptMinutes * MINUTE_MS;
     this.prompt = {
       key,
       overdueAt: due,
-      timer: this.ctx.timers.setTimeout(() => {
-        const p = this.prompt;
-        this.prompt = null;
-        const still = this.opts.checkIns.current;
-        if (!p || !still || this.deadlineForSelf(still) !== p.overdueAt) return;
-        this.raise(me, still.messageId, p.overdueAt, true, 'detected');
-        const place = still.placement.pin ?? this.locate(me);
-        this.sendAlert(me, still.messageId, p.key, place);
-      }, alertAt - t),
+      alertAt,
+      timer: this.ctx.timers.setTimeout(
+        () => {
+          const p = this.prompt;
+          this.prompt = null;
+          const still = this.opts.checkIns.current;
+          if (p && still && this.deadlineForSelf(still) === p.overdueAt) {
+            this.raise(me, still.messageId, p.overdueAt, true, 'detected');
+            const place = still.placement.pin ?? this.locate(me);
+            this.sendAlert(me, still.messageId, p.key, place);
+          }
+          this.changed();
+        },
+        Math.max(0, alertAt - t),
+      ),
     };
     this.emit('selfPrompt', { overdueAt: due, alertAt });
+    this.changed();
   }
 
   private clearPrompt(reason?: 'extended' | 'checkedOut'): void {
     if (!this.prompt) return;
     this.ctx.timers.clearTimeout(this.prompt.timer);
     this.prompt = null;
-    if (reason) this.emit('selfPromptCleared', { reason });
+    // Stopping (no reason) is not an answer: what is kept still says the prompt is up.
+    if (!reason) return;
+    this.emit('selfPromptCleared', { reason });
+    this.changed();
+  }
+
+  private changed(): void {
+    this.emit('state', this.state);
   }
 
   private deadlineForSelf(mine: OpenCheckIn): number | undefined {
@@ -275,6 +335,7 @@ export class OverdueMonitor extends Emitter<OverdueEvents> {
     const key =
       due !== undefined ? keyOf(a.subject, due) : `${a.subject >>> 0}:id${a.checkInId ?? 0}`;
     this.alerted.add(key);
+    this.changed();
     const pending = this.pending.get(key);
     if (pending !== undefined) {
       this.ctx.timers.clearTimeout(pending);
@@ -305,6 +366,7 @@ export class OverdueMonitor extends Emitter<OverdueEvents> {
   ): void {
     if (this.alerted.has(key)) return;
     this.alerted.add(key);
+    this.changed();
     const { client, random, now } = this.ctx;
     const mode =
       subject === client.myNodeNum

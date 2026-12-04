@@ -10,10 +10,13 @@ import {
   OverdueMonitor,
   PartyService,
   ReceiptService,
+  SafetyKeeper,
+  MemorySafetyStore,
   type CoreConfig,
   type CoreContext,
   type MeshIdRenumbering,
   type PartyStore,
+  type SafetyStore,
   type SunApi,
   radioHasChannelSet,
 } from '@huntclub/core';
@@ -79,6 +82,12 @@ export type RadioServicesOptions = Omit<CoreContext, 'client'> & {
   sun?: SunApi;
   /** Where the free party is kept (the app: SQLite). Default: in memory. */
   partyStore?: PartyStore;
+  /**
+   * Where our check-in, an Ask for a Hand, "Still out?" and the board's heard check-ins are kept
+   * (the app: SQLite), so new services (a relaunch, a new radio link, another club) carry them on.
+   * Default: in memory, for these services only.
+   */
+  safetyStore?: SafetyStore;
 };
 
 const sameChannelSets = (a: readonly ChannelSet[] = [], b: readonly ChannelSet[] = []) =>
@@ -102,6 +111,10 @@ export const DEFAULT_SERVICES_OPTIONS: RadioServicesOptions = {
  * areas, grace time and channels in place, so our check-in, an Ask for a Hand, a "Still out?"
  * prompt and the check-ins the board has heard all carry on. 'change' says the club-dependent
  * views (mapRadio, checkInRadio, boardRadio) were replaced.
+ *
+ * When they are built again (the app relaunched, a new radio link, another club or none), the
+ * SafetyStore puts our check-in, an Ask for a Hand still unseen and "Still out?" back into the new
+ * ones, and the board's heard check-ins too when the club is the same (core SafetyKeeper).
  */
 export class RadioServices extends Emitter<{ change: void }> {
   readonly checkIns: CheckInController;
@@ -112,6 +125,8 @@ export class RadioServices extends Emitter<{ change: void }> {
   readonly delivery: DeliveryTracker;
   readonly sharer: HarvestSharer;
   readonly party: PartyService;
+  /** Keeps the safety state (SafetyStore) and put it back into these services at the start. */
+  readonly safety: SafetyKeeper;
 
   // The views of the club's stands, areas and grace time: replaced by setClub().
   mapRadio!: MapRadio;
@@ -149,6 +164,7 @@ export class RadioServices extends Emitter<{ change: void }> {
       partyConfig,
       sun,
       partyStore,
+      safetyStore,
       club: clubInfo,
       hiddenClubChannels,
       ...rest
@@ -191,6 +207,14 @@ export class RadioServices extends Emitter<{ change: void }> {
       config: { graceMinutes },
       ...(sun ? { sun } : {}),
     }).start();
+    this.safety = new SafetyKeeper({
+      store: safetyStore ?? new MemorySafetyStore(),
+      checkIns: this.checkIns,
+      help: this.help,
+      overdue: this.overdue,
+      board: this.board,
+      group: clubInfo?.clubId ?? 'party',
+    });
 
     const withNames = names ? { names } : {};
     this.names = withNames;
@@ -334,6 +358,8 @@ export class RadioServices extends Emitter<{ change: void }> {
 
   dispose(): void {
     this.disposed = true;
+    // First, so what the services stop below is kept as it was, for the next ones.
+    this.safety.dispose();
     this.party.dispose();
     this.overdue.stop();
     this.receipts.stop();

@@ -17,7 +17,7 @@ export type SafetyRadio = {
     nodes: ReadonlyMap<number, MapNode>;
   };
   help: Pick<HelpRequester, 'ask' | 'cancel' | 'current' | 'on'>;
-  overdue: Pick<OverdueMonitor, 'on'>;
+  overdue: Pick<OverdueMonitor, 'on' | 'selfPrompt'>;
   board: Pick<CheckInBoard, 'get'>;
   audience: Audience;
   names?: MapNames;

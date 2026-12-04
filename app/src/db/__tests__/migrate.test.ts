@@ -22,6 +22,7 @@ const EXPECTED_TABLES = [
   'positions',
   'radios',
   'refused_club_edits',
+  'safety_state',
   'stands',
 ];
 

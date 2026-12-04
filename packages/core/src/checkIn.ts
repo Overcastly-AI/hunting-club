@@ -165,6 +165,19 @@ export class CheckInController extends Emitter<CheckInEvents> {
     return handle;
   }
 
+  /**
+   * Takes back a check-in these services did not make: the one the hunter had before the app was
+   * relaunched or the radio linked again (core's SafetyKeeper). Nothing is sent: the party heard it
+   * already. Returns false, changing nothing, when a check-in is already open here.
+   */
+  restore(open: OpenCheckIn): boolean {
+    if (this.open) return false;
+    this.open = { ...open };
+    this.emit('change', this.open);
+    this.emit('locationSharing', true);
+    return true;
+  }
+
   /** Checks out and stops sharing location. */
   checkOut(): SendHandle {
     if (!this.open) throw new CheckInError('Not checked in');
@@ -240,6 +253,21 @@ export class CheckInBoard extends Emitter<{ change: MemberCheckIn[] }> {
   dispose(): void {
     this.offs.forEach((off) => off());
     this.offs = [];
+  }
+
+  /**
+   * Takes back check-ins heard before the app was relaunched or the radio linked again (core's
+   * SafetyKeeper), so their overdue alerts still come. One heard since is newer and is kept.
+   */
+  restore(entries: readonly MemberCheckIn[]): void {
+    const me = this.ctx.client.myNodeNum;
+    let changed = false;
+    for (const entry of entries) {
+      if (entry.node === me || this.entries.has(entry.node)) continue;
+      this.entries.set(entry.node, { ...entry });
+      changed = true;
+    }
+    if (changed) this.emit('change', this.all);
   }
 
   private apply(m: AppMessage): void {

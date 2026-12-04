@@ -1,5 +1,5 @@
 import type { HelpState, SelfPromptEvent } from '@huntclub/core';
-import { useCallback, useContext, useEffect, useState, useSyncExternalStore } from 'react';
+import { useCallback, useContext, useSyncExternalStore } from 'react';
 
 import { alertStore } from './alertStore';
 import { SafetyRadioContext, type SafetyRadio } from './SafetyRadio';
@@ -34,19 +34,42 @@ export function useHelpState(): HelpState | null {
   });
 }
 
-/** Core's "Still out?" prompt at our deadline; null once answered or cleared. */
+type Overdue = SafetyRadio['overdue'];
+/** The prompt as last announced; starts from the one already up (see useSelfPrompt). */
+const lastPrompt = new WeakMap<Overdue, SelfPromptEvent | null>();
+
+/**
+ * Core's "Still out?" prompt at our deadline; null once answered or cleared. Starts from the prompt
+ * already up when the radio's services arrive (brought back after a relaunch or a new radio link).
+ */
 export function useSelfPrompt(): SelfPromptEvent | null {
   const radio = useSafetyRadio();
-  const [prompt, setPrompt] = useState<SelfPromptEvent | null>(null);
-  useEffect(() => {
-    if (!radio) return;
-    const offs = [
-      radio.overdue.on('selfPrompt', setPrompt),
-      radio.overdue.on('selfPromptCleared', () => setPrompt(null)),
-    ];
-    return () => offs.forEach((off) => off());
-  }, [radio]);
-  return radio ? prompt : null;
+  const subscribe = useCallback(
+    (onChange: () => void) => {
+      if (!radio) return noRadio();
+      const { overdue } = radio;
+      const offs = [
+        overdue.on('selfPrompt', (prompt) => {
+          lastPrompt.set(overdue, prompt);
+          onChange();
+        }),
+        overdue.on('selfPromptCleared', () => {
+          lastPrompt.set(overdue, null);
+          onChange();
+        }),
+      ];
+      // Raised between the first read and now: React reads the snapshot again after subscribing.
+      if (!lastPrompt.get(overdue) && overdue.selfPrompt)
+        lastPrompt.set(overdue, overdue.selfPrompt);
+      return () => offs.forEach((off) => off());
+    },
+    [radio],
+  );
+  return useSyncExternalStore(subscribe, () => {
+    if (!radio) return null;
+    if (!lastPrompt.has(radio.overdue)) lastPrompt.set(radio.overdue, radio.overdue.selfPrompt);
+    return lastPrompt.get(radio.overdue) ?? null;
+  });
 }
 
 /** Other hunters' help requests and overdue alerts. */

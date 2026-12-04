@@ -39,7 +39,7 @@ export async function renderWithRadio(ui: ReactElement, opts: Options = {}) {
     </RadioProvider>
   );
   const view = await render(tree(opts.club));
-  /** The club reloaded (a sync): the provider gets the new club, as the app's does. */
-  const setClub = (club: RadioClub) => view.rerender(tree(club));
+  /** The club reloaded (a sync), or none (signed out): the provider gets it, as the app's does. */
+  const setClub = (club: RadioClub | undefined) => view.rerender(tree(club));
   return { radio, store, background, view, setClub };
 }
