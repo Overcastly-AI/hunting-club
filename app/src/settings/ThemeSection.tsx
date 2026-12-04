@@ -8,18 +8,15 @@ import {
   uiText,
   useThemePreference,
 } from '../theme';
-import { Card, CardContent, CardHeader, CardTitle, Tabs, TabsList, TabsTrigger } from '../ui';
+import { ListGroup, ListGroupBody, Tabs, TabsList, TabsTrigger } from '../ui';
 
 /** Settings → Theme: follow the phone, or always dark or light. Saved on this phone. */
 export function ThemeSection() {
   const styles = useStyles();
   const { preference, setPreference } = useThemePreference();
   return (
-    <Card>
-      <CardHeader>
-        <CardTitle>{THEME_LABEL}</CardTitle>
-      </CardHeader>
-      <CardContent>
+    <ListGroup title={THEME_LABEL}>
+      <ListGroupBody>
         <Tabs value={preference} onValueChange={(next) => void setPreference(next)}>
           <TabsList style={styles.stretch}>
             {THEME_PREFERENCES.map((option) => (
@@ -28,8 +25,8 @@ export function ThemeSection() {
           </TabsList>
         </Tabs>
         <Text style={styles.detail}>System follows your phone’s light or dark setting.</Text>
-      </CardContent>
-    </Card>
+      </ListGroupBody>
+    </ListGroup>
   );
 }
 

@@ -6,7 +6,9 @@ import { makeUiStyles, uiText } from '../theme';
 import { nameCopy } from './copy';
 import { NameForm } from './ProfileFields';
 import { useProfile } from './ProfileProvider';
-import { Button, Card, CardContent, CardHeader, CardTitle, Sheet } from '../ui';
+import { UserRound } from 'lucide-react-native';
+
+import { ListGroup, ListRow, ListRowIcon, Sheet } from '../ui';
 
 type SheetProps = {
   visible: boolean;
@@ -63,32 +65,32 @@ export function useNamePromptAtCheckIn() {
   return { offer, sheet };
 }
 
-/** Party tab → Your name: who others see you as, and a way to set or change it. */
+/**
+ * Club tab → Your name: one row with who others see you as; it opens the name sheet to set or
+ * change it.
+ */
 export function YourNameSection() {
-  const styles = useStyles();
   const { profile } = useProfile();
   const [open, setOpen] = useState(false);
+  const detail = profile ? `${profile.displayName} (${profile.initials})` : nameCopy.section.notSet;
   return (
-    <Card>
-      <CardHeader>
-        <CardTitle>{nameCopy.title}</CardTitle>
-      </CardHeader>
-      <CardContent>
-        <Text style={profile ? styles.name : styles.body}>
-          {profile ? `${profile.displayName} (${profile.initials})` : nameCopy.section.notSet}
-        </Text>
-        <Button
-          variant="outline"
-          label={profile ? nameCopy.section.change : nameCopy.section.set}
+    <>
+      <ListGroup>
+        <ListRow
+          leading={<ListRowIcon icon={UserRound} />}
+          title={nameCopy.title}
+          detail={detail}
+          chevron
+          accessibilityLabel={`${nameCopy.title}. ${detail}`}
+          accessibilityHint={profile ? nameCopy.section.change : nameCopy.section.set}
           onPress={() => setOpen(true)}
         />
-        <NamePromptSheet visible={open} onClose={() => setOpen(false)} />
-      </CardContent>
-    </Card>
+      </ListGroup>
+      <NamePromptSheet visible={open} onClose={() => setOpen(false)} />
+    </>
   );
 }
 
 const useStyles = makeUiStyles((ui) => ({
   body: { ...uiText('body'), color: ui.colors['muted-foreground'] },
-  name: { ...uiText('body'), color: ui.colors.foreground },
 }));

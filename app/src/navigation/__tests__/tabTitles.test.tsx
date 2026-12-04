@@ -26,5 +26,7 @@ describe('tab titles', () => {
     expect(screen.getByRole('header', { name: tabTitle('party') })).toBeTruthy();
     expect(tabTitle('party')).toBe('Club');
     expect(screen.queryByRole('header', { name: 'Party' })).toBeNull();
+    // No Party subtitle under it (UI review 2026-12-04): the groups say what is here.
+    expect(screen.queryByText(/Party QR code to hunt together/)).toBeNull();
   });
 });

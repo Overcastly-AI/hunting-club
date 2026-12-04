@@ -11,8 +11,12 @@ export const clubCopy = {
     featuresClosed:
       'Club features are paused until the club renews. Radio, chat and Ask for a Hand still work.',
     stands: (n: number) => (n === 1 ? '1 stand' : `${n} stands`),
+    /** The rows that act on this phone's club account (after the clubs). */
+    account: 'Club account',
     signIn: 'Sign in',
+    signedOut: 'Signed out. Sign in to update club info and finish joining.',
     signOut: 'Sign out',
+    signedIn: 'Signed in on this phone',
     sync: 'Update club info',
     syncing: 'Updating…',
     syncFailed: 'Could not reach the club service. Your club still works on the radio.',
