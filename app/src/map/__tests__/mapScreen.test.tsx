@@ -5,6 +5,8 @@
 // shared text-width estimate of the words it drew.
 import { EDIT_MENU, polygonBounds, propertyLinePolygon } from '@huntclub/shared';
 import {
+  AREA_DOT_ICON,
+  AREA_DOT_SCALE,
   areaOutline,
   boundary as line,
   darkTheme,
@@ -545,6 +547,11 @@ describe('the icon stack', () => {
  */
 describe("the club's property line and areas", () => {
   const paint = (id: string) => byId(`layer:${id}`).props.paint as Record<string, unknown>;
+  /** The areas' layers as the map stacks them, bottom first. */
+  const areaLayers = () =>
+    screen
+      .getAllByTestId(/^layer:club-areas-/, { includeHiddenElements: true })
+      .map((layer) => layer.props as { testID: string; type: string; layout?: object });
 
   it('draws the line as the web does: white at 85% with a 1 px accent inner line', async () => {
     await showMap({ ground: GROUND });
@@ -565,10 +572,25 @@ describe("the club's property line and areas", () => {
 
   it('draws the areas dotted over a dark casing, and names them from the label zoom', async () => {
     await showMap({ ground: GROUND });
-    expect(paint('club-areas-line')).toMatchObject({
-      'line-color': areaOutline.color,
-      'line-width': areaOutline.width,
+    // The dots over the casing over the wash: under the casing they would not show.
+    expect(areaLayers().map((layer) => [layer.testID, layer.type])).toEqual([
+      ['layer:club-areas-wash', 'fill'],
+      ['layer:club-areas-casing', 'line'],
+      ['layer:club-areas-dots', 'symbol'],
+    ]);
+    // Round dot icons along each edge, never a line-dasharray (it drew nothing on Android).
+    expect(byId('layer:club-areas-dots').props.layout).toEqual({
+      'symbol-placement': 'line',
+      'symbol-spacing': areaOutline.spacing,
+      'icon-image': AREA_DOT_ICON.name,
+      'icon-size': AREA_DOT_SCALE,
+      'icon-allow-overlap': true,
+      'icon-ignore-placement': true,
     });
+    expect(paint('club-areas-dots')).toEqual({ 'icon-color': areaOutline.color });
+    for (const layer of areaLayers()) expect(JSON.stringify(layer)).not.toMatch(/dasharray/);
+    // The dot is a distance field, so it takes the icon colour.
+    expect(byId('images').props.images[AREA_DOT_ICON.name]).toMatchObject({ sdf: true });
     expect(paint('club-areas-casing')).toEqual({
       'line-color': areaOutline.casing.color,
       'line-width': areaOutline.casing.width,
@@ -609,7 +631,7 @@ describe("the club's property line and areas", () => {
       'line-color': line.onLight.stroke,
       'line-width': line.onLight.width,
     });
-    expect(paint('club-areas-line')).toMatchObject({ 'line-color': areaOutline.onLight.color });
+    expect(paint('club-areas-dots')).toEqual({ 'icon-color': areaOutline.onLight.color });
     expect(paint('club-areas-casing')).toMatchObject({
       'line-color': areaOutline.onLight.casingColor,
     });
@@ -621,7 +643,7 @@ describe("the club's property line and areas", () => {
     expect(await screen.findByRole('switch', { name: 'Club areas' })).toBeTruthy();
     await fireEvent.press(screen.getByRole('switch', { name: 'Club areas' }));
     expect(
-      screen.queryByTestId('layer:club-areas-line', { includeHiddenElements: true }),
+      screen.queryByTestId('layer:club-areas-dots', { includeHiddenElements: true }),
     ).toBeNull();
     expect(byId('layer:club-line-stroke')).toBeTruthy();
     await fireEvent.press(screen.getByRole('button', { name: 'Fit property' }));

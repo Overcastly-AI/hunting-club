@@ -9,6 +9,7 @@
 // SVG with theme-token classes and the shared spec's numbers as attributes (mapChrome), so the
 // CSP needs no inline styles. Parts are named by `data-slot` (slots.ts) for tests and the shoot.
 import {
+  areaOutline,
   COMPACT_MEDIA,
   EDIT_PADDING,
   mapChrome,
@@ -1142,11 +1143,12 @@ export function PropertyLine(props: { d: string }) {
 }
 
 /**
- * A club area: its edge dashed in `map-line` over a casing and a faint wash; lit up from its row
- * beside the map (`hot`), solid in `primary` over a stronger wash (mapChrome.lines).
+ * A club area (`areaOutline`, as the app draws it): its edge dotted in `map-line` (a zero-length
+ * dash with round caps every `spacing` px) over a casing and a faint wash; lit up from its row
+ * beside the map (`hot`), solid in `primary` over a stronger wash (mapChrome.lines.hotArea).
  */
 export function AreaShape(props: { d: string; hot?: boolean }) {
-  const { area, hotArea } = mapChrome.lines;
+  const { hotArea } = mapChrome.lines;
   return (
     <g
       data-slot={MAP_SLOTS.area}
@@ -1156,15 +1158,15 @@ export function AreaShape(props: { d: string; hot?: boolean }) {
       <path
         d={props.d}
         className={casing}
-        strokeWidth={area.casing}
-        strokeOpacity={area.casingOpacity}
+        strokeWidth={areaOutline.casing.width}
+        strokeOpacity={areaOutline.casing.opacity}
       />
       <path
         d={props.d}
         className={props.hot ? 'fill-primary stroke-primary' : 'fill-map-line stroke-map-line'}
-        fillOpacity={props.hot ? hotArea.fillOpacity : area.fillOpacity}
-        strokeWidth={props.hot ? hotArea.width : area.width}
-        strokeDasharray={props.hot ? undefined : area.dash.join(' ')}
+        fillOpacity={props.hot ? hotArea.fillOpacity : areaOutline.fillOpacity}
+        strokeWidth={props.hot ? hotArea.width : areaOutline.width}
+        strokeDasharray={props.hot ? undefined : `0 ${areaOutline.spacing}`}
       />
     </g>
   );

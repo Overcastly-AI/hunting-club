@@ -58,15 +58,20 @@ export const boundary = {
 } as const;
 
 /**
- * A club area's outline (docs/DESIGN.md "Dotted club areas"): dotted in the map's text colour
- * over a dark casing (`casing`) and a light wash of it, on the app's maps. On a light basemap (Topo)
- * it is drawn in the map's dark halo colour, as the property line's halo is (`boundary.onLight`).
- * `dash` is in px: a dot, then a gap.
+ * A club area's outline (docs/DESIGN.md "Dotted club areas"): round dots in the map's text colour
+ * over a dark casing (`casing`) and a light wash of it, on the app's maps and the web plan alike.
+ * On a light basemap (Topo) the dots are the map's dark halo colour over the paper-white band, as
+ * the property line's halo is (`boundary.onLight`). The app draws the dots as an icon placed
+ * along the edge (`AREA_DOT_ICON`), not a MapLibre `line-dasharray`: on Android the dashed line
+ * drew nothing at all, whatever the dash (UI review 2026-12-04). The web draws them as a
+ * zero-length dash with round caps every `spacing` px.
  */
 export const areaOutline = {
   color: colors.text,
+  /** A dot's diameter, px. */
   width: 2.5,
-  dash: [1, 5],
+  /** Dot centre to dot centre along the edge, px. */
+  spacing: 6,
   fillOpacity: 0.1,
   /**
    * Under the dots, a soft band of the map's halo colour, as the property line has its casing:
@@ -76,6 +81,46 @@ export const areaOutline = {
   casing: { color: colors.mapHalo, width: 5, opacity: 0.55 },
   onLight: { color: boundary.onLight.halo, casingColor: boundary.onLight.stroke },
 } as const;
+
+/**
+ * The app's area dot (`areaOutline`): a round dot drawn as a MapLibre SDF icon, so one image
+ * takes the dots' colour from `icon-color` (`areaOutline.color`, or `onLight.color` on Topo).
+ * `npm run icons -w @huntclub/design` writes it to app/assets from `areaDotSvg`. In the image the
+ * dot is `radius` px; its alpha is a distance field as MapLibre reads one: 0.75 on the dot's
+ * edge, changing by 1/8 per px (`falloff` px of it outside the dot).
+ */
+export const AREA_DOT_ICON = {
+  file: 'area-dot.png',
+  /** The image's name in each map's style. */
+  name: 'club-area-dot',
+  radius: 12,
+  falloff: 6,
+} as const;
+
+/** The dot icon's width and height, px. */
+export const AREA_DOT_SIZE = 2 * (AREA_DOT_ICON.radius + AREA_DOT_ICON.falloff);
+
+/** The dot icon's `icon-size`: the image's dot scaled to `areaOutline.width`. */
+export const AREA_DOT_SCALE = areaOutline.width / (2 * AREA_DOT_ICON.radius);
+
+/**
+ * The dot icon as SVG: a radial distance field, opaque to 2 px inside the edge (alpha 1 at
+ * 0.75 + 2/8), 0.75 on it, clear `falloff` px out. Only its alpha is read (an SDF icon).
+ */
+export function areaDotSvg(): string {
+  const size = AREA_DOT_SIZE;
+  const centre = size / 2;
+  const opaque = (AREA_DOT_ICON.radius - 2) / centre;
+  return [
+    `<svg xmlns="http://www.w3.org/2000/svg" width="${size}" height="${size}" viewBox="0 0 ${size} ${size}">`,
+    `<defs><radialGradient id="dot" cx="${centre}" cy="${centre}" r="${centre}" gradientUnits="userSpaceOnUse">`,
+    `<stop offset="${opaque}" stop-color="${areaOutline.color}" stop-opacity="1"/>`,
+    `<stop offset="1" stop-color="${areaOutline.color}" stop-opacity="0"/>`,
+    `</radialGradient></defs>`,
+    `<rect width="${size}" height="${size}" fill="url(#dot)"/>`,
+    `</svg>`,
+  ].join('');
+}
 
 export type ColorToken = keyof typeof colors;
 
