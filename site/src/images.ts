@@ -88,5 +88,13 @@ export const SHOTS = {
     'feature-harvests',
     'Log a harvest: pick the species, sex and who to share it with, private by default.',
   ),
+  featureBoard: shot(
+    'feature-board',
+    'The clubhouse board on a wall tablet: the property map with the hunters out, sunrise and sunset, who is out now and where, and the open stands.',
+  ),
   featureRoster: shot('feature-roster', 'The club roster in the club admin.'),
+  featureMapPack: shot(
+    'feature-map-pack',
+    'Saved on this phone: the club map, downloaded, over the property line and a named area with two hunters.',
+  ),
 } as const satisfies Record<string, Shot>;

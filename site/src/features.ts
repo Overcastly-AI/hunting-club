@@ -73,6 +73,7 @@ export const FEATURE_GROUPS: readonly FeatureGroup[] = [
     title: 'Clubhouse board',
     summary: 'A tablet on the clubhouse wall that replaces the paper sign-in sheet.',
     club: 'A tablet on the clubhouse wall shows who is in which stand, open stands and who is overdue.',
+    shot: SHOTS.featureBoard,
   },
   {
     id: 'roster',
@@ -86,5 +87,6 @@ export const FEATURE_GROUPS: readonly FeatureGroup[] = [
     title: 'Offline map pack of the property',
     summary: "A high-resolution offline map of the club's property.",
     club: "A high-resolution offline map of the club's property, downloaded to every member's phone.",
+    shot: SHOTS.featureMapPack,
   },
 ];
