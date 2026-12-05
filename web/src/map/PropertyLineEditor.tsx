@@ -8,6 +8,7 @@
 import { mapChrome } from '@huntclub/design';
 import {
   canClose,
+  canMoveShape,
   closesShape,
   cornerLabel,
   cornerTap,
@@ -17,11 +18,16 @@ import {
   drawProblem,
   drawStillNeeded,
   drawTitle,
+  MOVE_SHAPE_HOW,
   pluralize,
   formatAcres,
   ringAcres,
   saveError,
   savedTitle,
+  shapeCentre,
+  shapeHandleLabel,
+  shapeHandleLayer,
+  showsShapeHandle,
   TAP_SLOP,
   type DrawAction,
   type DrawState,
@@ -31,7 +37,7 @@ import {
 import { Button } from '@huntclub/ui/components/button';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@huntclub/ui/components/tooltip';
 import { cn } from '@huntclub/ui/lib/utils';
-import { Pentagon, Plus, Trash2, Undo2, type LucideIcon } from 'lucide-react';
+import { CircleMinus, Eraser, Move, Pentagon, Plus, Undo2, type LucideIcon } from 'lucide-react';
 import { useRef, useState, type KeyboardEvent, type PointerEvent, type ReactNode } from 'react';
 import { useToast, type ToastMessage } from '../components/Toasts';
 import { MapLayer, mapPoint, mapTarget, PropertyLine, TargetHit, type MapFrame } from './ClubMap';
@@ -42,7 +48,13 @@ import { ringsPath } from './plan';
 import { MAP_SLOTS } from './slots';
 
 /** A corner's dot (mapChrome.draw, shared with the app); a 48 px square takes its taps. */
-const { corner: DOT, closes: DOT_CLOSES, cross: CROSS, crossWidth: CROSS_WIDTH } = mapChrome.draw;
+const {
+  corner: DOT,
+  closes: DOT_CLOSES,
+  cross: CROSS,
+  crossWidth: CROSS_WIDTH,
+  handle: HANDLE,
+} = mapChrome.draw;
 /** The halo around the cross and the line being drawn, px each way (the map labels' halo). */
 const HALO = mapChrome.labels.text.halo;
 /** Arrow keys move the selected corner this many px (ten times that with Shift). */
@@ -52,15 +64,28 @@ type Dispatch = (action: DrawAction) => void;
 
 const centre = (frame: MapFrame) => frame.projection.unproject(...frame.cross);
 
+/** The arrow keys' moves, px on the screen (ten times as far with Shift). */
+export function keyMove(e: KeyboardEvent): [number, number] | undefined {
+  const step = e.shiftKey ? KEY_MOVE_PX * 10 : KEY_MOVE_PX;
+  const moves: Record<string, [number, number]> = {
+    ArrowLeft: [-step, 0],
+    ArrowRight: [step, 0],
+    ArrowUp: [0, -step],
+    ArrowDown: [0, step],
+  };
+  return moves[e.key];
+}
+
 /** The line being drawn and its corners, over the map. */
 export function DrawLayer(props: {
   frame: MapFrame;
   state: DrawState;
   dispatch: Dispatch;
-  /** The corners' group name (default: the property line's). */
-  label?: string;
+  /** What is drawn: its corners' group name and its move handle's (default: the property line). */
+  subject?: DrawSubject;
 }) {
   const { frame, state, dispatch } = props;
+  const subject = props.subject ?? DRAW_SUBJECTS.line;
   const { projection, width, height } = frame;
   const points = state.corners.map(([lon, lat]) => projection.project(lon, lat));
   const drag = useRef<{ index: number; x: number; y: number; moved: boolean } | null>(null);
@@ -88,14 +113,7 @@ export function DrawLayer(props: {
     if (d && !d.moved && closesShape(state, index)) dispatch(cornerTap(state, index));
   };
   const onKeyDown = (index: number) => (e: KeyboardEvent) => {
-    const step = e.shiftKey ? KEY_MOVE_PX * 10 : KEY_MOVE_PX;
-    const moves: Record<string, [number, number]> = {
-      ArrowLeft: [-step, 0],
-      ArrowRight: [step, 0],
-      ArrowUp: [0, -step],
-      ArrowDown: [0, step],
-    };
-    const by = moves[e.key];
+    const by = keyMove(e);
     if (by) {
       const [x, y] = points[index]!;
       dispatch({
@@ -112,72 +130,131 @@ export function DrawLayer(props: {
     e.preventDefault();
   };
 
+  // The whole shape's handle, at its middle: a drag moves every corner with it.
+  const middle = showsShapeHandle(state) ? shapeCentre(state.corners) : null;
+  const handleAt = middle ? projection.project(...middle) : null;
+  const shapeDrag = useRef<{ x: number; y: number; from: [number, number]; moved: boolean } | null>(
+    null,
+  );
+  const moveShapeBy = (from: [number, number], dx: number, dy: number, record: boolean) =>
+    dispatch({ type: 'moveShape', to: projection.unproject(from[0] + dx, from[1] + dy), record });
+  const onHandleDown = (e: PointerEvent<SVGGElement>) => {
+    if (e.button !== 0 || !handleAt) return;
+    e.stopPropagation();
+    shapeDrag.current = { x: e.clientX, y: e.clientY, from: handleAt, moved: false };
+    e.currentTarget.setPointerCapture?.(e.pointerId);
+  };
+  const onHandleMove = (e: PointerEvent<SVGGElement>) => {
+    const d = shapeDrag.current;
+    if (!d) return;
+    const [dx, dy] = [e.clientX - d.x, e.clientY - d.y];
+    if (!d.moved && Math.hypot(dx, dy) < TAP_SLOP) return;
+    // The shape before the drag is kept once, so one Undo puts it all back.
+    moveShapeBy(d.from, dx, dy, !d.moved);
+    d.moved = true;
+  };
+  const onHandleKey = (e: KeyboardEvent) => {
+    const by = keyMove(e);
+    if (!by || !handleAt) return;
+    e.preventDefault();
+    moveShapeBy(handleAt, by[0], by[1], true);
+  };
+
   const n = state.corners.length;
   const line = points
     .map(([x, y], i) => `${i ? 'L' : 'M'}${x.toFixed(1)} ${y.toFixed(1)}`)
     .join(' ');
   return (
-    <MapLayer width={width} height={height} label={props.label ?? DRAW_SUBJECTS.line.corners}>
-      {state.closed ? (
-        <g aria-hidden="true">
-          <PropertyLine d={ringsPath([state.corners], projection)} />
-        </g>
-      ) : (
-        <g aria-hidden="true">
-          {n > 1 ? (
-            <g data-slot={MAP_SLOTS.drawLine} className="fill-none [stroke-linejoin:round]">
-              <path
-                d={line}
-                className="stroke-map-casing"
-                strokeOpacity={mapChrome.lines.property.casingOpacity}
-                strokeWidth={mapChrome.draw.line.width + 2 * HALO}
-              />
-              <path
-                d={line}
-                className="stroke-map-line"
-                strokeWidth={mapChrome.draw.line.width}
-                strokeDasharray={mapChrome.draw.line.dash.join(' ')}
+    <>
+      <MapLayer width={width} height={height} label={subject.corners}>
+        {state.closed ? (
+          <g aria-hidden="true">
+            <PropertyLine d={ringsPath([state.corners], projection)} />
+          </g>
+        ) : (
+          <g aria-hidden="true">
+            {n > 1 ? (
+              <g data-slot={MAP_SLOTS.drawLine} className="fill-none [stroke-linejoin:round]">
+                <path
+                  d={line}
+                  className="stroke-map-casing"
+                  strokeOpacity={mapChrome.lines.property.casingOpacity}
+                  strokeWidth={mapChrome.draw.line.width + 2 * HALO}
+                />
+                <path
+                  d={line}
+                  className="stroke-map-line"
+                  strokeWidth={mapChrome.draw.line.width}
+                  strokeDasharray={mapChrome.draw.line.dash.join(' ')}
+                />
+              </g>
+            ) : null}
+            <Cross at={frame.cross} />
+          </g>
+        )}
+        {points.map(([x, y], index) => {
+          const closes = closesShape(state, index);
+          const selected = state.selected === index;
+          return (
+            <g
+              key={index}
+              data-slot={MAP_SLOTS.drawCorner}
+              data-selected={selected || undefined}
+              data-closes={closes || undefined}
+              transform={`translate(${x.toFixed(1)} ${y.toFixed(1)})`}
+              className={cn(mapTarget, 'cursor-move')}
+              role="button"
+              tabIndex={0}
+              aria-label={cornerLabel(state, index)}
+              aria-pressed={selected}
+              onPointerDown={onPointerDown(index)}
+              onPointerMove={onPointerMove}
+              onPointerUp={onPointerUp(index)}
+              onPointerCancel={() => (drag.current = null)}
+              onFocus={() => dispatch({ type: 'select', index })}
+              onKeyDown={onKeyDown(index)}
+            >
+              <TargetHit slot={MAP_SLOTS.drawHit} />
+              <circle
+                data-slot={MAP_SLOTS.drawDot}
+                className={
+                  selected ? 'fill-primary stroke-primary-edge' : 'fill-card stroke-foreground'
+                }
+                r={closes ? DOT_CLOSES : DOT}
+                strokeWidth={closes ? 4 : 2}
               />
             </g>
-          ) : null}
-          <Cross at={frame.cross} />
-        </g>
-      )}
-      {points.map(([x, y], index) => {
-        const closes = closesShape(state, index);
-        const selected = state.selected === index;
-        return (
+          );
+        })}
+      </MapLayer>
+      {handleAt ? (
+        <MapLayer width={width} height={height} label={shapeHandleLayer(subject)}>
           <g
-            key={index}
-            data-slot={MAP_SLOTS.drawCorner}
-            data-selected={selected || undefined}
-            data-closes={closes || undefined}
-            transform={`translate(${x.toFixed(1)} ${y.toFixed(1)})`}
+            data-slot={MAP_SLOTS.drawHandle}
+            transform={`translate(${handleAt[0].toFixed(1)} ${handleAt[1].toFixed(1)})`}
             className={cn(mapTarget, 'cursor-move')}
             role="button"
             tabIndex={0}
-            aria-label={cornerLabel(state, index)}
-            aria-pressed={selected}
-            onPointerDown={onPointerDown(index)}
-            onPointerMove={onPointerMove}
-            onPointerUp={onPointerUp(index)}
-            onPointerCancel={() => (drag.current = null)}
-            onFocus={() => dispatch({ type: 'select', index })}
-            onKeyDown={onKeyDown(index)}
+            aria-label={shapeHandleLabel(subject)}
+            onPointerDown={onHandleDown}
+            onPointerMove={onHandleMove}
+            onPointerUp={() => (shapeDrag.current = null)}
+            onPointerCancel={() => (shapeDrag.current = null)}
+            onKeyDown={onHandleKey}
           >
             <TargetHit slot={MAP_SLOTS.drawHit} />
-            <circle
-              data-slot={MAP_SLOTS.drawDot}
-              className={
-                selected ? 'fill-primary stroke-primary-edge' : 'fill-card stroke-foreground'
-              }
-              r={closes ? DOT_CLOSES : DOT}
-              strokeWidth={closes ? 4 : 2}
+            <circle className="fill-card stroke-foreground" r={HANDLE.size / 2} strokeWidth={2} />
+            <Move
+              x={-HANDLE.icon / 2}
+              y={-HANDLE.icon / 2}
+              size={HANDLE.icon}
+              aria-hidden
+              className="text-foreground"
             />
           </g>
-        );
-      })}
-    </MapLayer>
+        </MapLayer>
+      ) : null}
+    </>
   );
 }
 
@@ -330,13 +407,20 @@ export function DrawControls(props: {
             {DRAW_TOOLS.undo}
           </DrawTool>
           <DrawTool
-            icon={Trash2}
+            icon={CircleMinus}
             onClick={() =>
               state.selected !== null && act({ type: 'remove', index: state.selected })
             }
             disabled={state.selected === null}
           >
             {DRAW_TOOLS.remove}
+          </DrawTool>
+          <DrawTool
+            icon={Move}
+            onClick={() => act({ type: 'moveShape', to: centre(props.frame), record: true })}
+            disabled={!canMoveShape(state)}
+          >
+            {DRAW_TOOLS.moveShape}
           </DrawTool>
           {state.closed ? null : (
             <DrawTool
@@ -353,9 +437,20 @@ export function DrawControls(props: {
         <div data-slot={MAP_SLOTS.drawPanel} className={drawPanel}>
           <p className="m-0 text-body">
             {state.closed
-              ? 'Drag a corner to move it, or select it and use the arrow keys. Done saves the shape.'
+              ? `Drag a corner to move it, or select it and use the arrow keys. ${MOVE_SHAPE_HOW} Done saves the shape.`
               : 'Click the map to add corners, or move the map and use Add corner. Drag a corner to move it.'}
           </p>
+          {n ? (
+            <Button
+              variant="outline"
+              size="sm"
+              className="justify-self-start"
+              onClick={() => act({ type: 'clear' })}
+            >
+              <Eraser aria-hidden />
+              {DRAW_TOOLS.clear}
+            </Button>
+          ) : null}
           {props.fields}
           {/* What is still needed, unless the error below already says it: each once. */}
           {state.closed && problem && error !== stillNeeded(problem) ? (

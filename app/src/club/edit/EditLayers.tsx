@@ -5,17 +5,22 @@ import {
   cornerLabel,
   cornerTap,
   drawnPolygon,
+  shapeCentre,
+  shapeHandleLabel,
+  showsShapeHandle,
   type DrawAction,
   type DrawState,
+  type DrawSubject,
   type StandType,
 } from '@huntclub/shared';
 import { GeoJSONSource, Layer, Marker } from '@maplibre/maplibre-react-native';
+import { Move } from 'lucide-react-native';
 import { useMemo } from 'react';
 import { Pressable, View } from 'react-native';
 
 import { StandSquare } from '../../components/StandSquare';
 import { PropertyLineLayer } from '../../map/components/PropertyLineLayer';
-import { boundary as line, makeUiStyles, sizes } from '../../theme';
+import { boundary as line, makeUiStyles, sizes, useUiTheme } from '../../theme';
 import { editCopy } from './copy';
 import { useMapDrag, type MapFrame } from './useMapDrag';
 
@@ -128,6 +133,62 @@ function CornerHandle({
   );
 }
 
+/**
+ * A closed shape's move handle, at its middle (the web's too): a drag moves every corner with it,
+ * one Undo step per drag. Far away (another farm), Move shape to the cross does it instead.
+ */
+export function ShapeHandle({
+  state,
+  frame,
+  dispatch,
+  subject,
+}: {
+  state: DrawState;
+  frame: MapFrame | null;
+  dispatch: (action: DrawAction) => void;
+  subject: DrawSubject;
+}) {
+  const middle = showsShapeHandle(state) ? shapeCentre(state.corners) : null;
+  if (!middle) return null;
+  const [lon, lat] = middle;
+  return (
+    <Marker id="shape-handle" lngLat={middle} anchor="center">
+      <ShapeHandleDrag
+        at={{ lat, lon }}
+        frame={frame}
+        dispatch={dispatch}
+        label={shapeHandleLabel(subject)}
+      />
+    </Marker>
+  );
+}
+
+function ShapeHandleDrag(props: {
+  at: LatLon;
+  frame: MapFrame | null;
+  dispatch: (action: DrawAction) => void;
+  label: string;
+}) {
+  const styles = useStyles();
+  const ui = useUiTheme();
+  const drag = useMapDrag(props.at, props.frame, (to, first) =>
+    props.dispatch({ type: 'moveShape', to: lonLat(to), record: first }),
+  );
+  return (
+    <View
+      {...drag}
+      testID="shape-handle"
+      accessible
+      accessibilityLabel={props.label}
+      style={styles.hit}
+    >
+      <View style={styles.handle}>
+        <Move size={mapChrome.draw.handle.icon} color={ui.colors.foreground} />
+      </View>
+    </View>
+  );
+}
+
 /** A saved stand on the editor's map: a tap opens it to move or rename. */
 export function StandMarker(props: {
   id: string;
@@ -192,6 +253,17 @@ const useStyles = makeUiStyles((ui) => ({
     borderWidth: UI_RING.width,
   },
   closes: { borderWidth: UI_RING.width * 2 },
+  // The whole shape's handle: a corner's plate and ring, a marker's size, the move arrows in ink.
+  handle: {
+    width: mapChrome.draw.handle.size,
+    height: mapChrome.draw.handle.size,
+    borderRadius: ui.radius.full,
+    backgroundColor: ui.colors.card,
+    borderColor: ui.colors.foreground,
+    borderWidth: UI_RING.width,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
   selected: { backgroundColor: ui.colors.primary, borderColor: ui.colors['primary-edge'] },
   selectedStand: {
     borderRadius: ui.radius.md,

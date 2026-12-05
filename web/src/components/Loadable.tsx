@@ -5,7 +5,10 @@ import type { ReactNode } from 'react';
 import { PAGE_COLUMN } from '../shell/layout';
 import { Loading, type LoadingLayout } from './Loading';
 import { NoClub, NoClubAccess } from './NoClub';
-import type { AsyncResult } from './useAsync';
+import type { AsyncResult, AsyncState } from './useAsync';
+
+/** What Loadable reads of a query: its state, and Try again. */
+type Loaded<T> = AsyncState<T> & Pick<AsyncResult<T>, 'reload'>;
 
 /** Said while a reload failed for lack of a connection and the last good data stays up. */
 export const STALE_NOTICE = 'No connection to the club service. Showing what was last loaded.';
@@ -18,7 +21,7 @@ export const STALE_NOTICE = 'No connection to the club service. Showing what was
  * a map placeholder runs edge to edge, never padded.
  */
 export function Loadable<T>(props: {
-  state: AsyncResult<T>;
+  state: Loaded<T>;
   children: (value: T) => ReactNode;
   noClub?: ReactNode;
   padded?: boolean;

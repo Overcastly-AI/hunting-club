@@ -60,6 +60,13 @@ export type DrawAction =
   | { type: 'move'; index: number; to: LonLat; record: boolean }
   | { type: 'select'; index: number | null }
   | { type: 'remove'; index: number }
+  /**
+   * The whole shape moved, its middle (shapeCentre) to `to`, every side keeping its length on the
+   * ground (moveShape). `record` keeps the shape before it for Undo (once per drag).
+   */
+  | { type: 'moveShape'; to: LonLat; record: boolean }
+  /** Start over: every corner taken away, to draw the shape again (one Undo brings it back). */
+  | { type: 'clear' }
   | { type: 'close' }
   | { type: 'undo' };
 
@@ -119,6 +126,17 @@ export function drawReducer(state: DrawState, action: DrawAction): DrawState {
         history: record(state),
       };
     }
+    case 'moveShape': {
+      if (!state.corners.length) return state;
+      return {
+        ...state,
+        corners: moveShape(state.corners, action.to),
+        history: action.record ? record(state) : state.history,
+      };
+    }
+    case 'clear':
+      if (!state.corners.length) return state;
+      return { ...state, corners: [], closed: false, selected: null, history: record(state) };
     case 'close':
       if (!canClose(state)) return state;
       return { ...state, closed: true, history: record(state) };
@@ -129,6 +147,47 @@ export function drawReducer(state: DrawState, action: DrawAction): DrawState {
     }
   }
 }
+
+/** The middle of a shape's corners (of the box around them), or null with none. */
+export function shapeCentre(corners: Ring): LonLat | null {
+  if (!corners.length) return null;
+  const lons = corners.map(([lon]) => lon);
+  const lats = corners.map(([, lat]) => lat);
+  return [(Math.min(...lons) + Math.max(...lons)) / 2, (Math.min(...lats) + Math.max(...lats)) / 2];
+}
+
+const cosLat = (lat: number) => Math.cos((lat * Math.PI) / 180);
+
+/**
+ * The corners moved so their middle (shapeCentre) is at `to`, each one the same distance east
+ * and north of it on the ground as before: a property moved a state away keeps its acres (a
+ * degree of longitude is shorter further north).
+ */
+export function moveShape(corners: Ring, to: LonLat): Ring {
+  const from = shapeCentre(corners);
+  if (!from) return corners;
+  const east = cosLat(from[1]) / cosLat(to[1]);
+  return corners.map(([lon, lat]): LonLat => [
+    to[0] + (lon - from[0]) * east,
+    to[1] + lat - from[1],
+  ]);
+}
+
+/** The whole shape can be moved (Move to the cross, its handle): it has a corner. */
+export const canMoveShape = (state: DrawState) => state.corners.length > 0;
+
+/**
+ * The whole shape's handle is shown: once it is closed. While it is open, a tap on the map adds a
+ * corner and Move to the cross moves what is drawn so far.
+ */
+export const showsShapeHandle = (state: DrawState) => state.closed;
+
+/** The handle's group on the map, spoken: "The whole area". */
+export const shapeHandleLayer = (subject: Pick<DrawSubject, 'noun'>) => `The whole ${subject.noun}`;
+
+/** The handle's spoken name: "Move the whole area: drag it, or use the arrow keys". */
+export const shapeHandleLabel = (subject: Pick<DrawSubject, 'noun'>) =>
+  `Move the whole ${subject.noun}: drag it, or use the arrow keys`;
 
 /** The shape can be closed: it is open and has enough corners. */
 export const canClose = (state: DrawState) =>
@@ -217,7 +276,14 @@ export const DRAW_TOOLS = {
   undo: 'Undo',
   remove: 'Remove corner',
   close: 'Close shape',
+  /** The whole shape, its middle to the cross: pan to the new place (another farm), then this. */
+  moveShape: 'Move shape to the cross',
+  /** Every corner taken away, to draw the shape again somewhere else (Undo brings it back). */
+  clear: 'Start over',
 } as const;
+
+/** How the whole shape moves, in the editors' how-to (both platforms say it the same way). */
+export const MOVE_SHAPE_HOW = `To move the whole shape, drag its middle handle, or pan the map to the new place and use ${DRAW_TOOLS.moveShape}.`;
 
 /**
  * What an admin can start on the club map (docs/DESIGN.md "Map chrome" 7: the web's "+" menu

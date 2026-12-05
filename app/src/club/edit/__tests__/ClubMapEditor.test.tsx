@@ -10,12 +10,16 @@ import {
   EDIT_MENU,
   EDIT_PILL,
   polygonBounds,
+  polygonRings,
   type Area,
   PUT_AT_CROSS,
   STAND_PLACE_STEP,
   STAND_PROBLEMS,
   STAND_TYPE_LABELS,
   propertyLinePolygon,
+  shapeAcres,
+  shapeCentre,
+  shapeHandleLabel,
   standEditTitle,
   newStand,
 } from '@huntclub/shared';
@@ -440,6 +444,48 @@ describe('areas', () => {
     await waitFor(() => expect(cloud.deleteArea).toHaveBeenCalledWith(CLUB_ID, PLOT.id));
     expect(await screen.findByText(editCopy.deleted('area', 'sent'))).toBeTruthy();
     expect(screen.queryByLabelText(PLOT_ROW, { includeHiddenElements: true })).toBeNull();
+  });
+
+  it('moves the whole area to the cross, far from where it was, keeping its acres (UAT 2026-12-05)', async () => {
+    const { cloud } = await openEditor('admin', { areas: [PLOT] });
+    await mapReady();
+    await openFromRow(PLOT.name);
+    // A closed shape has its move handle at its middle, a 48 px target named for what it moves.
+    const handle = screen.getByTestId('shape-handle');
+    expect(handle).toHaveStyle({ width: 48, height: 48 });
+    expect(handle).toHaveProp('accessibilityLabel', shapeHandleLabel(DRAW_SUBJECTS.area));
+    // The map moved a long way (the hunter's own place), then Move shape to the cross.
+    const far = { lon: -91.5, lat: 41.25 };
+    await fireEvent(screen.getByTestId('map'), 'regionDidChange', {
+      nativeEvent: { center: [far.lon, far.lat], zoom: VIEW.zoom, bearing: 0 },
+    });
+    await fireEvent.press(screen.getByLabelText(DRAW_TOOLS.moveShape));
+    await fireEvent.press(screen.getByText(EDIT_PILL.done));
+    await waitFor(() => expect(cloud.updateArea).toHaveBeenCalled());
+    const sent = cloud.updateArea.mock.calls[0]![2].boundary!;
+    const cross = groundPoint(
+      openMapCross(SIZE, sheetLayout(SIZE, 'peek', 'editor', false), { top: 0, left: 0 }),
+      { ...VIEW, center: far },
+      SIZE,
+    );
+    const [lon] = shapeCentre(SQUARE)!;
+    const [movedLon, movedLat] = shapeCentre(polygonRings(sent)[0]!)!;
+    expect(movedLon).toBeCloseTo(cross.lon, 6);
+    expect(movedLat).toBeCloseTo(cross.lat, 6);
+    expect(Math.abs(movedLon - lon)).toBeGreaterThan(1);
+    expect(shapeAcres(sent)).toBeCloseTo(shapeAcres(PLOT.boundary), 2);
+  });
+
+  it('starts the area over to draw it again, and Undo brings it back', async () => {
+    await openEditor('admin', { areas: [PLOT] });
+    await openFromRow(PLOT.name);
+    await raiseSheet();
+    await fireEvent.press(screen.getByLabelText(DRAW_TOOLS.clear));
+    expect(screen.queryAllByTestId('corner')).toHaveLength(0);
+    expect(screen.queryByTestId('shape-handle')).toBeNull();
+    await fireEvent.press(screen.getByLabelText(DRAW_TOOLS.undo));
+    expect(screen.getAllByTestId('corner')).toHaveLength(4);
+    expect(screen.getByTestId('shape-handle')).toBeTruthy();
   });
 
   it('saves and deletes offline on the phone, queued for when there is signal', async () => {
