@@ -14,7 +14,7 @@
  * so tests can drive time with Jest fake timers.
  */
 import { create, toBinary, type MessageInitShape } from '@bufbuild/protobuf';
-import { Admin, Channel, Config, Mesh, Portnums } from '../protobufs';
+import { Admin, Channel, Config, Mesh, Portnums, Telemetry } from '../protobufs';
 import {
   BROADCAST_ADDR,
   DEFAULT_HOP_LIMIT,
@@ -34,12 +34,14 @@ import {
   expandPsk,
   type ChannelSettings,
 } from '../codec/channelUrl';
+import { encodeDeviceMetrics } from '../codec/telemetry';
 import type { LinkStatus, Transport, Unsubscribe } from '../transport';
 import { FIRMWARE_TEXT_RATE_LIMIT_MS } from '../firmware';
 import { encodeUtf8 } from '../runtime';
 
 type FromRadioInit = MessageInitShape<typeof Mesh.FromRadioSchema>;
 type MeshPacketInit = MessageInitShape<typeof Mesh.MeshPacketSchema>;
+type DeviceMetricsInit = MessageInitShape<typeof Telemetry.DeviceMetricsSchema>;
 
 /** Header fields a test may set on an injected packet. */
 export interface InjectedPacketFields {
@@ -83,6 +85,8 @@ export interface FakeRadioOptions {
    * FIRMWARE_TEXT_RATE_LIMIT_MS; 0 turns it off.
    */
   textRateLimitMs?: number;
+  /** This radio's own DeviceMetrics in its config-dump NodeInfo. Default: none (as before telemetry runs). */
+  deviceMetrics?: DeviceMetricsInit;
 }
 
 interface AirPacket {
@@ -112,6 +116,8 @@ export class FakeRadio implements Transport {
   readonly queueSize: number;
   drainTxQueue: boolean;
   textRateLimitMs: number;
+  /** Own DeviceMetrics sent in the config dump; injectOwnTelemetry updates it, like firmware's NodeDB. */
+  deviceMetrics: DeviceMetricsInit | undefined;
   /** Texts from the phone this radio dropped for coming too soon (as firmware logs "Rate limit portnum 1"). */
   readonly rateLimited: number[] = [];
 
@@ -154,6 +160,7 @@ export class FakeRadio implements Transport {
     this.queueSize = opts.queueSize ?? RADIO_TX_QUEUE_SIZE;
     this.drainTxQueue = opts.drainTxQueue ?? true;
     this.textRateLimitMs = opts.textRateLimitMs ?? FIRMWARE_TEXT_RATE_LIMIT_MS;
+    this.deviceMetrics = opts.deviceMetrics;
 
     const chans = opts.channels ?? [
       create(Channel.ChannelSettingsSchema, {
@@ -270,6 +277,25 @@ export class FakeRadio implements Transport {
   /** Delivers a text message to the phone as if heard from `from`. */
   injectText(from: number, text: string, packet: InjectedPacketFields = {}): void {
     this.injectData(from, Portnums.PortNum.TEXT_MESSAGE_APP, encodeUtf8(text), packet);
+  }
+
+  /** Delivers a TELEMETRY_APP device-metrics packet as if heard from `from`. */
+  injectTelemetry(
+    from: number,
+    metrics: DeviceMetricsInit,
+    packet: InjectedPacketFields = {},
+  ): void {
+    this.injectData(from, Portnums.PortNum.TELEMETRY_APP, encodeDeviceMetrics(metrics), packet);
+  }
+
+  /**
+   * This radio's own periodic telemetry for the phone (firmware's
+   * DeviceTelemetryModule sends one about every minute while connected).
+   * Also updates the metrics the next config dump reports.
+   */
+  injectOwnTelemetry(metrics: DeviceMetricsInit): void {
+    this.deviceMetrics = metrics;
+    this.injectTelemetry(this.nodeNum, metrics, { to: BROADCAST_ADDR });
   }
 
   /** Delivers a Routing ack (NONE) or nak for one of the phone's packets. */
@@ -431,7 +457,12 @@ export class FakeRadio implements Transport {
     });
     send({
       case: 'nodeInfo',
-      value: { num: this.nodeNum, user: this.user, lastHeard: 1_764_100_000 },
+      value: {
+        num: this.nodeNum,
+        user: this.user,
+        lastHeard: 1_764_100_000,
+        ...(this.deviceMetrics ? { deviceMetrics: this.deviceMetrics } : {}),
+      },
     });
     send({
       case: 'metadata',

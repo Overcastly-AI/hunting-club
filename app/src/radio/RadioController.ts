@@ -52,8 +52,10 @@ export type RadioInfo = {
   nodeId: string;
   longName?: string;
   shortName?: string;
-  /** 0–100, or 101 when plugged in (Meshtastic convention). */
+  /** DeviceMetrics.battery_level as the radio sent it; read it with describeBattery. */
   batteryLevel?: number;
+  /** When the radio last reported its battery (phone clock, ms). */
+  batteryAt?: number;
   firmwareVersion?: string;
 };
 
@@ -216,6 +218,7 @@ export class RadioController extends Emitter<{ change: RadioSnapshot; client: Me
         longName: node?.user?.longName,
         shortName: node?.user?.shortName,
         batteryLevel: node?.deviceMetrics?.batteryLevel,
+        batteryAt: node?.deviceMetricsAt,
         firmwareVersion: client.firmwareVersion,
       },
     });

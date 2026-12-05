@@ -50,7 +50,11 @@ export const radioCopy = {
   },
   info: {
     battery: (percent: number) => `Battery ${percent}%`,
-    plugged: 'Plugged in',
+    /** Battery level 101: charging, or a radio with no battery. */
+    powered: 'Charging or plugged in',
+    batteryUnknown: 'Battery unknown',
+    /** A battery reading the radio has not refreshed for a while: "Battery 80% (25 min ago)". */
+    batteryAsOf: (reading: string, ago: string) => `${reading} (${ago})`,
     firmware: (version: string) => `Software ${version}`,
   },
   permissions: {
