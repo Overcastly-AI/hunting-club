@@ -60,7 +60,7 @@ Coordinator log. Updated by the coordinating session; read this first when resum
 - **Never leave a worker idle (owner rule):** the moment a worker finishes or stops, give it the next task (reuse the idle session) or start a new one. Timed wake-ups are only a backup; worker messages are the main signal.
 - Workers: separate cloud sessions, up to ~5 at a time on non-overlapping files, one task each, branch `agent/<task>`, PR into `main`. Playbook: `docs/AGENTS.md`.
 - **Email is checked every 30 minutes** (owner rule): hourly check-in at :34 (`trig_01SRzKhjqQDZWWfR6krcCifn`) plus an email check at :04 (`trig_01RboB5HqcNxpdXgKpAZU6YK`), both opening every thread in full.
-- Daily status email to the owner around 13:00 UTC, subject starting "Hunt Club Mesh status" (never "Grok Bot", which is reserved for AWS requests). Last sent: 2026-12-03 13:05 UTC (redesign blocked on owner confirmation and 3 rule answers). Previous: 2026-12-02 13:05 UTC (it noted the missed days). None went out on Nov 29, 30 or Dec 1 (coordinator idle, see above).
+- Daily status email to the owner around 13:00 UTC, subject starting "Hunt Club Mesh status" (never "Grok Bot", which is reserved for AWS requests). Last sent: 2026-12-05 13:35 UTC (msg 1a2466a60a10e555). Previous: 2026-12-04 13:05 UTC, 2026-12-03 13:05 UTC, 2026-12-02 13:05 UTC (it noted the missed days). None went out on Nov 29, 30 or Dec 1 (coordinator idle, see above).
 - Commits authored as `Overcastly-AI <282247350+Overcastly-AI@users.noreply.github.com>`.
 
 ## Workers
@@ -221,6 +221,8 @@ Active: none (2026-12-04 10:10 UTC). At most 2 workers at a time. Remote branch 
 - After mesh client merges: app DB migrations (TS strings) should interpolate check-in modes, `MAX_TEXT_CHARS` and other constants from `@huntclub/mesh` instead of literals (DRY).
 - Tab icon set (dependency choice).
 - `messages` table needs recipient/group column before chat (M7).
+
+- 2026-12-05 **Daily status email sent 13:35 UTC** (msg 1a2466a60a10e555): merged #186–#192 (UAT retest passed); nothing in progress; blocked on the owner for how to get the screenshots to the UI Director (link, inline image or owner forward) and the CI Playwright OK for MF8; the 12-04 owner questions are still open. No email, PRs or workers 01:34–13:34 UTC.
 
 ## UAT and UI review (Grok Bot)
 
