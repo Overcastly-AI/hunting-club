@@ -56,7 +56,7 @@ import { type LocalClubMapPack, type MapPackSync, loadClubMapPacks } from './map
 import { type LocalMember, loadClubMembers } from './members';
 import { sendQueuedName } from './nameSync';
 import { dismissRefusedEdit, isRefusedSince, loadRefusedEdits, type RefusedEdit } from './refusals';
-import { joinClubFromLink, syncAllClubs } from './sync';
+import { type InviteRefusal, joinClubFromLink, syncAllClubs } from './sync';
 
 export type ClubServices = {
   session: ClubSession;
@@ -83,6 +83,11 @@ export type ClubState = {
   radioClub: RadioClub | null;
   /** Channels of a club hidden from the signed-in account: never put on the radio. */
   hiddenClubChannels: readonly ChannelSet[];
+  /**
+   * Clubs on this phone whose invite the club refused at the last sync (expired, used up, the
+   * club's plan is off, the club is full), by club id: what the hunter needs to do next.
+   */
+  inviteRefusals: Readonly<Record<string, InviteRefusal>>;
   /** Saves a club from a Club QR code / invite link (offline), then syncs if possible. */
   join(url: string, profile: MemberJoin): Promise<string>;
   /**
@@ -189,6 +194,7 @@ export function ClubStateProvider({
   const [mapPacks, setMapPacks] = useState<LocalClubMapPack[]>([]);
   const [ground, setGround] = useState<ClubGround | null>(null);
   const [refusedEdits, setRefusedEdits] = useState<RefusedEdit[]>([]);
+  const [inviteRefusals, setInviteRefusals] = useState<Record<string, InviteRefusal>>({});
 
   /** Reads the clubs again; `renumbered` (from a sync's edits) goes to the radio once. */
   const load = useCallback(
@@ -232,7 +238,9 @@ export function ClubStateProvider({
       refused: 0,
       renumbered: [],
     }));
-    const { failed } = await syncAllClubs(db, api, secrets, now(), mapPackSync);
+    const { failed, refused } = await syncAllClubs(db, api, secrets, now(), mapPackSync);
+    // Said on the Club tab and the join screen, not counted as "could not reach the club".
+    setInviteRefusals(Object.fromEntries(refused.map((r) => [r.clubId, r.reason])));
     // Any edit still waiting stays on the map over what was downloaded.
     await reapplyQueuedEdits(db, now());
     // After invites are redeemed, so a newly joined club gets the latest name too.
@@ -292,6 +300,8 @@ export function ClubStateProvider({
   const join = useCallback(
     async (url: string, profile: MemberJoin) => {
       const clubId = await joinClubFromLink(db, secrets, url, profile, now());
+      // A new code for a club whose invite was refused: nothing refused about this one yet.
+      setInviteRefusals(({ [clubId]: _old, ...others }) => others);
       await reload();
       await sync().catch(() => undefined); // offline is fine: it syncs later
       return clubId;
@@ -333,6 +343,7 @@ export function ClubStateProvider({
       deleteArea,
       refusedEdits,
       dismissRefusedEdit: dismissRefused,
+      inviteRefusals,
     }),
     [
       api,
@@ -340,6 +351,7 @@ export function ClubStateProvider({
       deleteArea,
       deleteStand,
       dismissRefused,
+      inviteRefusals,
       join,
       loadMembers,
       loadPlan,

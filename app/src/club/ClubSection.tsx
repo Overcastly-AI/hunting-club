@@ -23,6 +23,7 @@ import { editCopy } from './edit/copy';
 import { RefusedEdits } from './RefusedEdits';
 import { CLUB_MAP_ROUTE, MEMBERS_ROUTE, SIGN_IN_ROUTE } from './routes';
 import type { LocalClub } from './store';
+import type { InviteRefusal } from './sync';
 import { Alert, Badge, ListGroup, ListRow, ListRowIcon } from '../ui';
 import { openWebAdmin } from './webAdmin';
 
@@ -35,7 +36,7 @@ const copy = clubCopy.section;
  */
 export function ClubSection({ now = Date.now }: { now?: () => number }) {
   const styles = useStyles();
-  const { clubs, signedIn, cloudAvailable, sync, session, reload } = useClub();
+  const { clubs, signedIn, cloudAvailable, sync, session, reload, inviteRefusals } = useClub();
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState(false);
 
@@ -60,6 +61,7 @@ export function ClubSection({ now = Date.now }: { now?: () => number }) {
           club={club}
           featuresOn={hasClubFeatures(entitlementOf(club), now())}
           signedIn={signedIn}
+          refusal={signedIn ? inviteRefusals[club.id] : undefined}
         />
       ))}
       {failed ? (
@@ -117,10 +119,13 @@ function ClubEntry({
   club,
   featuresOn,
   signedIn,
+  refusal,
 }: {
   club: LocalClub;
   featuresOn: boolean;
   signedIn: boolean;
+  /** Why the club refused this phone's invite at the last sync, if it did. */
+  refusal: InviteRefusal | undefined;
 }) {
   const styles = useStyles();
   const synced = club.syncedAt !== null;
@@ -144,7 +149,7 @@ function ClubEntry({
         </View>
         {synced && featuresOn ? <Text style={styles.status}>{copy.featuresOpen}</Text> : null}
       </View>
-      {club.pendingInvite ? <Alert variant="info">{copy.pending}</Alert> : null}
+      {club.pendingInvite ? <PendingInvite signedIn={signedIn} refusal={refusal} /> : null}
       {synced && !featuresOn ? <Alert variant="warning">{copy.featuresClosed}</Alert> : null}
       {/* Map edits from this phone the club refused: what did not save, and why. */}
       <RefusedEdits clubId={club.id} />
@@ -195,6 +200,26 @@ function ClubEntry({
       </ListGroup>
     </View>
   );
+}
+
+/**
+ * A club joined on the radio but not on its roster yet: sign in (signed out), it happens with
+ * signal (signed in), or why the club refused the invite and what to do.
+ */
+function PendingInvite({
+  signedIn,
+  refusal,
+}: {
+  signedIn: boolean;
+  refusal: InviteRefusal | undefined;
+}) {
+  if (refusal)
+    return (
+      <Alert variant="warning" title={copy.notAdded} live>
+        {copy.inviteRefused(refusal)}
+      </Alert>
+    );
+  return <Alert variant="info">{signedIn ? copy.pendingSignedIn : copy.pending}</Alert>;
 }
 
 /** How many members the club's saved roster has (0 before the first sync), re-read after each. */

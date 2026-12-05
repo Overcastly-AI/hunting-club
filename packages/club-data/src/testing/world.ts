@@ -132,16 +132,21 @@ export class World {
       admin: { userId: this.user(adminName), ...profile(adminName) },
     });
     this.clubs.set(name, club.id);
+    await this.startPlan(club.id, options);
+    return club.id;
+  }
+
+  /** The club's Stripe-synced subscription (active on the standard plan unless told otherwise). */
+  async startPlan(clubId: string, options: { plan?: string; status?: SubscriptionStatus } = {}) {
     await this.data.applyStripeEvent(SERVICE, {
       eventId: `evt_${randomUUID().replaceAll('-', '')}`,
-      clubId: club.id,
-      stripeCustomerId: `cus_${club.id}`,
-      stripeSubscriptionId: `sub_${club.id}`,
+      clubId,
+      stripeCustomerId: `cus_${clubId}`,
+      stripeSubscriptionId: `sub_${clubId}`,
       planId: options.plan ?? CLUB_STANDARD_PLAN_ID,
       status: options.status ?? 'active',
       paidThrough: this.clock.inDays(365),
     });
-    return club.id;
   }
 
   addMember(clubName: string, name: string, role: MemberRole = 'member', expiresAt?: string) {

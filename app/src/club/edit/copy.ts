@@ -1,4 +1,4 @@
-import { deletedTitle, EDIT_MENU, MOVE_SHAPE_HOW, savedTitle } from '@huntclub/shared';
+import { deletedTitle, EDIT_MENU, MOVE_SHAPE_HOW, savedTitle, STAND_MOVE } from '@huntclub/shared';
 
 /**
  * What a change says once Done: it reached the club, or waits on this phone for signal. One the
@@ -40,7 +40,12 @@ export const editCopy = {
   standType: 'Type',
   saved: (noun: string, outcome: 'sent' | 'queued') => outcomeLine(savedTitle(noun), outcome),
   deleted: (noun: string, outcome: 'sent' | 'queued') => outcomeLine(deletedTitle(noun), outcome),
-  standMarker: (name: string) => `${name}. Tap to move or rename it`,
+  /** A saved stand on the map: a tap opens it, a hold picks it up to move (StandHold). */
+  standMarker: (name: string) => `${name}. Tap to change it, or hold to move it`,
+  /** A stand dropped somewhere new, or put back with Undo (as `saved` says it). */
+  moved: (name: string, outcome: 'sent' | 'queued') => outcomeLine(STAND_MOVE.moved(name), outcome),
+  undone: (name: string, outcome: 'sent' | 'queued') =>
+    outcomeLine(STAND_MOVE.undone(name), outcome),
   standHandle: (name: string) => `${name}: drag it to move it`,
   /** An area's name on the editor's map: a button that opens it. */
   areaName: (name: string) => `${name}, area. Tap to change it`,

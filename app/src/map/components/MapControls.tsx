@@ -3,7 +3,7 @@ import { APP_LABELS, SEARCH_CONTROL } from '@huntclub/shared';
 import { Layers, LocateFixed, Search, type LucideIcon } from 'lucide-react-native';
 import { Pressable, View } from 'react-native';
 
-import { makeUiStyles, useUiTheme } from '../../theme';
+import { makeUiStyles, useUiTheme, type UiTheme } from '../../theme';
 import { hitSlop } from '../../ui';
 import { ControlIcon } from '../../ui/icon';
 
@@ -23,6 +23,21 @@ export const GROUP_CELL = {
   width: mapChrome.iconGroup.width.touch,
   height: mapChrome.iconGroup.cell.touch,
 } as const;
+
+/**
+ * The group's HUD surface: its width, edge, fill, radius and shadow. The compass (MapCompass) is
+ * one more cell on the same surface.
+ */
+export const groupSurface = (ui: UiTheme) =>
+  ({
+    width: GROUP_CELL.width,
+    borderRadius: ui.radius.lg,
+    borderWidth: UI_BORDER_WIDTH,
+    borderColor: ui.colors['hud-border'],
+    backgroundColor: ui.colors.hud,
+    boxShadow: ui.effects['ui-shadow-lg'],
+    overflow: 'hidden',
+  }) as const;
 
 /** The group's two cells inside its 1 px edge: the compass sits under it. */
 export const GROUP_HEIGHT = 2 * GROUP_CELL.height + 2 * UI_BORDER_WIDTH;
@@ -96,15 +111,7 @@ function Cell({
 }
 
 const useStyles = makeUiStyles((ui) => ({
-  group: {
-    width: GROUP_CELL.width,
-    borderRadius: ui.radius.lg,
-    borderWidth: UI_BORDER_WIDTH,
-    borderColor: ui.colors['hud-border'],
-    backgroundColor: ui.colors.hud,
-    boxShadow: ui.effects['ui-shadow-lg'],
-    overflow: 'hidden',
-  },
+  group: groupSurface(ui),
   cell: {
     height: GROUP_CELL.height,
     alignItems: 'center',

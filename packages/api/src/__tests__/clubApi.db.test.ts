@@ -135,7 +135,7 @@ describe('clubs and roster', () => {
     expect(members).toEqual([expect.objectContaining({ userId: w.user('cal'), role: 'admin' })]);
   });
 
-  it('a club made on the web can make an invite and read its radio key at once (UAT)', async () => {
+  it('a club made on the web reads its radio key at once (UAT) and invites once its plan starts', async () => {
     const created = await call('POST', '/clubs', {
       as: 'cal',
       body: { club: { name: 'Web Club' }, admin: { displayName: 'Cal', initials: 'CA' } },
@@ -144,11 +144,18 @@ describe('clubs and roster', () => {
     const secret = await call('GET', `/clubs/${id}/secret`, { as: 'cal' });
     expect(secret.status).toBe(200);
     expect(secret.body.keyVersion).toBe(1);
-    const invite = await call('POST', `/clubs/${id}/invites`, {
-      as: 'cal',
-      body: { role: 'member', expiresAt: w.clock.inDays(7) },
+    const makeInvite = () =>
+      call('POST', `/clubs/${id}/invites`, {
+        as: 'cal',
+        body: { role: 'member', expiresAt: w.clock.inDays(7) },
+      });
+    // Nobody could redeem it yet (owner bug 2026-12-05): the admin is told why instead.
+    expect(await makeInvite()).toMatchObject({
+      status: 403,
+      body: { error: { code: 'club_inactive' } },
     });
-    expect(invite.status).toBe(201);
+    await w.startPlan(id, { status: 'trialing' });
+    expect((await makeInvite()).status).toBe(201);
   });
 
   it('rejects a create body that names someone else as admin', async () => {

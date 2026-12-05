@@ -36,6 +36,7 @@ import {
   isShortWindow,
   UI_BORDER_WIDTH,
   UI_FONT_FACES,
+  UI_MIN_TEXT,
   uiColorName,
   uiThemes,
   mapChrome,
@@ -69,8 +70,8 @@ import type { MapPack } from '../mapPacks';
 import { NOW, hunterFixture, openStandFixture } from '../../test-utils/mapFixtures';
 import { hitHeight, slopOf } from '../../test-utils/a11yAudit';
 import { inTheme } from '../../test-utils/themeAudit';
-import { COMPASS_SIZE, COMPASS_WORDS } from '../components/MapCompass';
-import { CONTROL_LABELS, GROUP_CELL, RESET_HINT } from '../components/MapControls';
+import { COMPASS_HEIGHT, COMPASS_WORDS } from '../components/MapCompass';
+import { CONTROL_LABELS, GROUP_CELL, groupSurface, RESET_HINT } from '../components/MapControls';
 import { BACK_TO_LAYERS, RESET_LAYERS, recentLabel } from '../components/LayersSheet';
 import { DOWNLOAD_THIS_AREA } from '../components/DownloadAreaSheet';
 import { FOOTER_GAP } from '../components/MapFooter';
@@ -241,14 +242,14 @@ function pillRect(): Rect {
 }
 
 /** The icon group: its cells, 40 wide and 48 tall each, hairlines inside, from the right edge. */
-/** The compass: a disc as wide as the group, at its wrapper's corner. */
+/** The compass: one group cell on its own, at its wrapper's corner. */
 function compassRect(): Rect {
   const wrapper = flat(byId('map-chrome-compass'));
   return {
-    x: SCENE.width - num(wrapper.right) - COMPASS_SIZE,
+    x: SCENE.width - num(wrapper.right) - GROUP_CELL.width,
     y: num(wrapper.top),
-    width: COMPASS_SIZE,
-    height: COMPASS_SIZE,
+    width: GROUP_CELL.width,
+    height: COMPASS_HEIGHT,
   };
 }
 
@@ -1729,21 +1730,34 @@ describe('the compass', () => {
     expect(compass()).toBeTruthy();
   });
 
-  it('has a 48 px target and the HUD surface', async () => {
+  it('is one more cell of the icon group: its surface, a 48 px target', async () => {
     await showMap();
-    const disc = compass();
-    expect(hitHeight(disc)).toBeGreaterThanOrEqual(sizes.minTapTarget);
-    const style = flat(disc);
-    expect([style.backgroundColor, style.borderColor]).toEqual([
-      uiThemes.dark.colors.hud,
-      uiThemes.dark.colors['hud-border'],
-    ]);
-    // North is the map's north-arrow red; the N is the text colour, so it reads in sun and dark.
+    const cell = compass();
+    expect(hitHeight(cell)).toBeGreaterThanOrEqual(sizes.minTapTarget);
+    expect(flat(cell)).toMatchObject({ ...groupSurface(uiThemes.dark), height: COMPASS_HEIGHT });
+  });
+
+  it('draws a two-toned needle under an Archivo N, from theme tokens', async () => {
+    await showMap();
     // react-native-svg hands its native paths a processed colour.
     const mark = (id: string) => screen.getByTestId(id, { includeHiddenElements: true }).props;
     const drawn = (color: string) => ({ type: 0, payload: processColor(color) });
-    expect(mark('map-compass-north').fill).toEqual(drawn(uiThemes.dark.colors.alert));
-    expect(mark('map-compass-letter').stroke).toEqual(drawn(uiThemes.dark.colors.foreground));
+    const { colors } = uiThemes.dark;
+    // North filled in the north arrow's red; south a muted outline, so it differs by shape too.
+    expect(mark('map-compass-north').fill).toEqual(drawn(colors.alert));
+    expect(mark('map-compass-south')).toMatchObject({
+      stroke: drawn(colors['muted-foreground']),
+      strokeWidth: mapChrome.compass.needle.outline,
+    });
+    expect(mark('map-compass-south').fill).not.toEqual(drawn(colors['muted-foreground']));
+    const letter = screen.getByTestId('map-compass-letter', { includeHiddenElements: true });
+    expect(letter.props.children).toBe(COMPASS_WORDS.north);
+    expect(flat(letter)).toMatchObject({
+      fontFamily: UI_FONT_FACES[uiThemes.dark.text.mapLabel.weight],
+      fontSize: uiThemes.dark.text.mapLabel.size,
+      color: colors.foreground,
+    });
+    expect(num(flat(letter).fontSize)).toBeGreaterThanOrEqual(UI_MIN_TEXT);
   });
 });
 
