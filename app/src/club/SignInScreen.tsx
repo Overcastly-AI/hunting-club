@@ -22,7 +22,8 @@ const copy = clubCopy.signIn;
 type Busy = 'send' | 'resend' | 'confirm' | null;
 
 /**
- * Email → the code from the email → signed in. Then any clubs on the phone sync. The
+ * Email → the code from the email → signed in. Then the account's clubs sync (those on the
+ * phone and those it hasn't got yet, such as a club its admin set up on the web). The
  * code's length depends on the challenge (emailCodeRules): a new account's code and a
  * sign-in code differ.
  */

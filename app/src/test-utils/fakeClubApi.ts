@@ -1,4 +1,4 @@
-import { encodeJoinUrl, generatePartyChannelSet } from '@huntclub/mesh';
+import { clubChannelSet, encodeJoinUrl, generatePartyChannelSet } from '@huntclub/mesh';
 import { seededRandom } from '@huntclub/mesh/testing';
 import {
   type Area,
@@ -35,10 +35,13 @@ export const USER_ID = '00000000-0000-4000-8000-0000000000aa';
 export const INVITE_TOKEN = 'ab'.repeat(32);
 const ISO = '2026-11-26T00:00:00.000Z';
 
+/** The club's radio key as the club API sends it to admins (base64). A test key, not a secret. */
+export const CLUB_CHANNEL_KEY = Buffer.from(seededRandom(7)(32)).toString('base64');
+
 /** A Club QR code link as the admin's app builds it (the mesh package's one builder). */
 export function clubJoinUrl(clubId = CLUB_ID, inviteToken = INVITE_TOKEN): string {
   return encodeJoinUrl({
-    channelSet: generatePartyChannelSet({ random: seededRandom(7), name: 'Club' }),
+    channelSet: clubChannelSet(CLUB_CHANNEL_KEY),
     target: { kind: 'club', clubId, inviteToken },
   });
 }
@@ -99,7 +102,9 @@ export function mapPack(id: string, over: Partial<MapPack> = {}): MapPack {
 /**
  * An in-memory club API with one club ("Oak Ridge"); every method is a jest mock. The phone's
  * account is a member, or with `admin` the club's admin, who may change its property line,
- * stands and areas (the shared schemas check what is sent, as the real API does).
+ * stands and areas and read its radio key (the shared schemas check what is sent, as the real
+ * API does). The account is on the roster once it redeems an invite, or from the start with
+ * `onRoster` (e.g. the admin who set the club up on the web).
  */
 export function fakeClubApi(
   options: {
@@ -111,6 +116,8 @@ export function fakeClubApi(
     areas?: Area[];
     /** The club's property line (none by default). */
     boundary?: Polygon;
+    /** Already on the club's roster (no invite needed). */
+    onRoster?: boolean;
   } = {},
 ) {
   const member: Member = {
@@ -122,7 +129,7 @@ export function fakeClubApi(
     createdAt: ISO,
     updatedAt: ISO,
   };
-  let joined = false;
+  let joined = options.onRoster ?? false;
   const offline = <T>(value: () => T) =>
     jest.fn(async () => {
       if (options.offline) throw new ClubApiRequestError('network', 0);
@@ -216,9 +223,13 @@ export function fakeClubApi(
     openBillingPortal: offline(() => {
       throw new ClubApiRequestError('forbidden', 403);
     }),
-    getClubSecret: offline(() => {
-      throw new ClubApiRequestError('forbidden', 403);
-    }),
+    getClubSecret: asAdmin((clubId: string) => ({
+      clubId,
+      channelKey: CLUB_CHANNEL_KEY,
+      keyVersion: 1,
+      createdAt: ISO,
+      updatedAt: ISO,
+    })),
     listMapPacks: offline(() => options.mapPacks?.() ?? []),
     requestMapPack: offline(() => {
       throw new ClubApiRequestError('forbidden', 403);

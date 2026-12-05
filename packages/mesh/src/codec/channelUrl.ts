@@ -256,6 +256,15 @@ export function channelSetWithKey(
   });
 }
 
+/**
+ * The club's hunt channels from its radio key (the club secret's `channelKey`, base64 as the
+ * club API returns it). The one builder for the web admin's Club QR code and a club admin's
+ * phone, so both put exactly the same channels on a radio. Never log the key or the result.
+ */
+export function clubChannelSet(channelKey: string): ChannelSet {
+  return channelSetWithKey(base64UrlDecode(channelKey), { name: CLUB_CHANNEL_NAME });
+}
+
 export function defaultLoRaConfig(
   region: Config.Config_LoRaConfig_RegionCode = Config.Config_LoRaConfig_RegionCode.US,
   modemPreset: Config.Config_LoRaConfig_ModemPreset = Config.Config_LoRaConfig_ModemPreset

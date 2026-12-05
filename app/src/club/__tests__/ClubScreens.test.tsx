@@ -26,6 +26,7 @@ import type { ClubServices } from '../ClubProvider';
 import { JoinClubScreen } from '../JoinClubScreen';
 import { nameCopy } from '../../profile/copy';
 import { clubCopy } from '../copy';
+import { editCopy } from '../edit/copy';
 import { queueStand } from '../edits';
 import { queueNameSync } from '../nameSync';
 import { loadOutbox } from '../outbox';
@@ -342,4 +343,55 @@ it('shows a renamed name the club refused in the same place, why in its words, u
   await fireEvent.press(screen.getByLabelText(REFUSAL_DISMISS.spoken(title)));
   await waitFor(() => expect(screen.queryByText(title)).toBeNull());
   expect(await loadRefusedEdits(db)).toEqual([]);
+});
+
+describe('signed in on a phone the club was never scanned on (owner bug 2026-12-05)', () => {
+  const PAID = '2027-02-01T00:00:00.000Z';
+  /** Signed in with nothing saved on this phone, then the Club tab and the radio probe. */
+  async function openSignedIn(api: ReturnType<typeof fakeClubApi>) {
+    const { wrap } = await setup({
+      session: fakeSession(true),
+      api,
+      secrets: memorySecureStorage(),
+    });
+    await render(
+      wrap(
+        <>
+          <ClubSection now={() => NOW} />
+          <RadioProbe />
+        </>,
+      ),
+    );
+  }
+
+  it("brings the admin's club: its name, role, features, Edit club map and the radio key", async () => {
+    await openSignedIn(fakeClubApi({ onRoster: true, admin: true, featuresUntil: PAID }));
+    expect(await screen.findByRole('header', { name: 'Oak Ridge' })).toBeTruthy();
+    expect(screen.getByText(clubCopy.section.role.admin)).toBeTruthy();
+    expect(screen.getByText(clubCopy.section.featuresOpen)).toBeTruthy();
+    expect(screen.getByText(editCopy.entry)).toBeTruthy();
+    expect(screen.getByText(`radio:${CLUB_ID} key:yes hidden:0 paid:yes`)).toBeTruthy();
+  });
+
+  it('brings a member their club without Edit club map', async () => {
+    await openSignedIn(fakeClubApi({ onRoster: true, featuresUntil: PAID }));
+    expect(await screen.findByRole('header', { name: 'Oak Ridge' })).toBeTruthy();
+    expect(screen.getByText(clubCopy.section.role.member)).toBeTruthy();
+    expect(screen.queryByText(editCopy.entry)).toBeNull();
+  });
+
+  it('offline, shows the same as before (no club yet) and Update club info tries again', async () => {
+    const options = { onRoster: true, admin: true, featuresUntil: PAID, offline: true };
+    const api = fakeClubApi(options);
+    await openSignedIn(api);
+    await waitFor(() => expect(api.listMyClubs).toHaveBeenCalled());
+    expect(screen.getByText(clubCopy.section.none)).toBeTruthy();
+    expect(screen.queryByText(clubCopy.section.syncFailed)).toBeNull();
+    expect(screen.getByText('radio:none key:no hidden:0 paid:no')).toBeTruthy();
+    // Back in signal: the row is there with no club on the phone, and brings the club.
+    options.offline = false;
+    await fireEvent.press(screen.getByRole('button', { name: clubCopy.section.sync }));
+    expect(await screen.findByRole('header', { name: 'Oak Ridge' })).toBeTruthy();
+    expect(screen.getByText(editCopy.entry)).toBeTruthy();
+  });
 });

@@ -68,7 +68,8 @@ export function ClubSection({ now = Date.now }: { now?: () => number }) {
         ) : null
       ) : (
         <ListGroup title={copy.account}>
-          {signedIn && clubs.length > 0 ? (
+          {/* Signed in, even with no club here yet: a sync brings the account's clubs. */}
+          {signedIn ? (
             <ListRow
               key="sync"
               leading={<ListRowIcon icon={RefreshCw} />}

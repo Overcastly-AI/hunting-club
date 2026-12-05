@@ -42,7 +42,10 @@ export type RadioClub = {
   graceMinutes: number;
   stands: readonly ClubStand[];
   areas: readonly ClubArea[];
-  /** From the Club QR code; put on the radio when its primary channel isn't the club's. */
+  /**
+   * From the Club QR code (or, for an admin, the club API); put on the radio when its primary
+   * channel isn't the club's.
+   */
   channelSet?: ChannelSet;
   /**
    * Places the club sync just gave another mesh id (club/edits.ts Renumbered): a check-in
