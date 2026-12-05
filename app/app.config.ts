@@ -52,6 +52,25 @@ const RADIO_PLUGINS: NonNullable<ExpoConfig['plugins']> = [
 const CAMERA_USAGE =
   'Hunt Club Mesh uses the camera only to scan party and club QR codes. No photos are taken or saved.';
 
+/**
+ * Crash reports (src/crash/sentry.ts; owner setup in docs/IOS_BUILD.md). The plugin wires the
+ * native SDKs and the Xcode and Gradle steps that upload source maps and debug symbols. Those
+ * uploads need the SENTRY_AUTH_TOKEN EAS secret (never committed) and are skipped without it, so
+ * dev, CI and builds without Sentry still pass. SENTRY_ORG and SENTRY_PROJECT name the project.
+ */
+export function sentryPlugin(
+  env: Partial<Record<string, string>>,
+): [string, Record<string, unknown>] {
+  return [
+    '@sentry/react-native',
+    {
+      ...(env.SENTRY_ORG ? { organization: env.SENTRY_ORG } : {}),
+      ...(env.SENTRY_PROJECT ? { project: env.SENTRY_PROJECT } : {}),
+      disableAutoUpload: !env.SENTRY_AUTH_TOKEN,
+    },
+  ];
+}
+
 const config: ExpoConfig = {
   name: APP_NAME,
   slug: 'hunt-club-mesh',
@@ -113,6 +132,7 @@ const config: ExpoConfig = {
       { cameraPermission: CAMERA_USAGE, microphonePermission: false, recordAudioAndroid: false },
     ],
     'expo-notifications',
+    sentryPlugin(process.env),
   ],
 };
 

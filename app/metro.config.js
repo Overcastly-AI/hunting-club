@@ -1,7 +1,9 @@
 const path = require('path');
-const { getDefaultConfig } = require('expo/metro-config');
+// Expo's default config plus Sentry's debug ids, which tie crash reports to their source maps.
+// It changes nothing at runtime; crash reporting itself is off without a DSN (src/crash/sentry.ts).
+const { getSentryExpoConfig } = require('@sentry/react-native/metro');
 
-const config = getDefaultConfig(__dirname);
+const config = getSentryExpoConfig(__dirname);
 
 /** zod's every-locale index (ESM or CommonJS build), and its English-only stand-in. */
 const ZOD_LOCALES_INDEX = /[\\/]zod[\\/]v4[\\/]locales[\\/]index\.c?js$/;
