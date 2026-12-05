@@ -5,7 +5,7 @@ import { Text } from 'react-native';
 import { Screen } from '../components/Screen';
 import type { PermissionCopy } from '../permissions/askPermission';
 import { BLUETOOTH_PERMISSION_COPY, ensureBluetoothPermission } from '../permissions/bluetooth';
-import { ensureLocationPermission, LOCATION_PERMISSION_COPY } from '../permissions/location';
+import { askLocationPermission, LOCATION_PERMISSION_COPY } from '../permissions/location';
 import {
   ensureNotificationPermission,
   NOTIFICATIONS_PERMISSION_COPY,
@@ -36,7 +36,8 @@ const ROWS: readonly Row[] = [
     id: 'location',
     icon: MapPin,
     reason: LOCATION_PERMISSION_COPY,
-    ask: async () => allowedIf((await ensureLocationPermission()) !== null),
+    // Allowed is allowed: a GPS fix can wait until the map needs one.
+    ask: async () => allowedIf(await askLocationPermission()),
   },
   {
     id: 'bluetooth',

@@ -1,7 +1,8 @@
-import { fireEvent, render, screen } from '@testing-library/react-native';
+import { act, fireEvent, render, screen } from '@testing-library/react-native';
 
 import { distanceMeters } from '../../map/geo';
 import type { DownloadRequest } from '../../map/offline';
+import { LOCATION_FIX_TIMEOUT_MS } from '../../permissions/location';
 import { radioCopy } from '../../radio/copy';
 import { answerPermissionAlerts } from '../../test-utils/alerts';
 import { placePhone } from '../../test-utils/fakeMapLibre';
@@ -14,6 +15,7 @@ jest.mock(
 );
 
 beforeEach(() => answerPermissionAlerts());
+afterEach(() => jest.useRealTimers());
 
 const copy = onboardingCopy.map;
 const HERE = { lat: 40.79, lon: -77.86 };
@@ -48,11 +50,13 @@ describe('MapDownloadStep', () => {
     expect(onNext).toHaveBeenCalledTimes(1);
   });
 
-  it('explains when location is unavailable and still lets the hunter move on', async () => {
+  it('explains when no GPS fix comes and still lets the hunter move on', async () => {
+    jest.useFakeTimers();
     placePhone(null);
     const { onNext, onDownload } = await renderStep();
 
     await fireEvent.press(screen.getByRole('button', { name: copy.findArea }));
+    await act(() => jest.advanceTimersByTimeAsync(LOCATION_FIX_TIMEOUT_MS));
     expect(screen.getByText(copy.noLocation)).toBeTruthy();
     expect(onDownload).not.toHaveBeenCalled();
 

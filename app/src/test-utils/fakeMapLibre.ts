@@ -8,11 +8,21 @@ import type { LatLon } from '@huntclub/mesh';
  * permission flow (permissions/location) runs in Jest. Use with
  * `jest.mock('@maplibre/maplibre-react-native', () => jest.requireActual('…/test-utils/fakeMapLibre').fakeMapLibreModule)`.
  */
+const locationListeners = new Set<(position: unknown) => void>();
 export const fakeLocationManager = {
   requestPermissions: jest.fn(async () => true),
-  /** The phone's position; null when location is unavailable. */
+  /** The phone's last fix; null when it has none yet. */
   getCurrentPosition: jest.fn(async (): Promise<unknown> => null),
+  /** Listening is what starts the phone's location updates; `fixArrives` sends one. */
+  addListener: jest.fn((listener: (position: unknown) => void) => {
+    locationListeners.add(listener);
+  }),
+  removeListener: jest.fn((listener: (position: unknown) => void) => {
+    locationListeners.delete(listener);
+  }),
 };
+
+const positionAt = (place: LatLon) => ({ coords: { latitude: place.lat, longitude: place.lon } });
 
 /**
  * Stand-ins for the map's components, so screens with a map (the map strips above Chat and
@@ -89,9 +99,15 @@ export const fakeMapLibreModule = {
   Layer: drawLayer,
 };
 
-/** Puts the phone at `place` (or nowhere with null). */
+/** Gives the phone a last fix at `place` (or none yet, with null). */
 export function placePhone(place: LatLon | null): void {
-  fakeLocationManager.getCurrentPosition.mockResolvedValue(
-    place && { coords: { latitude: place.lat, longitude: place.lon } },
-  );
+  fakeLocationManager.getCurrentPosition.mockResolvedValue(place && positionAt(place));
 }
+
+/** A location update reaches everyone listening: a GPS fix at `place`, or (null) an empty update. */
+export function fixArrives(place: LatLon | null): void {
+  for (const listener of [...locationListeners]) listener(place && positionAt(place));
+}
+
+/** How many are listening for location updates (0 means the phone's updates are off). */
+export const locationListenerCount = (): number => locationListeners.size;

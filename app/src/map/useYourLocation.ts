@@ -2,13 +2,15 @@ import { LocationManager, type GeolocationPosition } from '@maplibre/maplibre-re
 import { useCallback, useEffect, useRef, useState } from 'react';
 
 import type { LatLon } from '@huntclub/mesh';
-import { ensureLocationPermission, toLatLon } from '../permissions/location';
+import { ensureLocationPermission, isFix, toLatLon } from '../permissions/location';
 
 /** Your position on this phone, for "center on me". Asks for permission on first use. */
 export function useYourLocation() {
   const [position, setPosition] = useState<LatLon | null>(null);
   const listening = useRef(false);
-  const listener = useCallback((p: GeolocationPosition) => setPosition(toLatLon(p)), []);
+  const listener = useCallback((p: GeolocationPosition) => {
+    if (isFix(p)) setPosition(toLatLon(p));
+  }, []);
 
   useEffect(
     () => () => {
