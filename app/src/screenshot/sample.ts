@@ -3,7 +3,7 @@
 // and a short club chat. Made up; nothing here comes from a radio or the network.
 import type { MemberCheckIn } from '@huntclub/core';
 import { CHECK_IN_MODE_BY_KEY, SharedShapeKind } from '@huntclub/mesh';
-import { DAY_MS, MINUTE_MS, polygonBounds, SECOND_MS } from '@huntclub/shared';
+import { DAY_MS, type Member, MINUTE_MS, polygonBounds, SECOND_MS } from '@huntclub/shared';
 import {
   SAMPLE_CLUB_ID,
   SAMPLE_PROPERTY,
@@ -119,18 +119,31 @@ export const SCREENSHOT_USER_ID = '3c8e1f2a-4b5d-4e6f-8a9b-0c1d2e3f4a0a';
  */
 export function screenshotClubSnapshot(): ClubSnapshot {
   const { club, areas, stands } = sampleClubRecords();
+  const membership: Member = {
+    clubId: SAMPLE_CLUB_ID,
+    userId: SCREENSHOT_USER_ID,
+    ...SCREENSHOT_ME,
+    role: 'admin',
+    createdAt: SAMPLE_RECORD_TIME,
+    updatedAt: SAMPLE_RECORD_TIME,
+  };
   return {
     club,
     areas,
     stands,
-    membership: {
-      clubId: SAMPLE_CLUB_ID,
-      userId: SCREENSHOT_USER_ID,
-      ...SCREENSHOT_ME,
-      role: 'admin',
-      createdAt: SAMPLE_RECORD_TIME,
-      updatedAt: SAMPLE_RECORD_TIME,
-    },
+    membership,
+    // The roster: this phone's hunter (the admin) and the three other hunters out today.
+    members: [
+      membership,
+      ...HUNTERS.map(({ displayName, initials, node }, i) => ({
+        ...membership,
+        userId: SCREENSHOT_USER_ID.replace(/0a$/, `0${i + 1}`),
+        displayName,
+        initials,
+        nodeId: node,
+        role: 'member' as const,
+      })),
+    ],
     entitlement: {
       clubId: SAMPLE_CLUB_ID,
       status: 'active',

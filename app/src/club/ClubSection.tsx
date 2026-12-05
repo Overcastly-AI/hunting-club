@@ -1,14 +1,17 @@
 import { router } from 'expo-router';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Text, View } from 'react-native';
 
 import {
+  Globe,
   LogIn,
   LogOut,
   Map as MapIcon,
   RefreshCw,
   ShieldCheck,
+  UserPlus,
   UserRound,
+  Users,
 } from 'lucide-react-native';
 
 import { makeUiStyles, spacing, uiText } from '../theme';
@@ -18,9 +21,10 @@ import { hasClubFeatures } from '@huntclub/shared';
 import { entitlementOf } from './entitlement';
 import { editCopy } from './edit/copy';
 import { RefusedEdits } from './RefusedEdits';
-import { CLUB_MAP_ROUTE, SIGN_IN_ROUTE } from './routes';
+import { CLUB_MAP_ROUTE, MEMBERS_ROUTE, SIGN_IN_ROUTE } from './routes';
 import type { LocalClub } from './store';
 import { Alert, Badge, ListGroup, ListRow, ListRowIcon } from '../ui';
+import { openWebAdmin } from './webAdmin';
 
 const copy = clubCopy.section;
 
@@ -55,6 +59,7 @@ export function ClubSection({ now = Date.now }: { now?: () => number }) {
           key={club.id}
           club={club}
           featuresOn={hasClubFeatures(entitlementOf(club), now())}
+          signedIn={signedIn}
         />
       ))}
       {failed ? (
@@ -103,10 +108,25 @@ export function ClubSection({ now = Date.now }: { now?: () => number }) {
   );
 }
 
-/** One club: its header (name, role, features), what needs saying, then its rows. */
-function ClubEntry({ club, featuresOn }: { club: LocalClub; featuresOn: boolean }) {
+/**
+ * One club: its header (name, role, features), what needs saying, then its rows: Members for
+ * everyone once the club has synced, and for a signed-in admin Invite hunters and Web admin (both open the club admin in
+ * the browser: the Club QR code, billing and map packs are made there) and Edit club map.
+ */
+function ClubEntry({
+  club,
+  featuresOn,
+  signedIn,
+}: {
+  club: LocalClub;
+  featuresOn: boolean;
+  signedIn: boolean;
+}) {
   const styles = useStyles();
   const synced = club.syncedAt !== null;
+  const admin = signedIn && club.role === 'admin';
+  const memberCount = useMemberCount(club);
+  const membersDetail = memberCount ? copy.memberCount(memberCount) : undefined;
   return (
     <View style={styles.club}>
       <View style={styles.header}>
@@ -130,8 +150,40 @@ function ClubEntry({ club, featuresOn }: { club: LocalClub; featuresOn: boolean 
       <RefusedEdits clubId={club.id} />
       {/* Club admins draw the property line and place stands; members never see this. */}
       <ListGroup>
+        {synced ? (
+          <ListRow
+            key="members"
+            leading={<ListRowIcon icon={Users} />}
+            title={copy.members}
+            detail={membersDetail}
+            chevron
+            accessibilityLabel={membersDetail ? `${copy.members}. ${membersDetail}` : copy.members}
+            onPress={() => router.push({ pathname: MEMBERS_ROUTE, params: { clubId: club.id } })}
+          />
+        ) : null}
+        {admin ? (
+          <ListRow
+            key="invite"
+            leading={<ListRowIcon icon={UserPlus} />}
+            title={copy.invite}
+            detail={copy.inviteHint}
+            accessibilityLabel={`${copy.invite}. ${copy.inviteHint}`}
+            onPress={() => openWebAdmin('roster')}
+          />
+        ) : null}
+        {admin ? (
+          <ListRow
+            key="webAdmin"
+            leading={<ListRowIcon icon={Globe} />}
+            title={copy.webAdmin}
+            detail={copy.webAdminHint}
+            accessibilityLabel={`${copy.webAdmin}. ${copy.webAdminHint}`}
+            onPress={() => openWebAdmin()}
+          />
+        ) : null}
         {club.role === 'admin' && featuresOn ? (
           <ListRow
+            key="editMap"
             leading={<ListRowIcon icon={MapIcon} />}
             title={editCopy.entry}
             detail={editCopy.entryHint}
@@ -143,6 +195,20 @@ function ClubEntry({ club, featuresOn }: { club: LocalClub; featuresOn: boolean 
       </ListGroup>
     </View>
   );
+}
+
+/** How many members the club's saved roster has (0 before the first sync), re-read after each. */
+function useMemberCount(club: LocalClub): number {
+  const { loadMembers } = useClub();
+  const [count, setCount] = useState(0);
+  useEffect(() => {
+    let live = true;
+    void loadMembers(club.id).then((members) => live && setCount(members.length));
+    return () => {
+      live = false;
+    };
+  }, [club.id, club.syncedAt, loadMembers]);
+  return count;
 }
 
 const useStyles = makeUiStyles((ui) => ({
