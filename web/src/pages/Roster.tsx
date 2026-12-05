@@ -1,6 +1,8 @@
 import { encodeJoinUrl, nodeId } from '@huntclub/mesh';
 import {
+  CLUB_PRICING,
   CLUB_QR_SCAN_PATH,
+  ClubApiRequestError,
   DAY_MS,
   isLiveInvite,
   MEMBER_ROLE_LABELS,
@@ -28,7 +30,16 @@ import { Input } from '@huntclub/ui/components/input';
 import { NativeSelect, NativeSelectOption } from '@huntclub/ui/components/native-select';
 import { Spinner } from '@huntclub/ui/components/spinner';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@huntclub/ui/components/tabs';
-import { CircleAlert, Link2, Maximize, QrCode as QrIcon, Search, UserPlus } from 'lucide-react';
+import {
+  CircleAlert,
+  CreditCard,
+  Info,
+  Link2,
+  Maximize,
+  QrCode as QrIcon,
+  Search,
+  UserPlus,
+} from 'lucide-react';
 import type { ChannelSet } from '@huntclub/mesh';
 import { useMemo, useState } from 'react';
 import type { ClubApi } from '../api/types';
@@ -44,6 +55,7 @@ import { SearchInput } from '../components/SearchInput';
 import { isOffline, useAsync, type AsyncResult } from '../components/useAsync';
 import { formatDate } from '../format';
 import { InitialsAvatar } from '../shell/InitialsAvatar';
+import { pageHref } from '../shell/routes';
 import { useMyMembership, useSignedInUser } from '../signedInUser';
 
 /** How long a new member invite can stay valid, in days; the first is offered. */
@@ -87,6 +99,8 @@ type InviteState =
   | { kind: 'idle' }
   | { kind: 'busy' }
   | { kind: 'error'; message: string }
+  /** The club service refused it: no open club plan, so nobody could join with it. */
+  | { kind: 'needsPlan' }
   | { kind: 'ready'; qr: ClubQr };
 
 /**
@@ -105,6 +119,16 @@ export const CREATE_INVITE = 'Create invite link';
 
 /** Said instead of Invite members to anyone who is not a club admin (the club API refuses them). */
 export const ONLY_ADMINS_INVITE = 'Only club admins can invite members.';
+
+/**
+ * Said instead of an invite while the club has no open plan: members can only join a club with
+ * one (the club service refuses the invite, and would refuse every phone that scanned it).
+ */
+export const INVITE_PLAN_NEEDED = `Members can join once the club plan is on. Start the ${CLUB_PRICING.trialDays}-day free trial, or renew, in Billing. Then make the invite.`;
+
+/** How a new member finishes joining, said wherever the admin makes or waits on an invite. */
+export const MEMBER_SIGNS_IN =
+  'They sign in once in the app with their email, then show up on the roster.';
 
 /** Opens the Club QR code over the whole window, to scan from a phone or print. */
 export const SHOW_FULL_SCREEN = 'Show full screen';
@@ -164,7 +188,11 @@ export function Roster(props: { api: ClubApi }) {
             onCreate={makeInvite}
             onFullScreen={setShown}
             // A failed invite starts over next time; a made one stays to share again.
-            onClose={() => setInvite((s) => (s.kind === 'error' ? { kind: 'idle' } : s))}
+            onClose={() =>
+              setInvite((s) =>
+                s.kind === 'error' || s.kind === 'needsPlan' ? { kind: 'idle' } : s,
+              )
+            }
           />
         ) : null
       }
@@ -190,10 +218,7 @@ export function Roster(props: { api: ClubApi }) {
 export const NO_OTHER_MEMBERS = {
   title: 'No other members yet',
   line: `Use ${INVITE_TITLE} above to make the Club QR code. Members scan it in the app (${CLUB_QR_SCAN_PATH}) or with their phone camera.`,
-  steps: [
-    'Their app joins the club: its map, stands and areas.',
-    'They show up in this list once their phone has a connection.',
-  ],
+  steps: ['Their app joins the club: its map, stands and areas.', MEMBER_SIGNS_IN],
 } as const;
 
 const FILTERS: readonly { value: Filter; label: string }[] = [
@@ -357,6 +382,8 @@ async function createInviteLink(api: ClubApi, days: number): Promise<InviteState
     });
     return { kind: 'ready', qr: clubQrFor(parts, created) };
   } catch (error) {
+    if (error instanceof ClubApiRequestError && error.code === 'club_inactive')
+      return { kind: 'needsPlan' };
     return { kind: 'error', message: inviteFailure(error, 'Could not make the invite.') };
   }
 }
@@ -478,7 +505,8 @@ function InviteDialog(props: {
           <DialogTitle>{INVITE_TITLE}</DialogTitle>
           <DialogDescription>
             New members scan the code in the app ({CLUB_QR_SCAN_PATH}) or with their phone camera.
-            It adds them to the club and sets up their radio, for as many hunters as you send it to.
+            It sets up their radio and adds them to the club, for as many hunters as you send it to.
+            {` ${MEMBER_SIGNS_IN}`}
           </DialogDescription>
         </DialogHeader>
         <div className="grid gap-4" aria-live="polite">
@@ -519,6 +547,20 @@ function InviteDialog(props: {
                 {state.message}
                 <Button variant="outline" size="sm" onClick={props.onCreate}>
                   Try again
+                </Button>
+              </AlertDescription>
+            </Alert>
+          ) : null}
+          {state.kind === 'needsPlan' ? (
+            <Alert variant="info" role="alert">
+              <Info aria-hidden />
+              <AlertDescription className="grid gap-3">
+                {INVITE_PLAN_NEEDED}
+                <Button asChild variant="outline" className="justify-self-start">
+                  <a href={pageHref('billing')}>
+                    <CreditCard aria-hidden />
+                    Go to Billing
+                  </a>
                 </Button>
               </AlertDescription>
             </Alert>

@@ -9,7 +9,15 @@
  * club admin's radio key comes from the club API.
  */
 import { decodeJoinUrl } from '@huntclub/mesh';
-import { isMyClub, type ClubApiClient, type MemberJoin, type MyClub } from '@huntclub/shared';
+import {
+  ClubApiRequestError,
+  isMyClub,
+  REDEEM_INVITE_ERRORS,
+  type ClubApiClient,
+  type MemberJoin,
+  type MyClub,
+  type RedeemInviteError,
+} from '@huntclub/shared';
 
 import type { SqlDatabase } from '../db/types';
 import { type MapPackSync, syncClubMapPacks } from './mapPacks';
@@ -28,6 +36,28 @@ export class NotAClubLinkError extends Error {
     super('This QR code is for a hunting party, not a club.');
     this.name = 'NotAClubLinkError';
   }
+}
+
+/**
+ * Why the club would not add this phone's account with its invite. Retrying the same invite
+ * cannot help (a new Club QR code, or the club's plan, is needed), so the app says so instead of
+ * quietly trying again. Not signing in is not one: the session handles that.
+ */
+export type InviteRefusal = Exclude<RedeemInviteError, 'not_authenticated'>;
+
+export class InviteRefusedError extends Error {
+  constructor(readonly reason: InviteRefusal) {
+    super(`invite refused: ${reason}`);
+    this.name = 'InviteRefusedError';
+  }
+}
+
+/** The club API's refusal of an invite, or null for anything else (offline, a server error). */
+export function inviteRefusalOf(error: unknown): InviteRefusal | null {
+  if (!(error instanceof ClubApiRequestError) || error.code === 'not_authenticated') return null;
+  return (REDEEM_INVITE_ERRORS as readonly string[]).includes(error.code)
+    ? (error.code as InviteRefusal)
+    : null;
 }
 
 /** Saves the club from a Club QR code / invite link. Returns the club id. */
@@ -55,7 +85,8 @@ export async function joinClubFromLink(
 
 /**
  * Redeems a pending invite (if any), then downloads the club. Needs a signed-in
- * session and internet; throws the API's error otherwise (local data is untouched).
+ * session and internet; throws the API's error otherwise (local data is untouched), and
+ * InviteRefusedError when the club refuses the invite itself.
  */
 export async function syncClub(
   db: SqlDatabase,
@@ -66,11 +97,16 @@ export async function syncClub(
 ): Promise<void> {
   const pending = await loadPendingInvite(db, clubId);
   const redeemed = pending
-    ? await api.redeemInvite({
-        token: pending.token,
-        displayName: pending.displayName,
-        initials: pending.initials,
-      })
+    ? await api
+        .redeemInvite({
+          token: pending.token,
+          displayName: pending.displayName,
+          initials: pending.initials,
+        })
+        .catch((error: unknown) => {
+          const reason = inviteRefusalOf(error);
+          throw reason ? new InviteRefusedError(reason) : error;
+        })
     : undefined;
   const [mine, stands, areas, members, entitlement] = await Promise.all([
     api.listMyClubs(),
@@ -101,6 +137,13 @@ export async function syncClub(
   }
 }
 
+/** What a sync of every club could not do: clubs it could not reach, and invites refused. */
+export type SyncResult = {
+  failed: { clubId: string; error: unknown }[];
+  /** Clubs whose invite the club refused (the club stays on the radio, waiting for a new code). */
+  refused: { clubId: string; reason: InviteRefusal }[];
+};
+
 /**
  * Syncs every club the signed-in account belongs to (GET /me/clubs), saving the ones not on
  * this phone yet, and every club here with an invite waiting; one club failing doesn't stop
@@ -114,14 +157,15 @@ export async function syncAllClubs(
   secrets: Pick<SecureStorage, 'get' | 'set' | 'delete'>,
   now: number,
   mapPacks?: MapPackSync,
-): Promise<{ failed: { clubId: string; error: unknown }[] }> {
-  const failed: { clubId: string; error: unknown }[] = [];
+): Promise<SyncResult> {
+  const failed: SyncResult['failed'] = [];
+  const refused: SyncResult['refused'] = [];
   const clubs = await loadClubs(db);
   let mine: readonly MyClub[];
   try {
     mine = await api.listMyClubs();
   } catch (error) {
-    return { failed: clubs.map((club) => ({ clubId: club.id, error })) };
+    return { failed: clubs.map((club) => ({ clubId: club.id, error })), refused };
   }
   const here = new Set(clubs.map((club) => club.id));
   const toSync = [
@@ -130,11 +174,13 @@ export async function syncAllClubs(
   ];
   for (const clubId of toSync) {
     await syncClub(db, api, clubId, now, mapPacks).catch((error: unknown) =>
-      failed.push({ clubId, error }),
+      error instanceof InviteRefusedError
+        ? refused.push({ clubId, reason: error.reason })
+        : failed.push({ clubId, error }),
     );
   }
   await syncAdminClubKeys(api, secrets, mine);
-  return { failed };
+  return { failed, refused };
 }
 
 /**

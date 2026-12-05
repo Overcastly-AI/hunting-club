@@ -75,6 +75,29 @@ describe('failures', () => {
     await expectCode(redeem('ivy', tokens.lapsed!), 'club_inactive');
   });
 
+  it('its admin cannot make an invite nobody could redeem (owner bug 2026-12-05)', async () => {
+    await expectCode(
+      w.data.createInvite(w.as('lou'), w.club('Lapsed Lodge'), { expiresAt: w.clock.inDays(7) }),
+      'club_inactive',
+    );
+  });
+
+  it('a club with no subscription yet admits no one, and its admin cannot invite', async () => {
+    const clubId = (
+      await w.data.createClub(SERVICE, {
+        club: { name: 'Unpaid Hollow' },
+        admin: { userId: w.user('una'), ...profile('una') },
+      })
+    ).id;
+    const token = (await w.data.createInvite(SERVICE, clubId, { expiresAt: w.clock.inDays(7) }))
+      .token;
+    await expectCode(redeem('ivy', token), 'club_inactive');
+    await expectCode(
+      w.data.createInvite(w.as('una'), clubId, { expiresAt: w.clock.inDays(7) }),
+      'club_inactive',
+    );
+  });
+
   it('a single-use invite works once', async () => {
     expect((await redeem('ivy', tokens.single!)).role).toBe('member');
   });

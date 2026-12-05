@@ -1,5 +1,5 @@
 import { join } from 'node:path';
-import { JOIN_PATH } from '@huntclub/shared/app';
+import { APPLE_TEAM_ID, JOIN_PATH } from '@huntclub/shared/app';
 import { OG_IMAGE } from '@huntclub/site/routes';
 import { contentSecurityPolicy, PERMISSIONS_POLICY } from '../src/security-headers';
 import { App } from 'aws-cdk-lib';
@@ -174,7 +174,8 @@ describe('web stack', () => {
       Object.entries(t.findResources('Custom::CDKBucketDeployment')).find(([key]) =>
         key.startsWith(id),
       )![1].Properties;
-    expect(deployments()).toHaveLength(7);
+    // The seven site and admin deployments, and dev's universal-link file (its Apple Team ID).
+    expect(deployments()).toHaveLength(8);
     const year = { 'cache-control': 'public, max-age=31536000, immutable' };
     expect(byId('SiteAssets')).toMatchObject({
       Prune: false,
@@ -338,10 +339,17 @@ describe('web stack', () => {
     ).toThrow(/npm run build -w @huntclub\/site/);
   });
 
+  const wellKnown = (tpl = t) =>
+    deployments(tpl).filter((d) => String(d.DistributionPaths ?? '').includes('.well-known'));
+
   it('publishes no universal-link files until the app IDs are known', () => {
-    expect(
-      deployments().filter((d) => String(d.DistributionPaths ?? '').includes('.well-known')),
-    ).toHaveLength(0);
+    const unknown = synthTemplates({ appLinks: { androidSha256CertFingerprints: [] } }).web;
+    expect(wellKnown(unknown)).toHaveLength(0);
+  });
+
+  it("publishes dev's iOS universal-link file, so a join link opens the app (owner bug 2026-12-05)", () => {
+    expect(dev.appLinks.appleTeamId).toBe(APPLE_TEAM_ID);
+    expect(wellKnown()).toHaveLength(1);
   });
 
   it('publishes .well-known files as JSON once the team ID and fingerprints are set', () => {

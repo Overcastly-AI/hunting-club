@@ -11,7 +11,7 @@ import {
 } from '../../test-utils/fakeClubApi';
 import { SECURE_KEYS } from '../../storage/secure';
 import { decodeJoinUrl } from '@huntclub/mesh';
-import { hasClubFeatures } from '@huntclub/shared';
+import { ClubApiRequestError, hasClubFeatures } from '@huntclub/shared';
 import { entitlementOf } from '../entitlement';
 import {
   loadClubAreas,
@@ -21,7 +21,13 @@ import {
   loadClubRadio,
   UNSYNCED_CLUB_NAME,
 } from '../store';
-import { NotAClubLinkError, joinClubFromLink, syncAllClubs, syncClub } from '../sync';
+import {
+  NotAClubLinkError,
+  inviteRefusalOf,
+  joinClubFromLink,
+  syncAllClubs,
+  syncClub,
+} from '../sync';
 import { migrate } from '../../db/migrate';
 import { migrations } from '../../db/migrations';
 
@@ -100,6 +106,48 @@ it('keeps the offline join when the network is down, and reports the failure', a
   const { failed } = await syncAllClubs(d, fakeClubApi({ offline: true }), secrets, NOW);
   expect(failed).toHaveLength(1);
   expect((await loadClubs(d))[0]).toMatchObject({ pendingInvite: true, name: UNSYNCED_CLUB_NAME });
+});
+
+describe('an invite the club refuses (owner bug 2026-12-05: a second phone could not join)', () => {
+  it.each([
+    'invite_not_found',
+    'invite_expired',
+    'invite_used_up',
+    'club_inactive',
+    'club_full',
+  ] as const)(
+    'reports %s as refused, not as a failure, and keeps the club for the radio',
+    async (reason) => {
+      const d = await db();
+      await joinClubFromLink(d, secrets, clubJoinUrl(), profile, NOW);
+      const result = await syncAllClubs(d, fakeClubApi({ redeemRefusal: reason }), secrets, NOW);
+      expect(result).toEqual({ failed: [], refused: [{ clubId: CLUB_ID, reason }] });
+      expect((await loadClubs(d))[0]).toMatchObject({ pendingInvite: true });
+      expect(await loadPendingInvite(d, CLUB_ID)).toEqual({ token: INVITE_TOKEN, ...profile });
+      const radio = await loadClubRadio(d, secrets, await loadClubs(d));
+      expect(radio.club?.channelSet).toEqual(decodeJoinUrl(clubJoinUrl()).channelSet);
+    },
+  );
+
+  it('offline, or signed out on the server, is a failure to retry, never a refusal', async () => {
+    expect(inviteRefusalOf(new ClubApiRequestError('network', 0))).toBeNull();
+    expect(inviteRefusalOf(new ClubApiRequestError('not_authenticated', 401))).toBeNull();
+    expect(inviteRefusalOf(new ClubApiRequestError('forbidden', 403))).toBeNull();
+    expect(inviteRefusalOf(new Error('boom'))).toBeNull();
+    expect(inviteRefusalOf(new ClubApiRequestError('invite_expired', 403))).toBe('invite_expired');
+  });
+
+  it('redeems a new code for the same club once the admin makes one', async () => {
+    const d = await db();
+    await joinClubFromLink(d, secrets, clubJoinUrl(), profile, NOW);
+    await syncAllClubs(d, fakeClubApi({ redeemRefusal: 'invite_expired' }), secrets, NOW);
+    const fresh = 'cd'.repeat(32);
+    await joinClubFromLink(d, secrets, clubJoinUrl(CLUB_ID, fresh), profile, NOW + 1);
+    const api = fakeClubApi();
+    expect(await syncAllClubs(d, api, secrets, NOW + 2)).toEqual({ failed: [], refused: [] });
+    expect(api.redeemInvite).toHaveBeenCalledWith({ token: fresh, ...profile });
+    expect((await loadClubs(d))[0]).toMatchObject({ pendingInvite: false, name: 'Oak Ridge' });
+  });
 });
 
 it('never asks for a club another account synced on this phone, and keeps it for the radio', async () => {
@@ -186,7 +234,7 @@ describe('signed in on a phone without the club (e.g. its admin set it up on the
   it("brings the account's club with role and entitlement, and the admin's radio key", async () => {
     const d = await db();
     const api = fakeClubApi({ onRoster: true, admin: true, featuresUntil: PAID });
-    expect(await syncAllClubs(d, api, secrets, NOW)).toEqual({ failed: [] });
+    expect(await syncAllClubs(d, api, secrets, NOW)).toEqual({ failed: [], refused: [] });
     const [club] = await loadClubs(d);
     expect(club).toMatchObject({
       id: CLUB_ID,
@@ -217,7 +265,7 @@ describe('signed in on a phone without the club (e.g. its admin set it up on the
   it('adds nothing offline, and reports no failure for a club it never had', async () => {
     const d = await db();
     const api = fakeClubApi({ onRoster: true, admin: true, offline: true });
-    expect(await syncAllClubs(d, api, secrets, NOW)).toEqual({ failed: [] });
+    expect(await syncAllClubs(d, api, secrets, NOW)).toEqual({ failed: [], refused: [] });
     expect(await loadClubs(d)).toEqual([]);
     expect(secrets.items.size).toBe(0);
   });

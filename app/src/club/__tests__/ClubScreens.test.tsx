@@ -217,6 +217,105 @@ it('with no club on the phone, the radio has no club and nothing hidden', async 
   expect(await screen.findByText('radio:none key:no hidden:0 paid:no')).toBeTruthy();
 });
 
+describe('a second phone joining (owner bug 2026-12-05: no error text, could not join)', () => {
+  const joinedOffline = async (services: ClubServices) => {
+    const fixture = await setup(services);
+    await joinClubFromLink(
+      fixture.db,
+      memorySecureStorage(),
+      clubJoinUrl(),
+      { displayName: 'Max', initials: 'MX' },
+      NOW,
+    );
+    return fixture;
+  };
+
+  it('says on the Club tab why the club refused the invite and what to do, not "could not reach"', async () => {
+    const { wrap } = await joinedOffline({
+      session: fakeSession(true),
+      api: fakeClubApi({ redeemRefusal: 'club_inactive' }),
+      secrets: memorySecureStorage(),
+    });
+    await render(wrap(<ClubSection now={() => NOW} />));
+    expect(await screen.findByText(clubCopy.section.notAdded)).toBeTruthy();
+    expect(screen.getByText(clubCopy.section.inviteRefused('club_inactive'))).toBeTruthy();
+    expect(screen.queryByText(clubCopy.section.pending)).toBeNull();
+    await fireEvent.press(screen.getByRole('button', { name: clubCopy.section.sync }));
+    await waitFor(() => expect(screen.queryByText(clubCopy.section.syncing)).toBeNull());
+    expect(screen.queryByText(clubCopy.section.syncFailed)).toBeNull();
+    expect(screen.getByText(clubCopy.section.inviteRefused('club_inactive'))).toBeTruthy();
+  });
+
+  it('signed in with no signal yet, never asks to sign in again', async () => {
+    const { wrap } = await joinedOffline({
+      session: fakeSession(true),
+      api: fakeClubApi({ offline: true }),
+      secrets: memorySecureStorage(),
+    });
+    await render(wrap(<ClubSection now={() => NOW} />));
+    expect(await screen.findByText(clubCopy.section.pendingSignedIn)).toBeTruthy();
+    expect(screen.queryByText(clubCopy.section.pending)).toBeNull();
+  });
+
+  it('every refusal names a next step and says the radio still works', () => {
+    for (const reason of [
+      'invite_not_found',
+      'invite_expired',
+      'invite_used_up',
+      'club_inactive',
+      'club_full',
+    ] as const) {
+      expect(clubCopy.section.inviteRefused(reason)).toMatch(/Ask your club admin/);
+      expect(clubCopy.section.inviteRefused(reason)).toMatch(/radio already works/);
+    }
+  });
+
+  it('signed in, the join screen says at once why the club refused the code', async () => {
+    const { wrap } = await setup({
+      session: fakeSession(true),
+      api: fakeClubApi({ redeemRefusal: 'invite_expired' }),
+      secrets: memorySecureStorage(),
+    });
+    await typeNameOnJoin(wrap);
+    await fireEvent.press(await screen.findByRole('button', { name: clubCopy.join.join }));
+    expect(await screen.findByText(clubCopy.join.joined)).toBeTruthy();
+    expect(await screen.findByText(clubCopy.section.inviteRefused('invite_expired'))).toBeTruthy();
+    expect(screen.queryByText(clubCopy.join.signInToFinish)).toBeNull();
+  });
+
+  it('signed out, the join screen says the one step left before Sign in to finish joining', async () => {
+    const { wrap } = await setup({
+      session: fakeSession(false),
+      api: fakeClubApi(),
+      secrets: memorySecureStorage(),
+    });
+    await typeNameOnJoin(wrap);
+    await fireEvent.press(await screen.findByRole('button', { name: clubCopy.join.join }));
+    expect(await screen.findByText(clubCopy.join.signInNext)).toBeTruthy();
+    await fireEvent.press(screen.getByRole('button', { name: clubCopy.join.signInToFinish }));
+    expect(router.replace).toHaveBeenCalledWith(SIGN_IN_ROUTE);
+  });
+
+  it('says so when the club cannot be saved on the phone, instead of doing nothing', async () => {
+    const secrets = memorySecureStorage();
+    secrets.set = jest.fn(async () => {
+      throw new Error('keystore unavailable');
+    });
+    const { wrap } = await setup({ session: fakeSession(false), api: fakeClubApi(), secrets });
+    await typeNameOnJoin(wrap);
+    await fireEvent.press(await screen.findByRole('button', { name: clubCopy.join.join }));
+    expect(await screen.findByText(clubCopy.join.saveFailed)).toBeTruthy();
+    expect(screen.queryByText(clubCopy.join.joined)).toBeNull();
+  });
+
+  /** Renders the join screen for the Club QR code with the name typed in. */
+  async function typeNameOnJoin(wrap: (node: React.ReactElement) => React.ReactElement) {
+    await render(wrap(<JoinClubScreen url={clubJoinUrl()} onDone={jest.fn()} />));
+    await fireEvent.changeText(screen.getByLabelText(nameCopy.nameLabel), 'Max');
+    await fireEvent.changeText(screen.getByLabelText(nameCopy.initialsLabel), 'mx');
+  }
+});
+
 it('joins from a Club QR code with a name and initials', async () => {
   const api = fakeClubApi();
   const { db, wrap } = await setup({
