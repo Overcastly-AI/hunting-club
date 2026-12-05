@@ -1,3 +1,4 @@
+import { APP_LABELS } from '@huntclub/shared';
 import { Map as MapIcon, MessageSquare, Users, type LucideIcon } from 'lucide-react-native';
 
 /** One bottom tab: its route under src/app/(tabs), word label, spoken label and icon. */
@@ -15,7 +16,12 @@ export type TabSpec = {
 export const TABS = [
   { name: 'index', title: 'Map', accessibilityLabel: 'Map', icon: MapIcon },
   { name: 'chat', title: 'Chat', accessibilityLabel: 'Chat', icon: MessageSquare },
-  { name: 'party', title: 'Club', accessibilityLabel: 'Club', icon: Users },
+  {
+    name: 'party',
+    title: APP_LABELS.clubTab,
+    accessibilityLabel: APP_LABELS.clubTab,
+    icon: Users,
+  },
 ] as const satisfies readonly TabSpec[];
 
 export type TabName = (typeof TABS)[number]['name'];
@@ -26,4 +32,17 @@ export type TabName = (typeof TABS)[number]['name'];
  */
 export function tabTitle(name: TabName): string {
   return TABS.find((tab) => tab.name === name)!.title;
+}
+
+/** Unread counts past this show as "99+" on a tab's badge. */
+export const MAX_BADGE_COUNT = 99;
+
+/** A tab badge's text: the unread count, capped ("99+"). */
+export function unreadBadgeText(count: number): string {
+  return count > MAX_BADGE_COUNT ? `${MAX_BADGE_COUNT}+` : String(count);
+}
+
+/** What a screen reader says for a tab: its label, and how many are unread ("Chat, 2 unread"). */
+export function tabAccessibilityLabel(label: string, unread: number): string {
+  return unread > 0 ? `${label}, ${unread} unread` : label;
 }

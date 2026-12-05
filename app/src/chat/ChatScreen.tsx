@@ -1,6 +1,6 @@
 import { joinMeta, UI_BORDER_WIDTH } from '@huntclub/design';
 import { router } from 'expo-router';
-import { useContext, useMemo, useState } from 'react';
+import { useContext, useEffect, useMemo, useState } from 'react';
 import { FlatList, KeyboardAvoidingView, Platform, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
@@ -29,6 +29,7 @@ import {
   chatSegments,
   conversationItems,
   directConversation,
+  directPeer,
   directPeers,
   groupConversation,
   type ChatSegment,
@@ -46,28 +47,51 @@ export function composerPlaceholder(segment: ChatSegment, peerName: string | nul
   return peerName ? `Message ${peerName}` : 'Message';
 }
 
-/** A direct thread to open on, and whether its Share on map menu is open (the dev-only screenshot mode). */
-export type ChatOpening = { peer: number; attaching: boolean };
+/**
+ * Where the Chat tab opens: a direct thread, and whether its Share on map menu is open (the
+ * dev-only screenshot mode), or a group conversation (a tapped notification).
+ */
+export type ChatOpening = { peer: number; attaching: boolean } | { group: 'club' | 'party' };
+
+/** The opening for a conversation (a tapped notification's link). */
+export function openingFor(conversation: ConversationKey): ChatOpening {
+  const peer = directPeer(conversation);
+  return peer === undefined
+    ? { group: conversation === 'group:club' ? 'club' : 'party' }
+    : { peer, attaching: false };
+}
+
+const openingPeer = (opening: ChatOpening) => ('peer' in opening ? opening.peer : null);
+const openingAttaching = (opening: ChatOpening) => 'attaching' in opening && opening.attaching;
+
+type Props = {
+  opening?: ChatOpening;
+  /** The conversation on screen (null: the Direct list), as it changes. */
+  onShow?: (conversation: ConversationKey | null) => void;
+};
 
 /** Chat tab: Whole club (clubs), Party and Direct, with a strip of the map above the thread. */
-export function ChatScreen({ opening }: { opening?: ChatOpening } = {}) {
+export function ChatScreen({ opening, onShow }: Props = {}) {
   const styles = useStyles();
   const radio = useContext(ChatRadioContext);
   const items = useChatItems();
   const segments = chatSegments(radio?.audience === 'club');
-  const [segment, setSegment] = useState<ChatSegment>(opening ? 'direct' : segments[0]!);
-  const [peer, setPeer] = useState<number | null>(opening?.peer ?? null);
+  /** The segment an opening shows: a group this phone has, or Direct. */
+  const segmentOf = (o: ChatOpening): ChatSegment =>
+    'group' in o ? (segments.includes(o.group) ? o.group : segments[0]!) : 'direct';
+  const [segment, setSegment] = useState<ChatSegment>(opening ? segmentOf(opening) : segments[0]!);
+  const [peer, setPeer] = useState<number | null>(opening ? openingPeer(opening) : null);
+  const [attaching, setAttaching] = useState(opening ? openingAttaching(opening) : false);
   const [draft, setDraft] = useState('');
   const [problem, setProblem] = useState<string | null>(null);
-  const [attaching, setAttaching] = useState(opening?.attaching ?? false);
   // A new opening applies, during render (no effect round trip): the tab stays mounted.
   const [lastOpening, setLastOpening] = useState(opening);
   if (opening !== lastOpening) {
     setLastOpening(opening);
     if (opening) {
-      setSegment('direct');
-      setPeer(opening.peer);
-      setAttaching(opening.attaching);
+      setSegment(segmentOf(opening));
+      setPeer(openingPeer(opening));
+      setAttaching(openingAttaching(opening));
     }
   }
 
@@ -77,6 +101,7 @@ export function ChatScreen({ opening }: { opening?: ChatOpening } = {}) {
         ? null
         : directConversation(peer)
       : groupConversation(segment);
+  useEffect(() => onShow?.(conversation), [onShow, conversation]);
   const shown = useMemo(
     () => (conversation ? conversationItems(items, conversation).reverse() : []),
     [items, conversation],

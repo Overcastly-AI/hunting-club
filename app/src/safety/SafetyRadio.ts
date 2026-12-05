@@ -26,7 +26,7 @@ export type SafetyRadio = {
   help: Pick<HelpRequester, 'ask' | 'cancel' | 'current' | 'on'>;
   /** Others' Ask for a Hand, kept (core SafetyKeeper) until the hunter closes them. */
   helpInbox: Pick<HelpInbox, 'all' | 'on' | 'dismiss'>;
-  overdue: Pick<OverdueMonitor, 'on' | 'selfPrompt'>;
+  overdue: Pick<OverdueMonitor, 'on' | 'selfPrompt' | 'upcomingSelfPrompt'>;
   board: Pick<CheckInBoard, 'get'>;
   audience: Audience;
   names?: MapNames;

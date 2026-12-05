@@ -42,6 +42,7 @@ import { go, openAt, renderSignedIn } from '../testing/app';
 import { accountButton, requestCode, signIn } from '../testing/shell';
 import { statCells, statGrid } from '../testing/stats';
 import { tableRows } from '../testing/tables';
+import { createInviteLink, openInvite } from '../testing/roster';
 import { SAMPLE_CAPTION } from '../pages/SignIn';
 import { SUBSCRIPTION_STRIP } from '../pages/Billing';
 import { SEASON_AT_A_GLANCE } from '../pages/Harvests';
@@ -69,19 +70,6 @@ const EMPTY = '[data-slot="empty"]';
  * beside it, so a test reads names from the table.
  */
 const standsList = () => screen.findByRole('table', { name: 'Stands' });
-
-/** Opens the roster's invite Dialog from the header (which makes nothing until asked). */
-async function openInvite() {
-  fireEvent.click(await screen.findByRole('button', { name: INVITE_TITLE }));
-  return screen.findByRole('dialog', { name: INVITE_TITLE });
-}
-
-/** Asks the invite Dialog for the link; resolves to the Dialog. */
-async function createInviteLink() {
-  const dialog = await openInvite();
-  fireEvent.click(within(dialog).getByRole('button', { name: CREATE_INVITE }));
-  return dialog;
-}
 
 /** Every call that changes club data on the server: none may run just from opening a page. */
 const WRITES = [

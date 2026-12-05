@@ -1,0 +1,40 @@
+/* Print for the clubhouse (ClubQrSheet): while a sheet marked data-print-sheet is open, the
+   printout is that sheet alone, on one page, in its own (daylight) theme tokens. Everything
+   else on the page, the dialogs it opened from included, is left out. */
+@media print {
+  @page {
+    margin: 15mm;
+  }
+
+  html:has([data-print-sheet][open]),
+  html:has([data-print-sheet][open]) body {
+    height: auto;
+    overflow: visible;
+  }
+
+  /* The sheet's ancestors stay (it is inside them) but show nothing of their own. */
+  html:has([data-print-sheet][open]) body {
+    visibility: hidden;
+  }
+  html:has([data-print-sheet][open])
+    body
+    :not([data-print-sheet], [data-print-sheet] *, :has([data-print-sheet][open])) {
+    display: none !important;
+  }
+
+  [data-print-sheet][open] {
+    visibility: visible;
+    position: absolute;
+    inset: 0 auto auto 0;
+    width: 100%;
+    height: auto;
+    margin: 0;
+    padding: 0;
+    overflow: visible;
+    background: var(--card);
+    color: var(--foreground);
+  }
+  [data-print-sheet]::backdrop {
+    background: transparent;
+  }
+}

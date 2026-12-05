@@ -1,0 +1,199 @@
+// Inviting members from the web admin (UX audit 2026-12-05, WP6): only admins are offered it,
+// a new club's home asks for its first hunters, the Club QR code goes full screen and prints
+// for the clubhouse, and the invites still open are listed again.
+import { decodeJoinUrl } from '@huntclub/mesh';
+import { CLUB_MAP_PACK_ON_PHONES, CLUB_QR_SCAN_PATH, DAY_MS, type Invite } from '@huntclub/shared';
+import { fireEvent, screen, waitFor, within } from '@testing-library/react';
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
+import { CLUB_QR_SHEET } from '../components/ClubQrSheet';
+import {
+  ACTIVE_INVITES,
+  INVITE_TITLE,
+  NO_OTHER_MEMBERS,
+  ONLY_ADMINS_INVITE,
+  SHOW_FULL_SCREEN,
+} from '../pages/Roster';
+import { renderSignedIn } from '../testing/app';
+import { fakeClubClient, sampleData, type FakeClubData } from '../testing/fakeClubApi';
+import { openBuildDialog } from '../testing/mapPacks';
+import { needsYou } from '../testing/needsYou';
+import { createInviteLink } from '../testing/roster';
+
+const iso = (ms: number) => new Date(ms).toISOString();
+
+/** The print stylesheet (src/print.css, imported by ui.css). */
+const printCss = readFileSync(resolve(process.cwd(), 'src/print.css'), 'utf8');
+
+/** An invite of the sample club, open for `days` from now (negative: expired). */
+function invite(n: number, days: number, over: Partial<Invite> = {}): Invite {
+  const now = Date.now();
+  return {
+    id: `7b2c3d4e-5f6a-4b7c-8d9e-0f1a2b3c4d${String(n).padStart(2, '0')}`,
+    clubId: sampleData().club!.id,
+    token: String(n).padStart(2, '0').repeat(16),
+    role: 'member',
+    uses: 0,
+    expiresAt: iso(now + days * DAY_MS),
+    createdAt: iso(now),
+    updatedAt: iso(now),
+    ...over,
+  };
+}
+
+/** The sample club with the signed-in person (Dale) a member, and Ruth its admin. */
+function asMember(): FakeClubData {
+  const data = sampleData();
+  data.members[0] = { ...data.members[0]!, role: 'member' };
+  data.members[1] = { ...data.members[1]!, role: 'admin' };
+  return data;
+}
+
+/** The Active invites list's rows, as their text. */
+const activeRows = async () =>
+  within(await screen.findByRole('list', { name: ACTIVE_INVITES.title }))
+    .getAllByRole('listitem')
+    .map((row) => row.textContent);
+
+/** The full-screen Club QR sheet, once it shows. */
+const clubQrSheet = () => screen.findByRole('dialog', { name: sampleData().club!.name });
+
+describe('Invites on the web admin', () => {
+  it('never offers a member Invite members, says only admins can, and asks the API for no invite or key', async () => {
+    const data = asMember();
+    const client = fakeClubClient(data);
+    const listInvites = vi.spyOn(client, 'listInvites');
+    const getClubSecret = vi.spyOn(client, 'getClubSecret');
+    await renderSignedIn(data, '#/roster', client);
+    expect(await screen.findByText(ONLY_ADMINS_INVITE)).toBeTruthy();
+    expect(screen.queryByRole('button', { name: INVITE_TITLE })).toBeNull();
+    expect(screen.queryByRole('heading', { name: ACTIVE_INVITES.title })).toBeNull();
+    expect(listInvites).not.toHaveBeenCalled();
+    expect(getClubSecret).not.toHaveBeenCalled();
+  });
+
+  it('offers an admin Invite members, with no only-admins line', async () => {
+    await renderSignedIn(sampleData(), '#/roster');
+    expect(await screen.findByRole('button', { name: INVITE_TITLE })).toBeTruthy();
+    expect(screen.queryByText(ONLY_ADMINS_INVITE)).toBeNull();
+  });
+
+  it('asks the admin of a club with nobody else to invite their first hunters, linking to the roster', async () => {
+    const data = sampleData();
+    data.members = [data.members[0]!];
+    await renderSignedIn(data);
+    expect(await needsYou()).toContainEqual({
+      text: `Invite your first hunters${`Make the Club QR code. Members scan it in the app: ${CLUB_QR_SCAN_PATH}.`}`,
+      to: '#/roster',
+    });
+  });
+
+  it('drops the first-hunters to-do once the club has members', async () => {
+    await renderSignedIn(sampleData());
+    const rows = await needsYou();
+    expect(rows.some((row) => row.text?.startsWith('Invite your first hunters'))).toBe(false);
+  });
+
+  it('tells an admin alone on the roster where members scan the Club QR code', async () => {
+    const data = sampleData();
+    data.members = [data.members[0]!];
+    await renderSignedIn(data, '#/roster');
+    expect(await screen.findByText(NO_OTHER_MEMBERS.line)).toBeTruthy();
+    expect(NO_OTHER_MEMBERS.line).toContain(CLUB_QR_SCAN_PATH);
+  });
+
+  describe('the full-screen Club QR code', () => {
+    it('opens from a new invite at 320 px or more, on daylight paper, with the app steps and the expiry', async () => {
+      await renderSignedIn(sampleData(), '#/roster');
+      const dialog = await createInviteLink();
+      // The invite Dialog says where members scan, and never names a radio channel.
+      expect(within(dialog).getByText(new RegExp(CLUB_QR_SCAN_PATH))).toBeTruthy();
+      expect(dialog.textContent).not.toMatch(/channel/i);
+      const link = ((await screen.findByTestId('invite-link')) as HTMLInputElement).value;
+      fireEvent.click(within(dialog).getByRole('button', { name: SHOW_FULL_SCREEN }));
+      const sheet = await clubQrSheet();
+      // A bright white sheet whatever the admin's theme, marked as the page's printout.
+      expect(sheet.getAttribute('data-theme')).toBe('light');
+      expect(sheet.hasAttribute('data-print-sheet')).toBe(true);
+      // The code is 320 px wide on a phone (w-80) and never under it on a wider window.
+      const qr = within(sheet).getByTestId('club-qr-full');
+      expect(qr.className.split(' ')).toEqual(expect.arrayContaining(['w-80', 'sm:min-w-80']));
+      expect(within(qr).getByRole('img', { name: CLUB_QR_SHEET.imageLabel })).toBeTruthy();
+      expect(within(sheet).getByText(`Go to ${CLUB_QR_SCAN_PATH}.`)).toBeTruthy();
+      expect(within(sheet).getByText(/Works until /)).toBeTruthy();
+      // The same invite: no second one is made to show it.
+      expect(decodeJoinUrl(link).target).toMatchObject({ kind: 'club' });
+      // Done goes back to the invite Dialog.
+      fireEvent.click(within(sheet).getByRole('button', { name: CLUB_QR_SHEET.done }));
+      await waitFor(() =>
+        expect(screen.queryByRole('dialog', { name: sampleData().club!.name })).toBeNull(),
+      );
+      expect(screen.getByRole('dialog', { name: INVITE_TITLE })).toBeTruthy();
+    });
+
+    it('prints for the clubhouse: the browser prints, and the print stylesheet keeps only the sheet', async () => {
+      const print = vi.spyOn(window, 'print').mockImplementation(() => undefined);
+      await renderSignedIn(sampleData(), '#/roster');
+      const dialog = await createInviteLink();
+      fireEvent.click(await within(dialog).findByRole('button', { name: SHOW_FULL_SCREEN }));
+      const sheet = await clubQrSheet();
+      const button = within(sheet).getByRole('button', { name: CLUB_QR_SHEET.print });
+      fireEvent.click(button);
+      expect(print).toHaveBeenCalledTimes(1);
+      // The buttons are left off the paper; the club name, code and expiry stay.
+      expect(button.parentElement!.className).toContain('print:hidden');
+      // print.css: only the open sheet prints, everything else is taken out of the page.
+      expect(printCss).toContain('@media print');
+      expect(printCss).toMatch(/\[data-print-sheet\]\[open\]\s*\{[^}]*visibility: visible/);
+      expect(printCss).toMatch(/display: none !important/);
+      // Tokens only: no colour is written into the stylesheet.
+      expect(printCss).not.toMatch(/#[0-9a-f]{3,8}\b|rgb\(|hsl\(/i);
+    });
+  });
+
+  describe('active invites', () => {
+    it('lists the invites someone could still join with, soonest to stop first', async () => {
+      const data = sampleData();
+      data.invites = [
+        invite(1, 20, { uses: 3 }),
+        invite(2, 5),
+        invite(3, -1),
+        invite(4, 9, { uses: 2, maxUses: 2 }),
+        invite(5, 9, { role: 'guest', uses: 1, maxUses: 4 }),
+      ];
+      await renderSignedIn(data, '#/roster');
+      const rows = await activeRows();
+      expect(rows).toHaveLength(3);
+      expect(rows[0]).toMatch(/^Member invite.*Works until .*Not used yet\./);
+      expect(rows[1]).toMatch(/^Guest invite.*1 of 4 uses\./);
+      expect(rows[2]).toMatch(/^Member invite.*Used 3 times\./);
+    });
+
+    it("shows an active invite's Club QR code again, full screen, making no new invite", async () => {
+      const data = sampleData();
+      data.invites = [invite(1, 5)];
+      const client = fakeClubClient(data);
+      const createInvite = vi.spyOn(client, 'createInvite');
+      await renderSignedIn(data, '#/roster', client);
+      await activeRows();
+      fireEvent.click(screen.getByRole('button', { name: new RegExp(`^${ACTIVE_INVITES.show}`) }));
+      const sheet = await clubQrSheet();
+      expect(within(sheet).getByRole('img', { name: CLUB_QR_SHEET.imageLabel })).toBeTruthy();
+      expect(createInvite).not.toHaveBeenCalled();
+    });
+
+    it('says there are none, and lists a new invite as soon as it is made', async () => {
+      await renderSignedIn(sampleData(), '#/roster');
+      expect(await screen.findByText(ACTIVE_INVITES.none)).toBeTruthy();
+      await createInviteLink();
+      await screen.findByTestId('invite-link');
+      expect(await activeRows()).toEqual([expect.stringMatching(/^Member invite.*Not used yet\./)]);
+    });
+  });
+
+  it("tells the admin building a map pack how members' phones get it, in the app's words", async () => {
+    await renderSignedIn(sampleData(), '#/maps');
+    const dialog = await openBuildDialog();
+    expect(dialog.textContent).toContain(CLUB_MAP_PACK_ON_PHONES);
+  });
+});

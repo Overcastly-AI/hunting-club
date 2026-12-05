@@ -1,5 +1,7 @@
 /* The admin's Tailwind stylesheet: the UI kit (packages/ui, its theme generated from
    @huntclub/design) and every class the admin's own components use. */
 @import '@huntclub/ui/styles.css';
+/* Print for the clubhouse: the Club QR sheet alone. */
+@import './print.css';
 @source '.';
 @source not './__tests__';

@@ -13,6 +13,7 @@ import { DOWNLOAD_PATH } from '@huntclub/shared/app';
 import { LAYERS_STORAGE_KEY } from '../map/basemap';
 import { MAP_EMPTY, NEEDS_YOU_EMPTY, NO_LINE, OUT_NOW_EMPTY, overdueLine } from '../pages/MyClub';
 import { renderSignedIn } from '../testing/app';
+import { needsYou } from '../testing/needsYou';
 import { atTime } from '../testing/clock';
 import { sampleData } from '../testing/fakeClubApi';
 import { ADD_MENU, openAddMenu } from '../testing/mapPointer';
@@ -20,20 +21,6 @@ import { packArchive, packFetch } from '../testing/packArchive';
 import { slot } from '../map/slots';
 
 const iso = (ms: number) => new Date(ms).toISOString();
-
-/** The Needs you list's rows: title, detail and where its button goes ("In the app" if none). */
-async function needsYou() {
-  const section = (await screen.findByRole('heading', { level: 2, name: /^Needs you/ })).closest(
-    'section',
-  )!;
-  return within(section)
-    .queryAllByRole('listitem')
-    .map((row) => ({
-      text: row.querySelector(slot('needsYouText'))!.textContent,
-      to:
-        row.querySelector('a')?.getAttribute('href') ?? row.textContent!.match(/In the app$/)?.[0],
-    }));
-}
 
 /** The conditions strip's cells as "Label value" (in `root`: the card the top pill drops). */
 const strip = (root: HTMLElement) =>

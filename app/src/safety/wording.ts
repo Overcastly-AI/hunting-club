@@ -15,6 +15,9 @@ import type { IncomingAlert } from './alerts';
 
 export const ASK_FOR_A_HAND = 'Ask for a Hand';
 
+/** Our own prompt at sunset plus the grace time: in the app and on a locked phone. */
+export const STILL_OUT = 'Still out?';
+
 /** Shown in settings (docs/SPEC.md "Safety"); one source, shared with the Terms. */
 export { SAFETY_NOTE } from '@huntclub/shared';
 
@@ -67,13 +70,23 @@ export function incomingAlertText(
   return { title, detail };
 }
 
+/** The detail line with the sender's own words under it, when they typed a note. */
+export function withNote(detail: string, note: string | undefined): string {
+  return note ? `${detail}\n“${note}”` : detail;
+}
+
+/** What happens if the "Still out?" prompt goes unanswered. */
+export function stillOutDeadlineText(prompt: SelfPromptEvent, audience: Audience): string {
+  return `If you don’t answer by ${formatClockTime(new Date(prompt.alertAt))}, ${
+    OVERDUE_ALERT_TEXT[audience]
+  }.`;
+}
+
 /** The "Still out?" prompt at our own deadline. */
 export function selfPromptText(
   prompt: SelfPromptEvent,
   graceMinutes: number,
   audience: Audience,
 ): string {
-  return `It’s ${graceMinutes} minutes past sunset. If you don’t answer by ${formatClockTime(
-    new Date(prompt.alertAt),
-  )}, ${OVERDUE_ALERT_TEXT[audience]}.`;
+  return `It’s ${graceMinutes} minutes past sunset. ${stillOutDeadlineText(prompt, audience)}`;
 }

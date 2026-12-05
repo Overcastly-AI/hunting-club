@@ -1,9 +1,14 @@
+import { APP_LABELS } from '@huntclub/shared';
+
 import { tabTitle } from '../navigation/tabs';
 
 /** The tab with the Party QR code and the scan entry, by the word on the tab. */
 const QR_TAB = `the ${tabTitle('party')} tab`;
-/** The scan entry's name: the onboarding button, the tab's row and the club hint all say it. */
-const SCAN_ENTRY = 'Scan a QR code';
+/**
+ * The scan entry's name: the onboarding button, the tab's row and the club hint all say it, and
+ * the web admin's Club QR code points members to it (shared APP_LABELS).
+ */
+const SCAN_ENTRY = APP_LABELS.scanQrCode;
 
 /** Words for party screens. Plain language: no channels or keys (CLAUDE.md). */
 export const partyCopy = {

@@ -3,27 +3,18 @@ import type {
   HelpInbox as HelpInboxType,
   HelpRequester,
   HelpState,
-  MemberCheckIn,
-  OverdueEvents,
   OverdueMonitor,
 } from '@huntclub/core';
-import { HelpInbox, MINUTE_MS } from '@huntclub/core';
-import {
-  AppMessageType,
-  CheckInMode,
-  Emitter,
-  type AppMessage,
-  type MeshClient,
-  type MeshClientEvents,
-} from '@huntclub/mesh';
+import { MINUTE_MS } from '@huntclub/core';
+import { AppMessageType, type MeshClient } from '@huntclub/mesh';
 import { readFileSync } from 'node:fs';
 import { relative } from 'node:path';
 
 import { NOW } from '../../test-utils/mapFixtures';
+import { DALE, HERE, ME, NEAR, connectedSafetyRadio } from '../../test-utils/safetyRadioFakes';
 import { SRC, sourceFiles } from '../../test-utils/sourceFiles';
-import type { MapNode } from '../../map/meshMapData';
 import { ALERT_PIN_TTL_MS, createAlertStore, nextUnseen } from '../alerts';
-import { connectSafetyAlerts, type SafetyRadio } from '../SafetyRadio';
+import type { SafetyRadio } from '../SafetyRadio';
 import {
   SAFETY_NOTE,
   helpProgress,
@@ -39,11 +30,6 @@ export type HelpInboxFits = Fits<SafetyRadio['helpInbox'], HelpInboxType>;
 export type OverdueFits = Fits<SafetyRadio['overdue'], OverdueMonitor>;
 export type BoardFits = Fits<SafetyRadio['board'], CheckInBoard>;
 export type ClientFits = Fits<SafetyRadio['client'], MeshClient>;
-
-const ME = 0x1000;
-const DALE = 0x2000;
-const HERE = { lat: 40.79, lon: -77.86 };
-const NEAR = { lat: 40.795, lon: -77.855 };
 
 const help = (over: Partial<HelpState>): HelpState => ({
   id: 1,
@@ -159,62 +145,8 @@ describe('alert store', () => {
   });
 });
 
-class FakeClient extends Emitter<MeshClientEvents> {
-  myNodeNum = ME;
-  nodes = new Map<number, MapNode>([[DALE, { num: DALE, user: { longName: 'Dale' } }]]);
-  sent: string[] = [];
-  sendText = (text: string) => {
-    this.sent.push(text);
-    return { id: 1, result: Promise.resolve({ status: 'sent' as const }) };
-  };
-  hear(message: AppMessage) {
-    this.emit('appMessage', {
-      message,
-      packetId: 1,
-      from: message.sender,
-      to: 0,
-      channel: 0,
-      rxTime: 0,
-      rxSnr: 0,
-    });
-  }
-}
-class FakeOverdue extends Emitter<OverdueEvents> {
-  selfPrompt = null;
-  fire<K extends keyof OverdueEvents>(event: K, payload: OverdueEvents[K]) {
-    this.emit(event, payload);
-  }
-}
-
 describe('connectSafetyAlerts', () => {
-  const setup = () => {
-    const client = new FakeClient();
-    const overdue = new FakeOverdue();
-    const checkIn: MemberCheckIn = {
-      node: DALE,
-      mode: CheckInMode.Stand,
-      standId: 7,
-      checkInId: 9,
-      since: NOW,
-    };
-    const board = { get: (n: number) => (n === DALE ? checkIn : undefined) };
-    const helpInbox = new HelpInbox(
-      { client: client as unknown as MeshClient, now: () => NOW },
-      board,
-    );
-    const radio = {
-      client,
-      overdue,
-      help: {} as SafetyRadio['help'],
-      helpInbox,
-      board,
-      audience: 'party',
-      names: { stand: () => 'Creek Stand' },
-    } satisfies SafetyRadio;
-    const store = createAlertStore();
-    const stop = connectSafetyAlerts(radio, store, () => NOW);
-    return { client, overdue, store, stop, helpInbox, checkIn };
-  };
+  const setup = connectedSafetyRadio;
 
   it('alerts on another hunter’s help request with their latest location', () => {
     const { client, store } = setup();
