@@ -7,6 +7,9 @@ import {
   DialogDescription,
   DialogTitle,
 } from '@huntclub/ui/components/dialog';
+import { INITIAL_FOCUS } from '@huntclub/ui/lib/focus';
+import { focusRing } from '@huntclub/ui/lib/styles';
+import { cn } from '@huntclub/ui/lib/utils';
 import { Printer } from 'lucide-react';
 import { formatDate } from '../format';
 import { QrCode } from './QrCode';
@@ -32,6 +35,14 @@ export const CLUB_QR_SHEET = {
   done: 'Done',
 } as const;
 
+/**
+ * The code's width: as large as fits the window's width and height at once (the smaller of the
+ * two, less the name above it), so the whole code scans without scrolling on a short phone or one
+ * on its side; on a tall window 28rem at most and 20rem at least (the steps stay in view).
+ */
+export const CLUB_QR_SIZE =
+  'w-[min(28rem,max(20rem,calc(100dvh-22rem)),calc(100vw-3rem),calc(100dvh-10rem))] print:w-[120mm]';
+
 /** "Works until Dec 12, 2026." */
 export const worksUntil = (expiresAt: string) => `Works until ${formatDate(expiresAt)}.`;
 
@@ -40,7 +51,8 @@ export const worksUntil = (expiresAt: string) => `Works until ${formatDate(expir
  * bright white screen scans best from a phone at arm's length, whatever theme the admin uses),
  * the club's name, the code at 320 px or more, the three steps a member takes in the app, and
  * when it stops working. Print for the clubhouse prints only this sheet, on one page
- * (print.css). Open while `qr` is set; `onClose` clears it.
+ * (print.css). It opens at its top, focus on the club's name (not Print, near its foot), the code
+ * fitting the window (`CLUB_QR_SIZE`). Open while `qr` is set; `onClose` clears it.
  */
 export function ClubQrSheet(props: { qr: ClubQr | null; onClose: () => void }) {
   const { qr } = props;
@@ -55,17 +67,21 @@ export function ClubQrSheet(props: { qr: ClubQr | null; onClose: () => void }) {
         >
           <div className="mx-auto grid w-full max-w-[36rem] justify-items-center gap-5 text-center print:max-w-none print:gap-8">
             <div className="grid gap-1">
-              <DialogTitle className="m-0 text-headline text-balance print:text-display">
+              <DialogTitle
+                tabIndex={-1}
+                {...{ [INITIAL_FOCUS]: '' }}
+                className={cn(
+                  'm-0 rounded-sm text-headline text-balance print:text-display',
+                  focusRing,
+                )}
+              >
                 {qr.clubName}
               </DialogTitle>
               <DialogDescription className="m-0 text-lede text-muted-foreground print:text-foreground">
                 {CLUB_QR_SHEET.lede}
               </DialogDescription>
             </div>
-            <div
-              data-testid="club-qr-full"
-              className="w-80 sm:w-[min(28rem,calc(100dvh-22rem))] sm:min-w-80 print:w-[120mm]"
-            >
+            <div data-testid="club-qr-full" className={CLUB_QR_SIZE}>
               <QrCode value={qr.joinUrl} label={CLUB_QR_SHEET.imageLabel} />
             </div>
             <ol className="m-0 grid list-decimal gap-1 ps-6 text-left text-body print:text-lede">

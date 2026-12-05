@@ -1,8 +1,12 @@
 // Class fragments more than one primitive uses (one source each).
 
-/** The focus ring: 2 px `--ring`, 2 px offset, on :focus-visible only (redesign spec 1.2). */
+/**
+ * The focus ring: 2 px `--ring`, 2 px offset, on :focus-visible only (redesign spec 1.2), and not
+ * on focus given back quietly after a tap (`data-quiet-focus`, lib/focus.ts `QUIET_FOCUS`), which
+ * WebKit still counts as :focus-visible.
+ */
 export const focusRing =
-  'outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background';
+  'outline-none not-data-quiet-focus:focus-visible:ring-2 not-data-quiet-focus:focus-visible:ring-ring not-data-quiet-focus:focus-visible:ring-offset-2 not-data-quiet-focus:focus-visible:ring-offset-background';
 
 /** A link in words: foreground text, underlined in muted (never orange; Button's `link` variant). */
 export const textLink =

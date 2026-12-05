@@ -1,7 +1,14 @@
-import { areaOutline, boundary, colors, sharedMark } from '../../src/colors';
-import { contrastRatio } from '../../src/contrast';
+import {
+  areaOutline,
+  basemapSwatch,
+  boundary,
+  colors,
+  mapPlanColors,
+  sharedMark,
+} from '../../src/colors';
+import { blendOver, contrastRatio, MIN_TEXT_CONTRAST } from '../../src/contrast';
 import { mapChromeVariables, rootVariablesCss, SHORT_MEDIA } from '../../src/css';
-import { themes } from '../../src/theme';
+import { HUD_ALPHA, themes } from '../../src/theme';
 import { fitText, fontSize, fontWeight } from '../../src/type';
 import {
   chromePinned,
@@ -48,6 +55,11 @@ import {
   SHORT_WINDOW,
   sizes,
 } from '../../src/sizes';
+
+/** USGS Topo's paper and its tint for wooded land: the lightest grounds a map mark crosses. */
+const TOPO_GROUNDS = ['#FFFFFF', '#F4F2EC', '#D3E9C8'];
+/** The darkest: the aerial's fields, timber and water, and black imagery. */
+const DARK_GROUNDS = [basemapSwatch.field, mapPlanColors.mapGround, basemapSwatch.water, '#000000'];
 
 const viewport: Rect = { x: 0, y: 0, width: 100, height: 100 };
 /** A stand's label rect, laid out by `layout` around the stand at (`x`, `y`). */
@@ -202,9 +214,34 @@ describe('mapChrome spec', () => {
   });
 });
 
+describe("a legend's head (its name and the safety note)", () => {
+  /** A `#RRGGBBAA` effect colour as seen over `ground`. */
+  const over = (rgba: string, ground: string) =>
+    blendOver(rgba.slice(0, 7), ground, parseInt(rgba.slice(7, 9), 16) / 255);
+  const { head } = mapChrome.legend;
+
+  it('is the HUD, the theme plate at HUD_ALPHA, so the app and the web draw one surface', () => {
+    expect(head.surface).toBe('hud');
+    for (const theme of [themes.dark, themes.light])
+      expect(over(theme.effects[head.surface], '#000000')).toBe(
+        blendOver(theme.colors.plate, '#000000', HUD_ALPHA),
+      );
+    expect(mapChromeVariables()['--map-chrome-legend-head-pad']).toBe(`${head.pad}px`);
+  });
+
+  it.each(['dark', 'light'] as const)(
+    'reads at 4.5:1 or better over every basemap, light and dark, in the %s theme',
+    (name) => {
+      const theme = themes[name];
+      for (const ground of [...TOPO_GROUNDS, ...DARK_GROUNDS])
+        expect(
+          contrastRatio(theme.colors[head.ink], over(theme.effects[head.surface], ground)),
+        ).toBeGreaterThanOrEqual(MIN_TEXT_CONTRAST);
+    },
+  );
+});
+
 describe('the property line on a light basemap', () => {
-  /** USGS Topo's paper and its tint for wooded land, the lightest grounds the line crosses. */
-  const TOPO_GROUNDS = ['#FFFFFF', '#F4F2EC', '#D3E9C8'];
   it('is wider over a dark halo that stands out at 3:1 or better on the paper', () => {
     const { onLight } = boundary;
     expect(onLight.width).toBeGreaterThan(boundary.width);
@@ -217,9 +254,6 @@ describe('the property line on a light basemap', () => {
 });
 
 describe('a club area outline', () => {
-  /** USGS Topo's paper and its tint for wooded land, the lightest grounds an area crosses. */
-  const TOPO_GROUNDS = ['#FFFFFF', '#F4F2EC', '#D3E9C8'];
-
   it('is one 2 px dashed line over a wider light halo, with a 10 to 15% wash', () => {
     expect(areaOutline.width).toBe(2);
     expect(areaOutline.dash).toBeGreaterThan(areaOutline.width);
@@ -945,9 +979,6 @@ describe('the sheet, snapping', () => {
 });
 
 describe('a shape shared in a direct message', () => {
-  /** USGS Topo's paper and its tint for wooded land (as for club areas). */
-  const TOPO_GROUNDS = ['#FFFFFF', '#F4F2EC', '#D3E9C8'];
-
   it('reads against its dark halo and on Topo paper', () => {
     expect(contrastRatio(sharedMark.color, sharedMark.halo.color)).toBeGreaterThanOrEqual(3);
     for (const ground of TOPO_GROUNDS)

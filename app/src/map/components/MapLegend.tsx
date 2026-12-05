@@ -1,4 +1,4 @@
-import { mapChrome, UI_BORDER_WIDTH } from '@huntclub/design';
+import { mapChrome, UI_BORDER_WIDTH, uiColorName } from '@huntclub/design';
 import {
   LEGEND_WORDS,
   legendToggleHint,
@@ -7,18 +7,31 @@ import {
   type OverlayId,
 } from '@huntclub/shared';
 import { ChevronDown, ChevronUp, X } from 'lucide-react-native';
-import { Pressable, ScrollView, View } from 'react-native';
+import { Pressable, ScrollView, Text, View } from 'react-native';
 
-import { colors, makeUiStyles, mapTextHalo, sizes, spacing, uiText, useUiTheme } from '../../theme';
+import {
+  colors,
+  makeUiStyles,
+  mapTextHalo,
+  maxFontScale,
+  sizes,
+  spacing,
+  uiText,
+  useUiTheme,
+} from '../../theme';
 import { hitSlop } from '../../ui/hit';
 import { ControlIcon } from '../../ui/icon';
 import { HaloText } from './HaloText';
 
 const LEGEND = mapChrome.legend;
+/** The head's ink, by its variable name in `ui.colors`. */
+const HEAD_INK = uiColorName(LEGEND.head.ink);
 
 /**
  * The legend chips of the layers on (docs/DESIGN.md "Map chrome"; shared `mapLegends`): bottom
- * left over the footer line, no box, 13 px on the map halo. Folded, as it first shows, a chip is
+ * left over the footer line. Its head (the folded line; open, the name and note) is on the HUD
+ * (`legend.head`), so "Not a right to hunt" reads over every basemap in both themes; its stops are
+ * 13 px on the map halo. Folded, as it first shows, a chip is
  * one line `legend.line` px tall (its hit area 48, by hitSlop): its colours as a strip, the layer's name and its note ("Not a right to hunt"),
  * so it stays inside the map's chrome budget; a tap opens it. Open, it is the name and note (a tap
  * folds it) beside its X (a HUD circle in a 48 px target), then its stops: a swatch edged in the
@@ -51,16 +64,22 @@ export function MapLegend({
             hitSlop={hitSlop(LEGEND.line)}
             style={[styles.toggle, layer.open && styles.toggleOpen]}
           >
-            {layer.open ? null : <Swatches stops={layer.legend.stops} size={LEGEND.strip} />}
+            {layer.open ? null : <Swatches stops={layer.legend.stops} size={LEGEND.strip} onHead />}
             <View style={layer.open ? styles.title : styles.line}>
-              <HaloText accessibilityRole="header" style={styles.name}>
+              <Text
+                accessibilityRole="header"
+                maxFontSizeMultiplier={maxFontScale}
+                style={[styles.headName, styles.name]}
+              >
                 {layer.label}
-              </HaloText>
+              </Text>
               {layer.legend.note ? (
-                <HaloText style={styles.stop}>{layer.legend.note}</HaloText>
+                <Text maxFontSizeMultiplier={maxFontScale} style={styles.headNote}>
+                  {layer.legend.note}
+                </Text>
               ) : null}
             </View>
-            <ControlIcon icon={Chevron} size={ui.control.badgeIcon} color={colors.text} />
+            <ControlIcon icon={Chevron} size={ui.control.badgeIcon} color={ui.colors[HEAD_INK]} />
           </Pressable>
         );
         return (
@@ -113,13 +132,21 @@ export function MapLegend({
 
 /**
  * Stops' colours as `size` px squares in a row, edged in the map text's colour on the halo: one
- * beside its words when open, the whole strip on the folded line. The colours are the layer's
- * tokens (map data, not theme colours).
+ * beside its words when open; the whole strip on the folded line, `onHead`, edged in the head's
+ * ink. The colours are the layer's tokens (map data, not theme colours).
  */
-function Swatches({ stops, size }: { stops: readonly LegendStop[]; size: number }) {
+function Swatches({
+  stops,
+  size,
+  onHead,
+}: {
+  stops: readonly LegendStop[];
+  size: number;
+  onHead?: boolean;
+}) {
   const styles = useStyles();
   return (
-    <View testID="legend-swatches" style={styles.swatches}>
+    <View testID="legend-swatches" style={[styles.swatches, onHead && styles.headSwatches]}>
       {stops.map((stop) => (
         <View
           key={stop.label}
@@ -135,13 +162,22 @@ const useStyles = makeUiStyles((ui) => ({
   legends: { maxWidth: '100%', gap: spacing.sm, alignItems: 'flex-start' },
   folded: { maxWidth: '100%' },
   open: { width: LEGEND.width, maxWidth: '100%', gap: spacing.xs },
+  // The head on the HUD (mapChrome.legend.head: the surface and ink tokens, the side padding).
   toggle: {
     minHeight: LEGEND.line,
     flexDirection: 'row',
     alignItems: 'center',
     gap: spacing.sm,
     maxWidth: '100%',
+    paddingHorizontal: LEGEND.head.pad,
+    borderRadius: ui.radius.md,
+    borderWidth: UI_BORDER_WIDTH,
+    borderColor: ui.colors['hud-border'],
+    backgroundColor: ui.colors[LEGEND.head.surface],
   },
+  headName: { ...uiText('mapLabel'), color: ui.colors[HEAD_INK] },
+  headNote: { ...uiText('mapDetail'), color: ui.colors[HEAD_INK], flexShrink: 1 },
+  headSwatches: { borderColor: ui.colors[HEAD_INK], shadowOpacity: 0 },
   toggleOpen: { flex: 1 },
   line: {
     flexDirection: 'row',

@@ -6,7 +6,7 @@ import { CLUB_MAP_PACK_ON_PHONES, CLUB_QR_SCAN_PATH, DAY_MS, type Invite } from 
 import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { CLUB_QR_SHEET } from '../components/ClubQrSheet';
+import { CLUB_QR_SHEET, CLUB_QR_SIZE } from '../components/ClubQrSheet';
 import {
   ACTIVE_INVITES,
   INVITE_TITLE,
@@ -115,9 +115,9 @@ describe('Invites on the web admin', () => {
       // A bright white sheet whatever the admin's theme, marked as the page's printout.
       expect(sheet.getAttribute('data-theme')).toBe('light');
       expect(sheet.hasAttribute('data-print-sheet')).toBe(true);
-      // The code is 320 px wide on a phone (w-80) and never under it on a wider window.
+      // The code fits the window's width and height (measured in Chromium: web/scripts/qr-check.ts).
       const qr = within(sheet).getByTestId('club-qr-full');
-      expect(qr.className.split(' ')).toEqual(expect.arrayContaining(['w-80', 'sm:min-w-80']));
+      expect(qr.getAttribute('class')).toBe(CLUB_QR_SIZE);
       expect(within(qr).getByRole('img', { name: CLUB_QR_SHEET.imageLabel })).toBeTruthy();
       expect(within(sheet).getByText(`Go to ${CLUB_QR_SCAN_PATH}.`)).toBeTruthy();
       expect(within(sheet).getByText(/Works until /)).toBeTruthy();
@@ -129,6 +129,22 @@ describe('Invites on the web admin', () => {
         expect(screen.queryByRole('dialog', { name: sampleData().club!.name })).toBeNull(),
       );
       expect(screen.getByRole('dialog', { name: INVITE_TITLE })).toBeTruthy();
+    });
+
+    // UAT 2026-12-05 (iPhone SE, iPhone 15 on its side): focus landed on Print, near the foot,
+    // and the sheet opened scrolled down to it, past the club's name and the top of the code.
+    it("opens at its top: focus on the club's name, not on Print", async () => {
+      await renderSignedIn(sampleData(), '#/roster');
+      const dialog = await createInviteLink();
+      fireEvent.click(await within(dialog).findByRole('button', { name: SHOW_FULL_SCREEN }));
+      const sheet = await clubQrSheet();
+      const title = within(sheet).getByRole('heading', { name: sampleData().club!.name });
+      expect(document.activeElement).toBe(title);
+      expect(title.tabIndex).toBe(-1);
+      expect(sheet.scrollTop).toBe(0);
+      expect(document.activeElement).not.toBe(
+        within(sheet).getByRole('button', { name: CLUB_QR_SHEET.print }),
+      );
     });
 
     it('prints for the clubhouse: the browser prints, and the print stylesheet keeps only the sheet', async () => {

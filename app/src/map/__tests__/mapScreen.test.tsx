@@ -36,6 +36,7 @@ import {
   isShortWindow,
   UI_BORDER_WIDTH,
   UI_FONT_FACES,
+  uiColorName,
   uiThemes,
   mapChrome,
   MOBILE_TAB_BAR_HEIGHT,
@@ -328,7 +329,8 @@ function legendRect(): Rect {
       2 * sizes.hairline +
       texts.reduce((sum, text) => sum + words(text), 0) +
       uiThemes.dark.control.badgeIcon +
-      (texts.length + 1) * spacing.sm;
+      (texts.length + 1) * spacing.sm +
+      2 * (mapChrome.legend.head.pad + UI_BORDER_WIDTH);
   }
   return {
     x: num(wrapper.left),
@@ -1102,11 +1104,17 @@ describe('public land and its legend', () => {
     expect(
       within(shown).queryByRole('button', { name: LEGEND_WORDS.hide(PUBLIC_LAND.label) }),
     ).toBeNull();
-    // 13 px on the map halo.
-    expect(flat(within(line).getByText('Not a right to hunt'))).toMatchObject({
-      fontSize: 13,
-      textShadowRadius: sizes.mapHaloWidth,
+    // 13 px on the HUD (mapChrome.legend.head), not left to a halo, so it reads over every
+    // basemap in both themes (UAT 2026-12-05; its contrast is held in packages/design).
+    const { head } = mapChrome.legend;
+    const ui = uiThemes.dark;
+    expect(flat(line)).toMatchObject({
+      backgroundColor: ui.colors[head.surface],
+      paddingHorizontal: head.pad,
     });
+    const note = flat(within(line).getByText('Not a right to hunt'));
+    expect(note).toMatchObject({ fontSize: 13, color: ui.colors[uiColorName(head.ink)] });
+    expect(note.textShadowRadius).toBeUndefined();
     // Bottom left, over the footer line: never on the scale bar or the credit.
     const at = flat(byId('map-chrome-legend'));
     const footer = flat(byId('map-chrome-footer'));
