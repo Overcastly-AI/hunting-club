@@ -1,5 +1,6 @@
 import { LocationManager, type GeolocationPosition } from '@maplibre/maplibre-react-native';
 import type { LatLon } from '@huntclub/mesh';
+import { PermissionsAndroid, Platform } from 'react-native';
 
 import { askPermission, inform, type PermissionCopy } from './askPermission';
 
@@ -85,6 +86,29 @@ export function waitForFix(
       if (isFix(position)) finish(position);
     });
   });
+}
+
+/**
+ * Whether location is already allowed, found without ever asking (no explanation, no system
+ * prompt), so a screen can show you as it opens. Android: fine or coarse location is granted.
+ * iOS has no way to read the permission that cannot ask, so it counts as allowed once the hunter
+ * allowed it this session or the phone hands over a fix it already has (CLLocationManager's
+ * cached fix, nil unless location is allowed; it never asks, so a lapsed "Allow Once" stays
+ * unasked). False on any error.
+ */
+export async function isLocationAllowed(): Promise<boolean> {
+  try {
+    if (Platform.OS === 'android') {
+      const P = PermissionsAndroid.PERMISSIONS;
+      return (
+        (await PermissionsAndroid.check(P.ACCESS_FINE_LOCATION)) ||
+        (await PermissionsAndroid.check(P.ACCESS_COARSE_LOCATION))
+      );
+    }
+    return grantedThisSession || isFix(await LocationManager.getCurrentPosition());
+  } catch {
+    return false;
+  }
 }
 
 /**
