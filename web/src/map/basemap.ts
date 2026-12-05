@@ -1,6 +1,7 @@
 // What the club plan is drawn on. Two sources, one picture type:
-// - Live USGS tiles (liveBasemap): the shared BASEMAPS tile templates, shown as plain images,
-//   so the CSP allows only the USGS origin in img-src (never connect-src). They need a
+// - Live USGS tiles (liveTiles): the shared TILE_SERVICES templates of the basemap and the raster
+//   overlays on (contours and roads are exports of each tile's box), shown as plain images, so
+//   the CSP allows only the catalog's tile origins in img-src (never connect-src). They need a
 //   connection; offline they simply do not show.
 // - The club's own map pack (loadBasemap): a PMTiles archive the map-pack builder wrote to the
 //   web bucket (packs/<clubId>/<packId>.pmtiles), so CloudFront serves it from the admin's own
@@ -17,7 +18,6 @@ import {
 } from '@huntclub/pmtiles/reader';
 
 import {
-  BASEMAPS,
   baseOf,
   basemapBySource,
   DEFAULT_BASEMAP_LAYER,
@@ -25,16 +25,18 @@ import {
   mapPackPath,
   parseLayerChoices,
   rangeTileCount,
+  rasterDraws,
+  TILE_SERVICES,
   tileBounds,
   tileRangeAt,
   tileUrl,
-  USGS_MAX_TILE_ZOOM,
-  type Basemap,
   type BasemapId,
-  type BasemapLayer,
   type Bounds,
   type LayerChoices,
   type MapPack,
+  type RasterDraw,
+  type TileService,
+  type TileServiceId,
 } from '@huntclub/shared';
 import { useEffect, useState } from 'react';
 import type { Projection } from './plan';
@@ -91,9 +93,9 @@ export interface BasemapTile {
   href: string;
 }
 
-/** The picture under the plan, and the basemap it came from (for its credit). */
+/** The picture under the plan, and the tile service it came from (for its credit). */
 export interface BasemapPicture {
-  basemap: Basemap;
+  basemap: TileService;
   tiles: BasemapTile[];
 }
 
@@ -113,16 +115,20 @@ export function basemapPack(
 }
 
 /**
- * The live USGS tiles covering a view, at the whole tile zoom nearest the view's (the deepest
- * cached level when closer in, drawn larger): the shared BASEMAPS template, as plain images.
+ * The live USGS tiles of one service covering a view, at the whole tile zoom nearest the view's
+ * (the deepest level it serves when closer in, drawn larger), as plain images: the shared
+ * TILE_SERVICES template, an export's filled with each tile's box. None above its first zoom.
  */
-export function liveBasemap(
-  id: BasemapId,
+export function liveTiles(
+  id: TileServiceId,
   projection: Projection,
   width: number,
   height: number,
 ): BasemapPicture {
-  const z = Math.max(0, Math.min(USGS_MAX_TILE_ZOOM, Math.round(projection.view.zoom)));
+  const service = TILE_SERVICES[id];
+  const zoom = Math.round(projection.view.zoom);
+  if (zoom < service.minTileZoom) return { basemap: service, tiles: [] };
+  const z = Math.min(service.maxTileZoom, zoom);
   const [west, north] = projection.unproject(0, 0);
   const [east, south] = projection.unproject(width, height);
   const range = tileRangeAt([west, south, east, north], z);
@@ -134,7 +140,7 @@ export function liveBasemap(
         bounds: tileBounds(z, x, y),
         href: tileUrl(id, z, x, y),
       });
-  return { basemap: BASEMAPS[id], tiles };
+  return { basemap: service, tiles };
 }
 
 /** The deepest zoom in the archive whose tiles over its bounds stay within `maxTiles`. */
@@ -249,20 +255,23 @@ export function useClubBasemap(packs: readonly MapPack[] | undefined): {
   };
 }
 
-/** The live tiles a basemap layer draws, each at its catalog opacity (Hybrid's topo over its aerial). */
+/** The live tiles of one raster the map draws, at its opacity. */
 export interface LivePicture {
   picture: BasemapPicture;
   opacity: number;
 }
 
-/** liveBasemap for each basemap a layer draws, bottom first. */
-export const liveLayer = (
-  layer: BasemapLayer,
+/**
+ * liveTiles for each raster the choices draw (shared `rasterDraws`: the basemap, Hybrid's preset,
+ * the overlays on), bottom first, each at its opacity.
+ */
+export const liveRasters = (
+  choices: LayerChoices,
   projection: Projection,
   width: number,
   height: number,
 ): LivePicture[] =>
-  layer.draws.map((d) => ({
-    picture: liveBasemap(d.basemap, projection, width, height),
+  rasterDraws(choices).map((d: RasterDraw) => ({
+    picture: liveTiles(d.service, projection, width, height),
     opacity: d.opacity,
   }));

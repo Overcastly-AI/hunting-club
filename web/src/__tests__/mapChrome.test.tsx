@@ -14,12 +14,14 @@ import { globalCssFor } from '../theme/global';
 import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import {
   APP_ONLY_NOTE,
+  BASEMAP_LAYERS,
   BASEMAPS,
   chooseBasemap,
   DEFAULT_LAYER_CHOICES,
   layerInfoLabel,
   layerInfoLines,
   OVERLAY_LAYERS,
+  OVERLAY_TILES,
   parseLayerChoices,
 } from '@huntclub/shared';
 import { LAYERS_STORAGE_KEY, LEGACY_BASEMAP_KEY, storedLayerChoices } from '../map/basemap';
@@ -148,8 +150,17 @@ describe('the icon stack', () => {
       'Hybrid',
     ]);
     // The same groups and rows as the app, in the catalog's order.
-    expect(layers.getAllByRole('heading').map((h) => h.textContent)).toEqual(['Weather', 'Club']);
+    expect(layers.getAllByRole('heading').map((h) => h.textContent)).toEqual([
+      'Hunting',
+      'Terrain',
+      'Weather',
+      'Club',
+    ]);
     expect(layers.getAllByRole('switch').map((r) => r.getAttribute('aria-label'))).toEqual([
+      'Roads and trails',
+      'Water',
+      'Contours',
+      'Hillshade',
       'Wind and your scent',
       'Stands',
       'Club areas',
@@ -167,8 +178,8 @@ describe('the icon stack', () => {
     expect(
       layers.getAllByRole('button').map((b) => b.getAttribute('aria-label') ?? b.textContent),
     ).toEqual([
-      ...['scent', 'stands', 'areas', 'hunters'].map((id) =>
-        layerInfoLabel(OVERLAY_LAYERS[id as keyof typeof OVERLAY_LAYERS]),
+      ...['roads', 'water', 'contours', 'hillshade', 'scent', 'stands', 'areas', 'hunters'].map(
+        (id) => layerInfoLabel(OVERLAY_LAYERS[id as keyof typeof OVERLAY_LAYERS]),
       ),
       'Fit property',
     ]);
@@ -252,11 +263,19 @@ describe('the icon stack', () => {
     expect(tiles('Aerial')[0]!.getAttribute('href')).toMatch(
       /^https:\/\/basemap\.nationalmap\.gov\//,
     );
-    // Hybrid: the aerial, and the topo at its opacity over it.
-    expect(tiles('Hybrid')).toHaveLength(2);
-    expect(tiles('Hybrid')[1]!.getAttribute('opacity')).toBe('0.45');
+    // Hybrid: the aerial, and its hillshade, contours and roads at their opacity over it.
+    expect(tiles('Hybrid')).toHaveLength(1 + BASEMAP_LAYERS.hybrid.adds.length);
+    BASEMAP_LAYERS.hybrid.adds.forEach((add, i) => {
+      const tile = tiles('Hybrid')[i + 1]!;
+      const template = OVERLAY_TILES[add.overlay].tileUrl;
+      expect(tile.getAttribute('href')!.startsWith(template.split(/[?{]/)[0]!)).toBe(true);
+      expect(tile.getAttribute('opacity') ?? '1').toBe(String(add.opacity));
+    });
     fireEvent.error(tiles('Topo')[0]!);
     expect(tiles('Topo')[0]!.getAttribute('href')).toMatch(/topo.*\.jpg/);
+    // A preset's overlay has no bundled tile: once it cannot load it is left out.
+    fireEvent.error(tiles('Hybrid')[1]!);
+    expect(tiles('Hybrid')).toHaveLength(BASEMAP_LAYERS.hybrid.adds.length);
   });
 
   // UAT 2026-12-04: on an iPhone the sheet opened with focus on Topo, its focus ring the same
