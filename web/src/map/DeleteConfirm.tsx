@@ -19,8 +19,10 @@ export function DeleteConfirm(props: {
   /** Called with the failure; the step stays open to try again. */
   onError: (error: unknown) => void;
   disabled?: boolean;
+  /** Opens at the confirm step (a stand's menu's Delete). */
+  confirming?: boolean;
 }) {
-  const [confirming, setConfirming] = useState(false);
+  const [confirming, setConfirming] = useState(props.confirming ?? false);
   const [busy, setBusy] = useState(false);
   const toast = useToast();
   const label = DELETE_CONFIRM.action(props.noun);

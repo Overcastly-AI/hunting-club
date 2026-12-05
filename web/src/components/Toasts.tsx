@@ -1,5 +1,7 @@
+import { UNDO_WINDOW_MS } from '@huntclub/shared';
 import {
   Toast,
+  ToastAction,
   ToastClose,
   ToastDescription,
   ToastProvider as ToastRoot,
@@ -15,6 +17,8 @@ export interface ToastMessage {
   tone: ToastTone;
   title: string;
   description?: string;
+  /** One button that acts on what the toast says (Undo): the toast stays UNDO_WINDOW_MS. */
+  action?: { label: string; onAction: () => void };
 }
 
 /** How long a toast stays, in ms (paused on hover and focus). */
@@ -68,13 +72,22 @@ export function ToastProvider(props: { children: ReactNode }) {
               key={t.id}
               variant={variant}
               type={t.tone === 'danger' ? 'foreground' : 'background'}
+              {...(t.action ? { duration: UNDO_WINDOW_MS } : {})}
               onOpenChange={(open) => (open ? undefined : remove(t.id))}
             >
               <Icon aria-hidden />
-              <div className="grid gap-0.5" {...(t.tone === 'danger' ? DANGER_BODY : {})}>
+              <div
+                className="grid min-w-0 flex-1 gap-0.5"
+                {...(t.tone === 'danger' ? DANGER_BODY : {})}
+              >
                 <ToastTitle>{t.title}</ToastTitle>
                 {t.description ? <ToastDescription>{t.description}</ToastDescription> : null}
               </div>
+              {t.action ? (
+                <ToastAction altText={t.action.label} onClick={t.action.onAction}>
+                  {t.action.label}
+                </ToastAction>
+              ) : null}
               <ToastClose />
             </Toast>
           );

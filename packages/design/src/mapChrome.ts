@@ -112,6 +112,11 @@ export const mapChrome = {
     /** The selected stand's ring, px (primary). */
     selectedRing: 2,
     /**
+     * A stand picked up to move (held, or its menu's Move): drawn `scale` times its size with the
+     * selected ring, so it reads as off the map and in hand until it is put down.
+     */
+    lifted: { scale: 1.25 },
+    /**
      * You: a `dot` px dot with a `border` px plate edge and a `halo` px primary halo at `haloAlpha`;
      * your scent cone in primary, its fill at `cone.fill` and its `cone.width` px edge at `cone.edge`.
      */

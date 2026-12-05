@@ -1,4 +1,4 @@
-import { fireEvent, screen } from '@testing-library/react-native';
+import { act, fireEvent, screen } from '@testing-library/react-native';
 
 /** The draggable thumb of the (only) slide-to-confirm on screen. */
 type Thumb = ReturnType<typeof screen.getByTestId>;
@@ -44,8 +44,25 @@ function touchEvent(start: Point, previous: Point, current: Point, active: boole
   };
 }
 
+type ResponderEvent = 'responderGrant' | 'responderMove' | 'responderRelease';
+const HANDLERS = {
+  responderGrant: 'onResponderGrant',
+  responderMove: 'onResponderMove',
+  responderRelease: 'onResponderRelease',
+} as const;
+
+/**
+ * Delivers one responder event. A map handle (useMapDrag) only claims a finger once it moves, so
+ * fireEvent (which asks onStartShouldSetResponder first) refuses it: `direct` hands the event to
+ * the handle's own handler, as the responder system does once the handle has claimed the move.
+ */
+function deliver(el: Thumb, name: ResponderEvent, event: unknown, direct: boolean) {
+  if (!direct) return fireEvent(el, name, event);
+  return act(() => (el.props[HANDLERS[name]] as (e: unknown) => void)(event));
+}
+
 /** Where the finger is during a drag (so a test can lift it later). */
-const fingers = new WeakMap<Thumb, { start: Point; at: Point }>();
+const fingers = new WeakMap<Thumb, { start: Point; at: Point; direct: boolean }>();
 
 /**
  * Drags `thumb` by (dx, dy) in a few moves, then lifts the finger (unless `release` is false:
@@ -56,21 +73,26 @@ const fingers = new WeakMap<Thumb, { start: Point; at: Point }>();
 export async function dragSlide(
   thumb: Thumb,
   dx: number,
-  { dy = 0, steps = 4, release = true }: { dy?: number; steps?: number; release?: boolean } = {},
+  {
+    dy = 0,
+    steps = 4,
+    release = true,
+    direct = false,
+  }: { dy?: number; steps?: number; release?: boolean; direct?: boolean } = {},
 ): Promise<{ keptWhenAsked: boolean }> {
   const start: Point = { x: 40, y: 24, t: 1 };
-  await fireEvent(thumb, 'responderGrant', touchEvent(start, start, start, true));
+  await deliver(thumb, 'responderGrant', touchEvent(start, start, start, true), direct);
   let previous = start;
   let keptWhenAsked = true;
   for (let i = 1; i <= steps; i++) {
     const current = { x: start.x + (dx * i) / steps, y: start.y + (dy * i) / steps, t: 1 + i };
-    await fireEvent(thumb, 'responderMove', touchEvent(start, previous, current, true));
+    await deliver(thumb, 'responderMove', touchEvent(start, previous, current, true), direct);
     if (i === Math.ceil(steps / 2)) {
       keptWhenAsked = thumb.props.onResponderTerminationRequest?.() === false;
     }
     previous = current;
   }
-  fingers.set(thumb, { start, at: previous });
+  fingers.set(thumb, { start, at: previous, direct });
   if (release) await releaseSlide(thumb);
   return { keptWhenAsked };
 }
@@ -80,5 +102,10 @@ export async function releaseSlide(thumb: Thumb) {
   const finger = fingers.get(thumb);
   if (!finger) throw new Error('No drag in progress on this thumb');
   fingers.delete(thumb);
-  await fireEvent(thumb, 'responderRelease', touchEvent(finger.start, finger.at, finger.at, false));
+  await deliver(
+    thumb,
+    'responderRelease',
+    touchEvent(finger.start, finger.at, finger.at, false),
+    finger.direct,
+  );
 }

@@ -29,7 +29,15 @@ import { cn } from '@huntclub/ui/lib/utils';
 import { Crosshair } from 'lucide-react';
 import { useRef, useState, type KeyboardEvent, type PointerEvent } from 'react';
 import { useToast } from '../components/Toasts';
-import { MapLayer, mapPoint, mapTarget, StandMarker, TargetHit, type MapFrame } from './ClubMap';
+import {
+  LIFTED,
+  MapLayer,
+  mapPoint,
+  mapTarget,
+  StandMarker,
+  TargetHit,
+  type MapFrame,
+} from './ClubMap';
 import { drawError, drawPanel } from './classes';
 import { DeleteConfirm } from './DeleteConfirm';
 import { InSlot, useEditSlots } from './editSlots';
@@ -38,11 +46,19 @@ import { EditPill } from './MapPill';
 import { Cross, DrawBar, drawCount, DrawTool, keyMove, savedToast } from './PropertyLineEditor';
 import { MAP_SLOTS } from './slots';
 
-/** The stand being placed, over the map: a 48 px button to drag or move with the arrow keys. */
+/**
+ * The stand being placed, over the map: a 48 px button to drag or move with the arrow keys. With
+ * `onDrop` (a stand picked up with its menu's Move: StandMover) it is drawn lifted, the cross
+ * stays on the map, and letting go of a drag, or Enter, puts it down.
+ */
 export function StandMarkerLayer(props: {
   frame: MapFrame;
   draft: StandDraft;
   onMove: (to: [number, number]) => void;
+  /** Put down: where a drag let go, or (Enter) null, where it is. */
+  onDrop?: ((to: [number, number] | null) => void) | undefined;
+  /** Its spoken name and how to move it (else "Creek Stand: drag it, or use the arrow keys…"). */
+  label?: string;
 }) {
   const { frame, draft } = props;
   const { projection, width, height } = frame;
@@ -63,6 +79,7 @@ export function StandMarkerLayer(props: {
     props.onMove(projection.unproject(...mapPoint(frame.box(), e)));
   };
   const onKeyDown = (e: KeyboardEvent) => {
+    if (e.key === 'Enter' && props.onDrop) return props.onDrop(null);
     const by = keyMove(e);
     if (!by) return;
     e.preventDefault();
@@ -70,7 +87,7 @@ export function StandMarkerLayer(props: {
   };
   return (
     <MapLayer width={width} height={height} label="Stand being placed">
-      {placed ? null : <Cross at={frame.cross} />}
+      {placed && !props.onDrop ? null : <Cross at={frame.cross} />}
       {!placed ? null : (
         <g
           data-slot={MAP_SLOTS.standDraft}
@@ -78,15 +95,23 @@ export function StandMarkerLayer(props: {
           className={cn(mapTarget, 'cursor-move')}
           role="button"
           tabIndex={0}
-          aria-label={`${standDraftName(draft)}: drag it, or use the arrow keys, to move it`}
+          aria-label={
+            props.label ?? `${standDraftName(draft)}: drag it, or use the arrow keys, to move it`
+          }
           onPointerDown={onPointerDown}
           onPointerMove={onPointerMove}
-          onPointerUp={() => (drag.current = null)}
+          onPointerUp={(e) => {
+            const moved = drag.current?.moved;
+            drag.current = null;
+            if (moved) props.onDrop?.(projection.unproject(...mapPoint(frame.box(), e)));
+          }}
           onPointerCancel={() => (drag.current = null)}
           onKeyDown={onKeyDown}
         >
           <TargetHit slot={MAP_SLOTS.drawHit} />
-          <StandMarker type={draft.type} ring />
+          <g transform={props.onDrop ? LIFTED : undefined}>
+            <StandMarker type={draft.type} ring />
+          </g>
         </g>
       )}
     </MapLayer>
