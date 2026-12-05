@@ -1,13 +1,37 @@
 import { joinMeta, mapPackMeta, UI_BORDER_WIDTH } from '@huntclub/design';
-import { formatShortDate, pluralize } from '@huntclub/shared';
+import {
+  BASEMAPS,
+  chooseBasemap,
+  formatShortDate,
+  layerAttribution,
+  layerInfoLabel,
+  layerInfoLines,
+  layerPicker,
+  MAP_LAYER_GROUP_LABELS,
+  OPACITY_STEP_LABELS,
+  OPACITY_STEPS,
+  pluralize,
+  resetLayerChoices,
+  setOverlayOpacity,
+  switchOverlay,
+  type BasemapId,
+  type LayerChoices,
+  type MapLayer,
+  type OpacityStep,
+  type OverlayIconName,
+  type OverlayId,
+  type OverlayRow,
+} from '@huntclub/shared';
 import {
   Check,
   ChevronLeft,
   ChevronRight,
   Download,
   Fullscreen,
+  Info,
   Map as MapIcon,
   Pentagon,
+  RotateCcw,
   Trash2,
   Users,
   Wind,
@@ -19,54 +43,51 @@ import { Alert, Pressable, Text, View } from 'react-native';
 import { CLUB_MAP_TITLE, type LocalClubMapPack } from '../../club/mapPacks';
 import { STAND_ICON_COMPONENTS } from '../../components/icons';
 import { makeUiStyles, spacing, uiText, useUiTheme } from '../../theme';
-import {
-  BASEMAP_VIEWS,
-  BASEMAP_VIEW_LABELS,
-  BASEMAPS,
-  baseOf,
-  basemapBySource,
-  type BasemapView,
-} from '../basemaps';
-import {
-  MAP_LAYER_IDS,
-  MAP_LAYER_LABELS,
-  type MapLayerId,
-  type MapLayerVisibility,
-} from '../layers';
+import { basemapBySource } from '../basemaps';
 import type { MapPack, MapPackStatus } from '../mapPacks';
 import { formatBytes } from '../tiles';
-import { BasemapThumb } from './BasemapThumb';
-import { Badge, Button, Empty, Sheet, Switch, type BadgeVariant } from '../../ui';
+import { BasemapThumb, type ThumbPlace } from './BasemapThumb';
+import {
+  Badge,
+  Button,
+  Empty,
+  Sheet,
+  Switch,
+  Tabs,
+  TabsList,
+  TabsTrigger,
+  type BadgeVariant,
+} from '../../ui';
 import { ControlIcon } from '../../ui/icon';
 
 type Props = {
   visible: boolean;
   /** Opens (or turns) to the Saved on this phone page when it changes (the dev-only screenshot mode). */
   openSaved?: boolean;
-  basemap: BasemapView;
-  /** Which layers are drawn over the basemap. */
-  layers: MapLayerVisibility;
-  onLayerChange: (layer: MapLayerId, on: boolean) => void;
-  /** The layers this map has (Club areas only where the club's areas have outlines). */
-  available?: readonly MapLayerId[];
+  /** The basemap, each overlay's switch and opacity, and Recent (shared LayerChoices). */
+  choices: LayerChoices;
+  onChoicesChange: (choices: LayerChoices) => void;
+  /** Overlays this map has nothing for (Club areas where the club's areas have no outlines). */
+  hidden?: readonly OverlayId[];
+  /** Where the basemap thumbnails look: the map's middle. */
+  thumbAt: ThumbPlace;
   /** Frames the club's ground (its map pack, or its stands); unset with nothing to frame. */
   onFitProperty?: () => void;
   packs: readonly MapPack[];
   /** The club's map pack for this basemap, when one is downloaded. */
   clubPack?: LocalClubMapPack;
   progress: Record<string, number>;
-  onSelect: (view: BasemapView) => void;
   onDownload: () => void;
   onDelete: (id: string) => void;
   onClose: () => void;
 };
 
-/** Each layer's icon in its row. */
-const LAYER_ICONS: Record<MapLayerId, LucideIcon> = {
-  stands: STAND_ICON_COMPONENTS.LadderStand,
-  areas: Pentagon,
-  hunters: Users,
-  scent: Wind,
+/** The catalog's overlay icon names, as components. */
+const LAYER_ICONS: Record<OverlayIconName, LucideIcon> = {
+  ...STAND_ICON_COMPONENTS,
+  Pentagon,
+  Users,
+  Wind,
 };
 
 export function packStatusText(pack: MapPack, percentage: number | undefined): string {
@@ -102,28 +123,48 @@ export function savedSummary(packs: readonly MapPack[], clubPack?: LocalClubMapP
   return 'None yet';
 }
 
-/** The Back button's spoken name on the saved maps page. */
+/** The Back button's spoken name on the saved maps and Info pages. */
 export const BACK_TO_LAYERS = 'Back to map layers';
 
+/** The button that puts the catalog's defaults back. */
+export const RESET_LAYERS = 'Reset to default';
+
+/** A Recent chip's spoken name. */
+export const recentLabel = (label: string) => `Recent: ${label}`;
+
+/** Whether a basemap works offline on this phone: a finished downloaded area or the club's pack. */
+const savedOnPhone =
+  (packs: readonly MapPack[], clubPack?: LocalClubMapPack) =>
+  (basemap: BasemapId): boolean => {
+    const source = BASEMAPS[basemap].source;
+    return (
+      clubPack?.source === source ||
+      packs.some((pack) => pack.status === 'complete' && pack.source === source)
+    );
+  };
+
 /**
- * Map layers (redesign spec 6.8), a half-height sheet: Fit property in its header beside Close,
- * the three 72 x 48 basemap thumbnails (the chosen one ringed in primary), the credit, a 48 px
- * row with a Switch for each thing drawn over them (stands, club areas, hunters, wind and your
- * scent), then the maps saved on this phone, a row that opens them (so they work offline): each
- * downloaded area with its state and Delete, and Download the map for this area.
+ * Map layers (redesign spec 6.8; docs/research/map-layers-2026-12-05.md "Layer picker spec"),
+ * drawn from the shared picker model (`layerPicker`), as the web's Layers panel is: Fit property
+ * in its header beside Close; the Basemap group's 72 x 48 real-tile thumbnails (the chosen one
+ * ringed in primary); Recent chips (the last overlays turned on) and Reset to default, at the top
+ * of the overlays; each other group's 48 px rows (icon, label over its source line, Offline or Needs signal, Info, Switch;
+ * the whole row toggles, and an overlay that is on and offers it shows Low, Medium, Full); the
+ * maps saved on this phone, a row that opens them (each downloaded area with its state and
+ * Delete, and Download the map for this area); then the Map data line of the layers that are on.
+ * Info opens a page with the layer's catalog words.
  */
 export function LayersSheet({
   visible,
   openSaved = false,
-  basemap,
-  layers,
-  onLayerChange,
-  available = MAP_LAYER_IDS,
+  choices,
+  onChoicesChange,
+  hidden,
+  thumbAt,
   onFitProperty,
   packs,
   clubPack,
   progress,
-  onSelect,
   onDownload,
   onDelete,
   onClose,
@@ -131,6 +172,8 @@ export function LayersSheet({
   const styles = useStyles();
   const ui = useUiTheme();
   const [saved, setSaved] = useState(openSaved);
+  // The layer whose Info page is open.
+  const [info, setInfo] = useState<MapLayer | null>(null);
   // A new request applies during render (no effect round trip), as MapScreen's panel does.
   const [lastOpenSaved, setLastOpenSaved] = useState(openSaved);
   if (openSaved !== lastOpenSaved) {
@@ -139,8 +182,27 @@ export function LayersSheet({
   }
   const close = () => {
     setSaved(false);
+    setInfo(null);
     onClose();
   };
+  const picker = layerPicker(choices, {
+    surface: 'app',
+    saved: savedOnPhone(packs, clubPack),
+    ...(hidden ? { hidden } : {}),
+  });
+  const toggle = (id: OverlayId, on: boolean) => onChoicesChange(switchOverlay(choices, id, on));
+  const back = (
+    <Button
+      variant="ghost"
+      size="icon-sm"
+      icon={ChevronLeft}
+      label={BACK_TO_LAYERS}
+      onPress={() => {
+        setSaved(false);
+        setInfo(null);
+      }}
+    />
+  );
   const confirmDelete = (pack: MapPack) =>
     Alert.alert('Delete this area?', `${pack.name} will no longer work without internet.`, [
       { text: 'Keep', style: 'cancel' },
@@ -149,20 +211,7 @@ export function LayersSheet({
 
   if (saved) {
     return (
-      <Sheet
-        visible={visible}
-        title={SAVED_ON_THIS_PHONE}
-        onClose={close}
-        headerAction={
-          <Button
-            variant="ghost"
-            size="icon-sm"
-            icon={ChevronLeft}
-            label={BACK_TO_LAYERS}
-            onPress={() => setSaved(false)}
-          />
-        }
-      >
+      <Sheet visible={visible} title={SAVED_ON_THIS_PHONE} onClose={close} headerAction={back}>
         {packs.length === 0 && !clubPack ? (
           <Empty icon={MapIcon} title="No areas saved yet">
             Download the area you hunt so the map works with no signal.
@@ -205,6 +254,21 @@ export function LayersSheet({
     );
   }
 
+  if (info) {
+    return (
+      <Sheet visible={visible} title={info.label} onClose={close} headerAction={back}>
+        <View style={styles.info}>
+          {layerInfoLines(info).map((line) => (
+            <View key={line.term} style={styles.infoLine}>
+              <Text style={styles.infoTerm}>{line.term}</Text>
+              <Text style={styles.infoText}>{line.text}</Text>
+            </View>
+          ))}
+        </View>
+      </Sheet>
+    );
+  }
+
   return (
     <Sheet
       visible={visible}
@@ -223,29 +287,67 @@ export function LayersSheet({
       }
     >
       <View style={styles.basemaps}>
+        <Text accessibilityRole="header" style={styles.group}>
+          {MAP_LAYER_GROUP_LABELS.basemap}
+        </Text>
         <View style={styles.thumbs}>
-          {BASEMAP_VIEWS.map((view) => (
+          {picker.basemaps.map((row) => (
             <BasemapThumb
-              key={view}
-              view={view}
-              label={BASEMAP_VIEW_LABELS[view]}
-              selected={view === basemap}
-              onPress={() => onSelect(view)}
+              key={row.layer.id}
+              row={row}
+              at={thumbAt}
+              onPress={() => onChoicesChange(chooseBasemap(choices, row.layer.id))}
             />
           ))}
         </View>
-        <Text style={styles.credit}>Map data: {BASEMAPS[baseOf(basemap)].attribution}</Text>
       </View>
+      {picker.recent.length || picker.canReset ? (
+        <View style={styles.chips}>
+          {picker.recent.map((row) => (
+            <Pressable
+              key={row.layer.id}
+              accessibilityRole="togglebutton"
+              accessibilityLabel={recentLabel(row.layer.label)}
+              accessibilityState={{ checked: row.on }}
+              onPress={() => toggle(row.layer.id, !row.on)}
+              style={({ pressed }) => [
+                styles.chip,
+                row.on && styles.chipOn,
+                pressed && styles.pressed,
+              ]}
+            >
+              <Text style={[styles.chipLabel, row.on && styles.chipLabelOn]}>
+                {row.layer.label}
+              </Text>
+            </Pressable>
+          ))}
+          {picker.canReset ? (
+            <Button
+              variant="ghost"
+              icon={RotateCcw}
+              label={RESET_LAYERS}
+              onPress={() => onChoicesChange(resetLayerChoices(choices))}
+            />
+          ) : null}
+        </View>
+      ) : null}
+      {picker.groups.map((group) => (
+        <View key={group.id}>
+          <Text accessibilityRole="header" style={styles.group}>
+            {group.label}
+          </Text>
+          {group.rows.map((row) => (
+            <LayerRow
+              key={row.layer.id}
+              row={row}
+              onChange={(on) => toggle(row.layer.id, on)}
+              onOpacity={(step) => onChoicesChange(setOverlayOpacity(choices, row.layer.id, step))}
+              onInfo={() => setInfo(row.layer)}
+            />
+          ))}
+        </View>
+      ))}
       <View>
-        {available.map((id) => (
-          <LayerRow
-            key={id}
-            label={MAP_LAYER_LABELS[id]}
-            icon={LAYER_ICONS[id]}
-            on={layers[id]}
-            onChange={(on) => onLayerChange(id, on)}
-          />
-        ))}
         <Pressable
           accessibilityRole="button"
           accessibilityLabel={`${SAVED_ON_THIS_PHONE}. ${savedSummary(packs, clubPack)}`}
@@ -268,39 +370,85 @@ export function LayersSheet({
           />
         </Pressable>
       </View>
+      <Text style={styles.credit}>Map data: {layerAttribution(choices)}</Text>
     </Sheet>
   );
 }
 
 /**
- * A layer's on/off row, 48 tall: icon, label and the Switch. The whole row is the switch (its
- * hit area), so the Switch inside only draws the state (the knob's side says it, not colour alone).
+ * An overlay's row, at least 48 tall: icon, label (16) over its source line (13, muted), its
+ * Offline or Needs signal badge, Info (its own 48 target) and the Switch. The whole row but Info
+ * is the switch (its hit area), so the Switch inside only draws the state (the knob's side says
+ * it, not colour alone). On, with an opacity, it shows Low, Medium, Full under it.
  */
 function LayerRow({
-  label,
-  icon,
-  on,
+  row,
   onChange,
+  onOpacity,
+  onInfo,
 }: {
-  label: string;
-  icon: LucideIcon;
-  on: boolean;
+  row: OverlayRow;
   onChange: (on: boolean) => void;
+  onOpacity: (step: OpacityStep) => void;
+  onInfo: () => void;
 }) {
   const styles = useStyles();
   const ui = useUiTheme();
+  const { layer, on, badge, unavailable } = row;
+  const disabled = unavailable !== null;
+  const press = ({ pressed }: { pressed: boolean }) => [pressed && styles.pressed];
   return (
-    <Pressable
-      accessibilityRole="switch"
-      accessibilityLabel={label}
-      accessibilityState={{ checked: on }}
-      onPress={() => onChange(!on)}
-      style={({ pressed }) => [styles.layer, pressed && styles.pressed]}
-    >
-      <ControlIcon icon={icon} size={ui.control.icon} color={ui.colors['muted-foreground']} />
-      <Text style={[styles.layerLabel, styles.layerTexts]}>{label}</Text>
-      <Switch checked={on} />
-    </Pressable>
+    <View style={styles.layerBlock}>
+      <View style={styles.layerLine}>
+        <Pressable
+          accessibilityRole="switch"
+          accessibilityLabel={layer.label}
+          accessibilityHint={unavailable ?? layer.sourceLine}
+          accessibilityState={{ checked: on, disabled }}
+          disabled={disabled}
+          onPress={() => onChange(!on)}
+          style={(state) => [styles.layerMain, ...press(state)]}
+        >
+          <ControlIcon
+            icon={LAYER_ICONS[layer.icon]}
+            size={ui.control.icon}
+            color={ui.colors['muted-foreground']}
+          />
+          <View style={styles.layerTexts}>
+            <Text style={[styles.layerLabel, disabled && styles.muted]}>{layer.label}</Text>
+            <Text style={styles.savedDetail}>{unavailable ?? layer.sourceLine}</Text>
+          </View>
+          <Badge variant={badge.tone} label={badge.label} />
+        </Pressable>
+        <Button
+          variant="ghost"
+          size="icon"
+          icon={Info}
+          label={layerInfoLabel(layer)}
+          onPress={onInfo}
+        />
+        {/* The switch's end of the row toggles too; the row above is what a screen reader hears. */}
+        <Pressable
+          accessible={false}
+          importantForAccessibility="no"
+          accessibilityElementsHidden
+          disabled={disabled}
+          onPress={() => onChange(!on)}
+          style={(state) => [styles.layerSwitch, ...press(state)]}
+        >
+          <Switch checked={on} disabled={disabled} />
+        </Pressable>
+      </View>
+      {row.opacity ? (
+        <Tabs value={row.opacity} onValueChange={onOpacity}>
+          <TabsList style={styles.opacity}>
+            {OPACITY_STEPS.map((step) => (
+              <TabsTrigger key={step} value={step} label={OPACITY_STEP_LABELS[step]} />
+            ))}
+          </TabsList>
+        </Tabs>
+      ) : null}
+    </View>
   );
 }
 
@@ -338,6 +486,30 @@ function SavedRow({
 const useStyles = makeUiStyles((ui) => ({
   basemaps: { gap: spacing[2] },
   thumbs: { flexDirection: 'row', gap: spacing[3] },
+  group: {
+    ...uiText('label'),
+    color: ui.colors['muted-foreground'],
+    paddingTop: spacing[2],
+    paddingBottom: spacing[1],
+  },
+  chips: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: spacing[2] },
+  chip: {
+    minHeight: ui.control.hit,
+    justifyContent: 'center',
+    paddingHorizontal: spacing[4],
+    borderRadius: ui.radius.full,
+    borderWidth: UI_BORDER_WIDTH,
+    borderColor: ui.colors.border,
+  },
+  chipOn: { borderColor: ui.colors.foreground, backgroundColor: ui.colors.accent },
+  chipLabel: { ...uiText('body'), color: ui.colors['muted-foreground'] },
+  chipLabelOn: { color: ui.colors.foreground },
+  info: { gap: spacing[4] },
+  infoLine: { gap: spacing[1] },
+  infoTerm: { ...uiText('label'), color: ui.colors.foreground },
+  infoText: { ...uiText('body'), color: ui.colors['muted-foreground'] },
+  opacity: { alignSelf: 'stretch', marginBottom: spacing[2] },
+  muted: { color: ui.colors['muted-foreground'] },
   rows: { borderBottomWidth: UI_BORDER_WIDTH, borderColor: ui.colors.border },
   credit: { ...uiText('small'), color: ui.colors['muted-foreground'] },
   layer: {
@@ -347,6 +519,21 @@ const useStyles = makeUiStyles((ui) => ({
     gap: spacing[3],
     borderTopWidth: UI_BORDER_WIDTH,
     borderColor: ui.colors.border,
+  },
+  layerBlock: { borderTopWidth: UI_BORDER_WIDTH, borderColor: ui.colors.border },
+  layerLine: { flexDirection: 'row', alignItems: 'center', gap: spacing[1] },
+  layerMain: {
+    flex: 1,
+    minHeight: ui.control.listRow,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing[3],
+  },
+  layerSwitch: {
+    minHeight: ui.control.hit,
+    minWidth: ui.control.hit,
+    alignItems: 'flex-end',
+    justifyContent: 'center',
   },
   pressed: { backgroundColor: ui.colors.accent },
   layerTexts: { flex: 1 },

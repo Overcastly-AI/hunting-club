@@ -106,21 +106,12 @@ export const mapPlanColors = {
 } as const;
 
 /**
- * The little pictures of each basemap in the phone's layers sheet (docs/DESIGN.md, "Layers as a
- * sheet: three basemap thumbnails"). They are imagery, not interface, so they are the same in
- * both themes; the values are the mockups' aerial stand-in and topo swatch (design-map-first
- * branch, styles.css).
+ * Imagery paints the site's drawn aerial stand-in (aerial.ts) shares: a field, water and pale
+ * contours. They are imagery, not interface, so they are the same in both themes. The phone's
+ * and the web's basemap thumbnails are real USGS tiles (packages/shared/assets/basemaps).
  */
 export const basemapSwatch = {
-  /** Aerial: timber, a field, a creek. */
-  woods: '#2C3323',
   field: '#A39160',
   water: '#17323B',
-  /** Topo: paper, green woods, brown contours, blue water. */
-  paper: '#E4DFC8',
-  paperWoods: '#C5D6A8',
-  contour: '#9A7B4F',
-  topoWater: '#1B5EA6',
-  /** Hybrid: aerial with pale contours over it. */
   hybridContour: '#F1E6C0',
 } as const;

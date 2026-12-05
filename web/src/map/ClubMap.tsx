@@ -1,6 +1,7 @@
 // The club plan: the club's own property line, areas and stands, for the admin pages where the
 // map is the page (docs/DESIGN.md "The map is the page"). Under it, live USGS tiles of the chosen
-// basemap (basemap.ts: plain images from the one USGS host the CSP allows), over the club's own
+// basemap layer (the shared catalog's MAP_LAYERS; basemap.ts: plain images from the one USGS host
+// the CSP allows; Hybrid is the topo over the aerial at its catalog opacity), over the club's own
 // map pack when one is ready, which still shows offline; with neither, a plain ground. An
 // `interactive` map pans and zooms (drag, wheel, arrow keys, its own buttons on a desktop, and
 // on touch a two-finger pinch anywhere on the map or a double tap on its ground) and goes
@@ -24,17 +25,42 @@ import {
   type StandLabelLayout,
 } from '@huntclub/design';
 import {
-  BASEMAP_IDS,
-  BASEMAPS,
+  BASEMAP_LAYERS,
+  baseOf,
+  chooseBasemap,
+  DEFAULT_LAYER_CHOICES,
+  layerAttribution,
+  layerCredit,
+  layerInfoLabel,
+  layerInfoLines,
+  layerPicker,
+  MAP_LAYER_GROUP_LABELS,
+  OPACITY_STEP_LABELS,
+  OPACITY_STEPS,
+  overlayOpacity,
   polygonRings,
+  resetLayerChoices,
+  setOverlayOpacity,
+  switchOverlay,
+  thumbTileUrl,
   ringsLabelPoint,
   STAND_STATUS_LABELS,
   STAND_TYPE_LABELS,
   TAP_SLOP,
   type BasemapId,
+  type BasemapLayer,
   type Bounds,
+  type LayerChoices,
+  type MapLayer,
+  type OpacityStep,
+  type OverlayIconName,
+  type OverlayId,
+  type OverlayRow,
   type StandType,
 } from '@huntclub/shared';
+import aerialFallback from '@huntclub/shared/assets/basemaps/aerial.jpg?url';
+import topoFallback from '@huntclub/shared/assets/basemaps/topo.jpg?url';
+import { Badge } from '@huntclub/ui/components/badge';
 import { Button } from '@huntclub/ui/components/button';
 import { ButtonGroup, ButtonGroupSeparator } from '@huntclub/ui/components/button-group';
 import {
@@ -49,6 +75,7 @@ import { Popover, PopoverContent, PopoverTrigger } from '@huntclub/ui/components
 import { Separator } from '@huntclub/ui/components/separator';
 import { Sheet, SheetContent, SheetHeader, SheetTitle } from '@huntclub/ui/components/sheet';
 import { Switch } from '@huntclub/ui/components/switch';
+import { Tabs, TabsList, TabsTrigger } from '@huntclub/ui/components/tabs';
 import {
   Tooltip,
   TooltipContent,
@@ -58,12 +85,20 @@ import {
 import { focusRing, hudSurface } from '@huntclub/ui/lib/styles';
 import { cn } from '@huntclub/ui/lib/utils';
 import {
+  ChevronLeft,
+  CircleCheck,
+  Info,
   Layers,
   LocateFixed,
   MapPinOff,
   Maximize,
   Minus,
+  Pentagon,
   Plus,
+  RotateCcw,
+  TriangleAlert,
+  Users,
+  Wind,
   type LucideIcon,
 } from 'lucide-react';
 import {
@@ -77,10 +112,10 @@ import {
   type PointerEvent,
   type ReactNode,
 } from 'react';
-import { standIcon } from '../components/standIcons';
+import { STAND_ICON_COMPONENTS, standIcon } from '../components/standIcons';
 import { useElementSize, type Size } from '../components/useElementSize';
 import { useMediaQuery } from '@huntclub/ui/hooks/use-media-query';
-import { basemapThumb, liveBasemap, type BasemapPicture } from './basemap';
+import { liveLayer, type BasemapPicture, type LivePicture } from './basemap';
 import { haloText, mapBox, mapFade } from './classes';
 import {
   DEFAULT_VIEW,
@@ -248,12 +283,6 @@ export function fitOnce(
 /** A label's middle, px. */
 const middle = (r: Rect): [number, number] => [r.x + r.width / 2, r.y + r.height / 2];
 
-/** What the Layers popover shows or hides on the map. */
-export interface ShownLayers {
-  stands: boolean;
-  areas: boolean;
-}
-
 /** A pointer's position in the map's own px. */
 export const mapPoint = (box: DOMRect | undefined, e: { clientX: number; clientY: number }) =>
   [e.clientX - (box?.left ?? 0), e.clientY - (box?.top ?? 0)] as [number, number];
@@ -270,10 +299,16 @@ export function ClubMap(props: {
   compact?: boolean;
   /** The club's own map pack under the plan (null: none). */
   basemap?: BasemapPicture | null;
-  /** Live USGS tiles of this basemap under the plan (over the pack, which shows if they cannot load). */
-  live?: BasemapId | null;
-  /** With `live`: the basemap switcher among the map's controls calls this. */
-  onLiveChange?: (basemap: BasemapId) => void;
+  /**
+   * The layer choices this browser remembers (`useClubBasemap`): live USGS tiles of its basemap
+   * under the plan (over the pack, which shows if they cannot load), and its overlays. Without
+   * it the map draws no live tiles, and its Layers switches last while it is open.
+   */
+  layers?: LayerChoices | null;
+  /** With `layers`: Layers offers the basemaps too, and every change comes here. */
+  onLayersChange?: (layers: LayerChoices) => void;
+  /** The basemaps with a ready club map pack (their Layers badge reads Offline). */
+  savedBasemaps?: readonly BasemapId[];
   /** Pans and zooms, with the map's own controls; with nothing to fit, starts over the lower 48. */
   interactive?: boolean;
   /** A tap on the map's ground (not a drag): where it was, in [lon, lat]. Pins the view. */
@@ -342,10 +377,12 @@ export function ClubMap(props: {
   const interactive = props.interactive ?? false;
   const footer = (typeof props.footer === 'function' ? props.footer(size) : props.footer) ?? 0;
   const bounds = planBounds(props);
-  // The layers the Layers popover shows (all of them until it hides one).
-  const [shownLayers, setShownLayers] = useState<ShownLayers>({ stands: true, areas: true });
-  const areas = shownLayers.areas ? props.areas : [];
-  const stands = shownLayers.stands ? props.stands : [];
+  // The layer choices: the page's remembered ones, else this map's own while it is open.
+  const [ownLayers, setOwnLayers] = useState<LayerChoices>(DEFAULT_LAYER_CHOICES);
+  const choices = props.layers ?? ownLayers;
+  const setChoices = props.onLayersChange ?? setOwnLayers;
+  const areas = choices.on.areas ? props.areas : [];
+  const stands = choices.on.stands ? props.stands : [];
   // The plan fits clear of the icon stack and above the footer line.
   const given = typeof props.insets === 'function' ? props.insets(size) : props.insets;
   // (While editing the stack hides, and the plan and the cross centre in the whole width.)
@@ -482,14 +519,17 @@ export function ClubMap(props: {
     document.addEventListener('keydown', onKey);
     return () => document.removeEventListener('keydown', onKey);
   }, [picking]);
-  const live = props.live && projection ? liveBasemap(props.live, projection, width, height) : null;
-  // The pack shows under live tiles of its own basemap only, so the credit is always one.
+  const liveBase = props.layers ? BASEMAP_LAYERS[props.layers.basemap] : null;
+  const live = liveBase && projection ? liveLayer(liveBase, projection, width, height) : null;
+  // The pack shows under live tiles of its own basemap only (Hybrid's: the aerial under it).
   const pack =
-    props.basemap && (!props.live || props.basemap.basemap.id === props.live)
+    props.basemap && (!liveBase || props.basemap.basemap.id === baseOf(liveBase.id))
       ? props.basemap
       : null;
   // A light basemap (Topo's paper) needs the property line's stronger stroke.
-  const light = (props.live ?? pack?.basemap.id) === 'topo';
+  const light = (liveBase ? baseOf(liveBase.id) : pack?.basemap.id) === 'topo';
+  // The footer's credit: the layers that are on (live), else the pack's.
+  const credit = live ? layerCredit(choices) : pack?.basemap.credit;
 
   const move = (next: View) => {
     setPicking(null);
@@ -679,6 +719,8 @@ export function ClubMap(props: {
               labels={labels}
               basemap={pack}
               live={live}
+              credit={credit}
+              areaOpacity={overlayOpacity(choices, 'areas')}
               projection={projection}
               width={width}
               height={height}
@@ -740,8 +782,11 @@ export function ClubMap(props: {
         {props.children}
         {interactive && projection && !props.editing ? (
           <MapControls
-            live={props.live ?? null}
-            onLiveChange={props.onLiveChange}
+            layers={choices}
+            onLayersChange={setChoices}
+            pickBasemap={!!props.layers && !!props.onLayersChange}
+            savedBasemaps={props.savedBasemaps ?? []}
+            pack={pack}
             projection={projection}
             onZoom={(delta) => move(zoomView(projection.view, delta, width, height))}
             onFit={
@@ -753,8 +798,6 @@ export function ClubMap(props: {
                 : undefined
             }
             onLocate={(lon, lat) => move({ lon, lat, zoom: LOCATION_ZOOM })}
-            shown={shownLayers}
-            onShownChange={setShownLayers}
             open={layersOpen}
             onOpenChange={setLayersOpen}
           />
@@ -802,23 +845,19 @@ function ControlCell(props: {
 /**
  * The map's own controls (redesign spec 6.4, 6.5): one joined HUD icon group at the right edge,
  * 36 wide on a desktop and 40 on touch (its cells 48 tall there), each cell named by its tooltip.
- * Layers opens beside it (a popover to its left; a short sheet on an upright phone): the
- * basemap, the stands' and areas' show and hide, and Fit property. Then, on a desktop, zoom in
+ * Layers opens beside it (a popover to its left; a short sheet on an upright phone): the shared
+ * layer picker (LayersPanel) and Fit property. Then, on a desktop, zoom in
  * and out (touch zooms with the fingers); then Find me (the admin's own location, used here only
  * and never sent).
  */
-function MapControls(props: {
-  live: BasemapId | null;
-  onLiveChange?: ((basemap: BasemapId) => void) | undefined;
-  projection: Projection;
-  onZoom: (delta: number) => void;
-  onFit?: (() => void) | undefined;
-  onLocate: (lon: number, lat: number) => void;
-  shown: ShownLayers;
-  onShownChange: (shown: ShownLayers) => void;
-  open: boolean;
-  onOpenChange: (open: boolean) => void;
-}) {
+function MapControls(
+  props: LayersProps & {
+    onZoom: (delta: number) => void;
+    onLocate: (lon: number, lat: number) => void;
+    open: boolean;
+    onOpenChange: (open: boolean) => void;
+  },
+) {
   // A popover from the tablet width up (and on a phone on its side, where a bottom sheet would
   // cover the short map); a short bottom sheet on an upright phone.
   const wide = !useMediaQuery(COMPACT_MEDIA);
@@ -934,11 +973,6 @@ function MapControls(props: {
 }
 
 /**
- * What Layers holds (redesign spec 6.4): the basemaps as 72 x 48 thumbnails (the selected one
- * ringed in `primary`), the credit, then a switch row each for the stands and the club's areas,
- * then Fit property. Focus on a thumbnail (BASEMAP_FOCUS) never looks like that ring.
- */
-/**
  * Keyboard focus on a basemap thumbnail: a 2 px `--foreground` outline outside the selected
  * ring's room (2 offset + 2 ring), not the orange `--ring`, which beside the `--primary` ring
  * would read as a second selection (UAT 2026-12-04).
@@ -946,71 +980,326 @@ function MapControls(props: {
 export const BASEMAP_FOCUS =
   'peer-focus-visible:outline-2 peer-focus-visible:outline-offset-4 peer-focus-visible:outline-foreground';
 
-function LayersPanel(props: {
-  live: BasemapId | null;
-  onLiveChange?: ((basemap: BasemapId) => void) | undefined;
+/** The Back button's name on a layer's Info page. */
+export const BACK_TO_LAYERS = 'Back to map layers';
+
+/** The button that puts the catalog's defaults back. */
+export const RESET_LAYERS = 'Reset to default';
+
+/** The catalog's overlay icon names, as components (the stands' is the shared glyph). */
+const LAYER_ICONS: Record<OverlayIconName, LucideIcon> = {
+  ...STAND_ICON_COMPONENTS,
+  Pentagon,
+  Users,
+  Wind,
+};
+
+/** Each basemap's bundled tile (thumbTileUrl), shown when the live one and the pack's cannot. */
+const FALLBACK_TILES: Record<BasemapId, string> = { aerial: aerialFallback, topo: topoFallback };
+
+/** What the Layers panel works with: the choices, where the map is, and what is saved. */
+interface LayersProps {
+  layers: LayerChoices;
+  onLayersChange: (layers: LayerChoices) => void;
+  /** Offer the basemaps (a map drawing live tiles of its own choice). */
+  pickBasemap: boolean;
+  savedBasemaps: readonly BasemapId[];
+  /** The club's pack drawn under the plan: a thumbnail's second choice of tile. */
+  pack: BasemapPicture | null;
   projection: Projection;
   onFit?: (() => void) | undefined;
-  shown: ShownLayers;
-  onShownChange: (shown: ShownLayers) => void;
-}) {
-  const name = useId();
-  const toggle = (layer: keyof ShownLayers, label: string) => (
-    <label className="flex min-h-list-row items-center justify-between gap-3 text-label font-normal">
-      {label}
-      <Switch
-        checked={props.shown[layer]}
-        onCheckedChange={(on) => props.onShownChange({ ...props.shown, [layer]: on })}
-      />
-    </label>
-  );
+}
+
+/**
+ * One tile of a thumbnail: the live USGS tile, else the pack's tile nearest the map's middle,
+ * else the bundled one; at its catalog opacity (an SVG attribute: no inline style).
+ */
+function ThumbTile(props: { href: string; fallbacks: readonly string[]; opacity: number }) {
+  const [failed, setFailed] = useState<{ href: string; count: number }>({ href: '', count: 0 });
+  const tries = failed.href === props.href ? failed.count : 0;
+  const href = [props.href, ...props.fallbacks][tries] ?? props.fallbacks.at(-1)!;
   return (
-    <div role="group" aria-label="Map layers" className="grid gap-3">
-      {props.live && props.onLiveChange ? (
+    <image
+      href={href}
+      width={THUMB.width}
+      height={THUMB.height}
+      preserveAspectRatio="xMidYMid slice"
+      opacity={props.opacity < 1 ? props.opacity : undefined}
+      onError={() => setFailed({ href: props.href, count: tries + 1 })}
+    />
+  );
+}
+
+/** The 72 x 48 thumbnail (redesign spec 6.4). */
+const THUMB = { width: 72, height: 48 } as const;
+
+/** The pack's tile nearest the middle of what it covers, when it is this basemap's. */
+const packTile = (pack: BasemapPicture | null, basemap: BasemapId): string[] => {
+  if (pack?.basemap.id !== basemap || pack.tiles.length === 0) return [];
+  return [pack.tiles[Math.floor(pack.tiles.length / 2)]!.href];
+};
+
+/** A basemap layer's picture: real tiles of what it draws, bottom first. */
+function BasemapThumb(props: {
+  layer: BasemapLayer;
+  projection: Projection;
+  pack: BasemapPicture | null;
+}) {
+  const { lon, lat, zoom } = props.projection.view;
+  return (
+    <svg
+      className="block size-full"
+      viewBox={`0 0 ${THUMB.width} ${THUMB.height}`}
+      aria-hidden="true"
+    >
+      {props.layer.draws.map((d) => (
+        <ThumbTile
+          key={d.basemap}
+          href={thumbTileUrl(d.basemap, lon, lat, zoom)}
+          fallbacks={[...packTile(props.pack, d.basemap), FALLBACK_TILES[d.basemap]]}
+          opacity={d.opacity}
+        />
+      ))}
+    </svg>
+  );
+}
+
+/** A layer's Offline or Needs signal badge: its icon and its word. */
+function LayerBadge({ badge }: { badge: OverlayRow['badge'] }) {
+  const Icon = badge.tone === 'success' ? CircleCheck : TriangleAlert;
+  return (
+    <Badge variant={badge.tone}>
+      <Icon aria-hidden />
+      {badge.label}
+    </Badge>
+  );
+}
+
+/**
+ * An overlay's row, at least 48 tall: icon, label (16) over its source line (13, muted), its
+ * badge, Info (its own 48 target) and the Switch. The label is the switch's (the whole row but
+ * Info toggles). On, with an opacity, Low, Medium, Full show under it. A layer the web cannot
+ * draw is greyed with "Available in the app", never hidden.
+ */
+function LayerRow(props: {
+  row: OverlayRow;
+  onChange: (on: boolean) => void;
+  onOpacity: (step: OpacityStep) => void;
+  onInfo: () => void;
+}) {
+  const { layer, on, badge, unavailable } = props.row;
+  const id = useId();
+  const Icon = LAYER_ICONS[layer.icon];
+  const disabled = unavailable !== null;
+  return (
+    <div data-slot={MAP_SLOTS.layerRow} className="grid border-t border-border">
+      <div className="flex min-h-list-row items-center gap-1">
+        <label
+          htmlFor={id}
+          className={cn(
+            'flex min-h-12 min-w-0 flex-1 cursor-pointer items-center gap-3',
+            disabled && 'cursor-default',
+          )}
+        >
+          <Icon aria-hidden className="size-5 shrink-0 text-muted-foreground" />
+          <span className="grid min-w-0 flex-1">
+            <span className={cn('text-body', disabled && 'text-muted-foreground')}>
+              {layer.label}
+            </span>
+            <span id={`${id}-line`} className="text-small text-muted-foreground">
+              {unavailable ?? layer.sourceLine}
+            </span>
+          </span>
+          {disabled ? null : <LayerBadge badge={badge} />}
+        </label>
+        <Button
+          variant="ghost"
+          size="icon"
+          className="size-12"
+          aria-label={layerInfoLabel(layer)}
+          data-info={layer.id}
+          onClick={props.onInfo}
+        >
+          <Info aria-hidden />
+        </Button>
+        <Switch
+          id={id}
+          aria-label={layer.label}
+          aria-describedby={`${id}-line`}
+          checked={on}
+          disabled={disabled}
+          onCheckedChange={props.onChange}
+        />
+      </div>
+      {props.row.opacity ? (
+        <Tabs
+          value={props.row.opacity}
+          onValueChange={(step) => props.onOpacity(step as OpacityStep)}
+          className="pb-2"
+        >
+          <TabsList aria-label={`${layer.label} opacity`} className="w-full">
+            {OPACITY_STEPS.map((step) => (
+              <TabsTrigger key={step} value={step}>
+                {OPACITY_STEP_LABELS[step]}
+              </TabsTrigger>
+            ))}
+          </TabsList>
+        </Tabs>
+      ) : null}
+    </div>
+  );
+}
+
+/** A layer's Info page: the catalog's words, the same as the app's, with Back to the layers. */
+function LayerInfo(props: { layer: MapLayer; onBack: () => void }) {
+  const back = useRef<HTMLButtonElement>(null);
+  useEffect(() => back.current?.focus(), []);
+  return (
+    <div role="group" aria-label={layerInfoLabel(props.layer)} className="grid gap-3">
+      <div className="flex items-center gap-2">
+        <Button
+          ref={back}
+          variant="ghost"
+          size="icon"
+          className="size-12"
+          aria-label={BACK_TO_LAYERS}
+          onClick={props.onBack}
+        >
+          <ChevronLeft aria-hidden />
+        </Button>
+        <h3 className="m-0 text-label">{props.layer.label}</h3>
+      </div>
+      <dl className="m-0 grid gap-3">
+        {layerInfoLines(props.layer).map((line) => (
+          <div key={line.term} className="grid gap-1">
+            <dt className="text-label">{line.term}</dt>
+            <dd className="m-0 text-body text-muted-foreground">{line.text}</dd>
+          </div>
+        ))}
+      </dl>
+    </div>
+  );
+}
+
+/**
+ * What Layers holds (docs/research/map-layers-2026-12-05.md "Layer picker spec"), drawn from the
+ * shared picker model (`layerPicker`), as the app's Layers sheet is: the Basemap group's 72 x 48
+ * real-tile thumbnails (the selected one ringed in `primary`, its focus apart from that ring:
+ * BASEMAP_FOCUS, and focus lands on it when Layers opens); Recent chips (the last overlays turned
+ * on) and Reset to default, at the top of the overlays; each other group's rows; Fit property; then the Map data line of the layers that are on. Info
+ * opens a page with the layer's catalog words.
+ */
+function LayersPanel(props: LayersProps) {
+  const name = useId();
+  const [info, setInfo] = useState<MapLayer | null>(null);
+  const panel = useRef<HTMLDivElement>(null);
+  const c = props.layers;
+  const set = props.onLayersChange;
+  const picker = layerPicker(c, {
+    surface: 'web',
+    saved: (basemap) => props.savedBasemaps.includes(basemap),
+  });
+  const toggle = (id: OverlayId, on: boolean) => set(switchOverlay(c, id, on));
+  if (info) {
+    return (
+      <LayerInfo
+        layer={info}
+        onBack={() => {
+          setInfo(null);
+          // Focus goes back to the Info button that opened the page.
+          requestAnimationFrame(() =>
+            panel.current?.querySelector<HTMLElement>(`[data-info="${info.id}"]`)?.focus(),
+          );
+        }}
+      />
+    );
+  }
+  return (
+    <div ref={panel} role="group" aria-label="Map layers" className="grid gap-3">
+      {props.pickBasemap ? (
         <fieldset className="m-0 grid gap-2 border-0 p-0">
-          <legend className="sr-only">Basemap</legend>
+          <legend className="mb-2 p-0 text-label text-muted-foreground">
+            {MAP_LAYER_GROUP_LABELS.basemap}
+          </legend>
           <div className="flex gap-3">
-            {BASEMAP_IDS.map((id) => (
+            {picker.basemaps.map(({ layer, selected, badge }) => (
               <label
-                key={id}
+                key={layer.id}
                 className="grid cursor-pointer justify-items-start gap-1.5 text-small font-medium text-muted-foreground has-checked:text-foreground"
               >
                 <input
                   type="radio"
                   name={name}
-                  value={id}
-                  checked={props.live === id}
-                  onChange={() => props.onLiveChange!(id)}
+                  value={layer.id}
+                  checked={selected}
+                  aria-label={layer.label}
+                  aria-describedby={`${name}-${layer.id}`}
+                  onChange={() => set(chooseBasemap(c, layer.id))}
                   className="peer sr-only"
                 />
-                <img
-                  src={basemapThumb(id, props.projection)}
-                  alt=""
-                  width={72}
-                  height={48}
+                <span
+                  data-slot={MAP_SLOTS.basemapThumb}
                   className={cn(
-                    'h-12 w-18 rounded-md border border-border bg-(color:--color-map-ground) object-cover peer-checked:ring-2 peer-checked:ring-primary peer-checked:ring-offset-2 peer-checked:ring-offset-popover',
+                    'block h-12 w-18 overflow-hidden rounded-md border border-border bg-(color:--color-map-ground) peer-checked:ring-2 peer-checked:ring-primary peer-checked:ring-offset-2 peer-checked:ring-offset-popover',
                     BASEMAP_FOCUS,
                   )}
-                />
-                {BASEMAPS[id].label}
+                >
+                  <BasemapThumb layer={layer} projection={props.projection} pack={props.pack} />
+                </span>
+                {layer.label}
+                <span id={`${name}-${layer.id}`} className="font-normal text-muted-foreground">
+                  {badge.label}
+                </span>
               </label>
             ))}
           </div>
-          <p className="m-0 text-small text-muted-foreground">{BASEMAPS[props.live].credit}</p>
         </fieldset>
       ) : null}
-      <Separator />
-      <div className="grid">
-        {toggle('stands', 'Stands')}
-        {toggle('areas', 'Club areas')}
-      </div>
+      {picker.recent.length || picker.canReset ? (
+        <div className="flex flex-wrap items-center gap-2">
+          {picker.recent.map((row) => (
+            <Button
+              key={row.layer.id}
+              variant="outline"
+              className="h-12 rounded-full aria-pressed:border-foreground aria-pressed:bg-accent"
+              aria-pressed={row.on}
+              aria-label={`Recent: ${row.layer.label}`}
+              onClick={() => toggle(row.layer.id, !row.on)}
+            >
+              {row.layer.label}
+            </Button>
+          ))}
+          {picker.canReset ? (
+            <Button variant="ghost" className="h-12" onClick={() => set(resetLayerChoices(c))}>
+              <RotateCcw aria-hidden />
+              {RESET_LAYERS}
+            </Button>
+          ) : null}
+        </div>
+      ) : null}
+      {picker.groups.map((group) => (
+        <section key={group.id} aria-labelledby={`${name}-${group.id}`} className="grid">
+          <h3 id={`${name}-${group.id}`} className="m-0 pb-1 text-label text-muted-foreground">
+            {group.label}
+          </h3>
+          {group.rows.map((row) => (
+            <LayerRow
+              key={row.layer.id}
+              row={row}
+              onChange={(on) => toggle(row.layer.id, on)}
+              onOpacity={(step) => set(setOverlayOpacity(c, row.layer.id, step))}
+              onInfo={() => setInfo(row.layer)}
+            />
+          ))}
+        </section>
+      ))}
       {props.onFit ? (
         <Button variant="outline" size="sm" className="w-full" onClick={props.onFit}>
           <Maximize aria-hidden />
           Fit property
         </Button>
       ) : null}
+      <p className="m-0 text-small text-muted-foreground">Map data: {layerAttribution(c)}</p>
     </div>
   );
 }
@@ -1037,10 +1326,14 @@ function MapEmptyPlate(props: MapEmpty) {
 }
 
 function Drawing(
-  props: Omit<Parameters<typeof ClubMap>[0], 'live' | 'footer'> & {
+  props: Omit<Parameters<typeof ClubMap>[0], 'footer'> & {
     footer: number;
     labels: PlacedMapLabels;
-    live: BasemapPicture | null;
+    /** The live tiles of each basemap the chosen layer draws, bottom first. */
+    live: LivePicture[] | null;
+    credit: string | undefined;
+    /** Club areas' opacity (Low, Medium or Full in Layers). */
+    areaOpacity: number;
     projection: Projection;
     width: number;
     height: number;
@@ -1050,7 +1343,7 @@ function Drawing(
   const scale = scaleBar(projection.metresPerPx, SCALE.maxWidth);
   const boundary = props.boundary ? polygonRings(props.boundary) : [];
   const basemap = props.basemap;
-  const credit = props.live?.basemap.credit ?? basemap?.basemap.credit;
+  const credit = props.credit;
   const bar = `M0 ${-SCALE.tick} V0 H${scale.px.toFixed(1)} V${-SCALE.tick}`;
   return (
     <g aria-hidden="true">
@@ -1060,16 +1353,28 @@ function Drawing(
       ) : (
         <Grid step={scale.px} origin={projection.project(0, 0)} width={width} height={height} />
       )}
-      {props.live ? (
-        <Basemap picture={props.live} projection={projection} backdrop={props.backdrop} live />
-      ) : null}
-      {props.areas.map((area) => (
-        <AreaShape
-          key={area.id}
-          d={ringsPath(polygonRings(area.boundary), projection)}
-          hot={area.id === props.hotAreaId}
+      {props.live?.map(({ picture, opacity: alpha }) => (
+        <Basemap
+          key={picture.basemap.id}
+          picture={picture}
+          projection={projection}
+          backdrop={props.backdrop}
+          opacity={alpha}
+          live
         />
       ))}
+      <g
+        data-slot={MAP_SLOTS.areas}
+        opacity={props.areaOpacity < 1 ? props.areaOpacity : undefined}
+      >
+        {props.areas.map((area) => (
+          <AreaShape
+            key={area.id}
+            d={ringsPath(polygonRings(area.boundary), projection)}
+            hot={area.id === props.hotAreaId}
+          />
+        ))}
+      </g>
       {boundary.length > 0 ? <PropertyLine d={ringsPath(boundary, projection)} /> : null}
       {/* The areas' names that show (none on a small map, which leaves names to the list beside
           it). Areas that open for editing are buttons, drawn on the layer above (AreaButtons). */}
@@ -1222,13 +1527,16 @@ function Basemap(props: {
   projection: Projection;
   live?: boolean;
   backdrop?: boolean | undefined;
+  /** Its catalog opacity in the chosen layer (Hybrid's topo over its aerial). */
+  opacity?: number;
 }) {
+  const alpha = (props.backdrop ? opacity.backdrop : 1) * (props.opacity ?? 1);
   return (
     <g
       data-slot={MAP_SLOTS.basemap}
       data-live={props.live || undefined}
       data-backdrop={props.backdrop || undefined}
-      opacity={props.backdrop ? opacity.backdrop : undefined}
+      opacity={alpha < 1 ? alpha : undefined}
     >
       {props.picture.tiles.map((tile) => {
         const [west, south, east, north] = tile.bounds;

@@ -1,5 +1,6 @@
 // The map style: USGS tiles, with the club's downloaded map pack drawn on top.
-import { opacity } from '../../theme';
+import { BASEMAP_LAYERS } from '@huntclub/shared';
+
 import { CLUB_PACK_SOURCE, BASEMAPS, baseOf, basemapStyle } from '../basemaps';
 
 const pack = {
@@ -37,7 +38,7 @@ it('with a club pack: reads the PMTiles file from the phone, above the USGS laye
   );
 });
 
-it('Hybrid: the topo map over the aerial, the club pack between them', () => {
+it('Hybrid: the catalog preset, the topo map over the aerial, the club pack between them', () => {
   const style = basemapStyle('hybrid', pack);
   expect(style.layers.map((l) => l.id)).toEqual([
     'background',
@@ -46,6 +47,10 @@ it('Hybrid: the topo map over the aerial, the club pack between them', () => {
     BASEMAPS.topo.source,
   ]);
   const topo = style.layers.find((l) => l.id === BASEMAPS.topo.source);
-  expect(topo).toMatchObject({ paint: { 'raster-opacity': opacity.hybridTopo } });
+  expect(topo).toMatchObject({
+    paint: { 'raster-opacity': BASEMAP_LAYERS.hybrid.draws[1]!.opacity },
+  });
+  // The aerial under it is drawn whole.
+  expect(style.layers.find((l) => l.id === BASEMAPS.aerial.source)).not.toHaveProperty('paint');
   expect(baseOf('hybrid')).toBe('aerial');
 });

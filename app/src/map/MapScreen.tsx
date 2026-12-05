@@ -34,19 +34,19 @@ import { CheckOutSheet } from '../checkin/CheckOutSheet';
 import { AskForHandSheet } from '../safety/components/AskForHandSheet';
 import { useIncomingAlerts } from '../safety/hooks';
 import { makeUiStyles, mapTextScale, spacing } from '../theme';
-import { clockReadout, conditionsReadout, nextTimeReadout } from '@huntclub/shared';
+import {
+  clockReadout,
+  conditionsReadout,
+  layerCredit,
+  nextTimeReadout,
+  overlayOpacity,
+} from '@huntclub/shared';
 
 import { useClubEntitlement } from '../club/entitlement';
-import {
-  BASEMAPS,
-  CONTINENTAL_US_VIEW,
-  DEFAULT_BASEMAP,
-  baseOf,
-  basemapStyle,
-  type BasemapView,
-} from './basemaps';
+import { CONTINENTAL_US_VIEW, baseOf, basemapStyle } from './basemaps';
 import { useAutoHide } from './chrome/useAutoHide';
 import { AreaNames, AreasLayer } from './components/AreasLayer';
+import { thumbPlace } from './components/BasemapThumb';
 import { DownloadAreaSheet } from './components/DownloadAreaSheet';
 import { LayersSheet } from './components/LayersSheet';
 import { StandPickerSheet } from './components/StandPickerSheet';
@@ -64,7 +64,7 @@ import { clubPackFor, PROPERTY_FIT_PAD, propertyBounds } from './clubGround';
 import { cameraViewOf, distanceMeters, formatDistance, type CameraView } from './geo';
 import { describeMeshStatus } from './meshStatus';
 import type { Bounds } from './tiles';
-import { ALL_LAYERS_ON, MAP_LAYER_IDS, type MapLayerVisibility } from './layers';
+import { useLayerChoices } from './useLayerChoices';
 import { placeOf } from './place';
 import { mapLabels } from './mapLabels';
 import { useMapPacks } from './useMapPacks';
@@ -123,8 +123,9 @@ export function MapScreen({
   const mapRef = useRef<MapRef>(null);
   const cameraRef = useRef<CameraRef>(null);
   const club = useClubEntitlement();
-  const [basemap, setBasemap] = useState<BasemapView>(DEFAULT_BASEMAP);
-  const [layers, setLayers] = useState<MapLayerVisibility>(ALL_LAYERS_ON);
+  // The basemap, each overlay's switch and opacity, kept on this phone.
+  const [choices, setChoices] = useLayerChoices();
+  const { basemap, on: layers } = choices;
   const [view, setView] = useState<CameraView>({
     center: { lon: initialView.center[0], lat: initialView.center[1] },
     zoom: initialView.zoom,
@@ -384,7 +385,13 @@ export function MapScreen({
             !givenView && property ? { bounds: property, padding: fitPadding() } : initialView
           }
         />
-        {layers.areas && groundAreas ? <AreasLayer areas={groundAreas} onLight={onLight} /> : null}
+        {layers.areas && groundAreas ? (
+          <AreasLayer
+            areas={groundAreas}
+            onLight={onLight}
+            opacity={overlayOpacity(choices, 'areas')}
+          />
+        ) : null}
         {ground?.boundary ? (
           <PropertyLineLayer id="club-line" shape={ground.boundary} onLight={onLight} />
         ) : null}
@@ -472,11 +479,7 @@ export function MapScreen({
           fade.style,
         ]}
       >
-        <MapFooter
-          lat={view.center.lat}
-          zoom={view.zoom}
-          credit={BASEMAPS[baseOf(basemap)].credit}
-        />
+        <MapFooter lat={view.center.lat} zoom={view.zoom} credit={layerCredit(choices)} />
       </Animated.View>
 
       {current && radio ? (
@@ -510,15 +513,14 @@ export function MapScreen({
       <LayersSheet
         visible={panel === 'layers' || panel === 'savedMaps'}
         openSaved={panel === 'savedMaps'}
-        basemap={basemap}
-        layers={layers}
-        onLayerChange={(layer, on) => setLayers((shown) => ({ ...shown, [layer]: on }))}
-        available={MAP_LAYER_IDS.filter((id) => id !== 'areas' || hasAreas)}
+        choices={choices}
+        onChoicesChange={setChoices}
+        {...(hasAreas ? {} : { hidden: ['areas'] as const })}
+        thumbAt={thumbPlace(view)}
         {...(property ? { onFitProperty: fitProperty } : {})}
         packs={packs}
         clubPack={clubPack}
         progress={progress}
-        onSelect={setBasemap}
         onDownload={() => void openDownload()}
         onDelete={(id) => void remove(id)}
         onClose={() => setPanel(null)}

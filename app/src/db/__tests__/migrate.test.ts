@@ -14,6 +14,7 @@ const EXPECTED_TABLES = [
   'groups',
   'harvests',
   'help_requests',
+  'map_layer_choices',
   'map_packs',
   'members',
   'paired_radio',

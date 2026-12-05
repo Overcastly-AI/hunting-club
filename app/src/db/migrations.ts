@@ -391,6 +391,18 @@ CREATE TABLE safety_state (
 );
 `;
 
+/**
+ * The hunter's map layer choices (shared LayerChoices, as JSON): the basemap, each overlay's
+ * switch and opacity, and Recent (db/mapLayers.ts). One row at most, kept so the Map tab opens
+ * as it was left, offline too.
+ */
+const mapLayerChoices = `
+CREATE TABLE map_layer_choices (
+  id INTEGER PRIMARY KEY NOT NULL CHECK (id = 1),
+  data TEXT NOT NULL
+);
+`;
+
 export const migrations: readonly Migration[] = [
   { version: 1, name: 'initial local schema', sql: initialSchema },
   { version: 2, name: 'map pack downloads', sql: mapPackDownloads },
@@ -409,4 +421,5 @@ export const migrations: readonly Migration[] = [
   { version: 15, name: 'club area edits', sql: areaEdits },
   { version: 16, name: 'refused club edits', sql: refusedClubEdits },
   { version: 17, name: 'safety state', sql: safetyState },
+  { version: 18, name: 'map layer choices', sql: mapLayerChoices },
 ];

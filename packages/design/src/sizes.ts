@@ -70,8 +70,6 @@ export const opacity = {
   markerPlate: 0.94,
   /** A map beside a form (web sign-in, redesign spec 6.3): the aerial at 45% over the plain ground, a quiet backdrop. */
   backdrop: 0.45,
-  /** Hybrid basemap: the topo map drawn over the aerial at this opacity. */
-  hybridTopo: 0.45,
 } as const;
 
 /**

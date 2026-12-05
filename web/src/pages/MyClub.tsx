@@ -296,8 +296,8 @@ function ClubView(props: { api: ClubApi; club: Club; created: boolean }) {
   const sun = sunReadout(place, now);
   const overdue = place ? overdueAt(now, place, club.overdueGraceMinutes, SUN) : undefined;
   const facts = clubFacts(club, loaded);
-  // The shared club-map picture: the basemap this browser chose last, kept across reloads.
-  const { live, setLive, basemap } = useClubBasemap(loaded.mapPacks);
+  // The shared club-map picture: the layer choices this browser made last, kept across reloads.
+  const { layers, setLayers, basemap, saved: savedBasemaps } = useClubBasemap(loaded.mapPacks);
   // The stand whose details are open (tapped on the map).
   const [standId, setStandId] = useState<string | null>(null);
   const stand = stands.find((s) => s.id === standId) ?? null;
@@ -618,8 +618,9 @@ function ClubView(props: { api: ClubApi; club: Club; created: boolean }) {
           stands={shownStands}
           label={`Map of ${club.name}: ${club.boundary ? 'the property line' : 'no property line yet'}, ${pluralize(areas.length, 'area')} and ${pluralize(stands.length, 'stand')}.`}
           basemap={basemap}
-          live={live}
-          onLiveChange={setLive}
+          layers={layers}
+          onLayersChange={setLayers}
+          savedBasemaps={savedBasemaps}
           interactive
           editing={edit !== null}
           pinned={chromePinned({ now, overdueAt: overdue })}

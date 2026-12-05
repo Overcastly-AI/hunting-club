@@ -5,7 +5,7 @@ import { SAMPLE_PROPERTY } from '@huntclub/shared/sample';
 import { boardFramePoints } from '../../board/boardFrame';
 import { openStandOnMap } from '../../checkin/placement';
 import { SCREENSHOT_CLUB } from '../../screenshot/sample';
-import { baseOf, DEFAULT_BASEMAP } from '../basemaps';
+import { baseOf, DEFAULT_BASEMAP_LAYER } from '../basemaps';
 import { boundsCorners, clubPackFor, propertyBounds } from '../clubGround';
 import { boundsAround } from '../geo';
 import type { Bounds } from '../tiles';
@@ -38,9 +38,9 @@ it("picks the club's map pack for the basemap's tiles", () => {
     localUri: `file:///${source}.pmtiles`,
     downloadedAt: 0,
   });
-  const ours = BASEMAPS[baseOf(DEFAULT_BASEMAP)].source;
-  expect(clubPackFor([pack('other'), pack(ours)], DEFAULT_BASEMAP)?.source).toBe(ours);
-  expect(clubPackFor([pack('other')], DEFAULT_BASEMAP)).toBeUndefined();
+  const ours = BASEMAPS[baseOf(DEFAULT_BASEMAP_LAYER)].source;
+  expect(clubPackFor([pack('other'), pack(ours)], DEFAULT_BASEMAP_LAYER)?.source).toBe(ours);
+  expect(clubPackFor([pack('other')], DEFAULT_BASEMAP_LAYER)).toBeUndefined();
 });
 
 it("draws a club stand as an open stand marker, a pin when its type isn't known", () => {

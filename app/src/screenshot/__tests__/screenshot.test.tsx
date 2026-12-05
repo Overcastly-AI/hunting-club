@@ -24,7 +24,8 @@ import { SRC, sourceFiles } from '../../test-utils/sourceFiles';
 import { screenshotMode } from '../index';
 import { ClubEntitlementContext, entitlementOf } from '../../club/entitlement';
 import { loadClubMapPacks } from '../../club/mapPacks';
-import { baseOf, DEFAULT_BASEMAP } from '../../map/basemaps';
+import { baseOf, DEFAULT_BASEMAP_LAYER } from '../../map/basemaps';
+import { layersSheetChoices } from '../../test-utils/mapFixtures';
 import { LayersSheet } from '../../map/components/LayersSheet';
 import { buildMapData } from '../../map/meshMapData';
 import { loadClubPlan, loadClubs, saveClubSnapshot } from '../../club/store';
@@ -210,7 +211,7 @@ describe('the sample club', () => {
       expect.objectContaining({
         clubId: SAMPLE_CLUB_ID,
         packId: SAMPLE_PACK_ID,
-        source: BASEMAPS[baseOf(DEFAULT_BASEMAP)].source,
+        source: BASEMAPS[baseOf(DEFAULT_BASEMAP_LAYER)].source,
         sizeBytes: archive.size,
         localUri: archive.uri,
       }),
@@ -285,13 +286,10 @@ describe('the stand-in radio', () => {
       <LayersSheet
         visible
         openSaved={mapShotState('map-pack')?.panel === 'savedMaps'}
-        basemap={DEFAULT_BASEMAP}
-        layers={{ stands: true, areas: true, hunters: true, scent: true }}
-        onLayerChange={jest.fn()}
+        {...layersSheetChoices()}
         packs={[]}
         {...(clubPack ? { clubPack } : {})}
         progress={{}}
-        onSelect={jest.fn()}
         onDownload={jest.fn()}
         onDelete={jest.fn()}
         onClose={jest.fn()}

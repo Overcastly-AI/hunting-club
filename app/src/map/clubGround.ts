@@ -7,7 +7,7 @@ import { BASEMAPS, polygonBounds, type Polygon } from '@huntclub/shared';
 
 import type { LocalClubMapPack } from '../club/mapPacks';
 import { spacing } from '../theme';
-import { baseOf, type BasemapView } from './basemaps';
+import { baseOf, type BasemapLayerId } from './basemaps';
 import { boundsAround } from './geo';
 import type { Bounds } from './tiles';
 
@@ -17,7 +17,7 @@ export const PROPERTY_FIT_PAD = spacing.xl;
 /** The club's map pack for `basemap`'s tiles, when one is saved here (drawn offline). */
 export const clubPackFor = (
   packs: readonly LocalClubMapPack[],
-  basemap: BasemapView,
+  basemap: BasemapLayerId,
 ): LocalClubMapPack | undefined =>
   packs.find((pack) => pack.source === BASEMAPS[baseOf(basemap)].source);
 
