@@ -1,5 +1,6 @@
 import { joinMeta, mapPackMeta, UI_BORDER_WIDTH } from '@huntclub/design';
 import {
+  APP_LABELS,
   chooseBasemap,
   formatShortDate,
   layerAttribution,
@@ -131,8 +132,11 @@ export const clubPackText = (pack: LocalClubMapPack): string =>
     formatBytes(pack.sizeBytes),
   );
 
-/** What is saved on this phone: the heading, then the club's map and each downloaded area. */
-export const SAVED_ON_THIS_PHONE = 'Saved on this phone';
+/**
+ * What is saved on this phone: the heading, then the club's map and each downloaded area. The
+ * shared APP_LABELS word, as the web admin names it.
+ */
+export const SAVED_ON_THIS_PHONE = APP_LABELS.savedOnThisPhone;
 
 /** The Layers button that frames the club's ground. */
 export const FIT_PROPERTY = 'Fit property';
@@ -354,7 +358,7 @@ export function LayersSheet({
     <Sheet
       visible={visible}
       steady
-      title="Map layers"
+      title={APP_LABELS.layers}
       onClose={close}
       headerAction={
         onFitProperty ? (
