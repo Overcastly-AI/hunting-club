@@ -9,6 +9,7 @@ import {
   SHORT_MEDIA,
   sizes,
 } from '@huntclub/design';
+import { QUIET_FOCUS, SHOWN_FOCUS } from '@huntclub/ui/lib/focus';
 import { matchMediaOnly } from '@huntclub/ui/testing/media';
 import { globalCssFor } from '../theme/global';
 import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
@@ -348,52 +349,46 @@ describe('the icon stack', () => {
     expect(isOpen()).toBe(false);
   });
 
-  // UAT 2026-12-05 (iPhone 15): closing the Layers sheet with its X left the Layers button with
-  // its orange ring and its "Layers" tooltip showing over the map.
+  // UAT 2026-12-05 (iPhone 15, WebKit): closing the Layers sheet with its X left the Layers
+  // button with its orange ring and its "Layers" tooltip showing over the map. WebKit, like
+  // jsdom, still matches :focus-visible after focus given with `focusVisible: false`.
   it('gives focus back to Layers quietly after a tap closes it: no ring, no tooltip', async () => {
     matchMediaOnly(COMPACT_MEDIA);
     await renderSignedIn();
     const layersButton = screen.getByRole('button', { name: 'Layers' });
-    // As a browser does: focus given with `focusVisible: false` does not match :focus-visible
-    // (jsdom's always does).
-    let shows = true;
-    const realFocus = HTMLElement.prototype.focus;
-    const focus = vi.spyOn(HTMLElement.prototype, 'focus').mockImplementation(function (
-      this: HTMLElement,
-      options?: FocusOptions,
-    ) {
-      shows = (options as { focusVisible?: boolean } | undefined)?.focusVisible !== false;
-      realFocus.call(this, options);
-    });
-    const realMatches = Element.prototype.matches;
-    const matches = vi.spyOn(Element.prototype, 'matches').mockImplementation(function (
-      this: Element,
-      selector: string,
-    ) {
-      return selector === ':focus-visible'
-        ? shows && document.activeElement === this
-        : realMatches.call(this, selector);
-    });
     const closeBy = (how: 'tap' | 'keyboard') => {
-      // A tap focuses it without a ring (jsdom's click does not focus).
-      layersButton.focus({ focusVisible: false } as FocusOptions);
+      layersButton.focus();
       fireEvent.click(layersButton);
       const close = screen.getByRole('button', { name: 'Close' });
       if (how === 'tap') fireEvent.pointerDown(close);
       else fireEvent.keyDown(close, { key: 'Enter' });
       fireEvent.click(close);
     };
+    // Its ring is drawn only on focus that shows: never while it is marked quiet.
+    for (const ring of ['ring-2', 'ring-ring'])
+      expect(layersButton.getAttribute('class')).toContain(
+        `not-data-quiet-focus:focus-visible:${ring}`,
+      );
     closeBy('tap');
     expect(document.activeElement).toBe(layersButton);
-    expect(focus.mock.contexts.at(-1)).toBe(layersButton);
-    expect(focus.mock.calls.at(-1)![0]).toEqual({ focusVisible: false });
+    expect(layersButton.matches(':focus-visible')).toBe(true); // as WebKit
+    expect(layersButton.hasAttribute(QUIET_FOCUS)).toBe(true);
+    expect(layersButton.matches(SHOWN_FOCUS)).toBe(false);
     expect(screen.queryByRole('tooltip')).toBeNull();
-    // Closed from the keyboard, its focus shows as any keyboard focus does.
+    // A key pressed after it, and the focus shows again (Tab, or Enter to reopen).
+    fireEvent.keyDown(document.body, { key: 'Shift' });
+    expect(layersButton.hasAttribute(QUIET_FOCUS)).toBe(false);
+    // Closed from the keyboard, its focus shows as any keyboard focus does: ring and tooltip.
     closeBy('keyboard');
-    expect(focus.mock.contexts.at(-1)).toBe(layersButton);
-    expect(focus.mock.calls.at(-1)![0]).toEqual({});
-    focus.mockRestore();
-    matches.mockRestore();
+    expect(document.activeElement).toBe(layersButton);
+    expect(layersButton.hasAttribute(QUIET_FOCUS)).toBe(false);
+    expect(layersButton.matches(SHOWN_FOCUS)).toBe(true);
+    expect(await screen.findByRole('tooltip')).toHaveProperty('textContent', 'Layers');
+    // Quiet focus ends when it leaves, so a later keyboard focus shows.
+    closeBy('tap');
+    expect(layersButton.hasAttribute(QUIET_FOCUS)).toBe(true);
+    act(() => layersButton.blur());
+    expect(layersButton.hasAttribute(QUIET_FOCUS)).toBe(false);
   });
 
   it('sizes Layers to its rows: 360 wide on a desktop, a steady full-height sheet on a phone', async () => {

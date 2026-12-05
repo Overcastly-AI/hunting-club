@@ -23,3 +23,45 @@ export function focusChosenRadio(root: HTMLElement): void {
   );
   chosen?.focus();
 }
+
+/**
+ * Marks the element a modal focuses first instead of its first control: a heading (with
+ * `tabIndex={-1}`) at the top of a tall sheet, so it opens at its top, not scrolled down to a
+ * button near its foot (UAT 2026-12-05: the Club QR sheet opened on Print, past the club's name).
+ */
+export const INITIAL_FOCUS = 'data-initial-focus';
+
+/** Moves focus to the `INITIAL_FOCUS` element inside `root`, if it has one, and scrolls to its top. */
+export function focusInitial(root: HTMLElement): void {
+  const target = root.querySelector<HTMLElement>(`[${INITIAL_FOCUS}]`);
+  if (!target) return;
+  target.focus({ preventScroll: true });
+  root.scrollTop = 0;
+}
+
+/**
+ * Set on a control given focus back after a tap or click closed what it opened (lib/modal), until
+ * it loses focus or a key is pressed. `focusVisible: false` asks the browser to draw no focus
+ * there, but WebKit (Safari, every iPhone browser) still matches `:focus-visible` (UAT 2026-12-05,
+ * iPhone 15), so the focus ring (`focusRing`) and a tooltip on focus (`SHOWN_FOCUS`) also check it.
+ */
+export const QUIET_FOCUS = 'data-quiet-focus';
+
+/** Focus that shows: `:focus-visible`, except focus given back quietly (`QUIET_FOCUS`). */
+export const SHOWN_FOCUS = `:focus-visible:not([${QUIET_FOCUS}])`;
+
+/** Focuses `element` quietly (no ring, no tooltip) after a tap or click; see `QUIET_FOCUS`. */
+export function focusQuietly(element: HTMLElement | SVGElement): void {
+  const doc = element.ownerDocument;
+  const clear = () => {
+    element.removeAttribute(QUIET_FOCUS);
+    element.removeEventListener('blur', clear);
+    doc.removeEventListener('keydown', clear, true);
+  };
+  // Marked before focus, so a focus handler (a tooltip's) already sees it.
+  element.setAttribute(QUIET_FOCUS, '');
+  element.addEventListener('blur', clear);
+  doc.addEventListener('keydown', clear, true);
+  element.focus({ focusVisible: false } as FocusOptions);
+  if (doc.activeElement !== element) clear();
+}

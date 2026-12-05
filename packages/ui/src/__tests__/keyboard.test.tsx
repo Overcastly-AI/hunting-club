@@ -4,9 +4,11 @@
 // cause; Radix widgets get real key events.
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { Button } from '../components/button';
+import { Dialog, DialogContent, DialogTitle } from '../components/dialog';
 import { fieldClasses } from '../components/input';
 import { Popover, PopoverContent, PopoverTrigger } from '../components/popover';
 import { Sheet, SheetContent, SheetTitle } from '../components/sheet';
+import { INITIAL_FOCUS } from '../lib/focus';
 import { renderKitSection, tabStops } from '../testing/kit';
 
 describe('Button', () => {
@@ -163,5 +165,22 @@ describe('Sheet and Popover opening on a radio group', () => {
     await waitFor(() =>
       expect(document.activeElement).toBe(screen.getByRole('radio', { name: 'Aerial' })),
     );
+  });
+});
+
+describe('a modal with a marked heading', () => {
+  // A tall sheet opens at its top: on its heading, not scrolled down to its first button.
+  it('focuses the heading marked INITIAL_FOCUS, not its first control', () => {
+    render(
+      <Dialog open onOpenChange={() => {}}>
+        <DialogContent showCloseButton={false}>
+          <DialogTitle tabIndex={-1} {...{ [INITIAL_FOCUS]: '' }}>
+            Pine Ridge Club
+          </DialogTitle>
+          <Button>Print</Button>
+        </DialogContent>
+      </Dialog>,
+    );
+    expect(document.activeElement).toBe(screen.getByRole('heading', { name: 'Pine Ridge Club' }));
   });
 });

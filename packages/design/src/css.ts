@@ -101,6 +101,7 @@ export function mapChromeVariables(): Record<string, string> {
     '--map-chrome-legend-strip': px(legend.strip),
     '--map-chrome-legend-line': px(legend.line),
     '--map-chrome-legend-dismiss': px(legend.dismiss),
+    '--map-chrome-legend-head-pad': px(legend.head.pad),
     // Above the footer line: its clearance and its height, then the gap.
     '--map-chrome-legend-bottom': px(footer.clearance + footer.height + legend.gap),
     '--map-chrome-fade': `${autoHide.fadeMs}ms`,
