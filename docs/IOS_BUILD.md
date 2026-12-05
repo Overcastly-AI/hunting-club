@@ -63,6 +63,46 @@ New builds show up there automatically.
 
 Then pair the radio from the app: it asks for Bluetooth and location the first time.
 
+## Crash reports (Sentry)
+
+The app sends crash reports to Sentry (`app/src/crash/`). Without the settings below it builds
+and runs exactly as before, with crash reporting off; the on-phone error log (Settings → About →
+Error log, shared by the tester) works either way. One-time setup:
+
+1. **Sentry org and project.** Sign up at sentry.io (the free Developer plan is enough),
+   create an organization, then a project with the **React Native** platform. Note the
+   organization and project slugs.
+2. **DSN.** Project → Settings → Client Keys (DSN): copy the DSN. It is not a secret (it ships
+   inside the app) but keep it out of the repo.
+3. **Auth token** (source maps and debug symbols, so crashes show file and line). Settings →
+   Developer Settings → Organization Tokens → create one (scopes `project:releases` and
+   `org:read` are what the upload needs). Shown once.
+4. **EAS environment variables** (expo.dev → the project → Environment variables, environment
+   **production**, which the `testflight` and `production` profiles build with):
+   - `EXPO_PUBLIC_SENTRY_DSN` = the DSN, visibility **Sensitive** (it is compiled into the app).
+   - `SENTRY_AUTH_TOKEN` = the token, visibility **Secret**.
+   - `SENTRY_ORG` and `SENTRY_PROJECT` = the slugs, visibility **Plain text**.
+
+   Or from `app/`: `eas env:create --environment production --name SENTRY_AUTH_TOKEN --value … --visibility secret`
+   (and the same for the others). Builds without `SENTRY_AUTH_TOKEN` skip the upload instead of
+   failing (`sentryPlugin` in `app/app.config.ts`).
+5. **GitHub.** Nothing to add: the *Build iOS for TestFlight* workflow builds on EAS, which reads
+   the variables above. (Only a `--local` build on a runner would need them as GitHub secrets.)
+6. **Server-side privacy settings** (Project → Settings → Security & Privacy), to back up the
+   app's own scrubbing (`app/src/crash/scrub.ts`), which cannot reach native crash events:
+   - **Data Scrubber** on, **Use Default Scrubbers** on.
+   - **Prevent Storing of IP Addresses** on.
+   - **Additional Sensitive Fields**: `psk`, `key`, `token`, `invite`, `join`, `qr`, `body`,
+     `text`, `lat`, `lon`, `latitude`, `longitude`.
+   - **Advanced Data Scrubbing**: a rule that masks the regex `-?\d{1,3}\.\d{4,}` (coordinates)
+     in `$string`.
+
+What is sent: the error, its stack and module, device model and OS, app version and build. Not
+sent: user ids, IP, device name, screenshots, view hierarchy, console or network breadcrumbs,
+performance traces, replays or session pings. Hunters can turn it off in Settings → About →
+Send crash reports. Free tier (Developer plan, verify current limits): one user, 5,000 errors a
+month, 30-day retention; past the quota new events are dropped, never billed.
+
 ## Android
 
 Unchanged: `eas build -p android --profile preview` builds an installable APK, after

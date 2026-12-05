@@ -2,12 +2,13 @@ import { LEGAL_DOCS, type LegalDocId } from '@huntclub/shared';
 import { router } from 'expo-router';
 import { ScrollText } from 'lucide-react-native';
 
+import { CrashRows } from '../crash/CrashRows';
 import { ListGroup, ListRow, ListRowIcon } from '../ui';
 import { legalRoute } from './routes';
 
 const DOCS = Object.keys(LEGAL_DOCS) as LegalDocId[];
 
-/** Settings → About: Privacy and Terms, readable offline. */
+/** Settings → About: Privacy and Terms, readable offline, then crash reports and the error log. */
 export function AboutSection() {
   return (
     <ListGroup title="About">
@@ -20,6 +21,7 @@ export function AboutSection() {
           onPress={() => router.push(legalRoute(id))}
         />
       ))}
+      <CrashRows />
     </ListGroup>
   );
 }
