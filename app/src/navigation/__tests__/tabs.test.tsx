@@ -1,17 +1,21 @@
-import { fireEvent, screen } from '@testing-library/react-native';
+import { act, fireEvent, screen } from '@testing-library/react-native';
 import { renderRouter } from 'expo-router/testing-library';
 import { Dimensions, StyleSheet, Text } from 'react-native';
 
 import { MOBILE_TAB_BAR_HEIGHT, uiThemes } from '@huntclub/design';
 import TabLayout from '../../app/(tabs)/_layout';
+import { chatStore } from '../../chat/chatStore';
+import { groupConversation } from '../../chat/model';
+import { unreadStore } from '../../chat/unread';
 import { sizes } from '../../theme';
 import { TAB_ICON_SIZE, TAB_INDICATOR, TAB_LABEL_BESIDE_GAP, tabBarHeight } from '../tabBarLayout';
-import { TABS } from '../tabs';
+import { TABS, tabAccessibilityLabel, unreadBadgeText } from '../tabs';
 
 // The tab layout's own data and radio layers are not what this test is about.
 jest.mock('../../onboarding/useOnboarded', () => ({ useOnboarded: () => true }));
 jest.mock('../../safety/SafetyLayer', () => ({ SafetyLayer: () => null }));
 jest.mock('../../chat/ChatConnector', () => ({ ChatConnector: () => null }));
+jest.mock('../../notifications/NoticeConnector', () => ({ NoticeConnector: () => null }));
 // Whether the window is short (a phone on its side); `isShortWindow` is tested in @huntclub/design.
 let mockShortWindow = false;
 jest.mock('../../map/useShortWindow', () => ({ useShortWindow: () => mockShortWindow }));
@@ -81,6 +85,37 @@ describe('bottom tab bar', () => {
     expect(StyleSheet.flatten(word!.props.style).marginStart).toBeUndefined();
   });
 
+  it('shows unread messages on the Chat tab in the unread red, and says how many', async () => {
+    await renderTabs();
+    for (const n of [1, 2]) {
+      await act(() =>
+        chatStore.add({
+          kind: 'text',
+          id: `text:8192:${n}`,
+          from: 0x2000,
+          messageId: n,
+          conversation: groupConversation('party'),
+          fromName: 'Dale',
+          mine: false,
+          text: 'Seeing deer',
+          at: n,
+        }),
+      );
+    }
+    const badge = await screen.findByText('2', { includeHiddenElements: true });
+    expect(StyleSheet.flatten(badge.props.style)).toEqual(
+      expect.objectContaining({
+        backgroundColor: UI.colors.alert,
+        color: UI.colors['alert-foreground'],
+      }),
+    );
+    expect(screen.getByLabelText('Chat, 2 unread')).toBeTruthy();
+
+    await act(() => unreadStore.view(groupConversation('party')));
+    expect(screen.queryByText('2', { includeHiddenElements: true })).toBeNull();
+    expect(screen.getByLabelText('Chat')).toBeTruthy();
+  });
+
   it('shows an icon above every word label, the selected one in --foreground with its mark', async () => {
     await renderTabs();
     for (const { name, title, accessibilityLabel } of TABS) {
@@ -111,5 +146,12 @@ describe('bottom tab bar', () => {
       expect(height).toBeGreaterThanOrEqual(sizes.minTapTarget);
       expect(height).toBeGreaterThan(TAB_ICON_SIZE);
     }
+  });
+
+  it('caps a badge at 99+ and speaks the count with the tab', () => {
+    expect(unreadBadgeText(3)).toBe('3');
+    expect(unreadBadgeText(140)).toBe('99+');
+    expect(tabAccessibilityLabel('Chat', 0)).toBe('Chat');
+    expect(tabAccessibilityLabel('Chat', 3)).toBe('Chat, 3 unread');
   });
 });

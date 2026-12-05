@@ -197,6 +197,17 @@ export class OverdueMonitor extends Emitter<OverdueEvents> {
   }
 
   /**
+   * The "Still out?" prompt our current deadline will raise, while that deadline is still ahead
+   * and no prompt is up; else null. A phone hands it to the system before the app is suspended,
+   * so the prompt still shows on a locked phone at the deadline.
+   */
+  get upcomingSelfPrompt(): SelfPromptEvent | null {
+    const due = this.selfDeadline;
+    if (this.prompt || due === undefined || due <= this.ctx.now()) return null;
+    return { overdueAt: due, alertAt: due + this.config.selfPromptMinutes * MINUTE_MS };
+  }
+
+  /**
    * The club admin changed the grace time: every deadline moves, checked again now. What was
    * raised, alerted or prompted stays (a prompt whose deadline moved is cleared as extended).
    */

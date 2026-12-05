@@ -6,7 +6,7 @@ import { CheckInRadioContext, useCheckInActions } from '../../checkin/CheckInRad
 import { SLIDE_TO_CHECK_OUT } from '../../checkin/CheckOutSheet';
 import { SendStatusText } from '../../checkin/SendStatusText';
 import { useSelfPrompt } from '../hooks';
-import { selfPromptText } from '../wording';
+import { STILL_OUT, selfPromptText } from '../wording';
 import { Button } from '../../ui';
 import { AlertScreen } from './AlertScreen';
 
@@ -20,7 +20,7 @@ export function StillOutPrompt() {
   return (
     <AlertScreen
       visible
-      title="Still out?"
+      title={STILL_OUT}
       detail={selfPromptText(prompt, checkInRadio.graceMinutes, checkInRadio.audience)}
     >
       <Button variant="default" label={`Extend ${minutes} min`} onPress={() => void extend()} />
