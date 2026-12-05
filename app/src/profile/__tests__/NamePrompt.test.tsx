@@ -11,6 +11,7 @@ import { migrations } from '../../db/migrations';
 import type { SqlDatabase } from '../../db/types';
 import { radioCopy } from '../../radio/copy';
 import { RadioStatus } from '../../radio/ui/RadioStatus';
+import { REMEMBERED_RADIO } from '../../test-utils/radioFixtures';
 import { answerPermissionAlerts } from '../../test-utils/alerts';
 import { CHECK_IN_HERE, checkInRadio } from '../../test-utils/checkInFixtures';
 import { placePhone } from '../../test-utils/fakeMapLibre';
@@ -30,7 +31,6 @@ jest.mock(
 );
 
 /** RADIO_A, whose owner is "Jake radio" / "JK". */
-const REMEMBERED = { peripheralId: 'AA:BB', name: 'Meshtastic 3c4d', pairedAt: 1 };
 
 beforeEach(() => {
   answerPermissionAlerts();
@@ -54,7 +54,7 @@ async function showCheckIn(db: SqlDatabase) {
         <CheckInTab />
       </CheckInRadioContext.Provider>
     </ProfileProvider>,
-    { remembered: REMEMBERED },
+    { remembered: REMEMBERED_RADIO },
   );
   // The radio is linked, so its owner name is known.
   expect(await screen.findByText(radioCopy.link.ready)).toBeTruthy();

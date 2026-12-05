@@ -14,6 +14,13 @@ export const FOUND_RADIO: FoundRadio = {
   rssi: -60,
 };
 
+/** A radio paired before: the app reconnects to it on launch. */
+export const REMEMBERED_RADIO: PairedRadio = {
+  peripheralId: 'AA:BB',
+  name: 'Meshtastic 3c4d',
+  pairedAt: 1,
+};
+
 /** In-memory paired-radio store; `value` is what SQLite would hold. */
 export function memoryStore(
   initial: PairedRadio | null = null,

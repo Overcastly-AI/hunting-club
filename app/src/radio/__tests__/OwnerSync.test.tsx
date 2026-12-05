@@ -2,14 +2,13 @@ import { FakeRadio } from '@huntclub/mesh/testing';
 import { screen, waitFor } from '@testing-library/react-native';
 
 import type { MyProfile } from '../../db/appState';
-import { RADIO_A } from '../../test-utils/radioFixtures';
+import { RADIO_A, REMEMBERED_RADIO } from '../../test-utils/radioFixtures';
 import { renderWithRadio } from '../../test-utils/renderWithRadio';
 import { radioCopy } from '../copy';
 import { OwnerSync, ownerToWrite } from '../OwnerSync';
 import type { RadioInfo } from '../RadioController';
 import { RadioStatus } from '../ui/RadioStatus';
 
-const REMEMBERED = { peripheralId: 'AA:BB', name: 'Meshtastic 3c4d', pairedAt: 1 };
 const JAKE: MyProfile = { displayName: 'Jake Smith', initials: 'JS' };
 const RADIO: RadioInfo = {
   nodeNum: 1,
@@ -44,7 +43,7 @@ describe('OwnerSync', () => {
         <RadioStatus />
         <OwnerSync profile={JAKE} />
       </>,
-      { radio, remembered: REMEMBERED },
+      { radio, remembered: REMEMBERED_RADIO },
     );
 
     expect(await screen.findByText(radioCopy.link.ready)).toBeTruthy();
@@ -63,7 +62,7 @@ describe('OwnerSync', () => {
         <RadioStatus />
         <OwnerSync profile={JAKE} />
       </>,
-      { radio, remembered: REMEMBERED },
+      { radio, remembered: REMEMBERED_RADIO },
     );
     expect(await screen.findByText(radioCopy.link.ready)).toBeTruthy();
     expect(setOwnerWrites(radio)).toEqual([]);

@@ -1,7 +1,7 @@
 import { router } from 'expo-router';
 import { useSQLiteContext } from 'expo-sqlite';
 
-import { JOIN_ROUTE } from '../club/routes';
+import { openJoinClub } from '../club/openJoinClub';
 import { markOnboarded } from '../db/appState';
 import { useMapPacks } from '../map/useMapPacks';
 import { OnboardingScreen } from '../onboarding/OnboardingScreen';
@@ -21,7 +21,7 @@ export default function OnboardingRoute() {
       onProfile={save}
       onDownloadMap={downloadMap}
       // Club sign-in and join, then back here to carry on.
-      onClubCode={(link) => router.push({ pathname: JOIN_ROUTE, params: { link } })}
+      onClubCode={openJoinClub}
       onFinish={() => {
         void markOnboarded(db, Date.now()).then(() => router.replace('/'));
       }}
