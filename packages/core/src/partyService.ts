@@ -60,6 +60,10 @@ export class PartyError extends Error {
 export interface PartyMemberView extends PartyMember {
   /** Long name from the radio's node info, when known. */
   name?: string;
+  /** DeviceMetrics.battery_level its radio last sent; read it with mesh's describeBattery. */
+  batteryLevel?: number;
+  /** When that reading arrived (phone clock, ms). */
+  batteryAt?: number;
 }
 
 export interface PartyView {
@@ -346,8 +350,15 @@ export class PartyService extends Emitter<PartyServiceEvents> {
   private view(p: StoredParty): PartyView {
     const size = this.sizeOf(p);
     const named = (m: PartyMember): PartyMemberView => {
-      const name = this.ctx.client.nodes.get(m.node)?.user?.longName;
-      return name ? { ...m, name } : { ...m };
+      const node = this.ctx.client.nodes.get(m.node);
+      const name = node?.user?.longName;
+      const batteryLevel = node?.deviceMetrics?.batteryLevel;
+      return {
+        ...m,
+        ...(name ? { name } : {}),
+        ...(batteryLevel !== undefined ? { batteryLevel } : {}),
+        ...(node?.deviceMetricsAt !== undefined ? { batteryAt: node.deviceMetricsAt } : {}),
+      };
     };
     return {
       id: p.id,
