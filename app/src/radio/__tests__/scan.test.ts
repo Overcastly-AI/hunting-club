@@ -36,6 +36,19 @@ describe('scanForRadios', () => {
     expect(fakeBle.discover.size).toBe(0);
   });
 
+  it('stops a running scan once, and never one that has already ended', async () => {
+    const stop = await scanForRadios({ onFound: () => undefined, onDone: () => undefined });
+    stop();
+    stop();
+    expect(fakeBle.calls.filter((call) => call === 'stopScan')).toHaveLength(1);
+
+    fakeBle.calls = [];
+    const ended = await scanForRadios({ onFound: () => undefined, onDone: () => undefined });
+    fakeBle.stopScanEvent.emit({}); // the scan's own timeout
+    ended();
+    expect(fakeBle.calls).not.toContain('stopScan');
+  });
+
   it('falls back to the peripheral name', () => {
     expect(toFoundRadio({ id: 'C', rssi: -70, name: 'Heltec', advertising: {} }).name).toBe(
       'Heltec',

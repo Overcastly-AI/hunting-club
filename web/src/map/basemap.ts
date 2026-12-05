@@ -20,8 +20,8 @@ import {
 import {
   baseOf,
   basemapBySource,
+  CLUB_MAP_LAYER_CHOICES,
   DEFAULT_BASEMAP_LAYER,
-  DEFAULT_LAYER_CHOICES,
   mapPackPath,
   parseLayerChoices,
   rangeTileCount,
@@ -54,21 +54,22 @@ export const LAYERS_STORAGE_KEY = 'hcm-layers';
 export const LEGACY_BASEMAP_KEY = 'hcm-basemap';
 
 /**
- * The layer choices this browser made last, else the defaults (also when storage is blocked).
+ * The layer choices this browser made last, else the club map's defaults (CLUB_MAP_LAYER_CHOICES:
+ * Hybrid, so towns, roads and county lines show to find the land by; also when storage is blocked).
  * A browser with only the old `hcm-basemap` keeps that basemap: it moves into `hcm-layers`.
  */
 export function storedLayerChoices(): LayerChoices {
   try {
     const stored = localStorage.getItem(LAYERS_STORAGE_KEY);
-    if (stored !== null) return parseLayerChoices(JSON.parse(stored));
+    if (stored !== null) return parseLayerChoices(JSON.parse(stored), CLUB_MAP_LAYER_CHOICES);
     const legacy = localStorage.getItem(LEGACY_BASEMAP_KEY);
-    if (legacy === null) return DEFAULT_LAYER_CHOICES;
-    const choices = parseLayerChoices({ basemap: legacy });
+    if (legacy === null) return CLUB_MAP_LAYER_CHOICES;
+    const choices = parseLayerChoices({ basemap: legacy }, CLUB_MAP_LAYER_CHOICES);
     storeLayerChoices(choices);
     localStorage.removeItem(LEGACY_BASEMAP_KEY);
     return choices;
   } catch {
-    return DEFAULT_LAYER_CHOICES;
+    return CLUB_MAP_LAYER_CHOICES;
   }
 }
 

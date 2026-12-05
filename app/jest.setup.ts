@@ -17,3 +17,11 @@ jest.mock('expo-crypto', () => ({
   ...jest.requireActual('expo-crypto'),
   randomUUID: () => jest.requireActual<typeof import('node:crypto')>('node:crypto').randomUUID(),
 }));
+
+// Sentry's native SDK is not in Jest; crash reporting is off there anyway (no DSN).
+jest.mock(
+  '@sentry/react-native',
+  () =>
+    jest.requireActual<typeof import('./src/test-utils/fakeSentry')>('./src/test-utils/fakeSentry')
+      .fakeSentryModule,
+);

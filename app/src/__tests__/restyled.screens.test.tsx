@@ -169,8 +169,7 @@ const layersProps = (): ComponentProps<typeof LayersSheet> => ({
   onFitProperty: jest.fn(),
   packs: [pack('a', 'complete'), pack('b', 'downloading'), pack('c', 'failed')],
   progress: { b: 40 },
-  onDownload: jest.fn(),
-  onDelete: jest.fn(),
+  saving: { onDownload: jest.fn(), onDelete: jest.fn() },
   onClose: jest.fn(),
 });
 

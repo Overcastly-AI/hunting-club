@@ -84,16 +84,10 @@ import { useNow } from '../hooks/useNow';
 import { useReduceMotion } from '../hooks/useReduceMotion';
 import { useMapData, type MapDataSource } from './dataSource';
 import { clubPackFor, PROPERTY_FIT_PAD, propertyBounds } from './clubGround';
-import {
-  CENTER_ON_ME_ZOOM,
-  boundsAround,
-  cameraViewOf,
-  distanceMeters,
-  formatDistance,
-  type CameraView,
-} from './geo';
+import { boundsAround, cameraViewOf, distanceMeters, formatDistance, type CameraView } from './geo';
 import { describeMeshStatus } from './meshStatus';
 import type { Bounds } from './tiles';
+import { flyToPosition, initialViewOf, moveCameraTo } from './resetCamera';
 import { useLayerChoices } from './useLayerChoices';
 import { placeOf } from './place';
 import { mapLabels } from './mapLabels';
@@ -375,12 +369,7 @@ export function MapScreen({
     [view.center.lon, view.center.lat],
   );
   const flyToYou = useCallback(
-    (position: { lat: number; lon: number }) =>
-      cameraRef.current?.flyTo({
-        center: [position.lon, position.lat],
-        zoom: CENTER_ON_ME_ZOOM,
-        ...MAP_RESET_CAMERA,
-      }),
+    (position: { lat: number; lon: number }) => flyToPosition(cameraRef.current, position),
     [],
   );
   // Reset the map (Find me grown into the one way back): north up and flat, on you if the phone
@@ -388,17 +377,9 @@ export function MapScreen({
   // once and offline. With no fix yet it still looks for you, as Find me did, and moves to you
   // when one comes in (asking for location the first time).
   const moveTo = useCallback(
-    (target: MapResetTarget, at?: { duration: number }) => {
-      if (target.kind === 'you') flyToYou(target.center);
-      else if (target.kind === 'none') northUp();
-      else
-        cameraRef.current?.fitBounds(target.bounds, {
-          padding: fitPadding(),
-          ...MAP_RESET_CAMERA,
-          ...at,
-        });
-    },
-    [flyToYou, northUp, fitPadding],
+    (target: MapResetTarget, at?: { duration: number }) =>
+      moveCameraTo(cameraRef.current, target, fitPadding(), northUp, at),
+    [northUp, fitPadding],
   );
   const resetTarget = mapResetTarget({ you, ground: property, savedMaps: packs });
   const resetMap = useCallback(async () => {
@@ -555,16 +536,7 @@ export function MapScreen({
       >
         <Camera
           ref={cameraRef}
-          initialViewState={
-            opening?.kind === 'ground' || opening?.kind === 'savedMap'
-              ? { bounds: opening.bounds, padding: fitPadding() }
-              : opening?.kind === 'you'
-                ? {
-                    center: [opening.center.lon, opening.center.lat],
-                    zoom: CENTER_ON_ME_ZOOM,
-                  }
-                : initialView
-          }
+          initialViewState={initialViewOf(opening, fitPadding(), initialView)}
         />
         {layers.areas && groundAreas ? (
           <AreasLayer
@@ -762,8 +734,10 @@ export function MapScreen({
         packs={packs}
         clubPack={clubPack}
         progress={progress}
-        onDownload={() => void openDownload('layers')}
-        onDelete={(id) => void remove(id)}
+        saving={{
+          onDownload: () => void openDownload('layers'),
+          onDelete: (id) => void remove(id),
+        }}
         onClose={() => setPanel(null)}
       />
       <CheckOutSheet radio={radio} visible={panel === 'checkOut'} onClose={() => setPanel(null)} />

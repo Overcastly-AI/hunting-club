@@ -676,6 +676,7 @@ function ClubView(props: { api: ClubApi; club: Club; created: boolean }) {
           fit={fit}
           focus={focusAt && focusKey ? { key: focusKey, at: focusAt, top: pillBottom } : null}
           empty={details.status === 'ready' && !canDraw ? MAP_EMPTY : null}
+          findLand={details.status === 'ready' && canDraw}
           {...(edit
             ? {
                 onMapClick: (at: [number, number]) =>
