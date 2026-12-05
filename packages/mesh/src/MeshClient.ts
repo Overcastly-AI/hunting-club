@@ -14,7 +14,7 @@
  * ids, port numbers, sizes and states.
  */
 import { create, fromBinary, toBinary, type MessageInitShape } from '@bufbuild/protobuf';
-import { Admin, Channel, Config, Mesh, ModuleConfig, Portnums, Telemetry } from './protobufs';
+import { Admin, Channel, Config, Mesh, ModuleConfig, Portnums } from './protobufs';
 import {
   BROADCAST_ADDR,
   RADIO_TX_QUEUE_SIZE,
@@ -35,6 +35,7 @@ import {
   tryDecodeAppMessage,
   type AppMessage,
 } from './codec/appPort';
+import { decodeDeviceMetrics, type DeviceMetrics } from './codec/telemetry';
 import { DedupCache, packetKey } from './dedup';
 import { Emitter } from './emitter';
 import { defaultRandom, randomUint32, type RandomSource } from './random';
@@ -53,7 +54,14 @@ export interface NodeRecord {
   num: number;
   user?: Mesh.User;
   position?: Mesh.Position;
-  deviceMetrics?: Telemetry.DeviceMetrics;
+  /** Latest battery, voltage and airtime: from the config dump, then each TELEMETRY_APP packet. */
+  deviceMetrics?: DeviceMetrics;
+  /**
+   * When `deviceMetrics` was last refreshed, phone clock in ms. Our own
+   * node's metrics in the config dump count as current; another node's are
+   * dated by its last-heard time.
+   */
+  deviceMetricsAt?: number;
   /** Unix seconds, from the radio or the last packet heard. */
   lastHeard?: number;
   snr?: number;
@@ -543,7 +551,15 @@ export class MeshClient extends Emitter<MeshClientEvents> {
         this.updateNode(v.value.num, (n) => {
           if (v.value.user) n.user = v.value.user;
           if (v.value.position) n.position = v.value.position;
-          if (v.value.deviceMetrics) n.deviceMetrics = v.value.deviceMetrics;
+          if (v.value.deviceMetrics) {
+            n.deviceMetrics = v.value.deviceMetrics;
+            n.deviceMetricsAt =
+              v.value.num === this._myNodeNum
+                ? this.now()
+                : v.value.lastHeard
+                  ? v.value.lastHeard * 1000
+                  : undefined;
+          }
           if (v.value.lastHeard) n.lastHeard = v.value.lastHeard;
           if (v.value.snr) n.snr = v.value.snr;
           if (v.value.hopsAway !== undefined) n.hopsAway = v.value.hopsAway;
@@ -659,6 +675,18 @@ export class MeshClient extends Emitter<MeshClientEvents> {
           ev.lon = position.longitudeI / 1e7;
         }
         this.emit('position', ev);
+        break;
+      }
+      case Portnums.PortNum.TELEMETRY_APP: {
+        const metrics = decodeDeviceMetrics(data.payload);
+        if (!metrics) return;
+        // Our radio's own telemetry for the phone may come with from = 0.
+        const num = p.from === 0 ? this._myNodeNum : p.from;
+        if (!num) return;
+        this.updateNode(num, (n) => {
+          n.deviceMetrics = metrics;
+          n.deviceMetricsAt = this.now();
+        });
         break;
       }
       case Portnums.PortNum.NODEINFO_APP: {

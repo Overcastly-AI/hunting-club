@@ -1,10 +1,10 @@
-import { ChannelUrlError, decodeJoinUrl } from '@huntclub/mesh';
 import type { MemberJoin } from '@huntclub/shared';
 import { router } from 'expo-router';
 import { LogIn, UserPlus } from 'lucide-react-native';
 import { useState } from 'react';
 
 import { Screen } from '../components/Screen';
+import { joinCodeKind } from '../party/codeKind';
 import { ProfileFields, useProfileDraft } from '../profile/ProfileFields';
 import { useClub } from './ClubProvider';
 import { clubCopy } from './copy';
@@ -13,22 +13,11 @@ import { Alert, Button } from '../ui';
 
 const copy = clubCopy.join;
 
-/** What a scanned link is, checked with the mesh package's one join-link parser. */
-function linkKind(url: string | null): 'club' | 'party' | 'bad' {
-  if (!url) return 'bad';
-  try {
-    return decodeJoinUrl(url).target.kind;
-  } catch (error) {
-    if (error instanceof ChannelUrlError) return 'bad';
-    throw error;
-  }
-}
-
 /** Opened by a Club QR code (huntclub://join?…&club=…&invite=…). Works offline. */
 export function JoinClubScreen({ url, onDone }: { url: string | null; onDone: () => void }) {
   const { join, signedIn, cloudAvailable, myProfile } = useClub();
   const [joined, setJoined] = useState(false);
-  const kind = linkKind(url);
+  const kind = joinCodeKind(url);
 
   if (kind !== 'club' || !url) {
     return (

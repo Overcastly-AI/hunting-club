@@ -8,6 +8,7 @@ import {
   OVERLAY_TILES,
   PROPERTY_LINE_PROBLEMS,
   propertyLineProblem,
+  shapeAcres,
   rasterDraws,
   TILE_FETCH_POLICY,
   tileBounds,
@@ -28,12 +29,15 @@ import { renderSignedIn } from '../testing/app';
 import { sampleData } from '../testing/fakeClubApi';
 import {
   ADD_MENU,
+  crossAt,
+  drag,
   openAddMenu,
   ground,
   MAP_H,
   MAP_W,
   openLineEditor,
   tap,
+  touchTap,
   translateOf,
   usePointerEvents,
 } from '../testing/mapPointer';
@@ -365,6 +369,84 @@ describe('drawing the property line on My club', () => {
     );
     // Still drawing: nothing is lost.
     expect(corners().getAllByRole('button')).toHaveLength(3);
+  });
+});
+
+/** My club with the sample property, its line open in the editor and the club API watched. */
+async function editLine() {
+  const view = await renderSignedIn();
+  await screen.findByRole('button', { name: ADD_MENU });
+  const save = vi.spyOn(view.client, 'updateClub');
+  await openLineEditor('Edit property line');
+  return { ...view, save };
+}
+
+const points = () =>
+  corners()
+    .getAllByRole('button')
+    .map((c) => cornerAt(c));
+const handle = () => screen.getByRole('button', { name: /^Move the whole property line/ });
+const tool = (name: string) => screen.getByRole('button', { name }) as HTMLButtonElement;
+
+describe('moving and redrawing the property line by touch (UAT 2026-12-05, iPhone)', () => {
+  it('drags the whole line by its middle handle with a finger, and one Undo puts it back', async () => {
+    await editLine();
+    const before = points();
+    drag(handle(), 120, 60, 'touch');
+    const after = points();
+    after.forEach(([x, y], i) => {
+      expect(x).toBeCloseTo(before[i]![0] + 120, 0);
+      expect(y).toBeCloseTo(before[i]![1] + 60, 0);
+    });
+    fireEvent.click(tool('Undo'));
+    points().forEach(([x, y], i) => {
+      expect(x).toBeCloseTo(before[i]![0], 0);
+      expect(y).toBeCloseTo(before[i]![1], 0);
+    });
+    // The arrow keys move it too, from the handle.
+    fireEvent.keyDown(handle(), { key: 'ArrowDown', shiftKey: true });
+    expect(points()[0]![1]).toBeCloseTo(before[0]![1] + 40, 0);
+  });
+
+  it('moves the whole line far away with Move shape to the cross, keeping its acres, and saves it there', async () => {
+    const { save } = await editLine();
+    // Pan a long way (the hunter's own place): the map moves, the line stays where it is.
+    for (let i = 0; i < 6; i++) fireEvent.keyDown(ground(), { key: 'ArrowRight', shiftKey: true });
+    fireEvent.click(tool('Move shape to the cross'));
+    const [hx, hy] = translateOf(handle());
+    // Its middle is on the cross (drawn once the shape is open: Start over shows it, Undo is back).
+    fireEvent.click(tool('Start over'));
+    const [cx, cy] = crossAt();
+    expect(hx).toBeCloseTo(cx, 0);
+    expect(hy).toBeCloseTo(cy, 0);
+    fireEvent.click(tool('Undo'));
+    expect(translateOf(handle())[0]).toBeCloseTo(hx, 0);
+    fireEvent.click(tool('Done'));
+    await waitFor(() => expect(save).toHaveBeenCalledTimes(1));
+    const moved = save.mock.calls[0]![1].boundary as Polygon;
+    expect(propertyLineProblem(moved)).toBeNull();
+    expect(moved).not.toEqual(SAMPLE_PROPERTY.boundary);
+    expect(shapeAcres(moved)).toBeCloseTo(shapeAcres(SAMPLE_PROPERTY.boundary), 0);
+  });
+
+  it('removes a corner with a finger tap and Remove corner, and starts over to draw a new line', async () => {
+    const { save } = await editLine();
+    const n = points().length;
+    expect(tool('Remove corner').disabled).toBe(true);
+    touchTap(corners().getByRole('button', { name: new RegExp(`^Corner 2 of ${n}`) }));
+    expect(tool('Remove corner').disabled).toBe(false);
+    fireEvent.click(tool('Remove corner'));
+    expect(points()).toHaveLength(n - 1);
+    // Start over: every corner goes, and taps draw the new line.
+    fireEvent.click(tool('Start over'));
+    expect(screen.queryAllByRole('button', { name: /^Corner / })).toHaveLength(0);
+    tap(330, 170);
+    tap(630, 170);
+    tap(630, 470);
+    fireEvent.click(tool('Close shape'));
+    fireEvent.click(tool('Done'));
+    await waitFor(() => expect(save).toHaveBeenCalledTimes(1));
+    expect((save.mock.calls[0]![1].boundary as Polygon).coordinates[0]).toHaveLength(4);
   });
 });
 

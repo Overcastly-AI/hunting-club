@@ -48,7 +48,7 @@ export default function RootLayout() {
 }
 
 /** Every screen, on the current theme's background, with status bar text that reads on it. */
-function AppStack() {
+export function AppStack() {
   const ui = useUiTheme();
   return (
     <>
@@ -63,6 +63,11 @@ function AppStack() {
         }}
       >
         <Stack.Screen name="board" options={{ orientation: 'landscape' }} />
+        {/* No swipe-back on Check In: its main action is a sideways slide, and iOS (from 26 a
+            swipe anywhere on the screen, before that one from the left edge, where the thumb
+            rests) would take that drag and go back to the map. Back is the screen's close
+            button (and Android's back). */}
+        <Stack.Screen name="check-in" options={{ gestureEnabled: false }} />
       </Stack>
     </>
   );

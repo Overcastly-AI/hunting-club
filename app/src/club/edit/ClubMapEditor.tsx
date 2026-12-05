@@ -92,7 +92,7 @@ import { RefusedEdits } from '../RefusedEdits';
 import type { ClubPlan, PlanArea, PlanStand } from '../store';
 import { editCopy } from './copy';
 import { Cross } from './Cross';
-import { CornerHandles, DrawnShape, StandHandle, StandMarker } from './EditLayers';
+import { CornerHandles, DrawnShape, ShapeHandle, StandHandle, StandMarker } from './EditLayers';
 import {
   EditPill,
   ErrorText,
@@ -474,6 +474,7 @@ export function ClubMapEditor({
                 dispatch={dispatch}
                 label={subject!.corners}
               />
+              <ShapeHandle state={edit.draw} frame={frame} dispatch={dispatch} subject={subject!} />
             </>
           ) : null}
           {plan.stands

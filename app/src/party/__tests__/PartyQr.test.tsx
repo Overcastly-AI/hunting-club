@@ -1,12 +1,12 @@
 import { MemoryPartyStore, FREE_PARTY_MAX_MEMBERS, type StoredParty } from '@huntclub/core';
 import { fireEvent, screen, waitFor } from '@testing-library/react-native';
 
+import { REMEMBERED_RADIO } from '../../test-utils/radioFixtures';
 import { renderWithRadio } from '../../test-utils/renderWithRadio';
 import { partyCopy } from '../copy';
 import { PartyQr } from '../PartyQr';
 import { PartyStep } from '../PartyStep';
 
-const REMEMBERED = { peripheralId: 'AA:BB', name: 'Meshtastic 3c4d', pairedAt: 1 };
 const copy = partyCopy.qr;
 
 describe('PartyQr', () => {
@@ -16,7 +16,7 @@ describe('PartyQr', () => {
         <PartyStep onNext={jest.fn()} onClubCode={jest.fn()} />
         <PartyQr />
       </>,
-      { remembered: REMEMBERED },
+      { remembered: REMEMBERED_RADIO },
     );
     expect(screen.queryByText(copy.title)).toBeNull();
 
@@ -42,7 +42,7 @@ describe('PartyQr', () => {
       })),
     };
     await renderWithRadio(<PartyQr />, {
-      remembered: REMEMBERED,
+      remembered: REMEMBERED_RADIO,
       services: { partyStore: new MemoryPartyStore(full) },
     });
 

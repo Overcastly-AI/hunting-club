@@ -15,7 +15,7 @@ export interface ShellClub {
 
 /** Loads the club and its subscription for the shell (null club: none yet). */
 export function useShellClub(api: ClubApi): AsyncResult<ShellClub> {
-  return useAsync(
+  return useAsync<ShellClub>(
     async () => {
       const club = await api.getClub();
       if (!club) return { club: null, subscription: null, me: null };
