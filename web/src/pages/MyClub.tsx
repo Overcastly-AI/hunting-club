@@ -32,7 +32,9 @@ import {
   polygonBounds,
   saveError,
   standDraft,
+  standsShown,
   startDrawing,
+  liftStand,
   SUBSCRIPTION_STATUS_LABELS,
   SUN,
   sunReadout,
@@ -49,6 +51,7 @@ import {
   type NeedsYouKind,
   type Stand,
   type StandDraft,
+  type StandLift,
   type Subscription,
 } from '@huntclub/shared';
 import { DOWNLOAD_PATH } from '@huntclub/shared/app';
@@ -126,6 +129,7 @@ import { DrawControls, DrawLayer } from '../map/PropertyLineEditor';
 import { StandFields, StandMarkerLayer } from '../map/StandEditor';
 import { MAP_SLOTS } from '../map/slots';
 import { StandDrawer } from '../map/StandDrawer';
+import { standMenu, StandMover, useStandMoves } from '../map/StandMove';
 import { listRow } from '../shell/listRow';
 import { pageHref, PAGES, type PagePath } from '../shell/routes';
 import { useReloadShell } from '../shell/shellClub';
@@ -288,11 +292,15 @@ const needsYouChip = (n: number) => `${n} ${n === 1 ? 'needs' : 'need'} you`;
 
 const lonLatOf = (p: { lon: number; lat: number }): [number, number] => [p.lon, p.lat];
 
-/** What an admin is changing on the map: the property line, an area (new or saved) or a stand. */
+/**
+ * What an admin is changing on the map: the property line, an area (new or saved), a stand, or
+ * a stand picked up with its menu's Move.
+ */
 type Edit =
   | { kind: 'line'; draw: DrawState }
   | { kind: 'area'; area: Area | null; name: string; draw: DrawState; error: string | null }
-  | { kind: 'stand'; stand: Stand | null; draft: StandDraft };
+  | { kind: 'stand'; stand: Stand | null; draft: StandDraft }
+  | { kind: 'move'; stand: Stand; lift: StandLift };
 
 /** Needs you with nothing in it. */
 export const NEEDS_YOU_EMPTY = {
@@ -340,6 +348,12 @@ function ClubView(props: { api: ClubApi; club: Club; created: boolean }) {
   // Only club admins change the property line, areas and stands (the club API refuses anyone else too).
   const canDraw = me?.role === 'admin';
   const [edit, setEdit] = useState<Edit | null>(null);
+  // A hold on a stand picks it up to move it, or opens its menu (map/StandMove.tsx).
+  const moves = useStandMoves({
+    api: props.api,
+    stands,
+    onSaved: (saved) => details.change(savedPlace('stands', saved)),
+  });
   const todo = details.status === 'ready' ? needsYou({ club, ...details.value, now }) : null;
   const needsHeading = useRef<HTMLHeadingElement>(null);
   // Where the sheet's body scrolls to when it rises (MapSheet): Needs you, or an editor's top.
@@ -373,6 +387,7 @@ function ClubView(props: { api: ClubApi; club: Club; created: boolean }) {
   const covered = sheet?.covers ?? false;
   const begin = (next: Edit) => {
     setStandId(null);
+    moves.closeMenu();
     setEdit(next);
     // Every editor opens with the sheet down, so the cross keeps the map (docs/DESIGN.md "Map
     // chrome" 7): placing comes first, with what to do and Put at the cross in the peek; a
@@ -391,7 +406,11 @@ function ClubView(props: { api: ClubApi; club: Club; created: boolean }) {
   const startStand = (s: Stand | null) =>
     begin({ kind: 'stand', stand: s, draft: s ? standDraft(s) : newStand() });
   const dispatch = (action: DrawAction) =>
-    setEdit((e) => (e && e.kind !== 'stand' ? { ...e, draw: drawReducer(e.draw, action) } : e));
+    setEdit((e) =>
+      e && (e.kind === 'line' || e.kind === 'area')
+        ? { ...e, draw: drawReducer(e.draw, action) }
+        : e,
+    );
   /** Saved, deleted or cancelled: the editor closes (and after a change, the places load again). */
   const close = () => {
     setEdit(null);
@@ -414,6 +433,10 @@ function ClubView(props: { api: ClubApi; club: Club; created: boolean }) {
     if (intent.kind === 'stand') startStand(stands.find((s) => s.id === intent.id) ?? null);
     else startArea(areas.find((a) => a.id === intent.id) ?? null);
   }, [details.status, me]);
+  /** Move: the stand in hand, put down by a drag, a click, Enter, Done or Put at the cross. */
+  const putDown = (move: Extract<Edit, { kind: 'move' }>, to: [number, number] | null) => {
+    if (moves.putDown(move.lift, to).kind === 'move') close();
+  };
   // What is being edited is drawn by its editor, not as part of the plan.
   const shownAreas = edit?.kind === 'area' ? areas.filter((a) => a.id !== edit.area?.id) : areas;
   // A saved stand or area is brought into the open map when its editor opens.
@@ -435,12 +458,33 @@ function ClubView(props: { api: ClubApi; club: Club; created: boolean }) {
         ? polygonBounds(club.boundary)
         : bounds;
   const fit =
-    edit && fitBounds ? { key: `${edit.kind}:${focusKey ?? 'new'}`, bounds: fitBounds } : null;
-  const shownStands =
-    edit?.kind === 'stand' ? stands.filter((s) => s.id !== edit.stand?.id) : stands;
+    // Move keeps the map where the admin picked the stand up.
+    edit && edit.kind !== 'move' && fitBounds
+      ? { key: `${edit.kind}:${focusKey ?? 'new'}`, bounds: fitBounds }
+      : null;
+  const shownStands = standsShown(
+    edit?.kind === 'stand' || edit?.kind === 'move'
+      ? stands.filter((s) => s.id !== edit.stand?.id)
+      : stands,
+    moves.shown,
+  );
 
   const editor = (frame: MapFrame): ReactNode => {
     if (!edit) return null;
+    if (edit.kind === 'move') {
+      return (
+        <StandMover
+          frame={frame}
+          lift={edit.lift}
+          type={edit.stand.type}
+          onCarry={(to) =>
+            setEdit({ ...edit, lift: { ...edit.lift, at: { lon: to[0], lat: to[1] } } })
+          }
+          onPutDown={(to) => putDown(edit, to)}
+          onCancel={close}
+        />
+      );
+    }
     if (edit.kind === 'stand') {
       const move = (to: [number, number]) =>
         setEdit({ ...edit, draft: { ...edit.draft, lon: to[0], lat: to[1] } });
@@ -680,9 +724,11 @@ function ClubView(props: { api: ClubApi; club: Club; created: boolean }) {
           {...(edit
             ? {
                 onMapClick: (at: [number, number]) =>
-                  edit.kind === 'stand'
-                    ? setEdit({ ...edit, draft: { ...edit.draft, lon: at[0], lat: at[1] } })
-                    : dispatch({ type: 'add', at }),
+                  edit.kind === 'move'
+                    ? putDown(edit, at)
+                    : edit.kind === 'stand'
+                      ? setEdit({ ...edit, draft: { ...edit.draft, lon: at[0], lat: at[1] } })
+                      : dispatch({ type: 'add', at }),
                 overlay: editor,
               }
             : {
@@ -692,6 +738,29 @@ function ClubView(props: { api: ClubApi; club: Club; created: boolean }) {
                   ? {
                       onAreaSelect: (a: { id: string }) =>
                         startArea(areas.find((x) => x.id === a.id) ?? null),
+                      // Only admins pick stands up (the club API refuses anyone else too).
+                      standHold: moves.hold,
+                      standMenu: moves.menuStand
+                        ? standMenu({
+                            stand: moves.menuStand,
+                            onClose: moves.closeMenu,
+                            onAction: (action) => {
+                              const picked = moves.menuStand!;
+                              if (action === 'edit') return startStand(picked);
+                              begin({
+                                kind: 'move',
+                                stand: picked,
+                                lift: liftStand(picked, 'move'),
+                              });
+                            },
+                            onDelete: async () => {
+                              const { id } = moves.menuStand!;
+                              await props.api.deleteStand(id);
+                              moves.closeMenu();
+                              details.change(deletedPlace('stands', id));
+                            },
+                          })
+                        : null,
                     }
                   : {}),
               })}

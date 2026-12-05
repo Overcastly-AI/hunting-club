@@ -21,6 +21,13 @@ export const VIEWPORT_META = 'width=device-width, initial-scale=1, viewport-fit=
 /** iOS bundle identifier and Android package name. */
 export const APP_ID = 'com.overcastly.huntclub';
 
+/**
+ * Apple developer Team ID (public, not a secret): the AASA file infra publishes names the app as
+ * `<team>.<APP_ID>`, so a join link opens the app on iPhone. app/eas.json's submit profile
+ * carries it too (JSON cannot import it; an app test keeps the two equal).
+ */
+export const APPLE_TEAM_ID = 'VTSPGBF47F';
+
 /** Custom URL scheme (`huntclub://…`), used by the in-app scanner and as a fallback. */
 export const URL_SCHEME = 'huntclub';
 

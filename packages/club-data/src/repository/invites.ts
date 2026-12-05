@@ -6,7 +6,9 @@ import {
   type Member,
   MemberJoinSchema,
   type MemberJoin,
+  type Plan,
   PlanSchema,
+  type Subscription,
   SubscriptionSchema,
   isEntitledStatus,
 } from '@huntclub/shared';
@@ -48,6 +50,10 @@ export async function createInvite(
 ): Promise<Invite> {
   await authorizeClub(ctx, actor, clubId, 'manageInvites');
   const fields = validate(InviteCreateSchema, input);
+  // An invite nobody could redeem is refused up front, so the admin learns why (club_inactive)
+  // instead of a member's phone (SPEC: no new invites while club features are frozen). The
+  // service (provisioning, seeds) passes, as it passes every rule.
+  if (actor.kind !== 'service') await openPlan(ctx, clubId);
   const now = ctx.nowIso();
   const invite: Invite = {
     id: ctx.newId(),
@@ -70,6 +76,23 @@ export async function createInvite(
     throw e;
   }
   return invite;
+}
+
+/**
+ * The club's subscription and plan while members can join (an entitled status on a known plan),
+ * else club_inactive. The one check for making and redeeming invites.
+ */
+async function openPlan(
+  ctx: Ctx,
+  clubId: string,
+): Promise<{ subscription: Subscription; plan: Plan }> {
+  const subscription = await getEntity(ctx, SubscriptionSchema, keys.subscription(clubId));
+  if (!subscription || !isEntitledStatus(subscription.status)) {
+    throw new ClubDataError('club_inactive');
+  }
+  const plan = await getEntity(ctx, PlanSchema, keys.plan(subscription.planId));
+  if (!plan) throw new ClubDataError('club_inactive');
+  return { subscription, plan };
 }
 
 const clubInviteItems = (ctx: Ctx, clubId: string, inviteId?: string) =>
@@ -145,12 +168,7 @@ export async function redeemInvite(
   if (invite.maxUses !== undefined && invite.uses >= invite.maxUses) {
     throw new ClubDataError('invite_used_up');
   }
-  const subscription = await getEntity(ctx, SubscriptionSchema, keys.subscription(clubId));
-  if (!subscription || !isEntitledStatus(subscription.status)) {
-    throw new ClubDataError('club_inactive');
-  }
-  const plan = await getEntity(ctx, PlanSchema, keys.plan(subscription.planId));
-  if (!plan) throw new ClubDataError('club_inactive');
+  const { subscription, plan } = await openPlan(ctx, clubId);
 
   const member: Member = {
     clubId,

@@ -68,6 +68,13 @@ import {
   STAND_STATUS_LABELS,
   STAND_TYPE_LABELS,
   TAP_SLOP,
+  pressEnd,
+  pressHeld,
+  pressLifted,
+  pressMoved,
+  pressStart,
+  STAND_HOLD_MS,
+  type StandPress,
   type BasemapId,
   type BasemapLayer,
   type Bounds,
@@ -133,6 +140,7 @@ import {
   type LucideIcon,
 } from 'lucide-react';
 import {
+  Children,
   useEffect,
   useId,
   useLayoutEffect,
@@ -240,6 +248,8 @@ const STAND = mapChrome.markers.stand.size;
 /** The selected or lit-up stand's `primary` ring, this far outside its box (spec 1.4). */
 const RING_GAP = 2;
 const RING_WIDTH = mapChrome.markers.selectedRing;
+/** A stand picked up to move is drawn this much larger (mapChrome.markers.lifted). */
+export const LIFTED = `scale(${mapChrome.markers.lifted.scale})`;
 /** A stand that opens its details is tapped over a 48 px square around the marker. */
 const HIT = sizes.minTapTarget;
 const ICON = mapChrome.markers.stand.icon;
@@ -381,6 +391,13 @@ export function ClubMap(props: {
   hotAreaId?: string | null;
   /** The pointer or focus reaching a stand on the map, and leaving it (null). With onStandSelect. */
   onStandHover?: (stand: PlanStand | null) => void;
+  /**
+   * Club admins at rest, with onStandSelect: a hold on a stand (or a right-click) picks it up to
+   * move it, or opens its menu (StandHold, the shared standMove.ts).
+   */
+  standHold?: StandHold | undefined;
+  /** A stand's menu (Move, Edit, Delete), floating beside it; a tap on the map or Esc closes it. */
+  standMenu?: StandMenu | null | undefined;
   /** Makes each area's name a button that calls this with it (an admin edits the area). */
   onAreaSelect?: (area: PlanArea) => void;
   /** The pointer or focus reaching an area's name on the map, and leaving it. With onAreaSelect. */
@@ -570,6 +587,17 @@ export function ClubMap(props: {
     document.addEventListener('keydown', onKey);
     return () => document.removeEventListener('keydown', onKey);
   }, [picking]);
+  const menuOpen = !!props.standMenu;
+  const closeMenu = useRef(props.standMenu?.onClose);
+  closeMenu.current = props.standMenu?.onClose;
+  useEffect(() => {
+    if (!menuOpen) return;
+    const onKey = (e: globalThis.KeyboardEvent) => {
+      if (e.key === 'Escape') closeMenu.current?.();
+    };
+    document.addEventListener('keydown', onKey);
+    return () => document.removeEventListener('keydown', onKey);
+  }, [menuOpen]);
   const liveBase = props.layers ? BASEMAP_LAYERS[props.layers.basemap] : null;
   const live =
     props.layers && projection ? liveRasters(props.layers, projection, width, height) : null;
@@ -639,6 +667,7 @@ export function ClubMap(props: {
     if (e.button !== 0 || pinch.current) return;
     setLayersOpen(false);
     setPicking(null);
+    props.standMenu?.onClose();
     drag.current = { x: e.clientX, y: e.clientY, from: projection.view, moved: false };
     e.currentTarget.setPointerCapture?.(e.pointerId);
   };
@@ -848,6 +877,9 @@ export function ClubMap(props: {
             selectedId={props.selectedStandId ?? null}
             hotId={props.hotStandId ?? null}
             onHover={props.onStandHover}
+            hold={props.standHold}
+            box={frame}
+            pinching={() => pinched.current}
           />
         ) : null}
         {projection && props.onStandSelect && pickGroup && tapped ? (
@@ -863,6 +895,24 @@ export function ClubMap(props: {
             }}
           />
         ) : null}
+        {projection && props.standMenu
+          ? (() => {
+              const { id, label, children } = props.standMenu;
+              const at = stands.find((s) => s.id === id);
+              return at ? (
+                <FloatBeside
+                  slot={MAP_SLOTS.standMenu}
+                  label={label}
+                  at={projection.project(at.lon, at.lat)}
+                  width={width}
+                  height={height}
+                  bottom={footer}
+                >
+                  {children}
+                </FloatBeside>
+              ) : null;
+            })()
+          : null}
         {projection && props.overlay
           ? props.overlay({
               projection,
@@ -2102,14 +2152,77 @@ function StandButtons(props: {
   selectedId: string | null;
   hotId: string | null;
   onHover?: ((stand: PlanStand | null) => void) | undefined;
+  hold?: StandHold | undefined;
+  /** The map's box on the page, for a carried stand's place under the pointer. */
+  box: () => DOMRect | undefined;
+  /** Two fingers are pinching the map: nothing is picked up. */
+  pinching: () => boolean;
 }) {
+  const { hold } = props;
+  // The press on a stand (the shared standMove.ts steps), its hold timer, and whether the click
+  // that follows a hold is the hold's (a pick-up or the menu), not a tap.
+  const press = useRef<{ press: StandPress; timer: ReturnType<typeof setTimeout> } | null>(null);
+  const heldClick = useRef(false);
+  useEffect(() => () => clearTimeout(press.current?.timer), []);
+  const ground = (e: PointerEvent) => props.projection.unproject(...mapPoint(props.box(), e));
+  const holdHandlers = (stand: PlanStand, h: StandHold) => {
+    const stop = () => {
+      clearTimeout(press.current?.timer);
+      press.current = null;
+    };
+    return {
+      onPointerDown: (e: PointerEvent<SVGGElement>) => {
+        if (e.button !== 0 || props.pinching()) return;
+        stop();
+        heldClick.current = false;
+        e.currentTarget.setPointerCapture?.(e.pointerId);
+        const timer = setTimeout(() => {
+          const p = press.current;
+          if (!p || props.pinching()) return stop();
+          p.press = pressHeld(p.press);
+          if (pressLifted(p.press)) h.onLift(stand);
+        }, STAND_HOLD_MS);
+        press.current = { press: pressStart([e.clientX, e.clientY]), timer };
+      },
+      onPointerMove: (e: PointerEvent<SVGGElement>) => {
+        const p = press.current;
+        if (!p) return;
+        p.press = pressMoved(p.press, [e.clientX, e.clientY]);
+        if (p.press.phase === 'panning') clearTimeout(p.timer);
+        if (p.press.phase === 'dragging') h.onCarry(ground(e));
+      },
+      onPointerUp: (e: PointerEvent<SVGGElement>) => {
+        const p = press.current;
+        stop();
+        if (!p || props.pinching()) return;
+        const end = pressEnd(p.press);
+        if (end !== 'drop' && end !== 'menu') return;
+        heldClick.current = true;
+        h.onLetGo(end === 'drop' ? ground(e) : null);
+      },
+      onPointerCancel: () => {
+        const p = press.current;
+        stop();
+        if (pressLifted(p?.press ?? null)) h.onCancel();
+      },
+      onContextMenu: (e: MouseEvent) => {
+        e.preventDefault(); // the browser's own menu
+        // A phone's browser calls a long touch a context menu too: the hold has it already.
+        if (press.current) return;
+        h.onMenu(stand);
+      },
+    };
+  };
   return (
     <MapLayer width={props.width} height={props.height} label="Stands">
       {props.stands.map((stand) => {
         const open = () => props.onSelect(stand);
         // A pointer's click has a count (`detail`); a key's or a screen reader's has none.
-        const onClick = (e: MouseEvent) =>
-          props.groups.has(stand.id) && e.detail > 0 ? props.onPick(stand.id) : open();
+        const onClick = (e: MouseEvent) => {
+          if (heldClick.current) return void (heldClick.current = false);
+          if (props.groups.has(stand.id) && e.detail > 0) props.onPick(stand.id);
+          else open();
+        };
         const onKeyDown = (e: KeyboardEvent) => {
           if (e.key !== 'Enter' && e.key !== ' ') return;
           e.preventDefault(); // Space would scroll the page
@@ -2126,8 +2239,10 @@ function StandButtons(props: {
               onKeyDown,
               selected: stand.id === props.selectedId,
               ...hoverHandlers(props.onHover, stand),
+              ...(hold ? holdHandlers(stand, hold) : {}),
             }}
             hot={stand.id === props.hotId}
+            lifted={hold?.liftedId === stand.id}
           />
         );
       })}
@@ -2136,24 +2251,25 @@ function StandButtons(props: {
 }
 
 /**
- * Which stand? The stands close together that a tap landed on (`standGroups`), one 48 px row
- * each with its icon, name and status; a row opens that stand. It floats beside the tapped
- * stand where there is room (the right first), else over it, and is centred on it up and down,
- * within the map's inset and above the bar along its bottom (`bottom`, the sheet's peek); with
- * more stands than fit, it scrolls. A tap on the map, a move or Esc closes it. Placed by custom
- * properties set from script (CSSOM), so the CSP needs no inline styles.
+ * A plate (a dialog) floating beside a stand (StandPicker, StandMenu): beside it where there is room (the
+ * right first), else over it, and centred on it up and down, within the map's inset and above
+ * the bar along its bottom (`bottom`, the sheet's peek); with more than fits, it scrolls. Placed
+ * by custom properties set from script (CSSOM), so the CSP needs no inline styles. Focus moves
+ * into it, so Tab, Enter and a screen reader start at its first button.
  */
-function StandPicker(props: {
-  stands: readonly PlanStand[];
+function FloatBeside(props: {
   at: [number, number];
   width: number;
   height: number;
   /** Room taken along the map's bottom edge by a bar over it, px. */
   bottom: number;
-  onSelect: (stand: PlanStand) => void;
+  slot: string;
+  /** Its name: the id of its title, or the words. */
+  labelledBy?: string;
+  label?: string;
+  children: ReactNode;
 }) {
   const panel = useRef<HTMLDivElement>(null);
-  const titleId = useId();
   const [x, y] = props.at;
   const inset = mapChrome.inset;
   const wide = Math.min(STAND_PICKER.width, props.width - 2 * inset);
@@ -2165,6 +2281,7 @@ function StandPicker(props: {
         ? x - off - wide
         : Math.max(inset, Math.min(x - wide / 2, props.width - inset - wide));
   const room = props.height - props.bottom - 2 * inset;
+  const count = Children.count(props.children);
   useLayoutEffect(() => {
     const element = panel.current;
     if (!element) return;
@@ -2174,19 +2291,48 @@ function StandPicker(props: {
     element.style.setProperty('--picker-top', `${top}px`);
     element.style.setProperty('--picker-width', `${wide}px`);
     element.style.setProperty('--picker-room', `${Math.max(HIT, room)}px`);
-  }, [left, y, room, wide, props.stands.length]);
-  // Focus moves into it, so Tab, Enter and a screen reader start at the first stand.
+  }, [left, y, room, wide, count]);
   useEffect(() => panel.current?.querySelector('button')?.focus(), []);
   return (
     <div
       ref={panel}
-      data-slot={MAP_SLOTS.standPicker}
+      data-slot={props.slot}
       role="dialog"
-      aria-labelledby={titleId}
+      aria-labelledby={props.labelledBy}
+      aria-label={props.label}
       className={cn(
         'absolute top-(--picker-top) left-(--picker-left) z-3 grid max-h-(--picker-room) w-(--picker-width) content-start overflow-y-auto rounded-lg p-1 text-foreground',
         hudSurface,
       )}
+    >
+      {props.children}
+    </div>
+  );
+}
+
+/**
+ * Which stand? The stands close together that a tap landed on (`standGroups`), one 48 px row
+ * each with its icon, name and status, floating beside the tapped stand (FloatBeside); a row
+ * opens that stand. A tap on the map, a move or Esc closes it.
+ */
+function StandPicker(props: {
+  stands: readonly PlanStand[];
+  at: [number, number];
+  width: number;
+  height: number;
+  /** Room taken along the map's bottom edge by a bar over it, px. */
+  bottom: number;
+  onSelect: (stand: PlanStand) => void;
+}) {
+  const titleId = useId();
+  return (
+    <FloatBeside
+      slot={MAP_SLOTS.standPicker}
+      labelledBy={titleId}
+      at={props.at}
+      width={props.width}
+      height={props.height}
+      bottom={props.bottom}
     >
       <p id={titleId} className="m-0 px-2 py-1.5 text-section-head text-muted-foreground">
         {STAND_PICKER.title}
@@ -2198,7 +2344,7 @@ function StandPicker(props: {
             key={stand.id}
             variant="ghost"
             data-closed={!stand.active || undefined}
-            className="h-hit w-full justify-start px-2 text-body font-normal data-closed:text-muted-foreground"
+            className={floatRow}
             aria-label={standSpoken(stand)}
             onClick={() => props.onSelect(stand)}
           >
@@ -2207,8 +2353,37 @@ function StandPicker(props: {
           </Button>
         );
       })}
-    </div>
+    </FloatBeside>
   );
+}
+
+/** One 48 px row of a plate floating beside a stand (a picker's stand, a menu's item). */
+export const floatRow =
+  'h-hit w-full justify-start px-2 text-body font-normal data-closed:text-muted-foreground';
+
+/**
+ * Picking a stand up (club admins at rest; the shared standMove.ts). A hold of STAND_HOLD_MS
+ * on a stand picks it up (`onLift`), a drag carries it (`onCarry`, where it is on the ground) and
+ * letting go puts it down (`onLetGo`, with where, or null where it was: its menu). A right-click,
+ * or the keyboard's menu key, opens the menu at once (`onMenu`).
+ */
+export interface StandHold {
+  /** The stand in hand: drawn lifted. */
+  liftedId: string | null;
+  onLift: (stand: PlanStand) => void;
+  onCarry: (to: [number, number]) => void;
+  onLetGo: (to: [number, number] | null) => void;
+  /** The press was taken away (the browser cancelled it): put it back. */
+  onCancel: () => void;
+  onMenu: (stand: PlanStand) => void;
+}
+
+/** A stand's menu, floating beside it (a dialog): its name and its items (a role="menu"). */
+export interface StandMenu {
+  id: string;
+  label: string;
+  children: ReactNode;
+  onClose: () => void;
 }
 
 /** The pointer or focus reaching a stand or an area's name on the map, and leaving it. */
@@ -2293,6 +2468,8 @@ function Stand(props: {
   } & HoverHandlers;
   /** Lit up from its row beside the map. */
   hot?: boolean;
+  /** Picked up to move (StandHold): ringed, and a little larger. */
+  lifted?: boolean;
 }) {
   const { stand, button } = props;
   const { selected, ...handlers } = button ?? {};
@@ -2304,8 +2481,9 @@ function Stand(props: {
       data-selected={selected || undefined}
       data-hot={props.hot || undefined}
       data-closed={!stand.active || undefined}
+      data-lifted={props.lifted || undefined}
       transform={`translate(${x.toFixed(1)} ${y.toFixed(1)})`}
-      className={button ? mapTarget : undefined}
+      className={cn(button && mapTarget, props.lifted && 'cursor-grabbing')}
       {...(button
         ? {
             role: 'button',
@@ -2317,11 +2495,13 @@ function Stand(props: {
         : {})}
     >
       {button ? <TargetHit /> : null}
-      <StandMarker
-        type={stand.type}
-        closed={!stand.active}
-        ring={Boolean(selected) || Boolean(props.hot)}
-      />
+      <g transform={props.lifted ? LIFTED : undefined}>
+        <StandMarker
+          type={stand.type}
+          closed={!stand.active}
+          ring={Boolean(selected) || Boolean(props.hot) || Boolean(props.lifted)}
+        />
+      </g>
       {label ? (
         <text
           data-slot={MAP_SLOTS.standLabel}

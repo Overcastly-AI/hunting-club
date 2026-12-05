@@ -25,6 +25,7 @@ import {
   isDerivedMeshId,
   type ClubUpdate,
   ClubUpdateSchema,
+  type RedeemInviteError,
 } from '@huntclub/shared';
 
 import { fixedClubSession } from '../club/fixedSession';
@@ -147,6 +148,8 @@ export function fakeClubApi(
     onRoster?: boolean;
     /** The rest of the club's roster (rosterMember); just this phone's account by default. */
     others?: Member[];
+    /** The club refuses the invite, as the club API does (an expired invite, the plan off, …). */
+    redeemRefusal?: RedeemInviteError;
   } = {},
 ) {
   const member: Member = {
@@ -275,6 +278,7 @@ export function fakeClubApi(
     ),
     redeemInvite: jest.fn(async (req: { token: string; displayName: string; initials: string }) => {
       if (options.offline) throw new ClubApiRequestError('network', 0);
+      if (options.redeemRefusal) throw new ClubApiRequestError(options.redeemRefusal, 403);
       joined = true;
       return { ...member, displayName: req.displayName, initials: req.initials };
     }),
