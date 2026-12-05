@@ -12,7 +12,8 @@ export const MAP_TEST_ID = 'map';
 /**
  * The chrome over it: on the Map tab the top pill, the icon stack, the compass, the footer line,
  * the legend or the "Not saved" line and the sheet; in the club map editor its pill and its
- * sheet. A dump holds one screen's.
+ * sheet, and at rest its icon group (the Map tab's testID), a legend and Search for a place. A
+ * dump holds one screen's.
  */
 export const CHROME_TEST_IDS = [
   'map-chrome-pill',
@@ -25,6 +26,7 @@ export const CHROME_TEST_IDS = [
   'shape-overlay',
   'edit-pill',
   'edit-sheet',
+  'place-search',
 ] as const;
 
 /** One node of a `uiautomator dump`: its resource-id, text, content description and box (px). */

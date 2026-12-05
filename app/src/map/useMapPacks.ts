@@ -48,3 +48,26 @@ export function useMapPacks() {
 
   return { packs, progress, start, remove };
 }
+
+/**
+ * The areas downloaded on this phone, read once (no downloads started or resumed): where a map
+ * with no fix and no club ground opens (the shared mapResetTarget), and which layers its picker
+ * badges Offline. A phone whose database cannot be read has none.
+ */
+export function useSavedMaps(): MapPack[] {
+  const db = useSQLiteContext();
+  const [packs, setPacks] = useState<MapPack[]>([]);
+  useEffect(() => {
+    let live = true;
+    void Promise.resolve()
+      .then(() => listMapPacks(db))
+      .then(
+        (found) => live && setPacks(found),
+        () => undefined,
+      );
+    return () => {
+      live = false;
+    };
+  }, [db]);
+  return packs;
+}

@@ -39,8 +39,7 @@ function Harness({ seen }: { seen: (choices: LayerChoices) => void }) {
       }}
       packs={[]}
       progress={{}}
-      onDownload={jest.fn()}
-      onDelete={jest.fn()}
+      saving={{ onDownload: jest.fn(), onDelete: jest.fn() }}
       onClose={jest.fn()}
     />
   );

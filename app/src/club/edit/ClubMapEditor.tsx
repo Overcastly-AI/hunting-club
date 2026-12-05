@@ -12,6 +12,23 @@ import {
 import type { LatLon } from '@huntclub/mesh';
 import {
   AREA_NAME_LABEL,
+  asksToFindLand,
+  CLUB_MAP_LAYER_CHOICES,
+  FIND_YOUR_LAND,
+  hideLegend,
+  keepHiddenLegends,
+  MAP_RESET_CAMERA,
+  mapLegends,
+  mapResetTarget,
+  openLegend,
+  overlayOpacity,
+  rasterDraws,
+  showLegend,
+  toggleLegend,
+  type LayerChoices,
+  type MapResetTarget,
+  type OverlayId,
+  type PlaceResult,
   checkArea,
   checkStand,
   DELETE_CONFIRM,
@@ -72,19 +89,23 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { OptionButtons } from '../../components/OptionButtons';
-import {
-  baseOf,
-  basemapStyle,
-  CONTINENTAL_US_VIEW,
-  DEFAULT_BASEMAP_LAYER,
-} from '../../map/basemaps';
+import { baseOf, CONTINENTAL_US_VIEW, rasterStyle } from '../../map/basemaps';
+import { clubPackFor, propertyBounds } from '../../map/clubGround';
 import { AreaNames, AreasLayer } from '../../map/components/AreasLayer';
+import { thumbPlace } from '../../map/components/BasemapThumb';
 import { DetentSheet } from '../../map/components/DetentSheet';
+import { LayersSheet } from '../../map/components/LayersSheet';
+import { GROUP_CELL, MapControls } from '../../map/components/MapControls';
 import { FLAT_NORTH_UP, MAP_CHROME_OFF } from '../../map/components/MapLayers';
+import { MapLegend } from '../../map/components/MapLegend';
+import { PlaceSearchPlate } from '../../map/components/PlaceSearchPlate';
 import { PropertyLineLayer } from '../../map/components/PropertyLineLayer';
 import { mapLabels } from '../../map/mapLabels';
+import { flyToPlace, flyToPosition, initialViewOf, moveCameraTo } from '../../map/resetCamera';
+import { useSavedMaps } from '../../map/useMapPacks';
+import { useYourLocation } from '../../map/useYourLocation';
 import { useReduceMotion } from '../../hooks/useReduceMotion';
-import { boundsAround, cameraViewOf, groundPoint, type CameraView } from '../../map/geo';
+import { cameraViewOf, groundPoint, type CameraView } from '../../map/geo';
 import { makeUiStyles, mapTextScale, spacing, uiText } from '../../theme';
 import { useClub, useClubMapPacks, type EditOutcome } from '../ClubProvider';
 import { entitlementOf } from '../entitlement';
@@ -122,10 +143,21 @@ type Edit =
 
 /**
  * What the editor can open on, as an admin would reach it from the editor at rest: the property
- * line (the menu's Edit property line), a new stand (Add stand: placed at the cross or by a tap)
- * or a saved area by its name (a tap on its name). The dev-only screenshot mode opens each.
+ * line (the menu's Edit property line), a new stand (Add stand: placed at the cross or by a tap),
+ * a saved area by its name (a tap on its name) or Search for a place (its control). The dev-only
+ * screenshot mode opens each.
  */
-export type EditorOpening = { kind: 'line' } | { kind: 'stand' } | { kind: 'area'; name: string };
+export type EditorOpening =
+  { kind: 'line' } | { kind: 'stand' } | { kind: 'area'; name: string } | { kind: 'search' };
+
+/** The editor's panels over the map at rest: Layers, or Search for a place. */
+type EditorPanel = 'layers' | 'search' | null;
+
+/**
+ * The picker's rows the editor leaves out: it always draws the club's stands and areas (they are
+ * what it edits), and it shows no hunters or wind.
+ */
+const EDITOR_HIDDEN_LAYERS = ['stands', 'areas', 'hunters', 'scent'] as const;
 
 /** Starts the area editor: a new area, or a saved one with its name and corners. */
 const areaEdit = (area?: PlanArea): Edit => ({
@@ -138,18 +170,6 @@ const areaEdit = (area?: PlanArea): Edit => ({
 const TYPE_OPTIONS = STAND_TYPES.map((type) => STAND_TYPE_LABELS[type]);
 const typeOf = (label: string) =>
   STAND_TYPES.find((type) => STAND_TYPE_LABELS[type] === label) as StandType;
-
-/** Where the editor opens: on the property, else its stands, else its map pack, else the US. */
-function openingView(
-  plan: ClubPlan,
-  packBounds: [number, number, number, number] | undefined,
-  padding: { top: number; bottom: number; left: number; right: number },
-) {
-  const bounds = plan.boundary
-    ? polygonBounds(plan.boundary)
-    : (boundsAround(plan.stands.map((s) => ({ lat: s.lat, lon: s.lon }))) ?? packBounds);
-  return bounds ? { bounds, padding } : CONTINENTAL_US_VIEW;
-}
 
 /**
  * The club map editor (club admins only; docs/DESIGN.md "Map chrome" 7: editing is its own
@@ -204,10 +224,28 @@ export function ClubMapEditor({
 
   const reloadPlan = useCallback(() => loadPlan(clubId).then(setPlan), [clubId, loadPlan]);
 
-  const basemap = DEFAULT_BASEMAP_LAYER;
-  const onLight = baseOf(basemap) === 'topo';
-  const clubPack = clubPacks.find((pack) => pack.clubId === clubId);
-  const mapStyle = useMemo(() => basemapStyle(basemap, clubPack), [basemap, clubPack]);
+  // The layers: the shared picker, opening on Hybrid (the photos with states, counties, towns and
+  // roads named) so an admin can find the land. They last while the editor is open.
+  const [choices, setStoredChoices] = useState<LayerChoices>(CLUB_MAP_LAYER_CHOICES);
+  const [hiddenLegends, setHiddenLegends] = useState<OverlayId[]>([]);
+  const [openLegends, setOpenLegends] = useState<OverlayId[]>([]);
+  const setChoices = (next: LayerChoices) => {
+    setStoredChoices(next);
+    setHiddenLegends((hidden) => keepHiddenLegends(hidden, next));
+    setOpenLegends((open) => keepHiddenLegends(open, next));
+  };
+  const legends = mapLegends(choices, hiddenLegends, openLegends);
+  const [overMap, setOverMap] = useState<EditorPanel>(null);
+  const onLight = baseOf(choices.basemap) === 'topo';
+  const clubPack = clubPackFor(
+    clubPacks.filter((pack) => pack.clubId === clubId),
+    choices.basemap,
+  );
+  const draws = JSON.stringify(rasterDraws(choices));
+  const mapStyle = useMemo(
+    () => rasterStyle(JSON.parse(draws) as ReturnType<typeof rasterDraws>, clubPack),
+    [draws, clubPack],
+  );
   const frame: MapFrame | null = view ? { view, size } : null;
   // The map below the status bar, and the sheet on it (sheetLayout, as the Map tab lays it out).
   const short = isShortWindow(window.width, window.height);
@@ -217,6 +255,10 @@ export function ClubMapEditor({
     height: Math.max(0, size.height - mapTop - insets.bottom),
   };
   const sheet = sheetLayout(sheetMap, detent, 'editor', short);
+  // The legend chips sit above the sheet's peek (or beside a side sheet), as on the Map tab.
+  const peekFooter = sheetLayout(sheetMap, 'peek', 'editor', short).footer;
+  // The icon group and the search plate sit under the pill.
+  const chromeTop = mapTop + PILL_BOTTOM + spacing.sm;
   // The open map (openMapInsets, the web's rule): under the pill (the map's width here), clear
   // of the sheet, in the safe area; the editor fits the property into it, the cross at its middle.
   const open = (pad: number, at: SheetLayout = sheet) =>
@@ -230,12 +272,77 @@ export function ClubMapEditor({
   const cross = openMapCross(sheetMap, sheet, { top: mapTop, left: insets.left });
   const atCross = frame ? groundPoint(cross, frame.view, frame.size) : null;
 
+  // Where the editor opens, and where Find me / Reset goes: the shared mapResetTarget (you, when
+  // location is already allowed and the phone has a fix; else the club's ground; else the area
+  // saved here last). With none of them it asks the admin to find their land.
+  const { position: you, locate } = useYourLocation({ watchIfAllowed: true });
+  const savedMaps = useSavedMaps();
+  const ground = plan
+    ? propertyBounds({
+        boundary: plan.boundary,
+        pack: clubPack ?? clubPacks.find((pack) => pack.clubId === clubId),
+        stands: plan.stands.map((s) => ({ position: { lat: s.lat, lon: s.lon } })),
+      })
+    : undefined;
+  const target = mapResetTarget({ you, ground, savedMaps });
+  const fitPadding = () => onScreen(open(EDIT_PADDING));
+  const stayPut = () =>
+    view &&
+    cameraRef.current?.easeTo({ center: [view.center.lon, view.center.lat], ...MAP_RESET_CAMERA });
+  const moveTo = (to: MapResetTarget, at?: { duration: number }) =>
+    moveCameraTo(cameraRef.current, to, fitPadding(), stayPut, at);
+  // A better place arriving (the fix, the saved areas) moves the map there, until the admin moves
+  // it by hand or opens an editor.
+  const movedByHand = useRef(false);
+  const targetKey =
+    target.kind === 'none'
+      ? null
+      : `${target.kind === 'you' ? 'you' : `${target.kind}:${target.bounds.join(',')}`}`;
+  const openOnTarget = useEffectEvent(() => {
+    if (!movedByHand.current && !edit && plan)
+      moveTo(target, target.kind === 'you' ? undefined : { duration: 0 });
+  });
+  useEffect(() => {
+    if (targetKey) openOnTarget();
+  }, [targetKey]);
+  // Find your land: asked while the editor knows nowhere to open, until closed or answered.
+  const [findLandClosed, setFindLandClosed] = useState(false);
+  const [locating, setLocating] = useState(false);
+  const [locationNote, setLocationNote] = useState<string | null>(null);
+  const searching =
+    !edit && (overMap === 'search' || (!!plan && asksToFindLand(target) && !findLandClosed));
+  const closeSearch = () => {
+    setOverMap(null);
+    setFindLandClosed(true);
+    setLocationNote(null);
+  };
+  const resetMap = async () => {
+    moveTo(target);
+    if (target.kind === 'you') return;
+    const position = await locate();
+    if (position) flyToPosition(cameraRef.current, position);
+  };
+  const goToYou = async () => {
+    setLocating(true);
+    setLocationNote(null);
+    const position = await locate();
+    setLocating(false);
+    if (!position) return setLocationNote(FIND_YOUR_LAND.noLocation);
+    flyToPosition(cameraRef.current, position);
+    closeSearch();
+  };
+  const goToPlace = (result: PlaceResult) => {
+    flyToPlace(cameraRef.current, result, fitPadding());
+    closeSearch();
+  };
+
   /**
    * Every editor opens with the sheet at its peek: placing comes first, the cross keeps the map.
    * A saved area's editor fits the area itself into the open map, so its corners spread out.
    */
   const begin = (next: Edit | null, fit?: PlanArea) => {
     setEdit(next);
+    if (next) setOverMap(null);
     setError(null);
     setNameError(null);
     if (next) setMessage(null);
@@ -325,11 +432,15 @@ export function ClubMapEditor({
   const onRegionDidChange = (event: NativeSyntheticEvent<ViewStateChangeEvent>) => {
     setView(cameraViewOf(event.nativeEvent));
   };
+  const onRegionWillChange = (event: NativeSyntheticEvent<ViewStateChangeEvent>) => {
+    if (event.nativeEvent.userInteraction) movedByHand.current = true;
+  };
 
   // Once the plan is here, opens on what `opening` names, through the menu's own steps.
   const openOn = useEffectEvent((on: EditorOpening, loaded: ClubPlan) => {
     if (on.kind === 'line') editLine(loaded.boundary);
     else if (on.kind === 'stand') addStand();
+    else if (on.kind === 'search') setOverMap('search');
     else {
       const area = loaded.areas.find((a) => a.name === on.name);
       if (area) editArea(area);
@@ -458,14 +569,20 @@ export function ClubMapEditor({
           mapStyle={mapStyle}
           {...MAP_CHROME_OFF}
           {...FLAT_NORTH_UP}
+          onRegionWillChange={onRegionWillChange}
           onRegionDidChange={onRegionDidChange}
           onPress={onMapPress}
         >
           <Camera
             ref={cameraRef}
-            initialViewState={openingView(plan, clubPack?.bounds, onScreen(open(EDIT_PADDING)))}
+            initialViewState={initialViewOf(target, fitPadding(), CONTINENTAL_US_VIEW)}
           />
-          <AreasLayer id="club-areas" areas={shownAreas} onLight={onLight} />
+          <AreasLayer
+            id="club-areas"
+            areas={shownAreas}
+            onLight={onLight}
+            opacity={overlayOpacity(choices, 'areas')}
+          />
           {plan.boundary && edit?.kind !== 'line' ? (
             <PropertyLineLayer id="club-line" shape={plan.boundary} onLight={onLight} />
           ) : null}
@@ -513,6 +630,58 @@ export function ClubMapEditor({
 
       {edit ? <Cross at={cross} /> : null}
 
+      {/* At rest: Layers, Find me / Reset and Search for a place, under the pill (editing hides
+          them, as on the web). */}
+      {edit ? null : (
+        <View
+          testID="map-chrome-stack"
+          pointerEvents="box-none"
+          style={[styles.stack, { top: chromeTop, right: insets.right + mapChrome.inset }]}
+        >
+          <MapControls
+            onLayers={() => setOverMap('layers')}
+            onReset={() => void resetMap()}
+            onSearch={() => setOverMap('search')}
+          />
+        </View>
+      )}
+
+      {searching ? (
+        <PlaceSearchPlate
+          mode={overMap === 'search' ? 'search' : 'findLand'}
+          onPick={goToPlace}
+          onUseLocation={() => void goToYou()}
+          locating={locating}
+          locationNote={locationNote}
+          onClose={closeSearch}
+          style={{
+            top: chromeTop,
+            left: insets.left + sheet.pillShift + mapChrome.inset,
+            right: insets.right + 2 * mapChrome.inset + GROUP_CELL.width,
+          }}
+        />
+      ) : null}
+
+      {legends.length && !edit ? (
+        <View
+          testID="map-chrome-legend"
+          pointerEvents="box-none"
+          style={[
+            styles.legend,
+            {
+              left: insets.left + mapChrome.inset + peekFooter.shift,
+              bottom: insets.bottom + peekFooter.lift + mapChrome.inset,
+            },
+          ]}
+        >
+          <MapLegend
+            legends={legends}
+            onToggle={(id) => setOpenLegends((open) => toggleLegend(open, id))}
+            onHide={(id) => setHiddenLegends((hidden) => hideLegend(hidden, id))}
+          />
+        </View>
+      ) : null}
+
       <EditPill
         title={title}
         style={{
@@ -554,9 +723,43 @@ export function ClubMapEditor({
       >
         {body}
       </DetentSheet>
+
+      <LayersSheet
+        visible={overMap === 'layers'}
+        choices={choices}
+        onChoicesChange={setChoices}
+        defaults={CLUB_MAP_LAYER_CHOICES}
+        onShowLegend={(id) => {
+          setHiddenLegends((hidden) => showLegend(hidden, id));
+          setOpenLegends((open) => openLegend(open, id));
+          setOverMap(null);
+        }}
+        hidden={EDITOR_HIDDEN_LAYERS}
+        thumbAt={thumbPlace(view ?? THUMB_FALLBACK)}
+        {...(ground
+          ? {
+              onFitProperty: () => {
+                cameraRef.current?.fitBounds(ground, { padding: fitPadding() });
+                setOverMap(null);
+              },
+            }
+          : {})}
+        packs={savedMaps}
+        {...(clubPack ? { clubPack } : {})}
+        progress={NO_PROGRESS}
+        onClose={() => setOverMap(null)}
+      />
     </View>
   );
 }
+
+/** Where the Layers thumbnails look before the map has said where it is: the lower 48. */
+const THUMB_FALLBACK = {
+  center: { lon: CONTINENTAL_US_VIEW.center[0], lat: CONTINENTAL_US_VIEW.center[1] },
+  zoom: CONTINENTAL_US_VIEW.zoom,
+};
+/** The editor starts no downloads: nothing is in progress. */
+const NO_PROGRESS: Record<string, number> = {};
 
 /**
  * At rest: the one Add menu (docs/DESIGN.md "Map chrome" 7, as the web's "+ Add"): its button in
@@ -740,6 +943,8 @@ const useStyles = makeUiStyles((ui) => ({
   root: { flex: 1, backgroundColor: ui.colors.card, overflow: 'hidden' },
   refused: { padding: spacing.lg, gap: spacing.md },
   map: { flex: 1 },
+  stack: { position: 'absolute' },
+  legend: { position: 'absolute' },
   body: { ...uiText('body'), color: ui.colors.foreground },
   menu: { gap: spacing.xs },
   confirm: { gap: spacing.sm },

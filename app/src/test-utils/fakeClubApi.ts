@@ -141,6 +141,8 @@ export function fakeClubApi(
     areas?: Area[];
     /** The club's property line (none by default). */
     boundary?: Polygon;
+    /** The club's stands (Creek Stand and Ridge Ladder by default; none for a club not yet set up). */
+    stands?: Stand[];
     /** Already on the club's roster (no invite needed). */
     onRoster?: boolean;
     /** The rest of the club's roster (rosterMember); just this phone's account by default. */
@@ -171,7 +173,7 @@ export function fakeClubApi(
     createdAt: ISO,
     updatedAt: ISO,
   };
-  const stands: Stand[] = [stand(1, 'Creek Stand'), stand(2, 'Ridge Ladder')];
+  const stands: Stand[] = options.stands ?? [stand(1, 'Creek Stand'), stand(2, 'Ridge Ladder')];
   const areas: Area[] = (options.areas ?? []).map((a) => ({ ...a }));
   const findArea = (id: string) => {
     const found = areas.find((a) => a.id === id);

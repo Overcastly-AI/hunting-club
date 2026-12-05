@@ -1,6 +1,7 @@
 import {
   cognitoEndpoint,
   MAP_TILE_ORIGINS,
+  placeSearchOrigins,
   TILE_SERVICES,
   USGS_BASEMAP_ORIGIN,
 } from '@huntclub/shared';
@@ -23,14 +24,19 @@ const directives = (csp: string) =>
 describe('Content-Security-Policy', () => {
   const csp = directives(contentSecurityPolicy(dev));
 
-  it('allows only this origin, plus Cognito and the club API for the admin', () => {
+  it('allows only this origin, plus Cognito, the club API and the public place search for the admin', () => {
     const cloud = cloudFor(dev);
     expect(csp['default-src']).toEqual(["'self'"]);
     expect(csp['connect-src']).toEqual([
       "'self'",
       new URL(cognitoEndpoint(cloud.region)).origin,
       new URL(cloud.clubApiUrl!).origin,
+      // The club map's search: USGS The National Map's names and counties, read straight from
+      // the browser (the Census geocoder sends no CORS headers, so the web never calls it).
+      'https://carto.nationalmap.gov',
     ]);
+    expect(placeSearchOrigins('web')).toEqual(['https://carto.nationalmap.gov']);
+    expect(csp['connect-src']).not.toContain('https://geocoding.geo.census.gov');
     expect(csp['img-src']).toEqual(["'self'", 'data:', ...MAP_TILE_ORIGINS]);
     expect(csp['font-src']).toEqual(["'self'"]);
   });
@@ -48,8 +54,15 @@ describe('Content-Security-Policy', () => {
     ]);
     expect(csp['img-src']).toContain('https://edits.nationalmap.gov');
     expect(csp['img-src']!.filter((s) => s.startsWith('https:'))).toEqual([...MAP_TILE_ORIGINS]);
-    // Tiles are images: nothing fetches them, so connect-src names none of the hosts.
-    for (const origin of MAP_TILE_ORIGINS) expect(csp['connect-src']).not.toContain(origin);
+    // Tiles are images: nothing fetches them, so connect-src names none of the hosts but the
+    // place search's (it reads names, not tiles, from the same USGS host).
+    for (const origin of MAP_TILE_ORIGINS)
+      if (!placeSearchOrigins('web').includes(origin))
+        expect(csp['connect-src']).not.toContain(origin);
+    // Places and boundaries (the club maps' labels) come from a host img-src already allows.
+    expect(csp['img-src']).toContain(
+      new URL(TILE_SERVICES.labels.tileUrl.replace(/[{}]/g, '')).origin,
+    );
   });
 
   it('allows no inline scripts or styles at all: only files from this origin', () => {

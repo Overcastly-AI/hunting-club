@@ -302,8 +302,7 @@ describe('the stand-in radio', () => {
         packs={[]}
         {...(clubPack ? { clubPack } : {})}
         progress={{}}
-        onDownload={jest.fn()}
-        onDelete={jest.fn()}
+        saving={{ onDownload: jest.fn(), onDelete: jest.fn() }}
         onClose={jest.fn()}
       />,
     );
@@ -347,7 +346,7 @@ describe('the shots', () => {
       shots.map((shot) => shotFile(shot, theme, frame)),
     );
     expect(new Set(files).size).toBe(files.length);
-    expect(files).toHaveLength(22 * 2 + 2 + 2);
+    expect(files).toHaveLength(23 * 2 + 2 + 2);
     expect(files).toContain('phone-public-land-390-dark.png');
     expect(files).toContain('phone-chat-share-menu-390-daylight.png');
     expect(files).toContain('phone-layers-390-daylight.png');
@@ -383,6 +382,7 @@ describe('the shots', () => {
       `${editor}editor-line`,
       `${editor}editor-stand`,
       `${editor}editor-area`,
+      `${editor}editor-search`,
     ]);
   });
 
@@ -452,6 +452,7 @@ describe('the shots', () => {
       'editor-line': 'budget',
       'editor-stand': 'budget',
       'editor-area': 'budget',
+      'editor-search': 'panel',
     });
   });
 
@@ -463,9 +464,10 @@ describe('the shots', () => {
       kind: 'area',
       name: SAMPLE_PROPERTY.areas.north.name,
     });
+    expect(editorShotOpening('editor-search')).toEqual({ kind: 'search' });
     expect(editorShotOpening('map')).toBeUndefined();
     expect(editorShotOpening(undefined)).toBeUndefined();
-    expect(Object.keys(EDITOR_SHOTS)).toHaveLength(4);
+    expect(Object.keys(EDITOR_SHOTS)).toHaveLength(5);
   });
 
   it('checks the stand-in radio in at the open stand for the checked-in shot only', () => {

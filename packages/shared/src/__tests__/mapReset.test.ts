@@ -1,5 +1,5 @@
 import type { Bounds } from '../maps';
-import { MAP_RESET_CAMERA, mapResetTarget } from '../mapReset';
+import { asksToFindLand, MAP_RESET_CAMERA, mapResetTarget } from '../mapReset';
 
 const YOU = { lat: 40.8, lon: -77.86 };
 const GROUND: Bounds = [-77.9, 40.78, -77.84, 40.82];
@@ -58,5 +58,12 @@ describe('mapResetTarget', () => {
 
   it('always comes back north up and flat', () => {
     expect(MAP_RESET_CAMERA).toEqual({ bearing: 0, pitch: 0 });
+  });
+
+  it('asks a club map to find the land only when it knows nowhere to open', () => {
+    expect(asksToFindLand(mapResetTarget({}))).toBe(true);
+    expect(asksToFindLand(mapResetTarget({ you: YOU }))).toBe(false);
+    expect(asksToFindLand(mapResetTarget({ ground: GROUND }))).toBe(false);
+    expect(asksToFindLand(mapResetTarget({ savedMaps: saved }))).toBe(false);
   });
 });

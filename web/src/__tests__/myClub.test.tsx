@@ -1,6 +1,7 @@
 import {
   BASEMAPS,
   DAY_MS,
+  MAP_TILE_ORIGINS,
   polygonBounds,
   READOUT_LABELS,
   type MapPack,
@@ -196,8 +197,9 @@ describe('My club', () => {
       await waitFor(() => expect(stands().querySelectorAll(slot('stand'))).toHaveLength(3));
       // The grid under the live tiles, which a browser with no connection cannot load.
       expect(map.querySelector(slot('grid'))).toBeTruthy();
+      // Only live USGS tiles (the club map's Hybrid: the aerial and its overlays), no pack.
       for (const image of map.querySelectorAll('image')) {
-        expect(image.getAttribute('href')).toMatch(/^https:\/\/basemap\.nationalmap\.gov\//);
+        expect(MAP_TILE_ORIGINS).toContain(new URL(image.getAttribute('href')!).origin);
       }
     } finally {
       vi.unstubAllGlobals();
