@@ -6,7 +6,7 @@
  */
 import { clone, create } from '@bufbuild/protobuf';
 import type { MeshClient } from '../MeshClient';
-import { AppMessageType, CheckInMode, type AppMessage } from '../codec/appPort';
+import { AppMessageType, CheckInMode, SharedShapeKind, type AppMessage } from '../codec/appPort';
 import { generatePartyChannelSet } from '../codec/channelUrl';
 import { planFromChannelSet } from '../provisioning';
 import { Config } from '../protobufs';
@@ -178,6 +178,49 @@ suite('meshtasticd --sim', () => {
       await toA;
       report('text both ways ok');
     });
+
+    maybe(
+      'direct messages: settle on the destination’s ack, or fail with a named problem',
+      async () => {
+        const to = b().myNodeNum;
+        // Firmware 2.5+ only sends a direct message to a node whose public key it holds.
+        report(
+          `direct: A holds B's key ${a().hasPublicKey(to)}, B holds A's key ${b().hasPublicKey(a().myNodeNum)}`,
+        );
+        const received: string[] = [];
+        const offs = [
+          b().on('text', (t) => {
+            if (t.isDirect) received.push(`text pki=${t.pkiEncrypted === true} ch=${t.channel}`);
+          }),
+          b().on('appMessage', (e) => {
+            if (e.to === to) received.push(`app pki=${e.pkiEncrypted === true} ch=${e.channel}`);
+          }),
+        ];
+        try {
+          const shape: AppMessage = {
+            type: AppMessageType.SharedShape,
+            id: 0x5a9e0001,
+            sender: a().myNodeNum,
+            shape: SharedShapeKind.Pin,
+            points: [{ lat: 46.0001, lon: -94.0001 }],
+          };
+          const sends = [
+            ['app', a().sendAppMessage(shape, { to, wantAck: true })],
+            ['text', a().sendText('direct from A', { to, wantAck: true })],
+          ] as const;
+          for (const [kind, handle] of sends) {
+            const result = await withTimeout(handle.result, 150_000, `direct ${kind} result`);
+            report(`direct ${kind}: ${JSON.stringify(result)}`);
+            if (result.status === 'acked') expect(result.by).toBe(to);
+            else expect(['failed', 'timeout']).toContain(result.status);
+          }
+          await sleep(SIM_IS_FAKE ? 1_000 : 10_000);
+          report(`direct: B got ${received.length ? received.join(', ') : 'nothing'}`);
+        } finally {
+          offs.forEach((off) => off());
+        }
+      },
+    );
 
     maybe('CheckIn + Receipt on the app port', async () => {
       const checkInId = 0x0c0ffee0;

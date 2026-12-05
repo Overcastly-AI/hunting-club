@@ -21,7 +21,7 @@ import { MapStrip } from '../map/components/MapStrip';
 import { radioCopy } from '../radio/copy';
 import { NeedsRadio } from '../radio/ui/NeedsRadio';
 import { makeUiStyles, sizes, spacing, uiText } from '../theme';
-import { ChatRadioContext, ChatSendError, nameOf, sendChat } from './ChatRadio';
+import { ChatRadioContext, ChatSendError, nameOf, retryChat, sendChat } from './ChatRadio';
 import { chatStore, useChatItems } from './chatStore';
 import { Composer, MessageBubble, QuickReplies, ShapeBubble, SystemCard } from './components';
 import { shapeOverlay } from './shapeOverlay';
@@ -36,6 +36,7 @@ import {
   groupConversation,
   type ChatSegment,
   type ConversationKey,
+  type TrackedItem,
 } from './model';
 import { Alert, Button, Empty, Tabs, TabsList, TabsTrigger } from '../ui';
 
@@ -101,6 +102,13 @@ export function ChatScreen({ opening, onShow }: Props = {}) {
         : directConversation(peer)
       : groupConversation(segment);
   useEffect(() => onShow?.(conversation), [onShow, conversation]);
+  // A direct message needs the other radio's node info on ours (firmware 2.5+ will not send one
+  // without it): opening a thread with a radio ours has not met yet asks for it straight away.
+  useEffect(() => {
+    if (radio && peer !== null && !radio.client.hasPublicKey(peer)) {
+      radio.client.requestNodeInfo(peer);
+    }
+  }, [radio, peer]);
   const shown = useMemo(
     () => (conversation ? conversationItems(items, conversation).reverse() : []),
     [items, conversation],
@@ -118,6 +126,16 @@ export function ChatScreen({ opening, onShow }: Props = {}) {
           ? error.message
           : 'Your radio didn’t take the message. Try again.',
       );
+    }
+  };
+
+  const retry = (item: TrackedItem) => {
+    if (!radio) return;
+    try {
+      retryChat(radio, chatStore, item);
+      setProblem(null);
+    } catch {
+      setProblem('Your radio didn’t take the message. Try again.');
     }
   };
 
@@ -225,9 +243,13 @@ export function ChatScreen({ opening, onShow }: Props = {}) {
               }
               renderItem={({ item }) =>
                 item.kind === 'text' ? (
-                  <MessageBubble item={item} />
+                  <MessageBubble item={item} onRetry={() => retry(item)} />
                 ) : item.kind === 'shape' ? (
-                  <ShapeBubble item={item} onShow={() => showOnMap(item.id)} />
+                  <ShapeBubble
+                    item={item}
+                    onShow={() => showOnMap(item.id)}
+                    onRetry={() => retry(item)}
+                  />
                 ) : (
                   <SystemCard item={item} />
                 )

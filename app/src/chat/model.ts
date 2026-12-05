@@ -1,4 +1,4 @@
-import type { SharedShapeData } from '@huntclub/mesh';
+import type { SendProblem, SharedShapeData } from '@huntclub/mesh';
 
 import type { HunterPlace } from '../map/types';
 
@@ -27,12 +27,17 @@ export const directPeer = (key: ConversationKey): number | undefined =>
 export const SEND_STATES = ['sending', 'sent', 'failed'] as const;
 export type SendState = (typeof SEND_STATES)[number];
 
-/** Our own message's progress: the radio's send state and the app-level receipts. */
+/**
+ * Our own message's progress: the radio's send state, who has it (app-level receipts; for a
+ * direct message, also the other radio's own ack), and why it failed.
+ */
 type Delivery = {
   sendState?: SendState;
-  /** The Meshtastic packet id it was sent with (the radio's ack refers to it). */
+  /** The Meshtastic packet id it was last sent with (the radio's ack refers to it). */
   packetId?: number;
   delivered?: { to: number; of: number };
+  /** Why the last try failed, as the radio told us (this app run only; not saved). */
+  problem?: SendProblem;
 };
 
 /**
@@ -84,9 +89,17 @@ export type TextItem = Extract<ChatItem, { kind: 'text' }>;
 export type ShapeItem = Extract<ChatItem, { kind: 'shape' }>;
 /** A message of ours whose delivery is tracked: a text or a shared shape. */
 export type TrackedItem = TextItem | ShapeItem;
-export type TrackedPatch = Pick<TrackedItem, 'sendState' | 'delivered'>;
+/** What changes on our own message as it goes out (an undefined field is removed). */
+export type TrackedPatch = Pick<TrackedItem, 'sendState' | 'delivered' | 'problem' | 'packetId'>;
 
 const isTracked = (item: ChatItem): item is TrackedItem => item.kind !== 'system' && item.mine;
+
+/**
+ * The id a Receipt names for our message: a text's packet id (the one it last went out under,
+ * so a resent text is receipted under its new packet), a shape's app message id (kept on resend).
+ */
+export const receiptIdOf = (item: TrackedItem): number | undefined =>
+  item.kind === 'text' ? item.packetId : item.messageId;
 
 /** Messages kept per conversation, in memory and on the phone (the newest). */
 export const CHAT_HISTORY_LIMIT = 200;
@@ -103,10 +116,9 @@ export type ChatStore = {
   add(item: ChatItem): void;
   /**
    * Updates our own text or shape: by the Meshtastic packet id it went out under (the radio's
-   * send state), or by its message id (app-level receipts: a shape's app message id, a text's
-   * packet id).
+   * send state), by its message id (a retry), or by the id a receipt names (receiptIdOf).
    */
-  updateMine(by: 'packetId' | 'messageId', id: number, patch: TrackedPatch): void;
+  updateMine(by: 'packetId' | 'messageId' | 'receipt', id: number, patch: TrackedPatch): void;
   /** Merges saved history in (by time), skipping what arrived again since start. */
   hydrate(saved: readonly ChatItem[]): void;
 };
@@ -156,8 +168,11 @@ export function createChatStore(): ChatStore {
       const updated: TrackedItem[] = [];
       set(
         items.map((i) => {
-          if (!isTracked(i) || i[by] !== id) return i;
-          const next = { ...i, ...patch };
+          if (!isTracked(i) || (by === 'receipt' ? receiptIdOf(i) : i[by]) !== id) return i;
+          const next: TrackedItem = { ...i, ...patch };
+          for (const key of Object.keys(patch) as (keyof TrackedPatch)[]) {
+            if (patch[key] === undefined) delete next[key];
+          }
           updated.push(next);
           return next;
         }),

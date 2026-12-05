@@ -127,6 +127,24 @@ describe('party lifecycle', () => {
     expect(nodesOf(a!)).toEqual([b!.client.myNodeNum, c!.client.myNodeNum].sort());
   });
 
+  it('a direct message from a radio outside the party never puts it on the roster', async () => {
+    const { hunters } = await fourHunters();
+    const [a, b, , d] = hunters;
+    await settle(a!.party.create());
+    await settle(b!.party.join(a!.party.qrLink()!));
+    const atA = collect(a!.client, 'text');
+
+    // Dave's radio met Alice's before (it holds her public key) but is on its own channel.
+    d!.client.sendText('Anyone near the creek?', { to: a!.client.myNodeNum, wantAck: true });
+    await tick(1000);
+
+    expect(atA).toEqual([
+      expect.objectContaining({ from: d!.client.myNodeNum, isDirect: true, channel: 0 }),
+    ]);
+    expect(nodesOf(a!)).toEqual([b!.client.myNodeNum]);
+    expect(a!.party.current).toMatchObject({ size: 2, overCapacity: false });
+  });
+
   it('members learned from check-ins and positions too, and last-heard is kept', async () => {
     const { hunters } = await fourHunters();
     const [a, b] = hunters;

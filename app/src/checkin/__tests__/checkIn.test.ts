@@ -134,9 +134,10 @@ describe('describeDelivery', () => {
       'ok',
     );
     expect(describeDelivery({ status: 'timeout' }, 'Checked in').tone).toBe('problem');
-    expect(describeDelivery({ status: 'failed', code: 1, reason: 'x' }, 'Checked in').text).toMatch(
-      /radio/,
-    );
+    expect(
+      describeDelivery({ status: 'failed', code: 1, reason: 'x', problem: 'radio' }, 'Checked in')
+        .text,
+    ).toMatch(/radio/);
   });
 });
 

@@ -453,6 +453,7 @@ describe('acks and the send queue', () => {
       status: 'failed',
       code: Mesh.Routing_Error.DUTY_CYCLE_LIMIT,
       reason: 'DUTY_CYCLE_LIMIT',
+      problem: 'busy',
     });
     await expect(b.result).resolves.toEqual({ status: 'acked', by: BOB, implicit: false });
     expect(acks).toEqual([
@@ -460,7 +461,13 @@ describe('acks and the send queue', () => {
       { packetId: 0x5555, by: ALICE, implicit: true },
     ]);
     expect(naks).toEqual([
-      { packetId: a.id, code: Mesh.Routing_Error.DUTY_CYCLE_LIMIT, reason: 'DUTY_CYCLE_LIMIT' },
+      {
+        packetId: a.id,
+        code: Mesh.Routing_Error.DUTY_CYCLE_LIMIT,
+        reason: 'DUTY_CYCLE_LIMIT',
+        problem: 'busy',
+        by: ALICE,
+      },
     ]);
   });
 
@@ -538,6 +545,7 @@ describe('acks and the send queue', () => {
         status: 'failed',
         code: Mesh.Routing_Error.RATE_LIMIT_EXCEEDED,
         reason: 'RATE_LIMIT_EXCEEDED',
+        problem: 'busy',
       });
       expect(radio.rateLimited).toEqual([second.id]);
     });
@@ -627,6 +635,7 @@ describe('acks and the send queue', () => {
       status: 'failed',
       code: QUEUE_FULL_RES,
       reason: `QUEUE_${QUEUE_FULL_RES}`,
+      problem: 'busy',
     });
     expect(naks).toHaveLength(1);
   });

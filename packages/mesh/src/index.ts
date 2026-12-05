@@ -10,6 +10,7 @@ export * from './domain';
 export * from './sharedShape';
 export * from './ble';
 export * from './firmware';
+export * from './delivery';
 export { DedupCache, packetKey } from './dedup';
 export { defaultRandom, randomUint32, type RandomSource } from './random';
 export { defaultTimers, type TimerHandle, type Timers } from './runtime';

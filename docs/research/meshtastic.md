@@ -339,6 +339,12 @@ Sources: PB`portnums.proto`, PB`mesh.proto`, FW`src/mesh/RadioInterface.h`, FW`s
 
 **Direct-message acks:** the destination returns a real ROUTING_APP ack (`NONE`), or `NO_CHANNEL`/`PKI_UNKNOWN_PUBKEY`.
 
+- Firmware 2.5+ public-key encrypts every direct message from the phone (except NodeInfo, Routing, Position and Traceroute) and, on current firmware, refuses one when it has no key for the destination: `PKI_SEND_FAIL_PUBLIC_KEY` (39), delivered as the QueueStatus `res` (read first) and as a Routing reply. Router.cpp `perhapsEncode`.
+- The destination decrypts it whatever its channels (it arrives with `pki_encrypted`, channel 0) and answers on its primary channel; a sender on another primary channel cannot read that ack and ends in `MAX_RETRANSMIT`.
+- A 2.5+ radio drops a direct *text* that is not public-key encrypted ("Rejecting legacy DM").
+- Keys are pinned: `NodeDB::updateUser` never replaces a key it already holds, so a factory-reset radio is unreachable by DM until the others forget it.
+- On `PKI_UNKNOWN_PUBKEY` the sender's radio sends its NodeInfo to the destination (ReliableRouter.cpp), so a retry works.
+
 **What the phone receives:**
 
 - A packet with `portnum = ROUTING_APP` and `Data.request_id` equal to our packet id.

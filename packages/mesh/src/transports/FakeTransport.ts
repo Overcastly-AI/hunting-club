@@ -10,14 +10,24 @@
  *   can text each other. It only delivers to radios with a matching channel
  *   (name + key) and can inject duplicate rebroadcasts, the way relays do.
  *
+ * Direct messages follow firmware 2.5+ (src/mesh/Router.cpp, ReliableRouter.cpp): they are
+ * encrypted to the destination's public key from its NodeInfo, whatever channel either radio is
+ * on. The sender's radio refuses one when it has no key for the destination
+ * (PKI_SEND_FAIL_PUBLIC_KEY, as the QueueStatus result and a Routing reply). The destination
+ * answers on its primary channel: an ack, PKI_UNKNOWN_PUBKEY when it has no key for the sender
+ * (the sender's radio then sends it its NodeInfo), or NO_CHANNEL when it cannot read it (an old
+ * key, or a direct text that was not public-key encrypted). A reply the sender cannot read ends
+ * in MAX_RETRANSMIT. Keys are pinned: a NodeInfo never replaces a key a radio already holds.
+ *
  * Everything is delivered asynchronously on the microtask queue (no timers),
  * so tests can drive time with Jest fake timers.
  */
-import { create, toBinary, type MessageInitShape } from '@bufbuild/protobuf';
+import { create, fromBinary, toBinary, type MessageInitShape } from '@bufbuild/protobuf';
 import { Admin, Channel, Config, Mesh, Portnums, Telemetry } from '../protobufs';
 import {
   BROADCAST_ADDR,
   DEFAULT_HOP_LIMIT,
+  PUBLIC_KEY_BYTES,
   RADIO_TX_QUEUE_SIZE,
   decodeAdmin,
   decodeToRadio,
@@ -37,6 +47,7 @@ import {
 import { encodeDeviceMetrics } from '../codec/telemetry';
 import type { LinkStatus, Transport, Unsubscribe } from '../transport';
 import { FIRMWARE_TEXT_RATE_LIMIT_MS } from '../firmware';
+import { FIRMWARE_ERRNO } from '../delivery';
 import { encodeUtf8 } from '../runtime';
 
 type FromRadioInit = MessageInitShape<typeof Mesh.FromRadioSchema>;
@@ -87,6 +98,35 @@ export interface FakeRadioOptions {
   textRateLimitMs?: number;
   /** This radio's own DeviceMetrics in its config-dump NodeInfo. Default: none (as before telemetry runs). */
   deviceMetrics?: DeviceMetricsInit;
+  /**
+   * Public-key direct messages, as firmware 2.5+ does (default true). False: an older radio
+   * with no keys, whose direct messages are encrypted with the channel key.
+   */
+  pki?: boolean;
+  /** This radio's public key. Default: fakePublicKey(nodeNum). */
+  publicKey?: Uint8Array;
+}
+
+/** A radio's reply to a packet addressed to it, and the channel it goes out on. */
+interface AirReply {
+  error: Mesh.Routing_Error;
+  channel: { name: string; psk: Uint8Array };
+}
+
+/** What one radio made of a packet it heard. */
+interface RxResult {
+  /** It could decrypt it. */
+  heard: boolean;
+  /** Its Routing reply, for a want_ack packet addressed to it. */
+  reply?: AirReply;
+}
+
+/** What the air did with a transmission. */
+export interface AirResult {
+  /** Radios that could decrypt it. */
+  heard: number[];
+  /** Routing replies by the node that sent them. */
+  replies: Map<number, AirReply>;
 }
 
 interface AirPacket {
@@ -97,16 +137,39 @@ interface AirPacket {
   wantAck: boolean;
   channel: { name: string; psk: Uint8Array };
   data: Mesh.Data;
+  /** A direct message encrypted to `recipientKey` by the radio holding `senderKey`. */
+  pki?: { senderKey: Uint8Array; recipientKey: Uint8Array };
 }
 
-/** QueueStatus.res the fake reports when its TX queue is full (any non-zero value means rejected). */
-export const QUEUE_FULL_RES = 1;
+/** QueueStatus.res the fake reports when its TX queue is full (firmware's ERRNO_UNKNOWN). */
+export const QUEUE_FULL_RES = FIRMWARE_ERRNO.unknown;
+
+/** Ports firmware never public-key encrypts, even to one node (Router::perhapsEncode). */
+const PKI_EXEMPT_PORTS: readonly number[] = [
+  Portnums.PortNum.NODEINFO_APP,
+  Portnums.PortNum.ROUTING_APP,
+  Portnums.PortNum.POSITION_APP,
+  Portnums.PortNum.TRACEROUTE_APP,
+];
+
+/** A deterministic stand-in for a radio's Curve25519 public key. */
+export function fakePublicKey(seed: number): Uint8Array {
+  return Uint8Array.from(
+    { length: PUBLIC_KEY_BYTES },
+    (_, i) => (seed >>> (8 * (i % 4))) ^ (i * 29),
+  );
+}
+
+const hasKey = (key: Uint8Array | undefined): key is Uint8Array => key?.length === PUBLIC_KEY_BYTES;
 
 export const TEST_PSK = Uint8Array.from({ length: 32 }, (_, i) => (i * 7 + 3) & 0xff);
 
 export class FakeRadio implements Transport {
   readonly nodeNum: number;
-  readonly user: Mesh.User;
+  /** Our node info; other radios on the air hold this object until they hear a new one. */
+  user: Mesh.User;
+  /** Firmware 2.5+ public-key direct messages (FakeRadioOptions.pki). */
+  readonly pki: boolean;
   firmwareVersion: string;
   readonly channels: (Channel.Channel | undefined)[] = [];
   readonly config: Record<string, Config.Config['payloadVariant']['value']> = {};
@@ -148,10 +211,12 @@ export class FakeRadio implements Transport {
 
   constructor(opts: FakeRadioOptions) {
     this.nodeNum = opts.nodeNum >>> 0;
+    this.pki = opts.pki ?? true;
     this.user = create(Mesh.UserSchema, {
       id: nodeId(this.nodeNum),
       longName: opts.longName ?? `Node ${this.nodeNum.toString(16)}`,
       shortName: opts.shortName ?? this.nodeNum.toString(16).slice(-4),
+      ...(this.pki ? { publicKey: opts.publicKey ?? fakePublicKey(this.nodeNum) } : {}),
     });
     this.firmwareVersion = opts.firmwareVersion ?? '2.7.26.54e0d8d';
     this.ackMode = opts.ackMode ?? 'auto';
@@ -341,6 +406,14 @@ export class FakeRadio implements Transport {
       .map((w) => w.payloadVariant.value as number);
   }
 
+  /**
+   * New keys, as after a factory reset. Radios that heard the old key keep it (keys are pinned),
+   * so their direct messages to us fail until they forget us.
+   */
+  regenerateKeys(publicKey: Uint8Array): void {
+    this.user = create(Mesh.UserSchema, { ...this.user, publicKey });
+  }
+
   /** Lets queued phone sends leave the TX queue (when drainTxQueue is false). */
   drainQueue(): void {
     this.txInFlight = 0;
@@ -367,11 +440,54 @@ export class FakeRadio implements Transport {
     return -1;
   }
 
-  /** Called by FakeAir when a packet reaches this radio. Returns true if it could decrypt it. */
-  receiveFromAir(p: AirPacket, hopLimit: number): boolean {
+  /** Called by FakeAir when a packet reaches this radio: whether it could decrypt it, and its reply. */
+  receiveFromAir(p: AirPacket, hopLimit: number): RxResult {
+    const forUs = p.to === this.nodeNum;
+    // Our answer to a want_ack packet for us; firmware sends errors on the primary channel.
+    const answer = (error: Mesh.Routing_Error, channel = this.primaryChannel()): RxResult => ({
+      heard: error === Mesh.Routing_Error.NONE,
+      ...(forUs && p.wantAck && channel ? { reply: { error, channel } } : {}),
+    });
+    if (p.pki) {
+      if (!forUs) return { heard: false }; // Only the destination can read it.
+      if (!this.pki) return answer(Mesh.Routing_Error.NO_CHANNEL);
+      const senderKey = this.knownNodes.get(p.from)?.publicKey;
+      if (!hasKey(senderKey)) return answer(Mesh.Routing_Error.PKI_UNKNOWN_PUBKEY);
+      if (
+        !bytesEqual(senderKey, p.pki.senderKey) ||
+        !bytesEqual(p.pki.recipientKey, this.user.publicKey)
+      ) {
+        return answer(Mesh.Routing_Error.NO_CHANNEL); // An old key: it decrypts to nothing.
+      }
+      // Decrypted with the sender's key: channel 0, whatever channel either radio is on.
+      this.deliverFromAir(p, hopLimit, 0, { pkiEncrypted: true, publicKey: senderKey });
+      return answer(Mesh.Routing_Error.NONE);
+    }
     const idx = this.channelIndexFor(p.channel.name, p.channel.psk);
-    if (idx < 0) return false;
-    if (p.to !== BROADCAST_ADDR && p.to !== this.nodeNum) return true; // Heard, not for us.
+    if (idx < 0) return answer(Mesh.Routing_Error.NO_CHANNEL);
+    if (p.to !== BROADCAST_ADDR && !forUs) return { heard: true }; // Heard, not for us.
+    if (forUs && this.pki && Number(p.data.portnum) === Portnums.PortNum.TEXT_MESSAGE_APP) {
+      // Firmware 2.5+: "Rejecting legacy DM" (a direct text not encrypted to our key).
+      return answer(Mesh.Routing_Error.NO_CHANNEL);
+    }
+    this.learnNodeInfo(p);
+    this.deliverFromAir(p, hopLimit, idx);
+    this.answerNodeInfoRequest(p, idx);
+    const ch = this.channels[idx]!.settings!;
+    return answer(Mesh.Routing_Error.NONE, { name: ch.name, psk: ch.psk });
+  }
+
+  private primaryChannel(): AirReply['channel'] | undefined {
+    const s = this.channels[0]?.settings;
+    return s && { name: s.name, psk: s.psk };
+  }
+
+  private deliverFromAir(
+    p: AirPacket,
+    hopLimit: number,
+    channel: number,
+    pki: { pkiEncrypted: true; publicKey: Uint8Array } | Record<string, never> = {},
+  ): void {
     this.deliverPacket(
       encodeFromRadio({
         payloadVariant: {
@@ -380,19 +496,49 @@ export class FakeRadio implements Transport {
             from: p.from,
             to: p.to,
             id: p.id,
-            channel: idx,
+            channel,
             hopStart: p.hopStart,
             hopLimit,
             wantAck: p.wantAck,
             rxTime: 1_764_100_000,
             rxSnr: 6.5,
+            ...pki,
             payloadVariant: { case: 'decoded', value: p.data },
           },
         },
       }),
     );
-    this.answerNodeInfoRequest(p, idx);
-    return true;
+  }
+
+  /** Like firmware's NodeDB::updateUser: keep the node's info, but never replace a known key. */
+  private learnNodeInfo(p: AirPacket): void {
+    if (p.data.portnum !== Portnums.PortNum.NODEINFO_APP || p.from === this.nodeNum) return;
+    let user: Mesh.User;
+    try {
+      user = fromBinary(Mesh.UserSchema, p.data.payload);
+    } catch {
+      return;
+    }
+    const known = this.knownNodes.get(p.from)?.publicKey;
+    if (hasKey(known)) user.publicKey = known;
+    this.knownNodes.set(p.from, user);
+  }
+
+  /** Our node info straight to one node (firmware's NodeInfoModule::sendOurNodeInfo). */
+  private sendOurNodeInfo(to: number, channel: AirReply['channel'], requestId = 0): void {
+    this.air?.transmit(this, {
+      from: this.nodeNum,
+      to,
+      id: this.nextPacketId++,
+      hopStart: DEFAULT_HOP_LIMIT,
+      wantAck: false,
+      channel,
+      data: create(Mesh.DataSchema, {
+        portnum: Portnums.PortNum.NODEINFO_APP,
+        payload: toBinary(Mesh.UserSchema, this.user),
+        requestId,
+      }),
+    });
   }
 
   /** Like firmware's NodeInfo module: a node-info request with want_response gets our node info back. */
@@ -403,19 +549,7 @@ export class FakeRadio implements Transport {
     if (this.answeredRequests.has(key)) return; // relay copies of the same request
     this.answeredRequests.add(key);
     const ch = this.channels[channelIndex]!.settings!;
-    this.air.transmit(this, {
-      from: this.nodeNum,
-      to: p.from,
-      id: this.nextPacketId++,
-      hopStart: DEFAULT_HOP_LIMIT,
-      wantAck: false,
-      channel: { name: ch.name, psk: ch.psk },
-      data: create(Mesh.DataSchema, {
-        portnum: Portnums.PortNum.NODEINFO_APP,
-        payload: toBinary(Mesh.UserSchema, this.user),
-        requestId: p.id,
-      }),
-    });
+    this.sendOurNodeInfo(p.from, { name: ch.name, psk: ch.psk }, p.id);
   }
 
   // ---- Internals ----
@@ -497,6 +631,14 @@ export class FakeRadio implements Transport {
       this.sendRouting(id, Mesh.Routing_Error.RATE_LIMIT_EXCEEDED, this.nodeNum);
       return;
     }
+    const encodeError = this.encodeError(p);
+    if (encodeError !== undefined) {
+      // Router::send: the packet is dropped with a NAK to the phone, and the error is the
+      // QueueStatus result too (the phone reads QueueStatus first).
+      this.deliverQueueStatus(encodeError, id);
+      this.sendRouting(id, encodeError, this.nodeNum);
+      return;
+    }
     const queueFull = this.txInFlight >= this.queueSize;
     const res = queueFull ? QUEUE_FULL_RES : this.queueStatusRes;
     if (res === 0) this.txInFlight++;
@@ -515,15 +657,12 @@ export class FakeRadio implements Transport {
       return;
     }
 
-    const ch = this.channels[p.channel]?.settings;
-    if (!ch || this.channels[p.channel]?.role === Channel.Channel_Role.DISABLED) {
-      if (p.wantAck) this.sendRouting(id, Mesh.Routing_Error.NO_CHANNEL, this.nodeNum);
-      return;
-    }
+    const ch = this.channels[p.channel]!.settings!;
+    const peerKey = this.usesPki(p) ? this.knownNodes.get(p.to)?.publicKey : undefined;
 
-    let heardBy: number[] = [];
+    let sent: AirResult = { heard: [], replies: new Map() };
     if (this.air) {
-      heardBy = this.air.transmit(this, {
+      sent = this.air.transmit(this, {
         from: this.nodeNum,
         to: p.to,
         id,
@@ -531,8 +670,12 @@ export class FakeRadio implements Transport {
         wantAck: p.wantAck,
         channel: { name: ch.name, psk: ch.psk },
         data,
+        ...(hasKey(peerKey)
+          ? { pki: { senderKey: this.user.publicKey, recipientKey: peerKey } }
+          : {}),
       });
     }
+    const heardBy = sent.heard;
 
     if (!p.wantAck || this.ackMode === 'none') return;
     if (this.ackMode === 'nak') {
@@ -544,11 +687,51 @@ export class FakeRadio implements Transport {
       if (!this.air || heardBy.length > 0)
         this.sendRouting(id, Mesh.Routing_Error.NONE, this.nodeNum);
       else this.sendRouting(id, Mesh.Routing_Error.MAX_RETRANSMIT, this.nodeNum);
-    } else if (!this.air || heardBy.includes(p.to)) {
+    } else if (!this.air) {
       this.sendRouting(id, Mesh.Routing_Error.NONE, p.to);
     } else {
-      this.sendRouting(id, Mesh.Routing_Error.MAX_RETRANSMIT, this.nodeNum);
+      // The destination's ack or error, if we can read the channel it came back on; else our
+      // radio retries and gives up.
+      const reply = sent.replies.get(p.to);
+      if (!reply || this.channelIndexFor(reply.channel.name, reply.channel.psk) < 0) {
+        this.sendRouting(id, Mesh.Routing_Error.MAX_RETRANSMIT, this.nodeNum);
+        return;
+      }
+      this.sendRouting(id, reply.error, p.to);
+      if (reply.error === Mesh.Routing_Error.PKI_UNKNOWN_PUBKEY && this.pki) {
+        // ReliableRouter: "PKI decrypt failure, send a NodeInfo", so a retry can work.
+        this.sendOurNodeInfo(p.to, reply.channel);
+      }
     }
+  }
+
+  /** Firmware public-key encrypts this phone packet (a direct message on a port that allows it). */
+  private usesPki(p: Mesh.MeshPacket): boolean {
+    return (
+      this.pki &&
+      p.to !== BROADCAST_ADDR &&
+      p.to !== this.nodeNum &&
+      p.payloadVariant.case === 'decoded' &&
+      !PKI_EXEMPT_PORTS.includes(Number(p.payloadVariant.value.portnum))
+    );
+  }
+
+  /** Why Router::perhapsEncode would refuse this phone packet, if it would. */
+  private encodeError(p: Mesh.MeshPacket): Mesh.Routing_Error | undefined {
+    if (p.payloadVariant.case !== 'decoded') return undefined;
+    const data = p.payloadVariant.value;
+    if (data.portnum === Portnums.PortNum.ADMIN_APP && (p.to === this.nodeNum || p.to === 0)) {
+      return undefined; // Local admin never goes on the air.
+    }
+    const ch = this.channels[p.channel];
+    if (!ch?.settings || ch.role === Channel.Channel_Role.DISABLED) {
+      return Mesh.Routing_Error.NO_CHANNEL;
+    }
+    if (this.usesPki(p) && !hasKey(this.knownNodes.get(p.to)?.publicKey)) {
+      // "Unknown public key for destination node, refusing to send legacy DM".
+      return Mesh.Routing_Error.PKI_SEND_FAIL_PUBLIC_KEY;
+    }
+    return undefined;
   }
 
   /** A text from the phone inside the firmware's rate-limit window (accepted ones restart it). */
@@ -661,8 +844,8 @@ export class FakeAir {
     return this;
   }
 
-  /** Returns the node numbers of radios that could decrypt it. */
-  transmit(sender: FakeRadio, p: AirPacket): number[] {
+  /** Returns the radios that could decrypt it, and the replies of those it was addressed to. */
+  transmit(sender: FakeRadio, p: AirPacket): AirResult {
     this.log.push(p);
     return this.deliver(sender, p, 1 + this.duplicates);
   }
@@ -675,7 +858,7 @@ export class FakeAir {
     const p = this.log[index];
     if (!p) throw new Error('FakeAir: nothing to rebroadcast');
     const sender = [...this.radios].find((r) => r.nodeNum === p.from);
-    return this.deliver(sender, p, copies, 1);
+    return this.deliver(sender, p, copies, 1).heard;
   }
 
   private deliver(
@@ -683,17 +866,19 @@ export class FakeAir {
     p: AirPacket,
     copies: number,
     firstHop = 0,
-  ): number[] {
-    const heard: number[] = [];
+  ): AirResult {
+    const result: AirResult = { heard: [], replies: new Map() };
     for (const r of this.radios) {
       if (r === sender) continue;
       let ok = false;
       for (let c = 0; c < copies; c++) {
-        ok = r.receiveFromAir(p, Math.max(0, p.hopStart - firstHop - c)) || ok;
+        const rx = r.receiveFromAir(p, Math.max(0, p.hopStart - firstHop - c));
+        ok = rx.heard || ok;
+        if (rx.reply && !result.replies.has(r.nodeNum)) result.replies.set(r.nodeNum, rx.reply);
       }
-      if (ok) heard.push(r.nodeNum);
+      if (ok) result.heard.push(r.nodeNum);
     }
-    return heard;
+    return result;
   }
 }
 
@@ -703,4 +888,4 @@ function bytesEqual(a: Uint8Array, b: Uint8Array): boolean {
   return true;
 }
 
-export type { AirPacket };
+export type { AirPacket, AirReply };
