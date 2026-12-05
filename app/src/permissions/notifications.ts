@@ -5,6 +5,7 @@ import {
   type NotificationPermissionsStatus,
 } from 'expo-notifications';
 
+import { setUpNotificationChannels } from '../notifications/channels';
 import { askPermission, type PermissionCopy } from './askPermission';
 
 /**
@@ -25,15 +26,23 @@ const granted = (status: NotificationPermissionsStatus) =>
   status.ios?.status === IosAuthorizationStatus.PROVISIONAL ||
   status.ios?.status === IosAuthorizationStatus.AUTHORIZED;
 
+/** Whether the phone lets the app post notifications. Never asks. */
+export async function notificationsAllowed(): Promise<boolean> {
+  return granted(await getPermissionsAsync());
+}
+
 export function ensureNotificationPermission(): Promise<boolean> {
   return askPermission({
     copy: NOTIFICATIONS_PERMISSION_COPY,
-    isGranted: async () => granted(await getPermissionsAsync()),
-    request: async () =>
-      granted(
+    isGranted: notificationsAllowed,
+    request: async () => {
+      // Android 13+ shows its prompt only once the app has a notification channel.
+      await setUpNotificationChannels();
+      return granted(
         await requestPermissionsAsync({
           ios: { allowAlert: true, allowSound: true, allowBadge: false },
         }),
-      ),
+      );
+    },
   });
 }

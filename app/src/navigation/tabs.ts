@@ -27,3 +27,16 @@ export type TabName = (typeof TABS)[number]['name'];
 export function tabTitle(name: TabName): string {
   return TABS.find((tab) => tab.name === name)!.title;
 }
+
+/** Unread counts past this show as "99+" on a tab's badge. */
+export const MAX_BADGE_COUNT = 99;
+
+/** A tab badge's text: the unread count, capped ("99+"). */
+export function unreadBadgeText(count: number): string {
+  return count > MAX_BADGE_COUNT ? `${MAX_BADGE_COUNT}+` : String(count);
+}
+
+/** What a screen reader says for a tab: its label, and how many are unread ("Chat, 2 unread"). */
+export function tabAccessibilityLabel(label: string, unread: number): string {
+  return unread > 0 ? `${label}, ${unread} unread` : label;
+}

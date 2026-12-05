@@ -85,6 +85,21 @@ describe('our own deadline: prompt first', () => {
     expect(onAir(air, AppMessageType.OverdueAlert)).toEqual([]);
   });
 
+  it('says which prompt is ahead, with its alert time, until the deadline', async () => {
+    const { phones } = await party();
+    const m = monitor(phones[0]!);
+    expect(m.upcomingSelfPrompt).toBeNull();
+    phones[0]!.checkIns.checkIn({ mode: CheckInMode.Spot, pin: HOME });
+    expect(m.upcomingSelfPrompt).toEqual({
+      overdueAt: DEADLINE,
+      alertAt: DEADLINE + selfPromptMinutes * MINUTE_MS,
+    });
+    const prompts = collect(m, 'selfPrompt');
+    await until(DEADLINE + NOTICE);
+    expect(prompts[0]!.overdueAt).toBe(m.selfPrompt!.overdueAt);
+    expect(m.upcomingSelfPrompt).toBeNull();
+  });
+
   it('responds by checking out: no alert, ever', async () => {
     const { phones, air } = await party();
     const ms = phones.map((p) => monitor(p));

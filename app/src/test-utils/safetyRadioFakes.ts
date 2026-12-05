@@ -1,0 +1,89 @@
+/**
+ * A safety radio over a fake mesh client, for tests of what the app makes of others' Ask for a
+ * Hand and overdue alerts: the real HelpInbox (core's de-duplication) and the app's alert store,
+ * with a client that hears messages on demand and an overdue monitor that fires on demand.
+ */
+import type { MemberCheckIn, OverdueEvents, SelfPromptEvent } from '@huntclub/core';
+import { HelpInbox } from '@huntclub/core';
+import {
+  CheckInMode,
+  Emitter,
+  type AppMessage,
+  type MeshClient,
+  type MeshClientEvents,
+} from '@huntclub/mesh';
+
+import type { MapNode } from '../map/meshMapData';
+import { createAlertStore, type AlertStore } from '../safety/alerts';
+import { connectSafetyAlerts, type SafetyRadio } from '../safety/SafetyRadio';
+import { NOW } from './mapFixtures';
+
+/** Our node, and Dale's. */
+export const ME = 0x1000;
+export const DALE = 0x2000;
+/** Where we are, and a spot near it. */
+export const HERE = { lat: 40.79, lon: -77.86 };
+export const NEAR = { lat: 40.795, lon: -77.855 };
+
+export class FakeSafetyClient extends Emitter<MeshClientEvents> {
+  myNodeNum = ME;
+  nodes = new Map<number, MapNode>([[DALE, { num: DALE, user: { longName: 'Dale' } }]]);
+  sent: string[] = [];
+  sendText = (text: string) => {
+    this.sent.push(text);
+    return { id: 1, result: Promise.resolve({ status: 'sent' as const }) };
+  };
+  /** Hears an app message from the mesh (each call is one packet, so twice is a duplicate). */
+  hear(message: AppMessage) {
+    this.emit('appMessage', {
+      message,
+      packetId: 1,
+      from: message.sender,
+      to: 0,
+      channel: 0,
+      rxTime: 0,
+      rxSnr: 0,
+    });
+  }
+}
+
+export class FakeOverdue extends Emitter<OverdueEvents> {
+  selfPrompt: SelfPromptEvent | null = null;
+  /** What core's OverdueMonitor says is ahead; tests set it. */
+  upcomingSelfPrompt: SelfPromptEvent | null = null;
+  fire<K extends keyof OverdueEvents>(event: K, payload: OverdueEvents[K]) {
+    this.emit(event, payload);
+  }
+}
+
+/**
+ * A safety radio whose alerts feed an alert store, as SafetyLayer wires them in the app. Dale is
+ * checked in at the Creek Stand.
+ */
+export function connectedSafetyRadio(store: AlertStore = createAlertStore()) {
+  const client = new FakeSafetyClient();
+  const overdue = new FakeOverdue();
+  const checkIn: MemberCheckIn = {
+    node: DALE,
+    mode: CheckInMode.Stand,
+    standId: 7,
+    checkInId: 9,
+    since: NOW,
+  };
+  const board = { get: (n: number) => (n === DALE ? checkIn : undefined) };
+  const helpInbox = new HelpInbox(
+    { client: client as unknown as MeshClient, now: () => NOW },
+    board,
+  );
+  const radio = {
+    client,
+    overdue,
+    help: {} as SafetyRadio['help'],
+    helpInbox,
+    board,
+    audience: 'party',
+    names: { stand: () => 'Creek Stand' },
+  } satisfies SafetyRadio;
+  const stop = connectSafetyAlerts(radio, store, () => NOW);
+  return { client, overdue, store, stop, helpInbox, checkIn, radio };
+}

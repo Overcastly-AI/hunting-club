@@ -4,6 +4,7 @@ import { Text, View, useWindowDimensions } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { ChatConnector } from '../../chat/ChatConnector';
+import { useUnreadTotal } from '../../chat/unread';
 import { ONBOARDING_ROUTE } from '../../onboarding/routes';
 import { useOnboarded } from '../../onboarding/useOnboarded';
 import {
@@ -17,8 +18,9 @@ import {
   tabLabelLines,
   tabLabelPosition,
 } from '../../navigation/tabBarLayout';
-import { TABS } from '../../navigation/tabs';
+import { TABS, tabAccessibilityLabel, unreadBadgeText } from '../../navigation/tabs';
 import { useShortWindow } from '../../map/useShortWindow';
+import { NoticeConnector } from '../../notifications/NoticeConnector';
 import { SafetyLayer } from '../../safety/SafetyLayer';
 import { makeUiStyles, maxFontScale, sizes, uiText, useUiTheme } from '../../theme';
 
@@ -30,6 +32,7 @@ export default function TabLayout() {
   const onboarded = useOnboarded();
   // A phone on its side: one tap target tall, each word beside its icon (the web's rule).
   const short = useShortWindow();
+  const unread = useUnreadTotal();
 
   if (onboarded === undefined) return null;
   // First launch: onboarding once, then straight to the tabs.
@@ -71,7 +74,13 @@ export default function TabLayout() {
             name={name}
             options={{
               title,
-              tabBarAccessibilityLabel: accessibilityLabel,
+              tabBarAccessibilityLabel: tabAccessibilityLabel(
+                accessibilityLabel,
+                name === 'chat' ? unread : 0,
+              ),
+              // Unread messages on the Chat tab, in the unread-badge red (the alert token).
+              tabBarBadge: name === 'chat' && unread > 0 ? unreadBadgeText(unread) : undefined,
+              tabBarBadgeStyle: styles.badge,
               // The word label is spoken; the icon is decoration. The selected tab's mark sits
               // on the bar's top edge, above its icon.
               tabBarIcon: ({ color, focused }) => (
@@ -94,6 +103,7 @@ export default function TabLayout() {
       </Tabs>
       <SafetyLayer />
       <ChatConnector />
+      <NoticeConnector />
     </>
   );
 }
@@ -103,6 +113,11 @@ const useStyles = makeUiStyles((ui) => ({
   // A fixed icon box on every phone (the library's default box changes with the screen size).
   icon: { width: TAB_ICON_SIZE, height: TAB_ICON_SIZE },
   label: { ...uiText('tabLabel'), textAlign: 'center' },
+  badge: {
+    ...uiText('badge'),
+    backgroundColor: ui.colors.alert,
+    color: ui.colors['alert-foreground'],
+  },
   labelUnder: { marginTop: TAB_ICON_GAP },
   labelBeside: { marginStart: TAB_LABEL_BESIDE_GAP },
   // 24 x 2 on the bar's top edge: up past the item's padding and the library's.

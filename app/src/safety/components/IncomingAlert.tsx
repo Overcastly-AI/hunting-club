@@ -5,7 +5,7 @@ import { QUICK_REPLIES } from '../../domain/quickReplies';
 import { alertStore } from '../alertStore';
 import type { IncomingAlert as Alert } from '../alerts';
 import { useSafetyRadio } from '../hooks';
-import { incomingAlertText } from '../wording';
+import { incomingAlertText, withNote } from '../wording';
 import { Button } from '../../ui';
 import { AlertScreen } from './AlertScreen';
 
@@ -31,7 +31,7 @@ export function IncomingAlert({ alert, me, onShowOnMap = goToMapTab, canReply = 
     onShowOnMap();
   };
   return (
-    <AlertScreen visible title={title} detail={alert.note ? `${detail}\n“${alert.note}”` : detail}>
+    <AlertScreen visible title={title} detail={withNote(detail, alert.note)}>
       {alert.kind === 'help' && canReply ? (
         <Button
           variant="default"

@@ -1,0 +1,47 @@
+import { router } from 'expo-router';
+import { useEffect, useRef } from 'react';
+
+import { chatStore } from '../chat/chatStore';
+import { nodePosition } from '../map/meshMapData';
+import { alertStore } from '../safety/alertStore';
+import { useSafetyRadio } from '../safety/hooks';
+import {
+  connectAlertNotices,
+  connectChatNotices,
+  connectNoticeTaps,
+  connectStillOutNotices,
+} from './connect';
+
+const openUrl = (url: string) => router.navigate(url as Parameters<typeof router.navigate>[0]);
+
+/**
+ * Mounted once over the tabs, beside SafetyLayer and ChatConnector: while the hunter is away from
+ * the app (in the background or the phone locked), others' Ask for a Hand and overdue alerts, our
+ * own "Still out?", and party and direct texts reach them as the phone's own notifications. No
+ * push server: everything comes from the radio, so it works with no internet.
+ */
+export function NoticeConnector() {
+  const radio = useSafetyRadio();
+  // Where we are, for "0.4 mi NE" (read when a notice is posted).
+  const radioRef = useRef(radio);
+  useEffect(() => {
+    radioRef.current = radio;
+  }, [radio]);
+
+  useEffect(() => connectNoticeTaps(openUrl), []);
+  useEffect(
+    () =>
+      connectAlertNotices(alertStore, () => {
+        const r = radioRef.current;
+        const mine = r ? r.client.nodes.get(r.client.myNodeNum) : undefined;
+        return mine ? nodePosition(mine) : undefined;
+      }),
+    [],
+  );
+  useEffect(
+    () => (radio ? connectStillOutNotices(radio.overdue, radio.audience) : undefined),
+    [radio],
+  );
+  useEffect(() => connectChatNotices(chatStore), []);
+  return null;
+}
