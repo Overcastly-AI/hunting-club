@@ -25,6 +25,15 @@ export class FakeChatClient extends Emitter<MeshClientEvents> {
   sent: { text: string; opts: SendOptions | undefined }[] = [];
   sentApp: { message: AppMessage; opts: SendOptions | undefined }[] = [];
   results: DeliveryResult[] = [{ status: 'sent' }];
+  /** Nodes whose public key our radio holds (it can send them a direct message). */
+  keys = new Set<number>([CHAT_DALE]);
+  /** Nodes asked for their node info, in order. */
+  nodeInfoRequests: number[] = [];
+  hasPublicKey = (node: number) => this.keys.has(node);
+  requestNodeInfo = (node: number) => {
+    this.nodeInfoRequests.push(node);
+    return undefined;
+  };
   sendText = (body: string, opts?: SendOptions) => {
     this.sent.push({ text: body, opts });
     return {

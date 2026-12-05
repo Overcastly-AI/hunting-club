@@ -179,6 +179,7 @@ Use stock Meshtastic channels, positions and text messages. Put the hunting-spec
 - Radio GPS: `position_broadcast_secs` 120–300 with smart position on. Whether to rewrite radio config per check-in mode (flash writes, possible reboot) is decided after real-radio testing; until then use one setting (120 s + smart).
 - One phone per radio at a time. The UI needs a "Forget and re-pair" helper for lost Bluetooth bonds.
 - Record each radio's firmware version; parse unknown `FromRadio` variants leniently.
+- Direct messages (texts and SharedShape): firmware 2.5+ encrypts them to the destination's public key from its NodeInfo, whatever channel either radio is on, and refuses one when it lacks that key. The app settles a direct message on the destination's own ack (shown as "Delivered"), asks a radio it has no key for for its node info (opening the thread, or after a refused send, which then goes again by itself), and words each failure plainly with Try again. Failure mapping: `packages/mesh/src/delivery.ts`.
 
 **Channels and onboarding**
 

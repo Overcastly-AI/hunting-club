@@ -1,8 +1,8 @@
-import { MAX_TEXT_CHARS } from '@huntclub/mesh';
+import { MAX_TEXT_CHARS, type SendProblem } from '@huntclub/mesh';
 
 import { placeLabel } from '../map/labels';
 import type { HunterPlace } from '../map/types';
-import type { ChatItem, TrackedItem } from './model';
+import { directPeer, type ChatItem, type TrackedItem } from './model';
 
 /** System card text for a check-in, check-out, help request or shared harvest. */
 export function systemCardText(
@@ -39,15 +39,69 @@ export function charactersLeft(text: string): { left: number; text: string; over
   };
 }
 
-/** Under our own bubble (a text or a shared shape): "Sending…", "Delivered to 2 of 3", "Not sent". */
+/** When the radio gives no reason, or the reason is the radio itself. */
+export const NOT_SENT = 'Not sent. Check your radio.';
+
+/**
+ * Why our message did not get through, in the hunter's words: what happened and what to do. No
+ * channels or keys: radios "getting to know each other" is how two radios swap the node info a
+ * direct message needs.
+ */
+export const SEND_PROBLEM_TEXT: Record<SendProblem, { direct: string; group: string }> = {
+  'peer-unknown': {
+    direct: 'Not delivered yet. Your radio is still getting to know theirs and will send it then.',
+    group: NOT_SENT,
+  },
+  'peer-does-not-know-us': {
+    direct: 'Not delivered. Their radio is still getting to know yours. Try again in a minute.',
+    group: NOT_SENT,
+  },
+  unreadable: {
+    direct:
+      'Not delivered. Their radio couldn’t read it. Check you’re both in the same party or club.',
+    group: NOT_SENT,
+  },
+  'no-answer': {
+    direct: 'Not delivered. No answer from their radio. They may be out of range.',
+    group: 'Not sent. No other radio answered. They may be out of range.',
+  },
+  busy: {
+    direct: 'Not sent. Your radio is busy. Try again in a moment.',
+    group: 'Not sent. Your radio is busy. Try again in a moment.',
+  },
+  'too-large': {
+    direct: 'Not sent. Too long for the radio. Make it shorter.',
+    group: 'Not sent. Too long for the radio. Make it shorter.',
+  },
+  radio: { direct: NOT_SENT, group: NOT_SENT },
+};
+
+/**
+ * Under our own bubble (a text or a shared shape): "Sending…", then for a direct message
+ * "Delivered" once the other radio has it, for a group "Delivered to 2 of 3"; or why it failed.
+ */
 export function deliveryText(item: TrackedItem): string | undefined {
   if (!item.mine) return undefined;
-  if (item.sendState === 'failed') return 'Not sent. Check your radio.';
-  if (item.delivered && item.delivered.of > 0)
-    return `Delivered to ${item.delivered.to} of ${item.delivered.of}`;
+  const direct = directPeer(item.conversation) !== undefined;
+  const delivered = item.delivered;
+  const reached = (delivered?.to ?? 0) > 0;
+  if (direct && reached) return 'Delivered';
+  if (deliveryFailed(item)) {
+    return item.problem ? SEND_PROBLEM_TEXT[item.problem][direct ? 'direct' : 'group'] : NOT_SENT;
+  }
+  if (direct) return item.sendState === 'sending' ? 'Sending…' : 'Sent';
+  if (delivered && delivered.of > 0 && (reached || item.sendState !== 'sending'))
+    return `Delivered to ${delivered.to} of ${delivered.of}`;
   if (item.sendState === 'sending') return 'Sending…';
   return 'Sent';
 }
+
+/**
+ * Our message failed and nobody is known to have it: the radio gave up (its ack can be lost) and
+ * no receipt came back. Then the bubble offers Try again.
+ */
+export const deliveryFailed = (item: TrackedItem): boolean =>
+  item.mine && item.sendState === 'failed' && !((item.delivered?.to ?? 0) > 0);
 
 /** What a screen reader says for a bubble. */
 export function bubbleLabel(item: Extract<ChatItem, { kind: 'text' }>, time: string): string {

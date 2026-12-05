@@ -2,6 +2,8 @@ import { create, fromBinary, toBinary, type MessageInitShape } from '@bufbuild/p
 import { Admin, Mesh, Portnums } from '../protobufs';
 
 export const BROADCAST_ADDR = 0xffffffff;
+/** Bytes in a Meshtastic public key (Curve25519), as NodeInfo `user.public_key` carries it. */
+export const PUBLIC_KEY_BYTES = 32;
 /** Meshtastic default; spec says keep it. */
 export const DEFAULT_HOP_LIMIT = 3;
 /** Firmware DATA_PAYLOAD_LEN is 233; leave room for request_id/reply_id. */

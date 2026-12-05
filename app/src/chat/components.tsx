@@ -2,7 +2,7 @@ import { mapPlanColors, sharedMark, UI_BORDER_WIDTH } from '@huntclub/design';
 import { SharedShapeKind, type SharedShapeData } from '@huntclub/mesh';
 import { MAX_TEXT_CHARS } from '@huntclub/mesh';
 import { formatClockTime } from '@huntclub/shared';
-import { Hand, Map as MapIcon, MapPin, Send } from 'lucide-react-native';
+import { Hand, Map as MapIcon, MapPin, RotateCcw, Send } from 'lucide-react-native';
 import { Text, View } from 'react-native';
 import Svg, { Path, Rect } from 'react-native-svg';
 
@@ -10,9 +10,9 @@ import { OptionButtons } from '../components/OptionButtons';
 import { QUICK_REPLIES } from '../domain/quickReplies';
 import { placeLabel } from '../map/labels';
 import { makeUiStyles, spacing, tabularNums, uiText, useUiTheme } from '../theme';
-import type { ChatItem, ShapeItem } from './model';
+import type { ChatItem, ShapeItem, TrackedItem } from './model';
 import { previewPoints, shapeCopy, shapeSummary } from './shapes';
-import { bubbleLabel, charactersLeft, deliveryText } from './wording';
+import { bubbleLabel, charactersLeft, deliveryFailed, deliveryText } from './wording';
 import { Button, TextField } from '../ui';
 import { ControlIcon } from '../ui/icon';
 
@@ -20,16 +20,51 @@ type Text_ = Extract<ChatItem, { kind: 'text' }>;
 type System = Extract<ChatItem, { kind: 'system' }>;
 
 /**
- * A message: who, where they are and the time (13, muted), then the text (16/24). Yours sits on
- * the right on `--muted`; how far it got is under it.
+ * How far our message got, under its bubble: "Sending…", "Delivered", or why it failed in the
+ * warning colour with Try again beside it.
  */
-export function MessageBubble({ item }: { item: Text_ }) {
+function DeliveryLine({ item, onRetry }: { item: TrackedItem; onRetry?: () => void }) {
+  const styles = useStyles();
+  const delivery = deliveryText(item);
+  if (!delivery) return null;
+  const failed = deliveryFailed(item);
+  return (
+    <View style={styles.deliveryRow}>
+      <Text
+        accessibilityLiveRegion={failed ? 'polite' : 'none'}
+        style={[styles.delivery, failed && styles.problem]}
+      >
+        {delivery}
+      </Text>
+      {failed && onRetry ? (
+        <Button
+          variant="outline"
+          size="sm"
+          icon={RotateCcw}
+          label="Try again"
+          spoken="Try sending it again"
+          onPress={onRetry}
+        />
+      ) : null}
+    </View>
+  );
+}
+
+/**
+ * A message: who, where they are and the time (13, muted), then the text (16/24). Yours sits on
+ * the right on `--muted`; how far it got is under it, with Try again when it failed.
+ */
+export function MessageBubble({ item, onRetry }: { item: Text_; onRetry?: () => void }) {
   const styles = useStyles();
   const time = formatClockTime(new Date(item.at));
-  const delivery = deliveryText(item);
   return (
-    <View accessible accessibilityLabel={bubbleLabel(item, time)} style={styles.message}>
-      <View style={[styles.plate, item.mine ? styles.mine : styles.theirs]}>
+    <View style={styles.message}>
+      {/* The plate reads as one: Try again under it stays its own control. */}
+      <View
+        accessible
+        accessibilityLabel={bubbleLabel(item, time)}
+        style={[styles.plate, item.mine ? styles.mine : styles.theirs]}
+      >
         <View style={styles.meta}>
           <Text style={styles.who}>{item.mine ? 'You' : item.fromName}</Text>
           {item.place ? <Text style={styles.metaText}>{placeLabel(item.place)}</Text> : null}
@@ -37,11 +72,7 @@ export function MessageBubble({ item }: { item: Text_ }) {
         </View>
         <Text style={styles.body}>{item.text}</Text>
       </View>
-      {delivery ? (
-        <Text style={[styles.delivery, item.sendState === 'failed' && styles.problem]}>
-          {delivery}
-        </Text>
-      ) : null}
+      <DeliveryLine item={item} {...(onRetry ? { onRetry } : {})} />
     </View>
   );
 }
@@ -51,7 +82,15 @@ export function MessageBubble({ item }: { item: Text_ }) {
  * shared colour, its label and what it is, then Show on map (the conversation's shapes as a
  * temporary overlay on the Map tab). Yours sits on the right with how far it got, as a text does.
  */
-export function ShapeBubble({ item, onShow }: { item: ShapeItem; onShow: () => void }) {
+export function ShapeBubble({
+  item,
+  onShow,
+  onRetry,
+}: {
+  item: ShapeItem;
+  onShow: () => void;
+  onRetry?: () => void;
+}) {
   const styles = useStyles();
   const time = formatClockTime(new Date(item.at));
   const delivery = deliveryText(item);
@@ -85,11 +124,7 @@ export function ShapeBubble({ item, onShow }: { item: ShapeItem; onShow: () => v
           onPress={onShow}
         />
       </View>
-      {delivery ? (
-        <Text style={[styles.delivery, item.sendState === 'failed' && styles.problem]}>
-          {delivery}
-        </Text>
-      ) : null}
+      <DeliveryLine item={item} {...(onRetry ? { onRetry } : {})} />
     </View>
   );
 }
@@ -267,7 +302,13 @@ const useStyles = makeUiStyles((ui) => ({
   who: { ...uiText('sectionHead'), color: ui.colors['muted-foreground'] },
   metaText: { ...uiText('small'), ...tabularNums, color: ui.colors['muted-foreground'] },
   body: { ...uiText('body'), color: ui.colors.foreground },
-  delivery: { ...uiText('small'), color: ui.colors['muted-foreground'], alignSelf: 'flex-end' },
+  deliveryRow: {
+    alignSelf: 'flex-end',
+    alignItems: 'flex-end',
+    gap: spacing.xs,
+    maxWidth: '86%',
+  },
+  delivery: { ...uiText('small'), color: ui.colors['muted-foreground'], textAlign: 'right' },
   problem: { color: ui.colors.warning },
   system: {
     flexDirection: 'row',

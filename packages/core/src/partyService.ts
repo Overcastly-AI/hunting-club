@@ -305,6 +305,9 @@ export class PartyService extends Emitter<PartyServiceEvents> {
   private onHeard(e: HeardEvent): void {
     const party = this.party;
     if (!party || e.channel !== party.channelIndex || e.from === this.ctx.client.myNodeNum) return;
+    // A direct message decrypted with its sender's public key arrives as channel 0 from any
+    // radio that knows ours, party or not: it never proves the sender is on the party channel.
+    if (e.pkiEncrypted) return;
     const t = this.ctx.now();
     const existing = party.members.find((m) => m.node === e.from);
     if (existing) {

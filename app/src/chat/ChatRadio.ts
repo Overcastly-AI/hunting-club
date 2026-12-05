@@ -5,8 +5,12 @@ import {
   randomUint32,
   sharedShapeProblem,
   type AppMessage,
+  type DeliveryResult,
   type MeshClient,
   type RandomSource,
+  type SendHandle,
+  type SendOptions,
+  type SendProblem,
   type SharedShapeData,
   type Unsubscribe,
 } from '@huntclub/mesh';
@@ -25,16 +29,21 @@ import {
   type ChatStore,
   type ConversationKey,
   type ShapeItem,
+  type TrackedItem,
+  type TrackedPatch,
 } from './model';
 import { SHAPE_PROBLEMS } from './shapes';
-import { systemCardText } from './wording';
+import { deliveryFailed, systemCardText } from './wording';
 
 /**
  * What Chat needs from the radio. RadioProvider (Milestone 2) provides it with
  * `<ChatRadioContext.Provider>`; until then it is null and Chat says to connect a radio.
  */
 export type ChatRadio = {
-  client: Pick<MeshClient, 'on' | 'sendText' | 'sendAppMessage' | 'myNodeNum'> & {
+  client: Pick<
+    MeshClient,
+    'on' | 'sendText' | 'sendAppMessage' | 'myNodeNum' | 'hasPublicKey' | 'requestNodeInfo'
+  > & {
     nodes: ReadonlyMap<number, MapNode>;
   };
   delivery: Pick<DeliveryTracker, 'track' | 'on'>;
@@ -92,12 +101,28 @@ function systemItem(radio: ChatRadio, message: AppMessage, at: number): ChatItem
   };
 }
 
-/** Feeds the chat store from the radio: texts, system cards and delivery receipts. */
+/**
+ * A direct message our radio would not send because it had not heard the other radio's node info
+ * yet: sent again by itself once it has (connectChat).
+ */
+const waitsForPeer = (item: ChatItem, node: number): item is TrackedItem =>
+  item.kind !== 'system' &&
+  item.mine &&
+  item.sendState === 'failed' &&
+  item.problem === 'peer-unknown' &&
+  directPeer(item.conversation) === node;
+
+/**
+ * Feeds the chat store from the radio: texts, system cards and delivery receipts. A direct
+ * message that failed because our radio did not know the other radio yet is sent again, once,
+ * when its node info arrives.
+ */
 export function connectChat(
   radio: ChatRadio,
   store: ChatStore,
   now: () => number = Date.now,
 ): Unsubscribe {
+  const resent = new Set<string>();
   const offs = [
     radio.client.on('text', (event) => {
       if (event.from === radio.client.myNodeNum) return;
@@ -145,15 +170,37 @@ export function connectChat(
       if (item) store.add(item);
     }),
     radio.delivery.on('delivery', (d) =>
-      store.updateMine('messageId', d.id, {
+      store.updateMine('receipt', d.id, {
         delivered: { to: d.deliveredTo.length, of: d.expected },
       }),
     ),
+    radio.client.on('nodeinfo', ({ node }) => {
+      if (!radio.client.hasPublicKey(node.num)) return;
+      for (const item of store.getSnapshot()) {
+        if (!waitsForPeer(item, node.num) || resent.has(item.id)) continue;
+        resent.add(item.id);
+        retryChat(radio, store, item);
+      }
+    }),
   ];
   return () => offs.forEach((off) => off());
 }
 
 export class ChatSendError extends Error {}
+
+/**
+ * How a conversation goes out: a group to its channel; a direct message to the one node, with an
+ * ack (the other radio's own ack is the delivery), and how many should get it.
+ */
+function routeOf(
+  radio: ChatRadio,
+  conversation: ConversationKey,
+): { opts: SendOptions; expected: number; peer?: number } {
+  const peer = directPeer(conversation);
+  if (peer !== undefined) return { opts: { to: peer, wantAck: true }, expected: 1, peer };
+  const segment = conversation.slice('group:'.length) as 'club' | 'party';
+  return { opts: { channel: radio.channelOf(segment) }, expected: radio.groupSize(segment) };
+}
 
 /** Sends a text to a conversation and tracks it; returns the item added. */
 export function sendChat(
@@ -167,15 +214,9 @@ export function sendChat(
   if (!body) throw new ChatSendError('Type a message first');
   if ([...body].length > MAX_TEXT_CHARS)
     throw new ChatSendError(`Keep it to ${MAX_TEXT_CHARS} characters`);
-  const direct = directPeer(conversation);
-  const segment =
-    direct === undefined ? (conversation.slice('group:'.length) as 'club' | 'party') : undefined;
-  const handle = radio.client.sendText(
-    body,
-    direct !== undefined ? { to: direct, wantAck: true } : { channel: radio.channelOf(segment!) },
-  );
-  const expected = direct !== undefined ? 1 : radio.groupSize(segment!);
-  radio.delivery.track(handle.id, expected);
+  const route = routeOf(radio, conversation);
+  const handle = radio.client.sendText(body, route.opts);
+  radio.delivery.track(handle.id, route.expected);
   const me = radio.client.myNodeNum;
   const item: ChatItem = {
     kind: 'text',
@@ -189,20 +230,84 @@ export function sendChat(
     at: now(),
     sendState: 'sending',
     packetId: handle.id,
-    delivered: { to: 0, of: expected },
+    delivered: { to: 0, of: route.expected },
   };
   store.add(item);
-  trackSend(store, handle);
+  trackSend(radio, store, handle, route.peer);
   return item;
 }
 
-/** Our message's send state from the radio's result for the packet it went out in. */
-function trackSend(store: ChatStore, handle: { id: number; result: Promise<{ status: string }> }) {
-  void handle.result.then((result) =>
-    store.updateMine('packetId', handle.id, {
-      sendState: result.status === 'failed' || result.status === 'timeout' ? 'failed' : 'sent',
-    }),
-  );
+/** What failed, from the radio's result for the packet (undefined: it went out). */
+export function resultProblem(result: DeliveryResult): SendProblem | 'cancelled' | undefined {
+  switch (result.status) {
+    case 'failed':
+      return result.problem;
+    case 'timeout':
+      return 'no-answer';
+    case 'cancelled':
+      return 'cancelled';
+    default:
+      return undefined;
+  }
+}
+
+/**
+ * Our message's state from the radio's result for the packet it went out in. A direct message
+ * the other radio acked is delivered. When our radio did not know the other radio yet, it is
+ * asked for its node info (connectChat sends the message again once it arrives).
+ */
+function trackSend(radio: ChatRadio, store: ChatStore, handle: SendHandle, peer?: number) {
+  void handle.result.then((result) => {
+    const problem = resultProblem(result);
+    let patch: TrackedPatch;
+    if (problem === undefined) {
+      const deliveredByPeer = peer !== undefined && result.status === 'acked' && result.by === peer;
+      patch = { sendState: 'sent', ...(deliveredByPeer ? { delivered: { to: 1, of: 1 } } : {}) };
+    } else {
+      patch = {
+        sendState: 'failed',
+        ...(problem !== 'cancelled' ? { problem } : {}),
+      };
+      if (problem === 'peer-unknown' && peer !== undefined) radio.client.requestNodeInfo(peer);
+    }
+    store.updateMine('packetId', handle.id, patch);
+  });
+}
+
+/** The SharedShape app message for one of our shapes (sent first, and again on a retry). */
+function shapeMessage(me: number, id: number, at: number, shape: SharedShapeData): AppMessage {
+  return {
+    type: AppMessageType.SharedShape,
+    id,
+    sender: me,
+    time: Math.floor(at / 1000),
+    shape: shape.shape,
+    points: shape.points,
+    ...(shape.label ? { label: shape.label } : {}),
+  };
+}
+
+/**
+ * Sends one of our failed messages again, to the same conversation, and tracks the new try. A text
+ * goes out as a new packet; a shape keeps its app message id, so the other phone shows it once.
+ */
+export function retryChat(radio: ChatRadio, store: ChatStore, item: TrackedItem): void {
+  if (!deliveryFailed(item)) return;
+  const route = routeOf(radio, item.conversation);
+  const handle =
+    item.kind === 'text'
+      ? radio.client.sendText(item.text, route.opts)
+      : radio.client.sendAppMessage(
+          shapeMessage(radio.client.myNodeNum, item.messageId, item.at, item.shape),
+          route.opts,
+        );
+  if (item.kind === 'text') radio.delivery.track(handle.id, route.expected);
+  store.updateMine('messageId', item.messageId, {
+    sendState: 'sending',
+    packetId: handle.id,
+    problem: undefined,
+  });
+  trackSend(radio, store, handle, route.peer);
 }
 
 /**
@@ -224,18 +329,8 @@ export function sendShape(
   const me = radio.client.myNodeNum;
   const at = now();
   const id = randomUint32(radio.random ?? randomBytes);
-  const handle = radio.client.sendAppMessage(
-    {
-      type: AppMessageType.SharedShape,
-      id,
-      sender: me,
-      time: Math.floor(at / 1000),
-      shape: shape.shape,
-      points: shape.points,
-      ...(shape.label ? { label: shape.label } : {}),
-    },
-    { to: peer, wantAck: true },
-  );
+  const route = routeOf(radio, conversation);
+  const handle = radio.client.sendAppMessage(shapeMessage(me, id, at, shape), route.opts);
   // Receipts name the app message id; the radio's ack names the packet.
   radio.delivery.track(id, 1);
   const item: ShapeItem = {
@@ -253,6 +348,6 @@ export function sendShape(
     delivered: { to: 0, of: 1 },
   };
   store.add(item);
-  trackSend(store, handle);
+  trackSend(radio, store, handle, peer);
   return item;
 }

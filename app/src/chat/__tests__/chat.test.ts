@@ -16,7 +16,14 @@ import {
   fakeChatRadio,
 } from '../../test-utils/chatFixtures';
 import { NOW } from '../../test-utils/mapFixtures';
-import { ChatSendError, connectChat, sendChat, sendShape, type ChatRadio } from '../ChatRadio';
+import {
+  ChatSendError,
+  connectChat,
+  retryChat,
+  sendChat,
+  sendShape,
+  type ChatRadio,
+} from '../ChatRadio';
 import { createShapeOverlayStore } from '../shapeOverlay';
 import { previewPoints, SHAPE_PROBLEMS, shapeSummary } from '../shapes';
 import {
@@ -29,7 +36,14 @@ import {
   groupConversation,
   type ChatItem,
 } from '../model';
-import { bubbleLabel, charactersLeft, deliveryText, systemCardText } from '../wording';
+import {
+  NOT_SENT,
+  SEND_PROBLEM_TEXT,
+  bubbleLabel,
+  charactersLeft,
+  deliveryText,
+  systemCardText,
+} from '../wording';
 
 // Compile-time checks: what RadioProvider will pass fits ChatRadio.
 type Fits<T, U extends T> = U;
@@ -111,6 +125,46 @@ describe('chat wording', () => {
     );
   });
 
+  it('shows "Sending…" until the radio has sent a group message, then who has it', () => {
+    const mine = { mine: true, delivered: { to: 0, of: 2 } } as const;
+    expect(deliveryText(text({ ...mine, sendState: 'sending' }))).toBe('Sending…');
+    expect(deliveryText(text({ ...mine, sendState: 'sent' }))).toBe('Delivered to 0 of 2');
+  });
+
+  it('shows a direct message as sending, sent, then delivered once the other radio has it', () => {
+    const dm = { mine: true, conversation: directConversation(DALE) } as const;
+    const none = { to: 0, of: 1 };
+    expect(deliveryText(text({ ...dm, sendState: 'sending', delivered: none }))).toBe('Sending…');
+    expect(deliveryText(text({ ...dm, sendState: 'sent', delivered: none }))).toBe('Sent');
+    expect(deliveryText(text({ ...dm, sendState: 'sent', delivered: { to: 1, of: 1 } }))).toBe(
+      'Delivered',
+    );
+  });
+
+  it('says why a message failed, in plain words, without channel or key jargon', () => {
+    const dm = { mine: true, sendState: 'failed', conversation: directConversation(DALE) } as const;
+    expect(deliveryText(text({ ...dm, problem: 'peer-unknown' }))).toBe(
+      'Not delivered yet. Your radio is still getting to know theirs and will send it then.',
+    );
+    expect(deliveryText(text({ ...dm, problem: 'no-answer' }))).toBe(
+      'Not delivered. No answer from their radio. They may be out of range.',
+    );
+    expect(deliveryText(text({ ...dm }))).toBe(NOT_SENT);
+    // A receipt proves it arrived even when the radio's own ack was lost.
+    expect(deliveryText(text({ ...dm, problem: 'no-answer', delivered: { to: 1, of: 1 } }))).toBe(
+      'Delivered',
+    );
+    expect(
+      deliveryText(text({ mine: true, sendState: 'failed', delivered: { to: 1, of: 2 } })),
+    ).toBe('Delivered to 1 of 2');
+    expect(deliveryText(text({ mine: true, sendState: 'failed', problem: 'busy' }))).toBe(
+      'Not sent. Your radio is busy. Try again in a moment.',
+    );
+    for (const words of Object.values(SEND_PROBLEM_TEXT).flatMap((t) => [t.direct, t.group])) {
+      expect(words).not.toMatch(/channel|key|PKI|encrypt|node/i);
+    }
+  });
+
   it('reads a bubble with sender, place, time and text', () => {
     expect(bubbleLabel(text({ place: { kind: 'stand', name: 'Creek Stand' } }), '6:52 AM')).toBe(
       'Dale, Creek Stand, 6:52 AM: Seeing deer',
@@ -189,6 +243,102 @@ describe('sendChat', () => {
     expect(store.getSnapshot()[0]).toMatchObject({ sendState: 'failed' });
   });
 
+  it('shows a direct message delivered on the other radio’s own ack, without waiting for a receipt', async () => {
+    const { radio, client, store } = setup();
+    client.results = [{ status: 'acked', by: DALE, implicit: false }];
+    sendChat(radio, store, directConversation(DALE), 'Coming to you');
+    await Promise.resolve();
+    const [sent] = store.getSnapshot();
+    expect(sent).toMatchObject({ sendState: 'sent', delivered: { to: 1, of: 1 } });
+    expect(sent?.kind === 'text' && deliveryText(sent)).toBe('Delivered');
+  });
+
+  it('does not call a direct message delivered when only a relay was heard passing it on', async () => {
+    const { radio, client, store } = setup();
+    client.results = [{ status: 'acked', by: ME, implicit: true }];
+    sendChat(radio, store, directConversation(DALE), 'Coming to you');
+    await Promise.resolve();
+    const [sent] = store.getSnapshot();
+    expect(sent?.kind === 'text' && deliveryText(sent)).toBe('Sent');
+  });
+
+  it('keeps the radio’s reason for a failed send, and a cancelled send is not sent', async () => {
+    const { radio, client, store } = setup();
+    client.results = [
+      { status: 'failed', code: 5, reason: 'MAX_RETRANSMIT', problem: 'no-answer' },
+      { status: 'cancelled' },
+    ];
+    sendChat(radio, store, directConversation(DALE), 'one');
+    sendChat(radio, store, party, 'two');
+    await Promise.resolve();
+    const [one, two] = store.getSnapshot();
+    expect(one).toMatchObject({ sendState: 'failed', problem: 'no-answer' });
+    expect(two).toMatchObject({ sendState: 'failed' });
+    expect(two).not.toHaveProperty('problem');
+    expect(two?.kind === 'text' && deliveryText(two)).toBe(NOT_SENT);
+  });
+
+  it('when our radio does not know theirs yet: asks for their node info, and sends again once it arrives', async () => {
+    const { radio, client, store } = setup();
+    client.keys.clear();
+    client.results = [
+      { status: 'failed', code: 39, reason: 'PKI_SEND_FAIL_PUBLIC_KEY', problem: 'peer-unknown' },
+      { status: 'acked', by: DALE, implicit: false },
+    ];
+    const item = sendChat(radio, store, directConversation(DALE), 'Coming to you');
+    await Promise.resolve();
+    expect(store.getSnapshot()[0]).toMatchObject({ sendState: 'failed', problem: 'peer-unknown' });
+    expect(client.nodeInfoRequests).toEqual([DALE]);
+
+    // Node info without a key (or from someone else) changes nothing.
+    client.fire('nodeinfo', { node: { num: DALE } });
+    expect(client.sent).toHaveLength(1);
+    client.keys.add(DALE);
+    client.fire('nodeinfo', { node: { num: DALE } });
+    client.fire('nodeinfo', { node: { num: DALE } });
+    expect(client.sent.map((s) => s.text)).toEqual(['Coming to you', 'Coming to you']);
+    expect(client.sent[1]?.opts).toEqual({ to: DALE, wantAck: true });
+    const [again] = store.getSnapshot();
+    expect(again).toMatchObject({ id: item.id, sendState: 'sending', packetId: 102 });
+    expect(again).not.toHaveProperty('problem');
+    await Promise.resolve();
+    expect(store.getSnapshot()[0]).toMatchObject({
+      sendState: 'sent',
+      delivered: { to: 1, of: 1 },
+    });
+  });
+
+  it('Try again sends a failed group text as a new packet and counts receipts for it', async () => {
+    const { radio, client, delivery, store } = setup();
+    client.results = [
+      { status: 'failed', code: 38, reason: 'RATE_LIMIT_EXCEEDED', problem: 'busy' },
+      { status: 'sent' },
+    ];
+    const item = sendChat(radio, store, party, 'All quiet', () => NOW);
+    await Promise.resolve();
+    const failed = store.getSnapshot()[0]!;
+    expect(failed.kind === 'text' && deliveryText(failed)).toBe(SEND_PROBLEM_TEXT.busy.group);
+
+    retryChat(radio, store, failed as Extract<ChatItem, { kind: 'text' }>);
+    expect(client.sent[1]).toEqual({ text: 'All quiet', opts: { channel: 0 } });
+    expect(delivery.tracked).toEqual([
+      [101, 2],
+      [102, 2],
+    ]);
+    await Promise.resolve();
+    delivery.fire({ id: 102, deliveredTo: [DALE], expected: 2 });
+    const [sent] = store.getSnapshot();
+    expect(sent).toMatchObject({ id: item.id, messageId: item.messageId, packetId: 102 });
+    expect(sent?.kind === 'text' && deliveryText(sent)).toBe('Delivered to 1 of 2');
+  });
+
+  it('Try again does nothing for a message that has not failed', () => {
+    const { radio, client, store } = setup();
+    const item = sendChat(radio, store, party, 'All quiet');
+    retryChat(radio, store, item as Extract<ChatItem, { kind: 'text' }>);
+    expect(client.sent).toHaveLength(1);
+  });
+
   it('refuses empty and over-long messages', () => {
     const { radio, store } = setup();
     expect(() => sendChat(radio, store, party, '   ')).toThrow(ChatSendError);
@@ -231,7 +381,29 @@ describe('shapes in direct messages', () => {
     expect(store.getSnapshot()[0]).toMatchObject({ sendState: 'sent' });
     delivery.fire({ id: MESSAGE_ID, deliveredTo: [DALE], expected: 1 });
     const [sent] = store.getSnapshot();
-    expect(sent && sent.kind === 'shape' && deliveryText(sent)).toBe('Delivered to 1 of 1');
+    expect(sent && sent.kind === 'shape' && deliveryText(sent)).toBe('Delivered');
+  });
+
+  it('Try again sends a failed shape under the same message id, so the other phone shows it once', async () => {
+    const { radio, client, delivery, store } = setup();
+    client.results = [{ status: 'timeout' }, { status: 'acked', by: DALE, implicit: false }];
+    sendShape(radio, store, directConversation(DALE), ROUTE, () => NOW);
+    await Promise.resolve();
+    const failed = store.getSnapshot()[0]!;
+    expect(failed).toMatchObject({ sendState: 'failed', problem: 'no-answer' });
+
+    retryChat(radio, store, failed as Extract<ChatItem, { kind: 'shape' }>);
+    expect(client.sentApp.map((s) => s.message)).toEqual([
+      client.sentApp[0]!.message,
+      client.sentApp[0]!.message,
+    ]);
+    expect(delivery.tracked).toEqual([[MESSAGE_ID, 1]]);
+    await Promise.resolve();
+    expect(store.getSnapshot()[0]).toMatchObject({
+      packetId: 502,
+      sendState: 'sent',
+      delivered: { to: 1, of: 1 },
+    });
   });
 
   it('never sends a shape to a group, or one the shared rule refuses', () => {

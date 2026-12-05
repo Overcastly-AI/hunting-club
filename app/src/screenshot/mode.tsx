@@ -114,6 +114,9 @@ export function standInChat(now: number): ChatRadio {
       on: never,
       sendText: () => ({ ...sent(), id: packetId++ }),
       sendAppMessage: () => ({ ...sent(), id: packetId++ }),
+      // Every radio in the shot has swapped node info with ours: nothing to ask for.
+      hasPublicKey: () => true,
+      requestNodeInfo: () => undefined,
       myNodeNum: SCREENSHOT_NODES.me,
       nodes,
     } as unknown as ChatRadio['client'],

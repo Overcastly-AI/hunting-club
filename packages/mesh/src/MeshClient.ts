@@ -6,7 +6,9 @@
  * - Keeps the radio's node DB, channels and config from the config dump.
  * - Sends through a queue that respects the radio's TX queue (QueueStatus,
  *   RADIO_TX_QUEUE_SIZE slots) and paces writes (~200 ms apart).
- * - Matches Routing acks/naks to sent packets by request_id.
+ * - Matches Routing acks/naks to sent packets by request_id. A direct message settles on the
+ *   destination's own ack (a relay's implicit ack only proves a neighbour heard it), and every
+ *   failure says why (delivery.ts).
  * - Drops duplicate packets by (from, packet id), and duplicate app-port
  *   messages by (sender, message id).
  *
@@ -17,6 +19,7 @@ import { create, fromBinary, toBinary, type MessageInitShape } from '@bufbuild/p
 import { Admin, Channel, Config, Mesh, ModuleConfig, Portnums } from './protobufs';
 import {
   BROADCAST_ADDR,
+  PUBLIC_KEY_BYTES,
   RADIO_TX_QUEUE_SIZE,
   SPECIAL_CONFIG_NONCES,
   decodeFromRadio,
@@ -44,11 +47,15 @@ import type { LinkStatus, Transport, Unsubscribe } from './transport';
 import { buildProvisioningMessages, type ProvisioningPlan } from './provisioning';
 import { buildSetOwnerMessage, type Owner } from './owner';
 import { FIRMWARE_TEXT_RATE_LIMIT_MS } from './firmware';
+import { queueRejection, routingProblem, routingReason, type SendProblem } from './delivery';
 
 export type ClientState = 'disconnected' | 'connecting' | 'configuring' | 'ready';
 
 /** Added to the firmware's text rate limit, so link delays can't bring two texts too close. */
 export const TEXT_SPACING_MARGIN_MS = 250;
+
+/** At most one NodeInfo request per node this often (requestNodeInfo): airtime is shared. */
+export const NODE_INFO_REQUEST_INTERVAL_MS = 5 * 60_000;
 
 export interface NodeRecord {
   num: number;
@@ -78,6 +85,12 @@ interface RxMeta {
   rxTime: number;
   rxSnr: number;
   hopsAway?: number;
+  /**
+   * A direct message the radio decrypted with the sender's public key (firmware 2.5+). Its
+   * `channel` is then 0 whatever channel the sender used: it says nothing about which group the
+   * sender is in.
+   */
+  pkiEncrypted?: true;
 }
 
 export interface TextEvent extends RxMeta {
@@ -118,6 +131,9 @@ export interface NakEvent {
   /** Routing error code from the radio (Mesh.Routing_Error), or QueueStatus.res. */
   code: number;
   reason: string;
+  problem: SendProblem;
+  /** Who sent the Routing error (our own radio, or the destination); absent for QueueStatus. */
+  by?: number;
 }
 
 export interface MeshClientEvents {
@@ -148,7 +164,14 @@ export type DeliveryResult =
   | { status: 'acked'; by: number; implicit: boolean }
   /** No ack was requested and the radio accepted the packet. */
   | { status: 'sent' }
-  | { status: 'failed'; code: number; reason: string }
+  | {
+      status: 'failed';
+      /** Routing error code, or QueueStatus.res. */
+      code: number;
+      /** Log-safe name of the code. */
+      reason: string;
+      problem: SendProblem;
+    }
   | { status: 'timeout' }
   | { status: 'cancelled' };
 
@@ -199,6 +222,8 @@ export interface MeshClientOptions {
 
 interface Outgoing {
   id: number;
+  /** Destination node (BROADCAST_ADDR for a broadcast). */
+  to: number;
   bytes: Uint8Array;
   /** Wait for a Routing reply (ack/nak) before settling. */
   wantAck: boolean;
@@ -241,6 +266,8 @@ export class MeshClient extends Emitter<MeshClientEvents> {
 
   private readonly packetDedup: DedupCache;
   private readonly appDedup: DedupCache;
+
+  private readonly nodeInfoRequestedAt = new Map<number, number>();
 
   private queue: Outgoing[] = [];
   private awaitingQueueStatus = new Map<number, Outgoing>();
@@ -413,12 +440,14 @@ export class MeshClient extends Emitter<MeshClientEvents> {
   ): SendHandle {
     const { awaitRouting, ...packetInit } = init;
     const id = init.id ?? randomUint32(this.random);
-    const packet = buildDataPacket({ ...packetInit, id, to: init.to ?? BROADCAST_ADDR });
+    const to = (init.to ?? BROADCAST_ADDR) >>> 0;
+    const packet = buildDataPacket({ ...packetInit, id, to });
     const bytes = encodeToRadio({ payloadVariant: { case: 'packet', value: packet } });
     let resolve!: (r: DeliveryResult) => void;
     const result = new Promise<DeliveryResult>((r) => (resolve = r));
     const item: Outgoing = {
       id,
+      to,
       bytes,
       wantAck: (init.wantAck ?? false) || (awaitRouting ?? false),
       portnum: Number(init.portnum),
@@ -441,7 +470,7 @@ export class MeshClient extends Emitter<MeshClientEvents> {
    * behaviour): a quick way to learn who is on a channel. Costs one reply
    * per node, so use it once when joining, not periodically.
    */
-  sendNodeInfo(opts: { channel?: number; wantResponse?: boolean } = {}): SendHandle {
+  sendNodeInfo(opts: { channel?: number; wantResponse?: boolean; to?: number } = {}): SendHandle {
     const user = this.nodes.get(this._myNodeNum)?.user;
     if (!user) throw new Error('Our node info is not known yet (handshake not complete)');
     return this.sendPacket({
@@ -449,7 +478,31 @@ export class MeshClient extends Emitter<MeshClientEvents> {
       payload: toBinary(Mesh.UserSchema, user),
       channel: opts.channel ?? 0,
       wantResponse: opts.wantResponse ?? false,
+      ...(opts.to !== undefined ? { to: opts.to } : {}),
     });
+  }
+
+  /** True when our radio knows `node`'s public key, so it can send it a direct message. */
+  hasPublicKey(node: number): boolean {
+    return this.nodes.get(node >>> 0)?.user?.publicKey.length === PUBLIC_KEY_BYTES;
+  }
+
+  /**
+   * Swaps node info (and so public keys) with one node: sends ours straight to it and asks for
+   * its own back (stock firmware answers a NodeInfo with want_response). Firmware 2.5+ refuses
+   * a direct message to a node whose public key it lacks; this is how it learns it. Channel 0
+   * lets the radio pick the channel it last heard that node on. At most once per node every
+   * NODE_INFO_REQUEST_INTERVAL_MS; undefined when skipped (too soon, or not ready).
+   */
+  requestNodeInfo(node: number): SendHandle | undefined {
+    const to = node >>> 0;
+    if (!this.isReady || to === this._myNodeNum || to === BROADCAST_ADDR || to === 0) return;
+    const last = this.nodeInfoRequestedAt.get(to);
+    const t = this.now();
+    if (last !== undefined && t - last < NODE_INFO_REQUEST_INTERVAL_MS) return;
+    this.nodeInfoRequestedAt.set(to, t);
+    this.log('tx.nodeInfoRequest', { to });
+    return this.sendNodeInfo({ to, wantResponse: true });
   }
 
   /** Keeps the BLE link alive. Bypasses the send queue. */
@@ -632,11 +685,13 @@ export class MeshClient extends Emitter<MeshClientEvents> {
       rxSnr: p.rxSnr,
     };
     if (p.hopStart && p.hopStart >= p.hopLimit) meta.hopsAway = p.hopStart - p.hopLimit;
+    if (p.pkiEncrypted) meta.pkiEncrypted = true;
     this.log('rx.packet', {
       from: p.from,
       id: p.id,
       portnum: data.portnum,
       size: data.payload.length,
+      pki: p.pkiEncrypted,
     });
 
     if (p.from !== this._myNodeNum && p.from !== 0) {
@@ -691,7 +746,14 @@ export class MeshClient extends Emitter<MeshClientEvents> {
       }
       case Portnums.PortNum.NODEINFO_APP: {
         const user = safeDecode(Mesh.UserSchema, data.payload);
-        if (user) this.updateNode(p.from, (n) => (n.user = user));
+        if (!user) break;
+        this.updateNode(p.from, (n) => {
+          // Like the radio's node DB: a public key, once known, is never replaced by another
+          // (firmware NodeDB::updateUser). Mirror that so hasPublicKey tells what the radio has.
+          const known = n.user?.publicKey;
+          if (known?.length === PUBLIC_KEY_BYTES) user.publicKey = known;
+          n.user = user;
+        });
         break;
       }
       case HUNTCLUB_PORT: {
@@ -723,13 +785,19 @@ export class MeshClient extends Emitter<MeshClientEvents> {
         implicit: p.from === this._myNodeNum,
       };
       this.log('rx.ack', { id: data.requestId, implicit: ack.implicit });
-      if (item) this.finish(item, { status: 'acked', by: ack.by, implicit: ack.implicit });
+      // A direct message to another node is delivered only when that node acks it. Our radio
+      // also reports an implicit ack when it hears a relay pass the message on: keep waiting.
+      const relayedOnly = item !== undefined && ack.implicit && this.isRemoteDirect(item);
+      if (item && !relayedOnly) {
+        this.finish(item, { status: 'acked', by: ack.by, implicit: ack.implicit });
+      }
       this.emit('ack', ack);
     } else {
-      const reason = Mesh.Routing_Error[code] ?? `ERROR_${code}`;
+      const reason = routingReason(code);
+      const problem = routingProblem(code, p.from === this._myNodeNum);
       this.log('rx.nak', { id: data.requestId, code });
-      if (item) this.finish(item, { status: 'failed', code, reason });
-      this.emit('nak', { packetId: data.requestId, code, reason });
+      if (item) this.finish(item, { status: 'failed', code, reason, problem });
+      this.emit('nak', { packetId: data.requestId, code, reason, problem, by: p.from });
     }
   }
 
@@ -744,9 +812,10 @@ export class MeshClient extends Emitter<MeshClientEvents> {
       if (item.timer !== undefined) this.timers.clearTimeout(item.timer);
       item.timer = undefined;
       if (qs.res !== 0) {
-        const reason = `QUEUE_${qs.res}`;
-        this.finish(item, { status: 'failed', code: qs.res, reason });
-        this.emit('nak', { packetId: item.id, code: qs.res, reason });
+        const failed = queueRejection(qs.res);
+        this.log('tx.rejected', { id: item.id, code: qs.res });
+        this.finish(item, { status: 'failed', ...failed });
+        this.emit('nak', { packetId: item.id, ...failed });
       } else {
         this.onAccepted(item);
       }
@@ -770,6 +839,11 @@ export class MeshClient extends Emitter<MeshClientEvents> {
       this.log('tx.ackTimeout', { id: item.id });
       this.finish(item, { status: 'timeout' });
     }, this.ackTimeoutMs);
+  }
+
+  /** A packet for one other node (not a broadcast, not our own radio). */
+  private isRemoteDirect(item: Outgoing): boolean {
+    return item.to !== BROADCAST_ADDR && item.to !== 0 && item.to !== this._myNodeNum;
   }
 
   private finish(item: Outgoing, result: DeliveryResult): void {
