@@ -15,12 +15,10 @@ App Store Connect. Testers install it from the TestFlight app. No device registr
    `1eac20db-892d-493e-ac78-fe1fd0200d42`. That id is `EAS_PROJECT_ID` at the top of
    `app/app.config.ts` (the only place it lives) and flows into `extra.eas.projectId`.
    The id is not a secret. Do not run `eas init` again.
-4. **App Store Connect app record.** At appstoreconnect.apple.com → Apps → **+** → New App:
-   platform iOS, name *Hunt Club Mesh*, bundle ID **com.overcastly.huntclub** (register it
-   under Certificates, Identifiers & Profiles first if it is not offered), any SKU. Open
-   the app → App Information and copy the **Apple ID** (a number). Put it in
-   `app/eas.json` → `submit.production.ios.ascAppId` (the `testflight` submit profile
-   extends it), replacing `SET_ASC_APP_ID`, and commit.
+4. **App Store Connect app record.** Done. Bundle ID **com.overcastly.huntclub** is
+   registered. The App Store Connect app is *Hunt Club Mesh*, Apple ID **6843371519**.
+   That number is `submit.production.ios.ascAppId` in `app/eas.json` (the `testflight`
+   submit profile extends it). Apple Team ID **VTSPGBF47F** is `appleTeamId` alongside it.
 5. **App Store Connect API key.** Users and Access → Integrations → App Store Connect API
    → generate a key with the **App Manager** role. Download the `.p8` file (offered only
    once) and note the **Key ID** and **Issuer ID**.
@@ -33,7 +31,8 @@ App Store Connect. Testers install it from the TestFlight app. No device registr
      `ASC_ISSUER_ID`, `ASC_KEY_P8` (the whole contents of the `.p8` file).
    - Variable: `APPLE_TEAM_ID` (from step 1).
 
-   Nothing secret goes in the repo; only the EAS project id and the App Store Connect app id.
+   Nothing secret goes in the repo. The committed identifiers are the EAS project id, the
+   App Store Connect app id, and the Apple Team ID.
 8. **Internal testers.** App Store Connect → the app → TestFlight → Internal Testing →
    create a group and add testers (they must be users on your App Store Connect team; up
    to 100). Internal testers get new builds without Beta App Review.
