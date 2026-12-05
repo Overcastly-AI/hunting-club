@@ -59,6 +59,7 @@ export function sheetFixture(overrides: Partial<SheetCommon> = {}): SheetCommon 
     nearestStand: null,
     onShowStand: jest.fn(),
     hunters: [],
+    onShowHunter: jest.fn(),
     now: NOW,
     ...overrides,
   };

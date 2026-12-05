@@ -11,8 +11,8 @@ import type { ShotCoverage } from './shots';
 export const MAP_TEST_ID = 'map';
 /**
  * The chrome over it: on the Map tab the top pill, the icon stack, the compass, the footer line,
- * the legend and the sheet; in the club map editor its pill and its sheet. A dump holds one
- * screen's.
+ * the legend or the "Not saved" line and the sheet; in the club map editor its pill and its
+ * sheet. A dump holds one screen's.
  */
 export const CHROME_TEST_IDS = [
   'map-chrome-pill',
@@ -20,6 +20,7 @@ export const CHROME_TEST_IDS = [
   'map-chrome-footer',
   'map-chrome-sheet',
   'map-chrome-legend',
+  'map-chrome-offline',
   'map-chrome-compass',
   'shape-overlay',
   'edit-pill',

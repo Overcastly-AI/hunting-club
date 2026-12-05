@@ -2,35 +2,53 @@ import { LocationManager, type GeolocationPosition } from '@maplibre/maplibre-re
 import { useCallback, useEffect, useRef, useState } from 'react';
 
 import type { LatLon } from '@huntclub/mesh';
-import { ensureLocationPermission, isFix, toLatLon } from '../permissions/location';
+import {
+  ensureLocationPermission,
+  isFix,
+  isLocationAllowed,
+  toLatLon,
+} from '../permissions/location';
 
-/** Your position on this phone, for "center on me". Asks for permission on first use. */
-export function useYourLocation() {
+/**
+ * Your position on this phone, for "center on me". `locate` asks for permission on first use.
+ * With `watchIfAllowed` (the Map tab) it also starts following you as it mounts, but only when
+ * location is already allowed: it never asks then, so your dot, scent cone and sunrise and sunset
+ * show with no tap. It stays on this phone (not the mesh): sharing still needs a check-in.
+ */
+export function useYourLocation({ watchIfAllowed = false }: { watchIfAllowed?: boolean } = {}) {
   const [position, setPosition] = useState<LatLon | null>(null);
   const listening = useRef(false);
   const listener = useCallback((p: GeolocationPosition) => {
     if (isFix(p)) setPosition(toLatLon(p));
   }, []);
+  const watch = useCallback(() => {
+    if (listening.current) return;
+    LocationManager.addListener(listener);
+    listening.current = true;
+  }, [listener]);
 
-  useEffect(
-    () => () => {
+  useEffect(() => {
+    let mounted = true;
+    if (watchIfAllowed)
+      void isLocationAllowed().then((allowed) => {
+        if (allowed && mounted) watch();
+      });
+    return () => {
+      mounted = false;
       if (listening.current) LocationManager.removeListener(listener);
-    },
-    [listener],
-  );
+      listening.current = false;
+    };
+  }, [watchIfAllowed, watch, listener]);
 
   /** Returns your position, asking for permission first if needed; null if unavailable. */
   const locate = useCallback(async (): Promise<LatLon | null> => {
     const current = await ensureLocationPermission();
     if (current) {
       setPosition(current);
-      if (!listening.current) {
-        LocationManager.addListener(listener);
-        listening.current = true;
-      }
+      watch();
     }
     return current;
-  }, [listener]);
+  }, [watch]);
 
   return { position, locate };
 }
