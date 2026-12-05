@@ -11,9 +11,10 @@ App Store Connect. Testers install it from the TestFlight app. No device registr
    Note your **Team ID** (developer.apple.com → Account → Membership details).
 2. **Expo account.** Sign up at expo.dev, then on your computer:
    `npm i -g eas-cli@27.11.0` and `eas login`.
-3. **Link the project.** From `app/`: `eas init`. It creates the EAS project and prints a
-   project id. Paste it into `EAS_PROJECT_ID` at the top of `app/app.config.ts` (the only
-   place it lives) and commit it. The id is not a secret.
+3. **Link the project.** Done. The EAS project is **@overcastly/hunt-club-mesh**, id
+   `1eac20db-892d-493e-ac78-fe1fd0200d42`. That id is `EAS_PROJECT_ID` at the top of
+   `app/app.config.ts` (the only place it lives) and flows into `extra.eas.projectId`.
+   The id is not a secret. Do not run `eas init` again.
 4. **App Store Connect app record.** At appstoreconnect.apple.com → Apps → **+** → New App:
    platform iOS, name *Hunt Club Mesh*, bundle ID **com.overcastly.huntclub** (register it
    under Certificates, Identifiers & Profiles first if it is not offered), any SKU. Open
