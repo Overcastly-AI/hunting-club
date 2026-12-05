@@ -1,6 +1,7 @@
 // The shape editor's state, shared by the web admin and the app (moved here from the web's tests).
 import {
   canClose,
+  canMoveShape,
   closesShape,
   cornerLabel,
   cornerTap,
@@ -11,11 +12,23 @@ import {
   drawStillNeeded,
   drawMaxPoints,
   drawTitle,
+  DRAW_TOOLS,
+  MOVE_SHAPE_HOW,
+  moveShape,
+  shapeCentre,
+  shapeHandleLabel,
+  showsShapeHandle,
   startDrawing,
   type DrawState,
   refusedTitle,
 } from '../draw';
-import { propertyLineProblem, PROPERTY_LINE_PROBLEMS } from '../propertyLine';
+import {
+  areaProblem,
+  propertyLinePolygon,
+  propertyLineProblem,
+  PROPERTY_LINE_PROBLEMS,
+  ringAcres,
+} from '../propertyLine';
 import { SAMPLE_PROPERTY } from '../sample';
 import { TEST_SQUARE } from '../testing';
 
@@ -140,5 +153,81 @@ describe('a refused change', () => {
     expect(refusedTitle('stand', 'Creek Ladder')).toBe('Stand “Creek Ladder” not saved');
     expect(refusedTitle('area', 'North 40', true)).toBe('Area “North 40” not deleted');
     expect(refusedTitle('property line', null)).toBe('Property line not saved');
+  });
+});
+
+/** The square, closed, as an editor opens a saved shape. */
+const closedSquare = () => drawReducer(drawn(...SQUARE), { type: 'close' });
+
+describe('moving the whole shape', () => {
+  it('moves every corner with its middle, one Undo step per drag', () => {
+    const state = closedSquare();
+    const [lon, lat] = shapeCentre(state.corners)!;
+    expect(lon).toBeCloseTo(-90.002, 9);
+    expect(lat).toBeCloseTo(40.002, 9);
+    const first = drawReducer(state, { type: 'moveShape', to: [-90.001, 40.003], record: true });
+    const dragged = drawReducer(first, { type: 'moveShape', to: [-90, 40.004], record: false });
+    expect(shapeCentre(dragged.corners)![0]).toBeCloseTo(-90, 9);
+    expect(shapeCentre(dragged.corners)![1]).toBeCloseTo(40.004, 9);
+    // Still closed and the same shape: each corner as far from the middle as before.
+    expect(dragged.closed).toBe(true);
+    // (East and west a hair wider, a little further north: the same metres on the ground.)
+    dragged.corners.forEach(([lon, lat], i) => {
+      expect(lon - -90).toBeCloseTo(SQUARE[i]![0] - -90.002, 6);
+      expect(lat - 40.004).toBeCloseTo(SQUARE[i]![1] - 40.002, 9);
+    });
+    expect(drawReducer(dragged, { type: 'undo' }).corners).toEqual(state.corners);
+  });
+
+  it('keeps its size on the ground however far it goes (another farm, a state north)', () => {
+    const state = closedSquare();
+    const acres = ringAcres(state.corners);
+    const far = moveShape(state.corners, [-93.5, 45.1]);
+    expect(ringAcres(far)).toBeCloseTo(acres, 3);
+    expect(shapeCentre(far)![0]).toBeCloseTo(-93.5, 9);
+    expect(shapeCentre(far)![1]).toBeCloseTo(45.1, 9);
+    // A shape the rules took where it was, they take where it went: nothing ties it to a place.
+    expect(propertyLineProblem(propertyLinePolygon(far))).toBe(
+      propertyLineProblem(propertyLinePolygon(state.corners)),
+    );
+    expect(areaProblem(propertyLinePolygon(far))).toBeNull();
+  });
+
+  it('moves nothing with no corners, and an open shape stays open', () => {
+    const empty = startDrawing();
+    expect(canMoveShape(empty)).toBe(false);
+    expect(drawReducer(empty, { type: 'moveShape', to: [-91, 41], record: true })).toBe(empty);
+    expect(shapeCentre([])).toBeNull();
+    const open = drawn(SQUARE[0]!, SQUARE[1]!);
+    const moved = drawReducer(open, { type: 'moveShape', to: [-91, 41], record: true });
+    expect(moved.closed).toBe(false);
+    expect(moved.corners).toHaveLength(2);
+    // Its handle shows once the shape is closed; until then a tap adds a corner.
+    expect(showsShapeHandle(open)).toBe(false);
+    expect(showsShapeHandle(closedSquare())).toBe(true);
+  });
+
+  it('starts over: every corner goes, the shape opens, and Undo brings it back', () => {
+    const state = closedSquare();
+    const cleared = drawReducer(state, { type: 'clear' });
+    expect(cleared.corners).toEqual([]);
+    expect(cleared.closed).toBe(false);
+    expect(cleared.selected).toBeNull();
+    // Drawn again somewhere else from there.
+    const redrawn = drawn(...moveShape(SQUARE, [-91, 41]));
+    expect(redrawn.corners).toHaveLength(4);
+    const back = drawReducer(cleared, { type: 'undo' });
+    expect(back.corners).toEqual(state.corners);
+    expect(back.closed).toBe(true);
+    expect(drawReducer(startDrawing(), { type: 'clear' }).history).toHaveLength(0);
+  });
+
+  it('names its tools and handle the same on the web and in the app', () => {
+    expect(DRAW_TOOLS.moveShape).toBe('Move shape to the cross');
+    expect(DRAW_TOOLS.clear).toBe('Start over');
+    expect(MOVE_SHAPE_HOW).toContain(DRAW_TOOLS.moveShape);
+    expect(shapeHandleLabel(DRAW_SUBJECTS.area)).toBe(
+      'Move the whole area: drag it, or use the arrow keys',
+    );
   });
 });

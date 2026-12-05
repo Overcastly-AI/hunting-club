@@ -1,4 +1,4 @@
-import { PartyFullError } from '@huntclub/core';
+import { PartyError, PartyFullError } from '@huntclub/core';
 import { ChannelUrlError } from '@huntclub/mesh';
 
 import { partyCopy } from './copy';
@@ -8,5 +8,6 @@ export function joinErrorText(error: unknown): string {
   const copy = partyCopy.scan;
   if (error instanceof PartyFullError) return copy.full(error.limit);
   if (error instanceof ChannelUrlError) return copy.notACode;
+  if (error instanceof PartyError && error.code === 'already-in-party') return copy.alreadyInParty;
   return copy.failed;
 }

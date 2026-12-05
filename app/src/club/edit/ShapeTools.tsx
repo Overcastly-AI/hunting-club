@@ -2,6 +2,7 @@ import { mapChrome, openMapInsets, UI_BORDER_WIDTH, type SheetLayout } from '@hu
 import type { LatLon } from '@huntclub/mesh';
 import {
   canClose,
+  canMoveShape,
   DRAW_TOOLS,
   drawProblem,
   drawStillNeeded,
@@ -12,7 +13,7 @@ import {
   type DrawState,
   type DrawSubject,
 } from '@huntclub/shared';
-import { Crosshair, Pentagon, Plus, Trash2, Undo2 } from 'lucide-react-native';
+import { CircleMinus, Crosshair, Eraser, Move, Pentagon, Plus, Undo2 } from 'lucide-react-native';
 import type { ReactNode } from 'react';
 import { Text, View, type StyleProp, type ViewStyle } from 'react-native';
 
@@ -138,10 +139,18 @@ export function shapePanel(props: {
           onPress={() => dispatch({ type: 'undo' })}
         />
         <Tool
-          icon={Trash2}
+          icon={CircleMinus}
           label={DRAW_TOOLS.remove}
           disabled={selected === null}
           onPress={() => selected !== null && dispatch({ type: 'remove', index: selected })}
+        />
+        <Tool
+          icon={Move}
+          label={DRAW_TOOLS.moveShape}
+          disabled={!canMoveShape(state) || !atCross}
+          onPress={() =>
+            atCross && dispatch({ type: 'moveShape', to: lonLat(atCross), record: true })
+          }
         />
         {/* An open drawing (a line) never closes, so it has no Close shape. */}
         {state.closed || state.options?.open ? null : (
@@ -157,12 +166,23 @@ export function shapePanel(props: {
     body: (
       <>
         <HowText>{state.closed ? how.closed : how.open}</HowText>
+        {state.corners.length ? <StartOver onPress={() => dispatch({ type: 'clear' })} /> : null}
         {props.fields}
         {still && still !== props.error ? <ProblemText text={still} /> : null}
         <ErrorText error={props.error} />
       </>
     ),
   };
+}
+
+/** Start over: every corner goes, to draw the shape again somewhere else (Undo brings it back). */
+function StartOver({ onPress }: { onPress: () => void }) {
+  const styles = useStyles();
+  return (
+    <View style={styles.startOver}>
+      <Tool icon={Eraser} label={DRAW_TOOLS.clear} words onPress={onPress} />
+    </View>
+  );
 }
 
 export function HowText({ children }: { children: string }) {
@@ -256,6 +276,8 @@ const useStyles = makeUiStyles((ui) => ({
     gap: spacing.sm,
     paddingBottom: spacing.xs,
   },
+  // Its own width, at the start of the row (not stretched across the sheet).
+  startOver: { flexDirection: 'row' },
   how: { ...uiText('body'), color: ui.colors.foreground, flexShrink: 1, flexGrow: 1 },
   label: { ...uiText('label'), color: ui.colors.foreground },
   problem: { ...uiText('label'), color: ui.colors.foreground },

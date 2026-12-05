@@ -1,22 +1,36 @@
+import { tabTitle } from '../navigation/tabs';
+
+/** The tab with the Party QR code and the scan entry, by the word on the tab. */
+const QR_TAB = `the ${tabTitle('party')} tab`;
+/** The scan entry's name: the onboarding button, the tab's row and the club hint all say it. */
+const SCAN_ENTRY = 'Scan a QR code';
+
 /** Words for party screens. Plain language: no channels or keys (CLAUDE.md). */
 export const partyCopy = {
   step: {
     title: 'Your party',
-    body: 'Hunt with up to two friends. Start a party, then they scan your Party QR code from the Party tab.',
+    body: `Hunt with up to two friends. Start a party, then they scan your Party QR code from ${QR_TAB}.`,
     start: 'Start a party',
     starting: 'Starting your party…',
-    started: 'Your party is ready. Friends can join from your Party QR code on the Party tab.',
-    joined: 'You are in the party. Your party sees you on the map once you check in.',
-    scan: 'Scan a Party QR code',
+    started: `Your party is ready. Friends can join from your Party QR code on ${QR_TAB}.`,
+    scan: SCAN_ENTRY,
     continue: 'Continue',
-    needsRadio: 'Pair your radio first to start a party. You can do it later from the Party tab.',
+    needsRadio: `Pair your radio first to start a party. You can do it later from ${QR_TAB}.`,
     failed: 'Could not set up your radio for the party. Check it is connected and try again.',
   },
+  /** The scan entry on the Club tab, for a friend's Party QR code or the club's Club QR code. */
+  entry: {
+    title: SCAN_ENTRY,
+    detail: 'A friend’s Party QR code or your club’s Club QR code',
+  },
   scan: {
-    title: 'Scan a Party QR code',
-    hint: 'Point your camera at the Party QR code on a friend’s phone. They find it on their Party tab.',
-    cameraLabel: 'Camera, looking for a Party QR code',
+    title: SCAN_ENTRY,
+    hint: `Point your camera at a friend’s Party QR code (on ${QR_TAB} of their phone) or the Club QR code your club admin shows you.`,
+    cameraLabel: 'Camera, looking for a QR code',
     joining: 'Joining the party…',
+    joined: 'You are in the party. Your party sees you on the map once you check in.',
+    needsRadio: 'Pair your radio first to join a party, then scan the Party QR code again.',
+    alreadyInParty: 'You are already in a party, so this phone cannot join another one.',
     full: (max: number) => `That party is full. A party has room for ${max} hunters.`,
     notACode: 'That isn’t a Hunt Club Party QR code. Try scanning again.',
     failed: 'Could not join the party. Check your radio is connected and try again.',

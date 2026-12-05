@@ -17,8 +17,15 @@ export type AsyncState<T> =
   /** The club API refused the selected club (403) and the account has no other: not an error. */
   | { status: 'noAccess' };
 
-/** The state plus `reload()`, which runs `load()` again (Try again, Check again, after a save). */
-export type AsyncResult<T> = AsyncState<T> & { reload: () => void };
+/**
+ * The state plus `reload()`, which runs `load()` again (Try again, Check again), and `change()`,
+ * which applies a change that went through to what is shown (and cached) at once, then reloads:
+ * until the reload answers, the page shows the change, never what was cached before it.
+ */
+export type AsyncResult<T> = AsyncState<T> & {
+  reload: () => void;
+  change: (apply: (value: T) => T) => void;
+};
 
 export interface AsyncOptions {
   /** Keep showing the last loaded value (marked stale) when a reload fails like this. */
@@ -63,6 +70,16 @@ export function useAsync<T>(
   });
   const [attempt, setAttempt] = useState(0);
   const reload = useCallback(() => setAttempt((n) => n + 1), []);
+  const change = useCallback(
+    (apply: (value: T) => T) => {
+      if (last.current) {
+        const value = apply(last.current.value);
+        last.current = key ? writeCached(key, value) : { value, at: Date.now() };
+      }
+      reload();
+    },
+    [key, reload],
+  );
   // Re-runs only when a dependency changes or on reload() (the deps array is the caller's contract).
   useEffect(() => {
     let live = true;
@@ -95,5 +112,5 @@ export function useAsync<T>(
       live = false;
     };
   }, [...deps, key, attempt]);
-  return { ...state, reload };
+  return { ...state, reload, change };
 }
