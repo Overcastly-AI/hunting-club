@@ -9,7 +9,7 @@ import { CONTINENTAL_US_VIEW, basemapStyle, DEFAULT_BASEMAP_LAYER } from '../bas
 import { useMapData, type MapDataSource } from '../dataSource';
 import { useFramedBounds } from '../useFramedBounds';
 import { usePlacedLabels } from '../usePlacedLabels';
-import { MAP_CHROME_OFF, MapLayers } from './MapLayers';
+import { FLAT_NORTH_UP, MAP_CHROME_OFF, MapLayers } from './MapLayers';
 
 /** "5 out now. Tap to see the map." over the chat's strip of map. */
 export function outNowCaption(count: number): string {
@@ -50,8 +50,7 @@ export function MapStrip({ height, onPress, dataSource }: Props) {
       {...MAP_CHROME_OFF}
       dragPan={false}
       touchZoom={false}
-      touchRotate={false}
-      touchPitch={false}
+      {...FLAT_NORTH_UP}
       onLayout={placed.onLayout}
       onRegionDidChange={placed.onRegionDidChange}
     >
