@@ -15,8 +15,10 @@ import {
   layerInfoLines,
   OPACITY_STEP_VALUES,
   OVERLAY_LAYERS,
+  OVERLAY_TILES,
   polygonBounds,
   propertyLinePolygon,
+  switchOverlay,
 } from '@huntclub/shared';
 import {
   areaOutline,
@@ -763,9 +765,9 @@ describe('the Layers sheet', () => {
     await openLayers();
     const tiles = (basemap: string) =>
       screen.getAllByTestId(`basemap-tile-${basemap}`, { includeHiddenElements: true });
-    // Aerial, and Hybrid's aerial under its faint topo; Topo, and Hybrid's topo.
+    // Aerial, and Hybrid's aerial under its hillshade, contours and roads; Topo.
     expect(tiles('aerial')).toHaveLength(2);
-    expect(tiles('topo')).toHaveLength(2);
+    expect(tiles('topo')).toHaveLength(1);
     const [aerial] = tiles('aerial');
     expect(aerial!.props.source.uri).toMatch(
       new RegExp(`^${BASEMAPS.aerial.tileUrl.split('{z}')[0]!.replace(/[.]/g, '\\.')}\\d+/`),
@@ -773,8 +775,46 @@ describe('the Layers sheet', () => {
     await fireEvent(aerial!, 'error');
     expect(tiles('aerial')[0]!.props.source).not.toHaveProperty('uri');
     expect(tiles('aerial')[1]!.props.source).toHaveProperty('uri');
-    // Hybrid's topo is drawn at the catalog's opacity over its aerial.
-    expect(flat(tiles('topo')[1]!).opacity).toBe(BASEMAP_LAYERS.hybrid.draws[1]!.opacity);
+    // Hybrid's preset overlays are drawn at the catalog's opacity over its aerial; one with no
+    // bundled tile is left out once it cannot load.
+    for (const add of BASEMAP_LAYERS.hybrid.adds) {
+      const [tile] = tiles(add.overlay);
+      expect(flat(tile!).opacity ?? 1).toBe(add.opacity);
+    }
+    expect(tiles('contours')[0]!.props.source.uri).toContain('bbox=');
+    await fireEvent(tiles('hillshade')[0]!, 'error');
+    expect(
+      screen.queryAllByTestId('basemap-tile-hillshade', { includeHiddenElements: true }),
+    ).toHaveLength(0);
+  });
+
+  it('draws an overlay switched on into the map style, under everything the app adds over it', async () => {
+    await showMap({ ground: GROUND });
+    await openLayers();
+    const style = () => map().props.mapStyle as { layers: { id: string }[] };
+    const contours = OVERLAY_TILES.contours.source;
+    expect(style().layers.map((l) => l.id)).not.toContain(contours);
+    await fireEvent.press(screen.getByRole('switch', { name: OVERLAY_LAYERS.contours.label }));
+    expect(style().layers.map((l) => l.id)).toEqual([
+      'background',
+      BASEMAPS.aerial.source,
+      contours,
+    ]);
+    // A live-only layer says so, and offers its opacity, Medium to start.
+    const row = screen.getByRole('switch', { name: OVERLAY_LAYERS.contours.label });
+    expect(within(row).getByText('Needs signal')).toBeTruthy();
+    // (Club areas, also on, are at Full.)
+    expect(screen.getAllByRole('tab', { name: 'Medium', selected: true })).toHaveLength(1);
+    // The club's areas and line are layers the map adds over its style: the rasters stay under.
+    expect(
+      screen.getByTestId('layer:club-line-stroke', { includeHiddenElements: true }),
+    ).toBeTruthy();
+    // The footer credits it.
+    expect(
+      screen.getAllByText(layerCredit(switchOverlay(DEFAULT_LAYER_CHOICES, 'contours', true)), {
+        includeHiddenElements: true,
+      }).length,
+    ).toBeGreaterThan(0);
   });
 
   it('credits only the layers that are on: Hybrid names each source once', async () => {

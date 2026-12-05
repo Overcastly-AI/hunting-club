@@ -1,6 +1,15 @@
 import {
   BASEMAPS,
   DOWNLOAD_LIMITS,
+  EARTH_CIRCUMFERENCE_METRES,
+  EXPORT_TILE,
+  fillTileUrl,
+  OVERLAY_TILES,
+  TILE_SERVICES,
+  tileMercatorBox,
+  tileServiceBySource,
+  USGS_MAX_TILE_ZOOM,
+  mercatorXY,
   MAP_PACK_BUILD,
   MAP_PACK_LIMITS,
   TILE_FETCH_POLICY,
@@ -28,6 +37,75 @@ const SMALL: Bounds = [-90.01, 39.99, -89.99, 40.01];
 describe('shared map maths', () => {
   it('fills the USGS template with y before x', () => {
     expect(tileUrl('topo', 12, 1000, 1500)).toMatch(/\/tile\/12\/1500\/1000$/);
+    expect(tileUrl('hillshade', 12, 1000, 1500)).toBe(
+      'https://basemap.nationalmap.gov/arcgis/rest/services/USGSShadedReliefOnly/MapServer/tile/12/1500/1000',
+    );
+  });
+
+  it("boxes a tile in Web Mercator metres, as MapLibre's {bbox-epsg-3857} does", () => {
+    const half = EARTH_CIRCUMFERENCE_METRES / 2;
+    expect(tileMercatorBox(0, 0, 0)).toEqual([-half, -half, half, half]);
+    // Zoom 1: the north-west quarter, then the south-east one.
+    expect(tileMercatorBox(1, 0, 0)).toEqual([-half, 0, 0, half]);
+    expect(tileMercatorBox(1, 1, 1)).toEqual([0, -half, half, 0]);
+    // A deep tile: as wide as the world over 2^z, and it holds the point tileXY put in it.
+    const [lon, lat] = [-91.5, 44.6];
+    const { x, y } = tileXY(lon, lat, 16);
+    const [minX, minY, maxX, maxY] = tileMercatorBox(16, x, y);
+    expect(maxX - minX).toBeCloseTo(EARTH_CIRCUMFERENCE_METRES / 2 ** 16, 6);
+    expect(maxY - minY).toBeCloseTo(maxX - minX, 6);
+    const [wx, wy] = mercatorXY(lon, lat);
+    const [mx, my] = [wx * 2 * half - half, half - wy * 2 * half];
+    expect(mx).toBeGreaterThanOrEqual(minX);
+    expect(mx).toBeLessThan(maxX);
+    expect(my).toBeGreaterThan(minY);
+    expect(my).toBeLessThanOrEqual(maxY);
+  });
+
+  it('fills an export template with the tile box, and leaves other text alone', () => {
+    expect(fillTileUrl('https://h/x?bbox={bbox-epsg-3857}&f=image', 1, 1, 0)).toBe(
+      `https://h/x?bbox=0,0,${EARTH_CIRCUMFERENCE_METRES / 2},${EARTH_CIRCUMFERENCE_METRES / 2}&f=image`,
+    );
+    const url = new URL(tileUrl('contours', 15, 9000, 12000));
+    expect(url.origin + url.pathname).toBe(
+      'https://carto.nationalmap.gov/arcgis/rest/services/contours/MapServer/export',
+    );
+    expect(Object.fromEntries(url.searchParams)).toEqual({
+      bbox: tileMercatorBox(15, 9000, 12000).join(','),
+      bboxSR: '3857',
+      imageSR: '3857',
+      size: `${EXPORT_TILE.px},${EXPORT_TILE.px}`,
+      dpi: String(EXPORT_TILE.dpi),
+      format: 'png32',
+      transparent: 'true',
+      f: 'image',
+    });
+    const roads = new URL(tileUrl('roads', 15, 9000, 12000));
+    expect(roads.pathname).toBe('/arcgis/rest/services/transportation/MapServer/export');
+    expect(roads.searchParams.get('layers')).toMatch(/^show:(\d+,)+\d+$/);
+  });
+
+  it('serves the overlays: cached ones like the basemaps, exports live from their first zoom', () => {
+    expect(Object.keys(OVERLAY_TILES)).toEqual(['hillshade', 'water', 'contours', 'roads']);
+    for (const service of Object.values(TILE_SERVICES)) {
+      expect(tileServiceBySource(service.source)).toBe(service);
+      expect(service.maxTileZoom).toBe(USGS_MAX_TILE_ZOOM);
+      expect(service.averageTileBytes).toBeGreaterThan(0);
+      if (service.kind === 'cached') {
+        expect(service.tileUrl).toMatch(/\/MapServer\/tile\/\{z\}\/\{y\}\/\{x\}$/);
+        expect(service.minTileZoom).toBe(0);
+      } else {
+        expect(service.tileUrl).toContain('bbox={bbox-epsg-3857}');
+        expect(service.minTileZoom).toBeGreaterThan(0);
+      }
+    }
+    expect(
+      Object.values(TILE_SERVICES)
+        .filter((s) => s.kind === 'cached')
+        .map((s) => s.id),
+    ).toEqual(['topo', 'aerial', 'hillshade', 'water']);
+    expect(new Set(Object.values(TILE_SERVICES).map((s) => s.source)).size).toBe(6);
+    expect(tileServiceBySource('usgs-nope')).toBeUndefined();
   });
 
   it('enumerates exactly the tiles it counts', () => {
@@ -55,6 +133,19 @@ describe('shared map maths', () => {
     expect(last[2]).toBeGreaterThanOrEqual(SMALL[2]);
     expect(last[1]).toBeLessThanOrEqual(SMALL[1]);
     expect(rangeTileCount(range)).toBe(countTiles(SMALL, 14, 14));
+  });
+
+  it('estimates a cached overlay by its own tile size: the same tiles, far fewer bytes', () => {
+    const topo = estimatePack(SMALL, DOWNLOAD_LIMITS.minZoom, DOWNLOAD_LIMITS.maxZoom, 'topo');
+    const shade = estimatePack(
+      SMALL,
+      DOWNLOAD_LIMITS.minZoom,
+      DOWNLOAD_LIMITS.maxZoom,
+      'hillshade',
+    );
+    expect(shade.tiles).toBe(topo.tiles);
+    expect(shade.bytes).toBe(topo.tiles * OVERLAY_TILES.hillshade.averageTileBytes);
+    expect(shade.bytes).toBeLessThan(topo.bytes);
   });
 
   it('estimates a pack against the shared caps', () => {

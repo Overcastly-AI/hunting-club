@@ -4,9 +4,17 @@ import {
   type OfflinePackStatus,
 } from '@maplibre/maplibre-react-native';
 
+import {
+  TILE_SERVICES,
+  tileServiceBySource,
+  type BasemapId,
+  type RasterOverlayId,
+  type TileServiceId,
+} from '@huntclub/shared';
+
 import type { SqlDatabase } from '../db/types';
 import { writeDocument } from '../storage/documents';
-import { BASEMAPS, basemapBySource, basemapStyle, type BasemapId } from './basemaps';
+import { rasterStyle } from './basemaps';
 import {
   deleteMapPack,
   insertMapPack,
@@ -15,15 +23,16 @@ import {
   type MapPack,
   type MapPackProgress,
 } from './mapPacks';
-import { DOWNLOAD_LIMITS, type Bounds, type DetailLevel } from './tiles';
+import { DOWNLOAD_LIMITS, downloadServices, type Bounds, type DetailLevel } from './tiles';
 
 /**
  * Offline map downloads with MapLibre's offline pack manager. Tiles come
  * straight from USGS; nothing goes through our backend.
  *
- * MapLibre's offline packs need a style URL, so each basemap's style is
- * written to the app's documents folder and referenced by file:// URL. The
- * live map uses the same style object, so its tile URLs hit the downloaded tiles.
+ * MapLibre's offline packs need a style URL, so each layer's style (one tile
+ * service: a basemap, or a cached overlay such as the hillshade) is written to the
+ * app's documents folder and referenced by file:// URL. The live map's style
+ * (rasterStyle) uses the same tile URLs, so it hits the downloaded tiles.
  */
 const STYLE_FOLDER = 'map-styles';
 
@@ -34,17 +43,17 @@ function configure() {
   configured = true;
 }
 
-function offlineStyleUrl(basemap: BasemapId): Promise<string> {
+function offlineStyleUrl(service: TileServiceId): Promise<string> {
   return writeDocument(
     STYLE_FOLDER,
-    `${BASEMAPS[basemap].source}.json`,
-    JSON.stringify(basemapStyle(basemap)),
+    `${TILE_SERVICES[service].source}.json`,
+    JSON.stringify(rasterStyle([{ service, opacity: 1 }])),
   );
 }
 
 export type DownloadProgress = {
   packId: string;
-  basemap: BasemapId;
+  service: TileServiceId;
   percentage: number;
   done: boolean;
   failed: boolean;
@@ -73,19 +82,19 @@ function progressFromStatus(status: OfflinePackStatus): MapPackProgress {
  */
 function watchPack(
   db: SqlDatabase,
-  basemap: BasemapId,
+  service: TileServiceId,
   ready: Promise<unknown>,
   onProgress?: (progress: DownloadProgress) => void,
 ) {
   const progress = async (pack: OfflinePack, status: OfflinePackStatus) => {
     await ready;
     const done = status.state === 'complete';
-    onProgress?.({ packId: pack.id, basemap, percentage: status.percentage, done, failed: false });
+    onProgress?.({ packId: pack.id, service, percentage: status.percentage, done, failed: false });
     if (done) await updateMapPackProgress(db, pack.id, progressFromStatus(status));
   };
   const error = async (pack: OfflinePack) => {
     await ready;
-    onProgress?.({ packId: pack.id, basemap, percentage: 0, done: true, failed: true });
+    onProgress?.({ packId: pack.id, service, percentage: 0, done: true, failed: true });
     await updateMapPackProgress(db, pack.id, FAILED);
   };
   return {
@@ -99,9 +108,14 @@ export type DownloadRequest = {
   bounds: Bounds;
   level: Pick<DetailLevel, 'minZoom' | 'maxZoom'>;
   basemaps: readonly BasemapId[];
+  /**
+   * The cached overlays drawn now (shared `cachedOverlaysDrawn`: hillshade and water when they are
+   * on), saved alongside. Exports (contours, roads) are live only and never saved.
+   */
+  overlays?: readonly RasterOverlayId[];
 };
 
-/** Starts one offline pack per basemap layer and records each in `map_packs`. */
+/** Starts one offline pack per layer (basemap or cached overlay) and records each in `map_packs`. */
 export async function startDownload(
   db: SqlDatabase,
   request: DownloadRequest,
@@ -109,17 +123,17 @@ export async function startDownload(
 ): Promise<string[]> {
   configure();
   const ids: string[] = [];
-  for (const basemap of request.basemaps) {
+  for (const service of downloadServices(request)) {
     let markReady: () => void = () => undefined;
     const ready = new Promise<void>((resolve) => (markReady = resolve));
-    const listeners = watchPack(db, basemap, ready, onProgress);
+    const listeners = watchPack(db, service, ready, onProgress);
     const pack = await OfflineManager.createPack(
       {
-        mapStyle: await offlineStyleUrl(basemap),
+        mapStyle: await offlineStyleUrl(service),
         bounds: request.bounds,
         minZoom: request.level.minZoom,
         maxZoom: request.level.maxZoom,
-        metadata: { name: request.name, source: BASEMAPS[basemap].source },
+        metadata: { name: request.name, source: TILE_SERVICES[service].source },
       },
       listeners.progress,
       listeners.error,
@@ -130,7 +144,7 @@ export async function startDownload(
       bounds: request.bounds,
       minZoom: request.level.minZoom,
       maxZoom: request.level.maxZoom,
-      source: BASEMAPS[basemap].source,
+      source: TILE_SERVICES[service].source,
       sizeBytes: null,
       tileCount: null,
       status: 'downloading',
@@ -166,7 +180,7 @@ export async function resumeDownloads(
   configure();
   const downloading = (await listMapPacks(db)).filter((pack) => pack.status === 'downloading');
   for (const row of downloading) {
-    const basemap = basemapBySource(row.source)?.id;
+    const service = tileServiceBySource(row.source)?.id;
     let pack: OfflinePack;
     try {
       pack = await OfflineManager.getPack(row.id);
@@ -175,11 +189,11 @@ export async function resumeDownloads(
       continue;
     }
     const status = await pack.status();
-    if (status.state === 'complete' || !basemap) {
+    if (status.state === 'complete' || !service) {
       await updateMapPackProgress(db, row.id, progressFromStatus(status));
       continue;
     }
-    const listeners = watchPack(db, basemap, Promise.resolve(), onProgress);
+    const listeners = watchPack(db, service, Promise.resolve(), onProgress);
     await OfflineManager.addListener(row.id, listeners.progress, listeners.error);
     await pack.resume();
   }

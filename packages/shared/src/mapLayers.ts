@@ -1,10 +1,21 @@
 // The map layer catalog (docs/research/map-layers-2026-12-05.md "Layer picker spec"): every
 // layer the app's Layers sheet and the web's Layers panel offer, in one list, and the one picker
 // model both render from. No layer exists outside MAP_LAYERS. The tiles themselves come from
-// BASEMAPS (maps.ts), which the club map-pack builder also reads.
+// TILE_SERVICES (maps.ts: BASEMAPS, which the club map-pack builder also reads, and OVERLAY_TILES).
 
 import type { StandTypeIconName } from './enums';
-import { BASEMAPS, DOWNLOAD_LIMITS, estimatePack, formatBytes, type BasemapId } from './maps';
+import {
+  BASEMAPS,
+  DOWNLOAD_LIMITS,
+  estimatePack,
+  formatBytes,
+  OVERLAY_TILE_IDS,
+  OVERLAY_TILES,
+  TILE_SERVICES,
+  type BasemapId,
+  type OverlayTilesId,
+  type TileServiceId,
+} from './maps';
 
 /** The picker's groups, in the order they show. A group with no layers does not show. */
 export const MAP_LAYER_GROUPS = ['basemap', 'hunting', 'terrain', 'weather', 'club'] as const;
@@ -80,6 +91,9 @@ type LayerCommon = {
 /** One raster the map draws for a basemap, bottom first. */
 export type BasemapDraw = { basemap: BasemapId; opacity: number };
 
+/** One raster overlay drawn at an opacity: a preset's part, or an overlay switched on. */
+export type OverlayDraw = { overlay: RasterOverlayId; opacity: number };
+
 export const BASEMAP_LAYER_IDS = ['aerial', 'topo', 'hybrid'] as const;
 export type BasemapLayerId = (typeof BASEMAP_LAYER_IDS)[number];
 
@@ -88,16 +102,46 @@ export type BasemapLayer = LayerCommon & {
   id: BasemapLayerId;
   /** The USGS basemaps it draws, bottom first: a preset of sources, never a source of its own. */
   draws: readonly [BasemapDraw, ...BasemapDraw[]];
+  /** The raster overlays a preset draws over them (Hybrid's hillshade, contours and roads). */
+  adds: readonly OverlayDraw[];
 };
 
-export const OVERLAY_IDS = ['stands', 'areas', 'hunters', 'scent'] as const;
+/** The overlays drawn from raster tiles over the basemap (OVERLAY_TILES): one id for both. */
+export const RASTER_OVERLAY_IDS = OVERLAY_TILE_IDS;
+export type RasterOverlayId = OverlayTilesId;
+
+/**
+ * Every overlay, in the order its rows show within a group: the marks and the wind, then the
+ * raster overlays (Hunting: roads and trails, water; Terrain: contours, hillshade).
+ */
+export const OVERLAY_IDS = [
+  'stands',
+  'areas',
+  'hunters',
+  'scent',
+  'roads',
+  'water',
+  'contours',
+  'hillshade',
+] as const satisfies readonly (string | RasterOverlayId)[];
 export type OverlayId = (typeof OVERLAY_IDS)[number];
+
+/** Whether an overlay (or a tile service) is one of the raster overlays. */
+export const isRasterOverlay = (id: string): id is RasterOverlayId =>
+  (RASTER_OVERLAY_IDS as readonly string[]).includes(id);
+
+/**
+ * The order raster overlays draw in, bottom first: the shading under the water, the contours
+ * over both, and the roads and their names on top (OVERLAY_TILE_IDS' order).
+ */
+export const RASTER_DRAW_ORDER: readonly RasterOverlayId[] = OVERLAY_TILE_IDS;
 
 /**
  * An overlay row's icon, by Lucide name (the stands' is the shared ladder-stand glyph); the app
  * and the web each map the names to their own Lucide components, as they do stand icons.
  */
-export type OverlayIconName = StandTypeIconName | 'Pentagon' | 'Users' | 'Wind';
+export type OverlayIconName =
+  StandTypeIconName | 'Pentagon' | 'Users' | 'Wind' | 'Route' | 'Droplets' | 'Spline' | 'Mountain';
 
 export type OverlayLayer = LayerCommon & {
   kind: 'overlay';
@@ -113,24 +157,40 @@ export type OverlayLayer = LayerCommon & {
 
 export type MapLayer = BasemapLayer | OverlayLayer;
 
-/** Hybrid draws the topo map over the aerial at this opacity. */
-const HYBRID_TOPO_OPACITY = 0.45;
+/**
+ * Hybrid (docs/research/map-layers-2026-12-05.md "Hybrid done right"): the aerial, with the
+ * hillshade faint over it so the ground's shape reads without washing out the photo, the contours
+ * at their own default (Medium) and the roads and trails with their names, whole.
+ */
+const HYBRID_HILLSHADE_OPACITY = 0.2;
 
 const USGS_SOURCE = 'USGS The National Map';
 const USGS_INFO_SOURCE = 'U.S. Geological Survey, The National Map (public domain)';
 const CLUB_SOURCE = 'Your club';
 
-const basemapCredit = (draws: readonly BasemapDraw[]) =>
-  joinCredits(draws.map((d) => BASEMAPS[d.basemap].credit));
-const basemapAttribution = (draws: readonly BasemapDraw[]) =>
-  [...new Set(draws.map((d) => BASEMAPS[d.basemap].attribution))].join(' ');
+/** A basemap layer's rasters at their opacity, bottom first: its basemaps, then its preset's overlays. */
+export const basemapDraws = (layer: Pick<BasemapLayer, 'draws' | 'adds'>): RasterDraw[] => [
+  ...layer.draws.map((d) => ({ service: d.basemap, opacity: d.opacity })),
+  ...layer.adds.map((d) => ({ service: d.overlay, opacity: d.opacity })),
+];
+
+/** The tile services a basemap layer draws, bottom first. */
+export const basemapServices = (layer: Pick<BasemapLayer, 'draws' | 'adds'>): TileServiceId[] =>
+  basemapDraws(layer).map((d) => d.service);
+
+const servicesCredit = (services: readonly TileServiceId[]) =>
+  joinCredits(services.map((id) => TILE_SERVICES[id].credit));
+const servicesAttribution = (services: readonly TileServiceId[]) =>
+  [...new Set(services.map((id) => TILE_SERVICES[id].attribution))].join(' ');
 
 function basemapLayer(
   id: BasemapLayerId,
   label: string,
   draws: BasemapLayer['draws'],
+  adds: BasemapLayer['adds'],
   rest: Pick<LayerCommon, 'info' | 'vintage'>,
 ): BasemapLayer {
+  const services = basemapServices({ draws, adds });
   return {
     kind: 'basemap',
     id,
@@ -139,17 +199,18 @@ function basemapLayer(
     sourceLine: USGS_SOURCE,
     offline: 'pack',
     plan: 'free',
-    credit: basemapCredit(draws),
-    attribution: basemapAttribution(draws),
+    credit: servicesCredit(services),
+    attribution: servicesAttribution(services),
     web: true,
     draws,
+    adds,
     ...rest,
   };
 }
 
 /** The basemaps, one picked at a time. */
 export const BASEMAP_LAYERS: Record<BasemapLayerId, BasemapLayer> = {
-  aerial: basemapLayer('aerial', BASEMAPS.aerial.label, [{ basemap: 'aerial', opacity: 1 }], {
+  aerial: basemapLayer('aerial', BASEMAPS.aerial.label, [{ basemap: 'aerial', opacity: 1 }], [], {
     info: {
       shows: 'Photos taken from the air: timber, fields, water, roads and buildings.',
       why: 'Find edges, openings and funnels, and see the ground as it looks from a stand.',
@@ -158,7 +219,7 @@ export const BASEMAP_LAYERS: Record<BasemapLayerId, BasemapLayer> = {
     },
     vintage: 'USDA NAIP photos, refreshed by state every 2 to 3 years',
   }),
-  topo: basemapLayer('topo', BASEMAPS.topo.label, [{ basemap: 'topo', opacity: 1 }], {
+  topo: basemapLayer('topo', BASEMAPS.topo.label, [{ basemap: 'topo', opacity: 1 }], [], {
     info: {
       shows: 'Contour lines, creeks, roads, trails and place names on a paper-style map.',
       why: 'Read ridges, saddles and draws, and plan a walk in with the wind.',
@@ -170,21 +231,114 @@ export const BASEMAP_LAYERS: Record<BasemapLayerId, BasemapLayer> = {
   hybrid: basemapLayer(
     'hybrid',
     'Hybrid',
+    [{ basemap: 'aerial', opacity: 1 }],
     [
-      { basemap: 'aerial', opacity: 1 },
-      { basemap: 'topo', opacity: HYBRID_TOPO_OPACITY },
+      { overlay: 'hillshade', opacity: HYBRID_HILLSHADE_OPACITY },
+      { overlay: 'contours', opacity: OPACITY_STEP_VALUES.medium },
+      { overlay: 'roads', opacity: OPACITY_STEP_VALUES.full },
     ],
     {
       info: {
-        shows: 'The aerial photos with the topo map drawn faintly over them.',
-        why: 'See cover and terrain together: where the timber meets the ridge.',
+        shows:
+          'The aerial photos with faint hillshade, contour lines, and roads and trails with their names.',
+        why: 'See cover and terrain together: where the timber meets the ridge, and how to get there.',
         source: USGS_INFO_SOURCE,
-        accuracy: 'As Aerial and Topo. It is made on the phone from the two, not a third download.',
+        accuracy:
+          'As Aerial, Hillshade, Contours and Roads and trails. It is made on the phone from them, not a download of its own. With no signal the contours and roads do not show.',
       },
-      vintage: 'As Aerial and Topo',
+      vintage: 'As Aerial, Hillshade, Contours and Roads and trails',
     },
   ),
 };
+
+type RasterOverlayEntry = Pick<
+  OverlayLayer,
+  'group' | 'sourceLine' | 'info' | 'vintage' | 'icon' | 'defaultOpacity'
+>;
+
+/**
+ * The raster overlays' own words; the rest comes from their tile service: a cached one is saved
+ * on the phone with a download, an export is live only (its row says Needs signal).
+ */
+const RASTER_OVERLAYS: Record<RasterOverlayId, RasterOverlayEntry> = {
+  hillshade: {
+    group: 'terrain',
+    icon: 'Mountain',
+    sourceLine: 'USGS 3D Elevation Program',
+    info: {
+      shows: 'The ground lit from the northwest, so ridges, benches, draws and saddles stand out.',
+      why: 'See where the ground funnels deer and where a bench or saddle hides under the timber.',
+      source: USGS_INFO_SOURCE,
+      accuracy:
+        'Drawn from lidar where USGS has it (1 to 3 m), else 10 m elevation. Closer in, it is enlarged.',
+    },
+    vintage: 'USGS 3D Elevation Program; the shading was last refreshed September 2025',
+    defaultOpacity: 'low',
+  },
+  water: {
+    group: 'hunting',
+    icon: 'Droplets',
+    sourceLine: 'USGS National Hydrography',
+    info: {
+      shows: 'Creeks, rivers, ponds, lakes and wetlands in blue, with their names.',
+      why: 'Find water, crossings and the wet ground deer bed beside, and plan around them.',
+      source: USGS_INFO_SOURCE,
+      accuracy: 'Mapped for about 1:24,000, so allow tens of feet. Small creeks may run dry.',
+    },
+    vintage: 'USGS National Hydrography Dataset; last refreshed September 2026',
+    defaultOpacity: 'full',
+  },
+  contours: {
+    group: 'terrain',
+    icon: 'Spline',
+    sourceLine: 'USGS 3D Elevation Program',
+    info: {
+      shows: 'Lines of equal height with the elevation in feet, closer together where it is steep.',
+      why: 'Read ridges, saddles and draws, and plan a walk in that keeps the wind and the climb right.',
+      source: USGS_INFO_SOURCE,
+      accuracy:
+        'Drawn from 3D Elevation Program data, every 10 to 50 ft closer in. They show once the map is about 7 miles across or closer.',
+    },
+    vintage: 'USGS 3D Elevation Program; last refreshed October 2026',
+    defaultOpacity: 'medium',
+  },
+  roads: {
+    group: 'hunting',
+    icon: 'Route',
+    sourceLine: 'USGS National Transportation',
+    info: {
+      shows: 'Roads, 4WD roads and trails with their names and Forest Service road numbers.',
+      why: 'Find the way in and out, and where other people will be.',
+      source: 'U.S. Geological Survey, The National Map; U.S. Census Bureau; U.S. Forest Service',
+      accuracy:
+        'From Census and Forest Service road data. A road shown may be gated or closed, and is no right to cross private land.',
+    },
+    vintage: 'USGS National Transportation Dataset; last refreshed October 2026',
+    defaultOpacity: 'full',
+  },
+};
+
+function rasterOverlays(): Record<RasterOverlayId, OverlayLayer> {
+  const entry = (id: RasterOverlayId): OverlayLayer => {
+    const service = OVERLAY_TILES[id];
+    return {
+      kind: 'overlay',
+      id,
+      label: service.label,
+      ...RASTER_OVERLAYS[id],
+      offline: service.kind === 'cached' ? 'pack' : 'live-only',
+      plan: 'free',
+      credit: service.credit,
+      attribution: service.attribution,
+      web: true,
+      defaultOn: false,
+    };
+  };
+  return Object.fromEntries(RASTER_OVERLAY_IDS.map((id) => [id, entry(id)])) as Record<
+    RasterOverlayId,
+    OverlayLayer
+  >;
+}
 
 /** What the map draws over the basemap, each switched on and off. */
 export const OVERLAY_LAYERS: Record<OverlayId, OverlayLayer> = {
@@ -277,6 +431,7 @@ export const OVERLAY_LAYERS: Record<OverlayId, OverlayLayer> = {
     defaultOn: true,
     defaultOpacity: null,
   },
+  ...rasterOverlays(),
 };
 
 const byGroup = (a: MapLayer, b: MapLayer) =>
@@ -285,7 +440,7 @@ const byGroup = (a: MapLayer, b: MapLayer) =>
 /** Every layer, in the picker's group order. */
 export const MAP_LAYERS: readonly MapLayer[] = [
   ...Object.values(BASEMAP_LAYERS),
-  ...Object.values(OVERLAY_LAYERS),
+  ...OVERLAY_IDS.map((id) => OVERLAY_LAYERS[id]),
 ].sort(byGroup);
 
 /** The basemap every map starts on: aerial, the picture the design is drawn for. */
@@ -366,6 +521,70 @@ export const isDefaultLayerChoices = (choices: LayerChoices): boolean =>
 /** How opaque the map draws an overlay (1 for one always drawn whole). */
 export const overlayOpacity = (choices: LayerChoices, id: OverlayId): number =>
   OVERLAY_LAYERS[id].defaultOpacity === null ? 1 : OPACITY_STEP_VALUES[choices.opacity[id]];
+
+/** One raster the map draws: a tile service at an opacity. */
+export type RasterDraw = { service: TileServiceId; opacity: number };
+
+/**
+ * Every raster the map draws now, bottom first: the basemap's own draws, then each raster
+ * overlay in RASTER_DRAW_ORDER, once, whether switched on (at the chosen opacity, which wins) or
+ * part of the basemap's preset (Hybrid's). All of it goes under the club's areas, the property
+ * line, stands, names and hunters. The app's map style and the web's tiles both draw this list.
+ */
+export function rasterDraws(choices: LayerChoices): RasterDraw[] {
+  const layer = BASEMAP_LAYERS[choices.basemap];
+  const overlays = RASTER_DRAW_ORDER.flatMap((id): RasterDraw[] => {
+    if (choices.on[id]) return [{ service: id, opacity: overlayOpacity(choices, id) }];
+    const preset = layer.adds.find((d) => d.overlay === id);
+    return preset ? [{ service: id, opacity: preset.opacity }] : [];
+  });
+  return [...basemapDraws({ draws: layer.draws, adds: [] }), ...overlays];
+}
+
+/**
+ * The cached overlays the map draws now (switched on, or in the basemap's preset): a download on
+ * the phone saves these with the basemap. Exports are live only and never saved.
+ */
+export const cachedOverlaysDrawn = (choices: LayerChoices): RasterOverlayId[] =>
+  rasterDraws(choices).flatMap(({ service }) =>
+    isRasterOverlay(service) && OVERLAY_TILES[service].kind === 'cached' ? [service] : [],
+  );
+
+/**
+ * At most this many raster overlays are switched on at once (docs/research/map-layers-2026-12-05.md
+ * "Performance": panning stays smooth). A basemap preset's own overlays do not count: they are
+ * part of the basemap, and one switched on too is drawn once.
+ */
+export const RASTER_OVERLAY_LIMIT = 4;
+
+/**
+ * Turning `id` on would pass the limit: the raster overlays that are on, one of which the hunter
+ * picks to turn off first ("Turn one off"). Empty when there is room (or `id` is not a raster).
+ * The app and the web pass RASTER_OVERLAY_LIMIT.
+ */
+export function overlaysToMakeRoom(
+  choices: LayerChoices,
+  id: OverlayId,
+  limit: number,
+): RasterOverlayId[] {
+  if (!isRasterOverlay(id) || choices.on[id]) return [];
+  const on = RASTER_OVERLAY_IDS.filter((r) => choices.on[r]);
+  return on.length >= limit ? on : [];
+}
+
+/** Makes room: turns `off` off, then `on` on (first in Recent). */
+export const swapOverlay = (choices: LayerChoices, off: OverlayId, on: OverlayId): LayerChoices =>
+  switchOverlay(switchOverlay(choices, off, false), on, true);
+
+/** The "Turn one off" prompt's words (the app's sheet and the web's dialog). */
+export const OVERLAY_LIMIT_PROMPT = {
+  title: 'Turn one off',
+  body: (label: string) =>
+    `Up to ${RASTER_OVERLAY_LIMIT} map overlays show at once, so the map stays quick. Pick one to turn off for ${label}.`,
+  cancel: 'Keep as is',
+  /** A row's spoken name. */
+  turnOff: (label: string) => `Turn off ${label}`,
+} as const;
 
 const isOneOf = <T extends string>(list: readonly T[], value: unknown): value is T =>
   typeof value === 'string' && (list as readonly string[]).includes(value);
@@ -459,8 +678,8 @@ export type LayerPicker = {
 export type LayerPickerOptions = {
   /** The app or the web admin: the web greys the layers only the app draws. */
   surface: 'app' | 'web';
-  /** Whether a basemap works offline here (saved on the phone, or the club's pack). */
-  saved?: (basemap: BasemapId) => boolean;
+  /** Whether a basemap or a cached overlay works offline here (saved on the phone, or the club's pack). */
+  saved?: (service: TileServiceId) => boolean;
   /** Overlays this map has nothing for (no club areas drawn): their rows are left out. */
   hidden?: readonly OverlayId[];
 };
@@ -475,7 +694,7 @@ export function layerPicker(choices: LayerChoices, options: LayerPickerOptions):
     return {
       layer,
       on,
-      badge: layerBadge(layer, false),
+      badge: layerBadge(layer, isRasterOverlay(layer.id) && saved(layer.id)),
       opacity: on && layer.defaultOpacity !== null ? choices.opacity[layer.id] : null,
       unavailable,
     };
@@ -487,10 +706,8 @@ export function layerPicker(choices: LayerChoices, options: LayerPickerOptions):
       return {
         layer,
         selected: choices.basemap === id,
-        badge: layerBadge(
-          layer,
-          layer.draws.every((d) => saved(d.basemap)),
-        ),
+        // Offline once everything it saves with a download is saved (Hybrid: its hillshade too).
+        badge: layerBadge(layer, savedServices(layer).every(saved)),
       };
     }),
     recent: choices.recent.flatMap((id) => {
@@ -508,16 +725,23 @@ export function layerPicker(choices: LayerChoices, options: LayerPickerOptions):
 /** A square mile (640 acres) at mid-US latitude, for the Info sheet's download size. */
 const SQUARE_MILE_DEGREES = { lat: 40, lon: -95, side: 1609.344 / 111_320 } as const;
 
-/** About how much a square mile of a basemap takes saved on the phone, every zoom. */
-export function basemapBytesPerSquareMile(layer: BasemapLayer): number {
+/** About how much a square mile of these tile services takes saved on the phone, every zoom. */
+export function bytesPerSquareMile(services: readonly TileServiceId[]): number {
   const { lat, lon, side } = SQUARE_MILE_DEGREES;
   const wide = side / Math.cos((lat * Math.PI) / 180);
   const bounds = [lon, lat, lon + wide, lat + side] as const;
-  return layer.draws.reduce(
-    (sum, d) =>
-      sum + estimatePack(bounds, DOWNLOAD_LIMITS.minZoom, DOWNLOAD_LIMITS.maxZoom, d.basemap).bytes,
+  return services.reduce(
+    (sum, id) =>
+      sum + estimatePack(bounds, DOWNLOAD_LIMITS.minZoom, DOWNLOAD_LIMITS.maxZoom, id).bytes,
     0,
   );
+}
+
+/** What a layer saves on the phone with a download: a basemap's cached services, a cached overlay. */
+export function savedServices(layer: MapLayer): TileServiceId[] {
+  const services =
+    layer.kind === 'basemap' ? basemapServices(layer) : isRasterOverlay(layer.id) ? [layer.id] : [];
+  return services.filter((id) => TILE_SERVICES[id].kind === 'cached');
 }
 
 /** One line of a layer's Info sheet. */
@@ -530,8 +754,8 @@ export function layerInfoLines(layer: MapLayer): LayerInfoLine[] {
       ? 'Yes. It works with no signal.'
       : layer.offline === 'live-only'
         ? 'No. It needs signal.'
-        : layer.kind === 'basemap'
-          ? `Yes, once saved on the phone: about ${formatBytes(basemapBytesPerSquareMile(layer))} per square mile (640 acres).`
+        : savedServices(layer).length
+          ? `Yes, once saved on the phone: about ${formatBytes(bytesPerSquareMile(savedServices(layer)))} per square mile (640 acres).`
           : 'Yes, once saved on the phone.';
   return [
     { term: 'What it shows', text: layer.info.shows },
@@ -546,3 +770,20 @@ export function layerInfoLines(layer: MapLayer): LayerInfoLine[] {
 
 /** The Info button's spoken name for a layer. */
 export const layerInfoLabel = (layer: MapLayer): string => `About ${layer.label}`;
+
+/**
+ * Every origin the catalog's tiles come from: the web admin's Content-Security-Policy allows
+ * exactly these in img-src (infra/src/security-headers.ts), so a new layer's host is allowed by
+ * adding the layer, never by hand.
+ */
+export const MAP_TILE_ORIGINS: readonly string[] = [
+  ...new Set(
+    MAP_LAYERS.flatMap((layer) =>
+      layer.kind === 'basemap'
+        ? basemapServices(layer)
+        : isRasterOverlay(layer.id)
+          ? [layer.id]
+          : [],
+    ).map((id) => new URL(TILE_SERVICES[id].tileUrl.replace(/[{}]/g, '')).origin),
+  ),
+];

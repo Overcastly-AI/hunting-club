@@ -1,4 +1,9 @@
-import { BASEMAPS, cognitoEndpoint, USGS_BASEMAP_ORIGIN } from '@huntclub/shared';
+import {
+  cognitoEndpoint,
+  MAP_TILE_ORIGINS,
+  TILE_SERVICES,
+  USGS_BASEMAP_ORIGIN,
+} from '@huntclub/shared';
 import { dev } from '../config/dev';
 import { cloudFor } from '../src/cloud';
 import {
@@ -26,19 +31,19 @@ describe('Content-Security-Policy', () => {
       new URL(cognitoEndpoint(cloud.region)).origin,
       new URL(cloud.clubApiUrl!).origin,
     ]);
-    expect(csp['img-src']).toEqual(["'self'", 'data:', USGS_BASEMAP_ORIGIN]);
+    expect(csp['img-src']).toEqual(["'self'", 'data:', ...MAP_TILE_ORIGINS]);
     expect(csp['font-src']).toEqual(["'self'"]);
   });
 
-  it('allows live basemap tiles as images from exactly the shared USGS host, and nowhere else', () => {
-    // The host comes from the shared BASEMAPS: every basemap's tiles are on it.
-    for (const basemap of Object.values(BASEMAPS)) {
-      expect(new URL(basemap.tileUrl.replace(/[{}]/g, '')).origin).toBe(USGS_BASEMAP_ORIGIN);
+  it("allows live map tiles as images from exactly the layer catalog's USGS hosts, and nowhere else", () => {
+    // The hosts come from the shared catalog: every tile service's tiles are on one of them.
+    for (const service of Object.values(TILE_SERVICES)) {
+      expect(MAP_TILE_ORIGINS).toContain(new URL(service.tileUrl.replace(/[{}]/g, '')).origin);
     }
-    expect(USGS_BASEMAP_ORIGIN).toBe('https://basemap.nationalmap.gov');
-    expect(csp['img-src']!.filter((s) => s.startsWith('https:'))).toEqual([USGS_BASEMAP_ORIGIN]);
-    // Tiles are images: nothing fetches them, so connect-src does not name the host.
-    expect(csp['connect-src']).not.toContain(USGS_BASEMAP_ORIGIN);
+    expect(MAP_TILE_ORIGINS).toEqual([USGS_BASEMAP_ORIGIN, 'https://carto.nationalmap.gov']);
+    expect(csp['img-src']!.filter((s) => s.startsWith('https:'))).toEqual([...MAP_TILE_ORIGINS]);
+    // Tiles are images: nothing fetches them, so connect-src names none of the hosts.
+    for (const origin of MAP_TILE_ORIGINS) expect(csp['connect-src']).not.toContain(origin);
   });
 
   it('allows no inline scripts or styles at all: only files from this origin', () => {

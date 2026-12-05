@@ -14,8 +14,14 @@ import { WEB_DOMAINS } from './app';
 const USGS_BASEMAP_ROOT = 'https://basemap.nationalmap.gov/arcgis/rest/services';
 
 /**
- * The one host every USGS tile comes from. The web admin shows live tiles as images, so its
- * Content-Security-Policy allows exactly this origin in img-src (infra/src/security-headers.ts).
+ * USGS The National Map's dynamic map services (contours, transportation): no tile cache, so each
+ * tile is an `export` of its Web Mercator box, drawn by the server as a transparent PNG.
+ */
+const USGS_CARTO_ROOT = 'https://carto.nationalmap.gov/arcgis/rest/services';
+
+/**
+ * The host the USGS basemaps and cached overlays come from. The web admin's Content-Security-Policy
+ * allows every tile origin of the layer catalog (MAP_TILE_ORIGINS in mapLayers.ts), this one too.
  */
 export const USGS_BASEMAP_ORIGIN = new URL(USGS_BASEMAP_ROOT).origin;
 
@@ -34,26 +40,67 @@ export const TILE_ZOOM_OFFSET = Math.log2(MAP_TILE_SIZE / USGS_TILE_SIZE);
 
 export type BasemapId = 'topo' | 'aerial';
 
-export type Basemap = {
-  id: BasemapId;
-  /** Word label in the layer switcher. */
+/** The transparent overlays drawn over a basemap, by the tile service each comes from. */
+export const OVERLAY_TILE_IDS = ['hillshade', 'water', 'contours', 'roads'] as const;
+export type OverlayTilesId = (typeof OVERLAY_TILE_IDS)[number];
+
+/** Any raster tile service the map draws: a basemap or an overlay. */
+export type TileServiceId = BasemapId | OverlayTilesId;
+
+/** One raster tile service: where its tiles come from, its credit and its size. */
+export type TileService = {
+  id: TileServiceId;
+  /** Word label (the layer switcher, a downloaded area's name). */
   label: string;
-  /** Stored as a map pack's `source`. */
+  /** Stored as a map pack's or a downloaded area's `source`, and the map style's source id. */
   source: string;
-  /** `{z}/{y}/{x}` template (ArcGIS order: row before column). */
+  /**
+   * The tile URL template: `{z}/{y}/{x}` (ArcGIS order: row before column) for a cached service,
+   * or `{bbox-epsg-3857}` (the tile's Web Mercator box in metres, which MapLibre fills itself)
+   * for a dynamic export. `fillTileUrl` fills either.
+   */
   tileUrl: string;
+  /** `cached`: a tile pyramid, saved on the phone with a download. `export`: drawn on request, live only. */
+  kind: 'cached' | 'export';
+  /** The tile zooms it serves; the map overzooms past the deepest and shows nothing above the first. */
+  minTileZoom: number;
+  maxTileZoom: number;
   /** Short credit always visible on the map. */
   credit: string;
   /** The service's own copyrightText, shown in full from the layers panel. */
   attribution: string;
   /**
-   * Average bytes per tile used for download size estimates. Measured tiles
-   * were 21–29 KB; these round up so estimates err high (forest imagery is larger).
+   * Average bytes per tile used for download size estimates, rounded up from tiles measured in
+   * farmland (Wisconsin) and steep timber (West Virginia), so estimates err high.
    */
   averageTileBytes: number;
 };
 
+export type Basemap = TileService & { id: BasemapId };
+export type OverlayTiles = TileService & { id: OverlayTilesId };
+
 const usgsTiles = (service: string) => `${USGS_BASEMAP_ROOT}/${service}/MapServer/tile/{z}/{y}/{x}`;
+
+/** A cached USGS service on the basemap host: tile levels 0 to 16, 256 px. */
+const usgsCached = { kind: 'cached', minTileZoom: 0, maxTileZoom: USGS_MAX_TILE_ZOOM } as const;
+
+/**
+ * How big an exported tile is drawn: twice the tile's 256 px at twice the dpi, so lines and
+ * labels are as wide as on a 256 px tile and sharp on a phone's screen.
+ */
+export const EXPORT_TILE = { px: 2 * USGS_TILE_SIZE, dpi: 2 * 96 } as const;
+
+/**
+ * A dynamic USGS map service's `export` of one tile's Web Mercator box, as a transparent PNG
+ * (`layers` picks which of its layers show, `show:<ids>`; else its own defaults).
+ */
+const usgsExport = (service: string, layers?: readonly number[]) =>
+  `${USGS_CARTO_ROOT}/${service}/MapServer/export?bbox={bbox-epsg-3857}&bboxSR=3857&imageSR=3857` +
+  `&size=${EXPORT_TILE.px},${EXPORT_TILE.px}&dpi=${EXPORT_TILE.dpi}&format=png32&transparent=true` +
+  (layers ? `&layers=show:${layers.join(',')}` : '') +
+  '&f=image';
+
+const USGS_CREDIT = 'USGS The National Map';
 
 export const BASEMAPS: Record<BasemapId, Basemap> = {
   topo: {
@@ -61,7 +108,8 @@ export const BASEMAPS: Record<BasemapId, Basemap> = {
     label: 'Topo',
     source: 'usgs-topo',
     tileUrl: usgsTiles('USGSTopo'),
-    credit: 'USGS The National Map',
+    ...usgsCached,
+    credit: USGS_CREDIT,
     attribution:
       'USGS The National Map: National Boundaries Dataset, 3DEP Elevation Program, Geographic Names Information System, National Hydrography Dataset, National Land Cover Database, National Structures Dataset, and National Transportation Dataset; USGS Global Ecosystems; U.S. Census Bureau TIGER/Line data; USFS Road data; Natural Earth Data; U.S. Department of State HIU; NOAA National Centers for Environmental Information.',
     averageTileBytes: 32_000,
@@ -71,6 +119,7 @@ export const BASEMAPS: Record<BasemapId, Basemap> = {
     label: 'Aerial',
     source: 'usgs-imagery',
     tileUrl: usgsTiles('USGSImageryOnly'),
+    ...usgsCached,
     credit: 'USDA, USGS The National Map',
     attribution: 'USDA, USGS The National Map: Orthoimagery.',
     averageTileBytes: 40_000,
@@ -79,16 +128,115 @@ export const BASEMAPS: Record<BasemapId, Basemap> = {
 
 export const BASEMAP_IDS = Object.keys(BASEMAPS) as BasemapId[];
 
+/**
+ * The transportation service's layers a hunter wants (confirmed 2026-12-05 against its
+ * `?f=json`): roads at every scale, local and 4WD roads, trails and national trails, with their
+ * names and Forest Service road numbers. Ferries, rail and closed roads are left out.
+ */
+const ROADS_AND_TRAILS_LAYERS = [
+  2, 3, 5, 8, 9, 11, 15, 16, 17, 18, 20, 21, 22, 24, 27, 28, 29, 30, 31, 32, 33, 34, 35, 37,
+] as const;
+
+/**
+ * The overlays' tile services (confirmed 2026-12-05 against each service's `?f=json`):
+ * - Hillshade (USGSShadedReliefOnly) and water (USGSHydroCached) are cached like the basemaps.
+ * - Contours and transportation have no cache: each tile is an export, live only. Below their
+ *   first tile zoom a tile takes the server seconds and shows a smear, so they start there.
+ */
+export const OVERLAY_TILES: Record<OverlayTilesId, OverlayTiles> = {
+  hillshade: {
+    id: 'hillshade',
+    label: 'Hillshade',
+    source: 'usgs-hillshade',
+    tileUrl: usgsTiles('USGSShadedReliefOnly'),
+    ...usgsCached,
+    credit: USGS_CREDIT,
+    attribution:
+      'USGS The National Map: 3D Elevation Program. USGS Earth Resources Observation & Science (EROS) Center: GMTED2010.',
+    averageTileBytes: 14_000,
+  },
+  water: {
+    id: 'water',
+    label: 'Water',
+    source: 'usgs-hydro',
+    tileUrl: usgsTiles('USGSHydroCached'),
+    ...usgsCached,
+    credit: USGS_CREDIT,
+    attribution: 'USGS The National Map: National Hydrography Dataset.',
+    averageTileBytes: 6_000,
+  },
+  contours: {
+    id: 'contours',
+    label: 'Contours',
+    source: 'usgs-contours',
+    tileUrl: usgsExport('contours'),
+    kind: 'export',
+    minTileZoom: 12,
+    maxTileZoom: USGS_MAX_TILE_ZOOM,
+    credit: USGS_CREDIT,
+    attribution: 'USGS The National Map: 3D Elevation Program.',
+    averageTileBytes: 60_000,
+  },
+  roads: {
+    id: 'roads',
+    label: 'Roads and trails',
+    source: 'usgs-roads',
+    tileUrl: usgsExport('transportation', ROADS_AND_TRAILS_LAYERS),
+    kind: 'export',
+    minTileZoom: 10,
+    maxTileZoom: USGS_MAX_TILE_ZOOM,
+    credit: USGS_CREDIT,
+    attribution:
+      'USGS The National Map: National Transportation Dataset; U.S. Census Bureau TIGER/Line; U.S. Forest Service.',
+    averageTileBytes: 8_000,
+  },
+};
+
+/** Every tile service by id: the basemaps and the overlays. */
+export const TILE_SERVICES: Record<TileServiceId, TileService> = { ...BASEMAPS, ...OVERLAY_TILES };
+
 export function basemapBySource(source: string): Basemap | undefined {
   return Object.values(BASEMAPS).find((basemap) => basemap.source === source);
 }
 
-/** The URL of one tile (tile zoom, column, row). */
-export function tileUrl(basemap: BasemapId, z: number, x: number, y: number): string {
-  return BASEMAPS[basemap].tileUrl
+/** A tile service by its stored `source` (a downloaded area may be a basemap or an overlay). */
+export function tileServiceBySource(source: string): TileService | undefined {
+  return Object.values(TILE_SERVICES).find((service) => service.source === source);
+}
+
+/** Half the Web Mercator world's width, in metres: x and y run from minus this to this. */
+const MERCATOR_HALF_WORLD = Math.PI * 6_378_137;
+
+/**
+ * A tile's box in Web Mercator metres, [minX, minY, maxX, maxY]: what MapLibre puts in a
+ * `{bbox-epsg-3857}` URL, and what the web map asks an export for.
+ */
+export function tileMercatorBox(
+  z: number,
+  x: number,
+  y: number,
+): [minX: number, minY: number, maxX: number, maxY: number] {
+  const size = (2 * MERCATOR_HALF_WORLD) / 2 ** z;
+  return [
+    -MERCATOR_HALF_WORLD + x * size,
+    MERCATOR_HALF_WORLD - (y + 1) * size,
+    -MERCATOR_HALF_WORLD + (x + 1) * size,
+    MERCATOR_HALF_WORLD - y * size,
+  ];
+}
+
+/** A tile template filled for one tile (tile zoom, column, row): either kind of service. */
+export function fillTileUrl(template: string, z: number, x: number, y: number): string {
+  return template
     .replace('{z}', String(z))
     .replace('{x}', String(x))
-    .replace('{y}', String(y));
+    .replace('{y}', String(y))
+    .replace('{bbox-epsg-3857}', () => tileMercatorBox(z, x, y).join(','));
+}
+
+/** The URL of one tile of a service (tile zoom, column, row). */
+export function tileUrl(service: TileServiceId, z: number, x: number, y: number): string {
+  return fillTileUrl(TILE_SERVICES[service].tileUrl, z, x, y);
 }
 
 /** A basemap thumbnail shows its tile under the map's middle this many levels out, so it reads as that basemap. */
@@ -102,14 +250,15 @@ export const THUMB_ZOOM_OUT = 2;
  * and timber in Wisconsin, public domain) of each basemap.
  */
 export function thumbTileUrl(
-  basemap: BasemapId,
+  service: TileServiceId,
   lon: number,
   lat: number,
   tileZoom: number,
 ): string {
-  const z = Math.max(0, Math.min(USGS_MAX_TILE_ZOOM, Math.round(tileZoom) - THUMB_ZOOM_OUT));
+  const { minTileZoom, maxTileZoom } = TILE_SERVICES[service];
+  const z = Math.max(minTileZoom, Math.min(maxTileZoom, Math.round(tileZoom) - THUMB_ZOOM_OUT));
   const { x, y } = tileXY(lon, lat, z);
-  return tileUrl(basemap, z, x, y);
+  return tileUrl(service, z, x, y);
 }
 
 /** [west, south, east, north] in degrees, as MapLibre uses. */
@@ -200,7 +349,7 @@ export function* tilesInBounds(
 }
 
 /**
- * Download limits for one basemap layer (phone downloads and club packs alike).
+ * Download limits for one layer, a basemap or a cached overlay (phone downloads and club packs alike).
  * USGS publishes no bulk-download policy, so we stay modest: a hunting property,
  * not a state. Map zoom 15 reaches the deepest cached USGS level (16).
  */
@@ -325,16 +474,16 @@ export const MAP_PACK_LIMITS = {
 
 export type DownloadLimits = { readonly maxTiles: number; readonly maxBytes: number };
 
-/** Size check for one basemap layer over bounds and a map-zoom range. */
+/** Size check for one layer (a basemap, or a cached overlay) over bounds and a map-zoom range. */
 export function estimatePack(
   bounds: Readonly<Bounds>,
   minZoom: number,
   maxZoom: number,
-  basemap: BasemapId,
+  service: TileServiceId,
   limits: DownloadLimits = DOWNLOAD_LIMITS,
 ): { tiles: number; bytes: number; overLimit: 'tiles' | 'bytes' | null } {
   const tiles = countTiles(bounds, minZoom, maxZoom);
-  const bytes = tiles * BASEMAPS[basemap].averageTileBytes;
+  const bytes = tiles * TILE_SERVICES[service].averageTileBytes;
   const overLimit = tiles > limits.maxTiles ? 'tiles' : bytes > limits.maxBytes ? 'bytes' : null;
   return { tiles, bytes, overLimit };
 }

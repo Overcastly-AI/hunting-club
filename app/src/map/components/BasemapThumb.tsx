@@ -1,13 +1,22 @@
 import { UI_BORDER_WIDTH, UI_RING } from '@huntclub/design';
-import { thumbTileUrl, TILE_ZOOM_OFFSET, type BasemapId, type BasemapRow } from '@huntclub/shared';
+import {
+  basemapDraws,
+  thumbTileUrl,
+  TILE_ZOOM_OFFSET,
+  type BasemapRow,
+  type TileServiceId,
+} from '@huntclub/shared';
 import { useState } from 'react';
 import { Image, Pressable, Text, View, type ImageSourcePropType } from 'react-native';
 
 import { makeUiStyles, opacity, sizes, uiText } from '../../theme';
 import type { CameraView } from '../geo';
 
-/** Each basemap's bundled tile (thumbTileUrl), shown when its live tile cannot load. */
-const FALLBACK_TILES: Record<BasemapId, ImageSourcePropType> = {
+/**
+ * Each basemap's bundled tile (thumbTileUrl), shown when its live tile cannot load. An overlay of
+ * a preset (Hybrid's hillshade, contours, roads) has none: with no signal it is left out.
+ */
+const FALLBACK_TILES: Partial<Record<TileServiceId, ImageSourcePropType>> = {
   aerial: require('@huntclub/shared/assets/basemaps/aerial.jpg'),
   topo: require('@huntclub/shared/assets/basemaps/topo.jpg'),
 };
@@ -30,17 +39,19 @@ export const thumbPlace = (view: Pick<CameraView, 'center' | 'zoom'>): ThumbPlac
 });
 
 /**
- * One USGS tile of a basemap under the map's middle (thumbTileUrl), else its bundled tile once
- * the live one fails (no signal and nothing cached).
+ * One USGS tile of a basemap or a preset's overlay under the map's middle (thumbTileUrl), else
+ * the basemap's bundled tile once the live one fails (no signal and nothing cached).
  */
-function Tile({ basemap, at, alpha }: { basemap: BasemapId; at: ThumbPlace; alpha: number }) {
+function Tile({ service, at, alpha }: { service: TileServiceId; at: ThumbPlace; alpha: number }) {
   const styles = useStyles();
-  const uri = thumbTileUrl(basemap, at.lon, at.lat, at.tileZoom);
+  const uri = thumbTileUrl(service, at.lon, at.lat, at.tileZoom);
   const [failed, setFailed] = useState<string | null>(null);
+  const fallback = FALLBACK_TILES[service];
+  if (failed === uri && !fallback) return null;
   return (
     <Image
-      testID={`basemap-tile-${basemap}`}
-      source={failed === uri ? FALLBACK_TILES[basemap] : { uri }}
+      testID={`basemap-tile-${service}`}
+      source={failed === uri ? fallback! : { uri }}
       onError={() => setFailed(uri)}
       resizeMode="cover"
       style={[styles.tile, alpha < 1 && { opacity: alpha }]}
@@ -55,8 +66,9 @@ type Props = {
 };
 
 /**
- * One basemap in the layers sheet: real tiles of what it draws (Hybrid's topo over its aerial at
- * the catalog opacity) over its name and whether it works offline; the chosen one ringed.
+ * One basemap in the layers sheet: real tiles of what it draws (Hybrid's hillshade, contours and
+ * roads over its aerial at the catalog opacity) over its name and whether it works offline; the
+ * chosen one ringed.
  */
 export function BasemapThumb({ row, at, onPress }: Props) {
   const styles = useStyles();
@@ -76,8 +88,8 @@ export function BasemapThumb({ row, at, onPress }: Props) {
           importantForAccessibility="no-hide-descendants"
           accessibilityElementsHidden
         >
-          {layer.draws.map((draw) => (
-            <Tile key={draw.basemap} basemap={draw.basemap} at={at} alpha={draw.opacity} />
+          {basemapDraws(layer).map((draw) => (
+            <Tile key={draw.service} service={draw.service} at={at} alpha={draw.opacity} />
           ))}
         </View>
       </View>

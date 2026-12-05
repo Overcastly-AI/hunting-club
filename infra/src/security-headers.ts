@@ -2,7 +2,7 @@
 // (stacks/web-stack.ts) and the smoke check. The public site and the club admin share one
 // origin and one policy; /join differs only in sending no referrer.
 import { HeadersReferrerPolicy } from 'aws-cdk-lib/aws-cloudfront';
-import { cognitoEndpoint, USGS_BASEMAP_ORIGIN } from '@huntclub/shared';
+import { cognitoEndpoint, MAP_TILE_ORIGINS } from '@huntclub/shared';
 import type { EnvConfig } from '../config';
 import { cloudFor } from './cloud';
 
@@ -11,8 +11,8 @@ import { cloudFor } from './cloud';
  * inline scripts or styles at all (the site tests and the smoke check hold pages to it with
  * cspViolations from @huntclub/site/csp).
  * The admin calls Cognito (sign-in) and the club API, nothing else. Its map shows live USGS
- * basemap tiles as plain images, so img-src allows exactly that one origin (from the shared
- * BASEMAPS root) and connect-src does not. Stripe Checkout is a full-page navigation, which the
+ * basemap and overlay tiles as plain images, so img-src allows exactly the layer catalog's tile
+ * origins (MAP_TILE_ORIGINS, derived from MAP_LAYERS) and connect-src none of them. Stripe Checkout is a full-page navigation, which the
  * CSP does not restrict. No page may be framed.
  */
 export function contentSecurityPolicy(config: Pick<EnvConfig, 'name'>): string {
@@ -26,7 +26,7 @@ export function contentSecurityPolicy(config: Pick<EnvConfig, 'name'>): string {
     'default-src': ["'self'"],
     'script-src': ["'self'"],
     'style-src': ["'self'"],
-    'img-src': ["'self'", 'data:', USGS_BASEMAP_ORIGIN],
+    'img-src': ["'self'", 'data:', ...MAP_TILE_ORIGINS],
     'font-src': ["'self'"],
     'connect-src': connect,
     'object-src': ["'none'"],
