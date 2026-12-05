@@ -4,6 +4,7 @@ import {
   CLUB_CHANNEL_NAME,
   ChannelUrlError,
   channelSetWithKey,
+  clubChannelSet,
   JOIN_WEB_HOSTS,
   JOIN_WEB_PATH,
   HUNT_POSITION_PRECISION,
@@ -64,6 +65,15 @@ describe('party channel generator', () => {
     expect(encodeChannelSet(cs)).toEqual(encodeChannelSet(generated));
     expect(cs.settings[0]!.name).toBe('Club');
     expect(() => channelSetWithKey(new Uint8Array(16))).toThrow(ChannelUrlError);
+  });
+
+  it('builds the club channels from the club secret key as the API sends it (base64)', () => {
+    const key = seededRandom(4)(32);
+    const base64 = btoa(String.fromCharCode(...key)); // standard base64 with padding
+    expect(encodeChannelSet(clubChannelSet(base64))).toEqual(
+      encodeChannelSet(channelSetWithKey(key, { name: CLUB_CHANNEL_NAME })),
+    );
+    expect(() => clubChannelSet(btoa('short'))).toThrow(ChannelUrlError);
   });
 
   it('honours region and preset overrides', () => {

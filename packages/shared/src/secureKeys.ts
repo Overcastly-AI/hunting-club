@@ -10,6 +10,11 @@ export const SECURE_KEYS = {
   /** The Club QR code link of the club this phone hunts with (holds the club channel key). */
   clubJoinLink: 'club.joinLink',
   /**
+   * The radio keys of the clubs this phone's account is an admin of, from the club API
+   * (JSON: club id to the base64 key). App keystore. A member's key comes only from the QR.
+   */
+  clubAdminKeys: 'club.adminKeys',
+  /**
    * Web admin only: the Cognito refresh token, in localStorage, so a reload, deep link or
    * invite link keeps the admin signed in (owner decision 2026-11-26). Cleared on sign-out.
    */

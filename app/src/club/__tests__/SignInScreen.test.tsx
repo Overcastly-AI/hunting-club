@@ -14,19 +14,25 @@ import { AccessibilityInfo, StyleSheet } from 'react-native';
 import { sizes } from '../../theme';
 import { hitHeight } from '../../test-utils/a11yAudit';
 import { clubWrapper } from '../../test-utils/clubFixture';
-import { fakeClubApi, fakeSession, memorySecureStorage } from '../../test-utils/fakeClubApi';
+import {
+  CLUB_ID,
+  fakeClubApi,
+  fakeSession,
+  memorySecureStorage,
+} from '../../test-utils/fakeClubApi';
+import { loadClubs } from '../store';
 import { SignInScreen } from '../SignInScreen';
 
 jest.mock('expo-router', () => ({ router: { push: jest.fn(), replace: jest.fn() } }));
 jest.mock('expo-sqlite', () => ({ useSQLiteContext: jest.fn() }));
 
-async function signInWith(challenge: CodeChallenge) {
+async function signInWith(challenge: CodeChallenge, api = fakeClubApi()) {
   const session = fakeSession(false);
   jest.mocked(session.requestCode).mockResolvedValue(challenge);
   const onDone = jest.fn();
-  const { wrap } = await clubWrapper({
+  const { db, wrap } = await clubWrapper({
     session,
-    api: fakeClubApi(),
+    api,
     secrets: memorySecureStorage(),
   });
   await render(wrap(<SignInScreen onDone={onDone} />));
@@ -34,7 +40,7 @@ async function signInWith(challenge: CodeChallenge) {
   await fireEvent.press(screen.getByRole('button', { name: signInCopy.sendCode }));
   await waitFor(() => expect(session.requestCode).toHaveBeenCalled());
   const field = await screen.findByLabelText(signInCopy.code(challenge.kind));
-  return { session, onDone, field };
+  return { session, onDone, field, db };
 }
 
 describe.each([
@@ -146,4 +152,17 @@ describe('Send a new code', () => {
     expect(screen.getByLabelText(signInCopy.code(challenge.kind)).props.value).toBe('');
     expect(screen.getByRole('button', { name: signInCopy.resendIn(30) })).toBeDisabled();
   });
+});
+
+it("syncs right after signing in on a phone with no club: the account's club is saved", async () => {
+  const challenge = { kind: 'signIn', email: 'dale@example.com', session: 's' } as const;
+  const api = fakeClubApi({ onRoster: true, admin: true });
+  const { session, field, db } = await signInWith(challenge, api);
+  jest.mocked(session.confirmCode).mockImplementation(async () => {
+    session.isSignedIn = async () => true; // signed in from here on
+  });
+  await fireEvent.changeText(field, '2'.repeat(EMAIL_OTP_CODE_LENGTH));
+  await waitFor(async () =>
+    expect((await loadClubs(db)).map((c) => [c.id, c.role])).toEqual([[CLUB_ID, 'admin']]),
+  );
 });
