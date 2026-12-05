@@ -14,6 +14,8 @@ import { placeLabel } from '../map/labels';
 import { placeOf } from '../map/place';
 import type { HunterPlace } from '../map/types';
 import { ensureLocationPermission } from '../permissions/location';
+import { radioCopy } from '../radio/copy';
+import { NeedsRadio } from '../radio/ui/NeedsRadio';
 import { makeUiStyles, sizes, spacing, uiText } from '../theme';
 import { useCheckInActions, useCheckInState } from './CheckInRadio';
 import { SLIDE_TO_CHECK_OUT } from './CheckOutSheet';
@@ -30,9 +32,6 @@ import { SendStatusText } from './SendStatusText';
 import { ModeTile } from './ModeTile';
 import { STANDS_NEAREST_FIRST, StandList } from './StandList';
 import { Button, ListSection, RadioGroup, RadioGroupItem, TextField } from '../ui';
-
-const NO_RADIO =
-  'Connect your radio to check in. Check-ins travel over the radio so your party can see you.';
 
 /** The title over the modes, before you check in. */
 export const WHERE_ARE_YOU_HUNTING = 'Where are you hunting?';
@@ -123,13 +122,7 @@ export function CheckInScreen({
     }
   };
 
-  const missing = !radio
-    ? NO_RADIO
-    : !result.ok
-      ? locating
-        ? 'Getting your location…'
-        : result.missing
-      : undefined;
+  const missing = !result.ok ? (locating ? 'Getting your location…' : result.missing) : undefined;
   const picked = result.ok && draft.mode !== CheckInMode.Moving ? result.placement : null;
   const pickedName =
     picked?.mode === CheckInMode.Stand
@@ -222,8 +215,11 @@ export function CheckInScreen({
 
           <OverdueLine text={note.text} time={note.time} />
 
-          {/* Keyed apart, so a finished slide never carries over to the other action. */}
-          {!current || offerChange ? (
+          {/* No radio: the way to pair one stands in for the slide. Keyed apart, so a finished
+              slide never carries over to the other action. */}
+          {!radio ? (
+            <NeedsRadio reason={radioCopy.needsRadio.checkIn} />
+          ) : !current || offerChange ? (
             <SlideToConfirm
               key="checkIn"
               label={slideLabel(changing, pickedName ?? null)}
@@ -240,7 +236,6 @@ export function CheckInScreen({
               key="checkOut"
               label={SLIDE_TO_CHECK_OUT}
               onConfirm={() => void checkOut()}
-              disabled={!radio}
             />
           )}
           <SendStatusText status={status} />

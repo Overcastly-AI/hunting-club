@@ -1,7 +1,7 @@
 import { PermissionsAndroid, Platform, type Permission } from 'react-native';
 import BleManager, { BleState } from 'react-native-ble-manager';
 
-import { ensureBleStarted } from '../radio/bleManager';
+import { bleRunning, ensureBleStarted } from '../radio/bleManager';
 import { askPermission, type PermissionCopy } from './askPermission';
 
 /**
@@ -17,14 +17,32 @@ import { askPermission, type PermissionCopy } from './askPermission';
  *   app.config.ts) the first time Bluetooth starts; afterwards only Settings
  *   can change it.
  */
-export const BLUETOOTH_PERMISSION_COPY: PermissionCopy = {
+// What every phone hears first: why Hunt Club wants Bluetooth.
+const WHY_BLUETOOTH =
+  'Hunt Club uses Bluetooth to find your radio and talk to it, so you can text your party with no cell service. It does not use Bluetooth to find your location.';
+const TITLES = {
   askTitle: 'Connect to your radio?',
-  askBody:
-    'Hunt Club uses Bluetooth to find your radio and talk to it, so you can text your party with no cell service. It does not use Bluetooth to find your location. Android may call this “Nearby devices”; older Android phones also ask for location.',
   deniedTitle: 'Bluetooth is off for Hunt Club',
-  deniedBody:
-    'To pair your radio, allow Bluetooth (Android: Nearby devices) for Hunt Club in your phone’s Settings.',
+} as const;
+
+/** The Bluetooth explain and refusal words, written for each phone's own Settings. */
+export const BLUETOOTH_PERMISSION_COPY_BY_OS: Record<'ios' | 'android', PermissionCopy> = {
+  ios: {
+    ...TITLES,
+    askBody: WHY_BLUETOOTH,
+    deniedBody: 'To pair your radio, turn on Bluetooth for Hunt Club in your iPhone’s Settings.',
+  },
+  android: {
+    ...TITLES,
+    askBody: `${WHY_BLUETOOTH} Your phone may call this “Nearby devices”; older phones ask for location instead.`,
+    deniedBody:
+      'To pair your radio, allow Nearby devices (on older phones, Location) for Hunt Club in your phone’s Settings.',
+  },
 };
+
+/** This phone's Bluetooth words. */
+export const BLUETOOTH_PERMISSION_COPY: PermissionCopy =
+  BLUETOOTH_PERMISSION_COPY_BY_OS[Platform.OS === 'android' ? 'android' : 'ios'];
 
 export type BluetoothReadiness = 'granted' | 'denied' | 'bluetoothOff';
 
@@ -67,6 +85,17 @@ async function androidRequest(): Promise<boolean> {
   );
 }
 
+/**
+ * iOS: already allowed when Bluetooth is running and reads on or off (not Unauthorized, nor
+ * Unknown before iOS has decided). Bluetooth is never started just to check: starting it is
+ * what shows the iOS prompt, which must come after the explanation.
+ */
+async function iosGranted(): Promise<boolean> {
+  if (!bleRunning()) return false;
+  const state = await BleManager.checkState();
+  return state === BleState.On || state === BleState.Off;
+}
+
 /** Starting Bluetooth shows the iOS prompt the first time; Unauthorized means refused. */
 async function iosRequest(): Promise<boolean> {
   await ensureBleStarted();
@@ -83,7 +112,7 @@ export async function ensureBluetoothPermission(): Promise<BluetoothReadiness> {
   if (!grantedThisSession) {
     const granted = await askPermission({
       copy: BLUETOOTH_PERMISSION_COPY,
-      isGranted: Platform.OS === 'android' ? androidGranted : undefined,
+      isGranted: Platform.OS === 'android' ? androidGranted : iosGranted,
       request: Platform.OS === 'android' ? androidRequest : iosRequest,
     });
     if (!granted) return 'denied';

@@ -18,7 +18,8 @@ import { join, relative } from 'node:path';
 import { BoardRadioContext } from '../../board/BoardRadio';
 import { BoardScreen } from '../../board/BoardScreen';
 import { ChatRadioContext } from '../../chat/ChatRadio';
-import { ChatScreen, NO_RADIO } from '../../chat/ChatScreen';
+import { ChatScreen } from '../../chat/ChatScreen';
+import { radioCopy } from '../../radio/copy';
 import { chatStore } from '../../chat/chatStore';
 import { directConversation } from '../../chat/model';
 import { shapeCopy } from '../../chat/shapes';
@@ -320,7 +321,7 @@ describe('the stand-in radio', () => {
     );
     expect(await screen.findByText(/Big Oak should be good/)).toBeTruthy();
     expect(screen.getByText(/Two does crossed the creek/)).toBeTruthy();
-    expect(screen.queryByText(NO_RADIO)).toBeNull();
+    expect(screen.queryByText(radioCopy.needsRadio.chat)).toBeNull();
   });
 
   it("opens Dale's direct thread for the chat shots: his shared line, and the Share on map menu", async () => {

@@ -4,6 +4,8 @@ import { Text } from 'react-native';
 import { SlideToConfirm } from '../../components/SlideToConfirm';
 import { HELP_AUDIENCE_TEXT } from '../../domain/audience';
 import { memberIdentity } from '../../map/meshMapData';
+import { radioCopy } from '../../radio/copy';
+import { NeedsRadio } from '../../radio/ui/NeedsRadio';
 import { makeUiStyles, uiText } from '../../theme';
 import { Alert, Button, Sheet } from '../../ui';
 import { useHelpState, useSafetyRadio } from '../hooks';
@@ -44,6 +46,8 @@ export function AskForHandSheet({ visible, onClose }: Props) {
             />
           ) : null}
         </>
+      ) : !radio ? (
+        <NeedsRadio reason={radioCopy.needsRadio.askForHand} />
       ) : (
         <>
           <Alert variant="warning" icon={Hand}>
@@ -53,9 +57,7 @@ export function AskForHandSheet({ visible, onClose }: Props) {
           <SlideToConfirm
             tone="help"
             label="Slide to ask for a hand"
-            onConfirm={() => radio?.help.ask()}
-            disabled={!radio}
-            disabledReason="Connect your radio to ask for a hand."
+            onConfirm={() => radio.help.ask()}
           />
         </>
       )}

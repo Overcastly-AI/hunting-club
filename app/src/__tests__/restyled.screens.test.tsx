@@ -314,7 +314,8 @@ const CASES: Record<string, Case> = {
   },
   'chat with no radio': {
     ui: () => <ChatScreen />,
-    ready: /Connect your radio to chat/,
+    ready: radioCopy.needsRadio.chat,
+    buttons: [radioCopy.pair.title],
   },
   'chat with Dale, the Share on map menu open': {
     ui: () => (
@@ -349,8 +350,8 @@ const CASES: Record<string, Case> = {
   },
   'check in with no radio': {
     ui: () => <CheckInScreen />,
-    ready: 'Slide to check in',
-    buttons: ['Slide to check in'],
+    ready: radioCopy.needsRadio.checkIn,
+    buttons: [radioCopy.pair.title],
   },
   'permissions, after answering': {
     ui: () => {

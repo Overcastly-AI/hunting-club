@@ -18,6 +18,8 @@ import {
 import { SharedShapeKind } from '@huntclub/mesh';
 
 import { MapStrip } from '../map/components/MapStrip';
+import { radioCopy } from '../radio/copy';
+import { NeedsRadio } from '../radio/ui/NeedsRadio';
 import { makeUiStyles, sizes, spacing, uiText } from '../theme';
 import { ChatRadioContext, ChatSendError, nameOf, sendChat } from './ChatRadio';
 import { chatStore, useChatItems } from './chatStore';
@@ -36,9 +38,6 @@ import {
   type ConversationKey,
 } from './model';
 import { Alert, Button, Empty, Tabs, TabsList, TabsTrigger } from '../ui';
-
-export const NO_RADIO =
-  'Connect your radio to chat. Messages travel over the radio, no cell service needed.';
 
 /** The composer's placeholder: who the message goes to. */
 export function composerPlaceholder(segment: ChatSegment, peerName: string | null): string {
@@ -171,7 +170,7 @@ export function ChatScreen({ opening, onShow }: Props = {}) {
               ))}
             </TabsList>
           </Tabs>
-          {!radio ? <Alert variant="info">{NO_RADIO}</Alert> : null}
+          {!radio ? <NeedsRadio reason={radioCopy.needsRadio.chat} /> : null}
         </View>
         <MapStrip height={sizes.chatMapStrip} onPress={() => router.navigate('/')} />
 

@@ -1,6 +1,10 @@
 import { MESHTASTIC_BLE } from '@huntclub/mesh';
 import { act, fireEvent, screen } from '@testing-library/react-native';
+import { Linking } from 'react-native';
 
+import { PERMISSION_BUTTONS } from '../../permissions/askPermission';
+import { BLUETOOTH_PERMISSION_COPY } from '../../permissions/bluetooth';
+import { answerAlerts } from '../../test-utils/alerts';
 import { fakeBle } from '../../test-utils/fakeBleManager';
 import { renderWithRadio } from '../../test-utils/renderWithRadio';
 import { resetBluetoothForTests } from '../../test-utils/resetBluetooth';
@@ -63,5 +67,18 @@ describe('PairRadioScreen', () => {
     // The scan times out with nothing heard.
     await act(() => fakeBle.stopScanEvent.emit({}));
     expect(await screen.findByText(radioCopy.pair.noneFound)).toBeTruthy();
+  });
+
+  it('after "Not now" or a refusal, says how to allow Bluetooth and opens Settings', async () => {
+    answerAlerts(PERMISSION_BUTTONS.notNow);
+    const openSettings = jest.spyOn(Linking, 'openSettings').mockResolvedValue();
+    await renderScreen();
+
+    await fireEvent.press(screen.getByRole('button', { name: radioCopy.pair.findRadios }));
+
+    expect(await screen.findByText(BLUETOOTH_PERMISSION_COPY.deniedBody)).toBeTruthy();
+    expect(screen.getByText(BLUETOOTH_PERMISSION_COPY.deniedTitle)).toBeTruthy();
+    await fireEvent.press(screen.getByRole('button', { name: PERMISSION_BUTTONS.openSettings }));
+    expect(openSettings).toHaveBeenCalled();
   });
 });

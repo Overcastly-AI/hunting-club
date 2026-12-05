@@ -39,9 +39,14 @@ const noServices = () => undefined;
 
 /** Radio link state and actions. The only way screens talk to the radio. */
 export function useRadio(): RadioContextValue {
-  const value = useContext(RadioContext);
+  const value = useOptionalRadio();
   if (!value) throw new Error('useRadio must be used inside <RadioProvider>');
   return value;
+}
+
+/** The radio link outside a RadioProvider is null: for blocks a screen may draw without one. */
+export function useOptionalRadio(): RadioContextValue | null {
+  return useContext(RadioContext);
 }
 
 type Props = RadioControllerDeps & {
