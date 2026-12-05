@@ -116,13 +116,11 @@ export function adminApi(client: ClubApiClient, session?: Pick<ClubSession, 'use
     createInvite: (request) => changeClub((id) => client.createInvite(id, request)),
     async getClubChannelSet() {
       // The key never leaves this function except inside the invite link; never log it.
-      const [secret, { base64UrlDecode, CLUB_CHANNEL_NAME, channelSetWithKey }] = await Promise.all(
-        [
-          withClub((id) => client.getClubSecret(id)),
-          import('@huntclub/mesh'), // the protobuf codec loads only when an invite is made
-        ],
-      );
-      return channelSetWithKey(base64UrlDecode(secret.channelKey), { name: CLUB_CHANNEL_NAME });
+      const [secret, { clubChannelSet }] = await Promise.all([
+        withClub((id) => client.getClubSecret(id)),
+        import('@huntclub/mesh'), // the protobuf codec loads only when an invite is made
+      ]);
+      return clubChannelSet(secret.channelKey);
     },
     listInvites: () => withClub((id) => client.listInvites(id)),
     listStands: () => withClub((id) => client.listStands(id)),

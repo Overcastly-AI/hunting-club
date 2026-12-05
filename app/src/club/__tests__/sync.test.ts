@@ -97,7 +97,7 @@ it('redeems the invite once online, then stores club, stands with mesh ids and e
 it('keeps the offline join when the network is down, and reports the failure', async () => {
   const d = await db();
   await joinClubFromLink(d, secrets, clubJoinUrl(), profile, NOW);
-  const { failed } = await syncAllClubs(d, fakeClubApi({ offline: true }), NOW);
+  const { failed } = await syncAllClubs(d, fakeClubApi({ offline: true }), secrets, NOW);
   expect(failed).toHaveLength(1);
   expect((await loadClubs(d))[0]).toMatchObject({ pendingInvite: true, name: UNSYNCED_CLUB_NAME });
 });
@@ -108,7 +108,7 @@ it('never asks for a club another account synced on this phone, and keeps it for
   await syncClub(d, fakeClubApi(), CLUB_ID, NOW); // the first account redeems and syncs
   // Signed out, then another account signs in: it belongs to no club.
   const other = fakeClubApi();
-  const { failed } = await syncAllClubs(d, other, NOW + 1);
+  const { failed } = await syncAllClubs(d, other, secrets, NOW + 1);
   expect(failed).toEqual([]);
   expect(other.listMyClubs).toHaveBeenCalledTimes(1);
   for (const call of [
@@ -178,4 +178,70 @@ it('fetches the club map packs with the club, and a failed download never fails 
   await syncClub(d, api, CLUB_ID, NOW, { files, env: 'dev' });
   expect(files.download).toHaveBeenCalledTimes(1);
   expect((await loadClubs(d))[0]?.syncedAt).toBe(NOW);
+});
+
+describe('signed in on a phone without the club (e.g. its admin set it up on the web)', () => {
+  const PAID = '2027-02-01T00:00:00.000Z';
+
+  it("brings the account's club with role and entitlement, and the admin's radio key", async () => {
+    const d = await db();
+    const api = fakeClubApi({ onRoster: true, admin: true, featuresUntil: PAID });
+    expect(await syncAllClubs(d, api, secrets, NOW)).toEqual({ failed: [] });
+    const [club] = await loadClubs(d);
+    expect(club).toMatchObject({
+      id: CLUB_ID,
+      name: 'Oak Ridge',
+      role: 'admin',
+      pendingInvite: false,
+      syncedAt: NOW,
+    });
+    expect(hasClubFeatures(entitlementOf(club!), NOW)).toBe(true);
+    expect(api.redeemInvite).not.toHaveBeenCalled();
+    expect((await loadClubStands(d, CLUB_ID)).map((s) => s.meshId)).toEqual([1, 2]);
+    // The admin's key is the one in the club's QR codes: the same channels on the radio.
+    const { club: radio } = await loadClubRadio(d, secrets, await loadClubs(d));
+    expect(radio!.channelSet).toEqual(decodeJoinUrl(clubJoinUrl()).channelSet);
+    expect(secrets.items.has(SECURE_KEYS.clubJoinLink)).toBe(false);
+  });
+
+  it('brings a member their club, but no radio key: that comes only from the Club QR code', async () => {
+    const d = await db();
+    const api = fakeClubApi({ onRoster: true });
+    await syncAllClubs(d, api, secrets, NOW);
+    expect((await loadClubs(d))[0]).toMatchObject({ id: CLUB_ID, role: 'member' });
+    expect(api.getClubSecret).not.toHaveBeenCalled();
+    expect((await loadClubRadio(d, secrets, await loadClubs(d))).club!.channelSet).toBeUndefined();
+    expect(secrets.items.size).toBe(0);
+  });
+
+  it('adds nothing offline, and reports no failure for a club it never had', async () => {
+    const d = await db();
+    const api = fakeClubApi({ onRoster: true, admin: true, offline: true });
+    expect(await syncAllClubs(d, api, secrets, NOW)).toEqual({ failed: [] });
+    expect(await loadClubs(d)).toEqual([]);
+    expect(secrets.items.size).toBe(0);
+  });
+
+  it('never brings back a club the account has left, nor asks the API for it', async () => {
+    const d = await db();
+    await syncAllClubs(d, fakeClubApi({ onRoster: true, admin: true }), secrets, NOW);
+    // Off the roster now (GET /me/clubs lists it no more): kept as it was, never synced.
+    const left = fakeClubApi();
+    await syncAllClubs(d, left, secrets, NOW + 1);
+    expect(left.listStands).not.toHaveBeenCalled();
+    expect(left.getClubSecret).not.toHaveBeenCalled();
+    expect((await loadClubs(d)).map((c) => [c.id, c.syncedAt])).toEqual([[CLUB_ID, NOW]]);
+  });
+
+  it('drops the saved key once the account is no longer an admin, and keeps it offline', async () => {
+    const d = await db();
+    await syncAllClubs(d, fakeClubApi({ onRoster: true, admin: true }), secrets, NOW);
+    const radioKey = async () =>
+      (await loadClubRadio(d, secrets, await loadClubs(d))).club!.channelSet;
+    await syncAllClubs(d, fakeClubApi({ onRoster: true, offline: true }), secrets, NOW + 1);
+    expect(await radioKey()).toBeDefined();
+    await syncAllClubs(d, fakeClubApi({ onRoster: true }), secrets, NOW + 2);
+    expect(await radioKey()).toBeUndefined();
+    expect(secrets.items.has(SECURE_KEYS.clubAdminKeys)).toBe(false);
+  });
 });

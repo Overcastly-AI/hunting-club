@@ -59,7 +59,7 @@ import { joinClubFromLink, syncAllClubs } from './sync';
 export type ClubServices = {
   session: ClubSession;
   api: ClubApiClient | undefined;
-  /** Where the Club QR link (with the channel key) is kept: the app's secure storage. */
+  /** Where club radio keys (the Club QR link, an admin's keys) are kept: secure storage. */
   secrets: SecureStorage;
   /** Downloads the club's map packs during sync (absent in tests that don't need them). */
   mapPacks?: MapPackSync;
@@ -83,7 +83,10 @@ export type ClubState = {
   hiddenClubChannels: readonly ChannelSet[];
   /** Saves a club from a Club QR code / invite link (offline), then syncs if possible. */
   join(url: string, profile: MemberJoin): Promise<string>;
-  /** Redeems pending invites and refreshes every club. Needs sign-in and internet. */
+  /**
+   * Redeems pending invites, adds the account's clubs not on this phone yet and refreshes
+   * every club. Needs sign-in and internet.
+   */
   sync(): Promise<{ failed: number }>;
   /** Re-reads clubs and sign-in state (after signing in or out). */
   reload(): Promise<void>;
@@ -223,7 +226,7 @@ export function ClubStateProvider({
       refused: 0,
       renumbered: [],
     }));
-    const { failed } = await syncAllClubs(db, api, now(), mapPackSync);
+    const { failed } = await syncAllClubs(db, api, secrets, now(), mapPackSync);
     // Any edit still waiting stays on the map over what was downloaded.
     await reapplyQueuedEdits(db, now());
     // After invites are redeemed, so a newly joined club gets the latest name too.
@@ -232,7 +235,7 @@ export function ClubStateProvider({
     // a check-in there again under it.
     await load(edits.renumbered);
     return { failed: failed.length + name.failed + edits.failed };
-  }, [api, db, load, mapPackSync, now, sendName, session]);
+  }, [api, db, load, mapPackSync, now, secrets, sendName, session]);
 
   /** After an edit is saved here: shown at once, then sent with a sync when it can be. */
   const afterEdit = useCallback(
