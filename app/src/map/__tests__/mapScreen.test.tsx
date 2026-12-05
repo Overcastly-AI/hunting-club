@@ -21,6 +21,7 @@ import {
   OPACITY_STEP_VALUES,
   OVERLAY_LAYERS,
   OVERLAY_TILES,
+  MAP_RESET_CAMERA,
   polygonBounds,
   propertyLinePolygon,
   switchOverlay,
@@ -47,9 +48,9 @@ import {
   sharedMark,
   type Rect,
 } from '@huntclub/design';
-import { CheckInMode } from '@huntclub/mesh';
+import { CheckInMode, type LatLon } from '@huntclub/mesh';
 import { act, fireEvent, render, screen, within } from '@testing-library/react-native';
-import { AccessibilityInfo, StyleSheet } from 'react-native';
+import { AccessibilityInfo, StyleSheet, processColor } from 'react-native';
 import type { TestInstance } from 'test-renderer';
 
 import { CheckInRadioContext, type CheckInRadio } from '../../checkin/CheckInRadio';
@@ -61,11 +62,13 @@ import { sizes, spacing } from '../../theme';
 import { migrate, migrations, type SqlDatabase } from '../../db';
 import { createTestDatabase } from '../../test-utils/nodeSqlite';
 import { createMapDataStore } from '../dataSource';
-import { boundsAround, groundPoint } from '../geo';
+import { CENTER_ON_ME_ZOOM, boundsAround, groundPoint } from '../geo';
+import type { MapPack } from '../mapPacks';
 import { NOW, hunterFixture, openStandFixture } from '../../test-utils/mapFixtures';
 import { hitHeight, slopOf } from '../../test-utils/a11yAudit';
 import { inTheme } from '../../test-utils/themeAudit';
-import { CONTROL_LABELS, GROUP_CELL } from '../components/MapControls';
+import { COMPASS_SIZE, COMPASS_WORDS } from '../components/MapCompass';
+import { CONTROL_LABELS, GROUP_CELL, RESET_HINT } from '../components/MapControls';
 import { BACK_TO_LAYERS, RESET_LAYERS, recentLabel } from '../components/LayersSheet';
 import { FOOTER_GAP } from '../components/MapFooter';
 import { HALO_STEPS } from '../components/MapLabel';
@@ -104,12 +107,27 @@ beforeEach(async () => {
   mockDb.current = createTestDatabase();
   await migrate(mockDb.current, migrations);
 });
+// The areas saved on this phone and your position (a fix by default), for each test to change.
+const mockSaved: { packs: Pick<MapPack, 'bounds' | 'downloadedAt'>[] } = { packs: [] };
 jest.mock('../useMapPacks', () => ({
-  useMapPacks: () => ({ packs: [], progress: {}, start: jest.fn(), remove: jest.fn() }),
+  useMapPacks: () => ({
+    packs: mockSaved.packs,
+    progress: {},
+    start: jest.fn(),
+    remove: jest.fn(),
+  }),
 }));
-jest.mock('../useYourLocation', () => ({
-  useYourLocation: () => ({ position: { lat: 40.8, lon: -77.86 }, locate: jest.fn() }),
-}));
+const YOUR_FIX = { lat: 40.8, lon: -77.86 };
+const mockLocation = {
+  position: YOUR_FIX as LatLon | null,
+  locate: jest.fn(async (): Promise<LatLon | null> => null),
+};
+jest.mock('../useYourLocation', () => ({ useYourLocation: () => mockLocation }));
+beforeEach(() => {
+  mockSaved.packs = [];
+  mockLocation.position = YOUR_FIX;
+  mockLocation.locate.mockReset().mockResolvedValue(null);
+});
 // The phone's cached forecast: wind and temperature, as the strip reads them.
 jest.mock('../../weather/useConditions', () => ({
   useConditions: () => ({
@@ -206,6 +224,17 @@ function pillRect(): Rect {
 }
 
 /** The icon group: its cells, 40 wide and 48 tall each, hairlines inside, from the right edge. */
+/** The compass: a disc as wide as the group, at its wrapper's corner. */
+function compassRect(): Rect {
+  const wrapper = flat(byId('map-chrome-compass'));
+  return {
+    x: SCENE.width - num(wrapper.right) - COMPASS_SIZE,
+    y: num(wrapper.top),
+    width: COMPASS_SIZE,
+    height: COMPASS_SIZE,
+  };
+}
+
 function stackRect(): Rect {
   const wrapper = flat(byId('map-chrome-stack'));
   const cells = byId('map-chrome-stack').queryAll(
@@ -322,6 +351,7 @@ function coverage(): CoverageReport {
   const rects = [
     shown('map-chrome-pill') ? pillRect() : null,
     shown('map-chrome-stack') ? stackRect() : null,
+    shown('map-chrome-compass') ? compassRect() : null,
     shown('map-chrome-footer') ? footerRect() : null,
     legend && shown('map-chrome-legend') ? legendRect() : null,
     screen.queryByTestId('shape-overlay') ? bannerRect() : null,
@@ -405,6 +435,7 @@ async function showMap({
   ground = null,
   initialView = OPENING,
   layers,
+  radio = clubRadio(checkedIn),
 }: {
   checkedIn?: boolean;
   mesh?: MapData['mesh'];
@@ -415,6 +446,8 @@ async function showMap({
   initialView?: typeof OPENING | null;
   /** Layers asked for (as a screenshot shot asks). */
   layers?: LayerChoices;
+  /** The radio's check-in state (a club member's, unless set). */
+  radio?: CheckInRadio;
 } = {}) {
   const store = createMapDataStore({ hunters, openStands: stands, mesh });
   const rendered = await render(
@@ -423,7 +456,7 @@ async function showMap({
         value={{ clubId: 'c1', clubName: 'Pine Ridge Hunt Club', featuresUntil: NOW + 1e9 }}
       >
         <ClubGroundContext.Provider value={ground}>
-          <CheckInRadioContext.Provider value={clubRadio(checkedIn)}>
+          <CheckInRadioContext.Provider value={radio}>
             <MapScreen
               dataSource={store}
               {...(initialView ? { initialView } : {})}
@@ -528,10 +561,9 @@ describe('the coverage budget (25% of the map at rest)', () => {
     expect(report.withinBudget).toBe(true);
   });
 
-  it('turned (the compass shows)', async () => {
+  it('turned (the compass turns with it)', async () => {
     await showMap();
     await fireEvent(map(), 'regionDidChange', region({ bearing: 40 }));
-    expect(screen.getByRole('button', { name: CONTROL_LABELS.northUp })).toBeTruthy();
     const report = coverage();
     measured['map turned, compass shown'] = formatCoverage(report.fraction);
     expect(report.withinBudget).toBe(true);
@@ -611,13 +643,13 @@ describe('the top pill', () => {
 });
 
 describe('the icon stack', () => {
-  it('is Layers and Find me with spoken names, no zoom buttons, and no compass while north up', async () => {
+  it('is Layers and Reset the map with spoken names, and no zoom buttons', async () => {
     await showMap();
     const stack = byId('map-chrome-stack');
     const names = stack
       .queryAll((n) => n.props.accessibilityRole === 'button' && typeof n.type === 'string')
       .map((n) => n.props.accessibilityLabel);
-    expect(names).toEqual([CONTROL_LABELS.layers, CONTROL_LABELS.findMe]);
+    expect(names).toEqual([CONTROL_LABELS.layers, CONTROL_LABELS.reset]);
     expect(screen.queryByRole('button', { name: /zoom/i })).toBeNull();
   });
 
@@ -1591,5 +1623,153 @@ describe('shapes from a direct chat', () => {
     await fireEvent.press(hide);
     expect(screen.queryByTestId('shape-overlay')).toBeNull();
     expect(screen.queryByTestId('source:chat-shapes', { includeHiddenElements: true })).toBeNull();
+  });
+});
+
+describe('the compass', () => {
+  const compass = () => screen.getByRole('button', { name: COMPASS_WORDS.label });
+  const dialTurn = () =>
+    (
+      flat(screen.getByTestId('map-compass-dial', { includeHiddenElements: true })).transform as {
+        rotate: string;
+      }[]
+    )[0]!.rotate;
+
+  it('shows north up too, under the icon group, and says which way the map faces', async () => {
+    await showMap();
+    expect(compass().props.accessibilityHint).toBe(COMPASS_WORDS.hint);
+    expect(compass().props.accessibilityValue).toEqual({ text: 'Facing north' });
+    expect(dialTurn()).toBe('0deg');
+    // Clear of the group: its top is under the group's bottom edge.
+    const group = stackRect();
+    expect(compassRect().y).toBeGreaterThan(group.y + group.height);
+    expect(compassRect().x).toBe(group.x);
+  });
+
+  it('turns its N against the map, and says the bearing', async () => {
+    await showMap();
+    await fireEvent(map(), 'regionDidChange', region({ bearing: 40 }));
+    expect(dialTurn()).toBe('-40deg');
+    expect(compass().props.accessibilityValue).toEqual({ text: 'Facing northeast, 40 degrees' });
+  });
+
+  it('follows the fingers while the map is still turning', async () => {
+    await showMap();
+    await fireEvent(map(), 'regionIsChanging', region({ bearing: 90 }));
+    expect(dialTurn()).toBe('-90deg');
+  });
+
+  it('turns the map north up and flat where it is on a tap', async () => {
+    await showMap();
+    await fireEvent(map(), 'regionDidChange', region({ bearing: 200, center: [-77.85, 40.81] }));
+    fakeCamera.easeTo.mockClear();
+    await fireEvent.press(compass());
+    expect(fakeCamera.easeTo).toHaveBeenCalledWith({
+      center: [-77.85, 40.81],
+      bearing: 0,
+      pitch: 0,
+    });
+  });
+
+  it('stays while the map moves (the group fades), and hides under a full sheet', async () => {
+    await showMap();
+    await fireEvent(map(), 'regionWillChange', region());
+    expect(num(flat(byId('map-chrome-stack')).opacity)).toBe(0);
+    expect(flat(byId('map-chrome-compass')).opacity).toBe(1);
+    expect(compass()).toBeTruthy();
+  });
+
+  it('has a 48 px target and the HUD surface', async () => {
+    await showMap();
+    const disc = compass();
+    expect(hitHeight(disc)).toBeGreaterThanOrEqual(sizes.minTapTarget);
+    const style = flat(disc);
+    expect([style.backgroundColor, style.borderColor]).toEqual([
+      uiThemes.dark.colors.hud,
+      uiThemes.dark.colors['hud-border'],
+    ]);
+    // North is the map's north-arrow red; the N is the text colour, so it reads in sun and dark.
+    // react-native-svg hands its native paths a processed colour.
+    const mark = (id: string) => screen.getByTestId(id, { includeHiddenElements: true }).props;
+    const drawn = (color: string) => ({ type: 0, payload: processColor(color) });
+    expect(mark('map-compass-north').fill).toEqual(drawn(uiThemes.dark.colors.alert));
+    expect(mark('map-compass-letter').stroke).toEqual(drawn(uiThemes.dark.colors.foreground));
+  });
+});
+
+describe('Reset the map', () => {
+  const reset = () => screen.getByRole('button', { name: CONTROL_LABELS.reset });
+  const clearCamera = () => {
+    fakeCamera.flyTo.mockClear();
+    fakeCamera.fitBounds.mockClear();
+    fakeCamera.easeTo.mockClear();
+  };
+  /** A free party's radio: no club, so no ground of its own. */
+  const partyRadio = (): CheckInRadio => ({ ...clubRadio(), audience: 'party', club: undefined });
+  const SAVED: Pick<MapPack, 'bounds' | 'downloadedAt'> = {
+    bounds: [-78, 40.7, -77.7, 40.9],
+    downloadedAt: NOW - 86_400_000,
+  };
+
+  it('is where Find me was, says what it does, and is a 48 px target', async () => {
+    await showMap();
+    expect(reset().props.accessibilityHint).toBe(RESET_HINT);
+    expect(hitHeight(reset())).toBeGreaterThanOrEqual(sizes.minTapTarget);
+    expect(screen.queryByRole('button', { name: /^Find me$/ })).toBeNull();
+  });
+
+  it('centres on you, north up and flat, with a fix', async () => {
+    await showMap({ ground: GROUND });
+    clearCamera();
+    await fireEvent.press(reset());
+    expect(fakeCamera.flyTo).toHaveBeenCalledWith({
+      center: [YOUR_FIX.lon, YOUR_FIX.lat],
+      zoom: CENTER_ON_ME_ZOOM,
+      ...MAP_RESET_CAMERA,
+    });
+    expect(mockLocation.locate).not.toHaveBeenCalled();
+  });
+
+  it("frames the club's ground with no fix, then moves to you when one comes in", async () => {
+    mockLocation.position = null;
+    const found = { lat: 40.799, lon: -77.861 };
+    mockLocation.locate.mockResolvedValue(found);
+    await showMap({ ground: GROUND });
+    clearCamera();
+    await fireEvent.press(reset());
+    const [bounds, options] = fakeCamera.fitBounds.mock.calls.at(-1);
+    expect(bounds).toEqual(polygonBounds(GROUND.boundary!));
+    expect(options).toMatchObject(MAP_RESET_CAMERA);
+    expect(mockLocation.locate).toHaveBeenCalled();
+    expect(fakeCamera.flyTo).toHaveBeenCalledWith({
+      center: [found.lon, found.lat],
+      zoom: CENTER_ON_ME_ZOOM,
+      ...MAP_RESET_CAMERA,
+    });
+  });
+
+  it('frames the map saved last with no fix and no ground (a free party)', async () => {
+    mockLocation.position = null;
+    mockSaved.packs = [SAVED];
+    await showMap({ radio: partyRadio() });
+    clearCamera();
+    await fireEvent.press(reset());
+    const [bounds, options] = fakeCamera.fitBounds.mock.calls.at(-1);
+    expect(bounds).toEqual(SAVED.bounds);
+    expect(options).toMatchObject(MAP_RESET_CAMERA);
+    expect(fakeCamera.flyTo).not.toHaveBeenCalled();
+  });
+
+  it('turns north up and flat where it is with nothing to centre on', async () => {
+    mockLocation.position = null;
+    await showMap({ radio: partyRadio() });
+    await fireEvent(map(), 'regionDidChange', region({ bearing: 120, center: [-77.85, 40.81] }));
+    clearCamera();
+    await fireEvent.press(reset());
+    expect(fakeCamera.easeTo).toHaveBeenCalledWith({
+      center: [-77.85, 40.81],
+      ...MAP_RESET_CAMERA,
+    });
+    expect(fakeCamera.fitBounds).not.toHaveBeenCalled();
   });
 });

@@ -53,6 +53,7 @@ import { ASK_FOR_A_HAND } from '../safety/wording';
 import { MapBottomSheet } from '../map/components/MapBottomSheet';
 import { MapLegend } from '../map/components/MapLegend';
 import { ShapeOverlayBanner } from '../map/components/ShapeOverlayBanner';
+import { COMPASS_WORDS, MapCompass } from '../map/components/MapCompass';
 import { CONTROL_LABELS, MapControls } from '../map/components/MapControls';
 import { HunterMarker } from '../map/components/HunterMarker';
 import { MapPill, PARTY_LINK } from '../map/components/MapPill';
@@ -196,17 +197,15 @@ const openSaved = async () => {
 };
 
 const CASES: Record<string, Case> = {
-  'map controls, turned (the compass shows)': {
-    ui: () => (
-      <MapControls
-        onLayers={jest.fn()}
-        onCenterOnMe={jest.fn()}
-        bearing={30}
-        onNorthUp={jest.fn()}
-      />
-    ),
+  'map controls (Layers and Reset the map)': {
+    ui: () => <MapControls onLayers={jest.fn()} onReset={jest.fn()} />,
     ready: undefined,
-    buttons: [CONTROL_LABELS.layers, CONTROL_LABELS.findMe, CONTROL_LABELS.northUp],
+    buttons: [CONTROL_LABELS.layers, CONTROL_LABELS.reset],
+  },
+  'map compass, turned': {
+    ui: () => <MapCompass bearing={30} onPress={jest.fn()} />,
+    ready: undefined,
+    buttons: [COMPASS_WORDS.label],
   },
   'map bottom sheet, checked in, half open': {
     ui: () => (

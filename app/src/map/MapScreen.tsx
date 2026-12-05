@@ -44,7 +44,9 @@ import {
   hideLegend,
   keepHiddenLegends,
   layerCredit,
+  MAP_RESET_CAMERA,
   mapLegends,
+  mapResetTarget,
   nextTimeReadout,
   openLegend,
   overlayOpacity,
@@ -65,7 +67,8 @@ import { DownloadAreaSheet } from './components/DownloadAreaSheet';
 import { LayersSheet } from './components/LayersSheet';
 import { StandPickerSheet } from './components/StandPickerSheet';
 import { MapBottomSheet, type NearestStand } from './components/MapBottomSheet';
-import { GROUP_CELL, MapControls } from './components/MapControls';
+import { MapCompass } from './components/MapCompass';
+import { GROUP_CELL, GROUP_HEIGHT, MapControls } from './components/MapControls';
 import { MapFooter } from './components/MapFooter';
 import { MAP_CHROME_OFF, MapLayers } from './components/MapLayers';
 import { MapLegend } from './components/MapLegend';
@@ -99,6 +102,8 @@ import { useConditions } from '../weather/useConditions';
 const SHOW_STAND_ZOOM = 16;
 /** Below this zoom the map centre is too vague for sunrise and sunset. */
 const CONDITIONS_MIN_ZOOM = 8;
+/** The compass sits this far under the icon group. */
+const COMPASS_GAP = spacing.sm;
 /** The footer line sits this far above the sheet's peek. */
 const FOOTER_ABOVE_PEEK = spacing.xs;
 
@@ -125,8 +130,9 @@ export type MapScreenProps = {
 
 /**
  * The Map tab, map first (docs/design/redesign-spec.md 6.8): the map edge to edge under one top
- * pill, a right-edge icon group of Layers and Find me, one footer line and one bottom sheet with
- * detents. Moving the map fades the pill, group and footer; the sheet's peek never hides.
+ * pill, a right-edge icon group of Layers and Reset the map with the compass under it, one footer
+ * line and one bottom sheet with detents. Moving the map fades the pill, group and footer; the
+ * compass and the sheet's peek never hide.
  * Everything here works offline and the same on iOS and Android.
  */
 export function MapScreen({
@@ -178,6 +184,8 @@ export function MapScreen({
     zoom: initialView.zoom,
     bearing: 0,
   });
+  // The bearing while the map is still turning, for the compass's dial only (no re-render).
+  const [liveBearing] = useState(() => new Animated.Value(0));
   // The screen's own size (the map runs under the status bar, down to the tab bar).
   const [size, setSize] = useState({ width: window.width, height: window.height });
   const [panel, setPanel] = useState<Panel>(requestedPanel ?? null);
@@ -307,12 +315,20 @@ export function MapScreen({
     setSize({ width, height });
   }, []);
 
+  const onRegionIsChanging = useCallback(
+    (event: NativeSyntheticEvent<ViewStateChangeEvent>) =>
+      liveBearing.setValue(event.nativeEvent.bearing ?? 0),
+    [liveBearing],
+  );
+
   const onRegionDidChange = useCallback(
     (event: NativeSyntheticEvent<ViewStateChangeEvent>) => {
-      setView(cameraViewOf(event.nativeEvent));
+      const next = cameraViewOf(event.nativeEvent);
+      liveBearing.setValue(next.bearing);
+      setView(next);
       onMoveEnd();
     },
-    [onMoveEnd],
+    [onMoveEnd, liveBearing],
   );
 
   const onMapPress = useCallback(() => {
@@ -320,13 +336,6 @@ export function MapScreen({
     setCardOpen(false);
     setSelectedStand(null);
   }, [show]);
-
-  const centerOnMe = useCallback(async () => {
-    const position = await locate();
-    if (position) {
-      cameraRef.current?.flyTo({ center: [position.lon, position.lat], zoom: CENTER_ON_ME_ZOOM });
-    }
-  }, [locate]);
 
   // The club's ground (propertyBounds); nothing for a free party.
   const property = propertyBounds({
@@ -346,6 +355,37 @@ export function MapScreen({
       left: insets.left + room.left,
     };
   }, [sheet, mapTop, insets.left, insets.right]);
+  // The compass: north up and flat where the map is.
+  const northUp = useCallback(
+    () =>
+      cameraRef.current?.easeTo({
+        center: [view.center.lon, view.center.lat],
+        ...MAP_RESET_CAMERA,
+      }),
+    [view.center.lon, view.center.lat],
+  );
+  const flyToYou = useCallback(
+    (position: { lat: number; lon: number }) =>
+      cameraRef.current?.flyTo({
+        center: [position.lon, position.lat],
+        zoom: CENTER_ON_ME_ZOOM,
+        ...MAP_RESET_CAMERA,
+      }),
+    [],
+  );
+  // Reset the map (Find me grown into the one way back): north up and flat, on you if the phone
+  // has a fix, else the club's ground, else the area saved last (the shared mapResetTarget), at
+  // once and offline. With no fix yet it still looks for you, as Find me did, and moves to you
+  // when one comes in (asking for location the first time).
+  const resetMap = useCallback(async () => {
+    const target = mapResetTarget({ you, ground: property, savedMaps: packs });
+    if (target.kind === 'you') return flyToYou(target.center);
+    if (target.kind === 'none') northUp();
+    else
+      cameraRef.current?.fitBounds(target.bounds, { padding: fitPadding(), ...MAP_RESET_CAMERA });
+    const position = await locate();
+    if (position) flyToYou(position);
+  }, [you, property, packs, flyToYou, northUp, fitPadding, locate]);
   const fitProperty = useCallback(() => {
     if (property) cameraRef.current?.fitBounds(property, { padding: fitPadding() });
     setPanel(null);
@@ -451,6 +491,7 @@ export function MapScreen({
         mapStyle={mapStyle}
         {...MAP_CHROME_OFF}
         onRegionWillChange={onMoveStart}
+        onRegionIsChanging={onRegionIsChanging}
         onRegionDidChange={onRegionDidChange}
         onPress={onMapPress}
       >
@@ -544,15 +585,26 @@ export function MapScreen({
           fade.style,
         ]}
       >
-        <MapControls
-          onLayers={() => setPanel('layers')}
-          onCenterOnMe={() => void centerOnMe()}
-          bearing={view.bearing}
-          onNorthUp={() =>
-            cameraRef.current?.easeTo({ center: [view.center.lon, view.center.lat], bearing: 0 })
-          }
-        />
+        <MapControls onLayers={() => setPanel('layers')} onReset={() => void resetMap()} />
       </Animated.View>
+
+      {/* The compass stays while the map moves (it is what shows the turn); only a full sheet hides it. */}
+      <View
+        testID="map-chrome-compass"
+        pointerEvents={sheetFull ? 'none' : 'box-none'}
+        accessibilityElementsHidden={sheetFull}
+        importantForAccessibility={sheetFull ? 'no-hide-descendants' : 'auto'}
+        style={[
+          styles.compass,
+          {
+            top: mapTop + mapChrome.inset + GROUP_HEIGHT + COMPASS_GAP,
+            right: insets.right + mapChrome.inset,
+            opacity: sheetFull ? 0 : 1,
+          },
+        ]}
+      >
+        <MapCompass bearing={view.bearing} live={liveBearing} onPress={northUp} />
+      </View>
 
       <Animated.View
         testID="map-chrome-footer"
@@ -664,6 +716,7 @@ const useStyles = makeUiStyles((ui) => ({
   map: { flex: 1 },
   pill: { position: 'absolute' },
   stack: { position: 'absolute' },
+  compass: { position: 'absolute' },
   footer: { position: 'absolute', alignItems: 'flex-start' },
   legend: { position: 'absolute' },
 }));

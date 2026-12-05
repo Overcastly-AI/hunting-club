@@ -12,7 +12,7 @@ import {
   DEFAULT_BASEMAP_LAYER,
 } from '../../map/basemaps';
 import { AreaNames, AreasLayer } from '../../map/components/AreasLayer';
-import { MAP_CHROME_OFF, MapLayers } from '../../map/components/MapLayers';
+import { FLAT_NORTH_UP, MAP_CHROME_OFF, MapLayers } from '../../map/components/MapLayers';
 import { PropertyLineLayer } from '../../map/components/PropertyLineLayer';
 import { clubPackFor, PROPERTY_FIT_PAD, propertyBounds } from '../../map/clubGround';
 import { createMapDataStore, useMapData } from '../../map/dataSource';
@@ -78,6 +78,7 @@ export function BoardMap({ radio, now }: { radio: BoardRadio | null; now: number
       style={styles.map}
       mapStyle={mapStyle}
       {...MAP_CHROME_OFF}
+      {...FLAT_NORTH_UP}
       onLayout={placed.onLayout}
       onRegionDidChange={placed.onRegionDidChange}
     >

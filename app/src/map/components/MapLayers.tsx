@@ -31,6 +31,16 @@ export const MAP_CHROME_OFF = {
   scaleBar: false,
 } as const;
 
+/**
+ * A map that stays north up and flat: every map but the Map tab. They have no compass and no
+ * reset, so fingers must never leave them turned or tilted, and their pure screen maths
+ * (groundPoint, placed labels) assumes a flat map. Only the Map tab turns and tilts (MapCompass).
+ */
+export const FLAT_NORTH_UP = {
+  touchRotate: false,
+  touchPitch: false,
+} as const;
+
 type Props = {
   data: Pick<MapData, 'hunters' | 'openStands'>;
   alerts: readonly IncomingAlert[];

@@ -1,9 +1,7 @@
 import { mapChrome, UI_BORDER_WIDTH } from '@huntclub/design';
 import { Layers, LocateFixed, type LucideIcon } from 'lucide-react-native';
-import type { ReactNode } from 'react';
 import { Pressable, View } from 'react-native';
 
-import { NorthIcon } from '../../components/icons';
 import { makeUiStyles, useUiTheme } from '../../theme';
 import { hitSlop } from '../../ui';
 import { ControlIcon } from '../../ui/icon';
@@ -11,18 +9,12 @@ import { ControlIcon } from '../../ui/icon';
 /** Each control's spoken name. */
 export const CONTROL_LABELS = {
   layers: 'Map layers',
-  findMe: 'Find me',
-  northUp: 'Turn the map north up',
+  reset: 'Reset the map',
 } as const;
 
-/** The map counts as turned once its bearing is this many degrees off north. */
-const ROTATED_DEG = 0.5;
-
-/** Whether the map is turned away from north up (the compass shows only then). */
-export const isRotated = (bearing: number) => {
-  const off = ((bearing % 360) + 360) % 360;
-  return Math.min(off, 360 - off) >= ROTATED_DEG;
-};
+/** What Reset the map does (the shared `mapResetTarget` order), said after its name. */
+export const RESET_HINT =
+  "Turns the map north up and flat and centres it on you, else on your club's ground or the map you saved last";
 
 /** The group's cells on touch: 40 wide, 48 tall (`mapChrome.iconGroup`). */
 export const GROUP_CELL = {
@@ -30,50 +22,51 @@ export const GROUP_CELL = {
   height: mapChrome.iconGroup.cell.touch,
 } as const;
 
+/** The group's two cells inside its 1 px edge: the compass sits under it. */
+export const GROUP_HEIGHT = 2 * GROUP_CELL.height + 2 * UI_BORDER_WIDTH;
+
 type Props = {
   onLayers: () => void;
-  onCenterOnMe: () => void;
-  /** The map's bearing: a compass shows only while it is turned. */
-  bearing: number;
-  onNorthUp: () => void;
+  /** Reset the map: north up, flat, and back on you or your ground (MapScreen). */
+  onReset: () => void;
 };
 
 /**
  * The right-edge icon group (redesign spec 6.8, MapIconGroup): one HUD surface, radius lg, its
- * cells 40 wide and 48 tall divided by 1 px hairlines: Layers and Find me, each with a spoken
- * name. No zoom buttons (pinch and double-tap zoom); a compass, its needle on north, joins the
- * group only while the map is turned, and a tap turns it north up.
+ * cells 40 wide and 48 tall divided by 1 px hairlines: Layers and Reset the map, each with a
+ * spoken name. No zoom buttons (pinch and double-tap zoom). Reset the map is what Find me was,
+ * grown into the one way back: it keeps Find me's place and crosshair (it finds you first), and
+ * also turns the map north up and flat. The compass (MapCompass) sits under the group.
  */
-export function MapControls({ onLayers, onCenterOnMe, bearing, onNorthUp }: Props) {
+export function MapControls({ onLayers, onReset }: Props) {
   const styles = useStyles();
   return (
     <View style={styles.group}>
       <Cell label={CONTROL_LABELS.layers} onPress={onLayers} icon={Layers} />
-      <Cell label={CONTROL_LABELS.findMe} onPress={onCenterOnMe} icon={LocateFixed} divided />
-      {isRotated(bearing) ? (
-        <Cell label={CONTROL_LABELS.northUp} onPress={onNorthUp} divided>
-          <View style={{ transform: [{ rotate: `${-bearing}deg` }] }}>
-            <NorthIcon />
-          </View>
-        </Cell>
-      ) : null}
+      <Cell
+        label={CONTROL_LABELS.reset}
+        hint={RESET_HINT}
+        onPress={onReset}
+        icon={LocateFixed}
+        divided
+      />
     </View>
   );
 }
 
 function Cell({
   label,
+  hint,
   onPress,
   icon,
   divided,
-  children,
 }: {
   label: string;
+  hint?: string;
   onPress: () => void;
-  icon?: LucideIcon;
+  icon: LucideIcon;
   /** A hairline above it, between it and the cell before. */
   divided?: boolean;
-  children?: ReactNode;
 }) {
   const styles = useStyles();
   const ui = useUiTheme();
@@ -81,15 +74,12 @@ function Cell({
     <Pressable
       accessibilityRole="button"
       accessibilityLabel={label}
+      accessibilityHint={hint}
       onPress={onPress}
       hitSlop={hitSlop(GROUP_CELL.height, GROUP_CELL.width)}
       style={({ pressed }) => [styles.cell, divided && styles.divided, pressed && styles.pressed]}
     >
-      {icon ? (
-        <ControlIcon icon={icon} size={ui.control.icon} color={ui.colors.foreground} />
-      ) : (
-        children
-      )}
+      <ControlIcon icon={icon} size={ui.control.icon} color={ui.colors.foreground} />
     </Pressable>
   );
 }
