@@ -4,6 +4,7 @@
  * The files live in the app's documents folder; this table says which is which.
  */
 import {
+  APP_LABELS,
   type Bounds,
   type ClubApiClient,
   type MapPack,
@@ -20,7 +21,7 @@ export const CLUB_MAP_PACK_FOLDER = 'club-map-packs';
 export const clubMapPackFileName = (packId: string) => `${packId}.pmtiles`;
 
 /** What the club's map pack is called where the phone lists what it has saved (Layers). */
-export const CLUB_MAP_TITLE = 'Club map';
+export const CLUB_MAP_TITLE = APP_LABELS.clubMap;
 
 /** A club map pack saved on this phone. */
 export type LocalClubMapPack = {

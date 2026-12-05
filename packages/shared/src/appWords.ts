@@ -1,0 +1,23 @@
+// Words on the phone app's screens that other surfaces (the web admin, the Club QR sheet) point
+// people to. The app's own screens read them from here too, so the web never names a tab, row
+// or page the app does not have (UX audit 2026-12-05, M10).
+
+/** Labels the app shows, by where they appear. */
+export const APP_LABELS = {
+  /** The bottom tab with the party, the club and the scan entry. */
+  clubTab: 'Club',
+  /** The Club tab's row (and onboarding's button) that opens the camera for a Party or Club QR code. */
+  scanQrCode: 'Scan a QR code',
+  /** What the club's map pack is called where the phone lists what it has saved. */
+  clubMap: 'Club map',
+  /** The map's layer picker: its button's name and its sheet's title. */
+  layers: 'Map layers',
+  /** The Layers page that lists the maps kept on the phone. */
+  savedOnThisPhone: 'Saved on this phone',
+} as const;
+
+/** Where a member scans the Club QR code in the app: "Club tab → Scan a QR code". */
+export const CLUB_QR_SCAN_PATH = `${APP_LABELS.clubTab} tab → ${APP_LABELS.scanQrCode}`;
+
+/** How a member's phone gets the club's map pack (said wherever an admin builds one). */
+export const CLUB_MAP_PACK_ON_PHONES = `Members' phones download it the next time they open the app with signal. It shows as ${APP_LABELS.clubMap} under ${APP_LABELS.layers} → ${APP_LABELS.savedOnThisPhone}.`;

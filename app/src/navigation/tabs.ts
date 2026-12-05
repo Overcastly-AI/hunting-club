@@ -1,3 +1,4 @@
+import { APP_LABELS } from '@huntclub/shared';
 import { Map as MapIcon, MessageSquare, Users, type LucideIcon } from 'lucide-react-native';
 
 /** One bottom tab: its route under src/app/(tabs), word label, spoken label and icon. */
@@ -15,7 +16,12 @@ export type TabSpec = {
 export const TABS = [
   { name: 'index', title: 'Map', accessibilityLabel: 'Map', icon: MapIcon },
   { name: 'chat', title: 'Chat', accessibilityLabel: 'Chat', icon: MessageSquare },
-  { name: 'party', title: 'Club', accessibilityLabel: 'Club', icon: Users },
+  {
+    name: 'party',
+    title: APP_LABELS.clubTab,
+    accessibilityLabel: APP_LABELS.clubTab,
+    icon: Users,
+  },
 ] as const satisfies readonly TabSpec[];
 
 export type TabName = (typeof TABS)[number]['name'];
