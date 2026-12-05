@@ -40,6 +40,8 @@ export const MAP_SLOTS = {
   legend: 'map-legend',
   empty: 'map-empty',
   standPicker: 'stand-picker',
+  /** A stand's menu (Move, Edit, Delete), beside it. */
+  standMenu: 'stand-menu',
   /** The right edge's joined icon group, and the Layers popover it opens. */
   controls: 'map-controls',
   layers: 'map-layers',

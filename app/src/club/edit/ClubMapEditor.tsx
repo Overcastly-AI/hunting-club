@@ -55,7 +55,18 @@ import {
   standDraft,
   standDraftName,
   standEditTitle,
+  standsShown,
   startDrawing,
+  carryStand,
+  dropStand,
+  liftStand,
+  STAND_MENU_ACTIONS,
+  STAND_MOVE,
+  undoMove,
+  UNDO_WINDOW_MS,
+  type StandLift,
+  type StandMenuAction,
+  type StandMove,
   type DrawAction,
   type DrawState,
   type Bounds,
@@ -69,7 +80,7 @@ import {
   type CameraRef,
   type ViewStateChangeEvent,
 } from '@maplibre/maplibre-react-native';
-import { Crosshair, Pencil, Pentagon, Plus, Trash2 } from 'lucide-react-native';
+import { Crosshair, Move, Pencil, Pentagon, Plus, Trash2, Undo2 } from 'lucide-react-native';
 import {
   useCallback,
   useEffect,
@@ -138,7 +149,8 @@ import { Alert, Button, TextField } from '../../ui';
  */
 type Edit =
   | { kind: 'line'; draw: DrawState }
-  | { kind: 'stand'; draft: StandDraft }
+  /** `deleting`: opened by its menu's Delete, at the confirm step. */
+  | { kind: 'stand'; draft: StandDraft; deleting?: boolean }
   | { kind: 'area'; areaId?: string; name: string; draw: DrawState };
 
 /**
@@ -183,8 +195,12 @@ const typeOf = (label: string) =>
  * move it; its name and type are a Show more away, and Done raises them if one is missing. An
  * area: Add area (or tap an area's name, or its row in the sheet) draws it with the property
  * line's tools; its name is a Show more away. A saved stand or area can be deleted after a
- * confirm step, which leads the raised sheet. The rules, words and tools are the web admin's (@huntclub/shared). Done saves on the phone at once
- * and sends when there is signal (edits.ts), so it all works offline, the same on iOS and Android.
+ * confirm step, which leads the raised sheet. At rest a hold on a stand picks it up (StandHold,
+ * the shared standMove.ts): drag it and let go to move it, with Undo in the peek; let go where it
+ * was for its menu in the sheet (Move, Edit, Delete). Move picks it up to drag, tap the map or Put
+ * at the cross. The rules, words and tools are the web admin's (@huntclub/shared). Done (and a
+ * stand put down) saves on the phone at once and sends when there is signal (edits.ts), so it all
+ * works offline, the same on iOS and Android.
  */
 export function ClubMapEditor({
   clubId,
@@ -216,6 +232,18 @@ export function ClubMapEditor({
   const [size, setSize] = useState({ width: window.width, height: window.height });
   const [detent, setDetent] = useState<SheetDetent>('peek');
   const cameraRef = useRef<CameraRef>(null);
+  // A stand picked up at rest (held, or its menu's Move).
+  const [lift, setLift] = useState<StandLift | null>(null);
+  // The stand whose menu is open (Move, Edit, Delete), and one put down until its save shows.
+  const [menuId, setMenuId] = useState<string | null>(null);
+  const [placing, setPlacing] = useState<{ id: string; at: LatLon } | null>(null);
+  // The last move, while Undo is offered (UNDO_WINDOW_MS).
+  const [undo, setUndo] = useState<StandMove | null>(null);
+  useEffect(() => {
+    if (!undo) return;
+    const timer = setTimeout(() => setUndo(null), UNDO_WINDOW_MS);
+    return () => clearTimeout(timer);
+  }, [undo]);
   // Where the camera fits next (a saved area's editor opening): moved once it is asked for.
   const [fit, setFit] = useState<{ bounds: Bounds; padding: MapInsets } | null>(null);
   useEffect(() => {
@@ -342,7 +370,10 @@ export function ClubMapEditor({
    */
   const begin = (next: Edit | null, fit?: PlanArea) => {
     setEdit(next);
+    setMenuId(null);
+    setLift(null);
     if (next) setOverMap(null);
+    if (next) setUndo(null);
     setError(null);
     setNameError(null);
     if (next) setMessage(null);
@@ -392,6 +423,60 @@ export function ClubMapEditor({
       setBusy(false);
     }
   };
+  /**
+   * Saves a stand put down somewhere new (or back, by Undo) through the same queued stand edit as
+   * Done: on the phone at once, sent when there is signal. Undo is offered after a move.
+   */
+  const saveMove = async (move: StandMove, undoing: boolean) => {
+    const saved = plan?.stands.find((s) => s.id === move.id);
+    if (!saved) return;
+    setPlacing({ id: move.id, at: move.to });
+    setUndo(null);
+    setBusy(true);
+    try {
+      const fields = { name: saved.name, type: saved.type, ...move.to };
+      const outcome = await saveStand(clubId, { standId: move.id, fields });
+      setMessage(
+        outcome === 'refused'
+          ? null
+          : (undoing ? editCopy.undone : editCopy.moved)(move.name, outcome),
+      );
+      if (outcome === 'refused') reveal();
+      else if (!undoing) setUndo(move);
+      await reloadPlan();
+    } catch (e) {
+      setMessage(null);
+      fail(saveError(e, STAND_NOUN));
+    } finally {
+      setPlacing(null);
+      setBusy(false);
+    }
+  };
+  /** A picked-up stand let go: moved (saved, with Undo), its menu, or still in hand (Move). */
+  const letGo = (held: StandLift | null, to: LatLon | null = null) => {
+    if (!held) return;
+    const drop = dropStand(to ? carryStand(held, to) : held);
+    setLift(drop.kind === 'still' ? drop.lift : null);
+    if (drop.kind === 'menu') openMenu(drop.id);
+    if (drop.kind === 'move') void saveMove(drop.move, false);
+  };
+  const carry = (to: LatLon) => setLift((held) => held && carryStand(held, to));
+  /** Puts a picked-up stand down at `to` (a tap on the map, Put at the cross). */
+  const putDown = (to: LatLon) => letGo(lift, to);
+  const openMenu = (id: string) => {
+    setMenuId(id);
+    setMessage(null);
+    setError(null);
+    setDetent('peek');
+  };
+  const onMenu = (action: StandMenuAction, saved: PlanStand) => {
+    setMenuId(null);
+    if (action === 'move') return setLift(liftStand(saved, 'move'));
+    begin({ kind: 'stand', draft: standDraft(saved), deleting: action === 'delete' });
+    // Edit's fields and Delete's confirm step are in the raised sheet.
+    setDetent('half');
+  };
+
   const done = () => {
     if (!edit) return;
     if (edit.kind === 'line') {
@@ -423,7 +508,9 @@ export function ClubMapEditor({
 
   const onMapPress = (event: NativeSyntheticEvent<{ lngLat: [number, number] }>) => {
     const [lon, lat] = event.nativeEvent.lngLat;
-    if (edit?.kind === 'stand') placeStand({ lat, lon });
+    if (lift?.via === 'move') putDown({ lat, lon });
+    else if (menuId) setMenuId(null);
+    else if (edit?.kind === 'stand') placeStand({ lat, lon });
     else if (edit)
       dispatch(
         edit.draw.closed ? { type: 'select', index: null } : { type: 'add', at: [lon, lat] },
@@ -464,6 +551,10 @@ export function ClubMapEditor({
   }
 
   const editingId = edit?.kind === 'stand' ? edit.draft.id : undefined;
+  // The stands as drawn: one in hand where it is carried, one put down where it went.
+  const stands = standsShown(plan?.stands ?? [], lift ?? placing);
+  const menuStand = menuId ? plan?.stands.find((s) => s.id === menuId) : undefined;
+  const moving = lift?.via === 'move' ? lift : null;
   const editingArea = edit?.kind === 'area' ? edit.areaId : undefined;
   const shownAreas = plan?.areas.filter((a) => a.id !== editingArea) ?? [];
   // The areas' names where they fit (the shared rule, as on the Map tab), clear of the stands
@@ -486,50 +577,62 @@ export function ClubMapEditor({
   const areaName = (id: string) => plan?.areas.find((a) => a.id === id)?.name ?? '';
   const subject: DrawSubject | null =
     edit?.kind === 'line' ? DRAW_SUBJECTS.line : edit?.kind === 'area' ? DRAW_SUBJECTS.area : null;
-  const title = !edit
-    ? (club?.name ?? editCopy.title)
-    : edit.kind === 'stand'
-      ? standEditTitle(edit.draft)
-      : drawTitle(subject!);
-  const panel: Panel = !edit
-    ? restPanel({
-        hasLine: !!plan?.boundary,
-        areas: plan?.areas ?? [],
-        message,
-        refused: <RefusedEdits clubId={clubId} />,
-        onMenu: () => setDetent((d) => (d === 'peek' ? 'half' : d)),
-        onLine: () => editLine(),
-        onAddStand: addStand,
-        onAddArea: () => begin(areaEdit()),
-        onArea: openArea,
-      })
-    : edit.kind !== 'stand'
-      ? shapePanel({
-          subject: subject!,
-          state: edit.draw,
-          dispatch,
-          atCross,
-          error,
-          fields:
-            edit.kind === 'area' ? (
-              <TextField
-                label={AREA_NAME_LABEL}
-                value={edit.name}
-                maxLength={PLACE_NAME_MAX}
-                onFocus={() => setDetent('full')}
-                onChangeText={(name) => setEdit({ ...edit, name })}
-              />
-            ) : null,
-        })
-      : standPanel({
-          draft: edit.draft,
-          onChange: (draft) => setEdit({ kind: 'stand', draft }),
-          onPutAtCross: () => atCross && placeStand(atCross),
-          canPutAtCross: atCross !== null,
-          onNameFocus: () => setDetent('full'),
-          nameError,
-          error,
-        });
+  const title = moving
+    ? STAND_MOVE.title(moving.name)
+    : menuStand
+      ? menuStand.name
+      : !edit
+        ? (club?.name ?? editCopy.title)
+        : edit.kind === 'stand'
+          ? standEditTitle(edit.draft)
+          : drawTitle(subject!);
+  const panel: Panel = moving
+    ? movePanel({ onPutAtCross: () => atCross && putDown(atCross), canPutAtCross: !!atCross })
+    : menuStand
+      ? menuPanel({ name: menuStand.name, onAction: (action) => onMenu(action, menuStand) })
+      : lift
+        ? { status: STAND_MOVE.lifted, actions: null, body: null }
+        : !edit
+          ? restPanel({
+              hasLine: !!plan?.boundary,
+              areas: plan?.areas ?? [],
+              message,
+              ...(undo ? { onUndo: () => void saveMove(undoMove(undo), true) } : {}),
+              busy,
+              refused: <RefusedEdits clubId={clubId} />,
+              onMenu: () => setDetent((d) => (d === 'peek' ? 'half' : d)),
+              onLine: () => editLine(),
+              onAddStand: addStand,
+              onAddArea: () => begin(areaEdit()),
+              onArea: openArea,
+            })
+          : edit.kind !== 'stand'
+            ? shapePanel({
+                subject: subject!,
+                state: edit.draw,
+                dispatch,
+                atCross,
+                error,
+                fields:
+                  edit.kind === 'area' ? (
+                    <TextField
+                      label={AREA_NAME_LABEL}
+                      value={edit.name}
+                      maxLength={PLACE_NAME_MAX}
+                      onFocus={() => setDetent('full')}
+                      onChangeText={(name) => setEdit({ ...edit, name })}
+                    />
+                  ) : null,
+              })
+            : standPanel({
+                draft: edit.draft,
+                onChange: (draft) => setEdit({ kind: 'stand', draft }),
+                onPutAtCross: () => atCross && placeStand(atCross),
+                canPutAtCross: atCross !== null,
+                onNameFocus: () => setDetent('full'),
+                nameError,
+                error,
+              });
   // A saved stand or area: its Delete step leads the sheet, so at half it is in view above the
   // how-to and the fields, never under them (the peek, and so the map's budget, is unchanged).
   const deleting = !edit
@@ -543,6 +646,7 @@ export function ClubMapEditor({
     <>
       <DeleteStep
         key={deleting.id}
+        confirming={edit?.kind === 'stand' && !!edit.deleting}
         noun={deleting.noun}
         name={deleting.name}
         busy={busy}
@@ -604,7 +708,7 @@ export function ClubMapEditor({
               <ShapeHandle state={edit.draw} frame={frame} dispatch={dispatch} subject={subject!} />
             </>
           ) : null}
-          {plan.stands
+          {stands
             .filter((s) => s.id !== editingId)
             .map((s: PlanStand) => (
               <StandMarker
@@ -614,6 +718,22 @@ export function ClubMapEditor({
                 type={s.type}
                 at={s}
                 onPress={() => (edit ? undefined : begin({ kind: 'stand', draft: standDraft(s) }))}
+                // At rest only, and never while another stand is in hand or a save is on its way.
+                hold={
+                  edit || busy || (lift && lift.id !== s.id)
+                    ? undefined
+                    : {
+                        lifted: lift?.id === s.id,
+                        frame,
+                        onLift: () => {
+                          setMenuId(null);
+                          setLift(liftStand(s, 'hold'));
+                        },
+                        onCarry: carry,
+                        onLetGo: (to) => letGo(lift, to),
+                        onMenu: () => openMenu(s.id),
+                      }
+                }
               />
             ))}
           {edit?.kind === 'stand' && isPlaced(edit.draft) ? (
@@ -628,11 +748,11 @@ export function ClubMapEditor({
         </Map>
       ) : null}
 
-      {edit ? <Cross at={cross} /> : null}
+      {edit || moving ? <Cross at={cross} /> : null}
 
       {/* At rest: Layers, Find me / Reset and Search for a place, under the pill (editing hides
           them, as on the web). */}
-      {edit ? null : (
+      {edit || moving ? null : (
         <View
           testID="map-chrome-stack"
           pointerEvents="box-none"
@@ -662,7 +782,7 @@ export function ClubMapEditor({
         />
       ) : null}
 
-      {legends.length && !edit ? (
+      {legends.length && !edit && !moving ? (
         <View
           testID="map-chrome-legend"
           pointerEvents="box-none"
@@ -691,7 +811,11 @@ export function ClubMapEditor({
           right: insets.right + mapChrome.inset,
         }}
       >
-        {edit ? (
+        {moving ? (
+          <PillButton label={EDIT_PILL.cancel} onPress={() => setLift(null)} disabled={busy} />
+        ) : menuStand ? (
+          <PillButton label={editCopy.close} onPress={() => setMenuId(null)} />
+        ) : edit ? (
           <>
             <PillButton label={EDIT_PILL.cancel} onPress={() => begin(null)} disabled={busy} />
             <PillButton
@@ -770,6 +894,9 @@ function restPanel(props: {
   hasLine: boolean;
   areas: readonly PlanArea[];
   message: string | null;
+  /** The last stand moved, while Undo is offered (beside the message). */
+  onUndo?: () => void;
+  busy: boolean;
   /** This club's refused edits (RefusedEdits), above what the last change did. */
   refused: ReactNode;
   onMenu: () => void;
@@ -781,13 +908,24 @@ function restPanel(props: {
   return {
     status: props.message ?? editCopy.restHow,
     actions: (
-      <Button
-        variant="outline"
-        icon={Plus}
-        label={EDIT_MENU.open.label}
-        spoken={EDIT_MENU.open.name}
-        onPress={props.onMenu}
-      />
+      <>
+        {props.onUndo ? (
+          <Tool
+            icon={Undo2}
+            label={STAND_MOVE.undo}
+            onPress={props.onUndo}
+            disabled={props.busy}
+            words
+          />
+        ) : null}
+        <Button
+          variant="outline"
+          icon={Plus}
+          label={EDIT_MENU.open.label}
+          spoken={EDIT_MENU.open.name}
+          onPress={props.onMenu}
+        />
+      </>
     ),
     body: (
       <>
@@ -818,6 +956,45 @@ function restPanel(props: {
         ) : null}
       </>
     ),
+  };
+}
+
+/** A held stand's menu (STAND_MENU_ACTIONS), its name in the peek's line and the pill. */
+const MENU_ICONS: Record<StandMenuAction, typeof Plus> = {
+  move: Move,
+  edit: Pencil,
+  delete: Trash2,
+};
+
+function menuPanel(props: { name: string; onAction: (action: StandMenuAction) => void }): Panel {
+  return {
+    status: STAND_MOVE.menu(props.name),
+    actions: STAND_MENU_ACTIONS.map((action) => (
+      <Tool
+        key={action}
+        icon={MENU_ICONS[action]}
+        label={STAND_MOVE.actions[action]}
+        onPress={() => props.onAction(action)}
+        words
+      />
+    )),
+    body: null,
+  };
+}
+
+/** Moving a stand with its menu's Move: drag it, tap the map, or Put at the cross. */
+function movePanel(props: { onPutAtCross: () => void; canPutAtCross: boolean }): Panel {
+  return {
+    status: STAND_MOVE.step,
+    actions: (
+      <Tool
+        icon={Crosshair}
+        label={PUT_AT_CROSS}
+        disabled={!props.canPutAtCross}
+        onPress={props.onPutAtCross}
+      />
+    ),
+    body: <HowText>{STAND_MOVE.how}</HowText>,
   };
 }
 
@@ -870,9 +1047,16 @@ function standPanel(props: {
  * A saved stand's or area's Delete: Delete stand (or area), then a confirm step that names what
  * goes, Delete it or Keep it (DELETE_CONFIRM, the web's DeleteConfirm words).
  */
-function DeleteStep(props: { noun: string; name: string; busy: boolean; onDelete: () => void }) {
+function DeleteStep(props: {
+  noun: string;
+  name: string;
+  busy: boolean;
+  onDelete: () => void;
+  /** Opens at the confirm step (a stand's menu's Delete). */
+  confirming?: boolean;
+}) {
   const styles = useStyles();
-  const [confirming, setConfirming] = useState(false);
+  const [confirming, setConfirming] = useState(props.confirming ?? false);
   const label = DELETE_CONFIRM.action(props.noun);
   const disabled = props.busy ? { disabled: true } : {};
   if (!confirming)

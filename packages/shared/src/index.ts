@@ -23,6 +23,7 @@ export * from './edgeDashes';
 export * from './propertyLine';
 export * from './draw';
 export * from './standDraft';
+export * from './standMove';
 export * from './areaDraft';
 export * from './legal';
 export * from './secureKeys';
