@@ -23,12 +23,13 @@ import { PairRadioStep } from '../radio/ui/PairRadioStep';
 import type { IncomingAlert as Alert } from '../safety/alerts';
 import { IncomingAlert } from '../safety/components/IncomingAlert';
 import { StillOutPrompt } from '../safety/components/StillOutPrompt';
-import { SafetyRadioContext, type SafetyRadio } from '../safety/SafetyRadio';
+import { SafetyRadioContext } from '../safety/SafetyRadio';
 import { a11yProblems, setLargeText } from '../test-utils/a11yAudit';
 import { answerPermissionAlerts } from '../test-utils/alerts';
 import { placePhone } from '../test-utils/fakeMapLibre';
 import { renderWithRadio } from '../test-utils/renderWithRadio';
 import { resetBluetoothForTests } from '../test-utils/resetBluetooth';
+import { safetyRadio } from '../test-utils/safetyFixtures';
 import {
   BUTTON_SIZES,
   BUTTON_VARIANTS,
@@ -146,14 +147,7 @@ describe('safety alerts at 200 % text', () => {
 
   it('"Still out?" prompt', async () => {
     const prompt: SelfPromptEvent = { overdueAt: 0, alertAt: 10 * 60_000 };
-    const safety = {
-      overdue: {
-        on: (event: string, listener: (e: SelfPromptEvent) => void) => {
-          if (event === 'selfPrompt') listener(prompt);
-          return () => undefined;
-        },
-      },
-    } as unknown as SafetyRadio;
+    const safety = safetyRadio(prompt);
     const checkIn = { audience: 'party', graceMinutes: 30 } as unknown as CheckInRadio;
     const problems = await audit(
       <SafetyRadioContext.Provider value={safety}>

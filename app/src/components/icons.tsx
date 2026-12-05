@@ -1,13 +1,6 @@
 import { LADDER_STAND_GLYPH, LADDER_STAND_GLYPH_NAME } from '@huntclub/design';
 import { STAND_TYPE_ICON_NAMES, type StandType, type StandTypeIconName } from '@huntclub/shared';
-import {
-  ArrowUp,
-  createLucideIcon,
-  Navigation2,
-  Tent,
-  TreePine,
-  type LucideIcon,
-} from 'lucide-react-native';
+import { ArrowUp, createLucideIcon, Tent, TreePine, type LucideIcon } from 'lucide-react-native';
 
 import { sizes, useUiTheme } from '../theme';
 
@@ -30,12 +23,6 @@ const DRAW = {
 function useIconColor(color: string | undefined): string {
   const ui = useUiTheme();
   return color ?? ui.colors.foreground;
-}
-
-/** North-up: a red compass needle (the north arrow is one of only two reds, with the unread badge). */
-export function NorthIcon({ color }: IconProps) {
-  const ui = useUiTheme();
-  return <Navigation2 {...DRAW} color={color ?? ui.colors.alert} fill={ui.colors.alert} />;
 }
 
 /** Arrow pointing `towardDeg` clockwise from north (up): where the wind blows toward. */

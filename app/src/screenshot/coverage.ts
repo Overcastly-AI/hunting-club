@@ -10,8 +10,9 @@ import type { ShotCoverage } from './shots';
 /** The map's own view (the Map tab's and the club map editor's testID). */
 export const MAP_TEST_ID = 'map';
 /**
- * The chrome over it: on the Map tab the top pill, the icon stack, the footer line and the sheet;
- * in the club map editor its pill and its sheet. A dump holds one screen's.
+ * The chrome over it: on the Map tab the top pill, the icon stack, the compass, the footer line,
+ * the legend and the sheet; in the club map editor its pill and its sheet. A dump holds one
+ * screen's.
  */
 export const CHROME_TEST_IDS = [
   'map-chrome-pill',
@@ -19,6 +20,7 @@ export const CHROME_TEST_IDS = [
   'map-chrome-footer',
   'map-chrome-sheet',
   'map-chrome-legend',
+  'map-chrome-compass',
   'shape-overlay',
   'edit-pill',
   'edit-sheet',

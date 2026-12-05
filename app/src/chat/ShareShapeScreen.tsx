@@ -52,7 +52,7 @@ import { useReduceMotion } from '../hooks/useReduceMotion';
 import { basemapStyle, CONTINENTAL_US_VIEW, DEFAULT_BASEMAP_LAYER } from '../map/basemaps';
 import { clubPackFor } from '../map/clubGround';
 import { DetentSheet } from '../map/components/DetentSheet';
-import { MAP_CHROME_OFF } from '../map/components/MapLayers';
+import { FLAT_NORTH_UP, MAP_CHROME_OFF } from '../map/components/MapLayers';
 import { SharedShapesLayer } from '../map/components/SharedShapesLayer';
 import { CENTER_ON_ME_ZOOM, cameraViewOf, groundPoint, type CameraView } from '../map/geo';
 import { useYourLocation } from '../map/useYourLocation';
@@ -257,7 +257,7 @@ export function ShareShapeScreen({
         style={styles.map}
         mapStyle={mapStyle}
         {...MAP_CHROME_OFF}
-        touchRotate={false}
+        {...FLAT_NORTH_UP}
         onRegionDidChange={onRegionDidChange}
         onPress={onMapPress}
         onLongPress={onMapPress}

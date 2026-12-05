@@ -4,7 +4,7 @@ import { render, screen } from '@testing-library/react-native';
 import type { ReactTestRendererJSON } from 'react-test-renderer';
 
 import { sizes } from '../../theme';
-import { NorthIcon, STAND_ICON_COMPONENTS, StandTypeIcon, WindArrowIcon } from '../icons';
+import { STAND_ICON_COMPONENTS, StandTypeIcon, WindArrowIcon } from '../icons';
 
 type Node = ReactTestRendererJSON;
 
@@ -36,22 +36,14 @@ describe('icons (Lucide)', () => {
   });
 
   it('draws control icons in the theme text colour at the icon size, hidden from screen readers', async () => {
-    await render(
-      <>
-        <NorthIcon />
-        <StandTypeIcon type="ladder" />
-      </>,
-    );
+    await render(<StandTypeIcon type="ladder" />);
     const icons = drawnIcons();
     expect(icons.map((n) => n.props.className)).toEqual([
-      'lucide lucide-navigation-2',
       `lucide lucide-${LADDER_STAND_GLYPH_NAME}`,
     ]);
     for (const icon of icons) {
-      // The north needle is red (alert): the map's only other red, with the unread badge.
-      const north = icon.props.className === 'lucide lucide-navigation-2';
       expect(icon.props).toMatchObject({
-        stroke: north ? darkTheme.colors.alert : darkTheme.colors.text,
+        stroke: darkTheme.colors.text,
         width: sizes.icon,
         accessibilityElementsHidden: true,
         importantForAccessibility: 'no-hide-descendants',
