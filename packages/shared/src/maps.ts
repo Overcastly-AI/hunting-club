@@ -20,6 +20,12 @@ const USGS_BASEMAP_ROOT = 'https://basemap.nationalmap.gov/arcgis/rest/services'
 const USGS_CARTO_ROOT = 'https://carto.nationalmap.gov/arcgis/rest/services';
 
 /**
+ * USGS's Protected Areas Database (PAD-US) map service: a dynamic export too, on its own host
+ * (confirmed 2026-12-05 against its `?f=json`: one layer, PADUS4_0_FeeManagers, no cache).
+ */
+const USGS_PADUS_ROOT = 'https://edits.nationalmap.gov/arcgis/rest/services/PAD-US';
+
+/**
  * The host the USGS basemaps and cached overlays come from. The web admin's Content-Security-Policy
  * allows every tile origin of the layer catalog (MAP_TILE_ORIGINS in mapLayers.ts), this one too.
  */
@@ -40,8 +46,12 @@ export const TILE_ZOOM_OFFSET = Math.log2(MAP_TILE_SIZE / USGS_TILE_SIZE);
 
 export type BasemapId = 'topo' | 'aerial';
 
-/** The transparent overlays drawn over a basemap, by the tile service each comes from. */
-export const OVERLAY_TILE_IDS = ['hillshade', 'water', 'contours', 'roads'] as const;
+/**
+ * The transparent overlays drawn over a basemap, by the tile service each comes from, in the
+ * order they draw, bottom first: public land's solid fills lowest, so the shading, water,
+ * contours and roads read over them.
+ */
+export const OVERLAY_TILE_IDS = ['publicLand', 'hillshade', 'water', 'contours', 'roads'] as const;
 export type OverlayTilesId = (typeof OVERLAY_TILE_IDS)[number];
 
 /** Any raster tile service the map draws: a basemap or an overlay. */
@@ -94,8 +104,8 @@ export const EXPORT_TILE = { px: 2 * USGS_TILE_SIZE, dpi: 2 * 96 } as const;
  * A dynamic USGS map service's `export` of one tile's Web Mercator box, as a transparent PNG
  * (`layers` picks which of its layers show, `show:<ids>`; else its own defaults).
  */
-const usgsExport = (service: string, layers?: readonly number[]) =>
-  `${USGS_CARTO_ROOT}/${service}/MapServer/export?bbox={bbox-epsg-3857}&bboxSR=3857&imageSR=3857` +
+const usgsExport = (service: string, layers?: readonly number[], root = USGS_CARTO_ROOT) =>
+  `${root}/${service}/MapServer/export?bbox={bbox-epsg-3857}&bboxSR=3857&imageSR=3857` +
   `&size=${EXPORT_TILE.px},${EXPORT_TILE.px}&dpi=${EXPORT_TILE.dpi}&format=png32&transparent=true` +
   (layers ? `&layers=show:${layers.join(',')}` : '') +
   '&f=image';
@@ -140,10 +150,26 @@ const ROADS_AND_TRAILS_LAYERS = [
 /**
  * The overlays' tile services (confirmed 2026-12-05 against each service's `?f=json`):
  * - Hillshade (USGSShadedReliefOnly) and water (USGSHydroCached) are cached like the basemaps.
- * - Contours and transportation have no cache: each tile is an export, live only. Below their
- *   first tile zoom a tile takes the server seconds and shows a smear, so they start there.
+ * - Contours, transportation and PAD-US have no cache: each tile is an export, live only. Below
+ *   their first tile zoom a tile takes the server seconds and shows a smear, so they start there.
  */
 export const OVERLAY_TILES: Record<OverlayTilesId, OverlayTiles> = {
+  publicLand: {
+    id: 'publicLand',
+    label: 'Public land',
+    source: 'usgs-padus',
+    // PAD-US 4 fee lands, filled by managing agency (MapServer/legend: the catalog's legend).
+    tileUrl: usgsExport('PAD_US', undefined, USGS_PADUS_ROOT),
+    kind: 'export',
+    // A state at a time (about a second a tile, measured); wider than that is a smear of colour.
+    minTileZoom: 8,
+    maxTileZoom: USGS_MAX_TILE_ZOOM,
+    credit: 'USGS PAD-US',
+    attribution:
+      'U.S. Geological Survey (USGS) Gap Analysis Project (GAP), Protected Areas Database of the United States (PAD-US) 4: U.S. Geological Survey data release.',
+    // Measured 6 to 10 KB at hunting zooms in West Virginia and Wisconsin, 41 KB across Arizona.
+    averageTileBytes: 12_000,
+  },
   hillshade: {
     id: 'hillshade',
     label: 'Hillshade',

@@ -10,9 +10,13 @@ import {
   DEFAULT_LAYER_CHOICES,
   EDIT_MENU,
   edgeDashes,
+  layerAttribution,
   layerCredit,
   layerInfoLabel,
   layerInfoLines,
+  LEGEND_WORDS,
+  MAP_DATA_WORDS,
+  NEEDS_SIGNAL_BADGE,
   OPACITY_STEP_VALUES,
   OVERLAY_LAYERS,
   OVERLAY_TILES,
@@ -741,6 +745,60 @@ describe('the Layers sheet', () => {
     });
   });
 
+  // UAT 2026-12-05 (iPhone 15): Info and Back changed the sheet's height, so it jumped; Hybrid's
+  // Map data ran to nine lines; the basemaps' Offline or Needs signal was plain text.
+  it('keeps one sheet height across Info and Back, Map data to one line, and badges the basemaps', async () => {
+    await showMap();
+    await openLayers();
+    const sheetHeight = () =>
+      flat(screen.getAllByTestId('sheet', { includeHiddenElements: true }).at(-1)!).height;
+    expect(sheetHeight()).toBe('88%');
+    await fireEvent.press(
+      screen.getByRole('button', { name: layerInfoLabel(OVERLAY_LAYERS.water) }),
+    );
+    expect(sheetHeight()).toBe('88%');
+    await fireEvent.press(screen.getByRole('button', { name: BACK_TO_LAYERS }));
+    expect(sheetHeight()).toBe('88%');
+    // The title and Close sit over the scrolling rows, never inside them.
+    expect(screen.getByRole('button', { name: 'Close' })).toBeTruthy();
+    await fireEvent.press(screen.getByRole('button', { name: 'Hybrid' }));
+    const hybrid = chooseBasemap(DEFAULT_LAYER_CHOICES, 'hybrid');
+    const data = screen.getByTestId('map-data');
+    expect(within(data).getByText(`Map data: ${layerCredit(hybrid)}`)).toBeTruthy();
+    expect(within(data).queryByText(layerAttribution(hybrid))).toBeNull();
+    await fireEvent.press(within(data).getByRole('button', { name: MAP_DATA_WORDS.show }));
+    expect(within(data).getByText(layerAttribution(hybrid))).toBeTruthy();
+    await fireEvent.press(within(data).getByRole('button', { name: MAP_DATA_WORDS.hide }));
+    expect(within(data).queryByText(layerAttribution(hybrid))).toBeNull();
+    for (const name of ['Aerial', 'Topo', 'Hybrid']) {
+      const thumb = screen.getByRole('button', { name });
+      // The rows' Badge (its word spoken as its label), not plain text.
+      expect(
+        within(thumb).getByLabelText(/^(Offline|Needs signal)$/, { includeHiddenElements: true }),
+      ).toBeTruthy();
+    }
+  });
+
+  it("gives each label the row's width: its badge sits on the second line, beside the source", async () => {
+    await showMap();
+    await openLayers();
+    for (const id of ['scent', 'publicLand', 'hillshade', 'stands'] as const) {
+      const layer = OVERLAY_LAYERS[id];
+      const row = screen.getByRole('switch', { name: layer.label });
+      const line = within(row).getByTestId(`layer-second-line-${id}`);
+      // The badge and the source line share the second line, wrapping under it at large text.
+      expect(within(line).getByText(layer.sourceLine)).toBeTruthy();
+      expect(within(line).getByText(/^(Offline|Needs signal)$/)).toBeTruthy();
+      expect(flat(line)).toMatchObject({ flexDirection: 'row', flexWrap: 'wrap' });
+      // The label alone on its line, never beside the badge, at the body size; the row a full target.
+      const label = within(row).getByText(layer.label);
+      expect(within(line).queryByText(layer.label)).toBeNull();
+      expect(flat(label).fontSize).toBeGreaterThanOrEqual(16);
+      expect(within(line).getByText(layer.sourceLine)).toHaveStyle({ fontSize: 13 });
+      expect(num(flat(row).minHeight)).toBeGreaterThanOrEqual(sizes.minTapTarget);
+    }
+  });
+
   it("opens a layer's Info with the catalog's words, and Back returns to the layers", async () => {
     await showMap();
     await openLayers();
@@ -817,6 +875,121 @@ describe('the Layers sheet', () => {
     await fireEvent.press(screen.getByRole('button', { name: 'Hybrid' }));
     const hybrid = layerCredit(chooseBasemap(DEFAULT_LAYER_CHOICES, 'hybrid'));
     expect(screen.getAllByText(hybrid, { includeHiddenElements: true }).length).toBeGreaterThan(0);
+  });
+});
+
+describe('public land and its legend', () => {
+  const PUBLIC_LAND = OVERLAY_LAYERS.publicLand;
+  const legend = PUBLIC_LAND.legend!;
+  const openLayers = async () => {
+    await fireEvent.press(screen.getByRole('button', { name: CONTROL_LABELS.layers }));
+    await screen.findByText('Map layers');
+  };
+  const turnOnPublicLand = async () => {
+    await openLayers();
+    await fireEvent.press(screen.getByRole('switch', { name: PUBLIC_LAND.label }));
+  };
+  const chip = () => screen.queryByTestId('map-chrome-legend', { includeHiddenElements: true });
+
+  it('draws PAD-US under the club, live only at Medium, and credits USGS PAD-US', async () => {
+    await showMap({ ground: GROUND });
+    await openLayers();
+    const row = screen.getByRole('switch', { name: PUBLIC_LAND.label });
+    expect(within(row).getByText('USGS PAD-US')).toBeTruthy();
+    expect(within(row).getByText(NEEDS_SIGNAL_BADGE.label)).toBeTruthy();
+    expect(chip()).toBeNull();
+    await fireEvent.press(row);
+    const style = map().props.mapStyle as { layers: { id: string }[] };
+    expect(style.layers.map((l) => l.id)).toEqual([
+      'background',
+      BASEMAPS.aerial.source,
+      OVERLAY_TILES.publicLand.source,
+    ]);
+    expect(
+      screen.getByTestId('layer:club-line-stroke', { includeHiddenElements: true }),
+    ).toBeTruthy();
+    // Its opacity starts at Medium (club areas, also on, at Full), and its row offers Legend.
+    expect(screen.getAllByRole('tab', { name: 'Medium', selected: true })).toHaveLength(1);
+    expect(screen.getByRole('button', { name: LEGEND_WORDS.show }).props.accessibilityHint).toBe(
+      LEGEND_WORDS.showHint(PUBLIC_LAND.label),
+    );
+    const credit = layerCredit(switchOverlay(DEFAULT_LAYER_CHOICES, 'publicLand', true));
+    expect(credit).toContain('USGS PAD-US');
+    expect(screen.getAllByText(credit, { includeHiddenElements: true }).length).toBeGreaterThan(0);
+  });
+
+  it('shows the legend on the map while it is on: every agency in words, and not a right to hunt', async () => {
+    await showMap();
+    await turnOnPublicLand();
+    const shown = chip()!;
+    expect(within(shown).getByText(PUBLIC_LAND.label)).toBeTruthy();
+    expect(within(shown).getByText('Not a right to hunt')).toBeTruthy();
+    const rows = within(shown).getAllByTestId('legend-stop', { includeHiddenElements: true });
+    expect(rows).toHaveLength(legend.stops.length);
+    for (const [i, stop] of legend.stops.entries()) {
+      // Its words beside its swatch: colour is never the only cue.
+      const words = within(rows[i]!).getByText(stop.label);
+      const swatch = within(rows[i]!).getByTestId('legend-swatch', { includeHiddenElements: true });
+      expect(flat(swatch)).toMatchObject({
+        backgroundColor: stop.color,
+        width: mapChrome.legend.swatch,
+        height: mapChrome.legend.swatch,
+      });
+      // 13 px, on the map halo.
+      expect(flat(words)).toMatchObject({ fontSize: 13, textShadowRadius: sizes.mapHaloWidth });
+    }
+    // Past its height the stops scroll, so the chip stays small.
+    const list = shown.queryAll((n) => flat(n).maxHeight === mapChrome.legend.listHeight);
+    expect(list.length).toBeGreaterThan(0);
+    // Bottom left, over the footer line: never on the scale bar or the credit.
+    const at = flat(byId('map-chrome-legend'));
+    const footer = flat(byId('map-chrome-footer'));
+    expect(at.left).toBe(footer.left);
+    expect(num(at.bottom)).toBe(
+      num(footer.bottom) + mapChrome.footer.height + mapChrome.legend.gap,
+    );
+    // The footer wraps to two lines on a narrow map: the legend rises with it.
+    await fireEvent(byId('map-chrome-footer'), 'layout', {
+      nativeEvent: { layout: { x: 0, y: 0, width: 300, height: 2 * mapChrome.footer.height } },
+    });
+    expect(num(flat(byId('map-chrome-legend')).bottom)).toBe(
+      num(footer.bottom) + 2 * mapChrome.footer.height + mapChrome.legend.gap,
+    );
+    // Its X is a full tap target.
+    const hide = within(shown).getByRole('button', { name: LEGEND_WORDS.hide(PUBLIC_LAND.label) });
+    expect(flat(hide)).toMatchObject({ width: sizes.minTapTarget, height: sizes.minTapTarget });
+  });
+
+  it('hides the legend with its X; Legend in the row puts it back and shows the map', async () => {
+    await showMap();
+    await turnOnPublicLand();
+    await fireEvent.press(
+      screen.getByRole('button', { name: LEGEND_WORDS.hide(PUBLIC_LAND.label) }),
+    );
+    expect(chip()).toBeNull();
+    await openLayers();
+    await fireEvent.press(screen.getByRole('button', { name: LEGEND_WORDS.show }));
+    expect(chip()).toBeTruthy();
+    expect(screen.queryByText('Map layers')).toBeNull();
+    // Hidden, then the layer turned off and on again: the legend shows again.
+    await fireEvent.press(
+      screen.getByRole('button', { name: LEGEND_WORDS.hide(PUBLIC_LAND.label) }),
+    );
+    await openLayers();
+    await fireEvent.press(screen.getByRole('switch', { name: PUBLIC_LAND.label }));
+    expect(screen.queryByRole('button', { name: LEGEND_WORDS.show })).toBeNull();
+    expect(chip()).toBeNull();
+    await fireEvent.press(screen.getByRole('switch', { name: PUBLIC_LAND.label }));
+    expect(chip()).toBeTruthy();
+  });
+
+  it('fades the legend with the footer while the hunter moves the map', async () => {
+    await showMap();
+    await turnOnPublicLand();
+    await fireEvent.press(screen.getByRole('button', { name: 'Close' }));
+    await fireEvent(map(), 'regionWillChange', region());
+    expect(flat(byId('map-chrome-legend')).opacity).toBe(0);
+    expect(flat(byId('map-chrome-footer')).opacity).toBe(0);
   });
 });
 

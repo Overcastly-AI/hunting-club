@@ -16,6 +16,14 @@ export const haloText =
   'fill-foreground stroke-map-halo [paint-order:stroke] [stroke-linejoin:round] [stroke-width:calc(2*var(--map-chrome-label-halo))]';
 
 /**
+ * Map text that is HTML (a legend's words, which wrap), on the same halo as `haloText`: the plate's
+ * colour blurred `mapChrome.labels.text.halo` px around the foreground ink, laid three deep so it
+ * reads over any imagery, as the app's map text does.
+ */
+export const haloHtmlText =
+  'text-foreground [text-shadow:0_0_var(--map-chrome-label-halo)_var(--color-map-halo),0_0_var(--map-chrome-label-halo)_var(--color-map-halo),0_0_var(--map-chrome-label-halo)_var(--color-map-halo)]';
+
+/**
  * Chrome that is fully gone while the map moves (`data-moving` on the map) or under a full sheet
  * (`data-covered`), not dimmed: hidden once faded, so nothing faded takes a tap. It comes back
  * once the map is still (mapChrome.autoHide); instant under reduced motion (the variable is 0).

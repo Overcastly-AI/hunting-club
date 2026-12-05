@@ -18,7 +18,10 @@ import {
   BASEMAPS,
   chooseBasemap,
   DEFAULT_LAYER_CHOICES,
+  layerAttribution,
+  layerCredit,
   layerInfoLabel,
+  MAP_DATA_WORDS,
   layerInfoLines,
   OVERLAY_LAYERS,
   OVERLAY_TILES,
@@ -36,7 +39,14 @@ import {
   translateOf,
   usePointerEvents,
 } from '../testing/mapPointer';
-import { BACK_TO_LAYERS, BASEMAP_FOCUS, DRAW_PADDING, RESET_LAYERS } from '../map/ClubMap';
+import {
+  BACK_TO_LAYERS,
+  BASEMAP_FOCUS,
+  DRAW_PADDING,
+  LAYERS_POPOVER,
+  LAYERS_SHEET,
+  RESET_LAYERS,
+} from '../map/ClubMap';
 import { PLACES_MENU_LABEL } from '../pages/MyClub';
 import { slot } from '../map/slots';
 
@@ -157,6 +167,7 @@ describe('the icon stack', () => {
       'Club',
     ]);
     expect(layers.getAllByRole('switch').map((r) => r.getAttribute('aria-label'))).toEqual([
+      'Public land',
       'Roads and trails',
       'Water',
       'Contours',
@@ -178,14 +189,23 @@ describe('the icon stack', () => {
     expect(
       layers.getAllByRole('button').map((b) => b.getAttribute('aria-label') ?? b.textContent),
     ).toEqual([
-      ...['roads', 'water', 'contours', 'hillshade', 'scent', 'stands', 'areas', 'hunters'].map(
-        (id) => layerInfoLabel(OVERLAY_LAYERS[id as keyof typeof OVERLAY_LAYERS]),
-      ),
+      ...[
+        'publicLand',
+        'roads',
+        'water',
+        'contours',
+        'hillshade',
+        'scent',
+        'stands',
+        'areas',
+        'hunters',
+      ].map((id) => layerInfoLabel(OVERLAY_LAYERS[id as keyof typeof OVERLAY_LAYERS])),
       'Fit property',
+      MAP_DATA_WORDS.show,
     ]);
     expect(layers.queryByRole('link')).toBeNull();
     expect(panel.textContent).not.toMatch(/Map pack|property line/);
-    expect(panel.textContent).toContain(`Map data: ${BASEMAPS.aerial.attribution}`);
+    expect(panel.textContent).toContain(`Map data: ${BASEMAPS.aerial.credit}`);
     const stands = () => screen.queryByRole('group', { name: 'Stands' });
     expect(stands()!.querySelectorAll(slot('stand'))).toHaveLength(3);
     fireEvent.click(layers.getByRole('switch', { name: 'Stands' }));
@@ -326,6 +346,104 @@ describe('the icon stack', () => {
     // Esc with focus on the map, not in the popover.
     fireEvent.keyDown(ground(), { key: 'Escape' });
     expect(isOpen()).toBe(false);
+  });
+
+  // UAT 2026-12-05 (iPhone 15): closing the Layers sheet with its X left the Layers button with
+  // its orange ring and its "Layers" tooltip showing over the map.
+  it('gives focus back to Layers quietly after a tap closes it: no ring, no tooltip', async () => {
+    matchMediaOnly(COMPACT_MEDIA);
+    await renderSignedIn();
+    const layersButton = screen.getByRole('button', { name: 'Layers' });
+    // As a browser does: focus given with `focusVisible: false` does not match :focus-visible
+    // (jsdom's always does).
+    let shows = true;
+    const realFocus = HTMLElement.prototype.focus;
+    const focus = vi.spyOn(HTMLElement.prototype, 'focus').mockImplementation(function (
+      this: HTMLElement,
+      options?: FocusOptions,
+    ) {
+      shows = (options as { focusVisible?: boolean } | undefined)?.focusVisible !== false;
+      realFocus.call(this, options);
+    });
+    const realMatches = Element.prototype.matches;
+    const matches = vi.spyOn(Element.prototype, 'matches').mockImplementation(function (
+      this: Element,
+      selector: string,
+    ) {
+      return selector === ':focus-visible'
+        ? shows && document.activeElement === this
+        : realMatches.call(this, selector);
+    });
+    const closeBy = (how: 'tap' | 'keyboard') => {
+      // A tap focuses it without a ring (jsdom's click does not focus).
+      layersButton.focus({ focusVisible: false } as FocusOptions);
+      fireEvent.click(layersButton);
+      const close = screen.getByRole('button', { name: 'Close' });
+      if (how === 'tap') fireEvent.pointerDown(close);
+      else fireEvent.keyDown(close, { key: 'Enter' });
+      fireEvent.click(close);
+    };
+    closeBy('tap');
+    expect(document.activeElement).toBe(layersButton);
+    expect(focus.mock.contexts.at(-1)).toBe(layersButton);
+    expect(focus.mock.calls.at(-1)![0]).toEqual({ focusVisible: false });
+    expect(screen.queryByRole('tooltip')).toBeNull();
+    // Closed from the keyboard, its focus shows as any keyboard focus does.
+    closeBy('keyboard');
+    expect(focus.mock.contexts.at(-1)).toBe(layersButton);
+    expect(focus.mock.calls.at(-1)![0]).toEqual({});
+    focus.mockRestore();
+    matches.mockRestore();
+  });
+
+  it('sizes Layers to its rows: 360 wide on a desktop, a steady full-height sheet on a phone', async () => {
+    const { unmount } = await renderSignedIn();
+    fireEvent.click(screen.getByRole('button', { name: 'Layers' }));
+    const popover = document.querySelector(slot('layers'))!;
+    expect(popover.getAttribute('class')).toContain(LAYERS_POPOVER);
+    expect(LAYERS_POPOVER).toContain('w-[min(22.5rem,');
+    expect(LAYERS_POPOVER).toContain('75dvh');
+    unmount();
+    matchMediaOnly(COMPACT_MEDIA);
+    await renderSignedIn();
+    fireEvent.click(screen.getByRole('button', { name: 'Layers' }));
+    const sheet = document.querySelector<HTMLElement>(`dialog${slot('layers')}`)!;
+    // One height whatever page it shows, so Info and Back never move it.
+    expect(sheet.getAttribute('class')).toContain(LAYERS_SHEET);
+    fireEvent.click(screen.getByRole('button', { name: layerInfoLabel(OVERLAY_LAYERS.water) }));
+    expect(sheet.getAttribute('class')).toContain(LAYERS_SHEET);
+    // The title and Close stay put while the rows scroll: Close outside the scrolling body.
+    const header = sheet.querySelector('[data-slot="sheet-header"]')!;
+    expect(header.getAttribute('class')).toContain('sticky');
+    const close = within(sheet).getByRole('button', { name: 'Close' });
+    expect(close.parentElement).toBe(sheet);
+  });
+
+  it('keeps Map data to one line until asked, and badges the basemaps as the rows', async () => {
+    const hybrid = chooseBasemap(DEFAULT_LAYER_CHOICES, 'hybrid');
+    localStorage.setItem(LAYERS_STORAGE_KEY, JSON.stringify(hybrid));
+    await renderSignedIn();
+    fireEvent.click(screen.getByRole('button', { name: 'Layers' }));
+    localStorage.removeItem(LAYERS_STORAGE_KEY);
+    const panel = screen.getByRole('group', { name: 'Map layers' });
+    const data = panel.querySelector<HTMLElement>(slot('mapData'))!;
+    expect(data.textContent).toContain(`Map data: ${layerCredit(hybrid)}`);
+    const full = within(data).getByText(layerAttribution(hybrid));
+    expect(full.hidden).toBe(true);
+    const show = within(data).getByRole('button', { name: MAP_DATA_WORDS.show });
+    expect(show.getAttribute('class')).toContain('h-12');
+    fireEvent.click(show);
+    expect(full.hidden).toBe(false);
+    expect(
+      within(data).getByRole('button', { name: MAP_DATA_WORDS.hide }).getAttribute('aria-expanded'),
+    ).toBe('true');
+    // Offline or Needs signal under each thumbnail is the rows' badge.
+    for (const radio of within(panel).getAllByRole('radio')) {
+      const note = document.getElementById(radio.getAttribute('aria-describedby')!)!;
+      expect(note.querySelector('[data-slot="badge"]')!.textContent).toMatch(
+        /^(Offline|Needs signal)$/,
+      );
+    }
   });
 
   it('remembers the layer choices in this browser across reloads', async () => {

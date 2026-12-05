@@ -1,10 +1,13 @@
-// The raster overlays on the club map (docs/research/map-layers-2026-12-05.md, PR2): hillshade,
-// water, contours and roads drawn from the shared catalog under the plan, loaded politely
-// (tileLoader: a few exports at a time, quiet retries, then a not-loaded hatch), with no inline
-// styles, and the overlay cap's "Turn one off" in Layers.
+// The raster overlays on the club map (docs/research/map-layers-2026-12-05.md, PR2 and PR3):
+// public land, hillshade, water, contours and roads drawn from the shared catalog under the plan,
+// loaded politely (tileLoader: a few exports at a time, quiet retries, then a not-loaded hatch),
+// with no inline styles; the overlay cap's "Turn one off" in Layers; public land's legend chip on
+// the map and its Legend button; and the rows' badge beside the source line.
 import {
   DEFAULT_LAYER_CHOICES,
   layerCredit,
+  LEGEND_WORDS,
+  NEEDS_SIGNAL_BADGE,
   OPACITY_STEP_VALUES,
   OVERLAY_LAYERS,
   OVERLAY_LIMIT_PROMPT,
@@ -198,5 +201,112 @@ describe('the overlay cap in Layers', () => {
         .getByRole('switch', { name: OVERLAY_LAYERS.contours.label })
         .getAttribute('aria-checked'),
     ).toBe('false');
+  });
+});
+
+describe('public land', () => {
+  const PUBLIC_LAND = OVERLAY_LAYERS.publicLand;
+  const legend = PUBLIC_LAND.legend!;
+  const on = switchOverlay(DEFAULT_LAYER_CHOICES, 'publicLand', true);
+  const chip = () => document.querySelector<HTMLElement>(slot('legend'));
+
+  it("draws PAD-US's export under the plan and everything else, credited USGS PAD-US", () => {
+    render(<Map start={switchOverlay(on, 'hillshade', true)} />);
+    expect(rasters().map((g) => g.getAttribute('data-service'))).toEqual([
+      'aerial',
+      'publicLand',
+      'hillshade',
+    ]);
+    expect(raster('publicLand').getAttribute('opacity')).toBe(String(OPACITY_STEP_VALUES.medium));
+    const href = new URL(raster('publicLand').querySelector('image')!.getAttribute('href')!);
+    expect(href.origin + href.pathname).toBe(
+      'https://edits.nationalmap.gov/arcgis/rest/services/PAD-US/PAD_US/MapServer/export',
+    );
+    expect(href.searchParams.get('bbox')).toMatch(/^-?[\d.]+,-?[\d.]+,-?[\d.]+,-?[\d.]+$/);
+    const credit = layerCredit(switchOverlay(on, 'hillshade', true));
+    expect(credit).toContain('USGS PAD-US');
+    expect(map().querySelector(slot('credit'))!.textContent).toBe(credit);
+  });
+
+  it('shows its legend bottom left over the footer: every agency in words, not a right to hunt', () => {
+    render(<Map start={on} />);
+    const shown = chip()!;
+    const section = within(shown).getByRole('region', { name: PUBLIC_LAND.label });
+    expect(within(section).getByText('Not a right to hunt')).toBeTruthy();
+    const stops = [...section.querySelectorAll('li')];
+    expect(stops.map((li) => li.textContent)).toEqual(legend.stops.map((s) => s.label));
+    // Each beside its swatch, in the service's colour as an SVG attribute (no inline style).
+    expect(stops.map((li) => li.querySelector('rect')!.getAttribute('fill'))).toEqual(
+      legend.stops.map((s) => s.color),
+    );
+    // Over the footer line, riding it with a sheet; 13 px on the halo; it fades with the chrome.
+    const classes = shown.getAttribute('class')!;
+    expect(classes).toContain(
+      'bottom-[calc(var(--map-chrome-legend-bottom)+var(--map-footer-lift,0px))]',
+    );
+    expect(classes).toContain('left-[calc(var(--map-chrome-inset)+var(--map-footer-shift,0px))]');
+    expect(classes).toContain('group-data-[moving]/map:opacity-0');
+    expect(section.getAttribute('class')).toContain('text-small');
+    expect(section.getAttribute('class')).toContain('[text-shadow:');
+    // Past its height the stops scroll.
+    expect(section.querySelector('ul')!.getAttribute('class')).toContain(
+      'max-h-(--map-chrome-legend-list-height)',
+    );
+    expect(document.querySelectorAll('[style]')).toHaveLength(0);
+    // Its X is a 48 px target.
+    const hide = within(section).getByRole('button', {
+      name: LEGEND_WORDS.hide(PUBLIC_LAND.label),
+    });
+    expect(hide.getAttribute('class')).toContain('size-12');
+  });
+
+  it('hides the legend with its X; Legend in its row puts it back and closes Layers', () => {
+    render(<Map start={on} />);
+    fireEvent.click(screen.getByRole('button', { name: LEGEND_WORDS.hide(PUBLIC_LAND.label) }));
+    expect(chip()).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Layers' }));
+    const legendButton = screen.getByRole('button', { name: LEGEND_WORDS.show });
+    expect(legendButton.getAttribute('class')).toContain('h-12');
+    expect(legendButton.getAttribute('aria-describedby')).toBeTruthy();
+    expect(
+      document.getElementById(legendButton.getAttribute('aria-describedby')!)!.textContent,
+    ).toBe(LEGEND_WORDS.showHint(PUBLIC_LAND.label));
+    fireEvent.click(legendButton);
+    expect(chip()).toBeTruthy();
+    expect(screen.queryByRole('group', { name: 'Map layers' })).toBeNull();
+    // Hidden, then turned off and on again: the legend shows again; off, no Legend button.
+    fireEvent.click(screen.getByRole('button', { name: LEGEND_WORDS.hide(PUBLIC_LAND.label) }));
+    fireEvent.click(screen.getByRole('button', { name: 'Layers' }));
+    fireEvent.click(screen.getByRole('switch', { name: PUBLIC_LAND.label }));
+    expect(screen.queryByRole('button', { name: LEGEND_WORDS.show })).toBeNull();
+    expect(chip()).toBeNull();
+    fireEvent.click(screen.getByRole('switch', { name: PUBLIC_LAND.label }));
+    expect(chip()).toBeTruthy();
+  });
+
+  it("gives each label the row's width: its badge sits on the second line, beside the source", () => {
+    render(<Map start={DEFAULT_LAYER_CHOICES} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Layers' }));
+    for (const id of ['publicLand', 'roads', 'hillshade', 'stands'] as const) {
+      const layer = OVERLAY_LAYERS[id];
+      const row = screen.getByRole('switch', { name: layer.label }).closest(slot('layerRow'))!;
+      const line = row.querySelector(slot('layerSecondLine'))!;
+      expect(line.textContent).toContain(layer.sourceLine);
+      expect(line.textContent).toMatch(/^(Offline|Needs signal)/);
+      expect(line.getAttribute('class')).toContain('flex-wrap');
+      // The label is alone on its line.
+      expect(line.textContent).not.toContain(layer.label + ' ');
+      expect(
+        within(row as HTMLElement)
+          .getByText(layer.label)
+          .getAttribute('class'),
+      ).toContain('text-body');
+    }
+    const publicLand = screen
+      .getByRole('switch', { name: PUBLIC_LAND.label })
+      .closest(slot('layerRow'))!;
+    expect(publicLand.querySelector(slot('layerSecondLine'))!.textContent).toBe(
+      NEEDS_SIGNAL_BADGE.label + PUBLIC_LAND.sourceLine,
+    );
   });
 });

@@ -57,6 +57,24 @@ export type LayerOffline = 'pack' | 'live-only' | 'on-device';
 /** Who gets it. Everything over the mesh is free forever. */
 export type LayerPlan = 'free' | 'club';
 
+/** One entry of a layer's legend: the colour the map draws and what it means, in words. */
+export type LegendStop = {
+  /** Mixed case, plain words: the words alone say it (colour is never the only cue). */
+  label: string;
+  /** `#rrggbb`, exactly as the tile service draws it. */
+  color: string;
+};
+
+/**
+ * A layer's legend: the chip on the map while the layer is on (bottom left, over the footer
+ * line), and its Legend button in the Layers row. The same words in the app and on the web.
+ */
+export type LayerLegend = {
+  stops: readonly LegendStop[];
+  /** A line the chip always shows under the layer's name (null: none). */
+  note: string | null;
+};
+
 /** The Info sheet's words for a layer. */
 export type LayerInfo = {
   /** What it shows. */
@@ -112,13 +130,14 @@ export type RasterOverlayId = OverlayTilesId;
 
 /**
  * Every overlay, in the order its rows show within a group: the marks and the wind, then the
- * raster overlays (Hunting: roads and trails, water; Terrain: contours, hillshade).
+ * raster overlays (Hunting: public land, roads and trails, water; Terrain: contours, hillshade).
  */
 export const OVERLAY_IDS = [
   'stands',
   'areas',
   'hunters',
   'scent',
+  'publicLand',
   'roads',
   'water',
   'contours',
@@ -131,8 +150,9 @@ export const isRasterOverlay = (id: string): id is RasterOverlayId =>
   (RASTER_OVERLAY_IDS as readonly string[]).includes(id);
 
 /**
- * The order raster overlays draw in, bottom first: the shading under the water, the contours
- * over both, and the roads and their names on top (OVERLAY_TILE_IDS' order).
+ * The order raster overlays draw in, bottom first: public land's fills, the shading over them,
+ * then the water, the contours over both, and the roads and their names on top
+ * (OVERLAY_TILE_IDS' order).
  */
 export const RASTER_DRAW_ORDER: readonly RasterOverlayId[] = OVERLAY_TILE_IDS;
 
@@ -141,7 +161,15 @@ export const RASTER_DRAW_ORDER: readonly RasterOverlayId[] = OVERLAY_TILE_IDS;
  * and the web each map the names to their own Lucide components, as they do stand icons.
  */
 export type OverlayIconName =
-  StandTypeIconName | 'Pentagon' | 'Users' | 'Wind' | 'Route' | 'Droplets' | 'Spline' | 'Mountain';
+  | StandTypeIconName
+  | 'Pentagon'
+  | 'Users'
+  | 'Wind'
+  | 'Trees'
+  | 'Route'
+  | 'Droplets'
+  | 'Spline'
+  | 'Mountain';
 
 export type OverlayLayer = LayerCommon & {
   kind: 'overlay';
@@ -153,6 +181,8 @@ export type OverlayLayer = LayerCommon & {
    * drawn whole (people and stands must never fade into the imagery).
    */
   defaultOpacity: OpacityStep | null;
+  /** What its colours mean (null: it needs none). */
+  legend: LayerLegend | null;
 };
 
 export type MapLayer = BasemapLayer | OverlayLayer;
@@ -254,13 +284,64 @@ export const BASEMAP_LAYERS: Record<BasemapLayerId, BasemapLayer> = {
 type RasterOverlayEntry = Pick<
   OverlayLayer,
   'group' | 'sourceLine' | 'info' | 'vintage' | 'icon' | 'defaultOpacity'
->;
+> &
+  Partial<Pick<OverlayLayer, 'legend'>>;
+
+/**
+ * Public land's legend: PAD-US fills each fee parcel by its managing agency. The colours are the
+ * service's own renderer (MapServer/legend?f=json and its layer 0's uniqueValue renderer on
+ * Mang_Name, read 2026-12-05), one stop per legend entry, in hunter order: the big federal and
+ * state hunting grounds first, then the rest, then the grey the service draws for any other
+ * manager. Under deuteranopia some pairs are close (Forest Service and private conservation,
+ * county and city, tribal and joint or unknown), so the chip names every colour in words.
+ */
+const PUBLIC_LAND_LEGEND: LayerLegend = {
+  stops: [
+    { label: 'Forest Service', color: '#89bd2a' },
+    { label: 'Bureau of Land Management', color: '#f2dc91' },
+    { label: 'Fish and Wildlife Service', color: '#ad5764' },
+    { label: 'State fish and wildlife', color: '#a392de' },
+    { label: 'State trust land', color: '#bf7c99' },
+    { label: 'State parks and recreation', color: '#9baade' },
+    { label: 'Other state agency', color: '#ab99bf' },
+    { label: 'Army Corps of Engineers', color: '#63ddff' },
+    { label: 'Bureau of Reclamation', color: '#005ce6' },
+    { label: 'National Park Service', color: '#70a170' },
+    { label: 'Natural Resources Conservation Service', color: '#ff4208' },
+    { label: 'Department of Defense', color: '#803e39' },
+    { label: 'Other federal agency', color: '#86c66c' },
+    { label: 'Tribal land', color: '#d4c9b5' },
+    { label: 'County or regional', color: '#b8d957' },
+    { label: 'City', color: '#bbc458' },
+    { label: 'Private conservation or company', color: '#e68d45' },
+    { label: 'Nonprofit group', color: '#e64747' },
+    { label: 'Joint, other or unknown', color: '#e3b0af' },
+    { label: 'Any other manager', color: '#828282' },
+  ],
+  note: 'Not a right to hunt',
+};
 
 /**
  * The raster overlays' own words; the rest comes from their tile service: a cached one is saved
  * on the phone with a download, an export is live only (its row says Needs signal).
  */
 const RASTER_OVERLAYS: Record<RasterOverlayId, RasterOverlayEntry> = {
+  publicLand: {
+    group: 'hunting',
+    icon: 'Trees',
+    sourceLine: 'USGS PAD-US',
+    info: {
+      shows:
+        'Land owned by federal, state and local agencies, tribes and conservation groups, shaded by who manages it.',
+      why: 'Find public ground near you and where it meets private land, then look up the rules of the agency that manages it.',
+      source: 'USGS Gap Analysis Project, PAD-US 4',
+      accuracy:
+        "Lines come from each agency and can be off by tens of feet or more; small tracts and easements may be missing. The access categories are approximate, and many local parks are unreviewed. Shading does not mean you may hunt there: check the managing agency's rules.",
+    },
+    vintage: 'PAD-US 4, published 2024, from agency data up to September 2023',
+    defaultOpacity: 'medium',
+    legend: PUBLIC_LAND_LEGEND,
+  },
   hillshade: {
     group: 'terrain',
     icon: 'Mountain',
@@ -321,17 +402,19 @@ const RASTER_OVERLAYS: Record<RasterOverlayId, RasterOverlayEntry> = {
 function rasterOverlays(): Record<RasterOverlayId, OverlayLayer> {
   const entry = (id: RasterOverlayId): OverlayLayer => {
     const service = OVERLAY_TILES[id];
+    const { legend = null, ...words } = RASTER_OVERLAYS[id];
     return {
       kind: 'overlay',
       id,
       label: service.label,
-      ...RASTER_OVERLAYS[id],
+      ...words,
       offline: service.kind === 'cached' ? 'pack' : 'live-only',
       plan: 'free',
       credit: service.credit,
       attribution: service.attribution,
       web: true,
       defaultOn: false,
+      legend,
     };
   };
   return Object.fromEntries(RASTER_OVERLAY_IDS.map((id) => [id, entry(id)])) as Record<
@@ -364,6 +447,7 @@ export const OVERLAY_LAYERS: Record<OverlayId, OverlayLayer> = {
     web: true,
     defaultOn: true,
     defaultOpacity: null,
+    legend: null,
   },
   areas: {
     kind: 'overlay',
@@ -386,6 +470,7 @@ export const OVERLAY_LAYERS: Record<OverlayId, OverlayLayer> = {
     web: true,
     defaultOn: true,
     defaultOpacity: 'full',
+    legend: null,
   },
   hunters: {
     kind: 'overlay',
@@ -408,6 +493,7 @@ export const OVERLAY_LAYERS: Record<OverlayId, OverlayLayer> = {
     web: false,
     defaultOn: true,
     defaultOpacity: null,
+    legend: null,
   },
   scent: {
     kind: 'overlay',
@@ -430,6 +516,7 @@ export const OVERLAY_LAYERS: Record<OverlayId, OverlayLayer> = {
     web: false,
     defaultOn: true,
     defaultOpacity: null,
+    legend: null,
   },
   ...rasterOverlays(),
 };
@@ -631,6 +718,17 @@ export const layersOn = (choices: LayerChoices): MapLayer[] => [
 export const layerCredit = (choices: LayerChoices): string =>
   joinCredits(layersOn(choices).map((layer) => layer.credit));
 
+/**
+ * The Map data line under the layers (the app's sheet and the web's panel): the short credit of
+ * the layers on (`layerCredit`), with a button that shows their full credit (`layerAttribution`)
+ * under it, so Hybrid's runs to one line, not nine, until asked for.
+ */
+export const MAP_DATA_WORDS = {
+  label: 'Map data',
+  show: 'Show full credits',
+  hide: 'Hide full credits',
+} as const;
+
 /** The picker's full Map data line: each layer that is on and needs one, its whole credit. */
 export const layerAttribution = (choices: LayerChoices): string =>
   [...new Set(layersOn(choices).flatMap((layer) => layer.attribution ?? []))].join(' ');
@@ -658,6 +756,8 @@ export type OverlayRow = {
   opacity: OpacityStep | null;
   /** Why it cannot be switched here (the row is greyed and says so), else null. */
   unavailable: string | null;
+  /** Its legend, while it is on and has one: the row offers Legend (shows the chip again). */
+  legend: LayerLegend | null;
 };
 
 export type BasemapRow = { layer: BasemapLayer; selected: boolean; badge: LayerBadge };
@@ -697,6 +797,7 @@ export function layerPicker(choices: LayerChoices, options: LayerPickerOptions):
       badge: layerBadge(layer, isRasterOverlay(layer.id) && saved(layer.id)),
       opacity: on && layer.defaultOpacity !== null ? choices.opacity[layer.id] : null,
       unavailable,
+      legend: on ? layer.legend : null,
     };
   };
   const rows = OVERLAY_IDS.filter((id) => !hidden.has(id)).map((id) => row(OVERLAY_LAYERS[id]));
@@ -770,6 +871,49 @@ export function layerInfoLines(layer: MapLayer): LayerInfoLine[] {
 
 /** The Info button's spoken name for a layer. */
 export const layerInfoLabel = (layer: MapLayer): string => `About ${layer.label}`;
+
+/** An overlay with a legend. */
+export type LegendLayer = OverlayLayer & { legend: LayerLegend };
+
+/** The legend's words in the app and on the web: the row's button and the chip's X. */
+export const LEGEND_WORDS = {
+  /** The ghost button in an overlay's row while it is on. */
+  show: 'Legend',
+  /** That button's spoken hint: it puts the chip back on the map. */
+  showHint: (label: string) => `Shows the ${label} legend on the map`,
+  /** The chip's dismiss button's spoken name. */
+  hide: (label: string) => `Hide the ${label} legend`,
+} as const;
+
+/**
+ * The legend chips the map shows now, in row order: each overlay that is on and has a legend,
+ * unless the hunter hid it (the chip's X). Its row's Legend button shows it again.
+ */
+export const mapLegends = (choices: LayerChoices, hidden: readonly OverlayId[]): LegendLayer[] =>
+  OVERLAY_IDS.flatMap((id) => {
+    const layer = OVERLAY_LAYERS[id];
+    return choices.on[id] && layer.legend && !hidden.includes(id)
+      ? [{ ...layer, legend: layer.legend }]
+      : [];
+  });
+
+/** Hides an overlay's legend chip (its X). */
+export const hideLegend = (hidden: readonly OverlayId[], id: OverlayId): OverlayId[] => [
+  ...new Set([...hidden, id]),
+];
+
+/** Shows an overlay's legend chip again (its row's Legend button). */
+export const showLegend = (hidden: readonly OverlayId[], id: OverlayId): OverlayId[] =>
+  hidden.filter((h) => h !== id);
+
+/**
+ * The hidden legends to keep once the choices change: a layer turned off forgets it, so turned
+ * on again its legend shows.
+ */
+export const keepHiddenLegends = (
+  hidden: readonly OverlayId[],
+  choices: LayerChoices,
+): OverlayId[] => hidden.filter((id) => choices.on[id]);
 
 /**
  * Every origin the catalog's tiles come from: the web admin's Content-Security-Policy allows

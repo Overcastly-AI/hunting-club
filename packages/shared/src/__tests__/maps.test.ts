@@ -85,8 +85,30 @@ describe('shared map maths', () => {
     expect(roads.searchParams.get('layers')).toMatch(/^show:(\d+,)+\d+$/);
   });
 
+  it('asks the PAD-US service for public land as a transparent export of the tile box', () => {
+    // The tile in West Virginia's Monongahela National Forest checked against the service.
+    const { x, y } = tileXY(-79.85, 38.65, 12);
+    expect(OVERLAY_TILES.publicLand.kind).toBe('export');
+    const url = new URL(tileUrl('publicLand', 12, x, y));
+    expect(url.origin + url.pathname).toBe(
+      'https://edits.nationalmap.gov/arcgis/rest/services/PAD-US/PAD_US/MapServer/export',
+    );
+    // Its own layer defaults (the one fee managers layer), drawn as the contours are.
+    expect(Object.fromEntries(url.searchParams)).toEqual(
+      Object.fromEntries(new URL(tileUrl('contours', 12, x, y)).searchParams),
+    );
+    expect(url.searchParams.get('bbox')).toBe(tileMercatorBox(12, x, y).join(','));
+    expect(url.searchParams.has('layers')).toBe(false);
+  });
+
   it('serves the overlays: cached ones like the basemaps, exports live from their first zoom', () => {
-    expect(Object.keys(OVERLAY_TILES)).toEqual(['hillshade', 'water', 'contours', 'roads']);
+    expect(Object.keys(OVERLAY_TILES)).toEqual([
+      'publicLand',
+      'hillshade',
+      'water',
+      'contours',
+      'roads',
+    ]);
     for (const service of Object.values(TILE_SERVICES)) {
       expect(tileServiceBySource(service.source)).toBe(service);
       expect(service.maxTileZoom).toBe(USGS_MAX_TILE_ZOOM);
@@ -104,7 +126,7 @@ describe('shared map maths', () => {
         .filter((s) => s.kind === 'cached')
         .map((s) => s.id),
     ).toEqual(['topo', 'aerial', 'hillshade', 'water']);
-    expect(new Set(Object.values(TILE_SERVICES).map((s) => s.source)).size).toBe(6);
+    expect(new Set(Object.values(TILE_SERVICES).map((s) => s.source)).size).toBe(7);
     expect(tileServiceBySource('usgs-nope')).toBeUndefined();
   });
 

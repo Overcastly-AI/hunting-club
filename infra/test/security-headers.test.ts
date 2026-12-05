@@ -40,7 +40,13 @@ describe('Content-Security-Policy', () => {
     for (const service of Object.values(TILE_SERVICES)) {
       expect(MAP_TILE_ORIGINS).toContain(new URL(service.tileUrl.replace(/[{}]/g, '')).origin);
     }
-    expect(MAP_TILE_ORIGINS).toEqual([USGS_BASEMAP_ORIGIN, 'https://carto.nationalmap.gov']);
+    // Basemaps and cached overlays; contours and roads; public land (PAD-US).
+    expect(MAP_TILE_ORIGINS).toEqual([
+      USGS_BASEMAP_ORIGIN,
+      'https://carto.nationalmap.gov',
+      'https://edits.nationalmap.gov',
+    ]);
+    expect(csp['img-src']).toContain('https://edits.nationalmap.gov');
     expect(csp['img-src']!.filter((s) => s.startsWith('https:'))).toEqual([...MAP_TILE_ORIGINS]);
     // Tiles are images: nothing fetches them, so connect-src names none of the hosts.
     for (const origin of MAP_TILE_ORIGINS) expect(csp['connect-src']).not.toContain(origin);

@@ -6,6 +6,9 @@ import {
   layerInfoLabel,
   layerInfoLines,
   layerPicker,
+  layerCredit,
+  LEGEND_WORDS,
+  MAP_DATA_WORDS,
   MAP_LAYER_GROUP_LABELS,
   OPACITY_STEP_LABELS,
   OPACITY_STEPS,
@@ -44,6 +47,7 @@ import {
   Route,
   Spline,
   Trash2,
+  Trees,
   Users,
   Wind,
   type LucideIcon,
@@ -77,6 +81,8 @@ type Props = {
   /** The basemap, each overlay's switch and opacity, and Recent (shared LayerChoices). */
   choices: LayerChoices;
   onChoicesChange: (choices: LayerChoices) => void;
+  /** Puts an overlay's legend chip back on the map (its row's Legend button) and closes Layers. */
+  onShowLegend: (id: OverlayId) => void;
   /** Overlays this map has nothing for (Club areas where the club's areas have no outlines). */
   hidden?: readonly OverlayId[];
   /** Where the basemap thumbnails look: the map's middle. */
@@ -98,6 +104,7 @@ const LAYER_ICONS: Record<OverlayIconName, LucideIcon> = {
   Pentagon,
   Users,
   Wind,
+  Trees,
   Route,
   Droplets,
   Spline,
@@ -176,6 +183,7 @@ export function LayersSheet({
   openSaved = false,
   choices,
   onChoicesChange,
+  onShowLegend,
   hidden,
   thumbAt,
   onFitProperty,
@@ -236,7 +244,13 @@ export function LayersSheet({
 
   if (saved) {
     return (
-      <Sheet visible={visible} title={SAVED_ON_THIS_PHONE} onClose={close} headerAction={back}>
+      <Sheet
+        visible={visible}
+        steady
+        title={SAVED_ON_THIS_PHONE}
+        onClose={close}
+        headerAction={back}
+      >
         {packs.length === 0 && !clubPack ? (
           <Empty icon={MapIcon} title="No areas saved yet">
             Download the area you hunt so the map works with no signal.
@@ -284,6 +298,7 @@ export function LayersSheet({
     return (
       <Sheet
         visible={visible}
+        steady
         title={OVERLAY_LIMIT_PROMPT.title}
         onClose={close}
         headerAction={back}
@@ -327,7 +342,7 @@ export function LayersSheet({
 
   if (info) {
     return (
-      <Sheet visible={visible} title={info.label} onClose={close} headerAction={back}>
+      <Sheet visible={visible} steady title={info.label} onClose={close} headerAction={back}>
         <View style={styles.info}>
           {layerInfoLines(info).map((line) => (
             <View key={line.term} style={styles.infoLine}>
@@ -343,6 +358,7 @@ export function LayersSheet({
   return (
     <Sheet
       visible={visible}
+      steady
       title="Map layers"
       onClose={close}
       headerAction={
@@ -414,6 +430,7 @@ export function LayersSheet({
               onChange={(on) => toggle(row.layer.id, on)}
               onOpacity={(step) => onChoicesChange(setOverlayOpacity(choices, row.layer.id, step))}
               onInfo={() => setInfo(row.layer)}
+              onLegend={() => onShowLegend(row.layer.id)}
             />
           ))}
         </View>
@@ -441,27 +458,31 @@ export function LayersSheet({
           />
         </Pressable>
       </View>
-      <Text style={styles.credit}>Map data: {layerAttribution(choices)}</Text>
+      <MapData choices={choices} />
     </Sheet>
   );
 }
 
 /**
- * An overlay's row, at least 48 tall: icon, label (16) over its source line (13, muted), its
- * Offline or Needs signal badge, Info (its own 48 target) and the Switch. The whole row but Info
- * is the switch (its hit area), so the Switch inside only draws the state (the knob's side says
- * it, not colour alone). On, with an opacity, it shows Low, Medium, Full under it.
+ * An overlay's row, at least 48 tall: icon, label (16, the row's whole width so it never wraps
+ * for a badge) over its second line, the Offline or Needs signal badge beside its source line
+ * (13, muted); Info (its own 48 target) and the Switch. The whole row but Info is the switch
+ * (its hit area), so the Switch inside only draws the state (the knob's side says it, not colour
+ * alone). On, with an opacity, it shows Low, Medium, Full under it, and Legend beside them for a
+ * layer with one.
  */
 function LayerRow({
   row,
   onChange,
   onOpacity,
   onInfo,
+  onLegend,
 }: {
   row: OverlayRow;
   onChange: (on: boolean) => void;
   onOpacity: (step: OpacityStep) => void;
   onInfo: () => void;
+  onLegend: () => void;
 }) {
   const styles = useStyles();
   const ui = useUiTheme();
@@ -487,9 +508,13 @@ function LayerRow({
           />
           <View style={styles.layerTexts}>
             <Text style={[styles.layerLabel, disabled && styles.muted]}>{layer.label}</Text>
-            <Text style={styles.savedDetail}>{unavailable ?? layer.sourceLine}</Text>
+            <View testID={`layer-second-line-${layer.id}`} style={styles.secondLine}>
+              <Badge variant={badge.tone} label={badge.label} />
+              <Text style={[styles.savedDetail, styles.sourceLine]}>
+                {unavailable ?? layer.sourceLine}
+              </Text>
+            </View>
           </View>
-          <Badge variant={badge.tone} label={badge.label} />
         </Pressable>
         <Button
           variant="ghost"
@@ -510,15 +535,52 @@ function LayerRow({
           <Switch checked={on} disabled={disabled} />
         </Pressable>
       </View>
-      {row.opacity ? (
-        <Tabs value={row.opacity} onValueChange={onOpacity}>
-          <TabsList style={styles.opacity}>
-            {OPACITY_STEPS.map((step) => (
-              <TabsTrigger key={step} value={step} label={OPACITY_STEP_LABELS[step]} />
-            ))}
-          </TabsList>
-        </Tabs>
+      {row.opacity || row.legend ? (
+        <View style={styles.expanded}>
+          {row.opacity ? (
+            <View style={styles.opacityBox}>
+              <Tabs value={row.opacity} onValueChange={onOpacity}>
+                <TabsList style={styles.opacity}>
+                  {OPACITY_STEPS.map((step) => (
+                    <TabsTrigger key={step} value={step} label={OPACITY_STEP_LABELS[step]} />
+                  ))}
+                </TabsList>
+              </Tabs>
+            </View>
+          ) : null}
+          {row.legend ? (
+            <Button
+              variant="ghost"
+              label={LEGEND_WORDS.show}
+              accessibilityHint={LEGEND_WORDS.showHint(layer.label)}
+              onPress={onLegend}
+            />
+          ) : null}
+        </View>
       ) : null}
+    </View>
+  );
+}
+
+/**
+ * The Map data line: the short credit of the layers on, and Show full credits (a 48 px target)
+ * for their whole credit under it, as the web's panel has it.
+ */
+function MapData({ choices }: { choices: LayerChoices }) {
+  const styles = useStyles();
+  const [full, setFull] = useState(false);
+  return (
+    <View testID="map-data" style={styles.mapData}>
+      <Text style={styles.credit}>
+        {MAP_DATA_WORDS.label}: {layerCredit(choices)}
+      </Text>
+      <Button
+        variant="ghost"
+        label={full ? MAP_DATA_WORDS.hide : MAP_DATA_WORDS.show}
+        onPress={() => setFull(!full)}
+        style={styles.mapDataToggle}
+      />
+      {full ? <Text style={styles.credit}>{layerAttribution(choices)}</Text> : null}
     </View>
   );
 }
@@ -579,10 +641,19 @@ const useStyles = makeUiStyles((ui) => ({
   infoLine: { gap: spacing[1] },
   infoTerm: { ...uiText('label'), color: ui.colors.foreground },
   infoText: { ...uiText('body'), color: ui.colors['muted-foreground'] },
-  opacity: { alignSelf: 'stretch', marginBottom: spacing[2] },
+  opacity: { alignSelf: 'stretch' },
+  expanded: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing[2],
+    marginBottom: spacing[2],
+  },
+  opacityBox: { flex: 1 },
   muted: { color: ui.colors['muted-foreground'] },
   rows: { borderBottomWidth: UI_BORDER_WIDTH, borderColor: ui.colors.border },
   credit: { ...uiText('small'), color: ui.colors['muted-foreground'] },
+  mapData: { alignItems: 'flex-start' },
+  mapDataToggle: { alignSelf: 'flex-start' },
   layer: {
     minHeight: ui.control.listRow,
     flexDirection: 'row',
@@ -608,6 +679,14 @@ const useStyles = makeUiStyles((ui) => ({
   },
   pressed: { backgroundColor: ui.colors.accent },
   layerTexts: { flex: 1 },
+  // The badge, then the source line, wrapping under it when the text is large.
+  secondLine: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    alignItems: 'center',
+    columnGap: spacing[2],
+  },
+  sourceLine: { flexShrink: 1 },
   layerLabel: { ...uiText('body'), color: ui.colors.foreground },
   saved: {
     minHeight: ui.control.listRow,

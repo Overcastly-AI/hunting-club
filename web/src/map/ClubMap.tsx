@@ -31,13 +31,18 @@ import {
   baseOf,
   chooseBasemap,
   DEFAULT_LAYER_CHOICES,
+  hideLegend,
   isRasterOverlay,
+  keepHiddenLegends,
   layerAttribution,
   layerCredit,
   layerInfoLabel,
   layerInfoLines,
   layerPicker,
+  LEGEND_WORDS,
+  MAP_DATA_WORDS,
   MAP_LAYER_GROUP_LABELS,
+  mapLegends,
   OPACITY_STEP_LABELS,
   OPACITY_STEPS,
   OVERLAY_LAYERS,
@@ -48,6 +53,7 @@ import {
   RASTER_OVERLAY_LIMIT,
   resetLayerChoices,
   setOverlayOpacity,
+  showLegend,
   swapOverlay,
   switchOverlay,
   thumbTileUrl,
@@ -110,6 +116,7 @@ import {
   RotateCcw,
   Route,
   Spline,
+  Trees,
   TriangleAlert,
   Users,
   Wind,
@@ -121,6 +128,7 @@ import {
   useLayoutEffect,
   useRef,
   useState,
+  type FocusEvent,
   type KeyboardEvent,
   type MouseEvent,
   type PointerEvent,
@@ -132,6 +140,7 @@ import { useMediaQuery } from '@huntclub/ui/hooks/use-media-query';
 import { liveRasters, type BasemapPicture, type BasemapTile, type LivePicture } from './basemap';
 import { exportTiles, retryDelay, TILE_RETRIES } from './tileLoader';
 import { haloText, mapBox, mapFade } from './classes';
+import { MapLegend } from './MapLegend';
 import {
   DEFAULT_VIEW,
   fitView,
@@ -397,7 +406,14 @@ export function ClubMap(props: {
   // The layer choices: the page's remembered ones, else this map's own while it is open.
   const [ownLayers, setOwnLayers] = useState<LayerChoices>(DEFAULT_LAYER_CHOICES);
   const choices = props.layers ?? ownLayers;
-  const setChoices = props.onLayersChange ?? setOwnLayers;
+  // The legend chips the admin hid (their X); a layer turned off forgets it.
+  const [hiddenLegends, setHiddenLegends] = useState<OverlayId[]>([]);
+  const setChoices = (next: LayerChoices) => {
+    setHiddenLegends((hidden) => keepHiddenLegends(hidden, next));
+    (props.onLayersChange ?? setOwnLayers)(next);
+  };
+  // A map drawing live layers of its own choice shows their legends (not a small map's).
+  const legends = props.layers && !compact ? mapLegends(choices, hiddenLegends) : [];
   const areas = choices.on.areas ? props.areas : [];
   const stands = choices.on.stands ? props.stands : [];
   // The plan fits clear of the icon stack and above the footer line.
@@ -818,6 +834,16 @@ export function ClubMap(props: {
             onLocate={(lon, lat) => move({ lon, lat, zoom: LOCATION_ZOOM })}
             open={layersOpen}
             onOpenChange={setLayersOpen}
+            onShowLegend={(id) => {
+              setHiddenLegends((hidden) => showLegend(hidden, id));
+              setLayersOpen(false);
+            }}
+          />
+        ) : null}
+        {legends.length ? (
+          <MapLegend
+            legends={legends}
+            onHide={(id) => setHiddenLegends((hidden) => hideLegend(hidden, id))}
           />
         ) : null}
         {/* After the plates, so its heading follows the page's own in the outline. */}
@@ -854,11 +880,31 @@ function ControlCell(props: {
   );
   return (
     <Tooltip>
-      <TooltipTrigger asChild>{props.wrap ? props.wrap(button) : button}</TooltipTrigger>
+      <TooltipTrigger asChild onFocus={keyboardFocusOnly}>
+        {props.wrap ? props.wrap(button) : button}
+      </TooltipTrigger>
       <TooltipContent side="left">{props.label}</TooltipContent>
     </Tooltip>
   );
 }
+
+/**
+ * A tooltip opens on focus only when the focus shows (`:focus-visible`, the keyboard's): focus
+ * given back quietly after Layers closes from a tap (lib/modal returnFocus) leaves it shut, so no
+ * "Layers" tooltip hangs over the map (UAT 2026-12-05, iPhone 15). Hover still opens it.
+ */
+export function keyboardFocusOnly(e: FocusEvent<HTMLElement>) {
+  if (!focusShows(e.currentTarget)) e.preventDefault(); // Radix skips its own focus handler
+}
+
+/** Whether an element's focus shows (`:focus-visible`); true where a browser cannot say. */
+const focusShows = (element: Element) => {
+  try {
+    return element.matches(':focus-visible');
+  } catch {
+    return true;
+  }
+};
 
 /**
  * The map's own controls (redesign spec 6.4, 6.5): one joined HUD icon group at the right edge,
@@ -926,7 +972,7 @@ function MapControls(
               sideOffset={mapChrome.inset}
               data-slot={MAP_SLOTS.layers}
               aria-label="Map layers"
-              className="max-h-(--radix-popover-content-available-height) w-[min(18.75rem,var(--radix-popover-content-available-width))] overflow-y-auto"
+              className={LAYERS_POPOVER}
             >
               {layers}
             </PopoverContent>
@@ -978,7 +1024,7 @@ function MapControls(
       ) : null}
       {wide ? null : (
         <Sheet open={props.open} onOpenChange={props.onOpenChange}>
-          <SheetContent side="bottom" data-slot={MAP_SLOTS.layers}>
+          <SheetContent side="bottom" data-slot={MAP_SLOTS.layers} className={LAYERS_SHEET}>
             <SheetHeader className="pb-0">
               <SheetTitle>Map layers</SheetTitle>
             </SheetHeader>
@@ -989,6 +1035,21 @@ function MapControls(
     </div>
   );
 }
+
+/**
+ * The Layers popover (tablets, desktops, a phone on its side): 360 wide so no label or source
+ * line wraps, as tall as what it holds up to three quarters of the window, scrolling inside
+ * (UAT 2026-12-05: 300 wide and the window's whole height at 1280).
+ */
+export const LAYERS_POPOVER =
+  'max-h-[min(var(--radix-popover-content-available-height),75dvh)] w-[min(22.5rem,var(--radix-popover-content-available-width))] overflow-y-auto';
+
+/**
+ * The Layers sheet on an upright phone: always its full height (the kit's 88%), so opening a
+ * layer's Info and going back never moves it (UAT 2026-12-05, iPhone 15). Its header (the title
+ * and Close) stays put while the rows scroll.
+ */
+export const LAYERS_SHEET = 'h-[88dvh]';
 
 /**
  * Keyboard focus on a basemap thumbnail: a 2 px `--foreground` outline outside the selected
@@ -1010,6 +1071,7 @@ const LAYER_ICONS: Record<OverlayIconName, LucideIcon> = {
   Pentagon,
   Users,
   Wind,
+  Trees,
   Route,
   Droplets,
   Spline,
@@ -1037,6 +1099,8 @@ interface LayersProps {
   pack: BasemapPicture | null;
   projection: Projection;
   onFit?: (() => void) | undefined;
+  /** Puts an overlay's legend chip back on the map (its row's Legend button) and closes Layers. */
+  onShowLegend: (id: OverlayId) => void;
 }
 
 /**
@@ -1112,16 +1176,18 @@ function LayerBadge({ badge }: { badge: OverlayRow['badge'] }) {
 }
 
 /**
- * An overlay's row, at least 48 tall: icon, label (16) over its source line (13, muted), its
- * badge, Info (its own 48 target) and the Switch. The label is the switch's (the whole row but
- * Info toggles). On, with an opacity, Low, Medium, Full show under it. A layer the web cannot
- * draw is greyed with "Available in the app", never hidden.
+ * An overlay's row, at least 48 tall: icon, label (16, the row's whole width so it never wraps
+ * for a badge) over its second line, the badge beside its source line (13, muted); Info (its own
+ * 48 target) and the Switch, as the app's row is. The label is the switch's (the whole row but
+ * Info toggles). On, with an opacity, Low, Medium, Full show under it, with Legend beside them for
+ * a layer with one. A layer the web cannot draw is greyed with "Available in the app", never hidden.
  */
 function LayerRow(props: {
   row: OverlayRow;
   onChange: (on: boolean) => void;
   onOpacity: (step: OpacityStep) => void;
   onInfo: () => void;
+  onLegend: () => void;
 }) {
   const { layer, on, badge, unavailable } = props.row;
   const id = useId();
@@ -1142,11 +1208,16 @@ function LayerRow(props: {
             <span className={cn('text-body', disabled && 'text-muted-foreground')}>
               {layer.label}
             </span>
-            <span id={`${id}-line`} className="text-small text-muted-foreground">
-              {unavailable ?? layer.sourceLine}
+            <span
+              data-slot={MAP_SLOTS.layerSecondLine}
+              className="flex flex-wrap items-center gap-x-2 gap-y-1"
+            >
+              {disabled ? null : <LayerBadge badge={badge} />}
+              <span id={`${id}-line`} className="min-w-0 text-small text-muted-foreground">
+                {unavailable ?? layer.sourceLine}
+              </span>
             </span>
           </span>
-          {disabled ? null : <LayerBadge badge={badge} />}
         </label>
         <Button
           variant="ghost"
@@ -1168,20 +1239,40 @@ function LayerRow(props: {
           onCheckedChange={props.onChange}
         />
       </div>
-      {props.row.opacity ? (
-        <Tabs
-          value={props.row.opacity}
-          onValueChange={(step) => props.onOpacity(step as OpacityStep)}
-          className="pb-2"
-        >
-          <TabsList aria-label={`${layer.label} opacity`} className="w-full">
-            {OPACITY_STEPS.map((step) => (
-              <TabsTrigger key={step} value={step}>
-                {OPACITY_STEP_LABELS[step]}
-              </TabsTrigger>
-            ))}
-          </TabsList>
-        </Tabs>
+      {props.row.opacity || props.row.legend ? (
+        <div className="flex items-center gap-2 pb-2">
+          {props.row.opacity ? (
+            <Tabs
+              value={props.row.opacity}
+              onValueChange={(step) => props.onOpacity(step as OpacityStep)}
+              className="min-w-0 flex-1"
+            >
+              <TabsList aria-label={`${layer.label} opacity`} className="w-full">
+                {OPACITY_STEPS.map((step) => (
+                  <TabsTrigger key={step} value={step}>
+                    {OPACITY_STEP_LABELS[step]}
+                  </TabsTrigger>
+                ))}
+              </TabsList>
+            </Tabs>
+          ) : null}
+          {props.row.legend ? (
+            <>
+              <Button
+                variant="ghost"
+                className="h-12"
+                aria-describedby={`${id}-legend`}
+                data-legend-button={layer.id}
+                onClick={props.onLegend}
+              >
+                {LEGEND_WORDS.show}
+              </Button>
+              <span id={`${id}-legend`} hidden>
+                {LEGEND_WORDS.showHint(layer.label)}
+              </span>
+            </>
+          ) : null}
+        </div>
       ) : null}
     </div>
   );
@@ -1360,8 +1451,8 @@ function LayersPanel(props: LayersProps) {
                   <BasemapThumb layer={layer} projection={props.projection} pack={props.pack} />
                 </span>
                 {layer.label}
-                <span id={`${name}-${layer.id}`} className="font-normal text-muted-foreground">
-                  {badge.label}
+                <span id={`${name}-${layer.id}`} className="font-normal">
+                  <LayerBadge badge={badge} />
                 </span>
               </label>
             ))}
@@ -1402,6 +1493,7 @@ function LayersPanel(props: LayersProps) {
               onChange={(on) => toggle(row.layer.id, on)}
               onOpacity={(step) => set(setOverlayOpacity(c, row.layer.id, step))}
               onInfo={() => setInfo(row.layer)}
+              onLegend={() => props.onShowLegend(row.layer.id)}
             />
           ))}
         </section>
@@ -1412,7 +1504,35 @@ function LayersPanel(props: LayersProps) {
           Fit property
         </Button>
       ) : null}
-      <p className="m-0 text-small text-muted-foreground">Map data: {layerAttribution(c)}</p>
+      <MapData choices={c} />
+    </div>
+  );
+}
+
+/**
+ * The Map data line: the short credit of the layers on, and Show full credits (a 48 px target)
+ * for their whole credit under it, as the app's sheet has it.
+ */
+function MapData(props: { choices: LayerChoices }) {
+  const [full, setFull] = useState(false);
+  const id = useId();
+  return (
+    <div data-slot={MAP_SLOTS.mapData} className="grid justify-items-start text-small">
+      <p className="m-0 text-muted-foreground">
+        {MAP_DATA_WORDS.label}: {layerCredit(props.choices)}
+      </p>
+      <Button
+        variant="ghost"
+        className="h-12 px-0"
+        aria-expanded={full}
+        aria-controls={id}
+        onClick={() => setFull(!full)}
+      >
+        {full ? MAP_DATA_WORDS.hide : MAP_DATA_WORDS.show}
+      </Button>
+      <p id={id} hidden={!full} className="m-0 text-muted-foreground">
+        {layerAttribution(props.choices)}
+      </p>
     </div>
   );
 }
