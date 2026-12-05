@@ -3,7 +3,12 @@ import { BluetoothSearching, Radio, RadioOff, Settings, Unlink } from 'lucide-re
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Linking, Platform, Text, View } from 'react-native';
 
-import { ensureBluetoothPermission, type BluetoothReadiness } from '../../permissions/bluetooth';
+import { PERMISSION_BUTTONS } from '../../permissions/askPermission';
+import {
+  BLUETOOTH_PERMISSION_COPY,
+  ensureBluetoothPermission,
+  type BluetoothReadiness,
+} from '../../permissions/bluetooth';
 import { Screen } from '../../components/Screen';
 import { makeUiStyles, tabularNums, uiText } from '../../theme';
 import { radioCopy } from '../copy';
@@ -127,6 +132,23 @@ export function PairRadioScreen({ onDone, onSkip }: Props) {
       {repairNeeded ? (
         <Alert variant="warning" action={openSettings}>
           {radioCopy.repair.needed}
+        </Alert>
+      ) : null}
+
+      {readiness === 'denied' ? (
+        <Alert
+          variant="warning"
+          title={BLUETOOTH_PERMISSION_COPY.deniedTitle}
+          action={
+            <Button
+              variant="outline"
+              icon={Settings}
+              label={PERMISSION_BUTTONS.openSettings}
+              onPress={() => void Linking.openSettings()}
+            />
+          }
+        >
+          {BLUETOOTH_PERMISSION_COPY.deniedBody}
         </Alert>
       ) : null}
 

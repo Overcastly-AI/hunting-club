@@ -35,6 +35,15 @@ export const radioCopy = {
     openSettings: 'Open Bluetooth settings',
     forgetHere: 'Forget this radio',
   },
+  /**
+   * The shared "Pair your radio" block (NeedsRadio) on screens that need a radio: why each one
+   * needs it. The button is pair.title.
+   */
+  needsRadio: {
+    checkIn: 'Check-ins travel over your radio, so your party can see you with no cell service.',
+    askForHand: 'Ask for a Hand pings your party over your radio, with no cell service.',
+    chat: 'Messages travel over your radio, with no cell service.',
+  },
   signal: {
     strong: 'Strong signal',
     good: 'Good signal',

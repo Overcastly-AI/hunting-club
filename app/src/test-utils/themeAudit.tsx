@@ -42,6 +42,11 @@ function colorsOf(node: TestInstance): [string, string][] {
   );
 }
 
+/** Every colour drawn on the rendered screen (text, fills, edges, icons), as written. */
+export function colorsOnScreen(container: TestInstance): string[] {
+  return container.queryAll(() => true).flatMap((node) => colorsOf(node).map(([, value]) => value));
+}
+
 /**
  * Imagery, not interface: the basemap thumbnails in the layers sheet are little pictures of
  * the map, which is the same picture in both themes (docs/DESIGN.md "Palette").

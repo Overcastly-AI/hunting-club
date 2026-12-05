@@ -2,11 +2,12 @@ import { PermissionsAndroid, Platform } from 'react-native';
 
 import { answerAlerts } from '../../test-utils/alerts';
 import { fakeBle, resetFakeBle } from '../../test-utils/fakeBleManager';
-import { resetBleStartedForTests } from '../../radio/bleManager';
+import { ensureBleStarted, resetBleStartedForTests } from '../../radio/bleManager';
 import { PERMISSION_BUTTONS } from '../askPermission';
 import {
   androidBluetoothPermissions,
   BLUETOOTH_PERMISSION_COPY,
+  BLUETOOTH_PERMISSION_COPY_BY_OS,
   ensureBluetoothPermission,
   resetBluetoothPermissionForTests,
 } from '../bluetooth';
@@ -84,5 +85,52 @@ describe('ensureBluetoothPermission (iOS)', () => {
     fakeBle.state = 'off';
     await expect(ensureBluetoothPermission()).resolves.toBe('bluetoothOff');
     expect(alerts).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('ensureBluetoothPermission (iOS, a new app session)', () => {
+  it('skips the explanation when Bluetooth is already running and allowed', async () => {
+    const alerts = answerAlerts(PERMISSION_BUTTONS.continue);
+    // The radio link started Bluetooth (a paired radio reconnecting) before Find radios.
+    await ensureBleStarted();
+    await expect(ensureBluetoothPermission()).resolves.toBe('granted');
+    expect(alerts).not.toHaveBeenCalled();
+  });
+
+  it('still explains when Bluetooth has not started (starting it shows the iOS prompt)', async () => {
+    const alerts = answerAlerts(PERMISSION_BUTTONS.continue);
+    await expect(ensureBluetoothPermission()).resolves.toBe('granted');
+    expect(alerts.mock.calls.map((c) => c[0])).toEqual([BLUETOOTH_PERMISSION_COPY.askTitle]);
+  });
+
+  it('explains again when running Bluetooth reads Unauthorized', async () => {
+    const alerts = answerAlerts((title) =>
+      title === BLUETOOTH_PERMISSION_COPY.askTitle
+        ? PERMISSION_BUTTONS.continue
+        : PERMISSION_BUTTONS.notNow,
+    );
+    await ensureBleStarted();
+    fakeBle.state = 'unauthorized';
+    await expect(ensureBluetoothPermission()).resolves.toBe('denied');
+    expect(alerts.mock.calls.map((c) => c[0])).toEqual([
+      BLUETOOTH_PERMISSION_COPY.askTitle,
+      BLUETOOTH_PERMISSION_COPY.deniedTitle,
+    ]);
+  });
+});
+
+describe('Bluetooth permission words per phone', () => {
+  it('uses the iPhone words on iOS', () => {
+    expect(Platform.OS).toBe('ios');
+    expect(BLUETOOTH_PERMISSION_COPY).toBe(BLUETOOTH_PERMISSION_COPY_BY_OS.ios);
+  });
+
+  it('never shows Android words on an iPhone', () => {
+    const ios = Object.values(BLUETOOTH_PERMISSION_COPY_BY_OS.ios).join(' ');
+    expect(ios).not.toMatch(/Android|Nearby devices/);
+  });
+
+  it('matches the written words for each phone', () => {
+    expect(BLUETOOTH_PERMISSION_COPY_BY_OS).toMatchSnapshot();
   });
 });
