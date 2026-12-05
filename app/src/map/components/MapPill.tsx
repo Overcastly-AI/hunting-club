@@ -1,9 +1,9 @@
 import { mapChrome, UI_BORDER_WIDTH } from '@huntclub/design';
 import { OVERDUE_ALERT_LABEL, type ConditionsReadout, type Wording } from '@huntclub/shared';
-import { AlarmClock, Bluetooth, Sunset, Users } from 'lucide-react-native';
+import { AlarmClock, Sunset, Users } from 'lucide-react-native';
 import { Pressable, Text, View } from 'react-native';
 
-import { radioCopy } from '../../radio/copy';
+import { PairRadioButton } from '../../radio/ui/NeedsRadio';
 import { makeUiStyles, spacing, uiText, useUiTheme } from '../../theme';
 import { Button, hitSlop } from '../../ui';
 import { ControlIcon } from '../../ui/icon';
@@ -98,12 +98,7 @@ export function MapPill(props: Props) {
           </View>
           {status.tone === 'none' ? (
             <View style={styles.pair}>
-              <Button
-                variant="outline"
-                icon={Bluetooth}
-                label={radioCopy.pair.title}
-                onPress={props.onPairRadio}
-              />
+              <PairRadioButton onPress={props.onPairRadio} />
             </View>
           ) : null}
           <View style={styles.link}>

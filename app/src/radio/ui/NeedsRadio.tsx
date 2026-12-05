@@ -1,7 +1,7 @@
 import { router } from 'expo-router';
 import { Bluetooth, RadioOff } from 'lucide-react-native';
 
-import { Alert, Button } from '../../ui';
+import { Alert, Button, type ButtonSize } from '../../ui';
 import { radioCopy } from '../copy';
 import type { RadioLinkState } from '../RadioController';
 import { useOptionalRadio } from '../RadioProvider';
@@ -11,6 +11,26 @@ type Props = {
   /** Why this screen needs the radio (radioCopy.needsRadio). */
   reason: string;
 };
+
+/** "Pair your radio": the one button to the pair screen (here and on the map pill's card). */
+export function PairRadioButton({
+  onPress = () => router.push(PAIR_RADIO_ROUTE),
+  size,
+}: {
+  /** Defaults to opening the pair screen; the map pill also closes its card first. */
+  onPress?: () => void;
+  size?: ButtonSize;
+}) {
+  return (
+    <Button
+      variant="outline"
+      icon={Bluetooth}
+      label={radioCopy.pair.title}
+      onPress={onPress}
+      {...(size ? { size } : {})}
+    />
+  );
+}
 
 /**
  * The link state worth naming: none or disconnected as is; any other means the radio is paired
@@ -35,17 +55,7 @@ export function NeedsRadio({ reason }: Props) {
     <Alert
       icon={RadioOff}
       title={radioCopy.link[link]}
-      action={
-        canPair ? (
-          <Button
-            variant="outline"
-            size="lg"
-            icon={Bluetooth}
-            label={radioCopy.pair.title}
-            onPress={() => router.push(PAIR_RADIO_ROUTE)}
-          />
-        ) : null
-      }
+      action={canPair ? <PairRadioButton size="lg" /> : null}
     >
       {reason}
     </Alert>
