@@ -5,8 +5,13 @@ import {
   ClubApiRequestError,
   DEFAULT_LAYER_CHOICES,
   layerCredit,
+  OVERLAY_TILES,
   PROPERTY_LINE_PROBLEMS,
   propertyLineProblem,
+  rasterDraws,
+  TILE_FETCH_POLICY,
+  tileBounds,
+  tileMercatorBox,
   tileUrl,
   USGS_MAX_TILE_ZOOM,
   type Polygon,
@@ -15,7 +20,7 @@ import { SAMPLE_PROPERTY } from '@huntclub/shared/sample';
 import { mapChrome, sizes } from '@huntclub/design';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { useState } from 'react';
-import { liveBasemap } from '../map/basemap';
+import { liveTiles } from '../map/basemap';
 import { ClubMap, DRAW_PADDING } from '../map/ClubMap';
 import { DEFAULT_VIEW, panView, VIEW_ZOOM, viewProjection, zoomView } from '../map/plan';
 import { SAMPLE_PLAN } from '../map/sampleProperty';
@@ -61,7 +66,7 @@ describe('the map view', () => {
 describe('live basemap tiles', () => {
   it('cover the view with the shared USGS template at the nearest whole tile zoom', () => {
     const projection = viewProjection({ lon: -90, lat: 40, zoom: 14.4 }, W, H);
-    const { basemap, tiles } = liveBasemap('aerial', projection, W, H);
+    const { basemap, tiles } = liveTiles('aerial', projection, W, H);
     expect(basemap).toBe(BASEMAPS.aerial);
     expect(tiles.length).toBeGreaterThan(4);
     for (const tile of tiles) {
@@ -71,8 +76,27 @@ describe('live basemap tiles', () => {
       expect(tile.href.startsWith(BASEMAPS.aerial.tileUrl.split('{z}')[0]!)).toBe(true);
     }
     // Past the deepest cached level, the deepest tiles are drawn larger.
-    const deep = liveBasemap('topo', viewProjection({ lon: -90, lat: 40, zoom: 19 }, W, H), W, H);
+    const deep = liveTiles('topo', viewProjection({ lon: -90, lat: 40, zoom: 19 }, W, H), W, H);
     expect(deep.tiles.every((t) => t.key.startsWith(`topo/${USGS_MAX_TILE_ZOOM}/`))).toBe(true);
+  });
+
+  it("ask an export for each tile's Web Mercator box, from its first zoom", () => {
+    const projection = viewProjection({ lon: -90, lat: 40, zoom: 15.2 }, W, H);
+    const { basemap, tiles } = liveTiles('contours', projection, W, H);
+    expect(basemap).toBe(OVERLAY_TILES.contours);
+    expect(tiles.length).toBeGreaterThan(4);
+    for (const tile of tiles) {
+      const [z, x, y] = tile.key.split('/').slice(1).map(Number) as [number, number, number];
+      expect(z).toBe(15);
+      const url = new URL(tile.href);
+      expect(url.searchParams.get('bbox')).toBe(tileMercatorBox(z, x, y).join(','));
+      // The box is the tile drawn there.
+      expect(tile.bounds).toEqual(tileBounds(z, x, y));
+    }
+    // Zoomed out past its first zoom, an export draws nothing (it would take the server seconds).
+    const far = viewProjection({ lon: -90, lat: 40, zoom: 9 }, W, H);
+    expect(liveTiles('contours', far, W, H).tiles).toEqual([]);
+    expect(liveTiles('hillshade', far, W, H).tiles.length).toBeGreaterThan(0);
   });
 
   it('render under the plan, switch basemap, and follow the zoom buttons', () => {
@@ -104,15 +128,25 @@ describe('live basemap tiles', () => {
     fireEvent.click(screen.getByRole('radio', { name: 'Topo' }));
     for (const href of hrefs()) expect(href).toMatch(template('topo'));
     expect(map.querySelector(slot('credit'))!.textContent).toBe(BASEMAPS.topo.credit);
-    // Hybrid, the catalog's preset: the topo tiles at its opacity over the aerial, one credit.
+    // Hybrid, the catalog's preset: the aerial, its hillshade, contours and roads over it, each at
+    // its opacity, all under the plan, one credit.
     fireEvent.click(screen.getByRole('radio', { name: 'Hybrid' }));
     const live = [...map.querySelectorAll(`${slot('basemap')}[data-live]`)];
-    expect(live).toHaveLength(2);
-    const [under, over] = BASEMAP_LAYERS.hybrid.draws;
-    expect(live[0]!.querySelector('image')!.getAttribute('href')).toMatch(template(under.basemap));
-    expect(live[0]!.hasAttribute('opacity')).toBe(false);
-    expect(live[1]!.querySelector('image')!.getAttribute('href')).toMatch(template(over!.basemap));
-    expect(Number(live[1]!.getAttribute('opacity'))).toBe(over!.opacity);
+    expect(live.map((g) => [g.getAttribute('data-service'), g.getAttribute('opacity')])).toEqual(
+      rasterDraws(chooseBasemap(DEFAULT_LAYER_CHOICES, 'hybrid')).map((d) => [
+        d.service,
+        d.opacity < 1 ? String(d.opacity) : null,
+      ]),
+    );
+    expect(live[0]!.querySelector('image')!.getAttribute('href')).toMatch(template('aerial'));
+    // The exports load a few at a time (TILE_FETCH_POLICY.concurrency), from one queue.
+    const exports = live.slice(2).flatMap((g) => [...g.querySelectorAll('image')]);
+    expect(exports.length).toBe(TILE_FETCH_POLICY.concurrency);
+    // Every raster is drawn before the property line.
+    const line = map.querySelector(slot('propertyLine'))!;
+    for (const g of live) {
+      expect(g.compareDocumentPosition(line) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    }
     expect(map.querySelector(slot('credit'))!.textContent).toBe(
       layerCredit(chooseBasemap(DEFAULT_LAYER_CHOICES, 'hybrid')),
     );

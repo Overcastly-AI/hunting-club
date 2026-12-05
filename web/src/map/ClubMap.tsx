@@ -1,7 +1,8 @@
 // The club plan: the club's own property line, areas and stands, for the admin pages where the
 // map is the page (docs/DESIGN.md "The map is the page"). Under it, live USGS tiles of the chosen
-// basemap layer (the shared catalog's MAP_LAYERS; basemap.ts: plain images from the one USGS host
-// the CSP allows; Hybrid is the topo over the aerial at its catalog opacity), over the club's own
+// basemap layer and the raster overlays on (the shared catalog's MAP_LAYERS and rasterDraws;
+// basemap.ts: plain images from the USGS hosts the CSP allows, MAP_TILE_ORIGINS; Hybrid is the
+// aerial with its hillshade, contours and roads), over the club's own
 // map pack when one is ready, which still shows offline; with neither, a plain ground. An
 // `interactive` map pans and zooms (drag, wheel, arrow keys, its own buttons on a desktop, and
 // on touch a two-finger pinch anywhere on the map or a double tap on its ground) and goes
@@ -26,9 +27,11 @@ import {
 } from '@huntclub/design';
 import {
   BASEMAP_LAYERS,
+  basemapDraws,
   baseOf,
   chooseBasemap,
   DEFAULT_LAYER_CHOICES,
+  isRasterOverlay,
   layerAttribution,
   layerCredit,
   layerInfoLabel,
@@ -37,10 +40,15 @@ import {
   MAP_LAYER_GROUP_LABELS,
   OPACITY_STEP_LABELS,
   OPACITY_STEPS,
+  OVERLAY_LAYERS,
+  OVERLAY_LIMIT_PROMPT,
   overlayOpacity,
+  overlaysToMakeRoom,
   polygonRings,
+  RASTER_OVERLAY_LIMIT,
   resetLayerChoices,
   setOverlayOpacity,
+  swapOverlay,
   switchOverlay,
   thumbTileUrl,
   ringsLabelPoint,
@@ -56,7 +64,9 @@ import {
   type OverlayIconName,
   type OverlayId,
   type OverlayRow,
+  type RasterOverlayId,
   type StandType,
+  type TileServiceId,
 } from '@huntclub/shared';
 import aerialFallback from '@huntclub/shared/assets/basemaps/aerial.jpg?url';
 import topoFallback from '@huntclub/shared/assets/basemaps/topo.jpg?url';
@@ -87,15 +97,19 @@ import { cn } from '@huntclub/ui/lib/utils';
 import {
   ChevronLeft,
   CircleCheck,
+  Droplets,
   Info,
   Layers,
   LocateFixed,
   MapPinOff,
   Maximize,
   Minus,
+  Mountain,
   Pentagon,
   Plus,
   RotateCcw,
+  Route,
+  Spline,
   TriangleAlert,
   Users,
   Wind,
@@ -115,7 +129,8 @@ import {
 import { STAND_ICON_COMPONENTS, standIcon } from '../components/standIcons';
 import { useElementSize, type Size } from '../components/useElementSize';
 import { useMediaQuery } from '@huntclub/ui/hooks/use-media-query';
-import { liveLayer, type BasemapPicture, type LivePicture } from './basemap';
+import { liveRasters, type BasemapPicture, type BasemapTile, type LivePicture } from './basemap';
+import { exportTiles, retryDelay, TILE_RETRIES } from './tileLoader';
 import { haloText, mapBox, mapFade } from './classes';
 import {
   DEFAULT_VIEW,
@@ -211,6 +226,8 @@ const HIT = sizes.minTapTarget;
 const ICON = mapChrome.markers.stand.icon;
 /** The faint distance grid where no basemap shows (offline with no map pack). */
 const GRID_OPACITY = 0.12;
+/** The not-loaded hatch's lines: plainer than the grid, so a gap reads as one. */
+const NOT_LOADED_OPACITY = 0.5;
 /** Padding around an area name's tap target. */
 const PLATE_PAD = 8;
 /** Arrow keys move the map this many px (ten times that with Shift). */
@@ -520,7 +537,8 @@ export function ClubMap(props: {
     return () => document.removeEventListener('keydown', onKey);
   }, [picking]);
   const liveBase = props.layers ? BASEMAP_LAYERS[props.layers.basemap] : null;
-  const live = liveBase && projection ? liveLayer(liveBase, projection, width, height) : null;
+  const live =
+    props.layers && projection ? liveRasters(props.layers, projection, width, height) : null;
   // The pack shows under live tiles of its own basemap only (Hybrid's: the aerial under it).
   const pack =
     props.basemap && (!liveBase || props.basemap.basemap.id === baseOf(liveBase.id))
@@ -992,10 +1010,20 @@ const LAYER_ICONS: Record<OverlayIconName, LucideIcon> = {
   Pentagon,
   Users,
   Wind,
+  Route,
+  Droplets,
+  Spline,
+  Mountain,
 };
 
-/** Each basemap's bundled tile (thumbTileUrl), shown when the live one and the pack's cannot. */
-const FALLBACK_TILES: Record<BasemapId, string> = { aerial: aerialFallback, topo: topoFallback };
+/**
+ * Each basemap's bundled tile (thumbTileUrl), shown when the live one and the pack's cannot. A
+ * preset's overlay has none: with no signal it is left out of the thumbnail.
+ */
+const FALLBACK_TILES: Partial<Record<TileServiceId, string>> = {
+  aerial: aerialFallback,
+  topo: topoFallback,
+};
 
 /** What the Layers panel works with: the choices, where the map is, and what is saved. */
 interface LayersProps {
@@ -1003,7 +1031,8 @@ interface LayersProps {
   onLayersChange: (layers: LayerChoices) => void;
   /** Offer the basemaps (a map drawing live tiles of its own choice). */
   pickBasemap: boolean;
-  savedBasemaps: readonly BasemapId[];
+  /** The basemaps (and, one day, the cached overlays) the club's packs hold: their badge reads Offline. */
+  savedBasemaps: readonly TileServiceId[];
   /** The club's pack drawn under the plan: a thumbnail's second choice of tile. */
   pack: BasemapPicture | null;
   projection: Projection;
@@ -1017,7 +1046,8 @@ interface LayersProps {
 function ThumbTile(props: { href: string; fallbacks: readonly string[]; opacity: number }) {
   const [failed, setFailed] = useState<{ href: string; count: number }>({ href: '', count: 0 });
   const tries = failed.href === props.href ? failed.count : 0;
-  const href = [props.href, ...props.fallbacks][tries] ?? props.fallbacks.at(-1)!;
+  const href = [props.href, ...props.fallbacks][tries] ?? props.fallbacks.at(-1);
+  if (href === undefined) return null;
   return (
     <image
       href={href}
@@ -1033,8 +1063,14 @@ function ThumbTile(props: { href: string; fallbacks: readonly string[]; opacity:
 /** The 72 x 48 thumbnail (redesign spec 6.4). */
 const THUMB = { width: 72, height: 48 } as const;
 
+/** A basemap's bundled tile, the last fallback (none for an overlay). */
+const bundledTile = (id: TileServiceId): string[] => {
+  const tile = FALLBACK_TILES[id];
+  return tile ? [tile] : [];
+};
+
 /** The pack's tile nearest the middle of what it covers, when it is this basemap's. */
-const packTile = (pack: BasemapPicture | null, basemap: BasemapId): string[] => {
+const packTile = (pack: BasemapPicture | null, basemap: TileServiceId): string[] => {
   if (pack?.basemap.id !== basemap || pack.tiles.length === 0) return [];
   return [pack.tiles[Math.floor(pack.tiles.length / 2)]!.href];
 };
@@ -1052,11 +1088,11 @@ function BasemapThumb(props: {
       viewBox={`0 0 ${THUMB.width} ${THUMB.height}`}
       aria-hidden="true"
     >
-      {props.layer.draws.map((d) => (
+      {basemapDraws(props.layer).map((d) => (
         <ThumbTile
-          key={d.basemap}
-          href={thumbTileUrl(d.basemap, lon, lat, zoom)}
-          fallbacks={[...packTile(props.pack, d.basemap), FALLBACK_TILES[d.basemap]]}
+          key={d.service}
+          href={thumbTileUrl(d.service, lon, lat, zoom)}
+          fallbacks={[...packTile(props.pack, d.service), ...bundledTile(d.service)]}
           opacity={d.opacity}
         />
       ))}
@@ -1124,6 +1160,7 @@ function LayerRow(props: {
         </Button>
         <Switch
           id={id}
+          data-switch={layer.id}
           aria-label={layer.label}
           aria-describedby={`${id}-line`}
           checked={on}
@@ -1146,6 +1183,56 @@ function LayerRow(props: {
           </TabsList>
         </Tabs>
       ) : null}
+    </div>
+  );
+}
+
+/**
+ * "Turn one off" (shared OVERLAY_LIMIT_PROMPT, as the app's sheet asks it): turning on one raster
+ * overlay too many lists those on, one 48 px button each; Keep as is changes nothing.
+ */
+function MakeRoom(props: {
+  on: OverlayId;
+  off: readonly RasterOverlayId[];
+  onPick: (off: RasterOverlayId) => void;
+  onCancel: () => void;
+}) {
+  const first = useRef<HTMLButtonElement>(null);
+  const titleId = useId();
+  useEffect(() => first.current?.focus(), []);
+  return (
+    <div role="group" aria-labelledby={titleId} className="grid gap-3">
+      <h3 id={titleId} className="m-0 text-label">
+        {OVERLAY_LIMIT_PROMPT.title}
+      </h3>
+      <p className="m-0 text-body text-muted-foreground">
+        {OVERLAY_LIMIT_PROMPT.body(OVERLAY_LAYERS[props.on].label)}
+      </p>
+      <div className="grid">
+        {props.off.map((id, i) => {
+          const layer = OVERLAY_LAYERS[id];
+          const Icon = LAYER_ICONS[layer.icon];
+          return (
+            <Button
+              key={id}
+              ref={i === 0 ? first : undefined}
+              variant="ghost"
+              className="h-auto min-h-list-row justify-start gap-3 border-t border-border px-0 text-left"
+              aria-label={OVERLAY_LIMIT_PROMPT.turnOff(layer.label)}
+              onClick={() => props.onPick(id)}
+            >
+              <Icon aria-hidden className="size-5 shrink-0 text-muted-foreground" />
+              <span className="grid">
+                <span className="text-body">{layer.label}</span>
+                <span className="text-small text-muted-foreground">{layer.sourceLine}</span>
+              </span>
+            </Button>
+          );
+        })}
+      </div>
+      <Button variant="outline" className="h-12" onClick={props.onCancel}>
+        {OVERLAY_LIMIT_PROMPT.cancel}
+      </Button>
     </div>
   );
 }
@@ -1197,9 +1284,35 @@ function LayersPanel(props: LayersProps) {
   const set = props.onLayersChange;
   const picker = layerPicker(c, {
     surface: 'web',
-    saved: (basemap) => props.savedBasemaps.includes(basemap),
+    saved: (service) => props.savedBasemaps.includes(service),
   });
-  const toggle = (id: OverlayId, on: boolean) => set(switchOverlay(c, id, on));
+  // The overlay waiting to go on while the admin picks one to turn off (RASTER_OVERLAY_LIMIT).
+  const [making, setMaking] = useState<{ on: OverlayId; off: RasterOverlayId[] } | null>(null);
+  const toggle = (id: OverlayId, on: boolean) => {
+    const off = on ? overlaysToMakeRoom(c, id, RASTER_OVERLAY_LIMIT) : [];
+    if (off.length) setMaking({ on: id, off });
+    else set(switchOverlay(c, id, on));
+  };
+  if (making) {
+    const done = () => {
+      setMaking(null);
+      // Focus goes back to the switch that asked.
+      requestAnimationFrame(() =>
+        panel.current?.querySelector<HTMLElement>(`[data-switch="${making.on}"]`)?.focus(),
+      );
+    };
+    return (
+      <MakeRoom
+        on={making.on}
+        off={making.off}
+        onPick={(off) => {
+          set(swapOverlay(c, off, making.on));
+          done();
+        }}
+        onCancel={done}
+      />
+    );
+  }
   if (info) {
     return (
       <LayerInfo
@@ -1345,14 +1458,17 @@ function Drawing(
   const basemap = props.basemap;
   const credit = props.credit;
   const bar = `M0 ${-SCALE.tick} V0 H${scale.px.toFixed(1)} V${-SCALE.tick}`;
+  const hatch = useId();
   return (
     <g aria-hidden="true">
+      <NotLoadedHatch id={hatch} />
       {/* The pack, else the grid (which shows wherever live tiles cannot load, e.g. offline). */}
       {basemap ? (
         <Basemap picture={basemap} projection={projection} backdrop={props.backdrop} />
       ) : (
         <Grid step={scale.px} origin={projection.project(0, 0)} width={width} height={height} />
       )}
+      {/* The basemap, then the raster overlays, all under the club's areas, line and stands. */}
       {props.live?.map(({ picture, opacity: alpha }) => (
         <Basemap
           key={picture.basemap.id}
@@ -1360,6 +1476,7 @@ function Drawing(
           projection={projection}
           backdrop={props.backdrop}
           opacity={alpha}
+          notLoaded={`url(#${hatch})`}
           live
         />
       ))}
@@ -1527,14 +1644,18 @@ function Basemap(props: {
   projection: Projection;
   live?: boolean;
   backdrop?: boolean | undefined;
-  /** Its catalog opacity in the chosen layer (Hybrid's topo over its aerial). */
+  /** Its opacity in the chosen layers (a preset's part, or an overlay's Low, Medium or Full). */
   opacity?: number;
+  /** The fill of an overlay's tile that never loaded (the not-loaded hatch). */
+  notLoaded?: string | null;
 }) {
   const alpha = (props.backdrop ? opacity.backdrop : 1) * (props.opacity ?? 1);
+  const service = props.picture.basemap;
   return (
     <g
       data-slot={MAP_SLOTS.basemap}
       data-live={props.live || undefined}
+      data-service={props.live ? service.id : undefined}
       data-backdrop={props.backdrop || undefined}
       opacity={alpha < 1 ? alpha : undefined}
     >
@@ -1542,20 +1663,108 @@ function Basemap(props: {
         const [west, south, east, north] = tile.bounds;
         const [x0, y0] = props.projection.project(west, north);
         const [x1, y1] = props.projection.project(east, south);
-        return (
-          <image
+        // A hair over, so no seam shows between neighbouring tiles.
+        const rect = { x: x0, y: y0, width: x1 - x0 + 0.5, height: y1 - y0 + 0.5 };
+        return props.live ? (
+          <LiveTile
             key={tile.key}
-            href={tile.href}
-            x={x0}
-            y={y0}
-            // A hair over, so no seam shows between neighbouring tiles.
-            width={x1 - x0 + 0.5}
-            height={y1 - y0 + 0.5}
-            preserveAspectRatio="none"
+            tile={tile}
+            rect={rect}
+            gated={service.kind === 'export'}
+            notLoaded={isRasterOverlay(service.id) ? (props.notLoaded ?? null) : null}
           />
+        ) : (
+          <image key={tile.key} href={tile.href} {...rect} preserveAspectRatio="none" />
         );
       })}
     </g>
+  );
+}
+
+/**
+ * One live tile (tileLoader): an export waits for a loading slot; a tile that fails is asked for
+ * again after a doubling wait, quietly. Once it has failed every time, an overlay's tile shows
+ * the not-loaded hatch (`notLoaded`), so a missing contour or road never reads as plain ground;
+ * a basemap's leaves the plain ground or the club's pack under it.
+ */
+function LiveTile(props: {
+  tile: BasemapTile;
+  rect: { x: number; y: number; width: number; height: number };
+  gated: boolean;
+  notLoaded: string | null;
+}) {
+  const [attempt, setAttempt] = useState(0);
+  // The attempt a loading slot was granted for (an export waits for one).
+  const [granted, setGranted] = useState(-1);
+  const [waiting, setWaiting] = useState(false);
+  const [failed, setFailed] = useState(false);
+  const release = useRef<() => void>(() => undefined);
+  const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  useEffect(() => {
+    if (!props.gated || failed) return;
+    return exportTiles.request((r) => {
+      release.current = r;
+      setGranted(attempt);
+    });
+  }, [props.gated, attempt, failed]);
+  useEffect(() => () => clearTimeout(timer.current), []);
+  const settle = () => {
+    release.current();
+    release.current = () => undefined;
+  };
+  const onError = () => {
+    settle();
+    if (attempt >= TILE_RETRIES) {
+      setFailed(true);
+      return;
+    }
+    setWaiting(true);
+    timer.current = setTimeout(() => {
+      setWaiting(false);
+      setAttempt(attempt + 1);
+    }, retryDelay(attempt));
+  };
+  if (failed) {
+    return props.notLoaded ? (
+      <rect data-not-loaded="" {...props.rect} fill={props.notLoaded} />
+    ) : null;
+  }
+  if (waiting || (props.gated && granted !== attempt)) return null;
+  return (
+    <image
+      key={attempt}
+      href={props.tile.href}
+      {...props.rect}
+      preserveAspectRatio="none"
+      onLoad={settle}
+      onError={onError}
+    />
+  );
+}
+
+/**
+ * The fill of an overlay tile that never loaded: faint diagonal lines in the grid's token, so the
+ * gap reads as "not loaded", never as ground with no contours or roads.
+ */
+function NotLoadedHatch(props: { id: string }) {
+  const step = 8;
+  return (
+    <defs>
+      <pattern
+        id={props.id}
+        width={step}
+        height={step}
+        patternUnits="userSpaceOnUse"
+        patternTransform="rotate(45)"
+      >
+        <path
+          d={`M0 0 V${step}`}
+          className="stroke-(--color-map-grid)"
+          strokeWidth={2}
+          strokeOpacity={NOT_LOADED_OPACITY}
+        />
+      </pattern>
+    </defs>
   );
 }
 

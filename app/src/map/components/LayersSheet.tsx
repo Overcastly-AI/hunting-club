@@ -1,6 +1,5 @@
 import { joinMeta, mapPackMeta, UI_BORDER_WIDTH } from '@huntclub/design';
 import {
-  BASEMAPS,
   chooseBasemap,
   formatShortDate,
   layerAttribution,
@@ -10,28 +9,40 @@ import {
   MAP_LAYER_GROUP_LABELS,
   OPACITY_STEP_LABELS,
   OPACITY_STEPS,
+  OVERLAY_LAYERS,
+  OVERLAY_LIMIT_PROMPT,
+  overlaysToMakeRoom,
   pluralize,
+  RASTER_OVERLAY_LIMIT,
   resetLayerChoices,
   setOverlayOpacity,
+  swapOverlay,
   switchOverlay,
-  type BasemapId,
+  TILE_SERVICES,
+  tileServiceBySource,
   type LayerChoices,
   type MapLayer,
   type OpacityStep,
   type OverlayIconName,
   type OverlayId,
   type OverlayRow,
+  type RasterOverlayId,
+  type TileServiceId,
 } from '@huntclub/shared';
 import {
   Check,
   ChevronLeft,
   ChevronRight,
   Download,
+  Droplets,
   Fullscreen,
   Info,
   Map as MapIcon,
+  Mountain,
   Pentagon,
   RotateCcw,
+  Route,
+  Spline,
   Trash2,
   Users,
   Wind,
@@ -43,7 +54,6 @@ import { Alert, Pressable, Text, View } from 'react-native';
 import { CLUB_MAP_TITLE, type LocalClubMapPack } from '../../club/mapPacks';
 import { STAND_ICON_COMPONENTS } from '../../components/icons';
 import { makeUiStyles, spacing, uiText, useUiTheme } from '../../theme';
-import { basemapBySource } from '../basemaps';
 import type { MapPack, MapPackStatus } from '../mapPacks';
 import { formatBytes } from '../tiles';
 import { BasemapThumb, type ThumbPlace } from './BasemapThumb';
@@ -88,6 +98,10 @@ const LAYER_ICONS: Record<OverlayIconName, LucideIcon> = {
   Pentagon,
   Users,
   Wind,
+  Route,
+  Droplets,
+  Spline,
+  Mountain,
 };
 
 export function packStatusText(pack: MapPack, percentage: number | undefined): string {
@@ -132,11 +146,14 @@ export const RESET_LAYERS = 'Reset to default';
 /** A Recent chip's spoken name. */
 export const recentLabel = (label: string) => `Recent: ${label}`;
 
-/** Whether a basemap works offline on this phone: a finished downloaded area or the club's pack. */
+/**
+ * Whether a basemap or a cached overlay works offline on this phone: a finished downloaded area
+ * of it, or (a basemap) the club's pack.
+ */
 const savedOnPhone =
   (packs: readonly MapPack[], clubPack?: LocalClubMapPack) =>
-  (basemap: BasemapId): boolean => {
-    const source = BASEMAPS[basemap].source;
+  (service: TileServiceId): boolean => {
+    const source = TILE_SERVICES[service].source;
     return (
       clubPack?.source === source ||
       packs.some((pack) => pack.status === 'complete' && pack.source === source)
@@ -174,6 +191,8 @@ export function LayersSheet({
   const [saved, setSaved] = useState(openSaved);
   // The layer whose Info page is open.
   const [info, setInfo] = useState<MapLayer | null>(null);
+  // The overlay waiting to go on while the hunter picks one to turn off (RASTER_OVERLAY_LIMIT).
+  const [making, setMaking] = useState<{ on: OverlayId; off: RasterOverlayId[] } | null>(null);
   // A new request applies during render (no effect round trip), as MapScreen's panel does.
   const [lastOpenSaved, setLastOpenSaved] = useState(openSaved);
   if (openSaved !== lastOpenSaved) {
@@ -183,6 +202,7 @@ export function LayersSheet({
   const close = () => {
     setSaved(false);
     setInfo(null);
+    setMaking(null);
     onClose();
   };
   const picker = layerPicker(choices, {
@@ -190,7 +210,11 @@ export function LayersSheet({
     saved: savedOnPhone(packs, clubPack),
     ...(hidden ? { hidden } : {}),
   });
-  const toggle = (id: OverlayId, on: boolean) => onChoicesChange(switchOverlay(choices, id, on));
+  const toggle = (id: OverlayId, on: boolean) => {
+    const off = on ? overlaysToMakeRoom(choices, id, RASTER_OVERLAY_LIMIT) : [];
+    if (off.length) setMaking({ on: id, off });
+    else onChoicesChange(switchOverlay(choices, id, on));
+  };
   const back = (
     <Button
       variant="ghost"
@@ -200,6 +224,7 @@ export function LayersSheet({
       onPress={() => {
         setSaved(false);
         setInfo(null);
+        setMaking(null);
       }}
     />
   );
@@ -225,7 +250,7 @@ export function LayersSheet({
               <SavedRow
                 key={pack.id}
                 icon={Download}
-                title={`${pack.name}, ${basemapBySource(pack.source)?.label ?? pack.source}`}
+                title={`${pack.name}, ${tileServiceBySource(pack.source)?.label ?? pack.source}`}
                 status={
                   <Badge
                     variant={PACK_STATUS_TONE[pack.status]}
@@ -249,6 +274,52 @@ export function LayersSheet({
           icon={Download}
           label="Download the map for this area"
           onPress={onDownload}
+        />
+      </Sheet>
+    );
+  }
+
+  if (making) {
+    const turningOn = OVERLAY_LAYERS[making.on];
+    return (
+      <Sheet
+        visible={visible}
+        title={OVERLAY_LIMIT_PROMPT.title}
+        onClose={close}
+        headerAction={back}
+      >
+        <Text style={styles.infoText}>{OVERLAY_LIMIT_PROMPT.body(turningOn.label)}</Text>
+        <View style={styles.rows}>
+          {making.off.map((id) => {
+            const layer = OVERLAY_LAYERS[id];
+            return (
+              <Pressable
+                key={id}
+                accessibilityRole="button"
+                accessibilityLabel={OVERLAY_LIMIT_PROMPT.turnOff(layer.label)}
+                onPress={() => {
+                  setMaking(null);
+                  onChoicesChange(swapOverlay(choices, id, making.on));
+                }}
+                style={({ pressed }) => [styles.layer, pressed && styles.pressed]}
+              >
+                <ControlIcon
+                  icon={LAYER_ICONS[layer.icon]}
+                  size={ui.control.icon}
+                  color={ui.colors['muted-foreground']}
+                />
+                <View style={styles.layerTexts}>
+                  <Text style={styles.layerLabel}>{layer.label}</Text>
+                  <Text style={styles.savedDetail}>{layer.sourceLine}</Text>
+                </View>
+              </Pressable>
+            );
+          })}
+        </View>
+        <Button
+          variant="outline"
+          label={OVERLAY_LIMIT_PROMPT.cancel}
+          onPress={() => setMaking(null)}
         />
       </Sheet>
     );

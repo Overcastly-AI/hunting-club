@@ -1,4 +1,13 @@
-import { BASEMAPS, thumbTileUrl, tileUrl, tileXY, USGS_MAX_TILE_ZOOM } from '../maps';
+import {
+  BASEMAPS,
+  OVERLAY_TILES,
+  thumbTileUrl,
+  TILE_SERVICES,
+  tileUrl,
+  tileXY,
+  USGS_BASEMAP_ORIGIN,
+  USGS_MAX_TILE_ZOOM,
+} from '../maps';
 import {
   APP_ONLY_NOTE,
   BASEMAP_LAYER_IDS,
@@ -13,7 +22,8 @@ import {
   OVERLAY_LAYERS,
   RECENT_LIMIT,
   baseOf,
-  basemapBytesPerSquareMile,
+  bytesPerSquareMile,
+  cachedOverlaysDrawn,
   chooseBasemap,
   isDefaultLayerChoices,
   layerAttribution,
@@ -21,10 +31,19 @@ import {
   layerCredit,
   layerInfoLines,
   layerPicker,
+  MAP_TILE_ORIGINS,
+  OVERLAY_LIMIT_PROMPT,
   overlayOpacity,
+  overlaysToMakeRoom,
   parseLayerChoices,
+  RASTER_DRAW_ORDER,
+  RASTER_OVERLAY_IDS,
+  RASTER_OVERLAY_LIMIT,
+  rasterDraws,
   resetLayerChoices,
+  savedServices,
   setOverlayOpacity,
+  swapOverlay,
   switchOverlay,
   type LayerChoices,
 } from '../mapLayers';
@@ -33,7 +52,17 @@ describe('the map layer catalog', () => {
   it('holds every layer once, in the picker group order', () => {
     const ids = MAP_LAYERS.map((layer) => layer.id);
     expect(new Set(ids).size).toBe(ids.length);
-    expect(ids).toEqual([...BASEMAP_LAYER_IDS, 'scent', 'stands', 'areas', 'hunters']);
+    expect(ids).toEqual([
+      ...BASEMAP_LAYER_IDS,
+      'roads',
+      'water',
+      'contours',
+      'hillshade',
+      'scent',
+      'stands',
+      'areas',
+      'hunters',
+    ]);
     const groups = MAP_LAYERS.map((layer) => MAP_LAYER_GROUPS.indexOf(layer.group));
     expect(groups).toEqual([...groups].sort((a, b) => a - b));
   });
@@ -48,23 +77,60 @@ describe('the map layer catalog', () => {
     }
   });
 
-  it('names the basemaps from BASEMAPS, and makes Hybrid a preset of the two', () => {
+  it('names the basemaps from BASEMAPS, and makes Hybrid the aerial with hillshade, contours and roads', () => {
     expect(BASEMAP_LAYERS.aerial.label).toBe(BASEMAPS.aerial.label);
     expect(BASEMAP_LAYERS.topo.label).toBe(BASEMAPS.topo.label);
-    expect(BASEMAP_LAYERS.hybrid.draws.map((d) => d.basemap)).toEqual(['aerial', 'topo']);
-    expect(BASEMAP_LAYERS.hybrid.draws[1]!.opacity).toBeLessThan(1);
+    expect(BASEMAP_LAYERS.hybrid.draws).toEqual([{ basemap: 'aerial', opacity: 1 }]);
+    expect(BASEMAP_LAYERS.hybrid.adds).toEqual([
+      { overlay: 'hillshade', opacity: 0.2 },
+      { overlay: 'contours', opacity: OPACITY_STEP_VALUES.medium },
+      { overlay: 'roads', opacity: 1 },
+    ]);
+    expect(BASEMAP_LAYERS.aerial.adds).toEqual([]);
     expect(baseOf('hybrid')).toBe('aerial');
     expect(baseOf('topo')).toBe('topo');
-    // Hybrid's credit names each source once.
+    // Hybrid's credit names each source once; its Map data line each service's.
     expect(BASEMAP_LAYERS.hybrid.credit).toBe(BASEMAPS.aerial.credit);
     expect(BASEMAP_LAYERS.hybrid.attribution).toBe(
-      `${BASEMAPS.aerial.attribution} ${BASEMAPS.topo.attribution}`,
+      [
+        BASEMAPS.aerial.attribution,
+        OVERLAY_TILES.hillshade.attribution,
+        OVERLAY_TILES.contours.attribution,
+        OVERLAY_TILES.roads.attribution,
+      ].join(' '),
     );
   });
 
-  it('never fades people or stands: only club areas offer opacity', () => {
+  it('never fades people or stands: club areas and the raster overlays offer opacity', () => {
     const withOpacity = OVERLAY_IDS.filter((id) => OVERLAY_LAYERS[id].defaultOpacity !== null);
-    expect(withOpacity).toEqual(['areas']);
+    expect(withOpacity).toEqual(['areas', 'roads', 'water', 'contours', 'hillshade']);
+    expect(OVERLAY_LAYERS.hillshade.defaultOpacity).toBe('low');
+    expect(OVERLAY_LAYERS.contours.defaultOpacity).toBe('medium');
+  });
+
+  it('makes each raster overlay from its tile service: free, off to start, offline only when cached', () => {
+    expect(RASTER_OVERLAY_IDS).toEqual(['hillshade', 'water', 'contours', 'roads']);
+    const entries = RASTER_OVERLAY_IDS.map((id) => {
+      const layer = OVERLAY_LAYERS[id];
+      expect(layer.label).toBe(OVERLAY_TILES[id].label);
+      expect(layer.credit).toBe(OVERLAY_TILES[id].credit);
+      expect(layer.attribution).toBe(OVERLAY_TILES[id].attribution);
+      expect(layer).toMatchObject({ plan: 'free', web: true, defaultOn: false });
+      return [id, layer.group, layer.offline];
+    });
+    expect(entries).toEqual([
+      ['hillshade', 'terrain', 'pack'],
+      ['water', 'hunting', 'pack'],
+      ['contours', 'terrain', 'live-only'],
+      ['roads', 'hunting', 'live-only'],
+    ]);
+    // Exports badge Needs signal even where everything is saved; cached ones Offline once saved.
+    expect(layerBadge(OVERLAY_LAYERS.contours, true)).toBe(NEEDS_SIGNAL_BADGE);
+    expect(layerBadge(OVERLAY_LAYERS.hillshade, true)).toBe(OFFLINE_BADGE);
+    expect(layerBadge(OVERLAY_LAYERS.hillshade, false)).toBe(NEEDS_SIGNAL_BADGE);
+    expect(layerInfoLines(OVERLAY_LAYERS.roads).find((l) => l.term === 'Offline')!.text).toBe(
+      'No. It needs signal.',
+    );
   });
 
   it('writes an Info sheet with the size of a square mile for a basemap', () => {
@@ -81,11 +147,18 @@ describe('the map layer catalog', () => {
     expect(lines.find((l) => l.term === 'Offline')!.text).toMatch(
       /^Yes, once saved on the phone: about [\d.]+ (MB|KB) per square mile \(640 acres\)\.$/,
     );
-    // Hybrid saves both basemaps.
-    expect(basemapBytesPerSquareMile(BASEMAP_LAYERS.hybrid)).toBe(
-      basemapBytesPerSquareMile(BASEMAP_LAYERS.aerial) +
-        basemapBytesPerSquareMile(BASEMAP_LAYERS.topo),
+    // Hybrid saves the aerial and its hillshade; its contours and roads are live only.
+    expect(savedServices(BASEMAP_LAYERS.hybrid)).toEqual(['aerial', 'hillshade']);
+    expect(savedServices(OVERLAY_LAYERS.water)).toEqual(['water']);
+    expect(savedServices(OVERLAY_LAYERS.contours)).toEqual([]);
+    expect(bytesPerSquareMile(['aerial', 'hillshade'])).toBe(
+      bytesPerSquareMile(['aerial']) + bytesPerSquareMile(['hillshade']),
     );
+    // A square mile stays well inside a phone download (docs: 640 acres within 25 MB).
+    expect(bytesPerSquareMile(savedServices(BASEMAP_LAYERS.hybrid))).toBeLessThan(25 * 1024 ** 2);
+    expect(
+      layerInfoLines(OVERLAY_LAYERS.hillshade).find((l) => l.term === 'Offline')!.text,
+    ).toMatch(/^Yes, once saved on the phone: about [\d.]+ (MB|KB) per square mile/);
     // Club layers have no data credit and always work with no signal.
     const stands = layerInfoLines(OVERLAY_LAYERS.stands);
     expect(stands.map((l) => l.term)).not.toContain('Map data');
@@ -99,13 +172,105 @@ describe('the map layer catalog', () => {
       new RegExp(`/tile/${USGS_MAX_TILE_ZOOM}/`),
     );
     expect(thumbTileUrl('topo', 0, 0, 0)).toMatch(/\/tile\/0\/0\/0$/);
+    // An export's thumbnail stays at its first zoom or deeper.
+    expect(thumbTileUrl('contours', -91.5, 44.6, 3)).toBe(
+      tileUrl('contours', 12, tileXY(-91.5, 44.6, 12).x, tileXY(-91.5, 44.6, 12).y),
+    );
+  });
+
+  it('allows exactly the catalog tile hosts in the web CSP', () => {
+    expect(MAP_TILE_ORIGINS).toEqual([USGS_BASEMAP_ORIGIN, 'https://carto.nationalmap.gov']);
+    // Every tile service a layer draws comes from one of them.
+    for (const service of Object.values(TILE_SERVICES)) {
+      expect(MAP_TILE_ORIGINS).toContain(new URL(service.tileUrl.replace(/[{}]/g, '')).origin);
+    }
+  });
+});
+
+describe('what the map draws', () => {
+  it('draws the basemap, then the raster overlays in order, each once, the switch winning', () => {
+    expect(rasterDraws(DEFAULT_LAYER_CHOICES)).toEqual([{ service: 'aerial', opacity: 1 }]);
+    expect(RASTER_DRAW_ORDER).toEqual(['hillshade', 'water', 'contours', 'roads']);
+    const hybrid = chooseBasemap(DEFAULT_LAYER_CHOICES, 'hybrid');
+    expect(rasterDraws(hybrid)).toEqual([
+      { service: 'aerial', opacity: 1 },
+      { service: 'hillshade', opacity: 0.2 },
+      { service: 'contours', opacity: 0.65 },
+      { service: 'roads', opacity: 1 },
+    ]);
+    // Switched on as well, the hunter's opacity wins and it is still drawn once, in its place.
+    const both = switchOverlay(setOverlayOpacity(hybrid, 'hillshade', 'full'), 'hillshade', true);
+    const withWater = switchOverlay(both, 'water', true);
+    expect(rasterDraws(withWater)).toEqual([
+      { service: 'aerial', opacity: 1 },
+      { service: 'hillshade', opacity: 1 },
+      { service: 'water', opacity: 1 },
+      { service: 'contours', opacity: 0.65 },
+      { service: 'roads', opacity: 1 },
+    ]);
+    const topo = switchOverlay(chooseBasemap(DEFAULT_LAYER_CHOICES, 'topo'), 'hillshade', true);
+    expect(rasterDraws(topo)).toEqual([
+      { service: 'topo', opacity: 1 },
+      { service: 'hillshade', opacity: OPACITY_STEP_VALUES.low },
+    ]);
+  });
+
+  it('saves only the cached overlays drawn with a download', () => {
+    expect(cachedOverlaysDrawn(DEFAULT_LAYER_CHOICES)).toEqual([]);
+    expect(cachedOverlaysDrawn(chooseBasemap(DEFAULT_LAYER_CHOICES, 'hybrid'))).toEqual([
+      'hillshade',
+    ]);
+    let c = DEFAULT_LAYER_CHOICES;
+    for (const id of RASTER_OVERLAY_IDS) c = switchOverlay(c, id, true);
+    expect(cachedOverlaysDrawn(c)).toEqual(['hillshade', 'water']);
+  });
+});
+
+describe('the overlay cap', () => {
+  const allOn = RASTER_OVERLAY_IDS.reduce(
+    (c, id) => switchOverlay(c, id, true),
+    DEFAULT_LAYER_CHOICES,
+  );
+
+  it('allows four raster overlays at once; marks and presets do not count', () => {
+    expect(RASTER_OVERLAY_LIMIT).toBe(4);
+    // Every raster overlay there is fits under the limit today.
+    expect(RASTER_OVERLAY_IDS.length).toBeLessThanOrEqual(RASTER_OVERLAY_LIMIT);
+    const threeOn = switchOverlay(allOn, 'roads', false);
+    expect(overlaysToMakeRoom(threeOn, 'roads', RASTER_OVERLAY_LIMIT)).toEqual([]);
+    expect(overlaysToMakeRoom(allOn, 'stands', RASTER_OVERLAY_LIMIT)).toEqual([]);
+    const hybrid = chooseBasemap(threeOn, 'hybrid');
+    expect(overlaysToMakeRoom(hybrid, 'roads', RASTER_OVERLAY_LIMIT)).toEqual([]);
+  });
+
+  it('asks which one to turn off when one more would pass the limit', () => {
+    const threeOn = switchOverlay(allOn, 'roads', false);
+    expect(overlaysToMakeRoom(threeOn, 'roads', 3)).toEqual(['hillshade', 'water', 'contours']);
+    // Already on, or turning a mark on: nothing to ask.
+    expect(overlaysToMakeRoom(threeOn, 'water', 3)).toEqual([]);
+    expect(overlaysToMakeRoom(threeOn, 'areas', 1)).toEqual([]);
+    const swapped = swapOverlay(threeOn, 'water', 'roads');
+    expect(RASTER_OVERLAY_IDS.filter((id) => swapped.on[id])).toEqual([
+      'hillshade',
+      'contours',
+      'roads',
+    ]);
+    expect(swapped.recent[0]).toBe('roads');
+    expect(OVERLAY_LIMIT_PROMPT.body('Roads and trails')).toBe(
+      'Up to 4 map overlays show at once, so the map stays quick. Pick one to turn off for Roads and trails.',
+    );
   });
 });
 
 describe('layer choices', () => {
   it('start on the catalog defaults', () => {
     expect(DEFAULT_LAYER_CHOICES.basemap).toBe('aerial');
-    expect(OVERLAY_IDS.every((id) => DEFAULT_LAYER_CHOICES.on[id])).toBe(true);
+    expect(OVERLAY_IDS.filter((id) => DEFAULT_LAYER_CHOICES.on[id])).toEqual([
+      'stands',
+      'areas',
+      'hunters',
+      'scent',
+    ]);
     expect(DEFAULT_LAYER_CHOICES.recent).toEqual([]);
     expect(isDefaultLayerChoices(DEFAULT_LAYER_CHOICES)).toBe(true);
   });
@@ -171,6 +336,12 @@ describe('credits', () => {
     expect(layerCredit(chooseBasemap(DEFAULT_LAYER_CHOICES, 'hybrid'))).toBe(
       'USDA, USGS The National Map',
     );
+    // An overlay switched on adds its credit and Map data, each once.
+    const water = switchOverlay(chooseBasemap(DEFAULT_LAYER_CHOICES, 'topo'), 'water', true);
+    expect(layerCredit(water)).toBe('USGS The National Map');
+    expect(layerAttribution(water)).toBe(
+      `${BASEMAPS.topo.attribution} ${OVERLAY_TILES.water.attribution}`,
+    );
     expect(layerAttribution(chooseBasemap(DEFAULT_LAYER_CHOICES, 'topo'))).toBe(
       BASEMAPS.topo.attribution,
     );
@@ -192,6 +363,8 @@ describe('the layer picker model', () => {
       ['hybrid', false],
     ]);
     expect(picker.groups.map((g) => [g.label, g.rows.map((r) => r.layer.label)])).toEqual([
+      ['Hunting', ['Roads and trails', 'Water']],
+      ['Terrain', ['Contours', 'Hillshade']],
       ['Weather', ['Wind and your scent']],
       ['Club', ['Stands', 'Club areas', 'Hunters checked in']],
     ]);
@@ -200,7 +373,20 @@ describe('the layer picker model', () => {
   it('shows the opacity control only for an overlay that is on and offers it', () => {
     const rows = layerPicker(choices, { surface: 'app' }).groups.flatMap((g) => g.rows);
     const opacity = Object.fromEntries(rows.map((r) => [r.layer.id, r.opacity]));
-    expect(opacity).toEqual({ scent: null, stands: null, areas: 'full', hunters: null });
+    expect(opacity).toEqual({
+      roads: null,
+      water: null,
+      contours: null,
+      hillshade: null,
+      scent: null,
+      stands: null,
+      areas: 'full',
+      hunters: null,
+    });
+    const on = layerPicker(switchOverlay(choices, 'hillshade', true), { surface: 'app' });
+    expect(on.groups.flatMap((g) => g.rows).find((r) => r.layer.id === 'hillshade')!.opacity).toBe(
+      'low',
+    );
     const off = layerPicker(switchOverlay(choices, 'areas', false), { surface: 'app' });
     expect(off.groups.flatMap((g) => g.rows).find((r) => r.layer.id === 'areas')!.opacity).toBe(
       null,
@@ -212,6 +398,17 @@ describe('the layer picker model', () => {
     const badges = layerPicker(choices, { surface: 'app', saved }).basemaps.map((b) => b.badge);
     expect(badges).toEqual([OFFLINE_BADGE, NEEDS_SIGNAL_BADGE, NEEDS_SIGNAL_BADGE]);
     expect(layerBadge(OVERLAY_LAYERS.hunters, false)).toBe(OFFLINE_BADGE);
+    // A cached overlay reads Offline once its own tiles are saved; an export never does.
+    const rows = layerPicker(choices, {
+      surface: 'app',
+      saved: (id) => id === 'hillshade' || id === 'contours',
+    }).groups.flatMap((g) => g.rows);
+    const badge = (id: string) => rows.find((r) => r.layer.id === id)!.badge;
+    expect([badge('hillshade'), badge('water'), badge('contours')]).toEqual([
+      OFFLINE_BADGE,
+      NEEDS_SIGNAL_BADGE,
+      NEEDS_SIGNAL_BADGE,
+    ]);
   });
 
   it('greys the app-only layers on the web, never hiding them, and leaves them out of Recent', () => {

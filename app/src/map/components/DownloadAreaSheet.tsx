@@ -1,14 +1,21 @@
 import { Download } from 'lucide-react-native';
-import { useMemo, useState } from 'react';
+import { useState } from 'react';
 import { Text } from 'react-native';
 
-import { formatShortDate } from '@huntclub/shared';
+import {
+  formatShortDate,
+  isRasterOverlay,
+  TILE_SERVICES,
+  type RasterOverlayId,
+  type TileServiceId,
+} from '@huntclub/shared';
 import { makeUiStyles, uiText } from '../../theme';
 import { BASEMAP_IDS, BASEMAPS, type BasemapId } from '../basemaps';
 import type { DownloadRequest } from '../offline';
 import {
   DETAIL_LEVELS,
   DOWNLOAD_LIMITS,
+  downloadServices,
   estimateDownload,
   formatBytes,
   type Bounds,
@@ -27,6 +34,8 @@ type Props = {
   visible: boolean;
   /** The area on screen when the user tapped download. */
   bounds: Bounds | null;
+  /** The cached overlays drawn now (hillshade, water): saved with the basemaps, in the size. */
+  overlays?: readonly RasterOverlayId[];
   onStart: (request: DownloadRequest) => Promise<void>;
   onClose: () => void;
   /** What is being saved (default: the area on screen). */
@@ -36,13 +45,13 @@ type Props = {
 const DEFAULT_INTRO =
   'Saves the map you can see now so it works with no signal. Maps come free from USGS. Use Wi-Fi if you can.';
 
-/** Total estimate for one detail level across the chosen layers. */
+/** Total estimate for one detail level across the chosen layers (basemaps and cached overlays). */
 export function estimateForLayers(
   bounds: Bounds,
   level: DetailLevel,
-  basemaps: readonly BasemapId[],
+  services: readonly TileServiceId[],
 ) {
-  const estimates = basemaps.map((basemap) => estimateDownload(bounds, level, basemap));
+  const estimates = services.map((service) => estimateDownload(bounds, level, service));
   return {
     bytes: estimates.reduce((sum, e) => sum + e.bytes, 0),
     tooBig: estimates.some((e) => e.overLimit !== null),
@@ -51,10 +60,21 @@ export function estimateForLayers(
 
 const defaultName = () => `Area saved ${formatShortDate(new Date())}`;
 
+/**
+ * The line naming the overlays a download saves with the basemaps, else null: "Also saves
+ * Hillshade and Water, which are on." (At most the two cached overlays.)
+ */
+export function overlaysNote(services: readonly TileServiceId[]): string | null {
+  const labels = services.filter(isRasterOverlay).map((id) => TILE_SERVICES[id].label);
+  if (!labels.length) return null;
+  return `Also saves ${labels.join(' and ')}, which ${labels.length === 1 ? 'is' : 'are'} on.`;
+}
+
 /** "Download the map for this area": choose layers and detail, see the size, start. */
 export function DownloadAreaSheet({
   visible,
   bounds,
+  overlays = [],
   onStart,
   onClose,
   intro = DEFAULT_INTRO,
@@ -66,13 +86,11 @@ export function DownloadAreaSheet({
   const [busy, setBusy] = useState(false);
 
   const basemaps = LAYER_CHOICES.find((c) => c.id === layer)!.basemaps;
-  const estimates = useMemo(
-    () =>
-      bounds
-        ? DETAIL_LEVELS.map((level) => ({ level, ...estimateForLayers(bounds, level, basemaps) }))
-        : [],
-    [bounds, basemaps],
-  );
+  const saved = downloadServices({ basemaps, overlays });
+  const estimates = bounds
+    ? DETAIL_LEVELS.map((level) => ({ level, ...estimateForLayers(bounds, level, saved) }))
+    : [];
+  const note = overlaysNote(saved);
   const chosen = estimates.find((e) => e.level.id === levelId);
   const canStart = !!bounds && !!chosen && !chosen.tooBig && !busy;
 
@@ -80,7 +98,13 @@ export function DownloadAreaSheet({
     if (!bounds || !chosen) return;
     setBusy(true);
     try {
-      await onStart({ name: name.trim() || defaultName(), bounds, level: chosen.level, basemaps });
+      await onStart({
+        name: name.trim() || defaultName(),
+        bounds,
+        level: chosen.level,
+        basemaps,
+        ...(overlays.length ? { overlays } : {}),
+      });
       onClose();
     } finally {
       setBusy(false);
@@ -99,6 +123,7 @@ export function DownloadAreaSheet({
           <RadioGroupItem key={choice.id} value={choice.id} label={choice.label} />
         ))}
       </RadioGroup>
+      {note ? <Text style={styles.caption}>{note}</Text> : null}
 
       <Text accessibilityRole="header" style={styles.heading}>
         Detail

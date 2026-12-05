@@ -44,6 +44,7 @@ const drawLayer = ({
 /**
  * The map: its children, and its event props (`onRegionWillChange`, `onPress`, ...) on the view,
  * so a test can fire them: `fireEvent(screen.getByTestId('map'), 'regionWillChange', event)`.
+ * Its `mapStyle` too, for a test to read what it draws under the layers.
  */
 const drawMap = ({
   children,
@@ -54,7 +55,9 @@ const drawMap = ({
     View,
     {
       testID,
-      ...Object.fromEntries(Object.entries(props).filter(([key]) => /^on[A-Z]/.test(key))),
+      ...Object.fromEntries(
+        Object.entries(props).filter(([key]) => /^on[A-Z]/.test(key) || key === 'mapStyle'),
+      ),
     },
     children,
   );

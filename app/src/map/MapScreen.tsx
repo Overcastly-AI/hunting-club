@@ -35,15 +35,18 @@ import { AskForHandSheet } from '../safety/components/AskForHandSheet';
 import { useIncomingAlerts } from '../safety/hooks';
 import { makeUiStyles, mapTextScale, spacing } from '../theme';
 import {
+  cachedOverlaysDrawn,
   clockReadout,
   conditionsReadout,
   layerCredit,
   nextTimeReadout,
   overlayOpacity,
+  rasterDraws,
+  type RasterDraw,
 } from '@huntclub/shared';
 
 import { useClubEntitlement } from '../club/entitlement';
-import { CONTINENTAL_US_VIEW, baseOf, basemapStyle } from './basemaps';
+import { CONTINENTAL_US_VIEW, baseOf, rasterStyle } from './basemaps';
 import { useAutoHide } from './chrome/useAutoHide';
 import { AreaNames, AreasLayer } from './components/AreasLayer';
 import { thumbPlace } from './components/BasemapThumb';
@@ -155,7 +158,12 @@ export function MapScreen({
 
   const clubPacks = useClubMapPacks();
   const clubPack = clubPackFor(clubPacks, basemap);
-  const mapStyle = useMemo(() => basemapStyle(basemap, clubPack), [basemap, clubPack]);
+  // The basemap and the raster overlays on (shared rasterDraws), restyled only when they change.
+  const draws = JSON.stringify(rasterDraws(choices));
+  const mapStyle = useMemo(
+    () => rasterStyle(JSON.parse(draws) as RasterDraw[], clubPack),
+    [draws, clubPack],
+  );
   const clubStands = radio?.club?.stands;
   // The club's property line and areas as saved on this phone: every member sees them, offline
   // too, with or without a radio (read only; admins change them in the club map editor).
@@ -531,6 +539,7 @@ export function MapScreen({
       <DownloadAreaSheet
         visible={panel === 'download'}
         bounds={downloadBounds}
+        overlays={cachedOverlaysDrawn(choices)}
         onStart={start}
         onClose={() => setPanel('layers')}
       />
