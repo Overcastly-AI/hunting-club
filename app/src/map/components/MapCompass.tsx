@@ -1,11 +1,11 @@
-import { UI_BORDER_WIDTH, UI_MIN_TEXT } from '@huntclub/design';
-import { Animated, Pressable } from 'react-native';
-import Svg, { Line, Path } from 'react-native-svg';
+import { mapChrome, UI_BORDER_WIDTH } from '@huntclub/design';
+import { Animated, Pressable, Text } from 'react-native';
+import Svg, { Path } from 'react-native-svg';
 
-import { makeUiStyles, useUiTheme } from '../../theme';
+import { makeUiStyles, uiText, useUiTheme } from '../../theme';
 import { hitSlop } from '../../ui';
 import { compassWord } from '../geo';
-import { GROUP_CELL } from './MapControls';
+import { GROUP_CELL, groupSurface } from './MapControls';
 
 /** The compass's words: its spoken name, what a tap does, and which way the map faces. */
 export const COMPASS_WORDS = {
@@ -17,6 +17,8 @@ export const COMPASS_WORDS = {
     const deg = Math.round(((bearing % 360) + 360) % 360);
     return `Facing ${compassWord(bearing)}, ${deg} degrees`;
   },
+  /** The letter on the dial (a mark: the spoken value says which way the map faces). */
+  north: 'N',
 } as const;
 
 /** The map counts as turned once its bearing is this many degrees off north. */
@@ -28,23 +30,37 @@ export const isRotated = (bearing: number) => {
   return Math.min(off, 360 - off) >= ROTATED_DEG;
 };
 
-/** The disc: as wide as the icon group above it, so the right edge reads as one column. */
-export const COMPASS_SIZE = GROUP_CELL.width;
-/** The red north tab at the disc's rim, and the quiet ticks at east, south and west. */
-const TAB = { half: 5, depth: 8 } as const;
-const TICK = 4;
-/**
- * The N, drawn as a mark like the tab (a glyph on a dial, its words spoken), at the map's 13 px
- * text height so it is never smaller than a map label: three strokes, upright on the dial.
- */
-const LETTER = { height: UI_MIN_TEXT, width: 10, stroke: 2.25 } as const;
+/** The compass's height: one group cell inside the group's edge. */
+export const COMPASS_HEIGHT = GROUP_CELL.height + 2 * UI_BORDER_WIDTH;
 
-/** The N's strokes, centred on (x, y): up the left, down the diagonal, up the right. */
-const letterN = (x: number, y: number) => {
-  const [l, r] = [x - LETTER.width / 2, x + LETTER.width / 2];
-  const [t, b] = [y - LETTER.height / 2, y + LETTER.height / 2];
-  return `M ${l} ${b} L ${l} ${t} L ${r} ${b} L ${r} ${t}`;
-};
+/** The dial inside the cell's edge: it turns about its middle. */
+export const COMPASS_DIAL = {
+  width: GROUP_CELL.width - 2 * UI_BORDER_WIDTH,
+  height: GROUP_CELL.height,
+} as const;
+
+/** How far from the dial's middle it may draw: half its width, so no bearing clips it. */
+export const COMPASS_REACH = COMPASS_DIAL.width / 2;
+
+const { letter, needle } = mapChrome.compass;
+const NORTH_TEXT = uiText('mapLabel');
+
+/**
+ * The needle's two halves, in the dial's own px: north from its tip to the waist, south from the
+ * waist to its tip. South is an open outline of its two edges, drawn half its stroke inside the
+ * needle's edge from the waist's corners, so the two halves make one diamond.
+ */
+export function compassNeedle(cx: number, cy: number) {
+  const north = cy + needle.tip;
+  const waist = north + needle.length / 2;
+  const south = north + needle.length;
+  const [l, r] = [cx - needle.width / 2, cx + needle.width / 2];
+  const inset = needle.outline / 2;
+  return {
+    north: `M ${cx} ${north} L ${r} ${waist} L ${l} ${waist} Z`,
+    south: `M ${l + inset} ${waist} L ${cx} ${south - inset * 2} L ${r - inset} ${waist}`,
+  };
+}
 
 /** A rotation for a bearing: the dial turns the other way to the map, so N stays on north. */
 const dialTurn = (bearing: number) => `${-bearing}deg`;
@@ -61,11 +77,13 @@ type Props = {
 };
 
 /**
- * The map's compass: a round HUD dial under the icon group, always shown. Its N and red tab point
- * to true north and turn with the map; a tap turns the map north up and flat. Round, with N
- * marked, so it never reads as the pill's wind arrow or the scent cone. It speaks which way the
- * map faces. Ours, not MapLibre's ornament: that one is a fixed native image (no theme tokens,
- * no spoken name and no 48 px target), hidden while north up by default.
+ * The map's compass: one more cell of the icon group under it (its size, surface, edge and
+ * shadow), always shown. A field compass's needle, its north half in the north arrow's red and its
+ * south half muted, under an Archivo N, turns with the map so they point to true north; a tap
+ * turns the map north up and flat. Lettered and two-toned, so it never reads as the pill's wind
+ * arrow or the scent cone. It speaks which way the map faces. Ours, not MapLibre's ornament: that
+ * one is a fixed native image (no theme tokens, no spoken name and no 48 px target), hidden while
+ * north up by default.
  */
 export function MapCompass({ bearing, live, onPress }: Props) {
   const styles = useStyles();
@@ -73,8 +91,8 @@ export function MapCompass({ bearing, live, onPress }: Props) {
   const turn = live
     ? live.interpolate({ inputRange: [0, 360], outputRange: [dialTurn(0), dialTurn(360)] })
     : dialTurn(bearing);
-  const c = COMPASS_SIZE / 2;
-  const rim = UI_BORDER_WIDTH;
+  const [cx, cy] = [COMPASS_DIAL.width / 2, COMPASS_DIAL.height / 2];
+  const shape = compassNeedle(cx, cy);
   return (
     <Pressable
       testID="map-compass"
@@ -83,8 +101,8 @@ export function MapCompass({ bearing, live, onPress }: Props) {
       accessibilityHint={COMPASS_WORDS.hint}
       accessibilityValue={{ text: COMPASS_WORDS.facing(bearing) }}
       onPress={onPress}
-      hitSlop={hitSlop(COMPASS_SIZE, COMPASS_SIZE)}
-      style={({ pressed }) => [styles.disc, pressed && styles.pressed]}
+      hitSlop={hitSlop(GROUP_CELL.height, GROUP_CELL.width)}
+      style={({ pressed }) => [styles.cell, pressed && styles.pressed]}
     >
       <Animated.View
         testID="map-compass-dial"
@@ -92,59 +110,51 @@ export function MapCompass({ bearing, live, onPress }: Props) {
         accessibilityElementsHidden
         importantForAccessibility="no-hide-descendants"
       >
-        <Svg width={COMPASS_SIZE} height={COMPASS_SIZE} style={styles.fill}>
+        <Svg width={COMPASS_DIAL.width} height={COMPASS_DIAL.height} style={styles.fill}>
+          <Path testID="map-compass-north" d={shape.north} fill={ui.colors.alert} />
           <Path
-            testID="map-compass-north"
-            d={`M ${c} ${rim} L ${c + TAB.half} ${rim + TAB.depth} L ${c - TAB.half} ${rim + TAB.depth} Z`}
-            fill={ui.colors.alert}
-          />
-          {[90, 180, 270].map((deg) => (
-            <Line
-              key={deg}
-              x1={c}
-              y1={rim + 2}
-              x2={c}
-              y2={rim + 2 + TICK}
-              stroke={ui.colors['muted-foreground']}
-              strokeWidth={1.5}
-              strokeLinecap="round"
-              transform={`rotate(${deg} ${c} ${c})`}
-            />
-          ))}
-          <Path
-            testID="map-compass-letter"
-            d={letterN(c, c + TAB.depth / 4)}
-            stroke={ui.colors.foreground}
-            strokeWidth={LETTER.stroke}
-            strokeLinecap="round"
-            strokeLinejoin="round"
+            testID="map-compass-south"
+            d={shape.south}
             fill="none"
+            stroke={ui.colors['muted-foreground']}
+            strokeWidth={needle.outline}
+            strokeLinejoin="round"
+            strokeLinecap="round"
           />
         </Svg>
+        {/*
+          A mark on the dial, not words (the compass speaks which way the map faces): at the map's
+          13 px, fixed so it stays on the dial at any text size.
+        */}
+        <Text
+          testID="map-compass-letter"
+          maxFontSizeMultiplier={1}
+          accessibilityElementsHidden
+          importantForAccessibility="no"
+          style={styles.letter}
+        >
+          {COMPASS_WORDS.north}
+        </Text>
       </Animated.View>
     </Pressable>
   );
 }
 
 const useStyles = makeUiStyles((ui) => ({
-  disc: {
-    width: COMPASS_SIZE,
-    height: COMPASS_SIZE,
-    borderRadius: COMPASS_SIZE / 2,
-    borderWidth: UI_BORDER_WIDTH,
-    borderColor: ui.colors['hud-border'],
-    backgroundColor: ui.colors.hud,
-    boxShadow: ui.effects['ui-shadow-lg'],
-    overflow: 'hidden',
-  },
+  // One icon group cell on its own: the group's surface, one cell tall inside its edge.
+  cell: { ...groupSurface(ui), height: COMPASS_HEIGHT },
   pressed: { backgroundColor: ui.colors.accent },
-  // The dial fills the disc inside its rim and turns about the disc's middle.
-  dial: {
-    position: 'absolute',
-    top: -UI_BORDER_WIDTH,
-    left: -UI_BORDER_WIDTH,
-    width: COMPASS_SIZE,
-    height: COMPASS_SIZE,
-  },
+  dial: { width: COMPASS_DIAL.width, height: COMPASS_DIAL.height },
   fill: { position: 'absolute', top: 0, left: 0 },
+  // The N's line box, centred on `letter` above the dial's middle, as wide as the dial.
+  letter: {
+    ...NORTH_TEXT,
+    position: 'absolute',
+    left: 0,
+    width: COMPASS_DIAL.width,
+    top: COMPASS_DIAL.height / 2 + letter - NORTH_TEXT.lineHeight / 2,
+    textAlign: 'center',
+    includeFontPadding: false,
+    color: ui.colors.foreground,
+  },
 }));

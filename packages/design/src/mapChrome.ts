@@ -94,6 +94,20 @@ export const mapChrome = {
     cell: { desktop: 36, touch: sizes.minTapTarget },
   },
   /**
+   * The app's compass (MapCompass): one more icon group cell under the group, on its surface and
+   * edge, holding a dial that turns about the cell's middle. Along the dial's north, in px from
+   * that middle (minus is toward north): the N (the `mapLabel` style, whose cap sits in the middle
+   * of its line box) centred at `letter`, then the needle from its north tip at `needle.tip` to
+   * its south tip `needle.length` on, widest (`needle.width`) halfway: its north half filled in
+   * `alert`, its south half a muted `needle.outline` px outline, so north still stands out where
+   * the two colours are alike (a red-light screen, colour-blind eyes). All of it stays within half the cell's inside width of the
+   * middle, so no bearing clips it.
+   */
+  compass: {
+    letter: -12,
+    needle: { tip: -5, length: 22, width: 10, outline: 1.5 },
+  },
+  /**
    * The markers on a map (redesign spec 3), the app's and the web's: each in a
    * `sizes.minTapTarget` hit square, its label beside it (`labels`).
    */

@@ -7,11 +7,19 @@ export type FontFile = {
   axes: FontAxis[];
   family: string | undefined;
   lineHeightEm: number;
+  /** `hhea` ascender and descender (positive, below the baseline) as multiples of the font size. */
+  ascenderEm: number;
+  descenderEm: number;
+  /** OS/2 sCapHeight (version 2 and up) as a multiple of the font size: a capital's height. */
+  capHeightEm: number | undefined;
   /** OS/2 usWeightClass (400 regular, 500 medium, 600 semibold). */
   weightClass: number | undefined;
 };
 
-/** Reads the variation axes, typographic family name and line metrics of a TrueType font. */
+/**
+ * Reads the variation axes, typographic family name, line metrics and cap height of a TrueType
+ * font.
+ */
 export function readFontFile(path: string): FontFile {
   const data = readFileSync(path);
   const tables = new Map<string, number>();
@@ -48,11 +56,15 @@ export function readFontFile(path: string): FontFile {
   const lineGap = data.readInt16BE(hhea + 8);
 
   const os2 = tables.get('OS/2');
+  const hasCapHeight = os2 !== undefined && data.readUInt16BE(os2) >= 2;
   return {
     weightClass: os2 === undefined ? undefined : data.readUInt16BE(os2 + 4),
     axes,
     family: readName(data, tables.get('name'), 16),
     lineHeightEm: (ascender - descender + lineGap) / unitsPerEm,
+    ascenderEm: ascender / unitsPerEm,
+    descenderEm: -descender / unitsPerEm,
+    capHeightEm: hasCapHeight ? data.readInt16BE(os2 + 88) / unitsPerEm : undefined,
   };
 }
 
