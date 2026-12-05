@@ -33,6 +33,7 @@ import { inTheme } from '../../test-utils/themeAudit';
 import type { IncomingAlert } from '../../safety/alerts';
 import { HELP_MARKER_WORDS, HelpMarker } from '../../safety/components/HelpMarker';
 import { maxFontScale, sizes, spacing } from '../../theme';
+import { CHANGE_MODE } from '../../checkin/modes';
 import { FRESHNESS_RING, HunterMarker } from '../components/HunterMarker';
 import {
   MapBottomSheet,
@@ -390,7 +391,7 @@ describe('the bottom sheet', () => {
         place={{ kind: 'moving' }}
         checkedInAt={NOW - 5 * 60_000}
         onCheckOut={jest.fn()}
-        onChangeSpot={jest.fn()}
+        onChangeMode={jest.fn()}
       />,
       'dark',
       'On the move',
@@ -400,7 +401,7 @@ describe('the bottom sheet', () => {
     for (const name of [
       'Check Out',
       'Ask for a Hand',
-      'Change spot',
+      CHANGE_MODE,
       'Log a harvest. Private',
       'Nearest stand: Ridge Ladder, 0.3 mi away',
     ]) {

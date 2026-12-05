@@ -1,4 +1,5 @@
 import { mapChrome, UI_BORDER_WIDTH } from '@huntclub/design';
+import { APP_LABELS } from '@huntclub/shared';
 import { Layers, LocateFixed, type LucideIcon } from 'lucide-react-native';
 import { Pressable, View } from 'react-native';
 
@@ -6,9 +7,9 @@ import { makeUiStyles, useUiTheme } from '../../theme';
 import { hitSlop } from '../../ui';
 import { ControlIcon } from '../../ui/icon';
 
-/** Each control's spoken name. */
+/** Each control's spoken name; Map layers is the shared APP_LABELS the web admin points to. */
 export const CONTROL_LABELS = {
-  layers: 'Map layers',
+  layers: APP_LABELS.layers,
   reset: 'Reset the map',
 } as const;
 

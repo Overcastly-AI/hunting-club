@@ -1,3 +1,5 @@
+import type { LatLon } from '@huntclub/mesh';
+
 import type { SqlDatabase } from '../db/types';
 import type { Bounds } from './tiles';
 
@@ -99,3 +101,39 @@ export async function listMapPacks(db: SqlDatabase): Promise<MapPack[]> {
 export async function deleteMapPack(db: SqlDatabase, id: string): Promise<void> {
   await db.runAsync(`DELETE FROM map_packs WHERE id = ?`, id);
 }
+
+/** What a saved map needs for the no-signal rule: its tiles' source and its box (the club's too). */
+type SavedArea = Pick<MapPack, 'source' | 'bounds'> & { status?: MapPackStatus };
+
+/**
+ * The one rule for what works with no signal on this phone: the boxes saved here that draw
+ * `source` (a basemap's or a cached overlay's tiles), each finished downloaded area of it and the
+ * club's map pack of it. A download still running or failed never counts.
+ */
+export function savedAreasOf(
+  source: string,
+  packs: readonly SavedArea[],
+  clubPack?: Pick<SavedArea, 'source' | 'bounds'>,
+): Bounds[] {
+  return [clubPack, ...packs]
+    .filter((pack): pack is SavedArea => !!pack && pack.source === source)
+    .filter((pack) => pack.status === undefined || pack.status === 'complete')
+    .map((pack) => pack.bounds);
+}
+
+/** Whether a point is inside a box (its edges count). */
+export const boundsContain = ([west, south, east, north]: Bounds, at: LatLon): boolean =>
+  at.lon >= west && at.lon <= east && at.lat >= south && at.lat <= north;
+
+/** Below this zoom the map shows too much ground for "this area" to mean anything. */
+export const NOT_SAVED_MIN_ZOOM = 12;
+
+/**
+ * Whether the map should say the area on screen is not saved for no-signal use: zoomed in to an
+ * area (NOT_SAVED_MIN_ZOOM and up) whose middle no saved map of the basemap covers.
+ */
+export const viewNotSaved = (
+  view: { center: LatLon; zoom: number },
+  saved: readonly Bounds[],
+): boolean =>
+  view.zoom >= NOT_SAVED_MIN_ZOOM && !saved.some((bounds) => boundsContain(bounds, view.center));

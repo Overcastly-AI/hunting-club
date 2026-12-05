@@ -1,8 +1,9 @@
 import { mapChrome, UI_BORDER_WIDTH } from '@huntclub/design';
 import { OVERDUE_ALERT_LABEL, type ConditionsReadout, type Wording } from '@huntclub/shared';
-import { AlarmClock, Sunset, Users } from 'lucide-react-native';
+import { AlarmClock, Bluetooth, Sunset, Users } from 'lucide-react-native';
 import { Pressable, Text, View } from 'react-native';
 
+import { radioCopy } from '../../radio/copy';
 import { makeUiStyles, spacing, uiText, useUiTheme } from '../../theme';
 import { Button, hitSlop } from '../../ui';
 import { ControlIcon } from '../../ui/icon';
@@ -31,6 +32,8 @@ type Props = {
   open: boolean;
   onToggle: () => void;
   onParty: () => void;
+  /** With no radio connected, the mesh row's way to pair one. */
+  onPairRadio: () => void;
 };
 
 /**
@@ -38,7 +41,8 @@ type Props = {
  * surface (the card at 92% with its edge): the mesh dot (fresh heard, stale quiet, muted with no
  * radio), the club or party, a divider and the one next time, the overdue time in `--warning`.
  * A quiet mesh turns the dot gold; there is no banner. A tap drops the card under it: sunrise,
- * sunset, wind and temperature, the overdue time, the mesh in words and the Party link. Sunrise
+ * sunset, wind and temperature, the overdue time, the mesh in words (with no radio, and Pair your
+ * radio under it) and the Party link. Sunrise
  * and sunset only, never shooting hours.
  */
 export function MapPill(props: Props) {
@@ -92,6 +96,16 @@ export function MapPill(props: Props) {
               {quiet ? <Text style={styles.rowLabel}>{MESH_QUIET_DETAIL}</Text> : null}
             </View>
           </View>
+          {status.tone === 'none' ? (
+            <View style={styles.pair}>
+              <Button
+                variant="outline"
+                icon={Bluetooth}
+                label={radioCopy.pair.title}
+                onPress={props.onPairRadio}
+              />
+            </View>
+          ) : null}
           <View style={styles.link}>
             <Button variant="outline" icon={Users} label={PARTY_LINK} onPress={props.onParty} />
           </View>
@@ -148,4 +162,6 @@ const useStyles = makeUiStyles((ui) => ({
   rowValue: { ...uiText('label'), color: ui.colors.foreground },
   quiet: { color: ui.colors.warning },
   link: { padding: spacing[3], borderTopWidth: UI_BORDER_WIDTH, borderColor: ui.colors.border },
+  // Under the mesh row it belongs to: no hairline between them.
+  pair: { paddingHorizontal: spacing[3], paddingBottom: spacing[3] },
 }));

@@ -3,7 +3,7 @@ import { router } from 'expo-router';
 import { CheckInScreen } from '../checkin/CheckInScreen';
 import { useNamePromptAtCheckIn } from '../profile/NamePrompt';
 
-/** Back to the map: where Check In opens from (the sheet's Check In and Change spot). */
+/** Back to the map: where Check In opens from (the sheet's Check In and Change mode). */
 function backToMap() {
   if (router.canGoBack()) router.back();
   else router.replace('/');

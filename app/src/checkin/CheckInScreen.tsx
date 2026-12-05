@@ -19,7 +19,7 @@ import { NeedsRadio } from '../radio/ui/NeedsRadio';
 import { makeUiStyles, sizes, spacing, uiText } from '../theme';
 import { useCheckInActions, useCheckInState } from './CheckInRadio';
 import { SLIDE_TO_CHECK_OUT } from './CheckOutSheet';
-import { checkInChoices } from './modes';
+import { CHANGE_MODE, checkInChoices } from './modes';
 import { overdueNote } from './overdueNote';
 import {
   clubPlaceNames,
@@ -52,7 +52,7 @@ const LOCATES: readonly CheckInMode[] = [CheckInMode.Spot, CheckInMode.Stand];
  * "Slide to change mode" while checked in.
  */
 export function slideLabel(changing: boolean, place: string | null): string {
-  if (changing) return 'Slide to change mode';
+  if (changing) return `Slide to ${CHANGE_MODE.toLowerCase()}`;
   return place ? `Slide to check in at ${place}` : 'Slide to check in';
 }
 
@@ -161,7 +161,7 @@ export function CheckInScreen({
               <Button variant="ghost" size="icon" icon={X} label={BACK_TO_MAP} onPress={onClose} />
             ) : null}
           </View>
-          {changing ? <ListSection title="Change mode" /> : null}
+          {changing ? <ListSection title={CHANGE_MODE} /> : null}
 
           <View accessibilityRole="radiogroup" style={styles.modes}>
             {choices.map((choice) => (

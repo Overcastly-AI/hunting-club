@@ -8,6 +8,7 @@ import { HELP_AUDIENCE_TEXT, type Audience } from '../../domain/audience';
 import { ASK_FOR_A_HAND } from '../../safety/wording';
 import { makeUiStyles, spacing, tabularNums, uiText, useUiTheme } from '../../theme';
 import { Badge, Button, ListRow, ListRowIcon, ListSection } from '../../ui';
+import { CHANGE_MODE } from '../../checkin/modes';
 import type { ClubStand } from '../../checkin/placement';
 import { OPEN_STAND, placeLabel } from '../labels';
 import type { HunterOnMap, HunterPlace } from '../types';
@@ -20,6 +21,8 @@ export const NOT_CHECKED_IN = 'Not checked in';
 export const NOBODY_SEES_YOU = 'Nobody can see you yet';
 export const OUT_NOW = 'Out now';
 export const NEAREST_STAND = 'Nearest stand';
+/** The spoken hint on a row that moves the map to its stand or hunter. */
+export const SHOW_ON_MAP_HINT = 'Shows on the map';
 
 /** The nearest open stand, and how far, for the half sheet. */
 export type NearestStand = { stand: ClubStand; distance: string | null };
@@ -42,8 +45,9 @@ type Common = {
   /** Club: the nearest open stand; a tap shows it on the map. Stands are optional. */
   nearestStand: NearestStand | null;
   onShowStand: (stand: ClubStand) => void;
-  /** Everyone out, for the half sheet. */
+  /** Everyone out, for the half sheet; a tap on one shows them on the map. */
   hunters: readonly HunterOnMap[];
+  onShowHunter: (hunter: HunterOnMap) => void;
   now: number;
 };
 
@@ -54,7 +58,7 @@ export type MapBottomSheetProps = Common &
         place: HunterPlace;
         checkedInAt: number;
         onCheckOut: () => void;
-        onChangeSpot: () => void;
+        onChangeMode: () => void;
       }
     | { state: 'notCheckedIn'; onCheckIn: () => void }
   );
@@ -63,8 +67,8 @@ export type MapBottomSheetProps = Common &
  * The map's one bottom sheet (redesign spec 6.8). Peek: one row under the grabber, the status
  * (where you are and since when, or that nobody can see you yet), Ask for a Hand (a 48 outline
  * square, the gold hand) and Check In or Check Out (the one primary). Half: Out now (with its
- * count), the nearest stand and Log a harvest, divided by hairlines; while checked in, Change spot
- * first. Stands are optional: every state works at a spot or on the move. The sunset time is in
+ * count; a tap on a hunter shows them on the map), the nearest stand and Log a harvest, divided by
+ * hairlines; while checked in, Change mode first. Stands are optional: every state works at a spot or on the move. The sunset time is in
  * the top pill, not here.
  */
 export function MapBottomSheet(props: MapBottomSheetProps) {
@@ -115,12 +119,12 @@ export function MapBottomSheet(props: MapBottomSheetProps) {
       {checkedIn ? (
         <ListRow
           leading={<ListRowIcon icon={Repeat2} />}
-          title="Change spot"
+          title={CHANGE_MODE}
           chevron
-          onPress={props.onChangeSpot}
+          onPress={props.onChangeMode}
         />
       ) : null}
-      <OutNow hunters={props.hunters} now={props.now} />
+      <OutNow hunters={props.hunters} now={props.now} onPress={props.onShowHunter} />
       {props.nearestStand ? (
         <>
           <ListSection title={NEAREST_STAND} />
@@ -168,14 +172,22 @@ function NearestStandRow({
       }
       chevron
       accessibilityLabel={`${NEAREST_STAND}: ${stand.name}${distance ? `, ${distance} away` : ''}`}
-      accessibilityHint="Shows it on the map"
+      accessibilityHint={SHOW_ON_MAP_HINT}
       onPress={() => onPress(stand)}
     />
   );
 }
 
 /** Everyone out, with their count: the freshness ring, their name, where, and how long ago heard. */
-function OutNow({ hunters, now }: { hunters: readonly HunterOnMap[]; now: number }) {
+function OutNow({
+  hunters,
+  now,
+  onPress,
+}: {
+  hunters: readonly HunterOnMap[];
+  now: number;
+  onPress: (hunter: HunterOnMap) => void;
+}) {
   const styles = useStyles();
   return (
     <View>
@@ -199,7 +211,10 @@ function OutNow({ hunters, now }: { hunters: readonly HunterOnMap[]; now: number
                   {heard.short}
                 </Text>
               }
+              chevron
               accessibilityLabel={`${hunter.displayName}, ${placeLabel(hunter.place)}, ${heard.spoken}`}
+              accessibilityHint={SHOW_ON_MAP_HINT}
+              onPress={() => onPress(hunter)}
             />
           );
         })

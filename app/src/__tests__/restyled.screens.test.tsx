@@ -50,6 +50,7 @@ import {
   SAVED_ON_THIS_PHONE,
 } from '../map/components/LayersSheet';
 import { ASK_FOR_A_HAND } from '../safety/wording';
+import { CHANGE_MODE } from '../checkin/modes';
 import { MapBottomSheet } from '../map/components/MapBottomSheet';
 import { MapLegend } from '../map/components/MapLegend';
 import { ShapeOverlayBanner } from '../map/components/ShapeOverlayBanner';
@@ -223,14 +224,14 @@ const CASES: Record<string, Case> = {
         checkedInAt={0}
         now={60_000}
         onCheckOut={jest.fn()}
-        onChangeSpot={jest.fn()}
+        onChangeMode={jest.fn()}
       />
     ),
     ready: 'Check Out',
     buttons: [
       ASK_FOR_A_HAND,
       'Check Out',
-      'Change spot',
+      CHANGE_MODE,
       'Log a harvest. Private',
       'Nearest stand: Ridge Ladder',
     ],
@@ -265,6 +266,7 @@ const CASES: Record<string, Case> = {
         open
         onToggle={jest.fn()}
         onParty={jest.fn()}
+        onPairRadio={jest.fn()}
       />
     ),
     ready: 'Pine Ridge Hunt Club',
@@ -284,6 +286,7 @@ const CASES: Record<string, Case> = {
         open
         onToggle={jest.fn()}
         onParty={jest.fn()}
+        onPairRadio={jest.fn()}
       />
     ),
     ready: 'Party',
