@@ -3,6 +3,7 @@ import {
   BASEMAP_IDS,
   BASEMAPS,
   basemapBySource,
+  CLUB_MAP_PACK_ON_PHONES,
   CLUB_PRICING,
   ClubApiRequestError,
   clubPlanState,
@@ -282,7 +283,7 @@ function BuildDialog(props: {
         <DialogHeader>
           <DialogTitle>{BUILD_MAP_PACK}</DialogTitle>
           <DialogDescription>
-            A pack covers the club's property line. Members download it in the app, under Map packs.
+            A pack covers the club's property line. {CLUB_MAP_PACK_ON_PHONES}
           </DialogDescription>
         </DialogHeader>
         <ChoiceGroup<BasemapId>

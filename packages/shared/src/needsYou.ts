@@ -6,6 +6,7 @@
  * is still loading never shows a false to-do.
  */
 import { entitlementFor } from './api';
+import { CLUB_QR_SCAN_PATH } from './appWords';
 import { SUBSCRIPTION_STATUS_LABELS } from './enums';
 import type { Club, Invite, MapPack, Member, Subscription } from './club';
 import { pluralize } from './freshness';
@@ -191,9 +192,40 @@ function guestPassItems(members: readonly Member[] | undefined, now: number): Ne
     }));
 }
 
+/** An invite that still lets someone join: not expired, with uses left. */
+export function isLiveInvite(invite: Invite, now: number): boolean {
+  return (
+    time(invite.expiresAt) > now && (invite.maxUses === undefined || invite.uses < invite.maxUses)
+  );
+}
+
+/**
+ * The club has nobody but its admin (guests aside) and no invite anyone could join with: the
+ * admin's next step is the Club QR code. Needs both lists (invites load for admins only).
+ */
+function firstHuntersItems(
+  members: readonly Member[] | undefined,
+  invites: readonly Invite[] | undefined,
+  now: number,
+): NeedsYouItem[] {
+  if (members === undefined || invites === undefined) return [];
+  const hunters = members.filter((member) => member.role !== 'guest').length;
+  if (hunters > 1 || invites.some((invite) => isLiveInvite(invite, now))) return [];
+  return [
+    {
+      id: 'inviteFirstHunters',
+      // The invites to-do's tile (My club keys tiles by kind): this is the club's first invite.
+      kind: 'invitesNotUsed',
+      title: 'Invite your first hunters',
+      detail: `Make the Club QR code. Members scan it in the app: ${CLUB_QR_SCAN_PATH}.`,
+      action: 'roster',
+    },
+  ];
+}
+
 function inviteItems(invites: readonly Invite[] | undefined, now: number): NeedsYouItem[] {
   const waiting = (invites ?? []).filter(
-    (invite) => invite.uses === 0 && time(invite.expiresAt) > now,
+    (invite) => invite.uses === 0 && isLiveInvite(invite, now),
   );
   if (waiting.length === 0) return [];
   return [
@@ -225,6 +257,7 @@ export function needsYou(input: NeedsYouInput): NeedsYouItem[] {
         ]),
     ...mapPackItems(club, input.mapPacks),
     ...guestPassItems(input.members, now),
+    ...firstHuntersItems(input.members, input.invites, now),
     ...inviteItems(input.invites, now),
   ];
 }

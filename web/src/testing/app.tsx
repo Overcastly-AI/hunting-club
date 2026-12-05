@@ -20,12 +20,18 @@ export function openAt(hash: string) {
   history.replaceState(null, '', `${location.pathname}${location.search}${hash}`);
 }
 
-/** The admin over `data`, already signed in, opened at `hash`; resolves once the page shows. */
-export async function renderSignedIn(data = sampleData(), hash = '') {
+/**
+ * The admin over `data`, already signed in, opened at `hash`; resolves once the page shows.
+ * Pass `client` to watch its calls from the first one.
+ */
+export async function renderSignedIn(
+  data = sampleData(),
+  hash = '',
+  client = fakeClubClient(data),
+) {
   openAt(hash);
   const auth = fakeCognitoAuth();
   const session = new ClubSession(auth, memoryTokenStore(fakeTokens()));
-  const client = fakeClubClient(data);
   const view = render(<App session={session} api={adminApi(client, session)} />);
   await screen.findByRole('navigation', { name: ADMIN_NAV_LABEL });
   // The page's heading takes focus when it mounts: wait for it, so a menu opened next stays open.

@@ -1,6 +1,13 @@
 import { ENTITLEMENT_GRACE_DAYS } from '../api';
 import type { Invite, MapPack, Member, Subscription } from '../club';
-import { NEEDS_YOU_WINDOW_DAYS, inDays, needsYou, type NeedsYouInput } from '../needsYou';
+import { CLUB_QR_SCAN_PATH } from '../appWords';
+import {
+  NEEDS_YOU_WINDOW_DAYS,
+  inDays,
+  isLiveInvite,
+  needsYou,
+  type NeedsYouInput,
+} from '../needsYou';
 import { DAY_MS, HOUR_MS } from '../time';
 
 const NOW = Date.parse('2026-11-27T15:00:00Z');
@@ -78,11 +85,11 @@ const readyPack = (id: string, over: Partial<MapPack> = {}) =>
 const failedPack = (id: string, over: Partial<MapPack> = {}) =>
   ({ ...packBase, id, status: 'failed', reason: 'Tiles timed out', ...over }) as MapPack;
 
-/** A club with nothing to do: paid, a property line, a pack, nobody leaving. */
+/** A club with nothing to do: paid, a property line, a pack, members, nobody leaving. */
 const settled = (over: Partial<NeedsYouInput> = {}): NeedsYouInput => ({
   club: { boundary: BOUNDARY },
   subscription: subscription(),
-  members: [member(1)],
+  members: [member(1, { role: 'admin' }), member(2)],
   invites: [],
   mapPacks: [readyPack('p1')],
   now: NOW,
@@ -90,6 +97,7 @@ const settled = (over: Partial<NeedsYouInput> = {}): NeedsYouInput => ({
 });
 
 const kinds = (input: NeedsYouInput) => needsYou(input).map((item) => item.kind);
+const ids = (input: NeedsYouInput) => needsYou(input).map((item) => item.id);
 
 describe('needsYou', () => {
   it('is empty when nothing needs the admin', () => {
@@ -223,6 +231,7 @@ describe('needsYou', () => {
     it('lists guest passes ending within the window, soonest first', () => {
       const members = [
         member(1),
+        member(6),
         member(2, { role: 'guest', expiresAt: iso(NOW + 5 * DAY_MS), displayName: 'Cal R.' }),
         member(3, { role: 'guest', expiresAt: iso(NOW + 3 * HOUR_MS), displayName: 'Ann P.' }),
         member(4, { role: 'guest', expiresAt: iso(NOW + 30 * DAY_MS) }),
@@ -263,6 +272,45 @@ describe('needsYou', () => {
         },
       ]);
       expect(needsYou(settled({ invites: [invite(1)] }))[0]?.title).toBe('1 invite not used yet');
+    });
+
+    it('asks a club with only its admin to invite its first hunters, linking to the roster', () => {
+      const alone = [member(1, { role: 'admin' })];
+      expect(needsYou(settled({ members: alone }))).toEqual([
+        {
+          id: 'inviteFirstHunters',
+          kind: 'invitesNotUsed',
+          title: 'Invite your first hunters',
+          detail: `Make the Club QR code. Members scan it in the app: ${CLUB_QR_SCAN_PATH}.`,
+          action: 'roster',
+        },
+      ]);
+      // Guests are not hunters of the club; an invite that has run out is no invite.
+      const withGuest = [...alone, member(2, { role: 'guest', expiresAt: iso(NOW + 30 * DAY_MS) })];
+      const usedUp = invite(1, { uses: 2, maxUses: 2 });
+      expect(ids(settled({ members: withGuest, invites: [usedUp] }))).toEqual([
+        'inviteFirstHunters',
+      ]);
+    });
+
+    it('drops the first-hunters to-do once someone joined, an invite is live, or a list is not loaded', () => {
+      const alone = [member(1, { role: 'admin' })];
+      expect(kinds(settled())).toEqual([]);
+      // A live invite already waiting is the invites-not-used to-do instead.
+      expect(ids(settled({ members: alone, invites: [invite(1)] }))).toEqual(['invitesNotUsed']);
+      // A member cannot list invites: no to-do from a list that did not load.
+      expect(kinds(settled({ members: alone, invites: undefined }))).toEqual([]);
+      expect(kinds(settled({ members: undefined, invites: [] }))).toEqual([]);
+    });
+  });
+
+  describe('isLiveInvite', () => {
+    it('is true until the invite expires or its uses run out', () => {
+      expect(isLiveInvite(invite(1), NOW)).toBe(true);
+      expect(isLiveInvite(invite(1, { uses: 5 }), NOW)).toBe(true);
+      expect(isLiveInvite(invite(1, { uses: 1, maxUses: 2 }), NOW)).toBe(true);
+      expect(isLiveInvite(invite(1, { uses: 2, maxUses: 2 }), NOW)).toBe(false);
+      expect(isLiveInvite(invite(1, { expiresAt: iso(NOW) }), NOW)).toBe(false);
     });
   });
 
