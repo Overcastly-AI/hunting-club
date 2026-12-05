@@ -1,4 +1,4 @@
-import { WEB_DOMAINS } from '@huntclub/shared/app';
+import { APPLE_TEAM_ID, WEB_DOMAINS } from '@huntclub/shared/app';
 import { CLOUD_ENVIRONMENTS } from '@huntclub/shared/cloud';
 import { CLUB_STANDARD_PLAN_ID } from '@huntclub/club-data';
 import type { EnvConfig } from './types';
@@ -17,8 +17,8 @@ export const dev: EnvConfig = {
   certificateArn:
     'arn:aws:acm:us-east-1:054825383623:certificate/ece3d63e-c299-4106-b448-88b7bb3dcb48',
   appLinks: {
-    // Owner to supply: Apple Team ID and the EAS / Play signing SHA-256 fingerprints.
-    appleTeamId: undefined,
+    // Owner to supply: the EAS / Play signing SHA-256 fingerprints (Android app links).
+    appleTeamId: APPLE_TEAM_ID,
     androidSha256CertFingerprints: [],
   },
   // Built by the owner's operator as CloudFormation stack HuntClubMeshDataDev (Retain).

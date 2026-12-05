@@ -9,7 +9,9 @@ import { resolve } from 'node:path';
 import { CLUB_QR_SHEET, CLUB_QR_SIZE } from '../components/ClubQrSheet';
 import {
   ACTIVE_INVITES,
+  INVITE_PLAN_NEEDED,
   INVITE_TITLE,
+  MEMBER_SIGNS_IN,
   NO_OTHER_MEMBERS,
   ONLY_ADMINS_INVITE,
   SHOW_FULL_SCREEN,
@@ -205,6 +207,36 @@ describe('Invites on the web admin', () => {
       await screen.findByTestId('invite-link');
       expect(await activeRows()).toEqual([expect.stringMatching(/^Member invite.*Not used yet\./)]);
     });
+  });
+
+  describe('a club with no open plan (owner bug 2026-12-05: a second phone could not join)', () => {
+    it.each([
+      ['never had one', null],
+      ['lapsed', 'canceled'],
+    ] as const)(
+      'says members join with a club plan and links to Billing, making no invite (%s)',
+      async (_case, status) => {
+        const data = sampleData();
+        data.subscription = status
+          ? { ...data.subscription!, status, paidThrough: iso(Date.now() - 60 * DAY_MS) }
+          : null;
+        await renderSignedIn(data, '#/roster');
+        const dialog = await createInviteLink();
+        expect(await within(dialog).findByText(INVITE_PLAN_NEEDED)).toBeTruthy();
+        expect(
+          within(dialog).getByRole('link', { name: 'Go to Billing' }).getAttribute('href'),
+        ).toBe('#/billing');
+        expect(within(dialog).queryByTestId('invite-link')).toBeNull();
+        expect(data.invites).toHaveLength(0);
+      },
+    );
+  });
+
+  it('tells the admin that new members sign in once to finish joining', async () => {
+    await renderSignedIn(sampleData(), '#/roster');
+    const dialog = await createInviteLink();
+    expect(dialog.textContent).toContain(MEMBER_SIGNS_IN);
+    expect(NO_OTHER_MEMBERS.steps).toContain(MEMBER_SIGNS_IN);
   });
 
   it("tells the admin building a map pack how members' phones get it, in the app's words", async () => {

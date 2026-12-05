@@ -1,5 +1,7 @@
 /** Expo Router paths of the club screens (src/app/sign-in.tsx, src/app/join.tsx, src/app/club-map.tsx, src/app/members.tsx). */
 export const SIGN_IN_ROUTE = '/sign-in';
+/** The Club tab (src/app/(tabs)/party.tsx): where club screens return when there is no back. */
+export const CLUB_TAB_ROUTE = '/party';
 export const JOIN_ROUTE = '/join';
 /** The club map editor (src/app/club-map.tsx), club admins only; `clubId` names the club. */
 export const CLUB_MAP_ROUTE = '/club-map';

@@ -3,6 +3,7 @@ import type { MemberJoin } from '@huntclub/shared';
 import { router } from 'expo-router';
 import { LogIn, UserPlus } from 'lucide-react-native';
 import { useState } from 'react';
+import { Text } from 'react-native';
 
 import { Screen } from '../components/Screen';
 import { joinCodeKind } from '../party/codeKind';
@@ -10,6 +11,7 @@ import { ProfileFields, useProfileDraft } from '../profile/ProfileFields';
 import { useClub } from './ClubProvider';
 import { clubCopy } from './copy';
 import { SIGN_IN_ROUTE } from './routes';
+import { makeUiStyles, uiText } from '../theme';
 import { Alert, Button } from '../ui';
 
 const copy = clubCopy.join;
@@ -25,8 +27,12 @@ export function joinTitle(url: string | null): string {
 
 /** Opened by a Club QR code (huntclub://join?…&club=…&invite=…). Works offline. */
 export function JoinClubScreen({ url, onDone }: { url: string | null; onDone: () => void }) {
-  const { join, signedIn, cloudAvailable, myProfile } = useClub();
-  const [joined, setJoined] = useState(false);
+  const { join, signedIn, cloudAvailable, myProfile, inviteRefusals } = useClub();
+  /** The club joined from this code, once saved on the phone. */
+  const [joined, setJoined] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [failed, setFailed] = useState(false);
+  const styles = useStyles();
   const kind = joinCodeKind(url);
   const title = joinTitle(url);
 
@@ -46,9 +52,16 @@ export function JoinClubScreen({ url, onDone }: { url: string | null; onDone: ()
   if (joined) {
     // One main action: finish joining when sign-in is possible, otherwise Done.
     const canSignIn = !signedIn && cloudAvailable;
+    const refusal = signedIn ? inviteRefusals[joined] : undefined;
     return (
       <Screen title={title}>
         <Alert variant="success">{copy.joined}</Alert>
+        {refusal ? (
+          <Alert variant="warning" title={clubCopy.section.notAdded} live>
+            {clubCopy.section.inviteRefused(refusal)}
+          </Alert>
+        ) : null}
+        {canSignIn ? <Text style={styles.body}>{copy.signInNext}</Text> : null}
         {canSignIn ? (
           <Button
             variant="default"
@@ -69,7 +82,16 @@ export function JoinClubScreen({ url, onDone }: { url: string | null; onDone: ()
       key={myProfile ? 'profile' : 'empty'}
       title={title}
       initial={myProfile}
-      onJoin={(profile) => void join(url, profile).then(() => setJoined(true))}
+      busy={busy}
+      failed={failed}
+      onJoin={(profile) => {
+        setBusy(true);
+        setFailed(false);
+        join(url, profile)
+          .then(setJoined)
+          .catch(() => setFailed(true))
+          .finally(() => setBusy(false));
+      }}
     />
   );
 }
@@ -78,10 +100,15 @@ export function JoinClubScreen({ url, onDone }: { url: string | null; onDone: ()
 function JoinForm({
   title,
   initial,
+  busy,
+  failed,
   onJoin,
 }: {
   title: string;
   initial: MemberJoin | null;
+  busy: boolean;
+  /** Saving the club on this phone failed (said, so a tap never seems to do nothing). */
+  failed: boolean;
   onJoin: (profile: MemberJoin) => void;
 }) {
   const draft = useProfileDraft({ initial });
@@ -93,10 +120,20 @@ function JoinForm({
         variant="default"
         size="lg"
         icon={UserPlus}
-        label={copy.join}
-        disabled={!profile}
+        label={busy ? copy.joining : copy.join}
+        loading={busy}
+        disabled={!profile || busy}
         onPress={() => profile && onJoin(profile)}
       />
+      {failed ? (
+        <Alert variant="destructive" live>
+          {copy.saveFailed}
+        </Alert>
+      ) : null}
     </Screen>
   );
 }
+
+const useStyles = makeUiStyles((ui) => ({
+  body: { ...uiText('body'), color: ui.colors.foreground },
+}));

@@ -23,6 +23,7 @@ import {
   REFERRER_POLICY,
 } from '../src/security-headers';
 import { NOINDEX_HEADER, robotsTxt } from '../src/web-pages';
+import { wellKnownFiles } from '../src/well-known';
 
 const SITE = `https://${dev.domainName}`;
 /** The head the site's Shell writes, then one H1. */
@@ -99,6 +100,10 @@ function fakeDev(override: Record<string, number> = {}): {
     if (url === `${SITE}/favicon.ico`) return reply(200, 'ico', { 'content-type': 'image/x-icon' });
     if (url === `${SITE}/robots.txt`) {
       return reply(200, robotsTxt(dev), { 'content-type': 'text/plain; charset=utf-8' });
+    }
+    const wellKnown = wellKnownFiles(dev.appLinks).find((f) => url === `${SITE}/${f.key}`);
+    if (wellKnown) {
+      return reply(200, JSON.stringify(wellKnown.body), { 'content-type': 'application/json' });
     }
     if (url.startsWith(SITE)) return reply(404, NOT_FOUND, HTML);
     if (url === `${cloud.clubApiUrl}${API_PATHS.myClubs}`) {

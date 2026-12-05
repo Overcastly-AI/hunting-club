@@ -1,9 +1,6 @@
-import { router } from 'expo-router';
-
+import { goBackOr } from '../navigation/goBack';
 import { PairRadioScreen } from '../radio/ui/PairRadioScreen';
 
 export default function PairRadioRoute() {
-  return (
-    <PairRadioScreen onDone={() => (router.canGoBack() ? router.back() : router.replace('/'))} />
-  );
+  return <PairRadioScreen onDone={() => goBackOr('/')} />;
 }
