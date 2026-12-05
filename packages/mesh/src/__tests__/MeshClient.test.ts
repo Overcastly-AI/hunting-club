@@ -779,3 +779,75 @@ describe('who is on the channel', () => {
     expect(() => client.sendNodeInfo()).toThrow('handshake');
   });
 });
+
+describe('radio battery (device metrics)', () => {
+  it("reads our radio's battery from its NodeInfo in the config dump", async () => {
+    const { client } = await connected({ nodeNum: ALICE, deviceMetrics: { batteryLevel: 64 } });
+    expect(client.nodes.get(ALICE)?.deviceMetrics?.batteryLevel).toBe(64);
+    expect(client.nodes.get(ALICE)?.deviceMetricsAt).toBe(Date.now());
+  });
+
+  it('replaces the battery with each later TELEMETRY_APP packet from our radio', async () => {
+    const { radio, client } = await connected({
+      nodeNum: ALICE,
+      deviceMetrics: { batteryLevel: 0 },
+    });
+    const updates = collect(client, 'nodeinfo');
+    expect(client.nodes.get(ALICE)?.deviceMetrics?.batteryLevel).toBe(0);
+
+    await tick(60_000);
+    radio.injectOwnTelemetry({ batteryLevel: 101, voltage: 4.9 });
+    await tick();
+    expect(client.nodes.get(ALICE)?.deviceMetrics?.batteryLevel).toBe(101);
+    expect(client.nodes.get(ALICE)?.deviceMetricsAt).toBe(Date.now());
+
+    await tick(60_000);
+    radio.injectOwnTelemetry({ batteryLevel: 93 });
+    await tick();
+    expect(client.nodes.get(ALICE)?.deviceMetrics?.batteryLevel).toBe(93);
+    expect(updates.map((u) => u.node.num)).toEqual([ALICE, ALICE]);
+  });
+
+  it('treats telemetry with from = 0 as our own radio', async () => {
+    const { radio, client } = await connected({ nodeNum: ALICE });
+    radio.injectTelemetry(0, { batteryLevel: 55 });
+    await tick();
+    expect(client.nodes.get(ALICE)?.deviceMetrics?.batteryLevel).toBe(55);
+    expect(client.nodes.has(0)).toBe(false);
+  });
+
+  it("keeps other radios' batteries from their mesh telemetry", async () => {
+    const { radio, client } = await connected({ nodeNum: ALICE });
+    radio.injectTelemetry(BOB, { batteryLevel: 40 });
+    await tick();
+    expect(client.nodes.get(BOB)?.deviceMetrics?.batteryLevel).toBe(40);
+    expect(client.nodes.get(ALICE)?.deviceMetrics).toBeUndefined();
+  });
+
+  it("dates another radio's config-dump metrics by its last-heard time", async () => {
+    const { radio, client } = await connected({ nodeNum: ALICE });
+    radio.injectFromRadio({
+      payloadVariant: {
+        case: 'nodeInfo',
+        value: { num: CAROL, lastHeard: 1_764_000_000, deviceMetrics: { batteryLevel: 77 } },
+      },
+    });
+    await tick();
+    expect(client.nodes.get(CAROL)?.deviceMetricsAt).toBe(1_764_000_000_000);
+  });
+
+  it('ignores telemetry that is not device metrics', async () => {
+    const { radio, client } = await connected({
+      nodeNum: ALICE,
+      deviceMetrics: { batteryLevel: 80 },
+    });
+    // Telemetry.environment_metrics = 3, temperature = 1 (float 20.0)
+    radio.injectData(
+      ALICE,
+      Portnums.PortNum.TELEMETRY_APP,
+      Uint8Array.of(0x1a, 0x05, 0x0d, 0, 0, 0xa0, 0x41),
+    );
+    await tick();
+    expect(client.nodes.get(ALICE)?.deviceMetrics?.batteryLevel).toBe(80);
+  });
+});
