@@ -35,6 +35,7 @@ import {
   queueAreaDelete,
   queuePropertyLine,
   queueStand,
+  queueStandDelete,
   reapplyQueuedEdits,
   sendQueuedEdits,
   type AreaFields,
@@ -105,6 +106,8 @@ export type ClubState = {
     clubId: string,
     area: { areaId?: string | undefined; fields: AreaFields },
   ): Promise<EditOutcome>;
+  /** Deletes a stand or an area: gone from the phone at once (its map, check-in), then sent. */
+  deleteStand(clubId: string, standId: string): Promise<EditOutcome>;
   deleteArea(clubId: string, areaId: string): Promise<EditOutcome>;
   /**
    * Queued map edits the club API refused (refusals.ts): discarded, each shown until dismissed.
@@ -270,6 +273,11 @@ export function ClubStateProvider({
       afterEdit((await queueArea(db, clubId, area, now())).key),
     [afterEdit, db, now],
   );
+  const deleteStand = useCallback(
+    async (clubId: string, standId: string) =>
+      afterEdit(await queueStandDelete(db, clubId, standId, now())),
+    [afterEdit, db, now],
+  );
   const deleteArea = useCallback(
     async (clubId: string, areaId: string) =>
       afterEdit(await queueAreaDelete(db, clubId, areaId, now())),
@@ -316,6 +324,7 @@ export function ClubStateProvider({
       saveLine,
       saveStand,
       saveArea,
+      deleteStand,
       deleteArea,
       refusedEdits,
       dismissRefusedEdit: dismissRefused,
@@ -324,6 +333,7 @@ export function ClubStateProvider({
       api,
       clubs,
       deleteArea,
+      deleteStand,
       dismissRefused,
       join,
       loadPlan,

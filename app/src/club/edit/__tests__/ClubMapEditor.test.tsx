@@ -28,7 +28,7 @@ import { TEST_SQUARE } from '@huntclub/shared/testing';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react-native';
 
 import { ChevronRight } from 'lucide-react-native';
-import { StyleSheet } from 'react-native';
+import { StyleSheet, Text } from 'react-native';
 
 import { groundPoint } from '../../../map/geo';
 import { iconsOf } from '../../../test-utils/icons';
@@ -45,6 +45,8 @@ import {
   stand,
 } from '../../../test-utils/fakeClubApi';
 import { ClubSection } from '../../ClubSection';
+import { useClub } from '../../ClubProvider';
+import { sendQueuedEdits } from '../../edits';
 import { NOT_KEPT, REFUSAL_DISMISS } from '../../refusals';
 import { TONES } from '../../../ui/tones';
 import { loadOutbox } from '../../outbox';
@@ -97,10 +99,25 @@ async function openEditor(
   await syncClub(db, synced, CLUB_ID, NOW);
   const onClose = jest.fn();
   const view = await render(
-    wrap(<ClubMapEditor clubId={CLUB_ID} onClose={onClose} now={() => NOW} opening={opening} />),
+    wrap(
+      <>
+        <ClubMapEditor clubId={CLUB_ID} onClose={onClose} now={() => NOW} opening={opening} />
+        <RadioStands />
+      </>,
+    ),
   );
   return { db, cloud, onClose, view };
 }
+
+/**
+ * The club's stands as the radio has them: the one list the Map tab's open stands and check-in's
+ * stand list are drawn from (RadioServices, from ClubProvider's radioClub).
+ */
+function RadioStands() {
+  const stands = useClub().radioClub?.stands ?? [];
+  return <Text testID="radio-stands">{stands.map((s) => s.name).join(', ')}</Text>;
+}
+const radioStands = () => screen.getByTestId('radio-stands').props.children as string;
 
 /** The map has laid out and reported where it looks (the cross and drags need both). */
 async function mapReady() {
@@ -341,6 +358,108 @@ describe('stands', () => {
       }),
     );
     expect(await screen.findByLabelText(editCopy.standMarker('Creek Ladder'))).toBeTruthy();
+  });
+
+  describe('deleting a saved stand', () => {
+    const CREEK = stand(1, 'Creek Stand');
+    const DELETE = DELETE_CONFIRM.action('stand');
+    const QUESTION = DELETE_CONFIRM.question('stand', CREEK.name);
+    /** Opens Creek Stand from its marker and raises the sheet to half, where Delete is. */
+    const openCreek = async () => {
+      await fireEvent.press(await screen.findByLabelText(editCopy.standMarker(CREEK.name)));
+      await raiseSheet();
+    };
+    const confirmDelete = async () => {
+      await fireEvent.press(screen.getByLabelText(DELETE));
+      expect(screen.getByText(QUESTION)).toBeTruthy();
+      // The confirm step's own Delete stand (filled), first; Keep it after.
+      await fireEvent.press(screen.getAllByLabelText(DELETE)[0]!);
+    };
+
+    it('offers no delete for a new stand', async () => {
+      await openEditor('admin');
+      await fromMenu(editCopy.addStand);
+      await raiseSheet();
+      expect(screen.queryByLabelText(DELETE)).toBeNull();
+    });
+
+    it('deletes after a confirm step, and Keep it keeps it', async () => {
+      const { cloud } = await openEditor('admin');
+      await openCreek();
+      await fireEvent.press(screen.getByLabelText(DELETE));
+      expect(screen.getByText(QUESTION)).toBeTruthy();
+      await fireEvent.press(screen.getByText(DELETE_CONFIRM.keep));
+      expect(screen.queryByText(QUESTION)).toBeNull();
+      expect(cloud.deleteStand).not.toHaveBeenCalled();
+
+      await confirmDelete();
+      await waitFor(() => expect(cloud.deleteStand).toHaveBeenCalledWith(CLUB_ID, CREEK.id));
+      expect(await screen.findByText(editCopy.deleted('stand', 'sent'))).toBeTruthy();
+    });
+
+    it('is gone from the map and from check-in at once', async () => {
+      await openEditor('admin', { offline: true });
+      await waitFor(() => expect(radioStands()).toBe('Creek Stand, Ridge Ladder'));
+      await openCreek();
+      await confirmDelete();
+      expect(await screen.findByText(editCopy.deleted('stand', 'queued'))).toBeTruthy();
+      expect(screen.queryByLabelText(editCopy.standMarker(CREEK.name))).toBeNull();
+      expect(screen.getByLabelText(editCopy.standMarker('Ridge Ladder'))).toBeTruthy();
+      // The Map tab's open stands and check-in's stand list are drawn from this one list.
+      expect(radioStands()).toBe('Ridge Ladder');
+    });
+
+    it('deletes offline on the phone, queued, then sends it when there is signal', async () => {
+      const { db, cloud } = await openEditor('admin', { offline: true });
+      await openCreek();
+      await confirmDelete();
+      expect(await screen.findByText(editCopy.deleted('stand', 'queued'))).toBeTruthy();
+      expect(cloud.deleteStand).toHaveBeenCalledTimes(1); // tried, no signal
+      expect(await loadOutbox(db, ['stand'])).toHaveLength(1);
+
+      const online = fakeClubApi({ ...PAID, admin: true, onRoster: true });
+      await sendQueuedEdits(db, online, NOW + 1);
+      expect(online.deleteStand).toHaveBeenCalledWith(CLUB_ID, CREEK.id);
+      expect(await loadOutbox(db, ['stand'])).toEqual([]);
+    });
+
+    it('says a delete the club refuses did not happen, in the warning note', async () => {
+      const { db, cloud } = await openEditor('admin', { demoted: true });
+      await openCreek();
+      await confirmDelete();
+      expect(await screen.findByText('Stand “Creek Stand” not deleted')).toBeTruthy();
+      expect(cloud.deleteStand).toHaveBeenCalledTimes(1);
+      expect(screen.getByText(`Only club admins can change the stand. ${NOT_KEPT}`)).toBeTruthy();
+      expect(screen.queryByText(editCopy.deleted('stand', 'sent'))).toBeNull();
+      expect(await loadOutbox(db, ['stand'])).toEqual([]);
+    });
+  });
+});
+
+describe('Delete in the raised sheet (WP report)', () => {
+  /** The sheet's words in the order they are laid out, top first. */
+  const sheetWords = () =>
+    screen.getAllByText(/./).map((node) => [node.props.children].flat().join(''));
+
+  it.each([
+    ['stand', editCopy.standHow.placed],
+    ['area', editCopy.lineHow.closed],
+  ] as const)('puts Delete %s above the how-to, in view at half', async (noun, how) => {
+    const PLOT = area(101, { name: 'Food Plot', boundary: propertyLinePolygon(SQUARE) });
+    await openEditor('admin', { areas: [PLOT] });
+    if (noun === 'stand')
+      await fireEvent.press(
+        await screen.findByLabelText(editCopy.standMarker(stand(1, 'Creek Stand').name)),
+      );
+    else {
+      await fireEvent.press(await screen.findByLabelText(EDIT_MENU.open.name));
+      await fireEvent.press(screen.getByLabelText(EDIT_MENU.edit(PLOT.name)));
+    }
+    await raiseSheet();
+    const words = sheetWords();
+    const at = words.indexOf(DELETE_CONFIRM.action(noun));
+    expect(at).toBeGreaterThanOrEqual(0);
+    expect(at).toBeLessThan(words.indexOf(how));
   });
 });
 

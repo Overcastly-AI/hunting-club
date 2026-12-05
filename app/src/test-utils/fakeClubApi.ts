@@ -184,8 +184,11 @@ export function fakeClubApi(
       if (!found) throw new ClubApiRequestError('not_found', 404);
       return Object.assign(found, StandUpdateSchema.parse(patch));
     }),
-    deleteStand: offline(() => {
-      throw new ClubApiRequestError('forbidden', 403);
+    deleteStand: asAdmin((_clubId: string, id: string) => {
+      const found = stands.findIndex((s) => s.id === id);
+      if (found < 0) throw new ClubApiRequestError('not_found', 404);
+      stands.splice(found, 1);
+      return undefined;
     }),
     createArea: asAdmin((_clubId: string, create: AreaCreate) => {
       const { meshId: proposed, ...fields } = AreaCreateSchema.parse(create);

@@ -113,12 +113,12 @@ import { Alert, Button, TextField } from '../../ui';
 
 /**
  * What the admin is changing: the property line, one stand or one area (new or saved). An area
- * has its name, and a saved one its Delete step (`confirming` once Delete area is tapped).
+ * has its name; a saved stand or area has its Delete step (DeleteStep).
  */
 type Edit =
   | { kind: 'line'; draw: DrawState }
   | { kind: 'stand'; draft: StandDraft }
-  | { kind: 'area'; areaId?: string; name: string; draw: DrawState; confirming: boolean };
+  | { kind: 'area'; areaId?: string; name: string; draw: DrawState };
 
 /**
  * What the editor can open on, as an admin would reach it from the editor at rest: the property
@@ -133,7 +133,6 @@ const areaEdit = (area?: PlanArea): Edit => ({
   ...(area ? { areaId: area.id } : {}),
   name: area?.name ?? '',
   draw: startDrawing(area?.boundary),
-  confirming: false,
 });
 
 const TYPE_OPTIONS = STAND_TYPES.map((type) => STAND_TYPE_LABELS[type]);
@@ -163,8 +162,8 @@ function openingView(
  * corner closes the shape. A stand: Add stand, then tap the map or Put at the cross; drag it to
  * move it; its name and type are a Show more away, and Done raises them if one is missing. An
  * area: Add area (or tap an area's name, or its row in the sheet) draws it with the property
- * line's tools; its name is a Show more away, and a saved area can be deleted after a confirm
- * step. The rules, words and tools are the web admin's (@huntclub/shared). Done saves on the phone at once
+ * line's tools; its name is a Show more away. A saved stand or area can be deleted after a
+ * confirm step, which leads the raised sheet. The rules, words and tools are the web admin's (@huntclub/shared). Done saves on the phone at once
  * and sends when there is signal (edits.ts), so it all works offline, the same on iOS and Android.
  */
 export function ClubMapEditor({
@@ -183,7 +182,7 @@ export function ClubMapEditor({
   const insets = useSafeAreaInsets();
   const window = useWindowDimensions();
   const reduceMotion = useReduceMotion();
-  const { clubs, loadPlan, saveLine, saveStand, saveArea, deleteArea } = useClub();
+  const { clubs, loadPlan, saveLine, saveStand, saveArea, deleteStand, deleteArea } = useClub();
   const club = clubs.find((c) => c.id === clubId);
   const canEdit = club?.role === 'admin' && hasClubFeatures(entitlementOf(club), now());
   const clubPacks = useClubMapPacks();
@@ -402,26 +401,12 @@ export function ClubMapEditor({
           error,
           fields:
             edit.kind === 'area' ? (
-              <AreaFields
-                name={edit.name}
-                onName={(name) => setEdit({ ...edit, name })}
-                onNameFocus={() => setDetent('full')}
-                {...(edit.areaId
-                  ? {
-                      confirming: edit.confirming,
-                      onConfirming: (confirming: boolean) => setEdit({ ...edit, confirming }),
-                      onDelete: () => {
-                        const { areaId } = edit;
-                        if (!areaId) return;
-                        void finish(
-                          DRAW_SUBJECTS.area.noun,
-                          () => deleteArea(clubId, areaId),
-                          editCopy.deleted,
-                        );
-                      },
-                    }
-                  : {})}
-                busy={busy}
+              <TextField
+                label={AREA_NAME_LABEL}
+                value={edit.name}
+                maxLength={PLACE_NAME_MAX}
+                onFocus={() => setDetent('full')}
+                onChangeText={(name) => setEdit({ ...edit, name })}
               />
             ) : null,
         })
@@ -434,6 +419,31 @@ export function ClubMapEditor({
           nameError,
           error,
         });
+  // A saved stand or area: its Delete step leads the sheet, so at half it is in view above the
+  // how-to and the fields, never under them (the peek, and so the map's budget, is unchanged).
+  const deleting = !edit
+    ? null
+    : edit.kind === 'stand' && edit.draft.id
+      ? { id: edit.draft.id, noun: STAND_NOUN, name: edit.draft.name, remove: deleteStand }
+      : edit.kind === 'area' && edit.areaId
+        ? { id: edit.areaId, noun: DRAW_SUBJECTS.area.noun, name: edit.name, remove: deleteArea }
+        : null;
+  const body = deleting ? (
+    <>
+      <DeleteStep
+        key={deleting.id}
+        noun={deleting.noun}
+        name={deleting.name}
+        busy={busy}
+        onDelete={() =>
+          void finish(deleting.noun, () => deleting.remove(clubId, deleting.id), editCopy.deleted)
+        }
+      />
+      {panel.body}
+    </>
+  ) : (
+    panel.body
+  );
 
   return (
     <View
@@ -542,7 +552,7 @@ export function ClubMapEditor({
         statusSpoken={panel.status}
         actions={<PanelTools>{panel.actions}</PanelTools>}
       >
-        {panel.body}
+        {body}
       </DetentSheet>
     </View>
   );
@@ -654,63 +664,46 @@ function standPanel(props: {
 }
 
 /**
- * An area's own fields while its shape is drawn: its name, and for a saved area Delete area,
- * then a confirm step that names what goes (DELETE_CONFIRM, the web's words).
+ * A saved stand's or area's Delete: Delete stand (or area), then a confirm step that names what
+ * goes, Delete it or Keep it (DELETE_CONFIRM, the web's DeleteConfirm words).
  */
-function AreaFields(props: {
-  name: string;
-  onName: (name: string) => void;
-  onNameFocus: () => void;
-  confirming?: boolean;
-  onConfirming?: (confirming: boolean) => void;
-  onDelete?: () => void;
-  busy: boolean;
-}) {
+function DeleteStep(props: { noun: string; name: string; busy: boolean; onDelete: () => void }) {
   const styles = useStyles();
-  const noun = DRAW_SUBJECTS.area.noun;
-  const deleteLabel = DELETE_CONFIRM.action(noun);
+  const [confirming, setConfirming] = useState(false);
+  const label = DELETE_CONFIRM.action(props.noun);
+  const disabled = props.busy ? { disabled: true } : {};
+  if (!confirming)
+    return (
+      <View style={styles.confirmActions}>
+        {/* Filled destructive is for the confirm step only (redesign spec 1.2). */}
+        <Button
+          variant="outline"
+          icon={Trash2}
+          label={label}
+          onPress={() => setConfirming(true)}
+          {...disabled}
+        />
+      </View>
+    );
   return (
-    <>
-      <TextField
-        label={AREA_NAME_LABEL}
-        value={props.name}
-        maxLength={PLACE_NAME_MAX}
-        onFocus={props.onNameFocus}
-        onChangeText={props.onName}
-      />
-      {props.onDelete && props.onConfirming ? (
-        props.confirming ? (
-          <View style={styles.confirm} accessibilityRole="alert">
-            <ProblemText text={DELETE_CONFIRM.question(noun, props.name)} />
-            <View style={styles.confirmActions}>
-              <Button
-                variant="destructive"
-                icon={Trash2}
-                label={deleteLabel}
-                onPress={props.onDelete}
-                {...(props.busy ? { disabled: true } : {})}
-              />
-              <Button
-                variant="outline"
-                label={DELETE_CONFIRM.keep}
-                onPress={() => props.onConfirming?.(false)}
-                {...(props.busy ? { disabled: true } : {})}
-              />
-            </View>
-          </View>
-        ) : (
-          <View style={styles.confirmActions}>
-            {/* Filled destructive is for the confirm step only (redesign spec 1.2). */}
-            <Button
-              variant="outline"
-              icon={Trash2}
-              label={deleteLabel}
-              onPress={() => props.onConfirming?.(true)}
-            />
-          </View>
-        )
-      ) : null}
-    </>
+    <View style={styles.confirm} accessibilityRole="alert">
+      <ProblemText text={DELETE_CONFIRM.question(props.noun, props.name)} />
+      <View style={styles.confirmActions}>
+        <Button
+          variant="destructive"
+          icon={Trash2}
+          label={label}
+          onPress={props.onDelete}
+          {...disabled}
+        />
+        <Button
+          variant="outline"
+          label={DELETE_CONFIRM.keep}
+          onPress={() => setConfirming(false)}
+          {...disabled}
+        />
+      </View>
+    </View>
   );
 }
 

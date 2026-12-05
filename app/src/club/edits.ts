@@ -1,6 +1,6 @@
 /**
- * A club admin's map edits in the app: the property line, adding, moving and renaming stands, and
- * adding, redrawing, renaming and deleting areas. Every edit works offline, as a rename does (nameSync.ts): it is saved on the phone at once (so
+ * A club admin's map edits in the app: the property line, adding, moving, renaming and deleting
+ * stands, and adding, redrawing, renaming and deleting areas. Every edit works offline, as a rename does (nameSync.ts): it is saved on the phone at once (so
  * the map shows it) and queued in the club outbox (outbox.ts), each newer edit of the same line
  * stand or area replacing the one waiting. The club sync sends the queue through the shared club API
  * client before it downloads the club, and lays any edit still waiting back over what it
@@ -47,17 +47,20 @@ export type AreaFields = Pick<AreaCreate, 'name' | 'boundary'>;
 type LineEdit = { boundary: Polygon };
 /** Not in the cloud yet: the club API creates it (its id here is the phone's own). */
 type Pending = { create: boolean };
-type StandEdit = Pending & { standId: string; fields: StandFields };
 /**
- * An area's edit: its fields, or a delete (with the area's name, for a refusal's note). A delete
- * of an area the cloud never had (`create`) is never sent; one made while its create was on the
- * way deletes it once created.
+ * A stand's or an area's edit: its fields, or a delete (with its name, for a refusal's note). A
+ * delete of a place the cloud never had (`create`) is never sent; one made while its create was
+ * on the way deletes it once created.
  */
-type AreaEdit = Pending &
-  (
-    | { areaId: string; fields: AreaFields; delete?: never }
-    | { areaId: string; delete: true; name?: string | null }
-  );
+type Deletable<F> = { fields: F; delete?: never } | { delete: true; name?: string | null };
+type StandEdit = Pending & { standId: string } & Deletable<StandFields>;
+type AreaEdit = Pending & { areaId: string } & Deletable<AreaFields>;
+
+/** A place edit's fields: never asked of a delete (sendPlace sends a delete without them). */
+function fieldsOf<F>(edit: Deletable<F>): F {
+  if (edit.delete) throw new Error('a delete has no fields');
+  return edit.fields;
+}
 
 /**
  * A stand or area this phone made offline that the club created under a different mesh id than
@@ -178,36 +181,72 @@ export async function queueArea(
   return { areaId: id, key };
 }
 
-/** Deletes an area from the phone at once and queues the delete for the cloud. */
-export async function queueAreaDelete(
+/**
+ * Deletes a stand or an area from the phone at once and queues the delete (queuePlace), with
+ * its name as it was, for a refusal's note. Returns the outbox key.
+ */
+async function queuePlaceDelete<E extends Pending>(
   db: SqlDatabase,
-  clubId: string,
-  areaId: string,
+  place: {
+    clubId: string;
+    table: 'stands' | 'areas';
+    kind: OutboxKind;
+    key: (id: string) => string;
+    id: string;
+    edit: (create: boolean, name: string | null) => E;
+    apply: (edit: E) => Promise<void>;
+  },
   now: number,
 ): Promise<string> {
+  const { clubId, table, id } = place;
   const name =
     (
       await db.getFirstAsync<{ name: string }>(
-        'SELECT name FROM areas WHERE id = ? AND club_id = ?',
-        areaId,
+        `SELECT name FROM ${table} WHERE id = ? AND club_id = ?`,
+        id,
         clubId,
       )
     )?.name ?? null;
-  const { key } = await queuePlace<AreaEdit>(
+  const { key } = await queuePlace<E>(
     db,
-    {
-      clubId,
-      kind: 'area',
-      key: (id) => areaKey(clubId, id),
-      id: areaId,
-      edit: (id, create) => ({ areaId: id, create, delete: true, name }),
-      apply: (edit) => applyArea(db, clubId, edit, now),
-    },
+    { ...place, edit: (_id, create) => place.edit(create, name) },
     now,
     randomUUID,
   );
   return key;
 }
+
+/** Deletes a stand from the phone at once and queues the delete for the cloud. */
+export const queueStandDelete = (db: SqlDatabase, clubId: string, standId: string, now: number) =>
+  queuePlaceDelete<StandEdit>(
+    db,
+    {
+      clubId,
+      table: 'stands',
+      kind: 'stand',
+      key: (id) => standKey(clubId, id),
+      id: standId,
+      edit: (create, name) => ({ standId, create, delete: true, name }),
+      apply: (edit) => applyStand(db, clubId, edit, now),
+    },
+    now,
+  );
+
+/** Deletes an area from the phone at once and queues the delete for the cloud. */
+export const queueAreaDelete = (db: SqlDatabase, clubId: string, areaId: string, now: number) =>
+  queuePlaceDelete<AreaEdit>(
+    db,
+    {
+      clubId,
+      table: 'areas',
+      kind: 'area',
+      key: (id) => areaKey(clubId, id),
+      id: areaId,
+      edit: (create, name) => ({ areaId, create, delete: true, name }),
+      apply: (edit) => applyArea(db, clubId, edit, now),
+    },
+    now,
+  );
 
 /** The ids of the new stands and areas made on this phone that the cloud does not have yet. */
 export async function unsyncedPlaceIds(db: SqlDatabase, clubId: string): Promise<Set<string>> {
@@ -328,14 +367,15 @@ const sendStand = (
   clubId: string,
   entry: OutboxEntry<StandEdit>,
 ) => {
-  const { standId, fields } = entry.payload;
+  const edit = entry.payload;
+  const { standId } = edit;
   return sendPlace(
     db,
     entry,
     { table: 'stands', id: standId },
     {
-      create: () => api.createStand(clubId, { ...fields, meshId: derivedMeshId(standId) }),
-      update: () => api.updateStand(clubId, standId, fields),
+      create: () => api.createStand(clubId, { ...fieldsOf(edit), meshId: derivedMeshId(standId) }),
+      update: () => api.updateStand(clubId, standId, fieldsOf(edit)),
       remove: () => api.deleteStand(clubId, standId),
       created: (newer, id) => ({
         key: standKey(clubId, id),
@@ -352,17 +392,14 @@ const sendArea = (
   entry: OutboxEntry<AreaEdit>,
 ) => {
   const edit = entry.payload;
-  const fields = () => {
-    if (edit.delete) throw new Error('an area delete has no fields');
-    return edit.fields;
-  };
   return sendPlace(
     db,
     entry,
     { table: 'areas', id: edit.areaId },
     {
-      create: () => api.createArea(clubId, { ...fields(), meshId: derivedMeshId(edit.areaId) }),
-      update: () => api.updateArea(clubId, edit.areaId, fields()),
+      create: () =>
+        api.createArea(clubId, { ...fieldsOf(edit), meshId: derivedMeshId(edit.areaId) }),
+      update: () => api.updateArea(clubId, edit.areaId, fieldsOf(edit)),
       remove: () => api.deleteArea(clubId, edit.areaId),
       created: (newer, id) => ({
         key: areaKey(clubId, id),
@@ -412,12 +449,47 @@ function localMeshId(
   };
 }
 
+/**
+ * What refers to a stand or an area on the phone, cleared when it is deleted, as the club API
+ * clears its references (club-data deletePlace): a deleted area's stands are left in no area,
+ * and check-ins and harvests there keep their record with no place.
+ */
+const PLACE_REFERENCES = {
+  stands: { column: 'stand_id', tables: ['check_ins', 'harvests'] },
+  areas: { column: 'area_id', tables: ['stands', 'check_ins', 'harvests'] },
+} as const;
+
+/** Deletes a stand or an area from the phone, its references cleared first (PLACE_REFERENCES). */
+async function deletePlace(
+  db: SqlDatabase,
+  table: 'stands' | 'areas',
+  clubId: string,
+  id: string,
+): Promise<void> {
+  const { column, tables } = PLACE_REFERENCES[table];
+  for (const referencing of tables) {
+    // Only the club's own stands; check-ins and harvests name a place by its id alone.
+    const inClub = referencing === 'stands' ? ' AND club_id = ?' : '';
+    await db.runAsync(
+      `UPDATE ${referencing} SET ${column} = NULL WHERE ${column} = ?${inClub}`,
+      id,
+      ...(inClub ? [clubId] : []),
+    );
+  }
+  await db.runAsync(`DELETE FROM ${table} WHERE id = ? AND club_id = ?`, id, clubId);
+}
+
+/**
+ * A stand on the phone as edited: saved (a new one with its derived mesh id: localMeshId), or
+ * deleted (deletePlace).
+ */
 async function applyStand(
   db: SqlDatabase,
   clubId: string,
   edit: StandEdit,
   now: number,
 ): Promise<void> {
+  if (edit.delete) return deletePlace(db, 'stands', clubId, edit.standId);
   const { name, type, lat, lon } = edit.fields;
   const meshId = localMeshId('stands', { clubId, id: edit.standId, create: edit.create });
   await db.runAsync(
@@ -439,7 +511,7 @@ async function applyStand(
 
 /**
  * An area on the phone as edited: saved (a new one with its derived mesh id: localMeshId), or
- * deleted, its stands left in no area.
+ * deleted (deletePlace), its stands left in no area.
  */
 async function applyArea(
   db: SqlDatabase,
@@ -447,15 +519,7 @@ async function applyArea(
   edit: AreaEdit,
   now: number,
 ): Promise<void> {
-  if (edit.delete) {
-    await db.runAsync(
-      'UPDATE stands SET area_id = NULL WHERE club_id = ? AND area_id = ?',
-      clubId,
-      edit.areaId,
-    );
-    await db.runAsync('DELETE FROM areas WHERE id = ? AND club_id = ?', edit.areaId, clubId);
-    return;
-  }
+  if (edit.delete) return deletePlace(db, 'areas', clubId, edit.areaId);
   const meshId = localMeshId('areas', { clubId, id: edit.areaId, create: edit.create });
   await db.runAsync(
     `INSERT INTO areas (id, club_id, mesh_id, name, boundary, active, updated_at)
