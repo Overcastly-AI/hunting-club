@@ -3,6 +3,12 @@ import { CheckInMode } from '@huntclub/mesh';
 
 import { ON_THE_MOVE } from '../map/labels';
 
+/**
+ * The one name for moving a check-in to another stand, area, spot or on the move: the map sheet's
+ * row and the Check In screen's heading and slider say it alike.
+ */
+export const CHANGE_MODE = 'Change mode';
+
 export type CheckInChoice = {
   mode: CheckInMode;
   /** Big button label. */

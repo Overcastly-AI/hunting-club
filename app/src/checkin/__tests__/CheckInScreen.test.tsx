@@ -10,6 +10,7 @@ import { CHECK_IN_HERE, checkedInRadio, checkInRadio } from '../../test-utils/ch
 import { placePhone } from '../../test-utils/fakeMapLibre';
 import { sizes } from '../../theme';
 import { CheckInRadioContext, type CheckInRadio } from '../CheckInRadio';
+import { CHANGE_MODE } from '../modes';
 import {
   CHECKED_IN,
   CheckInScreen,
@@ -214,6 +215,8 @@ describe('Check In while checked in (UI review 2026-12-04): one slide at a time'
   it('offers only Change mode once another stand is picked, and sends that check-in', async () => {
     const radio = checkedInRadio('club', { mode: CheckInMode.Stand, standId: 1 });
     await showCheckedIn(radio);
+    // The map sheet's row opens this under the same words (one shared CHANGE_MODE).
+    expect(screen.getByText(CHANGE_MODE)).toBeTruthy();
     await fireEvent.press(await screen.findByRole('radio', { name: /^Pond Box/ }));
     expect(slides()).toEqual([slideLabel(true, 'Pond Box')]);
     await activate(slideLabel(true, 'Pond Box'));
@@ -263,6 +266,6 @@ describe('slideLabel', () => {
   it('names the place, or says plainly what the slide does', () => {
     expect(slideLabel(false, 'Oak Ridge')).toBe('Slide to check in at Oak Ridge');
     expect(slideLabel(false, null)).toBe('Slide to check in');
-    expect(slideLabel(true, 'Oak Ridge')).toBe('Slide to change mode');
+    expect(slideLabel(true, 'Oak Ridge')).toBe(`Slide to ${CHANGE_MODE.toLowerCase()}`);
   });
 });

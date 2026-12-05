@@ -70,6 +70,9 @@ export function overlaysNote(services: readonly TileServiceId[]): string | null 
   return `Also saves ${labels.join(' and ')}, which ${labels.length === 1 ? 'is' : 'are'} on.`;
 }
 
+/** The sheet's title, and the map's way to it from "Not saved for no-signal use". */
+export const DOWNLOAD_THIS_AREA = 'Download this area';
+
 /** "Download the map for this area": choose layers and detail, see the size, start. */
 export function DownloadAreaSheet({
   visible,
@@ -112,7 +115,7 @@ export function DownloadAreaSheet({
   };
 
   return (
-    <Sheet visible={visible} title="Download this area" onClose={onClose}>
+    <Sheet visible={visible} title={DOWNLOAD_THIS_AREA} onClose={onClose}>
       <Text style={styles.body}>{intro}</Text>
 
       <Text accessibilityRole="header" style={styles.heading}>

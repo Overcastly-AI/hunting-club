@@ -58,7 +58,7 @@ import { Alert, Pressable, Text, View } from 'react-native';
 import { CLUB_MAP_TITLE, type LocalClubMapPack } from '../../club/mapPacks';
 import { STAND_ICON_COMPONENTS } from '../../components/icons';
 import { makeUiStyles, spacing, uiText, useUiTheme } from '../../theme';
-import type { MapPack, MapPackStatus } from '../mapPacks';
+import { savedAreasOf, type MapPack, type MapPackStatus } from '../mapPacks';
 import { formatBytes } from '../tiles';
 import { BasemapThumb, type ThumbPlace } from './BasemapThumb';
 import {
@@ -154,18 +154,13 @@ export const RESET_LAYERS = 'Reset to default';
 export const recentLabel = (label: string) => `Recent: ${label}`;
 
 /**
- * Whether a basemap or a cached overlay works offline on this phone: a finished downloaded area
- * of it, or (a basemap) the club's pack.
+ * Whether a basemap or a cached overlay works offline on this phone: any saved area of it (the
+ * shared savedAreasOf, the rule the map's "Not saved for no-signal use" line reads too).
  */
 const savedOnPhone =
   (packs: readonly MapPack[], clubPack?: LocalClubMapPack) =>
-  (service: TileServiceId): boolean => {
-    const source = TILE_SERVICES[service].source;
-    return (
-      clubPack?.source === source ||
-      packs.some((pack) => pack.status === 'complete' && pack.source === source)
-    );
-  };
+  (service: TileServiceId): boolean =>
+    savedAreasOf(TILE_SERVICES[service].source, packs, clubPack).length > 0;
 
 /**
  * Map layers (redesign spec 6.8; docs/research/map-layers-2026-12-05.md "Layer picker spec"),

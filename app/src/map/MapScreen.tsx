@@ -38,6 +38,7 @@ import { AskForHandSheet } from '../safety/components/AskForHandSheet';
 import { useIncomingAlerts } from '../safety/hooks';
 import { makeUiStyles, mapTextScale, spacing } from '../theme';
 import {
+  BASEMAPS,
   cachedOverlaysDrawn,
   clockReadout,
   conditionsReadout,
@@ -54,6 +55,7 @@ import {
   showLegend,
   toggleLegend,
   type LayerChoices,
+  type MapResetTarget,
   type OverlayId,
   type RasterDraw,
 } from '@huntclub/shared';
@@ -64,6 +66,7 @@ import { useAutoHide } from './chrome/useAutoHide';
 import { AreaNames, AreasLayer } from './components/AreasLayer';
 import { thumbPlace } from './components/BasemapThumb';
 import { DownloadAreaSheet } from './components/DownloadAreaSheet';
+import { NotSavedHint } from './components/NotSavedHint';
 import { LayersSheet } from './components/LayersSheet';
 import { StandPickerSheet } from './components/StandPickerSheet';
 import { MapBottomSheet, type NearestStand } from './components/MapBottomSheet';
@@ -94,9 +97,12 @@ import type { Bounds } from './tiles';
 import { useLayerChoices } from './useLayerChoices';
 import { placeOf } from './place';
 import { mapLabels } from './mapLabels';
+import { savedAreasOf, viewNotSaved } from './mapPacks';
 import { useMapPacks } from './useMapPacks';
 import { useYourLocation } from './useYourLocation';
 import { useConditions } from '../weather/useConditions';
+import { PAIR_RADIO_ROUTE } from '../radio/routes';
+import type { HunterOnMap } from './types';
 
 /** Zoom when showing a stand from the sheet: its name shows (labels.minZoom and up). */
 const SHOW_STAND_ZOOM = 16;
@@ -116,8 +122,10 @@ export type MapScreenProps = {
   /** Hunters, open stands and mesh status; defaults to the app store the radio will feed. */
   dataSource?: MapDataSource;
   /**
-   * Where the map opens. Unset, it opens on the club's property, fitted to the open map beside or
-   * above the sheet (as Fit property does), or on the continental US with no property.
+   * Where the map opens. Unset, it opens where Reset the map goes (the shared mapResetTarget): on
+   * you once the phone has a fix (location already allowed: it never asks), else the club's
+   * property fitted to the open map beside or above the sheet (as Fit property does), else the
+   * area saved last; the continental US only with none of them.
    */
   initialView?: { center: [number, number]; zoom: number };
   /** Opens a panel (Layers, its saved maps, Ask for a Hand, Log a harvest) or closes any, when it changes (the dev-only screenshot mode). */
@@ -205,7 +213,9 @@ export function MapScreen({
   // Stands close together that a tap landed on (`standGroups`): the picker asks which.
   const [pickingStands, setPickingStands] = useState<readonly string[] | null>(null);
   const [downloadBounds, setDownloadBounds] = useState<Bounds | null>(null);
-  const { position: you, locate } = useYourLocation();
+  // Follows you from the start when location is already allowed (never asking): your dot, scent
+  // cone and sunrise and sunset with no tap.
+  const { position: you, locate } = useYourLocation({ watchIfAllowed: true });
   const { packs, progress, start, remove } = useMapPacks();
 
   const clubPacks = useClubMapPacks();
@@ -377,32 +387,55 @@ export function MapScreen({
   // has a fix, else the club's ground, else the area saved last (the shared mapResetTarget), at
   // once and offline. With no fix yet it still looks for you, as Find me did, and moves to you
   // when one comes in (asking for location the first time).
+  const moveTo = useCallback(
+    (target: MapResetTarget, at?: { duration: number }) => {
+      if (target.kind === 'you') flyToYou(target.center);
+      else if (target.kind === 'none') northUp();
+      else
+        cameraRef.current?.fitBounds(target.bounds, {
+          padding: fitPadding(),
+          ...MAP_RESET_CAMERA,
+          ...at,
+        });
+    },
+    [flyToYou, northUp, fitPadding],
+  );
+  const resetTarget = mapResetTarget({ you, ground: property, savedMaps: packs });
   const resetMap = useCallback(async () => {
-    const target = mapResetTarget({ you, ground: property, savedMaps: packs });
-    if (target.kind === 'you') return flyToYou(target.center);
-    if (target.kind === 'none') northUp();
-    else
-      cameraRef.current?.fitBounds(target.bounds, { padding: fitPadding(), ...MAP_RESET_CAMERA });
+    moveTo(resetTarget);
+    if (resetTarget.kind === 'you') return;
     const position = await locate();
     if (position) flyToYou(position);
-  }, [you, property, packs, flyToYou, northUp, fitPadding, locate]);
+  }, [resetTarget, moveTo, flyToYou, locate]);
   const fitProperty = useCallback(() => {
     if (property) cameraRef.current?.fitBounds(property, { padding: fitPadding() });
     setPanel(null);
   }, [property, fitPadding]);
-  // With no view asked for, the map opens on the property fitted to the open map, and fits it
-  // again when the map's size or the property changes (a phone turned on its side), as the web's
-  // plan does; never when only the sheet moves.
-  const openingFit = givenView
-    ? null
-    : property
-      ? `${property.join(',')}|${size.width}x${size.height}`
-      : null;
+  // With no view asked for, the map opens where Reset the map goes (mapResetTarget, the one
+  // precedence): the property or the area saved last fitted to the open map at once, or a fly to
+  // your first fix. A better one arriving (the fix, the saved areas loading) moves it there, and a
+  // new map size (a phone turned on its side) fits it again, as the web's plan does; never when
+  // only the sheet moves, and never once the hunter has moved the map by hand.
+  const opening = givenView ? null : resetTarget;
+  const movedByHand = useRef(false);
+  const openingKey =
+    !opening || opening.kind === 'none'
+      ? null
+      : `${opening.kind === 'you' ? 'you' : `${opening.kind}:${opening.bounds.join(',')}`}|${size.width}x${size.height}`;
+  const openOn = useEffectEvent(() => {
+    if (opening && !movedByHand.current)
+      moveTo(opening, opening.kind === 'you' ? undefined : { duration: 0 });
+  });
   useEffect(() => {
-    if (openingFit && property)
-      cameraRef.current?.fitBounds(property, { padding: fitPadding(), duration: 0 });
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [openingFit]);
+    if (openingKey) openOn();
+  }, [openingKey]);
+  const onRegionWillChange = useCallback(
+    (event: NativeSyntheticEvent<ViewStateChangeEvent>) => {
+      if (event.nativeEvent.userInteraction) movedByHand.current = true;
+      onMoveStart(event);
+    },
+    [onMoveStart],
+  );
 
   // A direct conversation's shared shapes ("Show on map" in its thread): only on this phone, only
   // until Hide, and fitted to the shape that was tapped. Never the club's stands or areas.
@@ -435,9 +468,21 @@ export function MapScreen({
     setDetent('peek');
   }, []);
 
-  const openDownload = useCallback(async () => {
+  // An Out now row: the map on that hunter, at the zoom a stand is shown at.
+  const showHunter = useCallback((hunter: HunterOnMap) => {
+    cameraRef.current?.flyTo({
+      center: [hunter.position.lon, hunter.position.lat],
+      zoom: SHOW_STAND_ZOOM,
+    });
+    setDetent('peek');
+  }, []);
+
+  // Download this area, from Layers or the map's "Not saved" line: closing it goes back there.
+  const [downloadFrom, setDownloadFrom] = useState<'layers' | null>('layers');
+  const openDownload = useCallback(async (from: 'layers' | null) => {
     const bounds = await mapRef.current?.getBounds();
     setDownloadBounds(bounds ?? null);
+    setDownloadFrom(from);
     setPanel('download');
   }, []);
 
@@ -449,6 +494,18 @@ export function MapScreen({
           distance: you ? formatDistance(distanceMeters(you, nearest.position)) : null,
         }
       : null;
+  // The area on screen isn't saved for no-signal use (the shared rule Layers' Offline badges read).
+  // It shares the one slot over the footer line: a legend chip or the "From chat" plate takes it,
+  // so the chrome stays within its 25% (docs/DESIGN.md "Map chrome").
+  const notSaved =
+    viewNotSaved(view, savedAreasOf(BASEMAPS[baseOf(basemap)].source, packs, clubPack)) && !overlay;
+  // The one slot over the footer line (the legend chip, else the "Not saved" line): over it,
+  // never on the scale bar or the credit, beside a side sheet with it.
+  const overFooter = {
+    left: insets.left + mapChrome.inset + footerAt.shift,
+    maxWidth: sheetMap.width - 2 * mapChrome.inset - footerAt.shift,
+    bottom: footerAt.lift + FOOTER_ABOVE_PEEK + footerHeight + mapChrome.legend.gap,
+  };
   const names = clubPlaceNames(radio?.club);
   const hasAreas = !!groundAreas?.length;
 
@@ -479,6 +536,7 @@ export function MapScreen({
     nearestStand,
     onShowStand: showStand,
     hunters: data.hunters,
+    onShowHunter: showHunter,
     now,
   };
 
@@ -490,7 +548,7 @@ export function MapScreen({
         style={styles.map}
         mapStyle={mapStyle}
         {...MAP_CHROME_OFF}
-        onRegionWillChange={onMoveStart}
+        onRegionWillChange={onRegionWillChange}
         onRegionIsChanging={onRegionIsChanging}
         onRegionDidChange={onRegionDidChange}
         onPress={onMapPress}
@@ -498,7 +556,14 @@ export function MapScreen({
         <Camera
           ref={cameraRef}
           initialViewState={
-            !givenView && property ? { bounds: property, padding: fitPadding() } : initialView
+            opening?.kind === 'ground' || opening?.kind === 'savedMap'
+              ? { bounds: opening.bounds, padding: fitPadding() }
+              : opening?.kind === 'you'
+                ? {
+                    center: [opening.center.lon, opening.center.lat],
+                    zoom: CENTER_ON_ME_ZOOM,
+                  }
+                : initialView
           }
         />
         {layers.areas && groundAreas ? (
@@ -560,6 +625,10 @@ export function MapScreen({
           onParty={() => {
             setCardOpen(false);
             router.navigate('/party');
+          }}
+          onPairRadio={() => {
+            setCardOpen(false);
+            router.push(PAIR_RADIO_ROUTE);
           }}
         />
       </Animated.View>
@@ -629,22 +698,23 @@ export function MapScreen({
         <Animated.View
           testID="map-chrome-legend"
           {...fade}
-          style={[
-            styles.legend,
-            {
-              left: insets.left + mapChrome.inset + footerAt.shift,
-              maxWidth: sheetMap.width - 2 * mapChrome.inset - footerAt.shift,
-              // Over the footer line, never on the scale bar or the credit.
-              bottom: footerAt.lift + FOOTER_ABOVE_PEEK + footerHeight + mapChrome.legend.gap,
-            },
-            fade.style,
-          ]}
+          style={[styles.legend, overFooter, fade.style]}
         >
           <MapLegend
             legends={legends}
             onToggle={(id) => setOpenLegends((open) => toggleLegend(open, id))}
             onHide={(id) => setHiddenLegends((hidden) => hideLegend(hidden, id))}
           />
+        </Animated.View>
+      ) : null}
+
+      {notSaved && !legends.length ? (
+        <Animated.View
+          testID="map-chrome-offline"
+          {...fade}
+          style={[styles.legend, overFooter, fade.style]}
+        >
+          <NotSavedHint onDownload={() => void openDownload(null)} />
         </Animated.View>
       ) : null}
 
@@ -655,7 +725,7 @@ export function MapScreen({
           place={placeOf(current.placement, names)}
           checkedInAt={current.checkedInAt}
           onCheckOut={() => setPanel('checkOut')}
-          onChangeSpot={() => router.navigate('/check-in')}
+          onChangeMode={() => router.navigate('/check-in')}
         />
       ) : (
         <MapBottomSheet
@@ -692,7 +762,7 @@ export function MapScreen({
         packs={packs}
         clubPack={clubPack}
         progress={progress}
-        onDownload={() => void openDownload()}
+        onDownload={() => void openDownload('layers')}
         onDelete={(id) => void remove(id)}
         onClose={() => setPanel(null)}
       />
@@ -704,7 +774,7 @@ export function MapScreen({
         bounds={downloadBounds}
         overlays={cachedOverlaysDrawn(choices)}
         onStart={start}
-        onClose={() => setPanel('layers')}
+        onClose={() => setPanel(downloadFrom)}
       />
     </View>
   );

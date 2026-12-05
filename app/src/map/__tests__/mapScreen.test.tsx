@@ -62,6 +62,7 @@ import { sizes, spacing } from '../../theme';
 import { migrate, migrations, type SqlDatabase } from '../../db';
 import { createTestDatabase } from '../../test-utils/nodeSqlite';
 import { createMapDataStore } from '../dataSource';
+import { baseOf, CONTINENTAL_US_VIEW } from '../basemaps';
 import { CENTER_ON_ME_ZOOM, boundsAround, groundPoint } from '../geo';
 import type { MapPack } from '../mapPacks';
 import { NOW, hunterFixture, openStandFixture } from '../../test-utils/mapFixtures';
@@ -70,7 +71,9 @@ import { inTheme } from '../../test-utils/themeAudit';
 import { COMPASS_SIZE, COMPASS_WORDS } from '../components/MapCompass';
 import { CONTROL_LABELS, GROUP_CELL, RESET_HINT } from '../components/MapControls';
 import { BACK_TO_LAYERS, RESET_LAYERS, recentLabel } from '../components/LayersSheet';
+import { DOWNLOAD_THIS_AREA } from '../components/DownloadAreaSheet';
 import { FOOTER_GAP } from '../components/MapFooter';
+import { NOT_SAVED } from '../components/NotSavedHint';
 import { HALO_STEPS } from '../components/MapLabel';
 import { PARTY_LINK } from '../components/MapPill';
 import { SCALE_LABEL_GAP } from '../components/ScaleBar';
@@ -94,6 +97,10 @@ import { shapeCopy } from '../../chat/shapes';
 import { CREEK_ROUTE, DALE_ROUTE_ITEM } from '../../test-utils/chatFixtures';
 import { fakeCamera } from '../../test-utils/fakeMapLibre';
 import { ASK_FOR_A_HAND } from '../../safety/wording';
+import { router } from 'expo-router';
+import { CHANGE_MODE } from '../../checkin/modes';
+import { radioCopy } from '../../radio/copy';
+import { PAIR_RADIO_ROUTE } from '../../radio/routes';
 
 jest.mock(
   '@maplibre/maplibre-react-native',
@@ -108,7 +115,8 @@ beforeEach(async () => {
   await migrate(mockDb.current, migrations);
 });
 // The areas saved on this phone and your position (a fix by default), for each test to change.
-const mockSaved: { packs: Pick<MapPack, 'bounds' | 'downloadedAt'>[] } = { packs: [] };
+type SavedPack = Pick<MapPack, 'bounds' | 'downloadedAt' | 'source' | 'status'>;
+const mockSaved: { packs: SavedPack[] } = { packs: [] };
 jest.mock('../useMapPacks', () => ({
   useMapPacks: () => ({
     packs: mockSaved.packs,
@@ -118,6 +126,13 @@ jest.mock('../useMapPacks', () => ({
   }),
 }));
 const YOUR_FIX = { lat: 40.8, lon: -77.86 };
+/** An area downloaded yesterday of the basemap the map opens on, around the tests' map. */
+const SAVED: SavedPack = {
+  bounds: [-78, 40.7, -77.7, 40.9],
+  downloadedAt: NOW - 86_400_000,
+  source: BASEMAPS[baseOf(DEFAULT_LAYER_CHOICES.basemap)].source,
+  status: 'complete',
+};
 const mockLocation = {
   position: YOUR_FIX as LatLon | null,
   locate: jest.fn(async (): Promise<LatLon | null> => null),
@@ -344,16 +359,37 @@ function bannerRect(): Rect {
   };
 }
 
+/**
+ * The "Not saved for no-signal use" line, in the legend's slot over the footer line: its two
+ * phrases in 13 px map text, a footer gap apart, one footer line tall.
+ */
+function notSavedRect(): Rect {
+  const wrapper = flat(byId('map-chrome-offline'));
+  const words = (text: string) => textWidth(text, fontSize.mapLabelMin, fontWidth.markerDetail);
+  const height = mapChrome.footer.height;
+  return {
+    x: num(wrapper.left),
+    y: SCENE.height - num(wrapper.bottom) - height,
+    width: Math.min(
+      num(wrapper.maxWidth),
+      words(NOT_SAVED) + FOOTER_GAP + words(DOWNLOAD_THIS_AREA),
+    ),
+    height,
+  };
+}
+
 /** Every piece of chrome on the map: the faded ones count only while they show. */
 function coverage(): CoverageReport {
   const shown = (id: string) => num(flat(byId(id)).opacity ?? 1) > 0;
   const legend = screen.queryByTestId('map-chrome-legend', { includeHiddenElements: true });
+  const notSaved = screen.queryByTestId('map-chrome-offline', { includeHiddenElements: true });
   const rects = [
     shown('map-chrome-pill') ? pillRect() : null,
     shown('map-chrome-stack') ? stackRect() : null,
     shown('map-chrome-compass') ? compassRect() : null,
     shown('map-chrome-footer') ? footerRect() : null,
     legend && shown('map-chrome-legend') ? legendRect() : null,
+    notSaved && shown('map-chrome-offline') ? notSavedRect() : null,
     screen.queryByTestId('shape-overlay') ? bannerRect() : null,
     sheetRect(),
   ].filter((r): r is Rect => r !== null);
@@ -1471,6 +1507,7 @@ describe('on its side (a short window): the sheet is a side sheet', () => {
   });
 
   it('opens on the property, fitted to the open map beside the sheet', async () => {
+    mockLocation.position = null;
     const { fakeCamera } = jest.requireActual('../../test-utils/fakeMapLibre');
     fakeCamera.fitBounds.mockClear();
     await showMap({ ground: GROUND, initialView: null });
@@ -1706,10 +1743,6 @@ describe('Reset the map', () => {
   };
   /** A free party's radio: no club, so no ground of its own. */
   const partyRadio = (): CheckInRadio => ({ ...clubRadio(), audience: 'party', club: undefined });
-  const SAVED: Pick<MapPack, 'bounds' | 'downloadedAt'> = {
-    bounds: [-78, 40.7, -77.7, 40.9],
-    downloadedAt: NOW - 86_400_000,
-  };
 
   it('is where Find me was, says what it does, and is a 48 px target', async () => {
     await showMap();
@@ -1771,5 +1804,144 @@ describe('Reset the map', () => {
       ...MAP_RESET_CAMERA,
     });
     expect(fakeCamera.fitBounds).not.toHaveBeenCalled();
+  });
+});
+
+describe('where the map opens (no view asked for)', () => {
+  const partyRadio = (): CheckInRadio => ({ ...clubRadio(), audience: 'party', club: undefined });
+  const clearCamera = () => {
+    fakeCamera.flyTo.mockClear();
+    fakeCamera.fitBounds.mockClear();
+    fakeCamera.rendered.mockClear();
+  };
+  /** The view the map's camera first rendered with. */
+  const opened = () =>
+    fakeCamera.rendered.mock.calls[0]![0].initialViewState as {
+      bounds?: unknown;
+      center?: unknown;
+      zoom?: unknown;
+    };
+  beforeEach(clearCamera);
+
+  it('on you with a fix, over the club ground and saved areas, without asking', async () => {
+    mockSaved.packs = [SAVED];
+    await showMap({ ground: GROUND, initialView: null });
+    expect(opened()).toEqual({ center: [YOUR_FIX.lon, YOUR_FIX.lat], zoom: CENTER_ON_ME_ZOOM });
+    expect(fakeCamera.flyTo).toHaveBeenCalledWith({
+      center: [YOUR_FIX.lon, YOUR_FIX.lat],
+      zoom: CENTER_ON_ME_ZOOM,
+      ...MAP_RESET_CAMERA,
+    });
+    expect(fakeCamera.fitBounds).not.toHaveBeenCalled();
+    expect(mockLocation.locate).not.toHaveBeenCalled();
+  });
+
+  it("on the club's ground with no fix", async () => {
+    mockLocation.position = null;
+    mockSaved.packs = [SAVED];
+    await showMap({ ground: GROUND, initialView: null });
+    expect(opened().bounds).toEqual(polygonBounds(GROUND.boundary!));
+    expect(fakeCamera.fitBounds.mock.calls.at(-1)[0]).toEqual(polygonBounds(GROUND.boundary!));
+    expect(fakeCamera.flyTo).not.toHaveBeenCalled();
+  });
+
+  it('on the area saved last for a free party with no fix (never the whole US)', async () => {
+    mockLocation.position = null;
+    mockSaved.packs = [SAVED];
+    await showMap({ radio: partyRadio(), initialView: null });
+    expect(opened().bounds).toEqual(SAVED.bounds);
+    const [bounds, options] = fakeCamera.fitBounds.mock.calls.at(-1);
+    expect(bounds).toEqual(SAVED.bounds);
+    expect(options).toMatchObject({ duration: 0, ...MAP_RESET_CAMERA });
+  });
+
+  it('on the continental US only with nothing known, and flies to the first fix', async () => {
+    mockLocation.position = null;
+    await showMap({ radio: partyRadio(), initialView: null });
+    expect(opened()).toEqual(CONTINENTAL_US_VIEW);
+    expect(fakeCamera.fitBounds).not.toHaveBeenCalled();
+    expect(fakeCamera.flyTo).not.toHaveBeenCalled();
+    // Location already allowed: the fix comes in with no tap.
+    mockLocation.position = YOUR_FIX;
+    await fireEvent(map(), 'regionDidChange', region({ userInteraction: false }));
+    expect(fakeCamera.flyTo).toHaveBeenCalledWith({
+      center: [YOUR_FIX.lon, YOUR_FIX.lat],
+      zoom: CENTER_ON_ME_ZOOM,
+      ...MAP_RESET_CAMERA,
+    });
+  });
+
+  it('stays where the hunter moved it when a fix comes in later', async () => {
+    mockLocation.position = null;
+    await showMap({ radio: partyRadio(), initialView: null });
+    await fireEvent(map(), 'regionWillChange', region());
+    mockLocation.position = YOUR_FIX;
+    await fireEvent(map(), 'regionDidChange', region());
+    expect(fakeCamera.flyTo).not.toHaveBeenCalled();
+  });
+});
+
+describe("the sheet's Out now and Change mode", () => {
+  it('a tap on an Out now hunter flies the map to them', async () => {
+    await showMap();
+    await swipe('increment');
+    fakeCamera.flyTo.mockClear();
+    await fireEvent.press(screen.getByRole('button', { name: /^Dale, Creek Stand/ }));
+    const dale = hunterFixture(0).position;
+    expect(fakeCamera.flyTo).toHaveBeenCalledWith(
+      expect.objectContaining({ center: [dale.lon, dale.lat] }),
+    );
+  });
+
+  it('says Change mode, as Check In does, and opens Check In', async () => {
+    await showMap({ checkedIn: true });
+    await swipe('increment');
+    expect(screen.queryByText('Change spot')).toBeNull();
+    await fireEvent.press(screen.getByRole('button', { name: CHANGE_MODE }));
+    expect(router.navigate).toHaveBeenCalledWith('/check-in');
+  });
+});
+
+describe('Not saved for no-signal use', () => {
+  const hint = () => screen.queryByRole('button', { name: `${NOT_SAVED}. ${DOWNLOAD_THIS_AREA}` });
+
+  it('shows over the footer line where nothing saved covers the map, and opens Download this area', async () => {
+    await showMap();
+    expect(hint()).toBeTruthy();
+    expect(hitHeight(hint()!)).toBeGreaterThanOrEqual(sizes.minTapTarget);
+    const report = coverage();
+    measured['area not saved, its line shown'] = formatCoverage(report.fraction);
+    expect(report.withinBudget).toBe(true);
+    // The line's own words, then the sheet's title once it opens.
+    expect(screen.getAllByText(DOWNLOAD_THIS_AREA)).toHaveLength(1);
+    await fireEvent.press(hint()!);
+    expect(await screen.findAllByText(DOWNLOAD_THIS_AREA)).toHaveLength(2);
+  });
+
+  it('hides where a saved area covers the map, or zoomed out past one area', async () => {
+    mockSaved.packs = [SAVED];
+    await showMap();
+    expect(hint()).toBeNull();
+    mockSaved.packs = [{ ...SAVED, status: 'downloading', downloadedAt: null }];
+    await fireEvent(map(), 'regionDidChange', region({ center: [-77.86, 40.8] }));
+    expect(hint()).toBeTruthy();
+    await fireEvent(map(), 'regionDidChange', region({ zoom: 9 }));
+    expect(hint()).toBeNull();
+  });
+});
+
+describe("the pill card's mesh row", () => {
+  it('with no radio, offers Pair your radio, which opens pairing', async () => {
+    await showMap({ mesh: { radioConnected: false, radioCount: 0, lastHeardAt: null } });
+    await fireEvent.press(screen.getByTestId('map-pill'));
+    expect(screen.getByText('No radio connected')).toBeTruthy();
+    await fireEvent.press(screen.getByRole('button', { name: radioCopy.pair.title }));
+    expect(router.push).toHaveBeenCalledWith(PAIR_RADIO_ROUTE);
+  });
+
+  it('with a radio, has no Pair your radio', async () => {
+    await showMap();
+    await fireEvent.press(screen.getByTestId('map-pill'));
+    expect(screen.queryByRole('button', { name: radioCopy.pair.title })).toBeNull();
   });
 });
