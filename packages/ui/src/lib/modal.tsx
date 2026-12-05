@@ -19,7 +19,7 @@ import {
   type ReactNode,
   type SyntheticEvent,
 } from 'react';
-import { focusChosenRadio } from './focus';
+import { focusChosenRadio, focusInitial, focusQuietly } from './focus';
 
 interface ModalContext {
   open: boolean;
@@ -149,14 +149,18 @@ export function ModalContent({
     const opener = active instanceof HTMLElement || active instanceof SVGElement ? active : null;
     if (!dialog.open) {
       dialog.showModal();
-      // showModal() focused the first control: in a radio group, its chosen one instead.
+      // showModal() focused the first control: in a radio group, its chosen one instead; or the
+      // element marked to take it (a tall sheet's heading, so it opens at its top).
       focusChosenRadio(dialog);
+      focusInitial(dialog);
     }
     keyboard.current = false;
     return () => {
       if (dialog.open) dialog.close();
       // Back to the opener, also when the page removed the dialog with its content.
-      if (opener?.isConnected) opener.focus(returnFocus(keyboard.current));
+      if (!opener?.isConnected) return;
+      if (keyboard.current) opener.focus();
+      else focusQuietly(opener);
     };
   }, [open]);
 
@@ -193,14 +197,6 @@ export function ModalContent({
     </dialog>
   );
 }
-
-/**
- * How focus goes back to the opener: after the keyboard, as any focus (its ring shows); after a
- * tap or click, with `focusVisible: false`, so WebKit draws no ring and a tooltip that opens only
- * for keyboard focus stays shut (UAT 2026-12-05, iPhone 15).
- */
-export const returnFocus = (keyboard: boolean): FocusOptions =>
-  keyboard ? {} : ({ focusVisible: false } as FocusOptions);
 
 export function ModalTitle({ asChild, ...props }: ComponentProps<'h2'> & { asChild?: boolean }) {
   const { titleId } = useModal('A title');

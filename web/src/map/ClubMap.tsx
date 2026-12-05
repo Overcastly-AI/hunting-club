@@ -130,7 +130,6 @@ import {
   useLayoutEffect,
   useRef,
   useState,
-  type FocusEvent,
   type KeyboardEvent,
   type MouseEvent,
   type PointerEvent,
@@ -887,31 +886,11 @@ function ControlCell(props: {
   );
   return (
     <Tooltip>
-      <TooltipTrigger asChild onFocus={keyboardFocusOnly}>
-        {props.wrap ? props.wrap(button) : button}
-      </TooltipTrigger>
+      <TooltipTrigger asChild>{props.wrap ? props.wrap(button) : button}</TooltipTrigger>
       <TooltipContent side="left">{props.label}</TooltipContent>
     </Tooltip>
   );
 }
-
-/**
- * A tooltip opens on focus only when the focus shows (`:focus-visible`, the keyboard's): focus
- * given back quietly after Layers closes from a tap (lib/modal returnFocus) leaves it shut, so no
- * "Layers" tooltip hangs over the map (UAT 2026-12-05, iPhone 15). Hover still opens it.
- */
-export function keyboardFocusOnly(e: FocusEvent<HTMLElement>) {
-  if (!focusShows(e.currentTarget)) e.preventDefault(); // Radix skips its own focus handler
-}
-
-/** Whether an element's focus shows (`:focus-visible`); true where a browser cannot say. */
-const focusShows = (element: Element) => {
-  try {
-    return element.matches(':focus-visible');
-  } catch {
-    return true;
-  }
-};
 
 /**
  * The map's own controls (redesign spec 6.4, 6.5): one joined HUD icon group at the right edge,

@@ -2,7 +2,7 @@
 // chrome"), shared by the app and the web, plus the pure helper that measures how much of the
 // map that chrome covers. Plain numbers and functions: no DOM or React Native code here.
 import { breakpoints, sizes } from './sizes';
-import type { ThemeColorToken } from './theme';
+import type { ThemeColorToken, ThemeEffects } from './theme';
 import { fitText, fontSize, fontWeight, fontWidth, textWidth } from './type';
 
 /** The sheet's draggable zone at its top, px: one tap target tall. */
@@ -182,8 +182,27 @@ export const mapChrome = {
    * it is at most `width` wide: the name and note over the stops, each a
    * `swatch` px square edged in the map text's colour beside its words. Past `listHeight` the
    * stops scroll. Its X is a `dismiss` px HUD circle in a 48 px target.
+   *
+   * Its head (the folded line, and the opened legend's name and note) carries the safety line, so
+   * it is not left to a halo: it sits on the HUD (`head.surface`, the theme's plate at HUD_ALPHA)
+   * in the theme's text (`head.ink`), `head.pad` px in at each side, so it reads over every basemap
+   * in both themes (UAT 2026-12-05: on Topo the haloless words all but vanished). The stops stay
+   * on the halo.
    */
-  legend: { width: 232, listHeight: 140, swatch: 12, strip: 10, line: 24, gap: 8, dismiss: 32 },
+  legend: {
+    width: 232,
+    listHeight: 140,
+    swatch: 12,
+    strip: 10,
+    line: 24,
+    gap: 8,
+    dismiss: 32,
+    head: { surface: 'hud', ink: 'text', pad: 8 } as const satisfies {
+      surface: keyof ThemeEffects;
+      ink: ThemeColorToken;
+      pad: number;
+    },
+  },
   /** Auto-hide while the map moves (pan, zoom, rotate). */
   autoHide: {
     /** Fade out (and back in) over this long. Instant under reduced motion. */

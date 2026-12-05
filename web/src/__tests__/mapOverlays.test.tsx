@@ -19,10 +19,12 @@ import {
   TILE_FETCH_POLICY,
   type LayerChoices,
 } from '@huntclub/shared';
+import { hudSurface } from '@huntclub/ui/lib/styles';
 import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import { useState } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ClubMap } from '../map/ClubMap';
+import { legendHead } from '../map/MapLegend';
 import { SAMPLE_PLAN } from '../map/sampleProperty';
 import { slot } from '../map/slots';
 import { createTileGate, retryDelay, TILE_RETRIES } from '../map/tileLoader';
@@ -257,6 +259,11 @@ describe('public land', () => {
     expect(line.getAttribute('class')).toContain('min-h-(--map-chrome-legend-line)');
     expect(line.getAttribute('class')).toMatch(/(^| )hit( |$)/);
     expect(line.textContent).toBe(`${PUBLIC_LAND.label}${legend.note}`);
+    // "Not a right to hunt" on the HUD, in the theme's text (mapChrome.legend.head; its contrast
+    // over every basemap in both themes is held in packages/design), not on a halo a button drops.
+    expect(line.getAttribute('class')).toContain(hudSurface);
+    expect(line.getAttribute('class')).toContain('text-foreground');
+    expect(line.getAttribute('class')).toContain('px-(--map-chrome-legend-head-pad)');
     expect([...line.querySelectorAll('rect[fill]')].map((r) => r.getAttribute('fill'))).toEqual([
       ...legend.stops.map((s) => s.color),
       'none',
@@ -283,6 +290,9 @@ describe('public land', () => {
     fireEvent.click(toggle(false));
     const section = within(chip()!).getByRole('region', { name: PUBLIC_LAND.label });
     expect(toggle(true).getAttribute('aria-expanded')).toBe('true');
+    // The opened name and note are the same head on the HUD; the stops stay on the halo.
+    for (const part of legendHead.split(' '))
+      expect(toggle(true).getAttribute('class')!.split(' ')).toContain(part);
     expect(within(section).getByText('Not a right to hunt')).toBeTruthy();
     const stops = [...section.querySelectorAll('li')];
     expect(stops.map((li) => li.textContent)).toEqual(legend.stops.map((s) => s.label));
