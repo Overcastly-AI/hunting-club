@@ -108,6 +108,7 @@ export function standInChat(now: number): ChatRadio {
     client: {
       on: never,
       sendText: () => ({ ...sent(), id: packetId++ }),
+      sendAppMessage: () => ({ ...sent(), id: packetId++ }),
       myNodeNum: SCREENSHOT_NODES.me,
       nodes,
     } as unknown as ChatRadio['client'],

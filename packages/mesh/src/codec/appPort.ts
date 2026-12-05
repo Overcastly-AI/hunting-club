@@ -20,9 +20,15 @@
 import { BinaryReader, BinaryWriter, WireType } from '@bufbuild/protobuf/wire';
 import { UINT32_MAX } from '@huntclub/shared';
 import { encodeUtf8 } from '../runtime';
-import { CheckInMode, HARVEST_SEX_CODES, type HarvestSex, enumValues } from '../domain';
+import {
+  CheckInMode,
+  HARVEST_SEX_CODES,
+  SharedShapeKind,
+  type HarvestSex,
+  enumValues,
+} from '../domain';
 
-export { CheckInMode, HARVEST_SEX_CODES, type HarvestSex } from '../domain';
+export { CheckInMode, HARVEST_SEX_CODES, SharedShapeKind, type HarvestSex } from '../domain';
 
 export const HUNTCLUB_PORT = 314;
 export const APP_PROTOCOL_VERSION = 1;
@@ -37,6 +43,7 @@ export enum AppMessageType {
   HarvestShare = 5,
   StandListVersion = 6,
   OverdueAlert = 7,
+  SharedShape = 8,
 }
 
 export interface LatLon {
@@ -110,8 +117,28 @@ export interface OverdueAlert extends Base, Placement {
   checkInId?: number;
 }
 
+/**
+ * A pin, line or area one hunter sends another in a direct message (sent to one node, like a
+ * direct text). It lives in that conversation on both phones only: never a club stand, area
+ * or property line. `points` are WGS84 degrees, carried at SHARED_SHAPE_PRECISION_DEG; an
+ * area's ring is not closed on the wire (no repeated first point).
+ */
+export interface SharedShape extends Base {
+  type: AppMessageType.SharedShape;
+  shape: SharedShapeKind;
+  label?: string;
+  points: readonly LatLon[];
+}
+
 export type AppMessage =
-  CheckIn | CheckOut | HelpRequest | Receipt | HarvestShare | StandListVersion | OverdueAlert;
+  | CheckIn
+  | CheckOut
+  | HelpRequest
+  | Receipt
+  | HarvestShare
+  | StandListVersion
+  | OverdueAlert
+  | SharedShape;
 
 /** Every property any app message can carry (except `type`). */
 type FieldName = Exclude<{ [M in AppMessage as string]: keyof M }[string] & string, 'type'>;
@@ -128,7 +155,14 @@ type FieldSpec =
   /** UTF-8 string; empty is not written. */
   | { kind: 'string'; no: number }
   /** LatLon as two sfixed32 fields in 1e-7 degrees. */
-  | { kind: 'latlon'; latNo: number; lonNo: number };
+  | { kind: 'latlon'; latNo: number; lonNo: number }
+  /**
+   * A list of LatLon, packed into one length-delimited field: fixed-point ints at
+   * SHARED_SHAPE_PRECISION_DEG, the first point whole and each next one as the difference from
+   * the one before, every value a zigzag varint (protobuf sint32), lat before lon. At least one
+   * point; an empty list is not written.
+   */
+  | { kind: 'points'; no: number };
 
 /**
  * Field numbers are part of the wire format: never renumber or reuse one.
@@ -156,7 +190,112 @@ export const FIELDS: Readonly<Record<FieldName, FieldSpec>> = {
     omitValue: HARVEST_SEX_CODES.unknown,
   },
   until: { kind: 'varint', no: 15, omitZero: true },
+  shape: { kind: 'enum', no: 16, values: enumValues(SharedShapeKind) },
+  label: { kind: 'string', no: 17 },
+  points: { kind: 'points', no: 18 },
 };
+
+// ---- Shared shapes (pins, lines and areas in a direct message) ----
+
+/** Resolution of a shared shape's points: 1e-5 degree, about 1.1 m north-south. */
+export const SHARED_SHAPE_PRECISION_DEG = 1e-5;
+const POINT_UNITS_PER_DEG = Math.round(1 / SHARED_SHAPE_PRECISION_DEG);
+
+/** Bytes of a varint holding `value` (a uint32). */
+export const varintSize = (value: number): number => {
+  let size = 1;
+  for (let v = value >>> 0; v >= 0x80; v >>>= 7) size++;
+  return size;
+};
+/** Protobuf zigzag (sint32): small negative numbers stay small. */
+const zigzag = (n: number) => ((n << 1) ^ (n >> 31)) >>> 0;
+const tagSize = (no: number) => varintSize(no << 3);
+const fieldNo = (name: FieldName) => {
+  const spec = FIELDS[name];
+  return spec.kind === 'latlon' ? spec.latNo : spec.no;
+};
+
+/**
+ * The fixed limits of a shared shape, and the most points one can carry. The shape must fit one
+ * LoRa packet: the 200-byte app payload cap under the spec's budget (APP_MESSAGE_SCHEMAS), never
+ * split across packets. `maxPoints` is computed from the wire layout above for the worst case
+ * every allowed shape can reach: the biggest id, sender and time, the longest label, the first
+ * point at the far corner of the globe and every next point a full `maxSpanDeg` away on both
+ * axes. Any shape inside these limits fits; `sharedShapeProblem` (sharedShape.ts) refuses the
+ * rest.
+ */
+export const SHARED_SHAPE_LIMITS = (() => {
+  /** The label's longest UTF-8 encoding, in bytes (ASCII: one per letter). */
+  const labelMaxBytes = 24;
+  /**
+   * How far apart, in degrees of latitude or longitude, a shape's points may be: about 5.5 miles
+   * north to south, and 3.5 to 4.5 miles east to west across the lower 48. It keeps every
+   * difference between neighbouring points to a 2-byte varint.
+   */
+  const maxSpanDeg = 0.08;
+  const budget = MAX_APP_PAYLOAD_BYTES - 1; // Strictly under the type's budget.
+  const fixed32 = (name: FieldName) => tagSize(fieldNo(name)) + 4;
+  const header =
+    2 +
+    fixed32('id') +
+    fixed32('sender') +
+    tagSize(fieldNo('time')) +
+    varintSize(0xffffffff) +
+    tagSize(fieldNo('shape')) +
+    varintSize(Math.max(...enumValues(SharedShapeKind))) +
+    tagSize(fieldNo('label')) +
+    varintSize(labelMaxBytes) +
+    labelMaxBytes +
+    tagSize(fieldNo('points'));
+  // Rounding to whole units can add one unit to a span.
+  const step = varintSize(zigzag(Math.round(maxSpanDeg * POINT_UNITS_PER_DEG) + 1));
+  const first =
+    varintSize(zigzag(-90 * POINT_UNITS_PER_DEG)) + varintSize(zigzag(-180 * POINT_UNITS_PER_DEG));
+  const size = (points: number) => {
+    const packed = first + (points - 1) * 2 * step;
+    return header + varintSize(packed) + packed;
+  };
+  let maxPoints = 1;
+  while (size(maxPoints + 1) <= budget) maxPoints++;
+  return { labelMaxBytes, maxSpanDeg, maxPoints, worstCaseBytes: size(maxPoints) } as const;
+})();
+
+function toUnits(name: string, p: LatLon | undefined): [number, number] {
+  const unit = (deg: unknown, limit: number, axis: string) => {
+    if (typeof deg !== 'number' || !Number.isFinite(deg) || Math.abs(deg) > limit)
+      invalid(`${name}.${axis}`, 'is out of range');
+    return Math.round(deg * POINT_UNITS_PER_DEG);
+  };
+  return [unit(p?.lat, 90, 'lat'), unit(p?.lon, 180, 'lon')];
+}
+
+function packPoints(name: string, value: unknown): Uint8Array {
+  if (!Array.isArray(value)) invalid(name, 'must be a list of points');
+  const w = new BinaryWriter();
+  let last: [number, number] = [0, 0];
+  for (const p of value as readonly LatLon[]) {
+    const [lat, lon] = toUnits(name, p);
+    w.sint32(lat - last[0]).sint32(lon - last[1]);
+    last = [lat, lon];
+  }
+  return w.finish();
+}
+
+function unpackPoints(name: string, bytes: Uint8Array): LatLon[] {
+  const r = new BinaryReader(bytes);
+  const points: LatLon[] = [];
+  let lat = 0;
+  let lon = 0;
+  while (r.pos < r.len) {
+    lat += r.sint32();
+    if (r.pos >= r.len) invalid(name, 'has a point with no longitude');
+    lon += r.sint32();
+    if (Math.abs(lat) > 90 * POINT_UNITS_PER_DEG || Math.abs(lon) > 180 * POINT_UNITS_PER_DEG)
+      invalid(name, 'is out of range');
+    points.push({ lat: lat / POINT_UNITS_PER_DEG, lon: lon / POINT_UNITS_PER_DEG });
+  }
+  return points;
+}
 
 // ---- Per-type schemas ----
 
@@ -198,6 +337,12 @@ export const APP_MESSAGE_SCHEMAS: Readonly<Record<AppMessageType, AppMessageSche
     fields: ['subject', 'checkInId', ...PLACEMENT_FIELDS],
     required: ['subject'],
     budget: 40,
+  },
+  // One LoRa packet, never fragmented: the hard cap is the budget (SHARED_SHAPE_LIMITS).
+  [AppMessageType.SharedShape]: {
+    fields: ['shape', 'label', 'points'],
+    required: ['shape', 'points'],
+    budget: MAX_APP_PAYLOAD_BYTES,
   },
 };
 
@@ -278,6 +423,12 @@ function writeField(w: BinaryWriter, name: FieldName, spec: FieldSpec, value: un
       const p = value as LatLon;
       w.tag(spec.latNo, WireType.Bit32).sfixed32(toE7(`${name}.lat`, p?.lat, 90));
       w.tag(spec.lonNo, WireType.Bit32).sfixed32(toE7(`${name}.lon`, p?.lon, 180));
+      return true;
+    }
+    case 'points': {
+      const packed = packPoints(name, value);
+      if (packed.length === 0) return false;
+      w.tag(spec.no, WireType.LengthDelimited).bytes(packed);
       return true;
     }
   }
@@ -385,6 +536,16 @@ function readersFor(schema: AppMessageSchema): Map<number, Reader> {
         readers.set(spec.lonNo, { wire: WireType.Bit32, name, read: part('lon') });
         break;
       }
+      case 'points':
+        readers.set(spec.no, {
+          wire: WireType.LengthDelimited,
+          name,
+          read: (r, out) => {
+            const points = unpackPoints(name, r.bytes());
+            if (points.length) out[name] = points;
+          },
+        });
+        break;
     }
   }
   return readers;

@@ -244,18 +244,15 @@ CREATE UNIQUE INDEX areas_club_mesh_id ON areas (club_id, mesh_id);
 `;
 
 /**
- * Chat history (texts and system cards), kept across app restarts. Replaces
- * the unused `messages` table from version 1. One row per (kind, sender,
- * message id): the mesh's de-duplication key (packet id for texts, app
- * message id for system cards). `extra` is JSON for display only (sender
- * name, place, system event). Bodies are stored, never logged.
+ * The chat history table (texts, system cards and shared shapes). One row per (kind, sender,
+ * message id): the mesh's de-duplication key (packet id for texts, app message id for system
+ * cards and shapes). `extra` is JSON for display only (sender name, place, system event, a
+ * shape's kind and points). Bodies are stored, never logged. Made by `chatHistory` and remade by
+ * `chatShapes` (SQLite cannot change a CHECK in place).
  */
-const chatHistory = `
-DROP INDEX messages_channel_sent_at;
-DROP TABLE messages;
-
-CREATE TABLE chat_messages (
-  kind TEXT NOT NULL CHECK (kind IN (${sqlList(CHAT_ITEM_KINDS)})),
+const chatMessagesTable = (name: string, kinds: readonly string[] = CHAT_ITEM_KINDS) => `
+CREATE TABLE ${name} (
+  kind TEXT NOT NULL CHECK (kind IN (${sqlList(kinds)})),
   sender INTEGER NOT NULL,
   message_id INTEGER NOT NULL,
   conversation TEXT NOT NULL,
@@ -268,6 +265,34 @@ CREATE TABLE chat_messages (
   extra TEXT NOT NULL DEFAULT '{}',
   PRIMARY KEY (kind, sender, message_id)
 );
+CREATE INDEX ${name}_conversation_at ON ${name} (conversation, at);
+`;
+
+/**
+ * Chat history (texts and system cards), kept across app restarts. Replaces
+ * the unused `messages` table from version 1. Its kinds as they were then: `chatShapes` added
+ * shapes.
+ */
+const chatHistory = `
+DROP INDEX messages_channel_sent_at;
+DROP TABLE messages;
+${chatMessagesTable(
+  'chat_messages',
+  CHAT_ITEM_KINDS.filter((k) => k !== 'shape'),
+)}`;
+
+/**
+ * Pins, lines and areas shared in direct messages, kept with their conversation on this phone
+ * only (never the club's stands, areas or property line): chat history takes the `shape` kind.
+ * The table is remade with the new CHECK and its rows copied over.
+ */
+const chatShapes = `
+${chatMessagesTable('chat_messages_next')}
+INSERT INTO chat_messages_next SELECT * FROM chat_messages;
+DROP INDEX chat_messages_conversation_at;
+DROP TABLE chat_messages;
+ALTER TABLE chat_messages_next RENAME TO chat_messages;
+DROP INDEX chat_messages_next_conversation_at;
 CREATE INDEX chat_messages_conversation_at ON chat_messages (conversation, at);
 `;
 
@@ -422,4 +447,5 @@ export const migrations: readonly Migration[] = [
   { version: 16, name: 'refused club edits', sql: refusedClubEdits },
   { version: 17, name: 'safety state', sql: safetyState },
   { version: 18, name: 'map layer choices', sql: mapLayerChoices },
+  { version: 19, name: 'chat shared shapes', sql: chatShapes },
 ];

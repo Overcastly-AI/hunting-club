@@ -1,0 +1,89 @@
+import type { DeliveryState, MemberCheckIn } from '@huntclub/core';
+import {
+  Emitter,
+  SharedShapeKind,
+  type AppMessage,
+  type DeliveryResult,
+  type MeshClientEvents,
+  type SendOptions,
+  type SharedShapeData,
+} from '@huntclub/mesh';
+
+import type { ChatRadio } from '../chat/ChatRadio';
+import type { MapNode } from '../map/meshMapData';
+import { NOW } from './mapFixtures';
+
+/** Our node, and Dale's: the one other hunter the chat fixtures know. */
+export const CHAT_ME = 0x1000;
+export const CHAT_DALE = 0x2000;
+
+/** The chat's radio client: what it sent, results to hand back, and events to fire. */
+export class FakeChatClient extends Emitter<MeshClientEvents> {
+  myNodeNum = CHAT_ME;
+  nodes = new Map<number, MapNode>([[CHAT_DALE, { num: CHAT_DALE, user: { longName: 'Dale' } }]]);
+  sent: { text: string; opts: SendOptions | undefined }[] = [];
+  sentApp: { message: AppMessage; opts: SendOptions | undefined }[] = [];
+  results: DeliveryResult[] = [{ status: 'sent' }];
+  sendText = (body: string, opts?: SendOptions) => {
+    this.sent.push({ text: body, opts });
+    return {
+      id: 100 + this.sent.length,
+      result: Promise.resolve<DeliveryResult>(this.results.shift() ?? { status: 'sent' }),
+    };
+  };
+  sendAppMessage = (message: AppMessage, opts?: SendOptions) => {
+    this.sentApp.push({ message, opts });
+    return {
+      id: 500 + this.sentApp.length,
+      result: Promise.resolve<DeliveryResult>(this.results.shift() ?? { status: 'sent' }),
+    };
+  };
+  fire<K extends keyof MeshClientEvents>(event: K, payload: MeshClientEvents[K]) {
+    this.emit(event, payload);
+  }
+}
+
+/** Counts what the chat tracks, and fires receipts. */
+export class FakeDeliveryTracker extends Emitter<{ delivery: DeliveryState }> {
+  tracked: [number, number][] = [];
+  track = (id: number, expected: number) => void this.tracked.push([id, expected]);
+  fire(d: DeliveryState) {
+    this.emit('delivery', d);
+  }
+}
+
+/**
+ * A party chat radio over the fakes: Dale, checked in where `checkIn` says (the board), and
+ * message ids from a fixed byte (0x2a2a2a2a).
+ */
+export function fakeChatRadio(
+  opts: { checkIn?: Pick<MemberCheckIn, 'node' | 'mode' | 'standId'> } = {},
+) {
+  const checkIn: MemberCheckIn | undefined = opts.checkIn && {
+    checkInId: 1,
+    since: NOW,
+    ...opts.checkIn,
+  };
+  return {
+    client: new FakeChatClient(),
+    delivery: new FakeDeliveryTracker(),
+    board: { get: (n: number) => (n === checkIn?.node ? checkIn : undefined) },
+    audience: 'party',
+    names: { stand: () => 'Creek Stand' },
+    groupSize: () => 2,
+    channelOf: () => 0,
+    segmentOfChannel: () => 'party' as const,
+    random: (n: number) => new Uint8Array(n).fill(0x2a),
+  } satisfies ChatRadio;
+}
+
+/** A drag route by the creek, as a hunter draws it. */
+export const CREEK_ROUTE: SharedShapeData = {
+  shape: SharedShapeKind.Line,
+  label: 'Drag out this way',
+  points: [
+    { lat: 46.35812, lon: -94.20031 },
+    { lat: 46.35907, lon: -94.19876 },
+    { lat: 46.36044, lon: -94.19802 },
+  ],
+};

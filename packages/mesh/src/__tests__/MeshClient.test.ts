@@ -22,6 +22,7 @@ import {
   AppMessageType,
   CheckInMode,
   HUNTCLUB_PORT,
+  SharedShapeKind,
   encodeAppMessage,
   type AppMessage,
 } from '../codec/appPort';
@@ -339,6 +340,29 @@ describe('two radios over the air', () => {
     expect(atBob[0]!.from).toBe(ALICE);
     expect(repeats).toHaveLength(1);
     expect(repeats[0]!.packetId).toBe(retry.id);
+  });
+
+  it('sends a shared shape to one node, like a direct text, and de-duplicates a re-send', async () => {
+    const { alice, bob } = await pair({ duplicates: 1 });
+    const atBob = collect(bob, 'appMessage');
+    const repeats = collect(bob, 'appMessageRepeat');
+    const pin: AppMessage = {
+      type: AppMessageType.SharedShape,
+      id: 0xfeed,
+      sender: ALICE,
+      time: 1_764_150_000,
+      shape: SharedShapeKind.Pin,
+      label: 'Blood trail',
+      points: [{ lat: 46.35812, lon: -94.20031 }],
+    };
+    const first = alice.sendAppMessage(pin, { to: BOB });
+    await tick(300);
+    alice.sendAppMessage(pin, { to: BOB });
+    await tick(300);
+    expect(atBob).toHaveLength(1);
+    expect(atBob[0]).toMatchObject({ from: ALICE, to: BOB, message: pin });
+    expect(repeats).toHaveLength(1);
+    await expect(first.result).resolves.toEqual({ status: 'acked', by: BOB, implicit: false });
   });
 
   it('sends a Receipt back and the sender sees it', async () => {

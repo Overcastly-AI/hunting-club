@@ -2,7 +2,7 @@ import { MAX_TEXT_CHARS } from '@huntclub/mesh';
 
 import { placeLabel } from '../map/labels';
 import type { HunterPlace } from '../map/types';
-import type { ChatItem } from './model';
+import type { ChatItem, TrackedItem } from './model';
 
 /** System card text for a check-in, check-out, help request or shared harvest. */
 export function systemCardText(
@@ -39,8 +39,8 @@ export function charactersLeft(text: string): { left: number; text: string; over
   };
 }
 
-/** Under our own bubble: "Sending…", "Delivered to 2 of 3", "Not sent". */
-export function deliveryText(item: Extract<ChatItem, { kind: 'text' }>): string | undefined {
+/** Under our own bubble (a text or a shared shape): "Sending…", "Delivered to 2 of 3", "Not sent". */
+export function deliveryText(item: TrackedItem): string | undefined {
   if (!item.mine) return undefined;
   if (item.sendState === 'failed') return 'Not sent. Check your radio.';
   if (item.delivered && item.delivered.of > 0)
