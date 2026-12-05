@@ -80,7 +80,7 @@ import {
 } from '../../map/basemaps';
 import { AreaNames, AreasLayer } from '../../map/components/AreasLayer';
 import { DetentSheet } from '../../map/components/DetentSheet';
-import { MAP_CHROME_OFF } from '../../map/components/MapLayers';
+import { FLAT_NORTH_UP, MAP_CHROME_OFF } from '../../map/components/MapLayers';
 import { PropertyLineLayer } from '../../map/components/PropertyLineLayer';
 import { mapLabels } from '../../map/mapLabels';
 import { useReduceMotion } from '../../hooks/useReduceMotion';
@@ -447,7 +447,7 @@ export function ClubMapEditor({
           style={styles.map}
           mapStyle={mapStyle}
           {...MAP_CHROME_OFF}
-          touchRotate={false}
+          {...FLAT_NORTH_UP}
           onRegionDidChange={onRegionDidChange}
           onPress={onMapPress}
         >
