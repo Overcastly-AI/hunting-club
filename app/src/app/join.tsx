@@ -1,7 +1,9 @@
 import { useLinkingURL } from 'expo-linking';
-import { router, useLocalSearchParams } from 'expo-router';
+import { useLocalSearchParams } from 'expo-router';
 
 import { JoinClubScreen } from '../club/JoinClubScreen';
+import { CLUB_TAB_ROUTE } from '../club/routes';
+import { goBackOr } from '../navigation/goBack';
 
 /**
  * Club QR codes: opened by the deep link (huntclub://join?…) or from the
@@ -11,10 +13,5 @@ import { JoinClubScreen } from '../club/JoinClubScreen';
 export default function JoinRoute() {
   const linkingUrl = useLinkingURL();
   const { link } = useLocalSearchParams<{ link?: string }>();
-  return (
-    <JoinClubScreen
-      url={link ?? linkingUrl}
-      onDone={() => (link ? router.back() : router.replace('/party'))}
-    />
-  );
+  return <JoinClubScreen url={link ?? linkingUrl} onDone={() => goBackOr(CLUB_TAB_ROUTE)} />;
 }

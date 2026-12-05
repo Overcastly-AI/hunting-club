@@ -1,7 +1,23 @@
-import { ADMIN_PAGES, MEMBER_ROLE_LABELS, signInCopy } from '@huntclub/shared';
+import { ADMIN_PAGES, CLUB_QR_SCAN_PATH, MEMBER_ROLE_LABELS, signInCopy } from '@huntclub/shared';
 
 import { tabTitle } from '../navigation/tabs';
 import { partyCopy } from '../party/copy';
+import type { InviteRefusal } from './sync';
+
+/** What to do about a refused invite: scan a new Club QR code where the app scans them. */
+const NEW_CODE = `Ask your club admin for a new Club QR code and scan it (${CLUB_QR_SCAN_PATH}).`;
+
+/**
+ * Why the club did not add this hunter with their Club QR code, and what to do next. The radio
+ * already works with the club either way (it joined from the code itself).
+ */
+const INVITE_REFUSED: Record<InviteRefusal, string> = {
+  invite_not_found: `The club no longer has this invite. ${NEW_CODE}`,
+  invite_expired: `This invite has expired. ${NEW_CODE}`,
+  invite_used_up: `This invite has been used as many times as it allows. ${NEW_CODE}`,
+  club_inactive: `The club cannot add members until its plan is on. Ask your club admin to start or renew it on the web admin's ${ADMIN_PAGES.billing} page, then tap Update club info.`,
+  club_full: 'The club has no room for another member on its plan. Ask your club admin.',
+};
 
 /** Every word the club screens show. Plain language; never channels or keys (CLAUDE.md). */
 export const clubCopy = {
@@ -11,6 +27,13 @@ export const clubCopy = {
     none: `Joining a club? Tap ${partyCopy.entry.title} and scan the Club QR code your club admin shows you.`,
     role: MEMBER_ROLE_LABELS,
     pending: 'Joined on the radio. Sign in when you have signal to finish joining the club.',
+    /** Signed in, the invite not redeemed yet (no signal so far): it happens on its own. */
+    pendingSignedIn:
+      'Joined on the radio. The club adds you to its roster the next time this phone has signal.',
+    /** The club refused the invite: the title of the Alert over why (inviteRefused). */
+    notAdded: 'Not added to the club yet',
+    inviteRefused: (reason: InviteRefusal) =>
+      `${INVITE_REFUSED[reason]} Your radio already works with the club.`,
     featuresOpen: 'Club features are on.',
     featuresClosed:
       'Club features are paused until the club renews. Radio, chat and Ask for a Hand still work.',
@@ -49,7 +72,12 @@ export const clubCopy = {
     intro: 'Tell your club who you are. This shows on the club roster.',
     join: 'Join club',
     joined: 'You joined the club on the radio.',
+    /** Signed out: the one step left, said before the button that takes it. */
+    signInNext:
+      'Sign in once with your email to finish joining. The club then adds you to its roster and sends its map, stands and areas.',
     signInToFinish: 'Sign in to finish joining',
+    joining: 'Joining…',
+    saveFailed: 'Could not save the club on this phone. Try again.',
     done: 'Done',
     notClub: `This QR code is for a hunting party. Scan it from ${partyCopy.entry.title} on the ${tabTitle('party')} tab to join the party.`,
     badLink: 'This QR code is not a Hunt Club code.',

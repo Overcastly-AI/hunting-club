@@ -246,6 +246,14 @@ export function fakeClubClient(data: FakeClubData = sampleData()): ClubApiClient
     },
     listInvites: async () => data.invites,
     async createInvite(clubId, request) {
+      // The club service's own check: an invite nobody could redeem is refused.
+      if (clubPlanState(data.subscription, Date.now()) !== 'open') {
+        throw new ClubApiRequestError(
+          'club_inactive',
+          403,
+          'invites need an active club subscription',
+        );
+      }
       const now = new Date().toISOString();
       const invite: Invite = {
         id: crypto.randomUUID(),

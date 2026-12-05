@@ -5,7 +5,7 @@ import { radioCopy } from './src/radio/copy.ts';
 // Constants-only subpath of the shared design tokens (Expo's config loader reads it).
 import { colors } from '@huntclub/design/colors';
 // App identifiers, shared with infra (universal-link files): one source of truth.
-import { APP_ID, APP_NAME, URL_SCHEME } from '@huntclub/shared/app';
+import { APP_ID, APP_LINK_PATHS, APP_NAME, URL_SCHEME, WEB_DOMAINS } from '@huntclub/shared/app';
 
 /**
  * EAS project id: the one place it lives. Project @overcastly/hunt-club-mesh
@@ -52,6 +52,26 @@ const RADIO_PLUGINS: NonNullable<ExpoConfig['plugins']> = [
 const CAMERA_USAGE =
   'Hunt Club Mesh uses the camera only to scan party and club QR codes. No photos are taken or saved.';
 
+/**
+ * Join links (`https://<web domain>/join#…`, the Club QR code a phone camera scans or a link sent
+ * in Messages) open the app straight away on both platforms once the domain vouches for it: iOS
+ * reads the AASA file infra publishes with APPLE_TEAM_ID, Android the assetlinks.json file (once
+ * the signing fingerprints are in infra/config). Until then the /join page's "Open in Hunt Club
+ * Mesh" button hands over with the URL scheme.
+ */
+const LINK_HOSTS = Object.values(WEB_DOMAINS);
+const IOS_ASSOCIATED_DOMAINS = LINK_HOSTS.map((host) => `applinks:${host}`);
+const ANDROID_APP_LINKS: NonNullable<NonNullable<ExpoConfig['android']>['intentFilters']> = [
+  {
+    action: 'VIEW',
+    autoVerify: true,
+    data: LINK_HOSTS.flatMap((host) =>
+      APP_LINK_PATHS.map((pathPrefix) => ({ scheme: 'https', host, pathPrefix })),
+    ),
+    category: ['BROWSABLE', 'DEFAULT'],
+  },
+];
+
 const config: ExpoConfig = {
   name: APP_NAME,
   slug: 'hunt-club-mesh',
@@ -68,6 +88,7 @@ const config: ExpoConfig = {
   ios: {
     supportsTablet: true,
     bundleIdentifier: APP_ID,
+    associatedDomains: IOS_ASSOCIATED_DOMAINS,
     infoPlist: {
       NSLocationWhenInUseUsageDescription: LOCATION_USAGE,
       // Export compliance (App Store Connect): only standard encryption (Meshtastic AES, HTTPS).
@@ -77,6 +98,7 @@ const config: ExpoConfig = {
   },
   android: {
     package: APP_ID,
+    intentFilters: ANDROID_APP_LINKS,
     adaptiveIcon: {
       backgroundColor: colors.surface,
       foregroundImage: './assets/android-icon-foreground.png',
