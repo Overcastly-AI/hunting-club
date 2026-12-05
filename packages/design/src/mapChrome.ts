@@ -194,8 +194,8 @@ export const mapChrome = {
   footer: { height: 24, clearance: 8 },
   /**
    * A layer's legend chip (docs/research/map-layers-2026-12-05.md "Legend"): bottom left, `gap`
-   * px above the footer line (riding it, and beside a side sheet with it), no box, 13 px on the
-   * map halo (`labels.text`). Folded (as it first shows) it is one line drawn `line` px tall (its
+   * px above the footer line (riding it, and beside a side sheet with it), its words 13 px: the
+   * head on the HUD (`head`, below), the stops on the map halo (`labels.text`). Folded (as it first shows) it is one line drawn `line` px tall (its
    * hit area 48, added invisibly, as every control's): its colours as a strip of `strip` px
    * squares, the layer's name and its note ("Not a right to hunt"), as wide as its words. Opened
    * it is at most `width` wide: the name and note over the stops, each a

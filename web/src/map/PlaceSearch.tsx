@@ -5,6 +5,7 @@ import {
   placeSearchShown,
   type PlaceResult,
   type PlaceSearched,
+  type PlaceSearchNear,
 } from '@huntclub/shared';
 import { Button } from '@huntclub/ui/components/button';
 import { Input } from '@huntclub/ui/components/input';
@@ -24,6 +25,8 @@ import { MAP_SLOTS } from './slots';
 export function PlaceSearch(props: {
   /** `findLand`: the map has nowhere to open (shared asksToFindLand). `search`: Search opened it. */
   mode: 'findLand' | 'search';
+  /** Where nearer places rank first: the map's middle once it shows somewhere (placeSearchNear). */
+  near: PlaceSearchNear | null;
   onPick: (result: PlaceResult) => void;
   /** Use my location (findLand): null where this browser cannot find where it is. */
   onUseLocation: (() => void) | null;
@@ -42,7 +45,7 @@ export function PlaceSearch(props: {
     e.preventDefault();
     if (!query.trim()) return;
     setBusy(true);
-    const answer = await search(query);
+    const answer = await search(query, props.near);
     if (!answer) return;
     setBusy(false);
     setSearched(answer);

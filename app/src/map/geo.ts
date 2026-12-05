@@ -1,10 +1,16 @@
 import type { LatLon } from '@huntclub/mesh';
-import { downwindBearing, mapWorldSize, mercatorLonLat, mercatorXY } from '@huntclub/shared';
+import {
+  distanceMeters,
+  downwindBearing,
+  EARTH_CIRCUMFERENCE_METRES,
+  EARTH_RADIUS_METRES,
+  mapWorldSize,
+  mercatorLonLat,
+  mercatorXY,
+} from '@huntclub/shared';
 
 import type { Bounds } from './tiles';
 
-const EARTH_RADIUS_M = 6_371_008.8;
-const EARTH_CIRCUMFERENCE_M = 40_075_016.686;
 const DEG = Math.PI / 180;
 const FOOT_M = 0.3048;
 export const MILE_M = 1609.344;
@@ -14,7 +20,7 @@ export const worldPoints = mapWorldSize;
 
 /** Ground metres per screen point at a MapLibre (512 px based) zoom. */
 export function metersPerPoint(lat: number, zoom: number): number {
-  return (EARTH_CIRCUMFERENCE_M * Math.cos(lat * DEG)) / worldPoints(zoom);
+  return (EARTH_CIRCUMFERENCE_METRES * Math.cos(lat * DEG)) / worldPoints(zoom);
 }
 
 /** Scale bar lengths, shortest first. 500 ft is the spec's default at hunting zooms. */
@@ -45,7 +51,7 @@ export function scaleBar(lat: number, zoom: number): { width: number; label: str
 
 /** The point reached by going `distance` metres from `start` on a compass bearing. */
 export function destination(start: LatLon, bearingDeg: number, distance: number): LatLon {
-  const d = distance / EARTH_RADIUS_M;
+  const d = distance / EARTH_RADIUS_METRES;
   const theta = bearingDeg * DEG;
   const phi1 = start.lat * DEG;
   const lambda1 = start.lon * DEG;
@@ -82,15 +88,8 @@ export function scentLabelPosition(origin: LatLon, windFromDeg: number): LatLon 
   return destination(origin, downwindBearing(windFromDeg), (SCENT_CONE.lengthMeters * 2) / 3);
 }
 
-/** Great-circle distance in metres. */
-export function distanceMeters(a: LatLon, b: LatLon): number {
-  const phi1 = a.lat * DEG;
-  const phi2 = b.lat * DEG;
-  const dPhi = (b.lat - a.lat) * DEG;
-  const dLambda = (b.lon - a.lon) * DEG;
-  const h = Math.sin(dPhi / 2) ** 2 + Math.cos(phi1) * Math.cos(phi2) * Math.sin(dLambda / 2) ** 2;
-  return 2 * EARTH_RADIUS_M * Math.asin(Math.min(1, Math.sqrt(h)));
-}
+/** Great-circle distance in metres (shared, with the place search's ranking). */
+export { distanceMeters };
 
 /** Initial compass bearing from `a` to `b`, 0–360 degrees. */
 export function bearingDeg(a: LatLon, b: LatLon): number {

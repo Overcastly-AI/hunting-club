@@ -36,7 +36,13 @@ import {
   STAND_MOVE,
 } from '@huntclub/shared';
 import { mapChrome, sheetLayout, uiThemes, type SheetDetent } from '@huntclub/design';
-import { placeSearchFetch, TEST_SQUARE, type PlaceSearchAnswers } from '@huntclub/shared/testing';
+import {
+  BIBB_COUNTY,
+  MACON_GA,
+  placeSearchFetch,
+  TEST_SQUARE,
+  type PlaceSearchAnswers,
+} from '@huntclub/shared/testing';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react-native';
 
 import { ChevronRight } from 'lucide-react-native';
@@ -913,11 +919,11 @@ describe('finding the land (UAT 2026-12-05: "How am I supposed to find my land o
     expect(screen.getByText(FIND_YOUR_LAND.line)).toBeTruthy();
     expect(screen.getByLabelText(PLACE_SEARCH_WORDS.field)).toBeTruthy();
     // Use my location asks (the first time) and flies there.
-    mockLocation.locate.mockResolvedValue({ lat: 32.84, lon: -83.63 });
+    mockLocation.locate.mockResolvedValue({ lat: MACON_GA.lat, lon: MACON_GA.lon });
     await fireEvent.press(screen.getByText(FIND_YOUR_LAND.useLocation));
     await waitFor(() =>
       expect(fakeCamera.flyTo).toHaveBeenCalledWith({
-        center: [-83.63, 32.84],
+        center: [MACON_GA.lon, MACON_GA.lat],
         zoom: CENTER_ON_ME_ZOOM,
         ...MAP_RESET_CAMERA,
       }),
@@ -940,8 +946,8 @@ describe('finding the land (UAT 2026-12-05: "How am I supposed to find my land o
 
   it('searches public services from the phone, lists what it found and flies to a pick', async () => {
     const calls = services({
-      gnis: [{ name: 'Macon', state: 'GA', county: 'Bibb', lon: -83.63, lat: 32.84 }],
-      counties: [{ name: 'Bibb', state: 'Georgia', bounds: [-83.89, 32.66, -83.49, 32.95] }],
+      gnis: [MACON_GA],
+      counties: [BIBB_COUNTY],
     });
     await openEditor('admin', { stands: [] });
     await fireEvent.changeText(await screen.findByLabelText(PLACE_SEARCH_WORDS.field), 'Macon');
@@ -954,7 +960,7 @@ describe('finding the land (UAT 2026-12-05: "How am I supposed to find my land o
     expect(calls.every((url) => url.startsWith('https://carto.nationalmap.gov/'))).toBe(true);
     await fireEvent.press(screen.getByText('Macon'));
     expect(fakeCamera.flyTo).toHaveBeenCalledWith({
-      center: [-83.63, 32.84],
+      center: [MACON_GA.lon, MACON_GA.lat],
       zoom: PLACE_TILE_ZOOM.place - TILE_ZOOM_OFFSET,
       ...MAP_RESET_CAMERA,
     });
@@ -964,7 +970,7 @@ describe('finding the land (UAT 2026-12-05: "How am I supposed to find my land o
     await fireEvent.changeText(screen.getByLabelText(PLACE_SEARCH_WORDS.field), 'Bibb County');
     await fireEvent.press(screen.getByLabelText(PLACE_SEARCH_WORDS.submit));
     await fireEvent.press(await screen.findByText('Bibb County'));
-    expect(fakeCamera.fitBounds.mock.calls.at(-1)![0]).toEqual([-83.89, 32.66, -83.49, 32.95]);
+    expect(fakeCamera.fitBounds.mock.calls.at(-1)![0]).toEqual(BIBB_COUNTY.bounds);
   });
 
   it('says search needs signal offline, and when nothing was found', async () => {

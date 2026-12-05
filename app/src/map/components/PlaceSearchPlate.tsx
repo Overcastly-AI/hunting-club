@@ -6,6 +6,7 @@ import {
   placeSearchShown,
   type PlaceResult,
   type PlaceSearched,
+  type PlaceSearchNear,
 } from '@huntclub/shared';
 import { LocateFixed, MapPin, Search, X } from 'lucide-react-native';
 import { useState } from 'react';
@@ -21,6 +22,8 @@ type Props = {
    * location. `search`: the Search control opened it.
    */
   mode: 'findLand' | 'search';
+  /** Where nearer places rank first: your fix, else the map's middle (shared placeSearchNear). */
+  near: PlaceSearchNear | null;
   /** A result picked: the map goes there (resetCamera flyToPlace) and the plate closes. */
   onPick: (result: PlaceResult) => void;
   /** Use my location: asks for location the first time, then flies to you. */
@@ -52,7 +55,7 @@ export function PlaceSearchPlate(props: Props) {
   const run = async () => {
     if (!query.trim()) return;
     setBusy(true);
-    const answer = await search(query);
+    const answer = await search(query, props.near);
     if (!answer) return;
     setBusy(false);
     setSearched(answer);
