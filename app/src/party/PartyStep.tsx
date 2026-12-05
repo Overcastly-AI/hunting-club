@@ -1,11 +1,11 @@
 import { ScanQrCode, Users } from 'lucide-react-native';
-import { useState } from 'react';
 
 import { Screen } from '../components/Screen';
 import { radioCopy } from '../radio/copy';
 import { partyCopy } from './copy';
 import { PartyScanFeedback, usePartyScan } from './usePartyScan';
 import { usePartyView } from './usePartyView';
+import { useStartParty } from './useStartParty';
 import { Alert, Button } from '../ui';
 
 type Props = {
@@ -23,20 +23,8 @@ export function PartyStep({ onNext, onClubCode }: Props) {
   const scan = usePartyScan(onClubCode);
   const { service, setError } = scan;
   const party = usePartyView(service);
-  const [starting, setStarting] = useState(false);
+  const { starting, start } = useStartParty(service, setError);
   const busy = starting || scan.joining;
-
-  const start = async () => {
-    setStarting(true);
-    setError(null);
-    try {
-      await service!.create();
-    } catch {
-      setError(copy.failed);
-    } finally {
-      setStarting(false);
-    }
-  };
 
   return (
     <Screen title={copy.title} description={copy.body}>

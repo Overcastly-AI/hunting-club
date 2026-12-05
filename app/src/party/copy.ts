@@ -35,10 +35,29 @@ export const partyCopy = {
     joining: 'Joining the party…',
     joined: 'You are in the party. Your party sees you on the map once you check in.',
     needsRadio: 'Pair your radio first to join a party, then scan the Party QR code again.',
-    alreadyInParty: 'You are already in a party, so this phone cannot join another one.',
+    alreadyInParty: 'You are already in a party. Leave it to join this one.',
+    /** Offered with alreadyInParty: leaves your party, then joins the one just scanned. */
+    leaveAndJoin: 'Leave and join this one',
     full: (max: number) => `That party is full. A party has room for ${max} hunters.`,
     notACode: 'That isn’t a Hunt Club Party QR code. Try scanning again.',
     failed: 'Could not join the party. Check your radio is connected and try again.',
+  },
+  /** The Party group on the Club tab: start one, who is in it, and leaving it. */
+  section: {
+    title: 'Your party',
+    empty: 'Start a party, then friends scan its Party QR code to join you.',
+    needsRadio: 'Pair your radio to start a party.',
+    waiting: 'Nobody has joined yet. Friends scan your Party QR code below.',
+    /** A member whose radio has not sent its name yet. */
+    unnamed: 'Hunter’s radio',
+    heard: (ago: string) => `Radio heard ${ago}`,
+    leave: 'Leave party',
+    leaveTitle: 'Leave this party?',
+    leaveBody:
+      'Your radio stops hearing this party, and they stop seeing you. Scan a friend’s Party QR code to come back.',
+    slideToLeave: 'Slide to leave party',
+    leaveFailed: 'Could not leave the party. Check your radio is connected and try again.',
+    left: 'You left the party.',
   },
   qr: {
     title: 'Party QR code',

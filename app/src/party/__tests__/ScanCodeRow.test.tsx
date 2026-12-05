@@ -1,16 +1,13 @@
 import { fireEvent, screen } from '@testing-library/react-native';
 import { router } from 'expo-router';
-import { useContext } from 'react';
-import { Text } from 'react-native';
 
 import { JOIN_ROUTE } from '../../club/routes';
 import { ensureCameraPermission } from '../../permissions/camera';
 import { clubJoinUrl, partyJoinUrl } from '../../test-utils/fakeClubApi';
 import { scanWith } from '../../test-utils/fakeQrScanner';
-import { REMEMBERED_RADIO } from '../../test-utils/radioFixtures';
-import { renderWithRadio } from '../../test-utils/renderWithRadio';
+import { inParty, renderParty } from '../../test-utils/partyFixtures';
+import { RADIO_B } from '../../test-utils/radioFixtures';
 import { partyCopy } from '../copy';
-import { PartyRadioContext } from '../PartyRadio';
 import { SCAN_ROW_LABEL, ScanCodeRow } from '../ScanCodeRow';
 
 jest.mock(
@@ -32,26 +29,8 @@ afterEach(() => {
 
 const copy = partyCopy.scan;
 
-const LINK_UP = 'party service up';
-/** Says when the radio link (and so the party service) is up. */
-function LinkUp() {
-  return useContext(PartyRadioContext) ? <Text>{LINK_UP}</Text> : null;
-}
-
-async function renderRow(withRadio = true) {
-  const rendered = await renderWithRadio(
-    <>
-      <LinkUp />
-      <ScanCodeRow />
-    </>,
-    {
-      ...(withRadio ? { remembered: REMEMBERED_RADIO } : {}),
-      services: { partyConfig: { discoveryMs: 0 } },
-    },
-  );
-  if (withRadio) await screen.findByText(LINK_UP);
-  return rendered;
-}
+const renderRow = (withRadio = true) =>
+  renderParty(<ScanCodeRow />, withRadio ? {} : { radio: false });
 
 describe('ScanCodeRow (Club tab)', () => {
   it('joins the party from a friend’s Party QR code', async () => {
@@ -81,6 +60,32 @@ describe('ScanCodeRow (Club tab)', () => {
     await renderRow();
     await scanWith(SCAN_ROW_LABEL, 'https://example.com/menu');
     expect(await screen.findByText(copy.notACode)).toBeTruthy();
+  });
+
+  it('in a party already, offers Leave and join this one, and only joins when asked', async () => {
+    const services = inParty([RADIO_B]);
+    const { radio } = await renderParty(<ScanCodeRow />, { services });
+    const before = radio.adminLog.length;
+    await scanWith(SCAN_ROW_LABEL, partyJoinUrl());
+
+    expect(await screen.findByText(copy.alreadyInParty)).toBeTruthy();
+    expect(radio.adminLog).toHaveLength(before); // nothing changed on the radio yet
+    expect((await services.partyStore.load())!.id).toBe('partyAAA');
+
+    await fireEvent.press(screen.getByRole('button', { name: copy.leaveAndJoin }));
+    expect(await screen.findByText(copy.joined)).toBeTruthy();
+    expect(screen.queryByRole('button', { name: copy.leaveAndJoin })).toBeNull();
+    expect(await services.partyStore.load()).toMatchObject({ id: 'p1', role: 'member' });
+  });
+
+  it('drops the Leave and join offer when you scan again', async () => {
+    await renderParty(<ScanCodeRow />, { services: inParty() });
+    await scanWith(SCAN_ROW_LABEL, partyJoinUrl());
+    expect(await screen.findByRole('button', { name: copy.leaveAndJoin })).toBeTruthy();
+
+    await scanWith(SCAN_ROW_LABEL, 'https://example.com/menu');
+    expect(await screen.findByText(copy.notACode)).toBeTruthy();
+    expect(screen.queryByRole('button', { name: copy.leaveAndJoin })).toBeNull();
   });
 
   it('opens no camera when the camera is refused', async () => {

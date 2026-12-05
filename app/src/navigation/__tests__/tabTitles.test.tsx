@@ -10,7 +10,7 @@ import { TABS, tabTitle } from '../tabs';
 jest.mock('../../about/AboutSection', () => ({ AboutSection: () => null }));
 jest.mock('../../club/ClubSection', () => ({ ClubSection: () => null }));
 jest.mock('../../harvest/HarvestList', () => ({ HarvestList: () => null }));
-jest.mock('../../party/PartyQr', () => ({ PartyQr: () => null }));
+jest.mock('../../party/PartySection', () => ({ PartySection: () => null }));
 jest.mock('../../profile/NamePrompt', () => ({ YourNameSection: () => null }));
 jest.mock('../../radio/ui/RadioStatus', () => ({ RadioStatus: () => null }));
 jest.mock('../../safety/components/SafetyNote', () => ({ SafetyNote: () => null }));

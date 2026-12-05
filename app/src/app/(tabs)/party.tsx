@@ -6,7 +6,7 @@ import { ClubSection } from '../../club/ClubSection';
 import { Screen } from '../../components/Screen';
 import { HarvestList } from '../../harvest/HarvestList';
 import { tabTitle } from '../../navigation/tabs';
-import { PartyQr } from '../../party/PartyQr';
+import { PartySection } from '../../party/PartySection';
 import { ScanCodeRow } from '../../party/ScanCodeRow';
 import { YourNameSection } from '../../profile/NamePrompt';
 import { radioCopy } from '../../radio/copy';
@@ -18,15 +18,15 @@ import { ListGroup, ListGroupBody, ListRow, ListRowIcon } from '../../ui';
 
 /**
  * The Club tab, laid out as a settings list: the club (its header and rows, and the club
- * account), Scan a QR code (a friend's Party QR code or a Club QR code), the Party QR code, your
- * name, My harvests, your radio, Theme and About, each a group of rows. No subtitle: the groups say what is here.
+ * account), Scan a QR code (a friend's Party QR code or a Club QR code), your party (start it, its
+ * members, the Party QR code, leave it), your name, My harvests, your radio, Theme and About, each a group of rows. No subtitle: the groups say what is here.
  */
 export default function ClubTabScreen() {
   return (
     <Screen title={tabTitle('party')}>
       <ClubSection />
       <ScanCodeRow />
-      <PartyQr />
+      <PartySection />
       <YourNameSection />
       <HarvestList />
       <ListGroup title={radioCopy.settingsEntry}>
