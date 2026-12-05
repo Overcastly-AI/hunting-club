@@ -44,6 +44,7 @@ import {
   MAP_LAYER_GROUP_LABELS,
   mapLegends,
   OPACITY_STEP_LABELS,
+  openLegend,
   OPACITY_STEPS,
   OVERLAY_LAYERS,
   OVERLAY_LIMIT_PROMPT,
@@ -57,6 +58,7 @@ import {
   swapOverlay,
   switchOverlay,
   thumbTileUrl,
+  toggleLegend,
   ringsLabelPoint,
   STAND_STATUS_LABELS,
   STAND_TYPE_LABELS,
@@ -406,14 +408,17 @@ export function ClubMap(props: {
   // The layer choices: the page's remembered ones, else this map's own while it is open.
   const [ownLayers, setOwnLayers] = useState<LayerChoices>(DEFAULT_LAYER_CHOICES);
   const choices = props.layers ?? ownLayers;
-  // The legend chips the admin hid (their X); a layer turned off forgets it.
+  // The legend chips the admin hid (their X) and opened (folded until then); a layer turned off
+  // forgets both.
   const [hiddenLegends, setHiddenLegends] = useState<OverlayId[]>([]);
+  const [openLegends, setOpenLegends] = useState<OverlayId[]>([]);
   const setChoices = (next: LayerChoices) => {
     setHiddenLegends((hidden) => keepHiddenLegends(hidden, next));
+    setOpenLegends((open) => keepHiddenLegends(open, next));
     (props.onLayersChange ?? setOwnLayers)(next);
   };
   // A map drawing live layers of its own choice shows their legends (not a small map's).
-  const legends = props.layers && !compact ? mapLegends(choices, hiddenLegends) : [];
+  const legends = props.layers && !compact ? mapLegends(choices, hiddenLegends, openLegends) : [];
   const areas = choices.on.areas ? props.areas : [];
   const stands = choices.on.stands ? props.stands : [];
   // The plan fits clear of the icon stack and above the footer line.
@@ -836,6 +841,7 @@ export function ClubMap(props: {
             onOpenChange={setLayersOpen}
             onShowLegend={(id) => {
               setHiddenLegends((hidden) => showLegend(hidden, id));
+              setOpenLegends((open) => openLegend(open, id));
               setLayersOpen(false);
             }}
           />
@@ -843,6 +849,7 @@ export function ClubMap(props: {
         {legends.length ? (
           <MapLegend
             legends={legends}
+            onToggle={(id) => setOpenLegends((open) => toggleLegend(open, id))}
             onHide={(id) => setHiddenLegends((hidden) => hideLegend(hidden, id))}
           />
         ) : null}

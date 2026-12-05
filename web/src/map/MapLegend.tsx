@@ -1,23 +1,36 @@
 // The legend chips of the layers on (docs/DESIGN.md "Map chrome"; shared `mapLegends`), as the
 // app draws them: bottom left over the footer line (riding it up with a sheet, or beside a side
-// sheet: --map-footer-lift and --map-footer-shift), no box. Each is the layer's name and its note
-// ("Not a right to hunt") beside its X (a HUD circle in a 48 px target), then its stops: a swatch
-// edged in the map text's colour, and the words, 13 px on the map halo, so colour is never the only
-// cue. Past `--map-chrome-legend-list-height` the stops scroll. No inline styles: the swatch's
-// colour is an SVG attribute, every size a `--map-chrome-legend-*` variable.
+// sheet: --map-footer-lift and --map-footer-shift), no box, 13 px on the map halo. Folded, as it
+// first shows, a chip is one line (a 48 px target on touch): its colours as a strip, the layer's name and its note
+// ("Not a right to hunt"), so it stays inside the map's chrome budget; a tap opens it. Open, it is
+// the name and note (a tap folds it) beside its X (a HUD circle in a 48 px target), then its
+// stops: a swatch edged in the map text's colour, and the words, so colour is never the only cue.
+// Past `--map-chrome-legend-list-height` the stops scroll. No inline styles: a swatch's colour is
+// an SVG attribute, every size a `--map-chrome-legend-*` variable.
 import { mapChrome } from '@huntclub/design';
-import { LEGEND_WORDS, type LegendLayer, type OverlayId } from '@huntclub/shared';
+import {
+  LEGEND_WORDS,
+  legendToggleHint,
+  type LegendChip,
+  type LegendStop,
+  type OverlayId,
+} from '@huntclub/shared';
 import { hudSurface } from '@huntclub/ui/lib/styles';
 import { cn } from '@huntclub/ui/lib/utils';
-import { X } from 'lucide-react';
+import { ChevronDown, ChevronUp, X } from 'lucide-react';
 import { useId } from 'react';
-import { haloHtmlText, mapFade } from './classes';
+import { haloHtmlText, haloSwatch, mapFade } from './classes';
 import { MAP_SLOTS } from './slots';
 
-const SWATCH = mapChrome.legend.swatch;
+const { swatch: SWATCH, strip: STRIP } = mapChrome.legend;
+
+/** The words' line: drawn one line tall, no box; on touch its hit area is 48 (`hit`). */
+const toggle =
+  'hit relative flex min-h-(--map-chrome-legend-line) cursor-pointer items-center gap-2 border-0 bg-transparent p-0 text-left text-inherit outline-none focus-visible:outline-2 focus-visible:outline-ring';
 
 export function MapLegend(props: {
-  legends: readonly LegendLayer[];
+  legends: readonly LegendChip[];
+  onToggle: (id: OverlayId) => void;
   onHide: (id: OverlayId) => void;
 }) {
   const id = useId();
@@ -26,64 +39,129 @@ export function MapLegend(props: {
       data-slot={MAP_SLOTS.legend}
       className={cn(
         mapFade,
-        'absolute bottom-[calc(var(--map-chrome-legend-bottom)+var(--map-footer-lift,0px))] left-[calc(var(--map-chrome-inset)+var(--map-footer-shift,0px))] z-2 grid w-(--map-chrome-legend-width) max-w-[calc(100%-2*var(--map-chrome-inset))] gap-2 transition-[opacity,visibility,bottom,left] in-data-sheet-dragging:transition-none',
+        'absolute bottom-[calc(var(--map-chrome-legend-bottom)+var(--map-footer-lift,0px))] left-[calc(var(--map-chrome-inset)+var(--map-footer-shift,0px))] z-2 grid max-w-[calc(100%-2*var(--map-chrome-inset))] justify-items-start gap-2 transition-[opacity,visibility,bottom,left] in-data-sheet-dragging:transition-none',
       )}
     >
       {props.legends.map((layer) => (
         <section
           key={layer.id}
           data-legend={layer.id}
+          data-open={layer.open || undefined}
           aria-labelledby={`${id}-${layer.id}`}
-          className={cn('grid gap-1 text-small', haloHtmlText)}
+          className={cn(
+            'grid max-w-full gap-1 text-small',
+            layer.open && 'w-(--map-chrome-legend-width)',
+            haloHtmlText,
+          )}
         >
-          <div className="flex items-center gap-1">
-            <div className="grid min-w-0 flex-1">
-              <h3 id={`${id}-${layer.id}`} className="m-0 text-small font-semibold">
-                {layer.label}
-              </h3>
-              {layer.legend.note ? <p className="m-0 font-medium">{layer.legend.note}</p> : null}
-            </div>
+          <span id={`${id}-${layer.id}-hint`} hidden>
+            {legendToggleHint(layer)}
+          </span>
+          {layer.open ? (
+            <>
+              <div className="flex items-center gap-1">
+                <button
+                  type="button"
+                  aria-expanded
+                  aria-describedby={`${id}-${layer.id}-hint`}
+                  onClick={() => props.onToggle(layer.id)}
+                  className={cn(toggle, 'min-w-0 flex-1')}
+                >
+                  <span className="grid min-w-0 flex-1">
+                    <span id={`${id}-${layer.id}`} className="font-semibold">
+                      {layer.label}
+                    </span>
+                    {layer.legend.note ? (
+                      <span className="font-medium">{layer.legend.note}</span>
+                    ) : null}
+                  </span>
+                  <ChevronDown aria-hidden className="size-4 shrink-0" />
+                </button>
+                <button
+                  type="button"
+                  aria-label={LEGEND_WORDS.hide(layer.label)}
+                  onClick={() => props.onHide(layer.id)}
+                  className="group/x grid size-12 shrink-0 cursor-pointer place-items-center border-0 bg-transparent p-0 outline-none"
+                >
+                  <span
+                    className={cn(
+                      'grid size-(--map-chrome-legend-dismiss) place-items-center rounded-full text-foreground group-hover/x:bg-accent group-focus-visible/x:outline-2 group-focus-visible/x:outline-ring',
+                      hudSurface,
+                    )}
+                  >
+                    <X aria-hidden className="size-4" />
+                  </span>
+                </button>
+              </div>
+              <ul className="m-0 grid max-h-(--map-chrome-legend-list-height) list-none gap-1 overflow-y-auto overscroll-contain p-0 touch-pan-y!">
+                {layer.legend.stops.map((stop) => (
+                  <li key={stop.label} className="flex items-center gap-2 font-medium">
+                    <Swatches
+                      stops={[stop]}
+                      size={SWATCH}
+                      className="size-(--map-chrome-legend-swatch)"
+                    />
+                    {stop.label}
+                  </li>
+                ))}
+              </ul>
+            </>
+          ) : (
             <button
               type="button"
-              aria-label={LEGEND_WORDS.hide(layer.label)}
-              onClick={() => props.onHide(layer.id)}
-              className="group/x grid size-12 shrink-0 cursor-pointer place-items-center border-0 bg-transparent p-0 outline-none"
+              aria-expanded={false}
+              aria-describedby={`${id}-${layer.id}-hint`}
+              onClick={() => props.onToggle(layer.id)}
+              className={cn(toggle, 'max-w-full')}
             >
-              <span
-                className={cn(
-                  'grid size-(--map-chrome-legend-dismiss) place-items-center rounded-full text-foreground group-hover/x:bg-accent group-focus-visible/x:outline-2 group-focus-visible/x:outline-ring',
-                  hudSurface,
-                )}
-              >
-                <X aria-hidden className="size-4" />
+              <Swatches
+                stops={layer.legend.stops}
+                size={STRIP}
+                className="h-(--map-chrome-legend-strip)"
+              />
+              <span id={`${id}-${layer.id}`} className="shrink-0 font-semibold">
+                {layer.label}
               </span>
+              {layer.legend.note ? (
+                <span className="min-w-0 font-medium">{layer.legend.note}</span>
+              ) : null}
+              <ChevronUp aria-hidden className="size-4 shrink-0" />
             </button>
-          </div>
-          <ul className="m-0 grid max-h-(--map-chrome-legend-list-height) list-none gap-1 overflow-y-auto overscroll-contain p-0 touch-pan-y!">
-            {layer.legend.stops.map((stop) => (
-              <li key={stop.label} className="flex items-center gap-2 font-medium">
-                <svg
-                  aria-hidden="true"
-                  className="size-(--map-chrome-legend-swatch) shrink-0 overflow-visible drop-shadow-[0_0_var(--map-chrome-label-halo)_var(--color-map-halo)]"
-                  viewBox={`0 0 ${SWATCH} ${SWATCH}`}
-                >
-                  {/* The service's own colour (data, not a theme colour), edged inside the square. */}
-                  <rect
-                    x={1}
-                    y={1}
-                    width={SWATCH - 2}
-                    height={SWATCH - 2}
-                    fill={stop.color}
-                    strokeWidth={2}
-                    className="stroke-foreground"
-                  />
-                </svg>
-                {stop.label}
-              </li>
-            ))}
-          </ul>
+          )}
         </section>
       ))}
     </div>
+  );
+}
+
+/**
+ * Stops' colours as `size` px squares in a row, edged in the map text's colour: one beside its
+ * words when open, the whole strip on the folded line. The colours are the layer's tokens (map
+ * data, not theme colours), set as SVG attributes.
+ */
+function Swatches(props: { stops: readonly LegendStop[]; size: number; className: string }) {
+  const { size, stops } = props;
+  const width = size * stops.length;
+  return (
+    <svg
+      aria-hidden="true"
+      className={cn('shrink-0 overflow-visible', haloSwatch, props.className)}
+      viewBox={`0 0 ${width} ${size}`}
+      width={width}
+      height={size}
+    >
+      {stops.map((stop, i) => (
+        <rect key={stop.label} x={i * size} y={0} width={size} height={size} fill={stop.color} />
+      ))}
+      <rect
+        x={1}
+        y={1}
+        width={width - 2}
+        height={size - 2}
+        fill="none"
+        strokeWidth={2}
+        className="stroke-foreground"
+      />
+    </svg>
   );
 }

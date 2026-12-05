@@ -1,6 +1,9 @@
 // USGS basemaps and slippy-map tile maths: the single source for the app's live map
 // and downloads, and for the club map-pack builder Lambda.
 
+import { rgbChannels } from '@huntclub/design/contrast';
+import { PUBLIC_LAND_CLASSES, publicLand, type PublicLandClass } from '@huntclub/design/publicLand';
+
 import { WEB_DOMAINS } from './app';
 
 /**
@@ -102,13 +105,92 @@ export const EXPORT_TILE = { px: 2 * USGS_TILE_SIZE, dpi: 2 * 96 } as const;
 
 /**
  * A dynamic USGS map service's `export` of one tile's Web Mercator box, as a transparent PNG
- * (`layers` picks which of its layers show, `show:<ids>`; else its own defaults).
+ * (`layers` picks which of its layers show, `show:<ids>`; else its own defaults; `dynamicLayers`
+ * redraws them with a renderer of ours, sent as URL-encoded JSON so the template has no braces
+ * but the box's).
  */
-const usgsExport = (service: string, layers?: readonly number[], root = USGS_CARTO_ROOT) =>
+const usgsExport = (
+  service: string,
+  {
+    layers,
+    root = USGS_CARTO_ROOT,
+    dynamicLayers,
+  }: { layers?: readonly number[]; root?: string; dynamicLayers?: readonly object[] } = {},
+) =>
   `${root}/${service}/MapServer/export?bbox={bbox-epsg-3857}&bboxSR=3857&imageSR=3857` +
   `&size=${EXPORT_TILE.px},${EXPORT_TILE.px}&dpi=${EXPORT_TILE.dpi}&format=png32&transparent=true` +
   (layers ? `&layers=show:${layers.join(',')}` : '') +
+  (dynamicLayers ? `&dynamicLayers=${encodeURIComponent(JSON.stringify(dynamicLayers))}` : '') +
   '&f=image';
+
+/**
+ * Public land's classes as PAD-US files them: the manager types (its layer 0's `Mang_Type`
+ * domain, read 2026-12-05) each class draws, and the class's name in the legend. Anything not
+ * listed (joint, unknown, and any type PAD-US adds later) is `other`, the renderer's default.
+ */
+export const PUBLIC_LAND_MANAGERS: Record<
+  PublicLandClass,
+  { label: string; managerTypes: readonly string[] }
+> = {
+  federal: { label: 'Federal', managerTypes: ['FED'] },
+  state: { label: 'State or territory', managerTypes: ['STAT', 'TERR'] },
+  local: { label: 'County, city or district', managerTypes: ['LOC', 'DIST'] },
+  tribal: { label: 'Tribal', managerTypes: ['TRIB'] },
+  conservation: { label: 'Conservation group or private', managerTypes: ['NGO', 'PVT'] },
+  other: { label: 'Joint, other or unknown', managerTypes: [] },
+};
+
+/** An ArcGIS colour: 0 to 255 red, green, blue and alpha. */
+const arcgisColor = (hex: string, alpha: number) => [
+  ...rgbChannels(hex).map((v) => Math.round(v * 255)),
+  Math.round(alpha * 255),
+];
+
+/** An exported tile's px per screen px: a 512 px tile drawn into a 256 px slot. */
+const EXPORT_SCALE = EXPORT_TILE.px / USGS_TILE_SIZE;
+/** Points (1/72 in) the export draws `px` screen px as, at its dpi. */
+const exportPoints = (px: number) => (px * EXPORT_SCALE * 72) / EXPORT_TILE.dpi;
+
+/** One class's fill: its colour at the fill opacity, edged in the whole colour. */
+const publicLandSymbol = (id: PublicLandClass) => {
+  const color = publicLand.colors[id];
+  return {
+    type: 'esriSFS',
+    style: 'esriSFSSolid',
+    color: arcgisColor(color, publicLand.fillOpacity),
+    outline: {
+      type: 'esriSLS',
+      style: 'esriSLSSolid',
+      color: arcgisColor(color, 1),
+      width: exportPoints(publicLand.edgeWidth),
+    },
+  };
+};
+
+/**
+ * The renderer the PAD-US export draws public land with (`dynamicLayers`, its layer 0 by manager
+ * type): our six classes in our palette (@huntclub/design publicLand), in place of the service's
+ * twenty colours. The legend's stops come from the same classes (mapLayers.ts).
+ */
+export const PUBLIC_LAND_DYNAMIC_LAYERS = [
+  {
+    id: 0,
+    source: { type: 'mapLayer', mapLayerId: 0 },
+    drawingInfo: {
+      renderer: {
+        type: 'uniqueValue',
+        field1: 'Mang_Type',
+        defaultSymbol: publicLandSymbol('other'),
+        uniqueValueInfos: PUBLIC_LAND_CLASSES.flatMap((id) =>
+          PUBLIC_LAND_MANAGERS[id].managerTypes.map((value) => ({
+            value,
+            symbol: publicLandSymbol(id),
+          })),
+        ),
+      },
+    },
+  },
+] as const;
 
 const USGS_CREDIT = 'USGS The National Map';
 
@@ -158,8 +240,12 @@ export const OVERLAY_TILES: Record<OverlayTilesId, OverlayTiles> = {
     id: 'publicLand',
     label: 'Public land',
     source: 'usgs-padus',
-    // PAD-US 4 fee lands, filled by managing agency (MapServer/legend: the catalog's legend).
-    tileUrl: usgsExport('PAD_US', undefined, USGS_PADUS_ROOT),
+    // PAD-US 4 fee lands, drawn by our renderer (the service supports dynamic layers, confirmed
+    // 2026-12-05 against its `?f=json`, and draws them): filled by class of manager.
+    tileUrl: usgsExport('PAD_US', {
+      root: USGS_PADUS_ROOT,
+      dynamicLayers: PUBLIC_LAND_DYNAMIC_LAYERS,
+    }),
     kind: 'export',
     // A state at a time (about a second a tile, measured); wider than that is a smear of colour.
     minTileZoom: 8,
@@ -207,7 +293,7 @@ export const OVERLAY_TILES: Record<OverlayTilesId, OverlayTiles> = {
     id: 'roads',
     label: 'Roads and trails',
     source: 'usgs-roads',
-    tileUrl: usgsExport('transportation', ROADS_AND_TRAILS_LAYERS),
+    tileUrl: usgsExport('transportation', { layers: ROADS_AND_TRAILS_LAYERS }),
     kind: 'export',
     minTileZoom: 10,
     maxTileZoom: USGS_MAX_TILE_ZOOM,

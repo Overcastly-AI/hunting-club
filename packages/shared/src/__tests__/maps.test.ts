@@ -1,3 +1,5 @@
+import { PUBLIC_LAND_CLASSES, publicLand } from '@huntclub/design/publicLand';
+
 import {
   BASEMAPS,
   DOWNLOAD_LIMITS,
@@ -5,6 +7,8 @@ import {
   EXPORT_TILE,
   fillTileUrl,
   OVERLAY_TILES,
+  PUBLIC_LAND_DYNAMIC_LAYERS,
+  PUBLIC_LAND_MANAGERS,
   TILE_SERVICES,
   tileMercatorBox,
   tileServiceBySource,
@@ -85,7 +89,7 @@ describe('shared map maths', () => {
     expect(roads.searchParams.get('layers')).toMatch(/^show:(\d+,)+\d+$/);
   });
 
-  it('asks the PAD-US service for public land as a transparent export of the tile box', () => {
+  it('asks the PAD-US service for public land as a transparent export in our renderer', () => {
     // The tile in West Virginia's Monongahela National Forest checked against the service.
     const { x, y } = tileXY(-79.85, 38.65, 12);
     expect(OVERLAY_TILES.publicLand.kind).toBe('export');
@@ -93,12 +97,57 @@ describe('shared map maths', () => {
     expect(url.origin + url.pathname).toBe(
       'https://edits.nationalmap.gov/arcgis/rest/services/PAD-US/PAD_US/MapServer/export',
     );
-    // Its own layer defaults (the one fee managers layer), drawn as the contours are.
-    expect(Object.fromEntries(url.searchParams)).toEqual(
-      Object.fromEntries(new URL(tileUrl('contours', 12, x, y)).searchParams),
-    );
+    // Drawn as the contours are, plus our renderer.
+    const { dynamicLayers, ...rest } = Object.fromEntries(url.searchParams);
+    expect(rest).toEqual(Object.fromEntries(new URL(tileUrl('contours', 12, x, y)).searchParams));
     expect(url.searchParams.get('bbox')).toBe(tileMercatorBox(12, x, y).join(','));
     expect(url.searchParams.has('layers')).toBe(false);
+    // The template has no braces but the box's: MapLibre and fillTileUrl fill only that.
+    expect(OVERLAY_TILES.publicLand.tileUrl.match(/[{}]/g)).toEqual(['{', '}']);
+    expect(JSON.parse(dynamicLayers!)).toEqual(PUBLIC_LAND_DYNAMIC_LAYERS);
+  });
+
+  it("draws public land's six classes by PAD-US manager type, in the palette's colours", () => {
+    const [layer] = PUBLIC_LAND_DYNAMIC_LAYERS;
+    expect(layer.source).toEqual({ type: 'mapLayer', mapLayerId: 0 });
+    const { renderer } = layer.drawingInfo;
+    expect(renderer.field1).toBe('Mang_Type');
+    const hex = (c: readonly number[]) =>
+      `#${c
+        .slice(0, 3)
+        .map((v) => v.toString(16).padStart(2, '0'))
+        .join('')}`.toUpperCase();
+    const byType = Object.fromEntries(
+      renderer.uniqueValueInfos.map((info) => [info.value, hex(info.symbol.color)]),
+    );
+    expect(byType).toEqual({
+      FED: publicLand.colors.federal,
+      STAT: publicLand.colors.state,
+      TERR: publicLand.colors.state,
+      LOC: publicLand.colors.local,
+      DIST: publicLand.colors.local,
+      TRIB: publicLand.colors.tribal,
+      NGO: publicLand.colors.conservation,
+      PVT: publicLand.colors.conservation,
+    });
+    // Joint, unknown and anything new fall to other.
+    expect(hex(renderer.defaultSymbol.color)).toBe(publicLand.colors.other);
+    // A wash inside, edged 2 px on screen in the whole colour: 1.5 pt at the export's 192 dpi on
+    // a 512 px tile drawn into 256 px.
+    for (const symbol of [
+      renderer.defaultSymbol,
+      ...renderer.uniqueValueInfos.map((i) => i.symbol),
+    ]) {
+      expect(symbol.color[3]).toBe(Math.round(publicLand.fillOpacity * 255));
+      expect(symbol.outline.color[3]).toBe(255);
+      expect(hex(symbol.outline.color)).toBe(hex(symbol.color));
+      expect(symbol.outline.width).toBe(1.5);
+    }
+    // Every class has a name, and only `other` takes no manager type of its own.
+    expect(Object.keys(PUBLIC_LAND_MANAGERS)).toEqual([...PUBLIC_LAND_CLASSES]);
+    expect(
+      PUBLIC_LAND_CLASSES.filter((id) => PUBLIC_LAND_MANAGERS[id].managerTypes.length === 0),
+    ).toEqual(['other']);
   });
 
   it('serves the overlays: cached ones like the basemaps, exports live from their first zoom', () => {

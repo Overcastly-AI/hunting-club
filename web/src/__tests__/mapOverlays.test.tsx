@@ -7,11 +7,14 @@ import {
   DEFAULT_LAYER_CHOICES,
   layerCredit,
   LEGEND_WORDS,
+  legendToggleHint,
+  mapLegends,
   NEEDS_SIGNAL_BADGE,
   OPACITY_STEP_VALUES,
   OVERLAY_LAYERS,
   OVERLAY_LIMIT_PROMPT,
   OVERLAY_TILES,
+  PUBLIC_LAND_DYNAMIC_LAYERS,
   switchOverlay,
   TILE_FETCH_POLICY,
   type LayerChoices,
@@ -223,23 +226,46 @@ describe('public land', () => {
       'https://edits.nationalmap.gov/arcgis/rest/services/PAD-US/PAD_US/MapServer/export',
     );
     expect(href.searchParams.get('bbox')).toMatch(/^-?[\d.]+,-?[\d.]+,-?[\d.]+,-?[\d.]+$/);
+    // In our renderer: the six classes in the palette, not the service's twenty colours.
+    expect(JSON.parse(href.searchParams.get('dynamicLayers')!)).toEqual(PUBLIC_LAND_DYNAMIC_LAYERS);
     const credit = layerCredit(switchOverlay(on, 'hillshade', true));
     expect(credit).toContain('USGS PAD-US');
     expect(map().querySelector(slot('credit'))!.textContent).toBe(credit);
   });
 
-  it('shows its legend bottom left over the footer: every agency in words, not a right to hunt', () => {
+  /**
+   * The chip's line (folded) or header (open): the button that opens or folds it, named by the
+   * words it shows and described by what a tap does.
+   */
+  const toggle = (open: boolean) => {
+    const button = within(chip()!).getByRole('button', {
+      name: `${PUBLIC_LAND.label} ${legend.note}`,
+      expanded: open,
+    });
+    const hint = document.getElementById(button.getAttribute('aria-describedby')!)!;
+    expect(hint.textContent).toBe(legendToggleHint({ ...mapLegends(on, [])[0]!, open }));
+    return button;
+  };
+
+  it('shows its legend bottom left over the footer, folded to one line: colours, name, not a right to hunt', () => {
     render(<Map start={on} />);
     const shown = chip()!;
     const section = within(shown).getByRole('region', { name: PUBLIC_LAND.label });
-    expect(within(section).getByText('Not a right to hunt')).toBeTruthy();
-    const stops = [...section.querySelectorAll('li')];
-    expect(stops.map((li) => li.textContent)).toEqual(legend.stops.map((s) => s.label));
-    // Each beside its swatch, in the service's colour as an SVG attribute (no inline style).
-    expect(stops.map((li) => li.querySelector('rect')!.getAttribute('fill'))).toEqual(
-      legend.stops.map((s) => s.color),
-    );
-    // Over the footer line, riding it with a sheet; 13 px on the halo; it fades with the chrome.
+    // One line (48 px to a finger): the colours as a strip, the name and the note; no stops yet.
+    const line = toggle(false);
+    expect(line.getAttribute('aria-expanded')).toBe('false');
+    expect(line.getAttribute('class')).toContain('min-h-(--map-chrome-legend-line)');
+    expect(line.getAttribute('class')).toMatch(/(^| )hit( |$)/);
+    expect(line.textContent).toBe(`${PUBLIC_LAND.label}${legend.note}`);
+    expect([...line.querySelectorAll('rect[fill]')].map((r) => r.getAttribute('fill'))).toEqual([
+      ...legend.stops.map((s) => s.color),
+      'none',
+    ]);
+    expect(section.querySelector('ul')).toBeNull();
+    expect(
+      within(section).queryByRole('button', { name: LEGEND_WORDS.hide(PUBLIC_LAND.label) }),
+    ).toBeNull();
+    // Over the footer line, riding it with a sheet; 13 px on the themed halo; it fades with the chrome.
     const classes = shown.getAttribute('class')!;
     expect(classes).toContain(
       'bottom-[calc(var(--map-chrome-legend-bottom)+var(--map-footer-lift,0px))]',
@@ -247,7 +273,23 @@ describe('public land', () => {
     expect(classes).toContain('left-[calc(var(--map-chrome-inset)+var(--map-footer-shift,0px))]');
     expect(classes).toContain('group-data-[moving]/map:opacity-0');
     expect(section.getAttribute('class')).toContain('text-small');
-    expect(section.getAttribute('class')).toContain('[text-shadow:');
+    expect(section.getAttribute('class')).toContain('_var(--map-halo)');
+    expect(section.getAttribute('class')).not.toContain('--color-map-halo');
+    expect(document.querySelectorAll('[style]')).toHaveLength(0);
+  });
+
+  it('opens to every class in words beside its colour, and folds again', () => {
+    render(<Map start={on} />);
+    fireEvent.click(toggle(false));
+    const section = within(chip()!).getByRole('region', { name: PUBLIC_LAND.label });
+    expect(toggle(true).getAttribute('aria-expanded')).toBe('true');
+    expect(within(section).getByText('Not a right to hunt')).toBeTruthy();
+    const stops = [...section.querySelectorAll('li')];
+    expect(stops.map((li) => li.textContent)).toEqual(legend.stops.map((s) => s.label));
+    // Each beside its swatch, in the palette's colour as an SVG attribute (no inline style).
+    expect(stops.map((li) => li.querySelector('rect')!.getAttribute('fill'))).toEqual(
+      legend.stops.map((s) => s.color),
+    );
     // Past its height the stops scroll.
     expect(section.querySelector('ul')!.getAttribute('class')).toContain(
       'max-h-(--map-chrome-legend-list-height)',
@@ -258,10 +300,13 @@ describe('public land', () => {
       name: LEGEND_WORDS.hide(PUBLIC_LAND.label),
     });
     expect(hide.getAttribute('class')).toContain('size-12');
+    fireEvent.click(toggle(true));
+    expect(section.querySelector('ul')).toBeNull();
   });
 
-  it('hides the legend with its X; Legend in its row puts it back and closes Layers', () => {
+  it('hides the legend with its X; Legend in its row puts it back open and closes Layers', () => {
     render(<Map start={on} />);
+    fireEvent.click(toggle(false));
     fireEvent.click(screen.getByRole('button', { name: LEGEND_WORDS.hide(PUBLIC_LAND.label) }));
     expect(chip()).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: 'Layers' }));
@@ -273,15 +318,16 @@ describe('public land', () => {
     ).toBe(LEGEND_WORDS.showHint(PUBLIC_LAND.label));
     fireEvent.click(legendButton);
     expect(chip()).toBeTruthy();
+    expect(toggle(true)).toBeTruthy();
     expect(screen.queryByRole('group', { name: 'Map layers' })).toBeNull();
-    // Hidden, then turned off and on again: the legend shows again; off, no Legend button.
+    // Hidden, then turned off and on again: the legend shows again, folded; off, no Legend button.
     fireEvent.click(screen.getByRole('button', { name: LEGEND_WORDS.hide(PUBLIC_LAND.label) }));
     fireEvent.click(screen.getByRole('button', { name: 'Layers' }));
     fireEvent.click(screen.getByRole('switch', { name: PUBLIC_LAND.label }));
     expect(screen.queryByRole('button', { name: LEGEND_WORDS.show })).toBeNull();
     expect(chip()).toBeNull();
     fireEvent.click(screen.getByRole('switch', { name: PUBLIC_LAND.label }));
-    expect(chip()).toBeTruthy();
+    expect(toggle(false)).toBeTruthy();
   });
 
   it("gives each label the row's width: its badge sits on the second line, beside the source", () => {

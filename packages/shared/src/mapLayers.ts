@@ -3,6 +3,8 @@
 // model both render from. No layer exists outside MAP_LAYERS. The tiles themselves come from
 // TILE_SERVICES (maps.ts: BASEMAPS, which the club map-pack builder also reads, and OVERLAY_TILES).
 
+import { PUBLIC_LAND_CLASSES, publicLand } from '@huntclub/design/publicLand';
+
 import type { StandTypeIconName } from './enums';
 import {
   BASEMAPS,
@@ -11,6 +13,7 @@ import {
   formatBytes,
   OVERLAY_TILE_IDS,
   OVERLAY_TILES,
+  PUBLIC_LAND_MANAGERS,
   TILE_SERVICES,
   type BasemapId,
   type OverlayTilesId,
@@ -61,7 +64,7 @@ export type LayerPlan = 'free' | 'club';
 export type LegendStop = {
   /** Mixed case, plain words: the words alone say it (colour is never the only cue). */
   label: string;
-  /** `#rrggbb`, exactly as the tile service draws it. */
+  /** `#rrggbb`: the colour the tiles are drawn in (a design token, never typed here). */
   color: string;
 };
 
@@ -288,36 +291,17 @@ type RasterOverlayEntry = Pick<
   Partial<Pick<OverlayLayer, 'legend'>>;
 
 /**
- * Public land's legend: PAD-US fills each fee parcel by its managing agency. The colours are the
- * service's own renderer (MapServer/legend?f=json and its layer 0's uniqueValue renderer on
- * Mang_Name, read 2026-12-05), one stop per legend entry, in hunter order: the big federal and
- * state hunting grounds first, then the rest, then the grey the service draws for any other
- * manager. Under deuteranopia some pairs are close (Forest Service and private conservation,
- * county and city, tribal and joint or unknown), so the chip names every colour in words.
+ * Public land's legend: the classes our renderer draws PAD-US with (maps.ts
+ * PUBLIC_LAND_DYNAMIC_LAYERS), each its palette colour (@huntclub/design publicLand) and its name,
+ * in the order a hunter looks: federal, state, local and tribal ground, then conservation land,
+ * then other or unknown. Six classes, far apart for every kind of colour vision, and named in
+ * words, so colour is never the only cue.
  */
 const PUBLIC_LAND_LEGEND: LayerLegend = {
-  stops: [
-    { label: 'Forest Service', color: '#89bd2a' },
-    { label: 'Bureau of Land Management', color: '#f2dc91' },
-    { label: 'Fish and Wildlife Service', color: '#ad5764' },
-    { label: 'State fish and wildlife', color: '#a392de' },
-    { label: 'State trust land', color: '#bf7c99' },
-    { label: 'State parks and recreation', color: '#9baade' },
-    { label: 'Other state agency', color: '#ab99bf' },
-    { label: 'Army Corps of Engineers', color: '#63ddff' },
-    { label: 'Bureau of Reclamation', color: '#005ce6' },
-    { label: 'National Park Service', color: '#70a170' },
-    { label: 'Natural Resources Conservation Service', color: '#ff4208' },
-    { label: 'Department of Defense', color: '#803e39' },
-    { label: 'Other federal agency', color: '#86c66c' },
-    { label: 'Tribal land', color: '#d4c9b5' },
-    { label: 'County or regional', color: '#b8d957' },
-    { label: 'City', color: '#bbc458' },
-    { label: 'Private conservation or company', color: '#e68d45' },
-    { label: 'Nonprofit group', color: '#e64747' },
-    { label: 'Joint, other or unknown', color: '#e3b0af' },
-    { label: 'Any other manager', color: '#828282' },
-  ],
+  stops: PUBLIC_LAND_CLASSES.map((id) => ({
+    label: PUBLIC_LAND_MANAGERS[id].label,
+    color: publicLand.colors[id],
+  })),
   note: 'Not a right to hunt',
 };
 
@@ -875,40 +859,72 @@ export const layerInfoLabel = (layer: MapLayer): string => `About ${layer.label}
 /** An overlay with a legend. */
 export type LegendLayer = OverlayLayer & { legend: LayerLegend };
 
-/** The legend's words in the app and on the web: the row's button and the chip's X. */
+/**
+ * A legend chip on the map: folded to one line (its swatches, the layer's name and its note)
+ * until the hunter opens it to every stop, so the chip stays inside the map's chrome budget.
+ */
+export type LegendChip = LegendLayer & { open: boolean };
+
+/** The legend's words in the app and on the web: the row's button and the chip's controls. */
 export const LEGEND_WORDS = {
   /** The ghost button in an overlay's row while it is on. */
   show: 'Legend',
-  /** That button's spoken hint: it puts the chip back on the map. */
+  /** That button's spoken hint: it puts the chip back on the map, open. */
   showHint: (label: string) => `Shows the ${label} legend on the map`,
   /** The chip's dismiss button's spoken name. */
   hide: (label: string) => `Hide the ${label} legend`,
+  /** The folded chip's spoken name: what a tap does. */
+  open: (label: string) => `Show what the ${label} colours mean`,
+  /** The open chip's header's spoken name. */
+  fold: (label: string) => `Fold the ${label} legend to one line`,
 } as const;
 
 /**
- * The legend chips the map shows now, in row order: each overlay that is on and has a legend,
- * unless the hunter hid it (the chip's X). Its row's Legend button shows it again.
+ * What a tap on a legend chip's line (folded) or header (open) does, said after its words (the
+ * button's name is the words it shows, the layer's name and its note).
  */
-export const mapLegends = (choices: LayerChoices, hidden: readonly OverlayId[]): LegendLayer[] =>
+export const legendToggleHint = (chip: LegendChip): string =>
+  chip.open ? LEGEND_WORDS.fold(chip.label) : LEGEND_WORDS.open(chip.label);
+
+const withId = (ids: readonly OverlayId[], id: OverlayId): OverlayId[] => [
+  ...new Set([...ids, id]),
+];
+const withoutId = (ids: readonly OverlayId[], id: OverlayId): OverlayId[] =>
+  ids.filter((i) => i !== id);
+
+/**
+ * The legend chips the map shows now, in row order: each overlay that is on and has a legend,
+ * unless the hunter hid it (the chip's X), folded unless it is in `open`. Its row's Legend button
+ * shows it again, open.
+ */
+export const mapLegends = (
+  choices: LayerChoices,
+  hidden: readonly OverlayId[],
+  open: readonly OverlayId[] = [],
+): LegendChip[] =>
   OVERLAY_IDS.flatMap((id) => {
     const layer = OVERLAY_LAYERS[id];
     return choices.on[id] && layer.legend && !hidden.includes(id)
-      ? [{ ...layer, legend: layer.legend }]
+      ? [{ ...layer, legend: layer.legend, open: open.includes(id) }]
       : [];
   });
 
 /** Hides an overlay's legend chip (its X). */
-export const hideLegend = (hidden: readonly OverlayId[], id: OverlayId): OverlayId[] => [
-  ...new Set([...hidden, id]),
-];
+export const hideLegend = withId;
 
 /** Shows an overlay's legend chip again (its row's Legend button). */
-export const showLegend = (hidden: readonly OverlayId[], id: OverlayId): OverlayId[] =>
-  hidden.filter((h) => h !== id);
+export const showLegend = withoutId;
+
+/** Opens a folded legend chip, or folds an open one (a tap on its line or its header). */
+export const toggleLegend = (open: readonly OverlayId[], id: OverlayId): OverlayId[] =>
+  open.includes(id) ? withoutId(open, id) : withId(open, id);
+
+/** Opens an overlay's legend chip (its row's Legend button: the hunter asked for the key). */
+export const openLegend = withId;
 
 /**
- * The hidden legends to keep once the choices change: a layer turned off forgets it, so turned
- * on again its legend shows.
+ * The hidden or open legends to keep once the choices change: a layer turned off forgets both,
+ * so turned on again its legend shows, folded.
  */
 export const keepHiddenLegends = (
   hidden: readonly OverlayId[],

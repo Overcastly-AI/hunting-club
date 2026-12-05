@@ -2,7 +2,7 @@
 // the web's sign-in backdrop): its stands and areas, three other hunters' radios at fixed places,
 // and a short club chat. Made up; nothing here comes from a radio or the network.
 import type { MemberCheckIn } from '@huntclub/core';
-import { CHECK_IN_MODE_BY_KEY } from '@huntclub/mesh';
+import { CHECK_IN_MODE_BY_KEY, SharedShapeKind } from '@huntclub/mesh';
 import { DAY_MS, MINUTE_MS, polygonBounds, SECOND_MS } from '@huntclub/shared';
 import {
   SAMPLE_CLUB_ID,
@@ -11,7 +11,13 @@ import {
   sampleClubRecords,
 } from '@huntclub/shared/sample';
 
-import { chatItemId, groupConversation, type ChatItem } from '../chat/model';
+import {
+  chatItemId,
+  directConversation,
+  groupConversation,
+  type ChatItem,
+  type ShapeItem,
+} from '../chat/model';
 import {
   openClubStands,
   openStandOnMap,
@@ -195,7 +201,41 @@ export function screenshotMapData(now: number): MapData {
   };
 }
 
-/** The Whole club thread: three hunters and this phone, oldest first. */
+/**
+ * Dale's direct thread with this phone: the way in he drew from his stand to Big Oak Ladder, as a
+ * shared line (the chat-shape shots, and the map's "From chat with" overlay).
+ */
+const [DM_HUNTER] = HUNTERS as [Hunter];
+export const SCREENSHOT_DM = { node: DM_HUNTER.node, name: DM_HUNTER.displayName } as const;
+
+function screenshotShape(now: number): ShapeItem {
+  const messageId = 0x5100;
+  const mid = { lat: (creekStand.lat + bigOak.lat) / 2, lon: creekStand.lon };
+  return {
+    kind: 'shape',
+    id: chatItemId('shape', DM_HUNTER.node, messageId),
+    messageId,
+    conversation: directConversation(DM_HUNTER.node),
+    from: DM_HUNTER.node,
+    fromName: DM_HUNTER.displayName,
+    mine: false,
+    shape: {
+      shape: SharedShapeKind.Line,
+      label: 'Walk in along the creek',
+      points: [
+        { lat: creekStand.lat, lon: creekStand.lon },
+        mid,
+        { lat: bigOak.lat, lon: bigOak.lon },
+      ],
+    },
+    at: now - 12 * MINUTE_MS,
+  };
+}
+
+/** The chat item id of Dale's shared line: the map's overlay fits to it. */
+export const screenshotShapeId = (now: number) => screenshotShape(now).id;
+
+/** The Whole club thread (three hunters and this phone, oldest first), then Dale's direct thread. */
 export function screenshotChat(now: number): ChatItem[] {
   const [dale, ruth, sam] = HUNTERS as [Hunter, Hunter, Hunter];
   const lines: { from: Hunter | null; minutesAgo: number; text: string }[] = [
@@ -204,7 +244,7 @@ export function screenshotChat(now: number): ChatItem[] {
     { from: null, minutesAgo: 18, text: `Sitting ${bigOak.name} till dark if it's free.` },
     { from: sam, minutesAgo: 9, text: 'Wind is out of the northwest. Big Oak should be good.' },
   ];
-  return lines.map(({ from, minutesAgo, text }, i) => {
+  const club = lines.map(({ from, minutesAgo, text }, i): ChatItem => {
     const node = from?.node ?? MY_NODE;
     const messageId = 0x5000 + i;
     return {
@@ -221,6 +261,7 @@ export function screenshotChat(now: number): ChatItem[] {
       ...(from ? {} : { delivered: { to: HUNTERS.length, of: HUNTERS.length } }),
     } satisfies ChatItem;
   });
+  return [...club, screenshotShape(now)];
 }
 
 /** The clubhouse board's own radio, at the middle of the property (SCREENSHOT_HERE). */

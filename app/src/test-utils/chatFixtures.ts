@@ -10,6 +10,7 @@ import {
 } from '@huntclub/mesh';
 
 import type { ChatRadio } from '../chat/ChatRadio';
+import { chatItemId, directConversation, type ShapeItem } from '../chat/model';
 import type { MapNode } from '../map/meshMapData';
 import { NOW } from './mapFixtures';
 
@@ -86,4 +87,17 @@ export const CREEK_ROUTE: SharedShapeData = {
     { lat: 46.35907, lon: -94.19876 },
     { lat: 46.36044, lon: -94.19802 },
   ],
+};
+
+/** Dale's drag route as it arrives in his direct thread: a shape bubble, and the map's overlay. */
+export const DALE_ROUTE_ITEM: ShapeItem = {
+  kind: 'shape',
+  id: chatItemId('shape', CHAT_DALE, 3),
+  from: CHAT_DALE,
+  messageId: 3,
+  conversation: directConversation(CHAT_DALE),
+  fromName: 'Dale',
+  mine: false,
+  shape: CREEK_ROUTE,
+  at: NOW,
 };

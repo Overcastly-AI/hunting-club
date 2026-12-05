@@ -46,9 +46,11 @@ import {
   layerCredit,
   mapLegends,
   nextTimeReadout,
+  openLegend,
   overlayOpacity,
   rasterDraws,
   showLegend,
+  toggleLegend,
   type LayerChoices,
   type OverlayId,
   type RasterDraw,
@@ -117,6 +119,8 @@ export type MapScreenProps = {
   panel?: RequestedPanel | null;
   /** Moves the sheet to a detent when it changes (the dev-only screenshot mode). */
   detent?: SheetDetent;
+  /** Sets the basemap and overlays when it changes (the dev-only screenshot mode). */
+  layers?: LayerChoices;
 };
 
 /**
@@ -130,6 +134,7 @@ export function MapScreen({
   initialView: givenView,
   panel: requestedPanel,
   detent: requestedDetent,
+  layers: requestedLayers,
 }: MapScreenProps) {
   const initialView = givenView ?? CONTINENTAL_US_VIEW;
   const styles = useStyles();
@@ -146,16 +151,26 @@ export function MapScreen({
   // The basemap, each overlay's switch and opacity, kept on this phone.
   const [choices, setStoredChoices] = useLayerChoices();
   const { basemap, on: layers } = choices;
-  // The legend chips the hunter hid (their X); a layer turned off forgets it.
+  // The legend chips the hunter hid (their X) and opened (folded until then); a layer turned off
+  // forgets both.
   const [hiddenLegends, setHiddenLegends] = useState<OverlayId[]>([]);
+  const [openLegends, setOpenLegends] = useState<OverlayId[]>([]);
   const setChoices = useCallback(
     (next: LayerChoices) => {
       setStoredChoices(next);
       setHiddenLegends((hidden) => keepHiddenLegends(hidden, next));
+      setOpenLegends((open) => keepHiddenLegends(open, next));
     },
     [setStoredChoices],
   );
-  const legends = mapLegends(choices, hiddenLegends);
+  // Requested layers apply when they change, during render (no effect round trip); they are kept
+  // on the phone, as a hunter's are.
+  const [appliedLayers, setAppliedLayers] = useState<LayerChoices>();
+  if (requestedLayers && requestedLayers !== appliedLayers) {
+    setAppliedLayers(requestedLayers);
+    setChoices(requestedLayers);
+  }
+  const legends = mapLegends(choices, hiddenLegends, openLegends);
   // The footer line's height as drawn (its credit wraps on a narrow map): the legend sits over it.
   const [footerHeight, setFooterHeight] = useState<number>(mapChrome.footer.height);
   const [view, setView] = useState<CameraView>({
@@ -575,6 +590,7 @@ export function MapScreen({
         >
           <MapLegend
             legends={legends}
+            onToggle={(id) => setOpenLegends((open) => toggleLegend(open, id))}
             onHide={(id) => setHiddenLegends((hidden) => hideLegend(hidden, id))}
           />
         </Animated.View>
@@ -615,6 +631,7 @@ export function MapScreen({
         onChoicesChange={setChoices}
         onShowLegend={(id) => {
           setHiddenLegends((hidden) => showLegend(hidden, id));
+          setOpenLegends((open) => openLegend(open, id));
           setPanel(null);
         }}
         {...(hasAreas ? {} : { hidden: ['areas'] as const })}

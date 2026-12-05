@@ -10,7 +10,8 @@ export const MIN_DAYLIGHT_BODY_CONTRAST = 7;
 /** WCAG 2.2 non-text contrast (1.4.11): control outlines against what is next to them. */
 export const MIN_UI_CONTRAST = 3;
 
-function channels(hex: string): [number, number, number] {
+/** A `#rrggbb` colour's red, green and blue, each 0 to 1. */
+export function rgbChannels(hex: string): [number, number, number] {
   const match = /^#([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})$/i.exec(hex);
   if (!match) throw new Error(`Expected #RRGGBB, got ${hex}`);
   return [match[1]!, match[2]!, match[3]!].map((h) => parseInt(h, 16) / 255) as [
@@ -21,7 +22,7 @@ function channels(hex: string): [number, number, number] {
 }
 
 function luminance(hex: string): number {
-  const [r, g, b] = channels(hex).map((v) =>
+  const [r, g, b] = rgbChannels(hex).map((v) =>
     v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4,
   ) as [number, number, number];
   return 0.2126 * r + 0.7152 * g + 0.0722 * b;
@@ -37,8 +38,8 @@ export function contrastRatio(foreground: string, background: string): number {
 
 /** The colour seen when `foreground` is drawn at `alpha` opacity over `background`. */
 export function blendOver(foreground: string, background: string, alpha: number): string {
-  const f = channels(foreground);
-  const b = channels(background);
+  const f = rgbChannels(foreground);
+  const b = rgbChannels(background);
   return `#${f
     .map((v, i) =>
       Math.round((v * alpha + b[i]! * (1 - alpha)) * 255)
