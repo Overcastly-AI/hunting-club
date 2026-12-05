@@ -131,6 +131,9 @@ export function distanceAndDirection(from: LatLon, to: LatLon): string {
   return `${formatDistance(distanceMeters(from, to))} ${compassWord(bearingDeg(from, to))}`;
 }
 
+/** Zoom when centering on you: about 500 ft across the scale bar. */
+export const CENTER_ON_ME_ZOOM = 15.5;
+
 /** Smallest box the map frames around a single point (about 1 km across). */
 export const MIN_BOUNDS_SPAN_DEG = 0.01;
 

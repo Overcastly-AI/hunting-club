@@ -30,12 +30,28 @@ interface Shape {
   closed: boolean;
 }
 
+/**
+ * How a drawing is limited, when it is not a club shape (a shape shared in a direct message):
+ * the most corners it takes (`maxPoints`, else the property line's), and `open` for a line that
+ * never closes (a track, a drag route).
+ */
+export interface DrawOptions {
+  maxPoints?: number;
+  open?: boolean;
+}
+
 export interface DrawState extends Shape {
   /** The corner that moves (arrow keys, a drag) and that Remove corner takes away. */
   selected: number | null;
   /** Earlier shapes, newest last (Undo). */
   history: Shape[];
+  /** Its limits, when they are not a club shape's. */
+  options?: DrawOptions;
 }
+
+/** The most corners this drawing takes. */
+export const drawMaxPoints = (state: DrawState) =>
+  state.options?.maxPoints ?? PROPERTY_LINE_LIMITS.maxPoints;
 
 export type DrawAction =
   /** A tap on the map, or Add corner: a new corner after the last (only while the shape is open). */
@@ -51,13 +67,17 @@ export type DrawAction =
  * Where drawing starts: the club's line, closed, to edit (its first ring: the editors draw one
  * polygon), or nothing yet.
  */
-export function startDrawing(boundary?: { coordinates: unknown }): DrawState {
+export function startDrawing(
+  boundary?: { coordinates: unknown },
+  options?: DrawOptions,
+): DrawState {
   const corners = boundary ? ringCorners(polygonRings(boundary)[0] ?? []) : [];
   return {
     corners,
-    closed: corners.length >= PROPERTY_LINE_LIMITS.minPoints,
+    closed: !options?.open && corners.length >= PROPERTY_LINE_LIMITS.minPoints,
     selected: null,
     history: [],
+    ...(options ? { options } : {}),
   };
 }
 
@@ -67,8 +87,9 @@ const record = (state: DrawState): Shape[] => [...state.history, shape(state)];
 export function drawReducer(state: DrawState, action: DrawAction): DrawState {
   switch (action.type) {
     case 'add':
-      if (state.closed || state.corners.length >= PROPERTY_LINE_LIMITS.maxPoints) return state;
+      if (state.closed || state.corners.length >= drawMaxPoints(state)) return state;
       return {
+        ...state,
         corners: [...state.corners, action.at],
         closed: false,
         selected: state.corners.length,
@@ -90,6 +111,7 @@ export function drawReducer(state: DrawState, action: DrawAction): DrawState {
       if (!state.corners[action.index]) return state;
       const corners = state.corners.filter((_, i) => i !== action.index);
       return {
+        ...state,
         corners,
         // Below the fewest corners a property can have, the shape opens again.
         closed: state.closed && corners.length >= PROPERTY_LINE_LIMITS.minPoints,
@@ -103,14 +125,14 @@ export function drawReducer(state: DrawState, action: DrawAction): DrawState {
     case 'undo': {
       const previous = state.history[state.history.length - 1];
       if (!previous) return state;
-      return { ...previous, selected: null, history: state.history.slice(0, -1) };
+      return { ...state, ...previous, selected: null, history: state.history.slice(0, -1) };
     }
   }
 }
 
 /** The shape can be closed: it is open and has enough corners. */
 export const canClose = (state: DrawState) =>
-  !state.closed && state.corners.length >= PROPERTY_LINE_LIMITS.minPoints;
+  !state.options?.open && !state.closed && state.corners.length >= PROPERTY_LINE_LIMITS.minPoints;
 
 /** A tap on this corner closes the shape: the first corner, once the shape can be closed. */
 export const closesShape = (state: DrawState, index: number) => index === 0 && canClose(state);

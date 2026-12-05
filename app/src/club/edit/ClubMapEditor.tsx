@@ -8,17 +8,14 @@ import {
   type MapInsets,
   type SheetDetent,
   type SheetLayout,
-  UI_BORDER_WIDTH,
 } from '@huntclub/design';
 import type { LatLon } from '@huntclub/mesh';
 import {
   AREA_NAME_LABEL,
-  canClose,
   checkArea,
   checkStand,
   DELETE_CONFIRM,
   DRAW_SUBJECTS,
-  DRAW_TOOLS,
   drawnPolygon,
   drawProblem,
   drawReducer,
@@ -30,11 +27,8 @@ import {
   isPlaced,
   newStand,
   PLACE_NAME_MAX,
-  pluralize,
   polygonBounds,
   PUT_AT_CROSS,
-  formatAcres,
-  ringAcres,
   saveError,
   STAND_PLACE_STEP,
   STAND_NOUN,
@@ -58,7 +52,7 @@ import {
   type CameraRef,
   type ViewStateChangeEvent,
 } from '@maplibre/maplibre-react-native';
-import { Crosshair, Pencil, Pentagon, Plus, Trash2, Undo2 } from 'lucide-react-native';
+import { Crosshair, Pencil, Pentagon, Plus, Trash2 } from 'lucide-react-native';
 import {
   useCallback,
   useEffect,
@@ -99,6 +93,21 @@ import type { ClubPlan, PlanArea, PlanStand } from '../store';
 import { editCopy } from './copy';
 import { Cross } from './Cross';
 import { CornerHandles, DrawnShape, StandHandle, StandMarker } from './EditLayers';
+import {
+  EditPill,
+  ErrorText,
+  HowText,
+  LabelText,
+  openMapCross,
+  PanelStatus,
+  PanelTools,
+  PILL_BOTTOM,
+  PillButton,
+  ProblemText,
+  shapePanel,
+  Tool,
+  type Panel,
+} from './ShapeTools';
 import type { MapFrame } from './useMapDrag';
 import { Alert, Button, TextField } from '../../ui';
 
@@ -127,14 +136,9 @@ const areaEdit = (area?: PlanArea): Edit => ({
   confirming: false,
 });
 
-/** The editor's pill's bottom, from the map's top. */
-const PILL_BOTTOM = mapChrome.inset + mapChrome.pill.height;
-
 const TYPE_OPTIONS = STAND_TYPES.map((type) => STAND_TYPE_LABELS[type]);
 const typeOf = (label: string) =>
   STAND_TYPES.find((type) => STAND_TYPE_LABELS[type] === label) as StandType;
-
-const lonLat = (p: LatLon): [number, number] => [p.lon, p.lat];
 
 /** Where the editor opens: on the property, else its stands, else its map pack, else the US. */
 function openingView(
@@ -498,21 +502,15 @@ export function ClubMapEditor({
 
       {edit ? <Cross at={cross} /> : null}
 
-      <View
-        testID="edit-pill"
-        style={[
-          styles.pill,
-          {
-            top: mapTop + mapChrome.inset,
-            // Beside a side sheet that reaches it, as the Map tab's pill (sheetLayout).
-            left: insets.left + sheet.pillShift + mapChrome.inset,
-            right: insets.right + mapChrome.inset,
-          },
-        ]}
-        accessibilityRole="toolbar"
-        accessibilityLabel={title}
+      <EditPill
+        title={title}
+        style={{
+          top: mapTop + mapChrome.inset,
+          // Beside a side sheet that reaches it, as the Map tab's pill (sheetLayout).
+          left: insets.left + sheet.pillShift + mapChrome.inset,
+          right: insets.right + mapChrome.inset,
+        }}
       >
-        <Text style={styles.pillTitle}>{title}</Text>
         {edit ? (
           <>
             <PillButton label={EDIT_PILL.cancel} onPress={() => begin(null)} disabled={busy} />
@@ -526,7 +524,7 @@ export function ClubMapEditor({
         ) : (
           <PillButton label={editCopy.close} onPress={onClose} />
         )}
-      </View>
+      </EditPill>
 
       <DetentSheet
         testID="edit-sheet"
@@ -539,36 +537,15 @@ export function ClubMapEditor({
         detent={detent}
         onDetent={setDetent}
         reduceMotion={reduceMotion}
-        status={<Text style={styles.status}>{panel.status}</Text>}
+        status={<PanelStatus text={panel.status} />}
         statusSpoken={panel.status}
-        actions={<View style={styles.tools}>{panel.actions}</View>}
+        actions={<PanelTools>{panel.actions}</PanelTools>}
       >
         {panel.body}
       </DetentSheet>
     </View>
   );
 }
-
-/**
- * The middle of the open map (docs/DESIGN.md "Map chrome" 7), in points on the screen: below the
- * pill and clear of the sheet as `sheetLayout` puts it (above a bottom sheet; beside a taller
- * side sheet, or above its peek). Add corner, Move corner to the cross and Put at the cross put
- * things here.
- */
-export function openMapCross(
-  map: { width: number; height: number },
-  sheet: SheetLayout,
-  at: { top: number; left: number },
-): { x: number; y: number } {
-  const open = openMapInsets(sheet, { top: PILL_BOTTOM, pad: 0, pillWidth: Infinity });
-  return {
-    x: at.left + (open.left + map.width - open.right) / 2,
-    y: at.top + (open.top + map.height - open.bottom) / 2,
-  };
-}
-
-/** What a mode puts in the sheet: its one line, the draw bar (the peek) and its fields. */
-type Panel = { status: string; actions: ReactNode; body: ReactNode };
 
 /**
  * At rest: the one Add menu (docs/DESIGN.md "Map chrome" 7, as the web's "+ Add"): its button in
@@ -625,78 +602,6 @@ function restPanel(props: {
             ))}
           </>
         ) : null}
-      </>
-    ),
-  };
-}
-
-/**
- * Drawing a shape (the property line, an area): the count, the tools (the web's draw bar), how,
- * the subject's own fields (an area's name and delete), and what to fix.
- */
-function shapePanel(props: {
-  subject: DrawSubject;
-  state: DrawState;
-  dispatch: (action: DrawAction) => void;
-  atCross: LatLon | null;
-  error: string | null;
-  fields: ReactNode;
-}): Panel {
-  const { state, dispatch, atCross, subject } = props;
-  const problem = drawProblem(state, subject.rule);
-  const still = state.closed && problem ? drawStillNeeded(subject, problem) : null;
-  const selected = state.selected;
-  const acres = state.closed && !problem ? `, ${formatAcres(ringAcres(state.corners))}` : '';
-  return {
-    status: `${pluralize(state.corners.length, 'corner')}${acres}`,
-    actions: (
-      <>
-        {state.closed ? null : (
-          <Tool
-            icon={Plus}
-            label={DRAW_TOOLS.add}
-            disabled={!atCross}
-            onPress={() => atCross && dispatch({ type: 'add', at: lonLat(atCross) })}
-          />
-        )}
-        <Tool
-          icon={Crosshair}
-          label={editCopy.moveToCross}
-          disabled={selected === null || !atCross}
-          onPress={() =>
-            selected !== null &&
-            atCross &&
-            dispatch({ type: 'move', index: selected, to: lonLat(atCross), record: true })
-          }
-        />
-        <Tool
-          icon={Undo2}
-          label={DRAW_TOOLS.undo}
-          disabled={!state.history.length}
-          onPress={() => dispatch({ type: 'undo' })}
-        />
-        <Tool
-          icon={Trash2}
-          label={DRAW_TOOLS.remove}
-          disabled={selected === null}
-          onPress={() => selected !== null && dispatch({ type: 'remove', index: selected })}
-        />
-        {state.closed ? null : (
-          <Tool
-            icon={Pentagon}
-            label={DRAW_TOOLS.close}
-            disabled={!canClose(state)}
-            onPress={() => dispatch({ type: 'close' })}
-          />
-        )}
-      </>
-    ),
-    body: (
-      <>
-        <HowText>{state.closed ? editCopy.lineHow.closed : editCopy.lineHow.open}</HowText>
-        {props.fields}
-        {still && still !== props.error ? <ProblemText text={still} /> : null}
-        <ErrorText error={props.error} />
       </>
     ),
   };
@@ -837,105 +742,11 @@ function MenuRow(props: {
   );
 }
 
-function HowText({ children }: { children: string }) {
-  const styles = useStyles();
-  return <Text style={styles.how}>{children}</Text>;
-}
-
-function ProblemText({ text }: { text: string }) {
-  const styles = useStyles();
-  return <Text style={styles.problem}>{text}</Text>;
-}
-
-function LabelText({ text }: { text: string }) {
-  const styles = useStyles();
-  return <Text style={styles.label}>{text}</Text>;
-}
-
-/** A draw tool: a 48 px icon button with its name spoken (as the web's draw bar), or with words. */
-function Tool(props: {
-  icon: typeof Plus;
-  label: string;
-  onPress: () => void;
-  disabled?: boolean;
-  /** Its name beside the icon (the resting sheet's two actions), not only spoken. */
-  words?: boolean;
-}) {
-  return (
-    <Button
-      variant="outline"
-      size={props.words ? 'default' : 'icon'}
-      icon={props.icon}
-      label={props.label}
-      onPress={props.onPress}
-      {...(props.disabled ? { disabled: true } : {})}
-    />
-  );
-}
-
-function ErrorText({ error }: { error: string | null }) {
-  const styles = useStyles();
-  if (!error) return null;
-  return (
-    <Text style={styles.error} accessibilityLiveRegion="polite" accessibilityRole="alert">
-      {error}
-    </Text>
-  );
-}
-
-/** A word button in the pill (the kit's Button, 36 drawn, its hit area 48); Done is the one main action (orange). */
-function PillButton(props: {
-  label: string;
-  onPress: () => void;
-  primary?: boolean;
-  disabled?: boolean;
-}) {
-  return (
-    <Button
-      variant={props.primary ? 'default' : 'ghost'}
-      size="sm"
-      label={props.label}
-      onPress={props.onPress}
-      {...(props.disabled ? { disabled: true } : {})}
-    />
-  );
-}
-
 const useStyles = makeUiStyles((ui) => ({
   root: { flex: 1, backgroundColor: ui.colors.card, overflow: 'hidden' },
   refused: { padding: spacing.lg, gap: spacing.md },
   map: { flex: 1 },
   body: { ...uiText('body'), color: ui.colors.foreground },
-  // The one top pill, as on the map: a plate floating over the imagery.
-  pill: {
-    position: 'absolute',
-    minHeight: mapChrome.pill.height,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: spacing.xs,
-    paddingLeft: spacing.md,
-    paddingRight: spacing.xs,
-    borderRadius: ui.radius.full,
-    borderWidth: UI_BORDER_WIDTH,
-    borderColor: ui.colors.border,
-    backgroundColor: ui.colors.card,
-  },
-  pillTitle: { ...uiText('label'), color: ui.colors.foreground, flex: 1 },
-  // The sheet's peek: its one line, and the draw bar (wrapping on a narrow side sheet).
-  status: { ...uiText('title'), color: ui.colors.foreground },
-  tools: {
-    flex: 1,
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    alignItems: 'center',
-    // 40 px buttons 8 apart: their 48 hit areas touch but never overlap.
-    gap: spacing.sm,
-    paddingBottom: spacing.xs,
-  },
-  how: { ...uiText('body'), color: ui.colors.foreground, flexShrink: 1, flexGrow: 1 },
-  label: { ...uiText('label'), color: ui.colors.foreground },
-  problem: { ...uiText('label'), color: ui.colors.foreground },
-  error: { ...uiText('label'), color: ui.colors.destructive },
   menu: { gap: spacing.xs },
   confirm: { gap: spacing.sm },
   confirmActions: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm },

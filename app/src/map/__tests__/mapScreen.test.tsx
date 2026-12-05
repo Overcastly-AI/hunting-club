@@ -39,6 +39,7 @@ import {
   measureCoverage,
   textWidth,
   type CoverageReport,
+  sharedMark,
   type Rect,
 } from '@huntclub/design';
 import { CheckInMode } from '@huntclub/mesh';
@@ -55,7 +56,7 @@ import { sizes, spacing } from '../../theme';
 import { migrate, migrations, type SqlDatabase } from '../../db';
 import { createTestDatabase } from '../../test-utils/nodeSqlite';
 import { createMapDataStore } from '../dataSource';
-import { groundPoint } from '../geo';
+import { boundsAround, groundPoint } from '../geo';
 import { NOW, hunterFixture, openStandFixture } from '../../test-utils/mapFixtures';
 import { hitHeight, slopOf } from '../../test-utils/a11yAudit';
 import { inTheme } from '../../test-utils/themeAudit';
@@ -79,6 +80,11 @@ import {
 } from '../../test-utils/fakeClubApi';
 import type { MapData } from '../types';
 import { HELP_AUDIENCE_TEXT } from '../../domain/audience';
+import { chatStore } from '../../chat/chatStore';
+import { chatItemId, directConversation, type ShapeItem } from '../../chat/model';
+import { shapeOverlay } from '../../chat/shapeOverlay';
+import { CHAT_DALE, CREEK_ROUTE } from '../../test-utils/chatFixtures';
+import { fakeCamera } from '../../test-utils/fakeMapLibre';
 import { ASK_FOR_A_HAND } from '../../safety/wording';
 
 jest.mock(
@@ -1224,5 +1230,54 @@ describe('the club map editor', () => {
       expect(report.budget).toBe(mapChrome.budget.phone);
       expect(report.withinBudget).toBe(true);
     });
+  });
+});
+
+describe('shapes from a direct chat', () => {
+  const dale = directConversation(CHAT_DALE);
+  const route: ShapeItem = {
+    kind: 'shape',
+    id: chatItemId('shape', CHAT_DALE, 3),
+    from: CHAT_DALE,
+    messageId: 3,
+    conversation: dale,
+    fromName: 'Dale',
+    mine: false,
+    shape: CREEK_ROUTE,
+    at: NOW,
+  };
+  beforeAll(() => chatStore.add(route));
+  afterEach(() => act(() => shapeOverlay.hide()));
+
+  it('are not on the map until Show on map', async () => {
+    await showMap();
+    expect(screen.queryByTestId('source:chat-shapes', { includeHiddenElements: true })).toBeNull();
+    expect(screen.queryByTestId('shape-overlay')).toBeNull();
+  });
+
+  it('show in the shared pink, say whose chat they are from, fit the map, and Hide', async () => {
+    await showMap();
+    fakeCamera.fitBounds.mockClear();
+    await act(() => shapeOverlay.show({ conversation: dale, name: 'Dale', focus: route.id }));
+
+    const line = byId('layer:chat-shapes-line');
+    expect(line.props.paint).toEqual(
+      expect.objectContaining({ 'line-color': sharedMark.color, 'line-width': sharedMark.width }),
+    );
+    expect(byId('layer:chat-shapes-halo').props.paint['line-color']).toBe(sharedMark.halo.color);
+    // Never one of the club's own layers.
+    expect(line.props.paint['line-color']).not.toBe(areaOutline.color);
+    expect(screen.getByText('Drag out this way')).toBeTruthy();
+
+    const [bounds] = fakeCamera.fitBounds.mock.calls.at(-1)!;
+    expect(bounds).toEqual(boundsAround(CREEK_ROUTE.points));
+
+    const banner = screen.getByTestId('shape-overlay');
+    expect(within(banner).getByText('From chat with Dale')).toBeTruthy();
+    const hide = within(banner).getByRole('button', { name: 'Hide shapes from chat with Dale' });
+    expect(hitHeight(hide)).toBeGreaterThanOrEqual(sizes.minTapTarget);
+    await fireEvent.press(hide);
+    expect(screen.queryByTestId('shape-overlay')).toBeNull();
+    expect(screen.queryByTestId('source:chat-shapes', { includeHiddenElements: true })).toBeNull();
   });
 });

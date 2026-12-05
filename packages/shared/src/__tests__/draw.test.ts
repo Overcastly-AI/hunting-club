@@ -9,6 +9,7 @@ import {
   drawProblem,
   drawReducer,
   drawStillNeeded,
+  drawMaxPoints,
   drawTitle,
   startDrawing,
   type DrawState,
@@ -57,6 +58,29 @@ describe('drawing state', () => {
     for (let i = 0; i < 4; i++) back = drawReducer(back, { type: 'undo' });
     expect(back.corners).toEqual([]);
     expect(drawReducer(back, { type: 'undo' })).toBe(back);
+  });
+
+  it('keeps a drawing to its own corner limit, through undo and remove', () => {
+    const add = (s: DrawState, at: LonLat) => drawReducer(s, { type: 'add', at });
+    let state = SQUARE.reduce(add, startDrawing(undefined, { maxPoints: 3 }));
+    expect(drawMaxPoints(state)).toBe(3);
+    expect(state.corners).toEqual(SQUARE.slice(0, 3));
+    state = drawReducer(state, { type: 'undo' });
+    state = drawReducer(state, { type: 'remove', index: 0 });
+    expect(state.options).toEqual({ maxPoints: 3 });
+    expect(drawMaxPoints(startDrawing())).toBe(500);
+  });
+
+  it('an open drawing (a line) never closes, by the tool or the first corner', () => {
+    let state = SQUARE.reduce<DrawState>(
+      (s, at) => drawReducer(s, { type: 'add', at }),
+      startDrawing(undefined, { open: true }),
+    );
+    expect(canClose(state)).toBe(false);
+    expect(closesShape(state, 0)).toBe(false);
+    expect(cornerTap(state, 0)).toEqual({ type: 'select', index: 0 });
+    state = drawReducer(state, { type: 'close' });
+    expect(state.closed).toBe(false);
   });
 
   it('removes a corner, opening the shape when too few are left', () => {

@@ -7,6 +7,7 @@ export * from './codec/base64url';
 export * from './provisioning';
 export * from './owner';
 export * from './domain';
+export * from './sharedShape';
 export * from './ble';
 export * from './firmware';
 export { DedupCache, packetKey } from './dedup';

@@ -87,6 +87,32 @@ export const areaOutline = {
   onLight: { haloOpacity: 1 },
 } as const;
 
+/**
+ * A pin, line or area a hunter shared in a direct message (the app's chat-scoped overlay, never
+ * the club's own map). Flagging-tape pink, the colour hunters tie on a branch to mark a trail or
+ * a blood track: no club symbol uses it, it is not the area violet or the property line's white
+ * and orange, and it reads at 3:1 or better on Topo's paper and against its own dark halo. The
+ * line is solid (club areas are dashed) over the map's dark text halo (club areas sit on a light
+ * one), an area's wash is a little stronger than a club area's, and a pin is a diamond (hunters
+ * are circles, stands rounded squares), so the three never read as each other.
+ */
+export const sharedMark = {
+  color: '#E0218A',
+  /** The line's width, px. */
+  width: 3,
+  /** The dark band under the line, so it reads on pale fields and on paper. */
+  halo: { color: colors.mapHalo, width: 7 },
+  fillOpacity: 0.18,
+  /** A pin: a diamond this many px across, edged `pinEdge` px in the halo colour. */
+  pin: 22,
+  pinEdge: 2,
+  /**
+   * The small map in a chat bubble: the shape drawn on the plan's ground (`mapPlanColors`), no
+   * tiles, so a thread of them stays light on both platforms. `pad` keeps the shape off its edge.
+   */
+  preview: { width: 232, height: 116, pad: 16 },
+} as const;
+
 export type ColorToken = keyof typeof colors;
 
 /**

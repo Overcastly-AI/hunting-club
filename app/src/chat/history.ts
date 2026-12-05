@@ -1,6 +1,6 @@
 import type { Unsubscribe } from '@huntclub/mesh';
 
-import type { ChatItem, ChatStore, TextItem } from './model';
+import type { ChatItem, ChatStore, TrackedItem } from './model';
 
 /** Where chat history is kept between app runs (SQLite in the app). */
 export type ChatHistory = {
@@ -8,16 +8,16 @@ export type ChatHistory = {
   load(): Promise<ChatItem[]>;
   /** Saves a new item; ignores one already saved with the same (sender, message id). */
   add(item: ChatItem): Promise<void>;
-  /** Saves our own text's new send state and delivery counts. */
-  update(item: TextItem): Promise<void>;
+  /** Saves our own text's or shape's new send state and delivery counts. */
+  update(item: TrackedItem): Promise<void>;
 };
 
 /**
- * A text still "sending" when the app closed never got its result (the
+ * A text or shape still "sending" when the app closed never got its result (the
  * radio link and its tracker went with the app): show it as not sent.
  */
 export function restored(item: ChatItem): ChatItem {
-  return item.kind === 'text' && item.sendState === 'sending'
+  return item.kind !== 'system' && item.sendState === 'sending'
     ? { ...item, sendState: 'failed' }
     : item;
 }

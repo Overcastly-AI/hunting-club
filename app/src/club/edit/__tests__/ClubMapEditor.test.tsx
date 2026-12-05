@@ -45,7 +45,8 @@ import { NOT_KEPT, REFUSAL_DISMISS } from '../../refusals';
 import { TONES } from '../../../ui/tones';
 import { loadOutbox } from '../../outbox';
 import { joinClubFromLink, syncClub } from '../../sync';
-import { ClubMapEditor, openMapCross, type EditorOpening } from '../ClubMapEditor';
+import { ClubMapEditor, type EditorOpening } from '../ClubMapEditor';
+import { openMapCross } from '../ShapeTools';
 import { editCopy } from '../copy';
 
 jest.mock(

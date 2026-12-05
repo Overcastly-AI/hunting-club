@@ -1,14 +1,17 @@
-import { UI_BORDER_WIDTH } from '@huntclub/design';
+import { mapPlanColors, sharedMark, UI_BORDER_WIDTH } from '@huntclub/design';
+import { SharedShapeKind, type SharedShapeData } from '@huntclub/mesh';
 import { MAX_TEXT_CHARS } from '@huntclub/mesh';
 import { formatClockTime } from '@huntclub/shared';
-import { Hand, MapPin, Send } from 'lucide-react-native';
+import { Hand, Map as MapIcon, MapPin, Send } from 'lucide-react-native';
 import { Text, View } from 'react-native';
+import Svg, { Path, Rect } from 'react-native-svg';
 
 import { OptionButtons } from '../components/OptionButtons';
 import { QUICK_REPLIES } from '../domain/quickReplies';
 import { placeLabel } from '../map/labels';
 import { makeUiStyles, spacing, tabularNums, uiText, useUiTheme } from '../theme';
-import type { ChatItem } from './model';
+import type { ChatItem, ShapeItem } from './model';
+import { previewPoints, shapeCopy, shapeSummary } from './shapes';
 import { bubbleLabel, charactersLeft, deliveryText } from './wording';
 import { Button, TextField } from '../ui';
 import { ControlIcon } from '../ui/icon';
@@ -40,6 +43,103 @@ export function MessageBubble({ item }: { item: Text_ }) {
         </Text>
       ) : null}
     </View>
+  );
+}
+
+/**
+ * A pin, line or area shared in this direct message: who and when, a small map of it in the
+ * shared colour, its label and what it is, then Show on map (the conversation's shapes as a
+ * temporary overlay on the Map tab). Yours sits on the right with how far it got, as a text does.
+ */
+export function ShapeBubble({ item, onShow }: { item: ShapeItem; onShow: () => void }) {
+  const styles = useStyles();
+  const time = formatClockTime(new Date(item.at));
+  const delivery = deliveryText(item);
+  const summary = shapeSummary(item.shape);
+  const who = item.mine ? 'You' : item.fromName;
+  const label = item.shape.label;
+  return (
+    <View style={styles.message} testID="shape-bubble">
+      <View
+        style={[styles.plate, styles.shapePlate, item.mine ? styles.mine : styles.theirs]}
+        accessible
+        accessibilityLabel={[`${who}, ${time}`, label, summary, delivery]
+          .filter(Boolean)
+          .join('. ')}
+      >
+        <View style={styles.meta}>
+          <Text style={styles.who}>{who}</Text>
+          <Text style={styles.metaText}>{time}</Text>
+        </View>
+        <ShapePreview shape={item.shape} />
+        {label ? <Text style={styles.body}>{label}</Text> : null}
+        <Text style={styles.metaText}>{summary}</Text>
+      </View>
+      <View style={[styles.shapeActions, item.mine ? styles.end : styles.start]}>
+        <Button
+          variant="outline"
+          size="sm"
+          icon={MapIcon}
+          label={shapeCopy.showOnMap}
+          spoken={`${shapeCopy.showOnMap}: ${label ?? summary}`}
+          onPress={onShow}
+        />
+      </View>
+      {delivery ? (
+        <Text style={[styles.delivery, item.sendState === 'failed' && styles.problem]}>
+          {delivery}
+        </Text>
+      ) : null}
+    </View>
+  );
+}
+
+/**
+ * The bubble's small map: the shape on the plan's ground, as the Map tab draws it (solid pink
+ * over the dark halo, an area washed, a pin a diamond). No tiles, so it is offline and light in
+ * a long thread, the same on iOS and Android. A picture: the bubble reads out what it shows.
+ */
+export function ShapePreview({ shape }: { shape: SharedShapeData }) {
+  const { width, height } = sharedMark.preview;
+  const at = previewPoints(shape.points, sharedMark.preview);
+  const path = at.map((p, i) => `${i ? 'L' : 'M'}${p.x.toFixed(1)} ${p.y.toFixed(1)}`).join(' ');
+  const area = shape.shape === SharedShapeKind.Area;
+  const d = area ? `${path} Z` : path;
+  const pin = at[0]!;
+  const r = sharedMark.pin / 2;
+  const ui = useUiTheme();
+  return (
+    <Svg width={width} height={height} testID="shape-preview" accessibilityElementsHidden>
+      <Rect width={width} height={height} rx={ui.radius.md} fill={mapPlanColors.mapGround} />
+      {shape.shape === SharedShapeKind.Pin ? (
+        <Path
+          d={`M${pin.x} ${pin.y - r} L${pin.x + r} ${pin.y} L${pin.x} ${pin.y + r} L${pin.x - r} ${pin.y} Z`}
+          fill={sharedMark.color}
+          stroke={sharedMark.halo.color}
+          strokeWidth={sharedMark.pinEdge}
+        />
+      ) : (
+        <>
+          <Path
+            d={d}
+            fill={area ? sharedMark.color : 'none'}
+            fillOpacity={sharedMark.fillOpacity}
+            stroke={sharedMark.halo.color}
+            strokeWidth={sharedMark.halo.width}
+            strokeLinejoin="round"
+            strokeLinecap="round"
+          />
+          <Path
+            d={d}
+            fill="none"
+            stroke={sharedMark.color}
+            strokeWidth={sharedMark.width}
+            strokeLinejoin="round"
+            strokeLinecap="round"
+          />
+        </>
+      )}
+    </Svg>
   );
 }
 
@@ -154,6 +254,10 @@ const useStyles = makeUiStyles((ui) => ({
     borderColor: ui.colors.border,
     borderTopLeftRadius: ui.radius.sm,
   },
+  shapePlate: { gap: spacing.xs },
+  shapeActions: { flexDirection: 'row' },
+  start: { alignSelf: 'flex-start' },
+  end: { alignSelf: 'flex-end' },
   mine: {
     alignSelf: 'flex-end',
     backgroundColor: ui.colors.muted,

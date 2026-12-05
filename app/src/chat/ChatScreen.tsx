@@ -4,13 +4,26 @@ import { useContext, useMemo, useState } from 'react';
 import { FlatList, KeyboardAvoidingView, Platform, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
-import { ChevronLeft, MessagesSquare, UserRound, Users } from 'lucide-react-native';
+import {
+  ChevronLeft,
+  LocateFixed,
+  MapPin,
+  MapPinned,
+  MessagesSquare,
+  Pentagon,
+  Spline,
+  UserRound,
+  Users,
+} from 'lucide-react-native';
+import { SharedShapeKind } from '@huntclub/mesh';
 
 import { MapStrip } from '../map/components/MapStrip';
 import { makeUiStyles, sizes, spacing, uiText } from '../theme';
 import { ChatRadioContext, ChatSendError, nameOf, sendChat } from './ChatRadio';
 import { chatStore, useChatItems } from './chatStore';
-import { Composer, MessageBubble, QuickReplies, SystemCard } from './components';
+import { Composer, MessageBubble, QuickReplies, ShapeBubble, SystemCard } from './components';
+import { shapeOverlay } from './shapeOverlay';
+import { shapeCopy } from './shapes';
 import {
   SEGMENT_LABELS,
   chatSegments,
@@ -43,6 +56,7 @@ export function ChatScreen() {
   const [peer, setPeer] = useState<number | null>(null);
   const [draft, setDraft] = useState('');
   const [problem, setProblem] = useState<string | null>(null);
+  const [attaching, setAttaching] = useState(false);
 
   const conversation: ConversationKey | null =
     segment === 'direct'
@@ -68,6 +82,23 @@ export function ChatScreen() {
           : 'Your radio didn’t take the message. Try again.',
       );
     }
+  };
+
+  const peerName = peer === null ? '' : radio ? nameOf(radio, peer) : `!${peer.toString(16)}`;
+  /** Opens the composer that drops or draws a shape for this conversation. */
+  const compose = (kind: SharedShapeKind, here = false) => {
+    if (peer === null) return;
+    setAttaching(false);
+    router.push({
+      pathname: '/share-shape',
+      params: { peer: String(peer), kind: String(kind), ...(here ? { here: '1' } : {}) },
+    });
+  };
+  /** This conversation's shapes on the Map tab, fitted to the one tapped, until Hide. */
+  const showOnMap = (id: string) => {
+    if (!conversation) return;
+    shapeOverlay.show({ conversation, name: peerName, focus: id });
+    router.navigate('/');
   };
 
   const people = radio
@@ -133,7 +164,10 @@ export function ChatScreen() {
                   variant="ghost"
                   icon={ChevronLeft}
                   label={joinMeta(['Back to people', radio ? nameOf(radio, peer) : null])}
-                  onPress={() => setPeer(null)}
+                  onPress={() => {
+                    setPeer(null);
+                    setAttaching(false);
+                  }}
                 />
               </View>
             ) : null}
@@ -153,10 +187,60 @@ export function ChatScreen() {
                 </View>
               }
               renderItem={({ item }) =>
-                item.kind === 'text' ? <MessageBubble item={item} /> : <SystemCard item={item} />
+                item.kind === 'text' ? (
+                  <MessageBubble item={item} />
+                ) : item.kind === 'shape' ? (
+                  <ShapeBubble item={item} onShow={() => showOnMap(item.id)} />
+                ) : (
+                  <SystemCard item={item} />
+                )
               }
             />
             <View style={styles.footer}>
+              {segment === 'direct' && peer !== null ? (
+                <View style={styles.attach}>
+                  <Button
+                    variant="outline"
+                    icon={MapPinned}
+                    label={shapeCopy.attach}
+                    spoken={shapeCopy.attachSpoken(peerName)}
+                    onPress={() => setAttaching((open) => !open)}
+                    disabled={!radio}
+                  />
+                  {attaching ? (
+                    <View
+                      style={styles.attachMenu}
+                      accessibilityRole="menu"
+                      accessibilityLabel={shapeCopy.attachSpoken(peerName)}
+                    >
+                      <Button
+                        variant="ghost"
+                        icon={LocateFixed}
+                        label={shapeCopy.pinHere}
+                        onPress={() => compose(SharedShapeKind.Pin, true)}
+                      />
+                      <Button
+                        variant="ghost"
+                        icon={MapPin}
+                        label={shapeCopy.pinOnMap}
+                        onPress={() => compose(SharedShapeKind.Pin)}
+                      />
+                      <Button
+                        variant="ghost"
+                        icon={Spline}
+                        label={shapeCopy.line}
+                        onPress={() => compose(SharedShapeKind.Line)}
+                      />
+                      <Button
+                        variant="ghost"
+                        icon={Pentagon}
+                        label={shapeCopy.area}
+                        onPress={() => compose(SharedShapeKind.Area)}
+                      />
+                    </View>
+                  ) : null}
+                </View>
+              ) : null}
               <QuickReplies onSend={send} disabled={!radio} />
               <Composer
                 placeholder={composerPlaceholder(
@@ -196,6 +280,8 @@ const useStyles = makeUiStyles((ui) => ({
   stretch: { alignSelf: 'stretch' },
   list: { padding: spacing.sm + spacing.xs, gap: spacing.sm, flexGrow: 1 },
   inverted: { transform: [{ scaleY: -1 }] },
+  attach: { gap: spacing.xs, alignItems: 'flex-start' },
+  attachMenu: { alignSelf: 'stretch', gap: spacing.xs },
   footer: {
     padding: spacing.sm + spacing.xs,
     gap: spacing.sm,

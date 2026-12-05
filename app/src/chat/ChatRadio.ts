@@ -2,8 +2,12 @@ import type { CheckInBoard, DeliveryTracker } from '@huntclub/core';
 import {
   AppMessageType,
   MAX_TEXT_CHARS,
+  randomUint32,
+  sharedShapeProblem,
   type AppMessage,
   type MeshClient,
+  type RandomSource,
+  type SharedShapeData,
   type Unsubscribe,
 } from '@huntclub/mesh';
 import { createContext } from 'react';
@@ -11,14 +15,18 @@ import { createContext } from 'react';
 import type { Audience } from '../domain/audience';
 import { memberIdentity, type MapNames, type MapNode } from '../map/meshMapData';
 import { placeOf } from '../map/place';
+import { randomBytes } from '../radio/random';
 import {
   chatItemId,
   directConversation,
+  directPeer,
   groupConversation,
   type ChatItem,
   type ChatStore,
   type ConversationKey,
+  type ShapeItem,
 } from './model';
+import { SHAPE_PROBLEMS } from './shapes';
 import { systemCardText } from './wording';
 
 /**
@@ -26,7 +34,7 @@ import { systemCardText } from './wording';
  * `<ChatRadioContext.Provider>`; until then it is null and Chat says to connect a radio.
  */
 export type ChatRadio = {
-  client: Pick<MeshClient, 'on' | 'sendText' | 'myNodeNum'> & {
+  client: Pick<MeshClient, 'on' | 'sendText' | 'sendAppMessage' | 'myNodeNum'> & {
     nodes: ReadonlyMap<number, MapNode>;
   };
   delivery: Pick<DeliveryTracker, 'track' | 'on'>;
@@ -38,6 +46,8 @@ export type ChatRadio = {
   /** Radio channel index for a group segment, and the segment a received channel belongs to. */
   channelOf: (segment: 'club' | 'party') => number;
   segmentOfChannel: (channel: number) => 'club' | 'party';
+  /** Message ids for shared shapes; the phone's secure random bytes unless given. */
+  random?: RandomSource;
 };
 
 export const ChatRadioContext = createContext<ChatRadio | null>(null);
@@ -108,13 +118,36 @@ export function connectChat(
         ...(place ? { place } : {}),
       });
     }),
-    radio.client.on('appMessage', ({ message }) => {
+    radio.client.on('appMessage', ({ message, to }) => {
       if (message.sender === radio.client.myNodeNum) return;
-      const item = systemItem(radio, message, message.time ? message.time * 1000 : now());
+      const at = message.time ? message.time * 1000 : now();
+      if (message.type === AppMessageType.SharedShape) {
+        // Only a shape sent to us, in its direct conversation, and only one the shared rule
+        // accepts. A shape never reaches a group conversation or the club's map.
+        if (to !== radio.client.myNodeNum) return;
+        const { shape, points, label } = message;
+        const data: SharedShapeData = { shape, points, ...(label ? { label } : {}) };
+        if (sharedShapeProblem(data)) return;
+        store.add({
+          kind: 'shape',
+          id: chatItemId('shape', message.sender, message.id),
+          messageId: message.id,
+          conversation: directConversation(message.sender),
+          from: message.sender,
+          fromName: nameOf(radio, message.sender),
+          mine: false,
+          at,
+          shape: data,
+        });
+        return;
+      }
+      const item = systemItem(radio, message, at);
       if (item) store.add(item);
     }),
     radio.delivery.on('delivery', (d) =>
-      store.updateByPacket(d.id, { delivered: { to: d.deliveredTo.length, of: d.expected } }),
+      store.updateMine('messageId', d.id, {
+        delivered: { to: d.deliveredTo.length, of: d.expected },
+      }),
     ),
   ];
   return () => offs.forEach((off) => off());
@@ -134,9 +167,7 @@ export function sendChat(
   if (!body) throw new ChatSendError('Type a message first');
   if ([...body].length > MAX_TEXT_CHARS)
     throw new ChatSendError(`Keep it to ${MAX_TEXT_CHARS} characters`);
-  const direct = conversation.startsWith('direct:')
-    ? Number(conversation.slice('direct:'.length))
-    : undefined;
+  const direct = directPeer(conversation);
   const segment =
     direct === undefined ? (conversation.slice('group:'.length) as 'club' | 'party') : undefined;
   const handle = radio.client.sendText(
@@ -161,10 +192,67 @@ export function sendChat(
     delivered: { to: 0, of: expected },
   };
   store.add(item);
+  trackSend(store, handle);
+  return item;
+}
+
+/** Our message's send state from the radio's result for the packet it went out in. */
+function trackSend(store: ChatStore, handle: { id: number; result: Promise<{ status: string }> }) {
   void handle.result.then((result) =>
-    store.updateByPacket(handle.id, {
+    store.updateMine('packetId', handle.id, {
       sendState: result.status === 'failed' || result.status === 'timeout' ? 'failed' : 'sent',
     }),
   );
+}
+
+/**
+ * Sends a pin, line or area to the one hunter of a direct conversation, as a direct text goes
+ * (to their node, with an ack; the radio queues it), and tracks it; returns the item added.
+ * Refuses what the shared rule refuses (it would not fit one packet, or is no shape).
+ */
+export function sendShape(
+  radio: ChatRadio,
+  store: ChatStore,
+  conversation: ConversationKey,
+  shape: SharedShapeData,
+  now: () => number = Date.now,
+): ShapeItem {
+  const peer = directPeer(conversation);
+  if (peer === undefined) throw new ChatSendError('Shapes go to one person, in a direct message');
+  const problem = sharedShapeProblem(shape);
+  if (problem) throw new ChatSendError(SHAPE_PROBLEMS[problem]);
+  const me = radio.client.myNodeNum;
+  const at = now();
+  const id = randomUint32(radio.random ?? randomBytes);
+  const handle = radio.client.sendAppMessage(
+    {
+      type: AppMessageType.SharedShape,
+      id,
+      sender: me,
+      time: Math.floor(at / 1000),
+      shape: shape.shape,
+      points: shape.points,
+      ...(shape.label ? { label: shape.label } : {}),
+    },
+    { to: peer, wantAck: true },
+  );
+  // Receipts name the app message id; the radio's ack names the packet.
+  radio.delivery.track(id, 1);
+  const item: ShapeItem = {
+    kind: 'shape',
+    id: chatItemId('shape', me, id),
+    messageId: id,
+    conversation,
+    from: me,
+    fromName: 'You',
+    mine: true,
+    at,
+    shape,
+    sendState: 'sending',
+    packetId: handle.id,
+    delivered: { to: 0, of: 1 },
+  };
+  store.add(item);
+  trackSend(store, handle);
   return item;
 }
