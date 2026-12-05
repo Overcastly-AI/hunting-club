@@ -15,6 +15,7 @@ import {
   asksToFindLand,
   CLUB_MAP_LAYER_CHOICES,
   FIND_YOUR_LAND,
+  placeSearchNear,
   hideLegend,
   keepHiddenLegends,
   MAP_RESET_CAMERA,
@@ -769,6 +770,7 @@ export function ClubMapEditor({
       {searching ? (
         <PlaceSearchPlate
           mode={overMap === 'search' ? 'search' : 'findLand'}
+          near={placeSearchNear(you, view?.center, overMap === 'search' ? 'search' : 'findLand')}
           onPick={goToPlace}
           onUseLocation={() => void goToYou()}
           locating={locating}

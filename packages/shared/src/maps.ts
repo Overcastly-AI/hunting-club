@@ -417,6 +417,24 @@ function clampLat(lat: number): number {
 /** The Earth's circumference at the equator in Web Mercator, in metres. */
 export const EARTH_CIRCUMFERENCE_METRES = 2 * Math.PI * 6_378_137;
 
+/** The Earth's mean radius in metres, for distances over the ground (great circles). */
+export const EARTH_RADIUS_METRES = 6_371_008.8;
+
+const DEG = Math.PI / 180;
+
+/** Great-circle distance in metres. */
+export function distanceMeters(
+  a: { lat: number; lon: number },
+  b: { lat: number; lon: number },
+): number {
+  const phi1 = a.lat * DEG;
+  const phi2 = b.lat * DEG;
+  const dPhi = (b.lat - a.lat) * DEG;
+  const dLambda = (b.lon - a.lon) * DEG;
+  const h = Math.sin(dPhi / 2) ** 2 + Math.cos(phi1) * Math.cos(phi2) * Math.sin(dLambda / 2) ** 2;
+  return 2 * EARTH_RADIUS_METRES * Math.asin(Math.min(1, Math.sqrt(h)));
+}
+
 /**
  * A point in Web Mercator world units: x from 0 (180° W) to 1 (180° E), y from 0 (the north
  * edge of the map) to 1 (the south edge). One tile at zoom z is 1 / 2^z of the world.

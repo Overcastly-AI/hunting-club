@@ -33,6 +33,7 @@ import {
   chooseBasemap,
   CLUB_MAP_LAYER_CHOICES,
   FIND_YOUR_LAND,
+  placeSearchNear,
   hideLegend,
   isRasterOverlay,
   keepHiddenLegends,
@@ -969,6 +970,7 @@ export function ClubMap(props: {
         {searchMode ? (
           <PlaceSearch
             mode={searchMode}
+            near={placeSearchNear(null, projection?.view, searchMode)}
             onPick={goToPlace}
             onUseLocation={canLocate() ? youFound.locate : null}
             locating={youFound.locating === 'busy'}

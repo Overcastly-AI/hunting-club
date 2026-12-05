@@ -10,7 +10,12 @@ import {
   SEARCH_CONTROL,
   type PlaceResult,
 } from '@huntclub/shared';
-import { placeSearchFetch, type PlaceSearchAnswers } from '@huntclub/shared/testing';
+import {
+  BIBB_COUNTY,
+  MACON_GA,
+  placeSearchFetch,
+  type PlaceSearchAnswers,
+} from '@huntclub/shared/testing';
 import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { LAYERS_STORAGE_KEY, storedLayerChoices } from '../map/basemap';
 import { slot } from '../map/slots';
@@ -19,9 +24,6 @@ import { sampleData } from '../testing/fakeClubApi';
 import { usePointerEvents } from '../testing/mapPointer';
 
 usePointerEvents();
-
-const MACON = { name: 'Macon', state: 'GA', county: 'Bibb', lon: -83.63, lat: 32.84 };
-const BIBB = { name: 'Bibb', state: 'Georgia', bounds: [-83.89, 32.66, -83.49, 32.95] } as const;
 
 /** My club for an admin whose club has nothing drawn yet, the public services as `answers`. */
 async function openBareClub(answers: PlaceSearchAnswers = {}) {
@@ -81,7 +83,9 @@ describe('Find your land on the club map', () => {
       FIND_YOUR_LAND.noLocation,
     );
     fireEvent.click(within(plate()!).getByRole('button', { name: FIND_YOUR_LAND.useLocation }));
-    getCurrentPosition.mock.calls[1]![0]({ coords: { longitude: -83.63, latitude: 32.84 } });
+    getCurrentPosition.mock.calls[1]![0]({
+      coords: { longitude: MACON_GA.lon, latitude: MACON_GA.lat },
+    });
     await waitFor(() => expect(plate()).toBeNull());
     expect(zoom()).toBeGreaterThan(10);
   });
@@ -106,8 +110,8 @@ describe('Find your land on the club map', () => {
 describe('searching for a place', () => {
   it('lists towns and counties from USGS only, and moves the map to the one picked', async () => {
     const { calls } = await openBareClub({
-      gnis: [MACON],
-      counties: [{ ...BIBB, bounds: [...BIBB.bounds] }],
+      gnis: [MACON_GA],
+      counties: [BIBB_COUNTY],
     });
     await screen.findByRole('heading', { level: 3, name: FIND_YOUR_LAND.title });
     await search('Macon');
