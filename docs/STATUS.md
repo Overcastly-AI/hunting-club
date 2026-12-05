@@ -297,21 +297,39 @@ Active: none (2026-12-04 10:10 UTC). At most 2 workers at a time. Remote branch 
   - #219: STATUS.
   - #220 at bbfb731: dev Stripe test prices (club_standard month and year) in infra/config/dev.ts, one plan id `CLUB_STANDARD_PLAN_ID` in club-data. Deploy dev succeeded.
   - #221 at 82b50c5: UAT 12-05 polish: public land legend head on the HUD (`mapChrome.legend.head`), Club QR sheet opens at the top on the club name (`INITIAL_FOCUS`) and the code fits the window, no ring or tooltip after a tap close (`QUIET_FOCUS`).
+  - #222 at 077fbcf: "Find your land": place labels overlay over imagery, address and town search, the editor opens on you or a Find your land prompt.
+  - #223 at 9143b5f: "iOS crash": error boundaries, a local error log, opt-out Sentry crash reports with a shared scrubber.
+  - #224 at 5f1dcd4: STATUS and DESIGN legend and focus fixes.
+  - #225 at 519526a: club invites: the phone says why a join was refused (expired, used up, revoked, plan off, club full), invites need an active club plan (`club_inactive`), shared `goBackOr` sends Sign in back to the Club tab, universal links for /join (iOS associatedDomains, Android autoVerify). The AASA file is live on dev and returns 200.
+  - #226 at 65d81aa: stands: hold or right-click to move, with Undo, and a Move / Edit / Delete menu (app and web, club admins, offline in the app).
+  - #227 at 144aaea: compass redesign: a cell of the icon group with a two-toned needle (red north) under a typeset Archivo N.
+  - #228 at 76c2662: direct messages: request the peer public key (firmware 2.5+ PKI), "Delivered" on the destination's ack, plain-words failures with Try again.
 
-  **Open (merging):**
-  - #222 "Find your land": place labels overlay over imagery, address and town search, the editor opens on you or a Find your land prompt.
-  - #223 "iOS crash": error boundaries, a local error log, opt-out Sentry crash reports with a shared scrubber.
+  **Owner bug reports (2026-12-05), all fixed:**
+  - Second phone couldn't join the club: fixed in #225.
+  - DMs don't work: fixed in #228.
+  - North button looks off: fixed in #227.
+  - Long-hold a stand to move it: done in #226.
 
-  **Blocker / incident (2026-12-05):** TestFlight 0.1.0 (4) shipped 2026-12-05 and crashed on the owner's iPhone (SIGABRT): an uncaught JS error tore down the app because there was no error boundary. Fix in #223. Sentry approved by the owner 2026-12-05. Once #223 merges, the owner must do the Sentry setup in docs/IOS_BUILD.md.
+  **Next build:** all fixes are on main. The owner builds TestFlight 0.1.0 (5). Before testing invites, the owner must start the club plan trial in Billing (invites now need an active plan).
+
+  **Blocker / incident (2026-12-05):** TestFlight 0.1.0 (4) shipped 2026-12-05 and crashed on the owner's iPhone (SIGABRT): an uncaught JS error tore down the app because there was no error boundary. Fixed in #223 (merged). Sentry approved by the owner 2026-12-05; the owner must do the Sentry setup in docs/IOS_BUILD.md.
 
   **Open owner decisions:**
   - D1: NAIP higher-resolution imagery in club packs (recommended). Also: was the blurry imagery seen online or offline (from a saved pack)?
   - D2: parcels and owners: which states and counties.
+  - expo-haptics for the stand pickup buzz (#226 ships without haptics; not in SPEC).
+  - Hold-to-move on the main Map tab as well (today: the club map editor and web My club).
+  - Sentry account setup (docs/IOS_BUILD.md).
   - Still open from above: D3–D7 (email 1a246bced8a7d864), MF8 Playwright in CI, Inter/14 px, O2 Solo channel at pairing, the other owner questions in the 18:35 entry, and the 12-04 HelpResolved and radio-switch protocol questions.
 
-  **Queued work:**
-  - Long-press a stand to move it: touch long-press in the app and on the web, right-click on the web, opening a Move / Edit / Delete menu.
-  - Search result ranking follow-up (after #222).
+  **Follow-ups:**
+  - Android app links: `infra/config/dev.ts` needs the app signing SHA-256 fingerprints for assetlinks.json.
+  - The red-light theme isn't built (WP7).
+  - A resent DM can show twice on the receiver.
+  - The DM failure reason isn't saved across an app restart.
+  - The `mapChrome.ts` legend doc comment is stale ("no box, 13 px on the map halo").
+  - Search result ranking (after #222).
 
 ## UAT and UI review (Grok Bot)
 
