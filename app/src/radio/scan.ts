@@ -51,8 +51,11 @@ export async function scanForRadios({ onFound, onDone }: ScanCallbacks): Promise
     finish();
     throw error;
   }
+  // Stops only a scan still running: once it has ended (its own timeout, or stopped already)
+  // there is nothing to stop, and a second stop must not reach Bluetooth.
   return () => {
-    BleManager.stopScan().catch(() => undefined);
+    if (finished) return;
     finish();
+    BleManager.stopScan().catch(() => undefined);
   };
 }
