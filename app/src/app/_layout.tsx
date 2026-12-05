@@ -7,13 +7,24 @@ import { useEffect, type ReactNode } from 'react';
 
 import { ClubProvider } from '../club/ClubProvider';
 import { createAppClubServices } from '../club/cloud';
+import { RootErrorBoundary, ScreensErrorBoundary } from '../crash/ErrorBoundary';
+import { installErrorLog } from '../crash/globalHandler';
+import { startCrashReporting } from '../crash/sentry';
 import { DATABASE_NAME, initDatabase } from '../db';
 import { ProfileProvider } from '../profile/ProfileProvider';
 import { AppRadioProvider } from '../radio/AppRadioProvider';
 import { screenshotMode } from '../screenshot';
 import { fontSources, ThemeProvider, useUiTheme } from '../theme';
 
+// Crash reporting first (off without a DSN or when the hunter turned it off), then the on-phone
+// error log, so a fatal JavaScript error is logged and then reported (src/crash).
+startCrashReporting();
+installErrorLog();
+
 void SplashScreen.preventAutoHideAsync();
+
+/** Last resort for an error in the providers themselves (src/crash/ErrorBoundary). */
+export const ErrorBoundary = RootErrorBoundary;
 
 /**
  * Club sign-in and API clients (inert for free users: nothing is called until they join). The
@@ -41,7 +52,12 @@ export default function RootLayout() {
       onInit={screenshotMode?.initDatabase ?? initDatabase}
     >
       <AppProviders>
-        <AppStack />
+        {/* A screen that fails to draw is replaced on its own: the database, radio and check-in
+            above it keep running (without this React removes the whole app, as in the 0.1.0 (4)
+            TestFlight crash). */}
+        <ScreensErrorBoundary>
+          <AppStack />
+        </ScreensErrorBoundary>
       </AppProviders>
     </SQLiteProvider>
   );
