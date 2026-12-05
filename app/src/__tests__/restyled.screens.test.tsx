@@ -14,7 +14,9 @@ import {
   conditionsReadout,
   DAY_MS,
   DEFAULT_LAYER_CHOICES,
+  LEGEND_WORDS,
   layerInfoLabel,
+  mapLegends,
   OVERLAY_LAYERS,
   switchOverlay,
   privacyPolicy,
@@ -29,7 +31,10 @@ import { LegalScreen } from '../about/LegalScreen';
 import { BoardScreen } from '../board/BoardScreen';
 import type { BoardEntry } from '../board/boardModel';
 import { OutList } from '../board/components/OutList';
+import { ChatRadioContext } from '../chat/ChatRadio';
 import { ChatScreen } from '../chat/ChatScreen';
+import { ShapeBubble } from '../chat/components';
+import { shapeCopy } from '../chat/shapes';
 import { CheckInRadioContext } from '../checkin/CheckInRadio';
 import { CheckInScreen, WHERE_ARE_YOU_HUNTING } from '../checkin/CheckInScreen';
 import { clubCopy } from '../club/copy';
@@ -46,6 +51,8 @@ import {
 } from '../map/components/LayersSheet';
 import { ASK_FOR_A_HAND } from '../safety/wording';
 import { MapBottomSheet } from '../map/components/MapBottomSheet';
+import { MapLegend } from '../map/components/MapLegend';
+import { ShapeOverlayBanner } from '../map/components/ShapeOverlayBanner';
 import { CONTROL_LABELS, MapControls } from '../map/components/MapControls';
 import { HunterMarker } from '../map/components/HunterMarker';
 import { MapPill, PARTY_LINK } from '../map/components/MapPill';
@@ -57,6 +64,7 @@ import { PermissionsStep } from '../onboarding/PermissionsStep';
 import { radioCopy } from '../radio/copy';
 import { PairRadioScreen } from '../radio/ui/PairRadioScreen';
 import { a11yProblems, setLargeText } from '../test-utils/a11yAudit';
+import { CHAT_DALE, DALE_ROUTE_ITEM, fakeChatRadio } from '../test-utils/chatFixtures';
 import { checkInRadio } from '../test-utils/checkInFixtures';
 import { answerPermissionAlerts } from '../test-utils/alerts';
 import { clubWrapper } from '../test-utils/clubFixture';
@@ -79,7 +87,7 @@ import {
 } from '../test-utils/mapFixtures';
 import { renderWithRadio } from '../test-utils/renderWithRadio';
 import { resetBluetoothForTests } from '../test-utils/resetBluetooth';
-import { inTheme, offThemeColors } from '../test-utils/themeAudit';
+import { inTheme, MAP_PICTURE, offThemeColors } from '../test-utils/themeAudit';
 
 jest.mock(
   'react-native-ble-manager',
@@ -147,6 +155,8 @@ type Case = {
   buttons?: readonly (string | RegExp)[];
   switches?: readonly string[];
   fields?: readonly string[];
+  /** Drawn on the map: its own picture's colours (MAP_PICTURE) are allowed in either theme. */
+  onMap?: boolean;
 };
 
 /** The Layers sheet with three saved areas (one done, one coming down, one failed). */
@@ -161,6 +171,20 @@ const layersProps = (): ComponentProps<typeof LayersSheet> => ({
   onDelete: jest.fn(),
   onClose: jest.fn(),
 });
+
+/** Public land on, its legend chip folded or open (the Map tab's, as the shot shows it). */
+const PUBLIC_LAND = OVERLAY_LAYERS.publicLand.label;
+const publicLandLegend = (open: boolean) => (
+  <MapLegend
+    legends={mapLegends(
+      switchOverlay(DEFAULT_LAYER_CHOICES, 'publicLand', true),
+      [],
+      open ? ['publicLand'] : [],
+    )}
+    onToggle={jest.fn()}
+    onHide={jest.fn()}
+  />
+);
 
 /** The Layers sheet's row that opens its saved areas (its name starts the spoken label). */
 const SAVED_ROW = new RegExp(`^${SAVED_ON_THIS_PHONE}`);
@@ -290,6 +314,37 @@ const CASES: Record<string, Case> = {
     ui: () => <ChatScreen />,
     ready: /Connect your radio to chat/,
   },
+  'chat with Dale, the Share on map menu open': {
+    ui: () => (
+      <ChatRadioContext.Provider value={fakeChatRadio()}>
+        <ChatScreen opening={{ peer: CHAT_DALE, attaching: true }} />
+      </ChatRadioContext.Provider>
+    ),
+    ready: shapeCopy.pinHere,
+    buttons: [shapeCopy.pinHere, shapeCopy.pinOnMap, shapeCopy.line, shapeCopy.area],
+  },
+  "chat, Dale's shared line": {
+    ui: () => <ShapeBubble item={DALE_ROUTE_ITEM} onShow={jest.fn()} />,
+    ready: DALE_ROUTE_ITEM.shape.label!,
+    buttons: [`${shapeCopy.showOnMap}: ${DALE_ROUTE_ITEM.shape.label}`],
+  },
+  'map, From chat with Dale': {
+    ui: () => <ShapeOverlayBanner name="Dale" onHide={jest.fn()} style={undefined} />,
+    ready: shapeCopy.overlay('Dale'),
+    onMap: true,
+    buttons: [shapeCopy.hideSpoken('Dale')],
+  },
+  'map legend, public land folded': {
+    ui: () => publicLandLegend(false),
+    ready: PUBLIC_LAND,
+    onMap: true,
+  },
+  'map legend, public land open': {
+    ui: () => publicLandLegend(true),
+    ready: PUBLIC_LAND,
+    onMap: true,
+    buttons: [LEGEND_WORDS.hide(PUBLIC_LAND)],
+  },
   'check in with no radio': {
     ui: () => <CheckInScreen />,
     ready: 'Slide to check in',
@@ -417,6 +472,20 @@ const CASES: Record<string, Case> = {
     ],
     switches: Object.values(OVERLAY_LAYERS).map((layer) => layer.label),
   },
+  'map layers, Hybrid with public land and water on': {
+    ui: () => (
+      <LayersSheet
+        {...layersProps()}
+        choices={switchOverlay(
+          switchOverlay(chooseBasemap(DEFAULT_LAYER_CHOICES, 'hybrid'), 'publicLand', true),
+          'water',
+          true,
+        )}
+      />
+    ),
+    ready: SAVED_ON_THIS_PHONE,
+    switches: [OVERLAY_LAYERS.publicLand.label, OVERLAY_LAYERS.water.label],
+  },
   'map layers, saved on this phone': {
     ui: () => <LayersSheet {...layersProps()} />,
     ready: SAVED_ON_THIS_PHONE,
@@ -498,7 +567,9 @@ describe('restyled screens at 200 % text', () => {
 
 describe('restyled screens in the light theme', () => {
   it.each(Object.entries(CASES))('%s uses only light theme colours', async (_name, c) => {
-    expect(offThemeColors(await show(c, 'light'), lightTheme)).toEqual([]);
+    expect(offThemeColors(await show(c, 'light'), lightTheme, c.onMap ? MAP_PICTURE : [])).toEqual(
+      [],
+    );
   });
 
   it('the check itself catches a colour left over from the dark theme', async () => {

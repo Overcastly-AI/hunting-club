@@ -27,6 +27,20 @@ await build({
   target: 'node22',
   // Large or native packages are loaded from node_modules, not bundled.
   external: ['aws-cdk-lib', 'constructs', 'esbuild', '@resvg/resvg-js'],
+  // Vite's `?url` asset imports (the web's bundled basemap thumbnails) reach node scripts that
+  // walk the web's pages (web/scripts/shoot.ts): there they are just their path.
+  plugins: [
+    {
+      name: 'vite-url-imports',
+      setup(b) {
+        b.onResolve({ filter: /\?url$/ }, (args) => ({ path: args.path, namespace: 'url-import' }));
+        b.onLoad({ filter: /.*/, namespace: 'url-import' }, (args) => ({
+          contents: `export default ${JSON.stringify(args.path)};`,
+          loader: 'js',
+        }));
+      },
+    },
+  ],
   logLevel: 'warning',
 });
 if (bundleOnly) process.exit(0);

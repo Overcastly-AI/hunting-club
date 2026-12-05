@@ -2,7 +2,13 @@
 // built with EXPO_PUBLIC_SCREENSHOT_MODE=1, kept out of every other file, and its stand-in radio
 // fills Check In and Chat with the sample club.
 import { formatCoverage, IPHONE_15_SCREEN, isShortWindow } from '@huntclub/design';
-import { BASEMAPS, hasClubFeatures, polygonBounds, STAND_STATUS_LABELS } from '@huntclub/shared';
+import {
+  BASEMAPS,
+  DEFAULT_LAYER_CHOICES,
+  hasClubFeatures,
+  polygonBounds,
+  STAND_STATUS_LABELS,
+} from '@huntclub/shared';
 import { URL_SCHEME } from '@huntclub/shared/app';
 import { SAMPLE_CLUB_ID, SAMPLE_PACK_ID, SAMPLE_PROPERTY } from '@huntclub/shared/sample';
 import { render, screen } from '@testing-library/react-native';
@@ -14,6 +20,8 @@ import { BoardScreen } from '../../board/BoardScreen';
 import { ChatRadioContext } from '../../chat/ChatRadio';
 import { ChatScreen, NO_RADIO } from '../../chat/ChatScreen';
 import { chatStore } from '../../chat/chatStore';
+import { directConversation } from '../../chat/model';
+import { shapeCopy } from '../../chat/shapes';
 import { CheckInRadioContext } from '../../checkin/CheckInRadio';
 import { CheckInScreen, WHERE_ARE_YOU_HUNTING } from '../../checkin/CheckInScreen';
 import { AskForHandSheet } from '../../safety/components/AskForHandSheet';
@@ -61,6 +69,7 @@ import { shareChoices } from '../../harvest/form';
 import {
   SCREENSHOT_CHECK_IN_STAND,
   SCREENSHOT_CLUB,
+  SCREENSHOT_DM,
   SCREENSHOT_ENTITLEMENT,
   SCREENSHOT_HERE,
   SCREENSHOT_NOW,
@@ -70,6 +79,8 @@ import {
   screenshotMapData,
 } from '../sample';
 import {
+  CHAT_SHOTS,
+  chatShotOpening,
   densityFor,
   devicePasses,
   DEVICE_FRAMES,
@@ -311,6 +322,18 @@ describe('the stand-in radio', () => {
     expect(screen.getByText(/Two does crossed the creek/)).toBeTruthy();
     expect(screen.queryByText(NO_RADIO)).toBeNull();
   });
+
+  it("opens Dale's direct thread for the chat shots: his shared line, and the Share on map menu", async () => {
+    for (const item of screenshotChat(SCREENSHOT_NOW)) chatStore.add(item);
+    await render(
+      <ChatRadioContext.Provider value={standInChat(SCREENSHOT_NOW)}>
+        <ChatScreen opening={chatShotOpening('chat-share-menu')} />
+      </ChatRadioContext.Provider>,
+    );
+    expect(await screen.findByText(shapeCopy.pinHere)).toBeTruthy();
+    expect(screen.getByText(shapeCopy.line)).toBeTruthy();
+    expect(screen.getByText(/Walk in along the creek/)).toBeTruthy();
+  });
 });
 
 describe('the shots', () => {
@@ -323,7 +346,9 @@ describe('the shots', () => {
       shots.map((shot) => shotFile(shot, theme, frame)),
     );
     expect(new Set(files).size).toBe(files.length);
-    expect(files).toHaveLength(17 * 2 + 2 + 2);
+    expect(files).toHaveLength(22 * 2 + 2 + 2);
+    expect(files).toContain('phone-public-land-390-dark.png');
+    expect(files).toContain('phone-chat-share-menu-390-daylight.png');
     expect(files).toContain('phone-layers-390-daylight.png');
     expect(files).toContain('phone-map-pack-390-dark.png');
     expect(files).toContain('phone-map-pack-390-daylight.png');
@@ -344,7 +369,12 @@ describe('the shots', () => {
       `${URL_SCHEME}:///?shot=layers`,
       `${URL_SCHEME}:///?shot=map-pack`,
       `${URL_SCHEME}:///?shot=log-harvest`,
+      `${URL_SCHEME}:///?shot=public-land`,
+      `${URL_SCHEME}:///?shot=layers-overlays`,
+      `${URL_SCHEME}:///?shot=chat-shapes`,
       `${URL_SCHEME}:///chat`,
+      `${URL_SCHEME}:///chat?shot=chat-share-menu`,
+      `${URL_SCHEME}:///chat?shot=chat-shape`,
       `${URL_SCHEME}:///check-in`,
       `${URL_SCHEME}:///party`,
       `${URL_SCHEME}:///sign-in`,
@@ -408,7 +438,12 @@ describe('the shots', () => {
       layers: 'panel',
       'map-pack': 'panel',
       'log-harvest': 'panel',
+      'public-land': 'budget',
+      'layers-overlays': 'panel',
+      'chat-shapes': 'budget',
       chat: 'none',
+      'chat-share-menu': 'none',
+      'chat-shape': 'none',
       'check-in': 'none',
       club: 'none',
       'sign-in': 'none',
@@ -450,6 +485,32 @@ describe('the shots', () => {
     expect(mapShotState('map-pack')).toEqual({ panel: 'savedMaps' });
     expect(mapShotState('map')?.checkedIn).toBeUndefined();
     expect(mapShotState('chat')).toBeUndefined();
+  });
+
+  it('turns public land on for its shot, Hybrid with overlays for the Layers one, and puts the chat shapes on the map', () => {
+    const publicLand = mapShotState('public-land')?.layers;
+    expect(publicLand?.on.publicLand).toBe(true);
+    expect(publicLand?.basemap).toBe(DEFAULT_LAYER_CHOICES.basemap);
+    const hybrid = mapShotState('layers-overlays');
+    expect(hybrid?.panel).toBe('layers');
+    expect(hybrid?.layers?.basemap).toBe('hybrid');
+    expect(hybrid?.layers?.on.publicLand).toBe(true);
+    expect(hybrid?.layers?.on.water).toBe(true);
+    expect(mapShotState('chat-shapes')).toEqual({ chatShapes: true });
+    expect(mapShotState('map')?.layers).toBeUndefined();
+  });
+
+  it("opens Chat on Dale's direct thread for its shots, the Share on map menu open for one", () => {
+    expect(chatShotOpening('chat-share-menu')).toEqual({
+      peer: SCREENSHOT_DM.node,
+      attaching: true,
+    });
+    expect(chatShotOpening('chat-shape')).toEqual({ peer: SCREENSHOT_DM.node, attaching: false });
+    expect(chatShotOpening('map')).toBeUndefined();
+    expect(chatShotOpening(undefined)).toBeUndefined();
+    expect(Object.keys(CHAT_SHOTS)).toHaveLength(2);
+    const shape = screenshotChat(SCREENSHOT_NOW).find((item) => item.kind === 'shape');
+    expect(shape?.conversation).toBe(directConversation(SCREENSHOT_DM.node));
   });
 
   it('offers the Log a harvest shot the club to share with, over the stand-in chat radio', () => {

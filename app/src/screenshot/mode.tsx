@@ -5,7 +5,7 @@
 // as its admin. No Bluetooth, no sign-in service, no club service.
 import type { OpenCheckIn } from '@huntclub/core';
 import { CheckInMode } from '@huntclub/mesh';
-import { type ClubApiClient, MINUTE_MS } from '@huntclub/shared';
+import { type ClubApiClient, DEFAULT_LAYER_CHOICES, MINUTE_MS } from '@huntclub/shared';
 import { SAMPLE_CLUB_ID, SAMPLE_PACK_ID, samplePack } from '@huntclub/shared/sample';
 import type { File } from 'expo-file-system';
 import type { SQLiteDatabase } from 'expo-sqlite';
@@ -14,7 +14,10 @@ import { LogBox } from 'react-native';
 
 import { BoardRadioContext, type BoardRadio } from '../board/BoardRadio';
 import { ChatRadioContext, type ChatRadio } from '../chat/ChatRadio';
+import type { ChatOpening } from '../chat/ChatScreen';
 import { chatStore } from '../chat/chatStore';
+import { directConversation } from '../chat/model';
+import { shapeOverlay } from '../chat/shapeOverlay';
 import { CheckInRadioContext, type CheckInRadio } from '../checkin/CheckInRadio';
 import { ClubGroundContext, type ClubServices } from '../club/ClubProvider';
 import { createAppClubServices, ENVIRONMENT_NAME } from '../club/cloud';
@@ -31,10 +34,11 @@ import { mapDataStore } from '../map/dataSource';
 import type { MapScreenProps } from '../map/MapScreen';
 import { RadioProvider } from '../radio/RadioProvider';
 import { SafetyRadioContext, type SafetyRadio } from '../safety/SafetyRadio';
-import { editorShotOpening, mapShotState } from './shots';
+import { chatShotOpening, editorShotOpening, mapShotState } from './shots';
 import {
   SCREENSHOT_CHECK_IN_STAND,
   SCREENSHOT_CLUB,
+  SCREENSHOT_DM,
   SCREENSHOT_ENTITLEMENT,
   SCREENSHOT_GRACE_MINUTES,
   SCREENSHOT_GROUND,
@@ -46,6 +50,7 @@ import {
   screenshotChat,
   screenshotClubSnapshot,
   screenshotMapData,
+  screenshotShapeId,
 } from './sample';
 
 /** Moves Date.now to the fixed day (it keeps ticking), so sun times read the same every run. */
@@ -276,12 +281,36 @@ function RadioStandIn({ children }: { children: ReactNode }) {
  */
 function mapProps(shot: string | undefined): MapScreenProps {
   const state = mapShotState(shot) ?? {};
-  return shot === undefined ? {} : { panel: state.panel ?? null, detent: state.detent ?? 'peek' };
+  return shot === undefined
+    ? {}
+    : {
+        panel: state.panel ?? null,
+        detent: state.detent ?? 'peek',
+        // Every shot sets the layers, so one shot's overlays never carry into the next.
+        layers: state.layers ?? DEFAULT_LAYER_CHOICES,
+      };
 }
 
-/** Puts the stand-in radio in the shot's state: checked in only where the shot says so. */
+/**
+ * Puts the stand-in radio and the map in the shot's state: checked in only where the shot says
+ * so, and Dale's shared line on the map only for the chat-shapes shot.
+ */
 function prepareMapShot(shot: string | undefined): void {
-  checkIn.setCheckedIn(!!mapShotState(shot)?.checkedIn);
+  const state = mapShotState(shot);
+  checkIn.setCheckedIn(!!state?.checkedIn);
+  if (state?.chatShapes)
+    shapeOverlay.show({
+      conversation: directConversation(SCREENSHOT_DM.node),
+      name: SCREENSHOT_DM.name,
+      focus: screenshotShapeId(Date.now()),
+    });
+  else shapeOverlay.hide();
+}
+
+/** Chat for a shot (shots.ts CHAT_SHOTS): Dale's direct thread, its menu open or not. */
+function chatProps(shot: string | undefined): { opening?: ChatOpening } {
+  const opening = chatShotOpening(shot);
+  return opening ? { opening } : {};
 }
 
 /** Starts the mode once: the fixed clock, quiet dev warnings, the sample map and chat. */
@@ -298,6 +327,7 @@ export function startScreenshotMode() {
     RadioStandIn,
     mapProps,
     prepareMapShot,
+    chatProps,
     /** What the club map editor opens on for an editor shot (shots.ts EDITOR_SHOTS). */
     editorOpening: editorShotOpening,
     /**

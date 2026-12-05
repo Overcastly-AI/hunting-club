@@ -1,6 +1,9 @@
+import { PUBLIC_LAND_CLASSES, publicLand } from '@huntclub/design/publicLand';
+
 import {
   BASEMAPS,
   OVERLAY_TILES,
+  PUBLIC_LAND_MANAGERS,
   thumbTileUrl,
   TILE_SERVICES,
   tileUrl,
@@ -26,6 +29,9 @@ import {
   cachedOverlaysDrawn,
   chooseBasemap,
   hideLegend,
+  legendToggleHint,
+  openLegend,
+  toggleLegend,
   isDefaultLayerChoices,
   keepHiddenLegends,
   LEGEND_WORDS,
@@ -241,24 +247,23 @@ describe('public land', () => {
     expect(layer.legend!.note).toBe('Not a right to hunt');
   });
 
-  it("holds the PAD-US service's managing-agency colours, each named once", () => {
+  it('names the six classes our renderer draws, each in its palette colour', () => {
     const { stops } = layer.legend!;
-    // One stop per entry of the service's legend (19 managers and its grey for any other).
-    expect(stops).toHaveLength(20);
-    for (const stop of stops) {
-      expect(stop.color).toMatch(/^#[0-9a-f]{6}$/);
-      expect(stop.label).toMatch(/^[A-Z][a-z]/); // mixed case, never all caps
-    }
-    expect(new Set(stops.map((s) => s.color)).size).toBe(stops.length);
-    expect(new Set(stops.map((s) => s.label)).size).toBe(stops.length);
-    // The ones a hunter looks for first, exactly as the service fills them.
-    expect(stops.slice(0, 4)).toEqual([
-      { label: 'Forest Service', color: '#89bd2a' },
-      { label: 'Bureau of Land Management', color: '#f2dc91' },
-      { label: 'Fish and Wildlife Service', color: '#ad5764' },
-      { label: 'State fish and wildlife', color: '#a392de' },
+    expect(stops).toEqual(
+      PUBLIC_LAND_CLASSES.map((id) => ({
+        label: PUBLIC_LAND_MANAGERS[id].label,
+        color: publicLand.colors[id],
+      })),
+    );
+    expect(stops.map((s) => s.label)).toEqual([
+      'Federal',
+      'State or territory',
+      'County, city or district',
+      'Tribal',
+      'Conservation group or private',
+      'Joint, other or unknown',
     ]);
-    expect(stops.at(-1)).toEqual({ label: 'Any other manager', color: '#828282' });
+    expect(new Set(stops.map((s) => s.color)).size).toBe(stops.length);
     // Only public land has a legend today.
     expect(OVERLAY_IDS.filter((id) => OVERLAY_LAYERS[id].legend)).toEqual(['publicLand']);
   });
@@ -291,6 +296,22 @@ describe('legends', () => {
     expect(keepHiddenLegends(hidden, on)).toEqual(['publicLand']);
     const off = switchOverlay(on, 'publicLand', false);
     expect(keepHiddenLegends(hidden, off)).toEqual([]);
+  });
+
+  it("fold to one line until opened; the row's Legend button opens it again", () => {
+    expect(mapLegends(on, []).map((l) => l.open)).toEqual([false]);
+    const open = toggleLegend([], 'publicLand');
+    expect(mapLegends(on, [], open).map((l) => l.open)).toEqual([true]);
+    expect(toggleLegend(open, 'publicLand')).toEqual([]);
+    expect(openLegend(open, 'publicLand')).toEqual(['publicLand']);
+    // Turned off, the layer forgets it was open: on again, it shows folded.
+    expect(keepHiddenLegends(open, switchOverlay(on, 'publicLand', false))).toEqual([]);
+    expect(LEGEND_WORDS.open('Public land')).toBe('Show what the Public land colours mean');
+    expect(LEGEND_WORDS.fold('Public land')).toBe('Fold the Public land legend to one line');
+    // What a tap does, said after the words it shows.
+    const [chip] = mapLegends(on, []);
+    expect(legendToggleHint(chip!)).toBe(LEGEND_WORDS.open('Public land'));
+    expect(legendToggleHint({ ...chip!, open: true })).toBe(LEGEND_WORDS.fold('Public land'));
   });
 
   it('offer Legend in the row only while the layer is on', () => {

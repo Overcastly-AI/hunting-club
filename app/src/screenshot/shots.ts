@@ -3,14 +3,21 @@
 // frames (the phone upright and on its side, and the clubhouse board's wall tablet) and the file
 // names. Plain data, so the Node driver and the app read the same list.
 import { IPHONE_15_SCREEN, type CoverageCheck, type SheetDetent } from '@huntclub/design';
+import {
+  chooseBasemap,
+  DEFAULT_LAYER_CHOICES,
+  switchOverlay,
+  type LayerChoices,
+} from '@huntclub/shared';
 import { URL_SCHEME } from '@huntclub/shared/app';
 import { SAMPLE_CLUB_ID, SAMPLE_PROPERTY } from '@huntclub/shared/sample';
 
+import type { ChatOpening } from '../chat/ChatScreen';
 import type { EditorOpening } from '../club/edit/ClubMapEditor';
 import { CLUB_MAP_TITLE } from '../club/mapPacks';
 import { BOARD_ROUTE, CLUB_MAP_ROUTE, SIGN_IN_ROUTE } from '../club/routes';
 import type { RequestedPanel } from '../map/MapScreen';
-import { SCREENSHOT_CHECK_IN_STAND } from './sample';
+import { SCREENSHOT_CHECK_IN_STAND, SCREENSHOT_DM } from './sample';
 import { SHOT_PARAM } from './shotParam';
 
 /**
@@ -28,12 +35,23 @@ export interface ShotCheck {
  */
 export type ShotCoverage = CoverageCheck | 'panel';
 
-/** One map state: checked in or not, the sheet's detent (peek unless set) and an open panel. */
+/**
+ * One map state: checked in or not, the sheet's detent (peek unless set), an open panel, the
+ * basemap and overlays (the defaults unless set) and whether Dale's shared line from the direct
+ * chat is on the map ("From chat with Dale B.").
+ */
 export interface MapShotState {
   checkedIn?: boolean;
   detent?: SheetDetent;
   panel?: RequestedPanel;
+  layers?: LayerChoices;
+  chatShapes?: boolean;
 }
+
+/** Public land on (its legend chip folded on the map), over the default Aerial. */
+const PUBLIC_LAND_ON = switchOverlay(DEFAULT_LAYER_CHOICES, 'publicLand', true);
+/** Hybrid with public land and water on: the Layers sheet with overlays on, each row's opacity. */
+const HYBRID_WITH_OVERLAYS = switchOverlay(chooseBasemap(PUBLIC_LAND_ON, 'hybrid'), 'water', true);
 
 /**
  * The map's states the UI Director reviews (docs/DESIGN.md "Map chrome"): at rest, checked in,
@@ -74,6 +92,21 @@ export const MAP_SHOTS = {
     state: { checkedIn: true, panel: 'harvest' },
     caption: 'Log a harvest open, checked in',
     coverage: 'panel',
+  },
+  'public-land': {
+    state: { layers: PUBLIC_LAND_ON },
+    caption: 'Public land on: its legend folded to one line, not a right to hunt',
+    coverage: 'budget',
+  },
+  'layers-overlays': {
+    state: { panel: 'layers', layers: HYBRID_WITH_OVERLAYS },
+    caption: 'Layers open on Hybrid, with public land and water on',
+    coverage: 'panel',
+  },
+  'chat-shapes': {
+    state: { chatShapes: true },
+    caption: `A direct chat's shared line on the map: From chat with ${SCREENSHOT_DM.name}`,
+    coverage: 'budget',
   },
 } as const satisfies Record<
   string,
@@ -132,6 +165,29 @@ const editorShot = <N extends EditorShotName>(name: N) =>
     coverage: 'budget',
   }) as const;
 
+/**
+ * Chat in Dale's direct thread (the sample's shared line): with its Share on map menu open, and
+ * with his shape's bubble.
+ */
+export const CHAT_SHOTS = {
+  'chat-share-menu': {
+    opening: { peer: SCREENSHOT_DM.node, attaching: true },
+    caption: `Chat with ${SCREENSHOT_DM.name}: the Share on map menu open`,
+  },
+  'chat-shape': {
+    opening: { peer: SCREENSHOT_DM.node, attaching: false },
+    caption: `Chat with ${SCREENSHOT_DM.name}: his shared line, with Show on map`,
+  },
+} as const satisfies Record<string, { opening: ChatOpening; caption: string }>;
+export type ChatShotName = keyof typeof CHAT_SHOTS;
+
+/** The direct thread a chat shot opens on; none for any other value. */
+export const chatShotOpening = (shot: string | undefined): ChatOpening | undefined =>
+  shot !== undefined && shot in CHAT_SHOTS ? CHAT_SHOTS[shot as ChatShotName].opening : undefined;
+
+const chatShot = <N extends ChatShotName>(name: N) =>
+  ({ name, path: `/chat?${SHOT_PARAM}=${name}`, caption: CHAT_SHOTS[name].caption }) as const;
+
 /** The upright passes' shots. The editor's come last: the screens before them are tabs. */
 export const SCREENSHOT_SHOTS = [
   mapShot('map'),
@@ -143,7 +199,12 @@ export const SCREENSHOT_SHOTS = [
   mapShot('layers'),
   mapShot('map-pack'),
   mapShot('log-harvest'),
+  mapShot('public-land'),
+  mapShot('layers-overlays'),
+  mapShot('chat-shapes'),
   { name: 'chat', path: '/chat', caption: 'Chat' },
+  chatShot('chat-share-menu'),
+  chatShot('chat-shape'),
   { name: 'check-in', path: '/check-in', caption: 'Check In' },
   // The Club tab as a settings list (app/src/ui ListGroup and ListRow), signed in as the admin.
   {

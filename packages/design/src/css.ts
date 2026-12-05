@@ -98,6 +98,8 @@ export function mapChromeVariables(): Record<string, string> {
     '--map-chrome-legend-width': px(legend.width),
     '--map-chrome-legend-list-height': px(legend.listHeight),
     '--map-chrome-legend-swatch': px(legend.swatch),
+    '--map-chrome-legend-strip': px(legend.strip),
+    '--map-chrome-legend-line': px(legend.line),
     '--map-chrome-legend-dismiss': px(legend.dismiss),
     // Above the footer line: its clearance and its height, then the gap.
     '--map-chrome-legend-bottom': px(footer.clearance + footer.height + legend.gap),

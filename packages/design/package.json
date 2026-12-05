@@ -9,6 +9,8 @@
   "exports": {
     ".": "./src/index.ts",
     "./colors": "./src/colors.ts",
+    "./contrast": "./src/contrast.ts",
+    "./publicLand": "./src/publicLand.ts",
     "./mapChrome": "./src/mapChrome.ts",
     "./fonts/*": "./fonts/*",
     "./png": "./scripts/png.ts",

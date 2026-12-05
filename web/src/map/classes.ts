@@ -18,10 +18,15 @@ export const haloText =
 /**
  * Map text that is HTML (a legend's words, which wrap), on the same halo as `haloText`: the plate's
  * colour blurred `mapChrome.labels.text.halo` px around the foreground ink, laid three deep so it
- * reads over any imagery, as the app's map text does.
+ * reads over any imagery, as the app's map text does. The halo is the theme's `--map-halo` itself:
+ * the older global `--color-map-halo` (the app's fixed dark halo) shadows Tailwind's of that name,
+ * and drew daylight's dark words on a dark halo.
  */
 export const haloHtmlText =
-  'text-foreground [text-shadow:0_0_var(--map-chrome-label-halo)_var(--color-map-halo),0_0_var(--map-chrome-label-halo)_var(--color-map-halo),0_0_var(--map-chrome-label-halo)_var(--color-map-halo)]';
+  'text-foreground [text-shadow:0_0_var(--map-chrome-label-halo)_var(--map-halo),0_0_var(--map-chrome-label-halo)_var(--map-halo),0_0_var(--map-chrome-label-halo)_var(--map-halo)]';
+
+/** A legend swatch's halo: the same themed halo, around the square. */
+export const haloSwatch = 'drop-shadow-[0_0_var(--map-chrome-label-halo)_var(--map-halo)]';
 
 /**
  * Chrome that is fully gone while the map moves (`data-moving` on the map) or under a full sheet

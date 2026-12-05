@@ -31,9 +31,13 @@ const hidden = (node: TestInstance) =>
 const describeNode = (node: TestInstance) =>
   `${node.type}${node.props.accessibilityLabel ? ` "${node.props.accessibilityLabel}"` : ''}`;
 
-/** A fixed height or max height above this text: enlarged text would be clipped. */
+/**
+ * A fixed height or max height above this text: enlarged text would be clipped. A scroll view
+ * stops the search: what is in it scrolls, whatever its own height.
+ */
 function fixedHeightAbove(node: TestInstance): TestInstance | undefined {
   for (let up = node.parent; up; up = up.parent) {
+    if (up.type === 'RCTScrollView') return undefined;
     const style = styleOf(up);
     if (typeof style.height === 'number' || typeof style.maxHeight === 'number') return up;
   }

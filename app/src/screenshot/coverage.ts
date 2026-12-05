@@ -18,6 +18,8 @@ export const CHROME_TEST_IDS = [
   'map-chrome-stack',
   'map-chrome-footer',
   'map-chrome-sheet',
+  'map-chrome-legend',
+  'shape-overlay',
   'edit-pill',
   'edit-sheet',
 ] as const;

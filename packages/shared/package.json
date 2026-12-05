@@ -27,6 +27,7 @@
     "test": "jest"
   },
   "dependencies": {
+    "@huntclub/design": "*",
     "qrcode": "^1.5.4",
     "zod": "^4.6.7"
   },

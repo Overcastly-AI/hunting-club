@@ -46,17 +46,30 @@ export function composerPlaceholder(segment: ChatSegment, peerName: string | nul
   return peerName ? `Message ${peerName}` : 'Message';
 }
 
+/** A direct thread to open on, and whether its Share on map menu is open (the dev-only screenshot mode). */
+export type ChatOpening = { peer: number; attaching: boolean };
+
 /** Chat tab: Whole club (clubs), Party and Direct, with a strip of the map above the thread. */
-export function ChatScreen() {
+export function ChatScreen({ opening }: { opening?: ChatOpening } = {}) {
   const styles = useStyles();
   const radio = useContext(ChatRadioContext);
   const items = useChatItems();
   const segments = chatSegments(radio?.audience === 'club');
-  const [segment, setSegment] = useState<ChatSegment>(segments[0]!);
-  const [peer, setPeer] = useState<number | null>(null);
+  const [segment, setSegment] = useState<ChatSegment>(opening ? 'direct' : segments[0]!);
+  const [peer, setPeer] = useState<number | null>(opening?.peer ?? null);
   const [draft, setDraft] = useState('');
   const [problem, setProblem] = useState<string | null>(null);
-  const [attaching, setAttaching] = useState(false);
+  const [attaching, setAttaching] = useState(opening?.attaching ?? false);
+  // A new opening applies, during render (no effect round trip): the tab stays mounted.
+  const [lastOpening, setLastOpening] = useState(opening);
+  if (opening !== lastOpening) {
+    setLastOpening(opening);
+    if (opening) {
+      setSegment('direct');
+      setPeer(opening.peer);
+      setAttaching(opening.attaching);
+    }
+  }
 
   const conversation: ConversationKey | null =
     segment === 'direct'

@@ -61,7 +61,7 @@ import {
   uiControl,
   type Rect,
 } from '@huntclub/design';
-import { polygonBounds, signInCopy } from '@huntclub/shared';
+import { OVERLAY_LAYERS, polygonBounds, signInCopy } from '@huntclub/shared';
 import { SAMPLE_PROPERTY } from '@huntclub/shared/sample';
 import { ADMIN_PATH } from '@huntclub/shared/app';
 import { mkdirSync, readFileSync } from 'node:fs';
@@ -220,7 +220,8 @@ const STAND_BUTTON = `${slot('stand')}[role="button"]`;
 const OPEN_SHEET = 'dialog[open][data-slot="sheet-content"]';
 /**
  * The map chrome measured over My club's map: the pill (or the editor's), its conditions card,
- * the right edge's icon group and its note, Layers, the sheet and the footer line.
+ * the right edge's icon group and its note, Layers, the sheet, the footer line and each legend
+ * chip of a layer on (public land's).
  */
 const CHROME = [
   slot('pill'),
@@ -230,6 +231,7 @@ const CHROME = [
   slot('layers'),
   slot('sheet'),
   slot('footer'),
+  `${slot('legend')} > *`,
 ].join(', ');
 /** Chrome comes back once the map has been still this long (mapChrome.autoHide). */
 const settle = (page: Page) => page.waitForTimeout(mapChrome.autoHide.idleMs + 250);
@@ -257,6 +259,21 @@ const topo = async (page: Page) => {
   await page.locator(`${slot('layers')} label:has-text("Topo")`).click();
   await page.keyboard.press('Escape');
   await page.evaluate(`document.activeElement.blur()`);
+  await page.waitForTimeout(250);
+};
+/** Turns public land on from Layers, then closes it: its legend chip shows, folded. */
+const publicLandOn = async (page: Page) => {
+  await openLayers(page);
+  await page.getByRole('switch', { name: OVERLAY_LAYERS.publicLand.label }).click();
+  await page.keyboard.press('Escape');
+  await page.evaluate(`document.activeElement.blur()`);
+  await page.waitForTimeout(250);
+  await page.waitForSelector(slot('legend'));
+};
+/** Public land on with its legend chip opened to every class. */
+const publicLandLegendOpen = async (page: Page) => {
+  await publicLandOn(page);
+  await page.locator(`${slot('legend')} button[aria-expanded="false"]`).click();
   await page.waitForTimeout(250);
 };
 /** Drops the pill's conditions card (a popover under it, on every layout). */
@@ -1141,6 +1158,22 @@ const ALL_SHOTS: readonly Shot[] = [
     only: PHONES,
   },
   { name: 'my-club-topo', scenario: 'trial', hash: '#/club', act: topo, only: ONCE_EACH },
+  // Public land on: its legend chip folded to one line is chrome, held to the budget; opened to
+  // every class it is reported, as a raised sheet is.
+  {
+    name: 'my-club-public-land',
+    scenario: 'trial',
+    hash: '#/club',
+    act: publicLandOn,
+    coverage: 'budget',
+  },
+  {
+    name: 'my-club-public-land-legend',
+    scenario: 'trial',
+    hash: '#/club',
+    act: publicLandLegendOpen,
+    coverage: 'report',
+  },
   // The desktop panel's end: Out now and the overdue alert, one line each, and the club summary.
   {
     name: 'my-club-panel-end',

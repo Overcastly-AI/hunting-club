@@ -8,6 +8,7 @@ import {
   BASEMAPS,
   chooseBasemap,
   DEFAULT_LAYER_CHOICES,
+  type LayerChoices,
   EDIT_MENU,
   edgeDashes,
   layerAttribution,
@@ -85,9 +86,9 @@ import {
 import type { MapData } from '../types';
 import { HELP_AUDIENCE_TEXT } from '../../domain/audience';
 import { chatStore } from '../../chat/chatStore';
-import { chatItemId, directConversation, type ShapeItem } from '../../chat/model';
 import { shapeOverlay } from '../../chat/shapeOverlay';
-import { CHAT_DALE, CREEK_ROUTE } from '../../test-utils/chatFixtures';
+import { shapeCopy } from '../../chat/shapes';
+import { CREEK_ROUTE, DALE_ROUTE_ITEM } from '../../test-utils/chatFixtures';
 import { fakeCamera } from '../../test-utils/fakeMapLibre';
 import { ASK_FOR_A_HAND } from '../../safety/wording';
 
@@ -251,13 +252,79 @@ function sheetRect(id = 'map-chrome-sheet', bottom = SCENE.height): Rect {
   return { x, y, width, height: bottom - y };
 }
 
+/**
+ * The legend chip, bottom left over the footer line, from its wrapper's corner. Folded, one 48 px
+ * line as wide as its strip, its name, its note and its chevron (gaps between); open, `width`
+ * wide, its 48 px header over the stops, which scroll past `listHeight`.
+ */
+function legendRect(): Rect {
+  const wrapper = flat(byId('map-chrome-legend'));
+  const chip = byId('map-chrome-legend');
+  const { strip, width: openWidth, listHeight } = mapChrome.legend;
+  const words = (text: string) => textWidth(text, fontSize.mapLabelMin, fontWidth.markerDetail);
+  const stops = chip.queryAll(
+    (n) => n.props.testID === 'legend-stop' && typeof n.type !== 'string',
+  );
+  let width: number;
+  let height: number = mapChrome.legend.line;
+  if (stops.length) {
+    const lineHeight = num(flat(within(stops[0]!).getAllByText(/./)[0]!).lineHeight);
+    width = openWidth;
+    height = sizes.minTapTarget;
+    height +=
+      spacing.xs +
+      Math.min(listHeight, stops.length * lineHeight + (stops.length - 1) * spacing.xs);
+  } else {
+    // Folded, the chip is its line: the strip's squares and its words.
+    const texts = chip.queryAll((n) => n.type === 'Text').map((n) => textOf(n));
+    const swatches = within(chip).getAllByTestId('legend-swatch', { includeHiddenElements: true });
+    width =
+      swatches.length * strip +
+      2 * sizes.hairline +
+      texts.reduce((sum, text) => sum + words(text), 0) +
+      uiThemes.dark.control.badgeIcon +
+      (texts.length + 1) * spacing.sm;
+  }
+  return {
+    x: num(wrapper.left),
+    y: SCENE.height - num(wrapper.bottom) - height,
+    width: Math.min(width, num(wrapper.maxWidth)),
+    height,
+  };
+}
+
+/**
+ * The "From chat with" plate under the pill: as tall as the pill, as wide as its diamond, its
+ * words (at most the room beside the stack) and its Hide button, with the plate's padding and gaps.
+ */
+function bannerRect(): Rect {
+  const plate = byId('shape-overlay');
+  const at = flat(plate);
+  const label = uiThemes.dark.text.pill;
+  const words = (text: string) => textWidth(text, label.size, fontWidth.normal);
+  const [text] = plate.queryAll((n) => n.type === 'Text').map((n) => textOf(n));
+  const hide = within(plate).getByRole('button');
+  const button = 2 * num(flat(hide).paddingHorizontal) + words(shapeCopy.hide);
+  const inner =
+    sharedMark.pin + Math.min(words(text!), num(at.maxWidth)) + button + 2 * num(at.gap);
+  return {
+    x: num(at.left),
+    y: num(at.top),
+    width: Math.min(num(at.maxWidth), num(at.paddingLeft) + inner + num(at.paddingRight)),
+    height: num(at.minHeight),
+  };
+}
+
 /** Every piece of chrome on the map: the faded ones count only while they show. */
 function coverage(): CoverageReport {
   const shown = (id: string) => num(flat(byId(id)).opacity ?? 1) > 0;
+  const legend = screen.queryByTestId('map-chrome-legend', { includeHiddenElements: true });
   const rects = [
     shown('map-chrome-pill') ? pillRect() : null,
     shown('map-chrome-stack') ? stackRect() : null,
     shown('map-chrome-footer') ? footerRect() : null,
+    legend && shown('map-chrome-legend') ? legendRect() : null,
+    screen.queryByTestId('shape-overlay') ? bannerRect() : null,
     sheetRect(),
   ].filter((r): r is Rect => r !== null);
   return measureCoverage(MAP, rects, SCREEN.width);
@@ -337,6 +404,7 @@ async function showMap({
   hunters = [hunterFixture(0, { heardAt: NOW - 2 * 60_000 })],
   ground = null,
   initialView = OPENING,
+  layers,
 }: {
   checkedIn?: boolean;
   mesh?: MapData['mesh'];
@@ -345,6 +413,8 @@ async function showMap({
   ground?: ClubGround | null;
   /** Null: no view asked for, so the map opens on the property. */
   initialView?: typeof OPENING | null;
+  /** Layers asked for (as a screenshot shot asks). */
+  layers?: LayerChoices;
 } = {}) {
   const store = createMapDataStore({ hunters, openStands: stands, mesh });
   const rendered = await render(
@@ -354,7 +424,11 @@ async function showMap({
       >
         <ClubGroundContext.Provider value={ground}>
           <CheckInRadioContext.Provider value={clubRadio(checkedIn)}>
-            <MapScreen dataSource={store} {...(initialView ? { initialView } : {})} />
+            <MapScreen
+              dataSource={store}
+              {...(initialView ? { initialView } : {})}
+              {...(layers ? { layers } : {})}
+            />
           </CheckInRadioContext.Provider>
         </ClubGroundContext.Provider>
       </ClubEntitlementContext.Provider>,
@@ -924,11 +998,69 @@ describe('public land and its legend', () => {
     expect(screen.getAllByText(credit, { includeHiddenElements: true }).length).toBeGreaterThan(0);
   });
 
-  it('shows the legend on the map while it is on: every agency in words, and not a right to hunt', async () => {
+  /** The chip's line (folded) or header (open): opens or folds it, and says so. */
+  const toggle = (open: boolean) => {
+    const button = within(chip()!).getByTestId('legend-toggle', { includeHiddenElements: true });
+    expect(button.props.accessibilityState).toEqual({ expanded: open });
+    expect(button.props.accessibilityHint).toBe(
+      open ? LEGEND_WORDS.fold(PUBLIC_LAND.label) : LEGEND_WORDS.open(PUBLIC_LAND.label),
+    );
+    return button;
+  };
+
+  it('shows the legend folded to one line: its colours, its name and not a right to hunt', async () => {
     await showMap();
     await turnOnPublicLand();
     const shown = chip()!;
-    expect(within(shown).getByText(PUBLIC_LAND.label)).toBeTruthy();
+    const line = toggle(false);
+    expect(within(line).getByText(PUBLIC_LAND.label)).toBeTruthy();
+    expect(within(line).getByText('Not a right to hunt')).toBeTruthy();
+    // One line drawn, a 48 px target, its colours a strip of small squares, no stops and no X
+    // until opened.
+    expect(flat(line).minHeight).toBe(mapChrome.legend.line);
+    expect(hitHeight(line)).toBeGreaterThanOrEqual(sizes.minTapTarget);
+    const strip = within(line).getAllByTestId('legend-swatch', { includeHiddenElements: true });
+    expect(strip.map((s) => flat(s))).toEqual(
+      legend.stops.map((stop) => ({
+        width: mapChrome.legend.strip,
+        height: mapChrome.legend.strip,
+        backgroundColor: stop.color,
+      })),
+    );
+    expect(within(shown).queryAllByTestId('legend-stop', { includeHiddenElements: true })).toEqual(
+      [],
+    );
+    expect(
+      within(shown).queryByRole('button', { name: LEGEND_WORDS.hide(PUBLIC_LAND.label) }),
+    ).toBeNull();
+    // 13 px on the map halo.
+    expect(flat(within(line).getByText('Not a right to hunt'))).toMatchObject({
+      fontSize: 13,
+      textShadowRadius: sizes.mapHaloWidth,
+    });
+    // Bottom left, over the footer line: never on the scale bar or the credit.
+    const at = flat(byId('map-chrome-legend'));
+    const footer = flat(byId('map-chrome-footer'));
+    expect(at.left).toBe(footer.left);
+    expect(num(at.bottom)).toBe(
+      num(footer.bottom) + mapChrome.footer.height + mapChrome.legend.gap,
+    );
+    // The footer wraps to two lines on a narrow map: the legend rises with it.
+    await fireEvent(byId('map-chrome-footer'), 'layout', {
+      nativeEvent: { layout: { x: 0, y: 0, width: 300, height: 2 * mapChrome.footer.height } },
+    });
+    expect(num(flat(byId('map-chrome-legend')).bottom)).toBe(
+      num(footer.bottom) + 2 * mapChrome.footer.height + mapChrome.legend.gap,
+    );
+  });
+
+  it('opens to every class in words beside its colour, and folds again', async () => {
+    await showMap();
+    await turnOnPublicLand();
+    await fireEvent.press(screen.getByRole('button', { name: 'Close' }));
+    await fireEvent.press(toggle(false));
+    const shown = chip()!;
+    expect(toggle(true)).toBeTruthy();
     expect(within(shown).getByText('Not a right to hunt')).toBeTruthy();
     const rows = within(shown).getAllByTestId('legend-stop', { includeHiddenElements: true });
     expect(rows).toHaveLength(legend.stops.length);
@@ -947,28 +1079,40 @@ describe('public land and its legend', () => {
     // Past its height the stops scroll, so the chip stays small.
     const list = shown.queryAll((n) => flat(n).maxHeight === mapChrome.legend.listHeight);
     expect(list.length).toBeGreaterThan(0);
-    // Bottom left, over the footer line: never on the scale bar or the credit.
-    const at = flat(byId('map-chrome-legend'));
-    const footer = flat(byId('map-chrome-footer'));
-    expect(at.left).toBe(footer.left);
-    expect(num(at.bottom)).toBe(
-      num(footer.bottom) + mapChrome.footer.height + mapChrome.legend.gap,
-    );
-    // The footer wraps to two lines on a narrow map: the legend rises with it.
-    await fireEvent(byId('map-chrome-footer'), 'layout', {
-      nativeEvent: { layout: { x: 0, y: 0, width: 300, height: 2 * mapChrome.footer.height } },
-    });
-    expect(num(flat(byId('map-chrome-legend')).bottom)).toBe(
-      num(footer.bottom) + 2 * mapChrome.footer.height + mapChrome.legend.gap,
-    );
     // Its X is a full tap target.
     const hide = within(shown).getByRole('button', { name: LEGEND_WORDS.hide(PUBLIC_LAND.label) });
     expect(flat(hide)).toMatchObject({ width: sizes.minTapTarget, height: sizes.minTapTarget });
+    await fireEvent.press(toggle(true));
+    expect(
+      within(chip()!).queryAllByTestId('legend-stop', { includeHiddenElements: true }),
+    ).toEqual([]);
   });
 
-  it('hides the legend with its X; Legend in the row puts it back and shows the map', async () => {
+  it('opens on the layers asked for (a screenshot shot), its legend folded', async () => {
+    await showMap({ layers: switchOverlay(DEFAULT_LAYER_CHOICES, 'publicLand', true) });
+    const style = map().props.mapStyle as { layers: { id: string }[] };
+    expect(style.layers.map((l) => l.id)).toContain(OVERLAY_TILES.publicLand.source);
+    expect(toggle(false)).toBeTruthy();
+  });
+
+  it('keeps the map within its budget with the folded chip; open, it is reported', async () => {
     await showMap();
     await turnOnPublicLand();
+    await fireEvent.press(screen.getByRole('button', { name: 'Close' }));
+    const folded = coverage();
+    measured['public land on, legend folded'] = formatCoverage(folded.fraction);
+    expect(folded.withinBudget).toBe(true);
+    await fireEvent.press(toggle(false));
+    const open = coverage();
+    measured['public land on, legend open (not budgeted)'] = formatCoverage(open.fraction);
+    expect(open.fraction).toBeGreaterThan(folded.fraction);
+  });
+
+  it('hides the legend with its X; Legend in the row puts it back open and shows the map', async () => {
+    await showMap();
+    await turnOnPublicLand();
+    await fireEvent.press(screen.getByRole('button', { name: 'Close' }));
+    await fireEvent.press(toggle(false));
     await fireEvent.press(
       screen.getByRole('button', { name: LEGEND_WORDS.hide(PUBLIC_LAND.label) }),
     );
@@ -976,8 +1120,9 @@ describe('public land and its legend', () => {
     await openLayers();
     await fireEvent.press(screen.getByRole('button', { name: LEGEND_WORDS.show }));
     expect(chip()).toBeTruthy();
+    expect(toggle(true)).toBeTruthy();
     expect(screen.queryByText('Map layers')).toBeNull();
-    // Hidden, then the layer turned off and on again: the legend shows again.
+    // Hidden, then the layer turned off and on again: the legend shows again, folded.
     await fireEvent.press(
       screen.getByRole('button', { name: LEGEND_WORDS.hide(PUBLIC_LAND.label) }),
     );
@@ -986,7 +1131,7 @@ describe('public land and its legend', () => {
     expect(screen.queryByRole('button', { name: LEGEND_WORDS.show })).toBeNull();
     expect(chip()).toBeNull();
     await fireEvent.press(screen.getByRole('switch', { name: PUBLIC_LAND.label }));
-    expect(chip()).toBeTruthy();
+    expect(toggle(false)).toBeTruthy();
   });
 
   it('fades the legend with the footer while the hunter moves the map', async () => {
@@ -1407,18 +1552,8 @@ describe('the club map editor', () => {
 });
 
 describe('shapes from a direct chat', () => {
-  const dale = directConversation(CHAT_DALE);
-  const route: ShapeItem = {
-    kind: 'shape',
-    id: chatItemId('shape', CHAT_DALE, 3),
-    from: CHAT_DALE,
-    messageId: 3,
-    conversation: dale,
-    fromName: 'Dale',
-    mine: false,
-    shape: CREEK_ROUTE,
-    at: NOW,
-  };
+  const route = DALE_ROUTE_ITEM;
+  const dale = route.conversation;
   beforeAll(() => chatStore.add(route));
   afterEach(() => act(() => shapeOverlay.hide()));
 
@@ -1447,6 +1582,10 @@ describe('shapes from a direct chat', () => {
 
     const banner = screen.getByTestId('shape-overlay');
     expect(within(banner).getByText('From chat with Dale')).toBeTruthy();
+    // The plate is map chrome: held to the budget with the rest.
+    const report = coverage();
+    measured['shapes from a chat, From chat with Dale'] = formatCoverage(report.fraction);
+    expect(report.withinBudget).toBe(true);
     const hide = within(banner).getByRole('button', { name: 'Hide shapes from chat with Dale' });
     expect(hitHeight(hide)).toBeGreaterThanOrEqual(sizes.minTapTarget);
     await fireEvent.press(hide);
