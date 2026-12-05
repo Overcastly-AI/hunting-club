@@ -38,12 +38,37 @@ const ISO = '2026-11-26T00:00:00.000Z';
 /** The club's radio key as the club API sends it to admins (base64). A test key, not a secret. */
 export const CLUB_CHANNEL_KEY = Buffer.from(seededRandom(7)(32)).toString('base64');
 
-/** A Club QR code link as the admin's app builds it (the mesh package's one builder). */
-export function clubJoinUrl(clubId = CLUB_ID, inviteToken = INVITE_TOKEN): string {
+/**
+ * A Club QR code link as the admin's app builds it (the mesh package's one builder); with
+ * `clubName`, the link names its club as the web admin's codes do.
+ */
+export function clubJoinUrl(
+  clubId = CLUB_ID,
+  inviteToken = INVITE_TOKEN,
+  clubName?: string,
+): string {
   return encodeJoinUrl({
     channelSet: clubChannelSet(CLUB_CHANNEL_KEY),
-    target: { kind: 'club', clubId, inviteToken },
+    target: { kind: 'club', clubId, inviteToken, ...(clubName ? { clubName } : {}) },
   });
+}
+
+/** Another hunter on the club's roster: `n` makes their account id. */
+export function rosterMember(
+  n: number,
+  displayName: string,
+  initials: string,
+  role: Member['role'] = 'member',
+): Member {
+  return {
+    clubId: CLUB_ID,
+    userId: `00000000-0000-4000-8000-b${String(n).padStart(11, '0')}`,
+    displayName,
+    initials,
+    role,
+    createdAt: ISO,
+    updatedAt: ISO,
+  };
 }
 
 export const partyJoinUrl = () =>
@@ -118,6 +143,8 @@ export function fakeClubApi(
     boundary?: Polygon;
     /** Already on the club's roster (no invite needed). */
     onRoster?: boolean;
+    /** The rest of the club's roster (rosterMember); just this phone's account by default. */
+    others?: Member[];
   } = {},
 ) {
   const member: Member = {
@@ -168,7 +195,7 @@ export function fakeClubApi(
     updateClub: asAdmin((_clubId: string, patch: ClubUpdate) =>
       Object.assign(club, ClubUpdateSchema.parse(patch)),
     ),
-    listMembers: offline(() => [member]),
+    listMembers: offline(() => [member, ...(options.others ?? [])]),
     listStands: offline(() => [...stands]),
     listAreas: offline(() => [...areas]),
     // Admins place, move and rename stands, and add, redraw, rename and delete areas.

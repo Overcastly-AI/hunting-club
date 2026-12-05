@@ -428,6 +428,26 @@ CREATE TABLE map_layer_choices (
 );
 `;
 
+/**
+ * The club roster on the phone (club/members.ts), so the Club tab lists members offline. Replaces
+ * the unused `members` table from version 1: one row per (club, member account), since a hunter
+ * can be in more than one club. Names and roles only, as the club API lists them to members.
+ */
+const clubRoster = `
+DROP TABLE members;
+CREATE TABLE members (
+  group_id TEXT NOT NULL REFERENCES groups (id) ON DELETE CASCADE,
+  user_id TEXT NOT NULL,
+  display_name TEXT NOT NULL,
+  initials TEXT NOT NULL,
+  role TEXT NOT NULL CHECK (role IN (${sqlList(MEMBER_ROLES)})),
+  node_id INTEGER,
+  updated_at INTEGER NOT NULL,
+  PRIMARY KEY (group_id, user_id)
+);
+CREATE INDEX members_node_id ON members (node_id);
+`;
+
 export const migrations: readonly Migration[] = [
   { version: 1, name: 'initial local schema', sql: initialSchema },
   { version: 2, name: 'map pack downloads', sql: mapPackDownloads },
@@ -448,4 +468,5 @@ export const migrations: readonly Migration[] = [
   { version: 17, name: 'safety state', sql: safetyState },
   { version: 18, name: 'map layer choices', sql: mapLayerChoices },
   { version: 19, name: 'chat shared shapes', sql: chatShapes },
+  { version: 20, name: 'club roster', sql: clubRoster },
 ];

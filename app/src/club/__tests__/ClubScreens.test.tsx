@@ -122,7 +122,11 @@ describe('the Club tab as a list (UI review 2026-12-04)', () => {
     expect(screen.getByText(clubCopy.section.featuresOpen)).toBeTruthy();
     expect(screen.getByRole('header', { name: clubCopy.section.account })).toBeTruthy();
     expect(screen.queryByText(clubCopy.section.signIn)).toBeNull();
+    await screen.findByText(clubCopy.section.memberCount(1));
     expect(accountRows()).toEqual([
+      `${clubCopy.section.members}. ${clubCopy.section.memberCount(1)}`,
+      `${clubCopy.section.invite}. ${clubCopy.section.inviteHint}`,
+      `${clubCopy.section.webAdmin}. ${clubCopy.section.webAdminHint}`,
       expect.stringMatching(/^Edit club map/),
       clubCopy.section.sync,
       clubCopy.section.signOut,
