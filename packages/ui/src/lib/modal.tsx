@@ -2,7 +2,7 @@
 // Radix Dialog, whose scroll lock (react-remove-scroll) injects a <style> element that the
 // Content-Security-Policy (style-src 'self') blocks. showModal() puts the dialog in the top
 // layer and makes the rest of the page inert, so focus stays inside; Esc closes it (as Radix
-// does), focus goes back to the control that opened it, and the page behind does not scroll
+// does), focus goes back to the control that opened it (quietly after a tap or click), and the page behind does not scroll
 // (`html:has(:modal)` in styles.css). The API is shadcn's: Root, Trigger, Content, Title,
 // Description, Close.
 import { Slot } from 'radix-ui';
@@ -138,6 +138,9 @@ export function ModalContent({
   const { open, setOpen, titleId, descriptionId } = useModal('Content');
   const ref = useRef<HTMLDialogElement>(null);
   const [container, setContainer] = useState<HTMLDialogElement | null>(null);
+  // How it was last used: closed from the keyboard (Esc, Enter on Close) the opener shows its
+  // focus ring again; closed by a tap or click it gets focus back quietly (no ring, no tooltip).
+  const keyboard = useRef(false);
 
   useEffect(() => {
     const dialog = ref.current;
@@ -149,10 +152,11 @@ export function ModalContent({
       // showModal() focused the first control: in a radio group, its chosen one instead.
       focusChosenRadio(dialog);
     }
+    keyboard.current = false;
     return () => {
       if (dialog.open) dialog.close();
       // Back to the opener, also when the page removed the dialog with its content.
-      if (opener?.isConnected) opener.focus();
+      if (opener?.isConnected) opener.focus(returnFocus(keyboard.current));
     };
   }, [open]);
 
@@ -179,6 +183,8 @@ export function ModalContent({
         if (role === 'dialog' && e.target === e.currentTarget) setOpen(false);
       }}
       data-state={open ? 'open' : 'closed'}
+      onKeyDownCapture={() => (keyboard.current = true)}
+      onPointerDownCapture={() => (keyboard.current = false)}
       {...props}
     >
       {open ? (
@@ -187,6 +193,14 @@ export function ModalContent({
     </dialog>
   );
 }
+
+/**
+ * How focus goes back to the opener: after the keyboard, as any focus (its ring shows); after a
+ * tap or click, with `focusVisible: false`, so WebKit draws no ring and a tooltip that opens only
+ * for keyboard focus stays shut (UAT 2026-12-05, iPhone 15).
+ */
+export const returnFocus = (keyboard: boolean): FocusOptions =>
+  keyboard ? {} : ({ focusVisible: false } as FocusOptions);
 
 export function ModalTitle({ asChild, ...props }: ComponentProps<'h2'> & { asChild?: boolean }) {
   const { titleId } = useModal('A title');

@@ -68,6 +68,7 @@ export function sheetFixture(overrides: Partial<SheetCommon> = {}): SheetCommon 
 export const layersSheetChoices = () => ({
   choices: DEFAULT_LAYER_CHOICES,
   onChoicesChange: jest.fn(),
+  onShowLegend: jest.fn(),
   thumbAt: thumbPlace({
     center: { lon: CONTINENTAL_US_VIEW.center[0], lat: CONTINENTAL_US_VIEW.center[1] },
     zoom: CONTINENTAL_US_VIEW.zoom,

@@ -25,7 +25,12 @@ import {
   bytesPerSquareMile,
   cachedOverlaysDrawn,
   chooseBasemap,
+  hideLegend,
   isDefaultLayerChoices,
+  keepHiddenLegends,
+  LEGEND_WORDS,
+  mapLegends,
+  showLegend,
   layerAttribution,
   layerBadge,
   layerCredit,
@@ -54,6 +59,7 @@ describe('the map layer catalog', () => {
     expect(new Set(ids).size).toBe(ids.length);
     expect(ids).toEqual([
       ...BASEMAP_LAYER_IDS,
+      'publicLand',
       'roads',
       'water',
       'contours',
@@ -103,13 +109,14 @@ describe('the map layer catalog', () => {
 
   it('never fades people or stands: club areas and the raster overlays offer opacity', () => {
     const withOpacity = OVERLAY_IDS.filter((id) => OVERLAY_LAYERS[id].defaultOpacity !== null);
-    expect(withOpacity).toEqual(['areas', 'roads', 'water', 'contours', 'hillshade']);
+    expect(withOpacity).toEqual(['areas', 'publicLand', 'roads', 'water', 'contours', 'hillshade']);
     expect(OVERLAY_LAYERS.hillshade.defaultOpacity).toBe('low');
     expect(OVERLAY_LAYERS.contours.defaultOpacity).toBe('medium');
+    expect(OVERLAY_LAYERS.publicLand.defaultOpacity).toBe('medium');
   });
 
   it('makes each raster overlay from its tile service: free, off to start, offline only when cached', () => {
-    expect(RASTER_OVERLAY_IDS).toEqual(['hillshade', 'water', 'contours', 'roads']);
+    expect(RASTER_OVERLAY_IDS).toEqual(['publicLand', 'hillshade', 'water', 'contours', 'roads']);
     const entries = RASTER_OVERLAY_IDS.map((id) => {
       const layer = OVERLAY_LAYERS[id];
       expect(layer.label).toBe(OVERLAY_TILES[id].label);
@@ -119,6 +126,7 @@ describe('the map layer catalog', () => {
       return [id, layer.group, layer.offline];
     });
     expect(entries).toEqual([
+      ['publicLand', 'hunting', 'live-only'],
       ['hillshade', 'terrain', 'pack'],
       ['water', 'hunting', 'pack'],
       ['contours', 'terrain', 'live-only'],
@@ -179,7 +187,11 @@ describe('the map layer catalog', () => {
   });
 
   it('allows exactly the catalog tile hosts in the web CSP', () => {
-    expect(MAP_TILE_ORIGINS).toEqual([USGS_BASEMAP_ORIGIN, 'https://carto.nationalmap.gov']);
+    expect(MAP_TILE_ORIGINS).toEqual([
+      USGS_BASEMAP_ORIGIN,
+      'https://carto.nationalmap.gov',
+      'https://edits.nationalmap.gov',
+    ]);
     // Every tile service a layer draws comes from one of them.
     for (const service of Object.values(TILE_SERVICES)) {
       expect(MAP_TILE_ORIGINS).toContain(new URL(service.tileUrl.replace(/[{}]/g, '')).origin);
@@ -187,10 +199,117 @@ describe('the map layer catalog', () => {
   });
 });
 
+describe('public land', () => {
+  const layer = OVERLAY_LAYERS.publicLand;
+
+  it('is a free, live-only USGS PAD-US overlay in Hunting, at Medium', () => {
+    expect(layer).toMatchObject({
+      group: 'hunting',
+      label: 'Public land',
+      sourceLine: 'USGS PAD-US',
+      offline: 'live-only',
+      plan: 'free',
+      web: true,
+      defaultOn: false,
+      defaultOpacity: 'medium',
+      credit: 'USGS PAD-US',
+    });
+    expect(layerBadge(layer, true)).toBe(NEEDS_SIGNAL_BADGE);
+    expect(layer.info.source).toBe('USGS Gap Analysis Project, PAD-US 4');
+    expect(layer.vintage).toMatch(/PAD-US 4, published 2024/);
+  });
+
+  it('says how far to trust it, and never that a hunter may hunt there', () => {
+    const { accuracy } = layer.info;
+    expect(accuracy).toContain('access categories are approximate');
+    expect(accuracy).toContain('many local parks are unreviewed');
+    expect(accuracy).toContain("check the managing agency's rules");
+    expect(accuracy).toContain('does not mean you may hunt there');
+    // No wording of a right to hunt anywhere it shows: only its denial.
+    const words = [
+      layer.label,
+      layer.sourceLine,
+      layer.vintage,
+      ...Object.values(layer.info),
+      ...layerInfoLines(layer).map((l) => l.text),
+      ...layer.legend!.stops.map((s) => s.label),
+    ].join(' ');
+    expect(words).toContain('does not mean you may hunt');
+    expect(words.replaceAll('does not mean you may hunt', '')).not.toMatch(
+      /\b(open to hunting|legal to hunt|may hunt|right to hunt|allowed to hunt)\b/i,
+    );
+    expect(layer.legend!.note).toBe('Not a right to hunt');
+  });
+
+  it("holds the PAD-US service's managing-agency colours, each named once", () => {
+    const { stops } = layer.legend!;
+    // One stop per entry of the service's legend (19 managers and its grey for any other).
+    expect(stops).toHaveLength(20);
+    for (const stop of stops) {
+      expect(stop.color).toMatch(/^#[0-9a-f]{6}$/);
+      expect(stop.label).toMatch(/^[A-Z][a-z]/); // mixed case, never all caps
+    }
+    expect(new Set(stops.map((s) => s.color)).size).toBe(stops.length);
+    expect(new Set(stops.map((s) => s.label)).size).toBe(stops.length);
+    // The ones a hunter looks for first, exactly as the service fills them.
+    expect(stops.slice(0, 4)).toEqual([
+      { label: 'Forest Service', color: '#89bd2a' },
+      { label: 'Bureau of Land Management', color: '#f2dc91' },
+      { label: 'Fish and Wildlife Service', color: '#ad5764' },
+      { label: 'State fish and wildlife', color: '#a392de' },
+    ]);
+    expect(stops.at(-1)).toEqual({ label: 'Any other manager', color: '#828282' });
+    // Only public land has a legend today.
+    expect(OVERLAY_IDS.filter((id) => OVERLAY_LAYERS[id].legend)).toEqual(['publicLand']);
+  });
+
+  it('credits USGS PAD-US on the map while it is on', () => {
+    const on = switchOverlay(DEFAULT_LAYER_CHOICES, 'publicLand', true);
+    expect(layerCredit(DEFAULT_LAYER_CHOICES)).not.toContain('PAD-US');
+    expect(layerCredit(on)).toBe(`${BASEMAPS.aerial.credit}, USGS PAD-US`);
+    expect(layerAttribution(on)).toContain('Protected Areas Database of the United States');
+  });
+});
+
+describe('legends', () => {
+  const on = switchOverlay(DEFAULT_LAYER_CHOICES, 'publicLand', true);
+
+  it('show on the map for each layer on with one, until hidden', () => {
+    expect(mapLegends(DEFAULT_LAYER_CHOICES, [])).toEqual([]);
+    expect(mapLegends(on, []).map((l) => [l.id, l.legend])).toEqual([
+      ['publicLand', OVERLAY_LAYERS.publicLand.legend],
+    ]);
+    const hidden = hideLegend([], 'publicLand');
+    expect(hideLegend(hidden, 'publicLand')).toEqual(['publicLand']);
+    expect(mapLegends(on, hidden)).toEqual([]);
+    // Its row's Legend button puts it back.
+    expect(mapLegends(on, showLegend(hidden, 'publicLand'))).toHaveLength(1);
+  });
+
+  it('forget a hidden legend once its layer is off, so it shows when turned on again', () => {
+    const hidden = hideLegend([], 'publicLand');
+    expect(keepHiddenLegends(hidden, on)).toEqual(['publicLand']);
+    const off = switchOverlay(on, 'publicLand', false);
+    expect(keepHiddenLegends(hidden, off)).toEqual([]);
+  });
+
+  it('offer Legend in the row only while the layer is on', () => {
+    const row = (c: LayerChoices) =>
+      layerPicker(c, { surface: 'web' })
+        .groups.flatMap((g) => g.rows)
+        .find((r) => r.layer.id === 'publicLand')!;
+    expect(row(DEFAULT_LAYER_CHOICES).legend).toBeNull();
+    expect(row(on)).toMatchObject({ opacity: 'medium', legend: OVERLAY_LAYERS.publicLand.legend });
+    expect(LEGEND_WORDS.show).toBe('Legend');
+    expect(LEGEND_WORDS.hide('Public land')).toBe('Hide the Public land legend');
+  });
+});
+
 describe('what the map draws', () => {
   it('draws the basemap, then the raster overlays in order, each once, the switch winning', () => {
     expect(rasterDraws(DEFAULT_LAYER_CHOICES)).toEqual([{ service: 'aerial', opacity: 1 }]);
-    expect(RASTER_DRAW_ORDER).toEqual(['hillshade', 'water', 'contours', 'roads']);
+    // Public land's solid fills lowest, so the shading, water, contours and roads read over them.
+    expect(RASTER_DRAW_ORDER).toEqual(['publicLand', 'hillshade', 'water', 'contours', 'roads']);
     const hybrid = chooseBasemap(DEFAULT_LAYER_CHOICES, 'hybrid');
     expect(rasterDraws(hybrid)).toEqual([
       { service: 'aerial', opacity: 1 },
@@ -227,15 +346,22 @@ describe('what the map draws', () => {
 });
 
 describe('the overlay cap', () => {
-  const allOn = RASTER_OVERLAY_IDS.reduce(
+  // Every raster overlay but public land.
+  const allOn = RASTER_OVERLAY_IDS.filter((id) => id !== 'publicLand').reduce(
     (c, id) => switchOverlay(c, id, true),
     DEFAULT_LAYER_CHOICES,
   );
 
   it('allows four raster overlays at once; marks and presets do not count', () => {
     expect(RASTER_OVERLAY_LIMIT).toBe(4);
-    // Every raster overlay there is fits under the limit today.
-    expect(RASTER_OVERLAY_IDS.length).toBeLessThanOrEqual(RASTER_OVERLAY_LIMIT);
+    // There are more raster overlays than the limit: the fifth asks which one to turn off.
+    expect(RASTER_OVERLAY_IDS.length).toBeGreaterThan(RASTER_OVERLAY_LIMIT);
+    expect(overlaysToMakeRoom(allOn, 'publicLand', RASTER_OVERLAY_LIMIT)).toEqual([
+      'hillshade',
+      'water',
+      'contours',
+      'roads',
+    ]);
     const threeOn = switchOverlay(allOn, 'roads', false);
     expect(overlaysToMakeRoom(threeOn, 'roads', RASTER_OVERLAY_LIMIT)).toEqual([]);
     expect(overlaysToMakeRoom(allOn, 'stands', RASTER_OVERLAY_LIMIT)).toEqual([]);
@@ -363,7 +489,7 @@ describe('the layer picker model', () => {
       ['hybrid', false],
     ]);
     expect(picker.groups.map((g) => [g.label, g.rows.map((r) => r.layer.label)])).toEqual([
-      ['Hunting', ['Roads and trails', 'Water']],
+      ['Hunting', ['Public land', 'Roads and trails', 'Water']],
       ['Terrain', ['Contours', 'Hillshade']],
       ['Weather', ['Wind and your scent']],
       ['Club', ['Stands', 'Club areas', 'Hunters checked in']],
@@ -374,6 +500,7 @@ describe('the layer picker model', () => {
     const rows = layerPicker(choices, { surface: 'app' }).groups.flatMap((g) => g.rows);
     const opacity = Object.fromEntries(rows.map((r) => [r.layer.id, r.opacity]));
     expect(opacity).toEqual({
+      publicLand: null,
       roads: null,
       water: null,
       contours: null,

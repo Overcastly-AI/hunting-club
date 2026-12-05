@@ -41,10 +41,16 @@ import {
   cachedOverlaysDrawn,
   clockReadout,
   conditionsReadout,
+  hideLegend,
+  keepHiddenLegends,
   layerCredit,
+  mapLegends,
   nextTimeReadout,
   overlayOpacity,
   rasterDraws,
+  showLegend,
+  type LayerChoices,
+  type OverlayId,
   type RasterDraw,
 } from '@huntclub/shared';
 
@@ -60,6 +66,7 @@ import { MapBottomSheet, type NearestStand } from './components/MapBottomSheet';
 import { GROUP_CELL, MapControls } from './components/MapControls';
 import { MapFooter } from './components/MapFooter';
 import { MAP_CHROME_OFF, MapLayers } from './components/MapLayers';
+import { MapLegend } from './components/MapLegend';
 import { MapPill } from './components/MapPill';
 import { PropertyLineLayer } from './components/PropertyLineLayer';
 import { ShapeOverlayBanner } from './components/ShapeOverlayBanner';
@@ -137,8 +144,20 @@ export function MapScreen({
   const cameraRef = useRef<CameraRef>(null);
   const club = useClubEntitlement();
   // The basemap, each overlay's switch and opacity, kept on this phone.
-  const [choices, setChoices] = useLayerChoices();
+  const [choices, setStoredChoices] = useLayerChoices();
   const { basemap, on: layers } = choices;
+  // The legend chips the hunter hid (their X); a layer turned off forgets it.
+  const [hiddenLegends, setHiddenLegends] = useState<OverlayId[]>([]);
+  const setChoices = useCallback(
+    (next: LayerChoices) => {
+      setStoredChoices(next);
+      setHiddenLegends((hidden) => keepHiddenLegends(hidden, next));
+    },
+    [setStoredChoices],
+  );
+  const legends = mapLegends(choices, hiddenLegends);
+  // The footer line's height as drawn (its credit wraps on a narrow map): the legend sits over it.
+  const [footerHeight, setFooterHeight] = useState<number>(mapChrome.footer.height);
   const [view, setView] = useState<CameraView>({
     center: { lon: initialView.center[0], lat: initialView.center[1] },
     zoom: initialView.zoom,
@@ -524,6 +543,7 @@ export function MapScreen({
         testID="map-chrome-footer"
         {...fade}
         pointerEvents="none"
+        onLayout={(event: LayoutChangeEvent) => setFooterHeight(event.nativeEvent.layout.height)}
         style={[
           styles.footer,
           {
@@ -537,6 +557,28 @@ export function MapScreen({
       >
         <MapFooter lat={view.center.lat} zoom={view.zoom} credit={layerCredit(choices)} />
       </Animated.View>
+
+      {legends.length ? (
+        <Animated.View
+          testID="map-chrome-legend"
+          {...fade}
+          style={[
+            styles.legend,
+            {
+              left: insets.left + mapChrome.inset + footerAt.shift,
+              maxWidth: sheetMap.width - 2 * mapChrome.inset - footerAt.shift,
+              // Over the footer line, never on the scale bar or the credit.
+              bottom: footerAt.lift + FOOTER_ABOVE_PEEK + footerHeight + mapChrome.legend.gap,
+            },
+            fade.style,
+          ]}
+        >
+          <MapLegend
+            legends={legends}
+            onHide={(id) => setHiddenLegends((hidden) => hideLegend(hidden, id))}
+          />
+        </Animated.View>
+      ) : null}
 
       {current && radio ? (
         <MapBottomSheet
@@ -571,6 +613,10 @@ export function MapScreen({
         openSaved={panel === 'savedMaps'}
         choices={choices}
         onChoicesChange={setChoices}
+        onShowLegend={(id) => {
+          setHiddenLegends((hidden) => showLegend(hidden, id));
+          setPanel(null);
+        }}
         {...(hasAreas ? {} : { hidden: ['areas'] as const })}
         thumbAt={thumbPlace(view)}
         {...(property ? { onFitProperty: fitProperty } : {})}
@@ -602,4 +648,5 @@ const useStyles = makeUiStyles((ui) => ({
   pill: { position: 'absolute' },
   stack: { position: 'absolute' },
   footer: { position: 'absolute', alignItems: 'flex-start' },
+  legend: { position: 'absolute' },
 }));

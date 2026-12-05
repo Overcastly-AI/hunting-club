@@ -11,6 +11,7 @@ import { Image, Pressable, Text, View, type ImageSourcePropType } from 'react-na
 
 import { makeUiStyles, opacity, sizes, uiText } from '../../theme';
 import type { CameraView } from '../geo';
+import { Badge } from '../../ui';
 
 /**
  * Each basemap's bundled tile (thumbTileUrl), shown when its live tile cannot load. An overlay of
@@ -94,7 +95,10 @@ export function BasemapThumb({ row, at, onPress }: Props) {
         </View>
       </View>
       <Text style={[styles.label, selected && styles.labelOn]}>{layer.label}</Text>
-      <Text style={styles.badge}>{badge.label}</Text>
+      {/* The rows' badge (Offline or Needs signal), centred under the name. */}
+      <View style={styles.badge}>
+        <Badge variant={badge.tone} label={badge.label} />
+      </View>
     </Pressable>
   );
 }
@@ -131,5 +135,5 @@ const useStyles = makeUiStyles((ui) => ({
   tile: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 },
   label: { ...uiText('tabLabel'), color: ui.colors['muted-foreground'] },
   labelOn: { color: ui.colors.foreground },
-  badge: { ...uiText('small'), color: ui.colors['muted-foreground'] },
+  badge: { alignItems: 'center' },
 }));

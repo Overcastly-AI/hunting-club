@@ -7,6 +7,9 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { makeUiStyles, sizes, spacing as space, uiText } from '../theme';
 import { Button } from './button';
 
+/** The tallest a sheet gets, of the screen (a steady one is always this tall). */
+const SHEET_MAX_HEIGHT = '88%';
+
 /** The close button's spoken name. */
 export const SHEET_CLOSE = 'Close';
 
@@ -21,6 +24,11 @@ type Props = {
   footer?: ReactNode;
   /** One ghost icon-sm Button in the header, before Close (Map layers' Fit property). */
   headerAction?: ReactNode;
+  /**
+   * Always its full height (88%), not its content's: a sheet whose pages differ in length (Map
+   * layers and a layer's Info) never moves when the page changes.
+   */
+  steady?: boolean;
 };
 
 /**
@@ -37,6 +45,7 @@ export function Sheet({
   children,
   footer,
   headerAction,
+  steady = false,
 }: Props) {
   const styles = useStyles();
   const insets = useSafeAreaInsets();
@@ -52,7 +61,12 @@ export function Sheet({
         />
         <View
           accessibilityViewIsModal
-          style={[styles.sheet, { paddingBottom: insets.bottom + space[4] }]}
+          testID="sheet"
+          style={[
+            styles.sheet,
+            steady && styles.steady,
+            { paddingBottom: insets.bottom + space[4] },
+          ]}
         >
           <SheetGrabber />
           <SheetHeader
@@ -121,7 +135,7 @@ const useStyles = makeUiStyles((ui) => ({
   backdrop: { flex: 1, justifyContent: 'flex-end' },
   dismiss: { flex: 1 },
   sheet: {
-    maxHeight: '88%',
+    maxHeight: SHEET_MAX_HEIGHT,
     backgroundColor: ui.colors.card,
     borderTopLeftRadius: ui.radius.xl,
     borderTopRightRadius: ui.radius.xl,
@@ -129,6 +143,7 @@ const useStyles = makeUiStyles((ui) => ({
     borderColor: ui.colors.border,
     boxShadow: ui.effects['ui-shadow-lg'],
   },
+  steady: { height: SHEET_MAX_HEIGHT },
   grabber: {
     alignSelf: 'center',
     width: sizes.grabberWidth,

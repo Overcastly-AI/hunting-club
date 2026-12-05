@@ -16,8 +16,11 @@ export const MAP_SLOTS = {
   basemapThumb: 'map-basemap-thumb',
   /** The club's areas, drawn together at their Layers opacity. */
   areas: 'map-areas',
-  /** An overlay's row in Layers. */
+  /** An overlay's row in Layers, and its second line (the badge beside the source line). */
   layerRow: 'map-layer-row',
+  layerSecondLine: 'map-layer-second-line',
+  /** Layers' Map data line: the short credit, and the full one on request. */
+  mapData: 'map-data',
   area: 'map-area',
   /** An area's light halo, under its dashed edge. */
   areaHalo: 'map-area-halo',
@@ -33,6 +36,8 @@ export const MAP_SLOTS = {
   standLabel: 'stand-label',
   footer: 'map-footer',
   credit: 'map-credit',
+  /** The legend chips of the layers on, bottom left over the footer line (one `data-legend` each). */
+  legend: 'map-legend',
   empty: 'map-empty',
   standPicker: 'stand-picker',
   /** The right edge's joined icon group, and the Layers popover it opens. */

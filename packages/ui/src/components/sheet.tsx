@@ -57,27 +57,32 @@ export function SheetContent({
     >
       <div className="relative flex min-h-full flex-col gap-4 overflow-y-auto pb-[env(safe-area-inset-bottom)]">
         {children}
-        <ModalClose asChild>
-          <Button
-            variant="ghost"
-            size="icon-sm"
-            aria-label={closeLabel}
-            data-slot="sheet-close"
-            className="absolute top-3 right-3"
-          >
-            <X />
-          </Button>
-        </ModalClose>
       </div>
+      {/* Outside the scrolling body, so Close stays at the top right however far it scrolls. */}
+      <ModalClose asChild>
+        <Button
+          variant="ghost"
+          size="icon-sm"
+          aria-label={closeLabel}
+          data-slot="sheet-close"
+          className="absolute top-3 right-3 z-2"
+        >
+          <X />
+        </Button>
+      </ModalClose>
     </ModalContent>
   );
 }
 
+/**
+ * The title block. It stays at the top while the body scrolls under it (on the sheet's card),
+ * beside Close, so a long sheet on a phone never loses its title or its way out.
+ */
 export function SheetHeader({ className, ...props }: ComponentProps<'div'>) {
   return (
     <div
       data-slot="sheet-header"
-      className={cn('flex flex-col gap-1.5 p-4 pr-14', className)}
+      className={cn('sticky top-0 z-1 flex flex-col gap-1.5 bg-card p-4 pr-14', className)}
       {...props}
     />
   );

@@ -72,7 +72,7 @@ export function tokenVariables(): Record<string, string> {
 
 /** The map chrome spec as `--map-chrome-*` variables (px and ms), e.g. `--map-chrome-pill-height`. */
 export function mapChromeVariables(): Record<string, string> {
-  const { inset, pill, stack, sheet, footer, autoHide, labels } = mapChrome;
+  const { inset, pill, stack, sheet, footer, legend, autoHide, labels } = mapChrome;
   const px = (n: number) => `${n}px`;
   return {
     '--map-chrome-inset': px(inset),
@@ -95,6 +95,12 @@ export function mapChromeVariables(): Record<string, string> {
     // The tallest any phone sheet gets (dialogs, menus), as a share of the window.
     '--map-chrome-sheet-max': `${sheet.detents.full * 100}dvh`,
     '--map-chrome-footer-height': px(footer.height),
+    '--map-chrome-legend-width': px(legend.width),
+    '--map-chrome-legend-list-height': px(legend.listHeight),
+    '--map-chrome-legend-swatch': px(legend.swatch),
+    '--map-chrome-legend-dismiss': px(legend.dismiss),
+    // Above the footer line: its clearance and its height, then the gap.
+    '--map-chrome-legend-bottom': px(footer.clearance + footer.height + legend.gap),
     '--map-chrome-fade': `${autoHide.fadeMs}ms`,
     '--map-chrome-label-max-width': px(labels.maxWidth),
     '--map-chrome-label-max-height': px(labels.maxHeight),
