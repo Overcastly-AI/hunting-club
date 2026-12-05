@@ -35,7 +35,7 @@ Coordinator log. Updated by the coordinating session; read this first when resum
 
 | # | Sent | Request | Status | Result |
 |---|---|---|---|---|
-| 13 | 2026-12-05 18:10 | Stripe test mode for dev: SSM SecureString `/hunt-club-mesh/dev/stripe-api-key` (owner's restricted key `hunt-club-mesh-dev`, created 17:41 UTC) and `/hunt-club-mesh/dev/stripe-webhook-secret`; thin-event webhook destination to StripeWebhookUrl for the 8 handled events; report test Price IDs and Customer portal status | Sent (msg 1a2476189afc78cc) | Price IDs go in infra/config/dev.ts |
+| 13 | 2026-12-05 18:10 | Stripe test mode for dev: SSM SecureString `/hunt-club-mesh/dev/stripe-api-key` (owner's restricted key `hunt-club-mesh-dev`, created 17:41 UTC) and `/hunt-club-mesh/dev/stripe-webhook-secret`; thin-event webhook destination to StripeWebhookUrl for the 8 handled events; report test Price IDs and Customer portal status | **Done** 2026-12-05: both SSM SecureString parameters set (values not recorded here), thin-event webhook destination to StripeWebhookUrl. Test prices (club_standard): month `price_1UjMuaCdk3GsFrgNYNX8mnlm`, year `price_1UjMuaCdk3GsFrgNkA9D5acV` | Price IDs in infra/config/dev.ts (#220, merged; Deploy dev succeeded) |
 | 12 | 2026-11-28 | Active test plan for the UAT map pack build (UAT 15:09 got 403 club_inactive) | **Done** 16:40 UTC: UAT Test Club 045585cf-5f17-4e03-ae02-8438629189ca in `hunt-club-mesh-dev`: planId club_standard, status active, paidThrough 2026-12-28; Stripe ids marked test_uat_seed. Cost under $0.01. Note: the Request #9 seed is a different "UAT Test Club" (04f40d22-a9c5-4c23-864b-13c69df41aef). Correction: the dev table is `hunt-club-mesh-dev`; `HuntClubMeshDataDev` is the CDK construct and stack id | **Verified** in UAT retest 11-28 19:17 (read 12-02): Billing shows Active, renews 2026-12-28; build POST 202; Topo pack Ready at 288 KB |
 | 11 | 2026-11-26 19:10 | Cognito AuthSessionValidity 3 → 10 min on both clients (codes arrive in 8–11 s; hunters on weak signal) | **Done** 19:41 UTC: AuthSessionValidity 3 → 10 min on both clients = EMAIL_OTP code lifetime (API flow). Template updated | Copy update in club-data PR A |
 | 10 | 2026-11-26 18:10 | Owner rule: long-lived sign-in for hunters out of service. App client refresh token 365 d, web client 30 d (access 60 min unchanged, revocation on) | **Done** 18:36 UTC: app client refresh 365 d, web 30 d, access/ID 1 h, revocation on; Grok Bot's HuntClubMeshDataDev template updated. Existing tokens keep 30 d until next sign-in | |
@@ -292,12 +292,36 @@ Active: none (2026-12-04 10:10 UTC). At most 2 workers at a time. Remote branch 
   - Stripe prices and Customer portal.
   - Start WP8?
 
+- 2026-12-05 evening **Merged:**
+  - #218: Club tab Invite hunters and Web admin rows, offline Members list, Join <club>.
+  - #219: STATUS.
+  - #220 at bbfb731: dev Stripe test prices (club_standard month and year) in infra/config/dev.ts, one plan id `CLUB_STANDARD_PLAN_ID` in club-data. Deploy dev succeeded.
+  - #221 at 82b50c5: UAT 12-05 polish: public land legend head on the HUD (`mapChrome.legend.head`), Club QR sheet opens at the top on the club name (`INITIAL_FOCUS`) and the code fits the window, no ring or tooltip after a tap close (`QUIET_FOCUS`).
+
+  **Open (merging):**
+  - #222 "Find your land": place labels overlay over imagery, address and town search, the editor opens on you or a Find your land prompt.
+  - #223 "iOS crash": error boundaries, a local error log, opt-out Sentry crash reports with a shared scrubber.
+
+  **Blocker / incident (2026-12-05):** TestFlight 0.1.0 (4) shipped 2026-12-05 and crashed on the owner's iPhone (SIGABRT): an uncaught JS error tore down the app because there was no error boundary. Fix in #223. Sentry approved by the owner 2026-12-05. Once #223 merges, the owner must do the Sentry setup in docs/IOS_BUILD.md.
+
+  **Open owner decisions:**
+  - D1: NAIP higher-resolution imagery in club packs (recommended). Also: was the blurry imagery seen online or offline (from a saved pack)?
+  - D2: parcels and owners: which states and counties.
+  - Still open from above: D3–D7 (email 1a246bced8a7d864), MF8 Playwright in CI, Inter/14 px, O2 Solo channel at pairing, the other owner questions in the 18:35 entry, and the 12-04 HelpResolved and radio-switch protocol questions.
+
+  **Queued work:**
+  - Long-press a stand to move it: touch long-press in the app and on the web, right-click on the web, opening a Move / Edit / Delete menu.
+  - Search result ranking follow-up (after #222).
+
 ## UAT and UI review (Grok Bot)
 
 Owner rule (2026-11-26): Grok Bot runs UAT and reviews UI decisions by email. Every finding is logged here and answered in its thread.
 
 | Date | Thread / subject | Finding | Decision | PR |
 |---|---|---|---|---|
+| 2026-12-05 | UAT retest of #197–#218 | Minor: public land legend illegible in the dark theme ("Not a right to hunt" all but vanished on Topo; a button did not inherit the halo) | Accepted; fixed: the chip and opened title row on the HUD (`mapChrome.legend.head`, app and web), contrast test 4.5:1 over Topo and Aerial grounds in both themes | #221 |
+| 2026-12-05 | UAT retest of #197–#218 | Minor: full-screen Club QR opened scrolled to the bottom (focus on Print, past the club name) | Accepted; fixed: focus opens on the club-name heading (`INITIAL_FOCUS`), the QR sized by the smallest of 28rem, the window width and height; checked on SE upright and phones on their side | #221 |
+| 2026-12-05 | UAT retest of #197–#218 | Polish: Layers ring and tooltip stayed after a tap close in WebKit | Accepted; fixed: focus given back quietly (`data-quiet-focus`), honoured by the shared `focusRing` and `TooltipTrigger`; map-only workaround removed | #221 |
 | 2026-12-05 | UAT retest 15:20 (#195 at 2ba7f7e, web picker) | 0 Blocker/Major/Minor. Pass: every basemap switches, one ring, persistence and hcm-basemap migration, Reset, fit on 5 iPhone profiles, Topo pack Offline, 0 overflow/errors. Polish: (1) Layers button keeps ring + tooltip after Close; (2) desktop panel 300 px full-height, labels wrap; (3) sheet header scrolls away on phones, Hybrid credit 9 lines, basemap notes not badges; (4) Info and back changes sheet height | Accepted; added to worker map-layers-pr3 | — |
 | 2026-12-05 | UI Director 15:00 (map layers reply) | Plan accepted with conditions: no "better" claims until PR2/PR3 on a 390 px screen; three opacity steps; Hybrid stays Must Fix until seen; web parity or greyed rows; PAD-US legend visible on the map; D1–D6 to Jaycob plainly with cost per pack; screenshots via repo, not email | Accepted. #195, #197 merged; captures in docs/screens/app-ci/2ba7f7e (#196); D1–D7 email to Jaycob 15:05 (msg 1a246bced8a7d864); replied 15:20 | #195, #196, #197 |
 | 2026-12-05 | UI Director 13:48 "Map layers upgrade" (audit of 6d13ff0; owner: "I also want better map layers. OnX map layers are significantly better.") | M1 imagery stops at 2.4 m/px (z16); M2 no parcels/owners; M3 no public land; M4 no contours/hillshade; M5 picker has no groups, memory, info, legend or opacity; M6 web/app parity; M7 packs hold one basemap, no overlays. S1 water, roads/trails; S2 real Hybrid; S3 remembered layers and club default; S4 real thumbnails; S5 slope; S6 data vintage. Summary: docs/research/map-layers-2026-12-05.md | Accepted as the plan. PR1 (catalog + picker shell, no new hosts or deps) started: worker map-layers-pr1. PR2 (hillshade, water, Hybrid, contours, roads; CSP img-src from the catalog) and PR3 (PAD-US public land) next. PR4 NAIP packs waits on D1; PR5 parcels on D2. D1–D7 asked of the owner in the reply | — |
