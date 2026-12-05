@@ -234,6 +234,41 @@ describe('acks for a direct message', () => {
   });
 });
 
+describe('a resend after a lost ack', () => {
+  it('goes out under the first try’s packet id, so the other phone shows it once and its ack settles it', async () => {
+    // Bob's radio got the text, but its ack never came back: Alice's radio gives up.
+    const { aliceRadio, alice, bob } = await pair({ alice: { ackMode: 'nak' } });
+    const atBob = collect(bob, 'text');
+    const first = sendDirect(alice, BOB);
+    await tick(300);
+    await expect(first.result).resolves.toMatchObject({ status: 'failed', problem: 'no-answer' });
+
+    aliceRadio.ackMode = 'auto';
+    const again = alice.sendText('Meet at the truck', { to: BOB, wantAck: true, id: first.id });
+    await tick(TEXT_GAP);
+    expect(again.id).toBe(first.id);
+    // Encoded as a plain text packet under the same id: what a stock client reads.
+    const written = aliceRadio.sentPackets().filter((p) => p.to === BOB);
+    expect(written.map((p) => p.id)).toEqual([first.id, first.id]);
+    expect(
+      written.map((p) => p.payloadVariant.case === 'decoded' && p.payloadVariant.value.portnum),
+    ).toEqual([Portnums.PortNum.TEXT_MESSAGE_APP, Portnums.PortNum.TEXT_MESSAGE_APP]);
+    await expect(again.result).resolves.toEqual({ status: 'acked', by: BOB, implicit: false });
+    expect(atBob).toHaveLength(1);
+  });
+
+  it('under a new packet id, the other phone would show it twice', async () => {
+    const { aliceRadio, alice, bob } = await pair({ alice: { ackMode: 'nak' } });
+    const atBob = collect(bob, 'text');
+    sendDirect(alice, BOB);
+    await tick(300);
+    aliceRadio.ackMode = 'auto';
+    sendDirect(alice, BOB);
+    await tick(TEXT_GAP);
+    expect(atBob).toHaveLength(2);
+  });
+});
+
 describe('requestNodeInfo', () => {
   it('sends our node info straight to the node with want_response, at most once per interval', async () => {
     const { aliceRadio, alice } = await pair();

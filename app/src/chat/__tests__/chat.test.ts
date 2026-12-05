@@ -297,9 +297,10 @@ describe('sendChat', () => {
     client.fire('nodeinfo', { node: { num: DALE } });
     client.fire('nodeinfo', { node: { num: DALE } });
     expect(client.sent.map((s) => s.text)).toEqual(['Coming to you', 'Coming to you']);
-    expect(client.sent[1]?.opts).toEqual({ to: DALE, wantAck: true });
+    // Under the first try's packet id, so Dale's phone shows it once whichever try reached it.
+    expect(client.sent[1]?.opts).toEqual({ to: DALE, wantAck: true, id: item.messageId });
     const [again] = store.getSnapshot();
-    expect(again).toMatchObject({ id: item.id, sendState: 'sending', packetId: 102 });
+    expect(again).toMatchObject({ id: item.id, sendState: 'sending', packetId: 101 });
     expect(again).not.toHaveProperty('problem');
     await Promise.resolve();
     expect(store.getSnapshot()[0]).toMatchObject({
@@ -308,7 +309,7 @@ describe('sendChat', () => {
     });
   });
 
-  it('Try again sends a failed group text as a new packet and counts receipts for it', async () => {
+  it('Try again sends a failed group text under its first packet id and keeps counting receipts for it', async () => {
     const { radio, client, delivery, store } = setup();
     client.results = [
       { status: 'failed', code: 38, reason: 'RATE_LIMIT_EXCEEDED', problem: 'busy' },
@@ -320,15 +321,16 @@ describe('sendChat', () => {
     expect(failed.kind === 'text' && deliveryText(failed)).toBe(SEND_PROBLEM_TEXT.busy.group);
 
     retryChat(radio, store, failed as Extract<ChatItem, { kind: 'text' }>);
-    expect(client.sent[1]).toEqual({ text: 'All quiet', opts: { channel: 0 } });
+    // A plain stock text again, under the same packet id: phones that have it drop the copy.
+    expect(client.sent[1]).toEqual({ text: 'All quiet', opts: { channel: 0, id: 101 } });
     expect(delivery.tracked).toEqual([
       [101, 2],
-      [102, 2],
+      [101, 2],
     ]);
     await Promise.resolve();
-    delivery.fire({ id: 102, deliveredTo: [DALE], expected: 2 });
+    delivery.fire({ id: 101, deliveredTo: [DALE], expected: 2 });
     const [sent] = store.getSnapshot();
-    expect(sent).toMatchObject({ id: item.id, messageId: item.messageId, packetId: 102 });
+    expect(sent).toMatchObject({ id: item.id, messageId: 101, packetId: 101 });
     expect(sent?.kind === 'text' && deliveryText(sent)).toBe('Delivered to 1 of 2');
   });
 
@@ -397,10 +399,14 @@ describe('shapes in direct messages', () => {
       client.sentApp[0]!.message,
       client.sentApp[0]!.message,
     ]);
-    expect(delivery.tracked).toEqual([[MESSAGE_ID, 1]]);
+    expect(client.sentApp[1]?.opts).toEqual({ to: DALE, wantAck: true, id: 501 });
+    expect(delivery.tracked).toEqual([
+      [MESSAGE_ID, 1],
+      [MESSAGE_ID, 1],
+    ]);
     await Promise.resolve();
     expect(store.getSnapshot()[0]).toMatchObject({
-      packetId: 502,
+      packetId: 501,
       sendState: 'sent',
       delivered: { to: 1, of: 1 },
     });

@@ -187,6 +187,15 @@ export interface SendOptions {
   channel?: number;
   wantAck?: boolean;
   hopLimit?: number;
+  /**
+   * Send under this packet id instead of a new random one: a resend of a packet whose earlier
+   * try has settled. Stock firmware keeps a phone-supplied id
+   * (MeshService::handleToRadio picks one only for id 0), so the resend is the same packet to
+   * every radio and app: a radio that already has it drops the copy and, for a direct message,
+   * acks it again (ReliableRouter::shouldFilterReceived), and a phone de-duplicates it on
+   * (from, packet id). Stock clients still see a plain TEXT_MESSAGE_APP.
+   */
+  id?: number;
 }
 
 export type MeshLogger = (

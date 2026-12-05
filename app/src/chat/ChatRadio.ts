@@ -170,7 +170,7 @@ export function connectChat(
       if (item) store.add(item);
     }),
     radio.delivery.on('delivery', (d) =>
-      store.updateMine('receipt', d.id, {
+      store.updateMine('messageId', d.id, {
         delivered: { to: d.deliveredTo.length, of: d.expected },
       }),
     ),
@@ -288,20 +288,28 @@ function shapeMessage(me: number, id: number, at: number, shape: SharedShapeData
 }
 
 /**
- * Sends one of our failed messages again, to the same conversation, and tracks the new try. A text
- * goes out as a new packet; a shape keeps its app message id, so the other phone shows it once.
+ * Sends one of our failed messages again, to the same conversation, and tracks the new try, so
+ * the other phone shows it once (it de-duplicates on sender and message id). A plain text has no
+ * id of ours on the wire, only its Meshtastic packet id, so it goes out again under that same
+ * packet id: still a stock TEXT_MESSAGE_APP (see SendOptions.id). A shape keeps its app message id
+ * (and its packet id while this app run knows it).
  */
 export function retryChat(radio: ChatRadio, store: ChatStore, item: TrackedItem): void {
   if (!deliveryFailed(item)) return;
   const route = routeOf(radio, item.conversation);
+  const opts: SendOptions = {
+    ...route.opts,
+    ...(item.packetId !== undefined ? { id: item.packetId } : {}),
+  };
   const handle =
     item.kind === 'text'
-      ? radio.client.sendText(item.text, route.opts)
+      ? radio.client.sendText(item.text, opts)
       : radio.client.sendAppMessage(
           shapeMessage(radio.client.myNodeNum, item.messageId, item.at, item.shape),
-          route.opts,
+          opts,
         );
-  if (item.kind === 'text') radio.delivery.track(handle.id, route.expected);
+  // Receipts name the message id; tracking is kept if this app run already tracks it.
+  radio.delivery.track(item.messageId, route.expected);
   store.updateMine('messageId', item.messageId, {
     sendState: 'sending',
     packetId: handle.id,
