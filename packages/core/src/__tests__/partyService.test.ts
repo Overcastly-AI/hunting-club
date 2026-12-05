@@ -140,6 +140,19 @@ describe('party lifecycle', () => {
     expect(a!.party.current!.members[0]!.firstHeard).toBe(firstHeard);
   });
 
+  it("a member's battery comes from their radio's latest telemetry, with when it arrived", async () => {
+    const { hunters } = await fourHunters();
+    const [a, b] = hunters;
+    await settle(a!.party.create());
+    await settle(b!.party.join(a!.party.qrLink()!));
+    expect(a!.party.current!.members[0]).not.toHaveProperty('batteryLevel');
+
+    const sentAt = Date.now();
+    a!.radio.injectTelemetry(b!.client.myNodeNum, { batteryLevel: 64 });
+    await tick(1000);
+    expect(a!.party.current!.members[0]).toMatchObject({ batteryLevel: 64, batteryAt: sentAt });
+  });
+
   it('persists through the store port and restores after an app restart', async () => {
     const { hunters } = await fourHunters();
     const [a, b] = hunters;
