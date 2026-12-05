@@ -1,6 +1,7 @@
 import { memoryDocuments } from '../../test-utils/memoryDocuments';
 import {
   clearErrorLog,
+  ERROR_LOG_CAPS,
   formatErrorLog,
   MAX_ERROR_LOG_ENTRIES,
   readErrorLog,
@@ -29,8 +30,25 @@ describe('error log', () => {
     const [entry] = readErrorLog();
     expect(entry).toMatchObject({ at: 1000, fatal: true, name: 'Error' });
     expect(entry?.message).toBe(`bad key ${FILTERED} at [coord]`);
-    expect(entry?.stack).toContain('in MapScreen');
+    expect(entry?.componentStack).toBe('in MapScreen');
     expect(entry?.stack).not.toContain('d4f1bb3a');
+  });
+
+  it('keeps the component stack however long the JavaScript stack is', () => {
+    const error = new Error('m'.repeat(5000));
+    error.stack = Array.from(
+      { length: 200 },
+      (_, i) => `    at frame${i} (/a/very/long/path/${'x'.repeat(200)}/file.js:1:1)`,
+    ).join('\n');
+    const components = Array.from({ length: 200 }, (_, i) => `    in Screen${i}`).join('\n');
+    recordError(error, { fatal: false, componentStack: `\n${components}`, at: 1 });
+    const [entry] = readErrorLog();
+    expect(entry?.message.length).toBeLessThanOrEqual(ERROR_LOG_CAPS.message + 1);
+    expect(entry?.stack?.length).toBeLessThanOrEqual(ERROR_LOG_CAPS.stack + 1);
+    expect(entry?.componentStack).toMatch(/^in Screen0\n {4}in Screen1/);
+    expect(formatErrorLog(readErrorLog(), { version: '0.1.0', build: '4' })).toContain(
+      'in Screen0',
+    );
   });
 
   it('records thrown values that are not errors', () => {

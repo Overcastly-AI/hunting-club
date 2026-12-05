@@ -49,7 +49,7 @@ describe('ScreensErrorBoundary', () => {
     expect(close).not.toHaveBeenCalled();
     const [entry] = readErrorLog();
     expect(entry).toMatchObject({ fatal: false, message: 'map failed at [coord],[coord]' });
-    expect(entry?.stack).toContain('MapScreen');
+    expect(entry?.componentStack).toContain('MapScreen');
 
     broken = false;
     await fireEvent.press(screen.getByRole('button', { name: crashCopy.fallback.retry }));

@@ -16,13 +16,20 @@ export type ErrorLogEntry = {
   fatal: boolean;
   name: string;
   message: string;
-  /** The JavaScript stack, then the component stack when React gave one. */
+  /** The JavaScript stack. */
   stack?: string;
+  /** Which components were drawing, when React gave it: often the most telling part. */
+  componentStack?: string;
 };
 
 /** Newest entries kept (older ones drop off). */
 export const MAX_ERROR_LOG_ENTRIES = 20;
 const STACK_LINES = 25;
+/**
+ * Each part has its own length cap, so a long JavaScript stack (long file paths, deep calls) can
+ * never crowd out the component stack.
+ */
+export const ERROR_LOG_CAPS = { message: 500, stack: 1500, componentStack: 1500 } as const;
 const FOLDER = 'diagnostics';
 const FILE = 'error-log.json';
 
@@ -59,18 +66,17 @@ export function errorLogEntry(
   { fatal, componentStack, at }: { fatal: boolean; componentStack?: string | null; at: number },
 ): ErrorLogEntry {
   const isError = error instanceof Error;
-  const stack = [
-    firstLines(isError ? error.stack : undefined, STACK_LINES),
-    firstLines(componentStack ?? undefined, STACK_LINES),
-  ]
-    .filter(Boolean)
-    .join('\n--\n');
+  const stack = firstLines(isError ? error.stack : undefined, STACK_LINES);
+  const components = firstLines(componentStack ?? undefined, STACK_LINES);
   return {
     at,
     fatal,
     name: isError ? error.name : typeof error,
-    message: scrubString(isError ? error.message : String(error)),
-    ...(stack ? { stack: scrubString(stack) } : {}),
+    message: scrubString(isError ? error.message : String(error), ERROR_LOG_CAPS.message),
+    ...(stack ? { stack: scrubString(stack, ERROR_LOG_CAPS.stack) } : {}),
+    ...(components
+      ? { componentStack: scrubString(components, ERROR_LOG_CAPS.componentStack) }
+      : {}),
   };
 }
 
@@ -108,6 +114,7 @@ export function formatErrorLog(
         `${new Date(entry.at).toISOString()} ${entry.fatal ? 'FATAL' : 'screen stopped'}`,
         `${entry.name}: ${entry.message}`,
         ...(entry.stack ? [entry.stack] : []),
+        ...(entry.componentStack ? [entry.componentStack] : []),
       ].join('\n'),
     );
   return [head, ...body].join('\n\n');

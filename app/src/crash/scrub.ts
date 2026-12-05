@@ -37,8 +37,11 @@ function looksLikeToken(run: string): boolean {
   return /\d/.test(run) && /[A-Za-z]/.test(run);
 }
 
-/** One string, with links, tokens, keys and coordinates taken out, cut to a safe length. */
-export function scrubString(value: string): string {
+/**
+ * One string, with links, tokens, keys and coordinates taken out, cut to `maxLength` (by default
+ * MAX_SCRUBBED_LENGTH).
+ */
+export function scrubString(value: string, maxLength = MAX_SCRUBBED_LENGTH): string {
   const scrubbed = value
     .replace(URL_PATTERN, (_match, scheme: string, host: string, rest: string) =>
       rest ? `${scheme}${host}/${FILTERED}` : `${scheme}${host}`,
@@ -47,9 +50,7 @@ export function scrubString(value: string): string {
     .replace(BEARER_PATTERN, (_match, scheme: string) => `${scheme} ${FILTERED}`)
     .replace(TOKEN_PATTERN, (run) => (looksLikeToken(run) ? FILTERED : run))
     .replace(COORDINATE_PATTERN, COORDINATE);
-  return scrubbed.length > MAX_SCRUBBED_LENGTH
-    ? `${scrubbed.slice(0, MAX_SCRUBBED_LENGTH)}…`
-    : scrubbed;
+  return scrubbed.length > maxLength ? `${scrubbed.slice(0, maxLength)}…` : scrubbed;
 }
 
 /** True for a number precise enough to be a latitude or longitude. */
