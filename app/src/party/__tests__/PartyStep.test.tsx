@@ -1,7 +1,8 @@
 import { fireEvent, screen, waitFor } from '@testing-library/react-native';
 
 import { radioCopy } from '../../radio/copy';
-import { FAKE_SCAN_LABEL, scanNext } from '../../test-utils/fakeQrScanner';
+import { REMEMBERED_RADIO } from '../../test-utils/radioFixtures';
+import { scanWith } from '../../test-utils/fakeQrScanner';
 import { clubJoinUrl, partyJoinUrl } from '../../test-utils/fakeClubApi';
 import { renderWithRadio } from '../../test-utils/renderWithRadio';
 import { partyCopy } from '../copy';
@@ -20,14 +21,13 @@ jest.mock(
 beforeEach(() => jest.useFakeTimers());
 afterEach(() => jest.useRealTimers());
 
-const REMEMBERED = { peripheralId: 'AA:BB', name: 'Meshtastic 3c4d', pairedAt: 1 };
 const copy = partyCopy.step;
 
 describe('PartyStep', () => {
   it('starts a party on the connected radio, then continues', async () => {
     const onNext = jest.fn();
     const { radio } = await renderWithRadio(<PartyStep onNext={onNext} onClubCode={jest.fn()} />, {
-      remembered: REMEMBERED,
+      remembered: REMEMBERED_RADIO,
     });
 
     // Enabled once the radio link (and so the party service) is up.
@@ -58,22 +58,19 @@ describe('PartyStep', () => {
       const { radio } = await renderWithRadio(
         <PartyStep onNext={onNext} onClubCode={onClubCode} />,
         {
-          remembered: REMEMBERED,
+          remembered: REMEMBERED_RADIO,
           services: { partyConfig: { discoveryMs: 0 } },
         },
       );
       await waitFor(() => expect(screen.getByRole('button', { name: copy.scan })).toBeEnabled());
-      scanNext(link);
-      await fireEvent.press(screen.getByRole('button', { name: copy.scan }));
-      expect(screen.getByText(partyCopy.scan.hint)).toBeTruthy();
-      await fireEvent.press(screen.getByRole('button', { name: FAKE_SCAN_LABEL }));
+      await scanWith(copy.scan, link);
       return { onNext, onClubCode, radio };
     }
 
     it('joins the party from a friend’s Party QR code', async () => {
       const { onNext, radio } = await scan(partyJoinUrl());
 
-      expect(await screen.findByText(copy.joined)).toBeTruthy();
+      expect(await screen.findByText(partyCopy.scan.joined)).toBeTruthy();
       expect(radio.adminLog.length).toBeGreaterThan(0); // the radio got the party channel
       await fireEvent.press(screen.getByRole('button', { name: copy.continue }));
       expect(onNext).toHaveBeenCalledTimes(1);

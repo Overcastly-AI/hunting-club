@@ -1,10 +1,14 @@
 import { MEMBER_ROLE_LABELS, signInCopy } from '@huntclub/shared';
 
+import { tabTitle } from '../navigation/tabs';
+import { partyCopy } from '../party/copy';
+
 /** Every word the club screens show. Plain language; never channels or keys (CLAUDE.md). */
 export const clubCopy = {
   section: {
     heading: 'Club',
-    none: 'Hunting with a club? Scan your Club QR code with the phone camera to join.',
+    /** For someone in no club: where the Club QR code comes from and how to scan it here. */
+    none: `Joining a club? Tap ${partyCopy.entry.title} and scan the Club QR code your club admin shows you.`,
     role: MEMBER_ROLE_LABELS,
     pending: 'Joined on the radio. Sign in when you have signal to finish joining the club.',
     featuresOpen: 'Club features are on.',
@@ -30,7 +34,7 @@ export const clubCopy = {
     joined: 'You joined the club on the radio.',
     signInToFinish: 'Sign in to finish joining',
     done: 'Done',
-    notClub: 'This QR code is for a hunting party. Open the Party tab to join a party.',
+    notClub: `This QR code is for a hunting party. Scan it from ${partyCopy.entry.title} on the ${tabTitle('party')} tab to join the party.`,
     badLink: 'This QR code is not a Hunt Club code.',
   },
 };

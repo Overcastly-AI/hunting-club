@@ -35,7 +35,7 @@ import { DeleteConfirm } from './DeleteConfirm';
 import { InSlot, useEditSlots } from './editSlots';
 import { LabelledField } from '../components/LabelledField';
 import { EditPill } from './MapPill';
-import { Cross, DrawBar, drawCount, DrawTool, KEY_MOVE_PX, savedToast } from './PropertyLineEditor';
+import { Cross, DrawBar, drawCount, DrawTool, keyMove, savedToast } from './PropertyLineEditor';
 import { MAP_SLOTS } from './slots';
 
 /** The stand being placed, over the map: a 48 px button to drag or move with the arrow keys. */
@@ -63,14 +63,7 @@ export function StandMarkerLayer(props: {
     props.onMove(projection.unproject(...mapPoint(frame.box(), e)));
   };
   const onKeyDown = (e: KeyboardEvent) => {
-    const step = e.shiftKey ? KEY_MOVE_PX * 10 : KEY_MOVE_PX;
-    const moves: Record<string, [number, number]> = {
-      ArrowLeft: [-step, 0],
-      ArrowRight: [step, 0],
-      ArrowUp: [0, -step],
-      ArrowDown: [0, step],
-    };
-    const by = moves[e.key];
+    const by = keyMove(e);
     if (!by) return;
     e.preventDefault();
     props.onMove(projection.unproject(x + by[0], y + by[1]));

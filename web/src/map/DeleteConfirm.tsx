@@ -1,11 +1,13 @@
 // Deleting a stand or an area: a Delete button, then a confirm step that names what goes
-// (Delete it, or Keep it; the words are DELETE_CONFIRM, shared with the app). Errors are the
-// caller's (saveError), shown with its other words.
-import { DELETE_CONFIRM } from '@huntclub/shared';
+// (Delete it, or Keep it; the words are DELETE_CONFIRM, shared with the app), then "Area
+// deleted" (deletedTitle, as the app says it). Errors are the caller's (saveError), shown with its
+// other words.
+import { DELETE_CONFIRM, deletedTitle } from '@huntclub/shared';
 import { Button } from '@huntclub/ui/components/button';
 import { Trash2 } from 'lucide-react';
 import { Spinner } from '@huntclub/ui/components/spinner';
 import { useState } from 'react';
+import { useToast } from '../components/Toasts';
 import { drawNote } from './classes';
 
 export function DeleteConfirm(props: {
@@ -20,6 +22,7 @@ export function DeleteConfirm(props: {
 }) {
   const [confirming, setConfirming] = useState(false);
   const [busy, setBusy] = useState(false);
+  const toast = useToast();
   const label = DELETE_CONFIRM.action(props.noun);
   if (!confirming)
     return (
@@ -38,6 +41,7 @@ export function DeleteConfirm(props: {
     setBusy(true);
     try {
       await props.onDelete();
+      toast({ tone: 'success', title: deletedTitle(props.noun) });
     } catch (e) {
       props.onError(e);
       setBusy(false);
