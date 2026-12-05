@@ -1,28 +1,25 @@
 import { joinMeta } from '@huntclub/design';
+import { describeBattery } from '@huntclub/mesh';
 import { Radio, RadioOff } from 'lucide-react-native';
 import { Text, View } from 'react-native';
 
+import { useNow } from '../../hooks/useNow';
 import { makeUiStyles, spacing, uiText } from '../../theme';
 import { Badge } from '../../ui';
+import { batteryText } from '../battery';
 import { radioCopy } from '../copy';
 import { useRadio } from '../RadioProvider';
-
-/** Meshtastic reports 101 for "plugged in / no battery". */
-const PLUGGED_IN_LEVEL = 101;
 
 /** One-line link status, plus the radio's name, battery and software when known. */
 export function RadioStatus() {
   const styles = useStyles();
   const { link, radio, pairedRadio } = useRadio();
+  const now = useNow();
   const ready = link === 'ready';
   const details =
     ready && radio
       ? joinMeta([
-          radio.batteryLevel === undefined
-            ? null
-            : radio.batteryLevel >= PLUGGED_IN_LEVEL
-              ? radioCopy.info.plugged
-              : radioCopy.info.battery(radio.batteryLevel),
+          batteryText(describeBattery(radio.batteryLevel, radio.batteryAt, now)),
           radio.firmwareVersion ? radioCopy.info.firmware(radio.firmwareVersion) : null,
         ])
       : '';
