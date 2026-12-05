@@ -29,8 +29,10 @@ import {
   BASEMAP_LAYERS,
   basemapDraws,
   baseOf,
+  asksToFindLand,
   chooseBasemap,
-  DEFAULT_LAYER_CHOICES,
+  CLUB_MAP_LAYER_CHOICES,
+  FIND_YOUR_LAND,
   hideLegend,
   isRasterOverlay,
   keepHiddenLegends,
@@ -43,6 +45,7 @@ import {
   MAP_DATA_WORDS,
   MAP_LAYER_GROUP_LABELS,
   mapLegends,
+  mapResetTarget,
   OPACITY_STEP_LABELS,
   openLegend,
   OPACITY_STEPS,
@@ -50,9 +53,11 @@ import {
   OVERLAY_LIMIT_PROMPT,
   overlayOpacity,
   overlaysToMakeRoom,
+  placeView,
   polygonRings,
   RASTER_OVERLAY_LIMIT,
   resetLayerChoices,
+  SEARCH_CONTROL,
   setOverlayOpacity,
   showLegend,
   swapOverlay,
@@ -72,6 +77,7 @@ import {
   type OverlayIconName,
   type OverlayId,
   type OverlayRow,
+  type PlaceResult,
   type RasterOverlayId,
   type StandType,
   type TileServiceId,
@@ -115,8 +121,10 @@ import {
   Mountain,
   Pentagon,
   Plus,
+  MapPin,
   RotateCcw,
   Route,
+  Search,
   Spline,
   Trees,
   TriangleAlert,
@@ -130,7 +138,6 @@ import {
   useLayoutEffect,
   useRef,
   useState,
-  type FocusEvent,
   type KeyboardEvent,
   type MouseEvent,
   type PointerEvent,
@@ -143,6 +150,7 @@ import { liveRasters, type BasemapPicture, type BasemapTile, type LivePicture } 
 import { exportTiles, retryDelay, TILE_RETRIES } from './tileLoader';
 import { haloText, mapBox, mapFade } from './classes';
 import { MapLegend } from './MapLegend';
+import { PlaceSearch } from './PlaceSearch';
 import {
   DEFAULT_VIEW,
   fitView,
@@ -354,6 +362,11 @@ export function ClubMap(props: {
   /** Shown over the ground when there is nothing to draw yet (null: nothing, e.g. still loading). */
   empty?: MapEmpty | null;
   /**
+   * With `interactive`, once what it draws has loaded: with no ground to open on, the map asks
+   * the admin to find their land (search, or use my location) until it is moved or closed.
+   */
+  findLand?: boolean;
+  /**
    * Makes each stand a button (tap, Enter or Space) that calls this with it, e.g. to open its
    * details. Without it the stands are part of the picture.
    */
@@ -406,7 +419,7 @@ export function ClubMap(props: {
   const footer = (typeof props.footer === 'function' ? props.footer(size) : props.footer) ?? 0;
   const bounds = planBounds(props);
   // The layer choices: the page's remembered ones, else this map's own while it is open.
-  const [ownLayers, setOwnLayers] = useState<LayerChoices>(DEFAULT_LAYER_CHOICES);
+  const [ownLayers, setOwnLayers] = useState<LayerChoices>(CLUB_MAP_LAYER_CHOICES);
   const choices = props.layers ?? ownLayers;
   // The legend chips the admin hid (their X) and opened (folded until then); a layer turned off
   // forgets both.
@@ -574,6 +587,50 @@ export function ClubMap(props: {
     setPicking(null);
     setView(next);
   };
+  // Find your land (the shared asksToFindLand, as the app's club map editor asks it): an
+  // interactive map with no ground to open on, not yet moved, asks where the land is instead of
+  // showing the lower 48 in silence; Search (the stack's) asks the same at any time.
+  const [searching, setSearching] = useState(false);
+  const [findClosed, setFindClosed] = useState(false);
+  const findLand =
+    !!props.findLand &&
+    !findClosed &&
+    !view &&
+    !props.empty &&
+    asksToFindLand(mapResetTarget({ ground: bounds }));
+  const searchMode =
+    interactive && !props.editing && !props.covered && projection
+      ? searching
+        ? 'search'
+        : findLand
+          ? 'findLand'
+          : null
+      : null;
+  const closeSearch = () => {
+    setSearching(false);
+    setFindClosed(true);
+  };
+  const goToPlace = (result: PlaceResult) => {
+    const to = placeView(result);
+    move(
+      to.kind === 'bounds'
+        ? fitView(to.bounds, width, height, insets)
+        : { lon: to.center.lon, lat: to.center.lat, zoom: to.tileZoom },
+    );
+    closeSearch();
+  };
+  const youFound = useLocate((lon, lat) => {
+    move({ lon, lat, zoom: LOCATION_ZOOM });
+    closeSearch();
+  });
+  useEffect(() => {
+    if (!searchMode) return;
+    const onKey = (e: globalThis.KeyboardEvent) => {
+      if (e.key === 'Escape') closeSearch();
+    };
+    document.addEventListener('keydown', onKey);
+    return () => document.removeEventListener('keydown', onKey);
+  }, [searchMode]);
   const drag = useRef<{ x: number; y: number; from: View; moved: boolean } | null>(null);
   // The last tap on the ground, for a double tap (where, and when).
   const lastTap = useRef<{ at: [number, number]; time: number } | null>(null);
@@ -837,6 +894,10 @@ export function ClubMap(props: {
                 : undefined
             }
             onLocate={(lon, lat) => move({ lon, lat, zoom: LOCATION_ZOOM })}
+            onSearch={() => {
+              setLayersOpen(false);
+              setSearching(true);
+            }}
             open={layersOpen}
             onOpenChange={setLayersOpen}
             onShowLegend={(id) => {
@@ -855,6 +916,16 @@ export function ClubMap(props: {
         ) : null}
         {/* After the plates, so its heading follows the page's own in the outline. */}
         {bounds || !props.empty ? null : <MapEmptyPlate {...props.empty} />}
+        {searchMode ? (
+          <PlaceSearch
+            mode={searchMode}
+            onPick={goToPlace}
+            onUseLocation={canLocate() ? youFound.locate : null}
+            locating={youFound.locating === 'busy'}
+            locationNote={youFound.locating === 'failed' ? FIND_YOUR_LAND.noLocation : null}
+            onClose={closeSearch}
+          />
+        ) : null}
       </div>
     </TooltipProvider>
   );
@@ -862,6 +933,26 @@ export function ClubMap(props: {
 
 /** Whether this browser can find where it is (none in tests or with location turned off). */
 const canLocate = () => typeof navigator !== 'undefined' && 'geolocation' in navigator;
+
+/**
+ * Asks this browser once where it is (Find me, and Find your land's Use my location): the
+ * admin's own location, used on this map only and never sent.
+ */
+function useLocate(onLocate: (lon: number, lat: number) => void) {
+  const [locating, setLocating] = useState<'idle' | 'busy' | 'failed'>('idle');
+  const locate = () => {
+    setLocating('busy');
+    navigator.geolocation.getCurrentPosition(
+      (position) => {
+        setLocating('idle');
+        onLocate(position.coords.longitude, position.coords.latitude);
+      },
+      () => setLocating('failed'),
+      { maximumAge: 60_000, timeout: 15_000 },
+    );
+  };
+  return { locating, locate };
+}
 
 /** A cell of the right edge's icon group: an icon button named by its tooltip (on its left). */
 function ControlCell(props: {
@@ -887,31 +978,11 @@ function ControlCell(props: {
   );
   return (
     <Tooltip>
-      <TooltipTrigger asChild onFocus={keyboardFocusOnly}>
-        {props.wrap ? props.wrap(button) : button}
-      </TooltipTrigger>
+      <TooltipTrigger asChild>{props.wrap ? props.wrap(button) : button}</TooltipTrigger>
       <TooltipContent side="left">{props.label}</TooltipContent>
     </Tooltip>
   );
 }
-
-/**
- * A tooltip opens on focus only when the focus shows (`:focus-visible`, the keyboard's): focus
- * given back quietly after Layers closes from a tap (lib/modal returnFocus) leaves it shut, so no
- * "Layers" tooltip hangs over the map (UAT 2026-12-05, iPhone 15). Hover still opens it.
- */
-export function keyboardFocusOnly(e: FocusEvent<HTMLElement>) {
-  if (!focusShows(e.currentTarget)) e.preventDefault(); // Radix skips its own focus handler
-}
-
-/** Whether an element's focus shows (`:focus-visible`); true where a browser cannot say. */
-const focusShows = (element: Element) => {
-  try {
-    return element.matches(':focus-visible');
-  } catch {
-    return true;
-  }
-};
 
 /**
  * The map's own controls (redesign spec 6.4, 6.5): one joined HUD icon group at the right edge,
@@ -919,12 +990,14 @@ const focusShows = (element: Element) => {
  * Layers opens beside it (a popover to its left; a short sheet on an upright phone): the shared
  * layer picker (LayersPanel) and Fit property. Then, on a desktop, zoom in
  * and out (touch zooms with the fingers); then Find me (the admin's own location, used here only
- * and never sent).
+ * and never sent). Search for a place (PlaceSearch) sits under Layers.
  */
 function MapControls(
   props: LayersProps & {
     onZoom: (delta: number) => void;
     onLocate: (lon: number, lat: number) => void;
+    /** Search for a place (PlaceSearch). */
+    onSearch: () => void;
     open: boolean;
     onOpenChange: (open: boolean) => void;
   },
@@ -932,18 +1005,7 @@ function MapControls(
   // A popover from the tablet width up (and on a phone on its side, where a bottom sheet would
   // cover the short map); a short bottom sheet on an upright phone.
   const wide = !useMediaQuery(COMPACT_MEDIA);
-  const [locating, setLocating] = useState<'idle' | 'busy' | 'failed'>('idle');
-  const locate = () => {
-    setLocating('busy');
-    navigator.geolocation.getCurrentPosition(
-      (position) => {
-        setLocating('idle');
-        props.onLocate(position.coords.longitude, position.coords.latitude);
-      },
-      () => setLocating('failed'),
-      { maximumAge: 60_000, timeout: 15_000 },
-    );
-  };
+  const { locating, locate } = useLocate(props.onLocate);
   const layers = (
     <LayersPanel
       {...props}
@@ -991,6 +1053,8 @@ function MapControls(
             onClick={() => props.onOpenChange(!props.open)}
           />
         )}
+        <ButtonGroupSeparator orientation="horizontal" />
+        <ControlCell label={SEARCH_CONTROL} icon={Search} onClick={props.onSearch} />
         <ButtonGroupSeparator orientation="horizontal" className="max-lg:hidden" />
         <ControlCell
           label="Zoom in"
@@ -1083,6 +1147,7 @@ const LAYER_ICONS: Record<OverlayIconName, LucideIcon> = {
   Droplets,
   Spline,
   Mountain,
+  MapPin,
 };
 
 /**
@@ -1383,6 +1448,7 @@ function LayersPanel(props: LayersProps) {
   const picker = layerPicker(c, {
     surface: 'web',
     saved: (service) => props.savedBasemaps.includes(service),
+    defaults: CLUB_MAP_LAYER_CHOICES,
   });
   // The overlay waiting to go on while the admin picks one to turn off (RASTER_OVERLAY_LIMIT).
   const [making, setMaking] = useState<{ on: OverlayId; off: RasterOverlayId[] } | null>(null);
@@ -1481,7 +1547,11 @@ function LayersPanel(props: LayersProps) {
             </Button>
           ))}
           {picker.canReset ? (
-            <Button variant="ghost" className="h-12" onClick={() => set(resetLayerChoices(c))}>
+            <Button
+              variant="ghost"
+              className="h-12"
+              onClick={() => set(resetLayerChoices(c, CLUB_MAP_LAYER_CHOICES))}
+            >
               <RotateCcw aria-hidden />
               {RESET_LAYERS}
             </Button>

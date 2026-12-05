@@ -1,6 +1,6 @@
 // The legend chips of the layers on (docs/DESIGN.md "Map chrome"; shared `mapLegends`), as the
 // app draws them: bottom left over the footer line (riding it up with a sheet, or beside a side
-// sheet: --map-footer-lift and --map-footer-shift), no box, 13 px on the map halo. Folded, as it
+// sheet: --map-footer-lift and --map-footer-shift), its head on the HUD, its stops 13 px on the map halo. Folded, as it
 // first shows, a chip is one line (a 48 px target on touch): its colours as a strip, the layer's name and its note
 // ("Not a right to hunt"), so it stays inside the map's chrome budget; a tap opens it. Open, it is
 // the name and note (a tap folds it) beside its X (a HUD circle in a 48 px target), then its
@@ -24,9 +24,16 @@ import { MAP_SLOTS } from './slots';
 
 const { swatch: SWATCH, strip: STRIP } = mapChrome.legend;
 
-/** The words' line: drawn one line tall, no box; on touch its hit area is 48 (`hit`). */
-const toggle =
-  'hit relative flex min-h-(--map-chrome-legend-line) cursor-pointer items-center gap-2 border-0 bg-transparent p-0 text-left text-inherit outline-none focus-visible:outline-2 focus-visible:outline-ring';
+/**
+ * The legend's head (the folded line, and the opened legend's name and note): one line tall on
+ * the HUD (`mapChrome.legend.head`), so "Not a right to hunt" reads over every basemap in both
+ * themes, not left to a halo (a button drops the inherited text-shadow); on touch its hit area is
+ * 48 (`hit`).
+ */
+export const legendHead = cn(
+  'hit relative flex min-h-(--map-chrome-legend-line) cursor-pointer items-center gap-2 rounded-md px-(--map-chrome-legend-head-pad) py-0 text-left text-foreground [text-shadow:none] outline-none focus-visible:outline-2 focus-visible:outline-ring',
+  hudSurface,
+);
 
 export function MapLegend(props: {
   legends: readonly LegendChip[];
@@ -65,7 +72,7 @@ export function MapLegend(props: {
                   aria-expanded
                   aria-describedby={`${id}-${layer.id}-hint`}
                   onClick={() => props.onToggle(layer.id)}
-                  className={cn(toggle, 'min-w-0 flex-1')}
+                  className={cn(legendHead, 'min-w-0 flex-1')}
                 >
                   <span className="grid min-w-0 flex-1">
                     <span id={`${id}-${layer.id}`} className="font-semibold">
@@ -112,7 +119,7 @@ export function MapLegend(props: {
               aria-expanded={false}
               aria-describedby={`${id}-${layer.id}-hint`}
               onClick={() => props.onToggle(layer.id)}
-              className={cn(toggle, 'max-w-full')}
+              className={cn(legendHead, 'max-w-full')}
             >
               <Swatches
                 stops={layer.legend.stops}

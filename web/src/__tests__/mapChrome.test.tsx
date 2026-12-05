@@ -9,23 +9,26 @@ import {
   SHORT_MEDIA,
   sizes,
 } from '@huntclub/design';
+import { QUIET_FOCUS, SHOWN_FOCUS } from '@huntclub/ui/lib/focus';
 import { matchMediaOnly } from '@huntclub/ui/testing/media';
 import { globalCssFor } from '../theme/global';
 import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import {
   APP_ONLY_NOTE,
   BASEMAP_LAYERS,
-  BASEMAPS,
   chooseBasemap,
+  CLUB_MAP_LAYER_CHOICES,
   DEFAULT_LAYER_CHOICES,
   layerAttribution,
   layerCredit,
   layerInfoLabel,
   MAP_DATA_WORDS,
   layerInfoLines,
+  layerPicker,
   OVERLAY_LAYERS,
   OVERLAY_TILES,
   parseLayerChoices,
+  SEARCH_CONTROL,
 } from '@huntclub/shared';
 import { LAYERS_STORAGE_KEY, LEGACY_BASEMAP_KEY, storedLayerChoices } from '../map/basemap';
 import { renderSignedIn } from '../testing/app';
@@ -133,11 +136,11 @@ describe('the top pill', () => {
 });
 
 describe('the icon stack', () => {
-  it('is icon buttons with names: Layers, the split zoom and Find me', async () => {
+  it('is icon buttons with names: Layers, Search, the split zoom and Find me', async () => {
     vi.stubGlobal('navigator', { ...navigator, geolocation: { getCurrentPosition: vi.fn() } });
     await renderSignedIn();
     const stack = within(screen.getByRole('group', { name: 'Map controls' }));
-    for (const name of ['Layers', 'Zoom in', 'Zoom out', 'Find me']) {
+    for (const name of ['Layers', SEARCH_CONTROL, 'Zoom in', 'Zoom out', 'Find me']) {
       const button = stack.getByRole('button', { name });
       expect(button.getAttribute('aria-label')).toBe(name);
       expect(button.textContent).toBe('');
@@ -159,24 +162,17 @@ describe('the icon stack', () => {
       'Topo',
       'Hybrid',
     ]);
-    // The same groups and rows as the app, in the catalog's order.
-    expect(layers.getAllByRole('heading').map((h) => h.textContent)).toEqual([
-      'Hunting',
-      'Terrain',
-      'Weather',
-      'Club',
-    ]);
-    expect(layers.getAllByRole('switch').map((r) => r.getAttribute('aria-label'))).toEqual([
-      'Public land',
-      'Roads and trails',
-      'Water',
-      'Contours',
-      'Hillshade',
-      'Wind and your scent',
-      'Stands',
-      'Club areas',
-      'Hunters checked in',
-    ]);
+    // The same groups and rows as the app (the shared picker), opening on the club map's
+    // defaults: Hybrid, with its places and boundaries.
+    const model = layerPicker(CLUB_MAP_LAYER_CHOICES, { surface: 'web' });
+    const rows = model.groups.flatMap((g) => g.rows.map((r) => r.layer));
+    expect(layers.getAllByRole('heading').map((h) => h.textContent)).toEqual(
+      model.groups.map((g) => g.label),
+    );
+    expect(layers.getAllByRole('switch').map((r) => r.getAttribute('aria-label'))).toEqual(
+      rows.map((layer) => layer.label),
+    );
+    expect(rows.map((layer) => layer.id)).toContain('labels');
     // What the web cannot draw is greyed and says so, never hidden.
     for (const name of ['Wind and your scent', 'Hunters checked in']) {
       const toggle = layers.getByRole('switch', { name });
@@ -188,24 +184,10 @@ describe('the icon stack', () => {
     }
     expect(
       layers.getAllByRole('button').map((b) => b.getAttribute('aria-label') ?? b.textContent),
-    ).toEqual([
-      ...[
-        'publicLand',
-        'roads',
-        'water',
-        'contours',
-        'hillshade',
-        'scent',
-        'stands',
-        'areas',
-        'hunters',
-      ].map((id) => layerInfoLabel(OVERLAY_LAYERS[id as keyof typeof OVERLAY_LAYERS])),
-      'Fit property',
-      MAP_DATA_WORDS.show,
-    ]);
+    ).toEqual([...rows.map(layerInfoLabel), 'Fit property', MAP_DATA_WORDS.show]);
     expect(layers.queryByRole('link')).toBeNull();
     expect(panel.textContent).not.toMatch(/Map pack|property line/);
-    expect(panel.textContent).toContain(`Map data: ${BASEMAPS.aerial.credit}`);
+    expect(panel.textContent).toContain(`Map data: ${layerCredit(CLUB_MAP_LAYER_CHOICES)}`);
     const stands = () => screen.queryByRole('group', { name: 'Stands' });
     expect(stands()!.querySelectorAll(slot('stand'))).toHaveLength(3);
     fireEvent.click(layers.getByRole('switch', { name: 'Stands' }));
@@ -229,7 +211,8 @@ describe('the icon stack', () => {
     expect(chip.getAttribute('aria-pressed')).toBe('true');
     fireEvent.click(layers.getByRole('radio', { name: 'Topo' }));
     fireEvent.click(layers.getByRole('button', { name: RESET_LAYERS }));
-    expect((layers.getByRole('radio', { name: 'Aerial' }) as HTMLInputElement).checked).toBe(true);
+    // The club map's defaults: Hybrid.
+    expect((layers.getByRole('radio', { name: 'Hybrid' }) as HTMLInputElement).checked).toBe(true);
     // Recent is history: it stays.
     expect(layers.getByRole('button', { name: 'Recent: Club areas' })).toBeTruthy();
     localStorage.removeItem(LAYERS_STORAGE_KEY);
@@ -348,52 +331,46 @@ describe('the icon stack', () => {
     expect(isOpen()).toBe(false);
   });
 
-  // UAT 2026-12-05 (iPhone 15): closing the Layers sheet with its X left the Layers button with
-  // its orange ring and its "Layers" tooltip showing over the map.
+  // UAT 2026-12-05 (iPhone 15, WebKit): closing the Layers sheet with its X left the Layers
+  // button with its orange ring and its "Layers" tooltip showing over the map. WebKit, like
+  // jsdom, still matches :focus-visible after focus given with `focusVisible: false`.
   it('gives focus back to Layers quietly after a tap closes it: no ring, no tooltip', async () => {
     matchMediaOnly(COMPACT_MEDIA);
     await renderSignedIn();
     const layersButton = screen.getByRole('button', { name: 'Layers' });
-    // As a browser does: focus given with `focusVisible: false` does not match :focus-visible
-    // (jsdom's always does).
-    let shows = true;
-    const realFocus = HTMLElement.prototype.focus;
-    const focus = vi.spyOn(HTMLElement.prototype, 'focus').mockImplementation(function (
-      this: HTMLElement,
-      options?: FocusOptions,
-    ) {
-      shows = (options as { focusVisible?: boolean } | undefined)?.focusVisible !== false;
-      realFocus.call(this, options);
-    });
-    const realMatches = Element.prototype.matches;
-    const matches = vi.spyOn(Element.prototype, 'matches').mockImplementation(function (
-      this: Element,
-      selector: string,
-    ) {
-      return selector === ':focus-visible'
-        ? shows && document.activeElement === this
-        : realMatches.call(this, selector);
-    });
     const closeBy = (how: 'tap' | 'keyboard') => {
-      // A tap focuses it without a ring (jsdom's click does not focus).
-      layersButton.focus({ focusVisible: false } as FocusOptions);
+      layersButton.focus();
       fireEvent.click(layersButton);
       const close = screen.getByRole('button', { name: 'Close' });
       if (how === 'tap') fireEvent.pointerDown(close);
       else fireEvent.keyDown(close, { key: 'Enter' });
       fireEvent.click(close);
     };
+    // Its ring is drawn only on focus that shows: never while it is marked quiet.
+    for (const ring of ['ring-2', 'ring-ring'])
+      expect(layersButton.getAttribute('class')).toContain(
+        `not-data-quiet-focus:focus-visible:${ring}`,
+      );
     closeBy('tap');
     expect(document.activeElement).toBe(layersButton);
-    expect(focus.mock.contexts.at(-1)).toBe(layersButton);
-    expect(focus.mock.calls.at(-1)![0]).toEqual({ focusVisible: false });
+    expect(layersButton.matches(':focus-visible')).toBe(true); // as WebKit
+    expect(layersButton.hasAttribute(QUIET_FOCUS)).toBe(true);
+    expect(layersButton.matches(SHOWN_FOCUS)).toBe(false);
     expect(screen.queryByRole('tooltip')).toBeNull();
-    // Closed from the keyboard, its focus shows as any keyboard focus does.
+    // A key pressed after it, and the focus shows again (Tab, or Enter to reopen).
+    fireEvent.keyDown(document.body, { key: 'Shift' });
+    expect(layersButton.hasAttribute(QUIET_FOCUS)).toBe(false);
+    // Closed from the keyboard, its focus shows as any keyboard focus does: ring and tooltip.
     closeBy('keyboard');
-    expect(focus.mock.contexts.at(-1)).toBe(layersButton);
-    expect(focus.mock.calls.at(-1)![0]).toEqual({});
-    focus.mockRestore();
-    matches.mockRestore();
+    expect(document.activeElement).toBe(layersButton);
+    expect(layersButton.hasAttribute(QUIET_FOCUS)).toBe(false);
+    expect(layersButton.matches(SHOWN_FOCUS)).toBe(true);
+    expect(await screen.findByRole('tooltip')).toHaveProperty('textContent', 'Layers');
+    // Quiet focus ends when it leaves, so a later keyboard focus shows.
+    closeBy('tap');
+    expect(layersButton.hasAttribute(QUIET_FOCUS)).toBe(true);
+    act(() => layersButton.blur());
+    expect(layersButton.hasAttribute(QUIET_FOCUS)).toBe(false);
   });
 
   it('sizes Layers to its rows: 360 wide on a desktop, a steady full-height sheet on a phone', async () => {
@@ -467,11 +444,11 @@ describe('the icon stack', () => {
       'group-data-light/map:[stroke-opacity:1]',
     );
     localStorage.removeItem(LAYERS_STORAGE_KEY);
-    // Storage that throws (private mode) falls back to the defaults.
+    // Storage that throws (private mode) falls back to the club map's defaults.
     vi.spyOn(Storage.prototype, 'getItem').mockImplementation(() => {
       throw new Error('blocked');
     });
-    expect(storedLayerChoices().basemap).toBe('aerial');
+    expect(storedLayerChoices()).toEqual(CLUB_MAP_LAYER_CHOICES);
   });
 
   it('moves the basemap kept before hcm-layers into it', async () => {

@@ -2,7 +2,7 @@
 // (stacks/web-stack.ts) and the smoke check. The public site and the club admin share one
 // origin and one policy; /join differs only in sending no referrer.
 import { HeadersReferrerPolicy } from 'aws-cdk-lib/aws-cloudfront';
-import { cognitoEndpoint, MAP_TILE_ORIGINS } from '@huntclub/shared';
+import { cognitoEndpoint, MAP_TILE_ORIGINS, placeSearchOrigins } from '@huntclub/shared';
 import type { EnvConfig } from '../config';
 import { cloudFor } from './cloud';
 
@@ -10,10 +10,11 @@ import { cloudFor } from './cloud';
  * Content-Security-Policy. Everything is self-hosted: scripts and styles are files, with no
  * inline scripts or styles at all (the site tests and the smoke check hold pages to it with
  * cspViolations from @huntclub/site/csp).
- * The admin calls Cognito (sign-in) and the club API, nothing else. Its map shows live USGS
- * basemap and overlay tiles as plain images, so img-src allows exactly the layer catalog's tile
- * origins (MAP_TILE_ORIGINS, derived from MAP_LAYERS) and connect-src none of them. Stripe Checkout is a full-page navigation, which the
- * CSP does not restrict. No page may be framed.
+ * The admin calls Cognito (sign-in), the club API and the public place search's services (the
+ * club map's search, placeSearchOrigins('web'): USGS The National Map), nothing else. Its map
+ * shows live USGS basemap and overlay tiles as plain images, so img-src allows exactly the layer
+ * catalog's tile origins (MAP_TILE_ORIGINS, derived from MAP_LAYERS). Stripe Checkout is a
+ * full-page navigation, which the CSP does not restrict. No page may be framed.
  */
 export function contentSecurityPolicy(config: Pick<EnvConfig, 'name'>): string {
   const cloud = cloudFor(config);
@@ -21,6 +22,7 @@ export function contentSecurityPolicy(config: Pick<EnvConfig, 'name'>): string {
     "'self'",
     new URL(cognitoEndpoint(cloud.region)).origin,
     ...(cloud.clubApiUrl ? [new URL(cloud.clubApiUrl).origin] : []),
+    ...placeSearchOrigins('web'),
   ];
   const directives: Record<string, readonly string[]> = {
     'default-src': ["'self'"],

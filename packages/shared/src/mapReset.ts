@@ -41,3 +41,10 @@ export function mapResetTarget({ you, ground, savedMaps }: MapResetInput): MapRe
 
 /** The camera a reset leaves the map at: north up and flat, whatever it centres on. */
 export const MAP_RESET_CAMERA = { bearing: 0, pitch: 0 } as const;
+
+/**
+ * A club map with nowhere to open (no fix, no ground, no saved area) asks the admin to find
+ * their land (FIND_YOUR_LAND: search, or use my location) instead of showing the whole US in
+ * silence (UAT 2026-12-05). The app's club map editor and the web admin's club map both ask it.
+ */
+export const asksToFindLand = (target: MapResetTarget): boolean => target.kind === 'none';

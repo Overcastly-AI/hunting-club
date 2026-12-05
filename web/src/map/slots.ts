@@ -44,6 +44,8 @@ export const MAP_SLOTS = {
   controls: 'map-controls',
   layers: 'map-layers',
   locateNote: 'map-locate-note',
+  /** Find your land, and Search for a place (PlaceSearch). */
+  placeSearch: 'map-place-search',
   pill: 'map-pill',
   pillNext: 'map-pill-next',
   conditions: 'conditions-card',

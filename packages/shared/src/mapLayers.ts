@@ -133,13 +133,15 @@ export type RasterOverlayId = OverlayTilesId;
 
 /**
  * Every overlay, in the order its rows show within a group: the marks and the wind, then the
- * raster overlays (Hunting: public land, roads and trails, water; Terrain: contours, hillshade).
+ * raster overlays (Hunting: places and boundaries, public land, roads and trails, water; Terrain:
+ * contours, hillshade).
  */
 export const OVERLAY_IDS = [
   'stands',
   'areas',
   'hunters',
   'scent',
+  'labels',
   'publicLand',
   'roads',
   'water',
@@ -154,8 +156,8 @@ export const isRasterOverlay = (id: string): id is RasterOverlayId =>
 
 /**
  * The order raster overlays draw in, bottom first: public land's fills, the shading over them,
- * then the water, the contours over both, and the roads and their names on top
- * (OVERLAY_TILE_IDS' order).
+ * then the water, the contours over both, the roads and their names, and the place names and
+ * boundaries on top (OVERLAY_TILE_IDS' order).
  */
 export const RASTER_DRAW_ORDER: readonly RasterOverlayId[] = OVERLAY_TILE_IDS;
 
@@ -172,7 +174,8 @@ export type OverlayIconName =
   | 'Route'
   | 'Droplets'
   | 'Spline'
-  | 'Mountain';
+  | 'Mountain'
+  | 'MapPin';
 
 export type OverlayLayer = LayerCommon & {
   kind: 'overlay';
@@ -193,7 +196,8 @@ export type MapLayer = BasemapLayer | OverlayLayer;
 /**
  * Hybrid (docs/research/map-layers-2026-12-05.md "Hybrid done right"): the aerial, with the
  * hillshade faint over it so the ground's shape reads without washing out the photo, the contours
- * at their own default (Medium) and the roads and trails with their names, whole.
+ * at their own default (Medium), and the roads and trails and the places and boundaries with
+ * their names, whole: imagery a hunter can find their land on (UAT 2026-12-05).
  */
 const HYBRID_HILLSHADE_OPACITY = 0.2;
 
@@ -269,17 +273,18 @@ export const BASEMAP_LAYERS: Record<BasemapLayerId, BasemapLayer> = {
       { overlay: 'hillshade', opacity: HYBRID_HILLSHADE_OPACITY },
       { overlay: 'contours', opacity: OPACITY_STEP_VALUES.medium },
       { overlay: 'roads', opacity: OPACITY_STEP_VALUES.full },
+      { overlay: 'labels', opacity: OPACITY_STEP_VALUES.full },
     ],
     {
       info: {
         shows:
-          'The aerial photos with faint hillshade, contour lines, and roads and trails with their names.',
-        why: 'See cover and terrain together: where the timber meets the ridge, and how to get there.',
+          'The aerial photos with faint hillshade, contour lines, roads and trails, and state and county lines with the names of states, counties, cities and towns.',
+        why: 'Find your land on the photos, then see cover and terrain together: where the timber meets the ridge, and how to get there.',
         source: USGS_INFO_SOURCE,
         accuracy:
-          'As Aerial, Hillshade, Contours and Roads and trails. It is made on the phone from them, not a download of its own. With no signal the contours and roads do not show.',
+          'As Aerial, Hillshade, Contours, Roads and trails, and Places and boundaries. It is made on the phone from them, not a download of its own. With no signal the contours, roads and names do not show.',
       },
-      vintage: 'As Aerial, Hillshade, Contours and Roads and trails',
+      vintage: 'As Aerial, Hillshade, Contours, Roads and trails, and Places and boundaries',
     },
   ),
 };
@@ -366,6 +371,21 @@ const RASTER_OVERLAYS: Record<RasterOverlayId, RasterOverlayEntry> = {
     },
     vintage: 'USGS 3D Elevation Program; last refreshed October 2026',
     defaultOpacity: 'medium',
+  },
+  labels: {
+    group: 'hunting',
+    icon: 'MapPin',
+    sourceLine: 'USGS National Boundaries',
+    info: {
+      shows:
+        'State and county lines, and the names of states, counties, cities, towns and other places.',
+      why: 'Find your land on the aerial: the county, the nearest town, then the roads to it.',
+      source: USGS_INFO_SOURCE,
+      accuracy:
+        'County and town lines are not property lines. Names show from a few states across, county lines from about a state across.',
+    },
+    vintage: 'USGS National Boundaries Dataset; last refreshed October 2026',
+    defaultOpacity: 'full',
   },
   roads: {
     group: 'hunting',
@@ -557,6 +577,14 @@ export const chooseBasemap = (choices: LayerChoices, basemap: BasemapLayerId): L
   basemap,
 });
 
+/**
+ * The club map's defaults (the app's club map editor, the web admin's club maps): Hybrid, so an
+ * admin finding the property sees states, counties, towns and roads over the photos (UAT
+ * 2026-12-05, "How am I supposed to find my land on this?"); the overlays as the catalog says.
+ * Reset to default in their pickers comes back here.
+ */
+export const CLUB_MAP_LAYER_CHOICES: LayerChoices = chooseBasemap(DEFAULT_LAYER_CHOICES, 'hybrid');
+
 /** Turns an overlay on or off; turning one on puts it first in Recent. */
 export function switchOverlay(choices: LayerChoices, id: OverlayId, on: boolean): LayerChoices {
   return {
@@ -574,19 +602,23 @@ export const setOverlayOpacity = (
   step: OpacityStep,
 ): LayerChoices => ({ ...choices, opacity: { ...choices.opacity, [id]: step } });
 
-/** Reset to default: the catalog's basemap, switches and opacity. Recent is history and stays. */
-export const resetLayerChoices = (choices: LayerChoices): LayerChoices => ({
-  ...DEFAULT_LAYER_CHOICES,
-  recent: choices.recent,
-});
+/**
+ * Reset to default: the map's defaults (the catalog's, or the club map's), switches and opacity.
+ * Recent is history and stays.
+ */
+export const resetLayerChoices = (
+  choices: LayerChoices,
+  defaults: LayerChoices = DEFAULT_LAYER_CHOICES,
+): LayerChoices => ({ ...defaults, recent: choices.recent });
 
-/** Whether the choices are the defaults (Reset has nothing to do). */
-export const isDefaultLayerChoices = (choices: LayerChoices): boolean =>
-  choices.basemap === DEFAULT_LAYER_CHOICES.basemap &&
+/** Whether the choices are the map's defaults (Reset has nothing to do). */
+export const isDefaultLayerChoices = (
+  choices: LayerChoices,
+  defaults: LayerChoices = DEFAULT_LAYER_CHOICES,
+): boolean =>
+  choices.basemap === defaults.basemap &&
   OVERLAY_IDS.every(
-    (id) =>
-      choices.on[id] === DEFAULT_LAYER_CHOICES.on[id] &&
-      choices.opacity[id] === DEFAULT_LAYER_CHOICES.opacity[id],
+    (id) => choices.on[id] === defaults.on[id] && choices.opacity[id] === defaults.opacity[id],
   );
 
 /** How opaque the map draws an overlay (1 for one always drawn whole). */
@@ -664,7 +696,10 @@ const isOneOf = <T extends string>(list: readonly T[], value: unknown): value is
  * Stored choices read back (the phone's database, the browser's localStorage): anything missing,
  * unknown or malformed falls back to the default, so an old or damaged record never breaks the map.
  */
-export function parseLayerChoices(raw: unknown): LayerChoices {
+export function parseLayerChoices(
+  raw: unknown,
+  defaults: LayerChoices = DEFAULT_LAYER_CHOICES,
+): LayerChoices {
   const record = (raw && typeof raw === 'object' ? raw : {}) as Record<string, unknown>;
   const field = (name: string) =>
     (record[name] && typeof record[name] === 'object' ? record[name] : {}) as Record<
@@ -675,15 +710,13 @@ export function parseLayerChoices(raw: unknown): LayerChoices {
   const opacity = field('opacity');
   const recent = Array.isArray(record.recent) ? record.recent : [];
   return {
-    basemap: isOneOf(BASEMAP_LAYER_IDS, record.basemap)
-      ? record.basemap
-      : DEFAULT_LAYER_CHOICES.basemap,
+    basemap: isOneOf(BASEMAP_LAYER_IDS, record.basemap) ? record.basemap : defaults.basemap,
     on: overlayRecord((layer) =>
-      typeof on[layer.id] === 'boolean' ? (on[layer.id] as boolean) : layer.defaultOn,
+      typeof on[layer.id] === 'boolean' ? (on[layer.id] as boolean) : defaults.on[layer.id],
     ),
     opacity: overlayRecord((layer) => {
       const step = opacity[layer.id];
-      return isOneOf(OPACITY_STEPS, step) ? step : DEFAULT_LAYER_CHOICES.opacity[layer.id];
+      return isOneOf(OPACITY_STEPS, step) ? step : defaults.opacity[layer.id];
     }),
     recent: [...new Set(recent.filter((id): id is OverlayId => isOneOf(OVERLAY_IDS, id)))].slice(
       0,
@@ -766,6 +799,8 @@ export type LayerPickerOptions = {
   saved?: (service: TileServiceId) => boolean;
   /** Overlays this map has nothing for (no club areas drawn): their rows are left out. */
   hidden?: readonly OverlayId[];
+  /** What Reset to default goes back to (the club map's Hybrid); the catalog's defaults unless set. */
+  defaults?: LayerChoices;
 };
 
 /** What the picker shows, from the catalog and the choices: one model for the app and the web. */
@@ -803,7 +838,7 @@ export function layerPicker(choices: LayerChoices, options: LayerPickerOptions):
       const inGroup = rows.filter((r) => r.layer.group === id);
       return inGroup.length ? [{ id, label: MAP_LAYER_GROUP_LABELS[id], rows: inGroup }] : [];
     }),
-    canReset: !isDefaultLayerChoices(choices),
+    canReset: !isDefaultLayerChoices(choices, options.defaults),
   };
 }
 

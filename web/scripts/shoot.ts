@@ -23,7 +23,8 @@
 // on a stand) and double tapped with real touch events: the map must zoom and the page must not.
 // On phones (PHONE_VIEWPORTS, from the iPhone audit)
 // it checks that the sign-in email field is in the first screen on an SE and no sample map shows
-// there, every tab and More are on screen either way up, the More sheet (with the club and the
+// there, every tab and More are on screen either way up, the full-screen Club QR code opens at
+// its top with the whole code in the window, Layers closed by a tap leaves no ring or tooltip, the More sheet (with the club and the
 // account) and the stand drawer stay within the sheet's full detent with Sign out reachable, and
 // the roster filter's words keep to one line ("phones" in the shot list runs only these). The
 // admin pages (Roster, Stands and areas, Harvests, Map packs, Billing) measure every Button,
@@ -61,7 +62,7 @@ import {
   uiControl,
   type Rect,
 } from '@huntclub/design';
-import { OVERLAY_LAYERS, polygonBounds, signInCopy } from '@huntclub/shared';
+import { OVERLAY_LAYERS, polygonBounds, SEARCH_CONTROL, signInCopy } from '@huntclub/shared';
 import { SAMPLE_PROPERTY } from '@huntclub/shared/sample';
 import { ADMIN_PATH } from '@huntclub/shared/app';
 import { mkdirSync, readFileSync } from 'node:fs';
@@ -70,6 +71,7 @@ import { join, resolve } from 'node:path';
 import { DEMO_SMALL_AREA } from '../src/demo/demoServices';
 import { VIEW_ZOOM } from '../src/map/plan';
 import { slot } from '../src/map/slots';
+import { SHOW_FULL_SCREEN } from '../src/pages/Roster';
 import { PAGES } from '../src/shell/routes';
 import { MEASURED_CONTROLS, type MeasuredControl } from '@huntclub/ui/kit/gallery';
 import { UI_KIT_HASH } from '../src/kit/routes';
@@ -220,8 +222,8 @@ const STAND_BUTTON = `${slot('stand')}[role="button"]`;
 const OPEN_SHEET = 'dialog[open][data-slot="sheet-content"]';
 /**
  * The map chrome measured over My club's map: the pill (or the editor's), its conditions card,
- * the right edge's icon group and its note, Layers, the sheet, the footer line and each legend
- * chip of a layer on (public land's).
+ * the right edge's icon group and its note, Layers, Find your land or Search, the sheet, the
+ * footer line and each legend chip of a layer on (public land's).
  */
 const CHROME = [
   slot('pill'),
@@ -229,6 +231,7 @@ const CHROME = [
   slot('conditions'),
   `${slot('controls')} > *`,
   slot('layers'),
+  slot('placeSearch'),
   slot('sheet'),
   slot('footer'),
   `${slot('legend')} > *`,
@@ -251,6 +254,11 @@ const chromeRects = (page: Page) =>
 const openLayers = async (page: Page) => {
   await page.getByRole('button', { name: 'Layers' }).click();
   await page.waitForSelector(slot('layers'));
+};
+/** Opens Search for a place from the icon stack. */
+const openSearch = async (page: Page) => {
+  await page.getByRole('button', { name: SEARCH_CONTROL }).click();
+  await page.waitForSelector(slot('placeSearch'));
 };
 /** Switches the basemap to Topo (the property line's stronger stroke), then closes Layers. */
 const topo = async (page: Page) => {
@@ -1123,6 +1131,13 @@ const ALL_SHOTS: readonly Shot[] = [
     coverage: 'budget',
   },
   {
+    name: 'my-club-search',
+    scenario: 'trial',
+    hash: '#/club',
+    act: openSearch,
+    coverage: 'report',
+  },
+  {
     name: 'my-club-layers',
     scenario: 'trial',
     hash: '#/club',
@@ -1341,7 +1356,8 @@ const ALL_SHOTS: readonly Shot[] = [
   { name: 'billing-no-plans', scenario: 'noPlans', hash: '#/billing', only: ONCE },
   { name: 'billing-no-club', scenario: 'noClub', hash: '#/billing', only: ONCE },
   { name: 'my-club-no-club', scenario: 'noClub', hash: '#/club', only: ONCE_EACH },
-  { name: 'my-club-no-line', scenario: 'noLine', hash: '#/club', coverage: 'budget' },
+  // Nothing drawn yet: Find your land asks where the land is (a prompt, measured, as Layers is).
+  { name: 'my-club-no-line', scenario: 'noLine', hash: '#/club', coverage: 'report' },
   {
     name: 'my-club-draw',
     scenario: 'noLine',
@@ -1448,6 +1464,21 @@ async function phoneChecks(
     await page.close();
   }
 
+  // The full-screen Club QR code: at its top, the whole code in the window, either way up.
+  for (const phone of [sePortrait, iphone15Portrait, iphone15Landscape, proMaxLandscape]) {
+    const page = await open('active', '#/roster', phone);
+    await clubQrInView(page, phone.name, problems);
+    await shoot(page, 'club-qr', phone);
+    await page.close();
+  }
+  // Layers closed by a tap: no ring, no tooltip left on its button.
+  for (const phone of [sePortrait, iphone15Portrait]) {
+    const page = await open('trial', '#/club', phone);
+    await page.waitForSelector(`${slot('basemap')} image`);
+    await layersQuietAfterTap(page, phone.name, problems);
+    await page.close();
+  }
+
   // Phone sheets: as tall as their contents, never over the full detent, Sign out reachable.
   for (const phone of [sePortrait, iphone15Portrait]) {
     const sheets: [string, string, (page: PhonePage) => Promise<void>][] = [
@@ -1490,6 +1521,67 @@ async function phoneChecks(
     await shoot(page, 'stand-drawer', phone);
     await page.close();
   }
+}
+
+/**
+ * The full-screen Club QR code on a phone (UAT 2026-12-05): it opens at its top, focus on the
+ * club's name (not Print, near its foot), and the whole code is in the window without scrolling,
+ * upright on an SE and on a phone on its side.
+ */
+async function clubQrInView(page: Page, label: string, problems: string[]) {
+  await openInvite(page);
+  await page.getByRole('button', { name: SHOW_FULL_SCREEN }).click();
+  await page.waitForSelector('dialog[data-print-sheet][open] [data-testid="club-qr-full"] svg');
+  await page.waitForTimeout(250);
+  const { found, size } = await page.evaluate<{ found: string[]; size: string }>(
+    `(() => { ${BOX_JS}
+      const out = [];
+      const sheet = document.querySelector('dialog[data-print-sheet][open]');
+      const title = sheet.querySelector('h2');
+      if (document.activeElement !== title)
+        out.push('focus opened on ' + (document.activeElement?.textContent?.trim() || document.activeElement?.tagName) + ', not the club name');
+      if (sheet.scrollTop > 0) out.push('the sheet opened scrolled down by ' + sheet.scrollTop + 'px');
+      const view = { left: 0, top: 0, right: innerWidth, bottom: innerHeight };
+      if (!inside(box(title), view)) out.push('the club name is out of sight');
+      const code = box(sheet.querySelector('[data-testid="club-qr-full"]'));
+      if (!inside(code, view)) out.push('the code is cut off: ' + JSON.stringify(code));
+      const size = Math.round(code.right - code.left) + ' px, ' + Math.round(code.top) + ' to ' + Math.round(code.bottom) + ' of ' + innerHeight;
+      return { found: out, size };
+    })()`,
+  );
+  console.log(`${label}: Club QR code ${size}`);
+  for (const f of found) problems.push(`${label}: ${f}`);
+}
+
+/**
+ * Layers closed by a tap gives focus back to its button quietly (UAT 2026-12-05, iPhone 15): no
+ * ring and no "Layers" tooltip; reached from the keyboard, both show.
+ */
+async function layersQuietAfterTap(page: Page, label: string, problems: string[]) {
+  const LAYERS = 'button[aria-label="Layers"]';
+  const tap = async (selector: string) => {
+    const b = await boxOf(page, selector);
+    if (b) await page.touchscreen.tap((b.left + b.right) / 2, (b.top + b.bottom) / 2);
+  };
+  /** Whether the button draws its focus ring (a box-shadow), and a tooltip shows. */
+  const shows = () =>
+    page.evaluate<[boolean, boolean]>(
+      `[getComputedStyle(document.querySelector('${LAYERS}')).boxShadow !== 'none',
+        !!document.querySelector('[data-slot="tooltip-content"]')]`,
+    );
+  await tap(LAYERS);
+  await page.waitForSelector('dialog[open] button[aria-label="Close"]');
+  await tap('dialog[open] button[aria-label="Close"]');
+  await page.waitForTimeout(600);
+  const [ring, tooltip] = await shows();
+  if (ring) problems.push(`${label}: Layers keeps a focus ring after a tap closes it`);
+  if (tooltip) problems.push(`${label}: the "Layers" tooltip shows after a tap closes Layers`);
+  await page.keyboard.press('Shift+Tab');
+  await page.keyboard.press('Tab');
+  await page.waitForTimeout(400);
+  const [keyRing, keyTooltip] = await shows();
+  if (!keyRing || !keyTooltip)
+    problems.push(`${label}: Layers reached by Tab shows no ${keyRing ? 'tooltip' : 'focus ring'}`);
 }
 
 async function main() {

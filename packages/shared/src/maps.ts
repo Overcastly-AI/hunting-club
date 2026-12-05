@@ -52,9 +52,16 @@ export type BasemapId = 'topo' | 'aerial';
 /**
  * The transparent overlays drawn over a basemap, by the tile service each comes from, in the
  * order they draw, bottom first: public land's solid fills lowest, so the shading, water,
- * contours and roads read over them.
+ * contours and roads read over them, and the place names and boundaries on top of everything.
  */
-export const OVERLAY_TILE_IDS = ['publicLand', 'hillshade', 'water', 'contours', 'roads'] as const;
+export const OVERLAY_TILE_IDS = [
+  'publicLand',
+  'hillshade',
+  'water',
+  'contours',
+  'roads',
+  'labels',
+] as const;
 export type OverlayTilesId = (typeof OVERLAY_TILE_IDS)[number];
 
 /** Any raster tile service the map draws: a basemap or an overlay. */
@@ -230,6 +237,14 @@ const ROADS_AND_TRAILS_LAYERS = [
 ] as const;
 
 /**
+ * The governmental units service's layers that help a hunter find their ground on the aerial
+ * (confirmed 2026-12-05 against its `?f=json` and by drawing tiles over USGSImageryOnly): state
+ * and county lines (21, 22, 23) and the names of states, counties, and incorporated and
+ * unincorporated places (1 to 5). The service draws each name in dark type on a light halo.
+ */
+const PLACES_AND_BOUNDARIES_LAYERS = [1, 2, 3, 4, 5, 21, 22, 23] as const;
+
+/**
  * The overlays' tile services (confirmed 2026-12-05 against each service's `?f=json`):
  * - Hillshade (USGSShadedReliefOnly) and water (USGSHydroCached) are cached like the basemaps.
  * - Contours, transportation and PAD-US have no cache: each tile is an export, live only. Below
@@ -301,6 +316,22 @@ export const OVERLAY_TILES: Record<OverlayTilesId, OverlayTiles> = {
     attribution:
       'USGS The National Map: National Transportation Dataset; U.S. Census Bureau TIGER/Line; U.S. Forest Service.',
     averageTileBytes: 8_000,
+  },
+  labels: {
+    id: 'labels',
+    label: 'Places and boundaries',
+    source: 'usgs-govunits',
+    tileUrl: usgsExport('govunits', { layers: PLACES_AND_BOUNDARIES_LAYERS }),
+    kind: 'export',
+    // From a few states across (map zoom 3), so the whole south-east shows its states and cities.
+    // Measured 2026-12-05 over Georgia: about 3 s a tile across several states, under 1 s from
+    // county scale in.
+    minTileZoom: 4,
+    maxTileZoom: USGS_MAX_TILE_ZOOM,
+    credit: USGS_CREDIT,
+    attribution: 'USGS The National Map: National Boundaries Dataset.',
+    // Measured 2026-12-05 over Georgia: 145 KB across several states, 20 to 80 KB from county scale.
+    averageTileBytes: 60_000,
   },
 };
 

@@ -14,6 +14,7 @@ import {
 import {
   APP_ONLY_NOTE,
   BASEMAP_LAYER_IDS,
+  CLUB_MAP_LAYER_CHOICES,
   BASEMAP_LAYERS,
   DEFAULT_LAYER_CHOICES,
   MAP_LAYER_GROUPS,
@@ -65,6 +66,7 @@ describe('the map layer catalog', () => {
     expect(new Set(ids).size).toBe(ids.length);
     expect(ids).toEqual([
       ...BASEMAP_LAYER_IDS,
+      'labels',
       'publicLand',
       'roads',
       'water',
@@ -89,7 +91,7 @@ describe('the map layer catalog', () => {
     }
   });
 
-  it('names the basemaps from BASEMAPS, and makes Hybrid the aerial with hillshade, contours and roads', () => {
+  it('names the basemaps from BASEMAPS, and makes Hybrid the aerial with hillshade, contours, roads and place names', () => {
     expect(BASEMAP_LAYERS.aerial.label).toBe(BASEMAPS.aerial.label);
     expect(BASEMAP_LAYERS.topo.label).toBe(BASEMAPS.topo.label);
     expect(BASEMAP_LAYERS.hybrid.draws).toEqual([{ basemap: 'aerial', opacity: 1 }]);
@@ -97,6 +99,8 @@ describe('the map layer catalog', () => {
       { overlay: 'hillshade', opacity: 0.2 },
       { overlay: 'contours', opacity: OPACITY_STEP_VALUES.medium },
       { overlay: 'roads', opacity: 1 },
+      // State and county lines and the names of places, whole, so an admin can find the land.
+      { overlay: 'labels', opacity: 1 },
     ]);
     expect(BASEMAP_LAYERS.aerial.adds).toEqual([]);
     expect(baseOf('hybrid')).toBe('aerial');
@@ -109,20 +113,36 @@ describe('the map layer catalog', () => {
         OVERLAY_TILES.hillshade.attribution,
         OVERLAY_TILES.contours.attribution,
         OVERLAY_TILES.roads.attribution,
+        OVERLAY_TILES.labels.attribution,
       ].join(' '),
     );
   });
 
   it('never fades people or stands: club areas and the raster overlays offer opacity', () => {
     const withOpacity = OVERLAY_IDS.filter((id) => OVERLAY_LAYERS[id].defaultOpacity !== null);
-    expect(withOpacity).toEqual(['areas', 'publicLand', 'roads', 'water', 'contours', 'hillshade']);
+    expect(withOpacity).toEqual([
+      'areas',
+      'labels',
+      'publicLand',
+      'roads',
+      'water',
+      'contours',
+      'hillshade',
+    ]);
     expect(OVERLAY_LAYERS.hillshade.defaultOpacity).toBe('low');
     expect(OVERLAY_LAYERS.contours.defaultOpacity).toBe('medium');
     expect(OVERLAY_LAYERS.publicLand.defaultOpacity).toBe('medium');
   });
 
   it('makes each raster overlay from its tile service: free, off to start, offline only when cached', () => {
-    expect(RASTER_OVERLAY_IDS).toEqual(['publicLand', 'hillshade', 'water', 'contours', 'roads']);
+    expect(RASTER_OVERLAY_IDS).toEqual([
+      'publicLand',
+      'hillshade',
+      'water',
+      'contours',
+      'roads',
+      'labels',
+    ]);
     const entries = RASTER_OVERLAY_IDS.map((id) => {
       const layer = OVERLAY_LAYERS[id];
       expect(layer.label).toBe(OVERLAY_TILES[id].label);
@@ -137,6 +157,7 @@ describe('the map layer catalog', () => {
       ['water', 'hunting', 'pack'],
       ['contours', 'terrain', 'live-only'],
       ['roads', 'hunting', 'live-only'],
+      ['labels', 'hunting', 'live-only'],
     ]);
     // Exports badge Needs signal even where everything is saved; cached ones Offline once saved.
     expect(layerBadge(OVERLAY_LAYERS.contours, true)).toBe(NEEDS_SIGNAL_BADGE);
@@ -202,6 +223,61 @@ describe('the map layer catalog', () => {
     for (const service of Object.values(TILE_SERVICES)) {
       expect(MAP_TILE_ORIGINS).toContain(new URL(service.tileUrl.replace(/[{}]/g, '')).origin);
     }
+  });
+});
+
+describe('places and boundaries', () => {
+  const layer = OVERLAY_LAYERS.labels;
+
+  it('is a free, live-only USGS overlay in Hunting, drawn on top of every other overlay', () => {
+    expect(layer).toMatchObject({
+      kind: 'overlay',
+      group: 'hunting',
+      label: 'Places and boundaries',
+      offline: 'live-only',
+      plan: 'free',
+      web: true,
+      defaultOn: false,
+      defaultOpacity: 'full',
+      legend: null,
+    });
+    expect(RASTER_DRAW_ORDER.at(-1)).toBe('labels');
+    // Its tiles come from a host the web's CSP already allows (img-src from MAP_TILE_ORIGINS).
+    expect(MAP_TILE_ORIGINS).toContain(
+      new URL(OVERLAY_TILES.labels.tileUrl.replace(/[{}]/g, '')).origin,
+    );
+    // Its Info never mistakes a county or town line for a property line.
+    expect(layer.info.accuracy).toContain('not property lines');
+  });
+
+  it('is part of Hybrid, on the Map tab and the club maps alike', () => {
+    expect(rasterDraws(chooseBasemap(DEFAULT_LAYER_CHOICES, 'hybrid')).at(-1)).toEqual({
+      service: 'labels',
+      opacity: 1,
+    });
+    expect(rasterDraws(CLUB_MAP_LAYER_CHOICES).map((d) => d.service)).toContain('labels');
+  });
+});
+
+describe('the club map defaults', () => {
+  it('open on Hybrid, with the overlays as the catalog says', () => {
+    expect(CLUB_MAP_LAYER_CHOICES).toEqual({ ...DEFAULT_LAYER_CHOICES, basemap: 'hybrid' });
+  });
+
+  it('are what Reset to default, a fresh record and the picker go back to', () => {
+    const topo = switchOverlay(chooseBasemap(CLUB_MAP_LAYER_CHOICES, 'topo'), 'water', true);
+    expect(isDefaultLayerChoices(topo, CLUB_MAP_LAYER_CHOICES)).toBe(false);
+    const reset = resetLayerChoices(topo, CLUB_MAP_LAYER_CHOICES);
+    expect(reset).toEqual({ ...CLUB_MAP_LAYER_CHOICES, recent: ['water'] });
+    expect(isDefaultLayerChoices(reset, CLUB_MAP_LAYER_CHOICES)).toBe(true);
+    // The Map tab's own defaults are not the club map's.
+    expect(isDefaultLayerChoices(reset)).toBe(false);
+    expect(parseLayerChoices(null, CLUB_MAP_LAYER_CHOICES)).toEqual(CLUB_MAP_LAYER_CHOICES);
+    expect(parseLayerChoices({ basemap: 'topo' }, CLUB_MAP_LAYER_CHOICES).basemap).toBe('topo');
+    const options = { surface: 'app', defaults: CLUB_MAP_LAYER_CHOICES } as const;
+    expect(layerPicker(CLUB_MAP_LAYER_CHOICES, options).canReset).toBe(false);
+    expect(layerPicker(topo, options).canReset).toBe(true);
+    expect(layerPicker(CLUB_MAP_LAYER_CHOICES, { surface: 'app' }).canReset).toBe(true);
   });
 });
 
@@ -329,14 +405,23 @@ describe('legends', () => {
 describe('what the map draws', () => {
   it('draws the basemap, then the raster overlays in order, each once, the switch winning', () => {
     expect(rasterDraws(DEFAULT_LAYER_CHOICES)).toEqual([{ service: 'aerial', opacity: 1 }]);
-    // Public land's solid fills lowest, so the shading, water, contours and roads read over them.
-    expect(RASTER_DRAW_ORDER).toEqual(['publicLand', 'hillshade', 'water', 'contours', 'roads']);
+    // Public land's solid fills lowest, so the shading, water, contours and roads read over them,
+    // and the place names and boundaries over everything.
+    expect(RASTER_DRAW_ORDER).toEqual([
+      'publicLand',
+      'hillshade',
+      'water',
+      'contours',
+      'roads',
+      'labels',
+    ]);
     const hybrid = chooseBasemap(DEFAULT_LAYER_CHOICES, 'hybrid');
     expect(rasterDraws(hybrid)).toEqual([
       { service: 'aerial', opacity: 1 },
       { service: 'hillshade', opacity: 0.2 },
       { service: 'contours', opacity: 0.65 },
       { service: 'roads', opacity: 1 },
+      { service: 'labels', opacity: 1 },
     ]);
     // Switched on as well, the hunter's opacity wins and it is still drawn once, in its place.
     const both = switchOverlay(setOverlayOpacity(hybrid, 'hillshade', 'full'), 'hillshade', true);
@@ -347,6 +432,7 @@ describe('what the map draws', () => {
       { service: 'water', opacity: 1 },
       { service: 'contours', opacity: 0.65 },
       { service: 'roads', opacity: 1 },
+      { service: 'labels', opacity: 1 },
     ]);
     const topo = switchOverlay(chooseBasemap(DEFAULT_LAYER_CHOICES, 'topo'), 'hillshade', true);
     expect(rasterDraws(topo)).toEqual([
@@ -367,8 +453,8 @@ describe('what the map draws', () => {
 });
 
 describe('the overlay cap', () => {
-  // Every raster overlay but public land.
-  const allOn = RASTER_OVERLAY_IDS.filter((id) => id !== 'publicLand').reduce(
+  // Four raster overlays: every one but public land and the place names.
+  const allOn = RASTER_OVERLAY_IDS.filter((id) => id !== 'publicLand' && id !== 'labels').reduce(
     (c, id) => switchOverlay(c, id, true),
     DEFAULT_LAYER_CHOICES,
   );
@@ -510,7 +596,7 @@ describe('the layer picker model', () => {
       ['hybrid', false],
     ]);
     expect(picker.groups.map((g) => [g.label, g.rows.map((r) => r.layer.label)])).toEqual([
-      ['Hunting', ['Public land', 'Roads and trails', 'Water']],
+      ['Hunting', ['Places and boundaries', 'Public land', 'Roads and trails', 'Water']],
       ['Terrain', ['Contours', 'Hillshade']],
       ['Weather', ['Wind and your scent']],
       ['Club', ['Stands', 'Club areas', 'Hunters checked in']],
@@ -521,6 +607,7 @@ describe('the layer picker model', () => {
     const rows = layerPicker(choices, { surface: 'app' }).groups.flatMap((g) => g.rows);
     const opacity = Object.fromEntries(rows.map((r) => [r.layer.id, r.opacity]));
     expect(opacity).toEqual({
+      labels: null,
       publicLand: null,
       roads: null,
       water: null,

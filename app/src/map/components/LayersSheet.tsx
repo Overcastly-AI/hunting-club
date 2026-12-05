@@ -42,6 +42,7 @@ import {
   Fullscreen,
   Info,
   Map as MapIcon,
+  MapPin,
   Mountain,
   Pentagon,
   RotateCcw,
@@ -90,12 +91,17 @@ type Props = {
   thumbAt: ThumbPlace;
   /** Frames the club's ground (its map pack, or its stands); unset with nothing to frame. */
   onFitProperty?: () => void;
+  /** What Reset to default goes back to: the catalog's (the Map tab), or the club map's Hybrid. */
+  defaults?: LayerChoices;
   packs: readonly MapPack[];
   /** The club's map pack for this basemap, when one is downloaded. */
   clubPack?: LocalClubMapPack;
   progress: Record<string, number>;
-  onDownload: () => void;
-  onDelete: (id: string) => void;
+  /**
+   * The Saved on this phone row and page, where areas are downloaded and deleted (the Map tab).
+   * Without them (the club map editor) the badges still read what is saved.
+   */
+  saving?: { onDownload: () => void; onDelete: (id: string) => void };
   onClose: () => void;
 };
 
@@ -110,6 +116,7 @@ const LAYER_ICONS: Record<OverlayIconName, LucideIcon> = {
   Droplets,
   Spline,
   Mountain,
+  MapPin,
 };
 
 export function packStatusText(pack: MapPack, percentage: number | undefined): string {
@@ -186,11 +193,11 @@ export function LayersSheet({
   hidden,
   thumbAt,
   onFitProperty,
+  defaults,
   packs,
   clubPack,
   progress,
-  onDownload,
-  onDelete,
+  saving,
   onClose,
 }: Props) {
   const styles = useStyles();
@@ -216,6 +223,7 @@ export function LayersSheet({
     surface: 'app',
     saved: savedOnPhone(packs, clubPack),
     ...(hidden ? { hidden } : {}),
+    ...(defaults ? { defaults } : {}),
   });
   const toggle = (id: OverlayId, on: boolean) => {
     const off = on ? overlaysToMakeRoom(choices, id, RASTER_OVERLAY_LIMIT) : [];
@@ -238,10 +246,10 @@ export function LayersSheet({
   const confirmDelete = (pack: MapPack) =>
     Alert.alert('Delete this area?', `${pack.name} will no longer work without internet.`, [
       { text: 'Keep', style: 'cancel' },
-      { text: 'Delete', style: 'destructive', onPress: () => onDelete(pack.id) },
+      { text: 'Delete', style: 'destructive', onPress: () => saving?.onDelete(pack.id) },
     ]);
 
-  if (saved) {
+  if (saved && saving) {
     return (
       <Sheet
         visible={visible}
@@ -286,7 +294,7 @@ export function LayersSheet({
           variant="default"
           icon={Download}
           label="Download the map for this area"
-          onPress={onDownload}
+          onPress={saving.onDownload}
         />
       </Sheet>
     );
@@ -412,7 +420,7 @@ export function LayersSheet({
               variant="ghost"
               icon={RotateCcw}
               label={RESET_LAYERS}
-              onPress={() => onChoicesChange(resetLayerChoices(choices))}
+              onPress={() => onChoicesChange(resetLayerChoices(choices, defaults))}
             />
           ) : null}
         </View>
@@ -434,7 +442,7 @@ export function LayersSheet({
           ))}
         </View>
       ))}
-      <View>
+      {saving ? (
         <Pressable
           accessibilityRole="button"
           accessibilityLabel={`${SAVED_ON_THIS_PHONE}. ${savedSummary(packs, clubPack)}`}
@@ -456,7 +464,7 @@ export function LayersSheet({
             color={ui.colors['muted-foreground']}
           />
         </Pressable>
-      </View>
+      ) : null}
       <MapData choices={choices} />
     </Sheet>
   );
