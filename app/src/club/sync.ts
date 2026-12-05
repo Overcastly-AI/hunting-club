@@ -3,7 +3,7 @@
  *
  * Joining works offline: scanning a Club QR code saves the club and its radio key
  * right away (the mesh works at once). The invite is redeemed later, the first time the
- * phone is online and signed in; then the club's name, stands, areas and entitlement
+ * phone is online and signed in; then the club's name, stands, areas, roster and entitlement
  * are downloaded and kept for offline use. Signing in also brings the account's clubs
  * that aren't on this phone yet (e.g. the admin who set the club up on the web), and a
  * club admin's radio key comes from the club API.
@@ -44,6 +44,7 @@ export async function joinClubFromLink(
   await secrets.set(SECURE_KEYS.clubJoinLink, url);
   await saveJoinedClub(db, {
     clubId: link.target.clubId,
+    clubName: link.target.clubName,
     inviteToken: link.target.inviteToken,
     displayName: profile.displayName,
     initials: profile.initials,
@@ -71,17 +72,25 @@ export async function syncClub(
         initials: pending.initials,
       })
     : undefined;
-  const [mine, stands, areas, entitlement] = await Promise.all([
+  const [mine, stands, areas, members, entitlement] = await Promise.all([
     api.listMyClubs(),
     api.listStands(clubId),
     api.listAreas(clubId),
+    api.listMembers(clubId),
     api.getEntitlement(clubId),
   ]);
   const found = mine.find((m) => m.club.id === clubId);
   if (!found) throw new Error('not a member of this club');
   await saveClubSnapshot(
     db,
-    { club: found.club, membership: redeemed ?? found.membership, stands, areas, entitlement },
+    {
+      club: found.club,
+      membership: redeemed ?? found.membership,
+      stands,
+      areas,
+      members,
+      entitlement,
+    },
     now,
   );
   // The club's map packs are a bonus: a failed download never fails the club sync.

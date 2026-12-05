@@ -52,6 +52,7 @@ import {
   loadClubs,
 } from './store';
 import { type LocalClubMapPack, type MapPackSync, loadClubMapPacks } from './mapPacks';
+import { type LocalMember, loadClubMembers } from './members';
 import { sendQueuedName } from './nameSync';
 import { dismissRefusedEdit, isRefusedSince, loadRefusedEdits, type RefusedEdit } from './refusals';
 import { joinClubFromLink, syncAllClubs } from './sync';
@@ -92,6 +93,8 @@ export type ClubState = {
   reload(): Promise<void>;
   /** The club's property line, areas and stands as the map editor draws them (club admins). */
   loadPlan(clubId: string): Promise<ClubPlan>;
+  /** The club's roster as last synced (the Members list; works offline). */
+  loadMembers(clubId: string): Promise<LocalMember[]>;
   /**
    * A club admin's map edits (edits.ts): saved on this phone at once, then sent if signed in
    * and online; otherwise they wait for the next sync. Says which.
@@ -276,6 +279,7 @@ export function ClubStateProvider({
     [afterEdit, db, now],
   );
   const loadPlan = useCallback((clubId: string) => loadClubPlan(db, clubId), [db]);
+  const loadMembers = useCallback((clubId: string) => loadClubMembers(db, clubId), [db]);
 
   const join = useCallback(
     async (url: string, profile: MemberJoin) => {
@@ -313,6 +317,7 @@ export function ClubStateProvider({
       sync,
       reload,
       loadPlan,
+      loadMembers,
       saveLine,
       saveStand,
       saveArea,
@@ -326,6 +331,7 @@ export function ClubStateProvider({
       deleteArea,
       dismissRefused,
       join,
+      loadMembers,
       loadPlan,
       myProfile,
       radio,

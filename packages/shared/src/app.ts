@@ -39,6 +39,31 @@ export const WEB_DOMAINS = {
 export const ADMIN_PATH = '/app/';
 
 /**
+ * The club admin's pages, by hash path, with their names (its nav, and wherever the app points
+ * an admin to one). The web's routes are built from these.
+ */
+export const ADMIN_PAGES = {
+  club: 'My club',
+  roster: 'Roster',
+  stands: 'Stands and areas',
+  harvests: 'Harvests',
+  maps: 'Map packs',
+  billing: 'Billing',
+} as const;
+export type AdminPagePath = keyof typeof ADMIN_PAGES;
+
+/** A club admin page's hash link: `#/roster`. */
+export const adminPageHash = (path: AdminPagePath) => `#/${path}`;
+
+/**
+ * The club admin on an environment's web domain, opened on `page` (else its home), for a link
+ * from outside it (the app's Club tab).
+ */
+export function adminUrl(env: keyof typeof WEB_DOMAINS, page?: AdminPagePath): string {
+  return `https://${WEB_DOMAINS[env]}${ADMIN_PATH}${page ? adminPageHash(page) : ''}`;
+}
+
+/**
  * The admin build's id file (web/build-version.ts writes it), served no-cache next to
  * its index.html so an open tab can tell a newer build is live.
  */

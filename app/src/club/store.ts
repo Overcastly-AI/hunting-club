@@ -20,6 +20,7 @@ import type {
 import type { ClubArea, ClubStand } from '../checkin/placement';
 import type { SqlDatabase } from '../db/types';
 import { renumberingOf, unsyncedPlaceIds, type Renumbered } from './edits';
+import { saveClubMembers } from './members';
 import type { RadioClub } from '../radio/RadioServices';
 import { SECURE_KEYS, type SecureStorage } from '../storage/secure';
 
@@ -45,10 +46,15 @@ export type ClubSnapshot = {
   membership: Member;
   stands: readonly Stand[];
   areas: readonly Area[];
+  /** The club's roster (names and roles), for the Members list offline. */
+  members: readonly Member[];
   entitlement: Entitlement;
 };
 
-/** Until name and roster arrive from the cloud, a club joined offline shows this name. */
+/**
+ * Until name and roster arrive from the cloud, a club joined offline shows the name its Club QR
+ * code carries, or this one.
+ */
 export const UNSYNCED_CLUB_NAME = 'Club';
 
 const ms = (iso: string | undefined) => (iso ? Date.parse(iso) : null);
@@ -61,6 +67,8 @@ export async function saveJoinedClub(
   db: SqlDatabase,
   join: {
     clubId: string;
+    /** The club's name as the Club QR code carries it (older codes have none). */
+    clubName?: string | undefined;
     inviteToken: string;
     displayName: string;
     initials: string;
@@ -77,7 +85,7 @@ export async function saveJoinedClub(
        pending_initials = excluded.pending_initials,
        updated_at = excluded.updated_at`,
     join.clubId,
-    UNSYNCED_CLUB_NAME,
+    join.clubName ?? UNSYNCED_CLUB_NAME,
     join.inviteToken,
     join.displayName,
     join.initials,
@@ -173,6 +181,7 @@ export async function saveClubSnapshot(
         Date.parse(s.updatedAt),
       );
     }
+    await saveClubMembers(db, club.id, snap.members);
   });
 }
 

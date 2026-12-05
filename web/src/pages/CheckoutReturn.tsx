@@ -1,4 +1,4 @@
-import { ADMIN_PATH } from '@huntclub/shared/app';
+import { ADMIN_PATH, adminPageHash } from '@huntclub/shared/app';
 import { Button } from '@huntclub/ui/components/button';
 import { Page } from '../components/Page';
 import { useDocumentTitle } from '../title';
@@ -18,7 +18,7 @@ export function CheckoutReturn(props: { outcome: 'done' | 'cancel' }) {
       }
       actions={
         <Button asChild>
-          <a href={`${ADMIN_PATH}#/billing`}>Back to club admin</a>
+          <a href={`${ADMIN_PATH}${adminPageHash('billing')}`}>Back to club admin</a>
         </Button>
       }
     />

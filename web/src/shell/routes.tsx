@@ -1,4 +1,5 @@
 import { ClipboardList, CreditCard, Map as MapIcon, Users, type LucideIcon } from 'lucide-react';
+import { ADMIN_PAGES, adminPageHash, type AdminPagePath } from '@huntclub/shared/app';
 import { lazy, type ReactNode } from 'react';
 import type { ClubApi } from '../api/types';
 import { MAP_PACK_ICON } from '../components/pageIcons';
@@ -15,7 +16,7 @@ const MapPacks = lazy(() => import('../pages/MapPacks').then((m) => ({ default: 
 const Billing = lazy(() => import('../pages/Billing').then((m) => ({ default: m.Billing })));
 
 export interface AdminPage {
-  path: string;
+  path: AdminPagePath;
   /** The page's name: its title and its nav item on desktop. */
   label: string;
   /** The start of `label` that the phone tab bar shows (its 13 px labels share the width). */
@@ -39,15 +40,20 @@ export interface AdminPage {
 export const PAGES = [
   {
     path: 'club',
-    label: 'My club',
+    label: ADMIN_PAGES.club,
     icon: MapIcon,
     bleed: true,
     render: (api: ClubApi) => <MyClub api={api} />,
   },
-  { path: 'roster', label: 'Roster', icon: Users, render: (api: ClubApi) => <Roster api={api} /> },
+  {
+    path: 'roster',
+    label: ADMIN_PAGES.roster,
+    icon: Users,
+    render: (api: ClubApi) => <Roster api={api} />,
+  },
   {
     path: 'stands',
-    label: 'Stands and areas',
+    label: ADMIN_PAGES.stands,
     shortLabel: 'Stands',
     icon: STAND_ICON_COMPONENTS.TreePine,
     bleed: true,
@@ -55,20 +61,20 @@ export const PAGES = [
   },
   {
     path: 'harvests',
-    label: 'Harvests',
+    label: ADMIN_PAGES.harvests,
     icon: ClipboardList,
     render: (api: ClubApi) => <Harvests api={api} />,
   },
   {
     path: 'maps',
-    label: 'Map packs',
+    label: ADMIN_PAGES.maps,
     icon: MAP_PACK_ICON,
     inMore: true,
     render: (api: ClubApi) => <MapPacks api={api} />,
   },
   {
     path: 'billing',
-    label: 'Billing',
+    label: ADMIN_PAGES.billing,
     icon: CreditCard,
     inMore: true,
     account: true,
@@ -85,7 +91,7 @@ export const bleeds = (page: AdminPage | undefined): boolean => page?.bleed === 
 export const HOME_PATH: PagePath = PAGES[0].path;
 
 /** A page's hash link: `#/roster`. */
-export const pageHref = (path: PagePath) => `#/${path}`;
+export const pageHref: (path: PagePath) => string = adminPageHash;
 
 /** The page the hash names; no hash is the first page, and an unknown one is null (Page not found). */
 export function currentPath(): PagePath | null {
