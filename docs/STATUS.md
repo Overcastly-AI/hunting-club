@@ -228,6 +228,34 @@ Active: none (2026-12-04 10:10 UTC). At most 2 workers at a time. Remote branch 
 
 - 2026-12-05 16:50 **Merged:** #198 (iOS: EAS project ID, Expo owner, App Store Connect app ID and Team ID; opened by a Cursor agent, Cursor footer removed from the PR body before merge), #199 (STATUS), #200 (owner request: share pins, lines and areas in direct messages over the mesh; `AppMessageType.SharedShape = 8`, 35 points max, conversation-scoped map overlay, never on the club map), #201 (map layers PR3: PAD-US public land, on-map legend, UAT polish 1–4), #202 (public land in our own colour-blind-safe palette via `dynamicLayers`, min CIEDE2000 21.0 across deutan/protan/tritan; folded legend chip; screenshot and audit states for chat shapes and layers). **TestFlight:** Apple sent a "test Hunt Club Mesh" invite at about 15:55 UTC, so an iOS build is on TestFlight. **No workers running.** **Blocked on the owner:** D1 (NAIP imagery in club packs), D2 (parcels/owners, which states), D3–D7 (email 1a246bced8a7d864), MF8 Playwright in CI, Inter/14 px. **Known gaps:** shared shapes and contour/road export tiles are not yet checked on real radios or devices; with the public-land legend open, map chrome is over 25% on web at 390 (folded is 16.4%).
 
+- 2026-12-05 17:35 **Merged (owner TestFlight reports, iPhone):**
+  - #204: location waited for no GPS fix and showed a false "Location is off".
+  - #205: a signed-in admin's clubs never synced to a fresh phone, so "Edit club map" was hidden; the admin's radio key now comes from `GET /clubs/:id/secret`.
+  - #206: "Scan a QR code" on the Club tab after onboarding.
+  - #207: web admin deletes reverted on slow signal; the whole shape can now be moved ("Move shape to the cross", handle) and there is Start over.
+  - #208: radio battery ignored TELEMETRY_APP and showed unknown as 0%.
+  - #209: iOS 26 full-screen swipe-back stole Slide to check in.
+
+  **Open:** #210 (always-on north compass; Find me becomes Reset the map; waiting on CI).
+
+  **UX journey audit:** docs/research/ux-journeys-2026-12-05.md (8 work packages).
+  - WP1 (background alerts: no local notification was ever posted) is with worker background-alerts.
+  - WP6 (web invites, full-screen and printable Club QR) is with worker web-invites.
+  - WP4 starts after #210; then WP3, WP2, WP5, WP7, and WP8 last.
+
+  **Owner questions (chat):**
+  - Delete the property line outright, or redraw only (schema has no clear).
+  - Should members get the radio key on sign-in (today admin-only).
+  - Free hunters drawing their own property line.
+  - Audit O1–O8: word labels; Solo private channel or block check-in without a party (privacy: may check in on the public channel); Club QR in the app; who can make the board; alert sound and interruption level; strangers in Direct; location-sharing setting; "radio key" wording on the web.
+  - Stripe test-mode setup list sent in chat (club payments stay on the web; no in-app purchase).
+
+  **Known gaps:**
+  - The app editor cannot delete a stand.
+  - Members who sign in without scanning get no club radio channel.
+  - No leave-party in the app.
+  - The AWS credentials in this session are invalid (couldn't read the dev table).
+
 ## UAT and UI review (Grok Bot)
 
 Owner rule (2026-11-26): Grok Bot runs UAT and reviews UI decisions by email. Every finding is logged here and answered in its thread.
