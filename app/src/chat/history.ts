@@ -8,7 +8,7 @@ export type ChatHistory = {
   load(): Promise<ChatItem[]>;
   /** Saves a new item; ignores one already saved with the same (sender, message id). */
   add(item: ChatItem): Promise<void>;
-  /** Saves our own text's or shape's new send state and delivery counts. */
+  /** Saves our own text's or shape's new send state, delivery counts and failure reason. */
   update(item: TrackedItem): Promise<void>;
 };
 

@@ -8,7 +8,7 @@ import { act, fireEvent, render, screen } from '@testing-library/react-native';
 import { RADIO_A, RADIO_B } from '../../test-utils/radioFixtures';
 import { phone, wait } from '../../test-utils/radioPhones';
 import { inTheme } from '../../test-utils/themeAudit';
-import { sendChat } from '../ChatRadio';
+import { retryChat, sendChat } from '../ChatRadio';
 import { MessageBubble } from '../components';
 import { conversationItems, directConversation, type ChatItem } from '../model';
 import { SEND_PROBLEM_TEXT, deliveryText } from '../wording';
@@ -88,6 +88,39 @@ describe('direct messages between two phones', () => {
     expect(deliveryText(mineIn(jake.chat.getSnapshot())!)).toBe(
       SEND_PROBLEM_TEXT['no-answer'].direct,
     );
+  });
+});
+
+describe('Try again after a lost ack', () => {
+  it('Sam’s phone shows the text once, and Jake’s says Delivered', async () => {
+    // Sam's radio is on another group: it gets the text, but its ack (and Sam's receipt) cannot
+    // come back.
+    let samRadio!: FakeRadio;
+    const { radioA, jake, sam } = await twoPhones((_, b) => {
+      samRadio = b;
+      b.channels[0]!.settings!.name = 'Another party';
+    });
+    await act(async () => {
+      sendChat(jake.contexts.chat!, jake.chat, directConversation(B), 'Meet at the truck');
+    });
+    await wait(5_000);
+    expect(deliveryText(mineIn(jake.chat.getSnapshot())!)).toBe(
+      SEND_PROBLEM_TEXT['no-answer'].direct,
+    );
+
+    // Back on the party's group, Jake tries again.
+    samRadio.channels[0]!.settings!.name = radioA.channels[0]!.settings!.name;
+    await act(async () => {
+      retryChat(jake.contexts.chat!, jake.chat, mineIn(jake.chat.getSnapshot())!);
+    });
+    await wait(5_000);
+    const texts = radioA.sentPackets().filter((p) => p.to === B);
+    expect(texts).toHaveLength(2);
+    expect(texts[1]!.id).toBe(texts[0]!.id);
+    expect(conversationItems(sam.chat.getSnapshot(), directConversation(A))).toEqual([
+      expect.objectContaining({ kind: 'text', text: 'Meet at the truck', from: A }),
+    ]);
+    expect(deliveryText(mineIn(jake.chat.getSnapshot())!)).toBe('Delivered');
   });
 });
 

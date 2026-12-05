@@ -344,6 +344,7 @@ Sources: PB`portnums.proto`, PB`mesh.proto`, FW`src/mesh/RadioInterface.h`, FW`s
 - A 2.5+ radio drops a direct *text* that is not public-key encrypted ("Rejecting legacy DM").
 - Keys are pinned: `NodeDB::updateUser` never replaces a key it already holds, so a factory-reset radio is unreachable by DM until the others forget it.
 - On `PKI_UNKNOWN_PUBKEY` the sender's radio sends its NodeInfo to the destination (ReliableRouter.cpp), so a retry works.
+- The phone may choose the packet id: `MeshService::handleToRadio` picks one only when `id` is 0. A resend under the same id is the same packet to the mesh: `ReliableRouter::startRetransmission` replaces any retransmission still queued for it, and a destination that has seen it drops the copy and, for a `want_ack` packet to it, acks again (`ReliableRouter::shouldFilterReceived`). The app's Try again uses this (`SendOptions.id`).
 
 **What the phone receives:**
 
