@@ -15,17 +15,19 @@ import { act, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import {
   APP_ONLY_NOTE,
   BASEMAP_LAYERS,
-  BASEMAPS,
   chooseBasemap,
+  CLUB_MAP_LAYER_CHOICES,
   DEFAULT_LAYER_CHOICES,
   layerAttribution,
   layerCredit,
   layerInfoLabel,
   MAP_DATA_WORDS,
   layerInfoLines,
+  layerPicker,
   OVERLAY_LAYERS,
   OVERLAY_TILES,
   parseLayerChoices,
+  SEARCH_CONTROL,
 } from '@huntclub/shared';
 import { LAYERS_STORAGE_KEY, LEGACY_BASEMAP_KEY, storedLayerChoices } from '../map/basemap';
 import { renderSignedIn } from '../testing/app';
@@ -133,11 +135,11 @@ describe('the top pill', () => {
 });
 
 describe('the icon stack', () => {
-  it('is icon buttons with names: Layers, the split zoom and Find me', async () => {
+  it('is icon buttons with names: Layers, Search, the split zoom and Find me', async () => {
     vi.stubGlobal('navigator', { ...navigator, geolocation: { getCurrentPosition: vi.fn() } });
     await renderSignedIn();
     const stack = within(screen.getByRole('group', { name: 'Map controls' }));
-    for (const name of ['Layers', 'Zoom in', 'Zoom out', 'Find me']) {
+    for (const name of ['Layers', SEARCH_CONTROL, 'Zoom in', 'Zoom out', 'Find me']) {
       const button = stack.getByRole('button', { name });
       expect(button.getAttribute('aria-label')).toBe(name);
       expect(button.textContent).toBe('');
@@ -159,24 +161,17 @@ describe('the icon stack', () => {
       'Topo',
       'Hybrid',
     ]);
-    // The same groups and rows as the app, in the catalog's order.
-    expect(layers.getAllByRole('heading').map((h) => h.textContent)).toEqual([
-      'Hunting',
-      'Terrain',
-      'Weather',
-      'Club',
-    ]);
-    expect(layers.getAllByRole('switch').map((r) => r.getAttribute('aria-label'))).toEqual([
-      'Public land',
-      'Roads and trails',
-      'Water',
-      'Contours',
-      'Hillshade',
-      'Wind and your scent',
-      'Stands',
-      'Club areas',
-      'Hunters checked in',
-    ]);
+    // The same groups and rows as the app (the shared picker), opening on the club map's
+    // defaults: Hybrid, with its places and boundaries.
+    const model = layerPicker(CLUB_MAP_LAYER_CHOICES, { surface: 'web' });
+    const rows = model.groups.flatMap((g) => g.rows.map((r) => r.layer));
+    expect(layers.getAllByRole('heading').map((h) => h.textContent)).toEqual(
+      model.groups.map((g) => g.label),
+    );
+    expect(layers.getAllByRole('switch').map((r) => r.getAttribute('aria-label'))).toEqual(
+      rows.map((layer) => layer.label),
+    );
+    expect(rows.map((layer) => layer.id)).toContain('labels');
     // What the web cannot draw is greyed and says so, never hidden.
     for (const name of ['Wind and your scent', 'Hunters checked in']) {
       const toggle = layers.getByRole('switch', { name });
@@ -188,24 +183,10 @@ describe('the icon stack', () => {
     }
     expect(
       layers.getAllByRole('button').map((b) => b.getAttribute('aria-label') ?? b.textContent),
-    ).toEqual([
-      ...[
-        'publicLand',
-        'roads',
-        'water',
-        'contours',
-        'hillshade',
-        'scent',
-        'stands',
-        'areas',
-        'hunters',
-      ].map((id) => layerInfoLabel(OVERLAY_LAYERS[id as keyof typeof OVERLAY_LAYERS])),
-      'Fit property',
-      MAP_DATA_WORDS.show,
-    ]);
+    ).toEqual([...rows.map(layerInfoLabel), 'Fit property', MAP_DATA_WORDS.show]);
     expect(layers.queryByRole('link')).toBeNull();
     expect(panel.textContent).not.toMatch(/Map pack|property line/);
-    expect(panel.textContent).toContain(`Map data: ${BASEMAPS.aerial.credit}`);
+    expect(panel.textContent).toContain(`Map data: ${layerCredit(CLUB_MAP_LAYER_CHOICES)}`);
     const stands = () => screen.queryByRole('group', { name: 'Stands' });
     expect(stands()!.querySelectorAll(slot('stand'))).toHaveLength(3);
     fireEvent.click(layers.getByRole('switch', { name: 'Stands' }));
@@ -229,7 +210,8 @@ describe('the icon stack', () => {
     expect(chip.getAttribute('aria-pressed')).toBe('true');
     fireEvent.click(layers.getByRole('radio', { name: 'Topo' }));
     fireEvent.click(layers.getByRole('button', { name: RESET_LAYERS }));
-    expect((layers.getByRole('radio', { name: 'Aerial' }) as HTMLInputElement).checked).toBe(true);
+    // The club map's defaults: Hybrid.
+    expect((layers.getByRole('radio', { name: 'Hybrid' }) as HTMLInputElement).checked).toBe(true);
     // Recent is history: it stays.
     expect(layers.getByRole('button', { name: 'Recent: Club areas' })).toBeTruthy();
     localStorage.removeItem(LAYERS_STORAGE_KEY);
@@ -467,11 +449,11 @@ describe('the icon stack', () => {
       'group-data-light/map:[stroke-opacity:1]',
     );
     localStorage.removeItem(LAYERS_STORAGE_KEY);
-    // Storage that throws (private mode) falls back to the defaults.
+    // Storage that throws (private mode) falls back to the club map's defaults.
     vi.spyOn(Storage.prototype, 'getItem').mockImplementation(() => {
       throw new Error('blocked');
     });
-    expect(storedLayerChoices().basemap).toBe('aerial');
+    expect(storedLayerChoices()).toEqual(CLUB_MAP_LAYER_CHOICES);
   });
 
   it('moves the basemap kept before hcm-layers into it', async () => {

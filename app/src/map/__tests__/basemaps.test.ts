@@ -55,6 +55,8 @@ it('Hybrid: the catalog preset, its overlays over the aerial, the club pack righ
     OVERLAY_TILES.hillshade.source,
     OVERLAY_TILES.contours.source,
     OVERLAY_TILES.roads.source,
+    // The place names and boundaries over everything, so the aerial shows where the land is.
+    OVERLAY_TILES.labels.source,
   ]);
   const layer = (id: string) => style.layers.find((l) => l.id === id);
   for (const add of BASEMAP_LAYERS.hybrid.adds) {

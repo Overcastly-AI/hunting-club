@@ -1,6 +1,6 @@
 import { mapChrome, UI_BORDER_WIDTH } from '@huntclub/design';
-import { APP_LABELS } from '@huntclub/shared';
-import { Layers, LocateFixed, type LucideIcon } from 'lucide-react-native';
+import { APP_LABELS, SEARCH_CONTROL } from '@huntclub/shared';
+import { Layers, LocateFixed, Search, type LucideIcon } from 'lucide-react-native';
 import { Pressable, View } from 'react-native';
 
 import { makeUiStyles, useUiTheme } from '../../theme';
@@ -11,6 +11,7 @@ import { ControlIcon } from '../../ui/icon';
 export const CONTROL_LABELS = {
   layers: APP_LABELS.layers,
   reset: 'Reset the map',
+  search: SEARCH_CONTROL,
 } as const;
 
 /** What Reset the map does (the shared `mapResetTarget` order), said after its name. */
@@ -30,6 +31,11 @@ type Props = {
   onLayers: () => void;
   /** Reset the map: north up, flat, and back on you or your ground (MapScreen). */
   onReset: () => void;
+  /**
+   * Search for a place (the club map editor only: the Map tab has no search, docs/SPEC.md): a
+   * third cell under Reset.
+   */
+  onSearch?: () => void;
 };
 
 /**
@@ -37,9 +43,10 @@ type Props = {
  * cells 40 wide and 48 tall divided by 1 px hairlines: Layers and Reset the map, each with a
  * spoken name. No zoom buttons (pinch and double-tap zoom). Reset the map is what Find me was,
  * grown into the one way back: it keeps Find me's place and crosshair (it finds you first), and
- * also turns the map north up and flat. The compass (MapCompass) sits under the group.
+ * also turns the map north up and flat. The compass (MapCompass) sits under the group. The club
+ * map editor adds Search for a place under them.
  */
-export function MapControls({ onLayers, onReset }: Props) {
+export function MapControls({ onLayers, onReset, onSearch }: Props) {
   const styles = useStyles();
   return (
     <View style={styles.group}>
@@ -51,6 +58,9 @@ export function MapControls({ onLayers, onReset }: Props) {
         icon={LocateFixed}
         divided
       />
+      {onSearch ? (
+        <Cell label={CONTROL_LABELS.search} onPress={onSearch} icon={Search} divided />
+      ) : null}
     </View>
   );
 }

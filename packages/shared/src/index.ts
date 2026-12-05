@@ -35,3 +35,4 @@ export * from './mapReset';
 export * from './freshness';
 export * from './readout';
 export * from './needsYou';
+export * from './placeSearch';

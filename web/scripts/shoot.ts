@@ -61,7 +61,7 @@ import {
   uiControl,
   type Rect,
 } from '@huntclub/design';
-import { OVERLAY_LAYERS, polygonBounds, signInCopy } from '@huntclub/shared';
+import { OVERLAY_LAYERS, polygonBounds, SEARCH_CONTROL, signInCopy } from '@huntclub/shared';
 import { SAMPLE_PROPERTY } from '@huntclub/shared/sample';
 import { ADMIN_PATH } from '@huntclub/shared/app';
 import { mkdirSync, readFileSync } from 'node:fs';
@@ -220,8 +220,8 @@ const STAND_BUTTON = `${slot('stand')}[role="button"]`;
 const OPEN_SHEET = 'dialog[open][data-slot="sheet-content"]';
 /**
  * The map chrome measured over My club's map: the pill (or the editor's), its conditions card,
- * the right edge's icon group and its note, Layers, the sheet, the footer line and each legend
- * chip of a layer on (public land's).
+ * the right edge's icon group and its note, Layers, Find your land or Search, the sheet, the
+ * footer line and each legend chip of a layer on (public land's).
  */
 const CHROME = [
   slot('pill'),
@@ -229,6 +229,7 @@ const CHROME = [
   slot('conditions'),
   `${slot('controls')} > *`,
   slot('layers'),
+  slot('placeSearch'),
   slot('sheet'),
   slot('footer'),
   `${slot('legend')} > *`,
@@ -251,6 +252,11 @@ const chromeRects = (page: Page) =>
 const openLayers = async (page: Page) => {
   await page.getByRole('button', { name: 'Layers' }).click();
   await page.waitForSelector(slot('layers'));
+};
+/** Opens Search for a place from the icon stack. */
+const openSearch = async (page: Page) => {
+  await page.getByRole('button', { name: SEARCH_CONTROL }).click();
+  await page.waitForSelector(slot('placeSearch'));
 };
 /** Switches the basemap to Topo (the property line's stronger stroke), then closes Layers. */
 const topo = async (page: Page) => {
@@ -1123,6 +1129,13 @@ const ALL_SHOTS: readonly Shot[] = [
     coverage: 'budget',
   },
   {
+    name: 'my-club-search',
+    scenario: 'trial',
+    hash: '#/club',
+    act: openSearch,
+    coverage: 'report',
+  },
+  {
     name: 'my-club-layers',
     scenario: 'trial',
     hash: '#/club',
@@ -1341,7 +1354,8 @@ const ALL_SHOTS: readonly Shot[] = [
   { name: 'billing-no-plans', scenario: 'noPlans', hash: '#/billing', only: ONCE },
   { name: 'billing-no-club', scenario: 'noClub', hash: '#/billing', only: ONCE },
   { name: 'my-club-no-club', scenario: 'noClub', hash: '#/club', only: ONCE_EACH },
-  { name: 'my-club-no-line', scenario: 'noLine', hash: '#/club', coverage: 'budget' },
+  // Nothing drawn yet: Find your land asks where the land is (a prompt, measured, as Layers is).
+  { name: 'my-club-no-line', scenario: 'noLine', hash: '#/club', coverage: 'report' },
   {
     name: 'my-club-draw',
     scenario: 'noLine',

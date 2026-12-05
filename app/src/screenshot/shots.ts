@@ -119,25 +119,42 @@ export const mapShotState = (shot: string | undefined): MapShotState | undefined
   shot !== undefined && shot in MAP_SHOTS ? MAP_SHOTS[shot as MapShotName].state : undefined;
 
 /**
- * The club map editor as the sample club's admin (PRs 128 and 134): at rest, then each editor it opens
- * as an admin reaches it (the property line, a new stand at the cross, the North 40 area). All
- * are held to the budget, as the web's editors are.
+ * The club map editor as the sample club's admin (PRs 128 and 134): at rest (on Hybrid, with its
+ * Layers, Find me and Search group), then each editor it opens as an admin reaches it (the
+ * property line, a new stand at the cross, the North 40 area), all held to the budget as the
+ * web's editors are; and Search for a place open (a panel over the map, reported only).
  */
 export const EDITOR_SHOTS = {
   editor: {
     opening: null,
-    caption: 'Club map editor at rest: the property line, areas and stands',
+    caption:
+      'Club map editor at rest on Hybrid: the property line, areas and stands, with place names',
+    coverage: 'budget',
   },
-  'editor-line': { opening: { kind: 'line' }, caption: 'Club map editor: the property line' },
+  'editor-line': {
+    opening: { kind: 'line' },
+    caption: 'Club map editor: the property line',
+    coverage: 'budget',
+  },
   'editor-stand': {
     opening: { kind: 'stand' },
     caption: 'Club map editor: placing a new stand at the cross',
+    coverage: 'budget',
   },
   'editor-area': {
     opening: { kind: 'area', name: SAMPLE_PROPERTY.areas.north.name },
     caption: `Club map editor: the ${SAMPLE_PROPERTY.areas.north.name} area`,
+    coverage: 'budget',
   },
-} as const satisfies Record<string, { opening: EditorOpening | null; caption: string }>;
+  'editor-search': {
+    opening: { kind: 'search' },
+    caption: 'Club map editor: Search for a place, to find the land',
+    coverage: 'panel',
+  },
+} as const satisfies Record<
+  string,
+  { opening: EditorOpening | null; caption: string; coverage: ShotCoverage }
+>;
 export type EditorShotName = keyof typeof EDITOR_SHOTS;
 
 /** What an editor shot's `shot` param opens the editor on; none at rest or for any other value. */
@@ -162,7 +179,7 @@ const editorShot = <N extends EditorShotName>(name: N) =>
     name,
     path: `${CLUB_MAP_ROUTE}?clubId=${SAMPLE_CLUB_ID}&${SHOT_PARAM}=${name}`,
     caption: EDITOR_SHOTS[name].caption,
-    coverage: 'budget',
+    coverage: EDITOR_SHOTS[name].coverage,
   }) as const;
 
 /**
@@ -218,6 +235,7 @@ export const SCREENSHOT_SHOTS = [
   editorShot('editor-line'),
   editorShot('editor-stand'),
   editorShot('editor-area'),
+  editorShot('editor-search'),
 ] as const;
 
 /** The phone on its side (the short window, docs/DESIGN.md "Map chrome" 4): the map at rest and half open. */

@@ -124,6 +124,7 @@ jest.mock('../useMapPacks', () => ({
     start: jest.fn(),
     remove: jest.fn(),
   }),
+  useSavedMaps: () => mockSaved.packs,
 }));
 const YOUR_FIX = { lat: 40.8, lon: -77.86 };
 /** An area downloaded yesterday of the basemap the map opens on, around the tests' map. */
@@ -1567,7 +1568,7 @@ describe('the club map editor', () => {
     await act(async () => undefined);
   }
 
-  /** The editor's pill (inset from both edges, one tap target tall) and its sheet. */
+  /** The editor's pill (inset from both edges, one tap target tall), its icon group and its sheet. */
   function editorCoverage(): CoverageReport {
     const pill = flat(byId('edit-pill'));
     const pillRect = {
@@ -1583,7 +1584,9 @@ describe('the club map editor', () => {
       height: SCREEN.height - mockInsets.top,
     };
     const sheet = sheetRect('edit-sheet', SCREEN.height - mockInsets.bottom);
-    return measureCoverage(editorMap, [pillRect, sheet], SCREEN.width);
+    // At rest its icon group too: Layers, Find me / Reset and Search for a place.
+    const stack = screen.queryByTestId('map-chrome-stack') ? [stackRect()] : [];
+    return measureCoverage(editorMap, [pillRect, sheet, ...stack], SCREEN.width);
   }
 
   const modes: [string, () => Promise<void>][] = [
@@ -1612,6 +1615,8 @@ describe('the club map editor', () => {
       if (way === 'on its side') {
         expect(sheetRect('edit-sheet').width).toBe(mapChrome.sheet.side.width);
       }
+      // The icon group shows at rest only (editing hides it, as on the web).
+      expect(!!screen.queryByTestId('map-chrome-stack')).toBe(mode === 'at rest');
       const report = editorCoverage();
       measured[`club map editor, ${way}, ${mode}`] = formatCoverage(report.fraction);
       expect(report.budget).toBe(mapChrome.budget.phone);

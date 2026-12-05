@@ -87,6 +87,15 @@ describe('shared map maths', () => {
     const roads = new URL(tileUrl('roads', 15, 9000, 12000));
     expect(roads.pathname).toBe('/arcgis/rest/services/transportation/MapServer/export');
     expect(roads.searchParams.get('layers')).toMatch(/^show:(\d+,)+\d+$/);
+    // Place names and boundaries: the governmental units service's state and county lines and
+    // the names of states, counties and places (checked against its ?f=json, 2026-12-05).
+    const labels = new URL(tileUrl('labels', 7, 34, 51));
+    expect(labels.origin + labels.pathname).toBe(
+      'https://carto.nationalmap.gov/arcgis/rest/services/govunits/MapServer/export',
+    );
+    expect(labels.searchParams.get('layers')).toBe('show:1,2,3,4,5,21,22,23');
+    expect(labels.searchParams.get('transparent')).toBe('true');
+    expect(OVERLAY_TILES.labels).toMatchObject({ kind: 'export', minTileZoom: 4 });
   });
 
   it('asks the PAD-US service for public land as a transparent export in our renderer', () => {
@@ -157,6 +166,7 @@ describe('shared map maths', () => {
       'water',
       'contours',
       'roads',
+      'labels',
     ]);
     for (const service of Object.values(TILE_SERVICES)) {
       expect(tileServiceBySource(service.source)).toBe(service);
@@ -175,7 +185,9 @@ describe('shared map maths', () => {
         .filter((s) => s.kind === 'cached')
         .map((s) => s.id),
     ).toEqual(['topo', 'aerial', 'hillshade', 'water']);
-    expect(new Set(Object.values(TILE_SERVICES).map((s) => s.source)).size).toBe(7);
+    expect(new Set(Object.values(TILE_SERVICES).map((s) => s.source)).size).toBe(
+      Object.keys(TILE_SERVICES).length,
+    );
     expect(tileServiceBySource('usgs-nope')).toBeUndefined();
   });
 

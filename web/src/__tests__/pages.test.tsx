@@ -4,12 +4,14 @@ import {
   APP_NAME,
   BASEMAPS,
   CHECKOUT_RETURN_PATHS,
+  CLUB_MAP_LAYER_CHOICES,
   CLUB_PRICING,
   type ClubApiClient,
   DOWNLOAD_PATH,
   emailCodeRules,
   GET_APP_LABEL,
   INITIALS_MAX,
+  layerCredit,
   LEGAL_PATHS,
   ClubApiRequestError,
   SUBSCRIPTION_STATUS_LABELS,
@@ -447,19 +449,23 @@ describe('club pages', () => {
     );
   });
 
-  it('draws the stands and areas on the same basemap as My club: live aerial tiles', async () => {
+  it('draws the stands and areas on the same basemap as My club: live Hybrid tiles', async () => {
     renderApp();
     await signIn();
     go('#/stands');
     const map = await screen.findByRole('img', { name: /^Map of the club/ });
-    const tiles = [...map.querySelectorAll(`${slot('basemap')}[data-live] image`)];
+    // The club map's defaults: Hybrid, the aerial with its overlays and places and boundaries.
+    const tiles = [...map.querySelectorAll(`${slot('basemap')}[data-service="aerial"] image`)];
     expect(tiles.length).toBeGreaterThan(0);
     for (const tile of tiles) {
       expect(tile.getAttribute('href')!.startsWith(BASEMAPS.aerial.tileUrl.split('{z}')[0]!)).toBe(
         true,
       );
     }
-    expect(map.querySelector(slot('credit'))!.textContent).toBe(BASEMAPS.aerial.credit);
+    expect(map.querySelector(`${slot('basemap')}[data-service="labels"]`)).toBeTruthy();
+    expect(map.querySelector(slot('credit'))!.textContent).toBe(
+      layerCredit(CLUB_MAP_LAYER_CHOICES),
+    );
   });
 
   describe('harvests', () => {
