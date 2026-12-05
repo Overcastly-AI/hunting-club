@@ -61,7 +61,12 @@ describe('askPermission', () => {
   });
 
   it('uses plain words on every button', () => {
-    expect(Object.values(PERMISSION_BUTTONS)).toEqual(['Continue', 'Not now', 'Open Settings']);
+    expect(Object.values(PERMISSION_BUTTONS)).toEqual([
+      'Continue',
+      'Not now',
+      'Open Settings',
+      'OK',
+    ]);
     expect(Alert.alert).toBeDefined();
   });
 });

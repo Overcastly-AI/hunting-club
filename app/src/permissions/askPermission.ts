@@ -21,6 +21,7 @@ export const PERMISSION_BUTTONS = {
   continue: 'Continue',
   notNow: 'Not now',
   openSettings: 'Open Settings',
+  ok: 'OK',
 } as const;
 
 function confirm(title: string, body: string, ok: string): Promise<boolean> {
@@ -30,6 +31,11 @@ function confirm(title: string, body: string, ok: string): Promise<boolean> {
       { text: ok, onPress: () => resolve(true) },
     ]),
   );
+}
+
+/** A note with one OK button, for news that needs no decision (nothing to allow or open). */
+export function inform(title: string, body: string): void {
+  Alert.alert(title, body, [{ text: PERMISSION_BUTTONS.ok }]);
 }
 
 /** Explains a refusal and offers to open the app's page in Settings. */
