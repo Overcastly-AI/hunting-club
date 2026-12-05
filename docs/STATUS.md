@@ -35,6 +35,7 @@ Coordinator log. Updated by the coordinating session; read this first when resum
 
 | # | Sent | Request | Status | Result |
 |---|---|---|---|---|
+| 13 | 2026-12-05 18:10 | Stripe test mode for dev: SSM SecureString `/hunt-club-mesh/dev/stripe-api-key` (owner's restricted key `hunt-club-mesh-dev`, created 17:41 UTC) and `/hunt-club-mesh/dev/stripe-webhook-secret`; thin-event webhook destination to StripeWebhookUrl for the 8 handled events; report test Price IDs and Customer portal status | Sent (msg 1a2476189afc78cc) | Price IDs go in infra/config/dev.ts |
 | 12 | 2026-11-28 | Active test plan for the UAT map pack build (UAT 15:09 got 403 club_inactive) | **Done** 16:40 UTC: UAT Test Club 045585cf-5f17-4e03-ae02-8438629189ca in `hunt-club-mesh-dev`: planId club_standard, status active, paidThrough 2026-12-28; Stripe ids marked test_uat_seed. Cost under $0.01. Note: the Request #9 seed is a different "UAT Test Club" (04f40d22-a9c5-4c23-864b-13c69df41aef). Correction: the dev table is `hunt-club-mesh-dev`; `HuntClubMeshDataDev` is the CDK construct and stack id | **Verified** in UAT retest 11-28 19:17 (read 12-02): Billing shows Active, renews 2026-12-28; build POST 202; Topo pack Ready at 288 KB |
 | 11 | 2026-11-26 19:10 | Cognito AuthSessionValidity 3 → 10 min on both clients (codes arrive in 8–11 s; hunters on weak signal) | **Done** 19:41 UTC: AuthSessionValidity 3 → 10 min on both clients = EMAIL_OTP code lifetime (API flow). Template updated | Copy update in club-data PR A |
 | 10 | 2026-11-26 18:10 | Owner rule: long-lived sign-in for hunters out of service. App client refresh token 365 d, web client 30 d (access 60 min unchanged, revocation on) | **Done** 18:36 UTC: app client refresh 365 d, web 30 d, access/ID 1 h, revocation on; Grok Bot's HuntClubMeshDataDev template updated. Existing tokens keep 30 d until next sign-in | |
@@ -255,6 +256,41 @@ Active: none (2026-12-04 10:10 UTC). At most 2 workers at a time. Remote branch 
   - Members who sign in without scanning get no club radio channel.
   - No leave-party in the app.
   - The AWS credentials in this session are invalid (couldn't read the dev table).
+
+- 2026-12-05 18:35 **Merged:**
+  - #212: background notifications for Ask for a Hand, overdue, Still out? and chat; chat unread badge.
+  - #213: web invites, admin-only; first-hunters to-do; full-screen and printable Club QR; active invites.
+  - #214: map opens on you or your ground; Change mode wording; tappable Out now; no-signal hint; Pair your radio on the pill.
+  - #215: Your party section (start, members with battery, leave, leave-and-join).
+  - #216: shared Pair your radio block; Bluetooth permission fixes.
+  - #217: app editor can delete a stand; Delete reachable at half height.
+
+  **Open:** #218 (Club tab Invite hunters and Web admin rows, offline Members list with migration 20, Join <club>); waiting on CI.
+
+  **Owner:**
+  - Told #212 merged so a TestFlight build can be started.
+  - The coordinator cannot dispatch the TestFlight workflow (refused).
+  - Created a Stripe test restricted key; Grok Bot Request #13 sent.
+
+  **O2 finding (code, not yet on a radio):** with no party and no club, check-ins, Ask for a Hand and overdue alerts go out on channel 0, which on a stock radio is LongFast with the public default key:
+  - packages/core/src/checkIn.ts:154
+  - help.ts:193
+  - overdue.ts:383
+  - radio.ts:78
+  - RadioServices.ts:331
+
+  Recommended: put the Solo channel on at pairing. Waiting on the owner.
+
+  **Other owner questions:**
+  - `expo-location` dependency (iOS cold-start dot).
+  - Chat notifications on or off.
+  - Members get the radio key on sign-in?
+  - Delete the property line outright?
+  - Word labels (O1).
+  - Board and in-app Club QR (O3, O4).
+  - Alert sound (O5).
+  - Stripe prices and Customer portal.
+  - Start WP8?
 
 ## UAT and UI review (Grok Bot)
 
