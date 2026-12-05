@@ -246,12 +246,15 @@ export const mapChrome = {
    * each corner is a dot of `corner` px radius (`closes` px for the first corner once a tap on it
    * closes the shape) in a `sizes.minTapTarget` square that takes its taps; the open line is
    * dashed; the cross where Add corner and Put at the cross put things reaches `cross` px each way.
+   * A closed shape's middle has its move handle: a `handle.size` px circle (a corner's plate, ringed
+   * like one) with the move arrows at `handle.icon` px, in the same 48 px square.
    */
   draw: {
     corner: 9,
     closes: 12,
     cross: 12,
     crossWidth: 2,
+    handle: { size: STAND_MARKER, icon: 18 },
     line: { width: 3, dash: [8, 6] },
   },
   /**

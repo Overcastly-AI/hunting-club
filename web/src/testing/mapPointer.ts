@@ -47,13 +47,35 @@ export function tap(x: number, y: number) {
   fireEvent.pointerUp(ground(), { clientX: x, clientY: y, pointerId: 1 });
 }
 
-/** Drags an element on the map from where it is by (dx, dy), in two moves. */
-export function drag(el: Element, dx: number, dy: number) {
+/**
+ * Drags an element on the map from where it is by (dx, dy), in two moves: with the mouse, or a
+ * finger (`touch`, as on a phone).
+ */
+export function drag(
+  el: Element,
+  dx: number,
+  dy: number,
+  pointerType: 'mouse' | 'touch' = 'mouse',
+) {
   const [x, y] = translateOf(el);
-  fireEvent.pointerDown(el, { clientX: x, clientY: y, pointerId: 2 });
-  fireEvent.pointerMove(el, { clientX: x + dx / 2, clientY: y + dy / 2, pointerId: 2 });
-  fireEvent.pointerMove(el, { clientX: x + dx, clientY: y + dy, pointerId: 2 });
-  fireEvent.pointerUp(el, { clientX: x + dx, clientY: y + dy, pointerId: 2 });
+  const at = (f: number) => ({
+    clientX: x + dx * f,
+    clientY: y + dy * f,
+    pointerId: 2,
+    pointerType,
+  });
+  fireEvent.pointerDown(el, at(0));
+  fireEvent.pointerMove(el, at(0.5));
+  fireEvent.pointerMove(el, at(1));
+  fireEvent.pointerUp(el, at(1));
+}
+
+/** A finger's tap (press and release without moving) on a map target, as on a phone. */
+export function touchTap(el: Element) {
+  const [x, y] = translateOf(el);
+  const at = { clientX: x, clientY: y, pointerId: 3, pointerType: 'touch' };
+  fireEvent.pointerDown(el, at);
+  fireEvent.pointerUp(el, at);
 }
 
 /** Where a map marker or corner is: its group's translate(x y). */

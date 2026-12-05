@@ -255,6 +255,93 @@ describe('areas on My club (admins)', () => {
   });
 });
 
+/**
+ * Opens North 40 from its name on the map (area names show from the label zoom, as in the app:
+ * zoom in until its name does).
+ */
+function openNorth40() {
+  const map = screen.getByRole('img', { name: /Arrow keys move the map/ });
+  for (let i = 0; i < 4 && !areaButtons().queryByRole('button', { name: 'North 40, area' }); i++)
+    fireEvent.keyDown(map, { key: '+' });
+  fireEvent.click(areaButtons().getByRole('button', { name: 'North 40, area' }));
+}
+
+/** Delete area (or stand), then its confirm step's own Delete. */
+function confirmDelete(noun: 'area' | 'stand') {
+  const label = `Delete ${noun}`;
+  fireEvent.click(screen.getByRole('button', { name: label }));
+  fireEvent.click(
+    within(screen.getByRole('group', { name: label })).getByRole('button', { name: label }),
+  );
+}
+
+describe('after a change, on a slow connection (UAT 2026-12-05, iPhone)', () => {
+  // The club's lists load again after every change. Until they do, the page used to show what it
+  // had cached before the change: a deleted area or stand came back, and stayed if the reload
+  // failed. Here the reload never answers: what the page shows is the change alone.
+  const stall = (view: Awaited<ReturnType<typeof myClub>>) => {
+    vi.spyOn(view.client, 'listAreas').mockReturnValue(new Promise(() => {}));
+    vi.spyOn(view.client, 'listStands').mockReturnValue(new Promise(() => {}));
+  };
+
+  it('a deleted area stays deleted and its stands leave it', async () => {
+    const data = sampleData();
+    const north = data.areas.find((a) => a.name === 'North 40')!;
+    const view = await myClub(data);
+    openNorth40();
+    stall(view);
+    confirmDelete('area');
+    await waitFor(() => expect(view.spy.deleteArea).toHaveBeenCalledWith(data.club!.id, north.id));
+    await waitFor(() => expect(screen.queryByRole('group', { name: 'Area corners' })).toBeNull());
+    expect(areaButtons().queryByRole('button', { name: 'North 40, area' })).toBeNull();
+    expect(await screen.findByText('Area deleted')).toBeTruthy();
+  });
+
+  it('a deleted stand stays deleted', async () => {
+    const data = sampleData();
+    const creek = data.stands.find((s) => s.name === 'Creek Stand')!;
+    const view = await myClub(data);
+    fireEvent.click(standButtons().getByRole('button', { name: /^Creek Stand,/ }));
+    fireEvent.click(
+      within(await screen.findByRole('dialog')).getByRole('button', { name: 'Edit stand' }),
+    );
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    stall(view);
+    confirmDelete('stand');
+    await waitFor(() => expect(view.spy.deleteStand).toHaveBeenCalledWith(data.club!.id, creek.id));
+    await waitFor(() =>
+      expect(screen.queryByRole('group', { name: 'Stand being placed' })).toBeNull(),
+    );
+    expect(standButtons().queryByRole('button', { name: /^Creek Stand,/ })).toBeNull();
+    expect(await screen.findByText('Stand deleted')).toBeTruthy();
+  });
+
+  it('a moved area shows where it was moved to, not where it was', async () => {
+    const view = await myClub();
+    const edges = () =>
+      [...document.querySelectorAll(slot('areaEdge'))].map((e) => e.getAttribute('d')).sort();
+    // Where North 40 is drawn in its editor's view: opened, then cancelled.
+    openNorth40();
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+    const shown = edges();
+    fireEvent.click(areaButtons().getByRole('button', { name: 'North 40, area' }));
+    const handle = screen.getByRole('button', { name: /^Move the whole area/ });
+    const before = translateOf(handle);
+    fireEvent.keyDown(handle, { key: 'ArrowRight', shiftKey: true });
+    expect(
+      translateOf(screen.getByRole('button', { name: /^Move the whole area/ }))[0],
+    ).toBeGreaterThan(before[0]);
+    stall(view);
+    fireEvent.click(screen.getByRole('button', { name: 'Done' }));
+    await waitFor(() => expect(view.spy.updateArea).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(screen.queryByRole('group', { name: 'Area corners' })).toBeNull());
+    // Both areas are drawn again: Creek Bottom where it was, North 40 where it was moved to.
+    const now = edges();
+    expect(now).toHaveLength(shown.length);
+    expect(now.filter((d) => shown.includes(d))).toHaveLength(shown.length - 1);
+  });
+});
+
 describe('the Stands and areas list (admins)', () => {
   it('opens a saved area for editing from its row, as the map does', async () => {
     await myClub();

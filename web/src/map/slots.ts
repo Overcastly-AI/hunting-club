@@ -59,6 +59,8 @@ export const MAP_SLOTS = {
   needsYouText: 'needs-you-text',
   /** Editors (PropertyLineEditor, StandEditor). */
   drawCorner: 'draw-corner',
+  /** A closed shape's move handle, at its middle. */
+  drawHandle: 'draw-handle',
   drawDot: 'draw-dot',
   drawHit: 'draw-hit',
   drawLine: 'draw-line',

@@ -1,4 +1,4 @@
-import { deletedTitle, EDIT_MENU, savedTitle } from '@huntclub/shared';
+import { deletedTitle, EDIT_MENU, MOVE_SHAPE_HOW, savedTitle } from '@huntclub/shared';
 
 /**
  * What a change says once Done: it reached the club, or waits on this phone for signal. One the
@@ -30,8 +30,7 @@ export const editCopy = {
   moveToCross: 'Move corner to the cross',
   lineHow: {
     open: 'Tap the map to add corners, or move the map and use Add corner. Tap the first corner to close the shape.',
-    closed:
-      'Drag a corner to move it, or select it, move the map and use Move corner to the cross. Done saves the shape.',
+    closed: `Drag a corner to move it, or select it, move the map and use Move corner to the cross. ${MOVE_SHAPE_HOW} Done saves the shape.`,
   },
   standHow: {
     unplaced: 'Tap the map where the stand is, or move the map and use Put at the cross.',

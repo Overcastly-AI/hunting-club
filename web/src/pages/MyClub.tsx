@@ -177,6 +177,36 @@ interface ClubDetails {
   harvests?: readonly Harvest[];
 }
 
+/** A stand or area the club API saved, in the places as shown (replaced, or added). */
+const savedPlace =
+  <K extends 'stands' | 'areas'>(kind: K, place: NonNullable<ClubDetails[K]>[number]) =>
+  (details: ClubDetails): ClubDetails => {
+    const list = details[kind] as readonly { id: string }[] | undefined;
+    if (!list) return details;
+    const kept = list.some((p) => p.id === place.id);
+    return {
+      ...details,
+      [kind]: kept ? list.map((p) => (p.id === place.id ? place : p)) : [...list, place],
+    };
+  };
+
+const withoutArea = ({ areaId: _area, ...stand }: Stand): Stand => stand;
+
+/**
+ * A stand or area the club API deleted, gone from the places as shown; a deleted area's stands
+ * are in no area any more (as the club API leaves them).
+ */
+const deletedPlace =
+  (kind: 'stands' | 'areas', id: string) =>
+  (details: ClubDetails): ClubDetails => ({
+    ...details,
+    stands:
+      kind === 'stands'
+        ? details.stands?.filter((s) => s.id !== id)
+        : details.stands?.map((s) => (s.areaId === id ? withoutArea(s) : s)),
+    areas: kind === 'areas' ? details.areas?.filter((a) => a.id !== id) : details.areas,
+  });
+
 /** One failed list must not blank the page: it reads as "not loaded" (undefined). */
 const settle = <T,>(load: Promise<T>) => load.catch(() => undefined);
 
@@ -367,9 +397,13 @@ function ClubView(props: { api: ClubApi; club: Club; created: boolean }) {
     setEdit(null);
     setDetent('peek');
   };
-  const done = () => {
+  /**
+   * A change the club API made: the map shows it at once, then the places load again. Until they
+   * do, the page never shows what it had before the change (a deleted area coming back).
+   */
+  const done = (change: (details: ClubDetails) => ClubDetails) => {
     close();
-    details.reload();
+    details.change(change);
   };
   // Stands and areas' Add stand, Draw area or Edit: that editor opens once the places load (an
   // admin's only; anyone else's note is dropped).
@@ -418,15 +452,17 @@ function ClubView(props: { api: ClubApi; club: Club; created: boolean }) {
             onChange={(draft) => setEdit({ ...edit, draft })}
             onPlaceAtCross={() => move(frame.projection.unproject(...frame.cross))}
             onSave={async (fields) => {
-              if (edit.stand) await props.api.updateStand(edit.stand.id, fields);
-              else await props.api.createStand(fields);
-              done();
+              const stand = edit.stand
+                ? await props.api.updateStand(edit.stand.id, fields)
+                : await props.api.createStand(fields);
+              done(savedPlace('stands', stand));
             }}
             onDelete={
               edit.stand
                 ? async () => {
-                    await props.api.deleteStand(edit.stand!.id);
-                    done();
+                    const { id } = edit.stand!;
+                    await props.api.deleteStand(id);
+                    done(deletedPlace('stands', id));
                   }
                 : undefined
             }
@@ -442,7 +478,7 @@ function ClubView(props: { api: ClubApi; club: Club; created: boolean }) {
           frame={frame}
           state={edit.draw}
           dispatch={dispatch}
-          label={(area ? DRAW_SUBJECTS.area : DRAW_SUBJECTS.line).corners}
+          subject={area ? DRAW_SUBJECTS.area : DRAW_SUBJECTS.line}
         />
         <DrawControls
           frame={frame}
@@ -459,8 +495,9 @@ function ClubView(props: { api: ClubApi; club: Club; created: boolean }) {
                     onDelete={
                       area.area
                         ? async () => {
-                            await props.api.deleteArea(area.area!.id);
-                            done();
+                            const { id } = area.area!;
+                            await props.api.deleteArea(id);
+                            done(deletedPlace('areas', id));
                           }
                         : undefined
                     }
@@ -477,9 +514,10 @@ function ClubView(props: { api: ClubApi; club: Club; created: boolean }) {
               return;
             }
             const fields = { name: area.name, boundary };
-            if (area.area) await props.api.updateArea(area.area.id, fields);
-            else await props.api.createArea(fields);
-            done();
+            const savedArea = area.area
+              ? await props.api.updateArea(area.area.id, fields)
+              : await props.api.createArea(fields);
+            done(savedPlace('areas', savedArea));
           }}
           onCancel={close}
         />
