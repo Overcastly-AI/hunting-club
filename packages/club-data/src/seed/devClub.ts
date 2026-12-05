@@ -11,6 +11,7 @@ import {
   type StandType,
 } from '@huntclub/shared';
 import { SERVICE, userActor } from '../actor';
+import { CLUB_STANDARD_PLAN_ID } from '../plans';
 import type { ClubData } from '../index';
 
 /** What the seed creates. Coordinates: a small property in central Illinois. */
@@ -18,7 +19,7 @@ export const UAT_CLUB = {
   name: 'UAT Test Club',
   /** Days of club features from the day the seed runs. */
   featureDays: 90,
-  plan: 'club_standard',
+  plan: CLUB_STANDARD_PLAN_ID,
   boundary: {
     type: 'Polygon' as const,
     coordinates: [

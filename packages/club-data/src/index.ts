@@ -97,7 +97,7 @@ export { POLICIES, can, isActiveMembership, type Access, type Policy } from './a
 export { DOCUMENT_CLIENT_OPTIONS, type ClubDataOptions } from './db';
 export { ClubDataError, isClubDataError } from './errors';
 export * from './table';
-export { PLACEHOLDER_PLANS } from './plans';
+export { CLUB_STANDARD_PLAN_ID, PLACEHOLDER_PLANS } from './plans';
 export { ClubProvisionSchema, type ClubProvision } from './repository/clubs';
 export type { ApplyStripeEventResult } from './repository/billing';
 export type { Place } from './repository/places';

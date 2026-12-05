@@ -17,6 +17,7 @@ import { type Actor, SERVICE, userActor } from '../actor';
 import { createClubData, type ClubData } from '../index';
 import { DOCUMENT_CLIENT_OPTIONS, setFields } from '../db';
 import { keys } from '../items';
+import { CLUB_STANDARD_PLAN_ID } from '../plans';
 import { createTableInput } from '../localTable';
 
 export const DYNAMODB_ENDPOINT = process.env.DYNAMODB_ENDPOINT ?? 'http://localhost:8000';
@@ -136,7 +137,7 @@ export class World {
       clubId: club.id,
       stripeCustomerId: `cus_${club.id}`,
       stripeSubscriptionId: `sub_${club.id}`,
-      planId: options.plan ?? 'club_standard',
+      planId: options.plan ?? CLUB_STANDARD_PLAN_ID,
       status: options.status ?? 'active',
       paidThrough: this.clock.inDays(365),
     });

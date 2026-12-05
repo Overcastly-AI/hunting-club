@@ -1,5 +1,6 @@
 import { WEB_DOMAINS } from '@huntclub/shared/app';
 import { CLOUD_ENVIRONMENTS } from '@huntclub/shared/cloud';
+import { CLUB_STANDARD_PLAN_ID } from '@huntclub/club-data';
 import type { EnvConfig } from './types';
 
 /**
@@ -23,8 +24,16 @@ export const dev: EnvConfig = {
   // Built by the owner's operator as CloudFormation stack HuntClubMeshDataDev (Retain).
   dataStackName: 'HuntClubMeshDataDev',
   clubTableName: 'hunt-club-mesh-dev',
-  // Test-mode Price ids, per plan. Pending: the owner/operator creates the Stripe product.
-  stripe: { prices: {} },
+  // Stripe test-mode Price ids per plan and billing interval (public, not secrets). Product
+  // prod_VksfQAfNxwkK2B; amounts match CLUB_PRICING. Secrets are in SSM (infra/README.md).
+  stripe: {
+    prices: {
+      [CLUB_STANDARD_PLAN_ID]: {
+        month: 'price_1UjMuaCdk3GsFrgNYNX8mnlm',
+        year: 'price_1UjMuaCdk3GsFrgNkA9D5acV',
+      },
+    },
+  },
   // Public ids shared with the app and web admin (one source: @huntclub/shared/cloud).
   cognito: {
     userPoolId: CLOUD_ENVIRONMENTS.dev.userPoolId,

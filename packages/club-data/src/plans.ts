@@ -5,6 +5,9 @@ const CLUB_PRICES = Object.fromEntries(
   BILLING_INTERVALS.map((interval) => [interval, CLUB_PRICING.intervals[interval].amountCents]),
 );
 
+/** The one club plan's id (plan records, Stripe Price config, seeds and fixtures). */
+export const CLUB_STANDARD_PLAN_ID = 'club_standard';
+
 /**
  * The club plans. Prices are the owner's (CLUB_PRICING, monthly and yearly). The
  * member limit is still a PLACEHOLDER: an OPEN DECISION in docs/SPEC.md ("Club member
@@ -13,7 +16,7 @@ const CLUB_PRICES = Object.fromEntries(
  */
 export const PLACEHOLDER_PLANS: readonly PlanPut[] = [
   {
-    id: 'club_standard',
+    id: CLUB_STANDARD_PLAN_ID,
     name: 'Club',
     memberLimit: 50,
     prices: CLUB_PRICES,

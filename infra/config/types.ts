@@ -70,7 +70,7 @@ export interface EnvConfig {
   readonly stripe: {
     /**
      * Stripe Price id per plan id (club-data PLACEHOLDER_PLANS) and billing interval;
-     * Checkout answers 503 without one. Unset in dev until the owner sets up Stripe.
+     * Checkout answers 503 without one.
      */
     readonly prices: StripePrices;
   };
