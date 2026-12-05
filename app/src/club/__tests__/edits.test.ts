@@ -27,6 +27,7 @@ import {
   queueAreaDelete,
   queuePropertyLine,
   queueStand,
+  queueStandDelete,
   reapplyQueuedEdits,
   renumberingOf,
   sendQueuedEdits,
@@ -175,6 +176,58 @@ describe('stands', () => {
     const plan = await loadClubPlan(db, CLUB_ID);
     expect(plan.boundary).toEqual(LINE);
     expect(plan.stands.some((s) => s.id === NEW_ID)).toBe(true);
+  });
+
+  it('deletes a saved stand from the phone at once, and from the cloud with signal', async () => {
+    const db = await adminPhone();
+    const key = await queueStandDelete(db, CLUB_ID, CREEK.id, NOW);
+    const names = async () => (await loadClubStands(db, CLUB_ID)).map((s) => s.name);
+    // Gone from what check-in and the Map tab read, before the cloud has it.
+    expect(await names()).toEqual(['Ridge Ladder']);
+    const api = fakeClubApi({ admin: true, onRoster: true });
+    // A download before the delete is sent keeps it deleted on the phone.
+    await syncClub(db, api, CLUB_ID, NOW + 1);
+    await reapplyQueuedEdits(db, NOW + 1);
+    expect(await names()).toEqual(['Ridge Ladder']);
+    await sendQueuedEdits(db, api);
+    expect(api.deleteStand).toHaveBeenCalledWith(CLUB_ID, CREEK.id);
+    expect(await isQueued(db, key)).toBe(false);
+  });
+
+  it('never sends a stand created and deleted offline', async () => {
+    const db = await adminPhone();
+    const { standId, key } = await queueStand(db, CLUB_ID, { fields: BLIND }, NOW, newId);
+    await queueStandDelete(db, CLUB_ID, standId, NOW + 1);
+    const api = fakeClubApi({ admin: true });
+    await sendQueuedEdits(db, api);
+    expect(api.createStand).not.toHaveBeenCalled();
+    expect(api.deleteStand).not.toHaveBeenCalled();
+    expect(await isQueued(db, key)).toBe(false);
+  });
+
+  it('clears a deleted stand from check-ins and harvests there, as the club API does', async () => {
+    const db = await adminPhone();
+    await db.runAsync(
+      `INSERT INTO check_ins (id, member_id, mode, stand_id, checked_in_at, updated_at)
+       VALUES ('c1', 'm1', 'stand', ?, ?, ?)`,
+      CREEK.id,
+      NOW,
+      NOW,
+    );
+    await db.runAsync(
+      `INSERT INTO harvests (id, member_id, species, stand_id, harvested_at, updated_at)
+       VALUES ('h1', 'm1', 'deer', ?, ?, ?)`,
+      CREEK.id,
+      NOW,
+      NOW,
+    );
+    await queueStandDelete(db, CLUB_ID, CREEK.id, NOW);
+    expect(await db.getAllAsync('SELECT id, stand_id FROM check_ins')).toEqual([
+      { id: 'c1', stand_id: null },
+    ]);
+    expect(await db.getAllAsync('SELECT id, stand_id FROM harvests')).toEqual([
+      { id: 'h1', stand_id: null },
+    ]);
   });
 
   it('keeps a stand waiting on a server hiccup', async () => {
@@ -477,6 +530,27 @@ describe('edits the club API refuses', () => {
     expect(await sendQueuedEdits(db, api, NOW)).toEqual({ failed: 1, refused: 0, renumbered: [] });
     expect(await isQueued(db, key)).toBe(true);
     expect(await loadRefusedEdits(db)).toEqual([]);
+  });
+
+  it('drops a stand delete the club API refuses, names it, and the next download brings it back', async () => {
+    const db = await adminPhone();
+    const key = await queueStandDelete(db, CLUB_ID, CREEK.id, NOW);
+    const member = fakeClubApi({ onRoster: true });
+    expect(await sendQueuedEdits(db, member, NOW + 1)).toEqual({
+      failed: 0,
+      refused: 1,
+      renumbered: [],
+    });
+    expect(await isQueued(db, key)).toBe(false);
+    expect((await loadRefusedEdits(db)).map(refusalNotice)).toEqual([
+      {
+        title: 'Stand “Creek Stand” not deleted',
+        body: `Only club admins can change the stand. ${NOT_KEPT}`,
+      },
+    ]);
+    // The next download shows the club as it is: the stand is back.
+    await syncClub(db, member, CLUB_ID, NOW + 2);
+    expect((await loadClubStands(db, CLUB_ID)).map((s) => s.name)).toContain('Creek Stand');
   });
 
   it('names a refused property line, and an area delete as not deleted', async () => {
