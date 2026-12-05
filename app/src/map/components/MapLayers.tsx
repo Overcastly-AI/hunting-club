@@ -1,9 +1,9 @@
+import { DEFAULT_LAYER_CHOICES, type LayerChoices } from '@huntclub/shared';
 import { Marker } from '@maplibre/maplibre-react-native';
 
 import { HelpMarker } from '../../safety/components/HelpMarker';
 import type { IncomingAlert } from '../../safety/alerts';
 import { sizes } from '../../theme';
-import { ALL_LAYERS_ON, type MapLayerVisibility } from '../layers';
 import type { LabelSide, StandLabelSide } from '../mapLabels';
 import type { MapData } from '../types';
 import { HunterMarker } from './HunterMarker';
@@ -36,7 +36,7 @@ type Props = {
   alerts: readonly IncomingAlert[];
   now: number;
   /** Which layers the hunter has switched on (Map layers sheet). */
-  layers?: MapLayerVisibility;
+  layers?: LayerChoices['on'];
   /** Rings only, no labels or stands: the chat’s strip of map. */
   compact?: boolean;
   /**
@@ -64,7 +64,7 @@ export function MapLayers({
   data,
   alerts,
   now,
-  layers = ALL_LAYERS_ON,
+  layers = DEFAULT_LAYER_CHOICES.on,
   compact,
   standLabels,
   onStandPress,

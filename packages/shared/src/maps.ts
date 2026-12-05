@@ -91,6 +91,27 @@ export function tileUrl(basemap: BasemapId, z: number, x: number, y: number): st
     .replace('{y}', String(y));
 }
 
+/** A basemap thumbnail shows its tile under the map's middle this many levels out, so it reads as that basemap. */
+export const THUMB_ZOOM_OUT = 2;
+
+/**
+ * A basemap's thumbnail in the layer picker (redesign spec 6.4: 72 x 48, cropped to fill): the
+ * one live USGS tile under a point, THUMB_ZOOM_OUT levels out from a TILE zoom. The app and the
+ * web both show it. When it cannot load (no signal, nothing cached) they show a bundled one:
+ * `@huntclub/shared/assets/basemaps/<BasemapId>.jpg`, the real USGS tile 14/5919/4025 (farmland
+ * and timber in Wisconsin, public domain) of each basemap.
+ */
+export function thumbTileUrl(
+  basemap: BasemapId,
+  lon: number,
+  lat: number,
+  tileZoom: number,
+): string {
+  const z = Math.max(0, Math.min(USGS_MAX_TILE_ZOOM, Math.round(tileZoom) - THUMB_ZOOM_OUT));
+  const { x, y } = tileXY(lon, lat, z);
+  return tileUrl(basemap, z, x, y);
+}
+
 /** [west, south, east, north] in degrees, as MapLibre uses. */
 export type Bounds = [west: number, south: number, east: number, north: number];
 

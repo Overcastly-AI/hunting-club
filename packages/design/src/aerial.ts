@@ -22,8 +22,8 @@ export interface AerialClub {
 
 /**
  * The picture's paints (imagery, not interface: docs/DESIGN.md "Hard rules"). The ground is
- * the map ground (`mapPlanColors.mapGround`), so the page behind the picture matches it while it loads; colours the
- * phone's aerial basemap thumbnail also draws come from `basemapSwatch`.
+ * the map ground (`mapPlanColors.mapGround`), so the page behind the picture matches it while it loads; its field,
+ * water and contour paints are `basemapSwatch`.
  */
 export const AERIAL_PAINTS = {
   ground: mapPlanColors.mapGround,

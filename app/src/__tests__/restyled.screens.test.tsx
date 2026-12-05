@@ -10,8 +10,13 @@
  */
 import { darkTheme, lightTheme, type ThemePreference } from '@huntclub/design';
 import {
+  chooseBasemap,
   conditionsReadout,
   DAY_MS,
+  DEFAULT_LAYER_CHOICES,
+  layerInfoLabel,
+  OVERLAY_LAYERS,
+  switchOverlay,
   privacyPolicy,
   RESEND_CODE_COOLDOWN_SECONDS,
 } from '@huntclub/shared';
@@ -36,6 +41,7 @@ import {
   BACK_TO_LAYERS,
   FIT_PROPERTY,
   LayersSheet,
+  RESET_LAYERS,
   SAVED_ON_THIS_PHONE,
 } from '../map/components/LayersSheet';
 import { ASK_FOR_A_HAND } from '../safety/wording';
@@ -44,7 +50,6 @@ import { CONTROL_LABELS, MapControls } from '../map/components/MapControls';
 import { HunterMarker } from '../map/components/HunterMarker';
 import { MapPill, PARTY_LINK } from '../map/components/MapPill';
 import { OpenStandMarker } from '../map/components/OpenStandMarker';
-import { ALL_LAYERS_ON, MAP_LAYER_LABELS } from '../map/layers';
 import type { MapPack } from '../map/mapPacks';
 import { onboardingCopy } from '../onboarding/copy';
 import { nameCopy } from '../profile/copy';
@@ -68,6 +73,7 @@ import {
   NOW,
   UNTIL_SUNSET_FIXTURE,
   hunterFixture,
+  layersSheetChoices,
   openStandFixture,
   sheetFixture,
 } from '../test-utils/mapFixtures';
@@ -146,13 +152,11 @@ type Case = {
 /** The Layers sheet with three saved areas (one done, one coming down, one failed). */
 const layersProps = (): ComponentProps<typeof LayersSheet> => ({
   visible: true,
-  basemap: 'topo',
-  layers: { stands: true, areas: true, hunters: false, scent: true },
-  onLayerChange: jest.fn(),
+  ...layersSheetChoices(),
+  choices: chooseBasemap(switchOverlay(DEFAULT_LAYER_CHOICES, 'hunters', false), 'topo'),
   onFitProperty: jest.fn(),
   packs: [pack('a', 'complete'), pack('b', 'downloading'), pack('c', 'failed')],
   progress: { b: 40 },
-  onSelect: jest.fn(),
   onDownload: jest.fn(),
   onDelete: jest.fn(),
   onClose: jest.fn(),
@@ -401,8 +405,17 @@ const CASES: Record<string, Case> = {
   'map layers, with downloaded areas': {
     ui: () => <LayersSheet {...layersProps()} />,
     ready: SAVED_ON_THIS_PHONE,
-    buttons: ['Aerial', 'Topo', 'Hybrid', FIT_PROPERTY, SAVED_ROW, 'Close'],
-    switches: Object.values(MAP_LAYER_LABELS),
+    buttons: [
+      'Aerial',
+      'Topo',
+      'Hybrid',
+      FIT_PROPERTY,
+      SAVED_ROW,
+      RESET_LAYERS,
+      ...Object.values(OVERLAY_LAYERS).map(layerInfoLabel),
+      'Close',
+    ],
+    switches: Object.values(OVERLAY_LAYERS).map((layer) => layer.label),
   },
   'map layers, saved on this phone': {
     ui: () => <LayersSheet {...layersProps()} />,
@@ -414,8 +427,7 @@ const CASES: Record<string, Case> = {
     ui: () => (
       <LayersSheet
         {...layersProps()}
-        basemap="hybrid"
-        layers={ALL_LAYERS_ON}
+        choices={chooseBasemap(DEFAULT_LAYER_CHOICES, 'hybrid')}
         onFitProperty={undefined}
         packs={[]}
         progress={{}}

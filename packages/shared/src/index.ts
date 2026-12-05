@@ -17,6 +17,7 @@ export * from './qr';
 export * from './session';
 export * from './signInCopy';
 export * from './maps';
+export * from './mapLayers';
 export * from './edgeDashes';
 export * from './propertyLine';
 export * from './draw';

@@ -1,4 +1,6 @@
-import { HOUR_MS, MINUTE_MS, untilSunset } from '@huntclub/shared';
+import { DEFAULT_LAYER_CHOICES, HOUR_MS, MINUTE_MS, untilSunset } from '@huntclub/shared';
+import { CONTINENTAL_US_VIEW } from '../map/basemaps';
+import { thumbPlace } from '../map/components/BasemapThumb';
 import type { MapBottomSheetProps } from '../map/components/MapBottomSheet';
 import type { MapNode } from '../map/meshMapData';
 import type { HunterOnMap, OpenStandOnMap } from '../map/types';
@@ -61,3 +63,13 @@ export function sheetFixture(overrides: Partial<SheetCommon> = {}): SheetCommon 
     ...overrides,
   };
 }
+
+/** The Map layers sheet's props for its layers, as a fresh install opens it (thumbnails over the US). */
+export const layersSheetChoices = () => ({
+  choices: DEFAULT_LAYER_CHOICES,
+  onChoicesChange: jest.fn(),
+  thumbAt: thumbPlace({
+    center: { lon: CONTINENTAL_US_VIEW.center[0], lat: CONTINENTAL_US_VIEW.center[1] },
+    zoom: CONTINENTAL_US_VIEW.zoom,
+  }),
+});

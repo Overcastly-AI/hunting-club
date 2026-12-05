@@ -32,17 +32,21 @@ const DASHES = { dash: areaOutline.dash, gap: areaOutline.gap, zooms: areaOutlin
  * both themes like the other map symbols; on the light Topo basemap the halo is drawn whole. The
  * Map tab (every member), the clubhouse board and the club map editor draw it. The dashes are
  * geometry (shared `edgeDashes`) drawn by a plain line layer: on Android's software GL neither a
- * `line-dasharray` nor symbol icons draw anything, while a plain line does.
+ * `line-dasharray` nor symbol icons draw anything, while a plain line does. `opacity` (the Map
+ * layers sheet's Low, Medium or Full) fades the wash, the halo and the dashes together.
  */
 export function AreasLayer({
   areas,
   onLight,
   id = 'club-areas',
+  opacity = 1,
 }: {
   areas: readonly LabelledArea[];
   onLight: boolean;
   /** The layer's id: one per map. */
   id?: string;
+  /** The hunter's chosen opacity for club areas (shared `overlayOpacity`). */
+  opacity?: number;
 }) {
   const shapes = useMemo<GeoJSON.FeatureCollection>(
     () => ({
@@ -73,7 +77,7 @@ export function AreasLayer({
         <Layer
           id={`${id}-wash`}
           type="fill"
-          paint={{ 'fill-color': color, 'fill-opacity': areaOutline.fillOpacity }}
+          paint={{ 'fill-color': color, 'fill-opacity': areaOutline.fillOpacity * opacity }}
         />
         <Layer
           id={`${id}-halo`}
@@ -82,7 +86,7 @@ export function AreasLayer({
           paint={{
             'line-color': halo.color,
             'line-width': halo.width,
-            'line-opacity': onLight ? areaOutline.onLight.haloOpacity : halo.opacity,
+            'line-opacity': (onLight ? areaOutline.onLight.haloOpacity : halo.opacity) * opacity,
           }}
         />
       </GeoJSONSource>
@@ -93,7 +97,11 @@ export function AreasLayer({
           type="line"
           filter={DASHES_AT_ZOOM}
           layout={{ 'line-cap': 'butt', 'line-join': 'round' }}
-          paint={{ 'line-color': color, 'line-width': areaOutline.width }}
+          paint={{
+            'line-color': color,
+            'line-width': areaOutline.width,
+            ...(opacity < 1 ? { 'line-opacity': opacity } : {}),
+          }}
         />
       </GeoJSONSource>
     </>

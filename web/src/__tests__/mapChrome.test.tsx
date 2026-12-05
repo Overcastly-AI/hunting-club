@@ -12,7 +12,17 @@ import {
 import { matchMediaOnly } from '@huntclub/ui/testing/media';
 import { globalCssFor } from '../theme/global';
 import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
-import { BASEMAP_STORAGE_KEY, storedBasemap } from '../map/basemap';
+import {
+  APP_ONLY_NOTE,
+  BASEMAPS,
+  chooseBasemap,
+  DEFAULT_LAYER_CHOICES,
+  layerInfoLabel,
+  layerInfoLines,
+  OVERLAY_LAYERS,
+  parseLayerChoices,
+} from '@huntclub/shared';
+import { LAYERS_STORAGE_KEY, LEGACY_BASEMAP_KEY, storedLayerChoices } from '../map/basemap';
 import { renderSignedIn } from '../testing/app';
 import { atTime } from '../testing/clock';
 import {
@@ -24,7 +34,7 @@ import {
   translateOf,
   usePointerEvents,
 } from '../testing/mapPointer';
-import { BASEMAP_FOCUS, DRAW_PADDING } from '../map/ClubMap';
+import { BACK_TO_LAYERS, BASEMAP_FOCUS, DRAW_PADDING, RESET_LAYERS } from '../map/ClubMap';
 import { PLACES_MENU_LABEL } from '../pages/MyClub';
 import { slot } from '../map/slots';
 
@@ -125,27 +135,128 @@ describe('the icon stack', () => {
     expect(stack.queryByRole('button', { name: 'Fit property' })).toBeNull();
   });
 
-  it('opens Layers beside the stack with only the basemap, stands and areas, and Fit property', async () => {
+  it('opens Layers beside the stack with the catalog: basemaps, groups, rows, Fit property', async () => {
     await renderSignedIn();
     fireEvent.click(screen.getByRole('button', { name: 'Layers' }));
     const panel = screen.getByRole('group', { name: 'Map layers' });
     const layers = within(panel);
     // A popover beside the stack (on an upright phone, a short sheet), named by its slot.
     expect(panel.closest(slot('layers'))).toBeTruthy();
+    expect(layers.getAllByRole('radio').map((r) => r.getAttribute('aria-label'))).toEqual([
+      'Aerial',
+      'Topo',
+      'Hybrid',
+    ]);
+    // The same groups and rows as the app, in the catalog's order.
+    expect(layers.getAllByRole('heading').map((h) => h.textContent)).toEqual(['Weather', 'Club']);
+    expect(layers.getAllByRole('switch').map((r) => r.getAttribute('aria-label'))).toEqual([
+      'Wind and your scent',
+      'Stands',
+      'Club areas',
+      'Hunters checked in',
+    ]);
+    // What the web cannot draw is greyed and says so, never hidden.
+    for (const name of ['Wind and your scent', 'Hunters checked in']) {
+      const toggle = layers.getByRole('switch', { name });
+      expect(toggle).toHaveProperty('disabled', true);
+      expect(toggle.getAttribute('aria-checked')).toBe('false');
+      expect(document.getElementById(toggle.getAttribute('aria-describedby')!)!.textContent).toBe(
+        APP_ONLY_NOTE,
+      );
+    }
     expect(
-      layers.getAllByRole('radio').map((r) => r.getAttribute('aria-label') ?? r.textContent),
-    ).toHaveLength(2);
-    expect(layers.getByRole('radio', { name: 'Aerial' })).toBeTruthy();
-    expect(layers.getAllByRole('switch')).toHaveLength(2);
-    expect(layers.getAllByRole('button').map((b) => b.textContent)).toEqual(['Fit property']);
+      layers.getAllByRole('button').map((b) => b.getAttribute('aria-label') ?? b.textContent),
+    ).toEqual([
+      ...['scent', 'stands', 'areas', 'hunters'].map((id) =>
+        layerInfoLabel(OVERLAY_LAYERS[id as keyof typeof OVERLAY_LAYERS]),
+      ),
+      'Fit property',
+    ]);
     expect(layers.queryByRole('link')).toBeNull();
     expect(panel.textContent).not.toMatch(/Map pack|property line/);
+    expect(panel.textContent).toContain(`Map data: ${BASEMAPS.aerial.attribution}`);
     const stands = () => screen.queryByRole('group', { name: 'Stands' });
     expect(stands()!.querySelectorAll(slot('stand'))).toHaveLength(3);
     fireEvent.click(layers.getByRole('switch', { name: 'Stands' }));
     expect(stands()!.querySelectorAll(slot('stand'))).toHaveLength(0);
     fireEvent.click(layers.getByRole('switch', { name: 'Club areas' }));
     expect(ground().querySelectorAll(slot('area'))).toHaveLength(0);
+  });
+
+  it('turns a layer on from its whole row, keeps it in Recent, and Reset puts the defaults back', async () => {
+    localStorage.removeItem(LAYERS_STORAGE_KEY);
+    await renderSignedIn();
+    fireEvent.click(screen.getByRole('button', { name: 'Layers' }));
+    const layers = within(screen.getByRole('group', { name: 'Map layers' }));
+    const areas = () => layers.getByRole('switch', { name: 'Club areas' });
+    fireEvent.click(areas());
+    expect(areas().getAttribute('aria-checked')).toBe('false');
+    // The row's words are the switch's label: a tap there toggles it too.
+    fireEvent.click(layers.getByText(OVERLAY_LAYERS.areas.sourceLine));
+    expect(areas().getAttribute('aria-checked')).toBe('true');
+    const chip = layers.getByRole('button', { name: 'Recent: Club areas' });
+    expect(chip.getAttribute('aria-pressed')).toBe('true');
+    fireEvent.click(layers.getByRole('radio', { name: 'Topo' }));
+    fireEvent.click(layers.getByRole('button', { name: RESET_LAYERS }));
+    expect((layers.getByRole('radio', { name: 'Aerial' }) as HTMLInputElement).checked).toBe(true);
+    // Recent is history: it stays.
+    expect(layers.getByRole('button', { name: 'Recent: Club areas' })).toBeTruthy();
+    localStorage.removeItem(LAYERS_STORAGE_KEY);
+  });
+
+  it('fades the areas in three steps while they are on', async () => {
+    localStorage.removeItem(LAYERS_STORAGE_KEY);
+    await renderSignedIn();
+    fireEvent.click(screen.getByRole('button', { name: 'Layers' }));
+    const layers = within(screen.getByRole('group', { name: 'Map layers' }));
+    const steps = layers.getByRole('tablist', { name: 'Club areas opacity' });
+    expect(
+      within(steps)
+        .getAllByRole('tab')
+        .map((t) => t.textContent),
+    ).toEqual(['Low', 'Medium', 'Full']);
+    const drawn = () => ground().querySelector(slot('areas'))!;
+    expect(drawn().hasAttribute('opacity')).toBe(false);
+    fireEvent.mouseDown(within(steps).getByRole('tab', { name: 'Medium' }));
+    expect(Number(drawn().getAttribute('opacity'))).toBe(0.65);
+    fireEvent.click(layers.getByRole('switch', { name: 'Club areas' }));
+    expect(layers.queryByRole('tablist')).toBeNull();
+    localStorage.removeItem(LAYERS_STORAGE_KEY);
+  });
+
+  it("opens a layer's Info with the catalog's words, and Back returns to its row", async () => {
+    await renderSignedIn();
+    fireEvent.click(screen.getByRole('button', { name: 'Layers' }));
+    const label = layerInfoLabel(OVERLAY_LAYERS.hunters);
+    fireEvent.click(screen.getByRole('button', { name: label }));
+    const info = screen.getByRole('group', { name: label });
+    for (const line of layerInfoLines(OVERLAY_LAYERS.hunters)) {
+      expect(within(info).getByText(line.text)).toBeTruthy();
+    }
+    await waitFor(() =>
+      expect(document.activeElement).toBe(screen.getByRole('button', { name: BACK_TO_LAYERS })),
+    );
+    fireEvent.click(screen.getByRole('button', { name: BACK_TO_LAYERS }));
+    expect(screen.getByRole('group', { name: 'Map layers' })).toBeTruthy();
+    await waitFor(() =>
+      expect(document.activeElement).toBe(screen.getByRole('button', { name: label })),
+    );
+  });
+
+  it('shows real tiles in the thumbnails, then the bundled tile when one cannot load', async () => {
+    await renderSignedIn();
+    fireEvent.click(screen.getByRole('button', { name: 'Layers' }));
+    const thumb = (name: string) =>
+      screen.getByRole('radio', { name }).parentElement!.querySelector(slot('basemapThumb'))!;
+    const tiles = (name: string) => [...thumb(name).querySelectorAll('image')];
+    expect(tiles('Aerial')[0]!.getAttribute('href')).toMatch(
+      /^https:\/\/basemap\.nationalmap\.gov\//,
+    );
+    // Hybrid: the aerial, and the topo at its opacity over it.
+    expect(tiles('Hybrid')).toHaveLength(2);
+    expect(tiles('Hybrid')[1]!.getAttribute('opacity')).toBe('0.45');
+    fireEvent.error(tiles('Topo')[0]!);
+    expect(tiles('Topo')[0]!.getAttribute('href')).toMatch(/topo.*\.jpg/);
   });
 
   // UAT 2026-12-04: on an iPhone the sheet opened with focus on Topo, its focus ring the same
@@ -156,20 +267,24 @@ describe('the icon stack', () => {
   ])(
     'opens Layers (%s) with focus on the chosen basemap, ringed apart from it',
     async (_, size) => {
-      localStorage.removeItem(BASEMAP_STORAGE_KEY);
+      localStorage.setItem(
+        LAYERS_STORAGE_KEY,
+        JSON.stringify(chooseBasemap(DEFAULT_LAYER_CHOICES, 'hybrid')),
+      );
       size();
       await renderSignedIn();
       fireEvent.click(screen.getByRole('button', { name: 'Layers' }));
       const panel = screen.getByRole('group', { name: 'Map layers' });
       const radios = within(panel).getAllByRole('radio') as HTMLInputElement[];
-      const aerial = within(panel).getByRole('radio', { name: 'Aerial' }) as HTMLInputElement;
+      const hybrid = within(panel).getByRole('radio', { name: 'Hybrid' }) as HTMLInputElement;
       // Not the first radio: the chosen one, as Tab would reach it.
-      expect(radios[0]).not.toBe(aerial);
-      expect(aerial.checked).toBe(true);
-      await waitFor(() => expect(document.activeElement).toBe(aerial));
+      expect(radios[0]).not.toBe(hybrid);
+      expect(hybrid.checked).toBe(true);
+      await waitFor(() => expect(document.activeElement).toBe(hybrid));
+      localStorage.removeItem(LAYERS_STORAGE_KEY);
       // Focus is drawn in its own colour, outside the chosen ring, never the orange `--ring`.
       for (const radio of radios) {
-        const thumb = radio.parentElement!.querySelector('img')!;
+        const thumb = radio.parentElement!.querySelector(slot('basemapThumb'))!;
         expect(thumb.getAttribute('class')).toContain(BASEMAP_FOCUS);
         expect(thumb.getAttribute('class')).toContain('peer-checked:ring-primary');
         expect(thumb.getAttribute('class')).not.toMatch(
@@ -194,27 +309,45 @@ describe('the icon stack', () => {
     expect(isOpen()).toBe(false);
   });
 
-  it('remembers Topo or Aerial in this browser across reloads', async () => {
-    localStorage.removeItem(BASEMAP_STORAGE_KEY);
+  it('remembers the layer choices in this browser across reloads', async () => {
+    localStorage.removeItem(LAYERS_STORAGE_KEY);
     const { unmount } = await renderSignedIn();
     fireEvent.click(screen.getByRole('button', { name: 'Layers' }));
     fireEvent.click(screen.getByRole('radio', { name: 'Topo' }));
-    expect(localStorage.getItem(BASEMAP_STORAGE_KEY)).toBe('topo');
+    fireEvent.click(screen.getByRole('switch', { name: 'Stands' }));
+    const stored = parseLayerChoices(JSON.parse(localStorage.getItem(LAYERS_STORAGE_KEY)!));
+    expect([stored.basemap, stored.on.stands]).toEqual(['topo', false]);
     unmount();
     await renderSignedIn();
     fireEvent.click(screen.getByRole('button', { name: 'Layers' }));
     expect((screen.getByRole('radio', { name: 'Topo' }) as HTMLInputElement).checked).toBe(true);
+    expect(screen.getByRole('switch', { name: 'Stands' }).getAttribute('aria-checked')).toBe(
+      'false',
+    );
     // The line is drawn stronger on Topo's light paper.
     expect(plan().hasAttribute('data-light')).toBe(true);
     expect(ground().querySelector(slot('propertyCasing'))!.getAttribute('class')).toContain(
       'group-data-light/map:[stroke-opacity:1]',
     );
-    localStorage.removeItem(BASEMAP_STORAGE_KEY);
-    // Storage that throws (private mode) falls back to Aerial.
+    localStorage.removeItem(LAYERS_STORAGE_KEY);
+    // Storage that throws (private mode) falls back to the defaults.
     vi.spyOn(Storage.prototype, 'getItem').mockImplementation(() => {
       throw new Error('blocked');
     });
-    expect(storedBasemap('aerial')).toBe('aerial');
+    expect(storedLayerChoices().basemap).toBe('aerial');
+  });
+
+  it('moves the basemap kept before hcm-layers into it', async () => {
+    localStorage.removeItem(LAYERS_STORAGE_KEY);
+    localStorage.setItem(LEGACY_BASEMAP_KEY, 'topo');
+    await renderSignedIn();
+    expect(localStorage.getItem(LEGACY_BASEMAP_KEY)).toBeNull();
+    expect(parseLayerChoices(JSON.parse(localStorage.getItem(LAYERS_STORAGE_KEY)!)).basemap).toBe(
+      'topo',
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Layers' }));
+    expect((screen.getByRole('radio', { name: 'Topo' }) as HTMLInputElement).checked).toBe(true);
+    localStorage.removeItem(LAYERS_STORAGE_KEY);
   });
 });
 

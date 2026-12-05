@@ -10,7 +10,7 @@ import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { OVERDUE_ALERT_LABEL } from '@huntclub/shared';
 import { SAMPLE_PROPERTY } from '@huntclub/shared/sample';
 import { DOWNLOAD_PATH } from '@huntclub/shared/app';
-import { BASEMAP_STORAGE_KEY } from '../map/basemap';
+import { LAYERS_STORAGE_KEY } from '../map/basemap';
 import { MAP_EMPTY, NEEDS_YOU_EMPTY, NO_LINE, OUT_NOW_EMPTY, overdueLine } from '../pages/MyClub';
 import { renderSignedIn } from '../testing/app';
 import { atTime } from '../testing/clock';
@@ -194,7 +194,7 @@ describe('My club', () => {
       expect(live.compareDocumentPosition(packImages()[0]!)).toBe(Node.DOCUMENT_POSITION_PRECEDING);
     } finally {
       vi.unstubAllGlobals();
-      localStorage.removeItem(BASEMAP_STORAGE_KEY); // the Topo choice is remembered
+      localStorage.removeItem(LAYERS_STORAGE_KEY); // the Topo choice is remembered
     }
   });
 

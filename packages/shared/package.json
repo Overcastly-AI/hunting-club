@@ -19,7 +19,8 @@
     "./sample": "./src/sample.ts",
     "./signInCopy": "./src/signInCopy.ts",
     "./useCooldown": "./src/useCooldown.ts",
-    "./useCodeEntry": "./src/useCodeEntry.ts"
+    "./useCodeEntry": "./src/useCodeEntry.ts",
+    "./assets/*": "./assets/*"
   },
   "scripts": {
     "typecheck": "tsc --noEmit",

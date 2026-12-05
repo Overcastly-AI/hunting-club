@@ -1,6 +1,10 @@
 import {
+  BASEMAP_LAYERS,
   BASEMAPS,
+  chooseBasemap,
   ClubApiRequestError,
+  DEFAULT_LAYER_CHOICES,
+  layerCredit,
   PROPERTY_LINE_PROBLEMS,
   propertyLineProblem,
   tileUrl,
@@ -73,9 +77,15 @@ describe('live basemap tiles', () => {
 
   it('render under the plan, switch basemap, and follow the zoom buttons', () => {
     function Map() {
-      const [live, setLive] = useState<'topo' | 'aerial'>('aerial');
+      const [layers, setLayers] = useState(DEFAULT_LAYER_CHOICES);
       return (
-        <ClubMap {...SAMPLE_PLAN} label="Club" interactive live={live} onLiveChange={setLive} />
+        <ClubMap
+          {...SAMPLE_PLAN}
+          label="Club"
+          interactive
+          layers={layers}
+          onLayersChange={setLayers}
+        />
       );
     }
     render(<Map />);
@@ -94,6 +104,19 @@ describe('live basemap tiles', () => {
     fireEvent.click(screen.getByRole('radio', { name: 'Topo' }));
     for (const href of hrefs()) expect(href).toMatch(template('topo'));
     expect(map.querySelector(slot('credit'))!.textContent).toBe(BASEMAPS.topo.credit);
+    // Hybrid, the catalog's preset: the topo tiles at its opacity over the aerial, one credit.
+    fireEvent.click(screen.getByRole('radio', { name: 'Hybrid' }));
+    const live = [...map.querySelectorAll(`${slot('basemap')}[data-live]`)];
+    expect(live).toHaveLength(2);
+    const [under, over] = BASEMAP_LAYERS.hybrid.draws;
+    expect(live[0]!.querySelector('image')!.getAttribute('href')).toMatch(template(under.basemap));
+    expect(live[0]!.hasAttribute('opacity')).toBe(false);
+    expect(live[1]!.querySelector('image')!.getAttribute('href')).toMatch(template(over!.basemap));
+    expect(Number(live[1]!.getAttribute('opacity'))).toBe(over!.opacity);
+    expect(map.querySelector(slot('credit'))!.textContent).toBe(
+      layerCredit(chooseBasemap(DEFAULT_LAYER_CHOICES, 'hybrid')),
+    );
+    fireEvent.click(screen.getByRole('radio', { name: 'Topo' }));
     const zoomOf = () => Number(hrefs()[0]!.match(/tile\/(\d+)\//)![1]);
     const before = zoomOf();
     fireEvent.click(screen.getByRole('button', { name: 'Zoom out' }));
@@ -103,7 +126,15 @@ describe('live basemap tiles', () => {
   });
 
   it('starts over the lower 48 when there is nothing to fit', () => {
-    render(<ClubMap areas={[]} stands={[]} label="Empty" interactive live="topo" />);
+    render(
+      <ClubMap
+        areas={[]}
+        stands={[]}
+        label="Empty"
+        interactive
+        layers={chooseBasemap(DEFAULT_LAYER_CHOICES, 'topo')}
+      />,
+    );
     const map = screen.getByRole('img', { name: /^Empty/ });
     const z = Math.round(DEFAULT_VIEW.zoom);
     expect(map.querySelector(`${slot('basemap')}[data-live] image`)!.getAttribute('href')).toMatch(

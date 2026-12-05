@@ -78,7 +78,12 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { OptionButtons } from '../../components/OptionButtons';
-import { baseOf, basemapStyle, CONTINENTAL_US_VIEW, DEFAULT_BASEMAP } from '../../map/basemaps';
+import {
+  baseOf,
+  basemapStyle,
+  CONTINENTAL_US_VIEW,
+  DEFAULT_BASEMAP_LAYER,
+} from '../../map/basemaps';
 import { AreaNames, AreasLayer } from '../../map/components/AreasLayer';
 import { DetentSheet } from '../../map/components/DetentSheet';
 import { MAP_CHROME_OFF } from '../../map/components/MapLayers';
@@ -196,7 +201,7 @@ export function ClubMapEditor({
 
   const reloadPlan = useCallback(() => loadPlan(clubId).then(setPlan), [clubId, loadPlan]);
 
-  const basemap = DEFAULT_BASEMAP;
+  const basemap = DEFAULT_BASEMAP_LAYER;
   const onLight = baseOf(basemap) === 'topo';
   const clubPack = clubPacks.find((pack) => pack.clubId === clubId);
   const mapStyle = useMemo(() => basemapStyle(basemap, clubPack), [basemap, clubPack]);

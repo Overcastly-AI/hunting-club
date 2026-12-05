@@ -12,6 +12,12 @@ export const MAP_SLOTS = {
   grid: 'map-grid',
   /** A basemap's tiles (`data-live` for live USGS tiles over the club's map pack). */
   basemap: 'map-basemap',
+  /** A basemap's thumbnail in Layers: real tiles of what it draws. */
+  basemapThumb: 'map-basemap-thumb',
+  /** The club's areas, drawn together at their Layers opacity. */
+  areas: 'map-areas',
+  /** An overlay's row in Layers. */
+  layerRow: 'map-layer-row',
   area: 'map-area',
   /** An area's light halo, under its dashed edge. */
   areaHalo: 'map-area-halo',

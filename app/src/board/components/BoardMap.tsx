@@ -5,7 +5,12 @@ import { StyleSheet } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { useClubGround, useClubMapPacks } from '../../club/ClubProvider';
-import { CONTINENTAL_US_VIEW, baseOf, basemapStyle, DEFAULT_BASEMAP } from '../../map/basemaps';
+import {
+  CONTINENTAL_US_VIEW,
+  baseOf,
+  basemapStyle,
+  DEFAULT_BASEMAP_LAYER,
+} from '../../map/basemaps';
 import { AreaNames, AreasLayer } from '../../map/components/AreasLayer';
 import { MAP_CHROME_OFF, MapLayers } from '../../map/components/MapLayers';
 import { PropertyLineLayer } from '../../map/components/PropertyLineLayer';
@@ -33,9 +38,9 @@ export function BoardMap({ radio, now }: { radio: BoardRadio | null; now: number
   const data = useMapData(store);
   const alerts = useIncomingAlerts();
   const ground = useClubGround();
-  const clubPack = clubPackFor(useClubMapPacks(), DEFAULT_BASEMAP);
-  const mapStyle = useMemo(() => basemapStyle(DEFAULT_BASEMAP, clubPack), [clubPack]);
-  const onLight = baseOf(DEFAULT_BASEMAP) === 'topo';
+  const clubPack = clubPackFor(useClubMapPacks(), DEFAULT_BASEMAP_LAYER);
+  const mapStyle = useMemo(() => basemapStyle(DEFAULT_BASEMAP_LAYER, clubPack), [clubPack]);
+  const onLight = baseOf(DEFAULT_BASEMAP_LAYER) === 'topo';
   const insets = useSafeAreaInsets();
 
   useEffect(() => (radio ? connectMapData(radio, store, radio.names) : undefined), [radio, store]);

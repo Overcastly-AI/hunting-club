@@ -1,49 +1,16 @@
 import { UI_BORDER_WIDTH, UI_RING } from '@huntclub/design';
-import { Pressable, Text, View } from 'react-native';
-import Svg, { Path, Rect } from 'react-native-svg';
+import { thumbTileUrl, TILE_ZOOM_OFFSET, type BasemapId, type BasemapRow } from '@huntclub/shared';
+import { useState } from 'react';
+import { Image, Pressable, Text, View, type ImageSourcePropType } from 'react-native';
 
-import { basemapSwatch, makeUiStyles, opacity, sizes, uiText } from '../../theme';
-import type { BasemapView } from '../basemaps';
+import { makeUiStyles, opacity, sizes, uiText } from '../../theme';
+import type { CameraView } from '../geo';
 
-/** The thumbnail's drawing space, stretched to the picture. */
-const W = 100;
-const H = 56;
-
-/** A creek across the picture, and two contour lines. */
-const CREEK = 'M0 44 C 25 30, 45 52, 70 36 S 100 30, 100 30';
-const CONTOURS = ['M0 20 C 30 8, 60 30, 100 14', 'M0 32 C 35 18, 65 42, 100 26'];
-
-/** A little picture of each basemap: aerial timber and a field, a paper topo, or both. */
-function Swatch({ view }: { view: BasemapView }) {
-  const aerial = view !== 'topo';
-  return (
-    <Svg width="100%" height="100%" viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="none">
-      <Rect width={W} height={H} fill={aerial ? basemapSwatch.woods : basemapSwatch.paper} />
-      {aerial ? (
-        <Path d="M58 8 L92 12 L88 40 L60 36 Z" fill={basemapSwatch.field} />
-      ) : (
-        <Path d="M0 0 H44 C 40 20, 20 30, 0 34 Z" fill={basemapSwatch.paperWoods} />
-      )}
-      <Path
-        d={CREEK}
-        fill="none"
-        stroke={aerial ? basemapSwatch.water : basemapSwatch.topoWater}
-        strokeWidth={3}
-      />
-      {view === 'aerial'
-        ? null
-        : CONTOURS.map((d) => (
-            <Path
-              key={d}
-              d={d}
-              fill="none"
-              stroke={view === 'hybrid' ? basemapSwatch.hybridContour : basemapSwatch.contour}
-              strokeWidth={1}
-            />
-          ))}
-    </Svg>
-  );
-}
+/** Each basemap's bundled tile (thumbTileUrl), shown when its live tile cannot load. */
+const FALLBACK_TILES: Record<BasemapId, ImageSourcePropType> = {
+  aerial: require('@huntclub/shared/assets/basemaps/aerial.jpg'),
+  topo: require('@huntclub/shared/assets/basemaps/topo.jpg'),
+};
 
 /**
  * A thumbnail (redesign spec 6.4, 6.8): its picture 72 x 48, radius md, a 1 px `--border` edge,
@@ -52,15 +19,53 @@ function Swatch({ view }: { view: BasemapView }) {
  */
 export const BASEMAP_THUMB = { width: 72, height: 48, gap: 6 } as const;
 
-type Props = { view: BasemapView; label: string; selected: boolean; onPress: () => void };
+/** Where the thumbnails look: the map's middle, at its tile zoom. */
+export type ThumbPlace = { lon: number; lat: number; tileZoom: number };
 
-/** One basemap in the layers sheet: its picture over its name; the chosen one ringed in primary. */
-export function BasemapThumb({ view, label, selected, onPress }: Props) {
+/** The thumbnails' place for a map's camera (MapLibre's zoom is a level under the tiles'). */
+export const thumbPlace = (view: Pick<CameraView, 'center' | 'zoom'>): ThumbPlace => ({
+  lon: view.center.lon,
+  lat: view.center.lat,
+  tileZoom: view.zoom + TILE_ZOOM_OFFSET,
+});
+
+/**
+ * One USGS tile of a basemap under the map's middle (thumbTileUrl), else its bundled tile once
+ * the live one fails (no signal and nothing cached).
+ */
+function Tile({ basemap, at, alpha }: { basemap: BasemapId; at: ThumbPlace; alpha: number }) {
   const styles = useStyles();
+  const uri = thumbTileUrl(basemap, at.lon, at.lat, at.tileZoom);
+  const [failed, setFailed] = useState<string | null>(null);
+  return (
+    <Image
+      testID={`basemap-tile-${basemap}`}
+      source={failed === uri ? FALLBACK_TILES[basemap] : { uri }}
+      onError={() => setFailed(uri)}
+      resizeMode="cover"
+      style={[styles.tile, alpha < 1 && { opacity: alpha }]}
+    />
+  );
+}
+
+type Props = {
+  row: BasemapRow;
+  at: ThumbPlace;
+  onPress: () => void;
+};
+
+/**
+ * One basemap in the layers sheet: real tiles of what it draws (Hybrid's topo over its aerial at
+ * the catalog opacity) over its name and whether it works offline; the chosen one ringed.
+ */
+export function BasemapThumb({ row, at, onPress }: Props) {
+  const styles = useStyles();
+  const { layer, selected, badge } = row;
   return (
     <Pressable
       accessibilityRole="button"
-      accessibilityLabel={label}
+      accessibilityLabel={layer.label}
+      accessibilityValue={{ text: badge.label }}
       accessibilityState={{ selected }}
       onPress={onPress}
       style={({ pressed }) => [styles.thumb, pressed && styles.pressed]}
@@ -71,10 +76,13 @@ export function BasemapThumb({ view, label, selected, onPress }: Props) {
           importantForAccessibility="no-hide-descendants"
           accessibilityElementsHidden
         >
-          <Swatch view={view} />
+          {layer.draws.map((draw) => (
+            <Tile key={draw.basemap} basemap={draw.basemap} at={at} alpha={draw.opacity} />
+          ))}
         </View>
       </View>
-      <Text style={[styles.label, selected && styles.labelOn]}>{label}</Text>
+      <Text style={[styles.label, selected && styles.labelOn]}>{layer.label}</Text>
+      <Text style={styles.badge}>{badge.label}</Text>
     </Pressable>
   );
 }
@@ -86,6 +94,7 @@ const useStyles = makeUiStyles((ui) => ({
   // The label 6 below the picture: the ring's room is part of that.
   thumb: {
     minHeight: sizes.minTapTarget,
+    minWidth: BASEMAP_THUMB.width + 2 * (RING + OFFSET),
     alignItems: 'center',
     gap: BASEMAP_THUMB.gap - RING - OFFSET,
   },
@@ -104,8 +113,11 @@ const useStyles = makeUiStyles((ui) => ({
     borderRadius: ui.radius.md,
     borderWidth: UI_BORDER_WIDTH,
     borderColor: ui.colors.border,
+    backgroundColor: ui.colors.muted,
     overflow: 'hidden',
   },
+  tile: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 },
   label: { ...uiText('tabLabel'), color: ui.colors['muted-foreground'] },
   labelOn: { color: ui.colors.foreground },
+  badge: { ...uiText('small'), color: ui.colors['muted-foreground'] },
 }));

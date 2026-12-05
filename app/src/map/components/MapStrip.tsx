@@ -5,7 +5,7 @@ import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { useNow } from '../../hooks/useNow';
 import { useIncomingAlerts } from '../../safety/hooks';
 import { makeUiStyles, spacing, uiText } from '../../theme';
-import { CONTINENTAL_US_VIEW, basemapStyle, DEFAULT_BASEMAP } from '../basemaps';
+import { CONTINENTAL_US_VIEW, basemapStyle, DEFAULT_BASEMAP_LAYER } from '../basemaps';
 import { useMapData, type MapDataSource } from '../dataSource';
 import { useFramedBounds } from '../useFramedBounds';
 import { usePlacedLabels } from '../usePlacedLabels';
@@ -37,7 +37,7 @@ export function MapStrip({ height, onPress, dataSource }: Props) {
   const data = useMapData(dataSource);
   const alerts = useIncomingAlerts();
   const now = useNow();
-  const mapStyle = useMemo(() => basemapStyle(DEFAULT_BASEMAP), []);
+  const mapStyle = useMemo(() => basemapStyle(DEFAULT_BASEMAP_LAYER), []);
   const bounds = useFramedBounds(data.hunters.map((h) => h.position));
   const compact = !!onPress;
   // Above Check In: the names placed by the shared rule, so none is drawn over another.

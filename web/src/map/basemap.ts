@@ -17,10 +17,13 @@ import {
 } from '@huntclub/pmtiles/reader';
 
 import {
-  BASEMAP_IDS,
   BASEMAPS,
+  baseOf,
   basemapBySource,
+  DEFAULT_BASEMAP_LAYER,
+  DEFAULT_LAYER_CHOICES,
   mapPackPath,
+  parseLayerChoices,
   rangeTileCount,
   tileBounds,
   tileRangeAt,
@@ -28,34 +31,51 @@ import {
   USGS_MAX_TILE_ZOOM,
   type Basemap,
   type BasemapId,
+  type BasemapLayer,
   type Bounds,
+  type LayerChoices,
   type MapPack,
 } from '@huntclub/shared';
 import { useEffect, useState } from 'react';
 import type { Projection } from './plan';
 
-/** The live basemap a club map opens on: aerial, the picture the design is drawn for. */
-export const CLUB_MAP_BASEMAP: BasemapId = 'aerial';
+/** The basemap a club map's pack is chosen for when none is picked: the default layer's base. */
+export const CLUB_MAP_BASEMAP: BasemapId = baseOf(DEFAULT_BASEMAP_LAYER);
 
-/** Where this browser remembers the live basemap last chosen (per browser, never sent). */
-export const BASEMAP_STORAGE_KEY = 'hcm-basemap';
+/**
+ * Where this browser remembers the map layer choices (shared LayerChoices as JSON: the basemap,
+ * each overlay's switch and opacity, Recent), per browser and never sent.
+ */
+export const LAYERS_STORAGE_KEY = 'hcm-layers';
 
-/** The basemap this browser last chose, else `fallback` (also when storage is blocked). */
-export function storedBasemap(fallback: BasemapId): BasemapId {
+/** Where this browser kept only the basemap before `hcm-layers`; read once, then removed. */
+export const LEGACY_BASEMAP_KEY = 'hcm-basemap';
+
+/**
+ * The layer choices this browser made last, else the defaults (also when storage is blocked).
+ * A browser with only the old `hcm-basemap` keeps that basemap: it moves into `hcm-layers`.
+ */
+export function storedLayerChoices(): LayerChoices {
   try {
-    const stored = localStorage.getItem(BASEMAP_STORAGE_KEY);
-    return BASEMAP_IDS.find((id) => id === stored) ?? fallback;
+    const stored = localStorage.getItem(LAYERS_STORAGE_KEY);
+    if (stored !== null) return parseLayerChoices(JSON.parse(stored));
+    const legacy = localStorage.getItem(LEGACY_BASEMAP_KEY);
+    if (legacy === null) return DEFAULT_LAYER_CHOICES;
+    const choices = parseLayerChoices({ basemap: legacy });
+    storeLayerChoices(choices);
+    localStorage.removeItem(LEGACY_BASEMAP_KEY);
+    return choices;
   } catch {
-    return fallback;
+    return DEFAULT_LAYER_CHOICES;
   }
 }
 
-/** Remembers the chosen basemap for the next visit; a browser that refuses storage just forgets. */
-export function storeBasemap(id: BasemapId): void {
+/** Remembers the choices for the next visit; a browser that refuses storage just forgets. */
+export function storeLayerChoices(choices: LayerChoices): void {
   try {
-    localStorage.setItem(BASEMAP_STORAGE_KEY, id);
+    localStorage.setItem(LAYERS_STORAGE_KEY, JSON.stringify(choices));
   } catch {
-    // Private mode or blocked storage: the choice lasts for this visit only.
+    // Private mode or blocked storage: the choices last for this visit only.
   }
 }
 
@@ -115,17 +135,6 @@ export function liveBasemap(
         href: tileUrl(id, z, x, y),
       });
   return { basemap: BASEMAPS[id], tiles };
-}
-
-/**
- * A basemap's thumbnail in the Layers chooser: the one live USGS tile under the map's middle,
- * a few levels out so it reads as that basemap (redesign spec 6.4: 72 x 48, cropped to fill).
- */
-export function basemapThumb(id: BasemapId, projection: Projection): string {
-  const z = Math.max(0, Math.min(USGS_MAX_TILE_ZOOM, Math.round(projection.view.zoom) - 2));
-  const { lon, lat } = projection.view;
-  const range = tileRangeAt([lon, lat, lon, lat], z);
-  return tileUrl(id, z, range.minX, range.minY);
 }
 
 /** The deepest zoom in the archive whose tiles over its bounds stay within `maxTiles`. */
@@ -212,21 +221,48 @@ export function useBasemap(pack: ReadyPack | undefined, deps?: BasemapDeps): Bas
 }
 
 /**
- * A club map's picture, as My club draws it: live USGS tiles of `live` (pass it to ClubMap's
- * `live`) over the club's newest ready pack of that basemap (ClubMap's `basemap`), which still
- * shows when the live tiles cannot load. `live` starts on the basemap this browser chose last
- * (else CLUB_MAP_BASEMAP), and `setLive` (the Layers popover's Topo or Aerial) remembers the
- * choice across reloads, so every club map opens on the same picture.
+ * A club map's picture and layers, as My club draws them: the layer choices this browser made
+ * last (pass `layers` and `setLayers` to ClubMap's `layers` and `onLayersChange`), remembered
+ * across reloads so every club map opens the same way, and the club's newest ready pack of the
+ * chosen basemap's base (ClubMap's `basemap`), which still shows when the live tiles cannot load.
+ * `saved` is each basemap with a ready pack (its Layers badge reads Offline).
  */
 export function useClubBasemap(packs: readonly MapPack[] | undefined): {
-  live: BasemapId;
-  setLive: (id: BasemapId) => void;
+  layers: LayerChoices;
+  setLayers: (layers: LayerChoices) => void;
   basemap: BasemapPicture | null;
+  saved: BasemapId[];
 } {
-  const [live, setLiveState] = useState<BasemapId>(() => storedBasemap(CLUB_MAP_BASEMAP));
-  const setLive = (id: BasemapId) => {
-    setLiveState(id);
-    storeBasemap(id);
+  const [layers, setLayersState] = useState<LayerChoices>(storedLayerChoices);
+  const setLayers = (next: LayerChoices) => {
+    setLayersState(next);
+    storeLayerChoices(next);
   };
-  return { live, setLive, basemap: useBasemap(basemapPack(packs, live)) };
+  const saved = (packs ?? []).flatMap((p) =>
+    p.status === 'ready' && basemapBySource(p.source) ? [basemapBySource(p.source)!.id] : [],
+  );
+  return {
+    layers,
+    setLayers,
+    basemap: useBasemap(basemapPack(packs, baseOf(layers.basemap))),
+    saved,
+  };
 }
+
+/** The live tiles a basemap layer draws, each at its catalog opacity (Hybrid's topo over its aerial). */
+export interface LivePicture {
+  picture: BasemapPicture;
+  opacity: number;
+}
+
+/** liveBasemap for each basemap a layer draws, bottom first. */
+export const liveLayer = (
+  layer: BasemapLayer,
+  projection: Projection,
+  width: number,
+  height: number,
+): LivePicture[] =>
+  layer.draws.map((d) => ({
+    picture: liveBasemap(d.basemap, projection, width, height),
+    opacity: d.opacity,
+  }));

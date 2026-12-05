@@ -3,7 +3,21 @@
 // and stand labels. Jest has no layout, so each piece's rect comes from what it rendered: its
 // position and size styles, and for the pieces sized by their words (the pill, the footer) the
 // shared text-width estimate of the words it drew.
-import { EDIT_MENU, edgeDashes, polygonBounds, propertyLinePolygon } from '@huntclub/shared';
+import {
+  BASEMAP_LAYERS,
+  BASEMAPS,
+  chooseBasemap,
+  DEFAULT_LAYER_CHOICES,
+  EDIT_MENU,
+  edgeDashes,
+  layerCredit,
+  layerInfoLabel,
+  layerInfoLines,
+  OPACITY_STEP_VALUES,
+  OVERLAY_LAYERS,
+  polygonBounds,
+  propertyLinePolygon,
+} from '@huntclub/shared';
 import {
   areaOutline,
   boundary as line,
@@ -36,12 +50,15 @@ import { ClubEntitlementContext } from '../../club/entitlement';
 import type { ClubGround } from '../../club/store';
 import { tabBarHeight } from '../../navigation/tabBarLayout';
 import { sizes, spacing } from '../../theme';
+import { migrate, migrations, type SqlDatabase } from '../../db';
+import { createTestDatabase } from '../../test-utils/nodeSqlite';
 import { createMapDataStore } from '../dataSource';
 import { groundPoint } from '../geo';
 import { NOW, hunterFixture, openStandFixture } from '../../test-utils/mapFixtures';
 import { hitHeight, slopOf } from '../../test-utils/a11yAudit';
 import { inTheme } from '../../test-utils/themeAudit';
 import { CONTROL_LABELS, GROUP_CELL } from '../components/MapControls';
+import { BACK_TO_LAYERS, RESET_LAYERS, recentLabel } from '../components/LayersSheet';
 import { FOOTER_GAP } from '../components/MapFooter';
 import { HALO_STEPS } from '../components/MapLabel';
 import { PARTY_LINK } from '../components/MapPill';
@@ -67,7 +84,13 @@ jest.mock(
   () => jest.requireActual('../../test-utils/fakeMapLibre').fakeMapLibreModule,
 );
 jest.mock('expo-router', () => ({ router: { navigate: jest.fn(), push: jest.fn() } }));
-jest.mock('expo-sqlite', () => ({ useSQLiteContext: jest.fn() }));
+// The phone's database, fresh for each test (the layer choices the Map tab keeps).
+const mockDb: { current: SqlDatabase | null } = { current: null };
+jest.mock('expo-sqlite', () => ({ useSQLiteContext: () => mockDb.current }));
+beforeEach(async () => {
+  mockDb.current = createTestDatabase();
+  await migrate(mockDb.current, migrations);
+});
 jest.mock('../useMapPacks', () => ({
   useMapPacks: () => ({ packs: [], progress: {}, start: jest.fn(), remove: jest.fn() }),
 }));
@@ -312,7 +335,7 @@ async function showMap({
   initialView?: typeof OPENING | null;
 } = {}) {
   const store = createMapDataStore({ hunters, openStands: stands, mesh });
-  await render(
+  const rendered = await render(
     await inTheme(
       <ClubEntitlementContext.Provider
         value={{ clubId: 'c1', clubName: 'Pine Ridge Hunt Club', featuresUntil: NOW + 1e9 }}
@@ -332,6 +355,7 @@ async function showMap({
   });
   // Reduce motion settles (the fades and the sheet are instant under it).
   await act(async () => undefined);
+  return rendered;
 }
 
 const region = (
@@ -655,6 +679,104 @@ describe("the club's property line and areas", () => {
     await fireEvent.press(screen.getByRole('button', { name: 'Fit property' }));
     const { fakeCamera } = jest.requireActual('../../test-utils/fakeMapLibre');
     expect(fakeCamera.fitBounds.mock.calls.at(-1)[0]).toEqual(polygonBounds(GROUND.boundary!));
+  });
+
+  it('fades the areas with the opacity steps of an overlay that is on', async () => {
+    await showMap({ ground: GROUND });
+    await fireEvent.press(screen.getByRole('button', { name: CONTROL_LABELS.layers }));
+    // On by default, so its Low, Medium, Full show under its row, Full chosen.
+    expect(await screen.findByRole('tab', { name: 'Full' })).toHaveProp('accessibilityState', {
+      selected: true,
+    });
+    await fireEvent.press(screen.getByRole('tab', { name: 'Low' }));
+    expect(paint('club-areas-wash')['fill-opacity']).toBeCloseTo(
+      areaOutline.fillOpacity * OPACITY_STEP_VALUES.low,
+    );
+    expect(paint('club-areas-dashes')['line-opacity']).toBe(OPACITY_STEP_VALUES.low);
+    // Off, the steps go.
+    await fireEvent.press(screen.getByRole('switch', { name: 'Club areas' }));
+    expect(screen.queryByRole('tab', { name: 'Low' })).toBeNull();
+  });
+});
+
+describe('the Layers sheet', () => {
+  const openLayers = async () => {
+    await fireEvent.press(screen.getByRole('button', { name: CONTROL_LABELS.layers }));
+    await screen.findByText('Map layers');
+  };
+  /** Whether a basemap's thumbnail is the chosen one. */
+  const chosen = (name: string) =>
+    screen.getByRole('button', { name }).props.accessibilityState.selected as boolean;
+
+  it("keeps the hunter's choices on the phone: a restart (offline) opens as it was left", async () => {
+    const { unmount } = await showMap();
+    await openLayers();
+    await fireEvent.press(screen.getByRole('button', { name: 'Topo' }));
+    await fireEvent.press(screen.getByRole('switch', { name: 'Hunters checked in' }));
+    expect(chosen('Topo')).toBe(true);
+    // The switch turned off goes nowhere; one turned back on is Recent.
+    await fireEvent.press(screen.getByRole('switch', { name: 'Hunters checked in' }));
+    await fireEvent.press(screen.getByRole('switch', { name: 'Stands' }));
+    await act(async () => {}); // the save lands
+    unmount();
+    await showMap();
+    await act(async () => {}); // the saved choices are read
+    await openLayers();
+    expect(chosen('Topo')).toBe(true);
+    expect(screen.getByRole('switch', { name: 'Stands' })).toHaveProp('accessibilityState', {
+      checked: false,
+      disabled: false,
+    });
+    expect(
+      screen.getByRole('togglebutton', { name: recentLabel('Hunters checked in') }),
+    ).toBeTruthy();
+    // Reset to default puts Aerial and every switch back.
+    await fireEvent.press(screen.getByRole('button', { name: RESET_LAYERS }));
+    expect(chosen('Aerial')).toBe(true);
+    expect(screen.getByRole('switch', { name: 'Stands' })).toHaveProp('accessibilityState', {
+      checked: true,
+      disabled: false,
+    });
+  });
+
+  it("opens a layer's Info with the catalog's words, and Back returns to the layers", async () => {
+    await showMap();
+    await openLayers();
+    await fireEvent.press(
+      screen.getByRole('button', { name: layerInfoLabel(OVERLAY_LAYERS.scent) }),
+    );
+    for (const line of layerInfoLines(OVERLAY_LAYERS.scent)) {
+      expect(screen.getByText(line.text)).toBeTruthy();
+    }
+    await fireEvent.press(screen.getByRole('button', { name: BACK_TO_LAYERS }));
+    expect(await screen.findByRole('switch', { name: 'Stands' })).toBeTruthy();
+  });
+
+  it('shows real USGS tiles in the thumbnails, and a bundled tile when one cannot load', async () => {
+    await showMap();
+    await openLayers();
+    const tiles = (basemap: string) =>
+      screen.getAllByTestId(`basemap-tile-${basemap}`, { includeHiddenElements: true });
+    // Aerial, and Hybrid's aerial under its faint topo; Topo, and Hybrid's topo.
+    expect(tiles('aerial')).toHaveLength(2);
+    expect(tiles('topo')).toHaveLength(2);
+    const [aerial] = tiles('aerial');
+    expect(aerial!.props.source.uri).toMatch(
+      new RegExp(`^${BASEMAPS.aerial.tileUrl.split('{z}')[0]!.replace(/[.]/g, '\\.')}\\d+/`),
+    );
+    await fireEvent(aerial!, 'error');
+    expect(tiles('aerial')[0]!.props.source).not.toHaveProperty('uri');
+    expect(tiles('aerial')[1]!.props.source).toHaveProperty('uri');
+    // Hybrid's topo is drawn at the catalog's opacity over its aerial.
+    expect(flat(tiles('topo')[1]!).opacity).toBe(BASEMAP_LAYERS.hybrid.draws[1]!.opacity);
+  });
+
+  it('credits only the layers that are on: Hybrid names each source once', async () => {
+    await showMap();
+    await openLayers();
+    await fireEvent.press(screen.getByRole('button', { name: 'Hybrid' }));
+    const hybrid = layerCredit(chooseBasemap(DEFAULT_LAYER_CHOICES, 'hybrid'));
+    expect(screen.getAllByText(hybrid, { includeHiddenElements: true }).length).toBeGreaterThan(0);
   });
 });
 
