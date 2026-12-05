@@ -37,10 +37,14 @@ export function onReceipt(client: MeshClient, cb: (receipt: Receipt) => void): U
   return () => offs.forEach((off) => off());
 }
 
-/** App message types that get a Receipt. Text messages get one too. */
+/**
+ * App message types that get a Receipt. Text messages get one too, and a shape shared in a
+ * direct message, so it shows "Delivered" as a direct text does.
+ */
 export const RECEIPTED_TYPES: readonly AppMessageType[] = [
   AppMessageType.CheckIn,
   AppMessageType.HelpRequest,
+  AppMessageType.SharedShape,
 ];
 
 export type ReceiptPolicy = CoreConfig['receipts'];

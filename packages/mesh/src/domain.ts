@@ -52,7 +52,26 @@ function invertCodes<K extends string, V extends number>(table: Record<K, V>): R
   return Object.fromEntries(Object.entries(table).map(([k, v]) => [v, k])) as Record<V, K>;
 }
 
+/**
+ * What a hunter drops or draws in a direct message (a SharedShape app message): a pin, a line
+ * (a track, a drag route) or an area (a closed ring). Wire codes: never renumber or reuse one.
+ */
+export enum SharedShapeKind {
+  Pin = 1,
+  Line = 2,
+  Area = 3,
+}
+
+/** Database / JSON keys for SharedShapeKind (the phone's chat history). */
+export const SHARED_SHAPE_KIND_KEYS = {
+  [SharedShapeKind.Pin]: 'pin',
+  [SharedShapeKind.Line]: 'line',
+  [SharedShapeKind.Area]: 'area',
+} as const satisfies Record<SharedShapeKind, string>;
+export type SharedShapeKindKey = (typeof SHARED_SHAPE_KIND_KEYS)[SharedShapeKind];
+
 export const CHECK_IN_MODE_BY_KEY = invert(CHECK_IN_MODE_KEYS);
+export const SHARED_SHAPE_KIND_BY_KEY = invert(SHARED_SHAPE_KIND_KEYS);
 /** Wire code → database key for harvest sex. */
 export const HARVEST_SEX_KEYS = invertCodes(HARVEST_SEX_CODES);
 

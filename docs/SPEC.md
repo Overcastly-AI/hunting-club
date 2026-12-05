@@ -200,6 +200,7 @@ Use stock Meshtastic channels, positions and text messages. Put the hunting-spec
 | HarvestShare | Private app port | Hunter chooses to share | Under 80 bytes |
 | StandListVersion | Private app port | Admin edits stands or areas (club) | Version number only; full list syncs via cloud |
 | OverdueAlert | Private app port | Board or phone detects overdue | Under 40 bytes |
+| SharedShape | Private app port, direct to one member | Hunter shares a pin, line or area in a direct message | 200 bytes max (see below), request ack and Receipt |
 
 **Rules**
 
@@ -209,6 +210,12 @@ Use stock Meshtastic channels, positions and text messages. Put the hunting-spec
 - Mark positions as stale in the UI: solid ring under 2 min, dashed between 2 and 10 min, faded after that.
 - Keep the hop limit at the Meshtastic default (3) and avoid chatty updates. Airtime is shared by everyone in range.
 - Prefer GPS or radio time over the phone clock for timestamps.
+
+**Shapes in direct messages**
+
+- In a direct thread, Share on map offers: Pin where I am, Drop a pin on the map (tap or long-press), Draw a line, Draw an area. Drawing reuses the club editor's tools. An optional label (24 bytes).
+- One `SharedShape` app message per shape, sent to the one member (never broadcast) like a direct text: queued while the radio is away, with the same delivery state from Receipts. De-duplicated on (sender, message ID). Points travel packed at 1e-5° (first absolute, then zigzag deltas). The field table, the packing and the derived limits (`SHARED_SHAPE_LIMITS`: 35 points for a line or an area, about 0.08° across, so a shape always fits one packet) live in `packages/mesh/src/codec/appPort.ts`; the rule (`sharedShapeProblem`) in `packages/mesh/src/sharedShape.ts`.
+- The thread shows a bubble with a small preview, the label and Show on map. Show on map puts that conversation's shapes on the Map tab as a temporary overlay ("From chat with Dale", Hide), in the `sharedMark` colour, never as the club's stands, areas or property line and never on anyone else's map. Stored on the phone only, with the conversation. Free, offline, no backend.
 
 ## Local data model (on the phone)
 
@@ -223,7 +230,7 @@ The phone's SQLite database is the source of truth in the field. For club users,
 | Area | id, club id, name, boundary, notes, active | Club only |
 | CheckIn | id, member id, mode (stand, area, spot, moving), stand id, area id, pin lat/lon, pin name, checked in at, checked out at, overdue alert sent at | One open check-in per member; mode can change |
 | Position | node ID, lat, lon, accuracy, received at | Last known only |
-| Message | id, channel (club, party, direct), sender, body, sent at, delivered count | 200-character limit |
+| Message | id, channel (club, party, direct), sender, body, sent at, delivered count | 200-character limit; a direct message can be a shared shape (kind, label, points) |
 | HelpRequest | id, member id, lat, lon, created at, acknowledged by, resolved at | |
 | Harvest | id, member id, species, sex, lat, lon, stand or area id, notes, photo (local), shared with (none, party, club), harvested at | Private unless shared |
 | MapPack | id, bounds, zoom range, source, size, downloaded at | Free: USGS region; Club: the property pack |

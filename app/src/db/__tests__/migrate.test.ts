@@ -247,3 +247,35 @@ describe('migration 15: area edits in the club outbox', () => {
     ).toThrow(/CHECK/);
   });
 });
+
+describe('migration 19: chat shared shapes', () => {
+  const insert = (db: ReturnType<typeof createTestDatabase>, kind: string, id: number) =>
+    db.raw
+      .prepare(
+        `INSERT INTO chat_messages (kind, sender, message_id, conversation, body, at)
+         VALUES (?, 1, ?, 'direct:2', 'Drag out this way', ?)`,
+      )
+      .run(kind, id, id);
+
+  it('keeps the chat history and takes shapes', async () => {
+    const db = createTestDatabase();
+    await migrate(db, migrations.slice(0, 18));
+    insert(db, 'text', 1);
+    expect(() => insert(db, 'shape', 2)).toThrow(/CHECK/);
+
+    await expect(migrate(db, migrations)).resolves.toBe(migrations.length);
+
+    insert(db, 'shape', 2);
+    const rows = db.raw.prepare(`SELECT kind, message_id FROM chat_messages ORDER BY at`).all();
+    expect(rows).toEqual([
+      { kind: 'text', message_id: 1 },
+      { kind: 'shape', message_id: 2 },
+    ]);
+    expect(() => insert(db, 'shape', 2)).toThrow(/UNIQUE|PRIMARY/);
+    expect(() => insert(db, 'drawing', 3)).toThrow(/CHECK/);
+    const index = db.raw
+      .prepare(`SELECT name FROM sqlite_master WHERE type = 'index' AND tbl_name = 'chat_messages'`)
+      .all();
+    expect(index).toContainEqual({ name: 'chat_messages_conversation_at' });
+  });
+});

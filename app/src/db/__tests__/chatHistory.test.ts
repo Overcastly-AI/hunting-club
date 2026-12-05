@@ -5,8 +5,10 @@ import {
   directConversation,
   groupConversation,
   type ChatItem,
+  type ShapeItem,
   type TextItem,
 } from '../../chat/model';
+import { CREEK_ROUTE } from '../../test-utils/chatFixtures';
 import { persistChat } from '../../chat/history';
 import { createMigratedTestDatabase } from '../../test-utils/nodeSqlite';
 import { sqliteChatHistory } from '../chatHistory';
@@ -94,6 +96,58 @@ describe('sqliteChatHistory', () => {
   });
 });
 
+const route: ShapeItem = {
+  kind: 'shape',
+  id: chatItemId('shape', ME, 0x2a2a2a2a),
+  from: ME,
+  messageId: 0x2a2a2a2a,
+  conversation: directConversation(DALE),
+  fromName: 'You',
+  mine: true,
+  shape: CREEK_ROUTE,
+  at: 4,
+  packetId: 501,
+  sendState: 'sending',
+  delivered: { to: 0, of: 1 },
+};
+
+describe('sqliteChatHistory shapes', () => {
+  it('keeps a shared shape with its conversation, label, points and delivery', async () => {
+    const history = sqliteChatHistory(await createMigratedTestDatabase());
+    const { label: _label, ...unlabelled } = CREEK_ROUTE;
+    const pin: ShapeItem = {
+      ...route,
+      id: chatItemId('shape', DALE, 3),
+      from: DALE,
+      messageId: 3,
+      fromName: 'Dale',
+      mine: false,
+      shape: unlabelled,
+      at: 5,
+    };
+    delete pin.packetId;
+    delete pin.sendState;
+    delete pin.delivered;
+    await history.add(route);
+    await history.add(pin);
+    await history.update({ ...route, sendState: 'sent', delivered: { to: 1, of: 1 } });
+
+    // The packet a shape went out in is not kept: its receipts follow its message id.
+    const { packetId: _packet, ...saved } = route;
+    expect(await history.load()).toEqual([
+      { ...saved, sendState: 'sent', delivered: { to: 1, of: 1 } },
+      pin,
+    ]);
+  });
+
+  it('keeps a text and a shape with the same message id apart', async () => {
+    const history = sqliteChatHistory(await createMigratedTestDatabase());
+    await history.add(mine(route.messageId, 1));
+    await history.add(route);
+    expect((await history.load()).map((i) => i.kind)).toEqual(['text', 'shape']);
+  });
+});
+
 describe('persistChat', () => {
   it('restores history on start and saves new messages and receipts', async () => {
     const db = await createMigratedTestDatabase();
@@ -101,7 +155,7 @@ describe('persistChat', () => {
     const stopFirst = persistChat(first, sqliteChatHistory(db));
     first.add(received(7, 1));
     first.add(mine(9, 2));
-    first.updateByPacket(9, { sendState: 'sent', delivered: { to: 1, of: 2 } });
+    first.updateMine('packetId', 9, { sendState: 'sent', delivered: { to: 1, of: 2 } });
     first.add(mine(10, 3)); // still sending when the app closes
     await new Promise((resolve) => setTimeout(resolve, 0));
     stopFirst();

@@ -15,7 +15,7 @@ import {
   type ViewStateChangeEvent,
 } from '@maplibre/maplibre-react-native';
 import { router } from 'expo-router';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useEffectEvent, useMemo, useRef, useState } from 'react';
 import {
   Animated,
   View,
@@ -25,6 +25,9 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { useChatItems } from '../chat/chatStore';
+import { conversationItems, type ShapeItem } from '../chat/model';
+import { shapeOverlay, useShapeOverlay } from '../chat/shapeOverlay';
 import { useCheckInState } from '../checkin/CheckInRadio';
 import { overdueTime } from '../checkin/overdueNote';
 import { clubPlaceNames, sortStands, type ClubStand } from '../checkin/placement';
@@ -66,12 +69,21 @@ import { MAP_CHROME_OFF, MapLayers } from './components/MapLayers';
 import { MapLegend } from './components/MapLegend';
 import { MapPill } from './components/MapPill';
 import { PropertyLineLayer } from './components/PropertyLineLayer';
+import { ShapeOverlayBanner } from './components/ShapeOverlayBanner';
+import { SharedShapesLayer } from './components/SharedShapesLayer';
 import { YouMarker } from './components/YouMarker';
 import { useNow } from '../hooks/useNow';
 import { useReduceMotion } from '../hooks/useReduceMotion';
 import { useMapData, type MapDataSource } from './dataSource';
 import { clubPackFor, PROPERTY_FIT_PAD, propertyBounds } from './clubGround';
-import { cameraViewOf, distanceMeters, formatDistance, type CameraView } from './geo';
+import {
+  CENTER_ON_ME_ZOOM,
+  boundsAround,
+  cameraViewOf,
+  distanceMeters,
+  formatDistance,
+  type CameraView,
+} from './geo';
 import { describeMeshStatus } from './meshStatus';
 import type { Bounds } from './tiles';
 import { useLayerChoices } from './useLayerChoices';
@@ -81,8 +93,6 @@ import { useMapPacks } from './useMapPacks';
 import { useYourLocation } from './useYourLocation';
 import { useConditions } from '../weather/useConditions';
 
-/** Zoom when centering on you: about 500 ft across the scale bar. */
-const CENTER_ON_ME_ZOOM = 15.5;
 /** Zoom when showing a stand from the sheet: its name shows (labels.minZoom and up). */
 const SHOW_STAND_ZOOM = 16;
 /** Below this zoom the map centre is too vague for sunrise and sunset. */
@@ -339,6 +349,29 @@ export function MapScreen({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [openingFit]);
 
+  // A direct conversation's shared shapes ("Show on map" in its thread): only on this phone, only
+  // until Hide, and fitted to the shape that was tapped. Never the club's stands or areas.
+  const overlay = useShapeOverlay();
+  const chatItems = useChatItems();
+  const overlayShapes = useMemo(
+    () =>
+      overlay
+        ? conversationItems(chatItems, overlay.conversation).filter(
+            (item): item is ShapeItem => item.kind === 'shape',
+          )
+        : [],
+    [overlay, chatItems],
+  );
+  const focus = overlay && overlayShapes.find((item) => item.id === overlay.focus);
+  // Once per "Show on map" (a new overlay), not each time the chat or the sheet changes.
+  const fitFocus = useEffectEvent(() => {
+    const bounds = focus && boundsAround(focus.shape.points);
+    if (bounds) cameraRef.current?.fitBounds(bounds, { padding: fitPadding() });
+  });
+  useEffect(() => {
+    if (overlay) fitFocus();
+  }, [overlay]);
+
   const showStand = useCallback((stand: ClubStand) => {
     cameraRef.current?.flyTo({
       center: [stand.position.lon, stand.position.lat],
@@ -433,6 +466,9 @@ export function MapScreen({
           onStandPress={onStandPress}
           selectedStand={selectedStand}
         />
+        {overlayShapes.length ? (
+          <SharedShapesLayer id="chat-shapes" shapes={overlayShapes} />
+        ) : null}
         {/* No scent cone while the wind is calm or unknown, or with its layer off. */}
         {you ? (
           <YouMarker position={you} windFromDeg={layers.scent ? readout.wind.fromDeg : null} />
@@ -471,6 +507,18 @@ export function MapScreen({
           }}
         />
       </Animated.View>
+
+      {overlay ? (
+        <ShapeOverlayBanner
+          name={overlay.name}
+          onHide={shapeOverlay.hide}
+          style={{
+            top: mapTop + mapChrome.inset + mapChrome.pill.height + spacing.sm,
+            left: insets.left + mapChrome.inset + sheet.pillShift,
+            maxWidth: pillRoom,
+          }}
+        />
+      ) : null}
 
       <Animated.View
         testID="map-chrome-stack"

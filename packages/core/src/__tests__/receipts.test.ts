@@ -1,4 +1,4 @@
-import { AppMessageType, CheckInMode } from '@huntclub/mesh';
+import { AppMessageType, CheckInMode, SharedShapeKind } from '@huntclub/mesh';
 import { collect, tick } from '@huntclub/mesh/testing';
 import { DeliveryTracker } from '../receipts';
 import { CORE_CONFIG } from '../config';
@@ -37,6 +37,26 @@ describe('receipts', () => {
     expect(bob!.receipts.sent).toBe(1);
     expect(alice!.receipts.sent).toBe(0);
     expect(onAir(air, AppMessageType.Receipt)).toHaveLength(1);
+  });
+
+  it('the one a shape was sent to receipts it, and the sender counts it delivered', async () => {
+    const { phones, air } = await party({ size: 2 });
+    const [alice, bob] = phones;
+    const id = 0xfeed;
+    alice!.client.sendAppMessage(
+      {
+        type: AppMessageType.SharedShape,
+        id,
+        sender: alice!.client.myNodeNum,
+        shape: SharedShapeKind.Pin,
+        points: [{ lat: 46.35812, lon: -94.20031 }],
+      },
+      { to: bob!.client.myNodeNum },
+    );
+    alice!.delivery.track(id, 1);
+    await tick(CORE_CONFIG.receipts.jitterMs + 1000);
+    expect(onAir(air, AppMessageType.Receipt).map((r) => r.ackedId)).toEqual([id]);
+    expect(alice!.delivery.get(id)!.deliveredTo).toEqual([bob!.client.myNodeNum]);
   });
 
   it('de-duplicates: rebroadcast copies of one message get one receipt', async () => {

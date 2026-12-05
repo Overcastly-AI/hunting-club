@@ -1,3 +1,5 @@
+import type { SharedShapeData } from '@huntclub/mesh';
+
 import type { HunterPlace } from '../map/types';
 
 /** Chat segments (docs/SPEC.md "Chat"): Party and Direct free; Whole Club, Hunting Party and Direct for clubs. */
@@ -18,9 +20,20 @@ export type ConversationKey = `group:${'club' | 'party'}` | `direct:${number}`;
 
 export const groupConversation = (segment: 'club' | 'party'): ConversationKey => `group:${segment}`;
 export const directConversation = (node: number): ConversationKey => `direct:${node}`;
+/** The other hunter's node in a direct conversation; undefined for a group. */
+export const directPeer = (key: ConversationKey): number | undefined =>
+  key.startsWith('direct:') ? Number(key.slice('direct:'.length)) : undefined;
 
 export const SEND_STATES = ['sending', 'sent', 'failed'] as const;
 export type SendState = (typeof SEND_STATES)[number];
+
+/** Our own message's progress: the radio's send state and the app-level receipts. */
+type Delivery = {
+  sendState?: SendState;
+  /** The Meshtastic packet id it was sent with (the radio's ack refers to it). */
+  packetId?: number;
+  delivered?: { to: number; of: number };
+};
 
 /**
  * A message's identity on the mesh: who sent it and their id for it (the
@@ -29,7 +42,7 @@ export type SendState = (typeof SEND_STATES)[number];
  */
 type MeshIdentity = { id: string; from: number; messageId: number };
 
-export const CHAT_ITEM_KINDS = ['text', 'system'] as const;
+export const CHAT_ITEM_KINDS = ['text', 'system', 'shape'] as const;
 export type ChatItemKind = (typeof CHAT_ITEM_KINDS)[number];
 
 export const chatItemId = (kind: ChatItemKind, from: number, messageId: number): string =>
@@ -45,11 +58,7 @@ export type ChatItem =
       at: number;
       /** Where the sender was hunting when they sent it. */
       place?: HunterPlace;
-      /** Our own messages: radio send state and app-level receipts. */
-      sendState?: SendState;
-      packetId?: number;
-      delivered?: { to: number; of: number };
-    })
+    } & Delivery)
   | (MeshIdentity & {
       kind: 'system';
       conversation: ConversationKey;
@@ -57,15 +66,33 @@ export type ChatItem =
       fromName: string;
       at: number;
       text: string;
-    });
+    })
+  /**
+   * A pin, line or area shared in a direct message (a SharedShape app message). It belongs to
+   * this conversation on this phone only: never a club stand, area or property line.
+   */
+  | (MeshIdentity & {
+      kind: 'shape';
+      conversation: ConversationKey;
+      fromName: string;
+      mine: boolean;
+      at: number;
+      shape: SharedShapeData;
+    } & Delivery);
 
 export type TextItem = Extract<ChatItem, { kind: 'text' }>;
+export type ShapeItem = Extract<ChatItem, { kind: 'shape' }>;
+/** A message of ours whose delivery is tracked: a text or a shared shape. */
+export type TrackedItem = TextItem | ShapeItem;
+export type TrackedPatch = Pick<TrackedItem, 'sendState' | 'delivered'>;
+
+const isTracked = (item: ChatItem): item is TrackedItem => item.kind !== 'system' && item.mine;
 
 /** Messages kept per conversation, in memory and on the phone (the newest). */
 export const CHAT_HISTORY_LIMIT = 200;
 
 /** What changed in the store (for saving history). */
-export type ChatChange = { type: 'add'; item: ChatItem } | { type: 'update'; item: TextItem };
+export type ChatChange = { type: 'add'; item: ChatItem } | { type: 'update'; item: TrackedItem };
 
 export type ChatStore = {
   getSnapshot(): readonly ChatItem[];
@@ -74,8 +101,12 @@ export type ChatStore = {
   onChange(listener: (change: ChatChange) => void): () => void;
   /** Adds a message unless one with the same (sender, message id) is already here. */
   add(item: ChatItem): void;
-  /** Updates our own text by Meshtastic packet id (send state, receipts). */
-  updateByPacket(packetId: number, patch: Partial<TextItem>): void;
+  /**
+   * Updates our own text or shape: by the Meshtastic packet id it went out under (the radio's
+   * send state), or by its message id (app-level receipts: a shape's app message id, a text's
+   * packet id).
+   */
+  updateMine(by: 'packetId' | 'messageId', id: number, patch: TrackedPatch): void;
   /** Merges saved history in (by time), skipping what arrived again since start. */
   hydrate(saved: readonly ChatItem[]): void;
 };
@@ -121,11 +152,11 @@ export function createChatStore(): ChatStore {
       set(trimHistory([...items, item]));
       changed({ type: 'add', item });
     },
-    updateByPacket(packetId, patch) {
-      const updated: TextItem[] = [];
+    updateMine(by, id, patch) {
+      const updated: TrackedItem[] = [];
       set(
         items.map((i) => {
-          if (i.kind !== 'text' || !i.mine || i.packetId !== packetId) return i;
+          if (!isTracked(i) || i[by] !== id) return i;
           const next = { ...i, ...patch };
           updated.push(next);
           return next;
@@ -150,8 +181,8 @@ export function conversationItems(items: readonly ChatItem[], key: ConversationK
 export function directPeers(items: readonly ChatItem[]): { node: number; lastAt: number }[] {
   const lastAt = new Map<number, number>();
   for (const item of items) {
-    if (!item.conversation.startsWith('direct:')) continue;
-    const node = Number(item.conversation.slice('direct:'.length));
+    const node = directPeer(item.conversation);
+    if (node === undefined) continue;
     lastAt.set(node, Math.max(lastAt.get(node) ?? 0, item.at));
   }
   return [...lastAt]

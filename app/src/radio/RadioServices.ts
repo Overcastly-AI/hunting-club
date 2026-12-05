@@ -258,6 +258,7 @@ export class RadioServices extends Emitter<{ change: void }> {
       },
       channelOf,
       segmentOfChannel,
+      ...(ctx.random ? { random: ctx.random } : {}),
     };
     this.harvestRadio = { sharer: this.sharer, audience, channelOf };
     this.settleChannels();

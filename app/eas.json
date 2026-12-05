@@ -44,7 +44,8 @@
   "submit": {
     "production": {
       "ios": {
-        "ascAppId": "SET_ASC_APP_ID",
+        "ascAppId": "6843371519",
+        "appleTeamId": "VTSPGBF47F",
         "ascApiKeyPath": "$ASC_KEY_PATH",
         "ascApiKeyId": "$ASC_KEY_ID",
         "ascApiKeyIssuerId": "$ASC_ISSUER_ID"

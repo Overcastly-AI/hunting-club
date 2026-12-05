@@ -1,4 +1,4 @@
-import { areaOutline, boundary } from '../../src/colors';
+import { areaOutline, boundary, colors, sharedMark } from '../../src/colors';
 import { contrastRatio } from '../../src/contrast';
 import { mapChromeVariables, rootVariablesCss, SHORT_MEDIA } from '../../src/css';
 import { themes } from '../../src/theme';
@@ -941,5 +941,32 @@ describe('the sheet, snapping', () => {
     expect(snapDetent(heights, 'full', 600, flick)).toBe('half');
     expect(snapDetent(heights, 'peek', 64, flick)).toBe('peek');
     expect(snapDetent(heights, 'full', 616, -flick)).toBe('full');
+  });
+});
+
+describe('a shape shared in a direct message', () => {
+  /** USGS Topo's paper and its tint for wooded land (as for club areas). */
+  const TOPO_GROUNDS = ['#FFFFFF', '#F4F2EC', '#D3E9C8'];
+
+  it('reads against its dark halo and on Topo paper', () => {
+    expect(contrastRatio(sharedMark.color, sharedMark.halo.color)).toBeGreaterThanOrEqual(3);
+    for (const ground of TOPO_GROUNDS)
+      expect(contrastRatio(sharedMark.color, ground)).toBeGreaterThanOrEqual(3);
+    expect(sharedMark.halo.width).toBeGreaterThan(sharedMark.width);
+  });
+
+  it('is never a club symbol: not the area violet, the property line, you or an alert', () => {
+    for (const club of [
+      areaOutline.color,
+      boundary.stroke,
+      boundary.innerLine,
+      colors.accent,
+      colors.alert,
+      colors.help,
+    ])
+      expect(sharedMark.color).not.toBe(club);
+    // Solid over a dark halo, where a club area is dashed over a light one.
+    expect(sharedMark.halo.color).not.toBe(areaOutline.halo.color);
+    expect(sharedMark.width).not.toBe(areaOutline.width);
   });
 });

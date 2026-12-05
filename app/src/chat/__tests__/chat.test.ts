@@ -1,19 +1,24 @@
-import type { CheckInBoard, DeliveryState, DeliveryTracker, MemberCheckIn } from '@huntclub/core';
+import type { CheckInBoard, DeliveryTracker } from '@huntclub/core';
 import {
   AppMessageType,
   CheckInMode,
-  Emitter,
   MAX_TEXT_CHARS,
+  SHARED_SHAPE_LIMITS,
+  SharedShapeKind,
   type AppMessage,
-  type DeliveryResult,
   type MeshClient,
-  type MeshClientEvents,
-  type SendOptions,
 } from '@huntclub/mesh';
 
+import {
+  CHAT_DALE as DALE,
+  CHAT_ME as ME,
+  CREEK_ROUTE as ROUTE,
+  fakeChatRadio,
+} from '../../test-utils/chatFixtures';
 import { NOW } from '../../test-utils/mapFixtures';
-import type { MapNode } from '../../map/meshMapData';
-import { ChatSendError, connectChat, sendChat, type ChatRadio } from '../ChatRadio';
+import { ChatSendError, connectChat, sendChat, sendShape, type ChatRadio } from '../ChatRadio';
+import { createShapeOverlayStore } from '../shapeOverlay';
+import { previewPoints, SHAPE_PROBLEMS, shapeSummary } from '../shapes';
 import {
   CHAT_HISTORY_LIMIT,
   chatSegments,
@@ -32,8 +37,6 @@ export type ClientFits = Fits<ChatRadio['client'], MeshClient>;
 export type DeliveryFits = Fits<ChatRadio['delivery'], DeliveryTracker>;
 export type BoardFits = Fits<ChatRadio['board'], CheckInBoard>;
 
-const ME = 0x1000;
-const DALE = 0x2000;
 const party = groupConversation('party');
 
 const text = (
@@ -115,53 +118,11 @@ describe('chat wording', () => {
   });
 });
 
-class FakeClient extends Emitter<MeshClientEvents> {
-  myNodeNum = ME;
-  nodes = new Map<number, MapNode>([[DALE, { num: DALE, user: { longName: 'Dale' } }]]);
-  sent: { text: string; opts: SendOptions | undefined }[] = [];
-  results: DeliveryResult[] = [{ status: 'sent' }];
-  sendText = (body: string, opts?: SendOptions) => {
-    this.sent.push({ text: body, opts });
-    return {
-      id: 100 + this.sent.length,
-      result: Promise.resolve<DeliveryResult>(this.results.shift() ?? { status: 'sent' }),
-    };
-  };
-  fire<K extends keyof MeshClientEvents>(event: K, payload: MeshClientEvents[K]) {
-    this.emit(event, payload);
-  }
-}
-class FakeTracker extends Emitter<{ delivery: DeliveryState }> {
-  tracked: [number, number][] = [];
-  track = (id: number, expected: number) => void this.tracked.push([id, expected]);
-  fire(d: DeliveryState) {
-    this.emit('delivery', d);
-  }
-}
-
 function setup() {
-  const client = new FakeClient();
-  const delivery = new FakeTracker();
-  const checkIn: MemberCheckIn = {
-    node: DALE,
-    mode: CheckInMode.Stand,
-    standId: 7,
-    checkInId: 1,
-    since: NOW,
-  };
-  const radio = {
-    client,
-    delivery,
-    board: { get: (n: number) => (n === DALE ? checkIn : undefined) },
-    audience: 'party',
-    names: { stand: () => 'Creek Stand' },
-    groupSize: () => 2,
-    channelOf: () => 0,
-    segmentOfChannel: () => 'party' as const,
-  } satisfies ChatRadio;
+  const radio = fakeChatRadio({ checkIn: { node: DALE, mode: CheckInMode.Stand, standId: 7 } });
   const store = createChatStore();
   const stop = connectChat(radio, store, () => NOW);
-  return { radio, client, delivery, store, stop };
+  return { radio, client: radio.client, delivery: radio.delivery, store, stop };
 }
 
 const meta = { packetId: 7, to: 0, channel: 0, rxTime: 0, rxSnr: 0 };
@@ -234,5 +195,124 @@ describe('sendChat', () => {
     expect(() => sendChat(radio, store, party, 'a'.repeat(MAX_TEXT_CHARS + 1))).toThrow(
       /200 characters/,
     );
+  });
+});
+
+const MESSAGE_ID = 0x2a2a2a2a;
+
+describe('shapes in direct messages', () => {
+  it('sends a shape to the one hunter of the thread, like a direct text, and tracks it', async () => {
+    const { radio, client, delivery, store } = setup();
+    const item = sendShape(radio, store, directConversation(DALE), ROUTE, () => NOW);
+    expect(client.sentApp).toEqual([
+      {
+        message: {
+          type: AppMessageType.SharedShape,
+          id: MESSAGE_ID,
+          sender: ME,
+          time: Math.floor(NOW / 1000),
+          shape: SharedShapeKind.Line,
+          label: 'Drag out this way',
+          points: ROUTE.points,
+        },
+        opts: { to: DALE, wantAck: true },
+      },
+    ]);
+    // Receipts name the app message id; the radio's result names the packet.
+    expect(delivery.tracked).toEqual([[MESSAGE_ID, 1]]);
+    expect(item).toMatchObject({
+      kind: 'shape',
+      mine: true,
+      packetId: 501,
+      sendState: 'sending',
+      conversation: directConversation(DALE),
+    });
+    await Promise.resolve();
+    expect(store.getSnapshot()[0]).toMatchObject({ sendState: 'sent' });
+    delivery.fire({ id: MESSAGE_ID, deliveredTo: [DALE], expected: 1 });
+    const [sent] = store.getSnapshot();
+    expect(sent && sent.kind === 'shape' && deliveryText(sent)).toBe('Delivered to 1 of 1');
+  });
+
+  it('never sends a shape to a group, or one the shared rule refuses', () => {
+    const { radio, client, store } = setup();
+    expect(() => sendShape(radio, store, party, ROUTE)).toThrow(ChatSendError);
+    const tooMany = {
+      ...ROUTE,
+      points: Array.from({ length: SHARED_SHAPE_LIMITS.maxPoints + 1 }, (_, i) => ({
+        lat: 46.35 + i * 1e-4,
+        lon: -94.2,
+      })),
+    };
+    expect(() => sendShape(radio, store, directConversation(DALE), tooMany)).toThrow(
+      SHAPE_PROBLEMS.tooManyPoints,
+    );
+    expect(client.sentApp).toEqual([]);
+    expect(store.getSnapshot()).toEqual([]);
+  });
+
+  it('shows a shape sent to us in its direct thread, once, and drops anything else', () => {
+    const { client, store } = setup();
+    const message = {
+      type: AppMessageType.SharedShape as const,
+      id: 9,
+      sender: DALE,
+      time: NOW / 1000,
+      ...ROUTE,
+    };
+    const hear = (m: AppMessage, to = ME) =>
+      client.fire('appMessage', { ...meta, to, from: m.sender, message: m });
+    hear(message);
+    hear(message); // a relayed copy of the same (sender, message id)
+    hear({ ...message, id: 10 }, 0xffffffff); // broadcast: not a direct message
+    hear({ ...message, id: 11, shape: SharedShapeKind.Area, points: ROUTE.points.slice(0, 2) });
+    expect(store.getSnapshot()).toEqual([
+      {
+        kind: 'shape',
+        id: `app:${DALE}:9`,
+        messageId: 9,
+        conversation: directConversation(DALE),
+        from: DALE,
+        fromName: 'Dale',
+        mine: false,
+        at: NOW,
+        shape: ROUTE,
+      },
+    ]);
+    expect(conversationItems(store.getSnapshot(), party)).toEqual([]);
+  });
+
+  it('sums a shape up in one line', () => {
+    expect(shapeSummary({ shape: SharedShapeKind.Pin, points: ROUTE.points.slice(0, 1) })).toBe(
+      'Pin',
+    );
+    expect(shapeSummary(ROUTE)).toBe('Line, 3 points, 0.2 mi');
+    expect(shapeSummary({ ...ROUTE, shape: SharedShapeKind.Area })).toMatch(
+      /^Area, 3 corners, \d+ acres?$/,
+    );
+  });
+
+  it('fits a shape into its preview, a pin in the middle', () => {
+    const box = { width: 200, height: 100, pad: 10 };
+    const at = previewPoints(ROUTE.points, box);
+    for (const p of at) {
+      expect(p.x).toBeGreaterThanOrEqual(10 - 1e-9);
+      expect(p.x).toBeLessThanOrEqual(190 + 1e-9);
+      expect(p.y).toBeGreaterThanOrEqual(10 - 1e-9);
+      expect(p.y).toBeLessThanOrEqual(90 + 1e-9);
+    }
+    // North is up: the last point is the furthest north, so the highest.
+    expect(at[2]!.y).toBeLessThan(at[0]!.y);
+    expect(previewPoints(ROUTE.points.slice(0, 1), box)).toEqual([{ x: 100, y: 50 }]);
+  });
+
+  it('keeps the map overlay in memory until Hide', () => {
+    const overlay = createShapeOverlayStore();
+    const seen: unknown[] = [];
+    overlay.subscribe(() => seen.push(overlay.get()));
+    const shown = { conversation: directConversation(DALE), name: 'Dale', focus: 'app:1:2' };
+    overlay.show(shown);
+    overlay.hide();
+    expect(seen).toEqual([shown, null]);
   });
 });

@@ -132,6 +132,8 @@ describe('app-port codec', () => {
       [AppMessageType.HarvestShare]: 80,
       [AppMessageType.StandListVersion]: 32,
       [AppMessageType.OverdueAlert]: 40,
+      // One packet, never fragmented (SHARED_SHAPE_LIMITS).
+      [AppMessageType.SharedShape]: MAX_APP_PAYLOAD_BYTES,
     });
   });
 
