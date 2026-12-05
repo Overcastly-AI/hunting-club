@@ -33,10 +33,14 @@ export type SendState = (typeof SEND_STATES)[number];
  */
 type Delivery = {
   sendState?: SendState;
-  /** The Meshtastic packet id it was last sent with (the radio's ack refers to it). */
+  /**
+   * The Meshtastic packet id it went out under (the radio's ack refers to it). A text keeps its
+   * first packet id on every resend (it is the text's message id); a shape's packet id is
+   * separate from its app message id.
+   */
   packetId?: number;
   delivered?: { to: number; of: number };
-  /** Why the last try failed, as the radio told us (this app run only; not saved). */
+  /** Why the last try failed, as the radio told us (saved with the message). */
   problem?: SendProblem;
 };
 
@@ -94,13 +98,6 @@ export type TrackedPatch = Pick<TrackedItem, 'sendState' | 'delivered' | 'proble
 
 const isTracked = (item: ChatItem): item is TrackedItem => item.kind !== 'system' && item.mine;
 
-/**
- * The id a Receipt names for our message: a text's packet id (the one it last went out under,
- * so a resent text is receipted under its new packet), a shape's app message id (kept on resend).
- */
-export const receiptIdOf = (item: TrackedItem): number | undefined =>
-  item.kind === 'text' ? item.packetId : item.messageId;
-
 /** Messages kept per conversation, in memory and on the phone (the newest). */
 export const CHAT_HISTORY_LIMIT = 200;
 
@@ -116,9 +113,10 @@ export type ChatStore = {
   add(item: ChatItem): void;
   /**
    * Updates our own text or shape: by the Meshtastic packet id it went out under (the radio's
-   * send state), by its message id (a retry), or by the id a receipt names (receiptIdOf).
+   * send state), or by its message id (a retry, or the id a Receipt names: a text's packet id,
+   * kept on resend, or a shape's app message id).
    */
-  updateMine(by: 'packetId' | 'messageId' | 'receipt', id: number, patch: TrackedPatch): void;
+  updateMine(by: 'packetId' | 'messageId', id: number, patch: TrackedPatch): void;
   /** Merges saved history in (by time), skipping what arrived again since start. */
   hydrate(saved: readonly ChatItem[]): void;
 };
@@ -168,7 +166,7 @@ export function createChatStore(): ChatStore {
       const updated: TrackedItem[] = [];
       set(
         items.map((i) => {
-          if (!isTracked(i) || (by === 'receipt' ? receiptIdOf(i) : i[by]) !== id) return i;
+          if (!isTracked(i) || i[by] !== id) return i;
           const next: TrackedItem = { ...i, ...patch };
           for (const key of Object.keys(patch) as (keyof TrackedPatch)[]) {
             if (patch[key] === undefined) delete next[key];

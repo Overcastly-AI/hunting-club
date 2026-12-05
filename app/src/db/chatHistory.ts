@@ -1,4 +1,4 @@
-import type { SharedShapeData } from '@huntclub/mesh';
+import { SEND_PROBLEMS, type SendProblem, type SharedShapeData } from '@huntclub/mesh';
 
 import type { ChatHistory } from '../chat/history';
 import {
@@ -23,8 +23,13 @@ type Row = {
   send_state: SendState | null;
   delivered_to: number | null;
   delivered_of: number | null;
+  /** Migration 21; unknown names (from a newer mesh package) read back as no reason. */
+  send_problem: string | null;
   extra: string;
 };
+
+const knownProblem = (name: string | null): SendProblem | undefined =>
+  SEND_PROBLEMS.find((problem) => problem === name);
 
 /** Display-only fields kept as JSON (a shape's label is its body). */
 type Extra = {
@@ -48,9 +53,11 @@ function toItem(row: Row): ChatItem {
     return { ...identity, kind: 'system', event: extra.event!, text: row.body };
   }
   const mine = row.mine === 1;
+  const problem = knownProblem(row.send_problem);
   const delivery = {
     mine,
     ...(row.send_state ? { sendState: row.send_state } : {}),
+    ...(problem ? { problem } : {}),
     ...(row.delivered_to !== null && row.delivered_of !== null
       ? { delivered: { to: row.delivered_to, of: row.delivered_of } }
       : {}),
@@ -64,7 +71,7 @@ function toItem(row: Row): ChatItem {
     kind: 'text',
     text: row.body,
     ...(extra.place ? { place: extra.place } : {}),
-    // Our own texts are tracked by the packet id they were sent with.
+    // Our own texts keep the packet id they were first sent with (their message id).
     ...(mine ? { packetId: row.message_id } : {}),
     ...delivery,
   };
@@ -97,8 +104,8 @@ export function sqliteChatHistory(db: SqlDatabase): ChatHistory {
         await db.runAsync(
           `INSERT OR IGNORE INTO chat_messages
              (kind, sender, message_id, conversation, body, at, mine, send_state,
-              delivered_to, delivered_of, extra)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+              delivered_to, delivered_of, send_problem, extra)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
           item.kind,
           item.from,
           item.messageId,
@@ -109,6 +116,7 @@ export function sqliteChatHistory(db: SqlDatabase): ChatHistory {
           tracked?.sendState ?? null,
           tracked?.delivered?.to ?? null,
           tracked?.delivered?.of ?? null,
+          tracked?.problem ?? null,
           JSON.stringify(extraOf(item)),
         );
         await db.runAsync(
@@ -123,11 +131,13 @@ export function sqliteChatHistory(db: SqlDatabase): ChatHistory {
     },
     async update(item) {
       await db.runAsync(
-        `UPDATE chat_messages SET send_state = ?, delivered_to = ?, delivered_of = ?
+        `UPDATE chat_messages SET send_state = ?, delivered_to = ?, delivered_of = ?,
+           send_problem = ?
          WHERE kind = ? AND sender = ? AND message_id = ?`,
         item.sendState ?? null,
         item.delivered?.to ?? null,
         item.delivered?.of ?? null,
+        item.problem ?? null,
         item.kind,
         item.from,
         item.messageId,

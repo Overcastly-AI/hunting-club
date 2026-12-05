@@ -37,14 +37,14 @@ export class FakeChatClient extends Emitter<MeshClientEvents> {
   sendText = (body: string, opts?: SendOptions) => {
     this.sent.push({ text: body, opts });
     return {
-      id: 100 + this.sent.length,
+      id: opts?.id ?? 100 + this.sent.length,
       result: Promise.resolve<DeliveryResult>(this.results.shift() ?? { status: 'sent' }),
     };
   };
   sendAppMessage = (message: AppMessage, opts?: SendOptions) => {
     this.sentApp.push({ message, opts });
     return {
-      id: 500 + this.sentApp.length,
+      id: opts?.id ?? 500 + this.sentApp.length,
       result: Promise.resolve<DeliveryResult>(this.results.shift() ?? { status: 'sent' }),
     };
   };

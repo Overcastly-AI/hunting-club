@@ -297,6 +297,16 @@ CREATE INDEX chat_messages_conversation_at ON chat_messages (conversation, at);
 `;
 
 /**
+ * Why our own text or shape last failed to send (a SendProblem from @huntclub/mesh), so a restart
+ * shows the same plain-words reason and Try again. No CHECK: the mesh package may name new
+ * problems, and SQLite cannot widen a CHECK in place; the app reads back only names it knows
+ * (db/chatHistory.ts). A later remake of `chat_messages` with `chatMessagesTable` must add it.
+ */
+const chatSendProblem = `
+ALTER TABLE chat_messages ADD COLUMN send_problem TEXT;
+`;
+
+/**
  * Club map packs downloaded to this phone (PMTiles archives the club's builder
  * made, Milestone 12): the newest ready pack per club and tile source. The
  * archive itself is a file in the app's documents folder (local_uri).
@@ -469,4 +479,5 @@ export const migrations: readonly Migration[] = [
   { version: 18, name: 'map layer choices', sql: mapLayerChoices },
   { version: 19, name: 'chat shared shapes', sql: chatShapes },
   { version: 20, name: 'club roster', sql: clubRoster },
+  { version: 21, name: 'chat send problem', sql: chatSendProblem },
 ];

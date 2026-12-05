@@ -8,6 +8,7 @@ import {
   type ShapeItem,
   type TextItem,
 } from '../../chat/model';
+import { SEND_PROBLEM_TEXT, deliveryFailed, deliveryText } from '../../chat/wording';
 import { CREEK_ROUTE } from '../../test-utils/chatFixtures';
 import { persistChat } from '../../chat/history';
 import { createMigratedTestDatabase } from '../../test-utils/nodeSqlite';
@@ -81,6 +82,23 @@ describe('sqliteChatHistory', () => {
     expect(await history.load()).toEqual([
       { ...mine(9, 1), sendState: 'sent', delivered: { to: 1, of: 2 } },
     ]);
+  });
+
+  it('saves why our message failed, clears it on the next try, and reads back only known reasons', async () => {
+    const db = await createMigratedTestDatabase();
+    const history = sqliteChatHistory(db);
+    const failed: TextItem = { ...mine(9, 1), sendState: 'failed', problem: 'peer-unknown' };
+    await history.add(mine(9, 1));
+    await history.update(failed);
+    expect(await history.load()).toEqual([failed]);
+
+    await history.update({ ...mine(9, 1), sendState: 'sending' });
+    expect(await history.load()).toEqual([{ ...mine(9, 1), sendState: 'sending' }]);
+
+    // A reason a newer app named: shown as the general "not sent" line.
+    await history.update(failed);
+    await db.runAsync(`UPDATE chat_messages SET send_problem = 'from-the-future'`);
+    expect(await history.load()).toEqual([{ ...mine(9, 1), sendState: 'failed' }]);
   });
 
   it('keeps the newest messages of each conversation', async () => {
@@ -182,5 +200,26 @@ describe('persistChat', () => {
     persistChat(third, sqliteChatHistory(db));
     await new Promise((resolve) => setTimeout(resolve, 0));
     expect(third.getSnapshot()).toEqual(expected);
+  });
+
+  it('shows the same plain-words reason and Try again after a restart', async () => {
+    const db = await createMigratedTestDatabase();
+    const first = createChatStore();
+    const stopFirst = persistChat(first, sqliteChatHistory(db));
+    const dm = { ...mine(9, 1), conversation: directConversation(DALE) };
+    first.add(dm);
+    first.updateMine('packetId', 9, { sendState: 'failed', problem: 'peer-does-not-know-us' });
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    stopFirst();
+
+    const next = createChatStore();
+    const stopNext = persistChat(next, sqliteChatHistory(db));
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    stopNext();
+    const [restored] = next.getSnapshot();
+    expect(restored).toEqual({ ...dm, sendState: 'failed', problem: 'peer-does-not-know-us' });
+    const item = restored as TextItem;
+    expect(deliveryText(item)).toBe(SEND_PROBLEM_TEXT['peer-does-not-know-us'].direct);
+    expect(deliveryFailed(item)).toBe(true);
   });
 });
