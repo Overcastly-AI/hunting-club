@@ -8,10 +8,10 @@ import { colors } from '@huntclub/design/colors';
 import { APP_ID, APP_NAME, URL_SCHEME } from '@huntclub/shared/app';
 
 /**
- * EAS project id: the one place it lives. The owner runs `eas init` once (docs/IOS_BUILD.md)
- * and pastes the id it prints here. Until then EAS builds stop and ask for it.
+ * EAS project id: the one place it lives. Project @overcastly/hunt-club-mesh
+ * (docs/IOS_BUILD.md). Not a secret.
  */
-const EAS_PROJECT_ID: string | undefined = undefined;
+const EAS_PROJECT_ID = '1eac20db-892d-493e-ac78-fe1fd0200d42';
 
 /**
  * Android 8.0 (API 26): the lowest version that applies font variation axes
@@ -55,6 +55,7 @@ const CAMERA_USAGE =
 const config: ExpoConfig = {
   name: APP_NAME,
   slug: 'hunt-club-mesh',
+  owner: 'overcastly',
   scheme: URL_SCHEME,
   version: '0.1.0',
   // Each screen locks its own orientation (src/app/_layout.tsx): portrait, and landscape for /board.
