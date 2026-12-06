@@ -2,11 +2,17 @@
 // line (sunset plus grace) and the slider.
 import { UI_BORDER_WIDTH, UI_RING, uiThemes } from '@huntclub/design';
 import { CheckInMode } from '@huntclub/mesh';
-import { fireEvent, render, screen } from '@testing-library/react-native';
+import { act, fireEvent, render, screen } from '@testing-library/react-native';
 import { StyleSheet } from 'react-native';
 
 import { answerPermissionAlerts } from '../../test-utils/alerts';
-import { CHECK_IN_HERE, checkedInRadio, checkInRadio } from '../../test-utils/checkInFixtures';
+import {
+  CHECK_IN_HERE,
+  HUNTER_NAMES,
+  checkedInRadio,
+  checkInRadio,
+  heardOccupancy,
+} from '../../test-utils/checkInFixtures';
 import { placePhone } from '../../test-utils/fakeMapLibre';
 import { sizes } from '../../theme';
 import { CheckInRadioContext, type CheckInRadio } from '../CheckInRadio';
@@ -103,6 +109,27 @@ describe('Check In modes', () => {
       'Creek Stand. Dale B. is here, 730 ft away',
     ]);
     expect(screen.getByRole('radio', { name: /^Creek Stand/ })).toBeDisabled();
+  });
+
+  it("marks a stand taken when another hunter's check-in there is heard, and frees it again", async () => {
+    const radio = checkInRadio('club');
+    const heard = heardOccupancy();
+    radio.club = { ...radio.club!, ...heard };
+    const [sam] = [...HUNTER_NAMES.keys()] as [number];
+    await show(radio);
+    await fireEvent.press(screen.getByRole('radio', { name: /^At a stand/ }));
+    expect(await screen.findByRole('radio', { name: /^Oak Ridge/ })).toBeEnabled();
+
+    await act(() => heard.hear([{ node: sam, standId: 1 }]));
+    const taken = screen.getByRole('radio', { name: 'Oak Ridge. Sam L. is here, 0.2 mi away' });
+    expect(taken).toBeDisabled();
+    // Taken stands go last: Pond Box is now the nearest open one.
+    expect(modeNames()[4]).toMatch(/^Pond Box/);
+
+    await act(() => heard.hear([]));
+    expect(screen.getByRole('radio', { name: /^Oak Ridge/ })).toBeEnabled();
+    // Hearing others never sends our check-in.
+    expect(radio.checkIns.checkIn).not.toHaveBeenCalled();
   });
 
   it('names the stand on the slider once one is picked, and checks in there', async () => {

@@ -2,6 +2,7 @@ import {
   CLUB_PARTY_CHANNEL,
   CORE_CONFIG,
   CheckInBoard,
+  ChannelHeard,
   CheckInController,
   DeliveryTracker,
   HarvestSharer,
@@ -35,10 +36,10 @@ import {
 import type { BoardRadio } from '../board/BoardRadio';
 import type { ChatRadio } from '../chat/ChatRadio';
 import type { CheckInRadio } from '../checkin/CheckInRadio';
-import type { ClubArea, ClubStand } from '../checkin/placement';
+import { clubPlaceNames, type ClubArea, type ClubStand } from '../checkin/placement';
 import type { Audience } from '../domain/audience';
 import type { HarvestRadio } from '../harvest/HarvestRadio';
-import { nodePosition, type MapNames, type MapRadio } from '../map/meshMapData';
+import { memberIdentity, nodePosition, type MapNames, type MapRadio } from '../map/meshMapData';
 import type { SafetyRadio } from '../safety/SafetyRadio';
 import { PRIMARY_CHANNEL } from './RadioController';
 
@@ -86,10 +87,15 @@ export type RadioServicesOptions = Omit<CoreContext, 'client'> & {
    * to the party's channel (or a fresh private one). Never logged.
    */
   hiddenClubChannels?: readonly ChannelSet[];
+  /**
+   * Names this phone knows beyond the club's stands and areas (those come from `club`, as it is
+   * now: RadioServices.names). Checked first.
+   */
   names?: MapNames;
   /** Test hooks: receipt policy and help retry schedule overrides. */
   receipts?: Partial<CoreConfig['receipts']>;
   helpSchedule?: Partial<CoreConfig['help']>;
+  deliveryConfig?: Partial<CoreConfig['delivery']>;
   partyConfig?: Partial<CoreConfig['party']>;
   /** Sunrise and sunset for the overdue alert (default: calculated on the phone). */
   sun?: SunApi;
@@ -156,6 +162,8 @@ export class RadioServices extends Emitter<{ change: void }> {
   readonly overdue: OverdueMonitor;
   readonly receipts: ReceiptService;
   readonly delivery: DeliveryTracker;
+  /** Radios heard on each channel lately: who a group message should reach. */
+  readonly heard: ChannelHeard;
   readonly sharer: HarvestSharer;
   readonly party: PartyService;
   /** Keeps the safety state (SafetyStore) and put it back into these services at the start. */
@@ -175,7 +183,12 @@ export class RadioServices extends Emitter<{ change: void }> {
   /** The club and hidden channels the services follow now (setClub). */
   private current: ClubUpdate;
   private readonly audience: Audience;
-  private readonly names: { names?: MapNames };
+  /**
+   * Member, stand and area names for every mesh view (map, board, chat cards, safety alerts):
+   * the club's stands and areas as they are now (setClub), so another hunter's check-in reads
+   * "Creek Stand", never "Club stand", once this phone has the club's list.
+   */
+  readonly names: MapNames;
   /** The saved party put back (PartyService.restore): channel changes wait for it. */
   private readonly restored: Promise<unknown>;
   private disposed = false;
@@ -200,6 +213,7 @@ export class RadioServices extends Emitter<{ change: void }> {
       names,
       receipts,
       helpSchedule,
+      deliveryConfig,
       partyConfig,
       sun,
       partyStore,
@@ -224,6 +238,7 @@ export class RadioServices extends Emitter<{ change: void }> {
     this.board = new CheckInBoard(ctx);
     this.receipts = new ReceiptService(ctx, receipts).start();
     this.delivery = new DeliveryTracker(client);
+    this.heard = new ChannelHeard(ctx, deliveryConfig);
     this.sharer = new HarvestSharer(ctx);
     this.party = new PartyService(ctx, {
       store: partyStore ?? new MemoryPartyStore(),
@@ -267,8 +282,12 @@ export class RadioServices extends Emitter<{ change: void }> {
       group: clubInfo?.clubId ?? 'party',
     });
 
-    const withNames = names ? { names } : {};
-    this.names = withNames;
+    const place = () => clubPlaceNames(this.current.club);
+    this.names = {
+      ...names,
+      stand: (id) => names?.stand?.(id) ?? place().stand?.(id),
+      area: (id) => names?.area?.(id) ?? place().area?.(id),
+    };
     // The primary channel is the party's, or the club's in a club; a party inside a
     // club is the secondary CLUB_PARTY_CHANNEL.
     const channelOf = (group: Audience) =>
@@ -283,21 +302,21 @@ export class RadioServices extends Emitter<{ change: void }> {
       overdue: this.overdue,
       board: this.board,
       audience,
-      ...withNames,
+      names: this.names,
     };
     this.chatRadio = {
       client,
       delivery: this.delivery,
       board: this.board,
       audience,
-      ...withNames,
-      groupSize: () => {
-        // A free party: the others in it (a radio refused as over capacity was
-        // heard, but is never a member).
+      names: this.names,
+      groupSize: (segment) => {
+        // The party segment of a party (free, or inside a club): the others in it (a radio
+        // refused as over capacity was heard, but is never a member).
         const party = this.party.current;
-        if (!club && party) return party.size - 1;
-        // Otherwise everyone else our radio knows on the channel.
-        return [...client.nodes.keys()].filter((n) => n !== client.myNodeNum).length;
+        if (segment === 'party' && party) return party.size - 1;
+        // Otherwise the radios heard on its channel lately (never the whole node DB).
+        return this.heard.count(channelOf(segment));
       },
       channelOf,
       segmentOfChannel,
@@ -365,13 +384,23 @@ export class RadioServices extends Emitter<{ change: void }> {
       checkIns: this.checkIns,
       audience: this.audience,
       graceMinutes,
-      ...(club ? { club: { stands: club.stands, areas: club.areas } } : {}),
+      ...(club
+        ? {
+            club: {
+              stands: club.stands,
+              areas: club.areas,
+              board: this.board,
+              nameOf: (node: number) =>
+                memberIdentity(this.client.nodes.get(node), node, this.names).displayName,
+            },
+          }
+        : {}),
     };
     this.boardRadio = {
       ...this.mapRadio,
       graceMinutes,
       stands: club?.stands ?? [],
-      ...this.names,
+      names: this.names,
     };
   }
 
@@ -435,6 +464,7 @@ export class RadioServices extends Emitter<{ change: void }> {
     this.help.dispose();
     this.helpInbox.dispose();
     this.delivery.dispose();
+    this.heard.dispose();
     this.board.dispose();
   }
 }

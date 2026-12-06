@@ -166,17 +166,19 @@ export function RadioProvider({
     [services, setupStatus],
   );
 
-  // The map shows live party members while there is a link.
+  // The map shows live party members while there is a link, with the club's stand and area names
+  // as they are now (a club reload gives a new mapRadio, so this runs again).
+  const names = services?.names;
   useEffect(() => {
     if (!mapRadio) return;
-    const stop = connectMapData(mapRadio, mapStore, options.names);
+    const stop = connectMapData(mapRadio, mapStore, names);
     return () => {
       stop();
       // Keep the last known positions, but never show them as live.
       const last = mapStore.getSnapshot();
       mapStore.set({ ...last, mesh: { ...last.mesh, radioConnected: false } });
     };
-  }, [mapRadio, mapStore, options.names]);
+  }, [mapRadio, mapStore, names]);
 
   const snapshot = useSyncExternalStore(controller.subscribe, controller.getSnapshot);
   const value = useMemo<RadioContextValue>(

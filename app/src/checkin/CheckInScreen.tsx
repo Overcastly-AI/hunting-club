@@ -17,7 +17,7 @@ import { ensureLocationPermission } from '../permissions/location';
 import { radioCopy } from '../radio/copy';
 import { NeedsRadio } from '../radio/ui/NeedsRadio';
 import { makeUiStyles, sizes, spacing, uiText } from '../theme';
-import { useCheckInActions, useCheckInState } from './CheckInRadio';
+import { useCheckInActions, useCheckInState, useClubStands } from './CheckInRadio';
 import { SLIDE_TO_CHECK_OUT } from './CheckOutSheet';
 import { CHANGE_MODE, checkInChoices } from './modes';
 import { overdueNote } from './overdueNote';
@@ -92,6 +92,8 @@ export function CheckInScreen({
   const now = useNow();
   const { checkIn, checkOut, status } = useCheckInActions(radio);
   const club = radio?.audience === 'club' ? radio.club : undefined;
+  // Who is in each stand now, as heard over the mesh: a taken stand shows who and can't be picked.
+  const clubStands = useClubStands(radio);
   const choices = checkInChoices(!!club);
   // Opens on where you are checked in now, so nothing reads as a change until you pick one.
   const [draft, setDraft] = useState<CheckInDraft>(() =>
@@ -194,7 +196,7 @@ export function CheckInScreen({
                 aside={standHint ? <Text style={styles.hint}>{standHint}</Text> : null}
               />
               <StandList
-                stands={club.stands}
+                stands={clubStands ?? club.stands}
                 here={pin}
                 chosen={draft.standId}
                 onChoose={(standId) => setDraft((d) => ({ ...d, standId }))}
