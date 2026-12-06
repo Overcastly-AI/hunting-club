@@ -1,4 +1,4 @@
-import { UI_BORDER_WIDTH, UI_RING } from '@huntclub/design';
+import { UI_BORDER_WIDTH, UI_RING, uiControl } from '@huntclub/design';
 import { basemapThumbName, type BasemapRow } from '@huntclub/shared';
 import { Image, Pressable, Text, View } from 'react-native';
 
@@ -7,11 +7,16 @@ import { BASEMAP_THUMBS } from '../basemapThumbs';
 import { Badge } from '../../ui';
 
 /**
- * A thumbnail (redesign spec 6.4, 6.8): its picture 72 x 48, radius md, a 1 px `--border` edge,
- * its name 13/500 under it, 6 apart. The chosen one has the 2 px `--primary` ring (`UI_RING`) 2 px
- * outside the picture, and its name in `--foreground` (the others' in `--muted-foreground`).
+ * A thumbnail (redesign spec 6.4, 6.8): its picture the shared `basemapThumb` size (96 x 64, as
+ * the web's), radius md, a 1 px `--border` edge, its name 13/500 under it, 6 apart. The chosen one
+ * has the 2 px `--primary` ring (`UI_RING`) 2 px outside the picture, and its name in
+ * `--foreground` (the others' in `--muted-foreground`).
  */
-export const BASEMAP_THUMB = { width: 72, height: 48, gap: 6 } as const;
+export const BASEMAP_THUMB = {
+  width: uiControl.basemapThumbWidth.touch,
+  height: uiControl.basemapThumbHeight.touch,
+  gap: 6,
+} as const;
 
 type Props = {
   row: BasemapRow;
@@ -32,7 +37,7 @@ export function BasemapThumb({ row, onPress }: Props) {
     <Pressable
       accessibilityRole="button"
       accessibilityLabel={layer.label}
-      accessibilityValue={{ text: badge.label }}
+      {...(badge ? { accessibilityValue: { text: badge.label } } : {})}
       accessibilityState={{ selected }}
       onPress={onPress}
       style={({ pressed }) => [styles.thumb, pressed && styles.pressed]}
@@ -53,9 +58,11 @@ export function BasemapThumb({ row, onPress }: Props) {
       </View>
       <Text style={[styles.label, selected && styles.labelOn]}>{layer.label}</Text>
       {/* The rows' badge (Offline or Needs signal), centred under the name. */}
-      <View style={styles.badge}>
-        <Badge variant={badge.tone} label={badge.label} />
-      </View>
+      {badge ? (
+        <View style={styles.badge}>
+          <Badge variant={badge.tone} label={badge.label} />
+        </View>
+      ) : null}
     </Pressable>
   );
 }

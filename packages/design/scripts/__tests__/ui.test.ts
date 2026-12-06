@@ -94,7 +94,17 @@ describe('shadcn tokens from theme.ts (redesign spec 1 to 3)', () => {
     expect(sizes.minTapTarget).toBe(48);
     // The hit area is never less than any touch control it surrounds.
     for (const [name, size] of Object.entries(uiControl))
-      if (!['tableRow', 'listRow', 'sidebar', 'sidebarRail', 'tabBar'].includes(name))
+      if (
+        ![
+          'tableRow',
+          'listRow',
+          'sidebar',
+          'sidebarRail',
+          'tabBar',
+          'basemapThumbWidth',
+          'basemapThumbHeight',
+        ].includes(name)
+      )
         expect(size.touch).toBeLessThanOrEqual(uiControl.hit.touch);
   });
 

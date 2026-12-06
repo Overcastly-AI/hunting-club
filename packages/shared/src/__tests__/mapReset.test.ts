@@ -1,5 +1,5 @@
 import type { Bounds } from '../maps';
-import { asksToFindLand, MAP_RESET_CAMERA, mapResetTarget } from '../mapReset';
+import { asksToFindLand, clubMapOpening, MAP_RESET_CAMERA, mapResetTarget } from '../mapReset';
 
 const YOU = { lat: 40.8, lon: -77.86 };
 const GROUND: Bounds = [-77.9, 40.78, -77.84, 40.82];
@@ -65,5 +65,20 @@ describe('mapResetTarget', () => {
     expect(asksToFindLand(mapResetTarget({ you: YOU }))).toBe(false);
     expect(asksToFindLand(mapResetTarget({ ground: GROUND }))).toBe(false);
     expect(asksToFindLand(mapResetTarget({ savedMaps: saved }))).toBe(false);
+  });
+});
+
+describe('clubMapOpening', () => {
+  it("opens a club map on the club's ground, even with a fix elsewhere", () => {
+    expect(clubMapOpening({ you: YOU, ground: GROUND, savedMaps: saved })).toEqual({
+      kind: 'ground',
+      bounds: GROUND,
+    });
+  });
+
+  it('with no ground, opens where the reset goes', () => {
+    expect(clubMapOpening({ you: YOU, savedMaps: saved })).toEqual({ kind: 'you', center: YOU });
+    expect(clubMapOpening({ savedMaps: saved })).toEqual({ kind: 'savedMap', bounds: NEW_MAP });
+    expect(clubMapOpening({})).toEqual({ kind: 'none' });
   });
 });

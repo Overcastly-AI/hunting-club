@@ -32,7 +32,7 @@ export interface CasedLine {
 export interface BasemapPalette {
   /** The style's name, as the Info sheet and the thumbnails say it. */
   readonly name: string;
-  /** Light paper: the club's property line takes its stronger stroke (`boundary.onLight`). */
+  /** Light paper: the club's areas draw their halo whole (`areaOutline.onLight`). */
   readonly light: boolean;
   /** The ground under everything (the paper, or what shows before the aerial loads). */
   readonly ground: string;

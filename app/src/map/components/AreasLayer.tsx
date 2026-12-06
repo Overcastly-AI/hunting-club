@@ -14,8 +14,8 @@ import { sizes, useMapPicture } from '../../theme';
 import type { AreaLabel, LabelledArea } from '../mapLabels';
 import { MapLabel } from './MapLabel';
 
-/** A shared layer definition (`areaLayers`) as this MapLibre's Layer. */
-function StyleLayer({ layer }: { layer: MapStyleLayer }) {
+/** A shared layer definition (`areaLayers`, `propertyLineLayers`) as this MapLibre's Layer. */
+export function StyleLayer({ layer }: { layer: MapStyleLayer }) {
   return (
     <Layer
       id={layer.id}

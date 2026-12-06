@@ -192,8 +192,7 @@ describe('the map styles', () => {
   });
 
   it('scale an overlay by its opacity step', () => {
-    const on = switchOverlay(DEFAULT_LAYER_CHOICES, 'hillshade', true);
-    const low = setOverlayOpacity(on, 'hillshade', 'low');
+    const low = setOverlayOpacity(DEFAULT_LAYER_CHOICES, 'hillshade', 'low');
     const shade = (c: LayerChoices) =>
       buildMapStyle(c, { theme: 'dark' }).layers.find((l) => l.id === 'hillshade')!.paint!;
     expect(shade(low)['hillshade-exaggeration']).toBeCloseTo(

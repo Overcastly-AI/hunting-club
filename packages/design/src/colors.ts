@@ -46,7 +46,10 @@ export const colors = {
   mapHalo: '#0B0D0E',
 } as const;
 
-/** Club property line: white at 85% plus a 1 px accent inner line. */
+/**
+ * The club's line in the aerial illustration (aerial.ts, the site's and sign-in's art): white at
+ * 85% plus a 1 px accent inner line. The live maps draw the property line from `mapPictures`.
+ */
 export const boundary = {
   stroke: 'rgba(255, 255, 255, 0.85)',
   width: 4,
@@ -135,12 +138,8 @@ export interface MapPicture {
   readonly you: string;
   /** The map's ground before tiles load (MapLibre's background). */
   readonly ground: string;
-  /** The club's property line, and on a light basemap its stroke and the halo under it. */
-  readonly line: {
-    readonly stroke: string;
-    readonly innerLine: string;
-    readonly onLight: { readonly stroke: string; readonly halo: string };
-  };
+  /** The club's property line and the dark casing under it (mapChrome.lines.property). */
+  readonly line: { readonly stroke: string; readonly casing: string };
   /** A club area's dashed outline and wash, and the band under the dashes. */
   readonly area: { readonly color: string; readonly halo: string };
   /** A pin, line or area shared in a direct message, and its band. */
@@ -155,11 +154,7 @@ const FIELD_PICTURE: MapPicture = {
   halo: colors.mapHalo,
   you: colors.accent,
   ground: colors.surface,
-  line: {
-    stroke: boundary.stroke,
-    innerLine: boundary.innerLine,
-    onLight: { stroke: boundary.onLight.stroke, halo: boundary.onLight.halo },
-  },
+  line: { stroke: dark.mapLine, casing: dark.mapCasing },
   area: { color: areaOutline.color, halo: areaOutline.halo.color },
   shared: { color: sharedMark.color, halo: sharedMark.halo.color },
   imagery: null,
@@ -173,11 +168,7 @@ const RED_LIGHT_PICTURE: MapPicture = {
   halo: red.mapCasing,
   you: red.accent,
   ground: red.canvas,
-  line: {
-    stroke: red.mapLine,
-    innerLine: red.accent,
-    onLight: { stroke: red.mapLine, halo: red.mapCasing },
-  },
+  line: { stroke: red.mapLine, casing: red.mapCasing },
   area: { color: red.wind, halo: red.mapCasing },
   shared: { color: red.text, halo: red.mapCasing },
   imagery: RED_LIGHT_IMAGERY,

@@ -32,7 +32,7 @@
 | `alert` | `--alert` | `#FF5A4E` | `#C2281C` | `#FF2A17` |
 | `onAlert` | `--alert-foreground` | `#1A0503` | `#FFFFFF` | `#120202` |
 | `wind` | `--wind` | `#8EC5FF` | `#1B5EA6` | `#D82818` |
-| `mapLine` | `--map-line` | `#F4F2EA` | `#F4F2EA` | `#C42A1E` |
+| `mapLine` | `--map-line` | `#CCFF00` | `#CCFF00` | `#C42A1E` |
 | `mapCasing` | `--map-casing` | `#0A0C0B` | `#0A0C0B` | `#060101` |
 
 **Field (dark): 74 pairs checked, 0 below the floor.**

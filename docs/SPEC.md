@@ -264,7 +264,7 @@ The look is the map-first direction, approved by the owner on 2026-11-27: docs/D
 | wind | wind | #8EC5FF | Wind arrow |
 | water-label | water-text | #C9DCDD | Creek and pond names |
 | map-halo | halo | #0B0D0E | 3 px outline behind all map text |
-| boundary | | #FFFFFF at 85% + 1 px accent inner line | Club property line |
+| map-line | mapLine | #CCFF00, 4 px over a 7 px map-casing (clubLayers `propertyLineLayers`) | Club property line: hi-vis, never a road's white |
 
 **Public site:** drawn in the same two themes as the app and the admin (dark by default, daylight when the device prefers light); there are no separate light bands.
 

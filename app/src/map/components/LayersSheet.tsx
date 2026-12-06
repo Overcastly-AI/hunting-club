@@ -40,7 +40,6 @@ import {
   ChevronRight,
   Download,
   Droplets,
-  Fullscreen,
   Info,
   Map as MapIcon,
   MapPin,
@@ -88,8 +87,6 @@ type Props = {
   onShowLegend: (id: OverlayId) => void;
   /** Overlays this map has nothing for (Club areas where the club's areas have no outlines). */
   hidden?: readonly OverlayId[];
-  /** Frames the club's ground (its map pack, or its stands); unset with nothing to frame. */
-  onFitProperty?: () => void;
   /** What Reset to default goes back to: the catalog's (the Map tab), or the club map's Hybrid. */
   defaults?: LayerChoices;
   packs: readonly MapPack[];
@@ -144,9 +141,6 @@ export const clubPackText = (pack: LocalClubMapPack): string =>
  */
 export const SAVED_ON_THIS_PHONE = APP_LABELS.savedOnThisPhone;
 
-/** The Layers button that frames the club's ground. */
-export const FIT_PROPERTY = 'Fit property';
-
 /** The Saved on this phone row's second line: the club's map, else how many areas, else none. */
 export function savedSummary(packs: readonly MapPack[], clubPack?: LocalClubMapPack): string {
   if (clubPack) return joinMeta([CLUB_MAP_TITLE, clubPackText(clubPack)]);
@@ -174,9 +168,9 @@ const savedOnPhone =
 
 /**
  * Map layers (redesign spec 6.8; docs/research/map-layers-2026-12-05.md "Layer picker spec"),
- * drawn from the shared picker model (`layerPicker`), as the web's Layers panel is: Fit property
- * in its header beside Close; the Basemap group's 72 x 48 real-tile thumbnails (the chosen one
- * ringed in primary); Recent chips (the last overlays turned on) and Reset to default, at the top
+ * drawn from the shared picker model (`layerPicker`), as the web's Layers panel is (Fit property
+ * is a map control, MapControls): the Basemap group's real-tile thumbnails (BASEMAP_THUMB, three
+ * to a row; the chosen one ringed in primary); Recent chips (the last overlays turned on) and Reset to default, at the top
  * of the overlays; each other group's 48 px rows (icon, label over its source line, Offline or Needs signal, Info, Switch;
  * the whole row toggles, and an overlay that is on and offers it shows Low, Medium, Full); the
  * maps saved on this phone, a row that opens them (each downloaded area with its state and
@@ -190,7 +184,6 @@ export function LayersSheet({
   onChoicesChange,
   onShowLegend,
   hidden,
-  onFitProperty,
   defaults,
   packs,
   clubPack,
@@ -361,23 +354,7 @@ export function LayersSheet({
   }
 
   return (
-    <Sheet
-      visible={visible}
-      steady
-      title={APP_LABELS.layers}
-      onClose={close}
-      headerAction={
-        onFitProperty ? (
-          <Button
-            variant="ghost"
-            size="icon-sm"
-            icon={Fullscreen}
-            label={FIT_PROPERTY}
-            onPress={onFitProperty}
-          />
-        ) : null
-      }
-    >
+    <Sheet visible={visible} steady title={APP_LABELS.layers} onClose={close}>
       <View style={styles.basemaps}>
         <Text accessibilityRole="header" style={styles.group}>
           {MAP_LAYER_GROUP_LABELS.basemap}
@@ -494,7 +471,7 @@ function LayerRow({
   const disabled = unavailable !== null;
   const press = ({ pressed }: { pressed: boolean }) => [pressed && styles.pressed];
   return (
-    <View style={styles.layerBlock}>
+    <View testID={`layer-row-${layer.id}`} style={styles.layerBlock}>
       <View style={styles.layerLine}>
         <Pressable
           accessibilityRole="switch"
@@ -513,7 +490,7 @@ function LayerRow({
           <View style={styles.layerTexts}>
             <Text style={[styles.layerLabel, disabled && styles.muted]}>{layer.label}</Text>
             <View testID={`layer-second-line-${layer.id}`} style={styles.secondLine}>
-              <Badge variant={badge.tone} label={badge.label} />
+              {badge ? <Badge variant={badge.tone} label={badge.label} /> : null}
               <Text style={[styles.savedDetail, styles.sourceLine]}>
                 {unavailable ?? layer.sourceLine}
               </Text>
@@ -622,7 +599,7 @@ function SavedRow({
 
 const useStyles = makeUiStyles((ui) => ({
   basemaps: { gap: spacing[2] },
-  thumbs: { flexDirection: 'row', gap: spacing[3] },
+  thumbs: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing[3] },
   group: {
     ...uiText('label'),
     color: ui.colors['muted-foreground'],

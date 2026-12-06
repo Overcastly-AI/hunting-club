@@ -6,6 +6,8 @@ import {
   EARTH_CIRCUMFERENCE_METRES,
   mercatorLonLat,
   mercatorXY,
+  clubGroundBounds,
+  pointsBounds,
   polygonRings,
   USGS_MAX_TILE_ZOOM,
   USGS_TILE_SIZE,
@@ -71,16 +73,23 @@ export interface Projection {
 
 /** Every point the plan draws, or none (a club with no property line, areas or stands yet). */
 export function planBounds(geometry: PlanGeometry): Bounds | null {
-  const points: [number, number][] = [
+  return pointsBounds([
     ...(geometry.boundary ? polygonRings(geometry.boundary).flat() : []),
     ...geometry.areas.flatMap((a) => polygonRings(a.boundary).flat()),
     ...geometry.stands.map((s): [number, number] => [s.lon, s.lat]),
-  ];
-  if (points.length === 0) return null;
-  const lons = points.map((p) => p[0]);
-  const lats = points.map((p) => p[1]);
-  return [Math.min(...lons), Math.min(...lats), Math.max(...lons), Math.max(...lats)];
+  ]);
 }
+
+/**
+ * The club's ground a club map opens on and Fit property frames (the shared `clubGroundBounds`):
+ * its property line, else its areas and stands.
+ */
+export const groundBounds = (geometry: PlanGeometry): Bounds | null =>
+  clubGroundBounds({
+    boundary: geometry.boundary,
+    areas: geometry.areas.map((a) => a.boundary),
+    points: geometry.stands.map((s) => [s.lon, s.lat] as const),
+  });
 
 /** The middle of a box: where sunrise and sunset are worked out for the club. */
 export const boundsCentre = ([west, south, east, north]: Bounds) => ({
