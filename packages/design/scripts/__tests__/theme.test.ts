@@ -1,5 +1,5 @@
 import { runInNewContext } from 'node:vm';
-import { colors } from '../../src/colors';
+import { colors, imageryColor, imageryVeil, mapPictures } from '../../src/colors';
 import {
   blendOver,
   contrastRatio,
@@ -20,6 +20,8 @@ import {
 import { STATUS_TONE_COLORS, STATUS_TONES } from '../../src/components';
 import { radii, sizes, space, spacing } from '../../src/sizes';
 import {
+  APP_THEME_PREFERENCES,
+  RED_LIGHT_IMAGERY,
   THEME_ATTRIBUTE,
   WEB_DEFAULT_THEME_PREFERENCE,
   DAYLIGHT_BODY_TOKENS,
@@ -39,6 +41,7 @@ import { fontAxisLimits, fontSize, fontWidth, textScale } from '../../src/type';
 import { uiControl } from '../../src/ui';
 
 const THEME_NAMES = Object.keys(themes) as ThemeName[];
+const HEX = /^#[0-9A-F]{6}$/i;
 const MIN = { text: MIN_TEXT_CONTRAST, ui: MIN_UI_CONTRAST } as const;
 
 /** [theme, foreground, background, minimum] for every rule, in both themes. */
@@ -50,7 +53,7 @@ const PAIRS = THEME_NAMES.flatMap((theme) =>
 
 describe('theme contrast (fails the build if any pair drops under its threshold)', () => {
   it('checks every theme', () => {
-    expect(THEME_NAMES).toEqual(['dark', 'light']);
+    expect(THEME_NAMES).toEqual(['dark', 'light', 'red']);
     expect(PAIRS.length).toBeGreaterThan(100);
   });
 
@@ -59,9 +62,9 @@ describe('theme contrast (fails the build if any pair drops under its threshold)
     expect(contrastRatio(c[fg], c[bg])).toBeGreaterThanOrEqual(min);
   });
 
-  it('defines the same tokens in every theme', () => {
-    expect(Object.keys(themes.light.colors).sort()).toEqual(Object.keys(themes.dark.colors).sort());
-    expect(Object.keys(themes.light.effects).sort()).toEqual(
+  it.each(THEME_NAMES)('defines the same tokens in the %s theme as in dark', (name) => {
+    expect(Object.keys(themes[name].colors).sort()).toEqual(Object.keys(themes.dark.colors).sort());
+    expect(Object.keys(themes[name].effects).sort()).toEqual(
       Object.keys(themes.dark.effects).sort(),
     );
   });
@@ -134,6 +137,11 @@ describe('theme contrast (fails the build if any pair drops under its threshold)
     for (const fg of HUD_TEXT_TOKENS)
       expect(contrastRatio(c[fg], hud)).toBeGreaterThanOrEqual(MIN_TEXT_CONTRAST);
     expect(themes[name].effects.hud.toLowerCase()).toBe(`${c.plate}eb`.toLowerCase());
+  });
+
+  it('keeps every theme a valid #RRGGBB set', () => {
+    for (const theme of THEME_NAMES)
+      for (const value of Object.values(themes[theme].colors)) expect(value).toMatch(HEX);
   });
 
   it('keeps the map tokens equal to their theme sources', () => {
@@ -317,10 +325,113 @@ describe('type, spacing, radii and motion', () => {
 });
 
 describe('theme choice labels', () => {
-  it('names every choice in one word, each different', () => {
-    const labels = THEME_PREFERENCES.map((p) => THEME_PREFERENCE_LABELS[p]);
-    expect(labels).toEqual(['System', 'Dark', 'Light']);
-    expect(Object.keys(THEME_PREFERENCE_LABELS).sort()).toEqual([...THEME_PREFERENCES].sort());
+  it('names every choice plainly, each different', () => {
+    expect(THEME_PREFERENCES.map((p) => THEME_PREFERENCE_LABELS[p])).toEqual([
+      'System',
+      'Dark',
+      'Light',
+    ]);
+    expect(APP_THEME_PREFERENCES.map((p) => THEME_PREFERENCE_LABELS[p])).toEqual([
+      'System',
+      'Dark',
+      'Light',
+      'Red light',
+    ]);
+    expect(Object.keys(THEME_PREFERENCE_LABELS).sort()).toEqual([...APP_THEME_PREFERENCES].sort());
+  });
+
+  it('offers red light in the app only, never on the web', () => {
+    expect(APP_THEME_PREFERENCES).toContain('red');
+    expect(THEME_PREFERENCES).not.toContain('red');
+    expect(themeBootstrapJs()).not.toContain('red');
+  });
+});
+
+describe('red light (night)', () => {
+  const red = themes.red;
+  /** #RRGGBB(AA) → 0 to 255 channels. */
+  const rgb = (hex: string) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16));
+  /** WCAG relative luminance: white is 1. */
+  const lum = (hex: string) => (contrastRatio(hex, '#000000') - 1) / 20;
+  /** Everything red light draws: its tokens, the HUD fill and the map's picture. */
+  const drawn = [
+    ...Object.entries(red.colors),
+    ['hud', red.effects.hud.slice(0, 7)],
+    ...Object.entries({
+      text: mapPictures.red.text,
+      halo: mapPictures.red.halo,
+      you: mapPictures.red.you,
+      ground: mapPictures.red.ground,
+      line: mapPictures.red.line.stroke,
+      innerLine: mapPictures.red.line.innerLine,
+      lineOnLight: mapPictures.red.line.onLight.stroke,
+      lineHalo: mapPictures.red.line.onLight.halo,
+      area: mapPictures.red.area.color,
+      areaHalo: mapPictures.red.area.halo,
+      shared: mapPictures.red.shared.color,
+      sharedHalo: mapPictures.red.shared.halo,
+      veil: RED_LIGHT_IMAGERY.veil,
+      worstGround: HUD_WORST_GROUND.red,
+    }),
+  ] as [string, string][];
+
+  it.each(drawn)('draws %s (%s) as a red: never blue, never green, never grey-white', (_, hex) => {
+    const [r, g, b] = rgb(hex) as [number, number, number];
+    expect(b).toBeLessThanOrEqual(g);
+    // A red leads; the near-black surfaces may lead only a little (they are almost black).
+    expect(g).toBeLessThanOrEqual(Math.max(0.45 * r, 50));
+    if (r > 50) expect(r).toBeGreaterThan(g);
+  });
+
+  it.each(drawn)('draws %s (%s) dim: nothing bright on the screen before dawn', (_, hex) => {
+    // About a third of white at most (dark's text is 0.85, daylight's page 0.93).
+    expect(lum(hex)).toBeLessThanOrEqual(0.35);
+  });
+
+  it('greys and dims the imagery under a red veil, and the HUD stays readable over it', () => {
+    expect(RED_LIGHT_IMAGERY.saturation).toBe(-1);
+    expect(RED_LIGHT_IMAGERY.brightnessMax).toBeLessThan(0.5);
+    const hud = blendOver(red.colors.plate, HUD_WORST_GROUND.red, HUD_ALPHA);
+    for (const fg of HUD_TEXT_TOKENS)
+      expect(contrastRatio(red.colors[fg], hud)).toBeGreaterThanOrEqual(MIN_TEXT_CONTRAST);
+  });
+
+  it('keeps words on the map readable on their halo, and the lines on their casing', () => {
+    const p = mapPictures.red;
+    expect(contrastRatio(p.text, p.halo)).toBeGreaterThanOrEqual(MIN_TEXT_CONTRAST);
+    for (const mark of [p.line.stroke, p.area.color, p.shared.color, p.you])
+      expect(contrastRatio(mark, p.halo)).toBeGreaterThanOrEqual(MIN_UI_CONTRAST);
+  });
+
+  it('draws a legend swatch of the imagery the way the map draws that imagery', () => {
+    expect(imageryColor('#3D80D6', mapPictures.dark)).toBe('#3D80D6');
+    expect(imageryColor('#FFFFFF', mapPictures.red)).toBe(HUD_WORST_GROUND.red);
+    for (const swatch of ['#3D80D6', '#F2D21B', '#8FD8CE', '#000000']) {
+      const [r, g, b] = rgb(imageryColor(swatch, mapPictures.red)) as [number, number, number];
+      expect(b).toBeLessThanOrEqual(g);
+      expect(r).toBeGreaterThan(g);
+      expect(lum(imageryColor(swatch, mapPictures.red))).toBeLessThanOrEqual(0.35);
+    }
+    expect(imageryVeil(mapPictures.dark)).toBeNull();
+    // A white thumbnail under the veil comes out no brighter than the map's brightest ground.
+    const veil = imageryVeil(mapPictures.red)!;
+    expect(lum(blendOver(veil.color, '#FFFFFF', veil.opacity))).toBeLessThanOrEqual(
+      lum(HUD_WORST_GROUND.red) + 0.01,
+    );
+  });
+
+  it('draws dark and daylight maps the same picture, as before', () => {
+    expect(mapPictures.light).toBe(mapPictures.dark);
+    expect(mapPictures.dark).toMatchObject({
+      text: colors.text,
+      halo: colors.mapHalo,
+      you: colors.accent,
+      imagery: null,
+    });
+  });
+
+  it('is a dark theme to the platform (status bar, keyboards)', () => {
+    expect(red.colorScheme).toBe('dark');
   });
 });
 

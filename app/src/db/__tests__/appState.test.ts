@@ -3,10 +3,12 @@ import {
   loadNameSkippedAt,
   loadOnboardedAt,
   loadProfile,
+  loadTextSize,
   loadThemePreference,
   markNameSkipped,
   markOnboarded,
   saveProfile,
+  saveTextSize,
   saveThemePreference,
 } from '../appState';
 import { migrate } from '../migrate';
@@ -49,7 +51,40 @@ describe('app state', () => {
     expect(await loadThemePreference(db)).toBe('light');
   });
 
-  it('refuses a theme that is not System, Dark or Light', async () => {
+  it('remembers red light', async () => {
+    const db = createTestDatabase();
+    await migrate(db, migrations);
+    await saveThemePreference(db, 'red');
+    expect(await loadThemePreference(db)).toBe('red');
+  });
+
+  it('follows the phone’s text size until the hunter picks one, and remembers it', async () => {
+    const db = createTestDatabase();
+    await migrate(db, migrations);
+    expect(await loadTextSize(db)).toBe('phone');
+
+    await saveTextSize(db, '200');
+    expect(await loadTextSize(db)).toBe('200');
+    await expect(db.runAsync("UPDATE app_state SET text_size = '300'")).rejects.toThrow(/CHECK/);
+  });
+
+  it('keeps everything a phone had saved when red light and text size arrive', async () => {
+    const db = createTestDatabase();
+    await migrate(db, migrations.slice(0, 21));
+    await markOnboarded(db, 1_234);
+    await saveProfile(db, { displayName: 'Jake Smith', initials: 'JS' });
+    await markNameSkipped(db, 5_678);
+    await saveThemePreference(db, 'light');
+
+    await migrate(db, migrations);
+    expect(await loadOnboardedAt(db)).toBe(1_234);
+    expect(await loadProfile(db)).toEqual({ displayName: 'Jake Smith', initials: 'JS' });
+    expect(await loadNameSkippedAt(db)).toBe(5_678);
+    expect(await loadThemePreference(db)).toBe('light');
+    expect(await loadTextSize(db)).toBe('phone');
+  });
+
+  it('refuses a theme that is not System, Dark, Light or Red light', async () => {
     const db = createTestDatabase();
     await migrate(db, migrations);
     await expect(db.runAsync("UPDATE app_state SET theme_preference = 'sepia'")).rejects.toThrow(

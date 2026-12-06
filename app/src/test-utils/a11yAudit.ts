@@ -1,5 +1,7 @@
-import { PixelRatio, StyleSheet } from 'react-native';
+import { Dimensions, PixelRatio, StyleSheet } from 'react-native';
 import type { TestInstance } from 'test-renderer';
+
+import { UI_MIN_TEXT } from '@huntclub/design';
 
 import { sizes } from '../theme';
 
@@ -17,6 +19,18 @@ export const LARGE_FONT_SCALE = 2;
 /** Renders as if the phone's text size were set to LARGE_FONT_SCALE. */
 export function setLargeText(): void {
   jest.spyOn(PixelRatio, 'getFontScale').mockReturnValue(LARGE_FONT_SCALE);
+}
+
+/**
+ * Renders as if the phone's text size were left at 100 %, so only the app's own Text size
+ * (Settings → Text size) enlarges the type.
+ */
+export function setPhoneTextAt100(): void {
+  jest.spyOn(PixelRatio, 'getFontScale').mockReturnValue(1);
+  const window = Dimensions.get('window');
+  jest
+    .spyOn(Dimensions, 'get')
+    .mockImplementation((dim) => (dim === 'window' ? { ...window, fontScale: 1 } : window));
 }
 
 const TAPPABLE_ROLES = new Set(['button', 'link', 'radio', 'tab', 'checkbox', 'switch']);
@@ -57,7 +71,15 @@ function spokenWholeAbove(node: TestInstance, words: string): boolean {
   return false;
 }
 
-function textProblems(node: TestInstance): string[] {
+/**
+ * The app's own Text size on top of the phone's (Settings → Text size): `textFactor` is what
+ * the app multiplies its type by (`useTextScale().factor`). A Text capped at
+ * `maxFontSizeMultiplier` then still reaches 200% when the cap times the factor does, and every
+ * word drawn must be at least 13 px times the factor, or it is not following the setting.
+ */
+export type TextSizeOptions = { textFactor?: number };
+
+function textProblems(node: TestInstance, { textFactor = 1 }: TextSizeOptions): string[] {
   const { props } = node;
   const words = [props.children].flat().join('');
   const text = `Text "${words}"`;
@@ -68,10 +90,13 @@ function textProblems(node: TestInstance): string[] {
   if (props.allowFontScaling === false) problems.push(`${text} ignores the text size setting`);
   if (
     typeof props.maxFontSizeMultiplier === 'number' &&
-    props.maxFontSizeMultiplier < LARGE_FONT_SCALE
+    props.maxFontSizeMultiplier * textFactor < LARGE_FONT_SCALE
   ) {
     problems.push(`${text} stops growing at ${props.maxFontSizeMultiplier}×`);
   }
+  const { fontSize } = styleOf(node);
+  if (textFactor > 1 && typeof fontSize === 'number' && fontSize < UI_MIN_TEXT * textFactor)
+    problems.push(`${text} is ${fontSize} px: it does not follow the Text size`);
   const box = fixedHeightAbove(node);
   if (box) problems.push(`${text} sits in a fixed-height ${box.type}`);
   return problems;
@@ -113,12 +138,12 @@ function tappableProblems(node: TestInstance): string[] {
 }
 
 /** Everything on the rendered screen that breaks the accessibility rules; empty when it passes. */
-export function a11yProblems(container: TestInstance): string[] {
+export function a11yProblems(container: TestInstance, options: TextSizeOptions = {}): string[] {
   return container
     .queryAll(() => true)
     .filter((node) => !hidden(node))
     .flatMap((node) => {
-      if (node.type === 'Text') return textProblems(node);
+      if (node.type === 'Text') return textProblems(node, options);
       if (node.type === 'TextInput' && !node.props.accessibilityLabel) {
         return [`TextInput "${node.props.placeholder ?? ''}" has no spoken label`];
       }

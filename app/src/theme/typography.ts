@@ -1,6 +1,12 @@
-import type { TextStyle } from 'react-native';
+import type { TextStyle, ViewStyle } from 'react-native';
 
-import { colors, sizes } from '@huntclub/design';
+import {
+  DEFAULT_TEXT_SIZE_PREFERENCE,
+  type MapPicture,
+  MAX_TEXT_SCALE,
+  sizes,
+  textScaleFor,
+} from '@huntclub/design';
 
 // Platform-neutral type tokens live in @huntclub/design; this file only adds the React Native
 // helpers the map and the screens use beside uiText (ui.ts).
@@ -12,21 +18,34 @@ import { colors, sizes } from '@huntclub/design';
 export const tabularNums = { fontVariant: ['tabular-nums'] } as const satisfies TextStyle;
 
 /**
- * Largest system text size the app follows (spec: support up to 200%). Pass it
- * as `maxFontSizeMultiplier` wherever text must stay inside a fixed layout.
+ * Largest text size the app draws (spec: support up to 200%). Text that must stay inside a fixed
+ * layout stops there: its `maxFontSizeMultiplier` is `useTextScale().maxMultiplier`, which is this
+ * at the phone's own text size.
  */
-export const maxFontScale = 2;
+export const maxFontScale = MAX_TEXT_SCALE;
 
 /**
- * How many times its size map text is drawn at the system text size `fontScale`: followed up to
- * `maxFontScale`, never below 1 (placement keeps room for the 13 px minimum). The shared label
- * placement (`placeMapLabels`) sizes each label's box to the lines it wraps to at this scale.
+ * How many times its size map text is drawn at the system text size `fontScale` when following
+ * the phone: up to `maxFontScale`, never below 1 (placement keeps room for the 13 px minimum).
+ * The shared label placement (`placeMapLabels`) sizes each label's box to the lines it wraps to
+ * at this scale; with a Text size of its own the app passes `useTextScale().scale` instead.
  */
-export const mapTextScale = (fontScale: number) => Math.min(maxFontScale, Math.max(1, fontScale));
+export const mapTextScale = (fontScale: number) =>
+  textScaleFor(DEFAULT_TEXT_SIZE_PREFERENCE, fontScale).scale;
 
-/** Dark outline behind all text drawn on the map (map-halo token, 3 px). */
-export const mapTextHalo = {
-  textShadowColor: colors.mapHalo,
-  textShadowRadius: sizes.mapHaloWidth,
-  textShadowOffset: { width: 0, height: 0 },
-} as const satisfies TextStyle;
+/** The outline behind all text drawn on the map, in the map's picture (its halo, 3 px). */
+export const mapTextHalo = (picture: MapPicture) =>
+  ({
+    textShadowColor: picture.halo,
+    textShadowRadius: sizes.mapHaloWidth,
+    textShadowOffset: { width: 0, height: 0 },
+  }) as const satisfies TextStyle;
+
+/** The same halo under a mark drawn on the map (the scale bar, a legend's swatches, a cross). */
+export const mapMarkHalo = (picture: MapPicture) =>
+  ({
+    shadowColor: picture.halo,
+    shadowOpacity: 1,
+    shadowRadius: sizes.mapHaloWidth,
+    shadowOffset: { width: 0, height: 0 },
+  }) as const satisfies ViewStyle;

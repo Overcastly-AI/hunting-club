@@ -56,7 +56,7 @@ import { FLAT_NORTH_UP, MAP_CHROME_OFF } from '../map/components/MapLayers';
 import { SharedShapesLayer } from '../map/components/SharedShapesLayer';
 import { CENTER_ON_ME_ZOOM, cameraViewOf, groundPoint, type CameraView } from '../map/geo';
 import { useYourLocation } from '../map/useYourLocation';
-import { makeUiStyles, uiText } from '../theme';
+import { makeUiStyles, uiText, useMapPicture } from '../theme';
 import { TextField } from '../ui';
 import { ChatRadioContext, ChatSendError, nameOf, sendShape } from './ChatRadio';
 import { chatStore } from './chatStore';
@@ -113,7 +113,11 @@ export function ShareShapeScreen({
   const [size, setSize] = useState({ width: window.width, height: window.height });
 
   const clubPack = clubPackFor(useClubMapPacks(), DEFAULT_BASEMAP_LAYER);
-  const mapStyle = useMemo(() => basemapStyle(DEFAULT_BASEMAP_LAYER, clubPack), [clubPack]);
+  const picture = useMapPicture();
+  const mapStyle = useMemo(
+    () => basemapStyle(DEFAULT_BASEMAP_LAYER, clubPack, picture),
+    [clubPack, picture],
+  );
   const frame: MapFrame | null = view ? { view, size } : null;
   const short = isShortWindow(window.width, window.height);
   const mapTop = insets.top;

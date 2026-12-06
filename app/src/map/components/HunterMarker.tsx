@@ -2,7 +2,7 @@ import { mapChrome, type UiColorName } from '@huntclub/design';
 import { describeFreshness, type Freshness } from '@huntclub/shared';
 import { Text, View } from 'react-native';
 
-import { makeUiStyles, maxFontScale, opacity, uiText, useUiTheme } from '../../theme';
+import { makeUiStyles, opacity, uiText, useTextScale, useUiTheme } from '../../theme';
 import { hunterAccessibilityLabel } from '../labels';
 import type { LabelSide } from '../mapLabels';
 import type { HunterOnMap } from '../types';
@@ -41,6 +41,7 @@ export const FRESHNESS_RING: Record<
 export function HunterRing({ hunter, now }: Pick<Props, 'hunter' | 'now'>) {
   const styles = useStyles();
   const ui = useUiTheme();
+  const { maxMultiplier } = useTextScale();
   const ring = FRESHNESS_RING[describeFreshness(hunter.heardAt, now).freshness];
   return (
     <View
@@ -51,7 +52,7 @@ export function HunterRing({ hunter, now }: Pick<Props, 'hunter' | 'now'>) {
         { borderColor: ui.colors[ring.color], opacity: ring.opacity },
       ]}
     >
-      <Text maxFontSizeMultiplier={maxFontScale} style={styles.initials}>
+      <Text maxFontSizeMultiplier={maxMultiplier} style={styles.initials}>
         {hunter.initials}
       </Text>
     </View>

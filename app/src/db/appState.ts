@@ -1,4 +1,9 @@
-import { DEFAULT_THEME_PREFERENCE, type ThemePreference } from '@huntclub/design';
+import {
+  DEFAULT_TEXT_SIZE_PREFERENCE,
+  DEFAULT_THEME_PREFERENCE,
+  type AppThemePreference,
+  type TextSizePreference,
+} from '@huntclub/design';
 import type { MemberJoin } from '@huntclub/shared';
 
 import type { SqlDatabase } from './types';
@@ -47,9 +52,9 @@ export async function markNameSkipped(db: SqlDatabase, at: number): Promise<void
   await db.runAsync('UPDATE app_state SET name_skipped_at = ? WHERE id = 1', at);
 }
 
-/** System (follow the phone), Dark or Light, as the hunter chose it in Settings. */
-export async function loadThemePreference(db: SqlDatabase): Promise<ThemePreference> {
-  const row = await db.getFirstAsync<{ theme_preference: ThemePreference }>(
+/** System (follow the phone), Dark, Light or Red light, as the hunter chose it in Settings. */
+export async function loadThemePreference(db: SqlDatabase): Promise<AppThemePreference> {
+  const row = await db.getFirstAsync<{ theme_preference: AppThemePreference }>(
     'SELECT theme_preference FROM app_state WHERE id = 1',
   );
   return row?.theme_preference ?? DEFAULT_THEME_PREFERENCE;
@@ -57,7 +62,19 @@ export async function loadThemePreference(db: SqlDatabase): Promise<ThemePrefere
 
 export async function saveThemePreference(
   db: SqlDatabase,
-  preference: ThemePreference,
+  preference: AppThemePreference,
 ): Promise<void> {
   await db.runAsync('UPDATE app_state SET theme_preference = ? WHERE id = 1', preference);
+}
+
+/** The phone's own text size, or the app's own from 100% to 200%, as chosen in Settings. */
+export async function loadTextSize(db: SqlDatabase): Promise<TextSizePreference> {
+  const row = await db.getFirstAsync<{ text_size: TextSizePreference }>(
+    'SELECT text_size FROM app_state WHERE id = 1',
+  );
+  return row?.text_size ?? DEFAULT_TEXT_SIZE_PREFERENCE;
+}
+
+export async function saveTextSize(db: SqlDatabase, size: TextSizePreference): Promise<void> {
+  await db.runAsync('UPDATE app_state SET text_size = ? WHERE id = 1', size);
 }

@@ -22,7 +22,7 @@ import { Pressable, View, type AccessibilityActionEvent } from 'react-native';
 
 import { StandSquare } from '../../components/StandSquare';
 import { PropertyLineLayer } from '../../map/components/PropertyLineLayer';
-import { boundary as line, makeUiStyles, sizes, useUiTheme } from '../../theme';
+import { makeUiStyles, sizes, useMapPicture, useUiTheme } from '../../theme';
 import { editCopy } from './copy';
 import { useMapDrag, type MapFrame } from './useMapDrag';
 
@@ -33,6 +33,7 @@ const lonLat = (p: LatLon): [number, number] => [p.lon, p.lat];
  * corners (mapChrome.draw.line, as on the web).
  */
 export function DrawnShape({ state, onLight }: { state: DrawState; onLight: boolean }) {
+  const picture = useMapPicture();
   const open = useMemo<GeoJSON.Feature>(
     () => ({
       type: 'Feature',
@@ -51,7 +52,7 @@ export function DrawnShape({ state, onLight }: { state: DrawState; onLight: bool
         id="drawn-open-line"
         type="line"
         paint={{
-          'line-color': line.stroke,
+          'line-color': picture.line.stroke,
           'line-width': mapChrome.draw.line.width,
           'line-dasharray': [...mapChrome.draw.line.dash],
         }}

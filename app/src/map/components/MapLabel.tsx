@@ -1,7 +1,7 @@
 import { mapChrome, uiColorName, type UiColorName } from '@huntclub/design';
 import { StyleSheet, Text, View, type StyleProp, type ViewStyle } from 'react-native';
 
-import { makeUiStyles, maxFontScale, uiText, useUiTheme } from '../../theme';
+import { makeUiStyles, uiText, useTextScale, useUiTheme } from '../../theme';
 
 const { text: LABEL_TEXT, maxWidth: LABEL_MAX_WIDTH } = mapChrome.labels;
 
@@ -81,6 +81,7 @@ export function MapLabel({
 /** One line of a label: its halo's copies under it, then the words. */
 function HaloLine({ text, style }: { text: string; style: StyleProp<object> }) {
   const styles = useStyles();
+  const { maxMultiplier } = useTextScale();
   return (
     <View>
       <View
@@ -91,14 +92,14 @@ function HaloLine({ text, style }: { text: string; style: StyleProp<object> }) {
         {HALO_STEPS.map(({ dx, dy }) => (
           <Text
             key={`${dx},${dy}`}
-            maxFontSizeMultiplier={maxFontScale}
+            maxFontSizeMultiplier={maxMultiplier}
             style={[style, styles.halo, { left: dx, right: -dx, top: dy }]}
           >
             {text}
           </Text>
         ))}
       </View>
-      <Text maxFontSizeMultiplier={maxFontScale} style={style}>
+      <Text maxFontSizeMultiplier={maxMultiplier} style={style}>
         {text}
       </Text>
     </View>

@@ -1,36 +1,33 @@
-import { Text } from 'react-native';
-
 import {
-  makeUiStyles,
+  APP_THEME_PREFERENCES,
   THEME_LABEL,
   THEME_PREFERENCE_LABELS,
-  THEME_PREFERENCES,
-  uiText,
   useThemePreference,
 } from '../theme';
-import { ListGroup, ListGroupBody, Tabs, TabsList, TabsTrigger } from '../ui';
+import { ListGroup, ListGroupBody, RadioGroup, RadioGroupItem } from '../ui';
+import { settingsCopy } from './copy';
 
-/** Settings → Theme: follow the phone, or always dark or light. Saved on this phone. */
+/**
+ * Settings → Theme: follow the phone, or always dark, light or red light (deep red on black
+ * before dawn). One row each, so the choices stay whole at 200% text. Saved on this phone.
+ */
 export function ThemeSection() {
-  const styles = useStyles();
   const { preference, setPreference } = useThemePreference();
+  const details: Partial<Record<string, string>> = settingsCopy.theme.detail;
   return (
     <ListGroup title={THEME_LABEL}>
       <ListGroupBody>
-        <Tabs value={preference} onValueChange={(next) => void setPreference(next)}>
-          <TabsList style={styles.stretch}>
-            {THEME_PREFERENCES.map((option) => (
-              <TabsTrigger key={option} value={option} label={THEME_PREFERENCE_LABELS[option]} />
-            ))}
-          </TabsList>
-        </Tabs>
-        <Text style={styles.detail}>System follows your phone’s light or dark setting.</Text>
+        <RadioGroup value={preference} onValueChange={(next) => void setPreference(next)}>
+          {APP_THEME_PREFERENCES.map((option) => (
+            <RadioGroupItem
+              key={option}
+              value={option}
+              label={THEME_PREFERENCE_LABELS[option]}
+              {...(details[option] ? { detail: details[option] } : {})}
+            />
+          ))}
+        </RadioGroup>
       </ListGroupBody>
     </ListGroup>
   );
 }
-
-const useStyles = makeUiStyles((ui) => ({
-  stretch: { alignSelf: 'stretch' },
-  detail: { ...uiText('body'), color: ui.colors['muted-foreground'] },
-}));

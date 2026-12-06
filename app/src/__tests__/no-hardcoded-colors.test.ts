@@ -16,21 +16,13 @@ describe('theme usage', () => {
     expect(offenders.map((file) => relative(SRC, file))).toEqual([]);
   });
 
-  it('takes colours from the theme hook, except the map’s own symbols and labels', () => {
-    // Map labels and their halo (a legend's swatch edges too), your dot and scent cone, the help
-    // pin, the basemap background, the QR code and the club map editor's cross keep fixed colours
-    // in both themes. Hunter and stand markers are drawn
-    // like the chrome (plate, ink, the freshness ring), so they follow the theme like
-    // everything else, through useUiTheme() or makeUiStyles().
-    const STATIC_COLOR_FILES = [
-      'club/edit/Cross.tsx',
-      'components/QrCode.tsx',
-      'map/basemaps.ts',
-      'map/components/HaloText.tsx',
-      'map/components/MapLegend.tsx',
-      'map/components/ScaleBar.tsx',
-      'map/components/YouMarker.tsx',
-    ];
+  it('takes colours from the theme hook, except the QR code', () => {
+    // The QR code keeps fixed dark modules on light in every theme, so any camera can read it.
+    // The map's own picture (its words and halo, the scale bar, your scent cone, the property
+    // line, areas, shared marks and the basemap's ground) comes from useMapPicture() or
+    // mapPictureOf(ui), so red light draws it in reds; hunter and stand markers are drawn like the
+    // chrome (plate, ink, the freshness ring), through useUiTheme() or makeUiStyles().
+    const STATIC_COLOR_FILES = ['components/QrCode.tsx'];
     const importers = sourceFiles(SRC, /\.tsx?$/, ALLOWED_DIRS)
       .filter((file) =>
         /import \{[^}]*\bcolors\b[^}]*\} from '[./]*theme'/.test(readFileSync(file, 'utf8')),

@@ -1,12 +1,8 @@
 import type { ViewStateChangeEvent } from '@maplibre/maplibre-react-native';
 import { useCallback, useMemo, useState } from 'react';
-import {
-  useWindowDimensions,
-  type LayoutChangeEvent,
-  type NativeSyntheticEvent,
-} from 'react-native';
+import { type LayoutChangeEvent, type NativeSyntheticEvent } from 'react-native';
 
-import { mapTextScale } from '../theme';
+import { useTextScale } from '../theme';
 import { cameraViewOf, type CameraView } from './geo';
 import {
   mapLabels,
@@ -41,7 +37,7 @@ export function usePlacedLabels(
 } {
   const [size, setSize] = useState<{ width: number; height: number } | null>(null);
   const [view, setView] = useState<CameraView | null>(null);
-  const textScale = mapTextScale(useWindowDimensions().fontScale);
+  const textScale = useTextScale().scale;
   const onLayout = useCallback((event: LayoutChangeEvent) => {
     const { width, height } = event.nativeEvent.layout;
     setSize({ width, height });

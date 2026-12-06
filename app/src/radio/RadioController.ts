@@ -7,8 +7,11 @@ import {
   type Owner,
   type Transport,
   type Unsubscribe,
+  channelDisplayName,
   Emitter,
   nodeId,
+  presetName,
+  regionName,
 } from '@huntclub/mesh';
 
 import type { PairedRadio } from '../db/pairedRadio';
@@ -57,8 +60,12 @@ export type RadioInfo = {
   /** When the radio last reported its battery (phone clock, ms). */
   batteryAt?: number;
   firmwareVersion?: string;
+  /** LoRa region and modem preset, as other Meshtastic apps name them (Advanced settings only). */
+  region?: string;
+  preset?: string;
 };
 
+/** A channel on the radio; `name` as the radio shows it (an unnamed one by its preset). */
 export type ChannelInfo = { index: number; name: string; primary: boolean };
 
 export type RadioSnapshot = {
@@ -220,6 +227,8 @@ export class RadioController extends Emitter<{ change: RadioSnapshot; client: Me
         batteryLevel: node?.deviceMetrics?.batteryLevel,
         batteryAt: node?.deviceMetricsAt,
         firmwareVersion: client.firmwareVersion,
+        region: regionName(client.config.lora) ?? undefined,
+        preset: presetName(client.config.lora) ?? undefined,
       },
     });
   }
@@ -230,7 +239,7 @@ export class RadioController extends Emitter<{ change: RadioSnapshot; client: Me
         .filter((c) => c.settings && c.role !== Protobufs.Channel.Channel_Role.DISABLED)
         .map((c) => ({
           index: c.index,
-          name: c.settings?.name ?? '',
+          name: channelDisplayName(c.settings?.name ?? '', client.config.lora),
           primary: c.role === Protobufs.Channel.Channel_Role.PRIMARY,
         })),
     });

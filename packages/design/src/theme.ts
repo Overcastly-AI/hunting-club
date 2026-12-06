@@ -1,16 +1,20 @@
 /**
- * Dark ("field") and light ("daylight") themes: the one source of every colour in the app, the
- * club admin and the site (docs/design/redesign-spec.md 1.2). Dark is the default; daylight is a
- * clean white on a faint grey-green page, chosen for glare, never cream. Both themes have the
- * same semantic names, so a component written against one works in the other. Every pair the
+ * Dark ("field"), light ("daylight") and red light ("night") themes: the one source of every
+ * colour in the app, the club admin and the site (docs/design/redesign-spec.md 1.2). Dark is the
+ * default; daylight is a clean white on a faint grey-green page, chosen for glare, never cream;
+ * red light is deep reds on near-black for the phone before dawn (docs/SPEC.md "Accessibility"),
+ * nothing bright and nothing blue, so a hunter's eyes stay used to the dark. Every theme has the
+ * same semantic names, so a component written against one works in the others. Every pair the
  * design draws is held to WCAG contrast by THEME_CONTRAST_RULES below
  * (scripts/__tests__/theme.test.ts, and docs/design/contrast-table.md generated from them), in
- * both themes. The web's shadcn variables (`--background`, `--card`, …) are generated from these
- * names one to one (ui.ts, packages/ui/src/theme.css).
+ * every theme. The web's shadcn variables (`--background`, `--card`, …) are generated from these
+ * names one to one (ui.ts, packages/ui/src/theme.css); the web draws dark and daylight only.
  *
  * The chrome is a ladder, deepest to highest: `canvas`, `plate`, `raised` and `pressed`. Orange
  * (`accent`, blaze) has three jobs only: you, the main action and the selected item.
  */
+import { blendOver } from './contrast.ts';
+
 /** Hex colours of one theme. Every theme defines every name. */
 export interface ThemeColors {
   /** The page; also the tab bar, the admin rail and text fields (the direction's pit). */
@@ -237,22 +241,96 @@ export const lightTheme = {
   },
 } as const satisfies Theme;
 
-export const themes = { dark: darkTheme, light: lightTheme } as const;
+/** Red light values that more than one token uses: every one a red, none bright, none blue. */
+const RED = {
+  canvas: '#060101',
+  plate: '#0E0303',
+  ink: '#FF4A36',
+  quiet: '#F2301E',
+  blaze: '#FF3322',
+  line: '#C42A1E',
+  deep: '#120202',
+  tint: '#1F0605',
+} as const;
+
+/**
+ * Red light (night): the app before dawn. Surfaces are a near-black ladder warmed with red; every
+ * word, edge and mark is a red, the brightest of them about a quarter of white's luminance, so
+ * nothing on the screen spoils night vision. Status cannot lean on colour here (it never does: an
+ * icon and a word go with it, and the freshness ring is solid or broken). Ask for a Hand keeps
+ * its own lantern tone, the warmest red of the set, with its hand and its words; never a siren.
+ * The phone app only (Settings → Theme); the web admin is not used in the field.
+ */
+export const redTheme = {
+  colorScheme: 'dark',
+  colors: {
+    canvas: RED.canvas,
+    plate: RED.plate,
+    raised: '#170505',
+    pressed: '#210707',
+    borderSubtle: '#2C0A08',
+    borderControl: RED.line,
+    text: RED.ink,
+    textSecondary: RED.quiet,
+    textTertiary: '#EE2E1C',
+    accent: RED.blaze,
+    accentHover: RED.ink,
+    accentBorder: RED.blaze,
+    onAccent: RED.deep,
+    accentText: RED.ink,
+    focusRing: RED.ink,
+    success: RED.quiet,
+    successTint: RED.tint,
+    onSuccess: RED.canvas,
+    fresh: RED.quiet,
+    stale: '#C8301F',
+    warning: '#FF6A3D',
+    warningTint: '#2A0B06',
+    danger: '#FF3F2E',
+    dangerTint: '#2E0806',
+    onDanger: RED.deep,
+    alert: '#FF2A17',
+    onAlert: RED.deep,
+    info: RED.quiet,
+    infoTint: RED.tint,
+    wind: '#D82818',
+    mapLine: RED.line,
+    mapCasing: RED.canvas,
+  },
+  effects: {
+    shadowXs: '0 1px 2px rgba(0, 0, 0, 0.5)',
+    shadowMd: '0 4px 12px rgba(0, 0, 0, 0.55), 0 0 0 1px rgba(0, 0, 0, 0.6)',
+    shadowLg: '0 8px 24px rgba(0, 0, 0, 0.5)',
+    shadowSheet: '0 -8px 24px rgba(0, 0, 0, 0.4)',
+    scrim: 'rgba(0, 0, 0, 0.7)',
+    hud: withAlpha(RED.plate, HUD_ALPHA),
+    hudBorder: 'rgba(255, 51, 34, 0.18)',
+  },
+} as const satisfies Theme;
+
+export const themes = { dark: darkTheme, light: lightTheme, red: redTheme } as const;
 export type ThemeName = keyof typeof themes;
 export type ThemeColorToken = keyof ThemeColors;
 
-/** What the reader picks: follow the device, or force one theme. */
+/**
+ * What the reader picks on the web (the club admin): follow the device, or force dark or light.
+ * The web has no red light: it is a desk tool, never used in the field before dawn.
+ */
 export const THEME_PREFERENCES = ['system', 'dark', 'light'] as const;
 export type ThemePreference = (typeof THEME_PREFERENCES)[number];
-export const DEFAULT_THEME_PREFERENCE: ThemePreference = 'system';
+/** What the hunter picks in the phone app: the web's choices and red light for the dark. */
+export const APP_THEME_PREFERENCES = [...THEME_PREFERENCES, 'red'] as const;
+export type AppThemePreference = (typeof APP_THEME_PREFERENCES)[number];
+export const DEFAULT_THEME_PREFERENCE = 'system' satisfies ThemePreference;
 /** The theme setting's name (the app's Settings and the admin's account menu and More sheet). */
 export const THEME_LABEL = 'Theme';
-/** Word for each theme choice (the app's Settings → Theme and the admin's theme menu). */
+/** Words for each theme choice (the app's Settings → Theme and the admin's theme menu). */
 export const THEME_PREFERENCE_LABELS = {
   system: 'System',
   dark: 'Dark',
   light: 'Light',
-} as const satisfies Record<ThemePreference, string>;
+  red: 'Red light',
+} as const satisfies Record<AppThemePreference, string>;
 
 /**
  * Web (the club admin): the theme before the reader picks one, or when the stored choice is
@@ -331,13 +409,41 @@ export const THEME_CONTRAST_RULES: readonly ContrastRule[] = [
 ];
 
 /**
- * The HUD over the worst imagery for its theme: the dark HUD over white ground (snow, a bright
- * field), the daylight HUD over black. Text on it is held to 4.5:1 (HUD_TEXT_TOKENS).
+ * The map's imagery in red light (MapLibre raster paint, then a veil): grey, no brighter than
+ * `brightnessMax` of white, under a deep red veil at `veilOpacity`, so no aerial or Topo paper
+ * lights the screen up and nothing on it stays blue or green. The veil is drawn over the
+ * basemaps and public land, under the club's lines and every mark.
  */
-export const HUD_WORST_GROUND = { dark: '#FFFFFF', light: '#000000' } as const satisfies Record<
-  ThemeName,
-  string
->;
+export const RED_LIGHT_IMAGERY = {
+  saturation: -1,
+  brightnessMax: 0.36,
+  veil: '#3D0000',
+  veilOpacity: 0.5,
+} as const;
+
+/** Grey at `level` (0 to 1) as #RRGGBB: white under raster-brightness-max. */
+const grey = (level: number) =>
+  `#${Math.round(level * 255)
+    .toString(16)
+    .toUpperCase()
+    .padStart(2, '0')
+    .repeat(3)}`;
+
+/**
+ * The HUD over the worst imagery for its theme: the dark HUD over white ground (snow, a bright
+ * field), the daylight HUD over black, and the red HUD over the brightest ground red light lets
+ * through (white, greyed and dimmed, under the veil). Text on it is held to 4.5:1
+ * (HUD_TEXT_TOKENS).
+ */
+export const HUD_WORST_GROUND = {
+  dark: '#FFFFFF',
+  light: '#000000',
+  red: blendOver(
+    RED_LIGHT_IMAGERY.veil,
+    grey(RED_LIGHT_IMAGERY.brightnessMax),
+    RED_LIGHT_IMAGERY.veilOpacity,
+  ).toUpperCase(),
+} as const satisfies Record<ThemeName, string>;
 /** Text drawn on the HUD: words and second lines. */
 export const HUD_TEXT_TOKENS = [
   'text',

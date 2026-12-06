@@ -1,9 +1,15 @@
 import {
+  DEFAULT_TEXT_SIZE_PREFERENCE,
   DEFAULT_THEME_PREFERENCE,
+  scaleUiText,
+  textScaleFor,
   themes,
+  uiThemes,
+  type AppThemePreference,
+  type TextSizePreference,
   type Theme,
   type ThemeName,
-  type ThemePreference,
+  type UiTheme,
 } from '@huntclub/design';
 import {
   createContext,
@@ -14,9 +20,14 @@ import {
   useState,
   type ReactNode,
 } from 'react';
-import { useColorScheme } from 'react-native';
+import { useColorScheme, useWindowDimensions } from 'react-native';
 
-import { loadThemePreference, saveThemePreference } from '../db/appState';
+import {
+  loadTextSize,
+  loadThemePreference,
+  saveTextSize,
+  saveThemePreference,
+} from '../db/appState';
 import type { SqlDatabase } from '../db/types';
 
 /**
@@ -24,30 +35,62 @@ import type { SqlDatabase } from '../db/types';
  * Appearance, Android dark theme); with no answer from the phone it is dark (dark-first).
  */
 export function resolveThemeName(
-  preference: ThemePreference,
+  preference: AppThemePreference,
   systemScheme: string | null | undefined,
 ): ThemeName {
   if (preference !== 'system') return preference;
   return systemScheme === 'light' ? 'light' : 'dark';
 }
 
+/** How text draws at the hunter's Text size choice (`textScaleFor` in @huntclub/design). */
+export type TextScale = ReturnType<typeof textScaleFor>;
+
 type ThemeContextValue = {
+  name: ThemeName;
   theme: Theme;
-  preference: ThemePreference;
-  setPreference: (preference: ThemePreference) => Promise<void>;
+  /** The theme's UiTheme with its type scaled to the Text size choice. */
+  ui: UiTheme;
+  textScale: TextScale;
+  preference: AppThemePreference;
+  setPreference: (preference: AppThemePreference) => Promise<void>;
+  textSize: TextSizePreference;
+  setTextSize: (size: TextSizePreference) => Promise<void>;
 };
 
 const ThemeContext = createContext<ThemeContextValue | null>(null);
 
 /**
  * Outside a ThemeProvider (component tests) screens draw in the dark theme, the
- * app's default look.
+ * app's default look, at the phone's own text size.
  */
-const FALLBACK_THEME: Theme = themes.dark;
+const FALLBACK_NAME: ThemeName = 'dark';
 
-/** The current dark or light theme (colours from @huntclub/design `themes`). */
+/** The current theme (colours from @huntclub/design `themes`). */
 export function useTheme(): Theme {
-  return useContext(ThemeContext)?.theme ?? FALLBACK_THEME;
+  return useContext(ThemeContext)?.theme ?? themes[FALLBACK_NAME];
+}
+
+/** The current theme's name: dark, light or red (red light). */
+export function useThemeName(): ThemeName {
+  return useContext(ThemeContext)?.name ?? FALLBACK_NAME;
+}
+
+/** The current UiTheme, its type at the hunter's Text size. */
+export function useUiTheme(): UiTheme {
+  return useContext(ThemeContext)?.ui ?? uiThemes[FALLBACK_NAME];
+}
+
+/**
+ * How text draws now: `scale` for layout that sizes itself to text (map labels, the tab bar),
+ * `maxMultiplier` for a Text that stops at 200% (`maxFontSizeMultiplier`).
+ */
+export function useTextScale(): TextScale {
+  const fromProvider = useContext(ThemeContext)?.textScale;
+  const { fontScale } = useWindowDimensions();
+  return useMemo(
+    () => fromProvider ?? textScaleFor(DEFAULT_TEXT_SIZE_PREFERENCE, fontScale),
+    [fromProvider, fontScale],
+  );
 }
 
 /** The hunter's theme choice and a way to change it (Settings → Theme). */
@@ -57,43 +100,86 @@ export function useThemePreference(): Pick<ThemeContextValue, 'preference' | 'se
   return value;
 }
 
+/** The hunter's Text size choice and a way to change it (Settings → Text size). */
+export function useTextSizePreference(): Pick<ThemeContextValue, 'textSize' | 'setTextSize'> {
+  const value = useContext(ThemeContext);
+  if (!value) throw new Error('useTextSizePreference must be used inside <ThemeProvider>');
+  return value;
+}
+
+/** One UiTheme per theme and text factor, so styles built from it are built once (makeUiStyles). */
+const scaledThemes = new Map<string, UiTheme>();
+function scaledUiTheme(name: ThemeName, factor: number): UiTheme {
+  const key = `${name}:${factor}`;
+  let ui = scaledThemes.get(key);
+  if (!ui) {
+    ui = scaleUiText(uiThemes[name], factor);
+    scaledThemes.set(key, ui);
+  }
+  return ui;
+}
+
+type Saved = { preference: AppThemePreference; textSize: TextSizePreference };
+
 /**
- * Loads the saved theme choice from the phone's database, follows the phone's
- * appearance when it is "System", and gives every screen the resulting theme.
- * Renders nothing until the choice is loaded, so the app never flashes the wrong theme.
+ * Loads the saved theme and text size choices from the phone's database, follows the phone's
+ * appearance when the theme is "System" and the phone's text size when the text size is, and
+ * gives every screen the resulting theme. Renders nothing until the choices are loaded, so the
+ * app never flashes the wrong theme or size.
  */
 export function ThemeProvider({ db, children }: { db: SqlDatabase; children: ReactNode }) {
   const systemScheme = useColorScheme();
-  const [preference, setPreferenceState] = useState<ThemePreference>();
+  const { fontScale } = useWindowDimensions();
+  const [saved, setSaved] = useState<Partial<Saved>>({});
+  const [loaded, setLoaded] = useState(false);
   useEffect(() => {
     let current = true;
-    const settle = (saved: ThemePreference) => {
+    const settle = (from: Saved) => {
+      if (!current) return;
       // A choice made while loading wins over the saved one.
-      if (current) setPreferenceState((chosen) => chosen ?? saved);
+      setSaved((chosen) => ({ ...from, ...chosen }));
+      setLoaded(true);
     };
-    loadThemePreference(db).then(settle, () => settle(DEFAULT_THEME_PREFERENCE));
+    Promise.all([loadThemePreference(db), loadTextSize(db)]).then(
+      ([preference, textSize]) => settle({ preference, textSize }),
+      () =>
+        settle({ preference: DEFAULT_THEME_PREFERENCE, textSize: DEFAULT_TEXT_SIZE_PREFERENCE }),
+    );
     return () => {
       current = false;
     };
   }, [db]);
   const setPreference = useCallback(
-    async (next: ThemePreference) => {
-      setPreferenceState(next);
-      await saveThemePreference(db, next);
+    async (preference: AppThemePreference) => {
+      setSaved((now) => ({ ...now, preference }));
+      await saveThemePreference(db, preference);
     },
     [db],
   );
-  const value = useMemo(
-    () =>
-      preference === undefined
-        ? null
-        : {
-            theme: themes[resolveThemeName(preference, systemScheme)],
-            preference,
-            setPreference,
-          },
-    [preference, systemScheme, setPreference],
+  const setTextSize = useCallback(
+    async (textSize: TextSizePreference) => {
+      setSaved((now) => ({ ...now, textSize }));
+      await saveTextSize(db, textSize);
+    },
+    [db],
   );
+  const { preference = DEFAULT_THEME_PREFERENCE, textSize = DEFAULT_TEXT_SIZE_PREFERENCE } = saved;
+  const ready = loaded || (saved.preference !== undefined && saved.textSize !== undefined);
+  const value = useMemo<ThemeContextValue | null>(() => {
+    if (!ready) return null;
+    const name = resolveThemeName(preference, systemScheme);
+    const textScale = textScaleFor(textSize, fontScale);
+    return {
+      name,
+      theme: themes[name],
+      ui: scaledUiTheme(name, textScale.factor),
+      textScale,
+      preference,
+      setPreference,
+      textSize,
+      setTextSize,
+    };
+  }, [ready, preference, textSize, systemScheme, fontScale, setPreference, setTextSize]);
   if (!value) return null;
   return <ThemeContext.Provider value={value}>{children}</ThemeContext.Provider>;
 }

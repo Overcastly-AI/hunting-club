@@ -1,7 +1,7 @@
 import { mapChrome } from '@huntclub/design';
-import { StyleSheet, View } from 'react-native';
+import { View } from 'react-native';
 
-import { spacing, uiText } from '../../theme';
+import { makeUiStyles, spacing, uiText } from '../../theme';
 import { HaloText } from './HaloText';
 import { ScaleBar } from './ScaleBar';
 
@@ -14,6 +14,7 @@ export const FOOTER_GAP = spacing.sm + spacing.xs;
  * attribution is in Map layers.
  */
 export function MapFooter({ lat, zoom, credit }: { lat: number; zoom: number; credit: string }) {
+  const styles = useStyles();
   return (
     <View style={styles.line} pointerEvents="none">
       <ScaleBar lat={lat} zoom={zoom} />
@@ -22,7 +23,7 @@ export function MapFooter({ lat, zoom, credit }: { lat: number; zoom: number; cr
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = makeUiStyles(() => ({
   line: {
     minHeight: mapChrome.footer.height,
     flexDirection: 'row',
@@ -31,4 +32,4 @@ const styles = StyleSheet.create({
     columnGap: FOOTER_GAP,
   },
   credit: uiText('mapDetail'),
-});
+}));

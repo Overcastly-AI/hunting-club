@@ -6,9 +6,15 @@
  * card, the icon stack, the sheet with detents) at 200 % text: the shared
  * audit (48 px targets, spoken labels, nothing clipped) and the spoken labels each screen had
  * before. Then the same screens in the light theme, where every colour must come from the
- * light theme's tokens (or the basemap pictures, which are imagery and the same in both).
+ * light theme's tokens (or the basemap pictures, which are imagery and the same in both), and
+ * in red light. And at the app's own Text size of 200 % on a phone left at 100 %.
  */
-import { darkTheme, lightTheme, type ThemePreference } from '@huntclub/design';
+import {
+  darkTheme,
+  textScaleFor,
+  type AppThemePreference,
+  type TextSizePreference,
+} from '@huntclub/design';
 import {
   chooseBasemap,
   conditionsReadout,
@@ -65,7 +71,7 @@ import { nameCopy } from '../profile/copy';
 import { PermissionsStep } from '../onboarding/PermissionsStep';
 import { radioCopy } from '../radio/copy';
 import { PairRadioScreen } from '../radio/ui/PairRadioScreen';
-import { a11yProblems, setLargeText } from '../test-utils/a11yAudit';
+import { a11yProblems, setLargeText, setPhoneTextAt100 } from '../test-utils/a11yAudit';
 import { CHAT_DALE, DALE_ROUTE_ITEM, fakeChatRadio } from '../test-utils/chatFixtures';
 import { checkInRadio } from '../test-utils/checkInFixtures';
 import { answerPermissionAlerts } from '../test-utils/alerts';
@@ -89,7 +95,8 @@ import {
 } from '../test-utils/mapFixtures';
 import { renderWithRadio } from '../test-utils/renderWithRadio';
 import { resetBluetoothForTests } from '../test-utils/resetBluetooth';
-import { inTheme, MAP_PICTURE, offThemeColors } from '../test-utils/themeAudit';
+import { uiText } from '../theme';
+import { inTheme, mapPictureColors, offThemeColors } from '../test-utils/themeAudit';
 
 jest.mock(
   'react-native-ble-manager',
@@ -157,7 +164,7 @@ type Case = {
   buttons?: readonly (string | RegExp)[];
   switches?: readonly string[];
   fields?: readonly string[];
-  /** Drawn on the map: its own picture's colours (MAP_PICTURE) are allowed in either theme. */
+  /** Drawn on the map: its own picture's colours (mapPictureColors) are allowed in its theme. */
   onMap?: boolean;
 };
 
@@ -543,9 +550,13 @@ const CASES: Record<string, Case> = {
 };
 
 /** Draws a case (in a theme, when given) and brings it to its state; returns the tree. */
-async function show(c: Case, theme?: ThemePreference): Promise<TestInstance> {
+async function show(
+  c: Case,
+  theme?: AppThemePreference,
+  textSize?: TextSizePreference,
+): Promise<TestInstance> {
   const ui = await c.ui();
-  const themed = theme ? await inTheme(ui, theme) : ui;
+  const themed = theme ? await inTheme(ui, theme, textSize) : ui;
   const container = c.radio
     ? (await renderWithRadio(themed)).view.container
     : (await render(themed)).container;
@@ -567,13 +578,40 @@ describe('restyled screens at 200 % text', () => {
   });
 });
 
-describe('restyled screens in the light theme', () => {
-  it.each(Object.entries(CASES))('%s uses only light theme colours', async (_name, c) => {
-    expect(offThemeColors(await show(c, 'light'), lightTheme, c.onMap ? MAP_PICTURE : [])).toEqual(
-      [],
-    );
+describe('restyled screens at the app’s own 200 % Text size, the phone at 100 %', () => {
+  beforeEach(setPhoneTextAt100);
+  afterEach(() => jest.restoreAllMocks());
+
+  it.each(Object.entries(CASES))('%s', async (_name, c) => {
+    const { factor } = textScaleFor('200', 1);
+    const container = await show(c, 'dark', '200');
+    expect(a11yProblems(container, { textFactor: factor })).toEqual([]);
   });
 
+  it('the check itself catches text left at its base size', async () => {
+    const { Text } = jest.requireActual<typeof import('react-native')>('react-native');
+    const { factor } = textScaleFor('200', 1);
+    expect(factor).toBe(2);
+    const container = await show(
+      { ui: () => <Text style={uiText('body')}>Creek Stand</Text>, ready: 'Creek Stand' },
+      'dark',
+      '200',
+    );
+    expect(a11yProblems(container, { textFactor: factor })).toEqual([
+      expect.stringMatching(/Creek Stand.*does not follow the Text size/),
+    ]);
+  });
+});
+
+describe.each(['light', 'red'] as const)('restyled screens in the %s theme', (theme) => {
+  it.each(Object.entries(CASES))(`%s uses only ${theme} theme colours`, async (_name, c) => {
+    expect(
+      offThemeColors(await show(c, theme), theme, c.onMap ? mapPictureColors(theme) : []),
+    ).toEqual([]);
+  });
+});
+
+describe('the theme check', () => {
   it('the check itself catches a colour left over from the dark theme', async () => {
     const { View } = jest.requireActual<typeof import('react-native')>('react-native');
     const leftover = await show(
@@ -587,7 +625,7 @@ describe('restyled screens in the light theme', () => {
       },
       'light',
     );
-    expect(offThemeColors(leftover, lightTheme)).toEqual([
+    expect(offThemeColors(leftover, 'light')).toEqual([
       `View backgroundColor ${darkTheme.colors.plate}`,
     ]);
   });

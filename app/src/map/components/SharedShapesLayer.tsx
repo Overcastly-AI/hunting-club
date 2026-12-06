@@ -7,8 +7,9 @@ import {
   type FilterSpecification,
 } from '@maplibre/maplibre-react-native';
 import { useMemo } from 'react';
-import { StyleSheet, View } from 'react-native';
+import { View } from 'react-native';
 
+import { makeUiStyles, mapPictureOf, useMapPicture } from '../../theme';
 import { MapLabel } from './MapLabel';
 
 /** A shape to draw, with an id unique on its map (its chat item id). */
@@ -54,6 +55,8 @@ export function SharedShapesLayer({
     }),
     [shapes],
   );
+  const picture = useMapPicture().shared;
+  const styles = useStyles();
   return (
     <>
       {features.features.length ? (
@@ -62,19 +65,19 @@ export function SharedShapesLayer({
             id={`${id}-wash`}
             type="fill"
             filter={AREAS}
-            paint={{ 'fill-color': sharedMark.color, 'fill-opacity': sharedMark.fillOpacity }}
+            paint={{ 'fill-color': picture.color, 'fill-opacity': sharedMark.fillOpacity }}
           />
           <Layer
             id={`${id}-halo`}
             type="line"
             layout={{ 'line-join': 'round', 'line-cap': 'round' }}
-            paint={{ 'line-color': sharedMark.halo.color, 'line-width': sharedMark.halo.width }}
+            paint={{ 'line-color': picture.halo, 'line-width': sharedMark.halo.width }}
           />
           <Layer
             id={`${id}-line`}
             type="line"
             layout={{ 'line-join': 'round', 'line-cap': 'round' }}
-            paint={{ 'line-color': sharedMark.color, 'line-width': sharedMark.width }}
+            paint={{ 'line-color': picture.color, 'line-width': sharedMark.width }}
           />
         </GeoJSONSource>
       ) : null}
@@ -107,20 +110,20 @@ export function SharedShapesLayer({
 
 /** A pin: a diamond in the shared colour, edged in the map's halo. */
 export function PinDiamond() {
-  return <View testID="shared-pin" style={styles.diamond} />;
+  return <View testID="shared-pin" style={useStyles().diamond} />;
 }
 
 const SIDE = sharedMark.pin / Math.SQRT2;
 
-const styles = StyleSheet.create({
+const useStyles = makeUiStyles((ui) => ({
   mark: { alignItems: 'center', maxWidth: mapChrome.labels.maxWidth },
   diamond: {
     width: SIDE,
     height: SIDE,
     margin: (sharedMark.pin - SIDE) / 2,
     transform: [{ rotate: '45deg' }],
-    backgroundColor: sharedMark.color,
-    borderColor: sharedMark.halo.color,
+    backgroundColor: mapPictureOf(ui).shared.color,
+    borderColor: mapPictureOf(ui).shared.halo,
     borderWidth: sharedMark.pinEdge,
   },
-});
+}));
