@@ -5,7 +5,6 @@ import {
   ClubSession,
   emailCodeRules,
   memoryTokenStore,
-  polygonBounds,
   signInCopy,
   STAND_STATUS_LABELS,
 } from '@huntclub/shared';
@@ -16,7 +15,7 @@ import { App } from '../App';
 import { Loading, type LoadingLayout } from '../components/Loading';
 import { SKELETON_DELAY_MS } from '../components/Loading';
 import { CUSTOM_RANGE } from '../pages/Harvests';
-import { SAMPLE_PACK, SAMPLE_PROPERTY } from '@huntclub/shared/sample';
+import { SAMPLE_PACK } from '@huntclub/shared/sample';
 import { openAt, renderSignedIn } from '../testing/app';
 import { PAGE_GUTTER_X } from '../shell/layout';
 import { bleeds, pageHref, PAGES } from '../shell/routes';
@@ -71,7 +70,7 @@ describe('sign-in code step', () => {
 
 describe('sign-in page (redesign spec 6.3)', () => {
   it("puts the sample property's aerial in the map beside the form, read like a club's pack and dimmed", async () => {
-    const fetch = packFetch(SAMPLE_PACK, packArchive(polygonBounds(SAMPLE_PROPERTY.boundary)));
+    const fetch = packFetch(SAMPLE_PACK, packArchive(SAMPLE_PACK));
     vi.stubGlobal('fetch', fetch);
     try {
       renderSignInPage();

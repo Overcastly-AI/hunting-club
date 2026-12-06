@@ -17,6 +17,7 @@ import {
   PUBLIC_LAND_MANAGERS,
   TILE_SERVICES,
   type BasemapId,
+  type TileService,
   type TileServiceId,
 } from './maps';
 
@@ -800,24 +801,33 @@ export const layersOn = (choices: LayerChoices): MapLayer[] => [
 export const layerCredit = (choices: LayerChoices): string =>
   joinCredits(layersOn(choices).map((layer) => layer.credit));
 
+/** A service's credit on the phone's footer line: its `footerCredit`, else its `credit`. */
+export const serviceFooterCredit = (service: TileService): string | null =>
+  service.footerCredit === undefined ? service.credit : service.footerCredit;
+
 /**
  * The phone's footer credit (`footerCredit` of each service drawn, each part once): OpenStreetMap
  * and USGS always on the map, the full credit one tap away under Map data.
  */
 export const footerCredit = (choices: LayerChoices): string =>
-  joinCredits(
-    servicesDrawn(choices).map((id) => {
-      const service = TILE_SERVICES[id];
-      return service.footerCredit === undefined ? service.credit : service.footerCredit;
-    }),
-  );
+  joinCredits(servicesDrawn(choices).map((id) => serviceFooterCredit(TILE_SERVICES[id])));
 
 /**
- * The map's footer credit: the layers on, and the club's map pack where one is drawn under them
- * (a USGS basemap of its own, so its source is credited too).
+ * The map's footer credit: the layers on (`choices`; null: a map of the pack alone), and the
+ * club's map pack where one is drawn under them (a USGS basemap of its own, so its source is
+ * credited too). `short`: the phone's form (`footerCredit`), for a footer line too narrow for
+ * the whole credit (the web's below the desktop width, as the app's always), whose full credit
+ * is one tap away under Map data (`mapAttribution`).
  */
-export const mapCredit = (choices: LayerChoices, packCredit?: string | null): string =>
-  joinCredits([layerCredit(choices), packCredit ?? null]);
+export function mapCredit(
+  choices: LayerChoices | null,
+  pack?: TileService | null,
+  { short = false }: { short?: boolean } = {},
+): string {
+  const layers = choices ? (short ? footerCredit(choices) : layerCredit(choices)) : null;
+  const packed = pack ? (short ? serviceFooterCredit(pack) : pack.credit) : null;
+  return joinCredits([layers, packed]);
+}
 
 /**
  * The Map data line under the layers (the app's sheet and the web's panel): the short credit of
@@ -833,6 +843,16 @@ export const MAP_DATA_WORDS = {
 /** The picker's full Map data line: each layer that is on and needs one, its whole credit. */
 export const layerAttribution = (choices: LayerChoices): string =>
   [...new Set(layersOn(choices).flatMap((layer) => layer.attribution ?? []))].join(' ');
+
+/**
+ * The full Map data line of a map: its layers' (`layerAttribution`), then its club pack's where
+ * the layers' do not already hold it.
+ */
+export function mapAttribution(choices: LayerChoices, pack?: TileService | null): string {
+  const layers = layerAttribution(choices);
+  if (!pack || layers.includes(pack.attribution)) return layers;
+  return layers ? `${layers} ${pack.attribution}` : pack.attribution;
+}
 
 export type LayerBadge = { label: 'Offline' | 'Needs signal'; tone: 'success' | 'warning' };
 

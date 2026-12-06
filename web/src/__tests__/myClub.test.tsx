@@ -2,7 +2,6 @@ import {
   BASEMAPS,
   DAY_MS,
   MAP_TILE_ORIGINS,
-  polygonBounds,
   READOUT_LABELS,
   type MapPack,
   type Member,
@@ -16,8 +15,8 @@ import {
   mapPackPath,
   OVERDUE_ALERT_LABEL,
   tileRangeAt,
+  tileZoomOf,
 } from '@huntclub/shared';
-import { SAMPLE_PROPERTY } from '@huntclub/shared/sample';
 import { DOWNLOAD_PATH } from '@huntclub/shared/app';
 import { LAYERS_STORAGE_KEY } from '../map/basemap';
 import { MAP_EMPTY, NEEDS_YOU_EMPTY, NO_LINE, OUT_NOW_EMPTY, overdueLine } from '../pages/MyClub';
@@ -172,7 +171,7 @@ describe('My club', () => {
     const pack = data.mapPacks.find(
       (p): p is Extract<MapPack, { status: 'ready' }> => p.status === 'ready',
     )!;
-    const fetch = packFetch(pack, packArchive(polygonBounds(SAMPLE_PROPERTY.boundary)));
+    const fetch = packFetch(pack, packArchive(pack));
     vi.stubGlobal('fetch', fetch);
     try {
       await renderSignedIn(data);
@@ -188,17 +187,20 @@ describe('My club', () => {
         style.layers.findIndex((l) => l.id === 'hillshade'),
       );
       expect(map.querySelector(slot('credit'))!.textContent).toBe(
-        mapCredit(chooseBasemap(CLUB_MAP_LAYER_CHOICES, 'topo'), BASEMAPS.topo.credit),
+        mapCredit(chooseBasemap(CLUB_MAP_LAYER_CHOICES, 'topo'), BASEMAPS.topo, { short: true }),
       );
       // MapLibre reads its tiles through our protocol, from the admin's own origin only.
-      const range = tileRangeAt(pack.bounds, pack.maxZoom);
+      const range = tileRangeAt(pack.bounds, tileZoomOf(pack.maxZoom));
       const tile = packProtocol({ gunzip: nodeGunzip });
       const [template] = packTiles(mapPackPath(pack));
       const url = template!
         .replace('{z}', `${range.z}`)
         .replace('{x}', `${range.minX}`)
         .replace('{y}', `${range.minY}`);
-      await tile({ url }).catch(() => undefined);
+      // The deepest tile the pack's record names is in its archive.
+      expect(new TextDecoder().decode((await tile({ url })).data)).toBe(
+        `tile ${range.z}/${range.minX}/${range.minY}`,
+      );
       expect(fetch.mock.calls.length).toBeGreaterThan(0);
       for (const [url] of fetch.mock.calls) expect(url).toBe(`/${pack.s3Key}`);
     } finally {

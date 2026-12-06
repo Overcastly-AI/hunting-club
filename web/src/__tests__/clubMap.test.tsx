@@ -1,4 +1,4 @@
-import { BASEMAPS, CLUB_PACK_SOURCE, mapPackPath } from '@huntclub/shared';
+import { BASEMAPS, CLUB_PACK_SOURCE, mapCredit, mapPackPath } from '@huntclub/shared';
 import { SAMPLE_PACK } from '@huntclub/shared/sample';
 import { fireEvent, render, screen, within } from '@testing-library/react';
 import {
@@ -174,7 +174,9 @@ describe('the club map', () => {
     expect(styleTiles(liveGround()!.style)[CLUB_PACK_SOURCE]).toEqual(
       packTiles(mapPackPath(SAMPLE_PACK)),
     );
-    expect(map().querySelector(slot('credit'))!.textContent).toBe(BASEMAPS.aerial.credit);
+    expect(map().querySelector(slot('credit'))!.textContent).toBe(
+      mapCredit(null, BASEMAPS.aerial, { short: true }),
+    );
     // MapLibre looks where the plan does (its zoom a level under the plan's tile zoom).
     const zoom = Number(map().getAttribute('data-zoom'));
     expect(liveGround()!.camera.zoom).toBeCloseTo(zoom - 1, 1);

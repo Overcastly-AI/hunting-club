@@ -37,6 +37,7 @@ import {
   tileUrl,
   tileXY,
   tilesInBounds,
+  tileZoomOf,
 } from '../maps';
 
 const SMALL: Bounds = [-90.01, 39.99, -89.99, 40.01];
@@ -201,6 +202,19 @@ describe('shared map maths', () => {
     const tiles = [...tilesInBounds(SMALL, 10, 14)];
     expect(tiles).toHaveLength(countTiles(SMALL, 10, 14));
     expect(new Set(tiles.map((t) => `${t.z}/${t.x}/${t.y}`)).size).toBe(tiles.length);
+  });
+
+  it('reads a map zoom at the tile zoom a level deeper on 256 px tiles, never past the deepest', () => {
+    expect(tileZoomOf(15)).toBe(16);
+    expect(tileZoomOf(DOWNLOAD_LIMITS.maxZoom)).toBe(USGS_MAX_TILE_ZOOM);
+    expect(tileZoomOf(16)).toBe(USGS_MAX_TILE_ZOOM);
+    expect(tileZoomOf(12, STYLE_TILES.vectors)).toBe(12);
+    expect(tileZoomOf(15, STYLE_TILES.dem)).toBe(STYLE_TILES.dem.maxTileZoom);
+    // A pack's tiles are at exactly these zooms (the builder writes tilesInBounds).
+    const zooms = new Set([...tilesInBounds(SMALL, 10, 15)].map((t) => t.z));
+    expect([...zooms].sort((a, b) => a - b)).toEqual([11, 12, 13, 14, 15, 16]);
+    expect(Math.min(...zooms)).toBe(tileZoomOf(10));
+    expect(Math.max(...zooms)).toBe(tileZoomOf(15));
   });
 
   it('bounds a tile exactly where tileXY puts a point, and covers bounds with whole tiles', () => {

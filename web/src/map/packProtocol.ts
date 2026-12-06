@@ -41,9 +41,11 @@ export interface PackDeps {
 const TILE = /^pmtiles:\/\/(.+)\/(\d+)\/(\d+)\/(\d+)$/;
 
 /**
- * The protocol's handler (MapLibre's addProtocol): the tile's bytes from its archive. A tile the
- * archive does not hold fails, as a tile host's missing tile does (the source's bounds and zooms
- * keep MapLibre from asking for most).
+ * The protocol's handler (MapLibre's addProtocol): the tile's bytes from its archive. The
+ * source's bounds and zooms (`clubPackSource`, in the archive's tile zooms) keep MapLibre to the
+ * tiles the pack holds; one it still lacks (a gap the builder could not fetch) is an empty tile,
+ * which MapLibre draws as nothing, so the base under the pack shows there, and no error. An
+ * archive that cannot be read, or a URL that is not a pack tile, still fails.
  */
 export function packProtocol(deps: PackDeps = {}) {
   const archives = new Map<string, Promise<PmtilesArchive>>();
@@ -64,7 +66,8 @@ export function packProtocol(deps: PackDeps = {}) {
     if (!match) throw new Error('not a map pack tile');
     const [, path, z, x, y] = match;
     const bytes = await (await open(path!)).getTile(Number(z), Number(x), Number(y));
-    if (!bytes) throw new Error('no tile in the map pack');
-    return { data: bytes.slice().buffer };
+    // No content: MapLibre's raster source reads an empty body as a tile with nothing to draw (a
+    // fresh buffer each time: MapLibre may transfer it).
+    return { data: bytes ? bytes.slice().buffer : new ArrayBuffer(0) };
   };
 }
