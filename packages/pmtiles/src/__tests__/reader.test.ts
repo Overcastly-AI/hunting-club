@@ -6,6 +6,7 @@ import {
   openPmtiles,
   parseHeader,
   PmtilesFormatError,
+  PmtilesMissingError,
   streamGunzip,
   type RangeReader,
 } from '../reader';
@@ -113,9 +114,15 @@ describe('fetchRangeReader', () => {
     expect(text(await read(5, 2))).toBe('56');
   });
 
-  it('fails on a missing archive', async () => {
-    const read = fetchRangeReader('/p', fake(false, 404) as typeof fetch);
-    await expect(read(0, 2)).rejects.toThrow('404');
+  it('fails on a missing archive as missing, and on any other status as a plain error', async () => {
+    const missing = fetchRangeReader('/p', fake(false, 404) as typeof fetch);
+    await expect(missing(0, 2)).rejects.toThrow(PmtilesMissingError);
+    await expect(missing(0, 2)).rejects.toThrow('404');
+    const failing = fetchRangeReader('/p', fake(false, 503) as typeof fetch);
+    const error = await failing(0, 2).catch((e: unknown) => e);
+    expect(error).toBeInstanceOf(Error);
+    expect(error).not.toBeInstanceOf(PmtilesMissingError);
+    expect(String(error)).toContain('503');
   });
 });
 

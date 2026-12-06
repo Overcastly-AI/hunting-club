@@ -5,6 +5,7 @@ export {
   parseDirectory,
   parseHeader,
   PmtilesFormatError,
+  PmtilesMissingError,
   streamGunzip,
   type Gunzip,
   type PmtilesArchive,
