@@ -5,9 +5,13 @@
 export const MAP_SLOTS = {
   /** The map's root box (ClubMap). */
   map: 'map',
-  /** The picture that takes taps, drags, the wheel and the arrow keys. */
+  /**
+   * The ground: MapLibre's picture and what it pins on it, the map that takes taps, drags, the
+   * wheel and the arrow keys; `data-line` and `data-hot-area` say where it draws the property
+   * line and the lit-up area, px.
+   */
   ground: 'map-ground',
-  /** A layer over the picture: the stands, the areas' names, an editor's corners. */
+  /** A layer over the map: an editor's corners and handles, the stand being placed. */
   layer: 'map-layer',
   /**
    * The ground MapLibre draws under the picture (engine.ts): the style and the club's pack;
@@ -16,10 +20,8 @@ export const MAP_SLOTS = {
   basemap: 'map-basemap',
   /** A basemap's thumbnail in Layers: a still render of its style in the map's theme. */
   basemapThumb: 'map-basemap-thumb',
-  /** A stand or an area's name pinned to the terrain while the map is tilted (TiltedMarkers). */
+  /** A stand or an area's name MapLibre pins to its place, flat or on the terrain (ClubMarkers). */
   groundMarker: 'map-ground-marker',
-  /** The club's areas, drawn together at their Layers opacity. */
-  areas: 'map-areas',
   /** An overlay's row in Layers, and its second line (the badge beside the source line). */
   layerRow: 'map-layer-row',
   layerSecondLine: 'map-layer-second-line',
@@ -28,7 +30,7 @@ export const MAP_SLOTS = {
   area: 'map-area',
   /** An area's light halo, under its dashed edge. */
   areaHalo: 'map-area-halo',
-  /** An area's dashed edge and wash (not while it is lit up). */
+  /** An area's dashed edge and wash. */
   areaEdge: 'map-area-edge',
   areaLabel: 'map-area-label',
   areaButton: 'map-area-button',

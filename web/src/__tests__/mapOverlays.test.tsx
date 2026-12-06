@@ -12,6 +12,7 @@ import {
   legendToggleHint,
   mapLegends,
   NEEDS_SIGNAL_BADGE,
+  overlayOpacity,
   OPACITY_STEP_VALUES,
   OVERLAY_LAYERS,
   OVERLAY_LIMIT_PROMPT,
@@ -26,10 +27,11 @@ import { fireEvent, render, screen, within } from '@testing-library/react';
 import { useState } from 'react';
 import { describe, expect, it, vi } from 'vitest';
 import { ClubMap } from '../map/ClubMap';
+import { withClubLayers } from '../map/clubLayers';
 import { legendHead } from '../map/MapLegend';
 import { SAMPLE_PLAN } from '../map/sampleProperty';
 import { slot } from '../map/slots';
-import { groundLoaded, liveGround, styleTiles } from '../testing/fakeGround';
+import { groundLoaded, liveGround, styleLayerIds, styleTiles } from '../testing/fakeGround';
 
 vi.mock('@huntclub/shared', async (importActual) => ({
   ...(await importActual<typeof import('@huntclub/shared')>()),
@@ -53,9 +55,15 @@ function Map(props: { start: LayerChoices; seen?: (choices: LayerChoices) => voi
   );
 }
 
-const map = () => screen.getByRole('img', { name: /^Club/ });
-/** The ground's layer ids, bottom first. */
-const drawn = () => liveGround()!.style.layers.map((l) => l.id);
+const map = () => screen.getByRole('application', { name: /^Club/ }).closest(slot('map'))!;
+/** The ground's layer ids, bottom first, under the club's own (clubLayers.ts). */
+const drawn = () => styleLayerIds(liveGround()!.style);
+/**
+ * Elements with inline styles of ours (none: the CSP's style-src 'self'); MapLibre places its
+ * markers through the CSSOM, which it allows.
+ */
+const inlineStyled = (within: ParentNode) =>
+  within.querySelectorAll(`[style]:not(${slot('groundMarker')})`);
 const layer = (id: string) => liveGround()!.style.layers.find((l) => l.id === id)!;
 
 describe('overlays on the plan', () => {
@@ -64,7 +72,15 @@ describe('overlays on the plan', () => {
     start = switchOverlay(switchOverlay(start, 'hillshade', true), 'water', true);
     render(<Map start={start} />);
     await groundLoaded();
-    expect(liveGround()!.style).toEqual(buildMapStyle(start, { theme: 'dark' }));
+    expect(liveGround()!.style).toEqual(
+      withClubLayers(buildMapStyle(start, { theme: 'dark' }), {
+        ...SAMPLE_PLAN,
+        hotAreaId: null,
+        areaOpacity: overlayOpacity(start, 'areas'),
+        theme: 'dark',
+        light: false,
+      }),
+    );
     expect(drawn().slice(0, 4)).toEqual(['ground', 'imagery', 'hillshade', 'water-fill']);
     // Low: the shading at its low step's share of the style's strength.
     expect(layer('hillshade').paint!['hillshade-exaggeration']).toBeCloseTo(
@@ -73,10 +89,11 @@ describe('overlays on the plan', () => {
     expect(map().querySelector(slot('credit'))!.textContent).toBe(
       mapCredit(start, null, { short: true }),
     );
-    // The ground is under the whole plan: no inline styles of ours (the CSP's style-src 'self').
-    const box = map().closest(slot('map'))!;
-    expect(box.firstElementChild!.matches(slot('basemap'))).toBe(true);
-    expect(box.querySelectorAll('[style]')).toHaveLength(0);
+    // The ground is under all the chrome: no inline styles of ours (the CSP's style-src 'self';
+    // MapLibre places its markers through the CSSOM, which it allows).
+    const box = map();
+    expect(box.firstElementChild!.matches(slot('ground'))).toBe(true);
+    expect(inlineStyled(box)).toHaveLength(0);
   });
 
   it('asks the contour export for each tile of its box, from its first zoom', async () => {
@@ -208,7 +225,7 @@ describe('public land', () => {
     expect(section.getAttribute('class')).toContain('text-small');
     expect(section.getAttribute('class')).toContain('_var(--map-halo)');
     expect(section.getAttribute('class')).not.toContain('--color-map-halo');
-    expect(document.querySelectorAll('[style]')).toHaveLength(0);
+    expect(inlineStyled(document)).toHaveLength(0);
   });
 
   it('opens to every class in words beside its colour, and folds again', () => {
@@ -230,7 +247,7 @@ describe('public land', () => {
     expect(section.querySelector('ul')!.getAttribute('class')).toContain(
       'max-h-(--map-chrome-legend-list-height)',
     );
-    expect(document.querySelectorAll('[style]')).toHaveLength(0);
+    expect(inlineStyled(document)).toHaveLength(0);
     // Its X is a 48 px target.
     const hide = within(section).getByRole('button', {
       name: LEGEND_WORDS.hide(PUBLIC_LAND.label),

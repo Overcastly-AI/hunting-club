@@ -5,7 +5,15 @@ import { DELETE_CONFIRM, PUT_AT_CROSS, STAND_HOLD_MS, STAND_MOVE } from '@huntcl
 import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { renderSignedIn } from '../testing/app';
 import { sampleData, type FakeClubData } from '../testing/fakeClubApi';
-import { crossAt, ground, tap, translateOf, usePointerEvents } from '../testing/mapPointer';
+import {
+  crossAt,
+  expectAt,
+  ground,
+  onMap,
+  tap,
+  translateOf,
+  usePointerEvents,
+} from '../testing/mapPointer';
 
 usePointerEvents();
 
@@ -14,7 +22,7 @@ const OAK = 'Big Oak Ladder';
 /** My club for `data` (the sample club, its admin signed in), with the stand calls watched. */
 async function myClub(data: FakeClubData = sampleData()) {
   const view = await renderSignedIn(data);
-  await screen.findByRole('group', { name: 'Stands' });
+  await screen.findByRole('application', { name: /^Map of / });
   const spy = {
     updateStand: vi.spyOn(view.client, 'updateStand'),
     deleteStand: vi.spyOn(view.client, 'deleteStand'),
@@ -23,7 +31,7 @@ async function myClub(data: FakeClubData = sampleData()) {
   return { ...view, spy, oak, clubId: data.club!.id };
 }
 
-const stands = () => within(screen.getByRole('group', { name: 'Stands' }));
+const stands = onMap;
 const marker = (name = OAK) => stands().getByRole('button', { name: new RegExp(`^${name},`) });
 const finger = (x: number, y: number) => ({
   clientX: x,
@@ -56,7 +64,7 @@ describe('hold a stand to move it (admins)', () => {
     expect(marker().getAttribute('data-lifted')).toBe('true');
     fireEvent.pointerMove(marker(), finger(x + 30, y + 10));
     fireEvent.pointerMove(marker(), finger(x + 60, y + 20));
-    expect(translateOf(marker())).toEqual([x + 60, y + 20]);
+    expectAt(marker(), [x + 60, y + 20]);
     fireEvent.pointerUp(marker(), finger(x + 60, y + 20));
     fireEvent.click(marker()); // the click that follows the hold opens nothing
     await waitFor(() => expect(spy.updateStand).toHaveBeenCalledTimes(1));
@@ -66,7 +74,7 @@ describe('hold a stand to move it (admins)', () => {
     const toast = await screen.findByText(STAND_MOVE.moved(OAK));
     expect(screen.queryByRole('dialog', { name: OAK })).toBeNull();
     expect(marker().hasAttribute('data-lifted')).toBe(false);
-    expect(translateOf(marker())).toEqual([x + 60, y + 20]);
+    expectAt(marker(), [x + 60, y + 20]);
 
     const undo = within(toast.closest('li')!).getByRole('button', { name: STAND_MOVE.undo });
     fireEvent.click(undo);
@@ -76,7 +84,7 @@ describe('hold a stand to move it (admins)', () => {
       { lat: oak.lat, lon: oak.lon },
     ]);
     expect(await screen.findByText(STAND_MOVE.undone(OAK))).toBeTruthy();
-    expect(translateOf(marker())).toEqual([x, y]);
+    expectAt(marker(), [x, y]);
   });
 
   it('keeps a quick tap opening the stand, and a pan never picks it up', async () => {
@@ -170,7 +178,7 @@ describe('hold a stand to move it (admins)', () => {
     fireEvent.click(screen.getByRole('menuitem', { name: 'Move' }));
     tap(300, 200);
     await waitFor(() => expect(spy.updateStand).toHaveBeenCalledTimes(2));
-    await waitFor(() => expect(translateOf(marker())).toEqual([300, 200]));
+    await waitFor(() => expectAt(marker(), [300, 200]));
 
     fireEvent.contextMenu(marker());
     fireEvent.click(screen.getByRole('menuitem', { name: 'Move' }));
@@ -187,7 +195,7 @@ describe('hold a stand to move it (admins)', () => {
     fireEvent.pointerMove(marker(), finger(x + 40, y));
     fireEvent.pointerUp(marker(), finger(x + 40, y));
     expect(await screen.findByText('Could not save the stand. Try again.')).toBeTruthy();
-    await waitFor(() => expect(translateOf(marker())).toEqual([x, y]));
+    await waitFor(() => expectAt(marker(), [x, y]));
   });
 });
 

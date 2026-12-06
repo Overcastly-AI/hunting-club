@@ -11,11 +11,12 @@ import { TooltipProvider } from '@huntclub/ui/components/tooltip';
 import { EditPill } from '../map/MapPill';
 import { MAP_H, MAP_W, translateOf, usePointerEvents } from '../testing/mapPointer';
 import { slot } from '../map/slots';
+import { liveGround } from '../testing/fakeGround';
 
 usePointerEvents();
 
 const LABEL = 'Club';
-const ground = () => screen.getByRole('img', { name: new RegExp(`^${LABEL}`) });
+const ground = () => screen.getByRole('application', { name: new RegExp(`^${LABEL}`) });
 const zoom = () => Number(ground().getAttribute('data-zoom'));
 const stand = () => screen.getByRole('button', { name: /^Creek Stand,/ });
 
@@ -203,11 +204,11 @@ describe('the map owns every finger on it', () => {
     const container = ground().closest(slot('map'))!;
     expect(container.classList).toContain('touch-none');
     expect(container.classList).toContain('[&_*]:touch-none');
-    const layers = [...container.querySelectorAll(`${slot('ground')}, ${slot('layer')}`)];
-    // The ground and the stands' layer at least, and everything drawn on them.
-    expect(layers.length).toBeGreaterThanOrEqual(2);
-    for (const el of [...layers, ...container.querySelectorAll(`${slot('layer')} *`)])
-      expect(owned(el)).toBe(true);
+    // The ground and everything MapLibre pins on it (the stands, the areas' names).
+    const map = container.querySelector(slot('ground'))!;
+    const pinned = [...map.querySelectorAll(`${slot('groundMarker')} *`)];
+    expect(pinned.length).toBeGreaterThan(0);
+    for (const el of [map, ...pinned]) expect(owned(el)).toBe(true);
   });
 });
 
@@ -235,14 +236,10 @@ describe('fitting the property for drawing', () => {
     // Laid out first, then the editor opens (as on the page).
     const { rerender } = render(map(null));
     rerender(map({ key: 'line', bounds: planBounds({ ...SAMPLE_PLAN, areas: [], stands: [] })! }));
-    const d = ground()
-      .querySelector(`${slot('propertyLine')} path`)!
-      .getAttribute('d')!;
-    const points = [...d.matchAll(/[ML]([-\d.]+) ([-\d.]+)/g)].map((m) => [
-      Number(m[1]),
-      Number(m[2]),
-    ]);
-    expect(points).toHaveLength(polygonRings(SAMPLE_PLAN.boundary)[0]!.length);
+    // Where MapLibre draws the property line's corners.
+    const points = polygonRings(SAMPLE_PLAN.boundary)[0]!.map((at) =>
+      liveGround()!.project(at as [number, number]),
+    );
     const xs = points.map((p) => p[0]!);
     const ys = points.map((p) => p[1]!);
     const bottom = height - (footer + mapChrome.footer.height + mapChrome.inset);

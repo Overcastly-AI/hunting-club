@@ -1,11 +1,10 @@
-// The one engine the web draws the map's ground with: MapLibre GL JS (maplibre.ts), loaded on
-// first use in a chunk of its own, drawing the shared style catalog (@huntclub/shared mapStyle)
-// the app draws too. Flat, it draws only the ground: the club's areas, property line, stands,
-// names and every gesture stay on the SVG over it (ClubMap), which moves it with `jumpTo`, so the
-// map's own handlers are off and the plan and the picture never drift apart. Tilted to 3D
-// (`tilt`), the SVG cannot follow the raised ground, so MapLibre takes the gestures and draws the
-// club too: its areas and property line as layers of the style (clubLayers.ts), its stands and
-// names as markers that sit on the terrain. Tests swap maplibre.ts for a fake
+// The one engine the web draws its maps with: MapLibre GL JS (maplibre.ts), loaded on first use in
+// a chunk of its own, drawing the shared style catalog (@huntclub/shared mapStyle) the app draws
+// too, with the club's areas and property line as layers of the style (clubLayers.ts) and its
+// stands and names as markers pinned to their places, flat and tilted alike. Flat, the map's own
+// handlers are off: ClubMap takes the gestures on the ground and moves it with `jumpTo`, so the
+// editors drawn over it (their corners and handles) never drift from the picture. Tilted to 3D
+// (`tilt`), MapLibre takes the gestures itself. Tests swap maplibre.ts for a fake
 // (src/testing/fakeGround.ts) as jsdom has no WebGL.
 import type { MapStyle } from '@huntclub/shared';
 
@@ -32,10 +31,19 @@ export interface GroundMap {
   onMoveEnd(listener: (camera: GroundCamera) => void): void;
   /** Where a place ([lon, lat]) is on the map now, in px (on the terrain when tilted). */
   project(at: [number, number]): [number, number];
-  /** Pins an element to a place on the ground (on the terrain when tilted); `remove` lifts it. */
-  addMarker(element: HTMLElement, at: [number, number]): { remove(): void };
+  /**
+   * Pins an element to a place on the ground (on the terrain when tilted): `moveTo` moves it to
+   * another place, `remove` lifts it.
+   */
+  addMarker(element: HTMLElement, at: [number, number]): GroundMarker;
   /** The container changed size. */
   resize(): void;
+  remove(): void;
+}
+
+/** An element pinned to a place on the ground (`addMarker`). */
+export interface GroundMarker {
+  moveTo(at: [number, number]): void;
   remove(): void;
 }
 
@@ -46,9 +54,13 @@ export type MountGround = (
 ) => GroundMap;
 
 let engine: Promise<MountGround> | null = null;
+let loaded: MountGround | null = null;
 
 /** MapLibre, loaded once for the page (its worker and stylesheet are our own files). */
 export function loadGround(): Promise<MountGround> {
-  engine ??= import('./maplibre').then((m) => m.mountGround);
+  engine ??= import('./maplibre').then((m) => (loaded = m.mountGround));
   return engine;
 }
+
+/** MapLibre once it has loaded (a map opened after that draws at once), else null. */
+export const loadedGround = (): MountGround | null => loaded;

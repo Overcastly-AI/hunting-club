@@ -21,7 +21,7 @@ const markerName = (stand: Stand) =>
 /** My club, signed in over `data`, with the stand's marker found on the map. */
 async function openMyClub(data: FakeClubData, stand: Stand) {
   const view = await renderSignedIn(data);
-  const stands = await screen.findByRole('group', { name: 'Stands' });
+  const stands = await screen.findByRole('application', { name: /^Map of / });
   const marker = await within(stands).findByRole('button', { name: markerName(stand) });
   return { ...view, marker };
 }

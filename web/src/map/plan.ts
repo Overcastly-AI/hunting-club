@@ -215,6 +215,17 @@ export function ringsPath(rings: readonly Ring[], projection: Projection): strin
     .join(' ');
 }
 
+/** The box rings of [lon, lat] points take on the map, px: "left top right bottom" (none: null). */
+export function ringsBox(rings: readonly Ring[], projection: Projection): string | null {
+  const points = rings.flat().map(([lon, lat]) => projection.project(lon, lat));
+  if (!points.length) return null;
+  const xs = points.map(([x]) => x);
+  const ys = points.map(([, y]) => y);
+  return [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)]
+    .map((n) => n.toFixed(1))
+    .join(' ');
+}
+
 /** Scale bar lengths a hunter reads at a glance, in feet (US clubs). */
 const SCALE_STEPS_FEET = [
   50,

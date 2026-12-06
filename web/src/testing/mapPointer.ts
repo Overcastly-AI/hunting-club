@@ -1,18 +1,23 @@
 // Pointer and map helpers for tests that tap, drag and read positions on the club map (jsdom
 // lays nothing out: every map is its 960 by 640 fallback, at the page's top left).
-import { fireEvent, screen } from '@testing-library/react';
+import { fireEvent, screen, within } from '@testing-library/react';
 import { slot } from '../map/slots';
 import { PLACES_MENU } from '../pages/MyClub';
 import { pressMenuTrigger } from './shell';
 
 export { usePointerEvents } from '@huntclub/ui/testing/pointer';
 
-/** The fallback size every map has in tests. */
-export const MAP_W = 960;
-export const MAP_H = 640;
+export { MAP_H, MAP_W } from './fakeGround';
 
-/** The ground of My club's map (the picture that takes taps and drags). */
-export const ground = () => screen.getByRole('img', { name: /^Map of Oak Ridge Hunt Club/ });
+/** The ground of My club's map (the map that takes taps, drags and the keys). */
+export const ground = () =>
+  screen.getByRole('application', { name: /^Map of Oak Ridge Hunt Club/ });
+
+/**
+ * The targets MapLibre pins on the (only) map: its stands and areas' names, by role and name (a
+ * stand's name starts its own, an area's ends ", area").
+ */
+export const onMap = () => within(document.querySelector<HTMLElement>(slot('ground'))!);
 
 /** A tap (press and release without moving) on the map's ground at (x, y). */
 export function tap(x: number, y: number) {
@@ -51,13 +56,36 @@ export function touchTap(el: Element) {
   fireEvent.pointerUp(el, at);
 }
 
-/** Where a map marker or corner is: its group's translate(x y). */
-export const translateOf = (el: Element) =>
-  el
+/**
+ * Where a map target is, in map px: its group's translate(x y), and on a marker MapLibre pins to
+ * its place (a stand, an area's name) where the marker is (its CSS translate).
+ */
+export function translateOf(el: Element): [number, number] {
+  const [x, y] = el
     .getAttribute('transform')!
     .match(/translate\(([-\d.]+) ([-\d.]+)\)/)!
     .slice(1)
     .map(Number) as [number, number];
+  const [mx, my] = markerAt(el);
+  return [x + mx, y + my];
+}
+
+/** That a map target is at `at`, in map px (to the 1e-6 px MapLibre's projection rounds to). */
+export function expectAt(el: Element, at: readonly [number, number]) {
+  const [x, y] = translateOf(el);
+  expect(x).toBeCloseTo(at[0], 6);
+  expect(y).toBeCloseTo(at[1], 6);
+}
+
+/** Where the marker MapLibre pins `el` on is, in map px (its CSS translate; none: 0, 0). */
+export function markerAt(el: Element): [number, number] {
+  const marker = el.closest<HTMLElement>(slot('groundMarker'));
+  if (!marker) return [0, 0];
+  return marker.style.transform
+    .match(/translate\(([-\d.e]+)px, ([-\d.e]+)px\)/)!
+    .slice(1)
+    .map(Number) as [number, number];
+}
 
 /** Where the cross (Add corner, Put at the cross) is drawn: its middle, from its path. */
 export function crossAt(): [number, number] {
