@@ -106,8 +106,8 @@ export interface MapPackBuilderDeps {
   fetchTile: TileFetcher;
   /** Stores the archive (S3, under packs/). */
   putObject: (key: string, body: Buffer) => Promise<void>;
-  /** Range reads of the hosted contours (CONTOUR_ARCHIVE_URL); null: packs get no contours. */
-  contours: RangeReader | null;
+  /** Range reads of the hosted contours (CONTOUR_ARCHIVE_URL); none: packs get no contours. */
+  contours?: RangeReader | null;
   /** Where a contour extract that failed is noted (ids only); the pack is ready without it. */
   warn?: (message: string) => void;
   now?: () => Date;

@@ -35,7 +35,6 @@ const deps = (over: Partial<MapPackBuilderDeps> = {}): MapPackBuilderDeps => ({
   data: w.data,
   fetchTile: async () => Buffer.from('jpeg'),
   putObject: async () => undefined,
-  contours: null,
   ...over,
 });
 const packStatus = async (id: string) =>
