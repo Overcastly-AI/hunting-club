@@ -191,6 +191,7 @@ interface Page {
   };
   locator(selector: string): { click(): Promise<void> };
   waitForSelector(selector: string): Promise<unknown>;
+  waitForFunction(fn: string, arg: undefined, options: { timeout: number }): Promise<unknown>;
   waitForTimeout(ms: number): Promise<void>;
   evaluate<T>(fn: string | (() => T)): Promise<T>;
   screenshot(options: { path: string; fullPage: boolean }): Promise<unknown>;
@@ -484,7 +485,11 @@ const editLine = async (page: Page) => {
 /**
  * Real touch on My club (CDP touch events, as a phone sends them): a pinch with one finger on a
  * stand and one beside it, then a double tap on open ground. The map zooms in each time; the page
- * never zooms and no stand opens.
+ * never zooms and no stand opens. The double tap's two taps carry their own event times, a
+ * finger's quick double tap apart (DOUBLE_TAP_GAP_MS, half mapChrome.gestures.doubleTapMs):
+ * timed by the clock between two round trips to the browser, they were as far apart as a big
+ * page took to draw the first tap (400 ms at 768 px), which is no double tap at all. Each zoom is
+ * read once the map has moved, or after ZOOM_WAIT_MS if it never does.
  */
 async function touchChecks(page: Page, cdp: Cdp, label: string, problems: string[]) {
   const at = await page.evaluate<{ stand: [number, number]; ground: [number, number] }>(
@@ -494,11 +499,28 @@ async function touchChecks(page: Page, cdp: Cdp, label: string, problems: string
       return { stand: [s.left + s.width / 2, s.top + s.height / 2], ground: [m.left + 24, m.top + m.height * 0.45] };
     })()`,
   );
-  const touch = (type: string, points: readonly (readonly [number, number])[]) =>
+  const touch = (
+    type: string,
+    points: readonly (readonly [number, number])[],
+    /** The event's time, seconds since the epoch (CDP's), else when it is sent. */
+    timestamp?: number,
+  ) =>
     cdp.send('Input.dispatchTouchEvent', {
       type,
       touchPoints: points.map(([x, y], id) => ({ x, y, id })),
+      ...(timestamp === undefined ? {} : { timestamp }),
     });
+  /** The map's zoom once it is no longer `from` (or after ZOOM_WAIT_MS, unchanged). */
+  const zoomedFrom = async (from: number) => {
+    await page
+      .waitForFunction(
+        `Number(document.querySelector('${GROUND}').dataset.zoom) !== ${from}`,
+        undefined,
+        { timeout: ZOOM_WAIT_MS },
+      )
+      .catch(() => undefined);
+    return zooms(page);
+  };
   const [x, y] = at.stand;
   const before = await zooms(page);
   await touch('touchStart', [[x, y]]);
@@ -512,14 +534,15 @@ async function touchChecks(page: Page, cdp: Cdp, label: string, problems: string
       [x + 60 + 10 * i, y],
     ]);
   await touch('touchEnd', []);
-  await page.waitForTimeout(300);
-  const pinched = await zooms(page);
+  const pinched = await zoomedFrom(before.map);
   const opened = await page.evaluate<boolean>(`!!document.querySelector('${OPEN_SHEET}')`);
-  await page.touchscreen.tap(...at.ground);
-  await page.waitForTimeout(80);
-  await page.touchscreen.tap(...at.ground);
-  await page.waitForTimeout(300);
-  const tapped = await zooms(page);
+  const t0 = Date.now() / 1000;
+  const gap = DOUBLE_TAP_GAP_MS / 1000;
+  for (const start of [t0, t0 + gap]) {
+    await touch('touchStart', [at.ground], start);
+    await touch('touchEnd', [], start + TAP_HOLD_MS / 1000);
+  }
+  const tapped = await zoomedFrom(pinched.map);
   touchReport.push(
     `${label}: pinch from a stand ${before.map.toFixed(2)} → ${pinched.map.toFixed(2)}, double tap → ${tapped.map.toFixed(2)}; page scale ${tapped.page}`,
   );
@@ -531,6 +554,12 @@ async function touchChecks(page: Page, cdp: Cdp, label: string, problems: string
   if (opened) problems.push(`${label}: a pinch opened the stand under it`);
 }
 const touchReport: string[] = [];
+/** A finger's quick double tap: the second tap half the map's double tap window after the first. */
+const DOUBLE_TAP_GAP_MS = mapChrome.gestures.doubleTapMs / 2;
+/** How long each tap's finger stays down. */
+const TAP_HOLD_MS = 40;
+/** The longest a gesture's zoom is waited for. */
+const ZOOM_WAIT_MS = 2000;
 
 /** Boxes in page px, from the page. */
 interface PageBox {
