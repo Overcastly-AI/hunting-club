@@ -9,6 +9,10 @@ import { boundary as line, useMapPicture } from '../../theme';
  * light Topo basemap wider and solid over a dark halo, `boundary.onLight`; red light's reds in red
  * light, `useMapPicture`), from the shared tokens. The
  * Map tab draws it for every member, and the club map editor while an admin changes it.
+ *
+ * Every layer is keyed by its id: a source drops the absent halo and hands the rest to React by
+ * position, so unkeyed, switching to or from Topo would give the stroke the halo's id, which
+ * MapLibre refuses ("`id` cannot be changed").
  */
 export function PropertyLineLayer({
   id,
@@ -25,15 +29,17 @@ export function PropertyLineLayer({
     [shape],
   );
   return (
-    <GeoJSONSource id={id} data={data}>
+    <GeoJSONSource key={id} id={id} data={data}>
       {onLight ? (
         <Layer
+          key={`${id}-halo`}
           id={`${id}-halo`}
           type="line"
           paint={{ 'line-color': picture.onLight.halo, 'line-width': line.onLight.haloWidth }}
         />
       ) : null}
       <Layer
+        key={`${id}-stroke`}
         id={`${id}-stroke`}
         type="line"
         paint={{
@@ -42,6 +48,7 @@ export function PropertyLineLayer({
         }}
       />
       <Layer
+        key={`${id}-inner`}
         id={`${id}-inner`}
         type="line"
         paint={{
