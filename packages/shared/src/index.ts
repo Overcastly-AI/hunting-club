@@ -18,6 +18,8 @@ export * from './qr';
 export * from './session';
 export * from './signInCopy';
 export * from './maps';
+export * from './tileHost';
+export * from './contours';
 export * from './mapLayers';
 export * from './mapStyle';
 export * from './edgeDashes';

@@ -3,6 +3,7 @@ import { InvokeCommand, LambdaClient } from '@aws-sdk/client-lambda';
 import { PutObjectCommand, S3Client } from '@aws-sdk/client-s3';
 import Stripe from 'stripe';
 import { MAP_PACK_OBJECT, type MapPackBuild } from '@huntclub/shared';
+import { OPENFREEMAP_TILEJSON } from '@huntclub/shared/tileHost';
 import { stripeApi, type StripeApi } from './billing';
 import type { ThinEvent } from './stripeWebhook';
 
@@ -45,6 +46,22 @@ export function mapPackUploader(bucket: string): (key: string, body: Buffer) => 
         Body: body,
         ContentType: MAP_PACK_OBJECT.contentType,
         CacheControl: MAP_PACK_OBJECT.cacheControl,
+      }),
+    );
+  };
+}
+
+/** Writes the tile host's TileJSON copy (cached at the edge for an hour). */
+export function tileJsonUploader(bucket: string): (key: string, body: string) => Promise<void> {
+  const s3 = new S3Client({});
+  return async (key, body) => {
+    await s3.send(
+      new PutObjectCommand({
+        Bucket: bucket,
+        Key: key,
+        Body: body,
+        ContentType: OPENFREEMAP_TILEJSON.contentType,
+        CacheControl: OPENFREEMAP_TILEJSON.cacheControl,
       }),
     );
   };

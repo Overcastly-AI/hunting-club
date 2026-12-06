@@ -2,16 +2,17 @@
 
 Code only. Agents never deploy. Dev is deployed by the owner from GitHub Actions (below); nothing here holds AWS credentials.
 
-| Path                            | What                                                                                                                                                                                                           |
-| ------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `config/types.ts`               | `EnvConfig`, the project name, and secret parameter names (`/hunt-club-mesh/<env>/<name>`, SSM SecureString)                                                                                                   |
-| `config/dev.ts`                 | The dev environment's real values (account, region, domain, zone, certificate). The only place they appear                                                                                                     |
-| `src/stacks/web-stack.ts`       | Private S3 bucket + CloudFront (origin access control, HTTPS only, existing ACM cert) at the env domain, Route 53 A/AAAA aliases, and `/.well-known` universal-link files once the app IDs are known           |
-| `src/stacks/api-stack.ts`       | Stripe webhook Lambda behind a Function URL (verifies Stripe's signature, then updates the club's subscription), allowed to read only its own secrets                                                          |
-| `src/constructs/node-lambda.ts` | The one Lambda definition: Node 24, arm64, esbuild bundle, 14-day log group                                                                                                                                    |
-| `src/well-known.ts`             | `apple-app-site-association` and `assetlinks.json`, built from `APP_ID` / `APP_LINK_PATHS` in `@huntclub/shared`                                                                                               |
-| `lambda/*/index.ts`             | Lambda handlers                                                                                                                                                                                                |
-| `test/guards.ts`                | Cost guard: fails on always-on resources (EC2, NAT, load balancers, RDS, ECS, ElastiCache, OpenSearch, provisioned concurrency…), log groups without retention, and any Secrets Manager resource or permission |
+| Path                            | What                                                                                                                                                                                                                                                                                       |
+| ------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `config/types.ts`               | `EnvConfig`, the project name, and secret parameter names (`/hunt-club-mesh/<env>/<name>`, SSM SecureString)                                                                                                                                                                               |
+| `config/dev.ts`                 | The dev environment's real values (account, region, domain, zone, certificate). The only place they appear                                                                                                                                                                                 |
+| `src/stacks/web-stack.ts`       | Private S3 bucket + CloudFront (origin access control, HTTPS only, existing ACM cert) at the env domain, Route 53 A/AAAA aliases, and `/.well-known` universal-link files once the app IDs are known                                                                                       |
+| `src/stacks/api-stack.ts`       | Stripe webhook Lambda behind a Function URL (verifies Stripe's signature, then updates the club's subscription), allowed to read only its own secrets                                                                                                                                      |
+| `src/stacks/tiles-stack.ts`     | The map tile host `tiles.<domain>` (owner decision D4): one CloudFront distribution mirroring the upstream tiles (`TILE_MIRRORS` in `@huntclub/shared/tileHost`), a tile bucket for our TileJSON copy and the contours, an hourly TileJSON Lambda, and the Contours workflow's upload role |
+| `src/constructs/node-lambda.ts` | The one Lambda definition: Node 24, arm64, esbuild bundle, 14-day log group                                                                                                                                                                                                                |
+| `src/well-known.ts`             | `apple-app-site-association` and `assetlinks.json`, built from `APP_ID` / `APP_LINK_PATHS` in `@huntclub/shared`                                                                                                                                                                           |
+| `lambda/*/index.ts`             | Lambda handlers                                                                                                                                                                                                                                                                            |
+| `test/guards.ts`                | Cost guard: fails on always-on resources (EC2, NAT, load balancers, RDS, ECS, ElastiCache, OpenSearch, provisioned concurrency…), log groups without retention, and any Secrets Manager resource or permission                                                                             |
 
 ## What CDK does not own
 
@@ -34,13 +35,30 @@ Select an environment with `-c env=<name>` (default `dev`).
 
 ## Deploying dev
 
-`.github/workflows/deploy-dev.yml` deploys `HuntClub-dev-Web` and `HuntClub-dev-Api` automatically on every push to `main` that touches deployable code (`infra/`, `web/`, `packages/`, `scripts/`, the lockfile; `app/` and `docs/` changes don't deploy), then runs the smoke check. It can also be run by hand: **Actions → Deploy dev → Run workflow**, from `main` only. Deploys never overlap; merges during a deploy queue up:
+`.github/workflows/deploy-dev.yml` deploys `HuntClub-dev-Web`, `HuntClub-dev-Api` and `HuntClub-dev-Tiles` automatically on every push to `main` that touches deployable code (`infra/`, `web/`, `packages/`, `scripts/`, the lockfile; `app/` and `docs/` changes don't deploy), then runs the smoke check. It can also be run by hand: **Actions → Deploy dev → Run workflow**, from `main` only. Deploys never overlap; merges during a deploy queue up:
 
 1. `npm ci`, then root `npm run synth` (builds `web/dist`, synthesizes `infra/cdk.out`).
 2. AWS credentials through GitHub OIDC (`aws-actions/configure-aws-credentials`, pinned to a commit). No AWS keys or secrets are stored in GitHub.
-3. `cdk deploy HuntClub-dev-Web HuntClub-dev-Api --app cdk.out --require-approval never` (exactly the synthesized assembly).
+3. `cdk deploy HuntClub-dev-Web HuntClub-dev-Api HuntClub-dev-Tiles --app cdk.out --require-approval never` (exactly the synthesized assembly).
 4. Stack outputs (`ClubApiUrl`, `StripeWebhookUrl`) printed to the run's job summary.
 5. Optionally (on by default) the smoke check below, as a second job.
+
+## Tile host (`HuntClub-dev-Tiles`)
+
+`https://tiles.huntclub-dev.jaycobjones.com` serves every map tile the style catalog reads, for the web and the app, free users included (owner decision D4, tiles only). Each upstream is a CloudFront behaviour at the upstream's own path, so the host only swaps the origin (`viaTileHost`) and nothing runs at the edge:
+
+| Path                                      | Upstream                                                                                                                              | Edge cache                |
+| ----------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------- | ------------------------- |
+| `/arcgis/rest/services/USGSImageryOnly/*` | USGS aerial, `basemap.nationalmap.gov`                                                                                                | 30 days                   |
+| `/arcgis/rest/services/PAD-US/*`          | PAD-US public land exports, `edits.nationalmap.gov`                                                                                   | 1 day, keyed by the query |
+| `/elevation-tiles-prod/terrarium/*`       | AWS Terrain Tiles, `s3.amazonaws.com`                                                                                                 | 1 year                    |
+| `/planet/*`, `/fonts/*`                   | OpenFreeMap vectors (dated builds) and glyphs                                                                                         | 1 year, 30 days           |
+| `/planet`                                 | Our copy of OpenFreeMap's TileJSON (tile bucket), rewritten every hour by the `TileJsonMirror` Lambda so its tiles name the tile host | 1 hour                    |
+| `/contours/<version>/contours.pmtiles`    | Our pre-built contours (tile bucket), range reads                                                                                     | 1 year (versioned)        |
+
+The first deploy creates the certificate (DNS-validated in the dev zone, a few minutes) and the TileJSON copy appears within the hour.
+
+**Expected cost: $0 a month at dev and early-club scale.** CloudFront's always-free tier covers 1 TB out and 10 million requests a month; a hunter's map session is roughly 200 tiles and 10 MB, so that is about 50,000 sessions a month. Past it: about $0.085 per GB and $0.01 per 10,000 requests (North America and Europe edges only). Fetches from the upstreams and from S3 into CloudFront are free; the TileJSON Lambda runs 720 times a month (free tier); the certificate and alias records are free; the contours cost S3 storage only (the Alabama build is under 1 GB, about $0.02 a month). The host is open to anyone (free users have no account), limited to these paths; the $5 budget alarm is the backstop against abuse.
 
 ### Smoke check
 
