@@ -333,6 +333,153 @@ it("brings back others' Ask for a Hand not yet closed, as it first arrived, with
   after.dispose();
 });
 
+describe('a request heard again on a new radio link before the store answers', () => {
+  /** `store`, read only once `answer()` is called (a slow phone store). */
+  function slow(store: SafetyStore) {
+    let answer!: () => void;
+    const answered = new Promise<void>((resolve) => (answer = resolve));
+    const slowStore: SafetyStore = {
+      load: async () => {
+        await answered;
+        return store.load();
+      },
+      save: (snapshot) => store.save(snapshot),
+    };
+    return { store: slowStore, answer };
+  }
+
+  /**
+   * Bob asks; Carol answers "Coming" and Alice's phone keeps both. Then Alice's radio link goes
+   * and comes back (its de-duplication starts afresh), with her store slow to answer.
+   */
+  async function heardThenRelinked() {
+    const { phones, air } = await party();
+    const [alice, bob, carol] = phones;
+    const store = new MemorySafetyStore();
+    const before = safety(alice!, store);
+    const carolInbox = new HelpInbox(carol!.ctx, carol!.board);
+    await before.keeper.restored;
+    bobAsks(bob!, 77);
+    await tick(5_000);
+    carolInbox.answer(bob!.client.myNodeNum, 77, HelpAnswer.Coming);
+    await tick(5_000);
+    const [saved] = before.helpInbox.all;
+    expect(answerOf(saved!.responses, carol!.client.myNodeNum)).toBe(HelpAnswer.Coming);
+    await alice!.client.close();
+    await before.keeper.flushed();
+    before.dispose();
+
+    await tick(MINUTE_MS);
+    const client = createClient(alice!.radio);
+    const relinked = { ...alice!, client, ctx: { client, random: seededRandom(1) } };
+    await client.connect();
+    const gate = slow(store);
+    const after = safety(relinked, gate.store);
+    return {
+      alice: relinked,
+      bob: bob!,
+      carol: carol!,
+      carolInbox,
+      air,
+      store,
+      saved: saved!,
+      after,
+      gate,
+    };
+  }
+
+  it("keeps the saved answers and what was heard first, with the hunter's newer answer", async () => {
+    const { alice, bob, carol, store, saved, after, gate } = await heardThenRelinked();
+    // Bob's retry is heard on the new link, and Alice answers it, before the store answers.
+    bobAsks(bob, 77);
+    await tick(5_000);
+    expect(after.helpInbox.all[0]!.responses).toBeUndefined();
+    after.helpInbox.answer(bob.client.myNodeNum, 77, HelpAnswer.CantCome);
+    await tick(5_000);
+
+    gate.answer();
+    await after.keeper.restored;
+    const [help] = after.helpInbox.all;
+    // As it first arrived, seen, with both Carol's saved answer and Alice's newer one.
+    expect(help).toMatchObject({ id: 77, heardAt: saved.heardAt, pin: HOME, note: 'Truck stuck' });
+    expect(help!.seen).toBe(true);
+    expect(help!.endedAt).toBeUndefined();
+    expect(answerOf(help!.responses, carol.client.myNodeNum)).toBe(HelpAnswer.Coming);
+    expect(answerOf(help!.responses, alice.client.myNodeNum)).toBe(HelpAnswer.CantCome);
+    expect(help!.responses).toHaveLength(2);
+
+    // And kept that way for the next relaunch.
+    await after.keeper.flushed();
+    expect((await store.load())!.helpInbox!.open).toEqual([help]);
+    after.dispose();
+  });
+
+  it('an answer heard live replaces the saved answer from the same person', async () => {
+    const { carol, carolInbox, bob, after, gate } = await heardThenRelinked();
+    bobAsks(bob, 77);
+    await tick(5_000);
+    carolInbox.answer(bob.client.myNodeNum, 77, HelpAnswer.CantCome);
+    await tick(5_000);
+
+    gate.answer();
+    await after.keeper.restored;
+    const [help] = after.helpInbox.all;
+    expect(help!.responses).toEqual([
+      expect.objectContaining({ member: carol.client.myNodeNum, answer: HelpAnswer.CantCome }),
+    ]);
+    // Not seen on either side: still alerted.
+    expect(help!.seen).toBeUndefined();
+    after.dispose();
+  });
+
+  it('ended in the saved copy stays ended, and our answer given meanwhile is no longer sent', async () => {
+    const { alice, bob, air, store, after, gate } = await heardThenRelinked();
+    // The phone kept it as ended (Bob said "I'm OK" while the old link was up).
+    const snapshot = (await store.load())!;
+    const endedAt = Date.now() - 30_000;
+    Object.assign(snapshot.helpInbox!.open[0]!, { endedAt, seen: true });
+    await store.save(snapshot);
+    // A late retry is heard on the new link, and Alice answers it; her radio can't get it out.
+    bobAsks(bob, 77);
+    await tick(5_000);
+    alice.radio.ackMode = 'nak';
+    after.helpInbox.answer(bob.client.myNodeNum, 77, HelpAnswer.Coming);
+    await tick(5_000);
+
+    gate.answer();
+    await after.keeper.restored;
+    const [help] = after.helpInbox.all;
+    expect(help!.endedAt).toBe(endedAt);
+    expect(answerOf(help!.responses, alice.client.myNodeNum)).toBe(HelpAnswer.Coming);
+    const copies = packetsOnAir(air, AppMessageType.HelpReply).length;
+    await tick(HOUR_MS);
+    expect(packetsOnAir(air, AppMessageType.HelpReply)).toHaveLength(copies);
+    await after.keeper.flushed();
+    expect((await store.load())!.helpInbox!.replying).toEqual([]);
+    after.dispose();
+  });
+
+  it('ended on the new link stays ended', async () => {
+    const { bob, after, gate } = await heardThenRelinked();
+    bobAsks(bob, 77);
+    await tick(5_000);
+    bob.client.sendAppMessage({
+      type: AppMessageType.HelpEnded,
+      id: 78,
+      sender: bob.client.myNodeNum,
+      ackedId: 77,
+    });
+    await tick(5_000);
+    const { endedAt } = after.helpInbox.all[0]!;
+    expect(endedAt).toEqual(expect.any(Number));
+
+    gate.answer();
+    await after.keeper.restored;
+    expect(after.helpInbox.all).toEqual([expect.objectContaining({ endedAt, seen: true })]);
+    after.dispose();
+  });
+});
+
 it("a closed Ask for a Hand stays closed, and another group's are not brought back", async () => {
   const { phones, air } = await party({ size: 2 });
   const [alice, bob] = phones;

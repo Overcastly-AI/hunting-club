@@ -57,6 +57,17 @@ export function withLatestAnswer(
   return [...responses.filter((r) => r.member !== next.member), next];
 }
 
+/**
+ * Two lists of answers to one request as one, each person's latest (withLatestAnswer): `later`'s
+ * answers are taken as heard after `earlier`'s, so they win a tie.
+ */
+export function mergeAnswers(
+  earlier: readonly HelpResponse[],
+  later: readonly HelpResponse[],
+): HelpResponse[] {
+  return later.reduce((all, next) => withLatestAnswer(all, next) ?? all, [...earlier]);
+}
+
 /** `member`'s latest answer, if they gave one. */
 export function answerOf(
   responses: readonly HelpResponse[] | undefined,
