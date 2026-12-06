@@ -60,6 +60,13 @@ export interface CoreConfig {
     /** A member's CheckIn this soon after their previous one is a mode change in the same outing. */
     sameOutingMs: number;
   };
+  delivery: {
+    /**
+     * A radio heard on a channel this recently counts as one that should get a group message
+     * ("Delivered to N of M"). Stock firmware sends device telemetry every 30 min.
+     */
+    groupHeardMs: number;
+  };
   party: {
     /** After joining, listen this long for the other members' node info before deciding the party is full. */
     discoveryMs: number;
@@ -80,5 +87,6 @@ export const CORE_CONFIG: Readonly<CoreConfig> = {
     checkIntervalMs: MINUTE_MS,
   },
   checkIn: { sameOutingMs: 16 * HOUR_MS },
+  delivery: { groupHeardMs: HOUR_MS },
   party: { discoveryMs: 30_000, lastHeardSaveMs: 5 * MINUTE_MS },
 };

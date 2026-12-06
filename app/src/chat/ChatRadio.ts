@@ -69,7 +69,16 @@ const placeNow = (radio: ChatRadio, node: number) => {
   return checkIn ? placeOf(checkIn, radio.names ?? {}) : undefined;
 };
 
-function systemItem(radio: ChatRadio, message: AppMessage, at: number): ChatItem | undefined {
+/**
+ * A check-in, check-out, Ask for a Hand or harvest card, in the thread of the channel it came on:
+ * Whole club for the club's channel, Hunting Party for a party's.
+ */
+function systemItem(
+  radio: ChatRadio,
+  message: AppMessage,
+  channel: number,
+  at: number,
+): ChatItem | undefined {
   const event =
     message.type === AppMessageType.CheckIn
       ? 'checkIn'
@@ -89,7 +98,7 @@ function systemItem(radio: ChatRadio, message: AppMessage, at: number): ChatItem
     kind: 'system',
     id: chatItemId('system', message.sender, message.id),
     messageId: message.id,
-    conversation: groupConversation('party'),
+    conversation: groupConversation(radio.segmentOfChannel(channel)),
     event,
     from: message.sender,
     fromName: name,
@@ -143,7 +152,7 @@ export function connectChat(
         ...(place ? { place } : {}),
       });
     }),
-    radio.client.on('appMessage', ({ message, to }) => {
+    radio.client.on('appMessage', ({ message, to, channel }) => {
       if (message.sender === radio.client.myNodeNum) return;
       const at = message.time ? message.time * 1000 : now();
       if (message.type === AppMessageType.SharedShape) {
@@ -166,7 +175,7 @@ export function connectChat(
         });
         return;
       }
-      const item = systemItem(radio, message, at);
+      const item = systemItem(radio, message, channel, at);
       if (item) store.add(item);
     }),
     radio.delivery.on('delivery', (d) =>

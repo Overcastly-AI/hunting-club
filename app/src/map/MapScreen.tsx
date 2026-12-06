@@ -28,7 +28,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useChatItems } from '../chat/chatStore';
 import { conversationItems, type ShapeItem } from '../chat/model';
 import { shapeOverlay, useShapeOverlay } from '../chat/shapeOverlay';
-import { useCheckInState } from '../checkin/CheckInRadio';
+import { useCheckInState, useClubStands } from '../checkin/CheckInRadio';
 import { overdueTime } from '../checkin/overdueNote';
 import { clubPlaceNames, sortStands, type ClubStand } from '../checkin/placement';
 import { useClubGround, useClubMapPacks } from '../club/ClubProvider';
@@ -222,7 +222,8 @@ export function MapScreen({
     () => rasterStyle(JSON.parse(draws) as RasterDraw[], clubPack, picture),
     [draws, clubPack, picture],
   );
-  const clubStands = radio?.club?.stands;
+  // The club's stands with who is in each now: the nearest stand offered is always an open one.
+  const clubStands = useClubStands(radio);
   // The club's property line and areas as saved on this phone: every member sees them, offline
   // too, with or without a radio (read only; admins change them in the club map editor).
   const ground = useClubGround();

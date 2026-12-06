@@ -123,18 +123,43 @@ export function clubPlaceNames(
   };
 }
 
+/** Who is in each club stand now: the node of anyone's open check-in there, by stand mesh id. */
+function occupants(checkIns: readonly Pick<MemberCheckIn, 'standId' | 'node'>[]) {
+  const byStand = new Map<number, number>();
+  for (const c of checkIns) if (c.standId !== undefined) byStand.set(c.standId, c.node);
+  return byStand;
+}
+
+/**
+ * The club's stands with who is in each (`occupiedBy`), from the open check-ins heard over the
+ * mesh: the one occupancy rule for Check In's stand list, the Map tab's nearest stand and the open
+ * stands (openClubStands). A stand the club's list already gives someone keeps that name. Hunters
+ * at a spot, in an area or on the move take no stand.
+ */
+export function withOccupancy(
+  stands: readonly ClubStand[],
+  checkIns: readonly Pick<MemberCheckIn, 'standId' | 'node'>[],
+  nameOf: (node: number) => string,
+): ClubStand[] {
+  const byStand = occupants(checkIns);
+  return stands.map((stand) => {
+    const node = byStand.get(stand.meshId);
+    return stand.occupiedBy || node === undefined ? stand : { ...stand, occupiedBy: nameOf(node) };
+  });
+}
+
 /**
  * Club stands nobody is in, by name: the one rule for the Map tab and the clubhouse board. A stand
  * is taken when the club's list says someone is in it, or anyone's open check-in heard over the
- * mesh (ours included) is for it. Hunters at a spot, in an area or on the move take no stand.
+ * mesh (ours included) is for it (withOccupancy's rule).
  */
 export function openClubStands(
   stands: readonly ClubStand[],
-  checkIns: readonly Pick<MemberCheckIn, 'standId'>[],
+  checkIns: readonly Pick<MemberCheckIn, 'standId' | 'node'>[],
 ): ClubStand[] {
-  const taken = new Set(checkIns.map((c) => c.standId).filter((id) => id !== undefined));
+  const byStand = occupants(checkIns);
   return stands
-    .filter((stand) => !stand.occupiedBy && !taken.has(stand.meshId))
+    .filter((stand) => !stand.occupiedBy && !byStand.has(stand.meshId))
     .sort((a, b) => a.name.localeCompare(b.name));
 }
 

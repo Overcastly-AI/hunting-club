@@ -90,8 +90,11 @@ export function deliveryText(item: TrackedItem): string | undefined {
     return item.problem ? SEND_PROBLEM_TEXT[item.problem][direct ? 'direct' : 'group'] : NOT_SENT;
   }
   if (direct) return item.sendState === 'sending' ? 'Sending…' : 'Sent';
-  if (delivered && delivered.of > 0 && (reached || item.sendState !== 'sending'))
-    return `Delivered to ${delivered.to} of ${delivered.of}`;
+  // M is who should get it as counted when it went out; a radio heard first by its receipt
+  // still counts, so never "3 of 2".
+  const of = delivered ? Math.max(delivered.of, delivered.to) : 0;
+  if (delivered && of > 0 && (reached || item.sendState !== 'sending'))
+    return `Delivered to ${delivered.to} of ${of}`;
   if (item.sendState === 'sending') return 'Sending…';
   return 'Sent';
 }
