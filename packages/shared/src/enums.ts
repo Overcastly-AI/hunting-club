@@ -102,6 +102,16 @@ export function isEntitledStatus(status: SubscriptionStatus): boolean {
   return (ENTITLED_SUBSCRIPTION_STATUSES as readonly SubscriptionStatus[]).includes(status);
 }
 
+/** Statuses a Stripe subscription never leaves (a new subscription is needed instead). */
+export const TERMINAL_SUBSCRIPTION_STATUSES = [
+  'canceled',
+  'incomplete_expired',
+] as const satisfies readonly SubscriptionStatus[];
+
+export function isTerminalStatus(status: SubscriptionStatus): boolean {
+  return (TERMINAL_SUBSCRIPTION_STATUSES as readonly SubscriptionStatus[]).includes(status);
+}
+
 /** Reasons an invite redemption is refused. */
 export const REDEEM_INVITE_ERRORS = [
   'not_authenticated',

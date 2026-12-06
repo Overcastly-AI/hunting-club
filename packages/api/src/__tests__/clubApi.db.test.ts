@@ -287,6 +287,12 @@ describe('club secret', () => {
 });
 
 describe('billing', () => {
+  /** A club whose subscription ended: its admin (lou) may start Checkout again. */
+  let lapsed: string;
+  beforeAll(async () => {
+    lapsed = await w.createClub('Lapsed Camp', 'lou', { status: 'canceled' });
+  });
+
   it('admins read the subscription status', async () => {
     expect((await call('GET', `/clubs/${oak()}/subscription`, { as: 'ada' })).body).toMatchObject({
       subscription: { status: 'active' },
@@ -314,6 +320,17 @@ describe('billing', () => {
     expect((await call('GET', `/clubs/${oak()}/entitlement`, { as: 'nora' })).status).toBe(403);
   });
 
+  it('refuses a second Checkout while the club has a live subscription', async () => {
+    createCheckoutSession.mockClear();
+    expect(
+      await call('POST', `/clubs/${oak()}/checkout`, {
+        as: 'ada',
+        body: { planId: 'club_standard' },
+      }),
+    ).toMatchObject({ status: 409, body: { error: { code: 'conflict' } } });
+    expect(createCheckoutSession).not.toHaveBeenCalled();
+  });
+
   it.each([
     ['yearly by default', {}, 'price_test_year'],
     ['monthly when chosen', { interval: 'month' }, 'price_test_month'],
@@ -321,17 +338,19 @@ describe('billing', () => {
     'starts Stripe Checkout (%s) with the free trial and the club and plan in metadata',
     async (_, choice, price) => {
       createCheckoutSession.mockClear();
-      const res = await call('POST', `/clubs/${oak()}/checkout`, {
-        as: 'ada',
+      const res = await call('POST', `/clubs/${lapsed}/checkout`, {
+        as: 'lou',
         body: { planId: 'club_standard', ...choice },
       });
       expect(res).toEqual({ status: 200, body: { url: 'https://checkout.stripe.test/s' } });
-      const metadata = { club_id: oak(), plan_id: 'club_standard' };
+      const metadata = { club_id: lapsed, plan_id: 'club_standard' };
       expect(createCheckoutSession).toHaveBeenCalledWith(
         expect.objectContaining({
           mode: 'subscription',
           line_items: [{ price, quantity: 1 }],
-          client_reference_id: oak(),
+          client_reference_id: lapsed,
+          // Subscribing again keeps the club on its Stripe customer.
+          customer: `cus_${lapsed}`,
           metadata,
           subscription_data: { metadata, trial_period_days: CLUB_PRICING.trialDays },
         }),
@@ -339,20 +358,36 @@ describe('billing', () => {
     },
   );
 
-  it('refuses checkout for members, unknown plans or intervals, and plans without a price', async () => {
-    const path = `/clubs/${oak()}/checkout`;
+  it('starts Checkout without a customer for a club that never subscribed', async () => {
+    const created = await call('POST', '/clubs', {
+      as: 'nell',
+      body: { club: { name: 'First Season' }, admin: { displayName: 'Nell', initials: 'NE' } },
+    });
+    createCheckoutSession.mockClear();
+    const path = `/clubs/${created.body.id}/checkout`;
     expect(
-      (await call('POST', path, { as: 'max', body: { planId: 'club_standard' } })).status,
+      (await call('POST', path, { as: 'nell', body: { planId: 'club_standard' } })).status,
+    ).toBe(200);
+    expect(createCheckoutSession).toHaveBeenCalledWith(
+      expect.not.objectContaining({ customer: expect.anything() }),
+    );
+  });
+
+  it('refuses checkout for members, unknown plans or intervals, and plans without a price', async () => {
+    const path = `/clubs/${lapsed}/checkout`;
+    await w.addMember('Lapsed Camp', 'lex');
+    expect(
+      (await call('POST', path, { as: 'lex', body: { planId: 'club_standard' } })).status,
     ).toBe(403);
-    expect((await call('POST', path, { as: 'ada', body: { planId: 'no_such_plan' } })).status).toBe(
+    expect((await call('POST', path, { as: 'lou', body: { planId: 'no_such_plan' } })).status).toBe(
       400,
     );
     expect(
-      (await call('POST', path, { as: 'ada', body: { planId: 'club_standard', interval: 'week' } }))
+      (await call('POST', path, { as: 'lou', body: { planId: 'club_standard', interval: 'week' } }))
         .status,
     ).toBe(400);
     await w.data.putPlan(SERVICE, { id: 'unpriced', name: 'Unpriced', active: true });
-    expect(await call('POST', path, { as: 'ada', body: { planId: 'unpriced' } })).toMatchObject({
+    expect(await call('POST', path, { as: 'lou', body: { planId: 'unpriced' } })).toMatchObject({
       status: 503,
       body: { error: { code: 'not_configured' } },
     });
