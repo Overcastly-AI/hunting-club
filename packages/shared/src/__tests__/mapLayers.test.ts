@@ -676,11 +676,13 @@ describe('the map credit', () => {
     expect(mapCredit(hybrid, BASEMAPS.aerial.credit)).toBe(layerCredit(hybrid));
   });
 
-  it("fits the phone's footer: OpenStreetMap and USGS on the map, the rest under Map data", () => {
-    expect(footerCredit(DEFAULT_LAYER_CHOICES)).toBe('USGS, © OpenStreetMap');
-    expect(footerCredit(chooseBasemap(DEFAULT_LAYER_CHOICES, 'topo'))).toBe('© OpenStreetMap');
+  it("fits the phone's footer: USGS, OpenMapTiles and OpenStreetMap on the map, the rest under Map data", () => {
+    // OpenMapTiles' CC-BY terms: "© OpenMapTiles © OpenStreetMap contributors" on the map.
+    const vectors = '© OpenMapTiles © OSM contributors';
+    expect(footerCredit(DEFAULT_LAYER_CHOICES)).toBe(`USGS, ${vectors}`);
+    expect(footerCredit(chooseBasemap(DEFAULT_LAYER_CHOICES, 'topo'))).toBe(vectors);
     expect(footerCredit(switchOverlay(DEFAULT_LAYER_CHOICES, 'publicLand', true))).toBe(
-      'USGS, USGS PAD-US, © OpenStreetMap',
+      'USGS, USGS PAD-US, © OpenMapTiles © OSM contributors',
     );
     // Every part the footer leaves out is in the Map data credit.
     for (const basemap of BASEMAP_LAYER_IDS) {

@@ -334,7 +334,8 @@ export const STYLE_TILES: Record<StyleTilesId, TileService & { id: StyleTilesId 
     minTileZoom: 0,
     maxTileZoom: 14,
     credit: OPENFREEMAP_CREDIT,
-    footerCredit: '© OpenStreetMap',
+    // OpenMapTiles' CC-BY terms ask for "© OpenMapTiles © OpenStreetMap contributors" on the map.
+    footerCredit: '© OpenMapTiles © OSM contributors',
     attribution:
       'OpenFreeMap © OpenMapTiles. Data from OpenStreetMap, © OpenStreetMap contributors, available under the Open Database License (ODbL).',
     // Measured 2026-12-06 over Cheaha, Alabama: 8 to 11 KB a tile from level 12 to 14 (36 KB at 10).

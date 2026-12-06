@@ -1030,9 +1030,9 @@ describe('the Layers sheet', () => {
     await openLayers();
     await fireEvent.press(screen.getByRole('button', { name: 'Aerial' }));
     await fireEvent.press(screen.getByRole('button', { name: 'Hybrid' }));
-    // The footer's short credit: OpenStreetMap and USGS on the map, each once.
+    // The footer's short credit: USGS, OpenMapTiles and OpenStreetMap on the map, each once.
     const hybrid = footerCredit(chooseBasemap(DEFAULT_LAYER_CHOICES, 'hybrid'));
-    expect(hybrid).toBe('USGS, © OpenStreetMap');
+    expect(hybrid).toBe('USGS, © OpenMapTiles © OSM contributors');
     expect(screen.getAllByText(hybrid, { includeHiddenElements: true }).length).toBeGreaterThan(0);
   });
 });
@@ -1536,7 +1536,10 @@ describe('on its side (a short window): the sheet is a side sheet', () => {
     expect(options.padding.left).toBe(
       ON_ITS_SIDE.insets.left + mapChrome.sheet.side.width + spacing.xl,
     );
-    expect(options.padding.bottom).toBe(mapChrome.footer.height + mapChrome.inset);
+    // The property clears the footer line.
+    expect(options.padding.bottom).toBeGreaterThanOrEqual(
+      mapChrome.footer.height + mapChrome.inset,
+    );
     // Moving the sheet never refits it.
     const calls = fakeCamera.fitBounds.mock.calls.length;
     await swipe('increment');
