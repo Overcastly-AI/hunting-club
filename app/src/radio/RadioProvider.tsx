@@ -28,12 +28,22 @@ import {
   clubLinkKey,
   type RadioClub,
   type RadioServicesOptions,
+  type RadioSetupStatus,
 } from './RadioServices';
 
 export type RadioContextValue = RadioSnapshot &
   Pick<RadioController, 'pair' | 'reconnect' | 'forget' | 'setOwner'>;
 
 const RadioContext = createContext<RadioContextValue | null>(null);
+
+/** Whether the app's radio settings are on the linked radio, and a way to try again. */
+export type RadioSetup = { status: RadioSetupStatus; retry: () => void };
+const RadioSetupContext = createContext<RadioSetup | null>(null);
+
+/** The linked radio's setup (RadioServices.radioSetup); null with no radio link. */
+export function useRadioSetup(): RadioSetup | null {
+  return useContext(RadioSetupContext);
+}
 
 const noServices = () => undefined;
 
@@ -147,6 +157,14 @@ export function RadioProvider({
   const mapRadio = useSyncExternalStore(subscribe, () => services?.mapRadio ?? null);
   const checkInRadio = useSyncExternalStore(subscribe, () => services?.checkInRadio ?? null);
   const boardRadio = useSyncExternalStore(subscribe, () => services?.boardRadio ?? null);
+  const setupStatus = useSyncExternalStore(subscribe, () => services?.radioSetup ?? null);
+  const radioSetup = useMemo<RadioSetup | null>(
+    () =>
+      services && setupStatus
+        ? { status: setupStatus, retry: () => void services.retryRadioSetup() }
+        : null,
+    [services, setupStatus],
+  );
 
   // The map shows live party members while there is a link.
   useEffect(() => {
@@ -174,19 +192,21 @@ export function RadioProvider({
 
   return (
     <RadioContext.Provider value={value}>
-      <CheckInRadioContext.Provider value={checkInRadio}>
-        <SafetyRadioContext.Provider value={services?.safetyRadio ?? null}>
-          <ChatRadioContext.Provider value={services?.chatRadio ?? null}>
-            <HarvestRadioContext.Provider value={services?.harvestRadio ?? null}>
-              <BoardRadioContext.Provider value={boardRadio}>
-                <PartyRadioContext.Provider value={services?.party ?? null}>
-                  {children}
-                </PartyRadioContext.Provider>
-              </BoardRadioContext.Provider>
-            </HarvestRadioContext.Provider>
-          </ChatRadioContext.Provider>
-        </SafetyRadioContext.Provider>
-      </CheckInRadioContext.Provider>
+      <RadioSetupContext.Provider value={radioSetup}>
+        <CheckInRadioContext.Provider value={checkInRadio}>
+          <SafetyRadioContext.Provider value={services?.safetyRadio ?? null}>
+            <ChatRadioContext.Provider value={services?.chatRadio ?? null}>
+              <HarvestRadioContext.Provider value={services?.harvestRadio ?? null}>
+                <BoardRadioContext.Provider value={boardRadio}>
+                  <PartyRadioContext.Provider value={services?.party ?? null}>
+                    {children}
+                  </PartyRadioContext.Provider>
+                </BoardRadioContext.Provider>
+              </HarvestRadioContext.Provider>
+            </ChatRadioContext.Provider>
+          </SafetyRadioContext.Provider>
+        </CheckInRadioContext.Provider>
+      </RadioSetupContext.Provider>
     </RadioContext.Provider>
   );
 }

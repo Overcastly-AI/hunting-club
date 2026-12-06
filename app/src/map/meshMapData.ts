@@ -29,7 +29,7 @@ import type { HunterOnMap, MapData, MeshStatus } from './types';
  */
 
 /** The fields of a node record the map reads (MeshClient's NodeRecord fits). */
-export type MapNode = Pick<NodeRecord, 'num' | 'lastHeard'> & {
+export type MapNode = Pick<NodeRecord, 'num' | 'lastHeard' | 'positionAt'> & {
   user?: { longName?: string; shortName?: string };
   position?: { latitudeI?: number; longitudeI?: number; time?: number };
 };
@@ -67,10 +67,12 @@ export function nodePosition(node: MapNode): (LatLon & { heardAt: number }) | un
   const p = node.position;
   if (p?.latitudeI === undefined || p.longitudeI === undefined) return undefined;
   if (p.latitudeI === 0 && p.longitudeI === 0) return undefined; // no GPS fix
-  // Prefer the GPS time in the position, then when the radio last heard the node.
-  const seconds = p.time || node.lastHeard;
-  if (!seconds) return undefined;
-  return { lat: p.latitudeI / 1e7, lon: p.longitudeI / 1e7, heardAt: seconds * SECOND_MS };
+  // When this phone heard the position (its own clock: no skew, and set even when the sender's
+  // radio has no clock and sends time 0), else the time in the position, else when the radio
+  // last heard the node.
+  const heardAt = node.positionAt ?? (p.time || node.lastHeard || 0) * SECOND_MS;
+  if (!heardAt) return undefined;
+  return { lat: p.latitudeI / 1e7, lon: p.longitudeI / 1e7, heardAt };
 }
 
 export function memberIdentity(node: MapNode | undefined, num: number, names: MapNames) {

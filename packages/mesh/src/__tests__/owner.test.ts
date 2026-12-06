@@ -1,11 +1,11 @@
-import { fromBinary, toBinary } from '@bufbuild/protobuf';
+import { fromBinary } from '@bufbuild/protobuf';
 
 import { decodeAdmin } from '../codec/radio';
-import { Admin, Mesh, Portnums } from '../protobufs';
+import { Mesh, Portnums } from '../protobufs';
 import {
   OWNER_WIRE_LIMITS,
-  buildSetOwnerMessage,
   fitUtf8,
+  ownerMessages,
   ownerFromProfile,
   profileFromOwner,
 } from '../owner';
@@ -60,23 +60,48 @@ describe('setOwner', () => {
   beforeEach(() => jest.useFakeTimers());
   afterEach(() => jest.useRealTimers());
 
-  it('round-trips a set_owner admin message', () => {
-    const msg = buildSetOwnerMessage({ longName: 'Dale', shortName: 'DE' });
-    const decoded = decodeAdmin(toBinary(Admin.AdminMessageSchema, msg));
-    expect(decoded.payloadVariant.case).toBe('setOwner');
-    expect(decoded.payloadVariant.value).toMatchObject({ longName: 'Dale', shortName: 'DE' });
+  it('writes the owner inside one settings transaction, never licensed', () => {
+    const msgs = ownerMessages({}, { longName: 'Dale', shortName: 'DE' });
+    expect(msgs.map((m) => m.payloadVariant.case)).toEqual([
+      'beginEditSettings',
+      'setOwner',
+      'commitEditSettings',
+    ]);
+    expect(msgs[1]!.payloadVariant.value).toMatchObject({
+      longName: 'Dale',
+      shortName: 'DE',
+      isLicensed: false,
+    });
   });
 
-  it('writes the owner to our own radio', async () => {
+  it('writes nothing when the radio already carries the owner', () => {
+    const owner = { longName: 'Dale', shortName: 'DE' };
+    expect(ownerMessages({ owner }, owner)).toEqual([]);
+    // Licensed (ham) mode strips channel keys: it is switched off even with the same names.
+    expect(ownerMessages({ owner: { ...owner, isLicensed: true } }, owner)).toHaveLength(3);
+  });
+
+  it('writes the owner to our own radio with one reboot, and waits for it', async () => {
     const { radio, client } = await connectedClient();
-    const handle = client.setOwner({ longName: 'Dale Earl', shortName: 'DE' });
-    await tick(500);
-    const [packet] = radio.sentPackets();
-    expect(packet!.to).toBe(radio.nodeNum);
-    const admin = decodeAdmin((packet!.payloadVariant.value as Mesh.Data).payload);
-    expect(admin.payloadVariant.case).toBe('setOwner');
+    const done = client.setOwner({ longName: 'Dale Earl', shortName: 'DE' });
+    await tick(1_000);
+    const packets = radio.sentPackets();
+    expect(packets.every((p) => p.to === radio.nodeNum)).toBe(true);
+    expect(
+      packets.map(
+        (p) => decodeAdmin((p.payloadVariant.value as Mesh.Data).payload).payloadVariant.case,
+      ),
+    ).toEqual(['beginEditSettings', 'setOwner', 'commitEditSettings']);
     expect(radio.user).toMatchObject({ longName: 'Dale Earl', shortName: 'DE' });
-    expect((await handle.result).status).toBe('acked');
+    expect(radio.reboots).toBe(1);
+    expect(radio.violations).toEqual([]);
+    await expect(done).resolves.toEqual({ written: 3 });
+    expect(client.isReady).toBe(true);
+    // Again: the radio carries it already, so nothing is written and nothing reboots.
+    await expect(client.setOwner({ longName: 'Dale Earl', shortName: 'DE' })).resolves.toEqual({
+      written: 0,
+    });
+    expect(radio.reboots).toBe(1);
   });
 
   it('shares the new name in the node info we send', async () => {

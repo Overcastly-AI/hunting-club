@@ -19,8 +19,22 @@
  * key, or a direct text that was not public-key encrypted). A reply the sender cannot read ends
  * in MAX_RETRANSMIT. Keys are pinned: a NodeInfo never replaces a key a radio already holds.
  *
- * Everything is delivered asynchronously on the microtask queue (no timers),
- * so tests can drive time with Jest fake timers.
+ * Settings follow stock AdminModule semantics (src/modules/AdminModule.cpp, Channels.cpp):
+ * - set_config replaces a whole sub-config and set_channel a whole channel; firmware fixes up
+ *   what it must (LoRa custom modem fields, a NodeInfo interval under the minimum) and demotes
+ *   any other PRIMARY when a new one is set.
+ * - Inside begin_edit_settings, changes live in RAM until commit_edit_settings saves them; the
+ *   commit drops BLE and reboots. A reboot loses anything unsaved. Outside a transaction each
+ *   change saves at once; a changed owner or a config that needs it reboots
+ *   FIRMWARE_REBOOT_DELAY_MS later (BLE stays up meanwhile), and set_channel never reboots.
+ * - Anything firmware would refuse or silently change is recorded in `violations`.
+ * - A radio transmits only with a region, tx_enabled and a PRIMARY channel, and two radios hear
+ *   each other only on the same region, preset and frequency slot (the primary's name).
+ * - Positions: the radio broadcasts its own (GPS, or the phone's last one) on the first channel
+ *   with a non-zero position_precision, and none when every channel has 0.
+ *
+ * Everything is delivered asynchronously on the microtask queue (no timers, except a delayed
+ * reboot), so tests can drive time with Jest fake timers.
  */
 import { create, fromBinary, toBinary, type MessageInitShape } from '@bufbuild/protobuf';
 import { Admin, Channel, Config, Mesh, Portnums, Telemetry } from '../protobufs';
@@ -37,8 +51,9 @@ import {
 } from '../codec/radio';
 import {
   DEFAULT_CHANNEL_NAME,
-  HUNT_POSITION_PRECISION,
   MAX_CHANNELS,
+  MAX_CHANNEL_NAME_BYTES,
+  VALID_PSK_LENGTHS,
   channelHash,
   defaultLoRaConfig,
   expandPsk,
@@ -46,7 +61,14 @@ import {
 } from '../codec/channelUrl';
 import { encodeDeviceMetrics } from '../codec/telemetry';
 import type { LinkStatus, Transport, Unsubscribe } from '../transport';
-import { FIRMWARE_TEXT_RATE_LIMIT_MS } from '../firmware';
+import {
+  FIRMWARE_MAX_HOP_LIMIT,
+  FIRMWARE_NODE_INFO_BROADCAST_SECS,
+  FIRMWARE_REBOOT_DELAY_MS,
+  FIRMWARE_TEXT_RATE_LIMIT_MS,
+} from '../firmware';
+import { RECOMMENDED_POSITION_CONFIG } from '../provisioning';
+import type { LatLon } from '../codec/appPort';
 import { FIRMWARE_ERRNO } from '../delivery';
 import { encodeUtf8 } from '../runtime';
 
@@ -78,7 +100,10 @@ export interface FakeRadioOptions {
   longName?: string;
   shortName?: string;
   firmwareVersion?: string;
-  /** Channels, primary first. Defaults to one channel named "Test" with a fixed 32-byte key. */
+  /**
+   * Channels, primary first. Defaults to one channel named "Test" with a fixed 32-byte key and
+   * no position sharing (the hunt radio profile while checked out).
+   */
   channels?: ChannelSettings[];
   lora?: Config.Config_LoRaConfig;
   ackMode?: AckMode;
@@ -105,6 +130,45 @@ export interface FakeRadioOptions {
   pki?: boolean;
   /** This radio's public key. Default: fakePublicKey(nodeNum). */
   publicKey?: Uint8Array;
+  /** Device config at boot (default: CLIENT, NodeInfo every 3 h). */
+  device?: MessageInitShape<typeof Config.Config_DeviceConfigSchema>;
+  /**
+   * Position config at boot (default: the hunt profile's RECOMMENDED_POSITION_CONFIG, GPS pins
+   * 34/12). With the other defaults, a radio the app has already set up: applying the profile
+   * writes nothing until check-in.
+   */
+  position?: MessageInitShape<typeof Config.Config_PositionConfigSchema>;
+  /**
+   * The radio's own GPS fix. Undefined: no GPS fix (or no GPS); a radio built with
+   * `gpsPresent: false` reports gps_mode NOT_PRESENT, as firmware does when it finds none.
+   */
+  gps?: LatLon;
+  gpsPresent?: boolean;
+  /**
+   * The radio knows the time (GPS, or set by a phone). False: packets it hears carry rx_time 0
+   * and its positions no time, like a radio with no GPS that no phone has set the clock on.
+   */
+  validTime?: boolean;
+  /**
+   * Reboot like firmware when settings need it (default true). The reboot itself is instant
+   * (the link comes back on the next microtask) unless `rebootMs` is set.
+   */
+  reboots?: boolean;
+  rebootMs?: number;
+}
+
+/** Firmware's NodeDB::installDefaultConfig node-info interval (3 h). */
+const DEFAULT_DEVICE: MessageInitShape<typeof Config.Config_DeviceConfigSchema> = {
+  role: Config.Config_DeviceConfig_Role.CLIENT,
+  nodeInfoBroadcastSecs: FIRMWARE_NODE_INFO_BROADCAST_SECS.default,
+};
+
+/** What a radio keeps in flash (restored on reboot). */
+interface SavedState {
+  channels: (Channel.Channel | undefined)[];
+  config: Record<string, Config.Config['payloadVariant']['value']>;
+  longName: string;
+  shortName: string;
 }
 
 /** A radio's reply to a packet addressed to it, and the channel it goes out on. */
@@ -162,6 +226,24 @@ export function fakePublicKey(seed: number): Uint8Array {
 
 const hasKey = (key: Uint8Array | undefined): key is Uint8Array => key?.length === PUBLIC_KEY_BYTES;
 
+/** A stock radio's default channel: LongFast, the public 1-byte default key. */
+export const STOCK_DEFAULT_CHANNEL: ChannelSettings = create(Channel.ChannelSettingsSchema, {
+  name: '',
+  psk: Uint8Array.of(1),
+});
+
+/**
+ * A stock radio's position settings (firmware defaults: GPS on, a position every 15 min, smart
+ * broadcast off), for a radio the app has not set up yet.
+ */
+export const STOCK_POSITION_CONFIG: Readonly<
+  MessageInitShape<typeof Config.Config_PositionConfigSchema>
+> = {
+  gpsMode: Config.Config_PositionConfig_GpsMode.ENABLED,
+  positionBroadcastSecs: 900,
+  positionBroadcastSmartEnabled: false,
+};
+
 export const TEST_PSK = Uint8Array.from({ length: 32 }, (_, i) => (i * 7 + 3) & 0xff);
 
 export class FakeRadio implements Transport {
@@ -194,6 +276,20 @@ export class FakeRadio implements Transport {
   handshakes = 0;
   editing = false;
   air: FakeAir | undefined;
+  /** Settings firmware would refuse or silently change (never channel keys). Tests expect []. */
+  readonly violations: string[] = [];
+  /** Reboots so far. */
+  reboots = 0;
+  /** The radio's own GPS fix (FakeRadioOptions.gps). */
+  gps: LatLon | undefined;
+  /** The position firmware shares: GPS, else the phone's last (PositionModule). */
+  localPosition: Mesh.Position | undefined;
+  validTime: boolean;
+  readonly modelReboots: boolean;
+  private readonly rebootMs: number | undefined;
+  private readonly gpsPresent: boolean;
+  private saved!: SavedState;
+  private rebootTimer: ReturnType<typeof setTimeout> | undefined;
 
   private connected = false;
   private configured = false;
@@ -204,13 +300,17 @@ export class FakeRadio implements Transport {
   private readonly pendingForPhone: Uint8Array[] = [];
   private outbox: Uint8Array[] = [];
   private flushScheduled = false;
-  private nextPacketId = 0x1000;
+  /** Packet ids this radio makes up (its own packets, and replies it reports for others). */
+  private nextPacketId: number;
   /** When the last text from the phone was accepted, on this connection. */
   private lastPhoneTextAt: number | undefined;
   private readonly answeredRequests = new Set<string>();
 
   constructor(opts: FakeRadioOptions) {
     this.nodeNum = opts.nodeNum >>> 0;
+    // Each radio its own id range, so a reply it reports for another node never repeats a packet
+    // id that node used itself (phones drop a repeat of (from, id) as a duplicate).
+    this.nextPacketId = (((this.nodeNum & 0xff) << 20) | 0x1000) >>> 0;
     this.pki = opts.pki ?? true;
     this.user = create(Mesh.UserSchema, {
       id: nodeId(this.nodeNum),
@@ -228,11 +328,7 @@ export class FakeRadio implements Transport {
     this.deviceMetrics = opts.deviceMetrics;
 
     const chans = opts.channels ?? [
-      create(Channel.ChannelSettingsSchema, {
-        name: 'Test',
-        psk: TEST_PSK,
-        moduleSettings: { positionPrecision: HUNT_POSITION_PRECISION },
-      }),
+      create(Channel.ChannelSettingsSchema, { name: 'Test', psk: TEST_PSK }),
     ];
     for (let i = 0; i < MAX_CHANNELS; i++) {
       const s = chans[i];
@@ -247,16 +343,148 @@ export class FakeRadio implements Transport {
       });
     }
     this.config.lora = opts.lora ?? defaultLoRaConfig();
-    this.config.device = create(Config.Config_DeviceConfigSchema, {
-      role: Config.Config_DeviceConfig_Role.CLIENT,
-      nodeInfoBroadcastSecs: 10800,
-    });
+    this.config.device = create(Config.Config_DeviceConfigSchema, opts.device ?? DEFAULT_DEVICE);
+    this.gpsPresent = opts.gpsPresent ?? true;
     this.config.position = create(Config.Config_PositionConfigSchema, {
-      positionBroadcastSecs: 900,
-      gpsMode: Config.Config_PositionConfig_GpsMode.ENABLED,
+      ...RECOMMENDED_POSITION_CONFIG,
       rxGpio: 34,
       txGpio: 12,
+      ...opts.position,
     });
+    if (!this.gpsPresent) {
+      (this.config.position as Config.Config_PositionConfig).gpsMode =
+        Config.Config_PositionConfig_GpsMode.NOT_PRESENT;
+    }
+    this.gps = opts.gps;
+    this.validTime = opts.validTime ?? true;
+    this.modelReboots = opts.reboots ?? true;
+    this.rebootMs = opts.rebootMs;
+    this.save();
+  }
+
+  // ---- Firmware state (flash, reboots, what it can transmit) ----
+
+  /** Region set, transmit on and a PRIMARY channel: stock firmware sends nothing otherwise. */
+  get canTransmit(): boolean {
+    const lora = this.lora;
+    return (
+      lora.region !== Config.Config_LoRaConfig_RegionCode.UNSET &&
+      lora.txEnabled &&
+      this.channels.some((c) => c?.role === Channel.Channel_Role.PRIMARY && c.settings)
+    );
+  }
+
+  get lora(): Config.Config_LoRaConfig {
+    return this.config.lora as Config.Config_LoRaConfig;
+  }
+
+  get device(): Config.Config_DeviceConfig {
+    return this.config.device as Config.Config_DeviceConfig;
+  }
+
+  get position(): Config.Config_PositionConfig {
+    return this.config.position as Config.Config_PositionConfig;
+  }
+
+  /** What decides whether two radios can hear each other: region, modem and frequency slot. */
+  get airSlot(): string {
+    const l = this.lora;
+    const primary = this.channels.find((c) => c?.role === Channel.Channel_Role.PRIMARY);
+    const modem = l.usePreset
+      ? `p${l.modemPreset}`
+      : `c${l.bandwidth}/${l.spreadFactor}/${l.codingRate}`;
+    const slot = l.overrideFrequency
+      ? `f${l.overrideFrequency}`
+      : l.channelNum
+        ? `n${l.channelNum}`
+        : `h${primary?.settings?.name || (l.usePreset ? `preset${l.modemPreset}` : '')}`;
+    return `${l.region}/${modem}/${slot}`;
+  }
+
+  private save(): void {
+    this.saved = {
+      channels: this.channels.map((c) => c && create(Channel.ChannelSchema, c)),
+      config: Object.fromEntries(Object.entries(this.config).map(([k, v]) => [k, v])),
+      longName: this.user.longName,
+      shortName: this.user.shortName,
+    };
+  }
+
+  /**
+   * Reboots: anything not saved is lost, the open transaction too, and the phone's link drops
+   * and comes back (instantly, or after `rebootMs`).
+   */
+  reboot(): void {
+    if (this.rebootTimer !== undefined) clearTimeout(this.rebootTimer);
+    this.rebootTimer = undefined;
+    this.reboots++;
+    this.editing = false;
+    this.saved.channels.forEach(
+      (c, i) => (this.channels[i] = c && create(Channel.ChannelSchema, c)),
+    );
+    for (const k of Object.keys(this.config)) delete this.config[k];
+    Object.assign(this.config, this.saved.config);
+    this.user = create(Mesh.UserSchema, {
+      ...this.user,
+      longName: this.saved.longName,
+      shortName: this.saved.shortName,
+    });
+    if (!this.gpsPresent) {
+      // Firmware finds no GPS at boot again.
+      this.config.position = create(Config.Config_PositionConfigSchema, {
+        ...this.position,
+        gpsMode: Config.Config_PositionConfig_GpsMode.NOT_PRESENT,
+      });
+    }
+    this.dropLink();
+    const back = () => this.restoreLink();
+    if (this.rebootMs === undefined) void Promise.resolve().then(back);
+    else setTimeout(back, this.rebootMs);
+  }
+
+  /** Firmware's AdminModule::reboot(DEFAULT_REBOOT_SECONDS): BLE stays up until then. */
+  private scheduleReboot(dropBle: boolean): void {
+    if (!this.modelReboots) return;
+    if (dropBle) {
+      // disableBluetooth(), then the reboot.
+      this.dropLink();
+    }
+    if (this.rebootTimer !== undefined) clearTimeout(this.rebootTimer);
+    this.rebootTimer = setTimeout(() => this.reboot(), dropBle ? 0 : FIRMWARE_REBOOT_DELAY_MS);
+    if (dropBle && this.rebootMs === undefined) {
+      clearTimeout(this.rebootTimer);
+      this.rebootTimer = undefined;
+      void Promise.resolve().then(() => this.reboot());
+    }
+  }
+
+  private violation(what: string): void {
+    this.violations.push(what);
+  }
+
+  /** Firmware's checks and fix-ups on a set_config, as AdminModule::handleSetConfig does them. */
+  private validatedConfig(
+    v: Config.Config['payloadVariant'],
+  ): Config.Config['payloadVariant']['value'] | undefined {
+    if (v.case === 'lora') {
+      const l = create(Config.Config_LoRaConfigSchema, v.value);
+      if (l.region === Config.Config_LoRaConfig_RegionCode.UNSET)
+        this.violation('lora.region UNSET');
+      if (!l.txEnabled) this.violation('lora.txEnabled false');
+      if (l.hopLimit < 1 || l.hopLimit > FIRMWARE_MAX_HOP_LIMIT) this.violation('lora.hopLimit');
+      if (l.codingRate < 4 || l.codingRate > 8) l.codingRate = 5;
+      if (l.spreadFactor < 7 || l.spreadFactor > 12) l.spreadFactor = 11;
+      if (l.bandwidth === 0) l.bandwidth = 250;
+      return l;
+    }
+    if (v.case === 'device') {
+      const d = create(Config.Config_DeviceConfigSchema, v.value);
+      if (d.nodeInfoBroadcastSecs < FIRMWARE_NODE_INFO_BROADCAST_SECS.min) {
+        d.nodeInfoBroadcastSecs = FIRMWARE_NODE_INFO_BROADCAST_SECS.min;
+      }
+      return d;
+    }
+    return v.value;
   }
 
   // ---- Transport ----
@@ -500,7 +728,7 @@ export class FakeRadio implements Transport {
             hopStart: p.hopStart,
             hopLimit,
             wantAck: p.wantAck,
-            rxTime: 1_764_100_000,
+            rxTime: this.validTime ? 1_764_100_000 : 0,
             rxSnr: 6.5,
             ...pki,
             payloadVariant: { case: 'decoded', value: p.data },
@@ -657,6 +885,16 @@ export class FakeRadio implements Transport {
       return;
     }
 
+    if (Number(data.portnum) === Portnums.PortNum.POSITION_APP && !this.position.fixedPosition) {
+      // PositionModule: "Incoming update from MYSELF" becomes our position.
+      try {
+        this.localPosition = fromBinary(Mesh.PositionSchema, data.payload);
+      } catch {
+        // Not a position: firmware ignores it too.
+      }
+      if (p.to === this.nodeNum) return;
+    }
+
     const ch = this.channels[p.channel]!.settings!;
     const peerKey = this.usesPki(p) ? this.knownNodes.get(p.to)?.publicKey : undefined;
 
@@ -797,27 +1035,149 @@ export class FakeRadio implements Transport {
         break;
       case 'commitEditSettings':
         this.editing = false;
+        if (!this.channels.some((c) => c?.role === Channel.Channel_Role.PRIMARY)) {
+          this.violation('no PRIMARY channel');
+        }
+        this.save();
+        this.scheduleReboot(true);
         break;
-      case 'setChannel':
-        this.channels[v.value.index] = v.value;
+      case 'setChannel': {
+        const c = v.value;
+        if (c.index < 0 || c.index >= MAX_CHANNELS) {
+          this.violation('channel index out of range');
+          break;
+        }
+        if (c.role !== Channel.Channel_Role.DISABLED) {
+          const psk = c.settings?.psk ?? new Uint8Array();
+          if (!VALID_PSK_LENGTHS.includes(psk.length)) this.violation('channel key length');
+          if (encodeUtf8(c.settings?.name ?? '').length > MAX_CHANNEL_NAME_BYTES) {
+            this.violation('channel name too long');
+          }
+        }
+        if (c.role === Channel.Channel_Role.PRIMARY) {
+          // Channels::setChannel: a new primary demotes any other.
+          for (const other of this.channels) {
+            if (other?.role === Channel.Channel_Role.PRIMARY)
+              other.role = Channel.Channel_Role.SECONDARY;
+          }
+        }
+        this.channels[c.index] = c;
+        if (!this.editing) this.save(); // saveChanges(SEGMENT_CHANNELS, false): no reboot
         break;
-      case 'setOwner':
-        this.user.longName = v.value.longName;
-        this.user.shortName = v.value.shortName;
+      }
+      case 'setOwner': {
+        const o = v.value;
+        if ((o.longName && !o.longName.trim()) || (o.shortName && !o.shortName.trim())) {
+          this.violation('blank owner name');
+          break;
+        }
+        let changed = false;
+        if (o.longName && o.longName !== this.user.longName) changed = true;
+        if (o.shortName && o.shortName !== this.user.shortName) changed = true;
+        if (o.isLicensed !== this.user.isLicensed) changed = true;
+        this.user = create(Mesh.UserSchema, {
+          ...this.user,
+          ...(o.longName ? { longName: o.longName } : {}),
+          ...(o.shortName ? { shortName: o.shortName } : {}),
+          isLicensed: o.isLicensed,
+        });
+        if (changed && !this.editing) {
+          this.save();
+          this.scheduleReboot(false);
+        }
         break;
-      case 'setConfig':
-        if (v.value.payloadVariant.case)
-          this.config[v.value.payloadVariant.case] = v.value.payloadVariant.value;
+      }
+      case 'setConfig': {
+        const kind = v.value.payloadVariant.case;
+        if (!kind) break;
+        const value = this.validatedConfig(v.value.payloadVariant);
+        if (value) this.config[kind] = value;
+        if (!this.editing) {
+          this.save();
+          this.scheduleReboot(true);
+        }
         break;
+      }
       default:
         break;
     }
+  }
+
+  // ---- The radio's own UI and modules ----
+
+  /** A text typed on the radio itself (its screen or canned messages), broadcast on `channel`. */
+  sendFromDevice(text: string, channel = 0): AirResult {
+    return this.transmitOwn(channel, Portnums.PortNum.TEXT_MESSAGE_APP, encodeUtf8(text));
+  }
+
+  /**
+   * Firmware's PositionModule tick: our position (GPS, else the phone's last) goes out on the
+   * first channel with a non-zero position_precision. Returns whether it sent one.
+   */
+  broadcastOwnPosition(): boolean {
+    const at = this.gps
+      ? create(Mesh.PositionSchema, {
+          latitudeI: Math.round(this.gps.lat * 1e7),
+          longitudeI: Math.round(this.gps.lon * 1e7),
+          locationSource: Mesh.Position_LocSource.LOC_INTERNAL,
+        })
+      : this.localPosition;
+    if (!at) return false;
+    const index = this.channels.findIndex(
+      (c) =>
+        c?.settings &&
+        c.role !== Channel.Channel_Role.DISABLED &&
+        (c.settings.moduleSettings?.positionPrecision ?? 0) !== 0,
+    );
+    if (index < 0) return false; // "Skip location send because precision is set to 0!"
+    const p = create(Mesh.PositionSchema, {
+      ...at,
+      time: this.validTime ? Math.floor(Date.now() / 1000) : 0,
+      precisionBits: this.channels[index]!.settings!.moduleSettings!.positionPrecision,
+    });
+    const payload = toBinary(Mesh.PositionSchema, p);
+    const sent = this.transmitOwn(index, Portnums.PortNum.POSITION_APP, payload).sent;
+    // sendToMesh(p, RX_SRC_LOCAL, ccToPhone = true): the phone sees its radio's own position.
+    if (sent)
+      this.injectData(this.nodeNum, Portnums.PortNum.POSITION_APP, payload, { channel: index });
+    return sent;
+  }
+
+  private transmitOwn(
+    channel: number,
+    portnum: Portnums.PortNum,
+    payload: Uint8Array,
+  ): AirResult & { sent: boolean } {
+    const ch = this.channels[channel];
+    if (
+      !this.air ||
+      !this.canTransmit ||
+      !ch?.settings ||
+      ch.role === Channel.Channel_Role.DISABLED
+    ) {
+      return { heard: [], replies: new Map(), sent: false };
+    }
+    const r = this.air.transmit(this, {
+      from: this.nodeNum,
+      to: BROADCAST_ADDR,
+      id: this.nextPacketId++,
+      hopStart: this.lora.hopLimit || DEFAULT_HOP_LIMIT,
+      wantAck: false,
+      channel: { name: ch.settings.name, psk: ch.settings.psk },
+      data: create(Mesh.DataSchema, { portnum, payload }),
+    });
+    return { ...r, sent: true };
   }
 }
 
 export interface FakeAirOptions {
   /** Extra copies of every packet each receiver gets, as if relays rebroadcast it. Default 0. */
   duplicates?: number;
+  /**
+   * Radios start out knowing each other's node info (default true). False: they learn it only
+   * from NodeInfo packets on the air, as real radios do.
+   */
+  introduce?: boolean;
 }
 
 /** In-memory shared radio channel for several FakeRadios. */
@@ -826,16 +1186,18 @@ export class FakeAir {
   /** Every transmission, in order (for assertions and replays). */
   readonly log: AirPacket[] = [];
   duplicates: number;
+  readonly introduce: boolean;
 
   constructor(opts: FakeAirOptions = {}) {
     this.duplicates = opts.duplicates ?? 0;
+    this.introduce = opts.introduce ?? true;
   }
 
   /** Puts a radio on the air; radios learn each other's node info. */
   attach(...radios: FakeRadio[]): this {
     for (const r of radios) {
       r.air = this;
-      for (const other of this.radios) {
+      for (const other of this.introduce ? this.radios : []) {
         other.knownNodes.set(r.nodeNum, r.user);
         r.knownNodes.set(other.nodeNum, other.user);
       }
@@ -868,8 +1230,12 @@ export class FakeAir {
     firstHop = 0,
   ): AirResult {
     const result: AirResult = { heard: [], replies: new Map() };
+    // Stock firmware sends nothing without a region, tx_enabled and a primary channel.
+    if (sender && !sender.canTransmit) return result;
     for (const r of this.radios) {
       if (r === sender) continue;
+      // Another region, modem or frequency slot: the packet never reaches this radio.
+      if (sender && r.airSlot !== sender.airSlot) continue;
       let ok = false;
       for (let c = 0; c < copies; c++) {
         const rx = r.receiveFromAir(p, Math.max(0, p.hopStart - firstHop - c));

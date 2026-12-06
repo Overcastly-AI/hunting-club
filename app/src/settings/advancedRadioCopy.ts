@@ -14,6 +14,7 @@ export const advancedRadioCopy = {
     firmware: 'Firmware',
     region: 'Region',
     preset: 'Modem preset',
+    role: 'Role',
     notSet: 'Not set',
     /** Before the radio has been read (not connected yet, or still reading it). */
     unread: 'Connect your radio to read its settings.',

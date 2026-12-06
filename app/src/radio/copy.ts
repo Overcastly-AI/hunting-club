@@ -77,5 +77,16 @@ export const radioCopy = {
     body: 'Keeping your radio link open for texts and alerts.',
     channelName: 'Radio link',
   },
+  /** Putting the app's settings on the radio (RadioServices.radioSetup). */
+  setup: {
+    failedTitle: 'Radio setup didn’t finish',
+    failed:
+      'Your radio may not reach your party or club until it does. Keep it on and close to your phone, then try again.',
+    retry: 'Try again',
+    needsSettingTitle: 'Your radio needs one more setting',
+    needsSetting:
+      'Your radio can’t send until it knows where in the world it is. Set it in Advanced radio settings.',
+    openAdvanced: 'Open Advanced radio settings',
+  },
   settingsEntry: 'Your radio',
 } as const;

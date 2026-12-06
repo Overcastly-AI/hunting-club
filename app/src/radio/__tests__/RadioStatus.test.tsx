@@ -1,12 +1,21 @@
-import { BATTERY_STALE_AFTER_MS } from '@huntclub/mesh';
-import { FakeRadio } from '@huntclub/mesh/testing';
-import { act, screen } from '@testing-library/react-native';
+import { create } from '@bufbuild/protobuf';
+import {
+  BATTERY_STALE_AFTER_MS,
+  MeshClient,
+  Protobufs,
+  RECOMMENDED_POSITION_CONFIG,
+  defaultLoRaConfig,
+} from '@huntclub/mesh';
+import { FakeRadio, STOCK_POSITION_CONFIG } from '@huntclub/mesh/testing';
+import { act, fireEvent, screen } from '@testing-library/react-native';
 
 import { RADIO_A } from '../../test-utils/radioFixtures';
 import { renderWithRadio } from '../../test-utils/renderWithRadio';
 import { batteryText } from '../battery';
 import { radioCopy } from '../copy';
 import { RadioStatus } from '../ui/RadioStatus';
+
+const { Config } = Protobufs;
 
 const REMEMBERED = { peripheralId: 'AA:BB:CC:DD:EE:FF', name: 'Meshtastic 3c4d', pairedAt: 1 };
 
@@ -60,5 +69,57 @@ describe('RadioStatus battery', () => {
     } finally {
       jest.useRealTimers();
     }
+  });
+});
+
+describe('RadioStatus radio setup', () => {
+  afterEach(() => jest.restoreAllMocks());
+
+  it('says when the radio setup did not finish, and Try again finishes it', async () => {
+    jest.useFakeTimers();
+    try {
+      // The radio takes none of the settings (the reboot lost them, it rejected them).
+      const provision = jest.spyOn(MeshClient.prototype, 'provision').mockResolvedValue({
+        written: 1,
+        failed: { status: 'failed', code: 0, reason: 'NO_RESPONSE', problem: 'radio' },
+      });
+      const radio = new FakeRadio({ ...RADIO_A, position: STOCK_POSITION_CONFIG });
+      await showStatus(radio);
+      expect(await screen.findByText(radioCopy.setup.failedTitle)).toBeTruthy();
+      // Members never see channel words (CLAUDE.md).
+      expect(screen.queryByText(/channel|key|preset|region/i)).toBeNull();
+
+      provision.mockRestore();
+      await fireEvent.press(screen.getByRole('button', { name: radioCopy.setup.retry }));
+      // The settings go on in one transaction; the radio reboots and comes back.
+      await act(() => jest.advanceTimersByTimeAsync(30_000));
+      expect(radio.reboots).toBe(1);
+      expect(radio.position.positionBroadcastSecs).toBe(
+        RECOMMENDED_POSITION_CONFIG.positionBroadcastSecs,
+      );
+      expect(screen.queryByText(radioCopy.setup.failedTitle)).toBeNull();
+      // Closed while the timers are still fake, so nothing of it runs after the test.
+      await screen.unmount();
+      await act(() => jest.advanceTimersByTimeAsync(30_000));
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+
+  it('sends a radio with no region to Advanced radio settings, never guessing one', async () => {
+    const provision = jest.spyOn(MeshClient.prototype, 'provision');
+    await showStatus(
+      new FakeRadio({
+        ...RADIO_A,
+        lora: create(Config.Config_LoRaConfigSchema, {
+          ...defaultLoRaConfig(),
+          region: Config.Config_LoRaConfig_RegionCode.UNSET,
+        }),
+      }),
+    );
+    expect(await screen.findByText(radioCopy.setup.needsSettingTitle)).toBeTruthy();
+    expect(screen.getByRole('button', { name: radioCopy.setup.openAdvanced })).toBeTruthy();
+    // Nothing was written: the provisioning plan refused before any write.
+    await expect(provision.mock.results[0]?.value).rejects.toThrow();
   });
 });

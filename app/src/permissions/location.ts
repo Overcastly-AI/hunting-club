@@ -1,5 +1,5 @@
 import { LocationManager, type GeolocationPosition } from '@maplibre/maplibre-react-native';
-import type { LatLon } from '@huntclub/mesh';
+import type { LatLon, PhonePosition } from '@huntclub/mesh';
 import { PermissionsAndroid, Platform } from 'react-native';
 
 import { askPermission, inform, type PermissionCopy } from './askPermission';
@@ -124,6 +124,27 @@ export async function ensureLocationPermission(): Promise<LatLon | null> {
     return null;
   }
   return toLatLon(position);
+}
+
+/**
+ * The phone's current fix for sharing over the radio while checked in, found without ever
+ * asking (no explanation, no system prompt): null when location is not allowed or the phone has
+ * no fix. Never logged.
+ */
+export async function phoneFix(): Promise<PhonePosition | null> {
+  try {
+    if (!(await isLocationAllowed())) return null;
+    const position = await LocationManager.getCurrentPosition();
+    if (!isFix(position)) return null;
+    const { altitude } = position.coords;
+    return {
+      ...toLatLon(position),
+      ...(typeof altitude === 'number' ? { altitude } : {}),
+      time: position.timestamp,
+    };
+  } catch {
+    return null;
+  }
 }
 
 /** For tests only. */

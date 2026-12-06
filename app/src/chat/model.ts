@@ -11,8 +11,14 @@ export const SEGMENT_LABELS: Record<ChatSegment, string> = {
   direct: 'Direct',
 };
 
-export function chatSegments(club: boolean): readonly ChatSegment[] {
-  return club ? ['club', 'party', 'direct'] : ['party', 'direct'];
+/**
+ * The segments Chat shows. A club shows Party only while a party exists inside it (a club with no
+ * party has no party channel on the radio, so a Party message would go nowhere). A free hunter
+ * always has Party: the radio's own channel is the party's.
+ */
+export function chatSegments(club: boolean, clubParty = false): readonly ChatSegment[] {
+  if (!club) return ['party', 'direct'];
+  return clubParty ? ['club', 'party', 'direct'] : ['club', 'direct'];
 }
 
 /** A conversation: a group segment, or a direct thread with one node. */
