@@ -11,12 +11,18 @@ import {
 import { parseHeader } from '@huntclub/pmtiles/reader';
 import { basemapPack } from '../map/basemap';
 import { BASEMAP_THUMBS } from '../map/basemapThumbs';
-import { packProtocol, packSource, packTiles, type ReadyPack } from '../map/packProtocol';
+import { onPackUnreadable, packProtocol, packSource, type ReadyPack } from '../map/packProtocol';
 import { SAMPLE_PACK, SAMPLE_PROPERTY } from '@huntclub/shared/sample';
 import { readFileSync } from 'node:fs';
 import { samplePackFile } from '../../scripts/samplePackFile';
 import { sampleData } from '../testing/fakeClubApi';
-import { memoryRead, nodeGunzip, packArchive, packFetch } from '../testing/packArchive';
+import {
+  memoryRead,
+  nodeGunzip,
+  packArchive,
+  packFetch,
+  packTileUrl,
+} from '../testing/packArchive';
 
 const BOUNDS = polygonBounds(SAMPLE_PROPERTY.boundary);
 const [topo] = sampleData().mapPacks as [Extract<MapPack, { status: 'ready' }>];
@@ -40,12 +46,6 @@ describe('which pack My club draws', () => {
     expect(basemapPack([ready(6, 'someone-else', '2026-11-26T00:00:00.000Z')])).toBeUndefined();
   });
 });
-
-const tileUrl = (pack: ReadyPack, z: number, x: number, y: number) =>
-  packTiles(mapPackPath(pack))[0]!
-    .replace('{z}', `${z}`)
-    .replace('{x}', `${x}`)
-    .replace('{y}', `${y}`);
 
 describe('reading a pack', () => {
   const pack = topo as ReadyPack;
@@ -75,12 +75,12 @@ describe('reading a pack', () => {
     const tile = packProtocol({ read: () => memoryRead(packArchive(pack)), gunzip: nodeGunzip });
     const z = tileZoomOf(pack.maxZoom);
     const range = tileRangeAt(BOUNDS, z);
-    const { data } = await tile({ url: tileUrl(pack, z, range.minX, range.minY) });
+    const { data } = await tile({ url: packTileUrl(pack, z, range.minX, range.minY) });
     expect(new TextDecoder().decode(data)).toBe(`tile ${z}/${range.minX}/${range.minY}`);
     // Outside the pack: MapLibre draws an empty body as nothing (the base under it shows).
-    expect((await tile({ url: tileUrl(pack, z, 0, 0) })).data.byteLength).toBe(0);
+    expect((await tile({ url: packTileUrl(pack, z, 0, 0) })).data.byteLength).toBe(0);
     expect(
-      (await tile({ url: tileUrl(pack, z + 1, range.minX, range.minY) })).data.byteLength,
+      (await tile({ url: packTileUrl(pack, z + 1, range.minX, range.minY) })).data.byteLength,
     ).toBe(0);
     // Not a pack tile, or an archive that cannot be read: still an error.
     await expect(tile({ url: 'https://example.test/1/2/3' })).rejects.toThrow();
@@ -88,7 +88,28 @@ describe('reading a pack', () => {
       read: () => () => Promise.reject(new TypeError('Failed to fetch')),
       gunzip: nodeGunzip,
     });
-    await expect(offline({ url: tileUrl(pack, z, range.minX, range.minY) })).rejects.toThrow();
+    await expect(offline({ url: packTileUrl(pack, z, range.minX, range.minY) })).rejects.toThrow();
+  });
+
+  it('reports an archive it cannot open (not an archive: an index.html at its URL), each try', async () => {
+    const unreadable = vi.fn();
+    const stop = onPackUnreadable(unreadable);
+    const tile = packProtocol({
+      read: () => async () => new TextEncoder().encode('<!doctype html>'.padEnd(200)),
+    });
+    try {
+      for (const attempt of [1, 2]) {
+        await expect(tile({ url: packTileUrl(pack, 16, 0, 0) })).rejects.toThrow(
+          'not a PMTiles archive',
+        );
+        expect(unreadable).toHaveBeenCalledTimes(attempt);
+      }
+      expect(unreadable).toHaveBeenCalledWith(mapPackPath(pack));
+    } finally {
+      stop();
+    }
+    await expect(tile({ url: packTileUrl(pack, 16, 0, 0) })).rejects.toThrow();
+    expect(unreadable).toHaveBeenCalledTimes(2);
   });
 
   it('reads the pack from its own origin only, by range, opening it once', async () => {
@@ -98,9 +119,9 @@ describe('reading a pack', () => {
     const range = tileRangeAt(BOUNDS, z);
     try {
       const tile = packProtocol({ gunzip: nodeGunzip });
-      await tile({ url: tileUrl(pack, z, range.minX, range.minY) });
+      await tile({ url: packTileUrl(pack, z, range.minX, range.minY) });
       const opened = fetch.mock.calls.length;
-      await tile({ url: tileUrl(pack, z, range.maxX, range.maxY) });
+      await tile({ url: packTileUrl(pack, z, range.maxX, range.maxY) });
       // The header and directory are read once; each later tile is one more range.
       expect(fetch.mock.calls.length).toBe(opened + 1);
     } finally {
@@ -129,7 +150,7 @@ describe('the sample pack behind the sign-in form', () => {
     const range = tileRangeAt(SAMPLE_PACK.bounds, header.maxZoom);
     for (let x = range.minX; x <= range.maxX; x++)
       for (let y = range.minY; y <= range.maxY; y++) {
-        const { data } = await tile({ url: tileUrl(SAMPLE_PACK, header.maxZoom, x, y) });
+        const { data } = await tile({ url: packTileUrl(SAMPLE_PACK, header.maxZoom, x, y) });
         // JPEG, every one.
         expect([...new Uint8Array(data).subarray(0, 2)]).toEqual([0xff, 0xd8]);
       }

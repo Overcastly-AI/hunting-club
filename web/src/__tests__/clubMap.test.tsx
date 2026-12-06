@@ -1,6 +1,6 @@
 import { BASEMAPS, CLUB_PACK_SOURCE, mapCredit, mapPackPath } from '@huntclub/shared';
 import { SAMPLE_PACK } from '@huntclub/shared/sample';
-import { fireEvent, render, screen, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import {
   areaOutline,
   LABEL_HEIGHT,
@@ -9,13 +9,15 @@ import {
   sizes,
   STAND_PICKER,
 } from '@huntclub/design';
-import { ClubMap, FIT_PADDING } from '../map/ClubMap';
+import { ClubMap, FIT_PADDING, PACK_UNREADABLE } from '../map/ClubMap';
 import { SAMPLE_PLAN } from '../map/sampleProperty';
 import { haloText } from '../map/classes';
 import { translateOf } from '../testing/mapPointer';
 import { MAP_SLOTS, slot } from '../map/slots';
-import { packTiles } from '../map/packProtocol';
+import { fetchRangeReader } from '@huntclub/pmtiles/reader';
+import { packProtocol, packTiles } from '../map/packProtocol';
 import { groundLoaded, liveGround, styleTiles } from '../testing/fakeGround';
+import { packTileUrl } from '../testing/packArchive';
 
 /** Lays every element out at `width` by `height` (jsdom has no layout). */
 function laidOutAt(width: number, height: number) {
@@ -184,6 +186,27 @@ describe('the club map', () => {
     const box = map().closest(slot('map'))!;
     expect(box.firstElementChild!.matches(slot('basemap'))).toBe(true);
     expect(box.firstElementChild!.className).toContain('pointer-events-none');
+  });
+
+  it("says it couldn't load a pack whose archive is missing, and draws the map without it", async () => {
+    laidOutAt(1000, 600);
+    render(<ClubMap {...SAMPLE_PLAN} label="Plan" pack={SAMPLE_PACK} interactive />);
+    await groundLoaded();
+    expect(liveGround()!.style.sources[CLUB_PACK_SOURCE]).toBeDefined();
+    expect(screen.queryByText(PACK_UNREADABLE)).toBeNull();
+    // A missing archive: a 404, as CloudFront (and scripts/kitServer.ts) answer for it.
+    const tile = packProtocol({
+      read: (path) => fetchRangeReader(path, async () => new Response(null, { status: 404 })),
+    });
+    await act(async () => {
+      await expect(tile({ url: packTileUrl(SAMPLE_PACK, 15, 1, 1) })).rejects.toThrow(
+        'map pack request failed (404)',
+      );
+    });
+    const note = screen.getByRole('status');
+    expect(note.textContent).toBe(PACK_UNREADABLE);
+    expect(note.matches(slot('packNote'))).toBe(true);
+    expect(liveGround()!.style.sources[CLUB_PACK_SOURCE]).toBeUndefined();
   });
 });
 
