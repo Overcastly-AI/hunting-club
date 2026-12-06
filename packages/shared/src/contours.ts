@@ -4,7 +4,7 @@
 // host and cut into each club's map pack. The one source for the build, the map-pack builder
 // and the style (mapStyle.ts).
 
-import { CONTOURS_PREFIX, TILE_HOST } from './tileHost';
+import { CONTOURS_PREFIX, TILE_HOST } from './tileOrigin';
 
 /** Metres to feet. */
 export const FEET_PER_METRE = 3.28084;
@@ -57,10 +57,8 @@ export function contourMinTileZoom(eleFt: number): number | null {
 export const contourArchiveKey = (version: string = CONTOURS.version): string =>
   `${CONTOURS_PREFIX}${version}/contours.pmtiles`;
 
-/** The hosted archive (null without a tile host: no contours). */
-export const CONTOUR_ARCHIVE_URL: string | null = TILE_HOST
-  ? `${TILE_HOST}/${contourArchiveKey()}`
-  : null;
+/** The hosted archive: on the tile host only (there is no upstream to fall back to). */
+export const CONTOUR_ARCHIVE_URL: string = `${TILE_HOST}/${contourArchiveKey()}`;
 
 /**
  * A club map pack's contour extract, beside its archive: `packs/<clubId>/<packId>.contours.pmtiles`

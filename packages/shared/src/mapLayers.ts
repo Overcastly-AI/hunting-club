@@ -2,7 +2,7 @@
 // layer the app's Layers sheet and the web's Layers panel offer, in one list, and the one picker
 // model both render from. No layer exists outside MAP_LAYERS. The tiles come from TILE_SERVICES
 // (maps.ts: the USGS BASEMAPS, which the club map-pack builder also reads, the USGS OVERLAY_TILES
-// and the elevation and vector STYLE_TILES); the MapLibre style of a set of choices is built from
+// and the elevation, vector and contour STYLE_TILES); the MapLibre style of a set of choices is built from
 // this catalog by mapStyle.ts, one style for the app and the web.
 
 import {
@@ -26,6 +26,7 @@ import {
   type TileService,
   type TileServiceId,
 } from './maps';
+import { OPENFREEMAP_GLYPHS, TILE_HOST, viaTileHost } from './tileHost';
 
 /** The picker's groups, in the order they show. A group with no layers does not show. */
 export const MAP_LAYER_GROUPS = ['basemap', 'hunting', 'terrain', 'weather', 'club'] as const;
@@ -229,12 +230,10 @@ export type OverlayLayer = LayerCommon & {
 export type MapLayer = BasemapLayer | OverlayLayer;
 
 /**
- * Whether Hybrid's and Topo's presets draw the contours: the one switch to turn on with the
- * pre-built vector contours (mapStyle.ts CONTOUR_SOURCE), which the Contours overlay then draws
- * in the styles' colours. Off until then: the overlay is the USGS image export (dense lines with
- * baked-in labels), never a default (owner decision, 2026-12-06).
+ * Whether Hybrid's and Topo's presets (and so Night Scout's) draw the pre-built contours, with
+ * the shading (owner decision, 2026-12-06): on.
  */
-export const PRESET_CONTOURS: boolean = false;
+export const PRESET_CONTOURS: boolean = true;
 
 /**
  * The vector presets (the UI Director's MapLibre brief, 2026-12-05): over the aerial (Hunt
@@ -242,8 +241,7 @@ export const PRESET_CONTOURS: boolean = false;
  * the water, the roads and trails, and the places and boundaries with their names, whole: imagery
  * a hunter can find their land on (UAT 2026-12-05). The shading is on at its palette's full
  * strength (the reference sheet's), the same as the Hillshade overlay switched on at Full, so
- * switching it on never draws it fainter. Contours are left out (PRESET_CONTOURS) until the
- * pre-built vector contours ship.
+ * switching it on never draws it fainter. The contours are in too (PRESET_CONTOURS).
  */
 const VECTOR_PRESET: readonly DrawnOverlayId[] = [
   'hillshade',
@@ -416,19 +414,21 @@ const DRAWN_OVERLAYS: Record<DrawnOverlayId, DrawnOverlayEntry> = {
   },
   contours: {
     group: 'terrain',
-    label: OVERLAY_TILES.contours.label,
+    label: TILE_SERVICES.contours.label,
     icon: 'Spline',
     sourceLine: 'USGS 3D Elevation Program',
     info: {
       shows:
-        'An image of lines of equal height with the elevation in feet, as USGS draws it, closer together where it is steep.',
+        "Lines of equal height every 40 ft, with a heavier line and its elevation every 200 ft (2,200'). Zoomed in close, every 20 ft and 100 ft. Closer together where it is steep.",
       why: 'Read ridges, saddles and draws, and plan a walk in that keeps the wind and the climb right.',
-      source: USGS_INFO_SOURCE,
+      source:
+        'USGS 3D Elevation Program, from the AWS Terrain Tiles (Tilezen); the lines drawn by Hunt Club Mesh',
       accuracy:
-        'A picture USGS draws on request, so it needs signal and is never saved on the phone. Drawn from 3D Elevation Program data, every 10 to 50 ft closer in. It shows once the map is about 7 miles across or closer.',
+        'Drawn from about 10 m elevation, so a small rise or ditch may not show. They need signal on the phone, and show once the map is zoomed in to about a county.',
     },
-    vintage: 'USGS 3D Elevation Program; last refreshed October 2026',
-    defaultOpacity: 'medium',
+    vintage:
+      'USGS 3D Elevation Program, as the AWS Terrain Tiles hold it; lines drawn December 2026',
+    defaultOpacity: 'full',
   },
   labels: {
     group: 'hunting',
@@ -1156,19 +1156,26 @@ export const keepHiddenLegends = (
   choices: LayerChoices,
 ): OverlayId[] => hidden.filter((id) => isOverlayOn(choices, id));
 
+/** A URL template's origin. */
+const originOf = (url: string) => new URL(url.replace(/[{}]/g, '')).origin;
+
 /**
- * Every origin the catalog's tiles come from (the vectors' host serves their glyphs too): the web
- * admin's Content-Security-Policy allows exactly these (infra/src/security-headers.ts), so a new
- * layer's host is allowed by adding the layer, never by hand.
+ * Every origin the web's map reads its tiles and glyphs from, through the tile host
+ * (`viaTileHost`): the web admin's Content-Security-Policy allows exactly these
+ * (infra/src/security-headers.ts), the tile host alone while it mirrors every service. A new
+ * layer whose host the tile host does not mirror adds its own origin here, never by hand.
  */
 export const MAP_TILE_ORIGINS: readonly string[] = [
   ...new Set(
-    MAP_LAYERS.flatMap((layer) =>
-      layer.kind === 'basemap'
-        ? basemapServices(layer)
-        : isDrawnOverlay(layer.id)
-          ? [OVERLAY_SERVICES[layer.id]]
-          : [],
-    ).map((id) => new URL(TILE_SERVICES[id].tileUrl.replace(/[{}]/g, '')).origin),
+    [
+      ...MAP_LAYERS.flatMap((layer) =>
+        layer.kind === 'basemap'
+          ? basemapServices(layer)
+          : isDrawnOverlay(layer.id)
+            ? [OVERLAY_SERVICES[layer.id]]
+            : [],
+      ).map((id) => TILE_SERVICES[id].tileUrl),
+      OPENFREEMAP_GLYPHS,
+    ].map((url) => originOf(viaTileHost(url, TILE_HOST))),
   ),
 ];

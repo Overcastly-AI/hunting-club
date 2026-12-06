@@ -17,6 +17,7 @@ import {
   openSync,
   readSync,
   rmSync,
+  statSync,
   writeFileSync,
 } from 'node:fs';
 import { appendFile } from 'node:fs/promises';
@@ -51,6 +52,14 @@ function option(args: string[], name: string, fallback?: string): string {
 
 const run = (command: string, args: string[], cwd?: string) =>
   execFileSync(command, args, { cwd, stdio: 'inherit' });
+
+/** Archives joined into `out` (one alone is copied); false: there were none. */
+function joinArchives(inputs: readonly string[], out: string): boolean {
+  if (inputs.length === 0) return false;
+  if (inputs.length === 1) run('cp', [inputs[0]!, out]);
+  else run('tile-join', tileJoinArgs(inputs, out));
+  return true;
+}
 
 /** Downloads the tiles a cell reads (16 at a time, 3 tries each); returns which it has. */
 async function download(cell: Cell, folder: string): Promise<Set<string>> {
@@ -151,34 +160,40 @@ async function main() {
       const work = option(args, 'work');
       const out = option(args, 'out');
       mkdirSync(work, { recursive: true });
-      const bandFiles = CONTOUR_BANDS.map((b) => join(work, `band-${index}-${b.from}.geojsonl`));
-      for (const f of bandFiles) rmSync(f, { force: true });
-      let lines = 0;
+      // Each cell is tiled on its own and its lines deleted, so the disk holds one cell's lines
+      // at a time (a steep cell's are about 400 MB) and the cells' archives; then they are joined.
+      const archives: string[] = [];
       for (const [i, cell] of cells.entries()) {
         const started = Date.now();
+        const bandFiles = CONTOUR_BANDS.map((b) =>
+          join(work, `${cell.id}-band-${b.from}.geojsonl`),
+        );
+        for (const f of bandFiles) rmSync(f, { force: true });
         const n = await buildCell(cell, work, bandFiles);
-        lines += n;
+        const tiled = CONTOUR_BANDS.flatMap((band, b) => {
+          const lines = bandFiles[b]!;
+          if (!existsSync(lines) || statSync(lines).size === 0) return [];
+          const file = join(work, `${cell.id}-band-${band.from}.pmtiles`);
+          run('tippecanoe', tippecanoeArgs(lines, file, band));
+          rmSync(lines);
+          return [file];
+        });
+        const archive = join(work, `${cell.id}.pmtiles`);
+        if (joinArchives(tiled, archive)) archives.push(archive);
+        for (const f of tiled) rmSync(f, { force: true });
         console.log(
           `cell ${cell.id} (${i + 1}/${cells.length}): ${n} lines, ${Math.round((Date.now() - started) / 1000)} s`,
         );
       }
       // A shard of sea and coast only has no lines, and no archive (join skips it).
-      if (lines === 0) console.log('no contour lines in these cells: no archive');
-      else {
-        const tiled = CONTOUR_BANDS.map((band, i) => {
-          const file = join(work, `band-${index}-${band.from}.pmtiles`);
-          run('tippecanoe', tippecanoeArgs(bandFiles[i]!, file, band));
-          return file;
-        });
-        run('tile-join', tileJoinArgs(tiled, out));
-      }
+      if (!joinArchives(archives, out)) console.log('no contour lines in these cells: no archive');
+      for (const f of archives) rmSync(f, { force: true });
       return;
     }
     case 'join': {
       const out = option(args, 'out');
       const inputs = args.filter((a, i) => !a.startsWith('--') && args[i - 1] !== '--out');
-      if (inputs.length === 1) run('cp', [inputs[0]!, out]);
-      else run('tile-join', tileJoinArgs(inputs, out));
+      if (!joinArchives(inputs, out)) throw new Error('nothing to join');
       return;
     }
     case 'verify': {

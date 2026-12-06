@@ -63,6 +63,7 @@ import {
   type OverlayId,
 } from '../mapLayers';
 import { creditLine, mapCredits } from '../mapCredit';
+import { TILE_HOST, viaTileHost } from '../tileHost';
 
 describe('the map layer catalog', () => {
   it('holds every layer once, in the picker group order', () => {
@@ -99,7 +100,7 @@ describe('the map layer catalog', () => {
     expect(BASEMAP_LAYER_IDS).toEqual(['hybrid', 'topo', 'aerial']);
     expect(BASEMAP_LAYERS.aerial.label).toBe(BASEMAPS.aerial.label);
     // State and county lines and the names of places too, so an admin can find the land.
-    const preset = ['hillshade', 'water', 'roads', 'labels'];
+    const preset = ['hillshade', 'water', 'contours', 'roads', 'labels'];
     expect(BASEMAP_LAYERS.hybrid).toMatchObject({ base: 'imagery', adds: preset });
     expect(BASEMAP_LAYERS.topo).toMatchObject({ base: 'paper', adds: preset });
     expect(BASEMAP_LAYERS.aerial).toMatchObject({ base: 'imagery', adds: [] });
@@ -112,6 +113,7 @@ describe('the map layer catalog', () => {
         BASEMAPS.aerial.attribution,
         STYLE_TILES.dem.attribution,
         STYLE_TILES.vectors.attribution,
+        STYLE_TILES.contours.attribution,
       ].join(' '),
     );
     // Attribution is complete: USGS, the Tilezen list, OpenFreeMap, OpenMapTiles and OpenStreetMap.
@@ -133,7 +135,7 @@ describe('the map layer catalog', () => {
     ]);
     // Full: the presets' own strength, so switching the shading on never draws it fainter.
     expect(OVERLAY_LAYERS.hillshade.defaultOpacity).toBe('full');
-    expect(OVERLAY_LAYERS.contours.defaultOpacity).toBe('medium');
+    expect(OVERLAY_LAYERS.contours.defaultOpacity).toBe('full');
     expect(OVERLAY_LAYERS.publicLand.defaultOpacity).toBe('medium');
   });
 
@@ -162,9 +164,10 @@ describe('the map layer catalog', () => {
       ['labels', 'hunting', 'vectors', 'pack'],
     ]);
     expect(OVERLAY_LAYERS.publicLand.label).toBe(OVERLAY_TILES.publicLand.label);
-    // The USGS image is named for what it is, never as the samples' contours, and off.
-    expect(OVERLAY_LAYERS.contours.label).toBe('USGS contours (image)');
-    expect(OVERLAY_LAYERS.contours.label).toBe(OVERLAY_TILES.contours.label);
+    // Our own contours, read from the tile host (live on the phone; a club pack carries them).
+    expect(OVERLAY_LAYERS.contours.label).toBe('Contours');
+    expect(OVERLAY_LAYERS.contours.label).toBe(TILE_SERVICES.contours.label);
+    expect(savedServices(OVERLAY_LAYERS.contours)).toEqual([]);
     // Exports badge Needs signal even where everything is saved; cached ones Offline once saved.
     expect(layerBadge(OVERLAY_LAYERS.publicLand, true)).toBe(NEEDS_SIGNAL_BADGE);
     expect(layerBadge(OVERLAY_LAYERS.hillshade, true)).toBe(OFFLINE_BADGE);
@@ -212,17 +215,13 @@ describe('the map layer catalog', () => {
     expect(stands.find((l) => l.term === 'Offline')!.text).toBe('Yes. It works with no signal.');
   });
 
-  it('allows exactly the catalog tile hosts in the web CSP', () => {
-    expect(MAP_TILE_ORIGINS).toEqual([
-      USGS_BASEMAP_ORIGIN,
-      'https://s3.amazonaws.com',
-      'https://tiles.openfreemap.org',
-      'https://edits.nationalmap.gov',
-      'https://carto.nationalmap.gov',
-    ]);
-    // Every tile service a layer draws comes from one of them.
+  it('allows the tile host alone in the web CSP: it mirrors every tile a layer draws', () => {
+    expect(MAP_TILE_ORIGINS).toEqual([TILE_HOST]);
     for (const service of Object.values(TILE_SERVICES)) {
-      expect(MAP_TILE_ORIGINS).toContain(new URL(service.tileUrl.replace(/[{}]/g, '')).origin);
+      const url = viaTileHost(service.tileUrl);
+      // The USGS topo raster is a club pack's base only, built server side, never in a browser.
+      if (service.id === 'topo') expect(url.startsWith(USGS_BASEMAP_ORIGIN)).toBe(true);
+      else expect(MAP_TILE_ORIGINS).toContain(new URL(url.replace(/[{}]/g, '')).origin);
     }
   });
 });
@@ -414,18 +413,19 @@ describe('what the map draws', () => {
       'roads',
       'labels',
     ]);
-    // The contours stay out of the defaults until the vector tiles ship (PRESET_CONTOURS).
-    expect(PRESET_CONTOURS).toBe(false);
+    // The contours are in the presets, with the shading (PRESET_CONTOURS).
+    expect(PRESET_CONTOURS).toBe(true);
     expect(mapDraws(DEFAULT_LAYER_CHOICES)).toEqual([
       { part: 'imagery', opacity: 1 },
       { part: 'hillshade', opacity: 1 },
       { part: 'water', opacity: 1 },
+      { part: 'contours', opacity: 1 },
       { part: 'roads', opacity: 1 },
       { part: 'labels', opacity: 1 },
     ]);
     // A preset's overlay draws at its row's opacity, once, in its place.
     const low = setOverlayOpacity(DEFAULT_LAYER_CHOICES, 'hillshade', 'low');
-    const withContours = switchOverlay(low, 'contours', true);
+    const withContours = setOverlayOpacity(low, 'contours', 'medium');
     expect(mapDraws(withContours)).toEqual([
       { part: 'imagery', opacity: 1 },
       { part: 'hillshade', opacity: OPACITY_STEP_VALUES.low },
@@ -439,7 +439,7 @@ describe('what the map draws', () => {
   });
 
   it('reads each service once, and a download saves the cached ones it reads', () => {
-    expect(servicesDrawn(DEFAULT_LAYER_CHOICES)).toEqual(['aerial', 'dem', 'vectors']);
+    expect(servicesDrawn(DEFAULT_LAYER_CHOICES)).toEqual(['aerial', 'dem', 'vectors', 'contours']);
     expect(savedServicesDrawn(chooseBasemap(DEFAULT_LAYER_CHOICES, 'aerial'))).toEqual(['aerial']);
     let c = DEFAULT_LAYER_CHOICES;
     for (const id of DRAWN_OVERLAY_IDS) c = switchOverlay(c, id, true);
@@ -657,7 +657,7 @@ describe('the layer picker model', () => {
     expect(chooseBasemap(night, 'topo').styleTheme).toBeNull();
     expect(picker.groups.map((g) => [g.label, g.rows.map((r) => r.layer.label)])).toEqual([
       ['Hunting', ['Places and boundaries', 'Public land', 'Roads and trails', 'Water']],
-      ['Terrain', ['USGS contours (image)', 'Hillshade']],
+      ['Terrain', ['Contours', 'Hillshade']],
       ['Weather', ['Wind and your scent']],
       ['Club', ['Stands', 'Club areas', 'Hunters checked in']],
     ]);
@@ -672,15 +672,15 @@ describe('the layer picker model', () => {
       publicLand: null,
       roads: 'full',
       water: 'full',
-      contours: null,
+      contours: 'full',
       hillshade: 'full',
       scent: null,
       stands: null,
       areas: 'full',
       hunters: null,
     });
-    const on = layerPicker(switchOverlay(choices, 'contours', true), { surface: 'app' });
-    expect(on.groups.flatMap((g) => g.rows).find((r) => r.layer.id === 'contours')!.opacity).toBe(
+    const on = layerPicker(switchOverlay(choices, 'publicLand', true), { surface: 'app' });
+    expect(on.groups.flatMap((g) => g.rows).find((r) => r.layer.id === 'publicLand')!.opacity).toBe(
       'medium',
     );
     const off = layerPicker(switchOverlay(choices, 'areas', false), { surface: 'app' });

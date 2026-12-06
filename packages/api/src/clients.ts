@@ -69,6 +69,5 @@ export function tileJsonUploader(bucket: string): (key: string, body: string) =>
   };
 }
 
-/** Range reads of the hosted contours on the tile host (null without one). */
-export const hostedContours = (): RangeReader | null =>
-  CONTOUR_ARCHIVE_URL ? fetchRangeReader(CONTOUR_ARCHIVE_URL) : null;
+/** Range reads of the hosted contours on the tile host. */
+export const hostedContours = (): RangeReader => fetchRangeReader(CONTOUR_ARCHIVE_URL);

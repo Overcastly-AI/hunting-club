@@ -9,17 +9,10 @@
 // needs no function to rewrite paths, and `viaTileHost` is a plain origin swap. The CDK
 // (infra/src/stacks/tiles-stack.ts) builds one cache behaviour per entry of TILE_MIRRORS.
 
-import { WEB_DOMAINS } from './app';
 import { TILE_SERVICES } from './maps';
+import { TILE_HOST } from './tileOrigin';
 
-/** The tile host's name for an environment's web domain: `tiles.<domain>`. */
-export const tileHostName = (webDomain: string): string => `tiles.${webDomain}`;
-
-/**
- * The one config value: the origin the style catalog reads its tiles from. Null reads every
- * tile straight from its upstream host (the app's fallback, `MapStyleOptions.tileHost`).
- */
-export const TILE_HOST: string | null = `https://${tileHostName(WEB_DOMAINS.dev)}`;
+export { CONTOURS_PREFIX, TILE_HOST, tileHostName } from './tileOrigin';
 
 /** OpenFreeMap's glyphs (the basemap's names), upstream. */
 export const OPENFREEMAP_GLYPHS = 'https://tiles.openfreemap.org/fonts/{fontstack}/{range}.pbf';
@@ -87,9 +80,6 @@ export const OPENFREEMAP_TILEJSON = {
   contentType: 'application/json',
   cacheControl: `public, max-age=${TILE_CACHE_SECONDS.hour}`,
 } as const;
-
-/** Our own files on the tile host (the tile bucket): the pre-built contours, under this prefix. */
-export const CONTOURS_PREFIX = 'contours/';
 
 /** The mirror a URL is under, if any. */
 const mirrorFor = (url: string): TileMirror | undefined =>

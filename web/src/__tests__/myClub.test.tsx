@@ -25,7 +25,7 @@ import { atTime } from '../testing/clock';
 import { sampleData } from '../testing/fakeClubApi';
 import { ADD_MENU, ground, openAddMenu } from '../testing/mapPointer';
 import { CLUB_LAYER_IDS } from '../map/clubLayers';
-import { nodeGunzip, packArchive, packFetch } from '../testing/packArchive';
+import { nodeGunzip, packArchive, packFetch, tileBytes } from '../testing/packArchive';
 import { groundLoaded, liveGround, styleTiles } from '../testing/fakeGround';
 import { packProtocol, packSource, packTiles } from '../map/packProtocol';
 import { slot } from '../map/slots';
@@ -202,7 +202,7 @@ describe('My club', () => {
         .replace('{x}', `${range.minX}`)
         .replace('{y}', `${range.minY}`);
       // The deepest tile the pack's record names is in its archive.
-      expect(new TextDecoder().decode((await tile({ url })).data)).toBe(
+      expect(new TextDecoder().decode(await tileBytes(tile, url))).toBe(
         `tile ${range.z}/${range.minX}/${range.minY}`,
       );
       expect(fetch.mock.calls.length).toBeGreaterThan(0);
@@ -227,7 +227,9 @@ describe('My club', () => {
       const style = (await groundLoaded()).style;
       for (const tiles of Object.values(styleTiles(style)))
         for (const url of tiles)
-          expect(MAP_TILE_ORIGINS).toContain(new URL(url.replace(/[{}]/g, '')).origin);
+          expect(MAP_TILE_ORIGINS).toContain(
+            new URL(url.replace(/^pmtiles:\/\//, '').replace(/[{}]/g, '')).origin,
+          );
       expect(clubFeatures(CLUB_LAYER_IDS.line)).toHaveLength(1);
     } finally {
       vi.unstubAllGlobals();

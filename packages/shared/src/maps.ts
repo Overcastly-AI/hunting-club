@@ -7,6 +7,7 @@ import { rgbChannels } from '@huntclub/design/contrast';
 import { PUBLIC_LAND_CLASSES, publicLand, type PublicLandClass } from '@huntclub/design/publicLand';
 
 import { WEB_DOMAINS } from './app';
+import { CONTOUR_ARCHIVE_URL, CONTOURS } from './contours';
 
 /**
  * Free basemaps from USGS The National Map (public domain), confirmed
@@ -19,8 +20,8 @@ import { WEB_DOMAINS } from './app';
 const USGS_BASEMAP_ROOT = 'https://basemap.nationalmap.gov/arcgis/rest/services';
 
 /**
- * USGS The National Map's dynamic map services (contours, transportation): no tile cache, so each
- * tile is an `export` of its Web Mercator box, drawn by the server as a transparent PNG.
+ * USGS The National Map's dynamic map services: no tile cache, so each tile is an `export` of its
+ * Web Mercator box, drawn by the server as a transparent PNG.
  */
 const USGS_CARTO_ROOT = 'https://carto.nationalmap.gov/arcgis/rest/services';
 
@@ -53,16 +54,16 @@ export type BasemapId = 'topo' | 'aerial';
 
 /**
  * The USGS overlays still drawn as server-rendered images (dynamic exports, live only): public
- * land and the USGS contour image (dense lines with baked-in labels, not restylable or packable),
- * off by default and kept, plainly named, until the pre-built vector contours ship (mapStyle.ts
- * CONTOUR_SOURCE; owner decision 2026-12-06). The shading, water, roads and names are drawn by
- * MapLibre from STYLE_TILES.
+ * land. The shading, water, contours, roads and names are drawn by MapLibre from STYLE_TILES.
  */
-export const OVERLAY_TILE_IDS = ['publicLand', 'contours'] as const;
+export const OVERLAY_TILE_IDS = ['publicLand'] as const;
 export type OverlayTilesId = (typeof OVERLAY_TILE_IDS)[number];
 
-/** The tiles MapLibre draws the styles from itself: elevation (shading) and vector map data. */
-export const STYLE_TILE_IDS = ['dem', 'vectors'] as const;
+/**
+ * The tiles MapLibre draws the styles from itself: elevation (shading), vector map data and our
+ * pre-built contours.
+ */
+export const STYLE_TILE_IDS = ['dem', 'vectors', 'contours'] as const;
 export type StyleTilesId = (typeof STYLE_TILE_IDS)[number];
 
 /** Any tile service the map reads: a USGS basemap or overlay, the elevation or the vectors. */
@@ -81,13 +82,19 @@ export type TileService = {
    * Images and elevation: the tile URL template, `{z}/{y}/{x}` (ArcGIS order: row before column)
    * for a cached USGS service, `{z}/{x}/{y}` for the elevation, or `{bbox-epsg-3857}` (the tile's
    * Web Mercator box in metres, which MapLibre fills itself) for a dynamic export; `fillTileUrl`
-   * fills any of them. Vectors: the TileJSON, which names the current build's tiles.
+   * fills any of them. Vectors: the TileJSON, which names the current build's tiles. An
+   * archive: the PMTiles file, read by range (`pmtiles://` before it in a style).
    */
   tileUrl: string;
   /** The tiles' size in px: 256 for images and elevation, 512 for vectors. */
   tileSize: 256 | 512;
-  /** `cached`: a tile pyramid, saved on the phone with a download. `export`: drawn on request, live only. */
-  kind: 'cached' | 'export';
+  /**
+   * `cached`: a tile pyramid, saved on the phone with a download. `export`: drawn on request, live
+   * only. `archive`: one PMTiles file of ours, read by range: live only on a phone's own
+   * downloads (MapLibre Native's offline packs save tile URLs, not range reads), and cut into
+   * each club's map pack instead (the contours, `contourPackKey`).
+   */
+  kind: 'cached' | 'export' | 'archive';
   /** The tile zooms it serves; the map overzooms past the deepest and shows nothing above the first. */
   minTileZoom: number;
   maxTileZoom: number;
@@ -292,19 +299,6 @@ export const OVERLAY_TILES: Record<OverlayTilesId, OverlayTiles> = {
     // Measured 6 to 10 KB at hunting zooms in West Virginia and Wisconsin, 41 KB across Arizona.
     averageTileBytes: 12_000,
   },
-  contours: {
-    id: 'contours',
-    // Named for what it is, not the samples' contour style (UI Director review 2026-12-06).
-    label: 'USGS contours (image)',
-    source: 'usgs-contours',
-    tileUrl: usgsExport('contours'),
-    ...usgsExported,
-    minTileZoom: 12,
-    maxTileZoom: USGS_MAX_TILE_ZOOM,
-    credits: ['usgs'],
-    attribution: 'USGS The National Map: 3D Elevation Program.',
-    averageTileBytes: 60_000,
-  },
 };
 
 /**
@@ -354,6 +348,21 @@ export const STYLE_TILES: Record<StyleTilesId, TileService & { id: StyleTilesId 
       'OpenFreeMap © OpenMapTiles. Data from OpenStreetMap, © OpenStreetMap contributors, available under the Open Database License (ODbL).',
     // Measured 2026-12-06 over Cheaha, Alabama: 8 to 11 KB a tile from level 12 to 14 (36 KB at 10).
     averageTileBytes: 16_000,
+  },
+  contours: {
+    id: 'contours',
+    label: 'Contours',
+    source: 'contours',
+    format: 'vector',
+    tileUrl: CONTOUR_ARCHIVE_URL,
+    tileSize: 512,
+    kind: 'archive',
+    minTileZoom: CONTOURS.minTileZoom,
+    maxTileZoom: CONTOURS.maxTileZoom,
+    credits: ['tilezen'],
+    attribution: CONTOURS.attribution,
+    // Measured 2026-12-06 over Cheaha, Alabama (the build's verify): 20 to 60 KB a tile at 14.
+    averageTileBytes: 40_000,
   },
 };
 

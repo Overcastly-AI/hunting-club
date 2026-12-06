@@ -4,6 +4,9 @@
 // protocol reads each tile with same-origin range requests (connect-src 'self') through our own
 // reader (@huntclub/pmtiles), each archive opened once for the page. The app reads its saved
 // file with MapLibre Native's own pmtiles:// instead (the shared `clubPackSource` either way).
+// The style catalog's contours are an archive too, on the tile host: their vector source's
+// `url: pmtiles://<archive URL>` is answered with a TileJSON of the archive's own tiles
+// (`archiveTileJson`), as MapLibre Native's pmtiles:// does on the phone.
 import {
   basemapBySource,
   clubPackSource,
@@ -44,6 +47,16 @@ export interface PackDeps {
 }
 
 const TILE = /^pmtiles:\/\/(.+)\/(\d+)\/(\d+)\/(\d+)$/;
+const ARCHIVE = /^pmtiles:\/\/(.+\.pmtiles)$/;
+
+/** The TileJSON MapLibre reads a `pmtiles://<path>` source's tiles, zooms and bounds from. */
+export const archiveTileJson = (path: string, archive: PmtilesArchive) => ({
+  tilejson: '3.0.0',
+  tiles: packTiles(path),
+  minzoom: archive.header.minZoom,
+  maxzoom: archive.header.maxZoom,
+  bounds: archive.header.bounds,
+});
 
 const unreadable = new Set<(path: string) => void>();
 
@@ -81,13 +94,15 @@ export function packProtocol(deps: PackDeps = {}) {
     }
     return archive;
   };
-  return async (params: { url: string }): Promise<{ data: ArrayBuffer }> => {
+  return async (params: { url: string }): Promise<{ data: ArrayBuffer | object }> => {
+    const whole = ARCHIVE.exec(params.url);
+    if (whole) return { data: archiveTileJson(whole[1]!, await open(whole[1]!)) };
     const match = TILE.exec(params.url);
     if (!match) throw new Error('not a map pack tile');
     const [, path, z, x, y] = match;
     const bytes = await (await open(path!)).getTile(Number(z), Number(x), Number(y));
-    // No content: MapLibre's raster source reads an empty body as a tile with nothing to draw (a
-    // fresh buffer each time: MapLibre may transfer it).
+    // No content: MapLibre's raster and vector sources read an empty body as a tile with nothing
+    // to draw (a fresh buffer each time: MapLibre may transfer it).
     return { data: bytes ? bytes.slice().buffer : new ArrayBuffer(0) };
   };
 }
