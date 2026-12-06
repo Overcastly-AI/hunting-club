@@ -8,6 +8,7 @@ import { useSafetyRadio } from '../safety/hooks';
 import {
   connectAlertNotices,
   connectChatNotices,
+  connectHelpEndedNotices,
   connectNoticeTaps,
   connectStillOutNotices,
 } from './connect';
@@ -17,8 +18,9 @@ const openUrl = (url: string) => router.navigate(url as Parameters<typeof router
 /**
  * Mounted once over the tabs, beside SafetyLayer and ChatConnector: while the hunter is away from
  * the app (in the background or the phone locked), others' Ask for a Hand and overdue alerts, our
- * own "Still out?", and party and direct texts reach them as the phone's own notifications. No
- * push server: everything comes from the radio, so it works with no internet.
+ * own "Still out?", and party and direct texts reach them as the phone's own notifications. An Ask
+ * for a Hand's notice is taken back when it ends. No push server: everything comes from the radio,
+ * so it works with no internet.
  */
 export function NoticeConnector() {
   const radio = useSafetyRadio();
@@ -42,6 +44,7 @@ export function NoticeConnector() {
     () => (radio ? connectStillOutNotices(radio.overdue, radio.audience) : undefined),
     [radio],
   );
+  useEffect(() => (radio ? connectHelpEndedNotices(radio.helpInbox) : undefined), [radio]);
   useEffect(() => connectChatNotices(chatStore), []);
   return null;
 }

@@ -2,7 +2,7 @@ import { answerOf, type HeardHelp } from '@huntclub/core';
 import { joinMeta } from '@huntclub/design';
 import type { LatLon } from '@huntclub/mesh';
 import { describeAge } from '@huntclub/shared';
-import { Fragment } from 'react';
+import { Fragment, useEffect, useRef } from 'react';
 import { Text, View } from 'react-native';
 
 import { useNow } from '../../hooks/useNow';
@@ -10,7 +10,7 @@ import { memberIdentity } from '../../map/meshMapData';
 import { makeUiStyles, spacing, uiText } from '../../theme';
 import { Button, Separator, Sheet } from '../../ui';
 import { useHeardHelp, useSafetyRadio } from '../hooks';
-import { heardHelpAlert, type SafetyRadio } from '../SafetyRadio';
+import { heardHelpAlert, onStoppedAsking, stillAsking, type SafetyRadio } from '../SafetyRadio';
 import {
   HELP_ANSWER_WORDS,
   answersText,
@@ -39,11 +39,23 @@ type Props = {
  * Others' Ask for a Hand still open on this phone, after the full-screen alert is gone: who,
  * where, what everyone answered, and our own answer, which can be changed while they are asking
  * (the latest wins on every phone). One the asker ended says so until the hunter removes it.
- * Gold words, no red: help from your party, never an emergency call.
+ * Gold words, no red: help from your party, never an emergency call. When the asker ends a request
+ * and nobody else is still asking, it closes by itself (the map's line still says they stopped,
+ * and opens it again to remove it).
  */
 export function HeardHelpSheet({ visible, onClose, me, onShowOnMap }: Props) {
   const radio = useSafetyRadio();
   const heard = useHeardHelp();
+  const close = useRef(onClose);
+  useEffect(() => {
+    close.current = onClose;
+  }, [onClose]);
+  useEffect(() => {
+    if (!radio || !visible) return undefined;
+    return onStoppedAsking(radio.helpInbox, (_help, how, all) => {
+      if (how === 'ended' && !all.some(stillAsking)) close.current();
+    });
+  }, [radio, visible]);
   return (
     <Sheet visible={visible} title={HEARD_HELP_TITLE} onClose={onClose}>
       {radio

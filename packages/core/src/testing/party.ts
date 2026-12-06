@@ -106,15 +106,26 @@ export async function party(
 /** Start time used by tests: 2026-11-26 14:00 UTC (sunset in fixedSun() is 23:00 UTC). */
 export const T0 = Date.UTC(2026, 10, 26, 14);
 
+/** App messages of one type that went over the air, decoded, with their packet ids, in order. */
+export function packetsOnAir<T extends AppMessageType>(
+  air: FakeAir,
+  type: T,
+): { packetId: number; message: Extract<AppMessage, { type: T }> }[] {
+  return air.log
+    .filter((p) => Number(p.data.portnum) === HUNTCLUB_PORT)
+    .map((p) => ({ packetId: p.id, message: decodeAppMessage(p.data.payload) }))
+    .filter(
+      (p): p is { packetId: number; message: Extract<AppMessage, { type: T }> } =>
+        p.message.type === type,
+    );
+}
+
 /** App messages of one type that went over the air, decoded, in order. */
 export function onAir<T extends AppMessageType>(
   air: FakeAir,
   type: T,
 ): Extract<AppMessage, { type: T }>[] {
-  return air.log
-    .filter((p) => Number(p.data.portnum) === HUNTCLUB_PORT)
-    .map((p) => decodeAppMessage(p.data.payload))
-    .filter((m): m is Extract<AppMessage, { type: T }> => m.type === type);
+  return packetsOnAir(air, type).map((p) => p.message);
 }
 
 /** A saved party on `channelSet` (its join link holds the key), as PartyStore keeps it. */

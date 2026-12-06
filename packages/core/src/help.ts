@@ -9,39 +9,24 @@
  * anyone saw it ("I'm OK"), and tells everyone with a HelpEnded so their phones close it too.
  *
  * Retries reuse the message id (receivers de-duplicate and re-send their
- * receipt) under a new packet id, with exponential backoff to protect
- * shared airtime: a retry is skipped while the previous copy is still
- * waiting in the radio queue, and the delay doubles again when the radio
- * reports a duty-cycle or rate limit.
+ * receipt) under a new packet id, on the shared must-arrive schedule (retry.ts:
+ * exponential backoff, no piling copies into the radio queue, harder backoff
+ * on a duty-cycle or rate limit).
  */
 import {
   AppMessageType,
   Emitter,
-  Protobufs,
   randomUint32,
-  type DeliveryResult,
   type HelpRequest,
   type LatLon,
   type Unsubscribe,
 } from '@huntclub/mesh';
 import type { CheckInController } from './checkIn';
-import {
-  randomFraction,
-  resolveContext,
-  unixSeconds,
-  type CoreContext,
-  type ResolvedContext,
-} from './context';
+import { resolveContext, unixSeconds, type CoreContext, type ResolvedContext } from './context';
 import { onReceipt } from './receipts';
 import { replyTo, responseOf, withLatestAnswer, type HelpResponse } from './helpAnswers';
-import { CORE_CONFIG, type CoreConfig } from './config';
-
-export type HelpRetrySchedule = CoreConfig['help'];
-
-/** Delay before retry number `attempt` (1 = first retry), without jitter. */
-export function helpRetryDelay(attempt: number, s: HelpRetrySchedule = CORE_CONFIG.help): number {
-  return Math.min(s.maxMs, s.initialMs * s.factor ** Math.max(0, attempt - 1));
-}
+import { CORE_CONFIG } from './config';
+import { Retrier, type HelpRetrySchedule } from './retry';
 
 export type HelpStatus = 'sending' | 'acknowledged' | 'cancelled';
 
@@ -82,21 +67,11 @@ export interface HelpOptions {
   schedule?: Partial<HelpRetrySchedule>;
 }
 
-/** Radio errors that mean "too much airtime": back off harder. */
-const AIRTIME_ERRORS: readonly number[] = [
-  Protobufs.Mesh.Routing_Error.DUTY_CYCLE_LIMIT,
-  Protobufs.Mesh.Routing_Error.RATE_LIMIT_EXCEEDED,
-];
-
 export class HelpRequester extends Emitter<{ change: HelpState }> {
   private readonly ctx: ResolvedContext;
   private readonly opts: HelpOptions;
-  private readonly schedule: HelpRetrySchedule;
+  private readonly retrier: Retrier;
   private state: HelpState | null = null;
-  private timer: unknown;
-  private lastSend: Promise<DeliveryResult> | undefined;
-  private lastSendSettled = true;
-  private airtimePenalty = 0;
   private note: string | undefined;
   private readonly offs: Unsubscribe[];
   private offReady: Unsubscribe | undefined;
@@ -105,7 +80,17 @@ export class HelpRequester extends Emitter<{ change: HelpState }> {
     super();
     this.ctx = resolveContext(ctx);
     this.opts = opts;
-    this.schedule = { ...CORE_CONFIG.help, ...opts.schedule };
+    this.retrier = new Retrier(
+      this.ctx,
+      { ...CORE_CONFIG.help, ...opts.schedule },
+      {
+        send: () => this.ctx.client.sendAppMessage(this.buildMessage(this.state!.id)),
+        sent: (attempts) => {
+          this.state!.attempts = attempts;
+          this.emit('change', this.current!);
+        },
+      },
+    );
     const { client } = this.ctx;
     this.offs = [
       onReceipt(client, (r) => {
@@ -144,7 +129,7 @@ export class HelpRequester extends Emitter<{ change: HelpState }> {
     s.acknowledgedBy.push(member);
     if (s.status === 'sending') {
       s.status = 'acknowledged';
-      this.clearTimer();
+      this.retrier.stop();
     }
   }
 
@@ -162,8 +147,7 @@ export class HelpRequester extends Emitter<{ change: HelpState }> {
       startedAt: now(),
     };
     this.note = note;
-    this.airtimePenalty = 0;
-    this.sendCopy();
+    this.retrier.start();
     return this.current!;
   }
 
@@ -200,16 +184,16 @@ export class HelpRequester extends Emitter<{ change: HelpState }> {
       startedAt: saved.startedAt,
     };
     this.note = saved.note;
-    this.airtimePenalty = 0;
     this.emit('change', this.current!);
     if (this.state.status !== 'sending') return true;
     const { client } = this.ctx;
+    const resend = () => this.retrier.start(saved.attempts);
     if (client.myNodeNum) {
-      this.sendCopy();
+      resend();
     } else {
       this.offReady = client.once('ready', () => {
         this.offReady = undefined;
-        this.sendCopy();
+        resend();
       });
     }
     return true;
@@ -224,7 +208,7 @@ export class HelpRequester extends Emitter<{ change: HelpState }> {
     const s = this.state;
     if (!s || s.status === 'cancelled') return;
     s.status = 'cancelled';
-    this.clearTimer();
+    this.retrier.stop();
     this.offReady?.();
     this.offReady = undefined;
     const { client, random, now } = this.ctx;
@@ -241,49 +225,9 @@ export class HelpRequester extends Emitter<{ change: HelpState }> {
   }
 
   dispose(): void {
-    this.clearTimer();
+    this.retrier.stop();
     this.offReady?.();
     this.offs.forEach((off) => off());
-  }
-
-  private sendCopy(): void {
-    const s = this.state;
-    if (!s || s.status !== 'sending') return;
-    // Airtime: don't pile copies into the radio queue.
-    if (this.lastSendSettled) {
-      const message = this.buildMessage(s.id);
-      const handle = this.ctx.client.sendAppMessage(message);
-      s.attempts++;
-      this.lastSendSettled = false;
-      const p = handle.result;
-      this.lastSend = p;
-      void p.then((r) => {
-        if (this.lastSend !== p) return;
-        this.lastSendSettled = true;
-        if (r.status === 'acked' || r.status === 'sent') this.airtimePenalty = 0;
-        if (r.status === 'failed' && AIRTIME_ERRORS.includes(r.code)) {
-          // The radio is out of airtime: push the pending retry further out.
-          this.airtimePenalty++;
-          if (this.timer !== undefined && this.state?.status === 'sending') {
-            this.clearTimer();
-            this.scheduleNext();
-          }
-        }
-      });
-      this.emit('change', this.current!);
-    }
-    this.scheduleNext();
-  }
-
-  private scheduleNext(): void {
-    const s = this.state!;
-    const base = helpRetryDelay(Math.max(1, s.attempts), this.schedule) * 2 ** this.airtimePenalty;
-    const jitter = (randomFraction(this.ctx.random) * 2 - 1) * this.schedule.jitter;
-    const delay = Math.round(Math.min(base, this.schedule.maxMs * 2) * (1 + jitter));
-    this.timer = this.ctx.timers.setTimeout(() => {
-      this.timer = undefined;
-      this.sendCopy();
-    }, delay);
   }
 
   private buildMessage(id: number): HelpRequest {
@@ -305,10 +249,5 @@ export class HelpRequester extends Emitter<{ change: HelpState }> {
     if (pin) msg.pin = pin;
     if (this.note) msg.note = this.note;
     return msg;
-  }
-
-  private clearTimer(): void {
-    if (this.timer !== undefined) this.ctx.timers.clearTimeout(this.timer);
-    this.timer = undefined;
   }
 }

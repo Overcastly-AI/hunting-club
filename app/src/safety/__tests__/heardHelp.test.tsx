@@ -1,7 +1,7 @@
 // Others' Ask for a Hand after the full-screen alert: the map's line opens the request, where the
 // answer can be given or changed while they ask; the alert itself offers both answers.
 import { AppMessageType, HelpAnswer } from '@huntclub/mesh';
-import { fireEvent, render, screen } from '@testing-library/react-native';
+import { act, fireEvent, render, screen } from '@testing-library/react-native';
 import type { ReactElement } from 'react';
 
 import { DALE, HERE, NEAR, connectedSafetyRadio } from '../../test-utils/safetyRadioFakes';
@@ -83,5 +83,42 @@ it('says when the asker stopped asking, until the hunter removes it', async () =
   expect(screen.queryByText(COMING.button)).toBeNull();
   await fireEvent.press(screen.getByText(REMOVE_REQUEST));
   expect(helpInbox.all).toEqual([]);
+  stop();
+});
+
+it('closes by itself when the asker ends the last request still asking', async () => {
+  const { client, radio, stop } = heard();
+  client.hear({ type: AppMessageType.HelpRequest, id: 8, sender: DALE, time: 0, pin: NEAR });
+  const onClose = jest.fn();
+  await render(
+    withRadio(
+      radio,
+      <HeardHelpSheet visible me={HERE} onShowOnMap={jest.fn()} onClose={onClose} />,
+    ),
+  );
+  // One of two ended: the other is still asking, so the sheet stays.
+  await act(() =>
+    client.hear({ type: AppMessageType.HelpEnded, id: 6, sender: DALE, time: 0, ackedId: 5 }),
+  );
+  expect(onClose).not.toHaveBeenCalled();
+  await act(() =>
+    client.hear({ type: AppMessageType.HelpEnded, id: 9, sender: DALE, time: 0, ackedId: 8 }),
+  );
+  expect(onClose).toHaveBeenCalledTimes(1);
+  stop();
+});
+
+it('stays open when the hunter removes a request themselves', async () => {
+  const { radio, helpInbox, stop } = heard();
+  const onClose = jest.fn();
+  await render(
+    withRadio(
+      radio,
+      <HeardHelpSheet visible me={HERE} onShowOnMap={jest.fn()} onClose={onClose} />,
+    ),
+  );
+  await fireEvent.press(screen.getByText(REMOVE_REQUEST));
+  expect(helpInbox.all).toEqual([]);
+  expect(onClose).not.toHaveBeenCalled();
   stop();
 });

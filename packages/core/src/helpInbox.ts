@@ -10,6 +10,11 @@
  * HelpReply, the latest from a person wins) for as long as it is open. Everyone's answers are kept
  * with it. When the asker ends it ("I'm OK": a HelpEnded) it is marked ended; the hunter closes it.
  *
+ * Our answer must arrive: it is sent again on the must-arrive schedule (retry.ts) until the radio
+ * reports it went out (its ack), under the same packet id, so a phone that heard an earlier copy
+ * drops the repeat (MeshClient de-duplicates on sender and packet id). It stops early when we
+ * change the answer (the new one takes over), the asker ends the request or the hunter closes it.
+ *
  * Never log it: a note is something the sender typed.
  */
 import {
@@ -24,7 +29,7 @@ import {
   type Unsubscribe,
 } from '@huntclub/mesh';
 import type { CheckInBoard, MemberCheckIn } from './checkIn';
-import { KEPT_SAFETY_RECORDS } from './config';
+import { CORE_CONFIG, KEPT_SAFETY_RECORDS } from './config';
 import {
   jsonCopy,
   resolveContext,
@@ -39,6 +44,7 @@ import {
   type HelpRef,
   type HelpResponse,
 } from './helpAnswers';
+import { Retrier, type HelpRetrySchedule } from './retry';
 
 /** Another hunter's Ask for a Hand, as it first arrived. */
 export interface HeardHelp {
@@ -77,15 +83,23 @@ export class HelpInbox extends Emitter<HelpInboxEvents> {
   private readonly ctx: ResolvedContext;
   private readonly open = new Map<string, HeardHelp>();
   private readonly closed = new Map<string, HelpRef>();
+  /** Our latest answer to each request, still being sent until the radio acks it. */
+  private readonly replying = new Map<string, Retrier>();
+  private readonly schedule: HelpRetrySchedule;
   private readonly off: Unsubscribe;
 
-  /** `board` says where the sender is checked in when a request arrives. */
+  /**
+   * `board` says where the sender is checked in when a request arrives; `schedule` overrides the
+   * must-arrive retry schedule for our answers (tests).
+   */
   constructor(
     ctx: CoreContext,
     private readonly board: Pick<CheckInBoard, 'get'>,
+    schedule: Partial<HelpRetrySchedule> = {},
   ) {
     super();
     this.ctx = resolveContext(ctx);
+    this.schedule = { ...CORE_CONFIG.help, ...schedule };
     this.off = this.ctx.client.on('appMessage', ({ message }) => this.hear(message));
   }
 
@@ -122,6 +136,7 @@ export class HelpInbox extends Emitter<HelpInboxEvents> {
           return;
         }
         if (help.endedAt !== undefined) return;
+        this.stopReplying(ref);
         help.endedAt = this.ctx.now();
         help.seen = true;
         this.emit('change', this.all);
@@ -154,7 +169,8 @@ export class HelpInbox extends Emitter<HelpInboxEvents> {
   /**
    * Answers an open request ("Coming", "Can't come"), or changes the answer: one HelpReply to the
    * whole group, so the asker and everyone else see it. Ours is the latest, so it replaces our
-   * earlier answer here at once. Returns the send, or null for a request not open here.
+   * earlier answer here at once, and stops sending the earlier one. Sent again until the radio
+   * acks it (see above). Returns the first send, or null for a request not open here.
    */
   answer(sender: number, id: number, answer: HelpAnswer): SendHandle | null {
     const help = this.open.get(appMessageKey({ sender, id }));
@@ -169,7 +185,22 @@ export class HelpInbox extends Emitter<HelpInboxEvents> {
       ackedId: id,
       answer,
     } as const;
-    const handle = client.sendAppMessage(reply);
+    const key = appMessageKey(help);
+    this.replying.get(key)?.stop();
+    let first: SendHandle | undefined;
+    const retrier = new Retrier(this.ctx, this.schedule, {
+      // Every copy is the same packet: receivers that heard one drop the rest.
+      send: () => (first = client.sendAppMessage(reply, first ? { id: first.id } : {})),
+      settled: (result) => {
+        if (result.status === 'failed' || result.status === 'timeout') return;
+        // It went out (or these services are gone): done.
+        retrier.stop();
+        if (this.replying.get(key) === retrier) this.replying.delete(key);
+      },
+    });
+    this.replying.set(key, retrier);
+    retrier.start();
+    const handle = first!;
     help.seen = true;
     this.answered(help, responseOf(reply, now()));
     return handle;
@@ -212,6 +243,15 @@ export class HelpInbox extends Emitter<HelpInboxEvents> {
 
   dispose(): void {
     this.off();
+    this.replying.forEach((r) => r.stop());
+    this.replying.clear();
+  }
+
+  /** Our answer to `ref` no longer matters: stop sending it. */
+  private stopReplying(ref: HelpRef): void {
+    const key = appMessageKey(ref);
+    this.replying.get(key)?.stop();
+    this.replying.delete(key);
   }
 
   private add(help: HeardHelp): void {
@@ -226,6 +266,7 @@ export class HelpInbox extends Emitter<HelpInboxEvents> {
   private close(ref: HelpRef): boolean {
     const key = appMessageKey(ref);
     if (this.closed.has(key)) return false;
+    this.stopReplying(ref);
     this.closed.set(key, { sender: ref.sender, id: ref.id });
     this.open.delete(key);
     return true;
