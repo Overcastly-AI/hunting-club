@@ -11,6 +11,8 @@ import {
   type Plan,
   PlanPutSchema,
   PlanSchema,
+  isEntitledStatus,
+  isTerminalStatus,
   type StripeEvent,
   StripeEventApplySchema,
   StripeEventSchema,
@@ -19,7 +21,16 @@ import {
 } from '@huntclub/shared';
 import type { z } from 'zod';
 import type { Actor } from '../actor';
-import { type Ctx, NOT_EXISTS, put, queryAll, transact, TransactionFailed } from '../db';
+import {
+  type Ctx,
+  get,
+  type Item,
+  NOT_EXISTS,
+  put,
+  queryAll,
+  transact,
+  TransactionFailed,
+} from '../db';
 import { ClubDataError } from '../errors';
 import { ATTR, GSI1, gsi1Keys, keys } from '../items';
 import { PLACEHOLDER_PLANS } from '../plans';
@@ -100,20 +111,75 @@ export async function getBillableClub(ctx: Ctx, actor: Actor, clubId: string) {
   return club;
 }
 
-export type ApplyStripeEventResult = 'applied' | 'duplicate';
+/**
+ * - `applied`: the club follows this event's subscription, now at its latest state.
+ * - `other_subscription`: recorded on its own subscription, but the club follows another
+ *   one (a stale or duplicate subscription must never change an active club).
+ * - `duplicate`: this event id was processed before; nothing changed.
+ */
+export type ApplyStripeEventResult = 'applied' | 'other_subscription' | 'duplicate';
 
 /**
- * Service only (Stripe webhook): records the event id and writes the club's
- * subscription in ONE transaction, so both commit or neither does. A repeated event
- * id changes nothing and returns 'duplicate'. The webhook re-fetches the
- * subscription from Stripe for every event, so applying the latest state is correct
- * whatever order events arrive in.
+ * The club's billing item: the subscription the club follows, plus every Stripe
+ * subscription ever synced for the club (a club can end up with two, e.g. Checkout
+ * completed twice, or a new subscription after the old one ended).
+ */
+export const ClubBillingSchema = SubscriptionSchema.extend({
+  stripeSubscriptionIds: SubscriptionSchema.shape.stripeSubscriptionId.array().optional(),
+});
+type ClubBilling = z.infer<typeof ClubBillingSchema>;
+
+/** Every Stripe subscription id a club billing item refers to (older items list none). */
+export const knownSubscriptionIds = (billing: ClubBilling): string[] => [
+  ...new Set([billing.stripeSubscriptionId, ...(billing.stripeSubscriptionIds ?? [])]),
+];
+
+/** How far a subscription unlocks club features: paying or trialing, in grace, or not. */
+const strength = (s: Subscription) =>
+  !isEntitledStatus(s.status) ? 0 : s.status === 'past_due' ? 1 : 2;
+
+/**
+ * Which of a club's subscriptions its billing state follows. The followed one stays
+ * while nothing unlocks more (no flapping between two live subscriptions); otherwise
+ * the strongest, then the one paid through latest. With none entitled, the club
+ * follows the subscription that changed last (e.g. a new Checkout not yet paid).
+ */
+export function chooseClubSubscription(
+  followedId: string | undefined,
+  changed: Subscription,
+  all: readonly Subscription[],
+): Subscription {
+  const best = Math.max(...all.map(strength));
+  if (best === 0) return changed;
+  const followed = all.find((s) => s.stripeSubscriptionId === followedId);
+  if (followed && strength(followed) === best) return followed;
+  const paid = (s: Subscription) => (s.paidThrough ? Date.parse(s.paidThrough) : 0);
+  return all.filter((s) => strength(s) === best).reduce((a, b) => (paid(b) > paid(a) ? b : a));
+}
+
+/** Retries when another event for the same club committed between our read and write. */
+const MAX_APPLY_ATTEMPTS = 5;
+/** Counter on the club billing item, bumped by every write (optimistic locking). */
+const VERSION = 'billingVersion';
+
+/**
+ * Service only (Stripe webhook). In ONE transaction (all commit or none): records the
+ * event id, stores the event's subscription state on that subscription's own item,
+ * and points the club's billing item at the subscription it should follow
+ * (chooseClubSubscription). A repeated event id changes nothing ('duplicate').
+ *
+ * Order: the webhook re-fetches the subscription from Stripe for every event, so the
+ * latest state wins whatever order events arrive in; and a subscription that reached
+ * a terminal status (canceled, incomplete_expired) never goes back, so a slow event
+ * carrying an older state can't revive it. The club item is written only if it is
+ * unchanged since we read it (version counter), so two events racing for one club
+ * can't lose a write.
  *
  * Every item it touches is in a billing partition (PARTITION_PREFIXES), because the
- * webhook's IAM policy allows nothing else. So it cannot check that the club or plan
- * exists: the club id comes from metadata our provisioning Lambda put on the Stripe
- * subscription, and a subscription on an unknown plan admits no one (redeemInvite
- * treats it as club_inactive).
+ * webhook's IAM policy allows nothing else (and only Get/Put/Update/ConditionCheck).
+ * So it cannot check that the club or plan exists: the club id comes from metadata
+ * our provisioning Lambda put on the Stripe subscription, and a subscription on an
+ * unknown plan admits no one (redeemInvite treats it as club_inactive).
  */
 export async function applyStripeEvent(
   ctx: Ctx,
@@ -121,36 +187,77 @@ export async function applyStripeEvent(
   input: z.input<typeof StripeEventApplySchema>,
 ): Promise<ApplyStripeEventResult> {
   authorizeService(actor, 'writeBilling');
-  const { eventId, ...sub } = validate(StripeEventApplySchema, input);
-  const now = ctx.nowIso();
-  const event: StripeEvent = { eventId, processedAt: now };
-  const fields = Object.entries({ ...sub, updatedAt: now }).filter(([, v]) => v !== undefined);
-  const clearPaidThrough = sub.paidThrough === undefined ? ' REMOVE paidThrough' : '';
-  try {
-    await transact(ctx, [
-      { put: { ...keys.stripeEvent(eventId), ...event }, condition: NOT_EXISTS },
-      {
-        update: keys.subscription(sub.clubId),
-        set:
-          `SET ${fields.map(([k]) => `#${k} = :${k}`).join(', ')}, ` +
-          `createdAt = if_not_exists(createdAt, :updatedAt)${clearPaidThrough}`,
-        condition: `${NOT_EXISTS} OR #clubId = :clubId`,
-        names: Object.fromEntries(fields.map(([k]) => [`#${k}`, k])),
-        values: Object.fromEntries(fields.map(([k, v]) => [`:${k}`, v])),
-      },
-      {
-        // A Stripe subscription belongs to exactly one club.
-        put: { ...keys.stripeSubscription(sub.stripeSubscriptionId), clubId: sub.clubId },
-        condition: `${NOT_EXISTS} OR clubId = :clubId`,
-        values: { ':clubId': sub.clubId },
-      },
+  const { eventId, ...fields } = validate(StripeEventApplySchema, input);
+  const conflict = () =>
+    new ClubDataError('conflict', 'Stripe subscription belongs to another club');
+  for (let attempt = 1; ; attempt++) {
+    if (await get(ctx, keys.stripeEvent(eventId))) return 'duplicate';
+    const [billingItem, ownItem] = await Promise.all([
+      get(ctx, keys.subscription(fields.clubId)),
+      get(ctx, keys.stripeSubscription(fields.stripeSubscriptionId)),
     ]);
-  } catch (e) {
-    if (!(e instanceof TransactionFailed)) throw e;
-    if (e.failed.has(0)) return 'duplicate';
-    throw new ClubDataError('conflict', 'Stripe subscription belongs to another club');
+    // A Stripe subscription belongs to exactly one club.
+    if (ownItem && ownItem.clubId !== fields.clubId) throw conflict();
+    const billing = billingItem && fromItem(ClubBillingSchema, billingItem);
+    const version = Number(billingItem?.[VERSION] ?? 0);
+    const stateOf = async (id: string, item?: Item): Promise<Subscription | undefined> => {
+      const stored = item ?? (await get(ctx, keys.stripeSubscription(id)));
+      const parsed = stored && SubscriptionSchema.safeParse(stored);
+      if (parsed?.success) return parsed.data;
+      // Items synced before per-subscription state only hold the club id; the club
+      // item still has the state of the subscription it follows.
+      return billing?.stripeSubscriptionId === id ? SubscriptionSchema.parse(billing) : undefined;
+    };
+
+    const now = ctx.nowIso();
+    const previous = await stateOf(fields.stripeSubscriptionId, ownItem);
+    const stale = previous && isTerminalStatus(previous.status) && !isTerminalStatus(fields.status);
+    const changed: Subscription = stale
+      ? previous
+      : { ...fields, createdAt: previous?.createdAt ?? now, updatedAt: now };
+
+    const ids = [...(billing ? knownSubscriptionIds(billing) : []), changed.stripeSubscriptionId];
+    const others = await Promise.all(
+      [...new Set(ids)]
+        .filter((id) => id !== changed.stripeSubscriptionId)
+        .map((id) => stateOf(id)),
+    );
+    const all = [changed, ...others.filter((s) => s !== undefined)];
+    const followed = chooseClubSubscription(billing?.stripeSubscriptionId, changed, all);
+    const next: ClubBilling = {
+      ...followed,
+      createdAt: billing?.createdAt ?? now,
+      updatedAt: now,
+      stripeSubscriptionIds: [...new Set(ids)],
+    };
+    try {
+      await transact(ctx, [
+        { put: { ...keys.stripeEvent(eventId), eventId, processedAt: now }, condition: NOT_EXISTS },
+        {
+          put: { ...keys.stripeSubscription(changed.stripeSubscriptionId), ...changed },
+          condition: `${NOT_EXISTS} OR clubId = :clubId`,
+          values: { ':clubId': fields.clubId },
+        },
+        {
+          put: { ...keys.subscription(fields.clubId), ...next, [VERSION]: version + 1 },
+          // Items written before the version counter have none (version 0).
+          condition: billing
+            ? `${VERSION} = :seen OR (attribute_not_exists(${VERSION}) AND :seen = :zero)`
+            : NOT_EXISTS,
+          ...(billing ? { values: { ':seen': version, ':zero': 0 } } : {}),
+        },
+      ]);
+    } catch (e) {
+      if (!(e instanceof TransactionFailed)) throw e;
+      if (e.failed.has(0)) return 'duplicate';
+      if (e.failed.has(1)) throw conflict();
+      if (attempt >= MAX_APPLY_ATTEMPTS) throw e;
+      continue;
+    }
+    return followed.stripeSubscriptionId === changed.stripeSubscriptionId
+      ? 'applied'
+      : 'other_subscription';
   }
-  return 'applied';
 }
 
 /** Service only: whether an event was processed (webhook diagnostics). */

@@ -270,16 +270,18 @@ export const isQueued = async (db: SqlDatabase, key: string) =>
  * edit as an update under its new id. An edit the club API refuses is discarded, never sent
  * again (it would be refused again; the next download shows the club as it is), and noted for
  * the hunter (refusals.ts). No signal or a server hiccup keeps it waiting. Also returns the new
- * places the club gave another mesh id than the one used here (Renumbered).
+ * places the club gave another mesh id than the one used here (Renumbered), and the clubs whose
+ * map an edit changed (`changed`: the radio says so to the club, core standList.ts).
  */
 export async function sendQueuedEdits(
   db: SqlDatabase,
   api: ClubApiClient,
   now: number = Date.now(),
-): Promise<{ failed: number; refused: number; renumbered: Renumbered[] }> {
+): Promise<{ failed: number; refused: number; renumbered: Renumbered[]; changed: string[] }> {
   let failed = 0;
   let refused = 0;
   const renumbered: Renumbered[] = [];
+  const changed = new Set<string>();
   for (const entry of await loadOutbox(db, EDIT_KINDS)) {
     const clubId = entry.clubId;
     if (!clubId) continue;
@@ -294,6 +296,7 @@ export async function sendQueuedEdits(
         const ids = await sendArea(db, api, clubId, entry as OutboxEntry<AreaEdit>);
         if (ids) renumbered.push({ clubId, kind: 'area', ...ids });
       }
+      changed.add(clubId);
     } catch (error) {
       if (!isRefusal(error)) {
         failed += 1;
@@ -308,8 +311,11 @@ export async function sendQueuedEdits(
       });
     }
   }
-  return { failed, refused, renumbered };
+  return { failed, refused, renumbered, changed: [...changed] };
 }
+
+/** What sendQueuedEdits reports when it could not run at all (no signal): one failure. */
+export const EDITS_NOT_SENT = { failed: 1, refused: 0, renumbered: [], changed: [] } as const;
 
 /** What a refused edit's note says it was: its kind, a delete or not, and its name. */
 function refusedEdit(

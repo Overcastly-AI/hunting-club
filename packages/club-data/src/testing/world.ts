@@ -11,6 +11,7 @@ import {
   type ClubApiError,
   type InviteCreate,
   type MemberRole,
+  type StripeEventApply,
   type SubscriptionStatus,
 } from '@huntclub/shared';
 import { type Actor, SERVICE, userActor } from '../actor';
@@ -138,15 +139,32 @@ export class World {
 
   /** The club's Stripe-synced subscription (active on the standard plan unless told otherwise). */
   async startPlan(clubId: string, options: { plan?: string; status?: SubscriptionStatus } = {}) {
-    await this.data.applyStripeEvent(SERVICE, {
+    await this.data.applyStripeEvent(
+      SERVICE,
+      this.stripeSync(clubId, {
+        ...(options.plan ? { planId: options.plan } : {}),
+        ...(options.status ? { status: options.status } : {}),
+      }),
+    );
+  }
+
+  /**
+   * A Stripe webhook sync (applyStripeEvent input) with a fresh event id: by default the
+   * club's own subscription (sub_<club>, customer cus_<club>), active on the standard
+   * plan and paid through a year. Pass `stripeSubscriptionId` for a club's second one.
+   */
+  stripeSync(clubId: string, overrides: Partial<StripeEventApply> = {}): StripeEventApply {
+    const subscriptionId = overrides.stripeSubscriptionId ?? `sub_${clubId}`;
+    return {
       eventId: `evt_${randomUUID().replaceAll('-', '')}`,
       clubId,
-      stripeCustomerId: `cus_${clubId}`,
-      stripeSubscriptionId: `sub_${clubId}`,
-      planId: options.plan ?? CLUB_STANDARD_PLAN_ID,
-      status: options.status ?? 'active',
+      stripeCustomerId: subscriptionId.replace(/^sub_/, 'cus_'),
+      stripeSubscriptionId: subscriptionId,
+      planId: CLUB_STANDARD_PLAN_ID,
+      status: 'active',
       paidThrough: this.clock.inDays(365),
-    });
+      ...overrides,
+    };
   }
 
   addMember(clubName: string, name: string, role: MemberRole = 'member', expiresAt?: string) {

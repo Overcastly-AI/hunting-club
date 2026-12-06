@@ -4,6 +4,8 @@
  * 2. Ignore event types we don't handle (200, so Stripe stops sending them).
  * 3. Re-fetch the subscription from Stripe (event order isn't guaranteed) and apply
  *    its current state with club-data's applyStripeEvent, idempotent on the event id.
+ *    A club with two subscriptions follows one; events for the other are recorded but
+ *    never downgrade the club (outcome `other_subscription`).
  * A Stripe or database failure answers 500 so Stripe retries (for up to 3 days).
  * A permanent data problem (e.g. the subscription belongs to another club) is logged
  * and acknowledged, because retrying can't fix it. Never logs bodies or secrets.

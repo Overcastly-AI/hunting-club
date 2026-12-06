@@ -214,6 +214,33 @@ it('a club whose trial started through Checkout lets hunters join, and its admin
   expect((await w.data.listInvites(admin, clubId))[0]).toMatchObject({ uses: 1 });
 });
 
+it('a canceled old subscription never marks a club with a live one as canceled', async () => {
+  // Field audit 2026-12-06: Checkout completed twice, then the extra one was canceled.
+  const clubId = await w.createClub('Two Checkouts Camp', 'cal');
+  const club = { [STRIPE_METADATA.clubId]: clubId, [STRIPE_METADATA.planId]: 'club_standard' };
+  const first = `sub_${clubId}`;
+  subscriptions.set('sub_second', subscription('sub_second', { metadata: club }));
+  expect(
+    (await send(delivery('v1.customer.subscription.created', 'sub_second'))).body,
+  ).toMatchObject({ outcome: 'other_subscription' });
+
+  subscriptions.set(first, subscription(first, { status: 'canceled', metadata: club }));
+  await send(delivery('v1.customer.subscription.deleted', first));
+  expect(await w.data.getSubscription(SERVICE, clubId)).toMatchObject({
+    stripeSubscriptionId: 'sub_second',
+    status: 'active',
+  });
+  // Stripe redelivers and reorders: a late update for the canceled one changes nothing.
+  subscriptions.set(first, subscription(first, { status: 'active', metadata: club }));
+  expect((await send(delivery('v1.customer.subscription.updated', first))).body).toMatchObject({
+    outcome: 'other_subscription',
+  });
+  expect(await w.data.getSubscription(SERVICE, clubId)).toMatchObject({
+    stripeSubscriptionId: 'sub_second',
+    status: 'active',
+  });
+});
+
 it('only accepts POST', async () => {
   expect((await webhook(urlEvent('GET', '/'))).statusCode).toBe(405);
 });

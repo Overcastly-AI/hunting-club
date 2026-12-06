@@ -29,6 +29,7 @@ import { ATTR, GSI1, gsi1Keys, keys, type Key } from '../items';
 import { authorizeClub, authorizeService, fromItem, getEntity, notFound, validate } from './common';
 import { memberItem } from './members';
 import { SEAT_ATTRS, initialSeats } from './seats';
+import { ClubBillingSchema, knownSubscriptionIds } from './billing';
 
 /** The provisioning Lambda's input: the club plus its first admin. */
 export const ClubProvisionSchema = ClubCreateRequestSchema.extend({
@@ -159,11 +160,11 @@ export async function deleteClub(ctx: Ctx, actor: Actor, clubId: string): Promis
     ExpressionAttributeValues: { ':pk': gsi1Keys.clubInvitesPartition(clubId) },
   });
   // Billing items live outside the club partition.
-  const subscription = await get(ctx, keys.subscription(clubId));
+  const subscription = await getEntity(ctx, ClubBillingSchema, keys.subscription(clubId));
   const billing = subscription
     ? [
         keys.subscription(clubId),
-        keys.stripeSubscription(String(subscription.stripeSubscriptionId)),
+        ...knownSubscriptionIds(subscription).map((id) => keys.stripeSubscription(id)),
       ]
     : [];
   const all: Key[] = [...owned, ...invites]
