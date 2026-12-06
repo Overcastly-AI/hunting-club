@@ -425,6 +425,8 @@ Active: none (2026-12-04 10:10 UTC). At most 2 workers at a time. Remote branch 
 
   **Workers:** none running. Every remaining item needs the owner: contour tools, D4, a returning club's trial, WP-E wording, renaming the duplicate club, the WP-G iOS device test, and the build 8 retest.
 
+- 2026-12-06 13:05 UTC: daily owner status email sent ("Hunt Club Mesh status — 2026-12-06"). It covers #230 to #250, says build 8 is ready, and lists the open questions. The next one is due 2026-12-07 at the first check-in at or after 13:00 UTC.
+
 ## UAT and UI review (Grok Bot)
 
 Owner rule (2026-11-26): Grok Bot runs UAT and reviews UI decisions by email. Every finding is logged here and answered in its thread.
