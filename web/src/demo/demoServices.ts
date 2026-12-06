@@ -91,8 +91,14 @@ function demoData(scenario: DemoScenario, now: number): FakeClubData {
     createdAt: iso(now - DAY_MS),
     updatedAt: iso(now - DAY_MS),
   });
-  // A ready aerial pack, drawn under My club's plan (scripts/shoot.ts serves its archive).
-  data.mapPacks.push(samplePack(data.club!.id));
+  // The one ready pack is the sample's aerial one, drawn under My club's plan: its archive is
+  // committed (sample-pack/) and scripts/kitServer.ts serves it. The tests' ready Topo pack has
+  // no archive, so the demo does not claim it (a missing pack is a 404, and the map says it could
+  // not load it); their failed pack stays, for Map packs' failed row.
+  data.mapPacks = [
+    ...data.mapPacks.filter((pack) => pack.status !== 'ready'),
+    samplePack(data.club!.id),
+  ];
   const sub = data.subscription!;
   switch (scenario) {
     case 'trial':

@@ -40,6 +40,18 @@ export interface PackDeps {
 
 const TILE = /^pmtiles:\/\/(.+)\/(\d+)\/(\d+)\/(\d+)$/;
 
+const unreadable = new Set<(path: string) => void>();
+
+/**
+ * Calls `listener` with a pack's path each time its archive cannot be opened (a 404, bytes that
+ * are not an archive, no connection): the map says it could not load the pack and draws without
+ * it. Returns the call that stops listening.
+ */
+export function onPackUnreadable(listener: (path: string) => void): () => void {
+  unreadable.add(listener);
+  return () => void unreadable.delete(listener);
+}
+
 /**
  * The protocol's handler (MapLibre's addProtocol): the tile's bytes from its archive. A tile the
  * archive does not hold fails, as a tile host's missing tile does (the source's bounds and zooms
@@ -54,7 +66,10 @@ export function packProtocol(deps: PackDeps = {}) {
         ...(deps.gunzip ? { gunzip: deps.gunzip } : {}),
       });
       // An archive that cannot be opened (offline) is tried again on the next tile.
-      archive.catch(() => archives.delete(path));
+      archive.catch(() => {
+        archives.delete(path);
+        for (const listener of unreadable) listener(path);
+      });
       archives.set(path, archive);
     }
     return archive;

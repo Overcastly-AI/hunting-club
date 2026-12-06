@@ -12,7 +12,7 @@ import {
   setWorkerUrl,
   type StyleSpecification,
 } from 'maplibre-gl';
-import { MAP_MAX_ZOOM } from '@huntclub/shared';
+import { CLUB_PACK_SOURCE, MAP_MAX_ZOOM } from '@huntclub/shared';
 import type { GroundCamera, MountGround } from './engine';
 import { PACK_PROTOCOL, packProtocol } from './packProtocol';
 
@@ -39,6 +39,12 @@ export const mountGround: MountGround = (container, style, camera) => {
     attributionControl: false,
     // Below the plan's own deepest zoom, MapLibre over-zooms the deepest tiles.
     maxZoom: MAP_MAX_ZOOM,
+  });
+  // The club pack's tiles fail while its archive cannot be read: the protocol reports that
+  // (onPackUnreadable) and the map says so and draws without the pack, so it is not logged
+  // again here. Any other error is logged, as MapLibre logs it with no listener.
+  map.on('error', (event: { error: unknown; sourceId?: string }) => {
+    if (event.sourceId !== CLUB_PACK_SOURCE) console.error(event.error);
   });
   // Every tile of the view loaded (MAP_SLOTS.basemap's `data-idle`), for the browser checks.
   map.on('idle', () => {

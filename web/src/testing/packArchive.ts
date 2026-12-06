@@ -1,6 +1,7 @@
 // Map pack archives for the tests: the real writer (@huntclub/pmtiles, Node) over stand-in
 // tile bytes, served the way CloudFront serves a pack (range requests at its path).
 import { gunzipSync } from 'node:zlib';
+import { packTiles } from '../map/packProtocol';
 import { TILE_TYPE, writePmtiles } from '@huntclub/pmtiles';
 import { mapPackPath, tileRangeAt, type Bounds, type MapPack } from '@huntclub/shared';
 
@@ -30,3 +31,10 @@ export function packFetch(pack: Pick<MapPack, 's3Key'>, archive: Buffer) {
     return new Response(new Uint8Array(archive.subarray(from, to + 1)), { status: 206 });
   });
 }
+
+/** The URL MapLibre asks the pack protocol for, for one tile of a pack. */
+export const packTileUrl = (pack: Pick<MapPack, 's3Key'>, z: number, x: number, y: number) =>
+  packTiles(mapPackPath(pack))[0]!
+    .replace('{z}', `${z}`)
+    .replace('{x}', `${x}`)
+    .replace('{y}', `${y}`);

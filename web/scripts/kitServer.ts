@@ -1,8 +1,8 @@
 // The kit build (dist-kit) served as CloudFront serves the admin: under ADMIN_PATH, with the
 // real security headers (infra/src/security-headers.ts), and the committed sample pack answered
-// with range requests at the demo club's key and the public sample key. Used by the browser
+// with range requests at the demo club's key and the public sample key (any other pack is a 404). Used by the browser
 // checks: shoot.ts (pages) and ui-check.ts (the UI kit's primitives).
-import { mapPackPath } from '@huntclub/shared';
+import { MAP_PACKS_PREFIX, mapPackPath } from '@huntclub/shared';
 import { ADMIN_PATH } from '@huntclub/shared/app';
 import { createReadStream, existsSync, readFileSync, statSync } from 'node:fs';
 import { createServer, type Server } from 'node:http';
@@ -47,6 +47,12 @@ export function serveKit(web = process.cwd()): Promise<{ server: Server; origin:
       res.statusCode = 206;
       res.setHeader('Content-Range', `bytes ${from}-${end}/${packArchive.length}`);
       return void res.end(packArchive.subarray(from, end + 1));
+    }
+    // Any other pack is missing, and answers 404 as CloudFront does for a missing object (never
+    // the admin's index.html, which the reader would take for a broken archive).
+    if (url.pathname.startsWith(mapPackPath({ s3Key: MAP_PACKS_PREFIX }))) {
+      res.statusCode = 404;
+      return void res.end();
     }
     let file = url.pathname.startsWith(ADMIN_PATH)
       ? join(dist, url.pathname.slice(ADMIN_PATH.length))
