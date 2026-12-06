@@ -1,8 +1,9 @@
 // The shared place search (the app's club map editor and the web admin's club maps), against a
 // stand-in for the public services: results, nothing found, no signal and errors, and fly-to.
+import { ClubApiRequestError } from '../apiClient';
+import { looksLikeAddress } from '../geocode';
 import { TILE_ZOOM_OFFSET } from '../maps';
 import {
-  looksLikeAddress,
   mixedCase,
   newestPlaceSearch,
   parseCoordinates,
@@ -50,6 +51,10 @@ describe('reading what was typed', () => {
     expect(parseCoordinates('Macon')).toBeNull();
     expect(looksLikeAddress('100 Cherry St, Macon, GA')).toBe(true);
     expect(looksLikeAddress('Macon, GA')).toBe(false);
+    expect(looksLikeAddress('2101 6th St Tuscaloosa')).toBe(true);
+    expect(looksLikeAddress('37-12 80th St, Queens, NY')).toBe(true);
+    expect(looksLikeAddress('32.84 -83.63')).toBe(false);
+    expect(looksLikeAddress('40 -90')).toBe(false);
     expect(splitState('Macon, GA')).toEqual({ name: 'Macon', state: 'GA' });
     expect(splitState('Bibb County Georgia')).toEqual({ name: 'Bibb County', state: 'GA' });
     expect(splitState('West Virginia')).toEqual({ name: 'West Virginia', state: null });
@@ -58,6 +63,10 @@ describe('reading what was typed', () => {
     expect(mixedCase('100 CHERRY ST NW, MACON, GA, 31201')).toBe(
       '100 Cherry St NW, Macon, GA, 31201',
     );
+    expect(mixedCase('2101 6TH ST, TUSCALOOSA, AL, 35401')).toBe(
+      '2101 6th St, Tuscaloosa, AL, 35401',
+    );
+    expect(mixedCase('12b 21ST AVE, 3RD FLOOR')).toBe('12B 21st Ave, 3rd Floor');
   });
 });
 
@@ -117,7 +126,7 @@ describe('searchPlace', () => {
     ).toEqual(['Pleasant Hill (Gwinnett County, GA)', 'Pleasant Hill (Union County, GA)']);
   });
 
-  it('looks up a street address with the Census geocoder in the app only', async () => {
+  it('looks up a street address with the Census: the app straight, the web through the club API', async () => {
     const census = [{ matchedAddress: '100 CHERRY ST, MACON, GA, 31201', x: -83.62, y: 32.83 }];
     const app = placeSearchFetch({ census });
     const found = await searchPlace('100 Cherry St, Macon, GA', {
@@ -138,15 +147,21 @@ describe('searchPlace', () => {
     expect(app.calls[0]).toMatch(
       /^https:\/\/geocoding\.geo\.census\.gov\/geocoder\/locations\/onelineaddress\?/,
     );
-    // The Census geocoder sends no CORS headers: the web never asks it, and says where to go.
+    // The Census geocoder sends no CORS headers: the web never asks it, but the club API's
+    // geocode route (the same Census answer, as {label, lat, lon}), and finds the same place.
     const web = placeSearchFetch({ census });
-    const none = await searchPlace('100 Cherry St, Macon, GA', {
+    const asked: string[] = [];
+    const viaClubApi = await searchPlace(' 100 Cherry St, Macon, GA ', {
       surface: 'web',
       fetch: web.fetch,
+      geocode: async (address) => {
+        asked.push(address);
+        return census.map((m) => ({ label: m.matchedAddress, lat: m.y, lon: m.x }));
+      },
     });
-    expect(none).toEqual({ status: 'none' });
+    expect(viaClubApi).toEqual(found);
+    expect(asked).toEqual(['100 Cherry St, Macon, GA']);
     expect(web.calls).toEqual([]);
-    expect(placeSearchMessage(none, '100 Cherry St', 'web')).toBe(PLACE_SEARCH_WORDS.webAddress);
     expect(placeSearchOrigins('web')).toEqual(['https://carto.nationalmap.gov']);
     expect(placeSearchOrigins('app')).toEqual([
       'https://geocoding.geo.census.gov',
@@ -154,11 +169,34 @@ describe('searchPlace', () => {
     ]);
   });
 
+  it('says when the club API finds no address, has no signal, is slow, or fails', async () => {
+    const web = (geocode: PlaceSearchOptions['geocode'], timeoutMs?: number) =>
+      searchPlace('2101 6th St Tuscaloosa', {
+        surface: 'web',
+        fetch: placeSearchFetch({}).fetch,
+        ...(geocode ? { geocode } : {}),
+        ...(timeoutMs ? { timeoutMs } : {}),
+      });
+    const none = await web(async () => []);
+    expect(none).toEqual({ status: 'none' });
+    // An address not found says how to write one, never that the web cannot look it up.
+    expect(placeSearchMessage(none, ' 2101 6th St Tuscaloosa ')).toBe(
+      PLACE_SEARCH_WORDS.noAddress('2101 6th St Tuscaloosa'),
+    );
+    expect(PLACE_SEARCH_WORDS.noAddress('x')).toContain('town and state');
+    const network = new ClubApiRequestError('network', 0);
+    expect(await web(() => Promise.reject(network))).toEqual({ status: 'offline' });
+    expect(await web(() => new Promise(() => undefined), 5)).toEqual({ status: 'offline' });
+    const refused = new ClubApiRequestError('forbidden', 403);
+    expect(await web(() => Promise.reject(refused))).toEqual({ status: 'error' });
+    expect(await web(undefined)).toEqual({ status: 'error' });
+  });
+
   it('says when nothing was found', async () => {
     const { fetch } = placeSearchFetch({});
     const outcome = await searchPlace('Zzqxv', { surface: 'app', fetch });
     expect(outcome).toEqual({ status: 'none' });
-    expect(placeSearchMessage(outcome, ' Zzqxv ', 'app')).toBe(PLACE_SEARCH_WORDS.none('Zzqxv'));
+    expect(placeSearchMessage(outcome, ' Zzqxv ')).toBe(PLACE_SEARCH_WORDS.none('Zzqxv'));
     expect(await searchPlace('M', { surface: 'app', fetch })).toEqual({ status: 'none' });
   });
 
@@ -166,7 +204,7 @@ describe('searchPlace', () => {
     const { fetch, calls } = placeSearchFetch({ offline: true });
     const outcome = await searchPlace('Macon', { surface: 'app', fetch });
     expect(outcome).toEqual({ status: 'offline' });
-    expect(placeSearchMessage(outcome, 'Macon', 'app')).toBe(
+    expect(placeSearchMessage(outcome, 'Macon')).toBe(
       'Search needs signal. Pan to your land or use your location.',
     );
     // Known offline: nothing is asked at all.
@@ -183,7 +221,7 @@ describe('searchPlace', () => {
     const { fetch } = placeSearchFetch({ failing: true });
     const outcome = await searchPlace('Macon', { surface: 'web', fetch });
     expect(outcome).toEqual({ status: 'error' });
-    expect(placeSearchMessage(outcome, 'Macon', 'web')).toBe(PLACE_SEARCH_WORDS.error);
+    expect(placeSearchMessage(outcome, 'Macon')).toBe(PLACE_SEARCH_WORDS.error);
     // An ArcGIS error answered with 200 is an error too; one service answering is enough.
     const arcgisError = async (url: string) =>
       ({
@@ -248,12 +286,12 @@ describe('a search plate: the newest answer, and what it shows', () => {
       query: 'Macon, GA',
       outcome: expect.objectContaining({ status: 'results' }),
     });
-    expect(placeSearchShown(second, 'web')).toEqual({
+    expect(placeSearchShown(second)).toEqual({
       results: [expect.objectContaining({ name: 'Macon' })],
       message: null,
     });
-    expect(placeSearchShown(null, 'web')).toEqual({ results: [], message: null });
-    expect(placeSearchShown({ query: 'x y', outcome: { status: 'offline' } }, 'app').message).toBe(
+    expect(placeSearchShown(null)).toEqual({ results: [], message: null });
+    expect(placeSearchShown({ query: 'x y', outcome: { status: 'offline' } }).message).toBe(
       PLACE_SEARCH_WORDS.offline,
     );
   });

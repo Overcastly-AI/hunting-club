@@ -265,6 +265,21 @@ describe('club API client', () => {
     expect(calls).toHaveLength(6);
   });
 
+  it('looks up a street address for the club with GET ?q= and keeps only {label, lat, lon}', async () => {
+    const found = { label: '2101 6TH ST, TUSCALOOSA, AL, 35401', lat: 33.21, lon: -87.564 };
+    const { api, calls } = client([{ status: 200, body: { results: [found] } }]);
+    expect(await api.geocodeAddress(CLUB, '2101 6th St Tuscaloosa')).toEqual([found]);
+    expect(calls[0]).toMatchObject({
+      url: `https://api.test/clubs/${CLUB}/geocode?q=2101+6th+St+Tuscaloosa`,
+      method: 'GET',
+      headers: { authorization: 'Bearer tok' },
+    });
+    const bad = client([{ status: 200, body: { results: [{ label: 'x', lat: 200, lon: 0 }] } }]);
+    await expect(bad.api.geocodeAddress(CLUB, '1 Main St')).rejects.toMatchObject({
+      code: 'bad_response',
+    });
+  });
+
   it('validates the redeem request before sending it', async () => {
     const { api, calls } = client([]);
     await expect(

@@ -10,6 +10,8 @@ export interface Route<C> {
   access?: 'public';
   /** Status for success (default 200; 204 sends no body). */
   status?: number;
+  /** Headers on a success (e.g. caching); errors never carry them. */
+  headers?: Readonly<Record<string, string>>;
   handle(ctx: C, params: Record<string, string>): Promise<unknown>;
 }
 

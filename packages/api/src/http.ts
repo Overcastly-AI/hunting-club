@@ -3,6 +3,8 @@
 
 export interface FunctionUrlEvent {
   readonly rawPath?: string;
+  /** The query string without its `?` (never logged: it can carry an address). */
+  readonly rawQueryString?: string;
   readonly headers?: Readonly<Record<string, string | undefined>>;
   readonly body?: string;
   readonly isBase64Encoded?: boolean;
@@ -17,10 +19,14 @@ export interface FunctionUrlResult {
 
 export type Handler = (event: FunctionUrlEvent) => Promise<FunctionUrlResult>;
 
-export function jsonResponse(statusCode: number, body?: unknown): FunctionUrlResult {
+export function jsonResponse(
+  statusCode: number,
+  body?: unknown,
+  headers: Readonly<Record<string, string>> = {},
+): FunctionUrlResult {
   return {
     statusCode,
-    headers: { 'content-type': 'application/json' },
+    headers: { ...headers, 'content-type': 'application/json' },
     body: body === undefined ? '' : JSON.stringify(body),
   };
 }

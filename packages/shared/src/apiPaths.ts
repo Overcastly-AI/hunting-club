@@ -24,6 +24,8 @@ export const API_PATHS = {
   entitlement: '/clubs/:clubId/entitlement',
   checkout: '/clubs/:clubId/checkout',
   billingPortal: '/clubs/:clubId/billing-portal',
+  /** A street address for the club's map, through the Census (geocode.ts; `?q=` the address). */
+  geocode: '/clubs/:clubId/geocode',
 } as const;
 
 export type ApiPath = (typeof API_PATHS)[keyof typeof API_PATHS];

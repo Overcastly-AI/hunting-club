@@ -123,6 +123,7 @@ export function adminApi(client: ClubApiClient, session?: Pick<ClubSession, 'use
       return clubChannelSet(secret.channelKey);
     },
     listInvites: () => withClub((id) => client.listInvites(id)),
+    searchAddress: (address) => withClub((id) => client.geocodeAddress(id, address)),
     listStands: () => withClub((id) => client.listStands(id)),
     listAreas: () => withClub((id) => client.listAreas(id)),
     createStand: (stand) => changeClub((id) => client.createStand(id, stand)),
