@@ -416,6 +416,15 @@ Active: none (2026-12-04 10:10 UTC). At most 2 workers at a time. Remote branch 
 
   **Owner questions (new):** should a returning club get a new free trial at Checkout? Recommended: no.
 
+- 2026-12-06 (06:50 UTC) **Merged:**
+  - #247: missing map packs return a clean 404 on the kit server; the opacity steps are an accessible `Segmented` radio group (axe critical fixed).
+  - #248: the web map draws club features with one engine (MapLibre, flat and tilted). The SVG overlay is removed.
+  - #249: shoot.ts double-tap check uses timed touch events (it was the test's timing; max zoom 19 is unchanged).
+
+  `web/scripts/shoot.ts` now exits 0 with no CSP violations or serious/critical axe issues. Two checks are flaky: the network-idle wait on the public-land shots, and one sign-in map pane check.
+
+  **Workers:** none running. Every remaining item needs the owner: contour tools, D4, a returning club's trial, WP-E wording, renaming the duplicate club, the WP-G iOS device test, and the build 8 retest.
+
 ## UAT and UI review (Grok Bot)
 
 Owner rule (2026-11-26): Grok Bot runs UAT and reviews UI decisions by email. Every finding is logged here and answered in its thread.
