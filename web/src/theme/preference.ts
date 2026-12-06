@@ -1,23 +1,23 @@
 // The reader's theme choice at run time. The same storage key and attribute as the
 // bootstrap script (themeBootstrapJs in @huntclub/design), which applies it before first paint.
 import {
+  DEFAULT_THEME_PREFERENCE,
   THEME_ATTRIBUTE,
   THEME_PREFERENCES,
   THEME_STORAGE_KEY,
   type ThemePreference,
-  WEB_DEFAULT_THEME_PREFERENCE,
 } from '@huntclub/design';
 
 const isPreference = (value: unknown): value is ThemePreference =>
   (THEME_PREFERENCES as readonly unknown[]).includes(value);
 
-/** The stored choice, or the web's default (dark) when there is none or storage is blocked. */
+/** The stored choice, or the default (System) when there is none or storage is blocked. */
 export function readThemePreference(): ThemePreference {
   try {
     const stored = localStorage.getItem(THEME_STORAGE_KEY);
-    return isPreference(stored) ? stored : WEB_DEFAULT_THEME_PREFERENCE;
+    return isPreference(stored) ? stored : DEFAULT_THEME_PREFERENCE;
   } catch {
-    return WEB_DEFAULT_THEME_PREFERENCE;
+    return DEFAULT_THEME_PREFERENCE;
   }
 }
 

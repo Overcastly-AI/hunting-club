@@ -1,6 +1,7 @@
 import {
   DEFAULT_TEXT_SIZE_PREFERENCE,
   DEFAULT_THEME_PREFERENCE,
+  resolveTheme,
   scaleUiText,
   textScaleFor,
   themes,
@@ -29,18 +30,6 @@ import {
   saveThemePreference,
 } from '../db/appState';
 import type { SqlDatabase } from '../db/types';
-
-/**
- * The theme a preference shows. "System" follows the phone's appearance (iOS
- * Appearance, Android dark theme); with no answer from the phone it is dark (dark-first).
- */
-export function resolveThemeName(
-  preference: AppThemePreference,
-  systemScheme: string | null | undefined,
-): ThemeName {
-  if (preference !== 'system') return preference;
-  return systemScheme === 'light' ? 'light' : 'dark';
-}
 
 /** How text draws at the hunter's Text size choice (`textScaleFor` in @huntclub/design). */
 export type TextScale = ReturnType<typeof textScaleFor>;
@@ -167,7 +156,7 @@ export function ThemeProvider({ db, children }: { db: SqlDatabase; children: Rea
   const ready = loaded || (saved.preference !== undefined && saved.textSize !== undefined);
   const value = useMemo<ThemeContextValue | null>(() => {
     if (!ready) return null;
-    const name = resolveThemeName(preference, systemScheme);
+    const name = resolveTheme(preference, systemScheme);
     const textScale = textScaleFor(textSize, fontScale);
     return {
       name,

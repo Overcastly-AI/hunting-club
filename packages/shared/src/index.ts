@@ -22,6 +22,7 @@ export * from './tileHost';
 export * from './contours';
 export * from './mapLayers';
 export * from './mapStyle';
+export * from './mapCredit';
 export * from './edgeDashes';
 export * from './propertyLine';
 export * from './draw';

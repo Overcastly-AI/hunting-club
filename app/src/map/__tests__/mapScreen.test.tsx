@@ -14,9 +14,11 @@ import {
   type LayerChoices,
   EDIT_MENU,
   edgeDashes,
-  footerCredit,
+  creditLine,
+  creditWords,
+  CREDIT_WORDS,
+  mapCredits,
   layerAttribution,
-  layerCredit,
   layerInfoLabel,
   layerInfoLines,
   LEGEND_WORDS,
@@ -58,7 +60,7 @@ import {
 } from '@huntclub/design';
 import { CheckInMode, type LatLon } from '@huntclub/mesh';
 import { act, fireEvent, render, screen, within } from '@testing-library/react-native';
-import { AccessibilityInfo, StyleSheet, processColor } from 'react-native';
+import { AccessibilityInfo, Alert, StyleSheet, processColor } from 'react-native';
 import type { TestInstance } from 'test-renderer';
 
 import { HUNTER_NAMES, heardOccupancy } from '../../test-utils/checkInFixtures';
@@ -587,6 +589,13 @@ function askForHand() {
   return ask;
 }
 
+/** The footer's credit as drawn: its lines joined (the shared fitCredit's, at this map's width). */
+const footerCredit = () =>
+  screen
+    .queryAllByTestId('map-credit', { includeHiddenElements: true })
+    .map((line) => line.props.children as string)
+    .join(' ');
+
 describe('the coverage budget (25% of the map at rest)', () => {
   it.each([
     ['at rest', {}],
@@ -938,7 +947,7 @@ describe('the Layers sheet', () => {
     await fireEvent.press(screen.getByRole('button', { name: 'Hybrid' }));
     const hybrid = chooseBasemap(DEFAULT_LAYER_CHOICES, 'hybrid');
     const data = screen.getByTestId('map-data');
-    expect(within(data).getByText(`Map data: ${layerCredit(hybrid)}`)).toBeTruthy();
+    expect(within(data).getByText(`Map data: ${creditLine(mapCredits(hybrid))}`)).toBeTruthy();
     expect(within(data).queryByText(layerAttribution(hybrid))).toBeNull();
     await fireEvent.press(within(data).getByRole('button', { name: MAP_DATA_WORDS.show }));
     expect(within(data).getByText(layerAttribution(hybrid))).toBeTruthy();
@@ -1021,12 +1030,10 @@ describe('the Layers sheet', () => {
     expect(
       screen.getByTestId('layer:club-line-stroke', { includeHiddenElements: true }),
     ).toBeTruthy();
-    // The footer credits it.
-    expect(
-      screen.getAllByText(footerCredit(switchOverlay(DEFAULT_LAYER_CHOICES, 'contours', true)), {
-        includeHiddenElements: true,
-      }).length,
-    ).toBeGreaterThan(0);
+    // The footer credits it, USGS once.
+    expect(footerCredit()).toBe(
+      creditLine(mapCredits(switchOverlay(DEFAULT_LAYER_CHOICES, 'contours', true)), 'short'),
+    );
   });
 
   it("switches Hybrid's places, roads and water off and on: the switch says what is drawn", async () => {
@@ -1061,9 +1068,20 @@ describe('the Layers sheet', () => {
     await fireEvent.press(screen.getByRole('button', { name: 'Aerial' }));
     await fireEvent.press(screen.getByRole('button', { name: 'Hybrid' }));
     // The footer's short credit: USGS, OpenMapTiles and OpenStreetMap on the map, each once.
-    const hybrid = footerCredit(chooseBasemap(DEFAULT_LAYER_CHOICES, 'hybrid'));
-    expect(hybrid).toBe('USGS, © OpenMapTiles © OSM contributors');
-    expect(screen.getAllByText(hybrid, { includeHiddenElements: true }).length).toBeGreaterThan(0);
+    expect(footerCredit()).toBe('USGS, © OpenMapTiles © OSM contributors');
+  });
+
+  it('lists Night Scout and Red light by name and draws each whatever the app theme', async () => {
+    await showMap();
+    await openLayers();
+    const name = () => (map().props.mapStyle as { name: string }).name;
+    for (const style of ['Night Scout', 'Red light']) {
+      await fireEvent.press(screen.getByRole('button', { name: style }));
+      expect(name()).toBe(style);
+      expect(screen.getByRole('button', { name: style, selected: true })).toBeTruthy();
+    }
+    await fireEvent.press(screen.getByRole('button', { name: 'Hybrid' }));
+    expect(name()).toBe('Hunt Hybrid');
   });
 });
 
@@ -1103,9 +1121,22 @@ describe('public land and its legend', () => {
     expect(screen.getByRole('button', { name: LEGEND_WORDS.show }).props.accessibilityHint).toBe(
       LEGEND_WORDS.showHint(PUBLIC_LAND.label),
     );
-    const credit = footerCredit(switchOverlay(DEFAULT_LAYER_CHOICES, 'publicLand', true));
-    expect(credit).toContain('USGS PAD-US');
-    expect(screen.getAllByText(credit, { includeHiddenElements: true }).length).toBeGreaterThan(0);
+    // Too long for the phone's footer beside the scale even over two lines: "©" and an info
+    // button that lists every credit, PAD-US among them.
+    expect(footerCredit()).toBe('');
+    const alert = jest.spyOn(Alert, 'alert').mockImplementation(() => {});
+    await fireEvent.press(
+      screen.getByRole('button', { name: CREDIT_WORDS.button, includeHiddenElements: true }),
+    );
+    expect(alert).toHaveBeenCalledWith(
+      CREDIT_WORDS.title,
+      creditWords(
+        mapCredits(switchOverlay(DEFAULT_LAYER_CHOICES, 'publicLand', true)),
+        'full',
+      ).join('\n'),
+    );
+    expect(alert.mock.calls[0]![1]).toContain('USGS PAD-US');
+    alert.mockRestore();
   });
 
   /** The chip's line (folded) or header (open): opens or folds it, and says so. */

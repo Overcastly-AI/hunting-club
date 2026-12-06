@@ -7,6 +7,7 @@ import {
   tileRangeAt,
   tileZoomOf,
   type MapPack,
+  serviceCredit,
 } from '@huntclub/shared';
 import { parseHeader } from '@huntclub/pmtiles/reader';
 import { basemapPack } from '../map/basemap';
@@ -59,7 +60,7 @@ describe('reading a pack', () => {
       minzoom: 9,
       maxzoom: 16,
       bounds: [...pack.bounds],
-      attribution: BASEMAPS.topo.credit,
+      attribution: serviceCredit(BASEMAPS.topo),
     });
   });
 

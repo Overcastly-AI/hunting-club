@@ -1,13 +1,14 @@
 import { joinMeta, mapPackMeta, UI_BORDER_WIDTH } from '@huntclub/design';
 import {
   APP_LABELS,
-  chooseBasemap,
+  chooseMapStyle,
   formatShortDate,
   layerAttribution,
   layerInfoLabel,
   layerInfoLines,
   layerPicker,
-  layerCredit,
+  creditLine,
+  mapCredits,
   LEGEND_WORDS,
   MAP_DATA_WORDS,
   MAP_LAYER_GROUP_LABELS,
@@ -361,9 +362,9 @@ export function LayersSheet({
         <View style={styles.thumbs}>
           {picker.basemaps.map((row) => (
             <BasemapThumb
-              key={row.layer.id}
+              key={row.style.id}
               row={row}
-              onPress={() => onChoicesChange(chooseBasemap(choices, row.layer.id))}
+              onPress={() => onChoicesChange(chooseMapStyle(choices, row.style.id))}
             />
           ))}
         </View>
@@ -543,7 +544,7 @@ function LayerRow({
 }
 
 /**
- * The Map data line: the short credit of the layers on, and Show full credits (a 48 px target)
+ * The Map data line: the credit of what the map draws, and Show full credits (a 48 px target)
  * for their whole credit under it, as the web's panel has it.
  */
 function MapData({ choices }: { choices: LayerChoices }) {
@@ -552,7 +553,7 @@ function MapData({ choices }: { choices: LayerChoices }) {
   return (
     <View testID="map-data" style={styles.mapData}>
       <Text style={styles.credit}>
-        {MAP_DATA_WORDS.label}: {layerCredit(choices)}
+        {MAP_DATA_WORDS.label}: {creditLine(mapCredits(choices))}
       </Text>
       <Button
         variant="ghost"

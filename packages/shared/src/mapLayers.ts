@@ -5,6 +5,12 @@
 // and the elevation and vector STYLE_TILES); the MapLibre style of a set of choices is built from
 // this catalog by mapStyle.ts, one style for the app and the web.
 
+import {
+  basemapPalettes,
+  THEME_NAMES,
+  type BasemapStyleId,
+  type ThemeName,
+} from '@huntclub/design/basemaps';
 import { PUBLIC_LAND_CLASSES, publicLand } from '@huntclub/design/publicLand';
 
 import type { StandTypeIconName } from './enums';
@@ -102,8 +108,6 @@ type LayerCommon = {
   vintage: string;
   offline: LayerOffline;
   plan: LayerPlan;
-  /** Short credit on the map's footer line while the layer is on (null: none needed). */
-  credit: string | null;
   /** The full credit in the picker's Map data line (null: none needed). */
   attribution: string | null;
   /** The web admin draws it too; otherwise its row there is greyed, never hidden. */
@@ -225,13 +229,29 @@ export type OverlayLayer = LayerCommon & {
 export type MapLayer = BasemapLayer | OverlayLayer;
 
 /**
+ * Whether Hybrid's and Topo's presets draw the contours: the one switch to turn on with the
+ * pre-built vector contours (mapStyle.ts CONTOUR_SOURCE), which the Contours overlay then draws
+ * in the styles' colours. Off until then: the overlay is the USGS image export (dense lines with
+ * baked-in labels), never a default (owner decision, 2026-12-06).
+ */
+export const PRESET_CONTOURS: boolean = false;
+
+/**
  * The vector presets (the UI Director's MapLibre brief, 2026-12-05): over the aerial (Hunt
  * Hybrid) and on the paper (Hunt Topo, Night Scout), a subtle shading from the elevation tiles,
  * the water, the roads and trails, and the places and boundaries with their names, whole: imagery
- * a hunter can find their land on (UAT 2026-12-05). Contours join when the pre-built contour tiles
- * ship (mapStyle.ts CONTOUR_SOURCE); until then the Contours overlay is the USGS export.
+ * a hunter can find their land on (UAT 2026-12-05). The shading is on at its palette's full
+ * strength (the reference sheet's), the same as the Hillshade overlay switched on at Full, so
+ * switching it on never draws it fainter. Contours are left out (PRESET_CONTOURS) until the
+ * pre-built vector contours ship.
  */
-const VECTOR_PRESET: readonly DrawnOverlayId[] = ['hillshade', 'water', 'roads', 'labels'];
+const VECTOR_PRESET: readonly DrawnOverlayId[] = [
+  'hillshade',
+  'water',
+  ...(PRESET_CONTOURS ? (['contours'] as const) : []),
+  'roads',
+  'labels',
+];
 
 const USGS_SOURCE = 'USGS The National Map';
 const USGS_INFO_SOURCE = 'U.S. Geological Survey, The National Map (public domain)';
@@ -256,8 +276,6 @@ export const basemapServices = (layer: Pick<BasemapLayer, 'base' | 'adds'>): Til
   ...new Set(basemapParts(layer).map(partService)),
 ];
 
-const servicesCredit = (services: readonly TileServiceId[]) =>
-  joinCredits(services.map((id) => TILE_SERVICES[id].credit));
 const servicesAttribution = (services: readonly TileServiceId[]) =>
   [...new Set(services.map((id) => TILE_SERVICES[id].attribution))].join(' ');
 
@@ -276,7 +294,6 @@ function basemapLayer(
     label,
     offline: 'pack',
     plan: 'free',
-    credit: servicesCredit(services),
     attribution: servicesAttribution(services),
     web: true,
     base,
@@ -379,7 +396,7 @@ const DRAWN_OVERLAYS: Record<DrawnOverlayId, DrawnOverlayEntry> = {
       accuracy: 'Drawn from about 10 m elevation across the US. Closer in, it is enlarged.',
     },
     vintage: 'USGS 3D Elevation Program, as the AWS Terrain Tiles hold it',
-    // Full: the strength Hybrid's and Topo's presets draw it at, so its row on reads the same.
+    // Full: the presets' own strength, so switching it on is never fainter (UI Director 12-06).
     defaultOpacity: 'full',
   },
   water: {
@@ -403,11 +420,12 @@ const DRAWN_OVERLAYS: Record<DrawnOverlayId, DrawnOverlayEntry> = {
     icon: 'Spline',
     sourceLine: 'USGS 3D Elevation Program',
     info: {
-      shows: 'Lines of equal height with the elevation in feet, closer together where it is steep.',
+      shows:
+        'An image of lines of equal height with the elevation in feet, as USGS draws it, closer together where it is steep.',
       why: 'Read ridges, saddles and draws, and plan a walk in that keeps the wind and the climb right.',
       source: USGS_INFO_SOURCE,
       accuracy:
-        'Drawn from 3D Elevation Program data, every 10 to 50 ft closer in. They show once the map is about 7 miles across or closer.',
+        'A picture USGS draws on request, so it needs signal and is never saved on the phone. Drawn from 3D Elevation Program data, every 10 to 50 ft closer in. It shows once the map is about 7 miles across or closer.',
     },
     vintage: 'USGS 3D Elevation Program; last refreshed October 2026',
     defaultOpacity: 'medium',
@@ -455,7 +473,6 @@ function drawnOverlays(): Record<DrawnOverlayId, OverlayLayer> {
       ...words,
       offline: service.kind === 'cached' ? 'pack' : 'live-only',
       plan: 'free',
-      credit: service.credit,
       attribution: service.attribution,
       web: true,
       defaultOn: false,
@@ -487,7 +504,6 @@ export const OVERLAY_LAYERS: Record<OverlayId, OverlayLayer> = {
     vintage: 'Live over the mesh',
     offline: 'on-device',
     plan: 'free',
-    credit: null,
     attribution: null,
     web: true,
     defaultOn: true,
@@ -510,7 +526,6 @@ export const OVERLAY_LAYERS: Record<OverlayId, OverlayLayer> = {
     vintage: 'As the club last saved them',
     offline: 'on-device',
     plan: 'club',
-    credit: null,
     attribution: null,
     web: true,
     defaultOn: true,
@@ -533,7 +548,6 @@ export const OVERLAY_LAYERS: Record<OverlayId, OverlayLayer> = {
     vintage: 'Live over the mesh',
     offline: 'on-device',
     plan: 'free',
-    credit: null,
     attribution: null,
     web: false,
     defaultOn: true,
@@ -556,7 +570,6 @@ export const OVERLAY_LAYERS: Record<OverlayId, OverlayLayer> = {
     vintage: 'The latest forecast, kept on the phone for when signal drops',
     offline: 'on-device',
     plan: 'free',
-    credit: null,
     attribution: null,
     web: false,
     defaultOn: true,
@@ -595,12 +608,6 @@ export const baseService = (id: BasemapLayerId): TileServiceId =>
 export const packBase = (id: BasemapId): BasemapBase =>
   BASEMAP_BASES.find((base) => BASE_PACKS[base] === id)!;
 
-/** Credits joined into one line, each part once ("USDA, USGS The National Map"). */
-function joinCredits(credits: readonly (string | null)[]): string {
-  const parts = credits.flatMap((c) => (c ? c.split(', ') : []));
-  return [...new Set(parts)].join(', ');
-}
-
 /** What a hunter chose in the picker, remembered per device. */
 export type LayerChoices = {
   basemap: BasemapLayerId;
@@ -612,6 +619,12 @@ export type LayerChoices = {
    * before it existed, so the presets draw whole.
    */
   presetOff: readonly DrawnOverlayId[];
+  /**
+   * The theme the chosen style always draws in (Night Scout: dark, Red light: red; MAP_STYLES),
+   * else null: the map follows the app's theme (Topo is Night Scout in the dark). Null in a record
+   * stored before it existed.
+   */
+  styleTheme: ThemeName | null;
   /** The overlays last turned on, newest first, at most RECENT_LIMIT. */
   recent: readonly OverlayId[];
 };
@@ -631,13 +644,63 @@ export const DEFAULT_LAYER_CHOICES: LayerChoices = {
   on: overlayRecord((layer) => layer.defaultOn),
   opacity: overlayRecord((layer) => layer.defaultOpacity ?? 'full'),
   presetOff: [],
+  styleTheme: null,
   recent: [],
 };
 
+/** Chooses a basemap, drawn in the app's theme (`styleTheme` null). */
 export const chooseBasemap = (choices: LayerChoices, basemap: BasemapLayerId): LayerChoices => ({
   ...choices,
   basemap,
+  styleTheme: null,
 });
+
+/** A map style the picker lists: a basemap, in its own theme or the app's. */
+export type MapStyleId = BasemapStyleId | 'aerial';
+export type MapStyleEntry = {
+  id: MapStyleId;
+  /** Its name in the picker. */
+  label: string;
+  /** The basemap layer it draws (`LayerChoices.basemap`). */
+  basemap: BasemapLayerId;
+  /** The theme it always draws in (`LayerChoices.styleTheme`), or null: the app's. */
+  theme: ThemeName | null;
+};
+
+/**
+ * The style catalog in the picker's order (the UI Director's review, 2026-12-06: Night Scout and
+ * red light by name): the three basemaps in the app's theme (Topo is Night Scout in the dark),
+ * then Night Scout and Red light, Topo's paper in their own themes whatever the app's. A style
+ * named for a palette takes its name (Night Scout, Red light); the basemaps keep their labels.
+ */
+export const MAP_STYLES: readonly MapStyleEntry[] = [
+  { id: 'hybrid', label: BASEMAP_LAYERS.hybrid.label, basemap: 'hybrid', theme: null },
+  { id: 'topo', label: BASEMAP_LAYERS.topo.label, basemap: 'topo', theme: null },
+  { id: 'aerial', label: BASEMAP_LAYERS.aerial.label, basemap: 'aerial', theme: null },
+  { id: 'nightScout', label: basemapPalettes.nightScout.name, basemap: 'topo', theme: 'dark' },
+  { id: 'redLight', label: basemapPalettes.redLight.name, basemap: 'topo', theme: 'red' },
+];
+
+/** A style by its id. */
+export const mapStyleEntry = (id: MapStyleId): MapStyleEntry =>
+  MAP_STYLES.find((entry) => entry.id === id)!;
+
+/** Chooses a style: its basemap, in its theme. */
+export const chooseMapStyle = (choices: LayerChoices, id: MapStyleId): LayerChoices => {
+  const entry = mapStyleEntry(id);
+  return { ...chooseBasemap(choices, entry.basemap), styleTheme: entry.theme };
+};
+
+/** Whether the choices draw a style (the picker rings it). */
+export const isMapStyleChosen = (choices: LayerChoices, entry: MapStyleEntry): boolean =>
+  choices.basemap === entry.basemap && choices.styleTheme === entry.theme;
+
+/**
+ * The theme the map is drawn in: the chosen style's own, else the app's. The app's red light wins
+ * over every style, so nothing on the map is bright before dawn.
+ */
+export const mapTheme = (styleTheme: ThemeName | null, appTheme: ThemeName): ThemeName =>
+  appTheme === 'red' ? 'red' : (styleTheme ?? appTheme);
 
 /**
  * The club map's defaults (the app's club map editor, the web admin's club maps): the catalog's,
@@ -701,6 +764,7 @@ export const isDefaultLayerChoices = (
   defaults: LayerChoices = DEFAULT_LAYER_CHOICES,
 ): boolean =>
   choices.basemap === defaults.basemap &&
+  choices.styleTheme === defaults.styleTheme &&
   choices.presetOff.length === defaults.presetOff.length &&
   choices.presetOff.every((id) => defaults.presetOff.includes(id)) &&
   OVERLAY_IDS.every(
@@ -812,6 +876,7 @@ export function parseLayerChoices(
     presetOff: [
       ...new Set(presetOff.filter((id): id is DrawnOverlayId => isOneOf(DRAWN_OVERLAY_IDS, id))),
     ],
+    styleTheme: isOneOf(THEME_NAMES, record.styleTheme) ? record.styleTheme : defaults.styleTheme,
     recent: [...new Set(recent.filter((id): id is OverlayId => isOneOf(OVERLAY_IDS, id)))].slice(
       0,
       RECENT_LIMIT,
@@ -825,42 +890,10 @@ export const layersOn = (choices: LayerChoices): MapLayer[] => [
   ...OVERLAY_IDS.filter((id) => isOverlayOn(choices, id)).map((id) => OVERLAY_LAYERS[id]),
 ];
 
-/** The map's credit line: the credits of the layers that are on, each part once. */
-export const layerCredit = (choices: LayerChoices): string =>
-  joinCredits(layersOn(choices).map((layer) => layer.credit));
-
-/** A service's credit on the phone's footer line: its `footerCredit`, else its `credit`. */
-export const serviceFooterCredit = (service: TileService): string | null =>
-  service.footerCredit === undefined ? service.credit : service.footerCredit;
-
 /**
- * The phone's footer credit (`footerCredit` of each service drawn, each part once): OpenStreetMap
- * and USGS always on the map, the full credit one tap away under Map data.
- */
-export const footerCredit = (choices: LayerChoices): string =>
-  joinCredits(servicesDrawn(choices).map((id) => serviceFooterCredit(TILE_SERVICES[id])));
-
-/**
- * The map's footer credit: the layers on (`choices`; null: a map of the pack alone), and the
- * club's map pack where one is drawn under them (a USGS basemap of its own, so its source is
- * credited too). `short`: the phone's form (`footerCredit`), for a footer line too narrow for
- * the whole credit (the web's below the desktop width, as the app's always), whose full credit
- * is one tap away under Map data (`mapAttribution`).
- */
-export function mapCredit(
-  choices: LayerChoices | null,
-  pack?: TileService | null,
-  { short = false }: { short?: boolean } = {},
-): string {
-  const layers = choices ? (short ? footerCredit(choices) : layerCredit(choices)) : null;
-  const packed = pack ? (short ? serviceFooterCredit(pack) : pack.credit) : null;
-  return joinCredits([layers, packed]);
-}
-
-/**
- * The Map data line under the layers (the app's sheet and the web's panel): the short credit of
- * the layers on (`layerCredit`), with a button that shows their full credit (`layerAttribution`)
- * under it, so Hybrid's runs to one line, not nine, until asked for.
+ * The Map data line under the layers (the app's sheet and the web's panel): the credit of what
+ * the map draws (mapCredit.ts `creditLine`), with a button that shows their full credit
+ * (`layerAttribution`) under it, so Hybrid's runs to one line, not nine, until asked for.
  */
 export const MAP_DATA_WORDS = {
   label: 'Map data',
@@ -919,7 +952,13 @@ export type OverlayRow = {
   legend: LayerLegend | null;
 };
 
-export type BasemapRow = { layer: BasemapLayer; selected: boolean; badge: LayerBadge | null };
+/** A style in the Basemap group: its catalog entry, the basemap it draws, chosen or not. */
+export type BasemapRow = {
+  style: MapStyleEntry;
+  layer: BasemapLayer;
+  selected: boolean;
+  badge: LayerBadge | null;
+};
 
 export type OverlayGroup = { id: MapLayerGroup; label: string; rows: OverlayRow[] };
 
@@ -967,11 +1006,12 @@ export function layerPicker(choices: LayerChoices, options: LayerPickerOptions):
   };
   const rows = OVERLAY_IDS.filter((id) => !hidden.has(id)).map((id) => row(OVERLAY_LAYERS[id]));
   return {
-    basemaps: BASEMAP_LAYER_IDS.map((id) => {
-      const layer = BASEMAP_LAYERS[id];
+    basemaps: MAP_STYLES.map((style) => {
+      const layer = BASEMAP_LAYERS[style.basemap];
       return {
+        style,
         layer,
-        selected: choices.basemap === id,
+        selected: isMapStyleChosen(choices, style),
         // Offline once everything it saves with a download is saved (Hybrid: its elevation too).
         badge: layerBadge(layer, savedServices(layer).every(saved), options.surface),
       };

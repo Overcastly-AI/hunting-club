@@ -26,10 +26,8 @@ import {
   CLUB_MAP_LAYER_CHOICES,
   DEFAULT_LAYER_CHOICES,
   layerAttribution,
-  layerCredit,
   layerInfoLabel,
   mapAttribution,
-  mapCredit,
   MAP_DATA_WORDS,
   MAP_LAYER_GROUP_LABELS,
   layerInfoLines,
@@ -37,6 +35,11 @@ import {
   OVERLAY_LAYERS,
   parseLayerChoices,
   SEARCH_CONTROL,
+  creditLine,
+  creditWords,
+  CREDIT_WORDS,
+  mapCredits,
+  MAP_STYLES,
 } from '@huntclub/shared';
 import { LAYERS_STORAGE_KEY, LEGACY_BASEMAP_KEY, storedLayerChoices } from '../map/basemap';
 import { renderSignedIn } from '../testing/app';
@@ -62,6 +65,7 @@ import { PLACES_MENU_LABEL } from '../pages/MyClub';
 import { slot } from '../map/slots';
 import { CLUB_LAYER_IDS } from '../map/clubLayers';
 import { liveGround } from '../testing/fakeGround';
+import { creditOf, shownCredit } from '../testing/credit';
 
 usePointerEvents();
 
@@ -173,8 +177,12 @@ describe('the icon stack', () => {
     const layers = within(panel);
     // A popover beside the stack (on an upright phone, a short sheet), named by its slot.
     expect(panel.closest(slot('layers'))).toBeTruthy();
+    // Every style by name (the shared MAP_STYLES): Night Scout and Red light too.
     expect(basemapRadios(panel).map((r) => r.getAttribute('aria-label'))).toEqual(
-      BASEMAP_LAYER_IDS.map((id) => BASEMAP_LAYERS[id].label),
+      MAP_STYLES.map((style) => style.label),
+    );
+    expect(MAP_STYLES.map((style) => style.label)).toEqual(
+      expect.arrayContaining(['Night Scout', 'Red light']),
     );
     // The same groups and rows as the app (the shared picker), opening on the club map's
     // defaults: Hybrid, with its places and boundaries.
@@ -201,7 +209,9 @@ describe('the icon stack', () => {
     ).toEqual([...rows.map(layerInfoLabel), MAP_DATA_WORDS.show]);
     expect(layers.queryByRole('link')).toBeNull();
     expect(panel.textContent).not.toMatch(/Map pack|property line/);
-    expect(panel.textContent).toContain(`Map data: ${layerCredit(CLUB_MAP_LAYER_CHOICES)}`);
+    expect(panel.textContent).toContain(
+      `Map data: ${creditLine(mapCredits(CLUB_MAP_LAYER_CHOICES))}`,
+    );
     const stands = ground;
     expect(stands()!.querySelectorAll(slot('stand'))).toHaveLength(3);
     fireEvent.click(layers.getByRole('switch', { name: 'Stands' }));
@@ -307,6 +317,14 @@ describe('the icon stack', () => {
       expect(light[BASEMAP_LAYER_IDS.indexOf('hybrid')]).toBe(
         dark[BASEMAP_LAYER_IDS.indexOf('hybrid')],
       );
+      // Night Scout and Red light show their own paper whatever the page's theme.
+      const thumbOf = (name: string) =>
+        screen
+          .getByRole('radio', { name })
+          .parentElement!.querySelector(`${slot('basemapThumb')} img`)!
+          .getAttribute('src')!;
+      expect(thumbOf('Night Scout')).toContain('topo-nightScout.jpg');
+      expect(thumbOf('Red light')).toContain('topo-redLight.jpg');
     } finally {
       document.documentElement.removeAttribute(THEME_ATTRIBUTE);
     }
@@ -435,7 +453,7 @@ describe('the icon stack', () => {
     localStorage.removeItem(LAYERS_STORAGE_KEY);
     const panel = screen.getByRole('group', { name: 'Map layers' });
     const data = panel.querySelector<HTMLElement>(slot('mapData'))!;
-    expect(data.textContent).toContain(`Map data: ${layerCredit(hybrid)}`);
+    expect(data.textContent).toContain(`Map data: ${creditLine(mapCredits(hybrid))}`);
     const full = within(data).getByText(layerAttribution(hybrid));
     expect(full.hidden).toBe(true);
     const show = within(data).getByRole('button', { name: MAP_DATA_WORDS.show });
@@ -451,50 +469,59 @@ describe('the icon stack', () => {
     expect(panel.textContent).not.toMatch(/Needs signal|Offline/);
   });
 
-  it("credits the map in the app's short form below the desktop width, in full from it, every part under Map data", async () => {
+  it('credits every source drawn on the map, the pack once, every part under Map data', async () => {
     // Hunt Topo, with the club's Topo pack drawn under it (the sample club's ready pack).
     const topo = chooseBasemap(DEFAULT_LAYER_CHOICES, 'topo');
     localStorage.setItem(LAYERS_STORAGE_KEY, JSON.stringify(topo));
-    const credit = () => document.querySelector(slot('credit'))!.textContent;
     try {
-      const { unmount } = await renderSignedIn();
-      // OpenMapTiles' CC-BY words and OpenStreetMap's stay on the map; one line at 390 px.
-      await waitFor(() => expect(credit()).toBe(mapCredit(topo, BASEMAPS.topo, { short: true })));
-      expect(credit()).toBe('© OpenMapTiles © OSM contributors, USGS');
+      await renderSignedIn();
+      // The whole credit where the map has room (the short one where not: the next test).
+      await waitFor(() => expect(shownCredit()).toEqual(creditOf(topo, BASEMAPS.topo, 'full')));
+      expect(shownCredit()!.text).toBe(
+        'OpenFreeMap © OpenMapTiles © OpenStreetMap, Tilezen, USGS The National Map',
+      );
       // One tap away (Layers), Map data credits the pack too, in full.
       fireEvent.click(screen.getByRole('button', { name: 'Layers' }));
       const data = document.querySelector<HTMLElement>(slot('mapData'))!;
-      expect(data.textContent).toContain(`Map data: ${mapCredit(topo, BASEMAPS.topo)}`);
+      expect(data.textContent).toContain(
+        `Map data: ${creditLine(mapCredits(topo, { pack: BASEMAPS.topo }))}`,
+      );
       const full = mapAttribution(topo, BASEMAPS.topo);
       expect(full).toContain(BASEMAPS.topo.attribution);
       expect(within(data).getByText(full).hidden).toBe(true);
-      unmount();
-      desktop();
-      await renderSignedIn();
-      await waitFor(() => expect(credit()).toBe(mapCredit(topo, BASEMAPS.topo)));
-      expect(credit()).toContain('OpenFreeMap © OpenMapTiles © OpenStreetMap');
     } finally {
-      vi.unstubAllGlobals();
       localStorage.removeItem(LAYERS_STORAGE_KEY);
     }
   });
 
-  it('takes the short credit on a desktop map too narrow for the whole line', async () => {
+  it("measures the footer's own words: the short credit where the whole one does not fit, else the info button", async () => {
     desktop();
-    // The footer line as drawn with the whole credit: wider than the map.
-    Object.defineProperty(SVGElement.prototype, 'getBBox', {
-      configurable: true,
-      value: () => ({ x: 0, y: 0, width: 4000, height: 18 }),
-    });
+    /** The footer's words drawn `px` a character wide. */
+    const drawnAt = (px: number) =>
+      Object.defineProperty(SVGElement.prototype, 'getComputedTextLength', {
+        configurable: true,
+        value(this: SVGElement) {
+          return (this.textContent ?? '').length * px;
+        },
+      });
     try {
-      await renderSignedIn();
+      drawnAt(20);
+      const { unmount } = await renderSignedIn();
       await waitFor(() =>
-        expect(document.querySelector(slot('credit'))!.textContent).toBe(
-          mapCredit(CLUB_MAP_LAYER_CHOICES, null, { short: true }),
-        ),
+        expect(shownCredit(document)).toEqual(creditOf(CLUB_MAP_LAYER_CHOICES, null, 'short')),
       );
+      unmount();
+      // Too wide even over two lines: "©" and an info button listing every credit.
+      drawnAt(200);
+      await renderSignedIn();
+      const info = await screen.findByRole('button', { name: CREDIT_WORDS.button });
+      expect(info.closest(slot('credit'))!.getAttribute('data-credit')).toBe('collapsed');
+      expect(info.textContent).toContain(CREDIT_WORDS.mark);
+      fireEvent.click(info);
+      for (const words of creditWords(mapCredits(CLUB_MAP_LAYER_CHOICES), 'full'))
+        expect(screen.getByText(words)).toBeTruthy();
     } finally {
-      delete (SVGElement.prototype as { getBBox?: unknown }).getBBox;
+      delete (SVGElement.prototype as { getComputedTextLength?: unknown }).getComputedTextLength;
       vi.unstubAllGlobals();
     }
   });

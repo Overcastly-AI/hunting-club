@@ -1,6 +1,6 @@
-import { RED, RED_LIGHT_IMAGERY } from './redLight';
+import { RED, RED_LIGHT_IMAGERY, RED_LIGHT_NAME } from './redLight';
 
-export type { ThemeName } from './themeNames';
+export { THEME_NAMES, type ThemeName } from './themeNames';
 
 /**
  * The basemap styles' own colours (the UI Director's MapLibre brief, 2026-12-05; the style
@@ -47,7 +47,8 @@ export interface BasemapPalette {
   /**
    * The hillshade from the elevation tiles: its shadow and accent, the light on the slopes facing
    * the northwest at `highlightAlpha` (low over the aerial, so the photo is never washed out), and
-   * how strong it is.
+   * how strong it is: the reference sheet's strength (contact-sheet.png), on by default in every
+   * preset (UI Director's review, 2026-12-06: Hybrid's 0.3 barely showed, Night Scout was flat).
    */
   readonly shade: {
     readonly shadow: string;
@@ -73,7 +74,8 @@ export interface BasemapPalette {
   /**
    * The contours' minor (40 ft, 20 ft close in) and index (200 ft, 100 ft close in) lines and
    * their elevation labels: the slot the pre-built contour tiles fill (docs/research/
-   * contours-pipeline-2026-12-06.md); no style draws them yet.
+   * contours-pipeline-2026-12-06.md); no style draws them yet. Night Scout's dim amber minor
+   * and brighter index lines wait on them too.
    */
   readonly contour: { readonly minor: string; readonly index: string; readonly label: string };
   /**
@@ -102,11 +104,11 @@ export const basemapPalettes = {
     imagery: { contrast: 0.12, saturation: 0.08 },
     cover: null,
     shade: {
-      shadow: '#1E160B',
+      shadow: '#1A1208',
       highlight: '#FFF6E0',
-      highlightAlpha: 0.12,
+      highlightAlpha: 0.18,
       accent: '#2A2114',
-      exaggeration: 0.3,
+      exaggeration: 0.6,
     },
     water: { fill: '#2F5F7A', line: '#62A6DC', label: '#CFE6F5' },
     roads: {
@@ -126,13 +128,13 @@ export const basemapPalettes = {
     light: true,
     ground: '#E8E5D2',
     imagery: null,
-    cover: { wood: '#C9D3B0', grass: '#DCE0C2', opacity: 0.75 },
+    cover: { wood: '#C2CFA2', grass: '#DCE0C2', opacity: 0.8 },
     shade: {
       shadow: '#5A3F1E',
       highlight: '#FFFDF2',
       highlightAlpha: 0.7,
       accent: '#6B4E2C',
-      exaggeration: 0.42,
+      exaggeration: 0.6,
     },
     water: { fill: '#A9CCE0', line: '#4E8FC2', label: '#2F6593' },
     roads: {
@@ -154,11 +156,11 @@ export const basemapPalettes = {
     imagery: null,
     cover: { wood: '#202A1D', grass: '#232B1F', opacity: 0.9 },
     shade: {
-      shadow: '#020302',
-      highlight: '#5C6C4E',
-      highlightAlpha: 0.55,
-      accent: '#0B0F09',
-      exaggeration: 0.75,
+      shadow: '#000000',
+      highlight: '#9AA77F',
+      highlightAlpha: 0.5,
+      accent: '#000000',
+      exaggeration: 0.95,
     },
     water: { fill: '#1B313B', line: '#4F8DB5', label: '#8FB9D6' },
     roads: {
@@ -174,7 +176,7 @@ export const basemapPalettes = {
     sky: null,
   },
   redLight: {
-    name: 'Night Scout',
+    name: RED_LIGHT_NAME,
     light: false,
     ground: RED.canvas,
     imagery: null,

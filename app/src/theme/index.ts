@@ -14,7 +14,6 @@ import {
 import { fontSources } from './fonts';
 import {
   ThemeProvider,
-  resolveThemeName,
   useTextScale,
   useTextSizePreference,
   useTheme,
@@ -52,7 +51,6 @@ export {
   opacity,
   sizes,
   spacing,
-  resolveThemeName,
   scaleTypeStyles,
   tabularNums,
   ThemeProvider,
