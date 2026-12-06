@@ -704,6 +704,7 @@ function ClubView(props: { api: ClubApi; club: Club; created: boolean }) {
           onLayersChange={setLayers}
           savedBasemaps={savedBasemaps}
           interactive
+          searchAddress={props.api.searchAddress}
           editing={edit !== null}
           pinned={chromePinned({ now, overdueAt: overdue })}
           // Editors fit the property into the open map as closely as a corner's target allows.

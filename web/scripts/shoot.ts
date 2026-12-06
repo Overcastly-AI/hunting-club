@@ -1555,7 +1555,8 @@ async function clubQrInView(page: Page, label: string, problems: string[]) {
 
 /**
  * Layers closed by a tap gives focus back to its button quietly (UAT 2026-12-05, iPhone 15): no
- * ring and no "Layers" tooltip; reached from the keyboard, both show.
+ * ring and no "Layers" tooltip, 3 s on, after WebKit's hover too (UAT 2026-12-06); reached from
+ * the keyboard, both show.
  */
 async function layersQuietAfterTap(page: Page, label: string, problems: string[]) {
   const LAYERS = 'button[aria-label="Layers"]';
@@ -1572,7 +1573,14 @@ async function layersQuietAfterTap(page: Page, label: string, problems: string[]
   await tap(LAYERS);
   await page.waitForSelector('dialog[open] button[aria-label="Close"]');
   await tap('dialog[open] button[aria-label="Close"]');
-  await page.waitForTimeout(600);
+  // UAT 2026-12-06 (WebKit) still saw the tooltip 3 s after the tap: WebKit keeps a hover where
+  // the finger lifted and, as the sheet goes, sends the button under it a still mouse move.
+  // Chromium sends none, so it is sent here as WebKit does.
+  await page.evaluate(
+    `document.querySelector('${LAYERS}').dispatchEvent(new PointerEvent('pointermove',
+      { pointerType: 'mouse', bubbles: true, movementX: 0, movementY: 0 }))`,
+  );
+  await page.waitForTimeout(3000);
   const [ring, tooltip] = await shows();
   if (ring) problems.push(`${label}: Layers keeps a focus ring after a tap closes it`);
   if (tooltip) problems.push(`${label}: the "Layers" tooltip shows after a tap closes Layers`);

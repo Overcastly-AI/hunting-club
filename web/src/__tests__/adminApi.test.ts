@@ -42,6 +42,14 @@ describe('admin API over the shared client', () => {
     expect(listMyClubs).toHaveBeenCalledTimes(1); // the club id is looked up once
   });
 
+  it("looks up a street address on the chosen club's geocode route", async () => {
+    const data = sampleData();
+    const client = fakeClubClient(data);
+    const geocode = vi.spyOn(client, 'geocodeAddress');
+    expect(await adminApi(client).searchAddress('2101 6th St Tuscaloosa')).toEqual([]);
+    expect(geocode).toHaveBeenCalledWith(data.club!.id, '2101 6th St Tuscaloosa');
+  });
+
   it("gives the signed-in person's membership from the club lookup, with no extra call", async () => {
     const data = sampleData();
     const client = fakeClubClient(data);

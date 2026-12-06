@@ -62,7 +62,13 @@ const flag = (b: boolean) => (b ? 1 : 0);
 /** A shape as saved on the phone (GeoJSON text), or null. */
 const parsePolygon = (json: string | null) => (json ? (JSON.parse(json) as Polygon | null) : null);
 
-/** Saves a club joined from a Club QR code (works offline). Keeps any synced data. */
+/**
+ * Saves a club joined from a Club QR code (works offline). Keeps any synced data. The invite
+ * waits to be redeemed unless the club is already this account's (`userId`, the signed-in
+ * account, if any) by its last sync: a club another account synced on this phone, or one this
+ * account is no longer on (markClubLeft), still joins this account. Redeeming is safe for an
+ * existing member or admin: the club API answers with their membership unchanged.
+ */
 export async function saveJoinedClub(
   db: SqlDatabase,
   join: {
@@ -72,6 +78,8 @@ export async function saveJoinedClub(
     inviteToken: string;
     displayName: string;
     initials: string;
+    /** The signed-in account, if any. */
+    userId?: string | undefined;
     now: number;
   },
 ): Promise<void> {
@@ -80,7 +88,8 @@ export async function saveJoinedClub(
                          pending_initials, updated_at)
      VALUES (?, 'club', ?, ?, ?, ?, ?)
      ON CONFLICT (id) DO UPDATE SET
-       pending_invite = CASE WHEN my_user_id IS NULL THEN excluded.pending_invite END,
+       pending_invite = CASE WHEN my_role IS NOT NULL AND my_user_id = ? THEN NULL
+                             ELSE excluded.pending_invite END,
        pending_display_name = excluded.pending_display_name,
        pending_initials = excluded.pending_initials,
        updated_at = excluded.updated_at`,
@@ -90,7 +99,24 @@ export async function saveJoinedClub(
     join.displayName,
     join.initials,
     join.now,
+    join.userId ?? null,
   );
+}
+
+/**
+ * The club no longer lists this phone's account (GET /me/clubs: removed from the roster, or the
+ * club is gone). The club stays saved for the radio, but its role, cached entitlement and roster
+ * go, so the Club tab never shows a membership the club has ended (and the name is not sent).
+ */
+export async function markClubLeft(db: SqlDatabase, clubId: string): Promise<void> {
+  await db.withTransactionAsync(async () => {
+    await db.runAsync(
+      `UPDATE groups SET my_role = NULL, subscription_status = NULL, features_until = NULL
+       WHERE id = ?`,
+      clubId,
+    );
+    await saveClubMembers(db, clubId, []);
+  });
 }
 
 /** An invite still waiting to be redeemed, with the profile to join as. */

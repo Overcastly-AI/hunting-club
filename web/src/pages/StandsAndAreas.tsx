@@ -134,6 +134,7 @@ export function StandsAndAreas(props: { api: ClubApi }) {
             areas={ready[1]}
             club={ready[2]}
             packs={ready[3]}
+            searchAddress={props.api.searchAddress}
             links={links}
             dispatch={dispatch}
           />
@@ -165,6 +166,7 @@ function PlacesMap(
     areas: readonly Area[];
     club: Club | null;
     packs: readonly MapPack[];
+    searchAddress: ClubApi['searchAddress'];
   },
 ) {
   const { stands, areas, links, dispatch } = props;
@@ -193,6 +195,7 @@ function PlacesMap(
       savedBasemaps={saved}
       basemap={basemap}
       interactive
+      searchAddress={props.searchAddress}
       label={`Map of the club: ${pluralize(areas.length, 'area')} and ${pluralize(stands.length, 'stand')}. Pick a stand or an area name to find it in the tables.`}
       empty={{
         title: 'Nothing to draw yet',

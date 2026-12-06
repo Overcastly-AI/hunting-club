@@ -7,13 +7,16 @@ import {
   secretParameterName,
   secretParameterEnvVar,
 } from '../config';
+import { API_PATHS, apiPath } from '@huntclub/shared';
 import { handler as clubApi } from '../lambda/club-api';
 import { handler as mapPackBuilder, userAgent } from '../lambda/map-pack-builder';
 import { handler as stripeWebhook } from '../lambda/stripe-webhook';
 
+const CLUB = '00000000-0000-4000-8000-000000000001';
 const saved = { ...process.env };
 afterEach(() => {
   process.env = { ...saved };
+  jest.restoreAllMocks();
 });
 beforeEach(() => jest.spyOn(console, 'log').mockImplementation(() => undefined));
 
@@ -47,6 +50,17 @@ describe('club-api entry', () => {
     expect(
       (await clubApi(request('/me/clubs', { authorization: 'Bearer not.a.jwt' }))).statusCode,
     ).toBe(401);
+  });
+
+  it('asks the Census for no one without a valid token (the geocode route)', async () => {
+    wireEnv();
+    const census = jest.spyOn(globalThis, 'fetch');
+    const geocode = request(apiPath(API_PATHS.geocode, { clubId: CLUB }), {
+      authorization: 'Bearer not.a.jwt',
+    });
+    const res = await clubApi({ ...geocode, rawQueryString: 'q=2101+6th+St+Tuscaloosa' });
+    expect(res.statusCode).toBe(401);
+    expect(census).not.toHaveBeenCalled();
   });
 
   it('answers 503 and names what is missing when misconfigured', async () => {

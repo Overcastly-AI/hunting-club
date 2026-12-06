@@ -152,6 +152,7 @@ import {
   type PointerEvent,
   type ReactNode,
 } from 'react';
+import type { ClubApi } from '../api/types';
 import { STAND_ICON_COMPONENTS, standIcon } from '../components/standIcons';
 import { useElementSize, type Size } from '../components/useElementSize';
 import { useMediaQuery } from '@huntclub/ui/hooks/use-media-query';
@@ -428,6 +429,8 @@ export function ClubMap(props: {
   pinned?: boolean;
   /** A quiet backdrop (web sign-in): the basemap dimmed into the plain ground. */
   backdrop?: boolean;
+  /** With `interactive`: Search for a place looks up a street address here (ClubApi.searchAddress). */
+  searchAddress?: ClubApi['searchAddress'];
 }) {
   const box = useRef<HTMLDivElement>(null);
   const size = useElementSize(box, FALLBACK_SIZE);
@@ -970,6 +973,7 @@ export function ClubMap(props: {
         {searchMode ? (
           <PlaceSearch
             mode={searchMode}
+            {...(props.searchAddress ? { geocode: props.searchAddress } : {})}
             near={placeSearchNear(null, projection?.view, searchMode)}
             onPick={goToPlace}
             onUseLocation={canLocate() ? youFound.locate : null}

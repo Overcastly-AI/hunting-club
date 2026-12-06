@@ -32,7 +32,8 @@ describe('Content-Security-Policy', () => {
       new URL(cognitoEndpoint(cloud.region)).origin,
       new URL(cloud.clubApiUrl!).origin,
       // The club map's search: USGS The National Map's names and counties, read straight from
-      // the browser (the Census geocoder sends no CORS headers, so the web never calls it).
+      // the browser. The Census geocoder sends no CORS headers, so the web never calls it: a
+      // street address goes through the club API's geocode route (its origin is above).
       'https://carto.nationalmap.gov',
     ]);
     expect(placeSearchOrigins('web')).toEqual(['https://carto.nationalmap.gov']);

@@ -128,7 +128,9 @@ function ClubEntry({
   refusal: InviteRefusal | undefined;
 }) {
   const styles = useStyles();
-  const synced = club.syncedAt !== null;
+  // Synced and still on the roster: a club that took this account off keeps only its radio.
+  const synced = club.syncedAt !== null && club.role !== null;
+  const offRoster = club.syncedAt !== null && club.role === null && !club.pendingInvite;
   const admin = signedIn && club.role === 'admin';
   const memberCount = useMemberCount(club);
   const membersDetail = memberCount ? copy.memberCount(memberCount) : undefined;
@@ -150,6 +152,7 @@ function ClubEntry({
         {synced && featuresOn ? <Text style={styles.status}>{copy.featuresOpen}</Text> : null}
       </View>
       {club.pendingInvite ? <PendingInvite signedIn={signedIn} refusal={refusal} /> : null}
+      {offRoster ? <Alert variant="info">{copy.notOnRoster}</Alert> : null}
       {synced && !featuresOn ? <Alert variant="warning">{copy.featuresClosed}</Alert> : null}
       {/* Map edits from this phone the club refused: what did not save, and why. */}
       <RefusedEdits clubId={club.id} />

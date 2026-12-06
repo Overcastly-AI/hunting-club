@@ -3,10 +3,11 @@
 // check the HTTP contract (status codes, error shape, auth, body validation).
 import { POLYGON, World, expectCode, keyOf } from '@huntclub/club-data/testing';
 import { SERVICE } from '@huntclub/club-data';
-import { CLUB_PRICING, type MapPack, type MapPackRequestResponse } from '@huntclub/shared';
+import { CLUB_PRICING, GEOCODE, type MapPack, type MapPackRequestResponse } from '@huntclub/shared';
 import { cognitoVerifier } from '../auth';
 import type { StripeApi } from '../billing';
-import { createClubApi } from '../clubApi';
+import { createClubApi, type ClubApiDeps } from '../clubApi';
+import type { GeocodeFetch } from '../geocode';
 import type { Handler } from '../http';
 import { TEST_POOL, TestUserPool } from '../testing/jwt';
 import { urlEvent } from '../testing/requests';
@@ -22,8 +23,12 @@ const fakeStripe = { createCheckoutSession, createPortalSession } as unknown as 
 const PRICES = { club_standard: { year: 'price_test_year', month: 'price_test_month' } };
 const PORTAL_RETURN = 'https://web.test/app/#/billing';
 
-const makeApi = (prices: Record<string, Record<string, string>>) =>
+const makeApi = (
+  prices: Record<string, Record<string, string>>,
+  more: Partial<Pick<ClubApiDeps, 'fetch'>> = {},
+) =>
   createClubApi({
+    ...more,
     data: w.data,
     verifier: cognitoVerifier(TEST_POOL, pool.jwks),
     stripe: async () => fakeStripe,
@@ -479,5 +484,91 @@ describe('map packs', () => {
       body: { basemap: 'topo' },
     });
     expect(res).toMatchObject({ status: 403, body: { error: { code: 'club_inactive' } } });
+  });
+});
+
+describe('street address search (geocode)', () => {
+  const ADDRESS = '2101 6th St Tuscaloosa';
+  const MATCH = { label: '2101 6TH ST, TUSCALOOSA, AL, 35401', lat: 33.2099, lon: -87.5639 };
+  const census = jest.fn<ReturnType<GeocodeFetch>, Parameters<GeocodeFetch>>(async () => ({
+    ok: true,
+    json: async () => ({
+      result: {
+        addressMatches: [
+          {
+            matchedAddress: MATCH.label,
+            coordinates: { x: MATCH.lon, y: MATCH.lat },
+            tigerLine: { side: 'L', tigerLineId: '82147799' },
+          },
+        ],
+      },
+    }),
+  }));
+  let geocodeApi: Handler;
+  beforeAll(() => {
+    geocodeApi = makeApi(PRICES, { fetch: census });
+  });
+  beforeEach(() => census.mockClear());
+
+  const search = async (as: string | undefined, clubId: string, q: string | undefined) => {
+    const res = await geocodeApi(
+      urlEvent('GET', `/clubs/${clubId}/geocode`, {
+        ...(q === undefined ? {} : { query: { [GEOCODE.queryParam]: q } }),
+        headers: as ? { authorization: `Bearer ${pool.accessToken(w.user(as))}` } : {},
+      }),
+    );
+    return { status: res.statusCode, headers: res.headers, body: JSON.parse(res.body) as any };
+  };
+
+  it("answers a club member with only each match's label and point, cached privately", async () => {
+    for (const as of ['ada', 'max', 'gus']) {
+      const res = await search(as, oak(), ` ${ADDRESS} `);
+      expect(res).toEqual({
+        status: 200,
+        headers: {
+          'content-type': 'application/json',
+          'cache-control': `private, max-age=${GEOCODE.cacheSeconds}`,
+          vary: 'authorization',
+        },
+        body: { results: [MATCH] },
+      });
+    }
+    const url = new URL(census.mock.calls[0]![0]);
+    expect(url.origin).toBe('https://geocoding.geo.census.gov');
+    expect(url.searchParams.get('address')).toBe(ADDRESS);
+    expect(census.mock.calls[0]![1].signal).toBeInstanceOf(AbortSignal);
+  });
+
+  it('refuses no token, an expired guest and an outsider before asking the Census', async () => {
+    expect((await search(undefined, oak(), ADDRESS)).status).toBe(401);
+    expect((await search('eve', oak(), ADDRESS)).status).toBe(403);
+    expect((await search('nora', oak(), ADDRESS)).status).toBe(403);
+    expect((await search('max', w.club('Pine Hollow'), ADDRESS)).status).toBe(403);
+    expect(census).not.toHaveBeenCalled();
+  });
+
+  it('refuses a missing, overlong or not-an-address query with 400, unasked', async () => {
+    for (const q of [undefined, '', 'Tuscaloosa, AL', `1 ${'a'.repeat(GEOCODE.maxLength)}`]) {
+      const res = await search('max', oak(), q);
+      expect(res.status).toBe(400);
+      expect(res.body.error.code).toBe('invalid');
+    }
+    expect(census).not.toHaveBeenCalled();
+  });
+
+  it('answers 502 upstream when the Census fails, and never logs the address', async () => {
+    const log = jest.spyOn(console, 'log').mockImplementation(() => undefined);
+    census.mockImplementationOnce(async () => ({ ok: false, json: async () => ({}) }));
+    const failed = await search('max', oak(), ADDRESS);
+    expect(failed.status).toBe(502);
+    expect(failed.body.error.code).toBe('upstream');
+    expect(failed.headers['cache-control']).toBeUndefined();
+    census.mockImplementationOnce(async () => {
+      throw new TypeError('fetch failed');
+    });
+    expect((await search('max', oak(), ADDRESS)).status).toBe(502);
+    const logged = log.mock.calls.flat().join('\n');
+    expect(logged).toContain('/clubs/:clubId/geocode');
+    expect(logged).not.toMatch(/2101|6th|Tuscaloosa/i);
   });
 });

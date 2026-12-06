@@ -64,6 +64,7 @@ const EXPECTED: Record<
   setMemberAccess: ADMINS,
   manageInvites: ADMINS,
   readPlaces: MEMBERS,
+  searchAddress: MEMBERS,
   writePlaces: ADMINS,
   readMapPacks: MEMBERS,
   requestMapPack: ADMINS,

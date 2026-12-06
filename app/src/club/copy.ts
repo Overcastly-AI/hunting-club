@@ -34,6 +34,8 @@ export const clubCopy = {
     notAdded: 'Not added to the club yet',
     inviteRefused: (reason: InviteRefusal) =>
       `${INVITE_REFUSED[reason]} Your radio already works with the club.`,
+    /** Synced here once, but the club no longer lists this account (taken off its roster). */
+    notOnRoster: `You are not on this club's roster any more. Your radio still works with the club. To rejoin: ${NEW_CODE}`,
     featuresOpen: 'Club features are on.',
     featuresClosed:
       'Club features are paused until the club renews. Radio, chat and Ask for a Hand still work.',
