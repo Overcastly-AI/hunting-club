@@ -87,3 +87,20 @@ it('takes the reset club key in place: the party stays on its secondary channel 
   const free = new PartyService(phones[0]!.ctx, { store: new MemoryPartyStore() });
   expect(() => free.setClubChannelSet(reset)).toThrow();
 });
+
+it('refuses to start or join a party in a club whose channels this phone lacks (audit R7)', async () => {
+  const [a, b] = await clubMembers();
+  await settle(a!.party.create());
+  // b is in the club (on its channel) but never scanned the Club QR code on this phone.
+  const noKey = new PartyService(b!.ctx, {
+    store: new MemoryPartyStore(),
+    clubChannelsMissing: true,
+  });
+  const refused = { name: 'PartyError', code: 'club-channels-missing' };
+
+  await expect(settle(noKey.create())).rejects.toMatchObject(refused);
+  await expect(settle(noKey.join(a!.party.qrLink()!))).rejects.toMatchObject(refused);
+  // Nothing was written: the club keeps the primary channel.
+  expect(b!.radio.channels[0]!.settings!.psk).toEqual(clubKey);
+  expect(noKey.current).toBeNull();
+});

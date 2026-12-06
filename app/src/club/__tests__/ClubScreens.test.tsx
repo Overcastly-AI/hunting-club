@@ -520,3 +520,51 @@ it('says a club that took this account off its roster is radio only: no role, fe
   expect(cloud.updateMemberProfile).not.toHaveBeenCalled();
   expect(await loadRefusedEdits(db)).toEqual([]);
 });
+
+describe('two clubs with the same name (audit R8)', () => {
+  const NAME = 'UAT Test Club';
+  const CLUB_A = '04f40d22-0000-4000-8000-000000000009';
+  const CLUB_B = '045585cf-0000-4000-8000-000000000012';
+  const profile = { displayName: 'Max', initials: 'MX' };
+
+  it('says which club the radio hunts with, and switches by id', async () => {
+    const secrets = memorySecureStorage();
+    const { db, wrap } = await setup({ session: fakeSession(false), api: undefined, secrets });
+    await joinClubFromLink(db, secrets, clubJoinUrl(CLUB_A, undefined, NAME), profile, NOW);
+    await joinClubFromLink(db, secrets, clubJoinUrl(CLUB_B, undefined, NAME), profile, NOW);
+    function RadioClubId() {
+      return <Text testID="radioClub">{useClub().radioClub?.clubId}</Text>;
+    }
+    const radioClubId = () => screen.getByTestId('radioClub').props.children as string;
+    await render(
+      wrap(
+        <>
+          <ClubSection now={() => NOW} />
+          <RadioClubId />
+        </>,
+      ),
+    );
+
+    // Joined last: B. Both are named alike; the rows sit under each club by id.
+    expect(await screen.findByText(clubCopy.section.onRadio)).toBeTruthy();
+    expect(screen.getAllByText(NAME)).toHaveLength(2);
+    expect(radioClubId()).toBe(CLUB_B);
+    expect(screen.queryByText(clubCopy.section.clubCodeNeeded)).toBeNull();
+
+    fireEvent.press(screen.getByText(clubCopy.section.useOnRadio));
+    await waitFor(() => expect(radioClubId()).toBe(CLUB_A));
+    expect(screen.getAllByText(clubCopy.section.useOnRadio)).toHaveLength(1);
+  });
+
+  it('shows no radio rows with one club, but says when its Club QR code is still needed', async () => {
+    const secrets = memorySecureStorage();
+    const { db, wrap } = await setup({ session: fakeSession(false), api: undefined, secrets });
+    // Saved on this phone without its Club QR code (another phone's keystore).
+    await joinClubFromLink(db, memorySecureStorage(), clubJoinUrl(CLUB_A), profile, NOW);
+    await render(wrap(<ClubSection now={() => NOW} />));
+
+    expect(await screen.findByText(clubCopy.section.clubCodeNeeded)).toBeTruthy();
+    expect(screen.queryByText(clubCopy.section.onRadio)).toBeNull();
+    expect(screen.queryByText(clubCopy.section.useOnRadio)).toBeNull();
+  });
+});

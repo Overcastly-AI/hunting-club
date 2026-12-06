@@ -7,6 +7,7 @@ import {
   LogIn,
   LogOut,
   Map as MapIcon,
+  Radio,
   RefreshCw,
   ShieldCheck,
   UserPlus,
@@ -36,7 +37,17 @@ const copy = clubCopy.section;
  */
 export function ClubSection({ now = Date.now }: { now?: () => number }) {
   const styles = useStyles();
-  const { clubs, signedIn, cloudAvailable, sync, session, reload, inviteRefusals } = useClub();
+  const {
+    clubs,
+    signedIn,
+    cloudAvailable,
+    sync,
+    session,
+    reload,
+    inviteRefusals,
+    radioClub,
+    chooseRadioClub,
+  } = useClub();
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState(false);
 
@@ -62,6 +73,11 @@ export function ClubSection({ now = Date.now }: { now?: () => number }) {
           featuresOn={hasClubFeatures(entitlementOf(club), now())}
           signedIn={signedIn}
           refusal={signedIn ? inviteRefusals[club.id] : undefined}
+          radio={
+            radioClub?.clubId === club.id ? (radioClub.channelSet ? 'on' : 'needsCode') : 'off'
+          }
+          // With more than one club, which one the radio hunts with is picked here (by id).
+          {...(clubs.length > 1 ? { onUseOnRadio: () => void chooseRadioClub(club.id) } : {})}
         />
       ))}
       {failed ? (
@@ -111,7 +127,14 @@ export function ClubSection({ now = Date.now }: { now?: () => number }) {
 }
 
 /**
- * One club: its header (name, role, features), what needs saying, then its rows: Members for
+ * Whether the radio hunts with this club: yes, yes but its Club QR code still has to be scanned
+ * on this phone (no party may be started or joined until then), or another club.
+ */
+type ClubOnRadio = 'on' | 'needsCode' | 'off';
+
+/**
+ * One club: its header (name, role, features), what needs saying, then its rows: with more than
+ * one club, whether the radio hunts with it (or a row to make it so); Members for
  * everyone once the club has synced, and for a signed-in admin Invite hunters and Web admin (both open the club admin in
  * the browser: the Club QR code, billing and map packs are made there) and Edit club map.
  */
@@ -120,12 +143,17 @@ function ClubEntry({
   featuresOn,
   signedIn,
   refusal,
+  radio,
+  onUseOnRadio,
 }: {
   club: LocalClub;
   featuresOn: boolean;
   signedIn: boolean;
   /** Why the club refused this phone's invite at the last sync, if it did. */
   refusal: InviteRefusal | undefined;
+  radio: ClubOnRadio;
+  /** Given with more than one club: puts this one on the radio. */
+  onUseOnRadio?: () => void;
 }) {
   const styles = useStyles();
   // Synced and still on the roster: a club that took this account off keeps only its radio.
@@ -153,11 +181,31 @@ function ClubEntry({
       </View>
       {club.pendingInvite ? <PendingInvite signedIn={signedIn} refusal={refusal} /> : null}
       {offRoster ? <Alert variant="info">{copy.notOnRoster}</Alert> : null}
+      {radio === 'needsCode' ? <Alert variant="warning">{copy.clubCodeNeeded}</Alert> : null}
       {synced && !featuresOn ? <Alert variant="warning">{copy.featuresClosed}</Alert> : null}
       {/* Map edits from this phone the club refused: what did not save, and why. */}
       <RefusedEdits clubId={club.id} />
       {/* Club admins draw the property line and place stands; members never see this. */}
       <ListGroup>
+        {onUseOnRadio && radio !== 'off' ? (
+          <ListRow
+            key="radio"
+            leading={<ListRowIcon icon={Radio} />}
+            title={copy.onRadio}
+            detail={copy.onRadioHint}
+            accessibilityLabel={`${copy.onRadio}. ${copy.onRadioHint}`}
+          />
+        ) : null}
+        {onUseOnRadio && radio === 'off' ? (
+          <ListRow
+            key="useOnRadio"
+            leading={<ListRowIcon icon={Radio} />}
+            title={copy.useOnRadio}
+            detail={copy.useOnRadioHint}
+            accessibilityLabel={`${copy.useOnRadio}. ${copy.useOnRadioHint}`}
+            onPress={onUseOnRadio}
+          />
+        ) : null}
         {synced ? (
           <ListRow
             key="members"

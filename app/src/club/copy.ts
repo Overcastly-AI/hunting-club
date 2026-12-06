@@ -36,6 +36,13 @@ export const clubCopy = {
       `${INVITE_REFUSED[reason]} Your radio already works with the club.`,
     /** Synced here once, but the club no longer lists this account (taken off its roster). */
     notOnRoster: `You are not on this club's roster any more. Your radio still works with the club. To rejoin: ${NEW_CODE}`,
+    /** The radio club, but its Club QR code hasn't been scanned on this phone (an admin's comes with sync). */
+    clubCodeNeeded: partyCopy.clubCodeNeeded,
+    /** With more than one club: the one the radio hunts with, and a row to switch to another. */
+    onRadio: 'Your radio hunts with this club',
+    onRadioHint: 'Club chat, check-ins and Ask for a Hand go to this club.',
+    useOnRadio: 'Hunt with this club',
+    useOnRadioHint: 'Your radio switches to this club’s chat, check-ins and Ask for a Hand.',
     featuresOpen: 'Club features are on.',
     featuresClosed:
       'Club features are paused until the club renews. Radio, chat and Ask for a Hand still work.',

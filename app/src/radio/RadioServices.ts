@@ -231,6 +231,8 @@ export class RadioServices extends Emitter<{ change: void }> {
       ...(partyConfig ? { config: partyConfig } : {}),
       // Inside a club, a party is a secondary channel next to the club's (no cap).
       ...(clubInfo?.channelSet ? { clubChannelSet: clubInfo.channelSet } : {}),
+      // A club without its channels here: no party may take the club's primary channel (R7).
+      ...(clubInfo && !clubInfo.channelSet ? { clubChannelsMissing: true } : {}),
     });
     this.restored = this.party.restore();
     this.location = new LocationShare(ctx, {

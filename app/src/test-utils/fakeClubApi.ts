@@ -29,7 +29,6 @@ import {
 } from '@huntclub/shared';
 
 import { fixedClubSession } from '../club/fixedSession';
-import type { SecureStorage } from '../storage/secure';
 
 export const CLUB_ID = '00000000-0000-4000-8000-00000000c1ab';
 export const USER_ID = '00000000-0000-4000-8000-0000000000aa';
@@ -41,15 +40,17 @@ export const CLUB_CHANNEL_KEY = Buffer.from(seededRandom(7)(32)).toString('base6
 
 /**
  * A Club QR code link as the admin's app builds it (the mesh package's one builder); with
- * `clubName`, the link names its club as the web admin's codes do.
+ * `clubName`, the link names its club as the web admin's codes do; `channelKey` gives another
+ * club its own radio key.
  */
 export function clubJoinUrl(
   clubId = CLUB_ID,
   inviteToken = INVITE_TOKEN,
   clubName?: string,
+  channelKey = CLUB_CHANNEL_KEY,
 ): string {
   return encodeJoinUrl({
-    channelSet: clubChannelSet(CLUB_CHANNEL_KEY),
+    channelSet: clubChannelSet(channelKey),
     target: { kind: 'club', clubId, inviteToken, ...(clubName ? { clubName } : {}) },
   });
 }
@@ -315,13 +316,5 @@ export function fakeSession(signedIn: boolean, userId: string = USER_ID): ClubSe
   } as unknown as ClubSession;
 }
 
-/** An in-memory stand-in for the app's secure storage (keystore). */
-export function memorySecureStorage(): SecureStorage & { items: Map<string, string> } {
-  const items = new Map<string, string>();
-  return {
-    items,
-    get: async (key) => items.get(key) ?? null,
-    set: async (key, value) => void items.set(key, value),
-    delete: async (key) => void items.delete(key),
-  };
-}
+/** The club tests' keystore: the one in-memory SecureStorage (memorySecureStorage.ts). */
+export { memorySecureStorage } from './memorySecureStorage';

@@ -51,6 +51,7 @@ import {
   loadClubPlan,
   loadClubRadio,
   loadClubs,
+  saveRadioClubId,
 } from './store';
 import { type LocalClubMapPack, type MapPackSync, loadClubMapPacks } from './mapPacks';
 import { type LocalMember, loadClubMembers } from './members';
@@ -79,8 +80,13 @@ export type ClubState = {
   /** False until the club API is deployed and configured. */
   cloudAvailable: boolean;
   session: ClubSession;
-  /** The club the radio hunts with: the first listed for the signed-in account, or null. */
+  /**
+   * The club the radio hunts with, by id: the one joined last or picked on the Club tab
+   * (chooseRadioClub) if listed for the signed-in account, else the first listed; or null.
+   */
   radioClub: RadioClub | null;
+  /** Puts this club on the radio (Club tab, with more than one club). Works offline. */
+  chooseRadioClub(clubId: string): Promise<void>;
   /** Channels of a club hidden from the signed-in account: never put on the radio. */
   hiddenClubChannels: readonly ChannelSet[];
   /**
@@ -141,7 +147,7 @@ export function useClubMapPacks(): readonly LocalClubMapPack[] {
 
 /**
  * The club's property line and areas on this phone, for the Map tab (every member, read only):
- * the club the radio hunts with, as last synced or edited here. Null outside ClubProvider (free
+ * the club the radio hunts with (radioClub), as last synced or edited here. Null outside ClubProvider (free
  * users) and with no club.
  */
 export const ClubGroundContext = createContext<ClubGround | null>(null);
@@ -208,10 +214,9 @@ export function ClubStateProvider({
       ]).then(async ([loaded, isSignedIn, user, packs, refused]) => {
         // The radio and the paid features follow the clubs listed for this account.
         const visible = clubsForAccount(loaded, isSignedIn ? user?.userId : undefined);
-        const [nextRadio, nextGround] = await Promise.all([
-          loadClubRadio(db, secrets, visible, renumbered),
-          visible[0] ? loadClubGround(db, visible[0].id) : null,
-        ]);
+        const nextRadio = await loadClubRadio(db, secrets, visible, renumbered);
+        // The Map tab draws the ground of the club the radio hunts with.
+        const nextGround = nextRadio.club ? await loadClubGround(db, nextRadio.club.clubId) : null;
         setClubs(visible);
         setSignedIn(isSignedIn);
         setRadio(nextRadio);
@@ -223,6 +228,14 @@ export function ClubStateProvider({
     [db, secrets, session],
   );
   const reload = useCallback(() => load(), [load]);
+
+  const chooseRadioClub = useCallback(
+    async (clubId: string) => {
+      await saveRadioClubId(db, clubId);
+      await reload();
+    },
+    [db, reload],
+  );
 
   /** Sends a renamed hunter's queued name to their clubs (signed in only; never for free users). */
   const sendName = useCallback(async () => {
@@ -330,6 +343,7 @@ export function ClubStateProvider({
       signedIn,
       myProfile,
       radioClub: radio.club,
+      chooseRadioClub,
       hiddenClubChannels: radio.hiddenClubChannels,
       cloudAvailable: api !== undefined,
       session,
@@ -349,6 +363,7 @@ export function ClubStateProvider({
     }),
     [
       api,
+      chooseRadioClub,
       clubs,
       deleteArea,
       deleteStand,

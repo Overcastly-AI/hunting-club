@@ -21,15 +21,17 @@ import {
 
 import type { SqlDatabase } from '../db/types';
 import { type MapPackSync, syncClubMapPacks } from './mapPacks';
-import { SECURE_KEYS, type SecureStorage } from '../storage/secure';
+import type { SecureStorage } from '../storage/secure';
 import {
   loadAdminClubKeys,
   loadClubs,
   loadPendingInvite,
   markClubLeft,
   saveAdminClubKeys,
+  saveClubJoinLink,
   saveClubSnapshot,
   saveJoinedClub,
+  saveRadioClubId,
 } from './store';
 
 export class NotAClubLinkError extends Error {
@@ -61,10 +63,13 @@ export function inviteRefusalOf(error: unknown): InviteRefusal | null {
     : null;
 }
 
-/** Saves the club from a Club QR code / invite link. Returns the club id. */
+/**
+ * Saves the club from a Club QR code / invite link, next to any other club's, and makes it the
+ * club the radio hunts with (the one joined last; by id, never by name). Returns the club id.
+ */
 export async function joinClubFromLink(
   db: SqlDatabase,
-  secrets: Pick<SecureStorage, 'set'>,
+  secrets: Pick<SecureStorage, 'get' | 'set' | 'delete'>,
   url: string,
   profile: MemberJoin,
   now: number,
@@ -74,7 +79,7 @@ export async function joinClubFromLink(
   const link = decodeJoinUrl(url);
   if (link.target.kind !== 'club') throw new NotAClubLinkError();
   // The link holds the club channel key: keystore only, never SQLite or logs.
-  await secrets.set(SECURE_KEYS.clubJoinLink, url);
+  await saveClubJoinLink(secrets, link.target.clubId, url);
   await saveJoinedClub(db, {
     clubId: link.target.clubId,
     clubName: link.target.clubName,
@@ -84,6 +89,7 @@ export async function joinClubFromLink(
     userId,
     now,
   });
+  await saveRadioClubId(db, link.target.clubId);
   return link.target.clubId;
 }
 

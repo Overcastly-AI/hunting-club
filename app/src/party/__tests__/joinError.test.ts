@@ -2,7 +2,7 @@ import { PartyError, PartyFullError } from '@huntclub/core';
 import { ChannelUrlError } from '@huntclub/mesh';
 
 import { partyCopy } from '../copy';
-import { joinErrorText } from '../joinError';
+import { joinErrorText, startErrorText } from '../joinError';
 
 describe('joinErrorText', () => {
   it('words each way joining can fail', () => {
@@ -13,5 +13,12 @@ describe('joinErrorText', () => {
     );
     expect(joinErrorText(new PartyError('radio-rejected', 'no'))).toBe(partyCopy.scan.failed);
     expect(joinErrorText(new Error('other'))).toBe(partyCopy.scan.failed);
+  });
+
+  it('says to scan the Club QR code when the club is not on the radio yet (audit R7)', () => {
+    const noClubKey = new PartyError('club-channels-missing', 'no');
+    expect(joinErrorText(noClubKey)).toBe(partyCopy.clubCodeFirst);
+    expect(startErrorText(noClubKey)).toBe(partyCopy.clubCodeFirst);
+    expect(startErrorText(new PartyError('radio-rejected', 'no'))).toBe(partyCopy.step.failed);
   });
 });
