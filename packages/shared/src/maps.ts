@@ -53,8 +53,10 @@ export type BasemapId = 'topo' | 'aerial';
 
 /**
  * The USGS overlays still drawn as server-rendered images (dynamic exports, live only): public
- * land and, until the pre-built contour tiles ship (mapStyle.ts CONTOUR_SOURCE), the contours.
- * The shading, water, roads and names are drawn by MapLibre from STYLE_TILES.
+ * land and the USGS contour image (dense lines with baked-in labels, not restylable or packable),
+ * off by default and kept, plainly named, until the pre-built vector contours ship (mapStyle.ts
+ * CONTOUR_SOURCE; owner decision 2026-12-06). The shading, water, roads and names are drawn by
+ * MapLibre from STYLE_TILES.
  */
 export const OVERLAY_TILE_IDS = ['publicLand', 'contours'] as const;
 export type OverlayTilesId = (typeof OVERLAY_TILE_IDS)[number];
@@ -89,14 +91,8 @@ export type TileService = {
   /** The tile zooms it serves; the map overzooms past the deepest and shows nothing above the first. */
   minTileZoom: number;
   maxTileZoom: number;
-  /** Short credit always visible on the map (the web's footer, the Map data line). */
-  credit: string;
-  /**
-   * The phone's one footer line, where `credit` does not fit beside the scale at 390 px: the
-   * shortest credit the source allows on the map (null: none there), its `credit` and full
-   * `attribution` one tap away under Map data. Unset: `credit`.
-   */
-  footerCredit?: string | null;
+  /** Who it is credited to on the map, each once however many services they make (MAP_CREDITS). */
+  credits: readonly CreditId[];
   /** The service's own copyrightText, shown in full from the layers panel. */
   attribution: string;
   /**
@@ -218,7 +214,31 @@ export const PUBLIC_LAND_DYNAMIC_LAYERS = [
   },
 ] as const;
 
-const USGS_CREDIT = 'USGS The National Map';
+/**
+ * Who the map's data is credited to (the footer line and the Map data line), each once whatever
+ * it makes: `full` where the line has room, `short` on a narrow map (null: left to the full
+ * list one tap away, as the source allows). The one source of every credit's words, for the
+ * app's footer, the web's and MapLibre's own source attributions (mapCredit.ts builds the line).
+ */
+export const CREDIT_IDS = ['usda', 'usgs', 'padus', 'tilezen', 'openfreemap'] as const;
+export type CreditId = (typeof CREDIT_IDS)[number];
+export type MapCreditWords = { short: string | null; full: string };
+export const MAP_CREDITS: Record<CreditId, MapCreditWords> = {
+  usda: { short: null, full: 'USDA' },
+  usgs: { short: 'USGS', full: 'USGS The National Map' },
+  padus: { short: 'PAD-US', full: 'USGS PAD-US' },
+  // The Tilezen list is long; it is in full under Map data (`attribution`).
+  tilezen: { short: null, full: 'Tilezen' },
+  // OpenMapTiles' CC-BY terms ask for "© OpenMapTiles © OpenStreetMap contributors" on the map.
+  openfreemap: {
+    short: '© OpenMapTiles © OSM contributors',
+    full: 'OpenFreeMap © OpenMapTiles © OpenStreetMap',
+  },
+};
+
+/** A service's credit in full, one line (MapLibre's source attribution, a pack's). */
+export const serviceCredit = (service: Pick<TileService, 'credits'>): string =>
+  service.credits.map((id) => MAP_CREDITS[id].full).join(', ');
 
 export const BASEMAPS: Record<BasemapId, Basemap> = {
   topo: {
@@ -227,9 +247,7 @@ export const BASEMAPS: Record<BasemapId, Basemap> = {
     source: 'usgs-topo',
     tileUrl: usgsTiles('USGSTopo'),
     ...usgsCached,
-    credit: USGS_CREDIT,
-    // A club's Topo pack on the phone's footer line, its full credit under Map data.
-    footerCredit: 'USGS',
+    credits: ['usgs'],
     attribution:
       'USGS The National Map: National Boundaries Dataset, 3DEP Elevation Program, Geographic Names Information System, National Hydrography Dataset, National Land Cover Database, National Structures Dataset, and National Transportation Dataset; USGS Global Ecosystems; U.S. Census Bureau TIGER/Line data; USFS Road data; Natural Earth Data; U.S. Department of State HIU; NOAA National Centers for Environmental Information.',
     averageTileBytes: 32_000,
@@ -240,8 +258,7 @@ export const BASEMAPS: Record<BasemapId, Basemap> = {
     source: 'usgs-imagery',
     tileUrl: usgsTiles('USGSImageryOnly'),
     ...usgsCached,
-    credit: 'USDA, USGS The National Map',
-    footerCredit: 'USGS',
+    credits: ['usda', 'usgs'],
     attribution: 'USDA, USGS The National Map: Orthoimagery.',
     averageTileBytes: 40_000,
   },
@@ -269,7 +286,7 @@ export const OVERLAY_TILES: Record<OverlayTilesId, OverlayTiles> = {
     // A state at a time (about a second a tile, measured); wider than that is a smear of colour.
     minTileZoom: 8,
     maxTileZoom: USGS_MAX_TILE_ZOOM,
-    credit: 'USGS PAD-US',
+    credits: ['padus'],
     attribution:
       'U.S. Geological Survey (USGS) Gap Analysis Project (GAP), Protected Areas Database of the United States (PAD-US) 4: U.S. Geological Survey data release.',
     // Measured 6 to 10 KB at hunting zooms in West Virginia and Wisconsin, 41 KB across Arizona.
@@ -277,13 +294,14 @@ export const OVERLAY_TILES: Record<OverlayTilesId, OverlayTiles> = {
   },
   contours: {
     id: 'contours',
-    label: 'Contours',
+    // Named for what it is, not the samples' contour style (UI Director review 2026-12-06).
+    label: 'USGS contours (image)',
     source: 'usgs-contours',
     tileUrl: usgsExport('contours'),
     ...usgsExported,
     minTileZoom: 12,
     maxTileZoom: USGS_MAX_TILE_ZOOM,
-    credit: USGS_CREDIT,
+    credits: ['usgs'],
     attribution: 'USGS The National Map: 3D Elevation Program.',
     averageTileBytes: 60_000,
   },
@@ -295,9 +313,6 @@ export const OVERLAY_TILES: Record<OverlayTilesId, OverlayTiles> = {
  */
 const TILEZEN_ATTRIBUTION =
   'Terrain tiles: Mapzen, Tilezen and the AWS Open Data Terrain Tiles. ArcticDEM terrain data DEM(s) were created from DigitalGlobe, Inc., imagery and funded under National Science Foundation awards 1043681, 1559691, and 1542736; Australia terrain data © Commonwealth of Australia (Geoscience Australia) 2017; Austria terrain data © offene Daten Österreichs, Digitales Geländemodell (DGM) Österreich; Canada terrain data contains information licensed under the Open Government Licence, Canada; Europe terrain data produced using Copernicus data and information funded by the European Union, EU-DEM layers; Global ETOPO1 terrain data U.S. National Oceanic and Atmospheric Administration; Mexico terrain data source: INEGI, Continental relief, 2016; New Zealand terrain data Copyright 2011 Crown copyright (c) Land Information New Zealand and the New Zealand Government (All rights reserved); Norway terrain data © Kartverket; United Kingdom terrain data © Environment Agency copyright and/or database right 2015. All rights reserved; United States 3DEP (formerly NED) and global GMTED2010 and SRTM terrain data courtesy of the U.S. Geological Survey.';
-
-/** OpenFreeMap's credit, as its terms ask for it (ODbL: the data is OpenStreetMap's). */
-const OPENFREEMAP_CREDIT = 'OpenFreeMap © OpenMapTiles © OpenStreetMap';
 
 /**
  * The tiles the styles are drawn from by MapLibre itself, free and keyless (the UI Director's
@@ -319,8 +334,7 @@ export const STYLE_TILES: Record<StyleTilesId, TileService & { id: StyleTilesId 
     kind: 'cached',
     minTileZoom: 0,
     maxTileZoom: 14,
-    credit: 'Tilezen',
-    footerCredit: null,
+    credits: ['tilezen'],
     attribution: TILEZEN_ATTRIBUTION,
     // Measured 2026-12-06 over Cheaha, Alabama: 112 to 133 KB a tile from level 12 to 14.
     averageTileBytes: 130_000,
@@ -335,9 +349,7 @@ export const STYLE_TILES: Record<StyleTilesId, TileService & { id: StyleTilesId 
     kind: 'cached',
     minTileZoom: 0,
     maxTileZoom: 14,
-    credit: OPENFREEMAP_CREDIT,
-    // OpenMapTiles' CC-BY terms ask for "© OpenMapTiles © OpenStreetMap contributors" on the map.
-    footerCredit: '© OpenMapTiles © OSM contributors',
+    credits: ['openfreemap'],
     attribution:
       'OpenFreeMap © OpenMapTiles. Data from OpenStreetMap, © OpenStreetMap contributors, available under the Open Database License (ODbL).',
     // Measured 2026-12-06 over Cheaha, Alabama: 8 to 11 KB a tile from level 12 to 14 (36 KB at 10).
@@ -353,8 +365,8 @@ export const TILE_SERVICES: Record<TileServiceId, TileService> = {
 };
 
 /**
- * The USGS raster overlays a phone could save before the MapLibre styles (2026-12-06): their rows
- * stay on phones that downloaded them, named here, until the hunter deletes them.
+ * The USGS raster overlays the map no longer draws (the MapLibre styles, 2026-12-06): a phone's
+ * saved rows of them stay, named here, until the hunter deletes them.
  */
 export const RETIRED_SOURCES: Readonly<Record<string, string>> = {
   'usgs-hillshade': 'Hillshade (USGS)',

@@ -1,4 +1,4 @@
-import { basemapPalettes, basemapText } from '@huntclub/design/basemaps';
+import { basemapPalettes, basemapText, THEME_NAMES } from '@huntclub/design/basemaps';
 
 import {
   BASEMAP_LAYER_IDS,
@@ -9,8 +9,11 @@ import {
   setOverlayOpacity,
   switchOverlay,
   type LayerChoices,
+  MAP_STYLES,
+  mapStyleEntry,
+  mapTheme,
 } from '../mapLayers';
-import { STYLE_TILES, TILE_SERVICES } from '../maps';
+import { serviceCredit, STYLE_TILES, TILE_SERVICES } from '../maps';
 import {
   basemapStyle,
   basemapThumbName,
@@ -20,6 +23,9 @@ import {
   clubPackSource,
   canTilt,
   CONTOUR_SOURCE,
+  FOREST_PARK_CLASSES,
+  mapStyleThumb,
+  styleSources,
   isLightMap,
   packStyle,
   RED_LIGHT_VEIL,
@@ -34,8 +40,8 @@ import {
 /** A stand-in for the pre-built contour tiles (CONTOUR_SOURCE is null until they ship). */
 const PREBUILT_CONTOURS = {
   url: 'pmtiles://https://example.test/contours.pmtiles',
-  attribution: 'USGS',
-};
+  credits: ['usgs'],
+} as const;
 
 const ids = (style: MapStyle) => style.layers.map((l) => l.id);
 const urls = (style: MapStyle) =>
@@ -81,7 +87,7 @@ describe('the map styles', () => {
       for (const theme of ['dark', 'light', 'red'] as const) {
         let choices: LayerChoices = chooseBasemap(DEFAULT_LAYER_CHOICES, basemap);
         choices = switchOverlay(switchOverlay(choices, 'publicLand', true), 'contours', true);
-        const style = buildMapStyle(choices, { theme });
+        const style = buildMapStyle(choices, { theme, tilted: true });
         for (const url of [...urls(style), style.glyphs ?? STYLE_GLYPHS]) {
           const origin = new URL(url.replace(/[{}]/g, '')).origin;
           expect(MAP_TILE_ORIGINS).toContain(origin);
@@ -107,6 +113,14 @@ describe('the map styles', () => {
     const topo = basemapStyle('topo', { theme: 'light' });
     expect(topo.layers[0]!.paint).toEqual({ 'background-color': basemapPalettes.topo.ground });
     expect(ids(topo)).toContain('paper-wood');
+    // Sage timber where OpenStreetMap maps only the forest's edge (Talladega NF at Cheaha), under
+    // the mapped grass and fields: the park layer's forests, filled as the landcover's woods.
+    const forest = topo.layers.find((l) => l.id === 'paper-forest')!;
+    expect(forest).toMatchObject({ type: 'fill', 'source-layer': 'park' });
+    expect(forest.filter).toEqual(['in', ['get', 'class'], ['literal', FOREST_PARK_CLASSES]]);
+    expect(forest.paint).toEqual(topo.layers.find((l) => l.id === 'paper-wood')!.paint);
+    expect(forest.paint!['fill-color']).toBe(basemapPalettes.topo.cover.wood);
+    expect(ids(topo).slice(1, 4)).toEqual(['paper-forest', 'paper-grass', 'paper-wood']);
     expect(Object.keys(topo.sources)).not.toContain(TILE_SERVICES.aerial.source);
     // Only Hunt Topo's paper is light: the club's lines take their stronger stroke there.
     expect(isLightMap('topo', 'light')).toBe(true);
@@ -138,8 +152,9 @@ describe('the map styles', () => {
     expect(style.sources[CLUB_PACK_SOURCE]).toBe(pack);
     expect(ids(style).slice(0, 4)).toEqual(['ground', 'imagery', CLUB_PACK_SOURCE, 'hillshade']);
     const topo = basemapStyle('topo', { theme: 'light', clubPack: pack });
-    expect(ids(topo).slice(0, 5)).toEqual([
+    expect(ids(topo).slice(0, 6)).toEqual([
       'ground',
+      'paper-forest',
       'paper-grass',
       'paper-wood',
       CLUB_PACK_SOURCE,
@@ -152,7 +167,7 @@ describe('the map styles', () => {
     const web = clubPackSource(
       { ...extent, bounds: [...extent.bounds] },
       { tiles: ['pmtiles:///packs/c/p.pmtiles/{z}/{x}/{y}'] },
-      TILE_SERVICES.aerial.credit,
+      serviceCredit(TILE_SERVICES.aerial),
     );
     expect(web).toEqual({
       type: 'raster',
@@ -162,7 +177,7 @@ describe('the map styles', () => {
       minzoom: 11,
       maxzoom: 16,
       bounds: [-86, 33, -85, 34],
-      attribution: TILE_SERVICES.aerial.credit,
+      attribution: 'USDA, USGS The National Map',
     });
     // With no layer choices (the sign-in backdrop): the pack on its ground, no tile host at all.
     const backdrop = packStyle('imagery', { theme: 'dark', clubPack: web });
@@ -182,30 +197,83 @@ describe('the map styles', () => {
     expect(shade(low)['hillshade-exaggeration']).toBeCloseTo(
       basemapPalettes.hybrid.shade.exaggeration * 0.35,
     );
-    expect(shade(DEFAULT_LAYER_CHOICES)['hillshade-exaggeration']).toBe(
-      basemapPalettes.hybrid.shade.exaggeration,
-    );
   });
 
-  it('leave contours out until the pre-built tiles ship, then draw them labelled from the slot', () => {
+  describe('the shading by default (UI Director, 2026-12-06)', () => {
+    const shade = (c: LayerChoices, theme: 'dark' | 'light' = 'dark') =>
+      buildMapStyle(c, { theme }).layers.find((l) => l.id === 'hillshade')?.paint;
+
+    it('is on in Hybrid, Topo and Night Scout at the palette strength of the reference sheet', () => {
+      expect(shade(DEFAULT_LAYER_CHOICES)!['hillshade-exaggeration']).toBe(
+        basemapPalettes.hybrid.shade.exaggeration,
+      );
+      const topo = chooseBasemap(DEFAULT_LAYER_CHOICES, 'topo');
+      expect(shade(topo, 'light')!['hillshade-exaggeration']).toBe(
+        basemapPalettes.topo.shade.exaggeration,
+      );
+      expect(shade(topo, 'dark')!['hillshade-exaggeration']).toBe(
+        basemapPalettes.nightScout.shade.exaggeration,
+      );
+      // Sample strength: visible over the aerial (0.3 barely showed), deep in Night Scout.
+      expect(basemapPalettes.hybrid.shade.exaggeration).toBeGreaterThanOrEqual(0.5);
+      expect(basemapPalettes.topo.shade.exaggeration).toBeGreaterThanOrEqual(0.5);
+      expect(basemapPalettes.nightScout.shade.exaggeration).toBeGreaterThanOrEqual(0.9);
+      // The plain aerial draws none until it is switched on.
+      expect(shade(chooseBasemap(DEFAULT_LAYER_CHOICES, 'aerial'))).toBeUndefined();
+    });
+
+    it('is never drawn fainter by switching Hillshade on', () => {
+      for (const basemap of BASEMAP_LAYER_IDS)
+        for (const theme of ['dark', 'light'] as const) {
+          const off = chooseBasemap(DEFAULT_LAYER_CHOICES, basemap);
+          const before = shade(off, theme)?.['hillshade-exaggeration'] ?? 0;
+          const after = shade(switchOverlay(off, 'hillshade', true), theme)![
+            'hillshade-exaggeration'
+          ];
+          expect(after).toBeGreaterThanOrEqual(before as number);
+        }
+    });
+  });
+
+  it('leave contours out by default: the USGS image on request, the pre-built tiles from the slot', () => {
     expect(CONTOUR_SOURCE).toBeNull();
     expect(ids(hybrid).some((id) => id.startsWith('contours'))).toBe(false);
+    for (const basemap of BASEMAP_LAYER_IDS)
+      expect(urls(basemapStyle(basemap, { theme: 'dark' })).join()).not.toContain('carto.');
+    // Switched on today: the USGS image export.
     const on = switchOverlay(DEFAULT_LAYER_CHOICES, 'contours', true);
-    // Switched on today: the USGS export.
     expect(ids(buildMapStyle(on, { theme: 'dark' }))).toContain('contours');
+    expect(styleSources(on).services).toContain('contours');
+    // With the pre-built tiles, the same switch draws them instead, labelled, and no export.
     const style = buildMapStyle(on, { theme: 'dark', contours: PREBUILT_CONTOURS });
-    expect(style.sources.contours).toEqual({ type: 'vector', ...PREBUILT_CONTOURS });
-    expect(ids(style)).toEqual(
-      expect.arrayContaining(['contours-minor', 'contours-index', 'contours-label']),
-    );
+    expect(style.sources.contours).toEqual({
+      type: 'vector',
+      url: PREBUILT_CONTOURS.url,
+      attribution: serviceCredit(PREBUILT_CONTOURS),
+    });
     expect(Object.keys(style.sources)).not.toContain(TILE_SERVICES.contours.source);
+    expect(styleSources(on, { contours: PREBUILT_CONTOURS })).toEqual({
+      services: styleSources(on).services.filter((id) => id !== 'contours'),
+      contours: PREBUILT_CONTOURS,
+    });
+    // Over the water, under the roads; their labels with the names.
+    const at = (id: string) => ids(style).indexOf(id);
+    expect(at('contours-minor')).toBeGreaterThan(at('water-creek'));
+    expect(at('contours-index')).toBeLessThan(at('roads-track'));
+    expect(at('contours-label')).toBeGreaterThan(at('roads-major'));
+    // Not drawn while the switch is off (PRESET_CONTOURS puts them in the presets later).
+    expect(
+      ids(buildMapStyle(DEFAULT_LAYER_CHOICES, { theme: 'dark', contours: PREBUILT_CONTOURS })),
+    ).not.toContain('contours-minor');
   });
 
   describe('tilted to 3D', () => {
     const tilted = basemapStyle('hybrid', { theme: 'dark', tilted: true });
 
     it('raise Hunt Hybrid on the Terrarium elevation, 1.5 times, seen from 60 degrees', () => {
+      // The approved brief's pitch; the gestures may tilt on into MapLibre's fog (60 to 70).
       expect(TILT.pitch).toBe(60);
+      expect(TILT.maxPitch).toBeGreaterThan(70);
       expect(TILT.exaggeration).toBe(1.5);
       expect(tilted.terrain).toEqual({ source: TILT.source, exaggeration: 1.5 });
       // Its own source of the hillshade's tiles: the same host, so the CSP needs nothing new.
@@ -231,6 +299,8 @@ describe('the map styles', () => {
       });
       for (const key of ['sky-horizon-blend', 'horizon-fog-blend', 'fog-ground-blend'])
         expect(tilted.sky![key]).toBeGreaterThan(0);
+      // The fog starts well short of the horizon, so the far ridges haze over.
+      expect(tilted.sky!['fog-ground-blend']).toBeLessThan(0.3);
     });
 
     it('tilt only the aerial: Topo, Night Scout and red light stay flat', () => {
@@ -252,7 +322,7 @@ describe('the map styles', () => {
       );
       expect(flat).toContain('contours-minor');
       expect(tiltedIds).toEqual(flat.filter((id) => id !== 'contours-minor'));
-      // Today's raster export has no minor layer: tilted, it draws as it does flat.
+      // The USGS image has no minor layer: tilted, it draws as it does flat.
       expect(ids(buildMapStyle(on, { theme: 'dark', tilted: true }))).toContain('contours');
     });
   });
@@ -278,5 +348,39 @@ describe('the map styles', () => {
     const vectors = serviceStyle('vectors');
     expect(Object.keys(vectors.sources)).toContain(STYLE_TILES.vectors.source);
     expect(vectors.glyphs).toBe(STYLE_GLYPHS);
+  });
+});
+
+describe('the style catalog', () => {
+  it('names every style the picker offers, Night Scout and red light among them', () => {
+    expect(MAP_STYLES.map((s) => [s.id, s.label, s.basemap, s.theme])).toEqual([
+      ['hybrid', 'Hybrid', 'hybrid', null],
+      ['topo', 'Topo', 'topo', null],
+      ['aerial', 'Aerial', 'aerial', null],
+      ['nightScout', 'Night Scout', 'topo', 'dark'],
+      ['redLight', 'Red light', 'topo', 'red'],
+    ]);
+  });
+
+  it('draws each in its own theme, the app theme for the rest, red light over all', () => {
+    expect(mapTheme('dark', 'light')).toBe('dark');
+    expect(mapTheme(null, 'light')).toBe('light');
+    expect(mapTheme(null, 'red')).toBe('red');
+    expect(mapTheme('dark', 'red')).toBe('red');
+    // Chosen, each is drawn as the style it names, in a light app and a dark one.
+    const named = { nightScout: 'Night Scout', redLight: 'Red light' } as const;
+    for (const [id, name] of Object.entries(named)) {
+      const entry = mapStyleEntry(id as keyof typeof named);
+      for (const app of ['light', 'dark'] as const)
+        expect(basemapStyle(entry.basemap, { theme: mapTheme(entry.theme, app) }).name).toBe(name);
+    }
+  });
+
+  it('gives each a thumbnail that is a real render in every app theme', () => {
+    for (const entry of MAP_STYLES)
+      for (const theme of THEME_NAMES)
+        expect(BASEMAP_THUMB_NAMES).toContain(mapStyleThumb(entry, theme));
+    expect(mapStyleThumb(mapStyleEntry('nightScout'), 'light')).toBe('topo-nightScout');
+    expect(mapStyleThumb(mapStyleEntry('topo'), 'light')).toBe('topo-topo');
   });
 });

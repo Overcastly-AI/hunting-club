@@ -7,8 +7,10 @@
 // straight from its host, so a free user never calls our backend.
 
 import {
+  BASEMAP_STYLE_IDS,
   basemapPalettes,
   basemapText,
+  THEME_NAMES,
   type BasemapPalette,
   type BasemapStyleId,
   type ThemeName,
@@ -19,17 +21,21 @@ import {
   chooseBasemap,
   DEFAULT_LAYER_CHOICES,
   mapDraws,
-  partService,
+  servicesDrawn,
   type BasemapBase,
   type BasemapLayerId,
   type LayerChoices,
   type MapDraw,
+  type MapStyleEntry,
+  mapTheme,
 } from './mapLayers';
 import {
+  serviceCredit,
   TILE_SERVICES,
   tileZoomOf,
   USGS_TILE_SIZE,
   type Bounds,
+  type CreditId,
   type TileService,
   type TileServiceId,
 } from './maps';
@@ -69,13 +75,26 @@ export type MapStyle = {
 /**
  * 3D tilt (the UI Director's MapLibre brief, item 4): the aerial raised on the AWS Terrarium
  * elevation (the hillshade's own tiles, read again as a source of their own so the shading keeps
- * its detail) half again as tall as it is, seen from 60 degrees off straight down, under a hazy
- * sky that fogs the far ridges. The web's one-tap 3D on Hunt Hybrid; MapLibre React Native draws
- * no terrain, so the app never tilts (it never asks for `tilted`, and shows no toggle).
+ * its detail) half again as tall as it is, under a hazy sky that fogs the far ridges. The web's
+ * one-tap 3D on Hunt Hybrid; MapLibre React Native draws no terrain, so the app never tilts (it
+ * never asks for `tilted`, and shows no toggle).
+ *
+ * The brief's pitch was 60, but MapLibre draws no fog at 60 or below (it fades the fog in from
+ * 60 to 70 degrees, calculateFogBlendOpacity) and the sky only shows past the horizon, so at 60
+ * the tilt had neither (UI Director's review, 2026-12-06). At 68 the far ridges haze over as in
+ * the reference (3d-desktop.png); MapLibre's own limit is 60, so the map raises it (`maxPitch`).
  */
 export const TILT = {
-  /** The camera's pitch, degrees from straight down. */
+  /**
+   * The camera's pitch, degrees from straight down: the approved brief's 60 (its 3d-desktop.png
+   * shows ridges to the top edge, no sky). MapLibre draws no fog on the terrain below 61 degrees
+   * (sky.ts calculateFogBlendOpacity: 0 under 60, fading in to 70) and the sky only above the
+   * horizon, which at 60 is past the top of the window, so the blends below show from a steeper
+   * drag of the gestures, never at the tilt's own pitch.
+   */
   pitch: 60,
+  /** The camera's limit on pitch (MapLibre's own is 60): room to drag into the haze and sky. */
+  maxPitch: 72,
   /** How much taller than life the ground is drawn. */
   exaggeration: 1.5,
   /** The terrain's own source id (the same elevation tiles as the hillshade's). */
@@ -84,8 +103,11 @@ export const TILT = {
   durationMs: 900,
   /** A tilted map's ease to a place (a zoom button, Fit property, a place found), ms. */
   moveMs: 450,
-  /** How far the sky fades into the horizon, and the horizon into the fog (MapLibre's blends). */
-  blend: { skyHorizon: 0.6, horizonFog: 0.5, fogGround: 0.4, atmosphere: 0 },
+  /**
+   * How far the sky fades into the horizon, the horizon into the fog, and where on the ground the
+   * fog starts (0 at the map's centre, 1 at the horizon): MapLibre's blends.
+   */
+  blend: { skyHorizon: 0.6, horizonFog: 0.4, fogGround: 0.15, atmosphere: 0 },
 } as const;
 
 /** The web's 3D toggle's spoken name (its tooltip; a screen reader adds on or off). */
@@ -93,8 +115,7 @@ export const TILT_CONTROL = '3D terrain';
 
 /**
  * The layers a tilted map leaves out: the minor contours, so only the index lines (200 ft, 100 ft
- * close in) draw over the raised ground, which otherwise fills with lines at the horizon. The
- * hook for the pre-built contours (CONTOUR_SOURCE); the raster contour export has no minor layer.
+ * close in) draw over the raised ground, which otherwise fills with lines at the horizon.
  */
 export const TILT_HIDDEN_LAYERS: readonly string[] = ['contours-minor'];
 
@@ -132,15 +153,21 @@ export const PUBLIC_LAND_LAYER = 'public-land';
 export type ContourSource = {
   /** `pmtiles://` URL of the archive (or a TileJSON). */
   url: string;
-  attribution: string;
+  /** Who the lines are credited to (the elevation they are drawn from). */
+  credits: readonly CreditId[];
 };
 
 /**
- * The contour tiles' slot: null until the pipeline ships, so no style draws vector contours yet
- * and the Contours overlay is the USGS export. Setting it draws them in every style (the
- * palettes' `contour` colours), with their elevation labels.
+ * The contour tiles' slot: null until the pipeline ships (the owner's approval of its build
+ * tools), so the Contours overlay is the USGS image export until then, off by default. Setting
+ * it draws the Contours overlay from these tiles instead, in every style (the palettes' `contour`
+ * colours), with their elevation labels; mapLayers.ts PRESET_CONTOURS then puts them in Hybrid's
+ * and Topo's presets.
  */
 export const CONTOUR_SOURCE: ContourSource | null = null;
+
+/** The style's source id for the pre-built contours. */
+const CONTOUR_SOURCE_ID = 'contours';
 
 /** The palette a part of the map is drawn in: the aerial's (Hybrid), or the paper's for the theme. */
 export function stylePalette(base: BasemapBase, theme: ThemeName): BasemapPalette {
@@ -181,7 +208,7 @@ function sourceSpec(service: TileService): MapStyleSource {
   const range = {
     ...(service.minTileZoom > 0 ? { minzoom: service.minTileZoom } : {}),
     maxzoom: service.maxTileZoom,
-    attribution: service.credit,
+    attribution: serviceCredit(service),
   };
   if (service.format === 'vector') return { type: 'vector', url: service.tileUrl, ...range };
   if (service.format === 'raster-dem')
@@ -238,7 +265,7 @@ function imageryPaint(palette: BasemapPalette, opacity: number): Record<string, 
   };
 }
 
-/** A USGS raster (the aerial, public land, the contour export) at an opacity. */
+/** A USGS raster (the aerial, public land) at an opacity. */
 function rasterPart(
   id: string,
   service: TileServiceId,
@@ -258,23 +285,37 @@ function rasterPart(
   };
 }
 
-/** The paper's timber and grass (OpenMapTiles `landcover`). */
+/**
+ * The national and state forests OpenMapTiles' `park` layer holds: the paper's timber where
+ * OpenStreetMap maps the forest's edge but not its woods (Talladega National Forest at Cheaha
+ * has no wood in `landcover`), under the mapped grass and fields. Timber, not public land: the
+ * edge is a hint (`labels-park-edge`), PAD-US is the public land layer.
+ */
+export const FOREST_PARK_CLASSES = ['national_forest', 'state_forest', 'forest_reserve', 'forest'];
+
+/** The paper's timber and grass (OpenMapTiles `landcover`, and its `park` forests). */
 function paperPart(ctx: PartContext): PartLayers {
   const cover = ctx.palette.cover;
   if (!cover) return none;
   const source = ctx.source('vectors');
-  const fill = (id: string, classes: string[], color: string): MapStyleLayer => ({
+  const fill = (
+    id: string,
+    layer: 'landcover' | 'park',
+    classes: string[],
+    color: string,
+  ): MapStyleLayer => ({
     id,
     type: 'fill',
     source,
-    'source-layer': 'landcover',
+    'source-layer': layer,
     filter: inClass(...classes),
     paint: { 'fill-color': color, 'fill-opacity': cover.opacity },
   });
   return {
     under: [
-      fill('paper-grass', ['grass', 'farmland', 'wetland'], cover.grass),
-      fill('paper-wood', ['wood', 'forest'], cover.wood),
+      fill('paper-forest', 'park', FOREST_PARK_CLASSES, cover.wood),
+      fill('paper-grass', 'landcover', ['grass', 'farmland', 'wetland'], cover.grass),
+      fill('paper-wood', 'landcover', ['wood', 'forest'], cover.wood),
     ],
     names: [],
   };
@@ -563,7 +604,7 @@ function labelsPart(ctx: PartContext, opacity: number): PartLayers {
 /** The pre-built contours: minor and index lines, labels on the index lines. */
 function vectorContours(ctx: PartContext, opacity: number): PartLayers {
   const { contour } = ctx.palette;
-  const source = 'contours';
+  const source = CONTOUR_SOURCE_ID;
   const isIndex = ['==', ['get', 'index'], 1];
   const contourLine = (id: string, index: boolean, color: string, width: unknown) => ({
     id,
@@ -611,6 +652,7 @@ function partLayers(draw: MapDraw, ctx: PartContext): PartLayers {
     case 'water':
       return waterPart(ctx, draw.opacity);
     case 'contours':
+      // The pre-built contours where they exist, else the USGS image (off by default).
       return ctx.contours
         ? vectorContours(ctx, draw.opacity)
         : rasterPart('contours', 'contours', ctx, draw.opacity);
@@ -704,34 +746,65 @@ export function packStyle(
   return { version: 8, name: palette.name, sources, layers };
 }
 
+/** What a style is drawn from, for its sources and its credit (mapCredit.ts). */
+export type StyleSources = {
+  /** The tile services, each once, bottom first. */
+  services: TileServiceId[];
+  /** The pre-built contours, where they are drawn. */
+  contours: ContourSource | null;
+};
+
+/**
+ * Every source the style of a set of choices reads: the services its parts draw (`servicesDrawn`),
+ * the elevation again while tilted (the terrain), and the pre-built contours in place of the USGS
+ * image wherever the Contours overlay draws. The one
+ * list `buildMapStyle` makes its sources from and the map's credit is built from, so the credit
+ * names exactly what is on the map.
+ */
+export function styleSources(
+  choices: LayerChoices,
+  options: { contours?: ContourSource | null | undefined; tilted?: boolean | undefined } = {},
+): StyleSources {
+  const slot = options.contours === undefined ? CONTOUR_SOURCE : options.contours;
+  const services = servicesDrawn(choices);
+  // The pre-built contours stand in for the USGS image wherever the Contours overlay draws.
+  const contours = slot && services.includes('contours') ? slot : null;
+  const read = contours ? services.filter((id) => id !== 'contours') : services;
+  return {
+    services: options.tilted && !read.includes('dem') ? [...read, 'dem'] : read,
+    contours,
+  };
+}
+
 /**
  * The MapLibre style for the parts a set of choices draws (`mapDraws`), bottom first: the ground,
  * the base (the aerial, or the paper's timber), the club's map pack right above it where it
  * covers the map (it is read from the phone, so it shows with no signal), then each overlay, red
- * light's veil over the imagery and shading, every line, and every name on top. The club's areas,
- * property line, stands, names and hunters are drawn over the whole style by the app and the web.
+ * light's veil over the imagery and shading, every line (the pre-built contours over the water,
+ * where there are any), and every name on top. The club's areas, property line, stands, names and
+ * hunters are drawn over the whole style by the app and the web.
  */
 export function buildMapStyle(choices: LayerChoices, options: MapStyleOptions): MapStyle {
-  const draws = mapDraws(choices);
   const base = BASEMAP_LAYERS[choices.basemap].base;
   const palette = stylePalette(base, options.theme);
-  const contours = options.contours === undefined ? CONTOUR_SOURCE : options.contours;
+  const tilt = options.tilted && palette.sky ? palette.sky : null;
+  // The terrain reads the elevation as a source of its own (`tiltSpec`).
+  const { services, contours } = styleSources(choices, { contours: options.contours });
   const ctx: PartContext = {
     palette,
     source: (id) => TILE_SERVICES[id].source,
     contours,
   };
-  const parts = draws.map((draw) => ({ draw, layers: partLayers(draw, ctx) }));
-  const services = [
-    ...new Set(
-      draws.flatMap((d) => (d.part === 'contours' && contours ? [] : [partService(d.part)])),
-    ),
-  ];
+  const parts = mapDraws(choices).map((draw) => ({ draw, layers: partLayers(draw, ctx) }));
   const sources: Record<string, MapStyleSource> = Object.fromEntries(
     services.map((id) => [TILE_SERVICES[id].source, sourceSpec(TILE_SERVICES[id])]),
   );
-  if (contours && draws.some((d) => d.part === 'contours'))
-    sources.contours = { type: 'vector', url: contours.url, attribution: contours.attribution };
+  if (contours)
+    sources[CONTOUR_SOURCE_ID] = {
+      type: 'vector',
+      url: contours.url,
+      attribution: serviceCredit(contours),
+    };
   const [baseLayers, ...overlays] = parts;
   const pack = packLayers(palette, options.clubPack, sources);
   // Red light's veil dims what lights the screen (imagery, public land, the shading) under the
@@ -752,7 +825,7 @@ export function buildMapStyle(choices: LayerChoices, options: MapStyleOptions): 
         },
       ]
     : [];
-  const tilt = options.tilted && palette.sky ? tiltSpec(palette.sky, sources) : null;
+  const tilted = tilt ? tiltSpec(tilt, sources) : null;
   const layers = [
     groundLayer(palette),
     ...baseLayers!.layers.under,
@@ -761,7 +834,7 @@ export function buildMapStyle(choices: LayerChoices, options: MapStyleOptions): 
     ...veil,
     ...lines.flatMap((p) => p.layers.under),
     ...parts.flatMap((p) => p.layers.names),
-  ].filter((l) => !tilt || !TILT_HIDDEN_LAYERS.includes(l.id));
+  ].filter((l) => !tilted || !TILT_HIDDEN_LAYERS.includes(l.id));
   const usesGlyphs = layers.some((l) => l.type === 'symbol');
   return {
     version: 8,
@@ -769,7 +842,7 @@ export function buildMapStyle(choices: LayerChoices, options: MapStyleOptions): 
     ...(usesGlyphs ? { glyphs: STYLE_GLYPHS } : {}),
     sources,
     layers,
-    ...tilt,
+    ...tilted,
   };
 }
 
@@ -807,7 +880,7 @@ export const basemapThumbName = (basemap: BasemapLayerId, theme: ThemeName): str
 export const BASEMAP_THUMB_NAMES: readonly string[] = [
   ...new Set(
     (Object.keys(BASEMAP_LAYERS) as BasemapLayerId[]).flatMap((basemap) =>
-      (['light', 'dark', 'red'] as const).map((theme) => basemapThumbName(basemap, theme)),
+      THEME_NAMES.map((theme) => basemapThumbName(basemap, theme)),
     ),
   ),
 ];
@@ -847,3 +920,7 @@ export function serviceStyle(service: TileServiceId): MapStyle {
     layers: [layer],
   };
 }
+
+/** A style's thumbnail under the app's theme (the asset `basemapThumbName` names). */
+export const mapStyleThumb = (entry: MapStyleEntry, appTheme: ThemeName): string =>
+  basemapThumbName(entry.basemap, mapTheme(entry.theme, appTheme));

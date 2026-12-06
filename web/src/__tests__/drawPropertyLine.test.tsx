@@ -4,7 +4,6 @@ import {
   chooseBasemap,
   ClubApiRequestError,
   DEFAULT_LAYER_CHOICES,
-  mapCredit,
   PROPERTY_LINE_PROBLEMS,
   propertyLineProblem,
   shapeAcres,
@@ -40,6 +39,7 @@ import {
 } from '../testing/mapPointer';
 import { slot } from '../map/slots';
 import { groundLoaded, liveGround, styleLayerIds } from '../testing/fakeGround';
+import { creditOf, shownCredit } from '../testing/credit';
 
 usePointerEvents();
 
@@ -96,9 +96,7 @@ describe("the map's ground", () => {
       }),
     );
     expect(ground.style.name).toBe('Hunt Hybrid');
-    expect(map.querySelector(slot('credit'))!.textContent).toBe(
-      mapCredit(DEFAULT_LAYER_CHOICES, null, { short: true }),
-    );
+    expect(shownCredit(map)).toEqual(creditOf(DEFAULT_LAYER_CHOICES, null, 'full'));
     // The basemap is in the Layers popover, on the icon stack: Topo is Night Scout in the dark.
     fireEvent.click(screen.getByRole('button', { name: 'Layers' }));
     fireEvent.click(screen.getByRole('radio', { name: 'Topo' }));
@@ -108,8 +106,8 @@ describe("the map's ground", () => {
     expect(liveGround()).toBe(ground);
     fireEvent.click(screen.getByRole('radio', { name: 'Aerial' }));
     expect(styleLayerIds(liveGround()!.style)).toEqual(['ground', 'imagery']);
-    expect(map.querySelector(slot('credit'))!.textContent).toBe(
-      mapCredit(chooseBasemap(DEFAULT_LAYER_CHOICES, 'aerial'), null, { short: true }),
+    expect(shownCredit(map)).toEqual(
+      creditOf(chooseBasemap(DEFAULT_LAYER_CHOICES, 'aerial'), null, 'full'),
     );
   });
 

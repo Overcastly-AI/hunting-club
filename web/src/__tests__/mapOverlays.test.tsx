@@ -7,7 +7,6 @@ import {
   buildMapStyle,
   chooseBasemap,
   DEFAULT_LAYER_CHOICES,
-  mapCredit,
   LEGEND_WORDS,
   legendToggleHint,
   mapLegends,
@@ -23,7 +22,7 @@ import {
 } from '@huntclub/shared';
 import { basemapPalettes } from '@huntclub/design';
 import { hudSurface } from '@huntclub/ui/lib/styles';
-import { fireEvent, render, screen, within } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { useState } from 'react';
 import { describe, expect, it, vi } from 'vitest';
 import { ClubMap } from '../map/ClubMap';
@@ -32,6 +31,7 @@ import { legendHead } from '../map/MapLegend';
 import { SAMPLE_PLAN } from '../map/sampleProperty';
 import { slot } from '../map/slots';
 import { groundLoaded, liveGround, styleLayerIds, styleTiles } from '../testing/fakeGround';
+import { creditOf, shownCredit } from '../testing/credit';
 
 vi.mock('@huntclub/shared', async (importActual) => ({
   ...(await importActual<typeof import('@huntclub/shared')>()),
@@ -87,9 +87,7 @@ describe('overlays on the plan', () => {
     expect(layer('hillshade').paint!['hillshade-exaggeration']).toBeCloseTo(
       basemapPalettes.hybrid.shade.exaggeration * OPACITY_STEP_VALUES.low,
     );
-    expect(map().querySelector(slot('credit'))!.textContent).toBe(
-      mapCredit(start, null, { short: true }),
-    );
+    expect(shownCredit(map())).toEqual(creditOf(start, null, 'full'));
     // The ground is under all the chrome: no inline styles of ours (the CSP's style-src 'self';
     // MapLibre places its markers through the CSSOM, which it allows).
     const box = map();
@@ -105,6 +103,27 @@ describe('overlays on the plan', () => {
     expect(liveGround()!.style.sources[OVERLAY_TILES.contours.source]).toMatchObject({
       minzoom: OVERLAY_TILES.contours.minTileZoom,
     });
+  });
+});
+
+describe('the styles in Layers', () => {
+  it('draws Night Scout and Red light by name, whatever the page theme, and back to Topo', async () => {
+    const seen = vi.fn();
+    render(<Map start={DEFAULT_LAYER_CHOICES} seen={seen} />);
+    await groundLoaded();
+    fireEvent.click(screen.getByRole('button', { name: 'Layers' }));
+    for (const [name, theme] of [
+      ['Night Scout', 'dark'],
+      ['Red light', 'red'],
+    ] as const) {
+      fireEvent.click(screen.getByRole('radio', { name }));
+      expect(seen).toHaveBeenLastCalledWith(
+        expect.objectContaining({ basemap: 'topo', styleTheme: theme }),
+      );
+      await waitFor(() => expect(liveGround()!.style.name).toBe(name));
+    }
+    fireEvent.click(screen.getByRole('radio', { name: 'Topo' }));
+    expect(seen).toHaveBeenLastCalledWith(expect.objectContaining({ styleTheme: null }));
   });
 });
 
@@ -175,9 +194,9 @@ describe('public land', () => {
     expect(href.searchParams.get('bbox')).toBe('{bbox-epsg-3857}');
     // In our renderer: the six classes in the palette, not the service's twenty colours.
     expect(JSON.parse(href.searchParams.get('dynamicLayers')!)).toEqual(PUBLIC_LAND_DYNAMIC_LAYERS);
-    const credit = mapCredit(start, null, { short: true });
-    expect(credit).toContain('USGS PAD-US');
-    expect(map().querySelector(slot('credit'))!.textContent).toBe(credit);
+    const credit = creditOf(start, null, 'full');
+    expect(credit.text).toContain('USGS PAD-US');
+    expect(shownCredit(map())).toEqual(credit);
   });
 
   /**

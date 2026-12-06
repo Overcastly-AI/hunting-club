@@ -20,6 +20,7 @@ export * from './signInCopy';
 export * from './maps';
 export * from './mapLayers';
 export * from './mapStyle';
+export * from './mapCredit';
 export * from './edgeDashes';
 export * from './propertyLine';
 export * from './draw';

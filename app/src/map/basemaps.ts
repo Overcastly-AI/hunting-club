@@ -11,6 +11,7 @@ import {
   chooseBasemap,
   clubPackSource,
   DEFAULT_LAYER_CHOICES,
+  serviceCredit,
   type BasemapLayerId,
   type Bounds,
   type LayerChoices,
@@ -60,7 +61,7 @@ export function mapStyle(
     ? clubPackSource(
         clubPack,
         { url: `pmtiles://${clubPack.localUri}` },
-        BASEMAPS[baseOf(choices.basemap)].credit,
+        serviceCredit(BASEMAPS[baseOf(choices.basemap)]),
       )
     : null;
   return buildMapStyle(choices, { theme, clubPack: pack }) as unknown as StyleSpecification;

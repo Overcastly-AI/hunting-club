@@ -26,3 +26,6 @@ export const RED_LIGHT_IMAGERY = {
   veil: '#3D0000',
   veilOpacity: 0.5,
 } as const;
+
+/** Red light's name: the app's theme choice, and the map style drawn in its reds. */
+export const RED_LIGHT_NAME = 'Red light';

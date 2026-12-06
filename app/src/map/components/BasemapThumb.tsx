@@ -1,5 +1,5 @@
 import { UI_BORDER_WIDTH, UI_RING, uiControl } from '@huntclub/design';
-import { basemapThumbName, type BasemapRow } from '@huntclub/shared';
+import { mapStyleThumb, type BasemapRow } from '@huntclub/shared';
 import { Image, Pressable, Text, View } from 'react-native';
 
 import { makeUiStyles, opacity, sizes, uiText, useThemeName } from '../../theme';
@@ -24,19 +24,21 @@ type Props = {
 };
 
 /**
- * One basemap in the layers sheet: a still render of its style in the app's theme (the shared
- * `basemapThumbName`, drawn by web/scripts/basemap-thumbs.ts: Topo is Night Scout in the dark,
- * everything is red light's reds in red light), bundled so it shows with no signal, over its name
+ * One map style in the layers sheet (the shared MAP_STYLES: Night Scout and Red light by name): a
+ * still render of it in the app's theme (the shared `mapStyleThumb`, drawn by
+ * web/scripts/basemap-thumbs.ts: Topo is Night Scout in the dark, everything is red light's reds
+ * in red light), bundled so it shows with no signal, over its name
  * and whether it works offline; the chosen one ringed.
  */
 export function BasemapThumb({ row, onPress }: Props) {
   const styles = useStyles();
   const theme = useThemeName();
-  const { layer, selected, badge } = row;
+  const { style, selected, badge } = row;
+  const thumb = mapStyleThumb(style, theme);
   return (
     <Pressable
       accessibilityRole="button"
-      accessibilityLabel={layer.label}
+      accessibilityLabel={style.label}
       {...(badge ? { accessibilityValue: { text: badge.label } } : {})}
       accessibilityState={{ selected }}
       onPress={onPress}
@@ -49,14 +51,14 @@ export function BasemapThumb({ row, onPress }: Props) {
           accessibilityElementsHidden
         >
           <Image
-            testID={`basemap-thumb-${basemapThumbName(layer.id, theme)}`}
-            source={BASEMAP_THUMBS[basemapThumbName(layer.id, theme)]!}
+            testID={`basemap-thumb-${thumb}`}
+            source={BASEMAP_THUMBS[thumb]!}
             resizeMode="cover"
             style={styles.tile}
           />
         </View>
       </View>
-      <Text style={[styles.label, selected && styles.labelOn]}>{layer.label}</Text>
+      <Text style={[styles.label, selected && styles.labelOn]}>{style.label}</Text>
       {/* The rows' badge (Offline or Needs signal), centred under the name. */}
       {badge ? (
         <View style={styles.badge}>

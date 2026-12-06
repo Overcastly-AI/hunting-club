@@ -1,11 +1,13 @@
 // The app's map style: the shared style catalog (its own tests are in @huntclub/shared
 // mapStyle.test.ts), with the club's downloaded map pack read straight from the phone's file.
+import { basemapPalettes } from '@huntclub/design';
 import {
   buildMapStyle,
   chooseBasemap,
   clubPackSource,
   DEFAULT_LAYER_CHOICES,
   switchOverlay,
+  serviceCredit,
 } from '@huntclub/shared';
 
 import { CLUB_PACK_SOURCE, BASEMAPS, basemapStyle, mapStyle } from '../basemaps';
@@ -20,7 +22,8 @@ const pack = {
 it('draws the shared style: Hunt Hybrid by default, in the dark theme unless told', () => {
   expect(basemapStyle('hybrid')).toEqual(buildMapStyle(DEFAULT_LAYER_CHOICES, { theme: 'dark' }));
   expect(basemapStyle('topo', undefined, 'light').name).toBe('Hunt Topo');
-  expect(basemapStyle('topo', undefined, 'red').name).toBe('Night Scout');
+  // Red light is its own style, named as the picker lists it.
+  expect(basemapStyle('topo', undefined, 'red').name).toBe(basemapPalettes.redLight.name);
   const choices = switchOverlay(chooseBasemap(DEFAULT_LAYER_CHOICES, 'aerial'), 'water', true);
   expect(mapStyle(choices, undefined, 'light')).toEqual(buildMapStyle(choices, { theme: 'light' }));
 });
@@ -35,10 +38,10 @@ it('reads the club pack from the PMTiles file on the phone, right above the base
     minzoom: 11,
     maxzoom: 16,
     bounds: [-94.1, 45.9, -93.9, 46.1],
-    attribution: BASEMAPS.aerial.credit,
+    attribution: serviceCredit(BASEMAPS.aerial),
   });
   expect(style.sources[CLUB_PACK_SOURCE]).toEqual(
-    clubPackSource(pack, { url: `pmtiles://${pack.localUri}` }, BASEMAPS.aerial.credit),
+    clubPackSource(pack, { url: `pmtiles://${pack.localUri}` }, serviceCredit(BASEMAPS.aerial)),
   );
   expect(style.layers.map((l) => l.id).slice(0, 3)).toEqual([
     'ground',
@@ -47,6 +50,6 @@ it('reads the club pack from the PMTiles file on the phone, right above the base
   ]);
   // A Topo pack (USGS topo) is credited as its basemap.
   expect(basemapStyle('topo', pack).sources[CLUB_PACK_SOURCE]).toMatchObject({
-    attribution: BASEMAPS.topo.credit,
+    attribution: serviceCredit(BASEMAPS.topo),
   });
 });

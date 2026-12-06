@@ -7,6 +7,7 @@
 import {
   basemapBySource,
   clubPackSource,
+  serviceCredit,
   mapPackPath,
   type MapPack,
   type MapStyleSource,
@@ -29,7 +30,11 @@ export const packTiles = (path: string): string[] => [`${PACK_PROTOCOL}://${path
 /** A ready pack as the style's club pack source, read through `packTile`. */
 export function packSource(pack: ReadyPack): MapStyleSource {
   const basemap = basemapBySource(pack.source);
-  return clubPackSource(pack, { tiles: packTiles(mapPackPath(pack)) }, basemap?.credit ?? '');
+  return clubPackSource(
+    pack,
+    { tiles: packTiles(mapPackPath(pack)) },
+    basemap ? serviceCredit(basemap) : '',
+  );
 }
 
 export interface PackDeps {

@@ -38,11 +38,7 @@ import {
   layerAttribution,
   layerBadge,
   isOverlayOn,
-  layerCredit,
-  footerCredit,
   mapAttribution,
-  mapCredit,
-  serviceFooterCredit,
   layerInfoLines,
   layerPicker,
   MAP_TILE_ORIGINS,
@@ -60,9 +56,13 @@ import {
   setOverlayOpacity,
   swapOverlay,
   switchOverlay,
+  chooseMapStyle,
+  mapTheme,
+  PRESET_CONTOURS,
   type LayerChoices,
   type OverlayId,
 } from '../mapLayers';
+import { creditLine, mapCredits } from '../mapCredit';
 
 describe('the map layer catalog', () => {
   it('holds every layer once, in the picker group order', () => {
@@ -87,7 +87,7 @@ describe('the map layer catalog', () => {
 
   it('gives every layer a label, a source line, Info words, a vintage and a plan', () => {
     for (const layer of MAP_LAYERS) {
-      expect(layer.label).toMatch(/^[A-Z][a-z]/); // mixed case, never all caps
+      expect(layer.label).toMatch(/^[A-Z].*[a-z]/); // mixed case, never all caps
       expect(layer.sourceLine.length).toBeGreaterThan(0);
       for (const text of Object.values(layer.info)) expect(text.length).toBeGreaterThan(0);
       expect(layer.vintage.length).toBeGreaterThan(0);
@@ -106,10 +106,7 @@ describe('the map layer catalog', () => {
     // A club pack and an old saved area are USGS rasters: the aerial under Hybrid, Topo's own.
     expect(baseOf('hybrid')).toBe('aerial');
     expect(baseOf('topo')).toBe('topo');
-    // Hybrid's credit names each source once; its Map data line each service's in full.
-    expect(BASEMAP_LAYERS.hybrid.credit).toBe(
-      [BASEMAPS.aerial.credit, STYLE_TILES.dem.credit, STYLE_TILES.vectors.credit].join(', '),
-    );
+    // Hybrid's Map data line names each service's credit in full.
     expect(BASEMAP_LAYERS.hybrid.attribution).toBe(
       [
         BASEMAPS.aerial.attribution,
@@ -134,7 +131,7 @@ describe('the map layer catalog', () => {
       'contours',
       'hillshade',
     ]);
-    // Full: the presets' strength, so the Hillshade row on draws what Hybrid draws.
+    // Full: the presets' own strength, so switching the shading on never draws it fainter.
     expect(OVERLAY_LAYERS.hillshade.defaultOpacity).toBe('full');
     expect(OVERLAY_LAYERS.contours.defaultOpacity).toBe('medium');
     expect(OVERLAY_LAYERS.publicLand.defaultOpacity).toBe('medium');
@@ -152,7 +149,6 @@ describe('the map layer catalog', () => {
     const entries = DRAWN_OVERLAY_IDS.map((id) => {
       const layer = OVERLAY_LAYERS[id];
       const service = TILE_SERVICES[OVERLAY_SERVICES[id]];
-      expect(layer.credit).toBe(service.credit);
       expect(layer.attribution).toBe(service.attribution);
       expect(layer).toMatchObject({ plan: 'free', web: true, defaultOn: false });
       return [id, layer.group, OVERLAY_SERVICES[id], layer.offline];
@@ -166,12 +162,14 @@ describe('the map layer catalog', () => {
       ['labels', 'hunting', 'vectors', 'pack'],
     ]);
     expect(OVERLAY_LAYERS.publicLand.label).toBe(OVERLAY_TILES.publicLand.label);
+    // The USGS image is named for what it is, never as the samples' contours, and off.
+    expect(OVERLAY_LAYERS.contours.label).toBe('USGS contours (image)');
     expect(OVERLAY_LAYERS.contours.label).toBe(OVERLAY_TILES.contours.label);
     // Exports badge Needs signal even where everything is saved; cached ones Offline once saved.
-    expect(layerBadge(OVERLAY_LAYERS.contours, true)).toBe(NEEDS_SIGNAL_BADGE);
+    expect(layerBadge(OVERLAY_LAYERS.publicLand, true)).toBe(NEEDS_SIGNAL_BADGE);
     expect(layerBadge(OVERLAY_LAYERS.hillshade, true)).toBe(OFFLINE_BADGE);
     expect(layerBadge(OVERLAY_LAYERS.hillshade, false)).toBe(NEEDS_SIGNAL_BADGE);
-    expect(layerInfoLines(OVERLAY_LAYERS.contours).find((l) => l.term === 'Offline')!.text).toBe(
+    expect(layerInfoLines(OVERLAY_LAYERS.publicLand).find((l) => l.term === 'Offline')!.text).toBe(
       'No. It needs signal.',
     );
   });
@@ -190,11 +188,11 @@ describe('the map layer catalog', () => {
     expect(lines.find((l) => l.term === 'Offline')!.text).toMatch(
       /^Yes, once saved on the phone: about [\d.]+ (MB|KB) per square mile \(640 acres\)\.$/,
     );
-    // Hybrid saves the aerial, the elevation and the vectors; the contour export is live only.
+    // Hybrid saves the aerial, the elevation and the vectors; the public land export is live only.
     expect(savedServices(BASEMAP_LAYERS.hybrid)).toEqual(['aerial', 'dem', 'vectors']);
     expect(savedServices(BASEMAP_LAYERS.topo)).toEqual(['vectors', 'dem']);
     expect(savedServices(OVERLAY_LAYERS.water)).toEqual(['vectors']);
-    expect(savedServices(OVERLAY_LAYERS.contours)).toEqual([]);
+    expect(savedServices(OVERLAY_LAYERS.publicLand)).toEqual([]);
     expect(bytesPerSquareMile(['aerial', 'dem'])).toBe(
       bytesPerSquareMile(['aerial']) + bytesPerSquareMile(['dem']),
     );
@@ -295,7 +293,6 @@ describe('public land', () => {
       web: true,
       defaultOn: false,
       defaultOpacity: 'medium',
-      credit: 'USGS PAD-US',
     });
     expect(layerBadge(layer, true)).toBe(NEEDS_SIGNAL_BADGE);
     expect(layer.info.source).toBe('USGS Gap Analysis Project, PAD-US 4');
@@ -347,8 +344,8 @@ describe('public land', () => {
 
   it('credits USGS PAD-US on the map while it is on', () => {
     const on = switchOverlay(DEFAULT_LAYER_CHOICES, 'publicLand', true);
-    expect(layerCredit(DEFAULT_LAYER_CHOICES)).not.toContain('PAD-US');
-    expect(layerCredit(on)).toBe(`${layerCredit(DEFAULT_LAYER_CHOICES)}, USGS PAD-US`);
+    expect(creditLine(mapCredits(DEFAULT_LAYER_CHOICES))).not.toContain('PAD-US');
+    expect(creditLine(mapCredits(on))).toContain('USGS PAD-US');
     expect(layerAttribution(on)).toContain('Protected Areas Database of the United States');
   });
 });
@@ -417,6 +414,8 @@ describe('what the map draws', () => {
       'roads',
       'labels',
     ]);
+    // The contours stay out of the defaults until the vector tiles ship (PRESET_CONTOURS).
+    expect(PRESET_CONTOURS).toBe(false);
     expect(mapDraws(DEFAULT_LAYER_CHOICES)).toEqual([
       { part: 'imagery', opacity: 1 },
       { part: 'hillshade', opacity: 1 },
@@ -537,6 +536,18 @@ describe("a basemap preset's overlays", () => {
   });
 });
 
+describe('the chosen style', () => {
+  it('is remembered with the choices; an old or broken record follows the app theme', () => {
+    const red = chooseMapStyle(DEFAULT_LAYER_CHOICES, 'redLight');
+    expect(parseLayerChoices(JSON.parse(JSON.stringify(red)))).toEqual(red);
+    const { styleTheme: _, ...old } = red;
+    expect(parseLayerChoices(old).styleTheme).toBeNull();
+    expect(parseLayerChoices({ ...old, styleTheme: 'neon' }).styleTheme).toBeNull();
+    expect(isDefaultLayerChoices(chooseMapStyle(DEFAULT_LAYER_CHOICES, 'hybrid'))).toBe(true);
+    expect(isDefaultLayerChoices(chooseMapStyle(DEFAULT_LAYER_CHOICES, 'nightScout'))).toBe(false);
+  });
+});
+
 describe('layer choices', () => {
   it('start on the catalog defaults', () => {
     expect(DEFAULT_LAYER_CHOICES.basemap).toBe('hybrid');
@@ -604,17 +615,11 @@ describe('layer choices', () => {
   });
 });
 
-describe('credits', () => {
-  it('list only the layers that are on, each part once', () => {
+describe('full credits', () => {
+  it('list only the layers that are on, each once', () => {
     const aerial = chooseBasemap(DEFAULT_LAYER_CHOICES, 'aerial');
-    expect(layerCredit(aerial)).toBe(BASEMAPS.aerial.credit);
-    expect(layerCredit(DEFAULT_LAYER_CHOICES)).toBe(BASEMAP_LAYERS.hybrid.credit);
-    expect(layerCredit(chooseBasemap(DEFAULT_LAYER_CHOICES, 'topo'))).toBe(
-      `${STYLE_TILES.vectors.credit}, ${STYLE_TILES.dem.credit}`,
-    );
-    // An overlay switched on adds its credit and Map data, each once.
+    // An overlay switched on adds its Map data once.
     const water = switchOverlay(aerial, 'water', true);
-    expect(layerCredit(water)).toBe(`${BASEMAPS.aerial.credit}, ${STYLE_TILES.vectors.credit}`);
     expect(layerAttribution(water)).toBe(
       `${BASEMAPS.aerial.attribution} ${STYLE_TILES.vectors.attribution}`,
     );
@@ -631,14 +636,28 @@ describe('the layer picker model', () => {
 
   it('lists the basemaps, then the groups with layers, in order', () => {
     const picker = layerPicker(choices, { surface: 'app' });
-    expect(picker.basemaps.map((b) => [b.layer.id, b.selected])).toEqual([
-      ['hybrid', true],
-      ['topo', false],
-      ['aerial', false],
+    // Every style by name (MAP_STYLES): Night Scout and red light too, Topo's paper.
+    expect(picker.basemaps.map((b) => [b.style.label, b.layer.id, b.selected])).toEqual([
+      ['Hybrid', 'hybrid', true],
+      ['Topo', 'topo', false],
+      ['Aerial', 'aerial', false],
+      ['Night Scout', 'topo', false],
+      ['Red light', 'topo', false],
     ]);
+    // Choosing Night Scout rings it alone, and draws Topo in the dark whatever the app's theme.
+    const night = chooseMapStyle(choices, 'nightScout');
+    expect(night).toMatchObject({ basemap: 'topo', styleTheme: 'dark' });
+    expect(
+      layerPicker(night, { surface: 'app' }).basemaps.flatMap((b) =>
+        b.selected ? [b.style.id] : [],
+      ),
+    ).toEqual(['nightScout']);
+    expect(mapTheme(night.styleTheme, 'light')).toBe('dark');
+    // Choosing a basemap again follows the app's theme.
+    expect(chooseBasemap(night, 'topo').styleTheme).toBeNull();
     expect(picker.groups.map((g) => [g.label, g.rows.map((r) => r.layer.label)])).toEqual([
       ['Hunting', ['Places and boundaries', 'Public land', 'Roads and trails', 'Water']],
-      ['Terrain', ['Contours', 'Hillshade']],
+      ['Terrain', ['USGS contours (image)', 'Hillshade']],
       ['Weather', ['Wind and your scent']],
       ['Club', ['Stands', 'Club areas', 'Hunters checked in']],
     ]);
@@ -674,15 +693,21 @@ describe('the layer picker model', () => {
     const saved = (id: string) => id === 'aerial' || id === 'vectors';
     const badges = layerPicker(choices, { surface: 'app', saved }).basemaps.map((b) => b.badge);
     // Hybrid and Topo need the elevation too; the plain aerial is saved.
-    expect(badges).toEqual([NEEDS_SIGNAL_BADGE, NEEDS_SIGNAL_BADGE, OFFLINE_BADGE]);
+    expect(badges).toEqual([
+      NEEDS_SIGNAL_BADGE,
+      NEEDS_SIGNAL_BADGE,
+      OFFLINE_BADGE,
+      NEEDS_SIGNAL_BADGE,
+      NEEDS_SIGNAL_BADGE,
+    ]);
     expect(layerBadge(OVERLAY_LAYERS.hunters, false)).toBe(OFFLINE_BADGE);
     // A cached overlay reads Offline once its own tiles are saved; an export never does.
     const rows = layerPicker(choices, {
       surface: 'app',
-      saved: (id) => id === 'dem' || id === 'contours',
+      saved: (id) => id === 'dem' || id === 'publicLand',
     }).groups.flatMap((g) => g.rows);
     const badge = (id: string) => rows.find((r) => r.layer.id === id)!.badge;
-    expect([badge('hillshade'), badge('water'), badge('contours')]).toEqual([
+    expect([badge('hillshade'), badge('water'), badge('publicLand')]).toEqual([
       OFFLINE_BADGE,
       NEEDS_SIGNAL_BADGE,
       NEEDS_SIGNAL_BADGE,
@@ -691,7 +716,7 @@ describe('the layer picker model', () => {
 
   it('shows no Offline or Needs signal badge on the web, the app keeps them', () => {
     const web = layerPicker(choices, { surface: 'web' });
-    expect(web.basemaps.map((b) => b.badge)).toEqual([null, null, null]);
+    expect(web.basemaps.every((b) => b.badge === null)).toBe(true);
     expect(web.groups.flatMap((g) => g.rows).every((r) => r.badge === null)).toBe(true);
     expect(layerBadge(OVERLAY_LAYERS.publicLand, false, 'web')).toBeNull();
     expect(layerBadge(OVERLAY_LAYERS.publicLand, false, 'app')).toBe(NEEDS_SIGNAL_BADGE);
@@ -719,32 +744,9 @@ describe('the layer picker model', () => {
   });
 });
 
-describe('the map credit', () => {
-  it("adds the club pack's source to the layers' credit once", () => {
+describe('the Map data line', () => {
+  it("holds every credit: the layers' and the pack's, the pack's once", () => {
     const topo = chooseBasemap(DEFAULT_LAYER_CHOICES, 'topo');
-    expect(mapCredit(topo)).toBe(layerCredit(topo));
-    expect(mapCredit(topo, BASEMAPS.topo)).toBe(`${layerCredit(topo)}, ${BASEMAPS.topo.credit}`);
-    const hybrid = DEFAULT_LAYER_CHOICES;
-    expect(mapCredit(hybrid, BASEMAPS.aerial)).toBe(layerCredit(hybrid));
-    // A map of the pack alone (no layer choices): the pack's credit.
-    expect(mapCredit(null, BASEMAPS.aerial)).toBe(BASEMAPS.aerial.credit);
-    expect(mapCredit(null)).toBe('');
-  });
-
-  it("shortens to the phone's footer form, the pack's too, the whole credit under Map data", () => {
-    const topo = chooseBasemap(DEFAULT_LAYER_CHOICES, 'topo');
-    const short = { short: true };
-    expect(mapCredit(topo, null, short)).toBe(footerCredit(topo));
-    // The web's phone (UAT 2026-12-06: Hybrid's credit ran off a 390 px map mid-OpenMapTiles).
-    expect(mapCredit(DEFAULT_LAYER_CHOICES, BASEMAPS.aerial, short)).toBe(
-      'USGS, © OpenMapTiles © OSM contributors',
-    );
-    expect(mapCredit(topo, BASEMAPS.topo, short)).toBe('© OpenMapTiles © OSM contributors, USGS');
-    expect(mapCredit(null, BASEMAPS.topo, short)).toBe('USGS');
-    expect(serviceFooterCredit(BASEMAPS.topo)).toBe('USGS');
-    expect(serviceFooterCredit(TILE_SERVICES.dem)).toBeNull();
-    expect(serviceFooterCredit(TILE_SERVICES.contours)).toBe(TILE_SERVICES.contours.credit);
-    // Map data holds every credit: the layers' and the pack's, the pack's once.
     expect(mapAttribution(topo)).toBe(layerAttribution(topo));
     expect(mapAttribution(topo, BASEMAPS.topo)).toBe(
       `${layerAttribution(topo)} ${BASEMAPS.topo.attribution}`,
@@ -752,20 +754,5 @@ describe('the map credit', () => {
     expect(mapAttribution(DEFAULT_LAYER_CHOICES, BASEMAPS.aerial)).toBe(
       layerAttribution(DEFAULT_LAYER_CHOICES),
     );
-  });
-
-  it("fits the phone's footer: USGS, OpenMapTiles and OpenStreetMap on the map, the rest under Map data", () => {
-    // OpenMapTiles' CC-BY terms: "© OpenMapTiles © OpenStreetMap contributors" on the map.
-    const vectors = '© OpenMapTiles © OSM contributors';
-    expect(footerCredit(DEFAULT_LAYER_CHOICES)).toBe(`USGS, ${vectors}`);
-    expect(footerCredit(chooseBasemap(DEFAULT_LAYER_CHOICES, 'topo'))).toBe(vectors);
-    expect(footerCredit(switchOverlay(DEFAULT_LAYER_CHOICES, 'publicLand', true))).toBe(
-      'USGS, USGS PAD-US, © OpenMapTiles © OSM contributors',
-    );
-    // Every part the footer leaves out is in the Map data credit.
-    for (const basemap of BASEMAP_LAYER_IDS) {
-      const choices = chooseBasemap(DEFAULT_LAYER_CHOICES, basemap);
-      expect(layerCredit(choices).length).toBeGreaterThanOrEqual(footerCredit(choices).length);
-    }
   });
 });

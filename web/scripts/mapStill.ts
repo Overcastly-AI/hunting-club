@@ -18,6 +18,9 @@ export interface StillView {
   width: number;
   height: number;
   scale?: number;
+  /** Tilted (degrees from straight down) and the camera's limit for it (TILT in mapStyle.ts). */
+  pitch?: number;
+  maxPitch?: number;
 }
 
 /** The page MapLibre draws on: one full-size map, `draw` resolving once every tile is in. */
@@ -30,6 +33,7 @@ import { Map, setWorkerUrl } from '/maplibre-gl.mjs';
 setWorkerUrl('/maplibre-gl-worker.mjs');
 window.draw = (style, view) => new Promise((resolve, reject) => {
   const map = new Map({ container: 'map', style, center: view.center, zoom: view.zoom,
+    pitch: view.pitch ?? 0, maxPitch: view.maxPitch ?? 60,
     interactive: false, attributionControl: false, fadeDuration: 0 });
   const failed = [];
   map.on('error', (e) => failed.push(String(e.error?.message ?? e.error)));

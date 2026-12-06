@@ -44,7 +44,7 @@ import {
   conditionsReadout,
   hideLegend,
   keepHiddenLegends,
-  footerCredit,
+  mapCredits,
   MAP_RESET_CAMERA,
   mapLegends,
   mapResetTarget,
@@ -662,7 +662,6 @@ export function MapScreen({
       <Animated.View
         testID="map-chrome-footer"
         {...fade}
-        pointerEvents="none"
         onLayout={(event: LayoutChangeEvent) => setFooterHeight(event.nativeEvent.layout.height)}
         style={[
           styles.footer,
@@ -675,7 +674,12 @@ export function MapScreen({
           fade.style,
         ]}
       >
-        <MapFooter lat={view.center.lat} zoom={view.zoom} credit={footerCredit(choices)} />
+        <MapFooter
+          lat={view.center.lat}
+          zoom={view.zoom}
+          credits={mapCredits(choices)}
+          width={sheetMap.width - 2 * mapChrome.inset - footerAt.shift}
+        />
       </Animated.View>
 
       {legends.length ? (
