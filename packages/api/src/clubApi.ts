@@ -31,6 +31,7 @@ import {
   GeocodeQuerySchema,
   type GeocodeResponse,
   hasClubFeatures,
+  isEntitledStatus,
   RedeemInviteRequestSchema,
 } from '@huntclub/shared';
 import { randomUUID } from 'node:crypto';
@@ -334,6 +335,11 @@ function routes(data: ClubData): Route<Ctx>[] {
       path: API_PATHS.checkout,
       handle: async (c, p) => {
         const club = await data.getBillableClub(c.actor, p.clubId!);
+        // One live subscription per club: plan changes go through the portal instead.
+        const current = await data.getSubscription(c.actor, club.id);
+        if (current && isEntitledStatus(current.status)) {
+          throw new ClubDataError('conflict', 'this club already has a subscription');
+        }
         const { planId, interval } = parse(CheckoutRequestSchema, c.body);
         const plan = (await data.listPlans(ANONYMOUS)).find((pl) => pl.id === planId);
         if (!plan) throw new ClubDataError('invalid', 'unknown plan');
@@ -346,6 +352,8 @@ function routes(data: ClubData): Route<Ctx>[] {
           planId,
           priceId,
           config: c.deps.checkout,
+          // A club subscribing again stays one Stripe customer (one portal, one history).
+          ...(current ? { customerId: current.stripeCustomerId } : {}),
         });
         return { url };
       },
