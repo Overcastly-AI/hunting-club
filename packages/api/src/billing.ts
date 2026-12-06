@@ -131,7 +131,14 @@ export async function createBillingPortal(
  */
 export async function createCheckout(
   api: StripeApi,
-  input: { clubId: string; planId: string; priceId: string; config: CheckoutConfig },
+  input: {
+    clubId: string;
+    planId: string;
+    priceId: string;
+    config: CheckoutConfig;
+    /** The club's existing Stripe customer, if it subscribed before. */
+    customerId?: string;
+  },
 ): Promise<string> {
   const metadata = {
     [STRIPE_METADATA.clubId]: input.clubId,
@@ -141,6 +148,7 @@ export async function createCheckout(
     mode: 'subscription',
     line_items: [{ price: input.priceId, quantity: 1 }],
     client_reference_id: input.clubId,
+    ...(input.customerId ? { customer: input.customerId } : {}),
     metadata,
     subscription_data: { metadata, trial_period_days: CLUB_PRICING.trialDays },
     success_url: input.config.successUrl,
