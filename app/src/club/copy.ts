@@ -65,6 +65,8 @@ export const clubCopy = {
     syncing: 'Updating…',
     syncFailed: 'Could not reach the club service. Your club still works on the radio.',
     unavailable: 'Club sign-in is not available yet.',
+    /** Another phone changed the club's stands or areas (heard over the radio); not synced here yet. */
+    mapBehind: 'The club map changed. It updates when you have signal.',
   },
   signIn: signInCopy,
   members: {

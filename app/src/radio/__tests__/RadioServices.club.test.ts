@@ -1,6 +1,12 @@
 // RadioServices in a club: club check-in places, the board's stands, whole-club chat
 // and the club channels put on the radio (over the mesh FakeRadio, no Bluetooth).
-import { CLUB_PARTY_CHANNEL, MINUTE_MS, MemoryPartyStore, type Placement } from '@huntclub/core';
+import {
+  CLUB_PARTY_CHANNEL,
+  MINUTE_MS,
+  MemoryPartyStore,
+  unixSeconds,
+  type Placement,
+} from '@huntclub/core';
 import { HOME, T0, fixedSun, onAir, party, savedParty } from '@huntclub/core/testing';
 import { AppMessageType, CheckInMode, generatePartyChannelSet } from '@huntclub/mesh';
 import { collect, connectedMesh, seededRandom, tick } from '@huntclub/mesh/testing';
@@ -73,6 +79,17 @@ it('switches every screen to the club: audience, grace time, places, board, chat
   expect(s.chatRadio.segmentOfChannel(CLUB_PARTY_CHANNEL)).toBe('party');
   expect(s.harvestRadio.channelOf('party')).toBe(CLUB_PARTY_CHANNEL);
   expect(s.harvestRadio.audience).toBe('club');
+});
+
+it('watches the club stand list version on the club channel; a free party has none', async () => {
+  const { s, air } = await services(club());
+  s.standList!.announce(T0);
+  await tick(1000);
+  expect(onAir(air, AppMessageType.StandListVersion)).toEqual([
+    expect.objectContaining({ sender: s.client.myNodeNum, version: unixSeconds(T0) }),
+  ]);
+  const free = await services();
+  expect(free.s.standList).toBeNull();
 });
 
 it('puts the club channels on the radio when it has others', async () => {

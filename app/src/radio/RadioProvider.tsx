@@ -16,6 +16,7 @@ import type { ChannelSet, MeshClient } from '@huntclub/mesh';
 import { BoardRadioContext } from '../board/BoardRadio';
 import { ChatRadioContext } from '../chat/ChatRadio';
 import { CheckInRadioContext } from '../checkin/CheckInRadio';
+import { StandListRadioContext } from '../club/StandListSync';
 import { HarvestRadioContext } from '../harvest/HarvestRadio';
 import { mapDataStore, type MapDataStore } from '../map/dataSource';
 import { connectMapData } from '../map/meshMapData';
@@ -201,7 +202,9 @@ export function RadioProvider({
               <HarvestRadioContext.Provider value={services?.harvestRadio ?? null}>
                 <BoardRadioContext.Provider value={boardRadio}>
                   <PartyRadioContext.Provider value={services?.party ?? null}>
-                    {children}
+                    <StandListRadioContext.Provider value={services?.standList ?? null}>
+                      {children}
+                    </StandListRadioContext.Provider>
                   </PartyRadioContext.Provider>
                 </BoardRadioContext.Provider>
               </HarvestRadioContext.Provider>

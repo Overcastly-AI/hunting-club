@@ -15,6 +15,7 @@ import {
   ReceiptService,
   SafetyKeeper,
   MemorySafetyStore,
+  StandListWatch,
   type CoreConfig,
   ChannelApplyError,
   PartyError,
@@ -170,6 +171,8 @@ export class RadioServices extends Emitter<{ change: void }> {
   readonly safety: SafetyKeeper;
   /** Position sharing while checked in (radio setting, and the phone's fix). */
   readonly location: LocationShare;
+  /** The club's stand list version on the club channel (club/StandListSync); none outside a club. */
+  readonly standList: StandListWatch | null;
 
   // The views of the club's stands, areas and grace time: replaced by setClub().
   mapRadio!: MapRadio;
@@ -265,6 +268,7 @@ export class RadioServices extends Emitter<{ change: void }> {
       ...(helpSchedule ? { schedule: helpSchedule } : {}),
     });
     this.helpInbox = new HelpInbox(ctx, this.board);
+    this.standList = club ? new StandListWatch(ctx, PRIMARY_CHANNEL) : null;
     this.overdue = new OverdueMonitor(ctx, {
       checkIns: this.checkIns,
       board: this.board,
@@ -466,5 +470,6 @@ export class RadioServices extends Emitter<{ change: void }> {
     this.delivery.dispose();
     this.heard.dispose();
     this.board.dispose();
+    this.standList?.dispose();
   }
 }

@@ -16,7 +16,7 @@ import {
 } from 'lucide-react-native';
 
 import { makeUiStyles, spacing, uiText } from '../theme';
-import { useClub } from './ClubProvider';
+import { useClub, useClubMapBehind } from './ClubProvider';
 import { clubCopy } from './copy';
 import { hasClubFeatures } from '@huntclub/shared';
 import { entitlementOf } from './entitlement';
@@ -48,6 +48,7 @@ export function ClubSection({ now = Date.now }: { now?: () => number }) {
     radioClub,
     chooseRadioClub,
   } = useClub();
+  const mapBehind = useClubMapBehind();
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState(false);
 
@@ -80,6 +81,7 @@ export function ClubSection({ now = Date.now }: { now?: () => number }) {
           {...(clubs.length > 1 ? { onUseOnRadio: () => void chooseRadioClub(club.id) } : {})}
         />
       ))}
+      {mapBehind ? <Alert variant="info">{copy.mapBehind}</Alert> : null}
       {failed ? (
         <Alert variant="warning" live>
           {copy.syncFailed}

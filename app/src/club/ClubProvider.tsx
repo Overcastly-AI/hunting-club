@@ -4,6 +4,7 @@
  * Nothing here runs for a free user until they join a club or tap Sign in.
  */
 import {
+  MINUTE_MS,
   clubsForAccount,
   type ClubApiClient,
   type ClubSession,
@@ -25,11 +26,13 @@ import {
 
 import type { MyProfile } from '../db/appState';
 import type { SqlDatabase } from '../db/types';
+import { appAway, type AwayState } from '../notifications/away';
 import { useProfile } from '../profile/ProfileProvider';
 import { ClubEntitlementContext, entitlementOf } from './entitlement';
 import type { RadioClub } from '../radio/RadioServices';
 import type { SecureStorage } from '../storage/secure';
 import {
+  EDITS_NOT_SENT,
   isQueued,
   queueArea,
   queueAreaDelete,
@@ -66,7 +69,15 @@ export type ClubServices = {
   secrets: SecureStorage;
   /** Downloads the club's map packs during sync (absent in tests that don't need them). */
   mapPacks?: MapPackSync;
+  /** Whether the app is on screen: coming back syncs (CLUB_SYNC_ON_RETURN_GAP_MS). */
+  away?: AwayState;
 };
+
+/**
+ * Coming back to the app syncs the club (so another phone's stand or area edit shows), at most
+ * this often: the field has poor signal and a battery to save.
+ */
+export const CLUB_SYNC_ON_RETURN_GAP_MS = 5 * MINUTE_MS;
 
 export type ClubState = {
   /**
@@ -129,6 +140,16 @@ export type ClubState = {
    */
   refusedEdits: readonly RefusedEdit[];
   dismissRefusedEdit(key: string): Promise<void>;
+  /**
+   * When this phone's map edits last reached each club (ms), by club id: the radio says so to
+   * the club (StandListSync), so the other phones sync.
+   */
+  mapSentAt: Readonly<Record<string, number>>;
+  /**
+   * The radio heard that the club's map changed on another phone: syncs, and if that can't be
+   * done now (no signal, signed out), the map is behind (useClubMapBehind) until a sync is.
+   */
+  mapChangedElsewhere(): Promise<void>;
 };
 
 /** An edit reached the club, waits on this phone for signal, or the club refused it. */
@@ -154,6 +175,16 @@ export const ClubGroundContext = createContext<ClubGround | null>(null);
 
 export function useClubGround(): ClubGround | null {
   return useContext(ClubGroundContext);
+}
+
+/**
+ * The club's map changed on another phone (heard over the radio) and this phone hasn't synced
+ * it yet: its stands and areas are behind. False outside ClubProvider (free users).
+ */
+const ClubMapBehindContext = createContext(false);
+
+export function useClubMapBehind(): boolean {
+  return useContext(ClubMapBehindContext);
 }
 
 export function useClub(): ClubState {
@@ -191,7 +222,7 @@ export function ClubStateProvider({
   children: ReactNode;
   now?: () => number;
 }) {
-  const { session, api, secrets, mapPacks: mapPackSync } = services;
+  const { session, api, secrets, mapPacks: mapPackSync, away = appAway } = services;
   const [clubs, setClubs] = useState<LocalClub[]>([]);
   const [signedIn, setSignedIn] = useState(false);
   const savedProfile = useProfile().profile; // undefined while loading
@@ -201,6 +232,11 @@ export function ClubStateProvider({
   const [ground, setGround] = useState<ClubGround | null>(null);
   const [refusedEdits, setRefusedEdits] = useState<RefusedEdit[]>([]);
   const [inviteRefusals, setInviteRefusals] = useState<Record<string, InviteRefusal>>({});
+  const [mapSentAt, setMapSentAt] = useState<Record<string, number>>({});
+  const [mapBehind, setMapBehind] = useState(false);
+  /** When the last sync started (ms), and how many downloaded every club. */
+  const lastSync = useRef(-Infinity);
+  const downloads = useRef(0);
 
   /** Reads the clubs again; `renumbered` (from a sync's edits) goes to the radio once. */
   const load = useCallback(
@@ -245,14 +281,22 @@ export function ClubStateProvider({
 
   const sync = useCallback(async () => {
     if (!api || !(await session.isSignedIn())) return { failed: 0 };
+    lastSync.current = now();
     // Map edits made offline go first, so the download that follows has them.
-    const edits = await sendQueuedEdits(db, api, now()).catch(() => ({
-      failed: 1,
-      refused: 0,
-      renumbered: [],
-    }));
+    const edits = await sendQueuedEdits(db, api, now()).catch(() => EDITS_NOT_SENT);
+    if (edits.changed.length > 0) {
+      const sentAt = now();
+      setMapSentAt((was) => ({
+        ...was,
+        ...Object.fromEntries(edits.changed.map((clubId) => [clubId, sentAt])),
+      }));
+    }
     const userId = (await session.user())?.userId;
     const { failed, refused } = await syncAllClubs(db, api, secrets, now(), mapPackSync, userId);
+    if (failed.length === 0) {
+      downloads.current += 1;
+      setMapBehind(false);
+    }
     // Said on the Club tab and the join screen, not counted as "could not reach the club".
     setInviteRefusals(Object.fromEntries(refused.map((r) => [r.clubId, r.reason])));
     // Any edit still waiting stays on the map over what was downloaded.
@@ -308,6 +352,23 @@ export function ClubStateProvider({
       afterEdit(await queueAreaDelete(db, clubId, areaId, now())),
     [afterEdit, db, now],
   );
+  const mapChangedElsewhere = useCallback(async () => {
+    const before = downloads.current;
+    await sync().catch(() => undefined);
+    // Not downloaded (no signal, signed out): it updates at the next sync that is.
+    if (downloads.current === before) setMapBehind(true);
+  }, [sync]);
+
+  // Back on screen: sync, at most every CLUB_SYNC_ON_RETURN_GAP_MS (another phone's edits).
+  useEffect(
+    () =>
+      away.onChange((isAway) => {
+        if (isAway || now() - lastSync.current < CLUB_SYNC_ON_RETURN_GAP_MS) return;
+        void sync().catch(() => undefined);
+      }),
+    [away, now, sync],
+  );
+
   const loadPlan = useCallback((clubId: string) => loadClubPlan(db, clubId), [db]);
   const loadMembers = useCallback((clubId: string) => loadClubMembers(db, clubId), [db]);
 
@@ -360,6 +421,8 @@ export function ClubStateProvider({
       refusedEdits,
       dismissRefusedEdit: dismissRefused,
       inviteRefusals,
+      mapSentAt,
+      mapChangedElsewhere,
     }),
     [
       api,
@@ -372,6 +435,8 @@ export function ClubStateProvider({
       join,
       loadMembers,
       loadPlan,
+      mapChangedElsewhere,
+      mapSentAt,
       myProfile,
       radio,
       refusedEdits,
@@ -390,7 +455,11 @@ export function ClubStateProvider({
     <ClubContext.Provider value={state}>
       <ClubEntitlementContext.Provider value={firstPaid}>
         <ClubMapPacksContext.Provider value={mapPacks}>
-          <ClubGroundContext.Provider value={ground}>{children}</ClubGroundContext.Provider>
+          <ClubGroundContext.Provider value={ground}>
+            <ClubMapBehindContext.Provider value={mapBehind}>
+              {children}
+            </ClubMapBehindContext.Provider>
+          </ClubGroundContext.Provider>
         </ClubMapPacksContext.Provider>
       </ClubEntitlementContext.Provider>
     </ClubContext.Provider>
