@@ -46,7 +46,7 @@ import { statCells, statGrid } from '../testing/stats';
 import { tableRows } from '../testing/tables';
 import { createInviteLink, openInvite } from '../testing/roster';
 import { SAMPLE_CAPTION } from '../pages/SignIn';
-import { SUBSCRIPTION_STRIP } from '../pages/Billing';
+import { REDIRECT_ERRORS, SUBSCRIPTION_STRIP } from '../pages/Billing';
 import { SEASON_AT_A_GLANCE } from '../pages/Harvests';
 import { DRAW_LINE_FIRST, PLAN_NEEDED, START_BUILD } from '../pages/MapPacks';
 import { buildButton, openBuildDialog, packCards, packList, startBuild } from '../testing/mapPacks';
@@ -763,6 +763,19 @@ describe('club pages', () => {
     await vi.waitFor(() => expect(goTo).toHaveBeenCalledTimes(2));
     expect(goTo.mock.calls[1]![0]).toMatch(/cs_test_club_standard_month_/);
     goTo.mockRestore();
+  });
+
+  it('says the club already has a subscription when Checkout is refused, with Manage subscription', async () => {
+    const client = fakeClubClient({ ...sampleData(), subscription: null });
+    // Subscribed since the page loaded (another tab): the club API refuses a second one.
+    vi.spyOn(client, 'startCheckout').mockRejectedValue(new ClubApiRequestError('conflict', 409));
+    renderApp(undefined, servicesFor(client));
+    await signIn();
+    go('#/billing');
+    fireEvent.click(await screen.findByRole('button', { name: CLUB_PRICING.cta }));
+    expect((await screen.findByRole('alert')).textContent).toBe(REDIRECT_ERRORS.subscribed);
+    expect(screen.queryByText(REDIRECT_ERRORS.failed)).toBeNull();
+    expect(screen.getByRole('button', { name: 'Manage subscription' })).toBeTruthy();
   });
 
   it("says payments aren't set up while Stripe prices are unset", async () => {

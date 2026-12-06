@@ -86,18 +86,16 @@ export type MapStyle = {
  *
  * The brief's pitch was 60, but MapLibre draws no fog at 60 or below (it fades the fog in from
  * 60 to 70 degrees, calculateFogBlendOpacity) and the sky only shows past the horizon, so at 60
- * the tilt had neither (UI Director's review, 2026-12-06). At 68 the far ridges haze over as in
- * the reference (3d-desktop.png); MapLibre's own limit is 60, so the map raises it (`maxPitch`).
+ * the tilt had neither (UI Director's review, 2026-12-06). The tilt opens at 65, where the far
+ * ridges start to haze; MapLibre's own limit is 60, so the map raises it (`maxPitch`).
  */
 export const TILT = {
   /**
-   * The camera's pitch, degrees from straight down: the approved brief's 60 (its 3d-desktop.png
-   * shows ridges to the top edge, no sky). MapLibre draws no fog on the terrain below 61 degrees
-   * (sky.ts calculateFogBlendOpacity: 0 under 60, fading in to 70) and the sky only above the
-   * horizon, which at 60 is past the top of the window, so the blends below show from a steeper
-   * drag of the gestures, never at the tilt's own pitch.
+   * The camera's pitch, degrees from straight down: 65 (UI Director's re-review, 2026-12-06),
+   * past the 60 where MapLibre's fog starts (sky.ts calculateFogBlendOpacity: 0 under 60, fading
+   * in to 70), so the far ridges haze on the first tap; a drag tilts on to `maxPitch`.
    */
-  pitch: 60,
+  pitch: 65,
   /** The camera's limit on pitch (MapLibre's own is 60): room to drag into the haze and sky. */
   maxPitch: 72,
   /** How much taller than life the ground is drawn. */
@@ -222,6 +220,12 @@ function sourceSpec(service: TileService, tileHost: string | null): MapStyleSour
   return { type: 'raster', tiles: [url], tileSize: service.tileSize, ...range };
 }
 
+/** The elevation tiles as a raster source (the elevation grain, `GRAIN_SOURCE`). */
+function grainSource(tileHost: string | null): MapStyleSource {
+  const { encoding: _encoding, ...dem } = sourceSpec(TILE_SERVICES.dem, tileHost);
+  return { ...dem, type: 'raster' };
+}
+
 /** Text on its halo, at an opacity. */
 const textPaint = (palette: BasemapPalette, opacity: number, color = palette.label.text) => ({
   'text-color': color,
@@ -320,11 +324,33 @@ function paperPart(ctx: PartContext): PartLayers {
   };
 }
 
-/** The shading from the elevation tiles, lit from the northwest. */
+/**
+ * The elevation grain's source id: the elevation tiles again, read as a picture (`shade.grain`).
+ * The same tiles as the hillshade's, so the same host and credit, and saved with them.
+ */
+export const GRAIN_SOURCE = 'terrain-grain';
+
+/**
+ * The shading from the elevation tiles, lit from the northwest; under it, where the palette has
+ * one, the elevation grain: the Terrarium tiles drawn grey and faint, whose metre-by-metre bands
+ * give flat ground a dim texture where the shading has nothing to show (Night Scout over flat
+ * farmland, UI Director's re-review 2026-12-06).
+ */
 function hillshadePart(ctx: PartContext, opacity: number): PartLayers {
   const { shade } = ctx.palette;
+  const grain: MapStyleLayer[] = shade.grain
+    ? [
+        {
+          id: 'hillshade-grain',
+          type: 'raster',
+          source: GRAIN_SOURCE,
+          paint: { 'raster-opacity': shade.grain * opacity, 'raster-saturation': -1 },
+        },
+      ]
+    : [];
   return {
     under: [
+      ...grain,
       {
         id: 'hillshade',
         type: 'hillshade',
@@ -418,16 +444,18 @@ function roadsPart(ctx: PartContext, opacity: number): PartLayers {
   const source = ctx.source('vectors');
   const majorClasses = ['motorway', 'trunk', 'primary', 'secondary'];
   const minorClasses = ['tertiary', 'minor', 'service', 'unclassified', 'residential'];
+  // Held thin through the hunting zooms, 14 and 15 (UI Director's re-review, 2026-12-06: Hybrid's
+  // roads read thick over the aerial), widening past them.
   const major: [number, number][] = [
     [8, 1],
-    [12, 2.2],
-    [14, 4.2],
-    [18, 12],
+    [12, 2],
+    [15, 3.2],
+    [18, 10],
   ];
   const minor: [number, number][] = [
     [11, 0.5],
-    [14, 2.4],
-    [18, 7],
+    [15, 1.8],
+    [18, 6],
   ];
   /** A casing: the line's own stops, a px wider each side. */
   const casing = (stops: [number, number][]) =>
@@ -874,6 +902,9 @@ export function buildMapStyle(choices: LayerChoices, options: MapStyleOptions): 
   const sources: Record<string, MapStyleSource> = Object.fromEntries(
     services.map((id) => [TILE_SERVICES[id].source, sourceSpec(TILE_SERVICES[id], tileHost)]),
   );
+  // The elevation grain reads the elevation tiles as a picture (`hillshadePart`).
+  if (parts.some((p) => p.layers.under.some((l) => l.source === GRAIN_SOURCE)))
+    sources[GRAIN_SOURCE] = grainSource(tileHost);
   const [baseLayers, ...overlays] = parts;
   const pack = packLayers(palette, options.clubPack, sources);
   // Red light's veil dims what lights the screen (imagery, public land, the shading) under the

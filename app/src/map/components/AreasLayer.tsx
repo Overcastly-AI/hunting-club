@@ -10,7 +10,8 @@ import {
 import { useMemo } from 'react';
 import { Pressable } from 'react-native';
 
-import { sizes, useMapPicture } from '../../theme';
+import { sizes } from '../../theme';
+import { useClubMarkPicture } from '../mapStyleTheme';
 import type { AreaLabel, LabelledArea } from '../mapLabels';
 import { MapLabel } from './MapLabel';
 
@@ -66,7 +67,7 @@ export function AreasLayer({
     }),
     [areas],
   );
-  const picture = useMapPicture().area;
+  const picture = useClubMarkPicture().area;
   if (shapes.features.length === 0) return null;
   const layers = areaLayers(id, picture, { onLight, opacity });
   return (

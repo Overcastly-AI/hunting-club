@@ -86,12 +86,12 @@ export const mapChrome = {
   },
   /**
    * The joined HUD icon group (redesign spec 3, MapIconGroup): one HUD surface, cells divided by
-   * 1 px hairlines, radius lg. Drawn `width` wide with cells `cell` tall: 36 x 36 on desktop,
-   * 40 wide x 48 tall on touch (so every cell is a full tap target tall).
+   * 1 px hairlines, radius lg. Every cell is a full tap target, `cell` px square inside the
+   * group's 1 px edge, on a desktop, on touch and in the app (UI Director's re-review,
+   * 2026-12-06: Fit property measured 36 and 40 wide).
    */
   iconGroup: {
-    width: { desktop: 36, touch: 40 },
-    cell: { desktop: 36, touch: sizes.minTapTarget },
+    cell: sizes.minTapTarget,
   },
   /**
    * The app's compass (MapCompass): one more icon group cell under the group, on its surface and

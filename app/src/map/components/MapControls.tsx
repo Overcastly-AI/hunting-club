@@ -19,11 +19,14 @@ export const CONTROL_LABELS = {
 export const RESET_HINT =
   "Turns the map north up and flat and centres it on you, else on your club's ground or the map you saved last";
 
-/** The group's cells on touch: 40 wide, 48 tall (`mapChrome.iconGroup`). */
+/** The group's cells: a full tap target square (`mapChrome.iconGroup`). */
 export const GROUP_CELL = {
-  width: mapChrome.iconGroup.width.touch,
-  height: mapChrome.iconGroup.cell.touch,
+  width: mapChrome.iconGroup.cell,
+  height: mapChrome.iconGroup.cell,
 } as const;
+
+/** The group's width: its cells inside its 1 px edge. */
+export const GROUP_WIDTH = GROUP_CELL.width + 2 * UI_BORDER_WIDTH;
 
 /**
  * The group's HUD surface: its width, edge, fill, radius and shadow. The compass (MapCompass) is
@@ -31,7 +34,7 @@ export const GROUP_CELL = {
  */
 export const groupSurface = (ui: UiTheme) =>
   ({
-    width: GROUP_CELL.width,
+    width: GROUP_WIDTH,
     borderRadius: ui.radius.lg,
     borderWidth: UI_BORDER_WIDTH,
     borderColor: ui.colors['hud-border'],
@@ -62,7 +65,7 @@ export const controlCells = (shown: { fitProperty: boolean; search: boolean }) =
 
 /**
  * The right-edge icon group (redesign spec 6.8, MapIconGroup): one HUD surface, radius lg, its
- * cells 40 wide and 48 tall divided by 1 px hairlines: Layers and Reset the map, each with a
+ * cells 48 px square divided by 1 px hairlines: Layers and Reset the map, each with a
  * spoken name. No zoom buttons (pinch and double-tap zoom). Reset the map is what Find me was,
  * grown into the one way back: it keeps Find me's place and crosshair (it finds you first), and
  * also turns the map north up and flat. Fit property frames the club's ground (as the web's map
