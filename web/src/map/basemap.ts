@@ -1,8 +1,8 @@
 // What the club plan is drawn on, as My club and Stands and areas choose it: the layer choices
 // this browser remembers (the basemap, each overlay's switch and opacity), and the club's newest
 // ready map pack of the chosen basemap's base. The map draws both with MapLibre (engine.ts): the
-// catalog's style read straight from its tile hosts (the CSP's MAP_TILE_ORIGINS), and the pack
-// read from the admin's own origin (packProtocol.ts), which still shows when the hosts cannot be
+// catalog's style read through our tile host (the CSP's MAP_TILE_ORIGINS), and the pack read
+// from the admin's own origin (packProtocol.ts), which still shows when the tiles cannot be
 // reached.
 import {
   baseOf,

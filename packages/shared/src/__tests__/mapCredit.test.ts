@@ -25,8 +25,6 @@ const everything = (basemap: (typeof BASEMAP_LAYER_IDS)[number]): LayerChoices =
     chooseBasemap(DEFAULT_LAYER_CHOICES, basemap),
   );
 
-const CONTOURS = { url: 'pmtiles://https://example.test/c.pmtiles', credits: ['usgs'] } as const;
-
 describe('the map credit', () => {
   it('credits the sources drawn now, each once, bottom first', () => {
     expect(mapCredits(DEFAULT_LAYER_CHOICES)).toEqual(['usda', 'usgs', 'tilezen', 'openfreemap']);
@@ -41,11 +39,10 @@ describe('the map credit', () => {
     expect(mapCredits(switchOverlay(land, 'publicLand', false))).not.toContain('padus');
   });
 
-  it('never lists USGS twice: tilted, with a pack, with contours and every layer on', () => {
+  it('never lists USGS twice: tilted, with a pack and every layer on', () => {
     const credits = mapCredits(everything('hybrid'), {
       pack: BASEMAPS.aerial,
       tilted: true,
-      contours: CONTOURS,
     });
     expect(new Set(credits).size).toBe(credits.length);
     for (const form of ['full', 'short'] as const) {
@@ -113,7 +110,7 @@ describe('fitting the credit', () => {
     for (const basemap of BASEMAP_LAYER_IDS)
       for (const tilted of [false, true]) {
         const room = 390 - 2 * 12 - (tilted ? 0 : 130);
-        const credits = mapCredits(everything(basemap), { tilted, contours: CONTOURS });
+        const credits = mapCredits(everything(basemap), { tilted });
         const fit = fitCredit(credits, room);
         expect(fit.form).not.toBe('collapsed');
         expect(fit.lines.length).toBeLessThanOrEqual(CREDIT_FIT.maxLines);

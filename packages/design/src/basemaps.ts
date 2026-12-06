@@ -73,9 +73,8 @@ export interface BasemapPalette {
   readonly label: { readonly text: string; readonly halo: string };
   /**
    * The contours' minor (40 ft, 20 ft close in) and index (200 ft, 100 ft close in) lines and
-   * their elevation labels: the slot the pre-built contour tiles fill (docs/research/
-   * contours-pipeline-2026-12-06.md); no style draws them yet. Night Scout's dim amber minor
-   * and brighter index lines wait on them too.
+   * their elevation labels, drawn from the pre-built contour tiles (@huntclub/shared contours.ts):
+   * Hybrid's cream and gold, Topo's warm browns, Night Scout's dim amber minor and brighter index.
    */
   readonly contour: { readonly minor: string; readonly index: string; readonly label: string };
   /**

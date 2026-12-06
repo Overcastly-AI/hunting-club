@@ -1,9 +1,10 @@
 // Map-pack builder Lambda: invoked asynchronously by the club API (never on a schedule).
-// Builds one club's PMTiles pack from USGS tiles and records it; the logic lives in
+// Builds one club's PMTiles pack from USGS tiles, and its contour extract, and records it; the logic lives in
 // @huntclub/api. Logs only ids and sizes, never tile bodies.
 import {
   buildMapPack,
   clubDataForTable,
+  hostedContours,
   mapPackUploader,
   missingEnv,
   politeTileFetcher,
@@ -25,6 +26,9 @@ export const handler = async (event: unknown) => {
     data: clubDataForTable(env(API_ENV.tableName)),
     fetchTile: politeTileFetcher({ fetch, userAgent: userAgent(env(API_ENV.webOrigin)) }),
     putObject: mapPackUploader(env(API_ENV.mapPackBucket)),
+    // The pack's contours, cut from the hosted archive on the tile host.
+    contours: hostedContours(),
+    warn: (message) => console.warn(message),
   });
   console.log(`map pack ${pack.id} for club ${pack.clubId}: ${pack.status}`);
   return { packId: pack.id };

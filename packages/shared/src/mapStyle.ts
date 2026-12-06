@@ -3,8 +3,9 @@
 // catalog's choices (mapLayers.ts `mapDraws`), the tile services (maps.ts) and the basemap
 // palettes (@huntclub/design/basemaps). Hunt Hybrid (the default) is the USGS aerial with the
 // shading, water, roads and names over it; Hunt Topo is the same drawing on paper, Night Scout in
-// the dark theme and Night Scout in red light's reds. Every source is free and keyless, and read
-// straight from its host, so a free user never calls our backend.
+// the dark theme and Night Scout in red light's reds. Every source is free and keyless, read
+// through our tile host (tileHost.ts; owner decision D4: free users may read tiles from it, and
+// call nothing else of ours) or, with `tileHost: null` (the app), straight from its upstream.
 
 import {
   BASEMAP_STYLE_IDS,
@@ -22,6 +23,7 @@ import {
   DEFAULT_LAYER_CHOICES,
   mapDraws,
   servicesDrawn,
+  switchOverlay,
   type BasemapBase,
   type BasemapLayerId,
   type LayerChoices,
@@ -29,16 +31,17 @@ import {
   type MapStyleEntry,
   mapTheme,
 } from './mapLayers';
+import { CONTOURS } from './contours';
 import {
   serviceCredit,
   TILE_SERVICES,
   tileZoomOf,
   USGS_TILE_SIZE,
   type Bounds,
-  type CreditId,
   type TileService,
   type TileServiceId,
 } from './maps';
+import { OPENFREEMAP_GLYPHS, TILE_HOST, viaTileHost } from './tileHost';
 
 /**
  * A style source or layer as the MapLibre style spec has it. Kept as plain JSON here (no MapLibre
@@ -113,22 +116,36 @@ export const TILT = {
 /** The web's 3D toggle's spoken name (its tooltip; a screen reader adds on or off). */
 export const TILT_CONTROL = '3D terrain';
 
+/** The contour layers' ids: the minor and index lines and the labels, far out and close in. */
+export const CONTOUR_LAYERS = {
+  minor: 'contours-minor',
+  index: 'contours-index',
+  label: 'contours-label',
+  minorClose: 'contours-minor-close',
+  indexClose: 'contours-index-close',
+  labelClose: 'contours-label-close',
+} as const;
+
 /**
  * The layers a tilted map leaves out: the minor contours, so only the index lines (200 ft, 100 ft
  * close in) draw over the raised ground, which otherwise fills with lines at the horizon.
  */
-export const TILT_HIDDEN_LAYERS: readonly string[] = ['contours-minor'];
+export const TILT_HIDDEN_LAYERS: readonly string[] = [
+  CONTOUR_LAYERS.minor,
+  CONTOUR_LAYERS.minorClose,
+];
 
 /** Whether a basemap can tilt to 3D in a theme: the aerial's (Hunt Hybrid's) palette has a sky. */
 export const canTilt = (basemap: BasemapLayerId, theme: ThemeName): boolean =>
   stylePalette(BASEMAP_LAYERS[basemap].base, theme).sky !== null;
 
 /**
- * OpenFreeMap's glyphs for the basemap's names (Noto Sans: the owner's font decision for map
- * labels is open; the club's own names on the web are Archivo). The app's offline packs save the
- * ranges a style uses.
+ * OpenFreeMap's glyphs for the basemap's names and the contour labels (Noto Sans: the owner's
+ * font decision for map labels is open; the club's own names on the web are Archivo), through
+ * the tile host where there is one. The app's offline packs save the ranges a style uses.
  */
-export const STYLE_GLYPHS = 'https://tiles.openfreemap.org/fonts/{fontstack}/{range}.pbf';
+export const styleGlyphs = (tileHost: string | null): string =>
+  viaTileHost(OPENFREEMAP_GLYPHS, tileHost);
 
 const FONT = {
   regular: ['Noto Sans Regular'],
@@ -144,30 +161,6 @@ export const RED_LIGHT_VEIL = 'red-light-veil';
 
 /** Layer id of PAD-US public land (screenshot shots and tests find it by this). */
 export const PUBLIC_LAND_LAYER = 'public-land';
-
-/**
- * The pre-built contour tiles (docs/research/contours-pipeline-2026-12-06.md): a vector source
- * whose `contour` layer has each line's `ele_ft` and `index` (1 on the 200 ft lines, 100 ft from
- * zoom 15), read from a PMTiles archive (hosted, and in club packs).
- */
-export type ContourSource = {
-  /** `pmtiles://` URL of the archive (or a TileJSON). */
-  url: string;
-  /** Who the lines are credited to (the elevation they are drawn from). */
-  credits: readonly CreditId[];
-};
-
-/**
- * The contour tiles' slot: null until the pipeline ships (the owner's approval of its build
- * tools), so the Contours overlay is the USGS image export until then, off by default. Setting
- * it draws the Contours overlay from these tiles instead, in every style (the palettes' `contour`
- * colours), with their elevation labels; mapLayers.ts PRESET_CONTOURS then puts them in Hybrid's
- * and Topo's presets.
- */
-export const CONTOUR_SOURCE: ContourSource | null = null;
-
-/** The style's source id for the pre-built contours. */
-const CONTOUR_SOURCE_ID = 'contours';
 
 /** The palette a part of the map is drawn in: the aerial's (Hybrid), or the paper's for the theme. */
 export function stylePalette(base: BasemapBase, theme: ThemeName): BasemapPalette {
@@ -203,23 +196,28 @@ const NAME = ['get', 'name'];
 const inClass = (...classes: string[]) => ['in', ['get', 'class'], ['literal', classes]];
 const notTunnel = ['!=', ['get', 'brunnel'], 'tunnel'];
 
-/** A source's MapLibre definition. */
-function sourceSpec(service: TileService): MapStyleSource {
+/**
+ * A source's MapLibre definition, read through `tileHost` (null: from its upstream). An archive
+ * is read by range (`pmtiles://`: MapLibre Native's own, the web's packProtocol).
+ */
+function sourceSpec(service: TileService, tileHost: string | null): MapStyleSource {
   const range = {
     ...(service.minTileZoom > 0 ? { minzoom: service.minTileZoom } : {}),
     maxzoom: service.maxTileZoom,
     attribution: serviceCredit(service),
   };
-  if (service.format === 'vector') return { type: 'vector', url: service.tileUrl, ...range };
+  const url = viaTileHost(service.tileUrl, tileHost);
+  if (service.format === 'vector')
+    return { type: 'vector', url: service.kind === 'archive' ? `pmtiles://${url}` : url, ...range };
   if (service.format === 'raster-dem')
     return {
       type: 'raster-dem',
-      tiles: [service.tileUrl],
+      tiles: [url],
       tileSize: service.tileSize,
       encoding: 'terrarium',
       ...range,
     };
-  return { type: 'raster', tiles: [service.tileUrl], tileSize: service.tileSize, ...range };
+  return { type: 'raster', tiles: [url], tileSize: service.tileSize, ...range };
 }
 
 /** Text on its halo, at an opacity. */
@@ -246,11 +244,10 @@ type PartLayers = { under: MapStyleLayer[]; names: MapStyleLayer[] };
 
 const none: PartLayers = { under: [], names: [] };
 
-/** What a part needs to be drawn: its palette, the imagery's paint, sources and contours. */
+/** What a part needs to be drawn: its palette and its sources' ids. */
 type PartContext = {
   palette: BasemapPalette;
   source: (id: TileServiceId) => string;
-  contours: ContourSource | null;
 };
 
 /** Raster paint for imagery: the palette's lift, or red light's grey under its veil. */
@@ -601,40 +598,83 @@ function labelsPart(ctx: PartContext, opacity: number): PartLayers {
   };
 }
 
-/** The pre-built contours: minor and index lines, labels on the index lines. */
+/** A contour's label: its elevation in feet with the foot mark, 2,200'. */
+const contourLabel = [
+  'concat',
+  ['number-format', ['get', CONTOURS.field], { locale: 'en-US' }],
+  "'",
+];
+
+/** The map zoom from which the index lines are labelled (below it they crowd the names). */
+export const CONTOUR_LABEL_ZOOM = 12;
+
+/** Whether a line's elevation is a multiple of `ft`. */
+const everyFt = (ft: number) => ['==', ['%', ['get', CONTOURS.field], ft], 0];
+
+/**
+ * The pre-built contours (contours.ts CONTOURS): minor and index lines, 40 ft and 200 ft, then
+ * 20 ft and 100 ft from map zoom 15, each band its own layers (`CONTOUR_LAYERS`), and the
+ * index lines labelled in feet (2,200'). The minor lines are left out while tilted
+ * (TILT_HIDDEN_LAYERS).
+ */
 function vectorContours(ctx: PartContext, opacity: number): PartLayers {
   const { contour } = ctx.palette;
-  const source = CONTOUR_SOURCE_ID;
-  const isIndex = ['==', ['get', 'index'], 1];
-  const contourLine = (id: string, index: boolean, color: string, width: unknown) => ({
+  const source = ctx.source('contours');
+  const sourceLayer = CONTOURS.sourceLayer;
+  const { far, close } = CONTOURS.intervals;
+  const zooms = (closeIn: boolean) =>
+    closeIn ? { minzoom: CONTOURS.closeZoom } : { maxzoom: CONTOURS.closeZoom };
+  const line = (
+    id: string,
+    closeIn: boolean,
+    filter: unknown[],
+    color: string,
+    width: unknown,
+  ): MapStyleLayer => ({
     id,
-    type: 'line' as const,
+    type: 'line',
     source,
-    'source-layer': 'contour',
-    filter: index ? isIndex : ['!', isIndex],
+    'source-layer': sourceLayer,
+    ...zooms(closeIn),
+    filter,
     layout: { 'line-join': 'round' },
     paint: { 'line-color': color, 'line-width': width, 'line-opacity': opacity },
   });
+  const minorWidth = curve([12, 0.5], [16, 1]);
+  const indexWidth = curve([12, 1], [16, 1.8]);
+  const lines = (closeIn: boolean, step: { minor: number; index: number }) => [
+    line(
+      closeIn ? CONTOUR_LAYERS.minorClose : CONTOUR_LAYERS.minor,
+      closeIn,
+      ['all', everyFt(step.minor), ['!', everyFt(step.index)]],
+      contour.minor,
+      minorWidth,
+    ),
+    line(
+      closeIn ? CONTOUR_LAYERS.indexClose : CONTOUR_LAYERS.index,
+      closeIn,
+      everyFt(step.index),
+      contour.index,
+      indexWidth,
+    ),
+  ];
+  const label = (closeIn: boolean, step: { index: number }, minzoom: number): MapStyleLayer => ({
+    id: closeIn ? CONTOUR_LAYERS.labelClose : CONTOUR_LAYERS.label,
+    type: 'symbol',
+    source,
+    'source-layer': sourceLayer,
+    minzoom,
+    ...(closeIn ? {} : { maxzoom: CONTOURS.closeZoom }),
+    filter: everyFt(step.index),
+    layout: {
+      ...lineName(basemapText.min, FONT.regular),
+      'text-field': contourLabel,
+    },
+    paint: textPaint(ctx.palette, opacity, contour.label),
+  });
   return {
-    under: [
-      contourLine('contours-minor', false, contour.minor, curve([12, 0.5], [16, 1])),
-      contourLine('contours-index', true, contour.index, curve([12, 1], [16, 1.8])),
-    ],
-    names: [
-      {
-        id: 'contours-label',
-        type: 'symbol',
-        source,
-        'source-layer': 'contour',
-        minzoom: 13,
-        filter: isIndex,
-        layout: {
-          ...lineName(basemapText.min, FONT.regular),
-          'text-field': ['concat', ['number-format', ['get', 'ele_ft'], { locale: 'en-US' }], "'"],
-        },
-        paint: textPaint(ctx.palette, opacity, contour.label),
-      },
-    ],
+    under: [...lines(false, far), ...lines(true, close)],
+    names: [label(false, far, CONTOUR_LABEL_ZOOM), label(true, close, CONTOURS.closeZoom)],
   };
 }
 
@@ -652,10 +692,7 @@ function partLayers(draw: MapDraw, ctx: PartContext): PartLayers {
     case 'water':
       return waterPart(ctx, draw.opacity);
     case 'contours':
-      // The pre-built contours where they exist, else the USGS image (off by default).
-      return ctx.contours
-        ? vectorContours(ctx, draw.opacity)
-        : rasterPart('contours', 'contours', ctx, draw.opacity);
+      return vectorContours(ctx, draw.opacity);
     case 'roads':
       return roadsPart(ctx, draw.opacity);
     case 'labels':
@@ -668,8 +705,12 @@ export type MapStyleOptions = {
   theme: ThemeName;
   /** The club's map pack, as a raster source each surface reads its own way (app: the file). */
   clubPack?: MapStyleSource | null;
-  /** The pre-built contours (CONTOUR_SOURCE unless given). */
-  contours?: ContourSource | null;
+  /**
+   * Where the tiles are read from: the tile host (TILE_HOST, the default; the web), or null for
+   * each upstream host (the app: its saved offline areas are keyed by those URLs). Our own
+   * contours are on the tile host either way.
+   */
+  tileHost?: string | null;
   /** Tilted to 3D (`TILT`): terrain, sky and fog, where the basemap `canTilt` (else ignored). */
   tilted?: boolean;
 };
@@ -746,34 +787,18 @@ export function packStyle(
   return { version: 8, name: palette.name, sources, layers };
 }
 
-/** What a style is drawn from, for its sources and its credit (mapCredit.ts). */
-export type StyleSources = {
-  /** The tile services, each once, bottom first. */
-  services: TileServiceId[];
-  /** The pre-built contours, where they are drawn. */
-  contours: ContourSource | null;
-};
-
 /**
- * Every source the style of a set of choices reads: the services its parts draw (`servicesDrawn`),
- * the elevation again while tilted (the terrain), and the pre-built contours in place of the USGS
- * image wherever the Contours overlay draws. The one
+ * Every tile service the style of a set of choices reads, each once, bottom first: the services
+ * its parts draw (`servicesDrawn`) and the elevation again while tilted (the terrain). The one
  * list `buildMapStyle` makes its sources from and the map's credit is built from, so the credit
  * names exactly what is on the map.
  */
 export function styleSources(
   choices: LayerChoices,
-  options: { contours?: ContourSource | null | undefined; tilted?: boolean | undefined } = {},
-): StyleSources {
-  const slot = options.contours === undefined ? CONTOUR_SOURCE : options.contours;
+  options: { tilted?: boolean | undefined } = {},
+): TileServiceId[] {
   const services = servicesDrawn(choices);
-  // The pre-built contours stand in for the USGS image wherever the Contours overlay draws.
-  const contours = slot && services.includes('contours') ? slot : null;
-  const read = contours ? services.filter((id) => id !== 'contours') : services;
-  return {
-    services: options.tilted && !read.includes('dem') ? [...read, 'dem'] : read,
-    contours,
-  };
+  return options.tilted && !services.includes('dem') ? [...services, 'dem'] : services;
 }
 
 /**
@@ -788,23 +813,14 @@ export function buildMapStyle(choices: LayerChoices, options: MapStyleOptions): 
   const base = BASEMAP_LAYERS[choices.basemap].base;
   const palette = stylePalette(base, options.theme);
   const tilt = options.tilted && palette.sky ? palette.sky : null;
+  const tileHost = options.tileHost === undefined ? TILE_HOST : options.tileHost;
   // The terrain reads the elevation as a source of its own (`tiltSpec`).
-  const { services, contours } = styleSources(choices, { contours: options.contours });
-  const ctx: PartContext = {
-    palette,
-    source: (id) => TILE_SERVICES[id].source,
-    contours,
-  };
+  const services = styleSources(choices);
+  const ctx: PartContext = { palette, source: (id) => TILE_SERVICES[id].source };
   const parts = mapDraws(choices).map((draw) => ({ draw, layers: partLayers(draw, ctx) }));
   const sources: Record<string, MapStyleSource> = Object.fromEntries(
-    services.map((id) => [TILE_SERVICES[id].source, sourceSpec(TILE_SERVICES[id])]),
+    services.map((id) => [TILE_SERVICES[id].source, sourceSpec(TILE_SERVICES[id], tileHost)]),
   );
-  if (contours)
-    sources[CONTOUR_SOURCE_ID] = {
-      type: 'vector',
-      url: contours.url,
-      attribution: serviceCredit(contours),
-    };
   const [baseLayers, ...overlays] = parts;
   const pack = packLayers(palette, options.clubPack, sources);
   // Red light's veil dims what lights the screen (imagery, public land, the shading) under the
@@ -825,7 +841,7 @@ export function buildMapStyle(choices: LayerChoices, options: MapStyleOptions): 
         },
       ]
     : [];
-  const tilted = tilt ? tiltSpec(tilt, sources) : null;
+  const tilted = tilt ? tiltSpec(tilt, sources, tileHost) : null;
   const layers = [
     groundLayer(palette),
     ...baseLayers!.layers.under,
@@ -839,7 +855,7 @@ export function buildMapStyle(choices: LayerChoices, options: MapStyleOptions): 
   return {
     version: 8,
     name: palette.name,
-    ...(usesGlyphs ? { glyphs: STYLE_GLYPHS } : {}),
+    ...(usesGlyphs ? { glyphs: styleGlyphs(tileHost) } : {}),
     sources,
     layers,
     ...tilted,
@@ -850,8 +866,9 @@ export function buildMapStyle(choices: LayerChoices, options: MapStyleOptions): 
 function tiltSpec(
   sky: NonNullable<BasemapPalette['sky']>,
   sources: Record<string, MapStyleSource>,
+  tileHost: string | null,
 ): Pick<MapStyle, 'terrain' | 'sky'> {
-  sources[TILT.source] = sourceSpec(TILE_SERVICES.dem);
+  sources[TILT.source] = sourceSpec(TILE_SERVICES.dem, tileHost);
   const { blend } = TILT;
   return {
     terrain: { source: TILT.source, exaggeration: TILT.exaggeration },
@@ -901,14 +918,20 @@ export const basemapStyle = (basemap: BasemapLayerId, options: MapStyleOptions):
   buildMapStyle(chooseBasemap(DEFAULT_LAYER_CHOICES, basemap), options);
 
 /**
- * The style an offline pack of one service downloads with (the app's OfflineManager needs a
- * style): that service alone, drawn as the map draws it, so its tiles (and for the vectors, the
- * glyphs of every name) are the ones the live map asks for. The vectors are Topo's drawing:
- * every vector layer any style reads.
+ * The style an offline pack of one cached service downloads with (the app's OfflineManager needs
+ * a style): that service alone, drawn as the app's map draws it (from the upstream hosts), so its
+ * tiles (and for the vectors, the glyphs of every name) are the ones the live map asks for. The
+ * vectors are Topo's drawing, every vector layer any style reads, less the contours (an archive,
+ * never saved this way).
  */
 export function serviceStyle(service: TileServiceId): MapStyle {
-  if (service === 'vectors') return basemapStyle('topo', { theme: 'light', contours: null });
   const spec = TILE_SERVICES[service];
+  if (spec.kind !== 'cached') throw new Error(`${service} is not saved with a download`);
+  if (service === 'vectors')
+    return buildMapStyle(
+      switchOverlay(chooseBasemap(DEFAULT_LAYER_CHOICES, 'topo'), 'contours', false),
+      { theme: 'light', tileHost: null },
+    );
   const layer: MapStyleLayer =
     spec.format === 'raster-dem'
       ? { id: spec.source, type: 'hillshade', source: spec.source }
@@ -916,7 +939,7 @@ export function serviceStyle(service: TileServiceId): MapStyle {
   return {
     version: 8,
     name: spec.label,
-    sources: { [spec.source]: sourceSpec(spec) },
+    sources: { [spec.source]: sourceSpec(spec, null) },
     layers: [layer],
   };
 }

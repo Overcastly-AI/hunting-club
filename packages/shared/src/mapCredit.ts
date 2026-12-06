@@ -8,7 +8,7 @@
 import { basemapText } from '@huntclub/design/basemaps';
 
 import type { LayerChoices } from './mapLayers';
-import { styleSources, type ContourSource } from './mapStyle';
+import { styleSources } from './mapStyle';
 import { MAP_CREDITS, TILE_SERVICES, type CreditId, type TileService } from './maps';
 
 /** What else is on the map besides the choices' layers. */
@@ -17,8 +17,6 @@ export type MapCreditOptions = {
   pack?: Pick<TileService, 'credits'> | null;
   /** Tilted to 3D: the elevation is read again for the terrain. */
   tilted?: boolean;
-  /** The pre-built contours (CONTOUR_SOURCE unless given). */
-  contours?: ContourSource | null;
 };
 
 /**
@@ -29,13 +27,10 @@ export function mapCredits(
   choices: LayerChoices | null,
   options: MapCreditOptions = {},
 ): CreditId[] {
-  const sources = choices
-    ? styleSources(choices, { tilted: options.tilted, contours: options.contours })
-    : { services: [], contours: null };
+  const services = choices ? styleSources(choices, { tilted: options.tilted }) : [];
   return [
     ...new Set([
-      ...sources.services.flatMap((id) => TILE_SERVICES[id].credits),
-      ...(sources.contours?.credits ?? []),
+      ...services.flatMap((id) => TILE_SERVICES[id].credits),
       ...(options.pack?.credits ?? []),
     ]),
   ];

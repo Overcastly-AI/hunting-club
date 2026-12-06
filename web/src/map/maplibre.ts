@@ -1,8 +1,8 @@
 // MapLibre GL JS, the only module that imports it (engine.ts loads it on first use). Its
 // stylesheet is bundled (style-src 'self'), its worker is our own file (worker-src 'self'), and
-// the club's map packs are read through our pmtiles protocol (packProtocol.ts). Tiles, glyphs
-// and the vector TileJSON come straight from the catalog's hosts (MAP_TILE_ORIGINS, which the
-// CSP's connect-src and img-src allow).
+// the club's map packs and the contours are read through our pmtiles protocol (packProtocol.ts).
+// Tiles, glyphs, the vector TileJSON and the contours come from our tile host
+// (MAP_TILE_ORIGINS, which the CSP's connect-src and img-src allow).
 import 'maplibre-gl/dist/maplibre-gl.css';
 import workerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?url';
 import {

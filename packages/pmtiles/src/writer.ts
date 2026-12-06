@@ -1,6 +1,6 @@
 /**
  * A minimal PMTiles v3 writer (format.ts has the layout)
- * for raster map packs: tiles sorted by Hilbert tile id (clustered), gzip-compressed
+ * for map packs (raster, and the contours' vector extract): tiles sorted by Hilbert tile id (clustered), gzip-compressed
  * directories and JSON metadata, tiles stored as-is (already JPEG/PNG), identical
  * tiles stored once. Small archives (a club's property) are built in memory.
  */
@@ -36,6 +36,8 @@ export interface ArchiveOptions {
   bounds: readonly [number, number, number, number];
   /** Free-form JSON metadata (attribution, name, …). */
   metadata?: Record<string, unknown>;
+  /** Gzip each tile (vector tiles; images are compressed already). Default: stored as given. */
+  gzipTiles?: boolean;
 }
 
 class Bytes {
@@ -97,7 +99,11 @@ const e7 = (deg: number) => Math.round(deg * E7);
 /** Builds a complete .pmtiles archive. Throws on duplicate or out-of-range tiles. */
 export function writePmtiles(tiles: Iterable<Tile>, options: ArchiveOptions): Buffer {
   const sorted = [...tiles]
-    .map((t) => ({ ...t, tileId: zxyToTileId(t.z, t.x, t.y) }))
+    .map((t) => ({
+      ...t,
+      data: options.gzipTiles ? new Uint8Array(gzipSync(t.data)) : t.data,
+      tileId: zxyToTileId(t.z, t.x, t.y),
+    }))
     .sort((a, b) => a.tileId - b.tileId);
   if (sorted.length === 0) throw new Error('a map pack needs at least one tile');
 
@@ -159,7 +165,7 @@ export function writePmtiles(tiles: Iterable<Tile>, options: ArchiveOptions): Bu
   u64(contents.size, F.tileContents);
   header.writeUInt8(1, F.clustered);
   header.writeUInt8(COMPRESSION.gzip, F.internalCompression);
-  header.writeUInt8(COMPRESSION.none, F.tileCompression); // tiles are JPEG/PNG already
+  header.writeUInt8(options.gzipTiles ? COMPRESSION.gzip : COMPRESSION.none, F.tileCompression);
   header.writeUInt8(options.tileType, F.tileType);
   header.writeUInt8(minZoom, F.minZoom);
   header.writeUInt8(maxZoom, F.maxZoom);

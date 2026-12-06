@@ -38,7 +38,7 @@ export function estimateDownload(
 /**
  * The tile services a download saves, each once: its basemaps' (the aerial, or the vector paper and
  * its elevation), then the cached ones among those drawn (shared `savedServicesDrawn`). Exports
- * (contours, public land) are live only and never saved.
+ * (public land) and the contours' archive are live only and never saved this way.
  */
 export const downloadServices = (request: {
   basemaps: readonly TileServiceId[];

@@ -8,6 +8,7 @@ import {
   webDistPath as defaultWebDistPath,
 } from './paths';
 import { ApiStack } from './stacks/api-stack';
+import { TilesStack } from './stacks/tiles-stack';
 import { WebStack } from './stacks/web-stack';
 
 export interface BuildOptions {
@@ -40,9 +41,11 @@ export function buildApp(config: EnvConfig, app = new App(), options: BuildOptio
   });
   // The club table and user pool are owned by config.dataStackName, not by CDK.
   const api = new ApiStack(app, `${prefix}-Api`, { env, config, packBucket: web.bucket });
+  // The map tile host (tiles.<domain>): mirrors and the pre-built contours.
+  const tiles = new TilesStack(app, `${prefix}-Tiles`, { env, config });
 
   Tags.of(app).add('Project', PROJECT);
   Tags.of(app).add('Env', config.name);
 
-  return { app, stacks: { web, api } };
+  return { app, stacks: { web, api, tiles } };
 }
