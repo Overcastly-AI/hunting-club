@@ -28,7 +28,8 @@ const positionAt = (place: LatLon) => ({ coords: { latitude: place.lat, longitud
  * Stand-ins for the map's components, so screens with a map (the map strips above Chat and
  * Check In) render in Jest. The map and its markers draw their React children as plain
  * views, which is what the screen tests audit (the markers' plates, labels and tap areas);
- * the basemap draws nothing, and sources and layers only name themselves (FakeSource).
+ * the basemap draws nothing, and sources and layers only name themselves (FakeSource), a layer's
+ * style first going through MapLibre's own conversion as on the phone.
  */
 const drawChildren = ({ children, testID }: { children?: ReactNode; testID?: string }) =>
   createElement(View, { testID }, children);
@@ -49,6 +50,28 @@ const { useFrozenId } = jest.requireActual(`${LIBRARY}hooks/useFrozenId`) as {
 const { cloneReactChildrenWithProps } = jest.requireActual(`${LIBRARY}utils`) as {
   cloneReactChildrenWithProps: (children: ReactNode, props: Record<string, string>) => ReactNode;
 };
+/**
+ * How MapLibre turns a layer's paint, layout and filter into what it hands the native map, in
+ * JavaScript, as the layer draws (`Layer`): a property it doesn't know, or a value it can't pass
+ * (null, undefined), throws there and stops the screen. The fake layer runs the same.
+ */
+const { mergeStyleProps } = jest.requireActual(`${LIBRARY}utils/convertStyleSpec`) as {
+  mergeStyleProps: (paint?: unknown, layout?: unknown, style?: undefined) => unknown;
+};
+const { transformStyle } = jest.requireActual(`${LIBRARY}utils/StyleValue`) as {
+  transformStyle: (style: unknown) => unknown;
+};
+const { getNativeFilter } = jest.requireActual(`${LIBRARY}utils/getNativeFilter`) as {
+  getNativeFilter: (filter: unknown) => unknown;
+};
+
+/**
+ * The MapLibre style spec MapLibre React Native is built against (its own dependency, by path:
+ * no new package), for tests that check the app's styles as the phone's map reads them.
+ */
+export const mapLibreStyleSpec = jest.requireActual(
+  require.resolve('@maplibre/maplibre-gl-style-spec', { paths: [LIBRARY] }),
+) as typeof import('@maplibre/maplibre-gl-style-spec');
 
 /** A marker: its children, under the id MapLibre freezes. */
 const FakeMarker = ({ id, ...props }: { id?: string; children?: ReactNode; testID?: string }) => {
@@ -88,12 +111,15 @@ const FakeLayer = ({
   filter?: unknown;
   layout?: Record<string, unknown>;
   paint?: Record<string, unknown>;
-}) =>
-  createElement(View, {
+}) => {
+  transformStyle(mergeStyleProps(style.paint, style.layout));
+  getNativeFilter(style.filter);
+  return createElement(View, {
     testID: `layer:${useFrozenId(id)}`,
     pointerEvents: 'none',
     ...(style as object),
   });
+};
 
 /**
  * The map: its children, and its event props (`onRegionWillChange`, `onPress`, ...) on the view,
