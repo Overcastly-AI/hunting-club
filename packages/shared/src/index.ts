@@ -3,6 +3,7 @@ export * from './appWords';
 export * from './enums';
 export * from './limits';
 export * from './fields';
+export * from './hash';
 export * from './meshIds';
 export * from './names';
 export * from './harvestReport';

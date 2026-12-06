@@ -28,5 +28,7 @@ export const crashCopy = {
       body: 'Reopen to reconnect your radio. If you were checked in, check in again.',
     },
     retry: 'Reopen',
+    /** Under the message: a short code to read out to us (./errorCode). */
+    code: (code: string) => `Error code ${code}`,
   },
 } as const;

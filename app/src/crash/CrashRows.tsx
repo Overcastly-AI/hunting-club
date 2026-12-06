@@ -1,12 +1,12 @@
 import { FileText, Share2, Trash2 } from 'lucide-react-native';
 import { useCallback, useState } from 'react';
-import { Share } from 'react-native';
 
 import { Button, ListRow, ListRowIcon, Switch } from '../ui';
 import { crashCopy } from './copy';
-import { clearErrorLog, formatErrorLog, readErrorLog } from './errorLog';
+import { clearErrorLog, readErrorLog } from './errorLog';
 import { loadCrashReportsEnabled } from './preference';
-import { appBuild, crashReportingAvailable, setCrashReportsEnabled } from './sentry';
+import { crashReportingAvailable, setCrashReportsEnabled } from './sentry';
+import { shareErrorLog } from './shareErrorLog';
 
 /**
  * Settings → About rows: "Send crash reports" (only in builds that can send them) and the
@@ -44,12 +44,7 @@ function CrashReportsRow() {
 
 function ErrorLogRow() {
   const [entries, setEntries] = useState(readErrorLog);
-  const share = useCallback(() => {
-    void Share.share({
-      title: crashCopy.errorLog.shareTitle,
-      message: formatErrorLog(entries, appBuild()),
-    });
-  }, [entries]);
+  const share = useCallback(() => shareErrorLog(entries), [entries]);
   const clear = useCallback(() => {
     clearErrorLog();
     setEntries([]);
