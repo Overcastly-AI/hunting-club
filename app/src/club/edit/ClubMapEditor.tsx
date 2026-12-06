@@ -20,6 +20,7 @@ import {
   keepHiddenLegends,
   MAP_RESET_CAMERA,
   mapLegends,
+  clubMapOpening,
   mapResetTarget,
   openLegend,
   overlayOpacity,
@@ -296,11 +297,14 @@ export function ClubMapEditor({
   const ground = plan
     ? propertyBounds({
         boundary: plan.boundary,
+        areas: plan.areas,
         pack: clubPack ?? clubPacks.find((pack) => pack.clubId === clubId),
         stands: plan.stands.map((s) => ({ position: { lat: s.lat, lon: s.lon } })),
       })
     : undefined;
   const target = mapResetTarget({ you, ground, savedMaps });
+  // It opens on the club's ground (clubMapOpening), as the web admin's club map does.
+  const opensOn = clubMapOpening({ you, ground, savedMaps });
   const fitPadding = () => onScreen(open(EDIT_PADDING));
   const stayPut = () =>
     view &&
@@ -311,12 +315,12 @@ export function ClubMapEditor({
   // it by hand or opens an editor.
   const movedByHand = useRef(false);
   const targetKey =
-    target.kind === 'none'
+    opensOn.kind === 'none'
       ? null
-      : `${target.kind === 'you' ? 'you' : `${target.kind}:${target.bounds.join(',')}`}`;
+      : `${opensOn.kind === 'you' ? 'you' : `${opensOn.kind}:${opensOn.bounds.join(',')}`}`;
   const openOnTarget = useEffectEvent(() => {
     if (!movedByHand.current && !edit && plan)
-      moveTo(target, target.kind === 'you' ? undefined : { duration: 0 });
+      moveTo(opensOn, opensOn.kind === 'you' ? undefined : { duration: 0 });
   });
   useEffect(() => {
     if (targetKey) openOnTarget();
@@ -667,7 +671,7 @@ export function ClubMapEditor({
         >
           <Camera
             ref={cameraRef}
-            initialViewState={initialViewOf(target, fitPadding(), CONTINENTAL_US_VIEW)}
+            initialViewState={initialViewOf(opensOn, fitPadding(), CONTINENTAL_US_VIEW)}
           />
           <AreasLayer
             id="club-areas"
@@ -676,7 +680,7 @@ export function ClubMapEditor({
             opacity={overlayOpacity(choices, 'areas')}
           />
           {plan.boundary && edit?.kind !== 'line' ? (
-            <PropertyLineLayer id="club-line" shape={plan.boundary} onLight={onLight} />
+            <PropertyLineLayer id="club-line" shape={plan.boundary} />
           ) : null}
           <AreaNames
             labels={labels}
@@ -749,6 +753,11 @@ export function ClubMapEditor({
           <MapControls
             onLayers={() => setOverMap('layers')}
             onReset={() => void resetMap()}
+            onFitProperty={
+              ground
+                ? () => cameraRef.current?.fitBounds(ground, { padding: fitPadding() })
+                : undefined
+            }
             onSearch={() => setOverMap('search')}
           />
         </View>
@@ -848,14 +857,6 @@ export function ClubMapEditor({
           setOverMap(null);
         }}
         hidden={EDITOR_HIDDEN_LAYERS}
-        {...(ground
-          ? {
-              onFitProperty: () => {
-                cameraRef.current?.fitBounds(ground, { padding: fitPadding() });
-                setOverMap(null);
-              },
-            }
-          : {})}
         packs={savedMaps}
         {...(clubPack ? { clubPack } : {})}
         progress={NO_PROGRESS}

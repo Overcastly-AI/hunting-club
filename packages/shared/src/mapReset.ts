@@ -39,6 +39,14 @@ export function mapResetTarget({ you, ground, savedMaps }: MapResetInput): MapRe
   return latest ? { kind: 'savedMap', bounds: latest.bounds } : { kind: 'none' };
 }
 
+/**
+ * Where a club map opens (the web admin's club map, the app's club map editor): on the club's
+ * ground first, its property line or else its areas and stands, even with a fix elsewhere (UI
+ * Director, 2026-12-06: a club opens on its property); with no ground, where the reset goes.
+ */
+export const clubMapOpening = (input: MapResetInput): MapResetTarget =>
+  input.ground ? { kind: 'ground', bounds: input.ground } : mapResetTarget(input);
+
 /** The camera a reset leaves the map at: north up and flat, whatever it centres on. */
 export const MAP_RESET_CAMERA = { bearing: 0, pitch: 0 } as const;
 

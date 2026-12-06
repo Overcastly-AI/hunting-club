@@ -16,6 +16,7 @@ import { matchMediaOnly } from '@huntclub/ui/testing/media';
 import { globalCssFor } from '../theme/global';
 import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import {
+  APP_LABELS,
   APP_ONLY_NOTE,
   BASEMAPS,
   BASEMAP_LAYER_IDS,
@@ -151,18 +152,18 @@ describe('the top pill', () => {
 });
 
 describe('the icon stack', () => {
-  it('is icon buttons with names: Layers, Search, the split zoom and Find me', async () => {
+  it('is icon buttons with names: Layers, Search, the split zoom, Fit property and Find me', async () => {
     vi.stubGlobal('navigator', { ...navigator, geolocation: { getCurrentPosition: vi.fn() } });
     await renderSignedIn();
     const stack = within(screen.getByRole('group', { name: 'Map controls' }));
-    for (const name of ['Layers', SEARCH_CONTROL, 'Zoom in', 'Zoom out', 'Find me']) {
+    const names = ['Layers', SEARCH_CONTROL, 'Zoom in', 'Zoom out', APP_LABELS.fitProperty];
+    for (const name of [...names, 'Find me']) {
       const button = stack.getByRole('button', { name });
       expect(button.getAttribute('aria-label')).toBe(name);
       expect(button.textContent).toBe('');
     }
     // No labelled tray and no basemap buttons on the map itself.
     expect(stack.queryByRole('radio')).toBeNull();
-    expect(stack.queryByRole('button', { name: 'Fit property' })).toBeNull();
   });
 
   it('opens Layers beside the stack with the catalog: basemaps, groups, rows, Fit property', async () => {
@@ -197,7 +198,7 @@ describe('the icon stack', () => {
     }
     expect(
       layers.getAllByRole('button').map((b) => b.getAttribute('aria-label') ?? b.textContent),
-    ).toEqual([...rows.map(layerInfoLabel), 'Fit property', MAP_DATA_WORDS.show]);
+    ).toEqual([...rows.map(layerInfoLabel), MAP_DATA_WORDS.show]);
     expect(layers.queryByRole('link')).toBeNull();
     expect(panel.textContent).not.toMatch(/Map pack|property line/);
     expect(panel.textContent).toContain(`Map data: ${layerCredit(CLUB_MAP_LAYER_CHOICES)}`);
@@ -240,6 +241,7 @@ describe('the icon stack', () => {
     // One choice of three, not tabs: no tab names a panel that is not there (axe
     // aria-valid-attr-value, critical, in scripts/shoot.ts before).
     const steps = layers.getByRole('radiogroup', { name: 'Club areas opacity' });
+    const areaSteps = () => layers.queryByRole('radiogroup', { name: 'Club areas opacity' });
     expect(layers.queryByRole('tab')).toBeNull();
     expect(
       within(steps)
@@ -256,7 +258,7 @@ describe('the icon stack', () => {
     expect(dashes().paint!['line-opacity']).toBe(0.65);
     expect(within(steps).getByRole('radio', { checked: true }).textContent).toBe('Medium');
     fireEvent.click(layers.getByRole('switch', { name: 'Club areas' }));
-    expect(layers.queryByRole('radiogroup')).toBeNull();
+    expect(areaSteps()).toBeNull();
     localStorage.removeItem(LAYERS_STORAGE_KEY);
   });
 
@@ -425,7 +427,7 @@ describe('the icon stack', () => {
     expect(close.parentElement).toBe(sheet);
   });
 
-  it('keeps Map data to one line until asked, and badges the basemaps as the rows', async () => {
+  it('keeps Map data to one line until asked, with no signal badges on the web', async () => {
     const hybrid = chooseBasemap(DEFAULT_LAYER_CHOICES, 'hybrid');
     localStorage.setItem(LAYERS_STORAGE_KEY, JSON.stringify(hybrid));
     await renderSignedIn();
@@ -443,13 +445,10 @@ describe('the icon stack', () => {
     expect(
       within(data).getByRole('button', { name: MAP_DATA_WORDS.hide }).getAttribute('aria-expanded'),
     ).toBe('true');
-    // Offline or Needs signal under each thumbnail is the rows' badge.
-    for (const radio of basemapRadios(panel)) {
-      const note = document.getElementById(radio.getAttribute('aria-describedby')!)!;
-      expect(note.querySelector('[data-slot="badge"]')!.textContent).toMatch(
-        /^(Offline|Needs signal)$/,
-      );
-    }
+    // The web is online by nature: no Offline or Needs signal chip anywhere (UI Director,
+    // 2026-12-06: a yellow chip on every row read as an error).
+    expect(panel.querySelector('[data-slot="badge"]')).toBeNull();
+    expect(panel.textContent).not.toMatch(/Needs signal|Offline/);
   });
 
   it("credits the map in the app's short form below the desktop width, in full from it, every part under Map data", async () => {
@@ -517,13 +516,8 @@ describe('the icon stack', () => {
     expect(screen.getByRole('switch', { name: 'Stands' }).getAttribute('aria-checked')).toBe(
       'false',
     );
-    // The line is drawn stronger on Topo's light paper.
+    // Topo's light paper: the areas' halo is drawn whole.
     expect(plan().hasAttribute('data-light')).toBe(true);
-    expect(
-      liveGround()!.style.layers.find((l) => l.id === `${CLUB_LAYER_IDS.line}-casing`)!.paint![
-        'line-opacity'
-      ],
-    ).toBe(1);
     document.documentElement.removeAttribute(THEME_ATTRIBUTE);
     localStorage.removeItem(LAYERS_STORAGE_KEY);
     // Storage that throws (private mode) falls back to the club map's defaults.

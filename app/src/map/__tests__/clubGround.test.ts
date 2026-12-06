@@ -1,5 +1,5 @@
 // The club's ground on a map, shared by the Map tab and the clubhouse board.
-import { BASEMAPS, polygonBounds } from '@huntclub/shared';
+import { BASEMAPS, clubGroundBounds, polygonBounds } from '@huntclub/shared';
 import { SAMPLE_PROPERTY } from '@huntclub/shared/sample';
 
 import { boardFramePoints } from '../../board/boardFrame';
@@ -15,11 +15,24 @@ const PACK_BOX: Bounds = [-90.1, 39.9, -89.9, 40.1];
 const STANDS = SCREENSHOT_CLUB.stands;
 
 describe('propertyBounds', () => {
-  it('is the property line, else the map pack, else around the stands, else nothing', () => {
+  it('is the property line, else the areas and stands, else the map pack, else nothing', () => {
     const pack = { bounds: PACK_BOX };
-    expect(propertyBounds({ boundary: LINE, pack, stands: STANDS })).toEqual(polygonBounds(LINE));
-    expect(propertyBounds({ boundary: null, pack, stands: STANDS })).toEqual(PACK_BOX);
-    expect(propertyBounds({ stands: STANDS })).toEqual(boundsAround(STANDS.map((s) => s.position)));
+    const areas = Object.values(SAMPLE_PROPERTY.areas);
+    // The line alone, as the web admin's club map opens (shared clubGroundBounds).
+    expect(propertyBounds({ boundary: LINE, areas, pack, stands: STANDS })).toEqual(
+      polygonBounds(LINE),
+    );
+    expect(propertyBounds({ boundary: null, areas, pack, stands: STANDS })).toEqual(
+      clubGroundBounds({
+        areas: areas.map((a) => a.boundary),
+        points: STANDS.map((s) => [s.position.lon, s.position.lat] as const),
+      }),
+    );
+    // Stands alone may be one spot: framed with room around them.
+    expect(propertyBounds({ pack, stands: STANDS })).toEqual(
+      boundsAround(STANDS.map((s) => s.position)),
+    );
+    expect(propertyBounds({ boundary: null, pack, stands: [] })).toEqual(PACK_BOX);
     expect(propertyBounds({ stands: [] })).toBeUndefined();
     expect(propertyBounds({})).toBeUndefined();
   });

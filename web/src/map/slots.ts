@@ -20,6 +20,7 @@ export const MAP_SLOTS = {
   basemap: 'map-basemap',
   /** A basemap's thumbnail in Layers: a still render of its style in the map's theme. */
   basemapThumb: 'map-basemap-thumb',
+  basemapGrid: 'map-basemap-grid',
   /** A stand or an area's name MapLibre pins to its place, flat or on the terrain (ClubMarkers). */
   groundMarker: 'map-ground-marker',
   /** An overlay's row in Layers, and its second line (the badge beside the source line). */

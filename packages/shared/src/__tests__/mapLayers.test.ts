@@ -37,6 +37,7 @@ import {
   showLegend,
   layerAttribution,
   layerBadge,
+  isOverlayOn,
   layerCredit,
   footerCredit,
   mapAttribution,
@@ -60,6 +61,7 @@ import {
   swapOverlay,
   switchOverlay,
   type LayerChoices,
+  type OverlayId,
 } from '../mapLayers';
 
 describe('the map layer catalog', () => {
@@ -96,13 +98,8 @@ describe('the map layer catalog', () => {
   it('makes Hybrid the aerial and Topo the paper, each with the shading, water, roads and names', () => {
     expect(BASEMAP_LAYER_IDS).toEqual(['hybrid', 'topo', 'aerial']);
     expect(BASEMAP_LAYERS.aerial.label).toBe(BASEMAPS.aerial.label);
-    const preset = [
-      { overlay: 'hillshade', opacity: 1 },
-      { overlay: 'water', opacity: 1 },
-      { overlay: 'roads', opacity: 1 },
-      // State and county lines and the names of places, whole, so an admin can find the land.
-      { overlay: 'labels', opacity: 1 },
-    ];
+    // State and county lines and the names of places too, so an admin can find the land.
+    const preset = ['hillshade', 'water', 'roads', 'labels'];
     expect(BASEMAP_LAYERS.hybrid).toMatchObject({ base: 'imagery', adds: preset });
     expect(BASEMAP_LAYERS.topo).toMatchObject({ base: 'paper', adds: preset });
     expect(BASEMAP_LAYERS.aerial).toMatchObject({ base: 'imagery', adds: [] });
@@ -137,7 +134,8 @@ describe('the map layer catalog', () => {
       'contours',
       'hillshade',
     ]);
-    expect(OVERLAY_LAYERS.hillshade.defaultOpacity).toBe('low');
+    // Full: the presets' strength, so the Hillshade row on draws what Hybrid draws.
+    expect(OVERLAY_LAYERS.hillshade.defaultOpacity).toBe('full');
     expect(OVERLAY_LAYERS.contours.defaultOpacity).toBe('medium');
     expect(OVERLAY_LAYERS.publicLand.defaultOpacity).toBe('medium');
   });
@@ -426,8 +424,8 @@ describe('what the map draws', () => {
       { part: 'roads', opacity: 1 },
       { part: 'labels', opacity: 1 },
     ]);
-    // Switched on as well, the hunter's opacity wins and it is still drawn once, in its place.
-    const low = switchOverlay(DEFAULT_LAYER_CHOICES, 'hillshade', true);
+    // A preset's overlay draws at its row's opacity, once, in its place.
+    const low = setOverlayOpacity(DEFAULT_LAYER_CHOICES, 'hillshade', 'low');
     const withContours = switchOverlay(low, 'contours', true);
     expect(mapDraws(withContours)).toEqual([
       { part: 'imagery', opacity: 1 },
@@ -452,10 +450,10 @@ describe('what the map draws', () => {
 });
 
 describe('the overlay cap', () => {
-  // Four raster overlays: every one but public land and the place names.
+  // Four raster overlays on the plain aerial (no preset): every one but public land and the names.
   const allOn = DRAWN_OVERLAY_IDS.filter((id) => id !== 'publicLand' && id !== 'labels').reduce(
     (c, id) => switchOverlay(c, id, true),
-    DEFAULT_LAYER_CHOICES,
+    chooseBasemap(DEFAULT_LAYER_CHOICES, 'aerial'),
   );
 
   it('allows four raster overlays at once; marks and presets do not count', () => {
@@ -473,6 +471,8 @@ describe('the overlay cap', () => {
     expect(overlaysToMakeRoom(allOn, 'stands', OVERLAY_LIMIT)).toEqual([]);
     const hybrid = chooseBasemap(threeOn, 'hybrid');
     expect(overlaysToMakeRoom(hybrid, 'roads', OVERLAY_LIMIT)).toEqual([]);
+    // Hybrid's own shading, water, roads and names leave room for every other overlay.
+    expect(overlaysToMakeRoom(DEFAULT_LAYER_CHOICES, 'publicLand', 1)).toEqual([]);
   });
 
   it('asks which one to turn off when one more would pass the limit', () => {
@@ -490,6 +490,49 @@ describe('the overlay cap', () => {
     expect(swapped.recent[0]).toBe('roads');
     expect(OVERLAY_LIMIT_PROMPT.body('Roads and trails')).toBe(
       'Up to 4 map overlays show at once, so the map stays quick. Pick one to turn off for Roads and trails.',
+    );
+  });
+});
+
+describe("a basemap preset's overlays", () => {
+  const preset = ['labels', 'roads', 'water', 'hillshade'] as const;
+  const rowOn = (c: LayerChoices, id: OverlayId) =>
+    layerPicker(c, { surface: 'web' })
+      .groups.flatMap((g) => g.rows)
+      .find((r) => r.layer.id === id)!.on;
+  const drawn = (c: LayerChoices) => mapDraws(c).map((d) => d.part);
+
+  it('read on while Hybrid and Topo draw them, and off on the plain aerial', () => {
+    for (const id of preset) {
+      expect(isOverlayOn(DEFAULT_LAYER_CHOICES, id)).toBe(true);
+      expect(rowOn(DEFAULT_LAYER_CHOICES, id)).toBe(true);
+      expect(rowOn(chooseBasemap(DEFAULT_LAYER_CHOICES, 'topo'), id)).toBe(true);
+      expect(rowOn(chooseBasemap(DEFAULT_LAYER_CHOICES, 'aerial'), id)).toBe(false);
+    }
+  });
+
+  it('switch off and on again, and stay off on another basemap', () => {
+    for (const id of preset) {
+      const off = switchOverlay(DEFAULT_LAYER_CHOICES, id, false);
+      expect(rowOn(off, id)).toBe(false);
+      expect(drawn(off)).not.toContain(id);
+      expect(drawn(chooseBasemap(off, 'topo'))).not.toContain(id);
+      expect(isDefaultLayerChoices(off)).toBe(false);
+      const back = switchOverlay(off, id, true);
+      expect(rowOn(back, id)).toBe(true);
+      expect(drawn(back).filter((p) => p === id)).toHaveLength(1);
+      // Reset to default draws the preset whole again.
+      expect(drawn(resetLayerChoices(off))).toContain(id);
+    }
+  });
+
+  it('remember what was switched off; an old record without it draws the preset whole', () => {
+    const off = switchOverlay(DEFAULT_LAYER_CHOICES, 'roads', false);
+    expect(parseLayerChoices(JSON.parse(JSON.stringify(off))).presetOff).toEqual(['roads']);
+    const { presetOff: _, ...old } = DEFAULT_LAYER_CHOICES;
+    expect(parseLayerChoices(old).presetOff).toEqual([]);
+    expect(parseLayerChoices({ ...old, presetOff: ['stands', 'nope', 'water'] }).presetOff).toEqual(
+      ['water'],
     );
   });
 });
@@ -604,21 +647,22 @@ describe('the layer picker model', () => {
   it('shows the opacity control only for an overlay that is on and offers it', () => {
     const rows = layerPicker(choices, { surface: 'app' }).groups.flatMap((g) => g.rows);
     const opacity = Object.fromEntries(rows.map((r) => [r.layer.id, r.opacity]));
+    // Hybrid's preset overlays are on, so they offer it.
     expect(opacity).toEqual({
-      labels: null,
+      labels: 'full',
       publicLand: null,
-      roads: null,
-      water: null,
+      roads: 'full',
+      water: 'full',
       contours: null,
-      hillshade: null,
+      hillshade: 'full',
       scent: null,
       stands: null,
       areas: 'full',
       hunters: null,
     });
-    const on = layerPicker(switchOverlay(choices, 'hillshade', true), { surface: 'app' });
-    expect(on.groups.flatMap((g) => g.rows).find((r) => r.layer.id === 'hillshade')!.opacity).toBe(
-      'low',
+    const on = layerPicker(switchOverlay(choices, 'contours', true), { surface: 'app' });
+    expect(on.groups.flatMap((g) => g.rows).find((r) => r.layer.id === 'contours')!.opacity).toBe(
+      'medium',
     );
     const off = layerPicker(switchOverlay(choices, 'areas', false), { surface: 'app' });
     expect(off.groups.flatMap((g) => g.rows).find((r) => r.layer.id === 'areas')!.opacity).toBe(
@@ -643,6 +687,14 @@ describe('the layer picker model', () => {
       NEEDS_SIGNAL_BADGE,
       NEEDS_SIGNAL_BADGE,
     ]);
+  });
+
+  it('shows no Offline or Needs signal badge on the web, the app keeps them', () => {
+    const web = layerPicker(choices, { surface: 'web' });
+    expect(web.basemaps.map((b) => b.badge)).toEqual([null, null, null]);
+    expect(web.groups.flatMap((g) => g.rows).every((r) => r.badge === null)).toBe(true);
+    expect(layerBadge(OVERLAY_LAYERS.publicLand, false, 'web')).toBeNull();
+    expect(layerBadge(OVERLAY_LAYERS.publicLand, false, 'app')).toBe(NEEDS_SIGNAL_BADGE);
   });
 
   it('greys the app-only layers on the web, never hiding them, and leaves them out of Recent', () => {

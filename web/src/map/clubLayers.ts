@@ -3,10 +3,10 @@
 // and names ride on the map as markers (ClubMap's ClubMarkers). The areas are the shared
 // `areaLayers` (the app's AreasLayer draws them too); an area lit up from its row beside the map
 // is drawn solid in `primary` over a stronger wash (mapChrome.lines.hotArea) on the same halo;
-// the property line is the theme's `mapLine` over its `mapCasing` (mapChrome.lines.property).
+// the property line is the shared `propertyLineLayers` (the app's PropertyLineLayer draws it too).
 import { mapChrome, mapPictures, themes } from '@huntclub/design';
 import type { MapStyle, MapStyleLayer, MapStyleSource } from '@huntclub/shared';
-import { areaDashes, areaLayers } from '@huntclub/shared/clubLayers';
+import { areaDashes, areaLayers, propertyLineLayers } from '@huntclub/shared/clubLayers';
 import type { ColorTheme } from '../theme/useColorTheme';
 
 /** The source and layer ids of the club's own drawing (above everything the style draws). */
@@ -27,7 +27,7 @@ export interface ClubDrawing {
   /** Club areas' opacity (Layers' Low, Medium or Full). */
   areaOpacity: number;
   theme: ColorTheme;
-  /** A light map (Topo's paper): the halo and casing are drawn whole. */
+  /** A light map (Topo's paper): the areas' halo is drawn whole. */
   light: boolean;
 }
 
@@ -95,29 +95,8 @@ export function withClubLayers(style: MapStyle, club: ClubDrawing): MapStyle {
   }
   if (club.boundary) {
     const id = CLUB_LAYER_IDS.line;
-    const line = mapChrome.lines.property;
-    const { mapLine, mapCasing } = themes[club.theme].colors;
     sources[id] = geojson([polygon(club.boundary)]);
-    layers.push(
-      {
-        id: `${id}-casing`,
-        type: 'line',
-        source: id,
-        layout: { 'line-join': 'round' },
-        paint: {
-          'line-color': mapCasing,
-          'line-width': line.casing,
-          'line-opacity': club.light ? 1 : line.casingOpacity,
-        },
-      },
-      {
-        id: `${id}-stroke`,
-        type: 'line',
-        source: id,
-        layout: { 'line-join': 'round' },
-        paint: { 'line-color': mapLine, 'line-width': line.width },
-      },
-    );
+    layers.push(...propertyLineLayers(id, mapPictures[club.theme].line));
   }
   return { ...style, sources, layers };
 }

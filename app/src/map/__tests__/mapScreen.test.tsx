@@ -30,9 +30,10 @@ import {
   PUBLIC_LAND_LAYER,
   switchOverlay,
 } from '@huntclub/shared';
+import { propertyLineLayers } from '@huntclub/shared/clubLayers';
 import {
   areaOutline,
-  boundary as line,
+  mapPictures,
   darkTheme,
   fontSize,
   fontWidth,
@@ -694,14 +695,23 @@ describe('the top pill', () => {
 });
 
 describe('the icon stack', () => {
-  it('is Layers and Reset the map with spoken names, and no zoom buttons', async () => {
-    await showMap();
-    const stack = byId('map-chrome-stack');
-    const names = stack
+  const stackNames = () =>
+    byId('map-chrome-stack')
       .queryAll((n) => n.props.accessibilityRole === 'button' && typeof n.type === 'string')
       .map((n) => n.props.accessibilityLabel);
-    expect(names).toEqual([CONTROL_LABELS.layers, CONTROL_LABELS.reset]);
+
+  it('is Layers, Reset the map and Fit property with spoken names, and no zoom buttons', async () => {
+    await showMap();
+    expect(stackNames()).toEqual([
+      CONTROL_LABELS.layers,
+      CONTROL_LABELS.reset,
+      CONTROL_LABELS.fitProperty,
+    ]);
     expect(screen.queryByRole('button', { name: /zoom/i })).toBeNull();
+    // The compass sits under all three.
+    expect(num(flat(byId('map-chrome-compass')).top)).toBeGreaterThanOrEqual(
+      num(flat(byId('map-chrome-stack')).top) + 3 * GROUP_CELL.height,
+    );
   });
 
   it('sits on the HUD surface with its hairline edge and a shadow', async () => {
@@ -717,13 +727,15 @@ describe('the icon stack', () => {
     ]);
   });
 
-  it('opens Layers with the basemaps, Fit property and stands, hunters and scent', async () => {
+  it('opens Layers with the basemaps and stands, hunters and scent; Fit property is not in it', async () => {
     await showMap();
     await fireEvent.press(screen.getByRole('button', { name: CONTROL_LABELS.layers }));
     expect(await screen.findByText('Map layers')).toBeTruthy();
-    for (const name of ['Aerial', 'Topo', 'Fit property']) {
+    for (const name of ['Aerial', 'Topo']) {
       expect(screen.getByRole('button', { name })).toBeTruthy();
     }
+    // Only the map control's.
+    expect(screen.getAllByRole('button', { name: CONTROL_LABELS.fitProperty })).toHaveLength(1);
     for (const name of ['Stands', 'Hunters checked in']) {
       expect(screen.getByRole('switch', { name })).toBeTruthy();
     }
@@ -744,21 +756,18 @@ describe("the club's property line and areas", () => {
       .getAllByTestId(/^layer:club-areas-/, { includeHiddenElements: true })
       .map((layer) => layer.props as { testID: string; type: string; layout?: object });
 
-  it('draws the line as the web does: white at 85% with a 1 px accent inner line', async () => {
+  /** The property line's layers as the map stacks them, bottom first. */
+  const lineLayers = () =>
+    screen
+      .getAllByTestId(/^layer:club-line-/, { includeHiddenElements: true })
+      .map((layer) => layer.props.testID as string);
+
+  it('draws the line as the web does: the shared paint, bright over its whole dark casing', async () => {
     await showMap({ ground: GROUND });
-    expect(paint('club-line-stroke')).toEqual({
-      'line-color': line.stroke,
-      'line-width': line.width,
-    });
-    expect(paint('club-line-inner')).toEqual({
-      'line-color': line.innerLine,
-      'line-width': line.innerLineWidth,
-    });
-    expect(line.stroke).toBe('rgba(255, 255, 255, 0.85)');
-    // No halo over the aerial: that is the light basemap's (boundary.onLight).
-    expect(
-      screen.queryByTestId('layer:club-line-halo', { includeHiddenElements: true }),
-    ).toBeNull();
+    const [casing, stroke] = propertyLineLayers('club-line', mapPictures.dark.line);
+    expect(lineLayers()).toEqual(['layer:club-line-casing', 'layer:club-line-stroke']);
+    expect(paint('club-line-casing')).toEqual(casing!.paint);
+    expect(paint('club-line-stroke')).toEqual(stroke!.paint);
   });
 
   it('draws the areas as dashes over a light halo, and names them from the label zoom', async () => {
@@ -818,31 +827,22 @@ describe("the club's property line and areas", () => {
     expect(screen.queryAllByTestId('corner', hidden)).toEqual([]);
   });
 
-  it('on Topo draws the line wider over a dark halo, and the areas over their whole halo', async () => {
+  it('on Topo draws the line the same, and the areas over their whole halo', async () => {
     await showMap({ ground: GROUND, theme: 'light' });
     await fireEvent.press(screen.getByRole('button', { name: CONTROL_LABELS.layers }));
     await fireEvent.press(await screen.findByRole('button', { name: 'Topo' }));
-    expect(paint('club-line-halo')).toEqual({
-      'line-color': line.onLight.halo,
-      'line-width': line.onLight.haloWidth,
-    });
-    expect(paint('club-line-stroke')).toEqual({
-      'line-color': line.onLight.stroke,
-      'line-width': line.onLight.width,
-    });
+    const [casing, stroke] = propertyLineLayers('club-line', mapPictures.light.line);
+    expect(paint('club-line-casing')).toEqual(casing!.paint);
+    expect(paint('club-line-stroke')).toEqual(stroke!.paint);
     expect(paint('club-areas-dashes')).toMatchObject({ 'line-color': areaOutline.color });
     expect(paint('club-areas-halo')).toMatchObject({
       'line-opacity': areaOutline.onLight.haloOpacity,
     });
-    // And back (TestFlight 2026-12-06: the halo coming and going renamed the stroke's layer).
+    // And back: the same two layers (TestFlight 2026-12-06: a halo coming and going renamed the
+    // stroke's layer).
     await fireEvent.press(screen.getByRole('button', { name: 'Aerial' }));
-    expect(
-      screen.queryByTestId('layer:club-line-halo', { includeHiddenElements: true }),
-    ).toBeNull();
-    expect(paint('club-line-stroke')).toEqual({
-      'line-color': line.stroke,
-      'line-width': line.width,
-    });
+    expect(lineLayers()).toEqual(['layer:club-line-casing', 'layer:club-line-stroke']);
+    expect(paint('club-line-stroke')).toEqual(stroke!.paint);
   });
 
   it('offers the areas switch, and Fit property frames the property line', async () => {
@@ -854,7 +854,8 @@ describe("the club's property line and areas", () => {
       screen.queryByTestId('layer:club-areas-dashes', { includeHiddenElements: true }),
     ).toBeNull();
     expect(byId('layer:club-line-stroke')).toBeTruthy();
-    await fireEvent.press(screen.getByRole('button', { name: 'Fit property' }));
+    await fireEvent.press(screen.getByRole('button', { name: 'Close' }));
+    await fireEvent.press(screen.getByRole('button', { name: CONTROL_LABELS.fitProperty }));
     const { fakeCamera } = jest.requireActual('../../test-utils/fakeMapLibre');
     expect(fakeCamera.fitBounds.mock.calls.at(-1)[0]).toEqual(polygonBounds(GROUND.boundary!));
   });
@@ -863,17 +864,18 @@ describe("the club's property line and areas", () => {
     await showMap({ ground: GROUND });
     await fireEvent.press(screen.getByRole('button', { name: CONTROL_LABELS.layers }));
     // On by default, so its Low, Medium, Full show under its row, Full chosen.
-    expect(await screen.findByRole('tab', { name: 'Full' })).toHaveProp('accessibilityState', {
+    const row = within(await screen.findByTestId('layer-row-areas'));
+    expect(row.getByRole('tab', { name: 'Full' })).toHaveProp('accessibilityState', {
       selected: true,
     });
-    await fireEvent.press(screen.getByRole('tab', { name: 'Low' }));
+    await fireEvent.press(row.getByRole('tab', { name: 'Low' }));
     expect(paint('club-areas-wash')['fill-opacity']).toBeCloseTo(
       areaOutline.fillOpacity * OPACITY_STEP_VALUES.low,
     );
     expect(paint('club-areas-dashes')['line-opacity']).toBe(OPACITY_STEP_VALUES.low);
     // Off, the steps go.
     await fireEvent.press(screen.getByRole('switch', { name: 'Club areas' }));
-    expect(screen.queryByRole('tab', { name: 'Low' })).toBeNull();
+    expect(within(byId('layer-row-areas')).queryByRole('tab', { name: 'Low' })).toBeNull();
   });
 });
 
@@ -1025,6 +1027,32 @@ describe('the Layers sheet', () => {
         includeHiddenElements: true,
       }).length,
     ).toBeGreaterThan(0);
+  });
+
+  it("switches Hybrid's places, roads and water off and on: the switch says what is drawn", async () => {
+    await showMap();
+    await openLayers();
+    const drawn = () =>
+      new Set((map().props.mapStyle as { layers: { id: string }[] }).layers.map((l) => l.id));
+    const idsOf = (choices: LayerChoices) =>
+      new Set(buildMapStyle(choices, { theme: 'dark' }).layers.map((l) => l.id));
+    for (const id of ['labels', 'roads', 'water'] as const) {
+      const toggle = () => screen.getByRole('switch', { name: OVERLAY_LAYERS[id].label });
+      const checked = () => toggle().props.accessibilityState.checked as boolean;
+      // Hybrid draws it, and its switch reads on (UI Director, 2026-12-06: they read off).
+      expect(checked()).toBe(true);
+      const own = [...idsOf(DEFAULT_LAYER_CHOICES)].filter(
+        (layer) => !idsOf(switchOverlay(DEFAULT_LAYER_CHOICES, id, false)).has(layer),
+      );
+      expect(own.length).toBeGreaterThan(0);
+      for (const layer of own) expect(drawn().has(layer)).toBe(true);
+      await fireEvent.press(toggle());
+      expect(checked()).toBe(false);
+      for (const layer of own) expect(drawn().has(layer)).toBe(false);
+      await fireEvent.press(toggle());
+      expect(checked()).toBe(true);
+      for (const layer of own) expect(drawn().has(layer)).toBe(true);
+    }
   });
 
   it('credits only the layers that are on: Hybrid names each source once', async () => {
@@ -1235,8 +1263,7 @@ describe('public land and its legend', () => {
 describe('Fit property', () => {
   it('frames the property in the open map: under the pill, above the sheet and its footer line', async () => {
     await showMap();
-    await fireEvent.press(screen.getByRole('button', { name: CONTROL_LABELS.layers }));
-    await fireEvent.press(await screen.findByRole('button', { name: 'Fit property' }));
+    await fireEvent.press(await screen.findByRole('button', { name: CONTROL_LABELS.fitProperty }));
     const { fakeCamera } = jest.requireActual('../../test-utils/fakeMapLibre');
     const [, options] = fakeCamera.fitBounds.mock.calls.at(-1);
     const pillBottom = mapChrome.inset + mapChrome.pill.height;
@@ -1833,6 +1860,11 @@ describe('Reset the map', () => {
       zoom: CENTER_ON_ME_ZOOM,
       ...MAP_RESET_CAMERA,
     });
+  });
+
+  it('offers no Fit property with no club ground (a free party)', async () => {
+    await showMap({ radio: partyRadio() });
+    expect(screen.queryByRole('button', { name: CONTROL_LABELS.fitProperty })).toBeNull();
   });
 
   it('frames the map saved last with no fix and no ground (a free party)', async () => {

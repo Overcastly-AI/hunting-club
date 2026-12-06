@@ -3,7 +3,9 @@ import {
   basemapSwatch,
   boundary,
   colors,
+  mapPictures,
   mapPlanColors,
+  publicLand,
   sharedMark,
 } from '../../src/colors';
 import { blendOver, contrastRatio, MIN_TEXT_CONTRAST } from '../../src/contrast';
@@ -241,15 +243,39 @@ describe("a legend's head (its name and the safety note)", () => {
   );
 });
 
-describe('the property line on a light basemap', () => {
-  it('is wider over a dark halo that stands out at 3:1 or better on the paper', () => {
-    const { onLight } = boundary;
-    expect(onLight.width).toBeGreaterThan(boundary.width);
-    expect(onLight.haloWidth).toBeGreaterThanOrEqual(onLight.width + 2 * 2);
-    expect(onLight.innerLineWidth).toBeGreaterThan(boundary.innerLineWidth);
-    for (const ground of TOPO_GROUNDS)
-      expect(contrastRatio(onLight.halo, ground)).toBeGreaterThanOrEqual(3);
-    expect(contrastRatio(onLight.stroke, onLight.halo)).toBeGreaterThanOrEqual(3);
+describe('the property line', () => {
+  const line = mapPictures.dark.line;
+  const { width, casing } = mapChrome.lines.property;
+
+  it('is heavy, over a casing at least 1.5 px wider each side', () => {
+    expect(width).toBeGreaterThanOrEqual(4);
+    expect(casing).toBeGreaterThanOrEqual(width + 2 * 1.5);
+  });
+
+  it('reads on its casing, and the casing on the paper and the aerial alike', () => {
+    expect(contrastRatio(line.stroke, line.casing)).toBeGreaterThanOrEqual(7);
+    for (const ground of [...TOPO_GROUNDS, ...DARK_GROUNDS])
+      expect(
+        Math.max(contrastRatio(line.casing, ground), contrastRatio(line.stroke, ground)),
+      ).toBeGreaterThanOrEqual(3);
+  });
+
+  it('is its own bright colour: never white like a road, nor any other mark', () => {
+    for (const other of [
+      '#FFFFFF',
+      boundary.stroke,
+      areaOutline.color,
+      sharedMark.color,
+      colors.accent,
+      colors.alert,
+      colors.help,
+      colors.wind,
+      ...Object.values(publicLand.colors),
+    ])
+      expect(line.stroke.toUpperCase()).not.toBe(other.toUpperCase());
+    // Bright: far from white yet as light as a highlight.
+    expect(contrastRatio(line.stroke, '#000000')).toBeGreaterThanOrEqual(15);
+    expect(mapPictures.light.line).toEqual(line);
   });
 });
 
@@ -270,8 +296,8 @@ describe('a club area outline', () => {
   });
 
   it('is not the property line', () => {
+    expect(areaOutline.color).not.toBe(mapPictures.dark.line.stroke);
     expect(areaOutline.color).not.toBe(boundary.stroke);
-    expect(areaOutline.color).not.toBe(boundary.innerLine);
   });
 
   it('lays its dashes over the zooms a club is framed and named at', () => {
@@ -989,8 +1015,7 @@ describe('a shape shared in a direct message', () => {
   it('is never a club symbol: not the area violet, the property line, you or an alert', () => {
     for (const club of [
       areaOutline.color,
-      boundary.stroke,
-      boundary.innerLine,
+      mapPictures.dark.line.stroke,
       colors.accent,
       colors.alert,
       colors.help,
