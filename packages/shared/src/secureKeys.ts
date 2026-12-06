@@ -7,8 +7,16 @@ export const SECURE_KEYS = {
   partyJoinLink: 'party.joinLink',
   /** Club sign-in tokens (Cognito access + refresh), JSON. App keystore. */
   clubAuthTokens: 'club.authTokens',
-  /** The Club QR code link of the club this phone hunts with (holds the club channel key). */
-  clubJoinLink: 'club.joinLink',
+  /**
+   * The Club QR code link of each club joined on this phone (JSON: club id to the link; each
+   * holds that club's channel key). App keystore.
+   */
+  clubJoinLinks: 'club.joinLinks',
+  /**
+   * Before club join links were kept per club: the one last scanned. Read once and moved into
+   * clubJoinLinks, then deleted.
+   */
+  legacyClubJoinLink: 'club.joinLink',
   /**
    * The radio keys of the clubs this phone's account is an admin of, from the club API
    * (JSON: club id to the base64 key). App keystore. A member's key comes only from the QR.

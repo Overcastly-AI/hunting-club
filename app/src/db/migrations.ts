@@ -490,6 +490,14 @@ DROP TABLE app_state;
 ALTER TABLE app_state_next RENAME TO app_state;
 `;
 
+/**
+ * The club this phone's radio hunts with, by club id (never by name: two clubs can share one).
+ * Null until a club is joined or picked on the Club tab (then the first club listed).
+ */
+const radioClub = `
+ALTER TABLE app_state ADD COLUMN radio_club_id TEXT;
+`;
+
 export const migrations: readonly Migration[] = [
   { version: 1, name: 'initial local schema', sql: initialSchema },
   { version: 2, name: 'map pack downloads', sql: mapPackDownloads },
@@ -513,4 +521,5 @@ export const migrations: readonly Migration[] = [
   { version: 20, name: 'club roster', sql: clubRoster },
   { version: 21, name: 'chat send problem', sql: chatSendProblem },
   { version: 22, name: 'red light and text size', sql: displaySettings },
+  { version: 23, name: 'radio club', sql: radioClub },
 ];
