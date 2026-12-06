@@ -63,6 +63,7 @@ import {
   type Rect,
 } from '@huntclub/design';
 import {
+  APP_LABELS,
   OVERLAY_LAYERS,
   polygonBounds,
   SEARCH_CONTROL,
@@ -635,9 +636,11 @@ const fillsOpenMap = async (page: Page, label: string, problems: string[]) => {
 
 /**
  * Layers (UAT 11-28): the popover lies inside the map and off the sheet (on a phone, a short
- * sheet: inside the window), and Fit property and the Club areas switch are whole, on screen and
- * on top once Layers is scrolled to them (the catalog's rows run past its height, and it scrolls).
- * The switch is found by its name (its row's label holds its source line and badge too).
+ * sheet: inside the window), and the Club areas switch is whole, on screen and on top once Layers
+ * is scrolled to it (the catalog's rows run past its height, and it scrolls). Every basemap
+ * thumbnail and every switch sits whole inside the panel's width (UI Director 12-06: at 1280 the
+ * toggles and the Aerial tile were cut off on the right). Fit property is a map control, not in
+ * Layers. The switch is found by its name.
  */
 const layersInView = async (page: Page, label: string, problems: string[]) => {
   const found = await page.evaluate<string[]>(
@@ -652,11 +655,19 @@ const layersInView = async (page: Page, label: string, problems: string[]) => {
       if (!inside(p, map)) out.push('the Layers panel runs off the map ' + JSON.stringify({ p, map }));
       const sheet = document.querySelector('${slot('sheet')}');
       if (sheet && !asSheet && meets(p, box(sheet))) out.push('the sheet covers the Layers panel');
-      const fit = [...panel.querySelectorAll('button')].find((b) => b.textContent.trim() === 'Fit property');
+      if ([...panel.querySelectorAll('button')].some((b) => b.textContent.trim() === ${JSON.stringify(APP_LABELS.fitProperty)}))
+        out.push('Fit property is in Layers, not on the map controls');
+      if (!document.querySelector('${slot('controls')} [aria-label=${JSON.stringify(APP_LABELS.fitProperty)}]'))
+        out.push('Fit property is missing from the map controls');
+      for (const el of panel.querySelectorAll('${slot('basemapThumb')}, [role="switch"]')) {
+        const b = box(el);
+        if (b.left < p.left - 0.5 || b.right > p.right + 0.5)
+          out.push('cut off on the side of Layers: ' + (el.getAttribute('aria-label') || 'a basemap thumbnail') + ' ' + JSON.stringify({ b, p }));
+      }
       const areas = panel.querySelector('[role="switch"][aria-label=${JSON.stringify(OVERLAY_LAYERS.areas.label)}]');
       // Where Layers scrolls, put back once measured (the shot shows it as it opened).
       const scrolls = [panel, ...panel.querySelectorAll('*')].map((el) => [el, el.scrollTop]);
-      for (const [name, el] of [['Fit property', fit], ['the Club areas switch', areas]]) {
+      for (const [name, el] of [['the Club areas switch', areas]]) {
         if (!el) { out.push(name + ' is missing'); continue; }
         el.scrollIntoView({ block: 'nearest' });
         const b = box(el);

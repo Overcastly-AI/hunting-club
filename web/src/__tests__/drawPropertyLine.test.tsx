@@ -1,4 +1,5 @@
 import {
+  APP_LABELS,
   buildMapStyle,
   chooseBasemap,
   ClubApiRequestError,
@@ -9,11 +10,14 @@ import {
   shapeAcres,
   type Polygon,
   overlayOpacity,
+  OVERLAY_LAYERS,
+  switchOverlay,
 } from '@huntclub/shared';
 import { SAMPLE_PROPERTY } from '@huntclub/shared/sample';
-import { mapChrome, sizes, THEME_ATTRIBUTE } from '@huntclub/design';
+import { mapChrome, mapPictures, sizes, THEME_ATTRIBUTE } from '@huntclub/design';
+import { propertyLineLayers } from '@huntclub/shared/clubLayers';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
-import { useState } from 'react';
+import { useState, type ComponentProps } from 'react';
 import { ClubMap, DRAW_PADDING } from '../map/ClubMap';
 import { CLUB_LAYER_IDS, withClubLayers } from '../map/clubLayers';
 import { DEFAULT_VIEW, panView, VIEW_ZOOM, viewProjection, zoomView } from '../map/plan';
@@ -118,15 +122,15 @@ describe("the map's ground", () => {
     expect(liveGround()!.style.name).toBe('Hunt Topo');
     const box = screen.getByRole('application', { name: /^Club/ }).closest(slot('map'))!;
     expect(box.hasAttribute('data-light')).toBe(true);
-    // On the paper the property line's casing is drawn whole.
-    const casing = () =>
-      liveGround()!.style.layers.find((l) => l.id === `${CLUB_LAYER_IDS.line}-casing`)!;
-    expect(casing().paint!['line-opacity']).toBe(1);
+    // The property line is the shared paint on every basemap: its casing whole, on paper too.
+    const line = () =>
+      liveGround()!.style.layers.filter((l) => l.id.startsWith(`${CLUB_LAYER_IDS.line}-`));
+    expect(line()).toEqual(propertyLineLayers(CLUB_LAYER_IDS.line, mapPictures.light.line));
     // The theme changing under it redraws it.
     act(() => document.documentElement.setAttribute(THEME_ATTRIBUTE, 'dark'));
     await waitFor(() => expect(liveGround()!.style.name).toBe('Night Scout'));
     expect(box.hasAttribute('data-light')).toBe(false);
-    expect(casing().paint!['line-opacity']).toBe(mapChrome.lines.property.casingOpacity);
+    expect(line()).toEqual(propertyLineLayers(CLUB_LAYER_IDS.line, mapPictures.dark.line));
   });
 
   it('follows the plan as it zooms, a level under its tile zoom', async () => {
@@ -140,6 +144,89 @@ describe("the map's ground", () => {
     expect(zoom()).toBeCloseTo(before - 1, 6);
     fireEvent.keyDown(map, { key: '+' });
     expect(zoom()).toBeCloseTo(before, 6);
+  });
+
+  it("switches Hybrid's places, roads and water off and on: the switch says what is drawn", async () => {
+    render(<LayeredMap />);
+    await groundLoaded();
+    fireEvent.click(screen.getByRole('button', { name: 'Layers' }));
+    const drawn = () => new Set(styleLayerIds(liveGround()!.style));
+    const idsOf = (c: typeof DEFAULT_LAYER_CHOICES) =>
+      new Set(styleLayerIds(buildMapStyle(c, { theme: 'dark' })));
+    for (const id of ['labels', 'roads', 'water'] as const) {
+      const toggle = () => screen.getByRole('switch', { name: OVERLAY_LAYERS[id].label });
+      // Hybrid draws it, and its switch reads on (UI Director, 2026-12-06: they read off).
+      expect(toggle().getAttribute('aria-checked')).toBe('true');
+      const own = [...idsOf(DEFAULT_LAYER_CHOICES)].filter(
+        (layer) => !idsOf(switchOverlay(DEFAULT_LAYER_CHOICES, id, false)).has(layer),
+      );
+      expect(own.length).toBeGreaterThan(0);
+      for (const layer of own) expect(drawn().has(layer)).toBe(true);
+      fireEvent.click(toggle());
+      expect(toggle().getAttribute('aria-checked')).toBe('false');
+      for (const layer of own) expect(drawn().has(layer)).toBe(false);
+      fireEvent.click(toggle());
+      expect(toggle().getAttribute('aria-checked')).toBe('true');
+      for (const layer of own) expect(drawn().has(layer)).toBe(true);
+    }
+  });
+
+  it('opens on the property line alone, however far off an area or stand is drawn', () => {
+    const zoomOf = (props: Partial<ComponentProps<typeof ClubMap>>) => {
+      const { unmount } = render(<ClubMap {...SAMPLE_PLAN} label="Club" interactive {...props} />);
+      const map = screen.getByRole('application', { name: /^Club/ });
+      const at = [map.getAttribute('data-zoom'), map.getAttribute('data-line')];
+      unmount();
+      return at;
+    };
+    // The dev club: the line in Illinois, an area and a stand in Alabama (UI Director,
+    // 2026-12-06: it opened at zoom 5.8 over the Midwest).
+    const far = { lon: -85.8086, lat: 33.4853 };
+    const farArea = {
+      id: 'far',
+      name: 'Far',
+      boundary: {
+        coordinates: [
+          [
+            [far.lon, far.lat],
+            [far.lon + 0.01, far.lat],
+            [far.lon + 0.01, far.lat + 0.01],
+            [far.lon, far.lat],
+          ],
+        ],
+      },
+    };
+    const farStand = { ...SAMPLE_PLAN.stands[0]!, id: 'far-stand', ...far };
+    const lineOnly = zoomOf({ areas: [], stands: [] });
+    expect(zoomOf({ areas: [farArea], stands: [farStand] })).toEqual(lineOnly);
+    expect(Number(lineOnly[0])).toBeGreaterThan(13);
+    // With no line, it opens on the areas and stands.
+    const noLine = zoomOf({ boundary: undefined, areas: [farArea], stands: [] });
+    expect(Number(noLine[0])).toBeGreaterThan(13);
+  });
+
+  it('puts Fit property in the map controls: it frames the property again', async () => {
+    render(<LayeredMap />);
+    await groundLoaded();
+    const map = screen.getByRole('application', { name: /^Club/ });
+    const controls = within(screen.getByRole('group', { name: 'Map controls' }));
+    const fitted = map.getAttribute('data-zoom');
+    fireEvent.click(controls.getByRole('button', { name: 'Zoom out' }));
+    fireEvent.click(controls.getByRole('button', { name: 'Zoom out' }));
+    expect(map.getAttribute('data-zoom')).not.toBe(fitted);
+    const fit = controls.getByRole('button', { name: APP_LABELS.fitProperty });
+    fireEvent.click(fit);
+    expect(map.getAttribute('data-zoom')).toBe(fitted);
+    // Not in Layers any more.
+    fireEvent.click(controls.getByRole('button', { name: 'Layers' }));
+    const panel = screen.getByRole('group', { name: 'Map layers' });
+    expect(within(panel).queryByRole('button', { name: APP_LABELS.fitProperty })).toBeNull();
+  });
+
+  it('is not offered with nothing to fit', () => {
+    render(<ClubMap areas={[]} stands={[]} label="Empty" interactive />);
+    const controls = within(screen.getByRole('group', { name: 'Map controls' }));
+    expect(controls.queryByRole('button', { name: APP_LABELS.fitProperty })).toBeNull();
   });
 
   it('starts over the lower 48 when there is nothing to fit', async () => {

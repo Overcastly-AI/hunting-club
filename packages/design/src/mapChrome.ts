@@ -298,13 +298,14 @@ export const mapChrome = {
     line: { width: 3, dash: [8, 6] },
   },
   /**
-   * The club's own lines over the imagery (redesign spec 1.2 `mapLine` over `mapCasing`, both
-   * themes): the property line solid on a dark casing so it reads on the aerial and on Topo's
-   * paper (where the casing is drawn whole, not at its opacity). Widths in px. An area's dashed
-   * edge, halo and wash are `areaOutline` (colors.ts), the app's and the web's alike.
+   * The club's own lines over the imagery: the property line (a theme's `mapPictures[...].line`,
+   * `mapLine` over `mapCasing`) heavy and solid on a whole dark casing, so it reads on the aerial,
+   * on Topo's paper and on Night Scout alike and never as a road (the shared `propertyLineLayers`
+   * draws it on every map). Widths in px. An area's dashed edge, halo and wash are `areaOutline`
+   * (colors.ts), the app's and the web's alike.
    */
   lines: {
-    property: { width: 2.5, casing: 5, casingOpacity: 0.55 },
+    property: { width: 4, casing: 7 },
     /** An area lit up from its row beside the map: solid, in `primary`, over a stronger wash. */
     hotArea: { width: 2, fillOpacity: 0.14 },
   },

@@ -2,6 +2,7 @@
 // overlaysToMakeRoom): turning on one too many asks which one to turn off. Every raster overlay
 // there is fits under the real limit today, so the limit is lowered here to reach the prompt.
 import {
+  chooseBasemap,
   DEFAULT_LAYER_CHOICES,
   OVERLAY_LAYERS,
   OVERLAY_LIMIT_PROMPT,
@@ -19,8 +20,9 @@ jest.mock('@huntclub/shared', () => ({
   OVERLAY_LIMIT: 2,
 }));
 
+// On the plain aerial: Hybrid's own shading, water and roads do not count.
 const TWO_ON = switchOverlay(
-  switchOverlay(DEFAULT_LAYER_CHOICES, 'hillshade', true),
+  switchOverlay(chooseBasemap(DEFAULT_LAYER_CHOICES, 'aerial'), 'hillshade', true),
   'water',
   true,
 );

@@ -48,7 +48,7 @@
   --alert: #FF5A4E;
   --alert-foreground: #1A0503;
   --wind: #8EC5FF;
-  --map-line: #F4F2EA;
+  --map-line: #CCFF00;
   --map-casing: #0A0C0B;
   --ui-shadow-xs: 0 1px 2px rgba(0, 0, 0, 0.4);
   --ui-shadow-md: 0 4px 12px rgba(0, 0, 0, 0.45), 0 0 0 1px rgba(0, 0, 0, 0.5);
@@ -108,7 +108,7 @@
     --alert: #C2281C;
     --alert-foreground: #FFFFFF;
     --wind: #1B5EA6;
-    --map-line: #F4F2EA;
+    --map-line: #CCFF00;
     --map-casing: #0A0C0B;
     --ui-shadow-xs: 0 1px 2px rgba(0, 0, 0, 0.05);
     --ui-shadow-md: 0 4px 12px rgba(0, 0, 0, 0.1), 0 0 0 1px rgba(0, 0, 0, 0.04);
@@ -167,7 +167,7 @@
   --alert: #C2281C;
   --alert-foreground: #FFFFFF;
   --wind: #1B5EA6;
-  --map-line: #F4F2EA;
+  --map-line: #CCFF00;
   --map-casing: #0A0C0B;
   --ui-shadow-xs: 0 1px 2px rgba(0, 0, 0, 0.05);
   --ui-shadow-md: 0 4px 12px rgba(0, 0, 0, 0.1), 0 0 0 1px rgba(0, 0, 0, 0.04);
@@ -247,6 +247,8 @@
   --ui-avatar: 32px;
   --ui-avatar-sm: 28px;
   --ui-pill: 36px;
+  --ui-basemap-thumb-width: 96px;
+  --ui-basemap-thumb-height: 64px;
   --ui-icon: 16px;
   --ui-hit: 48px;
 }
@@ -459,6 +461,8 @@
   --spacing-avatar: var(--ui-avatar);
   --spacing-avatar-sm: var(--ui-avatar-sm);
   --spacing-pill: var(--ui-pill);
+  --spacing-basemap-thumb-width: var(--ui-basemap-thumb-width);
+  --spacing-basemap-thumb-height: var(--ui-basemap-thumb-height);
   --spacing-icon: var(--ui-icon);
   --spacing-hit: var(--ui-hit);
   --breakpoint-sm: 640px;

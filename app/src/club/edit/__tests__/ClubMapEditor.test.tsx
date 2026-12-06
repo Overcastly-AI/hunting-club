@@ -917,9 +917,17 @@ describe('finding the land (UAT 2026-12-05: "How am I supposed to find my land o
     expect(screen.queryByText(FIND_YOUR_LAND.title)).toBeNull();
   });
 
-  it('opens on you when location is already allowed and the phone has a fix', async () => {
+  it('opens on the property line even with a fix, as the web club map does (UI Director 2026-12-06)', async () => {
     mockLocation.position = { lat: 32.84, lon: -83.63 };
     await openEditor('admin', { boundary: LINE });
+    await screen.findByTestId('map');
+    expect(opened().bounds).toEqual(polygonBounds(LINE));
+    expect(fakeCamera.flyTo).not.toHaveBeenCalled();
+  });
+
+  it('opens on you when there is no ground and location is already allowed with a fix', async () => {
+    mockLocation.position = { lat: 32.84, lon: -83.63 };
+    await openEditor('admin', { stands: [] });
     await screen.findByTestId('map');
     expect(opened()).toEqual({ center: [-83.63, 32.84], zoom: CENTER_ON_ME_ZOOM });
     expect(mockLocation.locate).not.toHaveBeenCalled(); // it never asks

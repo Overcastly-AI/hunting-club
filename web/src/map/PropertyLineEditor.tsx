@@ -178,7 +178,6 @@ export function DrawLayer(props: {
                 <path
                   d={line}
                   className="stroke-map-casing"
-                  strokeOpacity={mapChrome.lines.property.casingOpacity}
                   strokeWidth={mapChrome.draw.line.width + 2 * HALO}
                 />
                 <path

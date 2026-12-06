@@ -154,9 +154,6 @@ export const OVERLAY_SERVICES: Record<DrawnOverlayId, TileServiceId> = {
   labels: 'vectors',
 };
 
-/** One drawn overlay at an opacity: a preset's part, or an overlay switched on. */
-export type OverlayDraw = { overlay: DrawnOverlayId; opacity: number };
-
 export const BASEMAP_LAYER_IDS = ['hybrid', 'topo', 'aerial'] as const;
 export type BasemapLayerId = (typeof BASEMAP_LAYER_IDS)[number];
 
@@ -165,8 +162,11 @@ export type BasemapLayer = LayerCommon & {
   id: BasemapLayerId;
   /** What it is drawn on. */
   base: BasemapBase;
-  /** The overlays a preset draws over it (Hybrid's and Topo's shading, water, roads and names). */
-  adds: readonly OverlayDraw[];
+  /**
+   * The overlays its preset draws over it (Hybrid's and Topo's shading, water, roads and names):
+   * their rows read on and switch them off (`isOverlayOn`), and they draw at the row's opacity.
+   */
+  adds: readonly DrawnOverlayId[];
 };
 
 /**
@@ -231,12 +231,7 @@ export type MapLayer = BasemapLayer | OverlayLayer;
  * a hunter can find their land on (UAT 2026-12-05). Contours join when the pre-built contour tiles
  * ship (mapStyle.ts CONTOUR_SOURCE); until then the Contours overlay is the USGS export.
  */
-const VECTOR_PRESET: readonly OverlayDraw[] = [
-  { overlay: 'hillshade', opacity: 1 },
-  { overlay: 'water', opacity: 1 },
-  { overlay: 'roads', opacity: 1 },
-  { overlay: 'labels', opacity: 1 },
-];
+const VECTOR_PRESET: readonly DrawnOverlayId[] = ['hillshade', 'water', 'roads', 'labels'];
 
 const USGS_SOURCE = 'USGS The National Map';
 const USGS_INFO_SOURCE = 'U.S. Geological Survey, The National Map (public domain)';
@@ -246,10 +241,10 @@ const ELEVATION_INFO_SOURCE =
   'USGS 3D Elevation Program, from the AWS Terrain Tiles (Tilezen), drawn on the phone or in the browser';
 const CLUB_SOURCE = 'Your club';
 
-/** A basemap layer's parts at their opacity, bottom first: its base, then its preset's overlays. */
-export const basemapDraws = (layer: Pick<BasemapLayer, 'base' | 'adds'>): MapDraw[] => [
-  { part: layer.base, opacity: 1 },
-  ...layer.adds.map((d) => ({ part: d.overlay, opacity: d.opacity })),
+/** A basemap layer's parts, bottom first: its base, then its preset's overlays. */
+export const basemapParts = (layer: Pick<BasemapLayer, 'base' | 'adds'>): MapPart[] => [
+  layer.base,
+  ...layer.adds,
 ];
 
 /** The tile service a part of the map reads. */
@@ -258,7 +253,7 @@ export const partService = (part: MapPart): TileServiceId =>
 
 /** The tile services a basemap layer reads, bottom first, each once. */
 export const basemapServices = (layer: Pick<BasemapLayer, 'base' | 'adds'>): TileServiceId[] => [
-  ...new Set(basemapDraws(layer).map((d) => partService(d.part))),
+  ...new Set(basemapParts(layer).map(partService)),
 ];
 
 const servicesCredit = (services: readonly TileServiceId[]) =>
@@ -384,7 +379,8 @@ const DRAWN_OVERLAYS: Record<DrawnOverlayId, DrawnOverlayEntry> = {
       accuracy: 'Drawn from about 10 m elevation across the US. Closer in, it is enlarged.',
     },
     vintage: 'USGS 3D Elevation Program, as the AWS Terrain Tiles hold it',
-    defaultOpacity: 'low',
+    // Full: the strength Hybrid's and Topo's presets draw it at, so its row on reads the same.
+    defaultOpacity: 'full',
   },
   water: {
     group: 'hunting',
@@ -610,6 +606,12 @@ export type LayerChoices = {
   basemap: BasemapLayerId;
   on: Readonly<Record<OverlayId, boolean>>;
   opacity: Readonly<Record<OverlayId, OpacityStep>>;
+  /**
+   * The basemap presets' overlays the hunter switched off (Hybrid with no roads): kept across
+   * basemaps, so roads turned off stay off on Topo too. Empty by default, and in a record stored
+   * before it existed, so the presets draw whole.
+   */
+  presetOff: readonly DrawnOverlayId[];
   /** The overlays last turned on, newest first, at most RECENT_LIMIT. */
   recent: readonly OverlayId[];
 };
@@ -628,6 +630,7 @@ export const DEFAULT_LAYER_CHOICES: LayerChoices = {
   basemap: DEFAULT_BASEMAP_LAYER,
   on: overlayRecord((layer) => layer.defaultOn),
   opacity: overlayRecord((layer) => layer.defaultOpacity ?? 'full'),
+  presetOff: [],
   recent: [],
 };
 
@@ -644,11 +647,33 @@ export const chooseBasemap = (choices: LayerChoices, basemap: BasemapLayerId): L
  */
 export const CLUB_MAP_LAYER_CHOICES: LayerChoices = DEFAULT_LAYER_CHOICES;
 
-/** Turns an overlay on or off; turning one on puts it first in Recent. */
+/** Whether a basemap's preset draws an overlay (Hybrid's and Topo's roads). */
+export const inPreset = (basemap: BasemapLayerId, id: OverlayId): id is DrawnOverlayId =>
+  isDrawnOverlay(id) && BASEMAP_LAYERS[basemap].adds.includes(id);
+
+/** The overlays any basemap's preset draws. */
+const PRESET_OVERLAYS: ReadonlySet<OverlayId> = new Set(
+  BASEMAP_LAYER_IDS.flatMap((id) => BASEMAP_LAYERS[id].adds),
+);
+
+/**
+ * Whether the map draws an overlay now, which its row's switch reads: switched on, or part of
+ * the basemap's preset and not switched off (Hybrid's roads read on, and turn off).
+ */
+export const isOverlayOn = (choices: LayerChoices, id: OverlayId): boolean =>
+  choices.on[id] || (inPreset(choices.basemap, id) && !choices.presetOff.includes(id));
+
+/**
+ * Turns an overlay on or off; turning one on puts it first in Recent. A preset's overlay turned
+ * off stays off on every basemap (`presetOff`) until it is turned on again.
+ */
 export function switchOverlay(choices: LayerChoices, id: OverlayId, on: boolean): LayerChoices {
+  const presetOff = choices.presetOff.filter((r) => r !== id);
   return {
     ...choices,
     on: { ...choices.on, [id]: on },
+    presetOff:
+      !on && isDrawnOverlay(id) && PRESET_OVERLAYS.has(id) ? [...presetOff, id] : presetOff,
     recent: on
       ? [id, ...choices.recent.filter((r) => r !== id)].slice(0, RECENT_LIMIT)
       : choices.recent,
@@ -676,6 +701,8 @@ export const isDefaultLayerChoices = (
   defaults: LayerChoices = DEFAULT_LAYER_CHOICES,
 ): boolean =>
   choices.basemap === defaults.basemap &&
+  choices.presetOff.length === defaults.presetOff.length &&
+  choices.presetOff.every((id) => defaults.presetOff.includes(id)) &&
   OVERLAY_IDS.every(
     (id) => choices.on[id] === defaults.on[id] && choices.opacity[id] === defaults.opacity[id],
   );
@@ -692,19 +719,16 @@ export type MapDraw = { part: MapPart; opacity: number };
 
 /**
  * Every part the map draws now, bottom first: the basemap's base, then each drawn overlay in
- * DRAWN_OVERLAY_IDS' order, once, whether switched on (at the chosen opacity, which wins) or part
- * of the basemap's preset (Hybrid's and Topo's). All of it goes under the club's areas, the
+ * DRAWN_OVERLAY_IDS' order that is on (`isOverlayOn`: switched on, or the basemap's preset and
+ * not switched off), once, at its row's opacity. All of it goes under the club's areas, the
  * property line, stands, names and hunters. The app's map and the web's draw this one list
  * (mapStyle.ts `buildMapStyle`).
  */
 export function mapDraws(choices: LayerChoices): MapDraw[] {
-  const layer = BASEMAP_LAYERS[choices.basemap];
-  const overlays = DRAWN_OVERLAY_IDS.flatMap((id): MapDraw[] => {
-    if (choices.on[id]) return [{ part: id, opacity: overlayOpacity(choices, id) }];
-    const preset = layer.adds.find((d) => d.overlay === id);
-    return preset ? [{ part: id, opacity: preset.opacity }] : [];
-  });
-  return [{ part: layer.base, opacity: 1 }, ...overlays];
+  const overlays = DRAWN_OVERLAY_IDS.filter((id) => isOverlayOn(choices, id)).map(
+    (id): MapDraw => ({ part: id, opacity: overlayOpacity(choices, id) }),
+  );
+  return [{ part: BASEMAP_LAYERS[choices.basemap].base, opacity: 1 }, ...overlays];
 }
 
 /**
@@ -736,8 +760,8 @@ export function overlaysToMakeRoom(
   id: OverlayId,
   limit: number,
 ): DrawnOverlayId[] {
-  if (!isDrawnOverlay(id) || choices.on[id]) return [];
-  const on = DRAWN_OVERLAY_IDS.filter((r) => choices.on[r]);
+  if (!isDrawnOverlay(id) || isOverlayOn(choices, id)) return [];
+  const on = DRAWN_OVERLAY_IDS.filter((r) => choices.on[r] && !inPreset(choices.basemap, r));
   return on.length >= limit ? on : [];
 }
 
@@ -775,6 +799,7 @@ export function parseLayerChoices(
   const on = field('on');
   const opacity = field('opacity');
   const recent = Array.isArray(record.recent) ? record.recent : [];
+  const presetOff = Array.isArray(record.presetOff) ? record.presetOff : defaults.presetOff;
   return {
     basemap: isOneOf(BASEMAP_LAYER_IDS, record.basemap) ? record.basemap : defaults.basemap,
     on: overlayRecord((layer) =>
@@ -784,6 +809,9 @@ export function parseLayerChoices(
       const step = opacity[layer.id];
       return isOneOf(OPACITY_STEPS, step) ? step : defaults.opacity[layer.id];
     }),
+    presetOff: [
+      ...new Set(presetOff.filter((id): id is DrawnOverlayId => isOneOf(DRAWN_OVERLAY_IDS, id))),
+    ],
     recent: [...new Set(recent.filter((id): id is OverlayId => isOneOf(OVERLAY_IDS, id)))].slice(
       0,
       RECENT_LIMIT,
@@ -794,7 +822,7 @@ export function parseLayerChoices(
 /** The layers drawn now: the basemap, then each overlay that is on. */
 export const layersOn = (choices: LayerChoices): MapLayer[] => [
   BASEMAP_LAYERS[choices.basemap],
-  ...OVERLAY_IDS.filter((id) => choices.on[id]).map((id) => OVERLAY_LAYERS[id]),
+  ...OVERLAY_IDS.filter((id) => isOverlayOn(choices, id)).map((id) => OVERLAY_LAYERS[id]),
 ];
 
 /** The map's credit line: the credits of the layers that are on, each part once. */
@@ -859,8 +887,17 @@ export type LayerBadge = { label: 'Offline' | 'Needs signal'; tone: 'success' | 
 export const OFFLINE_BADGE: LayerBadge = { label: 'Offline', tone: 'success' };
 export const NEEDS_SIGNAL_BADGE: LayerBadge = { label: 'Needs signal', tone: 'warning' };
 
-/** The row's badge: Offline when it works with no signal here, else Needs signal. */
-export function layerBadge(layer: MapLayer, saved: boolean): LayerBadge {
+/**
+ * The row's badge in the app: Offline when it works with no signal on this phone, else Needs
+ * signal. The web admin shows none (null): it is online by nature, and a warning on every row
+ * reads as an error there (UI Director, 2026-12-06).
+ */
+export function layerBadge(
+  layer: MapLayer,
+  saved: boolean,
+  surface: LayerPickerOptions['surface'] = 'app',
+): LayerBadge | null {
+  if (surface === 'web') return null;
   if (layer.offline === 'on-device') return OFFLINE_BADGE;
   return layer.offline === 'pack' && saved ? OFFLINE_BADGE : NEEDS_SIGNAL_BADGE;
 }
@@ -872,7 +909,8 @@ export const APP_ONLY_NOTE = 'Available in the app';
 export type OverlayRow = {
   layer: OverlayLayer;
   on: boolean;
-  badge: LayerBadge;
+  /** Offline or Needs signal (the app's); null on the web. */
+  badge: LayerBadge | null;
   /** The opacity control's step while it is on (null: no control, the layer is drawn whole). */
   opacity: OpacityStep | null;
   /** Why it cannot be switched here (the row is greyed and says so), else null. */
@@ -881,7 +919,7 @@ export type OverlayRow = {
   legend: LayerLegend | null;
 };
 
-export type BasemapRow = { layer: BasemapLayer; selected: boolean; badge: LayerBadge };
+export type BasemapRow = { layer: BasemapLayer; selected: boolean; badge: LayerBadge | null };
 
 export type OverlayGroup = { id: MapLayerGroup; label: string; rows: OverlayRow[] };
 
@@ -913,11 +951,15 @@ export function layerPicker(choices: LayerChoices, options: LayerPickerOptions):
   const hidden = new Set(options.hidden ?? []);
   const row = (layer: OverlayLayer): OverlayRow => {
     const unavailable = options.surface === 'web' && !layer.web ? APP_ONLY_NOTE : null;
-    const on = unavailable === null && choices.on[layer.id];
+    const on = unavailable === null && isOverlayOn(choices, layer.id);
     return {
       layer,
       on,
-      badge: layerBadge(layer, isDrawnOverlay(layer.id) && saved(OVERLAY_SERVICES[layer.id])),
+      badge: layerBadge(
+        layer,
+        isDrawnOverlay(layer.id) && saved(OVERLAY_SERVICES[layer.id]),
+        options.surface,
+      ),
       opacity: on && layer.defaultOpacity !== null ? choices.opacity[layer.id] : null,
       unavailable,
       legend: on ? layer.legend : null,
@@ -931,7 +973,7 @@ export function layerPicker(choices: LayerChoices, options: LayerPickerOptions):
         layer,
         selected: choices.basemap === id,
         // Offline once everything it saves with a download is saved (Hybrid: its elevation too).
-        badge: layerBadge(layer, savedServices(layer).every(saved)),
+        badge: layerBadge(layer, savedServices(layer).every(saved), options.surface),
       };
     }),
     recent: choices.recent.flatMap((id) => {
@@ -1047,7 +1089,7 @@ export const mapLegends = (
 ): LegendChip[] =>
   OVERLAY_IDS.flatMap((id) => {
     const layer = OVERLAY_LAYERS[id];
-    return choices.on[id] && layer.legend && !hidden.includes(id)
+    return isOverlayOn(choices, id) && layer.legend && !hidden.includes(id)
       ? [{ ...layer, legend: layer.legend, open: open.includes(id) }]
       : [];
   });
@@ -1072,7 +1114,7 @@ export const openLegend = withId;
 export const keepHiddenLegends = (
   hidden: readonly OverlayId[],
   choices: LayerChoices,
-): OverlayId[] => hidden.filter((id) => choices.on[id]);
+): OverlayId[] => hidden.filter((id) => isOverlayOn(choices, id));
 
 /**
  * Every origin the catalog's tiles come from (the vectors' host serves their glyphs too): the web

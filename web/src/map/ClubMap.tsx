@@ -37,6 +37,7 @@ import {
   basemapBySource,
   basemapThumbName,
   buildMapStyle,
+  APP_LABELS,
   asksToFindLand,
   canTilt,
   chooseBasemap,
@@ -138,7 +139,7 @@ import {
   Layers,
   LocateFixed,
   MapPinOff,
-  Maximize,
+  Fullscreen,
   Minus,
   Mountain,
   Pentagon,
@@ -193,7 +194,7 @@ import {
   LOCATION_ZOOM,
   panView,
   pinchView,
-  planBounds,
+  groundBounds,
   ringsBox,
   scaleBar,
   viewProjection,
@@ -461,7 +462,9 @@ export function ClubMap(props: {
   const compact = props.compact ?? false;
   const interactive = props.interactive ?? false;
   const footer = (typeof props.footer === 'function' ? props.footer(size) : props.footer) ?? 0;
-  const bounds = planBounds(props);
+  // The club's ground (its property line, else its areas and stands): the map opens fitted to it,
+  // and Fit property frames it again.
+  const bounds = groundBounds(props);
   // The layer choices: the page's remembered ones, else this map's own while it is open.
   const [ownLayers, setOwnLayers] = useState<LayerChoices>(CLUB_MAP_LAYER_CHOICES);
   const choices = props.layers ?? ownLayers;
@@ -1182,19 +1185,7 @@ function MapControls(
   // cover the short map); a short bottom sheet on an upright phone.
   const wide = !useMediaQuery(COMPACT_MEDIA);
   const { locating, locate } = useLocate(props.onLocate);
-  const layers = (
-    <LayersPanel
-      {...props}
-      onFit={
-        props.onFit
-          ? () => {
-              props.onFit!();
-              props.onOpenChange(false);
-            }
-          : undefined
-      }
-    />
-  );
+  const layers = <LayersPanel {...props} />;
   return (
     <div
       data-slot={MAP_SLOTS.controls}
@@ -1256,6 +1247,19 @@ function MapControls(
           onClick={() => props.onZoom(-1)}
           className="max-lg:hidden"
         />
+        {props.onFit ? (
+          <>
+            <ButtonGroupSeparator orientation="horizontal" />
+            <ControlCell
+              label={APP_LABELS.fitProperty}
+              icon={Fullscreen}
+              onClick={() => {
+                props.onFit!();
+                props.onOpenChange(false);
+              }}
+            />
+          </>
+        ) : null}
         {canLocate() ? (
           <>
             <ButtonGroupSeparator orientation="horizontal" />
@@ -1330,6 +1334,13 @@ export const LAYERS_SHEET = 'h-[88dvh]';
 export const BASEMAP_FOCUS =
   'peer-focus-visible:outline-2 peer-focus-visible:outline-offset-4 peer-focus-visible:outline-foreground';
 
+/**
+ * The basemap thumbnails' grid: three equal columns that shrink with the popover or the sheet
+ * (never wider than it, so nothing clips at 1280: UI Director, 2026-12-06), each thumbnail the
+ * shared `basemapThumb` width at most (96 x 64, as the app's), a gap for the selected ring.
+ */
+export const BASEMAP_GRID = 'grid grid-cols-3 gap-x-3 gap-y-3 p-1';
+
 /** The Back button's name on a layer's Info page. */
 export const BACK_TO_LAYERS = 'Back to map layers';
 
@@ -1377,17 +1388,6 @@ function BasemapThumb(props: { layer: BasemapLayer; theme: ColorTheme }) {
   return src ? <img src={src} alt="" className="block size-full object-cover" /> : null;
 }
 
-/** A layer's Offline or Needs signal badge: its icon and its word. */
-function LayerBadge({ badge }: { badge: OverlayRow['badge'] }) {
-  const Icon = badge.tone === 'success' ? CircleCheck : TriangleAlert;
-  return (
-    <Badge variant={badge.tone}>
-      <Icon aria-hidden />
-      {badge.label}
-    </Badge>
-  );
-}
-
 /** The opacity steps (Low, Medium, Full) as a layer row's Segmented options. */
 const OPACITY_OPTIONS = OPACITY_STEPS.map((step) => ({
   value: step,
@@ -1408,7 +1408,7 @@ function LayerRow(props: {
   onInfo: () => void;
   onLegend: () => void;
 }) {
-  const { layer, on, badge, unavailable } = props.row;
+  const { layer, on, unavailable } = props.row;
   const id = useId();
   const Icon = LAYER_ICONS[layer.icon];
   const disabled = unavailable !== null;
@@ -1429,12 +1429,10 @@ function LayerRow(props: {
             </span>
             <span
               data-slot={MAP_SLOTS.layerSecondLine}
-              className="flex flex-wrap items-center gap-x-2 gap-y-1"
+              id={`${id}-line`}
+              className="min-w-0 text-small text-muted-foreground"
             >
-              {disabled ? null : <LayerBadge badge={badge} />}
-              <span id={`${id}-line`} className="min-w-0 text-small text-muted-foreground">
-                {unavailable ?? layer.sourceLine}
-              </span>
+              {unavailable ?? layer.sourceLine}
             </span>
           </span>
         </label>
@@ -1639,10 +1637,10 @@ function LayersPanel(props: LayersProps) {
           <legend className="mb-2 p-0 text-label text-muted-foreground">
             {MAP_LAYER_GROUP_LABELS.basemap}
           </legend>
-          {/* Three equal columns, each its badge's width at least: Offline and Needs signal sit
-              whole under their thumbnail, never squeezed by a neighbour's longer name. */}
-          <div className="grid grid-cols-[repeat(3,minmax(max-content,1fr))] gap-x-2 gap-y-3">
-            {picker.basemaps.map(({ layer, selected, badge }) => (
+          {/* Three to a row, each column a thumbnail's width at most (BASEMAP_GRID), so the row
+              always fits the popover and the phone's sheet; more choices wrap to a new row. */}
+          <div data-slot={MAP_SLOTS.basemapGrid} className={BASEMAP_GRID}>
+            {picker.basemaps.map(({ layer, selected }) => (
               <label
                 key={layer.id}
                 className="grid min-w-0 cursor-pointer content-start justify-items-start gap-1.5 text-small font-medium text-muted-foreground has-checked:text-foreground"
@@ -1653,23 +1651,19 @@ function LayersPanel(props: LayersProps) {
                   value={layer.id}
                   checked={selected}
                   aria-label={layer.label}
-                  aria-describedby={`${name}-${layer.id}`}
                   onChange={() => set(chooseBasemap(c, layer.id))}
                   className="peer sr-only"
                 />
                 <span
                   data-slot={MAP_SLOTS.basemapThumb}
                   className={cn(
-                    'block h-12 w-18 overflow-hidden rounded-md border border-border bg-(color:--color-map-ground) peer-checked:ring-2 peer-checked:ring-primary peer-checked:ring-offset-2 peer-checked:ring-offset-popover',
+                    'block aspect-3/2 w-full max-w-basemap-thumb-width overflow-hidden rounded-md border border-border bg-(color:--color-map-ground) peer-checked:ring-2 peer-checked:ring-primary peer-checked:ring-offset-2 peer-checked:ring-offset-popover',
                     BASEMAP_FOCUS,
                   )}
                 >
                   <BasemapThumb layer={layer} theme={props.theme} />
                 </span>
                 {layer.label}
-                <span id={`${name}-${layer.id}`} className="flex font-normal">
-                  <LayerBadge badge={badge} />
-                </span>
               </label>
             ))}
           </div>
@@ -1718,12 +1712,6 @@ function LayersPanel(props: LayersProps) {
           ))}
         </section>
       ))}
-      {props.onFit ? (
-        <Button variant="outline" size="sm" className="w-full" onClick={props.onFit}>
-          <Maximize aria-hidden />
-          Fit property
-        </Button>
-      ) : null}
       <MapData choices={c} pack={props.pack} />
     </div>
   );
@@ -2245,25 +2233,24 @@ function MapFooter(props: {
   );
 }
 
-/** A casing under each club line, drawn whole (not at its opacity) on Topo's light paper. */
-const casing = 'fill-none stroke-map-casing group-data-light/map:[stroke-opacity:1]';
-
 /**
- * The property line's mark in SVG, from the tokens MapLibre draws the line with (clubLayers.ts):
- * `map-line` solid over its dark `map-casing` (redesign spec 1.2, mapChrome.lines.property). The
+ * The property line's mark in SVG, from the tokens MapLibre draws the line with (the shared
+ * `propertyLineLayers`): `map-line` solid over its whole dark `map-casing` (mapChrome.lines.property). The
  * map key's swatch, and the closed shape an editor is drawing over the map (DrawLayer), which
  * follows its corners as they are dragged.
  */
 export function PropertyLine(props: { d: string }) {
   const line = mapChrome.lines.property;
   return (
-    <g data-slot={MAP_SLOTS.propertyLine} className="[stroke-linejoin:round]">
+    <g
+      data-slot={MAP_SLOTS.propertyLine}
+      className="[stroke-linecap:round] [stroke-linejoin:round]"
+    >
       <path
         data-slot={MAP_SLOTS.propertyCasing}
         d={props.d}
-        className={casing}
+        className="fill-none stroke-map-casing"
         strokeWidth={line.casing}
-        strokeOpacity={line.casingOpacity}
       />
       <path d={props.d} className="fill-none stroke-map-line" strokeWidth={line.width} />
     </g>

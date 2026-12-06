@@ -43,7 +43,7 @@ export function DrawnShape({ state, onLight }: { state: DrawState; onLight: bool
     [state.corners],
   );
   if (state.closed) {
-    return <PropertyLineLayer id="drawn-line" shape={drawnPolygon(state)} onLight={onLight} />;
+    return <PropertyLineLayer id="drawn-line" shape={drawnPolygon(state)} />;
   }
   if (state.corners.length < 2) return null;
   return (
