@@ -9,6 +9,7 @@ import {
   signInCopy,
   STAND_STATUS_LABELS,
 } from '@huntclub/shared';
+import { CLUB_PACK_SOURCE } from '@huntclub/shared';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { adminApi } from '../api/admin';
 import { App } from '../App';
@@ -27,6 +28,8 @@ import {
   testCode,
 } from '../testing/fakeClubApi';
 import { packArchive, packFetch } from '../testing/packArchive';
+import { groundLoaded } from '../testing/fakeGround';
+import { packSource } from '../map/packProtocol';
 import { requestCode } from '../testing/shell';
 import { ADMIN_NAV_LABEL } from '../shell/Shell';
 import { slot } from '../map/slots';
@@ -73,17 +76,15 @@ describe('sign-in page (redesign spec 6.3)', () => {
     try {
       renderSignInPage();
       await screen.findByLabelText(signInCopy.email);
-      const map = document.querySelector(slot('map'))!;
-      await waitFor(() =>
-        expect(map.querySelectorAll(`${slot('basemap')} image`).length).toBeGreaterThan(0),
-      );
-      for (const [url] of fetch.mock.calls) expect(url).toBe(`/${SAMPLE_PACK.s3Key}`);
+      // Only the pack on its ground, dimmed into it: no tile host is asked for anything.
+      const { style } = await groundLoaded();
+      expect(Object.keys(style.sources)).toEqual([CLUB_PACK_SOURCE]);
+      expect(style.sources[CLUB_PACK_SOURCE]).toEqual(packSource(SAMPLE_PACK));
+      expect(style.layers.at(-1)!.paint).toMatchObject({ 'raster-opacity': opacity.backdrop });
     } finally {
       vi.unstubAllGlobals();
     }
     expect(opacity.backdrop).toBe(0.45);
-    const basemap = document.querySelector(`${slot('basemap')}[data-backdrop]`)!;
-    expect(basemap.getAttribute('opacity')).toBe(String(opacity.backdrop));
   });
 
   it('on a phone or tablet: the Card alone on the page, no map band, a 16 px email field', async () => {

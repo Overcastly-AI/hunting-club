@@ -522,7 +522,7 @@ const CASES: Record<string, Case> = {
       <DownloadAreaSheet
         visible
         bounds={[-94.01, 45.99, -93.99, 46.01]}
-        overlays={['hillshade', 'water']}
+        overlays={['aerial', 'dem', 'vectors']}
         onStart={jest.fn()}
         onClose={jest.fn()}
       />

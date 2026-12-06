@@ -9,10 +9,12 @@ export const MAP_SLOTS = {
   ground: 'map-ground',
   /** A layer over the picture: the stands, the areas' names, an editor's corners. */
   layer: 'map-layer',
-  grid: 'map-grid',
-  /** A basemap's tiles (`data-live` for live USGS tiles over the club's map pack). */
+  /**
+   * The ground MapLibre draws under the picture (engine.ts): the style and the club's pack;
+   * `data-idle` once every tile of its view has loaded (the shoot waits for it).
+   */
   basemap: 'map-basemap',
-  /** A basemap's thumbnail in Layers: real tiles of what it draws. */
+  /** A basemap's thumbnail in Layers: a still render of its style in the map's theme. */
   basemapThumb: 'map-basemap-thumb',
   /** The club's areas, drawn together at their Layers opacity. */
   areas: 'map-areas',

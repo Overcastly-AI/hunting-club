@@ -14,6 +14,7 @@ import {
   startDrawing,
   type DrawAction,
   type DrawState,
+  DEFAULT_LAYER_CHOICES,
 } from '@huntclub/shared';
 import {
   Camera,
@@ -22,7 +23,7 @@ import {
   type ViewStateChangeEvent,
 } from '@maplibre/maplibre-react-native';
 import { Crosshair, LocateFixed } from 'lucide-react-native';
-import { useContext, useEffect, useEffectEvent, useMemo, useRef, useState } from 'react';
+import { useContext, useEffect, useEffectEvent, useRef, useState } from 'react';
 import {
   Text,
   useWindowDimensions,
@@ -49,14 +50,15 @@ import {
 } from '../club/edit/ShapeTools';
 import type { MapFrame } from '../club/edit/useMapDrag';
 import { useReduceMotion } from '../hooks/useReduceMotion';
-import { basemapStyle, CONTINENTAL_US_VIEW, DEFAULT_BASEMAP_LAYER } from '../map/basemaps';
+import { CONTINENTAL_US_VIEW, DEFAULT_BASEMAP_LAYER } from '../map/basemaps';
+import { useMapStyle } from '../map/useMapStyle';
 import { clubPackFor } from '../map/clubGround';
 import { DetentSheet } from '../map/components/DetentSheet';
 import { FLAT_NORTH_UP, MAP_CHROME_OFF } from '../map/components/MapLayers';
 import { SharedShapesLayer } from '../map/components/SharedShapesLayer';
 import { CENTER_ON_ME_ZOOM, cameraViewOf, groundPoint, type CameraView } from '../map/geo';
 import { useYourLocation } from '../map/useYourLocation';
-import { makeUiStyles, uiText, useMapPicture } from '../theme';
+import { makeUiStyles, uiText } from '../theme';
 import { TextField } from '../ui';
 import { ChatRadioContext, ChatSendError, nameOf, sendShape } from './ChatRadio';
 import { chatStore } from './chatStore';
@@ -113,11 +115,7 @@ export function ShareShapeScreen({
   const [size, setSize] = useState({ width: window.width, height: window.height });
 
   const clubPack = clubPackFor(useClubMapPacks(), DEFAULT_BASEMAP_LAYER);
-  const picture = useMapPicture();
-  const mapStyle = useMemo(
-    () => basemapStyle(DEFAULT_BASEMAP_LAYER, clubPack, picture),
-    [clubPack, picture],
-  );
+  const { style: mapStyle } = useMapStyle(DEFAULT_LAYER_CHOICES, clubPack);
   const frame: MapFrame | null = view ? { view, size } : null;
   const short = isShortWindow(window.width, window.height);
   const mapTop = insets.top;

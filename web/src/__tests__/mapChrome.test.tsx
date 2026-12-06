@@ -8,6 +8,7 @@ import {
   sheetPeek,
   SHORT_MEDIA,
   sizes,
+  THEME_ATTRIBUTE,
 } from '@huntclub/design';
 import { QUIET_FOCUS, SHOWN_FOCUS } from '@huntclub/ui/lib/focus';
 import { matchMediaOnly } from '@huntclub/ui/testing/media';
@@ -15,7 +16,9 @@ import { globalCssFor } from '../theme/global';
 import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import {
   APP_ONLY_NOTE,
+  BASEMAP_LAYER_IDS,
   BASEMAP_LAYERS,
+  basemapThumbName,
   chooseBasemap,
   CLUB_MAP_LAYER_CHOICES,
   DEFAULT_LAYER_CHOICES,
@@ -26,7 +29,6 @@ import {
   layerInfoLines,
   layerPicker,
   OVERLAY_LAYERS,
-  OVERLAY_TILES,
   parseLayerChoices,
   SEARCH_CONTROL,
 } from '@huntclub/shared';
@@ -157,11 +159,9 @@ describe('the icon stack', () => {
     const layers = within(panel);
     // A popover beside the stack (on an upright phone, a short sheet), named by its slot.
     expect(panel.closest(slot('layers'))).toBeTruthy();
-    expect(layers.getAllByRole('radio').map((r) => r.getAttribute('aria-label'))).toEqual([
-      'Aerial',
-      'Topo',
-      'Hybrid',
-    ]);
+    expect(layers.getAllByRole('radio').map((r) => r.getAttribute('aria-label'))).toEqual(
+      BASEMAP_LAYER_IDS.map((id) => BASEMAP_LAYERS[id].label),
+    );
     // The same groups and rows as the app (the shared picker), opening on the club map's
     // defaults: Hybrid, with its places and boundaries.
     const model = layerPicker(CLUB_MAP_LAYER_CHOICES, { surface: 'web' });
@@ -257,28 +257,35 @@ describe('the icon stack', () => {
     );
   });
 
-  it('shows real tiles in the thumbnails, then the bundled tile when one cannot load', async () => {
-    await renderSignedIn();
-    fireEvent.click(screen.getByRole('button', { name: 'Layers' }));
-    const thumb = (name: string) =>
-      screen.getByRole('radio', { name }).parentElement!.querySelector(slot('basemapThumb'))!;
-    const tiles = (name: string) => [...thumb(name).querySelectorAll('image')];
-    expect(tiles('Aerial')[0]!.getAttribute('href')).toMatch(
-      /^https:\/\/basemap\.nationalmap\.gov\//,
+  it("shows each basemap's style drawn in the map's theme, bundled so it shows offline", async () => {
+    const thumbs = async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Layers' }));
+      return BASEMAP_LAYER_IDS.map((id) => {
+        const radio = screen.getByRole('radio', { name: BASEMAP_LAYERS[id].label });
+        const img = radio.parentElement!.querySelector(`${slot('basemapThumb')} img`)!;
+        // A picture, not a name: the radio's label names it.
+        expect(img.getAttribute('alt')).toBe('');
+        return img.getAttribute('src')!;
+      });
+    };
+    const { unmount } = await renderSignedIn();
+    const dark = await thumbs();
+    BASEMAP_LAYER_IDS.forEach((id, i) =>
+      expect(dark[i]).toContain(`${basemapThumbName(id, 'dark')}.jpg`),
     );
-    // Hybrid: the aerial, and its hillshade, contours and roads at their opacity over it.
-    expect(tiles('Hybrid')).toHaveLength(1 + BASEMAP_LAYERS.hybrid.adds.length);
-    BASEMAP_LAYERS.hybrid.adds.forEach((add, i) => {
-      const tile = tiles('Hybrid')[i + 1]!;
-      const template = OVERLAY_TILES[add.overlay].tileUrl;
-      expect(tile.getAttribute('href')!.startsWith(template.split(/[?{]/)[0]!)).toBe(true);
-      expect(tile.getAttribute('opacity') ?? '1').toBe(String(add.opacity));
-    });
-    fireEvent.error(tiles('Topo')[0]!);
-    expect(tiles('Topo')[0]!.getAttribute('href')).toMatch(/topo.*\.jpg/);
-    // A preset's overlay has no bundled tile: once it cannot load it is left out.
-    fireEvent.error(tiles('Hybrid')[1]!);
-    expect(tiles('Hybrid')).toHaveLength(BASEMAP_LAYERS.hybrid.adds.length);
+    unmount();
+    document.documentElement.setAttribute(THEME_ATTRIBUTE, 'light');
+    try {
+      await renderSignedIn();
+      const light = await thumbs();
+      // By day Topo is Hunt Topo's paper; Hybrid and Aerial are the same picture in both.
+      expect(light[BASEMAP_LAYER_IDS.indexOf('topo')]).toContain('topo-topo.jpg');
+      expect(light[BASEMAP_LAYER_IDS.indexOf('hybrid')]).toBe(
+        dark[BASEMAP_LAYER_IDS.indexOf('hybrid')],
+      );
+    } finally {
+      document.documentElement.removeAttribute(THEME_ATTRIBUTE);
+    }
   });
 
   // UAT 2026-12-04: on an iPhone the sheet opened with focus on Topo, its focus ring the same
@@ -291,18 +298,18 @@ describe('the icon stack', () => {
     async (_, size) => {
       localStorage.setItem(
         LAYERS_STORAGE_KEY,
-        JSON.stringify(chooseBasemap(DEFAULT_LAYER_CHOICES, 'hybrid')),
+        JSON.stringify(chooseBasemap(DEFAULT_LAYER_CHOICES, 'aerial')),
       );
       size();
       await renderSignedIn();
       fireEvent.click(screen.getByRole('button', { name: 'Layers' }));
       const panel = screen.getByRole('group', { name: 'Map layers' });
       const radios = within(panel).getAllByRole('radio') as HTMLInputElement[];
-      const hybrid = within(panel).getByRole('radio', { name: 'Hybrid' }) as HTMLInputElement;
+      const aerial = within(panel).getByRole('radio', { name: 'Aerial' }) as HTMLInputElement;
       // Not the first radio: the chosen one, as Tab would reach it.
-      expect(radios[0]).not.toBe(hybrid);
-      expect(hybrid.checked).toBe(true);
-      await waitFor(() => expect(document.activeElement).toBe(hybrid));
+      expect(radios[0]).not.toBe(aerial);
+      expect(aerial.checked).toBe(true);
+      await waitFor(() => expect(document.activeElement).toBe(aerial));
       localStorage.removeItem(LAYERS_STORAGE_KEY);
       // Focus is drawn in its own colour, outside the chosen ring, never the orange `--ring`.
       for (const radio of radios) {
@@ -432,6 +439,8 @@ describe('the icon stack', () => {
     const stored = parseLayerChoices(JSON.parse(localStorage.getItem(LAYERS_STORAGE_KEY)!));
     expect([stored.basemap, stored.on.stands]).toEqual(['topo', false]);
     unmount();
+    // By day, so Topo is Hunt Topo's light paper.
+    document.documentElement.setAttribute(THEME_ATTRIBUTE, 'light');
     await renderSignedIn();
     fireEvent.click(screen.getByRole('button', { name: 'Layers' }));
     expect((screen.getByRole('radio', { name: 'Topo' }) as HTMLInputElement).checked).toBe(true);
@@ -443,6 +452,7 @@ describe('the icon stack', () => {
     expect(ground().querySelector(slot('propertyCasing'))!.getAttribute('class')).toContain(
       'group-data-light/map:[stroke-opacity:1]',
     );
+    document.documentElement.removeAttribute(THEME_ATTRIBUTE);
     localStorage.removeItem(LAYERS_STORAGE_KEY);
     // Storage that throws (private mode) falls back to the club map's defaults.
     vi.spyOn(Storage.prototype, 'getItem').mockImplementation(() => {

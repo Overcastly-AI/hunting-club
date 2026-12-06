@@ -36,35 +36,34 @@ import { HarvestSheet } from '../harvest/HarvestSheet';
 import { CheckOutSheet } from '../checkin/CheckOutSheet';
 import { AskForHandSheet } from '../safety/components/AskForHandSheet';
 import { useIncomingAlerts } from '../safety/hooks';
-import { makeUiStyles, spacing, useMapPicture, useTextScale } from '../theme';
+import { makeUiStyles, spacing, useTextScale } from '../theme';
 import {
-  BASEMAPS,
-  cachedOverlaysDrawn,
+  TILE_SERVICES,
+  baseService,
   clockReadout,
   conditionsReadout,
   hideLegend,
   keepHiddenLegends,
-  layerCredit,
+  footerCredit,
   MAP_RESET_CAMERA,
   mapLegends,
   mapResetTarget,
   nextTimeReadout,
   openLegend,
   overlayOpacity,
-  rasterDraws,
+  savedServicesDrawn,
   showLegend,
   toggleLegend,
   type LayerChoices,
   type MapResetTarget,
   type OverlayId,
-  type RasterDraw,
 } from '@huntclub/shared';
 
 import { useClubEntitlement } from '../club/entitlement';
-import { CONTINENTAL_US_VIEW, baseOf, rasterStyle } from './basemaps';
+import { CONTINENTAL_US_VIEW } from './basemaps';
+import { useMapStyle } from './useMapStyle';
 import { useAutoHide } from './chrome/useAutoHide';
 import { AreaNames, AreasLayer } from './components/AreasLayer';
-import { thumbPlace } from './components/BasemapThumb';
 import { DownloadAreaSheet } from './components/DownloadAreaSheet';
 import { NotSavedHint } from './components/NotSavedHint';
 import { LayersSheet } from './components/LayersSheet';
@@ -214,20 +213,14 @@ export function MapScreen({
 
   const clubPacks = useClubMapPacks();
   const clubPack = clubPackFor(clubPacks, basemap);
-  // The basemap and the raster overlays on (shared rasterDraws), restyled only when they change.
-  const draws = JSON.stringify(rasterDraws(choices));
-  const picture = useMapPicture();
+  // The basemap and the overlays on (the shared style catalog), restyled only when they change.
   const textScale = useTextScale().scale;
-  const mapStyle = useMemo(
-    () => rasterStyle(JSON.parse(draws) as RasterDraw[], clubPack, picture),
-    [draws, clubPack, picture],
-  );
+  const { style: mapStyle, onLight } = useMapStyle(choices, clubPack);
   const clubStands = radio?.club?.stands;
   // The club's property line and areas as saved on this phone: every member sees them, offline
   // too, with or without a radio (read only; admins change them in the club map editor).
   const ground = useClubGround();
   const groundAreas = ground?.areas;
-  const onLight = baseOf(basemap) === 'topo';
 
   const conditionsPlace = you ?? (view.zoom >= CONDITIONS_MIN_ZOOM ? view.center : null);
   const weather = useConditions(conditionsPlace, now);
@@ -481,7 +474,11 @@ export function MapScreen({
   // It shares the one slot over the footer line: a legend chip or the "From chat" plate takes it,
   // so the chrome stays within its 25% (docs/DESIGN.md "Map chrome").
   const notSaved =
-    viewNotSaved(view, savedAreasOf(BASEMAPS[baseOf(basemap)].source, packs, clubPack)) && !overlay;
+    viewNotSaved(view, [
+      ...savedAreasOf(TILE_SERVICES[baseService(basemap)].source, packs),
+      // The club's pack is the one drawn for this basemap (clubPackFor): it covers it offline.
+      ...(clubPack ? [clubPack.bounds] : []),
+    ]) && !overlay;
   // The one slot over the footer line (the legend chip, else the "Not saved" line): over it,
   // never on the scale bar or the credit, beside a side sheet with it.
   const overFooter = {
@@ -665,7 +662,7 @@ export function MapScreen({
           fade.style,
         ]}
       >
-        <MapFooter lat={view.center.lat} zoom={view.zoom} credit={layerCredit(choices)} />
+        <MapFooter lat={view.center.lat} zoom={view.zoom} credit={footerCredit(choices)} />
       </Animated.View>
 
       {legends.length ? (
@@ -731,7 +728,6 @@ export function MapScreen({
           setPanel(null);
         }}
         {...(hasAreas ? {} : { hidden: ['areas'] as const })}
-        thumbAt={thumbPlace(view)}
         {...(property ? { onFitProperty: fitProperty } : {})}
         packs={packs}
         clubPack={clubPack}
@@ -748,7 +744,7 @@ export function MapScreen({
       <DownloadAreaSheet
         visible={panel === 'download'}
         bounds={downloadBounds}
-        overlays={cachedOverlaysDrawn(choices)}
+        overlays={savedServicesDrawn(choices)}
         onStart={start}
         onClose={() => setPanel(downloadFrom)}
       />

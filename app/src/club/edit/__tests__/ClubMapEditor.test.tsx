@@ -15,10 +15,10 @@ import {
   type Polygon,
   type Stand,
   BASEMAP_LAYERS,
+  BASEMAPS,
   CLUB_MAP_LAYER_CHOICES,
   FIND_YOUR_LAND,
   MAP_RESET_CAMERA,
-  OVERLAY_TILES,
   PLACE_SEARCH_WORDS,
   PLACE_TILE_ZOOM,
   SEARCH_CONTROL,
@@ -890,7 +890,10 @@ describe('finding the land (UAT 2026-12-05: "How am I supposed to find my land o
     fakeCamera.rendered.mock.calls.find((call) => call[0].initialViewState)![0]
       .initialViewState as { bounds?: unknown; center?: unknown; zoom?: unknown };
   const mapStyle = () =>
-    screen.getByTestId('map').props.mapStyle as { sources: Record<string, unknown> };
+    screen.getByTestId('map').props.mapStyle as {
+      sources: Record<string, unknown>;
+      layers: { id: string }[];
+    };
   const realFetch = global.fetch;
   /** The public search services, answering as `answers` says; their requests are recorded. */
   function services(answers: PlaceSearchAnswers) {
@@ -999,8 +1002,9 @@ describe('finding the land (UAT 2026-12-05: "How am I supposed to find my land o
   it('opens on Hybrid with place names, and offers the shared layer picker', async () => {
     await openEditor('admin', { boundary: LINE });
     await screen.findByTestId('map');
-    // Hybrid: the aerial with the state and county lines and the names of places over it.
-    expect(Object.keys(mapStyle().sources)).toContain(OVERLAY_TILES.labels.source);
+    // Hunt Hybrid: the aerial with the state and county lines and the names of places over it.
+    expect(Object.keys(mapStyle().sources)).toContain(BASEMAPS.aerial.source);
+    expect(mapStyle().layers.map((l: { id: string }) => l.id)).toContain('labels-place');
     await fireEvent.press(screen.getByLabelText(CONTROL_LABELS.layers));
     const hybrid = screen.getByLabelText(BASEMAP_LAYERS.hybrid.label);
     expect(hybrid.props.accessibilityState).toMatchObject({ selected: true });
@@ -1009,10 +1013,10 @@ describe('finding the land (UAT 2026-12-05: "How am I supposed to find my land o
     expect(screen.queryByText('Hunters checked in')).toBeNull();
     expect(screen.queryByText('Wind and your scent')).toBeNull();
     await fireEvent.press(screen.getByLabelText(BASEMAP_LAYERS.topo.label));
-    expect(Object.keys(mapStyle().sources)).not.toContain(OVERLAY_TILES.labels.source);
+    expect(Object.keys(mapStyle().sources)).not.toContain(BASEMAPS.aerial.source);
     // Reset to default is the club map's Hybrid.
     await fireEvent.press(screen.getByText(RESET_LAYERS));
-    expect(Object.keys(mapStyle().sources)).toContain(OVERLAY_TILES.labels.source);
+    expect(Object.keys(mapStyle().sources)).toContain(BASEMAPS.aerial.source);
     expect(CLUB_MAP_LAYER_CHOICES.basemap).toBe('hybrid');
   });
 

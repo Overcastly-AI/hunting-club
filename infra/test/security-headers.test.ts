@@ -1,6 +1,7 @@
 import {
   cognitoEndpoint,
   MAP_TILE_ORIGINS,
+  STYLE_GLYPHS,
   placeSearchOrigins,
   TILE_SERVICES,
   USGS_BASEMAP_ORIGIN,
@@ -24,7 +25,7 @@ const directives = (csp: string) =>
 describe('Content-Security-Policy', () => {
   const csp = directives(contentSecurityPolicy(dev));
 
-  it('allows only this origin, plus Cognito, the club API and the public place search for the admin', () => {
+  it('allows only this origin, plus Cognito, the club API, the place search and the map tile hosts', () => {
     const cloud = cloudFor(dev);
     expect(csp['default-src']).toEqual(["'self'"]);
     expect(csp['connect-src']).toEqual([
@@ -35,35 +36,36 @@ describe('Content-Security-Policy', () => {
       // the browser. The Census geocoder sends no CORS headers, so the web never calls it: a
       // street address goes through the club API's geocode route (its origin is above).
       'https://carto.nationalmap.gov',
+      // MapLibre fetches the map's tiles, glyphs and TileJSON straight from the catalog's hosts.
+      ...MAP_TILE_ORIGINS.filter((origin) => origin !== 'https://carto.nationalmap.gov'),
     ]);
     expect(placeSearchOrigins('web')).toEqual(['https://carto.nationalmap.gov']);
     expect(csp['connect-src']).not.toContain('https://geocoding.geo.census.gov');
-    expect(csp['img-src']).toEqual(["'self'", 'data:', ...MAP_TILE_ORIGINS]);
+    // MapLibre decodes tiles into blob: and data: images.
+    expect(csp['img-src']).toEqual(["'self'", 'data:', 'blob:', ...MAP_TILE_ORIGINS]);
     expect(csp['font-src']).toEqual(["'self'"]);
+    // Its worker is our own file (setWorkerUrl), never a blob: or another host.
+    expect(csp['worker-src']).toEqual(["'self'"]);
   });
 
-  it("allows live map tiles as images from exactly the layer catalog's USGS hosts, and nowhere else", () => {
-    // The hosts come from the shared catalog: every tile service's tiles are on one of them.
+  it("allows map tiles from exactly the style catalog's hosts, and nowhere else", () => {
+    // The hosts come from the shared catalog: every tile service's tiles are on one of them, and
+    // so are the vector style's glyphs.
     for (const service of Object.values(TILE_SERVICES)) {
       expect(MAP_TILE_ORIGINS).toContain(new URL(service.tileUrl.replace(/[{}]/g, '')).origin);
     }
-    // Basemaps and cached overlays; contours and roads; public land (PAD-US).
+    expect(MAP_TILE_ORIGINS).toContain(new URL(STYLE_GLYPHS.replace(/[{}]/g, '')).origin);
+    // The aerial; the elevation tiles (AWS Terrain Tiles); OpenFreeMap's vectors and glyphs;
+    // public land (PAD-US); the contour export. No CloudFront mirror yet.
     expect(MAP_TILE_ORIGINS).toEqual([
       USGS_BASEMAP_ORIGIN,
-      'https://carto.nationalmap.gov',
+      'https://s3.amazonaws.com',
+      'https://tiles.openfreemap.org',
       'https://edits.nationalmap.gov',
+      'https://carto.nationalmap.gov',
     ]);
-    expect(csp['img-src']).toContain('https://edits.nationalmap.gov');
     expect(csp['img-src']!.filter((s) => s.startsWith('https:'))).toEqual([...MAP_TILE_ORIGINS]);
-    // Tiles are images: nothing fetches them, so connect-src names none of the hosts but the
-    // place search's (it reads names, not tiles, from the same USGS host).
-    for (const origin of MAP_TILE_ORIGINS)
-      if (!placeSearchOrigins('web').includes(origin))
-        expect(csp['connect-src']).not.toContain(origin);
-    // Places and boundaries (the club maps' labels) come from a host img-src already allows.
-    expect(csp['img-src']).toContain(
-      new URL(TILE_SERVICES.labels.tileUrl.replace(/[{}]/g, '')).origin,
-    );
+    for (const origin of MAP_TILE_ORIGINS) expect(csp['connect-src']).toContain(origin);
   });
 
   it('allows no inline scripts or styles at all: only files from this origin', () => {

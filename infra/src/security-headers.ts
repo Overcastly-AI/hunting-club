@@ -11,26 +11,33 @@ import { cloudFor } from './cloud';
  * inline scripts or styles at all (the site tests and the smoke check hold pages to it with
  * cspViolations from @huntclub/site/csp).
  * The admin calls Cognito (sign-in), the club API and the public place search's services (the
- * club map's search, placeSearchOrigins('web'): USGS The National Map), nothing else. Its map
- * shows live USGS basemap and overlay tiles as plain images, so img-src allows exactly the layer
- * catalog's tile origins (MAP_TILE_ORIGINS, derived from MAP_LAYERS). Stripe Checkout is a
- * full-page navigation, which the CSP does not restrict. No page may be framed.
+ * club map's search, placeSearchOrigins('web'): USGS The National Map), and the map's tile
+ * hosts. The map is MapLibre GL JS (web/src/map/maplibre.ts): it fetches the style catalog's
+ * tiles, glyphs and TileJSON straight from their hosts (connect-src and img-src allow exactly
+ * the catalog's MAP_TILE_ORIGINS, no CloudFront mirror), decodes them into blob: and data:
+ * images, runs its worker from our own file (worker-src 'self') and its stylesheet is bundled
+ * (style-src 'self'). Stripe Checkout is a full-page navigation, which the CSP does not
+ * restrict. No page may be framed.
  */
 export function contentSecurityPolicy(config: Pick<EnvConfig, 'name'>): string {
   const cloud = cloudFor(config);
   const connect = [
-    "'self'",
-    new URL(cognitoEndpoint(cloud.region)).origin,
-    ...(cloud.clubApiUrl ? [new URL(cloud.clubApiUrl).origin] : []),
-    ...placeSearchOrigins('web'),
+    ...new Set([
+      "'self'",
+      new URL(cognitoEndpoint(cloud.region)).origin,
+      ...(cloud.clubApiUrl ? [new URL(cloud.clubApiUrl).origin] : []),
+      ...placeSearchOrigins('web'),
+      ...MAP_TILE_ORIGINS,
+    ]),
   ];
   const directives: Record<string, readonly string[]> = {
     'default-src': ["'self'"],
     'script-src': ["'self'"],
     'style-src': ["'self'"],
-    'img-src': ["'self'", 'data:', ...MAP_TILE_ORIGINS],
+    'img-src': ["'self'", 'data:', 'blob:', ...MAP_TILE_ORIGINS],
     'font-src': ["'self'"],
     'connect-src': connect,
+    'worker-src': ["'self'"],
     'object-src': ["'none'"],
     'base-uri': ["'self'"],
     'form-action': ["'self'"],

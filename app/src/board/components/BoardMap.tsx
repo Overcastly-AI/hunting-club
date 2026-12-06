@@ -5,12 +5,10 @@ import { StyleSheet } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { useClubGround, useClubMapPacks } from '../../club/ClubProvider';
-import {
-  CONTINENTAL_US_VIEW,
-  baseOf,
-  basemapStyle,
-  DEFAULT_BASEMAP_LAYER,
-} from '../../map/basemaps';
+import { DEFAULT_LAYER_CHOICES } from '@huntclub/shared';
+
+import { CONTINENTAL_US_VIEW, DEFAULT_BASEMAP_LAYER } from '../../map/basemaps';
+import { useMapStyle } from '../../map/useMapStyle';
 import { AreaNames, AreasLayer } from '../../map/components/AreasLayer';
 import { FLAT_NORTH_UP, MAP_CHROME_OFF, MapLayers } from '../../map/components/MapLayers';
 import { PropertyLineLayer } from '../../map/components/PropertyLineLayer';
@@ -21,7 +19,6 @@ import { usePlacedLabels } from '../../map/usePlacedLabels';
 import { connectMapData, nodePosition } from '../../map/meshMapData';
 import { useIncomingAlerts } from '../../safety/hooks';
 import type { BoardRadio } from '../BoardRadio';
-import { useMapPicture } from '../../theme';
 import { boardFramePoints } from '../boardFrame';
 
 /** The open map with no chrome over it: only the fit's pad from each edge (openMapInsets). */
@@ -40,12 +37,7 @@ export function BoardMap({ radio, now }: { radio: BoardRadio | null; now: number
   const alerts = useIncomingAlerts();
   const ground = useClubGround();
   const clubPack = clubPackFor(useClubMapPacks(), DEFAULT_BASEMAP_LAYER);
-  const picture = useMapPicture();
-  const mapStyle = useMemo(
-    () => basemapStyle(DEFAULT_BASEMAP_LAYER, clubPack, picture),
-    [clubPack, picture],
-  );
-  const onLight = baseOf(DEFAULT_BASEMAP_LAYER) === 'topo';
+  const { style: mapStyle, onLight } = useMapStyle(DEFAULT_LAYER_CHOICES, clubPack);
   const insets = useSafeAreaInsets();
 
   useEffect(() => (radio ? connectMapData(radio, store, radio.names) : undefined), [radio, store]);

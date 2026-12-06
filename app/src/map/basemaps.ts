@@ -1,19 +1,19 @@
 import type { StyleSpecification } from '@maplibre/maplibre-react-native';
 
-import { mapPictures } from '@huntclub/design';
-import type { MapPicture } from '../theme';
+import type { ThemeName } from '@huntclub/design';
 
-// USGS basemap data and the layer catalog live in @huntclub/shared (also used by the web admin
-// and the club map-pack Lambda).
+// The map styles and the layer catalog live in @huntclub/shared (mapStyle.ts, mapLayers.ts),
+// also drawn by the web admin's maplibre-gl.
 import {
+  BASEMAPS,
+  baseOf,
+  buildMapStyle,
   chooseBasemap,
+  clubPackSource,
   DEFAULT_LAYER_CHOICES,
-  rasterDraws,
-  TILE_SERVICES,
   type BasemapLayerId,
   type Bounds,
-  type RasterDraw,
-  USGS_TILE_SIZE,
+  type LayerChoices,
 } from '@huntclub/shared';
 
 export {
@@ -23,7 +23,9 @@ export {
   USGS_TILE_SIZE,
   baseOf,
   basemapBySource,
+  CLUB_PACK_SOURCE,
   DEFAULT_BASEMAP_LAYER,
+  RED_LIGHT_VEIL,
   type Basemap,
   type BasemapId,
   type BasemapLayerId,
@@ -41,117 +43,32 @@ export type ClubPackLayer = {
   maxZoom: number;
 };
 
-/** Source and layer id of the club map pack, drawn over the USGS tiles. */
-export const CLUB_PACK_SOURCE = 'club-pack';
-
-/** Layer id of red light's veil over the rasters (`RED_LIGHT_IMAGERY`). */
-export const RED_LIGHT_VEIL = 'red-light-veil';
-
 /**
- * `style` in the map's `picture`: as it is, or in red light every raster greyed and dimmed and a
- * deep red veil over them all, under the club's lines and every mark (added over the style).
+ * The MapLibre style for a set of layer choices: the shared style catalog (Hunt Hybrid, Hunt
+ * Topo, Night Scout in the dark theme, red light's reds), read straight from the tile hosts or
+ * the phone's own downloads (Free users never call our backend), with the club's map pack right
+ * above the base where it covers the map. MapLibre Native reads the pack straight from the file
+ * (pmtiles://), so it works with no signal. The club's areas, property line, stands, names and
+ * hunters are added over the style, so they always draw above it.
  */
-function inPicture(style: StyleSpecification, picture: MapPicture): StyleSpecification {
-  const { imagery } = picture;
-  if (!imagery) return style;
-  return {
-    ...style,
-    layers: [
-      ...style.layers.map((layer) =>
-        layer.type === 'raster'
-          ? {
-              ...layer,
-              paint: {
-                ...layer.paint,
-                'raster-saturation': imagery.saturation,
-                'raster-brightness-max': imagery.brightnessMax,
-              },
-            }
-          : layer,
-      ),
-      {
-        id: RED_LIGHT_VEIL,
-        type: 'background',
-        paint: { 'background-color': imagery.veil, 'background-opacity': imagery.veilOpacity },
-      },
-    ],
-  };
-}
-
-/**
- * The MapLibre style for the rasters the map draws (shared `rasterDraws`, bottom first): the USGS
- * tiles of the basemap and of each raster overlay (live, or from the phone's own downloads; Free
- * users fetch them straight from USGS, never through our backend), each at its opacity, and the
- * club's map pack right above the base where it covers the map. The pack is read straight from
- * the file, so it works with no signal. Every raster is in the style itself, so the club's areas,
- * the property line, stands, names and hunters (added over the style) always draw above them.
- * A contour or road tile is an export of the tile's box: MapLibre fills `{bbox-epsg-3857}` itself
- * (MapLibre Native's tile URL tokens, on iOS and Android alike).
- */
-export function rasterStyle(
-  draws: readonly RasterDraw[],
+export function mapStyle(
+  choices: LayerChoices,
   clubPack?: ClubPackLayer,
-  picture: MapPicture = mapPictures.dark,
+  theme: ThemeName = 'dark',
 ): StyleSpecification {
-  const services = draws.map((draw) => ({ ...draw, service: TILE_SERVICES[draw.service] }));
-  const base = services[0]!.service;
-  const style: StyleSpecification = {
-    version: 8,
-    name: `Hunt Club ${services.map((d) => d.service.label).join(', ')}`,
-    sources: Object.fromEntries(
-      services.map(({ service }) => [
-        service.source,
-        {
-          type: 'raster',
-          tiles: [service.tileUrl],
-          tileSize: USGS_TILE_SIZE,
-          ...(service.minTileZoom > 0 ? { minzoom: service.minTileZoom } : {}),
-          maxzoom: service.maxTileZoom,
-          attribution: service.credit,
-        },
-      ]),
-    ),
-    layers: [
-      { id: 'background', type: 'background', paint: { 'background-color': picture.ground } },
-      ...services.map(({ service, opacity }) => ({
-        id: service.source,
-        type: 'raster' as const,
-        source: service.source,
-        ...(opacity < 1 ? { paint: { 'raster-opacity': opacity } } : {}),
-      })),
-    ],
-  };
-  if (!clubPack) return inPicture(style, picture);
-  return inPicture(
-    {
-      ...style,
-      sources: {
-        ...style.sources,
-        [CLUB_PACK_SOURCE]: {
-          type: 'raster',
-          url: `pmtiles://${clubPack.localUri}`,
-          tileSize: USGS_TILE_SIZE,
-          minzoom: clubPack.minZoom,
-          maxzoom: clubPack.maxZoom,
-          bounds: [...clubPack.bounds],
-          attribution: base.credit,
-        },
-      },
-      // Right above its own basemap (the background and the base layer), under the overlays.
-      layers: [
-        ...style.layers.slice(0, 2),
-        { id: CLUB_PACK_SOURCE, type: 'raster', source: CLUB_PACK_SOURCE },
-        ...style.layers.slice(2),
-      ],
-    },
-    picture,
-  );
+  const pack = clubPack
+    ? clubPackSource(
+        clubPack,
+        { url: `pmtiles://${clubPack.localUri}` },
+        BASEMAPS[baseOf(choices.basemap)].credit,
+      )
+    : null;
+  return buildMapStyle(choices, { theme, clubPack: pack }) as unknown as StyleSpecification;
 }
 
 /** A basemap layer's style with no overlays switched on (its preset's own overlays, if any). */
 export const basemapStyle = (
   view: BasemapLayerId,
   clubPack?: ClubPackLayer,
-  picture?: MapPicture,
-): StyleSpecification =>
-  rasterStyle(rasterDraws(chooseBasemap(DEFAULT_LAYER_CHOICES, view)), clubPack, picture);
+  theme?: ThemeName,
+): StyleSpecification => mapStyle(chooseBasemap(DEFAULT_LAYER_CHOICES, view), clubPack, theme);

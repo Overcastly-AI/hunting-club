@@ -4,13 +4,17 @@
 // position and size styles, and for the pieces sized by their words (the pill, the footer) the
 // shared text-width estimate of the words it drew.
 import {
+  BASEMAP_LAYER_IDS,
   BASEMAP_LAYERS,
   BASEMAPS,
+  basemapThumbName,
+  buildMapStyle,
   chooseBasemap,
   DEFAULT_LAYER_CHOICES,
   type LayerChoices,
   EDIT_MENU,
   edgeDashes,
+  footerCredit,
   layerAttribution,
   layerCredit,
   layerInfoLabel,
@@ -20,10 +24,10 @@ import {
   NEEDS_SIGNAL_BADGE,
   OPACITY_STEP_VALUES,
   OVERLAY_LAYERS,
-  OVERLAY_TILES,
   MAP_RESET_CAMERA,
   polygonBounds,
   propertyLinePolygon,
+  PUBLIC_LAND_LAYER,
   switchOverlay,
 } from '@huntclub/shared';
 import {
@@ -49,6 +53,7 @@ import {
   type CoverageReport,
   sharedMark,
   type Rect,
+  type AppThemePreference,
 } from '@huntclub/design';
 import { CheckInMode, type LatLon } from '@huntclub/mesh';
 import { act, fireEvent, render, screen, within } from '@testing-library/react-native';
@@ -65,6 +70,7 @@ import { migrate, migrations, type SqlDatabase } from '../../db';
 import { createTestDatabase } from '../../test-utils/nodeSqlite';
 import { createMapDataStore } from '../dataSource';
 import { baseOf, CONTINENTAL_US_VIEW } from '../basemaps';
+import { BASEMAP_THUMBS } from '../basemapThumbs';
 import { CENTER_ON_ME_ZOOM, boundsAround, groundPoint } from '../geo';
 import type { MapPack } from '../mapPacks';
 import { NOW, hunterFixture, openStandFixture } from '../../test-utils/mapFixtures';
@@ -476,6 +482,7 @@ async function showMap({
   initialView = OPENING,
   layers,
   radio = clubRadio(checkedIn),
+  theme = 'dark',
 }: {
   checkedIn?: boolean;
   mesh?: MapData['mesh'];
@@ -488,6 +495,8 @@ async function showMap({
   layers?: LayerChoices;
   /** The radio's check-in state (a club member's, unless set). */
   radio?: CheckInRadio;
+  /** The hunter's theme (Topo is Hunt Topo's light paper only in daylight). */
+  theme?: AppThemePreference;
 } = {}) {
   const store = createMapDataStore({ hunters, openStands: stands, mesh });
   const rendered = await render(
@@ -505,7 +514,7 @@ async function showMap({
           </CheckInRadioContext.Provider>
         </ClubGroundContext.Provider>
       </ClubEntitlementContext.Provider>,
-      'dark',
+      theme,
     ),
   );
   await screen.findByText('Pine Ridge Hunt Club');
@@ -808,7 +817,7 @@ describe("the club's property line and areas", () => {
   });
 
   it('on Topo draws the line wider over a dark halo, and the areas over their whole halo', async () => {
-    await showMap({ ground: GROUND });
+    await showMap({ ground: GROUND, theme: 'light' });
     await fireEvent.press(screen.getByRole('button', { name: CONTROL_LABELS.layers }));
     await fireEvent.press(await screen.findByRole('button', { name: 'Topo' }));
     expect(paint('club-line-halo')).toEqual({
@@ -897,9 +906,9 @@ describe('the Layers sheet', () => {
     expect(
       screen.getByRole('togglebutton', { name: recentLabel('Hunters checked in') }),
     ).toBeTruthy();
-    // Reset to default puts Aerial and every switch back.
+    // Reset to default puts Hybrid and every switch back.
     await fireEvent.press(screen.getByRole('button', { name: RESET_LAYERS }));
-    expect(chosen('Aerial')).toBe(true);
+    expect(chosen(BASEMAP_LAYERS[DEFAULT_LAYER_CHOICES.basemap].label)).toBe(true);
     expect(screen.getByRole('switch', { name: 'Stands' })).toHaveProp('accessibilityState', {
       checked: true,
       disabled: false,
@@ -973,46 +982,32 @@ describe('the Layers sheet', () => {
     expect(await screen.findByRole('switch', { name: 'Stands' })).toBeTruthy();
   });
 
-  it('shows real USGS tiles in the thumbnails, and a bundled tile when one cannot load', async () => {
+  it("shows each basemap's bundled still in the app's theme: Topo is Night Scout in the dark", async () => {
     await showMap();
     await openLayers();
-    const tiles = (basemap: string) =>
-      screen.getAllByTestId(`basemap-tile-${basemap}`, { includeHiddenElements: true });
-    // Aerial, and Hybrid's aerial under its hillshade, contours and roads; Topo.
-    expect(tiles('aerial')).toHaveLength(2);
-    expect(tiles('topo')).toHaveLength(1);
-    const [aerial] = tiles('aerial');
-    expect(aerial!.props.source.uri).toMatch(
-      new RegExp(`^${BASEMAPS.aerial.tileUrl.split('{z}')[0]!.replace(/[.]/g, '\\.')}\\d+/`),
-    );
-    await fireEvent(aerial!, 'error');
-    expect(tiles('aerial')[0]!.props.source).not.toHaveProperty('uri');
-    expect(tiles('aerial')[1]!.props.source).toHaveProperty('uri');
-    // Hybrid's preset overlays are drawn at the catalog's opacity over its aerial; one with no
-    // bundled tile is left out once it cannot load.
-    for (const add of BASEMAP_LAYERS.hybrid.adds) {
-      const [tile] = tiles(add.overlay);
-      expect(flat(tile!).opacity ?? 1).toBe(add.opacity);
+    for (const id of BASEMAP_LAYER_IDS) {
+      const name = basemapThumbName(id, 'dark');
+      const [thumb] = screen.getAllByTestId(`basemap-thumb-${name}`, {
+        includeHiddenElements: true,
+      });
+      expect(thumb!.props.source).toBe(BASEMAP_THUMBS[name]);
     }
-    expect(tiles('contours')[0]!.props.source.uri).toContain('bbox=');
-    await fireEvent(tiles('hillshade')[0]!, 'error');
-    expect(
-      screen.queryAllByTestId('basemap-tile-hillshade', { includeHiddenElements: true }),
-    ).toHaveLength(0);
+    expect(basemapThumbName('topo', 'dark')).toBe('topo-nightScout');
   });
 
   it('draws an overlay switched on into the map style, under everything the app adds over it', async () => {
     await showMap({ ground: GROUND });
     await openLayers();
     const style = () => map().props.mapStyle as { layers: { id: string }[] };
-    const contours = OVERLAY_TILES.contours.source;
-    expect(style().layers.map((l) => l.id)).not.toContain(contours);
+    const ids = (choices: LayerChoices) =>
+      buildMapStyle(choices, { theme: 'dark' }).layers.map((l) => l.id);
+    expect(style().layers.map((l) => l.id)).not.toContain('contours');
     await fireEvent.press(screen.getByRole('switch', { name: OVERLAY_LAYERS.contours.label }));
-    expect(style().layers.map((l) => l.id)).toEqual([
-      'background',
-      BASEMAPS.aerial.source,
-      contours,
-    ]);
+    // The shared catalog's style, the contours in it.
+    expect(style().layers.map((l) => l.id)).toEqual(
+      ids(switchOverlay(DEFAULT_LAYER_CHOICES, 'contours', true)),
+    );
+    expect(style().layers.map((l) => l.id)).toContain('contours');
     // A live-only layer says so, and offers its opacity, Medium to start.
     const row = screen.getByRole('switch', { name: OVERLAY_LAYERS.contours.label });
     expect(within(row).getByText('Needs signal')).toBeTruthy();
@@ -1024,7 +1019,7 @@ describe('the Layers sheet', () => {
     ).toBeTruthy();
     // The footer credits it.
     expect(
-      screen.getAllByText(layerCredit(switchOverlay(DEFAULT_LAYER_CHOICES, 'contours', true)), {
+      screen.getAllByText(footerCredit(switchOverlay(DEFAULT_LAYER_CHOICES, 'contours', true)), {
         includeHiddenElements: true,
       }).length,
     ).toBeGreaterThan(0);
@@ -1033,8 +1028,11 @@ describe('the Layers sheet', () => {
   it('credits only the layers that are on: Hybrid names each source once', async () => {
     await showMap();
     await openLayers();
+    await fireEvent.press(screen.getByRole('button', { name: 'Aerial' }));
     await fireEvent.press(screen.getByRole('button', { name: 'Hybrid' }));
-    const hybrid = layerCredit(chooseBasemap(DEFAULT_LAYER_CHOICES, 'hybrid'));
+    // The footer's short credit: USGS, OpenMapTiles and OpenStreetMap on the map, each once.
+    const hybrid = footerCredit(chooseBasemap(DEFAULT_LAYER_CHOICES, 'hybrid'));
+    expect(hybrid).toBe('USGS, © OpenMapTiles © OSM contributors');
     expect(screen.getAllByText(hybrid, { includeHiddenElements: true }).length).toBeGreaterThan(0);
   });
 });
@@ -1061,11 +1059,12 @@ describe('public land and its legend', () => {
     expect(chip()).toBeNull();
     await fireEvent.press(row);
     const style = map().props.mapStyle as { layers: { id: string }[] };
-    expect(style.layers.map((l) => l.id)).toEqual([
-      'background',
-      BASEMAPS.aerial.source,
-      OVERLAY_TILES.publicLand.source,
-    ]);
+    expect(style.layers.map((l) => l.id)).toEqual(
+      buildMapStyle(switchOverlay(DEFAULT_LAYER_CHOICES, 'publicLand', true), {
+        theme: 'dark',
+      }).layers.map((l) => l.id),
+    );
+    expect(style.layers.map((l) => l.id)).toContain(PUBLIC_LAND_LAYER);
     expect(
       screen.getByTestId('layer:club-line-stroke', { includeHiddenElements: true }),
     ).toBeTruthy();
@@ -1074,7 +1073,7 @@ describe('public land and its legend', () => {
     expect(screen.getByRole('button', { name: LEGEND_WORDS.show }).props.accessibilityHint).toBe(
       LEGEND_WORDS.showHint(PUBLIC_LAND.label),
     );
-    const credit = layerCredit(switchOverlay(DEFAULT_LAYER_CHOICES, 'publicLand', true));
+    const credit = footerCredit(switchOverlay(DEFAULT_LAYER_CHOICES, 'publicLand', true));
     expect(credit).toContain('USGS PAD-US');
     expect(screen.getAllByText(credit, { includeHiddenElements: true }).length).toBeGreaterThan(0);
   });
@@ -1178,7 +1177,7 @@ describe('public land and its legend', () => {
   it('opens on the layers asked for (a screenshot shot), its legend folded', async () => {
     await showMap({ layers: switchOverlay(DEFAULT_LAYER_CHOICES, 'publicLand', true) });
     const style = map().props.mapStyle as { layers: { id: string }[] };
-    expect(style.layers.map((l) => l.id)).toContain(OVERLAY_TILES.publicLand.source);
+    expect(style.layers.map((l) => l.id)).toContain(PUBLIC_LAND_LAYER);
     expect(toggle(false)).toBeTruthy();
   });
 
@@ -1537,7 +1536,10 @@ describe('on its side (a short window): the sheet is a side sheet', () => {
     expect(options.padding.left).toBe(
       ON_ITS_SIDE.insets.left + mapChrome.sheet.side.width + spacing.xl,
     );
-    expect(options.padding.bottom).toBe(mapChrome.footer.height + mapChrome.inset);
+    // The property clears the footer line.
+    expect(options.padding.bottom).toBeGreaterThanOrEqual(
+      mapChrome.footer.height + mapChrome.inset,
+    );
     // Moving the sheet never refits it.
     const calls = fakeCamera.fitBounds.mock.calls.length;
     await swipe('increment');

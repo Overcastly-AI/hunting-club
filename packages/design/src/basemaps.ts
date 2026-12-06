@@ -1,0 +1,200 @@
+import { RED, RED_LIGHT_IMAGERY } from './redLight';
+
+export type { ThemeName } from './themeNames';
+
+/**
+ * The basemap styles' own colours (the UI Director's MapLibre brief, 2026-12-05; the style
+ * builders are in @huntclub/shared mapStyle.ts): what the map paints its ground, water, roads,
+ * trails, boundaries, shading and place names in. Imagery, not interface, like `publicLand`: a
+ * style is chosen by the theme (Topo in daylight, Night Scout in the dark theme, Night Scout in
+ * red light's reds), never recoloured by it.
+ *
+ * - Hunt Hybrid: the USGS aerial with a slight contrast lift and a subtle shading, white roads on
+ *   dark casings, dashed tan trails, blue creeks, a green park edge and white names on dark halos
+ *   that read in sun.
+ * - Hunt Topo: parchment paper, sage timber, blue water, warm-brown shading, white roads on tan
+ *   casings and dashed brown trails, dark names on paper halos.
+ * - Night Scout: the same drawing in near-black green, deep shading, warm-white names on black.
+ * - Red light (the app's #232 theme): Night Scout in red light's own reds, so nothing on the map
+ *   is bright, blue or green before dawn.
+ *
+ * Every name is held to 4.5:1 on its halo (scripts/__tests__/basemaps.test.ts).
+ */
+export const BASEMAP_STYLE_IDS = ['hybrid', 'topo', 'nightScout', 'redLight'] as const;
+export type BasemapStyleId = (typeof BASEMAP_STYLE_IDS)[number];
+
+/** A line drawn over a wider casing (roads). */
+export interface CasedLine {
+  readonly line: string;
+  readonly casing: string;
+}
+
+export interface BasemapPalette {
+  /** The style's name, as the Info sheet and the thumbnails say it. */
+  readonly name: string;
+  /** Light paper: the club's property line takes its stronger stroke (`boundary.onLight`). */
+  readonly light: boolean;
+  /** The ground under everything (the paper, or what shows before the aerial loads). */
+  readonly ground: string;
+  /** The aerial's paint: a slight lift so it is never muddy (null where none is drawn). */
+  readonly imagery: { readonly contrast: number; readonly saturation: number } | null;
+  /** Timber and grass on the paper (none over the aerial: the photo shows them). */
+  readonly cover: {
+    readonly wood: string;
+    readonly grass: string;
+    readonly opacity: number;
+  } | null;
+  /**
+   * The hillshade from the elevation tiles: its shadow and accent, the light on the slopes facing
+   * the northwest at `highlightAlpha` (low over the aerial, so the photo is never washed out), and
+   * how strong it is.
+   */
+  readonly shade: {
+    readonly shadow: string;
+    readonly highlight: string;
+    readonly highlightAlpha: number;
+    readonly accent: string;
+    readonly exaggeration: number;
+  };
+  readonly water: { readonly fill: string; readonly line: string; readonly label: string };
+  /** Highways and main roads, then every other road, each over its casing. */
+  readonly roads: { readonly major: CasedLine; readonly minor: CasedLine };
+  /** Tracks (4WD and logging roads) and trails, dashed. */
+  readonly trail: { readonly track: string; readonly path: string };
+  /**
+   * The edge of a park or forest as OpenStreetMap maps it: a hint where public ground may be,
+   * never the public land layer (that is PAD-US, `publicLand`).
+   */
+  readonly parkEdge: string;
+  /** State and county lines. */
+  readonly boundary: string;
+  /** Place, road, peak and point names, on their halo. */
+  readonly label: { readonly text: string; readonly halo: string };
+  /**
+   * The contours' minor (40 ft, 20 ft close in) and index (200 ft, 100 ft close in) lines and
+   * their elevation labels: the slot the pre-built contour tiles fill (docs/research/
+   * contours-pipeline-2026-12-06.md); no style draws them yet.
+   */
+  readonly contour: { readonly minor: string; readonly index: string; readonly label: string };
+  /**
+   * Red light's paint for imagery (the aerial, public land, a club pack): greyed and dimmed under
+   * a deep red veil (`RED_LIGHT_IMAGERY`), drawn over the imagery and the shading, under every
+   * line and name. Null where imagery is drawn as it is.
+   */
+  readonly veil: typeof RED_LIGHT_IMAGERY | null;
+}
+
+export const basemapPalettes = {
+  hybrid: {
+    name: 'Hunt Hybrid',
+    light: false,
+    ground: '#3B3A2D',
+    imagery: { contrast: 0.12, saturation: 0.08 },
+    cover: null,
+    shade: {
+      shadow: '#1E160B',
+      highlight: '#FFF6E0',
+      highlightAlpha: 0.12,
+      accent: '#2A2114',
+      exaggeration: 0.3,
+    },
+    water: { fill: '#2F5F7A', line: '#62A6DC', label: '#CFE6F5' },
+    roads: {
+      major: { line: '#F7DC96', casing: '#2B2418' },
+      minor: { line: '#FFFFFF', casing: '#1C1A14' },
+    },
+    trail: { track: '#EBD9A6', path: '#EBD9A6' },
+    parkEdge: '#7FDB6A',
+    boundary: '#E9E2CC',
+    label: { text: '#FFFFFF', halo: '#17150F' },
+    contour: { minor: '#F1E6C0', index: '#F4C661', label: '#FFF2C8' },
+    veil: null,
+  },
+  topo: {
+    name: 'Hunt Topo',
+    light: true,
+    ground: '#E8E5D2',
+    imagery: null,
+    cover: { wood: '#C9D3B0', grass: '#DCE0C2', opacity: 0.75 },
+    shade: {
+      shadow: '#5A3F1E',
+      highlight: '#FFFDF2',
+      highlightAlpha: 0.7,
+      accent: '#6B4E2C',
+      exaggeration: 0.42,
+    },
+    water: { fill: '#A9CCE0', line: '#4E8FC2', label: '#2F6593' },
+    roads: {
+      major: { line: '#F6DB9C', casing: '#B8955A' },
+      minor: { line: '#FFFFFF', casing: '#BCA77C' },
+    },
+    trail: { track: '#8D6A3F', path: '#7D5A33' },
+    parkEdge: '#5E8F3C',
+    boundary: '#8C7F96',
+    label: { text: '#2E2A20', halo: '#F5F2E4' },
+    contour: { minor: '#B08A5C', index: '#8A6230', label: '#6E4C22' },
+    veil: null,
+  },
+  nightScout: {
+    name: 'Night Scout',
+    light: false,
+    ground: '#1C231A',
+    imagery: null,
+    cover: { wood: '#202A1D', grass: '#232B1F', opacity: 0.9 },
+    shade: {
+      shadow: '#020302',
+      highlight: '#5C6C4E',
+      highlightAlpha: 0.55,
+      accent: '#0B0F09',
+      exaggeration: 0.75,
+    },
+    water: { fill: '#1B313B', line: '#4F8DB5', label: '#8FB9D6' },
+    roads: {
+      major: { line: '#B39866', casing: '#0D100B' },
+      minor: { line: '#A3A398', casing: '#0D100B' },
+    },
+    trail: { track: '#A8936A', path: '#A8936A' },
+    parkEdge: '#5F9A47',
+    boundary: '#7D7868',
+    label: { text: '#EFE7D2', halo: '#0A0C08' },
+    contour: { minor: '#6E5526', index: '#D9A64A', label: '#E8BE6A' },
+    veil: null,
+  },
+  redLight: {
+    name: 'Night Scout',
+    light: false,
+    ground: RED.canvas,
+    imagery: null,
+    cover: { wood: RED.tint, grass: RED.deep, opacity: 0.9 },
+    shade: {
+      shadow: '#000000',
+      highlight: RED.tint,
+      highlightAlpha: 0.5,
+      accent: '#000000',
+      exaggeration: 0.55,
+    },
+    water: { fill: RED.tint, line: RED.line, label: RED.quiet },
+    roads: {
+      major: { line: RED.quiet, casing: RED.canvas },
+      minor: { line: RED.line, casing: RED.canvas },
+    },
+    trail: { track: RED.line, path: RED.line },
+    parkEdge: RED.line,
+    boundary: RED.line,
+    label: { text: RED.ink, halo: RED.canvas },
+    contour: { minor: RED.tint, index: RED.line, label: RED.quiet },
+    veil: RED_LIGHT_IMAGERY,
+  },
+} as const satisfies Record<BasemapStyleId, BasemapPalette>;
+
+/** A style's names in pixels: never under the map's 13 px (docs/DESIGN.md "Type"). */
+export const basemapText = {
+  /** Points, peaks, roads, water and small places. */
+  min: 13,
+  /** Towns. */
+  town: 15,
+  /** Cities. */
+  city: 17,
+  /** The halo around every name, px. */
+  halo: 1.6,
+} as const;
