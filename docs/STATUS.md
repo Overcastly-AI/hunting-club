@@ -399,6 +399,23 @@ Active: none (2026-12-04 10:10 UTC). At most 2 workers at a time. Remote branch 
 
   **Owner questions (new):** approve the contour build tools (GDAL, tippecanoe, go-pmtiles, optional planetiler; build machine only, about $10–20 per US build and about $1 a month on S3), and D4 (our CloudFront serving free users). The P1 invite flow needs a retest on the second phone.
 
+- 2026-12-06 (05:40 UTC) **Merged:**
+  - #240: WP-C. Clubs are identified by id, not name (R8, migration 23). A club member without the Club QR can't start a party (R7).
+  - #242: Billing follows one Stripe subscription per club, and Checkout refuses a second (409).
+  - #243: WP-F. The stand list stays fresh: a `StandListVersion` mesh nudge after club edits, and a sync on return (at most every 5 minutes).
+  - #244: MapLibre phase 2. 3D tilt on Hunt Hybrid on the web (pitch 60, exaggeration 1.5, sky and fog). Club features are MapLibre layers while tilted. Fixed the flat web map rendering 0 px tall after #238.
+  - #245: the web credit line uses the short form at narrow widths; club pack tile zooms are fixed (`tileZoomOf`).
+
+  The dev deploy of 192651a succeeded. The UI Director was told that phases 1 and 2 are on dev.
+
+  **Build:** TestFlight 0.1.0 (8) is ready for the owner to build (#238–#245). Retest on the second phone: invite and join, DMs, location after check-in, the new maps, and airplane mode with a club pack.
+
+  **In progress:**
+  - `shoot-clean`: make shoot.ts pass. The demo's Topo pack has no archive, and an axe critical on the Layers trigger.
+  - `web-one-engine`: club features on the flat web map move into MapLibre and the SVG overlay is removed.
+
+  **Owner questions (new):** should a returning club get a new free trial at Checkout? Recommended: no.
+
 ## UAT and UI review (Grok Bot)
 
 Owner rule (2026-11-26): Grok Bot runs UAT and reviews UI decisions by email. Every finding is logged here and answered in its thread.

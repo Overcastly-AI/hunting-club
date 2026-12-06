@@ -47,6 +47,7 @@ import {
   keepHiddenLegends,
   mapAttribution,
   mapCredit,
+  mapPackPath,
   layerInfoLabel,
   layerInfoLines,
   layerPicker,
@@ -120,7 +121,7 @@ import { Popover, PopoverContent, PopoverTrigger } from '@huntclub/ui/components
 import { Separator } from '@huntclub/ui/components/separator';
 import { Sheet, SheetContent, SheetHeader, SheetTitle } from '@huntclub/ui/components/sheet';
 import { Switch } from '@huntclub/ui/components/switch';
-import { Tabs, TabsList, TabsTrigger } from '@huntclub/ui/components/tabs';
+import { Segmented } from '@huntclub/ui/components/segmented';
 import {
   Tooltip,
   TooltipContent,
@@ -182,7 +183,7 @@ import {
   type GroundMarker as GroundMarkerHandle,
   type MountGround,
 } from './engine';
-import { packSource, type ReadyPack } from './packProtocol';
+import { onPackUnreadable, packSource, type ReadyPack } from './packProtocol';
 import { haloText, mapBox, mapFade } from './classes';
 import { MapLegend } from './MapLegend';
 import { PlaceSearch } from './PlaceSearch';
@@ -651,6 +652,20 @@ export function ClubMap(props: {
     document.addEventListener('keydown', onKey);
     return () => document.removeEventListener('keydown', onKey);
   }, [menuOpen]);
+  // A pack whose archive cannot be read (packProtocol: a 404, not an archive) is drawn without,
+  // and the map says so (PACK_UNREADABLE) rather than failing tile after tile.
+  const packPath = props.pack ? mapPackPath(props.pack) : null;
+  const [unreadablePath, setUnreadablePath] = useState<string | null>(null);
+  useEffect(
+    () =>
+      packPath
+        ? onPackUnreadable((path) => {
+            if (path === packPath) setUnreadablePath(path);
+          })
+        : undefined,
+    [packPath],
+  );
+  const packUnreadable = packPath !== null && unreadablePath === packPath;
   // The ground MapLibre draws: the style and the club over it, made again only when one of them
   // changes (never as the map moves).
   const areaOpacity = overlayOpacity(choices, 'areas');
@@ -659,14 +674,21 @@ export function ClubMap(props: {
   const clubKey = JSON.stringify([areas.map((a) => [a.id, a.boundary]), props.boundary, hotAreaId]);
   const ground = useMemo(
     () =>
-      groundOf(props.layers ?? null, props.pack ?? null, theme, !!props.backdrop, tilted, {
-        areas,
-        boundary: props.boundary ?? null,
-        hotAreaId,
-        areaOpacity,
+      groundOf(
+        props.layers ?? null,
+        packUnreadable ? null : (props.pack ?? null),
         theme,
-      }),
-    [props.layers, props.pack, theme, props.backdrop, tilted, clubKey, areaOpacity],
+        !!props.backdrop,
+        tilted,
+        {
+          areas,
+          boundary: props.boundary ?? null,
+          hotAreaId,
+          areaOpacity,
+          theme,
+        },
+      ),
+    [props.layers, props.pack, packUnreadable, theme, props.backdrop, tilted, clubKey, areaOpacity],
   );
   // A light map (Hunt Topo's paper by day) needs the property line's stronger stroke.
   const light = ground.light;
@@ -1031,6 +1053,7 @@ export function ClubMap(props: {
                   }
                 : undefined
             }
+            packUnreadable={packUnreadable}
             open={layersOpen}
             onOpenChange={setLayersOpen}
             onShowLegend={(id) => {
@@ -1151,6 +1174,8 @@ function MapControls(
     onOpenChange: (open: boolean) => void;
     /** 3D, where the basemap can tilt (Hunt Hybrid): on, and the tap that turns it on or off. */
     tilt?: { on: boolean; onToggle: () => void } | undefined;
+    /** The club's map pack could not be read: say so under the stack. */
+    packUnreadable: boolean;
   },
 ) {
   // A popover from the tablet width up (and on a phone on its side, where a bottom sheet would
@@ -1244,17 +1269,11 @@ function MapControls(
         ) : null}
       </ButtonGroup>
       {locating === 'failed' ? (
-        <p
-          data-slot={MAP_SLOTS.locateNote}
-          role="status"
-          className={cn(
-            'm-0 w-[min(16rem,calc(100vw-4*var(--map-chrome-inset)))] rounded-lg px-3 py-2 text-small text-foreground',
-            hudSurface,
-          )}
-        >
+        <MapNote slot="locateNote">
           Location is off for this site. Turn it on in the browser, or move the map by hand.
-        </p>
+        </MapNote>
       ) : null}
+      {props.packUnreadable ? <MapNote slot="packNote">{PACK_UNREADABLE}</MapNote> : null}
       {wide ? null : (
         <Sheet open={props.open} onOpenChange={props.onOpenChange}>
           <SheetContent side="bottom" data-slot={MAP_SLOTS.layers} className={LAYERS_SHEET}>
@@ -1276,6 +1295,25 @@ function MapControls(
  */
 export const LAYERS_POPOVER =
   'max-h-[min(var(--radix-popover-content-available-height),75dvh)] w-[min(22.5rem,var(--radix-popover-content-available-width))] overflow-y-auto';
+
+/** What the map says when the club's map pack cannot be read (missing, or not an archive). */
+export const PACK_UNREADABLE = "Couldn't load the club's map pack, so the map shows without it.";
+
+/** A short status line under the icon stack (Find me's, the map pack's), on the HUD surface. */
+function MapNote(props: { slot: 'locateNote' | 'packNote'; children: ReactNode }) {
+  return (
+    <p
+      data-slot={MAP_SLOTS[props.slot]}
+      role="status"
+      className={cn(
+        'm-0 w-[min(16rem,calc(100vw-4*var(--map-chrome-inset)))] rounded-lg px-3 py-2 text-small text-foreground',
+        hudSurface,
+      )}
+    >
+      {props.children}
+    </p>
+  );
+}
 
 /**
  * The Layers sheet on an upright phone: always its full height (the kit's 88%), so opening a
@@ -1350,6 +1388,12 @@ function LayerBadge({ badge }: { badge: OverlayRow['badge'] }) {
   );
 }
 
+/** The opacity steps (Low, Medium, Full) as a layer row's Segmented options. */
+const OPACITY_OPTIONS = OPACITY_STEPS.map((step) => ({
+  value: step,
+  label: OPACITY_STEP_LABELS[step],
+}));
+
 /**
  * An overlay's row, at least 48 tall: icon, label (16, the row's whole width so it never wraps
  * for a badge) over its second line, the badge beside its source line (13, muted); Info (its own
@@ -1417,19 +1461,13 @@ function LayerRow(props: {
       {props.row.opacity || props.row.legend ? (
         <div className="flex items-center gap-2 pb-2">
           {props.row.opacity ? (
-            <Tabs
+            <Segmented
+              aria-label={`${layer.label} opacity`}
               value={props.row.opacity}
-              onValueChange={(step) => props.onOpacity(step as OpacityStep)}
-              className="min-w-0 flex-1"
-            >
-              <TabsList aria-label={`${layer.label} opacity`} className="w-full">
-                {OPACITY_STEPS.map((step) => (
-                  <TabsTrigger key={step} value={step}>
-                    {OPACITY_STEP_LABELS[step]}
-                  </TabsTrigger>
-                ))}
-              </TabsList>
-            </Tabs>
+              options={OPACITY_OPTIONS}
+              onValueChange={props.onOpacity}
+              className="w-full min-w-0 flex-1"
+            />
           ) : null}
           {props.row.legend ? (
             <>

@@ -607,7 +607,8 @@ const fillsOpenMap = async (page: Page, label: string, problems: string[]) => {
 /**
  * Layers (UAT 11-28): the popover lies inside the map and off the sheet (on a phone, a short
  * sheet: inside the window), and Fit property and the Club areas switch are whole, on screen and
- * on top.
+ * on top once Layers is scrolled to them (the catalog's rows run past its height, and it scrolls).
+ * The switch is found by its name (its row's label holds its source line and badge too).
  */
 const layersInView = async (page: Page, label: string, problems: string[]) => {
   const found = await page.evaluate<string[]>(
@@ -623,14 +624,18 @@ const layersInView = async (page: Page, label: string, problems: string[]) => {
       const sheet = document.querySelector('${slot('sheet')}');
       if (sheet && !asSheet && meets(p, box(sheet))) out.push('the sheet covers the Layers panel');
       const fit = [...panel.querySelectorAll('button')].find((b) => b.textContent.trim() === 'Fit property');
-      const areas = [...panel.querySelectorAll('label')].find((l) => l.textContent.trim() === 'Club areas')?.querySelector('[role="switch"]');
+      const areas = panel.querySelector('[role="switch"][aria-label=${JSON.stringify(OVERLAY_LAYERS.areas.label)}]');
+      // Where Layers scrolls, put back once measured (the shot shows it as it opened).
+      const scrolls = [panel, ...panel.querySelectorAll('*')].map((el) => [el, el.scrollTop]);
       for (const [name, el] of [['Fit property', fit], ['the Club areas switch', areas]]) {
         if (!el) { out.push(name + ' is missing'); continue; }
+        el.scrollIntoView({ block: 'nearest' });
         const b = box(el);
         if (!inside(b, map) || !inside(b, view)) out.push(name + ' is cut off ' + JSON.stringify(b));
         const hit = document.elementFromPoint((b.left + b.right) / 2, (b.top + b.bottom) / 2);
         if (!hit || !el.contains(hit)) out.push(name + ' is under something');
       }
+      for (const [el, top] of scrolls) el.scrollTop = top;
       return out;
     })()`,
   );

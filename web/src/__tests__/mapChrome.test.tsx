@@ -11,6 +11,7 @@ import {
   THEME_ATTRIBUTE,
 } from '@huntclub/design';
 import { QUIET_FOCUS, SHOWN_FOCUS } from '@huntclub/ui/lib/focus';
+import { axeViolations } from '@huntclub/ui/testing/axe';
 import { matchMediaOnly } from '@huntclub/ui/testing/media';
 import { globalCssFor } from '../theme/global';
 import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
@@ -29,6 +30,7 @@ import {
   mapAttribution,
   mapCredit,
   MAP_DATA_WORDS,
+  MAP_LAYER_GROUP_LABELS,
   layerInfoLines,
   layerPicker,
   OVERLAY_LAYERS,
@@ -61,6 +63,12 @@ import { CLUB_LAYER_IDS } from '../map/clubLayers';
 import { liveGround } from '../testing/fakeGround';
 
 usePointerEvents();
+
+/** Layers' basemap radios (each overlay's opacity steps are radios too). */
+const basemapRadios = (panel: HTMLElement) =>
+  within(within(panel).getByRole('group', { name: MAP_LAYER_GROUP_LABELS.basemap })).getAllByRole(
+    'radio',
+  );
 
 /** Every element laid out at a phone's map size (the map between the top bar and the tab bar). */
 const phone = () =>
@@ -164,7 +172,7 @@ describe('the icon stack', () => {
     const layers = within(panel);
     // A popover beside the stack (on an upright phone, a short sheet), named by its slot.
     expect(panel.closest(slot('layers'))).toBeTruthy();
-    expect(layers.getAllByRole('radio').map((r) => r.getAttribute('aria-label'))).toEqual(
+    expect(basemapRadios(panel).map((r) => r.getAttribute('aria-label'))).toEqual(
       BASEMAP_LAYER_IDS.map((id) => BASEMAP_LAYERS[id].label),
     );
     // The same groups and rows as the app (the shared picker), opening on the club map's
@@ -227,21 +235,28 @@ describe('the icon stack', () => {
     localStorage.removeItem(LAYERS_STORAGE_KEY);
     await renderSignedIn();
     fireEvent.click(screen.getByRole('button', { name: 'Layers' }));
-    const layers = within(screen.getByRole('group', { name: 'Map layers' }));
-    const steps = layers.getByRole('tablist', { name: 'Club areas opacity' });
+    const group = screen.getByRole('group', { name: 'Map layers' });
+    const layers = within(group);
+    // One choice of three, not tabs: no tab names a panel that is not there (axe
+    // aria-valid-attr-value, critical, in scripts/shoot.ts before).
+    const steps = layers.getByRole('radiogroup', { name: 'Club areas opacity' });
+    expect(layers.queryByRole('tab')).toBeNull();
     expect(
       within(steps)
-        .getAllByRole('tab')
+        .getAllByRole('radio')
         .map((t) => t.textContent),
     ).toEqual(['Low', 'Medium', 'Full']);
+    expect(within(steps).getByRole('radio', { checked: true }).textContent).toBe('Full');
+    expect(await axeViolations(group)).toEqual([]);
     // MapLibre's dashed edge of the areas (clubLayers.ts): whole, then at Medium's opacity.
     const dashes = () =>
       liveGround()!.style.layers.find((l) => l.id === `${CLUB_LAYER_IDS.areas}-dashes`)!;
     expect(dashes().paint!['line-opacity']).toBeUndefined();
-    fireEvent.mouseDown(within(steps).getByRole('tab', { name: 'Medium' }));
+    fireEvent.click(within(steps).getByRole('radio', { name: 'Medium' }));
     expect(dashes().paint!['line-opacity']).toBe(0.65);
+    expect(within(steps).getByRole('radio', { checked: true }).textContent).toBe('Medium');
     fireEvent.click(layers.getByRole('switch', { name: 'Club areas' }));
-    expect(layers.queryByRole('tablist')).toBeNull();
+    expect(layers.queryByRole('radiogroup')).toBeNull();
     localStorage.removeItem(LAYERS_STORAGE_KEY);
   });
 
@@ -311,7 +326,7 @@ describe('the icon stack', () => {
       await renderSignedIn();
       fireEvent.click(screen.getByRole('button', { name: 'Layers' }));
       const panel = screen.getByRole('group', { name: 'Map layers' });
-      const radios = within(panel).getAllByRole('radio') as HTMLInputElement[];
+      const radios = basemapRadios(panel) as HTMLInputElement[];
       const aerial = within(panel).getByRole('radio', { name: 'Aerial' }) as HTMLInputElement;
       // Not the first radio: the chosen one, as Tab would reach it.
       expect(radios[0]).not.toBe(aerial);
@@ -429,7 +444,7 @@ describe('the icon stack', () => {
       within(data).getByRole('button', { name: MAP_DATA_WORDS.hide }).getAttribute('aria-expanded'),
     ).toBe('true');
     // Offline or Needs signal under each thumbnail is the rows' badge.
-    for (const radio of within(panel).getAllByRole('radio')) {
+    for (const radio of basemapRadios(panel)) {
       const note = document.getElementById(radio.getAttribute('aria-describedby')!)!;
       expect(note.querySelector('[data-slot="badge"]')!.textContent).toMatch(
         /^(Offline|Needs signal)$/,
