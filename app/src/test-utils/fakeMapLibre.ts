@@ -28,28 +28,72 @@ const positionAt = (place: LatLon) => ({ coords: { latitude: place.lat, longitud
  * Stand-ins for the map's components, so screens with a map (the map strips above Chat and
  * Check In) render in Jest. The map and its markers draw their React children as plain
  * views, which is what the screen tests audit (the markers' plates, labels and tap areas);
- * the basemap draws nothing, and sources and layers only name themselves (drawSource).
+ * the basemap draws nothing, and sources and layers only name themselves (FakeSource).
  */
 const drawChildren = ({ children, testID }: { children?: ReactNode; testID?: string }) =>
   createElement(View, { testID }, children);
+
+/**
+ * MapLibre's own rules for ids and a source's layers, from the installed library (its package
+ * exports only the index, so by path): `useFrozenId` throws "`id` cannot be changed" when a
+ * source, layer or marker is given a new id, and a source drops its empty children before handing
+ * the rest to React by position (`cloneReactChildrenWithProps`), so an unkeyed layer after a
+ * conditional one is given its neighbour's id. With them a test fails as the phone does.
+ */
+const LIBRARY = require
+  .resolve('@maplibre/maplibre-react-native/package.json')
+  .replace(/package\.json$/, 'lib/commonjs/');
+const { useFrozenId } = jest.requireActual(`${LIBRARY}hooks/useFrozenId`) as {
+  useFrozenId: (id?: string) => string;
+};
+const { cloneReactChildrenWithProps } = jest.requireActual(`${LIBRARY}utils`) as {
+  cloneReactChildrenWithProps: (children: ReactNode, props: Record<string, string>) => ReactNode;
+};
+
+/** A marker: its children, under the id MapLibre freezes. */
+const FakeMarker = ({ id, ...props }: { id?: string; children?: ReactNode; testID?: string }) => {
+  useFrozenId(id);
+  return drawChildren(props);
+};
 /**
  * A source and its layers: a source draws its layers as empty views named `source:<id>` and
  * `layer:<id>`, in the order the map stacks them, the source's data on it and the layer's type,
  * filter, layout and paint on it, so a test can find what a map draws, in which colours and over
  * what.
  */
-const drawSource = ({ children, id, data }: { children?: ReactNode; id: string; data?: unknown }) =>
-  createElement(View, { testID: `source:${id}`, ...({ data } as object) }, children);
-const drawLayer = ({
+const FakeSource = ({
+  children,
   id,
+  data,
+}: {
+  children?: ReactNode;
+  id: string;
+  data?: unknown;
+}) => {
+  const source = useFrozenId(id);
+  return createElement(
+    View,
+    { testID: `source:${source}`, ...({ data } as object) },
+    cloneReactChildrenWithProps(children, { source }),
+  );
+};
+const FakeLayer = ({
+  id,
+  source: _source,
   ...style
 }: {
   id: string;
+  source?: string;
   type?: string;
   filter?: unknown;
   layout?: Record<string, unknown>;
   paint?: Record<string, unknown>;
-}) => createElement(View, { testID: `layer:${id}`, pointerEvents: 'none', ...(style as object) });
+}) =>
+  createElement(View, {
+    testID: `layer:${useFrozenId(id)}`,
+    pointerEvents: 'none',
+    ...(style as object),
+  });
 
 /**
  * The map: its children, and its event props (`onRegionWillChange`, `onPress`, ...) on the view,
@@ -93,10 +137,10 @@ const FakeCamera = forwardRef<typeof fakeCamera, Record<string, unknown>>(
 export const fakeMapLibreModule = {
   LocationManager: fakeLocationManager,
   Map: drawMap,
-  Marker: drawChildren,
+  Marker: FakeMarker,
   Camera: FakeCamera,
-  GeoJSONSource: drawSource,
-  Layer: drawLayer,
+  GeoJSONSource: FakeSource,
+  Layer: FakeLayer,
 };
 
 /** Gives the phone a last fix at `place` (or none yet, with null). */
