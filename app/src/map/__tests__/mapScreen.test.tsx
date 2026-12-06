@@ -1013,27 +1013,27 @@ describe('the Layers sheet', () => {
     await openLayers();
     const style = () => map().props.mapStyle as { layers: { id: string }[] };
     const ids = (choices: LayerChoices) =>
-      buildMapStyle(choices, { theme: 'dark' }).layers.map((l) => l.id);
-    expect(style().layers.map((l) => l.id)).not.toContain('contours');
-    await fireEvent.press(screen.getByRole('switch', { name: OVERLAY_LAYERS.contours.label }));
-    // The shared catalog's style, the contours in it.
+      buildMapStyle(choices, { theme: 'dark', tileHost: null }).layers.map((l) => l.id);
+    // The contours are Hybrid's own (drawn by default).
+    expect(style().layers.map((l) => l.id)).toContain('contours-index');
+    expect(style().layers.map((l) => l.id)).not.toContain('public-land');
+    await fireEvent.press(screen.getByRole('switch', { name: OVERLAY_LAYERS.publicLand.label }));
+    // The shared catalog's style, public land in it.
     expect(style().layers.map((l) => l.id)).toEqual(
-      ids(switchOverlay(DEFAULT_LAYER_CHOICES, 'contours', true)),
+      ids(switchOverlay(DEFAULT_LAYER_CHOICES, 'publicLand', true)),
     );
-    expect(style().layers.map((l) => l.id)).toContain('contours');
+    expect(style().layers.map((l) => l.id)).toContain('public-land');
     // A live-only layer says so, and offers its opacity, Medium to start.
-    const row = screen.getByRole('switch', { name: OVERLAY_LAYERS.contours.label });
+    const row = screen.getByRole('switch', { name: OVERLAY_LAYERS.publicLand.label });
     expect(within(row).getByText('Needs signal')).toBeTruthy();
-    // (Club areas, also on, are at Full.)
+    // (Club areas and the presets' overlays, also on, are at Full.)
     expect(screen.getAllByRole('tab', { name: 'Medium', selected: true })).toHaveLength(1);
     // The club's areas and line are layers the map adds over its style: the rasters stay under.
     expect(
       screen.getByTestId('layer:club-line-stroke', { includeHiddenElements: true }),
     ).toBeTruthy();
-    // The footer credits it, USGS once.
-    expect(footerCredit()).toBe(
-      creditLine(mapCredits(switchOverlay(DEFAULT_LAYER_CHOICES, 'contours', true)), 'short'),
-    );
+    // The credit names it (the footer fits it, or collapses it to its info button).
+    expect(mapCredits(switchOverlay(DEFAULT_LAYER_CHOICES, 'publicLand', true))).toContain('padus');
   });
 
   it("switches Hybrid's places, roads and water off and on: the switch says what is drawn", async () => {

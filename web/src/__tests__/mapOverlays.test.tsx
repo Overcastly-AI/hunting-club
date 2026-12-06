@@ -15,6 +15,8 @@ import {
   OVERLAY_LAYERS,
   OVERLAY_LIMIT_PROMPT,
   OVERLAY_TILES,
+  STYLE_TILES,
+  TILE_HOST,
   PUBLIC_LAND_DYNAMIC_LAYERS,
   setOverlayOpacity,
   switchOverlay,
@@ -95,13 +97,13 @@ describe('overlays on the plan', () => {
     expect(inlineStyled(box)).toHaveLength(0);
   });
 
-  it('asks the contour export for each tile of its box, from its first zoom', async () => {
-    render(<Map start={switchOverlay(DEFAULT_LAYER_CHOICES, 'contours', true)} />);
+  it('draws our contours by default, read by range from the tile host', async () => {
+    render(<Map start={DEFAULT_LAYER_CHOICES} />);
     await groundLoaded();
-    const [template] = styleTiles(liveGround()!.style)[OVERLAY_TILES.contours.source]!;
-    expect(new URL(template!).searchParams.get('bbox')).toBe('{bbox-epsg-3857}');
-    expect(liveGround()!.style.sources[OVERLAY_TILES.contours.source]).toMatchObject({
-      minzoom: OVERLAY_TILES.contours.minTileZoom,
+    expect(liveGround()!.style.sources[STYLE_TILES.contours.source]).toMatchObject({
+      type: 'vector',
+      url: `pmtiles://${STYLE_TILES.contours.tileUrl}`,
+      minzoom: STYLE_TILES.contours.minTileZoom,
     });
   });
 });
@@ -189,7 +191,7 @@ describe('public land', () => {
     const [template] = styleTiles(liveGround()!.style)[OVERLAY_TILES.publicLand.source]!;
     const href = new URL(template!);
     expect(href.origin + href.pathname).toBe(
-      'https://edits.nationalmap.gov/arcgis/rest/services/PAD-US/PAD_US/MapServer/export',
+      `${TILE_HOST}/arcgis/rest/services/PAD-US/PAD_US/MapServer/export`,
     );
     expect(href.searchParams.get('bbox')).toBe('{bbox-epsg-3857}');
     // In our renderer: the six classes in the palette, not the service's twenty colours.

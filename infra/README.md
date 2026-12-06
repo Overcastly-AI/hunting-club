@@ -2,16 +2,17 @@
 
 Code only. Agents never deploy. Dev is deployed by the owner from GitHub Actions (below); nothing here holds AWS credentials.
 
-| Path                            | What                                                                                                                                                                                                           |
-| ------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `config/types.ts`               | `EnvConfig`, the project name, and secret parameter names (`/hunt-club-mesh/<env>/<name>`, SSM SecureString)                                                                                                   |
-| `config/dev.ts`                 | The dev environment's real values (account, region, domain, zone, certificate). The only place they appear                                                                                                     |
-| `src/stacks/web-stack.ts`       | Private S3 bucket + CloudFront (origin access control, HTTPS only, existing ACM cert) at the env domain, Route 53 A/AAAA aliases, and `/.well-known` universal-link files once the app IDs are known           |
-| `src/stacks/api-stack.ts`       | Stripe webhook Lambda behind a Function URL (verifies Stripe's signature, then updates the club's subscription), allowed to read only its own secrets                                                          |
-| `src/constructs/node-lambda.ts` | The one Lambda definition: Node 24, arm64, esbuild bundle, 14-day log group                                                                                                                                    |
-| `src/well-known.ts`             | `apple-app-site-association` and `assetlinks.json`, built from `APP_ID` / `APP_LINK_PATHS` in `@huntclub/shared`                                                                                               |
-| `lambda/*/index.ts`             | Lambda handlers                                                                                                                                                                                                |
-| `test/guards.ts`                | Cost guard: fails on always-on resources (EC2, NAT, load balancers, RDS, ECS, ElastiCache, OpenSearch, provisioned concurrency…), log groups without retention, and any Secrets Manager resource or permission |
+| Path                            | What                                                                                                                                                                                                                                                                                       |
+| ------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `config/types.ts`               | `EnvConfig`, the project name, and secret parameter names (`/hunt-club-mesh/<env>/<name>`, SSM SecureString)                                                                                                                                                                               |
+| `config/dev.ts`                 | The dev environment's real values (account, region, domain, zone, certificate). The only place they appear                                                                                                                                                                                 |
+| `src/stacks/web-stack.ts`       | Private S3 bucket + CloudFront (origin access control, HTTPS only, existing ACM cert) at the env domain, Route 53 A/AAAA aliases, and `/.well-known` universal-link files once the app IDs are known                                                                                       |
+| `src/stacks/api-stack.ts`       | Stripe webhook Lambda behind a Function URL (verifies Stripe's signature, then updates the club's subscription), allowed to read only its own secrets                                                                                                                                      |
+| `src/stacks/tiles-stack.ts`     | The map tile host `tiles.<domain>` (owner decision D4): one CloudFront distribution mirroring the upstream tiles (`TILE_MIRRORS` in `@huntclub/shared/tileHost`), a tile bucket for our TileJSON copy and the contours, an hourly TileJSON Lambda, and the Contours workflow's upload role |
+| `src/constructs/node-lambda.ts` | The one Lambda definition: Node 24, arm64, esbuild bundle, 14-day log group                                                                                                                                                                                                                |
+| `src/well-known.ts`             | `apple-app-site-association` and `assetlinks.json`, built from `APP_ID` / `APP_LINK_PATHS` in `@huntclub/shared`                                                                                                                                                                           |
+| `lambda/*/index.ts`             | Lambda handlers                                                                                                                                                                                                                                                                            |
+| `test/guards.ts`                | Cost guard: fails on always-on resources (EC2, NAT, load balancers, RDS, ECS, ElastiCache, OpenSearch, provisioned concurrency…), log groups without retention, and any Secrets Manager resource or permission                                                                             |
 
 ## What CDK does not own
 
@@ -34,11 +35,11 @@ Select an environment with `-c env=<name>` (default `dev`).
 
 ## Deploying dev
 
-`.github/workflows/deploy-dev.yml` deploys `HuntClub-dev-Web` and `HuntClub-dev-Api` automatically on every push to `main` that touches deployable code (`infra/`, `web/`, `packages/`, `scripts/`, the lockfile; `app/` and `docs/` changes don't deploy), then runs the smoke check. It can also be run by hand: **Actions → Deploy dev → Run workflow**, from `main` only. Deploys never overlap; merges during a deploy queue up:
+`.github/workflows/deploy-dev.yml` deploys `HuntClub-dev-Web`, `HuntClub-dev-Api` and `HuntClub-dev-Tiles` automatically on every push to `main` that touches deployable code (`infra/`, `web/`, `packages/`, `scripts/`, the lockfile; `app/` and `docs/` changes don't deploy), then runs the smoke check. It can also be run by hand: **Actions → Deploy dev → Run workflow**, from `main` only. Deploys never overlap; merges during a deploy queue up:
 
 1. `npm ci`, then root `npm run synth` (builds `web/dist`, synthesizes `infra/cdk.out`).
 2. AWS credentials through GitHub OIDC (`aws-actions/configure-aws-credentials`, pinned to a commit). No AWS keys or secrets are stored in GitHub.
-3. `cdk deploy HuntClub-dev-Web HuntClub-dev-Api --app cdk.out --require-approval never` (exactly the synthesized assembly).
+3. `cdk deploy HuntClub-dev-Web HuntClub-dev-Api HuntClub-dev-Tiles --app cdk.out --require-approval never` (exactly the synthesized assembly).
 4. Stack outputs (`ClubApiUrl`, `StripeWebhookUrl`) printed to the run's job summary.
 5. Optionally (on by default) the smoke check below, as a second job.
 
@@ -63,6 +64,36 @@ One-time setup by the owner (GitHub repo settings):
 - **Variable** `AWS_DEPLOY_ROLE_ARN` = the ARN of the IAM role `hunt-club-mesh-github-deploy-dev` (Settings → Secrets and variables → Actions → Variables; a repository or `dev` environment variable). It is not a secret.
 
 The role (created outside this repo by the owner's operator) trusts the GitHub OIDC provider for this repo's `dev` environment only (this org uses an ID-based subject: `repo:Overcastly-AI@282247350/hunting-club@1472690296:environment:dev`), and may only assume the CDK bootstrap roles (`cdk-hnb659fds-*`). After a first deploy, copy `ClubApiUrl` from the summary into `CLOUD_ENVIRONMENTS.dev.clubApiUrl` in `@huntclub/shared/cloud`.
+
+## Tile host (`HuntClub-dev-Tiles`)
+
+`https://tiles.huntclub-dev.jaycobjones.com` serves every map tile the style catalog reads, free users included (owner decision D4, tiles only): the web reads everything through it (its CSP lists this host alone), the app reads the contours from it and its other tiles upstream (`tileHost: null`: its saved offline areas are keyed by the upstream URLs). Each upstream is a CloudFront behaviour at the upstream's own path, so the host only swaps the origin (`viaTileHost`) and nothing runs at the edge:
+
+| Path                                      | Upstream                                                                                                                              | Edge cache                |
+| ----------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------- | ------------------------- |
+| `/arcgis/rest/services/USGSImageryOnly/*` | USGS aerial, `basemap.nationalmap.gov`                                                                                                | 30 days                   |
+| `/arcgis/rest/services/PAD-US/*`          | PAD-US public land exports, `edits.nationalmap.gov`                                                                                   | 1 day, keyed by the query |
+| `/elevation-tiles-prod/terrarium/*`       | AWS Terrain Tiles, `s3.amazonaws.com`                                                                                                 | 1 year                    |
+| `/planet/*`, `/fonts/*`                   | OpenFreeMap vectors (dated builds) and glyphs                                                                                         | 1 year, 30 days           |
+| `/planet`                                 | Our copy of OpenFreeMap's TileJSON (tile bucket), rewritten every hour by the `TileJsonMirror` Lambda so its tiles name the tile host | 1 hour                    |
+| `/contours/<version>/contours.pmtiles`    | Our pre-built contours (tile bucket), range reads                                                                                     | 1 year (versioned)        |
+
+The first deploy creates the certificate (DNS-validated in the dev zone, a few minutes) and the TileJSON copy appears within the hour.
+
+**Expected cost: $0 a month at dev and early-club scale.** CloudFront's always-free tier covers 1 TB out and 10 million requests a month; a hunter's map session is roughly 200 tiles and 10 MB, so that is about 50,000 sessions a month. Past it: about $0.085 per GB and $0.01 per 10,000 requests (North America and Europe edges only). Fetches from the upstreams and from S3 into CloudFront are free; the TileJSON Lambda runs 720 times a month (free tier); the certificate and alias records are free; the contours cost S3 storage only (the Alabama build is under 1 GB, about $0.02 a month). The host is open to anyone (free users have no account), limited to these paths; the $5 budget alarm is the backstop against abuse.
+
+## Contours
+
+The contour lines are pre-built, not drawn on the device: AWS Terrain Tiles (Terrarium) elevation at tile zoom 14 (about 8 m a pixel in Alabama), `gdal_contour` every 20 ft, then `tippecanoe` into one vector PMTiles archive (layer `contour`, `ele_ft` in whole feet; 200 ft lines from tile zoom 10, 40 ft from 12, every 20 ft at 14, which the map overzooms). Constants: `CONTOURS` in `@huntclub/shared/contours`; plan: `src/contours/plan.ts`; commands: `bin/contours.ts`. GDAL and tippecanoe come from Ubuntu's apt and run only on a GitHub Actions runner or a workstation.
+
+- **Run a build:** Actions → Contours → Run workflow (from `main`), with the regions, the number of parallel shards and a **new** version. Each shard builds its cells and stages its archive under `contours/<version>/shards/`; the join job merges them (`tile-join`), checks the archive (`contours.ts verify`) and uploads `contours/<version>/contours.pmtiles` with the `hunt-club-mesh-contours-upload-dev` role (GitHub OIDC, dev environment, `contours/` only). Then set `CONTOURS.version` to that version in a pull request: the style and the map-pack builder read the archive the constant names, so nothing points at a build before it is up.
+- **Extend it:** add a region (bounds) to `CONTOUR_REGIONS` and run a new version with it in the list. Regions are cut into a fixed 0.5° grid, so overlapping regions never draw a line twice.
+- **Locally:** `apt-get install gdal-bin tippecanoe`, then from `infra/` `npm run contours -- build --regions alabama --cells -172_66 --work /tmp/c --out /tmp/cheaha.pmtiles` (one cell: Cheaha) and `npm run contours -- verify --file /tmp/cheaha.pmtiles`. Pull requests that touch the build run exactly this.
+- **Club packs:** the map-pack builder cuts the property out of the hosted archive with our own PMTiles reader and writer (`extractContours`, no extra tool) and stores it beside the pack as `packs/<clubId>/<packId>.contours.pmtiles` (`contourPackKey`); the pack records `contoursBytes`. A property outside the hosted regions gets a pack without contours.
+
+**Disk.** Each cell's lines are tiled on their own and deleted before the next cell (a steep cell's lines are about 400 MB as GeoJSON), so a shard needs only one cell's lines plus the cells' archives: well inside a runner's free disk at any shard size.
+
+**Cost.** Runner minutes only, and the S3 storage. A cell (0.5°, about 640 elevation tiles) took 12 to 80 s, 35 s on average, over 38 Alabama cells (measured 2026-12-06), and makes 1 to 10 MB (Cheaha, the steepest, is 9.7 MB). Alabama with the dev clubs is 92 cells: about an hour of runner time, some 15 minutes in 4 parallel shards (well inside the 2,000 free minutes a month), and well under 1 GB in S3 (about $0.02 a month). **A national (lower 48) build** is about 6,100 cells: some 60 to 120 runner-hours (a 2-core runner is slower than the measuring machine), run as 40 shards so each stays inside the 6-hour job limit, about $30 to $60 of Actions minutes past the free 2,000 on a private repo ($0 on a public one; reading the Terrain Tiles is free), and an archive of roughly 15 to 30 GB, about $0.35 to $0.70 a month in S3. Rebuild only when the elevation changes (rarely).
 
 ## Dev test club
 

@@ -118,3 +118,13 @@ describe('fetchRangeReader', () => {
     await expect(read(0, 2)).rejects.toThrow('404');
   });
 });
+
+it('stores vector tiles gzipped and hands them back plain (the contours)', async () => {
+  const tiles = tilesAround(13, 14);
+  const archive = writePmtiles(tiles, { tileType: TILE_TYPE.mvt, bounds: BOUNDS, gzipTiles: true });
+  const header = parseHeader(new Uint8Array(archive));
+  expect(header.tileCompression).toBe(2);
+  const pm = await openPmtiles(memoryReader(archive).read, { gunzip: nodeGunzip });
+  for (const t of tiles)
+    expect(text(await pm.getTile(t.z, t.x, t.y))).toBe(`jpeg ${t.z}/${t.x}/${t.y}`);
+});

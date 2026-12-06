@@ -110,7 +110,7 @@ export type DownloadRequest = {
   basemaps: readonly TileServiceId[];
   /**
    * The services the map draws now (shared `savedServicesDrawn`), saved alongside. Exports
-   * (contours, public land) are live only and never saved.
+   * (public land) and the contours' archive are live only and never saved this way.
    */
   overlays?: readonly TileServiceId[];
 };

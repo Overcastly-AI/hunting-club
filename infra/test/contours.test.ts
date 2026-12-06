@@ -1,0 +1,138 @@
+// The contour build's plan (src/contours/plan.ts): the grid, the GDAL inputs and the lines
+// tippecanoe reads. The commands themselves run in the Contours workflow (one cell on every
+// change to the build, the whole archive by hand).
+import { CONTOURS, tileBounds } from '@huntclub/shared';
+import { SAMPLE_PACK } from '@huntclub/shared/sample';
+import {
+  CELL_DEGREES,
+  CONTOUR_BANDS,
+  cellCommands,
+  cellMercator,
+  cellsOf,
+  cellTiles,
+  contourFeature,
+  feetVrt,
+  mosaicVrt,
+  regionCells,
+  shardCells,
+  TERRARIUM_FEET,
+  tippecanoeArgs,
+} from '../src/contours/plan';
+
+const CHEAHA = { lon: -85.8086, lat: 33.4853 };
+const cheahaCell = regionCells(['alabama']).find(
+  (c) =>
+    c.bounds[0] <= CHEAHA.lon &&
+    CHEAHA.lon < c.bounds[2] &&
+    c.bounds[1] <= CHEAHA.lat &&
+    CHEAHA.lat < c.bounds[3],
+)!;
+
+describe('the grid', () => {
+  it('cuts regions into fixed cells, each once where regions overlap', () => {
+    const a = cellsOf([[-86, 33, -85, 34]]);
+    expect(a).toHaveLength(4);
+    expect(
+      cellsOf([
+        [-86, 33, -85, 34],
+        [-85.6, 33.6, -85.4, 33.8],
+      ]),
+    ).toHaveLength(4);
+    expect(a[0]!.bounds).toEqual([-86, 33, -86 + CELL_DEGREES, 33 + CELL_DEGREES]);
+  });
+
+  it('covers Alabama and the dev clubs (the sample property)', () => {
+    expect(cheahaCell.id).toBe('-172_66');
+    const sample = cellsOf([SAMPLE_PACK.bounds]);
+    const ids = new Set(regionCells(['alabama', 'dev-clubs']).map((c) => c.id));
+    for (const c of sample) expect(ids.has(c.id)).toBe(true);
+    expect(() => regionCells(['atlantis'])).toThrow('unknown region atlantis');
+  });
+
+  it('splits cells into shards that share none and miss none', () => {
+    const cells = regionCells(['alabama']);
+    const shards = [0, 1, 2].map((i) => shardCells(cells, i, 3).map((c) => c.id));
+    expect(shards.flat().sort()).toEqual(cells.map((c) => c.id).sort());
+  });
+
+  it("reads a cell's elevation tiles with a one-tile margin", () => {
+    const r = cellTiles(cheahaCell);
+    expect(r.z).toBe(CONTOURS.demZoom);
+    const [west, , , north] = tileBounds(r.z, r.minX + 1, r.minY + 1);
+    expect(west).toBeLessThanOrEqual(cheahaCell.bounds[0]);
+    expect(north).toBeGreaterThanOrEqual(cheahaCell.bounds[3]);
+  });
+});
+
+describe('GDAL', () => {
+  it('decodes Terrarium to feet', () => {
+    // Red 128, green 0, blue 0 is sea level; one more green is a metre.
+    const feet = (rgb: number[]) =>
+      TERRARIUM_FEET.reduce((sum, b) => sum + rgb[b.band - 1]! * b.scale + b.offset, 0);
+    expect(feet([128, 0, 0])).toBeCloseTo(0, 6);
+    expect(feet([128, 100, 128])).toBeCloseTo(100.5 * 3.28084, 6);
+  });
+
+  it('mosaics the tiles it has at their places, in Web Mercator', () => {
+    const r = { z: 14, minX: 10, maxX: 11, minY: 20, maxY: 20 };
+    const vrt = mosaicVrt(r, (x) => x === 11);
+    expect(vrt).toContain('rasterXSize="512" rasterYSize="256"');
+    expect(vrt).toContain('<SRS>EPSG:3857</SRS>');
+    expect(vrt).not.toContain('14-10-20.png');
+    expect(vrt.match(/14-11-20\.png/g)).toHaveLength(3);
+    expect(vrt).toContain('<DstRect xOff="256" yOff="0"');
+    expect(feetVrt(r)).toContain('<PixelFunctionType>sum</PixelFunctionType>');
+  });
+
+  it('draws every 20 ft and keeps only the lines inside the cell', () => {
+    const [contour, clip] = cellCommands(cheahaCell).slice(1);
+    expect(contour![1]).toEqual(expect.arrayContaining(['-i', String(CONTOURS.interval)]));
+    const box = cellMercator(cheahaCell);
+    expect(clip![1]).toEqual(expect.arrayContaining(['-clipsrc', ...box.map(String)]));
+    expect(box[0]).toBeCloseTo(-9573476.2, 0);
+  });
+});
+
+describe('the lines tippecanoe reads', () => {
+  const line = (ele: number) =>
+    JSON.stringify({
+      type: 'Feature',
+      properties: { [CONTOURS.field]: ele },
+      geometry: {
+        type: 'LineString',
+        coordinates: [
+          [0, 0],
+          [1, 1],
+        ],
+      },
+    });
+
+  it('keeps whole feet and the zoom each line is kept from', () => {
+    const feature = contourFeature(line(2200.0000001))!;
+    expect(feature.minZoom).toBe(10);
+    expect(JSON.parse(feature.json)).toEqual({
+      ...JSON.parse(line(2200)),
+      properties: { [CONTOURS.field]: 2200 },
+    });
+    expect(contourFeature(line(1240))!.minZoom).toBe(12);
+    expect(contourFeature(line(1220))!.minZoom).toBe(14);
+  });
+
+  it('drops the coast and the sea floor', () => {
+    expect(contourFeature(line(0))).toBeNull();
+    expect(contourFeature(line(-40))).toBeNull();
+  });
+
+  it('tiles each zoom band of lines into one layer, every line kept', () => {
+    expect(CONTOUR_BANDS).toEqual([
+      { from: 10, to: 11, every: 200 },
+      { from: 12, to: 13, every: 40 },
+      { from: 14, to: 14, every: 20 },
+    ]);
+    const args = tippecanoeArgs('in.geojsonl', 'out.pmtiles', CONTOUR_BANDS[1]!);
+    expect(args).toEqual(
+      expect.arrayContaining(['-o', 'out.pmtiles', '-l', CONTOURS.sourceLayer, '-Z12', '-z13']),
+    );
+    expect(args).toContain('--no-feature-limit');
+  });
+});

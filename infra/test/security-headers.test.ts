@@ -1,10 +1,8 @@
 import {
   cognitoEndpoint,
   MAP_TILE_ORIGINS,
-  STYLE_GLYPHS,
   placeSearchOrigins,
-  TILE_SERVICES,
-  USGS_BASEMAP_ORIGIN,
+  tileHostName,
 } from '@huntclub/shared';
 import { dev } from '../config/dev';
 import { cloudFor } from '../src/cloud';
@@ -36,8 +34,8 @@ describe('Content-Security-Policy', () => {
       // the browser. The Census geocoder sends no CORS headers, so the web never calls it: a
       // street address goes through the club API's geocode route (its origin is above).
       'https://carto.nationalmap.gov',
-      // MapLibre fetches the map's tiles, glyphs and TileJSON straight from the catalog's hosts.
-      ...MAP_TILE_ORIGINS.filter((origin) => origin !== 'https://carto.nationalmap.gov'),
+      // MapLibre fetches the map's tiles, glyphs, TileJSON and contours from our tile host.
+      ...MAP_TILE_ORIGINS,
     ]);
     expect(placeSearchOrigins('web')).toEqual(['https://carto.nationalmap.gov']);
     expect(csp['connect-src']).not.toContain('https://geocoding.geo.census.gov');
@@ -48,22 +46,10 @@ describe('Content-Security-Policy', () => {
     expect(csp['worker-src']).toEqual(["'self'"]);
   });
 
-  it("allows map tiles from exactly the style catalog's hosts, and nowhere else", () => {
-    // The hosts come from the shared catalog: every tile service's tiles are on one of them, and
-    // so are the vector style's glyphs.
-    for (const service of Object.values(TILE_SERVICES)) {
-      expect(MAP_TILE_ORIGINS).toContain(new URL(service.tileUrl.replace(/[{}]/g, '')).origin);
-    }
-    expect(MAP_TILE_ORIGINS).toContain(new URL(STYLE_GLYPHS.replace(/[{}]/g, '')).origin);
-    // The aerial; the elevation tiles (AWS Terrain Tiles); OpenFreeMap's vectors and glyphs;
-    // public land (PAD-US); the contour export. No CloudFront mirror yet.
-    expect(MAP_TILE_ORIGINS).toEqual([
-      USGS_BASEMAP_ORIGIN,
-      'https://s3.amazonaws.com',
-      'https://tiles.openfreemap.org',
-      'https://edits.nationalmap.gov',
-      'https://carto.nationalmap.gov',
-    ]);
+  it('allows map tiles from our one tile host, and nowhere else', () => {
+    // The tile host mirrors every upstream (the aerial, elevation, vectors, glyphs, PAD-US) and
+    // serves the contours: mapLayers.test and mapStyle.test hold every style URL to it.
+    expect(MAP_TILE_ORIGINS).toEqual([`https://${tileHostName(dev.domainName)}`]);
     expect(csp['img-src']!.filter((s) => s.startsWith('https:'))).toEqual([...MAP_TILE_ORIGINS]);
     for (const origin of MAP_TILE_ORIGINS) expect(csp['connect-src']).toContain(origin);
   });

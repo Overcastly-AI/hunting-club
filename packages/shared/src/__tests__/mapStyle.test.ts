@@ -13,7 +13,9 @@ import {
   mapStyleEntry,
   mapTheme,
 } from '../mapLayers';
+import { CONTOUR_ARCHIVE_URL, CONTOURS } from '../contours';
 import { serviceCredit, STYLE_TILES, TILE_SERVICES } from '../maps';
+import { OPENFREEMAP_GLYPHS, TILE_HOST, upstreamOf } from '../tileHost';
 import {
   basemapStyle,
   basemapThumbName,
@@ -22,7 +24,8 @@ import {
   CLUB_PACK_SOURCE,
   clubPackSource,
   canTilt,
-  CONTOUR_SOURCE,
+  CONTOUR_LABEL_ZOOM,
+  CONTOUR_LAYERS,
   FOREST_PARK_CLASSES,
   mapStyleThumb,
   styleSources,
@@ -30,18 +33,12 @@ import {
   packStyle,
   RED_LIGHT_VEIL,
   serviceStyle,
-  STYLE_GLYPHS,
+  styleGlyphs,
   styleIdFor,
   TILT,
   TILT_HIDDEN_LAYERS,
   type MapStyle,
 } from '../mapStyle';
-
-/** A stand-in for the pre-built contour tiles (CONTOUR_SOURCE is null until they ship). */
-const PREBUILT_CONTOURS = {
-  url: 'pmtiles://https://example.test/contours.pmtiles',
-  credits: ['usgs'],
-} as const;
 
 const ids = (style: MapStyle) => style.layers.map((l) => l.id);
 const urls = (style: MapStyle) =>
@@ -61,15 +58,16 @@ const sizes = (value: unknown): number[] =>
 describe('the map styles', () => {
   const hybrid = basemapStyle('hybrid', { theme: 'dark' });
 
-  it('draw Hunt Hybrid by default: the aerial, the shading, the water, roads and names', () => {
+  it('draw Hunt Hybrid by default: the aerial, the shading, the water, contours, roads and names', () => {
     expect(buildMapStyle(DEFAULT_LAYER_CHOICES, { theme: 'dark' })).toEqual(hybrid);
     expect(hybrid.name).toBe('Hunt Hybrid');
     expect(Object.keys(hybrid.sources)).toEqual([
       TILE_SERVICES.aerial.source,
       STYLE_TILES.dem.source,
       STYLE_TILES.vectors.source,
+      STYLE_TILES.contours.source,
     ]);
-    expect(hybrid.glyphs).toBe(STYLE_GLYPHS);
+    expect(hybrid.glyphs).toBe(styleGlyphs(TILE_HOST));
     expect(ids(hybrid).slice(0, 3)).toEqual(['ground', 'imagery', 'hillshade']);
     // The aerial gets its slight lift, never muddy.
     expect(hybrid.layers[1]!.paint).toEqual({
@@ -88,7 +86,9 @@ describe('the map styles', () => {
         let choices: LayerChoices = chooseBasemap(DEFAULT_LAYER_CHOICES, basemap);
         choices = switchOverlay(switchOverlay(choices, 'publicLand', true), 'contours', true);
         const style = buildMapStyle(choices, { theme, tilted: true });
-        for (const url of [...urls(style), style.glyphs ?? STYLE_GLYPHS]) {
+        for (const url of [...urls(style), style.glyphs!].map((u) =>
+          u.replace(/^pmtiles:\/\//, ''),
+        )) {
           const origin = new URL(url.replace(/[{}]/g, '')).origin;
           expect(MAP_TILE_ORIGINS).toContain(origin);
           expect(origin).not.toMatch(/arcgisonline|mapbox|maptiler|google|tile\.openstreetmap/i);
@@ -235,36 +235,114 @@ describe('the map styles', () => {
     });
   });
 
-  it('leave contours out by default: the USGS image on request, the pre-built tiles from the slot', () => {
-    expect(CONTOUR_SOURCE).toBeNull();
-    expect(ids(hybrid).some((id) => id.startsWith('contours'))).toBe(false);
-    for (const basemap of BASEMAP_LAYER_IDS)
-      expect(urls(basemapStyle(basemap, { theme: 'dark' })).join()).not.toContain('carto.');
-    // Switched on today: the USGS image export.
-    const on = switchOverlay(DEFAULT_LAYER_CHOICES, 'contours', true);
-    expect(ids(buildMapStyle(on, { theme: 'dark' }))).toContain('contours');
-    expect(styleSources(on).services).toContain('contours');
-    // With the pre-built tiles, the same switch draws them instead, labelled, and no export.
-    const style = buildMapStyle(on, { theme: 'dark', contours: PREBUILT_CONTOURS });
-    expect(style.sources.contours).toEqual({
-      type: 'vector',
-      url: PREBUILT_CONTOURS.url,
-      attribution: serviceCredit(PREBUILT_CONTOURS),
+  describe('the contours', () => {
+    const at = (style: MapStyle, id: string) => ids(style).indexOf(id);
+    const layer = (style: MapStyle, id: string) => style.layers.find((l) => l.id === id)!;
+    const ft = (n: number) => ['==', ['%', ['get', 'ele_ft'], n], 0];
+
+    it('draw in every style by default, from our archive on the tile host', () => {
+      for (const basemap of ['hybrid', 'topo'] as const)
+        for (const theme of THEME_NAMES)
+          expect(ids(basemapStyle(basemap, { theme }))).toContain(CONTOUR_LAYERS.index);
+      expect(hybrid.sources[STYLE_TILES.contours.source]).toEqual({
+        type: 'vector',
+        url: `pmtiles://${CONTOUR_ARCHIVE_URL}`,
+        minzoom: CONTOURS.minTileZoom,
+        maxzoom: CONTOURS.maxTileZoom,
+        attribution: serviceCredit(STYLE_TILES.contours),
+      });
+      // No USGS image of them any more.
+      for (const basemap of BASEMAP_LAYER_IDS)
+        expect(urls(basemapStyle(basemap, { theme: 'dark' })).join()).not.toContain('carto.');
+      // The app reads its other tiles upstream; the contours are only ever ours.
+      const app = basemapStyle('hybrid', { theme: 'dark', tileHost: null });
+      expect(app.sources[STYLE_TILES.contours.source]).toEqual(
+        hybrid.sources[STYLE_TILES.contours.source],
+      );
+      // Switched off, gone.
+      const off = switchOverlay(DEFAULT_LAYER_CHOICES, 'contours', false);
+      expect(
+        ids(buildMapStyle(off, { theme: 'dark' })).some((id) => id.startsWith('contours')),
+      ).toBe(false);
+      expect(styleSources(off)).not.toContain('contours');
     });
-    expect(Object.keys(style.sources)).not.toContain(TILE_SERVICES.contours.source);
-    expect(styleSources(on, { contours: PREBUILT_CONTOURS })).toEqual({
-      services: styleSources(on).services.filter((id) => id !== 'contours'),
-      contours: PREBUILT_CONTOURS,
+
+    it('draw 40 ft and 200 ft lines, then 20 ft and 100 ft from zoom 15', () => {
+      expect(layer(hybrid, CONTOUR_LAYERS.minor)).toMatchObject({
+        'source-layer': 'contour',
+        maxzoom: 15,
+        filter: ['all', ft(40), ['!', ft(200)]],
+      });
+      expect(layer(hybrid, CONTOUR_LAYERS.index)).toMatchObject({ maxzoom: 15, filter: ft(200) });
+      expect(layer(hybrid, CONTOUR_LAYERS.minorClose)).toMatchObject({
+        minzoom: 15,
+        filter: ['all', ft(20), ['!', ft(100)]],
+      });
+      expect(layer(hybrid, CONTOUR_LAYERS.indexClose)).toMatchObject({
+        minzoom: 15,
+        filter: ft(100),
+      });
+      // The intervals are the shared constants the build tiles by.
+      expect(CONTOURS.intervals).toEqual({
+        far: { minor: 40, index: 200 },
+        close: { minor: 20, index: 100 },
+      });
     });
-    // Over the water, under the roads; their labels with the names.
-    const at = (id: string) => ids(style).indexOf(id);
-    expect(at('contours-minor')).toBeGreaterThan(at('water-creek'));
-    expect(at('contours-index')).toBeLessThan(at('roads-track'));
-    expect(at('contours-label')).toBeGreaterThan(at('roads-major'));
-    // Not drawn while the switch is off (PRESET_CONTOURS puts them in the presets later).
-    expect(
-      ids(buildMapStyle(DEFAULT_LAYER_CHOICES, { theme: 'dark', contours: PREBUILT_CONTOURS })),
-    ).not.toContain('contours-minor');
+
+    it("label the index lines in feet, 2,200', never under 13 px", () => {
+      const far = layer(hybrid, CONTOUR_LAYERS.label);
+      const close = layer(hybrid, CONTOUR_LAYERS.labelClose);
+      expect(far).toMatchObject({ minzoom: CONTOUR_LABEL_ZOOM, maxzoom: 15, filter: ft(200) });
+      expect(close).toMatchObject({ minzoom: 15, filter: ft(100) });
+      for (const l of [far, close]) {
+        expect(l.layout!['text-field']).toEqual([
+          'concat',
+          ['number-format', ['get', 'ele_ft'], { locale: 'en-US' }],
+          "'",
+        ]);
+        expect(l.layout!['symbol-placement']).toBe('line');
+        expect(l.layout!['text-size']).toBeGreaterThanOrEqual(basemapText.min);
+      }
+    });
+
+    it("in each palette's colours: Hybrid's cream and gold, Topo's browns, Night Scout's ambers", () => {
+      for (const [basemap, theme, palette] of [
+        ['hybrid', 'dark', basemapPalettes.hybrid],
+        ['topo', 'light', basemapPalettes.topo],
+        ['topo', 'dark', basemapPalettes.nightScout],
+        ['topo', 'red', basemapPalettes.redLight],
+      ] as const) {
+        const style = basemapStyle(basemap, { theme });
+        expect(layer(style, CONTOUR_LAYERS.minor).paint!['line-color']).toBe(palette.contour.minor);
+        expect(layer(style, CONTOUR_LAYERS.indexClose).paint!['line-color']).toBe(
+          palette.contour.index,
+        );
+        expect(layer(style, CONTOUR_LAYERS.label).paint!['text-color']).toBe(palette.contour.label);
+      }
+    });
+
+    it('draw over the water and under the roads, their labels with the names', () => {
+      expect(at(hybrid, CONTOUR_LAYERS.minor)).toBeGreaterThan(at(hybrid, 'water-creek'));
+      expect(at(hybrid, CONTOUR_LAYERS.indexClose)).toBeLessThan(at(hybrid, 'roads-track'));
+      expect(at(hybrid, CONTOUR_LAYERS.minor)).toBeLessThan(at(hybrid, CONTOUR_LAYERS.index));
+      expect(at(hybrid, CONTOUR_LAYERS.label)).toBeGreaterThan(at(hybrid, 'roads-major'));
+    });
+  });
+
+  it('read the tile host, or with no host (the app) every mirrored tile from its upstream', () => {
+    const app = basemapStyle('hybrid', { theme: 'dark', tileHost: null });
+    expect(app.glyphs).toBe(OPENFREEMAP_GLYPHS);
+    expect(upstreamOf(hybrid.glyphs!)).toBe(OPENFREEMAP_GLYPHS);
+    for (const id of ['aerial', 'dem', 'vectors'] as const) {
+      const web = hybrid.sources[TILE_SERVICES[id].source]!;
+      const upstream = app.sources[TILE_SERVICES[id].source]!;
+      const [webUrl] = urls({ ...hybrid, sources: { s: web } });
+      const [upUrl] = urls({ ...app, sources: { s: upstream } });
+      expect(webUrl!.startsWith(`${TILE_HOST}/`)).toBe(true);
+      expect(upUrl).toBe(TILE_SERVICES[id].tileUrl);
+      // The vectors' TileJSON is our copy; every other URL mirrors its upstream path.
+      if (id !== 'vectors') expect(upstreamOf(webUrl!)).toBe(upUrl);
+    }
   });
 
   describe('tilted to 3D', () => {
@@ -281,11 +359,15 @@ describe('the map styles', () => {
       expect(terrain).toEqual(hybrid.sources[STYLE_TILES.dem.source]);
       expect(terrain.type).toBe('raster-dem');
       expect(terrain.encoding).toBe('terrarium');
-      expect(urls(tilted).every((url) => MAP_TILE_ORIGINS.some((o) => url.startsWith(o)))).toBe(
-        true,
+      expect(
+        urls(tilted).every((url) =>
+          MAP_TILE_ORIGINS.some((o) => url.replace(/^pmtiles:\/\//, '').startsWith(o)),
+        ),
+      ).toBe(true);
+      // Everything else is the flat style's, less the minor contours.
+      expect(tilted.layers).toEqual(
+        hybrid.layers.filter((l) => !TILT_HIDDEN_LAYERS.includes(l.id)),
       );
-      // Everything else is the flat style's.
-      expect(tilted.layers).toEqual(hybrid.layers);
       expect(hybrid.terrain).toBeUndefined();
       expect(hybrid.sky).toBeUndefined();
     });
@@ -314,16 +396,12 @@ describe('the map styles', () => {
     });
 
     it('leave the minor contours out, so only the index lines draw on the raised ground', () => {
-      expect(TILT_HIDDEN_LAYERS).toEqual(['contours-minor']);
-      const on = switchOverlay(DEFAULT_LAYER_CHOICES, 'contours', true);
-      const flat = ids(buildMapStyle(on, { theme: 'dark', contours: PREBUILT_CONTOURS }));
-      const tiltedIds = ids(
-        buildMapStyle(on, { theme: 'dark', contours: PREBUILT_CONTOURS, tilted: true }),
-      );
-      expect(flat).toContain('contours-minor');
-      expect(tiltedIds).toEqual(flat.filter((id) => id !== 'contours-minor'));
-      // The USGS image has no minor layer: tilted, it draws as it does flat.
-      expect(ids(buildMapStyle(on, { theme: 'dark', tilted: true }))).toContain('contours');
+      expect(TILT_HIDDEN_LAYERS).toEqual([CONTOUR_LAYERS.minor, CONTOUR_LAYERS.minorClose]);
+      const flat = ids(hybrid);
+      expect(flat).toEqual(expect.arrayContaining([...TILT_HIDDEN_LAYERS]));
+      expect(ids(tilted)).toEqual(flat.filter((id) => !TILT_HIDDEN_LAYERS.includes(id)));
+      expect(ids(tilted)).toContain(CONTOUR_LAYERS.index);
+      expect(ids(tilted)).toContain(CONTOUR_LAYERS.indexClose);
     });
   });
 
@@ -345,9 +423,15 @@ describe('the map styles', () => {
   it('give each saved service a style of its own for the phone to download', () => {
     expect(Object.keys(serviceStyle('aerial').sources)).toEqual([TILE_SERVICES.aerial.source]);
     expect(serviceStyle('dem').layers.map((l) => l.type)).toEqual(['hillshade']);
+    // As the app reads them (upstream), and never the contours' archive.
+    expect(serviceStyle('aerial').sources[TILE_SERVICES.aerial.source]!.tiles).toEqual([
+      TILE_SERVICES.aerial.tileUrl,
+    ]);
     const vectors = serviceStyle('vectors');
     expect(Object.keys(vectors.sources)).toContain(STYLE_TILES.vectors.source);
-    expect(vectors.glyphs).toBe(STYLE_GLYPHS);
+    expect(Object.keys(vectors.sources)).not.toContain(STYLE_TILES.contours.source);
+    expect(vectors.glyphs).toBe(OPENFREEMAP_GLYPHS);
+    expect(() => serviceStyle('contours')).toThrow();
   });
 });
 

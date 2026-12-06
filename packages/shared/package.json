@@ -13,6 +13,8 @@
     "./limits": "./src/limits.ts",
     "./cloud": "./src/cloud.ts",
     "./maps": "./src/maps.ts",
+    "./tileHost": "./src/tileHost.ts",
+    "./contours": "./src/contours.ts",
     "./clubLayers": "./src/clubLayers.ts",
     "./pricing": "./src/pricing.ts",
     "./testing": "./src/testing.ts",
