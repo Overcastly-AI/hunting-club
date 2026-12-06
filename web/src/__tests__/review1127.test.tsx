@@ -27,7 +27,7 @@ import {
   testCode,
 } from '../testing/fakeClubApi';
 import { packArchive, packFetch } from '../testing/packArchive';
-import { groundLoaded } from '../testing/fakeGround';
+import { groundLoaded, isClubSource } from '../testing/fakeGround';
 import { packSource } from '../map/packProtocol';
 import { requestCode } from '../testing/shell';
 import { ADMIN_NAV_LABEL } from '../shell/Shell';
@@ -75,11 +75,16 @@ describe('sign-in page (redesign spec 6.3)', () => {
     try {
       renderSignInPage();
       await screen.findByLabelText(signInCopy.email);
-      // Only the pack on its ground, dimmed into it: no tile host is asked for anything.
+      // Only the pack on its ground, dimmed into it, the sample club over it: no tile host is
+      // asked for anything.
       const { style } = await groundLoaded();
-      expect(Object.keys(style.sources)).toEqual([CLUB_PACK_SOURCE]);
+      expect(Object.keys(style.sources).filter((id) => !isClubSource(id))).toEqual([
+        CLUB_PACK_SOURCE,
+      ]);
       expect(style.sources[CLUB_PACK_SOURCE]).toEqual(packSource(SAMPLE_PACK));
-      expect(style.layers.at(-1)!.paint).toMatchObject({ 'raster-opacity': opacity.backdrop });
+      expect(style.layers.find((l) => l.id === CLUB_PACK_SOURCE)!.paint).toMatchObject({
+        'raster-opacity': opacity.backdrop,
+      });
     } finally {
       vi.unstubAllGlobals();
     }

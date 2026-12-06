@@ -11,6 +11,8 @@ import { mapChrome } from '@huntclub/design';
 import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { SAVING } from '../map/MapPill';
 import { renderSignedIn } from '../testing/app';
+import { CLUB_LAYER_IDS } from '../map/clubLayers';
+import { liveGround } from '../testing/fakeGround';
 import { sampleData, type FakeClubData } from '../testing/fakeClubApi';
 import {
   ADD_MENU,
@@ -20,6 +22,7 @@ import {
   ground,
   MAP_H,
   MAP_W,
+  onMap,
   tap,
   translateOf,
   usePointerEvents,
@@ -43,9 +46,10 @@ async function myClub(data: FakeClubData = sampleData()) {
   return { ...view, spy };
 }
 
-const standButtons = () => within(screen.getByRole('group', { name: 'Stands' }));
+/** The stands and areas' names on the map (an area's name ends ", area"). */
+const standButtons = onMap;
 const placing = () => within(screen.getByRole('group', { name: 'Stand being placed' }));
-const areaButtons = () => within(screen.getByRole('group', { name: 'Areas' }));
+const areaButtons = onMap;
 const corners = () => within(screen.getByRole('group', { name: 'Area corners' }));
 const nameField = (label: string) => screen.getByRole('textbox', { name: label });
 
@@ -222,7 +226,7 @@ describe('areas on My club (admins)', () => {
     const north = data.areas.find((a) => a.name === 'North 40')!;
     const { spy } = await myClub(data);
     // Area names show from the label zoom (as in the app): zoom in until North 40's does.
-    const map = screen.getByRole('img', { name: /Arrow keys move the map/ });
+    const map = screen.getByRole('application', { name: /Arrow keys move the map/ });
     for (let i = 0; i < 4 && !areaButtons().queryByRole('button', { name: 'North 40, area' }); i++)
       fireEvent.keyDown(map, { key: '+' });
     fireEvent.click(areaButtons().getByRole('button', { name: 'North 40, area' }));
@@ -260,7 +264,7 @@ describe('areas on My club (admins)', () => {
  * zoom in until its name does).
  */
 function openNorth40() {
-  const map = screen.getByRole('img', { name: /Arrow keys move the map/ });
+  const map = screen.getByRole('application', { name: /Arrow keys move the map/ });
   for (let i = 0; i < 4 && !areaButtons().queryByRole('button', { name: 'North 40, area' }); i++)
     fireEvent.keyDown(map, { key: '+' });
   fireEvent.click(areaButtons().getByRole('button', { name: 'North 40, area' }));
@@ -318,8 +322,15 @@ describe('after a change, on a slow connection (UAT 2026-12-05, iPhone)', () => 
 
   it('a moved area shows where it was moved to, not where it was', async () => {
     const view = await myClub();
+    // The areas MapLibre draws (clubLayers.ts), each as its boundary's words.
     const edges = () =>
-      [...document.querySelectorAll(slot('areaEdge'))].map((e) => e.getAttribute('d')).sort();
+      (
+        liveGround()!.style.sources[CLUB_LAYER_IDS.areas]!.data as {
+          features: { geometry: unknown }[];
+        }
+      ).features
+        .map((f) => JSON.stringify(f.geometry))
+        .sort();
     // Where North 40 is drawn in its editor's view: opened, then cancelled.
     openNorth40();
     fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
@@ -366,15 +377,18 @@ describe('a member on My club', () => {
     await renderSignedIn(data);
     const stand: Stand = data.stands[0]!;
     fireEvent.click(
-      await within(await screen.findByRole('group', { name: 'Stands' })).findByRole('button', {
-        name: new RegExp(`^${stand.name},`),
-      }),
+      await within(await screen.findByRole('application', { name: /^Map of / })).findByRole(
+        'button',
+        {
+          name: new RegExp(`^${stand.name},`),
+        },
+      ),
     );
     const drawer = await screen.findByRole('dialog', { name: stand.name });
     expect(within(drawer).queryByRole('button', { name: 'Edit stand' })).toBeNull();
     expect(screen.queryByRole('button', { name: 'Add stand' })).toBeNull();
     expect(screen.queryByRole('button', { name: 'Add area' })).toBeNull();
-    expect(screen.queryByRole('group', { name: 'Areas' })).toBeNull();
+    expect(onMap().queryByRole('button', { name: /, area$/ })).toBeNull();
     expect(ground()).toBeTruthy();
   });
 });

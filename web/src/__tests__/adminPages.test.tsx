@@ -36,6 +36,8 @@ import {
   SEASON_DATES,
 } from '../pages/Harvests';
 import { renderSignedIn } from '../testing/app';
+import { CLUB_LAYER_IDS } from '../map/clubLayers';
+import { liveGround } from '../testing/fakeGround';
 import { sampleData } from '../testing/fakeClubApi';
 import { buildButton, packList, startBuild } from '../testing/mapPacks';
 import { statCells } from '../testing/stats';
@@ -416,10 +418,15 @@ describe('Stands and areas: tables beside the map', () => {
     const row = within(await screen.findByRole('table', { name: 'Areas' })).getByRole('button', {
       name: /^North 40/,
     });
+    // MapLibre draws it lit up (clubLayers.ts), and the ground says where.
+    const hot = () => liveGround()!.style.sources[CLUB_LAYER_IDS.hotArea];
+    const box = () => document.querySelector(slot('ground'))!.getAttribute('data-hot-area');
     fireEvent.pointerEnter(row);
-    expect(document.querySelectorAll(`${slot('area')}[data-hot]`)).toHaveLength(1);
+    expect((hot()!.data as { features: unknown[] }).features).toHaveLength(1);
+    expect(box()).toBeTruthy();
     fireEvent.pointerLeave(row);
-    expect(document.querySelectorAll(`${slot('area')}[data-hot]`)).toHaveLength(0);
+    expect(hot()).toBeUndefined();
+    expect(box()).toBeNull();
   });
 
   it('selecting an area row fits the map to the area', async () => {
@@ -427,11 +434,14 @@ describe('Stands and areas: tables beside the map', () => {
     const row = within(await screen.findByRole('table', { name: 'Areas' })).getByRole('button', {
       name: /^Creek Bottom/,
     });
-    // The outline's width on the map, px (its path's x coordinates).
+    // The lit-up outline's width on the map, px (where MapLibre draws it, as the ground says).
     const width = () => {
-      const d = document.querySelector(`${slot('area')}[data-hot] path`)!.getAttribute('d')!;
-      const xs = [...d.matchAll(/[ML]\s*(-?[\d.]+)[ ,]/g)].map((m) => Number(m[1]));
-      return Math.max(...xs) - Math.min(...xs);
+      const [left, , right] = document
+        .querySelector(slot('ground'))!
+        .getAttribute('data-hot-area')!
+        .split(' ')
+        .map(Number);
+      return right! - left!;
     };
     fireEvent.pointerEnter(row);
     const before = width();

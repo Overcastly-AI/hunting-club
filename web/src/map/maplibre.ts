@@ -34,7 +34,7 @@ export const mountGround: MountGround = (container, style, camera) => {
     style: spec(style),
     center: camera.center,
     zoom: camera.zoom,
-    // The SVG over it takes every gesture and moves it (ClubMap); the footer carries the credit.
+    // Flat, ClubMap takes every gesture and moves it (`jumpTo`); the footer carries the credit.
     interactive: false,
     attributionControl: false,
     // Below the plan's own deepest zoom, MapLibre over-zooms the deepest tiles.
@@ -50,7 +50,7 @@ export const mountGround: MountGround = (container, style, camera) => {
   map.on('idle', () => {
     container.dataset.idle = '';
   });
-  // The gestures a tilted map takes itself (the flat map's are the SVG's over it).
+  // The gestures a tilted map takes itself (the flat map's are ClubMap's, on the ground).
   const handlers = [
     map.dragPan,
     map.scrollZoom,
@@ -65,8 +65,12 @@ export const mountGround: MountGround = (container, style, camera) => {
       if (on) handler.enable();
       else handler.disable();
     }
-    // Made without its own handlers, the canvas is out of the tab order and has no grab cursor.
-    map.getCanvas().tabIndex = on ? 0 : -1;
+    // Made without its own handlers, the canvas is out of the tab order and has no grab cursor;
+    // flat, the ground around it is the map screen readers and the keys reach (ClubMap).
+    const canvas = map.getCanvas();
+    canvas.tabIndex = on ? 0 : -1;
+    if (on) canvas.removeAttribute('aria-hidden');
+    else canvas.setAttribute('aria-hidden', 'true');
     map.getCanvasContainer().classList.toggle('maplibregl-interactive', on);
   };
   /** Whether the map already looks at `camera` (easing there again would only jiggle it). */
@@ -78,6 +82,7 @@ export const mountGround: MountGround = (container, style, camera) => {
       Math.abs(map.getZoom() - camera.zoom) < 1e-4
     );
   };
+  takeGestures(false);
   return {
     setStyle: (next) => {
       delete container.dataset.idle;
@@ -108,7 +113,10 @@ export const mountGround: MountGround = (container, style, camera) => {
     },
     addMarker: (element, lngLat) => {
       const marker = new Marker({ element, anchor: 'center' }).setLngLat(lngLat).addTo(map);
-      return { remove: () => marker.remove() };
+      return {
+        moveTo: (at) => void marker.setLngLat(at),
+        remove: () => void marker.remove(),
+      };
     },
     resize: () => map.resize(),
     remove: () => {

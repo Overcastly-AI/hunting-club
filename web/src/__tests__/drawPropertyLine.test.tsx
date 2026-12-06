@@ -8,12 +8,14 @@ import {
   propertyLineProblem,
   shapeAcres,
   type Polygon,
+  overlayOpacity,
 } from '@huntclub/shared';
 import { SAMPLE_PROPERTY } from '@huntclub/shared/sample';
 import { mapChrome, sizes, THEME_ATTRIBUTE } from '@huntclub/design';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { useState } from 'react';
 import { ClubMap, DRAW_PADDING } from '../map/ClubMap';
+import { CLUB_LAYER_IDS, withClubLayers } from '../map/clubLayers';
 import { DEFAULT_VIEW, panView, VIEW_ZOOM, viewProjection, zoomView } from '../map/plan';
 import { SAMPLE_PLAN } from '../map/sampleProperty';
 import { renderSignedIn } from '../testing/app';
@@ -33,7 +35,7 @@ import {
   usePointerEvents,
 } from '../testing/mapPointer';
 import { slot } from '../map/slots';
-import { groundLoaded, liveGround } from '../testing/fakeGround';
+import { groundLoaded, liveGround, styleLayerIds } from '../testing/fakeGround';
 
 usePointerEvents();
 
@@ -77,10 +79,18 @@ describe("the map's ground", () => {
 
   it('is the catalog style of the chosen layers under the plan, and switches with Layers', async () => {
     render(<LayeredMap />);
-    const map = screen.getByRole('img', { name: /^Club/ });
+    const map = screen.getByRole('application', { name: /^Club/ }).closest(slot('map'))!;
     const ground = await groundLoaded();
-    // Hunt Hybrid by default, in the page's theme (dark, the web's default).
-    expect(ground.style).toEqual(buildMapStyle(DEFAULT_LAYER_CHOICES, { theme: 'dark' }));
+    // Hunt Hybrid by default, in the page's theme (dark, the web's default), the club over it.
+    expect(ground.style).toEqual(
+      withClubLayers(buildMapStyle(DEFAULT_LAYER_CHOICES, { theme: 'dark' }), {
+        ...SAMPLE_PLAN,
+        hotAreaId: null,
+        areaOpacity: overlayOpacity(DEFAULT_LAYER_CHOICES, 'areas'),
+        theme: 'dark',
+        light: false,
+      }),
+    );
     expect(ground.style.name).toBe('Hunt Hybrid');
     expect(map.querySelector(slot('credit'))!.textContent).toBe(
       mapCredit(DEFAULT_LAYER_CHOICES, null, { short: true }),
@@ -89,11 +99,11 @@ describe("the map's ground", () => {
     fireEvent.click(screen.getByRole('button', { name: 'Layers' }));
     fireEvent.click(screen.getByRole('radio', { name: 'Topo' }));
     expect(liveGround()!.style.name).toBe('Night Scout');
-    expect(map.closest(slot('map'))!.hasAttribute('data-light')).toBe(false);
+    expect(map.hasAttribute('data-light')).toBe(false);
     // The same MapLibre map, given the new style (no second map).
     expect(liveGround()).toBe(ground);
     fireEvent.click(screen.getByRole('radio', { name: 'Aerial' }));
-    expect(liveGround()!.style.layers.map((l) => l.id)).toEqual(['ground', 'imagery']);
+    expect(styleLayerIds(liveGround()!.style)).toEqual(['ground', 'imagery']);
     expect(map.querySelector(slot('credit'))!.textContent).toBe(
       mapCredit(chooseBasemap(DEFAULT_LAYER_CHOICES, 'aerial'), null, { short: true }),
     );
@@ -106,17 +116,22 @@ describe("the map's ground", () => {
     fireEvent.click(screen.getByRole('button', { name: 'Layers' }));
     fireEvent.click(screen.getByRole('radio', { name: 'Topo' }));
     expect(liveGround()!.style.name).toBe('Hunt Topo');
-    const box = screen.getByRole('img', { name: /^Club/ }).closest(slot('map'))!;
+    const box = screen.getByRole('application', { name: /^Club/ }).closest(slot('map'))!;
     expect(box.hasAttribute('data-light')).toBe(true);
+    // On the paper the property line's casing is drawn whole.
+    const casing = () =>
+      liveGround()!.style.layers.find((l) => l.id === `${CLUB_LAYER_IDS.line}-casing`)!;
+    expect(casing().paint!['line-opacity']).toBe(1);
     // The theme changing under it redraws it.
     act(() => document.documentElement.setAttribute(THEME_ATTRIBUTE, 'dark'));
     await waitFor(() => expect(liveGround()!.style.name).toBe('Night Scout'));
     expect(box.hasAttribute('data-light')).toBe(false);
+    expect(casing().paint!['line-opacity']).toBe(mapChrome.lines.property.casingOpacity);
   });
 
   it('follows the plan as it zooms, a level under its tile zoom', async () => {
     render(<LayeredMap />);
-    const map = screen.getByRole('img', { name: /^Club/ });
+    const map = screen.getByRole('application', { name: /^Club/ });
     await groundLoaded();
     const zoom = () => liveGround()!.camera.zoom;
     expect(zoom()).toBeCloseTo(Number(map.getAttribute('data-zoom')) - 1, 1);
@@ -205,7 +220,9 @@ describe('drawing the property line on My club', () => {
     await openAddMenu();
     expect(screen.getByRole('menuitem', { name: 'Edit property line' })).toBeTruthy();
     expect(screen.getByText('Property line saved')).toBeTruthy();
-    expect(ground().querySelectorAll(slot('propertyLine'))).toHaveLength(1);
+    // MapLibre draws it, where the ground says.
+    expect(liveGround()!.style.layers.map((l) => l.id)).toContain(`${CLUB_LAYER_IDS.line}-stroke`);
+    expect(ground().getAttribute('data-line')).toMatch(/^[-\d.]+ [-\d.]+ [-\d.]+ [-\d.]+$/);
     expect(screen.queryByText(/^Draw your property line/)).toBeNull();
   });
 
@@ -435,7 +452,10 @@ describe('drawing is its own mode', () => {
     expect(sheet.querySelector(`${slot('sheetHandle')} ${slot('drawBar')}`)).toBeTruthy();
     expect(sheet.getAttribute('data-detent')).toBe('peek');
     // The footer line (scale bar and credit) rides the sheet, its clearance above the peek.
-    const footer = ground().querySelector(slot('footer'))!.getAttribute('transform')!;
+    const footer = ground()
+      .closest(slot('map'))!
+      .querySelector(slot('footer'))!
+      .getAttribute('transform')!;
     const lift = parseFloat(sheet.parentElement!.style.getPropertyValue('--map-footer-lift'));
     expect(lift).toBe(mapChrome.sheet.detents.peek);
     expect(Number(footer.match(/ ([-\d.]+)\)$/)![1]) - lift).toBeLessThanOrEqual(
