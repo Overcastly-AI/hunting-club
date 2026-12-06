@@ -1,5 +1,12 @@
 import { AppMessageType, HelpAnswer, type AppMessage } from '@huntclub/mesh';
-import { answerOf, replyTo, responseOf, withLatestAnswer, type HelpResponse } from '../helpAnswers';
+import {
+  answerOf,
+  mergeAnswers,
+  replyTo,
+  responseOf,
+  withLatestAnswer,
+  type HelpResponse,
+} from '../helpAnswers';
 
 const DALE = 0x2000;
 const SAM = 0x3000;
@@ -35,6 +42,38 @@ describe('the latest answer from a person wins', () => {
     ]);
     expect(answerOf(list, 0x9999)).toBeUndefined();
     expect(answerOf(undefined, DALE)).toBeUndefined();
+  });
+});
+
+describe('two lists of answers to one request, as one', () => {
+  const CARL = 0x4000;
+
+  it("keeps each person's latest from either list, the later list winning a tie", () => {
+    const earlier = [
+      answer(DALE, HelpAnswer.Coming, 100),
+      answer(SAM, HelpAnswer.Coming, 102),
+      answer(CARL, HelpAnswer.Coming),
+    ];
+    const later = [
+      answer(DALE, HelpAnswer.CantCome, 101, 2),
+      // Older than what the earlier list has for Sam (a slow relay): dropped.
+      answer(SAM, HelpAnswer.CantCome, 101, 2),
+      answer(CARL, HelpAnswer.CantCome, undefined, 2),
+    ];
+    const all = mergeAnswers(earlier, later);
+    expect(all).toHaveLength(3);
+    expect(answerOf(all, DALE)).toBe(HelpAnswer.CantCome);
+    expect(answerOf(all, SAM)).toBe(HelpAnswer.Coming);
+    expect(answerOf(all, CARL)).toBe(HelpAnswer.CantCome);
+  });
+
+  it('keeps answers found in only one list, and leaves both lists as they were', () => {
+    const earlier = [answer(DALE, HelpAnswer.Coming, 100)];
+    const later = [answer(SAM, HelpAnswer.CantCome, 50)];
+    expect(mergeAnswers(earlier, later)).toEqual([...earlier, ...later]);
+    expect(mergeAnswers([], later)).toEqual(later);
+    expect(mergeAnswers(earlier, [])).toEqual(earlier);
+    expect(earlier).toHaveLength(1);
   });
 });
 

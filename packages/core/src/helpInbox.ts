@@ -41,6 +41,7 @@ import {
   type ResolvedContext,
 } from './context';
 import {
+  mergeAnswers,
   replyTo,
   responseOf,
   withLatestAnswer,
@@ -250,8 +251,9 @@ export class HelpInbox extends Emitter<HelpInboxEvents> {
 
   /**
    * Takes back what was kept before a relaunch or a new radio link (core's SafetyKeeper): requests
-   * still open, as they first arrived (even if these services heard one again before the store
-   * answered), and those closed (closed stays closed). Returns the requests taken back.
+   * still open, as they first arrived, and those closed (closed stays closed). One these services
+   * heard again, or the hunter answered, before the store answered keeps what is newer from each
+   * side (see `merged`). Returns the requests taken back.
    */
   restore(state: HelpInboxState): HelpRef[] {
     const me = this.ctx.client.myNodeNum;
@@ -262,7 +264,11 @@ export class HelpInbox extends Emitter<HelpInboxEvents> {
     for (const help of state.open) {
       const key = appMessageKey(help);
       if (help.sender === me || this.closed.has(key)) continue;
-      this.open.set(key, jsonCopy(help));
+      const live = this.open.get(key);
+      const back = live ? merged(jsonCopy(help), live) : jsonCopy(help);
+      // Ended (on either side): our answer no longer matters.
+      if (back.endedAt !== undefined) this.stopReplying(back);
+      this.open.set(key, back);
       taken.push({ sender: help.sender, id: help.id });
     }
     let resumed = false;
@@ -377,6 +383,24 @@ export class HelpInbox extends Emitter<HelpInboxEvents> {
     this.open.delete(key);
     return true;
   }
+}
+
+/**
+ * A request kept on the phone (`saved`) that these services also hold (`live`: heard again or
+ * answered before the store answered): as it first arrived (the saved copy), with everyone's latest
+ * answer from both (ours from here included), ended if either side heard the asker end it (the
+ * first time it was heard), and seen if the hunter saw it on either side.
+ */
+function merged(saved: HeardHelp, live: HeardHelp): HeardHelp {
+  const responses = mergeAnswers(saved.responses ?? [], live.responses ?? []);
+  const endedAt = saved.endedAt ?? live.endedAt;
+  return {
+    ...live,
+    ...saved,
+    ...(saved.seen || live.seen ? { seen: true } : {}),
+    ...(responses.length ? { responses } : {}),
+    ...(endedAt !== undefined ? { endedAt } : {}),
+  };
 }
 
 function stopSending(replying: Replying): void {
