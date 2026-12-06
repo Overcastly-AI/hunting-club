@@ -61,3 +61,10 @@ export const contourArchiveKey = (version: string = CONTOURS.version): string =>
 export const CONTOUR_ARCHIVE_URL: string | null = TILE_HOST
   ? `${TILE_HOST}/${contourArchiveKey()}`
   : null;
+
+/**
+ * A club map pack's contour extract, beside its archive: `packs/<clubId>/<packId>.contours.pmtiles`
+ * (the builder cuts it from the hosted archive; the phone saves it with the pack).
+ */
+export const contourPackKey = (packKey: string): string =>
+  packKey.replace(/\.pmtiles$/, '.contours.pmtiles');

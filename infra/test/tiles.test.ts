@@ -133,7 +133,7 @@ describe('tile host', () => {
     });
   });
 
-  it("lets only this repo's dev environment upload contours, only under contours/", () => {
+  it("lets only this repo's dev environment stage and upload contours, only under contours/", () => {
     t.hasResourceProperties('AWS::IAM::Role', {
       RoleName: contoursUploadRoleName(dev),
       AssumeRolePolicyDocument: {
@@ -155,8 +155,10 @@ describe('tile host', () => {
       PolicyDocument: {
         Statement: Match.arrayWith([
           Match.objectLike({
-            Action: Match.arrayWith(['s3:PutObject']),
-            Resource: { 'Fn::Join': ['', [Match.anyValue(), `/${CONTOURS_PREFIX}*`]] },
+            Action: Match.arrayWith(['s3:DeleteObject*', 's3:PutObject']),
+            Resource: Match.arrayWith([
+              { 'Fn::Join': ['', [Match.anyValue(), `/${CONTOURS_PREFIX}*`]] },
+            ]),
           }),
         ]),
       },

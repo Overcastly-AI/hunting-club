@@ -207,7 +207,8 @@ export class TilesStack extends Stack {
         },
       }),
     });
-    this.bucket.grantPut(uploader, `${CONTOURS_PREFIX}*`);
+    // Read and delete too: shards are staged under contours/<version>/shards/ and joined.
+    this.bucket.grantReadWrite(uploader, `${CONTOURS_PREFIX}*`);
 
     new CfnOutput(this, 'TileHost', { value: `https://${this.hostName}` });
     new CfnOutput(this, 'TileBucketName', { value: this.bucket.bucketName });

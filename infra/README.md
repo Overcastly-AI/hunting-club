@@ -43,23 +43,6 @@ Select an environment with `-c env=<name>` (default `dev`).
 4. Stack outputs (`ClubApiUrl`, `StripeWebhookUrl`) printed to the run's job summary.
 5. Optionally (on by default) the smoke check below, as a second job.
 
-## Tile host (`HuntClub-dev-Tiles`)
-
-`https://tiles.huntclub-dev.jaycobjones.com` serves every map tile the style catalog reads, for the web and the app, free users included (owner decision D4, tiles only). Each upstream is a CloudFront behaviour at the upstream's own path, so the host only swaps the origin (`viaTileHost`) and nothing runs at the edge:
-
-| Path                                      | Upstream                                                                                                                              | Edge cache                |
-| ----------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------- | ------------------------- |
-| `/arcgis/rest/services/USGSImageryOnly/*` | USGS aerial, `basemap.nationalmap.gov`                                                                                                | 30 days                   |
-| `/arcgis/rest/services/PAD-US/*`          | PAD-US public land exports, `edits.nationalmap.gov`                                                                                   | 1 day, keyed by the query |
-| `/elevation-tiles-prod/terrarium/*`       | AWS Terrain Tiles, `s3.amazonaws.com`                                                                                                 | 1 year                    |
-| `/planet/*`, `/fonts/*`                   | OpenFreeMap vectors (dated builds) and glyphs                                                                                         | 1 year, 30 days           |
-| `/planet`                                 | Our copy of OpenFreeMap's TileJSON (tile bucket), rewritten every hour by the `TileJsonMirror` Lambda so its tiles name the tile host | 1 hour                    |
-| `/contours/<version>/contours.pmtiles`    | Our pre-built contours (tile bucket), range reads                                                                                     | 1 year (versioned)        |
-
-The first deploy creates the certificate (DNS-validated in the dev zone, a few minutes) and the TileJSON copy appears within the hour.
-
-**Expected cost: $0 a month at dev and early-club scale.** CloudFront's always-free tier covers 1 TB out and 10 million requests a month; a hunter's map session is roughly 200 tiles and 10 MB, so that is about 50,000 sessions a month. Past it: about $0.085 per GB and $0.01 per 10,000 requests (North America and Europe edges only). Fetches from the upstreams and from S3 into CloudFront are free; the TileJSON Lambda runs 720 times a month (free tier); the certificate and alias records are free; the contours cost S3 storage only (the Alabama build is under 1 GB, about $0.02 a month). The host is open to anyone (free users have no account), limited to these paths; the $5 budget alarm is the backstop against abuse.
-
 ### Smoke check
 
 `npm run smoke -- dev` (or **Actions → Smoke dev**) makes read-only requests to the deployed environment and exits non-zero if any check fails. URLs come from `CLOUD_ENVIRONMENTS` and the env config. It checks:
@@ -81,6 +64,34 @@ One-time setup by the owner (GitHub repo settings):
 - **Variable** `AWS_DEPLOY_ROLE_ARN` = the ARN of the IAM role `hunt-club-mesh-github-deploy-dev` (Settings → Secrets and variables → Actions → Variables; a repository or `dev` environment variable). It is not a secret.
 
 The role (created outside this repo by the owner's operator) trusts the GitHub OIDC provider for this repo's `dev` environment only (this org uses an ID-based subject: `repo:Overcastly-AI@282247350/hunting-club@1472690296:environment:dev`), and may only assume the CDK bootstrap roles (`cdk-hnb659fds-*`). After a first deploy, copy `ClubApiUrl` from the summary into `CLOUD_ENVIRONMENTS.dev.clubApiUrl` in `@huntclub/shared/cloud`.
+
+## Tile host (`HuntClub-dev-Tiles`)
+
+`https://tiles.huntclub-dev.jaycobjones.com` serves every map tile the style catalog reads, for the web and the app, free users included (owner decision D4, tiles only). Each upstream is a CloudFront behaviour at the upstream's own path, so the host only swaps the origin (`viaTileHost`) and nothing runs at the edge:
+
+| Path                                      | Upstream                                                                                                                              | Edge cache                |
+| ----------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------- | ------------------------- |
+| `/arcgis/rest/services/USGSImageryOnly/*` | USGS aerial, `basemap.nationalmap.gov`                                                                                                | 30 days                   |
+| `/arcgis/rest/services/PAD-US/*`          | PAD-US public land exports, `edits.nationalmap.gov`                                                                                   | 1 day, keyed by the query |
+| `/elevation-tiles-prod/terrarium/*`       | AWS Terrain Tiles, `s3.amazonaws.com`                                                                                                 | 1 year                    |
+| `/planet/*`, `/fonts/*`                   | OpenFreeMap vectors (dated builds) and glyphs                                                                                         | 1 year, 30 days           |
+| `/planet`                                 | Our copy of OpenFreeMap's TileJSON (tile bucket), rewritten every hour by the `TileJsonMirror` Lambda so its tiles name the tile host | 1 hour                    |
+| `/contours/<version>/contours.pmtiles`    | Our pre-built contours (tile bucket), range reads                                                                                     | 1 year (versioned)        |
+
+The first deploy creates the certificate (DNS-validated in the dev zone, a few minutes) and the TileJSON copy appears within the hour.
+
+**Expected cost: $0 a month at dev and early-club scale.** CloudFront's always-free tier covers 1 TB out and 10 million requests a month; a hunter's map session is roughly 200 tiles and 10 MB, so that is about 50,000 sessions a month. Past it: about $0.085 per GB and $0.01 per 10,000 requests (North America and Europe edges only). Fetches from the upstreams and from S3 into CloudFront are free; the TileJSON Lambda runs 720 times a month (free tier); the certificate and alias records are free; the contours cost S3 storage only (the Alabama build is under 1 GB, about $0.02 a month). The host is open to anyone (free users have no account), limited to these paths; the $5 budget alarm is the backstop against abuse.
+
+## Contours
+
+The contour lines are pre-built, not drawn on the device: AWS Terrain Tiles (Terrarium) elevation at tile zoom 14 (about 8 m a pixel in Alabama), `gdal_contour` every 20 ft, then `tippecanoe` into one vector PMTiles archive (layer `contour`, `ele_ft` in whole feet; 200 ft lines from tile zoom 10, 40 ft from 12, every 20 ft at 14, which the map overzooms). Constants: `CONTOURS` in `@huntclub/shared/contours`; plan: `src/contours/plan.ts`; commands: `bin/contours.ts`. GDAL and tippecanoe come from Ubuntu's apt and run only on a GitHub Actions runner or a workstation.
+
+- **Run a build:** Actions → Contours → Run workflow (from `main`), with the regions, the number of parallel shards and a **new** version. Each shard builds its cells and stages its archive under `contours/<version>/shards/`; the join job merges them (`tile-join`), checks the archive (`contours.ts verify`) and uploads `contours/<version>/contours.pmtiles` with the `hunt-club-mesh-contours-upload-dev` role (GitHub OIDC, dev environment, `contours/` only). Then set `CONTOURS.version` to that version in a pull request: the style and the map-pack builder read the archive the constant names, so nothing points at a build before it is up.
+- **Extend it:** add a region (bounds) to `CONTOUR_REGIONS` and run a new version with it in the list. Regions are cut into a fixed 0.5° grid, so overlapping regions never draw a line twice.
+- **Locally:** `apt-get install gdal-bin tippecanoe`, then from `infra/` `npm run contours -- build --regions alabama --cells -172_66 --work /tmp/c --out /tmp/cheaha.pmtiles` (one cell: Cheaha) and `npm run contours -- verify --file /tmp/cheaha.pmtiles`. Pull requests that touch the build run exactly this.
+- **Club packs:** the map-pack builder cuts the property out of the hosted archive with our own PMTiles reader and writer (`extractContours`, no extra tool) and stores it beside the pack as `packs/<clubId>/<packId>.contours.pmtiles` (`contourPackKey`); the pack records `contoursBytes`. A property outside the hosted regions gets a pack without contours.
+
+**Cost.** Runner minutes only, and the S3 storage. A cell (0.5°, about 640 elevation tiles) takes 1 to 1.5 minutes on 4 cores and makes 1 to 10 MB (Cheaha, the steepest, is 9.7 MB). Alabama with the dev clubs is 92 cells: about 2 runner-hours in 4 parallel shards (well inside the 2,000 free minutes a month) and well under 1 GB in S3 (about $0.02 a month). **A national (lower 48) build** is about 6,100 cells: some 150 to 200 runner-hours, run as 40 shards so each stays inside the 6-hour job limit, about $60 to $80 of Actions minutes past the free 2,000 on a private repo ($0 on a public one; reading the Terrain Tiles is free), and an archive of roughly 15 to 30 GB, about $0.35 to $0.70 a month in S3. Rebuild only when the elevation changes (rarely).
 
 ## Dev test club
 

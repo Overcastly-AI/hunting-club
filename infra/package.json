@@ -8,12 +8,14 @@
     "typecheck": "tsc --noEmit",
     "test": "jest",
     "smoke": "node ../scripts/run-ts.mjs bin/smoke.ts",
-    "lighthouse": "node ../scripts/run-ts.mjs bin/lighthouse.ts"
+    "lighthouse": "node ../scripts/run-ts.mjs bin/lighthouse.ts",
+    "contours": "node ../scripts/run-ts.mjs bin/contours.ts"
   },
   "dependencies": {
     "@huntclub/api": "*",
     "@huntclub/club-data": "*",
     "@huntclub/design": "*",
+    "@huntclub/pmtiles": "*",
     "@huntclub/shared": "*",
     "@huntclub/site": "*",
     "aws-cdk-lib": "2.278.0",

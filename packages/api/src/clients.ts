@@ -3,6 +3,8 @@ import { InvokeCommand, LambdaClient } from '@aws-sdk/client-lambda';
 import { PutObjectCommand, S3Client } from '@aws-sdk/client-s3';
 import Stripe from 'stripe';
 import { MAP_PACK_OBJECT, type MapPackBuild } from '@huntclub/shared';
+import { fetchRangeReader, type RangeReader } from '@huntclub/pmtiles';
+import { CONTOUR_ARCHIVE_URL } from '@huntclub/shared/contours';
 import { OPENFREEMAP_TILEJSON } from '@huntclub/shared/tileHost';
 import { stripeApi, type StripeApi } from './billing';
 import type { ThinEvent } from './stripeWebhook';
@@ -66,3 +68,7 @@ export function tileJsonUploader(bucket: string): (key: string, body: string) =>
     );
   };
 }
+
+/** Range reads of the hosted contours on the tile host (null without one). */
+export const hostedContours = (): RangeReader | null =>
+  CONTOUR_ARCHIVE_URL ? fetchRangeReader(CONTOUR_ARCHIVE_URL) : null;

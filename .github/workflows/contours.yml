@@ -1,0 +1,192 @@
+name: Contours
+
+# The pre-built contours (owner decision 2026-12-06): AWS Terrain Tiles (Terrarium) elevation ->
+# gdal_contour -> tippecanoe -> one vector PMTiles archive on the tile host
+# (contours/<version>/contours.pmtiles). GDAL and tippecanoe come from Ubuntu's apt; nothing
+# runs anywhere but these runners (free minutes, no always-on compute). The plan and the
+# commands: infra/src/contours/plan.ts and infra/bin/contours.ts; how to extend the regions and
+# what a build costs: infra/README.md "Contours".
+#
+# - On a pull request that touches the build: builds one cell (Cheaha, Alabama) and checks the
+#   archive. No AWS.
+# - By hand (Actions -> Contours -> Run workflow, from main): builds the regions in parallel
+#   shards, staged in the tile bucket, joins them and uploads the archive under `version`. Then
+#   point CONTOURS.version (packages/shared/src/contours.ts) at it in a pull request.
+on:
+  pull_request:
+    paths:
+      - 'infra/src/contours/**'
+      - 'infra/bin/contours.ts'
+      - 'packages/shared/src/contours.ts'
+      - '.github/workflows/contours.yml'
+  workflow_dispatch:
+    inputs:
+      regions:
+        description: Regions (CONTOUR_REGIONS in infra/src/contours/plan.ts), comma-separated
+        default: alabama,dev-clubs
+      shards:
+        description: Parallel build jobs
+        default: '4'
+      version:
+        description: Version to upload as (contours/<version>/); a new build needs a new one
+        required: true
+
+permissions:
+  contents: read
+
+env:
+  APT_PACKAGES: gdal-bin tippecanoe
+
+jobs:
+  check:
+    name: Build one cell and check it
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - name: Install
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y -q --no-install-recommends $APT_PACKAGES
+          npm ci
+      - name: Build Cheaha's cell
+        working-directory: infra
+        run: |
+          npm run contours -- build --regions alabama --cells -172_66 --work "$RUNNER_TEMP/contours" --out "$RUNNER_TEMP/cheaha.pmtiles"
+          npm run contours -- verify --file "$RUNNER_TEMP/cheaha.pmtiles" --at -85.8086,33.4853
+
+  plan:
+    name: Plan
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    outputs:
+      shards: ${{ steps.plan.outputs.shards }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci
+      - id: plan
+        working-directory: infra
+        env:
+          REGIONS: ${{ inputs.regions }}
+          SHARDS: ${{ inputs.shards }}
+        run: |
+          plan=$(node ../scripts/run-ts.mjs bin/contours.ts plan --regions "$REGIONS" --shards "$SHARDS")
+          echo "$plan"
+          echo "shards=$(echo "$plan" | jq -c .shards)" >> "$GITHUB_OUTPUT"
+
+  build:
+    name: Build shard ${{ matrix.shard }}
+    needs: plan
+    runs-on: ubuntu-24.04
+    timeout-minutes: 350
+    environment: dev
+    permissions:
+      id-token: write # OIDC: the contours upload role
+      contents: read
+    strategy:
+      fail-fast: true
+      matrix:
+        shard: ${{ fromJSON(needs.plan.outputs.shards) }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - name: Install
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y -q --no-install-recommends $APT_PACKAGES
+          npm ci
+      - id: target
+        working-directory: infra
+        env:
+          VERSION: ${{ inputs.version }}
+        run: node ../scripts/run-ts.mjs bin/contours.ts target dev "$VERSION" >> "$GITHUB_OUTPUT"
+      - name: Build
+        working-directory: infra
+        env:
+          REGIONS: ${{ inputs.regions }}
+          SHARD: ${{ matrix.shard }}
+          # The runner's disk is small: each cell's downloads go once its lines are out.
+          CONTOURS_CLEAN: '1'
+        run: |
+          npm run contours -- build --regions "$REGIONS" --shard "$SHARD" --work "$RUNNER_TEMP/contours" --out "$RUNNER_TEMP/shard.pmtiles"
+      - uses: aws-actions/configure-aws-credentials@e1253824e5c10ff9df46874f81ed3ec929e19cfd # v6.3.0
+        with:
+          role-to-assume: ${{ steps.target.outputs.role }}
+          role-session-name: huntclub-contours-${{ github.run_id }}
+          aws-region: us-east-1
+      - name: Stage the shard
+        env:
+          BUCKET: ${{ steps.target.outputs.bucket }}
+          KEY: ${{ steps.target.outputs.key }}
+          SHARD: ${{ matrix.shard }}
+        run: |
+          # A shard of sea only has no archive.
+          if [ -f "$RUNNER_TEMP/shard.pmtiles" ]; then
+            aws s3 cp "$RUNNER_TEMP/shard.pmtiles" "s3://$BUCKET/$(dirname "$KEY")/shards/${SHARD%/*}.pmtiles"
+          fi
+
+  join:
+    name: Join and upload
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    environment: dev
+    permissions:
+      id-token: write
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - name: Install
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y -q --no-install-recommends $APT_PACKAGES
+          npm ci
+      - id: target
+        working-directory: infra
+        env:
+          VERSION: ${{ inputs.version }}
+        run: node ../scripts/run-ts.mjs bin/contours.ts target dev "$VERSION" >> "$GITHUB_OUTPUT"
+      - uses: aws-actions/configure-aws-credentials@e1253824e5c10ff9df46874f81ed3ec929e19cfd # v6.3.0
+        with:
+          role-to-assume: ${{ steps.target.outputs.role }}
+          role-session-name: huntclub-contours-${{ github.run_id }}
+          aws-region: us-east-1
+      - name: Join, check and upload
+        working-directory: infra
+        env:
+          BUCKET: ${{ steps.target.outputs.bucket }}
+          KEY: ${{ steps.target.outputs.key }}
+          CONTENT_TYPE: ${{ steps.target.outputs.content_type }}
+          CACHE_CONTROL: ${{ steps.target.outputs.cache_control }}
+        run: |
+          shards="s3://$BUCKET/$(dirname "$KEY")/shards/"
+          mkdir -p "$RUNNER_TEMP/shards"
+          aws s3 cp --recursive "$shards" "$RUNNER_TEMP/shards/"
+          npm run contours -- join --out "$RUNNER_TEMP/contours.pmtiles" "$RUNNER_TEMP"/shards/*.pmtiles
+          npm run contours -- verify --file "$RUNNER_TEMP/contours.pmtiles"
+          aws s3 cp "$RUNNER_TEMP/contours.pmtiles" "s3://$BUCKET/$KEY" \
+            --content-type "$CONTENT_TYPE" --cache-control "$CACHE_CONTROL"
+          aws s3 rm --recursive "$shards"
+          {
+            echo "### Contours uploaded"
+            echo
+            echo "\`$KEY\`: $(du -h "$RUNNER_TEMP/contours.pmtiles" | cut -f1)."
+            echo "Next: set CONTOURS.version to \`$(basename "$(dirname "$KEY")")\` in packages/shared/src/contours.ts."
+          } >> "$GITHUB_STEP_SUMMARY"

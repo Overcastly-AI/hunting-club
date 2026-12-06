@@ -1,7 +1,7 @@
 /**
  * A minimal PMTiles v3 reader (format.ts has the layout) for the archives writer.ts builds:
  * reads the header and root directory in one request, follows leaf directories, and returns
- * a tile's bytes. Runs anywhere with fetch and DecompressionStream (browsers, Node 18+): the
+ * a tile's bytes (gunzipped where the archive stores them gzipped). Runs anywhere with fetch and DecompressionStream (browsers, Node 18+): the
  * web admin draws a club's own map pack from its own origin with it. No dependency.
  */
 import {
@@ -149,7 +149,7 @@ export function fetchRangeReader(
 
 export interface PmtilesArchive {
   header: PmtilesHeader;
-  /** The tile's bytes, or null when the archive has no tile there. */
+  /** The tile's bytes (decompressed), or null when the archive has no tile there. */
   getTile(z: number, x: number, y: number): Promise<Uint8Array | null>;
 }
 
@@ -166,10 +166,13 @@ export async function openPmtiles(
     header.internalCompression !== COMPRESSION.gzip
   )
     throw new PmtilesFormatError('unsupported directory compression');
-  if (header.tileCompression !== COMPRESSION.none)
+  if (header.tileCompression !== COMPRESSION.none && header.tileCompression !== COMPRESSION.gzip)
     throw new PmtilesFormatError('unsupported tile compression');
   const inflate = (bytes: Uint8Array) =>
     header.internalCompression === COMPRESSION.gzip ? gunzip(bytes) : Promise.resolve(bytes);
+  // Vector tiles (tippecanoe's contours) are stored gzipped; getTile hands them back plain.
+  const inflateTile = (bytes: Uint8Array) =>
+    header.tileCompression === COMPRESSION.gzip ? gunzip(bytes) : Promise.resolve(bytes);
   const directory = async (bytes: Uint8Array) => parseDirectory(await inflate(bytes));
 
   const rootEnd = header.rootOffset + header.rootLength;
@@ -199,7 +202,7 @@ export async function openPmtiles(
         if (!entry) return null;
         if (entry.runLength > 0) {
           if (tileId >= entry.tileId + entry.runLength) return null;
-          return read(header.dataOffset + entry.offset, entry.length);
+          return inflateTile(await read(header.dataOffset + entry.offset, entry.length));
         }
         entries = await leaf(entry);
       }
