@@ -2,9 +2,9 @@
  * Safety state on the phone (docs/SPEC.md "Local data model": the phone's SQLite database is the
  * source of truth in the field). Our check-in, an Ask for a Hand still waiting to be seen, the
  * overdue monitor's "Still out?" prompt and sent alerts, the check-ins the board has heard and
- * others' Ask for a Hand not closed yet are kept, so a relaunch (the OS killed the app), a new
- * radio link (re-paired, another radio) or a switch of club neither drops them nor silently stops
- * them.
+ * others' Ask for a Hand not closed yet (with our answer to one, while it is still being sent) are
+ * kept, so a relaunch (the OS killed the app), a new radio link (re-paired, another radio) or a
+ * switch of club neither drops them nor silently stops them.
  *
  * The app implements SafetyStore (SQLite); core never touches storage directly (as PartyStore).
  * It holds no channel keys. Never log it: a help note is something a hunter typed.

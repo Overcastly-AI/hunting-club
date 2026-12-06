@@ -45,11 +45,14 @@ export function connectAlertNotices(
 }
 
 /**
- * Takes an Ask for a Hand's notice off the phone (shown, or not yet shown) once it stopped asking:
- * the asker ended it, or the hunter closed it in the app. Its notice id is the alert's key.
+ * Takes an Ask for a Hand's notice off the phone (shown, or not yet shown) once it needs nothing
+ * more from the hunter: they answered it in the app, the asker ended it, or the hunter closed it
+ * in the app. Its notice id is the alert's key. The in-app alert is not touched.
  */
-export function connectHelpEndedNotices(helpInbox: SafetyRadio['helpInbox']): Unsubscribe {
-  return onStoppedAsking(helpInbox, (help) => void withdrawNotice(helpKey(help)));
+export function connectHelpNoticeWithdrawal(helpInbox: SafetyRadio['helpInbox']): Unsubscribe {
+  const withdraw = (help: Parameters<typeof helpKey>[0]) => void withdrawNotice(helpKey(help));
+  const offs = [helpInbox.on('answered', withdraw), onStoppedAsking(helpInbox, withdraw)];
+  return () => offs.forEach((off) => off());
 }
 
 /**

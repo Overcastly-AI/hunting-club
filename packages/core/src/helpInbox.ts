@@ -14,6 +14,8 @@
  * reports it went out (its ack), under the same packet id, so a phone that heard an earlier copy
  * drops the repeat (MeshClient de-duplicates on sender and packet id). It stops early when we
  * change the answer (the new one takes over), the asker ends the request or the hunter closes it.
+ * An answer not acked yet is kept with the rest (SafetyKeeper), so after a relaunch or a new radio
+ * link it is sent again, under the same packet id, as soon as the radio is ready.
  *
  * Never log it: a note is something the sender typed.
  */
@@ -24,6 +26,7 @@ import {
   randomUint32,
   type AppMessage,
   type HelpAnswer,
+  type HelpReply,
   type LatLon,
   type SendHandle,
   type Unsubscribe,
@@ -72,11 +75,40 @@ export interface HelpInboxState {
   open: HeardHelp[];
   /** Requests the hunter closed, most recent last: heard again, they stay closed. */
   closed: HelpRef[];
+  /** Our answers still being sent (the radio has not acked them). Absent in older snapshots. */
+  replying?: PendingHelpReply[];
+}
+
+/** Our answer to a request, still being sent until the radio acks it. */
+export interface PendingHelpReply {
+  reply: HelpReply;
+  /** The packet id every copy goes out under. */
+  packetId: number;
+  /** Copies sent so far. */
+  attempts: number;
 }
 
 export interface HelpInboxEvents {
-  /** What `all` or `state` returns changed: a request heard, brought back or closed. */
+  /**
+   * What `all` or `state` returns changed: a request heard, brought back or closed, or our answer
+   * still being sent (another copy, or it got out).
+   */
   change: HeardHelp[];
+  /** The hunter answered (or changed their answer to) this request here. */
+  answered: HelpRef;
+}
+
+/** An answer being sent: what is kept, and what sends it. */
+interface Replying {
+  reply: HelpReply;
+  /** Set by the first copy, then every copy reuses it. */
+  packetId?: number;
+  attempts: number;
+  retrier: Retrier;
+  /** Waiting for the radio before sending a kept answer again. */
+  offReady?: Unsubscribe;
+  /** The latest copy sent. */
+  latest?: SendHandle;
 }
 
 export class HelpInbox extends Emitter<HelpInboxEvents> {
@@ -84,7 +116,7 @@ export class HelpInbox extends Emitter<HelpInboxEvents> {
   private readonly open = new Map<string, HeardHelp>();
   private readonly closed = new Map<string, HelpRef>();
   /** Our latest answer to each request, still being sent until the radio acks it. */
-  private readonly replying = new Map<string, Retrier>();
+  private readonly replying = new Map<string, Replying>();
   private readonly schedule: HelpRetrySchedule;
   private readonly off: Unsubscribe;
 
@@ -152,9 +184,14 @@ export class HelpInbox extends Emitter<HelpInboxEvents> {
 
   /** What to keep on the phone (see HelpInboxState). */
   get state(): HelpInboxState {
+    const replying: PendingHelpReply[] = [];
+    for (const { reply, packetId, attempts } of this.replying.values()) {
+      if (packetId !== undefined) replying.push({ reply: { ...reply }, packetId, attempts });
+    }
     return {
       open: this.all.slice(-KEPT_SAFETY_RECORDS),
       closed: [...this.closed.values()].slice(-KEPT_SAFETY_RECORDS).map((r) => ({ ...r })),
+      replying,
     };
   }
 
@@ -176,7 +213,7 @@ export class HelpInbox extends Emitter<HelpInboxEvents> {
     const help = this.open.get(appMessageKey({ sender, id }));
     const { client, random, now } = this.ctx;
     if (!help || !client.myNodeNum) return null;
-    const reply = {
+    const reply: HelpReply = {
       type: AppMessageType.HelpReply,
       id: randomUint32(random),
       sender: client.myNodeNum,
@@ -184,25 +221,16 @@ export class HelpInbox extends Emitter<HelpInboxEvents> {
       subject: sender,
       ackedId: id,
       answer,
-    } as const;
-    const key = appMessageKey(help);
-    this.replying.get(key)?.stop();
-    let first: SendHandle | undefined;
-    const retrier = new Retrier(this.ctx, this.schedule, {
-      // Every copy is the same packet: receivers that heard one drop the rest.
-      send: () => (first = client.sendAppMessage(reply, first ? { id: first.id } : {})),
-      settled: (result) => {
-        if (result.status === 'failed' || result.status === 'timeout') return;
-        // It went out (or these services are gone): done.
-        retrier.stop();
-        if (this.replying.get(key) === retrier) this.replying.delete(key);
-      },
-    });
-    this.replying.set(key, retrier);
-    retrier.start();
-    const handle = first!;
+    };
+    this.stopReplying(help);
+    const replying = this.replier(reply, { attempts: 0 });
+    // The first copy goes now; it is kept from here on (the change below covers both).
+    replying.retrier.start();
+    this.replying.set(appMessageKey(help), replying);
+    const handle = replying.latest!;
     help.seen = true;
     this.answered(help, responseOf(reply, now()));
+    this.emit('answered', { sender, id });
     return handle;
   }
 
@@ -237,20 +265,98 @@ export class HelpInbox extends Emitter<HelpInboxEvents> {
       this.open.set(key, jsonCopy(help));
       taken.push({ sender: help.sender, id: help.id });
     }
-    if (taken.length) this.emit('change', this.all);
+    let resumed = false;
+    for (const kept of state.replying ?? []) {
+      const key = appMessageKey({ sender: kept.reply.subject, id: kept.reply.ackedId });
+      const help = this.open.get(key);
+      // Only to a request still asking, and not when we answered it again here already (newer).
+      if (!help || help.endedAt !== undefined || this.replying.has(key)) continue;
+      this.resumeReplying(key, kept);
+      resumed = true;
+    }
+    if (taken.length || resumed) this.emit('change', this.all);
     return taken;
   }
 
   dispose(): void {
     this.off();
-    this.replying.forEach((r) => r.stop());
+    this.replying.forEach(stopSending);
     this.replying.clear();
+  }
+
+  /**
+   * Sends our kept answer again, under its packet id and counting on from its copies, once the
+   * radio knows its node number. Sent from another radio it would be someone else's answer: it
+   * is dropped instead.
+   */
+  private resumeReplying(key: string, kept: PendingHelpReply): void {
+    const { client } = this.ctx;
+    const replying = this.replier(jsonCopy(kept.reply), {
+      packetId: kept.packetId,
+      attempts: kept.attempts,
+    });
+    this.replying.set(key, replying);
+    const resend = () => {
+      replying.offReady = undefined;
+      if (this.replying.get(key) !== replying) return;
+      if (kept.reply.sender === client.myNodeNum) {
+        replying.retrier.start(kept.attempts);
+        return;
+      }
+      this.replying.delete(key);
+      this.emit('change', this.all);
+    };
+    if (client.myNodeNum) resend();
+    else replying.offReady = client.once('ready', resend);
+  }
+
+  /**
+   * What sends `reply` on the must-arrive schedule (not started): every copy is the same packet,
+   * so receivers that heard one drop the rest. Done once the radio reports it went out.
+   */
+  private replier(
+    reply: HelpReply,
+    kept: Pick<PendingHelpReply, 'attempts'> & Partial<PendingHelpReply>,
+  ): Replying {
+    const { client } = this.ctx;
+    const key = appMessageKey({ sender: reply.subject, id: reply.ackedId });
+    const sending: Omit<Replying, 'retrier'> = {
+      reply,
+      attempts: kept.attempts,
+      ...(kept.packetId !== undefined ? { packetId: kept.packetId } : {}),
+    };
+    const current = () => this.replying.get(key)?.retrier === retrier;
+    const retrier: Retrier = new Retrier(this.ctx, this.schedule, {
+      send: () => {
+        const id = sending.packetId;
+        const handle = client.sendAppMessage(reply, id === undefined ? {} : { id });
+        sending.packetId = handle.id;
+        sending.latest = handle;
+        return handle;
+      },
+      sent: (attempts) => {
+        sending.attempts = attempts;
+        // Kept with its count of copies (an answer's first copy is kept with the answer).
+        if (current()) this.emit('change', this.all);
+      },
+      settled: (result) => {
+        if (result.status === 'failed' || result.status === 'timeout') return;
+        retrier.stop();
+        // The link went: these services are going, and the next ones send it again.
+        if (result.status === 'cancelled' || !current()) return;
+        // It went out: done.
+        this.replying.delete(key);
+        this.emit('change', this.all);
+      },
+    });
+    return Object.assign(sending, { retrier });
   }
 
   /** Our answer to `ref` no longer matters: stop sending it. */
   private stopReplying(ref: HelpRef): void {
     const key = appMessageKey(ref);
-    this.replying.get(key)?.stop();
+    const replying = this.replying.get(key);
+    if (replying) stopSending(replying);
     this.replying.delete(key);
   }
 
@@ -271,4 +377,10 @@ export class HelpInbox extends Emitter<HelpInboxEvents> {
     this.open.delete(key);
     return true;
   }
+}
+
+function stopSending(replying: Replying): void {
+  replying.retrier.stop();
+  replying.offReady?.();
+  replying.offReady = undefined;
 }
