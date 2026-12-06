@@ -5,16 +5,21 @@ import {
   chooseBasemap,
   DEFAULT_LAYER_CHOICES,
   MAP_TILE_ORIGINS,
+  packBase,
   switchOverlay,
   type LayerChoices,
 } from '../mapLayers';
 import { STYLE_TILES, TILE_SERVICES } from '../maps';
 import {
   basemapStyle,
+  basemapThumbName,
+  BASEMAP_THUMB_NAMES,
   buildMapStyle,
   CLUB_PACK_SOURCE,
+  clubPackSource,
   CONTOUR_SOURCE,
   isLightMap,
+  packStyle,
   RED_LIGHT_VEIL,
   serviceStyle,
   STYLE_GLYPHS,
@@ -132,6 +137,33 @@ describe('the map styles', () => {
     ]);
   });
 
+  it('read a club pack within its own bounds and zooms, credited as its basemap', () => {
+    const extent = { bounds: [-86, 33, -85, 34] as const, minZoom: 10, maxZoom: 16 };
+    const web = clubPackSource(
+      { ...extent, bounds: [...extent.bounds] },
+      { tiles: ['pmtiles:///packs/c/p.pmtiles/{z}/{x}/{y}'] },
+      TILE_SERVICES.aerial.credit,
+    );
+    expect(web).toEqual({
+      type: 'raster',
+      tiles: ['pmtiles:///packs/c/p.pmtiles/{z}/{x}/{y}'],
+      tileSize: 256,
+      minzoom: 10,
+      maxzoom: 16,
+      bounds: [-86, 33, -85, 34],
+      attribution: TILE_SERVICES.aerial.credit,
+    });
+    // With no layer choices (the sign-in backdrop): the pack on its ground, no tile host at all.
+    const backdrop = packStyle('imagery', { theme: 'dark', clubPack: web });
+    expect(ids(backdrop)).toEqual(['ground', CLUB_PACK_SOURCE]);
+    expect(Object.keys(backdrop.sources)).toEqual([CLUB_PACK_SOURCE]);
+    expect(ids(packStyle('imagery', { theme: 'dark' }))).toEqual(['ground']);
+    const dim = packStyle('imagery', { theme: 'dark', clubPack: web, opacity: 0.45 });
+    expect(dim.layers[1]!.paint).toMatchObject({ 'raster-opacity': 0.45 });
+    expect(packBase('aerial')).toBe('imagery');
+    expect(packBase('topo')).toBe('paper');
+  });
+
   it('scale an overlay by its opacity step', () => {
     const low = switchOverlay(DEFAULT_LAYER_CHOICES, 'hillshade', true);
     const shade = (c: LayerChoices) =>
@@ -150,13 +182,31 @@ describe('the map styles', () => {
     const on = switchOverlay(DEFAULT_LAYER_CHOICES, 'contours', true);
     // Switched on today: the USGS export.
     expect(ids(buildMapStyle(on, { theme: 'dark' }))).toContain('contours');
-    const contours = { url: 'pmtiles://https://example.test/contours.pmtiles', attribution: 'USGS' };
+    const contours = {
+      url: 'pmtiles://https://example.test/contours.pmtiles',
+      attribution: 'USGS',
+    };
     const style = buildMapStyle(on, { theme: 'dark', contours });
     expect(style.sources.contours).toEqual({ type: 'vector', ...contours });
     expect(ids(style)).toEqual(
       expect.arrayContaining(['contours-minor', 'contours-index', 'contours-label']),
     );
     expect(Object.keys(style.sources)).not.toContain(TILE_SERVICES.contours.source);
+  });
+
+  it('name one thumbnail per basemap and style', () => {
+    expect(basemapThumbName('hybrid', 'light')).toBe('hybrid-hybrid');
+    expect(basemapThumbName('topo', 'dark')).toBe('topo-nightScout');
+    expect(basemapThumbName('topo', 'red')).toBe('topo-redLight');
+    expect([...BASEMAP_THUMB_NAMES].sort()).toEqual([
+      'aerial-hybrid',
+      'aerial-redLight',
+      'hybrid-hybrid',
+      'hybrid-redLight',
+      'topo-nightScout',
+      'topo-redLight',
+      'topo-topo',
+    ]);
   });
 
   it('give each saved service a style of its own for the phone to download', () => {

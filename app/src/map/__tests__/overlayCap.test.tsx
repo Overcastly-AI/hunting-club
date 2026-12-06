@@ -1,4 +1,4 @@
-// The raster overlays' cap in the Map layers sheet (shared RASTER_OVERLAY_LIMIT and
+// The overlays' cap in the Map layers sheet (shared OVERLAY_LIMIT and
 // overlaysToMakeRoom): turning on one too many asks which one to turn off. Every raster overlay
 // there is fits under the real limit today, so the limit is lowered here to reach the prompt.
 import {
@@ -16,7 +16,7 @@ import { layersSheetChoices } from '../../test-utils/mapFixtures';
 
 jest.mock('@huntclub/shared', () => ({
   ...jest.requireActual('@huntclub/shared'),
-  RASTER_OVERLAY_LIMIT: 2,
+  OVERLAY_LIMIT: 2,
 }));
 
 const TWO_ON = switchOverlay(

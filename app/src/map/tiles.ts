@@ -4,9 +4,7 @@ import {
   DOWNLOAD_LIMITS,
   estimatePack,
   TILE_SERVICES,
-  type BasemapId,
   type Bounds,
-  type RasterOverlayId,
   type TileServiceId,
 } from '@huntclub/shared';
 
@@ -38,13 +36,16 @@ export function estimateDownload(
 }
 
 /**
- * The tile services a download saves: its basemaps, then the cached overlays among those drawn
- * (shared `cachedOverlaysDrawn`). Exports (contours, roads) are live only and never saved.
+ * The tile services a download saves, each once: its basemaps' (the aerial, or the vector paper and
+ * its elevation), then the cached ones among those drawn (shared `savedServicesDrawn`). Exports
+ * (contours, public land) are live only and never saved.
  */
 export const downloadServices = (request: {
-  basemaps: readonly BasemapId[];
-  overlays?: readonly RasterOverlayId[];
+  basemaps: readonly TileServiceId[];
+  overlays?: readonly TileServiceId[];
 }): TileServiceId[] => [
-  ...request.basemaps,
-  ...(request.overlays ?? []).filter((id) => TILE_SERVICES[id].kind === 'cached'),
+  ...new Set([
+    ...request.basemaps,
+    ...(request.overlays ?? []).filter((id) => TILE_SERVICES[id].kind === 'cached'),
+  ]),
 ];

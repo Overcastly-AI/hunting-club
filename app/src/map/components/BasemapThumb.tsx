@@ -1,26 +1,10 @@
-import { imageryVeil, UI_BORDER_WIDTH, UI_RING } from '@huntclub/design';
-import {
-  basemapDraws,
-  thumbTileUrl,
-  TILE_ZOOM_OFFSET,
-  type BasemapRow,
-  type TileServiceId,
-} from '@huntclub/shared';
-import { useState } from 'react';
-import { Image, Pressable, Text, View, type ImageSourcePropType } from 'react-native';
+import { UI_BORDER_WIDTH, UI_RING } from '@huntclub/design';
+import { basemapThumbName, type BasemapRow } from '@huntclub/shared';
+import { Image, Pressable, Text, View } from 'react-native';
 
-import { makeUiStyles, opacity, sizes, uiText, useMapPicture } from '../../theme';
-import type { CameraView } from '../geo';
+import { makeUiStyles, opacity, sizes, uiText, useThemeName } from '../../theme';
+import { BASEMAP_THUMBS } from '../basemapThumbs';
 import { Badge } from '../../ui';
-
-/**
- * Each basemap's bundled tile (thumbTileUrl), shown when its live tile cannot load. An overlay of
- * a preset (Hybrid's hillshade, contours, roads) has none: with no signal it is left out.
- */
-const FALLBACK_TILES: Partial<Record<TileServiceId, ImageSourcePropType>> = {
-  aerial: require('@huntclub/shared/assets/basemaps/aerial.jpg'),
-  topo: require('@huntclub/shared/assets/basemaps/topo.jpg'),
-};
 
 /**
  * A thumbnail (redesign spec 6.4, 6.8): its picture 72 x 48, radius md, a 1 px `--border` edge,
@@ -29,51 +13,20 @@ const FALLBACK_TILES: Partial<Record<TileServiceId, ImageSourcePropType>> = {
  */
 export const BASEMAP_THUMB = { width: 72, height: 48, gap: 6 } as const;
 
-/** Where the thumbnails look: the map's middle, at its tile zoom. */
-export type ThumbPlace = { lon: number; lat: number; tileZoom: number };
-
-/** The thumbnails' place for a map's camera (MapLibre's zoom is a level under the tiles'). */
-export const thumbPlace = (view: Pick<CameraView, 'center' | 'zoom'>): ThumbPlace => ({
-  lon: view.center.lon,
-  lat: view.center.lat,
-  tileZoom: view.zoom + TILE_ZOOM_OFFSET,
-});
-
-/**
- * One USGS tile of a basemap or a preset's overlay under the map's middle (thumbTileUrl), else
- * the basemap's bundled tile once the live one fails (no signal and nothing cached).
- */
-function Tile({ service, at, alpha }: { service: TileServiceId; at: ThumbPlace; alpha: number }) {
-  const styles = useStyles();
-  const uri = thumbTileUrl(service, at.lon, at.lat, at.tileZoom);
-  const [failed, setFailed] = useState<string | null>(null);
-  const fallback = FALLBACK_TILES[service];
-  if (failed === uri && !fallback) return null;
-  return (
-    <Image
-      testID={`basemap-tile-${service}`}
-      source={failed === uri ? fallback! : { uri }}
-      onError={() => setFailed(uri)}
-      resizeMode="cover"
-      style={[styles.tile, alpha < 1 && { opacity: alpha }]}
-    />
-  );
-}
-
 type Props = {
   row: BasemapRow;
-  at: ThumbPlace;
   onPress: () => void;
 };
 
 /**
- * One basemap in the layers sheet: real tiles of what it draws (Hybrid's hillshade, contours and
- * roads over its aerial at the catalog opacity) over its name and whether it works offline; the
- * chosen one ringed.
+ * One basemap in the layers sheet: a still render of its style in the app's theme (the shared
+ * `basemapThumbName`, drawn by web/scripts/basemap-thumbs.ts: Topo is Night Scout in the dark,
+ * everything is red light's reds in red light), bundled so it shows with no signal, over its name
+ * and whether it works offline; the chosen one ringed.
  */
-export function BasemapThumb({ row, at, onPress }: Props) {
+export function BasemapThumb({ row, onPress }: Props) {
   const styles = useStyles();
-  const veil = imageryVeil(useMapPicture());
+  const theme = useThemeName();
   const { layer, selected, badge } = row;
   return (
     <Pressable
@@ -90,16 +43,12 @@ export function BasemapThumb({ row, at, onPress }: Props) {
           importantForAccessibility="no-hide-descendants"
           accessibilityElementsHidden
         >
-          {basemapDraws(layer).map((draw) => (
-            <Tile key={draw.service} service={draw.service} at={at} alpha={draw.opacity} />
-          ))}
-          {/* Red light: the tiles dimmed under the map's veil, as the map itself draws them. */}
-          {veil ? (
-            <View
-              testID="basemap-veil"
-              style={[styles.tile, { backgroundColor: veil.color, opacity: veil.opacity }]}
-            />
-          ) : null}
+          <Image
+            testID={`basemap-thumb-${basemapThumbName(layer.id, theme)}`}
+            source={BASEMAP_THUMBS[basemapThumbName(layer.id, theme)]!}
+            resizeMode="cover"
+            style={styles.tile}
+          />
         </View>
       </View>
       <Text style={[styles.label, selected && styles.labelOn]}>{layer.label}</Text>

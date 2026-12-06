@@ -1,27 +1,19 @@
 import {
-  BASEMAP_LAYERS,
   BASEMAPS,
+  buildMapStyle,
   chooseBasemap,
   ClubApiRequestError,
   DEFAULT_LAYER_CHOICES,
   layerCredit,
-  OVERLAY_TILES,
   PROPERTY_LINE_PROBLEMS,
   propertyLineProblem,
   shapeAcres,
-  rasterDraws,
-  TILE_FETCH_POLICY,
-  tileBounds,
-  tileMercatorBox,
-  tileUrl,
-  USGS_MAX_TILE_ZOOM,
   type Polygon,
 } from '@huntclub/shared';
 import { SAMPLE_PROPERTY } from '@huntclub/shared/sample';
-import { mapChrome, sizes } from '@huntclub/design';
+import { mapChrome, sizes, THEME_ATTRIBUTE } from '@huntclub/design';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { useState } from 'react';
-import { liveTiles } from '../map/basemap';
 import { ClubMap, DRAW_PADDING } from '../map/ClubMap';
 import { DEFAULT_VIEW, panView, VIEW_ZOOM, viewProjection, zoomView } from '../map/plan';
 import { SAMPLE_PLAN } from '../map/sampleProperty';
@@ -42,6 +34,7 @@ import {
   usePointerEvents,
 } from '../testing/mapPointer';
 import { slot } from '../map/slots';
+import { groundLoaded, liveGround } from '../testing/fakeGround';
 
 usePointerEvents();
 
@@ -67,103 +60,71 @@ describe('the map view', () => {
   });
 });
 
-describe('live basemap tiles', () => {
-  it('cover the view with the shared USGS template at the nearest whole tile zoom', () => {
-    const projection = viewProjection({ lon: -90, lat: 40, zoom: 14.4 }, W, H);
-    const { basemap, tiles } = liveTiles('aerial', projection, W, H);
-    expect(basemap).toBe(BASEMAPS.aerial);
-    expect(tiles.length).toBeGreaterThan(4);
-    for (const tile of tiles) {
-      const [z, x, y] = tile.key.split('/').slice(1).map(Number) as [number, number, number];
-      expect(z).toBe(14);
-      expect(tile.href).toBe(tileUrl('aerial', z, x, y));
-      expect(tile.href.startsWith(BASEMAPS.aerial.tileUrl.split('{z}')[0]!)).toBe(true);
-    }
-    // Past the deepest cached level, the deepest tiles are drawn larger.
-    const deep = liveTiles('topo', viewProjection({ lon: -90, lat: 40, zoom: 19 }, W, H), W, H);
-    expect(deep.tiles.every((t) => t.key.startsWith(`topo/${USGS_MAX_TILE_ZOOM}/`))).toBe(true);
-  });
+describe("the map's ground", () => {
+  afterEach(() => document.documentElement.removeAttribute(THEME_ATTRIBUTE));
 
-  it("ask an export for each tile's Web Mercator box, from its first zoom", () => {
-    const projection = viewProjection({ lon: -90, lat: 40, zoom: 15.2 }, W, H);
-    const { basemap, tiles } = liveTiles('contours', projection, W, H);
-    expect(basemap).toBe(OVERLAY_TILES.contours);
-    expect(tiles.length).toBeGreaterThan(4);
-    for (const tile of tiles) {
-      const [z, x, y] = tile.key.split('/').slice(1).map(Number) as [number, number, number];
-      expect(z).toBe(15);
-      const url = new URL(tile.href);
-      expect(url.searchParams.get('bbox')).toBe(tileMercatorBox(z, x, y).join(','));
-      // The box is the tile drawn there.
-      expect(tile.bounds).toEqual(tileBounds(z, x, y));
-    }
-    // Zoomed out past its first zoom, an export draws nothing (it would take the server seconds).
-    const far = viewProjection({ lon: -90, lat: 40, zoom: 9 }, W, H);
-    expect(liveTiles('contours', far, W, H).tiles).toEqual([]);
-    expect(liveTiles('hillshade', far, W, H).tiles.length).toBeGreaterThan(0);
-  });
+  function LayeredMap() {
+    const [layers, setLayers] = useState(DEFAULT_LAYER_CHOICES);
+    return (
+      <ClubMap
+        {...SAMPLE_PLAN}
+        label="Club"
+        interactive
+        layers={layers}
+        onLayersChange={setLayers}
+      />
+    );
+  }
 
-  it('render under the plan, switch basemap, and follow the zoom buttons', () => {
-    function Map() {
-      const [layers, setLayers] = useState(DEFAULT_LAYER_CHOICES);
-      return (
-        <ClubMap
-          {...SAMPLE_PLAN}
-          label="Club"
-          interactive
-          layers={layers}
-          onLayersChange={setLayers}
-        />
-      );
-    }
-    render(<Map />);
+  it('is the catalog style of the chosen layers under the plan, and switches with Layers', async () => {
+    render(<LayeredMap />);
     const map = screen.getByRole('img', { name: /^Club/ });
-    const hrefs = () =>
-      [...map.querySelectorAll(`${slot('basemap')}[data-live] image`)].map((i) =>
-        i.getAttribute('href')!,
-      );
-    expect(hrefs().length).toBeGreaterThan(0);
-    const template = (id: 'topo' | 'aerial') =>
-      new RegExp(`^${BASEMAPS[id].tileUrl.replace(/[.]/g, '\\.').replace(/\{[zxy]\}/g, '\\d+')}$`);
-    for (const href of hrefs()) expect(href).toMatch(template('aerial'));
-    expect(map.querySelector(slot('credit'))!.textContent).toBe(BASEMAPS.aerial.credit);
-    // The basemap is in the Layers popover, on the icon stack.
+    const ground = await groundLoaded();
+    // Hunt Hybrid by default, in the page's theme (dark, the web's default).
+    expect(ground.style).toEqual(buildMapStyle(DEFAULT_LAYER_CHOICES, { theme: 'dark' }));
+    expect(ground.style.name).toBe('Hunt Hybrid');
+    expect(map.querySelector(slot('credit'))!.textContent).toBe(layerCredit(DEFAULT_LAYER_CHOICES));
+    // The basemap is in the Layers popover, on the icon stack: Topo is Night Scout in the dark.
     fireEvent.click(screen.getByRole('button', { name: 'Layers' }));
     fireEvent.click(screen.getByRole('radio', { name: 'Topo' }));
-    for (const href of hrefs()) expect(href).toMatch(template('topo'));
-    expect(map.querySelector(slot('credit'))!.textContent).toBe(BASEMAPS.topo.credit);
-    // Hybrid, the catalog's preset: the aerial, its hillshade, contours and roads over it, each at
-    // its opacity, all under the plan, one credit.
-    fireEvent.click(screen.getByRole('radio', { name: 'Hybrid' }));
-    const live = [...map.querySelectorAll(`${slot('basemap')}[data-live]`)];
-    expect(live.map((g) => [g.getAttribute('data-service'), g.getAttribute('opacity')])).toEqual(
-      rasterDraws(chooseBasemap(DEFAULT_LAYER_CHOICES, 'hybrid')).map((d) => [
-        d.service,
-        d.opacity < 1 ? String(d.opacity) : null,
-      ]),
-    );
-    expect(live[0]!.querySelector('image')!.getAttribute('href')).toMatch(template('aerial'));
-    // The exports load a few at a time (TILE_FETCH_POLICY.concurrency), from one queue.
-    const exports = live.slice(2).flatMap((g) => [...g.querySelectorAll('image')]);
-    expect(exports.length).toBe(TILE_FETCH_POLICY.concurrency);
-    // Every raster is drawn before the property line.
-    const line = map.querySelector(slot('propertyLine'))!;
-    for (const g of live) {
-      expect(g.compareDocumentPosition(line) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    }
-    expect(map.querySelector(slot('credit'))!.textContent).toBe(
-      layerCredit(chooseBasemap(DEFAULT_LAYER_CHOICES, 'hybrid')),
-    );
-    fireEvent.click(screen.getByRole('radio', { name: 'Topo' }));
-    const zoomOf = () => Number(hrefs()[0]!.match(/tile\/(\d+)\//)![1]);
-    const before = zoomOf();
-    fireEvent.click(screen.getByRole('button', { name: 'Zoom out' }));
-    expect(zoomOf()).toBe(before - 1);
-    fireEvent.keyDown(map, { key: '+' });
-    expect(zoomOf()).toBe(before);
+    expect(liveGround()!.style.name).toBe('Night Scout');
+    expect(map.closest(slot('map'))!.hasAttribute('data-light')).toBe(false);
+    // The same MapLibre map, given the new style (no second map).
+    expect(liveGround()).toBe(ground);
+    fireEvent.click(screen.getByRole('radio', { name: 'Aerial' }));
+    expect(liveGround()!.style.layers.map((l) => l.id)).toEqual(['ground', 'imagery']);
+    expect(map.querySelector(slot('credit'))!.textContent).toBe(BASEMAPS.aerial.credit);
   });
 
-  it('starts over the lower 48 when there is nothing to fit', () => {
+  it('is Hunt Topo on paper by day, with the club lines in their stronger stroke', async () => {
+    document.documentElement.setAttribute(THEME_ATTRIBUTE, 'light');
+    render(<LayeredMap />);
+    await groundLoaded();
+    fireEvent.click(screen.getByRole('button', { name: 'Layers' }));
+    fireEvent.click(screen.getByRole('radio', { name: 'Topo' }));
+    expect(liveGround()!.style.name).toBe('Hunt Topo');
+    const box = screen.getByRole('img', { name: /^Club/ }).closest(slot('map'))!;
+    expect(box.hasAttribute('data-light')).toBe(true);
+    // The theme changing under it redraws it.
+    act(() => document.documentElement.setAttribute(THEME_ATTRIBUTE, 'dark'));
+    await waitFor(() => expect(liveGround()!.style.name).toBe('Night Scout'));
+    expect(box.hasAttribute('data-light')).toBe(false);
+  });
+
+  it('follows the plan as it zooms, a level under its tile zoom', async () => {
+    render(<LayeredMap />);
+    const map = screen.getByRole('img', { name: /^Club/ });
+    await groundLoaded();
+    const zoom = () => liveGround()!.camera.zoom;
+    expect(zoom()).toBeCloseTo(Number(map.getAttribute('data-zoom')) - 1, 1);
+    const before = zoom();
+    fireEvent.click(screen.getByRole('button', { name: 'Zoom out' }));
+    expect(zoom()).toBeCloseTo(before - 1, 6);
+    fireEvent.keyDown(map, { key: '+' });
+    expect(zoom()).toBeCloseTo(before, 6);
+  });
+
+  it('starts over the lower 48 when there is nothing to fit', async () => {
     render(
       <ClubMap
         areas={[]}
@@ -173,11 +134,11 @@ describe('live basemap tiles', () => {
         layers={chooseBasemap(DEFAULT_LAYER_CHOICES, 'topo')}
       />,
     );
-    const map = screen.getByRole('img', { name: /^Empty/ });
-    const z = Math.round(DEFAULT_VIEW.zoom);
-    expect(map.querySelector(`${slot('basemap')}[data-live] image`)!.getAttribute('href')).toMatch(
-      new RegExp(`/tile/${z}/`),
-    );
+    const { camera } = await groundLoaded();
+    expect(camera).toEqual({
+      center: [DEFAULT_VIEW.lon, DEFAULT_VIEW.lat],
+      zoom: DEFAULT_VIEW.zoom - 1,
+    });
   });
 });
 

@@ -1,11 +1,13 @@
 import { Camera, Map } from '@maplibre/maplibre-react-native';
-import { useMemo } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { useNow } from '../../hooks/useNow';
 import { useIncomingAlerts } from '../../safety/hooks';
-import { makeUiStyles, spacing, uiText, useMapPicture } from '../../theme';
-import { CONTINENTAL_US_VIEW, basemapStyle, DEFAULT_BASEMAP_LAYER } from '../basemaps';
+import { makeUiStyles, spacing, uiText } from '../../theme';
+import { DEFAULT_LAYER_CHOICES } from '@huntclub/shared';
+
+import { CONTINENTAL_US_VIEW } from '../basemaps';
+import { useMapStyle } from '../useMapStyle';
 import { useMapData, type MapDataSource } from '../dataSource';
 import { useFramedBounds } from '../useFramedBounds';
 import { usePlacedLabels } from '../usePlacedLabels';
@@ -37,11 +39,7 @@ export function MapStrip({ height, onPress, dataSource }: Props) {
   const data = useMapData(dataSource);
   const alerts = useIncomingAlerts();
   const now = useNow();
-  const picture = useMapPicture();
-  const mapStyle = useMemo(
-    () => basemapStyle(DEFAULT_BASEMAP_LAYER, undefined, picture),
-    [picture],
-  );
+  const { style: mapStyle } = useMapStyle(DEFAULT_LAYER_CHOICES);
   const bounds = useFramedBounds(data.hunters.map((h) => h.position));
   const compact = !!onPress;
   // Above Check In: the names placed by the shared rule, so none is drawn over another.

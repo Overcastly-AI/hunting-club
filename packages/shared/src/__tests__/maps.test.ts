@@ -226,10 +226,17 @@ describe('shared map maths', () => {
 
   it("counts each service's tiles on its own grid: 512 px  the elevation stops at 14", () => {
     const usgs = countTiles(SMALL, DOWNLOAD_LIMITS.minZoom, DOWNLOAD_LIMITS.maxZoom);
-    const vectors = estimatePack(SMALL, DOWNLOAD_LIMITS.minZoom, DOWNLOAD_LIMITS.maxZoom, 'vectors');
+    const vectors = estimatePack(
+      SMALL,
+      DOWNLOAD_LIMITS.minZoom,
+      DOWNLOAD_LIMITS.maxZoom,
+      'vectors',
+    );
     const dem = estimatePack(SMALL, DOWNLOAD_LIMITS.minZoom, DOWNLOAD_LIMITS.maxZoom, 'dem');
     expect(dem.tiles).toBeLessThan(usgs);
-    expect(vectors.tiles).toBe(countTiles(SMALL, DOWNLOAD_LIMITS.minZoom, DOWNLOAD_LIMITS.maxZoom, STYLE_TILES.vectors));
+    expect(vectors.tiles).toBe(
+      countTiles(SMALL, DOWNLOAD_LIMITS.minZoom, DOWNLOAD_LIMITS.maxZoom, STYLE_TILES.vectors),
+    );
     expect(dem.bytes).toBe(dem.tiles * STYLE_TILES.dem.averageTileBytes);
   });
 

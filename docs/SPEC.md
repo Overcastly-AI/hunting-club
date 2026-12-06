@@ -120,8 +120,8 @@ Everything that matters in the field travels over the LoRa mesh, with no server 
 | Bluetooth | react-native-ble-manager 13.x (New Architecture TurboModule, Expo plugin) | ble-plx is legacy-bridge only and its rewrite has stalled; ble-plx stays the fallback. See `docs/research/meshtastic.md` |
 | Mesh protocol | `@meshtastic/protobufs` 2.8.x + `@bufbuild/protobuf`, with our own thin client in `packages/mesh` | `@meshtastic/core` and its transports were removed upstream; the BLE protocol is ~300 lines we can unit-test |
 | Android background link | Small in-repo Expo module for a `connectedDevice` foreground service | No library provides it; avoids another dependency |
-| Maps | MapLibre React Native with offline packs | Free, open source, works fully offline |
-| Basemap data | USGS topo and imagery services (free); per-club PMTiles/MBTiles pack (Club) | Public domain in the US |
+| Maps | MapLibre React Native with offline packs (app); `maplibre-gl` 6.19.0 (web admin, approved 2026-12-06) | Free, open source, works fully offline. One style catalog (`packages/shared/src/mapStyle.ts`: Hunt Hybrid by default, Hunt Topo, Night Scout in the dark theme, red light's reds) drives both |
+| Basemap data | USGS imagery and PAD-US (free); AWS Terrain Tiles (Tilezen Terrarium) for the hillshade; OpenFreeMap vectors and glyphs (OpenStreetMap, ODbL); per-club PMTiles pack (Club). Contours: pre-built PMTiles, proposed in docs/research/contours-pipeline-2026-12-06.md | Free and keyless; the US data is public domain, OpenStreetMap credited as ODbL asks |
 | Local data | SQLite (expo-sqlite) | Offline-first storage and queueing |
 | Database + auth | DynamoDB on-demand (single-table) + Cognito user pool | $0, no pausing, no project limits, all in AWS; permissions enforced in the Lambda API |
 | Cloud functions + hosting | AWS Lambda, S3, CloudFront, EventBridge via CDK | Pay-per-use, nothing always running |

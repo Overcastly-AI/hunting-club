@@ -20,6 +20,8 @@ describe('basemap palettes', () => {
   });
 
   it('never draws a name under the map minimum of 13 px', () => {
-    expect(Math.min(basemapText.min, basemapText.town, basemapText.city)).toBeGreaterThanOrEqual(13);
+    expect(Math.min(basemapText.min, basemapText.town, basemapText.city)).toBeGreaterThanOrEqual(
+      13,
+    );
   });
 });

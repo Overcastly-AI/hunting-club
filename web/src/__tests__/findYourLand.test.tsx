@@ -12,6 +12,7 @@ import {
   SEARCH_CONTROL,
   type PlaceResult,
 } from '@huntclub/shared';
+import { groundLoaded } from '../testing/fakeGround';
 import {
   BIBB_COUNTY,
   MACON_GA,
@@ -189,6 +190,7 @@ describe('the club map layers', () => {
     expect(storedLayerChoices()).toEqual(CLUB_MAP_LAYER_CHOICES);
     expect(CLUB_MAP_LAYER_CHOICES.basemap).toBe('hybrid');
     await openBareClub();
-    expect(map().querySelector(`${slot('basemap')}[data-service="labels"]`)).toBeTruthy();
+    const { style } = await groundLoaded();
+    expect(style.layers.some((l) => l.id === 'labels-place')).toBe(true);
   });
 });

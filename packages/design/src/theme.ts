@@ -246,7 +246,6 @@ export const lightTheme = {
   },
 } as const satisfies Theme;
 
-
 /**
  * Red light (night): the app before dawn. Surfaces are a near-black ladder warmed with red; every
  * word, edge and mark is a red, the brightest of them about a quarter of white's luminance, so
@@ -302,10 +301,11 @@ export const redTheme = {
   },
 } as const satisfies Theme;
 
-export const themes = { dark: darkTheme, light: lightTheme, red: redTheme } as const satisfies Record<
-  ThemeName,
-  Theme
->;
+export const themes = {
+  dark: darkTheme,
+  light: lightTheme,
+  red: redTheme,
+} as const satisfies Record<ThemeName, Theme>;
 export type ThemeColorToken = keyof ThemeColors;
 
 /**
@@ -403,7 +403,6 @@ export const THEME_CONTRAST_RULES: readonly ContrastRule[] = [
   // Ask for a Hand's second line ("Pings club members") is ink on the gold wash.
   { foreground: 'text', backgrounds: ['warningTint'], kind: 'text' },
 ];
-
 
 /** Grey at `level` (0 to 1) as #RRGGBB: white under raster-brightness-max. */
 const grey = (level: number) =>

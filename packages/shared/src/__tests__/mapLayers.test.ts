@@ -38,6 +38,8 @@ import {
   layerAttribution,
   layerBadge,
   layerCredit,
+  footerCredit,
+  mapCredit,
   layerInfoLines,
   layerPicker,
   MAP_TILE_ORIGINS,
@@ -110,9 +112,11 @@ describe('the map layer catalog', () => {
       [BASEMAPS.aerial.credit, STYLE_TILES.dem.credit, STYLE_TILES.vectors.credit].join(', '),
     );
     expect(BASEMAP_LAYERS.hybrid.attribution).toBe(
-      [BASEMAPS.aerial.attribution, STYLE_TILES.dem.attribution, STYLE_TILES.vectors.attribution].join(
-        ' ',
-      ),
+      [
+        BASEMAPS.aerial.attribution,
+        STYLE_TILES.dem.attribution,
+        STYLE_TILES.vectors.attribution,
+      ].join(' '),
     );
     // Attribution is complete: USGS, the Tilezen list, OpenFreeMap, OpenMapTiles and OpenStreetMap.
     for (const credit of ['USGS', 'Tilezen', 'OpenFreeMap', 'OpenMapTiles', 'OpenStreetMap'])
@@ -658,5 +662,30 @@ describe('the layer picker model', () => {
     expect(picker.recent.map((r) => r.layer.id)).toEqual(['hunters']);
     expect(picker.canReset).toBe(false);
     expect(layerPicker(chooseBasemap(choices, 'topo'), { surface: 'app' }).canReset).toBe(true);
+  });
+});
+
+describe('the map credit', () => {
+  it("adds the club pack's source to the layers' credit once", () => {
+    const topo = chooseBasemap(DEFAULT_LAYER_CHOICES, 'topo');
+    expect(mapCredit(topo)).toBe(layerCredit(topo));
+    expect(mapCredit(topo, BASEMAPS.topo.credit)).toBe(
+      `${layerCredit(topo)}, ${BASEMAPS.topo.credit}`,
+    );
+    const hybrid = DEFAULT_LAYER_CHOICES;
+    expect(mapCredit(hybrid, BASEMAPS.aerial.credit)).toBe(layerCredit(hybrid));
+  });
+
+  it("fits the phone's footer: OpenStreetMap and USGS on the map, the rest under Map data", () => {
+    expect(footerCredit(DEFAULT_LAYER_CHOICES)).toBe('USGS, © OpenStreetMap');
+    expect(footerCredit(chooseBasemap(DEFAULT_LAYER_CHOICES, 'topo'))).toBe('© OpenStreetMap');
+    expect(footerCredit(switchOverlay(DEFAULT_LAYER_CHOICES, 'publicLand', true))).toBe(
+      'USGS, USGS PAD-US, © OpenStreetMap',
+    );
+    // Every part the footer leaves out is in the Map data credit.
+    for (const basemap of BASEMAP_LAYER_IDS) {
+      const choices = chooseBasemap(DEFAULT_LAYER_CHOICES, basemap);
+      expect(layerCredit(choices).length).toBeGreaterThanOrEqual(footerCredit(choices).length);
+    }
   });
 });

@@ -25,7 +25,13 @@ import {
   type LayerChoices,
   type MapDraw,
 } from './mapLayers';
-import { TILE_SERVICES, type TileService, type TileServiceId } from './maps';
+import {
+  TILE_SERVICES,
+  USGS_TILE_SIZE,
+  type Bounds,
+  type TileService,
+  type TileServiceId,
+} from './maps';
 
 /**
  * A style source or layer as the MapLibre style spec has it. Kept as plain JSON here (no MapLibre
@@ -70,6 +76,9 @@ export const CLUB_PACK_SOURCE = 'club-pack';
 
 /** Layer id of red light's veil over the imagery and the shading. */
 export const RED_LIGHT_VEIL = 'red-light-veil';
+
+/** Layer id of PAD-US public land (screenshot shots and tests find it by this). */
+export const PUBLIC_LAND_LAYER = 'public-land';
 
 /**
  * The pre-built contour tiles (docs/research/contours-pipeline-2026-12-06.md): a vector source
@@ -328,16 +337,17 @@ function roadsPart(ctx: PartContext, opacity: number): PartLayers {
   const major: [number, number][] = [
     [8, 1],
     [12, 2.2],
-    [14, 3.6],
+    [14, 4.2],
     [18, 12],
   ];
   const minor: [number, number][] = [
     [11, 0.5],
-    [14, 1.8],
+    [14, 2.4],
     [18, 7],
   ];
   /** A casing: the line's own stops, a px wider each side. */
-  const casing = (stops: [number, number][]) => curve(...stops.map(([z, w]): [number, number] => [z, w + 2]));
+  const casing = (stops: [number, number][]) =>
+    curve(...stops.map(([z, w]): [number, number] => [z, w + 2]));
   const line = (
     id: string,
     classes: string[],
@@ -360,7 +370,7 @@ function roadsPart(ctx: PartContext, opacity: number): PartLayers {
     },
   });
   const dashed = (id: string, cls: string, color: string, minzoom: number, dash: number[]) =>
-    line(id, [cls], color, curve([minzoom, 0.8], [15, 1.6], [18, 3]), {
+    line(id, [cls], color, curve([minzoom, 1], [15, 1.8], [18, 3]), {
       minzoom,
       layout: { 'line-join': 'round' },
       paint: { 'line-dasharray': dash },
@@ -422,7 +432,11 @@ function labelsPart(ctx: PartContext, opacity: number): PartLayers {
         type: 'line',
         source,
         'source-layer': 'boundary',
-        filter: ['all', ['in', ['get', 'admin_level'], ['literal', [4, 6]]], ['!=', ['get', 'maritime'], 1]],
+        filter: [
+          'all',
+          ['in', ['get', 'admin_level'], ['literal', [4, 6]]],
+          ['!=', ['get', 'maritime'], 1],
+        ],
         layout: { 'line-join': 'round' },
         paint: {
           'line-color': palette.boundary,
@@ -547,7 +561,7 @@ function partLayers(draw: MapDraw, ctx: PartContext): PartLayers {
     case 'paper':
       return paperPart(ctx);
     case 'publicLand':
-      return rasterPart('public-land', 'publicLand', ctx, draw.opacity);
+      return rasterPart(PUBLIC_LAND_LAYER, 'publicLand', ctx, draw.opacity);
     case 'hillshade':
       return hillshadePart(ctx, draw.opacity);
     case 'water':
@@ -572,6 +586,76 @@ export type MapStyleOptions = {
   contours?: ContourSource | null;
 };
 
+/** The plain ground under everything: the paper, or what shows before the aerial loads. */
+const groundLayer = (palette: BasemapPalette): MapStyleLayer => ({
+  id: 'ground',
+  type: 'background',
+  paint: { 'background-color': palette.ground },
+});
+
+/** The club's map pack (none without one), its source added to `sources`. */
+function packLayers(
+  palette: BasemapPalette,
+  clubPack: MapStyleSource | null | undefined,
+  sources: Record<string, MapStyleSource>,
+  opacity = 1,
+): MapStyleLayer[] {
+  if (!clubPack) return [];
+  sources[CLUB_PACK_SOURCE] = clubPack;
+  return [
+    {
+      id: CLUB_PACK_SOURCE,
+      type: 'raster',
+      source: CLUB_PACK_SOURCE,
+      paint: imageryPaint(palette, opacity),
+    },
+  ];
+}
+
+/** Where a club map pack covers and how deep (the pack record, or what the phone saved of it). */
+export type ClubPackExtent = {
+  readonly bounds: Bounds;
+  readonly minZoom: number;
+  readonly maxZoom: number;
+};
+
+/**
+ * A club map pack as a raster source: `at` is how this surface reads the archive (the app: the
+ * file, `url: pmtiles://file...`; the web: its own pmtiles protocol over same-origin range
+ * reads, `tiles`). Drawn only within its bounds and zooms, credited as its basemap is.
+ */
+export const clubPackSource = (
+  pack: ClubPackExtent,
+  at: { url: string } | { tiles: string[] },
+  attribution: string,
+): MapStyleSource => ({
+  type: 'raster',
+  ...at,
+  tileSize: USGS_TILE_SIZE,
+  minzoom: pack.minZoom,
+  maxzoom: pack.maxZoom,
+  bounds: [...pack.bounds],
+  attribution,
+});
+
+/**
+ * Only the club's map pack on its ground (a map with no layer choices of its own: the sign-in
+ * page's sample property): nothing read from any tile host. `opacity` dims it into the ground (a
+ * quiet backdrop).
+ */
+export function packStyle(
+  base: BasemapBase,
+  options: Pick<MapStyleOptions, 'theme' | 'clubPack'> & { opacity?: number },
+): MapStyle {
+  const palette = stylePalette(base, options.theme);
+  const sources: Record<string, MapStyleSource> = {};
+  const layers = [
+    groundLayer(palette),
+    ...packLayers(palette, options.clubPack, sources, options.opacity),
+  ];
+  return { version: 8, name: palette.name, sources, layers };
+}
+
 /**
  * The MapLibre style for the parts a set of choices draws (`mapDraws`), bottom first: the ground,
  * the base (the aerial, or the paper's timber), the club's map pack right above it where it
@@ -592,9 +676,7 @@ export function buildMapStyle(choices: LayerChoices, options: MapStyleOptions): 
   const parts = draws.map((draw) => ({ draw, layers: partLayers(draw, ctx) }));
   const services = [
     ...new Set(
-      draws.flatMap((d) =>
-        d.part === 'contours' && contours ? [] : [partService(d.part)],
-      ),
+      draws.flatMap((d) => (d.part === 'contours' && contours ? [] : [partService(d.part)])),
     ),
   ];
   const sources: Record<string, MapStyleSource> = Object.fromEntries(
@@ -602,37 +684,28 @@ export function buildMapStyle(choices: LayerChoices, options: MapStyleOptions): 
   );
   if (contours && draws.some((d) => d.part === 'contours'))
     sources.contours = { type: 'vector', url: contours.url, attribution: contours.attribution };
-  const ground: MapStyleLayer = {
-    id: 'ground',
-    type: 'background',
-    paint: { 'background-color': palette.ground },
-  };
   const [baseLayers, ...overlays] = parts;
-  const pack: MapStyleLayer[] = [];
-  if (options.clubPack) {
-    sources[CLUB_PACK_SOURCE] = options.clubPack;
-    pack.push({
-      id: CLUB_PACK_SOURCE,
-      type: 'raster',
-      source: CLUB_PACK_SOURCE,
-      paint: imageryPaint(palette, 1),
-    });
-  }
+  const pack = packLayers(palette, options.clubPack, sources);
   // Red light's veil dims what lights the screen (imagery, public land, the shading) under the
   // lines and names drawn in its reds.
-  const shaded = overlays.filter((p) => p.draw.part === 'publicLand' || p.draw.part === 'hillshade');
+  const shaded = overlays.filter(
+    (p) => p.draw.part === 'publicLand' || p.draw.part === 'hillshade',
+  );
   const lines = overlays.filter((p) => !shaded.includes(p));
   const veil: MapStyleLayer[] = palette.veil
     ? [
         {
           id: RED_LIGHT_VEIL,
           type: 'background',
-          paint: { 'background-color': palette.veil.veil, 'background-opacity': palette.veil.veilOpacity },
+          paint: {
+            'background-color': palette.veil.veil,
+            'background-opacity': palette.veil.veilOpacity,
+          },
         },
       ]
     : [];
   const layers = [
-    ground,
+    groundLayer(palette),
     ...baseLayers!.layers.under,
     ...pack,
     ...shaded.flatMap((p) => p.layers.under),
@@ -649,6 +722,35 @@ export function buildMapStyle(choices: LayerChoices, options: MapStyleOptions): 
     layers,
   };
 }
+
+/**
+ * A basemap's thumbnail in Layers in a theme: a still render of its style (the web's
+ * scripts/basemap-thumbs.ts draws each with MapLibre in headless Chromium over BASEMAP_THUMB_AT),
+ * the asset packages/shared/assets/basemaps/<name>.jpg. Hybrid in the dark and in daylight are
+ * one picture; Topo is Night Scout's in the dark.
+ */
+export const basemapThumbName = (basemap: BasemapLayerId, theme: ThemeName): string =>
+  `${basemap}-${styleIdFor(BASEMAP_LAYERS[basemap].base, theme)}`;
+
+/** Every thumbnail there is, one per basemap and style it can be drawn in. */
+export const BASEMAP_THUMB_NAMES: readonly string[] = [
+  ...new Set(
+    (Object.keys(BASEMAP_LAYERS) as BasemapLayerId[]).flatMap((basemap) =>
+      (['light', 'dark', 'red'] as const).map((theme) => basemapThumbName(basemap, theme)),
+    ),
+  ),
+];
+
+/**
+ * Where the thumbnails are drawn: Cheaha, Alabama's high point (ridges, timber, a lake, roads and
+ * trails, a park edge), at MapLibre zoom 13.5, 216 x 144 px (the 72 x 48 thumbnail at 3x).
+ */
+export const BASEMAP_THUMB_AT = {
+  center: [-85.8086, 33.4853] as [number, number],
+  zoom: 13.5,
+  width: 216,
+  height: 144,
+} as const;
 
 /** A basemap layer's style with no overlays switched on (its preset's own, if any). */
 export const basemapStyle = (basemap: BasemapLayerId, options: MapStyleOptions): MapStyle =>

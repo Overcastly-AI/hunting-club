@@ -590,6 +590,14 @@ export const DEFAULT_BASEMAP_LAYER: BasemapLayerId = 'hybrid';
  */
 export const baseOf = (id: BasemapLayerId): BasemapId => BASE_PACKS[BASEMAP_LAYERS[id].base];
 
+/** The tile service a basemap layer is drawn on (the aerial, or the vector paper). */
+export const baseService = (id: BasemapLayerId): TileServiceId =>
+  BASE_SERVICES[BASEMAP_LAYERS[id].base];
+
+/** The base a club map pack of a USGS basemap is drawn on (the inverse of `baseOf`'s packs). */
+export const packBase = (id: BasemapId): BasemapBase =>
+  BASEMAP_BASES.find((base) => BASE_PACKS[base] === id)!;
+
 /** Credits joined into one line, each part once ("USDA, USGS The National Map"). */
 function joinCredits(credits: readonly (string | null)[]): string {
   const parts = credits.flatMap((c) => (c ? c.split(', ') : []));
@@ -791,6 +799,25 @@ export const layersOn = (choices: LayerChoices): MapLayer[] => [
 /** The map's credit line: the credits of the layers that are on, each part once. */
 export const layerCredit = (choices: LayerChoices): string =>
   joinCredits(layersOn(choices).map((layer) => layer.credit));
+
+/**
+ * The phone's footer credit (`footerCredit` of each service drawn, each part once): OpenStreetMap
+ * and USGS always on the map, the full credit one tap away under Map data.
+ */
+export const footerCredit = (choices: LayerChoices): string =>
+  joinCredits(
+    servicesDrawn(choices).map((id) => {
+      const service = TILE_SERVICES[id];
+      return service.footerCredit === undefined ? service.credit : service.footerCredit;
+    }),
+  );
+
+/**
+ * The map's footer credit: the layers on, and the club's map pack where one is drawn under them
+ * (a USGS basemap of its own, so its source is credited too).
+ */
+export const mapCredit = (choices: LayerChoices, packCredit?: string | null): string =>
+  joinCredits([layerCredit(choices), packCredit ?? null]);
 
 /**
  * The Map data line under the layers (the app's sheet and the web's panel): the short credit of

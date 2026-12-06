@@ -6,15 +6,13 @@ import {
 
 import {
   TILE_SERVICES,
+  serviceStyle,
   tileServiceBySource,
-  type BasemapId,
-  type RasterOverlayId,
   type TileServiceId,
 } from '@huntclub/shared';
 
 import type { SqlDatabase } from '../db/types';
 import { writeDocument } from '../storage/documents';
-import { rasterStyle } from './basemaps';
 import {
   deleteMapPack,
   insertMapPack,
@@ -27,12 +25,13 @@ import { DOWNLOAD_LIMITS, downloadServices, type Bounds, type DetailLevel } from
 
 /**
  * Offline map downloads with MapLibre's offline pack manager. Tiles come
- * straight from USGS; nothing goes through our backend.
+ * straight from their hosts (USGS, AWS Terrain Tiles, OpenFreeMap); nothing goes
+ * through our backend.
  *
- * MapLibre's offline packs need a style URL, so each layer's style (one tile
- * service: a basemap, or a cached overlay such as the hillshade) is written to the
- * app's documents folder and referenced by file:// URL. The live map's style
- * (rasterStyle) uses the same tile URLs, so it hits the downloaded tiles.
+ * MapLibre's offline packs need a style URL, so each service's style (shared
+ * `serviceStyle`: the aerial, the elevation, or the vector paper with its glyphs)
+ * is written to the app's documents folder and referenced by file:// URL. The
+ * live map's style uses the same tile URLs, so it hits the downloaded tiles.
  */
 const STYLE_FOLDER = 'map-styles';
 
@@ -47,7 +46,7 @@ function offlineStyleUrl(service: TileServiceId): Promise<string> {
   return writeDocument(
     STYLE_FOLDER,
     `${TILE_SERVICES[service].source}.json`,
-    JSON.stringify(rasterStyle([{ service, opacity: 1 }])),
+    JSON.stringify(serviceStyle(service)),
   );
 }
 
@@ -107,15 +106,16 @@ export type DownloadRequest = {
   name: string;
   bounds: Bounds;
   level: Pick<DetailLevel, 'minZoom' | 'maxZoom'>;
-  basemaps: readonly BasemapId[];
+  /** The basemaps' services (the aerial, or the vector paper and its elevation). */
+  basemaps: readonly TileServiceId[];
   /**
-   * The cached overlays drawn now (shared `cachedOverlaysDrawn`: hillshade and water when they are
-   * on), saved alongside. Exports (contours, roads) are live only and never saved.
+   * The services the map draws now (shared `savedServicesDrawn`), saved alongside. Exports
+   * (contours, public land) are live only and never saved.
    */
-  overlays?: readonly RasterOverlayId[];
+  overlays?: readonly TileServiceId[];
 };
 
-/** Starts one offline pack per layer (basemap or cached overlay) and records each in `map_packs`. */
+/** Starts one offline pack per tile service and records each in `map_packs`. */
 export async function startDownload(
   db: SqlDatabase,
   request: DownloadRequest,

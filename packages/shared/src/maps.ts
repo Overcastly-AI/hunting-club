@@ -89,8 +89,14 @@ export type TileService = {
   /** The tile zooms it serves; the map overzooms past the deepest and shows nothing above the first. */
   minTileZoom: number;
   maxTileZoom: number;
-  /** Short credit always visible on the map. */
+  /** Short credit always visible on the map (the web's footer, the Map data line). */
   credit: string;
+  /**
+   * The phone's one footer line, where `credit` does not fit beside the scale at 390 px: the
+   * shortest credit the source allows on the map (null: none there), its `credit` and full
+   * `attribution` one tap away under Map data. Unset: `credit`.
+   */
+  footerCredit?: string | null;
   /** The service's own copyrightText, shown in full from the layers panel. */
   attribution: string;
   /**
@@ -233,6 +239,7 @@ export const BASEMAPS: Record<BasemapId, Basemap> = {
     tileUrl: usgsTiles('USGSImageryOnly'),
     ...usgsCached,
     credit: 'USDA, USGS The National Map',
+    footerCredit: 'USGS',
     attribution: 'USDA, USGS The National Map: Orthoimagery.',
     averageTileBytes: 40_000,
   },
@@ -311,6 +318,7 @@ export const STYLE_TILES: Record<StyleTilesId, TileService & { id: StyleTilesId 
     minTileZoom: 0,
     maxTileZoom: 14,
     credit: 'Tilezen',
+    footerCredit: null,
     attribution: TILEZEN_ATTRIBUTION,
     // Measured 2026-12-06 over Cheaha, Alabama: 112 to 133 KB a tile from level 12 to 14.
     averageTileBytes: 130_000,
@@ -326,6 +334,7 @@ export const STYLE_TILES: Record<StyleTilesId, TileService & { id: StyleTilesId 
     minTileZoom: 0,
     maxTileZoom: 14,
     credit: OPENFREEMAP_CREDIT,
+    footerCredit: '© OpenStreetMap',
     attribution:
       'OpenFreeMap © OpenMapTiles. Data from OpenStreetMap, © OpenStreetMap contributors, available under the Open Database License (ODbL).',
     // Measured 2026-12-06 over Cheaha, Alabama: 8 to 11 KB a tile from level 12 to 14 (36 KB at 10).

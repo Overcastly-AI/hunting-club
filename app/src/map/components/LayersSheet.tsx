@@ -17,20 +17,20 @@ import {
   OVERLAY_LIMIT_PROMPT,
   overlaysToMakeRoom,
   pluralize,
-  RASTER_OVERLAY_LIMIT,
+  OVERLAY_LIMIT,
   resetLayerChoices,
   setOverlayOpacity,
   swapOverlay,
   switchOverlay,
   TILE_SERVICES,
-  tileServiceBySource,
+  sourceLabel,
   type LayerChoices,
   type MapLayer,
   type OpacityStep,
   type OverlayIconName,
   type OverlayId,
   type OverlayRow,
-  type RasterOverlayId,
+  type DrawnOverlayId,
   type TileServiceId,
 } from '@huntclub/shared';
 import {
@@ -62,7 +62,7 @@ import { STAND_ICON_COMPONENTS } from '../../components/icons';
 import { makeUiStyles, spacing, uiText, useUiTheme } from '../../theme';
 import { savedAreasOf, type MapPack, type MapPackStatus } from '../mapPacks';
 import { formatBytes } from '../tiles';
-import { BasemapThumb, type ThumbPlace } from './BasemapThumb';
+import { BasemapThumb } from './BasemapThumb';
 import {
   Badge,
   Button,
@@ -87,8 +87,6 @@ type Props = {
   onShowLegend: (id: OverlayId) => void;
   /** Overlays this map has nothing for (Club areas where the club's areas have no outlines). */
   hidden?: readonly OverlayId[];
-  /** Where the basemap thumbnails look: the map's middle. */
-  thumbAt: ThumbPlace;
   /** Frames the club's ground (its map pack, or its stands); unset with nothing to frame. */
   onFitProperty?: () => void;
   /** What Reset to default goes back to: the catalog's (the Map tab), or the club map's Hybrid. */
@@ -191,7 +189,6 @@ export function LayersSheet({
   onChoicesChange,
   onShowLegend,
   hidden,
-  thumbAt,
   onFitProperty,
   defaults,
   packs,
@@ -205,8 +202,8 @@ export function LayersSheet({
   const [saved, setSaved] = useState(openSaved);
   // The layer whose Info page is open.
   const [info, setInfo] = useState<MapLayer | null>(null);
-  // The overlay waiting to go on while the hunter picks one to turn off (RASTER_OVERLAY_LIMIT).
-  const [making, setMaking] = useState<{ on: OverlayId; off: RasterOverlayId[] } | null>(null);
+  // The overlay waiting to go on while the hunter picks one to turn off (OVERLAY_LIMIT).
+  const [making, setMaking] = useState<{ on: OverlayId; off: DrawnOverlayId[] } | null>(null);
   // A new request applies during render (no effect round trip), as MapScreen's panel does.
   const [lastOpenSaved, setLastOpenSaved] = useState(openSaved);
   if (openSaved !== lastOpenSaved) {
@@ -226,7 +223,7 @@ export function LayersSheet({
     ...(defaults ? { defaults } : {}),
   });
   const toggle = (id: OverlayId, on: boolean) => {
-    const off = on ? overlaysToMakeRoom(choices, id, RASTER_OVERLAY_LIMIT) : [];
+    const off = on ? overlaysToMakeRoom(choices, id, OVERLAY_LIMIT) : [];
     if (off.length) setMaking({ on: id, off });
     else onChoicesChange(switchOverlay(choices, id, on));
   };
@@ -271,7 +268,7 @@ export function LayersSheet({
               <SavedRow
                 key={pack.id}
                 icon={Download}
-                title={`${pack.name}, ${tileServiceBySource(pack.source)?.label ?? pack.source}`}
+                title={`${pack.name}, ${sourceLabel(pack.source)}`}
                 status={
                   <Badge
                     variant={PACK_STATUS_TONE[pack.status]}
@@ -389,7 +386,6 @@ export function LayersSheet({
             <BasemapThumb
               key={row.layer.id}
               row={row}
-              at={thumbAt}
               onPress={() => onChoicesChange(chooseBasemap(choices, row.layer.id))}
             />
           ))}

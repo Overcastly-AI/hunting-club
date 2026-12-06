@@ -39,7 +39,11 @@ export interface BasemapPalette {
   /** The aerial's paint: a slight lift so it is never muddy (null where none is drawn). */
   readonly imagery: { readonly contrast: number; readonly saturation: number } | null;
   /** Timber and grass on the paper (none over the aerial: the photo shows them). */
-  readonly cover: { readonly wood: string; readonly grass: string; readonly opacity: number } | null;
+  readonly cover: {
+    readonly wood: string;
+    readonly grass: string;
+    readonly opacity: number;
+  } | null;
   /**
    * The hillshade from the elevation tiles: its shadow and accent, the light on the slopes facing
    * the northwest at `highlightAlpha` (low over the aerial, so the photo is never washed out), and
@@ -138,18 +142,18 @@ export const basemapPalettes = {
     imagery: null,
     cover: { wood: '#202A1D', grass: '#232B1F', opacity: 0.9 },
     shade: {
-      shadow: '#050704',
-      highlight: '#3C4834',
-      highlightAlpha: 0.5,
+      shadow: '#020302',
+      highlight: '#5C6C4E',
+      highlightAlpha: 0.55,
       accent: '#0B0F09',
-      exaggeration: 0.55,
+      exaggeration: 0.75,
     },
     water: { fill: '#1B313B', line: '#4F8DB5', label: '#8FB9D6' },
     roads: {
       major: { line: '#B39866', casing: '#0D100B' },
       minor: { line: '#A3A398', casing: '#0D100B' },
     },
-    trail: { track: '#8C7B56', path: '#8C7B56' },
+    trail: { track: '#A8936A', path: '#A8936A' },
     parkEdge: '#5F9A47',
     boundary: '#7D7868',
     label: { text: '#EFE7D2', halo: '#0A0C08' },
