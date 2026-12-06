@@ -51,7 +51,9 @@ export type PartyErrorCode =
   | 'radio-not-connected'
   | 'radio-rejected'
   | 'region-unset'
-  | 'busy';
+  | 'busy'
+  /** In a club whose channels this phone doesn't have: the Club QR code must be scanned first. */
+  | 'club-channels-missing';
 
 export class PartyError extends Error {
   constructor(
@@ -108,6 +110,12 @@ export interface PartyServiceOptions {
    * disturbs, and club parties have no size cap (spec "Free vs Club").
    */
   clubChannelSet?: ChannelSet;
+  /**
+   * In a club, but without its channels (no Club QR code scanned on this phone). A party would
+   * then go on the primary channel, where the club's belongs, so starting or joining one is
+   * refused (PartyError 'club-channels-missing') until the club's channels arrive.
+   */
+  clubChannelsMissing?: boolean;
   /** Checked in now (CheckInController.sharingLocation): every radio write shares positions then. */
   sharingLocation?: () => boolean;
 }
@@ -122,6 +130,7 @@ export class PartyService extends Emitter<PartyServiceEvents> {
   /** null = no cap (parties inside a club). */
   private readonly maxMembers: number | null;
   private clubChannelSet: ChannelSet | undefined;
+  private readonly clubChannelsMissing: boolean;
   /** Where our party lives on the radio: primary, or the secondary next to the club's. */
   private readonly partyChannel: number;
   private party: StoredParty | null = null;
@@ -138,6 +147,7 @@ export class PartyService extends Emitter<PartyServiceEvents> {
     this.store = opts.store;
     this.config = { ...CORE_CONFIG.party, ...opts.config };
     this.clubChannelSet = opts.clubChannelSet;
+    this.clubChannelsMissing = !opts.clubChannelSet && (opts.clubChannelsMissing ?? false);
     this.sharingLocation = opts.sharingLocation ?? (() => false);
     this.maxMembers = this.clubChannelSet ? null : (opts.maxMembers ?? FREE_PARTY_MAX_MEMBERS);
     this.partyChannel = this.clubChannelSet ? CLUB_PARTY_CHANNEL : 0;
@@ -179,7 +189,7 @@ export class PartyService extends Emitter<PartyServiceEvents> {
   /** Starts a new party: a fresh channel with a random 256-bit key, applied to our radio. */
   async create(): Promise<PartyView> {
     return this.exclusive(async () => {
-      this.assertNoParty();
+      this.assertCanEnterParty();
       const channelSet = generatePartyChannelSet({ random: this.ctx.random });
       const id = base64UrlEncode(this.ctx.random(PARTY_ID_BYTES));
       await this.provision(channelSet);
@@ -206,7 +216,7 @@ export class PartyService extends Emitter<PartyServiceEvents> {
         throw new PartyError('club-link', 'This is a club code: sign in to the club to join');
       }
       if (this.party?.id === parsed.target.partyId) return this.view(this.party);
-      this.assertNoParty();
+      this.assertCanEnterParty();
       await this.provision(parsed.channelSet);
       const view = await this.enter({
         id: parsed.target.partyId,
@@ -423,7 +433,11 @@ export class PartyService extends Emitter<PartyServiceEvents> {
     return p.members.length + 1;
   }
 
-  private assertNoParty(): void {
+  /** Not in a party already, and never on the club's primary channel (clubChannelsMissing). */
+  private assertCanEnterParty(): void {
+    if (this.clubChannelsMissing) {
+      throw new PartyError('club-channels-missing', 'Scan the Club QR code before a party');
+    }
     if (this.party) throw new PartyError('already-in-party', 'Leave your current party first');
   }
 

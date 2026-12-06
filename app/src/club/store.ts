@@ -1,7 +1,7 @@
 /**
  * The phone's copy of its clubs (SQLite), so club features work offline. The club's
- * channel key is not here: it lives in secure storage (the Club QR link, or for a club
- * admin the key from the club API; sync.ts).
+ * channel key is not here: it lives in secure storage (each club's Club QR link, or for a club
+ * admin the key from the club API; sync.ts). Clubs are told apart by id, never by name.
  * the club row in `groups` (with this phone's membership, cached entitlement and any
  * invite still to redeem), and the club's stands and areas with their mesh ids.
  */
@@ -22,7 +22,7 @@ import type { SqlDatabase } from '../db/types';
 import { renumberingOf, unsyncedPlaceIds, type Renumbered } from './edits';
 import { saveClubMembers } from './members';
 import type { RadioClub } from '../radio/RadioServices';
-import { SECURE_KEYS, type SecureStorage } from '../storage/secure';
+import { SECURE_KEYS, type SecureKey, type SecureStorage } from '../storage/secure';
 
 /** A club as the Club tab shows it. */
 export type LocalClub = {
@@ -225,7 +225,7 @@ type ClubRow = {
 export async function loadClubs(db: SqlDatabase): Promise<LocalClub[]> {
   const rows = await db.getAllAsync<ClubRow>(
     `SELECT id, name, my_user_id, my_role, features_until, pending_invite, synced_at, overdue_grace_minutes
-     FROM groups WHERE kind = 'club' ORDER BY name`,
+     FROM groups WHERE kind = 'club' ORDER BY name, id`,
   );
   return rows.map((r) => ({
     id: r.id,
@@ -340,58 +340,132 @@ export async function loadClubPlan(db: SqlDatabase, clubId: string): Promise<Clu
   };
 }
 
-/** Club id to radio key (base64, as the club API sends it). Keystore only; never log it. */
-export type AdminClubKeys = Record<string, string>;
+/** Club id to a secret, kept as one JSON entry in the keystore. Never log the values. */
+type ClubSecrets = Record<string, string>;
 
-/** The radio keys the club API gave this phone's account as a club admin (sync.ts). */
-export async function loadAdminClubKeys(
+async function loadClubSecrets(
   secrets: Pick<SecureStorage, 'get'>,
-): Promise<AdminClubKeys> {
-  const saved = await secrets.get(SECURE_KEYS.clubAdminKeys);
-  return saved ? (JSON.parse(saved) as AdminClubKeys) : {};
+  key: SecureKey,
+): Promise<ClubSecrets> {
+  const saved = await secrets.get(key);
+  return saved ? (JSON.parse(saved) as ClubSecrets) : {};
 }
 
-export async function saveAdminClubKeys(
+async function saveClubSecrets(
+  secrets: Pick<SecureStorage, 'set' | 'delete'>,
+  key: SecureKey,
+  values: ClubSecrets,
+): Promise<void> {
+  if (Object.keys(values).length === 0) await secrets.delete(key);
+  else await secrets.set(key, JSON.stringify(values));
+}
+
+/** Club id to radio key (base64, as the club API sends it). Keystore only; never log it. */
+export type AdminClubKeys = ClubSecrets;
+
+/** The radio keys the club API gave this phone's account as a club admin (sync.ts). */
+export const loadAdminClubKeys = (secrets: Pick<SecureStorage, 'get'>): Promise<AdminClubKeys> =>
+  loadClubSecrets(secrets, SECURE_KEYS.clubAdminKeys);
+
+export const saveAdminClubKeys = (
   secrets: Pick<SecureStorage, 'set' | 'delete'>,
   keys: AdminClubKeys,
+): Promise<void> => saveClubSecrets(secrets, SECURE_KEYS.clubAdminKeys, keys);
+
+/** The Club QR code link of a club's channels, decoded; undefined for anything else. */
+function clubLinkOf(link: string): { clubId: string; channelSet: ChannelSet } | undefined {
+  const parsed = decodeJoinUrl(link);
+  return parsed.target.kind === 'club'
+    ? { clubId: parsed.target.clubId, channelSet: parsed.channelSet }
+    : undefined;
+}
+
+/**
+ * Club id to the Club QR code link scanned for it (each holds that club's channel key). A link
+ * saved before links were kept per club (the last one scanned) counts for its own club.
+ */
+export async function loadClubJoinLinks(secrets: Pick<SecureStorage, 'get'>): Promise<ClubSecrets> {
+  const [links, legacy] = await Promise.all([
+    loadClubSecrets(secrets, SECURE_KEYS.clubJoinLinks),
+    secrets.get(SECURE_KEYS.legacyClubJoinLink),
+  ]);
+  const legacyClub = legacy ? clubLinkOf(legacy) : undefined;
+  if (legacy && legacyClub && !(legacyClub.clubId in links)) links[legacyClub.clubId] = legacy;
+  return links;
+}
+
+/**
+ * Saves a club's Club QR code link next to the other clubs' (joining one club never drops
+ * another's channels), and moves an older single link in with them.
+ */
+export async function saveClubJoinLink(
+  secrets: Pick<SecureStorage, 'get' | 'set' | 'delete'>,
+  clubId: string,
+  link: string,
 ): Promise<void> {
-  if (Object.keys(keys).length === 0) await secrets.delete(SECURE_KEYS.clubAdminKeys);
-  else await secrets.set(SECURE_KEYS.clubAdminKeys, JSON.stringify(keys));
+  const links = await loadClubJoinLinks(secrets);
+  links[clubId] = link;
+  await saveClubSecrets(secrets, SECURE_KEYS.clubJoinLinks, links);
+  await secrets.delete(SECURE_KEYS.legacyClubJoinLink);
 }
 
 /**
  * Every club's channels saved on this phone: an admin's key from the club API (fresh from the
- * last sync, so a reset key is followed), else the Club QR link's.
+ * last sync, so a reset key is followed), else that club's own Club QR link.
  */
 async function savedClubChannels(
   secrets: Pick<SecureStorage, 'get'>,
 ): Promise<{ clubId: string; channelSet: ChannelSet }[]> {
-  const [link, adminKeys] = await Promise.all([
-    secrets.get(SECURE_KEYS.clubJoinLink),
+  const [links, adminKeys] = await Promise.all([
+    loadClubJoinLinks(secrets),
     loadAdminClubKeys(secrets),
   ]);
   const saved = Object.entries(adminKeys).map(([clubId, key]) => ({
     clubId,
     channelSet: clubChannelSet(key),
   }));
-  const parsed = link ? decodeJoinUrl(link) : undefined;
-  if (parsed?.target.kind === 'club' && !(parsed.target.clubId in adminKeys)) {
-    saved.push({ clubId: parsed.target.clubId, channelSet: parsed.channelSet });
+  for (const [clubId, link] of Object.entries(links)) {
+    const club = clubLinkOf(link);
+    if (club?.clubId === clubId && !(clubId in adminKeys)) saved.push(club);
   }
   return saved;
+}
+
+/** The club picked for the radio (joined last, or chosen on the Club tab), by id; or null. */
+export async function loadRadioClubId(db: SqlDatabase): Promise<string | null> {
+  const row = await db.getFirstAsync<{ radio_club_id: string | null }>(
+    'SELECT radio_club_id FROM app_state WHERE id = 1',
+  );
+  return row?.radio_club_id ?? null;
+}
+
+export async function saveRadioClubId(db: SqlDatabase, clubId: string): Promise<void> {
+  await db.runAsync('UPDATE app_state SET radio_club_id = ? WHERE id = 1', clubId);
+}
+
+/**
+ * The club the radio hunts with, of those listed for the account: the one picked by id if it is
+ * listed, else the first (clubs list by name, then id, so the same one every time). Never by
+ * name: two clubs can share one.
+ */
+export function radioClubOf<T extends { id: string }>(
+  visible: readonly T[],
+  pickedId: string | null,
+): T | undefined {
+  return visible.find((club) => club.id === pickedId) ?? visible[0];
 }
 
 /** What the radio uses of the clubs: the account's club, and channels it must never use. */
 export type ClubRadio = {
   club: RadioClub | null;
-  /** The saved Club QR link's channels when its club is hidden from the account. */
+  /** The saved channels of every club hidden from the account. */
   hiddenClubChannels: ChannelSet[];
 };
 
 /**
  * What the radio services need, from the clubs listed for the signed-in account
- * (clubsForAccount): the first one's stands and areas with mesh ids, the admin's grace
- * time, and that club's saved channels (an admin's key from the club API, else the Club QR
+ * (clubsForAccount): the radio club's (radioClubOf) stands and areas with mesh ids, the admin's
+ * grace time, and that club's saved channels (an admin's key from the club API, else the Club QR
  * link). Saved channels of a club hidden from the account are returned only as channels never
  * to use.
  * `renumbered`: the places the sync just gave another mesh id (edits.ts), for the radio to
@@ -407,7 +481,7 @@ export async function loadClubRadio(
   const hiddenClubChannels = saved
     .filter((s) => !visible.some((c) => c.id === s.clubId))
     .map((s) => s.channelSet);
-  const club = visible[0];
+  const club = radioClubOf(visible, await loadRadioClubId(db));
   if (!club) return { club: null, hiddenClubChannels };
   const [stands, areas] = await Promise.all([
     loadClubStands(db, club.id),
