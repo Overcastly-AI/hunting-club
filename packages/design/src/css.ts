@@ -35,6 +35,9 @@ export const DESKTOP_MEDIA = `(min-width: ${breakpoints.desktop}px)`;
 /** Below this width the compact type sizes apply (phones). */
 export const COMPACT_MEDIA = `(max-width: ${breakpoints.tablet - 1}px)`;
 
+/** The reader asked for less motion: animations land at once (the map's 3D tilt too). */
+export const REDUCED_MOTION_MEDIA = '(prefers-reduced-motion: reduce)';
+
 /** Under desktop width and shorter than a tablet: a phone on its side (`SHORT_WINDOW`). */
 export const SHORT_MEDIA = `(max-width: ${SHORT_WINDOW.maxWidth}px) and (max-height: ${SHORT_WINDOW.maxHeight}px)`;
 

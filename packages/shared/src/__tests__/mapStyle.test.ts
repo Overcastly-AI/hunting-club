@@ -17,6 +17,7 @@ import {
   buildMapStyle,
   CLUB_PACK_SOURCE,
   clubPackSource,
+  canTilt,
   CONTOUR_SOURCE,
   isLightMap,
   packStyle,
@@ -24,8 +25,16 @@ import {
   serviceStyle,
   STYLE_GLYPHS,
   styleIdFor,
+  TILT,
+  TILT_HIDDEN_LAYERS,
   type MapStyle,
 } from '../mapStyle';
+
+/** A stand-in for the pre-built contour tiles (CONTOUR_SOURCE is null until they ship). */
+const PREBUILT_CONTOURS = {
+  url: 'pmtiles://https://example.test/contours.pmtiles',
+  attribution: 'USGS',
+};
 
 const ids = (style: MapStyle) => style.layers.map((l) => l.id);
 const urls = (style: MapStyle) =>
@@ -182,16 +191,68 @@ describe('the map styles', () => {
     const on = switchOverlay(DEFAULT_LAYER_CHOICES, 'contours', true);
     // Switched on today: the USGS export.
     expect(ids(buildMapStyle(on, { theme: 'dark' }))).toContain('contours');
-    const contours = {
-      url: 'pmtiles://https://example.test/contours.pmtiles',
-      attribution: 'USGS',
-    };
-    const style = buildMapStyle(on, { theme: 'dark', contours });
-    expect(style.sources.contours).toEqual({ type: 'vector', ...contours });
+    const style = buildMapStyle(on, { theme: 'dark', contours: PREBUILT_CONTOURS });
+    expect(style.sources.contours).toEqual({ type: 'vector', ...PREBUILT_CONTOURS });
     expect(ids(style)).toEqual(
       expect.arrayContaining(['contours-minor', 'contours-index', 'contours-label']),
     );
     expect(Object.keys(style.sources)).not.toContain(TILE_SERVICES.contours.source);
+  });
+
+  describe('tilted to 3D', () => {
+    const tilted = basemapStyle('hybrid', { theme: 'dark', tilted: true });
+
+    it('raise Hunt Hybrid on the Terrarium elevation, 1.5 times, seen from 60 degrees', () => {
+      expect(TILT.pitch).toBe(60);
+      expect(TILT.exaggeration).toBe(1.5);
+      expect(tilted.terrain).toEqual({ source: TILT.source, exaggeration: 1.5 });
+      // Its own source of the hillshade's tiles: the same host, so the CSP needs nothing new.
+      const terrain = tilted.sources[TILT.source]!;
+      expect(terrain).toEqual(hybrid.sources[STYLE_TILES.dem.source]);
+      expect(terrain.type).toBe('raster-dem');
+      expect(terrain.encoding).toBe('terrarium');
+      expect(urls(tilted).every((url) => MAP_TILE_ORIGINS.some((o) => url.startsWith(o)))).toBe(
+        true,
+      );
+      // Everything else is the flat style's.
+      expect(tilted.layers).toEqual(hybrid.layers);
+      expect(hybrid.terrain).toBeUndefined();
+      expect(hybrid.sky).toBeUndefined();
+    });
+
+    it("hang Hybrid's hazy sky over it, fogging the far ridges", () => {
+      const { sky } = basemapPalettes.hybrid;
+      expect(tilted.sky).toMatchObject({
+        'sky-color': sky.sky,
+        'horizon-color': sky.horizon,
+        'fog-color': sky.fog,
+      });
+      for (const key of ['sky-horizon-blend', 'horizon-fog-blend', 'fog-ground-blend'])
+        expect(tilted.sky![key]).toBeGreaterThan(0);
+    });
+
+    it('tilt only the aerial: Topo, Night Scout and red light stay flat', () => {
+      expect(canTilt('hybrid', 'dark')).toBe(true);
+      expect(canTilt('hybrid', 'light')).toBe(true);
+      expect(canTilt('topo', 'light')).toBe(false);
+      expect(canTilt('topo', 'dark')).toBe(false);
+      expect(canTilt('hybrid', 'red')).toBe(false);
+      const topo = basemapStyle('topo', { theme: 'light', tilted: true });
+      expect(topo).toEqual(basemapStyle('topo', { theme: 'light' }));
+    });
+
+    it('leave the minor contours out, so only the index lines draw on the raised ground', () => {
+      expect(TILT_HIDDEN_LAYERS).toEqual(['contours-minor']);
+      const on = switchOverlay(DEFAULT_LAYER_CHOICES, 'contours', true);
+      const flat = ids(buildMapStyle(on, { theme: 'dark', contours: PREBUILT_CONTOURS }));
+      const tiltedIds = ids(
+        buildMapStyle(on, { theme: 'dark', contours: PREBUILT_CONTOURS, tilted: true }),
+      );
+      expect(flat).toContain('contours-minor');
+      expect(tiltedIds).toEqual(flat.filter((id) => id !== 'contours-minor'));
+      // Today's raster export has no minor layer: tilted, it draws as it does flat.
+      expect(ids(buildMapStyle(on, { theme: 'dark', tilted: true }))).toContain('contours');
+    });
   });
 
   it('name one thumbnail per basemap and style', () => {

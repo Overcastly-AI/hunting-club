@@ -38,7 +38,10 @@ import {
  * types in the shared package): the app and the web each hand it to their own MapLibre, which
  * checks it against the spec (and the render check, scripts/mapRenders.ts, draws every style).
  */
-export type MapStyleSource = { type: 'raster' | 'raster-dem' | 'vector' } & Record<string, unknown>;
+export type MapStyleSource = { type: 'raster' | 'raster-dem' | 'vector' | 'geojson' } & Record<
+  string,
+  unknown
+>;
 export type MapStyleLayer = {
   id: string;
   type: 'background' | 'raster' | 'hillshade' | 'fill' | 'line' | 'symbol';
@@ -56,7 +59,47 @@ export type MapStyle = {
   glyphs?: string;
   sources: Record<string, MapStyleSource>;
   layers: MapStyleLayer[];
+  /** The ground raised from an elevation source (only while tilted, `TILT`). */
+  terrain?: { source: string; exaggeration: number };
+  /** The sky over the horizon and the fog on the far ground (only while tilted). */
+  sky?: Record<string, string | number>;
 };
+
+/**
+ * 3D tilt (the UI Director's MapLibre brief, item 4): the aerial raised on the AWS Terrarium
+ * elevation (the hillshade's own tiles, read again as a source of their own so the shading keeps
+ * its detail) half again as tall as it is, seen from 60 degrees off straight down, under a hazy
+ * sky that fogs the far ridges. The web's one-tap 3D on Hunt Hybrid; MapLibre React Native draws
+ * no terrain, so the app never tilts (it never asks for `tilted`, and shows no toggle).
+ */
+export const TILT = {
+  /** The camera's pitch, degrees from straight down. */
+  pitch: 60,
+  /** How much taller than life the ground is drawn. */
+  exaggeration: 1.5,
+  /** The terrain's own source id (the same elevation tiles as the hillshade's). */
+  source: 'terrain',
+  /** The tilt's ease in and out, ms (none with prefers-reduced-motion). */
+  durationMs: 900,
+  /** A tilted map's ease to a place (a zoom button, Fit property, a place found), ms. */
+  moveMs: 450,
+  /** How far the sky fades into the horizon, and the horizon into the fog (MapLibre's blends). */
+  blend: { skyHorizon: 0.6, horizonFog: 0.5, fogGround: 0.4, atmosphere: 0 },
+} as const;
+
+/** The web's 3D toggle's spoken name (its tooltip; a screen reader adds on or off). */
+export const TILT_CONTROL = '3D terrain';
+
+/**
+ * The layers a tilted map leaves out: the minor contours, so only the index lines (200 ft, 100 ft
+ * close in) draw over the raised ground, which otherwise fills with lines at the horizon. The
+ * hook for the pre-built contours (CONTOUR_SOURCE); the raster contour export has no minor layer.
+ */
+export const TILT_HIDDEN_LAYERS: readonly string[] = ['contours-minor'];
+
+/** Whether a basemap can tilt to 3D in a theme: the aerial's (Hunt Hybrid's) palette has a sky. */
+export const canTilt = (basemap: BasemapLayerId, theme: ThemeName): boolean =>
+  stylePalette(BASEMAP_LAYERS[basemap].base, theme).sky !== null;
 
 /**
  * OpenFreeMap's glyphs for the basemap's names (Noto Sans: the owner's font decision for map
@@ -584,6 +627,8 @@ export type MapStyleOptions = {
   clubPack?: MapStyleSource | null;
   /** The pre-built contours (CONTOUR_SOURCE unless given). */
   contours?: ContourSource | null;
+  /** Tilted to 3D (`TILT`): terrain, sky and fog, where the basemap `canTilt` (else ignored). */
+  tilted?: boolean;
 };
 
 /** The plain ground under everything: the paper, or what shows before the aerial loads. */
@@ -704,6 +749,7 @@ export function buildMapStyle(choices: LayerChoices, options: MapStyleOptions): 
         },
       ]
     : [];
+  const tilt = options.tilted && palette.sky ? tiltSpec(palette.sky, sources) : null;
   const layers = [
     groundLayer(palette),
     ...baseLayers!.layers.under,
@@ -712,7 +758,7 @@ export function buildMapStyle(choices: LayerChoices, options: MapStyleOptions): 
     ...veil,
     ...lines.flatMap((p) => p.layers.under),
     ...parts.flatMap((p) => p.layers.names),
-  ];
+  ].filter((l) => !tilt || !TILT_HIDDEN_LAYERS.includes(l.id));
   const usesGlyphs = layers.some((l) => l.type === 'symbol');
   return {
     version: 8,
@@ -720,6 +766,28 @@ export function buildMapStyle(choices: LayerChoices, options: MapStyleOptions): 
     ...(usesGlyphs ? { glyphs: STYLE_GLYPHS } : {}),
     sources,
     layers,
+    ...tilt,
+  };
+}
+
+/** A tilted style's terrain (its source added to `sources`) and sky, in the palette's sky. */
+function tiltSpec(
+  sky: NonNullable<BasemapPalette['sky']>,
+  sources: Record<string, MapStyleSource>,
+): Pick<MapStyle, 'terrain' | 'sky'> {
+  sources[TILT.source] = sourceSpec(TILE_SERVICES.dem);
+  const { blend } = TILT;
+  return {
+    terrain: { source: TILT.source, exaggeration: TILT.exaggeration },
+    sky: {
+      'sky-color': sky.sky,
+      'horizon-color': sky.horizon,
+      'fog-color': sky.fog,
+      'sky-horizon-blend': blend.skyHorizon,
+      'horizon-fog-blend': blend.horizonFog,
+      'fog-ground-blend': blend.fogGround,
+      'atmosphere-blend': blend.atmosphere,
+    },
   };
 }
 
