@@ -34,6 +34,7 @@ import {
   standEditTitle,
   newStand,
   STAND_MOVE,
+  ClubApiRequestError,
 } from '@huntclub/shared';
 import { mapChrome, sheetLayout, uiThemes, type SheetDetent } from '@huntclub/design';
 import {
@@ -127,7 +128,17 @@ async function openEditor(
 ) {
   const admin = role === 'admin';
   const ground = { ...(stands ? { stands } : {}), ...(boundary ? { boundary } : {}) };
-  const cloud = fakeClubApi({ ...PAID, admin: admin && !demoted, offline, areas, ...ground });
+  const cloud = fakeClubApi({
+    ...PAID,
+    admin: admin && !demoted,
+    onRoster: true,
+    offline,
+    areas,
+    ...ground,
+  });
+  // Demoted since the last sync that reached this phone: the role it shows is the old one, so
+  // the club list does not come through (else the sync would bring the new role first).
+  if (demoted) cloud.listMyClubs.mockRejectedValue(new ClubApiRequestError('network', 0));
   const synced = fakeClubApi({ ...PAID, admin, areas, ...ground });
   const { db, wrap } = await clubWrapper(
     { session: fakeSession(true), api: cloud, secrets: memorySecureStorage() },

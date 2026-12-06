@@ -192,7 +192,8 @@ function RadioProbe() {
 it("the radio's club channel and paid features follow the signed-in account", async () => {
   const secrets = memorySecureStorage();
   const session = fakeSession(true, '00000000-0000-4000-8000-0000000000bb');
-  const { db, wrap } = await setup({ session, api: fakeClubApi(), secrets });
+  // No signal: what shows is only what this phone has saved.
+  const { db, wrap } = await setup({ session, api: fakeClubApi({ offline: true }), secrets });
   // Account A (USER_ID) joined Oak Ridge (its key in the keystore) and synced paid features.
   await joinClubFromLink(db, secrets, clubJoinUrl(), { displayName: 'Max', initials: 'MX' }, NOW);
   await syncClub(db, fakeClubApi({ featuresUntil: '2027-09-01T00:00:00.000Z' }), CLUB_ID, NOW);
@@ -427,7 +428,7 @@ describe('a queued map edit the club refused in a background sync', () => {
 
 it('shows a renamed name the club refused in the same place, why in its words, until OK', async () => {
   // The club lapsed after this hunter synced it: it refuses the new name.
-  const cloud = fakeClubApi();
+  const cloud = fakeClubApi({ onRoster: true });
   cloud.updateMemberProfile.mockRejectedValue(new ClubApiRequestError('club_inactive', 403));
   const { db, wrap } = await setup({
     session: fakeSession(true),
@@ -497,4 +498,25 @@ describe('signed in on a phone the club was never scanned on (owner bug 2026-12-
     expect(await screen.findByRole('header', { name: 'Oak Ridge' })).toBeTruthy();
     expect(screen.getByText(editCopy.entry)).toBeTruthy();
   });
+});
+
+it('says a club that took this account off its roster is radio only: no role, features or name sent (owner bug 2026-12-06)', async () => {
+  const cloud = fakeClubApi(); // GET /me/clubs no longer lists the club
+  const { db, wrap } = await setup({
+    session: fakeSession(true),
+    api: cloud,
+    secrets: memorySecureStorage(),
+  });
+  const max = { displayName: 'Max', initials: 'MX' };
+  await joinClubFromLink(db, memorySecureStorage(), clubJoinUrl(), max, NOW);
+  await syncClub(db, fakeClubApi({ featuresUntil: '2027-09-01T00:00:00.000Z' }), CLUB_ID, NOW);
+  await queueNameSync(db, { displayName: 'Kelsey Jones', initials: 'KJ' }, NOW);
+
+  await render(wrap(<ClubSection now={() => NOW} />));
+  expect(await screen.findByText(clubCopy.section.notOnRoster)).toBeTruthy();
+  expect(screen.queryByText(clubCopy.section.role.member)).toBeNull();
+  expect(screen.queryByText(clubCopy.section.featuresOpen)).toBeNull();
+  expect(screen.queryByText(clubCopy.section.members)).toBeNull();
+  expect(cloud.updateMemberProfile).not.toHaveBeenCalled();
+  expect(await loadRefusedEdits(db)).toEqual([]);
 });

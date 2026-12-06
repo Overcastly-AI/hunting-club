@@ -238,7 +238,8 @@ export function ClubStateProvider({
       refused: 0,
       renumbered: [],
     }));
-    const { failed, refused } = await syncAllClubs(db, api, secrets, now(), mapPackSync);
+    const userId = (await session.user())?.userId;
+    const { failed, refused } = await syncAllClubs(db, api, secrets, now(), mapPackSync, userId);
     // Said on the Club tab and the join screen, not counted as "could not reach the club".
     setInviteRefusals(Object.fromEntries(refused.map((r) => [r.clubId, r.reason])));
     // Any edit still waiting stays on the map over what was downloaded.
@@ -299,14 +300,15 @@ export function ClubStateProvider({
 
   const join = useCallback(
     async (url: string, profile: MemberJoin) => {
-      const clubId = await joinClubFromLink(db, secrets, url, profile, now());
+      const userId = (await session.isSignedIn()) ? (await session.user())?.userId : undefined;
+      const clubId = await joinClubFromLink(db, secrets, url, profile, now(), userId);
       // A new code for a club whose invite was refused: nothing refused about this one yet.
       setInviteRefusals(({ [clubId]: _old, ...others }) => others);
       await reload();
       await sync().catch(() => undefined); // offline is fine: it syncs later
       return clubId;
     },
-    [db, now, reload, secrets, sync],
+    [db, now, reload, secrets, session, sync],
   );
 
   // Load once, then sync when signed in (silently: offline is normal in the field).

@@ -145,6 +145,37 @@ describe('an expired guest renews with a new guest invite', () => {
   });
 });
 
+describe('an admin or member scanning their own club (owner bug 2026-12-06)', () => {
+  const memberOf = async (name: string, clubName = 'Oak Ridge') =>
+    (await w.data.listMembers(SERVICE, w.club(clubName))).find((m) => m.userId === w.user(name));
+
+  it('returns the admin unchanged: role, name and seat untouched, no use consumed', async () => {
+    const token = await w.createInvite('Oak Ridge');
+    const before = await memberOf('ada');
+    const result = await w.data.redeemInvite(w.as('ada'), token, profile('Kelsey'));
+    expect(result).toEqual(before);
+    expect(await memberOf('ada')).toEqual(before);
+    expect(
+      (await w.data.listInvites(SERVICE, w.club('Oak Ridge'))).find((i) => i.token === token),
+    ).toMatchObject({ uses: 0 });
+  });
+
+  it('never lets a guest invite turn an admin or member into a guest', async () => {
+    const token = await w.createInvite('Oak Ridge', {
+      role: 'guest',
+      memberExpiresAt: w.clock.inDays(1),
+    });
+    expect((await redeem('ada', token)).role).toBe('admin');
+    expect((await redeem('max', token)).role).toBe('member');
+    expect((await memberOf('ada'))?.expiresAt).toBeUndefined();
+  });
+
+  it('answers with the membership even when the plan lapsed or the invite expired', async () => {
+    expect((await redeem('lou', tokens.lapsed!)).role).toBe('admin');
+    expect((await redeem('ada', tokens.expired!)).role).toBe('admin');
+  });
+});
+
 describe('who may redeem', () => {
   it('a request without a user (the service) is rejected', async () => {
     await expectCode(
