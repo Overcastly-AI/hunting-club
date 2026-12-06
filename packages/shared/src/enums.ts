@@ -126,6 +126,8 @@ export const CLUB_API_ERRORS = [
   'last_admin',
   /** A deployment setting (e.g. a plan's Stripe price) isn't configured yet. */
   'not_configured',
+  /** A service the API asks for the caller (the Census geocoder) did not answer in time or well. */
+  'upstream',
   /** Unexpected server failure; details are only in the server log. */
   'internal',
 ] as const;

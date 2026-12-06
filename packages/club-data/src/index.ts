@@ -21,6 +21,7 @@ const STANDS = places.placeOperations('stand');
 const OPERATIONS = {
   createClub: clubs.createClub,
   getClub: clubs.getClub,
+  authorizeAddressSearch: clubs.authorizeAddressSearch,
   listMyClubs: clubs.listMyClubs,
   updateClub: clubs.updateClub,
   deleteClub: clubs.deleteClub,

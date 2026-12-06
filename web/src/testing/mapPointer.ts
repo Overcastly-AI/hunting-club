@@ -5,34 +5,7 @@ import { slot } from '../map/slots';
 import { PLACES_MENU } from '../pages/MyClub';
 import { pressMenuTrigger } from './shell';
 
-/**
- * jsdom's PointerEvent drops the mouse fields (clientX, button) a test gives it: a MouseEvent
- * with a pointerId stands in, as browsers' PointerEvent is.
- */
-class TestPointerEvent extends MouseEvent {
-  readonly pointerId: number;
-  readonly pointerType: string;
-  constructor(
-    type: string,
-    init: MouseEventInit & { pointerId?: number; pointerType?: string; timeStamp?: number } = {},
-  ) {
-    super(type, init);
-    this.pointerId = init.pointerId ?? 1;
-    this.pointerType = init.pointerType ?? 'mouse';
-    // A given time, so a test can make a slow drag or a flick.
-    if (init.timeStamp !== undefined)
-      Object.defineProperty(this, 'timeStamp', { value: init.timeStamp });
-  }
-}
-
-/** Installs the stand-in PointerEvent around each test of the calling file. */
-export function usePointerEvents() {
-  beforeEach(() => vi.stubGlobal('PointerEvent', TestPointerEvent));
-  afterEach(() => {
-    vi.unstubAllGlobals();
-    vi.restoreAllMocks();
-  });
-}
+export { usePointerEvents } from '@huntclub/ui/testing/pointer';
 
 /** The fallback size every map has in tests. */
 export const MAP_W = 960;

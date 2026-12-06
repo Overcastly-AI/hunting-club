@@ -3,6 +3,8 @@
  * but GET /plans needs a Cognito access token; permissions are club-data's authz.
  * Bodies are validated with the @huntclub/shared schemas (by club-data, or here for
  * API-only request shapes). Errors: `{ error: { code, message } }` (ApiErrorBody).
+ * Logs carry the method, the route pattern and the status only: never ids, bodies, or the
+ * query string (the geocode route's carries an address).
  */
 import {
   ANONYMOUS,
@@ -25,6 +27,9 @@ import {
   MapPackRequestSchema,
   type MapPackRequestResponse,
   estimateClubPack,
+  GEOCODE,
+  GeocodeQuerySchema,
+  type GeocodeResponse,
   hasClubFeatures,
   RedeemInviteRequestSchema,
 } from '@huntclub/shared';
@@ -38,6 +43,7 @@ import {
   type StripeApi,
 } from './billing';
 import { errorResponse, toErrorResponse } from './errors';
+import { GEOCODE_HEADERS, geocodeAddress, type GeocodeFetch } from './geocode';
 import {
   bearerToken,
   type FunctionUrlEvent,
@@ -59,12 +65,16 @@ export interface ClubApiDeps {
   startMapPackBuild?: (build: MapPackBuild) => Promise<void>;
   now?: () => Date;
   newId?: () => string;
+  /** How the geocode route reaches the Census (default: the runtime's fetch). */
+  fetch?: GeocodeFetch;
 }
 
 interface Ctx {
   actor: Actor;
   /** Parsed JSON body (undefined when empty). */
   body: unknown;
+  /** The query string's parameters. */
+  query: URLSearchParams;
   deps: ClubApiDeps;
 }
 
@@ -279,6 +289,19 @@ function routes(data: ClubData): Route<Ctx>[] {
       },
     },
 
+    // A street address for the club's map (any member): the web admin's search, which cannot
+    // ask the Census itself (no CORS headers). The app asks the Census straight.
+    {
+      method: 'GET',
+      path: API_PATHS.geocode,
+      headers: GEOCODE_HEADERS,
+      handle: async (c, p): Promise<GeocodeResponse> => {
+        await data.authorizeAddressSearch(c.actor, p.clubId!);
+        const address = parse(GeocodeQuerySchema, c.query.get(GEOCODE.queryParam) ?? '');
+        return { results: await geocodeAddress(c.deps.fetch ?? fetch, address) };
+      },
+    },
+
     // Radio key (admins only; base64 in JSON)
     {
       method: 'GET',
@@ -379,12 +402,15 @@ export function createClubApi(deps: ClubApiDeps): Handler {
         if (!sub) throw new ClubDataError('not_authenticated', 'a valid access token is required');
         actor = userActor(sub);
       }
+      const query = new URLSearchParams(event.rawQueryString ?? '');
       const result = await match.route.handle(
-        { actor, body: parseJson(event), deps },
+        { actor, body: parseJson(event), query, deps },
         match.params,
       );
       status = match.route.status ?? 200;
-      return status === 204 ? jsonResponse(204) : jsonResponse(status, result);
+      return status === 204
+        ? jsonResponse(204, undefined, match.route.headers)
+        : jsonResponse(status, result, match.route.headers);
     } catch (error) {
       const response = toErrorResponse(error);
       status = response.statusCode;

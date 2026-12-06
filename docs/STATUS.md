@@ -35,7 +35,7 @@ Coordinator log. Updated by the coordinating session; read this first when resum
 
 | # | Sent | Request | Status | Result |
 |---|---|---|---|---|
-| 13 | 2026-12-05 18:10 | Stripe test mode for dev: SSM SecureString `/hunt-club-mesh/dev/stripe-api-key` (owner's restricted key `hunt-club-mesh-dev`, created 17:41 UTC) and `/hunt-club-mesh/dev/stripe-webhook-secret`; thin-event webhook destination to StripeWebhookUrl for the 8 handled events; report test Price IDs and Customer portal status | **Done** 2026-12-05: both SSM SecureString parameters set (values not recorded here), thin-event webhook destination to StripeWebhookUrl. Test prices (club_standard): month `price_1UjMuaCdk3GsFrgNYNX8mnlm`, year `price_1UjMuaCdk3GsFrgNkA9D5acV` | Price IDs in infra/config/dev.ts (#220, merged; Deploy dev succeeded) |
+| 13 | 2026-12-05 18:10 | Stripe test mode for dev: SSM SecureString `/hunt-club-mesh/dev/stripe-api-key` (owner's restricted key `hunt-club-mesh-dev`, created 17:41 UTC) and `/hunt-club-mesh/dev/stripe-webhook-secret`; thin-event webhook destination to StripeWebhookUrl for the 8 handled events; report test Price IDs and Customer portal status | **Done** 2026-12-05: both SSM SecureString parameters set (values not recorded here), thin-event webhook destination to StripeWebhookUrl. Test prices (club_standard): month `price_1UjMuaCdk3GsFrgNYNX8mnlm`, year `price_1UjMuaCdk3GsFrgNkA9D5acV` | Price IDs in infra/config/dev.ts (#220, merged; Deploy dev succeeded). **Verified** by the UAT retest 2026-12-05 (#220–#228): Stripe test Checkout started the club plan trial (runs through 2026-12-19) and the webhook landed |
 | 12 | 2026-11-28 | Active test plan for the UAT map pack build (UAT 15:09 got 403 club_inactive) | **Done** 16:40 UTC: UAT Test Club 045585cf-5f17-4e03-ae02-8438629189ca in `hunt-club-mesh-dev`: planId club_standard, status active, paidThrough 2026-12-28; Stripe ids marked test_uat_seed. Cost under $0.01. Note: the Request #9 seed is a different "UAT Test Club" (04f40d22-a9c5-4c23-864b-13c69df41aef). Correction: the dev table is `hunt-club-mesh-dev`; `HuntClubMeshDataDev` is the CDK construct and stack id | **Verified** in UAT retest 11-28 19:17 (read 12-02): Billing shows Active, renews 2026-12-28; build POST 202; Topo pack Ready at 288 KB |
 | 11 | 2026-11-26 19:10 | Cognito AuthSessionValidity 3 → 10 min on both clients (codes arrive in 8–11 s; hunters on weak signal) | **Done** 19:41 UTC: AuthSessionValidity 3 → 10 min on both clients = EMAIL_OTP code lifetime (API flow). Template updated | Copy update in club-data PR A |
 | 10 | 2026-11-26 18:10 | Owner rule: long-lived sign-in for hunters out of service. App client refresh token 365 d, web client 30 d (access 60 min unchanged, revocation on) | **Done** 18:36 UTC: app client refresh 365 d, web 30 d, access/ID 1 h, revocation on; Grok Bot's HuntClubMeshDataDev template updated. Existing tokens keep 30 d until next sign-in | |
@@ -331,12 +331,25 @@ Active: none (2026-12-04 10:10 UTC). At most 2 workers at a time. Remote branch 
   - The `mapChrome.ts` legend doc comment is stale ("no box, 13 px on the map halo").
   - Search result ranking (after #222).
 
+- 2026-12-06 **Merged:**
+  - #230: direct messages follow-ups: Try again reuses the packet id (no double DM on the receiver), the failure reason survives an app restart.
+  - #231: place search ranking: exact, prefix, then contains; towns before counties and states; nearer and larger first.
+  - #232: WP7 settings: Advanced radio screen, red-light night mode, text size up to 200%.
+
+  **Verified by UAT (retest of #220–#228, 2026-12-05):** Request #13's Stripe test Checkout works: the club plan trial runs through 2026-12-19 and the webhook landed. 0 Blocker, 0 Major, 0 Minor, 2 Polish (rows in the UAT and UI review table).
+
+  **Build:** TestFlight 0.1.0 (6) is available.
+
+  **In progress:** branch `uat-1206-polish` (no PR yet): the two Polish items. The shared tooltip opens on hover only for a mouse on a device that hovers and never after a touch (`packages/ui/src/lib/hover.ts`); the web's street address search goes through a new club API route `GET /clubs/:clubId/geocode?q=` (members only, Census `onelineaddress`, `{label, lat, lon}` only, 6 s timeout, private one-day caching, address never logged). Also fixes `looksLikeAddress` for numbered streets ("2101 6th St") and "6th" in mixed case. The app still asks the Census itself.
+
 ## UAT and UI review (Grok Bot)
 
 Owner rule (2026-11-26): Grok Bot runs UAT and reviews UI decisions by email. Every finding is logged here and answered in its thread.
 
 | Date | Thread / subject | Finding | Decision | PR |
 |---|---|---|---|---|
+| 2026-12-06 | UAT retest of #220–#228 | Polish (still failing after #221): Layers tooltip still showing 3 s after a tap on Close in WebKit (iPhone 15 and SE emulation); Chromium with touch is clean | Accepted: the shared `TooltipTrigger` opens on hover only for a mouse where `(hover: hover) and (pointer: fine)` matches and never after a touch (WebKit sends a still mouse move to the button under the lifted finger); keyboard focus still opens it. Unit test, and the phone check in `web/scripts/shoot.ts` now sends WebKit's move and waits 3 s | branch `uat-1206-polish` |
+| 2026-12-06 | UAT retest of #220–#228 | Polish (new): web street address search finds nothing ("2101 6th St Tuscaloosa": "Nothing found") | Accepted: new club API route `GET /clubs/:clubId/geocode?q=` (Cognito, club members, Census `onelineaddress`, `{label, lat, lon}` only, input limits, timeout, private caching, no address in logs); the web's search uses it for addresses through the shared `searchPlace`; numbered streets now count as addresses; "Nothing found" for an address says how to write one. App unchanged (Census direct) | branch `uat-1206-polish` |
 | 2026-12-05 | UAT retest of #197–#218 | Minor: public land legend illegible in the dark theme ("Not a right to hunt" all but vanished on Topo; a button did not inherit the halo) | Accepted; fixed: the chip and opened title row on the HUD (`mapChrome.legend.head`, app and web), contrast test 4.5:1 over Topo and Aerial grounds in both themes | #221 |
 | 2026-12-05 | UAT retest of #197–#218 | Minor: full-screen Club QR opened scrolled to the bottom (focus on Print, past the club name) | Accepted; fixed: focus opens on the club-name heading (`INITIAL_FOCUS`), the QR sized by the smallest of 28rem, the window width and height; checked on SE upright and phones on their side | #221 |
 | 2026-12-05 | UAT retest of #197–#218 | Polish: Layers ring and tooltip stayed after a tap close in WebKit | Accepted; fixed: focus given back quietly (`data-quiet-focus`), honoured by the shared `focusRing` and `TooltipTrigger`; map-only workaround removed | #221 |

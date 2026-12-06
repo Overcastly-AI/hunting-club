@@ -269,6 +269,11 @@ export const UI_CHECK_STROKE = 2.5;
 export const TOUCH_MEDIA = `(max-width: ${breakpoints.desktop - 1}px), (pointer: coarse)`;
 /** Where the hit area grows to 48: any coarse pointer. */
 export const COARSE_POINTER_MEDIA = '(pointer: coarse)';
+/**
+ * A primary pointer that hovers (a mouse or trackpad): the only one whose hover opens a tooltip.
+ * A phone matches neither part, so WebKit's hover left behind by a tap opens nothing.
+ */
+export const HOVER_POINTER_MEDIA = '(hover: hover) and (pointer: fine)';
 
 /**
  * The admin shell's two layouts (redesign spec 6.1, 6.2): the bottom tab bar on a phone held

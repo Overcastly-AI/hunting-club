@@ -23,6 +23,8 @@ import {
   type CognitoAuth,
   CognitoAuthError,
   emailCodeRules,
+  type GeocodeResult,
+  GeocodeQuerySchema,
   INVITE_TOKEN_BYTES,
   BASEMAPS,
   MapPackRequestSchema,
@@ -56,6 +58,8 @@ export interface FakeClubData {
   mapPacks: MapPack[];
   /** False until the owner sets up Stripe prices: Checkout answers 503 not_configured. */
   paymentsConfigured?: boolean;
+  /** The street addresses the geocode route knows (the Census's words); none when left out. */
+  addresses?: GeocodeResult[];
 }
 
 const CLUB = SAMPLE_CLUB_ID;
@@ -184,6 +188,13 @@ export function fakeClubClient(data: FakeClubData = sampleData()): ClubApiClient
     return data.club;
   };
   return {
+    // As the route: a street address only, then the ones starting with its house number.
+    async geocodeAddress(_clubId, address) {
+      const parsed = GeocodeQuerySchema.safeParse(address);
+      if (!parsed.success) throw new ClubApiRequestError('invalid', 400);
+      const number = parsed.data.split(/\s/)[0]!;
+      return (data.addresses ?? []).filter((a) => a.label.startsWith(`${number} `));
+    },
     listPlans: async () => data.plans,
     listMapPacks: async () => [...data.mapPacks],
     async requestMapPack(_clubId, request) {
