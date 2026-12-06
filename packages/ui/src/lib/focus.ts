@@ -50,18 +50,28 @@ export const QUIET_FOCUS = 'data-quiet-focus';
 /** Focus that shows: `:focus-visible`, except focus given back quietly (`QUIET_FOCUS`). */
 export const SHOWN_FOCUS = `:focus-visible:not([${QUIET_FOCUS}])`;
 
-/** Focuses `element` quietly (no ring, no tooltip) after a tap or click; see `QUIET_FOCUS`. */
-export function focusQuietly(element: HTMLElement | SVGElement): void {
+/**
+ * Marks `element` quiet (`QUIET_FOCUS`) until it loses focus or a key is pressed: before focus
+ * comes back to it, so a focus handler (a tooltip's) already sees it. A modal marks its opener
+ * before it closes, as WebKit's <dialog> gives focus back itself on close (shown as
+ * `:focus-visible`), before `focusQuietly` does. Returns what clears the mark.
+ */
+export function markQuiet(element: HTMLElement | SVGElement): () => void {
   const doc = element.ownerDocument;
   const clear = () => {
     element.removeAttribute(QUIET_FOCUS);
     element.removeEventListener('blur', clear);
     doc.removeEventListener('keydown', clear, true);
   };
-  // Marked before focus, so a focus handler (a tooltip's) already sees it.
   element.setAttribute(QUIET_FOCUS, '');
   element.addEventListener('blur', clear);
   doc.addEventListener('keydown', clear, true);
+  return clear;
+}
+
+/** Focuses `element` quietly (no ring, no tooltip) after a tap or click; see `QUIET_FOCUS`. */
+export function focusQuietly(element: HTMLElement | SVGElement): void {
+  const clear = markQuiet(element);
   element.focus({ focusVisible: false } as FocusOptions);
-  if (doc.activeElement !== element) clear();
+  if (element.ownerDocument.activeElement !== element) clear();
 }

@@ -81,7 +81,13 @@ import { NOW, hunterFixture, openStandFixture } from '../../test-utils/mapFixtur
 import { hitHeight, slopOf } from '../../test-utils/a11yAudit';
 import { inTheme } from '../../test-utils/themeAudit';
 import { COMPASS_HEIGHT, COMPASS_WORDS } from '../components/MapCompass';
-import { CONTROL_LABELS, GROUP_CELL, groupSurface, RESET_HINT } from '../components/MapControls';
+import {
+  CONTROL_LABELS,
+  GROUP_CELL,
+  GROUP_WIDTH,
+  groupSurface,
+  RESET_HINT,
+} from '../components/MapControls';
 import { BACK_TO_LAYERS, RESET_LAYERS, recentLabel } from '../components/LayersSheet';
 import { DOWNLOAD_THIS_AREA } from '../components/DownloadAreaSheet';
 import { FOOTER_GAP } from '../components/MapFooter';
@@ -251,27 +257,27 @@ function pillRect(): Rect {
   };
 }
 
-/** The icon group: its cells, 40 wide and 48 tall each, hairlines inside, from the right edge. */
 /** The compass: one group cell on its own, at its wrapper's corner. */
 function compassRect(): Rect {
   const wrapper = flat(byId('map-chrome-compass'));
   return {
-    x: SCENE.width - num(wrapper.right) - GROUP_CELL.width,
+    x: SCENE.width - num(wrapper.right) - GROUP_WIDTH,
     y: num(wrapper.top),
-    width: GROUP_CELL.width,
+    width: GROUP_WIDTH,
     height: COMPASS_HEIGHT,
   };
 }
 
+/** The icon group: its 48 px cells, hairlines inside, from the right edge. */
 function stackRect(): Rect {
   const wrapper = flat(byId('map-chrome-stack'));
   const cells = byId('map-chrome-stack').queryAll(
     (n) => n.props.accessibilityRole === 'button' && typeof n.type === 'string',
   ).length;
   return {
-    x: SCENE.width - num(wrapper.right) - GROUP_CELL.width,
+    x: SCENE.width - num(wrapper.right) - GROUP_WIDTH,
     y: num(wrapper.top),
-    width: GROUP_CELL.width,
+    width: GROUP_WIDTH,
     height: cells * GROUP_CELL.height + 2 * UI_BORDER_WIDTH,
   };
 }
@@ -836,6 +842,19 @@ describe("the club's property line and areas", () => {
     expect(screen.queryAllByTestId('corner', hidden)).toEqual([]);
   });
 
+  it("draws them in the chosen style's theme: Red light's reds in the dark app", async () => {
+    await showMap({ ground: GROUND });
+    await fireEvent.press(screen.getByRole('button', { name: CONTROL_LABELS.layers }));
+    await fireEvent.press(await screen.findByRole('button', { name: 'Red light' }));
+    const [casing, stroke] = propertyLineLayers('club-line', mapPictures.red.line);
+    expect(paint('club-line-casing')).toEqual(casing!.paint);
+    expect(paint('club-line-stroke')).toEqual(stroke!.paint);
+    expect(paint('club-areas-dashes')).toMatchObject({
+      'line-color': mapPictures.red.area.color,
+    });
+    expect(mapPictures.red.line).not.toEqual(mapPictures.dark.line);
+  });
+
   it('on Topo draws the line the same, and the areas over their whole halo', async () => {
     await showMap({ ground: GROUND, theme: 'light' });
     await fireEvent.press(screen.getByRole('button', { name: CONTROL_LABELS.layers }));
@@ -1069,6 +1088,16 @@ describe('the Layers sheet', () => {
     await fireEvent.press(screen.getByRole('button', { name: 'Hybrid' }));
     // The footer's short credit: USGS, OpenMapTiles and OpenStreetMap on the map, each once.
     expect(footerCredit()).toBe('USGS, © OpenMapTiles © OSM contributors');
+    // Short, so an info button after it lists every credit in full.
+    const alert = jest.spyOn(Alert, 'alert').mockImplementation(() => {});
+    await fireEvent.press(
+      screen.getByRole('button', { name: CREDIT_WORDS.button, includeHiddenElements: true }),
+    );
+    expect(alert).toHaveBeenCalledWith(
+      CREDIT_WORDS.title,
+      creditWords(mapCredits(DEFAULT_LAYER_CHOICES), 'full').join('\n'),
+    );
+    alert.mockRestore();
   });
 
   it('lists Night Scout and Red light by name and draws each whatever the app theme', async () => {

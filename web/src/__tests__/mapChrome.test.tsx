@@ -4,6 +4,7 @@
 import {
   COMPACT_MEDIA,
   mapChrome,
+  mapPictures,
   SHEET_TOGGLE,
   sheetPeek,
   SHORT_MEDIA,
@@ -40,6 +41,7 @@ import {
   CREDIT_WORDS,
   mapCredits,
   MAP_STYLES,
+  chooseMapStyle,
 } from '@huntclub/shared';
 import { LAYERS_STORAGE_KEY, LEGACY_BASEMAP_KEY, storedLayerChoices } from '../map/basemap';
 import { renderSignedIn } from '../testing/app';
@@ -64,6 +66,7 @@ import {
 import { PLACES_MENU_LABEL } from '../pages/MyClub';
 import { slot } from '../map/slots';
 import { CLUB_LAYER_IDS } from '../map/clubLayers';
+import { propertyLineLayers } from '@huntclub/shared/clubLayers';
 import { liveGround } from '../testing/fakeGround';
 import { creditOf, shownCredit } from '../testing/credit';
 
@@ -168,6 +171,39 @@ describe('the icon stack', () => {
     }
     // No labelled tray and no basemap buttons on the map itself.
     expect(stack.queryByRole('radio')).toBeNull();
+  });
+
+  // UI Director's re-review 2026-12-06: Fit property measured 36 and 40 px wide.
+  it('draws every cell a full 48 px square, Fit property named by its tooltip like the rest', async () => {
+    await renderSignedIn();
+    expect(mapChrome.iconGroup.cell).toBe(sizes.minTapTarget);
+    const stack = within(screen.getByRole('group', { name: 'Map controls' }));
+    for (const button of stack.getAllByRole('button'))
+      expect(button.getAttribute('class')!.split(' ')).toContain('size-(--map-chrome-icon-cell)');
+    const fit = stack.getByRole('button', { name: APP_LABELS.fitProperty });
+    fireEvent.keyDown(document.body, { key: 'Tab' });
+    act(() => fit.focus());
+    expect((await screen.findByRole('tooltip')).textContent).toBe(APP_LABELS.fitProperty);
+  });
+
+  it("draws the club's areas and property line in the chosen style's theme, not the page's", async () => {
+    localStorage.setItem(
+      LAYERS_STORAGE_KEY,
+      JSON.stringify(chooseMapStyle(DEFAULT_LAYER_CHOICES, 'redLight')),
+    );
+    try {
+      await renderSignedIn();
+      const line = liveGround()!.style.layers.filter((l) => l.id.startsWith(CLUB_LAYER_IDS.line));
+      expect(line.length).toBeGreaterThan(0);
+      expect(line.map((l) => l.paint!['line-color'])).toEqual(
+        propertyLineLayers(CLUB_LAYER_IDS.line, mapPictures.red.line).map(
+          (l) => l.paint!['line-color'],
+        ),
+      );
+      expect(mapPictures.red.line).not.toEqual(mapPictures.dark.line);
+    } finally {
+      localStorage.removeItem(LAYERS_STORAGE_KEY);
+    }
   });
 
   it('opens Layers beside the stack with the catalog: basemaps, groups, rows, Fit property', async () => {

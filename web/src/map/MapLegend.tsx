@@ -1,6 +1,7 @@
 // The legend chips of the layers on (docs/DESIGN.md "Map chrome"; shared `mapLegends`), as the
-// app draws them: bottom left over the footer line (riding it up with a sheet, or beside a side
-// sheet: --map-footer-lift and --map-footer-shift), its head on the HUD, its stops 13 px on the map halo. Folded, as it
+// app draws them: bottom left over the footer line and its credit (--map-credit-rise: its second
+// line and info button), riding it up with a sheet, or beside a side sheet (--map-footer-lift and
+// --map-footer-shift), its head on the HUD, its stops 13 px on the map halo. Folded, as it
 // first shows, a chip is one line (a 48 px target on touch): its colours as a strip, the layer's name and its note
 // ("Not a right to hunt"), so it stays inside the map's chrome budget; a tap opens it. Open, it is
 // the name and note (a tap folds it) beside its X (a HUD circle in a 48 px target), then its
@@ -46,7 +47,7 @@ export function MapLegend(props: {
       data-slot={MAP_SLOTS.legend}
       className={cn(
         mapFade,
-        'absolute bottom-[calc(var(--map-chrome-legend-bottom)+var(--map-footer-lift,0px))] left-[calc(var(--map-chrome-inset)+var(--map-footer-shift,0px))] z-2 grid max-w-[calc(100%-2*var(--map-chrome-inset))] justify-items-start gap-2 transition-[opacity,visibility,bottom,left] in-data-sheet-dragging:transition-none',
+        'absolute bottom-[calc(var(--map-chrome-legend-bottom)+var(--map-credit-rise,0px)+var(--map-footer-lift,0px))] left-[calc(var(--map-chrome-inset)+var(--map-footer-shift,0px))] z-2 grid max-w-[calc(100%-2*var(--map-chrome-inset))] justify-items-start gap-2 transition-[opacity,visibility,bottom,left] in-data-sheet-dragging:transition-none',
       )}
     >
       {props.legends.map((layer) => (
