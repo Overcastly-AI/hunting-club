@@ -18,6 +18,8 @@ export const KIT_DIST = (web = process.cwd()) => resolve(web, 'dist-kit');
 const TYPES: Record<string, string> = {
   '.html': 'text/html; charset=utf-8',
   '.js': 'text/javascript',
+  // MapLibre's own worker (setWorkerUrl): a module, refused under nosniff as anything else.
+  '.mjs': 'text/javascript',
   '.css': 'text/css',
   '.woff2': 'font/woff2',
   '.svg': 'image/svg+xml',

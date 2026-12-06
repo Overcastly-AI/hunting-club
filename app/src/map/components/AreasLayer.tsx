@@ -1,5 +1,6 @@
-import { AREA_LABEL_SPACING, areaOutline } from '@huntclub/design';
-import { edgeDashes } from '@huntclub/shared';
+import { AREA_LABEL_SPACING } from '@huntclub/design';
+import type { MapStyleLayer } from '@huntclub/shared';
+import { areaDashes, areaLayers } from '@huntclub/shared/clubLayers';
 import {
   GeoJSONSource,
   Layer,
@@ -13,27 +14,26 @@ import { sizes, useMapPicture } from '../../theme';
 import type { AreaLabel, LabelledArea } from '../mapLabels';
 import { MapLabel } from './MapLabel';
 
-/**
- * The dashes a map shows at its zoom (`edgeDashes`): those laid for it. A filter, not a layer per
- * zoom, so the dashes are one layer over the halo.
- */
-const DASHES_AT_ZOOM: FilterSpecification = [
-  'all',
-  ['>=', ['zoom'], ['get', 'minZoom']],
-  ['<', ['zoom'], ['get', 'maxZoom']],
-];
+/** A shared layer definition (`areaLayers`) as this MapLibre's Layer. */
+function StyleLayer({ layer }: { layer: MapStyleLayer }) {
+  return (
+    <Layer
+      id={layer.id}
+      type={layer.type as 'fill' | 'line'}
+      {...(layer.filter ? { filter: layer.filter as FilterSpecification } : {})}
+      {...(layer.layout ? { layout: layer.layout } : {})}
+      paint={layer.paint as never}
+    />
+  );
+}
 
-/** How the dashes are laid (`areaOutline`). */
-const DASHES = { dash: areaOutline.dash, gap: areaOutline.gap, zooms: areaOutline.dashZooms };
-
 /**
- * The club's areas (docs/DESIGN.md "Map chrome" 7, `areaOutline`): each outline one 2 px dashed
- * line in the area colour over a wider light halo and a light wash of the colour, the same in
- * both themes like the other map symbols; on the light Topo basemap the halo is drawn whole. The
- * Map tab (every member), the clubhouse board and the club map editor draw it. The dashes are
- * geometry (shared `edgeDashes`) drawn by a plain line layer: on Android's software GL neither a
- * `line-dasharray` nor symbol icons draw anything, while a plain line does. `opacity` (the Map
- * layers sheet's Low, Medium or Full) fades the wash, the halo and the dashes together.
+ * The club's areas (docs/DESIGN.md "Map chrome" 7): the shared `areaLayers`, each outline one
+ * 2 px dashed line in the area colour over a wider light halo and a light wash of the colour,
+ * the same in both themes like the other map symbols; on the light Topo basemap the halo is drawn
+ * whole. The Map tab (every member), the clubhouse board and the club map editor draw it.
+ * `opacity` (the Map layers sheet's Low, Medium or Full) fades the wash, the halo and the dashes
+ * together.
  */
 export function AreasLayer({
   areas,
@@ -62,49 +62,25 @@ export function AreasLayer({
   const dashes = useMemo<GeoJSON.FeatureCollection>(
     () => ({
       type: 'FeatureCollection',
-      features: edgeDashes(
-        areas.map((area) => area.boundary),
-        DASHES,
-      ),
+      features: areaDashes(areas.map((area) => area.boundary)),
     }),
     [areas],
   );
   const picture = useMapPicture().area;
   if (shapes.features.length === 0) return null;
-  const { halo } = areaOutline;
-  const { color } = picture;
+  const layers = areaLayers(id, picture, { onLight, opacity });
   return (
     <>
       <GeoJSONSource id={id} data={shapes}>
-        <Layer
-          id={`${id}-wash`}
-          type="fill"
-          paint={{ 'fill-color': color, 'fill-opacity': areaOutline.fillOpacity * opacity }}
-        />
-        <Layer
-          id={`${id}-halo`}
-          type="line"
-          layout={{ 'line-join': 'round' }}
-          paint={{
-            'line-color': picture.halo,
-            'line-width': halo.width,
-            'line-opacity': (onLight ? areaOutline.onLight.haloOpacity : halo.opacity) * opacity,
-          }}
-        />
+        {layers.shapes.map((layer) => (
+          <StyleLayer key={layer.id} layer={layer} />
+        ))}
       </GeoJSONSource>
       {/* Mounted after the outlines' source, so the dashes stack over the halo. */}
       <GeoJSONSource id={`${id}-dashes`} data={dashes}>
-        <Layer
-          id={`${id}-dashes`}
-          type="line"
-          filter={DASHES_AT_ZOOM}
-          layout={{ 'line-cap': 'butt', 'line-join': 'round' }}
-          paint={{
-            'line-color': color,
-            'line-width': areaOutline.width,
-            ...(opacity < 1 ? { 'line-opacity': opacity } : {}),
-          }}
-        />
+        {layers.dashes.map((layer) => (
+          <StyleLayer key={layer.id} layer={layer} />
+        ))}
       </GeoJSONSource>
     </>
   );

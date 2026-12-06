@@ -8,11 +8,12 @@ import workerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?url';
 import {
   addProtocol,
   Map as MapLibreMap,
+  Marker,
   setWorkerUrl,
   type StyleSpecification,
 } from 'maplibre-gl';
 import { MAP_MAX_ZOOM } from '@huntclub/shared';
-import type { MountGround } from './engine';
+import type { GroundCamera, MountGround } from './engine';
 import { PACK_PROTOCOL, packProtocol } from './packProtocol';
 
 setWorkerUrl(workerUrl);
@@ -22,8 +23,14 @@ addProtocol(PACK_PROTOCOL, packProtocol());
 const spec = (style: unknown) => style as StyleSpecification;
 
 export const mountGround: MountGround = (container, style, camera) => {
+  // MapLibre's own element, filling the ground's box: its stylesheet makes the map's container
+  // `position: relative` (over the box's own `absolute`, collapsing it to no height), and it adds
+  // classes React would wipe when the box's own change.
+  const element = document.createElement('div');
+  element.className = 'size-full';
+  container.append(element);
   const map = new MapLibreMap({
-    container,
+    container: element,
     style: spec(style),
     center: camera.center,
     zoom: camera.zoom,
@@ -37,13 +44,70 @@ export const mountGround: MountGround = (container, style, camera) => {
   map.on('idle', () => {
     container.dataset.idle = '';
   });
+  // The gestures a tilted map takes itself (the flat map's are the SVG's over it).
+  const handlers = [
+    map.dragPan,
+    map.scrollZoom,
+    map.dragRotate,
+    map.keyboard,
+    map.doubleClickZoom,
+    map.touchZoomRotate,
+    map.touchPitch,
+  ];
+  const takeGestures = (on: boolean) => {
+    for (const handler of handlers) {
+      if (on) handler.enable();
+      else handler.disable();
+    }
+    // Made without its own handlers, the canvas is out of the tab order and has no grab cursor.
+    map.getCanvas().tabIndex = on ? 0 : -1;
+    map.getCanvasContainer().classList.toggle('maplibregl-interactive', on);
+  };
+  /** Whether the map already looks at `camera` (easing there again would only jiggle it). */
+  const at = (camera: GroundCamera) => {
+    const c = map.getCenter();
+    return (
+      Math.abs(c.lng - camera.center[0]) < 1e-7 &&
+      Math.abs(c.lat - camera.center[1]) < 1e-7 &&
+      Math.abs(map.getZoom() - camera.zoom) < 1e-4
+    );
+  };
   return {
     setStyle: (next) => {
       delete container.dataset.idle;
       map.setStyle(spec(next));
     },
     jumpTo: (next) => map.jumpTo(next),
+    easeTo: (next, durationMs) => {
+      if (!at(next)) map.easeTo({ ...next, duration: durationMs });
+    },
+    tilt: (pitch, durationMs) =>
+      new Promise((done) => {
+        if (pitch > 0) takeGestures(true);
+        map.once('moveend', () => {
+          if (pitch === 0) takeGestures(false);
+          done();
+        });
+        map.easeTo({ pitch, ...(pitch === 0 ? { bearing: 0 } : {}), duration: durationMs });
+      }),
+    onMoveEnd: (listener) => {
+      map.on('moveend', () => {
+        const { lng, lat } = map.getCenter();
+        listener({ center: [lng, lat], zoom: map.getZoom() });
+      });
+    },
+    project: (lngLat) => {
+      const { x, y } = map.project(lngLat);
+      return [x, y];
+    },
+    addMarker: (element, lngLat) => {
+      const marker = new Marker({ element, anchor: 'center' }).setLngLat(lngLat).addTo(map);
+      return { remove: () => marker.remove() };
+    },
     resize: () => map.resize(),
-    remove: () => map.remove(),
+    remove: () => {
+      map.remove();
+      element.remove();
+    },
   };
 };

@@ -16,6 +16,8 @@ export const MAP_SLOTS = {
   basemap: 'map-basemap',
   /** A basemap's thumbnail in Layers: a still render of its style in the map's theme. */
   basemapThumb: 'map-basemap-thumb',
+  /** A stand or an area's name pinned to the terrain while the map is tilted (TiltedMarkers). */
+  groundMarker: 'map-ground-marker',
   /** The club's areas, drawn together at their Layers opacity. */
   areas: 'map-areas',
   /** An overlay's row in Layers, and its second line (the badge beside the source line). */

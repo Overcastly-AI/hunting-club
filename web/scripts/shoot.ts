@@ -62,7 +62,13 @@ import {
   uiControl,
   type Rect,
 } from '@huntclub/design';
-import { OVERLAY_LAYERS, polygonBounds, SEARCH_CONTROL, signInCopy } from '@huntclub/shared';
+import {
+  OVERLAY_LAYERS,
+  polygonBounds,
+  SEARCH_CONTROL,
+  signInCopy,
+  TILT_CONTROL,
+} from '@huntclub/shared';
 import { SAMPLE_PROPERTY } from '@huntclub/shared/sample';
 import { ADMIN_PATH } from '@huntclub/shared/app';
 import { mkdirSync, readFileSync } from 'node:fs';
@@ -702,6 +708,39 @@ const sheetKeepsView = async (page: Page, label: string, problems: string[]) => 
   if (before !== after)
     problems.push(`${label}: raising the sheet moved the map (zoom ${before} → ${after})`);
 };
+
+/**
+ * 3D (the UI Director's MapLibre brief, item 4): Cheaha, Alabama's high point, as the reference
+ * renders, where the browser says it is for the 3D shots.
+ */
+const AT_CHEAHA = { latitude: 33.4853, longitude: -85.8086 };
+/** Does `move`, then waits for every tile of the ground's new view (MAP_SLOTS.basemap's `data-idle`). */
+const drawnAfter = async (page: Page, move: () => Promise<unknown>) => {
+  await page.evaluate(`delete document.querySelector('${slot('basemap')}').dataset.idle`);
+  await move();
+  await page.waitForLoadState('networkidle');
+  await page.waitForSelector(GROUND_DRAWN);
+};
+/** Find me (at Cheaha), one level closer (MapLibre's zoom 14, the reference's), all drawn. */
+const atCheaha = async (page: Page) => {
+  await drawnAfter(page, () => page.getByRole('button', { name: 'Find me' }).click());
+  await drawnAfter(page, () => keys(page, '+'));
+  await page.evaluate(`document.activeElement.blur()`);
+  await settle(page);
+};
+/** One tap on 3D, then the tilted ground drawn (reduced motion: the tilt lands at once). */
+const tilt3d = async (page: Page) => {
+  await drawnAfter(page, () => page.getByRole('button', { name: TILT_CONTROL }).click());
+  await page.waitForSelector(`${slot('basemap')}[data-tilted="on"]`);
+  await page.evaluate(`document.activeElement.blur()`);
+  await settle(page);
+};
+/** The 3D shots: a 1280 desktop and a 390 phone, dark (Hybrid is one picture in both themes). */
+const TILT_VIEWPORTS: readonly Viewport[] = [VIEWPORTS[0]!, CLUB_VIEWPORTS[2]!];
+const TILT_ONLY = [
+  [1280, 'dark'],
+  [390, 'dark'],
+] as const;
 
 /** The middle of the sample property: where "My location" puts the browser for the draw shot. */
 const [west, south, east, north] = polygonBounds(SAMPLE_PROPERTY.boundary);
@@ -1370,6 +1409,22 @@ const ALL_SHOTS: readonly Shot[] = [
     coverage: 'budget',
   },
   { name: 'map-packs-no-line', scenario: 'noLine', hash: '#/maps', only: ONCE_EACH },
+  // 3D: Cheaha flat and tilted, and the demo club's own property tilted (MapLibre draws it).
+  ...(
+    [
+      ['3d-cheaha-flat', atCheaha, AT_CHEAHA],
+      ['3d-cheaha-tilted', async (page: Page) => (await atCheaha(page), tilt3d(page)), AT_CHEAHA],
+      ['3d-club-tilted', tilt3d, undefined],
+    ] as const
+  ).map(([name, act, geolocation]): Shot => ({
+    name,
+    scenario: 'trial',
+    hash: '#/club',
+    act,
+    viewports: TILT_VIEWPORTS,
+    only: TILT_ONLY,
+    ...(geolocation ? { geolocation } : {}),
+  })),
 ];
 /** Every My club state at CLUB_VIEWPORTS (the shell's own My club shot keeps its own). */
 const SHOTS: readonly Shot[] = ALL_SHOTS.map((shot) =>

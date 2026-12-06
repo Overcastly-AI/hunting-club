@@ -82,6 +82,16 @@ export interface BasemapPalette {
    * line and name. Null where imagery is drawn as it is.
    */
   readonly veil: typeof RED_LIGHT_IMAGERY | null;
+  /**
+   * The sky and the haze on the far ground while the map is tilted to 3D (mapStyle.ts `TILT`):
+   * a pale hazy blue over a warm horizon, the distant ridges fading into it like a hazy
+   * morning over the hardwoods. Null on a style that never tilts (only the aerial does).
+   */
+  readonly sky: {
+    readonly sky: string;
+    readonly horizon: string;
+    readonly fog: string;
+  } | null;
 }
 
 export const basemapPalettes = {
@@ -109,6 +119,7 @@ export const basemapPalettes = {
     label: { text: '#FFFFFF', halo: '#17150F' },
     contour: { minor: '#F1E6C0', index: '#F4C661', label: '#FFF2C8' },
     veil: null,
+    sky: { sky: '#8FAFC4', horizon: '#DCD6C2', fog: '#B7B4A2' },
   },
   topo: {
     name: 'Hunt Topo',
@@ -134,6 +145,7 @@ export const basemapPalettes = {
     label: { text: '#2E2A20', halo: '#F5F2E4' },
     contour: { minor: '#B08A5C', index: '#8A6230', label: '#6E4C22' },
     veil: null,
+    sky: null,
   },
   nightScout: {
     name: 'Night Scout',
@@ -159,6 +171,7 @@ export const basemapPalettes = {
     label: { text: '#EFE7D2', halo: '#0A0C08' },
     contour: { minor: '#6E5526', index: '#D9A64A', label: '#E8BE6A' },
     veil: null,
+    sky: null,
   },
   redLight: {
     name: 'Night Scout',
@@ -184,6 +197,7 @@ export const basemapPalettes = {
     label: { text: RED.ink, halo: RED.canvas },
     contour: { minor: RED.tint, index: RED.line, label: RED.quiet },
     veil: RED_LIGHT_IMAGERY,
+    sky: null,
   },
 } as const satisfies Record<BasemapStyleId, BasemapPalette>;
 

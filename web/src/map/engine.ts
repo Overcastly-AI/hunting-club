@@ -1,9 +1,12 @@
 // The one engine the web draws the map's ground with: MapLibre GL JS (maplibre.ts), loaded on
 // first use in a chunk of its own, drawing the shared style catalog (@huntclub/shared mapStyle)
-// the app draws too. It draws only the ground: the club's areas, property line, stands, names
-// and every gesture stay on the SVG over it (ClubMap), which moves it with `jumpTo`, so the map's
-// own handlers are off and the plan and the picture never drift apart. Tests swap maplibre.ts for
-// a fake (src/testing/fakeGround.ts) as jsdom has no WebGL.
+// the app draws too. Flat, it draws only the ground: the club's areas, property line, stands,
+// names and every gesture stay on the SVG over it (ClubMap), which moves it with `jumpTo`, so the
+// map's own handlers are off and the plan and the picture never drift apart. Tilted to 3D
+// (`tilt`), the SVG cannot follow the raised ground, so MapLibre takes the gestures and draws the
+// club too: its areas and property line as layers of the style (clubLayers.ts), its stands and
+// names as markers that sit on the terrain. Tests swap maplibre.ts for a fake
+// (src/testing/fakeGround.ts) as jsdom has no WebGL.
 import type { MapStyle } from '@huntclub/shared';
 
 /** Where the ground is looked at: [lon, lat] and MapLibre's (512 px based) zoom. */
@@ -17,6 +20,20 @@ export interface GroundMap {
   /** Draws another style (a changed layer, theme or pack), keeping what both share. */
   setStyle(style: MapStyle): void;
   jumpTo(camera: GroundCamera): void;
+  /** Eases to a camera over `durationMs` (tilted: the buttons, Fit property, a place found). */
+  easeTo(camera: GroundCamera, durationMs: number): void;
+  /**
+   * Tilts to `pitch` degrees over `durationMs`: above 0 the map takes its own gestures (drag,
+   * wheel, pinch, rotate, the keys); at 0 it turns back to north up, then gives them back.
+   * Resolves once it is there.
+   */
+  tilt(pitch: number, durationMs: number): Promise<void>;
+  /** Called with the camera each time the map comes to rest after a move of its own. */
+  onMoveEnd(listener: (camera: GroundCamera) => void): void;
+  /** Where a place ([lon, lat]) is on the map now, in px (on the terrain when tilted). */
+  project(at: [number, number]): [number, number];
+  /** Pins an element to a place on the ground (on the terrain when tilted); `remove` lifts it. */
+  addMarker(element: HTMLElement, at: [number, number]): { remove(): void };
   /** The container changed size. */
   resize(): void;
   remove(): void;
