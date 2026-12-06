@@ -116,6 +116,11 @@ export class HelpInbox extends Emitter<HelpInboxEvents> {
   private readonly ctx: ResolvedContext;
   private readonly open = new Map<string, HeardHelp>();
   private readonly closed = new Map<string, HelpRef>();
+  /**
+   * When the asker ended a request we did not hold (ms), heard before the phone's kept requests
+   * came back (a new radio link): if one of them is that request, it comes back ended, not dropped.
+   */
+  private readonly endedEarly = new Map<string, number>();
   /** Our latest answer to each request, still being sent until the radio acks it. */
   private readonly replying = new Map<string, Replying>();
   private readonly schedule: HelpRetrySchedule;
@@ -164,8 +169,9 @@ export class HelpInbox extends Emitter<HelpInboxEvents> {
         const ref = { sender: message.sender, id: message.ackedId };
         const help = this.open.get(appMessageKey(ref));
         if (!help) {
-          // Not heard (or closed already): a late copy of the request stays closed.
-          this.close(ref);
+          // Not heard (or closed already): a late copy of the request stays closed. Kept on the
+          // phone and not back yet, it comes back ended (`restore`).
+          if (this.close(ref)) this.endedEarlyAt(ref, this.ctx.now());
           return;
         }
         if (help.endedAt !== undefined) return;
@@ -253,24 +259,38 @@ export class HelpInbox extends Emitter<HelpInboxEvents> {
    * Takes back what was kept before a relaunch or a new radio link (core's SafetyKeeper): requests
    * still open, as they first arrived, and those closed (closed stays closed). One these services
    * heard again, or the hunter answered, before the store answered keeps what is newer from each
-   * side (see `merged`). Returns the requests taken back.
+   * side (see `merged`). One the asker ended here before the store answered comes back ended.
+   * Oldest first, by when each was first heard. Returns the requests taken back.
    */
   restore(state: HelpInboxState): HelpRef[] {
     const me = this.ctx.client.myNodeNum;
     const taken: HelpRef[] = [];
     for (const ref of state.closed) {
+      // Closed by the hunter: it stays closed, even if the asker ended it here meanwhile.
+      this.endedEarly.delete(appMessageKey(ref));
       if (this.close(ref)) taken.push({ sender: ref.sender, id: ref.id });
     }
     for (const help of state.open) {
       const key = appMessageKey(help);
-      if (help.sender === me || this.closed.has(key)) continue;
+      if (help.sender === me) continue;
+      const endedEarly = this.endedEarly.get(key);
+      if (this.closed.has(key)) {
+        if (endedEarly === undefined) continue;
+        // Ended here before it came back: back as ended (as if heard after), for the hunter to close.
+        this.closed.delete(key);
+      }
       const live = this.open.get(key);
       const back = live ? merged(jsonCopy(help), live) : jsonCopy(help);
+      if (endedEarly !== undefined && back.endedAt === undefined) {
+        Object.assign(back, { endedAt: endedEarly, seen: true });
+      }
       // Ended (on either side): our answer no longer matters.
       if (back.endedAt !== undefined) this.stopReplying(back);
       this.open.set(key, back);
       taken.push({ sender: help.sender, id: help.id });
     }
+    this.endedEarly.clear();
+    this.sortOpen();
     let resumed = false;
     for (const kept of state.replying ?? []) {
       const key = appMessageKey({ sender: kept.reply.subject, id: kept.reply.ackedId });
@@ -372,6 +392,21 @@ export class HelpInbox extends Emitter<HelpInboxEvents> {
     if (this.open.has(key) || this.closed.has(key)) return;
     this.open.set(key, help);
     this.emit('change', this.all);
+  }
+
+  /** Remembers when the asker ended `ref`, a request not held here, until `restore` (bounded). */
+  private endedEarlyAt(ref: HelpRef, at: number): void {
+    this.endedEarly.set(appMessageKey(ref), at);
+    if (this.endedEarly.size <= KEPT_SAFETY_RECORDS) return;
+    const [oldest] = this.endedEarly.keys();
+    this.endedEarly.delete(oldest!);
+  }
+
+  /** Puts the open requests back in order, oldest first (a request heard live keeps its place). */
+  private sortOpen(): void {
+    const sorted = [...this.open].sort(([, a], [, b]) => a.heardAt - b.heardAt);
+    this.open.clear();
+    for (const [key, help] of sorted) this.open.set(key, help);
   }
 
   /** Marks it closed; false if it already was. */

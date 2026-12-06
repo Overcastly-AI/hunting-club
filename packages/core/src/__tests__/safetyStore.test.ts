@@ -279,6 +279,14 @@ const bobAsks = (bob: Phone, id: number, note = 'Truck stuck') =>
     pin: HOME,
     note,
   });
+/** Bob ends his Ask for a Hand `ackedId` ("I'm OK"). */
+const bobEnds = (bob: Phone, ackedId: number, id = 78) =>
+  bob.client.sendAppMessage({
+    type: AppMessageType.HelpEnded,
+    id,
+    sender: bob.client.myNodeNum,
+    ackedId,
+  });
 /** Receipts Alice's phone sent for message `id`. */
 const receiptsFrom = (air: Air, alice: Phone, id: number) =>
   onAir(air, AppMessageType.Receipt).filter(
@@ -463,12 +471,7 @@ describe('a request heard again on a new radio link before the store answers', (
     const { bob, after, gate } = await heardThenRelinked();
     bobAsks(bob, 77);
     await tick(5_000);
-    bob.client.sendAppMessage({
-      type: AppMessageType.HelpEnded,
-      id: 78,
-      sender: bob.client.myNodeNum,
-      ackedId: 77,
-    });
+    bobEnds(bob, 77);
     await tick(5_000);
     const { endedAt } = after.helpInbox.all[0]!;
     expect(endedAt).toEqual(expect.any(Number));
@@ -476,6 +479,73 @@ describe('a request heard again on a new radio link before the store answers', (
     gate.answer();
     await after.keeper.restored;
     expect(after.helpInbox.all).toEqual([expect.objectContaining({ endedAt, seen: true })]);
+    after.dispose();
+  });
+
+  it('ended on the new link before it is back, it comes back ended; one not kept stays closed', async () => {
+    const { bob, carol, store, saved, after, gate } = await heardThenRelinked();
+    // Bob says "I'm OK" before any retry is heard on the new link; and ends one never heard here.
+    bobEnds(bob, 77);
+    bobEnds(bob, 90, 91);
+    await tick(5_000);
+    const endedAt = Date.now() - 5_000;
+    expect(after.helpInbox.all).toEqual([]);
+
+    gate.answer();
+    await after.keeper.restored;
+    // As it first arrived, with Carol's answer, marked ended as if heard after it came back.
+    const [help] = after.helpInbox.all;
+    expect(after.helpInbox.all).toHaveLength(1);
+    expect(help).toMatchObject({ id: 77, heardAt: saved.heardAt, endedAt, seen: true });
+    expect(answerOf(help!.responses, carol.client.myNodeNum)).toBe(HelpAnswer.Coming);
+    await after.keeper.flushed();
+    const kept = (await store.load())!.helpInbox!;
+    expect(kept.open).toEqual([help]);
+    expect(kept.closed).toEqual([{ sender: bob.client.myNodeNum, id: 90 }]);
+
+    // A late copy of the one never heard here stays closed.
+    bobAsks(bob, 90);
+    await tick(5 * MINUTE_MS);
+    expect(after.helpInbox.all.map((h) => h.id)).toEqual([77]);
+    // The hunter closes it as usual.
+    after.helpInbox.dismiss(bob.client.myNodeNum, 77);
+    expect(after.helpInbox.all).toEqual([]);
+    after.dispose();
+  });
+
+  it('closed on the phone stays closed, though the asker ended it on the new link', async () => {
+    const { bob, store, after, gate } = await heardThenRelinked();
+    const snapshot = (await store.load())!;
+    const ref = { sender: bob.client.myNodeNum, id: 77 };
+    await store.save({
+      ...snapshot,
+      helpInbox: { ...snapshot.helpInbox!, closed: [ref] },
+    });
+    bobEnds(bob, 77);
+    await tick(5_000);
+
+    gate.answer();
+    await after.keeper.restored;
+    expect(after.helpInbox.all).toEqual([]);
+    after.dispose();
+  });
+
+  it('a request heard live keeps its place, oldest first', async () => {
+    const { bob, store, saved, after, gate } = await heardThenRelinked();
+    // The phone also kept an earlier request from Bob.
+    const snapshot = (await store.load())!;
+    const earlier = { ...saved, id: 76, heardAt: saved.heardAt - MINUTE_MS };
+    snapshot.helpInbox!.open.unshift(earlier);
+    await store.save(snapshot);
+    // A retry of the later one is heard on the new link first, then a new request.
+    bobAsks(bob, 77);
+    await tick(5_000);
+    bobAsks(bob, 79);
+    await tick(5_000);
+
+    gate.answer();
+    await after.keeper.restored;
+    expect(after.helpInbox.all.map((h) => h.id)).toEqual([76, 77, 79]);
     after.dispose();
   });
 });
@@ -635,12 +705,7 @@ describe('our answer to an Ask for a Hand that has not got out yet', () => {
     const after = safety(ended.alice, ended.store);
     await after.keeper.restored;
     await tick(1_000);
-    ended.bob.client.sendAppMessage({
-      type: AppMessageType.HelpEnded,
-      id: 78,
-      sender: ended.bob.client.myNodeNum,
-      ackedId: 77,
-    });
+    bobEnds(ended.bob, 77);
     await tick(5_000);
     const whenEnded = replies(ended.air).length;
     await tick(HOUR_MS);
