@@ -47,12 +47,13 @@ async function show(opts: { remembered?: boolean; textSize?: '200' } = {}) {
 const readout = (label: string) => screen.getByLabelText(new RegExp(`^${label}, `));
 
 describe('Advanced radio settings', () => {
-  it('reads the radio’s name, firmware, region, preset and channel names, read only', async () => {
+  it('reads the radio’s name, firmware, region, preset, role and channel names, read only', async () => {
     await show();
     expect(await screen.findByLabelText(`${copy.radio.region}, EU 868`)).toBeTruthy();
     expect(readout(copy.radio.name).props.accessibilityLabel).toBe('Name, Jake radio');
     expect(readout(copy.radio.firmware).props.accessibilityLabel).toBe('Firmware, 2.7.26.54e0d8d');
     expect(readout(copy.radio.preset).props.accessibilityLabel).toBe('Modem preset, MediumSlow');
+    expect(readout(copy.radio.role).props.accessibilityLabel).toBe('Role, Client');
     expect(screen.getByLabelText(`Primary, ${PARTY_CHANNEL_NAME}`)).toBeTruthy();
     // An unnamed channel is called by its preset, as the firmware does.
     expect(screen.getByLabelText('Secondary 1, MediumSlow')).toBeTruthy();

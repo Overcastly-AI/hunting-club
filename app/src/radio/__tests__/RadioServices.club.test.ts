@@ -3,7 +3,13 @@
 import { CLUB_PARTY_CHANNEL, MINUTE_MS, MemoryPartyStore, type Placement } from '@huntclub/core';
 import { HOME, T0, fixedSun, onAir, party, savedParty } from '@huntclub/core/testing';
 import { AppMessageType, CheckInMode, generatePartyChannelSet } from '@huntclub/mesh';
-import { collect, connectedMesh, seededRandom, tick } from '@huntclub/mesh/testing';
+import {
+  HUNT_PROFILE_RADIO,
+  collect,
+  connectedMesh,
+  seededRandom,
+  tick,
+} from '@huntclub/mesh/testing';
 
 import {
   DEFAULT_SERVICES_OPTIONS,
@@ -77,7 +83,7 @@ it('puts the club channels on the radio when it has others', async () => {
 it('leaves a radio alone that already has the club channels', async () => {
   const info = club();
   const { clients } = await connectedMesh([
-    { nodeNum: 0x1234, channels: info.channelSet!.settings },
+    { ...HUNT_PROFILE_RADIO, nodeNum: 0x1234, channels: info.channelSet!.settings },
   ]);
   const s = new RadioServices(clients[0], { ...DEFAULT_SERVICES_OPTIONS, club: info });
   created.push(s);
@@ -90,7 +96,8 @@ it('stays a free party without a club', async () => {
   expect(s.checkInRadio.club).toBeUndefined();
   expect(s.chatRadio.segmentOfChannel(0)).toBe('party');
   expect(s.chatRadio.channelOf('party')).toBe(0);
-  expect(await clubChannelOf(s)).toBe('already');
+  // The party's channels stay; only the position sharing of a radio not checked in goes off.
+  expect(await clubChannelOf(s)).toBe('applied');
 });
 
 describe('after a user switch (the club channel follows the signed-in account)', () => {
@@ -105,7 +112,9 @@ describe('after a user switch (the club channel follows the signed-in account)',
     options: Partial<RadioServicesOptions>,
     channels = clubA.channelSet!.settings,
   ) {
-    const { clients, radios } = await connectedMesh([{ nodeNum: 0x1234, channels }]);
+    const { clients, radios } = await connectedMesh([
+      { ...HUNT_PROFILE_RADIO, nodeNum: 0x1234, channels },
+    ]);
     const provision = jest.spyOn(clients[0], 'provision');
     const s = new RadioServices(clients[0], { ...DEFAULT_SERVICES_OPTIONS, ...options });
     created.push(s);
@@ -196,7 +205,7 @@ describe('after a user switch (the club channel follows the signed-in account)',
   });
 
   it('no club, radio on its party channel: the party channel is left alone', async () => {
-    const { phones } = await party({ size: 2 });
+    const { phones } = await party({ size: 2, radio: HUNT_PROFILE_RADIO });
     const client = phones[0]!.client;
     const before = client.channels.get(0)?.settings?.psk;
     const provision = jest.spyOn(client, 'provision');
@@ -206,9 +215,11 @@ describe('after a user switch (the club channel follows the signed-in account)',
     });
     created.push(s);
     for (const p of phones) p.receipts.stop();
-    expect(await clubChannelOf(s)).toBe('already');
-    expect(provision).not.toHaveBeenCalled();
+    // Its key stays; only position sharing goes off (not checked in).
+    expect(await clubChannelOf(s)).toBe('applied');
+    expect(provision.mock.calls.map(([plan]) => plan.channels[0]?.psk)).toEqual([before]);
     expect(client.channels.get(0)?.settings?.psk).toEqual(before);
+    expect(client.channels.get(0)?.settings?.moduleSettings?.positionPrecision ?? 0).toBe(0);
   });
 });
 
@@ -327,7 +338,7 @@ describe('the club reloads on the same radio link (setClub: the services live on
 
   it('puts a reset club key on the radio; a reload of the same key writes nothing', async () => {
     const { clients, radios } = await connectedMesh([
-      { nodeNum: 0x1234, channels: offline.channelSet!.settings },
+      { ...HUNT_PROFILE_RADIO, nodeNum: 0x1234, channels: offline.channelSet!.settings },
     ]);
     const provision = jest.spyOn(clients[0], 'provision');
     const s = new RadioServices(clients[0], { ...DEFAULT_SERVICES_OPTIONS, club: offline });

@@ -13,6 +13,16 @@ import {
   type FakeRadioOptions,
 } from '../transports/FakeTransport';
 import { seededRandom } from './seededRandom';
+import { RECOMMENDED_POSITION_CONFIG } from '../provisioning';
+
+/**
+ * Radio options for a radio the app has already set up (the hunt radio profile's position
+ * settings; FakeRadio's defaults already have role CLIENT, rebroadcast ALL and LongFast). With
+ * channels that match too, applying the profile writes nothing.
+ */
+export const HUNT_PROFILE_RADIO: Readonly<Partial<FakeRadioOptions>> = {
+  position: RECOMMENDED_POSITION_CONFIG,
+};
 
 /** Node numbers used across tests. */
 export const NODES: Readonly<{ alice: number; bob: number; carol: number; dave: number }> = {

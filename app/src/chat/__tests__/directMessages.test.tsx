@@ -77,8 +77,10 @@ describe('direct messages between two phones', () => {
   });
 
   it('when Sam’s radio is on another group: Sam gets it, but Jake sees no answer and can try again', async () => {
+    // Same channel name (so the same frequency slot) with another key: Sam's radio hears Jake's
+    // radio, reads only its public-key direct message, and answers on a key Jake's cannot read.
     const { jake, sam } = await twoPhones((_, b) => {
-      b.channels[0]!.settings!.name = 'Another party';
+      b.channels[0]!.settings!.psk = new Uint8Array(32).fill(9);
     });
     await act(async () => {
       sendChat(jake.contexts.chat!, jake.chat, directConversation(B), 'Meet at the truck');

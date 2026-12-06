@@ -16,7 +16,7 @@ type Props = {
 
 /**
  * Advanced radio settings (docs/SPEC.md "Channels and onboarding"): what other Meshtastic apps
- * show of the paired radio, read only: its name, firmware, region, modem preset and channel
+ * show of the paired radio, read only: its name, firmware, region, modem preset, role and channel
  * names (never a key), and "Forget and re-pair". The one screen whose words name channels,
  * presets or regions; it opens only from the last row of Your radio. Works offline: everything
  * here comes from the radio over Bluetooth.
@@ -38,6 +38,7 @@ export function AdvancedRadioScreen({ onForgotten, onDone }: Props) {
             />
             <Readout label={copy.radio.region} value={radio.region ?? copy.radio.notSet} />
             <Readout label={copy.radio.preset} value={radio.preset ?? copy.radio.notSet} />
+            <Readout label={copy.radio.role} value={radio.role ?? copy.radio.notSet} />
           </>
         ) : (
           <ListGroupBody>

@@ -7,7 +7,6 @@ import {
   clubChannelSet,
   JOIN_WEB_HOSTS,
   JOIN_WEB_PATH,
-  HUNT_POSITION_PRECISION,
   channelHash,
   decodeChannelSet,
   decodeChannelSetUrl,
@@ -23,7 +22,7 @@ import { base64UrlEncode } from '../codec/base64url';
 import { seededRandom } from '../testing/seededRandom';
 
 describe('party channel generator', () => {
-  it('builds a 256-bit key channel with US / LongFast / hop 3 / precision 32', () => {
+  it('builds a 256-bit key channel with US / LongFast / hop 3 / no position sharing until check-in', () => {
     const random = jest.fn(seededRandom(42));
     const cs = generatePartyChannelSet({ random });
     expect(random).toHaveBeenCalledWith(32);
@@ -31,7 +30,7 @@ describe('party channel generator', () => {
     const ch = cs.settings[0]!;
     expect(ch.psk).toHaveLength(32);
     expect(ch.name).toBe('Party');
-    expect(ch.moduleSettings?.positionPrecision).toBe(HUNT_POSITION_PRECISION);
+    expect(ch.moduleSettings?.positionPrecision ?? 0).toBe(0);
     expect(cs.loraConfig).toMatchObject({
       usePreset: true,
       modemPreset: Config.Config_LoRaConfig_ModemPreset.LONG_FAST,

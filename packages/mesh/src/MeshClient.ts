@@ -44,9 +44,14 @@ import { Emitter } from './emitter';
 import { defaultRandom, randomUint32, type RandomSource } from './random';
 import { decodeUtf8, defaultTimers, encodeUtf8, type TimerHandle, type Timers } from './runtime';
 import type { LinkStatus, Transport, Unsubscribe } from './transport';
-import { buildProvisioningMessages, type ProvisioningPlan } from './provisioning';
-import { buildSetOwnerMessage, type Owner } from './owner';
-import { FIRMWARE_TEXT_RATE_LIMIT_MS } from './firmware';
+import {
+  buildProvisioningMessages,
+  type AdminMessage,
+  type CurrentRadioConfig,
+  type ProvisioningPlan,
+} from './provisioning';
+import { ownerMessages, type Owner } from './owner';
+import { FIRMWARE_REBOOT_DELAY_MS, FIRMWARE_TEXT_RATE_LIMIT_MS } from './firmware';
 import { queueRejection, routingProblem, routingReason, type SendProblem } from './delivery';
 
 export type ClientState = 'disconnected' | 'connecting' | 'configuring' | 'ready';
@@ -56,6 +61,31 @@ export const TEXT_SPACING_MARGIN_MS = 250;
 
 /** At most one NodeInfo request per node this often (requestNodeInfo): airtime is shared. */
 export const NODE_INFO_REQUEST_INTERVAL_MS = 5 * 60_000;
+
+/**
+ * After a commit_edit_settings the radio reboots (FIRMWARE_REBOOT_DELAY_MS) and its BLE link
+ * drops. Nothing more is written until the link has come back with a fresh config dump, or this
+ * long has passed without a drop (firmware that did not need to reboot).
+ */
+export const REBOOT_SETTLE_MS = FIRMWARE_REBOOT_DELAY_MS + 5_000;
+
+/** A position from the phone's own GPS, for our radio and the mesh (MeshClient.sendPosition). */
+/** How a settings change went (MeshClient.applySettings). */
+export interface SettingsResult {
+  /** AdminMessages sent (0: the radio already matched). */
+  written: number;
+  /** The first part the radio did not take, if any. */
+  failed?: DeliveryResult;
+}
+
+export interface PhonePosition {
+  lat: number;
+  lon: number;
+  /** Metres above sea level, when the phone has it. */
+  altitude?: number;
+  /** When the phone took the fix (ms since the epoch). */
+  time: number;
+}
 
 export interface NodeRecord {
   num: number;
@@ -69,8 +99,14 @@ export interface NodeRecord {
    * dated by its last-heard time.
    */
   deviceMetricsAt?: number;
-  /** Unix seconds, from the radio or the last packet heard. */
+  /** Unix seconds, from the radio or the last packet heard (the phone's clock when the radio has no time). */
   lastHeard?: number;
+  /**
+   * When this phone last received the node's position, phone clock in ms. The map dates a
+   * position by this: a radio with no GPS or clock sends positions with no time, and another
+   * radio's clock can be off.
+   */
+  positionAt?: number;
   snr?: number;
   hopsAway?: number;
 }
@@ -239,6 +275,10 @@ interface Outgoing {
   portnum: number;
   resolve: (r: DeliveryResult) => void;
   timer?: TimerHandle;
+  /** One begin...commit settings transaction to our radio: its packets go together or not at all. */
+  txn?: number;
+  /** begin_edit_settings or commit_edit_settings of `txn`. */
+  edit?: 'begin' | 'commit';
 }
 
 export class MeshClient extends Emitter<MeshClientEvents> {
@@ -277,6 +317,18 @@ export class MeshClient extends Emitter<MeshClientEvents> {
   private readonly appDedup: DedupCache;
 
   private readonly nodeInfoRequestedAt = new Map<number, number>();
+
+  private nextTxn = 1;
+  /** The settings transaction whose begin was written and whose commit was not (yet). */
+  private openTxn: number | undefined;
+  /** A commit was written: the radio is about to reboot. Cleared by the next config dump. */
+  private rebootPending = false;
+  private rebootTimer: TimerHandle | undefined;
+  private settleWaiters: (() => void)[] = [];
+  private settingsChain: Promise<unknown> = Promise.resolve();
+  /** Our radio's owner as its last config dump gave it (our node record may run ahead). */
+  private radioUser: Mesh.User | undefined;
+  private closed = false;
 
   private queue: Outgoing[] = [];
   private awaitingQueueStatus = new Map<number, Outgoing>();
@@ -351,12 +403,45 @@ export class MeshClient extends Emitter<MeshClientEvents> {
       }
     }
     this.cancelAll();
+    this.closed = true;
+    if (this.rebootTimer !== undefined) this.timers.clearTimeout(this.rebootTimer);
+    this.rebootTimer = undefined;
+    // Settings changes waiting for the radio give up (applySettings sees `closed`).
+    for (const w of this.settleWaiters.splice(0)) w();
     await this.transport.disconnect();
     this.linkUp = false;
     this.clearHandshakeTimer();
     this.setState('disconnected');
     for (const off of this.subscriptions) off();
     this.subscriptions = [];
+  }
+
+  /**
+   * Resolves once the radio has taken the last settings commit: it rebooted and the link came
+   * back with a fresh config dump (or no reboot came within REBOOT_SETTLE_MS), and the client is
+   * ready. Immediately when no commit is pending.
+   */
+  settled(): Promise<void> {
+    if (this.isSettled) return Promise.resolve();
+    return new Promise((resolve) => this.settleWaiters.push(resolve));
+  }
+
+  private get isSettled(): boolean {
+    return this.isReady && !this.rebootPending;
+  }
+
+  private checkSettled(): void {
+    if (!this.isSettled) return;
+    for (const w of this.settleWaiters.splice(0)) w();
+  }
+
+  private clearReboot(): void {
+    if (this.rebootTimer !== undefined) this.timers.clearTimeout(this.rebootTimer);
+    this.rebootTimer = undefined;
+    if (!this.rebootPending) return;
+    this.rebootPending = false;
+    this.checkSettled();
+    this.pump();
   }
 
   /** Resolves when the client is ready (immediately if it already is). */
@@ -396,47 +481,146 @@ export class MeshClient extends Emitter<MeshClientEvents> {
     admin: MessageInitShape<typeof Admin.AdminMessageSchema>,
     opts: { to?: number } = {},
   ): SendHandle {
+    return this.sendAdminPacket(admin, opts.to);
+  }
+
+  private sendAdminPacket(
+    admin: MessageInitShape<typeof Admin.AdminMessageSchema>,
+    to?: number,
+    edit?: { txn: number; edit?: 'begin' | 'commit' },
+  ): SendHandle {
     return this.sendPacket({
       portnum: Portnums.PortNum.ADMIN_APP,
       payload: encodeAdmin(admin),
-      to: opts.to ?? this._myNodeNum,
+      to: to ?? this._myNodeNum,
       wantAck: false,
       wantResponse: true,
       // The radio answers an admin request with a Routing reply; wait for it like an ack.
       awaitRouting: true,
+      ...(edit ? { edit } : {}),
     });
   }
 
   /**
-   * Writes our name and initials to our radio (see owner.ts; validate first),
-   * and to our own node record, which is what `sendNodeInfo` shares.
+   * Sends AdminMessages to our own radio. A begin_edit_settings ... commit_edit_settings run
+   * is one transaction: if the link drops before its commit is written, the rest of it is
+   * never sent (it would land outside the transaction, on a radio that dropped the first half)
+   * and every part settles as failed. After the commit, nothing more is written until the radio
+   * has rebooted (settled()).
    */
-  setOwner(owner: Owner): SendHandle {
-    const handle = this.sendAdmin(buildSetOwnerMessage(owner));
+  sendAdminMessages(msgs: readonly AdminMessage[]): SendHandle[] {
+    const txn = msgs[0]?.payloadVariant.case === 'beginEditSettings' ? this.nextTxn++ : undefined;
+    return msgs.map((m) => {
+      const v = m.payloadVariant;
+      const edit =
+        v.case === 'beginEditSettings' ? 'begin' : v.case === 'commitEditSettings' ? 'commit' : undefined;
+      const handle = this.sendAdminPacket(
+        m,
+        undefined,
+        txn ? { txn, ...(edit ? { edit } : {}) } : undefined,
+      );
+      if (!txn && v.case === 'setChannel') {
+        // A lone set_channel saves without a reboot, so no config dump will show it: keep our
+        // copy of the radio's channels in step once the radio took it.
+        void handle.result.then((r) => {
+          if (r.status === 'acked' || r.status === 'sent') this.channels.set(v.value.index, v.value);
+        });
+      }
+      return handle;
+    });
+  }
+
+  /** What our radio holds now, for a read-modify-write (provisioning.ts). */
+  get currentRadioConfig(): CurrentRadioConfig {
+    const user = this.radioUser;
+    return {
+      ...(this.config.device ? { device: this.config.device } : {}),
+      ...(this.config.position ? { position: this.config.position } : {}),
+      ...(this.config.lora ? { lora: this.config.lora } : {}),
+      ...(this.channels.size ? { channels: this.channels } : {}),
+      ...(user
+        ? { owner: { longName: user.longName, shortName: user.shortName, isLicensed: user.isLicensed } }
+        : {}),
+    };
+  }
+
+  /**
+   * Changes our radio's settings, one change at a time: each waits until the radio has settled
+   * from the one before (its reboot is over), then builds its AdminMessages from the radio's
+   * config as it is at that moment (read-modify-write), sends them, and waits for the radio to
+   * settle again. Every settings writer goes through here, so two can never interleave or land
+   * in each other's reboot. `build` returns no messages when nothing differs.
+   */
+  applySettings(build: (current: CurrentRadioConfig) => AdminMessage[]): Promise<SettingsResult> {
+    const run = async (): Promise<SettingsResult> => {
+      await this.settled();
+      if (this.closed) return { written: 0, failed: { status: 'cancelled' } };
+      const msgs = build(this.currentRadioConfig);
+      if (msgs.length === 0) return { written: 0 };
+      const results = await Promise.all(this.sendAdminMessages(msgs).map((h) => h.result));
+      await this.settled();
+      const failed = results.find((r) => r.status !== 'acked' && r.status !== 'sent');
+      return failed ? { written: msgs.length, failed } : { written: msgs.length };
+    };
+    const next = this.settingsChain.then(run, run);
+    this.settingsChain = next.catch(() => undefined);
+    return next;
+  }
+
+  /**
+   * Writes our name and initials to our radio (see owner.ts; validate first) in one settings
+   * transaction (one reboot), and to our own node record, which is what `sendNodeInfo` shares.
+   * Nothing is written when the radio already carries them.
+   */
+  setOwner(owner: Owner): Promise<SettingsResult> {
     const user = this.nodes.get(this._myNodeNum)?.user;
     if (user) {
       this.updateNode(this._myNodeNum, (n) => {
         n.user = create(Mesh.UserSchema, { ...user, ...owner });
       });
     }
-    return handle;
+    return this.applySettings((current) => ownerMessages(current, owner));
   }
 
   /**
-   * Applies a provisioning plan to our radio, merging the radio's current
-   * device/position/lora config so unrelated settings survive.
+   * Brings our radio to a provisioning plan's profile, read-modify-write over the radio's
+   * config when its turn comes (applySettings). Writes nothing when the radio already matches.
    */
-  provision(plan: ProvisioningPlan): SendHandle[] {
-    const current = {
-      ...(this.config.device ? { device: this.config.device } : {}),
-      ...(this.config.position ? { position: this.config.position } : {}),
-      ...(this.config.lora ? { lora: this.config.lora } : {}),
-    };
-    const msgs = buildProvisioningMessages({
-      ...plan,
-      current: { ...current, ...(plan.current ?? {}) },
+  provision(plan: ProvisioningPlan): Promise<SettingsResult> {
+    return this.applySettings((current) =>
+      buildProvisioningMessages({ ...plan, current: { ...current, ...(plan.current ?? {}) } }),
+    );
+  }
+
+  /** True when our radio already carries the plan's profile (provision would write nothing). */
+  matchesPlan(plan: ProvisioningPlan): boolean {
+    return (
+      buildProvisioningMessages({
+        ...plan,
+        current: { ...this.currentRadioConfig, ...(plan.current ?? {}) },
+      }).length === 0
+    );
+  }
+
+  /**
+   * Shares the phone's GPS fix the way stock Meshtastic apps do: a POSITION_APP broadcast on
+   * `channel`. Our radio takes it as its own position (firmware PositionModule, unless it has a
+   * fixed position) and the mesh hears it at once. Never log the coordinates.
+   */
+  sendPosition(position: PhonePosition, opts: { channel?: number } = {}): SendHandle {
+    const p = create(Mesh.PositionSchema, {
+      latitudeI: Math.round(position.lat * 1e7),
+      longitudeI: Math.round(position.lon * 1e7),
+      time: Math.floor(position.time / 1000),
+      locationSource: Mesh.Position_LocSource.LOC_EXTERNAL,
+      ...(position.altitude !== undefined ? { altitude: Math.round(position.altitude) } : {}),
     });
-    return msgs.map((m) => this.sendAdmin(m));
+    return this.sendPacket({
+      portnum: Portnums.PortNum.POSITION_APP,
+      payload: toBinary(Mesh.PositionSchema, p),
+      channel: opts.channel ?? 0,
+      wantAck: false,
+    });
   }
 
   /** Low-level send. A random packet id is chosen unless one is given. */
@@ -445,9 +629,11 @@ export class MeshClient extends Emitter<MeshClientEvents> {
       id?: number;
       /** Settle on a Routing reply even without want_ack (local admin requests answer with one). */
       awaitRouting?: boolean;
+      /** Part of a settings transaction (sendAdminMessages). */
+      edit?: { txn: number; edit?: 'begin' | 'commit' };
     },
   ): SendHandle {
-    const { awaitRouting, ...packetInit } = init;
+    const { awaitRouting, edit, ...packetInit } = init;
     const id = init.id ?? randomUint32(this.random);
     const to = (init.to ?? BROADCAST_ADDR) >>> 0;
     const packet = buildDataPacket({ ...packetInit, id, to });
@@ -461,6 +647,7 @@ export class MeshClient extends Emitter<MeshClientEvents> {
       wantAck: (init.wantAck ?? false) || (awaitRouting ?? false),
       portnum: Number(init.portnum),
       resolve,
+      ...(edit ? { txn: edit.txn, ...(edit.edit ? { edit: edit.edit } : {}) } : {}),
     };
     this.queue.push(item);
     this.log('tx.queued', {
@@ -583,6 +770,30 @@ export class MeshClient extends Emitter<MeshClientEvents> {
       this.onAccepted(item);
     }
     this.radioFree = RADIO_TX_QUEUE_SIZE;
+    // A settings transaction cut before its commit: the radio holds half of it, unsaved (a
+    // reboot drops it). Never send the rest outside the transaction; it all failed.
+    const cut = this.openTxn;
+    this.openTxn = undefined;
+    if (cut !== undefined) {
+      const failed = { status: 'failed', code: 0, reason: 'LINK_LOST', problem: 'radio' } as const;
+      for (const item of [...this.awaitingAck.values()].filter((i) => i.txn === cut)) {
+        this.finish(item, failed);
+      }
+      const rest = this.queue.filter((i) => i.txn === cut);
+      this.queue = this.queue.filter((i) => i.txn !== cut);
+      for (const item of rest) this.finish(item, failed);
+      this.log('tx.settingsCut', { dropped: rest.length });
+    }
+    // Admin requests our radio took before the link dropped (a commit drops it at once): the
+    // radio has them, though its Routing reply never came.
+    for (const item of [...this.awaitingAck.values()]) {
+      if (item.portnum === Portnums.PortNum.ADMIN_APP && item.to === this._myNodeNum) {
+        this.finish(item, { status: 'sent' });
+      }
+    }
+    // The link is down: the reboot (if any) is under way. Wait for the next config dump.
+    if (this.rebootTimer !== undefined) this.timers.clearTimeout(this.rebootTimer);
+    this.rebootTimer = undefined;
   }
 
   private setState(s: ClientState): void {
@@ -610,6 +821,7 @@ export class MeshClient extends Emitter<MeshClientEvents> {
         this._myNodeNum = v.value.myNodeNum;
         break;
       case 'nodeInfo':
+        if (v.value.num === this._myNodeNum && v.value.user) this.radioUser = v.value.user;
         this.updateNode(v.value.num, (n) => {
           if (v.value.user) n.user = v.value.user;
           if (v.value.position) n.position = v.value.position;
@@ -650,6 +862,9 @@ export class MeshClient extends Emitter<MeshClientEvents> {
           this.setState('ready');
           this.log('handshake.complete', { nodes: this.nodes.size, channels: this.channels.size });
           this.emit('ready', { myNodeNum: this._myNodeNum });
+          // A fresh dump after the link came back: any reboot we waited for is done.
+          if (this.rebootTimer === undefined) this.rebootPending = false;
+          this.checkSettled();
           this.pump();
         }
         break;
@@ -707,7 +922,8 @@ export class MeshClient extends Emitter<MeshClientEvents> {
       const n = this.nodes.get(p.from);
       if (n || data.portnum !== Portnums.PortNum.ROUTING_APP) {
         const rec = n ?? { num: p.from };
-        if (meta.rxTime) rec.lastHeard = meta.rxTime;
+        // A radio with no GPS and no time from a phone stamps rx_time 0: we heard it now.
+        rec.lastHeard = meta.rxTime || Math.floor(this.now() / 1000);
         if (p.rxSnr) rec.snr = p.rxSnr;
         if (meta.hopsAway !== undefined) rec.hopsAway = meta.hopsAway;
         this.nodes.set(p.from, rec);
@@ -732,7 +948,10 @@ export class MeshClient extends Emitter<MeshClientEvents> {
       case Portnums.PortNum.POSITION_APP: {
         const position = safeDecode(Mesh.PositionSchema, data.payload);
         if (!position) return;
-        this.updateNode(p.from, (n) => (n.position = position));
+        this.updateNode(p.from, (n) => {
+          n.position = position;
+          n.positionAt = this.now();
+        });
         const ev: PositionEvent = { ...meta, position };
         if (position.latitudeI !== undefined && position.longitudeI !== undefined) {
           ev.lat = position.latitudeI / 1e7;
@@ -879,6 +1098,8 @@ export class MeshClient extends Emitter<MeshClientEvents> {
   private pump(): void {
     if (this._state !== 'ready' || !this.linkUp || this.writing || this.pumpTimer !== undefined)
       return;
+    // The radio is about to reboot from a commit: anything written now would be lost with it.
+    if (this.rebootPending) return;
     if (this.queue.length === 0) return;
     if (this.radioFree - this.awaitingQueueStatus.size <= 0) {
       // Radio TX queue is full: wait for a QueueStatus with free slots. If none
@@ -908,6 +1129,16 @@ export class MeshClient extends Emitter<MeshClientEvents> {
       return;
     }
     const [item] = this.queue.splice(index, 1) as [Outgoing];
+    if (item.edit === 'begin') this.openTxn = item.txn;
+    if (item.edit === 'commit') {
+      this.openTxn = undefined;
+      this.rebootPending = true;
+      this.rebootTimer = this.timers.setTimeout(() => {
+        this.rebootTimer = undefined;
+        this.log('radio.noReboot');
+        this.clearReboot();
+      }, REBOOT_SETTLE_MS);
+    }
     this.writing = true;
     this.lastWriteAt = this.now();
     const textBefore = this.lastTextWriteAt;
@@ -934,6 +1165,20 @@ export class MeshClient extends Emitter<MeshClientEvents> {
         this.writing = false;
         this.lastTextWriteAt = textBefore;
         this.awaitingQueueStatus.delete(item.id);
+        if (item.edit === 'commit') {
+          // The radio never got the commit: no reboot is coming, and the transaction is open.
+          this.openTxn = item.txn;
+          this.rebootPending = false;
+          if (this.rebootTimer !== undefined) this.timers.clearTimeout(this.rebootTimer);
+          this.rebootTimer = undefined;
+        }
+        if (item.edit === 'begin' && this.openTxn === item.txn) this.openTxn = undefined;
+        if (item.txn !== undefined && item.txn === this.openTxn) {
+          // Mid-transaction: the link is gone; onLinkLost fails the rest of it.
+          this.finish(item, { status: 'failed', code: 0, reason: 'LINK_LOST', problem: 'radio' });
+          this.log('tx.writeFailed', { id: item.id });
+          return;
+        }
         this.queue.unshift(item);
         this.log('tx.writeFailed', { id: item.id });
       },
@@ -947,4 +1192,10 @@ function safeDecode<T extends Parameters<typeof fromBinary>[0]>(schema: T, bytes
   } catch {
     return undefined;
   }
+}
+
+/** One result for several sends: the first that did not go through, else the last. */
+async function allResults(handles: readonly SendHandle[]): Promise<DeliveryResult> {
+  const results = await Promise.all(handles.map((h) => h.result));
+  return results.find((r) => r.status !== 'acked' && r.status !== 'sent') ?? results.at(-1)!;
 }

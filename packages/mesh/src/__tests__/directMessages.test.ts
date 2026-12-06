@@ -17,8 +17,6 @@ const { alice: ALICE, bob: BOB } = NODES;
 beforeEach(() => jest.useFakeTimers());
 afterEach(() => jest.useRealTimers());
 
-/** A stock radio's default channel: another group than the party's. */
-const LONG_FAST = create(Channel.ChannelSettingsSchema, { name: '', psk: Uint8Array.of(1) });
 const PARTY = create(Channel.ChannelSettingsSchema, { name: 'Party', psk: TEST_PSK });
 
 type RadioSetup = ConstructorParameters<typeof FakeRadio>[0];
@@ -163,10 +161,12 @@ describe('direct messages on firmware 2.5+ (public-key encrypted)', () => {
     await expect(again.result).resolves.toMatchObject({ status: 'failed', problem: 'unreadable' });
   });
 
-  it('reach a radio on another primary channel, but its ack cannot come back: no answer', async () => {
+  it('reach a radio on another key on the same slot, but its ack cannot come back: no answer', async () => {
+    // Same primary name (same frequency slot), another key: the radios hear each other's
+    // packets but can read only public-key ones (two radios set up with different club keys).
     const { alice, bob } = await pair({
       alice: { channels: [PARTY] },
-      bob: { channels: [LONG_FAST] },
+      bob: { channels: [{ ...PARTY, psk: new Uint8Array(32).fill(9) }] },
     });
     const atBob = collect(bob, 'text');
     const h = sendDirect(alice, BOB);
@@ -175,7 +175,7 @@ describe('direct messages on firmware 2.5+ (public-key encrypted)', () => {
     expect(atBob).toEqual([
       expect.objectContaining({ isDirect: true, channel: 0, pkiEncrypted: true }),
     ]);
-    // ... but answers on LongFast, which Alice's radio cannot read.
+    // ... but answers on its own key, which Alice's radio cannot read.
     await expect(h.result).resolves.toEqual({
       status: 'failed',
       code: Mesh.Routing_Error.MAX_RETRANSMIT,

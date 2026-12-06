@@ -37,7 +37,11 @@ export const PARTY_CHANNEL_NAME = 'Party';
 export const CLUB_CHANNEL_NAME = 'Club';
 /** Name firmware uses for an unnamed channel on the LongFast preset (channel hash, frequency slot). */
 export const DEFAULT_CHANNEL_NAME = 'LongFast';
-/** Our hunt channel shares full-precision positions. */
+/**
+ * Our hunt channel shares full-precision positions while checked in (set at check-in by the
+ * hunt radio profile, provisioning.ts). Channel sets and QR codes carry 0, so a radio that
+ * scans one shares nothing until its hunter checks in.
+ */
 export const HUNT_POSITION_PRECISION = 32;
 
 export function encodeChannelSet(cs: ChannelSet): Uint8Array {
@@ -245,13 +249,7 @@ export function channelSetWithKey(
   if (psk.length !== PARTY_PSK_BYTES)
     throw new ChannelUrlError(`Channel key must be ${PARTY_PSK_BYTES} bytes`);
   return create(AppOnly.ChannelSetSchema, {
-    settings: [
-      {
-        psk,
-        name,
-        moduleSettings: { positionPrecision: HUNT_POSITION_PRECISION },
-      },
-    ],
+    settings: [{ psk, name }],
     loraConfig: defaultLoRaConfig(opts.region, opts.modemPreset),
   });
 }

@@ -32,7 +32,12 @@ import { CORE_CONFIG, type CoreConfig } from './config';
 import { resolveContext, type CoreContext, type ResolvedContext } from './context';
 import { FREE_PARTY_MAX_MEMBERS, PartyFullError, canJoinParty } from './party';
 import type { PartyMember, PartyStore, StoredParty } from './partyStore';
-import { ChannelApplyError, applyChannelSet, radioHasChannelSet } from './radioChannels';
+import {
+  ChannelApplyError,
+  applyChannelSet,
+  radioHasChannelSet,
+  radioMatchesChannelSet,
+} from './radioChannels';
 
 /** Random bytes in a party id (base64url, 8 characters). */
 export const PARTY_ID_BYTES = 6;
@@ -45,6 +50,7 @@ export type PartyErrorCode =
   | 'club-link'
   | 'radio-not-connected'
   | 'radio-rejected'
+  | 'region-unset'
   | 'busy';
 
 export class PartyError extends Error {
@@ -102,6 +108,8 @@ export interface PartyServiceOptions {
    * disturbs, and club parties have no size cap (spec "Free vs Club").
    */
   clubChannelSet?: ChannelSet;
+  /** Checked in now (CheckInController.sharingLocation): every radio write shares positions then. */
+  sharingLocation?: () => boolean;
 }
 
 /** Radio channel of a party inside a club (index 0 is the club's). */
@@ -122,6 +130,7 @@ export class PartyService extends Emitter<PartyServiceEvents> {
   private readonly lastSaved = new Map<number, number>();
   private readonly offHeard: Unsubscribe;
   private busy = false;
+  private readonly sharingLocation: () => boolean;
 
   constructor(ctx: CoreContext, opts: PartyServiceOptions) {
     super();
@@ -129,6 +138,7 @@ export class PartyService extends Emitter<PartyServiceEvents> {
     this.store = opts.store;
     this.config = { ...CORE_CONFIG.party, ...opts.config };
     this.clubChannelSet = opts.clubChannelSet;
+    this.sharingLocation = opts.sharingLocation ?? (() => false);
     this.maxMembers = this.clubChannelSet ? null : (opts.maxMembers ?? FREE_PARTY_MAX_MEMBERS);
     this.partyChannel = this.clubChannelSet ? CLUB_PARTY_CHANNEL : 0;
     this.offHeard = this.ctx.client.on('heard', (e) => this.onHeard(e));
@@ -252,6 +262,34 @@ export class PartyService extends Emitter<PartyServiceEvents> {
   }
 
   /**
+   * Brings the radio to the hunt profile for what this service holds, writing only what differs
+   * (nothing when the radio matches): the saved party's channels (after the club's, in a club),
+   * else the club's alone, else the channels the radio has. Run at every connect and at check-in
+   * and check-out (which only switches the hunt channel's position sharing, with no reboot).
+   * Not exclusive: the radio client runs settings changes one at a time.
+   */
+  async applyProfile(): Promise<void> {
+    const party = this.party;
+    if (party) return this.provision(decodeJoinUrl(party.joinLink).channelSet);
+    if (this.clubChannelSet) return this.provision(this.clubChannelSet, { alone: true });
+    return this.provision(null);
+  }
+
+  /** True when the radio already carries applyProfile's profile. */
+  radioMatchesProfile(): boolean {
+    const party = this.party;
+    const sharing = { sharingLocation: this.sharingLocation() };
+    if (party) {
+      const under = this.clubChannelSet;
+      return radioMatchesChannelSet(this.ctx.client, decodeJoinUrl(party.joinLink).channelSet, {
+        ...sharing,
+        ...(under ? { under } : {}),
+      });
+    }
+    return radioMatchesChannelSet(this.ctx.client, this.clubChannelSet ?? null, sharing);
+  }
+
+  /**
    * The club's channels changed (its key was reset): later provisioning writes these. Same
    * club, same slots, so a club party stays the secondary channel. Only inside a club.
    */
@@ -340,10 +378,16 @@ export class PartyService extends Emitter<PartyServiceEvents> {
   }
 
   /** Party channels go on the radio (after the club's, in a club); `alone` writes just this set. */
-  private async provision(channelSet: ChannelSet, opts: { alone?: boolean } = {}): Promise<void> {
-    const under = opts.alone ? undefined : this.clubChannelSet;
+  private async provision(
+    channelSet: ChannelSet | null,
+    opts: { alone?: boolean } = {},
+  ): Promise<void> {
+    const under = opts.alone || !channelSet ? undefined : this.clubChannelSet;
     try {
-      await applyChannelSet(this.ctx.client, channelSet, under ? { under } : {});
+      await applyChannelSet(this.ctx.client, channelSet, {
+        sharingLocation: this.sharingLocation(),
+        ...(under ? { under } : {}),
+      });
     } catch (error) {
       if (error instanceof ChannelApplyError) throw new PartyError(error.code, error.message);
       throw error;

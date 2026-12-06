@@ -48,7 +48,8 @@ describe('party lifecycle', () => {
     const created = await settle(a!.party.create());
     expect(created).toMatchObject({ role: 'creator', size: 1, isFull: false, members: [] });
     expect(a!.radio.channels[0]!.settings!.psk).toHaveLength(32);
-    expect(a!.radio.channels[0]!.settings!.moduleSettings?.positionPrecision).toBe(32);
+    // Not checked in: the party channel shares no positions yet (spec: only while checked in).
+    expect(a!.radio.channels[0]!.settings!.moduleSettings?.positionPrecision).toBe(0);
 
     const qr = a!.party.qrLink()!;
     expect(qr.startsWith('huntclub://join?cs=')).toBe(true);
@@ -134,7 +135,9 @@ describe('party lifecycle', () => {
     await settle(b!.party.join(a!.party.qrLink()!));
     const atA = collect(a!.client, 'text');
 
-    // Dave's radio met Alice's before (it holds her public key) but is on its own channel.
+    // Dave's radio met Alice's before (it holds her public key) and is on the party's frequency
+    // slot (same channel name), but on its own key.
+    d!.radio.channels[0]!.settings!.name = a!.radio.channels[0]!.settings!.name;
     d!.client.sendText('Anyone near the creek?', { to: a!.client.myNodeNum, wantAck: true });
     await tick(1000);
 

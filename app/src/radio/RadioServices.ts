@@ -7,6 +7,7 @@ import {
   HarvestSharer,
   HelpInbox,
   HelpRequester,
+  LocationShare,
   MemoryPartyStore,
   OverdueMonitor,
   PartyService,
@@ -14,6 +15,8 @@ import {
   SafetyKeeper,
   MemorySafetyStore,
   type CoreConfig,
+  ChannelApplyError,
+  PartyError,
   type CoreContext,
   type MeshIdRenumbering,
   type PartyStore,
@@ -21,7 +24,13 @@ import {
   type SunApi,
   radioHasChannelSet,
 } from '@huntclub/core';
-import { Emitter, sameChannelSet, type ChannelSet, type MeshClient } from '@huntclub/mesh';
+import {
+  Emitter,
+  sameChannelSet,
+  type ChannelSet,
+  type MeshClient,
+  type PhonePosition,
+} from '@huntclub/mesh';
 
 import type { BoardRadio } from '../board/BoardRadio';
 import type { ChatRadio } from '../chat/ChatRadio';
@@ -84,6 +93,11 @@ export type RadioServicesOptions = Omit<CoreContext, 'client'> & {
   partyConfig?: Partial<CoreConfig['party']>;
   /** Sunrise and sunset for the overdue alert (default: calculated on the phone). */
   sun?: SunApi;
+  /**
+   * The phone's current GPS fix without ever asking for permission (null: not allowed or no
+   * fix). Shared while checked in when the radio has no GPS fix of its own. Default: none.
+   */
+  phoneFix?: () => Promise<PhonePosition | null>;
   /** Where the free party is kept (the app: SQLite). Default: in memory. */
   partyStore?: PartyStore;
   /**
@@ -98,7 +112,18 @@ export type RadioServicesOptions = Omit<CoreContext, 'client'> & {
 const sameChannelSets = (a: readonly ChannelSet[] = [], b: readonly ChannelSet[] = []) =>
   a.length === b.length && a.every((set, i) => sameChannelSet(set, b[i]));
 
-type ChannelOutcome = 'already' | 'applied' | 'removed' | 'failed';
+/**
+ * How putting the hunt radio profile on the radio went: it matched ('already'), it was written
+ * ('applied'), a hidden club's channel was taken off ('removed'), the radio has no region for the
+ * hunter to set ('region-unset'), or it did not take ('failed': tried again at the next connect
+ * and on retryRadioSetup()). 'checking' while it runs.
+ */
+export type RadioSetupStatus =
+  'checking' | 'already' | 'applied' | 'removed' | 'failed' | 'region-unset';
+type ChannelOutcome = Exclude<RadioSetupStatus, 'checking'>;
+
+/** Automatic tries (each connect) after which only retryRadioSetup() tries again. */
+const RADIO_SETUP_AUTO_TRIES = 3;
 
 type ClubUpdate = Pick<RadioServicesOptions, 'club' | 'hiddenClubChannels'>;
 
@@ -135,6 +160,8 @@ export class RadioServices extends Emitter<{ change: void }> {
   readonly party: PartyService;
   /** Keeps the safety state (SafetyStore) and put it back into these services at the start. */
   readonly safety: SafetyKeeper;
+  /** Position sharing while checked in (radio setting, and the phone's fix). */
+  readonly location: LocationShare;
 
   // The views of the club's stands, areas and grace time: replaced by setClub().
   mapRadio!: MapRadio;
@@ -152,13 +179,17 @@ export class RadioServices extends Emitter<{ change: void }> {
   /** The saved party put back (PartyService.restore): channel changes wait for it. */
   private readonly restored: Promise<unknown>;
   private disposed = false;
+  private failedTries = 0;
+  private readonly offReady: () => void;
 
   /**
-   * Settles once the radio's club channel is right (or failed: the radio keeps its old
-   * channels): the account's club put on ('applied'), or a hidden club's taken off ('removed').
-   * A new club key from setClub() is checked after the one before.
+   * Settles once the radio carries the hunt radio profile (or failed: the radio keeps its old
+   * settings): the account's club put on, a hidden club's taken off, role, position settings
+   * and sharing. Checked again at every connect and after setClub(), one after another.
    */
   clubChannel: Promise<ChannelOutcome> = Promise.resolve('already');
+  /** The last outcome of clubChannel, for the Club tab's radio status. */
+  radioSetup: RadioSetupStatus = 'checking';
 
   constructor(
     readonly client: MeshClient,
@@ -173,6 +204,7 @@ export class RadioServices extends Emitter<{ change: void }> {
       sun,
       partyStore,
       safetyStore,
+      phoneFix,
       club: clubInfo,
       hiddenClubChannels,
       ...rest
@@ -195,11 +227,17 @@ export class RadioServices extends Emitter<{ change: void }> {
     this.sharer = new HarvestSharer(ctx);
     this.party = new PartyService(ctx, {
       store: partyStore ?? new MemoryPartyStore(),
+      sharingLocation: () => this.checkIns.sharingLocation,
       ...(partyConfig ? { config: partyConfig } : {}),
       // Inside a club, a party is a secondary channel next to the club's (no cap).
       ...(clubInfo?.channelSet ? { clubChannelSet: clubInfo.channelSet } : {}),
     });
     this.restored = this.party.restore();
+    this.location = new LocationShare(ctx, {
+      checkIns: this.checkIns,
+      applyProfile: () => this.party.applyProfile(),
+      ...(phoneFix ? { phoneFix } : {}),
+    }).start();
     this.help = new HelpRequester(ctx, {
       getLocation: () => {
         const mine = client.nodes.get(client.myNodeNum);
@@ -265,6 +303,17 @@ export class RadioServices extends Emitter<{ change: void }> {
     };
     this.harvestRadio = { sharer: this.sharer, audience, channelOf };
     this.settleChannels();
+    // Every connect (a reconnect, the radio back from a reboot): check the profile again.
+    this.offReady = client.on('ready', () => {
+      if (this.failedTries < RADIO_SETUP_AUTO_TRIES) this.settleChannels();
+    });
+  }
+
+  /** The Club tab's "Try again": checks and writes the radio profile now. */
+  retryRadioSetup(): Promise<ChannelOutcome> {
+    this.failedTries = 0;
+    this.settleChannels();
+    return this.clubChannel;
   }
 
   /** The overdue grace time: the club's (admin-set), else the party's. */
@@ -330,49 +379,54 @@ export class RadioServices extends Emitter<{ change: void }> {
    */
   private settleChannels(): void {
     const { club, hiddenClubChannels } = this.current;
-    const channelSet = club?.channelSet;
-    if (channelSet) {
-      this.clubChannel = this.clubChannel.then(() => this.ensureChannel(channelSet));
-    } else if (hiddenClubChannels?.length) {
-      this.clubChannel = this.clubChannel.then(() => this.dropHiddenChannels(hiddenClubChannels));
-    }
+    const hidden = club?.channelSet ? [] : (hiddenClubChannels ?? []);
+    this.setRadioSetup('checking');
+    this.clubChannel = this.clubChannel
+      .then(() => this.ensureProfile(hidden))
+      .then((outcome) => {
+        this.failedTries = outcome === 'failed' ? this.failedTries + 1 : 0;
+        this.setRadioSetup(outcome);
+        return outcome;
+      });
+  }
+
+  private setRadioSetup(status: RadioSetupStatus): void {
+    if (this.disposed || this.radioSetup === status) return;
+    this.radioSetup = status;
+    this.emit('change', undefined);
   }
 
   /**
-   * Puts the club channels on the radio, with a saved party's channel at its slot in the
-   * same write (PartyService.reprovision), unless the radio already holds both.
+   * Brings the radio to the hunt profile (PartyService.applyProfile: the account's club with a
+   * saved party at its slot, role CLIENT, position settings, sharing while checked in), writing
+   * only what differs. A radio still on a hidden club's channel moves to the party's own channels
+   * first (PartyService.reprovision).
    */
-  private async ensureChannel(channelSet: ChannelSet): Promise<ChannelOutcome> {
+  private async ensureProfile(hidden: readonly ChannelSet[]): Promise<ChannelOutcome> {
     try {
       await this.restored;
-      await this.client.waitUntilReady();
-      if (radioHasChannelSet(this.client, channelSet) && this.party.radioHasParty()) {
-        return 'already';
+      await this.client.settled();
+      if (this.disposed) return 'already';
+      if (hidden.some((set) => radioHasChannelSet(this.client, set))) {
+        await this.party.reprovision();
+        return 'removed';
       }
-      await this.party.reprovision();
+      if (this.party.radioMatchesProfile()) return 'already';
+      await this.party.applyProfile();
       return 'applied';
-    } catch {
-      return 'failed';
-    }
-  }
-
-  /** Moves a radio still on a hidden club's channel to the party's own channels. */
-  private async dropHiddenChannels(hidden: readonly ChannelSet[]): Promise<ChannelOutcome> {
-    try {
-      await this.restored;
-      await this.client.waitUntilReady();
-      if (!hidden.some((set) => radioHasChannelSet(this.client, set))) return 'already';
-      await this.party.reprovision();
-      return 'removed';
-    } catch {
-      return 'failed';
+    } catch (error) {
+      const code =
+        error instanceof PartyError || error instanceof ChannelApplyError ? error.code : undefined;
+      return code === 'region-unset' ? 'region-unset' : 'failed';
     }
   }
 
   dispose(): void {
     this.disposed = true;
+    this.offReady();
     // First, so what the services stop below is kept as it was, for the next ones.
     this.safety.dispose();
+    this.location.dispose();
     this.party.dispose();
     this.overdue.stop();
     this.receipts.stop();

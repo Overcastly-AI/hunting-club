@@ -1,7 +1,7 @@
 import { create } from '@bufbuild/protobuf';
 
 import { DEFAULT_CHANNEL_NAME } from '../codec/channelUrl';
-import { channelDisplayName, presetName, regionName } from '../loraNames';
+import { channelDisplayName, presetName, regionName, roleName } from '../loraNames';
 import { Config } from '../protobufs';
 
 const { Config_LoRaConfig_RegionCode: Region, Config_LoRaConfig_ModemPreset: Preset } = Config;
@@ -24,6 +24,15 @@ describe('LoRa names (Advanced radio settings)', () => {
     );
     expect(presetName(lora({ usePreset: false, bandwidth: 250 }))).toBe('Custom');
     expect(presetName(undefined)).toBeNull();
+  });
+
+  it('names the device role as Meshtastic apps do', () => {
+    const device = (role: Config.Config_DeviceConfig_Role) =>
+      create(Config.Config_DeviceConfigSchema, { role });
+    expect(roleName(device(Config.Config_DeviceConfig_Role.CLIENT))).toBe('Client');
+    expect(roleName(device(Config.Config_DeviceConfig_Role.CLIENT_MUTE))).toBe('Client Mute');
+    expect(roleName(device(Config.Config_DeviceConfig_Role.ROUTER_LATE))).toBe('Router Late');
+    expect(roleName(undefined)).toBeNull();
   });
 
   it('calls an unnamed channel by its preset, and a named one by its name', () => {

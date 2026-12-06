@@ -17,7 +17,7 @@ import {
 } from '@huntclub/shared';
 
 import { Admin } from './protobufs';
-import type { AdminMessage } from './provisioning';
+import { inEditTransaction, type AdminMessage, type CurrentRadioConfig } from './provisioning';
 
 export { fitUtf8 };
 
@@ -62,9 +62,30 @@ export function profileFromOwner(
   return { displayName, initials };
 }
 
-/** The AdminMessage that sets our radio's owner. */
-export function buildSetOwnerMessage(owner: Owner): AdminMessage {
+/**
+ * The set_owner our radio needs to carry `owner`, or undefined when it already does. is_licensed
+ * is always written false: licensed (ham) mode strips every channel key (firmware
+ * Channels::ensureLicensedOperation), so the radio could no longer read the hunt channels.
+ */
+export function ownerChange(
+  current: CurrentRadioConfig,
+  owner: Owner,
+): AdminMessage | undefined {
+  const have = current.owner;
+  if (have && have.longName === owner.longName && have.shortName === owner.shortName && !have.isLicensed) {
+    return undefined;
+  }
   return create(Admin.AdminMessageSchema, {
-    payloadVariant: { case: 'setOwner', value: owner },
+    payloadVariant: { case: 'setOwner', value: { ...owner, isLicensed: false } },
   });
+}
+
+/**
+ * The owner on its own, inside one settings transaction: stock firmware saves and reboots once,
+ * at the commit, and drops BLE at once instead of rebooting under a live link. Empty when the
+ * radio already carries it.
+ */
+export function ownerMessages(current: CurrentRadioConfig, owner: Owner): AdminMessage[] {
+  const change = ownerChange(current, owner);
+  return change ? inEditTransaction([change]) : [];
 }

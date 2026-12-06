@@ -5,11 +5,11 @@
  * while the job is non-blocking.
  */
 import { clone, create } from '@bufbuild/protobuf';
-import type { MeshClient } from '../MeshClient';
+import type { MeshClient, SettingsResult } from '../MeshClient';
 import { AppMessageType, CheckInMode, SharedShapeKind, type AppMessage } from '../codec/appPort';
 import { generatePartyChannelSet } from '../codec/channelUrl';
-import { planFromChannelSet } from '../provisioning';
-import { Config } from '../protobufs';
+import { inEditTransaction, planFromChannelSet } from '../provisioning';
+import { Admin, Config } from '../protobufs';
 import { seededRandom } from '../testing/seededRandom';
 import {
   SIM_ENABLED,
@@ -82,40 +82,57 @@ suite('meshtasticd --sim', () => {
 
   it('provisioning: party channel (and UDP mesh for the simulator) accepted and kept', async () => {
     for (const c of clients) {
-      const handles = c.provision(planFromChannelSet(party));
+      const results: SettingsResult[] = [];
+      if (c.config.lora?.region === Config.Config_LoRaConfig_RegionCode.UNSET) {
+        // The hunter picks the region (the app never guesses one): here, US.
+        results.push(
+          await c.applySettings((current) =>
+            inEditTransaction([
+              create(Admin.AdminMessageSchema, {
+                payloadVariant: {
+                  case: 'setConfig',
+                  value: {
+                    payloadVariant: {
+                      case: 'lora',
+                      value: { ...current.lora!, region: Config.Config_LoRaConfig_RegionCode.US },
+                    },
+                  },
+                },
+              }),
+            ]),
+          ),
+        );
+      }
+      results.push(
+        await withTimeout(
+          c.provision({ ...planFromChannelSet(party), sharingLocation: true }),
+          150_000,
+          'provisioning',
+        ),
+      );
       if (!SIM_IS_FAKE) {
         // Let simulated nodes on one host mesh over UDP multicast (firmware 2.6+).
-        const network = c.config.network
-          ? clone(Config.Config_NetworkConfigSchema, c.config.network)
-          : create(Config.Config_NetworkConfigSchema);
-        network.enabledProtocols = Config.Config_NetworkConfig_ProtocolFlags.UDP_BROADCAST;
-        handles.push(c.sendAdmin({ payloadVariant: { case: 'beginEditSettings', value: true } }));
-        handles.push(
-          c.sendAdmin({
-            payloadVariant: {
-              case: 'setConfig',
-              value: {
+        results.push(
+          await c.applySettings(() => {
+            const network = c.config.network
+              ? clone(Config.Config_NetworkConfigSchema, c.config.network)
+              : create(Config.Config_NetworkConfigSchema);
+            network.enabledProtocols = Config.Config_NetworkConfig_ProtocolFlags.UDP_BROADCAST;
+            return inEditTransaction([
+              create(Admin.AdminMessageSchema, {
                 payloadVariant: {
-                  case: 'network',
-                  value: network,
+                  case: 'setConfig',
+                  value: { payloadVariant: { case: 'network', value: network } },
                 },
-              },
-            },
+              }),
+            ]);
           }),
         );
-        handles.push(c.sendAdmin({ payloadVariant: { case: 'commitEditSettings', value: true } }));
       }
-      const results = await withTimeout(
-        Promise.all(handles.map((h) => h.result)),
-        150_000,
-        'provisioning results',
+      report(
+        `provisioning !${c.myNodeNum.toString(16)}: ${JSON.stringify(results.map((r) => r.written))}`,
       );
-      const counts = results.reduce<Record<string, number>>((acc, r) => {
-        acc[r.status] = (acc[r.status] ?? 0) + 1;
-        return acc;
-      }, {});
-      report(`provisioning !${c.myNodeNum.toString(16)}: ${JSON.stringify(counts)}`);
-      expect(results.filter((r) => r.status === 'failed')).toEqual([]);
+      expect(results.filter((r) => r.failed)).toEqual([]);
     }
 
     // The radio may restart to apply the settings: reconnect and read them back.

@@ -6,6 +6,7 @@ import { useClub } from '../club/ClubProvider';
 import { clearPairedRadio, loadPairedRadio, savePairedRadio } from '../db/pairedRadio';
 import { sqlitePartyStore } from '../db/partyStore';
 import { sqliteSafetyStore } from '../db/safetyStore';
+import { phoneFix } from '../permissions/location';
 import { useProfile } from '../profile/ProfileProvider';
 import { BleTransport } from './BleTransport';
 import { radioCopy } from './copy';
@@ -40,9 +41,10 @@ export function AppRadioProvider({ children }: { children: ReactNode }) {
     }),
     [db],
   );
-  // The party, and our check-in, Ask for a Hand and "Still out?" across relaunches and new links.
+  // The party, and our check-in, Ask for a Hand and "Still out?" across relaunches and new links;
+  // the phone's fix goes out while checked in when the radio has no GPS fix of its own.
   const services = useMemo(
-    () => ({ partyStore: sqlitePartyStore(db), safetyStore: sqliteSafetyStore(db) }),
+    () => ({ partyStore: sqlitePartyStore(db), safetyStore: sqliteSafetyStore(db), phoneFix }),
     [db],
   );
   // Club check-in, whole-club chat and the club channel of the signed-in account's club;

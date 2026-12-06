@@ -116,6 +116,29 @@ describe('buildMapData', () => {
     });
   });
 
+  it('shows a hunter whose radio has no clock, timed by when this phone heard the position', () => {
+    // A radio with no GPS and no clock sends time 0 and its lastHeard is 0 (rx_time 0).
+    const data = buildMapData(
+      snapshot({
+        nodes: nodeDb([
+          {
+            num: SAM,
+            lastHeard: 0,
+            positionAt: NOW - 20_000,
+            position: { latitudeI: 40.8 * 1e7, longitudeI: -77.85 * 1e7, time: 0 },
+          },
+        ]),
+        checkIns: [checkIn(SAM, CheckInMode.Moving)],
+      }),
+      {},
+      NOW,
+    );
+    expect(data.hunters[0]).toMatchObject({
+      position: { lat: 40.8, lon: -77.85 },
+      heardAt: NOW - 20_000,
+    });
+  });
+
   it('drops a hunter on the move with no position rather than guessing', () => {
     const data = buildMapData(
       snapshot({

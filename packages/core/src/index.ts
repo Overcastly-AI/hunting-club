@@ -10,6 +10,7 @@ export * from './partyStore';
 export * from './partyService';
 export * from './safetyStore';
 export * from './radioChannels';
+export * from './locationShare';
 // Sun times and position freshness are defined once in @huntclub/shared (the web
 // admin and the site use them too); re-exported for the phone's domain logic.
 export {

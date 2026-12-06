@@ -12,6 +12,7 @@ import {
   nodeId,
   presetName,
   regionName,
+  roleName,
 } from '@huntclub/mesh';
 
 import type { PairedRadio } from '../db/pairedRadio';
@@ -63,6 +64,8 @@ export type RadioInfo = {
   /** LoRa region and modem preset, as other Meshtastic apps name them (Advanced settings only). */
   region?: string;
   preset?: string;
+  /** Device role ("Client"), as other Meshtastic apps name it (Advanced settings only). */
+  role?: string;
 };
 
 /** A channel on the radio; `name` as the radio shows it (an unnamed one by its preset). */
@@ -172,7 +175,8 @@ export class RadioController extends Emitter<{ change: RadioSnapshot; client: Me
   setOwner = (owner: Owner): boolean => {
     const client = this.session?.client;
     if (!client || client.state !== 'ready' || !this.snapshot.radio) return false;
-    client.setOwner(owner);
+    // Written in its own settings change (one reboot), after any other in flight.
+    void client.setOwner(owner);
     this.set({ radio: { ...this.snapshot.radio, ...owner } });
     return true;
   };
@@ -229,6 +233,7 @@ export class RadioController extends Emitter<{ change: RadioSnapshot; client: Me
         firmwareVersion: client.firmwareVersion,
         region: regionName(client.config.lora) ?? undefined,
         preset: presetName(client.config.lora) ?? undefined,
+        role: roleName(client.config.device) ?? undefined,
       },
     });
   }
