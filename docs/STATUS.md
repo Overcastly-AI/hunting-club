@@ -435,6 +435,11 @@ Active: none (2026-12-04 10:10 UTC). At most 2 workers at a time. Remote branch 
 
   **Next:** the contour pipeline and a CloudFront tile mirror, after the two UI review branches.
 
+- 2026-12-06 **Owner backlog (queued, not started):**
+  1. **Map usability audit and fixes**, every map on the app and web. Drawing (property line, area, stand) opens on the whole US: open near the user's location, else the club property or last view. Add a 48 px "my location" button on every map (offline GPS, never shares location; sharing stays check-in only). Audit every map icon and label or replace the unclear ones. Owner's "mini map" still to be identified (the app main-screen map or another).
+  2. **Unread messages go to the conversation**: tapping an unread notice or badge opens that club channel or DM at the first unread message; several unread conversations open a short list, newest first. App and web, offline.
+  3. **Signal strength per person on the mesh**: bars from the last packet's SNR and RSSI, direct or relayed (hop count; relayed bars are the last hop), and last heard. Stock Meshtastic data only, free, offline, iOS and Android.
+
 ## UAT and UI review (Grok Bot)
 
 Owner rule (2026-11-26): Grok Bot runs UAT and reviews UI decisions by email. Every finding is logged here and answered in its thread.
