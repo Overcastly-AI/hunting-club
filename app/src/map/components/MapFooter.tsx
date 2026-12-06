@@ -6,7 +6,7 @@ import { HaloText } from './HaloText';
 import { ScaleBar } from './ScaleBar';
 
 /** The gap between the scale and the credit. */
-export const FOOTER_GAP = spacing.sm + spacing.xs;
+export const FOOTER_GAP = spacing.sm;
 
 /**
  * The one footer line (docs/DESIGN.md "Map chrome" 6): the scale bar and its length, then the

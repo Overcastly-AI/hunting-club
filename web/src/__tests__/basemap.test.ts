@@ -1,6 +1,16 @@
-import { polygonBounds, rangeTileCount, tileRangeAt, type MapPack } from '@huntclub/shared';
+import {
+  BASEMAP_THUMB_NAMES,
+  BASEMAPS,
+  basemapBySource,
+  mapPackPath,
+  polygonBounds,
+  tileRangeAt,
+  type MapPack,
+} from '@huntclub/shared';
 import { parseHeader } from '@huntclub/pmtiles/reader';
-import { basemapPack, basemapZoom, BASEMAP_MAX_TILES, loadBasemap } from '../map/basemap';
+import { basemapPack } from '../map/basemap';
+import { BASEMAP_THUMBS } from '../map/basemapThumbs';
+import { packProtocol, packSource, packTiles, type ReadyPack } from '../map/packProtocol';
 import { SAMPLE_PACK, SAMPLE_PROPERTY } from '@huntclub/shared/sample';
 import { readFileSync } from 'node:fs';
 import { samplePackFile } from '../../scripts/samplePackFile';
@@ -30,45 +40,53 @@ describe('which pack My club draws', () => {
   });
 });
 
+const tileUrl = (pack: ReadyPack, z: number, x: number, y: number) =>
+  packTiles(mapPackPath(pack))[0]!
+    .replace('{z}', `${z}`)
+    .replace('{x}', `${x}`)
+    .replace('{y}', `${y}`);
+
 describe('reading a pack', () => {
-  it('reads the deepest level that stays within the tile cap', () => {
-    const header = parseHeader(packArchive(BOUNDS, 16));
-    expect(basemapZoom(header)).toBe(16);
-    // A cap smaller than the property's tiles at 16 steps down, never below the archive's least.
-    expect(basemapZoom(header, rangeTileCount(tileRangeAt(BOUNDS, 16)) - 1)).toBe(16);
-    expect(basemapZoom({ ...header, minZoom: 12 }, 4)).toBeLessThan(16);
-    expect(basemapZoom({ ...header, minZoom: 12 }, 0)).toBe(12);
+  const pack = topo as ReadyPack;
+
+  it('is a raster source within its own bounds and zooms, credited as its basemap', () => {
+    expect(packSource(pack)).toEqual({
+      type: 'raster',
+      tiles: [`pmtiles://${mapPackPath(pack)}/{z}/{x}/{y}`],
+      tileSize: 256,
+      minzoom: pack.minZoom,
+      maxzoom: pack.maxZoom,
+      bounds: [...pack.bounds],
+      attribution: BASEMAPS.topo.credit,
+    });
   });
 
-  it('turns every tile over the property into an image at its place on the ground', async () => {
-    const archive = packArchive(BOUNDS, 16);
-    const picture = await loadBasemap(topo as Extract<MapPack, { status: 'ready' }>, {
-      read: memoryRead(archive),
+  it('hands MapLibre each tile of the archive, and fails a tile it does not hold', async () => {
+    const tile = packProtocol({
+      read: () => memoryRead(packArchive(BOUNDS, 16)),
       gunzip: nodeGunzip,
     });
-    expect(picture.basemap.id).toBe('topo');
-    const count = rangeTileCount(tileRangeAt(BOUNDS, 16));
-    expect(count).toBeLessThanOrEqual(BASEMAP_MAX_TILES);
-    expect(picture.tiles).toHaveLength(count);
-    const first = picture.tiles[0]!;
-    expect(first.href).toBe(`data:image/jpeg;base64,${btoa(`tile ${first.key}`)}`);
-    const [west, south, east, north] = first.bounds;
-    expect(west).toBeLessThanOrEqual(BOUNDS[0]);
-    expect(north).toBeGreaterThanOrEqual(BOUNDS[3]);
-    expect(east).toBeGreaterThan(west);
-    expect(north).toBeGreaterThan(south);
+    const range = tileRangeAt(BOUNDS, 16);
+    const { data } = await tile({ url: tileUrl(pack, 16, range.minX, range.minY) });
+    expect(new TextDecoder().decode(data)).toBe(`tile 16/${range.minX}/${range.minY}`);
+    await expect(tile({ url: tileUrl(pack, 16, 0, 0) })).rejects.toThrow();
+    await expect(tile({ url: 'https://example.test/1/2/3' })).rejects.toThrow();
   });
 
-  it('reads the pack from its own origin only, by range', async () => {
-    const pack = topo as Extract<MapPack, { status: 'ready' }>;
+  it('reads the pack from its own origin only, by range, opening it once', async () => {
     const fetch = packFetch(pack, packArchive(BOUNDS, 16));
     vi.stubGlobal('fetch', fetch);
+    const range = tileRangeAt(BOUNDS, 16);
     try {
-      await loadBasemap(pack, { gunzip: nodeGunzip });
+      const tile = packProtocol({ gunzip: nodeGunzip });
+      await tile({ url: tileUrl(pack, 16, range.minX, range.minY) });
+      const opened = fetch.mock.calls.length;
+      await tile({ url: tileUrl(pack, 16, range.maxX, range.maxY) });
+      // The header and directory are read once; each later tile is one more range.
+      expect(fetch.mock.calls.length).toBe(opened + 1);
     } finally {
       vi.unstubAllGlobals();
     }
-    expect(fetch.mock.calls.length).toBeGreaterThan(1);
     for (const [url, init] of fetch.mock.calls) {
       expect(url).toBe(`/${pack.s3Key}`);
       expect(new Headers(init?.headers).get('range')).toMatch(/^bytes=\d+-\d+$/);
@@ -77,24 +95,37 @@ describe('reading a pack', () => {
 });
 
 describe('the sample pack behind the sign-in form', () => {
-  it('is committed at its bucket key, small, and draws the sample property and its surroundings in aerial', async () => {
+  it('is committed at its bucket key, small, and holds the sample property and its surroundings in aerial', async () => {
     const archive = readFileSync(samplePackFile());
     expect(samplePackFile().endsWith(`sample-pack/${SAMPLE_PACK.s3Key}`)).toBe(true);
     expect(archive.length).toBeLessThan(2 * 1024 * 1024);
     const header = parseHeader(archive);
-    const picture = await loadBasemap(SAMPLE_PACK, {
-      read: memoryRead(archive),
-      gunzip: nodeGunzip,
-    });
-    expect(picture.basemap.id).toBe('aerial');
-    expect(picture.tiles).toHaveLength(
-      rangeTileCount(tileRangeAt(SAMPLE_PACK.bounds, header.maxZoom)),
-    );
+    expect(basemapBySource(SAMPLE_PACK.source)?.id).toBe('aerial');
     // Aerial on every side of the property, so the sign-in map pane is imagery edge to edge.
     const [west, south, east, north] = SAMPLE_PACK.bounds;
     expect(west < BOUNDS[0] && south < BOUNDS[1] && east > BOUNDS[2] && north > BOUNDS[3]).toBe(
       true,
     );
-    for (const tile of picture.tiles) expect(tile.href).toMatch(/^data:image\/jpeg;base64,/);
+    const tile = packProtocol({ read: () => memoryRead(archive), gunzip: nodeGunzip });
+    const range = tileRangeAt(SAMPLE_PACK.bounds, header.maxZoom);
+    for (let x = range.minX; x <= range.maxX; x++)
+      for (let y = range.minY; y <= range.maxY; y++) {
+        const { data } = await tile({ url: tileUrl(SAMPLE_PACK, header.maxZoom, x, y) });
+        // JPEG, every one.
+        expect([...new Uint8Array(data).subarray(0, 2)]).toEqual([0xff, 0xd8]);
+      }
+  });
+});
+
+describe('the Layers thumbnails', () => {
+  it('bundle one picture for every basemap and style it can be drawn in', () => {
+    expect(Object.keys(BASEMAP_THUMBS).sort()).toEqual([...BASEMAP_THUMB_NAMES].sort());
+    for (const name of BASEMAP_THUMB_NAMES) {
+      const file = readFileSync(`../packages/shared/assets/basemaps/${name}.jpg`);
+      // A real JPEG, a few kilobytes: a render, not a placeholder.
+      expect([...file.subarray(0, 2)]).toEqual([0xff, 0xd8]);
+      expect(file.length).toBeGreaterThan(1024);
+      expect(file.length).toBeLessThan(40 * 1024);
+    }
   });
 });

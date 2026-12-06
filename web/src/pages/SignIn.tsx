@@ -23,7 +23,6 @@ import { CircleAlert, Map as MapIcon } from 'lucide-react';
 import { useId, useState, type ClipboardEvent, type FormEvent, type ReactNode } from 'react';
 import { usePageHeadingFocus } from '../components/Page';
 import { ClubMap } from '../map/ClubMap';
-import { useBasemap } from '../map/basemap';
 import { SAMPLE_PACK } from '@huntclub/shared/sample';
 import { SAMPLE_PLAN } from '../map/sampleProperty';
 import { Brand } from '../shell/PublicShell';
@@ -63,8 +62,6 @@ export function SignIn(props: {
   const cooldown = useCooldown(RESEND_CODE_COOLDOWN_SECONDS);
   const heading = usePageHeadingFocus();
   const id = useId();
-  // The sample's aerial, read as My club reads a club's pack; the plain ground until it loads.
-  const basemap = useBasemap(SAMPLE_PACK);
 
   async function run(kind: Exclude<Busy, null>, step: () => Promise<void>) {
     if (busy) return;
@@ -297,7 +294,8 @@ export function SignIn(props: {
           backdrop
           {...SAMPLE_PLAN}
           compact
-          basemap={basemap}
+          // The sample's aerial, read as My club reads a club's pack; the plain ground until it loads.
+          pack={SAMPLE_PACK}
           label={`${SAMPLE_CAPTION}: a property line with two areas and three stands.`}
           insets={{ bottom: SAMPLE_CHIP_ROOM }}
         />

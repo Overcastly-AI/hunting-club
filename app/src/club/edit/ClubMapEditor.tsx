@@ -23,7 +23,6 @@ import {
   mapResetTarget,
   openLegend,
   overlayOpacity,
-  rasterDraws,
   showLegend,
   toggleLegend,
   type LayerChoices,
@@ -82,15 +81,7 @@ import {
   type ViewStateChangeEvent,
 } from '@maplibre/maplibre-react-native';
 import { Crosshair, Move, Pencil, Pentagon, Plus, Trash2, Undo2 } from 'lucide-react-native';
-import {
-  useCallback,
-  useEffect,
-  useEffectEvent,
-  useMemo,
-  useRef,
-  useState,
-  type ReactNode,
-} from 'react';
+import { useCallback, useEffect, useEffectEvent, useRef, useState, type ReactNode } from 'react';
 import {
   Text,
   useWindowDimensions,
@@ -101,10 +92,10 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { OptionButtons } from '../../components/OptionButtons';
-import { baseOf, CONTINENTAL_US_VIEW, rasterStyle } from '../../map/basemaps';
+import { CONTINENTAL_US_VIEW } from '../../map/basemaps';
+import { useMapStyle } from '../../map/useMapStyle';
 import { clubPackFor, propertyBounds } from '../../map/clubGround';
 import { AreaNames, AreasLayer } from '../../map/components/AreasLayer';
-import { thumbPlace } from '../../map/components/BasemapThumb';
 import { DetentSheet } from '../../map/components/DetentSheet';
 import { LayersSheet } from '../../map/components/LayersSheet';
 import { GROUP_CELL, MapControls } from '../../map/components/MapControls';
@@ -118,7 +109,7 @@ import { useSavedMaps } from '../../map/useMapPacks';
 import { useYourLocation } from '../../map/useYourLocation';
 import { useReduceMotion } from '../../hooks/useReduceMotion';
 import { cameraViewOf, groundPoint, type CameraView } from '../../map/geo';
-import { makeUiStyles, spacing, uiText, useMapPicture, useTextScale } from '../../theme';
+import { makeUiStyles, spacing, uiText, useTextScale } from '../../theme';
 import { useClub, useClubMapPacks, type EditOutcome } from '../ClubProvider';
 import { entitlementOf } from '../entitlement';
 import { RefusedEdits } from '../RefusedEdits';
@@ -265,18 +256,12 @@ export function ClubMapEditor({
   };
   const legends = mapLegends(choices, hiddenLegends, openLegends);
   const [overMap, setOverMap] = useState<EditorPanel>(null);
-  const onLight = baseOf(choices.basemap) === 'topo';
   const clubPack = clubPackFor(
     clubPacks.filter((pack) => pack.clubId === clubId),
     choices.basemap,
   );
-  const draws = JSON.stringify(rasterDraws(choices));
-  const picture = useMapPicture();
   const textScale = useTextScale().scale;
-  const mapStyle = useMemo(
-    () => rasterStyle(JSON.parse(draws) as ReturnType<typeof rasterDraws>, clubPack, picture),
-    [draws, clubPack, picture],
-  );
+  const { style: mapStyle, onLight } = useMapStyle(choices, clubPack);
   const frame: MapFrame | null = view ? { view, size } : null;
   // The map below the status bar, and the sheet on it (sheetLayout, as the Map tab lays it out).
   const short = isShortWindow(window.width, window.height);
@@ -863,7 +848,6 @@ export function ClubMapEditor({
           setOverMap(null);
         }}
         hidden={EDITOR_HIDDEN_LAYERS}
-        thumbAt={thumbPlace(view ?? THUMB_FALLBACK)}
         {...(ground
           ? {
               onFitProperty: () => {
@@ -881,11 +865,6 @@ export function ClubMapEditor({
   );
 }
 
-/** Where the Layers thumbnails look before the map has said where it is: the lower 48. */
-const THUMB_FALLBACK = {
-  center: { lon: CONTINENTAL_US_VIEW.center[0], lat: CONTINENTAL_US_VIEW.center[1] },
-  zoom: CONTINENTAL_US_VIEW.zoom,
-};
 /** The editor starts no downloads: nothing is in progress. */
 const NO_PROGRESS: Record<string, number> = {};
 

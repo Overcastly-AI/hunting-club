@@ -170,8 +170,8 @@ function PlacesMap(
   },
 ) {
   const { stands, areas, links, dispatch } = props;
-  // The same picture as My club's map: the layers chosen there, live tiles over the pack.
-  const { layers, setLayers, basemap, saved } = useClubBasemap(props.packs);
+  // The same picture as My club's map: the layers chosen there, over the pack.
+  const { layers, setLayers, pack, saved } = useClubBasemap(props.packs);
   const hot = hotPlaces(links);
   const selected = links.selected?.kind === 'stand' ? links.selected.id : null;
   const ref = (kind: PlaceKind, id: string): PlaceRef => ({ kind, id });
@@ -193,7 +193,7 @@ function PlacesMap(
       layers={layers}
       onLayersChange={setLayers}
       savedBasemaps={saved}
-      basemap={basemap}
+      pack={pack}
       interactive
       searchAddress={props.searchAddress}
       label={`Map of the club: ${pluralize(areas.length, 'area')} and ${pluralize(stands.length, 'stand')}. Pick a stand or an area name to find it in the tables.`}

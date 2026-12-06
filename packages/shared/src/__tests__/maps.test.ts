@@ -9,6 +9,9 @@ import {
   OVERLAY_TILES,
   PUBLIC_LAND_DYNAMIC_LAYERS,
   PUBLIC_LAND_MANAGERS,
+  RETIRED_SOURCES,
+  sourceLabel,
+  STYLE_TILES,
   TILE_SERVICES,
   tileMercatorBox,
   tileServiceBySource,
@@ -41,8 +44,12 @@ const SMALL: Bounds = [-90.01, 39.99, -89.99, 40.01];
 describe('shared map maths', () => {
   it('fills the USGS template with y before x', () => {
     expect(tileUrl('topo', 12, 1000, 1500)).toMatch(/\/tile\/12\/1500\/1000$/);
-    expect(tileUrl('hillshade', 12, 1000, 1500)).toBe(
-      'https://basemap.nationalmap.gov/arcgis/rest/services/USGSShadedReliefOnly/MapServer/tile/12/1500/1000',
+    expect(tileUrl('aerial', 12, 1000, 1500)).toBe(
+      'https://basemap.nationalmap.gov/arcgis/rest/services/USGSImageryOnly/MapServer/tile/12/1500/1000',
+    );
+    // The elevation tiles are x before y, as the slippy-map convention has it.
+    expect(tileUrl('dem', 12, 1000, 1500)).toBe(
+      'https://s3.amazonaws.com/elevation-tiles-prod/terrarium/12/1000/1500.png',
     );
   });
 
@@ -84,18 +91,6 @@ describe('shared map maths', () => {
       transparent: 'true',
       f: 'image',
     });
-    const roads = new URL(tileUrl('roads', 15, 9000, 12000));
-    expect(roads.pathname).toBe('/arcgis/rest/services/transportation/MapServer/export');
-    expect(roads.searchParams.get('layers')).toMatch(/^show:(\d+,)+\d+$/);
-    // Place names and boundaries: the governmental units service's state and county lines and
-    // the names of states, counties and places (checked against its ?f=json, 2026-12-05).
-    const labels = new URL(tileUrl('labels', 7, 34, 51));
-    expect(labels.origin + labels.pathname).toBe(
-      'https://carto.nationalmap.gov/arcgis/rest/services/govunits/MapServer/export',
-    );
-    expect(labels.searchParams.get('layers')).toBe('show:1,2,3,4,5,21,22,23');
-    expect(labels.searchParams.get('transparent')).toBe('true');
-    expect(OVERLAY_TILES.labels).toMatchObject({ kind: 'export', minTileZoom: 4 });
   });
 
   it('asks the PAD-US service for public land as a transparent export in our renderer', () => {
@@ -159,36 +154,47 @@ describe('shared map maths', () => {
     ).toEqual(['other']);
   });
 
-  it('serves the overlays: cached ones like the basemaps, exports live from their first zoom', () => {
-    expect(Object.keys(OVERLAY_TILES)).toEqual([
-      'publicLand',
-      'hillshade',
-      'water',
-      'contours',
-      'roads',
-      'labels',
-    ]);
+  it('serves the USGS overlays as exports, live from their first zoom', () => {
+    expect(Object.keys(OVERLAY_TILES)).toEqual(['publicLand', 'contours']);
+    for (const service of Object.values(OVERLAY_TILES)) {
+      expect(service).toMatchObject({ kind: 'export', format: 'raster', tileSize: 256 });
+      expect(service.tileUrl).toContain('bbox={bbox-epsg-3857}');
+      expect(service.minTileZoom).toBeGreaterThan(0);
+    }
+  });
+
+  it('saves the USGS basemaps, the elevation and the vectors; every source is its own', () => {
     for (const service of Object.values(TILE_SERVICES)) {
       expect(tileServiceBySource(service.source)).toBe(service);
-      expect(service.maxTileZoom).toBe(USGS_MAX_TILE_ZOOM);
       expect(service.averageTileBytes).toBeGreaterThan(0);
-      if (service.kind === 'cached') {
-        expect(service.tileUrl).toMatch(/\/MapServer\/tile\/\{z\}\/\{y\}\/\{x\}$/);
-        expect(service.minTileZoom).toBe(0);
-      } else {
-        expect(service.tileUrl).toContain('bbox={bbox-epsg-3857}');
-        expect(service.minTileZoom).toBeGreaterThan(0);
-      }
     }
+    for (const basemap of Object.values(BASEMAPS)) {
+      expect(basemap.tileUrl).toMatch(/\/MapServer\/tile\/\{z\}\/\{y\}\/\{x\}$/);
+      expect(basemap).toMatchObject({ minTileZoom: 0, maxTileZoom: USGS_MAX_TILE_ZOOM });
+    }
+    expect(STYLE_TILES.dem).toMatchObject({ format: 'raster-dem', tileSize: 256, maxTileZoom: 14 });
+    // OpenFreeMap's TileJSON names the week's build; its 512 px tiles stop at level 14.
+    expect(STYLE_TILES.vectors).toMatchObject({
+      format: 'vector',
+      tileUrl: 'https://tiles.openfreemap.org/planet',
+      tileSize: 512,
+      maxTileZoom: 14,
+    });
     expect(
       Object.values(TILE_SERVICES)
         .filter((s) => s.kind === 'cached')
         .map((s) => s.id),
-    ).toEqual(['topo', 'aerial', 'hillshade', 'water']);
+    ).toEqual(['topo', 'aerial', 'dem', 'vectors']);
     expect(new Set(Object.values(TILE_SERVICES).map((s) => s.source)).size).toBe(
       Object.keys(TILE_SERVICES).length,
     );
     expect(tileServiceBySource('usgs-nope')).toBeUndefined();
+  });
+
+  it('names a saved area of a retired USGS overlay, and any other source as it is', () => {
+    expect(sourceLabel(BASEMAPS.aerial.source)).toBe('Aerial');
+    expect(sourceLabel('usgs-hillshade')).toBe(RETIRED_SOURCES['usgs-hillshade']);
+    expect(sourceLabel('usgs-nope')).toBe('usgs-nope');
   });
 
   it('enumerates exactly the tiles it counts', () => {
@@ -218,17 +224,20 @@ describe('shared map maths', () => {
     expect(rangeTileCount(range)).toBe(countTiles(SMALL, 14, 14));
   });
 
-  it('estimates a cached overlay by its own tile size: the same tiles, far fewer bytes', () => {
-    const topo = estimatePack(SMALL, DOWNLOAD_LIMITS.minZoom, DOWNLOAD_LIMITS.maxZoom, 'topo');
-    const shade = estimatePack(
+  it("counts each service's tiles on its own grid: 512 px  the elevation stops at 14", () => {
+    const usgs = countTiles(SMALL, DOWNLOAD_LIMITS.minZoom, DOWNLOAD_LIMITS.maxZoom);
+    const vectors = estimatePack(
       SMALL,
       DOWNLOAD_LIMITS.minZoom,
       DOWNLOAD_LIMITS.maxZoom,
-      'hillshade',
+      'vectors',
     );
-    expect(shade.tiles).toBe(topo.tiles);
-    expect(shade.bytes).toBe(topo.tiles * OVERLAY_TILES.hillshade.averageTileBytes);
-    expect(shade.bytes).toBeLessThan(topo.bytes);
+    const dem = estimatePack(SMALL, DOWNLOAD_LIMITS.minZoom, DOWNLOAD_LIMITS.maxZoom, 'dem');
+    expect(dem.tiles).toBeLessThan(usgs);
+    expect(vectors.tiles).toBe(
+      countTiles(SMALL, DOWNLOAD_LIMITS.minZoom, DOWNLOAD_LIMITS.maxZoom, STYLE_TILES.vectors),
+    );
+    expect(dem.bytes).toBe(dem.tiles * STYLE_TILES.dem.averageTileBytes);
   });
 
   it('estimates a pack against the shared caps', () => {

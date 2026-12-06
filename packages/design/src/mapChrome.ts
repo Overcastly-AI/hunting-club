@@ -189,9 +189,11 @@ export const mapChrome = {
   },
   /**
    * The single footer line: scale bar and attribution, bottom left, above the peek. It moves
-   * with the sheet and keeps `clearance` px between its lowest ink and the sheet's top.
+   * with the sheet and keeps `clearance` px between its lowest ink and the sheet's top. One
+   * line of the 13/16 detail text, so the phone's credit (OpenMapTiles' and OpenStreetMap's
+   * required words) fits within the 25% chrome budget.
    */
-  footer: { height: 24, clearance: 8 },
+  footer: { height: 18, clearance: 8 },
   /**
    * A layer's legend chip (docs/research/map-layers-2026-12-05.md "Legend"): bottom left, `gap`
    * px above the footer line (riding it, and beside a side sheet with it), its words 13 px: the
