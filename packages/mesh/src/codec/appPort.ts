@@ -23,12 +23,19 @@ import { encodeUtf8 } from '../runtime';
 import {
   CheckInMode,
   HARVEST_SEX_CODES,
+  HelpAnswer,
   SharedShapeKind,
   type HarvestSex,
   enumValues,
 } from '../domain';
 
-export { CheckInMode, HARVEST_SEX_CODES, SharedShapeKind, type HarvestSex } from '../domain';
+export {
+  CheckInMode,
+  HARVEST_SEX_CODES,
+  HelpAnswer,
+  SharedShapeKind,
+  type HarvestSex,
+} from '../domain';
 
 export const HUNTCLUB_PORT = 314;
 export const APP_PROTOCOL_VERSION = 1;
@@ -44,6 +51,8 @@ export enum AppMessageType {
   StandListVersion = 6,
   OverdueAlert = 7,
   SharedShape = 8,
+  HelpReply = 9,
+  HelpEnded = 10,
 }
 
 export interface LatLon {
@@ -130,6 +139,27 @@ export interface SharedShape extends Base {
   points: readonly LatLon[];
 }
 
+/**
+ * A hunter's answer to someone else's Ask for a Hand: coming, or can't come. Sent to the whole
+ * party or club (everyone sees who is coming); a changed answer is a new message, and the latest
+ * from a person wins (`time`, then the order heard).
+ */
+export interface HelpReply extends Base {
+  type: AppMessageType.HelpReply;
+  /** Node number of the hunter who asked for a hand. */
+  subject: number;
+  /** The HelpRequest's message id. */
+  ackedId: number;
+  answer: HelpAnswer;
+}
+
+/** The hunter who asked for a hand is OK now, or has stopped asking: the request is over. */
+export interface HelpEnded extends Base {
+  type: AppMessageType.HelpEnded;
+  /** The HelpRequest's message id. */
+  ackedId: number;
+}
+
 export type AppMessage =
   | CheckIn
   | CheckOut
@@ -138,7 +168,9 @@ export type AppMessage =
   | HarvestShare
   | StandListVersion
   | OverdueAlert
-  | SharedShape;
+  | SharedShape
+  | HelpReply
+  | HelpEnded;
 
 /** Every property any app message can carry (except `type`). */
 type FieldName = Exclude<{ [M in AppMessage as string]: keyof M }[string] & string, 'type'>;
@@ -167,7 +199,7 @@ type FieldSpec =
 /**
  * Field numbers are part of the wire format: never renumber or reuse one.
  * `checkInId` and `ackedId` share number 9 ("referenced message id"); no
- * message type carries both.
+ * message type carries both. In a HelpReply or HelpEnded, `ackedId` is the HelpRequest's id.
  */
 export const FIELDS: Readonly<Record<FieldName, FieldSpec>> = {
   id: { kind: 'fixed32', no: 1, nonZero: true },
@@ -193,6 +225,7 @@ export const FIELDS: Readonly<Record<FieldName, FieldSpec>> = {
   shape: { kind: 'enum', no: 16, values: enumValues(SharedShapeKind) },
   label: { kind: 'string', no: 17 },
   points: { kind: 'points', no: 18 },
+  answer: { kind: 'enum', no: 19, values: enumValues(HelpAnswer) },
 };
 
 // ---- Shared shapes (pins, lines and areas in a direct message) ----
@@ -344,6 +377,12 @@ export const APP_MESSAGE_SCHEMAS: Readonly<Record<AppMessageType, AppMessageSche
     required: ['shape', 'points'],
     budget: MAX_APP_PAYLOAD_BYTES,
   },
+  [AppMessageType.HelpReply]: {
+    fields: ['subject', 'ackedId', 'answer'],
+    required: ['subject', 'ackedId', 'answer'],
+    budget: 32,
+  },
+  [AppMessageType.HelpEnded]: { fields: ['ackedId'], required: ['ackedId'], budget: 24 },
 };
 
 /** Size budgets by type (derived from APP_MESSAGE_SCHEMAS). */

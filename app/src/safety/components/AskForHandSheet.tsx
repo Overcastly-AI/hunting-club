@@ -16,8 +16,9 @@ type Props = { visible: boolean; onClose: () => void };
 /**
  * Ask for a Hand (redesign spec 6.8): a bottom sheet, never a full-screen takeover. Who it pings
  * on the warning wash with the hand, then slide to send (no accidental sends), then live progress
- * ("Sent twice…", "Seen by Dale") with a way to stop. Help from your party, not an emergency
- * call: no red, no siren, no flashing.
+ * ("Sent twice…", "Seen by Dale", then each person's latest answer: "Dale is coming. Sam can’t
+ * come.") with a way to end it, seen or not. Help from your party, not an emergency call: no red,
+ * no siren, no flashing.
  */
 export function AskForHandSheet({ visible, onClose }: Props) {
   const styles = useStyles();
@@ -38,13 +39,12 @@ export function AskForHandSheet({ visible, onClose }: Props) {
           <Text accessibilityLiveRegion="polite" style={styles.body}>
             {progress.detail}
           </Text>
-          {state?.status === 'sending' ? (
-            <Button
-              variant="outline"
-              label="I’m OK, stop asking"
-              onPress={() => radio?.help.cancel()}
-            />
-          ) : null}
+          {/* Seen or not, the asker ends it; everyone's phone is told. */}
+          <Button
+            variant="outline"
+            label="I’m OK, stop asking"
+            onPress={() => radio?.help.cancel()}
+          />
         </>
       ) : !radio ? (
         <NeedsRadio reason={radioCopy.needsRadio.askForHand} />

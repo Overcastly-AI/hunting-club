@@ -1,4 +1,4 @@
-import type { HelpState, SelfPromptEvent } from '@huntclub/core';
+import type { HeardHelp, HelpState, SelfPromptEvent } from '@huntclub/core';
 import { useCallback, useContext, useSyncExternalStore } from 'react';
 
 import { alertStore } from './alertStore';
@@ -31,6 +31,34 @@ export function useHelpState(): HelpState | null {
     if (!radio) return null;
     if (!lastHelpState.has(radio.help)) lastHelpState.set(radio.help, radio.help.current);
     return lastHelpState.get(radio.help) ?? null;
+  });
+}
+
+type Inbox = SafetyRadio['helpInbox'];
+/** `helpInbox.all` returns fresh copies each call; keep the last list so snapshots stay stable. */
+const lastHeard = new WeakMap<Inbox, readonly HeardHelp[]>();
+const NONE_HEARD: readonly HeardHelp[] = [];
+
+/**
+ * Other hunters' Ask for a Hand still open on this phone (seen or not, answered or not, ended by
+ * the asker but not yet closed), oldest first, kept current.
+ */
+export function useHeardHelp(): readonly HeardHelp[] {
+  const radio = useSafetyRadio();
+  const subscribe = useCallback(
+    (onChange: () => void) =>
+      radio
+        ? radio.helpInbox.on('change', (all) => {
+            lastHeard.set(radio.helpInbox, all);
+            onChange();
+          })
+        : noRadio(),
+    [radio],
+  );
+  return useSyncExternalStore(subscribe, () => {
+    if (!radio) return NONE_HEARD;
+    if (!lastHeard.has(radio.helpInbox)) lastHeard.set(radio.helpInbox, radio.helpInbox.all);
+    return lastHeard.get(radio.helpInbox)!;
   });
 }
 

@@ -6,7 +6,7 @@ import type {
   OverdueMonitor,
 } from '@huntclub/core';
 import { MINUTE_MS } from '@huntclub/core';
-import { AppMessageType, type MeshClient } from '@huntclub/mesh';
+import { AppMessageType, HelpAnswer, type MeshClient } from '@huntclub/mesh';
 import { readFileSync } from 'node:fs';
 import { relative } from 'node:path';
 
@@ -17,6 +17,8 @@ import { ALERT_PIN_TTL_MS, createAlertStore, nextUnseen } from '../alerts';
 import type { SafetyRadio } from '../SafetyRadio';
 import {
   SAFETY_NOTE,
+  answersText,
+  heardHelpLine,
   helpProgress,
   incomingAlertText,
   listNames,
@@ -36,6 +38,7 @@ const help = (over: Partial<HelpState>): HelpState => ({
   status: 'sending',
   attempts: 1,
   acknowledgedBy: [],
+  responses: [],
   startedAt: NOW,
   ...over,
 });
@@ -62,10 +65,38 @@ describe('safety wording', () => {
         'party',
       ).title,
     ).toBe('Seen by Dale and Sam');
+    // Each person's latest answer, once they give one.
+    expect(
+      helpProgress(
+        help({
+          status: 'acknowledged',
+          acknowledgedBy: [DALE, 0x3000],
+          responses: [
+            { member: DALE, answer: HelpAnswer.Coming, heardAt: NOW },
+            { member: 0x3000, answer: HelpAnswer.CantCome, heardAt: NOW },
+          ],
+        }),
+        nameOf,
+        'party',
+      ).detail,
+    ).toBe('Dale is coming. Sam can’t come.');
     expect(helpProgress(help({ status: 'cancelled' }), nameOf, 'party')).toEqual({
       title: 'Stopped asking',
       detail: 'Nobody had seen it yet.',
     });
+  });
+
+  it('says who answered what, leaving our own answer out', () => {
+    const answers = [DALE, 0x3000, 0x4000, ME].map((member, i) => ({
+      member,
+      answer: i === 1 ? HelpAnswer.CantCome : HelpAnswer.Coming,
+      heardAt: NOW,
+    }));
+    expect(answersText(answers, nameOf, ME)).toBe('Dale and Joe are coming. Sam can’t come.');
+    expect(answersText(answers.slice(1, 2), nameOf, ME)).toBe('Sam can’t come.');
+    expect(answersText(undefined, nameOf, ME)).toBe('');
+    expect(heardHelpLine(['Dale'])).toBe('Dale is asking for a hand');
+    expect(heardHelpLine(['Dale', 'Sam'])).toBe('2 hunters are asking for a hand');
   });
 
   it('says who needs a hand, where and how far', () => {
@@ -121,7 +152,7 @@ describe('nothing looks like a 911 call', () => {
 describe('alert store', () => {
   const base = { kind: 'help' as const, node: DALE, name: 'Dale', heardAt: NOW };
 
-  it('keeps one alert per request, remembers it was seen, and expires old pins', () => {
+  it('keeps one alert per request, remembers it was seen, and expires old overdue pins', () => {
     const store = createAlertStore();
     store.add({ ...base, key: 'a' });
     store.add({ ...base, key: 'b', heardAt: NOW + 1 });
@@ -135,13 +166,16 @@ describe('alert store', () => {
       heardAt: NOW + 2,
     });
     expect(nextUnseen(store.getSnapshot())?.key).toBe('b');
+    // Seen on another launch: it comes in seen.
+    store.add({ ...base, key: 'd', seen: true });
+    expect(store.getSnapshot().find((x) => x.key === 'd')!.seen).toBe(true);
 
-    // An Ask for a Hand not yet closed stays however old it is; the rest go after the pin time.
-    store.expire(NOW + 1 + ALERT_PIN_TTL_MS);
-    expect(store.getSnapshot().map((x) => x.key)).toEqual(['a', 'b']);
+    // An Ask for a Hand stays however old it is (seen or not) until it ends; overdue pins go.
     store.markSeen('b');
     store.expire(NOW + 2 + ALERT_PIN_TTL_MS);
-    expect(store.getSnapshot()).toEqual([]);
+    expect(store.getSnapshot().map((x) => x.key)).toEqual(['a', 'b', 'd']);
+    store.retain((x) => x.key !== 'a');
+    expect(store.getSnapshot().map((x) => x.key)).toEqual(['b', 'd']);
   });
 });
 
@@ -163,6 +197,7 @@ describe('connectSafetyAlerts', () => {
         kind: 'help',
         key: `help:${DALE}:5`,
         node: DALE,
+        requestId: 5,
         name: 'Dale',
         heardAt: NOW,
         pin: NEAR,
@@ -173,7 +208,7 @@ describe('connectSafetyAlerts', () => {
     ]);
   });
 
-  it('shows one brought back after a relaunch as it first arrived, and closing it closes it for good', () => {
+  it('shows one brought back after a relaunch as it first arrived; put away, it stays open until removed', () => {
     const { store, helpInbox, checkIn } = setup();
     const asked = NOW - 30 * MINUTE_MS;
     // Kept from before the relaunch: Dale was at the Creek Stand when he asked half an hour ago.
@@ -191,9 +226,41 @@ describe('connectSafetyAlerts', () => {
       }),
     ]);
 
+    // Put away: seen in the inbox (not alerted again after a relaunch), but still open, pin and all.
     store.markSeen(`help:${DALE}:5`);
-    expect(helpInbox.all).toEqual([]);
+    expect(helpInbox.all).toEqual([expect.objectContaining({ id: 5, seen: true })]);
+    expect(store.getSnapshot()).toEqual([expect.objectContaining({ seen: true, pin: NEAR })]);
+
+    // Removed from the list: closed for good, pin gone.
+    helpInbox.dismiss(DALE, 5);
     expect(helpInbox.state.closed).toEqual([{ sender: DALE, id: 5 }]);
+    expect(store.getSnapshot()).toEqual([]);
+  });
+
+  it('after the alert is answered, the answer can be changed while they ask; their end takes the pin off', () => {
+    const { client, store, helpInbox } = setup();
+    client.hear({ type: AppMessageType.HelpRequest, id: 5, sender: DALE, time: 0, pin: NEAR });
+    const [alert] = store.getSnapshot();
+    expect(alert).toMatchObject({ requestId: 5, seen: false });
+
+    // "I’m coming" on the full-screen alert puts it away.
+    helpInbox.answer(alert!.node, alert!.requestId!, HelpAnswer.Coming);
+    expect(nextUnseen(store.getSnapshot())).toBeUndefined();
+    // Opened again from the map: changed to "Can’t come".
+    helpInbox.answer(DALE, 5, HelpAnswer.CantCome);
+    expect(client.sentApp.map((m) => m.type === AppMessageType.HelpReply && m.answer)).toEqual([
+      HelpAnswer.Coming,
+      HelpAnswer.CantCome,
+    ]);
+    expect(client.sentApp[0]).toMatchObject({ sender: ME, subject: DALE, ackedId: 5 });
+    expect(helpInbox.all[0]!.responses).toEqual([
+      expect.objectContaining({ member: ME, answer: HelpAnswer.CantCome }),
+    ]);
+
+    // Dale is OK: the pin goes; the request stays in the list, ended, until removed.
+    client.hear({ type: AppMessageType.HelpEnded, id: 6, sender: DALE, time: 0, ackedId: 5 });
+    expect(store.getSnapshot()).toEqual([]);
+    expect(helpInbox.all).toEqual([expect.objectContaining({ id: 5, endedAt: NOW })]);
   });
 
   it('ignores our own messages and other message types', () => {

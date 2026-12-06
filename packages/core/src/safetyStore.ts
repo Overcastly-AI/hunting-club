@@ -10,7 +10,13 @@
  * It holds no channel keys. Never log it: a help note is something a hunter typed.
  */
 import { jsonCopy } from './context';
-import type { CheckInBoard, CheckInController, MemberCheckIn, OpenCheckIn } from './checkIn';
+import type {
+  CheckInBoard,
+  CheckInController,
+  MemberCheckIn,
+  MemberCheckOut,
+  OpenCheckIn,
+} from './checkIn';
 import type { HelpRequester, SavedHelp } from './help';
 import type { HelpInbox, HelpInboxState } from './helpInbox';
 import type { OverdueMonitor, OverdueState } from './overdue';
@@ -20,8 +26,11 @@ export interface SafetySnapshot {
   checkIn: OpenCheckIn | null;
   help: SavedHelp | null;
   overdue: OverdueState;
-  /** Others' open check-ins, and the group (club id, or the party) they were heard in. */
-  board: { group: string; checkIns: MemberCheckIn[] };
+  /**
+   * Others' open check-ins and latest check-outs, and the group (club id, or the party) they were
+   * heard in. `checkOuts` is absent in a snapshot written before it was kept.
+   */
+  board: { group: string; checkIns: MemberCheckIn[]; checkOuts?: MemberCheckOut[] };
   /**
    * Others' Ask for a Hand not closed yet, and those closed, with the group they were heard in.
    * Absent in a snapshot written before it was kept.
@@ -103,7 +112,9 @@ export class SafetyKeeper {
       // The monitor first, so the check-in coming back finds the alerts already sent and the
       // prompt's time; the check-in before the Ask for a Hand, which carries its place.
       overdue.restore(saved.overdue);
-      if (saved.board.group === group) board.restore(saved.board.checkIns);
+      if (saved.board.group === group) {
+        board.restore(saved.board.checkIns, saved.board.checkOuts);
+      }
       if (saved.helpInbox?.group === group) {
         // Receipted when first heard: heard again now, not receipted twice.
         for (const { sender, id } of helpInbox.restore(saved.helpInbox)) {
@@ -141,7 +152,7 @@ export class SafetyKeeper {
       checkIn: checkIns.current,
       help: help.saved,
       overdue: overdue.state,
-      board: { group, checkIns: board.all },
+      board: { group, checkIns: board.all, checkOuts: board.checkedOut },
       helpInbox: { group, ...helpInbox.state },
     };
   }

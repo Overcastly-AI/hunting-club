@@ -21,6 +21,8 @@ import { PermissionsStep } from '../onboarding/PermissionsStep';
 import { PartyStep } from '../party/PartyStep';
 import { PairRadioStep } from '../radio/ui/PairRadioStep';
 import type { IncomingAlert as Alert } from '../safety/alerts';
+import { HeardHelpBanner } from '../safety/components/HeardHelpBanner';
+import { HeardHelpSheet } from '../safety/components/HeardHelpSheet';
 import { IncomingAlert } from '../safety/components/IncomingAlert';
 import { StillOutPrompt } from '../safety/components/StillOutPrompt';
 import { SafetyRadioContext } from '../safety/SafetyRadio';
@@ -30,6 +32,8 @@ import { placePhone } from '../test-utils/fakeMapLibre';
 import { renderWithRadio } from '../test-utils/renderWithRadio';
 import { resetBluetoothForTests } from '../test-utils/resetBluetooth';
 import { safetyRadio } from '../test-utils/safetyFixtures';
+import { DALE, HERE, NEAR, connectedSafetyRadio } from '../test-utils/safetyRadioFakes';
+import { AppMessageType } from '@huntclub/mesh';
 import {
   BUTTON_SIZES,
   BUTTON_VARIANTS,
@@ -143,6 +147,21 @@ describe('safety alerts at 200 % text', () => {
       <IncomingAlert alert={incoming} me={{ lat: 46.01, lon: -94 }} onShowOnMap={jest.fn()} />,
     );
     expect(problems).toEqual([]);
+  });
+
+  it('help alert with its answers, the map line and the open request', async () => {
+    const { client, radio, store, stop } = connectedSafetyRadio();
+    client.hear({ type: AppMessageType.HelpRequest, id: 5, sender: DALE, time: 0, pin: NEAR });
+    const problems = await audit(
+      <SafetyRadioContext.Provider value={radio}>
+        <IncomingAlert alert={store.getSnapshot()[0]} me={HERE} onShowOnMap={jest.fn()} />
+        <HeardHelpBanner onOpen={jest.fn()} style={{}} />
+        <HeardHelpSheet visible me={HERE} onShowOnMap={jest.fn()} onClose={jest.fn()} />
+      </SafetyRadioContext.Provider>,
+    );
+    expect(screen.getAllByText('I’m coming')).toHaveLength(2);
+    expect(problems).toEqual([]);
+    stop();
   });
 
   it('"Still out?" prompt', async () => {

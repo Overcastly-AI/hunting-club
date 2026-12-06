@@ -29,8 +29,14 @@ export class FakeSafetyClient extends Emitter<MeshClientEvents> {
   myNodeNum = ME;
   nodes = new Map<number, MapNode>([[DALE, { num: DALE, user: { longName: 'Dale' } }]]);
   sent: string[] = [];
+  /** App messages this phone sent (an answer to an Ask for a Hand). */
+  sentApp: AppMessage[] = [];
   sendText = (text: string) => {
     this.sent.push(text);
+    return { id: 1, result: Promise.resolve({ status: 'sent' as const }) };
+  };
+  sendAppMessage = (message: AppMessage) => {
+    this.sentApp.push(message);
     return { id: 1, result: Promise.resolve({ status: 'sent' as const }) };
   };
   /** Hears an app message from the mesh (each call is one packet, so twice is a duplicate). */

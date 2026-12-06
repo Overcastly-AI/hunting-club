@@ -3,8 +3,12 @@
  * (sender + message id: retries reuse the id), with where the sender was checked in when it
  * arrived, until the hunter closes it. Core's SafetyKeeper keeps it on the phone, so one not yet
  * closed comes back after a relaunch, a new radio link or a club reload, exactly as it first
- * arrived, and one heard again is never a second alert. The sender's "I'm OK, stop asking" sends
- * nothing on the air, so closing it here is what ends it.
+ * arrived, and one heard again is never a second alert.
+ *
+ * Seeing the alert (answering it or putting it away) does not close a request: it stays here,
+ * so the hunter can open it again and change their answer ("Coming", "Can't come"; sent as a
+ * HelpReply, the latest from a person wins) for as long as it is open. Everyone's answers are kept
+ * with it. When the asker ends it ("I'm OK": a HelpEnded) it is marked ended; the hunter closes it.
  *
  * Never log it: a note is something the sender typed.
  */
@@ -12,12 +16,29 @@ import {
   AppMessageType,
   Emitter,
   appMessageKey,
+  randomUint32,
+  type AppMessage,
+  type HelpAnswer,
   type LatLon,
+  type SendHandle,
   type Unsubscribe,
 } from '@huntclub/mesh';
 import type { CheckInBoard, MemberCheckIn } from './checkIn';
 import { KEPT_SAFETY_RECORDS } from './config';
-import { jsonCopy, resolveContext, type CoreContext, type ResolvedContext } from './context';
+import {
+  jsonCopy,
+  resolveContext,
+  unixSeconds,
+  type CoreContext,
+  type ResolvedContext,
+} from './context';
+import {
+  replyTo,
+  responseOf,
+  withLatestAnswer,
+  type HelpRef,
+  type HelpResponse,
+} from './helpAnswers';
 
 /** Another hunter's Ask for a Hand, as it first arrived. */
 export interface HeardHelp {
@@ -31,10 +52,13 @@ export interface HeardHelp {
   note?: string;
   /** The sender's check-in as the board had it when the request arrived (their stand or area). */
   checkIn?: MemberCheckIn;
+  /** The hunter answered the alert or put it away: it is not shown full screen again. */
+  seen?: boolean;
+  /** Everyone's latest answer, ours included (helpAnswers.ts). */
+  responses?: HelpResponse[];
+  /** When the asker ended it ("I'm OK"), as heard here (ms). */
+  endedAt?: number;
 }
-
-/** Which request: its sender and message id. */
-export type HelpRef = Pick<HeardHelp, 'sender' | 'id'>;
 
 /** What the inbox keeps on the phone (core's SafetyKeeper). */
 export interface HelpInboxState {
@@ -62,19 +86,48 @@ export class HelpInbox extends Emitter<HelpInboxEvents> {
   ) {
     super();
     this.ctx = resolveContext(ctx);
-    this.off = this.ctx.client.on('appMessage', ({ message }) => {
-      if (message.type !== AppMessageType.HelpRequest) return;
-      if (message.sender === this.ctx.client.myNodeNum) return;
-      const checkIn = this.board.get(message.sender);
-      this.add({
-        id: message.id,
-        sender: message.sender,
-        heardAt: this.ctx.now(),
-        ...(message.pin ? { pin: message.pin } : {}),
-        ...(message.note ? { note: message.note } : {}),
-        ...(checkIn ? { checkIn: { ...checkIn } } : {}),
-      });
-    });
+    this.off = this.ctx.client.on('appMessage', ({ message }) => this.hear(message));
+  }
+
+  private hear(message: AppMessage): void {
+    const me = this.ctx.client.myNodeNum;
+    if (message.sender === me) return;
+    switch (message.type) {
+      case AppMessageType.HelpRequest: {
+        const checkIn = this.board.get(message.sender);
+        this.add({
+          id: message.id,
+          sender: message.sender,
+          heardAt: this.ctx.now(),
+          ...(message.pin ? { pin: message.pin } : {}),
+          ...(message.note ? { note: message.note } : {}),
+          ...(checkIn ? { checkIn: { ...checkIn } } : {}),
+        });
+        return;
+      }
+      case AppMessageType.HelpReply: {
+        // Our own request's answers are the HelpRequester's.
+        if (message.subject === me) return;
+        const help = this.open.get(appMessageKey({ sender: message.subject, id: message.ackedId }));
+        const reply = help && replyTo(message, help);
+        if (help && reply) this.answered(help, responseOf(reply, this.ctx.now()));
+        return;
+      }
+      case AppMessageType.HelpEnded: {
+        const ref = { sender: message.sender, id: message.ackedId };
+        const help = this.open.get(appMessageKey(ref));
+        if (!help) {
+          // Not heard (or closed already): a late copy of the request stays closed.
+          this.close(ref);
+          return;
+        }
+        if (help.endedAt !== undefined) return;
+        help.endedAt = this.ctx.now();
+        help.seen = true;
+        this.emit('change', this.all);
+        return;
+      }
+    }
   }
 
   /** Requests not closed yet, oldest first. */
@@ -90,9 +143,49 @@ export class HelpInbox extends Emitter<HelpInboxEvents> {
     };
   }
 
-  /** The hunter closed it (answered it or looked at it): it is not brought back or alerted again. */
+  /** The hunter answered the alert or put it away: it stays open, but is not alerted again. */
+  markSeen(sender: number, id: number): void {
+    const help = this.open.get(appMessageKey({ sender, id }));
+    if (!help || help.seen) return;
+    help.seen = true;
+    this.emit('change', this.all);
+  }
+
+  /**
+   * Answers an open request ("Coming", "Can't come"), or changes the answer: one HelpReply to the
+   * whole group, so the asker and everyone else see it. Ours is the latest, so it replaces our
+   * earlier answer here at once. Returns the send, or null for a request not open here.
+   */
+  answer(sender: number, id: number, answer: HelpAnswer): SendHandle | null {
+    const help = this.open.get(appMessageKey({ sender, id }));
+    const { client, random, now } = this.ctx;
+    if (!help || !client.myNodeNum) return null;
+    const reply = {
+      type: AppMessageType.HelpReply,
+      id: randomUint32(random),
+      sender: client.myNodeNum,
+      time: unixSeconds(now()),
+      subject: sender,
+      ackedId: id,
+      answer,
+    } as const;
+    const handle = client.sendAppMessage(reply);
+    help.seen = true;
+    this.answered(help, responseOf(reply, now()));
+    return handle;
+  }
+
+  /** The hunter closed it: it leaves the list, and is not brought back or alerted again. */
   dismiss(sender: number, id: number): void {
     if (!this.close({ sender, id })) return;
+    this.emit('change', this.all);
+  }
+
+  /** Keeps `response` as that person's answer when it is their latest. */
+  private answered(help: HeardHelp, response: HelpResponse): void {
+    const next = withLatestAnswer(help.responses ?? [], response);
+    if (!next) return;
+    help.responses = next;
     this.emit('change', this.all);
   }
 

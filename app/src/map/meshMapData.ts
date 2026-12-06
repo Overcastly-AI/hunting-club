@@ -25,7 +25,8 @@ import type { HunterOnMap, MapData, MeshStatus } from './types';
  * its MeshClient and CheckInBoard to `connectMapData`.
  *
  * Privacy: only hunters with an open check-in are shown (location is shared
- * only while checked in). Our own node is never in the hunter list.
+ * only while checked in), and never at a position heard before their last
+ * check-out (an earlier outing's). Our own node is never in the hunter list.
  */
 
 /** The fields of a node record the map reads (MeshClient's NodeRecord fits). */
@@ -53,6 +54,8 @@ export type MeshSnapshot = {
    * free party, which has no account and no club stands.
    */
   stands?: readonly ClubStand[] | undefined;
+  /** When this phone last heard a member check out (CheckInBoard.checkedOutAt). */
+  checkedOutAt?: (node: number) => number | undefined;
 };
 
 /** Short Meshtastic-style id for a node with no name, e.g. "!a1b2". */
@@ -87,9 +90,13 @@ function hunterFrom(
   checkIn: MemberCheckIn,
   node: MapNode | undefined,
   names: MapNames,
+  checkedOutAt: number | undefined,
 ): HunterOnMap | undefined {
-  // The radio's GPS position, or for a spot, the pin sent with the check-in.
-  const gps = node ? nodePosition(node) : undefined;
+  // The radio's GPS position, or for a spot, the pin sent with the check-in. A position heard
+  // before their last check-out is from an earlier outing: never shown as where they are now.
+  const heard = node ? nodePosition(node) : undefined;
+  const gps =
+    heard && (checkedOutAt === undefined || heard.heardAt > checkedOutAt) ? heard : undefined;
   const at = gps ?? (checkIn.pin ? { ...checkIn.pin, heardAt: checkIn.since } : undefined);
   if (!at) return undefined;
   return {
@@ -117,7 +124,14 @@ export function meshStatusOf(snapshot: MeshSnapshot, now: number): MeshStatus {
 export function buildMapData(snapshot: MeshSnapshot, names: MapNames, now: number): MapData {
   const hunters = snapshot.checkIns
     .filter((checkIn) => checkIn.node !== snapshot.myNodeNum)
-    .map((checkIn) => hunterFrom(checkIn, snapshot.nodes.get(checkIn.node), names))
+    .map((checkIn) =>
+      hunterFrom(
+        checkIn,
+        snapshot.nodes.get(checkIn.node),
+        names,
+        snapshot.checkedOutAt?.(checkIn.node),
+      ),
+    )
     .filter((hunter): hunter is HunterOnMap => hunter !== undefined);
   const openStands = openClubStands(snapshot.stands ?? [], snapshot.checkIns).map(openStandOnMap);
   return { hunters, openStands, mesh: meshStatusOf(snapshot, now) };
@@ -126,7 +140,7 @@ export function buildMapData(snapshot: MeshSnapshot, names: MapNames, now: numbe
 /** The parts of the radio's public API the map listens to. */
 export type MapRadio = {
   client: Pick<MeshClient, 'on' | 'myNodeNum' | 'state'> & { nodes: ReadonlyMap<number, MapNode> };
-  board: Pick<CheckInBoard, 'on' | 'all'>;
+  board: Pick<CheckInBoard, 'on' | 'all' | 'checkedOutAt'>;
   /** The club's stands from club sync; absent for a free party. */
   stands?: readonly ClubStand[] | undefined;
 };
@@ -152,6 +166,7 @@ export function connectMapData(
           nodes: radio.client.nodes,
           checkIns: radio.board.all,
           stands: radio.stands,
+          checkedOutAt: (node) => radio.board.checkedOutAt(node),
         },
         names,
         now(),

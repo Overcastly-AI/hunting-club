@@ -200,6 +200,8 @@ Use stock Meshtastic channels, positions and text messages. Put the hunting-spec
 | CheckIn | Private app port | Check in or change mode (stand, area, spot, on the move) | Under 40 bytes, request ack |
 | CheckOut | Private app port | Check out | Under 40 bytes, request ack |
 | HelpRequest | Private app port | Ask for a Hand | Under 60 bytes, retry until at least one Receipt |
+| HelpReply | Private app port | A hunter answers someone's Ask for a Hand ("I'm coming", "Can't come") or changes the answer | Under 32 bytes, request ack; the latest answer from a person wins |
+| HelpEnded | Private app port | The asker ends their Ask for a Hand ("I'm OK, stop asking"), seen or not | Under 24 bytes, request ack, sent once |
 | Receipt | Private app port | On receiving a Text, CheckIn or HelpRequest | Under 20 bytes; de-duplicated, rate-limited |
 | HarvestShare | Private app port | Hunter chooses to share | Under 80 bytes |
 | StandListVersion | Private app port | Admin edits stands or areas (club) | Version number only; full list syncs via cloud |
@@ -338,6 +340,7 @@ The app helps hunters look out for each other; it is not an emergency service. A
 **Safety**
 
 - Ask for a Hand sends a HelpRequest to your party or club with your current location (not just your stand or spot), and retries until at least one person acknowledges it.
+- Everyone who hears it can answer "I'm coming" or "Can't come" (HelpReply), from the alert or later from the map, and change the answer while the request is open; the latest answer from a person wins. The asker sees each person's latest answer and ends the request ("I'm OK, stop asking", a HelpEnded), which takes its pin off every phone that hears it.
 - The overdue alert fires at sunset plus the grace time (club: admin-set; default 30 minutes). Never use legal shooting hours.
 - If the mesh is down, say so plainly ("No radios heard for 15 min"); never show stale positions as live.
 - Include a plain note in settings: for emergencies, call 911 from your phone if you have service.
@@ -345,7 +348,7 @@ The app helps hunters look out for each other; it is not an emergency service. A
 
 **Privacy**
 
-- Your location is shared only while you're checked in, unless you change it in settings.
+- Your location is shared only while you're checked in, unless you change it in settings. Check-out sends one CheckOut; every phone that hears it takes you off the map and out of your stand, and remembers it, so a check-in or position from before it (a slow relay, a radio replaying its queue) never puts you back.
 - Keep only last-known positions; no location history.
 - Harvests are private by default; sharing (party or club) is a per-harvest choice.
 - Free users have no account; nothing about them is stored on our servers.

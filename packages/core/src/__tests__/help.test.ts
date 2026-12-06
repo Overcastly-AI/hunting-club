@@ -1,6 +1,16 @@
-import { AppMessageType, CheckInMode, Protobufs, type MeshClient } from '@huntclub/mesh';
+import {
+  AppMessageType,
+  CheckInMode,
+  HelpAnswer,
+  Protobufs,
+  isWithinBudget,
+  encodeAppMessage,
+  type MeshClient,
+} from '@huntclub/mesh';
 import { collect, tick } from '@huntclub/mesh/testing';
 import { HelpRequester, helpRetryDelay } from '../help';
+import { HelpInbox } from '../helpInbox';
+import { answerOf } from '../helpAnswers';
 import { CORE_CONFIG } from '../config';
 import { HOUR_MS, MINUTE_MS } from '../config';
 import { HOME, T0, onAir, party, type Phone } from '../testing/party';
@@ -79,7 +89,7 @@ describe('Ask for a Hand', () => {
     expect(copies).toBeLessThan(50);
   });
 
-  it('cancel() stops retries; a later ask() starts a new request', async () => {
+  it('cancel() stops retries, tells everyone once; a later ask() starts a new request', async () => {
     const { phones, air } = await party({ size: 2 });
     phones[1]!.receipts.stop();
     const help = requester(phones[0]!);
@@ -91,7 +101,13 @@ describe('Ask for a Hand', () => {
     await tick(HOUR_MS);
     expect(onAir(air, AppMessageType.HelpRequest)).toHaveLength(n);
     expect(help.current!.status).toBe('cancelled');
+    expect(onAir(air, AppMessageType.HelpEnded)).toEqual([
+      expect.objectContaining({ ackedId: a.id, sender: phones[0]!.client.myNodeNum }),
+    ]);
+    help.cancel(); // already ended: nothing more on the air
     expect(help.ask().id).not.toBe(a.id);
+    await tick(MINUTE_MS);
+    expect(onAir(air, AppMessageType.HelpEnded)).toHaveLength(1);
     help.dispose();
   });
 
@@ -165,5 +181,132 @@ describe('Ask for a Hand', () => {
     const offline = { myNodeNum: 0, on: () => () => {} } as unknown as MeshClient;
     const h = new HelpRequester({ client: offline }, { getLocation: () => HERE });
     expect(() => h.ask()).toThrow('Radio not connected yet');
+  });
+});
+
+describe('answers to an Ask for a Hand', () => {
+  /** Alice asks; Bob and Carol each have the inbox their app shows the request from. */
+  async function asked() {
+    const { phones, air } = await party();
+    const [alice, bob, carol] = phones;
+    const help = requester(alice!);
+    const inboxes = [bob!, carol!].map((p) => new HelpInbox(p.ctx, p.board));
+    const request = help.ask();
+    await tick(10_000);
+    const ref = [alice!.client.myNodeNum, request.id] as const;
+    return { phones, air, help, inboxes, ref, alice: alice!, bob: bob!, carol: carol! };
+  }
+
+  it('after the alert is put away, a hunter can still answer and change it; the latest wins everywhere', async () => {
+    const { help, inboxes, ref, bob, air } = await asked();
+    const [atBob, atCarol] = inboxes;
+    atBob!.markSeen(...ref);
+    expect(atBob!.all).toEqual([expect.objectContaining({ id: ref[1], seen: true })]);
+
+    atBob!.answer(...ref, HelpAnswer.Coming);
+    await tick(5_000);
+    expect(answerOf(help.current!.responses, bob.client.myNodeNum)).toBe(HelpAnswer.Coming);
+    expect(answerOf(atCarol!.all[0]!.responses, bob.client.myNodeNum)).toBe(HelpAnswer.Coming);
+
+    // A minute later Bob can't make it after all.
+    await tick(MINUTE_MS);
+    atBob!.answer(...ref, HelpAnswer.CantCome);
+    await tick(5_000);
+    expect(help.current!.responses).toEqual([
+      expect.objectContaining({ member: bob.client.myNodeNum, answer: HelpAnswer.CantCome }),
+    ]);
+    for (const inbox of inboxes) {
+      expect(answerOf(inbox.all[0]!.responses, bob.client.myNodeNum)).toBe(HelpAnswer.CantCome);
+    }
+    // Small: an answer is two ids, the asker and one number.
+    const replies = onAir(air, AppMessageType.HelpReply);
+    expect(replies).toHaveLength(2);
+    for (const reply of replies) {
+      expect(isWithinBudget(AppMessageType.HelpReply, encodeAppMessage(reply))).toBe(true);
+    }
+  });
+
+  it('a repeat of an earlier answer (a relay, a radio replaying its queue) never undoes a later one', async () => {
+    const { help, inboxes, ref, bob, air } = await asked();
+    inboxes[0]!.answer(...ref, HelpAnswer.Coming);
+    await tick(MINUTE_MS);
+    inboxes[0]!.answer(...ref, HelpAnswer.CantCome);
+    await tick(5_000);
+    const [coming] = onAir(air, AppMessageType.HelpReply);
+    const changes = collect(help, 'change');
+    // The first answer again, same message id: de-duplicated.
+    bob.client.sendAppMessage(coming!);
+    // A copy of it the phones never heard (new id), still with its older time: dropped.
+    bob.client.sendAppMessage({ ...coming!, id: (coming!.id ^ 0xffff) >>> 0 });
+    await tick(5_000);
+    expect(changes).toEqual([]);
+    expect(answerOf(help.current!.responses, bob.client.myNodeNum)).toBe(HelpAnswer.CantCome);
+    expect(answerOf(inboxes[1]!.all[0]!.responses, bob.client.myNodeNum)).toBe(HelpAnswer.CantCome);
+  });
+
+  it('an answer counts as seen, even when its receipt was lost', async () => {
+    const { phones } = await party({ size: 2 });
+    const [alice, bob] = phones;
+    bob!.receipts.stop();
+    const help = requester(alice!);
+    const inbox = new HelpInbox(bob!.ctx, bob!.board);
+    const { id } = help.ask();
+    await tick(5_000);
+    expect(help.current!.status).toBe('sending');
+    inbox.answer(alice!.client.myNodeNum, id, HelpAnswer.Coming);
+    await tick(5_000);
+    expect(help.current).toMatchObject({
+      status: 'acknowledged',
+      acknowledgedBy: [bob!.client.myNodeNum],
+    });
+  });
+
+  it('the asker ends it once answered ("I’m OK"): every phone marks it ended; the hunter closes it', async () => {
+    const { help, inboxes, ref, air } = await asked();
+    inboxes[0]!.answer(...ref, HelpAnswer.Coming);
+    await tick(5_000);
+    expect(help.current!.status).toBe('acknowledged');
+    help.cancel();
+    await tick(5_000);
+    expect(help.current!.status).toBe('cancelled');
+    const [ended] = onAir(air, AppMessageType.HelpEnded);
+    expect(isWithinBudget(AppMessageType.HelpEnded, encodeAppMessage(ended!))).toBe(true);
+    for (const inbox of inboxes) {
+      expect(inbox.all).toEqual([
+        expect.objectContaining({ id: ref[1], seen: true, endedAt: expect.any(Number) }),
+      ]);
+    }
+    // Answering an ended request still works (nothing breaks); closing removes it.
+    inboxes[1]!.dismiss(...ref);
+    expect(inboxes[1]!.all).toEqual([]);
+  });
+
+  it('an end heard before the request keeps a late copy of the request closed', async () => {
+    const { phones } = await party({ size: 2 });
+    const [alice, bob] = phones;
+    const inbox = new HelpInbox(bob!.ctx, bob!.board);
+    const me = alice!.client.myNodeNum;
+    alice!.client.sendAppMessage({ type: AppMessageType.HelpEnded, id: 5, sender: me, ackedId: 9 });
+    await tick(5_000);
+    alice!.client.sendAppMessage({ type: AppMessageType.HelpRequest, id: 9, sender: me });
+    await tick(5_000);
+    expect(inbox.all).toEqual([]);
+  });
+
+  it('answers nothing it has not heard, and ignores answers to requests it has not heard', async () => {
+    const { phones } = await party({ size: 2 });
+    const [alice, bob] = phones;
+    const inbox = new HelpInbox(bob!.ctx, bob!.board);
+    expect(inbox.answer(alice!.client.myNodeNum, 1, HelpAnswer.Coming)).toBeNull();
+    alice!.client.sendAppMessage({
+      type: AppMessageType.HelpReply,
+      id: 3,
+      sender: alice!.client.myNodeNum,
+      subject: 0x7777,
+      ackedId: 1,
+      answer: HelpAnswer.Coming,
+    });
+    await tick(5_000);
+    expect(inbox.all).toEqual([]);
   });
 });

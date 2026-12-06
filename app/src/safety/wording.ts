@@ -1,6 +1,6 @@
-import type { HelpState, SelfPromptEvent } from '@huntclub/core';
+import type { HelpResponse, HelpState, SelfPromptEvent } from '@huntclub/core';
 import { joinMeta } from '@huntclub/design';
-import type { LatLon } from '@huntclub/mesh';
+import { HelpAnswer, type LatLon } from '@huntclub/mesh';
 
 import { formatClockTime } from '@huntclub/shared';
 import { OVERDUE_ALERT_TEXT, type Audience } from '../domain/audience';
@@ -27,6 +27,39 @@ export function listNames(names: readonly string[]): string {
   return `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`;
 }
 
+/**
+ * Answers to someone else's Ask for a Hand: the button, how it reads for the one who gave it, and
+ * for everyone else. Calm, plain words: help from the party, never an emergency call.
+ */
+export const HELP_ANSWER_WORDS: Record<
+  HelpAnswer,
+  { button: string; mine: string; theirs: string }
+> = {
+  [HelpAnswer.Coming]: { button: 'I’m coming', mine: 'You’re coming', theirs: 'coming' },
+  [HelpAnswer.CantCome]: { button: 'Can’t come', mine: 'You can’t come', theirs: 'can’t come' },
+};
+
+/** The answer buttons, in order. */
+export const HELP_ANSWERS: readonly HelpAnswer[] = [HelpAnswer.Coming, HelpAnswer.CantCome];
+
+/** Says where to change an answer once the alert is gone. */
+export const CHANGE_ANSWER_HINT = 'You can change your answer from the map while they’re asking.';
+
+/** "Dale and Sam are coming. Joe can’t come." Our own answer is left out (`except`). */
+export function answersText(
+  responses: readonly HelpResponse[] | undefined,
+  nameOf: (node: number) => string,
+  except?: number,
+): string {
+  const others = (responses ?? []).filter((r) => r.member !== except);
+  return HELP_ANSWERS.flatMap((answer) => {
+    const names = others.filter((r) => r.answer === answer).map((r) => nameOf(r.member));
+    if (!names.length) return [];
+    const verb = answer === HelpAnswer.Coming ? (names.length > 1 ? 'are ' : 'is ') : '';
+    return [`${listNames(names)} ${verb}${HELP_ANSWER_WORDS[answer].theirs}.`];
+  }).join(' ');
+}
+
 const times = (n: number) => (n === 1 ? 'once' : n === 2 ? 'twice' : `${n} times`);
 
 /** Our own Ask for a Hand, as a title and a detail line. */
@@ -44,7 +77,10 @@ export function helpProgress(
         detail: `Sent ${times(state.attempts)}. It keeps trying until someone sees it.`,
       };
     case 'acknowledged':
-      return { title: `Seen by ${seen}`, detail: 'They know where you are.' };
+      return {
+        title: `Seen by ${seen}`,
+        detail: answersText(state.responses, nameOf) || 'They know where you are.',
+      };
     case 'cancelled':
       return {
         title: 'Stopped asking',
@@ -53,21 +89,30 @@ export function helpProgress(
   }
 }
 
+const askingText = (name: string) => `${name} is asking for a hand`;
+
 /** Title and detail for someone else's help request or overdue alert. */
 export function incomingAlertText(
   alert: IncomingAlert,
   me: LatLon | undefined,
 ): { title: string; detail: string } {
-  const title =
-    alert.kind === 'help'
-      ? `${alert.name} is asking for a hand`
-      : `${alert.name} hasn’t checked out`;
+  const title = alert.kind === 'help' ? askingText(alert.name) : `${alert.name} hasn’t checked out`;
   const where = joinMeta([
     alert.place ? placeLabel(alert.place) : undefined,
     alert.pin && me ? distanceAndDirection(me, alert.pin) : undefined,
   ]);
   const detail = where || 'Location not known';
   return { title, detail };
+}
+
+/** Another hunter ended their Ask for a Hand ("I'm OK"). */
+export const stoppedAskingText = (name: string) => `${name} stopped asking for a hand.`;
+
+/** The map's line for others' open Ask for a Hand: one by name, more by count. */
+export function heardHelpLine(names: readonly string[]): string {
+  return names.length === 1
+    ? askingText(names[0]!)
+    : `${names.length} hunters are asking for a hand`;
 }
 
 /** The detail line with the sender's own words under it, when they typed a note. */

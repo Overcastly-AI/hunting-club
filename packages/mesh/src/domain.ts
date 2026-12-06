@@ -70,6 +70,15 @@ export const SHARED_SHAPE_KIND_KEYS = {
 } as const satisfies Record<SharedShapeKind, string>;
 export type SharedShapeKindKey = (typeof SHARED_SHAPE_KIND_KEYS)[SharedShapeKind];
 
+/**
+ * A hunter's answer to someone else's Ask for a Hand (a HelpReply app message). The latest answer
+ * from a person wins. Wire codes: never renumber or reuse one.
+ */
+export enum HelpAnswer {
+  Coming = 1,
+  CantCome = 2,
+}
+
 export const CHECK_IN_MODE_BY_KEY = invert(CHECK_IN_MODE_KEYS);
 export const SHARED_SHAPE_KIND_BY_KEY = invert(SHARED_SHAPE_KIND_KEYS);
 /** Wire code → database key for harvest sex. */
