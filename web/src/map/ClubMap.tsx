@@ -7,9 +7,14 @@
 // `interactive` map pans and zooms (drag, wheel, arrow keys, its own buttons on a desktop, and
 // on touch a two-finger pinch anywhere on the map or a double tap on its ground) and goes
 // anywhere, so an admin with nothing drawn yet can find the property. It draws only real
-// geometry: nothing here is decoration or a sample unless the caller says so. Everything over the
-// ground is SVG with theme-token classes and the shared spec's numbers as attributes (mapChrome), so the
-// CSP needs no inline styles. Parts are named by `data-slot` (slots.ts) for tests and the shoot.
+// geometry: nothing here is decoration or a sample unless the caller says so. MapLibre is the one
+// engine that draws it, flat and tilted to 3D alike: the club's areas and property line are
+// layers of the style (clubLayers.ts, the areas' the same as the app's), its stands and names
+// markers pinned to their places (ClubMarkers), named by the shared label rule. Flat, the ground
+// takes the gestures and moves MapLibre with the view, so an editor's corners drawn over it
+// (MapLayer) stay on the picture; tilted, MapLibre takes them. The chrome is HTML and SVG with
+// theme-token classes and the shared spec's numbers as attributes (mapChrome), so the CSP needs
+// no inline styles. Parts are named by `data-slot` (slots.ts) for tests and the shoot.
 import {
   areaOutline,
   COMPACT_MEDIA,
@@ -154,6 +159,7 @@ import {
   useEffect,
   useId,
   useLayoutEffect,
+  useMemo,
   useRef,
   useState,
   type KeyboardEvent,
@@ -169,7 +175,14 @@ import { useMediaQuery } from '@huntclub/ui/hooks/use-media-query';
 import { useColorTheme, type ColorTheme } from '../theme/useColorTheme';
 import { BASEMAP_THUMBS } from './basemapThumbs';
 import { withClubLayers, type ClubDrawing } from './clubLayers';
-import { loadGround, type GroundCamera, type GroundMap } from './engine';
+import {
+  loadedGround,
+  loadGround,
+  type GroundCamera,
+  type GroundMap,
+  type GroundMarker as GroundMarkerHandle,
+  type MountGround,
+} from './engine';
 import { onPackUnreadable, packSource, type ReadyPack } from './packProtocol';
 import { haloText, mapBox, mapFade } from './classes';
 import { MapLegend } from './MapLegend';
@@ -181,7 +194,7 @@ import {
   panView,
   pinchView,
   planBounds,
-  ringsPath,
+  ringsBox,
   scaleBar,
   viewProjection,
   zoomView,
@@ -580,8 +593,8 @@ export function ClubMap(props: {
   const theme = useColorTheme();
   // 3D (the UI Director's MapLibre brief, item 4): one tap tilts Hunt Hybrid onto the terrain
   // (`TILT`), on a map that pans and zooms with live layers, while nothing is being drawn or
-  // moved. Tilted, MapLibre takes the gestures and draws the club itself (the SVG plan cannot
-  // follow the raised ground); turned back, it eases flat and north up, then hands both back.
+  // moved. Tilted, MapLibre takes the gestures (the club drapes over the terrain, drawn as it is
+  // flat); turned back, it eases flat and north up, then hands them back.
   const [threeD, setThreeD] = useState<ThreeD>('off');
   const tiltable =
     interactive &&
@@ -595,16 +608,21 @@ export function ClubMap(props: {
   }, [tiltable, threeD]);
   const tilted = threeD !== 'off';
   const reduceMotion = useMediaQuery(REDUCED_MOTION_MEDIA);
+  // Stands and area names that open something make the map a group of targets.
+  const targets = !!props.onStandSelect || !!props.onAreaSelect;
   const [groundMap, setGroundMap] = useState<GroundMap | null>(null);
-  // A compact map shows no names, but its stands close together still share a picker. Tilted,
-  // the names are placed where MapLibre draws each place on the terrain, as the map came to rest.
-  const placed = projection
+  // Where each place is on the map: flat, the view's own projection (MapLibre draws the same);
+  // tilted, where MapLibre draws it on the terrain, as the map came to rest.
+  const placing =
+    projection && tilted && groundMap
+      ? { ...projection, project: (lon: number, lat: number) => groundMap.project([lon, lat]) }
+      : projection;
+  // A compact map shows no names, but its stands close together still share a picker.
+  const placed = placing
     ? mapLabels(
         stands,
         areas,
-        tilted && groundMap
-          ? { ...projection, project: (lon, lat) => groundMap.project([lon, lat]) }
-          : projection,
+        placing,
         width,
         props.hotStandId ?? props.selectedStandId ?? null,
         props.sheetRects,
@@ -634,10 +652,6 @@ export function ClubMap(props: {
     document.addEventListener('keydown', onKey);
     return () => document.removeEventListener('keydown', onKey);
   }, [menuOpen]);
-  const lightPaper = stylePalette(
-    BASEMAP_LAYERS[(props.layers ?? CLUB_MAP_LAYER_CHOICES).basemap].base,
-    theme,
-  ).light;
   // A pack whose archive cannot be read (packProtocol: a 404, not an archive) is drawn without,
   // and the map says so (PACK_UNREADABLE) rather than failing tile after tile.
   const packPath = props.pack ? mapPackPath(props.pack) : null;
@@ -652,20 +666,29 @@ export function ClubMap(props: {
     [packPath],
   );
   const packUnreadable = packPath !== null && unreadablePath === packPath;
-  const ground = groundOf(
-    props.layers ?? null,
-    packUnreadable ? null : (props.pack ?? null),
-    theme,
-    !!props.backdrop,
-    tilted
-      ? {
+  // The ground MapLibre draws: the style and the club over it, made again only when one of them
+  // changes (never as the map moves).
+  const areaOpacity = overlayOpacity(choices, 'areas');
+  const hotAreaId = props.hotAreaId ?? null;
+  const hotArea = areas.find((a) => a.id === hotAreaId);
+  const clubKey = JSON.stringify([areas.map((a) => [a.id, a.boundary]), props.boundary, hotAreaId]);
+  const ground = useMemo(
+    () =>
+      groundOf(
+        props.layers ?? null,
+        packUnreadable ? null : (props.pack ?? null),
+        theme,
+        !!props.backdrop,
+        tilted,
+        {
           areas,
           boundary: props.boundary ?? null,
-          areaOpacity: overlayOpacity(choices, 'areas'),
+          hotAreaId,
+          areaOpacity,
           theme,
-          light: lightPaper,
-        }
-      : null,
+        },
+      ),
+    [props.layers, props.pack, packUnreadable, theme, props.backdrop, tilted, clubKey, areaOpacity],
   );
   // A light map (Hunt Topo's paper by day) needs the property line's stronger stroke.
   const light = ground.light;
@@ -727,7 +750,7 @@ export function ClubMap(props: {
   const drag = useRef<{ x: number; y: number; from: View; moved: boolean } | null>(null);
   // The last tap on the ground, for a double tap (where, and when).
   const lastTap = useRef<{ at: [number, number]; time: number } | null>(null);
-  const onPointerDown = (e: PointerEvent<SVGSVGElement>) => {
+  const onPointerDown = (e: PointerEvent<HTMLDivElement>) => {
     if (!projection || (!interactive && !props.onMapClick)) return;
     if (e.button !== 0 || pinch.current) return;
     setLayersOpen(false);
@@ -736,7 +759,7 @@ export function ClubMap(props: {
     drag.current = { x: e.clientX, y: e.clientY, from: projection.view, moved: false };
     e.currentTarget.setPointerCapture?.(e.pointerId);
   };
-  const onPointerMove = (e: PointerEvent<SVGSVGElement>) => {
+  const onPointerMove = (e: PointerEvent<HTMLDivElement>) => {
     const d = drag.current;
     if (!d || !interactive) return;
     const dx = e.clientX - d.x;
@@ -746,7 +769,7 @@ export function ClubMap(props: {
     moved();
     move(panView(d.from, dx, dy));
   };
-  const onPointerUp = (e: PointerEvent<SVGSVGElement>) => {
+  const onPointerUp = (e: PointerEvent<HTMLDivElement>) => {
     const d = drag.current;
     drag.current = null;
     if (!d || d.moved || !projection) return;
@@ -824,11 +847,11 @@ export function ClubMap(props: {
     e.preventDefault(); // arrows would scroll the page
   };
   // The wheel zooms around the pointer; React's wheel listener is passive, so this one is not.
-  const svg = useRef<SVGSVGElement>(null);
+  const surface = useRef<HTMLDivElement>(null);
   const latest = useRef({ projection, width, height });
   latest.current = { projection, width, height };
   useEffect(() => {
-    const element = svg.current;
+    const element = surface.current;
     if (!interactive || tilted || !element) return;
     const onWheel = (e: WheelEvent) => {
       const { projection: p, width: w, height: h } = latest.current;
@@ -862,7 +885,7 @@ export function ClubMap(props: {
         )}
         // Focus reaching the chrome (Tab from the map) brings it back.
         onFocus={(e) => {
-          if ((e.target as Element) !== svg.current) still();
+          if ((e.target as Element) !== surface.current) still();
         }}
         onPointerDownCapture={onFingerDown}
         onPointerMoveCapture={onFingerMove}
@@ -873,35 +896,35 @@ export function ClubMap(props: {
           if (pinched.current && e.detail > 0) e.stopPropagation();
         }}
       >
-        {projection ? (
-          <Ground
-            style={ground.style}
-            view={projection.view}
-            threeD={threeD}
-            motionMs={reduceMotion ? 0 : TILT.durationMs}
-            onMoved={setView}
-            onLanded={() => setThreeD('off')}
-            onMap={setGroundMap}
-          />
-        ) : null}
-        <svg
-          ref={svg}
+        {/* The ground: MapLibre's picture of the style and the club (Ground), and the map the
+            keys and a screen reader reach. Flat, it takes taps, drags, the wheel and the keys. */}
+        <div
+          ref={surface}
           data-slot={MAP_SLOTS.ground}
           className={cn(
             'absolute inset-0 block',
-            tilted && 'pointer-events-none',
             (interactive || props.onMapClick) &&
+              !tilted &&
               'cursor-crosshair touch-none outline-none focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring',
-            interactive && 'cursor-grab active:cursor-grabbing',
+            interactive && !tilted && 'cursor-grab active:cursor-grabbing',
           )}
-          width={width}
-          height={height}
-          viewBox={`0 0 ${width} ${height}`}
-          role="img"
+          // A map with targets on it (stands, area names) is a group of them, not a picture.
+          role={interactive ? 'application' : targets ? 'group' : 'img'}
           data-zoom={projection?.view.zoom.toFixed(2)}
           data-settled={settled}
+          // Where MapLibre draws the property line and the lit-up area, px (the shoot measures them).
+          data-line={
+            !tilted && projection && props.boundary
+              ? ringsBox(polygonRings(props.boundary), projection)
+              : undefined
+          }
+          data-hot-area={
+            !tilted && projection && hotArea
+              ? ringsBox(polygonRings(hotArea.boundary), projection)
+              : undefined
+          }
           aria-label={
-            interactive
+            interactive && !tilted
               ? `${props.label} Arrow keys move the map; plus and minus zoom in and out.`
               : props.label
           }
@@ -915,58 +938,45 @@ export function ClubMap(props: {
           onPointerCancel={() => (drag.current = null)}
         >
           {projection ? (
-            <Drawing
-              {...props}
-              areas={areas}
-              stands={stands}
-              labels={labels}
-              credit={credit}
-              areaOpacity={overlayOpacity(choices, 'areas')}
-              tilted={tilted}
-              projection={projection}
-              width={width}
-              height={height}
-              footer={footer}
+            <Ground
+              style={ground.style}
+              view={projection.view}
+              threeD={threeD}
+              motionMs={reduceMotion ? 0 : TILT.durationMs}
+              onMoved={setView}
+              onLanded={() => setThreeD('off')}
+              onMap={setGroundMap}
             />
           ) : null}
-        </svg>
-        {tilted && groundMap ? (
-          <TiltedMarkers
-            map={groundMap}
-            stands={stands}
-            areas={areas}
-            labels={labels}
-            onStandSelect={props.onStandSelect}
-            selectedId={props.selectedStandId ?? null}
-          />
-        ) : null}
-        {/* Like the names they are: only those that show, clear of the stands (which sit above). */}
-        {projection && props.onAreaSelect && !tilted ? (
-          <AreaButtons
-            areas={areas}
-            labels={labels.areas}
-            width={width}
-            height={height}
-            onSelect={props.onAreaSelect}
-            onHover={props.onAreaHover}
-          />
-        ) : null}
-        {projection && props.onStandSelect && !tilted ? (
-          <StandButtons
-            stands={stands}
+        </div>
+        {projection ? (
+          <MapFooter
+            credit={credit}
+            tilted={tilted}
             projection={projection}
             width={width}
             height={height}
-            labels={labels.stands}
-            groups={labels.groups}
-            onSelect={props.onStandSelect}
+          />
+        ) : null}
+        {/* Rendered beside the ground (not in it), so a press on a stand never pans the map. */}
+        {placing && groundMap ? (
+          <ClubMarkers
+            map={groundMap}
+            projection={placing}
+            stands={stands}
+            areas={areas}
+            labels={labels}
+            tilted={tilted}
+            onStandSelect={props.onStandSelect}
+            onStandHover={props.onStandHover}
             onPick={setPicking}
             selectedId={props.selectedStandId ?? null}
             hotId={props.hotStandId ?? null}
-            onHover={props.onStandHover}
-            hold={props.standHold}
+            hold={tilted ? undefined : props.standHold}
             box={frame}
             pinching={() => pinched.current}
+            onAreaSelect={props.onAreaSelect}
+            onAreaHover={props.onAreaHover}
           />
         ) : null}
         {projection && props.onStandSelect && pickGroup && tapped && !tilted ? (
@@ -1769,7 +1779,7 @@ function MapEmptyPlate(props: MapEmpty) {
   );
 }
 
-/** What MapLibre draws under the plan, and what the plan takes from it. */
+/** What MapLibre draws, and what the chrome takes from it. */
 interface GroundStyle {
   style: MapStyle;
   /** A light map: the club's lines take their stronger stroke. */
@@ -1781,15 +1791,16 @@ interface GroundStyle {
 /**
  * The ground for a map's layer choices (the catalog's style, with the club's pack right above its
  * base when the pack is of that base), else only the pack on its ground (`packStyle`: the sign-in
- * page's sample property, dimmed as a backdrop), in the page's theme. Tilted (`club`: what the
- * club draws), the style's terrain and sky, and the club's areas and line drawn over it.
+ * page's sample property, dimmed as a backdrop), in the page's theme; tilted, with the style's
+ * terrain and sky. The club's areas and property line are drawn over it (withClubLayers).
  */
 function groundOf(
   layers: LayerChoices | null,
   pack: ReadyPack | null,
   theme: ColorTheme,
   backdrop: boolean,
-  club: ClubDrawing | null = null,
+  tilted: boolean,
+  club: Omit<ClubDrawing, 'light'>,
 ): GroundStyle {
   const packBasemap = pack ? basemapBySource(pack.source) : undefined;
   const packOn = layers
@@ -1798,13 +1809,13 @@ function groundOf(
   const base = packOn ?? BASEMAP_LAYERS[CLUB_MAP_LAYER_CHOICES.basemap].base;
   const clubPack =
     pack && packBasemap && packBase(packBasemap.id) === base ? packSource(pack) : null;
+  const light = stylePalette(base, theme).light;
+  const style = layers
+    ? buildMapStyle(layers, { theme, clubPack, ...(tilted ? { tilted } : {}) })
+    : packStyle(base, { theme, clubPack, ...(backdrop ? { opacity: opacity.backdrop } : {}) });
   return {
-    style: layers
-      ? club
-        ? withClubLayers(buildMapStyle(layers, { theme, clubPack, tilted: true }), club)
-        : buildMapStyle(layers, { theme, clubPack })
-      : packStyle(base, { theme, clubPack, ...(backdrop ? { opacity: opacity.backdrop } : {}) }),
-    light: stylePalette(base, theme).light,
+    style: withClubLayers(style, { ...club, light }),
+    light,
     packBasemap: clubPack ? packBasemap : undefined,
   };
 }
@@ -1826,53 +1837,59 @@ const planView = (camera: GroundCamera): View => ({
 type ThreeD = 'off' | 'on' | 'landing';
 
 /**
- * The ground under the plan, drawn by MapLibre (engine.ts, loaded on first use). Flat, it moves
- * with the plan's own view and every gesture is the SVG's over it. Tilted (`threeD`), it tilts
- * over `motionMs`, takes the gestures itself and tells the plan where it came to rest
- * (`onMoved`), and eases to a view the plan asks for; back flat, it says so once it has landed
- * (`onLanded`). Until MapLibre has loaded (and where it cannot), the map's plain ground shows.
+ * MapLibre's picture of the ground (engine.ts, loaded on first use; at once once it has loaded).
+ * Flat, it moves with the view and every gesture is the ground's around it (ClubMap). Tilted
+ * (`threeD`), it tilts over `motionMs`, takes the gestures itself and tells the view where it
+ * came to rest (`onMoved`), and eases to a view asked for; back flat, it says so once it has
+ * landed (`onLanded`). Until MapLibre has loaded (and where it cannot), the map's plain ground
+ * shows.
  */
 function Ground(props: {
+  /** The style, a new one only when it changed (ClubMap makes it with useMemo). */
   style: MapStyle;
   view: View;
   threeD: ThreeD;
   motionMs: number;
   onMoved: (view: View) => void;
   onLanded: () => void;
-  /** The map once it is up (null once it is gone), for what rides on it (TiltedMarkers). */
+  /** The map once it is up (null once it is gone), for what rides on it (ClubMarkers). */
   onMap: (map: GroundMap | null) => void;
 }) {
   const box = useRef<HTMLDivElement>(null);
   const map = useRef<GroundMap | null>(null);
+  // The style the map was last given.
+  const drawn = useRef<MapStyle | null>(null);
   const latest = useRef(props);
   latest.current = props;
-  // A new style object each render: MapLibre is given one only when it changes.
-  const key = JSON.stringify(props.style);
   useEffect(() => {
     let live = true;
-    loadGround().then(
-      (mount) => {
-        if (!live || !box.current) return;
-        const { style, view } = latest.current;
-        const ground = mount(box.current, style, groundCamera(view));
-        ground.onMoveEnd((camera) => {
-          if (latest.current.threeD === 'on') latest.current.onMoved(planView(camera));
-        });
-        map.current = ground;
-        latest.current.onMap(ground);
-      },
-      () => undefined,
-    );
+    const up = (mount: MountGround) => {
+      if (!live || !box.current) return;
+      const { style, view } = latest.current;
+      const ground = mount(box.current, style, groundCamera(view));
+      drawn.current = style;
+      ground.onMoveEnd((camera) => {
+        if (latest.current.threeD === 'on') latest.current.onMoved(planView(camera));
+      });
+      map.current = ground;
+      latest.current.onMap(ground);
+    };
+    const ready = loadedGround();
+    if (ready) up(ready);
+    else loadGround().then(up, () => undefined);
     return () => {
       live = false;
       map.current?.remove();
       map.current = null;
+      drawn.current = null;
       latest.current.onMap(null);
     };
   }, []);
   useEffect(() => {
-    map.current?.setStyle(latest.current.style);
-  }, [key]);
+    if (!map.current || drawn.current === props.style) return;
+    drawn.current = props.style;
+    map.current.setStyle(props.style);
+  }, [props.style]);
   const { threeD } = props;
   useEffect(() => {
     const { motionMs, onLanded } = latest.current;
@@ -1898,30 +1915,46 @@ function Ground(props: {
       ref={box}
       data-slot={MAP_SLOTS.basemap}
       data-tilted={threeD === 'off' ? undefined : threeD}
-      // Tilted, it is the map: it takes the pointer and the keys (MapLibre names its canvas).
-      aria-hidden={threeD === 'off' ? 'true' : undefined}
-      className={cn('absolute inset-0', threeD === 'off' && 'pointer-events-none')}
+      className="absolute inset-0"
     />
   );
 }
 
 /**
- * The club's stands and areas' names on a tilted map: each a marker MapLibre pins to its place on
- * the terrain (engine.ts `addMarker`), drawn as the flat map draws it (Stand, AreaLabel) with the
- * same tokens. A stand that opens its details is a 48 px button here too. The names are those
- * the flat map's rule shows (`labels`, placed where MapLibre drew each place as the map came to
- * rest): each area's moved off or hidden from the stands, each stand's on the side that fits. The
- * areas and property line are layers of the style (clubLayers.ts).
+ * The club's stands and areas' names, each a marker MapLibre pins to its place (engine.ts
+ * `addMarker`; on the terrain when tilted), drawn from the shared tokens (Stand, AreaLabel). The
+ * names are those the shared label rule shows (`labels`, placed by `projection`): each area's
+ * moved off or hidden from the stands, each stand's on the side that fits. A stand that opens its
+ * details (`onStandSelect`) is a 48 px button: a tap, Enter or Space opens it, and a tap on one
+ * close to others (`standGroups`: their 48 px targets overlap) asks which one (`onPick`,
+ * StandPicker), so none hides another (Enter, Space and a screen reader's click name the stand,
+ * and open it at once; tilted, where no picker floats, a tap opens it too). With `hold` (club
+ * admins, flat) a hold picks it up to move it (the shared standMove.ts). An area that opens for
+ * editing (`onAreaSelect`) has its name as a button over a 48 px tall target. The areas'
+ * shapes and the property line are layers of the style (clubLayers.ts).
  */
-function TiltedMarkers(props: {
+function ClubMarkers(props: {
   map: GroundMap;
+  projection: Projection;
   stands: readonly PlanStand[];
   areas: readonly PlanArea[];
   labels: PlacedMapLabels;
+  tilted: boolean;
   onStandSelect?: ((stand: PlanStand) => void) | undefined;
+  onStandHover?: ((stand: PlanStand | null) => void) | undefined;
+  onPick: (id: string) => void;
   selectedId: string | null;
+  hotId: string | null;
+  hold?: StandHold | undefined;
+  /** The map's box on the page, for a carried stand's place under the pointer. */
+  box: () => DOMRect | undefined;
+  /** Two fingers are pinching the map: nothing is picked up. */
+  pinching: () => boolean;
+  onAreaSelect?: ((area: PlanArea) => void) | undefined;
+  onAreaHover?: ((area: PlanArea | null) => void) | undefined;
 }) {
-  const { map, labels, onStandSelect } = props;
+  const { map, labels, projection, onStandSelect, onAreaSelect } = props;
+  const holdHandlers = useStandHold(props);
   return (
     <>
       {props.areas.map((area) => {
@@ -1929,37 +1962,79 @@ function TiltedMarkers(props: {
         const label = labels.areas.get(area.id);
         if (!at || !label) return null;
         // The name's place (moved off a stand) from the area's own point, in px.
-        const [x, y] = map.project(at);
+        const [x, y] = projection.project(...at);
         const [cx, cy] = middle(label.rect);
+        const name = (
+          <AreaLabel x={onAreaSelect ? 0 : cx - x} y={onAreaSelect ? 0 : cy - y}>
+            {label.text}
+          </AreaLabel>
+        );
+        if (!onAreaSelect)
+          return (
+            <GroundMarker key={`area-${area.id}`} map={map} at={at} hidden>
+              {name}
+            </GroundMarker>
+          );
+        const open = () => onAreaSelect(area);
         return (
           <GroundMarker key={`area-${area.id}`} map={map} at={at}>
-            <AreaLabel x={cx - x} y={cy - y}>
-              {label.text}
-            </AreaLabel>
+            <g
+              data-slot={MAP_SLOTS.areaButton}
+              transform={`translate(${(cx - x).toFixed(1)} ${(cy - y).toFixed(1)})`}
+              className={mapTarget}
+              role="button"
+              tabIndex={0}
+              aria-label={`${area.name}, area`}
+              onClick={open}
+              onKeyDown={(e) => {
+                if (e.key !== 'Enter' && e.key !== ' ') return;
+                e.preventDefault();
+                open();
+              }}
+              {...hoverHandlers(props.onAreaHover, area)}
+            >
+              <TargetHit wide={Math.max(HIT, label.rect.width + 2 * PLATE_PAD)} />
+              {name}
+            </g>
           </GroundMarker>
         );
       })}
       {props.stands.map((stand) => {
-        const open = onStandSelect ? () => onStandSelect(stand) : null;
+        const at: [number, number] = [stand.lon, stand.lat];
+        const label = labels.stands.get(stand.id);
+        const hot = stand.id === props.hotId;
+        if (!onStandSelect)
+          return (
+            <GroundMarker key={`stand-${stand.id}`} map={map} at={at} hidden>
+              <Stand stand={stand} at={[0, 0]} label={label} hot={hot} />
+            </GroundMarker>
+          );
+        const open = () => onStandSelect(stand);
         return (
-          <GroundMarker key={`stand-${stand.id}`} map={map} at={[stand.lon, stand.lat]}>
+          <GroundMarker key={`stand-${stand.id}`} map={map} at={at}>
             <Stand
               stand={stand}
               at={[0, 0]}
-              label={labels.stands.get(stand.id)}
-              {...(open
-                ? {
-                    button: {
-                      onClick: open,
-                      onKeyDown: (e: KeyboardEvent) => {
-                        if (e.key !== 'Enter' && e.key !== ' ') return;
-                        e.preventDefault();
-                        open();
-                      },
-                      selected: stand.id === props.selectedId,
-                    },
-                  }
-                : {})}
+              label={label}
+              hot={hot}
+              lifted={props.hold?.liftedId === stand.id}
+              button={{
+                // A pointer's click has a count (`detail`); a key's or a screen reader's has none.
+                onClick: (e: MouseEvent) => {
+                  if (holdHandlers.tookClick()) return;
+                  if (!props.tilted && labels.groups.has(stand.id) && e.detail > 0)
+                    props.onPick(stand.id);
+                  else open();
+                },
+                onKeyDown: (e: KeyboardEvent) => {
+                  if (e.key !== 'Enter' && e.key !== ' ') return;
+                  e.preventDefault(); // Space would scroll the page
+                  open();
+                },
+                selected: stand.id === props.selectedId,
+                ...hoverHandlers(props.onStandHover, stand),
+                ...(props.hold ? holdHandlers.on(stand, props.hold) : {}),
+              }}
             />
           </GroundMarker>
         );
@@ -1969,10 +2044,85 @@ function TiltedMarkers(props: {
 }
 
 /**
- * Something drawn at a place on a tilted map: an SVG whose (0, 0) MapLibre keeps on the terrain
- * at `at` ([lon, lat]) as the map moves. It lets every tap through but on its targets.
+ * A press on a stand (the shared standMove.ts steps) for `hold`: its hold timer picks the stand
+ * up, a drag carries it, letting go puts it down or opens its menu, and a right-click opens the
+ * menu. `tookClick` says whether the click that follows was the hold's (a pick-up or the menu),
+ * not a tap.
  */
-function GroundMarker(props: { map: GroundMap; at: [number, number]; children: ReactNode }) {
+function useStandHold(props: {
+  projection: Projection;
+  box: () => DOMRect | undefined;
+  pinching: () => boolean;
+}) {
+  const press = useRef<{ press: StandPress; timer: ReturnType<typeof setTimeout> } | null>(null);
+  const heldClick = useRef(false);
+  useEffect(() => () => clearTimeout(press.current?.timer), []);
+  const ground = (e: PointerEvent) => props.projection.unproject(...mapPoint(props.box(), e));
+  const stop = () => {
+    clearTimeout(press.current?.timer);
+    press.current = null;
+  };
+  const on = (stand: PlanStand, h: StandHold) => ({
+    onPointerDown: (e: PointerEvent<SVGGElement>) => {
+      if (e.button !== 0 || props.pinching()) return;
+      stop();
+      heldClick.current = false;
+      e.currentTarget.setPointerCapture?.(e.pointerId);
+      const timer = setTimeout(() => {
+        const p = press.current;
+        if (!p || props.pinching()) return stop();
+        p.press = pressHeld(p.press);
+        if (pressLifted(p.press)) h.onLift(stand);
+      }, STAND_HOLD_MS);
+      press.current = { press: pressStart([e.clientX, e.clientY]), timer };
+    },
+    onPointerMove: (e: PointerEvent<SVGGElement>) => {
+      const p = press.current;
+      if (!p) return;
+      p.press = pressMoved(p.press, [e.clientX, e.clientY]);
+      if (p.press.phase === 'panning') clearTimeout(p.timer);
+      if (p.press.phase === 'dragging') h.onCarry(ground(e));
+    },
+    onPointerUp: (e: PointerEvent<SVGGElement>) => {
+      const p = press.current;
+      stop();
+      if (!p || props.pinching()) return;
+      const end = pressEnd(p.press);
+      if (end !== 'drop' && end !== 'menu') return;
+      heldClick.current = true;
+      h.onLetGo(end === 'drop' ? ground(e) : null);
+    },
+    onPointerCancel: () => {
+      const p = press.current;
+      stop();
+      if (pressLifted(p?.press ?? null)) h.onCancel();
+    },
+    onContextMenu: (e: MouseEvent) => {
+      e.preventDefault(); // the browser's own menu
+      // A phone's browser calls a long touch a context menu too: the hold has it already.
+      if (press.current) return;
+      h.onMenu(stand);
+    },
+  });
+  const tookClick = () => {
+    if (!heldClick.current) return false;
+    heldClick.current = false;
+    return true;
+  };
+  return { on, tookClick };
+}
+
+/**
+ * Something drawn at a place on the map: an SVG whose (0, 0) MapLibre keeps at `at` ([lon, lat])
+ * as the map moves (on the terrain when tilted). It lets every tap through but on its targets;
+ * `hidden` (no targets in it): a part of the picture, out of the screen reader's way.
+ */
+function GroundMarker(props: {
+  map: GroundMap;
+  at: [number, number];
+  hidden?: boolean;
+  children: ReactNode;
+}) {
   const [element] = useState(() => {
     const div = document.createElement('div');
     div.dataset.slot = MAP_SLOTS.groundMarker;
@@ -1980,15 +2130,22 @@ function GroundMarker(props: { map: GroundMap; at: [number, number]; children: R
     return div;
   });
   const [lon, lat] = props.at;
+  const marker = useRef<GroundMarkerHandle | null>(null);
   useEffect(() => {
-    const marker = props.map.addMarker(element, [lon, lat]);
-    return () => marker.remove();
-  }, [props.map, element, lon, lat]);
+    const pinned = props.map.addMarker(element, [lon, lat]);
+    marker.current = pinned;
+    return () => {
+      pinned.remove();
+      marker.current = null;
+    };
+  }, [props.map, element]);
+  useEffect(() => marker.current?.moveTo([lon, lat]), [lon, lat]);
   return createPortal(
     <svg
       className="pointer-events-none absolute top-0 left-0 block overflow-visible"
       width={1}
       height={1}
+      aria-hidden={props.hidden || undefined}
     >
       {props.children}
     </svg>,
@@ -2026,70 +2183,32 @@ function useFooterCredit(credits: FooterCredits, width: number) {
   return { ref, text: full ? credits.full : credits.short };
 }
 
-function Drawing(
-  props: Omit<Parameters<typeof ClubMap>[0], 'footer'> & {
-    footer: number;
-    labels: PlacedMapLabels;
-    credit: FooterCredits;
-    /** Club areas' opacity (Low, Medium or Full in Layers). */
-    areaOpacity: number;
-    /** Tilted to 3D: MapLibre draws the club, and no scale holds across a tilted map. */
-    tilted: boolean;
-    projection: Projection;
-    width: number;
-    height: number;
-  },
-) {
+/**
+ * The footer line (redesign spec 6.4): the scale bar, its length and the credit, bottom left, on
+ * the map's halo with no box (no scale holds across a tilted map: only the credit then). A sheet
+ * over the map lifts it by --map-footer-lift (MapSheet sets it, live while dragging), so it rides
+ * the sheet's top with the clearance under it; beside a side sheet it moves right
+ * (--map-footer-shift).
+ */
+function MapFooter(props: {
+  credit: FooterCredits;
+  tilted: boolean;
+  projection: Projection;
+  width: number;
+  height: number;
+}) {
   const { projection, width, height, tilted } = props;
   const scale = scaleBar(projection.metresPerPx, SCALE.maxWidth);
-  const boundary = props.boundary && !tilted ? polygonRings(props.boundary) : [];
-  const areas = tilted ? [] : props.areas;
-  const stands = tilted ? [] : props.stands;
   const credit = useFooterCredit(props.credit, width);
   const bar = `M0 ${-SCALE.tick} V0 H${scale.px.toFixed(1)} V${-SCALE.tick}`;
   return (
-    <g aria-hidden="true">
-      <g
-        data-slot={MAP_SLOTS.areas}
-        opacity={props.areaOpacity < 1 ? props.areaOpacity : undefined}
-      >
-        {areas.map((area) => (
-          <AreaShape
-            key={area.id}
-            d={ringsPath(polygonRings(area.boundary), projection)}
-            hot={area.id === props.hotAreaId}
-          />
-        ))}
-      </g>
-      {boundary.length > 0 ? <PropertyLine d={ringsPath(boundary, projection)} /> : null}
-      {/* The areas' names that show (none on a small map, which leaves names to the list beside
-          it). Areas that open for editing are buttons, drawn on the layer above (AreaButtons). */}
-      {props.onAreaSelect || tilted
-        ? null
-        : [...props.labels.areas].map(([id, label]) => {
-            const [x, y] = middle(label.rect);
-            return (
-              <AreaLabel key={id} x={x} y={y}>
-                {label.text}
-              </AreaLabel>
-            );
-          })}
-      {/* Stands that open their details are buttons, drawn on the layer above (StandButtons). */}
-      {props.onStandSelect
-        ? null
-        : stands.map((stand) => (
-            <Stand
-              key={stand.id}
-              stand={stand}
-              at={projection.project(stand.lon, stand.lat)}
-              label={props.labels.stands.get(stand.id)}
-              hot={stand.id === props.hotStandId}
-            />
-          ))}
-      {/* The footer line (redesign spec 6.4): the scale bar, its length and the credit, bottom
-          left, on the map's halo with no box. A sheet over the map lifts it by --map-footer-lift
-          (MapSheet sets it, live while dragging), so it rides the sheet's top with the clearance
-          under it; beside a side sheet it moves right (--map-footer-shift). */}
+    <svg
+      aria-hidden="true"
+      className="pointer-events-none absolute inset-0 block"
+      width={width}
+      height={height}
+      viewBox={`0 0 ${width} ${height}`}
+    >
       <g
         data-slot={MAP_SLOTS.footer}
         transform={`translate(${mapChrome.inset} ${height - FOOTER_BASELINE})`}
@@ -2122,7 +2241,7 @@ function Drawing(
           ) : null}
         </text>
       </g>
-    </g>
+    </svg>
   );
 }
 
@@ -2130,8 +2249,10 @@ function Drawing(
 const casing = 'fill-none stroke-map-casing group-data-light/map:[stroke-opacity:1]';
 
 /**
- * The club's property line (redesign spec 1.2): `map-line` solid over its dark `map-casing`, so
- * it reads on the aerial and on Topo's paper alike (mapChrome.lines.property).
+ * The property line's mark in SVG, from the tokens MapLibre draws the line with (clubLayers.ts):
+ * `map-line` solid over its dark `map-casing` (redesign spec 1.2, mapChrome.lines.property). The
+ * map key's swatch, and the closed shape an editor is drawing over the map (DrawLayer), which
+ * follows its corners as they are dragged.
  */
 export function PropertyLine(props: { d: string }) {
   const line = mapChrome.lines.property;
@@ -2150,20 +2271,15 @@ export function PropertyLine(props: { d: string }) {
 }
 
 /**
- * A club area (`areaOutline`, as the app draws it): its edge one 2 px dashed line in the area
- * colour (`dash` on, `gap` off) over a wider light halo (drawn whole on Topo's light paper) and a
- * light wash of the colour; lit up from its row beside the map (`hot`), solid in `primary` over
- * a stronger wash (mapChrome.lines.hotArea).
+ * A club area's mark in SVG (`areaOutline`, the tokens MapLibre draws areas with, as the app
+ * does): its edge one 2 px dashed line in the area colour (`dash` on, `gap` off) over a wider
+ * light halo (drawn whole on Topo's light paper) and a light wash of the colour. The map key's
+ * swatch and an area's row in Stands and areas.
  */
-export function AreaShape(props: { d: string; hot?: boolean }) {
-  const { hotArea } = mapChrome.lines;
+export function AreaShape(props: { d: string }) {
   const { halo } = areaOutline;
   return (
-    <g
-      data-slot={MAP_SLOTS.area}
-      data-hot={props.hot || undefined}
-      className="[stroke-linejoin:round]"
-    >
+    <g data-slot={MAP_SLOTS.area} className="[stroke-linejoin:round]">
       <path
         data-slot={MAP_SLOTS.areaHalo}
         d={props.d}
@@ -2172,24 +2288,15 @@ export function AreaShape(props: { d: string; hot?: boolean }) {
         strokeWidth={halo.width}
         strokeOpacity={halo.opacity}
       />
-      {props.hot ? (
-        <path
-          d={props.d}
-          className="fill-primary stroke-primary"
-          fillOpacity={hotArea.fillOpacity}
-          strokeWidth={hotArea.width}
-        />
-      ) : (
-        <path
-          data-slot={MAP_SLOTS.areaEdge}
-          d={props.d}
-          fill={areaOutline.color}
-          fillOpacity={areaOutline.fillOpacity}
-          stroke={areaOutline.color}
-          strokeWidth={areaOutline.width}
-          strokeDasharray={`${areaOutline.dash} ${areaOutline.gap}`}
-        />
-      )}
+      <path
+        data-slot={MAP_SLOTS.areaEdge}
+        d={props.d}
+        fill={areaOutline.color}
+        fillOpacity={areaOutline.fillOpacity}
+        stroke={areaOutline.color}
+        strokeWidth={areaOutline.width}
+        strokeDasharray={`${areaOutline.dash} ${areaOutline.gap}`}
+      />
     </g>
   );
 }
@@ -2251,173 +2358,6 @@ export function TargetHit(props: { wide?: number; slot?: string }) {
       height={HIT}
       rx={uiRadius.md}
     />
-  );
-}
-
-/**
- * The areas' names as buttons, on a layer over the picture (an admin opens an area to edit it):
- * each name sits where the plan puts it, over a 48 px tall target, and opens with a tap, Enter
- * or Space. The layer lets every other tap through to the map.
- */
-function AreaButtons(props: {
-  areas: readonly PlanArea[];
-  /** Where each shown area's name is (`placeMapLabels`); the rest have no button on the map. */
-  labels: PlacedMapLabels['areas'];
-  width: number;
-  height: number;
-  onSelect: (area: PlanArea) => void;
-  onHover?: ((area: PlanArea | null) => void) | undefined;
-}) {
-  const { onHover } = props;
-  return (
-    <MapLayer width={props.width} height={props.height} label="Areas">
-      {props.areas.map((area) => {
-        const label = props.labels.get(area.id);
-        if (!label) return null;
-        const [x, y] = middle(label.rect);
-        const open = () => props.onSelect(area);
-        return (
-          <g
-            key={area.id}
-            data-slot={MAP_SLOTS.areaButton}
-            transform={`translate(${x.toFixed(1)} ${y.toFixed(1)})`}
-            className={mapTarget}
-            role="button"
-            tabIndex={0}
-            aria-label={`${area.name}, area`}
-            onClick={open}
-            onKeyDown={(e) => {
-              if (e.key !== 'Enter' && e.key !== ' ') return;
-              e.preventDefault();
-              open();
-            }}
-            {...hoverHandlers(onHover, area)}
-          >
-            <TargetHit wide={Math.max(HIT, label.rect.width + 2 * PLATE_PAD)} />
-            <AreaLabel x={0} y={0}>
-              {label.text}
-            </AreaLabel>
-          </g>
-        );
-      })}
-    </MapLayer>
-  );
-}
-
-/**
- * The stands as buttons, on a layer over the picture (whose role="img" hides what is inside it
- * from screen readers). Each reads out its name, type and status, and opens with a tap, Enter or
- * Space; the layer lets every other tap through to the map. A tap on a stand close to others
- * (`standGroups`: their 48 px targets overlap) asks which one (`onPick`, StandPicker), so none
- * hides another; Enter, Space and a screen reader's click name the stand, and open it at once.
- */
-function StandButtons(props: {
-  stands: readonly PlanStand[];
-  projection: Projection;
-  width: number;
-  height: number;
-  labels: PlacedMapLabels['stands'];
-  groups: PlacedMapLabels['groups'];
-  onSelect: (stand: PlanStand) => void;
-  onPick: (id: string) => void;
-  selectedId: string | null;
-  hotId: string | null;
-  onHover?: ((stand: PlanStand | null) => void) | undefined;
-  hold?: StandHold | undefined;
-  /** The map's box on the page, for a carried stand's place under the pointer. */
-  box: () => DOMRect | undefined;
-  /** Two fingers are pinching the map: nothing is picked up. */
-  pinching: () => boolean;
-}) {
-  const { hold } = props;
-  // The press on a stand (the shared standMove.ts steps), its hold timer, and whether the click
-  // that follows a hold is the hold's (a pick-up or the menu), not a tap.
-  const press = useRef<{ press: StandPress; timer: ReturnType<typeof setTimeout> } | null>(null);
-  const heldClick = useRef(false);
-  useEffect(() => () => clearTimeout(press.current?.timer), []);
-  const ground = (e: PointerEvent) => props.projection.unproject(...mapPoint(props.box(), e));
-  const holdHandlers = (stand: PlanStand, h: StandHold) => {
-    const stop = () => {
-      clearTimeout(press.current?.timer);
-      press.current = null;
-    };
-    return {
-      onPointerDown: (e: PointerEvent<SVGGElement>) => {
-        if (e.button !== 0 || props.pinching()) return;
-        stop();
-        heldClick.current = false;
-        e.currentTarget.setPointerCapture?.(e.pointerId);
-        const timer = setTimeout(() => {
-          const p = press.current;
-          if (!p || props.pinching()) return stop();
-          p.press = pressHeld(p.press);
-          if (pressLifted(p.press)) h.onLift(stand);
-        }, STAND_HOLD_MS);
-        press.current = { press: pressStart([e.clientX, e.clientY]), timer };
-      },
-      onPointerMove: (e: PointerEvent<SVGGElement>) => {
-        const p = press.current;
-        if (!p) return;
-        p.press = pressMoved(p.press, [e.clientX, e.clientY]);
-        if (p.press.phase === 'panning') clearTimeout(p.timer);
-        if (p.press.phase === 'dragging') h.onCarry(ground(e));
-      },
-      onPointerUp: (e: PointerEvent<SVGGElement>) => {
-        const p = press.current;
-        stop();
-        if (!p || props.pinching()) return;
-        const end = pressEnd(p.press);
-        if (end !== 'drop' && end !== 'menu') return;
-        heldClick.current = true;
-        h.onLetGo(end === 'drop' ? ground(e) : null);
-      },
-      onPointerCancel: () => {
-        const p = press.current;
-        stop();
-        if (pressLifted(p?.press ?? null)) h.onCancel();
-      },
-      onContextMenu: (e: MouseEvent) => {
-        e.preventDefault(); // the browser's own menu
-        // A phone's browser calls a long touch a context menu too: the hold has it already.
-        if (press.current) return;
-        h.onMenu(stand);
-      },
-    };
-  };
-  return (
-    <MapLayer width={props.width} height={props.height} label="Stands">
-      {props.stands.map((stand) => {
-        const open = () => props.onSelect(stand);
-        // A pointer's click has a count (`detail`); a key's or a screen reader's has none.
-        const onClick = (e: MouseEvent) => {
-          if (heldClick.current) return void (heldClick.current = false);
-          if (props.groups.has(stand.id) && e.detail > 0) props.onPick(stand.id);
-          else open();
-        };
-        const onKeyDown = (e: KeyboardEvent) => {
-          if (e.key !== 'Enter' && e.key !== ' ') return;
-          e.preventDefault(); // Space would scroll the page
-          open();
-        };
-        return (
-          <Stand
-            key={stand.id}
-            stand={stand}
-            at={props.projection.project(stand.lon, stand.lat)}
-            label={props.labels.get(stand.id)}
-            button={{
-              onClick,
-              onKeyDown,
-              selected: stand.id === props.selectedId,
-              ...hoverHandlers(props.onHover, stand),
-              ...(hold ? holdHandlers(stand, hold) : {}),
-            }}
-            hot={stand.id === props.hotId}
-            lifted={hold?.liftedId === stand.id}
-          />
-        );
-      })}
-    </MapLayer>
   );
 }
 
@@ -2631,7 +2571,7 @@ function Stand(props: {
   at: [number, number];
   /** Its name, where it shows (`placeMapLabels`); else an icon only. */
   label?: StandLabelLayout | undefined;
-  /** A stand that opens its details (StandButtons). */
+  /** A stand that opens its details (ClubMarkers). */
   button?: {
     onClick: (e: MouseEvent) => void;
     onKeyDown: (e: KeyboardEvent) => void;

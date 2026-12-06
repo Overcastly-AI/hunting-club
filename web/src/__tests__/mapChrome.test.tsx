@@ -59,6 +59,8 @@ import {
 } from '../map/ClubMap';
 import { PLACES_MENU_LABEL } from '../pages/MyClub';
 import { slot } from '../map/slots';
+import { CLUB_LAYER_IDS } from '../map/clubLayers';
+import { liveGround } from '../testing/fakeGround';
 
 usePointerEvents();
 
@@ -199,7 +201,7 @@ describe('the icon stack', () => {
     expect(layers.queryByRole('link')).toBeNull();
     expect(panel.textContent).not.toMatch(/Map pack|property line/);
     expect(panel.textContent).toContain(`Map data: ${layerCredit(CLUB_MAP_LAYER_CHOICES)}`);
-    const stands = () => screen.queryByRole('group', { name: 'Stands' });
+    const stands = ground;
     expect(stands()!.querySelectorAll(slot('stand'))).toHaveLength(3);
     fireEvent.click(layers.getByRole('switch', { name: 'Stands' }));
     expect(stands()!.querySelectorAll(slot('stand'))).toHaveLength(0);
@@ -246,10 +248,12 @@ describe('the icon stack', () => {
     ).toEqual(['Low', 'Medium', 'Full']);
     expect(within(steps).getByRole('radio', { checked: true }).textContent).toBe('Full');
     expect(await axeViolations(group)).toEqual([]);
-    const drawn = () => ground().querySelector(slot('areas'))!;
-    expect(drawn().hasAttribute('opacity')).toBe(false);
+    // MapLibre's dashed edge of the areas (clubLayers.ts): whole, then at Medium's opacity.
+    const dashes = () =>
+      liveGround()!.style.layers.find((l) => l.id === `${CLUB_LAYER_IDS.areas}-dashes`)!;
+    expect(dashes().paint!['line-opacity']).toBeUndefined();
     fireEvent.click(within(steps).getByRole('radio', { name: 'Medium' }));
-    expect(Number(drawn().getAttribute('opacity'))).toBe(0.65);
+    expect(dashes().paint!['line-opacity']).toBe(0.65);
     expect(within(steps).getByRole('radio', { checked: true }).textContent).toBe('Medium');
     fireEvent.click(layers.getByRole('switch', { name: 'Club areas' }));
     expect(layers.queryByRole('radiogroup')).toBeNull();
@@ -515,9 +519,11 @@ describe('the icon stack', () => {
     );
     // The line is drawn stronger on Topo's light paper.
     expect(plan().hasAttribute('data-light')).toBe(true);
-    expect(ground().querySelector(slot('propertyCasing'))!.getAttribute('class')).toContain(
-      'group-data-light/map:[stroke-opacity:1]',
-    );
+    expect(
+      liveGround()!.style.layers.find((l) => l.id === `${CLUB_LAYER_IDS.line}-casing`)!.paint![
+        'line-opacity'
+      ],
+    ).toBe(1);
     document.documentElement.removeAttribute(THEME_ATTRIBUTE);
     localStorage.removeItem(LAYERS_STORAGE_KEY);
     // Storage that throws (private mode) falls back to the club map's defaults.
@@ -892,12 +898,10 @@ describe('on a phone on its side (SHORT_MEDIA)', () => {
       } as DOMRect);
       await renderSignedIn();
       await screen.findByRole('heading', { level: 2, name: /^Needs you/ });
-      const d = ground()
-        .querySelector(`${slot('propertyLine')} path`)!
-        .getAttribute('d')!;
-      const ys = [...d.matchAll(/[ML][\d.-]+ ([\d.-]+)/g)].map((m) => Number(m[1]));
-      // Two thirds of the map's height and more (it was 72 px tall in a 239 px map).
-      expect(Math.max(...ys) - Math.min(...ys)).toBeGreaterThan((map.height * 2) / 3);
+      // Where MapLibre draws the property line: two thirds of the map's height and more (it was
+      // 72 px tall in a 239 px map).
+      const [, top, , bottom] = ground().getAttribute('data-line')!.split(' ').map(Number);
+      expect(bottom! - top!).toBeGreaterThan((map.height * 2) / 3);
     } finally {
       vi.unstubAllGlobals();
     }
@@ -1026,7 +1030,7 @@ describe('the panel (and the sheet body)', () => {
 describe('stands on the map', () => {
   it('are 32 px markers with a 48 px tap target', async () => {
     await renderSignedIn();
-    const stands = screen.getByRole('group', { name: 'Stands' });
+    const stands = ground();
     for (const stand of stands.querySelectorAll(slot('stand'))) {
       expect(Number(stand.querySelector(slot('standBox'))!.getAttribute('width'))).toBe(
         mapChrome.labels.marker,

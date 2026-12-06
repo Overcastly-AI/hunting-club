@@ -1,7 +1,7 @@
 // 3D on the club map (the UI Director's MapLibre brief, item 4): one tap tilts Hunt Hybrid onto
-// the terrain with its sky, MapLibre takes the gestures and draws the club's areas and property
-// line as layers and its stands and names as markers on the terrain (the flat SVG plan cannot
-// follow it), and a second tap eases it back flat to where the admin moved it. Reduced motion
+// the terrain with its sky and MapLibre takes the gestures; the club's areas and property line
+// are the same layers as flat, draped on the terrain, and its stands and names the same markers,
+// riding on it. A second tap eases it back flat to where the admin moved it. Reduced motion
 // lands at once; Topo has no 3D.
 import { REDUCED_MOTION_MEDIA } from '@huntclub/design';
 import {
@@ -19,7 +19,7 @@ import { ClubMap, type PlanStand } from '../map/ClubMap';
 import { CLUB_LAYER_IDS } from '../map/clubLayers';
 import { SAMPLE_PLAN } from '../map/sampleProperty';
 import { slot } from '../map/slots';
-import { groundLoaded, liveGround } from '../testing/fakeGround';
+import { groundLoaded, isClubLayer, liveGround } from '../testing/fakeGround';
 
 afterEach(() => vi.unstubAllGlobals());
 
@@ -38,7 +38,7 @@ function drawMap(layers: LayerChoices = DEFAULT_LAYER_CHOICES, onStand = vi.fn()
 }
 
 const toggle = () => screen.getByRole('button', { name: TILT_CONTROL });
-const plan = () => screen.getByRole('img', { name: /^Club/ });
+const plan = () => screen.getByRole('application', { name: /^Club/ });
 const basemap = () => document.querySelector(slot('basemap'))!;
 const markers = () => [...document.querySelectorAll(slot('groundMarker'))];
 const drawn = () => liveGround()!.style.layers.map((l) => l.id);
@@ -50,11 +50,13 @@ async function tilt() {
 }
 
 describe('3D on the club map', () => {
-  it('tilts Hunt Hybrid onto the terrain with one tap, and MapLibre draws the club', async () => {
+  it('tilts Hunt Hybrid onto the terrain with one tap, MapLibre drawing the club as flat', async () => {
     drawMap();
     const ground = await groundLoaded();
     expect(toggle().getAttribute('aria-pressed')).toBe('false');
     expect(ground.style.terrain).toBeUndefined();
+    const flat = drawn();
+    const flatMarkers = markers().length;
     await tilt();
     expect(toggle().getAttribute('aria-pressed')).toBe('true');
     expect(ground.pitch).toBe(TILT.pitch);
@@ -64,26 +66,25 @@ describe('3D on the club map', () => {
     expect(ground.style.terrain).toEqual(style.terrain);
     expect(ground.style.sky).toEqual(style.sky);
     expect(drawn().slice(0, style.layers.length)).toEqual(style.layers.map((l) => l.id));
-    expect(drawn().slice(style.layers.length)).toEqual([
+    const club = [
       `${CLUB_LAYER_IDS.areas}-wash`,
       `${CLUB_LAYER_IDS.areas}-halo`,
       `${CLUB_LAYER_IDS.areas}-dashes`,
       `${CLUB_LAYER_IDS.line}-casing`,
       `${CLUB_LAYER_IDS.line}-stroke`,
-    ]);
-    // The flat plan draws none of it now (nor a scale, which a tilted map has none of)...
-    for (const part of ['stand', 'area', 'propertyLine', 'areaLabel'] as const)
-      expect(plan().querySelector(slot(part))).toBeNull();
-    expect(plan().querySelector(`${slot('footer')} path`)).toBeNull();
-    // ...each stand and area name rides on the terrain instead, and the map takes the gestures.
-    expect(markers()).toHaveLength(SAMPLE_PLAN.stands.length + SAMPLE_PLAN.areas.length);
+    ];
+    expect(drawn().slice(style.layers.length)).toEqual(club);
+    // The same club layers and markers as on the flat map: one way of drawing it.
+    expect(flat.slice(-club.length)).toEqual(club);
+    expect(flatMarkers).toBe(SAMPLE_PLAN.stands.length + SAMPLE_PLAN.areas.length);
+    expect(markers()).toHaveLength(flatMarkers);
     for (const stand of SAMPLE_PLAN.stands)
       expect(
         markers().some((m) => m.getAttribute('data-marker-at') === `${stand.lon},${stand.lat}`),
       ).toBe(true);
-    expect(basemap().getAttribute('aria-hidden')).toBeNull();
-    expect(basemap().className).not.toContain('pointer-events-none');
-    expect(plan().getAttribute('class')).toContain('pointer-events-none');
+    // No scale holds across a tilted map, and the map takes the gestures, not the ground.
+    expect(document.querySelector(`${slot('footer')} path`)).toBeNull();
+    expect(basemap().getAttribute('data-tilted')).toBe('on');
     expect(plan().getAttribute('tabindex')).toBeNull();
   });
 
@@ -111,12 +112,11 @@ describe('3D on the club map', () => {
     expect(ground.pitch).toBe(0);
     expect(toggle().getAttribute('aria-pressed')).toBe('false');
     expect(ground.style.terrain).toBeUndefined();
-    expect(drawn().some((id) => id.startsWith('club-'))).toBe(false);
-    expect(markers()).toHaveLength(0);
-    // The plan is back, at the view the tilted map came to rest on.
+    expect(liveGround()!.style.layers.some(isClubLayer)).toBe(true);
+    // The ground takes the gestures again, at the view the tilted map came to rest on.
     expect(plan().getAttribute('data-zoom')).toBe((moved.zoom + TILE_ZOOM_OFFSET).toFixed(2));
     expect(ground.camera).toEqual(moved);
-    expect(basemap().getAttribute('aria-hidden')).toBe('true');
+    expect(basemap().getAttribute('data-tilted')).toBeNull();
     expect(plan().getAttribute('tabindex')).toBe('0');
   });
 
@@ -142,6 +142,5 @@ describe('3D on the club map', () => {
     expect(screen.queryByRole('button', { name: TILT_CONTROL })).toBeNull();
     expect(ground.pitch).toBe(0);
     expect(ground.style.terrain).toBeUndefined();
-    expect(markers()).toHaveLength(0);
   });
 });

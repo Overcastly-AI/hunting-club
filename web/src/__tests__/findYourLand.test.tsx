@@ -24,7 +24,7 @@ import { LAYERS_STORAGE_KEY, storedLayerChoices } from '../map/basemap';
 import { slot } from '../map/slots';
 import { renderSignedIn } from '../testing/app';
 import { sampleData } from '../testing/fakeClubApi';
-import { usePointerEvents } from '../testing/mapPointer';
+import { ground, usePointerEvents } from '../testing/mapPointer';
 
 usePointerEvents();
 
@@ -42,7 +42,7 @@ async function openBareClub(answers: PlaceSearchAnswers = {}, addresses: Geocode
 }
 
 const plate = () => document.querySelector<HTMLElement>(slot('placeSearch'));
-const map = () => screen.getByRole('img', { name: /^Map of Oak Ridge Hunt Club/ });
+const map = ground;
 const zoom = () => Number(map().getAttribute('data-zoom'));
 
 async function search(query: string) {

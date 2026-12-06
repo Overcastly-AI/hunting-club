@@ -24,7 +24,8 @@ import { renderSignedIn } from '../testing/app';
 import { needsYou } from '../testing/needsYou';
 import { atTime } from '../testing/clock';
 import { sampleData } from '../testing/fakeClubApi';
-import { ADD_MENU, openAddMenu } from '../testing/mapPointer';
+import { ADD_MENU, ground, openAddMenu } from '../testing/mapPointer';
+import { CLUB_LAYER_IDS } from '../map/clubLayers';
 import { nodeGunzip, packArchive, packFetch } from '../testing/packArchive';
 import { groundLoaded, liveGround, styleTiles } from '../testing/fakeGround';
 import { packProtocol, packSource, packTiles } from '../map/packProtocol';
@@ -38,8 +39,11 @@ const strip = (root: HTMLElement) =>
     .getAllByRole('listitem')
     .map((cell) => cell.textContent);
 
-/** The map's stands: buttons that open each stand's details. */
-const stands = () => screen.getByRole('group', { name: 'Stands' });
+/** The map's stands: buttons on the ground that open each stand's details. */
+const stands = ground;
+/** What MapLibre draws of the club: the features of its source `id` (clubLayers.ts). */
+const clubFeatures = (id: string) =>
+  (liveGround()!.style.sources[id]!.data as { features: unknown[] }).features;
 
 describe('My club', () => {
   it('lists what needs the admin, most urgent first, each with the page that deals with it', async () => {
@@ -175,7 +179,7 @@ describe('My club', () => {
     vi.stubGlobal('fetch', fetch);
     try {
       await renderSignedIn(data);
-      const map = await screen.findByRole('img', { name: /^Map of Oak Ridge Hunt Club/ });
+      const map = await screen.findByRole('application', { name: /^Map of Oak Ridge Hunt Club/ });
       // The pack is topo: it is drawn right above the base of its own basemap only.
       await groundLoaded();
       expect(liveGround()!.style.sources[CLUB_PACK_SOURCE]).toBeUndefined();
@@ -186,7 +190,7 @@ describe('My club', () => {
       expect(style.layers.findIndex((l) => l.id === CLUB_PACK_SOURCE)).toBeLessThan(
         style.layers.findIndex((l) => l.id === 'hillshade'),
       );
-      expect(map.querySelector(slot('credit'))!.textContent).toBe(
+      expect(map.closest(slot('map'))!.querySelector(slot('credit'))!.textContent).toBe(
         mapCredit(chooseBasemap(CLUB_MAP_LAYER_CHOICES, 'topo'), BASEMAPS.topo, { short: true }),
       );
       // MapLibre reads its tiles through our protocol, from the admin's own origin only.
@@ -216,7 +220,7 @@ describe('My club', () => {
     );
     try {
       await renderSignedIn();
-      const map = await screen.findByRole('img', { name: /^Map of Oak Ridge Hunt Club/ });
+      const map = await screen.findByRole('application', { name: /^Map of Oak Ridge Hunt Club/ });
       await waitFor(() => expect(stands().querySelectorAll(slot('stand'))).toHaveLength(3));
       // Only the catalog's hosts (the club map's Hybrid), which a browser with no connection
       // cannot reach; MapLibre leaves its ground under the plan where they do not load.
@@ -224,7 +228,7 @@ describe('My club', () => {
       for (const tiles of Object.values(styleTiles(style)))
         for (const url of tiles)
           expect(MAP_TILE_ORIGINS).toContain(new URL(url.replace(/[{}]/g, '')).origin);
-      expect(map.querySelector(slot('propertyLine'))).toBeTruthy();
+      expect(clubFeatures(CLUB_LAYER_IDS.line)).toHaveLength(1);
     } finally {
       vi.unstubAllGlobals();
     }
@@ -232,16 +236,21 @@ describe('My club', () => {
 
   it('draws the property line, areas and stands, and names the club and what it holds', async () => {
     await renderSignedIn();
-    const map = await screen.findByRole('img', { name: /^Map of Oak Ridge Hunt Club/ });
+    const map = await screen.findByRole('application', { name: /^Map of Oak Ridge Hunt Club/ });
     expect(map.getAttribute('aria-label')).toBe(
       'Map of Oak Ridge Hunt Club: the property line, 2 areas and 3 stands. Arrow keys move the map; plus and minus zoom in and out.',
     );
-    // Stands open their details, so they are buttons on the layer over the picture.
-    await waitFor(() => expect(stands().querySelectorAll(slot('stand'))).toHaveLength(3));
-    expect(map.querySelectorAll(slot('area'))).toHaveLength(2);
-    expect(map.querySelectorAll(slot('propertyLine'))).toHaveLength(1);
+    // Stands open their details, so they are buttons MapLibre pins on the ground; it draws the
+    // areas and the property line.
+    await waitFor(() =>
+      expect(stands().querySelectorAll(`${slot('stand')}[role="button"]`)).toHaveLength(3),
+    );
+    expect(clubFeatures(CLUB_LAYER_IDS.areas)).toHaveLength(2);
+    expect(clubFeatures(CLUB_LAYER_IDS.line)).toHaveLength(1);
     expect(screen.getByText('640 acres, 3 stands, 2 areas')).toBeTruthy();
     // No positions: nobody's location reaches the club service.
-    expect(map.querySelectorAll('.plan__hunter, circle')).toHaveLength(0);
+    // Everything pinned on the map is a stand or an area's name.
+    for (const marker of map.querySelectorAll(slot('groundMarker')))
+      expect(marker.querySelector(`${slot('stand')}, ${slot('areaLabel')}`)).toBeTruthy();
   });
 });

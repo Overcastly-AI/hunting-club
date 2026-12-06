@@ -2,21 +2,23 @@ import { BASEMAPS, CLUB_PACK_SOURCE, mapCredit, mapPackPath } from '@huntclub/sh
 import { SAMPLE_PACK } from '@huntclub/shared/sample';
 import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import {
-  areaOutline,
   LABEL_HEIGHT,
   mapChrome,
+  mapPictures,
   PLATE_EDGE_ROOM,
   sizes,
   STAND_PICKER,
 } from '@huntclub/design';
+import { areaLayers } from '@huntclub/shared/clubLayers';
 import { ClubMap, FIT_PADDING, PACK_UNREADABLE } from '../map/ClubMap';
+import { CLUB_LAYER_IDS } from '../map/clubLayers';
 import { SAMPLE_PLAN } from '../map/sampleProperty';
 import { haloText } from '../map/classes';
-import { translateOf } from '../testing/mapPointer';
-import { MAP_SLOTS, slot } from '../map/slots';
+import { markerAt as markerOf, translateOf } from '../testing/mapPointer';
+import { slot } from '../map/slots';
 import { fetchRangeReader } from '@huntclub/pmtiles/reader';
 import { packProtocol, packTiles } from '../map/packProtocol';
-import { groundLoaded, liveGround, styleTiles } from '../testing/fakeGround';
+import { groundLoaded, isClubLayer, liveGround, styleTiles } from '../testing/fakeGround';
 import { packTileUrl } from '../testing/packArchive';
 
 /** Lays every element out at `width` by `height` (jsdom has no layout). */
@@ -28,7 +30,7 @@ function laidOutAt(width: number, height: number) {
 }
 afterEach(() => vi.restoreAllMocks());
 
-/** A stand's marker centre, from its group's translate(). */
+/** A stand's marker centre, where MapLibre pins it. */
 const markerAt = translateOf;
 
 /** Stands only (no line or areas), so the stands are the bounds the map fits. */
@@ -102,7 +104,7 @@ describe('the club map', () => {
       <ClubMap areas={[]} stands={[WEST, EAST]} label="Settling" interactive focus={focus} />
     );
     const { rerender } = render(map(null));
-    const ground = screen.getByRole('img', { name: /^Settling/ });
+    const ground = screen.getByRole('application', { name: /^Settling/ });
     const settled = () => ground.getAttribute('data-settled');
     const west = () => markerAt(ground.querySelector(slot('stand'))!);
     expect(settled()).toBe('true');
@@ -124,7 +126,7 @@ describe('the club map', () => {
   it('hides stand names below the label zoom and shows them from it, as the map zooms', () => {
     laidOutAt(1000, 600);
     render(<ClubMap areas={[]} stands={[WEST, EAST]} label="Zooming" interactive />);
-    const map = screen.getByRole('img', { name: /^Zooming/ });
+    const map = screen.getByRole('application', { name: /^Zooming/ });
     const zoom = () => Number(map.getAttribute('data-zoom'));
     const names = () => map.querySelectorAll(slot('standLabel')).length;
     const key = (k: string) => fireEvent.keyDown(map, { key: k });
@@ -169,23 +171,25 @@ describe('the club map', () => {
     const { rerender } = render(<ClubMap {...SAMPLE_PLAN} label="Plan" />);
     const map = () => screen.getByRole('img', { name: 'Plan' });
     const ground = await groundLoaded();
-    // No layers and no pack: the plain ground, nothing read from any host.
-    expect(ground.style.layers.map((l) => l.id)).toEqual(['ground']);
-    expect(map().querySelector(slot('credit'))).toBeNull();
+    // No layers and no pack: the plain ground and the club over it, nothing read from any host.
+    expect(ground.style.layers[0]!.id).toBe('ground');
+    expect(ground.style.layers.slice(1).every(isClubLayer)).toBe(true);
+    expect(Object.values(styleTiles(ground.style)).flat()).toEqual([]);
+    const credit = () => map().closest(slot('map'))!.querySelector(slot('credit'));
+    expect(credit()).toBeNull();
     rerender(<ClubMap {...SAMPLE_PLAN} label="Plan" pack={SAMPLE_PACK} />);
     expect(styleTiles(liveGround()!.style)[CLUB_PACK_SOURCE]).toEqual(
       packTiles(mapPackPath(SAMPLE_PACK)),
     );
-    expect(map().querySelector(slot('credit'))!.textContent).toBe(
-      mapCredit(null, BASEMAPS.aerial, { short: true }),
-    );
+    expect(credit()!.textContent).toBe(mapCredit(null, BASEMAPS.aerial, { short: true }));
     // MapLibre looks where the plan does (its zoom a level under the plan's tile zoom).
     const zoom = Number(map().getAttribute('data-zoom'));
     expect(liveGround()!.camera.zoom).toBeCloseTo(zoom - 1, 1);
-    // The ground is under everything else, and takes no taps.
+    // MapLibre's picture is the ground, under everything else, and takes no taps here.
     const box = map().closest(slot('map'))!;
-    expect(box.firstElementChild!.matches(slot('basemap'))).toBe(true);
-    expect(box.firstElementChild!.className).toContain('pointer-events-none');
+    expect(box.firstElementChild).toBe(map());
+    expect(map().firstElementChild!.matches(slot('basemap'))).toBe(true);
+    expect(map().getAttribute('tabindex')).toBeNull();
   });
 
   it("says it couldn't load a pack whose archive is missing, and draws the map without it", async () => {
@@ -297,37 +301,31 @@ describe("the club map's area names (placeMapLabels, as in the app)", () => {
         {...(onAreaSelect ? { onAreaSelect } : {})}
       />,
     );
-    const map = screen.getByRole('img', { name: 'Areas' });
+    const map = screen.getByRole('group', { name: 'Areas' });
     expect(Number(map.getAttribute('data-zoom'))).toBeGreaterThanOrEqual(mapChrome.labels.minZoom);
-    // The name's middle: a button's own translate, else the text's baseline less its drop.
+    // The name's middle: a button's own translate, else the text's baseline less its drop (on
+    // the marker MapLibre pins at the area).
     const text = document.querySelector(slot('areaLabel'));
     const button = text?.closest(slot('areaButton'));
     const centreY = !text
       ? null
       : button
         ? translateOf(button)[1]
-        : Number(text.getAttribute('y')) - baseline;
+        : markerOf(text)[1] + Number(text.getAttribute('y')) - baseline;
     const stand = (name: string) =>
       translateOf(screen.getByRole('button', { name: new RegExp(`^${name},`) }));
     return { centreY, stand, unmount };
   }
 
-  it('dashes the edge in the area colour over a light halo, as the app does (areaOutline)', () => {
+  it('dashes the edge in the area colour over a light halo, as the app does (areaLayers)', () => {
     draw([SOUTH]);
-    const area = document.querySelector(slot('area'))!;
-    // The halo first, so the dashes draw over it.
-    const [halo, edge] = [...area.querySelectorAll('path')];
-    expect(halo!.getAttribute('data-slot')).toBe(MAP_SLOTS.areaHalo);
-    expect(halo!.getAttribute('stroke')).toBe(areaOutline.halo.color);
-    expect(halo!.getAttribute('stroke-width')).toBe(String(areaOutline.halo.width));
-    expect(halo!.getAttribute('stroke-opacity')).toBe(String(areaOutline.halo.opacity));
-    expect(halo!.hasAttribute('stroke-dasharray')).toBe(false);
-    expect(edge!.getAttribute('data-slot')).toBe(MAP_SLOTS.areaEdge);
-    expect(edge!.getAttribute('stroke')).toBe(areaOutline.color);
-    expect(edge!.getAttribute('stroke-width')).toBe(String(areaOutline.width));
-    expect(edge!.getAttribute('stroke-dasharray')).toBe(`${areaOutline.dash} ${areaOutline.gap}`);
-    expect(edge!.getAttribute('fill')).toBe(areaOutline.color);
-    expect(edge!.getAttribute('fill-opacity')).toBe(String(areaOutline.fillOpacity));
+    // MapLibre draws them: the app's own layers, the wash and halo first, the dashes over them,
+    // in the theme's area colours, over everything the style draws.
+    const id = CLUB_LAYER_IDS.areas;
+    const { shapes, dashes } = areaLayers(id, mapPictures.dark.area, { onLight: false });
+    const layers = liveGround()!.style.layers.filter((l) => l.id.startsWith(`${id}-`));
+    expect(layers).toEqual([...shapes, ...dashes]);
+    expect(liveGround()!.style.layers.at(-1)!.id).toBe(`${id}-dashes`);
   });
 
   it('sits just inside the north edge where no stand is near', () => {

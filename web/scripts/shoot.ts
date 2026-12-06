@@ -568,8 +568,15 @@ interface PageBox {
   right: number;
   bottom: number;
 }
-/** The page-side helpers the checks below share: `box(el)`, `meets(a, b)`, `inside(a, b)`. */
+/**
+ * The page-side helpers the checks below share: `box(el)`, `meets(a, b)`, `inside(a, b)`, and
+ * `drawn(map, attr)`: where MapLibre draws the property line (`data-line`) or the lit-up area
+ * (`data-hot-area`) on a map, in page px, as its ground says (null: not drawn).
+ */
 const BOX_JS = `const box = (el) => { const r = el.getBoundingClientRect(); return { left: r.left, top: r.top, right: r.right, bottom: r.bottom }; };
+  const drawn = (map, attr) => { const g = map?.querySelector('${slot('ground')}'); const v = g?.getAttribute(attr); if (!v) return null;
+    const [l, t, r, b] = v.split(' ').map(Number); const m = g.getBoundingClientRect();
+    return { left: m.left + l, top: m.top + t, right: m.left + r, bottom: m.top + b }; };
   const meets = (a, b) => a.left < b.right - 1 && b.left < a.right - 1 && a.top < b.bottom - 1 && b.top < a.bottom - 1;
   const inside = (a, b) => a.left >= b.left - 1 && a.right <= b.right + 1 && a.top >= b.top - 1 && a.bottom <= b.bottom + 1;`;
 const fillReport: string[] = [];
@@ -592,7 +599,8 @@ const fillsOpenMap = async (page: Page, label: string, problems: string[]) => {
       // The shape being edited (its corners' middles: an area, or the line), else the property line.
       const corners = [...document.querySelectorAll('${slot('drawDot')}')].map(box)
         .map((d) => { const x = (d.left + d.right) / 2, y = (d.top + d.bottom) / 2; return { left: x, right: x, top: y, bottom: y }; });
-      const lines = corners.length ? corners : [...document.querySelectorAll('${CLUB_MAP} ${slot('propertyLine')}')].map(box);
+      const drawnLine = drawn(document.querySelector('${CLUB_MAP}'), 'data-line');
+      const lines = corners.length ? corners : drawnLine ? [drawnLine] : [];
       const line = lines.length ? { left: Math.min(...lines.map((l) => l.left)), top: Math.min(...lines.map((l) => l.top)),
         right: Math.max(...lines.map((l) => l.right)), bottom: Math.max(...lines.map((l) => l.bottom)) } : null;
       return { open, line, dots: [...document.querySelectorAll('${slot('drawDot')}')].map(box) };
@@ -854,7 +862,8 @@ const standsLayout = async (page: Page, label: string, problems: string[]) => {
     line: PageBox | null;
   }>(
     `(() => { ${BOX_JS}
-      const lines = [...document.querySelectorAll('${PLACES_MAP} ${slot('propertyLine')}')].map(box);
+      const line = drawn(document.querySelector('${PLACES_MAP}'), 'data-line');
+      const lines = line ? [line] : [];
       return {
         short: matchMedia(${JSON.stringify(SHORT_MEDIA)}).matches,
         map: box(document.querySelector('${PLACES_MAP}')),
@@ -917,10 +926,10 @@ const standSelected = async (page: Page, label: string, problems: string[]) => {
 /** An area's row selected: the map fits the area, and its row is in view. */
 const areaSelected = async (page: Page, label: string, problems: string[]) => {
   const fill = await page.evaluate<number>(
-    `(() => {
+    `(() => { ${BOX_JS}
       const m = document.querySelector('${PLACES_MAP}').getBoundingClientRect();
-      const a = document.querySelector('${PLACES_MAP} ${slot('area')}[data-hot]').getBoundingClientRect();
-      return Math.max(a.width / m.width, a.height / m.height);
+      const a = drawn(document.querySelector('${PLACES_MAP}'), 'data-hot-area');
+      return a ? Math.max((a.right - a.left) / m.width, (a.bottom - a.top) / m.height) : 0;
     })()`,
   );
   standsReport.push(`${label}: the selected area takes ${Math.round(fill * 100)}% of the map`);
@@ -1103,8 +1112,8 @@ const mapPaneCovered = async (page: Page, label: string, problems: string[]) => 
           points++;
           if (!tiles.some((t) => x >= t.left - 0.5 && x <= t.right + 0.5 && y >= t.top - 0.5 && y <= t.bottom + 0.5)) open++;
         }
-      const lines = [...map.querySelectorAll('${slot('propertyLine')}')].map(box);
-      return { shown: true, open, points, property: lines.length > 0 && lines.every((l) => inside(l, pane)) };
+      const line = drawn(map, 'data-line');
+      return { shown: true, open, points, property: !!line && inside(line, pane) };
     })()`,
   );
   if (!found.shown) return;

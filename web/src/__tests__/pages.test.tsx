@@ -17,7 +17,7 @@ import {
   WEB_DOMAINS,
 } from '@huntclub/shared';
 import { buildMapStyle } from '@huntclub/shared';
-import { groundLoaded } from '../testing/fakeGround';
+import { groundLoaded, isClubLayer } from '../testing/fakeGround';
 import {
   ClubSession,
   memoryTokenStore,
@@ -128,7 +128,8 @@ describe('sign in', () => {
     renderApp();
     await screen.findByLabelText(signInCopy.email);
     const map = screen.getByRole('img', { name: new RegExp(`^${SAMPLE_CAPTION}`) });
-    expect(map.querySelectorAll(slot('stand'))).toHaveLength(3);
+    // Pinned by MapLibre once it is up.
+    await vi.waitFor(() => expect(map.querySelectorAll(slot('stand'))).toHaveLength(3));
     expect(screen.getByText(SAMPLE_CAPTION)).toBeTruthy();
     await signIn();
     // Signed-in pages draw only the club's own map.
@@ -454,12 +455,15 @@ describe('club pages', () => {
     renderApp();
     await signIn();
     go('#/stands');
-    const map = await screen.findByRole('img', { name: /^Map of the club/ });
-    // The club map's defaults: Hunt Hybrid, the aerial with its overlays and places and boundaries.
+    const map = await screen.findByRole('application', { name: /^Map of the club/ });
+    // The club map's defaults: Hunt Hybrid, the aerial with its overlays and places and
+    // boundaries, the club drawn over it.
     const { style } = await groundLoaded();
-    expect(style).toEqual(buildMapStyle(CLUB_MAP_LAYER_CHOICES, { theme: 'dark' }));
+    const hybrid = buildMapStyle(CLUB_MAP_LAYER_CHOICES, { theme: 'dark' });
+    expect(style.layers.slice(0, hybrid.layers.length)).toEqual(hybrid.layers);
+    expect(style.layers.slice(hybrid.layers.length).every(isClubLayer)).toBe(true);
     expect(style.layers.some((l) => l.id === 'labels-place')).toBe(true);
-    expect(map.querySelector(slot('credit'))!.textContent).toBe(
+    expect(map.closest(slot('map'))!.querySelector(slot('credit'))!.textContent).toBe(
       mapCredit(CLUB_MAP_LAYER_CHOICES, null, { short: true }),
     );
   });
