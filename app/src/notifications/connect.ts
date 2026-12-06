@@ -11,6 +11,7 @@ import {
 import type { ChatItem, ChatStore } from '../chat/model';
 import type { Audience } from '../domain/audience';
 import type { AlertStore } from '../safety/alerts';
+import { helpKey, onStoppedAsking, type SafetyRadio } from '../safety/SafetyRadio';
 import { appAway, type AwayState } from './away';
 import { setUpNotificationChannels } from './channels';
 import { NOTICES, stillOutNoticeId, type IncomingChat } from './notices';
@@ -41,6 +42,14 @@ export function connectAlertNotices(
   };
   check();
   return store.subscribe(check);
+}
+
+/**
+ * Takes an Ask for a Hand's notice off the phone (shown, or not yet shown) once it stopped asking:
+ * the asker ended it, or the hunter closed it in the app. Its notice id is the alert's key.
+ */
+export function connectHelpEndedNotices(helpInbox: SafetyRadio['helpInbox']): Unsubscribe {
+  return onStoppedAsking(helpInbox, (help) => void withdrawNotice(helpKey(help)));
 }
 
 /**

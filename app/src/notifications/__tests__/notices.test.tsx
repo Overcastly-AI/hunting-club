@@ -22,6 +22,7 @@ import { NOTIFICATION_CHANNELS, setUpNotificationChannels } from '../channels';
 import {
   connectAlertNotices,
   connectChatNotices,
+  connectHelpEndedNotices,
   connectNoticeTaps,
   connectStillOutNotices,
 } from '../connect';
@@ -141,6 +142,59 @@ describe('Ask for a Hand and overdue alerts as notifications', () => {
       `help:${DALE}:5`,
       `overdue:${DALE}:9`,
     ]);
+  });
+});
+
+describe('an Ask for a Hand that ends takes its notification back', () => {
+  /** Dale's request posted in the background, with the notice taken back when it stops. */
+  async function posted() {
+    const phone = safetySetup(true);
+    const stopEnded = connectHelpEndedNotices(phone.helpInbox);
+    phone.client.hear(help());
+    await settle();
+    expect(fakeNotifications.shown().map((n) => n.identifier)).toEqual([`help:${DALE}:5`]);
+    return { ...phone, stopEnded };
+  }
+
+  it('when the asker ends it', async () => {
+    const { client } = await posted();
+    client.hear({ type: AppMessageType.HelpEnded, id: 6, sender: DALE, time: 0, ackedId: 5 });
+    await settle();
+    expect(fakeNotifications.shown()).toEqual([]);
+  });
+
+  it('when the hunter removes it in the app', async () => {
+    const { helpInbox } = await posted();
+    helpInbox.dismiss(DALE, 5);
+    await settle();
+    expect(fakeNotifications.shown()).toEqual([]);
+  });
+
+  it('only that request: another still asking keeps its notice', async () => {
+    const { client } = await posted();
+    client.hear(help(7));
+    await settle();
+    client.hear({ type: AppMessageType.HelpEnded, id: 6, sender: DALE, time: 0, ackedId: 5 });
+    await settle();
+    expect(fakeNotifications.shown().map((n) => n.identifier)).toEqual([`help:${DALE}:7`]);
+  });
+
+  it('one posted before a relaunch, brought back and then ended', async () => {
+    const first = await posted();
+    first.stop();
+    first.stopEnded();
+    // The relaunched app: new services, the request taken back from the phone's store.
+    const again = safetySetup(true);
+    connectHelpEndedNotices(again.helpInbox);
+    again.helpInbox.restore({
+      open: [{ id: 5, sender: DALE, heardAt: NOW, pin: NEAR, checkIn: again.checkIn }],
+      closed: [],
+    });
+    await settle();
+    expect(fakeNotifications.shown()).toHaveLength(1);
+    again.client.hear({ type: AppMessageType.HelpEnded, id: 6, sender: DALE, time: 0, ackedId: 5 });
+    await settle();
+    expect(fakeNotifications.shown()).toEqual([]);
   });
 });
 

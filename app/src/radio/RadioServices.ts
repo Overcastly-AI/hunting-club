@@ -267,7 +267,7 @@ export class RadioServices extends Emitter<{ change: void }> {
       checkIns: this.checkIns,
       ...(helpSchedule ? { schedule: helpSchedule } : {}),
     });
-    this.helpInbox = new HelpInbox(ctx, this.board);
+    this.helpInbox = new HelpInbox(ctx, this.board, helpSchedule);
     this.standList = club ? new StandListWatch(ctx, PRIMARY_CHANNEL) : null;
     this.overdue = new OverdueMonitor(ctx, {
       checkIns: this.checkIns,

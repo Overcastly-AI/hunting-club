@@ -8,12 +8,13 @@ import {
   type MeshClient,
 } from '@huntclub/mesh';
 import { collect, tick } from '@huntclub/mesh/testing';
-import { HelpRequester, helpRetryDelay } from '../help';
+import { HelpRequester } from '../help';
+import { helpRetryDelay } from '../retry';
 import { HelpInbox } from '../helpInbox';
 import { answerOf } from '../helpAnswers';
 import { CORE_CONFIG } from '../config';
 import { HOUR_MS, MINUTE_MS } from '../config';
-import { HOME, T0, onAir, party, type Phone } from '../testing/party';
+import { HOME, T0, onAir, packetsOnAir, party, type Phone } from '../testing/party';
 
 beforeEach(() => jest.useFakeTimers({ now: T0 }));
 afterEach(() => jest.useRealTimers());
@@ -291,6 +292,69 @@ describe('answers to an Ask for a Hand', () => {
     alice!.client.sendAppMessage({ type: AppMessageType.HelpRequest, id: 9, sender: me });
     await tick(5_000);
     expect(inbox.all).toEqual([]);
+  });
+
+  /** Bob's radio can't get his answer out (no neighbour heard it relayed) until `getsThrough()`. */
+  async function answerNotGettingOut() {
+    const setup = await asked();
+    setup.bob.radio.ackMode = 'nak';
+    const getsThrough = () => (setup.bob.radio.ackMode = 'auto');
+    return { ...setup, getsThrough };
+  }
+  const replyPackets = (air: Parameters<typeof onAir>[0]) =>
+    packetsOnAir(air, AppMessageType.HelpReply);
+
+  it('an answer that does not get out is sent again under the same packet id until the radio acks it', async () => {
+    const { air, inboxes, ref, help, bob, getsThrough } = await answerNotGettingOut();
+    const first = inboxes[0]!.answer(...ref, HelpAnswer.Coming)!;
+    await tick(3 * MINUTE_MS);
+    const copies = replyPackets(air);
+    expect(copies.length).toBeGreaterThanOrEqual(3);
+    // One packet and one message: receivers keep the first copy and drop the rest.
+    expect(new Set(copies.map((c) => c.packetId))).toEqual(new Set([first.id]));
+    expect(new Set(copies.map((c) => c.message.id)).size).toBe(1);
+    expect(answerOf(help.current!.responses, bob.client.myNodeNum)).toBe(HelpAnswer.Coming);
+
+    getsThrough();
+    await tick(10 * MINUTE_MS);
+    const whenAcked = replyPackets(air).length;
+    await tick(2 * HOUR_MS);
+    expect(replyPackets(air)).toHaveLength(whenAcked);
+  });
+
+  it('an answer that got out is not sent again', async () => {
+    const { air, inboxes, ref } = await asked();
+    inboxes[0]!.answer(...ref, HelpAnswer.Coming);
+    await tick(HOUR_MS);
+    expect(replyPackets(air)).toHaveLength(1);
+  });
+
+  it('a changed answer replaces the one still being sent; only the latest is retried', async () => {
+    const { air, inboxes, ref, getsThrough } = await answerNotGettingOut();
+    const coming = inboxes[0]!.answer(...ref, HelpAnswer.Coming)!;
+    await tick(MINUTE_MS);
+    const cant = inboxes[0]!.answer(...ref, HelpAnswer.CantCome)!;
+    const comingCopies = replyPackets(air).filter((c) => c.packetId === coming.id).length;
+    await tick(10 * MINUTE_MS);
+    expect(replyPackets(air).filter((c) => c.packetId === coming.id)).toHaveLength(comingCopies);
+    expect(replyPackets(air).filter((c) => c.packetId === cant.id).length).toBeGreaterThan(1);
+    getsThrough();
+  });
+
+  it('stops sending an answer once the asker ends the request, or the hunter closes it', async () => {
+    const ended = await answerNotGettingOut();
+    ended.inboxes[0]!.answer(...ended.ref, HelpAnswer.Coming);
+    ended.help.cancel();
+    await tick(5 * MINUTE_MS);
+    const afterEnd = replyPackets(ended.air).length;
+    await tick(HOUR_MS);
+    expect(replyPackets(ended.air)).toHaveLength(afterEnd);
+
+    const closed = await answerNotGettingOut();
+    closed.inboxes[0]!.answer(...closed.ref, HelpAnswer.Coming);
+    closed.inboxes[0]!.dismiss(...closed.ref);
+    await tick(HOUR_MS);
+    expect(replyPackets(closed.air)).toHaveLength(1);
   });
 
   it('answers nothing it has not heard, and ignores answers to requests it has not heard', async () => {

@@ -77,6 +77,31 @@ export function heardHelpAlert(radio: SafetyRadio, help: HeardHelp): Omit<Incomi
 /** Still asking: not ended by the asker (closed ones are not in the inbox at all). */
 export const stillAsking = (help: HeardHelp) => help.endedAt === undefined;
 
+/** How a request stopped asking on this phone: the asker ended it, or the hunter closed it. */
+export type StoppedAsking = 'ended' | 'closed';
+
+/**
+ * Calls `stopped` for each request in `helpInbox` that was still asking and no longer is: the
+ * asker ended it (a HelpEnded heard), or the hunter closed it here. Only what this inbox itself
+ * changes counts: requests it brings back after a relaunch were never "asking" here before.
+ */
+export function onStoppedAsking(
+  helpInbox: Pick<HelpInbox, 'all' | 'on'>,
+  stopped: (help: HeardHelp, how: StoppedAsking, all: readonly HeardHelp[]) => void,
+): Unsubscribe {
+  const askingIn = (all: readonly HeardHelp[]) =>
+    new Map(all.filter(stillAsking).map((h) => [helpKey(h), h]));
+  let asking = askingIn(helpInbox.all);
+  return helpInbox.on('change', (all) => {
+    const before = asking;
+    asking = askingIn(all);
+    const open = new Set(all.map(helpKey));
+    before.forEach((help, key) => {
+      if (!asking.has(key)) stopped(help, open.has(key) ? 'ended' : 'closed', all);
+    });
+  });
+}
+
 /**
  * Puts other hunters' help requests and overdue alerts into the alert store. Help requests come
  * from the radio's HelpInbox: each once (retries and requests heard again after a relaunch are
