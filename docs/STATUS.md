@@ -427,12 +427,26 @@ Active: none (2026-12-04 10:10 UTC). At most 2 workers at a time. Remote branch 
 
 - 2026-12-06 13:05 UTC: daily owner status email sent ("Hunt Club Mesh status — 2026-12-06"). It covers #230 to #250, says build 8 is ready, and lists the open questions. The next one is due 2026-12-07 at the first check-in at or after 13:00 UTC.
 
+- 2026-12-06 13:31–14:10 UTC **UI Director on-screen review of MapLibre (dev df0a1fe): NOT HAPPY.** Findings are in the UAT and UI review table. Two workers started: `uidir-styles` (defaults, credit, theme, sky and fog) and `uidir-picker` (picker toggles, public land CORS, fit on load, property line, picker layout).
+
+  **Owner decisions (13:33 UTC, relayed by the UI Director):**
+  - Contour build tools APPROVED: GDAL `gdal_contour` and tippecanoe. AWS terrarium DEM, then contours, then vector PMTiles. 40/200 ft, and 20/100 ft at z15 and up, with labels like 2,200'. Shipped as a hosted source and in club packs. Turn contours and hillshade on by default in Hybrid, Topo and Night Scout. Remove the raster `usgs-contours` once the vector contours land.
+  - D4 APPROVED: free users may read map tiles from our own CloudFront. One host mirrors or proxies the aerial, DEM, vector, glyph and contour tiles. Tiles only: free users make no other backend calls. AWS changes go through the Grok Bot Request process.
+
+  **Next:** the contour pipeline and a CloudFront tile mirror, after the two UI review branches.
+
 ## UAT and UI review (Grok Bot)
 
 Owner rule (2026-11-26): Grok Bot runs UAT and reviews UI decisions by email. Every finding is logged here and answered in its thread.
 
 | Date | Thread / subject | Finding | Decision | PR |
 |---|---|---|---|---|
+| 2026-12-06 | UI Director: MapLibre on-screen review (dev df0a1fe) | MUST: contours and hillshade off by default; the Hillshade toggle is backwards; Topo has no timber; the "Contours" layer is the USGS raster export | Accepted. Hillshade on at sample strength, timber in Topo, the raster stays off by default and not called contours until vector contours (now approved) land | branch `uidir-styles` |
+| 2026-12-06 | UI Director: MapLibre on-screen review | MUST: credit cut off at 390 px in 3D and with more layers; USGS listed twice | Accepted. The credit is built from the active sources, de-duplicated, and wraps or collapses to fit | branch `uidir-styles` |
+| 2026-12-06 | UI Director: MapLibre on-screen review | MUST: Places, Roads and Water toggles do nothing; "Needs signal" chip on the web | Accepted | branch `uidir-picker` |
+| 2026-12-06 | UI Director: MapLibre on-screen review | MUST: Public land fails CORS (edits.nationalmap.gov) | Accepted. A fix within the free-user and banned-provider rules | branch `uidir-picker` |
+| 2026-12-06 | UI Director: MapLibre on-screen review | MUST: the map opens at z5.8 with no club; Fit property is buried in the picker | Accepted. Fit on load, and a Fit property map control | branch `uidir-picker` |
+| 2026-12-06 | UI Director: MapLibre on-screen review | SHOULD: the property line reads as a white road; Night Scout and red light aren't in the picker; System doesn't follow the OS; Night Scout is flat; no 3D sky or fog; the desktop picker clips; small thumbnails | Accepted, split between the two branches | `uidir-styles`, `uidir-picker` |
 | 2026-12-06 | UAT retest of #220–#228 | Polish (still failing after #221): Layers tooltip still showing 3 s after a tap on Close in WebKit (iPhone 15 and SE emulation); Chromium with touch is clean | Accepted: the shared `TooltipTrigger` opens on hover only for a mouse where `(hover: hover) and (pointer: fine)` matches and never after a touch (WebKit sends a still mouse move to the button under the lifted finger); keyboard focus still opens it. Unit test, and the phone check in `web/scripts/shoot.ts` now sends WebKit's move and waits 3 s | branch `uat-1206-polish` |
 | 2026-12-06 | UAT retest of #220–#228 | Polish (new): web street address search finds nothing ("2101 6th St Tuscaloosa": "Nothing found") | Accepted: new club API route `GET /clubs/:clubId/geocode?q=` (Cognito, club members, Census `onelineaddress`, `{label, lat, lon}` only, input limits, timeout, private caching, no address in logs); the web's search uses it for addresses through the shared `searchPlace`; numbered streets now count as addresses; "Nothing found" for an address says how to write one. App unchanged (Census direct) | branch `uat-1206-polish` |
 | 2026-12-05 | UAT retest of #197–#218 | Minor: public land legend illegible in the dark theme ("Not a right to hunt" all but vanished on Topo; a button did not inherit the halo) | Accepted; fixed: the chip and opened title row on the HUD (`mapChrome.legend.head`, app and web), contrast test 4.5:1 over Topo and Aerial grounds in both themes | #221 |
