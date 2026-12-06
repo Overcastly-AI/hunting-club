@@ -5,7 +5,9 @@ name: App screenshots
 # Hand, Layers, its Saved on this phone page with the club's map pack, and Log a harvest open,
 # Chat and Check In, then the club map editor (at rest, the property line, a new stand, an area),
 # at 390 dp (390x844) in the dark and daylight themes, and the Map at rest and half open on its
-# side (852x393 dp, within a dp) in the dark. The tablet: the clubhouse board on a 1280x800 dp
+# side (852x393 dp, within a dp) in the dark, then the Map (at rest, checked in, Ask for a Hand,
+# Layers), the Club tab and Advanced radio settings in red light (the app's own Theme choice, set
+# by each shot's link). The tablet: the clubhouse board on a 1280x800 dp
 # landscape tablet in both themes. Each job uploads an artifact with captions.txt (each shot's
 # caption; a map shot's includes its chrome coverage, measured on the real layout).
 # The list is app/src/screenshot/shots.ts. The driver opens the dev build with the Expo dev menu

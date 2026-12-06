@@ -3,8 +3,9 @@
 // on port 8081, on the device's AVD (phone or tablet, scripts/avd-frame.ts). It first puts the
 // committed sample map pack where the app keeps club map packs (the screenshot mode saves it as
 // the sample club's pack). For each of the device's passes (src/screenshot/shots.ts
-// SCREENSHOT_PASSES: the phone upright in the dark and daylight themes, then on its side; the
-// tablet's clubhouse board in both themes) it turns the device, sets its density and appearance,
+// SCREENSHOT_PASSES: the phone upright in the dark and daylight themes, then on its side, then
+// upright in red light; the tablet's clubhouse board in both themes) it turns the device, sets its
+// density and appearance (each shot's link also sets the app's Theme choice for the pass),
 // restarts the app with the Expo dev client's menu and Tools button off (gesture navigation, and
 // on the tablet the launcher's taskbar off, scripts/systemBars.ts), opens each shot by deep
 // link and saves `adb exec-out screencap -p` (streamed to the file: a PNG is over Node's 1 MB
@@ -37,10 +38,10 @@ import {
   CAPTIONS_FILE,
   DEVICE_FRAMES,
   devicePasses,
+  passShotUrl,
   SCREENSHOT_DEVICES,
   SCREENSHOT_THEMES,
   shotFile,
-  shotUrl,
   type ScreenshotDevice,
   type ScreenshotFrame,
 } from '../src/screenshot/shots';
@@ -201,7 +202,7 @@ async function main() {
     await launch(first ? FIRST_LOAD_MS : LOAD_MS);
     first = false;
     for (const shot of shots) {
-      view(shotUrl(shot));
+      view(passShotUrl(shot, theme));
       await sleep(SETTLE_MS);
       const name = shotFile(shot, theme, frame);
       const file = join(OUT, name);

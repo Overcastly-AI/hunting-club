@@ -9,8 +9,8 @@ import { type ClubApiClient, DEFAULT_LAYER_CHOICES, MINUTE_MS } from '@huntclub/
 import { SAMPLE_CLUB_ID, SAMPLE_PACK_ID, samplePack } from '@huntclub/shared/sample';
 import type { File } from 'expo-file-system';
 import type { SQLiteDatabase } from 'expo-sqlite';
-import { useState, type ReactNode } from 'react';
-import { LogBox } from 'react-native';
+import { useEffect, useState, type ReactNode } from 'react';
+import { Linking, LogBox } from 'react-native';
 
 import { BoardRadioContext, type BoardRadio } from '../board/BoardRadio';
 import { ChatRadioContext, type ChatRadio } from '../chat/ChatRadio';
@@ -34,7 +34,8 @@ import { mapDataStore } from '../map/dataSource';
 import type { MapScreenProps } from '../map/MapScreen';
 import { RadioProvider } from '../radio/RadioProvider';
 import { SafetyRadioContext, type SafetyRadio } from '../safety/SafetyRadio';
-import { chatShotOpening, editorShotOpening, mapShotState } from './shots';
+import { useThemePreference } from '../theme';
+import { appThemeOfLink, chatShotOpening, editorShotOpening, mapShotState } from './shots';
 import {
   SCREENSHOT_CHECK_IN_STAND,
   SCREENSHOT_CLUB,
@@ -254,7 +255,23 @@ const noTransport = (): never => {
  */
 const checkIn = standInCheckIn();
 
+/**
+ * Sets the app's Theme choice from each shot's deep link (shots.ts `passShotUrl`), as a hunter
+ * would in Settings, so the job's red light pass draws the app in red light.
+ */
+export function useAppThemeFromLinks(): void {
+  const { setPreference } = useThemePreference();
+  useEffect(() => {
+    const subscription = Linking.addEventListener('url', ({ url }) => {
+      const preference = appThemeOfLink(url);
+      if (preference) void setPreference(preference);
+    });
+    return () => subscription.remove();
+  }, [setPreference]);
+}
+
 function RadioStandIn({ children }: { children: ReactNode }) {
+  useAppThemeFromLinks();
   const [chat] = useState(() => standInChat(Date.now()));
   const [safety] = useState(() => standInSafety(chat));
   const [harvest] = useState(() => standInHarvest(chat));
