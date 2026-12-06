@@ -10,8 +10,17 @@ const QR_TAB = `the ${tabTitle('party')} tab`;
  */
 const SCAN_ENTRY = APP_LABELS.scanQrCode;
 
+/**
+ * In a club, but the radio doesn't have the club yet (no Club QR code scanned on this phone):
+ * said on the Club tab, and when a party is refused for it.
+ */
+const CLUB_CODE_NEEDED = `Your radio isn’t set up for your club yet. Tap ${SCAN_ENTRY} and scan your club’s Club QR code.`;
+
 /** Words for party screens. Plain language: no channels or keys (CLAUDE.md). */
 export const partyCopy = {
+  clubCodeNeeded: CLUB_CODE_NEEDED,
+  /** A party refused until the club is on the radio (it would take the club's place). */
+  clubCodeFirst: `${CLUB_CODE_NEEDED} Then you can start or join a party.`,
   step: {
     title: 'Your party',
     body: `Hunt with up to two friends. Start a party, then they scan your Party QR code from ${QR_TAB}.`,

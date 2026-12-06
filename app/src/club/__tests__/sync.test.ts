@@ -21,6 +21,7 @@ import {
   loadClubStands,
   loadClubs,
   loadPendingInvite,
+  loadClubJoinLinks,
   loadClubRadio,
   UNSYNCED_CLUB_NAME,
 } from '../store';
@@ -64,7 +65,7 @@ it('joins offline from the link: club, radio key and invite saved, nothing sent'
   ]);
   expect(await loadPendingInvite(d, CLUB_ID)).toEqual({ token: INVITE_TOKEN, ...profile });
   // The link (with the channel key) goes to the keystore, never to SQLite.
-  expect(secrets.items.get(SECURE_KEYS.clubJoinLink)).toBe(clubJoinUrl());
+  expect(await loadClubJoinLinks(secrets)).toEqual({ [CLUB_ID]: clubJoinUrl() });
   const row = await d.getFirstAsync<{ channel_key: Uint8Array | null }>(
     'SELECT channel_key FROM groups',
   );
@@ -195,7 +196,8 @@ it('gives the radio the club: stands, areas, grace time and the club channels fr
 it('leaves the channels out when the saved link is for another club', async () => {
   const d = await db();
   await joinClubFromLink(d, secrets, clubJoinUrl(), profile, NOW);
-  await secrets.set(SECURE_KEYS.clubJoinLink, clubJoinUrl('00000000-0000-4000-8000-0000000000ff'));
+  const other = '00000000-0000-4000-8000-0000000000ff';
+  await secrets.set(SECURE_KEYS.clubJoinLinks, JSON.stringify({ [other]: clubJoinUrl(other) }));
   expect((await loadClubRadio(d, secrets, await loadClubs(d))).club!.channelSet).toBeUndefined();
 });
 
@@ -252,7 +254,7 @@ describe('signed in on a phone without the club (e.g. its admin set it up on the
     // The admin's key is the one in the club's QR codes: the same channels on the radio.
     const { club: radio } = await loadClubRadio(d, secrets, await loadClubs(d));
     expect(radio!.channelSet).toEqual(decodeJoinUrl(clubJoinUrl()).channelSet);
-    expect(secrets.items.has(SECURE_KEYS.clubJoinLink)).toBe(false);
+    expect(secrets.items.has(SECURE_KEYS.clubJoinLinks)).toBe(false);
   });
 
   it('brings a member their club, but no radio key: that comes only from the Club QR code', async () => {

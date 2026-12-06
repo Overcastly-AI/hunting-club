@@ -36,14 +36,14 @@ describe('sqlitePartyStore', () => {
 
     await store.clear();
     expect(await store.load()).toBeNull();
-    expect(secure.values.size).toBe(0);
+    expect(secure.items.size).toBe(0);
   });
 
   it('keeps the join link (channel key) in secure storage, never in SQLite', async () => {
     const { store, secure, sqlRow } = await setUp();
     await store.save(PARTY);
 
-    expect(secure.values.get(SECURE_KEYS.partyJoinLink)).toBe(PARTY.joinLink);
+    expect(secure.items.get(SECURE_KEYS.partyJoinLink)).toBe(PARTY.joinLink);
     expect(await sqlRow()).not.toContain(PARTY.joinLink);
   });
 
@@ -52,14 +52,14 @@ describe('sqlitePartyStore', () => {
     await db.runAsync('INSERT INTO party (id, data) VALUES (1, ?)', JSON.stringify(PARTY));
 
     expect(await store.load()).toEqual(PARTY);
-    expect(secure.values.get(SECURE_KEYS.partyJoinLink)).toBe(PARTY.joinLink);
+    expect(secure.items.get(SECURE_KEYS.partyJoinLink)).toBe(PARTY.joinLink);
     expect(await sqlRow()).not.toContain(PARTY.joinLink);
   });
 
   it('drops a party whose join link is gone', async () => {
     const { store, secure, sqlRow } = await setUp();
     await store.save(PARTY);
-    secure.values.clear();
+    secure.items.clear();
 
     expect(await store.load()).toBeNull();
     expect(await sqlRow()).toBeUndefined();
