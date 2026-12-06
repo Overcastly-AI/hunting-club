@@ -1,8 +1,8 @@
 // Stripe webhook end to end: Stripe's own signature code (stripe-node, no network) →
 // thin event → re-fetch from a fake Stripe API → applyStripeEvent on DynamoDB Local.
 import { randomUUID } from 'node:crypto';
-import { SERVICE } from '@huntclub/club-data';
-import { World } from '@huntclub/club-data/testing';
+import { SERVICE, userActor } from '@huntclub/club-data';
+import { World, expectCode, profile } from '@huntclub/club-data/testing';
 import Stripe from 'stripe';
 import { STRIPE_METADATA, type StripeApi } from '../billing';
 import { connectStripe } from '../clients';
@@ -171,6 +171,47 @@ it('acknowledges but rejects a subscription that belongs to another club', async
     status: 200,
     body: { received: true, outcome: 'rejected', code: 'conflict' },
   });
+});
+
+it('a club whose trial started through Checkout lets hunters join, and its admin stays admin', async () => {
+  // Owner bug 2026-12-06: as on dev, a club made without a plan, then a Checkout trial.
+  const admin = userActor(w.user('tia'));
+  const clubId = (
+    await w.data.createClub(SERVICE, {
+      club: { name: 'Trial Camp' },
+      admin: { userId: w.user('tia'), ...profile('tia') },
+    })
+  ).id;
+  await expectCode(
+    w.data.createInvite(admin, clubId, { expiresAt: w.clock.inDays(7) }),
+    'club_inactive',
+  );
+  subscriptions.set(
+    'sub_for_cs_trial',
+    subscription('sub_trial', {
+      status: 'trialing',
+      trial_end: periodEnd,
+      customer: 'cus_trial',
+      metadata: { [STRIPE_METADATA.clubId]: clubId, [STRIPE_METADATA.planId]: 'club_standard' },
+    }),
+  );
+  expect((await send(delivery('v1.checkout.session.completed', 'cs_trial'))).body).toMatchObject({
+    outcome: 'applied',
+  });
+  expect(await w.data.getSubscription(admin, clubId)).toMatchObject({ status: 'trialing' });
+
+  const { token } = await w.data.createInvite(admin, clubId, { expiresAt: w.clock.inDays(7) });
+  const [tiaBefore] = await w.data.listMembers(admin, clubId);
+  expect(await w.data.redeemInvite(admin, token, profile('Kelsey'))).toEqual(tiaBefore);
+  const kel = await w.data.redeemInvite(userActor(w.user('kel')), token, profile('kel'));
+  expect(kel.role).toBe('member');
+  expect((await w.data.listMembers(admin, clubId)).map((m) => [m.userId, m.role])).toEqual(
+    expect.arrayContaining([
+      [w.user('tia'), 'admin'],
+      [w.user('kel'), 'member'],
+    ]),
+  );
+  expect((await w.data.listInvites(admin, clubId))[0]).toMatchObject({ uses: 1 });
 });
 
 it('only accepts POST', async () => {

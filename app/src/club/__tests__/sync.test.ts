@@ -3,12 +3,15 @@ import { createTestDatabase } from '../../test-utils/nodeSqlite';
 import {
   CLUB_ID,
   INVITE_TOKEN,
+  USER_ID,
   clubJoinUrl,
   fakeClubApi,
   mapPack,
   memorySecureStorage,
   partyJoinUrl,
+  rosterMember,
 } from '../../test-utils/fakeClubApi';
+import { loadClubMembers } from '../members';
 import { SECURE_KEYS } from '../../storage/secure';
 import { decodeJoinUrl } from '@huntclub/mesh';
 import { ClubApiRequestError, hasClubFeatures } from '@huntclub/shared';
@@ -273,7 +276,7 @@ describe('signed in on a phone without the club (e.g. its admin set it up on the
   it('never brings back a club the account has left, nor asks the API for it', async () => {
     const d = await db();
     await syncAllClubs(d, fakeClubApi({ onRoster: true, admin: true }), secrets, NOW);
-    // Off the roster now (GET /me/clubs lists it no more): kept as it was, never synced.
+    // Off the roster now (GET /me/clubs lists it no more): kept for the radio, never synced.
     const left = fakeClubApi();
     await syncAllClubs(d, left, secrets, NOW + 1);
     expect(left.listStands).not.toHaveBeenCalled();
@@ -281,14 +284,82 @@ describe('signed in on a phone without the club (e.g. its admin set it up on the
     expect((await loadClubs(d)).map((c) => [c.id, c.syncedAt])).toEqual([[CLUB_ID, NOW]]);
   });
 
-  it('drops the saved key once the account is no longer an admin, and keeps it offline', async () => {
+  // Owner bug 2026-12-06: a club that took the account off its roster still said "Member",
+  // "Club features are on" and its old roster, and refused the hunter's name.
+  it('drops the role, features and roster of a club that took this account off', async () => {
+    const d = await db();
+    const others = [rosterMember(1, 'Ada Admin', 'AA', 'admin')];
+    await syncAllClubs(
+      d,
+      fakeClubApi({ onRoster: true, featuresUntil: '2027-02-01T00:00:00.000Z', others }),
+      secrets,
+      NOW,
+      undefined,
+      USER_ID,
+    );
+    expect(await loadClubMembers(d, CLUB_ID)).toHaveLength(2);
+    // Offline: nothing is known, nothing changes.
+    await syncAllClubs(d, fakeClubApi({ offline: true }), secrets, NOW + 1, undefined, USER_ID);
+    expect((await loadClubs(d))[0]).toMatchObject({ role: 'member' });
+
+    await syncAllClubs(d, fakeClubApi(), secrets, NOW + 2, undefined, USER_ID);
+    const [club] = await loadClubs(d);
+    expect(club).toMatchObject({ id: CLUB_ID, role: null, memberUserId: USER_ID });
+    expect(hasClubFeatures(entitlementOf(club!), NOW + 2)).toBe(false);
+    expect(await loadClubMembers(d, CLUB_ID)).toEqual([]);
+    // The radio keeps the club (its channels come from the Club QR code it was joined with).
+    expect((await loadClubRadio(d, secrets, [club!])).club).not.toBeNull();
+  });
+
+  it("leaves another account's club on this phone as it was", async () => {
+    const d = await db();
+    await syncAllClubs(d, fakeClubApi({ onRoster: true }), secrets, NOW, undefined, USER_ID);
+    await syncAllClubs(d, fakeClubApi(), secrets, NOW + 1, undefined, 'another-account');
+    expect((await loadClubs(d))[0]).toMatchObject({ role: 'member', memberUserId: USER_ID });
+  });
+
+  it('rejoins with a new Club QR code after being taken off the roster', async () => {
+    const d = await db();
+    await syncAllClubs(d, fakeClubApi({ onRoster: true }), secrets, NOW, undefined, USER_ID);
+    await syncAllClubs(d, fakeClubApi(), secrets, NOW + 1, undefined, USER_ID);
+    await joinClubFromLink(d, secrets, clubJoinUrl(), profile, NOW + 2, USER_ID);
+    expect(await loadPendingInvite(d, CLUB_ID)).toEqual({ token: INVITE_TOKEN, ...profile });
+    const api = fakeClubApi();
+    await syncAllClubs(d, api, secrets, NOW + 3, undefined, USER_ID);
+    expect(api.redeemInvite).toHaveBeenCalledTimes(1);
+    expect((await loadClubs(d))[0]).toMatchObject({ role: 'member', pendingInvite: false });
+  });
+
+  it("scanning the account's own club's code records nothing to redeem for the signed-in account's own club", async () => {
     const d = await db();
     await syncAllClubs(d, fakeClubApi({ onRoster: true, admin: true }), secrets, NOW);
+    await joinClubFromLink(d, secrets, clubJoinUrl(), profile, NOW + 1, USER_ID);
+    expect(await loadPendingInvite(d, CLUB_ID)).toBeNull();
+    expect((await loadClubs(d))[0]).toMatchObject({ role: 'admin', pendingInvite: false });
+  });
+
+  it('scanning a club another account synced here redeems for the signed-in account', async () => {
+    const d = await db();
+    await syncAllClubs(d, fakeClubApi({ onRoster: true }), secrets, NOW);
+    await joinClubFromLink(d, secrets, clubJoinUrl(), profile, NOW + 1, 'another-account');
+    expect(await loadPendingInvite(d, CLUB_ID)).toEqual({ token: INVITE_TOKEN, ...profile });
+  });
+
+  it('keeps the saved key offline and through a role change; drops it once off the roster', async () => {
+    const d = await db();
+    const sync = (api: ReturnType<typeof fakeClubApi>, at: number) =>
+      syncAllClubs(d, api, secrets, at, undefined, USER_ID);
+    await sync(fakeClubApi({ onRoster: true, admin: true }), NOW);
     const radioKey = async () =>
       (await loadClubRadio(d, secrets, await loadClubs(d))).club!.channelSet;
-    await syncAllClubs(d, fakeClubApi({ onRoster: true, offline: true }), secrets, NOW + 1);
+    await sync(fakeClubApi({ onRoster: true, offline: true }), NOW + 1);
     expect(await radioKey()).toBeDefined();
-    await syncAllClubs(d, fakeClubApi({ onRoster: true }), secrets, NOW + 2);
+    // A role reported as member (field audit R7): the club channel stays on the radio.
+    await sync(fakeClubApi({ onRoster: true }), NOW + 2);
+    expect((await loadClubs(d))[0]).toMatchObject({ role: 'member' });
+    expect(await radioKey()).toBeDefined();
+    // Confirmed off the roster: the admin key goes.
+    await sync(fakeClubApi(), NOW + 3);
     expect(await radioKey()).toBeUndefined();
     expect(secrets.items.has(SECURE_KEYS.clubAdminKeys)).toBe(false);
   });

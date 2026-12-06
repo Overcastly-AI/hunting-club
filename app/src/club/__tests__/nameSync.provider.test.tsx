@@ -30,7 +30,7 @@ function Probe() {
 }
 
 async function renameOn(signedIn: boolean) {
-  const api = fakeClubApi();
+  const api = fakeClubApi({ onRoster: true });
   const { db, wrap } = await clubWrapper(
     { session: fakeSession(signedIn), api, secrets: memorySecureStorage() },
     () => NOW,

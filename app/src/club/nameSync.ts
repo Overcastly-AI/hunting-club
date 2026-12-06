@@ -66,6 +66,8 @@ export async function sendQueuedName(
       waiting = true;
       continue;
     }
+    // Not on the club's roster (never synced here, or taken off it): no entry to rename.
+    if (club.role === null) continue;
     const refusalKey = nameRefusalKey(NAME_KEY, club.id);
     try {
       await api.updateMemberProfile(club.id, userId, {

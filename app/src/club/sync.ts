@@ -26,6 +26,7 @@ import {
   loadAdminClubKeys,
   loadClubs,
   loadPendingInvite,
+  markClubLeft,
   saveAdminClubKeys,
   saveClubSnapshot,
   saveJoinedClub,
@@ -67,6 +68,8 @@ export async function joinClubFromLink(
   url: string,
   profile: MemberJoin,
   now: number,
+  /** The signed-in account, if any (saveJoinedClub). */
+  userId?: string,
 ): Promise<string> {
   const link = decodeJoinUrl(url);
   if (link.target.kind !== 'club') throw new NotAClubLinkError();
@@ -78,6 +81,7 @@ export async function joinClubFromLink(
     inviteToken: link.target.inviteToken,
     displayName: profile.displayName,
     initials: profile.initials,
+    userId,
     now,
   });
   return link.target.clubId;
@@ -149,7 +153,9 @@ export type SyncResult = {
  * this phone yet, and every club here with an invite waiting; one club failing doesn't stop
  * the others. A club another account synced on this phone (or one this account left) stays
  * saved for the radio, but its id is never sent with this account's token (it would only
- * answer 403). Then the admin's radio keys (syncAdminClubKeys).
+ * answer 403). A club this account synced here that the list no longer has (taken off the
+ * roster) keeps its radio, but not its role, features or roster (markClubLeft). Then the
+ * admin's radio keys (syncAdminClubKeys).
  */
 export async function syncAllClubs(
   db: SqlDatabase,
@@ -157,6 +163,8 @@ export async function syncAllClubs(
   secrets: Pick<SecureStorage, 'get' | 'set' | 'delete'>,
   now: number,
   mapPacks?: MapPackSync,
+  /** The signed-in account: whose clubs here the list speaks for. */
+  userId?: string,
 ): Promise<SyncResult> {
   const failed: SyncResult['failed'] = [];
   const refused: SyncResult['refused'] = [];
@@ -167,6 +175,17 @@ export async function syncAllClubs(
   } catch (error) {
     return { failed: clubs.map((club) => ({ clubId: club.id, error })), refused };
   }
+  const left = clubs
+    .filter(
+      (club) =>
+        userId !== undefined &&
+        club.memberUserId === userId &&
+        club.role !== null &&
+        !club.pendingInvite &&
+        !isMyClub(mine, club.id),
+    )
+    .map((club) => club.id);
+  for (const clubId of left) await markClubLeft(db, clubId);
   const here = new Set(clubs.map((club) => club.id));
   const toSync = [
     ...clubs.filter((club) => club.pendingInvite || isMyClub(mine, club.id)).map((c) => c.id),
@@ -179,29 +198,30 @@ export async function syncAllClubs(
         : failed.push({ clubId, error }),
     );
   }
-  await syncAdminClubKeys(api, secrets, mine);
+  await syncAdminClubKeys(api, secrets, mine, left);
   return { failed, refused };
 }
 
 /**
  * Keeps the radio key of each club the account is an admin of (the club API gives it to
  * admins only), so an admin who set the club up on the web gets its channels without a QR
- * code, and follows a key reset. A club the account is no longer an admin of loses its saved
- * key; other accounts' clubs are left alone. A failed read keeps the saved key: the radio
- * never depends on signal. Never logs a key.
+ * code, and follows a key reset. A saved key goes only when the club has confirmed the account
+ * is off its roster (`left`): a role reported as member never wipes it, so the radio never
+ * loses its club channel to a role change (and a party can never take that channel's place).
+ * Other accounts' clubs are left alone. A failed read keeps the saved key: the radio never
+ * depends on signal. Never logs a key.
  */
 async function syncAdminClubKeys(
   api: ClubApiClient,
   secrets: Pick<SecureStorage, 'get' | 'set' | 'delete'>,
   mine: readonly MyClub[],
+  left: readonly string[],
 ): Promise<void> {
   const keys = await loadAdminClubKeys(secrets);
+  for (const clubId of left) delete keys[clubId];
   await Promise.all(
     mine.map(async ({ club, membership }) => {
-      if (membership.role !== 'admin') {
-        delete keys[club.id];
-        return;
-      }
+      if (membership.role !== 'admin') return;
       const secret = await api.getClubSecret(club.id).catch(() => undefined);
       if (secret) keys[club.id] = secret.channelKey;
     }),
