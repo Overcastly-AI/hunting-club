@@ -71,7 +71,9 @@ const text = (
 describe('chat model', () => {
   it('offers Party and Direct free, and Whole Club for clubs', () => {
     expect(chatSegments(false)).toEqual(['party', 'direct']);
-    expect(chatSegments(true)).toEqual(['club', 'party', 'direct']);
+    expect(chatSegments(true)).toEqual(['club', 'direct']);
+    // A club shows Party only while a party exists inside it (its channel is on the radio).
+    expect(chatSegments(true, true)).toEqual(['club', 'party', 'direct']);
   });
 
   it('drops duplicates, keeps conversations apart and caps history', () => {

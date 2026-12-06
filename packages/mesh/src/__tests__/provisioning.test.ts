@@ -18,12 +18,11 @@ import {
   generatePartyChannelSet,
 } from '../codec/channelUrl';
 import { base64UrlEncode } from '../codec/base64url';
-import { FakeRadio } from '../transports/FakeTransport';
+import { FakeRadio, STOCK_POSITION_CONFIG } from '../transports/FakeTransport';
 import { connectedClient, createClient, tick } from '../testing/fixtures';
 import { seededRandom } from '../testing/seededRandom';
 
-const { Config_DeviceConfig_Role: Role, Config_DeviceConfig_RebroadcastMode: Rebroadcast } =
-  Config;
+const { Config_DeviceConfig_Role: Role, Config_DeviceConfig_RebroadcastMode: Rebroadcast } = Config;
 const Region = Config.Config_LoRaConfig_RegionCode;
 const GpsMode = Config.Config_PositionConfig_GpsMode;
 
@@ -39,13 +38,16 @@ const channelsOf = (msgs: readonly AdminMessage[]) =>
     .filter((m) => m.payloadVariant.case === 'setChannel')
     .map((m) => m.payloadVariant.value as Channel.Channel);
 
-function configOf<K extends 'lora' | 'position' | 'device'>(msgs: readonly AdminMessage[], kind: K) {
+function configOf<K extends 'lora' | 'position' | 'device'>(
+  msgs: readonly AdminMessage[],
+  kind: K,
+) {
   const m = msgs.find(
-    (x) => x.payloadVariant.case === 'setConfig' && x.payloadVariant.value.payloadVariant.case === kind,
+    (x) =>
+      x.payloadVariant.case === 'setConfig' && x.payloadVariant.value.payloadVariant.case === kind,
   );
   return (m?.payloadVariant.value as Config.Config | undefined)?.payloadVariant.value as
-    | Extract<Config.Config['payloadVariant'], { case: K }>['value']
-    | undefined;
+    Extract<Config.Config['payloadVariant'], { case: K }>['value'] | undefined;
 }
 
 /** Every set_* the radio got sat inside a begin/commit (or was a lone channel precision write). */
@@ -66,12 +68,14 @@ const CLUB_KEY = base64UrlEncode(new Uint8Array(32).fill(7));
 const club = clubChannelSet(CLUB_KEY);
 
 /** A radio's state as it would be right after taking `plan` (for idempotency checks). */
-function radioAfter(msgs: readonly AdminMessage[], base: CurrentRadioConfig = {}): CurrentRadioConfig {
+function radioAfter(
+  msgs: readonly AdminMessage[],
+  base: CurrentRadioConfig = {},
+): CurrentRadioConfig {
   const channels = new Map(base.channels ?? []);
   for (const c of channelsOf(msgs)) channels.set(c.index, c);
   const owner = msgs.find((m) => m.payloadVariant.case === 'setOwner')?.payloadVariant.value as
-    | { longName: string; shortName: string }
-    | undefined;
+    { longName: string; shortName: string } | undefined;
   return {
     ...base,
     channels,
@@ -169,9 +173,9 @@ describe('the hunt radio profile (buildProvisioningMessages)', () => {
           fixedPosition: true,
         }),
         device: create(Config.Config_DeviceConfigSchema, {
-            role: Role.TRACKER,
-            nodeInfoBroadcastSecs: 7200,
-          }),
+          role: Role.TRACKER,
+          nodeInfoBroadcastSecs: 7200,
+        }),
       },
     });
     expect(configOf(msgs, 'lora')).toMatchObject({
@@ -244,7 +248,10 @@ describe('the hunt radio profile (buildProvisioningMessages)', () => {
     expect(() =>
       buildProvisioningMessages({ ...planFromChannelSet(party), huntChannelIndex: 1 }),
     ).toThrow(RangeError);
-    const shortKey = create(Channel.ChannelSettingsSchema, { name: 'Club', psk: new Uint8Array(5) });
+    const shortKey = create(Channel.ChannelSettingsSchema, {
+      name: 'Club',
+      psk: new Uint8Array(5),
+    });
     expect(() => buildProvisioningMessages({ channels: [shortKey] })).toThrow(RadioProfileError);
     const longName = create(Channel.ChannelSettingsSchema, {
       name: 'A very long name',
@@ -268,7 +275,7 @@ describe('MeshClient.provision over a radio that behaves like stock firmware', (
   afterEach(() => jest.useRealTimers());
 
   it('scan a join QR: one transaction, one reboot, and the radio holds the profile', async () => {
-    const { radio, client } = await connectedClient();
+    const { radio, client } = await connectedClient({ position: STOCK_POSITION_CONFIG });
     const { channelSet } = decodeJoinUrl(
       encodeJoinUrl({ channelSet: party, target: { kind: 'party', partyId: 'p1' } }),
     );
@@ -303,7 +310,11 @@ describe('MeshClient.provision over a radio that behaves like stock firmware', (
   it('the owner and the club profile at the same moment never cut each other (one at a time)', async () => {
     // As at link-ready: OwnerSync writes the name while the services put the club on. The radio
     // reboots 1.5 s after each commit, as a real one does.
-    const radio = new FakeRadio({ nodeNum: 0xa11ce001, rebootMs: 1_500 });
+    const radio = new FakeRadio({
+      nodeNum: 0xa11ce001,
+      rebootMs: 1_500,
+      position: STOCK_POSITION_CONFIG,
+    });
     const client = createClient(radio);
     await client.connect();
     await tick();
@@ -325,7 +336,7 @@ describe('MeshClient.provision over a radio that behaves like stock firmware', (
   });
 
   it('a link drop mid-transaction: the rest is never sent outside it, and it reports failure', async () => {
-    const { radio, client } = await connectedClient();
+    const { radio, client } = await connectedClient({ position: STOCK_POSITION_CONFIG });
     const done = client.provision(planFromChannelSet(club));
     await tick(250); // begin and channel 0 written; position and commit still queued
     radio.dropLink();

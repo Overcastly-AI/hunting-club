@@ -420,7 +420,36 @@ AdminMessage sent to our own node, with no session passkey needed locally:
 4. `set_config{position}` (§8)
 5. `commit_edit_settings`
 
-The radio may reboot, so then reconnect and send `want_config_id` again.
+The radio may reboot, so then reconnect and send `want_config_id` again. What stock firmware 2.7 actually does (read in the 2.7.15 sources, `AdminModule.cpp`):
+
+- `set_config` replaces the whole sub-config (LoRa, device, position): write the radio's own section with our fields changed (read-modify-write), or its region, TX power, frequency offset and the rest are lost.
+- LoRa validation rewrites a zero bandwidth, spreading factor or coding rate (to 250 / 11 / 5); `node_info_broadcast_secs` under 3600 becomes 3600.
+- `commit_edit_settings` turns Bluetooth off, saves and reboots; edits not yet committed are lost on any reboot.
+- `set_owner` outside a transaction saves and reboots about 7 s later, so it must never land in the middle of another change. `set_owner` also sets `is_licensed`, and licensed mode strips every channel key.
+- `set_channel` alone never reboots (`saveChanges(CHANNELS, false)`).
+
+### Hunt radio profile
+
+One profile for every radio the app sets up (`packages/mesh/src/provisioning.ts`, `buildProvisioningMessages`; `MeshClient.applySettings` runs the changes one at a time and waits for each reboot). It is applied on join and at every connect, writing only what differs, inside one transaction (one reboot), then read back (`radioMatchesPlan`) and tried once more after the radio comes back.
+
+| Section | Club (party optional) | Free party | Solo (no party) |
+|---|---|---|---|
+| Channel 0 (PRIMARY) | Club key, name `Club` | Party key, name `Party` | Radio's own channels kept |
+| Channel 1 (SECONDARY) | Club party, when one exists | Disabled | Kept |
+| Slots after them | Disabled | Disabled | Kept |
+| `position_precision` | Hunt channel (0): 32 while checked in, else 0; 0 everywhere else | Same | Same |
+| LoRa | Group's preset and slot, hop limit 3, TX on; the radio's region (UNSET: ask the hunter, never guess); TX power, offset and the rest kept | Same | Same |
+| Device | Role CLIENT, rebroadcast ALL, NodeInfo every 3 h (a value in 1–3 h kept) | Same | Same |
+| Position | GPS on (NOT_PRESENT kept), 120 s, smart 30 m / 60 s, fixed position off | Same | Same |
+| Owner | Hunter's name and initials, licensed off | Same | Same |
+
+Check-in and check-out change only the hunt channel's precision: one `set_channel`, no reboot.
+
+### Why two club radios could chat but not see each other (TestFlight 0.1.0 (6))
+
+- Direct messages use PKI (the destination's public key), so they work between radios on different channel keys as long as both are on the same frequency slot. Club broadcasts and positions need the same channel 0 name and key.
+- The old provisioning wrote the whole LoRa section from defaults (region forced to US, TX power, offset and boosted gain lost), wrote `set_owner` outside the transaction (a reboot 7 s later could cut the provisioning transaction, so later writes landed outside it and were lost), and never checked the result.
+- Nothing sent a position from the phone, so a radio with no GPS shared none; one with no clock sent time 0, which the map dropped.
 
 ### Channel hash
 
@@ -441,7 +470,7 @@ The radio may reboot, so then reconnect and send `want_config_id` again.
 - In 2.7+, positions go out on the **first channel index with `position_precision != 0`**.
 - A missing `module_settings` means 0, so **no positions are sent at all**.
 - In 2.6.13, positions always went out on the primary.
-- Always write `position_precision = 32` on the hunt channel and `0` on any other channel.
+- Always write `module_settings` explicitly: `position_precision = 32` on the hunt channel while checked in, `0` on it otherwise and `0` on every other channel (spec: location only while checked in).
 
 ## 7. Testing without hardware
 

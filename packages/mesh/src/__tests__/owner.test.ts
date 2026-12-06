@@ -88,7 +88,9 @@ describe('setOwner', () => {
     const packets = radio.sentPackets();
     expect(packets.every((p) => p.to === radio.nodeNum)).toBe(true);
     expect(
-      packets.map((p) => decodeAdmin((p.payloadVariant.value as Mesh.Data).payload).payloadVariant.case),
+      packets.map(
+        (p) => decodeAdmin((p.payloadVariant.value as Mesh.Data).payload).payloadVariant.case,
+      ),
     ).toEqual(['beginEditSettings', 'setOwner', 'commitEditSettings']);
     expect(radio.user).toMatchObject({ longName: 'Dale Earl', shortName: 'DE' });
     expect(radio.reboots).toBe(1);

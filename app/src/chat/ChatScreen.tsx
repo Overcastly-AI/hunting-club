@@ -19,6 +19,8 @@ import { SharedShapeKind } from '@huntclub/mesh';
 
 import { MapStrip } from '../map/components/MapStrip';
 import { radioCopy } from '../radio/copy';
+import { PartyRadioContext } from '../party/PartyRadio';
+import { usePartyView } from '../party/usePartyView';
 import { NeedsRadio } from '../radio/ui/NeedsRadio';
 import { makeUiStyles, sizes, spacing, uiText } from '../theme';
 import { ChatRadioContext, ChatSendError, nameOf, retryChat, sendChat } from './ChatRadio';
@@ -75,11 +77,14 @@ export function ChatScreen({ opening, onShow }: Props = {}) {
   const styles = useStyles();
   const radio = useContext(ChatRadioContext);
   const items = useChatItems();
-  const segments = chatSegments(radio?.audience === 'club');
+  const party = usePartyView(useContext(PartyRadioContext));
+  const segments = chatSegments(radio?.audience === 'club', party !== null);
   /** The segment an opening shows: a group this phone has, or Direct. */
   const segmentOf = (o: ChatOpening): ChatSegment =>
     'group' in o ? (segments.includes(o.group) ? o.group : segments[0]!) : 'direct';
-  const [segment, setSegment] = useState<ChatSegment>(opening ? segmentOf(opening) : segments[0]!);
+  const [chosen, setSegment] = useState<ChatSegment>(opening ? segmentOf(opening) : segments[0]!);
+  // A segment that went away (the club's party ended) falls back to the first one.
+  const segment = segments.includes(chosen) ? chosen : segments[0]!;
   const [peer, setPeer] = useState<number | null>(opening ? openingPeer(opening) : null);
   const [attaching, setAttaching] = useState(opening ? openingAttaching(opening) : false);
   const [draft, setDraft] = useState('');

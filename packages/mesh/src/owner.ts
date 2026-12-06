@@ -67,12 +67,14 @@ export function profileFromOwner(
  * is always written false: licensed (ham) mode strips every channel key (firmware
  * Channels::ensureLicensedOperation), so the radio could no longer read the hunt channels.
  */
-export function ownerChange(
-  current: CurrentRadioConfig,
-  owner: Owner,
-): AdminMessage | undefined {
+export function ownerChange(current: CurrentRadioConfig, owner: Owner): AdminMessage | undefined {
   const have = current.owner;
-  if (have && have.longName === owner.longName && have.shortName === owner.shortName && !have.isLicensed) {
+  if (
+    have &&
+    have.longName === owner.longName &&
+    have.shortName === owner.shortName &&
+    !have.isLicensed
+  ) {
     return undefined;
   }
   return create(Admin.AdminMessageSchema, {

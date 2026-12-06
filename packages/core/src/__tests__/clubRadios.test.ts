@@ -12,7 +12,12 @@ import {
   base64UrlEncode,
   type PhonePosition,
 } from '@huntclub/mesh';
-import { STOCK_DEFAULT_CHANNEL, collect, tick } from '@huntclub/mesh/testing';
+import {
+  STOCK_DEFAULT_CHANNEL,
+  STOCK_POSITION_CONFIG,
+  collect,
+  tick,
+} from '@huntclub/mesh/testing';
 import { LocationShare, LOCATION_SHARE_INTERVAL_MS } from '../locationShare';
 import { PartyService } from '../partyService';
 import { MemoryPartyStore } from '../partyStore';
@@ -46,6 +51,7 @@ async function clubMembers() {
         rebroadcastMode: Config.Config_DeviceConfig_RebroadcastMode.LOCAL_ONLY,
         nodeInfoBroadcastSecs: 0,
       },
+      position: STOCK_POSITION_CONFIG,
       gpsPresent: false,
       validTime: false,
     },
@@ -70,8 +76,7 @@ async function clubMembers() {
 }
 
 const positionsFrom = (air: { log: { from: number; data: { portnum: number } }[] }, node: number) =>
-  air.log.filter((p) => p.from === node && p.data.portnum === Portnums.PortNum.POSITION_APP)
-    .length;
+  air.log.filter((p) => p.from === node && p.data.portnum === Portnums.PortNum.POSITION_APP).length;
 
 it('two club radios: profile, discovery, DM, chat and positions only while checked in', async () => {
   const { air, phones } = await clubMembers();
@@ -93,9 +98,9 @@ it('two club radios: profile, discovery, DM, chat and positions only while check
       psk: CLUB.settings[0]!.psk,
     });
     // Checked out: no position sharing on any channel.
-    expect(p.radio.channels.map((c) => c?.settings?.moduleSettings?.positionPrecision ?? 0)).toEqual(
-      Array(8).fill(0),
-    );
+    expect(
+      p.radio.channels.map((c) => c?.settings?.moduleSettings?.positionPrecision ?? 0),
+    ).toEqual(Array(8).fill(0));
     expect(p.radio.lora).toMatchObject({ txEnabled: true, hopLimit: 3 });
     expect(p.radio.canTransmit).toBe(true);
     expect(p.party.radioMatchesProfile()).toBe(true);

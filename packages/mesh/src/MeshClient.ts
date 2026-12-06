@@ -513,7 +513,11 @@ export class MeshClient extends Emitter<MeshClientEvents> {
     return msgs.map((m) => {
       const v = m.payloadVariant;
       const edit =
-        v.case === 'beginEditSettings' ? 'begin' : v.case === 'commitEditSettings' ? 'commit' : undefined;
+        v.case === 'beginEditSettings'
+          ? 'begin'
+          : v.case === 'commitEditSettings'
+            ? 'commit'
+            : undefined;
       const handle = this.sendAdminPacket(
         m,
         undefined,
@@ -523,7 +527,8 @@ export class MeshClient extends Emitter<MeshClientEvents> {
         // A lone set_channel saves without a reboot, so no config dump will show it: keep our
         // copy of the radio's channels in step once the radio took it.
         void handle.result.then((r) => {
-          if (r.status === 'acked' || r.status === 'sent') this.channels.set(v.value.index, v.value);
+          if (r.status === 'acked' || r.status === 'sent')
+            this.channels.set(v.value.index, v.value);
         });
       }
       return handle;
@@ -539,7 +544,13 @@ export class MeshClient extends Emitter<MeshClientEvents> {
       ...(this.config.lora ? { lora: this.config.lora } : {}),
       ...(this.channels.size ? { channels: this.channels } : {}),
       ...(user
-        ? { owner: { longName: user.longName, shortName: user.shortName, isLicensed: user.isLicensed } }
+        ? {
+            owner: {
+              longName: user.longName,
+              shortName: user.shortName,
+              isLicensed: user.isLicensed,
+            },
+          }
         : {}),
     };
   }
@@ -1192,10 +1203,4 @@ function safeDecode<T extends Parameters<typeof fromBinary>[0]>(schema: T, bytes
   } catch {
     return undefined;
   }
-}
-
-/** One result for several sends: the first that did not go through, else the last. */
-async function allResults(handles: readonly SendHandle[]): Promise<DeliveryResult> {
-  const results = await Promise.all(handles.map((h) => h.result));
-  return results.find((r) => r.status !== 'acked' && r.status !== 'sent') ?? results.at(-1)!;
 }

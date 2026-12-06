@@ -46,8 +46,7 @@ import { ownerChange } from './owner';
 
 export type AdminMessage = Admin.AdminMessage;
 
-const { Config_DeviceConfig_Role: Role, Config_DeviceConfig_RebroadcastMode: Rebroadcast } =
-  Config;
+const { Config_DeviceConfig_Role: Role, Config_DeviceConfig_RebroadcastMode: Rebroadcast } = Config;
 const GpsMode = Config.Config_PositionConfig_GpsMode;
 const Region = Config.Config_LoRaConfig_RegionCode;
 
@@ -177,13 +176,18 @@ export function buildProvisioningMessages(plan: ProvisioningPlan): AdminMessage[
   const configWrites: AdminMessage[] = [];
   const lora = desiredLora(cur.lora, plan.lora);
   if (!cur.lora || !sameFields(cur.lora, lora, loraOwnedFields(lora))) {
-    configWrites.push(admin({ case: 'setConfig', value: { payloadVariant: { case: 'lora', value: lora } } }));
+    configWrites.push(
+      admin({ case: 'setConfig', value: { payloadVariant: { case: 'lora', value: lora } } }),
+    );
   }
   const positionPatch = desiredPositionPatch(cur.position, plan.position);
   const position = merged(Config.Config_PositionConfigSchema, cur.position, positionPatch);
   if (!cur.position || !sameFields(cur.position, position, Object.keys(positionPatch))) {
     configWrites.push(
-      admin({ case: 'setConfig', value: { payloadVariant: { case: 'position', value: position } } }),
+      admin({
+        case: 'setConfig',
+        value: { payloadVariant: { case: 'position', value: position } },
+      }),
     );
   }
   const devicePatch = desiredDevicePatch(cur.device);
@@ -239,8 +243,7 @@ function desiredChannels(plan: ProvisioningPlan): Channel.Channel[] {
     const s = plan.channels[index];
     if (!s) return create(Channel.ChannelSchema, { index, role: Channel.Channel_Role.DISABLED });
     // Never on a channel anyone can read (no key, or a 1-byte public default key).
-    const precision =
-      plan.sharingLocation && s.psk.length > 1 ? HUNT_POSITION_PRECISION : 0;
+    const precision = plan.sharingLocation && s.psk.length > 1 ? HUNT_POSITION_PRECISION : 0;
     const settings = clone(Channel.ChannelSettingsSchema, s);
     settings.moduleSettings = create(Channel.ModuleSettingsSchema, {
       isMuted: s.moduleSettings?.isMuted ?? false,
@@ -255,7 +258,10 @@ function desiredChannels(plan: ProvisioningPlan): Channel.Channel[] {
 }
 
 /** How a radio's channel differs from the wanted one. */
-function channelDiff(have: Channel.Channel | undefined, want: Channel.Channel): 'same' | 'precision' | 'other' {
+function channelDiff(
+  have: Channel.Channel | undefined,
+  want: Channel.Channel,
+): 'same' | 'precision' | 'other' {
   if (!have || have.role !== want.role) return 'other';
   if (want.role === Channel.Channel_Role.DISABLED) return 'same';
   const h = have.settings;
@@ -322,7 +328,9 @@ function desiredPositionPatch(
   return patch;
 }
 
-function desiredDevicePatch(current: Config.Config_DeviceConfig | undefined): Record<string, unknown> {
+function desiredDevicePatch(
+  current: Config.Config_DeviceConfig | undefined,
+): Record<string, unknown> {
   const secs = current?.nodeInfoBroadcastSecs ?? 0;
   const { min, default: max } = FIRMWARE_NODE_INFO_BROADCAST_SECS;
   return {

@@ -51,7 +51,6 @@ import {
 } from '../codec/radio';
 import {
   DEFAULT_CHANNEL_NAME,
-  HUNT_POSITION_PRECISION,
   MAX_CHANNELS,
   MAX_CHANNEL_NAME_BYTES,
   VALID_PSK_LENGTHS,
@@ -68,6 +67,7 @@ import {
   FIRMWARE_REBOOT_DELAY_MS,
   FIRMWARE_TEXT_RATE_LIMIT_MS,
 } from '../firmware';
+import { RECOMMENDED_POSITION_CONFIG } from '../provisioning';
 import type { LatLon } from '../codec/appPort';
 import { FIRMWARE_ERRNO } from '../delivery';
 import { encodeUtf8 } from '../runtime';
@@ -100,7 +100,10 @@ export interface FakeRadioOptions {
   longName?: string;
   shortName?: string;
   firmwareVersion?: string;
-  /** Channels, primary first. Defaults to one channel named "Test" with a fixed 32-byte key. */
+  /**
+   * Channels, primary first. Defaults to one channel named "Test" with a fixed 32-byte key and
+   * no position sharing (the hunt radio profile while checked out).
+   */
   channels?: ChannelSettings[];
   lora?: Config.Config_LoRaConfig;
   ackMode?: AckMode;
@@ -129,7 +132,11 @@ export interface FakeRadioOptions {
   publicKey?: Uint8Array;
   /** Device config at boot (default: CLIENT, NodeInfo every 3 h). */
   device?: MessageInitShape<typeof Config.Config_DeviceConfigSchema>;
-  /** Position config at boot (default: GPS enabled, pins 34/12, 900 s). */
+  /**
+   * Position config at boot (default: the hunt profile's RECOMMENDED_POSITION_CONFIG, GPS pins
+   * 34/12). With the other defaults, a radio the app has already set up: applying the profile
+   * writes nothing until check-in.
+   */
   position?: MessageInitShape<typeof Config.Config_PositionConfigSchema>;
   /**
    * The radio's own GPS fix. Undefined: no GPS fix (or no GPS); a radio built with
@@ -225,6 +232,18 @@ export const STOCK_DEFAULT_CHANNEL: ChannelSettings = create(Channel.ChannelSett
   psk: Uint8Array.of(1),
 });
 
+/**
+ * A stock radio's position settings (firmware defaults: GPS on, a position every 15 min, smart
+ * broadcast off), for a radio the app has not set up yet.
+ */
+export const STOCK_POSITION_CONFIG: Readonly<
+  MessageInitShape<typeof Config.Config_PositionConfigSchema>
+> = {
+  gpsMode: Config.Config_PositionConfig_GpsMode.ENABLED,
+  positionBroadcastSecs: 900,
+  positionBroadcastSmartEnabled: false,
+};
+
 export const TEST_PSK = Uint8Array.from({ length: 32 }, (_, i) => (i * 7 + 3) & 0xff);
 
 export class FakeRadio implements Transport {
@@ -309,11 +328,7 @@ export class FakeRadio implements Transport {
     this.deviceMetrics = opts.deviceMetrics;
 
     const chans = opts.channels ?? [
-      create(Channel.ChannelSettingsSchema, {
-        name: 'Test',
-        psk: TEST_PSK,
-        moduleSettings: { positionPrecision: HUNT_POSITION_PRECISION },
-      }),
+      create(Channel.ChannelSettingsSchema, { name: 'Test', psk: TEST_PSK }),
     ];
     for (let i = 0; i < MAX_CHANNELS; i++) {
       const s = chans[i];
@@ -331,8 +346,7 @@ export class FakeRadio implements Transport {
     this.config.device = create(Config.Config_DeviceConfigSchema, opts.device ?? DEFAULT_DEVICE);
     this.gpsPresent = opts.gpsPresent ?? true;
     this.config.position = create(Config.Config_PositionConfigSchema, {
-      positionBroadcastSecs: 900,
-      gpsMode: Config.Config_PositionConfig_GpsMode.ENABLED,
+      ...RECOMMENDED_POSITION_CONFIG,
       rxGpio: 34,
       txGpio: 12,
       ...opts.position,
@@ -405,7 +419,9 @@ export class FakeRadio implements Transport {
     this.rebootTimer = undefined;
     this.reboots++;
     this.editing = false;
-    this.saved.channels.forEach((c, i) => (this.channels[i] = c && create(Channel.ChannelSchema, c)));
+    this.saved.channels.forEach(
+      (c, i) => (this.channels[i] = c && create(Channel.ChannelSchema, c)),
+    );
     for (const k of Object.keys(this.config)) delete this.config[k];
     Object.assign(this.config, this.saved.config);
     this.user = create(Mesh.UserSchema, {
@@ -452,7 +468,8 @@ export class FakeRadio implements Transport {
   ): Config.Config['payloadVariant']['value'] | undefined {
     if (v.case === 'lora') {
       const l = create(Config.Config_LoRaConfigSchema, v.value);
-      if (l.region === Config.Config_LoRaConfig_RegionCode.UNSET) this.violation('lora.region UNSET');
+      if (l.region === Config.Config_LoRaConfig_RegionCode.UNSET)
+        this.violation('lora.region UNSET');
       if (!l.txEnabled) this.violation('lora.txEnabled false');
       if (l.hopLimit < 1 || l.hopLimit > FIRMWARE_MAX_HOP_LIMIT) this.violation('lora.hopLimit');
       if (l.codingRate < 4 || l.codingRate > 8) l.codingRate = 5;
@@ -1040,7 +1057,8 @@ export class FakeRadio implements Transport {
         if (c.role === Channel.Channel_Role.PRIMARY) {
           // Channels::setChannel: a new primary demotes any other.
           for (const other of this.channels) {
-            if (other?.role === Channel.Channel_Role.PRIMARY) other.role = Channel.Channel_Role.SECONDARY;
+            if (other?.role === Channel.Channel_Role.PRIMARY)
+              other.role = Channel.Channel_Role.SECONDARY;
           }
         }
         this.channels[c.index] = c;
@@ -1107,7 +1125,9 @@ export class FakeRadio implements Transport {
     if (!at) return false;
     const index = this.channels.findIndex(
       (c) =>
-        c?.settings && c.role !== Channel.Channel_Role.DISABLED && (c.settings.moduleSettings?.positionPrecision ?? 0) !== 0,
+        c?.settings &&
+        c.role !== Channel.Channel_Role.DISABLED &&
+        (c.settings.moduleSettings?.positionPrecision ?? 0) !== 0,
     );
     if (index < 0) return false; // "Skip location send because precision is set to 0!"
     const p = create(Mesh.PositionSchema, {
@@ -1118,13 +1138,23 @@ export class FakeRadio implements Transport {
     const payload = toBinary(Mesh.PositionSchema, p);
     const sent = this.transmitOwn(index, Portnums.PortNum.POSITION_APP, payload).sent;
     // sendToMesh(p, RX_SRC_LOCAL, ccToPhone = true): the phone sees its radio's own position.
-    if (sent) this.injectData(this.nodeNum, Portnums.PortNum.POSITION_APP, payload, { channel: index });
+    if (sent)
+      this.injectData(this.nodeNum, Portnums.PortNum.POSITION_APP, payload, { channel: index });
     return sent;
   }
 
-  private transmitOwn(channel: number, portnum: Portnums.PortNum, payload: Uint8Array): AirResult & { sent: boolean } {
+  private transmitOwn(
+    channel: number,
+    portnum: Portnums.PortNum,
+    payload: Uint8Array,
+  ): AirResult & { sent: boolean } {
     const ch = this.channels[channel];
-    if (!this.air || !this.canTransmit || !ch?.settings || ch.role === Channel.Channel_Role.DISABLED) {
+    if (
+      !this.air ||
+      !this.canTransmit ||
+      !ch?.settings ||
+      ch.role === Channel.Channel_Role.DISABLED
+    ) {
       return { heard: [], replies: new Map(), sent: false };
     }
     const r = this.air.transmit(this, {
