@@ -2,8 +2,9 @@
 // draws now (mapStyle.ts `styleSources`, the same list the style's sources come from), each
 // credit once (MAP_CREDITS: USGS once however many USGS services are on), and fitted to the
 // map: the whole credit on one line, else the short one, else either over two lines, else
-// collapsed to "©" and an info button that lists every credit. Never under 13 px. One builder
-// for the app's footer, the web's footer and the Layers' Map data line.
+// collapsed to "©". Wherever it is not whole (short or collapsed), an info button beside it lists
+// every credit in full (UI Director's re-review, 2026-12-06). Never under 13 px. One builder for
+// the app's footer, the web's footer and the Layers' Map data line.
 
 import { basemapText } from '@huntclub/design/basemaps';
 
@@ -55,10 +56,14 @@ export const creditWords = (credits: readonly CreditId[], form: CreditForm): str
 export const creditLine = (credits: readonly CreditId[], form: CreditForm = 'full'): string =>
   creditWords(credits, form).join(', ');
 
-/** How the credit fits: its text size (the map's smallest, 13 px) and at most two lines. */
-export const CREDIT_FIT = { px: basemapText.min, maxLines: 2 } as const;
+/**
+ * How the credit fits: its text size (the map's smallest, 13 px), at most two lines, and the room
+ * a short credit leaves after its last line for the info button's icon and its gap, px (the
+ * button's 48 px target is centred on the icon).
+ */
+export const CREDIT_FIT = { px: basemapText.min, maxLines: 2, info: 24 } as const;
 
-/** The info button's words, where the credit collapses to "©". */
+/** The info button's words, beside a short credit or in place of a collapsed one ("©"). */
 export const CREDIT_WORDS = {
   mark: '©',
   /** The button's spoken name. */
@@ -76,8 +81,11 @@ export type MeasureText = (text: string) => number;
  */
 export const estimateCreditWidth: MeasureText = (text) => text.length * CREDIT_FIT.px * 0.6;
 
-/** Words wrapped onto lines no wider than `width` (null: a word alone is wider). */
-function wrap(text: string, width: number, measure: MeasureText): string[] | null {
+/**
+ * Words wrapped onto lines no wider than `width`, the last leaving `tail` px after it (null: a
+ * word alone is wider).
+ */
+function wrap(text: string, width: number, measure: MeasureText, tail = 0): string[] | null {
   const lines: string[] = [];
   for (const word of text.split(' ')) {
     const last = lines[lines.length - 1];
@@ -88,16 +96,29 @@ function wrap(text: string, width: number, measure: MeasureText): string[] | nul
       lines.push(word);
     }
   }
-  return lines;
+  // The last line's last word goes on a line of its own where the tail does not fit after it.
+  const last = lines[lines.length - 1];
+  if (last === undefined || measure(last) + tail <= width) return lines;
+  const cut = last.lastIndexOf(' ');
+  const word = last.slice(cut + 1);
+  if (cut < 0 || measure(word) + tail > width) return null;
+  return [...lines.slice(0, -1), last.slice(0, cut), word];
 }
 
 /** The credit as it fits: its lines in a form, or collapsed to "©" and the info button. */
 export type CreditFit = { form: CreditForm; lines: string[] } | { form: 'collapsed'; lines: [] };
 
 /**
+ * Whether the credit shows the info button that lists every credit in full
+ * (`creditWords(credits, 'full')`): wherever the line is not the whole credit.
+ */
+export const creditHasInfo = (fit: CreditFit): boolean => fit.form !== 'full';
+
+/**
  * The credit fitted to `width` px, the first that fits: the whole credit on one line, the short
- * one on one line, the whole over two lines, the short over two; else collapsed ("©" and the
- * info button, which lists `creditWords(credits, 'full')`).
+ * one on one line, the whole over two lines, the short over two; else collapsed ("©"). A short
+ * credit's last line leaves room after it for the info button (`CREDIT_FIT.info`,
+ * `creditHasInfo`).
  */
 export function fitCredit(
   credits: readonly CreditId[],
@@ -113,7 +134,7 @@ export function fitCredit(
   for (const [form, maxLines] of tries) {
     const text = creditLine(credits, form);
     if (!text) return { form, lines: [] };
-    const lines = wrap(text, width, measure);
+    const lines = wrap(text, width, measure, form === 'short' ? CREDIT_FIT.info : 0);
     if (lines && lines.length <= maxLines) return { form, lines };
   }
   return { form: 'collapsed', lines: [] };

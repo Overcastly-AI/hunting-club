@@ -7,7 +7,7 @@
 import { mapChrome, mapPictures, themes } from '@huntclub/design';
 import type { MapStyle, MapStyleLayer, MapStyleSource } from '@huntclub/shared';
 import { areaDashes, areaLayers, propertyLineLayers } from '@huntclub/shared/clubLayers';
-import type { ColorTheme } from '../theme/useColorTheme';
+import type { ThemeName } from '@huntclub/design/basemaps';
 
 /** The source and layer ids of the club's own drawing (above everything the style draws). */
 export const CLUB_LAYER_IDS = {
@@ -26,7 +26,8 @@ export interface ClubDrawing {
   hotAreaId: string | null;
   /** Club areas' opacity (Layers' Low, Medium or Full). */
   areaOpacity: number;
-  theme: ColorTheme;
+  /** The map style's theme (Night Scout's dark, Red light's red, else the page's). */
+  theme: ThemeName;
   /** A light map (Topo's paper): the areas' halo is drawn whole. */
   light: boolean;
 }

@@ -9,12 +9,14 @@ export { THEME_NAMES, type ThemeName } from './themeNames';
  * style is chosen by the theme (Topo in daylight, Night Scout in the dark theme, Night Scout in
  * red light's reds), never recoloured by it.
  *
- * - Hunt Hybrid: the USGS aerial with a slight contrast lift and a subtle shading, white roads on
- *   dark casings, dashed tan trails, blue creeks, a green park edge and white names on dark halos
+ * - Hunt Hybrid: the USGS aerial with a slight contrast lift and a subtle shading, cream roads
+ *   on dark casings, dashed tan trails, blue creeks, a green park edge and white names on dark halos
  *   that read in sun.
- * - Hunt Topo: parchment paper, sage timber, blue water, warm-brown shading, white roads on tan
+ * - Hunt Topo: parchment paper, sage-olive timber and national forests, blue water, a light
+ *   warm-brown shading that lets the sage read, white roads on tan
  *   casings and dashed brown trails, dark names on paper halos.
- * - Night Scout: the same drawing in near-black green, deep shading, warm-white names on black.
+ * - Night Scout: the same drawing in deep green with dark sage-olive timber, deep shading over a
+ *   dim elevation grain (so flat ground is never a void), warm-white names on black.
  * - Red light (the app's #232 theme): Night Scout in red light's own reds, so nothing on the map
  *   is bright, blue or green before dawn.
  *
@@ -49,6 +51,8 @@ export interface BasemapPalette {
    * the northwest at `highlightAlpha` (low over the aerial, so the photo is never washed out), and
    * how strong it is: the reference sheet's strength (contact-sheet.png), on by default in every
    * preset (UI Director's review, 2026-12-06: Hybrid's 0.3 barely showed, Night Scout was flat).
+   * `grain`: the opacity of the elevation tiles drawn grey under the shading, a dim texture over
+   * flat ground where the shading shows nothing (null: none).
    */
   readonly shade: {
     readonly shadow: string;
@@ -56,6 +60,7 @@ export interface BasemapPalette {
     readonly highlightAlpha: number;
     readonly accent: string;
     readonly exaggeration: number;
+    readonly grain: number | null;
   };
   readonly water: { readonly fill: string; readonly line: string; readonly label: string };
   /** Highways and main roads, then every other road, each over its casing. */
@@ -109,11 +114,12 @@ export const basemapPalettes = {
       highlightAlpha: 0.18,
       accent: '#2A2114',
       exaggeration: 0.6,
+      grain: null,
     },
     water: { fill: '#2F5F7A', line: '#62A6DC', label: '#CFE6F5' },
     roads: {
       major: { line: '#F7DC96', casing: '#2B2418' },
-      minor: { line: '#FFFFFF', casing: '#1C1A14' },
+      minor: { line: '#F2E8CC', casing: '#1C1A14' },
     },
     trail: { track: '#EBD9A6', path: '#EBD9A6' },
     parkEdge: '#7FDB6A',
@@ -128,13 +134,14 @@ export const basemapPalettes = {
     light: true,
     ground: '#E8E5D2',
     imagery: null,
-    cover: { wood: '#C2CFA2', grass: '#DCE0C2', opacity: 0.8 },
+    cover: { wood: '#9DAE7E', grass: '#D3D9B5', opacity: 0.8 },
     shade: {
-      shadow: '#5A3F1E',
+      shadow: '#8A7A5C',
       highlight: '#FFFDF2',
       highlightAlpha: 0.7,
-      accent: '#6B4E2C',
+      accent: '#94805E',
       exaggeration: 0.6,
+      grain: null,
     },
     water: { fill: '#A9CCE0', line: '#4E8FC2', label: '#2F6593' },
     roads: {
@@ -152,15 +159,16 @@ export const basemapPalettes = {
   nightScout: {
     name: 'Night Scout',
     light: false,
-    ground: '#1C231A',
+    ground: '#232B20',
     imagery: null,
-    cover: { wood: '#202A1D', grass: '#232B1F', opacity: 0.9 },
+    cover: { wood: '#334029', grass: '#29321F', opacity: 0.9 },
     shade: {
       shadow: '#000000',
       highlight: '#9AA77F',
       highlightAlpha: 0.5,
       accent: '#000000',
       exaggeration: 0.95,
+      grain: 0.06,
     },
     water: { fill: '#1B313B', line: '#4F8DB5', label: '#8FB9D6' },
     roads: {
@@ -187,6 +195,7 @@ export const basemapPalettes = {
       highlightAlpha: 0.5,
       accent: '#000000',
       exaggeration: 0.55,
+      grain: null,
     },
     water: { fill: RED.tint, line: RED.line, label: RED.quiet },
     roads: {

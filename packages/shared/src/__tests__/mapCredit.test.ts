@@ -4,6 +4,7 @@ import {
   creditLine,
   creditWords,
   CREDIT_FIT,
+  creditHasInfo,
   estimateCreditWidth,
   fitCredit,
   mapCredits,
@@ -93,7 +94,12 @@ describe('fitting the credit', () => {
 
   it('then the short one on one line, then either over two lines, then collapses', () => {
     const short = creditLine(hybrid, 'short');
-    expect(fitCredit(hybrid, seven(short), seven)).toEqual({ form: 'short', lines: [short] });
+    // A short credit leaves room for its info button.
+    expect(fitCredit(hybrid, seven(short) + CREDIT_FIT.info, seven)).toEqual({
+      form: 'short',
+      lines: [short],
+    });
+    expect(fitCredit(hybrid, seven(short), seven).lines).toHaveLength(2);
     // Topo's short credit is near its whole one: over two lines the whole one wins.
     const topo = mapCredits(chooseBasemap(DEFAULT_LAYER_CHOICES, 'topo'));
     expect(fitCredit(topo, 200, seven)).toEqual({
@@ -108,6 +114,12 @@ describe('fitting the credit', () => {
     expect(fitCredit(hybrid, 60, seven)).toEqual({ form: 'collapsed', lines: [] });
   });
 
+  it('offers every credit in full by an info button wherever the line is not whole', () => {
+    expect(creditHasInfo(fitCredit(hybrid, 1000, seven))).toBe(false);
+    expect(creditHasInfo(fitCredit(hybrid, 250, seven))).toBe(true);
+    expect(creditHasInfo(fitCredit(hybrid, 60, seven))).toBe(true);
+  });
+
   it('fits every layer on at a 390 px phone, flat and tilted, never past its width', () => {
     // The room on a 390 px map: less the insets, and flat the scale and its length (~130 px).
     for (const basemap of BASEMAP_LAYER_IDS)
@@ -118,6 +130,10 @@ describe('fitting the credit', () => {
         expect(fit.form).not.toBe('collapsed');
         expect(fit.lines.length).toBeLessThanOrEqual(CREDIT_FIT.maxLines);
         for (const line of fit.lines) expect(estimateCreditWidth(line)).toBeLessThanOrEqual(room);
+        // The info button fits after a short credit's last line.
+        const last = fit.lines[fit.lines.length - 1];
+        if (creditHasInfo(fit) && last)
+          expect(estimateCreditWidth(last) + CREDIT_FIT.info).toBeLessThanOrEqual(room);
       }
   });
 

@@ -49,6 +49,7 @@ import {
   hideLegend,
   keepHiddenLegends,
   creditLine,
+  creditHasInfo,
   creditWords,
   CREDIT_FIT,
   CREDIT_WORDS,
@@ -112,7 +113,6 @@ import {
   type MapStyle,
   type StandType,
   type Basemap,
-  type CreditFit,
   type CreditId,
   type TileServiceId,
 } from '@huntclub/shared';
@@ -699,21 +699,11 @@ export function ClubMap(props: {
           boundary: props.boundary ?? null,
           hotAreaId,
           areaOpacity,
-          // The club's own marks in the page's theme, as the app draws them in its own.
-          theme: pageTheme,
+          // The club's own marks in the map style's theme (Night Scout, Red light), as the app's.
+          theme,
         },
       ),
-    [
-      props.layers,
-      props.pack,
-      packUnreadable,
-      theme,
-      pageTheme,
-      props.backdrop,
-      tilted,
-      clubKey,
-      areaOpacity,
-    ],
+    [props.layers, props.pack, packUnreadable, theme, props.backdrop, tilted, clubKey, areaOpacity],
   );
   // A light map (Hunt Topo's paper by day) needs the property line's stronger stroke.
   const light = ground.light;
@@ -1156,7 +1146,7 @@ function ControlCell(props: {
       aria-pressed={props.pressed}
       onClick={props.onClick}
       className={cn(
-        'rounded-none bg-transparent aria-expanded:bg-accent aria-pressed:bg-primary aria-pressed:text-primary-foreground aria-pressed:hover:bg-primary/90',
+        'size-(--map-chrome-icon-cell) rounded-none bg-transparent aria-expanded:bg-accent aria-pressed:bg-primary aria-pressed:text-primary-foreground aria-pressed:hover:bg-primary/90',
         props.className,
       )}
     >
@@ -1179,7 +1169,7 @@ function ControlCell(props: {
 
 /**
  * The map's own controls (redesign spec 6.4, 6.5): one joined HUD icon group at the right edge,
- * 36 wide on a desktop and 40 on touch (its cells 48 tall there), each cell named by its tooltip.
+ * its cells 48 px square everywhere (`mapChrome.iconGroup`), each cell named by its tooltip.
  * Layers opens beside it (a popover to its left; a short sheet on an upright phone): the shared
  * layer picker (LayersPanel) and Fit property. Then, on a desktop, zoom in
  * and out (touch zooms with the fingers); then Find me (the admin's own location, used here only
@@ -2161,6 +2151,9 @@ function GroundMarker(props: {
   );
 }
 
+/** The credit's info icon, px (`size-4`). */
+const CREDIT_ICON = 16;
+
 /** A credit line's height, px: the 13 px text and its halo. */
 const CREDIT_LINE_HEIGHT = Math.round(CREDIT_FIT.px * 1.25);
 
@@ -2177,14 +2170,17 @@ function useCreditFit(
   width: number,
 ) {
   const measureRef = useRef<SVGTextElement>(null);
-  const estimate = (label: string | null) =>
-    label === null ? 0 : estimateCreditWidth(label) + FOOTER_GAP.credit;
+  /** Where nothing can be measured: the shared estimate, which errs wide. */
+  const estimate = estimateCreditWidth;
   const fitFor = (measure: (text: string) => number) => {
     const left = x + (scaleLabel === null ? 0 : measure(scaleLabel) + FOOTER_GAP.credit);
-    return { left, fit: fitCredit(credits, width - 2 * mapChrome.inset - left, measure) };
+    const fit = fitCredit(credits, width - 2 * mapChrome.inset - left, measure);
+    // The info button after a short credit's last line, or in place of a collapsed one.
+    const last = fit.lines[fit.lines.length - 1];
+    return { left, fit, infoLeft: last === undefined ? left : left + measure(last) };
   };
   const key = `${width} ${x} ${scaleLabel} ${credits.join()}`;
-  const [measured, setMeasured] = useState<{ key: string; left: number; fit: CreditFit } | null>(
+  const [measured, setMeasured] = useState<({ key: string } & ReturnType<typeof fitFor>) | null>(
     null,
   );
   useLayoutEffect(() => {
@@ -2197,11 +2193,7 @@ function useCreditFit(
     };
     setMeasured({ key, ...fitFor(measure) });
   });
-  const fallback = {
-    left: x + estimate(scaleLabel),
-    fit: fitCredit(credits, width - 2 * mapChrome.inset - x - estimate(scaleLabel)),
-  };
-  return { measureRef, ...(measured?.key === key ? measured : fallback) };
+  return { measureRef, ...(measured?.key === key ? measured : fitFor(estimate)) };
 }
 
 /**
@@ -2233,9 +2225,16 @@ function MapFooter(props: {
   const ride =
     'transition-[opacity,visibility,translate] [translate:var(--map-footer-shift,0px)_calc(-1*var(--map-footer-lift,0px))] in-data-sheet-dragging:transition-none';
   const { lines } = credit.fit;
+  const svg = useRef<SVGSVGElement>(null);
+  const rise = creditRise(lines.length, creditHasInfo(credit.fit));
+  useLayoutEffect(() => {
+    // The legend chips stack above the credit (MapLegend): set on the map's box they share.
+    svg.current?.parentElement?.style.setProperty('--map-credit-rise', `${rise}px`);
+  }, [rise]);
   return (
     <>
       <svg
+        ref={svg}
         aria-hidden="true"
         className="pointer-events-none absolute inset-0 block"
         width={width}
@@ -2287,31 +2286,56 @@ function MapFooter(props: {
           />
         </g>
       </svg>
-      {credit.fit.form === 'collapsed' ? (
-        <CreditInfo credits={props.credits} left={mapChrome.inset + credit.left} />
+      {creditHasInfo(credit.fit) ? (
+        <CreditInfo
+          credits={props.credits}
+          collapsed={credit.fit.form === 'collapsed'}
+          left={mapChrome.inset + credit.infoLeft}
+        />
       ) : null}
     </>
   );
 }
 
-/** The collapsed credit's 48 px target, centred on the footer line (never below the map). */
+/** The credit's info button's 48 px target, centred on the footer line (never below the map). */
 const CREDIT_INFO_BOTTOM = Math.max(
   0,
   FOOTER_BASELINE - sizes.minTapTarget / 2 - CREDIT_FIT.px / 3,
 );
 
 /**
- * The collapsed credit: "©" and an info button (a 48 px target) on the footer line, opening the
- * list of every credit; their whole words are under Layers' Map data too. It rides the footer
- * with a sheet (--map-footer-lift, --map-footer-shift) as the legend does; its place is a CSS
- * variable set on the element (CSSOM, so the CSP's style-src 'self' holds).
+ * How far the legend chips rise over their place above the footer line (`--map-credit-rise`),
+ * px: past a credit's second line, and with an info button, until the chip's own 48 px target
+ * clears the button's (UI Director's re-review, 2026-12-06: the chip covered the credit at 390).
  */
-function CreditInfo(props: { credits: readonly CreditId[]; left: number }) {
+export function creditRise(lines: number, info: boolean): number {
+  const { footer, legend } = mapChrome;
+  const chipBottom = footer.clearance + footer.height + legend.gap;
+  const chipHitBelow = (sizes.minTapTarget - legend.line) / 2;
+  return Math.max(
+    0,
+    (lines - 1) * CREDIT_LINE_HEIGHT,
+    info ? CREDIT_INFO_BOTTOM + sizes.minTapTarget - chipBottom + chipHitBelow : 0,
+  );
+}
+
+/**
+ * The credit's info button (a 48 px target) on the footer line, after a short credit's last line
+ * or, collapsed, as "©" in its place: it opens the list of every credit in full (`creditWords`);
+ * their whole words are under Layers' Map data too. It rides the footer with a sheet
+ * (--map-footer-lift, --map-footer-shift) as the legend does; its place is a CSS variable set on
+ * the element (CSSOM, so the CSP's style-src 'self' holds). Its icon starts at `left`, the target
+ * centred on it.
+ */
+function CreditInfo(props: { credits: readonly CreditId[]; collapsed: boolean; left: number }) {
   const ref = useRef<HTMLDivElement>(null);
+  // A short credit's icon sits a gap after its words; the target is centred on the icon.
+  const iconLeft = props.collapsed ? props.left : props.left + (CREDIT_FIT.info - CREDIT_ICON) / 2;
+  const left = props.collapsed ? props.left : iconLeft - (sizes.minTapTarget - CREDIT_ICON) / 2;
   useLayoutEffect(() => {
-    ref.current?.style.setProperty('--credit-left', `${props.left}px`);
+    ref.current?.style.setProperty('--credit-left', `${left}px`);
     ref.current?.style.setProperty('--credit-bottom', `${CREDIT_INFO_BOTTOM}px`);
-  }, [props.left]);
+  }, [left]);
   return (
     <div
       ref={ref}
@@ -2333,7 +2357,7 @@ function CreditInfo(props: { credits: readonly CreditId[]; left: number }) {
               focusRing,
             )}
           >
-            <span aria-hidden>{CREDIT_WORDS.mark}</span>
+            {props.collapsed ? <span aria-hidden>{CREDIT_WORDS.mark}</span> : null}
             <Info aria-hidden className="size-4" />
           </button>
         </PopoverTrigger>

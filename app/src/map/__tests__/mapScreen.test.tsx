@@ -81,7 +81,13 @@ import { NOW, hunterFixture, openStandFixture } from '../../test-utils/mapFixtur
 import { hitHeight, slopOf } from '../../test-utils/a11yAudit';
 import { inTheme } from '../../test-utils/themeAudit';
 import { COMPASS_HEIGHT, COMPASS_WORDS } from '../components/MapCompass';
-import { CONTROL_LABELS, GROUP_CELL, groupSurface, RESET_HINT } from '../components/MapControls';
+import {
+  CONTROL_LABELS,
+  GROUP_CELL,
+  GROUP_WIDTH,
+  groupSurface,
+  RESET_HINT,
+} from '../components/MapControls';
 import { BACK_TO_LAYERS, RESET_LAYERS, recentLabel } from '../components/LayersSheet';
 import { DOWNLOAD_THIS_AREA } from '../components/DownloadAreaSheet';
 import { FOOTER_GAP } from '../components/MapFooter';
@@ -251,27 +257,27 @@ function pillRect(): Rect {
   };
 }
 
-/** The icon group: its cells, 40 wide and 48 tall each, hairlines inside, from the right edge. */
 /** The compass: one group cell on its own, at its wrapper's corner. */
 function compassRect(): Rect {
   const wrapper = flat(byId('map-chrome-compass'));
   return {
-    x: SCENE.width - num(wrapper.right) - GROUP_CELL.width,
+    x: SCENE.width - num(wrapper.right) - GROUP_WIDTH,
     y: num(wrapper.top),
-    width: GROUP_CELL.width,
+    width: GROUP_WIDTH,
     height: COMPASS_HEIGHT,
   };
 }
 
+/** The icon group: its 48 px cells, hairlines inside, from the right edge. */
 function stackRect(): Rect {
   const wrapper = flat(byId('map-chrome-stack'));
   const cells = byId('map-chrome-stack').queryAll(
     (n) => n.props.accessibilityRole === 'button' && typeof n.type === 'string',
   ).length;
   return {
-    x: SCENE.width - num(wrapper.right) - GROUP_CELL.width,
+    x: SCENE.width - num(wrapper.right) - GROUP_WIDTH,
     y: num(wrapper.top),
-    width: GROUP_CELL.width,
+    width: GROUP_WIDTH,
     height: cells * GROUP_CELL.height + 2 * UI_BORDER_WIDTH,
   };
 }

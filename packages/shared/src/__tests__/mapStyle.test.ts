@@ -24,6 +24,7 @@ import {
   canTilt,
   CONTOUR_SOURCE,
   FOREST_PARK_CLASSES,
+  GRAIN_SOURCE,
   mapStyleThumb,
   styleSources,
   isLightMap,
@@ -235,6 +236,40 @@ describe('the map styles', () => {
     });
   });
 
+  it('give Night Scout a dim elevation grain under its shading, from the same elevation tiles', () => {
+    const topo = chooseBasemap(DEFAULT_LAYER_CHOICES, 'topo');
+    const night = buildMapStyle(topo, { theme: 'dark' });
+    const at = (id: string) => ids(night).indexOf(id);
+    expect(at('hillshade-grain')).toBeGreaterThan(-1);
+    expect(at('hillshade-grain')).toBeLessThan(at('hillshade'));
+    expect(night.layers[at('hillshade-grain')]!.paint).toEqual({
+      'raster-opacity': basemapPalettes.nightScout.shade.grain,
+      'raster-saturation': -1,
+    });
+    // The elevation tiles read as a picture: same tiles, so the same host and credit.
+    const grain = night.sources[GRAIN_SOURCE]!;
+    const dem = night.sources[STYLE_TILES.dem.source]!;
+    expect(grain.type).toBe('raster');
+    expect(grain.tiles).toEqual(dem.tiles);
+    expect(grain.attribution).toBe(dem.attribution);
+    expect(grain.encoding).toBeUndefined();
+    // Over the lifted ground, which is never the old near-black.
+    expect(basemapPalettes.nightScout.ground).not.toBe('#1C231A');
+    // Neither the aerial, Topo by day nor red light draws it.
+    for (const style of [
+      hybrid,
+      buildMapStyle(topo, { theme: 'light' }),
+      buildMapStyle(topo, { theme: 'red' }),
+    ]) {
+      expect(ids(style)).not.toContain('hillshade-grain');
+      expect(style.sources[GRAIN_SOURCE]).toBeUndefined();
+    }
+    // Hillshade off: no grain either.
+    const flat = buildMapStyle(switchOverlay(topo, 'hillshade', false), { theme: 'dark' });
+    expect(ids(flat)).not.toContain('hillshade-grain');
+    expect(flat.sources[GRAIN_SOURCE]).toBeUndefined();
+  });
+
   it('leave contours out by default: the USGS image on request, the pre-built tiles from the slot', () => {
     expect(CONTOUR_SOURCE).toBeNull();
     expect(ids(hybrid).some((id) => id.startsWith('contours'))).toBe(false);
@@ -270,10 +305,10 @@ describe('the map styles', () => {
   describe('tilted to 3D', () => {
     const tilted = basemapStyle('hybrid', { theme: 'dark', tilted: true });
 
-    it('raise Hunt Hybrid on the Terrarium elevation, 1.5 times, seen from 60 degrees', () => {
-      // The approved brief's pitch; the gestures may tilt on into MapLibre's fog (60 to 70).
-      expect(TILT.pitch).toBe(60);
-      expect(TILT.maxPitch).toBeGreaterThan(70);
+    it('raise Hunt Hybrid on the Terrarium elevation, 1.5 times, seen from 65 degrees', () => {
+      // Past MapLibre's 60, where its fog fades in (60 to 70); the gestures may tilt on to 72.
+      expect(TILT.pitch).toBe(65);
+      expect(TILT.maxPitch).toBe(72);
       expect(TILT.exaggeration).toBe(1.5);
       expect(tilted.terrain).toEqual({ source: TILT.source, exaggeration: 1.5 });
       // Its own source of the hillshade's tiles: the same host, so the CSP needs nothing new.

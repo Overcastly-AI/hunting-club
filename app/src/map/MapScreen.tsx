@@ -61,6 +61,7 @@ import {
 
 import { useClubEntitlement } from '../club/entitlement';
 import { CONTINENTAL_US_VIEW } from './basemaps';
+import { MapStyleThemeProvider } from './mapStyleTheme';
 import { useMapStyle } from './useMapStyle';
 import { useAutoHide } from './chrome/useAutoHide';
 import { AreaNames, AreasLayer } from './components/AreasLayer';
@@ -70,7 +71,7 @@ import { LayersSheet } from './components/LayersSheet';
 import { StandPickerSheet } from './components/StandPickerSheet';
 import { MapBottomSheet, type NearestStand } from './components/MapBottomSheet';
 import { MapCompass } from './components/MapCompass';
-import { controlCells, GROUP_CELL, groupHeight, MapControls } from './components/MapControls';
+import { controlCells, GROUP_WIDTH, groupHeight, MapControls } from './components/MapControls';
 import { MapFooter } from './components/MapFooter';
 import { MAP_CHROME_OFF, MapLayers } from './components/MapLayers';
 import { MapLegend } from './components/MapLegend';
@@ -215,7 +216,7 @@ export function MapScreen({
   const clubPack = clubPackFor(clubPacks, basemap);
   // The basemap and the overlays on (the shared style catalog), restyled only when they change.
   const textScale = useTextScale().scale;
-  const { style: mapStyle, onLight } = useMapStyle(choices, clubPack);
+  const { style: mapStyle, onLight, theme: styleTheme } = useMapStyle(choices, clubPack);
   // The club's stands with who is in each now: the nearest stand offered is always an open one.
   const clubStands = useClubStands(radio);
   // The club's property line and areas as saved on this phone: every member sees them, offline
@@ -507,7 +508,7 @@ export function MapScreen({
     importantForAccessibility: hidden ? ('no-hide-descendants' as const) : ('auto' as const),
   };
   const groupLabel = club?.clubName ?? 'Party';
-  const pillRoom = sheetMap.width - 3 * mapChrome.inset - GROUP_CELL.width - sheet.pillShift;
+  const pillRoom = sheetMap.width - 3 * mapChrome.inset - GROUP_WIDTH - sheet.pillShift;
   const sheetCommon = {
     mapTop,
     mapHeight,
@@ -529,48 +530,51 @@ export function MapScreen({
 
   return (
     <View style={styles.root} onLayout={onLayout} testID="map-screen">
-      <Map
-        ref={mapRef}
-        testID="map"
-        style={styles.map}
-        mapStyle={mapStyle}
-        {...MAP_CHROME_OFF}
-        onRegionWillChange={onRegionWillChange}
-        onRegionIsChanging={onRegionIsChanging}
-        onRegionDidChange={onRegionDidChange}
-        onPress={onMapPress}
-      >
-        <Camera
-          ref={cameraRef}
-          initialViewState={initialViewOf(opening, fitPadding(), initialView)}
-        />
-        {layers.areas && groundAreas ? (
-          <AreasLayer
-            areas={groundAreas}
-            onLight={onLight}
-            opacity={overlayOpacity(choices, 'areas')}
+      {/* The club's marks draw in the map style's theme (Night Scout, Red light). */}
+      <MapStyleThemeProvider value={styleTheme}>
+        <Map
+          ref={mapRef}
+          testID="map"
+          style={styles.map}
+          mapStyle={mapStyle}
+          {...MAP_CHROME_OFF}
+          onRegionWillChange={onRegionWillChange}
+          onRegionIsChanging={onRegionIsChanging}
+          onRegionDidChange={onRegionDidChange}
+          onPress={onMapPress}
+        >
+          <Camera
+            ref={cameraRef}
+            initialViewState={initialViewOf(opening, fitPadding(), initialView)}
           />
-        ) : null}
-        {ground?.boundary ? <PropertyLineLayer id="club-line" shape={ground.boundary} /> : null}
-        <AreaNames labels={labels.areas} />
-        <MapLayers
-          data={data}
-          alerts={alerts}
-          now={now}
-          layers={layers}
-          standLabels={labels.stands}
-          hunterLabels={labels.hunters}
-          onStandPress={onStandPress}
-          selectedStand={selectedStand}
-        />
-        {overlayShapes.length ? (
-          <SharedShapesLayer id="chat-shapes" shapes={overlayShapes} />
-        ) : null}
-        {/* No scent cone while the wind is calm or unknown, or with its layer off. */}
-        {you ? (
-          <YouMarker position={you} windFromDeg={layers.scent ? readout.wind.fromDeg : null} />
-        ) : null}
-      </Map>
+          {layers.areas && groundAreas ? (
+            <AreasLayer
+              areas={groundAreas}
+              onLight={onLight}
+              opacity={overlayOpacity(choices, 'areas')}
+            />
+          ) : null}
+          {ground?.boundary ? <PropertyLineLayer id="club-line" shape={ground.boundary} /> : null}
+          <AreaNames labels={labels.areas} />
+          <MapLayers
+            data={data}
+            alerts={alerts}
+            now={now}
+            layers={layers}
+            standLabels={labels.stands}
+            hunterLabels={labels.hunters}
+            onStandPress={onStandPress}
+            selectedStand={selectedStand}
+          />
+          {overlayShapes.length ? (
+            <SharedShapesLayer id="chat-shapes" shapes={overlayShapes} />
+          ) : null}
+          {/* No scent cone while the wind is calm or unknown, or with its layer off. */}
+          {you ? (
+            <YouMarker position={you} windFromDeg={layers.scent ? readout.wind.fromDeg : null} />
+          ) : null}
+        </Map>
+      </MapStyleThemeProvider>
 
       <Animated.View
         testID="map-chrome-pill"

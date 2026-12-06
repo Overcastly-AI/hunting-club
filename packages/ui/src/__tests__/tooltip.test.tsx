@@ -5,7 +5,7 @@ import { HOVER_POINTER_MEDIA } from '@huntclub/design';
 import { act, fireEvent, render, screen } from '@testing-library/react';
 import { Button } from '../components/button';
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '../components/tooltip';
-import { focusQuietly } from '../lib/focus';
+import { focusQuietly, markQuiet } from '../lib/focus';
 import { matchMediaOnly } from '../testing/media';
 import { usePointerEvents } from '../testing/pointer';
 
@@ -66,6 +66,30 @@ describe('Tooltip', () => {
     act(() => button.blur());
     act(() => button.focus());
     expect((await screen.findByRole('tooltip')).textContent).toBe('Layers');
+  });
+
+  it('opens on no focus while a finger was the last input, until a key is pressed', async () => {
+    const button = renderLayers();
+    // A tap closed a sheet; focus comes back to the button by script, not quietly.
+    fireEvent.touchStart(document.body);
+    act(() => button.focus());
+    expect(await tooltip()).toBeNull();
+    act(() => button.blur());
+    // Tab: the keyboard's focus opens it.
+    fireEvent.keyDown(document.body, { key: 'Tab' });
+    act(() => button.focus());
+    expect((await screen.findByRole('tooltip')).textContent).toBe('Layers');
+  });
+
+  it('opens on no focus the closing <dialog> gives back itself, marked quiet before it closes', async () => {
+    const button = renderLayers();
+    const clear = markQuiet(button);
+    act(() => button.focus()); // WebKit's own focus return on dialog.close()
+    expect(await tooltip()).toBeNull();
+    // The mark lasts until it loses focus.
+    act(() => button.blur());
+    expect(button.hasAttribute('data-quiet-focus')).toBe(false);
+    clear();
   });
 
   it('never opens on the hover a touch leaves, until a real mouse moves', async () => {

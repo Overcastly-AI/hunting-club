@@ -35,7 +35,7 @@ export const COMPASS_HEIGHT = GROUP_CELL.height + 2 * UI_BORDER_WIDTH;
 
 /** The dial inside the cell's edge: it turns about its middle. */
 export const COMPASS_DIAL = {
-  width: GROUP_CELL.width - 2 * UI_BORDER_WIDTH,
+  width: GROUP_CELL.width,
   height: GROUP_CELL.height,
 } as const;
 

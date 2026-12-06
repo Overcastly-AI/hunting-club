@@ -75,7 +75,7 @@ export function tokenVariables(): Record<string, string> {
 
 /** The map chrome spec as `--map-chrome-*` variables (px and ms), e.g. `--map-chrome-pill-height`. */
 export function mapChromeVariables(): Record<string, string> {
-  const { inset, pill, stack, sheet, footer, legend, autoHide, labels } = mapChrome;
+  const { inset, pill, stack, iconGroup, sheet, footer, legend, autoHide, labels } = mapChrome;
   const px = (n: number) => `${n}px`;
   return {
     '--map-chrome-inset': px(inset),
@@ -87,6 +87,7 @@ export function mapChromeVariables(): Record<string, string> {
     '--map-chrome-stack-gap': px(stack.gap),
     '--map-chrome-zoom-width': px(stack.zoomWidth),
     '--map-chrome-zoom-height': px(stack.zoomHeight),
+    '--map-chrome-icon-cell': px(iconGroup.cell),
     '--map-chrome-sheet-handle': px(sheet.handleZone),
     '--map-chrome-grabber-width': px(sizes.grabberWidth),
     '--map-chrome-grabber-height': px(sizes.grabberHeight),
