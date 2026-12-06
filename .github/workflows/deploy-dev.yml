@@ -1,6 +1,6 @@
 name: Deploy dev
 
-# Deploys the Web and Api stacks to the dev account from main: automatically on every
+# Deploys the Web, Api and Tiles stacks to the dev account from main: automatically on every
 # push to main that touches deployable code (paths below: the Web stack serves both web/
 # and the public site in site/; app/ and docs/ don't deploy),
 # and manually from Actions → Deploy dev.
@@ -40,7 +40,7 @@ concurrency:
 
 jobs:
   deploy:
-    name: Deploy HuntClub-dev-Web and HuntClub-dev-Api
+    name: Deploy HuntClub-dev-Web, HuntClub-dev-Api and HuntClub-dev-Tiles
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 45
@@ -72,7 +72,7 @@ jobs:
       - name: Deploy
         working-directory: infra
         run: >-
-          npx cdk deploy HuntClub-dev-Web HuntClub-dev-Api
+          npx cdk deploy HuntClub-dev-Web HuntClub-dev-Api HuntClub-dev-Tiles
           --app cdk.out
           --require-approval never
           --outputs-file cdk-outputs.json

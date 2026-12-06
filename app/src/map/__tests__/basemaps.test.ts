@@ -20,12 +20,16 @@ const pack = {
 };
 
 it('draws the shared style: Hunt Hybrid by default, in the dark theme unless told', () => {
-  expect(basemapStyle('hybrid')).toEqual(buildMapStyle(DEFAULT_LAYER_CHOICES, { theme: 'dark' }));
+  expect(basemapStyle('hybrid')).toEqual(
+    buildMapStyle(DEFAULT_LAYER_CHOICES, { theme: 'dark', tileHost: null }),
+  );
   expect(basemapStyle('topo', undefined, 'light').name).toBe('Hunt Topo');
   // Red light is its own style, named as the picker lists it.
   expect(basemapStyle('topo', undefined, 'red').name).toBe(basemapPalettes.redLight.name);
   const choices = switchOverlay(chooseBasemap(DEFAULT_LAYER_CHOICES, 'aerial'), 'water', true);
-  expect(mapStyle(choices, undefined, 'light')).toEqual(buildMapStyle(choices, { theme: 'light' }));
+  expect(mapStyle(choices, undefined, 'light')).toEqual(
+    buildMapStyle(choices, { theme: 'light', tileHost: null }),
+  );
 });
 
 it('reads the club pack from the PMTiles file on the phone, right above the base', () => {

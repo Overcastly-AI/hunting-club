@@ -12,9 +12,10 @@ import { cloudFor } from './cloud';
  * cspViolations from @huntclub/site/csp).
  * The admin calls Cognito (sign-in), the club API and the public place search's services (the
  * club map's search, placeSearchOrigins('web'): USGS The National Map), and the map's tile
- * hosts. The map is MapLibre GL JS (web/src/map/maplibre.ts): it fetches the style catalog's
- * tiles, glyphs and TileJSON straight from their hosts (connect-src and img-src allow exactly
- * the catalog's MAP_TILE_ORIGINS, no CloudFront mirror), decodes them into blob: and data:
+ * host. The map is MapLibre GL JS (web/src/map/maplibre.ts): it fetches the style catalog's
+ * tiles, glyphs, TileJSON and contours from our one tile host (connect-src and img-src allow
+ * exactly the catalog's MAP_TILE_ORIGINS: the CloudFront mirror, stacks/tiles-stack.ts), decodes
+ * them into blob: and data:
  * images, runs its worker from our own file (worker-src 'self') and its stylesheet is bundled
  * (style-src 'self'). Stripe Checkout is a full-page navigation, which the CSP does not
  * restrict. No page may be framed.

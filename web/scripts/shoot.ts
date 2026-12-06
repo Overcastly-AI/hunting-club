@@ -39,6 +39,9 @@
 // set); the shots wait for the network to settle so the tiles are in the picture.
 // Uses the preinstalled Playwright (never `playwright install`).
 //
+// Before the tile host is deployed (or to try a contour build), TILE_HOST_CONTOURS=<archive>
+// stands in for it (tileHostStandIn.ts).
+//
 //   npm run build:kit -w @huntclub/web
 //   cd web && NODE_USE_ENV_PROXY=1 NODE_PATH=/opt/node-tools/node_modules \
 //     node ../scripts/run-ts.mjs scripts/shoot.ts [folder] [shot,shot,...]
@@ -86,6 +89,7 @@ import { PAGES } from '../src/shell/routes';
 import { MEASURED_CONTROLS, type MeasuredControl } from '@huntclub/ui/kit/gallery';
 import { UI_KIT_HASH } from '../src/kit/routes';
 import { serveKit } from './kitServer';
+import { standInTileHost, type RoutableContext } from './tileHostStandIn';
 
 const WEB = process.cwd();
 const [FOLDER = 'm2', ONLY_SHOTS] = process.argv.slice(2);
@@ -1780,7 +1784,7 @@ async function main() {
   interface Engine {
     launch(o: object): Promise<Browser>;
   }
-  interface Context {
+  interface Context extends RoutableContext {
     addInitScript(script: string): Promise<void>;
     newCDPSession(page: Page): Promise<Cdp>;
     newPage(): Promise<
@@ -1796,6 +1800,12 @@ async function main() {
   const browser = await playwright.chromium.launch(
     proxy ? { proxy: { server: proxy, bypass: '127.0.0.1,localhost' } } : {},
   );
+  const contours = process.env.TILE_HOST_CONTOURS;
+  const newContext = async (o: object, engine: Browser = browser) => {
+    const context = await engine.newContext(o);
+    if (contours) await standInTileHost(context, contours);
+    return context;
+  };
   const problems: string[] = [];
   const coverage: string[] = [];
   let count = 0;
@@ -1808,14 +1818,17 @@ async function main() {
       if (!webkit) console.log('WebKit is not installed here: its phone checks are skipped.');
       const opener =
         (engine: Browser) => async (scenario: string, hash: string, phone: PhoneViewport) => {
-          const context = await engine.newContext({
-            viewport: { width: phone.width, height: phone.height },
-            deviceScaleFactor: 1,
-            isMobile: true,
-            hasTouch: true,
-            reducedMotion: 'reduce',
-            timezoneId: 'America/Chicago',
-          });
+          const context = await newContext(
+            {
+              viewport: { width: phone.width, height: phone.height },
+              deviceScaleFactor: 1,
+              isMobile: true,
+              hasTouch: true,
+              reducedMotion: 'reduce',
+              timezoneId: 'America/Chicago',
+            },
+            engine,
+          );
           const page = (await context.newPage()) as unknown as PhonePage;
           await page.goto(`${origin}${ADMIN_PATH}?demo=${scenario}${hash}`);
           await page.waitForSelector('h1');
@@ -1840,7 +1853,7 @@ async function main() {
         for (const theme of Object.keys(THEMES) as (keyof typeof THEMES)[]) {
           if (shot.only && !shot.only.some(([w, t]) => w === width && t === theme)) continue;
           if (viewport.touch && !shot.viewports && theme !== 'dark') continue;
-          const context = await browser.newContext({
+          const context = await newContext({
             viewport: { width, height: viewport.height },
             deviceScaleFactor: 1,
             ...(viewport.touch ? { isMobile: true, hasTouch: true } : {}),

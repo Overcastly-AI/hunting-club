@@ -38,7 +38,21 @@ export const API_ENV = {
   mapPackBuilder: 'MAP_PACK_BUILDER_FUNCTION',
   /** Bucket the map-pack builder writes packs/ into (the web stack's bucket). */
   mapPackBucket: 'MAP_PACK_BUCKET',
+  /** The tile bucket (TileJSON copy, contours) and the tile host's https origin. */
+  tileBucket: 'TILE_BUCKET',
+  tileHost: 'TILE_HOST',
 } as const;
+
+/** The tile host's bucket: our copy of OpenFreeMap's TileJSON and the contours (tiles-stack.ts). */
+export const tileBucketName = (config: Pick<EnvConfig, 'name' | 'account'>): string =>
+  `${PROJECT}-tiles-${config.name}-${config.account}`;
+
+/**
+ * The role the Contours workflow assumes (GitHub OIDC) to upload a build: it may only write
+ * under contours/ in the tile bucket.
+ */
+export const contoursUploadRoleName = (config: Pick<EnvConfig, 'name'>): string =>
+  `${PROJECT}-contours-upload-${config.name}`;
 
 /** SSM parameter name for a secret: `/hunt-club-mesh/<env>/<name>` (owner decision 2026-11-26). */
 export function secretParameterName(env: string, key: SecretKey): string {
@@ -80,6 +94,15 @@ export interface EnvConfig {
     readonly appClientId: string;
     /** Web admin page client; set once it exists. */
     readonly webClientId?: string;
+  };
+  /**
+   * GitHub OIDC: the account's provider for token.actions.githubusercontent.com (created by the
+   * owner's operator) and the token subject of this repo's environment, which the Contours
+   * workflow's upload role trusts (the same subject as the deploy role's).
+   */
+  readonly github: {
+    readonly oidcProviderArn: string;
+    readonly oidcSubject: string;
   };
   /**
    * Universal / app link verification. Files are only published once these are known:

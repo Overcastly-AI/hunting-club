@@ -10,6 +10,7 @@ import {
   serviceCredit,
 } from '@huntclub/shared';
 import { parseHeader } from '@huntclub/pmtiles/reader';
+import { TILE_TYPE, writePmtiles } from '@huntclub/pmtiles';
 import { basemapPack } from '../map/basemap';
 import { BASEMAP_THUMBS } from '../map/basemapThumbs';
 import { onPackUnreadable, packProtocol, packSource, type ReadyPack } from '../map/packProtocol';
@@ -23,6 +24,7 @@ import {
   packArchive,
   packFetch,
   packTileUrl,
+  tileBytes,
 } from '../testing/packArchive';
 
 const BOUNDS = polygonBounds(SAMPLE_PROPERTY.boundary);
@@ -76,12 +78,12 @@ describe('reading a pack', () => {
     const tile = packProtocol({ read: () => memoryRead(packArchive(pack)), gunzip: nodeGunzip });
     const z = tileZoomOf(pack.maxZoom);
     const range = tileRangeAt(BOUNDS, z);
-    const { data } = await tile({ url: packTileUrl(pack, z, range.minX, range.minY) });
+    const data = await tileBytes(tile, packTileUrl(pack, z, range.minX, range.minY));
     expect(new TextDecoder().decode(data)).toBe(`tile ${z}/${range.minX}/${range.minY}`);
     // Outside the pack: MapLibre draws an empty body as nothing (the base under it shows).
-    expect((await tile({ url: packTileUrl(pack, z, 0, 0) })).data.byteLength).toBe(0);
+    expect((await tileBytes(tile, packTileUrl(pack, z, 0, 0))).byteLength).toBe(0);
     expect(
-      (await tile({ url: packTileUrl(pack, z + 1, range.minX, range.minY) })).data.byteLength,
+      (await tileBytes(tile, packTileUrl(pack, z + 1, range.minX, range.minY))).byteLength,
     ).toBe(0);
     // Not a pack tile, or an archive that cannot be read: still an error.
     await expect(tile({ url: 'https://example.test/1/2/3' })).rejects.toThrow();
@@ -90,6 +92,28 @@ describe('reading a pack', () => {
       gunzip: nodeGunzip,
     });
     await expect(offline({ url: packTileUrl(pack, z, range.minX, range.minY) })).rejects.toThrow();
+  });
+
+  it('answers a whole archive (the contours on the tile host) with its TileJSON, then its tiles', async () => {
+    const url = 'https://tiles.example.test/contours/v/contours.pmtiles';
+    const archive = writePmtiles([{ z: 10, x: 268, y: 410, data: Buffer.from('lines') }], {
+      tileType: TILE_TYPE.mvt,
+      bounds: [-86, 33, -85, 34],
+    });
+    const read = vi.fn(() => memoryRead(archive));
+    const protocol = packProtocol({ read, gunzip: nodeGunzip });
+    const { data } = await protocol({ url: `pmtiles://${url}` });
+    expect(data).toEqual({
+      tilejson: '3.0.0',
+      tiles: [`pmtiles://${url}/{z}/{x}/{y}`],
+      minzoom: 10,
+      maxzoom: 10,
+      bounds: [-86, 33, -85, 34],
+    });
+    const bytes = await tileBytes(protocol, `pmtiles://${url}/10/268/410`);
+    expect(new TextDecoder().decode(bytes)).toBe('lines');
+    // Opened once, at its own URL.
+    expect(read.mock.calls).toEqual([[url]]);
   });
 
   it('reports an archive it cannot open (not an archive: an index.html at its URL), each try', async () => {
@@ -151,7 +175,7 @@ describe('the sample pack behind the sign-in form', () => {
     const range = tileRangeAt(SAMPLE_PACK.bounds, header.maxZoom);
     for (let x = range.minX; x <= range.maxX; x++)
       for (let y = range.minY; y <= range.maxY; y++) {
-        const { data } = await tile({ url: packTileUrl(SAMPLE_PACK, header.maxZoom, x, y) });
+        const data = await tileBytes(tile, packTileUrl(SAMPLE_PACK, header.maxZoom, x, y));
         // JPEG, every one.
         expect([...new Uint8Array(data).subarray(0, 2)]).toEqual([0xff, 0xd8]);
       }

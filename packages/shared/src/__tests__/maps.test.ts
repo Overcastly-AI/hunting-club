@@ -79,11 +79,10 @@ describe('shared map maths', () => {
     expect(fillTileUrl('https://h/x?bbox={bbox-epsg-3857}&f=image', 1, 1, 0)).toBe(
       `https://h/x?bbox=0,0,${EARTH_CIRCUMFERENCE_METRES / 2},${EARTH_CIRCUMFERENCE_METRES / 2}&f=image`,
     );
-    const url = new URL(tileUrl('contours', 15, 9000, 12000));
-    expect(url.origin + url.pathname).toBe(
-      'https://carto.nationalmap.gov/arcgis/rest/services/contours/MapServer/export',
-    );
-    expect(Object.fromEntries(url.searchParams)).toEqual({
+    const url = new URL(tileUrl('publicLand', 15, 9000, 12000));
+    const { dynamicLayers, ...params } = Object.fromEntries(url.searchParams);
+    expect(dynamicLayers).toBeDefined();
+    expect(params).toEqual({
       bbox: tileMercatorBox(15, 9000, 12000).join(','),
       bboxSR: '3857',
       imageSR: '3857',
@@ -103,9 +102,7 @@ describe('shared map maths', () => {
     expect(url.origin + url.pathname).toBe(
       'https://edits.nationalmap.gov/arcgis/rest/services/PAD-US/PAD_US/MapServer/export',
     );
-    // Drawn as the contours are, plus our renderer.
-    const { dynamicLayers, ...rest } = Object.fromEntries(url.searchParams);
-    expect(rest).toEqual(Object.fromEntries(new URL(tileUrl('contours', 12, x, y)).searchParams));
+    const dynamicLayers = url.searchParams.get('dynamicLayers');
     expect(url.searchParams.get('bbox')).toBe(tileMercatorBox(12, x, y).join(','));
     expect(url.searchParams.has('layers')).toBe(false);
     // The template has no braces but the box's: MapLibre and fillTileUrl fill only that.
@@ -157,7 +154,7 @@ describe('shared map maths', () => {
   });
 
   it('serves the USGS overlays as exports, live from their first zoom', () => {
-    expect(Object.keys(OVERLAY_TILES)).toEqual(['publicLand', 'contours']);
+    expect(Object.keys(OVERLAY_TILES)).toEqual(['publicLand']);
     for (const service of Object.values(OVERLAY_TILES)) {
       expect(service).toMatchObject({ kind: 'export', format: 'raster', tileSize: 256 });
       expect(service.tileUrl).toContain('bbox={bbox-epsg-3857}');

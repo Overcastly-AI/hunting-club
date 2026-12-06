@@ -1,8 +1,8 @@
 // The club plan: the club's own property line, areas and stands, for the admin pages where the
 // map is the page (docs/DESIGN.md "The map is the page"). Under it, the ground MapLibre draws
 // (engine.ts): the shared style catalog's style for the chosen layers (mapStyle.ts
-// `buildMapStyle`: Hunt Hybrid, Hunt Topo or Night Scout and the overlays on, read straight from
-// the hosts the CSP allows, MAP_TILE_ORIGINS), with the club's own map pack right above its base
+// `buildMapStyle`: Hunt Hybrid, Hunt Topo or Night Scout and the overlays on, read through our
+// tile host, the one host the CSP allows, MAP_TILE_ORIGINS), with the club's own map pack right above its base
 // when one is ready, which still shows offline; with neither, a plain ground. An
 // `interactive` map pans and zooms (drag, wheel, arrow keys, its own buttons on a desktop, and
 // on touch a two-finger pinch anywhere on the map or a double tap on its ground) and goes

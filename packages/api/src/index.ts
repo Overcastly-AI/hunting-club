@@ -14,10 +14,18 @@ export {
 export { readSecureParameter } from './secrets';
 export { createStripeWebhook, type StripeWebhookDeps, type ThinEvent } from './stripeWebhook';
 export { clubDataForTable } from '@huntclub/club-data';
-export { connectStripe, mapPackStarter, mapPackUploader } from './clients';
+export {
+  connectStripe,
+  mapPackStarter,
+  mapPackUploader,
+  hostedContours,
+  tileJsonUploader,
+} from './clients';
+export { refreshTileJson, type TileJsonMirrorDeps } from './tileJson';
 export {
   MapPackBuildError,
   buildMapPack,
+  extractContours,
   politeTileFetcher,
   type MapPackBuilderDeps,
   type TileFetcher,

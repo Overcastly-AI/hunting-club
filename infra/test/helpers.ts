@@ -22,6 +22,7 @@ export function synthTemplates(overrides: Partial<EnvConfig> = {}) {
   return {
     web: Template.fromStack(stacks.web),
     api: Template.fromStack(stacks.api),
+    tiles: Template.fromStack(stacks.tiles),
   };
 }
 

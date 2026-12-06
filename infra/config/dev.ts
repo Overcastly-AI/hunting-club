@@ -34,6 +34,11 @@ export const dev: EnvConfig = {
       },
     },
   },
+  // docs/STATUS.md requests #4 and #7: this org's ID-based OIDC subject for the dev environment.
+  github: {
+    oidcProviderArn: 'arn:aws:iam::054825383623:oidc-provider/token.actions.githubusercontent.com',
+    oidcSubject: 'repo:Overcastly-AI@282247350/hunting-club@1472690296:environment:dev',
+  },
   // Public ids shared with the app and web admin (one source: @huntclub/shared/cloud).
   cognito: {
     userPoolId: CLOUD_ENVIRONMENTS.dev.userPoolId,
