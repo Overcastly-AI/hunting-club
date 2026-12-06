@@ -1,4 +1,4 @@
-import { mapChrome, UI_BORDER_WIDTH, uiColorName } from '@huntclub/design';
+import { imageryColor, mapChrome, UI_BORDER_WIDTH, uiColorName } from '@huntclub/design';
 import {
   LEGEND_WORDS,
   legendToggleHint,
@@ -10,13 +10,14 @@ import { ChevronDown, ChevronUp, X } from 'lucide-react-native';
 import { Pressable, ScrollView, Text, View } from 'react-native';
 
 import {
-  colors,
   makeUiStyles,
-  mapTextHalo,
-  maxFontScale,
+  mapMarkHalo,
+  mapPictureOf,
   sizes,
   spacing,
   uiText,
+  useMapPicture,
+  useTextScale,
   useUiTheme,
 } from '../../theme';
 import { hitSlop } from '../../ui/hit';
@@ -49,6 +50,7 @@ export function MapLegend({
 }) {
   const styles = useStyles();
   const ui = useUiTheme();
+  const { maxMultiplier } = useTextScale();
   return (
     <View testID="map-legend" style={styles.legends}>
       {legends.map((layer) => {
@@ -68,13 +70,13 @@ export function MapLegend({
             <View style={layer.open ? styles.title : styles.line}>
               <Text
                 accessibilityRole="header"
-                maxFontSizeMultiplier={maxFontScale}
+                maxFontSizeMultiplier={maxMultiplier}
                 style={[styles.headName, styles.name]}
               >
                 {layer.label}
               </Text>
               {layer.legend.note ? (
-                <Text maxFontSizeMultiplier={maxFontScale} style={styles.headNote}>
+                <Text maxFontSizeMultiplier={maxMultiplier} style={styles.headNote}>
                   {layer.legend.note}
                 </Text>
               ) : null}
@@ -133,7 +135,8 @@ export function MapLegend({
 /**
  * Stops' colours as `size` px squares in a row, edged in the map text's colour on the halo: one
  * beside its words when open; the whole strip on the folded line, `onHead`, edged in the head's
- * ink. The colours are the layer's tokens (map data, not theme colours).
+ * ink. The colours are the layer's tokens (map data, not theme colours), drawn as the map draws
+ * them (red light greys and dims them under its veil, `imageryColor`).
  */
 function Swatches({
   stops,
@@ -145,13 +148,14 @@ function Swatches({
   onHead?: boolean;
 }) {
   const styles = useStyles();
+  const picture = useMapPicture();
   return (
     <View testID="legend-swatches" style={[styles.swatches, onHead && styles.headSwatches]}>
       {stops.map((stop) => (
         <View
           key={stop.label}
           testID="legend-swatch"
-          style={{ width: size, height: size, backgroundColor: stop.color }}
+          style={{ width: size, height: size, backgroundColor: imageryColor(stop.color, picture) }}
         />
       ))}
     </View>
@@ -211,11 +215,8 @@ const useStyles = makeUiStyles((ui) => ({
   swatches: {
     flexDirection: 'row',
     borderWidth: sizes.hairline,
-    borderColor: colors.text,
-    shadowColor: mapTextHalo.textShadowColor,
-    shadowOpacity: 1,
-    shadowRadius: sizes.mapHaloWidth,
-    shadowOffset: { width: 0, height: 0 },
+    borderColor: mapPictureOf(ui).text,
+    ...mapMarkHalo(mapPictureOf(ui)),
   },
   name: { flexShrink: 1 },
   stop: { ...uiText('mapDetail'), flexShrink: 1 },

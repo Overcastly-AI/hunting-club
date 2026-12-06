@@ -2,7 +2,15 @@
 // app's components read exists. A colour RN cannot parse (a CSS-only syntax such as color-mix() or
 // oklch()) or a missing one (undefined) draws nothing, silently: the map HUD drew with no fill on
 // Android because it read `ui.colors.hud`, which the theme did not have.
-import { areaOutline, boundary, mapPlanColors, themes, UI_EFFECT_COLORS } from '@huntclub/design';
+import {
+  areaOutline,
+  boundary,
+  mapPictures,
+  mapPlanColors,
+  themes,
+  UI_EFFECT_COLORS,
+  type ThemeName,
+} from '@huntclub/design';
 import { processColor } from 'react-native';
 
 import { basemapSwatch, colors, mapTextHalo, uiThemes } from '..';
@@ -14,7 +22,7 @@ function colourLeaves(name: string, value: unknown): [string, string][] {
   return Object.entries(value).flatMap(([k, v]) => colourLeaves(`${name}.${k}`, v));
 }
 
-const SCHEMES = ['dark', 'light'] as const;
+const SCHEMES = Object.keys(themes) as ThemeName[];
 
 /** React Native's own boxShadow parser (untyped; the one the renderer runs on both platforms). */
 const processBoxShadow = jest.requireActual<{
@@ -33,7 +41,14 @@ const APP_COLOURS: [string, string][] = [
   ['boundary.onLight.halo', boundary.onLight.halo],
   ['areaOutline.color', areaOutline.color],
   ['areaOutline.halo.color', areaOutline.halo.color],
-  ['mapTextHalo.textShadowColor', mapTextHalo.textShadowColor],
+  ...SCHEMES.flatMap((s) => colourLeaves(`mapPictures.${s}`, mapPictures[s])),
+  ...SCHEMES.map(
+    (s) =>
+      [`mapTextHalo(${s}).textShadowColor`, mapTextHalo(mapPictures[s]).textShadowColor] as [
+        string,
+        string,
+      ],
+  ),
 ];
 
 describe('React Native colour formats', () => {

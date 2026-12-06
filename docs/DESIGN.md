@@ -43,8 +43,16 @@ section 1.2 and generated into `packages/ui/src/theme.css` and the app's theme. 
   `destructive`, `success`, `info`, `alert` (unread badge, north arrow), `wind`, and the map's own
   `map-line` and `map-casing`. Status is never colour alone: an icon and a word go with it.
 
-Every pair (text 4.5:1, control edges and rings 3:1, the daylight 7:1 body rule) is checked in both
-themes by `packages/design/scripts/__tests__/theme.test.ts`; `docs/design/contrast-table.md` is
+- **Red light (app only, Settings → Theme, WP7):** a third theme, `redTheme`, for before dawn: deep
+  reds on near-black (`#060101`), nothing bright, white or blue, every token's luminance at most
+  0.35. Status keeps its icon and word, since every colour is a red; Ask for a Hand takes the
+  warmest tone (`warning`) with its hand icon and words, never an alarm. The map follows it
+  (`mapPictures.red`): imagery greyed and dimmed (`RED_LIGHT_IMAGERY`) under a red veil, and the
+  map's labels, lines and areas in its reds. The QR code stays dark on light so a camera can read
+  it. The web keeps System, Dark and Light.
+
+Every pair (text 4.5:1, control edges and rings 3:1, the daylight 7:1 body rule) is checked in every
+theme by `packages/design/scripts/__tests__/theme.test.ts`; `docs/design/contrast-table.md` is
 generated from it.
 
 ## Archivo
@@ -68,6 +76,12 @@ desktop size (1024 and wider with a fine pointer) and a touch size:
 | map labels | 13 | 13 | on a 3 px halo in `card` |
 
 **Nothing is under 13 px, on or off the map.** Text is left aligned.
+
+**Text size** (app, Settings → Text size, WP7): Same as my phone, or 100% to 200% in steps of 25
+(`textScaleFor` in `packages/design/src/textSize.ts`). Every style above scales from its base, so
+map labels never drop under 13 px and body never under 16; the total with the phone's own setting
+stops at 200%. The screens are checked at the app's 200% with the phone at 100%, as at the phone's
+200%.
 
 ## Controls: drawn size and hit area
 

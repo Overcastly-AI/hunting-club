@@ -19,3 +19,4 @@ export * as Protobufs from './protobufs';
 export * from './codec/joinKind';
 export * from './codec/telemetry';
 export * from './battery';
+export * from './loraNames';

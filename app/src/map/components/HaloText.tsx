@@ -1,21 +1,24 @@
-import { StyleSheet, Text, type TextProps } from 'react-native';
+import { Text, type TextProps } from 'react-native';
 
-import { colors, mapTextHalo, maxFontScale, uiText } from '../../theme';
+import { makeUiStyles, mapPictureOf, mapTextHalo, uiText, useTextScale } from '../../theme';
 
 /**
- * Text drawn on the map: at least 13 px with the dark map-halo outline. Follows
- * the system text size up to `maxFontScale`, then stops so markers stay on the map.
+ * Text drawn on the map: at least 13 px in the map's ink on its halo (in red light, both reds).
+ * Follows the text size up to 200%, then stops so markers stay on the map.
  */
 export function HaloText({ style, ...props }: TextProps) {
+  const styles = useStyles();
+  const { maxMultiplier } = useTextScale();
   return (
     <Text
-      maxFontSizeMultiplier={maxFontScale}
+      maxFontSizeMultiplier={maxMultiplier}
       {...props}
-      style={[styles.text, style, mapTextHalo]}
+      style={[styles.text, style, styles.halo]}
     />
   );
 }
 
-const styles = StyleSheet.create({
-  text: { ...uiText('mapLabel'), color: colors.text },
-});
+const useStyles = makeUiStyles((ui) => ({
+  text: { ...uiText('mapLabel'), color: mapPictureOf(ui).text },
+  halo: mapTextHalo(mapPictureOf(ui)),
+}));

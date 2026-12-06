@@ -118,7 +118,7 @@ import { useSavedMaps } from '../../map/useMapPacks';
 import { useYourLocation } from '../../map/useYourLocation';
 import { useReduceMotion } from '../../hooks/useReduceMotion';
 import { cameraViewOf, groundPoint, type CameraView } from '../../map/geo';
-import { makeUiStyles, mapTextScale, spacing, uiText } from '../../theme';
+import { makeUiStyles, spacing, uiText, useMapPicture, useTextScale } from '../../theme';
 import { useClub, useClubMapPacks, type EditOutcome } from '../ClubProvider';
 import { entitlementOf } from '../entitlement';
 import { RefusedEdits } from '../RefusedEdits';
@@ -271,9 +271,11 @@ export function ClubMapEditor({
     choices.basemap,
   );
   const draws = JSON.stringify(rasterDraws(choices));
+  const picture = useMapPicture();
+  const textScale = useTextScale().scale;
   const mapStyle = useMemo(
-    () => rasterStyle(JSON.parse(draws) as ReturnType<typeof rasterDraws>, clubPack),
-    [draws, clubPack],
+    () => rasterStyle(JSON.parse(draws) as ReturnType<typeof rasterDraws>, clubPack, picture),
+    [draws, clubPack, picture],
   );
   const frame: MapFrame | null = view ? { view, size } : null;
   // The map below the status bar, and the sheet on it (sheetLayout, as the Map tab lays it out).
@@ -572,7 +574,7 @@ export function ClubMapEditor({
           sheetCovers(sheet, sheetMap, { x: insets.left, y: mapTop }),
           [],
           0,
-          mapTextScale(window.fontScale),
+          textScale,
         ).areas
       : [];
   const areaName = (id: string) => plan?.areas.find((a) => a.id === id)?.name ?? '';

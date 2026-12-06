@@ -12,9 +12,27 @@ import {
 } from '@huntclub/design';
 
 import { fontSources } from './fonts';
-import { ThemeProvider, resolveThemeName, useTheme, useThemePreference } from './ThemeProvider';
-import { mapTextHalo, mapTextScale, maxFontScale, tabularNums } from './typography';
-import { makeUiStyles, uiText, uiThemes, useUiTheme, type UiTheme } from './ui';
+import {
+  ThemeProvider,
+  resolveThemeName,
+  useTextScale,
+  useTextSizePreference,
+  useTheme,
+  useThemeName,
+  useThemePreference,
+  type TextScale,
+} from './ThemeProvider';
+import { mapMarkHalo, mapTextHalo, mapTextScale, maxFontScale, tabularNums } from './typography';
+import {
+  makeUiStyles,
+  mapPictureOf,
+  scaleTypeStyles,
+  uiText,
+  uiThemes,
+  useMapPicture,
+  useUiTheme,
+  type UiTheme,
+} from './ui';
 
 export {
   basemapSwatch,
@@ -26,6 +44,8 @@ export {
   fontWeight,
   fontWidth,
   makeUiStyles,
+  mapMarkHalo,
+  mapPictureOf,
   mapTextHalo,
   mapTextScale,
   maxFontScale,
@@ -33,26 +53,37 @@ export {
   sizes,
   spacing,
   resolveThemeName,
+  scaleTypeStyles,
   tabularNums,
   ThemeProvider,
+  useMapPicture,
+  useTextScale,
+  useTextSizePreference,
   useTheme,
+  useThemeName,
   useThemePreference,
   uiText,
   uiThemes,
   useUiTheme,
 };
-export type { UiTheme };
+export type { TextScale, UiTheme };
 export type {
+  AppThemePreference,
   ColorToken,
   FontWeight,
   FontWidth,
+  MapPicture,
+  TextSizePreference,
   Theme,
   ThemeColorToken,
-  ThemePreference,
+  ThemeName,
 } from '@huntclub/design';
 export {
+  APP_THEME_PREFERENCES,
   ICON_SIZE,
+  TEXT_SIZE_LABEL,
+  TEXT_SIZE_PREFERENCES,
+  textSizeChoiceLabel,
   THEME_LABEL,
   THEME_PREFERENCE_LABELS,
-  THEME_PREFERENCES,
 } from '@huntclub/design';

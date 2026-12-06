@@ -21,6 +21,7 @@ import { usePlacedLabels } from '../../map/usePlacedLabels';
 import { connectMapData, nodePosition } from '../../map/meshMapData';
 import { useIncomingAlerts } from '../../safety/hooks';
 import type { BoardRadio } from '../BoardRadio';
+import { useMapPicture } from '../../theme';
 import { boardFramePoints } from '../boardFrame';
 
 /** The open map with no chrome over it: only the fit's pad from each edge (openMapInsets). */
@@ -39,7 +40,11 @@ export function BoardMap({ radio, now }: { radio: BoardRadio | null; now: number
   const alerts = useIncomingAlerts();
   const ground = useClubGround();
   const clubPack = clubPackFor(useClubMapPacks(), DEFAULT_BASEMAP_LAYER);
-  const mapStyle = useMemo(() => basemapStyle(DEFAULT_BASEMAP_LAYER, clubPack), [clubPack]);
+  const picture = useMapPicture();
+  const mapStyle = useMemo(
+    () => basemapStyle(DEFAULT_BASEMAP_LAYER, clubPack, picture),
+    [clubPack, picture],
+  );
   const onLight = baseOf(DEFAULT_BASEMAP_LAYER) === 'topo';
   const insets = useSafeAreaInsets();
 

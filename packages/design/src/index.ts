@@ -5,6 +5,7 @@ export * from './sizes';
 export * from './mapChrome';
 export * from './standGlyph';
 export * from './type';
+export * from './textSize';
 export * from './logo';
 export * from './css';
 export * from './phones';

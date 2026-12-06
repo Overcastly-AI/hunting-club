@@ -1,6 +1,6 @@
 import { Redirect } from 'expo-router';
 import { Tabs } from 'expo-router/js-tabs';
-import { Text, View, useWindowDimensions } from 'react-native';
+import { Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { ChatConnector } from '../../chat/ChatConnector';
@@ -22,10 +22,10 @@ import { TABS, tabAccessibilityLabel, unreadBadgeText } from '../../navigation/t
 import { useShortWindow } from '../../map/useShortWindow';
 import { NoticeConnector } from '../../notifications/NoticeConnector';
 import { SafetyLayer } from '../../safety/SafetyLayer';
-import { makeUiStyles, maxFontScale, sizes, uiText, useUiTheme } from '../../theme';
+import { makeUiStyles, sizes, uiText, useTextScale, useUiTheme } from '../../theme';
 
 export default function TabLayout() {
-  const { fontScale } = useWindowDimensions();
+  const { scale: fontScale, maxMultiplier } = useTextScale();
   const insets = useSafeAreaInsets();
   const ui = useUiTheme();
   const styles = useStyles();
@@ -59,7 +59,7 @@ export default function TabLayout() {
           tabBarIconStyle: styles.icon,
           tabBarLabel: ({ color, children }) => (
             <Text
-              maxFontSizeMultiplier={maxFontScale}
+              maxFontSizeMultiplier={maxMultiplier}
               numberOfLines={tabLabelLines(short)}
               style={[styles.label, short ? styles.labelBeside : styles.labelUnder, { color }]}
             >

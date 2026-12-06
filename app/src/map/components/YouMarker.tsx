@@ -5,7 +5,7 @@ import { Animated, Easing, View } from 'react-native';
 
 import { useReduceMotion } from '../../hooks/useReduceMotion';
 
-import { colors, makeUiStyles, sizes } from '../../theme';
+import { makeUiStyles, sizes, useMapPicture } from '../../theme';
 import { scentConeRing, scentLabelPosition } from '../geo';
 import { YOUR_SCENT, yourAccessibilityLabel } from '../labels';
 import type { LatLon } from '@huntclub/mesh';
@@ -68,19 +68,20 @@ function ScentCone({ position, windFromDeg }: { position: LatLon; windFromDeg: n
     [position, windFromDeg],
   );
   const label = scentLabelPosition(position, windFromDeg);
+  const { you } = useMapPicture();
   return (
     <>
       <GeoJSONSource id="your-scent" data={cone}>
         <Layer
           id="your-scent-fill"
           type="fill"
-          paint={{ 'fill-color': colors.accent, 'fill-opacity': DOT.cone.fill }}
+          paint={{ 'fill-color': you, 'fill-opacity': DOT.cone.fill }}
         />
         <Layer
           id="your-scent-line"
           type="line"
           paint={{
-            'line-color': colors.accent,
+            'line-color': you,
             'line-opacity': DOT.cone.edge,
             'line-width': DOT.cone.width,
           }}

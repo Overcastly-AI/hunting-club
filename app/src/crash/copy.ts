@@ -8,7 +8,7 @@ export const crashCopy = {
   reports: {
     title: 'Send crash reports',
     detail:
-      'If the app crashes, send what went wrong to Sentry, our crash reporting service. Never your messages, keys, codes or location.',
+      'If the app crashes, send what went wrong to Sentry, our crash reporting service. Never your messages, QR codes or location.',
   },
   errorLog: {
     title: 'Error log',

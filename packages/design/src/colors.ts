@@ -1,4 +1,5 @@
-import { darkTheme } from './theme.ts';
+import { blendOver, rgbChannels } from './contrast.ts';
+import { darkTheme, RED_LIGHT_IMAGERY, redTheme, type ThemeName } from './theme.ts';
 
 export * from './publicLand.ts';
 
@@ -116,6 +117,105 @@ export const sharedMark = {
 } as const;
 
 export type ColorToken = keyof typeof colors;
+
+/**
+ * The map's own picture in one theme: what is drawn on the map itself rather than the chrome
+ * floating over it. Dark and daylight draw the same picture (imagery, not interface: the values
+ * above); red light draws it in its own reds, and greys and dims the imagery under a veil
+ * (`RED_LIGHT_IMAGERY`), so nothing on the map is bright or blue before dawn. Shapes still tell
+ * the marks apart: the property line solid and cased, areas dashed, shared marks solid with a
+ * diamond pin. Widths, dashes and opacities stay in `boundary`, `areaOutline` and `sharedMark`.
+ */
+export interface MapPicture {
+  /** Words and the scale bar on the map, and a legend swatch's edge. */
+  readonly text: string;
+  /** The 3 px outline behind every word on the map. */
+  readonly halo: string;
+  /** Your heading's scent cone. */
+  readonly you: string;
+  /** The map's ground before tiles load (MapLibre's background). */
+  readonly ground: string;
+  /** The club's property line, and on a light basemap its stroke and the halo under it. */
+  readonly line: {
+    readonly stroke: string;
+    readonly innerLine: string;
+    readonly onLight: { readonly stroke: string; readonly halo: string };
+  };
+  /** A club area's dashed outline and wash, and the band under the dashes. */
+  readonly area: { readonly color: string; readonly halo: string };
+  /** A pin, line or area shared in a direct message, and its band. */
+  readonly shared: { readonly color: string; readonly halo: string };
+  /** How the basemaps and overlays are drawn (raster paint and a veil), or as they are. */
+  readonly imagery: typeof RED_LIGHT_IMAGERY | null;
+}
+
+/** The picture of the dark and daylight themes: the values above, as they always were. */
+const FIELD_PICTURE: MapPicture = {
+  text: colors.text,
+  halo: colors.mapHalo,
+  you: colors.accent,
+  ground: colors.surface,
+  line: {
+    stroke: boundary.stroke,
+    innerLine: boundary.innerLine,
+    onLight: { stroke: boundary.onLight.stroke, halo: boundary.onLight.halo },
+  },
+  area: { color: areaOutline.color, halo: areaOutline.halo.color },
+  shared: { color: sharedMark.color, halo: sharedMark.halo.color },
+  imagery: null,
+};
+
+const red = redTheme.colors;
+
+/** Red light's picture: its own reds on its near-black casing. */
+const RED_LIGHT_PICTURE: MapPicture = {
+  text: red.text,
+  halo: red.mapCasing,
+  you: red.accent,
+  ground: red.canvas,
+  line: {
+    stroke: red.mapLine,
+    innerLine: red.accent,
+    onLight: { stroke: red.mapLine, halo: red.mapCasing },
+  },
+  area: { color: red.wind, halo: red.mapCasing },
+  shared: { color: red.text, halo: red.mapCasing },
+  imagery: RED_LIGHT_IMAGERY,
+};
+
+/**
+ * An imagery colour (a legend's swatch of what the raster draws) as the map draws it in
+ * `picture`: itself, or in red light the way MapLibre's raster paint and the veil draw it (the
+ * average of its channels, times `brightnessMax`, under the veil), so a swatch matches the map.
+ */
+export function imageryColor(hex: string, picture: MapPicture): string {
+  const { imagery } = picture;
+  if (!imagery) return hex;
+  const channels = rgbChannels(hex);
+  const grey = ((channels[0] + channels[1] + channels[2]) / 3) * imagery.brightnessMax;
+  const level = Math.round(grey * 255)
+    .toString(16)
+    .padStart(2, '0');
+  return blendOver(imagery.veil, `#${level.repeat(3)}`, imagery.veilOpacity).toUpperCase();
+}
+
+/**
+ * A veil for a picture of imagery the map's paint cannot reach (a basemap's thumbnail, a bundled
+ * tile): drawn over it, it dims the brightest ground to about what the map shows in red light.
+ * Null where the imagery is drawn as it is.
+ */
+export function imageryVeil(picture: MapPicture): { color: string; opacity: number } | null {
+  const { imagery } = picture;
+  if (!imagery) return null;
+  return { color: imagery.veil, opacity: 1 - imagery.brightnessMax * (1 - imagery.veilOpacity) };
+}
+
+/** The map's picture in each theme. */
+export const mapPictures = {
+  dark: FIELD_PICTURE,
+  light: FIELD_PICTURE,
+  red: RED_LIGHT_PICTURE,
+} as const satisfies Record<ThemeName, MapPicture>;
 
 /**
  * The club plan: the map the web admin draws from the club's own geometry (property line,

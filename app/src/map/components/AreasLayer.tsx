@@ -9,7 +9,7 @@ import {
 import { useMemo } from 'react';
 import { Pressable } from 'react-native';
 
-import { sizes } from '../../theme';
+import { sizes, useMapPicture } from '../../theme';
 import type { AreaLabel, LabelledArea } from '../mapLabels';
 import { MapLabel } from './MapLabel';
 
@@ -69,8 +69,10 @@ export function AreasLayer({
     }),
     [areas],
   );
+  const picture = useMapPicture().area;
   if (shapes.features.length === 0) return null;
-  const { color, halo } = areaOutline;
+  const { halo } = areaOutline;
+  const { color } = picture;
   return (
     <>
       <GeoJSONSource id={id} data={shapes}>
@@ -84,7 +86,7 @@ export function AreasLayer({
           type="line"
           layout={{ 'line-join': 'round' }}
           paint={{
-            'line-color': halo.color,
+            'line-color': picture.halo,
             'line-width': halo.width,
             'line-opacity': (onLight ? areaOutline.onLight.haloOpacity : halo.opacity) * opacity,
           }}

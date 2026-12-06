@@ -11,7 +11,8 @@ import {
 } from '@huntclub/shared';
 import { URL_SCHEME } from '@huntclub/shared/app';
 import { SAMPLE_CLUB_ID, SAMPLE_PACK_ID, SAMPLE_PROPERTY } from '@huntclub/shared/sample';
-import { render, screen } from '@testing-library/react-native';
+import { act, render, screen } from '@testing-library/react-native';
+import { Linking, Text } from 'react-native';
 import { readFileSync } from 'node:fs';
 import { join, relative } from 'node:path';
 
@@ -41,6 +42,7 @@ import { loadClubPlan, loadClubs, saveClubSnapshot } from '../../club/store';
 import { migrate } from '../../db/migrate';
 import { migrations } from '../../db/migrations';
 import { createTestDatabase } from '../../test-utils/nodeSqlite';
+import { ThemeProvider, useThemeName } from '../../theme';
 import {
   CHROME_TEST_IDS,
   chromeCoverage,
@@ -65,6 +67,7 @@ import {
   standInCheckIn,
   standInHarvest,
   standInSafety,
+  useAppThemeFromLinks,
 } from '../mode';
 import { shareChoices } from '../../harvest/form';
 import {
@@ -93,6 +96,9 @@ import {
   SCREENSHOT_LANDSCAPE_FRAME,
   SCREENSHOT_PASSES,
   SCREENSHOT_TABLET_FRAME,
+  appThemeOfLink,
+  passShotUrl,
+  RED_LIGHT_SHOTS,
   shotFile,
   shotUrl,
   TABLET_SHOTS,
@@ -346,7 +352,7 @@ describe('the shots', () => {
       shots.map((shot) => shotFile(shot, theme, frame)),
     );
     expect(new Set(files).size).toBe(files.length);
-    expect(files).toHaveLength(23 * 2 + 2 + 2);
+    expect(files).toHaveLength(23 * 2 + 2 + 6 + 2);
     expect(files).toContain('phone-public-land-390-dark.png');
     expect(files).toContain('phone-chat-share-menu-390-daylight.png');
     expect(files).toContain('phone-layers-390-daylight.png');
@@ -358,6 +364,9 @@ describe('the shots', () => {
     expect(files).toContain('phone-editor-stand-390-daylight.png');
     expect(files).toContain('phone-map-852-dark.png');
     expect(files).toContain('phone-sheet-half-852-dark.png');
+    expect(files).toContain('phone-map-390-red.png');
+    expect(files).toContain('phone-club-390-red.png');
+    expect(files).toContain('phone-advanced-390-red.png');
     const editor = `${URL_SCHEME}:///club-map?clubId=${SAMPLE_CLUB_ID}&shot=`;
     expect(SCREENSHOT_PASSES[0]!.shots.map(shotUrl)).toEqual([
       `${URL_SCHEME}:///?shot=map`,
@@ -386,6 +395,53 @@ describe('the shots', () => {
     ]);
   });
 
+  it('takes the red light pass with the app’s Theme set to Red light by each link, and the others on System', () => {
+    const red = SCREENSHOT_PASSES.find((pass) => pass.theme === 'red')!;
+    expect(red.frame).toBe(SCREENSHOT_FRAME);
+    expect(red.shots).toBe(RED_LIGHT_SHOTS);
+    expect(red.shots.map((shot) => passShotUrl(shot, 'red'))).toEqual([
+      `${URL_SCHEME}:///?shot=map&appTheme=red`,
+      `${URL_SCHEME}:///?shot=checked-in&appTheme=red`,
+      `${URL_SCHEME}:///?shot=ask-for-hand&appTheme=red`,
+      `${URL_SCHEME}:///?shot=layers&appTheme=red`,
+      `${URL_SCHEME}:///party?appTheme=red`,
+      `${URL_SCHEME}:///advanced?appTheme=red`,
+    ]);
+    expect(passShotUrl(TABLET_SHOTS[0], 'daylight')).toBe(`${URL_SCHEME}:///board?appTheme=system`);
+    expect(appThemeOfLink(`${URL_SCHEME}:///party?appTheme=red`)).toBe('red');
+    expect(appThemeOfLink(`${URL_SCHEME}:///?shot=map&appTheme=system`)).toBe('system');
+    expect(appThemeOfLink(`${URL_SCHEME}:///?shot=map`)).toBeUndefined();
+    expect(appThemeOfLink(`${URL_SCHEME}:///?appTheme=blue`)).toBeUndefined();
+  });
+
+  it('draws the app in red light once a red light pass link comes in, and back on System', async () => {
+    const listeners: ((event: { url: string }) => void)[] = [];
+    const links = jest.spyOn(Linking, 'addEventListener').mockImplementation((_type, listener) => {
+      listeners.push(listener);
+      return { remove: jest.fn() } as unknown as ReturnType<typeof Linking.addEventListener>;
+    });
+    function Drawn() {
+      useAppThemeFromLinks();
+      return <Text>{`drawn ${useThemeName()}`}</Text>;
+    }
+    const db = createTestDatabase();
+    await migrate(db, migrations);
+    await render(
+      <ThemeProvider db={db}>
+        <Drawn />
+      </ThemeProvider>,
+    );
+    // On System: the phone's own appearance (light under jest).
+    const system = (await screen.findByText(/^drawn /)).props.children as string;
+    expect(system).not.toBe('drawn red');
+    const open = (url: string) => act(() => listeners.forEach((listener) => listener({ url })));
+    await open(passShotUrl(RED_LIGHT_SHOTS[0], 'red'));
+    expect(await screen.findByText('drawn red')).toBeTruthy();
+    await open(passShotUrl(RED_LIGHT_SHOTS[0], 'dark'));
+    expect(await screen.findByText(system)).toBeTruthy();
+    links.mockRestore();
+  });
+
   it("takes the clubhouse board on a 1280x800 dp landscape tablet, its AVD's own display, in both themes", () => {
     const { widthPx, heightPx, density, widthDp, rotation } = SCREENSHOT_TABLET_FRAME;
     expect([dpOf(widthPx, density), dpOf(heightPx, density), widthDp]).toEqual([1280, 800, 1280]);
@@ -398,7 +454,7 @@ describe('the shots', () => {
       `${URL_SCHEME}:///board`,
       `${URL_SCHEME}:///board`,
     ]);
-    expect(devicePasses('phone')).toHaveLength(3);
+    expect(devicePasses('phone')).toHaveLength(4);
     expect(TABLET_SHOTS[0].onScreen).toBe(SCREENSHOT_CHECK_IN_STAND.name);
   });
 

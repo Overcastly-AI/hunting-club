@@ -1,10 +1,10 @@
 import { UI_BORDER_WIDTH } from '@huntclub/design';
 import { READOUT_LABELS, type ConditionsReadout, type Wording } from '@huntclub/shared';
 import { Sunrise, Sunset, type LucideIcon } from 'lucide-react-native';
-import { Text, View, useWindowDimensions } from 'react-native';
+import { Text, View } from 'react-native';
 
 import { WindArrowIcon } from '../../components/icons';
-import { ICON_SIZE, makeUiStyles, spacing, uiText, useUiTheme } from '../../theme';
+import { ICON_SIZE, makeUiStyles, spacing, uiText, useTextScale, useUiTheme } from '../../theme';
 
 /** Units drawn small after a readout: "6:52" "am", "NW 6" "mph", "34" "°F". */
 const UNIT = /^(.*\S)\s?(AM|PM|am|pm|mph|°F)$/;
@@ -31,8 +31,7 @@ type Props = {
  */
 export function ReadoutStrip({ readout, updated }: Props) {
   const styles = useStyles();
-  const { fontScale } = useWindowDimensions();
-  const twoRows = fontScale >= TWO_ROWS_FROM_FONT_SCALE;
+  const twoRows = useTextScale().scale >= TWO_ROWS_FROM_FONT_SCALE;
   const spoken = [
     `Sunrise ${readout.sunrise.spoken}, sunset ${readout.sunset.spoken}.`,
     `Wind ${readout.wind.spoken}.`,

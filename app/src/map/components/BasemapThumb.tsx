@@ -1,4 +1,4 @@
-import { UI_BORDER_WIDTH, UI_RING } from '@huntclub/design';
+import { imageryVeil, UI_BORDER_WIDTH, UI_RING } from '@huntclub/design';
 import {
   basemapDraws,
   thumbTileUrl,
@@ -9,7 +9,7 @@ import {
 import { useState } from 'react';
 import { Image, Pressable, Text, View, type ImageSourcePropType } from 'react-native';
 
-import { makeUiStyles, opacity, sizes, uiText } from '../../theme';
+import { makeUiStyles, opacity, sizes, uiText, useMapPicture } from '../../theme';
 import type { CameraView } from '../geo';
 import { Badge } from '../../ui';
 
@@ -73,6 +73,7 @@ type Props = {
  */
 export function BasemapThumb({ row, at, onPress }: Props) {
   const styles = useStyles();
+  const veil = imageryVeil(useMapPicture());
   const { layer, selected, badge } = row;
   return (
     <Pressable
@@ -92,6 +93,13 @@ export function BasemapThumb({ row, at, onPress }: Props) {
           {basemapDraws(layer).map((draw) => (
             <Tile key={draw.service} service={draw.service} at={at} alpha={draw.opacity} />
           ))}
+          {/* Red light: the tiles dimmed under the map's veil, as the map itself draws them. */}
+          {veil ? (
+            <View
+              testID="basemap-veil"
+              style={[styles.tile, { backgroundColor: veil.color, opacity: veil.opacity }]}
+            />
+          ) : null}
         </View>
       </View>
       <Text style={[styles.label, selected && styles.labelOn]}>{layer.label}</Text>

@@ -21,6 +21,7 @@ import {
   SURFACES,
   THEME_CONTRAST_RULES,
   themes,
+  type ThemeColorToken,
   type ThemeName,
 } from '../src/theme';
 import { UI_COLOR_VARIABLES, uiColors } from '../src/ui';
@@ -28,7 +29,12 @@ import { UI_COLOR_VARIABLES, uiColors } from '../src/ui';
 /** docs/design, from this package's directory (npm runs scripts there). */
 export const DESIGN_DOCS_DIR = join(process.cwd(), '..', '..', 'docs', 'design');
 
-const NAMES: Record<ThemeName, string> = { dark: 'Field (dark)', light: 'Daylight (light)' };
+const NAMES: Record<ThemeName, string> = {
+  dark: 'Field (dark)',
+  light: 'Daylight (light)',
+  red: 'Red light (night)',
+};
+const THEME_NAMES = Object.keys(NAMES) as ThemeName[];
 
 export interface ContrastRow {
   foreground: string;
@@ -77,14 +83,14 @@ export function contrastTableMarkdown(): string {
   const out = [
     '<!-- Generated from packages/design/src/theme.ts by `npm run docs -w @huntclub/design`. Do not edit. -->',
     '',
-    '| theme.ts | shadcn variable | Field (dark) | Daylight (light) |',
-    '|---|---|---|---|',
+    `| theme.ts | shadcn variable | ${THEME_NAMES.map((n) => NAMES[n]).join(' | ')} |`,
+    `|---|---|${THEME_NAMES.map(() => '---|').join('')}`,
     ...Object.entries(UI_COLOR_VARIABLES).map(
       ([token, vars]) =>
-        `| \`${token}\` | ${vars.map((v) => `\`--${v}\``).join(', ')} | \`${themes.dark.colors[token as keyof typeof themes.dark.colors]}\` | \`${themes.light.colors[token as keyof typeof themes.light.colors]}\` |`,
+        `| \`${token}\` | ${vars.map((v) => `\`--${v}\``).join(', ')} | ${THEME_NAMES.map((n) => `\`${themes[n].colors[token as ThemeColorToken]}\``).join(' | ')} |`,
     ),
   ];
-  for (const name of ['dark', 'light'] as const) {
+  for (const name of THEME_NAMES) {
     const rows = contrastRows(name);
     const below = rows.filter((r) => r.ratio < r.floor).length;
     out.push(

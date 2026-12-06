@@ -1,8 +1,13 @@
 import { act, render, screen } from '@testing-library/react-native';
-import { Text } from 'react-native';
+import { Dimensions, Text } from 'react-native';
 
-import { darkTheme, lightTheme, themes } from '@huntclub/design';
-import { loadThemePreference, saveThemePreference } from '../../db/appState';
+import { darkTheme, lightTheme, redTheme, textScaleFor, themes } from '@huntclub/design';
+import {
+  loadTextSize,
+  loadThemePreference,
+  saveTextSize,
+  saveThemePreference,
+} from '../../db/appState';
 import { migrate } from '../../db/migrate';
 import { migrations } from '../../db/migrations';
 import { createTestDatabase } from '../../test-utils/nodeSqlite';
@@ -10,10 +15,15 @@ import {
   makeUiStyles,
   resolveThemeName,
   ThemeProvider,
+  uiText,
   uiThemes,
+  useTextScale,
+  useTextSizePreference,
   useTheme,
   useThemePreference,
-  type ThemePreference,
+  useUiTheme,
+  type AppThemePreference,
+  type TextSizePreference,
 } from '..';
 
 /** What the phone reports as its appearance (iOS Appearance, Android dark theme). */
@@ -33,8 +43,8 @@ async function migratedDb() {
 }
 
 /** The latest setPreference the probe saw (the test presses it like the Settings control). */
-const choices: ((p: ThemePreference) => Promise<void>)[] = [];
-const setPreference = (p: ThemePreference) => choices[choices.length - 1]!(p);
+const choices: ((p: AppThemePreference) => Promise<void>)[] = [];
+const setPreference = (p: AppThemePreference) => choices[choices.length - 1]!(p);
 function Probe() {
   const theme = useTheme();
   const choice = useThemePreference();
@@ -53,6 +63,7 @@ describe('resolveThemeName', () => {
   it('keeps a forced theme whatever the phone says', () => {
     expect(resolveThemeName('dark', 'light')).toBe('dark');
     expect(resolveThemeName('light', 'dark')).toBe('light');
+    expect(resolveThemeName('red', 'light')).toBe('red');
   });
 });
 
@@ -116,6 +127,88 @@ describe('ThemeProvider', () => {
       </ThemeProvider>,
     );
     expect(await screen.findByText(`dark:dark:${darkTheme.colors.plate}`)).toBeTruthy();
+  });
+});
+
+describe('red light', () => {
+  it('draws every screen in red light once chosen, whatever the phone says', async () => {
+    const db = await migratedDb();
+    await saveThemePreference(db, 'red');
+    mockSystemScheme = 'light';
+    const seen: unknown[] = [];
+    function Grab() {
+      seen.push(useUiTheme());
+      return null;
+    }
+    await render(
+      <ThemeProvider db={db}>
+        <Probe />
+        <Grab />
+      </ThemeProvider>,
+    );
+    expect(await screen.findByText(`red:dark:${redTheme.colors.plate}`)).toBeTruthy();
+    expect(seen[seen.length - 1]).toBe(uiThemes.red);
+  });
+});
+
+describe('Text size', () => {
+  const textSizes: ((size: TextSizePreference) => Promise<void>)[] = [];
+  const useStyles = makeUiStyles((ui) => ({
+    body: { ...uiText('body'), color: ui.colors.foreground },
+    box: { minHeight: ui.control.listRow },
+  }));
+  function Sized() {
+    const styles = useStyles();
+    const { scale, maxMultiplier } = useTextScale();
+    const ui = useUiTheme();
+    textSizes.push(useTextSizePreference().setTextSize);
+    return (
+      <Text>
+        {[
+          styles.body.fontSize,
+          styles.body.lineHeight,
+          styles.box.minHeight,
+          ui.text.body.size,
+          scale,
+          maxMultiplier,
+        ].join(' ')}
+      </Text>
+    );
+  }
+  const body = uiThemes.dark.text.body;
+  const row = uiThemes.dark.control.listRow;
+  /** What Sized shows at a choice, at the test phone's own text size. */
+  const shown = (size: TextSizePreference) => {
+    const { factor, scale, maxMultiplier } = textScaleFor(size, Dimensions.get('window').fontScale);
+    const type = body.size * factor;
+    return `${type} ${body.lineHeight * factor} ${row} ${type} ${scale} ${maxMultiplier}`;
+  };
+
+  it('follows the phone until the hunter picks a size, then draws every style at it', async () => {
+    const db = await migratedDb();
+    await render(
+      <ThemeProvider db={db}>
+        <Sized />
+      </ThemeProvider>,
+    );
+    expect(await screen.findByText(shown('phone'))).toBeTruthy();
+
+    await act(() => textSizes[textSizes.length - 1]!('200'));
+    // The type at 200% (its scale), the same rows: they grow with their text (a min height).
+    expect(screen.getByText(shown('200'))).toBeTruthy();
+    expect(shown('200')).toMatch(/ 48 .* 2 /);
+    expect(await loadTextSize(db)).toBe('200');
+  });
+
+  it('loads the saved size on the next launch', async () => {
+    const db = await migratedDb();
+    await saveTextSize(db, '150');
+    await render(
+      <ThemeProvider db={db}>
+        <Sized />
+      </ThemeProvider>,
+    );
+    expect(await screen.findByText(shown('150'))).toBeTruthy();
   });
 });
 

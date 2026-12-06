@@ -1,5 +1,11 @@
 import { CHECK_IN_MODE_KEYS, MAX_TEXT_CHARS } from '@huntclub/mesh';
-import { DEFAULT_THEME_PREFERENCE, THEME_PREFERENCES } from '@huntclub/design';
+import {
+  APP_THEME_PREFERENCES,
+  DEFAULT_TEXT_SIZE_PREFERENCE,
+  DEFAULT_THEME_PREFERENCE,
+  TEXT_SIZE_PREFERENCES,
+  THEME_PREFERENCES,
+} from '@huntclub/design';
 import { MEMBER_ROLES, STAND_TYPES } from '@huntclub/shared';
 
 import { CHAT_ITEM_KINDS, SEND_STATES } from '../chat/model';
@@ -327,7 +333,10 @@ CREATE TABLE club_map_packs (
 );
 `;
 
-/** The hunter's theme choice (Settings → Theme): follow the phone, or always dark or light. */
+/**
+ * The hunter's theme choice (Settings → Theme): follow the phone, or always dark or light (the
+ * choices then; version 22 adds red light).
+ */
 const themePreference = `
 ALTER TABLE app_state ADD COLUMN theme_preference TEXT NOT NULL DEFAULT '${DEFAULT_THEME_PREFERENCE}'
   CHECK (theme_preference IN (${sqlList(THEME_PREFERENCES)}));
@@ -458,6 +467,29 @@ CREATE TABLE members (
 CREATE INDEX members_node_id ON members (node_id);
 `;
 
+/**
+ * Settings → Theme gains red light and Settings → Text size arrives (docs/SPEC.md "Accessibility").
+ * SQLite cannot widen a CHECK, so `app_state` is rebuilt with the app's current theme choices and
+ * the text size column, keeping every value as it was.
+ */
+const displaySettings = `
+CREATE TABLE app_state_next (
+  id INTEGER PRIMARY KEY NOT NULL CHECK (id = 1),
+  onboarded_at INTEGER,
+  display_name TEXT,
+  initials TEXT,
+  theme_preference TEXT NOT NULL DEFAULT '${DEFAULT_THEME_PREFERENCE}'
+    CHECK (theme_preference IN (${sqlList(APP_THEME_PREFERENCES)})),
+  name_skipped_at INTEGER,
+  text_size TEXT NOT NULL DEFAULT '${DEFAULT_TEXT_SIZE_PREFERENCE}'
+    CHECK (text_size IN (${sqlList(TEXT_SIZE_PREFERENCES)}))
+);
+INSERT INTO app_state_next (id, onboarded_at, display_name, initials, theme_preference, name_skipped_at)
+  SELECT id, onboarded_at, display_name, initials, theme_preference, name_skipped_at FROM app_state;
+DROP TABLE app_state;
+ALTER TABLE app_state_next RENAME TO app_state;
+`;
+
 export const migrations: readonly Migration[] = [
   { version: 1, name: 'initial local schema', sql: initialSchema },
   { version: 2, name: 'map pack downloads', sql: mapPackDownloads },
@@ -480,4 +512,5 @@ export const migrations: readonly Migration[] = [
   { version: 19, name: 'chat shared shapes', sql: chatShapes },
   { version: 20, name: 'club roster', sql: clubRoster },
   { version: 21, name: 'chat send problem', sql: chatSendProblem },
+  { version: 22, name: 'red light and text size', sql: displaySettings },
 ];

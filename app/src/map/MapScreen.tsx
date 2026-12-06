@@ -36,7 +36,7 @@ import { HarvestSheet } from '../harvest/HarvestSheet';
 import { CheckOutSheet } from '../checkin/CheckOutSheet';
 import { AskForHandSheet } from '../safety/components/AskForHandSheet';
 import { useIncomingAlerts } from '../safety/hooks';
-import { makeUiStyles, mapTextScale, spacing } from '../theme';
+import { makeUiStyles, spacing, useMapPicture, useTextScale } from '../theme';
 import {
   BASEMAPS,
   cachedOverlaysDrawn,
@@ -216,9 +216,11 @@ export function MapScreen({
   const clubPack = clubPackFor(clubPacks, basemap);
   // The basemap and the raster overlays on (shared rasterDraws), restyled only when they change.
   const draws = JSON.stringify(rasterDraws(choices));
+  const picture = useMapPicture();
+  const textScale = useTextScale().scale;
   const mapStyle = useMemo(
-    () => rasterStyle(JSON.parse(draws) as RasterDraw[], clubPack),
-    [draws, clubPack],
+    () => rasterStyle(JSON.parse(draws) as RasterDraw[], clubPack, picture),
+    [draws, clubPack, picture],
   );
   const clubStands = radio?.club?.stands;
   // The club's property line and areas as saved on this phone: every member sees them, offline
@@ -284,7 +286,7 @@ export function MapScreen({
         covered,
         layers.hunters ? data.hunters : [],
         now,
-        mapTextScale(window.fontScale),
+        textScale,
       ),
     // `covered` is new each render; its key says when it moved.
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -300,7 +302,7 @@ export function MapScreen({
       selectedStand,
       coveredKey,
       now,
-      window.fontScale,
+      textScale,
     ],
   );
 

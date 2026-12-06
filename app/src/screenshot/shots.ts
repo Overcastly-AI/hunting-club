@@ -2,7 +2,12 @@
 // scripts/android-screenshots.ts): the screens, how a deep link opens each, the themes, the
 // frames (the phone upright and on its side, and the clubhouse board's wall tablet) and the file
 // names. Plain data, so the Node driver and the app read the same list.
-import { IPHONE_15_SCREEN, type CoverageCheck, type SheetDetent } from '@huntclub/design';
+import {
+  IPHONE_15_SCREEN,
+  type AppThemePreference,
+  type CoverageCheck,
+  type SheetDetent,
+} from '@huntclub/design';
 import {
   chooseBasemap,
   DEFAULT_LAYER_CHOICES,
@@ -238,6 +243,23 @@ export const SCREENSHOT_SHOTS = [
   editorShot('editor-search'),
 ] as const;
 
+/**
+ * Red light (Settings → Theme, WP7): the Map at rest, checked in and with Ask for a Hand open, the
+ * Club tab's settings and Advanced radio settings, so the night theme is seen on the map and off it.
+ */
+export const RED_LIGHT_SHOTS = [
+  mapShot('map'),
+  mapShot('checked-in'),
+  mapShot('ask-for-hand'),
+  mapShot('layers'),
+  {
+    name: 'club',
+    path: '/party',
+    caption: 'Club tab: the settings list',
+  },
+  { name: 'advanced', path: '/advanced', caption: 'Advanced radio settings' },
+] as const;
+
 /** The phone on its side (the short window, docs/DESIGN.md "Map chrome" 4): the map at rest and half open. */
 export const LANDSCAPE_SHOTS = [mapShot('map'), mapShot('sheet-half')] as const;
 
@@ -258,11 +280,33 @@ export const TABLET_SHOTS = [
 export type ScreenshotShot =
   | (typeof SCREENSHOT_SHOTS)[number]
   | (typeof LANDSCAPE_SHOTS)[number]
+  | (typeof RED_LIGHT_SHOTS)[number]
   | (typeof TABLET_SHOTS)[number];
 
-/** The phone's appearance for each theme (`adb shell cmd uimode night <value>`); the app is on System. */
-export const SCREENSHOT_THEMES = { dark: 'yes', daylight: 'no' } as const;
+/**
+ * The phone's appearance for each theme (`adb shell cmd uimode night <value>`). The app is on
+ * System for dark and daylight; red light is the app's own choice, over a dark phone.
+ */
+export const SCREENSHOT_THEMES = { dark: 'yes', daylight: 'no', red: 'yes' } as const;
 export type ScreenshotTheme = keyof typeof SCREENSHOT_THEMES;
+
+/** The app's Theme choice in each theme's pass, set by each shot's deep link (`APP_THEME_PARAM`). */
+export const SCREENSHOT_APP_THEMES = {
+  dark: 'system',
+  daylight: 'system',
+  red: 'red',
+} as const satisfies Record<ScreenshotTheme, AppThemePreference>;
+
+/** The deep link's param the screenshot mode sets the app's Theme choice from. */
+export const APP_THEME_PARAM = 'appTheme';
+
+/** The app's Theme choice a deep link sets in screenshot mode; none when it names none. */
+export function appThemeOfLink(url: string): AppThemePreference | undefined {
+  const value = new RegExp(`[?&]${APP_THEME_PARAM}=([a-z]+)`).exec(url)?.[1];
+  return (Object.values(SCREENSHOT_APP_THEMES) as string[]).includes(value ?? '')
+    ? (value as AppThemePreference)
+    : undefined;
+}
 
 /** The emulators the job runs, one AVD each (scripts/avd-frame.ts gives it its display). */
 export const SCREENSHOT_DEVICES = ['phone', 'tablet'] as const;
@@ -363,12 +407,13 @@ export interface ScreenshotPass {
 
 /**
  * The phone upright in both themes, then on its side in the dark (as the web's phones on their
- * side); the tablet's board in both themes. Each device's passes run on its own emulator.
+ * side), then upright in red light; the tablet's board in both themes. Each device's passes run on its own emulator.
  */
 export const SCREENSHOT_PASSES: readonly ScreenshotPass[] = [
   { theme: 'dark', frame: SCREENSHOT_FRAME, shots: SCREENSHOT_SHOTS },
   { theme: 'daylight', frame: SCREENSHOT_FRAME, shots: SCREENSHOT_SHOTS },
   { theme: 'dark', frame: SCREENSHOT_LANDSCAPE_FRAME, shots: LANDSCAPE_SHOTS },
+  { theme: 'red', frame: SCREENSHOT_FRAME, shots: RED_LIGHT_SHOTS },
   { theme: 'dark', frame: SCREENSHOT_TABLET_FRAME, shots: TABLET_SHOTS },
   { theme: 'daylight', frame: SCREENSHOT_TABLET_FRAME, shots: TABLET_SHOTS },
 ];
@@ -379,6 +424,10 @@ export const devicePasses = (device: ScreenshotDevice) =>
 
 /** The deep link that opens a shot: huntclub:///chat. */
 export const shotUrl = (shot: ScreenshotShot) => `${URL_SCHEME}://${shot.path}`;
+
+/** The deep link that opens a shot in a pass, with the app's Theme choice for its theme. */
+export const passShotUrl = (shot: ScreenshotShot, theme: ScreenshotTheme) =>
+  `${shotUrl(shot)}${shot.path.includes('?') ? '&' : '?'}${APP_THEME_PARAM}=${SCREENSHOT_APP_THEMES[theme]}`;
 
 /** Named like the web's shots: phone-map-390-dark.png, phone-map-852-dark.png, tablet-board-1280-dark.png. */
 export const shotFile = (

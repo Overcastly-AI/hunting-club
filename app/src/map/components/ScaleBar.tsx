@@ -1,6 +1,6 @@
-import { StyleSheet, View } from 'react-native';
+import { View } from 'react-native';
 
-import { colors, mapTextHalo, sizes, spacing, uiText } from '../../theme';
+import { makeUiStyles, mapMarkHalo, mapPictureOf, sizes, spacing, uiText } from '../../theme';
 import { scaleBar } from '../geo';
 import { HaloText } from './HaloText';
 
@@ -9,6 +9,7 @@ export const SCALE_LABEL_GAP = spacing.xs;
 
 /** Distance scale for the current view, its length beside it on one line; 500 ft at hunting zooms. */
 export function ScaleBar({ lat, zoom }: { lat: number; zoom: number }) {
+  const styles = useStyles();
   const { width, label } = scaleBar(lat, zoom);
   return (
     <View accessible accessibilityLabel={`Scale: bar is ${label}`} style={styles.container}>
@@ -21,25 +22,22 @@ export function ScaleBar({ lat, zoom }: { lat: number; zoom: number }) {
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = makeUiStyles((ui) => ({
   container: { flexDirection: 'row', alignItems: 'flex-end', gap: SCALE_LABEL_GAP },
   bar: {
     height: sizes.scaleBarTick,
     borderBottomWidth: sizes.hairline,
-    borderColor: colors.text,
-    shadowColor: mapTextHalo.textShadowColor,
-    shadowOpacity: 1,
-    shadowRadius: sizes.mapHaloWidth,
-    shadowOffset: { width: 0, height: 0 },
+    borderColor: mapPictureOf(ui).text,
+    ...mapMarkHalo(mapPictureOf(ui)),
   },
   tick: {
     position: 'absolute',
     bottom: 0,
     width: sizes.hairline,
     height: sizes.scaleBarTick,
-    backgroundColor: colors.text,
+    backgroundColor: mapPictureOf(ui).text,
   },
   left: { left: 0 },
   right: { right: 0 },
   label: uiText('mapDetail'),
-});
+}));

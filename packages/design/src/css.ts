@@ -180,7 +180,7 @@ export function themeBootstrapJs(): string {
   return (
     `(function(){var t=${json(WEB_DEFAULT_THEME_PREFERENCE)};` +
     `try{var s=localStorage.getItem(${json(THEME_STORAGE_KEY)});if(${json(THEME_PREFERENCES)}.indexOf(s)>=0)t=s}catch(e){}` +
-    `if(${json(Object.keys(themes))}.indexOf(t)>=0)document.documentElement.setAttribute(${json(THEME_ATTRIBUTE)},t)})();\n`
+    `if(${json(THEME_PREFERENCES.filter((p) => p in themes))}.indexOf(t)>=0)document.documentElement.setAttribute(${json(THEME_ATTRIBUTE)},t)})();\n`
   );
 }
 
