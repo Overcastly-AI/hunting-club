@@ -19,7 +19,7 @@ import {
   type ReactNode,
   type SyntheticEvent,
 } from 'react';
-import { focusChosenRadio, focusInitial, focusQuietly } from './focus';
+import { focusChosenRadio, focusInitial, focusQuietly, markQuiet } from './focus';
 
 interface ModalContext {
   open: boolean;
@@ -156,11 +156,18 @@ export function ModalContent({
     }
     keyboard.current = false;
     return () => {
+      const quiet = !keyboard.current && !!opener?.isConnected;
+      // WebKit's <dialog> gives focus back to the opener itself as it closes, shown as
+      // `:focus-visible` (UAT 2026-12-06): quiet already, so no tooltip opens on it.
+      const unmark = quiet ? markQuiet(opener!) : null;
       if (dialog.open) dialog.close();
       // Back to the opener, also when the page removed the dialog with its content.
       if (!opener?.isConnected) return;
       if (keyboard.current) opener.focus();
-      else focusQuietly(opener);
+      else {
+        unmark?.();
+        focusQuietly(opener);
+      }
     };
   }, [open]);
 

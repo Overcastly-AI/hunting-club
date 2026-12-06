@@ -12,6 +12,8 @@ interface PointerState {
   touched: boolean;
   /** When the last touch was (event time stamp). */
   touchedAt: number;
+  /** A finger was the last input (no key pressed, no real mouse press since). */
+  lastTouch: boolean;
 }
 
 const states = new WeakMap<Document, PointerState>();
@@ -26,20 +28,22 @@ const states = new WeakMap<Document, PointerState>();
  */
 export function trackTouch(doc: Document): void {
   if (states.has(doc)) return;
-  const state: PointerState = { touched: false, touchedAt: -Infinity };
+  const state: PointerState = { touched: false, touchedAt: -Infinity, lastTouch: false };
   states.set(doc, state);
   const touch = (e: Event) => {
     state.touched = true;
+    state.lastTouch = true;
     state.touchedAt = e.timeStamp;
   };
   const opts = { capture: true, passive: true } as const;
+  doc.addEventListener('keydown', () => (state.lastTouch = false), opts);
   doc.addEventListener('touchstart', touch, opts);
   doc.addEventListener('touchend', touch, opts);
   doc.addEventListener(
     'pointerdown',
     (e) => {
       if (e.pointerType === 'touch') touch(e);
-      else if (isRealMouse(e, state)) state.touched = false;
+      else if (isRealMouse(e, state)) state.touched = state.lastTouch = false;
     },
     opts,
   );
@@ -71,4 +75,16 @@ export function hoverOpens(event: { pointerType: string; currentTarget: EventTar
   const doc = (event.currentTarget as Node).ownerDocument;
   if (!doc || !pointerHovers(doc.defaultView)) return false;
   return !states.get(doc)?.touched;
+}
+
+/**
+ * Whether focus on `element` may open something on focus (a tooltip): not while a finger was the
+ * last input. Focus a script gives after a tap (a sheet closing gives focus back to its button,
+ * and WebKit's own <dialog> close restores it too, shown as `:focus-visible`) is never the
+ * keyboard's (UAT 2026-12-06, iPhone in WebKit: the "Layers" tooltip opened on Close and stayed).
+ * A key pressed, or a real mouse press, counts again.
+ */
+export function focusOpens(element: Element): boolean {
+  const doc = element.ownerDocument;
+  return !states.get(doc)?.lastTouch;
 }

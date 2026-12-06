@@ -302,12 +302,22 @@ function Invoices() {
   );
 }
 
-type RedirectError = 'not_configured' | 'failed';
+type RedirectError = 'not_configured' | 'subscribed' | 'failed';
 
-const REDIRECT_ERRORS: Record<RedirectError, string> = {
+export const REDIRECT_ERRORS: Record<RedirectError, string> = {
   not_configured: "Payments aren't set up yet. Check back soon.",
+  // Checkout refused (409): the club subscribed since the page loaded, or in another tab.
+  subscribed: 'This club already has a subscription. Change it under Manage subscription.',
   failed: 'Could not open the payment page. Try again.',
 };
+
+/** Which error copy a failed redirect gets: the club API's error code, else `failed`. */
+const redirectError = (e: unknown): RedirectError =>
+  e instanceof ClubApiRequestError && e.code === 'not_configured'
+    ? 'not_configured'
+    : e instanceof ClubApiRequestError && e.code === 'conflict'
+      ? 'subscribed'
+      : 'failed';
 
 /** Sends the browser to a Stripe page (Checkout or the portal), with the shared error copy. */
 function useStripeRedirect() {
@@ -319,11 +329,7 @@ function useStripeRedirect() {
     try {
       navigateTo(await open());
     } catch (e) {
-      setError(
-        e instanceof ClubApiRequestError && e.code === 'not_configured'
-          ? 'not_configured'
-          : 'failed',
-      );
+      setError(redirectError(e));
       setBusy(false);
     }
   };
@@ -332,7 +338,7 @@ function useStripeRedirect() {
       {REDIRECT_ERRORS[error]}
     </p>
   ) : null;
-  return { busy, go, alert };
+  return { busy, go, alert, error };
 }
 
 /** Change the plan or card, or cancel: Stripe's customer portal. */
@@ -400,6 +406,7 @@ function Pay(props: { api: ClubApi; plans: readonly Plan[] }) {
             {CLUB_PRICING.cta}
           </BusyButton>
           {checkout.alert}
+          {checkout.error === 'subscribed' ? <ManageSubscription api={props.api} /> : null}
         </CardFooter>
       </Card>
     </section>

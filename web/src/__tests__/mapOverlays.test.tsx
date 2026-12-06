@@ -63,8 +63,13 @@ const drawn = () => styleLayerIds(liveGround()!.style);
  * Elements with inline styles of ours (none: the CSP's style-src 'self'); MapLibre places its
  * markers through the CSSOM, which it allows.
  */
+/**
+ * Elements with a style attribute, but for the ground's markers and the map's box, whose
+ * `--map-credit-rise` (how far the legend rises over the credit) is set through the CSSOM, which
+ * the CSP's style-src 'self' allows.
+ */
 const inlineStyled = (within: ParentNode) =>
-  within.querySelectorAll(`[style]:not(${slot('groundMarker')})`);
+  within.querySelectorAll(`[style]:not(${slot('groundMarker')}):not(${slot('map')})`);
 const layer = (id: string) => liveGround()!.style.layers.find((l) => l.id === id)!;
 
 describe('overlays on the plan', () => {
@@ -240,10 +245,11 @@ describe('public land', () => {
     expect(
       within(section).queryByRole('button', { name: LEGEND_WORDS.hide(PUBLIC_LAND.label) }),
     ).toBeNull();
-    // Over the footer line, riding it with a sheet; 13 px on the themed halo; it fades with the chrome.
+    // Over the footer line and its credit, riding it with a sheet; 13 px on the themed halo; it
+    // fades with the chrome.
     const classes = shown.getAttribute('class')!;
     expect(classes).toContain(
-      'bottom-[calc(var(--map-chrome-legend-bottom)+var(--map-footer-lift,0px))]',
+      'bottom-[calc(var(--map-chrome-legend-bottom)+var(--map-credit-rise,0px)+var(--map-footer-lift,0px))]',
     );
     expect(classes).toContain('left-[calc(var(--map-chrome-inset)+var(--map-footer-shift,0px))]');
     expect(classes).toContain('group-data-[moving]/map:opacity-0');

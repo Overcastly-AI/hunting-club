@@ -67,6 +67,10 @@ import {
 } from '@huntclub/design';
 import {
   APP_LABELS,
+  CLUB_MAP_LAYER_CHOICES,
+  MAP_TILE_ORIGINS,
+  isMapStyleChosen,
+  MAP_STYLES,
   OVERLAY_LAYERS,
   polygonBounds,
   SEARCH_CONTROL,
@@ -272,14 +276,22 @@ const openSearch = async (page: Page) => {
   await page.getByRole('button', { name: SEARCH_CONTROL }).click();
   await page.waitForSelector(slot('placeSearch'));
 };
+/**
+ * Closes Layers from the keyboard (Esc), then, once its focus has come back to the Layers button
+ * (with its ring and tooltip, as Esc should), takes it off, so the shot shows neither.
+ */
+const closeLayersQuietly = async (page: Page) => {
+  await page.keyboard.press('Escape');
+  await page.waitForTimeout(250);
+  await page.evaluate(`document.activeElement.blur()`);
+  await page.waitForTimeout(250);
+};
 /** Picks a style in Layers by its name (the shared MAP_STYLES' label), then closes Layers. */
 const chooseStyle = (label: string) => async (page: Page) => {
   await openLayers(page);
   // The thumbnail's label (its radio is visually hidden under it), as a pointer picks it.
   await page.locator(`${slot('layers')} label:has-text("${label}")`).click();
-  await page.keyboard.press('Escape');
-  await page.evaluate(`document.activeElement.blur()`);
-  await page.waitForTimeout(250);
+  await closeLayersQuietly(page);
 };
 /** Switches the basemap to Topo (the property line's stronger stroke), then closes Layers. */
 const topo = chooseStyle('Topo');
@@ -287,9 +299,7 @@ const topo = chooseStyle('Topo');
 const publicLandOn = async (page: Page) => {
   await openLayers(page);
   await page.getByRole('switch', { name: OVERLAY_LAYERS.publicLand.label }).click();
-  await page.keyboard.press('Escape');
-  await page.evaluate(`document.activeElement.blur()`);
-  await page.waitForTimeout(250);
+  await closeLayersQuietly(page);
   await page.waitForSelector(slot('legend'));
 };
 /** Public land on with its legend chip opened to every class. */
@@ -1501,6 +1511,21 @@ const ALL_SHOTS: readonly Shot[] = [
             AT_CHEAHA,
           ] as const,
       ),
+      // Every style in the picker over the sample club (flat farmland: Night Scout's ground and
+      // the club's marks in the style's own theme, UI Director's re-review 2026-12-06).
+      ...MAP_STYLES.map(
+        (style) =>
+          [
+            `style-club-${style.id}`,
+            async (page: Page) => {
+              // The club map opens on its default style: nothing to pick (nor to redraw).
+              if (!isMapStyleChosen(CLUB_MAP_LAYER_CHOICES, style))
+                await drawnAfter(page, () => chooseStyle(style.label)(page));
+              await settle(page);
+            },
+            undefined,
+          ] as const,
+      ),
     ] as const
   ).map(([name, act, geolocation]): Shot => ({
     name,
@@ -1519,6 +1544,8 @@ const SHOTS: readonly Shot[] = ALL_SHOTS.map((shot) =>
 
 /** A page the phone checks open (closing it closes its context). */
 type PhonePage = Page;
+/** Loads the demo on a phone with touch, in the dark theme. */
+type OpenPhone = (scenario: string, hash: string, phone: PhoneViewport) => Promise<PhonePage>;
 
 /** A box in the window, from the page. */
 interface Box {
@@ -1539,8 +1566,10 @@ const boxOf = (page: Page, selector: string) =>
  * `open(scenario, hash, phone)` loads the demo on that phone with touch, in the dark theme.
  */
 async function phoneChecks(
-  open: (scenario: string, hash: string, phone: PhoneViewport) => Promise<PhonePage>,
+  open: OpenPhone,
   problems: string[],
+  /** The same in WebKit (Safari's engine), where Playwright's WebKit is installed. */
+  openWebKit?: OpenPhone,
 ) {
   const { sePortrait, iphone15Portrait, iphone15Landscape, proMaxLandscape } = PHONE_VIEWPORTS;
   /** A screenshot of the window as checked: `phone-<what>-<phone>.png`. */
@@ -1615,12 +1644,19 @@ async function phoneChecks(
     await shoot(page, 'club-qr', phone);
     await page.close();
   }
-  // Layers closed by a tap: no ring, no tooltip left on its button.
+  // Layers closed by a tap: no ring, no tooltip left on its button; in WebKit too where it is
+  // installed (`openWebKit`).
   for (const phone of [sePortrait, iphone15Portrait]) {
     const page = await open('trial', '#/club', phone);
     await page.waitForSelector(GROUND_DRAWN);
     await layersQuietAfterTap(page, phone.name, problems);
     await page.close();
+    const webkit = await openWebKit?.('trial', '#/club', phone);
+    if (webkit) {
+      await webkit.waitForSelector(GROUND_DRAWN);
+      await layersQuietAfterTap(webkit, `${phone.name} WebKit`, problems, 'webkit');
+      await webkit.close();
+    }
   }
 
   // Phone sheets: as tall as their contents, never over the full detent, Sign out reachable.
@@ -1702,8 +1738,25 @@ async function clubQrInView(page: Page, label: string, problems: string[]) {
  * ring and no "Layers" tooltip, 3 s on, after WebKit's hover too (UAT 2026-12-06); reached from
  * the keyboard, both show.
  */
-async function layersQuietAfterTap(page: Page, label: string, problems: string[]) {
+async function layersQuietAfterTap(
+  page: Page,
+  label: string,
+  problems: string[],
+  engine: 'chromium' | 'webkit' = 'chromium',
+) {
   const LAYERS = 'button[aria-label="Layers"]';
+  // WebKit's <dialog> gives focus back to the element focused before showModal() itself as it
+  // closes, and shows it (:focus-visible) after a tap too (UAT 2026-12-06: the "Layers" tooltip
+  // opened on Close and stayed). Chromium shows no focus there, so in Chromium it is done here
+  // as WebKit does; in WebKit itself, it is WebKit's own.
+  if (engine === 'chromium')
+    await page.evaluate(
+      `(() => {
+        const show = HTMLDialogElement.prototype.showModal, close = HTMLDialogElement.prototype.close;
+        HTMLDialogElement.prototype.showModal = function () { this.__opener = document.activeElement; show.call(this); };
+        HTMLDialogElement.prototype.close = function () { close.call(this); this.__opener?.focus({ focusVisible: true }); };
+      })()`,
+    );
   const tap = async (selector: string) => {
     const b = await boxOf(page, selector);
     if (b) await page.touchscreen.tap((b.left + b.right) / 2, (b.top + b.bottom) / 2);
@@ -1741,17 +1794,25 @@ async function main() {
   const load = createRequire(join(WEB, 'package.json'));
   // Loaded by name at run time, from NODE_PATH (the preinstalled copy), never bundled.
   const playwright = load(['play', 'wright'].join('')) as {
-    chromium: {
-      launch(
-        o: object,
-      ): Promise<{ newContext(o: object): Promise<Context>; close(): Promise<void> }>;
-    };
+    chromium: Engine;
+    webkit: Engine;
   };
+  type Browser = { newContext(o: object): Promise<Context>; close(): Promise<void> };
+  interface Engine {
+    launch(o: object): Promise<Browser>;
+  }
   interface Context extends RoutableContext {
     addInitScript(script: string): Promise<void>;
     newCDPSession(page: Page): Promise<Cdp>;
     newPage(): Promise<
-      Page & { on(event: string, fn: (m: { text(): string; type(): string }) => void): void }
+      Page & {
+        on(event: 'console', fn: (m: { text(): string; type(): string }) => void): void;
+        on(
+          event: 'requestfailed',
+          fn: (r: { url(): string; failure(): { errorText: string } | null }) => void,
+        ): void;
+        on(event: 'response', fn: (r: { url(): string; status(): number }) => void): void;
+      }
     >;
     close(): Promise<void>;
   }
@@ -1764,8 +1825,8 @@ async function main() {
     proxy ? { proxy: { server: proxy, bypass: '127.0.0.1,localhost' } } : {},
   );
   const archives = standInArchives(process.env);
-  const newContext = async (o: object) => {
-    const context = await browser.newContext(o);
+  const newContext = async (o: object, engine: Browser = browser) => {
+    const context = await engine.newContext(o);
     if (archives.size > 0) await standInTileHost(context, archives);
     return context;
   };
@@ -1774,27 +1835,40 @@ async function main() {
   let count = 0;
   try {
     if (!only || only.includes('phones')) {
-      const open = async (scenario: string, hash: string, phone: PhoneViewport) => {
-        const context = await newContext({
-          viewport: { width: phone.width, height: phone.height },
-          deviceScaleFactor: 1,
-          isMobile: true,
-          hasTouch: true,
-          reducedMotion: 'reduce',
-          timezoneId: 'America/Chicago',
-        });
-        const page = (await context.newPage()) as unknown as PhonePage;
-        await page.goto(`${origin}${ADMIN_PATH}?demo=${scenario}${hash}`);
-        await page.waitForSelector('h1');
-        await page.waitForTimeout(400);
-        const close = page.close.bind(page);
-        page.close = async () => {
-          await close();
-          await context.close();
+      // WebKit, where Playwright's is installed (it is never installed here, `playwright install`).
+      const webkit = await playwright.webkit
+        .launch(proxy ? { proxy: { server: proxy, bypass: '127.0.0.1,localhost' } } : {})
+        .catch(() => null);
+      if (!webkit) console.log('WebKit is not installed here: its phone checks are skipped.');
+      const opener =
+        (engine: Browser) => async (scenario: string, hash: string, phone: PhoneViewport) => {
+          const context = await newContext(
+            {
+              viewport: { width: phone.width, height: phone.height },
+              deviceScaleFactor: 1,
+              isMobile: true,
+              hasTouch: true,
+              reducedMotion: 'reduce',
+              timezoneId: 'America/Chicago',
+            },
+            engine,
+          );
+          const page = (await context.newPage()) as unknown as PhonePage;
+          await page.goto(`${origin}${ADMIN_PATH}?demo=${scenario}${hash}`);
+          await page.waitForSelector('h1');
+          await page.waitForTimeout(400);
+          const close = page.close.bind(page);
+          page.close = async () => {
+            await close();
+            await context.close();
+          };
+          return page;
         };
-        return page;
-      };
-      await phoneChecks(open, problems);
+      try {
+        await phoneChecks(opener(browser), problems, webkit ? opener(webkit) : undefined);
+      } finally {
+        await webkit?.close();
+      }
     }
     for (const shot of SHOTS) {
       if (only && !only.includes(shot.name)) continue;
@@ -1823,6 +1897,21 @@ async function main() {
           const errors: string[] = [];
           page.on('console', (m) => {
             if (m.type() === 'error') errors.push(m.text());
+          });
+          // Every tile request that fails (CORS, network) or is refused: none may (UAT
+          // 2026-12-06: every public land tile failed CORS in Chromium).
+          const failedTiles: string[] = [];
+          const isTile = (url: string) => MAP_TILE_ORIGINS.some((o) => url.startsWith(o));
+          const short = (url: string) => url.slice(0, 120);
+          page.on('requestfailed', (r) => {
+            const why = r.failure()?.errorText ?? '';
+            // A tile MapLibre no longer wants (the view moved on) is cancelled, not failed.
+            if (isTile(r.url()) && !/ERR_ABORTED/.test(why))
+              failedTiles.push(`${why} ${short(r.url())}`);
+          });
+          page.on('response', (r) => {
+            if (isTile(r.url()) && r.status() >= 400)
+              failedTiles.push(`${r.status()} ${short(r.url())}`);
           });
           const label = `${shot.name} ${viewport.name} ${THEMES[theme]}`;
           await page.goto(
@@ -1855,6 +1944,10 @@ async function main() {
           const csp = await page.evaluate<string[]>('window.__csp');
           for (const v of csp) problems.push(`${label}: CSP violation ${v}`);
           for (const e of errors) problems.push(`${label}: console error ${e}`);
+          if (failedTiles.length)
+            problems.push(
+              `${label}: ${failedTiles.length} tile requests failed, first ${failedTiles[0]}`,
+            );
           const overflow = await page.evaluate<number>(
             'document.documentElement.scrollWidth - document.documentElement.clientWidth',
           );

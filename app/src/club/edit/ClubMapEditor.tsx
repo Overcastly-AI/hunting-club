@@ -94,12 +94,13 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { OptionButtons } from '../../components/OptionButtons';
 import { CONTINENTAL_US_VIEW } from '../../map/basemaps';
+import { MapStyleThemeProvider } from '../../map/mapStyleTheme';
 import { useMapStyle } from '../../map/useMapStyle';
 import { clubPackFor, propertyBounds } from '../../map/clubGround';
 import { AreaNames, AreasLayer } from '../../map/components/AreasLayer';
 import { DetentSheet } from '../../map/components/DetentSheet';
 import { LayersSheet } from '../../map/components/LayersSheet';
-import { GROUP_CELL, MapControls } from '../../map/components/MapControls';
+import { GROUP_WIDTH, MapControls } from '../../map/components/MapControls';
 import { FLAT_NORTH_UP, MAP_CHROME_OFF } from '../../map/components/MapLayers';
 import { MapLegend } from '../../map/components/MapLegend';
 import { PlaceSearchPlate } from '../../map/components/PlaceSearchPlate';
@@ -262,7 +263,7 @@ export function ClubMapEditor({
     choices.basemap,
   );
   const textScale = useTextScale().scale;
-  const { style: mapStyle, onLight } = useMapStyle(choices, clubPack);
+  const { style: mapStyle, onLight, theme: styleTheme } = useMapStyle(choices, clubPack);
   const frame: MapFrame | null = view ? { view, size } : null;
   // The map below the status bar, and the sheet on it (sheetLayout, as the Map tab lays it out).
   const short = isShortWindow(window.width, window.height);
@@ -659,85 +660,94 @@ export function ClubMapEditor({
       onLayout={(e: LayoutChangeEvent) => setSize(e.nativeEvent.layout)}
     >
       {plan ? (
-        <Map
-          testID="map"
-          style={styles.map}
-          mapStyle={mapStyle}
-          {...MAP_CHROME_OFF}
-          {...FLAT_NORTH_UP}
-          onRegionWillChange={onRegionWillChange}
-          onRegionDidChange={onRegionDidChange}
-          onPress={onMapPress}
-        >
-          <Camera
-            ref={cameraRef}
-            initialViewState={initialViewOf(opensOn, fitPadding(), CONTINENTAL_US_VIEW)}
-          />
-          <AreasLayer
-            id="club-areas"
-            areas={shownAreas}
-            onLight={onLight}
-            opacity={overlayOpacity(choices, 'areas')}
-          />
-          {plan.boundary && edit?.kind !== 'line' ? (
-            <PropertyLineLayer id="club-line" shape={plan.boundary} />
-          ) : null}
-          <AreaNames
-            labels={labels}
-            {...(edit
-              ? {}
-              : { onPress: openArea, spoken: (id) => editCopy.areaName(areaName(id)) })}
-          />
-          {edit && edit.kind !== 'stand' ? (
-            <>
-              <DrawnShape state={edit.draw} onLight={onLight} />
-              <CornerHandles
-                state={edit.draw}
-                frame={frame}
-                dispatch={dispatch}
-                label={subject!.corners}
-              />
-              <ShapeHandle state={edit.draw} frame={frame} dispatch={dispatch} subject={subject!} />
-            </>
-          ) : null}
-          {stands
-            .filter((s) => s.id !== editingId)
-            .map((s: PlanStand) => (
-              <StandMarker
-                key={s.id}
-                id={s.id}
-                name={s.name}
-                type={s.type}
-                at={s}
-                onPress={() => (edit ? undefined : begin({ kind: 'stand', draft: standDraft(s) }))}
-                // At rest only, and never while another stand is in hand or a save is on its way.
-                hold={
-                  edit || busy || (lift && lift.id !== s.id)
-                    ? undefined
-                    : {
-                        lifted: lift?.id === s.id,
-                        frame,
-                        onLift: () => {
-                          setMenuId(null);
-                          setLift(liftStand(s, 'hold'));
-                        },
-                        onCarry: carry,
-                        onLetGo: (to) => letGo(lift, to),
-                        onMenu: () => openMenu(s.id),
-                      }
-                }
-              />
-            ))}
-          {edit?.kind === 'stand' && isPlaced(edit.draft) ? (
-            <StandHandle
-              name={standDraftName(edit.draft)}
-              type={edit.draft.type}
-              at={edit.draft}
-              frame={frame}
-              onMove={placeStand}
+        <MapStyleThemeProvider value={styleTheme}>
+          <Map
+            testID="map"
+            style={styles.map}
+            mapStyle={mapStyle}
+            {...MAP_CHROME_OFF}
+            {...FLAT_NORTH_UP}
+            onRegionWillChange={onRegionWillChange}
+            onRegionDidChange={onRegionDidChange}
+            onPress={onMapPress}
+          >
+            <Camera
+              ref={cameraRef}
+              initialViewState={initialViewOf(opensOn, fitPadding(), CONTINENTAL_US_VIEW)}
             />
-          ) : null}
-        </Map>
+            <AreasLayer
+              id="club-areas"
+              areas={shownAreas}
+              onLight={onLight}
+              opacity={overlayOpacity(choices, 'areas')}
+            />
+            {plan.boundary && edit?.kind !== 'line' ? (
+              <PropertyLineLayer id="club-line" shape={plan.boundary} />
+            ) : null}
+            <AreaNames
+              labels={labels}
+              {...(edit
+                ? {}
+                : { onPress: openArea, spoken: (id) => editCopy.areaName(areaName(id)) })}
+            />
+            {edit && edit.kind !== 'stand' ? (
+              <>
+                <DrawnShape state={edit.draw} onLight={onLight} />
+                <CornerHandles
+                  state={edit.draw}
+                  frame={frame}
+                  dispatch={dispatch}
+                  label={subject!.corners}
+                />
+                <ShapeHandle
+                  state={edit.draw}
+                  frame={frame}
+                  dispatch={dispatch}
+                  subject={subject!}
+                />
+              </>
+            ) : null}
+            {stands
+              .filter((s) => s.id !== editingId)
+              .map((s: PlanStand) => (
+                <StandMarker
+                  key={s.id}
+                  id={s.id}
+                  name={s.name}
+                  type={s.type}
+                  at={s}
+                  onPress={() =>
+                    edit ? undefined : begin({ kind: 'stand', draft: standDraft(s) })
+                  }
+                  // At rest only, and never while another stand is in hand or a save is on its way.
+                  hold={
+                    edit || busy || (lift && lift.id !== s.id)
+                      ? undefined
+                      : {
+                          lifted: lift?.id === s.id,
+                          frame,
+                          onLift: () => {
+                            setMenuId(null);
+                            setLift(liftStand(s, 'hold'));
+                          },
+                          onCarry: carry,
+                          onLetGo: (to) => letGo(lift, to),
+                          onMenu: () => openMenu(s.id),
+                        }
+                  }
+                />
+              ))}
+            {edit?.kind === 'stand' && isPlaced(edit.draft) ? (
+              <StandHandle
+                name={standDraftName(edit.draft)}
+                type={edit.draft.type}
+                at={edit.draft}
+                frame={frame}
+                onMove={placeStand}
+              />
+            ) : null}
+          </Map>
+        </MapStyleThemeProvider>
       ) : null}
 
       {edit || moving ? <Cross at={cross} /> : null}
@@ -775,7 +785,7 @@ export function ClubMapEditor({
           style={{
             top: chromeTop,
             left: insets.left + sheet.pillShift + mapChrome.inset,
-            right: insets.right + 2 * mapChrome.inset + GROUP_CELL.width,
+            right: insets.right + 2 * mapChrome.inset + GROUP_WIDTH,
           }}
         />
       ) : null}
