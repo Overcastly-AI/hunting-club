@@ -1,8 +1,8 @@
 // The map layer catalog (docs/research/map-layers-2026-12-05.md "Layer picker spec"): every
 // layer the app's Layers sheet and the web's Layers panel offer, in one list, and the one picker
 // model both render from. No layer exists outside MAP_LAYERS. The tiles come from TILE_SERVICES
-// (maps.ts: the USGS BASEMAPS, which the club map-pack builder also reads, the USGS OVERLAY_TILES
-// and the elevation, vector and contour STYLE_TILES); the MapLibre style of a set of choices is built from
+// (maps.ts: the USGS BASEMAPS, which the club map-pack builder also reads, and the elevation,
+// vector, contour and public land STYLE_TILES); the MapLibre style of a set of choices is built from
 // this catalog by mapStyle.ts, one style for the app and the web.
 
 import {
@@ -19,13 +19,12 @@ import {
   DOWNLOAD_LIMITS,
   estimatePack,
   formatBytes,
-  OVERLAY_TILES,
-  PUBLIC_LAND_MANAGERS,
   TILE_SERVICES,
   type BasemapId,
   type TileService,
   type TileServiceId,
 } from './maps';
+import { PADUS_RELEASE, PUBLIC_LAND_MANAGERS } from './publicLand';
 import { OPENFREEMAP_GLYPHS, TILE_HOST, viaTileHost } from './tileHost';
 
 /** The picker's groups, in the order they show. A group with no layers does not show. */
@@ -135,7 +134,7 @@ export const BASE_SERVICES: Record<BasemapBase, TileServiceId> = {
 const BASE_PACKS: Record<BasemapBase, BasemapId> = { imagery: 'aerial', paper: 'topo' };
 
 /**
- * The overlays the map draws (MapLibre layers from STYLE_TILES, or USGS exports), in the order
+ * The overlays the map draws (MapLibre layers from STYLE_TILES), in the order
  * they draw, bottom first: public land's solid fills lowest, so the shading, water, contours and
  * roads read over them, and the place names and boundaries on top of everything.
  */
@@ -346,8 +345,8 @@ type DrawnOverlayEntry = Pick<
   Partial<Pick<OverlayLayer, 'legend'>>;
 
 /**
- * Public land's legend: the classes our renderer draws PAD-US with (maps.ts
- * PUBLIC_LAND_DYNAMIC_LAYERS), each its palette colour (@huntclub/design publicLand) and its name,
+ * Public land's legend: the classes the style draws PAD-US's manager types in (publicLand.ts
+ * PUBLIC_LAND_MANAGERS, mapStyle.ts), each its palette colour (@huntclub/design publicLand) and its name,
  * in the order a hunter looks: federal, state, local and tribal ground, then conservation land,
  * then other or unknown. Six classes, far apart for every kind of colour vision, and named in
  * words, so colour is never the only cue.
@@ -362,23 +361,23 @@ const PUBLIC_LAND_LEGEND: LayerLegend = {
 
 /**
  * The drawn overlays' own words; the rest comes from the tile service each reads: a cached one is
- * saved on the phone with a download, an export is live only (its row says Needs signal).
+ * saved on the phone with a download, an archive of ours is live only (its row says Needs signal).
  */
 const DRAWN_OVERLAYS: Record<DrawnOverlayId, DrawnOverlayEntry> = {
   publicLand: {
     group: 'hunting',
-    label: OVERLAY_TILES.publicLand.label,
+    label: TILE_SERVICES.publicLand.label,
     icon: 'Trees',
     sourceLine: 'USGS PAD-US',
     info: {
       shows:
         'Land owned by federal, state and local agencies, tribes and conservation groups, shaded by who manages it.',
       why: 'Find public ground near you and where it meets private land, then look up the rules of the agency that manages it.',
-      source: 'USGS Gap Analysis Project, PAD-US 4',
+      source: `USGS Gap Analysis Project, ${PADUS_RELEASE.name} (public domain), tiled by Hunt Club Mesh`,
       accuracy:
         "Lines come from each agency and can be off by tens of feet or more; small tracts and easements may be missing. The access categories are approximate, and many local parks are unreviewed. Shading does not mean you may hunt there: check the managing agency's rules.",
     },
-    vintage: 'PAD-US 4, published 2024, from agency data up to September 2023',
+    vintage: `${PADUS_RELEASE.name}, published March 2025`,
     defaultOpacity: 'medium',
     legend: PUBLIC_LAND_LEGEND,
   },
@@ -803,7 +802,7 @@ export const servicesDrawn = (choices: LayerChoices): TileServiceId[] => [
   ...new Set(mapDraws(choices).map((d) => partService(d.part))),
 ];
 
-/** The cached services the map reads now: a download on the phone saves these. Exports never are. */
+/** The cached services the map reads now: a download on the phone saves these. Our archives never are. */
 export const savedServicesDrawn = (choices: LayerChoices): TileServiceId[] =>
   servicesDrawn(choices).filter((id) => TILE_SERVICES[id].kind === 'cached');
 

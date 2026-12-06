@@ -7,6 +7,7 @@
 // through our tile host (tileHost.ts; owner decision D4: free users may read tiles from it, and
 // call nothing else of ours) or, with `tileHost: null` (the app), straight from its upstream.
 
+import { PUBLIC_LAND_CLASSES, publicLand } from '@huntclub/design/publicLand';
 import {
   BASEMAP_STYLE_IDS,
   basemapPalettes,
@@ -41,6 +42,7 @@ import {
   type TileService,
   type TileServiceId,
 } from './maps';
+import { PUBLIC_LAND, PUBLIC_LAND_FIELDS, PUBLIC_LAND_MANAGERS } from './publicLand';
 import { OPENFREEMAP_GLYPHS, TILE_HOST, viaTileHost } from './tileHost';
 
 /**
@@ -159,8 +161,8 @@ export const CLUB_PACK_SOURCE = 'club-pack';
 /** Layer id of red light's veil over the imagery and the shading. */
 export const RED_LIGHT_VEIL = 'red-light-veil';
 
-/** Layer id of PAD-US public land (screenshot shots and tests find it by this). */
-export const PUBLIC_LAND_LAYER = 'public-land';
+/** PAD-US public land's layers, its parcels' fill and their edge (shots and tests find them by these). */
+export const PUBLIC_LAND_LAYERS = { fill: 'public-land', edge: 'public-land-edge' } as const;
 
 /** The palette a part of the map is drawn in: the aerial's (Hybrid), or the paper's for the theme. */
 export function stylePalette(base: BasemapBase, theme: ThemeName): BasemapPalette {
@@ -262,7 +264,7 @@ function imageryPaint(palette: BasemapPalette, opacity: number): Record<string, 
   };
 }
 
-/** A USGS raster (the aerial, public land) at an opacity. */
+/** A USGS raster (the aerial) at an opacity. */
 function rasterPart(
   id: string,
   service: TileServiceId,
@@ -678,6 +680,57 @@ function vectorContours(ctx: PartContext, opacity: number): PartLayers {
   };
 }
 
+/**
+ * A parcel's colour: its class's (@huntclub/design publicLand) by its PAD-US manager type
+ * (publicLand.ts PUBLIC_LAND_MANAGERS, the legend's own classes), `other` for any type not listed.
+ */
+export const PUBLIC_LAND_COLOR: unknown[] = [
+  'match',
+  ['get', PUBLIC_LAND_FIELDS.managerType],
+  ...PUBLIC_LAND_CLASSES.flatMap((id) => {
+    const types = PUBLIC_LAND_MANAGERS[id].managerTypes;
+    return types.length ? [[...types], publicLand.colors[id]] : [];
+  }),
+  publicLand.colors.other,
+];
+
+/**
+ * PAD-US public land from our archive (publicLand.ts): each fee parcel filled in its class's
+ * colour at the fill opacity, the aerial showing through, and edged in the whole colour where
+ * public ground meets private. Both scale with the row's opacity.
+ */
+function publicLandPart(ctx: PartContext, opacity: number): PartLayers {
+  const source = ctx.source('publicLand');
+  const sourceLayer = PUBLIC_LAND.sourceLayer;
+  return {
+    under: [
+      {
+        id: PUBLIC_LAND_LAYERS.fill,
+        type: 'fill',
+        source,
+        'source-layer': sourceLayer,
+        paint: {
+          'fill-color': PUBLIC_LAND_COLOR,
+          'fill-opacity': publicLand.fillOpacity * opacity,
+        },
+      },
+      {
+        id: PUBLIC_LAND_LAYERS.edge,
+        type: 'line',
+        source,
+        'source-layer': sourceLayer,
+        layout: { 'line-join': 'round' },
+        paint: {
+          'line-color': PUBLIC_LAND_COLOR,
+          'line-width': publicLand.edgeWidth,
+          'line-opacity': opacity,
+        },
+      },
+    ],
+    names: [],
+  };
+}
+
 /** One part's layers. */
 function partLayers(draw: MapDraw, ctx: PartContext): PartLayers {
   switch (draw.part) {
@@ -686,7 +739,7 @@ function partLayers(draw: MapDraw, ctx: PartContext): PartLayers {
     case 'paper':
       return paperPart(ctx);
     case 'publicLand':
-      return rasterPart(PUBLIC_LAND_LAYER, 'publicLand', ctx, draw.opacity);
+      return publicLandPart(ctx, draw.opacity);
     case 'hillshade':
       return hillshadePart(ctx, draw.opacity);
     case 'water':
@@ -708,7 +761,7 @@ export type MapStyleOptions = {
   /**
    * Where the tiles are read from: the tile host (TILE_HOST, the default; the web), or null for
    * each upstream host (the app: its saved offline areas are keyed by those URLs). Our own
-   * contours are on the tile host either way.
+   * archives (the contours, public land) are on the tile host either way.
    */
   tileHost?: string | null;
   /** Tilted to 3D (`TILT`): terrain, sky and fog, where the basemap `canTilt` (else ignored). */
@@ -922,7 +975,7 @@ export const basemapStyle = (basemap: BasemapLayerId, options: MapStyleOptions):
  * a style): that service alone, drawn as the app's map draws it (from the upstream hosts), so its
  * tiles (and for the vectors, the glyphs of every name) are the ones the live map asks for. The
  * vectors are Topo's drawing, every vector layer any style reads, less the contours (an archive,
- * never saved this way).
+ * never saved this way; public land is off in the defaults).
  */
 export function serviceStyle(service: TileServiceId): MapStyle {
   const spec = TILE_SERVICES[service];

@@ -1,6 +1,11 @@
-import { CONTOUR_ARCHIVE_URL, CONTOURS, contourArchiveKey, contourMinTileZoom } from '../contours';
-import { STYLE_TILES, TILE_SERVICES } from '../maps';
+import { CONTOUR_ARCHIVE, CONTOUR_ARCHIVE_URL, CONTOURS, contourMinTileZoom } from '../contours';
+import { mapPackKey, STYLE_TILES, TILE_SERVICES } from '../maps';
+import { PUBLIC_LAND, PUBLIC_LAND_ARCHIVE, PUBLIC_LAND_ARCHIVE_URL } from '../publicLand';
 import {
+  hostedArchiveKey,
+  hostedArchivePackKey,
+  hostedArchiveUrl,
+  HOSTED_ARCHIVES,
   mirrorTileJson,
   OPENFREEMAP_GLYPHS,
   OPENFREEMAP_TILEJSON,
@@ -29,15 +34,6 @@ describe('tile host', () => {
     expect(viaTileHost(url, HOST)).toBe(`${HOST}${path}`);
   });
 
-  it('keeps a dynamic export whole, its query and all', () => {
-    const url = TILE_SERVICES.publicLand.tileUrl;
-    const mirrored = viaTileHost(url, HOST);
-    expect(mirrored.startsWith(`${HOST}/arcgis/rest/services/PAD-US/`)).toBe(true);
-    expect(mirrored.slice(HOST.length)).toBe(
-      url.slice(new URL(url.replace(/[{}]/g, '')).origin.length),
-    );
-  });
-
   it('leaves what it does not mirror, and everything without a host, as it is', () => {
     expect(viaTileHost('https://example.com/a.png', HOST)).toBe('https://example.com/a.png');
     expect(viaTileHost(TILE_SERVICES.aerial.tileUrl, null)).toBe(TILE_SERVICES.aerial.tileUrl);
@@ -54,7 +50,8 @@ describe('tile host', () => {
       'https://basemap.nationalmap.gov/arcgis/rest/services/USGSImageryOnly/MapServer/tile/14/6528/4285';
     expect(upstreamOf(viaTileHost(tile, HOST), HOST)).toBe(tile);
     expect(upstreamOf(`${HOST}/${OPENFREEMAP_TILEJSON.key}`, HOST)).toBeNull();
-    expect(upstreamOf(`${HOST}/${contourArchiveKey()}`, HOST)).toBeNull();
+    for (const archive of HOSTED_ARCHIVES)
+      expect(upstreamOf(hostedArchiveUrl(archive, HOST), HOST)).toBeNull();
     expect(upstreamOf('https://elsewhere.test/fonts/a', HOST)).toBeNull();
   });
 
@@ -100,4 +97,31 @@ describe('contours', () => {
   it('is hosted under contours/<version>/ on the tile host', () => {
     expect(CONTOUR_ARCHIVE_URL).toBe(`${TILE_HOST}/contours/${CONTOURS.version}/contours.pmtiles`);
   });
+});
+
+describe('our hosted archives', () => {
+  it('are the contours and public land, each at its own versioned key', () => {
+    expect(HOSTED_ARCHIVES).toEqual([CONTOUR_ARCHIVE, PUBLIC_LAND_ARCHIVE]);
+    expect(PUBLIC_LAND_ARCHIVE_URL).toBe(
+      `${TILE_HOST}/public-land/${PUBLIC_LAND.version}/public-land.pmtiles`,
+    );
+    expect(PUBLIC_LAND_ARCHIVE.version).toBe(PUBLIC_LAND.version);
+    expect(STYLE_TILES.publicLand.tileUrl).toBe(PUBLIC_LAND_ARCHIVE_URL);
+  });
+
+  it.each(HOSTED_ARCHIVES.map((a) => [a.prefix, a] as const))(
+    '%s: a new version is a new key, under its own prefix, beside a pack as <pack>.<file>',
+    (_, archive) => {
+      expect(hostedArchiveKey(archive, 'v2')).toBe(`${archive.prefix}v2/${archive.file}`);
+      expect(hostedArchiveKey(archive)).toBe(hostedArchiveKey(archive, archive.version));
+      expect(hostedArchiveUrl(archive, HOST)).toBe(`${HOST}/${hostedArchiveKey(archive)}`);
+      expect(hostedArchivePackKey(mapPackKey('c1', 'p1'), archive)).toBe(
+        `packs/c1/p1.${archive.file}`,
+      );
+      // No prefix inside another, and none a mirror's path.
+      for (const other of HOSTED_ARCHIVES)
+        if (other !== archive) expect(other.prefix.startsWith(archive.prefix)).toBe(false);
+      for (const m of TILE_MIRRORS) expect(m.prefix.startsWith(`/${archive.prefix}`)).toBe(false);
+    },
+  );
 });

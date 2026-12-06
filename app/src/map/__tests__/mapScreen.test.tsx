@@ -29,7 +29,7 @@ import {
   MAP_RESET_CAMERA,
   polygonBounds,
   propertyLinePolygon,
-  PUBLIC_LAND_LAYER,
+  PUBLIC_LAND_LAYERS,
   switchOverlay,
 } from '@huntclub/shared';
 import { propertyLineLayers } from '@huntclub/shared/clubLayers';
@@ -1112,7 +1112,7 @@ describe('public land and its legend', () => {
         theme: 'dark',
       }).layers.map((l) => l.id),
     );
-    expect(style.layers.map((l) => l.id)).toContain(PUBLIC_LAND_LAYER);
+    expect(style.layers.map((l) => l.id)).toContain(PUBLIC_LAND_LAYERS.fill);
     expect(
       screen.getByTestId('layer:club-line-stroke', { includeHiddenElements: true }),
     ).toBeTruthy();
@@ -1238,7 +1238,7 @@ describe('public land and its legend', () => {
   it('opens on the layers asked for (a screenshot shot), its legend folded', async () => {
     await showMap({ layers: switchOverlay(DEFAULT_LAYER_CHOICES, 'publicLand', true) });
     const style = map().props.mapStyle as { layers: { id: string }[] };
-    expect(style.layers.map((l) => l.id)).toContain(PUBLIC_LAND_LAYER);
+    expect(style.layers.map((l) => l.id)).toContain(PUBLIC_LAND_LAYERS.fill);
     expect(toggle(false)).toBeTruthy();
   });
 

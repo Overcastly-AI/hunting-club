@@ -20,6 +20,7 @@ export * from './signInCopy';
 export * from './maps';
 export * from './tileHost';
 export * from './contours';
+export * from './publicLand';
 export * from './mapLayers';
 export * from './mapStyle';
 export * from './mapCredit';

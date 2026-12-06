@@ -362,10 +362,12 @@ const mapPackReadyFields = {
   sizeBytes: z.number().int().min(0),
   builtAt: timestampSchema,
   /**
-   * The pack's contour extract (contourPackKey), in bytes; absent where the hosted contours do
-   * not reach the property yet, and on packs built before them.
+   * The pack's extracts of our hosted archives (hostedArchivePackKey), in bytes: the contours
+   * and public land. Each is absent where its archive does not reach the property yet, and on
+   * packs built before it.
    */
   contoursBytes: z.number().int().min(0).optional(),
+  publicLandBytes: z.number().int().min(0).optional(),
 };
 /** Longest failure reason stored on a pack (a short sentence, never a stack trace). */
 export const MAP_PACK_REASON_MAX = 200;

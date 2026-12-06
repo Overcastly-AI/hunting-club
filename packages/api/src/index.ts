@@ -18,14 +18,17 @@ export {
   connectStripe,
   mapPackStarter,
   mapPackUploader,
-  hostedContours,
+  hostedExtracts,
   tileJsonUploader,
 } from './clients';
 export { refreshTileJson, type TileJsonMirrorDeps } from './tileJson';
 export {
   MapPackBuildError,
   buildMapPack,
-  extractContours,
+  extractArchive,
+  PACK_EXTRACTS,
+  PACK_EXTRACT_IDS,
+  type PackExtractId,
   politeTileFetcher,
   type MapPackBuilderDeps,
   type TileFetcher,

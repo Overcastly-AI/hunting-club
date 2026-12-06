@@ -15,9 +15,14 @@ import {
 } from '@huntclub/pmtiles';
 import {
   BASEMAPS,
+  CONTOUR_ARCHIVE,
   CONTOURS,
-  contourPackKey,
+  hostedArchivePackKey,
   MAP_PACK_LIMITS,
+  PUBLIC_LAND,
+  PUBLIC_LAND_ARCHIVE,
+  PUBLIC_LAND_FIELDS,
+  STYLE_TILES,
   TILE_FETCH_POLICY,
   type MapPack,
   type MapPackBuild,
@@ -28,6 +33,9 @@ import {
   tileUrl,
   tilesInBounds,
   type Bounds,
+  type HostedArchive,
+  type MapPackReady,
+  type TileService,
 } from '@huntclub/shared';
 
 /** A failure whose message is safe to show admins as the pack's reason. */
@@ -106,9 +114,12 @@ export interface MapPackBuilderDeps {
   fetchTile: TileFetcher;
   /** Stores the archive (S3, under packs/). */
   putObject: (key: string, body: Buffer) => Promise<void>;
-  /** Range reads of the hosted contours (CONTOUR_ARCHIVE_URL); none: packs get no contours. */
-  contours?: RangeReader | null;
-  /** Where a contour extract that failed is noted (ids only); the pack is ready without it. */
+  /**
+   * Range reads of each hosted archive a pack carries an extract of (PACK_EXTRACTS: the contours,
+   * public land); one left out: packs get none of it.
+   */
+  extracts?: Partial<Record<PackExtractId, RangeReader>>;
+  /** Where an extract that failed is noted (ids only); the pack is ready without it. */
   warn?: (message: string) => void;
   now?: () => Date;
 }
@@ -121,12 +132,16 @@ export async function buildMapPack(input: unknown, deps: MapPackBuilderDeps): Pr
   const build: MapPackBuild = MapPackBuildSchema.parse(input);
   try {
     const sizeBytes = await buildArchive(build, deps);
-    const contoursBytes = await buildContours(build, deps);
+    const extracts: Partial<MapPackReady> = {};
+    for (const id of PACK_EXTRACT_IDS) {
+      const bytes = await buildExtract(id, build, deps);
+      if (bytes !== null) extracts[PACK_EXTRACTS[id].bytesField] = bytes;
+    }
     const builtAt = (deps.now?.() ?? new Date()).toISOString();
     return await deps.data.finishMapPack(SERVICE, build.clubId, build.packId, {
       sizeBytes,
       builtAt,
-      ...(contoursBytes === null ? {} : { contoursBytes }),
+      ...extracts,
     });
   } catch (error) {
     const reason = error instanceof MapPackBuildError ? error.message : UNEXPECTED;
@@ -169,26 +184,61 @@ async function buildArchive(build: MapPackBuild, deps: MapPackBuilderDeps): Prom
   return archive.length;
 }
 
-/** The contours' vector grid: 512 px tiles, map zoom = tile zoom, to the archive's deepest. */
-const CONTOUR_GRID = { tileSize: 512, maxTileZoom: CONTOURS.maxTileZoom };
+/**
+ * The hosted archives (tileOrigin.ts HostedArchive) a club pack carries an extract of, beside its
+ * own archive: each one's tile service (its zooms), the pack field its size goes in, and the
+ * vector layers the extract's metadata names.
+ */
+export const PACK_EXTRACTS = {
+  contours: {
+    archive: CONTOUR_ARCHIVE,
+    service: STYLE_TILES.contours,
+    bytesField: 'contoursBytes',
+    vectorLayers: [{ id: CONTOURS.sourceLayer, fields: { [CONTOURS.field]: 'Number' } }],
+  },
+  publicLand: {
+    archive: PUBLIC_LAND_ARCHIVE,
+    service: STYLE_TILES.publicLand,
+    bytesField: 'publicLandBytes',
+    vectorLayers: [
+      {
+        id: PUBLIC_LAND.sourceLayer,
+        fields: Object.fromEntries(Object.values(PUBLIC_LAND_FIELDS).map((f) => [f, 'String'])),
+      },
+    ],
+  },
+} as const satisfies Record<
+  string,
+  {
+    archive: HostedArchive;
+    service: TileService;
+    bytesField: keyof MapPackReady;
+    vectorLayers: readonly object[];
+  }
+>;
+export type PackExtractId = keyof typeof PACK_EXTRACTS;
+export const PACK_EXTRACT_IDS = Object.keys(PACK_EXTRACTS) as PackExtractId[];
 
 /**
- * The tiles of the hosted contours a pack covers (the pmtiles extract approach, done with our
- * own reader and writer): the archive's tiles over the pack's bounds, at the pack's zooms the
- * archive holds. Empty where the hosted contours do not reach yet.
+ * The tiles of a hosted archive a pack covers (the pmtiles extract approach, done with our own
+ * reader and writer): the archive's tiles over the pack's bounds, at the pack's zooms the archive
+ * holds (`service`'s, 512 px vector tiles: map zoom = tile zoom). Empty where the archive does
+ * not reach yet.
  */
-export async function extractContours(
+export async function extractArchive(
   read: RangeReader,
+  service: Pick<TileService, 'minTileZoom' | 'maxTileZoom' | 'tileSize'>,
   bounds: Readonly<Bounds>,
   minZoom: number,
   maxZoom: number,
   options: { gunzip?: Gunzip } = {},
 ): Promise<Tile[]> {
-  const from = Math.max(minZoom, CONTOURS.minTileZoom);
-  if (from > Math.min(maxZoom, CONTOURS.maxTileZoom)) return [];
+  const from = Math.max(minZoom, service.minTileZoom);
+  if (from > Math.min(maxZoom, service.maxTileZoom)) return [];
   const archive = await openPmtiles(read, options);
   const tiles: Tile[] = [];
-  for (const r of tileRanges(bounds, from, maxZoom, CONTOUR_GRID))
+  const grid = { tileSize: service.tileSize, maxTileZoom: service.maxTileZoom };
+  for (const r of tileRanges(bounds, from, maxZoom, grid))
     for (let x = r.minX; x <= r.maxX; x++)
       for (let y = r.minY; y <= r.maxY; y++) {
         const data = await archive.getTile(r.z, x, y);
@@ -198,32 +248,38 @@ export async function extractContours(
 }
 
 /**
- * Cuts the pack's contours from the hosted archive and uploads them beside the pack
- * (contourPackKey); returns their size, or null for none. Contours are extra: a failure leaves
- * the pack ready without them.
+ * Cuts the pack's part of one hosted archive and uploads it beside the pack
+ * (hostedArchivePackKey); returns its size, or null for none. Extracts are extra: a failure
+ * leaves the pack ready without it.
  */
-async function buildContours(
+async function buildExtract(
+  id: PackExtractId,
   build: MapPackBuild,
   deps: MapPackBuilderDeps,
 ): Promise<number | null> {
-  if (!deps.contours) return null;
+  const read = deps.extracts?.[id];
+  if (!read) return null;
+  const { archive, service, vectorLayers } = PACK_EXTRACTS[id];
   try {
-    const tiles = await extractContours(deps.contours, build.bounds, build.minZoom, build.maxZoom);
+    const tiles = await extractArchive(read, service, build.bounds, build.minZoom, build.maxZoom);
     if (tiles.length === 0) return null;
-    const archive = writePmtiles(tiles, {
+    const extract = writePmtiles(tiles, {
       tileType: TILE_TYPE.mvt,
       gzipTiles: true,
       bounds: build.bounds,
       metadata: {
-        name: 'Contours',
-        attribution: CONTOURS.attribution,
-        vector_layers: [{ id: CONTOURS.sourceLayer, fields: { [CONTOURS.field]: 'Number' } }],
+        name: service.label,
+        attribution: service.attribution,
+        vector_layers: vectorLayers,
       },
     });
-    await deps.putObject(contourPackKey(mapPackKey(build.clubId, build.packId)), archive);
-    return archive.length;
+    await deps.putObject(
+      hostedArchivePackKey(mapPackKey(build.clubId, build.packId), archive),
+      extract,
+    );
+    return extract.length;
   } catch {
-    deps.warn?.(`map pack ${build.packId}: no contours (the hosted archive could not be read)`);
+    deps.warn?.(`map pack ${build.packId}: no ${id} (the hosted archive could not be read)`);
     return null;
   }
 }

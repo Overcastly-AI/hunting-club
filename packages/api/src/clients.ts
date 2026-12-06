@@ -4,9 +4,9 @@ import { PutObjectCommand, S3Client } from '@aws-sdk/client-s3';
 import Stripe from 'stripe';
 import { MAP_PACK_OBJECT, type MapPackBuild } from '@huntclub/shared';
 import { fetchRangeReader, type RangeReader } from '@huntclub/pmtiles';
-import { CONTOUR_ARCHIVE_URL } from '@huntclub/shared/contours';
-import { OPENFREEMAP_TILEJSON } from '@huntclub/shared/tileHost';
+import { hostedArchiveUrl, OPENFREEMAP_TILEJSON } from '@huntclub/shared/tileHost';
 import { stripeApi, type StripeApi } from './billing';
+import { PACK_EXTRACT_IDS, PACK_EXTRACTS, type PackExtractId } from './mapPackBuilder';
 import type { ThinEvent } from './stripeWebhook';
 
 /** Stripe pinned to the SDK's API version (2026-11-18.endive for stripe-node 23). */
@@ -69,5 +69,11 @@ export function tileJsonUploader(bucket: string): (key: string, body: string) =>
   };
 }
 
-/** Range reads of the hosted contours on the tile host. */
-export const hostedContours = (): RangeReader => fetchRangeReader(CONTOUR_ARCHIVE_URL);
+/** Range reads of each hosted archive a club pack carries an extract of, on the tile host. */
+export const hostedExtracts = (): Record<PackExtractId, RangeReader> =>
+  Object.fromEntries(
+    PACK_EXTRACT_IDS.map((id) => [
+      id,
+      fetchRangeReader(hostedArchiveUrl(PACK_EXTRACTS[id].archive)),
+    ]),
+  ) as Record<PackExtractId, RangeReader>;
