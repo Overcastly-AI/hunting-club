@@ -14,6 +14,11 @@
  * (`accent`, blaze) has three jobs only: you, the main action and the selected item.
  */
 import { blendOver } from './contrast.ts';
+import { RED, RED_LIGHT_IMAGERY } from './redLight.ts';
+import type { ThemeName } from './themeNames.ts';
+
+export { RED_LIGHT_IMAGERY } from './redLight.ts';
+export type { ThemeName } from './themeNames.ts';
 
 /** Hex colours of one theme. Every theme defines every name. */
 export interface ThemeColors {
@@ -241,18 +246,6 @@ export const lightTheme = {
   },
 } as const satisfies Theme;
 
-/** Red light values that more than one token uses: every one a red, none bright, none blue. */
-const RED = {
-  canvas: '#060101',
-  plate: '#0E0303',
-  ink: '#FF4A36',
-  quiet: '#F2301E',
-  blaze: '#FF3322',
-  line: '#C42A1E',
-  deep: '#120202',
-  tint: '#1F0605',
-} as const;
-
 /**
  * Red light (night): the app before dawn. Surfaces are a near-black ladder warmed with red; every
  * word, edge and mark is a red, the brightest of them about a quarter of white's luminance, so
@@ -308,8 +301,11 @@ export const redTheme = {
   },
 } as const satisfies Theme;
 
-export const themes = { dark: darkTheme, light: lightTheme, red: redTheme } as const;
-export type ThemeName = keyof typeof themes;
+export const themes = {
+  dark: darkTheme,
+  light: lightTheme,
+  red: redTheme,
+} as const satisfies Record<ThemeName, Theme>;
 export type ThemeColorToken = keyof ThemeColors;
 
 /**
@@ -407,19 +403,6 @@ export const THEME_CONTRAST_RULES: readonly ContrastRule[] = [
   // Ask for a Hand's second line ("Pings club members") is ink on the gold wash.
   { foreground: 'text', backgrounds: ['warningTint'], kind: 'text' },
 ];
-
-/**
- * The map's imagery in red light (MapLibre raster paint, then a veil): grey, no brighter than
- * `brightnessMax` of white, under a deep red veil at `veilOpacity`, so no aerial or Topo paper
- * lights the screen up and nothing on it stays blue or green. The veil is drawn over the
- * basemaps and public land, under the club's lines and every mark.
- */
-export const RED_LIGHT_IMAGERY = {
-  saturation: -1,
-  brightnessMax: 0.36,
-  veil: '#3D0000',
-  veilOpacity: 0.5,
-} as const;
 
 /** Grey at `level` (0 to 1) as #RRGGBB: white under raster-brightness-max. */
 const grey = (level: number) =>

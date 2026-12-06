@@ -48,3 +48,4 @@ cdk-outputs.json
 .bundle-test-*/
 .run-ts/
 lighthouse-reports/
+.map-renders/

@@ -1,6 +1,4 @@
 import { DEFAULT_LAYER_CHOICES, HOUR_MS, MINUTE_MS, untilSunset } from '@huntclub/shared';
-import { CONTINENTAL_US_VIEW } from '../map/basemaps';
-import { thumbPlace } from '../map/components/BasemapThumb';
 import type { MapBottomSheetProps } from '../map/components/MapBottomSheet';
 import type { MapNode } from '../map/meshMapData';
 import type { HunterOnMap, OpenStandOnMap } from '../map/types';
@@ -70,8 +68,4 @@ export const layersSheetChoices = () => ({
   choices: DEFAULT_LAYER_CHOICES,
   onChoicesChange: jest.fn(),
   onShowLegend: jest.fn(),
-  thumbAt: thumbPlace({
-    center: { lon: CONTINENTAL_US_VIEW.center[0], lat: CONTINENTAL_US_VIEW.center[1] },
-    zoom: CONTINENTAL_US_VIEW.zoom,
-  }),
 });

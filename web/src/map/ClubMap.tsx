@@ -1,14 +1,14 @@
 // The club plan: the club's own property line, areas and stands, for the admin pages where the
-// map is the page (docs/DESIGN.md "The map is the page"). Under it, live USGS tiles of the chosen
-// basemap layer and the raster overlays on (the shared catalog's MAP_LAYERS and rasterDraws;
-// basemap.ts: plain images from the USGS hosts the CSP allows, MAP_TILE_ORIGINS; Hybrid is the
-// aerial with its hillshade, contours and roads), over the club's own
-// map pack when one is ready, which still shows offline; with neither, a plain ground. An
+// map is the page (docs/DESIGN.md "The map is the page"). Under it, the ground MapLibre draws
+// (engine.ts): the shared style catalog's style for the chosen layers (mapStyle.ts
+// `buildMapStyle`: Hunt Hybrid, Hunt Topo or Night Scout and the overlays on, read straight from
+// the hosts the CSP allows, MAP_TILE_ORIGINS), with the club's own map pack right above its base
+// when one is ready, which still shows offline; with neither, a plain ground. An
 // `interactive` map pans and zooms (drag, wheel, arrow keys, its own buttons on a desktop, and
 // on touch a two-finger pinch anywhere on the map or a double tap on its ground) and goes
 // anywhere, so an admin with nothing drawn yet can find the property. It draws only real
-// geometry: nothing here is decoration or a sample unless the caller says so. Everything is
-// SVG with theme-token classes and the shared spec's numbers as attributes (mapChrome), so the
+// geometry: nothing here is decoration or a sample unless the caller says so. Everything over the
+// ground is SVG with theme-token classes and the shared spec's numbers as attributes (mapChrome), so the
 // CSP needs no inline styles. Parts are named by `data-slot` (slots.ts) for tests and the shoot.
 import {
   areaOutline,
@@ -27,18 +27,19 @@ import {
 } from '@huntclub/design';
 import {
   BASEMAP_LAYERS,
-  basemapDraws,
-  baseOf,
+  basemapBySource,
+  basemapThumbName,
+  buildMapStyle,
   asksToFindLand,
   chooseBasemap,
   CLUB_MAP_LAYER_CHOICES,
   FIND_YOUR_LAND,
   placeSearchNear,
   hideLegend,
-  isRasterOverlay,
   keepHiddenLegends,
   layerAttribution,
   layerCredit,
+  mapCredit,
   layerInfoLabel,
   layerInfoLines,
   layerPicker,
@@ -56,14 +57,17 @@ import {
   overlaysToMakeRoom,
   placeView,
   polygonRings,
-  RASTER_OVERLAY_LIMIT,
+  OVERLAY_LIMIT,
+  packBase,
+  packStyle,
   resetLayerChoices,
   SEARCH_CONTROL,
   setOverlayOpacity,
   showLegend,
   swapOverlay,
   switchOverlay,
-  thumbTileUrl,
+  stylePalette,
+  TILE_ZOOM_OFFSET,
   toggleLegend,
   ringsLabelPoint,
   STAND_STATUS_LABELS,
@@ -86,12 +90,11 @@ import {
   type OverlayId,
   type OverlayRow,
   type PlaceResult,
-  type RasterOverlayId,
+  type DrawnOverlayId,
+  type MapStyle,
   type StandType,
   type TileServiceId,
 } from '@huntclub/shared';
-import aerialFallback from '@huntclub/shared/assets/basemaps/aerial.jpg?url';
-import topoFallback from '@huntclub/shared/assets/basemaps/topo.jpg?url';
 import { Badge } from '@huntclub/ui/components/badge';
 import { Button } from '@huntclub/ui/components/button';
 import { ButtonGroup, ButtonGroupSeparator } from '@huntclub/ui/components/button-group';
@@ -156,8 +159,10 @@ import type { ClubApi } from '../api/types';
 import { STAND_ICON_COMPONENTS, standIcon } from '../components/standIcons';
 import { useElementSize, type Size } from '../components/useElementSize';
 import { useMediaQuery } from '@huntclub/ui/hooks/use-media-query';
-import { liveRasters, type BasemapPicture, type BasemapTile, type LivePicture } from './basemap';
-import { exportTiles, retryDelay, TILE_RETRIES } from './tileLoader';
+import { useColorTheme, type ColorTheme } from '../theme/useColorTheme';
+import { BASEMAP_THUMBS } from './basemapThumbs';
+import { loadGround, type GroundMap } from './engine';
+import { packSource, type ReadyPack } from './packProtocol';
 import { haloText, mapBox, mapFade } from './classes';
 import { MapLegend } from './MapLegend';
 import { PlaceSearch } from './PlaceSearch';
@@ -255,10 +260,6 @@ export const LIFTED = `scale(${mapChrome.markers.lifted.scale})`;
 /** A stand that opens its details is tapped over a 48 px square around the marker. */
 const HIT = sizes.minTapTarget;
 const ICON = mapChrome.markers.stand.icon;
-/** The faint distance grid where no basemap shows (offline with no map pack). */
-const GRID_OPACITY = 0.12;
-/** The not-loaded hatch's lines: plainer than the grid, so a gap reads as one. */
-const NOT_LOADED_OPACITY = 0.5;
 /** Padding around an area name's tap target. */
 const PLATE_PAD = 8;
 /** Arrow keys move the map this many px (ten times that with Shift). */
@@ -346,11 +347,12 @@ export function ClubMap(props: {
   /** Hide the stands' name plates and the areas' names (the small maps beside a list). */
   compact?: boolean;
   /** The club's own map pack under the plan (null: none). */
-  basemap?: BasemapPicture | null;
+  pack?: ReadyPack | null;
   /**
-   * The layer choices this browser remembers (`useClubBasemap`): live USGS tiles of its basemap
-   * under the plan (over the pack, which shows if they cannot load), and its overlays. Without
-   * it the map draws no live tiles, and its Layers switches last while it is open.
+   * The layer choices this browser remembers (`useClubBasemap`): the catalog's style for its
+   * basemap and overlays under the plan (over the pack, which shows if the hosts cannot be
+   * reached). Without it the map draws only the pack on its ground, and its Layers switches last
+   * while it is open.
    */
   layers?: LayerChoices | null;
   /** With `layers`: Layers offers the basemaps too, and every change comes here. */
@@ -602,18 +604,12 @@ export function ClubMap(props: {
     document.addEventListener('keydown', onKey);
     return () => document.removeEventListener('keydown', onKey);
   }, [menuOpen]);
-  const liveBase = props.layers ? BASEMAP_LAYERS[props.layers.basemap] : null;
-  const live =
-    props.layers && projection ? liveRasters(props.layers, projection, width, height) : null;
-  // The pack shows under live tiles of its own basemap only (Hybrid's: the aerial under it).
-  const pack =
-    props.basemap && (!liveBase || props.basemap.basemap.id === baseOf(liveBase.id))
-      ? props.basemap
-      : null;
-  // A light basemap (Topo's paper) needs the property line's stronger stroke.
-  const light = (liveBase ? baseOf(liveBase.id) : pack?.basemap.id) === 'topo';
-  // The footer's credit: the layers that are on (live), else the pack's.
-  const credit = live ? layerCredit(choices) : pack?.basemap.credit;
+  const theme = useColorTheme();
+  const ground = groundOf(props.layers ?? null, props.pack ?? null, theme, !!props.backdrop);
+  // A light map (Hunt Topo's paper by day) needs the property line's stronger stroke.
+  const light = ground.light;
+  // The footer's credit: the layers that are on and the pack drawn under them.
+  const credit = props.layers ? mapCredit(props.layers, ground.packCredit) : ground.packCredit;
 
   const move = (next: View) => {
     setPicking(null);
@@ -812,6 +808,7 @@ export function ClubMap(props: {
           if (pinched.current && e.detail > 0) e.stopPropagation();
         }}
       >
+        {projection ? <Ground style={ground.style} view={projection.view} /> : null}
         <svg
           ref={svg}
           data-slot={MAP_SLOTS.ground}
@@ -839,15 +836,12 @@ export function ClubMap(props: {
               : {})}
           onPointerCancel={() => (drag.current = null)}
         >
-          <rect className="fill-(--color-map-ground)" width={width} height={height} />
           {projection ? (
             <Drawing
               {...props}
               areas={areas}
               stands={stands}
               labels={labels}
-              basemap={pack}
-              live={live}
               credit={credit}
               areaOpacity={overlayOpacity(choices, 'areas')}
               projection={projection}
@@ -936,8 +930,7 @@ export function ClubMap(props: {
             onLayersChange={setChoices}
             pickBasemap={!!props.layers && !!props.onLayersChange}
             savedBasemaps={props.savedBasemaps ?? []}
-            pack={pack}
-            projection={projection}
+            theme={theme}
             onZoom={(delta) => move(zoomView(projection.view, delta, width, height))}
             onFit={
               bounds
@@ -1207,14 +1200,6 @@ const LAYER_ICONS: Record<OverlayIconName, LucideIcon> = {
 };
 
 /**
- * Each basemap's bundled tile (thumbTileUrl), shown when the live one and the pack's cannot. A
- * preset's overlay has none: with no signal it is left out of the thumbnail.
- */
-const FALLBACK_TILES: Partial<Record<TileServiceId, string>> = {
-  aerial: aerialFallback,
-  topo: topoFallback,
-};
-
 /** What the Layers panel works with: the choices, where the map is, and what is saved. */
 interface LayersProps {
   layers: LayerChoices;
@@ -1223,73 +1208,20 @@ interface LayersProps {
   pickBasemap: boolean;
   /** The basemaps (and, one day, the cached overlays) the club's packs hold: their badge reads Offline. */
   savedBasemaps: readonly TileServiceId[];
-  /** The club's pack drawn under the plan: a thumbnail's second choice of tile. */
-  pack: BasemapPicture | null;
-  projection: Projection;
+  /** The theme the map is drawn in: the thumbnails show each basemap's style in it. */
+  theme: ColorTheme;
   onFit?: (() => void) | undefined;
   /** Puts an overlay's legend chip back on the map (its row's Legend button) and closes Layers. */
   onShowLegend: (id: OverlayId) => void;
 }
 
 /**
- * One tile of a thumbnail: the live USGS tile, else the pack's tile nearest the map's middle,
- * else the bundled one; at its catalog opacity (an SVG attribute: no inline style).
+ * A basemap layer's picture: a still render of its style in the map's theme (the shared
+ * `basemapThumbName`, drawn by scripts/basemap-thumbs.ts), bundled so it shows with no signal.
  */
-function ThumbTile(props: { href: string; fallbacks: readonly string[]; opacity: number }) {
-  const [failed, setFailed] = useState<{ href: string; count: number }>({ href: '', count: 0 });
-  const tries = failed.href === props.href ? failed.count : 0;
-  const href = [props.href, ...props.fallbacks][tries] ?? props.fallbacks.at(-1);
-  if (href === undefined) return null;
-  return (
-    <image
-      href={href}
-      width={THUMB.width}
-      height={THUMB.height}
-      preserveAspectRatio="xMidYMid slice"
-      opacity={props.opacity < 1 ? props.opacity : undefined}
-      onError={() => setFailed({ href: props.href, count: tries + 1 })}
-    />
-  );
-}
-
-/** The 72 x 48 thumbnail (redesign spec 6.4). */
-const THUMB = { width: 72, height: 48 } as const;
-
-/** A basemap's bundled tile, the last fallback (none for an overlay). */
-const bundledTile = (id: TileServiceId): string[] => {
-  const tile = FALLBACK_TILES[id];
-  return tile ? [tile] : [];
-};
-
-/** The pack's tile nearest the middle of what it covers, when it is this basemap's. */
-const packTile = (pack: BasemapPicture | null, basemap: TileServiceId): string[] => {
-  if (pack?.basemap.id !== basemap || pack.tiles.length === 0) return [];
-  return [pack.tiles[Math.floor(pack.tiles.length / 2)]!.href];
-};
-
-/** A basemap layer's picture: real tiles of what it draws, bottom first. */
-function BasemapThumb(props: {
-  layer: BasemapLayer;
-  projection: Projection;
-  pack: BasemapPicture | null;
-}) {
-  const { lon, lat, zoom } = props.projection.view;
-  return (
-    <svg
-      className="block size-full"
-      viewBox={`0 0 ${THUMB.width} ${THUMB.height}`}
-      aria-hidden="true"
-    >
-      {basemapDraws(props.layer).map((d) => (
-        <ThumbTile
-          key={d.service}
-          href={thumbTileUrl(d.service, lon, lat, zoom)}
-          fallbacks={[...packTile(props.pack, d.service), ...bundledTile(d.service)]}
-          opacity={d.opacity}
-        />
-      ))}
-    </svg>
-  );
+function BasemapThumb(props: { layer: BasemapLayer; theme: ColorTheme }) {
+  const src = BASEMAP_THUMBS[basemapThumbName(props.layer.id, props.theme)];
+  return src ? <img src={src} alt="" className="block size-full object-cover" /> : null;
 }
 
 /** A layer's Offline or Needs signal badge: its icon and its word. */
@@ -1412,8 +1344,8 @@ function LayerRow(props: {
  */
 function MakeRoom(props: {
   on: OverlayId;
-  off: readonly RasterOverlayId[];
-  onPick: (off: RasterOverlayId) => void;
+  off: readonly DrawnOverlayId[];
+  onPick: (off: DrawnOverlayId) => void;
   onCancel: () => void;
 }) {
   const first = useRef<HTMLButtonElement>(null);
@@ -1506,10 +1438,10 @@ function LayersPanel(props: LayersProps) {
     saved: (service) => props.savedBasemaps.includes(service),
     defaults: CLUB_MAP_LAYER_CHOICES,
   });
-  // The overlay waiting to go on while the admin picks one to turn off (RASTER_OVERLAY_LIMIT).
-  const [making, setMaking] = useState<{ on: OverlayId; off: RasterOverlayId[] } | null>(null);
+  // The overlay waiting to go on while the admin picks one to turn off (OVERLAY_LIMIT).
+  const [making, setMaking] = useState<{ on: OverlayId; off: DrawnOverlayId[] } | null>(null);
   const toggle = (id: OverlayId, on: boolean) => {
-    const off = on ? overlaysToMakeRoom(c, id, RASTER_OVERLAY_LIMIT) : [];
+    const off = on ? overlaysToMakeRoom(c, id, OVERLAY_LIMIT) : [];
     if (off.length) setMaking({ on: id, off });
     else set(switchOverlay(c, id, on));
   };
@@ -1554,11 +1486,13 @@ function LayersPanel(props: LayersProps) {
           <legend className="mb-2 p-0 text-label text-muted-foreground">
             {MAP_LAYER_GROUP_LABELS.basemap}
           </legend>
-          <div className="flex gap-3">
+          {/* Three equal columns, each its badge's width at least: Offline and Needs signal sit
+              whole under their thumbnail, never squeezed by a neighbour's longer name. */}
+          <div className="grid grid-cols-[repeat(3,minmax(max-content,1fr))] gap-x-2 gap-y-3">
             {picker.basemaps.map(({ layer, selected, badge }) => (
               <label
                 key={layer.id}
-                className="grid cursor-pointer justify-items-start gap-1.5 text-small font-medium text-muted-foreground has-checked:text-foreground"
+                className="grid min-w-0 cursor-pointer content-start justify-items-start gap-1.5 text-small font-medium text-muted-foreground has-checked:text-foreground"
               >
                 <input
                   type="radio"
@@ -1577,10 +1511,10 @@ function LayersPanel(props: LayersProps) {
                     BASEMAP_FOCUS,
                   )}
                 >
-                  <BasemapThumb layer={layer} projection={props.projection} pack={props.pack} />
+                  <BasemapThumb layer={layer} theme={props.theme} />
                 </span>
                 {layer.label}
-                <span id={`${name}-${layer.id}`} className="font-normal">
+                <span id={`${name}-${layer.id}`} className="flex font-normal">
                   <LayerBadge badge={badge} />
                 </span>
               </label>
@@ -1691,12 +1625,97 @@ function MapEmptyPlate(props: MapEmpty) {
   );
 }
 
+/** What MapLibre draws under the plan, and what the plan takes from it. */
+interface GroundStyle {
+  style: MapStyle;
+  /** A light map: the club's lines take their stronger stroke. */
+  light: boolean;
+  /** The pack's credit, for a map with no layer choices of its own. */
+  packCredit: string | undefined;
+}
+
+/**
+ * The ground for a map's layer choices (the catalog's style, with the club's pack right above its
+ * base when the pack is of that base), else only the pack on its ground (`packStyle`: the sign-in
+ * page's sample property, dimmed as a backdrop), in the page's theme.
+ */
+function groundOf(
+  layers: LayerChoices | null,
+  pack: ReadyPack | null,
+  theme: ColorTheme,
+  backdrop: boolean,
+): GroundStyle {
+  const packBasemap = pack ? basemapBySource(pack.source) : undefined;
+  const packOn = layers
+    ? BASEMAP_LAYERS[layers.basemap].base
+    : packBasemap && packBase(packBasemap.id);
+  const base = packOn ?? BASEMAP_LAYERS[CLUB_MAP_LAYER_CHOICES.basemap].base;
+  const clubPack =
+    pack && packBasemap && packBase(packBasemap.id) === base ? packSource(pack) : null;
+  return {
+    style: layers
+      ? buildMapStyle(layers, { theme, clubPack })
+      : packStyle(base, { theme, clubPack, ...(backdrop ? { opacity: opacity.backdrop } : {}) }),
+    light: stylePalette(base, theme).light,
+    packCredit: clubPack ? packBasemap?.credit : undefined,
+  };
+}
+
+/** MapLibre's zoom is a level under the plan's tile zoom (512 px tiles, not 256). */
+const groundCamera = (view: View) => ({
+  center: [view.lon, view.lat] as [number, number],
+  zoom: view.zoom - TILE_ZOOM_OFFSET,
+});
+
+/**
+ * The ground under the plan, drawn by MapLibre (engine.ts, loaded on first use) and moved with
+ * the plan's own view: every gesture is the SVG's over it. Until MapLibre has loaded (and where
+ * it cannot), the map's plain ground shows.
+ */
+function Ground(props: { style: MapStyle; view: View }) {
+  const box = useRef<HTMLDivElement>(null);
+  const map = useRef<GroundMap | null>(null);
+  const latest = useRef(props);
+  latest.current = props;
+  // A new style object each render: MapLibre is given one only when it changes.
+  const key = JSON.stringify(props.style);
+  useEffect(() => {
+    let live = true;
+    loadGround().then(
+      (mount) => {
+        if (!live || !box.current) return;
+        const { style, view } = latest.current;
+        map.current = mount(box.current, style, groundCamera(view));
+      },
+      () => undefined,
+    );
+    return () => {
+      live = false;
+      map.current?.remove();
+      map.current = null;
+    };
+  }, []);
+  useEffect(() => {
+    map.current?.setStyle(latest.current.style);
+  }, [key]);
+  const { lon, lat, zoom } = props.view;
+  useLayoutEffect(() => {
+    map.current?.jumpTo(groundCamera(latest.current.view));
+  }, [lon, lat, zoom]);
+  return (
+    <div
+      ref={box}
+      data-slot={MAP_SLOTS.basemap}
+      aria-hidden="true"
+      className="pointer-events-none absolute inset-0"
+    />
+  );
+}
+
 function Drawing(
   props: Omit<Parameters<typeof ClubMap>[0], 'footer'> & {
     footer: number;
     labels: PlacedMapLabels;
-    /** The live tiles of each basemap the chosen layer draws, bottom first. */
-    live: LivePicture[] | null;
     credit: string | undefined;
     /** Club areas' opacity (Low, Medium or Full in Layers). */
     areaOpacity: number;
@@ -1708,31 +1727,10 @@ function Drawing(
   const { projection, width, height } = props;
   const scale = scaleBar(projection.metresPerPx, SCALE.maxWidth);
   const boundary = props.boundary ? polygonRings(props.boundary) : [];
-  const basemap = props.basemap;
   const credit = props.credit;
   const bar = `M0 ${-SCALE.tick} V0 H${scale.px.toFixed(1)} V${-SCALE.tick}`;
-  const hatch = useId();
   return (
     <g aria-hidden="true">
-      <NotLoadedHatch id={hatch} />
-      {/* The pack, else the grid (which shows wherever live tiles cannot load, e.g. offline). */}
-      {basemap ? (
-        <Basemap picture={basemap} projection={projection} backdrop={props.backdrop} />
-      ) : (
-        <Grid step={scale.px} origin={projection.project(0, 0)} width={width} height={height} />
-      )}
-      {/* The basemap, then the raster overlays, all under the club's areas, line and stands. */}
-      {props.live?.map(({ picture, opacity: alpha }) => (
-        <Basemap
-          key={picture.basemap.id}
-          picture={picture}
-          projection={projection}
-          backdrop={props.backdrop}
-          opacity={alpha}
-          notLoaded={`url(#${hatch})`}
-          live
-        />
-      ))}
       <g
         data-slot={MAP_SLOTS.areas}
         opacity={props.areaOpacity < 1 ? props.areaOpacity : undefined}
@@ -1885,162 +1883,6 @@ function AreaLabel(props: { x: number; y: number; children: string }) {
     >
       {props.children}
     </text>
-  );
-}
-
-/**
- * A basemap picture (the club's map pack, or live USGS tiles): each tile where it lies on the
- * ground; as a quiet backdrop (web sign-in) dimmed into the plain ground.
- */
-function Basemap(props: {
-  picture: BasemapPicture;
-  projection: Projection;
-  live?: boolean;
-  backdrop?: boolean | undefined;
-  /** Its opacity in the chosen layers (a preset's part, or an overlay's Low, Medium or Full). */
-  opacity?: number;
-  /** The fill of an overlay's tile that never loaded (the not-loaded hatch). */
-  notLoaded?: string | null;
-}) {
-  const alpha = (props.backdrop ? opacity.backdrop : 1) * (props.opacity ?? 1);
-  const service = props.picture.basemap;
-  return (
-    <g
-      data-slot={MAP_SLOTS.basemap}
-      data-live={props.live || undefined}
-      data-service={props.live ? service.id : undefined}
-      data-backdrop={props.backdrop || undefined}
-      opacity={alpha < 1 ? alpha : undefined}
-    >
-      {props.picture.tiles.map((tile) => {
-        const [west, south, east, north] = tile.bounds;
-        const [x0, y0] = props.projection.project(west, north);
-        const [x1, y1] = props.projection.project(east, south);
-        // A hair over, so no seam shows between neighbouring tiles.
-        const rect = { x: x0, y: y0, width: x1 - x0 + 0.5, height: y1 - y0 + 0.5 };
-        return props.live ? (
-          <LiveTile
-            key={tile.key}
-            tile={tile}
-            rect={rect}
-            gated={service.kind === 'export'}
-            notLoaded={isRasterOverlay(service.id) ? (props.notLoaded ?? null) : null}
-          />
-        ) : (
-          <image key={tile.key} href={tile.href} {...rect} preserveAspectRatio="none" />
-        );
-      })}
-    </g>
-  );
-}
-
-/**
- * One live tile (tileLoader): an export waits for a loading slot; a tile that fails is asked for
- * again after a doubling wait, quietly. Once it has failed every time, an overlay's tile shows
- * the not-loaded hatch (`notLoaded`), so a missing contour or road never reads as plain ground;
- * a basemap's leaves the plain ground or the club's pack under it.
- */
-function LiveTile(props: {
-  tile: BasemapTile;
-  rect: { x: number; y: number; width: number; height: number };
-  gated: boolean;
-  notLoaded: string | null;
-}) {
-  const [attempt, setAttempt] = useState(0);
-  // The attempt a loading slot was granted for (an export waits for one).
-  const [granted, setGranted] = useState(-1);
-  const [waiting, setWaiting] = useState(false);
-  const [failed, setFailed] = useState(false);
-  const release = useRef<() => void>(() => undefined);
-  const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
-  useEffect(() => {
-    if (!props.gated || failed) return;
-    return exportTiles.request((r) => {
-      release.current = r;
-      setGranted(attempt);
-    });
-  }, [props.gated, attempt, failed]);
-  useEffect(() => () => clearTimeout(timer.current), []);
-  const settle = () => {
-    release.current();
-    release.current = () => undefined;
-  };
-  const onError = () => {
-    settle();
-    if (attempt >= TILE_RETRIES) {
-      setFailed(true);
-      return;
-    }
-    setWaiting(true);
-    timer.current = setTimeout(() => {
-      setWaiting(false);
-      setAttempt(attempt + 1);
-    }, retryDelay(attempt));
-  };
-  if (failed) {
-    return props.notLoaded ? (
-      <rect data-not-loaded="" {...props.rect} fill={props.notLoaded} />
-    ) : null;
-  }
-  if (waiting || (props.gated && granted !== attempt)) return null;
-  return (
-    <image
-      key={attempt}
-      href={props.tile.href}
-      {...props.rect}
-      preserveAspectRatio="none"
-      onLoad={settle}
-      onError={onError}
-    />
-  );
-}
-
-/**
- * The fill of an overlay tile that never loaded: faint diagonal lines in the grid's token, so the
- * gap reads as "not loaded", never as ground with no contours or roads.
- */
-function NotLoadedHatch(props: { id: string }) {
-  const step = 8;
-  return (
-    <defs>
-      <pattern
-        id={props.id}
-        width={step}
-        height={step}
-        patternUnits="userSpaceOnUse"
-        patternTransform="rotate(45)"
-      >
-        <path
-          d={`M0 0 V${step}`}
-          className="stroke-(--color-map-grid)"
-          strokeWidth={2}
-          strokeOpacity={NOT_LOADED_OPACITY}
-        />
-      </pattern>
-    </defs>
-  );
-}
-
-/** Faint lines one scale-bar length apart, so distance reads anywhere on the plan. */
-function Grid(props: { step: number; origin: [number, number]; width: number; height: number }) {
-  const { step, width, height } = props;
-  if (!(step > 8)) return null;
-  const offset = (o: number) => ((o % step) + step) % step;
-  const xs: number[] = [];
-  for (let x = offset(props.origin[0]); x < width; x += step) xs.push(x);
-  const ys: number[] = [];
-  for (let y = offset(props.origin[1]); y < height; y += step) ys.push(y);
-  return (
-    <path
-      data-slot={MAP_SLOTS.grid}
-      className="fill-none stroke-(--color-map-grid)"
-      strokeOpacity={GRID_OPACITY}
-      strokeWidth={1}
-      d={[
-        ...xs.map((x) => `M${x.toFixed(1)} 0 V${height}`),
-        ...ys.map((y) => `M0 ${y.toFixed(1)} H${width}`),
-      ].join(' ')}
-    />
   );
 }
 

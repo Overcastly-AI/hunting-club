@@ -1,15 +1,14 @@
-// The map style: USGS tiles and overlays, with the club's downloaded map pack over the base.
+// The app's map style: the shared style catalog (its own tests are in @huntclub/shared
+// mapStyle.test.ts), with the club's downloaded map pack read straight from the phone's file.
 import {
-  BASEMAP_LAYERS,
+  buildMapStyle,
   chooseBasemap,
+  clubPackSource,
   DEFAULT_LAYER_CHOICES,
-  OPACITY_STEP_VALUES,
-  OVERLAY_TILES,
-  rasterDraws,
   switchOverlay,
 } from '@huntclub/shared';
 
-import { CLUB_PACK_SOURCE, BASEMAPS, baseOf, basemapStyle, rasterStyle } from '../basemaps';
+import { CLUB_PACK_SOURCE, BASEMAPS, basemapStyle, mapStyle } from '../basemaps';
 
 const pack = {
   localUri: 'file:///docs/club-map-packs/p1.pmtiles',
@@ -18,14 +17,16 @@ const pack = {
   maxZoom: 16,
 };
 
-it('without a club pack: background and the USGS layer only', () => {
-  const style = basemapStyle('topo');
-  expect(Object.keys(style.sources)).toEqual([BASEMAPS.topo.source]);
-  expect(style.layers.map((l) => l.id)).toEqual(['background', BASEMAPS.topo.source]);
+it('draws the shared style: Hunt Hybrid by default, in the dark theme unless told', () => {
+  expect(basemapStyle('hybrid')).toEqual(buildMapStyle(DEFAULT_LAYER_CHOICES, { theme: 'dark' }));
+  expect(basemapStyle('topo', undefined, 'light').name).toBe('Hunt Topo');
+  expect(basemapStyle('topo', undefined, 'red').name).toBe('Night Scout');
+  const choices = switchOverlay(chooseBasemap(DEFAULT_LAYER_CHOICES, 'aerial'), 'water', true);
+  expect(mapStyle(choices, undefined, 'light')).toEqual(buildMapStyle(choices, { theme: 'light' }));
 });
 
-it('with a club pack: reads the PMTiles file from the phone, above the USGS layer', () => {
-  const style = basemapStyle('topo', pack);
+it('reads the club pack from the PMTiles file on the phone, right above the base', () => {
+  const style = basemapStyle('hybrid', pack);
   expect(style.sources[CLUB_PACK_SOURCE]).toEqual({
     type: 'raster',
     url: 'pmtiles://file:///docs/club-map-packs/p1.pmtiles',
@@ -33,77 +34,18 @@ it('with a club pack: reads the PMTiles file from the phone, above the USGS laye
     minzoom: 10,
     maxzoom: 16,
     bounds: [-94.1, 45.9, -93.9, 46.1],
-    attribution: BASEMAPS.topo.credit,
+    attribution: BASEMAPS.aerial.credit,
   });
-  expect(style.layers.map((l) => l.id)).toEqual([
-    'background',
-    BASEMAPS.topo.source,
-    CLUB_PACK_SOURCE,
-  ]);
-  // The USGS source stays: it fills anything the pack does not cover.
-  expect(style.sources[BASEMAPS.topo.source]).toEqual(
-    basemapStyle('topo').sources[BASEMAPS.topo.source],
+  expect(style.sources[CLUB_PACK_SOURCE]).toEqual(
+    clubPackSource(pack, { url: `pmtiles://${pack.localUri}` }, BASEMAPS.aerial.credit),
   );
-});
-
-it('Hybrid: the catalog preset, its overlays over the aerial, the club pack right above the aerial', () => {
-  const style = basemapStyle('hybrid', pack);
-  expect(style.layers.map((l) => l.id)).toEqual([
-    'background',
-    BASEMAPS.aerial.source,
+  expect(style.layers.map((l) => l.id).slice(0, 3)).toEqual([
+    'ground',
+    'imagery',
     CLUB_PACK_SOURCE,
-    OVERLAY_TILES.hillshade.source,
-    OVERLAY_TILES.contours.source,
-    OVERLAY_TILES.roads.source,
-    // The place names and boundaries over everything, so the aerial shows where the land is.
-    OVERLAY_TILES.labels.source,
   ]);
-  const layer = (id: string) => style.layers.find((l) => l.id === id);
-  for (const add of BASEMAP_LAYERS.hybrid.adds) {
-    const paint = add.opacity < 1 ? { paint: { 'raster-opacity': add.opacity } } : {};
-    expect(layer(OVERLAY_TILES[add.overlay].source)).toEqual({
-      id: OVERLAY_TILES[add.overlay].source,
-      type: 'raster',
-      source: OVERLAY_TILES[add.overlay].source,
-      ...paint,
-    });
-  }
-  // The aerial under them is drawn whole.
-  expect(layer(BASEMAPS.aerial.source)).not.toHaveProperty('paint');
-  expect(baseOf('hybrid')).toBe('aerial');
-});
-
-it('draws the overlays switched on over the basemap, in the shared order', () => {
-  let choices = chooseBasemap(DEFAULT_LAYER_CHOICES, 'topo');
-  for (const id of ['roads', 'hillshade', 'water'] as const)
-    choices = switchOverlay(choices, id, true);
-  const style = rasterStyle(rasterDraws(choices));
-  expect(style.layers.map((l) => l.id)).toEqual([
-    'background',
-    BASEMAPS.topo.source,
-    OVERLAY_TILES.hillshade.source,
-    OVERLAY_TILES.water.source,
-    OVERLAY_TILES.roads.source,
-  ]);
-  // A cached overlay like the basemaps; an export with the tile box MapLibre fills in.
-  expect(style.sources[OVERLAY_TILES.hillshade.source]).toEqual({
-    type: 'raster',
-    tiles: [OVERLAY_TILES.hillshade.tileUrl],
-    tileSize: 256,
-    maxzoom: 16,
-    attribution: OVERLAY_TILES.hillshade.credit,
-  });
-  expect(style.sources[OVERLAY_TILES.roads.source]).toEqual({
-    type: 'raster',
-    tiles: [OVERLAY_TILES.roads.tileUrl],
-    tileSize: 256,
-    minzoom: OVERLAY_TILES.roads.minTileZoom,
-    maxzoom: 16,
-    attribution: OVERLAY_TILES.roads.credit,
-  });
-  expect(OVERLAY_TILES.roads.tileUrl).toContain('bbox={bbox-epsg-3857}');
-  // The hillshade at its default Low opacity.
-  expect(style.layers.find((l) => l.id === OVERLAY_TILES.hillshade.source)).toMatchObject({
-    paint: { 'raster-opacity': OPACITY_STEP_VALUES.low },
+  // A Topo pack (USGS topo) is credited as its basemap.
+  expect(basemapStyle('topo', pack).sources[CLUB_PACK_SOURCE]).toMatchObject({
+    attribution: BASEMAPS.topo.credit,
   });
 });

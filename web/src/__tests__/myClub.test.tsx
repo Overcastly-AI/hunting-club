@@ -8,7 +8,15 @@ import {
   type Member,
 } from '@huntclub/shared';
 import { fireEvent, screen, waitFor, within } from '@testing-library/react';
-import { OVERDUE_ALERT_LABEL } from '@huntclub/shared';
+import {
+  chooseBasemap,
+  CLUB_MAP_LAYER_CHOICES,
+  CLUB_PACK_SOURCE,
+  mapCredit,
+  mapPackPath,
+  OVERDUE_ALERT_LABEL,
+  tileRangeAt,
+} from '@huntclub/shared';
 import { SAMPLE_PROPERTY } from '@huntclub/shared/sample';
 import { DOWNLOAD_PATH } from '@huntclub/shared/app';
 import { LAYERS_STORAGE_KEY } from '../map/basemap';
@@ -18,7 +26,9 @@ import { needsYou } from '../testing/needsYou';
 import { atTime } from '../testing/clock';
 import { sampleData } from '../testing/fakeClubApi';
 import { ADD_MENU, openAddMenu } from '../testing/mapPointer';
-import { packArchive, packFetch } from '../testing/packArchive';
+import { nodeGunzip, packArchive, packFetch } from '../testing/packArchive';
+import { groundLoaded, liveGround, styleTiles } from '../testing/fakeGround';
+import { packProtocol, packSource, packTiles } from '../map/packProtocol';
 import { slot } from '../map/slots';
 
 const iso = (ms: number) => new Date(ms).toISOString();
@@ -167,19 +177,30 @@ describe('My club', () => {
     try {
       await renderSignedIn(data);
       const map = await screen.findByRole('img', { name: /^Map of Oak Ridge Hunt Club/ });
-      // The pack is topo: it shows under live tiles of its own basemap.
+      // The pack is topo: it is drawn right above the base of its own basemap only.
+      await groundLoaded();
+      expect(liveGround()!.style.sources[CLUB_PACK_SOURCE]).toBeUndefined();
       fireEvent.click(screen.getByRole('button', { name: 'Layers' }));
       fireEvent.click(screen.getByRole('radio', { name: 'Topo' }));
-      const packImages = () => map.querySelectorAll(`${slot('basemap')}:not([data-live]) image`);
-      await waitFor(() => expect(packImages().length).toBeGreaterThan(0));
-      expect(map.querySelector(slot('credit'))!.textContent).toBe(BASEMAPS.topo.credit);
+      const style = liveGround()!.style;
+      expect(style.sources[CLUB_PACK_SOURCE]).toEqual(packSource(pack));
+      expect(style.layers.findIndex((l) => l.id === CLUB_PACK_SOURCE)).toBeLessThan(
+        style.layers.findIndex((l) => l.id === 'hillshade'),
+      );
+      expect(map.querySelector(slot('credit'))!.textContent).toBe(
+        mapCredit(chooseBasemap(CLUB_MAP_LAYER_CHOICES, 'topo'), BASEMAPS.topo.credit),
+      );
+      // MapLibre reads its tiles through our protocol, from the admin's own origin only.
+      const range = tileRangeAt(pack.bounds, pack.maxZoom);
+      const tile = packProtocol({ gunzip: nodeGunzip });
+      const [template] = packTiles(mapPackPath(pack));
+      const url = template!
+        .replace('{z}', `${range.z}`)
+        .replace('{x}', `${range.minX}`)
+        .replace('{y}', `${range.minY}`);
+      await tile({ url }).catch(() => undefined);
+      expect(fetch.mock.calls.length).toBeGreaterThan(0);
       for (const [url] of fetch.mock.calls) expect(url).toBe(`/${pack.s3Key}`);
-      for (const image of packImages()) {
-        expect(image.getAttribute('href')).toMatch(/^data:image\/jpeg;base64,/);
-      }
-      // Live tiles go over it (it shows where they cannot load).
-      const live = map.querySelector(`${slot('basemap')}[data-live]`)!;
-      expect(live.compareDocumentPosition(packImages()[0]!)).toBe(Node.DOCUMENT_POSITION_PRECEDING);
     } finally {
       vi.unstubAllGlobals();
       localStorage.removeItem(LAYERS_STORAGE_KEY); // the Topo choice is remembered
@@ -195,12 +216,13 @@ describe('My club', () => {
       await renderSignedIn();
       const map = await screen.findByRole('img', { name: /^Map of Oak Ridge Hunt Club/ });
       await waitFor(() => expect(stands().querySelectorAll(slot('stand'))).toHaveLength(3));
-      // The grid under the live tiles, which a browser with no connection cannot load.
-      expect(map.querySelector(slot('grid'))).toBeTruthy();
-      // Only live USGS tiles (the club map's Hybrid: the aerial and its overlays), no pack.
-      for (const image of map.querySelectorAll('image')) {
-        expect(MAP_TILE_ORIGINS).toContain(new URL(image.getAttribute('href')!).origin);
-      }
+      // Only the catalog's hosts (the club map's Hybrid), which a browser with no connection
+      // cannot reach; MapLibre leaves its ground under the plan where they do not load.
+      const style = (await groundLoaded()).style;
+      for (const tiles of Object.values(styleTiles(style)))
+        for (const url of tiles)
+          expect(MAP_TILE_ORIGINS).toContain(new URL(url.replace(/[{}]/g, '')).origin);
+      expect(map.querySelector(slot('propertyLine'))).toBeTruthy();
     } finally {
       vi.unstubAllGlobals();
     }

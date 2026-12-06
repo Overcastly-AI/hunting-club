@@ -1,9 +1,11 @@
-// The raster overlays on the club map (docs/research/map-layers-2026-12-05.md, PR2 and PR3):
-// public land, hillshade, water, contours and roads drawn from the shared catalog under the plan,
-// loaded politely (tileLoader: a few exports at a time, quiet retries, then a not-loaded hatch),
-// with no inline styles; the overlay cap's "Turn one off" in Layers; public land's legend chip on
-// the map and its Legend button; and the rows' badge beside the source line.
+// The overlays on the club map (docs/research/map-layers-2026-12-05.md, PR2 and PR3): public
+// land, hillshade, water, contours and roads drawn from the shared style catalog under the plan
+// (MapLibre loads and retries their tiles itself), with no inline styles; the overlay cap's "Turn
+// one off" in Layers; public land's legend chip on the map and its Legend button; and the rows'
+// badge beside the source line.
 import {
+  buildMapStyle,
+  chooseBasemap,
   DEFAULT_LAYER_CHOICES,
   layerCredit,
   LEGEND_WORDS,
@@ -16,25 +18,23 @@ import {
   OVERLAY_TILES,
   PUBLIC_LAND_DYNAMIC_LAYERS,
   switchOverlay,
-  TILE_FETCH_POLICY,
   type LayerChoices,
 } from '@huntclub/shared';
+import { basemapPalettes } from '@huntclub/design';
 import { hudSurface } from '@huntclub/ui/lib/styles';
-import { act, fireEvent, render, screen, within } from '@testing-library/react';
+import { fireEvent, render, screen, within } from '@testing-library/react';
 import { useState } from 'react';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { ClubMap } from '../map/ClubMap';
 import { legendHead } from '../map/MapLegend';
 import { SAMPLE_PLAN } from '../map/sampleProperty';
 import { slot } from '../map/slots';
-import { createTileGate, retryDelay, TILE_RETRIES } from '../map/tileLoader';
+import { groundLoaded, liveGround, styleTiles } from '../testing/fakeGround';
 
 vi.mock('@huntclub/shared', async (importActual) => ({
   ...(await importActual<typeof import('@huntclub/shared')>()),
-  RASTER_OVERLAY_LIMIT: 2,
+  OVERLAY_LIMIT: 2,
 }));
-
-afterEach(() => vi.useRealTimers());
 
 /** The plan with its own layer choices, as My club keeps them. */
 function Map(props: { start: LayerChoices; seen?: (choices: LayerChoices) => void }) {
@@ -54,112 +54,37 @@ function Map(props: { start: LayerChoices; seen?: (choices: LayerChoices) => voi
 }
 
 const map = () => screen.getByRole('img', { name: /^Club/ });
-const rasters = () => [...map().querySelectorAll(`${slot('basemap')}[data-live]`)];
-const raster = (id: string) => map().querySelector(`${slot('basemap')}[data-service="${id}"]`)!;
+/** The ground's layer ids, bottom first. */
+const drawn = () => liveGround()!.style.layers.map((l) => l.id);
+const layer = (id: string) => liveGround()!.style.layers.find((l) => l.id === id)!;
 
-describe('the tile gate', () => {
-  it('lets a few load at once, then the next in line as each settles', () => {
-    const gate = createTileGate(2);
-    const started: string[] = [];
-    const releases: Record<string, () => void> = {};
-    const ask = (name: string) =>
-      gate.request((release) => {
-        started.push(name);
-        releases[name] = release;
-      });
-    ask('a');
-    ask('b');
-    const cancelC = ask('c');
-    ask('d');
-    expect(started).toEqual(['a', 'b']);
-    // A request given up while waiting never starts; a release lets the next one in.
-    cancelC();
-    releases.a!();
-    expect(started).toEqual(['a', 'b', 'd']);
-    // Releasing twice frees one slot, not two.
-    releases.a!();
-    ask('e');
-    expect(started).toEqual(['a', 'b', 'd']);
-  });
-
-  it('waits twice as long after each failure, as the map-pack builder does', () => {
-    expect([0, 1, 2].map(retryDelay)).toEqual([
-      TILE_FETCH_POLICY.backoffMs,
-      TILE_FETCH_POLICY.backoffMs * 2,
-      TILE_FETCH_POLICY.backoffMs * 4,
-    ]);
-    expect(TILE_RETRIES).toBe(TILE_FETCH_POLICY.retries);
-  });
-});
-
-describe('raster overlays on the plan', () => {
-  it('draws the overlays on over the basemap and under the plan, each at its opacity, credited', () => {
-    let start = switchOverlay(DEFAULT_LAYER_CHOICES, 'hillshade', true);
-    start = switchOverlay(start, 'water', true);
+describe('overlays on the plan', () => {
+  it('draws the overlays on over the basemap and under the plan, each at its opacity, credited', async () => {
+    let start = chooseBasemap(DEFAULT_LAYER_CHOICES, 'aerial');
+    start = switchOverlay(switchOverlay(start, 'hillshade', true), 'water', true);
     render(<Map start={start} />);
-    expect(rasters().map((g) => g.getAttribute('data-service'))).toEqual([
-      'aerial',
-      'hillshade',
-      'water',
-    ]);
-    expect(raster('hillshade').getAttribute('opacity')).toBe(String(OPACITY_STEP_VALUES.low));
-    expect(raster('water').hasAttribute('opacity')).toBe(false);
-    for (const image of raster('water').querySelectorAll('image')) {
-      expect(
-        image.getAttribute('href')!.startsWith(OVERLAY_TILES.water.tileUrl.split('{')[0]!),
-      ).toBe(true);
-    }
-    const line = map().querySelector(slot('propertyLine'))!;
-    expect(
-      raster('water').compareDocumentPosition(line) & Node.DOCUMENT_POSITION_FOLLOWING,
-    ).toBeTruthy();
-    expect(map().querySelector(slot('credit'))!.textContent).toBe(layerCredit(start));
-    // No inline styles (the CSP's style-src 'self'): opacity is an SVG attribute.
-    expect(map().querySelectorAll('[style]')).toHaveLength(0);
-  });
-
-  it('retries a failed tile quietly, then hatches an overlay tile that never loads', () => {
-    vi.useFakeTimers();
-    render(<Map start={switchOverlay(DEFAULT_LAYER_CHOICES, 'hillshade', true)} />);
-    const tiles = () => [...raster('hillshade').querySelectorAll('image')];
-    const count = tiles().length;
-    const href = tiles()[0]!.getAttribute('href');
-    for (let attempt = 0; attempt < TILE_RETRIES; attempt++) {
-      fireEvent.error(tiles().find((t) => t.getAttribute('href') === href)!);
-      // Gone while it waits, never an empty box; back after the wait.
-      expect(tiles()).toHaveLength(count - 1);
-      act(() => vi.advanceTimersByTime(retryDelay(attempt)));
-      expect(tiles()).toHaveLength(count);
-    }
-    fireEvent.error(tiles().find((t) => t.getAttribute('href') === href)!);
-    expect(tiles()).toHaveLength(count - 1);
-    const hatch = raster('hillshade').querySelector('[data-not-loaded]')!;
-    expect(hatch.getAttribute('fill')).toMatch(/^url\(#.+\)$/);
-    expect(
-      map().querySelector(hatch.getAttribute('fill')!.slice(4, -1).replace(/:/g, '\\:')),
-    ).toBeTruthy();
-  });
-
-  it('never hatches a basemap tile: the ground or the pack shows instead', () => {
-    vi.useFakeTimers();
-    render(<Map start={DEFAULT_LAYER_CHOICES} />);
-    const first = () => raster('aerial').querySelector('image')!;
-    for (let attempt = 0; attempt <= TILE_RETRIES; attempt++) {
-      fireEvent.error(first());
-      act(() => vi.advanceTimersByTime(retryDelay(attempt)));
-    }
-    expect(raster('aerial').querySelector('[data-not-loaded]')).toBeNull();
-  });
-
-  it('loads exports a few at a time, the next as each one settles', () => {
-    render(<Map start={switchOverlay(DEFAULT_LAYER_CHOICES, 'contours', true)} />);
-    const images = () => [...raster('contours').querySelectorAll('image')];
-    expect(images()).toHaveLength(TILE_FETCH_POLICY.concurrency);
-    expect(new URL(images()[0]!.getAttribute('href')!).searchParams.get('bbox')).toMatch(
-      /^-?[\d.]+,-?[\d.]+,-?[\d.]+,-?[\d.]+$/,
+    await groundLoaded();
+    expect(liveGround()!.style).toEqual(buildMapStyle(start, { theme: 'dark' }));
+    expect(drawn().slice(0, 4)).toEqual(['ground', 'imagery', 'hillshade', 'water-fill']);
+    // Low: the shading at its low step's share of the style's strength.
+    expect(layer('hillshade').paint!['hillshade-exaggeration']).toBeCloseTo(
+      basemapPalettes.hybrid.shade.exaggeration * OPACITY_STEP_VALUES.low,
     );
-    fireEvent.load(images()[0]!);
-    expect(images()).toHaveLength(TILE_FETCH_POLICY.concurrency + 1);
+    expect(map().querySelector(slot('credit'))!.textContent).toBe(layerCredit(start));
+    // The ground is under the whole plan: no inline styles of ours (the CSP's style-src 'self').
+    const box = map().closest(slot('map'))!;
+    expect(box.firstElementChild!.matches(slot('basemap'))).toBe(true);
+    expect(box.querySelectorAll('[style]')).toHaveLength(0);
+  });
+
+  it('asks the contour export for each tile of its box, from its first zoom', async () => {
+    render(<Map start={switchOverlay(DEFAULT_LAYER_CHOICES, 'contours', true)} />);
+    await groundLoaded();
+    const [template] = styleTiles(liveGround()!.style)[OVERLAY_TILES.contours.source]!;
+    expect(new URL(template!).searchParams.get('bbox')).toBe('{bbox-epsg-3857}');
+    expect(liveGround()!.style.sources[OVERLAY_TILES.contours.source]).toMatchObject({
+      minzoom: OVERLAY_TILES.contours.minTileZoom,
+    });
   });
 });
 
@@ -215,22 +140,21 @@ describe('public land', () => {
   const on = switchOverlay(DEFAULT_LAYER_CHOICES, 'publicLand', true);
   const chip = () => document.querySelector<HTMLElement>(slot('legend'));
 
-  it("draws PAD-US's export under the plan and everything else, credited USGS PAD-US", () => {
-    render(<Map start={switchOverlay(on, 'hillshade', true)} />);
-    expect(rasters().map((g) => g.getAttribute('data-service'))).toEqual([
-      'aerial',
-      'publicLand',
-      'hillshade',
-    ]);
-    expect(raster('publicLand').getAttribute('opacity')).toBe(String(OPACITY_STEP_VALUES.medium));
-    const href = new URL(raster('publicLand').querySelector('image')!.getAttribute('href')!);
+  it("draws PAD-US's export under the plan and everything else, credited USGS PAD-US", async () => {
+    const start = switchOverlay(chooseBasemap(on, 'aerial'), 'hillshade', true);
+    render(<Map start={start} />);
+    await groundLoaded();
+    expect(drawn()).toEqual(['ground', 'imagery', 'public-land', 'hillshade']);
+    expect(layer('public-land').paint!['raster-opacity']).toBe(OPACITY_STEP_VALUES.medium);
+    const [template] = styleTiles(liveGround()!.style)[OVERLAY_TILES.publicLand.source]!;
+    const href = new URL(template!);
     expect(href.origin + href.pathname).toBe(
       'https://edits.nationalmap.gov/arcgis/rest/services/PAD-US/PAD_US/MapServer/export',
     );
-    expect(href.searchParams.get('bbox')).toMatch(/^-?[\d.]+,-?[\d.]+,-?[\d.]+,-?[\d.]+$/);
+    expect(href.searchParams.get('bbox')).toBe('{bbox-epsg-3857}');
     // In our renderer: the six classes in the palette, not the service's twenty colours.
     expect(JSON.parse(href.searchParams.get('dynamicLayers')!)).toEqual(PUBLIC_LAND_DYNAMIC_LAYERS);
-    const credit = layerCredit(switchOverlay(on, 'hillshade', true));
+    const credit = layerCredit(start);
     expect(credit).toContain('USGS PAD-US');
     expect(map().querySelector(slot('credit'))!.textContent).toBe(credit);
   });

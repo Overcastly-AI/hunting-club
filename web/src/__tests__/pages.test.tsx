@@ -17,6 +17,8 @@ import {
   SUBSCRIPTION_STATUS_LABELS,
   WEB_DOMAINS,
 } from '@huntclub/shared';
+import { buildMapStyle } from '@huntclub/shared';
+import { groundLoaded } from '../testing/fakeGround';
 import {
   ClubSession,
   memoryTokenStore,
@@ -449,20 +451,15 @@ describe('club pages', () => {
     );
   });
 
-  it('draws the stands and areas on the same basemap as My club: live Hybrid tiles', async () => {
+  it('draws the stands and areas on the same basemap as My club: Hunt Hybrid', async () => {
     renderApp();
     await signIn();
     go('#/stands');
     const map = await screen.findByRole('img', { name: /^Map of the club/ });
-    // The club map's defaults: Hybrid, the aerial with its overlays and places and boundaries.
-    const tiles = [...map.querySelectorAll(`${slot('basemap')}[data-service="aerial"] image`)];
-    expect(tiles.length).toBeGreaterThan(0);
-    for (const tile of tiles) {
-      expect(tile.getAttribute('href')!.startsWith(BASEMAPS.aerial.tileUrl.split('{z}')[0]!)).toBe(
-        true,
-      );
-    }
-    expect(map.querySelector(`${slot('basemap')}[data-service="labels"]`)).toBeTruthy();
+    // The club map's defaults: Hunt Hybrid, the aerial with its overlays and places and boundaries.
+    const { style } = await groundLoaded();
+    expect(style).toEqual(buildMapStyle(CLUB_MAP_LAYER_CHOICES, { theme: 'dark' }));
+    expect(style.layers.some((l) => l.id === 'labels-place')).toBe(true);
     expect(map.querySelector(slot('credit'))!.textContent).toBe(
       layerCredit(CLUB_MAP_LAYER_CHOICES),
     );

@@ -1005,9 +1005,12 @@ const SIGN_IN_MAP_VIEWPORTS: readonly Viewport[] = [
   { name: '1920', width: 1920, height: 1080 },
 ];
 const paneReport: string[] = [];
+/** MapLibre's ground, every tile of its view loaded (MAP_SLOTS.basemap's `data-idle`). */
+const GROUND_DRAWN = `${slot('basemap')}[data-idle] canvas`;
 /**
  * The sign-in map pane (spec 6.3) is aerial edge to edge: every point of the rounded inset, on an
- * 8 px grid, lies on a basemap tile (no plain ground showing), and the property is whole inside it.
+ * 8 px grid, lies on MapLibre's drawn ground (no plain ground showing), and the property is whole
+ * inside it.
  */
 const mapPaneCovered = async (page: Page, label: string, problems: string[]) => {
   const found = await page.evaluate<{
@@ -1020,7 +1023,7 @@ const mapPaneCovered = async (page: Page, label: string, problems: string[]) => 
       const map = document.querySelector('${slot('map')}');
       if (!map || !map.getClientRects().length) return { shown: false, open: 0, points: 0, property: true };
       const pane = box(map);
-      const tiles = [...map.querySelectorAll('${slot('basemap')} image')].map(box);
+      const tiles = [...map.querySelectorAll('${GROUND_DRAWN}')].map(box);
       let open = 0, points = 0;
       for (let y = pane.top + 1; y < pane.bottom - 1; y += 8)
         for (let x = pane.left + 1; x < pane.right - 1; x += 8) {
@@ -1474,7 +1477,7 @@ async function phoneChecks(
   // Layers closed by a tap: no ring, no tooltip left on its button.
   for (const phone of [sePortrait, iphone15Portrait]) {
     const page = await open('trial', '#/club', phone);
-    await page.waitForSelector(`${slot('basemap')} image`);
+    await page.waitForSelector(GROUND_DRAWN);
     await layersQuietAfterTap(page, phone.name, problems);
     await page.close();
   }
@@ -1510,7 +1513,7 @@ async function phoneChecks(
       await page.close();
     }
     const page = await open('trial', '#/club', phone);
-    await page.waitForSelector(`${slot('basemap')} image`);
+    await page.waitForSelector(GROUND_DRAWN);
     await openStand(page);
     const drawer = await boxOf(page, OPEN_SHEET);
     console.log(`${phone.name}: stand drawer ${drawer?.height}px of ${phone.height}px`);
@@ -1686,7 +1689,7 @@ async function main() {
             // Sign-in draws the sample's map beside the form on a desktop only.
             (shot.scenario === 'signedOut' && width >= breakpoints.desktop)
           )
-            await page.waitForSelector(`${slot('basemap')} image`);
+            await page.waitForSelector(GROUND_DRAWN);
           if (shot.act) await shot.act(page);
           await page.waitForLoadState('networkidle');
           if (shot.coverage) {

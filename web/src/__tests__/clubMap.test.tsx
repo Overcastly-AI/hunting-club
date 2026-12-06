@@ -1,4 +1,5 @@
-import { BASEMAPS } from '@huntclub/shared';
+import { BASEMAPS, CLUB_PACK_SOURCE, mapPackPath } from '@huntclub/shared';
+import { SAMPLE_PACK } from '@huntclub/shared/sample';
 import { fireEvent, render, screen, within } from '@testing-library/react';
 import {
   areaOutline,
@@ -13,6 +14,8 @@ import { SAMPLE_PLAN } from '../map/sampleProperty';
 import { haloText } from '../map/classes';
 import { translateOf } from '../testing/mapPointer';
 import { MAP_SLOTS, slot } from '../map/slots';
+import { packTiles } from '../map/packProtocol';
+import { groundLoaded, liveGround, styleTiles } from '../testing/fakeGround';
 
 /** Lays every element out at `width` by `height` (jsdom has no layout). */
 function laidOutAt(width: number, height: number) {
@@ -159,34 +162,26 @@ describe('the club map', () => {
     expect(map.querySelectorAll(slot('areaLabel'))).toHaveLength(0);
   });
 
-  it("draws the club's map pack under the plan, with its credit, instead of the grid", () => {
+  it("draws the club's map pack under the plan with MapLibre, with its credit", async () => {
     laidOutAt(1000, 600);
-    const tile = {
-      key: '16/1/1',
-      bounds: [-90, 40, -89.99, 40.01] as const,
-      href: 'data:image/jpeg;base64,AA==',
-    };
     const { rerender } = render(<ClubMap {...SAMPLE_PLAN} label="Plan" />);
     const map = () => screen.getByRole('img', { name: 'Plan' });
-    expect(map().querySelector(slot('grid'))).toBeTruthy();
-    expect(map().querySelectorAll('image')).toHaveLength(0);
-    rerender(
-      <ClubMap
-        {...SAMPLE_PLAN}
-        label="Plan"
-        basemap={{ basemap: BASEMAPS.aerial, tiles: [{ ...tile, bounds: [...tile.bounds] }] }}
-      />,
+    const ground = await groundLoaded();
+    // No layers and no pack: the plain ground, nothing read from any host.
+    expect(ground.style.layers.map((l) => l.id)).toEqual(['ground']);
+    expect(map().querySelector(slot('credit'))).toBeNull();
+    rerender(<ClubMap {...SAMPLE_PLAN} label="Plan" pack={SAMPLE_PACK} />);
+    expect(styleTiles(liveGround()!.style)[CLUB_PACK_SOURCE]).toEqual(
+      packTiles(mapPackPath(SAMPLE_PACK)),
     );
-    const image = map().querySelector('image')!;
-    expect(image.getAttribute('href')).toBe(tile.href);
-    expect(Number(image.getAttribute('width'))).toBeGreaterThan(0);
-    expect(map().querySelector(slot('grid'))).toBeNull();
     expect(map().querySelector(slot('credit'))!.textContent).toBe(BASEMAPS.aerial.credit);
-    // The picture is under everything else.
-    const order = [
-      ...map().querySelectorAll(`${slot('basemap')}, ${slot('propertyLine')}, ${slot('stand')}`),
-    ];
-    expect(order[0]!.matches(slot('basemap'))).toBe(true);
+    // MapLibre looks where the plan does (its zoom a level under the plan's tile zoom).
+    const zoom = Number(map().getAttribute('data-zoom'));
+    expect(liveGround()!.camera.zoom).toBeCloseTo(zoom - 1, 1);
+    // The ground is under everything else, and takes no taps.
+    const box = map().closest(slot('map'))!;
+    expect(box.firstElementChild!.matches(slot('basemap'))).toBe(true);
+    expect(box.firstElementChild!.className).toContain('pointer-events-none');
   });
 });
 

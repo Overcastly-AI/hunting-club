@@ -1,5 +1,7 @@
-// USGS basemaps and slippy-map tile maths: the single source for the app's live map
-// and downloads, and for the club map-pack builder Lambda.
+// The map's tile services (USGS basemaps and overlays, the Tilezen elevation tiles and the
+// OpenFreeMap vector tiles) and slippy-map tile maths: the single source for the app's live map
+// and downloads, the web admin's map, and the club map-pack builder Lambda. The MapLibre styles
+// drawn from them are built in mapStyle.ts.
 
 import { rgbChannels } from '@huntclub/design/contrast';
 import { PUBLIC_LAND_CLASSES, publicLand, type PublicLandClass } from '@huntclub/design/publicLand';
@@ -50,43 +52,51 @@ export const TILE_ZOOM_OFFSET = Math.log2(MAP_TILE_SIZE / USGS_TILE_SIZE);
 export type BasemapId = 'topo' | 'aerial';
 
 /**
- * The transparent overlays drawn over a basemap, by the tile service each comes from, in the
- * order they draw, bottom first: public land's solid fills lowest, so the shading, water,
- * contours and roads read over them, and the place names and boundaries on top of everything.
+ * The USGS overlays still drawn as server-rendered images (dynamic exports, live only): public
+ * land and, until the pre-built contour tiles ship (mapStyle.ts CONTOUR_SOURCE), the contours.
+ * The shading, water, roads and names are drawn by MapLibre from STYLE_TILES.
  */
-export const OVERLAY_TILE_IDS = [
-  'publicLand',
-  'hillshade',
-  'water',
-  'contours',
-  'roads',
-  'labels',
-] as const;
+export const OVERLAY_TILE_IDS = ['publicLand', 'contours'] as const;
 export type OverlayTilesId = (typeof OVERLAY_TILE_IDS)[number];
 
-/** Any raster tile service the map draws: a basemap or an overlay. */
-export type TileServiceId = BasemapId | OverlayTilesId;
+/** The tiles MapLibre draws the styles from itself: elevation (shading) and vector map data. */
+export const STYLE_TILE_IDS = ['dem', 'vectors'] as const;
+export type StyleTilesId = (typeof STYLE_TILE_IDS)[number];
 
-/** One raster tile service: where its tiles come from, its credit and its size. */
+/** Any tile service the map reads: a USGS basemap or overlay, the elevation or the vectors. */
+export type TileServiceId = BasemapId | OverlayTilesId | StyleTilesId;
+
+/** One tile service: where its tiles come from, what they hold, its credit and its size. */
 export type TileService = {
   id: TileServiceId;
   /** Word label (the layer switcher, a downloaded area's name). */
   label: string;
   /** Stored as a map pack's or a downloaded area's `source`, and the map style's source id. */
   source: string;
+  /** Images, elevation encoded as images (Terrarium), or vector tiles. */
+  format: 'raster' | 'raster-dem' | 'vector';
   /**
-   * The tile URL template: `{z}/{y}/{x}` (ArcGIS order: row before column) for a cached service,
-   * or `{bbox-epsg-3857}` (the tile's Web Mercator box in metres, which MapLibre fills itself)
-   * for a dynamic export. `fillTileUrl` fills either.
+   * Images and elevation: the tile URL template, `{z}/{y}/{x}` (ArcGIS order: row before column)
+   * for a cached USGS service, `{z}/{x}/{y}` for the elevation, or `{bbox-epsg-3857}` (the tile's
+   * Web Mercator box in metres, which MapLibre fills itself) for a dynamic export; `fillTileUrl`
+   * fills any of them. Vectors: the TileJSON, which names the current build's tiles.
    */
   tileUrl: string;
+  /** The tiles' size in px: 256 for images and elevation, 512 for vectors. */
+  tileSize: 256 | 512;
   /** `cached`: a tile pyramid, saved on the phone with a download. `export`: drawn on request, live only. */
   kind: 'cached' | 'export';
   /** The tile zooms it serves; the map overzooms past the deepest and shows nothing above the first. */
   minTileZoom: number;
   maxTileZoom: number;
-  /** Short credit always visible on the map. */
+  /** Short credit always visible on the map (the web's footer, the Map data line). */
   credit: string;
+  /**
+   * The phone's one footer line, where `credit` does not fit beside the scale at 390 px: the
+   * shortest credit the source allows on the map (null: none there), its `credit` and full
+   * `attribution` one tap away under Map data. Unset: `credit`.
+   */
+  footerCredit?: string | null;
   /** The service's own copyrightText, shown in full from the layers panel. */
   attribution: string;
   /**
@@ -101,8 +111,17 @@ export type OverlayTiles = TileService & { id: OverlayTilesId };
 
 const usgsTiles = (service: string) => `${USGS_BASEMAP_ROOT}/${service}/MapServer/tile/{z}/{y}/{x}`;
 
-/** A cached USGS service on the basemap host: tile levels 0 to 16, 256 px. */
-const usgsCached = { kind: 'cached', minTileZoom: 0, maxTileZoom: USGS_MAX_TILE_ZOOM } as const;
+/** A cached USGS service on the basemap host: tile levels 0 to 16, 256 px images. */
+const usgsCached = {
+  format: 'raster',
+  tileSize: USGS_TILE_SIZE,
+  kind: 'cached',
+  minTileZoom: 0,
+  maxTileZoom: USGS_MAX_TILE_ZOOM,
+} as const;
+
+/** A USGS dynamic export: 256 px images drawn on request, never saved. */
+const usgsExported = { format: 'raster', tileSize: USGS_TILE_SIZE, kind: 'export' } as const;
 
 /**
  * How big an exported tile is drawn: twice the tile's 256 px at twice the dpi, so lines and
@@ -220,6 +239,7 @@ export const BASEMAPS: Record<BasemapId, Basemap> = {
     tileUrl: usgsTiles('USGSImageryOnly'),
     ...usgsCached,
     credit: 'USDA, USGS The National Map',
+    footerCredit: 'USGS',
     attribution: 'USDA, USGS The National Map: Orthoimagery.',
     averageTileBytes: 40_000,
   },
@@ -228,27 +248,9 @@ export const BASEMAPS: Record<BasemapId, Basemap> = {
 export const BASEMAP_IDS = Object.keys(BASEMAPS) as BasemapId[];
 
 /**
- * The transportation service's layers a hunter wants (confirmed 2026-12-05 against its
- * `?f=json`): roads at every scale, local and 4WD roads, trails and national trails, with their
- * names and Forest Service road numbers. Ferries, rail and closed roads are left out.
- */
-const ROADS_AND_TRAILS_LAYERS = [
-  2, 3, 5, 8, 9, 11, 15, 16, 17, 18, 20, 21, 22, 24, 27, 28, 29, 30, 31, 32, 33, 34, 35, 37,
-] as const;
-
-/**
- * The governmental units service's layers that help a hunter find their ground on the aerial
- * (confirmed 2026-12-05 against its `?f=json` and by drawing tiles over USGSImageryOnly): state
- * and county lines (21, 22, 23) and the names of states, counties, and incorporated and
- * unincorporated places (1 to 5). The service draws each name in dark type on a light halo.
- */
-const PLACES_AND_BOUNDARIES_LAYERS = [1, 2, 3, 4, 5, 21, 22, 23] as const;
-
-/**
- * The overlays' tile services (confirmed 2026-12-05 against each service's `?f=json`):
- * - Hillshade (USGSShadedReliefOnly) and water (USGSHydroCached) are cached like the basemaps.
- * - Contours, transportation and PAD-US have no cache: each tile is an export, live only. Below
- *   their first tile zoom a tile takes the server seconds and shows a smear, so they start there.
+ * The USGS overlays' tile services (confirmed 2026-12-05 against each service's `?f=json`): no
+ * cache, so each tile is an export, live only. Below their first tile zoom a tile takes the
+ * server seconds and shows a smear, so they start there.
  */
 export const OVERLAY_TILES: Record<OverlayTilesId, OverlayTiles> = {
   publicLand: {
@@ -261,7 +263,7 @@ export const OVERLAY_TILES: Record<OverlayTilesId, OverlayTiles> = {
       root: USGS_PADUS_ROOT,
       dynamicLayers: PUBLIC_LAND_DYNAMIC_LAYERS,
     }),
-    kind: 'export',
+    ...usgsExported,
     // A state at a time (about a second a tile, measured); wider than that is a smear of colour.
     minTileZoom: 8,
     maxTileZoom: USGS_MAX_TILE_ZOOM,
@@ -271,72 +273,95 @@ export const OVERLAY_TILES: Record<OverlayTilesId, OverlayTiles> = {
     // Measured 6 to 10 KB at hunting zooms in West Virginia and Wisconsin, 41 KB across Arizona.
     averageTileBytes: 12_000,
   },
-  hillshade: {
-    id: 'hillshade',
-    label: 'Hillshade',
-    source: 'usgs-hillshade',
-    tileUrl: usgsTiles('USGSShadedReliefOnly'),
-    ...usgsCached,
-    credit: USGS_CREDIT,
-    attribution:
-      'USGS The National Map: 3D Elevation Program. USGS Earth Resources Observation & Science (EROS) Center: GMTED2010.',
-    averageTileBytes: 14_000,
-  },
-  water: {
-    id: 'water',
-    label: 'Water',
-    source: 'usgs-hydro',
-    tileUrl: usgsTiles('USGSHydroCached'),
-    ...usgsCached,
-    credit: USGS_CREDIT,
-    attribution: 'USGS The National Map: National Hydrography Dataset.',
-    averageTileBytes: 6_000,
-  },
   contours: {
     id: 'contours',
     label: 'Contours',
     source: 'usgs-contours',
     tileUrl: usgsExport('contours'),
-    kind: 'export',
+    ...usgsExported,
     minTileZoom: 12,
     maxTileZoom: USGS_MAX_TILE_ZOOM,
     credit: USGS_CREDIT,
     attribution: 'USGS The National Map: 3D Elevation Program.',
     averageTileBytes: 60_000,
   },
-  roads: {
-    id: 'roads',
-    label: 'Roads and trails',
-    source: 'usgs-roads',
-    tileUrl: usgsExport('transportation', { layers: ROADS_AND_TRAILS_LAYERS }),
-    kind: 'export',
-    minTileZoom: 10,
-    maxTileZoom: USGS_MAX_TILE_ZOOM,
-    credit: USGS_CREDIT,
-    attribution:
-      'USGS The National Map: National Transportation Dataset; U.S. Census Bureau TIGER/Line; U.S. Forest Service.',
-    averageTileBytes: 8_000,
+};
+
+/**
+ * The Tilezen elevation tiles' required credit, in full (their attribution list, as published
+ * with the AWS Terrain Tiles open data set).
+ */
+const TILEZEN_ATTRIBUTION =
+  'Terrain tiles: Mapzen, Tilezen and the AWS Open Data Terrain Tiles. ArcticDEM terrain data DEM(s) were created from DigitalGlobe, Inc., imagery and funded under National Science Foundation awards 1043681, 1559691, and 1542736; Australia terrain data © Commonwealth of Australia (Geoscience Australia) 2017; Austria terrain data © offene Daten Österreichs, Digitales Geländemodell (DGM) Österreich; Canada terrain data contains information licensed under the Open Government Licence, Canada; Europe terrain data produced using Copernicus data and information funded by the European Union, EU-DEM layers; Global ETOPO1 terrain data U.S. National Oceanic and Atmospheric Administration; Mexico terrain data source: INEGI, Continental relief, 2016; New Zealand terrain data Copyright 2011 Crown copyright (c) Land Information New Zealand and the New Zealand Government (All rights reserved); Norway terrain data © Kartverket; United Kingdom terrain data © Environment Agency copyright and/or database right 2015. All rights reserved; United States 3DEP (formerly NED) and global GMTED2010 and SRTM terrain data courtesy of the U.S. Geological Survey.';
+
+/** OpenFreeMap's credit, as its terms ask for it (ODbL: the data is OpenStreetMap's). */
+const OPENFREEMAP_CREDIT = 'OpenFreeMap © OpenMapTiles © OpenStreetMap';
+
+/**
+ * The tiles the styles are drawn from by MapLibre itself, free and keyless (the UI Director's
+ * MapLibre brief, 2026-12-05; confirmed 2026-12-06): read straight from their hosts by free users
+ * too (owner decision D4 is still open on a mirror of ours), and saved on the phone with a download.
+ * - Elevation: the AWS Terrain Tiles (Tilezen) Terrarium PNGs, 256 px, to tile level 15; the
+ *   map reads to 14 (about 10 m of US 3DEP per pixel) and overzooms past it.
+ * - Vectors: OpenFreeMap's planet (the OpenMapTiles schema), 512 px tiles to level 14, and its
+ *   glyphs (STYLE_GLYPHS in mapStyle.ts).
+ */
+export const STYLE_TILES: Record<StyleTilesId, TileService & { id: StyleTilesId }> = {
+  dem: {
+    id: 'dem',
+    label: 'Elevation',
+    source: 'tilezen-terrarium',
+    format: 'raster-dem',
+    tileUrl: 'https://s3.amazonaws.com/elevation-tiles-prod/terrarium/{z}/{x}/{y}.png',
+    tileSize: 256,
+    kind: 'cached',
+    minTileZoom: 0,
+    maxTileZoom: 14,
+    credit: 'Tilezen',
+    footerCredit: null,
+    attribution: TILEZEN_ATTRIBUTION,
+    // Measured 2026-12-06 over Cheaha, Alabama: 112 to 133 KB a tile from level 12 to 14.
+    averageTileBytes: 130_000,
   },
-  labels: {
-    id: 'labels',
-    label: 'Places and boundaries',
-    source: 'usgs-govunits',
-    tileUrl: usgsExport('govunits', { layers: PLACES_AND_BOUNDARIES_LAYERS }),
-    kind: 'export',
-    // From a few states across (map zoom 3), so the whole south-east shows its states and cities.
-    // Measured 2026-12-05 over Georgia: about 3 s a tile across several states, under 1 s from
-    // county scale in.
-    minTileZoom: 4,
-    maxTileZoom: USGS_MAX_TILE_ZOOM,
-    credit: USGS_CREDIT,
-    attribution: 'USGS The National Map: National Boundaries Dataset.',
-    // Measured 2026-12-05 over Georgia: 145 KB across several states, 20 to 80 KB from county scale.
-    averageTileBytes: 60_000,
+  vectors: {
+    id: 'vectors',
+    label: 'Roads, water and names',
+    source: 'openfreemap',
+    format: 'vector',
+    tileUrl: 'https://tiles.openfreemap.org/planet',
+    tileSize: 512,
+    kind: 'cached',
+    minTileZoom: 0,
+    maxTileZoom: 14,
+    credit: OPENFREEMAP_CREDIT,
+    // OpenMapTiles' CC-BY terms ask for "© OpenMapTiles © OpenStreetMap contributors" on the map.
+    footerCredit: '© OpenMapTiles © OSM contributors',
+    attribution:
+      'OpenFreeMap © OpenMapTiles. Data from OpenStreetMap, © OpenStreetMap contributors, available under the Open Database License (ODbL).',
+    // Measured 2026-12-06 over Cheaha, Alabama: 8 to 11 KB a tile from level 12 to 14 (36 KB at 10).
+    averageTileBytes: 16_000,
   },
 };
 
 /** Every tile service by id: the basemaps and the overlays. */
-export const TILE_SERVICES: Record<TileServiceId, TileService> = { ...BASEMAPS, ...OVERLAY_TILES };
+export const TILE_SERVICES: Record<TileServiceId, TileService> = {
+  ...BASEMAPS,
+  ...OVERLAY_TILES,
+  ...STYLE_TILES,
+};
+
+/**
+ * The USGS raster overlays a phone could save before the MapLibre styles (2026-12-06): their rows
+ * stay on phones that downloaded them, named here, until the hunter deletes them.
+ */
+export const RETIRED_SOURCES: Readonly<Record<string, string>> = {
+  'usgs-hillshade': 'Hillshade (USGS)',
+  'usgs-hydro': 'Water (USGS)',
+};
+
+/** A saved area's or a pack's source in words: its service's label, else its retired name. */
+export const sourceLabel = (source: string): string =>
+  tileServiceBySource(source)?.label ?? RETIRED_SOURCES[source] ?? source;
 
 export function basemapBySource(source: string): Basemap | undefined {
   return Object.values(BASEMAPS).find((basemap) => basemap.source === source);
@@ -380,28 +405,6 @@ export function fillTileUrl(template: string, z: number, x: number, y: number): 
 /** The URL of one tile of a service (tile zoom, column, row). */
 export function tileUrl(service: TileServiceId, z: number, x: number, y: number): string {
   return fillTileUrl(TILE_SERVICES[service].tileUrl, z, x, y);
-}
-
-/** A basemap thumbnail shows its tile under the map's middle this many levels out, so it reads as that basemap. */
-export const THUMB_ZOOM_OUT = 2;
-
-/**
- * A basemap's thumbnail in the layer picker (redesign spec 6.4: 72 x 48, cropped to fill): the
- * one live USGS tile under a point, THUMB_ZOOM_OUT levels out from a TILE zoom. The app and the
- * web both show it. When it cannot load (no signal, nothing cached) they show a bundled one:
- * `@huntclub/shared/assets/basemaps/<BasemapId>.jpg`, the real USGS tile 14/5919/4025 (farmland
- * and timber in Wisconsin, public domain) of each basemap.
- */
-export function thumbTileUrl(
-  service: TileServiceId,
-  lon: number,
-  lat: number,
-  tileZoom: number,
-): string {
-  const { minTileZoom, maxTileZoom } = TILE_SERVICES[service];
-  const z = Math.max(minTileZoom, Math.min(maxTileZoom, Math.round(tileZoom) - THUMB_ZOOM_OUT));
-  const { x, y } = tileXY(lon, lat, z);
-  return tileUrl(service, z, x, y);
 }
 
 /** [west, south, east, north] in degrees, as MapLibre uses. */
@@ -479,23 +482,36 @@ export function tileBounds(z: number, x: number, y: number): Bounds {
   return [west, south, east, north];
 }
 
-/** The USGS tile ranges (per tile zoom) covering bounds over a MAP-zoom range. */
+/** How a tile service's tile zooms follow the map's: its tile size and deepest level. */
+export type TileGrid = { tileSize: number; maxTileZoom: number };
+
+/** The USGS basemaps' grid: 256 px tiles to level 16 (club packs, phone downloads). */
+const USGS_GRID: TileGrid = { tileSize: USGS_TILE_SIZE, maxTileZoom: USGS_MAX_TILE_ZOOM };
+
+/** The tile ranges (per tile zoom) covering bounds over a MAP-zoom range, on a service's grid. */
 export function tileRanges(
   bounds: Readonly<Bounds>,
   minZoom: number,
   maxZoom: number,
+  grid: TileGrid = USGS_GRID,
 ): TileRange[] {
+  const offset = Math.log2(MAP_TILE_SIZE / grid.tileSize);
   const ranges = new Map<number, TileRange>();
   for (let mapZoom = minZoom; mapZoom <= maxZoom; mapZoom++) {
-    const z = Math.min(USGS_MAX_TILE_ZOOM, mapZoom + TILE_ZOOM_OFFSET);
+    const z = Math.min(grid.maxTileZoom, mapZoom + offset);
     ranges.set(z, tileRangeAt(bounds, z));
   }
   return [...ranges.values()];
 }
 
-/** Number of USGS tiles covering bounds over a map-zoom range. */
-export function countTiles(bounds: Readonly<Bounds>, minZoom: number, maxZoom: number): number {
-  return tileRanges(bounds, minZoom, maxZoom).reduce((sum, r) => sum + rangeTileCount(r), 0);
+/** Number of tiles covering bounds over a map-zoom range (USGS's grid unless given). */
+export function countTiles(
+  bounds: Readonly<Bounds>,
+  minZoom: number,
+  maxZoom: number,
+  grid?: TileGrid,
+): number {
+  return tileRanges(bounds, minZoom, maxZoom, grid).reduce((sum, r) => sum + rangeTileCount(r), 0);
 }
 
 /** Every tile (tile zoom, column, row) covering bounds over a map-zoom range. */
@@ -643,7 +659,7 @@ export function estimatePack(
   service: TileServiceId,
   limits: DownloadLimits = DOWNLOAD_LIMITS,
 ): { tiles: number; bytes: number; overLimit: 'tiles' | 'bytes' | null } {
-  const tiles = countTiles(bounds, minZoom, maxZoom);
+  const tiles = countTiles(bounds, minZoom, maxZoom, TILE_SERVICES[service]);
   const bytes = tiles * TILE_SERVICES[service].averageTileBytes;
   const overLimit = tiles > limits.maxTiles ? 'tiles' : bytes > limits.maxBytes ? 'bytes' : null;
   return { tiles, bytes, overLimit };
