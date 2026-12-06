@@ -3,16 +3,20 @@
 import { gunzipSync } from 'node:zlib';
 import { packTiles } from '../map/packProtocol';
 import { TILE_TYPE, writePmtiles } from '@huntclub/pmtiles';
-import { mapPackPath, tileRangeAt, type Bounds, type MapPack } from '@huntclub/shared';
+import { mapPackPath, tilesInBounds, type ClubPackExtent, type MapPack } from '@huntclub/shared';
 
-/** A pack over `bounds` at one tile zoom, each tile's bytes naming the tile. */
-export function packArchive(bounds: Bounds, z = 16): Buffer {
-  const range = tileRangeAt(bounds, z);
-  const tiles = [];
-  for (let x = range.minX; x <= range.maxX; x++)
-    for (let y = range.minY; y <= range.maxY; y++)
-      tiles.push({ z, x, y, data: Buffer.from(`tile ${z}/${x}/${y}`) });
-  return writePmtiles(tiles, { tileType: TILE_TYPE.jpeg, bounds });
+/**
+ * A pack's archive as the map-pack builder writes it: every tile over its bounds at the tile
+ * zooms its map zooms read (`tilesInBounds`), each tile's bytes naming the tile.
+ */
+export function packArchive(pack: ClubPackExtent): Buffer {
+  const tiles = [...tilesInBounds(pack.bounds, pack.minZoom, pack.maxZoom)].map(({ z, x, y }) => ({
+    z,
+    x,
+    y,
+    data: Buffer.from(`tile ${z}/${x}/${y}`),
+  }));
+  return writePmtiles(tiles, { tileType: TILE_TYPE.jpeg, bounds: pack.bounds });
 }
 
 /** Range reads over an archive in memory. */

@@ -1,10 +1,9 @@
 import {
-  BASEMAPS,
   buildMapStyle,
   chooseBasemap,
   ClubApiRequestError,
   DEFAULT_LAYER_CHOICES,
-  layerCredit,
+  mapCredit,
   PROPERTY_LINE_PROBLEMS,
   propertyLineProblem,
   shapeAcres,
@@ -83,7 +82,9 @@ describe("the map's ground", () => {
     // Hunt Hybrid by default, in the page's theme (dark, the web's default).
     expect(ground.style).toEqual(buildMapStyle(DEFAULT_LAYER_CHOICES, { theme: 'dark' }));
     expect(ground.style.name).toBe('Hunt Hybrid');
-    expect(map.querySelector(slot('credit'))!.textContent).toBe(layerCredit(DEFAULT_LAYER_CHOICES));
+    expect(map.querySelector(slot('credit'))!.textContent).toBe(
+      mapCredit(DEFAULT_LAYER_CHOICES, null, { short: true }),
+    );
     // The basemap is in the Layers popover, on the icon stack: Topo is Night Scout in the dark.
     fireEvent.click(screen.getByRole('button', { name: 'Layers' }));
     fireEvent.click(screen.getByRole('radio', { name: 'Topo' }));
@@ -93,7 +94,9 @@ describe("the map's ground", () => {
     expect(liveGround()).toBe(ground);
     fireEvent.click(screen.getByRole('radio', { name: 'Aerial' }));
     expect(liveGround()!.style.layers.map((l) => l.id)).toEqual(['ground', 'imagery']);
-    expect(map.querySelector(slot('credit'))!.textContent).toBe(BASEMAPS.aerial.credit);
+    expect(map.querySelector(slot('credit'))!.textContent).toBe(
+      mapCredit(chooseBasemap(DEFAULT_LAYER_CHOICES, 'aerial'), null, { short: true }),
+    );
   });
 
   it('is Hunt Topo on paper by day, with the club lines in their stronger stroke', async () => {

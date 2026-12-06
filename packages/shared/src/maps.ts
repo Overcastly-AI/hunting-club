@@ -228,6 +228,8 @@ export const BASEMAPS: Record<BasemapId, Basemap> = {
     tileUrl: usgsTiles('USGSTopo'),
     ...usgsCached,
     credit: USGS_CREDIT,
+    // A club's Topo pack on the phone's footer line, its full credit under Map data.
+    footerCredit: 'USGS',
     attribution:
       'USGS The National Map: National Boundaries Dataset, 3DEP Elevation Program, Geographic Names Information System, National Hydrography Dataset, National Land Cover Database, National Structures Dataset, and National Transportation Dataset; USGS Global Ecosystems; U.S. Census Bureau TIGER/Line data; USFS Road data; Natural Earth Data; U.S. Department of State HIU; NOAA National Centers for Environmental Information.',
     averageTileBytes: 32_000,
@@ -488,6 +490,15 @@ export type TileGrid = { tileSize: number; maxTileZoom: number };
 /** The USGS basemaps' grid: 256 px tiles to level 16 (club packs, phone downloads). */
 const USGS_GRID: TileGrid = { tileSize: USGS_TILE_SIZE, maxTileZoom: USGS_MAX_TILE_ZOOM };
 
+/**
+ * The tile zoom a MAP zoom reads on a service's grid (USGS's unless given): a level deeper for
+ * 256 px tiles, never past the grid's deepest. A club pack's `minZoom` and `maxZoom` are map
+ * zooms; its archive holds these tile zooms, and its style source's `minzoom` and `maxzoom` are
+ * these (MapLibre's source zooms are tile zooms).
+ */
+export const tileZoomOf = (mapZoom: number, grid: TileGrid = USGS_GRID): number =>
+  Math.min(grid.maxTileZoom, mapZoom + Math.log2(MAP_TILE_SIZE / grid.tileSize));
+
 /** The tile ranges (per tile zoom) covering bounds over a MAP-zoom range, on a service's grid. */
 export function tileRanges(
   bounds: Readonly<Bounds>,
@@ -495,10 +506,9 @@ export function tileRanges(
   maxZoom: number,
   grid: TileGrid = USGS_GRID,
 ): TileRange[] {
-  const offset = Math.log2(MAP_TILE_SIZE / grid.tileSize);
   const ranges = new Map<number, TileRange>();
   for (let mapZoom = minZoom; mapZoom <= maxZoom; mapZoom++) {
-    const z = Math.min(grid.maxTileZoom, mapZoom + offset);
+    const z = tileZoomOf(mapZoom, grid);
     ranges.set(z, tileRangeAt(bounds, z));
   }
   return [...ranges.values()];

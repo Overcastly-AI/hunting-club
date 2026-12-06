@@ -157,7 +157,8 @@ describe('the map styles', () => {
       type: 'raster',
       tiles: ['pmtiles:///packs/c/p.pmtiles/{z}/{x}/{y}'],
       tileSize: 256,
-      minzoom: 10,
+      // The pack's map zooms, as the tile zooms its archive holds (a level deeper, to USGS's 16).
+      minzoom: 11,
       maxzoom: 16,
       bounds: [-86, 33, -85, 34],
       attribution: TILE_SERVICES.aerial.credit,

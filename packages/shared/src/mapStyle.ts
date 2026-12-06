@@ -27,6 +27,7 @@ import {
 } from './mapLayers';
 import {
   TILE_SERVICES,
+  tileZoomOf,
   USGS_TILE_SIZE,
   type Bounds,
   type TileService,
@@ -667,7 +668,9 @@ export type ClubPackExtent = {
 /**
  * A club map pack as a raster source: `at` is how this surface reads the archive (the app: the
  * file, `url: pmtiles://file...`; the web: its own pmtiles protocol over same-origin range
- * reads, `tiles`). Drawn only within its bounds and zooms, credited as its basemap is.
+ * reads, `tiles`). Drawn only within its bounds and zooms, credited as its basemap is. The pack's
+ * zooms are map zooms; the source's are the tile zooms its archive holds (`tileZoomOf`), so
+ * MapLibre asks only for tiles the pack has: none above them, and overzooms past the deepest.
  */
 export const clubPackSource = (
   pack: ClubPackExtent,
@@ -677,8 +680,8 @@ export const clubPackSource = (
   type: 'raster',
   ...at,
   tileSize: USGS_TILE_SIZE,
-  minzoom: pack.minZoom,
-  maxzoom: pack.maxZoom,
+  minzoom: tileZoomOf(pack.minZoom),
+  maxzoom: tileZoomOf(pack.maxZoom),
   bounds: [...pack.bounds],
   attribution,
 });

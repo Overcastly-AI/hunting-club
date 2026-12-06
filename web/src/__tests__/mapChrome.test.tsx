@@ -17,6 +17,7 @@ import { globalCssFor } from '../theme/global';
 import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import {
   APP_ONLY_NOTE,
+  BASEMAPS,
   BASEMAP_LAYER_IDS,
   BASEMAP_LAYERS,
   basemapThumbName,
@@ -26,6 +27,8 @@ import {
   layerAttribution,
   layerCredit,
   layerInfoLabel,
+  mapAttribution,
+  mapCredit,
   MAP_DATA_WORDS,
   MAP_LAYER_GROUP_LABELS,
   layerInfoLines,
@@ -442,6 +445,54 @@ describe('the icon stack', () => {
       expect(note.querySelector('[data-slot="badge"]')!.textContent).toMatch(
         /^(Offline|Needs signal)$/,
       );
+    }
+  });
+
+  it("credits the map in the app's short form below the desktop width, in full from it, every part under Map data", async () => {
+    // Hunt Topo, with the club's Topo pack drawn under it (the sample club's ready pack).
+    const topo = chooseBasemap(DEFAULT_LAYER_CHOICES, 'topo');
+    localStorage.setItem(LAYERS_STORAGE_KEY, JSON.stringify(topo));
+    const credit = () => document.querySelector(slot('credit'))!.textContent;
+    try {
+      const { unmount } = await renderSignedIn();
+      // OpenMapTiles' CC-BY words and OpenStreetMap's stay on the map; one line at 390 px.
+      await waitFor(() => expect(credit()).toBe(mapCredit(topo, BASEMAPS.topo, { short: true })));
+      expect(credit()).toBe('© OpenMapTiles © OSM contributors, USGS');
+      // One tap away (Layers), Map data credits the pack too, in full.
+      fireEvent.click(screen.getByRole('button', { name: 'Layers' }));
+      const data = document.querySelector<HTMLElement>(slot('mapData'))!;
+      expect(data.textContent).toContain(`Map data: ${mapCredit(topo, BASEMAPS.topo)}`);
+      const full = mapAttribution(topo, BASEMAPS.topo);
+      expect(full).toContain(BASEMAPS.topo.attribution);
+      expect(within(data).getByText(full).hidden).toBe(true);
+      unmount();
+      desktop();
+      await renderSignedIn();
+      await waitFor(() => expect(credit()).toBe(mapCredit(topo, BASEMAPS.topo)));
+      expect(credit()).toContain('OpenFreeMap © OpenMapTiles © OpenStreetMap');
+    } finally {
+      vi.unstubAllGlobals();
+      localStorage.removeItem(LAYERS_STORAGE_KEY);
+    }
+  });
+
+  it('takes the short credit on a desktop map too narrow for the whole line', async () => {
+    desktop();
+    // The footer line as drawn with the whole credit: wider than the map.
+    Object.defineProperty(SVGElement.prototype, 'getBBox', {
+      configurable: true,
+      value: () => ({ x: 0, y: 0, width: 4000, height: 18 }),
+    });
+    try {
+      await renderSignedIn();
+      await waitFor(() =>
+        expect(document.querySelector(slot('credit'))!.textContent).toBe(
+          mapCredit(CLUB_MAP_LAYER_CHOICES, null, { short: true }),
+        ),
+      );
+    } finally {
+      delete (SVGElement.prototype as { getBBox?: unknown }).getBBox;
+      vi.unstubAllGlobals();
     }
   });
 

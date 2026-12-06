@@ -2,7 +2,6 @@ import { decodeJoinUrl, JOIN_WEB_PATH } from '@huntclub/mesh';
 import {
   ADMIN_PATH,
   APP_NAME,
-  BASEMAPS,
   CHECKOUT_RETURN_PATHS,
   CLUB_MAP_LAYER_CHOICES,
   CLUB_PRICING,
@@ -11,7 +10,7 @@ import {
   emailCodeRules,
   GET_APP_LABEL,
   INITIALS_MAX,
-  layerCredit,
+  mapCredit,
   LEGAL_PATHS,
   ClubApiRequestError,
   SUBSCRIPTION_STATUS_LABELS,
@@ -461,7 +460,7 @@ describe('club pages', () => {
     expect(style).toEqual(buildMapStyle(CLUB_MAP_LAYER_CHOICES, { theme: 'dark' }));
     expect(style.layers.some((l) => l.id === 'labels-place')).toBe(true);
     expect(map.querySelector(slot('credit'))!.textContent).toBe(
-      layerCredit(CLUB_MAP_LAYER_CHOICES),
+      mapCredit(CLUB_MAP_LAYER_CHOICES, null, { short: true }),
     );
   });
 

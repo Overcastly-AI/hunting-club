@@ -13,6 +13,7 @@
 import {
   areaOutline,
   COMPACT_MEDIA,
+  DESKTOP_MEDIA,
   EDIT_PADDING,
   mapChrome,
   opacity,
@@ -39,8 +40,7 @@ import {
   placeSearchNear,
   hideLegend,
   keepHiddenLegends,
-  layerAttribution,
-  layerCredit,
+  mapAttribution,
   mapCredit,
   mapPackPath,
   layerInfoLabel,
@@ -98,6 +98,7 @@ import {
   type DrawnOverlayId,
   type MapStyle,
   type StandType,
+  type Basemap,
   type TileServiceId,
 } from '@huntclub/shared';
 import { Badge } from '@huntclub/ui/components/badge';
@@ -668,8 +669,12 @@ export function ClubMap(props: {
   );
   // A light map (Hunt Topo's paper by day) needs the property line's stronger stroke.
   const light = ground.light;
-  // The footer's credit: the layers that are on and the pack drawn under them.
-  const credit = props.layers ? mapCredit(props.layers, ground.packCredit) : ground.packCredit;
+  // The footer's credit: the layers that are on and the pack drawn under them, in full and in
+  // the app's short form (FooterCredit picks the one that fits).
+  const credit: FooterCredits = {
+    full: mapCredit(props.layers ?? null, ground.packBasemap),
+    short: mapCredit(props.layers ?? null, ground.packBasemap, { short: true }),
+  };
 
   const move = (next: View) => {
     setPicking(null);
@@ -1014,6 +1019,7 @@ export function ClubMap(props: {
             onLayersChange={setChoices}
             pickBasemap={!!props.layers && !!props.onLayersChange}
             savedBasemaps={props.savedBasemaps ?? []}
+            pack={ground.packBasemap}
             theme={theme}
             onZoom={(delta) => move(zoomView(projection.view, delta, width, height))}
             onFit={
@@ -1343,6 +1349,8 @@ interface LayersProps {
   pickBasemap: boolean;
   /** The basemaps (and, one day, the cached overlays) the club's packs hold: their badge reads Offline. */
   savedBasemaps: readonly TileServiceId[];
+  /** The basemap of the club's pack drawn under the layers, credited under Map data. */
+  pack: Basemap | undefined;
   /** The theme the map is drawn in: the thumbnails show each basemap's style in it. */
   theme: ColorTheme;
   onFit?: (() => void) | undefined;
@@ -1706,22 +1714,23 @@ function LayersPanel(props: LayersProps) {
           Fit property
         </Button>
       ) : null}
-      <MapData choices={c} />
+      <MapData choices={c} pack={props.pack} />
     </div>
   );
 }
 
 /**
- * The Map data line: the short credit of the layers on, and Show full credits (a 48 px target)
- * for their whole credit under it, as the app's sheet has it.
+ * The Map data line: the credit of the layers on and the club's pack under them, and Show full
+ * credits (a 48 px target) for their whole credit under it, as the app's sheet has it. The phone's
+ * footer shows the short form of the same credit; every part it leaves out is here.
  */
-function MapData(props: { choices: LayerChoices }) {
+function MapData(props: { choices: LayerChoices; pack: Basemap | undefined }) {
   const [full, setFull] = useState(false);
   const id = useId();
   return (
     <div data-slot={MAP_SLOTS.mapData} className="grid justify-items-start text-small">
       <p className="m-0 text-muted-foreground">
-        {MAP_DATA_WORDS.label}: {layerCredit(props.choices)}
+        {MAP_DATA_WORDS.label}: {mapCredit(props.choices, props.pack)}
       </p>
       <Button
         variant="ghost"
@@ -1733,7 +1742,7 @@ function MapData(props: { choices: LayerChoices }) {
         {full ? MAP_DATA_WORDS.hide : MAP_DATA_WORDS.show}
       </Button>
       <p id={id} hidden={!full} className="m-0 text-muted-foreground">
-        {layerAttribution(props.choices)}
+        {mapAttribution(props.choices, props.pack)}
       </p>
     </div>
   );
@@ -1765,8 +1774,8 @@ interface GroundStyle {
   style: MapStyle;
   /** A light map: the club's lines take their stronger stroke. */
   light: boolean;
-  /** The pack's credit, for a map with no layer choices of its own. */
-  packCredit: string | undefined;
+  /** The basemap of the club's pack where it is drawn: credited on the footer and in Map data. */
+  packBasemap: Basemap | undefined;
 }
 
 /**
@@ -1796,7 +1805,7 @@ function groundOf(
         : buildMapStyle(layers, { theme, clubPack })
       : packStyle(base, { theme, clubPack, ...(backdrop ? { opacity: opacity.backdrop } : {}) }),
     light: stylePalette(base, theme).light,
-    packCredit: clubPack ? packBasemap?.credit : undefined,
+    packBasemap: clubPack ? packBasemap : undefined,
   };
 }
 
@@ -1987,11 +1996,41 @@ function GroundMarker(props: { map: GroundMap; at: [number, number]; children: R
   );
 }
 
+/** The footer's credit in full, and in the app's short form for a line too narrow for it. */
+interface FooterCredits {
+  full: string;
+  short: string;
+}
+
+/**
+ * The footer's credit, one line that never runs off the map: below the desktop width the app's
+ * short form (OpenMapTiles' and OpenStreetMap's required words and USGS: a phone's map, or one
+ * beside a side sheet), its whole credit one tap away under Layers' Map data. From it the whole
+ * credit, unless its line would pass the map's right inset (a narrow desktop map beside the rail
+ * and panel): measured before paint, with the whole credit drawn, each time it or the map's
+ * width changes. Where nothing can be measured (no layout) the whole credit stays.
+ */
+function useFooterCredit(credits: FooterCredits, width: number) {
+  const wide = useMediaQuery(DESKTOP_MEDIA);
+  const ref = useRef<SVGTextElement>(null);
+  const key = `${width} ${credits.full}`;
+  const [fit, setFit] = useState<{ key: string; fits: boolean } | null>(null);
+  const measured = fit?.key === key;
+  useLayoutEffect(() => {
+    const line = ref.current;
+    if (!wide || measured || !line || typeof line.getBBox !== 'function') return;
+    const box = line.getBBox();
+    setFit({ key, fits: mapChrome.inset + box.x + box.width <= width - mapChrome.inset });
+  });
+  const full = wide && (!measured || fit.fits);
+  return { ref, text: full ? credits.full : credits.short };
+}
+
 function Drawing(
   props: Omit<Parameters<typeof ClubMap>[0], 'footer'> & {
     footer: number;
     labels: PlacedMapLabels;
-    credit: string | undefined;
+    credit: FooterCredits;
     /** Club areas' opacity (Low, Medium or Full in Layers). */
     areaOpacity: number;
     /** Tilted to 3D: MapLibre draws the club, and no scale holds across a tilted map. */
@@ -2006,7 +2045,7 @@ function Drawing(
   const boundary = props.boundary && !tilted ? polygonRings(props.boundary) : [];
   const areas = tilted ? [] : props.areas;
   const stands = tilted ? [] : props.stands;
-  const credit = props.credit;
+  const credit = useFooterCredit(props.credit, width);
   const bar = `M0 ${-SCALE.tick} V0 H${scale.px.toFixed(1)} V${-SCALE.tick}`;
   return (
     <g aria-hidden="true">
@@ -2070,14 +2109,15 @@ function Drawing(
           </>
         )}
         <text
+          ref={credit.ref}
           x={tilted ? 0 : scale.px + FOOTER_GAP.label}
           y={0}
           className={cn(haloText, 'text-small font-medium tabular-nums')}
         >
           {tilted ? null : scale.label}
-          {credit ? (
+          {credit.text ? (
             <tspan data-slot={MAP_SLOTS.credit} dx={tilted ? 0 : FOOTER_GAP.credit}>
-              {credit}
+              {credit.text}
             </tspan>
           ) : null}
         </text>

@@ -5,6 +5,7 @@ import {
   mapPackPath,
   polygonBounds,
   tileRangeAt,
+  tileZoomOf,
   type MapPack,
 } from '@huntclub/shared';
 import { parseHeader } from '@huntclub/pmtiles/reader';
@@ -54,23 +55,40 @@ describe('reading a pack', () => {
       type: 'raster',
       tiles: [`pmtiles://${mapPackPath(pack)}/{z}/{x}/{y}`],
       tileSize: 256,
-      minzoom: pack.minZoom,
-      maxzoom: pack.maxZoom,
+      // The pack's map zooms 8 to 15 are tile zooms 9 to 16 on USGS's 256 px tiles.
+      minzoom: 9,
+      maxzoom: 16,
       bounds: [...pack.bounds],
       attribution: BASEMAPS.topo.credit,
     });
   });
 
-  it('hands MapLibre each tile of the archive, and fails a tile it does not hold', async () => {
-    const tile = packProtocol({
-      read: () => memoryRead(packArchive(BOUNDS, 16)),
+  it("asks MapLibre only for the zooms the archive holds (the sample pack's own header)", () => {
+    const header = parseHeader(readFileSync(samplePackFile()));
+    const source = packSource(SAMPLE_PACK);
+    expect([source.minzoom, source.maxzoom]).toEqual([header.minZoom, header.maxZoom]);
+    // Within the pack's own bounds (the test below reads every tile there from the archive).
+    expect(source.bounds).toEqual([...SAMPLE_PACK.bounds]);
+  });
+
+  it('hands MapLibre each tile of the archive, and an empty tile (no error) for one it lacks', async () => {
+    const tile = packProtocol({ read: () => memoryRead(packArchive(pack)), gunzip: nodeGunzip });
+    const z = tileZoomOf(pack.maxZoom);
+    const range = tileRangeAt(BOUNDS, z);
+    const { data } = await tile({ url: packTileUrl(pack, z, range.minX, range.minY) });
+    expect(new TextDecoder().decode(data)).toBe(`tile ${z}/${range.minX}/${range.minY}`);
+    // Outside the pack: MapLibre draws an empty body as nothing (the base under it shows).
+    expect((await tile({ url: packTileUrl(pack, z, 0, 0) })).data.byteLength).toBe(0);
+    expect(
+      (await tile({ url: packTileUrl(pack, z + 1, range.minX, range.minY) })).data.byteLength,
+    ).toBe(0);
+    // Not a pack tile, or an archive that cannot be read: still an error.
+    await expect(tile({ url: 'https://example.test/1/2/3' })).rejects.toThrow();
+    const offline = packProtocol({
+      read: () => () => Promise.reject(new TypeError('Failed to fetch')),
       gunzip: nodeGunzip,
     });
-    const range = tileRangeAt(BOUNDS, 16);
-    const { data } = await tile({ url: packTileUrl(pack, 16, range.minX, range.minY) });
-    expect(new TextDecoder().decode(data)).toBe(`tile 16/${range.minX}/${range.minY}`);
-    await expect(tile({ url: packTileUrl(pack, 16, 0, 0) })).rejects.toThrow();
-    await expect(tile({ url: 'https://example.test/1/2/3' })).rejects.toThrow();
+    await expect(offline({ url: packTileUrl(pack, z, range.minX, range.minY) })).rejects.toThrow();
   });
 
   it('reports an archive it cannot open (not an archive: an index.html at its URL), each try', async () => {
@@ -95,14 +113,15 @@ describe('reading a pack', () => {
   });
 
   it('reads the pack from its own origin only, by range, opening it once', async () => {
-    const fetch = packFetch(pack, packArchive(BOUNDS, 16));
+    const fetch = packFetch(pack, packArchive(pack));
     vi.stubGlobal('fetch', fetch);
-    const range = tileRangeAt(BOUNDS, 16);
+    const z = tileZoomOf(pack.maxZoom);
+    const range = tileRangeAt(BOUNDS, z);
     try {
       const tile = packProtocol({ gunzip: nodeGunzip });
-      await tile({ url: packTileUrl(pack, 16, range.minX, range.minY) });
+      await tile({ url: packTileUrl(pack, z, range.minX, range.minY) });
       const opened = fetch.mock.calls.length;
-      await tile({ url: packTileUrl(pack, 16, range.maxX, range.maxY) });
+      await tile({ url: packTileUrl(pack, z, range.maxX, range.maxY) });
       // The header and directory are read once; each later tile is one more range.
       expect(fetch.mock.calls.length).toBe(opened + 1);
     } finally {
