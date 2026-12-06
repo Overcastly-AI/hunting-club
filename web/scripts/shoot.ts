@@ -68,6 +68,7 @@ import {
 import {
   APP_LABELS,
   CLUB_MAP_LAYER_CHOICES,
+  MAP_TILE_ORIGINS,
   isMapStyleChosen,
   MAP_STYLES,
   OVERLAY_LAYERS,
@@ -275,14 +276,22 @@ const openSearch = async (page: Page) => {
   await page.getByRole('button', { name: SEARCH_CONTROL }).click();
   await page.waitForSelector(slot('placeSearch'));
 };
+/**
+ * Closes Layers from the keyboard (Esc), then, once its focus has come back to the Layers button
+ * (with its ring and tooltip, as Esc should), takes it off, so the shot shows neither.
+ */
+const closeLayersQuietly = async (page: Page) => {
+  await page.keyboard.press('Escape');
+  await page.waitForTimeout(250);
+  await page.evaluate(`document.activeElement.blur()`);
+  await page.waitForTimeout(250);
+};
 /** Picks a style in Layers by its name (the shared MAP_STYLES' label), then closes Layers. */
 const chooseStyle = (label: string) => async (page: Page) => {
   await openLayers(page);
   // The thumbnail's label (its radio is visually hidden under it), as a pointer picks it.
   await page.locator(`${slot('layers')} label:has-text("${label}")`).click();
-  await page.keyboard.press('Escape');
-  await page.evaluate(`document.activeElement.blur()`);
-  await page.waitForTimeout(250);
+  await closeLayersQuietly(page);
 };
 /** Switches the basemap to Topo (the property line's stronger stroke), then closes Layers. */
 const topo = chooseStyle('Topo');
@@ -290,9 +299,7 @@ const topo = chooseStyle('Topo');
 const publicLandOn = async (page: Page) => {
   await openLayers(page);
   await page.getByRole('switch', { name: OVERLAY_LAYERS.publicLand.label }).click();
-  await page.keyboard.press('Escape');
-  await page.evaluate(`document.activeElement.blur()`);
-  await page.waitForTimeout(250);
+  await closeLayersQuietly(page);
   await page.waitForSelector(slot('legend'));
 };
 /** Public land on with its legend chip opened to every class. */
@@ -1494,6 +1501,16 @@ const ALL_SHOTS: readonly Shot[] = [
             AT_CHEAHA,
           ] as const,
       ),
+      // Public land at Cheaha (Talladega National Forest): every PAD-US tile loads, no error.
+      [
+        'public-land-cheaha',
+        async (page: Page) => {
+          await atCheaha(page);
+          await drawnAfter(page, () => publicLandOn(page));
+          await settle(page);
+        },
+        AT_CHEAHA,
+      ] as const,
       // Every style in the picker over the sample club (flat farmland: Night Scout's ground and
       // the club's marks in the style's own theme, UI Director's re-review 2026-12-06).
       ...MAP_STYLES.map(
@@ -1788,7 +1805,14 @@ async function main() {
     addInitScript(script: string): Promise<void>;
     newCDPSession(page: Page): Promise<Cdp>;
     newPage(): Promise<
-      Page & { on(event: string, fn: (m: { text(): string; type(): string }) => void): void }
+      Page & {
+        on(event: 'console', fn: (m: { text(): string; type(): string }) => void): void;
+        on(
+          event: 'requestfailed',
+          fn: (r: { url(): string; failure(): { errorText: string } | null }) => void,
+        ): void;
+        on(event: 'response', fn: (r: { url(): string; status(): number }) => void): void;
+      }
     >;
     close(): Promise<void>;
   }
@@ -1874,6 +1898,21 @@ async function main() {
           page.on('console', (m) => {
             if (m.type() === 'error') errors.push(m.text());
           });
+          // Every tile request that fails (CORS, network) or is refused: none may (UAT
+          // 2026-12-06: every public land tile failed CORS in Chromium).
+          const failedTiles: string[] = [];
+          const isTile = (url: string) => MAP_TILE_ORIGINS.some((o) => url.startsWith(o));
+          const short = (url: string) => url.slice(0, 120);
+          page.on('requestfailed', (r) => {
+            const why = r.failure()?.errorText ?? '';
+            // A tile MapLibre no longer wants (the view moved on) is cancelled, not failed.
+            if (isTile(r.url()) && !/ERR_ABORTED/.test(why))
+              failedTiles.push(`${why} ${short(r.url())}`);
+          });
+          page.on('response', (r) => {
+            if (isTile(r.url()) && r.status() >= 400)
+              failedTiles.push(`${r.status()} ${short(r.url())}`);
+          });
           const label = `${shot.name} ${viewport.name} ${THEMES[theme]}`;
           await page.goto(
             `${origin}${ADMIN_PATH}${shot.path ?? `?demo=${shot.scenario}${shot.hash}`}`,
@@ -1905,6 +1944,10 @@ async function main() {
           const csp = await page.evaluate<string[]>('window.__csp');
           for (const v of csp) problems.push(`${label}: CSP violation ${v}`);
           for (const e of errors) problems.push(`${label}: console error ${e}`);
+          if (failedTiles.length)
+            problems.push(
+              `${label}: ${failedTiles.length} tile requests failed, first ${failedTiles[0]}`,
+            );
           const overflow = await page.evaluate<number>(
             'document.documentElement.scrollWidth - document.documentElement.clientWidth',
           );

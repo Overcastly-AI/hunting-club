@@ -842,6 +842,19 @@ describe("the club's property line and areas", () => {
     expect(screen.queryAllByTestId('corner', hidden)).toEqual([]);
   });
 
+  it("draws them in the chosen style's theme: Red light's reds in the dark app", async () => {
+    await showMap({ ground: GROUND });
+    await fireEvent.press(screen.getByRole('button', { name: CONTROL_LABELS.layers }));
+    await fireEvent.press(await screen.findByRole('button', { name: 'Red light' }));
+    const [casing, stroke] = propertyLineLayers('club-line', mapPictures.red.line);
+    expect(paint('club-line-casing')).toEqual(casing!.paint);
+    expect(paint('club-line-stroke')).toEqual(stroke!.paint);
+    expect(paint('club-areas-dashes')).toMatchObject({
+      'line-color': mapPictures.red.area.color,
+    });
+    expect(mapPictures.red.line).not.toEqual(mapPictures.dark.line);
+  });
+
   it('on Topo draws the line the same, and the areas over their whole halo', async () => {
     await showMap({ ground: GROUND, theme: 'light' });
     await fireEvent.press(screen.getByRole('button', { name: CONTROL_LABELS.layers }));
@@ -1075,6 +1088,16 @@ describe('the Layers sheet', () => {
     await fireEvent.press(screen.getByRole('button', { name: 'Hybrid' }));
     // The footer's short credit: USGS, OpenMapTiles and OpenStreetMap on the map, each once.
     expect(footerCredit()).toBe('USGS, © OpenMapTiles © OSM contributors');
+    // Short, so an info button after it lists every credit in full.
+    const alert = jest.spyOn(Alert, 'alert').mockImplementation(() => {});
+    await fireEvent.press(
+      screen.getByRole('button', { name: CREDIT_WORDS.button, includeHiddenElements: true }),
+    );
+    expect(alert).toHaveBeenCalledWith(
+      CREDIT_WORDS.title,
+      creditWords(mapCredits(DEFAULT_LAYER_CHOICES), 'full').join('\n'),
+    );
+    alert.mockRestore();
   });
 
   it('lists Night Scout and Red light by name and draws each whatever the app theme', async () => {
