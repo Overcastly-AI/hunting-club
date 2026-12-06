@@ -50,7 +50,6 @@ import { SignInScreen } from '../club/SignInScreen';
 import { DownloadAreaSheet } from '../map/components/DownloadAreaSheet';
 import {
   BACK_TO_LAYERS,
-  FIT_PROPERTY,
   LayersSheet,
   RESET_LAYERS,
   SAVED_ON_THIS_PHONE,
@@ -173,7 +172,6 @@ const layersProps = (): ComponentProps<typeof LayersSheet> => ({
   visible: true,
   ...layersSheetChoices(),
   choices: chooseBasemap(switchOverlay(DEFAULT_LAYER_CHOICES, 'hunters', false), 'topo'),
-  onFitProperty: jest.fn(),
   packs: [pack('a', 'complete'), pack('b', 'downloading'), pack('c', 'failed')],
   progress: { b: 40 },
   saving: { onDownload: jest.fn(), onDelete: jest.fn() },
@@ -473,7 +471,6 @@ const CASES: Record<string, Case> = {
       'Aerial',
       'Topo',
       'Hybrid',
-      FIT_PROPERTY,
       SAVED_ROW,
       RESET_LAYERS,
       ...Object.values(OVERLAY_LAYERS).map(layerInfoLabel),
@@ -506,7 +503,6 @@ const CASES: Record<string, Case> = {
       <LayersSheet
         {...layersProps()}
         choices={chooseBasemap(DEFAULT_LAYER_CHOICES, 'hybrid')}
-        onFitProperty={undefined}
         packs={[]}
         progress={{}}
       />

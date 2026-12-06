@@ -6,6 +6,7 @@ import {
   DEFAULT_LAYER_CHOICES,
   MAP_TILE_ORIGINS,
   packBase,
+  setOverlayOpacity,
   switchOverlay,
   type LayerChoices,
 } from '../mapLayers';
@@ -175,7 +176,7 @@ describe('the map styles', () => {
   });
 
   it('scale an overlay by its opacity step', () => {
-    const low = switchOverlay(DEFAULT_LAYER_CHOICES, 'hillshade', true);
+    const low = setOverlayOpacity(DEFAULT_LAYER_CHOICES, 'hillshade', 'low');
     const shade = (c: LayerChoices) =>
       buildMapStyle(c, { theme: 'dark' }).layers.find((l) => l.id === 'hillshade')!.paint!;
     expect(shade(low)['hillshade-exaggeration']).toBeCloseTo(

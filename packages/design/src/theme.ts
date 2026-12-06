@@ -74,7 +74,7 @@ export interface ThemeColors {
   readonly infoTint: string;
   /** The wind arrow in the conditions readout. */
   readonly wind: string;
-  /** The property line and area edges over imagery (the same in both themes). */
+  /** The club's property line over the map (the same in both themes). */
   readonly mapLine: string;
   /** The dark casing under the property line (the same in both themes). */
   readonly mapCasing: string;
@@ -124,8 +124,13 @@ const BLAZE_HOVER = '#FF8F40';
 /** Near-black text on orange (7.3:1). */
 const ON_BLAZE = '#160E06';
 const WHITE = '#FFFFFF';
-/** The property line and its casing are drawn over imagery: the same in both themes. */
-const MAP_LINE = '#F4F2EA';
+/**
+ * The property line and its casing, the same in both themes: hi-vis yellow-green, the colour of
+ * a safety vest and of boundary flagging, over a dark casing (UI Director, 2026-12-06: the white
+ * line read as a road on Hybrid). Nothing else on the map is this colour: roads are white and
+ * grey, federal public land a deeper gold fill, areas violet, shared marks pink, you orange.
+ */
+const MAP_LINE = '#CCFF00';
 const MAP_CASING = '#0A0C0B';
 
 /** Field (dark) values that more than one token uses. */

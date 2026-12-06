@@ -51,6 +51,7 @@ export function BoardMap({ radio, now }: { radio: BoardRadio | null; now: number
     boardFramePoints({
       property: propertyBounds({
         boundary: ground?.boundary,
+        areas,
         pack: clubPack,
         stands: radio?.stands,
       }),
@@ -85,9 +86,7 @@ export function BoardMap({ radio, now }: { radio: BoardRadio | null; now: number
         <Camera initialViewState={CONTINENTAL_US_VIEW} />
       )}
       {areas ? <AreasLayer areas={areas} onLight={onLight} /> : null}
-      {ground?.boundary ? (
-        <PropertyLineLayer id="club-line" shape={ground.boundary} onLight={onLight} />
-      ) : null}
+      {ground?.boundary ? <PropertyLineLayer id="club-line" shape={ground.boundary} /> : null}
       <AreaNames labels={placed.areas} />
       <MapLayers
         data={data}

@@ -1,28 +1,21 @@
 import type { Polygon } from '@huntclub/shared';
-import { GeoJSONSource, Layer } from '@maplibre/maplibre-react-native';
+import { propertyLineLayers } from '@huntclub/shared/clubLayers';
+import { GeoJSONSource } from '@maplibre/maplibre-react-native';
 import { useMemo } from 'react';
 
-import { boundary as line, useMapPicture } from '../../theme';
+import { useMapPicture } from '../../theme';
+import { StyleLayer } from './AreasLayer';
 
 /**
- * The club's property line (docs/DESIGN.md: white at 85% with a 1 px orange inner line; on the
- * light Topo basemap wider and solid over a dark halo, `boundary.onLight`; red light's reds in red
- * light, `useMapPicture`), from the shared tokens. The
- * Map tab draws it for every member, and the club map editor while an admin changes it.
+ * The club's property line: the shared `propertyLineLayers` (the web draws the same), heavy and
+ * solid in the theme's property colour over a whole dark casing on every basemap (red light's
+ * reds in red light, `useMapPicture`). The Map tab draws it for every member, the clubhouse
+ * board too, and the club map editor while an admin changes it.
  *
- * Every layer is keyed by its id: a source drops the absent halo and hands the rest to React by
- * position, so unkeyed, switching to or from Topo would give the stroke the halo's id, which
- * MapLibre refuses ("`id` cannot be changed").
+ * Every layer is keyed by its id, so React never hands one layer's id to another (MapLibre
+ * refuses "`id` cannot be changed").
  */
-export function PropertyLineLayer({
-  id,
-  shape,
-  onLight,
-}: {
-  id: string;
-  shape: Polygon;
-  onLight: boolean;
-}) {
+export function PropertyLineLayer({ id, shape }: { id: string; shape: Polygon }) {
   const picture = useMapPicture().line;
   const data = useMemo<GeoJSON.Feature>(
     () => ({ type: 'Feature', properties: {}, geometry: shape as unknown as GeoJSON.Geometry }),
@@ -30,32 +23,9 @@ export function PropertyLineLayer({
   );
   return (
     <GeoJSONSource key={id} id={id} data={data}>
-      {onLight ? (
-        <Layer
-          key={`${id}-halo`}
-          id={`${id}-halo`}
-          type="line"
-          paint={{ 'line-color': picture.onLight.halo, 'line-width': line.onLight.haloWidth }}
-        />
-      ) : null}
-      <Layer
-        key={`${id}-stroke`}
-        id={`${id}-stroke`}
-        type="line"
-        paint={{
-          'line-color': onLight ? picture.onLight.stroke : picture.stroke,
-          'line-width': onLight ? line.onLight.width : line.width,
-        }}
-      />
-      <Layer
-        key={`${id}-inner`}
-        id={`${id}-inner`}
-        type="line"
-        paint={{
-          'line-color': picture.innerLine,
-          'line-width': onLight ? line.onLight.innerLineWidth : line.innerLineWidth,
-        }}
-      />
+      {propertyLineLayers(id, picture).map((layer) => (
+        <StyleLayer key={layer.id} layer={layer} />
+      ))}
     </GeoJSONSource>
   );
 }

@@ -1,9 +1,11 @@
-// The club's areas as MapLibre layers (docs/DESIGN.md "Map chrome" 7, `areaOutline`): one
-// definition for every MapLibre map that draws them, the app's (AreasLayer, on the Map tab, the
-// clubhouse board and the club map editor) and the web's while it is tilted to 3D (its flat map
-// draws them in SVG from the same tokens). A subpath of its own (@huntclub/shared/clubLayers),
-// not in the index: it reads the design tokens' colours, which the Lambdas' builds never need.
-import { areaOutline } from '@huntclub/design/colors';
+// The club's areas and property line as MapLibre layers (docs/DESIGN.md "Map chrome" 7,
+// `areaOutline`, `mapChrome.lines.property`): one definition for every MapLibre map that draws
+// them, the app's (AreasLayer and PropertyLineLayer, on the Map tab, the clubhouse board and the
+// club map editor) and the web's (clubLayers.ts). A subpath of its own
+// (@huntclub/shared/clubLayers), not in the index: it reads the design tokens' colours, which the
+// Lambdas' builds never need.
+import { areaOutline, type MapPicture } from '@huntclub/design/colors';
+import { mapChrome } from '@huntclub/design/mapChrome';
 
 import { edgeDashes, type DashLayout, type EdgeDash } from './edgeDashes';
 import type { MapStyleLayer } from './mapStyle';
@@ -83,4 +85,32 @@ export function areaLayers(
       },
     ],
   };
+}
+
+/**
+ * The club's property line's layers on the source `id` (its polygon), bottom first: the dark
+ * casing (`${id}-casing`), then the heavy stroke in the theme's property colour (`${id}-stroke`),
+ * both solid and whole on every basemap (`mapChrome.lines.property`; a theme's
+ * `mapPictures[...].line`: hi-vis yellow-green on its casing, red light's reds), so the line never
+ * reads as a road on Hybrid's aerial nor fades on Topo's paper.
+ */
+export function propertyLineLayers(id: string, colors: MapPicture['line']): MapStyleLayer[] {
+  const { width, casing } = mapChrome.lines.property;
+  const layout = { 'line-join': 'round', 'line-cap': 'round' };
+  return [
+    {
+      id: `${id}-casing`,
+      type: 'line',
+      source: id,
+      layout,
+      paint: { 'line-color': colors.casing, 'line-width': casing },
+    },
+    {
+      id: `${id}-stroke`,
+      type: 'line',
+      source: id,
+      layout,
+      paint: { 'line-color': colors.stroke, 'line-width': width },
+    },
+  ];
 }

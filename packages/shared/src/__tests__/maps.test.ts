@@ -28,6 +28,7 @@ import {
   mapPackKey,
   mapPackPath,
   mapPackUrl,
+  clubGroundBounds,
   polygonBounds,
   polygonRings,
   rangeTileCount,
@@ -280,6 +281,32 @@ describe('shared map maths', () => {
     expect(mapPackUrl('dev', { s3Key: mapPackKey('c1', 'p1') })).toBe(
       'https://huntclub-dev.jaycobjones.com/packs/c1/p1.pmtiles',
     );
+  });
+
+  it('opens a club map on its property line alone, else on its areas and stands', () => {
+    const square = (lon: number, lat: number, d: number) => ({
+      coordinates: [
+        [
+          [lon, lat],
+          [lon + d, lat],
+          [lon + d, lat + d],
+          [lon, lat + d],
+          [lon, lat],
+        ],
+      ],
+    });
+    // The dev club: the line in Illinois, an area and a stand in Alabama. Only the line counts.
+    const line = square(-89, 40, 0.02);
+    const area = square(-85.8, 33.48, 0.01);
+    expect(clubGroundBounds({ boundary: line, areas: [area], points: [[-85.79, 33.49]] })).toEqual([
+      -89, 40, -88.98, 40.02,
+    ]);
+    expect(clubGroundBounds({ boundary: null, areas: [area], points: [[-85.7, 33.5]] })).toEqual([
+      -85.8, 33.48, -85.7, 33.5,
+    ]);
+    expect(clubGroundBounds({ points: [[-85.7, 33.5]] })).toEqual([-85.7, 33.5, -85.7, 33.5]);
+    expect(clubGroundBounds({ boundary: { coordinates: [] } })).toBeNull();
+    expect(clubGroundBounds({})).toBeNull();
   });
 
   it('lists the rings of a Polygon and a MultiPolygon, skipping anything malformed', () => {

@@ -612,13 +612,38 @@ export function ringsLabelPoint(rings: readonly Ring[]): [lon: number, lat: numb
   return [(Math.min(...lons) + Math.max(...lons)) / 2, north];
 }
 
-/** Bounding box of a GeoJSON Polygon or MultiPolygon (a club's property line). */
-export function polygonBounds(polygon: { coordinates: unknown }): Bounds {
-  const points = polygonRings(polygon).flat();
-  if (points.length === 0) throw new Error('polygon has no coordinates');
+/** Bounding box of [lon, lat] points (null with none). */
+export function pointsBounds(points: readonly (readonly [number, number])[]): Bounds | null {
+  if (points.length === 0) return null;
   const lons = points.map((p) => p[0]);
   const lats = points.map((p) => p[1]);
   return [Math.min(...lons), Math.min(...lats), Math.max(...lons), Math.max(...lats)];
+}
+
+/** Bounding box of a GeoJSON Polygon or MultiPolygon (a club's property line). */
+export function polygonBounds(polygon: { coordinates: unknown }): Bounds {
+  const bounds = pointsBounds(polygonRings(polygon).flat());
+  if (!bounds) throw new Error('polygon has no coordinates');
+  return bounds;
+}
+
+/**
+ * The club's ground a club map opens fitted to, and Fit property frames (the web admin's club
+ * maps and the app's alike; UI Director, 2026-12-06): its property line alone where it has one,
+ * so a stand or area drawn far off never pulls the map out to a whole region; else its areas and
+ * stands (`points`, [lon, lat]) together; null with none of them.
+ */
+export function clubGroundBounds({
+  boundary,
+  areas = [],
+  points = [],
+}: {
+  boundary?: { coordinates: unknown } | null | undefined;
+  areas?: readonly { coordinates: unknown }[];
+  points?: readonly (readonly [number, number])[];
+}): Bounds | null {
+  const line = boundary ? pointsBounds(polygonRings(boundary).flat()) : null;
+  return line ?? pointsBounds([...areas.flatMap((a) => polygonRings(a).flat()), ...points]);
 }
 
 /** How politely the map-pack builder fetches USGS tiles (no published bulk policy). */

@@ -2,7 +2,7 @@
 // land, hillshade, water, contours and roads drawn from the shared style catalog under the plan
 // (MapLibre loads and retries their tiles itself), with no inline styles; the overlay cap's "Turn
 // one off" in Layers; public land's legend chip on the map and its Legend button; and the rows'
-// badge beside the source line.
+// source line (no signal badge on the web).
 import {
   buildMapStyle,
   chooseBasemap,
@@ -11,13 +11,13 @@ import {
   LEGEND_WORDS,
   legendToggleHint,
   mapLegends,
-  NEEDS_SIGNAL_BADGE,
   overlayOpacity,
   OPACITY_STEP_VALUES,
   OVERLAY_LAYERS,
   OVERLAY_LIMIT_PROMPT,
   OVERLAY_TILES,
   PUBLIC_LAND_DYNAMIC_LAYERS,
+  setOverlayOpacity,
   switchOverlay,
   type LayerChoices,
 } from '@huntclub/shared';
@@ -70,6 +70,7 @@ describe('overlays on the plan', () => {
   it('draws the overlays on over the basemap and under the plan, each at its opacity, credited', async () => {
     let start = chooseBasemap(DEFAULT_LAYER_CHOICES, 'aerial');
     start = switchOverlay(switchOverlay(start, 'hillshade', true), 'water', true);
+    start = setOverlayOpacity(start, 'hillshade', 'low');
     render(<Map start={start} />);
     await groundLoaded();
     expect(liveGround()!.style).toEqual(
@@ -108,8 +109,9 @@ describe('overlays on the plan', () => {
 });
 
 describe('the overlay cap in Layers', () => {
+  // On the plain aerial: Hybrid's own shading, water and roads do not count.
   const twoOn = switchOverlay(
-    switchOverlay(DEFAULT_LAYER_CHOICES, 'hillshade', true),
+    switchOverlay(chooseBasemap(DEFAULT_LAYER_CHOICES, 'aerial'), 'hillshade', true),
     'water',
     true,
   );
@@ -283,29 +285,22 @@ describe('public land', () => {
     expect(toggle(false)).toBeTruthy();
   });
 
-  it("gives each label the row's width: its badge sits on the second line, beside the source", () => {
+  it("gives each label the row's width, its source alone on the second line: no signal badge on the web", () => {
     render(<Map start={DEFAULT_LAYER_CHOICES} />);
     fireEvent.click(screen.getByRole('button', { name: 'Layers' }));
     for (const id of ['publicLand', 'roads', 'hillshade', 'stands'] as const) {
       const layer = OVERLAY_LAYERS[id];
       const row = screen.getByRole('switch', { name: layer.label }).closest(slot('layerRow'))!;
       const line = row.querySelector(slot('layerSecondLine'))!;
-      expect(line.textContent).toContain(layer.sourceLine);
-      expect(line.textContent).toMatch(/^(Offline|Needs signal)/);
-      expect(line.getAttribute('class')).toContain('flex-wrap');
-      // The label is alone on its line.
-      expect(line.textContent).not.toContain(layer.label + ' ');
+      // The web is online by nature: no Needs signal chip, which read as an error (UI Director,
+      // 2026-12-06); the app's rows keep theirs.
+      expect(line.textContent).toBe(layer.sourceLine);
+      expect(row.querySelector('[data-slot="badge"]')).toBeNull();
       expect(
         within(row as HTMLElement)
           .getByText(layer.label)
           .getAttribute('class'),
       ).toContain('text-body');
     }
-    const publicLand = screen
-      .getByRole('switch', { name: PUBLIC_LAND.label })
-      .closest(slot('layerRow'))!;
-    expect(publicLand.querySelector(slot('layerSecondLine'))!.textContent).toBe(
-      NEEDS_SIGNAL_BADGE.label + PUBLIC_LAND.sourceLine,
-    );
   });
 });

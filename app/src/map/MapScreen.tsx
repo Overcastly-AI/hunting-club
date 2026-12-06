@@ -70,7 +70,7 @@ import { LayersSheet } from './components/LayersSheet';
 import { StandPickerSheet } from './components/StandPickerSheet';
 import { MapBottomSheet, type NearestStand } from './components/MapBottomSheet';
 import { MapCompass } from './components/MapCompass';
-import { GROUP_CELL, GROUP_HEIGHT, MapControls } from './components/MapControls';
+import { controlCells, GROUP_CELL, groupHeight, MapControls } from './components/MapControls';
 import { MapFooter } from './components/MapFooter';
 import { MAP_CHROME_OFF, MapLayers } from './components/MapLayers';
 import { MapLegend } from './components/MapLegend';
@@ -340,6 +340,7 @@ export function MapScreen({
   // The club's ground (propertyBounds); nothing for a free party.
   const property = propertyBounds({
     boundary: ground?.boundary,
+    areas: groundAreas,
     pack: clubPack,
     stands: clubStands,
   });
@@ -428,6 +429,11 @@ export function MapScreen({
     [overlay, chatItems],
   );
   const focus = overlay && overlayShapes.find((item) => item.id === overlay.focus);
+  // Fit property, a map control as on the web, where the club has ground; not while a chat's
+  // shapes are shown: they are framed and hidden from their own plate, which the stack makes room
+  // for within the chrome budget.
+  const fitOffered = Boolean(property) && !overlay;
+  const onFitProperty = fitOffered ? fitProperty : undefined;
   // Once per "Show on map" (a new overlay), not each time the chat or the sheet changes.
   const fitFocus = useEffectEvent(() => {
     const bounds = focus && boundsAround(focus.shape.points);
@@ -545,9 +551,7 @@ export function MapScreen({
             opacity={overlayOpacity(choices, 'areas')}
           />
         ) : null}
-        {ground?.boundary ? (
-          <PropertyLineLayer id="club-line" shape={ground.boundary} onLight={onLight} />
-        ) : null}
+        {ground?.boundary ? <PropertyLineLayer id="club-line" shape={ground.boundary} /> : null}
         <AreaNames labels={labels.areas} />
         <MapLayers
           data={data}
@@ -626,7 +630,11 @@ export function MapScreen({
           fade.style,
         ]}
       >
-        <MapControls onLayers={() => setPanel('layers')} onReset={() => void resetMap()} />
+        <MapControls
+          onLayers={() => setPanel('layers')}
+          onReset={() => void resetMap()}
+          onFitProperty={onFitProperty}
+        />
       </Animated.View>
 
       {/* The compass stays while the map moves (it is what shows the turn); only a full sheet hides it. */}
@@ -638,7 +646,11 @@ export function MapScreen({
         style={[
           styles.compass,
           {
-            top: mapTop + mapChrome.inset + GROUP_HEIGHT + COMPASS_GAP,
+            top:
+              mapTop +
+              mapChrome.inset +
+              groupHeight(controlCells({ fitProperty: fitOffered, search: false })) +
+              COMPASS_GAP,
             right: insets.right + mapChrome.inset,
             opacity: sheetFull ? 0 : 1,
           },
@@ -729,7 +741,6 @@ export function MapScreen({
           setPanel(null);
         }}
         {...(hasAreas ? {} : { hidden: ['areas'] as const })}
-        {...(property ? { onFitProperty: fitProperty } : {})}
         packs={packs}
         clubPack={clubPack}
         progress={progress}
