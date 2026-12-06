@@ -15,6 +15,7 @@ import { migrations } from '../../db/migrations';
 import {
   area,
   CLUB_ID,
+  FIELD_BLIND,
   clubJoinUrl,
   fakeClubApi,
   memorySecureStorage,
@@ -42,7 +43,6 @@ const LINE = SAMPLE_PROPERTY.boundary;
 const CREEK = stand(1, 'Creek Stand');
 const NEW_ID = '00000000-0000-4000-8000-00000000beef';
 const newId = () => NEW_ID;
-const BLIND = { name: 'Field Blind', type: 'ground_blind' as const, lat: 40.001, lon: -90.002 };
 const NORTH = area(101, SAMPLE_PROPERTY.areas.north);
 const PLOT = { name: 'Food Plot', boundary: propertyLinePolygon(TEST_SQUARE) };
 
@@ -63,11 +63,21 @@ describe('the property line', () => {
     expect((await loadClubPlan(db, CLUB_ID)).boundary).toEqual(LINE);
 
     const offline = fakeClubApi({ admin: true, offline: true });
-    expect(await sendQueuedEdits(db, offline)).toEqual({ failed: 1, refused: 0, renumbered: [] });
+    expect(await sendQueuedEdits(db, offline)).toEqual({
+      failed: 1,
+      refused: 0,
+      renumbered: [],
+      changed: [],
+    });
     expect(await isQueued(db, key)).toBe(true);
 
     const online = fakeClubApi({ admin: true });
-    expect(await sendQueuedEdits(db, online)).toEqual({ failed: 0, refused: 0, renumbered: [] });
+    expect(await sendQueuedEdits(db, online)).toEqual({
+      failed: 0,
+      refused: 0,
+      renumbered: [],
+      changed: [CLUB_ID],
+    });
     expect(online.updateClub).toHaveBeenCalledWith(CLUB_ID, { boundary: LINE });
     expect(await isQueued(db, key)).toBe(false);
   });
@@ -88,7 +98,12 @@ describe('the property line', () => {
     const db = await adminPhone();
     const key = await queuePropertyLine(db, CLUB_ID, LINE, NOW);
     const member = fakeClubApi();
-    expect(await sendQueuedEdits(db, member)).toEqual({ failed: 0, refused: 1, renumbered: [] });
+    expect(await sendQueuedEdits(db, member)).toEqual({
+      failed: 0,
+      refused: 1,
+      renumbered: [],
+      changed: [],
+    });
     expect(await isQueued(db, key)).toBe(false);
   });
 });
@@ -96,7 +111,7 @@ describe('the property line', () => {
 describe('stands', () => {
   it('moves and renames a stand on the phone, then in the cloud', async () => {
     const db = await adminPhone();
-    const moved = { ...BLIND, name: 'Creek Ladder' };
+    const moved = { ...FIELD_BLIND, name: 'Creek Ladder' };
     await queueStand(db, CLUB_ID, { standId: CREEK.id, fields: moved }, NOW);
     expect((await loadClubPlan(db, CLUB_ID)).stands).toContainEqual({
       id: CREEK.id,
@@ -112,19 +127,24 @@ describe('stands', () => {
   it('adds a stand offline with its own id, then the cloud creates it once', async () => {
     const api = fakeClubApi({ admin: true });
     const db = await adminPhone(api);
-    const { standId, key } = await queueStand(db, CLUB_ID, { fields: BLIND }, NOW, newId);
+    const { standId, key } = await queueStand(db, CLUB_ID, { fields: FIELD_BLIND }, NOW, newId);
     expect(standId).toBe(NEW_ID);
     expect((await loadClubPlan(db, CLUB_ID)).stands).toContainEqual({
       id: NEW_ID,
-      ...BLIND,
+      ...FIELD_BLIND,
       synced: false,
     });
     // Renamed before it reached the cloud: still one stand to create, with the new name.
-    await queueStand(db, CLUB_ID, { standId, fields: { ...BLIND, name: 'Big Field' } }, NOW + 1);
+    await queueStand(
+      db,
+      CLUB_ID,
+      { standId, fields: { ...FIELD_BLIND, name: 'Big Field' } },
+      NOW + 1,
+    );
     await sendQueuedEdits(db, api);
     expect(api.createStand).toHaveBeenCalledTimes(1);
     expect(api.createStand).toHaveBeenCalledWith(CLUB_ID, {
-      ...BLIND,
+      ...FIELD_BLIND,
       name: 'Big Field',
       meshId: derivedMeshId(NEW_ID),
     });
@@ -139,7 +159,7 @@ describe('stands', () => {
 
   it('turns a move made while the stand was being created into an update of the new stand', async () => {
     const db = await adminPhone();
-    await queueStand(db, CLUB_ID, { fields: BLIND }, NOW, newId);
+    await queueStand(db, CLUB_ID, { fields: FIELD_BLIND }, NOW, newId);
     const api = fakeClubApi({ admin: true });
     // The admin moves the stand while its create is on the way.
     const create = api.createStand.getMockImplementation()!;
@@ -147,7 +167,7 @@ describe('stands', () => {
       await queueStand(
         db,
         CLUB_ID,
-        { standId: NEW_ID, fields: { ...BLIND, lat: 40.002 } },
+        { standId: NEW_ID, fields: { ...FIELD_BLIND, lat: 40.002 } },
         NOW + 1,
       );
       return create(...args);
@@ -167,7 +187,7 @@ describe('stands', () => {
   it('keeps an edit still waiting on the map after a download', async () => {
     const api = fakeClubApi({ admin: true });
     const db = await adminPhone(api);
-    await queueStand(db, CLUB_ID, { fields: BLIND }, NOW, newId);
+    await queueStand(db, CLUB_ID, { fields: FIELD_BLIND }, NOW, newId);
     await queuePropertyLine(db, CLUB_ID, LINE, NOW);
     // A download (the club as the cloud has it) lands before the edits are sent.
     await syncClub(db, api, CLUB_ID, NOW + 1);
@@ -196,7 +216,7 @@ describe('stands', () => {
 
   it('never sends a stand created and deleted offline', async () => {
     const db = await adminPhone();
-    const { standId, key } = await queueStand(db, CLUB_ID, { fields: BLIND }, NOW, newId);
+    const { standId, key } = await queueStand(db, CLUB_ID, { fields: FIELD_BLIND }, NOW, newId);
     await queueStandDelete(db, CLUB_ID, standId, NOW + 1);
     const api = fakeClubApi({ admin: true });
     await sendQueuedEdits(db, api);
@@ -232,10 +252,15 @@ describe('stands', () => {
 
   it('keeps a stand waiting on a server hiccup', async () => {
     const db = await adminPhone();
-    const { key } = await queueStand(db, CLUB_ID, { fields: BLIND }, NOW, newId);
+    const { key } = await queueStand(db, CLUB_ID, { fields: FIELD_BLIND }, NOW, newId);
     const api = fakeClubApi({ admin: true });
     api.createStand.mockRejectedValueOnce(new ClubApiRequestError('internal', 500));
-    expect(await sendQueuedEdits(db, api)).toEqual({ failed: 1, refused: 0, renumbered: [] });
+    expect(await sendQueuedEdits(db, api)).toEqual({
+      failed: 1,
+      refused: 0,
+      renumbered: [],
+      changed: [],
+    });
     expect(await isQueued(db, key)).toBe(true);
   });
 });
@@ -275,6 +300,7 @@ describe('areas', () => {
       failed: 1,
       refused: 0,
       renumbered: [],
+      changed: [],
     });
     expect(await isQueued(db, key)).toBe(true);
 
@@ -367,33 +393,34 @@ describe('areas', () => {
       failed: 0,
       refused: 1,
       renumbered: [],
+      changed: [],
     });
     expect(await isQueued(db, key)).toBe(false);
   });
 });
 
 describe('mesh ids for places made offline (the shared rule, @huntclub/shared meshIds.ts)', () => {
-  const OTHER_PHONE = { ...BLIND, name: 'Other Phone', meshId: derivedMeshId(NEW_ID) };
+  const OTHER_PHONE = { ...FIELD_BLIND, name: 'Other Phone', meshId: derivedMeshId(NEW_ID) };
   const meshIdOf = async (db: Awaited<ReturnType<typeof adminPhone>>, name: string) =>
     (await loadClubStands(db, CLUB_ID)).find((s) => s.name === name)?.meshId;
 
   it('gives a new stand its derived id at once, for check-in over the mesh, and keeps it', async () => {
     const api = fakeClubApi({ admin: true });
     const db = await adminPhone(api);
-    await queueStand(db, CLUB_ID, { fields: BLIND }, NOW, newId);
+    await queueStand(db, CLUB_ID, { fields: FIELD_BLIND }, NOW, newId);
     // Check-in lists it before the cloud has it.
-    expect(await meshIdOf(db, BLIND.name)).toBe(derivedMeshId(NEW_ID));
+    expect(await meshIdOf(db, FIELD_BLIND.name)).toBe(derivedMeshId(NEW_ID));
     // Nothing to announce again.
     expect((await sendQueuedEdits(db, api, NOW)).renumbered).toEqual([]);
     await syncClub(db, api, CLUB_ID, NOW + 1);
     // The club kept the id the radio already used.
-    expect(await meshIdOf(db, BLIND.name)).toBe(derivedMeshId(NEW_ID));
+    expect(await meshIdOf(db, FIELD_BLIND.name)).toBe(derivedMeshId(NEW_ID));
   });
 
   it("gets the club's next counted id when another phone's place claimed it first", async () => {
     const api = fakeClubApi({ admin: true });
     const db = await adminPhone(api);
-    await queueStand(db, CLUB_ID, { fields: BLIND }, NOW, newId);
+    await queueStand(db, CLUB_ID, { fields: FIELD_BLIND }, NOW, newId);
     await api.createStand(CLUB_ID, OTHER_PHONE); // the other phone synced first
     // Reported, so a check-in there is announced again under the new id.
     expect((await sendQueuedEdits(db, api, NOW)).renumbered).toEqual([
@@ -401,7 +428,7 @@ describe('mesh ids for places made offline (the shared rule, @huntclub/shared me
     ]);
     await syncClub(db, api, CLUB_ID, NOW + 1);
     expect(await meshIdOf(db, 'Other Phone')).toBe(derivedMeshId(NEW_ID));
-    const mine = await meshIdOf(db, BLIND.name);
+    const mine = await meshIdOf(db, FIELD_BLIND.name);
     expect(mine).toBe(3);
     expect(isDerivedMeshId(mine!)).toBe(false);
   });
@@ -428,18 +455,18 @@ describe('mesh ids for places made offline (the shared rule, @huntclub/shared me
     const api = fakeClubApi({ admin: true });
     await api.createStand(CLUB_ID, OTHER_PHONE);
     const db = await adminPhone(api);
-    await queueStand(db, CLUB_ID, { fields: BLIND }, NOW, newId);
-    expect(await meshIdOf(db, BLIND.name)).toBeUndefined();
+    await queueStand(db, CLUB_ID, { fields: FIELD_BLIND }, NOW, newId);
+    expect(await meshIdOf(db, FIELD_BLIND.name)).toBeUndefined();
     // It is still on the editor's map, waiting for signal.
     expect((await loadClubPlan(db, CLUB_ID)).stands).toContainEqual({
       id: NEW_ID,
-      ...BLIND,
+      ...FIELD_BLIND,
       synced: false,
     });
     // Never on the radio under the derived id (the other place has it): nothing to announce.
     expect((await sendQueuedEdits(db, api, NOW)).renumbered).toEqual([]);
     await syncClub(db, api, CLUB_ID, NOW + 1);
-    expect(await meshIdOf(db, BLIND.name)).toBe(3);
+    expect(await meshIdOf(db, FIELD_BLIND.name)).toBe(3);
   });
 
   it("keeps a saved stand's counted id when it is moved", async () => {
@@ -447,7 +474,7 @@ describe('mesh ids for places made offline (the shared rule, @huntclub/shared me
     await queueStand(
       db,
       CLUB_ID,
-      { standId: CREEK.id, fields: { ...BLIND, name: CREEK.name } },
+      { standId: CREEK.id, fields: { ...FIELD_BLIND, name: CREEK.name } },
       NOW,
     );
     expect(await meshIdOf(db, CREEK.name)).toBe(CREEK.meshId);
@@ -485,13 +512,14 @@ describe('edits the club API refuses', () => {
     ],
   ])('%s: discards it, never sends it again, and says what and why', async (_kind, error, why) => {
     const db = await adminPhone();
-    const { key } = await queueStand(db, CLUB_ID, { fields: BLIND }, NOW, newId);
+    const { key } = await queueStand(db, CLUB_ID, { fields: FIELD_BLIND }, NOW, newId);
     const api = fakeClubApi({ admin: true });
     api.createStand.mockRejectedValueOnce(error);
     expect(await sendQueuedEdits(db, api, NOW + 5)).toEqual({
       failed: 0,
       refused: 1,
       renumbered: [],
+      changed: [],
     });
     expect(await isQueued(db, key)).toBe(false);
 
@@ -502,7 +530,7 @@ describe('edits the club API refuses', () => {
       clubId: CLUB_ID,
       kind: 'stand',
       deleted: false,
-      name: BLIND.name,
+      name: FIELD_BLIND.name,
       code: error.code,
       refusedAt: NOW + 5,
     });
@@ -513,6 +541,7 @@ describe('edits the club API refuses', () => {
       failed: 0,
       refused: 0,
       renumbered: [],
+      changed: [],
     });
     expect(api.createStand).toHaveBeenCalledTimes(1);
   });
@@ -524,10 +553,15 @@ describe('edits the club API refuses', () => {
     ['a server hiccup', new ClubApiRequestError('internal', 500)],
   ])('%s: keeps it waiting, with no note', async (_kind, error) => {
     const db = await adminPhone();
-    const { key } = await queueStand(db, CLUB_ID, { fields: BLIND }, NOW, newId);
+    const { key } = await queueStand(db, CLUB_ID, { fields: FIELD_BLIND }, NOW, newId);
     const api = fakeClubApi({ admin: true });
     api.createStand.mockRejectedValueOnce(error);
-    expect(await sendQueuedEdits(db, api, NOW)).toEqual({ failed: 1, refused: 0, renumbered: [] });
+    expect(await sendQueuedEdits(db, api, NOW)).toEqual({
+      failed: 1,
+      refused: 0,
+      renumbered: [],
+      changed: [],
+    });
     expect(await isQueued(db, key)).toBe(true);
     expect(await loadRefusedEdits(db)).toEqual([]);
   });
@@ -540,6 +574,7 @@ describe('edits the club API refuses', () => {
       failed: 0,
       refused: 1,
       renumbered: [],
+      changed: [],
     });
     expect(await isQueued(db, key)).toBe(false);
     expect((await loadRefusedEdits(db)).map(refusalNotice)).toEqual([
@@ -562,6 +597,7 @@ describe('edits the club API refuses', () => {
       failed: 0,
       refused: 2,
       renumbered: [],
+      changed: [],
     });
     expect((await loadRefusedEdits(db)).map(refusalNotice)).toEqual([
       {
@@ -577,13 +613,23 @@ describe('edits the club API refuses', () => {
 
   it('sends a newer edit made while the refused one was on the way, with no note', async () => {
     const db = await adminPhone();
-    await queueStand(db, CLUB_ID, { fields: BLIND }, NOW, newId);
+    await queueStand(db, CLUB_ID, { fields: FIELD_BLIND }, NOW, newId);
     const api = fakeClubApi({ admin: true });
     api.createStand.mockImplementationOnce(async () => {
-      await queueStand(db, CLUB_ID, { standId: NEW_ID, fields: { ...BLIND, lat: 40.002 } }, NOW);
+      await queueStand(
+        db,
+        CLUB_ID,
+        { standId: NEW_ID, fields: { ...FIELD_BLIND, lat: 40.002 } },
+        NOW,
+      );
       throw new ClubApiRequestError('invalid', 400, 'Too far from the property line');
     });
-    expect(await sendQueuedEdits(db, api, NOW)).toEqual({ failed: 0, refused: 1, renumbered: [] });
+    expect(await sendQueuedEdits(db, api, NOW)).toEqual({
+      failed: 0,
+      refused: 1,
+      renumbered: [],
+      changed: [],
+    });
     expect(await loadRefusedEdits(db)).toEqual([]);
     await sendQueuedEdits(db, api, NOW + 1);
     expect(api.createStand).toHaveBeenLastCalledWith(

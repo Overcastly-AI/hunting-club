@@ -3,6 +3,7 @@ import { useMemo, type ReactNode } from 'react';
 
 import { startRadioService, stopRadioService } from '../../modules/radio-service';
 import { useClub } from '../club/ClubProvider';
+import { StandListSync } from '../club/StandListSync';
 import { clearPairedRadio, loadPairedRadio, savePairedRadio } from '../db/pairedRadio';
 import { sqlitePartyStore } from '../db/partyStore';
 import { sqliteSafetyStore } from '../db/safetyStore';
@@ -62,6 +63,7 @@ export function AppRadioProvider({ children }: { children: ReactNode }) {
       hiddenClubChannels={hiddenClubChannels}
     >
       <OwnerSync profile={profile} />
+      <StandListSync />
       {children}
     </RadioProvider>
   );

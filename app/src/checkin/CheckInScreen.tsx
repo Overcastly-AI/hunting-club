@@ -9,6 +9,8 @@ import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context'
 import { STAND_ICON_COMPONENTS } from '../components/icons';
 import { SlideToConfirm } from '../components/SlideToConfirm';
 import { useNow } from '../hooks/useNow';
+import { useClubMapBehind } from '../club/ClubProvider';
+import { clubCopy } from '../club/copy';
 import { MapStrip } from '../map/components/MapStrip';
 import { placeLabel } from '../map/labels';
 import { placeOf } from '../map/place';
@@ -31,7 +33,7 @@ import {
 import { SendStatusText } from './SendStatusText';
 import { ModeTile } from './ModeTile';
 import { STANDS_NEAREST_FIRST, StandList } from './StandList';
-import { Button, ListSection, RadioGroup, RadioGroupItem, TextField } from '../ui';
+import { Alert, Button, ListSection, RadioGroup, RadioGroupItem, TextField } from '../ui';
 
 /** The title over the modes, before you check in. */
 export const WHERE_ARE_YOU_HUNTING = 'Where are you hunting?';
@@ -94,6 +96,8 @@ export function CheckInScreen({
   const club = radio?.audience === 'club' ? radio.club : undefined;
   // Who is in each stand now, as heard over the mesh: a taken stand shows who and can't be picked.
   const clubStands = useClubStands(radio);
+  // Another phone changed the club's stands or areas and this phone hasn't synced them yet.
+  const mapBehind = useClubMapBehind();
   const choices = checkInChoices(!!club);
   // Opens on where you are checked in now, so nothing reads as a change until you pick one.
   const [draft, setDraft] = useState<CheckInDraft>(() =>
@@ -187,6 +191,12 @@ export function CheckInScreen({
               onChangeText={(spotName) => setDraft((d) => ({ ...d, spotName }))}
               maxLength={24}
             />
+          ) : null}
+
+          {club &&
+          mapBehind &&
+          (draft.mode === CheckInMode.Stand || draft.mode === CheckInMode.Area) ? (
+            <Alert variant="info">{clubCopy.section.mapBehind}</Alert>
           ) : null}
 
           {club && draft.mode === CheckInMode.Stand ? (

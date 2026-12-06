@@ -94,6 +94,14 @@ export function stand(meshId: number, name: string): Stand {
   };
 }
 
+/** A new stand's fields as the admin's map editor saves them (club/edits.ts StandFields). */
+export const FIELD_BLIND = {
+  name: 'Field Blind',
+  type: 'ground_blind',
+  lat: 40.001,
+  lon: -90.002,
+} as const satisfies Pick<StandCreate, 'name' | 'type' | 'lat' | 'lon'>;
+
 /** A club area as the API lists it: `meshId` makes its id, `over` its name and shape. */
 export function area(meshId: number, over: Pick<Area, 'name' | 'boundary'>): Area {
   return {
