@@ -2,6 +2,7 @@ import {
   CheckInError,
   type CheckInBoard,
   type CheckInController,
+  type MemberCheckIn,
   type OpenCheckIn,
   type Placement,
 } from '@huntclub/core';
@@ -10,7 +11,6 @@ import {
   createContext,
   useCallback,
   useContext,
-  useEffect,
   useMemo,
   useState,
   useSyncExternalStore,
@@ -58,6 +58,25 @@ export function useCheckInState(): { radio: CheckInRadio | null; current: OpenCh
   return { radio, current };
 }
 
+type Heard = readonly Pick<MemberCheckIn, 'node' | 'standId'>[];
+const NOBODY: Heard = [];
+
+/** A board's check-ins as a store React can read: the same array until the board changes. */
+function heardStore(board: StandOccupancy['board'] | undefined) {
+  let all: Heard = board?.all ?? NOBODY;
+  return {
+    subscribe: (onChange: () => void) => {
+      if (!board) return () => undefined;
+      all = board.all;
+      return board.on('change', (now) => {
+        all = now;
+        onChange();
+      });
+    },
+    get: () => all,
+  };
+}
+
 /**
  * The club's stands with who is in each now (withOccupancy), kept current as check-ins and
  * check-outs are heard; undefined for a free party. The radio view itself stays the same object,
@@ -65,12 +84,8 @@ export function useCheckInState(): { radio: CheckInRadio | null; current: OpenCh
  */
 export function useClubStands(radio: CheckInRadio | null): readonly ClubStand[] | undefined {
   const club = radio?.club;
-  const [heard, setHeard] = useState(() => club?.board.all ?? []);
-  useEffect(() => {
-    if (!club) return undefined;
-    setHeard(club.board.all);
-    return club.board.on('change', setHeard);
-  }, [club]);
+  const board = useMemo(() => heardStore(club?.board), [club]);
+  const heard = useSyncExternalStore(board.subscribe, board.get);
   return useMemo(
     () => (club ? withOccupancy(club.stands, heard, club.nameOf) : undefined),
     [club, heard],
