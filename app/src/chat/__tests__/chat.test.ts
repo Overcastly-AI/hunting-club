@@ -133,6 +133,18 @@ describe('chat wording', () => {
     expect(deliveryText(text({ ...mine, sendState: 'sent' }))).toBe('Delivered to 0 of 2');
   });
 
+  it('never says more got it than should have: a radio first heard by its receipt counts', () => {
+    const mine = { mine: true, sendState: 'sent' } as const;
+    expect(deliveryText(text({ ...mine, delivered: { to: 3, of: 2 } }))).toBe(
+      'Delivered to 3 of 3',
+    );
+    // Nobody heard on the channel when it went out, then one receipt.
+    expect(deliveryText(text({ ...mine, delivered: { to: 0, of: 0 } }))).toBe('Sent');
+    expect(deliveryText(text({ ...mine, delivered: { to: 1, of: 0 } }))).toBe(
+      'Delivered to 1 of 1',
+    );
+  });
+
   it('shows a direct message as sending, sent, then delivered once the other radio has it', () => {
     const dm = { mine: true, conversation: directConversation(DALE) } as const;
     const none = { to: 0, of: 1 };

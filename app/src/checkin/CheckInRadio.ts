@@ -1,14 +1,30 @@
 import {
   CheckInError,
+  type CheckInBoard,
   type CheckInController,
+  type MemberCheckIn,
   type OpenCheckIn,
   type Placement,
 } from '@huntclub/core';
 import type { DeliveryResult } from '@huntclub/mesh';
-import { createContext, useCallback, useContext, useState, useSyncExternalStore } from 'react';
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useMemo,
+  useState,
+  useSyncExternalStore,
+} from 'react';
 
 import type { Audience } from '../domain/audience';
-import type { ClubArea, ClubStand } from './placement';
+import { withOccupancy, type ClubArea, type ClubStand } from './placement';
+
+/** Who is in the club's stands: everyone else's open check-ins as heard, and their names. */
+export type StandOccupancy = {
+  board: Pick<CheckInBoard, 'all' | 'on'>;
+  /** The name a hunter shows by (their roster or radio name), for "Dale B. is here". */
+  nameOf: (node: number) => string;
+};
 
 /**
  * What the Check In screen and the map's bottom sheet need from the radio.
@@ -20,8 +36,11 @@ export type CheckInRadio = {
   audience: Audience;
   /** Overdue grace time (club: admin-set). */
   graceMinutes: number;
-  /** Club stands and areas from club sync; absent for free parties. */
-  club?: { stands: readonly ClubStand[]; areas: readonly ClubArea[] };
+  /**
+   * Club stands and areas from club sync, and who is in the stands now (useClubStands); absent
+   * for free parties.
+   */
+  club?: { stands: readonly ClubStand[]; areas: readonly ClubArea[] } & StandOccupancy;
 };
 
 export const CheckInRadioContext = createContext<CheckInRadio | null>(null);
@@ -37,6 +56,40 @@ export function useCheckInState(): { radio: CheckInRadio | null; current: OpenCh
   );
   const current = useSyncExternalStore(subscribe, () => radio?.checkIns.current ?? null);
   return { radio, current };
+}
+
+type Heard = readonly Pick<MemberCheckIn, 'node' | 'standId'>[];
+const NOBODY: Heard = [];
+
+/** A board's check-ins as a store React can read: the same array until the board changes. */
+function heardStore(board: StandOccupancy['board'] | undefined) {
+  let all: Heard = board?.all ?? NOBODY;
+  return {
+    subscribe: (onChange: () => void) => {
+      if (!board) return () => undefined;
+      all = board.all;
+      return board.on('change', (now) => {
+        all = now;
+        onChange();
+      });
+    },
+    get: () => all,
+  };
+}
+
+/**
+ * The club's stands with who is in each now (withOccupancy), kept current as check-ins and
+ * check-outs are heard; undefined for a free party. The radio view itself stays the same object,
+ * so nothing keyed on it (a check-in being sent) runs again when someone else checks in.
+ */
+export function useClubStands(radio: CheckInRadio | null): readonly ClubStand[] | undefined {
+  const club = radio?.club;
+  const board = useMemo(() => heardStore(club?.board), [club]);
+  const heard = useSyncExternalStore(board.subscribe, board.get);
+  return useMemo(
+    () => (club ? withOccupancy(club.stands, heard, club.nameOf) : undefined),
+    [club, heard],
+  );
 }
 
 /** What the last check-in or check-out is doing, in words. */

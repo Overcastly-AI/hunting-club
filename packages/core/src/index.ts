@@ -6,6 +6,7 @@ export * from './overdue';
 export * from './help';
 export * from './helpInbox';
 export * from './receipts';
+export * from './channelHeard';
 export * from './partyStore';
 export * from './partyService';
 export * from './safetyStore';
