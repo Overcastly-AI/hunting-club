@@ -82,9 +82,15 @@ export type MapStyle = {
  * the reference (3d-desktop.png); MapLibre's own limit is 60, so the map raises it (`maxPitch`).
  */
 export const TILT = {
-  /** The camera's pitch, degrees from straight down. */
-  pitch: 68,
-  /** The camera's limit on pitch (MapLibre's own is 60), a little past `pitch` for the gestures. */
+  /**
+   * The camera's pitch, degrees from straight down: the approved brief's 60 (its 3d-desktop.png
+   * shows ridges to the top edge, no sky). MapLibre draws no fog on the terrain below 61 degrees
+   * (sky.ts calculateFogBlendOpacity: 0 under 60, fading in to 70) and the sky only above the
+   * horizon, which at 60 is past the top of the window, so the blends below show from a steeper
+   * drag of the gestures, never at the tilt's own pitch.
+   */
+  pitch: 60,
+  /** The camera's limit on pitch (MapLibre's own is 60): room to drag into the haze and sky. */
   maxPitch: 72,
   /** How much taller than life the ground is drawn. */
   exaggeration: 1.5,

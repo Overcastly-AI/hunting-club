@@ -272,10 +272,10 @@ describe('the map styles', () => {
   describe('tilted to 3D', () => {
     const tilted = basemapStyle('hybrid', { theme: 'dark', tilted: true });
 
-    it('raise Hunt Hybrid on the Terrarium elevation, 1.5 times, tilted past where the fog starts', () => {
-      // MapLibre fades its fog in from 60 to 70 degrees: at 60 there was neither fog nor sky.
-      expect(TILT.pitch).toBeGreaterThan(60);
-      expect(TILT.pitch).toBeLessThanOrEqual(TILT.maxPitch);
+    it('raise Hunt Hybrid on the Terrarium elevation, 1.5 times, seen from 60 degrees', () => {
+      // The approved brief's pitch; the gestures may tilt on into MapLibre's fog (60 to 70).
+      expect(TILT.pitch).toBe(60);
+      expect(TILT.maxPitch).toBeGreaterThan(70);
       expect(TILT.exaggeration).toBe(1.5);
       expect(tilted.terrain).toEqual({ source: TILT.source, exaggeration: 1.5 });
       // Its own source of the hillshade's tiles: the same host, so the CSP needs nothing new.
