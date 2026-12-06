@@ -20,8 +20,8 @@ import { SCALE_LABEL_GAP, ScaleBar } from './ScaleBar';
 /** The gap between the scale and the credit. */
 export const FOOTER_GAP = spacing.sm;
 
-/** The collapsed credit's icon, px (its target grows to 48 x 48). */
-const INFO_ICON = 16;
+/** The credit's info icon, px (its target grows to 48 x 48). */
+const INFO_ICON = CREDIT_FIT.icon;
 
 /** Every credit, one per line, as the credit's info button shows them. */
 export const showCredits = (credits: readonly CreditId[]) =>

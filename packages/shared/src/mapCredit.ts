@@ -52,11 +52,11 @@ export const creditLine = (credits: readonly CreditId[], form: CreditForm = 'ful
   creditWords(credits, form).join(', ');
 
 /**
- * How the credit fits: its text size (the map's smallest, 13 px), at most two lines, and the room
- * a short credit leaves after its last line for the info button's icon and its gap, px (the
- * button's 48 px target is centred on the icon).
+ * How the credit fits: its text size (the map's smallest, 13 px), at most two lines, the info
+ * button's icon, px, and the room a short credit leaves after its last line for that icon and its
+ * gap, px (the button's 48 px target is centred on the icon).
  */
-export const CREDIT_FIT = { px: basemapText.min, maxLines: 2, info: 24 } as const;
+export const CREDIT_FIT = { px: basemapText.min, maxLines: 2, icon: 16, info: 24 } as const;
 
 /** The info button's words, beside a short credit or in place of a collapsed one ("©"). */
 export const CREDIT_WORDS = {

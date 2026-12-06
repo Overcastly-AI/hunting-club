@@ -2151,9 +2151,6 @@ function GroundMarker(props: {
   );
 }
 
-/** The credit's info icon, px (`size-4`). */
-const CREDIT_ICON = 16;
-
 /** A credit line's height, px: the 13 px text and its halo. */
 const CREDIT_LINE_HEIGHT = Math.round(CREDIT_FIT.px * 1.25);
 
@@ -2330,8 +2327,10 @@ export function creditRise(lines: number, info: boolean): number {
 function CreditInfo(props: { credits: readonly CreditId[]; collapsed: boolean; left: number }) {
   const ref = useRef<HTMLDivElement>(null);
   // A short credit's icon sits a gap after its words; the target is centred on the icon.
-  const iconLeft = props.collapsed ? props.left : props.left + (CREDIT_FIT.info - CREDIT_ICON) / 2;
-  const left = props.collapsed ? props.left : iconLeft - (sizes.minTapTarget - CREDIT_ICON) / 2;
+  const iconLeft = props.collapsed
+    ? props.left
+    : props.left + (CREDIT_FIT.info - CREDIT_FIT.icon) / 2;
+  const left = props.collapsed ? props.left : iconLeft - (sizes.minTapTarget - CREDIT_FIT.icon) / 2;
   useLayoutEffect(() => {
     ref.current?.style.setProperty('--credit-left', `${left}px`);
     ref.current?.style.setProperty('--credit-bottom', `${CREDIT_INFO_BOTTOM}px`);
