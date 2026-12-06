@@ -1,6 +1,5 @@
 import { fireEvent, render, screen } from '@testing-library/react-native';
-import { Share } from 'react-native';
-
+import { mockShare, sharedText } from '../../test-utils/crashFixtures';
 import { fakeSentry } from '../../test-utils/fakeSentry';
 import { memoryDocuments } from '../../test-utils/memoryDocuments';
 import { crashCopy } from '../copy';
@@ -53,17 +52,13 @@ describe('Error log', () => {
   });
 
   it('shares the log as text and clears it', async () => {
-    const share = jest
-      .spyOn(Share, 'share')
-      .mockResolvedValue({ action: 'sharedAction', activityType: undefined });
+    const share = mockShare();
     recordError(new Error('map failed'), { fatal: true, at: 0 });
     await render(<CrashRows />);
     expect(screen.getByText(crashCopy.errorLog.count(1))).toBeTruthy();
 
     await fireEvent.press(screen.getByRole('button', { name: crashCopy.errorLog.share }));
-    expect(share).toHaveBeenCalledWith(
-      expect.objectContaining({ message: expect.stringContaining('Error: map failed') }),
-    );
+    expect(sharedText(share)).toContain('Error: map failed');
 
     await fireEvent.press(screen.getByRole('button', { name: crashCopy.errorLog.clear }));
     expect(readErrorLog()).toEqual([]);

@@ -1,6 +1,7 @@
 import { APP_NAME } from '@huntclub/shared/app';
 
 import { readDocumentSync, writeDocumentSync } from '../storage/documents';
+import { errorCode } from './errorCode';
 import { scrubString } from './scrub';
 
 /**
@@ -80,6 +81,11 @@ export function errorLogEntry(
   };
 }
 
+/** The short code for a thrown value (./errorCode), from its scrubbed entry, as the log shows it. */
+export function errorCodeOf(error: unknown): string {
+  return errorCode(errorLogEntry(error, { fatal: false, at: 0 }));
+}
+
 /**
  * Adds an error to the log, at once (a fatal error closes the app right after). Never throws:
  * a failure here must not hide the error being recorded.
@@ -111,7 +117,7 @@ export function formatErrorLog(
     .reverse()
     .map((entry) =>
       [
-        `${new Date(entry.at).toISOString()} ${entry.fatal ? 'FATAL' : 'screen stopped'}`,
+        `${new Date(entry.at).toISOString()} ${entry.fatal ? 'FATAL' : 'screen stopped'} ${errorCode(entry)}`,
         `${entry.name}: ${entry.message}`,
         ...(entry.stack ? [entry.stack] : []),
         ...(entry.componentStack ? [entry.componentStack] : []),

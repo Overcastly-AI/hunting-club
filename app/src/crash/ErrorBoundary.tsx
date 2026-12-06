@@ -1,26 +1,56 @@
 import type { ErrorBoundaryProps } from 'expo-router';
-import { RefreshCw } from 'lucide-react-native';
-import { Component, useEffect, type ErrorInfo, type ReactNode } from 'react';
+import { RefreshCw, Share2 } from 'lucide-react-native';
+import { Component, useEffect, useMemo, type ErrorInfo, type ReactNode } from 'react';
+import { Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
-import { makeUiStyles } from '../theme';
+import { makeUiStyles, spacing as space, uiText } from '../theme';
 import { Button, Empty } from '../ui';
 import { crashCopy } from './copy';
-import { recordError } from './errorLog';
+import { errorCodeOf, recordError } from './errorLog';
 import { reportCaughtError } from './sentry';
+import { shareErrorLog } from './shareErrorLog';
 
-type Scope = Exclude<keyof typeof crashCopy.fallback, 'retry'>;
+type Scope = Exclude<keyof typeof crashCopy.fallback, 'retry' | 'code'>;
 
-/** What shows in place of what stopped: what still runs, and one way back. */
-export function ErrorFallback({ scope, onRetry }: { scope: Scope; onRetry: () => void }) {
+/**
+ * What shows in place of what stopped: what still runs, a short code to read out to us, one way
+ * back, and the error log to send. Uses no provider (they may be what failed): the theme's
+ * fallback, and the log file, not the database.
+ */
+export function ErrorFallback({
+  scope,
+  error,
+  onRetry,
+}: {
+  scope: Scope;
+  error: unknown;
+  onRetry: () => void;
+}) {
   const styles = useStyles();
   const copy = crashCopy.fallback[scope];
+  const code = useMemo(() => errorCodeOf(error), [error]);
   return (
     <SafeAreaView style={styles.page} testID={`error-fallback-${scope}`}>
       <Empty
         icon={RefreshCw}
         title={copy.title}
-        action={<Button label={crashCopy.fallback.retry} icon={RefreshCw} onPress={onRetry} />}
+        action={
+          <>
+            <Text selectable style={styles.code}>
+              {crashCopy.fallback.code(code)}
+            </Text>
+            <View style={styles.actions}>
+              <Button label={crashCopy.fallback.retry} icon={RefreshCw} onPress={onRetry} />
+              <Button
+                variant="outline"
+                label={crashCopy.errorLog.share}
+                icon={Share2}
+                onPress={() => shareErrorLog()}
+              />
+            </View>
+          </>
+        }
       >
         {copy.body}
       </Empty>
@@ -56,7 +86,7 @@ export class ScreensErrorBoundary extends Component<{ children: ReactNode }, { e
 
   render() {
     if (this.state.error !== undefined) {
-      return <ErrorFallback scope="screens" onRetry={this.retry} />;
+      return <ErrorFallback scope="screens" error={this.state.error} onRetry={this.retry} />;
     }
     return this.props.children;
   }
@@ -71,9 +101,12 @@ export function RootErrorBoundary({ error, retry }: ErrorBoundaryProps) {
   useEffect(() => {
     recordCaught(error);
   }, [error]);
-  return <ErrorFallback scope="app" onRetry={() => void retry()} />;
+  return <ErrorFallback scope="app" error={error} onRetry={() => void retry()} />;
 }
 
 const useStyles = makeUiStyles((ui) => ({
   page: { flex: 1, justifyContent: 'center', backgroundColor: ui.colors.background },
+  code: { ...uiText('body'), color: ui.colors['muted-foreground'], textAlign: 'center' },
+  // Wraps to two rows on a narrow phone; the gap keeps each 48 px hit area clear of the other.
+  actions: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', gap: space[3] },
 }));

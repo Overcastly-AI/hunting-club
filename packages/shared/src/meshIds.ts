@@ -13,6 +13,7 @@
 import { z } from 'zod';
 
 import { UINT32_MAX } from './fields';
+import { fnv1a32 } from './hash';
 
 /** The first id of the derived range: the top half of uint32. */
 const DERIVED_MIN = 0x8000_0000;
@@ -34,10 +35,5 @@ export const isDerivedMeshId = (meshId: number) =>
  * placed in the derived range. The same UUID always gives the same id, on every phone.
  */
 export function derivedMeshId(id: string): number {
-  let hash = 0x811c_9dc5;
-  for (const char of id.toLowerCase()) {
-    hash ^= char.charCodeAt(0);
-    hash = Math.imul(hash, 0x0100_0193);
-  }
-  return DERIVED_MIN + ((hash >>> 0) & 0x7fff_ffff);
+  return DERIVED_MIN + (fnv1a32(id.toLowerCase()) & 0x7fff_ffff);
 }

@@ -1,12 +1,15 @@
 import { fireEvent, render, screen } from '@testing-library/react-native';
+import { Slot } from 'expo-router';
+import { renderRouter } from 'expo-router/testing-library';
 import { useEffect, type ReactNode } from 'react';
 import { Text } from 'react-native';
 
+import { errorAt, MAP_FRAME, mockShare, sharedText } from '../../test-utils/crashFixtures';
 import { fakeSentry } from '../../test-utils/fakeSentry';
 import { memoryDocuments } from '../../test-utils/memoryDocuments';
 import { crashCopy } from '../copy';
 import { RootErrorBoundary, ScreensErrorBoundary } from '../ErrorBoundary';
-import { readErrorLog } from '../errorLog';
+import { errorCodeOf, readErrorLog } from '../errorLog';
 
 jest.mock(
   '../../storage/documents',
@@ -89,5 +92,69 @@ describe('RootErrorBoundary', () => {
     expect(readErrorLog()[0]).toMatchObject({ fatal: false, message: 'provider failed' });
     await fireEvent.press(screen.getByRole('button', { name: crashCopy.fallback.retry }));
     expect(retry).toHaveBeenCalled();
+  });
+});
+
+function Throws({ error }: { error: Error }): ReactNode {
+  throw error;
+}
+
+/** Each crash screen, drawn for `error`. */
+const BOUNDARIES = {
+  screens: (error: Error) =>
+    render(
+      <ScreensErrorBoundary>
+        <Throws error={error} />
+      </ScreensErrorBoundary>,
+    ),
+  app: (error: Error) =>
+    render(<RootErrorBoundary error={error} retry={() => Promise.resolve()} />),
+};
+
+describe.each(Object.entries(BOUNDARIES))('the %s crash screen', (_scope, draw) => {
+  it('shows the error code and shares the scrubbed error log', async () => {
+    const share = mockShare();
+    const error = errorAt(MAP_FRAME);
+    await draw(error);
+    const code = errorCodeOf(error);
+    expect(screen.getByText(crashCopy.fallback.code(code))).toBeTruthy();
+    expect(screen.getByRole('button', { name: crashCopy.fallback.retry })).toBeTruthy();
+
+    await fireEvent.press(screen.getByRole('button', { name: crashCopy.errorLog.share }));
+    const text = sharedText(share);
+    expect(text).toContain(code);
+    expect(text).toContain('TypeError: map failed at [coord],[coord]');
+    expect(text).not.toContain('44.97781');
+  });
+});
+
+describe("when a provider fails (expo-router draws the root layout's ErrorBoundary)", () => {
+  /** Stands in for SQLiteProvider or ThemeProvider failing: nothing below it ever draws. */
+  function BrokenProvider(_props: { children: ReactNode }): ReactNode {
+    throw errorAt(MAP_FRAME, { message: 'database failed to open' });
+  }
+
+  it('still shows the code and shares the log, with no provider above it', async () => {
+    const share = mockShare();
+    await renderRouter(
+      {
+        _layout: {
+          default: () => (
+            <BrokenProvider>
+              <Slot />
+            </BrokenProvider>
+          ),
+          ErrorBoundary: RootErrorBoundary,
+        },
+        index: () => <Text>Map</Text>,
+      },
+      { initialUrl: '/' },
+    );
+
+    expect(screen.getByText(crashCopy.fallback.app.title)).toBeTruthy();
+    const code = errorCodeOf(errorAt(MAP_FRAME));
+    expect(screen.getByText(crashCopy.fallback.code(code))).toBeTruthy();
+    await fireEvent.press(screen.getByRole('button', { name: crashCopy.errorLog.share }));
+    expect(sharedText(share)).toContain(`${code}\nTypeError: database failed to open`);
   });
 });
