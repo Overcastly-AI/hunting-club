@@ -1,6 +1,6 @@
 import type { SelfPromptEvent } from '@huntclub/core';
 import { MINUTE_MS } from '@huntclub/core';
-import { AppMessageType } from '@huntclub/mesh';
+import { AppMessageType, HelpAnswer } from '@huntclub/mesh';
 import { render, screen } from '@testing-library/react-native';
 import { getPermissionsAsync, requestPermissionsAsync } from 'expo-notifications';
 import { Platform } from 'react-native';
@@ -22,7 +22,7 @@ import { NOTIFICATION_CHANNELS, setUpNotificationChannels } from '../channels';
 import {
   connectAlertNotices,
   connectChatNotices,
-  connectHelpEndedNotices,
+  connectHelpNoticeWithdrawal,
   connectNoticeTaps,
   connectStillOutNotices,
 } from '../connect';
@@ -145,11 +145,11 @@ describe('Ask for a Hand and overdue alerts as notifications', () => {
   });
 });
 
-describe('an Ask for a Hand that ends takes its notification back', () => {
+describe('an Ask for a Hand answered or ended takes its notification back', () => {
   /** Dale's request posted in the background, with the notice taken back when it stops. */
   async function posted() {
     const phone = safetySetup(true);
-    const stopEnded = connectHelpEndedNotices(phone.helpInbox);
+    const stopEnded = connectHelpNoticeWithdrawal(phone.helpInbox);
     phone.client.hear(help());
     await settle();
     expect(fakeNotifications.shown().map((n) => n.identifier)).toEqual([`help:${DALE}:5`]);
@@ -161,6 +161,20 @@ describe('an Ask for a Hand that ends takes its notification back', () => {
     client.hear({ type: AppMessageType.HelpEnded, id: 6, sender: DALE, time: 0, ackedId: 5 });
     await settle();
     expect(fakeNotifications.shown()).toEqual([]);
+  });
+
+  it('when the hunter answers it in the app; the alert stays, and only that notice goes', async () => {
+    const { client, helpInbox, store } = await posted();
+    client.hear(help(7));
+    await settle();
+    helpInbox.answer(DALE, 5, HelpAnswer.Coming);
+    await settle();
+    expect(fakeNotifications.shown().map((n) => n.identifier)).toEqual([`help:${DALE}:7`]);
+    expect(store.getSnapshot().map((a) => a.key)).toEqual([`help:${DALE}:5`, `help:${DALE}:7`]);
+    // Changing the answer later is the same: nothing left to take back, nothing posted again.
+    helpInbox.answer(DALE, 5, HelpAnswer.CantCome);
+    await settle();
+    expect(fakeNotifications.shown().map((n) => n.identifier)).toEqual([`help:${DALE}:7`]);
   });
 
   it('when the hunter removes it in the app', async () => {
@@ -185,7 +199,7 @@ describe('an Ask for a Hand that ends takes its notification back', () => {
     first.stopEnded();
     // The relaunched app: new services, the request taken back from the phone's store.
     const again = safetySetup(true);
-    connectHelpEndedNotices(again.helpInbox);
+    connectHelpNoticeWithdrawal(again.helpInbox);
     again.helpInbox.restore({
       open: [{ id: 5, sender: DALE, heardAt: NOW, pin: NEAR, checkIn: again.checkIn }],
       closed: [],
