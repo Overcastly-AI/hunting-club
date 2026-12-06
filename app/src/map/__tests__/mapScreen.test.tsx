@@ -823,6 +823,15 @@ describe("the club's property line and areas", () => {
     expect(paint('club-areas-halo')).toMatchObject({
       'line-opacity': areaOutline.onLight.haloOpacity,
     });
+    // And back (TestFlight 2026-12-06: the halo coming and going renamed the stroke's layer).
+    await fireEvent.press(screen.getByRole('button', { name: 'Aerial' }));
+    expect(
+      screen.queryByTestId('layer:club-line-halo', { includeHiddenElements: true }),
+    ).toBeNull();
+    expect(paint('club-line-stroke')).toEqual({
+      'line-color': line.stroke,
+      'line-width': line.width,
+    });
   });
 
   it('offers the areas switch, and Fit property frames the property line', async () => {
