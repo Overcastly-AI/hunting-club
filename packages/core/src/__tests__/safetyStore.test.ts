@@ -1,9 +1,10 @@
-import { AppMessageType, CheckInMode } from '@huntclub/mesh';
+import { AppMessageType, CheckInMode, HelpAnswer } from '@huntclub/mesh';
 import { collect, tick } from '@huntclub/mesh/testing';
 import { CheckInBoard, CheckInController } from '../checkIn';
 import { CORE_CONFIG, KEPT_SAFETY_RECORDS, MINUTE_MS } from '../config';
 import { HelpRequester } from '../help';
 import { HelpInbox } from '../helpInbox';
+import { answerOf } from '../helpAnswers';
 import { OverdueMonitor } from '../overdue';
 import { ReceiptService } from '../receipts';
 import { MemorySafetyStore, SafetyKeeper, type SafetyStore } from '../safetyStore';
@@ -82,13 +83,87 @@ it('brings back our check-in and an Ask for a Hand, which keeps retrying until s
   expect(copies.at(-1)).toMatchObject({ id: asked.id, mode: CheckInMode.Spot });
   expect(onAir(air, AppMessageType.CheckIn)).toHaveLength(checkInsBefore);
 
-  // Bob answers a later retry: it stops, and is not kept any more.
+  // Bob answers a later retry: it stops, and is kept with who saw it until Alice ends it.
   bob!.receipts.start();
   await tick(5 * MINUTE_MS);
   expect(after.help.current!.status).toBe('acknowledged');
   await after.keeper.flushed();
+  expect((await store.load())!.help).toMatchObject({
+    id: asked.id,
+    status: 'acknowledged',
+    acknowledgedBy: [bob!.client.myNodeNum],
+  });
+  after.dispose();
+});
+
+it('an Ask for a Hand already seen comes back with its answers, is not sent again, and can be ended', async () => {
+  const { phones, air } = await party({ size: 2 });
+  const [alice, bob] = phones;
+  const store = new MemorySafetyStore();
+  const before = safety(alice!, store);
+  const bobInbox = new HelpInbox(bob!.ctx, bob!.board);
+  await before.keeper.restored;
+  const asked = before.help.ask();
+  await tick(10_000);
+  bobInbox.answer(alice!.client.myNodeNum, asked.id, HelpAnswer.Coming);
+  await tick(10_000);
+  const seen = before.help.current!;
+  expect(seen.responses).toHaveLength(1);
+  await before.keeper.flushed();
+  before.dispose();
+  const copies = onAir(air, AppMessageType.HelpRequest).length;
+
+  const after = safety(alice!, store);
+  await after.keeper.restored;
+  expect(after.help.current).toEqual(seen);
+  await tick(10 * MINUTE_MS);
+  expect(onAir(air, AppMessageType.HelpRequest)).toHaveLength(copies);
+  // Bob changes his answer: the asker's phone, relaunched, still follows it.
+  bobInbox.answer(alice!.client.myNodeNum, asked.id, HelpAnswer.CantCome);
+  await tick(10_000);
+  expect(answerOf(after.help.current!.responses, bob!.client.myNodeNum)).toBe(HelpAnswer.CantCome);
+  after.help.cancel();
+  await tick(10_000);
+  expect(bobInbox.all[0]!.endedAt).toEqual(expect.any(Number));
+  await after.keeper.flushed();
   expect((await store.load())!.help).toBeNull();
   after.dispose();
+  bobInbox.dispose();
+});
+
+it('a hunter who checks out while the store is read is not put back on the board', async () => {
+  const { phones } = await party({ size: 2 });
+  const [alice, bob] = phones;
+  const store = new MemorySafetyStore();
+  const before = safety(alice!, store);
+  await before.keeper.restored;
+  bob!.checkIns.checkIn({ mode: CheckInMode.Moving });
+  await tick(5_000);
+  const heard = before.board.all;
+  expect(heard).toHaveLength(1);
+  await before.keeper.flushed();
+  before.dispose();
+
+  // A new radio link: the radio hands over the CheckOut it heard while the phone was away, before
+  // the store has answered.
+  const after = safety(alice!, store);
+  bob!.checkIns.checkOut();
+  await tick(5_000);
+  await after.keeper.restored;
+  expect(after.board.all).toEqual([]);
+  await after.keeper.flushed();
+  after.dispose();
+
+  // The check-out is kept: even next to a stale copy of his check-in, Bob does not come back.
+  const saved = (await store.load())!;
+  expect(saved.board.checkOuts).toEqual([expect.objectContaining({ node: bob!.client.myNodeNum })]);
+  const later = safety(
+    alice!,
+    new MemorySafetyStore({ ...saved, board: { ...saved.board, checkIns: heard } }),
+  );
+  await later.keeper.restored;
+  expect(later.board.all).toEqual([]);
+  later.dispose();
 });
 
 it('a stopped Ask for a Hand or a check-out stays stopped', async () => {

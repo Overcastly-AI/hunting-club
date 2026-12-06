@@ -21,6 +21,7 @@ import { BROADCAST_ADDR, SPECIAL_CONFIG_NONCES } from '../codec/radio';
 import {
   AppMessageType,
   CheckInMode,
+  HelpAnswer,
   HUNTCLUB_PORT,
   SharedShapeKind,
   encodeAppMessage,
@@ -316,31 +317,47 @@ describe('two radios over the air', () => {
     });
   });
 
-  it('carries app-port messages and de-duplicates them by message id', async () => {
-    const { alice, bob } = await pair({ duplicates: 1 });
-    const atBob = collect(bob, 'appMessage');
-    const repeats = collect(bob, 'appMessageRepeat');
-    const help: AppMessage = {
+  const sentTwice: AppMessage[] = [
+    {
       type: AppMessageType.HelpRequest,
       id: 0xbeef,
       sender: ALICE,
       time: 1_764_150_000,
       mode: CheckInMode.Spot,
       pin: { lat: 44.5, lon: -93.25 },
-    };
-    const first = alice.sendAppMessage(help);
-    await tick(300);
-    // Ask for a Hand retry: same message id, new packet id.
-    const retry = alice.sendAppMessage(help);
-    await tick(300);
+    },
+    {
+      type: AppMessageType.HelpReply,
+      id: 0xbeef,
+      sender: ALICE,
+      time: 1_764_150_000,
+      subject: BOB,
+      ackedId: 0xcafe,
+      answer: HelpAnswer.Coming,
+    },
+    { type: AppMessageType.HelpEnded, id: 0xbeef, sender: ALICE, ackedId: 0xcafe },
+  ];
 
-    expect(first.id).not.toBe(retry.id);
-    expect(atBob).toHaveLength(1);
-    expect(atBob[0]!.message).toEqual(help);
-    expect(atBob[0]!.from).toBe(ALICE);
-    expect(repeats).toHaveLength(1);
-    expect(repeats[0]!.packetId).toBe(retry.id);
-  });
+  it.each(sentTwice.map((m) => [AppMessageType[m.type], m] as const))(
+    'carries a %s and de-duplicates a re-send by message id',
+    async (_name, message) => {
+      const { alice, bob } = await pair({ duplicates: 1 });
+      const atBob = collect(bob, 'appMessage');
+      const repeats = collect(bob, 'appMessageRepeat');
+      const first = alice.sendAppMessage(message);
+      await tick(300);
+      // A retry: same message id, new packet id.
+      const retry = alice.sendAppMessage(message);
+      await tick(300);
+
+      expect(first.id).not.toBe(retry.id);
+      expect(atBob).toHaveLength(1);
+      expect(atBob[0]!.message).toEqual(message);
+      expect(atBob[0]!.from).toBe(ALICE);
+      expect(repeats).toHaveLength(1);
+      expect(repeats[0]!.packetId).toBe(retry.id);
+    },
+  );
 
   it('sends a shared shape to one node, like a direct text, and de-duplicates a re-send', async () => {
     const { alice, bob } = await pair({ duplicates: 1 });

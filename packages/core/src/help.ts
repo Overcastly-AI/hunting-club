@@ -4,6 +4,10 @@
  * with a Receipt. It never stops on its own; only a receipt or `cancel()`
  * ends the retries. This is help from your party, not an emergency call.
  *
+ * Others answer "Coming" or "Can't come" (HelpReply); each person's latest answer is kept
+ * (helpAnswers.ts) and also counts as having seen it. `cancel()` ends the request whether or not
+ * anyone saw it ("I'm OK"), and tells everyone with a HelpEnded so their phones close it too.
+ *
  * Retries reuse the message id (receivers de-duplicate and re-send their
  * receipt) under a new packet id, with exponential backoff to protect
  * shared airtime: a retry is skipped while the previous copy is still
@@ -29,6 +33,7 @@ import {
   type ResolvedContext,
 } from './context';
 import { onReceipt } from './receipts';
+import { replyTo, responseOf, withLatestAnswer, type HelpResponse } from './helpAnswers';
 import { CORE_CONFIG, type CoreConfig } from './config';
 
 export type HelpRetrySchedule = CoreConfig['help'];
@@ -46,20 +51,27 @@ export interface HelpState {
   status: HelpStatus;
   /** Copies sent so far. */
   attempts: number;
-  /** Members who sent a Receipt. */
+  /** Members who sent a Receipt or an answer. */
   acknowledgedBy: number[];
+  /** Each member's latest answer ("Coming", "Can't come"), in the order last answered. */
+  responses: HelpResponse[];
   startedAt: number;
 }
 
 /**
- * An Ask for a Hand still waiting for anyone to see it, as kept on the phone (core's SafetyKeeper)
- * so it carries on after the app is relaunched or the radio links again.
+ * An Ask for a Hand not ended yet, as kept on the phone (core's SafetyKeeper) so it carries on
+ * after the app is relaunched or the radio links again: still being sent, or seen and answered.
+ * `status`, `acknowledgedBy` and `responses` are absent in one kept before they were (still
+ * being sent, nobody had seen it).
  */
 export interface SavedHelp {
   id: number;
   attempts: number;
   startedAt: number;
   note?: string;
+  status?: Exclude<HelpStatus, 'cancelled'>;
+  acknowledgedBy?: number[];
+  responses?: HelpResponse[];
 }
 
 export interface HelpOptions {
@@ -86,7 +98,7 @@ export class HelpRequester extends Emitter<{ change: HelpState }> {
   private lastSendSettled = true;
   private airtimePenalty = 0;
   private note: string | undefined;
-  private readonly offReceipt: Unsubscribe;
+  private readonly offs: Unsubscribe[];
   private offReady: Unsubscribe | undefined;
 
   constructor(ctx: CoreContext, opts: HelpOptions) {
@@ -94,20 +106,46 @@ export class HelpRequester extends Emitter<{ change: HelpState }> {
     this.ctx = resolveContext(ctx);
     this.opts = opts;
     this.schedule = { ...CORE_CONFIG.help, ...opts.schedule };
-    this.offReceipt = onReceipt(this.ctx.client, (r) => {
-      const s = this.state;
-      if (!s || r.ackedId !== s.id || s.acknowledgedBy.includes(r.sender)) return;
-      s.acknowledgedBy.push(r.sender);
-      if (s.status === 'sending') {
-        s.status = 'acknowledged';
-        this.clearTimer();
-      }
-      this.emit('change', { ...s, acknowledgedBy: [...s.acknowledgedBy] });
-    });
+    const { client } = this.ctx;
+    this.offs = [
+      onReceipt(client, (r) => {
+        const s = this.state;
+        if (!s || r.ackedId !== s.id || s.acknowledgedBy.includes(r.sender)) return;
+        this.seenBy(s, r.sender);
+        this.emit('change', this.current!);
+      }),
+      client.on('appMessage', ({ message }) => {
+        const s = this.state;
+        const reply = s && replyTo(message, { sender: client.myNodeNum, id: s.id });
+        if (!s || !reply) return;
+        const responses = withLatestAnswer(s.responses, responseOf(reply, this.ctx.now()));
+        if (!responses) return;
+        s.responses = responses;
+        // An answer is someone who saw it, even if their receipt was lost.
+        if (!s.acknowledgedBy.includes(reply.sender)) this.seenBy(s, reply.sender);
+        this.emit('change', this.current!);
+      }),
+    ];
   }
 
   get current(): HelpState | null {
-    return this.state && { ...this.state, acknowledgedBy: [...this.state.acknowledgedBy] };
+    const s = this.state;
+    return (
+      s && {
+        ...s,
+        acknowledgedBy: [...s.acknowledgedBy],
+        responses: s.responses.map((r) => ({ ...r })),
+      }
+    );
+  }
+
+  /** `member` saw it: the retries stop. */
+  private seenBy(s: HelpState, member: number): void {
+    s.acknowledgedBy.push(member);
+    if (s.status === 'sending') {
+      s.status = 'acknowledged';
+      this.clearTimer();
+    }
   }
 
   /** Sends a HelpRequest and keeps retrying until a Receipt arrives. Idempotent while active. */
@@ -120,6 +158,7 @@ export class HelpRequester extends Emitter<{ change: HelpState }> {
       status: 'sending',
       attempts: 0,
       acknowledgedBy: [],
+      responses: [],
       startedAt: now(),
     };
     this.note = note;
@@ -128,36 +167,42 @@ export class HelpRequester extends Emitter<{ change: HelpState }> {
     return this.current!;
   }
 
-  /** The request to keep while it is still being sent (null once seen, stopped or never asked). */
+  /** The request to keep until it ends (null once ended or never asked). */
   get saved(): SavedHelp | null {
-    const s = this.state;
-    if (!s || s.status !== 'sending') return null;
+    const s = this.current;
+    if (!s || s.status === 'cancelled') return null;
     return {
       id: s.id,
       attempts: s.attempts,
       startedAt: s.startedAt,
+      status: s.status,
+      acknowledgedBy: s.acknowledgedBy,
+      responses: s.responses,
       ...(this.note !== undefined ? { note: this.note } : {}),
     };
   }
 
   /**
-   * Carries on an Ask for a Hand made before the app was relaunched or the radio linked again:
-   * same message id (receivers de-duplicate it and receipt it again), sent again as soon as the
-   * radio knows its node number, then retried on the usual schedule until someone sees it.
-   * Returns false, changing nothing, when these services already have a request.
+   * Carries on an Ask for a Hand made before the app was relaunched or the radio linked again.
+   * One still being sent: same message id (receivers de-duplicate it and receipt it again), sent
+   * again as soon as the radio knows its node number, then retried on the usual schedule until
+   * someone sees it. One already seen comes back with who saw it and their answers, and is not
+   * sent again. Returns false, changing nothing, when these services already have a request.
    */
   resume(saved: SavedHelp): boolean {
     if (this.state) return false;
     this.state = {
       id: saved.id,
-      status: 'sending',
+      status: saved.status ?? 'sending',
       attempts: saved.attempts,
-      acknowledgedBy: [],
+      acknowledgedBy: [...(saved.acknowledgedBy ?? [])],
+      responses: (saved.responses ?? []).map((r) => ({ ...r })),
       startedAt: saved.startedAt,
     };
     this.note = saved.note;
     this.airtimePenalty = 0;
     this.emit('change', this.current!);
+    if (this.state.status !== 'sending') return true;
     const { client } = this.ctx;
     if (client.myNodeNum) {
       this.sendCopy();
@@ -170,18 +215,35 @@ export class HelpRequester extends Emitter<{ change: HelpState }> {
     return true;
   }
 
-  /** Stops retrying (for example "I'm OK"). Receipts still update the state. */
+  /**
+   * Ends the request ("I'm OK"), seen or not: stops retrying and, once a copy went out, tells
+   * everyone with one HelpEnded (de-duplicated by its message id) so their phones close it.
+   * Receipts and answers still update the state.
+   */
   cancel(): void {
-    if (!this.state || this.state.status !== 'sending') return;
-    this.state.status = 'cancelled';
+    const s = this.state;
+    if (!s || s.status === 'cancelled') return;
+    s.status = 'cancelled';
     this.clearTimer();
+    this.offReady?.();
+    this.offReady = undefined;
+    const { client, random, now } = this.ctx;
+    if (s.attempts > 0 && client.myNodeNum) {
+      client.sendAppMessage({
+        type: AppMessageType.HelpEnded,
+        id: randomUint32(random),
+        sender: client.myNodeNum,
+        time: unixSeconds(now()),
+        ackedId: s.id,
+      });
+    }
     this.emit('change', this.current!);
   }
 
   dispose(): void {
     this.clearTimer();
     this.offReady?.();
-    this.offReceipt();
+    this.offs.forEach((off) => off());
   }
 
   private sendCopy(): void {

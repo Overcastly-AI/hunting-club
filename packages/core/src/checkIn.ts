@@ -7,7 +7,10 @@
  *   while checked in (`sharingLocation`). A club place that gets a new mesh id
  *   (renumber) is announced again under it.
  * - CheckInBoard: everyone else's open check-ins, from the CheckIn/CheckOut
- *   messages we hear. Overdue detection and the map read it.
+ *   messages we hear. Overdue detection and the map read it. A check-out is
+ *   remembered, so a CheckIn from before it (a slow relay, a radio replaying its
+ *   queue after a reconnect, a check-in kept from before a relaunch) never puts
+ *   the hunter back: location is shared only while checked in.
  *
  * Stands are optional: At a spot and On the move work without a stand list.
  */
@@ -23,7 +26,7 @@ import {
   type Unsubscribe,
 } from '@huntclub/mesh';
 import { resolveContext, unixSeconds, type CoreContext, type ResolvedContext } from './context';
-import { CORE_CONFIG, MINUTE_MS } from './config';
+import { CORE_CONFIG, KEPT_SAFETY_RECORDS, MINUTE_MS, SECOND_MS } from './config';
 
 /** Where the hunter is. Stand and area are club-only modes. */
 export type Placement =
@@ -228,12 +231,29 @@ export interface MemberCheckIn {
   since: number;
   /** They extended: expect them out until this time (ms). */
   until?: number;
+  /** Their latest CheckIn's own time (Unix seconds), when it had one. */
+  sentAt?: number;
+  /** When this phone heard their latest CheckIn (ms, this phone's clock). */
+  heardAt?: number;
+}
+
+/** Another member's latest check-out, as heard over the mesh. */
+export interface MemberCheckOut {
+  node: number;
+  /** The check-in it ended (the CheckOut's `checkInId`), when it said. */
+  checkInId?: number;
+  /** The CheckOut's own time (Unix seconds), when it had one. */
+  sentAt?: number;
+  /** When this phone heard it (ms, this phone's clock). */
+  heardAt: number;
 }
 
 /** Open check-ins of other members, kept from CheckIn / CheckOut messages. */
 export class CheckInBoard extends Emitter<{ change: MemberCheckIn[] }> {
   private readonly ctx: ResolvedContext;
   private readonly entries = new Map<number, MemberCheckIn>();
+  /** Each member's latest check-out, oldest first. */
+  private readonly checkOuts = new Map<number, MemberCheckOut>();
   private offs: Unsubscribe[] = [];
 
   constructor(ctx: CoreContext) {
@@ -250,31 +270,63 @@ export class CheckInBoard extends Emitter<{ change: MemberCheckIn[] }> {
     return this.entries.get(node);
   }
 
+  /** The latest check-outs heard, to keep on the phone (core's SafetyKeeper). */
+  get checkedOut(): MemberCheckOut[] {
+    return [...this.checkOuts.values()].slice(-KEPT_SAFETY_RECORDS).map((c) => ({ ...c }));
+  }
+
+  /**
+   * When this phone heard `node` check out last (ms), if it did. Anything about them heard before
+   * then (a position) is from an earlier outing.
+   */
+  checkedOutAt(node: number): number | undefined {
+    return this.checkOuts.get(node)?.heardAt;
+  }
+
   dispose(): void {
     this.offs.forEach((off) => off());
     this.offs = [];
   }
 
   /**
-   * Takes back check-ins heard before the app was relaunched or the radio linked again (core's
-   * SafetyKeeper), so their overdue alerts still come. One heard since is newer and is kept.
+   * Takes back check-ins and check-outs heard before the app was relaunched or the radio linked
+   * again (core's SafetyKeeper), so their overdue alerts still come. A check-in or check-out heard
+   * since is newer and is kept: a hunter who checked out while the store was being read (the
+   * radio hands over what it heard while the phone was away first thing) is not put back.
    */
-  restore(entries: readonly MemberCheckIn[]): void {
+  restore(entries: readonly MemberCheckIn[], checkOuts: readonly MemberCheckOut[] = []): void {
     const me = this.ctx.client.myNodeNum;
+    for (const out of checkOuts) {
+      if (out.node === me || this.checkOuts.has(out.node)) continue;
+      this.checkOuts.set(out.node, { ...out });
+    }
     let changed = false;
     for (const entry of entries) {
       if (entry.node === me || this.entries.has(entry.node)) continue;
+      const out = this.checkOuts.get(entry.node);
+      const heardAt = entry.heardAt ?? entry.since;
+      if (out && (out.checkInId === entry.checkInId || heardAt <= out.heardAt)) continue;
       this.entries.set(entry.node, { ...entry });
       changed = true;
     }
     if (changed) this.emit('change', this.all);
   }
 
+  /** A CheckIn from before `node`'s latest check-out: the check-in it ended, or older. */
+  private beforeCheckOut(m: CheckIn): boolean {
+    const out = this.checkOuts.get(m.sender);
+    if (!out) return false;
+    if (out.checkInId === m.id) return true;
+    return out.sentAt !== undefined && m.time !== undefined && m.time <= out.sentAt;
+  }
+
   private apply(m: AppMessage): void {
     if (m.sender === this.ctx.client.myNodeNum) return;
     if (m.type === AppMessageType.CheckIn) {
+      if (this.beforeCheckOut(m)) return;
       const prev = this.entries.get(m.sender);
-      const heardAt = m.time ? m.time * 1000 : this.ctx.now();
+      const now = this.ctx.now();
+      const heardAt = m.time ? m.time * SECOND_MS : now;
       const entry: MemberCheckIn = {
         node: m.sender,
         mode: m.mode,
@@ -289,11 +341,33 @@ export class CheckInBoard extends Emitter<{ change: MemberCheckIn[] }> {
       if (m.standId) entry.standId = m.standId;
       if (m.areaId) entry.areaId = m.areaId;
       if (m.pin) entry.pin = m.pin;
-      if (m.until) entry.until = m.until * 1000;
+      if (m.until) entry.until = m.until * SECOND_MS;
+      if (m.time) entry.sentAt = m.time;
+      entry.heardAt = now;
       this.entries.set(m.sender, entry);
       this.emit('change', this.all);
     } else if (m.type === AppMessageType.CheckOut) {
-      if (!this.entries.has(m.sender)) return;
+      const open = this.entries.get(m.sender);
+      // A late copy of an earlier outing's check-out never ends a newer check-in.
+      const older =
+        open !== undefined &&
+        m.checkInId !== undefined &&
+        m.checkInId !== open.checkInId &&
+        m.time !== undefined &&
+        open.sentAt !== undefined &&
+        m.time < open.sentAt;
+      if (older) return;
+      this.checkOuts.delete(m.sender); // re-inserted: the map stays oldest first
+      this.checkOuts.set(m.sender, {
+        node: m.sender,
+        ...(m.checkInId !== undefined ? { checkInId: m.checkInId } : {}),
+        ...(m.time !== undefined ? { sentAt: m.time } : {}),
+        heardAt: this.ctx.now(),
+      });
+      while (this.checkOuts.size > KEPT_SAFETY_RECORDS) {
+        this.checkOuts.delete(this.checkOuts.keys().next().value!);
+      }
+      if (!open) return;
       this.entries.delete(m.sender);
       this.emit('change', this.all);
     }

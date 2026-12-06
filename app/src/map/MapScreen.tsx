@@ -35,6 +35,8 @@ import { useClubGround, useClubMapPacks } from '../club/ClubProvider';
 import { HarvestSheet } from '../harvest/HarvestSheet';
 import { CheckOutSheet } from '../checkin/CheckOutSheet';
 import { AskForHandSheet } from '../safety/components/AskForHandSheet';
+import { HeardHelpBanner } from '../safety/components/HeardHelpBanner';
+import { HeardHelpSheet } from '../safety/components/HeardHelpSheet';
 import { useIncomingAlerts } from '../safety/hooks';
 import { makeUiStyles, spacing, useTextScale } from '../theme';
 import {
@@ -107,7 +109,8 @@ const COMPASS_GAP = spacing.sm;
 const FOOTER_ABOVE_PEEK = spacing.xs;
 
 /** `savedMaps` is Layers open on its Saved on this phone page. */
-type Panel = 'layers' | 'savedMaps' | 'download' | 'checkOut' | 'askForHand' | 'harvest' | null;
+type Panel =
+  'layers' | 'savedMaps' | 'download' | 'checkOut' | 'askForHand' | 'heardHelp' | 'harvest' | null;
 /** The panels the dev-only screenshot mode can open. */
 export type RequestedPanel = Extract<Panel, 'layers' | 'savedMaps' | 'askForHand' | 'harvest'>;
 
@@ -451,14 +454,17 @@ export function MapScreen({
     setDetent('peek');
   }, []);
 
-  // An Out now row: the map on that hunter, at the zoom a stand is shown at.
-  const showHunter = useCallback((hunter: HunterOnMap) => {
-    cameraRef.current?.flyTo({
-      center: [hunter.position.lon, hunter.position.lat],
-      zoom: SHOW_STAND_ZOOM,
-    });
+  // An Out now row or someone asking for a hand: the map on them, at the zoom a stand is shown at.
+  const showPosition = useCallback((position: { lat: number; lon: number }) => {
+    cameraRef.current?.flyTo({ center: [position.lon, position.lat], zoom: SHOW_STAND_ZOOM });
     setDetent('peek');
   }, []);
+  const showHunter = useCallback(
+    (hunter: HunterOnMap) => showPosition(hunter.position),
+    [showPosition],
+  );
+  // Others asking for a hand, under the pill: the chat's shapes line goes under it.
+  const [heardHelpHeight, setHeardHelpHeight] = useState(0);
 
   // Download this area, from Layers or the map's "Not saved" line: closing it goes back there.
   const [downloadFrom, setDownloadFrom] = useState<'layers' | null>('layers');
@@ -609,12 +615,32 @@ export function MapScreen({
         />
       </Animated.View>
 
+      <View
+        onLayout={(event: LayoutChangeEvent) => setHeardHelpHeight(event.nativeEvent.layout.height)}
+        pointerEvents="box-none"
+        style={[
+          styles.heardHelp,
+          {
+            top: mapTop + mapChrome.inset + mapChrome.pill.height + spacing.sm,
+            left: insets.left + mapChrome.inset + sheet.pillShift,
+            maxWidth: pillRoom,
+          },
+        ]}
+      >
+        <HeardHelpBanner onOpen={() => setPanel('heardHelp')} style={styles.heardHelpPlate} />
+      </View>
+
       {overlay ? (
         <ShapeOverlayBanner
           name={overlay.name}
           onHide={shapeOverlay.hide}
           style={{
-            top: mapTop + mapChrome.inset + mapChrome.pill.height + spacing.sm,
+            top:
+              mapTop +
+              mapChrome.inset +
+              mapChrome.pill.height +
+              spacing.sm +
+              (heardHelpHeight ? heardHelpHeight + spacing.sm : 0),
             left: insets.left + mapChrome.inset + sheet.pillShift,
             maxWidth: pillRoom,
           }}
@@ -756,6 +782,12 @@ export function MapScreen({
       />
       <CheckOutSheet radio={radio} visible={panel === 'checkOut'} onClose={() => setPanel(null)} />
       <AskForHandSheet visible={panel === 'askForHand'} onClose={() => setPanel(null)} />
+      <HeardHelpSheet
+        visible={panel === 'heardHelp'}
+        me={you ?? undefined}
+        onShowOnMap={showPosition}
+        onClose={() => setPanel(null)}
+      />
       <HarvestSheet visible={panel === 'harvest'} onClose={() => setPanel(null)} />
       <DownloadAreaSheet
         visible={panel === 'download'}
@@ -777,4 +809,7 @@ const useStyles = makeUiStyles((ui) => ({
   compass: { position: 'absolute' },
   footer: { position: 'absolute', alignItems: 'flex-start' },
   legend: { position: 'absolute' },
+  heardHelp: { position: 'absolute' },
+  // In its column under the pill, not placed on its own.
+  heardHelpPlate: { position: 'relative', alignSelf: 'flex-start' },
 }));

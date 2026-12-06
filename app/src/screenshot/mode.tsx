@@ -144,7 +144,13 @@ export function standInSafety(chat: ChatRadio): SafetyRadio {
       ask: () => undefined,
       cancel: () => undefined,
     } as unknown as SafetyRadio['help'],
-    helpInbox: { all: [], on: never, dismiss: () => undefined },
+    helpInbox: {
+      all: [],
+      on: never,
+      dismiss: () => undefined,
+      markSeen: () => undefined,
+      answer: () => null,
+    },
     overdue: { on: never, selfPrompt: null } as unknown as SafetyRadio['overdue'],
     board: chat.board,
     audience: chat.audience,
@@ -168,7 +174,7 @@ export function standInBoard(now: number): BoardRadio {
   const { myNodeNum, nodes, checkIns, stands, names } = screenshotBoard(now);
   return {
     client: { on: never, myNodeNum, nodes, state: 'ready' },
-    board: { on: never, all: checkIns },
+    board: { on: never, all: checkIns, checkedOutAt: () => undefined },
     graceMinutes: SCREENSHOT_GRACE_MINUTES,
     stands,
     names,

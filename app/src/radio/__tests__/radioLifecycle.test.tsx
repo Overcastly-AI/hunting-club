@@ -296,45 +296,58 @@ it("another hunter's Ask for a Hand comes back after a relaunch as it arrived, a
   await other.view.unmount();
 });
 
-it('"I\'m OK, stop asking" sends nothing on the air: the alert stays until we close it, then stays closed', async () => {
+it('"I\'m OK, stop asking" goes on the air once: the pin goes, the request shows as ended until removed', async () => {
   const safetyStore = await sqliteStore();
   const { air, me, other } = await twoHunters({ safetyStore });
-  await samAsks(other);
-  const shown = asArrived(me);
-  await me.view.unmount();
+  const id = await samAsks(other);
+  expect(asArrived(me)).toHaveLength(1);
 
-  // Sam says he's OK while our app is closed: nothing goes on the air that could clear it.
+  // Sam says he's OK: one HelpEnded on the air, and our phone takes his pin off.
   const onAirBefore = air.log.length;
   await act(async () => other.contexts.safety!.help.cancel());
   await wait(MINUTE);
-  expect(air.log.slice(onAirBefore).filter((p) => p.from === RADIO_B.nodeNum)).toEqual([]);
+  const ended = air.log
+    .slice(onAirBefore)
+    .filter((p) => p.from === RADIO_B.nodeNum && Number(p.data.portnum) === HUNTCLUB_PORT)
+    .map((p) => tryDecodeAppMessage(p.data.payload));
+  expect(ended).toEqual([expect.objectContaining({ type: AppMessageType.HelpEnded, ackedId: id })]);
+  expect(me.alerts.getSnapshot()).toEqual([]);
+  expect(me.contexts.safety!.helpInbox.all).toEqual([
+    expect.objectContaining({ id, endedAt: expect.any(Number) }),
+  ]);
+  await wait(2_000);
+  await me.view.unmount();
 
-  // Relaunched: still there, so the hunter decides. Closed, it is gone for good.
+  // Relaunched: still ended (no alert), until the hunter removes it; then gone for good.
   const again = await phone(air, RADIO_A, 11, { ui: SAFETY_UI, safetyStore, radio: me.radio });
   await wait(2_000);
-  expect(asArrived(again)).toEqual(shown);
-  await act(async () => again.alerts.markSeen(shown[0]!.key));
-  expect(again.contexts.safety!.helpInbox.all).toEqual([]);
+  expect(again.alerts.getSnapshot()).toEqual([]);
+  expect(again.contexts.safety!.helpInbox.all).toEqual([expect.objectContaining({ id })]);
+  await act(async () => again.contexts.safety!.helpInbox.dismiss(RADIO_B.nodeNum, id));
   await wait(2_000);
   await again.view.unmount();
 
   const third = await phone(air, RADIO_A, 12, { ui: SAFETY_UI, safetyStore, radio: me.radio });
   await wait(2_000);
-  expect(third.alerts.getSnapshot()).toEqual([]);
+  expect(third.contexts.safety!.helpInbox.all).toEqual([]);
   await third.view.unmount();
   await other.view.unmount();
 });
 
-it('an Ask for a Hand we closed does not come back after a relaunch, even heard again', async () => {
+it('an Ask for a Hand we put away stays open after a relaunch without alerting again; removed, it never comes back', async () => {
   const safetyStore = await sqliteStore();
   const { air, me, other } = await twoHunters({ safetyStore });
   const id = await samAsks(other);
-  await act(async () => me.alerts.markSeen(me.alerts.getSnapshot()[0]!.key));
+  const key = me.alerts.getSnapshot()[0]!.key;
+  await act(async () => me.alerts.markSeen(key));
   await wait(2_000);
   await me.view.unmount();
 
+  // Relaunched: still open (its pin, and an answer can be given or changed), not alerted again.
   const again = await phone(air, RADIO_A, 11, { ui: SAFETY_UI, safetyStore, radio: me.radio });
   await wait(2_000);
+  expect(again.alerts.getSnapshot()).toEqual([expect.objectContaining({ key, seen: true })]);
+  await act(async () => again.contexts.safety!.helpInbox.dismiss(RADIO_B.nodeNum, id));
   expect(again.alerts.getSnapshot()).toEqual([]);
   await heardAgain(air, id);
   await wait(MINUTE);

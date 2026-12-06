@@ -12,7 +12,7 @@ import { createContext } from 'react';
 import type { Audience } from '../domain/audience';
 import { memberIdentity, nodePosition, type MapNames, type MapNode } from '../map/meshMapData';
 import { placeOf } from '../map/place';
-import type { AlertStore } from './alerts';
+import type { AlertStore, IncomingAlert } from './alerts';
 
 /**
  * What the safety UI needs from the radio. RadioProvider (Milestone 2)
@@ -24,8 +24,11 @@ export type SafetyRadio = {
     nodes: ReadonlyMap<number, MapNode>;
   };
   help: Pick<HelpRequester, 'ask' | 'cancel' | 'current' | 'on'>;
-  /** Others' Ask for a Hand, kept (core SafetyKeeper) until the hunter closes them. */
-  helpInbox: Pick<HelpInbox, 'all' | 'on' | 'dismiss'>;
+  /**
+   * Others' Ask for a Hand, kept (core SafetyKeeper) until the hunter closes them: seen or not,
+   * answered or not, so the answer can be changed while the request is open.
+   */
+  helpInbox: Pick<HelpInbox, 'all' | 'on' | 'dismiss' | 'markSeen' | 'answer'>;
   overdue: Pick<OverdueMonitor, 'on' | 'selfPrompt' | 'upcomingSelfPrompt'>;
   board: Pick<CheckInBoard, 'get'>;
   audience: Audience;
@@ -52,14 +55,36 @@ export function whoIs(radio: SafetyRadio, node: number, at?: { checkIn?: MemberC
 }
 
 /** The alert store's key for another hunter's Ask for a Hand. */
-const helpKey = (help: Pick<HeardHelp, 'sender' | 'id'>) => `help:${appMessageKey(help)}`;
+export const helpKey = (help: Pick<HeardHelp, 'sender' | 'id'>) => `help:${appMessageKey(help)}`;
+
+/** Another hunter's Ask for a Hand as an alert: who, where they were and are, and their note. */
+export function heardHelpAlert(radio: SafetyRadio, help: HeardHelp): Omit<IncomingAlert, 'seen'> {
+  // Where they were checked in when it arrived, not where the board has them now.
+  const who = whoIs(radio, help.sender, { checkIn: help.checkIn });
+  return {
+    kind: 'help',
+    key: helpKey(help),
+    node: help.sender,
+    requestId: help.id,
+    heardAt: help.heardAt,
+    ...who,
+    // The request's own location is newer than anything else we know.
+    ...(help.pin ? { pin: help.pin } : {}),
+    ...(help.note ? { note: help.note } : {}),
+  };
+}
+
+/** Still asking: not ended by the asker (closed ones are not in the inbox at all). */
+export const stillAsking = (help: HeardHelp) => help.endedAt === undefined;
 
 /**
  * Puts other hunters' help requests and overdue alerts into the alert store. Help requests come
  * from the radio's HelpInbox: each once (retries and requests heard again after a relaunch are
  * de-duplicated there), and those kept from before a relaunch with the place and time they first
- * had. Closing one in the store closes it in the inbox, so it is not brought back. Our own
- * messages never alert us.
+ * had. Answering or putting away the full-screen alert marks it seen in the inbox (it is not
+ * alerted again after a relaunch), but the request stays open there, with its pin here, so the
+ * hunter can open it again and change their answer. It leaves the store when the asker ends it or
+ * the hunter closes it. Our own messages never alert us.
  */
 export function connectSafetyAlerts(
   radio: SafetyRadio,
@@ -68,23 +93,10 @@ export function connectSafetyAlerts(
 ): Unsubscribe {
   const { helpInbox } = radio;
   // Adding one already in the store keeps it as it is (seen or not), with the same details.
-  const show = (help: HeardHelp) => {
-    // Where they were checked in when it arrived, not where the board has them now.
-    const who = whoIs(radio, help.sender, { checkIn: help.checkIn });
-    store.add({
-      kind: 'help',
-      key: helpKey(help),
-      node: help.sender,
-      heardAt: help.heardAt,
-      ...who,
-      // The request's own location is newer than anything else we know.
-      ...(help.pin ? { pin: help.pin } : {}),
-      ...(help.note ? { note: help.note } : {}),
-    });
-  };
-  const showAll = () => helpInbox.all.forEach(show);
-  /** Closed on screen: closed in the inbox. */
-  const closeSeen = () => {
+  const show = (help: HeardHelp) =>
+    store.add({ ...heardHelpAlert(radio, help), ...(help.seen ? { seen: true } : {}) });
+  /** Seen on screen: seen in the inbox. */
+  const markSeen = () => {
     const seen = new Set(
       store
         .getSnapshot()
@@ -92,17 +104,20 @@ export function connectSafetyAlerts(
         .map((a) => a.key),
     );
     for (const help of helpInbox.all) {
-      if (seen.has(helpKey(help))) helpInbox.dismiss(help.sender, help.id);
+      if (!help.seen && seen.has(helpKey(help))) helpInbox.markSeen(help.sender, help.id);
     }
   };
   const sync = () => {
-    closeSeen();
-    showAll();
+    markSeen();
+    const asking = helpInbox.all.filter(stillAsking);
+    const open = new Set(asking.map(helpKey));
+    store.retain((a) => a.kind !== 'help' || open.has(a.key));
+    asking.forEach(show);
   };
   sync();
   const offs = [
     helpInbox.on('change', sync),
-    store.subscribe(closeSeen),
+    store.subscribe(markSeen),
     radio.overdue.on('overdue', (event) => {
       if (event.self) return;
       store.add({

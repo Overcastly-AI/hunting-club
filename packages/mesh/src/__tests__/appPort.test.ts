@@ -7,6 +7,7 @@ import {
   AppMessageType,
   CheckInMode,
   HARVEST_SEX_CODES,
+  HelpAnswer,
   MAX_APP_PAYLOAD_BYTES,
   appMessageKey,
   decodeAppMessage,
@@ -72,6 +73,14 @@ const worstCases: AppMessage[] = [
     standId: MAX_U32,
     areaId: 70000,
   },
+  {
+    ...base,
+    type: AppMessageType.HelpReply,
+    subject: MAX_U32,
+    ackedId: MAX_U32,
+    answer: HelpAnswer.CantCome,
+  },
+  { ...base, type: AppMessageType.HelpEnded, ackedId: MAX_U32 },
 ];
 
 function stripUndefined<T extends object>(o: T): T {
@@ -134,6 +143,8 @@ describe('app-port codec', () => {
       [AppMessageType.OverdueAlert]: 40,
       // One packet, never fragmented (SHARED_SHAPE_LIMITS).
       [AppMessageType.SharedShape]: MAX_APP_PAYLOAD_BYTES,
+      [AppMessageType.HelpReply]: 32,
+      [AppMessageType.HelpEnded]: 24,
     });
   });
 
@@ -326,6 +337,34 @@ describe('app-port codec', () => {
       expect(
         code(Uint8Array.of(header[0]!, AppMessageType.OverdueAlert, ...header.subarray(2))),
       ).toBe('missing-field');
+      // An answer names the request (asker and id) and the answer; an end names the request.
+      for (const type of [AppMessageType.HelpReply, AppMessageType.HelpEnded]) {
+        expect(code(Uint8Array.of(header[0]!, type, ...header.subarray(2)))).toBe('missing-field');
+      }
+      const noAnswer = encodeAppMessage({
+        type: AppMessageType.OverdueAlert,
+        id: 1,
+        sender: 2,
+        subject: 3,
+        checkInId: 4,
+      });
+      expect(
+        code(Uint8Array.of(noAnswer[0]!, AppMessageType.HelpReply, ...noAnswer.subarray(2))),
+      ).toBe('missing-field');
+    });
+
+    it('rejects an unknown Ask for a Hand answer on the wire', () => {
+      const bytes = encodeAppMessage({
+        type: AppMessageType.HelpReply,
+        id: 1,
+        sender: 2,
+        subject: 3,
+        ackedId: 4,
+        answer: HelpAnswer.Coming,
+      });
+      const bad = Uint8Array.from(bytes);
+      bad[bad.length - 1] = 7; // the answer is the last varint
+      expect(code(bad)).toBe('invalid-field');
     });
 
     it('skips unknown fields from newer app versions', () => {

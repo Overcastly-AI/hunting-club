@@ -263,6 +263,8 @@ class FakeClient extends Emitter<MeshClientEvents> {
 
 class FakeBoard extends Emitter<{ change: MemberCheckIn[] }> {
   all: MemberCheckIn[] = [];
+  readonly checkOuts = new Map<number, number>();
+  checkedOutAt = (n: number) => this.checkOuts.get(n);
   set(all: MemberCheckIn[]) {
     this.all = all;
     this.emit('change', all);
@@ -288,6 +290,32 @@ describe('connectMapData', () => {
     stop();
     board.set([checkIn(DALE, CheckInMode.Moving)]);
     expect(store.getSnapshot().hunters).toEqual([]);
+  });
+
+  it('never shows a hunter at a position heard before their last check-out', () => {
+    const client = new FakeClient();
+    const board = new FakeBoard();
+    const store = createMapDataStore();
+    connectMapData({ client, board }, store, {}, () => NOW);
+    // Dale's radio sent a position on the last outing, then he checked out.
+    client.nodes.set(DALE, { ...node(DALE, 'Dale', 'DM', 40.79, -77.86), positionAt: NOW - 1 });
+    board.checkOuts.set(DALE, NOW);
+    board.set([]);
+    expect(store.getSnapshot().hunters).toEqual([]);
+
+    // On the move again with no position yet: not drawn at the old one.
+    board.set([checkIn(DALE, CheckInMode.Moving)]);
+    expect(store.getSnapshot().hunters).toEqual([]);
+    // At a spot: drawn at the spot's pin, not the old position.
+    const spot = { lat: 40.7, lon: -77.7 };
+    board.set([checkIn(DALE, CheckInMode.Spot, { pin: spot })]);
+    expect(store.getSnapshot().hunters.map((h) => h.position)).toEqual([spot]);
+    // A position heard since: that is where he is.
+    client.nodes.set(DALE, { ...node(DALE, 'Dale', 'DM', 40.8, -77.85), positionAt: NOW + 1 });
+    client.fire('position', undefined as never);
+    expect(store.getSnapshot().hunters.map((h) => h.position)).toEqual([
+      { lat: 40.8, lon: -77.85 },
+    ]);
   });
 
   it("keeps the club's open stands in step with check-ins, and none without club stands", () => {

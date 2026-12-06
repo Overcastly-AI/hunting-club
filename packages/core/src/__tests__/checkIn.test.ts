@@ -1,6 +1,6 @@
 import { AppMessageType, CheckInMode, type MeshClient } from '@huntclub/mesh';
 import { collect, tick } from '@huntclub/mesh/testing';
-import { CheckInController, CheckInError } from '../checkIn';
+import { CheckInBoard, CheckInController, CheckInError, type Placement } from '../checkIn';
 import { CORE_CONFIG } from '../config';
 import { HOUR_MS, MINUTE_MS } from '../config';
 import { HOME, T0, onAir, party } from '../testing/party';
@@ -158,6 +158,83 @@ describe('check-in', () => {
       [phones[1]!.client.myNodeNum, phones[2]!.client.myNodeNum].sort(),
     );
     expect(deliveries).toHaveLength(2);
+  });
+});
+
+describe('check-out takes the hunter off every phone, for good', () => {
+  // Stands are optional: a club stand, a spot, and on the move with no stand or pin.
+  const placements: [string, Placement][] = [
+    ['at a club stand', { mode: CheckInMode.Stand, standId: 7, pin: HOME }],
+    ['at a spot', { mode: CheckInMode.Spot, pin: HOME }],
+    ['on the move', { mode: CheckInMode.Moving }],
+  ];
+
+  it.each(placements)(
+    '%s: one CheckOut, and no copy of an earlier CheckIn puts them back',
+    async (_name, placement) => {
+      const { phones, air } = await party({ clubModes: true });
+      const [alice, bob, carol] = phones;
+      const me = alice!.client.myNodeNum;
+      alice!.checkIns.checkIn(placement);
+      await tick(MINUTE_MS);
+      // Changed mode once on the way, then checked out.
+      alice!.checkIns.checkIn({ mode: CheckInMode.Moving });
+      await tick(MINUTE_MS);
+      const [first] = onAir(air, AppMessageType.CheckIn);
+      alice!.checkIns.checkOut();
+      await tick(5_000);
+      expect(onAir(air, AppMessageType.CheckOut)).toHaveLength(1);
+      for (const p of [bob!, carol!]) {
+        expect(p.board.get(me)).toBeUndefined();
+        expect(p.board.checkedOutAt(me)).toEqual(expect.any(Number));
+      }
+
+      // A CheckIn sent before the check-out arrives after it (a slow relay this phone never heard
+      // it from): it is older than the check-out, so nobody puts Alice back on the map.
+      alice!.client.sendAppMessage({ ...first!, id: (first!.id ^ 0xffff) >>> 0 });
+      await tick(5_000);
+      for (const p of [bob!, carol!]) expect(p.board.all).toEqual([]);
+
+      // Checking in again later is a new outing, heard as usual.
+      await tick(MINUTE_MS);
+      alice!.checkIns.checkIn(placement);
+      await tick(5_000);
+      for (const p of [bob!, carol!])
+        expect(p.board.get(me)).toMatchObject({ mode: placement.mode });
+    },
+  );
+
+  it('a board that never heard the check-in still remembers the check-out', async () => {
+    const { phones } = await party({ size: 2 });
+    const [alice, bob] = phones;
+    const me = alice!.client.myNodeNum;
+    alice!.checkIns.checkIn({ mode: CheckInMode.Moving });
+    await tick(5_000);
+    const checkIn = alice!.checkIns.current!;
+    // Bob's app was relaunched after the check-in: a new board, which hears only the check-out.
+    const board = new CheckInBoard(bob!.ctx);
+    alice!.checkIns.checkOut();
+    await tick(5_000);
+    expect(board.checkedOut).toEqual([
+      expect.objectContaining({ node: me, checkInId: checkIn.messageId }),
+    ]);
+    expect(board.all).toEqual([]);
+    board.dispose();
+  });
+
+  it('a late copy of an earlier outing’s CheckOut never ends a newer check-in', async () => {
+    const { phones, air } = await party({ size: 2 });
+    const [alice, bob] = phones;
+    alice!.checkIns.checkIn({ mode: CheckInMode.Moving });
+    await tick(MINUTE_MS);
+    alice!.checkIns.checkOut();
+    await tick(MINUTE_MS);
+    const [old] = onAir(air, AppMessageType.CheckOut);
+    alice!.checkIns.checkIn({ mode: CheckInMode.Spot, pin: HOME });
+    await tick(5_000);
+    alice!.client.sendAppMessage({ ...old!, id: (old!.id ^ 0xffff) >>> 0 });
+    await tick(5_000);
+    expect(bob!.board.get(alice!.client.myNodeNum)).toMatchObject({ mode: CheckInMode.Spot });
   });
 });
 

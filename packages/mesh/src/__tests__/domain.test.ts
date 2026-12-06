@@ -5,6 +5,7 @@ import {
   HARVEST_SEXES,
   HARVEST_SEX_CODES,
   HARVEST_SEX_KEYS,
+  HelpAnswer,
   enumValues,
 } from '../domain';
 
@@ -25,6 +26,14 @@ describe('domain enums', () => {
     for (const key of HARVEST_SEXES) {
       expect(HARVEST_SEX_KEYS[HARVEST_SEX_CODES[key]]).toBe(key);
     }
+  });
+
+  it('Ask for a Hand answer wire codes are frozen', () => {
+    expect({ coming: HelpAnswer.Coming, cantCome: HelpAnswer.CantCome }).toEqual({
+      coming: 1,
+      cantCome: 2,
+    });
+    expect(enumValues(HelpAnswer)).toEqual([1, 2]);
   });
 
   it('enumValues returns only numeric members', () => {
