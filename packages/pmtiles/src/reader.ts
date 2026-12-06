@@ -45,6 +45,9 @@ export interface PmtilesHeader {
 /** Not a PMTiles v3 archive this reader understands. */
 export class PmtilesFormatError extends Error {}
 
+/** No archive at the URL (a 404): not there yet, as against unreachable or failing. */
+export class PmtilesMissingError extends Error {}
+
 export function parseHeader(bytes: Uint8Array): PmtilesHeader {
   if (bytes.length < HEADER_BYTES) throw new PmtilesFormatError('archive is too short');
   const magic = String.fromCharCode(...bytes.subarray(0, MAGIC.length));
@@ -130,7 +133,8 @@ export const streamGunzip: Gunzip = async (bytes) => {
 
 /**
  * Ranges of a file over HTTP (the archive is served as is, e.g. by CloudFront from S3). A
- * server that ignores Range sends the whole file, which is sliced instead.
+ * server that ignores Range sends the whole file, which is sliced instead. A missing file (404)
+ * fails with PmtilesMissingError, any other status with a plain Error.
  */
 export function fetchRangeReader(
   url: string,
@@ -140,6 +144,8 @@ export function fetchRangeReader(
     const response = await fetchBytes(url, {
       headers: { range: `bytes=${offset}-${offset + length - 1}` },
     });
+    if (response.status === 404)
+      throw new PmtilesMissingError(`map pack request failed (${response.status})`);
     if (response.status !== 206 && response.status !== 200)
       throw new Error(`map pack request failed (${response.status})`);
     const bytes = new Uint8Array(await response.arrayBuffer());

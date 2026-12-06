@@ -2,6 +2,8 @@ import {
   BASEMAP_THUMB_NAMES,
   BASEMAPS,
   basemapBySource,
+  hostedArchiveUrl,
+  HOSTED_ARCHIVES,
   mapPackPath,
   polygonBounds,
   tileRangeAt,
@@ -9,11 +11,17 @@ import {
   type MapPack,
   serviceCredit,
 } from '@huntclub/shared';
-import { parseHeader } from '@huntclub/pmtiles/reader';
+import { fetchRangeReader, parseHeader } from '@huntclub/pmtiles/reader';
 import { TILE_TYPE, writePmtiles } from '@huntclub/pmtiles';
 import { basemapPack } from '../map/basemap';
 import { BASEMAP_THUMBS } from '../map/basemapThumbs';
-import { onPackUnreadable, packProtocol, packSource, type ReadyPack } from '../map/packProtocol';
+import {
+  missingTileJson,
+  onPackUnreadable,
+  packProtocol,
+  packSource,
+  type ReadyPack,
+} from '../map/packProtocol';
 import { SAMPLE_PACK, SAMPLE_PROPERTY } from '@huntclub/shared/sample';
 import { readFileSync } from 'node:fs';
 import { samplePackFile } from '../../scripts/samplePackFile';
@@ -27,6 +35,8 @@ import {
   tileBytes,
 } from '../testing/packArchive';
 
+/** Our hosted archives (the contours, public land) at their URLs on the tile host. */
+const HOSTED_ARCHIVE_URLS = HOSTED_ARCHIVES.map((archive) => hostedArchiveUrl(archive));
 const BOUNDS = polygonBounds(SAMPLE_PROPERTY.boundary);
 const [topo] = sampleData().mapPacks as [Extract<MapPack, { status: 'ready' }>];
 const ready = (n: number, source: string, builtAt: string): MapPack => ({
@@ -114,6 +124,40 @@ describe('reading a pack', () => {
     expect(new TextDecoder().decode(bytes)).toBe('lines');
     // Opened once, at its own URL.
     expect(read.mock.calls).toEqual([[url]]);
+  });
+
+  it('draws a hosted archive that is not uploaded yet (a 404) as nothing, quietly, asking once', async () => {
+    const url = HOSTED_ARCHIVE_URLS[0]!;
+    const unreadable = vi.fn();
+    const stop = onPackUnreadable(unreadable);
+    const fetch = vi.fn(async () => new Response(null, { status: 404 }));
+    const protocol = packProtocol({ read: (path) => fetchRangeReader(path, fetch) });
+    try {
+      for (const archiveUrl of HOSTED_ARCHIVE_URLS) {
+        const { data } = await protocol({ url: `pmtiles://${archiveUrl}` });
+        expect(data).toEqual(missingTileJson(archiveUrl));
+        expect(data).toEqual({ tilejson: '3.0.0', tiles: [`pmtiles://${archiveUrl}/{z}/{x}/{y}`] });
+      }
+      // Its tiles are empty (MapLibre draws nothing), with no request and no error.
+      expect((await tileBytes(protocol, `pmtiles://${url}/10/268/410`)).byteLength).toBe(0);
+      expect((await protocol({ url: `pmtiles://${url}` })).data).toEqual(missingTileJson(url));
+      expect(fetch).toHaveBeenCalledTimes(HOSTED_ARCHIVE_URLS.length);
+      expect(unreadable).not.toHaveBeenCalled();
+    } finally {
+      stop();
+    }
+  });
+
+  it.each([
+    ['a server error', async () => new Response(null, { status: 503 })],
+    ['no connection', () => Promise.reject(new TypeError('Failed to fetch'))],
+  ])('still fails a hosted archive on %s, and tries it again', async (_, answer) => {
+    const url = HOSTED_ARCHIVE_URLS[0]!;
+    const fetch = vi.fn(answer);
+    const protocol = packProtocol({ read: (path) => fetchRangeReader(path, fetch) });
+    await expect(protocol({ url: `pmtiles://${url}` })).rejects.toThrow();
+    await expect(protocol({ url: `pmtiles://${url}` })).rejects.toThrow();
+    expect(fetch).toHaveBeenCalledTimes(2);
   });
 
   it('reports an archive it cannot open (not an archive: an index.html at its URL), each try', async () => {
