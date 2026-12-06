@@ -1,0 +1,676 @@
+// The MapLibre styles (the UI Director's MapLibre brief, 2026-12-05): one style catalog for the
+// app (@maplibre/maplibre-react-native) and the web admin (maplibre-gl), built from the layer
+// catalog's choices (mapLayers.ts `mapDraws`), the tile services (maps.ts) and the basemap
+// palettes (@huntclub/design/basemaps). Hunt Hybrid (the default) is the USGS aerial with the
+// shading, water, roads and names over it; Hunt Topo is the same drawing on paper, Night Scout in
+// the dark theme and Night Scout in red light's reds. Every source is free and keyless, and read
+// straight from its host, so a free user never calls our backend.
+
+import {
+  basemapPalettes,
+  basemapText,
+  type BasemapPalette,
+  type BasemapStyleId,
+  type ThemeName,
+} from '@huntclub/design/basemaps';
+
+import {
+  BASEMAP_LAYERS,
+  chooseBasemap,
+  DEFAULT_LAYER_CHOICES,
+  mapDraws,
+  partService,
+  type BasemapBase,
+  type BasemapLayerId,
+  type LayerChoices,
+  type MapDraw,
+} from './mapLayers';
+import { TILE_SERVICES, type TileService, type TileServiceId } from './maps';
+
+/**
+ * A style source or layer as the MapLibre style spec has it. Kept as plain JSON here (no MapLibre
+ * types in the shared package): the app and the web each hand it to their own MapLibre, which
+ * checks it against the spec (and the render check, scripts/mapRenders.ts, draws every style).
+ */
+export type MapStyleSource = { type: 'raster' | 'raster-dem' | 'vector' } & Record<string, unknown>;
+export type MapStyleLayer = {
+  id: string;
+  type: 'background' | 'raster' | 'hillshade' | 'fill' | 'line' | 'symbol';
+  source?: string;
+  'source-layer'?: string;
+  minzoom?: number;
+  maxzoom?: number;
+  filter?: unknown[];
+  layout?: Record<string, unknown>;
+  paint?: Record<string, unknown>;
+};
+export type MapStyle = {
+  version: 8;
+  name: string;
+  glyphs?: string;
+  sources: Record<string, MapStyleSource>;
+  layers: MapStyleLayer[];
+};
+
+/**
+ * OpenFreeMap's glyphs for the basemap's names (Noto Sans: the owner's font decision for map
+ * labels is open; the club's own names on the web are Archivo). The app's offline packs save the
+ * ranges a style uses.
+ */
+export const STYLE_GLYPHS = 'https://tiles.openfreemap.org/fonts/{fontstack}/{range}.pbf';
+
+const FONT = {
+  regular: ['Noto Sans Regular'],
+  bold: ['Noto Sans Bold'],
+  italic: ['Noto Sans Italic'],
+} as const;
+
+/** Source and layer id of the club's map pack, drawn right above the base where it covers the map. */
+export const CLUB_PACK_SOURCE = 'club-pack';
+
+/** Layer id of red light's veil over the imagery and the shading. */
+export const RED_LIGHT_VEIL = 'red-light-veil';
+
+/**
+ * The pre-built contour tiles (docs/research/contours-pipeline-2026-12-06.md): a vector source
+ * whose `contour` layer has each line's `ele_ft` and `index` (1 on the 200 ft lines, 100 ft from
+ * zoom 15), read from a PMTiles archive (hosted, and in club packs).
+ */
+export type ContourSource = {
+  /** `pmtiles://` URL of the archive (or a TileJSON). */
+  url: string;
+  attribution: string;
+};
+
+/**
+ * The contour tiles' slot: null until the pipeline ships, so no style draws vector contours yet
+ * and the Contours overlay is the USGS export. Setting it draws them in every style (the
+ * palettes' `contour` colours), with their elevation labels.
+ */
+export const CONTOUR_SOURCE: ContourSource | null = null;
+
+/** The palette a part of the map is drawn in: the aerial's (Hybrid), or the paper's for the theme. */
+export function stylePalette(base: BasemapBase, theme: ThemeName): BasemapPalette {
+  return basemapPalettes[styleIdFor(base, theme)];
+}
+
+/** Which style a base is drawn as in a theme. */
+export function styleIdFor(base: BasemapBase, theme: ThemeName): BasemapStyleId {
+  if (theme === 'red') return 'redLight';
+  if (base === 'imagery') return 'hybrid';
+  return theme === 'dark' ? 'nightScout' : 'topo';
+}
+
+/** Whether the map is drawn on light paper (the club's lines take their stronger stroke). */
+export const isLightMap = (basemap: BasemapLayerId, theme: ThemeName): boolean =>
+  stylePalette(BASEMAP_LAYERS[basemap].base, theme).light;
+
+/** `#rrggbb` at an alpha, as CSS rgba(). */
+function rgba(hex: string, alpha: number): string {
+  const [r, g, b] = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16));
+  return `rgba(${r}, ${g}, ${b}, ${alpha})`;
+}
+
+/** A zoom curve for a size, interpolated exponentially between [zoom, value] stops. */
+const curve = (...stops: [number, number][]) => [
+  'interpolate',
+  ['exponential', 1.4],
+  ['zoom'],
+  ...stops.flat(),
+];
+
+const NAME = ['get', 'name'];
+const inClass = (...classes: string[]) => ['in', ['get', 'class'], ['literal', classes]];
+const notTunnel = ['!=', ['get', 'brunnel'], 'tunnel'];
+
+/** A source's MapLibre definition. */
+function sourceSpec(service: TileService): MapStyleSource {
+  const range = {
+    ...(service.minTileZoom > 0 ? { minzoom: service.minTileZoom } : {}),
+    maxzoom: service.maxTileZoom,
+    attribution: service.credit,
+  };
+  if (service.format === 'vector') return { type: 'vector', url: service.tileUrl, ...range };
+  if (service.format === 'raster-dem')
+    return {
+      type: 'raster-dem',
+      tiles: [service.tileUrl],
+      tileSize: service.tileSize,
+      encoding: 'terrarium',
+      ...range,
+    };
+  return { type: 'raster', tiles: [service.tileUrl], tileSize: service.tileSize, ...range };
+}
+
+/** Text on its halo, at an opacity. */
+const textPaint = (palette: BasemapPalette, opacity: number, color = palette.label.text) => ({
+  'text-color': color,
+  'text-halo-color': palette.label.halo,
+  'text-halo-width': basemapText.halo,
+  'text-halo-blur': 0.4,
+  'text-opacity': opacity,
+});
+
+/** A name along a line (a road, a creek). */
+const lineName = (size: number, font: readonly string[]) => ({
+  'symbol-placement': 'line',
+  'text-field': NAME,
+  'text-font': font,
+  'text-size': size,
+  'text-max-angle': 30,
+  'symbol-spacing': 320,
+});
+
+/** One part's layers: what it draws under every name (fills, rasters, lines) and its names. */
+type PartLayers = { under: MapStyleLayer[]; names: MapStyleLayer[] };
+
+const none: PartLayers = { under: [], names: [] };
+
+/** What a part needs to be drawn: its palette, the imagery's paint, sources and contours. */
+type PartContext = {
+  palette: BasemapPalette;
+  source: (id: TileServiceId) => string;
+  contours: ContourSource | null;
+};
+
+/** Raster paint for imagery: the palette's lift, or red light's grey under its veil. */
+function imageryPaint(palette: BasemapPalette, opacity: number): Record<string, unknown> {
+  const veil = palette.veil;
+  const lift = basemapPalettes.hybrid.imagery;
+  return {
+    ...(opacity < 1 ? { 'raster-opacity': opacity } : {}),
+    ...(veil
+      ? { 'raster-saturation': veil.saturation, 'raster-brightness-max': veil.brightnessMax }
+      : { 'raster-contrast': lift.contrast, 'raster-saturation': lift.saturation }),
+  };
+}
+
+/** A USGS raster (the aerial, public land, the contour export) at an opacity. */
+function rasterPart(
+  id: string,
+  service: TileServiceId,
+  ctx: PartContext,
+  opacity: number,
+): PartLayers {
+  return {
+    under: [
+      {
+        id,
+        type: 'raster',
+        source: ctx.source(service),
+        paint: imageryPaint(ctx.palette, opacity),
+      },
+    ],
+    names: [],
+  };
+}
+
+/** The paper's timber and grass (OpenMapTiles `landcover`). */
+function paperPart(ctx: PartContext): PartLayers {
+  const cover = ctx.palette.cover;
+  if (!cover) return none;
+  const source = ctx.source('vectors');
+  const fill = (id: string, classes: string[], color: string): MapStyleLayer => ({
+    id,
+    type: 'fill',
+    source,
+    'source-layer': 'landcover',
+    filter: inClass(...classes),
+    paint: { 'fill-color': color, 'fill-opacity': cover.opacity },
+  });
+  return {
+    under: [
+      fill('paper-grass', ['grass', 'farmland', 'wetland'], cover.grass),
+      fill('paper-wood', ['wood', 'forest'], cover.wood),
+    ],
+    names: [],
+  };
+}
+
+/** The shading from the elevation tiles, lit from the northwest. */
+function hillshadePart(ctx: PartContext, opacity: number): PartLayers {
+  const { shade } = ctx.palette;
+  return {
+    under: [
+      {
+        id: 'hillshade',
+        type: 'hillshade',
+        source: ctx.source('dem'),
+        paint: {
+          'hillshade-illumination-direction': 315,
+          'hillshade-exaggeration': shade.exaggeration * opacity,
+          'hillshade-shadow-color': shade.shadow,
+          'hillshade-highlight-color': rgba(shade.highlight, shade.highlightAlpha),
+          'hillshade-accent-color': shade.accent,
+        },
+      },
+    ],
+    names: [],
+  };
+}
+
+/** Lakes and ponds, rivers and creeks, and their names (OpenMapTiles `water`, `waterway`). */
+function waterPart(ctx: PartContext, opacity: number): PartLayers {
+  const { water } = ctx.palette;
+  const source = ctx.source('vectors');
+  return {
+    under: [
+      {
+        id: 'water-fill',
+        type: 'fill',
+        source,
+        'source-layer': 'water',
+        filter: notTunnel,
+        paint: { 'fill-color': water.fill, 'fill-opacity': 0.85 * opacity },
+      },
+      {
+        id: 'water-river',
+        type: 'line',
+        source,
+        'source-layer': 'waterway',
+        filter: ['all', notTunnel, inClass('river', 'canal')],
+        layout: { 'line-cap': 'round', 'line-join': 'round' },
+        paint: {
+          'line-color': water.line,
+          'line-width': curve([9, 1], [14, 2.5], [18, 6]),
+          'line-opacity': opacity,
+        },
+      },
+      {
+        id: 'water-creek',
+        type: 'line',
+        source,
+        'source-layer': 'waterway',
+        minzoom: 11,
+        filter: ['all', notTunnel, ['!', inClass('river', 'canal')]],
+        layout: { 'line-cap': 'round', 'line-join': 'round' },
+        paint: {
+          'line-color': water.line,
+          'line-width': curve([11, 0.6], [14, 1.3], [18, 3]),
+          'line-opacity': opacity,
+        },
+      },
+    ],
+    names: [
+      {
+        id: 'water-name-creek',
+        type: 'symbol',
+        source,
+        'source-layer': 'waterway',
+        minzoom: 13,
+        layout: lineName(basemapText.min, FONT.italic),
+        paint: textPaint(ctx.palette, opacity, water.label),
+      },
+      {
+        id: 'water-name',
+        type: 'symbol',
+        source,
+        'source-layer': 'water_name',
+        minzoom: 12,
+        layout: {
+          'text-field': NAME,
+          'text-font': FONT.italic,
+          'text-size': basemapText.min,
+          'text-max-width': 8,
+        },
+        paint: textPaint(ctx.palette, opacity, water.label),
+      },
+    ],
+  };
+}
+
+/** Roads over their casings, tracks and trails dashed, and their names (`transportation`). */
+function roadsPart(ctx: PartContext, opacity: number): PartLayers {
+  const { roads, trail } = ctx.palette;
+  const source = ctx.source('vectors');
+  const majorClasses = ['motorway', 'trunk', 'primary', 'secondary'];
+  const minorClasses = ['tertiary', 'minor', 'service', 'unclassified', 'residential'];
+  const major: [number, number][] = [
+    [8, 1],
+    [12, 2.2],
+    [14, 3.6],
+    [18, 12],
+  ];
+  const minor: [number, number][] = [
+    [11, 0.5],
+    [14, 1.8],
+    [18, 7],
+  ];
+  /** A casing: the line's own stops, a px wider each side. */
+  const casing = (stops: [number, number][]) => curve(...stops.map(([z, w]): [number, number] => [z, w + 2]));
+  const line = (
+    id: string,
+    classes: string[],
+    color: string,
+    width: unknown,
+    extra: Partial<MapStyleLayer> = {},
+  ): MapStyleLayer => ({
+    id,
+    type: 'line',
+    source,
+    'source-layer': 'transportation',
+    filter: ['all', notTunnel, inClass(...classes)],
+    layout: { 'line-cap': 'round', 'line-join': 'round' },
+    ...extra,
+    paint: {
+      'line-color': color,
+      'line-width': width,
+      'line-opacity': opacity,
+      ...(extra.paint ?? {}),
+    },
+  });
+  const dashed = (id: string, cls: string, color: string, minzoom: number, dash: number[]) =>
+    line(id, [cls], color, curve([minzoom, 0.8], [15, 1.6], [18, 3]), {
+      minzoom,
+      layout: { 'line-join': 'round' },
+      paint: { 'line-dasharray': dash },
+    });
+  return {
+    under: [
+      dashed('roads-track', 'track', trail.track, 11, [3, 2]),
+      dashed('roads-path', 'path', trail.path, 12, [2, 1.6]),
+      line('roads-minor-casing', minorClasses, roads.minor.casing, casing(minor), { minzoom: 11 }),
+      line('roads-minor', minorClasses, roads.minor.line, curve(...minor), { minzoom: 11 }),
+      line('roads-major-casing', majorClasses, roads.major.casing, casing(major)),
+      line('roads-major', majorClasses, roads.major.line, curve(...major)),
+    ],
+    names: [
+      {
+        id: 'roads-name',
+        type: 'symbol',
+        source,
+        'source-layer': 'transportation_name',
+        minzoom: 13,
+        filter: ['!', inClass('rail', 'transit', 'ferry')],
+        layout: lineName(basemapText.min, FONT.bold),
+        paint: textPaint(ctx.palette, opacity),
+      },
+    ],
+  };
+}
+
+/** State and county lines, park and forest edges (a hint), and places, peaks and points. */
+function labelsPart(ctx: PartContext, opacity: number): PartLayers {
+  const { palette } = ctx;
+  const source = ctx.source('vectors');
+  const placeSize = [
+    'match',
+    ['get', 'class'],
+    'city',
+    basemapText.city,
+    'town',
+    basemapText.town,
+    basemapText.min,
+  ];
+  return {
+    under: [
+      {
+        id: 'labels-park-edge',
+        type: 'line',
+        source,
+        'source-layer': 'park',
+        minzoom: 8,
+        layout: { 'line-join': 'round' },
+        paint: {
+          'line-color': palette.parkEdge,
+          'line-width': curve([8, 1], [13, 1.6], [16, 2.4]),
+          'line-opacity': 0.9 * opacity,
+        },
+      },
+      {
+        id: 'labels-boundary',
+        type: 'line',
+        source,
+        'source-layer': 'boundary',
+        filter: ['all', ['in', ['get', 'admin_level'], ['literal', [4, 6]]], ['!=', ['get', 'maritime'], 1]],
+        layout: { 'line-join': 'round' },
+        paint: {
+          'line-color': palette.boundary,
+          'line-width': curve([5, 0.8], [12, 1.4], [16, 2]),
+          'line-dasharray': [3, 2],
+          'line-opacity': 0.8 * opacity,
+        },
+      },
+    ],
+    names: [
+      {
+        id: 'labels-poi',
+        type: 'symbol',
+        source,
+        'source-layer': 'poi',
+        minzoom: 13,
+        filter: ['<=', ['get', 'rank'], ['step', ['zoom'], 3, 14, 12, 15, 30]],
+        layout: {
+          'text-field': NAME,
+          'text-font': FONT.regular,
+          'text-size': basemapText.min,
+          'text-max-width': 8,
+        },
+        paint: textPaint(palette, opacity),
+      },
+      {
+        id: 'labels-peak',
+        type: 'symbol',
+        source,
+        'source-layer': 'mountain_peak',
+        minzoom: 11,
+        layout: {
+          'text-field': [
+            'case',
+            ['has', 'ele_ft'],
+            [
+              'format',
+              NAME,
+              {},
+              '\n',
+              {},
+              ['concat', ['number-format', ['get', 'ele_ft'], { locale: 'en-US' }], "'"],
+              {},
+            ],
+            NAME,
+          ],
+          'text-font': FONT.regular,
+          'text-size': basemapText.min,
+          'text-max-width': 8,
+        },
+        paint: textPaint(palette, opacity),
+      },
+      {
+        id: 'labels-place',
+        type: 'symbol',
+        source,
+        'source-layer': 'place',
+        filter: inClass(
+          'state',
+          'city',
+          'town',
+          'village',
+          'hamlet',
+          'suburb',
+          'locality',
+          'isolated_dwelling',
+        ),
+        layout: {
+          'text-field': NAME,
+          'text-font': FONT.bold,
+          'text-size': placeSize,
+          'text-max-width': 8,
+        },
+        paint: textPaint(palette, opacity),
+      },
+    ],
+  };
+}
+
+/** The pre-built contours: minor and index lines, labels on the index lines. */
+function vectorContours(ctx: PartContext, opacity: number): PartLayers {
+  const { contour } = ctx.palette;
+  const source = 'contours';
+  const isIndex = ['==', ['get', 'index'], 1];
+  const contourLine = (id: string, index: boolean, color: string, width: unknown) => ({
+    id,
+    type: 'line' as const,
+    source,
+    'source-layer': 'contour',
+    filter: index ? isIndex : ['!', isIndex],
+    layout: { 'line-join': 'round' },
+    paint: { 'line-color': color, 'line-width': width, 'line-opacity': opacity },
+  });
+  return {
+    under: [
+      contourLine('contours-minor', false, contour.minor, curve([12, 0.5], [16, 1])),
+      contourLine('contours-index', true, contour.index, curve([12, 1], [16, 1.8])),
+    ],
+    names: [
+      {
+        id: 'contours-label',
+        type: 'symbol',
+        source,
+        'source-layer': 'contour',
+        minzoom: 13,
+        filter: isIndex,
+        layout: {
+          ...lineName(basemapText.min, FONT.regular),
+          'text-field': ['concat', ['number-format', ['get', 'ele_ft'], { locale: 'en-US' }], "'"],
+        },
+        paint: textPaint(ctx.palette, opacity, contour.label),
+      },
+    ],
+  };
+}
+
+/** One part's layers. */
+function partLayers(draw: MapDraw, ctx: PartContext): PartLayers {
+  switch (draw.part) {
+    case 'imagery':
+      return rasterPart('imagery', 'aerial', ctx, draw.opacity);
+    case 'paper':
+      return paperPart(ctx);
+    case 'publicLand':
+      return rasterPart('public-land', 'publicLand', ctx, draw.opacity);
+    case 'hillshade':
+      return hillshadePart(ctx, draw.opacity);
+    case 'water':
+      return waterPart(ctx, draw.opacity);
+    case 'contours':
+      return ctx.contours
+        ? vectorContours(ctx, draw.opacity)
+        : rasterPart('contours', 'contours', ctx, draw.opacity);
+    case 'roads':
+      return roadsPart(ctx, draw.opacity);
+    case 'labels':
+      return labelsPart(ctx, draw.opacity);
+  }
+}
+
+export type MapStyleOptions = {
+  /** The theme the map is drawn in: Topo is Night Scout in the dark, everything red in red light. */
+  theme: ThemeName;
+  /** The club's map pack, as a raster source each surface reads its own way (app: the file). */
+  clubPack?: MapStyleSource | null;
+  /** The pre-built contours (CONTOUR_SOURCE unless given). */
+  contours?: ContourSource | null;
+};
+
+/**
+ * The MapLibre style for the parts a set of choices draws (`mapDraws`), bottom first: the ground,
+ * the base (the aerial, or the paper's timber), the club's map pack right above it where it
+ * covers the map (it is read from the phone, so it shows with no signal), then each overlay, red
+ * light's veil over the imagery and shading, every line, and every name on top. The club's areas,
+ * property line, stands, names and hunters are drawn over the whole style by the app and the web.
+ */
+export function buildMapStyle(choices: LayerChoices, options: MapStyleOptions): MapStyle {
+  const draws = mapDraws(choices);
+  const base = BASEMAP_LAYERS[choices.basemap].base;
+  const palette = stylePalette(base, options.theme);
+  const contours = options.contours === undefined ? CONTOUR_SOURCE : options.contours;
+  const ctx: PartContext = {
+    palette,
+    source: (id) => TILE_SERVICES[id].source,
+    contours,
+  };
+  const parts = draws.map((draw) => ({ draw, layers: partLayers(draw, ctx) }));
+  const services = [
+    ...new Set(
+      draws.flatMap((d) =>
+        d.part === 'contours' && contours ? [] : [partService(d.part)],
+      ),
+    ),
+  ];
+  const sources: Record<string, MapStyleSource> = Object.fromEntries(
+    services.map((id) => [TILE_SERVICES[id].source, sourceSpec(TILE_SERVICES[id])]),
+  );
+  if (contours && draws.some((d) => d.part === 'contours'))
+    sources.contours = { type: 'vector', url: contours.url, attribution: contours.attribution };
+  const ground: MapStyleLayer = {
+    id: 'ground',
+    type: 'background',
+    paint: { 'background-color': palette.ground },
+  };
+  const [baseLayers, ...overlays] = parts;
+  const pack: MapStyleLayer[] = [];
+  if (options.clubPack) {
+    sources[CLUB_PACK_SOURCE] = options.clubPack;
+    pack.push({
+      id: CLUB_PACK_SOURCE,
+      type: 'raster',
+      source: CLUB_PACK_SOURCE,
+      paint: imageryPaint(palette, 1),
+    });
+  }
+  // Red light's veil dims what lights the screen (imagery, public land, the shading) under the
+  // lines and names drawn in its reds.
+  const shaded = overlays.filter((p) => p.draw.part === 'publicLand' || p.draw.part === 'hillshade');
+  const lines = overlays.filter((p) => !shaded.includes(p));
+  const veil: MapStyleLayer[] = palette.veil
+    ? [
+        {
+          id: RED_LIGHT_VEIL,
+          type: 'background',
+          paint: { 'background-color': palette.veil.veil, 'background-opacity': palette.veil.veilOpacity },
+        },
+      ]
+    : [];
+  const layers = [
+    ground,
+    ...baseLayers!.layers.under,
+    ...pack,
+    ...shaded.flatMap((p) => p.layers.under),
+    ...veil,
+    ...lines.flatMap((p) => p.layers.under),
+    ...parts.flatMap((p) => p.layers.names),
+  ];
+  const usesGlyphs = layers.some((l) => l.type === 'symbol');
+  return {
+    version: 8,
+    name: palette.name,
+    ...(usesGlyphs ? { glyphs: STYLE_GLYPHS } : {}),
+    sources,
+    layers,
+  };
+}
+
+/** A basemap layer's style with no overlays switched on (its preset's own, if any). */
+export const basemapStyle = (basemap: BasemapLayerId, options: MapStyleOptions): MapStyle =>
+  buildMapStyle(chooseBasemap(DEFAULT_LAYER_CHOICES, basemap), options);
+
+/**
+ * The style an offline pack of one service downloads with (the app's OfflineManager needs a
+ * style): that service alone, drawn as the map draws it, so its tiles (and for the vectors, the
+ * glyphs of every name) are the ones the live map asks for. The vectors are Topo's drawing:
+ * every vector layer any style reads.
+ */
+export function serviceStyle(service: TileServiceId): MapStyle {
+  if (service === 'vectors') return basemapStyle('topo', { theme: 'light', contours: null });
+  const spec = TILE_SERVICES[service];
+  const layer: MapStyleLayer =
+    spec.format === 'raster-dem'
+      ? { id: spec.source, type: 'hillshade', source: spec.source }
+      : { id: spec.source, type: 'raster', source: spec.source };
+  return {
+    version: 8,
+    name: spec.label,
+    sources: { [spec.source]: sourceSpec(spec) },
+    layers: [layer],
+  };
+}
