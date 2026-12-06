@@ -570,8 +570,8 @@ const fillsOpenMap = async (page: Page, label: string, problems: string[]) => {
       // The shape being edited (its corners' middles: an area, or the line), else the property line.
       const corners = [...document.querySelectorAll('${slot('drawDot')}')].map(box)
         .map((d) => { const x = (d.left + d.right) / 2, y = (d.top + d.bottom) / 2; return { left: x, right: x, top: y, bottom: y }; });
-      const line = drawn(document.querySelector('${CLUB_MAP}'), 'data-line');
-      const lines = corners.length ? corners : line ? [line] : [];
+      const drawnLine = drawn(document.querySelector('${CLUB_MAP}'), 'data-line');
+      const lines = corners.length ? corners : drawnLine ? [drawnLine] : [];
       const line = lines.length ? { left: Math.min(...lines.map((l) => l.left)), top: Math.min(...lines.map((l) => l.top)),
         right: Math.max(...lines.map((l) => l.right)), bottom: Math.max(...lines.map((l) => l.bottom)) } : null;
       return { open, line, dots: [...document.querySelectorAll('${slot('drawDot')}')].map(box) };
