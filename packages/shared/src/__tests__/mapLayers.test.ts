@@ -1,13 +1,7 @@
 import { PUBLIC_LAND_CLASSES, publicLand } from '@huntclub/design/publicLand';
 
-import {
-  BASEMAPS,
-  OVERLAY_TILES,
-  PUBLIC_LAND_MANAGERS,
-  STYLE_TILES,
-  TILE_SERVICES,
-  USGS_BASEMAP_ORIGIN,
-} from '../maps';
+import { BASEMAPS, STYLE_TILES, TILE_SERVICES, USGS_BASEMAP_ORIGIN } from '../maps';
+import { PUBLIC_LAND_MANAGERS } from '../publicLand';
 import {
   APP_ONLY_NOTE,
   BASEMAP_LAYER_IDS,
@@ -163,12 +157,12 @@ describe('the map layer catalog', () => {
       ['roads', 'hunting', 'vectors', 'pack'],
       ['labels', 'hunting', 'vectors', 'pack'],
     ]);
-    expect(OVERLAY_LAYERS.publicLand.label).toBe(OVERLAY_TILES.publicLand.label);
+    expect(OVERLAY_LAYERS.publicLand.label).toBe(TILE_SERVICES.publicLand.label);
     // Our own contours, read from the tile host (live on the phone; a club pack carries them).
     expect(OVERLAY_LAYERS.contours.label).toBe('Contours');
     expect(OVERLAY_LAYERS.contours.label).toBe(TILE_SERVICES.contours.label);
     expect(savedServices(OVERLAY_LAYERS.contours)).toEqual([]);
-    // Exports badge Needs signal even where everything is saved; cached ones Offline once saved.
+    // Our archives badge Needs signal even where everything is saved; cached ones Offline once saved.
     expect(layerBadge(OVERLAY_LAYERS.publicLand, true)).toBe(NEEDS_SIGNAL_BADGE);
     expect(layerBadge(OVERLAY_LAYERS.hillshade, true)).toBe(OFFLINE_BADGE);
     expect(layerBadge(OVERLAY_LAYERS.hillshade, false)).toBe(NEEDS_SIGNAL_BADGE);
@@ -191,7 +185,7 @@ describe('the map layer catalog', () => {
     expect(lines.find((l) => l.term === 'Offline')!.text).toMatch(
       /^Yes, once saved on the phone: about [\d.]+ (MB|KB) per square mile \(640 acres\)\.$/,
     );
-    // Hybrid saves the aerial, the elevation and the vectors; the public land export is live only.
+    // Hybrid saves the aerial, the elevation and the vectors; the public land archive is live only.
     expect(savedServices(BASEMAP_LAYERS.hybrid)).toEqual(['aerial', 'dem', 'vectors']);
     expect(savedServices(BASEMAP_LAYERS.topo)).toEqual(['vectors', 'dem']);
     expect(savedServices(OVERLAY_LAYERS.water)).toEqual(['vectors']);
@@ -294,8 +288,10 @@ describe('public land', () => {
       defaultOpacity: 'medium',
     });
     expect(layerBadge(layer, true)).toBe(NEEDS_SIGNAL_BADGE);
-    expect(layer.info.source).toBe('USGS Gap Analysis Project, PAD-US 4');
-    expect(layer.vintage).toMatch(/PAD-US 4, published 2024/);
+    expect(layer.info.source).toBe(
+      'USGS Gap Analysis Project, PAD-US 4.1 (public domain), tiled by Hunt Club Mesh',
+    );
+    expect(layer.vintage).toBe('PAD-US 4.1, published March 2025');
   });
 
   it('says how far to trust it, and never that a hunter may hunt there', () => {
@@ -320,7 +316,7 @@ describe('public land', () => {
     expect(layer.legend!.note).toBe('Not a right to hunt');
   });
 
-  it('names the six classes our renderer draws, each in its palette colour', () => {
+  it('names the six classes the style draws, each in its palette colour', () => {
     const { stops } = layer.legend!;
     expect(stops).toEqual(
       PUBLIC_LAND_CLASSES.map((id) => ({

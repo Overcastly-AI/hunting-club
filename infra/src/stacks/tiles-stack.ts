@@ -10,14 +10,14 @@ import * as targets from 'aws-cdk-lib/aws-route53-targets';
 import * as s3 from 'aws-cdk-lib/aws-s3';
 import type { Construct } from 'constructs';
 import {
-  CONTOURS_PREFIX,
+  HOSTED_ARCHIVES,
   OPENFREEMAP_TILEJSON,
   TILE_CACHE_SECONDS,
   TILE_MIRRORS,
   tileHostName,
   type TileCache,
 } from '@huntclub/shared/tileHost';
-import { API_ENV, contoursUploadRoleName, tileBucketName, type EnvConfig } from '../../config';
+import { API_ENV, tileBucketName, tileUploadRoleName, type EnvConfig } from '../../config';
 import { NodeLambda } from '../constructs/node-lambda';
 
 export interface TilesStackProps extends StackProps {
@@ -37,7 +37,8 @@ export const TILEJSON_REFRESH = Duration.hours(1);
  * The tile host (owner decision D4): one CloudFront distribution at `tiles.<domain>` that mirrors
  * every upstream tile the style catalog reads (TILE_MIRRORS in @huntclub/shared, one behaviour
  * each, at the upstream's own path, so no function rewrites anything) and serves the tile bucket:
- * our copy of OpenFreeMap's TileJSON and the pre-built contours. Pay per use only: CloudFront,
+ * our copy of OpenFreeMap's TileJSON and our pre-built archives (HOSTED_ARCHIVES: the contours
+ * and public land). Pay per use only: CloudFront,
  * S3, an hourly Lambda and no Lambda@Edge. Tiles only, cached long at the edge (TILE_CACHE_SECONDS).
  */
 export class TilesStack extends Stack {
@@ -50,8 +51,8 @@ export class TilesStack extends Stack {
     const { config } = props;
     this.hostName = tileHostName(config.domainName);
 
-    // Range reads of the contours from the web admin's origin (and any other: free users' maps
-    // read it too) need CORS from S3 itself for a preflight.
+    // Range reads of our archives from the web admin's origin (and any other: free users' maps
+    // read them too) need CORS from S3 itself for a preflight.
     this.bucket = new s3.Bucket(this, 'TileBucket', {
       bucketName: tileBucketName(config),
       blockPublicAccess: s3.BlockPublicAccess.BLOCK_ALL,
@@ -82,27 +83,24 @@ export class TilesStack extends Stack {
     });
 
     // One cache policy per lifetime: the edge keeps a tile at least that long whatever the
-    // upstream says (TTLs all equal), keyed by path only, or path and query for an export.
+    // upstream says (TTLs all equal), keyed by path only.
     const policies = new Map<string, cloudfront.CachePolicy>();
-    const cachePolicy = (cache: TileCache, query: boolean) => {
-      const key = `${cache}${query ? 'Query' : ''}`;
-      let policy = policies.get(key);
+    const cachePolicy = (cache: TileCache) => {
+      let policy = policies.get(cache);
       if (!policy) {
         const ttl = Duration.seconds(TILE_CACHE_SECONDS[cache]);
-        policy = new cloudfront.CachePolicy(this, `Cache-${key}`, {
-          comment: `${this.hostName} tiles, ${cache}${query ? ', by query' : ''}`,
+        policy = new cloudfront.CachePolicy(this, `Cache-${cache}`, {
+          comment: `${this.hostName} tiles, ${cache}`,
           minTtl: ttl,
           defaultTtl: ttl,
           maxTtl: ttl,
-          queryStringBehavior: query
-            ? cloudfront.CacheQueryStringBehavior.all()
-            : cloudfront.CacheQueryStringBehavior.none(),
+          queryStringBehavior: cloudfront.CacheQueryStringBehavior.none(),
           headerBehavior: cloudfront.CacheHeaderBehavior.none(),
           cookieBehavior: cloudfront.CacheCookieBehavior.none(),
           enableAcceptEncodingGzip: true,
           enableAcceptEncodingBrotli: true,
         });
-        policies.set(key, policy);
+        policies.set(cache, policy);
       }
       return policy;
     };
@@ -128,12 +126,11 @@ export class TilesStack extends Stack {
     const behavior = (
       origin: cloudfront.IOrigin,
       cache: TileCache,
-      query = false,
     ): cloudfront.BehaviorOptions => ({
       origin,
       viewerProtocolPolicy: cloudfront.ViewerProtocolPolicy.REDIRECT_TO_HTTPS,
       allowedMethods: cloudfront.AllowedMethods.ALLOW_GET_HEAD,
-      cachePolicy: cachePolicy(cache, query),
+      cachePolicy: cachePolicy(cache),
       responseHeadersPolicy,
       compress: true,
     });
@@ -146,13 +143,12 @@ export class TilesStack extends Stack {
             originSslProtocols: [cloudfront.OriginSslPolicy.TLS_V1_2],
           }),
           m.cache,
-          m.query,
         ),
       ]),
     );
 
     this.distribution = new cloudfront.Distribution(this, 'Distribution', {
-      comment: `${this.hostName} map tiles (mirrors and contours)`,
+      comment: `${this.hostName} map tiles (mirrors, contours and public land)`,
       domainNames: [this.hostName],
       certificate,
       minimumProtocolVersion: cloudfront.SecurityPolicyProtocol.TLS_V1_2_2021,
@@ -163,13 +159,19 @@ export class TilesStack extends Stack {
       defaultBehavior: behavior(bucketOrigin, 'hour'),
       additionalBehaviors: {
         [`/${OPENFREEMAP_TILEJSON.key}`]: behavior(bucketOrigin, 'hour'),
-        // Range reads; a preflight goes to S3, which answers it from the bucket's CORS.
-        [`/${CONTOURS_PREFIX}*`]: {
-          ...behavior(bucketOrigin, 'year'),
-          allowedMethods: cloudfront.AllowedMethods.ALLOW_GET_HEAD_OPTIONS,
-          cachedMethods: cloudfront.CachedMethods.CACHE_GET_HEAD_OPTIONS,
-          originRequestPolicy: cloudfront.OriginRequestPolicy.CORS_S3_ORIGIN,
-        },
+        // Our archives, by range (versioned keys: a year); a preflight goes to S3, which answers
+        // it from the bucket's CORS.
+        ...Object.fromEntries(
+          HOSTED_ARCHIVES.map((archive) => [
+            `/${archive.prefix}*`,
+            {
+              ...behavior(bucketOrigin, 'year'),
+              allowedMethods: cloudfront.AllowedMethods.ALLOW_GET_HEAD_OPTIONS,
+              cachedMethods: cloudfront.CachedMethods.CACHE_GET_HEAD_OPTIONS,
+              originRequestPolicy: cloudfront.OriginRequestPolicy.CORS_S3_ORIGIN,
+            },
+          ]),
+        ),
         ...mirrors,
       },
     });
@@ -194,11 +196,13 @@ export class TilesStack extends Stack {
       targets: [new eventTargets.LambdaFunction(tileJson.function, { retryAttempts: 2 })],
     });
 
-    // The Contours workflow (.github/workflows/contours.yml) uploads a build with this role:
-    // GitHub OIDC for this repo's environment only, writing only under contours/.
-    const uploader = new iam.Role(this, 'ContoursUpload', {
-      roleName: contoursUploadRoleName(config),
-      description: 'GitHub Actions Contours workflow: uploads contour builds to the tile bucket',
+    // The archive build workflows (.github/workflows/contours.yml, public-land.yml) upload a
+    // build with this role: GitHub OIDC for this repo's environment only, writing only under
+    // the hosted archives' prefixes.
+    const uploader = new iam.Role(this, 'TilesUpload', {
+      roleName: tileUploadRoleName(config),
+      description:
+        'GitHub Actions archive builds (contours, public land): upload to the tile bucket',
       maxSessionDuration: Duration.hours(1),
       assumedBy: new iam.WebIdentityPrincipal(config.github.oidcProviderArn, {
         StringEquals: {
@@ -207,11 +211,12 @@ export class TilesStack extends Stack {
         },
       }),
     });
-    // Read and delete too: shards are staged under contours/<version>/shards/ and joined.
-    this.bucket.grantReadWrite(uploader, `${CONTOURS_PREFIX}*`);
+    // Read and delete too: contour shards are staged under contours/<version>/shards/ and joined.
+    for (const archive of HOSTED_ARCHIVES)
+      this.bucket.grantReadWrite(uploader, `${archive.prefix}*`);
 
     new CfnOutput(this, 'TileHost', { value: `https://${this.hostName}` });
     new CfnOutput(this, 'TileBucketName', { value: this.bucket.bucketName });
-    new CfnOutput(this, 'ContoursUploadRoleArn', { value: uploader.roleArn });
+    new CfnOutput(this, 'TilesUploadRoleArn', { value: uploader.roleArn });
   }
 }

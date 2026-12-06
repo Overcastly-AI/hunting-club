@@ -16,13 +16,15 @@ on:
   pull_request:
     paths:
       - 'infra/src/contours/**'
+      - 'infra/src/tileBuild/**'
       - 'infra/bin/contours.ts'
       - 'packages/shared/src/contours.ts'
       - '.github/workflows/contours.yml'
+      - '.github/actions/tile-build-setup/**'
   workflow_dispatch:
     inputs:
       regions:
-        description: Regions (CONTOUR_REGIONS in infra/src/contours/plan.ts), comma-separated
+        description: Regions (TILE_REGIONS in infra/src/tileBuild/regions.ts), comma-separated
         default: alabama,dev-clubs
       shards:
         description: Parallel build jobs
@@ -34,9 +36,6 @@ on:
 permissions:
   contents: read
 
-env:
-  APT_PACKAGES: gdal-bin tippecanoe
-
 jobs:
   check:
     name: Build one cell and check it
@@ -45,15 +44,7 @@ jobs:
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
-        with:
-          node-version-file: .nvmrc
-          cache: npm
-      - name: Install
-        run: |
-          sudo apt-get update -q
-          sudo apt-get install -y -q --no-install-recommends $APT_PACKAGES
-          npm ci
+      - uses: ./.github/actions/tile-build-setup
       - name: Build Cheaha's cell
         working-directory: infra
         run: |
@@ -69,11 +60,9 @@ jobs:
       shards: ${{ steps.plan.outputs.shards }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      - uses: ./.github/actions/tile-build-setup
         with:
-          node-version-file: .nvmrc
-          cache: npm
-      - run: npm ci
+          tools: 'false'
       - id: plan
         working-directory: infra
         env:
@@ -91,7 +80,7 @@ jobs:
     timeout-minutes: 350
     environment: dev
     permissions:
-      id-token: write # OIDC: the contours upload role
+      id-token: write # OIDC: the tile upload role
       contents: read
     strategy:
       fail-fast: true
@@ -99,15 +88,7 @@ jobs:
         shard: ${{ fromJSON(needs.plan.outputs.shards) }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
-        with:
-          node-version-file: .nvmrc
-          cache: npm
-      - name: Install
-        run: |
-          sudo apt-get update -q
-          sudo apt-get install -y -q --no-install-recommends $APT_PACKAGES
-          npm ci
+      - uses: ./.github/actions/tile-build-setup
       - id: target
         working-directory: infra
         env:
@@ -149,15 +130,7 @@ jobs:
       contents: read
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
-        with:
-          node-version-file: .nvmrc
-          cache: npm
-      - name: Install
-        run: |
-          sudo apt-get update -q
-          sudo apt-get install -y -q --no-install-recommends $APT_PACKAGES
-          npm ci
+      - uses: ./.github/actions/tile-build-setup
       - id: target
         working-directory: infra
         env:

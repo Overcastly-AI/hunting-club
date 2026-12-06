@@ -8,13 +8,19 @@ import {
   MAP_PACK_BUILD,
   type MapPackBuild,
   TILE_FETCH_POLICY,
-  contourPackKey,
   countTiles,
+  hostedArchivePackKey,
   mapPackKey,
   tileRanges,
 } from '@huntclub/shared';
 import { TILE_TYPE, writePmtiles } from '@huntclub/pmtiles';
-import { type MapPackBuilderDeps, buildMapPack, politeTileFetcher } from '../mapPackBuilder';
+import {
+  type MapPackBuilderDeps,
+  buildMapPack,
+  PACK_EXTRACT_IDS,
+  PACK_EXTRACTS,
+  politeTileFetcher,
+} from '../mapPackBuilder';
 
 const BOUNDS: Bounds = [-90.01, 40.0, -89.99, 40.02];
 let w: World;
@@ -90,43 +96,50 @@ it('fetches every tile of the property, writes a PMTiles archive and marks the p
   expect(await w.data.listMapPacks(w.as('max'), oak())).toEqual([pack]);
 });
 
-it('puts the contours the hosted archive has over the property beside the pack', async () => {
+it('puts the contours and public land the hosted archives have over the property beside the pack', async () => {
   const stored = new Map<string, Buffer>();
   const job = await startBuild({ basemap: 'aerial', bounds: BOUNDS, minZoom: 12, maxZoom: 13 });
   const hosted = writePmtiles(
-    tileRanges(BOUNDS, 10, 14, { tileSize: 512, maxTileZoom: 14 }).flatMap((r) => [
+    tileRanges(BOUNDS, 6, 14, { tileSize: 512, maxTileZoom: 14 }).flatMap((r) => [
       { z: r.z, x: r.minX, y: r.minY, data: Buffer.from(`mvt ${r.z}`) },
     ]),
     { tileType: TILE_TYPE.mvt, bounds: BOUNDS, gzipTiles: true },
   );
+  const read = async (offset: number, length: number) =>
+    new Uint8Array(hosted.subarray(offset, offset + length));
   const pack = await buildMapPack(
     job,
     deps({
       putObject: async (key, body) => void stored.set(key, body),
-      contours: async (offset, length) => new Uint8Array(hosted.subarray(offset, offset + length)),
+      extracts: { contours: read, publicLand: read },
     }),
   );
-  const key = contourPackKey(mapPackKey(oak(), job.packId));
-  const extract = stored.get(key)!;
-  // Tile zooms 12 and 13 only: the pack's zooms.
-  expect(header(extract)).toMatchObject({ magic: 'PMTiles', addressedTiles: 2, tileType: 1 });
-  expect(pack).toMatchObject({ status: 'ready', contoursBytes: extract.length });
+  for (const id of PACK_EXTRACT_IDS) {
+    const { archive, bytesField } = PACK_EXTRACTS[id];
+    const extract = stored.get(hostedArchivePackKey(mapPackKey(oak(), job.packId), archive))!;
+    // Tile zooms 12 and 13 only: the pack's zooms.
+    expect(header(extract)).toMatchObject({ magic: 'PMTiles', addressedTiles: 2, tileType: 1 });
+    expect(pack).toMatchObject({ status: 'ready', [bytesField]: extract.length });
+  }
 });
 
-it('leaves a pack ready without contours when the hosted archive cannot be read', async () => {
+it('leaves a pack ready without an extract whose hosted archive cannot be read', async () => {
   const job = await startBuild({ basemap: 'aerial', bounds: BOUNDS, minZoom: 12, maxZoom: 12 });
   const warn = jest.fn();
   const pack = await buildMapPack(
     job,
     deps({
-      contours: async () => {
-        throw new Error('offline');
+      extracts: {
+        contours: async () => {
+          throw new Error('offline');
+        },
       },
       warn,
     }),
   );
   expect(pack.status).toBe('ready');
   expect(pack).not.toHaveProperty('contoursBytes');
+  expect(pack).not.toHaveProperty('publicLandBytes');
   expect(warn).toHaveBeenCalledWith(expect.stringContaining(job.packId));
 });
 

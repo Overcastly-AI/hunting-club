@@ -15,6 +15,7 @@
     "./maps": "./src/maps.ts",
     "./tileHost": "./src/tileHost.ts",
     "./contours": "./src/contours.ts",
+    "./publicLand": "./src/publicLand.ts",
     "./clubLayers": "./src/clubLayers.ts",
     "./pricing": "./src/pricing.ts",
     "./testing": "./src/testing.ts",

@@ -1,4 +1,5 @@
 import { basemapPalettes, basemapText, THEME_NAMES } from '@huntclub/design/basemaps';
+import { publicLand } from '@huntclub/design/publicLand';
 
 import {
   BASEMAP_LAYER_IDS,
@@ -15,6 +16,7 @@ import {
 } from '../mapLayers';
 import { CONTOUR_ARCHIVE_URL, CONTOURS } from '../contours';
 import { serviceCredit, STYLE_TILES, TILE_SERVICES } from '../maps';
+import { PUBLIC_LAND, PUBLIC_LAND_ARCHIVE_URL } from '../publicLand';
 import { OPENFREEMAP_GLYPHS, TILE_HOST, upstreamOf } from '../tileHost';
 import {
   basemapStyle,
@@ -32,6 +34,8 @@ import {
   styleSources,
   isLightMap,
   packStyle,
+  PUBLIC_LAND_COLOR,
+  PUBLIC_LAND_LAYERS,
   RED_LIGHT_VEIL,
   serviceStyle,
   styleGlyphs,
@@ -503,3 +507,69 @@ describe('the style catalog', () => {
     expect(mapStyleThumb(mapStyleEntry('topo'), 'light')).toBe('topo-topo');
   });
 });
+
+describe('public land', () => {
+  const on = (choices: LayerChoices = DEFAULT_LAYER_CHOICES) =>
+    switchOverlay(choices, 'publicLand', true);
+  const layer = (style: MapStyle, id: string) => style.layers.find((l) => l.id === id)!;
+
+  it('reads our vector archive on the tile host, on the web and in the app alike', () => {
+    const web = buildMapStyle(on(), { theme: 'dark' });
+    const source = {
+      type: 'vector',
+      url: `pmtiles://${PUBLIC_LAND_ARCHIVE_URL}`,
+      minzoom: PUBLIC_LAND.minTileZoom,
+      maxzoom: PUBLIC_LAND.maxTileZoom,
+      attribution: serviceCredit(STYLE_TILES.publicLand),
+    };
+    expect(web.sources[STYLE_TILES.publicLand.source]).toEqual(source);
+    const app = buildMapStyle(on(), { theme: 'dark', tileHost: null });
+    expect(app.sources[STYLE_TILES.publicLand.source]).toEqual(source);
+    // Off, not read at all.
+    expect(Object.keys(hybridOff().sources)).not.toContain(STYLE_TILES.publicLand.source);
+  });
+
+  it('fills each parcel in its class colour and edges it in the whole colour, at the row opacity', () => {
+    const style = buildMapStyle(on(), { theme: 'dark' });
+    const fill = layer(style, PUBLIC_LAND_LAYERS.fill);
+    const edge = layer(style, PUBLIC_LAND_LAYERS.edge);
+    for (const l of [fill, edge])
+      expect(l).toMatchObject({
+        source: STYLE_TILES.publicLand.source,
+        'source-layer': PUBLIC_LAND.sourceLayer,
+      });
+    // Medium, the layer's default.
+    const medium = 0.65;
+    expect(fill).toMatchObject({ type: 'fill' });
+    expect(fill.paint).toEqual({
+      'fill-color': PUBLIC_LAND_COLOR,
+      'fill-opacity': publicLand.fillOpacity * medium,
+    });
+    expect(edge).toMatchObject({ type: 'line' });
+    expect(edge.paint).toEqual({
+      'line-color': PUBLIC_LAND_COLOR,
+      'line-width': publicLand.edgeWidth,
+      'line-opacity': medium,
+    });
+    const full = buildMapStyle(setOverlayOpacity(on(), 'publicLand', 'full'), { theme: 'dark' });
+    expect(layer(full, PUBLIC_LAND_LAYERS.edge).paint!['line-opacity']).toBe(1);
+  });
+
+  it('draws lowest of the overlays, right over the base, and under red light veil', () => {
+    for (const basemap of BASEMAP_LAYER_IDS) {
+      const style = buildMapStyle(on(chooseBasemap(DEFAULT_LAYER_CHOICES, basemap)), {
+        theme: 'red',
+      });
+      const list = ids(style);
+      const fill = list.indexOf(PUBLIC_LAND_LAYERS.fill);
+      expect(list[fill + 1]).toBe(PUBLIC_LAND_LAYERS.edge);
+      expect(fill).toBeLessThan(list.indexOf(RED_LIGHT_VEIL));
+      for (const id of ['hillshade', 'water-fill', CONTOUR_LAYERS.index, 'roads-major'])
+        if (list.includes(id)) expect(fill).toBeLessThan(list.indexOf(id));
+    }
+  });
+});
+
+function hybridOff(): MapStyle {
+  return buildMapStyle(DEFAULT_LAYER_CHOICES, { theme: 'dark' });
+}

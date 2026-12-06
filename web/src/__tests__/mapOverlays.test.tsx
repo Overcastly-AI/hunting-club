@@ -14,10 +14,9 @@ import {
   OPACITY_STEP_VALUES,
   OVERLAY_LAYERS,
   OVERLAY_LIMIT_PROMPT,
-  OVERLAY_TILES,
+  PUBLIC_LAND_ARCHIVE_URL,
+  PUBLIC_LAND_LAYERS,
   STYLE_TILES,
-  TILE_HOST,
-  PUBLIC_LAND_DYNAMIC_LAYERS,
   setOverlayOpacity,
   switchOverlay,
   type LayerChoices,
@@ -187,20 +186,23 @@ describe('public land', () => {
   const on = switchOverlay(DEFAULT_LAYER_CHOICES, 'publicLand', true);
   const chip = () => document.querySelector<HTMLElement>(slot('legend'));
 
-  it("draws PAD-US's export under the plan and everything else, credited USGS PAD-US", async () => {
+  it('draws our PAD-US archive under the plan and everything else, credited USGS PAD-US', async () => {
     const start = switchOverlay(chooseBasemap(on, 'aerial'), 'hillshade', true);
     render(<Map start={start} />);
     await groundLoaded();
-    expect(drawn()).toEqual(['ground', 'imagery', 'public-land', 'hillshade']);
-    expect(layer('public-land').paint!['raster-opacity']).toBe(OPACITY_STEP_VALUES.medium);
-    const [template] = styleTiles(liveGround()!.style)[OVERLAY_TILES.publicLand.source]!;
-    const href = new URL(template!);
-    expect(href.origin + href.pathname).toBe(
-      `${TILE_HOST}/arcgis/rest/services/PAD-US/PAD_US/MapServer/export`,
-    );
-    expect(href.searchParams.get('bbox')).toBe('{bbox-epsg-3857}');
-    // In our renderer: the six classes in the palette, not the service's twenty colours.
-    expect(JSON.parse(href.searchParams.get('dynamicLayers')!)).toEqual(PUBLIC_LAND_DYNAMIC_LAYERS);
+    expect(drawn()).toEqual([
+      'ground',
+      'imagery',
+      PUBLIC_LAND_LAYERS.fill,
+      PUBLIC_LAND_LAYERS.edge,
+      'hillshade',
+    ]);
+    expect(layer(PUBLIC_LAND_LAYERS.edge).paint!['line-opacity']).toBe(OPACITY_STEP_VALUES.medium);
+    // Read by range from the tile host (the web's pmtiles protocol), never the USGS export.
+    expect(liveGround()!.style.sources[STYLE_TILES.publicLand.source]).toMatchObject({
+      type: 'vector',
+      url: `pmtiles://${PUBLIC_LAND_ARCHIVE_URL}`,
+    });
     const credit = creditOf(start, null, 'full');
     expect(credit.text).toContain('USGS PAD-US');
     expect(shownCredit(map())).toEqual(credit);

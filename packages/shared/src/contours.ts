@@ -4,7 +4,7 @@
 // host and cut into each club's map pack. The one source for the build, the map-pack builder
 // and the style (mapStyle.ts).
 
-import { CONTOURS_PREFIX, TILE_HOST } from './tileOrigin';
+import { CONTOURS_PREFIX, hostedArchiveUrl, type HostedArchive } from './tileOrigin';
 
 /** Metres to feet. */
 export const FEET_PER_METRE = 3.28084;
@@ -40,7 +40,7 @@ export const CONTOURS = {
   ],
   /** The elevation's tile zoom the lines are drawn from (about 8 m a pixel in Alabama). */
   demZoom: 14,
-  /** The hosted build the style reads (`contourArchiveKey`): a new build is a new version. */
+  /** The hosted build the style reads (`CONTOUR_ARCHIVE`): a new build is a new version. */
   version: '2026-12-06',
   credit: 'Contours from Tilezen',
   attribution:
@@ -53,16 +53,12 @@ export function contourMinTileZoom(eleFt: number): number | null {
   return CONTOURS.tileSteps.find((step) => eleFt % step.every === 0)?.from ?? null;
 }
 
-/** The hosted archive's key in the tile bucket, and its path on the tile host. */
-export const contourArchiveKey = (version: string = CONTOURS.version): string =>
-  `${CONTOURS_PREFIX}${version}/contours.pmtiles`;
+/** The hosted archive (tileOrigin.ts HostedArchive): `contours/<version>/contours.pmtiles`. */
+export const CONTOUR_ARCHIVE: HostedArchive = {
+  prefix: CONTOURS_PREFIX,
+  file: 'contours.pmtiles',
+  version: CONTOURS.version,
+};
 
-/** The hosted archive: on the tile host only (there is no upstream to fall back to). */
-export const CONTOUR_ARCHIVE_URL: string = `${TILE_HOST}/${contourArchiveKey()}`;
-
-/**
- * A club map pack's contour extract, beside its archive: `packs/<clubId>/<packId>.contours.pmtiles`
- * (the builder cuts it from the hosted archive; the phone saves it with the pack).
- */
-export const contourPackKey = (packKey: string): string =>
-  packKey.replace(/\.pmtiles$/, '.contours.pmtiles');
+/** The hosted archive's URL on the tile host. */
+export const CONTOUR_ARCHIVE_URL: string = hostedArchiveUrl(CONTOUR_ARCHIVE);

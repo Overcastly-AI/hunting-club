@@ -9,23 +9,11 @@
 //   node ../scripts/run-ts.mjs bin/contours.ts target [env] [version]  # bucket, key, upload role
 //
 // The Contours workflow (.github/workflows/contours.yml) runs exactly these.
-import { execFileSync } from 'node:child_process';
-import {
-  createReadStream,
-  existsSync,
-  mkdirSync,
-  openSync,
-  readSync,
-  rmSync,
-  statSync,
-  writeFileSync,
-} from 'node:fs';
+import { createReadStream, existsSync, mkdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { appendFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { createInterface } from 'node:readline';
-import { openPmtiles, TILE_TYPE } from '@huntclub/pmtiles';
-import { CONTOURS, contourArchiveKey, MAP_PACK_OBJECT, tileUrl, tileXY } from '@huntclub/shared';
-import { contoursUploadRoleName, getEnvConfig, tileBucketName } from '../config';
+import { CONTOUR_ARCHIVE, CONTOURS, STYLE_TILES, tileUrl } from '@huntclub/shared';
 import {
   CELL_FILES,
   CONTOUR_BANDS,
@@ -41,17 +29,7 @@ import {
   tippecanoeArgs,
   type Cell,
 } from '../src/contours/plan';
-
-/** `--name value` from the arguments. */
-function option(args: string[], name: string, fallback?: string): string {
-  const at = args.indexOf(`--${name}`);
-  const value = at >= 0 ? args[at + 1] : fallback;
-  if (value === undefined) throw new Error(`--${name} is required`);
-  return value;
-}
-
-const run = (command: string, args: string[], cwd?: string) =>
-  execFileSync(command, args, { cwd, stdio: 'inherit' });
+import { CHECK_AT, option, run, uploadTarget, verifyArchive } from '../src/tileBuild/cli';
 
 /** Archives joined into `out` (one alone is copied); false: there were none. */
 function joinArchives(inputs: readonly string[], out: string): boolean {
@@ -198,40 +176,18 @@ async function main() {
     }
     case 'verify': {
       // An archive the style and the pack builder can read: vector, the zooms, a line at --at.
-      const file = option(args, 'file');
-      const [lon, lat] = option(args, 'at', '-85.8086,33.4853').split(',').map(Number);
-      const fd = openSync(file, 'r');
-      const archive = await openPmtiles(async (offset, length) => {
-        const bytes = new Uint8Array(length);
-        return bytes.subarray(0, readSync(fd, bytes, 0, length, offset));
-      });
-      const { header } = archive;
-      const at = tileXY(lon!, lat!, CONTOURS.maxTileZoom);
-      const tile = await archive.getTile(CONTOURS.maxTileZoom, at.x, at.y);
-      const problems = [
-        header.tileType !== TILE_TYPE.mvt && 'not vector tiles',
-        header.minZoom !== CONTOURS.minTileZoom && `min zoom ${header.minZoom}`,
-        header.maxZoom !== CONTOURS.maxTileZoom && `max zoom ${header.maxZoom}`,
-        !tile && `no tile at ${lon},${lat}`,
-        tile && !Buffer.from(tile).includes(CONTOURS.sourceLayer) && 'no contour layer',
-      ].filter(Boolean);
-      console.log(
-        `${file}: zooms ${header.minZoom}-${header.maxZoom}, ${tile?.length ?? 0} bytes at ${lon},${lat}`,
+      await verifyArchive(
+        option(args, 'file'),
+        STYLE_TILES.contours,
+        CONTOURS.sourceLayer,
+        option(args, 'at', CHECK_AT),
       );
-      if (problems.length) throw new Error(`not a contour archive: ${problems.join('; ')}`);
       return;
     }
     case 'target': {
       // For the workflow's $GITHUB_OUTPUT: where a build goes and who may put it there.
       // A new build goes up under a new version first; CONTOURS.version then moves to it.
-      const config = getEnvConfig(args[0] || undefined);
-      const version = args[1] || CONTOURS.version;
-      console.log(`bucket=${tileBucketName(config)}`);
-      console.log(`key=${contourArchiveKey(version)}`);
-      console.log(`version=${version}`);
-      console.log(`role=arn:aws:iam::${config.account}:role/${contoursUploadRoleName(config)}`);
-      console.log(`content_type=${MAP_PACK_OBJECT.contentType}`);
-      console.log(`cache_control=${MAP_PACK_OBJECT.cacheControl}`);
+      console.log(uploadTarget(CONTOUR_ARCHIVE, args[0], args[1]));
       return;
     }
     default:

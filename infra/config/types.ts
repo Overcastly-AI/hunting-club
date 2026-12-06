@@ -38,21 +38,24 @@ export const API_ENV = {
   mapPackBuilder: 'MAP_PACK_BUILDER_FUNCTION',
   /** Bucket the map-pack builder writes packs/ into (the web stack's bucket). */
   mapPackBucket: 'MAP_PACK_BUCKET',
-  /** The tile bucket (TileJSON copy, contours) and the tile host's https origin. */
+  /** The tile bucket (TileJSON copy, our archives) and the tile host's https origin. */
   tileBucket: 'TILE_BUCKET',
   tileHost: 'TILE_HOST',
 } as const;
 
-/** The tile host's bucket: our copy of OpenFreeMap's TileJSON and the contours (tiles-stack.ts). */
+/**
+ * The tile host's bucket: our copy of OpenFreeMap's TileJSON and our pre-built archives (the
+ * contours, public land: HOSTED_ARCHIVES), tiles-stack.ts.
+ */
 export const tileBucketName = (config: Pick<EnvConfig, 'name' | 'account'>): string =>
   `${PROJECT}-tiles-${config.name}-${config.account}`;
 
 /**
- * The role the Contours workflow assumes (GitHub OIDC) to upload a build: it may only write
- * under contours/ in the tile bucket.
+ * The role the archive build workflows (Contours, Public land) assume (GitHub OIDC) to upload a
+ * build: it may only write under the hosted archives' prefixes in the tile bucket.
  */
-export const contoursUploadRoleName = (config: Pick<EnvConfig, 'name'>): string =>
-  `${PROJECT}-contours-upload-${config.name}`;
+export const tileUploadRoleName = (config: Pick<EnvConfig, 'name'>): string =>
+  `${PROJECT}-tiles-upload-${config.name}`;
 
 /** SSM parameter name for a secret: `/hunt-club-mesh/<env>/<name>` (owner decision 2026-11-26). */
 export function secretParameterName(env: string, key: SecretKey): string {
