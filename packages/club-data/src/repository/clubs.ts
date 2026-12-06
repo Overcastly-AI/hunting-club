@@ -93,6 +93,11 @@ export async function getClub(ctx: Ctx, actor: Actor, clubId: string): Promise<C
   return club;
 }
 
+/** Any active member may search a street address for this club's map (the geocode route). */
+export async function authorizeAddressSearch(ctx: Ctx, actor: Actor, clubId: string) {
+  await authorizeClub(ctx, actor, clubId, 'searchAddress');
+}
+
 /** The caller's active memberships with their clubs. */
 export async function listMyClubs(
   ctx: Ctx,

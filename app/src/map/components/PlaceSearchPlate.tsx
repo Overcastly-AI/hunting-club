@@ -60,7 +60,7 @@ export function PlaceSearchPlate(props: Props) {
     setBusy(false);
     setSearched(answer);
   };
-  const { results, message } = placeSearchShown(searched, 'app');
+  const { results, message } = placeSearchShown(searched);
   const findLand = props.mode === 'findLand';
   return (
     <View testID="place-search" style={[styles.plate, props.style]}>
@@ -82,7 +82,7 @@ export function PlaceSearchPlate(props: Props) {
           <TextField
             label={PLACE_SEARCH_WORDS.field}
             hideLabel
-            placeholder={PLACE_SEARCH_WORDS.placeholder.app}
+            placeholder={PLACE_SEARCH_WORDS.placeholder}
             value={query}
             onChangeText={setQuery}
             returnKeyType="search"
@@ -130,7 +130,7 @@ export function PlaceSearchPlate(props: Props) {
               onPress={() => props.onPick(result)}
             />
           ))}
-          <Text style={styles.credit}>{PLACE_SEARCH_WORDS.credit.app}</Text>
+          <Text style={styles.credit}>{PLACE_SEARCH_WORDS.credit}</Text>
         </View>
       ) : null}
       {findLand ? (

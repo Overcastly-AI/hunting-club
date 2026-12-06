@@ -2,6 +2,7 @@ import {
   FIND_YOUR_LAND,
   newestPlaceSearch,
   PLACE_SEARCH_WORDS,
+  type PlaceSearchOptions,
   placeSearchShown,
   type PlaceResult,
   type PlaceSearched,
@@ -19,12 +20,15 @@ import { MAP_SLOTS } from './slots';
  * Find your land, and Search for a place, on the web admin's club map: the app's club map editor
  * has the same words and search (PlaceSearchPlate). A plate over the middle of the map with the
  * search field, the places found (each a 48 px row that moves the map there), what went wrong in
- * plain words, and Use my location. The search calls public USGS services straight from the
- * browser (placeSearchOrigins('web'), in the CSP's connect-src), never our backend.
+ * plain words, and Use my location. Names go to public USGS services straight from the browser
+ * (placeSearchOrigins('web'), in the CSP's connect-src); a street address goes to the club API's
+ * geocode route (`geocode`), which asks the Census, as the browser cannot (no CORS headers).
  */
 export function PlaceSearch(props: {
   /** `findLand`: the map has nowhere to open (shared asksToFindLand). `search`: Search opened it. */
   mode: 'findLand' | 'search';
+  /** The street address lookup: the club API's geocode route for this club (ClubApi.searchAddress). */
+  geocode?: PlaceSearchOptions['geocode'];
   /** Where nearer places rank first: the map's middle once it shows somewhere (placeSearchNear). */
   near: PlaceSearchNear | null;
   onPick: (result: PlaceResult) => void;
@@ -40,7 +44,9 @@ export function PlaceSearch(props: {
   const [searched, setSearched] = useState<PlaceSearched | null>(null);
   const [busy, setBusy] = useState(false);
   // Only the newest search's answer shows.
-  const [search] = useState(() => newestPlaceSearch({ surface: 'web' }));
+  const [search] = useState(() =>
+    newestPlaceSearch({ surface: 'web', ...(props.geocode ? { geocode: props.geocode } : {}) }),
+  );
   const run = async (e: FormEvent) => {
     e.preventDefault();
     if (!query.trim()) return;
@@ -50,7 +56,7 @@ export function PlaceSearch(props: {
     setBusy(false);
     setSearched(answer);
   };
-  const { results, message } = placeSearchShown(searched, 'web');
+  const { results, message } = placeSearchShown(searched);
   const findLand = props.mode === 'findLand';
   return (
     <section
@@ -81,7 +87,7 @@ export function PlaceSearch(props: {
         <Input
           type="search"
           aria-label={PLACE_SEARCH_WORDS.field}
-          placeholder={PLACE_SEARCH_WORDS.placeholder.web}
+          placeholder={PLACE_SEARCH_WORDS.placeholder}
           autoComplete="off"
           value={query}
           onChange={(e) => setQuery(e.target.value)}
@@ -125,7 +131,7 @@ export function PlaceSearch(props: {
               </li>
             ))}
           </ul>
-          <p className="m-0 text-small text-muted-foreground">{PLACE_SEARCH_WORDS.credit.web}</p>
+          <p className="m-0 text-small text-muted-foreground">{PLACE_SEARCH_WORDS.credit}</p>
         </div>
       ) : null}
       {findLand && props.onUseLocation ? (

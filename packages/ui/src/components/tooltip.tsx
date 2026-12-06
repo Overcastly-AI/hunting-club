@@ -1,6 +1,7 @@
 import { Tooltip as TooltipPrimitive } from 'radix-ui';
-import type { ComponentProps, FocusEvent } from 'react';
+import { useEffect, type ComponentProps, type FocusEvent, type PointerEvent } from 'react';
 import { SHOWN_FOCUS } from '../lib/focus';
+import { hoverOpens, trackTouch } from '../lib/hover';
 import { cn } from '../lib/utils';
 import { usePortalContainer } from '../lib/modal';
 import { floatingMotion } from '../lib/styles';
@@ -13,6 +14,7 @@ export function TooltipProvider({
   delayDuration = 300,
   ...props
 }: ComponentProps<typeof TooltipPrimitive.Provider>) {
+  useEffect(() => trackTouch(document), []);
   return (
     <TooltipPrimitive.Provider
       data-slot="tooltip-provider"
@@ -29,11 +31,13 @@ export function Tooltip(props: ComponentProps<typeof TooltipPrimitive.Root>) {
 /**
  * A tooltip opens on focus only when the focus shows (`SHOWN_FOCUS`, the keyboard's): focus given
  * back quietly after a tap closed a modal (lib/focus.ts `focusQuietly`) leaves it shut, so no
- * tooltip hangs over the page (UAT 2026-12-05, iPhone 15: "Layers" over the map). Hover still
- * opens it, on a pointer that hovers (Radix ignores touch).
+ * tooltip hangs over the page (UAT 2026-12-05, iPhone 15: "Layers" over the map). It opens on
+ * hover only for a mouse on a device that hovers, never after a touch (lib/hover.ts
+ * `hoverOpens`): WebKit's hover left by a tap opened it again (UAT 2026-12-06).
  */
 export function TooltipTrigger({
   onFocus,
+  onPointerMove,
   ...props
 }: ComponentProps<typeof TooltipPrimitive.Trigger>) {
   return (
@@ -42,6 +46,10 @@ export function TooltipTrigger({
       onFocus={(e: FocusEvent<HTMLButtonElement>) => {
         onFocus?.(e);
         if (!focusShows(e.currentTarget)) e.preventDefault(); // Radix skips its own handler
+      }}
+      onPointerMove={(e: PointerEvent<HTMLButtonElement>) => {
+        onPointerMove?.(e);
+        if (!hoverOpens(e)) e.preventDefault(); // Radix skips its own handler
       }}
       {...props}
     />

@@ -5,7 +5,7 @@ import { contentSecurityPolicy, PERMISSIONS_POLICY } from '../src/security-heade
 import { App } from 'aws-cdk-lib';
 import { Match } from 'aws-cdk-lib/assertions';
 import { GSIS, PARTITION_PREFIXES, TABLE_KEYS, TTL_ATTRIBUTE } from '@huntclub/club-data';
-import { APP_ID } from '@huntclub/shared';
+import { APP_ID, GEOCODE } from '@huntclub/shared';
 import { MAP_PACK_BUILD, MAP_PACK_OBJECT, MAP_PACKS_PREFIX } from '@huntclub/shared/maps';
 import { SAMPLE_PACK_ID, SAMPLE_PACK_OWNER } from '@huntclub/shared/sample';
 import { existsSync, readdirSync } from 'node:fs';
@@ -523,6 +523,27 @@ describe('api stack', () => {
     expect(clubApi).toHaveLength(1);
     expect(actionsOf(clubApi[0]!).sort()).toEqual([...CLUB_API_TABLE_ACTIONS].sort());
     expect(clubApi[0]!.Resource).toEqual([clubTableArn(), clubTableArn('/index/*')]);
+  });
+
+  it('looks up street addresses in the club API Lambda itself: no new resource, room for the Census', () => {
+    // The geocode route (web admin address search) is one more route on the same pay-per-use
+    // Function URL: still three Lambdas and two URLs, no API Gateway, nothing always on.
+    t.resourceCountIs('AWS::Lambda::Function', 3);
+    t.resourceCountIs('AWS::Lambda::Url', 2);
+    const [, fn] = Object.entries(t.findResources('AWS::Lambda::Function')).find(([id]) =>
+      id.startsWith('ClubApi'),
+    )!;
+    // The route gives up on the Census well before the Lambda times out, so it answers 502.
+    expect(fn.Properties.Timeout * 1000).toBeGreaterThan(GEOCODE.upstreamTimeoutMs + 2_000);
+    expect(fn.Properties.ReservedConcurrentExecutions).toBeUndefined();
+    // A GET with the bearer token from the admin's origin (CORS on the Function URL).
+    t.hasResourceProperties('AWS::Lambda::Url', {
+      Cors: Match.objectLike({
+        AllowOrigins: [`https://${dev.domainName}`],
+        AllowMethods: ['*'],
+        AllowHeaders: Match.arrayWith(['authorization']),
+      }),
+    });
   });
 
   describe('map-pack builder', () => {

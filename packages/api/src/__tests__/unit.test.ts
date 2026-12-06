@@ -1,7 +1,8 @@
-import { CLUB_API_ERRORS } from '@huntclub/shared';
+import { CLUB_API_ERRORS, GEOCODE } from '@huntclub/shared';
 import type Stripe from 'stripe';
 import { STRIPE_METADATA, subscriptionState } from '../billing';
 import { ERROR_STATUS } from '../errors';
+import { geocodeAddress, type GeocodeFetch } from '../geocode';
 import { matchRoute, type Route } from '../router';
 
 describe('router', () => {
@@ -73,5 +74,33 @@ describe('subscriptionState', () => {
 
   it('ignores subscriptions without our club metadata', () => {
     expect(state({ metadata: {} })).toBeUndefined();
+  });
+});
+
+describe('geocodeAddress', () => {
+  afterEach(() => jest.useRealTimers());
+
+  it('gives up on the Census after GEOCODE.upstreamTimeoutMs, as upstream', async () => {
+    jest.useFakeTimers();
+    let aborted = false;
+    const slow: GeocodeFetch = (_url, init) =>
+      new Promise((_, reject) => {
+        init.signal.addEventListener('abort', () => {
+          aborted = true;
+          reject(new Error('aborted'));
+        });
+      });
+    const answer = geocodeAddress(slow, '1 Main St');
+    const settled = expect(answer).rejects.toMatchObject({ code: 'upstream' });
+    jest.advanceTimersByTime(GEOCODE.upstreamTimeoutMs - 1);
+    expect(aborted).toBe(false);
+    jest.advanceTimersByTime(1);
+    await settled;
+    expect(aborted).toBe(true);
+  });
+
+  it("keeps nothing of an answer that is not the Census's shape", async () => {
+    const odd: GeocodeFetch = async () => ({ ok: true, json: async () => ({ result: 'x' }) });
+    expect(await geocodeAddress(odd, '1 Main St')).toEqual([]);
   });
 });

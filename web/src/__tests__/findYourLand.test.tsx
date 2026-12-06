@@ -1,10 +1,12 @@
 // Finding the land on the web admin's club map (UAT 2026-12-05: "How am I supposed to find my
 // land on this?"), as the app's club map editor does: with nothing to open on it asks (Find your
-// land), Search finds towns and counties from USGS and moves the map there, it says so plainly
-// with no signal, and the map opens on Hybrid with places and boundaries.
+// land), Search finds towns and counties from USGS and street addresses through the club API
+// (UAT 2026-12-06), and moves the map there, it says so plainly with no signal, and the map
+// opens on Hybrid with places and boundaries.
 import {
   CLUB_MAP_LAYER_CHOICES,
   FIND_YOUR_LAND,
+  type GeocodeResult,
   PLACE_SEARCH_WORDS,
   placeView,
   SEARCH_CONTROL,
@@ -25,13 +27,16 @@ import { usePointerEvents } from '../testing/mapPointer';
 
 usePointerEvents();
 
-/** My club for an admin whose club has nothing drawn yet, the public services as `answers`. */
-async function openBareClub(answers: PlaceSearchAnswers = {}) {
+/**
+ * My club for an admin whose club has nothing drawn yet, the public services as `answers`, and
+ * the club API's geocode route knowing `addresses`.
+ */
+async function openBareClub(answers: PlaceSearchAnswers = {}, addresses: GeocodeResult[] = []) {
   const services = placeSearchFetch(answers);
   vi.stubGlobal('fetch', vi.fn(services.fetch));
   const data = sampleData();
   const { boundary: _none, ...club } = data.club!;
-  await renderSignedIn({ ...data, club, areas: [], stands: [], mapPacks: [] });
+  await renderSignedIn({ ...data, club, areas: [], stands: [], mapPacks: [], addresses });
   return services;
 }
 
@@ -118,7 +123,7 @@ describe('searching for a place', () => {
     const list = await within(plate()!).findByRole('list', { name: PLACE_SEARCH_WORDS.results(2) });
     const rows = within(list).getAllByRole('button');
     expect(rows.map((r) => r.textContent)).toEqual(['MaconBibb County, GA', 'Bibb CountyGeorgia']);
-    expect(within(plate()!).getByText(PLACE_SEARCH_WORDS.credit.web)).toBeTruthy();
+    expect(within(plate()!).getByText(PLACE_SEARCH_WORDS.credit)).toBeTruthy();
     // Public USGS services straight from the browser: never our backend, never the Census
     // geocoder (it sends no CORS headers).
     expect(calls.length).toBeGreaterThan(0);
@@ -136,6 +141,26 @@ describe('searching for a place', () => {
     expect(zoom()).toBeLessThan(town.kind === 'center' ? town.tileZoom : 0);
   });
 
+  // UAT 2026-12-06: "2101 6th St Tuscaloosa" found nothing on the web (the Census sends no CORS
+  // headers, so the browser never asked it).
+  it('finds a street address through the club API, never the Census from the browser', async () => {
+    const tuscaloosa = { label: '2101 6TH ST, TUSCALOOSA, AL, 35401', lat: 33.2099, lon: -87.5639 };
+    const { calls } = await openBareClub({ gnis: [MACON_GA] }, [tuscaloosa]);
+    await screen.findByRole('heading', { level: 3, name: FIND_YOUR_LAND.title });
+    expect(
+      within(plate()!).getByRole('searchbox', { name: PLACE_SEARCH_WORDS.field }),
+    ).toHaveProperty('placeholder', PLACE_SEARCH_WORDS.placeholder);
+    await search('2101 6th St Tuscaloosa');
+    const row = await within(plate()!).findByRole('button', { name: /^2101 6th St, Tuscaloosa/ });
+    expect(row.textContent).toBe('2101 6th St, Tuscaloosa, AL, 35401Street address');
+    // The browser asked no public service: the address went to the club API only.
+    expect(calls).toEqual([]);
+    fireEvent.click(row);
+    expect(plate()).toBeNull();
+    const address = placeView({ kind: 'address', bounds: null } as PlaceResult);
+    expect(zoom()).toBe(address.kind === 'center' && address.tileZoom);
+  });
+
   it('says plainly when nothing is found, with no signal, and when search fails', async () => {
     await openBareClub();
     await screen.findByRole('heading', { level: 3, name: FIND_YOUR_LAND.title });
@@ -143,8 +168,11 @@ describe('searching for a place', () => {
     expect(
       await within(plate()!).findByText(PLACE_SEARCH_WORDS.none('Nowheresville')),
     ).toBeTruthy();
+    // An address the Census does not know says how to write one.
     await search('100 Cherry St, Macon, GA');
-    expect(await within(plate()!).findByText(PLACE_SEARCH_WORDS.webAddress)).toBeTruthy();
+    expect(
+      await within(plate()!).findByText(PLACE_SEARCH_WORDS.noAddress('100 Cherry St, Macon, GA')),
+    ).toBeTruthy();
     vi.unstubAllGlobals();
     const offline = placeSearchFetch({ offline: true });
     vi.stubGlobal('fetch', vi.fn(offline.fetch));

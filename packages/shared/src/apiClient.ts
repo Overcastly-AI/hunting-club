@@ -46,6 +46,7 @@ import {
   StandUpdateSchema,
 } from './club';
 import { CLUB_API_ERRORS, type ClubApiError } from './enums';
+import { GEOCODE, GeocodeResponseSchema } from './geocode';
 import { type FetchLike, readJson } from './http';
 
 /** A failed API call: the server's error code, or `network` / `bad_response`. */
@@ -82,14 +83,16 @@ export function createClubApiClient(options: ClubApiClientOptions) {
     params: Record<string, string>,
     response: S,
     body?: unknown,
+    query?: Record<string, string>,
   ): Promise<z.output<S>> {
+    const search = query ? `?${new URLSearchParams(query).toString()}` : '';
     const attempt = async () => {
       const token = await options.accessToken();
       const headers: Record<string, string> = { accept: 'application/json' };
       if (token) headers.authorization = `Bearer ${token}`;
       if (body !== undefined) headers['content-type'] = 'application/json';
       try {
-        return await options.fetch(`${options.baseUrl}${apiPath(template, params)}`, {
+        return await options.fetch(`${options.baseUrl}${apiPath(template, params)}${search}`, {
           method,
           headers,
           ...(body !== undefined ? { body: JSON.stringify(body) } : {}),
@@ -205,6 +208,13 @@ export function createClubApiClient(options: ClubApiClientOptions) {
         MapPackRequestResponseSchema,
         MapPackRequestSchema.parse(request),
       ),
+    /** Any member: a street address on the club's map, looked up by the Census (the web admin). */
+    geocodeAddress: async (clubId: string, address: string) =>
+      (
+        await call('GET', API_PATHS.geocode, club(clubId), GeocodeResponseSchema, undefined, {
+          [GEOCODE.queryParam]: address,
+        })
+      ).results,
     redeemInvite: async (request: RedeemInviteRequest) =>
       call(
         'POST',

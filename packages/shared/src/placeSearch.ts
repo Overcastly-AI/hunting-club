@@ -1,9 +1,10 @@
 // Search for a place or an address, to find a club's ground on the map (the app's club map
 // editor and the web admin's club maps; UAT 2026-12-05). One module for both, calling free,
-// keyless US government services straight from the phone or browser, never our backend:
-// - Street addresses: the U.S. Census Bureau geocoder (one-line address, public domain). It
-//   sends no CORS headers (checked 2026-12-05), so a browser cannot read it: the app uses it,
-//   the web admin does not (PLACE_SEARCH_SOURCES).
+// keyless US government services straight from the phone or browser:
+// - Street addresses: the U.S. Census Bureau geocoder (geocode.ts). It sends no CORS headers
+//   (checked 2026-12-05), so a browser cannot read it: the app asks it straight, and the web
+//   admin (signed in, a club member) through the club API's geocode route (UAT 2026-12-06),
+//   the one search that reaches our backend. Free users (the app) never call our backend.
 // - Towns and other populated places: USGS GNIS (The National Map geonames service, layer 3).
 // - Incorporated cities and towns, with their population: USGS National Boundaries (The National
 //   Map govunits service, layer 24). GNIS gives every "Macon" alike (one feature class, no
@@ -12,10 +13,15 @@
 // - "lat, lon" typed in: read on the phone, no signal needed.
 // Every answer is data; nothing is sent but what the hunter typed.
 
+import { ClubApiRequestError } from './apiClient';
+import {
+  CENSUS_GEOCODER,
+  censusGeocodeUrl,
+  censusMatches,
+  type GeocodeResult,
+  looksLikeAddress,
+} from './geocode';
 import { distanceMeters, polygonBounds, TILE_ZOOM_OFFSET, type Bounds } from './maps';
-
-/** The U.S. Census Bureau's geocoder. */
-const CENSUS_GEOCODER = 'https://geocoding.geo.census.gov/geocoder/locations/onelineaddress';
 /** The National Map's dynamic services: geographic names (GNIS) and governmental units. */
 const USGS_CARTO = 'https://carto.nationalmap.gov/arcgis/rest/services';
 const GNIS_PLACES = `${USGS_CARTO}/geonames/MapServer/3/query`;
@@ -25,18 +31,25 @@ const USGS_COUNTIES = `${USGS_GOVUNITS}/23/query`;
 const USGS_TOWNS = `${USGS_GOVUNITS}/24/query`;
 
 export type PlaceSearchSurface = 'app' | 'web';
-export type PlaceSource = 'census' | 'gnis' | 'towns' | 'counties' | 'states';
+/** The services a phone or browser asks itself. */
+type PublicSource = 'census' | 'gnis' | 'towns' | 'counties' | 'states';
+/** `clubGeocode`: the club API's geocode route, which asks the Census for the web admin. */
+export type PlaceSource = PublicSource | 'clubGeocode';
+
+/** The sources a street address goes to; every other query goes to the rest. */
+const ADDRESS_SOURCES: readonly PlaceSource[] = ['census', 'clubGeocode'];
 
 /**
- * Where each surface searches. The web admin leaves out the Census geocoder: it allows no other
- * site to read its answers (no CORS headers), so a browser's request would always fail.
+ * Where each surface searches. The web admin reaches the Census geocoder through the club API
+ * (`clubGeocode`): the Census allows no other site to read its answers (no CORS headers), so a
+ * browser's own request would always fail.
  */
 export const PLACE_SEARCH_SOURCES: Record<PlaceSearchSurface, readonly PlaceSource[]> = {
   app: ['census', 'gnis', 'towns', 'counties', 'states'],
-  web: ['gnis', 'towns', 'counties', 'states'],
+  web: ['clubGeocode', 'gnis', 'towns', 'counties', 'states'],
 };
 
-const SOURCE_URLS: Record<PlaceSource, string> = {
+const SOURCE_URLS: Record<PublicSource, string> = {
   census: CENSUS_GEOCODER,
   gnis: GNIS_PLACES,
   towns: USGS_TOWNS,
@@ -44,9 +57,18 @@ const SOURCE_URLS: Record<PlaceSource, string> = {
   states: USGS_STATES,
 };
 
-/** The origins a surface's search calls: the web admin's CSP connect-src allows exactly these. */
+const isPublic = (source: PlaceSource): source is PublicSource => source in SOURCE_URLS;
+
+/**
+ * The public origins a surface's search calls (the club API's is the club API's own): the web
+ * admin's CSP connect-src allows exactly these.
+ */
 export const placeSearchOrigins = (surface: PlaceSearchSurface): string[] => [
-  ...new Set(PLACE_SEARCH_SOURCES[surface].map((source) => new URL(SOURCE_URLS[source]).origin)),
+  ...new Set(
+    PLACE_SEARCH_SOURCES[surface]
+      .filter(isPublic)
+      .map((source) => new URL(SOURCE_URLS[source]).origin),
+  ),
 ];
 
 /** The states and territories by postal code, so "Macon, GA" and "Bibb County, Georgia" narrow. */
@@ -100,27 +122,21 @@ export const PLACE_SEARCH_WORDS = {
   label: 'Search for a place',
   /** The search field's spoken name. */
   field: 'Place or address',
-  placeholder: {
-    app: 'Town, county or street address',
-    web: 'Town, county or place',
-  } satisfies Record<PlaceSearchSurface, string>,
+  placeholder: 'Town, county or street address',
   submit: 'Search',
   searching: 'Searching',
   offline: 'Search needs signal. Pan to your land or use your location.',
   none: (query: string) =>
     `Nothing found for "${query}". Try a town or county, with its state: "Macon, GA".`,
+  /** A street address the Census does not know. */
+  noAddress: (query: string) =>
+    `Nothing found for "${query}". Give the house number, street, town and state: "2101 6th St, Tuscaloosa, AL". Or search the town, then pan to your land.`,
   error: 'Search is not answering. Try again, or pan to your land.',
-  /** The web admin, asked for a street address it cannot look up (no Census geocoder there). */
-  webAddress:
-    'Street addresses search in the app. Here, search the town or county, then pan to your land.',
   results: (n: number) => `${n} ${n === 1 ? 'place' : 'places'} found`,
   /** A result row's spoken hint. */
   goTo: 'Moves the map there',
   /** Credit under the results: who answered. */
-  credit: {
-    app: 'Search by U.S. Census Bureau and USGS',
-    web: 'Search by USGS',
-  } satisfies Record<PlaceSearchSurface, string>,
+  credit: 'Search by U.S. Census Bureau and USGS',
 } as const;
 
 /**
@@ -174,9 +190,6 @@ export function parseCoordinates(query: string): { lat: number; lon: number } | 
   return Math.abs(lat) <= 90 && Math.abs(lon) <= 180 ? { lat, lon } : null;
 }
 
-/** A street address starts with its house number ("100 Main St, Macon, GA"). */
-export const looksLikeAddress = (query: string): boolean => /^\s*\d+[a-z]?\s+\D/i.test(query);
-
 /**
  * A name and the state it may end with: "Macon, GA", "Bibb County Georgia". The state is the
  * postal code, or null when none was named.
@@ -223,13 +236,18 @@ const CAPITAL_WORDS = new Set([
   ...Object.keys(US_STATES),
 ]);
 
-/** "100 CHERRY ST NW, MACON, GA" in mixed case, as names read on the map: "100 Cherry St NW, Macon, GA". */
+/**
+ * "100 CHERRY ST NW, MACON, GA" in mixed case, as names read on the map: "100 Cherry St NW, Macon,
+ * GA". Letters on a number stay as an address writes them: "2101 6th St", "12B Elm St".
+ */
 export const mixedCase = (text: string): string =>
-  text.replace(/[A-Za-z]+/g, (word) =>
-    CAPITAL_WORDS.has(word.toUpperCase())
+  text.replace(/(\d?)([A-Za-z]+)/g, (_, digit: string, word: string) => {
+    if (digit)
+      return digit + (/^(st|nd|rd|th)$/i.test(word) ? word.toLowerCase() : word.toUpperCase());
+    return CAPITAL_WORDS.has(word.toUpperCase())
       ? word.toUpperCase()
-      : word[0]!.toUpperCase() + word.slice(1).toLowerCase(),
-  );
+      : word[0]!.toUpperCase() + word.slice(1).toLowerCase();
+  });
 
 type Fetch = (input: string, init?: { signal?: AbortSignal }) => Promise<Response>;
 
@@ -304,30 +322,51 @@ type Candidate = {
   state: string | null;
 };
 
-async function searchCensus(fetcher: Fetch, query: string, timeoutMs: number) {
-  const url = `${CENSUS_GEOCODER}?${new URLSearchParams({
-    address: query.trim(),
-    benchmark: 'Public_AR_Current',
-    format: 'json',
-  }).toString()}`;
-  const body = (await getJson(fetcher, url, timeoutMs)) as {
-    result?: {
-      addressMatches?: { matchedAddress?: string; coordinates?: { x?: number; y?: number } }[];
-    };
-  };
-  return (body.result?.addressMatches ?? []).flatMap((match, i): Candidate[] => {
-    const { x, y } = match.coordinates ?? {};
-    if (typeof x !== 'number' || typeof y !== 'number') return [];
-    const result: PlaceResult = {
+/** Street addresses found, the app's way and the web's alike, as results. */
+const addressCandidates = (found: readonly GeocodeResult[]): Candidate[] =>
+  found.map(({ label, lat, lon }, i) => ({
+    result: {
       id: `address:${i}`,
       kind: 'address',
-      name: mixedCase(text(match.matchedAddress)),
+      name: mixedCase(label),
       detail: 'Street address',
-      center: { lat: y, lon: x },
+      center: { lat, lon },
       bounds: null,
-    };
-    return [{ result, population: 0, alias: null, state: null }];
+    },
+    population: 0,
+    alias: null,
+    state: null,
+  }));
+
+/** The app: the Census geocoder, asked straight. */
+async function searchCensus(fetcher: Fetch, query: string, timeoutMs: number) {
+  return addressCandidates(
+    censusMatches(await getJson(fetcher, censusGeocodeUrl(query), timeoutMs)),
+  );
+}
+
+/**
+ * The web admin: the club API's geocode route (`PlaceSearchOptions.geocode`). No connection or
+ * no answer in time is out of reach, like any service; an answer that is an error is an error.
+ */
+async function searchClubGeocode(
+  geocode: PlaceSearchOptions['geocode'],
+  query: string,
+  timeoutMs: number,
+) {
+  if (!geocode) throw new SourceFailed(false);
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const late = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => reject(new SourceFailed(true)), timeoutMs);
   });
+  try {
+    return addressCandidates(await Promise.race([geocode(query.trim()), late]));
+  } catch (e) {
+    if (e instanceof SourceFailed) throw e;
+    throw new SourceFailed(e instanceof ClubApiRequestError && e.code === 'network');
+  } finally {
+    clearTimeout(timer);
+  }
 }
 
 /** GNIS's county as a result's second line: "Bibb County"; an independent city by its name. */
@@ -604,6 +643,11 @@ export type PlaceSearchOptions = {
   fetch?: Fetch;
   /** False when the phone or browser knows it has no signal: no request is made. */
   online?: boolean;
+  /**
+   * The web admin's street address lookup: the club API's geocode route for the signed-in
+   * admin's club (`clubGeocode`). The app leaves it out: it asks the Census itself.
+   */
+  geocode?: (address: string) => Promise<readonly GeocodeResult[]>;
   timeoutMs?: number;
 };
 
@@ -652,11 +696,12 @@ export async function searchPlace(
   const address = looksLikeAddress(query);
   const sources = PLACE_SEARCH_SOURCES[options.surface].filter((source) =>
     // A street address goes to the Census geocoder only; a name never does.
-    source === 'census' ? address : !address,
+    ADDRESS_SOURCES.includes(source) ? address : !address,
   );
   if (sources.length === 0) return { status: 'none' };
   const run: Record<PlaceSource, () => Promise<Candidate[]>> = {
     census: () => searchCensus(fetcher, query, timeoutMs),
+    clubGeocode: () => searchClubGeocode(options.geocode, query, timeoutMs),
     gnis: () => searchPlaces(fetcher, query, timeoutMs),
     towns: () => searchTowns(fetcher, query, timeoutMs),
     counties: () => searchCounties(fetcher, query, timeoutMs),
@@ -677,17 +722,13 @@ export async function searchPlace(
 }
 
 /** What a search's outcome says (null: the results list says it). */
-export function placeSearchMessage(
-  outcome: PlaceSearchOutcome,
-  query: string,
-  surface: PlaceSearchSurface,
-): string | null {
+export function placeSearchMessage(outcome: PlaceSearchOutcome, query: string): string | null {
   if (outcome.status === 'offline') return PLACE_SEARCH_WORDS.offline;
   if (outcome.status === 'error') return PLACE_SEARCH_WORDS.error;
   if (outcome.status === 'none')
-    return surface === 'web' && looksLikeAddress(query)
-      ? PLACE_SEARCH_WORDS.webAddress
-      : PLACE_SEARCH_WORDS.none(query.trim());
+    return (looksLikeAddress(query) ? PLACE_SEARCH_WORDS.noAddress : PLACE_SEARCH_WORDS.none)(
+      query.trim(),
+    );
   return null;
 }
 
@@ -709,14 +750,14 @@ export function newestPlaceSearch(options: PlaceSearchOptions) {
 }
 
 /** What a search plate shows for its last search: the places found, or the plain-words message. */
-export function placeSearchShown(
-  searched: PlaceSearched | null,
-  surface: PlaceSearchSurface,
-): { results: readonly PlaceResult[]; message: string | null } {
+export function placeSearchShown(searched: PlaceSearched | null): {
+  results: readonly PlaceResult[];
+  message: string | null;
+} {
   if (!searched) return { results: [], message: null };
   const { outcome, query } = searched;
   return {
     results: outcome.status === 'results' ? outcome.results : [],
-    message: placeSearchMessage(outcome, query, surface),
+    message: placeSearchMessage(outcome, query),
   };
 }

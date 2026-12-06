@@ -20,6 +20,7 @@ import type {
   Subscription,
   BasemapId,
   BillingInterval,
+  GeocodeResult,
 } from '@huntclub/shared';
 
 /**
@@ -70,6 +71,11 @@ export interface ClubApi {
   createInvite(request: InviteCreate): Promise<Invite>;
   /** The club radio channel an invite QR carries (from the club secret). */
   getClubChannelSet(): Promise<ChannelSet>;
+  /**
+   * A street address on the club's map (Search for a place), through the club API's geocode
+   * route: the browser cannot ask the Census itself (no CORS headers).
+   */
+  searchAddress(address: string): Promise<readonly GeocodeResult[]>;
   listStands(): Promise<readonly Stand[]>;
   listAreas(): Promise<readonly Area[]>;
   /** Admins: places, moves, renames, retypes and removes stands (the shared schemas check them). */

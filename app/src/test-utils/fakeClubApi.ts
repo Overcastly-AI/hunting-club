@@ -269,6 +269,10 @@ export function fakeClubApi(
     requestMapPack: offline(() => {
       throw new ClubApiRequestError('forbidden', 403);
     }),
+    // The app asks the Census itself (placeSearch.ts); only the web admin uses the geocode route.
+    geocodeAddress: offline(() => {
+      throw new ClubApiRequestError('forbidden', 403);
+    }),
     updateMemberProfile: jest.fn(
       async (_clubId: string, _userId: string, patch: MemberProfileUpdate) => {
         if (options.offline) throw new ClubApiRequestError('network', 0);

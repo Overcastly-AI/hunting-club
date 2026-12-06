@@ -71,6 +71,8 @@ export const POLICIES = {
   manageInvites: activeAdmin,
 
   readPlaces: activeMember,
+  /** Look up a street address through the club API (the web's geocode route, to the Census). */
+  searchAddress: activeMember,
   writePlaces: activeAdmin,
 
   readMapPacks: activeMember,
