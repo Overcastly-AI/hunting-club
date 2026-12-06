@@ -31,7 +31,8 @@ it('reads the club pack from the PMTiles file on the phone, right above the base
     type: 'raster',
     url: 'pmtiles://file:///docs/club-map-packs/p1.pmtiles',
     tileSize: 256,
-    minzoom: 10,
+    // The pack's map zooms 10 to 16, as tile zooms (USGS's deepest is 16).
+    minzoom: 11,
     maxzoom: 16,
     bounds: [-94.1, 45.9, -93.9, 46.1],
     attribution: BASEMAPS.aerial.credit,

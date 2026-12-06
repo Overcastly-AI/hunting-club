@@ -39,7 +39,9 @@ import {
   layerBadge,
   layerCredit,
   footerCredit,
+  mapAttribution,
   mapCredit,
+  serviceFooterCredit,
   layerInfoLines,
   layerPicker,
   MAP_TILE_ORIGINS,
@@ -669,11 +671,35 @@ describe('the map credit', () => {
   it("adds the club pack's source to the layers' credit once", () => {
     const topo = chooseBasemap(DEFAULT_LAYER_CHOICES, 'topo');
     expect(mapCredit(topo)).toBe(layerCredit(topo));
-    expect(mapCredit(topo, BASEMAPS.topo.credit)).toBe(
-      `${layerCredit(topo)}, ${BASEMAPS.topo.credit}`,
-    );
+    expect(mapCredit(topo, BASEMAPS.topo)).toBe(`${layerCredit(topo)}, ${BASEMAPS.topo.credit}`);
     const hybrid = DEFAULT_LAYER_CHOICES;
-    expect(mapCredit(hybrid, BASEMAPS.aerial.credit)).toBe(layerCredit(hybrid));
+    expect(mapCredit(hybrid, BASEMAPS.aerial)).toBe(layerCredit(hybrid));
+    // A map of the pack alone (no layer choices): the pack's credit.
+    expect(mapCredit(null, BASEMAPS.aerial)).toBe(BASEMAPS.aerial.credit);
+    expect(mapCredit(null)).toBe('');
+  });
+
+  it("shortens to the phone's footer form, the pack's too, the whole credit under Map data", () => {
+    const topo = chooseBasemap(DEFAULT_LAYER_CHOICES, 'topo');
+    const short = { short: true };
+    expect(mapCredit(topo, null, short)).toBe(footerCredit(topo));
+    // The web's phone (UAT 2026-12-06: Hybrid's credit ran off a 390 px map mid-OpenMapTiles).
+    expect(mapCredit(DEFAULT_LAYER_CHOICES, BASEMAPS.aerial, short)).toBe(
+      'USGS, © OpenMapTiles © OSM contributors',
+    );
+    expect(mapCredit(topo, BASEMAPS.topo, short)).toBe('© OpenMapTiles © OSM contributors, USGS');
+    expect(mapCredit(null, BASEMAPS.topo, short)).toBe('USGS');
+    expect(serviceFooterCredit(BASEMAPS.topo)).toBe('USGS');
+    expect(serviceFooterCredit(TILE_SERVICES.dem)).toBeNull();
+    expect(serviceFooterCredit(TILE_SERVICES.contours)).toBe(TILE_SERVICES.contours.credit);
+    // Map data holds every credit: the layers' and the pack's, the pack's once.
+    expect(mapAttribution(topo)).toBe(layerAttribution(topo));
+    expect(mapAttribution(topo, BASEMAPS.topo)).toBe(
+      `${layerAttribution(topo)} ${BASEMAPS.topo.attribution}`,
+    );
+    expect(mapAttribution(DEFAULT_LAYER_CHOICES, BASEMAPS.aerial)).toBe(
+      layerAttribution(DEFAULT_LAYER_CHOICES),
+    );
   });
 
   it("fits the phone's footer: USGS, OpenMapTiles and OpenStreetMap on the map, the rest under Map data", () => {

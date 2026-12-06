@@ -7,7 +7,7 @@ import {
   buildMapStyle,
   chooseBasemap,
   DEFAULT_LAYER_CHOICES,
-  layerCredit,
+  mapCredit,
   LEGEND_WORDS,
   legendToggleHint,
   mapLegends,
@@ -70,7 +70,9 @@ describe('overlays on the plan', () => {
     expect(layer('hillshade').paint!['hillshade-exaggeration']).toBeCloseTo(
       basemapPalettes.hybrid.shade.exaggeration * OPACITY_STEP_VALUES.low,
     );
-    expect(map().querySelector(slot('credit'))!.textContent).toBe(layerCredit(start));
+    expect(map().querySelector(slot('credit'))!.textContent).toBe(
+      mapCredit(start, null, { short: true }),
+    );
     // The ground is under the whole plan: no inline styles of ours (the CSP's style-src 'self').
     const box = map().closest(slot('map'))!;
     expect(box.firstElementChild!.matches(slot('basemap'))).toBe(true);
@@ -154,7 +156,7 @@ describe('public land', () => {
     expect(href.searchParams.get('bbox')).toBe('{bbox-epsg-3857}');
     // In our renderer: the six classes in the palette, not the service's twenty colours.
     expect(JSON.parse(href.searchParams.get('dynamicLayers')!)).toEqual(PUBLIC_LAND_DYNAMIC_LAYERS);
-    const credit = layerCredit(start);
+    const credit = mapCredit(start, null, { short: true });
     expect(credit).toContain('USGS PAD-US');
     expect(map().querySelector(slot('credit'))!.textContent).toBe(credit);
   });
