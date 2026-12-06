@@ -8,10 +8,13 @@ import {
   clubPlaceNames,
   draftOf,
   isNewPlacement,
+  openClubStands,
   placementFrom,
   sortStands,
+  withOccupancy,
   type ClubStand,
 } from '../placement';
+import { CLUB_STANDS, HUNTER_NAMES, heardOccupancy } from '../../test-utils/checkInFixtures';
 import { placeLabel } from '../../map/labels';
 import { placeOf } from '../../map/place';
 
@@ -97,6 +100,41 @@ describe('sortStands', () => {
   it('puts the nearest open stand first and occupied stands last', () => {
     const sorted = sortStands([stand(1, 40.9), stand(2, 40.795, 'Dale'), stand(3, 40.8)], HERE);
     expect(sorted.map((s) => s.meshId)).toEqual([3, 1, 2]);
+  });
+});
+
+describe('withOccupancy', () => {
+  // CLUB_STANDS: Pond Box (2) and Oak Ridge (1) open; Creek Stand (3) taken in the club's list.
+  const [SAM, RUTH] = [...HUNTER_NAMES.keys()] as [number, number];
+  const { nameOf } = heardOccupancy();
+  const occupied = (checkIns: { node: number; standId?: number }[]) =>
+    withOccupancy(CLUB_STANDS, checkIns, nameOf).map((s) => [s.name, s.occupiedBy]);
+
+  it('names who is in a stand from the check-ins heard over the mesh', () => {
+    expect(occupied([{ node: SAM, standId: 2 }])).toEqual([
+      ['Pond Box', 'Sam L.'],
+      ['Creek Stand', 'Dale B.'],
+      ['Oak Ridge', undefined],
+    ]);
+  });
+
+  it('takes no stand for a hunter at a spot, in an area or on the move', () => {
+    expect(occupied([{ node: SAM }, { node: RUTH }])).toEqual(occupied([]));
+  });
+
+  it("keeps the club list's name for a stand it already gives someone", () => {
+    expect(occupied([{ node: RUTH, standId: 3 }])[1]).toEqual(['Creek Stand', 'Dale B.']);
+  });
+
+  it('agrees with the open stands on the map and the board, and the list sorts taken ones last', () => {
+    const checkIns = [{ node: SAM, standId: 1 }];
+    const stands = withOccupancy(CLUB_STANDS, checkIns, nameOf);
+    expect(openClubStands(CLUB_STANDS, checkIns)).toEqual(stands.filter((s) => !s.occupiedBy));
+    expect(sortStands(stands, undefined).map((s) => s.occupiedBy !== undefined)).toEqual([
+      false,
+      true,
+      true,
+    ]);
   });
 });
 

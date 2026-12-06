@@ -83,7 +83,8 @@ export function standInCheckIn(): CheckInRadio & { setCheckedIn: (on: boolean) =
   return {
     audience: 'club',
     graceMinutes: SCREENSHOT_GRACE_MINUTES,
-    club: SCREENSHOT_CLUB,
+    // Who is in which stand is the sample club's list (Dale in Creek Stand): nothing else heard.
+    club: { ...SCREENSHOT_CLUB, board: { all: [], on: never }, nameOf: String },
     checkIns: checkIns as unknown as CheckInRadio['checkIns'],
     /** Checked in at the open stand since 40 minutes ago, or not checked in. */
     setCheckedIn(on) {

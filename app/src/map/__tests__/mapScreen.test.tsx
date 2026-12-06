@@ -60,6 +60,7 @@ import { act, fireEvent, render, screen, within } from '@testing-library/react-n
 import { AccessibilityInfo, StyleSheet, processColor } from 'react-native';
 import type { TestInstance } from 'test-renderer';
 
+import { HUNTER_NAMES, heardOccupancy } from '../../test-utils/checkInFixtures';
 import { CheckInRadioContext, type CheckInRadio } from '../../checkin/CheckInRadio';
 import { ClubGroundContext } from '../../club/ClubProvider';
 import { ClubEntitlementContext } from '../../club/entitlement';
@@ -420,6 +421,7 @@ function clubRadio(checkedIn = false): CheckInRadio {
     club: {
       stands: [{ meshId: 1, name: 'Ridge Stand', position: openStandFixture.position }],
       areas: [],
+      ...heardOccupancy(),
     },
     checkIns: {
       current: checkedIn
@@ -1268,6 +1270,20 @@ describe('the sheet', () => {
     expect(screen.getByTestId('map-sheet-handle').props.accessibilityValue).toEqual({
       text: 'Open',
     });
+  });
+
+  it('never offers a stand someone is in as the nearest stand', async () => {
+    const radio = clubRadio();
+    const heard = heardOccupancy();
+    radio.club = { ...radio.club!, ...heard };
+    await showMap({ radio });
+    await swipe('increment');
+    expect(screen.getByRole('button', { name: /^Nearest stand: Ridge Stand/ })).toBeTruthy();
+    const [sam] = [...HUNTER_NAMES.keys()] as [number];
+    await act(() => heard.hear([{ node: sam, standId: 1 }]));
+    expect(screen.queryByRole('button', { name: /^Nearest stand/ })).toBeNull();
+    await act(() => heard.hear([]));
+    expect(screen.getByRole('button', { name: /^Nearest stand: Ridge Stand/ })).toBeTruthy();
   });
 
   it('checked in: the status, Ask for a Hand and Check Out', async () => {
