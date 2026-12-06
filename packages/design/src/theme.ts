@@ -14,7 +14,7 @@
  * (`accent`, blaze) has three jobs only: you, the main action and the selected item.
  */
 import { blendOver } from './contrast.ts';
-import { RED, RED_LIGHT_IMAGERY } from './redLight.ts';
+import { RED, RED_LIGHT_IMAGERY, RED_LIGHT_NAME } from './redLight.ts';
 import type { ThemeName } from './themeNames.ts';
 
 export { RED_LIGHT_IMAGERY } from './redLight.ts';
@@ -317,7 +317,26 @@ export type ThemePreference = (typeof THEME_PREFERENCES)[number];
 /** What the hunter picks in the phone app: the web's choices and red light for the dark. */
 export const APP_THEME_PREFERENCES = [...THEME_PREFERENCES, 'red'] as const;
 export type AppThemePreference = (typeof APP_THEME_PREFERENCES)[number];
+/**
+ * The theme with nothing saved, in the app and on the web: System, so the map and the pages
+ * follow the device (UI Director's review, 2026-12-06: with the OS light and nothing saved, the
+ * admin opened dark).
+ */
 export const DEFAULT_THEME_PREFERENCE = 'system' satisfies ThemePreference;
+
+/**
+ * The theme a preference shows. "System" follows the device's appearance (iOS Appearance,
+ * Android's dark theme, the browser's prefers-color-scheme): light when it asks for light, else
+ * dark (dark-first, also when the device gives no answer). The app and the web both resolve it
+ * here.
+ */
+export function resolveTheme(
+  preference: AppThemePreference,
+  deviceScheme: string | null | undefined,
+): ThemeName {
+  if (preference !== 'system') return preference;
+  return deviceScheme === 'light' ? 'light' : 'dark';
+}
 /** The theme setting's name (the app's Settings and the admin's account menu and More sheet). */
 export const THEME_LABEL = 'Theme';
 /** Words for each theme choice (the app's Settings → Theme and the admin's theme menu). */
@@ -325,15 +344,9 @@ export const THEME_PREFERENCE_LABELS = {
   system: 'System',
   dark: 'Dark',
   light: 'Light',
-  red: 'Red light',
+  red: RED_LIGHT_NAME,
 } as const satisfies Record<AppThemePreference, string>;
 
-/**
- * Web (the club admin): the theme before the reader picks one, or when the stored choice is
- * unreadable. Dark ("field") on a fresh browser (UI Director, 2026-12-03); "system" only when
- * picked. The one source for the bootstrap script and the admin's theme menu.
- */
-export const WEB_DEFAULT_THEME_PREFERENCE: ThemePreference = 'dark';
 /** Web: localStorage key holding the reader's ThemePreference. */
 export const THEME_STORAGE_KEY = 'hcm-theme';
 /** Web: attribute on <html> that forces a theme (absent means "system"). */

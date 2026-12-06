@@ -10,7 +10,6 @@ import {
   emailCodeRules,
   GET_APP_LABEL,
   INITIALS_MAX,
-  mapCredit,
   LEGAL_PATHS,
   ClubApiRequestError,
   SUBSCRIPTION_STATUS_LABELS,
@@ -64,6 +63,7 @@ import { DATA_TABLE_STACK_MEDIA } from '@huntclub/ui/components/data-table';
 import { axeViolations } from '@huntclub/ui/testing/axe';
 import { tabStops } from '@huntclub/ui/testing/kit';
 import { matchMediaOnly } from '@huntclub/ui/testing/media';
+import { creditOf, shownCredit } from '../testing/credit';
 
 /** An Empty block (a page's empty state). */
 const EMPTY = '[data-slot="empty"]';
@@ -463,8 +463,8 @@ describe('club pages', () => {
     expect(style.layers.slice(0, hybrid.layers.length)).toEqual(hybrid.layers);
     expect(style.layers.slice(hybrid.layers.length).every(isClubLayer)).toBe(true);
     expect(style.layers.some((l) => l.id === 'labels-place')).toBe(true);
-    expect(map.closest(slot('map'))!.querySelector(slot('credit'))!.textContent).toBe(
-      mapCredit(CLUB_MAP_LAYER_CHOICES, null, { short: true }),
+    expect(shownCredit(map.closest(slot('map'))!)).toEqual(
+      creditOf(CLUB_MAP_LAYER_CHOICES, null, 'full'),
     );
   });
 

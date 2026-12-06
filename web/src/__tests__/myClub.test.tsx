@@ -11,7 +11,6 @@ import {
   chooseBasemap,
   CLUB_MAP_LAYER_CHOICES,
   CLUB_PACK_SOURCE,
-  mapCredit,
   mapPackPath,
   OVERDUE_ALERT_LABEL,
   tileRangeAt,
@@ -30,6 +29,7 @@ import { nodeGunzip, packArchive, packFetch } from '../testing/packArchive';
 import { groundLoaded, liveGround, styleTiles } from '../testing/fakeGround';
 import { packProtocol, packSource, packTiles } from '../map/packProtocol';
 import { slot } from '../map/slots';
+import { creditOf, shownCredit } from '../testing/credit';
 
 const iso = (ms: number) => new Date(ms).toISOString();
 
@@ -190,8 +190,8 @@ describe('My club', () => {
       expect(style.layers.findIndex((l) => l.id === CLUB_PACK_SOURCE)).toBeLessThan(
         style.layers.findIndex((l) => l.id === 'hillshade'),
       );
-      expect(map.closest(slot('map'))!.querySelector(slot('credit'))!.textContent).toBe(
-        mapCredit(chooseBasemap(CLUB_MAP_LAYER_CHOICES, 'topo'), BASEMAPS.topo, { short: true }),
+      expect(shownCredit(map.closest(slot('map'))!)).toEqual(
+        creditOf(chooseBasemap(CLUB_MAP_LAYER_CHOICES, 'topo'), BASEMAPS.topo, 'full'),
       );
       // MapLibre reads its tiles through our protocol, from the admin's own origin only.
       const range = tileRangeAt(pack.bounds, tileZoomOf(pack.maxZoom));

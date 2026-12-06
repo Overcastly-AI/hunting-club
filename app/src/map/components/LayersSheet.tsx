@@ -7,7 +7,8 @@ import {
   layerInfoLabel,
   layerInfoLines,
   layerPicker,
-  layerCredit,
+  creditLine,
+  mapCredits,
   LEGEND_WORDS,
   MAP_DATA_WORDS,
   MAP_LAYER_GROUP_LABELS,
@@ -566,7 +567,7 @@ function LayerRow({
 }
 
 /**
- * The Map data line: the short credit of the layers on, and Show full credits (a 48 px target)
+ * The Map data line: the credit of what the map draws, and Show full credits (a 48 px target)
  * for their whole credit under it, as the web's panel has it.
  */
 function MapData({ choices }: { choices: LayerChoices }) {
@@ -575,7 +576,7 @@ function MapData({ choices }: { choices: LayerChoices }) {
   return (
     <View testID="map-data" style={styles.mapData}>
       <Text style={styles.credit}>
-        {MAP_DATA_WORDS.label}: {layerCredit(choices)}
+        {MAP_DATA_WORDS.label}: {creditLine(mapCredits(choices))}
       </Text>
       <Button
         variant="ghost"

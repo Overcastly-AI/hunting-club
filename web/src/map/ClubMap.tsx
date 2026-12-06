@@ -18,7 +18,6 @@
 import {
   areaOutline,
   COMPACT_MEDIA,
-  DESKTOP_MEDIA,
   EDIT_PADDING,
   mapChrome,
   opacity,
@@ -45,8 +44,14 @@ import {
   placeSearchNear,
   hideLegend,
   keepHiddenLegends,
+  creditLine,
+  creditWords,
+  CREDIT_FIT,
+  CREDIT_WORDS,
+  estimateCreditWidth,
+  fitCredit,
   mapAttribution,
-  mapCredit,
+  mapCredits,
   mapPackPath,
   layerInfoLabel,
   layerInfoLines,
@@ -104,6 +109,8 @@ import {
   type MapStyle,
   type StandType,
   type Basemap,
+  type CreditFit,
+  type CreditId,
   type TileServiceId,
 } from '@huntclub/shared';
 import { Badge } from '@huntclub/ui/components/badge';
@@ -184,7 +191,7 @@ import {
   type MountGround,
 } from './engine';
 import { onPackUnreadable, packSource, type ReadyPack } from './packProtocol';
-import { haloText, mapBox, mapFade } from './classes';
+import { haloHtmlText, haloText, mapBox, mapFade } from './classes';
 import { MapLegend } from './MapLegend';
 import { PlaceSearch } from './PlaceSearch';
 import {
@@ -692,12 +699,9 @@ export function ClubMap(props: {
   );
   // A light map (Hunt Topo's paper by day) needs the property line's stronger stroke.
   const light = ground.light;
-  // The footer's credit: the layers that are on and the pack drawn under them, in full and in
-  // the app's short form (FooterCredit picks the one that fits).
-  const credit: FooterCredits = {
-    full: mapCredit(props.layers ?? null, ground.packBasemap),
-    short: mapCredit(props.layers ?? null, ground.packBasemap, { short: true }),
-  };
+  // The footer's credit: every source drawn now (the layers on, the pack under them, the terrain
+  // while tilted), each credited once; the footer fits it (useCreditFit).
+  const credits = mapCredits(props.layers ?? null, { pack: ground.packBasemap ?? null, tilted });
 
   const move = (next: View) => {
     setPicking(null);
@@ -951,7 +955,7 @@ export function ClubMap(props: {
         </div>
         {projection ? (
           <MapFooter
-            credit={credit}
+            credits={credits}
             tilted={tilted}
             projection={projection}
             width={width}
@@ -1740,7 +1744,8 @@ function MapData(props: { choices: LayerChoices; pack: Basemap | undefined }) {
   return (
     <div data-slot={MAP_SLOTS.mapData} className="grid justify-items-start text-small">
       <p className="m-0 text-muted-foreground">
-        {MAP_DATA_WORDS.label}: {mapCredit(props.choices, props.pack)}
+        {MAP_DATA_WORDS.label}:{' '}
+        {creditLine(mapCredits(props.choices, { pack: props.pack ?? null }))}
       </p>
       <Button
         variant="ghost"
@@ -2153,45 +2158,60 @@ function GroundMarker(props: {
   );
 }
 
-/** The footer's credit in full, and in the app's short form for a line too narrow for it. */
-interface FooterCredits {
-  full: string;
-  short: string;
-}
+/** A credit line's height, px: the 13 px text and its halo. */
+const CREDIT_LINE_HEIGHT = Math.round(CREDIT_FIT.px * 1.25);
 
 /**
- * The footer's credit, one line that never runs off the map: below the desktop width the app's
- * short form (OpenMapTiles' and OpenStreetMap's required words and USGS: a phone's map, or one
- * beside a side sheet), its whole credit one tap away under Layers' Map data. From it the whole
- * credit, unless its line would pass the map's right inset (a narrow desktop map beside the rail
- * and panel): measured before paint, with the whole credit drawn, each time it or the map's
- * width changes. Where nothing can be measured (no layout) the whole credit stays.
+ * The footer's credit fitted to the room right of the scale (mapCredit.ts `fitCredit`: whole,
+ * short, over two lines, else "©" and the info button), measured with the footer's own text
+ * before paint each time the credit, the scale's length or the map's width changes; where nothing
+ * can be measured (no layout) by the shared estimate, which errs wide.
  */
-function useFooterCredit(credits: FooterCredits, width: number) {
-  const wide = useMediaQuery(DESKTOP_MEDIA);
-  const ref = useRef<SVGTextElement>(null);
-  const key = `${width} ${credits.full}`;
-  const [fit, setFit] = useState<{ key: string; fits: boolean } | null>(null);
-  const measured = fit?.key === key;
+function useCreditFit(
+  credits: readonly CreditId[],
+  scaleLabel: string | null,
+  x: number,
+  width: number,
+) {
+  const measureRef = useRef<SVGTextElement>(null);
+  const estimate = (label: string | null) =>
+    label === null ? 0 : estimateCreditWidth(label) + FOOTER_GAP.credit;
+  const fitFor = (measure: (text: string) => number) => {
+    const left = x + (scaleLabel === null ? 0 : measure(scaleLabel) + FOOTER_GAP.credit);
+    return { left, fit: fitCredit(credits, width - 2 * mapChrome.inset - left, measure) };
+  };
+  const key = `${width} ${x} ${scaleLabel} ${credits.join()}`;
+  const [measured, setMeasured] = useState<{ key: string; left: number; fit: CreditFit } | null>(
+    null,
+  );
   useLayoutEffect(() => {
-    const line = ref.current;
-    if (!wide || measured || !line || typeof line.getBBox !== 'function') return;
-    const box = line.getBBox();
-    setFit({ key, fits: mapChrome.inset + box.x + box.width <= width - mapChrome.inset });
+    const probe = measureRef.current;
+    if (measured?.key === key || !probe || typeof probe.getComputedTextLength !== 'function')
+      return;
+    const measure = (text: string) => {
+      probe.textContent = text;
+      return probe.getComputedTextLength();
+    };
+    setMeasured({ key, ...fitFor(measure) });
   });
-  const full = wide && (!measured || fit.fits);
-  return { ref, text: full ? credits.full : credits.short };
+  const fallback = {
+    left: x + estimate(scaleLabel),
+    fit: fitCredit(credits, width - 2 * mapChrome.inset - x - estimate(scaleLabel)),
+  };
+  return { measureRef, ...(measured?.key === key ? measured : fallback) };
 }
 
 /**
  * The footer line (redesign spec 6.4): the scale bar, its length and the credit, bottom left, on
- * the map's halo with no box (no scale holds across a tilted map: only the credit then). A sheet
- * over the map lifts it by --map-footer-lift (MapSheet sets it, live while dragging), so it rides
- * the sheet's top with the clearance under it; beside a side sheet it moves right
- * (--map-footer-shift).
+ * the map's halo with no box (no scale holds across a tilted map: only the credit then). The
+ * credit takes one line, or two stacked up from the footer's baseline, never under 13 px; where
+ * even two lines of the short credit do not fit it collapses to "©" and an info button listing
+ * every credit. A sheet over the map lifts it by --map-footer-lift (MapSheet sets it, live while
+ * dragging), so it rides the sheet's top with the clearance under it; beside a side sheet it
+ * moves right (--map-footer-shift).
  */
 function MapFooter(props: {
-  credit: FooterCredits;
+  credits: readonly CreditId[];
   tilted: boolean;
   projection: Projection;
   width: number;
@@ -2199,49 +2219,131 @@ function MapFooter(props: {
 }) {
   const { projection, width, height, tilted } = props;
   const scale = scaleBar(projection.metresPerPx, SCALE.maxWidth);
-  const credit = useFooterCredit(props.credit, width);
+  const labelX = scale.px + FOOTER_GAP.label;
+  const credit = useCreditFit(
+    props.credits,
+    tilted ? null : scale.label,
+    tilted ? 0 : labelX,
+    width,
+  );
   const bar = `M0 ${-SCALE.tick} V0 H${scale.px.toFixed(1)} V${-SCALE.tick}`;
+  const ride =
+    'transition-[opacity,visibility,translate] [translate:var(--map-footer-shift,0px)_calc(-1*var(--map-footer-lift,0px))] in-data-sheet-dragging:transition-none';
+  const { lines } = credit.fit;
   return (
-    <svg
-      aria-hidden="true"
-      className="pointer-events-none absolute inset-0 block"
-      width={width}
-      height={height}
-      viewBox={`0 0 ${width} ${height}`}
-    >
-      <g
-        data-slot={MAP_SLOTS.footer}
-        transform={`translate(${mapChrome.inset} ${height - FOOTER_BASELINE})`}
-        className={cn(
-          mapFade,
-          'pointer-events-none transition-[opacity,visibility,translate] [translate:var(--map-footer-shift,0px)_calc(-1*var(--map-footer-lift,0px))] in-data-sheet-dragging:transition-none',
-        )}
+    <>
+      <svg
+        aria-hidden="true"
+        className="pointer-events-none absolute inset-0 block"
+        width={width}
+        height={height}
+        viewBox={`0 0 ${width} ${height}`}
       >
-        {tilted ? null : (
-          <>
-            <path
-              d={bar}
-              className="fill-none stroke-map-halo [stroke-linejoin:round]"
-              strokeWidth={SCALE.stroke + 2 * LABEL.text.halo}
-            />
-            <path d={bar} className="fill-none stroke-foreground" strokeWidth={SCALE.stroke} />
-          </>
-        )}
-        <text
-          ref={credit.ref}
-          x={tilted ? 0 : scale.px + FOOTER_GAP.label}
-          y={0}
-          className={cn(haloText, 'text-small font-medium tabular-nums')}
+        <g
+          data-slot={MAP_SLOTS.footer}
+          transform={`translate(${mapChrome.inset} ${height - FOOTER_BASELINE})`}
+          className={cn(mapFade, 'pointer-events-none', ride)}
         >
-          {tilted ? null : scale.label}
-          {credit.text ? (
-            <tspan data-slot={MAP_SLOTS.credit} dx={tilted ? 0 : FOOTER_GAP.credit}>
-              {credit.text}
-            </tspan>
+          {tilted ? null : (
+            <>
+              <path
+                d={bar}
+                className="fill-none stroke-map-halo [stroke-linejoin:round]"
+                strokeWidth={SCALE.stroke + 2 * LABEL.text.halo}
+              />
+              <path d={bar} className="fill-none stroke-foreground" strokeWidth={SCALE.stroke} />
+              <text
+                x={labelX}
+                y={0}
+                className={cn(haloText, 'text-small font-medium tabular-nums')}
+              >
+                {scale.label}
+              </text>
+            </>
+          )}
+          {lines.length ? (
+            <text
+              data-slot={MAP_SLOTS.credit}
+              data-credit={credit.fit.form}
+              x={credit.left}
+              y={0}
+              className={cn(haloText, 'text-small font-medium')}
+            >
+              {lines.map((line, i) => (
+                <tspan key={i} x={credit.left} y={-(lines.length - 1 - i) * CREDIT_LINE_HEIGHT}>
+                  {line}
+                </tspan>
+              ))}
+            </text>
           ) : null}
-        </text>
-      </g>
-    </svg>
+          {/* Measures the footer's words in its own font (useCreditFit); never seen. */}
+          <text
+            ref={credit.measureRef}
+            visibility="hidden"
+            className="text-small font-medium tabular-nums"
+          />
+        </g>
+      </svg>
+      {credit.fit.form === 'collapsed' ? (
+        <CreditInfo credits={props.credits} left={mapChrome.inset + credit.left} />
+      ) : null}
+    </>
+  );
+}
+
+/** The collapsed credit's 48 px target, centred on the footer line (never below the map). */
+const CREDIT_INFO_BOTTOM = Math.max(
+  0,
+  FOOTER_BASELINE - sizes.minTapTarget / 2 - CREDIT_FIT.px / 3,
+);
+
+/**
+ * The collapsed credit: "©" and an info button (a 48 px target) on the footer line, opening the
+ * list of every credit; their whole words are under Layers' Map data too. It rides the footer
+ * with a sheet (--map-footer-lift, --map-footer-shift) as the legend does; its place is a CSS
+ * variable set on the element (CSSOM, so the CSP's style-src 'self' holds).
+ */
+function CreditInfo(props: { credits: readonly CreditId[]; left: number }) {
+  const ref = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    ref.current?.style.setProperty('--credit-left', `${props.left}px`);
+    ref.current?.style.setProperty('--credit-bottom', `${CREDIT_INFO_BOTTOM}px`);
+  }, [props.left]);
+  return (
+    <div
+      ref={ref}
+      data-slot={MAP_SLOTS.credit}
+      data-credit="collapsed"
+      className={cn(
+        'absolute bottom-[calc(var(--credit-bottom)+var(--map-footer-lift,0px))] left-[calc(var(--credit-left)+var(--map-footer-shift,0px))] z-2 transition-[opacity,visibility,bottom,left] in-data-sheet-dragging:transition-none',
+        mapFade,
+      )}
+    >
+      <Popover>
+        <PopoverTrigger asChild>
+          <button
+            type="button"
+            aria-label={CREDIT_WORDS.button}
+            className={cn(
+              'flex size-12 items-center justify-center gap-0.5 text-small font-medium',
+              haloHtmlText,
+              focusRing,
+            )}
+          >
+            <span aria-hidden>{CREDIT_WORDS.mark}</span>
+            <Info aria-hidden className="size-4" />
+          </button>
+        </PopoverTrigger>
+        <PopoverContent side="top" align="start" className="grid gap-1 text-small">
+          <p className="m-0 font-semibold">{CREDIT_WORDS.title}</p>
+          <ul className="m-0 grid list-none gap-1 p-0 text-muted-foreground">
+            {creditWords(props.credits, 'full').map((words) => (
+              <li key={words}>{words}</li>
+            ))}
+          </ul>
+        </PopoverContent>
+      </Popover>
+    </div>
   );
 }
 

@@ -102,8 +102,6 @@ type LayerCommon = {
   vintage: string;
   offline: LayerOffline;
   plan: LayerPlan;
-  /** Short credit on the map's footer line while the layer is on (null: none needed). */
-  credit: string | null;
   /** The full credit in the picker's Map data line (null: none needed). */
   attribution: string | null;
   /** The web admin draws it too; otherwise its row there is greyed, never hidden. */
@@ -225,15 +223,26 @@ export type OverlayLayer = LayerCommon & {
 export type MapLayer = BasemapLayer | OverlayLayer;
 
 /**
+ * Whether Hybrid's and Topo's presets draw the contours: the one switch to turn on with the
+ * pre-built vector contours (mapStyle.ts CONTOUR_SOURCE), which the Contours overlay then draws
+ * in the styles' colours. Off until then: the overlay is the USGS image export (dense lines with
+ * baked-in labels), never a default (owner decision, 2026-12-06).
+ */
+export const PRESET_CONTOURS: boolean = false;
+
+/**
  * The vector presets (the UI Director's MapLibre brief, 2026-12-05): over the aerial (Hunt
  * Hybrid) and on the paper (Hunt Topo, Night Scout), a subtle shading from the elevation tiles,
  * the water, the roads and trails, and the places and boundaries with their names, whole: imagery
- * a hunter can find their land on (UAT 2026-12-05). Contours join when the pre-built contour tiles
- * ship (mapStyle.ts CONTOUR_SOURCE); until then the Contours overlay is the USGS export.
+ * a hunter can find their land on (UAT 2026-12-05). The shading is on at its palette's full
+ * strength (the reference sheet's), the same as the Hillshade overlay switched on at Full, so
+ * switching it on never draws it fainter. Contours are left out (PRESET_CONTOURS) until the
+ * pre-built vector contours ship.
  */
 const VECTOR_PRESET: readonly OverlayDraw[] = [
   { overlay: 'hillshade', opacity: 1 },
   { overlay: 'water', opacity: 1 },
+  ...(PRESET_CONTOURS ? [{ overlay: 'contours' as const, opacity: 1 }] : []),
   { overlay: 'roads', opacity: 1 },
   { overlay: 'labels', opacity: 1 },
 ];
@@ -261,8 +270,6 @@ export const basemapServices = (layer: Pick<BasemapLayer, 'base' | 'adds'>): Til
   ...new Set(basemapDraws(layer).map((d) => partService(d.part))),
 ];
 
-const servicesCredit = (services: readonly TileServiceId[]) =>
-  joinCredits(services.map((id) => TILE_SERVICES[id].credit));
 const servicesAttribution = (services: readonly TileServiceId[]) =>
   [...new Set(services.map((id) => TILE_SERVICES[id].attribution))].join(' ');
 
@@ -281,7 +288,6 @@ function basemapLayer(
     label,
     offline: 'pack',
     plan: 'free',
-    credit: servicesCredit(services),
     attribution: servicesAttribution(services),
     web: true,
     base,
@@ -384,7 +390,8 @@ const DRAWN_OVERLAYS: Record<DrawnOverlayId, DrawnOverlayEntry> = {
       accuracy: 'Drawn from about 10 m elevation across the US. Closer in, it is enlarged.',
     },
     vintage: 'USGS 3D Elevation Program, as the AWS Terrain Tiles hold it',
-    defaultOpacity: 'low',
+    // Full: the presets' own strength, so switching it on is never fainter (UI Director 12-06).
+    defaultOpacity: 'full',
   },
   water: {
     group: 'hunting',
@@ -407,11 +414,12 @@ const DRAWN_OVERLAYS: Record<DrawnOverlayId, DrawnOverlayEntry> = {
     icon: 'Spline',
     sourceLine: 'USGS 3D Elevation Program',
     info: {
-      shows: 'Lines of equal height with the elevation in feet, closer together where it is steep.',
+      shows:
+        'An image of lines of equal height with the elevation in feet, as USGS draws it, closer together where it is steep.',
       why: 'Read ridges, saddles and draws, and plan a walk in that keeps the wind and the climb right.',
       source: USGS_INFO_SOURCE,
       accuracy:
-        'Drawn from 3D Elevation Program data, every 10 to 50 ft closer in. They show once the map is about 7 miles across or closer.',
+        'A picture USGS draws on request, so it needs signal and is never saved on the phone. Drawn from 3D Elevation Program data, every 10 to 50 ft closer in. It shows once the map is about 7 miles across or closer.',
     },
     vintage: 'USGS 3D Elevation Program; last refreshed October 2026',
     defaultOpacity: 'medium',
@@ -459,7 +467,6 @@ function drawnOverlays(): Record<DrawnOverlayId, OverlayLayer> {
       ...words,
       offline: service.kind === 'cached' ? 'pack' : 'live-only',
       plan: 'free',
-      credit: service.credit,
       attribution: service.attribution,
       web: true,
       defaultOn: false,
@@ -491,7 +498,6 @@ export const OVERLAY_LAYERS: Record<OverlayId, OverlayLayer> = {
     vintage: 'Live over the mesh',
     offline: 'on-device',
     plan: 'free',
-    credit: null,
     attribution: null,
     web: true,
     defaultOn: true,
@@ -514,7 +520,6 @@ export const OVERLAY_LAYERS: Record<OverlayId, OverlayLayer> = {
     vintage: 'As the club last saved them',
     offline: 'on-device',
     plan: 'club',
-    credit: null,
     attribution: null,
     web: true,
     defaultOn: true,
@@ -537,7 +542,6 @@ export const OVERLAY_LAYERS: Record<OverlayId, OverlayLayer> = {
     vintage: 'Live over the mesh',
     offline: 'on-device',
     plan: 'free',
-    credit: null,
     attribution: null,
     web: false,
     defaultOn: true,
@@ -560,7 +564,6 @@ export const OVERLAY_LAYERS: Record<OverlayId, OverlayLayer> = {
     vintage: 'The latest forecast, kept on the phone for when signal drops',
     offline: 'on-device',
     plan: 'free',
-    credit: null,
     attribution: null,
     web: false,
     defaultOn: true,
@@ -598,12 +601,6 @@ export const baseService = (id: BasemapLayerId): TileServiceId =>
 /** The base a club map pack of a USGS basemap is drawn on (the inverse of `baseOf`'s packs). */
 export const packBase = (id: BasemapId): BasemapBase =>
   BASEMAP_BASES.find((base) => BASE_PACKS[base] === id)!;
-
-/** Credits joined into one line, each part once ("USDA, USGS The National Map"). */
-function joinCredits(credits: readonly (string | null)[]): string {
-  const parts = credits.flatMap((c) => (c ? c.split(', ') : []));
-  return [...new Set(parts)].join(', ');
-}
 
 /** What a hunter chose in the picker, remembered per device. */
 export type LayerChoices = {
@@ -797,42 +794,10 @@ export const layersOn = (choices: LayerChoices): MapLayer[] => [
   ...OVERLAY_IDS.filter((id) => choices.on[id]).map((id) => OVERLAY_LAYERS[id]),
 ];
 
-/** The map's credit line: the credits of the layers that are on, each part once. */
-export const layerCredit = (choices: LayerChoices): string =>
-  joinCredits(layersOn(choices).map((layer) => layer.credit));
-
-/** A service's credit on the phone's footer line: its `footerCredit`, else its `credit`. */
-export const serviceFooterCredit = (service: TileService): string | null =>
-  service.footerCredit === undefined ? service.credit : service.footerCredit;
-
 /**
- * The phone's footer credit (`footerCredit` of each service drawn, each part once): OpenStreetMap
- * and USGS always on the map, the full credit one tap away under Map data.
- */
-export const footerCredit = (choices: LayerChoices): string =>
-  joinCredits(servicesDrawn(choices).map((id) => serviceFooterCredit(TILE_SERVICES[id])));
-
-/**
- * The map's footer credit: the layers on (`choices`; null: a map of the pack alone), and the
- * club's map pack where one is drawn under them (a USGS basemap of its own, so its source is
- * credited too). `short`: the phone's form (`footerCredit`), for a footer line too narrow for
- * the whole credit (the web's below the desktop width, as the app's always), whose full credit
- * is one tap away under Map data (`mapAttribution`).
- */
-export function mapCredit(
-  choices: LayerChoices | null,
-  pack?: TileService | null,
-  { short = false }: { short?: boolean } = {},
-): string {
-  const layers = choices ? (short ? footerCredit(choices) : layerCredit(choices)) : null;
-  const packed = pack ? (short ? serviceFooterCredit(pack) : pack.credit) : null;
-  return joinCredits([layers, packed]);
-}
-
-/**
- * The Map data line under the layers (the app's sheet and the web's panel): the short credit of
- * the layers on (`layerCredit`), with a button that shows their full credit (`layerAttribution`)
- * under it, so Hybrid's runs to one line, not nine, until asked for.
+ * The Map data line under the layers (the app's sheet and the web's panel): the credit of what
+ * the map draws (mapCredit.ts `creditLine`), with a button that shows their full credit
+ * (`layerAttribution`) under it, so Hybrid's runs to one line, not nine, until asked for.
  */
 export const MAP_DATA_WORDS = {
   label: 'Map data',

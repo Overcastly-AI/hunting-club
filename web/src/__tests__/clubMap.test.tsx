@@ -1,4 +1,4 @@
-import { BASEMAPS, CLUB_PACK_SOURCE, mapCredit, mapPackPath } from '@huntclub/shared';
+import { BASEMAPS, CLUB_PACK_SOURCE, mapPackPath } from '@huntclub/shared';
 import { SAMPLE_PACK } from '@huntclub/shared/sample';
 import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import {
@@ -20,6 +20,7 @@ import { fetchRangeReader } from '@huntclub/pmtiles/reader';
 import { packProtocol, packTiles } from '../map/packProtocol';
 import { groundLoaded, isClubLayer, liveGround, styleTiles } from '../testing/fakeGround';
 import { packTileUrl } from '../testing/packArchive';
+import { creditOf, shownCredit } from '../testing/credit';
 
 /** Lays every element out at `width` by `height` (jsdom has no layout). */
 function laidOutAt(width: number, height: number) {
@@ -175,13 +176,13 @@ describe('the club map', () => {
     expect(ground.style.layers[0]!.id).toBe('ground');
     expect(ground.style.layers.slice(1).every(isClubLayer)).toBe(true);
     expect(Object.values(styleTiles(ground.style)).flat()).toEqual([]);
-    const credit = () => map().closest(slot('map'))!.querySelector(slot('credit'));
+    const credit = () => shownCredit(map().closest(slot('map'))!);
     expect(credit()).toBeNull();
     rerender(<ClubMap {...SAMPLE_PLAN} label="Plan" pack={SAMPLE_PACK} />);
     expect(styleTiles(liveGround()!.style)[CLUB_PACK_SOURCE]).toEqual(
       packTiles(mapPackPath(SAMPLE_PACK)),
     );
-    expect(credit()!.textContent).toBe(mapCredit(null, BASEMAPS.aerial, { short: true }));
+    expect(credit()).toEqual(creditOf(null, BASEMAPS.aerial, 'full'));
     // MapLibre looks where the plan does (its zoom a level under the plan's tile zoom).
     const zoom = Number(map().getAttribute('data-zoom'));
     expect(liveGround()!.camera.zoom).toBeCloseTo(zoom - 1, 1);

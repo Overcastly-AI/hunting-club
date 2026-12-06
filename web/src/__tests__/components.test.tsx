@@ -130,8 +130,8 @@ describe('ThemeChoice', () => {
   it('is a radio group; choosing applies and keeps the theme', async () => {
     const { container } = render(<ThemeChoice />);
     const group = screen.getByRole('radiogroup', { name: THEME_LABEL });
-    // A fresh browser (nothing stored) is on Dark, the admin's default.
-    expect(within(group).getByRole('radio', { name: 'Dark' }).getAttribute('aria-checked')).toBe(
+    // A fresh browser (nothing stored) is on System: the device's theme.
+    expect(within(group).getByRole('radio', { name: 'System' }).getAttribute('aria-checked')).toBe(
       'true',
     );
     fireEvent.click(within(group).getByRole('radio', { name: 'Light' }));
@@ -142,9 +142,9 @@ describe('ThemeChoice', () => {
     expect(await axeViolations(container)).toEqual([]);
   });
 
-  it('keeps a stored System or Light over the Dark default', () => {
+  it('keeps a stored Dark or Light over the System default', () => {
     for (const [stored, label] of [
-      ['system', 'System'],
+      ['dark', 'Dark'],
       ['light', 'Light'],
     ] as const) {
       localStorage.setItem(THEME_STORAGE_KEY, stored);

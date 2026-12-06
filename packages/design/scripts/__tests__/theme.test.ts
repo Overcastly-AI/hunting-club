@@ -23,7 +23,8 @@ import {
   APP_THEME_PREFERENCES,
   RED_LIGHT_IMAGERY,
   THEME_ATTRIBUTE,
-  WEB_DEFAULT_THEME_PREFERENCE,
+  DEFAULT_THEME_PREFERENCE,
+  resolveTheme,
   DAYLIGHT_BODY_TOKENS,
   HUD_ALPHA,
   HUD_TEXT_TOKENS,
@@ -237,14 +238,14 @@ describe('theme bootstrap script', () => {
     expect(run('system')).toBeUndefined();
   });
 
-  it('is dark on a fresh browser, or with an unknown value (the web default)', () => {
-    expect(WEB_DEFAULT_THEME_PREFERENCE).toBe('dark');
-    expect(run(null)).toBe('dark');
-    expect(run('sepia')).toBe('dark');
+  it('follows the device on a fresh browser, or with an unknown value (System, the default)', () => {
+    expect(DEFAULT_THEME_PREFERENCE).toBe('system');
+    expect(run(null)).toBeUndefined();
+    expect(run('sepia')).toBeUndefined();
   });
 
   it('survives blocked storage, on the default', () => {
-    expect(run(new Error('SecurityError'))).toBe(WEB_DEFAULT_THEME_PREFERENCE);
+    expect(run(new Error('SecurityError'))).toBeUndefined();
   });
 
   it('stays tiny', () => {
@@ -457,5 +458,26 @@ describe('component sizes and status tones', () => {
       const { foreground, background } = STATUS_TONE_COLORS[tone];
       expect(contrastRatio(c[foreground], c[background])).toBeGreaterThanOrEqual(MIN_TEXT_CONTRAST);
     }
+  });
+});
+
+describe('resolving a theme choice (the app and the web)', () => {
+  it('follows the device for System: light when it asks for light, else dark', () => {
+    expect(resolveTheme('system', 'light')).toBe('light');
+    expect(resolveTheme('system', 'dark')).toBe('dark');
+    // No answer from the device (or one we do not know): dark-first.
+    expect(resolveTheme('system', null)).toBe('dark');
+    expect(resolveTheme('system', undefined)).toBe('dark');
+    expect(resolveTheme('system', 'unspecified')).toBe('dark');
+  });
+
+  it('keeps a forced theme whatever the device says', () => {
+    expect(resolveTheme('dark', 'light')).toBe('dark');
+    expect(resolveTheme('light', 'dark')).toBe('light');
+    expect(resolveTheme('red', 'light')).toBe('red');
+  });
+
+  it('is System with nothing saved, so a light device opens light', () => {
+    expect(resolveTheme(DEFAULT_THEME_PREFERENCE, 'light')).toBe('light');
   });
 });

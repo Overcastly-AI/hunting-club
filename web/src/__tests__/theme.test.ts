@@ -17,7 +17,7 @@ import {
   THEME_STORAGE_KEY,
   themeBootstrapJs,
   themeCss,
-  WEB_DEFAULT_THEME_PREFERENCE,
+  DEFAULT_THEME_PREFERENCE,
   themes,
   uiColors,
   uiControl,
@@ -173,13 +173,12 @@ describe('dark and light themes', () => {
     ]);
   });
 
-  it('starts a fresh browser on Dark ("field"), the one web default', () => {
-    expect(WEB_DEFAULT_THEME_PREFERENCE).toBe('dark');
+  it('starts a fresh browser on System: no data-theme, so the device decides', () => {
+    expect(DEFAULT_THEME_PREFERENCE).toBe('system');
     localStorage.removeItem(THEME_STORAGE_KEY);
     new Function(themeBootstrapJs())();
-    expect(document.documentElement.getAttribute(THEME_ATTRIBUTE)).toBe('dark');
-    expect(readThemePreference()).toBe('dark');
-    document.documentElement.removeAttribute(THEME_ATTRIBUTE);
+    expect(document.documentElement.hasAttribute(THEME_ATTRIBUTE)).toBe(false);
+    expect(readThemePreference()).toBe('system');
   });
 
   it('sets data-theme from the stored choice before the app runs', () => {

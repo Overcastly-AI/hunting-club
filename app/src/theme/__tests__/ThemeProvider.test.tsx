@@ -13,7 +13,6 @@ import { migrations } from '../../db/migrations';
 import { createTestDatabase } from '../../test-utils/nodeSqlite';
 import {
   makeUiStyles,
-  resolveThemeName,
   ThemeProvider,
   uiText,
   uiThemes,
@@ -51,21 +50,6 @@ function Probe() {
   choices.push(choice.setPreference);
   return <Text>{`${choice.preference}:${theme.colorScheme}:${theme.colors.plate}`}</Text>;
 }
-
-describe('resolveThemeName', () => {
-  it('follows the phone for System, dark when the phone does not say', () => {
-    expect(resolveThemeName('system', 'light')).toBe('light');
-    expect(resolveThemeName('system', 'dark')).toBe('dark');
-    expect(resolveThemeName('system', null)).toBe('dark');
-    expect(resolveThemeName('system', 'unspecified')).toBe('dark');
-  });
-
-  it('keeps a forced theme whatever the phone says', () => {
-    expect(resolveThemeName('dark', 'light')).toBe('dark');
-    expect(resolveThemeName('light', 'dark')).toBe('light');
-    expect(resolveThemeName('red', 'light')).toBe('red');
-  });
-});
 
 describe('ThemeProvider', () => {
   it('starts on System and follows the phone appearance', async () => {

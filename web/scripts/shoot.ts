@@ -777,11 +777,13 @@ const tilt3d = async (page: Page) => {
   await page.evaluate(`document.activeElement.blur()`);
   await settle(page);
 };
-/** The 3D shots: a 1280 desktop and a 390 phone, dark (Hybrid is one picture in both themes). */
+/** The 3D shots: a 1280 desktop and a 390 phone, dark and daylight (the chrome and credit differ). */
 const TILT_VIEWPORTS: readonly Viewport[] = [VIEWPORTS[0]!, CLUB_VIEWPORTS[2]!];
 const TILT_ONLY = [
   [1280, 'dark'],
+  [1280, 'light'],
   [390, 'dark'],
+  [390, 'light'],
 ] as const;
 
 /** The middle of the sample property: where "My location" puts the browser for the draw shot. */

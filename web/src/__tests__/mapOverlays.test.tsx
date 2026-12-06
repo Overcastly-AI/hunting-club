@@ -7,7 +7,6 @@ import {
   buildMapStyle,
   chooseBasemap,
   DEFAULT_LAYER_CHOICES,
-  mapCredit,
   LEGEND_WORDS,
   legendToggleHint,
   mapLegends,
@@ -32,6 +31,7 @@ import { legendHead } from '../map/MapLegend';
 import { SAMPLE_PLAN } from '../map/sampleProperty';
 import { slot } from '../map/slots';
 import { groundLoaded, liveGround, styleLayerIds, styleTiles } from '../testing/fakeGround';
+import { creditOf, shownCredit } from '../testing/credit';
 
 vi.mock('@huntclub/shared', async (importActual) => ({
   ...(await importActual<typeof import('@huntclub/shared')>()),
@@ -82,13 +82,11 @@ describe('overlays on the plan', () => {
       }),
     );
     expect(drawn().slice(0, 4)).toEqual(['ground', 'imagery', 'hillshade', 'water-fill']);
-    // Low: the shading at its low step's share of the style's strength.
+    // Switched on at Full: the style's whole strength, as the presets draw it.
     expect(layer('hillshade').paint!['hillshade-exaggeration']).toBeCloseTo(
-      basemapPalettes.hybrid.shade.exaggeration * OPACITY_STEP_VALUES.low,
+      basemapPalettes.hybrid.shade.exaggeration * OPACITY_STEP_VALUES.full,
     );
-    expect(map().querySelector(slot('credit'))!.textContent).toBe(
-      mapCredit(start, null, { short: true }),
-    );
+    expect(shownCredit(map())).toEqual(creditOf(start, null, 'full'));
     // The ground is under all the chrome: no inline styles of ours (the CSP's style-src 'self';
     // MapLibre places its markers through the CSSOM, which it allows).
     const box = map();
@@ -173,9 +171,9 @@ describe('public land', () => {
     expect(href.searchParams.get('bbox')).toBe('{bbox-epsg-3857}');
     // In our renderer: the six classes in the palette, not the service's twenty colours.
     expect(JSON.parse(href.searchParams.get('dynamicLayers')!)).toEqual(PUBLIC_LAND_DYNAMIC_LAYERS);
-    const credit = mapCredit(start, null, { short: true });
-    expect(credit).toContain('USGS PAD-US');
-    expect(map().querySelector(slot('credit'))!.textContent).toBe(credit);
+    const credit = creditOf(start, null, 'full');
+    expect(credit.text).toContain('USGS PAD-US');
+    expect(shownCredit(map())).toEqual(credit);
   });
 
   /**
