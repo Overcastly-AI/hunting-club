@@ -1,0 +1,27 @@
+name: Tile build setup
+description: >-
+  What our archive builds (the Contours and Public land workflows) run on: Node from .nvmrc,
+  GDAL and tippecanoe from Ubuntu 24.04's apt, and `npm ci`. Expects the repo checked out.
+  `tools: false` skips GDAL and tippecanoe (a job that only plans or uploads).
+
+inputs:
+  tools:
+    description: Install GDAL and tippecanoe
+    default: 'true'
+
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      with:
+        node-version-file: .nvmrc
+        cache: npm
+    - name: Install GDAL and tippecanoe
+      if: inputs.tools == 'true'
+      shell: bash
+      run: |
+        sudo apt-get update -q
+        sudo apt-get install -y -q --no-install-recommends gdal-bin tippecanoe
+    - name: Install
+      shell: bash
+      run: npm ci

@@ -1,14 +1,14 @@
 // The tile host (tiles-stack.ts): one CloudFront host, a behaviour per mirror at the upstream's
-// own path, our bucket for the TileJSON copy and the contours, no functions at the edge.
+// own path, our bucket for the TileJSON copy and our archives, no functions at the edge.
 import { Match } from 'aws-cdk-lib/assertions';
 import {
-  CONTOURS_PREFIX,
+  HOSTED_ARCHIVES,
   OPENFREEMAP_TILEJSON,
   TILE_CACHE_SECONDS,
   TILE_MIRRORS,
   tileHostName,
 } from '@huntclub/shared/tileHost';
-import { contoursUploadRoleName, tileBucketName } from '../config';
+import { tileUploadRoleName, tileBucketName } from '../config';
 import { dev } from '../config/dev';
 import { TILE_CORS } from '../src/stacks/tiles-stack';
 import { synthTemplates } from './helpers';
@@ -70,20 +70,23 @@ describe('tile host', () => {
       const ttl = TILE_CACHE_SECONDS[mirror.cache];
       expect([policy.MinTTL, policy.DefaultTTL, policy.MaxTTL]).toEqual([ttl, ttl, ttl]);
       expect(policy.ParametersInCacheKeyAndForwardedToOrigin.QueryStringsConfig).toEqual({
-        QueryStringBehavior: mirror.query ? 'all' : 'none',
+        QueryStringBehavior: 'none',
       });
       expect(b.AllowedMethods).toEqual(['GET', 'HEAD']);
     },
   );
 
-  it('serves our TileJSON copy and the contours from the bucket', () => {
+  it('serves our TileJSON copy and our archives (contours, public land) from the bucket', () => {
     const tileJson = behavior(`/${OPENFREEMAP_TILEJSON.key}`);
     expect(isBucket(originOf(tileJson))).toBe(true);
     expect(ttlOf(tileJson).DefaultTTL).toBe(TILE_CACHE_SECONDS.hour);
-    const contours = behavior(`/${CONTOURS_PREFIX}*`);
-    expect(isBucket(originOf(contours))).toBe(true);
-    expect(ttlOf(contours).DefaultTTL).toBe(TILE_CACHE_SECONDS.year);
-    expect(contours.AllowedMethods).toEqual(['GET', 'HEAD', 'OPTIONS']);
+    expect(HOSTED_ARCHIVES.map((a) => a.prefix)).toEqual(['contours/', 'public-land/']);
+    for (const archive of HOSTED_ARCHIVES) {
+      const b = behavior(`/${archive.prefix}*`);
+      expect(isBucket(originOf(b))).toBe(true);
+      expect(ttlOf(b).DefaultTTL).toBe(TILE_CACHE_SECONDS.year);
+      expect(b.AllowedMethods).toEqual(['GET', 'HEAD', 'OPTIONS']);
+    }
     t.hasResourceProperties('AWS::S3::Bucket', {
       BucketName: tileBucketName(dev),
       CorsConfiguration: {
@@ -133,9 +136,9 @@ describe('tile host', () => {
     });
   });
 
-  it("lets only this repo's dev environment stage and upload contours, only under contours/", () => {
+  it("lets only this repo's dev environment upload our archives, only under their prefixes", () => {
     t.hasResourceProperties('AWS::IAM::Role', {
-      RoleName: contoursUploadRoleName(dev),
+      RoleName: tileUploadRoleName(dev),
       AssumeRolePolicyDocument: {
         Statement: [
           Match.objectLike({
@@ -151,17 +154,18 @@ describe('tile host', () => {
         ],
       },
     });
-    t.hasResourceProperties('AWS::IAM::Policy', {
-      PolicyDocument: {
-        Statement: Match.arrayWith([
-          Match.objectLike({
-            Action: Match.arrayWith(['s3:DeleteObject*', 's3:PutObject']),
-            Resource: Match.arrayWith([
-              { 'Fn::Join': ['', [Match.anyValue(), `/${CONTOURS_PREFIX}*`]] },
-            ]),
-          }),
-        ]),
-      },
-    });
+    for (const archive of HOSTED_ARCHIVES)
+      t.hasResourceProperties('AWS::IAM::Policy', {
+        PolicyDocument: {
+          Statement: Match.arrayWith([
+            Match.objectLike({
+              Action: Match.arrayWith(['s3:DeleteObject*', 's3:PutObject']),
+              Resource: Match.arrayWith([
+                { 'Fn::Join': ['', [Match.anyValue(), `/${archive.prefix}*`]] },
+              ]),
+            }),
+          ]),
+        },
+      });
   });
 });

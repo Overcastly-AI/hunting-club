@@ -3,11 +3,9 @@
 // and downloads, the web admin's map, and the club map-pack builder Lambda. The MapLibre styles
 // drawn from them are built in mapStyle.ts.
 
-import { rgbChannels } from '@huntclub/design/contrast';
-import { PUBLIC_LAND_CLASSES, publicLand, type PublicLandClass } from '@huntclub/design/publicLand';
-
 import { WEB_DOMAINS } from './app';
 import { CONTOUR_ARCHIVE_URL, CONTOURS } from './contours';
+import { PUBLIC_LAND, PUBLIC_LAND_ARCHIVE_URL } from './publicLand';
 
 /**
  * Free basemaps from USGS The National Map (public domain), confirmed
@@ -18,18 +16,6 @@ import { CONTOUR_ARCHIVE_URL, CONTOURS } from './contours';
  * - USGSImageryTopo no longer exists (404), so aerial is USGSImageryOnly.
  */
 const USGS_BASEMAP_ROOT = 'https://basemap.nationalmap.gov/arcgis/rest/services';
-
-/**
- * USGS The National Map's dynamic map services: no tile cache, so each tile is an `export` of its
- * Web Mercator box, drawn by the server as a transparent PNG.
- */
-const USGS_CARTO_ROOT = 'https://carto.nationalmap.gov/arcgis/rest/services';
-
-/**
- * USGS's Protected Areas Database (PAD-US) map service: a dynamic export too, on its own host
- * (confirmed 2026-12-05 against its `?f=json`: one layer, PADUS4_0_FeeManagers, no cache).
- */
-const USGS_PADUS_ROOT = 'https://edits.nationalmap.gov/arcgis/rest/services/PAD-US';
 
 /**
  * The host the USGS basemaps and cached overlays come from. The web admin's Content-Security-Policy
@@ -53,21 +39,14 @@ export const TILE_ZOOM_OFFSET = Math.log2(MAP_TILE_SIZE / USGS_TILE_SIZE);
 export type BasemapId = 'topo' | 'aerial';
 
 /**
- * The USGS overlays still drawn as server-rendered images (dynamic exports, live only): public
- * land. The shading, water, contours, roads and names are drawn by MapLibre from STYLE_TILES.
- */
-export const OVERLAY_TILE_IDS = ['publicLand'] as const;
-export type OverlayTilesId = (typeof OVERLAY_TILE_IDS)[number];
-
-/**
  * The tiles MapLibre draws the styles from itself: elevation (shading), vector map data and our
- * pre-built contours.
+ * pre-built contours and public land.
  */
-export const STYLE_TILE_IDS = ['dem', 'vectors', 'contours'] as const;
+export const STYLE_TILE_IDS = ['dem', 'vectors', 'contours', 'publicLand'] as const;
 export type StyleTilesId = (typeof STYLE_TILE_IDS)[number];
 
-/** Any tile service the map reads: a USGS basemap or overlay, the elevation or the vectors. */
-export type TileServiceId = BasemapId | OverlayTilesId | StyleTilesId;
+/** Any tile service the map reads: a USGS basemap, the elevation, the vectors or our archives. */
+export type TileServiceId = BasemapId | StyleTilesId;
 
 /** One tile service: where its tiles come from, what they hold, its credit and its size. */
 export type TileService = {
@@ -80,21 +59,20 @@ export type TileService = {
   format: 'raster' | 'raster-dem' | 'vector';
   /**
    * Images and elevation: the tile URL template, `{z}/{y}/{x}` (ArcGIS order: row before column)
-   * for a cached USGS service, `{z}/{x}/{y}` for the elevation, or `{bbox-epsg-3857}` (the tile's
-   * Web Mercator box in metres, which MapLibre fills itself) for a dynamic export; `fillTileUrl`
-   * fills any of them. Vectors: the TileJSON, which names the current build's tiles. An
-   * archive: the PMTiles file, read by range (`pmtiles://` before it in a style).
+   * for a cached USGS service, `{z}/{x}/{y}` for the elevation; `fillTileUrl` fills either.
+   * Vectors: the TileJSON, which names the current build's tiles. An archive: the PMTiles file,
+   * read by range (`pmtiles://` before it in a style).
    */
   tileUrl: string;
   /** The tiles' size in px: 256 for images and elevation, 512 for vectors. */
   tileSize: 256 | 512;
   /**
-   * `cached`: a tile pyramid, saved on the phone with a download. `export`: drawn on request, live
-   * only. `archive`: one PMTiles file of ours, read by range: live only on a phone's own
-   * downloads (MapLibre Native's offline packs save tile URLs, not range reads), and cut into
-   * each club's map pack instead (the contours, `contourPackKey`).
+   * `cached`: a tile pyramid, saved on the phone with a download. `archive`: one PMTiles file of
+   * ours on the tile host (tileOrigin.ts HostedArchive), read by range: live only on a phone's
+   * own downloads (MapLibre Native's offline packs save tile URLs, not range reads), and cut into
+   * each club's map pack instead (`hostedArchivePackKey`).
    */
-  kind: 'cached' | 'export' | 'archive';
+  kind: 'cached' | 'archive';
   /** The tile zooms it serves; the map overzooms past the deepest and shows nothing above the first. */
   minTileZoom: number;
   maxTileZoom: number;
@@ -110,7 +88,6 @@ export type TileService = {
 };
 
 export type Basemap = TileService & { id: BasemapId };
-export type OverlayTiles = TileService & { id: OverlayTilesId };
 
 const usgsTiles = (service: string) => `${USGS_BASEMAP_ROOT}/${service}/MapServer/tile/{z}/{y}/{x}`;
 
@@ -122,104 +99,6 @@ const usgsCached = {
   minTileZoom: 0,
   maxTileZoom: USGS_MAX_TILE_ZOOM,
 } as const;
-
-/** A USGS dynamic export: 256 px images drawn on request, never saved. */
-const usgsExported = { format: 'raster', tileSize: USGS_TILE_SIZE, kind: 'export' } as const;
-
-/**
- * How big an exported tile is drawn: twice the tile's 256 px at twice the dpi, so lines and
- * labels are as wide as on a 256 px tile and sharp on a phone's screen.
- */
-export const EXPORT_TILE = { px: 2 * USGS_TILE_SIZE, dpi: 2 * 96 } as const;
-
-/**
- * A dynamic USGS map service's `export` of one tile's Web Mercator box, as a transparent PNG
- * (`layers` picks which of its layers show, `show:<ids>`; else its own defaults; `dynamicLayers`
- * redraws them with a renderer of ours, sent as URL-encoded JSON so the template has no braces
- * but the box's).
- */
-const usgsExport = (
-  service: string,
-  {
-    layers,
-    root = USGS_CARTO_ROOT,
-    dynamicLayers,
-  }: { layers?: readonly number[]; root?: string; dynamicLayers?: readonly object[] } = {},
-) =>
-  `${root}/${service}/MapServer/export?bbox={bbox-epsg-3857}&bboxSR=3857&imageSR=3857` +
-  `&size=${EXPORT_TILE.px},${EXPORT_TILE.px}&dpi=${EXPORT_TILE.dpi}&format=png32&transparent=true` +
-  (layers ? `&layers=show:${layers.join(',')}` : '') +
-  (dynamicLayers ? `&dynamicLayers=${encodeURIComponent(JSON.stringify(dynamicLayers))}` : '') +
-  '&f=image';
-
-/**
- * Public land's classes as PAD-US files them: the manager types (its layer 0's `Mang_Type`
- * domain, read 2026-12-05) each class draws, and the class's name in the legend. Anything not
- * listed (joint, unknown, and any type PAD-US adds later) is `other`, the renderer's default.
- */
-export const PUBLIC_LAND_MANAGERS: Record<
-  PublicLandClass,
-  { label: string; managerTypes: readonly string[] }
-> = {
-  federal: { label: 'Federal', managerTypes: ['FED'] },
-  state: { label: 'State or territory', managerTypes: ['STAT', 'TERR'] },
-  local: { label: 'County, city or district', managerTypes: ['LOC', 'DIST'] },
-  tribal: { label: 'Tribal', managerTypes: ['TRIB'] },
-  conservation: { label: 'Conservation group or private', managerTypes: ['NGO', 'PVT'] },
-  other: { label: 'Joint, other or unknown', managerTypes: [] },
-};
-
-/** An ArcGIS colour: 0 to 255 red, green, blue and alpha. */
-const arcgisColor = (hex: string, alpha: number) => [
-  ...rgbChannels(hex).map((v) => Math.round(v * 255)),
-  Math.round(alpha * 255),
-];
-
-/** An exported tile's px per screen px: a 512 px tile drawn into a 256 px slot. */
-const EXPORT_SCALE = EXPORT_TILE.px / USGS_TILE_SIZE;
-/** Points (1/72 in) the export draws `px` screen px as, at its dpi. */
-const exportPoints = (px: number) => (px * EXPORT_SCALE * 72) / EXPORT_TILE.dpi;
-
-/** One class's fill: its colour at the fill opacity, edged in the whole colour. */
-const publicLandSymbol = (id: PublicLandClass) => {
-  const color = publicLand.colors[id];
-  return {
-    type: 'esriSFS',
-    style: 'esriSFSSolid',
-    color: arcgisColor(color, publicLand.fillOpacity),
-    outline: {
-      type: 'esriSLS',
-      style: 'esriSLSSolid',
-      color: arcgisColor(color, 1),
-      width: exportPoints(publicLand.edgeWidth),
-    },
-  };
-};
-
-/**
- * The renderer the PAD-US export draws public land with (`dynamicLayers`, its layer 0 by manager
- * type): our six classes in our palette (@huntclub/design publicLand), in place of the service's
- * twenty colours. The legend's stops come from the same classes (mapLayers.ts).
- */
-export const PUBLIC_LAND_DYNAMIC_LAYERS = [
-  {
-    id: 0,
-    source: { type: 'mapLayer', mapLayerId: 0 },
-    drawingInfo: {
-      renderer: {
-        type: 'uniqueValue',
-        field1: 'Mang_Type',
-        defaultSymbol: publicLandSymbol('other'),
-        uniqueValueInfos: PUBLIC_LAND_CLASSES.flatMap((id) =>
-          PUBLIC_LAND_MANAGERS[id].managerTypes.map((value) => ({
-            value,
-            symbol: publicLandSymbol(id),
-          })),
-        ),
-      },
-    },
-  },
-] as const;
 
 /**
  * Who the map's data is credited to (the footer line and the Map data line), each once whatever
@@ -274,34 +153,6 @@ export const BASEMAPS: Record<BasemapId, Basemap> = {
 export const BASEMAP_IDS = Object.keys(BASEMAPS) as BasemapId[];
 
 /**
- * The USGS overlays' tile services (confirmed 2026-12-05 against each service's `?f=json`): no
- * cache, so each tile is an export, live only. Below their first tile zoom a tile takes the
- * server seconds and shows a smear, so they start there.
- */
-export const OVERLAY_TILES: Record<OverlayTilesId, OverlayTiles> = {
-  publicLand: {
-    id: 'publicLand',
-    label: 'Public land',
-    source: 'usgs-padus',
-    // PAD-US 4 fee lands, drawn by our renderer (the service supports dynamic layers, confirmed
-    // 2026-12-05 against its `?f=json`, and draws them): filled by class of manager.
-    tileUrl: usgsExport('PAD_US', {
-      root: USGS_PADUS_ROOT,
-      dynamicLayers: PUBLIC_LAND_DYNAMIC_LAYERS,
-    }),
-    ...usgsExported,
-    // A state at a time (about a second a tile, measured); wider than that is a smear of colour.
-    minTileZoom: 8,
-    maxTileZoom: USGS_MAX_TILE_ZOOM,
-    credits: ['padus'],
-    attribution:
-      'U.S. Geological Survey (USGS) Gap Analysis Project (GAP), Protected Areas Database of the United States (PAD-US) 4: U.S. Geological Survey data release.',
-    // Measured 6 to 10 KB at hunting zooms in West Virginia and Wisconsin, 41 KB across Arizona.
-    averageTileBytes: 12_000,
-  },
-};
-
-/**
  * The Tilezen elevation tiles' required credit, in full (their attribution list, as published
  * with the AWS Terrain Tiles open data set).
  */
@@ -316,6 +167,8 @@ const TILEZEN_ATTRIBUTION =
  *   map reads to 14 (about 10 m of US 3DEP per pixel) and overzooms past it.
  * - Vectors: OpenFreeMap's planet (the OpenMapTiles schema), 512 px tiles to level 14, and its
  *   glyphs (STYLE_GLYPHS in mapStyle.ts).
+ * - Our own archives on the tile host (live only, cut into club packs): the contours
+ *   (contours.ts) and PAD-US public land (publicLand.ts).
  */
 export const STYLE_TILES: Record<StyleTilesId, TileService & { id: StyleTilesId }> = {
   dem: {
@@ -364,12 +217,26 @@ export const STYLE_TILES: Record<StyleTilesId, TileService & { id: StyleTilesId 
     // Measured 2026-12-06 over Cheaha, Alabama (the build's verify): 20 to 60 KB a tile at 14.
     averageTileBytes: 40_000,
   },
+  publicLand: {
+    id: 'publicLand',
+    label: 'Public land',
+    source: 'public-land',
+    format: 'vector',
+    tileUrl: PUBLIC_LAND_ARCHIVE_URL,
+    tileSize: 512,
+    kind: 'archive',
+    minTileZoom: PUBLIC_LAND.minTileZoom,
+    maxTileZoom: PUBLIC_LAND.maxTileZoom,
+    credits: ['padus'],
+    attribution: PUBLIC_LAND.attribution,
+    // Measured 2026-12-06: Alabama's build is 4.5 MB in 4,759 tiles, under 1 KB a tile.
+    averageTileBytes: 2_000,
+  },
 };
 
-/** Every tile service by id: the basemaps and the overlays. */
+/** Every tile service by id: the basemaps and the style's own tiles. */
 export const TILE_SERVICES: Record<TileServiceId, TileService> = {
   ...BASEMAPS,
-  ...OVERLAY_TILES,
   ...STYLE_TILES,
 };
 
@@ -398,10 +265,7 @@ export function tileServiceBySource(source: string): TileService | undefined {
 /** Half the Web Mercator world's width, in metres: x and y run from minus this to this. */
 const MERCATOR_HALF_WORLD = Math.PI * 6_378_137;
 
-/**
- * A tile's box in Web Mercator metres, [minX, minY, maxX, maxY]: what MapLibre puts in a
- * `{bbox-epsg-3857}` URL, and what the web map asks an export for.
- */
+/** A tile's box in Web Mercator metres, [minX, minY, maxX, maxY] (the contour build's grid). */
 export function tileMercatorBox(
   z: number,
   x: number,
@@ -416,13 +280,9 @@ export function tileMercatorBox(
   ];
 }
 
-/** A tile template filled for one tile (tile zoom, column, row): either kind of service. */
+/** A tile template filled for one tile (tile zoom, column, row). */
 export function fillTileUrl(template: string, z: number, x: number, y: number): string {
-  return template
-    .replace('{z}', String(z))
-    .replace('{x}', String(x))
-    .replace('{y}', String(y))
-    .replace('{bbox-epsg-3857}', () => tileMercatorBox(z, x, y).join(','));
+  return template.replace('{z}', String(z)).replace('{x}', String(x)).replace('{y}', String(y));
 }
 
 /** The URL of one tile of a service (tile zoom, column, row). */

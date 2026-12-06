@@ -39,8 +39,8 @@
 // set); the shots wait for the network to settle so the tiles are in the picture.
 // Uses the preinstalled Playwright (never `playwright install`).
 //
-// Before the tile host is deployed (or to try a contour build), TILE_HOST_CONTOURS=<archive>
-// stands in for it (tileHostStandIn.ts).
+// Before the tile host is deployed (or to try a build), TILE_HOST_CONTOURS=<archive> and
+// TILE_HOST_PUBLIC_LAND=<archive> stand in for it (tileHostStandIn.ts).
 //
 //   npm run build:kit -w @huntclub/web
 //   cd web && NODE_USE_ENV_PROXY=1 NODE_PATH=/opt/node-tools/node_modules \
@@ -86,7 +86,7 @@ import { PAGES } from '../src/shell/routes';
 import { MEASURED_CONTROLS, type MeasuredControl } from '@huntclub/ui/kit/gallery';
 import { UI_KIT_HASH } from '../src/kit/routes';
 import { serveKit } from './kitServer';
-import { standInTileHost, type RoutableContext } from './tileHostStandIn';
+import { standInArchives, standInTileHost, type RoutableContext } from './tileHostStandIn';
 
 const WEB = process.cwd();
 const [FOLDER = 'm2', ONLY_SHOTS] = process.argv.slice(2);
@@ -1472,10 +1472,20 @@ const ALL_SHOTS: readonly Shot[] = [
   },
   { name: 'map-packs-no-line', scenario: 'noLine', hash: '#/maps', only: ONCE_EACH },
   // 3D: Cheaha flat and tilted, and the demo club's own property tilted (MapLibre draws it); and
-  // Cheaha flat in Topo and Night Scout.
+  // Cheaha flat in Topo and Night Scout. Public land at Cheaha: Talladega National Forest
+  // (federal) round Cheaha State Park (state), from our PAD-US archive on the tile host.
   ...(
     [
       ['3d-cheaha-flat', atCheaha, AT_CHEAHA],
+      [
+        'public-land-cheaha',
+        async (page: Page) => {
+          await atCheaha(page);
+          await drawnAfter(page, () => publicLandOn(page));
+          await settle(page);
+        },
+        AT_CHEAHA,
+      ],
       ['3d-cheaha-tilted', async (page: Page) => (await atCheaha(page), tilt3d(page)), AT_CHEAHA],
       ['3d-club-tilted', tilt3d, undefined],
       // The paper styles at Cheaha, picked by name in Layers (Topo follows the page's theme).
@@ -1753,10 +1763,10 @@ async function main() {
   const browser = await playwright.chromium.launch(
     proxy ? { proxy: { server: proxy, bypass: '127.0.0.1,localhost' } } : {},
   );
-  const contours = process.env.TILE_HOST_CONTOURS;
+  const archives = standInArchives(process.env);
   const newContext = async (o: object) => {
     const context = await browser.newContext(o);
-    if (contours) await standInTileHost(context, contours);
+    if (archives.size > 0) await standInTileHost(context, archives);
     return context;
   };
   const problems: string[] = [];

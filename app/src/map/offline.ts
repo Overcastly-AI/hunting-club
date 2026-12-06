@@ -109,8 +109,8 @@ export type DownloadRequest = {
   /** The basemaps' services (the aerial, or the vector paper and its elevation). */
   basemaps: readonly TileServiceId[];
   /**
-   * The services the map draws now (shared `savedServicesDrawn`), saved alongside. Exports
-   * (public land) and the contours' archive are live only and never saved this way.
+   * The services the map draws now (shared `savedServicesDrawn`), saved alongside. Our archives
+   * (the contours, public land) are live only and never saved this way.
    */
   overlays?: readonly TileServiceId[];
 };

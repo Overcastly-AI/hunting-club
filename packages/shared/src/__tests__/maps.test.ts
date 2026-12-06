@@ -1,14 +1,8 @@
-import { PUBLIC_LAND_CLASSES, publicLand } from '@huntclub/design/publicLand';
-
 import {
   BASEMAPS,
   DOWNLOAD_LIMITS,
   EARTH_CIRCUMFERENCE_METRES,
-  EXPORT_TILE,
   fillTileUrl,
-  OVERLAY_TILES,
-  PUBLIC_LAND_DYNAMIC_LAYERS,
-  PUBLIC_LAND_MANAGERS,
   RETIRED_SOURCES,
   sourceLabel,
   STYLE_TILES,
@@ -40,6 +34,7 @@ import {
   tilesInBounds,
   tileZoomOf,
 } from '../maps';
+import { PUBLIC_LAND, PUBLIC_LAND_ARCHIVE_URL } from '../publicLand';
 
 const SMALL: Bounds = [-90.01, 39.99, -89.99, 40.01];
 
@@ -55,7 +50,7 @@ describe('shared map maths', () => {
     );
   });
 
-  it("boxes a tile in Web Mercator metres, as MapLibre's {bbox-epsg-3857} does", () => {
+  it('boxes a tile in Web Mercator metres', () => {
     const half = EARTH_CIRCUMFERENCE_METRES / 2;
     expect(tileMercatorBox(0, 0, 0)).toEqual([-half, -half, half, half]);
     // Zoom 1: the north-west quarter, then the south-east one.
@@ -75,91 +70,25 @@ describe('shared map maths', () => {
     expect(my).toBeLessThanOrEqual(maxY);
   });
 
-  it('fills an export template with the tile box, and leaves other text alone', () => {
-    expect(fillTileUrl('https://h/x?bbox={bbox-epsg-3857}&f=image', 1, 1, 0)).toBe(
-      `https://h/x?bbox=0,0,${EARTH_CIRCUMFERENCE_METRES / 2},${EARTH_CIRCUMFERENCE_METRES / 2}&f=image`,
+  it('fills a tile template, and leaves other text alone', () => {
+    expect(fillTileUrl('https://h/{z}/{x}/{y}.png?k={z}', 3, 4, 5)).toBe(
+      'https://h/3/4/5.png?k={z}',
     );
-    const url = new URL(tileUrl('publicLand', 15, 9000, 12000));
-    const { dynamicLayers, ...params } = Object.fromEntries(url.searchParams);
-    expect(dynamicLayers).toBeDefined();
-    expect(params).toEqual({
-      bbox: tileMercatorBox(15, 9000, 12000).join(','),
-      bboxSR: '3857',
-      imageSR: '3857',
-      size: `${EXPORT_TILE.px},${EXPORT_TILE.px}`,
-      dpi: String(EXPORT_TILE.dpi),
-      format: 'png32',
-      transparent: 'true',
-      f: 'image',
+  });
+
+  it('reads public land as an archive of ours: vector tiles on the tile host, live only', () => {
+    expect(STYLE_TILES.publicLand).toMatchObject({
+      kind: 'archive',
+      format: 'vector',
+      tileSize: 512,
+      tileUrl: PUBLIC_LAND_ARCHIVE_URL,
+      minTileZoom: PUBLIC_LAND.minTileZoom,
+      maxTileZoom: PUBLIC_LAND.maxTileZoom,
+      credits: ['padus'],
     });
-  });
-
-  it('asks the PAD-US service for public land as a transparent export in our renderer', () => {
-    // The tile in West Virginia's Monongahela National Forest checked against the service.
-    const { x, y } = tileXY(-79.85, 38.65, 12);
-    expect(OVERLAY_TILES.publicLand.kind).toBe('export');
-    const url = new URL(tileUrl('publicLand', 12, x, y));
-    expect(url.origin + url.pathname).toBe(
-      'https://edits.nationalmap.gov/arcgis/rest/services/PAD-US/PAD_US/MapServer/export',
-    );
-    const dynamicLayers = url.searchParams.get('dynamicLayers');
-    expect(url.searchParams.get('bbox')).toBe(tileMercatorBox(12, x, y).join(','));
-    expect(url.searchParams.has('layers')).toBe(false);
-    // The template has no braces but the box's: MapLibre and fillTileUrl fill only that.
-    expect(OVERLAY_TILES.publicLand.tileUrl.match(/[{}]/g)).toEqual(['{', '}']);
-    expect(JSON.parse(dynamicLayers!)).toEqual(PUBLIC_LAND_DYNAMIC_LAYERS);
-  });
-
-  it("draws public land's six classes by PAD-US manager type, in the palette's colours", () => {
-    const [layer] = PUBLIC_LAND_DYNAMIC_LAYERS;
-    expect(layer.source).toEqual({ type: 'mapLayer', mapLayerId: 0 });
-    const { renderer } = layer.drawingInfo;
-    expect(renderer.field1).toBe('Mang_Type');
-    const hex = (c: readonly number[]) =>
-      `#${c
-        .slice(0, 3)
-        .map((v) => v.toString(16).padStart(2, '0'))
-        .join('')}`.toUpperCase();
-    const byType = Object.fromEntries(
-      renderer.uniqueValueInfos.map((info) => [info.value, hex(info.symbol.color)]),
-    );
-    expect(byType).toEqual({
-      FED: publicLand.colors.federal,
-      STAT: publicLand.colors.state,
-      TERR: publicLand.colors.state,
-      LOC: publicLand.colors.local,
-      DIST: publicLand.colors.local,
-      TRIB: publicLand.colors.tribal,
-      NGO: publicLand.colors.conservation,
-      PVT: publicLand.colors.conservation,
-    });
-    // Joint, unknown and anything new fall to other.
-    expect(hex(renderer.defaultSymbol.color)).toBe(publicLand.colors.other);
-    // A wash inside, edged 2 px on screen in the whole colour: 1.5 pt at the export's 192 dpi on
-    // a 512 px tile drawn into 256 px.
-    for (const symbol of [
-      renderer.defaultSymbol,
-      ...renderer.uniqueValueInfos.map((i) => i.symbol),
-    ]) {
-      expect(symbol.color[3]).toBe(Math.round(publicLand.fillOpacity * 255));
-      expect(symbol.outline.color[3]).toBe(255);
-      expect(hex(symbol.outline.color)).toBe(hex(symbol.color));
-      expect(symbol.outline.width).toBe(1.5);
-    }
-    // Every class has a name, and only `other` takes no manager type of its own.
-    expect(Object.keys(PUBLIC_LAND_MANAGERS)).toEqual([...PUBLIC_LAND_CLASSES]);
-    expect(
-      PUBLIC_LAND_CLASSES.filter((id) => PUBLIC_LAND_MANAGERS[id].managerTypes.length === 0),
-    ).toEqual(['other']);
-  });
-
-  it('serves the USGS overlays as exports, live from their first zoom', () => {
-    expect(Object.keys(OVERLAY_TILES)).toEqual(['publicLand']);
-    for (const service of Object.values(OVERLAY_TILES)) {
-      expect(service).toMatchObject({ kind: 'export', format: 'raster', tileSize: 256 });
-      expect(service.tileUrl).toContain('bbox={bbox-epsg-3857}');
-      expect(service.minTileZoom).toBeGreaterThan(0);
-    }
+    // No service reads the USGS exports any more (edits.nationalmap.gov failed CORS).
+    for (const service of Object.values(TILE_SERVICES))
+      expect(service.tileUrl).not.toMatch(/nationalmap\.gov.*\/export|bbox-epsg-3857/);
   });
 
   it('saves the USGS basemaps, the elevation and the vectors; every source is its own', () => {

@@ -19,20 +19,10 @@ import {
   type Bounds,
   type TileRange,
 } from '@huntclub/shared';
-import { SAMPLE_PACK } from '@huntclub/shared/sample';
+import { regionsNamed } from '../tileBuild/regions';
 
 /** The grid's cell size, degrees: about 45 x 55 km, some 600 elevation tiles. */
 export const CELL_DEGREES = 0.5;
-
-/**
- * The regions the hosted archive covers. Extend it by adding a region (its bounds, or a state's)
- * and building a new version (CONTOURS.version); see infra/README.md "Contours".
- */
-export const CONTOUR_REGIONS: Readonly<Record<string, { label: string; bounds: Bounds }>> = {
-  alabama: { label: 'Alabama', bounds: [-88.48, 30.14, -84.88, 35.01] },
-  // The dev clubs: the sample property (the demo club, the web's sign-in) and its pack's ground.
-  'dev-clubs': { label: 'Dev club areas', bounds: SAMPLE_PACK.bounds },
-};
 
 /** One grid cell: its column and row (west and south edges / CELL_DEGREES) and bounds. */
 export type Cell = { id: string; bounds: Bounds };
@@ -60,19 +50,9 @@ export function cellsOf(regions: readonly Bounds[]): Cell[] {
   return [...cells.values()];
 }
 
-/** The cells of named regions (throws on a name CONTOUR_REGIONS lacks). */
-export function regionCells(names: readonly string[]): Cell[] {
-  return cellsOf(
-    names.map((name) => {
-      const region = CONTOUR_REGIONS[name];
-      if (!region)
-        throw new Error(
-          `unknown region ${name}; known: ${Object.keys(CONTOUR_REGIONS).join(', ')}`,
-        );
-      return region.bounds;
-    }),
-  );
-}
+/** The cells of named regions (tileBuild/regions.ts; throws on a name it lacks). */
+export const regionCells = (names: readonly string[]): Cell[] =>
+  cellsOf(regionsNamed(names).map((region) => region.bounds));
 
 /** Shard `index` of `count` (zero-based): every count-th cell, so shards share no cell. */
 export const shardCells = (cells: readonly Cell[], index: number, count: number): Cell[] =>

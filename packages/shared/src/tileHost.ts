@@ -1,6 +1,6 @@
 // The tile host (owner decision D4, 2026-12-06): one CloudFront host of ours that mirrors every
-// tile the style catalog reads (the USGS aerial, PAD-US public land, the Tilezen elevation, the
-// OpenFreeMap vectors and glyphs) and serves our own pre-built contours, so the web's
+// tile the style catalog reads (the USGS aerial, the Tilezen elevation, the OpenFreeMap vectors
+// and glyphs) and serves our own pre-built archives (contours, public land), so the web's
 // connect-src and img-src list one host and an upstream outage is softened by the edge cache.
 // Tiles only: nothing else goes through it. Free users may read it (D4); they still have no
 // account and call nothing else of ours.
@@ -9,10 +9,19 @@
 // needs no function to rewrite paths, and `viaTileHost` is a plain origin swap. The CDK
 // (infra/src/stacks/tiles-stack.ts) builds one cache behaviour per entry of TILE_MIRRORS.
 
+import { CONTOUR_ARCHIVE } from './contours';
 import { TILE_SERVICES } from './maps';
-import { TILE_HOST } from './tileOrigin';
+import { PUBLIC_LAND_ARCHIVE } from './publicLand';
+import { TILE_HOST, type HostedArchive } from './tileOrigin';
 
-export { CONTOURS_PREFIX, TILE_HOST, tileHostName } from './tileOrigin';
+export * from './tileOrigin';
+
+/**
+ * Our own pre-built archives on the tile host, each under its own prefix of the tile bucket: the
+ * CDK serves and lets the build workflows upload exactly these prefixes (tiles-stack.ts), and
+ * the shots' stand-in serves them from local files (web/scripts/tileHostStandIn.ts).
+ */
+export const HOSTED_ARCHIVES: readonly HostedArchive[] = [CONTOUR_ARCHIVE, PUBLIC_LAND_ARCHIVE];
 
 /** OpenFreeMap's glyphs (the basemap's names), upstream. */
 export const OPENFREEMAP_GLYPHS = 'https://tiles.openfreemap.org/fonts/{fontstack}/{range}.pbf';
@@ -23,8 +32,6 @@ export const TILE_CACHE_SECONDS = {
   year: 365 * 24 * 3600,
   /** Republished rarely and never urgently (USGS imagery, glyphs). */
   month: 30 * 24 * 3600,
-  /** Drawn on request from data that changes a few times a year (PAD-US). */
-  day: 24 * 3600,
   /** Our copy of OpenFreeMap's TileJSON, which names its current weekly build. */
   hour: 3600,
 } as const;
@@ -39,21 +46,13 @@ export type TileMirror = {
   /** The path prefix mirrored, starting and ending with `/`. */
   prefix: string;
   cache: TileCache;
-  /** Whether the query string is part of the tile (a dynamic export's box and renderer). */
-  query: boolean;
 };
 
 /** `upstream` and the first `depth` path segments of a URL template, as a mirror. */
-function mirrorOf(
-  id: string,
-  url: string,
-  depth: number,
-  cache: TileCache,
-  query = false,
-): TileMirror {
+function mirrorOf(id: string, url: string, depth: number, cache: TileCache): TileMirror {
   const parsed = new URL(url.replace(/[{}]/g, ''));
   const segments = parsed.pathname.split('/').filter(Boolean).slice(0, depth);
-  return { id, upstream: parsed.origin, prefix: `/${segments.join('/')}/`, cache, query };
+  return { id, upstream: parsed.origin, prefix: `/${segments.join('/')}/`, cache };
 }
 
 /**
@@ -63,7 +62,6 @@ function mirrorOf(
  */
 export const TILE_MIRRORS: readonly TileMirror[] = [
   mirrorOf('aerial', TILE_SERVICES.aerial.tileUrl, 4, 'month'),
-  mirrorOf('publicLand', TILE_SERVICES.publicLand.tileUrl, 4, 'day', true),
   mirrorOf('dem', TILE_SERVICES.dem.tileUrl, 2, 'year'),
   mirrorOf('vectors', `${TILE_SERVICES.vectors.tileUrl}/{build}`, 1, 'year'),
   mirrorOf('glyphs', OPENFREEMAP_GLYPHS, 1, 'month'),
