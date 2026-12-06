@@ -342,6 +342,47 @@ Active: none (2026-12-04 10:10 UTC). At most 2 workers at a time. Remote branch 
 
   **In progress:** branch `uat-1206-polish` (no PR yet): the two Polish items. The shared tooltip opens on hover only for a mouse on a device that hovers and never after a touch (`packages/ui/src/lib/hover.ts`); the web's street address search goes through a new club API route `GET /clubs/:clubId/geocode?q=` (members only, Census `onelineaddress`, `{label, lat, lon}` only, 6 s timeout, private one-day caching, address never logged). Also fixes `looksLikeAddress` for numbered streets ("2101 6th St") and "6th" in mixed case. The app still asks the Census itself.
 
+- 2026-12-06 **Merged:**
+  - #233 at 8a8caf8: UAT polish: the tooltip no longer opens after a touch; the web street address search goes through a signed-in geocode route.
+  - #234 at 15f2dc0: club roster: dropped clubs show "not on roster", names sync only to your own clubs, rescans record the invite, a member role never deletes the admin key.
+  - #235 at 0d1e514: map layer ids: fixes "`id` cannot be changed" when switching Topo/Aerial.
+  - #236 at cebb943: hunt radio profile: settings written safely and verified; location shared only while checked in.
+
+  **Owner field reports, all fixed:**
+  - Radios renamed but can't send, not CLIENT, don't discover each other: fixed in #236.
+  - No location after check-in: fixed in #236.
+  - Map "screen stopped": fixed in #235.
+  - Join error and Member badge: fixed in #234.
+
+  **Grok Bot Request #14 (read-only, done):** there are two dev clubs named "UAT Test Club":
+  - A `04f40d22…`: admin +uitest, active plan to 2027-02-10, members uitest (admin) and Kelsey Jones (member, joined 2026-12-05 6:46 PM CT).
+  - B `045585cf…`: admin +huntclubuat, trialing to 2026-12-19.
+  - No repair is needed.
+  - Follow-up: rename one of them. Needs the owner's OK; don't delete it.
+
+  **Owner decision D3:** move the maps to MapLibre (UI Director, 2026-12-05 7:54 PM CT). maplibre-gl is approved.
+  - Styles: Hunt Hybrid (the default), Hunt Topo, Night Scout and 3D tilt.
+  - Sources: USGS imagery, AWS terrarium DEM, OpenFreeMap. Esri, Mapbox, MapTiler, Google and OSM raster are banned.
+  - Phase 1 is in progress on branch `maplibre-phase1`. Contours come after the pipeline dependencies are approved.
+
+  **Next build:** TestFlight 0.1.0 (7) is ready to build, with #233–#236. Build 6 is available.
+
+  **Field audit 2026-12-06 (owner summary). Queued work packages:**
+  - WP-B: club stand and area names, and occupancy, on mesh views.
+  - WP-C: duplicate club names and the R8 radio club choice.
+  - WP-E: Ask for a Hand "Delivered to" vs "Seen by". Needs the owner. Recommended: "Delivered to" on the auto receipt, "Seen by" when opened, and re-send until then.
+  - WP-F: stand list freshness.
+  - WP-G: iOS background device test.
+
+  Also found:
+  - The check-in is sent only once; overdue alerts depend on it.
+  - Double Stripe subscriptions can overwrite the club status.
+
+  **Open owner questions:**
+  - WP-E: "Delivered to" vs "Seen by" for Ask for a Hand (recommendation above).
+  - Rename one of the two "UAT Test Club" dev clubs (Request #14).
+  - Still open from the 2026-12-05 entries: D1, D2, D4–D7 (email 1a246bced8a7d864), MF8 Playwright in CI, Inter/14 px, O2 Solo channel at pairing, expo-haptics, hold-to-move on the Map tab, Sentry account setup, the other owner questions in the 18:35 entry, and the 12-04 HelpResolved and radio-switch protocol questions.
+
 ## UAT and UI review (Grok Bot)
 
 Owner rule (2026-11-26): Grok Bot runs UAT and reviews UI decisions by email. Every finding is logged here and answered in its thread.
