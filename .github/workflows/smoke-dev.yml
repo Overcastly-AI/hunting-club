@@ -1,6 +1,6 @@
 name: Smoke dev
 
-# Read-only checks of the deployed dev site, club API and Stripe webhook
+# Read-only checks of the deployed dev site, tile host TileJSON, club API and Stripe webhook
 # (`npm run smoke -- dev`). Public endpoints only: no AWS credentials, no secrets,
 # no writes, no sign-ups, no email. Run by hand, or at the end of Deploy dev.
 on:

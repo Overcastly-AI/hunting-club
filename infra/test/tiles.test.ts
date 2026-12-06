@@ -10,7 +10,7 @@ import {
 } from '@huntclub/shared/tileHost';
 import { tileUploadRoleName, tileBucketName } from '../config';
 import { dev } from '../config/dev';
-import { TILE_CORS } from '../src/stacks/tiles-stack';
+import { TILE_CORS, TILEJSON_TIMEOUT } from '../src/stacks/tiles-stack';
 import { synthTemplates } from './helpers';
 
 const t = synthTemplates().tiles;
@@ -134,6 +134,24 @@ describe('tile host', () => {
         ]),
       },
     });
+  });
+
+  it('copies the TileJSON during each deploy that changes the mirror Lambda, with that Lambda', () => {
+    const fns = t.findResources('AWS::Lambda::Function');
+    const [mirror] = Object.entries(fns).find(([, fn]) =>
+      JSON.stringify(fn.Properties.Environment ?? {}).includes('TILE_HOST'),
+    )!;
+    // No second (CDK provider) Lambda: the mirror answers the deploy itself.
+    expect(Object.keys(fns)).toEqual([mirror]);
+    const [version] = Object.keys(t.findResources('AWS::Lambda::Version'));
+    t.hasResource('Custom::TileJsonCopy', {
+      Properties: {
+        ServiceToken: { 'Fn::GetAtt': [mirror, 'Arn'] },
+        ServiceTimeout: String(TILEJSON_TIMEOUT.toSeconds()),
+        Version: { 'Fn::GetAtt': [version, 'Version'] },
+      },
+    });
+    expect(fns[mirror]!.Properties.Timeout).toBe(TILEJSON_TIMEOUT.toSeconds());
   });
 
   it("lets only this repo's dev environment upload our archives, only under their prefixes", () => {

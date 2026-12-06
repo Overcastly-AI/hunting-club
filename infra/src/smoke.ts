@@ -1,6 +1,7 @@
 // Read-only smoke check of a deployed environment: the public site and club admin, the
 // CloudFront redirects and 404s, the universal-link
-// files, the club API's auth and CORS, and the Stripe webhook's signature check.
+// files, the tile host's TileJSON copy, the club API's auth and CORS, and the Stripe webhook's
+// signature check.
 // Every URL comes from the single sources (CLOUD_ENVIRONMENTS, the env config); nothing
 // here writes, signs anyone up or sends email.
 import { FAVICON_ICO } from '@huntclub/design';
@@ -16,6 +17,12 @@ import {
   SITEMAP_FILE,
   THEME_COLOR,
 } from '@huntclub/site/routes';
+import {
+  OPENFREEMAP_TILEJSON,
+  tileHostName,
+  upstreamOf,
+  viaTileHost,
+} from '@huntclub/shared/tileHost';
 import type { EnvConfig } from '../config';
 import { cloudFor } from './cloud';
 import { contentSecurityPolicy, PERMISSIONS_POLICY, REFERRER_POLICY } from './security-headers';
@@ -296,6 +303,25 @@ export async function runSmoke(config: EnvConfig, fetch: SmokeFetch): Promise<Sm
       return 'GET → 200 JSON, same as infra';
     });
   }
+
+  // Tile host: our copy of OpenFreeMap's TileJSON (the web basemap's vectors read it) ------
+  const tileHost = `https://${tileHostName(config.domainName)}`;
+  const tileJsonUrl = viaTileHost(OPENFREEMAP_TILEJSON.upstream, tileHost);
+  await check(`tile host serves the vector TileJSON ${tileJsonUrl}`, async () => {
+    const res = await fetch(tileJsonUrl, { headers: { origin: site } });
+    expect(res.status === 200, `GET → ${res.status}`);
+    const type = res.headers.get('content-type') ?? '';
+    expect(type.startsWith(OPENFREEMAP_TILEJSON.contentType), `content-type is ${type}`);
+    const cors = res.headers.get('access-control-allow-origin');
+    expect(cors === '*' || cors === site, `allow-origin is ${cors ?? 'missing'}`);
+    const { tiles } = JSON.parse(await res.text()) as { tiles?: unknown };
+    expect(Array.isArray(tiles) && tiles.length > 0, 'not a TileJSON with tiles');
+    const off = (tiles as unknown[]).filter(
+      (tile) => typeof tile !== 'string' || upstreamOf(tile, tileHost) === null,
+    );
+    expect(off.length === 0, `tiles off the tile host's mirrors: ${off.join(', ')}`);
+    return `GET → 200 TileJSON, CORS ${cors}, tiles ${(tiles as string[]).join(', ')}`;
+  });
 
   // Club API ----------------------------------------------------------------------------
   const api = cloud.clubApiUrl;

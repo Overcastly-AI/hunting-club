@@ -11,6 +11,7 @@ import { API_PATHS, apiPath } from '@huntclub/shared';
 import { handler as clubApi } from '../lambda/club-api';
 import { handler as mapPackBuilder, userAgent } from '../lambda/map-pack-builder';
 import { handler as stripeWebhook } from '../lambda/stripe-webhook';
+import { handler as tileJsonMirror } from '../lambda/tilejson-mirror';
 
 const CLUB = '00000000-0000-4000-8000-000000000001';
 const saved = { ...process.env };
@@ -113,5 +114,45 @@ describe('map-pack-builder entry', () => {
 
   it('identifies itself to USGS by product and site only', () => {
     expect(userAgent('https://web.test')).toBe('HuntClubMesh-MapPacks/1.0 (+https://web.test)');
+  });
+});
+
+describe('tilejson-mirror entry', () => {
+  const context = { getRemainingTimeInMillis: () => 30_000 };
+  const deploy = {
+    RequestType: 'Create',
+    ResponseURL: 'https://answers.test/signed',
+    StackId: 'stack',
+    RequestId: 'request',
+    LogicalResourceId: 'TileJsonOnDeploy',
+  };
+  /** Answers CloudFormation's signed URL; anything else (OpenFreeMap) is unexpected here. */
+  const answers = () =>
+    jest.spyOn(globalThis, 'fetch').mockImplementation(async (url) => {
+      if (url !== deploy.ResponseURL) throw new Error(`unexpected fetch ${String(url)}`);
+      return new Response(null, { status: 200 });
+    });
+  const answered = (spy: ReturnType<typeof answers>) =>
+    JSON.parse(String(spy.mock.calls[0]![1]!.body)) as { Status: string; Reason?: string };
+
+  it('fails a scheduled run loudly and names what is missing when misconfigured', async () => {
+    await expect(tileJsonMirror({}, context)).rejects.toThrow(`missing ${API_ENV.tileBucket}`);
+  });
+
+  it('fails the deploy with CloudFormation, naming what is missing, instead of hanging it', async () => {
+    const spy = answers();
+    expect(await tileJsonMirror(deploy, context)).toEqual({ status: 'FAILED' });
+    expect(answered(spy)).toMatchObject({
+      Status: 'FAILED',
+      Reason: expect.stringContaining(API_ENV.tileBucket),
+    });
+  });
+
+  it('answers a delete without copying anything', async () => {
+    const spy = answers();
+    const del = { ...deploy, RequestType: 'Delete', PhysicalResourceId: 'planet' };
+    expect(await tileJsonMirror(del, context)).toEqual({ status: 'SUCCESS' });
+    expect(spy).toHaveBeenCalledTimes(1);
+    expect(answered(spy).Status).toBe('SUCCESS');
   });
 });

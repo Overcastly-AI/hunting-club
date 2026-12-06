@@ -70,7 +70,7 @@ export const TILE_MIRRORS: readonly TileMirror[] = [
 /**
  * OpenFreeMap's TileJSON names the current build's tiles on its own host. Our copy at the same
  * path names them on the tile host: the tile host's Lambda (infra/lambda/tilejson-mirror)
- * rewrites it every hour into the tile bucket at `key`.
+ * writes it into the tile bucket at `key` during deploys and every hour.
  */
 export const OPENFREEMAP_TILEJSON = {
   upstream: TILE_SERVICES.vectors.tileUrl,

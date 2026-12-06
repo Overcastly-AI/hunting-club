@@ -8,6 +8,7 @@ import {
   SITEMAP_FILE,
   THEME_COLOR,
 } from '@huntclub/site/routes';
+import { OPENFREEMAP_TILEJSON, tileHostName, viaTileHost } from '@huntclub/shared/tileHost';
 import { dev } from '../config/dev';
 import {
   cloudFor,
@@ -58,6 +59,13 @@ const SECURITY = {
 };
 const PAGE = { ...HTML, ...SECURITY, 'referrer-policy': REFERRER_POLICY.site };
 const JOIN_SCRIPT = '/assets/join-abc.js';
+const TILE_HOST = `https://${tileHostName(dev.domainName)}`;
+const TILE_JSON_URL = viaTileHost(OPENFREEMAP_TILEJSON.upstream, TILE_HOST);
+/** OpenFreeMap's tile template for one weekly build. */
+const UPSTREAM_TILES = `${OPENFREEMAP_TILEJSON.upstream}/20261122_1_pt/{z}/{x}/{y}.pbf`;
+/** Our TileJSON copy as the mirror Lambda writes it: tiles on the tile host. */
+const tileJson = (tile = viaTileHost(UPSTREAM_TILES, TILE_HOST)) =>
+  JSON.stringify({ tilejson: '3.0.0', tiles: [tile] });
 
 /** A healthy deployment as the checks expect it; `override` breaks one URL. */
 function fakeDev(override: Record<string, number> = {}): {
@@ -104,6 +112,11 @@ function fakeDev(override: Record<string, number> = {}): {
     const wellKnown = wellKnownFiles(dev.appLinks).find((f) => url === `${SITE}/${f.key}`);
     if (wellKnown) {
       return reply(200, JSON.stringify(wellKnown.body), { 'content-type': 'application/json' });
+    }
+    if (url === TILE_JSON_URL) {
+      const headers: Record<string, string> = { 'content-type': OPENFREEMAP_TILEJSON.contentType };
+      if (init.headers?.origin) headers['access-control-allow-origin'] = '*';
+      return reply(200, tileJson(), headers);
     }
     if (url.startsWith(SITE)) return reply(404, NOT_FOUND, HTML);
     if (url === `${cloud.clubApiUrl}${API_PATHS.myClubs}`) {
@@ -287,6 +300,26 @@ describe('dev smoke check', () => {
     expect(failed.map((r) => r.name).sort()).toEqual([
       '/robots.txt matches infra',
       'favicon is served',
+    ]);
+  });
+
+  it('fails when the tile host has no TileJSON copy (the dev basemap without vectors)', async () => {
+    const { fetch } = fakeDev({ [TILE_JSON_URL]: 404 });
+    const failed = (await runSmoke(dev, fetch)).filter((r) => !r.ok);
+    expect(failed.map((r) => [r.name, r.detail])).toEqual([
+      [`tile host serves the vector TileJSON ${TILE_JSON_URL}`, 'GET → 404'],
+    ]);
+  });
+
+  it("fails a TileJSON whose tiles are still on OpenFreeMap's host", async () => {
+    const { fetch } = fakeDev();
+    const unmirrored: SmokeFetch = async (url, init) => {
+      const res = await fetch(url, init);
+      return url === TILE_JSON_URL ? { ...res, text: async () => tileJson(UPSTREAM_TILES) } : res;
+    };
+    const failed = (await runSmoke(dev, unmirrored)).filter((r) => !r.ok);
+    expect(failed.map((r) => r.detail)).toEqual([
+      `tiles off the tile host's mirrors: ${UPSTREAM_TILES}`,
     ]);
   });
 });

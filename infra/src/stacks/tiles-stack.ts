@@ -1,4 +1,11 @@
-import { CfnOutput, Duration, RemovalPolicy, Stack, type StackProps } from 'aws-cdk-lib';
+import {
+  CfnOutput,
+  CustomResource,
+  Duration,
+  RemovalPolicy,
+  Stack,
+  type StackProps,
+} from 'aws-cdk-lib';
 import * as acm from 'aws-cdk-lib/aws-certificatemanager';
 import * as cloudfront from 'aws-cdk-lib/aws-cloudfront';
 import * as origins from 'aws-cdk-lib/aws-cloudfront-origins';
@@ -32,6 +39,9 @@ export const TILE_CORS = {
 
 /** How often our copy of OpenFreeMap's TileJSON is refreshed (it names a weekly build). */
 export const TILEJSON_REFRESH = Duration.hours(1);
+
+/** How long one copy of the TileJSON may take (the Lambda's timeout, and the deploy's wait). */
+export const TILEJSON_TIMEOUT = Duration.seconds(30);
 
 /**
  * The tile host (owner decision D4): one CloudFront distribution at `tiles.<domain>` that mirrors
@@ -180,10 +190,10 @@ export class TilesStack extends Stack {
     new route53.ARecord(this, 'AliasA', { zone, recordName: this.hostName, target });
     new route53.AaaaRecord(this, 'AliasAAAA', { zone, recordName: this.hostName, target });
 
-    // Our copy of OpenFreeMap's TileJSON, every hour (and so within the hour of a first deploy).
+    // Our copy of OpenFreeMap's TileJSON: written during the deploy, then every hour.
     const tileJson = new NodeLambda(this, 'TileJsonMirror', {
       entry: 'tilejson-mirror',
-      timeout: Duration.seconds(30),
+      timeout: TILEJSON_TIMEOUT,
       environment: {
         [API_ENV.tileBucket]: this.bucket.bucketName,
         [API_ENV.tileHost]: `https://${this.hostName}`,
@@ -194,6 +204,16 @@ export class TilesStack extends Stack {
       description: "Copies OpenFreeMap's TileJSON to the tile host",
       schedule: events.Schedule.rate(TILEJSON_REFRESH),
       targets: [new eventTargets.LambdaFunction(tileJson.function, { retryAttempts: 2 })],
+    });
+    // The schedule's first run is an hour after the rule is created, so each deploy that changes
+    // the Lambda (its code, or its bucket and host) also runs it once and waits: a custom resource
+    // the same Lambda answers (no second Lambda). A failed copy fails the deploy; in between, the
+    // copy stays in the retained bucket and the schedule keeps it current.
+    new CustomResource(this, 'TileJsonOnDeploy', {
+      resourceType: 'Custom::TileJsonCopy',
+      serviceToken: tileJson.function.functionArn,
+      serviceTimeout: TILEJSON_TIMEOUT,
+      properties: { Version: tileJson.function.currentVersion.version },
     });
 
     // The archive build workflows (.github/workflows/contours.yml, public-land.yml) upload a
