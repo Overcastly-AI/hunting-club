@@ -1,8 +1,8 @@
 /**
  * The tile host's copy of OpenFreeMap's TileJSON (@huntclub/shared tileHost): OpenFreeMap names
  * its current weekly build's tiles in it, on its own host; our copy names them on the tile host,
- * so MapLibre reads the vectors through it. Refreshed every hour by a scheduled Lambda
- * (infra/lambda/tilejson-mirror); nothing else runs.
+ * so MapLibre reads the vectors through it. Written by one Lambda (infra/lambda/tilejson-mirror)
+ * during deploys and every hour; nothing else runs.
  */
 import { mirrorTileJson, OPENFREEMAP_TILEJSON } from '@huntclub/shared/tileHost';
 

@@ -1,6 +1,12 @@
 export { cognitoVerifier, type CognitoConfig, type TokenVerifier } from './auth';
 export { STRIPE_METADATA, stripeApi, type CheckoutConfig, type StripeApi } from './billing';
 export { createClubApi, type ClubApiDeps } from './clubApi';
+export {
+  answerCustomResource,
+  isCustomResourceEvent,
+  type CustomResourceDeps,
+  type CustomResourceEvent,
+} from './customResource';
 export { ERROR_STATUS, errorResponse } from './errors';
 export {
   jsonResponse,
