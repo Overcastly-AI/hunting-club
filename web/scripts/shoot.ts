@@ -268,15 +268,17 @@ const openSearch = async (page: Page) => {
   await page.getByRole('button', { name: SEARCH_CONTROL }).click();
   await page.waitForSelector(slot('placeSearch'));
 };
-/** Switches the basemap to Topo (the property line's stronger stroke), then closes Layers. */
-const topo = async (page: Page) => {
+/** Picks a style in Layers by its name (the shared MAP_STYLES' label), then closes Layers. */
+const chooseStyle = (label: string) => async (page: Page) => {
   await openLayers(page);
   // The thumbnail's label (its radio is visually hidden under it), as a pointer picks it.
-  await page.locator(`${slot('layers')} label:has-text("Topo")`).click();
+  await page.locator(`${slot('layers')} label:has-text("${label}")`).click();
   await page.keyboard.press('Escape');
   await page.evaluate(`document.activeElement.blur()`);
   await page.waitForTimeout(250);
 };
+/** Switches the basemap to Topo (the property line's stronger stroke), then closes Layers. */
+const topo = chooseStyle('Topo');
 /** Turns public land on from Layers, then closes it: its legend chip shows, folded. */
 const publicLandOn = async (page: Page) => {
   await openLayers(page);
@@ -1465,12 +1467,26 @@ const ALL_SHOTS: readonly Shot[] = [
     coverage: 'budget',
   },
   { name: 'map-packs-no-line', scenario: 'noLine', hash: '#/maps', only: ONCE_EACH },
-  // 3D: Cheaha flat and tilted, and the demo club's own property tilted (MapLibre draws it).
+  // 3D: Cheaha flat and tilted, and the demo club's own property tilted (MapLibre draws it); and
+  // Cheaha flat in Topo and Night Scout.
   ...(
     [
       ['3d-cheaha-flat', atCheaha, AT_CHEAHA],
       ['3d-cheaha-tilted', async (page: Page) => (await atCheaha(page), tilt3d(page)), AT_CHEAHA],
       ['3d-club-tilted', tilt3d, undefined],
+      // The paper styles at Cheaha, picked by name in Layers (Topo follows the page's theme).
+      ...(['Topo', 'Night Scout'] as const).map(
+        (label) =>
+          [
+            `style-cheaha-${label.toLowerCase().replace(' ', '-')}`,
+            async (page: Page) => {
+              await atCheaha(page);
+              await drawnAfter(page, () => chooseStyle(label)(page));
+              await settle(page);
+            },
+            AT_CHEAHA,
+          ] as const,
+      ),
     ] as const
   ).map(([name, act, geolocation]): Shot => ({
     name,

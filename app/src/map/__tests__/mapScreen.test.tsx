@@ -1070,6 +1070,19 @@ describe('the Layers sheet', () => {
     // The footer's short credit: USGS, OpenMapTiles and OpenStreetMap on the map, each once.
     expect(footerCredit()).toBe('USGS, © OpenMapTiles © OSM contributors');
   });
+
+  it('lists Night Scout and Red light by name and draws each whatever the app theme', async () => {
+    await showMap();
+    await openLayers();
+    const name = () => (map().props.mapStyle as { name: string }).name;
+    for (const style of ['Night Scout', 'Red light']) {
+      await fireEvent.press(screen.getByRole('button', { name: style }));
+      expect(name()).toBe(style);
+      expect(screen.getByRole('button', { name: style, selected: true })).toBeTruthy();
+    }
+    await fireEvent.press(screen.getByRole('button', { name: 'Hybrid' }));
+    expect(name()).toBe('Hunt Hybrid');
+  });
 });
 
 describe('public land and its legend', () => {

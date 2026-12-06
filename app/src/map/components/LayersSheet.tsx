@@ -1,7 +1,7 @@
 import { joinMeta, mapPackMeta, UI_BORDER_WIDTH } from '@huntclub/design';
 import {
   APP_LABELS,
-  chooseBasemap,
+  chooseMapStyle,
   formatShortDate,
   layerAttribution,
   layerInfoLabel,
@@ -362,9 +362,9 @@ export function LayersSheet({
         <View style={styles.thumbs}>
           {picker.basemaps.map((row) => (
             <BasemapThumb
-              key={row.layer.id}
+              key={row.style.id}
               row={row}
-              onPress={() => onChoicesChange(chooseBasemap(choices, row.layer.id))}
+              onPress={() => onChoicesChange(chooseMapStyle(choices, row.style.id))}
             />
           ))}
         </View>

@@ -22,7 +22,7 @@ import {
 } from '@huntclub/shared';
 import { basemapPalettes } from '@huntclub/design';
 import { hudSurface } from '@huntclub/ui/lib/styles';
-import { fireEvent, render, screen, within } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { useState } from 'react';
 import { describe, expect, it, vi } from 'vitest';
 import { ClubMap } from '../map/ClubMap';
@@ -83,9 +83,9 @@ describe('overlays on the plan', () => {
       }),
     );
     expect(drawn().slice(0, 4)).toEqual(['ground', 'imagery', 'hillshade', 'water-fill']);
-    // Switched on at Full: the style's whole strength, as the presets draw it.
+    // Low: the shading at its low step's share of the style's strength.
     expect(layer('hillshade').paint!['hillshade-exaggeration']).toBeCloseTo(
-      basemapPalettes.hybrid.shade.exaggeration * OPACITY_STEP_VALUES.full,
+      basemapPalettes.hybrid.shade.exaggeration * OPACITY_STEP_VALUES.low,
     );
     expect(shownCredit(map())).toEqual(creditOf(start, null, 'full'));
     // The ground is under all the chrome: no inline styles of ours (the CSP's style-src 'self';
@@ -103,6 +103,27 @@ describe('overlays on the plan', () => {
     expect(liveGround()!.style.sources[OVERLAY_TILES.contours.source]).toMatchObject({
       minzoom: OVERLAY_TILES.contours.minTileZoom,
     });
+  });
+});
+
+describe('the styles in Layers', () => {
+  it('draws Night Scout and Red light by name, whatever the page theme, and back to Topo', async () => {
+    const seen = vi.fn();
+    render(<Map start={DEFAULT_LAYER_CHOICES} seen={seen} />);
+    await groundLoaded();
+    fireEvent.click(screen.getByRole('button', { name: 'Layers' }));
+    for (const [name, theme] of [
+      ['Night Scout', 'dark'],
+      ['Red light', 'red'],
+    ] as const) {
+      fireEvent.click(screen.getByRole('radio', { name }));
+      expect(seen).toHaveBeenLastCalledWith(
+        expect.objectContaining({ basemap: 'topo', styleTheme: theme }),
+      );
+      await waitFor(() => expect(liveGround()!.style.name).toBe(name));
+    }
+    fireEvent.click(screen.getByRole('radio', { name: 'Topo' }));
+    expect(seen).toHaveBeenLastCalledWith(expect.objectContaining({ styleTheme: null }));
   });
 });
 

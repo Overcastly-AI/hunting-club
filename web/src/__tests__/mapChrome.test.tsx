@@ -39,6 +39,7 @@ import {
   creditWords,
   CREDIT_WORDS,
   mapCredits,
+  MAP_STYLES,
 } from '@huntclub/shared';
 import { LAYERS_STORAGE_KEY, LEGACY_BASEMAP_KEY, storedLayerChoices } from '../map/basemap';
 import { renderSignedIn } from '../testing/app';
@@ -176,8 +177,12 @@ describe('the icon stack', () => {
     const layers = within(panel);
     // A popover beside the stack (on an upright phone, a short sheet), named by its slot.
     expect(panel.closest(slot('layers'))).toBeTruthy();
+    // Every style by name (the shared MAP_STYLES): Night Scout and Red light too.
     expect(basemapRadios(panel).map((r) => r.getAttribute('aria-label'))).toEqual(
-      BASEMAP_LAYER_IDS.map((id) => BASEMAP_LAYERS[id].label),
+      MAP_STYLES.map((style) => style.label),
+    );
+    expect(MAP_STYLES.map((style) => style.label)).toEqual(
+      expect.arrayContaining(['Night Scout', 'Red light']),
     );
     // The same groups and rows as the app (the shared picker), opening on the club map's
     // defaults: Hybrid, with its places and boundaries.
@@ -312,6 +317,14 @@ describe('the icon stack', () => {
       expect(light[BASEMAP_LAYER_IDS.indexOf('hybrid')]).toBe(
         dark[BASEMAP_LAYER_IDS.indexOf('hybrid')],
       );
+      // Night Scout and Red light show their own paper whatever the page's theme.
+      const thumbOf = (name: string) =>
+        screen
+          .getByRole('radio', { name })
+          .parentElement!.querySelector(`${slot('basemapThumb')} img`)!
+          .getAttribute('src')!;
+      expect(thumbOf('Night Scout')).toContain('topo-nightScout.jpg');
+      expect(thumbOf('Red light')).toContain('topo-redLight.jpg');
     } finally {
       document.documentElement.removeAttribute(THEME_ATTRIBUTE);
     }

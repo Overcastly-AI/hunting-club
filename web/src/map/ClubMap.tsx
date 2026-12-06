@@ -30,16 +30,19 @@ import {
   type PlacedMapLabels,
   type Rect,
   type StandLabelLayout,
+  type ThemeName,
 } from '@huntclub/design';
 import {
   BASEMAP_LAYERS,
   basemapBySource,
-  basemapThumbName,
   buildMapStyle,
   APP_LABELS,
   asksToFindLand,
   canTilt,
-  chooseBasemap,
+  chooseMapStyle,
+  mapStyleThumb,
+  mapTheme,
+  type MapStyleEntry,
   CLUB_MAP_LAYER_CHOICES,
   FIND_YOUR_LAND,
   placeSearchNear,
@@ -97,7 +100,6 @@ import {
   STAND_HOLD_MS,
   type StandPress,
   type BasemapId,
-  type BasemapLayer,
   type Bounds,
   type LayerChoices,
   type MapLayer,
@@ -600,7 +602,9 @@ export function ClubMap(props: {
   // The view a fit or focus asks for is drawn: it moves in an effect after the render that asked.
   const settled = (!fit || done.fit === fit.key) && (!focus || done.focus === focus.key);
   const frame = (): DOMRect | undefined => box.current?.getBoundingClientRect();
-  const theme = useColorTheme();
+  // The map's theme: the chosen style's own (Night Scout, Red light), else the page's.
+  const pageTheme = useColorTheme();
+  const theme = mapTheme(choices.styleTheme, pageTheme);
   // 3D (the UI Director's MapLibre brief, item 4): one tap tilts Hunt Hybrid onto the terrain
   // (`TILT`), on a map that pans and zooms with live layers, while nothing is being drawn or
   // moved. Tilted, MapLibre takes the gestures (the club drapes over the terrain, drawn as it is
@@ -695,10 +699,21 @@ export function ClubMap(props: {
           boundary: props.boundary ?? null,
           hotAreaId,
           areaOpacity,
-          theme,
+          // The club's own marks in the page's theme, as the app draws them in its own.
+          theme: pageTheme,
         },
       ),
-    [props.layers, props.pack, packUnreadable, theme, props.backdrop, tilted, clubKey, areaOpacity],
+    [
+      props.layers,
+      props.pack,
+      packUnreadable,
+      theme,
+      pageTheme,
+      props.backdrop,
+      tilted,
+      clubKey,
+      areaOpacity,
+    ],
   );
   // A light map (Hunt Topo's paper by day) needs the property line's stronger stroke.
   const light = ground.light;
@@ -1037,7 +1052,7 @@ export function ClubMap(props: {
             pickBasemap={!!props.layers && !!props.onLayersChange}
             savedBasemaps={props.savedBasemaps ?? []}
             pack={ground.packBasemap}
-            theme={theme}
+            theme={pageTheme}
             onZoom={(delta) => move(zoomView(projection.view, delta, width, height))}
             onFit={
               bounds
@@ -1376,7 +1391,7 @@ interface LayersProps {
   savedBasemaps: readonly TileServiceId[];
   /** The basemap of the club's pack drawn under the layers, credited under Map data. */
   pack: Basemap | undefined;
-  /** The theme the map is drawn in: the thumbnails show each basemap's style in it. */
+  /** The page's theme: the thumbnails show each style as it draws in it (`mapStyleThumb`). */
   theme: ColorTheme;
   onFit?: (() => void) | undefined;
   /** Puts an overlay's legend chip back on the map (its row's Legend button) and closes Layers. */
@@ -1384,11 +1399,11 @@ interface LayersProps {
 }
 
 /**
- * A basemap layer's picture: a still render of its style in the map's theme (the shared
- * `basemapThumbName`, drawn by scripts/basemap-thumbs.ts), bundled so it shows with no signal.
+ * A style's picture: a still render of it in the page's theme (the shared `mapStyleThumb`, drawn
+ * by scripts/basemap-thumbs.ts), bundled so it shows with no signal.
  */
-function BasemapThumb(props: { layer: BasemapLayer; theme: ColorTheme }) {
-  const src = BASEMAP_THUMBS[basemapThumbName(props.layer.id, props.theme)];
+function StyleThumb(props: { style: MapStyleEntry; theme: ColorTheme }) {
+  const src = BASEMAP_THUMBS[mapStyleThumb(props.style, props.theme)];
   return src ? <img src={src} alt="" className="block size-full object-cover" /> : null;
 }
 
@@ -1644,18 +1659,18 @@ function LayersPanel(props: LayersProps) {
           {/* Three to a row, each column a thumbnail's width at most (BASEMAP_GRID), so the row
               always fits the popover and the phone's sheet; more choices wrap to a new row. */}
           <div data-slot={MAP_SLOTS.basemapGrid} className={BASEMAP_GRID}>
-            {picker.basemaps.map(({ layer, selected }) => (
+            {picker.basemaps.map(({ style, selected }) => (
               <label
-                key={layer.id}
+                key={style.id}
                 className="grid min-w-0 cursor-pointer content-start justify-items-start gap-1.5 text-small font-medium text-muted-foreground has-checked:text-foreground"
               >
                 <input
                   type="radio"
                   name={name}
-                  value={layer.id}
+                  value={style.id}
                   checked={selected}
-                  aria-label={layer.label}
-                  onChange={() => set(chooseBasemap(c, layer.id))}
+                  aria-label={style.label}
+                  onChange={() => set(chooseMapStyle(c, style.id))}
                   className="peer sr-only"
                 />
                 <span
@@ -1665,9 +1680,9 @@ function LayersPanel(props: LayersProps) {
                     BASEMAP_FOCUS,
                   )}
                 >
-                  <BasemapThumb layer={layer} theme={props.theme} />
+                  <StyleThumb style={style} theme={props.theme} />
                 </span>
-                {layer.label}
+                {style.label}
               </label>
             ))}
           </div>
@@ -1790,7 +1805,7 @@ interface GroundStyle {
 function groundOf(
   layers: LayerChoices | null,
   pack: ReadyPack | null,
-  theme: ColorTheme,
+  theme: ThemeName,
   backdrop: boolean,
   tilted: boolean,
   club: Omit<ClubDrawing, 'light'>,

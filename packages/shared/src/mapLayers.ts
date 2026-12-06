@@ -5,6 +5,12 @@
 // and the elevation and vector STYLE_TILES); the MapLibre style of a set of choices is built from
 // this catalog by mapStyle.ts, one style for the app and the web.
 
+import {
+  basemapPalettes,
+  THEME_NAMES,
+  type BasemapStyleId,
+  type ThemeName,
+} from '@huntclub/design/basemaps';
 import { PUBLIC_LAND_CLASSES, publicLand } from '@huntclub/design/publicLand';
 
 import type { StandTypeIconName } from './enums';
@@ -613,6 +619,12 @@ export type LayerChoices = {
    * before it existed, so the presets draw whole.
    */
   presetOff: readonly DrawnOverlayId[];
+  /**
+   * The theme the chosen style always draws in (Night Scout: dark, Red light: red; MAP_STYLES),
+   * else null: the map follows the app's theme (Topo is Night Scout in the dark). Null in a record
+   * stored before it existed.
+   */
+  styleTheme: ThemeName | null;
   /** The overlays last turned on, newest first, at most RECENT_LIMIT. */
   recent: readonly OverlayId[];
 };
@@ -632,13 +644,63 @@ export const DEFAULT_LAYER_CHOICES: LayerChoices = {
   on: overlayRecord((layer) => layer.defaultOn),
   opacity: overlayRecord((layer) => layer.defaultOpacity ?? 'full'),
   presetOff: [],
+  styleTheme: null,
   recent: [],
 };
 
+/** Chooses a basemap, drawn in the app's theme (`styleTheme` null). */
 export const chooseBasemap = (choices: LayerChoices, basemap: BasemapLayerId): LayerChoices => ({
   ...choices,
   basemap,
+  styleTheme: null,
 });
+
+/** A map style the picker lists: a basemap, in its own theme or the app's. */
+export type MapStyleId = BasemapStyleId | 'aerial';
+export type MapStyleEntry = {
+  id: MapStyleId;
+  /** Its name in the picker. */
+  label: string;
+  /** The basemap layer it draws (`LayerChoices.basemap`). */
+  basemap: BasemapLayerId;
+  /** The theme it always draws in (`LayerChoices.styleTheme`), or null: the app's. */
+  theme: ThemeName | null;
+};
+
+/**
+ * The style catalog in the picker's order (the UI Director's review, 2026-12-06: Night Scout and
+ * red light by name): the three basemaps in the app's theme (Topo is Night Scout in the dark),
+ * then Night Scout and Red light, Topo's paper in their own themes whatever the app's. A style
+ * named for a palette takes its name (Night Scout, Red light); the basemaps keep their labels.
+ */
+export const MAP_STYLES: readonly MapStyleEntry[] = [
+  { id: 'hybrid', label: BASEMAP_LAYERS.hybrid.label, basemap: 'hybrid', theme: null },
+  { id: 'topo', label: BASEMAP_LAYERS.topo.label, basemap: 'topo', theme: null },
+  { id: 'aerial', label: BASEMAP_LAYERS.aerial.label, basemap: 'aerial', theme: null },
+  { id: 'nightScout', label: basemapPalettes.nightScout.name, basemap: 'topo', theme: 'dark' },
+  { id: 'redLight', label: basemapPalettes.redLight.name, basemap: 'topo', theme: 'red' },
+];
+
+/** A style by its id. */
+export const mapStyleEntry = (id: MapStyleId): MapStyleEntry =>
+  MAP_STYLES.find((entry) => entry.id === id)!;
+
+/** Chooses a style: its basemap, in its theme. */
+export const chooseMapStyle = (choices: LayerChoices, id: MapStyleId): LayerChoices => {
+  const entry = mapStyleEntry(id);
+  return { ...chooseBasemap(choices, entry.basemap), styleTheme: entry.theme };
+};
+
+/** Whether the choices draw a style (the picker rings it). */
+export const isMapStyleChosen = (choices: LayerChoices, entry: MapStyleEntry): boolean =>
+  choices.basemap === entry.basemap && choices.styleTheme === entry.theme;
+
+/**
+ * The theme the map is drawn in: the chosen style's own, else the app's. The app's red light wins
+ * over every style, so nothing on the map is bright before dawn.
+ */
+export const mapTheme = (styleTheme: ThemeName | null, appTheme: ThemeName): ThemeName =>
+  appTheme === 'red' ? 'red' : (styleTheme ?? appTheme);
 
 /**
  * The club map's defaults (the app's club map editor, the web admin's club maps): the catalog's,
@@ -702,6 +764,7 @@ export const isDefaultLayerChoices = (
   defaults: LayerChoices = DEFAULT_LAYER_CHOICES,
 ): boolean =>
   choices.basemap === defaults.basemap &&
+  choices.styleTheme === defaults.styleTheme &&
   choices.presetOff.length === defaults.presetOff.length &&
   choices.presetOff.every((id) => defaults.presetOff.includes(id)) &&
   OVERLAY_IDS.every(
@@ -813,6 +876,7 @@ export function parseLayerChoices(
     presetOff: [
       ...new Set(presetOff.filter((id): id is DrawnOverlayId => isOneOf(DRAWN_OVERLAY_IDS, id))),
     ],
+    styleTheme: isOneOf(THEME_NAMES, record.styleTheme) ? record.styleTheme : defaults.styleTheme,
     recent: [...new Set(recent.filter((id): id is OverlayId => isOneOf(OVERLAY_IDS, id)))].slice(
       0,
       RECENT_LIMIT,
@@ -888,7 +952,13 @@ export type OverlayRow = {
   legend: LayerLegend | null;
 };
 
-export type BasemapRow = { layer: BasemapLayer; selected: boolean; badge: LayerBadge | null };
+/** A style in the Basemap group: its catalog entry, the basemap it draws, chosen or not. */
+export type BasemapRow = {
+  style: MapStyleEntry;
+  layer: BasemapLayer;
+  selected: boolean;
+  badge: LayerBadge | null;
+};
 
 export type OverlayGroup = { id: MapLayerGroup; label: string; rows: OverlayRow[] };
 
@@ -936,11 +1006,12 @@ export function layerPicker(choices: LayerChoices, options: LayerPickerOptions):
   };
   const rows = OVERLAY_IDS.filter((id) => !hidden.has(id)).map((id) => row(OVERLAY_LAYERS[id]));
   return {
-    basemaps: BASEMAP_LAYER_IDS.map((id) => {
-      const layer = BASEMAP_LAYERS[id];
+    basemaps: MAP_STYLES.map((style) => {
+      const layer = BASEMAP_LAYERS[style.basemap];
       return {
+        style,
         layer,
-        selected: choices.basemap === id,
+        selected: isMapStyleChosen(choices, style),
         // Offline once everything it saves with a download is saved (Hybrid: its elevation too).
         badge: layerBadge(layer, savedServices(layer).every(saved), options.surface),
       };

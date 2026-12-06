@@ -1,4 +1,4 @@
-import { basemapPalettes, basemapText } from '@huntclub/design/basemaps';
+import { basemapPalettes, basemapText, THEME_NAMES } from '@huntclub/design/basemaps';
 
 import {
   BASEMAP_LAYER_IDS,
@@ -9,6 +9,9 @@ import {
   setOverlayOpacity,
   switchOverlay,
   type LayerChoices,
+  MAP_STYLES,
+  mapStyleEntry,
+  mapTheme,
 } from '../mapLayers';
 import { serviceCredit, STYLE_TILES, TILE_SERVICES } from '../maps';
 import {
@@ -21,10 +24,6 @@ import {
   canTilt,
   CONTOUR_SOURCE,
   FOREST_PARK_CLASSES,
-  activeMapStyle,
-  MAP_STYLES,
-  mapStyleEntry,
-  mapStyleTheme,
   mapStyleThumb,
   styleSources,
   isLightMap,
@@ -354,36 +353,34 @@ describe('the map styles', () => {
 
 describe('the style catalog', () => {
   it('names every style the picker offers, Night Scout and red light among them', () => {
-    expect(MAP_STYLES.map((s) => [s.id, s.name, s.basemap, s.theme])).toEqual([
-      ['hybrid', 'Hunt Hybrid', 'hybrid', null],
-      ['topo', 'Hunt Topo', 'topo', null],
+    expect(MAP_STYLES.map((s) => [s.id, s.label, s.basemap, s.theme])).toEqual([
+      ['hybrid', 'Hybrid', 'hybrid', null],
+      ['topo', 'Topo', 'topo', null],
+      ['aerial', 'Aerial', 'aerial', null],
       ['nightScout', 'Night Scout', 'topo', 'dark'],
       ['redLight', 'Red light', 'topo', 'red'],
     ]);
-    expect(mapStyleEntry('nightScout').name).toBe('Night Scout');
   });
 
   it('draws each in its own theme, the app theme for the rest, red light over all', () => {
-    const night = mapStyleEntry('nightScout');
-    expect(mapStyleTheme(night, 'light')).toBe('dark');
-    expect(mapStyleTheme(mapStyleEntry('topo'), 'light')).toBe('light');
-    expect(mapStyleTheme(mapStyleEntry('hybrid'), 'red')).toBe('red');
-    expect(mapStyleTheme(night, 'red')).toBe('red');
-    // Built with its basemap in its theme, it is the style it names.
-    for (const entry of MAP_STYLES)
-      expect(basemapStyle(entry.basemap, { theme: mapStyleTheme(entry, 'light') }).name).toBe(
-        entry.name,
-      );
+    expect(mapTheme('dark', 'light')).toBe('dark');
+    expect(mapTheme(null, 'light')).toBe('light');
+    expect(mapTheme(null, 'red')).toBe('red');
+    expect(mapTheme('dark', 'red')).toBe('red');
+    // Chosen, each is drawn as the style it names, in a light app and a dark one.
+    const named = { nightScout: 'Night Scout', redLight: 'Red light' } as const;
+    for (const [id, name] of Object.entries(named)) {
+      const entry = mapStyleEntry(id as keyof typeof named);
+      for (const app of ['light', 'dark'] as const)
+        expect(basemapStyle(entry.basemap, { theme: mapTheme(entry.theme, app) }).name).toBe(name);
+    }
   });
 
-  it('gives each a thumbnail that is a real render, and marks the one drawn now', () => {
+  it('gives each a thumbnail that is a real render in every app theme', () => {
     for (const entry of MAP_STYLES)
-      for (const theme of ['light', 'dark', 'red'] as const)
+      for (const theme of THEME_NAMES)
         expect(BASEMAP_THUMB_NAMES).toContain(mapStyleThumb(entry, theme));
     expect(mapStyleThumb(mapStyleEntry('nightScout'), 'light')).toBe('topo-nightScout');
-    expect(activeMapStyle('topo', 'dark').id).toBe('nightScout');
-    expect(activeMapStyle('topo', 'light').id).toBe('topo');
-    expect(activeMapStyle('hybrid', 'dark').id).toBe('hybrid');
-    expect(activeMapStyle('aerial', 'red').id).toBe('redLight');
+    expect(mapStyleThumb(mapStyleEntry('topo'), 'light')).toBe('topo-topo');
   });
 });

@@ -1,6 +1,6 @@
 import { RED, RED_LIGHT_IMAGERY, RED_LIGHT_NAME } from './redLight';
 
-export type { ThemeName } from './themeNames';
+export { THEME_NAMES, type ThemeName } from './themeNames';
 
 /**
  * The basemap styles' own colours (the UI Director's MapLibre brief, 2026-12-05; the style

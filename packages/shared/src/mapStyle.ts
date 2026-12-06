@@ -10,6 +10,7 @@ import {
   BASEMAP_STYLE_IDS,
   basemapPalettes,
   basemapText,
+  THEME_NAMES,
   type BasemapPalette,
   type BasemapStyleId,
   type ThemeName,
@@ -25,6 +26,8 @@ import {
   type BasemapLayerId,
   type LayerChoices,
   type MapDraw,
+  type MapStyleEntry,
+  mapTheme,
 } from './mapLayers';
 import {
   serviceCredit,
@@ -877,7 +880,7 @@ export const basemapThumbName = (basemap: BasemapLayerId, theme: ThemeName): str
 export const BASEMAP_THUMB_NAMES: readonly string[] = [
   ...new Set(
     (Object.keys(BASEMAP_LAYERS) as BasemapLayerId[]).flatMap((basemap) =>
-      (['light', 'dark', 'red'] as const).map((theme) => basemapThumbName(basemap, theme)),
+      THEME_NAMES.map((theme) => basemapThumbName(basemap, theme)),
     ),
   ),
 ];
@@ -918,54 +921,6 @@ export function serviceStyle(service: TileServiceId): MapStyle {
   };
 }
 
-/**
- * One style the map can be drawn in, as the Layers picker offers it by name (UI Director's
- * review, 2026-12-06: Night Scout and red light by name, not only through the app's theme).
- */
-export type MapStyleEntry = {
-  id: BasemapStyleId;
-  /** Its name in the picker and the Info sheet (the palette's). */
-  name: string;
-  /** The basemap layer it draws (`LayerChoices.basemap`). */
-  basemap: BasemapLayerId;
-  /** The theme it is always drawn in, or null where it follows the app's (`mapStyleTheme`). */
-  theme: ThemeName | null;
-};
-
-/** The basemap and the theme each style is drawn as (Night Scout and red light are Topo's paper). */
-const STYLE_DRAWN_AS: Record<BasemapStyleId, Pick<MapStyleEntry, 'basemap' | 'theme'>> = {
-  hybrid: { basemap: 'hybrid', theme: null },
-  topo: { basemap: 'topo', theme: null },
-  nightScout: { basemap: 'topo', theme: 'dark' },
-  redLight: { basemap: 'topo', theme: 'red' },
-};
-
-/**
- * The style catalog, in the picker's order: Hunt Hybrid, Hunt Topo (Night Scout in the dark),
- * Night Scout, and red light. Build one with `buildMapStyle(choices with its basemap,
- * { theme: mapStyleTheme(entry, appTheme) })`; its thumbnail is `mapStyleThumb`.
- */
-export const MAP_STYLES: readonly MapStyleEntry[] = BASEMAP_STYLE_IDS.map((id) => ({
-  id,
-  name: basemapPalettes[id].name,
-  ...STYLE_DRAWN_AS[id],
-}));
-
-/** A style by its id. */
-export const mapStyleEntry = (id: BasemapStyleId): MapStyleEntry =>
-  MAP_STYLES.find((entry) => entry.id === id)!;
-
-/**
- * The theme a style is drawn in under the app's theme: its own, else the app's. Red light wins
- * over every style, so nothing on the map is bright before dawn.
- */
-export const mapStyleTheme = (entry: MapStyleEntry, appTheme: ThemeName): ThemeName =>
-  appTheme === 'red' ? 'red' : (entry.theme ?? appTheme);
-
 /** A style's thumbnail under the app's theme (the asset `basemapThumbName` names). */
 export const mapStyleThumb = (entry: MapStyleEntry, appTheme: ThemeName): string =>
-  basemapThumbName(entry.basemap, mapStyleTheme(entry, appTheme));
-
-/** The style a basemap is drawn as now (the picker marks it chosen). */
-export const activeMapStyle = (basemap: BasemapLayerId, theme: ThemeName): MapStyleEntry =>
-  mapStyleEntry(styleIdFor(BASEMAP_LAYERS[basemap].base, theme));
+  basemapThumbName(entry.basemap, mapTheme(entry.theme, appTheme));

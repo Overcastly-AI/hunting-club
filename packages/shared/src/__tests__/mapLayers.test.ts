@@ -56,6 +56,8 @@ import {
   setOverlayOpacity,
   swapOverlay,
   switchOverlay,
+  chooseMapStyle,
+  mapTheme,
   PRESET_CONTOURS,
   type LayerChoices,
   type OverlayId,
@@ -534,6 +536,18 @@ describe("a basemap preset's overlays", () => {
   });
 });
 
+describe('the chosen style', () => {
+  it('is remembered with the choices; an old or broken record follows the app theme', () => {
+    const red = chooseMapStyle(DEFAULT_LAYER_CHOICES, 'redLight');
+    expect(parseLayerChoices(JSON.parse(JSON.stringify(red)))).toEqual(red);
+    const { styleTheme: _, ...old } = red;
+    expect(parseLayerChoices(old).styleTheme).toBeNull();
+    expect(parseLayerChoices({ ...old, styleTheme: 'neon' }).styleTheme).toBeNull();
+    expect(isDefaultLayerChoices(chooseMapStyle(DEFAULT_LAYER_CHOICES, 'hybrid'))).toBe(true);
+    expect(isDefaultLayerChoices(chooseMapStyle(DEFAULT_LAYER_CHOICES, 'nightScout'))).toBe(false);
+  });
+});
+
 describe('layer choices', () => {
   it('start on the catalog defaults', () => {
     expect(DEFAULT_LAYER_CHOICES.basemap).toBe('hybrid');
@@ -622,11 +636,25 @@ describe('the layer picker model', () => {
 
   it('lists the basemaps, then the groups with layers, in order', () => {
     const picker = layerPicker(choices, { surface: 'app' });
-    expect(picker.basemaps.map((b) => [b.layer.id, b.selected])).toEqual([
-      ['hybrid', true],
-      ['topo', false],
-      ['aerial', false],
+    // Every style by name (MAP_STYLES): Night Scout and red light too, Topo's paper.
+    expect(picker.basemaps.map((b) => [b.style.label, b.layer.id, b.selected])).toEqual([
+      ['Hybrid', 'hybrid', true],
+      ['Topo', 'topo', false],
+      ['Aerial', 'aerial', false],
+      ['Night Scout', 'topo', false],
+      ['Red light', 'topo', false],
     ]);
+    // Choosing Night Scout rings it alone, and draws Topo in the dark whatever the app's theme.
+    const night = chooseMapStyle(choices, 'nightScout');
+    expect(night).toMatchObject({ basemap: 'topo', styleTheme: 'dark' });
+    expect(
+      layerPicker(night, { surface: 'app' }).basemaps.flatMap((b) =>
+        b.selected ? [b.style.id] : [],
+      ),
+    ).toEqual(['nightScout']);
+    expect(mapTheme(night.styleTheme, 'light')).toBe('dark');
+    // Choosing a basemap again follows the app's theme.
+    expect(chooseBasemap(night, 'topo').styleTheme).toBeNull();
     expect(picker.groups.map((g) => [g.label, g.rows.map((r) => r.layer.label)])).toEqual([
       ['Hunting', ['Places and boundaries', 'Public land', 'Roads and trails', 'Water']],
       ['Terrain', ['USGS contours (image)', 'Hillshade']],
@@ -665,7 +693,13 @@ describe('the layer picker model', () => {
     const saved = (id: string) => id === 'aerial' || id === 'vectors';
     const badges = layerPicker(choices, { surface: 'app', saved }).basemaps.map((b) => b.badge);
     // Hybrid and Topo need the elevation too; the plain aerial is saved.
-    expect(badges).toEqual([NEEDS_SIGNAL_BADGE, NEEDS_SIGNAL_BADGE, OFFLINE_BADGE]);
+    expect(badges).toEqual([
+      NEEDS_SIGNAL_BADGE,
+      NEEDS_SIGNAL_BADGE,
+      OFFLINE_BADGE,
+      NEEDS_SIGNAL_BADGE,
+      NEEDS_SIGNAL_BADGE,
+    ]);
     expect(layerBadge(OVERLAY_LAYERS.hunters, false)).toBe(OFFLINE_BADGE);
     // A cached overlay reads Offline once its own tiles are saved; an export never does.
     const rows = layerPicker(choices, {
@@ -682,7 +716,7 @@ describe('the layer picker model', () => {
 
   it('shows no Offline or Needs signal badge on the web, the app keeps them', () => {
     const web = layerPicker(choices, { surface: 'web' });
-    expect(web.basemaps.map((b) => b.badge)).toEqual([null, null, null]);
+    expect(web.basemaps.every((b) => b.badge === null)).toBe(true);
     expect(web.groups.flatMap((g) => g.rows).every((r) => r.badge === null)).toBe(true);
     expect(layerBadge(OVERLAY_LAYERS.publicLand, false, 'web')).toBeNull();
     expect(layerBadge(OVERLAY_LAYERS.publicLand, false, 'app')).toBe(NEEDS_SIGNAL_BADGE);
