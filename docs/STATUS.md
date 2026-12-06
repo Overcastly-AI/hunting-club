@@ -383,6 +383,22 @@ Active: none (2026-12-04 10:10 UTC). At most 2 workers at a time. Remote branch 
   - Rename one of the two "UAT Test Club" dev clubs (Request #14).
   - Still open from the 2026-12-05 entries: D1, D2, D4–D7 (email 1a246bced8a7d864), MF8 Playwright in CI, Inter/14 px, O2 Solo channel at pairing, expo-haptics, hold-to-move on the Map tab, Sentry account setup, the other owner questions in the 18:35 entry, and the 12-04 HelpResolved and radio-switch protocol questions.
 
+- 2026-12-06 (03:40 UTC) **Merged:**
+  - #238: MapLibre phase 1. One shared style catalog (`packages/shared/src/mapStyle.ts`) for the web and the app: Hunt Hybrid (the default), Hunt Topo, Night Scout (automatic in dark mode) and red light. The web runs on maplibre-gl 6.19.0 and the old tile renderer is removed. Thumbnails are real renders. Attribution: "USGS, © OpenMapTiles © OSM contributors". Sent to the UI Director in the map thread.
+  - #239: WP-B. Club stand and area names and occupancy on every mesh view. A taken stand can't be picked. Our check-in is no longer re-sent. Cards go to the thread of the channel they came on. "Delivered to N of M" in a club counts the radios heard on that channel in the last hour (`ChannelHeard`).
+
+  **WP-D:** R9 was already fixed in #236, so no change was needed. C3 waits on O5.
+
+  **Build:** TestFlight 0.1.0 (7) is available (#233–#236). The next build gets #238 onwards.
+
+  **In progress:**
+  - WP-C, branch `wp-c-club-identity`, PR open and merging after #239. R8: the radio club is chosen by club id (migration 23, `app_state.radio_club_id`), with QR links kept per club. R7 gate: a club member without the Club QR can't start a party (`club-channels-missing`), so a party can't overwrite the club's channel 0.
+  - Double Stripe subscriptions: branch `stripe-one-subscription`.
+
+  **Next:** WP-F after WP-C merges, then WP-G (device test, needs the owner's phones).
+
+  **Owner questions (new):** approve the contour build tools (GDAL, tippecanoe, go-pmtiles, optional planetiler; build machine only, about $10–20 per US build and about $1 a month on S3), and D4 (our CloudFront serving free users). The P1 invite flow needs a retest on the second phone.
+
 ## UAT and UI review (Grok Bot)
 
 Owner rule (2026-11-26): Grok Bot runs UAT and reviews UI decisions by email. Every finding is logged here and answered in its thread.
