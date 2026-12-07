@@ -987,12 +987,14 @@ export const BASEMAP_THUMB_NAMES: readonly string[] = [
 ];
 
 /**
- * Where the thumbnails are drawn: Cheaha, Alabama's high point (ridges, timber, a lake, roads and
- * trails, a park edge), at MapLibre zoom 13.5, 216 x 144 px (the 72 x 48 thumbnail at 3x).
+ * Where the thumbnails are drawn: Cheaha, Alabama's high point, just east of the summit so the
+ * state park's open ground, the national forest's timber, the shading on the ridge, creeks,
+ * trails and the park edge are all in the picture, at MapLibre zoom 13, over 216 x 144 CSS px
+ * (basemap-thumbs.ts sets the pixel ratio that makes it the 96 x 64 thumbnail at 3x).
  */
 export const BASEMAP_THUMB_AT = {
-  center: [-85.8086, 33.4853] as [number, number],
-  zoom: 13.5,
+  center: [-85.804, 33.4858] as [number, number],
+  zoom: 13,
   width: 216,
   height: 144,
 } as const;

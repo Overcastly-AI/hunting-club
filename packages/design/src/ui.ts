@@ -257,7 +257,7 @@ export const uiControl = {
   pill: r(36, 40),
   /**
    * A basemap's thumbnail in Layers (3 to a row in the 360 px popover and on a 375 px phone;
-   * mapStyle.ts BASEMAP_THUMB_AT draws them at 3x). Larger than the 72 x 48 first cut, so the
+   * web/scripts/basemap-thumbs.ts draws them at 3x). Larger than the 72 x 48 first cut, so the
    * styles read apart at a glance (UI Director, 2026-12-06).
    */
   basemapThumbWidth: both(96),

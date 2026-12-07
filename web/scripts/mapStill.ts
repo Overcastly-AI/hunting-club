@@ -1,5 +1,7 @@
 // Still pictures of the shared map styles (@huntclub/shared mapStyle), drawn by the web's own
-// MapLibre GL JS in headless Chromium against the real tile hosts: the Layers thumbnails
+// MapLibre GL JS in headless Chromium against the real tile hosts, with the web's own pmtiles
+// protocol (src/map/packProtocol.ts, bundled for the page by Vite) so the hosted archives (the
+// contours) draw as the web and app draw them: the Layers thumbnails
 // (basemap-thumbs.ts) and the render check (map-renders.ts). Playwright is the preinstalled
 // copy, loaded by name from NODE_PATH as scripts/shoot.ts loads it, never a dependency:
 //   NODE_PATH=/opt/node-tools/node_modules node ../scripts/run-ts.mjs scripts/<script>.ts
@@ -7,7 +9,9 @@ import { readFileSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { createRequire } from 'node:module';
 import { join } from 'node:path';
+import { pathToFileURL } from 'node:url';
 import type { MapStyle } from '@huntclub/shared';
+import type { Rollup } from 'vite';
 
 export const WEB = process.cwd();
 
@@ -29,8 +33,10 @@ const PAGE = `<!doctype html><meta charset="utf-8">
 <style>html,body{margin:0}#map{position:absolute;inset:0}</style>
 <div id="map"></div>
 <script type="module">
-import { Map, setWorkerUrl } from '/maplibre-gl.mjs';
+import { addProtocol, Map, setWorkerUrl } from '/maplibre-gl.mjs';
+import { PACK_PROTOCOL, packProtocol } from '/pack-protocol.mjs';
 setWorkerUrl('/maplibre-gl-worker.mjs');
+addProtocol(PACK_PROTOCOL, packProtocol());
 window.draw = (style, view) => new Promise((resolve, reject) => {
   const map = new Map({ container: 'map', style, center: view.center, zoom: view.zoom,
     pitch: view.pitch ?? 0, maxPitch: view.maxPitch ?? 60,
@@ -42,11 +48,34 @@ window.draw = (style, view) => new Promise((resolve, reject) => {
 });
 </script>`;
 
+/** MapLibre's own files, from its dist. */
 const FILES: Record<string, [string, string]> = {
   '/maplibre-gl.mjs': ['maplibre-gl.mjs', 'text/javascript'],
   '/maplibre-gl-worker.mjs': ['maplibre-gl-worker.mjs', 'text/javascript'],
   '/maplibre-gl.css': ['maplibre-gl.css', 'text/css'],
 };
+
+/** The web's pmtiles protocol (maplibre.ts registers the same), as one ES module for the page. */
+async function bundleProtocol(load: NodeJS.Require): Promise<string> {
+  // Loaded at run time from node_modules, never bundled into the script (scripts/run-ts.mjs).
+  const { build } = (await import(
+    pathToFileURL(load.resolve('vite')).href
+  )) as typeof import('vite');
+  const built = await build({
+    configFile: false,
+    root: WEB,
+    logLevel: 'silent',
+    build: {
+      write: false,
+      minify: false,
+      lib: { entry: join(WEB, 'src', 'map', 'packProtocol.ts'), formats: ['es'] },
+    },
+  });
+  const [output] = (Array.isArray(built) ? built : [built]) as Rollup.RollupOutput[];
+  const chunk = output?.output.find((file) => file.type === 'chunk' && file.isEntry);
+  if (chunk?.type !== 'chunk') throw new Error('the pmtiles protocol did not bundle');
+  return chunk.code;
+}
 
 interface Page {
   goto(url: string): Promise<unknown>;
@@ -67,7 +96,12 @@ interface Browser {
 export async function openStills() {
   const load = createRequire(join(WEB, 'package.json'));
   const dist = join(load.resolve('maplibre-gl/package.json'), '..', 'dist');
+  const protocol = await bundleProtocol(load);
   const server = createServer((req, res) => {
+    if (req.url === '/pack-protocol.mjs') {
+      res.writeHead(200, { 'content-type': 'text/javascript' }).end(protocol);
+      return;
+    }
     const file = FILES[req.url ?? ''];
     if (!file) {
       res.writeHead(200, { 'content-type': 'text/html' }).end(PAGE);
