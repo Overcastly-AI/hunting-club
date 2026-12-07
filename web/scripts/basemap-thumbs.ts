@@ -6,6 +6,7 @@
 //   cd web && NODE_PATH=/opt/node-tools/node_modules node ../scripts/run-ts.mjs scripts/basemap-thumbs.ts
 import { readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { uiControl } from '@huntclub/design';
 import {
   BASEMAP_LAYER_IDS,
   BASEMAP_THUMB_AT,
@@ -17,8 +18,12 @@ import { openStills, WEB } from './mapStill';
 const THEMES = ['light', 'dark', 'red'] as const;
 const ASSETS = join(WEB, '..', 'packages', 'shared', 'assets', 'basemaps');
 const ASSET_IMPORT = '@huntclub/shared/assets/basemaps';
-/** JPEG quality: a 216 x 144 picture stays a few kilobytes. */
+/** JPEG quality: a 288 x 192 picture stays around ten kilobytes. */
 const QUALITY = 78;
+/** A phone's densest screen: the thumbnail is drawn at its pixels, so it is never upscaled. */
+const DENSITY = 3;
+/** BASEMAP_THUMB_AT's map area, drawn at the pixels of the thumbnail (uiControl) at DENSITY. */
+const SCALE = (uiControl.basemapThumbWidth.touch * DENSITY) / BASEMAP_THUMB_AT.width;
 
 /** Each thumbnail once, with the basemap and theme that draw it. */
 const thumbs = [
@@ -69,7 +74,7 @@ async function main() {
         rmSync(join(ASSETS, file));
     for (const [name, { basemap, theme }] of thumbs) {
       const style = basemapStyle(basemap, { theme });
-      const picture = await stills.still(style, { ...BASEMAP_THUMB_AT, scale: 1 }, QUALITY);
+      const picture = await stills.still(style, { ...BASEMAP_THUMB_AT, scale: SCALE }, QUALITY);
       writeFileSync(join(ASSETS, `${name}.jpg`), picture);
       console.log(`${name}.jpg ${(picture.length / 1024).toFixed(1)} KB`);
     }
