@@ -1,6 +1,6 @@
 // Rendering the admin in tests: signed in already (a kept session restores), on a given page.
 import { ClubSession, memoryTokenStore } from '@huntclub/shared';
-import { render, screen } from '@testing-library/react';
+import { render, screen, waitFor } from '@testing-library/react';
 import { adminApi } from '../api/admin';
 import { App } from '../App';
 import { fakeClubClient, fakeCognitoAuth, fakeTokens, sampleData } from './fakeClubApi';
@@ -21,8 +21,9 @@ export function openAt(hash: string) {
 }
 
 /**
- * The admin over `data`, already signed in, opened at `hash`; resolves once the page shows.
- * Pass `client` to watch its calls from the first one.
+ * The admin over `data`, already signed in, opened at `hash`; resolves once the page shows and
+ * has loaded what it lists (nothing on it is aria-busy: My club's stands, zones and properties,
+ * a page's Loading). Pass `client` to watch its calls from the first one.
  */
 export async function renderSignedIn(
   data = sampleData(),
@@ -36,5 +37,6 @@ export async function renderSignedIn(
   await screen.findByRole('navigation', { name: ADMIN_NAV_LABEL });
   // The page's heading takes focus when it mounts: wait for it, so a menu opened next stays open.
   await screen.findByRole('heading', { level: 1 });
+  await waitFor(() => expect(document.querySelector('[aria-busy="true"]')).toBeNull());
   return { ...view, auth, session, client };
 }

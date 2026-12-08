@@ -850,6 +850,8 @@ function ClubView(props: { api: ClubApi; club: Club; created: boolean }) {
         data-editing={edit ? edit.kind : undefined}
         className="relative isolate grid h-(--shell-view-height) overflow-hidden lg:grid-cols-[minmax(0,1fr)_360px]"
         aria-labelledby="club-title"
+        // Its stands, zones and properties are still loading: the map and panel fill in.
+        aria-busy={details.status === 'loading' || undefined}
       >
         <ClubMap
           className="absolute inset-0 lg:relative lg:inset-auto lg:min-h-0"
@@ -1101,13 +1103,7 @@ function Places(props: {
                 key={property.id}
                 icon={Pentagon}
                 name={propertyLabel(property)}
-                label={
-                  admin
-                    ? EDIT_MENU.edit(property.name)
-                    : picked
-                      ? PROPERTY_PICK.picked(property.name)
-                      : PROPERTY_PICK.pick(property.name)
-                }
+                spoken={admin ? EDIT_MENU.edit : picked ? PROPERTY_PICK.picked : PROPERTY_PICK.pick}
                 {...(admin ? {} : { pressed: picked })}
                 onOpen={
                   admin
@@ -1134,7 +1130,7 @@ function Places(props: {
               icon={SquareDashed}
               name={zone.name}
               fix={admin ? fixes.get(zone.id) : undefined}
-              label={EDIT_MENU.edit(zone.name)}
+              spoken={EDIT_MENU.edit}
               onOpen={admin ? () => admin.onZone(zone) : undefined}
               disabled={props.editing}
             />
@@ -1187,8 +1183,11 @@ function PlacesMenu(props: { admin: PlacesAdmin }) {
 function PlaceRow(props: {
   icon: LucideIcon;
   name: string;
-  /** The button's name, when it is not the name alone (a zone's "Edit North 40"). */
-  label?: string;
+  /**
+   * The button's name when it is not the name alone, built from the visible name so the spoken
+   * name always holds what the row shows (WCAG 2.5.3): "Edit North 40", "Fit Home Farm · 320 acres".
+   */
+  spoken?: (name: string) => string;
   /** A row that picks (a property, for a member): whether it is picked. */
   pressed?: boolean;
   closed?: boolean;
@@ -1214,7 +1213,7 @@ function PlaceRow(props: {
             listRow,
             'cursor-pointer disabled:cursor-default disabled:text-muted-foreground disabled:hover:bg-transparent',
           )}
-          aria-label={props.label}
+          aria-label={props.spoken?.(props.name)}
           aria-pressed={props.pressed}
           onClick={props.onOpen}
           disabled={props.disabled}

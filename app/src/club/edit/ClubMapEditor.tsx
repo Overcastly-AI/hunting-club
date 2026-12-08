@@ -1083,7 +1083,7 @@ function restPanel(props: {
                 key={property.id}
                 icon={Pencil}
                 label={propertyLabel(property)}
-                spoken={EDIT_MENU.edit(property.name)}
+                spoken={EDIT_MENU.edit}
                 onPress={() => props.onProperty(property.id)}
               />
             ))}
@@ -1100,7 +1100,7 @@ function restPanel(props: {
                   <MenuRow
                     icon={found ? TriangleAlert : Pencil}
                     label={zone.name}
-                    spoken={EDIT_MENU.edit(zone.name)}
+                    spoken={EDIT_MENU.edit}
                     onPress={() => props.onZone(zone.id)}
                   />
                   {found ? <ProblemText text={fixThisZoneNote(found)} /> : null}
@@ -1265,8 +1265,11 @@ function Menu({ children }: { children: ReactNode }) {
 function MenuRow(props: {
   icon: typeof Plus;
   label: string;
-  /** Its spoken name, when it is not the label alone (a zone's "Edit North 40"). */
-  spoken?: string;
+  /**
+   * Its spoken name when it is not the label alone, built from the label so the spoken name
+   * always holds what the row shows (WCAG 2.5.3, as on the web): "Edit North 40".
+   */
+  spoken?: (label: string) => string;
   onPress: () => void;
 }) {
   return (
@@ -1274,7 +1277,7 @@ function MenuRow(props: {
       variant="ghost"
       icon={props.icon}
       label={props.label}
-      {...(props.spoken ? { spoken: props.spoken } : {})}
+      {...(props.spoken ? { spoken: props.spoken(props.label) } : {})}
       onPress={props.onPress}
     />
   );
