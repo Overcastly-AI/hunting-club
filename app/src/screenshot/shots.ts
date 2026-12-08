@@ -19,7 +19,7 @@ import { SAMPLE_CLUB_ID, SAMPLE_PROPERTY } from '@huntclub/shared/sample';
 
 import type { ChatOpening } from '../chat/ChatScreen';
 import type { EditorOpening } from '../club/edit/ClubMapEditor';
-import { CLUB_MAP_TITLE } from '../club/mapPacks';
+import { clubPackTitle } from '../club/mapPacks';
 import { BOARD_ROUTE, CLUB_MAP_ROUTE, SIGN_IN_ROUTE } from '../club/routes';
 import type { RequestedPanel } from '../map/MapScreen';
 import { SCREENSHOT_CHECK_IN_STAND, SCREENSHOT_DM } from './sample';
@@ -90,8 +90,9 @@ export const MAP_SHOTS = {
     state: { panel: 'savedMaps' },
     caption: "Layers, Saved on this phone: the club's map pack, downloaded",
     coverage: 'panel',
-    // The Saved on this phone page's row for the club's map pack (LayersSheet).
-    onScreen: CLUB_MAP_TITLE,
+    // The Saved on this phone page's row for the club's map pack (LayersSheet): "Club map, Oak
+    // Ridge Hunt Club", the sample property it covers.
+    onScreen: clubPackTitle({ propertyName: SAMPLE_PROPERTY.name }),
   },
   'log-harvest': {
     state: { checkedIn: true, panel: 'harvest' },
