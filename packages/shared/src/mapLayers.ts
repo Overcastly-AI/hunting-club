@@ -509,16 +509,18 @@ export const OVERLAY_LAYERS: Record<OverlayId, OverlayLayer> = {
     defaultOpacity: null,
     legend: null,
   },
+  // The club's zones. Its id stays `areas` (from when zones were areas): the hunter's saved
+  // layer choices are keyed by it.
   areas: {
     kind: 'overlay',
     id: 'areas',
     icon: 'Pentagon',
     group: 'club',
-    label: 'Club areas',
+    label: 'Club zones',
     sourceLine: CLUB_SOURCE,
     info: {
-      shows: "The club's named areas, dashed, with their names.",
-      why: 'Know which area you are in and where the others are hunting.',
+      shows: "The club's named zones, dashed, with their names.",
+      why: 'Know which zone you are in and where the others are hunting.',
       source: CLUB_SOURCE,
       accuracy: 'As the club drew them. They are not survey lines.',
     },
@@ -783,7 +785,7 @@ export type MapDraw = { part: MapPart; opacity: number };
 /**
  * Every part the map draws now, bottom first: the basemap's base, then each drawn overlay in
  * DRAWN_OVERLAY_IDS' order that is on (`isOverlayOn`: switched on, or the basemap's preset and
- * not switched off), once, at its row's opacity. All of it goes under the club's areas, the
+ * not switched off), once, at its row's opacity. All of it goes under the club's zones, the
  * property line, stands, names and hunters. The app's map and the web's draw this one list
  * (mapStyle.ts `buildMapStyle`).
  */
@@ -984,7 +986,7 @@ export type LayerPickerOptions = {
   surface: 'app' | 'web';
   /** Whether a basemap or a cached overlay works offline here (saved on the phone, or the club's pack). */
   saved?: (service: TileServiceId) => boolean;
-  /** Overlays this map has nothing for (no club areas drawn): their rows are left out. */
+  /** Overlays this map has nothing for (no club zones drawn): their rows are left out. */
   hidden?: readonly OverlayId[];
   /** Hosted archives not on the tile host yet (`hostedArchivePresence`): their rows say so. */
   missing?: readonly TileServiceId[];

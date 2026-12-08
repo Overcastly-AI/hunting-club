@@ -19,7 +19,7 @@ describe('theme usage', () => {
   it('takes colours from the theme hook, except the QR code', () => {
     // The QR code keeps fixed dark modules on light in every theme, so any camera can read it.
     // The map's own picture (its words and halo, the scale bar, your scent cone, the property
-    // line, areas, shared marks and the basemap's ground) comes from useMapPicture() or
+    // line, zones, shared marks and the basemap's ground) comes from useMapPicture() or
     // mapPictureOf(ui), so red light draws it in reds; hunter and stand markers are drawn like the
     // chrome (plate, ink, the freshness ring), through useUiTheme() or makeUiStyles().
     const STATIC_COLOR_FILES = ['components/QrCode.tsx'];

@@ -68,7 +68,7 @@ function billingItems(subscription: Subscription | null | undefined, now: number
         id: 'noSubscription',
         kind: 'noSubscription',
         title: 'Start the free trial',
-        detail: 'Club stands, areas and the property line reach members once the club is paid for.',
+        detail: 'Club stands, zones and the property line reach members once the club is paid for.',
         action: 'billing',
       },
     ];

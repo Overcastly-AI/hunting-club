@@ -1,6 +1,6 @@
-// The one rule for stand and area mesh ids: counted by the club API, or derived from the UUID of
+// The one rule for stand and zone mesh ids: counted by the club API, or derived from the UUID of
 // a place made on a phone offline, in ranges that never overlap.
-import { AreaCreateSchema, StandCreateSchema, StandUpdateSchema } from '../club';
+import { ZoneCreateSchema, StandCreateSchema, StandUpdateSchema } from '../club';
 import { meshIdSchema, UINT32_MAX } from '../fields';
 import {
   COUNTED_MESH_IDS,
@@ -59,11 +59,11 @@ describe('derivedMeshId', () => {
 });
 
 describe('a proposed mesh id on create', () => {
-  it('may be a derived id, on a new stand or area only', () => {
+  it('may be a derived id, on a new stand or zone only', () => {
     const meshId = derivedMeshId(ID);
     expect(StandCreateSchema.parse({ ...STAND, meshId }).meshId).toBe(meshId);
-    const area = { name: 'Food Plot', boundary: propertyLinePolygon(TEST_SQUARE), meshId };
-    expect(AreaCreateSchema.parse(area).meshId).toBe(meshId);
+    const zone = { name: 'Food Plot', boundary: propertyLinePolygon(TEST_SQUARE), meshId };
+    expect(ZoneCreateSchema.parse(zone).meshId).toBe(meshId);
     expect(StandCreateSchema.parse(STAND)).not.toHaveProperty('meshId');
     expect(StandUpdateSchema.safeParse({ meshId }).success).toBe(false);
   });

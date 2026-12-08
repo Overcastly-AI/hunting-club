@@ -11,23 +11,23 @@ const outcomeLine = (title: string, outcome: 'sent' | 'queued') =>
 
 /**
  * The club map editor's own words (club admins only). The tools, the pill, the menu, the
- * problems and the stand's and area's words are shared with the web admin (@huntclub/shared:
- * draw.ts, standDraft.ts, areaDraft.ts).
+ * problems and the stand's and zone's words are shared with the web admin (@huntclub/shared:
+ * draw.ts, standDraft.ts, zoneDraft.ts).
  */
 export const editCopy = {
   title: 'Club map',
   close: 'Close',
   entry: 'Edit club map',
-  entryHint: 'Draw your properties, place stands and draw areas',
+  entryHint: 'Draw your properties, place stands and draw zones',
   adminsOnly: 'Only club admins can change the club map.',
   addProperty: EDIT_MENU.addProperty,
   addStand: EDIT_MENU.addStand,
-  addArea: EDIT_MENU.addArea,
-  restHow: 'Tap a stand, an area or a property name to change it.',
+  addZone: EDIT_MENU.addZone,
+  restHow: 'Tap a stand, a zone or a property name to change it.',
   /** The resting sheet's list of the club's properties, each opening in the property editor. */
   properties: 'Properties',
-  /** The resting sheet's list of the club's areas, each opening in the area editor. */
-  areas: 'Areas',
+  /** The resting sheet's list of the club's zones, each opening in the zone editor. */
+  zones: 'Zones',
   moveToCross: 'Move corner to the cross',
   /** Its short name under its icon (part of the spoken one). */
   moveToCrossShort: 'Move corner',
@@ -50,8 +50,8 @@ export const editCopy = {
   undone: (name: string, outcome: 'sent' | 'queued') =>
     outcomeLine(STAND_MOVE.undone(name), outcome),
   standHandle: (name: string) => `${name}: drag it to move it`,
-  /** An area's name on the editor's map: a button that opens it. */
-  areaName: (name: string) => `${name}, area. Tap to change it`,
+  /** A zone's name on the editor's map: a button that opens it. */
+  zoneName: (name: string) => `${name}, zone. Tap to change it`,
   /** A property's name on the editor's map: a button that opens it. */
   propertyName: (name: string) => `${name}, property. Tap to change it`,
   cross: 'The cross: Add corner and Put at the cross put things here',

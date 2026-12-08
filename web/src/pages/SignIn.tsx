@@ -296,7 +296,7 @@ export function SignIn(props: {
           compact
           // The sample's aerial, read as My club reads a club's pack; the plain ground until it loads.
           packs={[SAMPLE_PACK]}
-          label={`${SAMPLE_CAPTION}: a property with two areas and three stands.`}
+          label={`${SAMPLE_CAPTION}: a property with two zones and three stands.`}
           insets={{ bottom: SAMPLE_CHIP_ROOM }}
         />
         <p

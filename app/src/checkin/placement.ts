@@ -1,6 +1,6 @@
 import type { MemberCheckIn, Placement } from '@huntclub/core';
 import { CheckInMode, type LatLon } from '@huntclub/mesh';
-import type { Polygon, StandType } from '@huntclub/shared';
+import { placeAt, type Polygon, type StandType } from '@huntclub/shared';
 
 import { distanceMeters } from '../map/geo';
 import type { PlaceNames } from '../map/place';
@@ -13,7 +13,7 @@ export type CheckInDraft = {
   pin?: LatLon;
   spotName?: string;
   standId?: number;
-  areaId?: number;
+  zoneId?: number;
 };
 
 export type DraftResult = { ok: true; placement: Placement } | { ok: false; missing: string };
@@ -39,23 +39,23 @@ export function placementFrom(draft: CheckInDraft): DraftResult {
       return draft.standId
         ? { ok: true, placement: { mode: CheckInMode.Stand, standId: draft.standId, ...pin } }
         : { ok: false, missing: 'Pick a stand' };
-    case CheckInMode.Area:
-      return draft.areaId
-        ? { ok: true, placement: { mode: CheckInMode.Area, areaId: draft.areaId, ...pin } }
-        : { ok: false, missing: 'Pick an area' };
+    case CheckInMode.Zone:
+      return draft.zoneId
+        ? { ok: true, placement: { mode: CheckInMode.Zone, zoneId: draft.zoneId, ...pin } }
+        : { ok: false, missing: 'Pick a zone' };
   }
 }
 
 /**
  * The draft that matches an open check-in, so Check In opens on where you are now: the same mode,
- * stand, area or spot name (a spot's pin is found again when Right here is tapped).
+ * stand, zone or spot name (a spot's pin is found again when Right here is tapped).
  */
 export function draftOf(placement: Placement): CheckInDraft {
   switch (placement.mode) {
     case CheckInMode.Stand:
       return { mode: placement.mode, standId: placement.standId };
-    case CheckInMode.Area:
-      return { mode: placement.mode, areaId: placement.areaId };
+    case CheckInMode.Zone:
+      return { mode: placement.mode, zoneId: placement.zoneId };
     case CheckInMode.Spot:
       return placement.name
         ? { mode: placement.mode, spotName: placement.name }
@@ -70,7 +70,7 @@ const samePin = (a: LatLon | undefined, b: LatLon | undefined) =>
 
 /**
  * Whether a picked placement is a different check-in from the open one: another mode, stand or
- * area, or a spot with another name or place. On the move is the same while on the move (its pin
+ * zone, or a spot with another name or place. On the move is the same while on the move (its pin
  * is only where you were). Check In offers a change only then; else only Check Out.
  */
 export function isNewPlacement(next: Placement, current: Placement): boolean {
@@ -78,8 +78,8 @@ export function isNewPlacement(next: Placement, current: Placement): boolean {
   switch (next.mode) {
     case CheckInMode.Stand:
       return current.mode === CheckInMode.Stand && next.standId !== current.standId;
-    case CheckInMode.Area:
-      return current.mode === CheckInMode.Area && next.areaId !== current.areaId;
+    case CheckInMode.Zone:
+      return current.mode === CheckInMode.Zone && next.zoneId !== current.zoneId;
     case CheckInMode.Spot:
       return (
         current.mode === CheckInMode.Spot &&
@@ -99,8 +99,21 @@ export type ClubStand = {
   type?: StandType;
   occupiedBy?: string;
 };
-/** A club area as Check In lists it; its outline is drawn dotted on the map when known. */
-export type ClubArea = { meshId: number; name: string; boundary?: Polygon };
+/** A club zone as Check In lists it; its outline is drawn dotted on the map when known. */
+export type ClubZone = { meshId: number; name: string; boundary?: Polygon };
+
+/**
+ * The club zone you are standing in, by mesh id, for "In a zone" to suggest: the shared rule
+ * (`placeAt`: on a line counts as in, a side two zones share goes to the lower mesh id), so it
+ * names the zone every phone and the clubhouse would. None when we don't know where we are.
+ */
+export function zoneHere(zones: readonly ClubZone[], here: LatLon | undefined): number | undefined {
+  if (!here) return undefined;
+  const shaped = zones.flatMap((z) =>
+    z.boundary ? [{ id: z.meshId, meshId: z.meshId, boundary: z.boundary }] : [],
+  );
+  return placeAt([here.lon, here.lat], [], shaped).zoneId;
+}
 
 /** Open stands first, nearest first when we know where we are; occupied stands last. */
 export function sortStands(stands: readonly ClubStand[], here: LatLon | undefined): ClubStand[] {
@@ -111,15 +124,15 @@ export function sortStands(stands: readonly ClubStand[], here: LatLon | undefine
 }
 
 /**
- * The club's stand and area names by mesh id, as placeOf reads them: the one lookup for the Map
+ * The club's stand and zone names by mesh id, as placeOf reads them: the one lookup for the Map
  * tab and Check In. No names for a free party (placeOf then says "Club stand").
  */
 export function clubPlaceNames(
-  club: { stands: readonly ClubStand[]; areas: readonly ClubArea[] } | undefined,
+  club: { stands: readonly ClubStand[]; zones: readonly ClubZone[] } | undefined,
 ): PlaceNames {
   return {
     stand: (id) => club?.stands.find((s) => s.meshId === id)?.name,
-    area: (id) => club?.areas.find((a) => a.meshId === id)?.name,
+    zone: (id) => club?.zones.find((a) => a.meshId === id)?.name,
   };
 }
 
@@ -134,7 +147,7 @@ function occupants(checkIns: readonly Pick<MemberCheckIn, 'standId' | 'node'>[])
  * The club's stands with who is in each (`occupiedBy`), from the open check-ins heard over the
  * mesh: the one occupancy rule for Check In's stand list, the Map tab's nearest stand and the open
  * stands (openClubStands). A stand the club's list already gives someone keeps that name. Hunters
- * at a spot, in an area or on the move take no stand.
+ * at a spot, in a zone or on the move take no stand.
  */
 export function withOccupancy(
   stands: readonly ClubStand[],

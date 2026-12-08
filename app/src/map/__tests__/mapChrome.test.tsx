@@ -151,7 +151,7 @@ describe("a hunter's label (UI review 2026-12-03: crisp words on a solid halo)",
 });
 
 describe('markers (redesign spec 3)', () => {
-  it('draws a hunter as 13/600 initials in a 32 px card circle, padded to a 48 px tap area', async () => {
+  it('draws a hunter as 13/600 initials in a 32 px card circle, padded to a 48 px tap zone', async () => {
     await draw(<HunterMarker hunter={hunterFixture(1)} now={NOW} />, 'dark', 'DM');
     const hit = styleOf('hunter-hit-area');
     expect([hit.minWidth, hit.minHeight]).toEqual([sizes.minTapTarget, sizes.minTapTarget]);

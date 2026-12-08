@@ -437,7 +437,7 @@ function clubRadio(checkedIn = false): CheckInRadio {
     graceMinutes: 30,
     club: {
       stands: [{ meshId: 1, name: 'Ridge Stand', position: openStandFixture.position }],
-      areas: [],
+      zones: [],
       ...heardOccupancy(),
     },
     checkIns: {
@@ -468,12 +468,12 @@ const HOME_LINE = propertyLinePolygon([
 ]);
 
 /**
- * The club's property around the map's opening centre, and one area inside it, as a member's
+ * The club's property around the map's opening centre, and one zone inside it, as a member's
  * phone has them saved (the Map tab reads them from ClubProvider).
  */
 const GROUND: ClubGround = {
   properties: [{ id: 'home', name: 'Home Farm', boundary: HOME_LINE, synced: true }],
-  areas: [
+  zones: [
     {
       id: 'north',
       name: 'North 40',
@@ -490,7 +490,7 @@ const GROUND: ClubGround = {
 
 /**
  * Where the map opens in these tests, unless a test lets it open on the property: a zoom out, just
- * below the one stand and area names show from.
+ * below the one stand and zone names show from.
  */
 const OPENING_ZOOM = mapChrome.labels.minZoom - 1;
 const OPENING = { center: [-77.86, 40.8] as [number, number], zoom: OPENING_ZOOM };
@@ -629,7 +629,7 @@ describe('the coverage budget (25% of the map at rest)', () => {
     ['at rest', {}],
     ['checked in', { checkedIn: true }],
     ['quiet mesh', { mesh: heard(15) }],
-    ['with the property line and areas', { ground: GROUND }],
+    ['with the property line and zones', { ground: GROUND }],
   ] as const)('%s', async (state, options) => {
     await showMap(options);
     const report = coverage();
@@ -776,21 +776,21 @@ describe('the icon stack', () => {
     for (const name of ['Stands', 'Hunters checked in']) {
       expect(screen.getByRole('switch', { name })).toBeTruthy();
     }
-    // This club's areas have no outlines on the phone, so there is nothing to show or hide.
-    expect(screen.queryByRole('switch', { name: 'Club areas' })).toBeNull();
+    // This club's zones have no outlines on the phone, so there is nothing to show or hide.
+    expect(screen.queryByRole('switch', { name: 'Club zones' })).toBeNull();
   });
 });
 
 /**
  * The club's ground on the Map tab (every member, read only, offline): the property line in the
- * web's boundary style, and the areas dotted with their names placed by the shared rule.
+ * web's boundary style, and the zones dotted with their names placed by the shared rule.
  */
-describe("the club's property line and areas", () => {
+describe("the club's property line and zones", () => {
   const paint = (id: string) => byId(`layer:${id}`).props.paint as Record<string, unknown>;
-  /** The areas' layers as the map stacks them, bottom first. */
-  const areaLayers = () =>
+  /** The zones' layers as the map stacks them, bottom first. */
+  const zoneLayers = () =>
     screen
-      .getAllByTestId(/^layer:club-areas-/, { includeHiddenElements: true })
+      .getAllByTestId(/^layer:club-zones-/, { includeHiddenElements: true })
       .map((layer) => layer.props as { testID: string; type: string; layout?: object });
 
   /** The property line's layers as the map stacks them, bottom first. */
@@ -807,51 +807,51 @@ describe("the club's property line and areas", () => {
     expect(paint('club-line-stroke')).toEqual(stroke!.paint);
   });
 
-  it('draws the areas as dashes over a light halo, and names them from the label zoom', async () => {
+  it('draws the zones as dashes over a light halo, and names them from the label zoom', async () => {
     await showMap({ ground: GROUND });
     // The dashes over the halo over the wash: under the halo they would not show.
-    expect(areaLayers().map((layer) => [layer.testID, layer.type])).toEqual([
-      ['layer:club-areas-wash', 'fill'],
-      ['layer:club-areas-halo', 'line'],
-      ['layer:club-areas-dashes', 'line'],
+    expect(zoneLayers().map((layer) => [layer.testID, layer.type])).toEqual([
+      ['layer:club-zones-wash', 'fill'],
+      ['layer:club-zones-halo', 'line'],
+      ['layer:club-zones-dashes', 'line'],
     ]);
     // Dashes cut into geometry along each edge (edgeDashes) and drawn as a plain line, never a
     // line-dasharray or icons (neither drew on Android); each zoom shows the dashes laid for it.
-    expect(byId('layer:club-areas-dashes').props.filter).toEqual([
+    expect(byId('layer:club-zones-dashes').props.filter).toEqual([
       'all',
       ['>=', ['zoom'], ['get', 'minZoom']],
       ['<', ['zoom'], ['get', 'maxZoom']],
     ]);
-    expect(paint('club-areas-dashes')).toEqual({
+    expect(paint('club-zones-dashes')).toEqual({
       'line-color': areaOutline.color,
       'line-width': areaOutline.width,
     });
-    const outlines = byId('source:club-areas').props.data as GeoJSON.FeatureCollection;
-    expect(outlines.features).toHaveLength(GROUND.areas.length);
-    expect(byId('source:club-areas-dashes').props.data).toEqual({
+    const outlines = byId('source:club-zones').props.data as GeoJSON.FeatureCollection;
+    expect(outlines.features).toHaveLength(GROUND.zones.length);
+    expect(byId('source:club-zones-dashes').props.data).toEqual({
       type: 'FeatureCollection',
       features: edgeDashes(
-        outlines.features.map((area) => area.geometry as GeoJSON.Polygon),
+        outlines.features.map((zone) => zone.geometry as GeoJSON.Polygon),
         { dash: areaOutline.dash, gap: areaOutline.gap, zooms: areaOutline.dashZooms },
       ),
     });
-    for (const layer of areaLayers()) expect(JSON.stringify(layer)).not.toMatch(/dasharray|icon/);
-    expect(paint('club-areas-halo')).toEqual({
+    for (const layer of zoneLayers()) expect(JSON.stringify(layer)).not.toMatch(/dasharray|icon/);
+    expect(paint('club-zones-halo')).toEqual({
       'line-color': areaOutline.halo.color,
       'line-width': areaOutline.halo.width,
       'line-opacity': areaOutline.halo.opacity,
     });
     // Wider than the dashes, so the halo shows either side of them.
     expect(areaOutline.halo.width).toBeGreaterThan(areaOutline.width);
-    expect(paint('club-areas-wash')).toEqual({
+    expect(paint('club-zones-wash')).toEqual({
       'fill-color': areaOutline.color,
       'fill-opacity': areaOutline.fillOpacity,
     });
-    expect(screen.queryByTestId('area-label')).toBeNull();
+    expect(screen.queryByTestId('zone-label')).toBeNull();
     await fireEvent(map(), 'regionDidChange', region({ zoom: mapChrome.labels.minZoom + 1 }));
-    // The area's name, and the property's with its acreage.
-    const [areaName, propertyName] = screen.getAllByTestId('area-label');
-    expect(areaName).toHaveTextContent(/^(North 40)+$/);
+    // The zone's name, and the property's with its acreage.
+    const [zoneName, propertyName] = screen.getAllByTestId('zone-label');
+    expect(zoneName).toHaveTextContent(/^(North 40)+$/);
     // (cut to the label's width where it runs long, the name first).
     expect(propertyName).toHaveTextContent(/^Home Farm · [\d,]+/);
   });
@@ -859,16 +859,16 @@ describe("the club's property line and areas", () => {
   it('gives a member nothing to edit: names take no taps, and no Add or Edit anywhere', async () => {
     await showMap({ ground: GROUND });
     await fireEvent(map(), 'regionDidChange', region({ zoom: mapChrome.labels.minZoom + 1 }));
-    expect(screen.getAllByTestId('area-label')[0]!.props.pointerEvents).toBe('none');
+    expect(screen.getAllByTestId('zone-label')[0]!.props.pointerEvents).toBe('none');
     // The property's name only picks it for Fit property: never an editor.
     expect(
       screen
-        .queryAllByTestId('area-button', { includeHiddenElements: true })
+        .queryAllByTestId('zone-button', { includeHiddenElements: true })
         .map((b) => b.props.accessibilityLabel),
     ).toEqual(['Fit Home Farm']);
     const hidden = { includeHiddenElements: true };
     expect(screen.queryByLabelText(EDIT_MENU.open.name, hidden)).toBeNull();
-    expect(screen.queryByText(EDIT_MENU.addArea, hidden)).toBeNull();
+    expect(screen.queryByText(EDIT_MENU.addZone, hidden)).toBeNull();
     expect(screen.queryByLabelText(EDIT_MENU.edit('North 40'), hidden)).toBeNull();
     expect(screen.queryAllByTestId('corner', hidden)).toEqual([]);
   });
@@ -880,21 +880,21 @@ describe("the club's property line and areas", () => {
     const [casing, stroke] = propertyLineLayers('club-line', mapPictures.red.line);
     expect(paint('club-line-casing')).toEqual(casing!.paint);
     expect(paint('club-line-stroke')).toEqual(stroke!.paint);
-    expect(paint('club-areas-dashes')).toMatchObject({
+    expect(paint('club-zones-dashes')).toMatchObject({
       'line-color': mapPictures.red.area.color,
     });
     expect(mapPictures.red.line).not.toEqual(mapPictures.dark.line);
   });
 
-  it('on Topo draws the line the same, and the areas over their whole halo', async () => {
+  it('on Topo draws the line the same, and the zones over their whole halo', async () => {
     await showMap({ ground: GROUND, theme: 'light' });
     await fireEvent.press(screen.getByRole('button', { name: CONTROL_LABELS.layers }));
     await fireEvent.press(await screen.findByRole('button', { name: 'Topo' }));
     const [casing, stroke] = propertyLineLayers('club-line', mapPictures.light.line);
     expect(paint('club-line-casing')).toEqual(casing!.paint);
     expect(paint('club-line-stroke')).toEqual(stroke!.paint);
-    expect(paint('club-areas-dashes')).toMatchObject({ 'line-color': areaOutline.color });
-    expect(paint('club-areas-halo')).toMatchObject({
+    expect(paint('club-zones-dashes')).toMatchObject({ 'line-color': areaOutline.color });
+    expect(paint('club-zones-halo')).toMatchObject({
       'line-opacity': areaOutline.onLight.haloOpacity,
     });
     // And back: the same two layers (TestFlight 2026-12-06: a halo coming and going renamed the
@@ -933,13 +933,13 @@ describe("the club's property line and areas", () => {
     expect(fitted()).toEqual([-77.866, 40.796, -77.844, 40.804]);
   });
 
-  it('offers the areas switch, and Fit property frames the property line', async () => {
+  it('offers the zones switch, and Fit property frames the property line', async () => {
     await showMap({ ground: GROUND });
     await fireEvent.press(screen.getByRole('button', { name: CONTROL_LABELS.layers }));
-    expect(await screen.findByRole('switch', { name: 'Club areas' })).toBeTruthy();
-    await fireEvent.press(screen.getByRole('switch', { name: 'Club areas' }));
+    expect(await screen.findByRole('switch', { name: 'Club zones' })).toBeTruthy();
+    await fireEvent.press(screen.getByRole('switch', { name: 'Club zones' }));
     expect(
-      screen.queryByTestId('layer:club-areas-dashes', { includeHiddenElements: true }),
+      screen.queryByTestId('layer:club-zones-dashes', { includeHiddenElements: true }),
     ).toBeNull();
     expect(byId('layer:club-line-stroke')).toBeTruthy();
     await fireEvent.press(screen.getByRole('button', { name: 'Close' }));
@@ -948,7 +948,7 @@ describe("the club's property line and areas", () => {
     expect(fakeCamera.fitBounds.mock.calls.at(-1)[0]).toEqual(polygonBounds(HOME_LINE));
   });
 
-  it('fades the areas with the opacity steps of an overlay that is on', async () => {
+  it('fades the zones with the opacity steps of an overlay that is on', async () => {
     await showMap({ ground: GROUND });
     await fireEvent.press(screen.getByRole('button', { name: CONTROL_LABELS.layers }));
     // On by default, so its Low, Medium, Full show under its row, Full chosen.
@@ -957,12 +957,12 @@ describe("the club's property line and areas", () => {
       selected: true,
     });
     await fireEvent.press(row.getByRole('tab', { name: 'Low' }));
-    expect(paint('club-areas-wash')['fill-opacity']).toBeCloseTo(
+    expect(paint('club-zones-wash')['fill-opacity']).toBeCloseTo(
       areaOutline.fillOpacity * OPACITY_STEP_VALUES.low,
     );
-    expect(paint('club-areas-dashes')['line-opacity']).toBe(OPACITY_STEP_VALUES.low);
+    expect(paint('club-zones-dashes')['line-opacity']).toBe(OPACITY_STEP_VALUES.low);
     // Off, the steps go.
-    await fireEvent.press(screen.getByRole('switch', { name: 'Club areas' }));
+    await fireEvent.press(screen.getByRole('switch', { name: 'Club zones' }));
     expect(within(byId('layer-row-areas')).queryByRole('tab', { name: 'Low' })).toBeNull();
   });
 });
@@ -1105,9 +1105,9 @@ describe('the Layers sheet', () => {
     // A live-only layer says so, and offers its opacity, Medium to start.
     const row = screen.getByRole('switch', { name: OVERLAY_LAYERS.publicLand.label });
     expect(within(row).getByText('Needs signal')).toBeTruthy();
-    // (Club areas and the presets' overlays, also on, are at Full.)
+    // (Club zones and the presets' overlays, also on, are at Full.)
     expect(screen.getAllByRole('tab', { name: 'Medium', selected: true })).toHaveLength(1);
-    // The club's areas and line are layers the map adds over its style: the rasters stay under.
+    // The club's zones and line are layers the map adds over its style: the rasters stay under.
     expect(
       screen.getByTestId('layer:club-line-stroke', { includeHiddenElements: true }),
     ).toBeTruthy();
@@ -1205,7 +1205,7 @@ describe('public land and its legend', () => {
     expect(
       screen.getByTestId('layer:club-line-stroke', { includeHiddenElements: true }),
     ).toBeTruthy();
-    // Its opacity starts at Medium (club areas, also on, at Full), and its row offers Legend.
+    // Its opacity starts at Medium (club zones, also on, at Full), and its row offers Legend.
     expect(screen.getAllByRole('tab', { name: 'Medium', selected: true })).toHaveLength(1);
     expect(screen.getByRole('button', { name: LEGEND_WORDS.show }).props.accessibilityHint).toBe(
       LEGEND_WORDS.showHint(PUBLIC_LAND.label),
@@ -1776,7 +1776,7 @@ describe('the club map editor', () => {
     ['at rest', async () => undefined],
     ['drawing a property', () => fromMenu(editCopy.addProperty)],
     ['placing a stand', () => fromMenu(editCopy.addStand)],
-    ['drawing an area', () => fromMenu(editCopy.addArea)],
+    ['drawing a zone', () => fromMenu(editCopy.addZone)],
   ];
 
   /** Opens the Add menu (raising the sheet), then one of its rows: the editor opens at peek. */
@@ -2060,7 +2060,7 @@ describe('where the map opens (no view asked for)', () => {
     expect(fakeCamera.flyTo).not.toHaveBeenCalled();
   });
 
-  it('on the area saved last for a free party with no fix (never the whole US)', async () => {
+  it('on the zone saved last for a free party with no fix (never the whole US)', async () => {
     mockLocation.position = null;
     mockSaved.packs = [SAVED];
     await showMap({ radio: partyRadio(), initialView: null });
@@ -2125,7 +2125,7 @@ describe('Not saved for no-signal use', () => {
     expect(hint()).toBeTruthy();
     expect(hitHeight(hint()!)).toBeGreaterThanOrEqual(sizes.minTapTarget);
     const report = coverage();
-    measured['area not saved, its line shown'] = formatCoverage(report.fraction);
+    measured['zone not saved, its line shown'] = formatCoverage(report.fraction);
     expect(report.withinBudget).toBe(true);
     // The line's own words, then the sheet's title once it opens.
     expect(screen.getAllByText(DOWNLOAD_THIS_AREA)).toHaveLength(1);
@@ -2133,7 +2133,7 @@ describe('Not saved for no-signal use', () => {
     expect(await screen.findAllByText(DOWNLOAD_THIS_AREA)).toHaveLength(2);
   });
 
-  it('hides where a saved area covers the map, or zoomed out past one area', async () => {
+  it('hides where a saved area covers the map, or zoomed out past one zone', async () => {
     mockSaved.packs = [SAVED];
     await showMap();
     expect(hint()).toBeNull();

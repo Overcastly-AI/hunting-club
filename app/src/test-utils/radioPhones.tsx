@@ -78,7 +78,7 @@ export const clubLoad = (overrides: Partial<RadioClub> = {}): RadioClub => ({
     { meshId: DERIVED, name: 'Field Blind', position: { lat: 46.001, lon: -94.001 } },
     { meshId: 1, name: 'Creek Stand', position: { lat: 46.002, lon: -94.002 } },
   ],
-  areas: [{ meshId: 1, name: 'North 40' }],
+  zones: [{ meshId: 1, name: 'North 40' }],
   ...overrides,
 });
 

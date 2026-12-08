@@ -4,7 +4,7 @@ import { CheckInMode } from '@huntclub/mesh';
 import { ON_THE_MOVE } from '../map/labels';
 
 /**
- * The one name for moving a check-in to another stand, area, spot or on the move: the map sheet's
+ * The one name for moving a check-in to another stand, zone, spot or on the move: the map sheet's
  * row and the Check In screen's heading and slider say it alike.
  */
 export const CHANGE_MODE = 'Change mode';
@@ -19,11 +19,11 @@ export type CheckInChoice = {
 
 /**
  * The modes on the Check In screen, in the design's order (docs/DESIGN.md, Check In): At a stand,
- * In an area, Right here, On the move. Stands are optional: free parties get the last two.
+ * In a zone, Right here, On the move. Stands are optional: free parties get the last two.
  */
 const ALL_CHOICES: readonly CheckInChoice[] = [
   { mode: CheckInMode.Stand, label: 'At a stand', detail: 'One of the club’s stands' },
-  { mode: CheckInMode.Area, label: 'In an area', detail: 'A named club area' },
+  { mode: CheckInMode.Zone, label: 'In a zone', detail: 'A named club zone' },
   {
     mode: CheckInMode.Spot,
     label: 'Right here',

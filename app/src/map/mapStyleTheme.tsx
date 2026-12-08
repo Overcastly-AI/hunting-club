@@ -14,7 +14,7 @@ const MapStyleTheme = createContext<ThemeName | null>(null);
 export const MapStyleThemeProvider = MapStyleTheme.Provider;
 
 /**
- * The picture the club's own marks on the map (areas, the property line, a shape being drawn)
+ * The picture the club's own marks on the map (zones, the property line, a shape being drawn)
  * draw in: the map style's theme, not the app's (UI Director's re-review, 2026-12-06), as the
  * web draws them; the app's theme on a map with no style theme given.
  */

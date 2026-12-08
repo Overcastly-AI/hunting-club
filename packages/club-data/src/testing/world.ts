@@ -95,6 +95,11 @@ export class World {
     return this.storeFields(keys.inClub(clubId, 'property', propertyId), fields);
   }
 
+  /** The same for a zone (e.g. an area from before zones: no `propertyId`, or overlapping). */
+  storeZoneFields(clubId: string, zoneId: string, fields: Record<string, unknown>) {
+    return this.storeFields(keys.inClub(clubId, 'zone', zoneId), fields);
+  }
+
   private async storeFields(key: Record<string, string>, fields: Record<string, unknown>) {
     const set = setFields(fields, this.clock.now().toISOString());
     await this.raw.send(
@@ -203,17 +208,18 @@ export class World {
     return id;
   }
 
-  createArea(clubName: string, name: string) {
-    return this.data.createArea(SERVICE, this.club(clubName), { name, boundary: POLYGON });
+  /** A zone of the club (its shape POLYGON, its property's whole line, unless given). */
+  createZone(clubName: string, name: string, boundary: Polygon = POLYGON) {
+    return this.data.createZone(SERVICE, this.club(clubName), { name, boundary });
   }
 
-  createStand(clubName: string, name: string, areaId?: string) {
+  /** A stand on POLYGON's line (so in a zone of that shape: a stand's zone is where it stands). */
+  createStand(clubName: string, name: string) {
     return this.data.createStand(SERVICE, this.club(clubName), {
       name,
       type: 'tree_stand',
       lat: 40.005,
       lon: -89.995,
-      ...(areaId ? { areaId } : {}),
     });
   }
 
@@ -237,7 +243,7 @@ export class World {
   /**
    * The standard world used by most tests:
    *   club "Oak Ridge": admin "ada", member "max", guest "gus" (valid pass),
-   *                     expired guest "eve", property "Home Farm", area "North 40",
+   *                     expired guest "eve", property "Home Farm", zone "North 40",
    *                     stand "Creek Stand"
    *   club "Pine Hollow": admin "pat" (an outsider to Oak Ridge), property "Pine Lease",
    *                     stand "Ridge Ladder"
@@ -253,8 +259,8 @@ export class World {
     await world.addMember('Oak Ridge', 'eve', 'guest', world.clock.inDays(-1));
     await world.createProperty('Oak Ridge', 'Home Farm');
     await world.createProperty('Pine Hollow', 'Pine Lease');
-    const north40 = await world.createArea('Oak Ridge', 'North 40');
-    await world.createStand('Oak Ridge', 'Creek Stand', north40.id);
+    await world.createZone('Oak Ridge', 'North 40');
+    await world.createStand('Oak Ridge', 'Creek Stand');
     await world.createStand('Pine Hollow', 'Ridge Ladder');
     world.user('nora');
     await world.data.setClubSecret(SERVICE, world.club('Oak Ridge'), keyOf('ab'));

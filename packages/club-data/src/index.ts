@@ -15,8 +15,8 @@ import * as mapPacks from './repository/mapPacks';
 import * as members from './repository/members';
 import * as places from './repository/places';
 import * as properties from './repository/properties';
+import * as zones from './repository/zones';
 
-const AREAS = places.placeOperations('area');
 const STANDS = places.placeOperations('stand');
 
 const OPERATIONS = {
@@ -45,10 +45,10 @@ const OPERATIONS = {
   updateProperty: properties.updateProperty,
   deleteProperty: properties.deleteProperty,
 
-  createArea: AREAS.create,
-  listAreas: AREAS.list,
-  updateArea: AREAS.update,
-  deleteArea: AREAS.delete,
+  createZone: zones.createZone,
+  listZones: zones.listZones,
+  updateZone: zones.updateZone,
+  deleteZone: zones.deleteZone,
 
   createStand: STANDS.create,
   listStands: STANDS.list,

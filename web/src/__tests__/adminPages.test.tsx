@@ -1,8 +1,8 @@
-// The admin pages rebuilt on 2026-11-29 (UI Director) and from UAT 2026-11-28: Stands and areas
+// The admin pages rebuilt on 2026-11-29 (UI Director) and from UAT 2026-11-28: Stands and zones
 // as a list beside a full map, with rows and markers linked; map packs that update themselves;
 // Harvests by season preset; and the plan's price and cycle on Billing.
 import {
-  AREA_NAME_LABEL,
+  ZONE_NAME_LABEL,
   CLUB_PRICING,
   DAY_MS,
   defaultSeason,
@@ -51,7 +51,7 @@ afterEach(() => {
 
 const BIG_OAK = { kind: 'stand' as const, id: 'big-oak' };
 const FIELD = { kind: 'stand' as const, id: 'field' };
-const NORTH = { kind: 'area' as const, id: 'north-40' };
+const NORTH = { kind: 'zone' as const, id: 'north-40' };
 
 describe('linking rows and markers (placeLinks)', () => {
   const run = (...actions: PlaceLinkAction[]) => actions.reduce<PlaceLinks>(placeLinks, NO_LINKS);
@@ -62,7 +62,7 @@ describe('linking rows and markers (placeLinks)', () => {
     expect(state.focus).toMatchObject({ ref: BIG_OAK, centre: true });
     // A row tapped half under a sticky map band scrolls clear of it.
     expect(state.reveal?.ref).toEqual(BIG_OAK);
-    expect(hotPlaces(state)).toEqual({ stand: 'big-oak', area: null });
+    expect(hotPlaces(state)).toEqual({ stand: 'big-oak', zone: null });
   });
 
   it('selecting the same row again clears it; selecting another moves the focus', () => {
@@ -90,17 +90,17 @@ describe('linking rows and markers (placeLinks)', () => {
       { type: 'select', ref: BIG_OAK, from: 'list' },
       { type: 'hover', ref: FIELD, from: 'list' },
     );
-    expect(hotPlaces(state)).toEqual({ stand: 'field', area: null });
+    expect(hotPlaces(state)).toEqual({ stand: 'field', zone: null });
     expect(state.focus).toMatchObject({ ref: FIELD, centre: false });
     // Leaving the row: the selection is what shows again, and the map stays put.
     const left = placeLinks(state, { type: 'hover', ref: null, from: 'list' });
-    expect(hotPlaces(left)).toEqual({ stand: 'big-oak', area: null });
+    expect(hotPlaces(left)).toEqual({ stand: 'big-oak', zone: null });
     expect(left.focus).toBe(state.focus);
   });
 
   it('a marker picked or hovered on the map highlights its row; picking scrolls the row into view', () => {
     const hovered = run({ type: 'hover', ref: NORTH, from: 'map' });
-    expect(hotPlaces(hovered)).toEqual({ stand: null, area: 'north-40' });
+    expect(hotPlaces(hovered)).toEqual({ stand: null, zone: 'north-40' });
     expect(hovered.focus).toBeNull(); // the map never moves under the pointer
     const picked = placeLinks(hovered, { type: 'select', ref: BIG_OAK, from: 'map' });
     expect(picked.selected).toEqual(BIG_OAK);
@@ -347,14 +347,14 @@ describe("the plan's price and cycle (planLabel)", () => {
   });
 });
 
-describe('Stands and areas: tables beside the map', () => {
-  const table = (name: 'Stands' | 'Areas') => screen.getByRole('table', { name });
+describe('Stands and zones: tables beside the map', () => {
+  const table = (name: 'Stands' | 'Zones') => screen.getByRole('table', { name });
   const standRow = (name: string) =>
     within(table('Stands')).getByRole('button', { name: new RegExp(`^${name}`) });
   const marker = (name: string) =>
     document.querySelector(`${slot('stand')}[role="button"][aria-label^="${name},"]`)!;
 
-  it('lists each stand once with its type, area and status, and each area with its assigned stands', async () => {
+  it('lists each stand once with its type, zone and status, and each zone with the stands in it', async () => {
     await renderSignedIn(sampleData(), '#/stands');
     await screen.findByRole('table', { name: 'Stands' });
     expect(tableRows(table('Stands'))).toEqual([
@@ -362,27 +362,27 @@ describe('Stands and areas: tables beside the map', () => {
       ['Creek Stand', 'Tree stand', 'Creek Bottom', STAND_STATUS_LABELS.open, ''],
       ['Field Blind', 'Ground blind', 'North 40', STAND_STATUS_LABELS.closed, ''],
     ]);
-    const areas = tableRows(table('Areas'));
-    // The UAT wording (2026-11-28): stands are assigned to an area, from one shared helper.
-    expect(areas.map((r) => r.slice(0, 2))).toEqual([
-      ['Creek Bottom', '1 assigned stand'],
-      ['North 40', '2 assigned stands'],
+    const zones = tableRows(table('Zones'));
+    // The UAT wording (2026-11-28): stands are assigned to a zone, from one shared helper.
+    expect(zones.map((r) => r.slice(0, 2))).toEqual([
+      ['Creek Bottom', '1 stand in it'],
+      ['North 40', '2 stands in it'],
     ]);
     // The size with its unit, from the shared formatter (a stacked row reads "… · 3 acres").
-    for (const row of areas) expect(row[2]).toMatch(/^\d[\d,]* acres?$/);
+    for (const row of zones) expect(row[2]).toMatch(/^\d[\d,]* acres?$/);
   });
 
   it('draws the names on the map the way My club does, and the map pans and zooms', async () => {
     await renderSignedIn(sampleData(), '#/stands');
     await screen.findByRole('table', { name: 'Stands' });
     expect(screen.getByRole('button', { name: 'Layers' })).toBeTruthy();
-    // Every stand a button on the map, and the area names that show (placeMapLabels) too.
+    // Every stand a button on the map, and the zone names that show (placeMapLabels) too.
     const named = (selector: string) =>
       [...document.querySelectorAll(selector)].map(
         (g) => g.getAttribute('aria-label')!.split(',')[0],
       );
     expect(named(slot('stand')).sort()).toEqual(['Big Oak Ladder', 'Creek Stand', 'Field Blind']);
-    expect(named(slot('areaButton')).length).toBeGreaterThan(0);
+    expect(named(slot('zoneButton')).length).toBeGreaterThan(0);
   });
 
   it('links a row and its marker both ways', async () => {
@@ -413,14 +413,14 @@ describe('Stands and areas: tables beside the map', () => {
     expect(standRow('Creek Stand').closest('tr')!.hasAttribute('data-hot')).toBe(true);
   });
 
-  it('links an area row to its outline on the map', async () => {
+  it('links a zone row to its outline on the map', async () => {
     await renderSignedIn(sampleData(), '#/stands');
-    const row = within(await screen.findByRole('table', { name: 'Areas' })).getByRole('button', {
+    const row = within(await screen.findByRole('table', { name: 'Zones' })).getByRole('button', {
       name: /^North 40/,
     });
     // MapLibre draws it lit up (clubLayers.ts), and the ground says where.
-    const hot = () => liveGround()!.style.sources[CLUB_LAYER_IDS.hotArea];
-    const box = () => document.querySelector(slot('ground'))!.getAttribute('data-hot-area');
+    const hot = () => liveGround()!.style.sources[CLUB_LAYER_IDS.hotZone];
+    const box = () => document.querySelector(slot('ground'))!.getAttribute('data-hot-zone');
     fireEvent.pointerEnter(row);
     expect((hot()!.data as { features: unknown[] }).features).toHaveLength(1);
     expect(box()).toBeTruthy();
@@ -429,16 +429,16 @@ describe('Stands and areas: tables beside the map', () => {
     expect(box()).toBeNull();
   });
 
-  it('selecting an area row fits the map to the area', async () => {
+  it('selecting a zone row fits the map to the zone', async () => {
     await renderSignedIn(sampleData(), '#/stands');
-    const row = within(await screen.findByRole('table', { name: 'Areas' })).getByRole('button', {
+    const row = within(await screen.findByRole('table', { name: 'Zones' })).getByRole('button', {
       name: /^Creek Bottom/,
     });
     // The lit-up outline's width on the map, px (where MapLibre draws it, as the ground says).
     const width = () => {
       const [left, , right] = document
         .querySelector(slot('ground'))!
-        .getAttribute('data-hot-area')!
+        .getAttribute('data-hot-zone')!
         .split(' ')
         .map(Number);
       return right! - left!;
@@ -450,8 +450,8 @@ describe('Stands and areas: tables beside the map', () => {
   });
 });
 
-describe('Stands and areas send an admin to My club to edit', () => {
-  it('opens the stand editor from Add stand, and the area editor from Draw area', async () => {
+describe('Stands and zones send an admin to My club to edit', () => {
+  it('opens the stand editor from Add stand, and the zone editor from Draw zone', async () => {
     await renderSignedIn(sampleData(), '#/stands');
     fireEvent.click(await screen.findByRole('button', { name: 'Add stand' }));
     expect(await screen.findByRole('textbox', { name: 'Stand name' })).toBeTruthy();
@@ -459,17 +459,17 @@ describe('Stands and areas send an admin to My club to edit', () => {
     act(() => {
       window.location.hash = '#/stands';
     });
-    fireEvent.click(await screen.findByRole('button', { name: 'Draw area' }));
-    expect(await screen.findByRole('textbox', { name: AREA_NAME_LABEL })).toBeTruthy();
+    fireEvent.click(await screen.findByRole('button', { name: 'Draw zone' }));
+    expect(await screen.findByRole('textbox', { name: ZONE_NAME_LABEL })).toBeTruthy();
   });
 
-  it('offers a member no Add stand or Draw area', async () => {
+  it('offers a member no Add stand or Draw zone', async () => {
     const data = sampleData();
     data.members[0] = { ...data.members[0]!, role: 'member' };
     data.members[1] = { ...data.members[1]!, role: 'admin' };
     await renderSignedIn(data, '#/stands');
     await screen.findByRole('table', { name: 'Stands' });
     expect(screen.queryByRole('button', { name: 'Add stand' })).toBeNull();
-    expect(screen.queryByRole('button', { name: 'Draw area' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Draw zone' })).toBeNull();
   });
 });

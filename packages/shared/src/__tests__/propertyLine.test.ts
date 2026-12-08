@@ -1,13 +1,13 @@
 import {
-  AreaCreateSchema,
-  AreaUpdateSchema,
+  ZoneCreateSchema,
+  ZoneUpdateSchema,
   ClubUpdateSchema,
   PropertyCreateSchema,
 } from '../club';
 import {
   formatAcres,
-  AREA_PROBLEMS,
-  areaProblem,
+  ZONE_SHAPE_PROBLEMS,
+  zoneShapeProblem,
   PROPERTY_LINE_LIMITS,
   PROPERTY_LINE_PROBLEMS,
   propertyLinePolygon,
@@ -86,7 +86,7 @@ describe('the property line rule', () => {
   it('measures acres and refuses a slip of the mouse or a property too big for a map pack', () => {
     // 0.01° square at 40° N: about 1113 m by 853 m, 234 acres.
     expect(ringAcres(square(0.01))).toBeCloseTo(234.6, 0);
-    // A shape's acres are its rings' (an area's table row, the property line rule).
+    // A shape's acres are its rings' (a zone's table row, the property line rule).
     expect(shapeAcres(propertyLinePolygon(square(0.01)))).toBeCloseTo(234.6, 0);
     expect(
       shapeAcres({
@@ -116,32 +116,32 @@ describe('the property line rule', () => {
   });
 });
 
-describe('the area rule', () => {
+describe('the zone rule', () => {
   it('is the shape rule alone: corners and sides that do not cross, any size', () => {
-    // Smaller than a property may be (a food plot) and bigger than a pack: both fine for an area.
-    expect(areaProblem(propertyLinePolygon(square(0.0005)))).toBeNull();
-    expect(areaProblem(propertyLinePolygon(square(1)))).toBeNull();
-    expect(areaProblem(propertyLinePolygon(square(0.01).slice(0, 2)))).toBe('tooFewPoints');
+    // Smaller than a property may be (a food plot) and bigger than a pack: both fine for a zone.
+    expect(zoneShapeProblem(propertyLinePolygon(square(0.0005)))).toBeNull();
+    expect(zoneShapeProblem(propertyLinePolygon(square(1)))).toBeNull();
+    expect(zoneShapeProblem(propertyLinePolygon(square(0.01).slice(0, 2)))).toBe('tooFewPoints');
     const bowTie = propertyLinePolygon([
       [-90, 40],
       [-89.99, 40.01],
       [-89.99, 40],
       [-90, 40.01],
     ]);
-    expect(areaProblem(bowTie)).toBe('crosses');
-    const create = AreaCreateSchema.safeParse({ name: 'Bow Tie', boundary: bowTie });
+    expect(zoneShapeProblem(bowTie)).toBe('crosses');
+    const create = ZoneCreateSchema.safeParse({ name: 'Bow Tie', boundary: bowTie });
     expect(create.success).toBe(false);
-    expect(create.error!.issues[0]!.message).toBe(AREA_PROBLEMS.crosses);
-    expect(AreaUpdateSchema.safeParse({ boundary: bowTie }).success).toBe(false);
+    expect(create.error!.issues[0]!.message).toBe(ZONE_SHAPE_PROBLEMS.crosses);
+    expect(ZoneUpdateSchema.safeParse({ boundary: bowTie }).success).toBe(false);
     expect(
-      AreaCreateSchema.safeParse({ name: 'Plot', boundary: propertyLinePolygon(square(0.0005)) })
+      ZoneCreateSchema.safeParse({ name: 'Plot', boundary: propertyLinePolygon(square(0.0005)) })
         .success,
     ).toBe(true);
   });
 });
 
 describe('formatAcres', () => {
-  it('says an area size with its unit, in whole acres with US grouping', () => {
+  it('says a zone size with its unit, in whole acres with US grouping', () => {
     expect(formatAcres(3.2)).toBe('3 acres');
     expect(formatAcres(0.6)).toBe('1 acre');
     expect(formatAcres(1280.4)).toBe('1,280 acres');

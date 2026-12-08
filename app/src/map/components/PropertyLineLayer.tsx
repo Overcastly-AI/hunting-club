@@ -4,7 +4,7 @@ import { GeoJSONSource } from '@maplibre/maplibre-react-native';
 import { useMemo } from 'react';
 
 import { useClubMarkPicture } from '../mapStyleTheme';
-import { StyleLayer } from './AreasLayer';
+import { StyleLayer } from './ZonesLayer';
 
 /**
  * The club's property lines (every active property's): the shared `propertyLineLayers` (the web draws the same), heavy and

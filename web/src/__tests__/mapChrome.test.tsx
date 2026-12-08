@@ -190,7 +190,7 @@ describe('the icon stack', () => {
     expect((await screen.findByRole('tooltip')).textContent).toBe(APP_LABELS.fitProperty);
   });
 
-  it("draws the club's areas and property line in the chosen style's theme, not the page's", async () => {
+  it("draws the club's zones and property line in the chosen style's theme, not the page's", async () => {
     localStorage.setItem(
       LAYERS_STORAGE_KEY,
       JSON.stringify(chooseMapStyle(DEFAULT_LAYER_CHOICES, 'redLight')),
@@ -256,8 +256,8 @@ describe('the icon stack', () => {
     expect(stands()!.querySelectorAll(slot('stand'))).toHaveLength(3);
     fireEvent.click(layers.getByRole('switch', { name: 'Stands' }));
     expect(stands()!.querySelectorAll(slot('stand'))).toHaveLength(0);
-    fireEvent.click(layers.getByRole('switch', { name: 'Club areas' }));
-    expect(ground().querySelectorAll(slot('area'))).toHaveLength(0);
+    fireEvent.click(layers.getByRole('switch', { name: 'Club zones' }));
+    expect(ground().querySelectorAll(slot('zone'))).toHaveLength(0);
   });
 
   it('turns a layer on from its whole row, keeps it in Recent, and Reset puts the defaults back', async () => {
@@ -265,24 +265,24 @@ describe('the icon stack', () => {
     await renderSignedIn();
     fireEvent.click(screen.getByRole('button', { name: 'Layers' }));
     const layers = within(screen.getByRole('group', { name: 'Map layers' }));
-    const areas = () => layers.getByRole('switch', { name: 'Club areas' });
-    fireEvent.click(areas());
-    expect(areas().getAttribute('aria-checked')).toBe('false');
+    const zones = () => layers.getByRole('switch', { name: 'Club zones' });
+    fireEvent.click(zones());
+    expect(zones().getAttribute('aria-checked')).toBe('false');
     // The row's words are the switch's label: a tap there toggles it too.
     fireEvent.click(layers.getByText(OVERLAY_LAYERS.areas.sourceLine));
-    expect(areas().getAttribute('aria-checked')).toBe('true');
-    const chip = layers.getByRole('button', { name: 'Recent: Club areas' });
+    expect(zones().getAttribute('aria-checked')).toBe('true');
+    const chip = layers.getByRole('button', { name: 'Recent: Club zones' });
     expect(chip.getAttribute('aria-pressed')).toBe('true');
     fireEvent.click(layers.getByRole('radio', { name: 'Topo' }));
     fireEvent.click(layers.getByRole('button', { name: RESET_LAYERS }));
     // The club map's defaults: Hybrid.
     expect((layers.getByRole('radio', { name: 'Hybrid' }) as HTMLInputElement).checked).toBe(true);
     // Recent is history: it stays.
-    expect(layers.getByRole('button', { name: 'Recent: Club areas' })).toBeTruthy();
+    expect(layers.getByRole('button', { name: 'Recent: Club zones' })).toBeTruthy();
     localStorage.removeItem(LAYERS_STORAGE_KEY);
   });
 
-  it('fades the areas in three steps while they are on', async () => {
+  it('fades the zones in three steps while they are on', async () => {
     localStorage.removeItem(LAYERS_STORAGE_KEY);
     await renderSignedIn();
     fireEvent.click(screen.getByRole('button', { name: 'Layers' }));
@@ -290,8 +290,8 @@ describe('the icon stack', () => {
     const layers = within(group);
     // One choice of three, not tabs: no tab names a panel that is not there (axe
     // aria-valid-attr-value, critical, in scripts/shoot.ts before).
-    const steps = layers.getByRole('radiogroup', { name: 'Club areas opacity' });
-    const areaSteps = () => layers.queryByRole('radiogroup', { name: 'Club areas opacity' });
+    const steps = layers.getByRole('radiogroup', { name: 'Club zones opacity' });
+    const zoneSteps = () => layers.queryByRole('radiogroup', { name: 'Club zones opacity' });
     expect(layers.queryByRole('tab')).toBeNull();
     expect(
       within(steps)
@@ -300,15 +300,15 @@ describe('the icon stack', () => {
     ).toEqual(['Low', 'Medium', 'Full']);
     expect(within(steps).getByRole('radio', { checked: true }).textContent).toBe('Full');
     expect(await axeViolations(group)).toEqual([]);
-    // MapLibre's dashed edge of the areas (clubLayers.ts): whole, then at Medium's opacity.
+    // MapLibre's dashed edge of the zones (clubLayers.ts): whole, then at Medium's opacity.
     const dashes = () =>
-      liveGround()!.style.layers.find((l) => l.id === `${CLUB_LAYER_IDS.areas}-dashes`)!;
+      liveGround()!.style.layers.find((l) => l.id === `${CLUB_LAYER_IDS.zones}-dashes`)!;
     expect(dashes().paint!['line-opacity']).toBeUndefined();
     fireEvent.click(within(steps).getByRole('radio', { name: 'Medium' }));
     expect(dashes().paint!['line-opacity']).toBe(0.65);
     expect(within(steps).getByRole('radio', { checked: true }).textContent).toBe('Medium');
-    fireEvent.click(layers.getByRole('switch', { name: 'Club areas' }));
-    expect(areaSteps()).toBeNull();
+    fireEvent.click(layers.getByRole('switch', { name: 'Club zones' }));
+    expect(zoneSteps()).toBeNull();
     localStorage.removeItem(LAYERS_STORAGE_KEY);
   });
 
@@ -583,7 +583,7 @@ describe('the icon stack', () => {
     expect(screen.getByRole('switch', { name: 'Stands' }).getAttribute('aria-checked')).toBe(
       'false',
     );
-    // Topo's light paper: the areas' halo is drawn whole.
+    // Topo's light paper: the zones' halo is drawn whole.
     expect(plan().hasAttribute('data-light')).toBe(true);
     document.documentElement.removeAttribute(THEME_ATTRIBUTE);
     localStorage.removeItem(LAYERS_STORAGE_KEY);
@@ -674,9 +674,9 @@ describe('the bottom sheet (phones and tablets)', () => {
     const handle = within(sheet().querySelector(slot('sheetHandle')) as HTMLElement);
     await waitFor(() => expect(handle.getByRole('button', { name: /needs? you$/ })).toBeTruthy());
     expect(handle.getByText('Overdue at 5:05 PM')).toBeTruthy();
-    // The stand and area counts are in the body, not the peek.
+    // The stand and zone counts are in the body, not the peek.
     expect(handle.queryByText(/stands/)).toBeNull();
-    expect(within(sheet()).getByText('640 acres, 3 stands, 2 areas')).toBeTruthy();
+    expect(within(sheet()).getByText('640 acres, 3 stands, 2 zones')).toBeTruthy();
     const chip = handle.getByRole('button', { name: /needs? you$/ });
     const needs = await screen.findByRole('heading', { level: 2, name: /^Needs you/ });
     expect(chip.textContent).toBe(
@@ -937,7 +937,7 @@ describe('on a phone on its side (SHORT_MEDIA)', () => {
       const points = [...document.querySelectorAll(slot('drawCorner'))].map(translateOf);
       const ys = points.map((p) => p[1]);
       const xs = points.map((p) => p[0]);
-      // The area fills the open map's height beside the sheet, corners well apart.
+      // The zone fills the open map's height beside the sheet, corners well apart.
       expect(Math.max(...ys) - Math.min(...ys)).toBeGreaterThan(map.height - 2 * DRAW_PADDING - 2);
       expect(Math.min(...xs)).toBeGreaterThanOrEqual(sideWidth + DRAW_PADDING - 0.5);
       for (const [i, a] of points.entries())
@@ -1032,10 +1032,10 @@ describe('on a desktop', () => {
 });
 
 describe('the panel (and the sheet body)', () => {
-  it('heads Stands and areas with one row: the title and one "+" menu, Add property in it', async () => {
+  it('heads Stands and zones with one row: the title and one "+" menu, Add property in it', async () => {
     desktop();
     await renderSignedIn();
-    const title = await screen.findByRole('heading', { level: 2, name: 'Stands and areas' });
+    const title = await screen.findByRole('heading', { level: 2, name: 'Stands and zones' });
     const head = within(title.parentElement!);
     expect(
       head.getAllByRole('button').map((b) => b.getAttribute('aria-label') ?? b.textContent),
@@ -1046,15 +1046,15 @@ describe('the panel (and the sheet body)', () => {
     const menu = within(await openAddMenu());
     expect(menu.getAllByRole('menuitem').map((b) => b.textContent)).toEqual([
       'Add stand',
-      'Add area',
+      'Add zone',
       'Add property',
     ]);
-    // The club summary keeps Members, never the stand and area counts again.
+    // The club summary keeps Members, never the stand and zone counts again.
     const summary = within(screen.getByRole('list', { name: 'Club summary' }));
-    expect(summary.queryByText(/^(Stands|Areas)$/)).toBeNull();
+    expect(summary.queryByText(/^(Stands|Zones)$/)).toBeNull();
     expect(summary.getByText('Members')).toBeTruthy();
-    // A row per stand and area: its icon, its name and a chevron.
-    const rows = within(screen.getByRole('list', { name: 'Stands and areas' })).getAllByRole(
+    // A row per stand and zone: its icon, its name and a chevron.
+    const rows = within(screen.getByRole('list', { name: 'Stands and zones' })).getAllByRole(
       'button',
     );
     expect(rows.map((r) => r.textContent)).toEqual([
@@ -1081,12 +1081,12 @@ describe('the panel (and the sheet body)', () => {
     expect(key.closest(slot('map'))).toBeNull();
     expect([...key.querySelectorAll('li')].map((li) => li.textContent)).toEqual([
       'Property line',
-      'Club area',
+      'Club zone',
       'Stand',
       'Stand you opened',
     ]);
     expect(key.querySelector(slot('propertyLine'))).toBeTruthy();
-    expect(key.querySelector(slot('area'))).toBeTruthy();
+    expect(key.querySelector(slot('zone'))).toBeTruthy();
   });
 });
 

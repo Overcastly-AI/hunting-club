@@ -218,7 +218,7 @@ export function Roster(props: { api: ClubApi }) {
 export const NO_OTHER_MEMBERS = {
   title: 'No other members yet',
   line: `Use ${INVITE_TITLE} above to make the Club QR code. Members scan it in the app (${CLUB_QR_SCAN_PATH}) or with their phone camera.`,
-  steps: ['Their app joins the club: its map, stands and areas.', MEMBER_SIGNS_IN],
+  steps: ['Their app joins the club: its map, stands and zones.', MEMBER_SIGNS_IN],
 } as const;
 
 const FILTERS: readonly { value: Filter; label: string }[] = [

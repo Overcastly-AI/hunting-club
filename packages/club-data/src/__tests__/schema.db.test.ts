@@ -7,7 +7,7 @@ import * as api from '../index';
 import { ANONYMOUS, SERVICE, can } from '../index';
 import { ATTR, epochSeconds, keys } from '../items';
 import { GSIS, TABLE_KEYS, TTL_ATTRIBUTE } from '../table';
-import { World, expectCode, keyOf } from '../testing/world';
+import { POLYGON, World, expectCode, keyOf } from '../testing/world';
 
 let w: World;
 beforeAll(async () => {
@@ -142,9 +142,9 @@ describe('validation', () => {
     );
   });
 
-  it('area boundary must be a GeoJSON polygon', async () => {
+  it('zone boundary must be a GeoJSON polygon', async () => {
     await expectCode(
-      w.data.createArea(SERVICE, oak(), {
+      w.data.createZone(SERVICE, oak(), {
         name: 'Pointy',
         boundary: { type: 'Point' as 'Polygon', coordinates: [0, 0] },
       }),
@@ -152,15 +152,13 @@ describe('validation', () => {
     );
   });
 
-  it("a stand cannot sit in another club's area", async () => {
-    const [north40] = await w.data.listAreas(SERVICE, oak());
+  it("a zone cannot belong to another club's property", async () => {
+    const [homeFarm] = await w.data.listProperties(SERVICE, oak());
     await expectCode(
-      w.data.createStand(SERVICE, pine(), {
+      w.data.createZone(SERVICE, pine(), {
         name: 'Stolen',
-        type: 'ladder',
-        lat: 40,
-        lon: -90,
-        areaId: north40!.id,
+        boundary: POLYGON,
+        propertyId: homeFarm!.id,
       }),
       'invalid',
     );

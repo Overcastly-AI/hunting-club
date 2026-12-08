@@ -11,6 +11,7 @@ import {
 
 describe('domain enums', () => {
   it('check-in mode keys match the app database CHECK constraint', () => {
+    // In a zone keeps the key it had as In an area: phones store it.
     expect(Object.values(CHECK_IN_MODE_KEYS)).toEqual(['stand', 'area', 'spot', 'moving']);
     for (const m of enumValues(CheckInMode)) {
       expect(CHECK_IN_MODE_BY_KEY[CHECK_IN_MODE_KEYS[m as CheckInMode]]).toBe(m);

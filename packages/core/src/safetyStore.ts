@@ -100,11 +100,21 @@ function listOf<T>(value: unknown, read: (entry: unknown) => T | undefined): T[]
     : [];
 }
 
+/**
+ * A saved place's zone under the key it was saved with before zones (`areaId`, the same mesh id),
+ * as `zoneId`: a check-in open across the app update stays open.
+ */
+function withZoneId(value: unknown): unknown {
+  if (!isRecord(value) || !('areaId' in value)) return value;
+  const { areaId, ...rest } = value;
+  return { zoneId: areaId, ...rest };
+}
+
 const readPlacement = (value: unknown): Placement | undefined => {
   const placement = readRecord<Placement>(
-    value,
+    withZoneId(value),
     { mode: isKnownMode },
-    { standId: isNumber, areaId: isNumber, pin: isLatLon, name: isString },
+    { standId: isNumber, zoneId: isNumber, pin: isLatLon, name: isString },
   );
   return placement && !placementProblem(placement) ? placement : undefined;
 };
@@ -164,11 +174,11 @@ function readOverdue(value: unknown): OverdueState {
 
 const readMemberCheckIn = (value: unknown): MemberCheckIn | undefined =>
   readRecord<MemberCheckIn>(
-    value,
+    withZoneId(value),
     { node: isNumber, mode: isKnownMode, checkInId: isNumber, since: isNumber },
     {
       standId: isNumber,
-      areaId: isNumber,
+      zoneId: isNumber,
       pin: isLatLon,
       until: isNumber,
       sentAt: isNumber,

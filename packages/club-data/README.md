@@ -40,13 +40,13 @@ inside trusted Lambdas (webhook, provisioning, map packs), or `ANONYMOUS`. Failu
 
 ## Access rules
 
-- Members, and guests whose pass hasn't expired, read their own club: club, roster, properties, stands, areas, map packs.
-- Admins update the club and manage properties, stands, areas, invites and the roster; only admins read or write the club secret (radio key).
+- Members, and guests whose pass hasn't expired, read their own club: club, roster, properties, stands, zones, map packs.
+- Admins update the club and manage properties, stands, zones, invites and the roster; only admins read or write the club secret (radio key).
 - Members edit only their own name, initials and radio, and may leave. A club always keeps one admin (`last_admin`).
 - Harvests: the hunter's own always; the rest of the club only while `shared`; admins may remove shared ones.
 - Subscriptions: admins read their club's. Only the service writes subscriptions, Stripe events and plans, writes map packs, and creates or deletes clubs. Anyone (even signed out) lists active plans.
 - Joining is `redeemInvite(token, profile)`: one transaction checks invite expiry and uses, the subscription status and plan, the seat limit (guests don't count), and duplicate membership.
-- Properties, stands and areas get a `meshId` (uint32, per club and kind, never reused, never changed), by the shared rule in `@huntclub/shared` `meshIds.ts`: counted from 1 by an atomic counter, or, for a place a phone made offline, the derived id it proposes (top half of uint32), claimed by a guard item. A derived id another place already claimed gets a counted id instead. Clients can never set a counted id.
+- Properties, stands and zones get a `meshId` (uint32, per club and kind, never reused, never changed), by the shared rule in `@huntclub/shared` `meshIds.ts`: counted from 1 by an atomic counter, or, for a place a phone made offline, the derived id it proposes (top half of uint32), claimed by a guard item. A derived id another place already claimed gets a counted id instead. Clients can never set a counted id.
 
 ## Item layout
 
@@ -57,7 +57,7 @@ store it only as epoch seconds in that attribute. `<club>` is the club id. Billi
 `STRIPE_EVENT#` partitions, the only ones the webhook's IAM policy (`dynamodb:LeadingKeys`)
 allows, so the webhook's transaction checks neither the club nor the plan.
 
-Properties (Milestone 15): a property write reads the club's other properties and areas, checks the
+Properties (Milestone 15): a property write reads the club's other properties and zones, checks the
 shared `propertyProblem` and the per-club cap, and lands only if the club item's `propertyVersion` is
 still the one read (a concurrent write makes it read again). A club stored before properties keeps
 its line as `boundary` / `acreage` on the club item until its first read or write moves it, in one
@@ -65,23 +65,23 @@ transaction conditioned on the line still being there, into its first property (
 mesh id 1) and gives its map packs that property's id. Club reads add `acreage` (the sum of the
 properties') and `boundary` (the first property's line, for app versions from before properties).
 
-| Entity                                                                   | PK                     | SK                           | GSI1PK                | GSI1SK        | TTL               |
-| ------------------------------------------------------------------------ | ---------------------- | ---------------------------- | --------------------- | ------------- | ----------------- |
-| Club (+ seat counters `seats`, `admins`; `propertyVersion`)              | `CLUB#<club>`          | `CLUB`                       |                       |               |                   |
-| Club secret                                                              | `CLUB#<club>`          | `SECRET`                     |                       |               |                   |
-| Subscription (followed one, + `stripeSubscriptionIds`, `billingVersion`) | `SUBSCRIPTION#<club>`  | `SUBSCRIPTION`               |                       |               |                   |
-| Member                                                                   | `CLUB#<club>`          | `MEMBER#<user>`              | `USER#<user>`         | `CLUB#<club>` | guest pass expiry |
-| Property                                                                 | `CLUB#<club>`          | `PROPERTY#<id>`              |                       |               |                   |
-| Area                                                                     | `CLUB#<club>`          | `AREA#<id>`                  |                       |               |                   |
-| Stand                                                                    | `CLUB#<club>`          | `STAND#<id>`                 |                       |               |                   |
-| Mesh id counter                                                          | `CLUB#<club>`          | `MESHID#<KIND>`              |                       |               |                   |
-| Derived mesh id claim                                                    | `CLUB#<club>`          | `MESHCLAIM#<KIND>#<mesh id>` |                       |               |                   |
-| Harvest (shared)                                                         | `CLUB#<club>`          | `HARVEST#<id>`               |                       |               |                   |
-| Map pack                                                                 | `CLUB#<club>`          | `MAPPACK#<id>`               |                       |               |                   |
-| Invite                                                                   | `INVITE#<token>`       | `INVITE`                     | `CLUB#<club>#INVITES` | `INVITE#<id>` | invite expiry     |
-| Plan                                                                     | `PLAN#<plan>`          | `PLAN`                       | `PLANS`               | `PLAN#<plan>` |                   |
-| Stripe event                                                             | `STRIPE_EVENT#<evt>`   | `STRIPE_EVENT`               |                       |               |                   |
-| Stripe subscription (guard and its state)                                | `SUBSCRIPTION#<sub_…>` | `STRIPE_SUBSCRIPTION`        |                       |               |                   |
+| Entity                                                                   | PK                     | SK                            | GSI1PK                | GSI1SK        | TTL               |
+| ------------------------------------------------------------------------ | ---------------------- | ----------------------------- | --------------------- | ------------- | ----------------- |
+| Club (+ seat counters `seats`, `admins`; `propertyVersion`)              | `CLUB#<club>`          | `CLUB`                        |                       |               |                   |
+| Club secret                                                              | `CLUB#<club>`          | `SECRET`                      |                       |               |                   |
+| Subscription (followed one, + `stripeSubscriptionIds`, `billingVersion`) | `SUBSCRIPTION#<club>`  | `SUBSCRIPTION`                |                       |               |                   |
+| Member                                                                   | `CLUB#<club>`          | `MEMBER#<user>`               | `USER#<user>`         | `CLUB#<club>` | guest pass expiry |
+| Property                                                                 | `CLUB#<club>`          | `PROPERTY#<id>`               |                       |               |                   |
+| Zone                                                                     | `CLUB#<club>`          | `AREA#<id>` (kept from areas) |                       |               |                   |
+| Stand                                                                    | `CLUB#<club>`          | `STAND#<id>`                  |                       |               |                   |
+| Mesh id counter                                                          | `CLUB#<club>`          | `MESHID#<KIND>`               |                       |               |                   |
+| Derived mesh id claim                                                    | `CLUB#<club>`          | `MESHCLAIM#<KIND>#<mesh id>`  |                       |               |                   |
+| Harvest (shared)                                                         | `CLUB#<club>`          | `HARVEST#<id>`                |                       |               |                   |
+| Map pack                                                                 | `CLUB#<club>`          | `MAPPACK#<id>`                |                       |               |                   |
+| Invite                                                                   | `INVITE#<token>`       | `INVITE`                      | `CLUB#<club>#INVITES` | `INVITE#<id>` | invite expiry     |
+| Plan                                                                     | `PLAN#<plan>`          | `PLAN`                        | `PLANS`               | `PLAN#<plan>` |                   |
+| Stripe event                                                             | `STRIPE_EVENT#<evt>`   | `STRIPE_EVENT`                |                       |               |                   |
+| Stripe subscription (guard and its state)                                | `SUBSCRIPTION#<sub_…>` | `STRIPE_SUBSCRIPTION`         |                       |               |                   |
 
 TTL deletion is lazy (it can lag by days), so expiry is always checked in code; TTL only cleans up.
 
@@ -96,10 +96,10 @@ TTL deletion is lazy (it can lag by days), so expiry is always checked in code; 
 | 5   | Add member / change role / remove                            | admin (remove: also self) | TransactWriteItems: member item + seat counters on the club item (`admins > 1` when an admin goes)                                                                                                                                                                                                                                                      |
 | 6   | Edit own profile                                             | self or admin             | UpdateItem member, `attribute_exists`                                                                                                                                                                                                                                                                                                                   |
 | 7   | Club secret read / reset                                     | admin                     | GetItem / Update `SECRET` (`keyVersion + 1`) with a club ConditionCheck                                                                                                                                                                                                                                                                                 |
-| 8   | Properties / stands / areas / harvests / map packs of a club | member                    | Query `CLUB#<club>`, `begins_with(SK, 'STAND#' …)`                                                                                                                                                                                                                                                                                                      |
-| 9   | Create stand or area                                         | admin                     | UpdateItem `ADD lastValue 1` on the counter (atomic mesh id), then TransactWriteItems: put + club check (+ area check for stands); a proposed derived id instead puts its claim guard in the transaction (taken: counter)                                                                                                                               |
-| 10  | Delete area / stand                                          | admin                     | DeleteItem, then clear `areaId` / `standId` on referencing stands and harvests                                                                                                                                                                                                                                                                          |
-| 11  | Log / edit a harvest                                         | the hunter                | TransactWriteItems: harvest + active-membership ConditionCheck (+ stand/area checks)                                                                                                                                                                                                                                                                    |
+| 8   | Properties / stands / zones / harvests / map packs of a club | member                    | Query `CLUB#<club>`, `begins_with(SK, 'STAND#' …)`                                                                                                                                                                                                                                                                                                      |
+| 9   | Create stand or zone                                         | admin                     | UpdateItem `ADD lastValue 1` on the counter (atomic mesh id), then TransactWriteItems: put + club check (+ zone check for stands); a proposed derived id instead puts its claim guard in the transaction (taken: counter)                                                                                                                               |
+| 10  | Delete zone / stand                                          | admin                     | DeleteItem, then clear `zoneId` / `standId` on referencing stands and harvests                                                                                                                                                                                                                                                                          |
+| 11  | Log / edit a harvest                                         | the hunter                | TransactWriteItems: harvest + active-membership ConditionCheck (+ stand/zone checks)                                                                                                                                                                                                                                                                    |
 | 12  | Invites of a club                                            | admin                     | Query GSI1 `CLUB#<club>#INVITES`                                                                                                                                                                                                                                                                                                                        |
 | 13  | Revoke an invite                                             | admin                     | Query GSI1 `CLUB#<club>#INVITES` / `INVITE#<id>`, DeleteItem `INVITE#<token>`                                                                                                                                                                                                                                                                           |
 | 14  | Redeem an invite                                             | signed-in user            | GetItem invite by token; TransactWriteItems: invite `uses + 1` (unexpired, uses left), subscription ConditionCheck (entitled status, same plan), member put (no active membership), club `seats + 1` (`seats < limit`)                                                                                                                                  |
@@ -130,7 +130,7 @@ Every case in the former `supabase/tests/database/*.sql` has a Jest test with th
 | `10_clubs_and_secrets.test.sql`          | 16    | `clubs-and-secrets.db.test.ts`    |
 | `20_club_members.test.sql`               | 17    | `members.db.test.ts`              |
 | `30_billing_and_service_tables.test.sql` | 17    | `billing.db.test.ts`              |
-| `40_invites_areas_stands.test.sql`       | 19    | `invites-areas-stands.db.test.ts` |
+| `40_invites_zones_stands.test.sql`       | 19    | `invites-zones-stands.db.test.ts` |
 | `45_mesh_ids.test.sql`                   | 10    | `mesh-ids.db.test.ts`             |
 | `50_harvests.test.sql`                   | 14    | `harvests.db.test.ts`             |
 | `60_redeem_invite.test.sql`              | 21    | `redeem-invite.db.test.ts`        |

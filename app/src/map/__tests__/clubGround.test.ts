@@ -31,16 +31,16 @@ const HOME = { id: 'home', boundary: LINE };
 const EAST = { id: 'east', boundary: EAST_LINE };
 
 describe('propertyBounds', () => {
-  it('is the property lines, else the areas and stands, else the map packs, else nothing', () => {
+  it('is the property lines, else the zones and stands, else the map packs, else nothing', () => {
     const packs = [{ bounds: PACK_BOX }];
-    const areas = Object.values(SAMPLE_PROPERTY.areas);
+    const zones = Object.values(SAMPLE_PROPERTY.zones);
     // The line alone, as the web admin's club map opens (shared clubGroundBounds).
-    expect(propertyBounds({ properties: [HOME], areas, packs, stands: STANDS })).toEqual(
+    expect(propertyBounds({ properties: [HOME], zones, packs, stands: STANDS })).toEqual(
       polygonBounds(LINE),
     );
-    expect(propertyBounds({ properties: [], areas, packs, stands: STANDS })).toEqual(
+    expect(propertyBounds({ properties: [], zones, packs, stands: STANDS })).toEqual(
       clubGroundBounds({
-        areas: areas.map((a) => a.boundary),
+        zones: zones.map((a) => a.boundary),
         points: STANDS.map((s) => [s.position.lon, s.position.lat] as const),
       }),
     );

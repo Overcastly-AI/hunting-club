@@ -1,8 +1,8 @@
 // The screenshot mode's sample club, built from the one sample property (@huntclub/shared/sample,
-// the web's sign-in backdrop): its stands and areas, three other hunters' radios at fixed places,
+// the web's sign-in backdrop): its stands and zones, three other hunters' radios at fixed places,
 // and a short club chat. Made up; nothing here comes from a radio or the network.
 import type { MemberCheckIn } from '@huntclub/core';
-import { CHECK_IN_MODE_BY_KEY, SharedShapeKind } from '@huntclub/mesh';
+import { SharedShapeKind } from '@huntclub/mesh';
 import { DAY_MS, type Member, MINUTE_MS, polygonBounds, SECOND_MS } from '@huntclub/shared';
 import {
   SAMPLE_CLUB_ID,
@@ -21,13 +21,14 @@ import {
 import {
   openClubStands,
   openStandOnMap,
-  type ClubArea,
+  type ClubZone,
   type ClubStand,
 } from '../checkin/placement';
 import type { ClubEntitlement } from '../club/entitlement';
 import type { ClubGround, ClubSnapshot } from '../club/store';
 import type { MyProfile } from '../db/appState';
 import type { MapNames, MapNode } from '../map/meshMapData';
+import { HUNTER_PLACE_MODES } from '../map/place';
 import type { HunterOnMap, HunterPlace, MapData } from '../map/types';
 
 /**
@@ -47,7 +48,7 @@ const [west, south, east, north] = polygonBounds(SAMPLE_PROPERTY.boundary);
  */
 export const SCREENSHOT_HERE = { lat: (south + north) / 2, lon: (west + east) / 2 };
 
-const { north: northArea, creek: creekArea } = SAMPLE_PROPERTY.areas;
+const { north: northZone, creek: creekZone } = SAMPLE_PROPERTY.zones;
 
 /** The club's open (active) stands, as check-in offers them; closed stands are hidden. */
 const activeStands = SAMPLE_PROPERTY.stands.filter((s) => s.active);
@@ -82,7 +83,7 @@ const HUNTERS: readonly Hunter[] = [
     displayName: 'Ruth K.',
     initials: 'RK',
     position: { lat: 40.0126, lon: -89.9938 },
-    place: { kind: 'moving', areaName: northArea.name },
+    place: { kind: 'moving', zoneName: northZone.name },
     heardMinutesAgo: 1,
     outForMinutes: 110,
   },
@@ -91,7 +92,7 @@ const HUNTERS: readonly Hunter[] = [
     displayName: 'Sam L.',
     initials: 'SL',
     position: { lat: 40.0027, lon: -89.9915 },
-    place: { kind: 'area', name: creekArea.name },
+    place: { kind: 'zone', name: creekZone.name },
     heardMinutesAgo: 6,
     outForMinutes: 85,
   },
@@ -115,10 +116,10 @@ export const SCREENSHOT_USER_ID = '3c8e1f2a-4b5d-4e6f-8a9b-0c1d2e3f4a0a';
 /**
  * The sample club as a sync saves it on the phone (the shared sample records), with this phone's
  * hunter as its admin and its features open: so the Club tab offers Edit club map and the club
- * map editor opens on its property, its areas and stands.
+ * map editor opens on its property, its zones and stands.
  */
 export function screenshotClubSnapshot(): ClubSnapshot {
-  const { club, properties, areas, stands } = sampleClubRecords();
+  const { club, properties, zones, stands } = sampleClubRecords();
   const membership: Member = {
     clubId: SAMPLE_CLUB_ID,
     userId: SCREENSHOT_USER_ID,
@@ -130,7 +131,7 @@ export function screenshotClubSnapshot(): ClubSnapshot {
   return {
     club,
     properties,
-    areas,
+    zones,
     stands,
     membership,
     // The roster: this phone's hunter (the admin) and the three other hunters out today.
@@ -153,8 +154,8 @@ export function screenshotClubSnapshot(): ClubSnapshot {
   };
 }
 
-/** Stands and areas for Check In: Creek Stand is taken (Dale is in it). */
-export const SCREENSHOT_CLUB: { stands: readonly ClubStand[]; areas: readonly ClubArea[] } = {
+/** Stands and zones for Check In: Creek Stand is taken (Dale is in it). */
+export const SCREENSHOT_CLUB: { stands: readonly ClubStand[]; zones: readonly ClubZone[] } = {
   stands: activeStands.map((s, i) => ({
     meshId: i + 1,
     name: s.name,
@@ -162,14 +163,14 @@ export const SCREENSHOT_CLUB: { stands: readonly ClubStand[]; areas: readonly Cl
     position: { lat: s.lat, lon: s.lon },
     ...(s.name === creekStand.name ? { occupiedBy: HUNTERS[0]!.displayName } : {}),
   })),
-  areas: [northArea, creekArea].map((a, i) => ({
+  zones: [northZone, creekZone].map((a, i) => ({
     meshId: i + 1,
     name: a.name,
     boundary: a.boundary,
   })),
 };
 
-/** The club's property and its areas, as the Map tab draws them for every member. */
+/** The club's property and its zones, as the Map tab draws them for every member. */
 export const SCREENSHOT_GROUND: ClubGround = {
   properties: sampleClubRecords().properties.map(({ id, name, boundary, acreage }) => ({
     id,
@@ -178,8 +179,8 @@ export const SCREENSHOT_GROUND: ClubGround = {
     ...(acreage === undefined ? {} : { acreage }),
     synced: true,
   })),
-  areas: SCREENSHOT_CLUB.areas.map((a) => ({
-    id: `area-${a.meshId}`,
+  zones: SCREENSHOT_CLUB.zones.map((a) => ({
+    id: `zone-${a.meshId}`,
     name: a.name,
     boundary: a.boundary!,
     synced: true,
@@ -293,13 +294,13 @@ const meshIdOf = (places: readonly { meshId: number; name: string }[], name: str
 /** A hunter's open check-in as the board's radio heard it, from their place on the map. */
 function checkInOf(hunter: Hunter, i: number, now: number): MemberCheckIn {
   const { place } = hunter;
-  const areaName =
-    place.kind === 'area' ? place.name : place.kind === 'moving' ? place.areaName : undefined;
+  const zoneName =
+    place.kind === 'zone' ? place.name : place.kind === 'moving' ? place.zoneName : undefined;
   return {
     node: hunter.node,
-    mode: CHECK_IN_MODE_BY_KEY[place.kind],
+    mode: HUNTER_PLACE_MODES[place.kind],
     ...(place.kind === 'stand' ? { standId: meshIdOf(SCREENSHOT_CLUB.stands, place.name) } : {}),
-    ...(areaName ? { areaId: meshIdOf(SCREENSHOT_CLUB.areas, areaName) } : {}),
+    ...(zoneName ? { zoneId: meshIdOf(SCREENSHOT_CLUB.zones, zoneName) } : {}),
     checkInId: 0x4000 + i,
     since: now - hunter.outForMinutes * MINUTE_MS,
   };
@@ -328,7 +329,7 @@ function nodeRecord(
 /**
  * What the clubhouse board's own radio knows (the board shot): itself, the three other hunters'
  * radios where the map puts them and their open check-ins, the club's open stands and the names
- * of its stands and areas.
+ * of its stands and zones.
  */
 export function screenshotBoard(now: number) {
   const nodes = new Map<number, MapNode>([
@@ -355,10 +356,10 @@ export function screenshotBoard(now: number) {
     ),
   ]);
   const standNames = new Map(SCREENSHOT_CLUB.stands.map((s) => [s.meshId, s.name]));
-  const areaNames = new Map(SCREENSHOT_CLUB.areas.map((a) => [a.meshId, a.name]));
+  const zoneNames = new Map(SCREENSHOT_CLUB.zones.map((a) => [a.meshId, a.name]));
   const names: MapNames = {
     stand: (meshId) => standNames.get(meshId),
-    area: (meshId) => areaNames.get(meshId),
+    zone: (meshId) => zoneNames.get(meshId),
   };
   return {
     myNodeNum: SCREENSHOT_BOARD_NODE,

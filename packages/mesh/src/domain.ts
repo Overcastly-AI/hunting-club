@@ -14,15 +14,19 @@ export { HARVEST_SEXES, type HarvestSexKey };
 
 export enum CheckInMode {
   Stand = 1,
-  Area = 2,
+  /** In a zone (club; was "In an area": the same wire code). */
+  Zone = 2,
   Spot = 3,
   Moving = 4,
 }
 
-/** Database / JSON keys for CheckInMode (matches `check_ins.mode`). */
+/**
+ * Database / JSON keys for CheckInMode (matches `check_ins.mode`). A zone keeps the key it had as
+ * an area: it is stored on phones (check-ins, harvests) and in their columns' checks.
+ */
 export const CHECK_IN_MODE_KEYS = {
   [CheckInMode.Stand]: 'stand',
-  [CheckInMode.Area]: 'area',
+  [CheckInMode.Zone]: 'area',
   [CheckInMode.Spot]: 'spot',
   [CheckInMode.Moving]: 'moving',
 } as const satisfies Record<CheckInMode, string>;

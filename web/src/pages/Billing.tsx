@@ -211,7 +211,7 @@ function PlanCard(props: {
   if (!subscription)
     return (
       <Notice tone="info" title="No subscription yet.">
-        Start the free trial below. Club stands, areas and the property line reach members once the
+        Start the free trial below. Club stands, zones and the property line reach members once the
         club is paid for.
       </Notice>
     );

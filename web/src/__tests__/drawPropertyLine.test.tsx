@@ -91,8 +91,8 @@ describe("the map's ground", () => {
     expect(ground.style).toEqual(
       withClubLayers(buildMapStyle(DEFAULT_LAYER_CHOICES, { theme: 'dark' }), {
         ...SAMPLE_GEOMETRY,
-        hotAreaId: null,
-        areaOpacity: overlayOpacity(DEFAULT_LAYER_CHOICES, 'areas'),
+        hotZoneId: null,
+        zoneOpacity: overlayOpacity(DEFAULT_LAYER_CHOICES, 'areas'),
         theme: 'dark',
         light: false,
       }),
@@ -171,7 +171,7 @@ describe("the map's ground", () => {
     }
   });
 
-  it('opens on the property line alone, however far off an area or stand is drawn', () => {
+  it('opens on the property line alone, however far off a zone or stand is drawn', () => {
     const zoomOf = (props: Partial<ComponentProps<typeof ClubMap>>) => {
       const { unmount } = render(<ClubMap {...SAMPLE_PLAN} label="Club" interactive {...props} />);
       const map = screen.getByRole('application', { name: /^Club/ });
@@ -179,10 +179,10 @@ describe("the map's ground", () => {
       unmount();
       return at;
     };
-    // The dev club: the line in Illinois, an area and a stand in Alabama (UI Director,
+    // The dev club: the line in Illinois, a zone and a stand in Alabama (UI Director,
     // 2026-12-06: it opened at zoom 5.8 over the Midwest).
     const far = { lon: -85.8086, lat: 33.4853 };
-    const farArea = {
+    const farZone = {
       id: 'far',
       name: 'Far',
       boundary: {
@@ -197,11 +197,11 @@ describe("the map's ground", () => {
       },
     };
     const farStand = { ...SAMPLE_PLAN.stands[0]!, id: 'far-stand', ...far };
-    const lineOnly = zoomOf({ areas: [], stands: [] });
-    expect(zoomOf({ areas: [farArea], stands: [farStand] })).toEqual(lineOnly);
+    const lineOnly = zoomOf({ zones: [], stands: [] });
+    expect(zoomOf({ zones: [farZone], stands: [farStand] })).toEqual(lineOnly);
     expect(Number(lineOnly[0])).toBeGreaterThan(13);
-    // With no line, it opens on the areas and stands.
-    const noLine = zoomOf({ properties: [], areas: [farArea], stands: [] });
+    // With no line, it opens on the zones and stands.
+    const noLine = zoomOf({ properties: [], zones: [farZone], stands: [] });
     expect(Number(noLine[0])).toBeGreaterThan(13);
   });
 
@@ -224,7 +224,7 @@ describe("the map's ground", () => {
   });
 
   it('is not offered with nothing to fit', () => {
-    render(<ClubMap areas={[]} stands={[]} label="Empty" interactive />);
+    render(<ClubMap zones={[]} stands={[]} label="Empty" interactive />);
     const controls = within(screen.getByRole('group', { name: 'Map controls' }));
     expect(controls.queryByRole('button', { name: APP_LABELS.fitProperty })).toBeNull();
   });
@@ -232,7 +232,7 @@ describe("the map's ground", () => {
   it('starts over the lower 48 when there is nothing to fit', async () => {
     render(
       <ClubMap
-        areas={[]}
+        zones={[]}
         stands={[]}
         label="Empty"
         interactive
@@ -256,7 +256,7 @@ const PROPERTY = sampleData().properties[0]!.name;
 /** My club for a club with no property yet, zoomed in to about 2 m per px, adding one. */
 async function noLineYet() {
   const data = sampleData();
-  const view = await renderSignedIn({ ...data, properties: [], areas: [], stands: [] });
+  const view = await renderSignedIn({ ...data, properties: [], zones: [], stands: [] });
   for (let i = 0; i < 12; i++) fireEvent.keyDown(ground(), { key: '+' });
   const save = vi.spyOn(view.client, 'createProperty');
   await addToMap('property');
@@ -308,7 +308,7 @@ describe('drawing the property line on My club', () => {
     expect(boundary.type).toBe('Polygon');
     expect((boundary.coordinates[0] as unknown[]).length).toBe(5);
     expect(propertyLineProblem(boundary)).toBeNull();
-    // Saved: the property is the club's, and its row in Stands and areas opens it again.
+    // Saved: the property is the club's, and its row in Stands and zones opens it again.
     expect(await screen.findByRole('button', { name: `Edit ${PROPERTY}` })).toBeTruthy();
     expect(screen.getByText('Property saved')).toBeTruthy();
     // MapLibre draws it, where the ground says.
@@ -415,7 +415,7 @@ describe('drawing the property line on My club', () => {
 
   it("edits the club's line from the Needs you row too, and says why the club service refused a save", async () => {
     const data = sampleData();
-    const view = await renderSignedIn({ ...data, properties: [], areas: [], stands: [] });
+    const view = await renderSignedIn({ ...data, properties: [], zones: [], stands: [] });
     const needs = (await screen.findByRole('heading', { level: 2, name: /^Needs you/ })).closest(
       'section',
     )!;
@@ -445,11 +445,11 @@ describe('drawing the property line on My club', () => {
 
 /**
  * My club with the sample property, its line open in the editor and the club API watched; with
- * `noAreas`, a club with no areas yet (a line moved or redrawn away from its areas is refused).
+ * `noZones`, a club with no zones yet (a line moved or redrawn away from its zones is refused).
  */
-async function editLine(noAreas = false) {
+async function editLine(noZones = false) {
   const data = sampleData();
-  const view = await renderSignedIn(noAreas ? { ...data, areas: [], stands: [] } : data);
+  const view = await renderSignedIn(noZones ? { ...data, zones: [], stands: [] } : data);
   await screen.findByRole('button', { name: ADD_MENU });
   const save = vi.spyOn(view.client, 'updateProperty');
   await openPropertyEditor(PROPERTY);
@@ -504,14 +504,14 @@ describe('moving and redrawing the property line by touch (UAT 2026-12-05, iPhon
     expect(shapeAcres(moved)).toBeCloseTo(shapeAcres(SAMPLE_PROPERTY.boundary), 0);
   });
 
-  it('refuses a line moved off its areas, naming the area it leaves outside, and sends nothing', async () => {
+  it('refuses a line moved off its zones, naming the zone it leaves outside, and sends nothing', async () => {
     const { save } = await editLine();
     for (let i = 0; i < 6; i++) fireEvent.keyDown(ground(), { key: 'ArrowRight', shiftKey: true });
     fireEvent.click(tool('Move shape to the cross'));
     fireEvent.click(tool('Done'));
-    const [area] = sampleData().areas;
+    const [zone] = sampleData().zones;
     expect((await screen.findByRole('alert')).textContent).toBe(
-      PROPERTY_PROBLEMS.leavesZoneOutside(area!.name),
+      PROPERTY_PROBLEMS.leavesZoneOutside(zone!.name),
     );
     expect(save).not.toHaveBeenCalled();
   });

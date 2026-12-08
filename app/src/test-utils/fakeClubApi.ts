@@ -1,11 +1,11 @@
 import { clubChannelSet, encodeJoinUrl, generatePartyChannelSet } from '@huntclub/mesh';
 import { seededRandom } from '@huntclub/mesh/testing';
 import {
-  type Area,
-  type AreaCreate,
-  AreaCreateSchema,
-  type AreaUpdate,
-  AreaUpdateSchema,
+  type Zone,
+  type ZoneCreate,
+  ZoneCreateSchema,
+  type ZoneUpdate,
+  ZoneUpdateSchema,
   BASEMAPS,
   ClubApiRequestError,
   type ClubApiClient,
@@ -107,8 +107,8 @@ export const FIELD_BLIND = {
   lon: -90.002,
 } as const satisfies Pick<StandCreate, 'name' | 'type' | 'lat' | 'lon'>;
 
-/** A club area as the API lists it: `meshId` makes its id, `over` its name and shape. */
-export function area(meshId: number, over: Pick<Area, 'name' | 'boundary'>): Area {
+/** A club zone as the API lists it: `meshId` makes its id, `over` its name and shape. */
+export function zone(meshId: number, over: Pick<Zone, 'name' | 'boundary'>): Zone {
   return {
     id: `00000000-0000-4000-8000-a${String(meshId).padStart(11, '0')}`,
     clubId: CLUB_ID,
@@ -162,7 +162,7 @@ export function mapPack(id: string, over: Partial<MapPack> = {}): MapPack {
 /**
  * An in-memory club API with one club ("Oak Ridge"); every method is a jest mock. The phone's
  * account is a member, or with `admin` the club's admin, who may change its properties,
- * stands and areas and read its radio key (the shared schemas check what is sent, as the real
+ * stands and zones and read its radio key (the shared schemas check what is sent, as the real
  * API does). The account is on the roster once it redeems an invite, or from the start with
  * `onRoster` (e.g. the admin who set the club up on the web).
  */
@@ -172,8 +172,8 @@ export function fakeClubApi(
     offline?: boolean;
     mapPacks?: () => MapPack[];
     admin?: boolean;
-    /** The club's areas (none by default). */
-    areas?: Area[];
+    /** The club's zones (none by default). */
+    zones?: Zone[];
     /** The club's properties (none by default). */
     properties?: Property[];
     /** Shorthand for one property named after the club with this line (PROPERTY_ID). */
@@ -221,9 +221,9 @@ export function fakeClubApi(
     return found;
   };
   const stands: Stand[] = options.stands ?? [stand(1, 'Creek Stand'), stand(2, 'Ridge Ladder')];
-  const areas: Area[] = (options.areas ?? []).map((a) => ({ ...a }));
-  const findArea = (id: string) => {
-    const found = areas.find((a) => a.id === id);
+  const zones: Zone[] = (options.zones ?? []).map((a) => ({ ...a }));
+  const findZone = (id: string) => {
+    const found = zones.find((a) => a.id === id);
     if (!found) throw new ClubApiRequestError('not_found', 404);
     return found;
   };
@@ -271,8 +271,8 @@ export function fakeClubApi(
     }),
     listMembers: offline(() => [member, ...(options.others ?? [])]),
     listStands: offline(() => [...stands]),
-    listAreas: offline(() => [...areas]),
-    // Admins place, move and rename stands, and add, redraw, rename and delete areas.
+    listZones: offline(() => [...zones]),
+    // Admins place, move and rename stands, and add, redraw, rename and delete zones.
     createStand: asAdmin((_clubId: string, create: StandCreate) => {
       const { meshId: proposed, ...fields } = StandCreateSchema.parse(create);
       const meshId = keptOrCounted(stands, proposed, 0);
@@ -291,21 +291,21 @@ export function fakeClubApi(
       stands.splice(found, 1);
       return undefined;
     }),
-    createArea: asAdmin((_clubId: string, create: AreaCreate) => {
-      const { meshId: proposed, ...fields } = AreaCreateSchema.parse(create);
-      const meshId = keptOrCounted(areas, proposed, 100);
-      const made: Area = {
-        ...area(meshId, { name: '', boundary: { type: 'Polygon', coordinates: [] } }),
+    createZone: asAdmin((_clubId: string, create: ZoneCreate) => {
+      const { meshId: proposed, ...fields } = ZoneCreateSchema.parse(create);
+      const meshId = keptOrCounted(zones, proposed, 100);
+      const made: Zone = {
+        ...zone(meshId, { name: '', boundary: { type: 'Polygon', coordinates: [] } }),
         ...fields,
       };
-      areas.push(made);
+      zones.push(made);
       return made;
     }),
-    updateArea: asAdmin((_clubId: string, id: string, patch: AreaUpdate) =>
-      Object.assign(findArea(id), AreaUpdateSchema.parse(patch)),
+    updateZone: asAdmin((_clubId: string, id: string, patch: ZoneUpdate) =>
+      Object.assign(findZone(id), ZoneUpdateSchema.parse(patch)),
     ),
-    deleteArea: asAdmin((_clubId: string, id: string) => {
-      areas.splice(areas.indexOf(findArea(id)), 1);
+    deleteZone: asAdmin((_clubId: string, id: string) => {
+      zones.splice(zones.indexOf(findZone(id)), 1);
       return undefined;
     }),
     listHarvests: offline(() => []),

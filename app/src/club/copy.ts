@@ -79,7 +79,7 @@ export const clubCopy = {
     syncing: 'Updating…',
     syncFailed: 'Could not reach the club service. Your club still works on the radio.',
     unavailable: 'Club sign-in is not available yet.',
-    /** Another phone changed the club's stands or areas (heard over the radio); not synced here yet. */
+    /** Another phone changed the club's stands or zones (heard over the radio); not synced here yet. */
     mapBehind: 'The club map changed. It updates when you have signal.',
   },
   signIn: signInCopy,
@@ -99,7 +99,7 @@ export const clubCopy = {
     joined: 'You joined the club on the radio.',
     /** Signed out: the one step left, said before the button that takes it. */
     signInNext:
-      'Sign in once with your email to finish joining. The club then adds you to its roster and sends its map, stands and areas.',
+      'Sign in once with your email to finish joining. The club then adds you to its roster and sends its map, stands and zones.',
     signInToFinish: 'Sign in to finish joining',
     joining: 'Joining…',
     saveFailed: 'Could not save the club on this phone. Try again.',

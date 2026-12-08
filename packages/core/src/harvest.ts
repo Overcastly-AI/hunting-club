@@ -24,7 +24,7 @@ export interface HarvestToShare {
   note?: string;
   placement?: Partial<Pick<Placement, 'mode'>> & {
     standId?: number;
-    areaId?: number;
+    zoneId?: number;
     pin?: { lat: number; lon: number };
   };
 }
@@ -42,7 +42,7 @@ export function harvestShareMessage(
     sex: HARVEST_SEX_CODES[harvest.sex],
     ...(p.mode !== undefined ? { mode: p.mode } : {}),
     ...(p.standId ? { standId: p.standId } : {}),
-    ...(p.areaId ? { areaId: p.areaId } : {}),
+    ...(p.zoneId ? { zoneId: p.zoneId } : {}),
     ...(p.pin ? { pin: p.pin } : {}),
   };
   let note = [...(harvest.note?.trim() ?? '')];

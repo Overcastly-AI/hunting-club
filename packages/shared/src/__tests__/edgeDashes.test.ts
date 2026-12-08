@@ -119,7 +119,7 @@ describe('edgeDashes', () => {
     expect(edgeDashes([multi], LAYOUT)).toEqual([...outer, ...hole]);
   });
 
-  it('draws nothing for no areas or an empty ring', () => {
+  it('draws nothing for no zones or an empty ring', () => {
     expect(edgeDashes([], LAYOUT)).toEqual([]);
     expect(edgeDashes([polygon([])], LAYOUT)).toEqual([]);
   });

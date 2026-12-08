@@ -1,6 +1,6 @@
 import { AREA_LABEL_SPACING } from '@huntclub/design';
 import type { MapStyleLayer } from '@huntclub/shared';
-import { areaDashes, areaLayers } from '@huntclub/shared/clubLayers';
+import { zoneDashes, zoneLayers } from '@huntclub/shared/clubLayers';
 import {
   GeoJSONSource,
   Layer,
@@ -12,10 +12,10 @@ import { Pressable } from 'react-native';
 
 import { sizes } from '../../theme';
 import { useClubMarkPicture } from '../mapStyleTheme';
-import type { AreaLabel, LabelledArea } from '../mapLabels';
+import type { ZoneLabel, LabelledZone } from '../mapLabels';
 import { MapLabel } from './MapLabel';
 
-/** A shared layer definition (`areaLayers`, `propertyLineLayers`) as this MapLibre's Layer. */
+/** A shared layer definition (`zoneLayers`, `propertyLineLayers`) as this MapLibre's Layer. */
 export function StyleLayer({ layer }: { layer: MapStyleLayer }) {
   return (
     <Layer
@@ -29,47 +29,47 @@ export function StyleLayer({ layer }: { layer: MapStyleLayer }) {
 }
 
 /**
- * The club's areas (docs/DESIGN.md "Map chrome" 7): the shared `areaLayers`, each outline one
- * 2 px dashed line in the area colour over a wider light halo and a light wash of the colour,
+ * The club's zones (docs/DESIGN.md "Map chrome" 7): the shared `zoneLayers`, each outline one
+ * 2 px dashed line in the zone colour over a wider light halo and a light wash of the colour,
  * the same in both themes like the other map symbols; on the light Topo basemap the halo is drawn
  * whole. The Map tab (every member), the clubhouse board and the club map editor draw it.
  * `opacity` (the Map layers sheet's Low, Medium or Full) fades the wash, the halo and the dashes
  * together.
  */
-export function AreasLayer({
-  areas,
+export function ZonesLayer({
+  zones,
   onLight,
-  id = 'club-areas',
+  id = 'club-zones',
   opacity = 1,
 }: {
-  areas: readonly LabelledArea[];
+  zones: readonly LabelledZone[];
   onLight: boolean;
   /** The layer's id: one per map. */
   id?: string;
-  /** The hunter's chosen opacity for club areas (shared `overlayOpacity`). */
+  /** The hunter's chosen opacity for club zones (shared `overlayOpacity`). */
   opacity?: number;
 }) {
   const shapes = useMemo<GeoJSON.FeatureCollection>(
     () => ({
       type: 'FeatureCollection',
-      features: areas.map((area) => ({
+      features: zones.map((zone) => ({
         type: 'Feature' as const,
-        properties: { name: area.name },
-        geometry: area.boundary as unknown as GeoJSON.Geometry,
+        properties: { name: zone.name },
+        geometry: zone.boundary as unknown as GeoJSON.Geometry,
       })),
     }),
-    [areas],
+    [zones],
   );
   const dashes = useMemo<GeoJSON.FeatureCollection>(
     () => ({
       type: 'FeatureCollection',
-      features: areaDashes(areas.map((area) => area.boundary)),
+      features: zoneDashes(zones.map((zone) => zone.boundary)),
     }),
-    [areas],
+    [zones],
   );
   const picture = useClubMarkPicture().area;
   if (shapes.features.length === 0) return null;
-  const layers = areaLayers(id, picture, { onLight, opacity });
+  const layers = zoneLayers(id, picture, { onLight, opacity });
   return (
     <>
       <GeoJSONSource id={id} data={shapes}>
@@ -88,17 +88,17 @@ export function AreasLayer({
 }
 
 /**
- * The areas' names (`mapLabels`): each centred inside its area's north edge, or moved off a stand
+ * The zones' names (`mapLabels`): each centred inside its zone's north edge, or moved off a stand
  * it would cover. On the Map tab names take no taps, so a tap there reaches the map or the stand
  * under it. In the club map editor (`onPress`, admins only) a name is a 48 px button that opens
- * its area, spoken as `spoken(id)` (its full name, not the cut one).
+ * its zone, spoken as `spoken(id)` (its full name, not the cut one).
  */
-export function AreaNames({
+export function ZoneNames({
   labels,
   onPress,
   spoken,
 }: {
-  labels: readonly AreaLabel[];
+  labels: readonly ZoneLabel[];
   onPress?: (id: string) => void;
   spoken?: (id: string) => string;
 }) {
@@ -107,7 +107,7 @@ export function AreaNames({
       {labels.map((label) => {
         const name = (
           <MapLabel
-            testID="area-label"
+            testID="zone-label"
             text={label.text}
             pointerEvents="none"
             letterSpacing={AREA_LABEL_SPACING}
@@ -116,14 +116,14 @@ export function AreaNames({
         return (
           <Marker
             key={label.id}
-            id={`area-name-${label.id}`}
+            id={`zone-name-${label.id}`}
             lngLat={[label.position.lon, label.position.lat]}
             anchor="center"
             offset={[0, label.dy]}
           >
             {onPress ? (
               <Pressable
-                testID="area-button"
+                testID="zone-button"
                 accessibilityRole="button"
                 accessibilityLabel={spoken ? spoken(label.id) : label.text}
                 onPress={() => onPress(label.id)}

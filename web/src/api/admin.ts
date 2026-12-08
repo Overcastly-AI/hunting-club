@@ -80,7 +80,7 @@ export function adminApi(client: ClubApiClient, session?: Pick<ClubSession, 'use
     if (!id) throw new NoClubError();
     return onClub(id, call, retry);
   };
-  /** A change (property, stand, area, invite, map pack, Checkout, billing portal): never retried on another club. */
+  /** A change (property, stand, zone, invite, map pack, Checkout, billing portal): never retried on another club. */
   const changeClub = <T>(call: (clubId: string) => Promise<T>) => withClub(call, false);
 
   return {
@@ -129,13 +129,13 @@ export function adminApi(client: ClubApiClient, session?: Pick<ClubSession, 'use
     listInvites: () => withClub((id) => client.listInvites(id)),
     searchAddress: (address) => withClub((id) => client.geocodeAddress(id, address)),
     listStands: () => withClub((id) => client.listStands(id)),
-    listAreas: () => withClub((id) => client.listAreas(id)),
+    listZones: () => withClub((id) => client.listZones(id)),
     createStand: (stand) => changeClub((id) => client.createStand(id, stand)),
     updateStand: (standId, patch) => changeClub((id) => client.updateStand(id, standId, patch)),
     deleteStand: (standId) => changeClub((id) => client.deleteStand(id, standId)),
-    createArea: (area) => changeClub((id) => client.createArea(id, area)),
-    updateArea: (areaId, patch) => changeClub((id) => client.updateArea(id, areaId, patch)),
-    deleteArea: (areaId) => changeClub((id) => client.deleteArea(id, areaId)),
+    createZone: (zone) => changeClub((id) => client.createZone(id, zone)),
+    updateZone: (zoneId, patch) => changeClub((id) => client.updateZone(id, zoneId, patch)),
+    deleteZone: (zoneId) => changeClub((id) => client.deleteZone(id, zoneId)),
     listHarvests: () => withClub((id) => client.listHarvests(id)),
     listMapPacks: () => withClub((id) => client.listMapPacks(id)),
     requestMapPack: (propertyId, basemap) =>

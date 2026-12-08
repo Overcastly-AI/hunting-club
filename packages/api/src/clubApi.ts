@@ -94,7 +94,7 @@ const secretJson = (s: ClubSecret): ClubSecretResponse => ({
   channelKey: Buffer.from(s.channelKey).toString('base64'),
 });
 
-/** CRUD routes for one club collection with the same shape (properties, stands, areas, harvests). */
+/** CRUD routes for one club collection with the same shape (properties, stands, zones, harvests). */
 function collectionRoutes<Create, Update>(
   paths: { collection: ApiPath; item: ApiPath },
   ops: {
@@ -231,14 +231,17 @@ function routes(data: ClubData): Route<Ctx>[] {
         remove: data.deleteStand,
       },
     ),
-    ...collectionRoutes(
-      { collection: API_PATHS.areas, item: API_PATHS.area },
-      {
-        list: data.listAreas,
-        create: data.createArea,
-        update: data.updateArea,
-        remove: data.deleteArea,
-      },
+    // Zones, also at their path from before zones (areas) for apps that still call it.
+    ...[
+      { collection: API_PATHS.zones, item: API_PATHS.zone },
+      { collection: API_PATHS.oldAppZones, item: API_PATHS.oldAppZone },
+    ].flatMap((paths) =>
+      collectionRoutes(paths, {
+        list: data.listZones,
+        create: data.createZone,
+        update: data.updateZone,
+        remove: data.deleteZone,
+      }),
     ),
     ...collectionRoutes(
       { collection: API_PATHS.harvests, item: API_PATHS.harvest },

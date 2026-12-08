@@ -62,7 +62,7 @@ export interface SavedHelp {
 export interface HelpOptions {
   /** Our current location (GPS); spec: current location, not just the stand. */
   getLocation: () => LatLon | undefined;
-  /** Adds the check-in mode/stand/area when checked in. */
+  /** Adds the check-in mode/stand/zone when checked in. */
   checkIns?: CheckInController;
   schedule?: Partial<HelpRetrySchedule>;
 }
@@ -243,7 +243,7 @@ export class HelpRequester extends Emitter<{ change: HelpState }> {
       msg.mode = open.placement.mode;
       if ('standId' in open.placement && open.placement.standId)
         msg.standId = open.placement.standId;
-      if ('areaId' in open.placement && open.placement.areaId) msg.areaId = open.placement.areaId;
+      if ('zoneId' in open.placement && open.placement.zoneId) msg.zoneId = open.placement.zoneId;
     }
     const pin = this.opts.getLocation() ?? open?.placement.pin;
     if (pin) msg.pin = pin;

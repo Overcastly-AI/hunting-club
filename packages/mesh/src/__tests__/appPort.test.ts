@@ -32,11 +32,11 @@ const worstCases: AppMessage[] = [
     type: AppMessageType.CheckIn,
     mode: CheckInMode.Stand,
     standId: MAX_U32,
-    areaId: MAX_U32,
+    zoneId: MAX_U32,
   },
   { ...base, type: AppMessageType.CheckIn, mode: CheckInMode.Spot, pin },
   { ...base, type: AppMessageType.CheckIn, mode: CheckInMode.Spot, pin, until: MAX_U32 },
-  { ...base, type: AppMessageType.CheckIn, mode: CheckInMode.Area, areaId: MAX_U32 },
+  { ...base, type: AppMessageType.CheckIn, mode: CheckInMode.Zone, zoneId: MAX_U32 },
   { ...base, type: AppMessageType.CheckIn, mode: CheckInMode.Moving, pin },
   { ...base, type: AppMessageType.CheckOut, checkInId: MAX_U32 },
   {
@@ -72,7 +72,7 @@ const worstCases: AppMessage[] = [
     subject: MAX_U32,
     mode: CheckInMode.Stand,
     standId: MAX_U32,
-    areaId: 70000,
+    zoneId: 70000,
   },
   {
     ...base,
@@ -118,19 +118,51 @@ describe('app-port codec', () => {
     },
   );
 
-  it('carries a stand or area made offline by its derived mesh id, in budget (shared rule)', () => {
+  it('carries a stand or zone made offline by its derived mesh id, in budget (shared rule)', () => {
     const standId = derivedMeshId('00000000-0000-4000-8000-00000000beef');
-    const areaId = DERIVED_MESH_IDS.max;
+    const zoneId = DERIVED_MESH_IDS.max;
     const msg: AppMessage = {
       ...base,
       type: AppMessageType.CheckIn,
       mode: CheckInMode.Stand,
       standId,
-      areaId,
+      zoneId,
     };
     const bytes = encodeAppMessage(msg);
-    expect(decodeAppMessage(bytes)).toMatchObject({ standId, areaId });
+    expect(decodeAppMessage(bytes)).toMatchObject({ standId, zoneId });
     expect(isWithinBudget(AppMessageType.CheckIn, bytes)).toBe(true);
+  });
+
+  it("reads an old app's In an area CheckIn as In a zone: the zone is wire field 6, mode code 2", () => {
+    // Bytes as an app from before zones wrote them (areaId in field 6): never re-encoded here.
+    const old = Uint8Array.from([
+      APP_PROTOCOL_VERSION,
+      AppMessageType.CheckIn,
+      0x0d,
+      0x01,
+      0x00,
+      0x00,
+      0x00, // 1 id (fixed32) = 1
+      0x15,
+      0x02,
+      0x00,
+      0x00,
+      0x00, // 2 sender (fixed32) = 2
+      0x20,
+      0x02, // 4 mode (varint) = 2, In an area
+      0x30,
+      0x09, // 6 areaId (varint) = 9
+    ]);
+    expect(decodeAppMessage(old)).toEqual({
+      type: AppMessageType.CheckIn,
+      id: 1,
+      sender: 2,
+      mode: CheckInMode.Zone,
+      zoneId: 9,
+    });
+    expect(FIELDS.zoneId).toEqual({ kind: 'varint', no: 6 });
+    expect(CheckInMode.Zone).toBe(2);
+    expect(encodeAppMessage(decodeAppMessage(old))).toEqual(old);
   });
 
   it('budgets match the spec table', () => {

@@ -27,7 +27,7 @@ export const DEMO_SCENARIOS = [
   'loading',
   'alone',
   'noLine',
-  'smallArea',
+  'smallZone',
 ] as const;
 export type DemoScenario = (typeof DEMO_SCENARIOS)[number];
 
@@ -37,10 +37,10 @@ export const isDemoScenario = (value: string | null): value is DemoScenario =>
 const iso = (at: number) => new Date(at).toISOString();
 
 /**
- * The `smallArea` scenario's extra area: a food plot of about 2 acres (90 m on a side) in the
+ * The `smallZone` scenario's extra zone: a food plot of about 2 acres (90 m on a side) in the
  * property's open east end, the size UAT 2026-12-02 found its editor opening zoomed out on.
  */
-export const DEMO_SMALL_AREA = {
+export const DEMO_SMALL_ZONE = {
   name: 'Food Plot',
   boundary: {
     type: 'Polygon' as const,
@@ -153,20 +153,20 @@ function demoData(scenario: DemoScenario, now: number): FakeClubData {
       // Only the signed-in admin: the roster's empty state.
       data.members = data.members.slice(0, 1);
       break;
-    case 'smallArea': {
-      const [first] = data.areas;
-      data.areas.push({
+    case 'smallZone': {
+      const [first] = data.zones;
+      data.zones.push({
         ...first!,
         id: '3b8e0f4c-6d7a-4f2b-8c9d-1e3f5a7b9c04',
-        meshId: data.areas.length + 1,
-        ...DEMO_SMALL_AREA,
+        meshId: data.zones.length + 1,
+        ...DEMO_SMALL_ZONE,
       });
       break;
     }
     case 'noLine': {
-      // A new club as the owner first sees it: no property, areas, stands or packs yet.
+      // A new club as the owner first sees it: no property, zones, stands or packs yet.
       data.properties = [];
-      data.areas = [];
+      data.zones = [];
       data.stands = [];
       data.mapPacks = [];
       break;

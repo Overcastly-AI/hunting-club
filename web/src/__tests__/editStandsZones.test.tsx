@@ -1,11 +1,14 @@
 import {
-  AREA_NAME_PROBLEM,
-  AREA_PROBLEMS,
-  areaProblem,
+  ZONE_NAME_PROBLEM,
+  ZONE_SHAPE_PROBLEMS,
+  zoneShapeProblem,
   STAND_PROBLEMS,
   STAND_TYPE_LABELS,
   type Polygon,
   type Stand,
+  suggestedZoneName,
+  fixThisZoneNote,
+  zoneProblemWords,
 } from '@huntclub/shared';
 import { mapChrome } from '@huntclub/design';
 import { fireEvent, screen, waitFor, within } from '@testing-library/react';
@@ -39,18 +42,18 @@ async function myClub(data: FakeClubData = sampleData()) {
     createStand: vi.spyOn(view.client, 'createStand'),
     updateStand: vi.spyOn(view.client, 'updateStand'),
     deleteStand: vi.spyOn(view.client, 'deleteStand'),
-    createArea: vi.spyOn(view.client, 'createArea'),
-    updateArea: vi.spyOn(view.client, 'updateArea'),
-    deleteArea: vi.spyOn(view.client, 'deleteArea'),
+    createZone: vi.spyOn(view.client, 'createZone'),
+    updateZone: vi.spyOn(view.client, 'updateZone'),
+    deleteZone: vi.spyOn(view.client, 'deleteZone'),
   };
   return { ...view, spy };
 }
 
-/** The stands and areas' names on the map (an area's name ends ", area"). */
+/** The stands and zones' names on the map (a zone's name ends ", zone"). */
 const standButtons = onMap;
 const placing = () => within(screen.getByRole('group', { name: 'Stand being placed' }));
-const areaButtons = onMap;
-const corners = () => within(screen.getByRole('group', { name: 'Area corners' }));
+const zoneButtons = onMap;
+const corners = () => within(screen.getByRole('group', { name: 'Zone corners' }));
 const nameField = (label: string) => screen.getByRole('textbox', { name: label });
 
 describe('stands on My club (admins)', () => {
@@ -187,49 +190,83 @@ describe('stands on My club (admins)', () => {
   });
 });
 
-describe('areas on My club (admins)', () => {
-  it('draws a new area with the polygon tool, names it and saves it through the club API', async () => {
-    const { spy } = await myClub();
-    await addToMap('area');
+describe('zones on My club (admins)', () => {
+  it('draws a new zone with the polygon tool, names it and saves it through the club API', async () => {
+    // A club whose property has no zones yet, so the new one has its ground to itself.
+    const { spy } = await myClub({ ...sampleData(), zones: [] });
+    await addToMap('zone');
+    // A new zone is offered the next free "Zone N".
+    expect((nameField('Zone name') as HTMLInputElement).value).toBe(suggestedZoneName([]));
+    fireEvent.change(nameField('Zone name'), { target: { value: '' } });
     tap(300, 300);
     tap(500, 300);
     tap(500, 450);
     fireEvent.click(screen.getByRole('button', { name: 'Close shape' }));
     // A name first (the shared schema's rule), then the shape.
     fireEvent.click(screen.getByRole('button', { name: 'Done' }));
-    expect((await screen.findByRole('alert')).textContent).toBe(AREA_NAME_PROBLEM);
-    fireEvent.change(nameField('Area name'), { target: { value: 'Food Plot' } });
+    expect((await screen.findByRole('alert')).textContent).toBe(ZONE_NAME_PROBLEM);
+    fireEvent.change(nameField('Zone name'), { target: { value: 'Food Plot' } });
     fireEvent.click(screen.getByRole('button', { name: 'Done' }));
-    await waitFor(() => expect(spy.createArea).toHaveBeenCalledTimes(1));
-    const [, sent] = spy.createArea.mock.calls[0]!;
+    await waitFor(() => expect(spy.createZone).toHaveBeenCalledTimes(1));
+    const [, sent] = spy.createZone.mock.calls[0]!;
     expect(sent.name).toBe('Food Plot');
-    expect(areaProblem(sent.boundary as Polygon)).toBeNull();
-    expect(await areaButtons().findByRole('button', { name: 'Food Plot, area' })).toBeTruthy();
+    expect(zoneShapeProblem(sent.boundary as Polygon)).toBeNull();
+    expect(await zoneButtons().findByRole('button', { name: 'Food Plot, zone' })).toBeTruthy();
   });
 
-  it('refuses an area that crosses itself, with the shared words, and sends nothing', async () => {
+  it('refuses a zone on ground another zone has, in the rule’s own words, and sends nothing', async () => {
     const { spy } = await myClub();
-    await addToMap('area');
-    fireEvent.change(nameField('Area name'), { target: { value: 'Bow Tie' } });
+    await addToMap('zone');
+    tap(300, 300);
+    tap(500, 300);
+    tap(500, 450);
+    fireEvent.click(screen.getByRole('button', { name: 'Close shape' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Done' }));
+    expect((await screen.findByRole('alert')).textContent).toBe(
+      zoneProblemWords({ problem: 'overlapsZone', name: 'Creek Bottom' }),
+    );
+    expect(spy.createZone).not.toHaveBeenCalled();
+  });
+
+  it('flags a zone saved before the rule with Fix this zone, and keeps it', async () => {
+    const data = sampleData();
+    const north = data.zones.find((z) => z.name === 'North 40')!;
+    data.zones = [
+      ...data.zones,
+      { ...north, id: crypto.randomUUID(), meshId: 99, name: 'Old Lease' },
+    ];
+    await myClub(data);
+    expect(
+      await screen.findByText(fixThisZoneNote({ problem: 'overlapsZone', name: 'North 40' })),
+    ).toBeTruthy();
+    expect(
+      screen.getByText(fixThisZoneNote({ problem: 'overlapsZone', name: 'Old Lease' })),
+    ).toBeTruthy();
+  });
+
+  it('refuses a zone that crosses itself, with the shared words, and sends nothing', async () => {
+    const { spy } = await myClub();
+    await addToMap('zone');
+    fireEvent.change(nameField('Zone name'), { target: { value: 'Bow Tie' } });
     tap(300, 300);
     tap(500, 450);
     tap(500, 300);
     tap(300, 450);
     fireEvent.click(screen.getByRole('button', { name: 'Close shape' }));
     fireEvent.click(screen.getByRole('button', { name: 'Done' }));
-    expect((await screen.findByRole('alert')).textContent).toBe(AREA_PROBLEMS.crosses);
-    expect(spy.createArea).not.toHaveBeenCalled();
+    expect((await screen.findByRole('alert')).textContent).toBe(ZONE_SHAPE_PROBLEMS.crosses);
+    expect(spy.createZone).not.toHaveBeenCalled();
   });
 
   it('opens a saved area from its name on the map: redraw, rename, save, and delete after a confirm', async () => {
     const data = sampleData();
-    const north = data.areas.find((a) => a.name === 'North 40')!;
+    const north = data.zones.find((a) => a.name === 'North 40')!;
     const { spy } = await myClub(data);
-    // Area names show from the label zoom (as in the app): zoom in until North 40's does.
+    // Zone names show from the label zoom (as in the app): zoom in until North 40's does.
     const map = screen.getByRole('application', { name: /Arrow keys move the map/ });
-    for (let i = 0; i < 4 && !areaButtons().queryByRole('button', { name: 'North 40, area' }); i++)
+    for (let i = 0; i < 4 && !zoneButtons().queryByRole('button', { name: 'North 40, zone' }); i++)
       fireEvent.keyDown(map, { key: '+' });
-    fireEvent.click(areaButtons().getByRole('button', { name: 'North 40, area' }));
+    fireEvent.click(zoneButtons().getByRole('button', { name: 'North 40, zone' }));
     // Its shape, closed, ready to change.
     expect(corners().getAllByRole('button')).toHaveLength(4);
     expect(screen.queryByRole('button', { name: 'Close shape' })).toBeNull();
@@ -237,41 +274,41 @@ describe('areas on My club (admins)', () => {
       key: 'ArrowRight',
       shiftKey: true,
     });
-    fireEvent.change(nameField('Area name'), { target: { value: 'North Forty' } });
+    fireEvent.change(nameField('Zone name'), { target: { value: 'North Forty' } });
     fireEvent.click(screen.getByRole('button', { name: 'Done' }));
-    await waitFor(() => expect(spy.updateArea).toHaveBeenCalledTimes(1));
-    const [, id, patch] = spy.updateArea.mock.calls[0]!;
+    await waitFor(() => expect(spy.updateZone).toHaveBeenCalledTimes(1));
+    const [, id, patch] = spy.updateZone.mock.calls[0]!;
     expect(id).toBe(north.id);
     expect(patch.name).toBe('North Forty');
     expect(patch.boundary).not.toEqual(north.boundary);
     // Delete it.
-    fireEvent.click(await areaButtons().findByRole('button', { name: 'North Forty, area' }));
-    fireEvent.click(screen.getByRole('button', { name: 'Delete area' }));
+    fireEvent.click(await zoneButtons().findByRole('button', { name: 'North Forty, zone' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Delete zone' }));
     fireEvent.click(
-      within(screen.getByRole('group', { name: 'Delete area' })).getByRole('button', {
-        name: 'Delete area',
+      within(screen.getByRole('group', { name: 'Delete zone' })).getByRole('button', {
+        name: 'Delete zone',
       }),
     );
-    await waitFor(() => expect(spy.deleteArea).toHaveBeenCalledWith(data.club!.id, north.id));
+    await waitFor(() => expect(spy.deleteZone).toHaveBeenCalledWith(data.club!.id, north.id));
     await waitFor(() =>
-      expect(areaButtons().queryByRole('button', { name: 'North Forty, area' })).toBeNull(),
+      expect(zoneButtons().queryByRole('button', { name: 'North Forty, zone' })).toBeNull(),
     );
   });
 });
 
 /**
- * Opens North 40 from its name on the map (area names show from the label zoom, as in the app:
+ * Opens North 40 from its name on the map (zone names show from the label zoom, as in the app:
  * zoom in until its name does).
  */
 function openNorth40() {
   const map = screen.getByRole('application', { name: /Arrow keys move the map/ });
-  for (let i = 0; i < 4 && !areaButtons().queryByRole('button', { name: 'North 40, area' }); i++)
+  for (let i = 0; i < 4 && !zoneButtons().queryByRole('button', { name: 'North 40, zone' }); i++)
     fireEvent.keyDown(map, { key: '+' });
-  fireEvent.click(areaButtons().getByRole('button', { name: 'North 40, area' }));
+  fireEvent.click(zoneButtons().getByRole('button', { name: 'North 40, zone' }));
 }
 
-/** Delete area (or stand), then its confirm step's own Delete. */
-function confirmDelete(noun: 'area' | 'stand') {
+/** Delete zone (or stand), then its confirm step's own Delete. */
+function confirmDelete(noun: 'zone' | 'stand') {
   const label = `Delete ${noun}`;
   fireEvent.click(screen.getByRole('button', { name: label }));
   fireEvent.click(
@@ -281,24 +318,24 @@ function confirmDelete(noun: 'area' | 'stand') {
 
 describe('after a change, on a slow connection (UAT 2026-12-05, iPhone)', () => {
   // The club's lists load again after every change. Until they do, the page used to show what it
-  // had cached before the change: a deleted area or stand came back, and stayed if the reload
+  // had cached before the change: a deleted zone or stand came back, and stayed if the reload
   // failed. Here the reload never answers: what the page shows is the change alone.
   const stall = (view: Awaited<ReturnType<typeof myClub>>) => {
-    vi.spyOn(view.client, 'listAreas').mockReturnValue(new Promise(() => {}));
+    vi.spyOn(view.client, 'listZones').mockReturnValue(new Promise(() => {}));
     vi.spyOn(view.client, 'listStands').mockReturnValue(new Promise(() => {}));
   };
 
-  it('a deleted area stays deleted and its stands leave it', async () => {
+  it('a deleted zone stays deleted and its stands leave it', async () => {
     const data = sampleData();
-    const north = data.areas.find((a) => a.name === 'North 40')!;
+    const north = data.zones.find((a) => a.name === 'North 40')!;
     const view = await myClub(data);
     openNorth40();
     stall(view);
-    confirmDelete('area');
-    await waitFor(() => expect(view.spy.deleteArea).toHaveBeenCalledWith(data.club!.id, north.id));
-    await waitFor(() => expect(screen.queryByRole('group', { name: 'Area corners' })).toBeNull());
-    expect(areaButtons().queryByRole('button', { name: 'North 40, area' })).toBeNull();
-    expect(await screen.findByText('Area deleted')).toBeTruthy();
+    confirmDelete('zone');
+    await waitFor(() => expect(view.spy.deleteZone).toHaveBeenCalledWith(data.club!.id, north.id));
+    await waitFor(() => expect(screen.queryByRole('group', { name: 'Zone corners' })).toBeNull());
+    expect(zoneButtons().queryByRole('button', { name: 'North 40, zone' })).toBeNull();
+    expect(await screen.findByText('Zone deleted')).toBeTruthy();
   });
 
   it('a deleted stand stays deleted', async () => {
@@ -320,12 +357,12 @@ describe('after a change, on a slow connection (UAT 2026-12-05, iPhone)', () => 
     expect(await screen.findByText('Stand deleted')).toBeTruthy();
   });
 
-  it('a moved area shows where it was moved to, not where it was', async () => {
+  it('a moved zone shows where it was moved to, not where it was', async () => {
     const view = await myClub();
-    // The areas MapLibre draws (clubLayers.ts), each as its boundary's words.
+    // The zones MapLibre draws (clubLayers.ts), each as its boundary's words.
     const edges = () =>
       (
-        liveGround()!.style.sources[CLUB_LAYER_IDS.areas]!.data as {
+        liveGround()!.style.sources[CLUB_LAYER_IDS.zones]!.data as {
           features: { geometry: unknown }[];
         }
       ).features
@@ -335,42 +372,42 @@ describe('after a change, on a slow connection (UAT 2026-12-05, iPhone)', () => 
     openNorth40();
     fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
     const shown = edges();
-    fireEvent.click(areaButtons().getByRole('button', { name: 'North 40, area' }));
-    const handle = screen.getByRole('button', { name: /^Move the whole area/ });
+    fireEvent.click(zoneButtons().getByRole('button', { name: 'North 40, zone' }));
+    const handle = screen.getByRole('button', { name: /^Move the whole zone/ });
     const before = translateOf(handle);
     fireEvent.keyDown(handle, { key: 'ArrowRight', shiftKey: true });
     expect(
-      translateOf(screen.getByRole('button', { name: /^Move the whole area/ }))[0],
+      translateOf(screen.getByRole('button', { name: /^Move the whole zone/ }))[0],
     ).toBeGreaterThan(before[0]);
     stall(view);
     fireEvent.click(screen.getByRole('button', { name: 'Done' }));
-    await waitFor(() => expect(view.spy.updateArea).toHaveBeenCalledTimes(1));
-    await waitFor(() => expect(screen.queryByRole('group', { name: 'Area corners' })).toBeNull());
-    // Both areas are drawn again: Creek Bottom where it was, North 40 where it was moved to.
+    await waitFor(() => expect(view.spy.updateZone).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(screen.queryByRole('group', { name: 'Zone corners' })).toBeNull());
+    // Both zones are drawn again: Creek Bottom where it was, North 40 where it was moved to.
     const now = edges();
     expect(now).toHaveLength(shown.length);
     expect(now.filter((d) => shown.includes(d))).toHaveLength(shown.length - 1);
   });
 });
 
-describe('the Stands and areas list (admins)', () => {
+describe('the Stands and zones list (admins)', () => {
   it('opens a saved area for editing from its row, as the map does', async () => {
     await myClub();
-    const list = within(screen.getByRole('list', { name: 'Stands and areas' }));
+    const list = within(screen.getByRole('list', { name: 'Stands and zones' }));
     fireEvent.click(list.getByRole('button', { name: 'Edit Creek Bottom' }));
-    expect((nameField('Area name') as HTMLInputElement).value).toBe('Creek Bottom');
+    expect((nameField('Zone name') as HTMLInputElement).value).toBe('Creek Bottom');
     expect(corners().getAllByRole('button')).toHaveLength(5);
     // While one is open, the others wait.
     expect(
       (list.getByRole('button', { name: 'Edit North 40' }) as HTMLButtonElement).disabled,
     ).toBe(true);
     fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
-    expect(screen.queryByRole('group', { name: 'Area corners' })).toBeNull();
+    expect(screen.queryByRole('group', { name: 'Zone corners' })).toBeNull();
   });
 });
 
 describe('a member on My club', () => {
-  it('cannot add or edit stands or areas', async () => {
+  it('cannot add or edit stands or zones', async () => {
     const data = sampleData();
     data.members[0] = { ...data.members[0]!, role: 'member' };
     data.members[1] = { ...data.members[1]!, role: 'admin' };
@@ -387,8 +424,8 @@ describe('a member on My club', () => {
     const drawer = await screen.findByRole('dialog', { name: stand.name });
     expect(within(drawer).queryByRole('button', { name: 'Edit stand' })).toBeNull();
     expect(screen.queryByRole('button', { name: 'Add stand' })).toBeNull();
-    expect(screen.queryByRole('button', { name: 'Add area' })).toBeNull();
-    expect(onMap().queryByRole('button', { name: /, area$/ })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Add zone' })).toBeNull();
+    expect(onMap().queryByRole('button', { name: /, zone$/ })).toBeNull();
     expect(ground()).toBeTruthy();
   });
 });

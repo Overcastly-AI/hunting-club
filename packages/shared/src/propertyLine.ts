@@ -1,5 +1,5 @@
 // The shape rules for drawn polygons: one source for the club API (which refuses a bad property
-// line in the club create and update requests, and a bad area in the area requests, club.ts) and
+// line in the club create and update requests, and a bad zone in the zone requests, club.ts) and
 // the web admin's draw tool (which says why first). A shape is a GeoJSON Polygon or
 // MultiPolygon; each outer ring is checked. Every shape needs enough corners and sides that do
 // not cross; a property line must also be big enough to be a property and small enough for a
@@ -11,7 +11,7 @@ import { BASEMAP_IDS, estimateClubPack, pointsBounds, type Ring } from './maps';
 /** Square metres in an acre. */
 const SQUARE_METRES_PER_ACRE = 4046.8564224;
 /** Metres per degree of latitude (and of longitude at the equator). */
-const METRES_PER_DEGREE = 111_320;
+export const METRES_PER_DEGREE = 111_320;
 
 export const PROPERTY_LINE_LIMITS = {
   /** Corners in one outer ring. */
@@ -35,12 +35,18 @@ export const PROPERTY_LINE_PROBLEMS: Record<PropertyLineProblem, string> = {
   tooBig: 'The property is too big for one map pack. Draw a smaller area.',
 };
 
-/** What the draw tool says about an area, and the club API's refusal message. */
-export const AREA_PROBLEMS: Record<ShapeProblem, string> = {
-  tooFewPoints: `An area needs at least ${PROPERTY_LINE_LIMITS.minPoints} corners.`,
-  tooManyPoints: `An area can have up to ${PROPERTY_LINE_LIMITS.maxPoints} corners.`,
+/** The shape rule's words for a drawn shape named `aShape` ("A zone"). */
+const shapeProblemWords = (aShape: string): Record<ShapeProblem, string> => ({
+  tooFewPoints: `${aShape} needs at least ${PROPERTY_LINE_LIMITS.minPoints} corners.`,
+  tooManyPoints: `${aShape} can have up to ${PROPERTY_LINE_LIMITS.maxPoints} corners.`,
   crosses: PROPERTY_LINE_PROBLEMS.crosses,
-};
+});
+
+/** What the draw tool says about a zone's shape, and the club API's refusal message. */
+export const ZONE_SHAPE_PROBLEMS = shapeProblemWords('A zone');
+
+/** What the draw tool says about an area shared in a direct message (never a club zone). */
+export const SHARED_AREA_PROBLEMS = shapeProblemWords('An area');
 
 /** A ring's corners: no closing repeat and no corner twice in a row. */
 export function ringCorners(ring: Ring): Ring {
@@ -60,7 +66,7 @@ export function propertyLinePolygon(corners: Ring): Polygon {
   return { type: 'Polygon', coordinates: [[...corners, corners[0]!]] };
 }
 
-/** The area inside a ring of corners, in acres (flat Earth: true to well under 1% at club size). */
+/** The zone inside a ring of corners, in acres (flat Earth: true to well under 1% at club size). */
 export function ringAcres(corners: Ring): number {
   if (corners.length < 3) return 0;
   const lat0 = corners.reduce((sum, [, lat]) => sum + lat, 0) / corners.length;
@@ -165,6 +171,28 @@ function sideOfRing(p: Point, ring: readonly Point[]): RingSide {
 }
 
 /**
+ * Where a point ([lon, lat]) lies against a shape: inside one of its outer rings, on one's line
+ * (a side or a corner), or outside them all. Compared at 1e-7 degree, as the other shape rules.
+ */
+export function pointOnShape(point: readonly [number, number], shape: Shape): RingSide {
+  const rings = outerRings(shape);
+  const box = pointsBounds([...rings.flat(), point]);
+  if (!box) return 'outside';
+  const step = (v: number, from: number) => Math.round((v - from) * COORDINATE_STEPS_PER_DEGREE);
+  const at: Point = [step(point[0], box[0]), step(point[1], box[1])];
+  let found: RingSide = 'outside';
+  for (const ring of rings) {
+    const side = sideOfRing(
+      at,
+      ringCorners(ring.map(([lon, lat]) => [step(lon, box[0]), step(lat, box[1])])),
+    );
+    if (side === 'inside') return side;
+    if (side === 'on') found = side;
+  }
+  return found;
+}
+
+/**
  * Two shapes' outer rings in whole 1e-7 degree steps from the corner of their shared box, so
  * every product stays exact; null when their boxes are apart (they cannot meet).
  */
@@ -233,8 +261,8 @@ export function shapeWithin(inner: Shape, outer: Shape): boolean {
 }
 
 /**
- * An area's size as people read it: "640 acres", "1 acre" (whole acres, US grouping). The one
- * wording for a club's acreage, an area's row and a drawn shape's size, in the app and the web.
+ * A zone's size as people read it: "640 acres", "1 acre" (whole acres, US grouping). The one
+ * wording for a club's acreage, a zone's row and a drawn shape's size, in the app and the web.
  */
 export function formatAcres(acres: number): string {
   const whole = Math.round(acres);
@@ -267,8 +295,8 @@ export function propertyLineProblem(polygon: Shape): PropertyLineProblem | null 
   return null;
 }
 
-/** Why an area is refused, or null when it is a good one (the shape rule alone). */
-export const areaProblem = (polygon: Shape): ShapeProblem | null => shapeProblem(polygon);
+/** Why a zone is refused, or null when it is a good one (the shape rule alone). */
+export const zoneShapeProblem = (polygon: Shape): ShapeProblem | null => shapeProblem(polygon);
 
 /** A schema for a drawn shape that refuses what `problem` refuses, in `words`. */
 const shapeSchema = <P extends string>(
@@ -283,5 +311,5 @@ const shapeSchema = <P extends string>(
 /** A property line the club API accepts (club create and update requests). */
 export const propertyLineSchema = shapeSchema(propertyLineProblem, PROPERTY_LINE_PROBLEMS);
 
-/** An area the club API accepts (area create and update requests). */
-export const areaShapeSchema = shapeSchema(areaProblem, AREA_PROBLEMS);
+/** A zone the club API accepts (zone create and update requests). */
+export const zoneShapeSchema = shapeSchema(zoneShapeProblem, ZONE_SHAPE_PROBLEMS);

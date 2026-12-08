@@ -1,4 +1,4 @@
-import type { CheckInModeKey, LatLon, SignalInput } from '@huntclub/mesh';
+import type { LatLon, SignalInput } from '@huntclub/mesh';
 import type { StandType } from '@huntclub/shared';
 
 /**
@@ -7,14 +7,14 @@ import type { StandType } from '@huntclub/shared';
  * and @huntclub/core check-ins.
  */
 
-type Place<K extends CheckInModeKey, Fields> = { kind: K } & Fields;
+type Place<K extends 'stand' | 'zone' | 'spot' | 'moving', Fields> = { kind: K } & Fields;
 
 /** Where a hunter is hunting, as other hunters see it; one variant per check-in mode. */
 export type HunterPlace =
   | Place<'stand', { name: string }>
-  | Place<'area', { name: string }>
+  | Place<'zone', { name: string }>
   | Place<'spot', { name?: string }>
-  | Place<'moving', { areaName?: string }>;
+  | Place<'moving', { zoneName?: string }>;
 
 /** Another hunter's last known position. */
 export type HunterOnMap = {

@@ -224,10 +224,10 @@ describe('shared map maths', () => {
     // The dev club: the line in Illinois, an area and a stand in Alabama. Only the line counts.
     const line = square(-89, 40, 0.02);
     const area = square(-85.8, 33.48, 0.01);
-    expect(clubGroundBounds({ lines: [line], areas: [area], points: [[-85.79, 33.49]] })).toEqual([
+    expect(clubGroundBounds({ lines: [line], zones: [area], points: [[-85.79, 33.49]] })).toEqual([
       -89, 40, -88.98, 40.02,
     ]);
-    expect(clubGroundBounds({ lines: [], areas: [area], points: [[-85.7, 33.5]] })).toEqual([
+    expect(clubGroundBounds({ lines: [], zones: [area], points: [[-85.7, 33.5]] })).toEqual([
       -85.8, 33.48, -85.7, 33.5,
     ]);
     expect(clubGroundBounds({ points: [[-85.7, 33.5]] })).toEqual([-85.7, 33.5, -85.7, 33.5]);

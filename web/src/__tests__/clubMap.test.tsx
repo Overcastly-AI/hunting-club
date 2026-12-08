@@ -9,7 +9,7 @@ import {
   sizes,
   STAND_PICKER,
 } from '@huntclub/design';
-import { areaLayers } from '@huntclub/shared/clubLayers';
+import { zoneLayers } from '@huntclub/shared/clubLayers';
 import { ClubMap, FIT_PADDING, PACK_UNREADABLE } from '../map/ClubMap';
 import { CLUB_LAYER_IDS } from '../map/clubLayers';
 import { SAMPLE_PLAN } from '../map/sampleProperty';
@@ -54,7 +54,7 @@ const EAST = {
 
 function drawStands(width: number, height: number) {
   laidOutAt(width, height);
-  render(<ClubMap areas={[]} stands={[WEST, EAST]} label="Stands" />);
+  render(<ClubMap zones={[]} stands={[WEST, EAST]} label="Stands" />);
   const map = screen.getByRole('img', { name: 'Stands' });
   return [...map.querySelectorAll(slot('stand'))];
 }
@@ -88,7 +88,7 @@ describe('the club map', () => {
     expect(markerAt(east!)[0] + x).toBeGreaterThanOrEqual(PLATE_EDGE_ROOM);
   });
 
-  it('collapses stand and area names to icons below the label zoom', () => {
+  it('collapses stand and zone names to icons below the label zoom', () => {
     laidOutAt(160, 120);
     render(<ClubMap {...SAMPLE_PLAN} label="Narrow" />);
     const map = screen.getByRole('img', { name: 'Narrow' });
@@ -96,13 +96,13 @@ describe('the club map', () => {
     expect(Number(map.getAttribute('data-zoom'))).toBeLessThan(mapChrome.labels.minZoom);
     expect(map.querySelectorAll(slot('stand'))).toHaveLength(SAMPLE_PLAN.stands.length);
     expect(map.querySelectorAll(slot('standLabel'))).toHaveLength(0);
-    expect(map.querySelectorAll(slot('areaLabel'))).toHaveLength(0);
+    expect(map.querySelectorAll(slot('zoneLabel'))).toHaveLength(0);
   });
 
   it('says it has settled (data-settled) only once the focus asked for has moved it', () => {
     laidOutAt(1000, 600);
     const map = (focus: Parameters<typeof ClubMap>[0]['focus']) => (
-      <ClubMap areas={[]} stands={[WEST, EAST]} label="Settling" interactive focus={focus} />
+      <ClubMap zones={[]} stands={[WEST, EAST]} label="Settling" interactive focus={focus} />
     );
     const { rerender } = render(map(null));
     const ground = screen.getByRole('application', { name: /^Settling/ });
@@ -126,7 +126,7 @@ describe('the club map', () => {
 
   it('hides stand names below the label zoom and shows them from it, as the map zooms', () => {
     laidOutAt(1000, 600);
-    render(<ClubMap areas={[]} stands={[WEST, EAST]} label="Zooming" interactive />);
+    render(<ClubMap zones={[]} stands={[WEST, EAST]} label="Zooming" interactive />);
     const map = screen.getByRole('application', { name: /^Zooming/ });
     const zoom = () => Number(map.getAttribute('data-zoom'));
     const names = () => map.querySelectorAll(slot('standLabel')).length;
@@ -164,7 +164,7 @@ describe('the club map', () => {
     render(<ClubMap {...SAMPLE_PLAN} compact label="Inset" />);
     const map = screen.getByRole('img', { name: 'Inset' });
     expect(map.querySelectorAll(slot('standLabel'))).toHaveLength(0);
-    expect(map.querySelectorAll(slot('areaLabel'))).toHaveLength(0);
+    expect(map.querySelectorAll(slot('zoneLabel'))).toHaveLength(0);
   });
 
   it("draws the club's map pack under the plan with MapLibre, with its credit", async () => {
@@ -225,7 +225,7 @@ describe('stands close together (standGroups, as in the app)', () => {
     laidOutAt(852, 393);
     const onStandSelect = vi.fn();
     render(
-      <ClubMap areas={[]} stands={[OAK, BLIND, FAR]} label="Close" onStandSelect={onStandSelect} />,
+      <ClubMap zones={[]} stands={[OAK, BLIND, FAR]} label="Close" onStandSelect={onStandSelect} />,
     );
     const stand = (name: string) => screen.getByRole('button', { name: new RegExp(`^${name},`) });
     return { onStandSelect, stand };
@@ -267,9 +267,9 @@ describe('stands close together (standGroups, as in the app)', () => {
   });
 });
 
-describe("the club map's area names (placeMapLabels, as in the app)", () => {
+describe("the club map's zone names (placeMapLabels, as in the app)", () => {
   // About 250 by 220 m: the map fits it well past the label zoom.
-  const AREA = {
+  const ZONE = {
     id: 'n40',
     name: 'North 40',
     boundary: {
@@ -285,29 +285,29 @@ describe("the club map's area names (placeMapLabels, as in the app)", () => {
       ],
     },
   };
-  /** A stand on the area's north edge, right where its name would sit. */
+  /** A stand on the zone's north edge, right where its name would sit. */
   const ON_NAME = { ...WEST, id: 'oak', name: 'Big Oak Ladder', lon: -89.9985, lat: 40.002 };
-  /** A stand well inside the area, clear of its name. */
+  /** A stand well inside the zone, clear of its name. */
   const SOUTH = { ...WEST, id: 'south', name: 'Creek Stand', lon: -89.9985, lat: 40.0002 };
   const baseline = mapChrome.labels.text.size * 0.35;
 
-  function draw(stands: (typeof WEST)[], onAreaSelect?: () => void) {
+  function draw(stands: (typeof WEST)[], onZoneSelect?: () => void) {
     laidOutAt(1000, 600);
     const { unmount } = render(
       <ClubMap
-        areas={[AREA]}
+        zones={[ZONE]}
         stands={stands}
-        label="Areas"
+        label="Zones"
         onStandSelect={() => {}}
-        {...(onAreaSelect ? { onAreaSelect } : {})}
+        {...(onZoneSelect ? { onZoneSelect } : {})}
       />,
     );
-    const map = screen.getByRole('group', { name: 'Areas' });
+    const map = screen.getByRole('group', { name: 'Zones' });
     expect(Number(map.getAttribute('data-zoom'))).toBeGreaterThanOrEqual(mapChrome.labels.minZoom);
     // The name's middle: a button's own translate, else the text's baseline less its drop (on
-    // the marker MapLibre pins at the area).
-    const text = document.querySelector(slot('areaLabel'));
-    const button = text?.closest(slot('areaButton'));
+    // the marker MapLibre pins at the zone).
+    const text = document.querySelector(slot('zoneLabel'));
+    const button = text?.closest(slot('zoneButton'));
     const centreY = !text
       ? null
       : button
@@ -318,12 +318,12 @@ describe("the club map's area names (placeMapLabels, as in the app)", () => {
     return { centreY, stand, unmount };
   }
 
-  it('dashes the edge in the area colour over a light halo, as the app does (areaLayers)', () => {
+  it('dashes the edge in the zone colour over a light halo, as the app does (zoneLayers)', () => {
     draw([SOUTH]);
     // MapLibre draws them: the app's own layers, the wash and halo first, the dashes over them,
-    // in the theme's area colours, over everything the style draws.
-    const id = CLUB_LAYER_IDS.areas;
-    const { shapes, dashes } = areaLayers(id, mapPictures.dark.area, { onLight: false });
+    // in the theme's zone colours, over everything the style draws.
+    const id = CLUB_LAYER_IDS.zones;
+    const { shapes, dashes } = zoneLayers(id, mapPictures.dark.area, { onLight: false });
     const layers = liveGround()!.style.layers.filter((l) => l.id.startsWith(`${id}-`));
     expect(layers).toEqual([...shapes, ...dashes]);
     expect(liveGround()!.style.layers.at(-1)!.id).toBe(`${id}-dashes`);
@@ -338,11 +338,11 @@ describe("the club map's area names (placeMapLabels, as in the app)", () => {
   it.each([
     ['drawn', undefined],
     ['a button', () => {}],
-  ])('moves off a stand on its spot, as %s', (_, onAreaSelect) => {
-    const before = draw([SOUTH], onAreaSelect);
+  ])('moves off a stand on its spot, as %s', (_, onZoneSelect) => {
+    const before = draw([SOUTH], onZoneSelect);
     const free = before.centreY!;
     before.unmount();
-    const { centreY, stand } = draw([SOUTH, ON_NAME], onAreaSelect);
+    const { centreY, stand } = draw([SOUTH, ON_NAME], onZoneSelect);
     const [, y] = stand(ON_NAME.name);
     // Where it would have been, it sits on the stand's 48 px target.
     expect(Math.abs(free - y)).toBeLessThan(sizes.minTapTarget / 2 + LABEL_HEIGHT / 2);
@@ -355,15 +355,15 @@ describe("the club map's area names (placeMapLabels, as in the app)", () => {
     expect(Math.abs(centreY! - free)).toBeLessThanOrEqual(mapChrome.labels.area.maxShift);
   });
 
-  it("draws area names like stand names (no box, the theme's text on the map's halo), letter-spaced", () => {
+  it("draws zone names like stand names (no box, the theme's text on the map's halo), letter-spaced", () => {
     draw([SOUTH]);
-    const area = document.querySelector(slot('areaLabel'))!;
+    const zone = document.querySelector(slot('zoneLabel'))!;
     const stand = drawStands(1000, 600)[0]!.querySelector(slot('standLabel'))!;
     // One halo for both (haloText: the theme's text over the plate's halo, paint-order stroke).
-    for (const label of [area, stand])
+    for (const label of [zone, stand])
       for (const name of haloText.split(' ')) expect(label.classList).toContain(name);
-    // An area's name is the letter-spaced area style, a stand's the map label style.
-    expect(area.classList).toContain('text-area-label');
+    // A zone's name is the letter-spaced zone style, a stand's the map label style.
+    expect(zone.classList).toContain('text-zone-label');
     expect(stand.classList).toContain('text-map-label');
     expect(mapChrome.labels.area.letterSpacing).toBe(0.06);
     expect(mapChrome.labels.text).toMatchObject({ color: 'text', haloColor: 'plate' });

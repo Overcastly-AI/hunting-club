@@ -14,7 +14,7 @@ import {
   seasonName,
   seasonOf,
   seasonPreset,
-  type Area,
+  type Zone,
   type Harvest,
   type HarvestReport,
   type Member,
@@ -45,7 +45,7 @@ interface ClubHarvests {
   harvests: readonly Harvest[];
   members: readonly Member[];
   stands: readonly Stand[];
-  areas: readonly Area[];
+  zones: readonly Zone[];
 }
 
 /** The season's summary Cards (Total, By species, By stand), a list named for screen readers. */
@@ -114,13 +114,13 @@ export function Harvests(props: { api: ClubApi }) {
   const loadKey = isSeason(season) ? `${season.from}/${season.to}` : null;
   const club = useAsync(
     async (): Promise<ClubHarvests> => {
-      const [harvests, members, stands, areas] = await Promise.all([
+      const [harvests, members, stands, zones] = await Promise.all([
         props.api.listHarvests(),
         props.api.listMembers(),
         props.api.listStands(),
-        props.api.listAreas(),
+        props.api.listZones(),
       ]);
-      return { harvests, members, stands, areas };
+      return { harvests, members, stands, zones };
     },
     [props.api, loadKey],
     { keepLastOn: isOffline, cache: `harvests:${loadKey}` },
@@ -373,7 +373,7 @@ function Report(props: {
           day: localDay(h.harvestedAt, TIME_ZONE),
           species: h.species.trim(),
           hunter: names(h.userId),
-          place: nameOf(data.stands, h.standId) || nameOf(data.areas, h.areaId),
+          place: nameOf(data.stands, h.standId) || nameOf(data.zones, h.areaId),
           notes: h.notes ?? '',
         }))}
         getRowId={(r) => r.harvest.id}
@@ -451,14 +451,14 @@ function harvestCsv(
   names: (userId: string) => string,
 ): string {
   return toCsv([
-    ['Date', 'Species', 'Sex', 'Member', 'Stand', 'Area', 'Notes'],
+    ['Date', 'Species', 'Sex', 'Member', 'Stand', 'Zone', 'Notes'],
     ...report.harvests.map((h) => [
       localDay(h.harvestedAt, TIME_ZONE),
       h.species.trim(),
       HARVEST_SEX_LABELS[h.sex],
       names(h.userId),
       nameOf(data.stands, h.standId),
-      nameOf(data.areas, h.areaId),
+      nameOf(data.zones, h.areaId),
       h.notes ?? '',
     ]),
   ]);

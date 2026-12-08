@@ -1,35 +1,43 @@
-import { CHECK_IN_MODE_KEYS, type CheckInMode } from '@huntclub/mesh';
+import { CheckInMode } from '@huntclub/mesh';
 
-import { UNNAMED_AREA, UNNAMED_STAND } from './labels';
+import { UNNAMED_ZONE, UNNAMED_STAND } from './labels';
 import type { HunterPlace } from './types';
 
-/** Stand and area names this phone knows, by mesh id (local DB). */
+/** Stand and zone names this phone knows, by mesh id (local DB). */
 export type PlaceNames = {
   stand?: (meshId: number) => string | undefined;
-  area?: (meshId: number) => string | undefined;
+  zone?: (meshId: number) => string | undefined;
 };
 
 /** A check-in's mode and ids: someone else's (core MemberCheckIn) or ours (core Placement). */
-export type PlaceInput = { mode: CheckInMode; standId?: number; areaId?: number; name?: string };
+export type PlaceInput = { mode: CheckInMode; standId?: number; zoneId?: number; name?: string };
 
-/** What the map and bottom sheet call a check-in: stand, area or spot name, or On the move. */
+/** Each place kind's check-in mode (the screenshot board's check-ins are made from places). */
+export const HUNTER_PLACE_MODES = {
+  stand: CheckInMode.Stand,
+  zone: CheckInMode.Zone,
+  spot: CheckInMode.Spot,
+  moving: CheckInMode.Moving,
+} as const satisfies Record<HunterPlace['kind'], CheckInMode>;
+
+/** What the map and bottom sheet call a check-in: stand, zone or spot name, or On the move. */
 export function placeOf(checkIn: PlaceInput, names: PlaceNames = {}): HunterPlace {
-  switch (CHECK_IN_MODE_KEYS[checkIn.mode]) {
-    case 'stand':
+  switch (checkIn.mode) {
+    case CheckInMode.Stand:
       return {
         kind: 'stand',
         name: (checkIn.standId && names.stand?.(checkIn.standId)) || UNNAMED_STAND,
       };
-    case 'area':
+    case CheckInMode.Zone:
       return {
-        kind: 'area',
-        name: (checkIn.areaId && names.area?.(checkIn.areaId)) || UNNAMED_AREA,
+        kind: 'zone',
+        name: (checkIn.zoneId && names.zone?.(checkIn.zoneId)) || UNNAMED_ZONE,
       };
-    case 'spot':
+    case CheckInMode.Spot:
       return checkIn.name ? { kind: 'spot', name: checkIn.name } : { kind: 'spot' };
-    case 'moving': {
-      const areaName = checkIn.areaId ? names.area?.(checkIn.areaId) : undefined;
-      return areaName ? { kind: 'moving', areaName } : { kind: 'moving' };
+    case CheckInMode.Moving: {
+      const zoneName = checkIn.zoneId ? names.zone?.(checkIn.zoneId) : undefined;
+      return zoneName ? { kind: 'moving', zoneName } : { kind: 'moving' };
     }
   }
 }

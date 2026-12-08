@@ -80,7 +80,7 @@ export function CornerHandles({
   frame: MapFrame | null;
   dispatch: (action: DrawAction) => void;
   /**
-   * What the corners belong to (DRAW_SUBJECTS: "Property line corners", "Area corners"), spoken
+   * What the corners belong to (DRAW_SUBJECTS: "Property line corners", "Zone corners"), spoken
    * after each corner's own name, as the web names their group.
    */
   label: string;

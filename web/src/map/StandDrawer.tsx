@@ -7,10 +7,11 @@ import {
   memberNames,
   recentStandHarvests,
   STAND_TYPE_LABELS,
-  type Area,
+  type Zone,
   type Harvest,
   type Member,
   type Stand,
+  standZoneId,
 } from '@huntclub/shared';
 import { Button } from '@huntclub/ui/components/button';
 import {
@@ -35,7 +36,7 @@ export const STAND_HARVESTS_UNKNOWN =
   'Harvests could not be loaded. Try again when you are online.';
 
 /**
- * The stand's name, type, status, area and notes (names, not coordinates: docs/SPEC.md), and
+ * The stand's name, type, status, zone and notes (names, not coordinates: docs/SPEC.md), and
  * the latest harvests members shared from it, in a Sheet (redesign spec 6.4): from the right,
  * 360 wide over the side panel, from the tablet width up; from the bottom on phones. `stand`
  * null: closed. Lists that failed to load are undefined. Esc, the close button and a tap outside
@@ -44,7 +45,7 @@ export const STAND_HARVESTS_UNKNOWN =
 export function StandDrawer(props: {
   stand: Stand | null;
   onClose: () => void;
-  areas?: readonly Area[] | undefined;
+  zones?: readonly Zone[] | undefined;
   harvests?: readonly Harvest[] | undefined;
   members?: readonly Member[] | undefined;
   /** Admins: Edit stand, which closes it and opens the stand editor on the map. */
@@ -52,7 +53,7 @@ export function StandDrawer(props: {
 }) {
   const { stand } = props;
   const phone = useMediaQuery(COMPACT_MEDIA);
-  const area = stand ? areaLine(stand, props.areas) : undefined;
+  const zone = stand ? zoneLine(stand, props.zones) : undefined;
   return (
     <Sheet
       open={stand !== null}
@@ -65,7 +66,7 @@ export function StandDrawer(props: {
           <>
             <SheetHeader>
               <SheetTitle>{stand.name}</SheetTitle>
-              {area ? <SheetDescription>{area}</SheetDescription> : null}
+              {zone ? <SheetDescription>{zone}</SheetDescription> : null}
             </SheetHeader>
             <div className="grid gap-6 px-4 pb-6">
               <StandDetails {...props} stand={stand} />
@@ -77,10 +78,11 @@ export function StandDrawer(props: {
   );
 }
 
-/** "In Creek Bottom", or nothing for a stand outside any area. */
-function areaLine(stand: Stand, areas?: readonly Area[]) {
-  const area = stand.areaId ? areas?.find((a) => a.id === stand.areaId) : undefined;
-  return area ? `In ${area.name}` : undefined;
+/** "In Creek Bottom", or nothing for a stand outside any zone. */
+function zoneLine(stand: Stand, zones?: readonly Zone[]) {
+  const zoneId = standZoneId(stand, zones ?? []);
+  const zone = zoneId ? zones?.find((a) => a.id === zoneId) : undefined;
+  return zone ? `In ${zone.name}` : undefined;
 }
 
 /** A labelled row of the stand's facts: 48 tall, divided by hairlines. */

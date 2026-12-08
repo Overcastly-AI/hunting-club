@@ -7,7 +7,7 @@ import { useClub } from './ClubProvider';
 export const StandListRadioContext = createContext<StandListWatch | null>(null);
 
 /**
- * Keeps the club's stands and areas fresh across phones over the radio (core standList.ts):
+ * Keeps the club's stands and zones fresh across phones over the radio (core standList.ts):
  * says so to the club once this phone's map edits reached it, and syncs when another phone
  * says so (or shows the map is behind until it can). Only for the club the radio hunts with;
  * works with no internet, as the radio does.

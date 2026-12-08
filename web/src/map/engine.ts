@@ -1,6 +1,6 @@
 // The one engine the web draws its maps with: MapLibre GL JS (maplibre.ts), loaded on first use in
 // a chunk of its own, drawing the shared style catalog (@huntclub/shared mapStyle) the app draws
-// too, with the club's areas and property line as layers of the style (clubLayers.ts) and its
+// too, with the club's zones and property line as layers of the style (clubLayers.ts) and its
 // stands and names as markers pinned to their places, flat and tilted alike. Flat, the map's own
 // handlers are off: ClubMap takes the gestures on the ground and moves it with `jumpTo`, so the
 // editors drawn over it (their corners and handles) never drift from the picture. Tilted to 3D

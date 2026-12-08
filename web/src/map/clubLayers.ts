@@ -1,34 +1,34 @@
-// The club's areas and property lines as MapLibre layers, drawn over everything in the style on
+// The club's zones and property lines as MapLibre layers, drawn over everything in the style on
 // every web map, flat and tilted (on the raised ground they drape over the terrain); the stands
-// and names ride on the map as markers (ClubMap's ClubMarkers). The areas are the shared
-// `areaLayers` (the app's AreasLayer draws them too); an area lit up from its row beside the map
-// is drawn solid in `primary` over a stronger wash (mapChrome.lines.hotArea) on the same halo;
+// and names ride on the map as markers (ClubMap's ClubMarkers). The zones are the shared
+// `zoneLayers` (the app's ZonesLayer draws them too); a zone lit up from its row beside the map
+// is drawn solid in `primary` over a stronger wash (mapChrome.lines.hotZone) on the same halo;
 // the property line is the shared `propertyLineLayers` (the app's PropertyLineLayer draws it too).
 import { mapChrome, mapPictures, themes } from '@huntclub/design';
 import type { MapStyle, MapStyleLayer, MapStyleSource } from '@huntclub/shared';
-import { areaDashes, areaLayers, propertyLineLayers } from '@huntclub/shared/clubLayers';
+import { zoneDashes, zoneLayers, propertyLineLayers } from '@huntclub/shared/clubLayers';
 import type { ThemeName } from '@huntclub/design/basemaps';
 
 /** The source and layer ids of the club's own drawing (above everything the style draws). */
 export const CLUB_LAYER_IDS = {
-  areas: 'club-areas',
-  hotArea: 'club-area-hot',
+  zones: 'club-zones',
+  hotZone: 'club-zone-hot',
   line: 'club-line',
 } as const;
 
 /** What the club draws on a map. */
 export interface ClubDrawing {
-  /** Each area's id and boundary (a GeoJSON Polygon or MultiPolygon). */
-  areas: readonly { id: string; boundary: { coordinates: unknown } }[];
+  /** Each zone's id and boundary (a GeoJSON Polygon or MultiPolygon). */
+  zones: readonly { id: string; boundary: { coordinates: unknown } }[];
   /** Every property's line (a GeoJSON Polygon or MultiPolygon). */
   lines: readonly { coordinates: unknown }[];
-  /** The area lit up from its row beside the map. */
-  hotAreaId: string | null;
-  /** Club areas' opacity (Layers' Low, Medium or Full). */
-  areaOpacity: number;
+  /** The zone lit up from its row beside the map. */
+  hotZoneId: string | null;
+  /** Club zones' opacity (Layers' Low, Medium or Full). */
+  zoneOpacity: number;
   /** The map style's theme (Night Scout's dark, Red light's red, else the page's). */
   theme: ThemeName;
-  /** A light map (Topo's paper): the areas' halo is drawn whole. */
+  /** A light map (Topo's paper): the zones' halo is drawn whole. */
   light: boolean;
 }
 
@@ -43,13 +43,13 @@ const polygon = (shape: { coordinates: unknown }) => ({
   geometry: shape,
 });
 
-/** The lit-up area's layers on `id`: the areas' own halo, a stronger wash and a solid edge. */
-function hotAreaLayers(id: string, club: ClubDrawing): MapStyleLayer[] {
-  const { hotArea } = mapChrome.lines;
+/** The lit-up zone's layers on `id`: the zones' own halo, a stronger wash and a solid edge. */
+function hotZoneLayers(id: string, club: ClubDrawing): MapStyleLayer[] {
+  const { hotArea: hotZone } = mapChrome.lines;
   const primary = themes[club.theme].colors.accent;
-  const halo = areaLayers(id, mapPictures[club.theme].area, {
+  const halo = zoneLayers(id, mapPictures[club.theme].area, {
     onLight: club.light,
-    opacity: club.areaOpacity,
+    opacity: club.zoneOpacity,
   }).shapes.filter((layer) => layer.id === `${id}-halo`);
   return [
     ...halo,
@@ -57,7 +57,7 @@ function hotAreaLayers(id: string, club: ClubDrawing): MapStyleLayer[] {
       id: `${id}-wash`,
       type: 'fill',
       source: id,
-      paint: { 'fill-color': primary, 'fill-opacity': hotArea.fillOpacity * club.areaOpacity },
+      paint: { 'fill-color': primary, 'fill-opacity': hotZone.fillOpacity * club.zoneOpacity },
     },
     {
       id: `${id}-edge`,
@@ -66,33 +66,33 @@ function hotAreaLayers(id: string, club: ClubDrawing): MapStyleLayer[] {
       layout: { 'line-join': 'round' },
       paint: {
         'line-color': primary,
-        'line-width': hotArea.width,
-        ...(club.areaOpacity < 1 ? { 'line-opacity': club.areaOpacity } : {}),
+        'line-width': hotZone.width,
+        ...(club.zoneOpacity < 1 ? { 'line-opacity': club.zoneOpacity } : {}),
       },
     },
   ];
 }
 
-/** `style` with the club's areas and property lines drawn over everything in it. */
+/** `style` with the club's zones and property lines drawn over everything in it. */
 export function withClubLayers(style: MapStyle, club: ClubDrawing): MapStyle {
   const sources: Record<string, MapStyleSource> = { ...style.sources };
   const layers: MapStyleLayer[] = [...style.layers];
-  const quiet = club.areas.filter((a) => a.id !== club.hotAreaId);
-  const hot = club.areas.find((a) => a.id === club.hotAreaId);
+  const quiet = club.zones.filter((a) => a.id !== club.hotZoneId);
+  const hot = club.zones.find((a) => a.id === club.hotZoneId);
   if (quiet.length > 0) {
-    const id = CLUB_LAYER_IDS.areas;
-    const area = areaLayers(id, mapPictures[club.theme].area, {
+    const id = CLUB_LAYER_IDS.zones;
+    const zone = zoneLayers(id, mapPictures[club.theme].area, {
       onLight: club.light,
-      opacity: club.areaOpacity,
+      opacity: club.zoneOpacity,
     });
     sources[id] = geojson(quiet.map((a) => polygon(a.boundary)));
-    sources[`${id}-dashes`] = geojson(areaDashes(quiet.map((a) => a.boundary)));
-    layers.push(...area.shapes, ...area.dashes);
+    sources[`${id}-dashes`] = geojson(zoneDashes(quiet.map((a) => a.boundary)));
+    layers.push(...zone.shapes, ...zone.dashes);
   }
   if (hot) {
-    const id = CLUB_LAYER_IDS.hotArea;
+    const id = CLUB_LAYER_IDS.hotZone;
     sources[id] = geojson([polygon(hot.boundary)]);
-    layers.push(...hotAreaLayers(id, club));
+    layers.push(...hotZoneLayers(id, club));
   }
   if (club.lines.length > 0) {
     const id = CLUB_LAYER_IDS.line;

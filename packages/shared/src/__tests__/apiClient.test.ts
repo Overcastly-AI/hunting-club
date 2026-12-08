@@ -2,7 +2,7 @@ import { createClubApiClient, ClubApiRequestError } from '../apiClient';
 import { apiPath, API_PATHS } from '../apiPaths';
 import { clubPlanState, entitlementFor, ENTITLEMENT_GRACE_DAYS, hasClubFeatures } from '../api';
 import { DOWNLOAD_LIMITS } from '../maps';
-import { AREA_PROBLEMS, PROPERTY_LINE_PROBLEMS, propertyLinePolygon } from '../propertyLine';
+import { ZONE_SHAPE_PROBLEMS, PROPERTY_LINE_PROBLEMS, propertyLinePolygon } from '../propertyLine';
 import { SAMPLE_PROPERTY } from '../sample';
 import { DAY_MS } from '../time';
 import { scriptedFetch } from './fakeFetch';
@@ -216,13 +216,13 @@ describe('club API client', () => {
     expect(calls).toHaveLength(1);
   });
 
-  it('places, moves and removes stands and areas at the shared paths, checked first', async () => {
-    const area = {
+  it('places, moves and removes stands and zones at the shared paths, checked first', async () => {
+    const zone = {
       id: '00000000-0000-4000-8000-000000000003',
       clubId: CLUB,
       meshId: 1,
       name: 'North',
-      boundary: SAMPLE_PROPERTY.areas.north.boundary,
+      boundary: SAMPLE_PROPERTY.zones.north.boundary,
       active: true,
       createdAt: ISO,
       updatedAt: ISO,
@@ -231,27 +231,27 @@ describe('club API client', () => {
       { status: 201, body: stand },
       { status: 200, body: { ...stand, name: 'Big Oak' } },
       { status: 204 },
-      { status: 201, body: area },
-      { status: 200, body: area },
+      { status: 201, body: zone },
+      { status: 200, body: zone },
       { status: 204 },
     ]);
     const { lat, lon, type } = stand;
     expect(await api.createStand(CLUB, { name: 'Oak', type: 'ladder', lat, lon })).toEqual(stand);
     expect((await api.updateStand(CLUB, stand.id, { name: 'Big Oak' })).name).toBe('Big Oak');
     expect(await api.deleteStand(CLUB, stand.id)).toBeUndefined();
-    expect(await api.createArea(CLUB, { name: 'North', boundary: area.boundary })).toEqual(area);
-    await api.updateArea(CLUB, area.id, { name: 'North' });
-    await api.deleteArea(CLUB, area.id);
+    expect(await api.createZone(CLUB, { name: 'North', boundary: zone.boundary })).toEqual(zone);
+    await api.updateZone(CLUB, zone.id, { name: 'North' });
+    await api.deleteZone(CLUB, zone.id);
     expect(calls.map((c) => `${c.method} ${c.url.replace('https://api.test', '')}`)).toEqual([
       `POST /clubs/${CLUB}/stands`,
       `PATCH /clubs/${CLUB}/stands/${stand.id}`,
       `DELETE /clubs/${CLUB}/stands/${stand.id}`,
-      `POST /clubs/${CLUB}/areas`,
-      `PATCH /clubs/${CLUB}/areas/${area.id}`,
-      `DELETE /clubs/${CLUB}/areas/${area.id}`,
+      `POST /clubs/${CLUB}/zones`,
+      `PATCH /clubs/${CLUB}/zones/${zone.id}`,
+      `DELETE /clubs/${CLUB}/zones/${zone.id}`,
     ]);
     expect(calls[0]!.body).toEqual({ name: 'Oak', type, lat, lon, active: true });
-    // Refused before sending: a blank stand name, an area that crosses itself.
+    // Refused before sending: a blank stand name, a zone that crosses itself.
     await expect(api.createStand(CLUB, { name: ' ', type, lat, lon })).rejects.toThrow();
     const bowTie = propertyLinePolygon([
       [-90, 40],
@@ -259,8 +259,8 @@ describe('club API client', () => {
       [-89.99, 40],
       [-90, 40.01],
     ]);
-    await expect(api.createArea(CLUB, { name: 'X', boundary: bowTie })).rejects.toThrow(
-      AREA_PROBLEMS.crosses,
+    await expect(api.createZone(CLUB, { name: 'X', boundary: bowTie })).rejects.toThrow(
+      ZONE_SHAPE_PROBLEMS.crosses,
     );
     expect(calls).toHaveLength(6);
   });

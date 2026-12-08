@@ -51,11 +51,12 @@ export const STAND_TYPE_LABELS: Record<StandType, string> = {
 export const STAND_STATUS_LABELS = { open: 'Available', closed: 'Closed' } as const;
 
 /**
- * An area's stand count (UAT 12-03): a stand belongs to an area only when it is assigned to it,
- * so the count says so ("2 assigned stands"), and none reads "No assigned stands", never "0 stands".
+ * A zone's stand count: a stand is in the zone it stands in (`standZoneId`, Milestone 16; it was
+ * assigned before, UAT 12-03), so the count says where ("2 stands in it"), and none reads
+ * "No stands in it", never "0 stands".
  */
-export const assignedStandsLabel = (count: number) =>
-  count === 0 ? 'No assigned stands' : pluralize(count, 'assigned stand');
+export const zoneStandsLabel = (count: number) =>
+  count === 0 ? 'No stands in it' : `${pluralize(count, 'stand')} in it`;
 
 /** Harvest sex keys. Their wire codes live in @huntclub/mesh (HARVEST_SEX_CODES). */
 export const HARVEST_SEXES = ['male', 'female', 'unknown'] as const;

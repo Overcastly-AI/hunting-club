@@ -3,11 +3,11 @@
  * channel key is not here: it lives in secure storage (each club's Club QR link, or for a club
  * admin the key from the club API; sync.ts). Clubs are told apart by id, never by name.
  * the club row in `groups` (with this phone's membership, cached entitlement and any
- * invite still to redeem), and the club's properties, stands and areas with their mesh ids.
+ * invite still to redeem), and the club's properties, stands and zones with their mesh ids.
  */
 import { type ChannelSet, clubChannelSet, decodeJoinUrl } from '@huntclub/mesh';
 import type {
-  Area,
+  Zone,
   Club,
   Entitlement,
   Member,
@@ -18,7 +18,7 @@ import type {
   StandType,
 } from '@huntclub/shared';
 
-import type { ClubArea, ClubStand } from '../checkin/placement';
+import type { ClubZone, ClubStand } from '../checkin/placement';
 import type { SqlDatabase } from '../db/types';
 import { renumberingOf, unsyncedPlaceIds, type Renumbered } from './edits';
 import { saveClubMembers } from './members';
@@ -47,7 +47,7 @@ export type ClubSnapshot = {
   membership: Member;
   properties: readonly Property[];
   stands: readonly Stand[];
-  areas: readonly Area[];
+  zones: readonly Zone[];
   /** The club's roster (names and roles), for the Members list offline. */
   members: readonly Member[];
   entitlement: Entitlement;
@@ -189,16 +189,18 @@ export async function saveClubSnapshot(
         Date.parse(p.updatedAt),
       );
     }
-    // Areas before stands (stands reference areas).
+    // A stand's zone is where it stands (placeAt), never stored: `stands.zone_id` stays empty.
     await db.runAsync('DELETE FROM stands WHERE club_id = ?', club.id);
-    await db.runAsync('DELETE FROM areas WHERE club_id = ?', club.id);
-    for (const a of snap.areas) {
+    await db.runAsync('DELETE FROM zones WHERE club_id = ?', club.id);
+    for (const a of snap.zones) {
       await db.runAsync(
-        `INSERT INTO areas (id, club_id, mesh_id, name, boundary, notes, active, updated_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+        `INSERT INTO zones (id, club_id, mesh_id, property_id, name, boundary, notes, active,
+                            updated_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
         a.id,
         club.id,
         a.meshId,
+        a.propertyId ?? null,
         a.name,
         JSON.stringify(a.boundary),
         a.notes ?? null,
@@ -208,13 +210,11 @@ export async function saveClubSnapshot(
     }
     for (const s of snap.stands) {
       await db.runAsync(
-        `INSERT INTO stands (id, club_id, mesh_id, area_id, name, type, lat, lon, notes, active,
-                             updated_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        `INSERT INTO stands (id, club_id, mesh_id, name, type, lat, lon, notes, active, updated_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
         s.id,
         club.id,
         s.meshId,
-        s.areaId ?? null,
         s.name,
         s.type,
         s.lat,
@@ -277,15 +277,15 @@ export async function loadClubStands(db: SqlDatabase, clubId: string): Promise<C
   }));
 }
 
-export async function loadClubAreas(db: SqlDatabase, clubId: string): Promise<ClubArea[]> {
+export async function loadClubZones(db: SqlDatabase, clubId: string): Promise<ClubZone[]> {
   const rows = await db.getAllAsync<{ meshId: number; name: string; boundary: string | null }>(
-    `SELECT mesh_id AS meshId, name, boundary FROM areas
+    `SELECT mesh_id AS meshId, name, boundary FROM zones
      WHERE club_id = ? AND active = 1 AND mesh_id IS NOT NULL ORDER BY name`,
     clubId,
   );
-  return rows.map(({ boundary, ...area }) => {
+  return rows.map(({ boundary, ...zone }) => {
     const shape = parsePolygon(boundary);
-    return shape ? { ...area, boundary: shape } : area;
+    return shape ? { ...zone, boundary: shape } : zone;
   });
 }
 
@@ -306,6 +306,8 @@ export type PlanStand = {
  */
 export type PlanProperty = {
   id: string;
+  /** Its mesh id, once the cloud gave it one (none for one made here without signal). */
+  meshId?: number;
   name: string;
   boundary: Polygon;
   acreage?: number;
@@ -313,49 +315,85 @@ export type PlanProperty = {
   synced: boolean;
 };
 
-/** An area as the club's maps draw it: every one with an outline, a new one not synced yet too. */
-export type PlanArea = {
+/** A zone as the club's maps draw it: every one with an outline, a new one not synced yet too. */
+export type PlanZone = {
   id: string;
+  /** Its mesh id, once the cloud gave it one (none for one made here without signal). */
+  meshId?: number;
   name: string;
   boundary: Polygon;
+  /** The property it belongs to (none for an area synced from before zones until the next sync). */
+  propertyId?: string;
   /** In the cloud (a new one made here waits for signal; check-in can use it either way). */
   synced: boolean;
 };
 
 /**
  * The club's ground on every member's Map tab: its properties (first first: the lowest mesh id,
- * a new one not synced yet last) and its areas (read only).
+ * a new one not synced yet last) and its zones (read only).
  */
-export type ClubGround = { properties: PlanProperty[]; areas: PlanArea[] };
+export type ClubGround = { properties: PlanProperty[]; zones: PlanZone[] };
 
-/** What the club map editor draws: the properties, the areas and the stands. */
+/** What the club map editor draws: the properties, the zones and the stands. */
 export type ClubPlan = ClubGround & { stands: PlanStand[] };
 
-/** The club's properties and areas as saved on this phone (works offline). */
+const meshIdOf = (meshId: number | null) => (meshId === null ? {} : { meshId });
+
+/** The club's properties and zones as saved on this phone (works offline). */
 export async function loadClubGround(db: SqlDatabase, clubId: string): Promise<ClubGround> {
-  const [properties, areas, unsynced] = await Promise.all([
-    db.getAllAsync<{ id: string; name: string; boundary: string; acreage: number | null }>(
-      `SELECT id, name, boundary, acreage FROM properties
+  const [properties, zones, unsynced] = await Promise.all([
+    db.getAllAsync<{
+      id: string;
+      mesh_id: number | null;
+      name: string;
+      boundary: string;
+      acreage: number | null;
+    }>(
+      `SELECT id, mesh_id, name, boundary, acreage FROM properties
        WHERE club_id = ? AND active = 1 ORDER BY mesh_id IS NULL, mesh_id, name`,
       clubId,
     ),
-    db.getAllAsync<{ id: string; name: string; boundary: string | null }>(
-      `SELECT id, name, boundary FROM areas
+    db.getAllAsync<{
+      id: string;
+      mesh_id: number | null;
+      name: string;
+      boundary: string | null;
+      property_id: string | null;
+    }>(
+      `SELECT id, mesh_id, name, boundary, property_id FROM zones
        WHERE club_id = ? AND active = 1 ORDER BY name`,
       clubId,
     ),
     unsyncedPlaceIds(db, clubId),
   ]);
   return {
-    properties: properties.flatMap(({ boundary, acreage, ...property }) => {
+    properties: properties.flatMap(({ boundary, acreage, mesh_id, ...property }) => {
       const shape = parsePolygon(boundary);
       if (!shape) return [];
       const acres = acreage === null ? {} : { acreage };
-      return [{ ...property, boundary: shape, ...acres, synced: !unsynced.has(property.id) }];
+      return [
+        {
+          ...property,
+          ...meshIdOf(mesh_id),
+          boundary: shape,
+          ...acres,
+          synced: !unsynced.has(property.id),
+        },
+      ];
     }),
-    areas: areas.flatMap(({ boundary, ...area }) => {
+    zones: zones.flatMap(({ boundary, mesh_id, property_id, ...zone }) => {
       const shape = parsePolygon(boundary);
-      return shape ? [{ ...area, boundary: shape, synced: !unsynced.has(area.id) }] : [];
+      if (!shape) return [];
+      const home = property_id === null ? {} : { propertyId: property_id };
+      return [
+        {
+          ...zone,
+          ...meshIdOf(mesh_id),
+          ...home,
+          boundary: shape,
+          synced: !unsynced.has(zone.id),
+        },
+      ];
     }),
   };
 }
@@ -500,7 +538,7 @@ export type ClubRadio = {
 
 /**
  * What the radio services need, from the clubs listed for the signed-in account
- * (clubsForAccount): the radio club's (radioClubOf) stands and areas with mesh ids, the admin's
+ * (clubsForAccount): the radio club's (radioClubOf) stands and zones with mesh ids, the admin's
  * grace time, and that club's saved channels (an admin's key from the club API, else the Club QR
  * link). Saved channels of a club hidden from the account are returned only as channels never
  * to use.
@@ -519,9 +557,9 @@ export async function loadClubRadio(
     .map((s) => s.channelSet);
   const club = radioClubOf(visible, await loadRadioClubId(db));
   if (!club) return { club: null, hiddenClubChannels };
-  const [stands, areas] = await Promise.all([
+  const [stands, zones] = await Promise.all([
     loadClubStands(db, club.id),
-    loadClubAreas(db, club.id),
+    loadClubZones(db, club.id),
   ]);
   const renumbering = renumberingOf(club.id, renumbered);
   const channelSet = saved.find((s) => s.clubId === club.id)?.channelSet;
@@ -530,7 +568,7 @@ export async function loadClubRadio(
       clubId: club.id,
       graceMinutes: club.graceMinutes,
       stands,
-      areas,
+      zones,
       ...(renumbering ? { renumbered: renumbering } : {}),
       ...(channelSet ? { channelSet } : {}),
     },

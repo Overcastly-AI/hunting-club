@@ -9,7 +9,7 @@ import { DEFAULT_LAYER_CHOICES, propertyNamePlaces } from '@huntclub/shared';
 
 import { DEFAULT_BASEMAP_LAYER } from '../../map/basemaps';
 import { useMapStyle } from '../../map/useMapStyle';
-import { AreaNames, AreasLayer } from '../../map/components/AreasLayer';
+import { ZoneNames, ZonesLayer } from '../../map/components/ZonesLayer';
 import { FLAT_NORTH_UP, MAP_CHROME_OFF, MapLayers } from '../../map/components/MapLayers';
 import { PropertyLineLayer } from '../../map/components/PropertyLineLayer';
 import { clubPacksFor, PROPERTY_FIT_PAD, propertyBounds } from '../../map/clubGround';
@@ -28,7 +28,7 @@ const ROOM = openMapInsets(null, { top: 0, pad: PROPERTY_FIT_PAD });
 
 /**
  * The board's map, drawn as the Map tab draws the club (the same layers, offline from the club's
- * map packs): every property's line with its name and acreage, the areas and their names, the open stands, everyone out and
+ * map packs): every property's line with its name and acreage, the zones and their names, the open stands, everyone out and
  * help/overdue pins. Framed on the club's ground and everyone on it (boardFramePoints), inside
  * the safe area, so nobody sits under the system bars or off the edge.
  */
@@ -44,12 +44,12 @@ export function BoardMap({ radio, now }: { radio: BoardRadio | null; now: number
 
   useEffect(() => (radio ? connectMapData(radio, store, radio.names) : undefined), [radio, store]);
 
-  const areas = ground?.areas;
+  const zones = ground?.zones;
   const properties = ground?.properties;
-  // The properties' and areas' names placed by the shared rule, so none is drawn over another.
+  // The properties' and zones' names placed by the shared rule, so none is drawn over another.
   const named = useMemo(
-    () => [...(areas ?? []), ...propertyNamePlaces(properties ?? [])],
-    [properties, areas],
+    () => [...(zones ?? []), ...propertyNamePlaces(properties ?? [])],
+    [properties, zones],
   );
   const placed = usePlacedLabels(data, now, named);
 
@@ -58,7 +58,7 @@ export function BoardMap({ radio, now }: { radio: BoardRadio | null; now: number
     boardFramePoints({
       property: propertyBounds({
         properties,
-        areas,
+        zones,
         packs: clubPacks,
         stands: radio?.stands,
       }),
@@ -94,11 +94,11 @@ export function BoardMap({ radio, now }: { radio: BoardRadio | null; now: number
       ) : (
         <Camera initialViewState={initialViewOf(opening, padding)} />
       )}
-      {areas ? <AreasLayer areas={areas} onLight={onLight} /> : null}
+      {zones ? <ZonesLayer zones={zones} onLight={onLight} /> : null}
       {properties?.length ? (
         <PropertyLineLayer id="club-line" shapes={properties.map((p) => p.boundary)} />
       ) : null}
-      <AreaNames labels={placed.areas} />
+      <ZoneNames labels={placed.zones} />
       <MapLayers
         data={data}
         alerts={alerts}

@@ -14,7 +14,7 @@ export type BoardRadio = MapRadio & {
   graceMinutes: number;
   /** The club's stands from club sync (Milestone 10); open ones are listed separately. */
   stands: readonly ClubStand[];
-  /** Names this device knows for members, stands and areas. */
+  /** Names this device knows for members, stands and zones. */
   names?: MapNames;
 };
 

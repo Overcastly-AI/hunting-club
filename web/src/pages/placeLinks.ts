@@ -1,8 +1,8 @@
-// Stands and areas: each row in the list and its place on the map are one thing. Hovering or
+// Stands and zones: each row in the list and its place on the map are one thing. Hovering or
 // selecting either lights up the other; a row selected moves the map to its place, and a place
 // selected either way brings its row into view. Pure, so the rules are tested on their own.
 
-export type PlaceKind = 'stand' | 'area';
+export type PlaceKind = 'stand' | 'zone';
 export interface PlaceRef {
   kind: PlaceKind;
   id: string;
@@ -14,7 +14,7 @@ export interface PlaceLinks {
   selected: PlaceRef | null;
   hovered: PlaceRef | null;
   /**
-   * Move the map to this place: fitted to it (an area's row selected) or centred on it (a stand's),
+   * Move the map to this place: fitted to it (a zone's row selected) or centred on it (a stand's),
    * or only into view when it is off the map (a row hovered). `seq` makes each request new, so a row centres again.
    */
   focus: { ref: PlaceRef; centre: boolean; seq: number } | null;
@@ -54,11 +54,11 @@ export function placeLinks(state: PlaceLinks, action: PlaceLinkAction): PlaceLin
   return { ...state, selected: ref, focus: { ref, centre: true, seq }, reveal: { ref, seq }, seq };
 }
 
-/** The stand and the area lit up now: the one under the pointer, else the selected one. */
+/** The stand and the zone lit up now: the one under the pointer, else the selected one. */
 export function hotPlaces(state: PlaceLinks): Record<PlaceKind, string | null> {
   const hot = state.hovered ?? state.selected;
   return {
     stand: hot?.kind === 'stand' ? hot.id : null,
-    area: hot?.kind === 'area' ? hot.id : null,
+    zone: hot?.kind === 'zone' ? hot.id : null,
   };
 }

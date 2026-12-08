@@ -337,7 +337,7 @@ export function DrawControls(props: {
   onCancel: () => void;
   /** What is drawn (default: the property line). */
   subject?: DrawSubject;
-  /** More fields for what is drawn (an area's name, its delete), with the how-to. */
+  /** More fields for what is drawn (a zone's name, its delete), with the how-to. */
   fields?: ReactNode;
   /** A check of those fields before the shape's own: what to fix, or null. */
   validate?: () => string | null;

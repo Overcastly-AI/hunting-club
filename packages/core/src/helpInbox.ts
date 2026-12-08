@@ -60,7 +60,7 @@ export interface HeardHelp {
   /** Where the sender was, from the request itself. */
   pin?: LatLon;
   note?: string;
-  /** The sender's check-in as the board had it when the request arrived (their stand or area). */
+  /** The sender's check-in as the board had it when the request arrived (their stand or zone). */
   checkIn?: MemberCheckIn;
   /** The hunter answered the alert or put it away: it is not shown full screen again. */
   seen?: boolean;

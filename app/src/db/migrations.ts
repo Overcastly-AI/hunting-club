@@ -12,7 +12,7 @@ import { CHAT_ITEM_KINDS, SEND_STATES } from '../chat/model';
 import { AUDIENCES } from '../domain/audience';
 import { SHARE_TARGETS } from '../harvest/harvests';
 import { MAP_PACK_STATUSES } from '../map/mapPacks';
-import { OUTBOX_KINDS, SAVED_LINE_PREFIX } from '../club/outboxKinds';
+import { OUTBOX_KINDS, RETIRED_OUTBOX_KINDS, SAVED_LINE_PREFIX } from '../club/outboxKinds';
 import type { Migration } from './types';
 
 /**
@@ -369,10 +369,17 @@ CREATE TABLE pending_name_sync (
  * moves into it, so a rename and a map edit wait and go out the same way.
  */
 /** The club outbox's table, its kinds checked against the app's list (club/outboxKinds.ts). */
-const outboxTable = (name: string) => `
+/**
+ * The outbox table. Migrations before the zones one also allow the kinds retired since (an `area`
+ * edit waiting then is renamed by it), so a phone that skipped versions migrates in one go.
+ */
+const outboxTable = (
+  name: string,
+  kinds: readonly string[] = [...OUTBOX_KINDS, ...RETIRED_OUTBOX_KINDS],
+) => `
 CREATE TABLE ${name} (
   key TEXT PRIMARY KEY NOT NULL,
-  kind TEXT NOT NULL CHECK (kind IN (${sqlList(OUTBOX_KINDS)})),
+  kind TEXT NOT NULL CHECK (kind IN (${sqlList(kinds)})),
   club_id TEXT,
   payload TEXT NOT NULL,
   revision INTEGER NOT NULL DEFAULT 1,
@@ -401,6 +408,14 @@ INSERT INTO pending_club_sync_next (key, kind, club_id, payload, revision, queue
 DROP TABLE pending_club_sync;
 ALTER TABLE pending_club_sync_next RENAME TO pending_club_sync;
 `;
+
+/** An `area` outbox kind or key (`area:<club>:<id>`) as the zone's (`zone:<club>:<id>`). */
+const zoneKind = `CASE kind WHEN 'area' THEN 'zone' ELSE kind END`;
+const zoneKey = `CASE kind WHEN 'area' THEN 'zone:' || substr(key, 6) ELSE key END`;
+/** A waiting area edit's payload as a zone edit's: its `areaId` is its `zoneId`. */
+const zonePayload = `CASE kind WHEN 'area'
+  THEN json_remove(json_set(payload, '$.zoneId', json_extract(payload, '$.areaId')), '$.areaId')
+  ELSE payload END`;
 
 /**
  * Queued club edits the club API refused (club/refusals.ts): each was discarded from the outbox,
@@ -555,6 +570,35 @@ DROP TABLE club_map_packs;
 ALTER TABLE club_map_packs_next RENAME TO club_map_packs;
 `;
 
+/**
+ * Zones (docs/SPEC.md "Properties, zones and location privacy"): the club's areas become zones,
+ * each of one property (`property_id`, from the next sync; null until then, and for an area not on
+ * a property yet). Same rows and mesh ids. Every `area_id` column is renamed `zone_id` (a stand's
+ * is no longer written: its zone is where it stands, placeAt), the harvests' `area_mesh_id`
+ * `zone_mesh_id`. Waiting and refused zone edits get the zone's kind and key (a waiting one's
+ * `areaId` becomes its `zoneId`), and the outbox's
+ * kinds lose `area`. Check-in modes keep their stored keys (In a zone is stored as `area`).
+ */
+const clubZones = `
+ALTER TABLE areas RENAME TO zones;
+ALTER TABLE zones ADD COLUMN property_id TEXT;
+DROP INDEX areas_club_id;
+CREATE INDEX zones_club_id ON zones (club_id);
+DROP INDEX areas_club_mesh_id;
+CREATE UNIQUE INDEX zones_club_mesh_id ON zones (club_id, mesh_id);
+ALTER TABLE stands RENAME COLUMN area_id TO zone_id;
+ALTER TABLE check_ins RENAME COLUMN area_id TO zone_id;
+ALTER TABLE harvests RENAME COLUMN area_id TO zone_id;
+ALTER TABLE harvests RENAME COLUMN area_mesh_id TO zone_mesh_id;
+${outboxTable('pending_club_sync_next', OUTBOX_KINDS)}
+INSERT INTO pending_club_sync_next (key, kind, club_id, payload, revision, queued_at)
+  SELECT ${zoneKey}, ${zoneKind}, club_id, ${zonePayload}, revision, queued_at
+  FROM pending_club_sync;
+DROP TABLE pending_club_sync;
+ALTER TABLE pending_club_sync_next RENAME TO pending_club_sync;
+UPDATE refused_club_edits SET key = ${zoneKey}, kind = ${zoneKind} WHERE kind = 'area';
+`;
+
 export const migrations: readonly Migration[] = [
   { version: 1, name: 'initial local schema', sql: initialSchema },
   { version: 2, name: 'map pack downloads', sql: mapPackDownloads },
@@ -581,4 +625,5 @@ export const migrations: readonly Migration[] = [
   { version: 23, name: 'radio club', sql: radioClub },
   { version: 24, name: 'last known place', sql: lastKnownPlace },
   { version: 25, name: 'club properties', sql: clubProperties },
+  { version: 26, name: 'club zones', sql: clubZones },
 ];

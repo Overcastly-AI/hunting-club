@@ -1,4 +1,4 @@
-// The club plan: the club's own property line, areas and stands, for the admin pages where the
+// The club plan: the club's own property line, zones and stands, for the admin pages where the
 // map is the page (docs/DESIGN.md "The map is the page"). Under it, the ground MapLibre draws
 // (engine.ts): the shared style catalog's style for the chosen layers (mapStyle.ts
 // `buildMapStyle`: Hunt Hybrid, Hunt Topo or Night Scout and the overlays on, read through our
@@ -8,8 +8,8 @@
 // on touch a two-finger pinch anywhere on the map or a double tap on its ground) and goes
 // anywhere, so an admin with nothing drawn yet can find the property. It draws only real
 // geometry: nothing here is decoration or a sample unless the caller says so. MapLibre is the one
-// engine that draws it, flat and tilted to 3D alike: the club's areas and property line are
-// layers of the style (clubLayers.ts, the areas' the same as the app's), its stands and names
+// engine that draws it, flat and tilted to 3D alike: the club's zones and property line are
+// layers of the style (clubLayers.ts, the zones' the same as the app's), its stands and names
 // markers pinned to their places (ClubMarkers), named by the shared label rule. Flat, the ground
 // takes the gestures and moves MapLibre with the view, so an editor's corners drawn over it
 // (MapLayer) stay on the picture; tilted, MapLibre takes them. The chrome is HTML and SVG with
@@ -231,7 +231,7 @@ export interface PlanStand {
   active: boolean;
 }
 
-export interface PlanArea {
+export interface PlanZone {
   id: string;
   name: string;
   boundary: { coordinates: unknown };
@@ -305,7 +305,7 @@ export const LIFTED = `scale(${mapChrome.markers.lifted.scale})`;
 /** A stand that opens its details is tapped over a 48 px square around the marker. */
 const HIT = sizes.minTapTarget;
 const ICON = mapChrome.markers.stand.icon;
-/** Padding around an area name's tap target. */
+/** Padding around a zone name's tap target. */
 const PLATE_PAD = 8;
 /** Arrow keys move the map this many px (ten times that with Shift). */
 export const KEY_PAN_PX = 64;
@@ -326,13 +326,13 @@ const PICKER_GAP = space[1];
 
 /**
  * Which names show and where (docs/DESIGN.md "Map chrome" 8, the app's own rule): stands'
- * names from `labels.minZoom` (13) where they fit, and each area's name inside its north edge, moved off or
+ * names from `labels.minZoom` (13) where they fit, and each zone's name inside its north edge, moved off or
  * hidden from any stand or stand name it would cover, and none on the sheet (`covered`,
  * `sheetCovers`; `placeMapLabels`).
  */
 function mapLabels(
   stands: readonly PlanStand[],
-  areas: readonly PlanArea[],
+  zones: readonly PlanZone[],
   projection: Projection,
   mapWidth: number,
   selected: string | null,
@@ -344,9 +344,9 @@ function mapLabels(
   };
   return placeMapLabels(
     stands.map((stand) => ({ id: stand.id, name: stand.name, ...at(stand.lon, stand.lat) })),
-    areas.flatMap((area) => {
-      const point = ringsLabelPoint(polygonRings(area.boundary));
-      return point ? [{ id: area.id, name: area.name, ...at(...point) }] : [];
+    zones.flatMap((zone) => {
+      const point = ringsLabelPoint(polygonRings(zone.boundary));
+      return point ? [{ id: zone.id, name: zone.name, ...at(...point) }] : [];
     }),
     mapWidth,
     projection.view.zoom,
@@ -395,13 +395,13 @@ export function ClubMap(props: {
   selectedPropertyId?: string | null;
   /** A tap on a property's name: picks it (or, on the picked one, none: null). */
   onPropertySelect?: (propertyId: string | null) => void;
-  areas: readonly PlanArea[];
+  zones: readonly PlanZone[];
   stands: readonly PlanStand[];
   /** What the picture shows, for screen readers (the lists on the page carry the detail). */
   label: string;
   /** Room kept clear for plates floating over the map, in px (or worked out from the map's size). */
   insets?: Partial<Insets> | ((size: Size) => Partial<Insets>);
-  /** Hide the stands' name plates and the areas' names (the small maps beside a list). */
+  /** Hide the stands' name plates and the zones' names (the small maps beside a list). */
   compact?: boolean;
   /** The club's own map packs under the plan, one per property (none: empty). */
   packs?: readonly ReadyPack[];
@@ -445,11 +445,11 @@ export function ClubMap(props: {
   /** The stand whose details are open: its marker is drawn as the selected item. */
   selectedStandId?: string | null;
   /**
-   * A stand and an area lit up from elsewhere (their row in a list beside the map): the stand's
-   * marker is ringed and its name shows at any zoom; the area's outline is drawn solid.
+   * A stand and a zone lit up from elsewhere (their row in a list beside the map): the stand's
+   * marker is ringed and its name shows at any zoom; the zone's outline is drawn solid.
    */
   hotStandId?: string | null;
-  hotAreaId?: string | null;
+  hotZoneId?: string | null;
   /** The pointer or focus reaching a stand on the map, and leaving it (null). With onStandSelect. */
   onStandHover?: (stand: PlanStand | null) => void;
   /**
@@ -459,10 +459,10 @@ export function ClubMap(props: {
   standHold?: StandHold | undefined;
   /** A stand's menu (Move, Edit, Delete), floating beside it; a tap on the map or Esc closes it. */
   standMenu?: StandMenu | null | undefined;
-  /** Makes each area's name a button that calls this with it (an admin edits the area). */
-  onAreaSelect?: (area: PlanArea) => void;
-  /** The pointer or focus reaching an area's name on the map, and leaving it. With onAreaSelect. */
-  onAreaHover?: (area: PlanArea | null) => void;
+  /** Makes each zone's name a button that calls this with it (an admin edits the zone). */
+  onZoneSelect?: (zone: PlanZone) => void;
+  /** The pointer or focus reaching a zone's name on the map, and leaving it. With onZoneSelect. */
+  onZoneHover?: (zone: PlanZone | null) => void;
   /**
    * Brings a point into the open map once per `key` (what an editor opened): across the middle,
    * halfway between `top` px (a plate's bottom) and the footer. `top` 0 waits for it. With
@@ -497,7 +497,7 @@ export function ClubMap(props: {
   const compact = props.compact ?? false;
   const interactive = props.interactive ?? false;
   const footer = (typeof props.footer === 'function' ? props.footer(size) : props.footer) ?? 0;
-  // The club's ground (its property lines, else its areas and stands): the map opens fitted to
+  // The club's ground (its property lines, else its zones and stands): the map opens fitted to
   // it, and Fit property frames it again, or the property picked alone.
   const properties = props.properties ?? NO_PROPERTIES;
   const lines = useMemo(() => properties.map((p) => p.boundary), [properties]);
@@ -518,7 +518,7 @@ export function ClubMap(props: {
   };
   // A map drawing live layers of its own choice shows their legends (not a small map's).
   const legends = props.layers && !compact ? mapLegends(choices, hiddenLegends, openLegends) : [];
-  const areas = choices.on.areas ? props.areas : [];
+  const zones = choices.on.areas ? props.zones : [];
   const stands = choices.on.stands ? props.stands : [];
   // The plan fits clear of the icon stack and above the footer line.
   const given = typeof props.insets === 'function' ? props.insets(size) : props.insets;
@@ -656,8 +656,8 @@ export function ClubMap(props: {
   }, [tiltable, threeD]);
   const tilted = threeD !== 'off';
   const reduceMotion = useMediaQuery(REDUCED_MOTION_MEDIA);
-  // Stands and area names that open something make the map a group of targets.
-  const targets = !!props.onStandSelect || !!props.onAreaSelect;
+  // Stands and zone names that open something make the map a group of targets.
+  const targets = !!props.onStandSelect || !!props.onZoneSelect;
   const [groundMap, setGroundMap] = useState<GroundMap | null>(null);
   // Where each place is on the map: flat, the view's own projection (MapLibre draws the same);
   // tilted, where MapLibre draws it on the terrain, as the map came to rest.
@@ -665,13 +665,13 @@ export function ClubMap(props: {
     projection && tilted && groundMap
       ? { ...projection, project: (lon: number, lat: number) => groundMap.project([lon, lat]) }
       : projection;
-  // Every property's name and acreage, placed after the areas' names (it gives way to them).
+  // Every property's name and acreage, placed after the zones' names (it gives way to them).
   const propertyNames = useMemo(() => propertyNamePlaces(properties), [properties]);
   // A compact map shows no names, but its stands close together still share a picker.
   const placed = placing
     ? mapLabels(
         stands,
-        [...areas, ...propertyNames],
+        [...zones, ...propertyNames],
         placing,
         width,
         props.hotStandId ?? props.selectedStandId ?? null,
@@ -722,21 +722,21 @@ export function ClubMap(props: {
   const readableKey = readable.map(mapPackPath).join('|');
   // The ground MapLibre draws: the style and the club over it, made again only when one of them
   // changes (never as the map moves).
-  const areaOpacity = overlayOpacity(choices, 'areas');
-  const hotAreaId = props.hotAreaId ?? null;
-  const hotArea = areas.find((a) => a.id === hotAreaId);
-  const clubKey = JSON.stringify([areas.map((a) => [a.id, a.boundary]), lines, hotAreaId]);
+  const zoneOpacity = overlayOpacity(choices, 'areas');
+  const hotZoneId = props.hotZoneId ?? null;
+  const hotZone = zones.find((a) => a.id === hotZoneId);
+  const clubKey = JSON.stringify([zones.map((a) => [a.id, a.boundary]), lines, hotZoneId]);
   const ground = useMemo(
     () =>
       groundOf(props.layers ?? null, readable, theme, !!props.backdrop, tilted, {
-        areas,
+        zones,
         lines,
-        hotAreaId,
-        areaOpacity,
+        hotZoneId,
+        zoneOpacity,
         // The club's own marks in the map style's theme (Night Scout, Red light), as the app's.
         theme,
       }),
-    [props.layers, readableKey, theme, props.backdrop, tilted, clubKey, areaOpacity],
+    [props.layers, readableKey, theme, props.backdrop, tilted, clubKey, zoneOpacity],
   );
   // A light map (Hunt Topo's paper by day) needs the property line's stronger stroke.
   const light = ground.light;
@@ -953,11 +953,11 @@ export function ClubMap(props: {
               'cursor-crosshair touch-none outline-none focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring',
             interactive && !tilted && 'cursor-grab active:cursor-grabbing',
           )}
-          // A map with targets on it (stands, area names) is a group of them, not a picture.
+          // A map with targets on it (stands, zone names) is a group of them, not a picture.
           role={interactive ? 'application' : targets ? 'group' : 'img'}
           data-zoom={projection?.view.zoom.toFixed(2)}
           data-settled={settled}
-          // Where MapLibre draws the property lines and the lit-up area, px (the shoot measures them).
+          // Where MapLibre draws the property lines and the lit-up zone, px (the shoot measures them).
           data-line={
             !tilted && projection && lines.length
               ? ringsBox(
@@ -966,9 +966,9 @@ export function ClubMap(props: {
                 )
               : undefined
           }
-          data-hot-area={
-            !tilted && projection && hotArea
-              ? ringsBox(polygonRings(hotArea.boundary), projection)
+          data-hot-zone={
+            !tilted && projection && hotZone
+              ? ringsBox(polygonRings(hotZone.boundary), projection)
               : undefined
           }
           aria-label={
@@ -1012,7 +1012,7 @@ export function ClubMap(props: {
             map={groundMap}
             projection={placing}
             stands={stands}
-            areas={areas}
+            zones={zones}
             labels={labels}
             tilted={tilted}
             onStandSelect={props.onStandSelect}
@@ -1023,8 +1023,8 @@ export function ClubMap(props: {
             hold={tilted ? undefined : props.standHold}
             box={frame}
             pinching={() => pinched.current}
-            onAreaSelect={props.onAreaSelect}
-            onAreaHover={props.onAreaHover}
+            onZoneSelect={props.onZoneSelect}
+            onZoneHover={props.onZoneHover}
             properties={propertyNames}
             selectedPropertyId={props.selectedPropertyId ?? null}
             onPropertySelect={props.onPropertySelect}
@@ -1831,7 +1831,7 @@ interface GroundStyle {
  * The ground for a map's layer choices (the catalog's style, with the club's pack right above its
  * base when the pack is of that base), else only the pack on its ground (`packStyle`: the sign-in
  * page's sample property, dimmed as a backdrop), in the page's theme; tilted, with the style's
- * terrain and sky. The club's areas and property line are drawn over it (withClubLayers).
+ * terrain and sky. The club's zones and property line are drawn over it (withClubLayers).
  */
 function groundOf(
   layers: LayerChoices | null,
@@ -1963,23 +1963,23 @@ function Ground(props: {
 }
 
 /**
- * The club's stands and areas' names, each a marker MapLibre pins to its place (engine.ts
- * `addMarker`; on the terrain when tilted), drawn from the shared tokens (Stand, AreaLabel). The
- * names are those the shared label rule shows (`labels`, placed by `projection`): each area's
+ * The club's stands and zones' names, each a marker MapLibre pins to its place (engine.ts
+ * `addMarker`; on the terrain when tilted), drawn from the shared tokens (Stand, ZoneLabel). The
+ * names are those the shared label rule shows (`labels`, placed by `projection`): each zone's
  * moved off or hidden from the stands, each stand's on the side that fits. A stand that opens its
  * details (`onStandSelect`) is a 48 px button: a tap, Enter or Space opens it, and a tap on one
  * close to others (`standGroups`: their 48 px targets overlap) asks which one (`onPick`,
  * StandPicker), so none hides another (Enter, Space and a screen reader's click name the stand,
  * and open it at once; tilted, where no picker floats, a tap opens it too). With `hold` (club
- * admins, flat) a hold picks it up to move it (the shared standMove.ts). An area that opens for
- * editing (`onAreaSelect`) has its name as a button over a 48 px tall target. The areas'
+ * admins, flat) a hold picks it up to move it (the shared standMove.ts). A zone that opens for
+ * editing (`onZoneSelect`) has its name as a button over a 48 px tall target. The zones'
  * shapes and the property line are layers of the style (clubLayers.ts).
  */
 function ClubMarkers(props: {
   map: GroundMap;
   projection: Projection;
   stands: readonly PlanStand[];
-  areas: readonly PlanArea[];
+  zones: readonly PlanZone[];
   labels: PlacedMapLabels;
   tilted: boolean;
   onStandSelect?: ((stand: PlanStand) => void) | undefined;
@@ -1992,19 +1992,19 @@ function ClubMarkers(props: {
   box: () => DOMRect | undefined;
   /** Two fingers are pinching the map: nothing is picked up. */
   pinching: () => boolean;
-  onAreaSelect?: ((area: PlanArea) => void) | undefined;
-  onAreaHover?: ((area: PlanArea | null) => void) | undefined;
-  /** The properties' names as placed with the areas' (`propertyNamePlaces`). */
-  properties: readonly PlanArea[];
+  onZoneSelect?: ((zone: PlanZone) => void) | undefined;
+  onZoneHover?: ((zone: PlanZone | null) => void) | undefined;
+  /** The properties' names as placed with the zones' (`propertyNamePlaces`). */
+  properties: readonly PlanZone[];
   selectedPropertyId: string | null;
   /** Makes each property's name a button that picks it (a tap on the picked one: none). */
   onPropertySelect?: ((propertyId: string | null) => void) | undefined;
 }) {
-  const { map, labels, projection, onStandSelect, onAreaSelect, onPropertySelect } = props;
+  const { map, labels, projection, onStandSelect, onZoneSelect, onPropertySelect } = props;
   const holdHandlers = useStandHold(props);
   /** A place's name on the map: a picture, or with `select` a button over a 48 px tall target. */
   const nameMarker = (
-    place: PlanArea,
+    place: PlanZone,
     key: string,
     select?: { open: () => void; spoken: string; pressed?: boolean; hover?: HoverHandlers },
   ) => {
@@ -2015,9 +2015,9 @@ function ClubMarkers(props: {
     const [x, y] = projection.project(...at);
     const [cx, cy] = middle(label.rect);
     const name = (
-      <AreaLabel x={select ? 0 : cx - x} y={select ? 0 : cy - y}>
+      <ZoneLabel x={select ? 0 : cx - x} y={select ? 0 : cy - y}>
         {label.text}
-      </AreaLabel>
+      </ZoneLabel>
     );
     if (!select)
       return (
@@ -2028,7 +2028,7 @@ function ClubMarkers(props: {
     return (
       <GroundMarker key={key} map={map} at={at}>
         <g
-          data-slot={MAP_SLOTS.areaButton}
+          data-slot={MAP_SLOTS.zoneButton}
           transform={`translate(${(cx - x).toFixed(1)} ${(cy - y).toFixed(1)})`}
           className={mapTarget}
           role="button"
@@ -2051,14 +2051,14 @@ function ClubMarkers(props: {
   };
   return (
     <>
-      {props.areas.map((area) =>
+      {props.zones.map((zone) =>
         nameMarker(
-          area,
-          `area-${area.id}`,
-          onAreaSelect && {
-            open: () => onAreaSelect(area),
-            spoken: `${area.name}, area`,
-            hover: hoverHandlers(props.onAreaHover, area),
+          zone,
+          `zone-${zone.id}`,
+          onZoneSelect && {
+            open: () => onZoneSelect(zone),
+            spoken: `${zone.name}, zone`,
+            hover: hoverHandlers(props.onZoneHover, zone),
           },
         ),
       )}
@@ -2476,17 +2476,17 @@ export function PropertyLine(props: { d: string }) {
 }
 
 /**
- * A club area's mark in SVG (`areaOutline`, the tokens MapLibre draws areas with, as the app
- * does): its edge one 2 px dashed line in the area colour (`dash` on, `gap` off) over a wider
+ * A club zone's mark in SVG (`areaOutline`, the tokens MapLibre draws zones with, as the app
+ * does): its edge one 2 px dashed line in the zone colour (`dash` on, `gap` off) over a wider
  * light halo (drawn whole on Topo's light paper) and a light wash of the colour. The map key's
- * swatch and an area's row in Stands and areas.
+ * swatch and a zone's row in Stands and zones.
  */
-export function AreaShape(props: { d: string }) {
+export function ZoneShape(props: { d: string }) {
   const { halo } = areaOutline;
   return (
-    <g data-slot={MAP_SLOTS.area} className="[stroke-linejoin:round]">
+    <g data-slot={MAP_SLOTS.zone} className="[stroke-linejoin:round]">
       <path
-        data-slot={MAP_SLOTS.areaHalo}
+        data-slot={MAP_SLOTS.zoneHalo}
         d={props.d}
         className="fill-none group-data-light/map:[stroke-opacity:1]"
         stroke={halo.color}
@@ -2494,7 +2494,7 @@ export function AreaShape(props: { d: string }) {
         strokeOpacity={halo.opacity}
       />
       <path
-        data-slot={MAP_SLOTS.areaEdge}
+        data-slot={MAP_SLOTS.zoneEdge}
         d={props.d}
         fill={areaOutline.color}
         fillOpacity={areaOutline.fillOpacity}
@@ -2506,12 +2506,12 @@ export function AreaShape(props: { d: string }) {
   );
 }
 
-/** An area's name over the ground: 13/500, letter-spaced, on the map's halo, centred on (x, y). */
-function AreaLabel(props: { x: number; y: number; children: string }) {
+/** A zone's name over the ground: 13/500, letter-spaced, on the map's halo, centred on (x, y). */
+function ZoneLabel(props: { x: number; y: number; children: string }) {
   return (
     <text
-      data-slot={MAP_SLOTS.areaLabel}
-      className={cn(haloText, 'pointer-events-none text-area-label')}
+      data-slot={MAP_SLOTS.zoneLabel}
+      className={cn(haloText, 'pointer-events-none text-zone-label')}
       x={props.x.toFixed(1)}
       y={(props.y + LABEL_BASELINE).toFixed(1)}
       textAnchor="middle"
@@ -2544,7 +2544,7 @@ export function MapLayer(props: {
   );
 }
 
-/** A map target (a stand, an area's name, a corner): it takes taps, and focus rings its 48 px square. */
+/** A map target (a stand, a zone's name, a corner): it takes taps, and focus rings its 48 px square. */
 export const mapTarget = 'group/target pointer-events-auto cursor-pointer outline-none';
 /** The 48 px square that takes a target's taps; focus draws the ring around it. */
 export const targetHit =
@@ -2702,7 +2702,7 @@ export interface StandMenu {
   onClose: () => void;
 }
 
-/** The pointer or focus reaching a stand or an area's name on the map, and leaving it. */
+/** The pointer or focus reaching a stand or a zone's name on the map, and leaving it. */
 type HoverHandlers = Partial<
   Record<'onPointerEnter' | 'onPointerLeave' | 'onFocus' | 'onBlur', () => void>
 >;

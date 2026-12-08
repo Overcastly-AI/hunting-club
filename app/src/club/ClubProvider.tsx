@@ -34,15 +34,15 @@ import type { SecureStorage } from '../storage/secure';
 import {
   EDITS_NOT_SENT,
   isQueued,
-  queueArea,
-  queueAreaDelete,
+  queueZone,
+  queueZoneDelete,
   queueProperty,
   queuePropertyDelete,
   queueStand,
   queueStandDelete,
   reapplyQueuedEdits,
   sendQueuedEdits,
-  type AreaFields,
+  type ZoneFields,
   type Renumbered,
   type StandFields,
 } from './edits';
@@ -75,7 +75,7 @@ export type ClubServices = {
 };
 
 /**
- * Coming back to the app syncs the club (so another phone's stand or area edit shows), at most
+ * Coming back to the app syncs the club (so another phone's stand or zone edit shows), at most
  * this often: the field has poor signal and a battery to save.
  */
 export const CLUB_SYNC_ON_RETURN_GAP_MS = 5 * MINUTE_MS;
@@ -115,7 +115,7 @@ export type ClubState = {
   sync(): Promise<{ failed: number }>;
   /** Re-reads clubs and sign-in state (after signing in or out). */
   reload(): Promise<void>;
-  /** The club's properties, areas and stands as the map editor draws them (club admins). */
+  /** The club's properties, zones and stands as the map editor draws them (club admins). */
   loadPlan(clubId: string): Promise<ClubPlan>;
   /** The club's roster as last synced (the Members list; works offline). */
   loadMembers(clubId: string): Promise<LocalMember[]>;
@@ -131,17 +131,17 @@ export type ClubState = {
     clubId: string,
     stand: { standId?: string | undefined; fields: StandFields },
   ): Promise<EditOutcome>;
-  saveArea(
+  saveZone(
     clubId: string,
-    area: { areaId?: string | undefined; fields: AreaFields },
+    zone: { zoneId?: string | undefined; fields: ZoneFields },
   ): Promise<EditOutcome>;
   /**
-   * Deletes a property, a stand or an area: gone from the phone at once (its map, check-in),
+   * Deletes a property, a stand or a zone: gone from the phone at once (its map, check-in),
    * then sent.
    */
   deleteProperty(clubId: string, propertyId: string): Promise<EditOutcome>;
   deleteStand(clubId: string, standId: string): Promise<EditOutcome>;
-  deleteArea(clubId: string, areaId: string): Promise<EditOutcome>;
+  deleteZone(clubId: string, zoneId: string): Promise<EditOutcome>;
   /**
    * Queued map edits the club API refused (refusals.ts): discarded, each shown until dismissed.
    * Only this account's clubs.
@@ -175,7 +175,7 @@ export function useClubMapPacks(): readonly LocalClubMapPack[] {
 }
 
 /**
- * The club's properties and areas on this phone, for the Map tab (every member, read only):
+ * The club's properties and zones on this phone, for the Map tab (every member, read only):
  * the club the radio hunts with (radioClub), as last synced or edited here. Null outside ClubProvider (free
  * users) and with no club.
  */
@@ -204,7 +204,7 @@ export function usePropertySelection(): PropertySelection {
 
 /**
  * The club's map changed on another phone (heard over the radio) and this phone hasn't synced
- * it yet: its stands and areas are behind. False outside ClubProvider (free users).
+ * it yet: its stands and zones are behind. False outside ClubProvider (free users).
  */
 const ClubMapBehindContext = createContext(false);
 
@@ -368,9 +368,9 @@ export function ClubStateProvider({
       afterEdit((await queueStand(db, clubId, stand, now())).key),
     [afterEdit, db, now],
   );
-  const saveArea = useCallback(
-    async (clubId: string, area: { areaId?: string | undefined; fields: AreaFields }) =>
-      afterEdit((await queueArea(db, clubId, area, now())).key),
+  const saveZone = useCallback(
+    async (clubId: string, zone: { zoneId?: string | undefined; fields: ZoneFields }) =>
+      afterEdit((await queueZone(db, clubId, zone, now())).key),
     [afterEdit, db, now],
   );
   const deleteStand = useCallback(
@@ -378,9 +378,9 @@ export function ClubStateProvider({
       afterEdit(await queueStandDelete(db, clubId, standId, now())),
     [afterEdit, db, now],
   );
-  const deleteArea = useCallback(
-    async (clubId: string, areaId: string) =>
-      afterEdit(await queueAreaDelete(db, clubId, areaId, now())),
+  const deleteZone = useCallback(
+    async (clubId: string, zoneId: string) =>
+      afterEdit(await queueZoneDelete(db, clubId, zoneId, now())),
     [afterEdit, db, now],
   );
   const mapChangedElsewhere = useCallback(async () => {
@@ -446,10 +446,10 @@ export function ClubStateProvider({
       loadMembers,
       saveProperty,
       saveStand,
-      saveArea,
+      saveZone,
       deleteProperty,
       deleteStand,
-      deleteArea,
+      deleteZone,
       refusedEdits,
       dismissRefusedEdit: dismissRefused,
       inviteRefusals,
@@ -460,7 +460,7 @@ export function ClubStateProvider({
       api,
       chooseRadioClub,
       clubs,
-      deleteArea,
+      deleteZone,
       deleteProperty,
       deleteStand,
       dismissRefused,
@@ -474,7 +474,7 @@ export function ClubStateProvider({
       radio,
       refusedEdits,
       reload,
-      saveArea,
+      saveZone,
       saveProperty,
       saveStand,
       session,

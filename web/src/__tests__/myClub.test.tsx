@@ -78,7 +78,7 @@ describe('My club', () => {
 
   it('offers an admin the draw tool when there is no property, and that nothing else needs them', async () => {
     const data = sampleData();
-    await renderSignedIn({ ...data, properties: [], areas: [], stands: [] });
+    await renderSignedIn({ ...data, properties: [], zones: [], stands: [] });
     expect(await needsYou()).toEqual([
       { text: expect.stringMatching(/^Draw your property line/), to: undefined },
     ]);
@@ -100,7 +100,7 @@ describe('My club', () => {
     // The signed-in person is a member; the club's admin is someone else.
     data.members[0] = { ...data.members[0]!, role: 'member' };
     data.members[1] = { ...data.members[1]!, role: 'admin' };
-    await renderSignedIn({ ...data, properties: [], areas: [], stands: [] });
+    await renderSignedIn({ ...data, properties: [], zones: [], stands: [] });
     const map = (await screen.findByRole('heading', { level: 3, name: MAP_EMPTY.title })).closest(
       slot('empty'),
     )!;
@@ -234,25 +234,25 @@ describe('My club', () => {
     }
   });
 
-  it('draws the property, areas and stands, and names the club and what it holds', async () => {
+  it('draws the property, zones and stands, and names the club and what it holds', async () => {
     await renderSignedIn();
     const map = await screen.findByRole('application', { name: /^Map of Oak Ridge Hunt Club/ });
     await waitFor(() =>
       expect(map.getAttribute('aria-label')).toBe(
-        'Map of Oak Ridge Hunt Club: 1 property, 2 areas and 3 stands. Arrow keys move the map; plus and minus zoom in and out.',
+        'Map of Oak Ridge Hunt Club: 1 property, 2 zones and 3 stands. Arrow keys move the map; plus and minus zoom in and out.',
       ),
     );
     // Stands open their details, so they are buttons MapLibre pins on the ground; it draws the
-    // areas and the property line.
+    // zones and the property line.
     await waitFor(() =>
       expect(stands().querySelectorAll(`${slot('stand')}[role="button"]`)).toHaveLength(3),
     );
-    expect(clubFeatures(CLUB_LAYER_IDS.areas)).toHaveLength(2);
+    expect(clubFeatures(CLUB_LAYER_IDS.zones)).toHaveLength(2);
     expect(clubFeatures(CLUB_LAYER_IDS.line)).toHaveLength(1);
-    expect(screen.getByText('640 acres, 3 stands, 2 areas')).toBeTruthy();
+    expect(screen.getByText('640 acres, 3 stands, 2 zones')).toBeTruthy();
     // No positions: nobody's location reaches the club service.
-    // Everything pinned on the map is a stand, or an area's or a property's name.
+    // Everything pinned on the map is a stand, or a zone's or a property's name.
     for (const marker of map.querySelectorAll(slot('groundMarker')))
-      expect(marker.querySelector(`${slot('stand')}, ${slot('areaLabel')}`)).toBeTruthy();
+      expect(marker.querySelector(`${slot('stand')}, ${slot('zoneLabel')}`)).toBeTruthy();
   });
 });

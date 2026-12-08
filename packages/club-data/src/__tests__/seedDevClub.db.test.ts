@@ -12,7 +12,7 @@ beforeEach(async () => {
 });
 afterEach(() => w.destroy());
 
-it('creates the UAT club with the admin, a property line, one area and three stands', async () => {
+it('creates the UAT club with the admin, a property line, one zone and three stands', async () => {
   const result = await seedDevClub(w.data, input());
   expect(result.created).toBe(true);
 
@@ -22,11 +22,12 @@ it('creates the UAT club with the admin, a property line, one area and three sta
     // The name from the email exactly as typed, never title-cased; initials from its words.
     membership: { role: 'admin', displayName: 'jane.doe', initials: 'JD' },
   });
-  const areas = await w.data.listAreas(SERVICE, result.clubId);
+  const zones = await w.data.listZones(SERVICE, result.clubId);
   const stands = await w.data.listStands(SERVICE, result.clubId);
-  expect(areas.map((a) => a.name)).toEqual([UAT_CLUB.area]);
+  expect(zones.map((a) => a.name)).toEqual([UAT_CLUB.zone.name]);
   expect(stands.map((s) => s.name).sort()).toEqual(UAT_CLUB.stands.map((s) => s.name).sort());
-  expect(stands.filter((s) => s.areaId === areas[0]!.id)).toHaveLength(2);
+  // A stand's zone is where it stands (apps from before zones read it as areaId).
+  expect(stands.filter((s) => s.areaId === zones[0]!.id)).toHaveLength(2);
 });
 
 it('gives the club features for 90 days from the day it runs', async () => {
@@ -43,6 +44,6 @@ it('is idempotent: a second run updates the same club and adds nothing', async (
   expect(second).toMatchObject({ clubId: first.clubId, created: false });
   expect(Date.parse(second.featuresUntil!)).toBeGreaterThan(Date.parse(first.featuresUntil!));
   expect(await w.data.listMyClubs(userActor(ADMIN))).toHaveLength(1);
-  expect(await w.data.listAreas(SERVICE, first.clubId)).toHaveLength(1);
+  expect(await w.data.listZones(SERVICE, first.clubId)).toHaveLength(1);
   expect(await w.data.listStands(SERVICE, first.clubId)).toHaveLength(UAT_CLUB.stands.length);
 });

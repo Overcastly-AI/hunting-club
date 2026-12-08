@@ -808,6 +808,28 @@ describe('a kept snapshot read back (build 9 audit: whatever an older build or a
     expect(parseSafetySnapshot(oldest)).not.toHaveProperty('helpInbox');
   });
 
+  it('reads a zone saved as an area before zones (areaId): a check-in open across the update stays', () => {
+    const saved = {
+      checkIn: {
+        placement: { mode: CheckInMode.Zone, areaId: 9 },
+        messageId: 5,
+        checkedInAt: T0,
+        modeSince: T0,
+      },
+      help: null,
+      overdue: { alerted: [], selfPrompt: null },
+      board: {
+        group: 'club',
+        checkIns: [{ node: 7, mode: CheckInMode.Zone, areaId: 4, checkInId: 3, since: T0 }],
+      },
+    };
+    const parsed = parseSafetySnapshot(saved)!;
+    expect(parsed.checkIn!.placement).toEqual({ mode: CheckInMode.Zone, zoneId: 9 });
+    expect(parsed.board.checkIns).toEqual([
+      { node: 7, mode: CheckInMode.Zone, zoneId: 4, checkInId: 3, since: T0 },
+    ]);
+  });
+
   it('leaves out what it cannot read and keeps the rest', () => {
     expect(parseSafetySnapshot(null)).toBeNull();
     expect(parseSafetySnapshot('{')).toBeNull();

@@ -4,17 +4,21 @@
  * (the places rule, places.ts). Members read them; admins write them. Items in the club's own
  * partition (`PROPERTY#<id>`), never infrastructure of their own.
  *
- * The shared rule (`propertyProblem`) needs the club's other properties and the property's zones,
- * so every write reads them and lands only if they are unchanged since: each write bumps the
- * club item's `propertyVersion` on condition it is still the version read (a concurrent write
- * makes it read again). The cap on properties per club is checked the same way.
+ * The shared rules (`propertyProblem`, and `zoneProblem` for zones, zones.ts) need the club's
+ * other properties and zones (its "ground"), so every property and zone write reads them and
+ * lands only if they are unchanged since: each write bumps the club item's `propertyVersion` on
+ * condition it is still the version read (a concurrent write makes it read again). The cap on
+ * properties per club is checked the same way.
  *
  * Clubs from before properties kept one line on the club item (`boundary`, `acreage`). The first
  * read or write of such a club moves it into a first property named after the club, in one
  * transaction conditioned on the club item still having the line (migrateClubLine): idempotent,
  * and run once however many reads race. Its map packs get that property's id. Reads of the club
  * carry the first property's line as `boundary` for app versions from before properties
- * (clubView).
+ * (clubView). In the same way, every area from before zones (a zone with no `propertyId`) gets the
+ * property it lies in (`zoneHome`, else the first) once the club has one (migrateZones): one
+ * conditional write each, idempotent. A zone that breaks the rule is kept as it is, never
+ * deleted or clipped: the zone lists flag it ("Fix this zone", zoneFindings).
  */
 import {
   canAddProperty,
@@ -32,8 +36,10 @@ import {
   PropertySchema,
   type PropertyUpdate,
   PropertyUpdateSchema,
-  AreaSchema,
-  zonesWithin,
+  type Zone,
+  zoneHome,
+  ZoneSchema,
+  zonesOfProperty,
 } from '@huntclub/shared';
 import type { Actor } from '../actor';
 import {
@@ -165,21 +171,61 @@ export async function clubView(ctx: Ctx, clubId: string, item: Item): Promise<Cl
   return clubWithProperties(fromItem(ClubSchema, migrated), await readProperties(ctx, clubId));
 }
 
-/** What a property write reads: the club's version, its properties and its areas. */
-async function readGround(ctx: Ctx, clubId: string) {
+/**
+ * Gives each area from before zones (no `propertyId`) a property once the club has one: the one
+ * it lies in, else the first (it is then flagged). Returns the zones as they are now.
+ */
+async function migrateZones(
+  ctx: Ctx,
+  clubId: string,
+  properties: readonly Property[],
+  zones: Zone[],
+): Promise<Zone[]> {
+  const active = properties.filter((p) => p.active);
+  if (active.length === 0) return zones;
+  return Promise.all(
+    zones.map(async (zone) => {
+      if (zone.propertyId !== undefined) return zone;
+      const propertyId = (zoneHome(zone.boundary, active) ?? active[0]!).id;
+      try {
+        await transact(ctx, [
+          {
+            update: keys.inClub(clubId, 'zone', zone.id),
+            set: 'SET propertyId = :propertyId',
+            condition: `${EXISTS} AND attribute_not_exists(propertyId)`,
+            values: { ':propertyId': propertyId },
+          },
+        ]);
+        return { ...zone, propertyId };
+      } catch (e) {
+        // Another read gave it its property (or it is gone): read what is there.
+        if (!(e instanceof TransactionFailed)) throw e;
+        const item = await get(ctx, keys.inClub(clubId, 'zone', zone.id));
+        return item ? fromItem(ZoneSchema, item) : zone;
+      }
+    }),
+  );
+}
+
+/**
+ * What a property or zone write reads (and the zone and stand lists): the club's version, its
+ * properties and its zones (areas from before zones given their property, migrateZones).
+ */
+export async function readGround(ctx: Ctx, clubId: string) {
   const item = await readClubItem(ctx, clubId);
   if (!item) throw notFound();
-  const [properties, areas] = await Promise.all([
+  const [properties, stored] = await Promise.all([
     readProperties(ctx, clubId),
-    clubItems(ctx, clubId, 'area').then((items) => items.map((i) => fromItem(AreaSchema, i))),
+    clubItems(ctx, clubId, 'zone').then((items) => items.map((i) => fromItem(ZoneSchema, i))),
   ]);
+  const zones = await migrateZones(ctx, clubId, properties, stored);
   const version = typeof item[VERSION] === 'number' ? item[VERSION] : 0;
-  return { version, properties, areas };
+  return { version, properties, zones };
 }
-type Ground = Awaited<ReturnType<typeof readGround>>;
+export type Ground = Awaited<ReturnType<typeof readGround>>;
 
 /** The transaction item that lands a write only on the club's ground as it was read. */
-const sameGround = (clubId: string, version: number): TxItem => ({
+export const sameGround = (clubId: string, version: number): TxItem => ({
   update: keys.club(clubId),
   set: 'SET #v = :next',
   condition: `${EXISTS} AND attribute_not_exists(#line) AND ${
@@ -189,16 +235,17 @@ const sameGround = (clubId: string, version: number): TxItem => ({
   values: { ':next': version + 1, ...(version === 0 ? {} : { ':read': version }) },
 });
 
-/** A property's zones (the shared `zonesWithin`). */
-const zonesOf = (ground: Ground, line: Polygon | undefined) => zonesWithin(ground.areas, line);
+/** A property's active zones: what a redrawn line may not leave outside. */
+const zonesOf = (ground: Ground, propertyId: string) =>
+  zonesOfProperty(ground.zones, ground.properties, propertyId);
 
 /** Refuses a finding of the shared rule, in its own words. */
 function refuse(found: PropertyFinding | null) {
   if (found) throw new ClubDataError('invalid', propertyProblemWords(found));
 }
 
-/** Runs a property write on the ground as read, again on fresh ground if another write won. */
-async function onGround<T>(
+/** Runs a property or zone write on the ground as read, again on fresh ground if another write won. */
+export async function onGround<T>(
   ctx: Ctx,
   clubId: string,
   write: (ground: Ground) => Promise<T>,
@@ -219,7 +266,7 @@ async function onGround<T>(
 }
 
 /** The club's ground changed between the read and the write (sameGround failed). */
-class GroundChanged extends Error {}
+export class GroundChanged extends Error {}
 
 /** A failed property transaction: the ground changed (item 0), else the property is gone. */
 function propertyFailure(e: unknown): never {
@@ -297,9 +344,7 @@ export async function updateProperty(
     const next = { ...saved, ...fields };
     if (next.active && (fields.boundary !== undefined || fields.active !== undefined)) {
       const others = ground.properties.filter((p) => p.active && p.id !== id);
-      refuse(
-        propertyProblem(next, others, zonesOf(ground, saved.active ? saved.boundary : undefined)),
-      );
+      refuse(propertyProblem(next, others, saved.active ? zonesOf(ground, id) : []));
     }
     const set = setFields({ ...fields, ...(acreage === null ? {} : { acreage }) }, ctx.nowIso());
     try {

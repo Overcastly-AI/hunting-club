@@ -82,7 +82,7 @@ describe('the web session across reloads', () => {
     }));
     window.location.hash = '#/stands';
     load(storage, auth);
-    expect(await screen.findByRole('heading', { level: 1, name: 'Stands and areas' })).toBeTruthy();
+    expect(await screen.findByRole('heading', { level: 1, name: 'Stands and zones' })).toBeTruthy();
     expect(auth.refresh).toHaveBeenCalledWith('kept-refresh-token');
     // The account menu holds the restored account's email (the button shows its club name).
     expect(within(await openAccountMenu()).getByText(SIGNED_IN.email)).toBeTruthy();
@@ -126,7 +126,7 @@ describe('the web session across reloads', () => {
     expect(await screen.findByText(SESSION_EXPIRED)).toBeTruthy();
     auth.refresh = refresh;
     await signIn();
-    expect(await screen.findByRole('heading', { level: 1, name: 'Stands and areas' })).toBeTruthy();
+    expect(await screen.findByRole('heading', { level: 1, name: 'Stands and zones' })).toBeTruthy();
   });
 
   it('does not say expired when the refresh failed for another reason (no connection)', async () => {
@@ -161,7 +161,7 @@ describe('the web session across reloads', () => {
 describe('pages before there is a club', () => {
   it.each([
     ['#/roster', 'Roster'],
-    ['#/stands', 'Stands and areas'],
+    ['#/stands', 'Stands and zones'],
     ['#/harvests', 'Harvests'],
     ['#/maps', 'Map packs'],
   ])('%s asks to create the club first, not an error', async (hash, heading) => {

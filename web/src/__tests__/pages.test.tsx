@@ -284,7 +284,7 @@ describe('club pages', () => {
       await screen.findByRole('heading', { level: 1, name: 'Oak Ridge Hunt Club' }),
     ).toBeTruthy();
     const nav = screen.getByRole('navigation', { name: ADMIN_NAV_LABEL });
-    const labels = ['My club', 'Roster', 'Stands and areas', 'Harvests', 'Map packs', 'Billing'];
+    const labels = ['My club', 'Roster', 'Stands and zones', 'Harvests', 'Map packs', 'Billing'];
     for (const label of labels) {
       expect(within(nav).getByRole('link', { name: label })).toBeTruthy();
     }
@@ -317,7 +317,7 @@ describe('club pages', () => {
     );
   });
 
-  it('sums up the club: members and subscription (the counts are in Stands and areas), each linking to its page', async () => {
+  it('sums up the club: members and subscription (the counts are in Stands and zones), each linking to its page', async () => {
     const data = sampleData();
     renderApp({ ...data, club: { ...data.club!, acreage: undefined } });
     await signIn();
@@ -435,7 +435,7 @@ describe('club pages', () => {
     expect(await axeViolations(dialog)).toEqual([]);
   });
 
-  it('lists stands with plain-language types, and areas', async () => {
+  it('lists stands with plain-language types, and zones', async () => {
     renderApp();
     await signIn();
     go('#/stands');
@@ -444,14 +444,14 @@ describe('club pages', () => {
     expect(stands.getByText(/Tree stand/)).toBeTruthy();
     expect(screen.getAllByText('North 40').length).toBeGreaterThan(0);
     // The header counts them, and says every member's map has them (redesign spec 6.6).
-    const heading = screen.getByRole('heading', { level: 1, name: 'Stands and areas' });
+    const heading = screen.getByRole('heading', { level: 1, name: 'Stands and zones' });
     const description = heading.closest('[data-slot="page-header"]')!.textContent!;
     expect(description).toMatch(
-      /3 stands and 2 areas( on [\d,]+ acres)?\. Every member's map has them\./,
+      /3 stands and 2 zones( on [\d,]+ acres)?\. Every member's map has them\./,
     );
   });
 
-  it('draws the stands and areas on the same basemap as My club: Hunt Hybrid', async () => {
+  it('draws the stands and zones on the same basemap as My club: Hunt Hybrid', async () => {
     renderApp();
     await signIn();
     go('#/stands');
@@ -511,7 +511,7 @@ describe('club pages', () => {
       expect(name).toBe('harvests-2026-09-01-to-2027-01-31.csv');
       expect(type).toMatch(/^text\/csv/);
       const lines = text.split('\r\n');
-      expect(lines[0]).toBe('Date,Species,Sex,Member,Stand,Area,Notes');
+      expect(lines[0]).toBe('Date,Species,Sex,Member,Stand,Zone,Notes');
       expect(lines).toContain(
         `2026-11-15,Deer,Male,Dale Morgan,Big Oak Ladder,North 40,"'=8 point, ""big"" one"`,
       );
@@ -975,10 +975,10 @@ describe('errors, empty states and navigation', () => {
     expect(await packList()).toBeTruthy();
   });
 
-  it('says so when nobody but the admin has joined, and there are no stands or areas', async () => {
+  it('says so when nobody but the admin has joined, and there are no stands or zones', async () => {
     const data = sampleData();
     const admin = data.members.filter((m) => m.role === 'admin');
-    renderApp({ ...data, members: admin, stands: [], areas: [] });
+    renderApp({ ...data, members: admin, stands: [], zones: [] });
     await signIn();
     go('#/roster');
     expect(
@@ -995,7 +995,7 @@ describe('errors, empty states and navigation', () => {
     go('#/stands');
     expect(await screen.findByRole('heading', { level: 2, name: 'Stands 0' })).toBeTruthy();
     expect(screen.getByText('No stands yet')).toBeTruthy();
-    expect(screen.getByText('No areas yet')).toBeTruthy();
+    expect(screen.getByText('No zones yet')).toBeTruthy();
   });
 
   it('counts members other than the signed-in admin', async () => {
@@ -1013,12 +1013,12 @@ describe('errors, empty states and navigation', () => {
     expect(primary).toEqual([screen.getByRole('button', { name: INVITE_TITLE })]);
   });
 
-  it('heads the stands and areas lists with their counts', async () => {
+  it('heads the stands and zones lists with their counts', async () => {
     renderApp();
     await signIn();
     go('#/stands');
     await screen.findByRole('heading', { level: 2, name: 'Stands 3' });
-    expect(screen.getByRole('heading', { level: 2, name: 'Areas 2' })).toBeTruthy();
+    expect(screen.getByRole('heading', { level: 2, name: 'Zones 2' })).toBeTruthy();
   });
 
   it('asks for a club before map packs', async () => {
@@ -1062,18 +1062,18 @@ describe('errors, empty states and navigation', () => {
     renderApp();
     await signIn();
     go('#/stands');
-    const heading = await screen.findByRole('heading', { level: 1, name: 'Stands and areas' });
+    const heading = await screen.findByRole('heading', { level: 1, name: 'Stands and zones' });
     await vi.waitFor(() => expect(document.activeElement).toBe(heading));
     const nav = screen.getByRole('navigation', { name: ADMIN_NAV_LABEL });
     expect(
-      within(nav).getByRole('link', { name: 'Stands and areas' }).getAttribute('aria-current'),
+      within(nav).getByRole('link', { name: 'Stands and zones' }).getAttribute('aria-current'),
     ).toBe('page');
     const current = within(nav)
       .getAllByRole('link')
       .filter((link) => link.hasAttribute('aria-current'));
-    expect(current.map((link) => link.textContent)).toEqual(['Stands and areas']);
+    expect(current.map((link) => link.textContent)).toEqual(['Stands and zones']);
     // The selected item is on --accent (data-active), never orange (redesign spec 6.1).
-    expect(within(nav).getByRole('link', { name: 'Stands and areas' }).dataset.active).toBe('true');
+    expect(within(nav).getByRole('link', { name: 'Stands and zones' }).dataset.active).toBe('true');
   });
 
   it('announces loading as a status and offers a skip link to the page', async () => {

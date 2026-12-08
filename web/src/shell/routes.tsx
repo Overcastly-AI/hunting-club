@@ -8,8 +8,8 @@ import { STAND_ICON_COMPONENTS } from '../components/standIcons';
 // Each admin page loads on first visit (the roster also pulls in the mesh codec and QR encoder).
 const MyClub = lazy(() => import('../pages/MyClub').then((m) => ({ default: m.MyClub })));
 const Roster = lazy(() => import('../pages/Roster').then((m) => ({ default: m.Roster })));
-const StandsAndAreas = lazy(() =>
-  import('../pages/StandsAndAreas').then((m) => ({ default: m.StandsAndAreas })),
+const StandsAndZones = lazy(() =>
+  import('../pages/StandsAndZones').then((m) => ({ default: m.StandsAndZones })),
 );
 const Harvests = lazy(() => import('../pages/Harvests').then((m) => ({ default: m.Harvests })));
 const MapPacks = lazy(() => import('../pages/MapPacks').then((m) => ({ default: m.MapPacks })));
@@ -34,7 +34,7 @@ export interface AdminPage {
 /**
  * Pages reachable once signed in, in navigation order (hash routes: no server rewrites): the
  * sidebar's Club group, then its Account group.
- * My club is the map; Stands and areas wears the tree stand's icon (TreePine, as in the mockups);
+ * My club is the map; Stands and zones wears the tree stand's icon (TreePine, as in the mockups);
  * Harvests is ClipboardList, never Crosshair.
  */
 export const PAGES = [
@@ -57,7 +57,7 @@ export const PAGES = [
     shortLabel: 'Stands',
     icon: STAND_ICON_COMPONENTS.TreePine,
     bleed: true,
-    render: (api: ClubApi) => <StandsAndAreas api={api} />,
+    render: (api: ClubApi) => <StandsAndZones api={api} />,
   },
   {
     path: 'harvests',

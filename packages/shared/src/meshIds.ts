@@ -1,4 +1,4 @@
-// Stand and area mesh ids (docs/SPEC.md "Mesh protocol"): the small number the radio sends instead
+// Stand and zone mesh ids (docs/SPEC.md "Mesh protocol"): the small number the radio sends instead
 // of a place's UUID, unique within the club and kind, never reused and never changed. One rule
 // for every surface, split into two ranges that never overlap:
 //
@@ -8,7 +8,7 @@
 //   the mesh can name it before it syncs. It can only collide with another phone's derived id;
 //   the club API keeps the first claim and counts a new id out for the second.
 //
-// Both ranges are uint32, the CheckIn wire field (packages/mesh appPort.ts `standId`/`areaId`, a
+// Both ranges are uint32, the CheckIn wire field (packages/mesh appPort.ts `standId`/`zoneId`, a
 // varint), so the wire format is unchanged.
 import { z } from 'zod';
 

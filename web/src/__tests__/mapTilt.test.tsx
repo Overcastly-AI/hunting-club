@@ -1,5 +1,5 @@
 // 3D on the club map (the UI Director's MapLibre brief, item 4): one tap tilts Hunt Hybrid onto
-// the terrain with its sky and MapLibre takes the gestures; the club's areas and property line
+// the terrain with its sky and MapLibre takes the gestures; the club's zones and property line
 // are the same layers as flat, draped on the terrain, and its stands and names the same markers,
 // riding on it. A second tap eases it back flat to where the admin moved it. Reduced motion
 // lands at once; Topo has no 3D.
@@ -61,15 +61,15 @@ describe('3D on the club map', () => {
     expect(toggle().getAttribute('aria-pressed')).toBe('true');
     expect(ground.pitch).toBe(TILT.pitch);
     expect(ground.tiltMs).toBe(TILT.durationMs);
-    // The shared style's terrain and sky, with the club's areas and line over everything.
+    // The shared style's terrain and sky, with the club's zones and line over everything.
     const style = buildMapStyle(DEFAULT_LAYER_CHOICES, { theme: 'dark', tilted: true });
     expect(ground.style.terrain).toEqual(style.terrain);
     expect(ground.style.sky).toEqual(style.sky);
     expect(drawn().slice(0, style.layers.length)).toEqual(style.layers.map((l) => l.id));
     const club = [
-      `${CLUB_LAYER_IDS.areas}-wash`,
-      `${CLUB_LAYER_IDS.areas}-halo`,
-      `${CLUB_LAYER_IDS.areas}-dashes`,
+      `${CLUB_LAYER_IDS.zones}-wash`,
+      `${CLUB_LAYER_IDS.zones}-halo`,
+      `${CLUB_LAYER_IDS.zones}-dashes`,
       `${CLUB_LAYER_IDS.line}-casing`,
       `${CLUB_LAYER_IDS.line}-stroke`,
     ];
@@ -77,7 +77,7 @@ describe('3D on the club map', () => {
     // The same club layers and markers as on the flat map: one way of drawing it.
     expect(flat.slice(-club.length)).toEqual(club);
     expect(flatMarkers).toBe(
-      SAMPLE_PLAN.stands.length + SAMPLE_PLAN.areas.length + SAMPLE_PLAN.properties.length,
+      SAMPLE_PLAN.stands.length + SAMPLE_PLAN.zones.length + SAMPLE_PLAN.properties.length,
     );
     expect(markers()).toHaveLength(flatMarkers);
     for (const stand of SAMPLE_PLAN.stands)

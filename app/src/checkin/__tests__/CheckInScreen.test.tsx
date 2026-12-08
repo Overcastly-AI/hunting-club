@@ -56,14 +56,14 @@ async function show(radio: CheckInRadio) {
 const modeNames = () => screen.getAllByRole('radio').map((node) => node.props.accessibilityLabel);
 
 describe('Check In modes', () => {
-  it('offers a club At a stand, In an area, Right here and On the move, stand first', async () => {
+  it('offers a club At a stand, In a zone, Right here and On the move, stand first', async () => {
     await show(checkInRadio('club'));
     // The four modes, then (At a stand is picked) the stands.
     expect(
       modeNames()
         .slice(0, 4)
         .map((label: string) => label.split('.')[0]),
-    ).toEqual(['At a stand', 'In an area', 'Right here', 'On the move']);
+    ).toEqual(['At a stand', 'In a zone', 'Right here', 'On the move']);
     expect(screen.getByRole('radio', { name: /^At a stand/ })).toBeSelected();
   });
 
@@ -79,7 +79,7 @@ describe('Check In modes', () => {
       UI_RING.width,
       colors.primary,
     ]);
-    expect([edge(/^In an area/).borderWidth, edge(/^In an area/).borderColor]).toEqual([
+    expect([edge(/^In a zone/).borderWidth, edge(/^In a zone/).borderColor]).toEqual([
       UI_BORDER_WIDTH,
       colors.border,
     ]);

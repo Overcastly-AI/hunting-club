@@ -25,7 +25,7 @@ export const EDIT_NOUNS: Record<OutboxKind, string> = {
   propertyLine: 'property line',
   property: DRAW_SUBJECTS.property.noun,
   stand: STAND_NOUN,
-  area: DRAW_SUBJECTS.area.noun,
+  zone: DRAW_SUBJECTS.zone.noun,
   name: 'name',
 };
 
@@ -34,9 +34,9 @@ export type RefusedEdit = {
   key: string;
   clubId: string;
   kind: OutboxKind;
-  /** A delete (of an area) rather than a save. */
+  /** A delete (of a zone) rather than a save. */
   deleted: boolean;
-  /** The stand's or area's name, if it has one; the hunter's name for a rename. */
+  /** The stand's or zone's name, if it has one; the hunter's name for a rename. */
   name: string | null;
   /** The club API's error code, and its message (shown for `invalid` only). */
   code: ClubApiRequestError['code'];

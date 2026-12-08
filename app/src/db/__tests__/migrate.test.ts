@@ -7,7 +7,6 @@ import type { Migration } from '../types';
 
 const EXPECTED_TABLES = [
   'app_state',
-  'areas',
   'chat_messages',
   'check_ins',
   'club_map_packs',
@@ -26,6 +25,7 @@ const EXPECTED_TABLES = [
   'refused_club_edits',
   'safety_state',
   'stands',
+  'zones',
 ];
 
 function tableNames(db: ReturnType<typeof createTestDatabase>): string[] {
@@ -212,7 +212,7 @@ describe('migration 14: the club outbox', () => {
 });
 
 describe('migration 15: area edits in the club outbox', () => {
-  it('keeps every edit waiting, and takes area edits', async () => {
+  it('keeps every edit waiting, and takes area edits (zone edits since migration 26)', async () => {
     const db = createTestDatabase();
     await migrate(db, migrations.slice(0, 14));
     db.raw
@@ -236,7 +236,7 @@ describe('migration 15: area edits in the club outbox', () => {
     ]);
     db.raw
       .prepare(
-        `INSERT INTO pending_club_sync (key, kind, payload, queued_at) VALUES ('area:c:a', 'area', '{}', 8)`,
+        `INSERT INTO pending_club_sync (key, kind, payload, queued_at) VALUES ('zone:c:a', 'zone', '{}', 8)`,
       )
       .run();
     expect(() =>
@@ -301,6 +301,65 @@ describe('migration 25: club properties', () => {
         `INSERT INTO pending_club_sync (key, kind, payload, queued_at) VALUES ('property:c:p', 'property', '{}', 8)`,
       )
       .run();
+  });
+});
+
+describe('migration 26: club zones', () => {
+  it('makes areas zones of no property yet, keeps every edit waiting as a zone edit, and renames the columns', async () => {
+    const db = createTestDatabase();
+    await migrate(db, migrations.slice(0, 25));
+    db.raw
+      .prepare(`INSERT INTO groups (id, kind, name, updated_at) VALUES ('c', 'club', 'Oak', 3)`)
+      .run();
+    const box = '{"type":"Polygon","coordinates":[[[-90,40],[-89.99,40],[-90,40.01],[-90,40]]]}';
+    db.raw
+      .prepare(
+        `INSERT INTO areas (id, club_id, mesh_id, name, boundary, active, updated_at)
+         VALUES ('a', 'c', 4, 'North 40', ?, 1, 3)`,
+      )
+      .run(box);
+    db.raw
+      .prepare(
+        `INSERT INTO pending_club_sync (key, kind, club_id, payload, revision, queued_at)
+         VALUES ('area:c:a', 'area', 'c', '{"areaId":"a"}', 2, 5),
+                ('stand:c:s', 'stand', 'c', '{}', 1, 6)`,
+      )
+      .run();
+    db.raw
+      .prepare(
+        `INSERT INTO refused_club_edits (key, kind, club_id, name, code, message, refused_at)
+         VALUES ('area:c:b', 'area', 'c', 'Creek', 'invalid', 'no', 7)`,
+      )
+      .run();
+
+    await expect(migrate(db, migrations)).resolves.toBe(migrations.length);
+
+    expect(db.raw.prepare('SELECT id, mesh_id, name, property_id FROM zones').all()).toEqual([
+      { id: 'a', mesh_id: 4, name: 'North 40', property_id: null },
+    ]);
+    expect(
+      db.raw.prepare('SELECT key, kind, payload, revision FROM pending_club_sync').all(),
+    ).toEqual([
+      { key: 'zone:c:a', kind: 'zone', payload: '{"zoneId":"a"}', revision: 2 },
+      { key: 'stand:c:s', kind: 'stand', payload: '{}', revision: 1 },
+    ]);
+    expect(db.raw.prepare('SELECT key, kind FROM refused_club_edits').all()).toEqual([
+      { key: 'zone:c:b', kind: 'zone' },
+    ]);
+    const columns = (table: string) =>
+      (db.raw.prepare(`PRAGMA table_info(${table})`).all() as { name: string }[]).map(
+        (c) => c.name,
+      );
+    expect(columns('stands')).toContain('zone_id');
+    expect(columns('check_ins')).toContain('zone_id');
+    expect(columns('harvests')).toEqual(expect.arrayContaining(['zone_id', 'zone_mesh_id']));
+    expect(() =>
+      db.raw
+        .prepare(
+          `INSERT INTO pending_club_sync (key, kind, payload, queued_at) VALUES ('area:c:x', 'area', '{}', 1)`,
+        )
+        .run(),
+    ).toThrow(/CHECK/);
   });
 });
 

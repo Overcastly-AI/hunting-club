@@ -165,7 +165,7 @@ describe('loading', () => {
       expect(el.classList.contains('motion-reduce:animate-none')).toBe(true);
   });
 
-  // UAT 2026-12-04: on a phone Stands and areas' placeholder ran edge to edge, then its page
+  // UAT 2026-12-04: on a phone Stands and zones' placeholder ran edge to edge, then its page
   // came in 16 px from each side. Every placeholder but a map's sits in the page's gutters.
   it.each(PAGES.map((p) => p.path))(
     'keeps every placeholder on %s in the page gutters while it loads',
@@ -232,7 +232,7 @@ describe('wording', () => {
   it('calls an open stand Available, on the stands list and the map', async () => {
     expect(STAND_STATUS_LABELS.open).toBe('Available');
     await renderSignedIn(sampleData(), '#/stands');
-    await screen.findByRole('heading', { level: 1, name: 'Stands and areas' });
+    await screen.findByRole('heading', { level: 1, name: 'Stands and zones' });
     // The table's status column and the map both say it.
     const table = await screen.findByRole('table', { name: 'Stands' });
     expect(within(table).getAllByText('Available').length).toBeGreaterThan(0);

@@ -3,7 +3,7 @@
  *
  * Joining works offline: scanning a Club QR code saves the club and its radio key
  * right away (the mesh works at once). The invite is redeemed later, the first time the
- * phone is online and signed in; then the club's name, properties, stands, areas, roster and entitlement
+ * phone is online and signed in; then the club's name, properties, stands, zones, roster and entitlement
  * are downloaded and kept for offline use. Signing in also brings the account's clubs
  * that aren't on this phone yet (e.g. the admin who set the club up on the web), and a
  * club admin's radio key comes from the club API.
@@ -118,11 +118,11 @@ export async function syncClub(
           throw reason ? new InviteRefusedError(reason) : error;
         })
     : undefined;
-  const [mine, properties, stands, areas, members, entitlement] = await Promise.all([
+  const [mine, properties, stands, zones, members, entitlement] = await Promise.all([
     api.listMyClubs(),
     api.listProperties(clubId),
     api.listStands(clubId),
-    api.listAreas(clubId),
+    api.listZones(clubId),
     api.listMembers(clubId),
     api.getEntitlement(clubId),
   ]);
@@ -135,7 +135,7 @@ export async function syncClub(
       membership: redeemed ?? found.membership,
       properties,
       stands,
-      areas,
+      zones,
       members,
       entitlement,
     },

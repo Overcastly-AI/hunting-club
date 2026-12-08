@@ -49,7 +49,7 @@ export function heardOccupancy(
 }
 
 /**
- * A radio for the Check In screen with nobody checked in: a club member's (stands and an area)
+ * A radio for the Check In screen with nobody checked in: a club member's (stands and a zone)
  * or a free party's. `checkIn` is a mock so tests can see what was sent.
  */
 export function checkInRadio(audience: 'club' | 'party'): CheckInRadio {
@@ -66,7 +66,7 @@ export function checkInRadio(audience: 'club' | 'party'): CheckInRadio {
       ? {
           club: {
             stands: CLUB_STANDS,
-            areas: [{ meshId: 9, name: 'North 40' }],
+            zones: [{ meshId: 9, name: 'North 40' }],
             ...heardOccupancy(),
           },
         }

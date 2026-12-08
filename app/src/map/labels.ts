@@ -6,24 +6,24 @@ import type { HunterOnMap, HunterPlace, OpenStandOnMap } from './types';
 export const ON_THE_MOVE = 'On the move';
 /** Shown under a hunter at an unnamed spot. */
 export const UNNAMED_SPOT = 'Spot';
-/** Shown when a club stand or area name isn't on this phone yet. */
+/** Shown when a club stand or zone name isn't on this phone yet. */
 export const UNNAMED_STAND = 'Club stand';
-export const UNNAMED_AREA = 'Club area';
+export const UNNAMED_ZONE = 'Club zone';
 /** Shown under a club stand nobody is in: the shared stand wording, as the club admin says it. */
 export const OPEN_STAND = STAND_STATUS_LABELS.open;
 /** Label beside your scent cone. */
 export const YOUR_SCENT = 'Your scent';
 
-/** The stand, spot or area name, or "On the move" (with the area if inside one). */
+/** The stand, spot or zone name, or "On the move" (with the zone if inside one). */
 export function placeLabel(place: HunterPlace): string {
   switch (place.kind) {
     case 'stand':
-    case 'area':
+    case 'zone':
       return place.name;
     case 'spot':
       return place.name ?? UNNAMED_SPOT;
     case 'moving':
-      return place.areaName ? `${ON_THE_MOVE} in ${place.areaName}` : ON_THE_MOVE;
+      return place.zoneName ? `${ON_THE_MOVE} in ${place.zoneName}` : ON_THE_MOVE;
   }
 }
 

@@ -1,7 +1,7 @@
 // The one sample property, shared by the web admin (drawn behind the sign-in form, captioned as a
 // sample, and the tests' and demo's in-memory club) and the app's dev-only screenshot mode. Made
-// up, in central Illinois: about a square mile, L-shaped, with two areas and three stands.
-import type { Area, Club, MapPack, Property, Stand } from './club';
+// up, in central Illinois: about a square mile, L-shaped, with two zones and three stands.
+import type { Zone, Club, MapPack, Property, Stand } from './club';
 import type { StandType } from './enums';
 import { BASEMAPS, mapPackKey, polygonBounds, type BasemapId, type Bounds } from './maps';
 
@@ -21,7 +21,7 @@ export const SAMPLE_PROPERTY = {
     [-89.986, 40.0145],
     [-90, 40.0145],
   ),
-  areas: {
+  zones: {
     north: {
       name: 'North 40',
       boundary: polygon(
@@ -46,7 +46,6 @@ export const SAMPLE_PROPERTY = {
     {
       name: 'Creek Stand',
       type: 'tree_stand',
-      area: 'creek',
       lat: 40.0035,
       lon: -89.994,
       active: true,
@@ -54,7 +53,6 @@ export const SAMPLE_PROPERTY = {
     {
       name: 'Big Oak Ladder',
       type: 'ladder',
-      area: 'north',
       lat: 40.0118,
       lon: -89.9965,
       active: true,
@@ -62,7 +60,6 @@ export const SAMPLE_PROPERTY = {
     {
       name: 'Field Blind',
       type: 'ground_blind',
-      area: 'north',
       lat: 40.0098,
       lon: -89.9925,
       active: false,
@@ -73,9 +70,9 @@ export const SAMPLE_PROPERTY = {
 /** Every sample stand is a real stand type (checked here, not at each use). */
 SAMPLE_PROPERTY.stands satisfies readonly { type: StandType }[];
 
-/** The sample club's id and its areas' ids, as the club service would have stored them. */
+/** The sample club's id and its zones' ids, as the club service would have stored them. */
 export const SAMPLE_CLUB_ID = '0b9c4b6e-6a43-4c55-9a1e-2f6a8f0c1a01';
-const SAMPLE_AREA_IDS = {
+const SAMPLE_ZONE_IDS = {
   north: '1f0c5c1a-2f4b-4b7e-8d2a-7c1e0a5b9d02',
   creek: '2a7d9e3b-5c6f-4e1a-9b8c-0d2e4f6a8b03',
 } as const;
@@ -87,29 +84,29 @@ const sampleTimestamps = { createdAt: SAMPLE_RECORD_TIME, updatedAt: SAMPLE_RECO
 
 /**
  * The sample property as the club service stores it (the shared wire types): the club, its one
- * property, its two areas and three stands, each with its id and radio (mesh) id. Fresh objects on each call, so a
+ * property, its two zones and three stands, each with its id and radio (mesh) id. Fresh objects on each call, so a
  * caller may change them. The web's fake club API serves them; the app's screenshot mode saves
  * them on the phone as a synced club.
  */
 export function sampleClubRecords(): {
   club: Club;
   properties: Property[];
-  areas: Area[];
+  zones: Zone[];
   stands: Stand[];
 } {
-  const areas = (['north', 'creek'] as const).map((key, i): Area => ({
-    id: SAMPLE_AREA_IDS[key],
+  const zones = (['north', 'creek'] as const).map((key, i): Zone => ({
+    id: SAMPLE_ZONE_IDS[key],
     clubId: SAMPLE_CLUB_ID,
     meshId: i + 1,
-    ...SAMPLE_PROPERTY.areas[key],
+    propertyId: SAMPLE_PROPERTY_ID,
+    ...SAMPLE_PROPERTY.zones[key],
     active: true,
     ...sampleTimestamps,
   }));
-  const stands = SAMPLE_PROPERTY.stands.map(({ area, ...stand }, i): Stand => ({
+  const stands = SAMPLE_PROPERTY.stands.map((stand, i): Stand => ({
     id: `4d9f2a3b-5c6e-4f7a-9b0c-1d2e3f4a5b${String(i + 1).padStart(2, '0')}`,
     clubId: SAMPLE_CLUB_ID,
     meshId: i + 1,
-    areaId: SAMPLE_AREA_IDS[area],
     ...stand,
     ...sampleTimestamps,
   }));
@@ -135,7 +132,7 @@ export function sampleClubRecords(): {
         ...sampleTimestamps,
       },
     ],
-    areas,
+    zones,
     stands,
   };
 }

@@ -204,7 +204,7 @@ describe('the map owns every finger on it', () => {
     const container = ground().closest(slot('map'))!;
     expect(container.classList).toContain('touch-none');
     expect(container.classList).toContain('[&_*]:touch-none');
-    // The ground and everything MapLibre pins on it (the stands, the areas' names).
+    // The ground and everything MapLibre pins on it (the stands, the zones' names).
     const map = container.querySelector(slot('ground'))!;
     const pinned = [...map.querySelectorAll(`${slot('groundMarker')} *`)];
     expect(pinned.length).toBeGreaterThan(0);
@@ -236,7 +236,7 @@ describe('fitting the property for drawing', () => {
     // Laid out first, then the editor opens (as on the page).
     const { rerender } = render(map(null));
     rerender(
-      map({ key: 'line', bounds: planBounds({ lines: SAMPLE_LINES, areas: [], stands: [] })! }),
+      map({ key: 'line', bounds: planBounds({ lines: SAMPLE_LINES, zones: [], stands: [] })! }),
     );
     // Where MapLibre draws the property line's corners.
     const points = polygonRings(SAMPLE_LINES[0]!)[0]!.map((at) =>

@@ -1,5 +1,5 @@
-// Port of supabase/tests/database/40_invites_areas_stands.test.sql: invites (admins
-// only), areas and stands (members read, admins write).
+// Port of supabase/tests/database/40_invites_zones_stands.test.sql: invites (admins
+// only), zones and stands (members read, admins write).
 import { propertyLinePolygon } from '@huntclub/shared';
 import { SERVICE } from '../index';
 import { POLYGON, World, expectCode } from '../testing/world';
@@ -53,35 +53,41 @@ describe('invites', () => {
   });
 });
 
-describe('areas', () => {
-  it("a member reads their club's areas", async () => {
-    expect((await w.data.listAreas(w.as('max'), oak())).map((a) => a.name)).toEqual(['North 40']);
+describe('zones', () => {
+  it("a member reads their club's zones", async () => {
+    expect((await w.data.listZones(w.as('max'), oak())).map((a) => a.name)).toEqual(['North 40']);
   });
 
-  it('a member cannot add areas', async () => {
+  it('a member cannot add zones', async () => {
     await expectCode(
-      w.data.createArea(w.as('max'), oak(), { name: 'Creek Bottom', boundary: POLYGON }),
+      w.data.createZone(w.as('max'), oak(), { name: 'Creek Bottom', boundary: POLYGON }),
       'forbidden',
     );
   });
 
-  it('a member cannot rename areas', async () => {
-    const [area] = await w.data.listAreas(SERVICE, oak());
+  it('a member cannot rename zones', async () => {
+    const [zone] = await w.data.listZones(SERVICE, oak());
     await expectCode(
-      w.data.updateArea(w.as('max'), oak(), area!.id, { name: "Max's 40" }),
+      w.data.updateZone(w.as('max'), oak(), zone!.id, { name: "Max's 40" }),
       'forbidden',
     );
   });
 
-  it('an admin adds an area', async () => {
-    const area = await w.data.createArea(w.as('ada'), oak(), {
+  it('an admin adds a zone, on the property it is drawn in', async () => {
+    const zone = await w.data.createZone(w.as('pat'), pine(), {
       name: 'Creek Bottom',
       boundary: POLYGON,
     });
-    expect(area).toMatchObject({ name: 'Creek Bottom', active: true, meshId: 2 });
+    const [pineLease] = await w.data.listProperties(SERVICE, pine());
+    expect(zone).toMatchObject({
+      name: 'Creek Bottom',
+      active: true,
+      meshId: 1,
+      propertyId: pineLease!.id,
+    });
   });
 
-  it('the shared shape rule refuses an area that crosses itself', async () => {
+  it('the shared shape rule refuses a zone that crosses itself', async () => {
     const bowTie = propertyLinePolygon([
       [-90, 40],
       [-89.99, 40.01],
@@ -89,13 +95,13 @@ describe('areas', () => {
       [-90, 40.01],
     ]);
     await expectCode(
-      w.data.createArea(w.as('ada'), oak(), { name: 'Bow Tie', boundary: bowTie }),
+      w.data.createZone(w.as('ada'), oak(), { name: 'Bow Tie', boundary: bowTie }),
       'invalid',
     );
   });
 
-  it('an expired guest sees no areas', async () => {
-    await expectCode(w.data.listAreas(w.as('eve'), oak()), 'forbidden');
+  it('an expired guest sees no zones', async () => {
+    await expectCode(w.data.listZones(w.as('eve'), oak()), 'forbidden');
   });
 });
 
@@ -155,11 +161,18 @@ describe('stands', () => {
     await expectCode(w.data.listStands(w.as('nora'), oak()), 'forbidden');
   });
 
-  // New with DynamoDB: Postgres' "on delete set null" for stand.area_id.
-  it("deleting an area clears its stands' area", async () => {
-    const [north40] = (await w.data.listAreas(SERVICE, oak())).filter((a) => a.name === 'North 40');
-    await w.data.deleteArea(w.as('ada'), oak(), north40!.id);
-    const creek = (await w.data.listStands(SERVICE, oak())).find((s) => s.name === 'Creek Stand');
-    expect(creek?.areaId).toBeUndefined();
+  it("a stand's zone is where it stands: apps from before zones read it as areaId", async () => {
+    const creekStand = async () =>
+      (await w.data.listStands(SERVICE, oak())).find((s) => s.name === 'Creek Stand');
+    const [north40] = (await w.data.listZones(SERVICE, oak())).filter((a) => a.name === 'North 40');
+    expect((await creekStand())?.areaId).toBe(north40!.id);
+    // An old app's areaId is taken and dropped, never stored.
+    const moved = await w.data.updateStand(w.as('ada'), oak(), (await creekStand())!.id, {
+      areaId: '00000000-0000-4000-8000-00000000dead',
+      notes: 'Moved',
+    });
+    expect(moved.areaId).toBe(north40!.id);
+    await w.data.deleteZone(w.as('ada'), oak(), north40!.id);
+    expect((await creekStand())?.areaId).toBeUndefined();
   });
 });

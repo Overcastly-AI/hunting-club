@@ -100,12 +100,12 @@ describe('web theme from @huntclub/design', () => {
     expect(globalCss()).toContain('font-display: swap');
   });
 
-  it('never uses all-caps or letter-spaced labels (only an area name on the map is spaced)', () => {
+  it('never uses all-caps or letter-spaced labels (only a zone name on the map is spaced)', () => {
     const css = globalCss().replace(/\/\*[\s\S]*?\*\//g, '');
     expect(css).not.toMatch(/text-transform:\s*uppercase/);
     expect(css).not.toMatch(/letter-spacing/);
-    // The one exception (UI Director, 2026-11-29): an area's mixed-case name over the ground,
-    // spaced by its own text style (text-area-label), never the legacy layer.
+    // The one exception (UI Director, 2026-11-29): a zone's mixed-case name over the ground,
+    // spaced by its own text style (text-zone-label), never the legacy layer.
     expect(mapChrome.labels.area.letterSpacing).toBeGreaterThan(0);
   });
 

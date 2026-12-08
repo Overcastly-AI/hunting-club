@@ -28,15 +28,15 @@ import {
 import { resolveContext, unixSeconds, type CoreContext, type ResolvedContext } from './context';
 import { CORE_CONFIG, KEPT_SAFETY_RECORDS, MINUTE_MS, SECOND_MS } from './config';
 
-/** Where the hunter is. Stand and area are club-only modes. */
+/** Where the hunter is. Stand and zone are club-only modes. */
 export type Placement =
   | { mode: CheckInMode.Stand; standId: number; pin?: LatLon }
-  | { mode: CheckInMode.Area; areaId: number; pin?: LatLon }
+  | { mode: CheckInMode.Zone; zoneId: number; pin?: LatLon }
   | { mode: CheckInMode.Spot; pin: LatLon; name?: string }
-  | { mode: CheckInMode.Moving; pin?: LatLon; areaId?: number };
+  | { mode: CheckInMode.Moving; pin?: LatLon; zoneId?: number };
 
-/** Modes that need the club's stand or area list. */
-export const CLUB_ONLY_MODES: readonly CheckInMode[] = [CheckInMode.Stand, CheckInMode.Area];
+/** Modes that need the club's stand or zone list. */
+export const CLUB_ONLY_MODES: readonly CheckInMode[] = [CheckInMode.Stand, CheckInMode.Zone];
 
 export interface OpenCheckIn {
   placement: Placement;
@@ -64,18 +64,18 @@ export interface CheckInEvents {
 }
 
 export interface CheckInOptions {
-  /** Club members can use At a stand and In an area. Default false (free party). */
+  /** Club members can use At a stand and In a zone. Default false (free party). */
   clubModes?: boolean;
 }
 
 /**
- * Club places whose mesh id changed (old id to new id), by kind. A stand or area made on a phone
+ * Club places whose mesh id changed (old id to new id), by kind. A stand or zone made on a phone
  * offline proposes a derived id (@huntclub/shared meshIds.ts); the club API counts a new one out
  * when another place claimed it first.
  */
 export interface MeshIdRenumbering {
   stands?: ReadonlyMap<number, number>;
-  areas?: ReadonlyMap<number, number>;
+  zones?: ReadonlyMap<number, number>;
 }
 
 export class CheckInController extends Emitter<CheckInEvents> {
@@ -120,7 +120,7 @@ export class CheckInController extends Emitter<CheckInEvents> {
   }
 
   /**
-   * Our open check-in names a stand or area whose mesh id changed: sends a fresh CheckIn under
+   * Our open check-in names a stand or zone whose mesh id changed: sends a fresh CheckIn under
    * the new id (same mode, check-in time and extension), so the club hears the place it is now.
    * Returns null, sending nothing, when not checked in, or checked in at no place that changed.
    *
@@ -137,12 +137,12 @@ export class CheckInController extends Emitter<CheckInEvents> {
       return next !== undefined && next !== id ? next : undefined;
     };
     const standId = 'standId' in p ? changed(p.standId, ids.stands) : undefined;
-    const areaId = 'areaId' in p ? changed(p.areaId, ids.areas) : undefined;
-    if (standId === undefined && areaId === undefined) return null;
+    const zoneId = 'zoneId' in p ? changed(p.zoneId, ids.zones) : undefined;
+    if (standId === undefined && zoneId === undefined) return null;
     const placement = {
       ...p,
       ...(standId === undefined ? {} : { standId }),
-      ...(areaId === undefined ? {} : { areaId }),
+      ...(zoneId === undefined ? {} : { zoneId }),
     } as Placement;
     if (!this.ctx.client.myNodeNum) {
       this.open = { ...open, placement };
@@ -235,7 +235,7 @@ export class CheckInController extends Emitter<CheckInEvents> {
   private validate(p: Placement): void {
     if (!this.ctx.client.myNodeNum) throw new CheckInError('Radio not connected yet');
     if (CLUB_ONLY_MODES.includes(p.mode) && !this.clubModes) {
-      throw new CheckInError('At a stand and In an area need a club');
+      throw new CheckInError('At a stand and In a zone need a club');
     }
     const problem = placementProblem(p);
     if (problem) throw new CheckInError(problem);
@@ -243,21 +243,21 @@ export class CheckInController extends Emitter<CheckInEvents> {
 }
 
 /**
- * What a placement lacks for its mode (a stand, an area, a spot's location), or undefined when it
+ * What a placement lacks for its mode (a stand, a zone, a spot's location), or undefined when it
  * is whole. Checked at check-in, and on a check-in read back from the phone (safetyStore.ts).
  */
 export function placementProblem(p: Placement): string | undefined {
   if (p.mode === CheckInMode.Stand && !p.standId) return 'Pick a stand';
-  if (p.mode === CheckInMode.Area && !p.areaId) return 'Pick an area';
+  if (p.mode === CheckInMode.Zone && !p.zoneId) return 'Pick a zone';
   if (p.mode === CheckInMode.Spot && !p.pin) return 'A spot needs a location';
   return undefined;
 }
 
 /** The parts of a Placement that go on the wire (the spot name stays on the phone). */
-function wirePlacement(p: Placement): Pick<CheckIn, 'standId' | 'areaId' | 'pin'> {
-  const out: Pick<CheckIn, 'standId' | 'areaId' | 'pin'> = {};
+function wirePlacement(p: Placement): Pick<CheckIn, 'standId' | 'zoneId' | 'pin'> {
+  const out: Pick<CheckIn, 'standId' | 'zoneId' | 'pin'> = {};
   if ('standId' in p && p.standId) out.standId = p.standId;
-  if ('areaId' in p && p.areaId) out.areaId = p.areaId;
+  if ('zoneId' in p && p.zoneId) out.zoneId = p.zoneId;
   if (p.pin) out.pin = p.pin;
   return out;
 }
@@ -267,7 +267,7 @@ export interface MemberCheckIn {
   node: number;
   mode: CheckInMode;
   standId?: number;
-  areaId?: number;
+  zoneId?: number;
   pin?: LatLon;
   /** Message id of their latest CheckIn. */
   checkInId: number;
@@ -383,7 +383,7 @@ export class CheckInBoard extends Emitter<{ change: MemberCheckIn[] }> {
             : heardAt,
       };
       if (m.standId) entry.standId = m.standId;
-      if (m.areaId) entry.areaId = m.areaId;
+      if (m.zoneId) entry.zoneId = m.zoneId;
       if (m.pin) entry.pin = m.pin;
       if (m.until) entry.until = m.until * SECOND_MS;
       if (m.time) entry.sentAt = m.time;

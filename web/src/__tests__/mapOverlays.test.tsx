@@ -82,8 +82,8 @@ describe('overlays on the plan', () => {
     expect(liveGround()!.style).toEqual(
       withClubLayers(buildMapStyle(start, { theme: 'dark' }), {
         ...SAMPLE_GEOMETRY,
-        hotAreaId: null,
-        areaOpacity: overlayOpacity(start, 'areas'),
+        hotZoneId: null,
+        zoneOpacity: overlayOpacity(start, 'areas'),
         theme: 'dark',
         light: false,
       }),

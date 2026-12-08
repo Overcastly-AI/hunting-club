@@ -1,6 +1,6 @@
 // Browser checks and screenshots of the admin over sample data (the dev-only demo, src/demo),
 // served from the kit build with the real security headers (infra/src/security-headers.ts).
-// For every page at 1280 and 390 px wide (Stands and areas also at 500 and on the iPhone audit's
+// For every page at 1280 and 390 px wide (Stands and zones also at 500 and on the iPhone audit's
 // phones on their side, PHONE_VIEWPORTS; My club at CLUB_VIEWPORTS: 1280, a 768 tablet, a 390
 // phone and an 851 x 393 phone on its side, the last three with touch), in the dark and
 // daylight themes (the audit's phones dark only), it checks:
@@ -9,16 +9,16 @@
 // club it measures the map chrome's real rects against the coverage budget (docs/DESIGN.md
 // "Map chrome" 1, the shared measureCoverage) and fails above it at rest, while drawing and
 // while placing a stand;
-// every My club shot's coverage is printed. On every My club shot no area name takes a tap at a
-// stand's middle and no stand marker covers an area name. Editors (property line, area, Add
+// every My club shot's coverage is printed. On every My club shot no zone name takes a tap at a
+// stand's middle and no stand marker covers a zone name. Editors (property line, zone, Add
 // stand) must fill the open map with the property (a saved area's editor, opened from its row:
-// the area, a 2 acre one too, as far as the deepest zoom goes), no corner handles overlapping;
-// Layers must sit whole inside the map and off the sheet (Fit property and Areas on top); the
+// the zone, a 2 acre one too, as far as the deepest zoom goes), no corner handles overlapping;
+// Layers must sit whole inside the map and off the sheet (Fit property and Zones on top); the
 // pill's card keeps every cell to one line (at 375 too) and leaves Layers and Find me on top;
 // raising the sheet must not move the map; and Show
 // more while placing a stand opens at the top with Stand name and Type in sight (SE and iPhone
-// 15 upright). Stands and areas (also on the phones on their side) must show the map beside the
-// list on a short window, the property filling the map; a selected area fills it, a selected stand
+// 15 upright). Stands and zones (also on the phones on their side) must show the map beside the
+// list on a short window, the property filling the map; a selected zone fills it, a selected stand
 // is centred, and the selected row is in view, clear of the map. On the touch phones My club is also pinched (one finger
 // on a stand) and double tapped with real touch events: the map must zoom and the page must not.
 // On phones (PHONE_VIEWPORTS, from the iPhone audit)
@@ -27,7 +27,7 @@
 // its top with the whole code in the window, Layers closed by a tap leaves no ring or tooltip, the More sheet (with the club and the
 // account) and the stand drawer stay within the sheet's full detent with Sign out reachable, and
 // the roster filter's words keep to one line ("phones" in the shot list runs only these). The
-// admin pages (Roster, Stands and areas, Harvests, Map packs, Billing) measure every Button,
+// admin pages (Roster, Stands and zones, Harvests, Map packs, Billing) measure every Button,
 // their DataTables stacked into rows 48 or taller with the tab bar, and no words under 13 px. The
 // shell and sign-in (redesign 1b) are shot at SHELL_VIEWPORTS in both themes, measuring every UI
 // kit Button's height and every shell control's 48 x 48 touch hit area. Screenshots (deviceScaleFactor 1) go to
@@ -83,7 +83,7 @@ import { ADMIN_PATH } from '@huntclub/shared/app';
 import { mkdirSync, readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { join, resolve } from 'node:path';
-import { DEMO_SMALL_AREA } from '../src/demo/demoServices';
+import { DEMO_SMALL_ZONE } from '../src/demo/demoServices';
 import { VIEW_ZOOM } from '../src/map/plan';
 import { slot } from '../src/map/slots';
 import { SHOW_FULL_SCREEN } from '../src/pages/Roster';
@@ -106,7 +106,7 @@ interface Viewport {
   /** Only these pages are shot here (default: every page). */
   pages?: readonly string[];
 }
-/** My club's map, and Stands and areas' list beside the map, at the in-between width. */
+/** My club's map, and Stands and zones' list beside the map, at the in-between width. */
 const MAP_PAGES = ['#/club', '#/stands'] as const;
 /** On a phone on its side the Stands page is two panes too (UAT 12-02: a 137 px map band). */
 const LANDSCAPE_PAGES = MAP_PAGES;
@@ -377,7 +377,7 @@ const standAt = (page: Page, stand: string) =>
     })()`,
   );
 /**
- * My club zoomed in about Big Oak Ladder past the label zoom, where stand and area names show,
+ * My club zoomed in about Big Oak Ladder past the label zoom, where stand and zone names show,
  * then still. Wheel notches (half a level each) go to the map itself at the stand, wherever the
  * chrome sits over it (the pill, at some widths).
  */
@@ -392,9 +392,9 @@ const zoomToNames = async (page: Page) => {
   await settle(page);
 };
 /**
- * Names never get in a stand's way (docs/DESIGN.md "Map chrome" 8): no area name is the top
+ * Names never get in a stand's way (docs/DESIGN.md "Map chrome" 8): no zone name is the top
  * element at a stand's middle, so a tap there is the stand's, and no stand marker covers an
- * area name, so a name that shows can be read.
+ * zone name, so a name that shows can be read.
  */
 const labelChecks = async (page: Page, label: string, problems: string[]) => {
   const found = await page.evaluate<string[]>(
@@ -407,10 +407,10 @@ const labelChecks = async (page: Page, label: string, problems: string[]) => {
         const x = r.left + r.width / 2, y = r.top + r.height / 2;
         if (x < 0 || y < 0 || x > innerWidth || y > innerHeight) continue;
         const top = document.elementFromPoint(x, y);
-        if (top && top.closest('${slot('areaButton')}')) out.push('a tap on ' + name(s) + ' lands on an area name');
+        if (top && top.closest('${slot('zoneButton')}')) out.push('a tap on ' + name(s) + ' lands on a zone name');
       }
       const boxes = stands.map((s) => [name(s), s.querySelector('${slot('standBox')}').getBoundingClientRect()]);
-      for (const t of document.querySelectorAll('${slot('areaLabel')}')) {
+      for (const t of document.querySelectorAll('${slot('zoneLabel')}')) {
         const a = t.getBoundingClientRect();
         for (const [n, b] of boxes)
           if (a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom)
@@ -445,26 +445,26 @@ const editStand = async (page: Page) => {
   await page.waitForSelector(slot('standDraft'));
 };
 /**
- * My club with an area open in the area editor: a real click on its name where the map shows
+ * My club with a zone open in the zone editor: a real click on its name where the map shows
  * it (from zoom 15, clear of every stand), else Edit in the list.
  */
-const editArea = async (page: Page) => {
-  const name = `${slot('areaButton')}[aria-label^="North 40"]`;
+const editZone = async (page: Page) => {
+  const name = `${slot('zoneButton')}[aria-label^="North 40"]`;
   const onMap = await page.evaluate<boolean>(`!!document.querySelector('${name}')`);
   if (onMap) {
     await page.locator(name).click();
     await page.waitForSelector(slot('drawCorner'));
     await settle(page);
-  } else await editAreaFromRow('North 40')(page);
+  } else await editZoneFromRow('North 40')(page);
 };
 /**
- * My club with an area open from its row in the sheet (raised to half first) or the desktop's
- * panel, as UAT 12-02 opened a 2 acre area: the editor must fit the area, not the property.
+ * My club with a zone open from its row in the sheet (raised to half first) or the desktop's
+ * panel, as UAT 12-02 opened a 2 acre zone: the editor must fit the zone, not the property.
  */
-const editAreaFromRow = (area: string) => async (page: Page) => {
+const editZoneFromRow = (zone: string) => async (page: Page) => {
   if (await page.evaluate<boolean>(`!!document.querySelector('${slot('sheet')}')`))
     await sheetHalf(page);
-  await page.getByRole('button', { name: `Edit ${area}` }).click();
+  await page.getByRole('button', { name: `Edit ${zone}` }).click();
   await page.waitForSelector(slot('drawCorner'));
   await settle(page);
 };
@@ -474,14 +474,14 @@ const openClubSwitcher = async (page: Page) => {
   await page.getByRole('button', { name: /Club:/ }).click();
   await page.waitForTimeout(250);
 };
-/** My club with a new stand being placed (the "+" menu beside Stands and areas, Add stand). */
+/** My club with a new stand being placed (the "+" menu beside Stands and zones, Add stand). */
 const addStand = async (page: Page) => {
   await placesMenu(page, 'Add stand');
   await page.waitForSelector(slot('drawCross'));
   await settle(page);
 };
 /**
- * Picks `item` from the "+ Add" menu beside Stands and areas (in the panel, or the sheet at its
+ * Picks `item` from the "+ Add" menu beside Stands and zones (in the panel, or the sheet at its
  * peek, where the button may be below the fold): focused and opened from the keyboard, as the
  * DropdownMenu opens on a key or a press, never a synthetic click.
  */
@@ -493,7 +493,7 @@ const placesMenu = async (page: Page, item: string) => {
     `[...document.querySelectorAll('[role="menuitem"]')].find((b) => b.textContent === ${JSON.stringify(item)}).click()`,
   );
 };
-/** My club with its property open in the editor (its row in Stands and areas: Edit <name>). */
+/** My club with its property open in the editor (its row in Stands and zones: Edit <name>). */
 const editLine = async (page: Page) => {
   await page.evaluate(
     `document.querySelector('[aria-label=${JSON.stringify(EDIT_MENU.edit(SAMPLE_PROPERTY.name))}]').click()`,
@@ -590,8 +590,8 @@ interface PageBox {
 }
 /**
  * The page-side helpers the checks below share: `box(el)`, `meets(a, b)`, `inside(a, b)`, and
- * `drawn(map, attr)`: where MapLibre draws the property line (`data-line`) or the lit-up area
- * (`data-hot-area`) on a map, in page px, as its ground says (null: not drawn).
+ * `drawn(map, attr)`: where MapLibre draws the property line (`data-line`) or the lit-up zone
+ * (`data-hot-zone`) on a map, in page px, as its ground says (null: not drawn).
  */
 const BOX_JS = `const box = (el) => { const r = el.getBoundingClientRect(); return { left: r.left, top: r.top, right: r.right, bottom: r.bottom }; };
   const drawn = (map, attr) => { const g = map?.querySelector('${slot('ground')}'); const v = g?.getAttribute(attr); if (!v) return null;
@@ -602,7 +602,7 @@ const BOX_JS = `const box = (el) => { const r = el.getBoundingClientRect(); retu
 const fillReport: string[] = [];
 
 /**
- * An editor opened (UAT 11-28, 12-02): the property (an area's editor: the area) fills the map left open (beside a side sheet, or
+ * An editor opened (UAT 11-28, 12-02): the property (a zone's editor: the zone) fills the map left open (beside a side sheet, or
  * above a bottom sheet, under the pill), less the editor's padding (EDIT_PADDING) all round: at
  * least 95% of that width or height, and inside it. No two corner handles overlap.
  */
@@ -616,7 +616,7 @@ const fillsOpenMap = async (page: Page, label: string, problems: string[]) => {
         if (s.right < map.right - 1) open.left = Math.max(open.left, s.right); else open.bottom = Math.min(open.bottom, s.top); }
       const pill = document.querySelector('${slot('pill')}, ${slot('editPill')}');
       if (pill) { const p = box(pill); if (p.right > open.left && p.left < open.right) open.top = Math.max(open.top, p.bottom); }
-      // The shape being edited (its corners' middles: an area, or the line), else the property line.
+      // The shape being edited (its corners' middles: a zone, or the line), else the property line.
       const corners = [...document.querySelectorAll('${slot('drawDot')}')].map(box)
         .map((d) => { const x = (d.left + d.right) / 2, y = (d.top + d.bottom) / 2; return { left: x, right: x, top: y, bottom: y }; });
       const drawnLine = drawn(document.querySelector('${CLUB_MAP}'), 'data-line');
@@ -632,7 +632,7 @@ const fillsOpenMap = async (page: Page, label: string, problems: string[]) => {
     (line.right - line.left) / (open.right - open.left - 2 * EDIT_PADDING),
     (line.bottom - line.top) / (open.bottom - open.top - 2 * EDIT_PADDING),
   );
-  // A small area on a big map stops at the deepest zoom (VIEW_ZOOM.max): as large as it goes.
+  // A small zone on a big map stops at the deepest zoom (VIEW_ZOOM.max): as large as it goes.
   const deepest = Number(await page.evaluate<string>(ZOOM_JS)) >= VIEW_ZOOM.max - 1e-6;
   fillReport.push(
     `${label}: the property is ${Math.round(line.right - line.left)} x ${Math.round(line.bottom - line.top)} px, ${Math.round(share * 100)}% of the open map inside its padding (${Math.round(open.right - open.left)} x ${Math.round(open.bottom - open.top)})${deepest ? ', at the deepest zoom' : ''}`,
@@ -655,7 +655,7 @@ const fillsOpenMap = async (page: Page, label: string, problems: string[]) => {
 
 /**
  * Layers (UAT 11-28): the popover lies inside the map and off the sheet (on a phone, a short
- * sheet: inside the window), and the Club areas switch is whole, on screen and on top once Layers
+ * sheet: inside the window), and the Club zones switch is whole, on screen and on top once Layers
  * is scrolled to it (the catalog's rows run past its height, and it scrolls). Every basemap
  * thumbnail and every switch sits whole inside the panel's width (UI Director 12-06: at 1280 the
  * toggles and the Aerial tile were cut off on the right). Fit property is a map control, not in
@@ -683,10 +683,10 @@ const layersInView = async (page: Page, label: string, problems: string[]) => {
         if (b.left < p.left - 0.5 || b.right > p.right + 0.5)
           out.push('cut off on the side of Layers: ' + (el.getAttribute('aria-label') || 'a basemap thumbnail') + ' ' + JSON.stringify({ b, p }));
       }
-      const areas = panel.querySelector('[role="switch"][aria-label=${JSON.stringify(OVERLAY_LAYERS.areas.label)}]');
+      const zones = panel.querySelector('[role="switch"][aria-label=${JSON.stringify(OVERLAY_LAYERS.areas.label)}]');
       // Where Layers scrolls, put back once measured (the shot shows it as it opened).
       const scrolls = [panel, ...panel.querySelectorAll('*')].map((el) => [el, el.scrollTop]);
-      for (const [name, el] of [['the Club areas switch', areas]]) {
+      for (const [name, el] of [['the Club zones switch', zones]]) {
         if (!el) { out.push(name + ' is missing'); continue; }
         el.scrollIntoView({ block: 'nearest' });
         const b = box(el);
@@ -821,7 +821,7 @@ const [west, south, east, north] = polygonBounds(SAMPLE_PROPERTY.boundary);
 const AT_THE_PROPERTY = { latitude: (south + north) / 2, longitude: (west + east) / 2 };
 /**
  * My club with no property yet: Find me (the browser is at the property), one level
- * closer, Add property (Stands and areas, in the panel or the sheet), then four corners
+ * closer, Add property (Stands and zones, in the panel or the sheet), then four corners
  * tapped in the open map between the pill and the footer line.
  */
 const drawLine = async (page: Page) => {
@@ -852,13 +852,13 @@ const drawLine = async (page: Page) => {
     await page.mouse.click(x(sx), y(sy));
   await settle(page);
 };
-/** Stands and areas' two panes: the tables (stacked rows on a phone) and the map. */
+/** Stands and zones' two panes: the tables (stacked rows on a phone) and the map. */
 const PLACES_LIST = '[data-slot="places-list"]';
 const PLACES_MAP = '[data-slot="places-map"]';
-/** A stand's or area's name in its row: the button that selects it. */
+/** A stand's or zone's name in its row: the button that selects it. */
 const placeRow = (name: string) => `${PLACES_LIST} button[aria-pressed]:has-text("${name}")`;
 /**
- * Stands and areas with Field Blind's row selected: its marker must turn selected and show its
+ * Stands and zones with Field Blind's row selected: its marker must turn selected and show its
  * name (the map's own label); then a tap on Big Oak Ladder's marker must select its row.
  */
 const linkStand = async (page: Page) => {
@@ -875,8 +875,8 @@ const linkStand = async (page: Page) => {
   await mapSettled(page);
   await settle(page);
 };
-/** Stands and areas with Creek Bottom's row selected: the map fits the area. */
-const pickAreaRow = async (page: Page) => {
+/** Stands and zones with Creek Bottom's row selected: the map fits the zone. */
+const pickZoneRow = async (page: Page) => {
   await page.locator(placeRow('Creek Bottom')).click();
   await mapSettled(page);
   await settle(page);
@@ -920,7 +920,7 @@ const standsLayout = async (page: Page, label: string, problems: string[]) => {
   if (fill < STANDS_FILL)
     problems.push(`${label}: the property fills only ${Math.round(fill * 100)}% of the map`);
 };
-/** How much of the map's width or height the property (or a selected area) takes, at least. */
+/** How much of the map's width or height the property (or a selected zone) takes, at least. */
 const STANDS_FILL = 0.6;
 /** The selected row (UAT 12-02): whole in the window, and clear of a sticky map band over it. */
 const rowInView = async (page: Page, label: string, problems: string[]) => {
@@ -955,18 +955,18 @@ const standSelected = async (page: Page, label: string, problems: string[]) => {
     problems.push(`${label}: the selected stand is not centred (${Math.round(off * 100)}% off)`);
   await rowInView(page, label, problems);
 };
-/** An area's row selected: the map fits the area, and its row is in view. */
-const areaSelected = async (page: Page, label: string, problems: string[]) => {
+/** A zone's row selected: the map fits the zone, and its row is in view. */
+const zoneSelected = async (page: Page, label: string, problems: string[]) => {
   const fill = await page.evaluate<number>(
     `(() => { ${BOX_JS}
       const m = document.querySelector('${PLACES_MAP}').getBoundingClientRect();
-      const a = drawn(document.querySelector('${PLACES_MAP}'), 'data-hot-area');
+      const a = drawn(document.querySelector('${PLACES_MAP}'), 'data-hot-zone');
       return a ? Math.max((a.right - a.left) / m.width, (a.bottom - a.top) / m.height) : 0;
     })()`,
   );
-  standsReport.push(`${label}: the selected area takes ${Math.round(fill * 100)}% of the map`);
+  standsReport.push(`${label}: the selected zone takes ${Math.round(fill * 100)}% of the map`);
   if (fill < STANDS_FILL)
-    problems.push(`${label}: the selected area fills only ${Math.round(fill * 100)}% of the map`);
+    problems.push(`${label}: the selected zone fills only ${Math.round(fill * 100)}% of the map`);
   await rowInView(page, label, problems);
 };
 /** Map packs with the build Dialog open: the basemap and its estimate. */
@@ -1239,7 +1239,7 @@ const ALL_SHOTS: readonly Shot[] = [
     windowOnly: true,
   },
   { name: 'my-club', scenario: 'trial', hash: '#/club', coverage: 'budget' },
-  // Zoomed in: stand and area names show, each clear of every stand.
+  // Zoomed in: stand and zone names show, each clear of every stand.
   {
     name: 'my-club-names',
     scenario: 'trial',
@@ -1353,19 +1353,19 @@ const ALL_SHOTS: readonly Shot[] = [
     check: fillsOpenMap,
   },
   {
-    name: 'my-club-area-edit',
+    name: 'my-club-zone-edit',
     scenario: 'trial',
     hash: '#/club',
-    act: editArea,
+    act: editZone,
     coverage: 'budget',
     check: fillsOpenMap,
   },
-  // A 2 acre area opened from its row (UAT 12-02): the area, not the property, fills the open map.
+  // A 2 acre zone opened from its row (UAT 12-02): the zone, not the property, fills the open map.
   {
-    name: 'my-club-small-area-edit',
-    scenario: 'smallArea',
+    name: 'my-club-small-zone-edit',
+    scenario: 'smallZone',
     hash: '#/club',
-    act: editAreaFromRow(DEMO_SMALL_AREA.name),
+    act: editZoneFromRow(DEMO_SMALL_ZONE.name),
     coverage: 'budget',
     check: fillsOpenMap,
   },
@@ -1404,11 +1404,11 @@ const ALL_SHOTS: readonly Shot[] = [
     check: andAdmin(standSelected),
   },
   {
-    name: 'stands-area',
+    name: 'stands-zone',
     scenario: 'trial',
     hash: '#/stands',
-    act: pickAreaRow,
-    check: andAdmin(areaSelected),
+    act: pickZoneRow,
+    check: andAdmin(zoneSelected),
   },
   {
     name: 'stands-empty',
@@ -1997,7 +1997,7 @@ async function main() {
   if (touchReport.length) console.log(['Touch (map zoom):', ...touchReport].join('\n'));
   if (fillReport.length)
     console.log(['Editors (the property in the open map):', ...fillReport].join('\n'));
-  if (standsReport.length) console.log(['Stands and areas:', ...standsReport].join('\n'));
+  if (standsReport.length) console.log(['Stands and zones:', ...standsReport].join('\n'));
   if (controlReport.length) console.log(['Control sizes:', ...controlReport].join('\n'));
   if (adminReport.length) console.log(['Admin pages (rows, text):', ...adminReport].join('\n'));
   if (paneReport.length) console.log(['Sign-in map pane:', ...paneReport].join('\n'));
