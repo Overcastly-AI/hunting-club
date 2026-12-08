@@ -88,6 +88,11 @@ export function propertyProblem(
 /** Whether a club with `count` properties may add another. */
 export const canAddProperty = (count: number) => count < PROPERTIES_PER_CLUB_MAX;
 
+/**
+ * A club's ground in words, from the cap: "up to 20 properties, each divided into named zones". The public site and the Privacy copy say it.
+ */
+export const CLUB_GROUND = `up to ${PROPERTIES_PER_CLUB_MAX} properties, each divided into named zones`;
+
 /** A property's acreage: the figure the admin typed (the deeded one), else its drawn line's. */
 export const propertyAcres = (property: { boundary: Shape; acreage?: number | undefined }) =>
   property.acreage ?? shapeAcres(property.boundary);
