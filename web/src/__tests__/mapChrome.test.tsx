@@ -69,7 +69,7 @@ import { PLACES_MENU_LABEL } from '../pages/MyClub';
 import { slot } from '../map/slots';
 import { CLUB_LAYER_IDS } from '../map/clubLayers';
 import { propertyLineLayers } from '@huntclub/shared/clubLayers';
-import { liveGround } from '../testing/fakeGround';
+import { groundLoaded, liveGround } from '../testing/fakeGround';
 import { creditOf, shownCredit } from '../testing/credit';
 
 usePointerEvents();
@@ -165,8 +165,6 @@ describe('the icon stack', () => {
     vi.stubGlobal('navigator', { ...navigator, geolocation: { getCurrentPosition: vi.fn() } });
     await renderSignedIn();
     const stack = within(screen.getByRole('group', { name: 'Map controls' }));
-    // Fit property comes once the club's properties have loaded.
-    await stack.findByRole('button', { name: APP_LABELS.fitProperty });
     const names = ['Layers', SEARCH_CONTROL, 'Zoom in', 'Zoom out', APP_LABELS.fitProperty];
     for (const name of [...names, 'Find me']) {
       const button = stack.getByRole('button', { name });
@@ -197,7 +195,8 @@ describe('the icon stack', () => {
     );
     try {
       await renderSignedIn();
-      const line = liveGround()!.style.layers.filter((l) => l.id.startsWith(CLUB_LAYER_IDS.line));
+      const { style } = await groundLoaded();
+      const line = style.layers.filter((l) => l.id.startsWith(CLUB_LAYER_IDS.line));
       expect(line.length).toBeGreaterThan(0);
       expect(line.map((l) => l.paint!['line-color'])).toEqual(
         propertyLineLayers(CLUB_LAYER_IDS.line, mapPictures.red.line).map(

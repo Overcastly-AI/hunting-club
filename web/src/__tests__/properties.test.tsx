@@ -31,6 +31,7 @@ import {
   ground,
   openAddMenu,
   openPropertyEditor,
+  propertyRow,
   tap,
   usePointerEvents,
 } from '../testing/mapPointer';
@@ -59,7 +60,7 @@ function drawSquare(x: number, y: number, w: number) {
 describe('adding and editing properties on My club', () => {
   it('adds a second named property beside the first, with its deeded acres, and refuses one that overlaps it', async () => {
     const view = await renderSignedIn();
-    await screen.findByRole('button', { name: `Edit ${FIRST}` });
+    await screen.findByRole('button', { name: propertyRow(FIRST) });
     const create = vi.spyOn(view.client, 'createProperty');
     fireEvent.keyDown(ground(), { key: '-' });
     await addToMap('property');
@@ -85,8 +86,8 @@ describe('adding and editing properties on My club', () => {
     expect(created).toMatchObject({ name: 'Pine Lease', acreage: 1200 });
     expect(propertyLineProblem(created.boundary as Polygon)).toBeNull();
     // Both are the club's: each its row, and the club's acres their sum.
-    expect(await screen.findByRole('button', { name: 'Edit Pine Lease' })).toBeTruthy();
-    expect(screen.getByRole('button', { name: `Edit ${FIRST}` })).toBeTruthy();
+    expect(await screen.findByRole('button', { name: propertyRow('Pine Lease') })).toBeTruthy();
+    expect(screen.getByRole('button', { name: propertyRow(FIRST) })).toBeTruthy();
     expect(screen.getByText(/^1,840 acres, /)).toBeTruthy();
   });
 
@@ -111,9 +112,9 @@ describe('adding and editing properties on My club', () => {
     fireEvent.click(screen.getAllByRole('button', { name: del }).at(-1)!);
     await waitFor(() => expect(remove).toHaveBeenCalledTimes(1));
     await waitFor(() =>
-      expect(screen.queryByRole('button', { name: 'Edit Home Farm' })).toBeNull(),
+      expect(screen.queryByRole('button', { name: propertyRow('Home Farm') })).toBeNull(),
     );
-    expect(screen.getByRole('button', { name: `Edit ${FIRST}` })).toBeTruthy();
+    expect(screen.getByRole('button', { name: propertyRow(FIRST) })).toBeTruthy();
   });
 
   it('stops offering Add property at the cap, and says why', async () => {

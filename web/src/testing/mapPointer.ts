@@ -116,7 +116,19 @@ export async function addToMap(what: 'stand' | 'zone' | 'property') {
   fireEvent.click(screen.getByRole('menuitem', { name: items[what] }));
 }
 
+/**
+ * The accessible name of a saved property's row in Stands and zones, as a Testing Library
+ * matcher: "Edit" and the row's visible label ("Edit Home Farm · 320 acres", WCAG 2.5.3) for the
+ * property named `name`.
+ */
+export const propertyRow =
+  (name: string) =>
+  (spoken: string, row: Element): boolean => {
+    const shown = row.textContent ?? '';
+    return shown.startsWith(`${name} `) && spoken === EDIT_MENU.edit(shown);
+  };
+
 /** Opens a saved property in its editor from its row in Stands and zones ("Edit Home Farm"). */
 export async function openPropertyEditor(name: string) {
-  fireEvent.click(await screen.findByRole('button', { name: EDIT_MENU.edit(name) }));
+  fireEvent.click(await screen.findByRole('button', { name: propertyRow(name) }));
 }

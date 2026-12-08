@@ -493,10 +493,13 @@ const placesMenu = async (page: Page, item: string) => {
     `[...document.querySelectorAll('[role="menuitem"]')].find((b) => b.textContent === ${JSON.stringify(item)}).click()`,
   );
 };
-/** My club with its property open in the editor (its row in Stands and zones: Edit <name>). */
+/**
+ * My club with its property open in the editor (its row in Stands and zones, named "Edit" and
+ * its visible label: Edit <name> · <acres>).
+ */
 const editLine = async (page: Page) => {
   await page.evaluate(
-    `document.querySelector('[aria-label=${JSON.stringify(EDIT_MENU.edit(SAMPLE_PROPERTY.name))}]').click()`,
+    `document.querySelector('[aria-label^=${JSON.stringify(EDIT_MENU.edit(SAMPLE_PROPERTY.name))}]').click()`,
   );
   await page.waitForSelector(slot('drawCorner'));
   await settle(page);
