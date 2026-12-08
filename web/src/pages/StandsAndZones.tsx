@@ -45,7 +45,7 @@ import { Page } from '../components/Page';
 import { SearchInput } from '../components/SearchInput';
 import { standIcon } from '../components/standIcons';
 import { StandStatus } from '../components/StandStatus';
-import { isOffline, useAsync } from '../components/useAsync';
+import { isLoading, isOffline, useAsync } from '../components/useAsync';
 import { useClubBasemap } from '../map/basemap';
 import { ZoneShape as ZoneOutline, ClubMap, restPadding } from '../map/ClubMap';
 import { requestEdit, type EditIntent } from '../map/editIntent';
@@ -136,7 +136,12 @@ export function StandsAndZones(props: { api: ClubApi }) {
           </Loadable>
         </Page>
       </div>
-      <div data-slot="places-map" className={cn(MAP_PANE, !ready && 'bg-(--color-map-ground)')}>
+      <div
+        data-slot="places-map"
+        className={cn(MAP_PANE, !ready && 'bg-(--color-map-ground)')}
+        // The map draws what the lists show: still loading while they are.
+        aria-busy={isLoading(places) || undefined}
+      >
         {ready ? (
           <PlacesMap
             stands={ready[0]}

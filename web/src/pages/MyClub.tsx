@@ -130,7 +130,7 @@ import type { ClubApi } from '../api/types';
 import { ConditionsStrip, Spoken } from '../components/ConditionsStrip';
 import { Loadable } from '../components/Loadable';
 import { Page, usePageHeadingFocus } from '../components/Page';
-import { isOffline, useAsync } from '../components/useAsync';
+import { isLoading, isOffline, useAsync } from '../components/useAsync';
 import { useElementSize } from '../components/useElementSize';
 import { useMediaQuery } from '@huntclub/ui/hooks/use-media-query';
 import { StandStatus } from '../components/StandStatus';
@@ -850,8 +850,9 @@ function ClubView(props: { api: ClubApi; club: Club; created: boolean }) {
         data-editing={edit ? edit.kind : undefined}
         className="relative isolate grid h-(--shell-view-height) overflow-hidden lg:grid-cols-[minmax(0,1fr)_360px]"
         aria-labelledby="club-title"
-        // Its stands, zones and properties are still loading: the map and panel fill in.
-        aria-busy={details.status === 'loading' || undefined}
+        // Its stands, zones and properties are still loading (or loading again behind what
+        // was last loaded): the map and panel fill in.
+        aria-busy={isLoading(details) || undefined}
       >
         <ClubMap
           className="absolute inset-0 lg:relative lg:inset-auto lg:min-h-0"

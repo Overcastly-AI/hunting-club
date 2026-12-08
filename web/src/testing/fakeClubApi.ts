@@ -225,11 +225,39 @@ const hex = (bytes: Uint8Array) =>
   Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('');
 const base64 = (bytes: Uint8Array) => btoa(String.fromCharCode(...bytes));
 
+/** How long a slow club service (`fakeClubClient`'s `slow`) takes to answer each call. */
+export const SLOW_ANSWER_MS = 150;
+
 /**
  * The shared ClubApiClient over in-memory data: the pages run the real adapter
  * (api/admin.ts) against it. Inputs go through the shared schemas, as the server's do.
+ * `slow`: every call answers after SLOW_ANSWER_MS, as over a loaded network, so a test can show a
+ * page never shows (or a test never reads) what it has not loaded yet.
  */
-export function fakeClubClient(data: FakeClubData = sampleData()): ClubApiClient {
+export function fakeClubClient(
+  data: FakeClubData = sampleData(),
+  options: { slow?: boolean } = {},
+): ClubApiClient {
+  const client = instantClubClient(data);
+  return options.slow ? answerAfter(client, SLOW_ANSWER_MS) : client;
+}
+
+/** `client` with every call answering `ms` later (its answer or its refusal). */
+function answerAfter(client: ClubApiClient, ms: number): ClubApiClient {
+  const wait = () => new Promise((resolve) => setTimeout(resolve, ms));
+  return Object.fromEntries(
+    Object.entries(client).map(([name, call]) => [
+      name,
+      async (...args: unknown[]) => {
+        await wait();
+        return (call as (...args: unknown[]) => unknown)(...args);
+      },
+    ]),
+  ) as unknown as ClubApiClient;
+}
+
+/** The fake club service answering at once. */
+function instantClubClient(data: FakeClubData): ClubApiClient {
   const channelKey = base64(defaultRandom(32));
   const admin = () => data.members.find((m) => m.role === 'admin')!;
   const clubOrThrow = () => {
