@@ -10,8 +10,7 @@ name: Public land
 #
 # - On a pull request that touches the build: builds Cheaha's corner of Alabama and checks the
 #   archive. No AWS.
-# - On a push to main (merging a pull request), or
-#   Actions -> Public land -> Run workflow: if the coverage's archive is not on the tile host
+# - On Actions -> Public land -> Run workflow: if the coverage's archive is not on the tile host
 #   yet, builds it, uploads it and checks it. If it is there, nothing is built (a key never
 #   changes).
 on:
@@ -25,17 +24,12 @@ on:
       - 'packages/shared/src/tileRegions.ts'
       - '.github/workflows/public-land.yml'
       - '.github/actions/tile-build-setup/**'
-  # Every push to main (merging a pull request): the first job only reads whether the archive is
-  # up, so a push that changes nothing costs a minute. Temporary: off again once the archives are
-  # up (infra/README.md).
-  push:
-    branches: [main]
   workflow_dispatch:
 
 permissions:
   contents: read
 
-# One build of a version at a time; a later push waits (and then finds the archive up).
+# One build of a version at a time; a later run waits (and then finds the archive up).
 concurrency:
   group: public-land-${{ github.event_name == 'pull_request' && github.ref || 'main' }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}

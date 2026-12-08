@@ -116,8 +116,7 @@ export const TILE_COVERAGES = {
 /**
  * The coverage the style, the map-pack builder and the builds use. Going national is this one
  * line: `TILE_COVERAGES.lower48`. Merging it points the maps at the new versions; the Contours
- * and Public land workflows (on the push while their push trigger is on, else Run workflow) find
- * those archives missing and build them, and the layer picker says "Not available yet" until
- * they are up.
+ * and Public land workflows (Run workflow) find those archives missing and build them, and the
+ * layer picker says "Not available yet" until they are up.
  */
 export const TILE_COVERAGE: TileCoverage = TILE_COVERAGES.starter;
