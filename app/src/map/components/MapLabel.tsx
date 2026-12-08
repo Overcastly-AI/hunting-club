@@ -43,7 +43,7 @@ type Props = {
   testID?: string;
   /** `none` for a name that takes no taps (a zone's), so they reach what is under it. */
   pointerEvents?: 'none' | 'auto';
-  /** Px between letters: a zone's name is letter-spaced (`AREA_LABEL_SPACING`). */
+  /** Px between letters: a zone's name is letter-spaced (`ZONE_LABEL_SPACING`). */
   letterSpacing?: number;
 };
 

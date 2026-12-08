@@ -365,8 +365,8 @@ describe('red light (night)', () => {
       ground: mapPictures.red.ground,
       line: mapPictures.red.line.stroke,
       lineCasing: mapPictures.red.line.casing,
-      area: mapPictures.red.area.color,
-      areaHalo: mapPictures.red.area.halo,
+      zone: mapPictures.red.zone.color,
+      zoneHalo: mapPictures.red.zone.halo,
       shared: mapPictures.red.shared.color,
       sharedHalo: mapPictures.red.shared.halo,
       veil: RED_LIGHT_IMAGERY.veil,
@@ -398,7 +398,7 @@ describe('red light (night)', () => {
   it('keeps words on the map readable on their halo, and the lines on their casing', () => {
     const p = mapPictures.red;
     expect(contrastRatio(p.text, p.halo)).toBeGreaterThanOrEqual(MIN_TEXT_CONTRAST);
-    for (const mark of [p.line.stroke, p.area.color, p.shared.color, p.you])
+    for (const mark of [p.line.stroke, p.zone.color, p.shared.color, p.you])
       expect(contrastRatio(mark, p.halo)).toBeGreaterThanOrEqual(MIN_UI_CONTRAST);
   });
 

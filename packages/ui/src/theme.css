@@ -216,8 +216,8 @@
   --ui-text-map-label-lh: 1rem;
   --ui-text-map-detail: 0.8125rem;
   --ui-text-map-detail-lh: 1rem;
-  --ui-text-area-label: 0.8125rem;
-  --ui-text-area-label-lh: 1rem;
+  --ui-text-zone-label: 0.8125rem;
+  --ui-text-zone-label-lh: 1rem;
   --ui-text-initials: 0.8125rem;
   --ui-text-initials-lh: 1rem;
   --ui-text-pill: 0.8125rem;
@@ -418,10 +418,10 @@
   --text-map-detail: var(--ui-text-map-detail);
   --text-map-detail--line-height: var(--ui-text-map-detail-lh);
   --text-map-detail--font-weight: 400;
-  --text-area-label: var(--ui-text-area-label);
-  --text-area-label--line-height: var(--ui-text-area-label-lh);
-  --text-area-label--font-weight: 500;
-  --text-area-label--letter-spacing: 0.06em;
+  --text-zone-label: var(--ui-text-zone-label);
+  --text-zone-label--line-height: var(--ui-text-zone-label-lh);
+  --text-zone-label--font-weight: 500;
+  --text-zone-label--letter-spacing: 0.06em;
   --text-initials: var(--ui-text-initials);
   --text-initials--line-height: var(--ui-text-initials-lh);
   --text-initials--font-weight: 600;

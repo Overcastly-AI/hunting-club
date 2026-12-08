@@ -7,7 +7,7 @@ const club = {
     [1400, 430],
     [1290, 1010],
   ],
-  areas: [
+  zones: [
     {
       line: [
         [900, 600],
@@ -46,13 +46,13 @@ describe('aerial stand-in', () => {
     expect(AERIAL_PAINTS.ground).toBe(mapPlanColors.mapGround);
   });
 
-  it("draws the club's line (white with the accent inner line) and each area", () => {
+  it("draws the club's line (white with the accent inner line) and each zone", () => {
     const line = `M${club.line.map(([x, y]) => `${x} ${y}`).join('L')}Z`;
     expect(svg).toContain(
       `stroke="${boundary.stroke}" stroke-width="4.5" stroke-linejoin="round" d="${line}"`,
     );
     expect(svg).toContain(`stroke="${boundary.innerLine}"`);
-    expect(svg.match(/stroke-dasharray/g)).toHaveLength(club.areas.length);
+    expect(svg.match(/stroke-dasharray/g)).toHaveLength(club.zones.length);
   });
 
   it('draws each field with crisp rows, never a texture stretched one way (UI review 2026-11-29)', () => {

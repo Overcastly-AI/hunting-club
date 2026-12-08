@@ -128,7 +128,7 @@ const WHITE = '#FFFFFF';
  * The property line and its casing, the same in both themes: hi-vis yellow-green, the colour of
  * a safety vest and of boundary flagging, over a dark casing (UI Director, 2026-12-06: the white
  * line read as a road on Hybrid). Nothing else on the map is this colour: roads are white and
- * grey, federal public land a deeper gold fill, areas violet, shared marks pink, you orange.
+ * grey, federal public land a deeper gold fill, zones violet, shared marks pink, you orange.
  */
 const MAP_LINE = '#CCFF00';
 const MAP_CASING = '#0A0C0B';
