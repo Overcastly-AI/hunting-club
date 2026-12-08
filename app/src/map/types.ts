@@ -1,4 +1,4 @@
-import type { CheckInModeKey, LatLon } from '@huntclub/mesh';
+import type { CheckInModeKey, LatLon, SignalInput } from '@huntclub/mesh';
 import type { StandType } from '@huntclub/shared';
 
 /**
@@ -26,6 +26,8 @@ export type HunterOnMap = {
   /** When the position was heard, ms since the Unix epoch (radio/GPS time preferred). */
   heardAt: number;
   place: HunterPlace;
+  /** How well our radio hears theirs (its node DB record); read with readSignal at render time. */
+  signal?: SignalInput;
 };
 
 /** A club stand nobody is checked in to. */

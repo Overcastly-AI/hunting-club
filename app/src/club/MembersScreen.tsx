@@ -1,9 +1,14 @@
 import { MEMBER_ROLE_LABELS } from '@huntclub/shared';
 import { Search } from 'lucide-react-native';
+import { joinMeta } from '@huntclub/design';
 import { useEffect, useState } from 'react';
 import { Text, View } from 'react-native';
 
 import { Screen } from '../components/Screen';
+import { useNow } from '../hooks/useNow';
+import { radioCopy } from '../radio/copy';
+import { meshSignalWords } from '../radio/meshSignal';
+import { PersonSignalSheet, SignalIcon, usePersonSignal } from '../radio/ui/PersonSignal';
 import { makeUiStyles, spacing, uiText, useUiTheme } from '../theme';
 import { Avatar, Button, Input, ListGroup, ListRow } from '../ui';
 import { ControlIcon } from '../ui/icon';
@@ -16,7 +21,8 @@ const copy = clubCopy.members;
 /**
  * A club's roster (Club tab → Members), as last synced to this phone, so it reads the same with
  * no signal: each member's name and role, by name, with a search field once the list is long.
- * Names and roles only: never a radio key.
+ * Names and roles, and how well your radio hears each member's once it has heard it (a tap opens
+ * their signal and Check signal). Never a radio key.
  */
 export function MembersScreen({ clubId, onDone }: { clubId: string; onDone: () => void }) {
   const styles = useStyles();
@@ -24,6 +30,7 @@ export function MembersScreen({ clubId, onDone }: { clubId: string; onDone: () =
   const club = clubs.find((c) => c.id === clubId);
   const [members, setMembers] = useState<LocalMember[] | null>(null);
   const [query, setQuery] = useState('');
+  const now = useNow();
 
   useEffect(() => {
     let live = true;
@@ -60,7 +67,7 @@ export function MembersScreen({ clubId, onDone }: { clubId: string; onDone: () =
       ) : (
         <ListGroup title={clubCopy.section.memberCount(shown.length)}>
           {shown.map((member) => (
-            <MemberRow key={member.userId} member={member} />
+            <MemberRow key={member.userId} member={member} now={now} />
           ))}
         </ListGroup>
       )}
@@ -69,15 +76,44 @@ export function MembersScreen({ clubId, onDone }: { clubId: string; onDone: () =
   );
 }
 
-function MemberRow({ member }: { member: LocalMember }) {
-  const role = MEMBER_ROLE_LABELS[member.role];
+/**
+ * A member's name and role; once your radio has heard theirs, how well, with a tap to their
+ * signal. A member never heard on this radio (or with no radio known) shows only the role.
+ */
+function MemberRow({ member, now }: { member: LocalMember; now: number }) {
+  const [signalOpen, setSignalOpen] = useState(false);
+  const { signal } = usePersonSignal(member.nodeId, now);
+  const node = signal.kind === 'never' ? undefined : member.nodeId;
+  const detail = joinMeta([
+    MEMBER_ROLE_LABELS[member.role],
+    node === undefined ? null : meshSignalWords(signal).short,
+  ]);
   return (
-    <ListRow
-      leading={<Avatar initials={member.initials} accessibilityLabel={member.displayName} />}
-      title={member.displayName}
-      detail={role}
-      accessibilityLabel={`${member.displayName}. ${role}`}
-    />
+    <>
+      <ListRow
+        leading={<Avatar initials={member.initials} accessibilityLabel={member.displayName} />}
+        title={member.displayName}
+        detail={detail}
+        accessibilityLabel={`${member.displayName}. ${detail}`}
+        {...(node === undefined
+          ? {}
+          : {
+              trailing: <SignalIcon signal={signal} />,
+              chevron: true,
+              accessibilityHint: radioCopy.meshSignal.rowHint,
+              onPress: () => setSignalOpen(true),
+            })}
+      />
+      {signalOpen && node !== undefined ? (
+        <PersonSignalSheet
+          node={node}
+          name={member.displayName}
+          now={now}
+          visible
+          onClose={() => setSignalOpen(false)}
+        />
+      ) : null}
+    </>
   );
 }
 

@@ -5,7 +5,9 @@ import {
   type LinkStatus,
   type MeshClientOptions,
   type Owner,
+  type SignalInput,
   type Transport,
+  type TracerouteResult,
   type Unsubscribe,
   channelDisplayName,
   Emitter,
@@ -180,6 +182,20 @@ export class RadioController extends Emitter<{ change: RadioSnapshot; client: Me
     this.set({ radio: { ...this.snapshot.radio, ...owner } });
     return true;
   };
+
+  /**
+   * What the linked radio knows of another node's signal (its node DB record: last heard, SNR,
+   * RSSI, hops); undefined with no link or for a node it has never heard. Read it with
+   * @huntclub/mesh readSignal on each tick.
+   */
+  signalOf = (node: number): SignalInput | undefined => {
+    const client = this.client;
+    return client && node >>> 0 !== client.myNodeNum ? client.nodes.get(node >>> 0) : undefined;
+  };
+
+  /** Check signal: a rate-limited stock traceroute to one node (MeshClient.traceroute). */
+  checkSignal = (node: number): Promise<TracerouteResult> =>
+    this.client?.traceroute(node) ?? Promise.resolve({ status: 'notSent' });
 
   /** Disconnects and forgets the remembered radio. */
   forget = async (): Promise<void> => {

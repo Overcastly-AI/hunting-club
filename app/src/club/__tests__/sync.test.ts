@@ -11,7 +11,7 @@ import {
   partyJoinUrl,
   rosterMember,
 } from '../../test-utils/fakeClubApi';
-import { loadClubMembers } from '../members';
+import { loadClubMembers, saveClubMembers } from '../members';
 import { SECURE_KEYS } from '../../storage/secure';
 import { decodeJoinUrl } from '@huntclub/mesh';
 import { ClubApiRequestError, hasClubFeatures } from '@huntclub/shared';
@@ -284,6 +284,23 @@ describe('signed in on a phone without the club (e.g. its admin set it up on the
     expect(left.listStands).not.toHaveBeenCalled();
     expect(left.getClubSecret).not.toHaveBeenCalled();
     expect((await loadClubs(d)).map((c) => [c.id, c.syncedAt])).toEqual([[CLUB_ID, NOW]]);
+  });
+
+  it('keeps each member’s radio, when the club knows it, for their signal', async () => {
+    const d = await db();
+    await joinClubFromLink(d, secrets, clubJoinUrl(), profile, NOW);
+    await saveClubMembers(d, CLUB_ID, [
+      { ...rosterMember(1, 'Ada Admin', 'AA', 'admin'), nodeId: 0xa1b2c3d4 },
+      rosterMember(2, 'Bo Burke', 'BB'),
+    ]);
+    const [ada, bo] = await loadClubMembers(d, CLUB_ID);
+    expect(ada).toMatchObject({ displayName: 'Ada Admin', nodeId: 0xa1b2c3d4 });
+    expect(bo).toEqual({
+      userId: rosterMember(2, '', '').userId,
+      displayName: 'Bo Burke',
+      initials: 'BB',
+      role: 'member',
+    });
   });
 
   // Owner bug 2026-12-06: a club that took the account off its roster still said "Member",

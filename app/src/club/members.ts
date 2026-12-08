@@ -1,7 +1,7 @@
 /**
  * The club roster on this phone (SQLite), saved by each club sync (sync.ts, from the club API's
  * roster, which any active member may read), so the Club tab lists members with no signal.
- * Names and roles only.
+ * Names, roles and each member's radio (node number, when the club knows it, for their signal).
  */
 import type { Member, MemberRole } from '@huntclub/shared';
 
@@ -13,6 +13,8 @@ export type LocalMember = {
   displayName: string;
   initials: string;
   role: MemberRole;
+  /** Their radio's Meshtastic node number, once the club knows it. */
+  nodeId?: number;
 };
 
 /** Replaces the club's saved roster (call inside the sync's transaction). */
@@ -39,11 +41,12 @@ export async function saveClubMembers(
 
 /** The club's roster as last synced, by name (works offline; empty before the first sync). */
 export async function loadClubMembers(db: SqlDatabase, clubId: string): Promise<LocalMember[]> {
-  return db.getAllAsync<LocalMember>(
-    `SELECT user_id AS userId, display_name AS displayName, initials, role
+  const rows = await db.getAllAsync<Omit<LocalMember, 'nodeId'> & { nodeId: number | null }>(
+    `SELECT user_id AS userId, display_name AS displayName, initials, role, node_id AS nodeId
      FROM members WHERE group_id = ? ORDER BY display_name COLLATE NOCASE`,
     clubId,
   );
+  return rows.map(({ nodeId, ...member }) => (nodeId === null ? member : { ...member, nodeId }));
 }
 
 /** From this many members on, the Members screen offers a search field. */
