@@ -64,6 +64,11 @@ For the owner, with two phones (ideally one iPhone and one Android) and two Mesh
 - [ ] Put the app in the background (home screen), walk out of range and back: note whether it reconnected while in the background.
 - [ ] Force-quit the app (swipe up): expected to lose the link until reopened (iOS rule). Confirm it reconnects on reopening.
 
+**Both: alerts off**
+
+- [ ] Turn notifications off for Hunt Club in Settings and open the app: the map's pill shows a warning mark, and its card says "Alerts won’t reach a locked phone" with Open Settings. Turn them on and come back: the warning goes.
+- [ ] iPhone: in Settings → Notifications → Hunt Club choose Deliver Quietly (or let a quiet trial start): the warning says alerts arrive quietly, and Allow alerts shows the app's explanation, then iOS's own prompt.
+
 ## Before publishing to Google Play (Android 14+)
 
 - [ ] In Play Console → App content → **Foreground service permissions**, declare the `connectedDevice` type (`FOREGROUND_SERVICE_CONNECTED_DEVICE`). Use case: keeps the Bluetooth link to the user's LoRa radio open in the background so texts and Ask for a Hand alerts arrive with no cell service. Google asks for a short video showing the "Radio link on" notification while the app is in the background.

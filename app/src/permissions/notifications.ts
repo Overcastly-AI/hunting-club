@@ -21,28 +21,54 @@ export const NOTIFICATIONS_PERMISSION_COPY: PermissionCopy = {
   deniedBody: 'To get alerts, allow notifications for Hunt Club in your phone’s Settings.',
 };
 
-const granted = (status: NotificationPermissionsStatus) =>
-  status.granted ||
-  status.ios?.status === IosAuthorizationStatus.PROVISIONAL ||
-  status.ios?.status === IosAuthorizationStatus.AUTHORIZED;
+/**
+ * How far the phone lets the app's alerts through, read without asking:
+ * - `allowed`: shown with sound, on the Lock Screen too.
+ * - `quiet`: iOS provisional ("Deliver Quietly"): posted to Notification Center only, with no
+ *   sound and nothing on the Lock Screen. Not fully allowed: an alert can be missed.
+ * - `ask`: not asked yet (or provisional's upgrade): the app explains, then asks.
+ * - `denied`: refused; only Settings changes it.
+ */
+export type NotificationAccess = 'allowed' | 'quiet' | 'ask' | 'denied';
 
-/** Whether the phone lets the app post notifications. Never asks. */
-export async function notificationsAllowed(): Promise<boolean> {
-  return granted(await getPermissionsAsync());
+function accessOf(status: NotificationPermissionsStatus): NotificationAccess {
+  const ios = status.ios?.status;
+  if (ios !== undefined) {
+    if (ios === IosAuthorizationStatus.AUTHORIZED) return 'allowed';
+    if (ios === IosAuthorizationStatus.PROVISIONAL) return 'quiet';
+    if (ios === IosAuthorizationStatus.NOT_DETERMINED) return 'ask';
+    return 'denied';
+  }
+  if (status.granted) return 'allowed';
+  return status.canAskAgain ? 'ask' : 'denied';
 }
+
+/** How far the phone lets alerts through now. Never asks. */
+export async function notificationAccess(): Promise<NotificationAccess> {
+  return accessOf(await getPermissionsAsync());
+}
+
+/** Whether the phone takes the app's notifications at all (quietly counts: better than none). Never asks. */
+export async function notificationsAllowed(): Promise<boolean> {
+  const access = await notificationAccess();
+  return access === 'allowed' || access === 'quiet';
+}
+
+/** Fully allowed: sound and the Lock Screen. */
+const fullyAllowed = async () => (await notificationAccess()) === 'allowed';
 
 export function ensureNotificationPermission(): Promise<boolean> {
   return askPermission({
     copy: NOTIFICATIONS_PERMISSION_COPY,
-    isGranted: notificationsAllowed,
+    // Quiet (iOS provisional) is asked again: iOS then offers full alerts.
+    isGranted: fullyAllowed,
     request: async () => {
       // Android 13+ shows its prompt only once the app has a notification channel.
       await setUpNotificationChannels();
-      return granted(
-        await requestPermissionsAsync({
-          ios: { allowAlert: true, allowSound: true, allowBadge: false },
-        }),
-      );
+      const result = await requestPermissionsAsync({
+        ios: { allowAlert: true, allowSound: true, allowBadge: false },
+      });
+      return accessOf(result) === 'allowed';
     },
   });
 }

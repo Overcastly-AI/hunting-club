@@ -42,4 +42,14 @@ export const PERMISSION_FIXES = {
       'Hunt Club needs Bluetooth to reach your radio. Texts and alerts wait until you allow it.',
     allow: 'Allow Bluetooth',
   },
+  /** Notifications off, not asked, or iOS "Deliver Quietly": an alert can't wake a locked phone. */
+  alerts: {
+    title: 'Alerts won’t reach a locked phone',
+    denied:
+      'Notifications are off for Hunt Club, so an Ask for a Hand or an overdue alert won’t show with the screen off. Allow them in Settings.',
+    ask: 'Hunt Club can’t show notifications yet, so an Ask for a Hand or an overdue alert won’t show with the screen off.',
+    quiet:
+      'Hunt Club alerts arrive quietly, with no sound and nothing on the Lock Screen, so an Ask for a Hand or an overdue alert can be missed.',
+    allow: 'Allow alerts',
+  },
 } as const;

@@ -2,6 +2,7 @@ import { Linking, Platform } from 'react-native';
 
 import type { RadioLinkState } from '../radio/RadioController';
 import { PERMISSION_BUTTONS } from './askPermission';
+import type { NotificationAccess } from './notifications';
 import { PERMISSION_FIXES } from './reasons';
 
 /**
@@ -47,4 +48,26 @@ export function bluetoothWarning(
     };
   }
   return null;
+}
+
+/**
+ * Alerts that can't reach a locked phone: notifications refused (Open Settings), not asked yet, or
+ * iOS "Deliver Quietly" (`allowAlerts`: the app explains, then asks for full alerts). Null when
+ * fully allowed, or before the phone has said.
+ */
+export function alertsWarning(
+  access: NotificationAccess | null,
+  allowAlerts: () => void,
+): PhoneWarning | null {
+  if (access === null || access === 'allowed') return null;
+  const words = PERMISSION_FIXES.alerts;
+  return {
+    id: 'alerts',
+    title: words.title,
+    detail: words[access],
+    action:
+      access === 'denied'
+        ? { label: PERMISSION_BUTTONS.openSettings, run: openAppSettings }
+        : { label: words.allow, run: allowAlerts },
+  };
 }
