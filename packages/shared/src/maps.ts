@@ -494,7 +494,7 @@ export function polygonRings(polygon: { coordinates: unknown }): Ring[] {
 
 /**
  * Where a polygon's name goes: the middle of its north edge (the map sets it just inside, by
- * `mapChrome.labels.area.drop`), so stands, usually inside a zone, rarely sit on it.
+ * `mapChrome.labels.zone.drop`), so stands, usually inside a zone, rarely sit on it.
  */
 export function ringsLabelPoint(rings: readonly Ring[]): [lon: number, lat: number] | null {
   const points = rings[0];

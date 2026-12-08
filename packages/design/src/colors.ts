@@ -64,7 +64,7 @@ export const boundary = {
 } as const;
 
 /**
- * A club area's outline (docs/DESIGN.md "Club areas"): one 2 px dashed line in the area colour
+ * A club zone's outline (docs/DESIGN.md "Map chrome" 7): one 2 px dashed line in the zone colour
  * over a light halo, and a light wash of the colour inside, on the app's maps and the web plan
  * alike. The colour is the violet of a survey's overlay: no other map symbol uses it, it is
  * not the property line's white, and it reads at 3:1 or better on Topo's paper and against its
@@ -74,7 +74,7 @@ export const boundary = {
  * `line-dasharray` nor symbol icons (UI review 2026-12-04). The web draws the same dash and gap
  * as an SVG dash array. On a light basemap (Topo) the halo is drawn whole (`onLight`).
  */
-export const areaOutline = {
+export const zoneOutline = {
   color: '#8A4FE0',
   /** The dashed line's width, px. */
   width: 2,
@@ -101,10 +101,10 @@ export const areaOutline = {
 /**
  * A pin, line or area a hunter shared in a direct message (the app's chat-scoped overlay, never
  * the club's own map). Flagging-tape pink, the colour hunters tie on a branch to mark a trail or
- * a blood track: no club symbol uses it, it is not the area violet or the property line's white
+ * a blood track: no club symbol uses it, it is not the zone violet or the property line's white
  * and orange, and it reads at 3:1 or better on Topo's paper and against its own dark halo. The
- * line is solid (club areas are dashed) over the map's dark text halo (club areas sit on a light
- * one), an area's wash is a little stronger than a club area's, and a pin is a diamond (hunters
+ * line is solid (club zones are dashed) over the map's dark text halo (club zones sit on a light
+ * one), a shared area's wash is a little stronger than a club zone's, and a pin is a diamond (hunters
  * are circles, stands rounded squares), so the three never read as each other.
  */
 export const sharedMark = {
@@ -131,8 +131,8 @@ export type ColorToken = keyof typeof colors;
  * floating over it. Dark and daylight draw the same picture (imagery, not interface: the values
  * above); red light draws it in its own reds, and greys and dims the imagery under a veil
  * (`RED_LIGHT_IMAGERY`), so nothing on the map is bright or blue before dawn. Shapes still tell
- * the marks apart: the property line solid and cased, areas dashed, shared marks solid with a
- * diamond pin. Widths, dashes and opacities stay in `boundary`, `areaOutline` and `sharedMark`.
+ * the marks apart: the property line solid and cased, zones dashed, shared marks solid with a
+ * diamond pin. Widths, dashes and opacities stay in `boundary`, `zoneOutline` and `sharedMark`.
  */
 export interface MapPicture {
   /** Words and the scale bar on the map, and a legend swatch's edge. */
@@ -145,8 +145,8 @@ export interface MapPicture {
   readonly ground: string;
   /** The club's property line and the dark casing under it (mapChrome.lines.property). */
   readonly line: { readonly stroke: string; readonly casing: string };
-  /** A club area's dashed outline and wash, and the band under the dashes. */
-  readonly area: { readonly color: string; readonly halo: string };
+  /** A club zone's dashed outline and wash, and the band under the dashes. */
+  readonly zone: { readonly color: string; readonly halo: string };
   /** A pin, line or area shared in a direct message, and its band. */
   readonly shared: { readonly color: string; readonly halo: string };
   /** How the basemaps and overlays are drawn (raster paint and a veil), or as they are. */
@@ -160,7 +160,7 @@ const FIELD_PICTURE: MapPicture = {
   you: colors.accent,
   ground: colors.surface,
   line: { stroke: dark.mapLine, casing: dark.mapCasing },
-  area: { color: areaOutline.color, halo: areaOutline.halo.color },
+  zone: { color: zoneOutline.color, halo: zoneOutline.halo.color },
   shared: { color: sharedMark.color, halo: sharedMark.halo.color },
   imagery: null,
 };
@@ -174,7 +174,7 @@ const RED_LIGHT_PICTURE: MapPicture = {
   you: red.accent,
   ground: red.canvas,
   line: { stroke: red.mapLine, casing: red.mapCasing },
-  area: { color: red.wind, halo: red.mapCasing },
+  zone: { color: red.wind, halo: red.mapCasing },
   shared: { color: red.text, halo: red.mapCasing },
   imagery: RED_LIGHT_IMAGERY,
 };
@@ -215,7 +215,7 @@ export const mapPictures = {
 
 /**
  * The club plan: the map the web admin draws from the club's own geometry (property line,
- * areas, stands) where it has no imagery. Its ground is the aerial's base tone and its
+ * zones, stands) where it has no imagery. Its ground is the aerial's base tone and its
  * distance grid the aerial's contour tone (the direction's world), the same in both themes,
  * like the picture.
  */

@@ -1,4 +1,4 @@
-import { areaOutline, basemapSwatch, colors, mapPlanColors, sharedMark } from '../../src/colors';
+import { zoneOutline, basemapSwatch, colors, mapPlanColors, sharedMark } from '../../src/colors';
 import { blendOver, contrastRatio, MIN_TEXT_CONTRAST } from '../../src/contrast';
 import { PUBLIC_LAND_CLASSES, publicLand } from '../../src/publicLand';
 import { themes } from '../../src/theme';
@@ -38,7 +38,7 @@ describe('public land palette', () => {
 
   it("is none of the map's own marks: blaze orange, the area violet or the shared pink", () => {
     for (const id of PUBLIC_LAND_CLASSES)
-      for (const mark of [colors.accent, areaOutline.color, sharedMark.color])
+      for (const mark of [colors.accent, zoneOutline.color, sharedMark.color])
         expect(seenDifference(publicLand.colors[id], mark, 'normal')).toBeGreaterThan(
           MIN_CLASS_DIFFERENCE,
         );

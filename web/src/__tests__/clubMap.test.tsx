@@ -323,7 +323,7 @@ describe("the club map's zone names (placeMapLabels, as in the app)", () => {
     // MapLibre draws them: the app's own layers, the wash and halo first, the dashes over them,
     // in the theme's zone colours, over everything the style draws.
     const id = CLUB_LAYER_IDS.zones;
-    const { shapes, dashes } = zoneLayers(id, mapPictures.dark.area, { onLight: false });
+    const { shapes, dashes } = zoneLayers(id, mapPictures.dark.zone, { onLight: false });
     const layers = liveGround()!.style.layers.filter((l) => l.id.startsWith(`${id}-`));
     expect(layers).toEqual([...shapes, ...dashes]);
     expect(liveGround()!.style.layers.at(-1)!.id).toBe(`${id}-dashes`);
@@ -352,7 +352,7 @@ describe("the club map's zone names (placeMapLabels, as in the app)", () => {
     expect(Math.abs(centreY! - y)).toBeGreaterThanOrEqual(
       sizes.minTapTarget / 2 + LABEL_HEIGHT / 2,
     );
-    expect(Math.abs(centreY! - free)).toBeLessThanOrEqual(mapChrome.labels.area.maxShift);
+    expect(Math.abs(centreY! - free)).toBeLessThanOrEqual(mapChrome.labels.zone.maxShift);
   });
 
   it("draws zone names like stand names (no box, the theme's text on the map's halo), letter-spaced", () => {
@@ -365,7 +365,7 @@ describe("the club map's zone names (placeMapLabels, as in the app)", () => {
     // A zone's name is the letter-spaced zone style, a stand's the map label style.
     expect(zone.classList).toContain('text-zone-label');
     expect(stand.classList).toContain('text-map-label');
-    expect(mapChrome.labels.area.letterSpacing).toBe(0.06);
+    expect(mapChrome.labels.zone.letterSpacing).toBe(0.06);
     expect(mapChrome.labels.text).toMatchObject({ color: 'text', haloColor: 'plate' });
   });
 });

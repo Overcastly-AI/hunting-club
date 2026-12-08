@@ -1,5 +1,5 @@
 import {
-  areaOutline,
+  zoneOutline,
   basemapSwatch,
   boundary,
   colors,
@@ -16,8 +16,8 @@ import {
   chromePinned,
   coverageBudget,
   coveredFraction,
-  areaLabelBox,
-  AREA_LABEL_SPACING,
+  zoneLabelBox,
+  ZONE_LABEL_SPACING,
   formatCoverage,
   giveWay,
   HUNTER_LABEL_HEIGHT,
@@ -28,7 +28,7 @@ import {
   mapLabelText,
   measureCoverage,
   openMapInsets,
-  placeAreaLabels,
+  placeZoneLabels,
   placeHunterLabels,
   placeMapLabels,
   PLATE_EDGE_ROOM,
@@ -265,7 +265,7 @@ describe('the property line', () => {
     for (const other of [
       '#FFFFFF',
       boundary.stroke,
-      areaOutline.color,
+      zoneOutline.color,
       sharedMark.color,
       colors.accent,
       colors.alert,
@@ -280,29 +280,29 @@ describe('the property line', () => {
   });
 });
 
-describe('a club area outline', () => {
+describe('a club zone outline', () => {
   it('is one 2 px dashed line over a wider light halo, with a 10 to 15% wash', () => {
-    expect(areaOutline.width).toBe(2);
-    expect(areaOutline.dash).toBeGreaterThan(areaOutline.width);
-    expect(areaOutline.gap).toBeGreaterThan(0);
-    expect(areaOutline.halo.width).toBeGreaterThan(areaOutline.width);
-    expect(areaOutline.fillOpacity).toBeGreaterThanOrEqual(0.1);
-    expect(areaOutline.fillOpacity).toBeLessThanOrEqual(0.15);
+    expect(zoneOutline.width).toBe(2);
+    expect(zoneOutline.dash).toBeGreaterThan(zoneOutline.width);
+    expect(zoneOutline.gap).toBeGreaterThan(0);
+    expect(zoneOutline.halo.width).toBeGreaterThan(zoneOutline.width);
+    expect(zoneOutline.fillOpacity).toBeGreaterThanOrEqual(0.1);
+    expect(zoneOutline.fillOpacity).toBeLessThanOrEqual(0.15);
   });
 
   it('reads against its halo, and on Topo paper where the halo vanishes', () => {
-    expect(contrastRatio(areaOutline.color, areaOutline.halo.color)).toBeGreaterThanOrEqual(3);
+    expect(contrastRatio(zoneOutline.color, zoneOutline.halo.color)).toBeGreaterThanOrEqual(3);
     for (const ground of TOPO_GROUNDS)
-      expect(contrastRatio(areaOutline.color, ground)).toBeGreaterThanOrEqual(3);
+      expect(contrastRatio(zoneOutline.color, ground)).toBeGreaterThanOrEqual(3);
   });
 
   it('is not the property line', () => {
-    expect(areaOutline.color).not.toBe(mapPictures.dark.line.stroke);
-    expect(areaOutline.color).not.toBe(boundary.stroke);
+    expect(zoneOutline.color).not.toBe(mapPictures.dark.line.stroke);
+    expect(zoneOutline.color).not.toBe(boundary.stroke);
   });
 
   it('lays its dashes over the zooms a club is framed and named at', () => {
-    const { min, max } = areaOutline.dashZooms;
+    const { min, max } = zoneOutline.dashZooms;
     expect(Number.isInteger(min) && Number.isInteger(max)).toBe(true);
     // A club's whole ground is framed at zoom 13.5 to 14.5, and names show from labels.minZoom.
     expect(min).toBeLessThan(mapChrome.labels.minZoom);
@@ -422,30 +422,30 @@ describe('stand label layout', () => {
   });
 });
 
-describe('area labels give way to stands', () => {
-  const { gap, area } = mapChrome.labels;
+describe('zone labels give way to stands', () => {
+  const { gap, zone } = mapChrome.labels;
   const deep = mapChrome.labels.minZoom;
   /** A stand's 48 px tap target centred on (x, y). */
   const stand = (x: number, y: number) => rect(x - 24, y - 24, 48, 48);
 
-  it('centres an area name below the point it is given', () => {
-    const { text, rect: r } = areaLabelBox('North 40', 200, 100);
+  it('centres a zone name below the point it is given', () => {
+    const { text, rect: r } = zoneLabelBox('North 40', 200, 100);
     expect(text).toBe('North 40');
     expect(r.x + r.width / 2).toBeCloseTo(200);
-    expect(r.y + r.height / 2).toBe(100 + area.drop);
+    expect(r.y + r.height / 2).toBe(100 + zone.drop);
     expect(r.height).toBe(LABEL_HEIGHT);
   });
 
   it('is 13 px semibold on a 3 px halo, letter-spaced 0.06 em, its box as wide as its spacing', () => {
     expect(mapChrome.labels.text).toMatchObject({ size: 13, weight: fontWeight.semiBold, halo: 3 });
-    expect(area.letterSpacing).toBe(0.06);
-    expect(AREA_LABEL_SPACING).toBeCloseTo(0.78);
+    expect(zone.letterSpacing).toBe(0.06);
+    expect(ZONE_LABEL_SPACING).toBeCloseTo(0.78);
     const plain = mapLabelText('North 40');
-    const spaced = mapLabelText('North 40', AREA_LABEL_SPACING);
-    expect(spaced.width - plain.width).toBeCloseTo(8 * AREA_LABEL_SPACING);
-    expect(areaLabelBox('North 40', 0, 0).rect.width).toBe(spaced.width);
+    const spaced = mapLabelText('North 40', ZONE_LABEL_SPACING);
+    expect(spaced.width - plain.width).toBeCloseTo(8 * ZONE_LABEL_SPACING);
+    expect(zoneLabelBox('North 40', 0, 0).rect.width).toBe(spaced.width);
     // A long name is still cut to the 140 px cap, spacing and all.
-    const long = mapLabelText('The Long Creek Bottom Hardwoods', AREA_LABEL_SPACING);
+    const long = mapLabelText('The Long Creek Bottom Hardwoods', ZONE_LABEL_SPACING);
     expect(long.text.endsWith('…')).toBe(true);
     expect(long.width).toBeLessThanOrEqual(mapChrome.labels.maxWidth);
   });
@@ -462,7 +462,7 @@ describe('area labels give way to stands', () => {
     const moved = giveWay(label, [rect(120, 110, 48, 48)])!;
     expect(moved.y).toBe(110 - gap - 21);
     expect(moved.x).toBe(label.x);
-    // Equal moves either way: down first (into the area, away from its edge).
+    // Equal moves either way: down first (into the zone, away from its edge).
     const centred = rect(100, 100, 80, 20);
     const down = giveWay(centred, [rect(120, 100, 48, 20)])!;
     expect(down.y).toBe(100 + 20 + gap);
@@ -473,18 +473,18 @@ describe('area labels give way to stands', () => {
     // Stands stacked above, on and below the label: every way out is too far.
     const wall = [stand(140, 60), stand(140, 110), stand(140, 160)];
     expect(giveWay(label, wall)).toBeNull();
-    expect(area.maxShift).toBe(sizes.minTapTarget);
+    expect(zone.maxShift).toBe(sizes.minTapTarget);
   });
 
-  it('places area labels clear of stands and of each other, and none below the label zoom', () => {
+  it('places zone labels clear of stands and of each other, and none below the label zoom', () => {
     const labels = [
       { id: 'a', rect: rect(100, 100, 80, 21) },
       { id: 'b', rect: rect(110, 105, 80, 21) },
       { id: 'c', rect: rect(400, 400, 80, 21) },
     ];
     const stands = [stand(140, 112)];
-    expect(placeAreaLabels(labels, stands, deep - 0.5).size).toBe(0);
-    const placed = placeAreaLabels(labels, stands, deep);
+    expect(placeZoneLabels(labels, stands, deep - 0.5).size).toBe(0);
+    const placed = placeZoneLabels(labels, stands, deep);
     expect(placed.get('c')).toEqual(labels[2]!.rect);
     const shown = [...placed.values()];
     for (const r of shown) {
@@ -495,19 +495,19 @@ describe('area labels give way to stands', () => {
     expect(placed.get('a')!.y).not.toBe(100);
   });
 
-  it("places every name at once (placeMapLabels): an area's gives way to a stand and its name", () => {
+  it("places every name at once (placeMapLabels): a zone's gives way to a stand and its name", () => {
     const oak = { id: 'oak', name: 'Big Oak Ladder', x: 200, y: 100 };
     const north = { id: 'n40', name: 'North 40', x: 200, y: 100 };
     const far = { id: 'far', name: 'Far Field', x: 600, y: 400 };
-    expect(placeMapLabels([oak], [north, far], 1000, deep - 0.5).areas.size).toBe(0);
-    const { stands, areas } = placeMapLabels([oak], [north, far], 1000, deep);
+    expect(placeMapLabels([oak], [north, far], 1000, deep - 0.5).zones.size).toBe(0);
+    const { stands, zones } = placeMapLabels([oak], [north, far], 1000, deep);
     expect(stands.get('oak')).toEqual(standLabelLayout(oak.name, oak.x, 1000));
-    expect(areas.get('far')).toEqual(areaLabelBox(far.name, far.x, far.y));
+    expect(zones.get('far')).toEqual(zoneLabelBox(far.name, far.x, far.y));
     const { marker, label } = standLabelCandidate(oak, oak.x, oak.y, 1000);
-    const n40 = areas.get('n40')!;
+    const n40 = zones.get('n40')!;
     expect(n40.text).toBe('North 40');
     expect(rectsOverlap(n40.rect, marker) || rectsOverlap(n40.rect, label)).toBe(false);
-    expect(n40.rect.y).not.toBe(areaLabelBox(north.name, north.x, north.y).rect.y);
+    expect(n40.rect.y).not.toBe(zoneLabelBox(north.name, north.x, north.y).rect.y);
   });
 });
 
@@ -535,7 +535,7 @@ describe("hunters' names (placeHunterLabels, placeMapLabels)", () => {
     expect(placeHunterLabels([dale], 1000, [], sheet).size).toBe(0);
   });
 
-  it("never draws a stand's or an area's name over a hunter's (Creek Bottom over Dale)", () => {
+  it("never draws a stand's or a zone's name over a hunter's (Creek Bottom over Dale)", () => {
     const creekBottom = { id: 'cb', name: 'Creek Bottom', x: 200, y: 118 };
     const north = { id: 'n', name: 'North 40', x: 240, y: 90 };
     const alone = placeMapLabels([creekBottom], [north], 1000, deep);
@@ -544,12 +544,12 @@ describe("hunters' names (placeHunterLabels, placeMapLabels)", () => {
     expect(placed.hunters.get('dale')).toBe('right');
     const hunterLabel = placeHunterLabels([dale], 1000, []).get('dale')!.rect;
     const target = standTarget(dale.x, dale.y);
-    // Beside the stand its name would sit on Dale's: it goes under the stand, and the area's moves.
+    // Beside the stand its name would sit on Dale's: it goes under the stand, and the zone's moves.
     const cb = placed.stands.get('cb')!;
     expect(cb.side).toBe('below');
     const cbRect = standLabelRectAt(cb, creekBottom);
     expect(rectsOverlap(cbRect, hunterLabel) || rectsOverlap(cbRect, target)).toBe(false);
-    for (const { rect } of placed.areas.values()) {
+    for (const { rect } of placed.zones.values()) {
       expect(rectsOverlap(rect, hunterLabel) || rectsOverlap(rect, target)).toBe(false);
     }
   });
@@ -612,7 +612,7 @@ describe('names at large text (200%: the app follows the system text size)', () 
     const big = standLabelLayout(oak.name, oak.x, 1000, oak.y, [], 2);
     expect(big.height).toBe(labelBlockHeight(2, 2));
     expect(standLabelCandidate(oak, oak.x, oak.y, 1000, [], 2).label.height).toBe(big.height);
-    expect(areaLabelBox('The Long Creek Bottom', 0, 0, 2).rect.height).toBeGreaterThan(
+    expect(zoneLabelBox('The Long Creek Bottom', 0, 0, 2).rect.height).toBeGreaterThan(
       LABEL_HEIGHT,
     );
     // A stand just below Oak: one line clears it at 100%; Oak's two lines at 200% would reach
@@ -711,13 +711,13 @@ describe('names give way to the sheet (sheetCovers)', () => {
     expect(besideSheet.some((r) => rectsOverlap(r, label))).toBe(false);
   });
 
-  it("moves an area's name up off the footer line's row, or hides it on the sheet", () => {
+  it("moves a zone's name up off the footer line's row, or hides it on the sheet", () => {
     const low = { id: 'low', name: 'Bottom Field', x: 600, y: map.height - footerRow - 30 };
     // Its name in the middle of the peek: no move within one tap target clears it.
     const under = { id: 'under', name: 'North 40', x: 150, y: map.height - peek / 2 - 20 };
-    const { areas } = placeMapLabels([], [low, under], map.width, deep, null, covered);
-    expect(areas.has('under')).toBe(false);
-    expect(covered.some((r) => rectsOverlap(r, areas.get('low')!.rect))).toBe(false);
+    const { zones } = placeMapLabels([], [low, under], map.width, deep, null, covered);
+    expect(zones.has('under')).toBe(false);
+    expect(covered.some((r) => rectsOverlap(r, zones.get('low')!.rect))).toBe(false);
   });
 
   it("keeps a hunter's plate only while the hunter's marker is clear of the sheet", () => {
@@ -1019,17 +1019,17 @@ describe('a shape shared in a direct message', () => {
     expect(sharedMark.halo.width).toBeGreaterThan(sharedMark.width);
   });
 
-  it('is never a club symbol: not the area violet, the property line, you or an alert', () => {
+  it('is never a club symbol: not the zone violet, the property line, you or an alert', () => {
     for (const club of [
-      areaOutline.color,
+      zoneOutline.color,
       mapPictures.dark.line.stroke,
       colors.accent,
       colors.alert,
       colors.help,
     ])
       expect(sharedMark.color).not.toBe(club);
-    // Solid over a dark halo, where a club area is dashed over a light one.
-    expect(sharedMark.halo.color).not.toBe(areaOutline.halo.color);
-    expect(sharedMark.width).not.toBe(areaOutline.width);
+    // Solid over a dark halo, where a club zone is dashed over a light one.
+    expect(sharedMark.halo.color).not.toBe(zoneOutline.halo.color);
+    expect(sharedMark.width).not.toBe(zoneOutline.width);
   });
 });

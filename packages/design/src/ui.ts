@@ -201,7 +201,7 @@ export const uiTextScale = {
   tabLabel: style(13, 16, medium),
   mapLabel: style(13, 16, semibold),
   mapDetail: style(13, 16, normal),
-  areaLabel: style(13, 16, medium, 0.06),
+  zoneLabel: style(13, 16, medium, 0.06),
   initials: style(13, 16, semibold),
   /** The map pill (tabular). */
   pill: style(r(13, 14), 18, medium, 0, true),

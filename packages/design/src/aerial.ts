@@ -1,8 +1,8 @@
 // The stand-in aerial picture of the map-first direction (docs/DESIGN.md): a leaf-off November
-// aerial of a sample property, drawn as one standalone SVG with a club's property line and areas
+// aerial of a sample property, drawn as one standalone SVG with a club's property line and zones
 // on top. The site's hero shows it until real imagery replaces it. It is a picture, not
 // interface: its paints are imagery values (AERIAL_PAINTS), the same in both themes, and only
-// the club's own ink (the property line and areas) comes from the tokens.
+// the club's own ink (the property line and zones) comes from the tokens.
 //
 // The SVG uses presentation attributes only (no <style>, no script), so it can be served as a
 // plain image file under the strict CSP. Deterministic: the same picture on every build.
@@ -14,10 +14,10 @@ export const AERIAL_WORLD = { width: 2000, height: 1400 } as const;
 /** A point on the picture, in px from its top left. */
 export type AerialPoint = readonly [number, number];
 
-/** What a club draws on the map: its property line and its named areas. */
+/** What a club draws on the map: its property line and its named zones. */
 export interface AerialClub {
   readonly line: readonly AerialPoint[];
-  readonly areas: readonly { readonly line: readonly AerialPoint[] }[];
+  readonly zones: readonly { readonly line: readonly AerialPoint[] }[];
 }
 
 /**
@@ -45,11 +45,11 @@ export const AERIAL_PAINTS = {
   light: '#FFFFFF',
 } as const;
 
-/** The club's line and areas: white, with the accent inner line (colors.ts `boundary`). */
+/** The club's line and zones: white, with the accent inner line (colors.ts `boundary`). */
 const CLUB_INK = {
   line: { width: 4.5 },
   inner: { width: boundary.innerLineWidth * 1.2 },
-  area: { fillOpacity: 0.07, strokeOpacity: 0.8, width: 1.6, dash: '2 6' },
+  zone: { fillOpacity: 0.07, strokeOpacity: 0.8, width: 1.6, dash: '2 6' },
 } as const;
 
 /** Deterministic random numbers, so the picture is the same on every build. */
@@ -183,7 +183,7 @@ const CREEK =
 const POWERLINE_CUT = 'M540 1260L1780 330';
 
 /**
- * The aerial as a standalone SVG document, with `club`'s property line and areas drawn on it.
+ * The aerial as a standalone SVG document, with `club`'s property line and zones drawn on it.
  * Marker positions and labels are the page's: they share this picture's px coordinates.
  */
 export function aerialSvg(club: AerialClub): string {
@@ -258,12 +258,12 @@ export function aerialSvg(club: AerialClub): string {
     `<path ${stroke(P.roadEdge, 9, 'stroke-opacity="0.6"')} d="${ROAD}"/><path ${stroke(P.road, 5)} d="${ROAD}"/>` +
     `<path ${stroke(P.track, 2.4, 'stroke-opacity="0.75"')} d="${TRACK}"/>`;
 
-  const { line, inner, area } = CLUB_INK;
+  const { line, inner, zone } = CLUB_INK;
   const clubInk =
-    club.areas
+    club.zones
       .map(
-        (a) =>
-          `<path fill="${boundary.stroke}" fill-opacity="${area.fillOpacity}" stroke="${boundary.stroke}" stroke-opacity="${area.strokeOpacity}" stroke-width="${area.width}" stroke-dasharray="${area.dash}" stroke-linecap="round" d="${path(a.line)}"/>`,
+        (z) =>
+          `<path fill="${boundary.stroke}" fill-opacity="${zone.fillOpacity}" stroke="${boundary.stroke}" stroke-opacity="${zone.strokeOpacity}" stroke-width="${zone.width}" stroke-dasharray="${zone.dash}" stroke-linecap="round" d="${path(z.line)}"/>`,
       )
       .join('') +
     `<path fill="none" stroke="${boundary.stroke}" stroke-width="${line.width}" stroke-linejoin="round" d="${path(club.line)}"/>` +

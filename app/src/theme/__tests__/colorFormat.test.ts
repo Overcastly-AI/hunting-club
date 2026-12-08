@@ -3,7 +3,7 @@
 // oklch()) or a missing one (undefined) draws nothing, silently: the map HUD drew with no fill on
 // Android because it read `ui.colors.hud`, which the theme did not have.
 import {
-  areaOutline,
+  zoneOutline,
   boundary,
   mapPictures,
   mapPlanColors,
@@ -39,8 +39,8 @@ const APP_COLOURS: [string, string][] = [
   ['boundary.innerLine', boundary.innerLine],
   ['boundary.onLight.stroke', boundary.onLight.stroke],
   ['boundary.onLight.halo', boundary.onLight.halo],
-  ['areaOutline.color', areaOutline.color],
-  ['areaOutline.halo.color', areaOutline.halo.color],
+  ['zoneOutline.color', zoneOutline.color],
+  ['zoneOutline.halo.color', zoneOutline.halo.color],
   ...SCHEMES.flatMap((s) => colourLeaves(`mapPictures.${s}`, mapPictures[s])),
   ...SCHEMES.map(
     (s) =>

@@ -45,9 +45,9 @@ const polygon = (shape: { coordinates: unknown }) => ({
 
 /** The lit-up zone's layers on `id`: the zones' own halo, a stronger wash and a solid edge. */
 function hotZoneLayers(id: string, club: ClubDrawing): MapStyleLayer[] {
-  const { hotArea: hotZone } = mapChrome.lines;
+  const { hotZone } = mapChrome.lines;
   const primary = themes[club.theme].colors.accent;
-  const halo = zoneLayers(id, mapPictures[club.theme].area, {
+  const halo = zoneLayers(id, mapPictures[club.theme].zone, {
     onLight: club.light,
     opacity: club.zoneOpacity,
   }).shapes.filter((layer) => layer.id === `${id}-halo`);
@@ -81,7 +81,7 @@ export function withClubLayers(style: MapStyle, club: ClubDrawing): MapStyle {
   const hot = club.zones.find((a) => a.id === club.hotZoneId);
   if (quiet.length > 0) {
     const id = CLUB_LAYER_IDS.zones;
-    const zone = zoneLayers(id, mapPictures[club.theme].area, {
+    const zone = zoneLayers(id, mapPictures[club.theme].zone, {
       onLight: club.light,
       opacity: club.zoneOpacity,
     });

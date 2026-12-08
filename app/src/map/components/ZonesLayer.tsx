@@ -1,4 +1,4 @@
-import { AREA_LABEL_SPACING } from '@huntclub/design';
+import { ZONE_LABEL_SPACING } from '@huntclub/design';
 import type { MapStyleLayer } from '@huntclub/shared';
 import {
   ZONE_OCCUPIED_PROP,
@@ -76,7 +76,7 @@ export function ZonesLayer({
     }),
     [zones],
   );
-  const picture = useClubMarkPicture().area;
+  const picture = useClubMarkPicture().zone;
   if (shapes.features.length === 0) return null;
   const layers = zoneLayers(id, picture, { onLight, opacity });
   return (
@@ -120,7 +120,7 @@ export function ZoneNames({
             testID="zone-label"
             text={label.text}
             pointerEvents="none"
-            letterSpacing={AREA_LABEL_SPACING}
+            letterSpacing={ZONE_LABEL_SPACING}
           />
         );
         return (

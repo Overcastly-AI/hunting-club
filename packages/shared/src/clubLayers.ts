@@ -1,20 +1,20 @@
 // The club's zones and property line as MapLibre layers (docs/DESIGN.md "Map chrome" 7,
-// `areaOutline`, `mapChrome.lines.property`): one definition for every MapLibre map that draws
+// `zoneOutline`, `mapChrome.lines.property`): one definition for every MapLibre map that draws
 // them, the app's (ZonesLayer and PropertyLineLayer, on the Map tab, the clubhouse board and the
 // club map editor) and the web's (clubLayers.ts). A subpath of its own
 // (@huntclub/shared/clubLayers), not in the index: it reads the design tokens' colours, which the
 // Lambdas' builds never need.
-import { areaOutline, type MapPicture } from '@huntclub/design/colors';
+import { zoneOutline, type MapPicture } from '@huntclub/design/colors';
 import { mapChrome } from '@huntclub/design/mapChrome';
 
 import { edgeDashes, type DashLayout, type EdgeDash } from './edgeDashes';
 import type { MapStyleLayer } from './mapStyle';
 
-/** How a zone's edge is cut into dashes (`edgeDashes`): `areaOutline`'s dash, gap and zooms. */
+/** How a zone's edge is cut into dashes (`edgeDashes`): `zoneOutline`'s dash, gap and zooms. */
 export const ZONE_DASHES: DashLayout = {
-  dash: areaOutline.dash,
-  gap: areaOutline.gap,
-  zooms: areaOutline.dashZooms,
+  dash: zoneOutline.dash,
+  gap: zoneOutline.gap,
+  zooms: zoneOutline.dashZooms,
 };
 
 /**
@@ -31,7 +31,7 @@ export const DASHES_AT_ZOOM: unknown[] = [
 export const zoneDashes = (boundaries: readonly { coordinates: unknown }[]): EdgeDash[] =>
   edgeDashes(boundaries, ZONE_DASHES);
 
-/** A zone's colour and the light band under its dashes (a theme's `mapPictures[...].area`). */
+/** A zone's colour and the light band under its dashes (a theme's `mapPictures[...].zone`). */
 export interface ZoneColors {
   color: string;
   halo: string;
@@ -49,14 +49,14 @@ export function zoneLayers(
   colors: ZoneColors,
   { onLight, opacity = 1 }: { onLight: boolean; opacity?: number },
 ): { shapes: MapStyleLayer[]; dashes: MapStyleLayer[] } {
-  const { halo } = areaOutline;
+  const { halo } = zoneOutline;
   return {
     shapes: [
       {
         id: `${id}-wash`,
         type: 'fill',
         source: id,
-        paint: { 'fill-color': colors.color, 'fill-opacity': areaOutline.fillOpacity * opacity },
+        paint: { 'fill-color': colors.color, 'fill-opacity': zoneOutline.fillOpacity * opacity },
       },
       {
         id: `${id}-halo`,
@@ -66,7 +66,7 @@ export function zoneLayers(
         paint: {
           'line-color': colors.halo,
           'line-width': halo.width,
-          'line-opacity': (onLight ? areaOutline.onLight.haloOpacity : halo.opacity) * opacity,
+          'line-opacity': (onLight ? zoneOutline.onLight.haloOpacity : halo.opacity) * opacity,
         },
       },
     ],
@@ -79,7 +79,7 @@ export function zoneLayers(
         layout: { 'line-cap': 'butt', 'line-join': 'round' },
         paint: {
           'line-color': colors.color,
-          'line-width': areaOutline.width,
+          'line-width': zoneOutline.width,
           ...(opacity < 1 ? { 'line-opacity': opacity } : {}),
         },
       },
@@ -106,7 +106,7 @@ export function occupiedZoneLayer(
     filter: ['==', ['get', ZONE_OCCUPIED_PROP], true],
     paint: {
       'fill-color': colors.color,
-      'fill-opacity': (areaOutline.occupiedFillOpacity - areaOutline.fillOpacity) * opacity,
+      'fill-opacity': (zoneOutline.occupiedFillOpacity - zoneOutline.fillOpacity) * opacity,
     },
   };
 }
