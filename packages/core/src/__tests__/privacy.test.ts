@@ -14,6 +14,7 @@ import { collect, tick } from '@huntclub/mesh/testing';
 import { POLICY_WIDENED_NOTICE } from '@huntclub/shared';
 import { positionShown, type CheckInOptions, type Placement, type ZoneWhere } from '../checkIn';
 import { CORE_CONFIG, MINUTE_MS, SECOND_MS } from '../config';
+import { HarvestSharer, type HarvestToShare } from '../harvest';
 import { HelpRequester } from '../help';
 import { LocationShare, LOCATION_SHARE_INTERVAL_MS } from '../locationShare';
 import { OverdueMonitor } from '../overdue';
@@ -401,6 +402,108 @@ describe('ZonePresence: dwell and keep-alive', () => {
     await tick(2 * keepAliveMs);
     expect(presences()).toHaveLength(0);
     sender.dispose();
+  });
+});
+
+describe('harvest shares under Zone only', () => {
+  /** A buck taken from Creek Stand, as the phone logged it from the check-in. */
+  const buck: HarvestToShare = {
+    species: 'Deer',
+    sex: 'male',
+    note: '8 point',
+    placement: { mode: CheckInMode.Stand, standId: CREEK_STAND, pin: HOME },
+  };
+  type Club = Awaited<ReturnType<typeof club>>;
+  const sharer = (p: Club['alice']) =>
+    new HarvestSharer(p.ctx, { privacy: p.privacy, checkIns: p.checkIns, zoneOf });
+  /** Every pin, stand id and position that left Alice's phone, from the air itself. */
+  const exactOnAir = (air: Club['air'], from: number) => ({
+    positions: positionsFrom(air, from),
+    pins: onAir(air, AppMessageType.HarvestShare).filter((m) => m.pin || m.standId).length,
+  });
+
+  async function sharedFromStand(policy: 'exact' | 'zone', addExactSpot?: boolean) {
+    const c = await club({ policy });
+    c.alice.checkIns.checkIn({ mode: CheckInMode.Stand, standId: CREEK_STAND, pin: HOME });
+    await tick(1_000);
+    await settle(sharer(c.alice).share(buck, 0, { addExactSpot }).result);
+    return { ...c, sent: onAir(c.air, AppMessageType.HarvestShare) };
+  }
+
+  it('sends the zone by default: no pin, no stand id, and no position leaves the phone', async () => {
+    const { alice, air, sent } = await sharedFromStand('zone');
+    expect(sent).toHaveLength(1);
+    expect(sent[0]).not.toHaveProperty('pin');
+    expect(sent[0]).not.toHaveProperty('standId');
+    expect(sent[0]).toMatchObject({
+      species: 'Deer',
+      note: '8 point',
+      mode: CheckInMode.Stand,
+      propertyId: NORTH_FARM,
+      zoneId: CREEK_BOTTOM,
+      share: LOCATION_SHARE_CODES.zone,
+    });
+    expect(exactOnAir(air, alice.client.myNodeNum)).toEqual({ positions: 0, pins: 0 });
+  });
+
+  it('Add exact spot sends the stand and pin for that one share; the next is the zone again', async () => {
+    const { alice, sent } = await sharedFromStand('zone', true);
+    expect(sent[0]).toMatchObject({ standId: CREEK_STAND, pin: { lat: HOME.lat, lon: HOME.lon } });
+    expect(sent[0]).not.toHaveProperty('share');
+    expect(alice.checkIns.share).toBe('zone');
+    const s = sharer(alice);
+    expect(s.sharing({ addExactSpot: true })).toBe('exact');
+    expect(s.sharing()).toBe('zone');
+  });
+
+  it('Show my exact location on: exact, as for check-ins', async () => {
+    const { alice, air } = await club({ policy: 'zone' });
+    alice.privacy.setShowExact(true);
+    await settle(sharer(alice).share(buck, 0).result);
+    expect(onAir(air, AppMessageType.HarvestShare)[0]).toMatchObject({ standId: CREEK_STAND });
+  });
+
+  it('under Exact nothing changes: the stand and pin, and no share field', async () => {
+    const { sent } = await sharedFromStand('exact');
+    expect(sent[0]).toMatchObject({ standId: CREEK_STAND, pin: { lat: HOME.lat, lon: HOME.lon } });
+    expect(sent[0]).not.toHaveProperty('share');
+    expect(sent[0]).not.toHaveProperty('propertyId');
+  });
+
+  it('off every property: share = zone with neither id', async () => {
+    const { alice, air } = await club({ policy: 'zone' });
+    const offGround = new HarvestSharer(alice.ctx, { privacy: alice.privacy, zoneOf: () => ({}) });
+    await settle(offGround.share(buck, 0).result);
+    const [sent] = onAir(air, AppMessageType.HarvestShare);
+    expect(sent).toEqual(
+      expect.not.objectContaining({
+        propertyId: expect.anything(),
+        zoneId: expect.anything(),
+        pin: expect.anything(),
+        standId: expect.anything(),
+      }),
+    );
+    expect(sent!.share).toBe(LOCATION_SHARE_CODES.zone);
+  });
+
+  it('a harvest logged while not checked in says no place at all', async () => {
+    const { alice, air } = await club({ policy: 'zone' });
+    await settle(sharer(alice).share({ species: 'Turkey', sex: 'male' }, 0).result);
+    const [sent] = onAir(air, AppMessageType.HarvestShare);
+    expect(sent).toMatchObject({ species: 'Turkey' });
+    for (const field of ['mode', 'pin', 'standId', 'propertyId', 'zoneId', 'share'])
+      expect(sent).not.toHaveProperty(field);
+  });
+
+  it('the club went back to Exact mid-hunt: a share keeps to the zone until the next check-in', async () => {
+    const { alice, air } = await club({ policy: 'zone' });
+    alice.checkIns.checkIn({ mode: CheckInMode.Stand, standId: CREEK_STAND, pin: HOME });
+    await tick(1_000);
+    alice.privacy.setPolicy('exact');
+    await settle(sharer(alice).share(buck, 0).result);
+    expect(onAir(air, AppMessageType.HarvestShare)[0]).toMatchObject({
+      share: LOCATION_SHARE_CODES.zone,
+    });
   });
 });
 

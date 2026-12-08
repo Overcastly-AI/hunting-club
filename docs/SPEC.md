@@ -255,7 +255,7 @@ Use stock Meshtastic channels, positions and text messages. Put the hunting-spec
 | HelpReply | Private app port | A hunter answers someone's Ask for a Hand ("I'm coming", "Can't come") or changes the answer | Under 32 bytes, request ack; the latest answer from a person wins |
 | HelpEnded | Private app port | The asker ends their Ask for a Hand ("I'm OK, stop asking"), seen or not | Under 24 bytes, request ack, sent once |
 | Receipt | Private app port | On receiving a Text, CheckIn or HelpRequest | Under 20 bytes; de-duplicated, rate-limited |
-| HarvestShare | Private app port | Hunter chooses to share | Under 80 bytes |
+| HarvestShare | Private app port | Hunter chooses to share | Under 80 bytes. Under Zone only (unless Show my exact location, or Add exact spot for this share): mode, property, zone and `share = zone`; no pin, no stand id |
 | StandListVersion | Private app port | Admin edits properties, zones or stands, or the location policy (club); an admin's phone or the board also sends it when a sync brings a newer version | Version number and the location policy; full lists sync via cloud |
 | OverdueAlert | Private app port | Board or phone detects overdue | Under 40 bytes |
 | SharedShape | Private app port, direct to one member | Hunter shares a pin, line or area in a direct message | 200 bytes max (see below), request ack and Receipt |

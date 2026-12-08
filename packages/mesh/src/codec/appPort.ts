@@ -131,6 +131,12 @@ export interface HarvestShare extends Base, Placement {
   species: string;
   sex?: HarvestSex;
   note?: string;
+  /**
+   * What the harvest says of where (LOCATION_SHARE_CODES), as a CheckIn's `share`: zone (the
+   * club's Zone only default) carries only mode, property and zone, never `pin` or `standId`.
+   * Absent: exact (an app before this field, and every share under Exact).
+   */
+  share?: LocationShareCode;
 }
 
 export interface StandListVersion extends Base {
@@ -395,7 +401,7 @@ export const APP_MESSAGE_SCHEMAS: Readonly<Record<AppMessageType, AppMessageSche
   [AppMessageType.HelpRequest]: { fields: [...PLACEMENT_FIELDS, 'note'], required: [], budget: 60 },
   [AppMessageType.Receipt]: { fields: ['ackedId'], required: ['ackedId'], budget: 20 },
   [AppMessageType.HarvestShare]: {
-    fields: [...PLACEMENT_FIELDS, 'species', 'sex', 'note'],
+    fields: [...PLACEMENT_FIELDS, 'species', 'sex', 'note', 'share'],
     required: ['species'],
     budget: 80,
   },

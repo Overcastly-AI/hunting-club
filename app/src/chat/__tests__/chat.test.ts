@@ -2,6 +2,7 @@ import type { CheckInBoard, DeliveryTracker } from '@huntclub/core';
 import {
   AppMessageType,
   CheckInMode,
+  LOCATION_SHARE_CODES,
   MAX_TEXT_CHARS,
   SHARED_SHAPE_LIMITS,
   SharedShapeKind,
@@ -194,6 +195,7 @@ function setup() {
 }
 
 const meta = { packetId: 7, to: 0, channel: 0, rxTime: 0, rxSnr: 0 };
+const PIN = { lat: 46.358, lon: -94.2 };
 
 describe('connectChat', () => {
   it('puts party and direct texts in their conversations with the sender’s place', () => {
@@ -215,6 +217,35 @@ describe('connectChat', () => {
         (i) => i.kind === 'text' && i.text,
       ),
     ).toEqual(['Coming to you']);
+  });
+
+  it('names a zone-only hunter’s zone on their harvest and check-in cards, never a spot', () => {
+    const { radio, client, store } = setup();
+    (radio as ChatRadio).names = { stand: () => 'Creek Stand', zone: () => 'Creek Bottom' };
+    const hear = (message: AppMessage) =>
+      client.fire('appMessage', { ...meta, from: message.sender, message });
+    const zone = { propertyId: 2, zoneId: 9, share: LOCATION_SHARE_CODES.zone };
+    hear({ type: AppMessageType.CheckIn, id: 1, sender: DALE, mode: CheckInMode.Stand, ...zone });
+    hear({ type: AppMessageType.HarvestShare, id: 2, sender: DALE, species: 'Deer', ...zone });
+    hear({
+      type: AppMessageType.HarvestShare,
+      id: 3,
+      sender: DALE,
+      species: 'Turkey',
+      mode: CheckInMode.Moving,
+      propertyId: 2,
+      share: LOCATION_SHARE_CODES.zone,
+    });
+    // Under Exact, as before.
+    hear({ type: AppMessageType.HarvestShare, id: 4, sender: DALE, species: 'Hog', pin: PIN });
+    expect(
+      store.getSnapshot().map((i) => i.kind === 'system' && [i.text, i.zoneOnly ?? false]),
+    ).toEqual([
+      ['Dale checked in: Creek Bottom', true],
+      ['Dale shared a harvest: Deer · Creek Bottom', true],
+      ['Dale shared a harvest: Turkey · On the property', true],
+      ['Dale shared a harvest: Hog', false],
+    ]);
   });
 
   it('adds system cards for check-ins, help and shared harvests', () => {

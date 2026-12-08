@@ -68,6 +68,22 @@ describe('sqliteChatHistory', () => {
     expect(await history.load()).toEqual([mine(9, 1), placed, card]);
   });
 
+  it('keeps a zone-only card zone only (no pin after a restart)', async () => {
+    const history = sqliteChatHistory(await createMigratedTestDatabase());
+    const zoneOnly: ChatItem = {
+      ...card,
+      id: chatItemId('system', DALE, 6),
+      messageId: 6,
+      at: 4,
+      event: 'harvest',
+      text: 'Dale shared a harvest: Deer · Creek Bottom',
+      zoneOnly: true,
+    };
+    await history.add(zoneOnly);
+    await history.add(card);
+    expect(await history.load()).toEqual([card, zoneOnly]);
+  });
+
   it('keeps one row per (sender, message id)', async () => {
     const history = sqliteChatHistory(await createMigratedTestDatabase());
     await history.add(received(7, 1));

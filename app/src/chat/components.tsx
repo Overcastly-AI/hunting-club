@@ -2,7 +2,7 @@ import { mapPlanColors, sharedMark, UI_BORDER_WIDTH } from '@huntclub/design';
 import { SharedShapeKind, type SharedShapeData } from '@huntclub/mesh';
 import { MAX_TEXT_CHARS } from '@huntclub/mesh';
 import { formatClockTime } from '@huntclub/shared';
-import { Hand, Map as MapIcon, MapPin, RotateCcw, Send } from 'lucide-react-native';
+import { Hand, Map as MapIcon, MapPin, Pentagon, RotateCcw, Send } from 'lucide-react-native';
 import { Text, View } from 'react-native';
 import Svg, { Path, Rect } from 'react-native-svg';
 
@@ -198,8 +198,9 @@ export function ShapePreview({ shape }: { shape: SharedShapeData }) {
 }
 
 /**
- * Check-ins, check-outs and shared harvests: one quiet line with a pin. Ask for a Hand stands
- * out in gold on its wash, never red, never worded like an emergency.
+ * Check-ins, check-outs and shared harvests: one quiet line with a pin; from a hunter sharing
+ * zone only, the zone's mark instead (no spot was sent, so no pin). Ask for a Hand stands out in
+ * gold on its wash, never red, never worded like an emergency.
  */
 export function SystemCard({ item }: { item: System }) {
   const styles = useStyles();
@@ -213,7 +214,7 @@ export function SystemCard({ item }: { item: System }) {
       style={[styles.system, help && styles.help]}
     >
       <ControlIcon
-        icon={help ? Hand : MapPin}
+        icon={help ? Hand : item.zoneOnly ? Pentagon : MapPin}
         size={ui.control.badgeIcon}
         color={ui.colors[help ? 'warning' : 'muted-foreground']}
       />

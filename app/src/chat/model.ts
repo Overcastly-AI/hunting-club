@@ -84,6 +84,11 @@ export type ChatItem =
       fromName: string;
       at: number;
       text: string;
+      /**
+       * The hunter shared zone only (Location privacy): the card names their zone, never a spot,
+       * and shows no pin.
+       */
+      zoneOnly?: boolean;
     })
   /**
    * A pin, line or area shared in a direct message (a SharedShape app message). It belongs to

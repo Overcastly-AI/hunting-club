@@ -36,6 +36,8 @@ type Extra = {
   fromName: string;
   place?: HunterPlace;
   event?: Extract<ChatItem, { kind: 'system' }>['event'];
+  /** A system card from a hunter sharing zone only (no pin). */
+  zoneOnly?: boolean;
   shape?: Omit<SharedShapeData, 'label'>;
 };
 
@@ -50,7 +52,13 @@ function toItem(row: Row): ChatItem {
     at: row.at,
   };
   if (row.kind === 'system') {
-    return { ...identity, kind: 'system', event: extra.event!, text: row.body };
+    return {
+      ...identity,
+      kind: 'system',
+      event: extra.event!,
+      text: row.body,
+      ...(extra.zoneOnly ? { zoneOnly: true } : {}),
+    };
   }
   const mine = row.mine === 1;
   const problem = knownProblem(row.send_problem);
@@ -84,7 +92,9 @@ function extraOf(item: ChatItem): Extra {
   return {
     fromName: item.fromName,
     ...(item.kind === 'text' && item.place ? { place: item.place } : {}),
-    ...(item.kind === 'system' ? { event: item.event } : {}),
+    ...(item.kind === 'system'
+      ? { event: item.event, ...(item.zoneOnly ? { zoneOnly: true } : {}) }
+      : {}),
     ...(item.kind === 'shape'
       ? { shape: { shape: item.shape.shape, points: item.shape.points } }
       : {}),
