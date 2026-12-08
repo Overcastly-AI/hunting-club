@@ -18,6 +18,8 @@ import {
 } from '@huntclub/mesh';
 
 import type { PairedRadio } from '../db/pairedRadio';
+import type { AwayState } from '../notifications/away';
+import type { BluetoothAccess } from '../permissions/bluetooth';
 import type { FoundRadio } from './scan';
 
 /** Where the app remembers its paired radio (SQLite in the app, in-memory in tests). */
@@ -51,9 +53,22 @@ export type BackgroundLink = { start(): void; stop(): void };
  * - `ready`: can send and receive.
  * - `reconnecting`: link dropped; retrying with backoff.
  * - `disconnected`: not linked and not retrying.
+ * - `permissionDenied`: Bluetooth is refused for the app (only Settings changes it); not retrying.
+ * - `permissionNeeded`: iOS has not asked for Bluetooth on this phone yet; the app explains first.
  */
 export type RadioLinkState =
-  'none' | 'connecting' | 'loading' | 'ready' | 'reconnecting' | 'disconnected';
+  | 'none'
+  | 'connecting'
+  | 'loading'
+  | 'ready'
+  | 'reconnecting'
+  | 'disconnected'
+  | 'permissionDenied'
+  | 'permissionNeeded';
+
+/** The link waits on the Bluetooth permission (refused, or not asked yet). */
+export const waitsOnBluetoothPermission = (link: RadioLinkState): boolean =>
+  link === 'permissionDenied' || link === 'permissionNeeded';
 
 export type RadioInfo = {
   nodeNum: number;
@@ -92,6 +107,18 @@ export type RadioControllerDeps = {
   /** Extra MeshClient options (random source, timers, logger). */
   clientOptions?: Omit<MeshClientOptions, 'transport'>;
   now?: () => number;
+  /**
+   * Whether Bluetooth may be used, found without asking (permissions/bluetooth). Checked before a
+   * remembered radio is linked and whenever the link starts retrying; defaults to granted.
+   */
+  bluetoothAccess?: () => Promise<BluetoothAccess>;
+  /**
+   * The app's own Bluetooth ask (explain, then the system prompt, then Settings on refusal);
+   * resolves true once Bluetooth may be used. Only ever run from a tap (allowBluetooth).
+   */
+  askBluetooth?: () => Promise<boolean>;
+  /** On screen or away: a link waiting on the permission is checked again on each return. */
+  away?: AwayState;
 };
 
 export function linkStateFor(
@@ -134,6 +161,7 @@ export class RadioController extends Emitter<{ change: RadioSnapshot; client: Me
   private readonly deps: RadioControllerDeps;
   private readonly now: () => number;
   private disposed = false;
+  private offAway: (() => void) | null = null;
 
   constructor(deps: RadioControllerDeps) {
     super();
@@ -150,11 +178,19 @@ export class RadioController extends Emitter<{ change: RadioSnapshot; client: Me
     return this.session?.client ?? null;
   }
 
-  /** Reconnects to the remembered radio, if any. Call once on launch. */
+  /**
+   * Reconnects to the remembered radio, if any, once Bluetooth is allowed (never asking: a refusal
+   * shows as `permissionDenied`, iOS not yet asked as `permissionNeeded`). Call once on launch.
+   */
   async init(): Promise<void> {
+    this.offAway ??=
+      this.deps.away?.onChange((away) => {
+        if (!away) void this.retryWaitingLink();
+      }) ?? null;
     const remembered = await this.deps.store.load();
     if (this.disposed || !remembered) return;
     this.set({ pairedRadio: remembered });
+    if (!(await this.bluetoothAllowed())) return;
     await this.start(remembered, { retryFirstConnect: true, remember: false }).catch(
       () => undefined,
     );
@@ -167,10 +203,17 @@ export class RadioController extends Emitter<{ change: RadioSnapshot; client: Me
       { retryFirstConnect: false, remember: true },
     );
 
-  /** Retries the remembered radio. */
+  /** Retries the remembered radio (once Bluetooth is allowed). */
   reconnect = async (): Promise<void> => {
     const { pairedRadio } = this.snapshot;
-    if (pairedRadio) await this.start(pairedRadio, { retryFirstConnect: true, remember: false });
+    if (!pairedRadio || !(await this.bluetoothAllowed())) return;
+    await this.start(pairedRadio, { retryFirstConnect: true, remember: false });
+  };
+
+  /** A tap on "Allow Bluetooth": the app's ask, then the remembered radio links. */
+  allowBluetooth = async (): Promise<void> => {
+    if (this.deps.askBluetooth && !(await this.deps.askBluetooth())) return;
+    await this.reconnect();
   };
 
   /**
@@ -209,6 +252,8 @@ export class RadioController extends Emitter<{ change: RadioSnapshot; client: Me
 
   async dispose(): Promise<void> {
     this.disposed = true;
+    this.offAway?.();
+    this.offAway = null;
     await this.stop();
   }
 
@@ -229,6 +274,30 @@ export class RadioController extends Emitter<{ change: RadioSnapshot; client: Me
     for (const off of session.subscriptions) off();
     await session.client.close().catch(() => undefined);
     this.set({ link: 'disconnected' });
+  }
+
+  /**
+   * Checks the Bluetooth permission without asking. Not allowed: ends any session (no retrying
+   * forever against a refusal) and shows why; the link comes back by itself once it is allowed
+   * (retryWaitingLink, on the app's return to the screen) or through reconnect.
+   */
+  private async bluetoothAllowed(session: Session | null = null): Promise<boolean> {
+    const access = this.deps.bluetoothAccess
+      ? await this.deps.bluetoothAccess().catch((): BluetoothAccess => 'granted')
+      : 'granted';
+    if (access === 'granted' || this.disposed) return access === 'granted';
+    // A check for one session that has since been replaced says nothing about the new one.
+    if (session && this.session !== session) return false;
+    await this.stop();
+    this.set({ link: access === 'ask' ? 'permissionNeeded' : 'permissionDenied' });
+    return false;
+  }
+
+  /** Back on screen: a link that waited on the permission tries again (it may be allowed now). */
+  private async retryWaitingLink(): Promise<void> {
+    const { link, pairedRadio } = this.snapshot;
+    if (!pairedRadio || !waitsOnBluetoothPermission(link)) return;
+    await this.reconnect().catch(() => undefined);
   }
 
   private refreshLink(session: Session): void {
@@ -322,6 +391,8 @@ export class RadioController extends Emitter<{ change: RadioSnapshot; client: Me
         transport.onReconnecting(() => {
           session.retrying = true;
           this.refreshLink(session);
+          // A link that keeps failing may have lost its permission (taken back in Settings).
+          void this.bluetoothAllowed(session);
         }),
       );
     }

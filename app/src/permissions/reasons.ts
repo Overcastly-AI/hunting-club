@@ -20,3 +20,26 @@ export const PERMISSION_REASONS = {
   /** NSCameraUsageDescription. */
   camera: `${APP_NAME} uses the camera only to scan the QR code on another hunter’s phone or your club’s invite. No photos are taken or saved.`,
 } as const;
+
+/**
+ * What a permission or phone setting that is off stops, and how to put it right: the warnings the
+ * app shows after the first ask (the map's status card, the radio blocks, onboarding). Plain words
+ * about the field, never the system's own names for things beyond what a hunter sees in Settings.
+ */
+export const PERMISSION_FIXES = {
+  bluetooth: {
+    /** Refused (or taken back) in Settings: only Settings can change it. */
+    deniedTitle: 'Bluetooth is off for Hunt Club',
+    /** How to put it right, in each phone's own Settings words. */
+    deniedBody: {
+      ios: 'To use your radio, turn on Bluetooth for Hunt Club in your iPhone’s Settings.',
+      android:
+        'To use your radio, allow Nearby devices (on older phones, Location) for Hunt Club in your phone’s Settings.',
+    },
+    /** iOS has not asked yet on this phone (a restored backup): the app explains, then asks. */
+    neededTitle: 'Allow Bluetooth for your radio',
+    needed:
+      'Hunt Club needs Bluetooth to reach your radio. Texts and alerts wait until you allow it.',
+    allow: 'Allow Bluetooth',
+  },
+} as const;

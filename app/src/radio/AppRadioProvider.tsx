@@ -8,7 +8,11 @@ import { clearPairedRadio, loadPairedRadio, savePairedRadio } from '../db/paired
 import { sqlitePartyStore } from '../db/partyStore';
 import { sqliteSafetyStore } from '../db/safetyStore';
 import { appAway } from '../notifications/away';
-import { mayStartRadioService } from '../permissions/bluetooth';
+import {
+  bluetoothAccess,
+  ensureBluetoothPermission,
+  mayStartRadioService,
+} from '../permissions/bluetooth';
 import { phoneFix } from '../permissions/location';
 import { useProfile } from '../profile/ProfileProvider';
 import { keptBackgroundLink } from './backgroundLink';
@@ -32,6 +36,9 @@ const androidForegroundService: BackgroundLink = hasRadioService
   : { start: () => undefined, stop: () => undefined };
 
 const clientOptions = { random: randomBytes };
+
+/** Allowed (Bluetooth itself may be off: the link waits for it). */
+const askBluetooth = async () => (await ensureBluetoothPermission()) !== 'denied';
 
 /**
  * RadioProvider wired to Bluetooth, SQLite and the Android foreground service.
@@ -62,6 +69,9 @@ export function AppRadioProvider({ children }: { children: ReactNode }) {
       store={store}
       createTransport={createBleTransport}
       background={androidForegroundService}
+      bluetoothAccess={bluetoothAccess}
+      askBluetooth={askBluetooth}
+      away={appAway}
       clientOptions={clientOptions}
       services={services}
       club={radioClub}

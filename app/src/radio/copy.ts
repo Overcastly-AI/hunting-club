@@ -1,3 +1,5 @@
+import { PERMISSION_FIXES } from '../permissions/reasons';
+
 /**
  * Every word the radio screens show, in one place. Plain language for hunters:
  * no channels, keys, presets or regions (CLAUDE.md).
@@ -104,6 +106,8 @@ export const radioCopy = {
     ready: 'Connected to your radio',
     reconnecting: 'Radio out of reach. Reconnecting…',
     disconnected: 'Radio disconnected',
+    permissionDenied: PERMISSION_FIXES.bluetooth.deniedTitle,
+    permissionNeeded: PERMISSION_FIXES.bluetooth.neededTitle,
   },
   info: {
     battery: (percent: number) => `Battery ${percent}%`,

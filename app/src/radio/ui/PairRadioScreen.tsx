@@ -12,6 +12,7 @@ import {
 import { Screen } from '../../components/Screen';
 import { makeUiStyles, tabularNums, uiText } from '../../theme';
 import { radioCopy } from '../copy';
+import { waitsOnBluetoothPermission } from '../RadioController';
 import { useRadio } from '../RadioProvider';
 import { scanForRadios, type FoundRadio } from '../scan';
 import { signalLabel } from '../signal';
@@ -96,7 +97,11 @@ export function PairRadioScreen({ onDone, onSkip }: Props) {
     [pair],
   );
 
-  const linked = pairedRadio !== null && link !== 'none' && link !== 'disconnected';
+  const linked =
+    pairedRadio !== null &&
+    link !== 'none' &&
+    link !== 'disconnected' &&
+    !waitsOnBluetoothPermission(link);
 
   const openSettings = (
     <Button

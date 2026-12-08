@@ -1,9 +1,10 @@
 import { PermissionsAndroid, Platform, type Permission } from 'react-native';
 import BleManager, { BleState } from 'react-native-ble-manager';
 
+import { bluetoothAuthorization } from '../../modules/phone-settings';
 import { bleRunning, ensureBleStarted } from '../radio/bleManager';
 import { askPermission, type PermissionCopy } from './askPermission';
-import { PERMISSION_REASONS } from './reasons';
+import { PERMISSION_FIXES, PERMISSION_REASONS } from './reasons';
 
 /**
  * The one place the app asks for Bluetooth (to pair and talk to the radio).
@@ -22,7 +23,7 @@ import { PERMISSION_REASONS } from './reasons';
 const WHY_BLUETOOTH = PERMISSION_REASONS.bluetooth;
 const TITLES = {
   askTitle: 'Connect to your radio?',
-  deniedTitle: 'Bluetooth is off for Hunt Club',
+  deniedTitle: PERMISSION_FIXES.bluetooth.deniedTitle,
 } as const;
 
 /** The Bluetooth explain and refusal words, written for each phone's own Settings. */
@@ -30,13 +31,12 @@ export const BLUETOOTH_PERMISSION_COPY_BY_OS: Record<'ios' | 'android', Permissi
   ios: {
     ...TITLES,
     askBody: WHY_BLUETOOTH,
-    deniedBody: 'To pair your radio, turn on Bluetooth for Hunt Club in your iPhone’s Settings.',
+    deniedBody: PERMISSION_FIXES.bluetooth.deniedBody.ios,
   },
   android: {
     ...TITLES,
     askBody: `${WHY_BLUETOOTH} Your phone may call this “Nearby devices”; older phones ask for location instead.`,
-    deniedBody:
-      'To pair your radio, allow Nearby devices (on older phones, Location) for Hunt Club in your phone’s Settings.',
+    deniedBody: PERMISSION_FIXES.bluetooth.deniedBody.android,
   },
 };
 
@@ -104,11 +104,14 @@ export async function mayStartRadioService(): Promise<boolean> {
 }
 
 /**
- * iOS: already allowed when Bluetooth is running and reads on or off (not Unauthorized, nor
+ * iOS: already allowed when CBManager.authorization says so (read without asking), or, without
+ * the phone-settings module, when Bluetooth is running and reads on or off (not Unauthorized, nor
  * Unknown before iOS has decided). Bluetooth is never started just to check: starting it is
  * what shows the iOS prompt, which must come after the explanation.
  */
 async function iosGranted(): Promise<boolean> {
+  const authorization = bluetoothAuthorization();
+  if (authorization) return authorization === 'granted';
   if (!bleRunning()) return false;
   const state = await BleManager.checkState();
   return state === BleState.On || state === BleState.Off;
@@ -118,6 +121,24 @@ async function iosGranted(): Promise<boolean> {
 async function iosRequest(): Promise<boolean> {
   await ensureBleStarted();
   return (await BleManager.checkState()) !== BleState.Unauthorized;
+}
+
+/**
+ * Whether the app may use Bluetooth now, found without ever asking: `ask` when iOS has not asked
+ * on this phone yet (the app explains first, then asks), `denied` when it was refused or taken
+ * back in Settings (only Settings changes it). Android counts any Nearby devices (Android 12+) or
+ * location (older) refusal as denied: Settings always fixes it.
+ */
+export type BluetoothAccess = 'granted' | 'denied' | 'ask';
+
+export async function bluetoothAccess(): Promise<BluetoothAccess> {
+  if (Platform.OS === 'android') return (await androidGranted()) ? 'granted' : 'denied';
+  const authorization = bluetoothAuthorization();
+  if (authorization === 'notDetermined') return 'ask';
+  if (authorization) return authorization === 'granted' ? 'granted' : 'denied';
+  // Without the module only a running Bluetooth can tell, and starting it would ask: carry on.
+  if (!bleRunning()) return 'granted';
+  return (await BleManager.checkState()) === BleState.Unauthorized ? 'denied' : 'granted';
 }
 
 let grantedThisSession = false;

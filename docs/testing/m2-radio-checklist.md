@@ -52,6 +52,7 @@ For the owner, with two phones (ideally one iPhone and one Android) and two Mesh
 - [ ] From pairing, or from opening the app with a remembered radio, a persistent notification "Radio link on" appears (before the link is up, while the app is on screen). Android 13+: the app asked for notification permission first (saying no is allowed; the link should still work).
 - [ ] Turn the radio off, open the app, lock the phone, then turn the radio on: the link comes up with the phone locked, and a text from phone B arrives as a notification.
 - [ ] Android 14+: revoke Nearby devices in Settings, open the app: no crash and no notification; allow it again and return to the app: the notification appears.
+- [ ] Both: with a radio paired, turn Bluetooth (iPhone) or Nearby devices (Android) off for Hunt Club in Settings and open the app: the map's pill shows a warning mark, its card says "Bluetooth is off for Hunt Club" with Open Settings (never "Reconnecting…"). Allow it in Settings and come back: the radio links by itself.
 - [ ] Lock the phone for 10 minutes. Send a text from phone B. Unlock phone A: the text is there, and the link never dropped.
 - [ ] Swipe the app away from recent apps: note whether the notification and the link stay up.
 - [ ] **Forget this radio** removes the notification.

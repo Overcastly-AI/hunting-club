@@ -1,5 +1,6 @@
 import { PermissionsAndroid, Platform } from 'react-native';
 
+import { bluetoothAuthorization } from '../../../modules/phone-settings';
 import { answerAlerts } from '../../test-utils/alerts';
 import { asPhone } from '../../test-utils/platform';
 import { fakeBle, resetFakeBle } from '../../test-utils/fakeBleManager';
@@ -7,6 +8,7 @@ import { ensureBleStarted, resetBleStartedForTests } from '../../radio/bleManage
 import { PERMISSION_BUTTONS } from '../askPermission';
 import {
   androidBluetoothPermissions,
+  bluetoothAccess,
   BLUETOOTH_PERMISSION_COPY,
   BLUETOOTH_PERMISSION_COPY_BY_OS,
   ensureBluetoothPermission,
@@ -19,6 +21,12 @@ jest.mock(
   () => jest.requireActual('../../test-utils/fakeBleManager').fakeBleManagerModule,
 );
 
+// The phone-settings module is missing in Jest; tests that need it say what it reads.
+jest.mock('../../../modules/phone-settings', () => ({
+  bluetoothAuthorization: jest.fn(() => null),
+}));
+const iosAuthorization = jest.mocked(bluetoothAuthorization);
+
 const P = PermissionsAndroid.PERMISSIONS;
 const names = (api: number) => androidBluetoothPermissions(api).map((r) => r.permission);
 
@@ -27,6 +35,7 @@ beforeEach(() => {
   resetFakeBle();
   resetBleStartedForTests();
   resetBluetoothPermissionForTests();
+  iosAuthorization.mockReturnValue(null);
 });
 
 describe('androidBluetoothPermissions', () => {
@@ -74,6 +83,36 @@ describe('mayStartRadioService (the background link)', () => {
   });
 });
 
+describe('bluetoothAccess (never asks)', () => {
+  it('iOS reads CBManager.authorization without starting Bluetooth', async () => {
+    asPhone('ios');
+    iosAuthorization.mockReturnValue('notDetermined');
+    await expect(bluetoothAccess()).resolves.toBe('ask');
+    iosAuthorization.mockReturnValue('denied');
+    await expect(bluetoothAccess()).resolves.toBe('denied');
+    iosAuthorization.mockReturnValue('granted');
+    await expect(bluetoothAccess()).resolves.toBe('granted');
+    expect(fakeBle.calls).not.toContain('start');
+  });
+
+  it('iOS without the module: a running Bluetooth that reads Unauthorized is denied', async () => {
+    asPhone('ios');
+    await expect(bluetoothAccess()).resolves.toBe('granted');
+    expect(fakeBle.calls).not.toContain('start');
+    await ensureBleStarted();
+    fakeBle.state = 'unauthorized';
+    await expect(bluetoothAccess()).resolves.toBe('denied');
+  });
+
+  it('Android: Nearby devices refused is denied (Settings fixes it)', async () => {
+    asPhone('android', 34);
+    const check = jest.spyOn(PermissionsAndroid, 'check').mockResolvedValue(false);
+    await expect(bluetoothAccess()).resolves.toBe('denied');
+    check.mockResolvedValue(true);
+    await expect(bluetoothAccess()).resolves.toBe('granted');
+  });
+});
+
 describe('ensureBluetoothPermission (iOS)', () => {
   it('explains, then starts Bluetooth (the iOS prompt), and reports ready', async () => {
     const alerts = answerAlerts(PERMISSION_BUTTONS.continue);
@@ -115,6 +154,13 @@ describe('ensureBluetoothPermission (iOS)', () => {
 });
 
 describe('ensureBluetoothPermission (iOS, a new app session)', () => {
+  it('skips the explanation when iOS says Bluetooth is allowed, before it has started', async () => {
+    iosAuthorization.mockReturnValue('granted');
+    const alerts = answerAlerts(PERMISSION_BUTTONS.continue);
+    await expect(ensureBluetoothPermission()).resolves.toBe('granted');
+    expect(alerts).not.toHaveBeenCalled();
+  });
+
   it('skips the explanation when Bluetooth is already running and allowed', async () => {
     const alerts = answerAlerts(PERMISSION_BUTTONS.continue);
     // The radio link started Bluetooth (a paired radio reconnecting) before Find radios.

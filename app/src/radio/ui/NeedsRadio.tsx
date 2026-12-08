@@ -1,6 +1,7 @@
 import { router } from 'expo-router';
 import { Bluetooth, RadioOff } from 'lucide-react-native';
 
+import { bluetoothWarning } from '../../permissions/phoneWarnings';
 import { Alert, Button, type ButtonSize } from '../../ui';
 import { radioCopy } from '../copy';
 import type { RadioLinkState } from '../RadioController';
@@ -44,18 +45,31 @@ function shownLink(link: RadioLinkState, paired: boolean): RadioLinkState {
 /**
  * The one "needs a radio" block for Check In, Ask for a Hand and Chat: the link in words, why this
  * screen needs the radio, and "Pair your radio" to the pair screen. A paired radio that is
- * reconnecting gets no button: it is on its way back. Plain card colours, never a warning or an
+ * reconnecting gets no button: it is on its way back. One waiting on Bluetooth gets its fix
+ * (Open Settings, or Allow Bluetooth) instead. Plain card colours, never a warning or an
  * alarm: no radio is a setup step, not an emergency.
  */
 export function NeedsRadio({ reason }: Props) {
   const radio = useOptionalRadio();
   const link = shownLink(radio?.link ?? 'none', !!radio?.pairedRadio);
   const canPair = link === 'none' || link === 'disconnected';
+  const warning = radio ? bluetoothWarning(link, radio.allowBluetooth) : null;
   return (
     <Alert
       icon={RadioOff}
       title={radioCopy.link[link]}
-      action={canPair ? <PairRadioButton size="lg" /> : null}
+      action={
+        warning ? (
+          <Button
+            variant="outline"
+            size="lg"
+            label={warning.action.label}
+            onPress={warning.action.run}
+          />
+        ) : canPair ? (
+          <PairRadioButton size="lg" />
+        ) : null
+      }
     >
       {reason}
     </Alert>
