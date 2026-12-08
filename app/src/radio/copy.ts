@@ -59,7 +59,6 @@ export const radioCopy = {
     direct: 'direct',
     /**
      * "Via 2 relays", from the counted phrase ("2 relays", shared pluralize in meshSignal.ts).
-     * No @huntclub/shared import here: app.config.ts loads this file in plain Node.
      */
     relays: (relays: string) => `Via ${relays}`,
     /** The signal of a relayed packet: from the nearest relay. "nearest OK". */
@@ -116,9 +115,6 @@ export const radioCopy = {
     firmware: (version: string) => `Software ${version}`,
   },
   permissions: {
-    /** iOS system prompt (NSBluetoothAlwaysUsageDescription), set in app.config.ts. */
-    iosBluetoothUsage:
-      'Hunt Club Mesh uses Bluetooth to talk to your radio, so you can text and share your location with your party without cell service.',
     bluetoothOff: 'Bluetooth is off. Turn it on to use your radio.',
   },
   service: {

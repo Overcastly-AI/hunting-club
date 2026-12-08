@@ -3,13 +3,13 @@
 exports[`Bluetooth permission words per phone matches the written words for each phone 1`] = `
 {
   "android": {
-    "askBody": "Hunt Club uses Bluetooth to find your radio and talk to it, so you can text your party with no cell service. It does not use Bluetooth to find your location. Your phone may call this “Nearby devices”; older phones ask for location instead.",
+    "askBody": "Hunt Club Mesh uses Bluetooth to find your radio and talk to it, so you can text and share your location with your party with no cell service. It does not use Bluetooth to find your location. Your phone may call this “Nearby devices”; older phones ask for location instead.",
     "askTitle": "Connect to your radio?",
     "deniedBody": "To pair your radio, allow Nearby devices (on older phones, Location) for Hunt Club in your phone’s Settings.",
     "deniedTitle": "Bluetooth is off for Hunt Club",
   },
   "ios": {
-    "askBody": "Hunt Club uses Bluetooth to find your radio and talk to it, so you can text your party with no cell service. It does not use Bluetooth to find your location.",
+    "askBody": "Hunt Club Mesh uses Bluetooth to find your radio and talk to it, so you can text and share your location with your party with no cell service. It does not use Bluetooth to find your location.",
     "askTitle": "Connect to your radio?",
     "deniedBody": "To pair your radio, turn on Bluetooth for Hunt Club in your iPhone’s Settings.",
     "deniedTitle": "Bluetooth is off for Hunt Club",

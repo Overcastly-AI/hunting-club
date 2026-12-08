@@ -3,18 +3,18 @@ import type { LatLon, PhonePosition } from '@huntclub/mesh';
 import { PermissionsAndroid, Platform } from 'react-native';
 
 import { askPermission, inform, type PermissionCopy } from './askPermission';
+import { PERMISSION_REASONS } from './reasons';
 
 /**
  * The one place the app asks for location. Every feature that needs the
  * phone's GPS (center on me, check-in at a spot) calls `ensureLocationPermission`.
  *
- * Plain-language reason shown before the system prompt. The iOS system prompt
- * text is NSLocationWhenInUseUsageDescription in the app config.
+ * Plain-language reason shown before the system prompt: the same words as the iOS
+ * system prompt (PERMISSION_REASONS).
  */
 export const LOCATION_PERMISSION_COPY: PermissionCopy = {
   askTitle: 'Show where you are?',
-  askBody:
-    'Hunt Club uses your phone’s location to put you on the map and center the map on you. It stays on this phone. Your party or club only sees where you are while you are checked in.',
+  askBody: PERMISSION_REASONS.location,
   deniedTitle: 'Location is off',
   deniedBody: 'To use your location, allow location for Hunt Club in your phone’s Settings.',
 };

@@ -3,6 +3,7 @@ import BleManager, { BleState } from 'react-native-ble-manager';
 
 import { bleRunning, ensureBleStarted } from '../radio/bleManager';
 import { askPermission, type PermissionCopy } from './askPermission';
+import { PERMISSION_REASONS } from './reasons';
 
 /**
  * The one place the app asks for Bluetooth (to pair and talk to the radio).
@@ -17,9 +18,8 @@ import { askPermission, type PermissionCopy } from './askPermission';
  *   app.config.ts) the first time Bluetooth starts; afterwards only Settings
  *   can change it.
  */
-// What every phone hears first: why Hunt Club wants Bluetooth.
-const WHY_BLUETOOTH =
-  'Hunt Club uses Bluetooth to find your radio and talk to it, so you can text your party with no cell service. It does not use Bluetooth to find your location.';
+// What every phone hears first: why Hunt Club wants Bluetooth (the iOS prompt's words too).
+const WHY_BLUETOOTH = PERMISSION_REASONS.bluetooth;
 const TITLES = {
   askTitle: 'Connect to your radio?',
   deniedTitle: 'Bluetooth is off for Hunt Club',
