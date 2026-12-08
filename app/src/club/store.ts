@@ -534,16 +534,29 @@ export async function loadClubJoinLinks(secrets: Pick<SecureStorage, 'get'>): Pr
 /**
  * Saves a club's Club QR code link next to the other clubs' (joining one club never drops
  * another's channels), and moves an older single link in with them.
+ *
+ * The scanned link is that club's newest key on this phone, so it replaces the club's saved
+ * admin key (which would otherwise win in savedClubChannels): after a Reset club key, an account
+ * no longer an admin (whose saved key no sync refreshes or deletes) or an admin scanning before
+ * their next sync gets back on the club radio from the new code. The club never goes without
+ * channels (the link takes the key's place), and an admin's next sync brings the club API's key.
  */
 export async function saveClubJoinLink(
   secrets: Pick<SecureStorage, 'get' | 'set' | 'delete'>,
   clubId: string,
   link: string,
 ): Promise<void> {
-  const links = await loadClubJoinLinks(secrets);
+  const [links, adminKeys] = await Promise.all([
+    loadClubJoinLinks(secrets),
+    loadAdminClubKeys(secrets),
+  ]);
   links[clubId] = link;
   await saveClubSecrets(secrets, SECURE_KEYS.clubJoinLinks, links);
   await secrets.delete(SECURE_KEYS.legacyClubJoinLink);
+  if (clubId in adminKeys) {
+    delete adminKeys[clubId];
+    await saveAdminClubKeys(secrets, adminKeys);
+  }
 }
 
 /**
