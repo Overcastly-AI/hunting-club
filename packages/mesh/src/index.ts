@@ -20,3 +20,5 @@ export * from './codec/joinKind';
 export * from './codec/telemetry';
 export * from './battery';
 export * from './loraNames';
+export * from './codec/traceroute';
+export * from './signal';

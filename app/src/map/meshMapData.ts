@@ -10,6 +10,7 @@ import {
   type LatLon,
   type MeshClient,
   type NodeRecord,
+  type SignalInput,
   type Unsubscribe,
 } from '@huntclub/mesh';
 import { INITIALS_MAX } from '@huntclub/shared';
@@ -30,7 +31,10 @@ import type { HunterOnMap, MapData, MeshStatus } from './types';
  */
 
 /** The fields of a node record the map reads (MeshClient's NodeRecord fits). */
-export type MapNode = Pick<NodeRecord, 'num' | 'lastHeard' | 'positionAt'> & {
+export type MapNode = Pick<
+  NodeRecord,
+  'num' | 'lastHeard' | 'positionAt' | 'snr' | 'rssi' | 'hopsAway'
+> & {
   user?: { longName?: string; shortName?: string };
   position?: { latitudeI?: number; longitudeI?: number; time?: number };
 };
@@ -78,6 +82,17 @@ export function nodePosition(node: MapNode): (LatLon & { heardAt: number }) | un
   return { lat: p.latitudeI / 1e7, lon: p.longitudeI / 1e7, heardAt };
 }
 
+/** The signal fields of a node record, copied: the map's data is a snapshot, the record is live. */
+function signalInputOf(node: MapNode): SignalInput {
+  const { lastHeard, snr, rssi, hopsAway } = node;
+  return {
+    ...(lastHeard !== undefined ? { lastHeard } : {}),
+    ...(snr !== undefined ? { snr } : {}),
+    ...(rssi !== undefined ? { rssi } : {}),
+    ...(hopsAway !== undefined ? { hopsAway } : {}),
+  };
+}
+
 export function memberIdentity(node: MapNode | undefined, num: number, names: MapNames) {
   const known = names.member?.(num);
   if (known) return known;
@@ -105,6 +120,7 @@ function hunterFrom(
     position: { lat: at.lat, lon: at.lon },
     heardAt: at.heardAt,
     place: placeOf(checkIn, names),
+    ...(node ? { signal: signalInputOf(node) } : {}),
   };
 }
 

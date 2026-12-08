@@ -84,6 +84,9 @@ export interface InjectedPacketFields {
   hopStart?: number;
   hopLimit?: number;
   rxTime?: number;
+  /** What our radio measured (dB, dBm). */
+  rxSnr?: number;
+  rxRssi?: number;
 }
 
 /** How the fake radio answers a phone-originated packet that asked for an ack. */

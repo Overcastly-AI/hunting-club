@@ -39,6 +39,7 @@ import {
   type AppMessage,
 } from './codec/appPort';
 import { decodeDeviceMetrics, type DeviceMetrics } from './codec/telemetry';
+import { decodeRouteReport, encodeTracerouteRequest, type RouteReport } from './codec/traceroute';
 import { DedupCache, packetKey } from './dedup';
 import { Emitter } from './emitter';
 import { defaultRandom, randomUint32, type RandomSource } from './random';
@@ -61,6 +62,28 @@ export const TEXT_SPACING_MARGIN_MS = 250;
 
 /** At most one NodeInfo request per node this often (requestNodeInfo): airtime is shared. */
 export const NODE_INFO_REQUEST_INTERVAL_MS = 5 * 60_000;
+
+/**
+ * At most one traceroute (Check signal) from this phone this often, whoever it is to: each one
+ * costs a packet out and back through every relay, and airtime is shared by everyone in range.
+ */
+export const TRACEROUTE_INTERVAL_MS = 30_000;
+
+/**
+ * Give up on a traceroute answer after this long. Three relays each way on LongFast take a few
+ * seconds per hop, plus the radios' own queueing.
+ */
+export const TRACEROUTE_TIMEOUT_MS = 60_000;
+
+/** How a traceroute (MeshClient.traceroute) went. */
+export type TracerouteResult =
+  | { status: 'answered'; report: RouteReport }
+  /** Another check went out less than TRACEROUTE_INTERVAL_MS ago (or is still waiting). */
+  | { status: 'tooSoon'; retryInMs: number }
+  /** The person's radio did not answer within TRACEROUTE_TIMEOUT_MS. */
+  | { status: 'noAnswer' }
+  /** Our radio did not take the request, or the link is not ready. */
+  | { status: 'notSent' };
 
 /**
  * After a commit_edit_settings the radio reboots (FIRMWARE_REBOOT_DELAY_MS) and its BLE link
@@ -107,8 +130,19 @@ export interface NodeRecord {
    * radio's clock can be off.
    */
   positionAt?: number;
+  /**
+   * dB and dBm of the last packet heard from the node, as our radio measured it (rssi only from
+   * live packets; the node DB has no RSSI). For a relayed packet both are the last relay's, not
+   * the node's: read them with `hopsAway` (signal.ts).
+   */
   snr?: number;
+  rssi?: number;
   hopsAway?: number;
+  /**
+   * The channel index on our radio we last heard the node on (not counting public-key direct
+   * messages, which arrive as channel 0 whatever the sender's channel).
+   */
+  channel?: number;
 }
 
 interface RxMeta {
@@ -120,6 +154,8 @@ interface RxMeta {
   /** Unix seconds the radio received it (0 if unknown). */
   rxTime: number;
   rxSnr: number;
+  /** dBm; absent when the packet did not come over our radio's LoRa receiver. */
+  rxRssi?: number;
   hopsAway?: number;
   /**
    * A direct message the radio decrypted with the sender's public key (firmware 2.5+). Its
@@ -317,6 +353,16 @@ export class MeshClient extends Emitter<MeshClientEvents> {
   private readonly appDedup: DedupCache;
 
   private readonly nodeInfoRequestedAt = new Map<number, number>();
+  private lastTracerouteAt = Number.NEGATIVE_INFINITY;
+  private pendingTraceroute:
+    | {
+        id: number;
+        to: number;
+        deadline: number;
+        timer: TimerHandle;
+        resolve: (r: TracerouteResult) => void;
+      }
+    | undefined;
 
   private nextTxn = 1;
   /** The settings transaction whose begin was written and whose commit was not (yet). */
@@ -403,6 +449,7 @@ export class MeshClient extends Emitter<MeshClientEvents> {
       }
     }
     this.cancelAll();
+    this.pendingTraceroute?.resolve({ status: 'notSent' });
     this.closed = true;
     if (this.rebootTimer !== undefined) this.timers.clearTimeout(this.rebootTimer);
     this.rebootTimer = undefined;
@@ -712,6 +759,64 @@ export class MeshClient extends Emitter<MeshClientEvents> {
     return this.sendNodeInfo({ to, wantResponse: true });
   }
 
+  /**
+   * Check signal: a stock traceroute (TRACEROUTE_APP with want_response) to one node, on the
+   * channel we last heard it on (firmware never public-key encrypts a traceroute, so the channel
+   * key carries it). Every relay on the way adds itself and the SNR it heard, both ways, so the
+   * answer measures the whole path, not only the last hop. One at a time, and at most one every
+   * TRACEROUTE_INTERVAL_MS, to save airtime; never rejects.
+   */
+  traceroute(node: number): Promise<TracerouteResult> {
+    const to = node >>> 0;
+    if (!this.isReady || to === this._myNodeNum || to === BROADCAST_ADDR || to === 0) {
+      return Promise.resolve({ status: 'notSent' });
+    }
+    const t = this.now();
+    const retryInMs = Math.max(
+      this.lastTracerouteAt + TRACEROUTE_INTERVAL_MS - t,
+      this.pendingTraceroute ? this.pendingTraceroute.deadline - t : 0,
+    );
+    if (retryInMs > 0) return Promise.resolve({ status: 'tooSoon', retryInMs });
+    this.lastTracerouteAt = t;
+    this.log('tx.traceroute', { to });
+    const handle = this.sendPacket({
+      portnum: Portnums.PortNum.TRACEROUTE_APP,
+      payload: encodeTracerouteRequest(),
+      to,
+      channel: this.nodes.get(to)?.channel ?? 0,
+      wantAck: false,
+      wantResponse: true,
+    });
+    return new Promise<TracerouteResult>((resolve) => {
+      const settle = (r: TracerouteResult) => {
+        if (this.pendingTraceroute?.id !== handle.id) return;
+        this.timers.clearTimeout(this.pendingTraceroute.timer);
+        this.pendingTraceroute = undefined;
+        resolve(r);
+      };
+      this.pendingTraceroute = {
+        id: handle.id,
+        to,
+        deadline: t + TRACEROUTE_TIMEOUT_MS,
+        timer: this.timers.setTimeout(() => settle({ status: 'noAnswer' }), TRACEROUTE_TIMEOUT_MS),
+        resolve: settle,
+      };
+      void handle.result.then((r) => {
+        if (r.status !== 'sent' && r.status !== 'acked') settle({ status: 'notSent' });
+      });
+    });
+  }
+
+  /** The answer to our traceroute: the request's id comes back as request_id, from the node. */
+  private handleTraceroute(p: Mesh.MeshPacket, data: Mesh.Data): void {
+    const pending = this.pendingTraceroute;
+    if (!pending || data.requestId !== pending.id || p.from >>> 0 !== pending.to) return;
+    const report = decodeRouteReport(data.payload);
+    if (!report) return;
+    this.log('rx.traceroute', { from: p.from, relays: report.towards.relays.length });
+    pending.resolve({ status: 'answered', report });
+  }
+
   /** Keeps the BLE link alive. Bypasses the send queue. */
   async heartbeat(): Promise<void> {
     if (!this.linkUp) return;
@@ -846,7 +951,11 @@ export class MeshClient extends Emitter<MeshClientEvents> {
                   : undefined;
           }
           if (v.value.lastHeard) n.lastHeard = v.value.lastHeard;
-          if (v.value.snr) n.snr = v.value.snr;
+          if (v.value.snr) {
+            n.snr = v.value.snr;
+            // The node DB keeps no RSSI: an older packet's would no longer go with this SNR.
+            delete n.rssi;
+          }
           if (v.value.hopsAway !== undefined) n.hopsAway = v.value.hopsAway;
         });
         break;
@@ -919,6 +1028,7 @@ export class MeshClient extends Emitter<MeshClientEvents> {
       rxTime: p.rxTime ?? 0,
       rxSnr: p.rxSnr,
     };
+    if (p.rxRssi !== undefined) meta.rxRssi = p.rxRssi;
     if (p.hopStart && p.hopStart >= p.hopLimit) meta.hopsAway = p.hopStart - p.hopLimit;
     if (p.pkiEncrypted) meta.pkiEncrypted = true;
     this.log('rx.packet', {
@@ -935,8 +1045,17 @@ export class MeshClient extends Emitter<MeshClientEvents> {
         const rec = n ?? { num: p.from };
         // A radio with no GPS and no time from a phone stamps rx_time 0: we heard it now.
         rec.lastHeard = meta.rxTime || Math.floor(this.now() / 1000);
-        if (p.rxSnr) rec.snr = p.rxSnr;
+        // A packet that came over our radio's LoRa receiver (it carries an RSSI) and not partly
+        // over the internet: its SNR and RSSI go together, 0 being a real reading.
+        if (meta.rxRssi !== undefined && !p.viaMqtt) {
+          rec.snr = p.rxSnr;
+          rec.rssi = meta.rxRssi;
+        } else if (p.rxSnr) {
+          rec.snr = p.rxSnr;
+          delete rec.rssi;
+        }
         if (meta.hopsAway !== undefined) rec.hopsAway = meta.hopsAway;
+        if (!p.pkiEncrypted) rec.channel = p.channel;
         this.nodes.set(p.from, rec);
       }
     }
@@ -995,6 +1114,9 @@ export class MeshClient extends Emitter<MeshClientEvents> {
         });
         break;
       }
+      case Portnums.PortNum.TRACEROUTE_APP:
+        this.handleTraceroute(p, data);
+        break;
       case HUNTCLUB_PORT: {
         const message = tryDecodeAppMessage(data.payload);
         if (!message) {

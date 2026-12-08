@@ -1,6 +1,6 @@
 import { FREE_PARTY_MAX_MEMBERS, type PartyMemberView, type PartyService } from '@huntclub/core';
 import { joinMeta } from '@huntclub/design';
-import { describeBattery } from '@huntclub/mesh';
+import { describeBattery, type MeshSignal } from '@huntclub/mesh';
 import { describeFreshness, initialsFor } from '@huntclub/shared';
 import { LogOut, Users } from 'lucide-react-native';
 import { useContext, useState } from 'react';
@@ -10,6 +10,9 @@ import { QrCode } from '../components/QrCode';
 import { SlideToConfirm } from '../components/SlideToConfirm';
 import { useNow } from '../hooks/useNow';
 import { batteryText } from '../radio/battery';
+import { radioCopy } from '../radio/copy';
+import { meshSignalWords } from '../radio/meshSignal';
+import { PersonSignalSheet, SignalIcon, usePersonSignal } from '../radio/ui/PersonSignal';
 import { makeUiStyles, uiText } from '../theme';
 import { Alert, Avatar, Button, ListGroup, ListGroupBody, ListRow, Sheet } from '../ui';
 import { partyCopy } from './copy';
@@ -109,24 +112,48 @@ function PartyMembers({ service }: { service: PartyService }) {
   );
 }
 
-/** Words for a member's row: when their radio was last heard, then its battery. */
-export function memberDetail(member: PartyMemberView, now: number): string {
+/**
+ * Words for a member's row: when their radio was last heard and how well (or how long it has
+ * been quiet, by the radio's own record), then its battery.
+ */
+export function memberDetail(member: PartyMemberView, now: number, signal: MeshSignal): string {
+  const heard = copy.heard(describeFreshness(member.lastHeard, now).spoken);
+  const words = meshSignalWords(signal).short;
   return joinMeta([
-    copy.heard(describeFreshness(member.lastHeard, now).spoken),
+    ...(signal.kind === 'heard' ? [heard, words] : signal.kind === 'quiet' ? [words] : [heard]),
     batteryText(describeBattery(member.batteryLevel, member.batteryAt, now)),
   ]);
 }
 
+/** A member's row: a tap opens how well your radio hears theirs, with Check signal. */
 function MemberRow({ member, now }: { member: PartyMemberView; now: number }) {
+  const [signalOpen, setSignalOpen] = useState(false);
+  const { signal } = usePersonSignal(member.node, now, member.lastHeard);
   const name = member.name ?? copy.unnamed;
-  const detail = memberDetail(member, now);
+  const detail = memberDetail(member, now, signal);
   return (
-    <ListRow
-      leading={<Avatar initials={initialsFor(name)} accessibilityLabel={name} />}
-      title={name}
-      detail={detail}
-      accessibilityLabel={`${name}. ${detail}`}
-    />
+    <>
+      <ListRow
+        leading={<Avatar initials={initialsFor(name)} accessibilityLabel={name} />}
+        title={name}
+        detail={detail}
+        trailing={<SignalIcon signal={signal} />}
+        chevron
+        accessibilityLabel={`${name}. ${detail}`}
+        accessibilityHint={radioCopy.meshSignal.rowHint}
+        onPress={() => setSignalOpen(true)}
+      />
+      {signalOpen ? (
+        <PersonSignalSheet
+          node={member.node}
+          name={name}
+          heardAt={member.lastHeard}
+          now={now}
+          visible
+          onClose={() => setSignalOpen(false)}
+        />
+      ) : null}
+    </>
   );
 }
 

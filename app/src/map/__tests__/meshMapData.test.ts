@@ -88,8 +88,16 @@ describe('buildMapData', () => {
         position: { lat: 40.79, lon: -77.86 },
         heardAt: secondsAgo(90) * 1000,
         place: { kind: 'stand', name: 'Creek Stand' },
+        signal: { lastHeard: secondsAgo(90) },
       },
     ]);
+  });
+
+  it('copies what the radio measured of a hunter’s signal', () => {
+    const db = snapshot().nodes as Map<number, MapNode>;
+    db.set(DALE, { ...db.get(DALE)!, snr: -9.5, rssi: -104, hopsAway: 1 });
+    const [dale] = buildMapData(snapshot({ nodes: db }), {}, NOW).hunters;
+    expect(dale?.signal).toEqual({ lastHeard: secondsAgo(90), snr: -9.5, rssi: -104, hopsAway: 1 });
   });
 
   it('never shows hunters who are not checked in, or ourselves', () => {
