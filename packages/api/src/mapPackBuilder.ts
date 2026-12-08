@@ -4,7 +4,7 @@
  * (@huntclub/shared maps), and records it as the club's map pack. Admins start it
  * through POST /clubs/:clubId/map-packs; nothing runs on a schedule.
  */
-import { type ClubData, SERVICE } from '@huntclub/club-data';
+import { type ClubData, isClubDataError, SERVICE } from '@huntclub/club-data';
 import {
   type Gunzip,
   openPmtiles,
@@ -119,7 +119,10 @@ export interface MapPackBuilderDeps {
    * public land); one left out: packs get none of it.
    */
   extracts?: Partial<Record<PackExtractId, RangeReader>>;
-  /** Where an extract that failed is noted (ids only); the pack is ready without it. */
+  /**
+   * Where the builder notes what it left out (ids only): an extract that failed (the pack is
+   * ready without it), or a pack no longer building when it settled.
+   */
   warn?: (message: string) => void;
   now?: () => Date;
 }
@@ -127,9 +130,21 @@ export interface MapPackBuilderDeps {
 /**
  * Builds, uploads and records one club map pack. Any failure marks the pack failed
  * (which frees the club for the next build) and is rethrown for the Lambda's logs.
+ *
+ * A pack no longer building when it settles: null, nothing rethrown (there is nothing to retry).
+ * Settling is conditioned on the pack item (club-data mapPacks.ts settle); where the pack (its
+ * property, its club) was deleted while it built, club-data removes the files this build
+ * uploaded, so none are left behind.
  */
-export async function buildMapPack(input: unknown, deps: MapPackBuilderDeps): Promise<MapPack> {
+export async function buildMapPack(
+  input: unknown,
+  deps: MapPackBuilderDeps,
+): Promise<MapPack | null> {
   const build: MapPackBuild = MapPackBuildSchema.parse(input);
+  const gone = () => {
+    deps.warn?.(`map pack ${build.packId}: no longer building (deleted while it built)`);
+    return null;
+  };
   try {
     const sizeBytes = await buildArchive(build, deps);
     const extracts: Partial<MapPackReady> = {};
@@ -144,8 +159,14 @@ export async function buildMapPack(input: unknown, deps: MapPackBuilderDeps): Pr
       ...extracts,
     });
   } catch (error) {
+    if (isClubDataError(error, 'not_found')) return gone();
     const reason = error instanceof MapPackBuildError ? error.message : UNEXPECTED;
-    await deps.data.failMapPack(SERVICE, build.clubId, build.packId, reason);
+    try {
+      await deps.data.failMapPack(SERVICE, build.clubId, build.packId, reason);
+    } catch (e) {
+      if (isClubDataError(e, 'not_found')) return gone();
+      throw e;
+    }
     throw error;
   }
 }
