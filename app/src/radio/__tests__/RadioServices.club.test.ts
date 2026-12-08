@@ -149,8 +149,11 @@ describe('after a user switch (the club channel follows the signed-in account)',
     const provision = jest.spyOn(clients[0], 'provision');
     const s = new RadioServices(clients[0], { ...DEFAULT_SERVICES_OPTIONS, ...options });
     created.push(s);
-    /** Every primary key the services wrote to the radio. */
-    const written = () => provision.mock.calls.map(([plan]) => plan.channels[0]?.psk);
+    /** Every primary key the services wrote to the radio (a plan built at its turn: as built). */
+    const written = () =>
+      provision.mock.calls.map(
+        ([plan]) => (typeof plan === 'function' ? plan() : plan)?.channels[0]?.psk,
+      );
     return { s, radio: radios[0], written };
   }
 
@@ -656,6 +659,27 @@ describe('Zone only (Location privacy)', () => {
       expect(sent).toMatchObject({ mode: CheckInMode.Spot, pin: { lat: HOME.lat, lon: HOME.lon } });
       for (const field of ['share', 'propertyId', 'zoneId']) expect(sent).not.toHaveProperty(field);
     });
+  });
+
+  it("Ask for a Hand sends where we are now, never the radio's old record (nothing refreshes it)", async () => {
+    const { s, radio, client, air } = await services(zoneClub(), { phoneFix });
+    await clubChannelOf(s);
+    // The radio's own record says HOME (an earlier outing that shared exact)...
+    radio.gps = { ...HOME };
+    radio.channels[0]!.settings!.moduleSettings!.positionPrecision = 32;
+    expect(radio.broadcastOwnPosition()).toBe(true);
+    radio.channels[0]!.settings!.moduleSettings!.positionPrecision = 0;
+    radio.gps = undefined;
+    await tick(1_000);
+    expect(client.nodes.get(client.myNodeNum)?.position).toBeDefined();
+    // ...and the hunter walked to the Ridge since, under Zone only (precision 0: no update).
+    here = { ...EAST };
+    await tick(10 * MINUTE_MS);
+    s.help.ask();
+    await tick(CORE_CONFIG.helpFixWaitMs);
+    const [request] = onAir(air, AppMessageType.HelpRequest);
+    expect(request?.pin?.lat).toBeCloseTo(EAST.lat, 5);
+    expect(request?.pin?.lon).toBeCloseTo(EAST.lon, 5);
   });
 
   it('the club changing its policy reaches the check-in in place (setClub)', async () => {

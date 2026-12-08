@@ -7,10 +7,12 @@
  * Others answer "Coming" or "Can't come" (HelpReply); each person's latest answer is kept
  * (helpAnswers.ts) and also counts as having seen it. `cancel()` ends the request whether or not
  * anyone saw it ("I'm OK"), and tells everyone with a HelpEnded so their phones close it too.
+ * Checking out ends it the same way (docs/SPEC.md: the request ends on HelpEnded or check-out).
  *
  * Under the club's Zone only policy an open request still shares our exact location (the safety
  * override, docs/SPEC.md "Location privacy"): the HelpRequest always carries our pin, and while it
- * is open the radio shares positions (LocationPrivacy.helpOpen) until it ends.
+ * is open the radio shares positions (LocationPrivacy.helpOpen) until it ends. Its pin is a fresh
+ * fix (getLocation): with none in hand, the first copy waits briefly for one (locate).
  *
  * Retries reuse the message id (receivers de-duplicate and re-send their
  * receipt) under a new packet id, on the shared must-arrive schedule (retry.ts:
@@ -64,8 +66,16 @@ export interface SavedHelp {
 }
 
 export interface HelpOptions {
-  /** Our current location (GPS); spec: current location, not just the stand. */
+  /**
+   * Our current location (GPS); spec: current location, not just the stand. Only a fresh fix,
+   * never an old one: undefined when there is none.
+   */
   getLocation: () => LatLon | undefined;
+  /**
+   * Looks for a fresh fix now (the phone's GPS), so getLocation has one. With none in hand, the
+   * first copy waits for it, at most CORE_CONFIG.helpFixWaitMs; each copy asks again for the next.
+   */
+  locate?: () => Promise<unknown>;
   /** Adds the check-in mode/stand/zone when checked in. */
   checkIns?: CheckInController;
   schedule?: Partial<HelpRetrySchedule>;
@@ -79,6 +89,8 @@ export class HelpRequester extends Emitter<{ change: HelpState }> {
   private note: string | undefined;
   private readonly offs: Unsubscribe[];
   private offReady: Unsubscribe | undefined;
+  /** Stops waiting for a fix before the first copy. */
+  private stopWaiting: (() => void) | undefined;
 
   constructor(ctx: CoreContext, opts: HelpOptions) {
     super();
@@ -92,6 +104,8 @@ export class HelpRequester extends Emitter<{ change: HelpState }> {
         sent: (attempts) => {
           this.state!.attempts = attempts;
           this.emit('change', this.current!);
+          // A fresh fix for the next copy.
+          void this.opts.locate?.().catch(() => undefined);
         },
       },
     );
@@ -115,6 +129,11 @@ export class HelpRequester extends Emitter<{ change: HelpState }> {
         this.emit('change', this.current!);
       }),
     ];
+    // Checking out ends the request, as "I'm OK" does: a HelpEnded, and exact sharing stops.
+    const off = opts.checkIns?.on('change', (open) => {
+      if (!open) this.cancel();
+    });
+    if (off) this.offs.push(off);
   }
 
   get current(): HelpState | null {
@@ -152,8 +171,41 @@ export class HelpRequester extends Emitter<{ change: HelpState }> {
     };
     this.note = note;
     this.followOpen();
-    this.retrier.start();
+    this.startSending(0);
     return this.current!;
+  }
+
+  /**
+   * Sends the first copy (counting on from `attempts`) and retries: at once with a fresh fix in
+   * hand, else once locate found one or CORE_CONFIG.helpFixWaitMs passed, whichever is first.
+   */
+  private startSending(attempts: number): void {
+    this.waitNoMore();
+    const { locate } = this.opts;
+    if (!locate || this.opts.getLocation()) {
+      this.retrier.start(attempts);
+      return;
+    }
+    const { timers } = this.ctx;
+    let waiting = true;
+    const send = () => {
+      if (!waiting) return;
+      this.waitNoMore();
+      this.retrier.start(attempts);
+    };
+    const timer = timers.setTimeout(send, CORE_CONFIG.helpFixWaitMs);
+    this.stopWaiting = () => {
+      waiting = false;
+      timers.clearTimeout(timer);
+    };
+    void locate()
+      .catch(() => undefined)
+      .then(send);
+  }
+
+  private waitNoMore(): void {
+    this.stopWaiting?.();
+    this.stopWaiting = undefined;
   }
 
   /** The safety override: exact location goes out while our request is open. */
@@ -199,7 +251,7 @@ export class HelpRequester extends Emitter<{ change: HelpState }> {
     this.emit('change', this.current!);
     if (this.state.status !== 'sending') return true;
     const { client } = this.ctx;
-    const resend = () => this.retrier.start(saved.attempts);
+    const resend = () => this.startSending(saved.attempts);
     if (client.myNodeNum) {
       resend();
     } else {
@@ -221,6 +273,7 @@ export class HelpRequester extends Emitter<{ change: HelpState }> {
     if (!s || s.status === 'cancelled') return;
     s.status = 'cancelled';
     this.followOpen();
+    this.waitNoMore();
     this.retrier.stop();
     this.offReady?.();
     this.offReady = undefined;
@@ -238,6 +291,7 @@ export class HelpRequester extends Emitter<{ change: HelpState }> {
   }
 
   dispose(): void {
+    this.waitNoMore();
     this.retrier.stop();
     this.offReady?.();
     this.offs.forEach((off) => off());

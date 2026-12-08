@@ -69,7 +69,7 @@ export const privacyPolicy: LegalDoc = {
         `A party outside a club shares each checked-in hunter's exact location. In a club, the club admin chooses how much checked-in members share: ${EXACT} or ${ZONE_ONLY}. New clubs start on ${LOCATION_POLICY_LABELS[DEFAULT_LOCATION_POLICY]}.`,
         `${EXACT}: ${LOCATION_POLICY_HINTS.exact} Nobody can choose to share only their zone.`,
         `${ZONE_ONLY}: ${LOCATION_POLICY_HINTS.zone} Your phone works out which zone you are in by itself and sends only the property and zone; it still shows you your own position. To share your exact location, turn on ${SHOW_EXACT_LOCATION}. That choice is kept on your phone, not on our servers.`,
-        "Ask for a Hand always shares your exact location while it is open, whatever the club's setting. When you say you're OK or check out, sharing goes back to the club's setting and your own choice.",
+        "Ask for a Hand always shares your exact location while it is open, whatever the club's setting. It stays open until you say you're OK or check out; checking out ends it for everyone too. Then sharing goes back to the club's setting and your own choice.",
       ],
     },
     {
@@ -83,7 +83,7 @@ export const privacyPolicy: LegalDoc = {
       heading: 'Harvests',
       paragraphs: [
         'Harvests you log are private. You choose, one harvest at a time, whether to share it with your party or club.',
-        `Under ${ZONE_ONLY}, a harvest you share sends only the zone, unless you use ${ADD_EXACT_SPOT} for that harvest.`,
+        `Under ${ZONE_ONLY}, a harvest you share sends only the zone, unless you use ${ADD_EXACT_SPOT} for that harvest or ${SHOW_EXACT_LOCATION} is on.`,
       ],
     },
     {

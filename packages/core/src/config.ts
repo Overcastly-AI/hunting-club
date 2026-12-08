@@ -17,6 +17,18 @@ export { DAY_MS, HOUR_MS, MINUTE_MS, SECOND_MS };
  */
 export const KEPT_SAFETY_RECORDS = 64;
 
+/** Exponential backoff: the delay before retry n is initialMs * factor^(n-1), at most maxMs. */
+export interface RetrySchedule {
+  /** Delay before the first retry. */
+  initialMs: number;
+  /** Multiplier per retry. */
+  factor: number;
+  /** Longest delay between retries. */
+  maxMs: number;
+  /** ± fraction of random jitter on each delay. */
+  jitter: number;
+}
+
 export interface CoreConfig {
   receipts: {
     /** Receipts a single sender can trigger in a burst. */
@@ -28,16 +40,18 @@ export interface CoreConfig {
     /** Random delay before sending, so phones that heard the same message don't collide. */
     jitterMs: number;
   };
-  help: {
-    /** Delay before the first Ask for a Hand retry. */
-    initialMs: number;
-    /** Multiplier per retry. */
-    factor: number;
-    /** Longest delay between retries. */
-    maxMs: number;
-    /** ± fraction of random jitter on each delay. */
-    jitter: number;
-  };
+  /** Ask for a Hand's retries (and an answer's, HelpInbox). */
+  help: RetrySchedule;
+  /**
+   * With no fresh fix in hand, an Ask for a Hand's first copy waits this long for the phone's GPS
+   * (HelpOptions.locate), so its pin says where the hunter is now. Receivers keep the first copy.
+   */
+  helpFixWaitMs: number;
+  /**
+   * A position-sharing write the radio failed (a lone set_channel, no reboot: LocationShare) is
+   * tried again on this schedule while the radio stays connected, until it takes.
+   */
+  sharingRetry: RetrySchedule;
   overdue: {
     /** Overdue = sunset + this (club admins can change it). */
     graceMinutes: number;
@@ -92,6 +106,8 @@ export interface CoreConfig {
 export const CORE_CONFIG: Readonly<CoreConfig> = {
   receipts: { burst: 3, refillMs: 20_000, repeatMinMs: MINUTE_MS, jitterMs: 3_000 },
   help: { initialMs: 20_000, factor: 2, maxMs: 5 * MINUTE_MS, jitter: 0.2 },
+  helpFixWaitMs: 10 * SECOND_MS,
+  sharingRetry: { initialMs: 5 * SECOND_MS, factor: 2, maxMs: MINUTE_MS, jitter: 0 },
   overdue: {
     graceMinutes: 30,
     selfPromptMinutes: 10,

@@ -47,9 +47,11 @@ import { decodeUtf8, defaultTimers, encodeUtf8, type TimerHandle, type Timers } 
 import type { LinkStatus, Transport, Unsubscribe } from './transport';
 import {
   buildProvisioningMessages,
+  provisioningWrite,
   type AdminMessage,
   type CurrentRadioConfig,
   type ProvisioningPlan,
+  type ProvisioningWrite,
 } from './provisioning';
 import { ownerMessages, type Owner } from './owner';
 import { FIRMWARE_REBOOT_DELAY_MS, FIRMWARE_TEXT_RATE_LIMIT_MS } from './firmware';
@@ -643,21 +645,26 @@ export class MeshClient extends Emitter<MeshClientEvents> {
   /**
    * Brings our radio to a provisioning plan's profile, read-modify-write over the radio's
    * config when its turn comes (applySettings). Writes nothing when the radio already matches.
+   * Given a function, the plan is built when its turn comes, so a write queued behind others
+   * puts on what is wanted then, never what was wanted when it was queued (undefined: nothing).
    */
-  provision(plan: ProvisioningPlan): Promise<SettingsResult> {
-    return this.applySettings((current) =>
-      buildProvisioningMessages({ ...plan, current: { ...current, ...(plan.current ?? {}) } }),
-    );
+  provision(
+    plan: ProvisioningPlan | (() => ProvisioningPlan | undefined),
+  ): Promise<SettingsResult> {
+    return this.applySettings((current) => {
+      const p = typeof plan === 'function' ? plan() : plan;
+      return p ? buildProvisioningMessages(withCurrent(p, current)) : [];
+    });
+  }
+
+  /** What provision would write to our radio now for the plan (provisioning.ts). */
+  planWrite(plan: ProvisioningPlan): ProvisioningWrite {
+    return provisioningWrite(withCurrent(plan, this.currentRadioConfig));
   }
 
   /** True when our radio already carries the plan's profile (provision would write nothing). */
   matchesPlan(plan: ProvisioningPlan): boolean {
-    return (
-      buildProvisioningMessages({
-        ...plan,
-        current: { ...this.currentRadioConfig, ...(plan.current ?? {}) },
-      }).length === 0
-    );
+    return this.planWrite(plan) === 'none';
   }
 
   /**
@@ -1332,6 +1339,12 @@ export class MeshClient extends Emitter<MeshClientEvents> {
     );
   }
 }
+
+/** The plan over the radio's config (what the plan says of it wins). */
+const withCurrent = (plan: ProvisioningPlan, current: CurrentRadioConfig): ProvisioningPlan => ({
+  ...plan,
+  current: { ...current, ...(plan.current ?? {}) },
+});
 
 function safeDecode<T extends Parameters<typeof fromBinary>[0]>(schema: T, bytes: Uint8Array) {
   try {

@@ -26,6 +26,7 @@ import {
   type ChannelSet,
   type HeardEvent,
   type JoinLinkForm,
+  type ProvisioningWrite,
   type Unsubscribe,
 } from '@huntclub/mesh';
 import { CORE_CONFIG, type CoreConfig } from './config';
@@ -36,7 +37,7 @@ import {
   ChannelApplyError,
   applyChannelSet,
   radioHasChannelSet,
-  radioMatchesChannelSet,
+  radioProfileWrite,
 } from './radioChannels';
 
 /** Random bytes in a party id (base64url, 8 characters). */
@@ -287,16 +288,24 @@ export class PartyService extends Emitter<PartyServiceEvents> {
 
   /** True when the radio already carries applyProfile's profile. */
   radioMatchesProfile(): boolean {
+    return this.profileWrite() === 'none';
+  }
+
+  /**
+   * What applyProfile would write now: nothing, a lone set_channel for position sharing (no
+   * reboot), or a settings transaction (a reboot).
+   */
+  profileWrite(): ProvisioningWrite {
     const party = this.party;
-    const sharing = { sharingLocation: this.sharingLocation() };
+    const sharing = { sharingLocation: this.sharingLocation };
     if (party) {
       const under = this.clubChannelSet;
-      return radioMatchesChannelSet(this.ctx.client, decodeJoinUrl(party.joinLink).channelSet, {
+      return radioProfileWrite(this.ctx.client, decodeJoinUrl(party.joinLink).channelSet, {
         ...sharing,
         ...(under ? { under } : {}),
       });
     }
-    return radioMatchesChannelSet(this.ctx.client, this.clubChannelSet ?? null, sharing);
+    return radioProfileWrite(this.ctx.client, this.clubChannelSet ?? null, sharing);
   }
 
   /**
@@ -395,7 +404,8 @@ export class PartyService extends Emitter<PartyServiceEvents> {
     const under = opts.alone || !channelSet ? undefined : this.clubChannelSet;
     try {
       await applyChannelSet(this.ctx.client, channelSet, {
-        sharingLocation: this.sharingLocation(),
+        // Asked at every write: a retry puts on whether we share then.
+        sharingLocation: this.sharingLocation,
         ...(under ? { under } : {}),
       });
     } catch (error) {

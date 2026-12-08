@@ -38,7 +38,7 @@ import {
   type MeshClient,
   type PhonePosition,
 } from '@huntclub/mesh';
-import { MINUTE_MS, type LocationPolicy } from '@huntclub/shared';
+import { classifyFreshness, positionAge, type LocationPolicy } from '@huntclub/shared';
 
 import type { BoardRadio } from '../board/BoardRadio';
 import type { ChatRadio } from '../chat/ChatRadio';
@@ -147,9 +147,6 @@ const sameChannelSets = (a: readonly ChannelSet[] = [], b: readonly ChannelSet[]
 export type RadioSetupStatus =
   'checking' | 'already' | 'applied' | 'removed' | 'failed' | 'region-unset';
 type ChannelOutcome = Exclude<RadioSetupStatus, 'checking'>;
-
-/** Our radio's own GPS fix counts as where we are for this long; then the phone's is asked. */
-const OWN_FIX_FRESH_MS = 2 * MINUTE_MS;
 
 /** Automatic tries (each connect) after which only retryRadioSetup() tries again. */
 const RADIO_SETUP_AUTO_TRIES = 3;
@@ -300,14 +297,13 @@ export class RadioServices extends Emitter<{ change: void }> {
     this.location = new LocationShare(ctx, {
       checkIns: this.checkIns,
       applyProfile: () => this.party.applyProfile(),
+      profileWrite: () => this.party.profileWrite(),
       ...(phoneFix ? { phoneFix } : {}),
     }).start();
     this.help = new HelpRequester(ctx, {
-      getLocation: () => {
-        const mine = client.nodes.get(client.myNodeNum);
-        const at = mine ? nodePosition(mine) : undefined;
-        return at ? { lat: at.lat, lon: at.lon } : undefined;
-      },
+      // Never the radio's old record: under Zone only nothing refreshes it.
+      getLocation: () => this.freshFix(),
+      locate: () => this.findFix(),
       checkIns: this.checkIns,
       ...(helpSchedule ? { schedule: helpSchedule } : {}),
     });
@@ -433,26 +429,48 @@ export class RadioServices extends Emitter<{ change: void }> {
     return placementWhere({ ...club, properties: club.properties ?? [] }, placement, here);
   }
 
+  /**
+   * A fix taken at `at` still says where we are: the one freshness rule for positions
+   * (@huntclub/shared freshness.ts, a fresh ring on the map).
+   */
+  private isFresh(at: number): boolean {
+    const now = this.options.now?.() ?? Date.now();
+    return classifyFreshness(positionAge(at, now)) === 'fresh';
+  }
+
   /** Our radio's own fresh GPS fix, if it has one. */
   private ownFix(): (LatLon & { at: number }) | undefined {
     const mine = this.client.nodes.get(this.client.myNodeNum);
     const at = mine ? nodePosition(mine) : undefined;
-    const now = this.options.now?.() ?? Date.now();
-    return at && now - at.heardAt < OWN_FIX_FRESH_MS
+    return at && this.isFresh(at.heardAt)
       ? { lat: at.lat, lon: at.lon, at: at.heardAt }
       : undefined;
+  }
+
+  /** Where we are now without asking anyone: the radio's fresh fix, else the phone's, if fresh. */
+  private freshFix(): LatLon | undefined {
+    const last = this.lastFix;
+    const fix = this.ownFix() ?? (last && this.isFresh(last.at) ? last : undefined);
+    return fix && { lat: fix.lat, lon: fix.lon };
+  }
+
+  /** Looks for a fresh fix: the radio's own, else the phone's GPS. Kept as the last fix. */
+  private async findFix(): Promise<(LatLon & { at: number }) | undefined> {
+    let fix = this.ownFix();
+    if (!fix && this.options.phoneFix) {
+      const phone = await this.options.phoneFix().catch(() => null);
+      if (phone && this.isFresh(phone.time))
+        fix = { lat: phone.lat, lon: phone.lon, at: phone.time };
+    }
+    if (fix && !this.disposed) this.lastFix = fix;
+    return fix;
   }
 
   /** Which property and zone the freshest fix puts us in (ZonePresence), never a point sent. */
   private async locate(): Promise<ZoneWhere | undefined> {
     const club = this.current.club;
-    let fix = this.ownFix();
-    if (!fix && this.options.phoneFix) {
-      const phone = await this.options.phoneFix().catch(() => null);
-      if (phone) fix = { lat: phone.lat, lon: phone.lon, at: phone.time };
-    }
+    const fix = await this.findFix();
     if (!fix || !club || this.disposed) return undefined;
-    this.lastFix = fix;
     return zoneWhereAt({ properties: club.properties ?? [], zones: club.zones }, fix);
   }
 
