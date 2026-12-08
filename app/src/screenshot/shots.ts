@@ -11,7 +11,10 @@ import {
 import {
   chooseBasemap,
   DEFAULT_LAYER_CHOICES,
+  LOCATION_POLICY_LABELS,
   switchOverlay,
+  yourClubSees,
+  zoneOccupiedLabel,
   type LayerChoices,
 } from '@huntclub/shared';
 import { URL_SCHEME } from '@huntclub/shared/app';
@@ -22,7 +25,7 @@ import type { EditorOpening } from '../club/edit/ClubMapEditor';
 import { clubPackTitle } from '../club/mapPacks';
 import { BOARD_ROUTE, CLUB_MAP_ROUTE, SIGN_IN_ROUTE } from '../club/routes';
 import type { RequestedPanel } from '../map/MapScreen';
-import { SCREENSHOT_CHECK_IN_STAND, SCREENSHOT_DM } from './sample';
+import { SCREENSHOT_CHECK_IN_STAND, SCREENSHOT_DM, SCREENSHOT_ZONE_ONLY } from './sample';
 import { SHOT_PARAM } from './shotParam';
 
 /**
@@ -42,11 +45,13 @@ export type ShotCoverage = CoverageCheck | 'panel';
 
 /**
  * One map state: checked in or not, the sheet's detent (peek unless set), an open panel, the
- * basemap and overlays (the defaults unless set) and whether Dale's shared line from the direct
- * chat is on the map ("From chat with Dale B.").
+ * basemap and overlays (the defaults unless set), whether Dale's shared line from the direct
+ * chat is on the map ("From chat with Dale B.") and whether the club is under Zone only (our
+ * check-in and Dale's share only the zone: sample.ts SCREENSHOT_ZONE_ONLY).
  */
 export interface MapShotState {
   checkedIn?: boolean;
+  zoneOnly?: boolean;
   detent?: SheetDetent;
   panel?: RequestedPanel;
   layers?: LayerChoices;
@@ -72,6 +77,15 @@ export const MAP_SHOTS = {
     state: { checkedIn: true },
     caption: 'Map, checked in at a stand',
     coverage: 'budget',
+  },
+  // A Zone only club (Location privacy): the half sheet says what the club sees of us, and Dale's
+  // zone is shaded as occupied with his name, never his dot. The sheet is raised, so reported.
+  'zone-only': {
+    state: { checkedIn: true, zoneOnly: true, detent: 'half' },
+    caption: `A ${LOCATION_POLICY_LABELS.zone} club, checked in: "${yourClubSees(SCREENSHOT_ZONE_ONLY.mine)}", and "${zoneOccupiedLabel(SCREENSHOT_ZONE_ONLY.hunter.zone, [SCREENSHOT_ZONE_ONLY.hunter.name])}" shaded on the map`,
+    coverage: 'report',
+    // The map sheet's own line (MapBottomSheet), in the shared words.
+    onScreen: yourClubSees(SCREENSHOT_ZONE_ONLY.mine),
   },
   'sheet-peek': { state: { detent: 'peek' }, caption: 'Sheet at peek', coverage: 'budget' },
   'sheet-half': { state: { detent: 'half' }, caption: 'Sheet half open', coverage: 'report' },
@@ -214,6 +228,8 @@ const chatShot = <N extends ChatShotName>(name: N) =>
 export const SCREENSHOT_SHOTS = [
   mapShot('map'),
   mapShot('checked-in'),
+  // Before a map shot, which puts the club back on Exact before Check In is shot.
+  mapShot('zone-only'),
   mapShot('sheet-peek'),
   mapShot('sheet-half'),
   mapShot('sheet-full'),

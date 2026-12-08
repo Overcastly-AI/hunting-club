@@ -3,9 +3,15 @@
 // onboarding, and puts a stand-in radio under the screens: the sample club's stands and chat
 // and three other hunters' radios (sample.ts), and this hunter signed in to the club account
 // as its admin. No Bluetooth, no sign-in service, no club service.
-import type { OpenCheckIn } from '@huntclub/core';
-import { CheckInMode } from '@huntclub/mesh';
-import { type ClubApiClient, DEFAULT_LAYER_CHOICES, MINUTE_MS } from '@huntclub/shared';
+import { LocationPrivacy, type OpenCheckIn } from '@huntclub/core';
+import {
+  checkInShare,
+  type ClubApiClient,
+  DEFAULT_LAYER_CHOICES,
+  DEFAULT_LOCATION_POLICY,
+  type LocationPolicy,
+  MINUTE_MS,
+} from '@huntclub/shared';
 import { SAMPLE_CLUB_ID, SAMPLE_PACK_ID, samplePack } from '@huntclub/shared/sample';
 import type { File } from 'expo-file-system';
 import type { SQLiteDatabase } from 'expo-sqlite';
@@ -30,14 +36,14 @@ import { loadOnboardedAt, markOnboarded, saveProfile } from '../db/appState';
 import { initDatabase } from '../db';
 import type { SqlDatabase } from '../db/types';
 import { HarvestRadioContext, type HarvestRadio } from '../harvest/HarvestRadio';
-import { mapDataStore } from '../map/dataSource';
+import { mapDataStore, type MapDataStore } from '../map/dataSource';
 import type { MapScreenProps } from '../map/MapScreen';
 import { RadioProvider } from '../radio/RadioProvider';
 import { SafetyRadioContext, type SafetyRadio } from '../safety/SafetyRadio';
 import { useThemePreference } from '../theme';
 import { appThemeOfLink, chatShotOpening, editorShotOpening, mapShotState } from './shots';
 import {
-  SCREENSHOT_CHECK_IN_STAND,
+  SCREENSHOT_CHECK_IN_PLACEMENT,
   SCREENSHOT_CLUB,
   SCREENSHOT_DM,
   SCREENSHOT_ENTITLEMENT,
@@ -52,6 +58,8 @@ import {
   screenshotClubSnapshot,
   screenshotMapData,
   screenshotShapeId,
+  screenshotZoneOnlyMapData,
+  SCREENSHOT_ZONE_ONLY,
 } from './sample';
 
 /** Moves Date.now to the fixed day (it keeps ticking), so sun times read the same every run. */
@@ -67,38 +75,61 @@ export function fixClock(at = SCREENSHOT_NOW): () => void {
 const sent = () => ({ id: 0, result: Promise.resolve({ status: 'sent' as const }) });
 const never = () => () => undefined;
 
-/** Check In for the sample club: its open stands; nobody checked in until a shot says so. */
-export function standInCheckIn(): CheckInRadio & { setCheckedIn: (on: boolean) => void } {
+/**
+ * Check In for the sample club: its open stands; nobody checked in until a shot says so. The
+ * club's location policy is Exact unless a shot says Zone only (the zone-only shot), and what our
+ * check-in shares follows it by the shared rule (checkInShare), as CheckInController's does.
+ */
+export function standInCheckIn(): CheckInRadio & {
+  setCheckedIn: (on: boolean, policy?: LocationPolicy) => void;
+} {
   const listeners = new Set<() => void>();
+  const on = (_event: 'change', listener: () => void) => {
+    listeners.add(listener);
+    return () => listeners.delete(listener);
+  };
   const checkIns = {
     current: null as OpenCheckIn | null,
-    on: (_event: 'change', listener: () => void) => {
-      listeners.add(listener);
-      return () => listeners.delete(listener);
-    },
+    on,
     checkIn: sent,
     checkOut: sent,
     extend: sent,
   };
+  const privacy = new LocationPrivacy();
   return {
     audience: 'club',
     graceMinutes: SCREENSHOT_GRACE_MINUTES,
     // Who is in which stand is the sample club's list (Dale in Creek Stand): nothing else heard.
     club: { ...SCREENSHOT_CLUB, board: { all: [], on: never }, nameOf: String },
     checkIns: checkIns as unknown as CheckInRadio['checkIns'],
-    /** Checked in at the open stand since 40 minutes ago, or not checked in. */
-    setCheckedIn(on) {
+    sharing: {
+      privacy,
+      get share() {
+        return checkIns.current ? (checkIns.current.share ?? DEFAULT_LOCATION_POLICY) : null;
+      },
+      policyWaiting: false,
+      get current() {
+        return checkIns.current;
+      },
+      on,
+    } as unknown as CheckInRadio['sharing'],
+    /**
+     * Checked in at the open stand since 40 minutes ago, or not checked in, under the club's
+     * `policy` (Exact unless given): under Zone only it shares the stand's zone (its `where`).
+     */
+    setCheckedIn(checkedIn, policy = DEFAULT_LOCATION_POLICY) {
       const now = Date.now();
-      checkIns.current = on
+      privacy.setPolicy(policy);
+      const share = checkInShare(policy, privacy.showExact);
+      checkIns.current = checkedIn
         ? {
-            placement: {
-              mode: CheckInMode.Stand,
-              standId: SCREENSHOT_CHECK_IN_STAND.meshId,
-              pin: SCREENSHOT_CHECK_IN_STAND.position,
-            },
+            placement: SCREENSHOT_CHECK_IN_PLACEMENT,
             messageId: 0x7000,
             checkedInAt: now - 40 * MINUTE_MS,
             modeSince: now - 40 * MINUTE_MS,
+            policy,
+            share,
+            ...(share === 'zone' ? { where: SCREENSHOT_ZONE_ONLY.where } : {}),
           }
         : null;
       for (const listener of listeners) listener();
@@ -324,12 +355,34 @@ function mapProps(shot: string | undefined): MapScreenProps {
 }
 
 /**
- * Puts the stand-in radio and the map in the shot's state: checked in only where the shot says
- * so, and Dale's shared line on the map only for the chat-shapes shot.
+ * The sample map for the Map tab: the club's (shown at the start), or the same club under Zone
+ * only (the zone-only shot), each made once so every shot of it reads the same.
  */
-function prepareMapShot(shot: string | undefined): void {
+export function standInMapData(now: number, store: MapDataStore = mapDataStore) {
+  const data = { exact: screenshotMapData(now), zone: screenshotZoneOnlyMapData(now) };
+  store.set(data.exact);
+  return {
+    show(policy: LocationPolicy) {
+      if (store.getSnapshot() !== data[policy]) store.set(data[policy]);
+    },
+  };
+}
+export type StandInMapData = ReturnType<typeof standInMapData>;
+
+/**
+ * Puts the stand-in radio and the map in the shot's state: checked in only where the shot says
+ * so, under the club's policy (Zone only for the zone-only shot, else Exact, so it never carries
+ * into the next map shot), and Dale's shared line on the map only for the chat-shapes shot.
+ */
+export function prepareMapShot(
+  shot: string | undefined,
+  mapData: StandInMapData,
+  radio: ReturnType<typeof standInCheckIn> = checkIn,
+): void {
   const state = mapShotState(shot);
-  checkIn.setCheckedIn(!!state?.checkedIn);
+  const policy: LocationPolicy = state?.zoneOnly ? 'zone' : 'exact';
+  radio.setCheckedIn(!!state?.checkedIn, policy);
+  mapData.show(policy);
   if (state?.chatShapes)
     shapeOverlay.show({
       conversation: directConversation(SCREENSHOT_DM.node),
@@ -351,14 +404,14 @@ export function startScreenshotMode() {
   // Dev warnings would cover the bottom of every shot.
   LogBox.ignoreAllLogs(true);
   const now = Date.now();
-  mapDataStore.set(screenshotMapData(now));
+  const mapData = standInMapData(now);
   for (const item of screenshotChat(now)) chatStore.add(item);
   return {
     initDatabase: screenshotDatabase,
     clubServices: screenshotClubServices(),
     RadioStandIn,
     mapProps,
-    prepareMapShot,
+    prepareMapShot: (shot: string | undefined) => prepareMapShot(shot, mapData),
     chatProps,
     /** What the club map editor opens on for an editor shot (shots.ts EDITOR_SHOTS). */
     editorOpening: editorShotOpening,

@@ -1,9 +1,16 @@
 // The screenshot mode's sample club, built from the one sample property (@huntclub/shared/sample,
 // the web's sign-in backdrop): its stands and zones, three other hunters' radios at fixed places,
 // and a short club chat. Made up; nothing here comes from a radio or the network.
-import type { MemberCheckIn } from '@huntclub/core';
-import { SharedShapeKind } from '@huntclub/mesh';
-import { DAY_MS, type Member, MINUTE_MS, polygonBounds, SECOND_MS } from '@huntclub/shared';
+import type { MemberCheckIn, Placement } from '@huntclub/core';
+import { CheckInMode, SharedShapeKind } from '@huntclub/mesh';
+import {
+  DAY_MS,
+  type LocationPolicy,
+  type Member,
+  MINUTE_MS,
+  polygonBounds,
+  SECOND_MS,
+} from '@huntclub/shared';
 import {
   SAMPLE_CLUB_ID,
   SAMPLE_PROPERTY,
@@ -19,16 +26,20 @@ import {
   type ShapeItem,
 } from '../chat/model';
 import {
+  clubPlaceNames,
   openClubStands,
   openStandOnMap,
+  placementWhere,
+  zoneWhereAt,
+  type ClubPlaces,
   type ClubZone,
   type ClubStand,
 } from '../checkin/placement';
 import type { ClubEntitlement } from '../club/entitlement';
 import type { ClubGround, ClubSnapshot } from '../club/store';
 import type { MyProfile } from '../db/appState';
-import type { MapNames, MapNode } from '../map/meshMapData';
-import { HUNTER_PLACE_MODES } from '../map/place';
+import { buildMapData, type MapNames, type MapNode } from '../map/meshMapData';
+import { HUNTER_PLACE_MODES, zoneOnlyWords } from '../map/place';
 import type { HunterOnMap, HunterPlace, MapData } from '../map/types';
 
 /**
@@ -172,15 +183,18 @@ export const SCREENSHOT_CLUB: { stands: readonly ClubStand[]; zones: readonly Cl
 
 /** The club's property and its zones, as the Map tab draws them for every member. */
 export const SCREENSHOT_GROUND: ClubGround = {
-  properties: sampleClubRecords().properties.map(({ id, name, boundary, acreage }) => ({
+  properties: sampleClubRecords().properties.map(({ id, meshId, name, boundary, acreage }) => ({
     id,
+    meshId,
     name,
     boundary,
     ...(acreage === undefined ? {} : { acreage }),
     synced: true,
   })),
+  // With their mesh ids, as a sync saves them: a zone-only hunter's zone is shaded by its id.
   zones: SCREENSHOT_CLUB.zones.map((a) => ({
     id: `zone-${a.meshId}`,
+    meshId: a.meshId,
     name: a.name,
     boundary: a.boundary!,
     synced: true,
@@ -191,6 +205,23 @@ export const SCREENSHOT_GROUND: ClubGround = {
 export const SCREENSHOT_CHECK_IN_STAND = SCREENSHOT_CLUB.stands.find(
   (s) => s.name === bigOak.name,
 )!;
+
+/** This phone's check-in for the checked-in shots: at the open stand. */
+export const SCREENSHOT_CHECK_IN_PLACEMENT: Placement = {
+  mode: CheckInMode.Stand,
+  standId: SCREENSHOT_CHECK_IN_STAND.meshId,
+  pin: SCREENSHOT_CHECK_IN_STAND.position,
+};
+
+/** The club's ground by mesh id (its property, zones and stands): where a place is (placeAt). */
+export const SCREENSHOT_PLACES: ClubPlaces = {
+  properties: sampleClubRecords().properties.map(({ meshId, name, boundary }) => ({
+    meshId,
+    name,
+    boundary,
+  })),
+  ...SCREENSHOT_CLUB,
+};
 
 export const SCREENSHOT_NODES = {
   me: MY_NODE,
@@ -291,18 +322,37 @@ export const SCREENSHOT_BOARD_NODE = 0x0a11ce00;
 const meshIdOf = (places: readonly { meshId: number; name: string }[], name: string) =>
   places.find((p) => p.name === name)!.meshId;
 
-/** A hunter's open check-in as the board's radio heard it, from their place on the map. */
-function checkInOf(hunter: Hunter, i: number, now: number): MemberCheckIn {
+/**
+ * A hunter's open check-in as the board's radio heard it, from their place on the map. Sharing
+ * zone only, it says the mode, property and zone they are in, never the stand or a pin (as
+ * CheckInController sends it).
+ */
+function checkInOf(
+  hunter: Hunter,
+  i: number,
+  now: number,
+  share: LocationPolicy = 'exact',
+): MemberCheckIn {
   const { place } = hunter;
+  const common = {
+    node: hunter.node,
+    mode: HUNTER_PLACE_MODES[place.kind],
+    checkInId: 0x4000 + i,
+    since: now - hunter.outForMinutes * MINUTE_MS,
+  };
+  if (share === 'zone')
+    return {
+      ...common,
+      ...zoneWhereAt(SCREENSHOT_PLACES, hunter.position),
+      share,
+      zoneHeardAt: now - hunter.heardMinutesAgo * MINUTE_MS,
+    };
   const zoneName =
     place.kind === 'zone' ? place.name : place.kind === 'moving' ? place.zoneName : undefined;
   return {
-    node: hunter.node,
-    mode: HUNTER_PLACE_MODES[place.kind],
+    ...common,
     ...(place.kind === 'stand' ? { standId: meshIdOf(SCREENSHOT_CLUB.stands, place.name) } : {}),
     ...(zoneName ? { zoneId: meshIdOf(SCREENSHOT_CLUB.zones, zoneName) } : {}),
-    checkInId: 0x4000 + i,
-    since: now - hunter.outForMinutes * MINUTE_MS,
   };
 }
 
@@ -329,9 +379,9 @@ function nodeRecord(
 /**
  * What the clubhouse board's own radio knows (the board shot): itself, the three other hunters'
  * radios where the map puts them and their open check-ins, the club's open stands and the names
- * of its stands and zones.
+ * of its stands and zones. The hunters in `zoneOnly` (nodes) share zone only.
  */
-export function screenshotBoard(now: number) {
+export function screenshotBoard(now: number, zoneOnly: readonly number[] = []) {
   const nodes = new Map<number, MapNode>([
     [
       SCREENSHOT_BOARD_NODE,
@@ -364,8 +414,59 @@ export function screenshotBoard(now: number) {
   return {
     myNodeNum: SCREENSHOT_BOARD_NODE,
     nodes,
-    checkIns: HUNTERS.map((h, i) => checkInOf(h, i, now)),
+    checkIns: HUNTERS.map((h, i) =>
+      checkInOf(h, i, now, zoneOnly.includes(h.node) ? 'zone' : 'exact'),
+    ),
     stands: SCREENSHOT_CLUB.stands,
     names,
+  };
+}
+
+/**
+ * The zone-only shot: the sample club under Zone only. This phone, checked in at the open stand,
+ * shares only its zone ("Your club sees: North 40"); Dale, in Creek Stand, shares only his, so
+ * the map shades his zone as occupied and lists him by zone, never as a dot. The names are worked
+ * out by the app's own rules (placementWhere, zoneOnlyWords), as the map sheet says them.
+ */
+const ZONE_ONLY_HUNTER = DM_HUNTER;
+const placeNames = clubPlaceNames(SCREENSHOT_PLACES);
+const myWhere = placementWhere(SCREENSHOT_PLACES, SCREENSHOT_CHECK_IN_PLACEMENT) ?? {};
+export const SCREENSHOT_ZONE_ONLY = {
+  /** Where this phone's check-in is, for its own zone-only check-in (OpenCheckIn `where`). */
+  where: myWhere,
+  /** Our zone, in words: what the club sees of us. */
+  mine: zoneOnlyWords(myWhere, placeNames),
+  /** The other hunter sharing zone only, and their zone in words. */
+  hunter: {
+    node: ZONE_ONLY_HUNTER.node,
+    name: ZONE_ONLY_HUNTER.displayName,
+    zone: zoneOnlyWords(zoneWhereAt(SCREENSHOT_PLACES, ZONE_ONLY_HUNTER.position), placeNames),
+  },
+} as const;
+
+/**
+ * The map under Zone only (the zone-only shot): the sample map, with Dale out of the dots and
+ * listed by his zone instead, as the radio's map data has it (buildMapData of the board's radio
+ * hearing him share zone only). Creek Stand stays taken: the club's list says he is in it.
+ */
+export function screenshotZoneOnlyMapData(now: number): MapData {
+  const board = screenshotBoard(now, [ZONE_ONLY_HUNTER.node]);
+  const fromRadio = buildMapData(
+    {
+      myNodeNum: board.myNodeNum,
+      radioConnected: true,
+      nodes: board.nodes,
+      checkIns: board.checkIns,
+      stands: board.stands,
+    },
+    board.names,
+    now,
+  );
+  const zoneOnly = fromRadio.zoneOnly ?? [];
+  const exact = screenshotMapData(now);
+  return {
+    ...exact,
+    hunters: exact.hunters.filter((h) => !zoneOnly.some((z) => z.id === h.id)),
+    zoneOnly,
   };
 }
