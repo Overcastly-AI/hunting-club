@@ -8,6 +8,7 @@ import {
   ClubSchema,
   ClubSecretSchema,
   MemberJoinSchema,
+  MemberRedeemSchema,
   MemberSchema,
   type Subscription,
   SubscriptionSchema,
@@ -36,8 +37,8 @@ export const ClubCreateRequestSchema = z.strictObject({
 });
 export type ClubCreateRequest = z.input<typeof ClubCreateRequestSchema>;
 
-/** POST /invites/redeem: the token from the Club QR code plus the joining profile. */
-export const RedeemInviteRequestSchema = MemberJoinSchema.extend({ token: inviteTokenSchema });
+/** POST /invites/redeem: the token from the Club QR code plus the joining profile and app level. */
+export const RedeemInviteRequestSchema = MemberRedeemSchema.extend({ token: inviteTokenSchema });
 export type RedeemInviteRequest = z.input<typeof RedeemInviteRequestSchema>;
 
 /** Bytes encoded by a (valid, padded) base64 string; no Buffer, so it runs in the app too. */

@@ -10,6 +10,7 @@ import {
   SHOW_EXACT_LOCATION,
   SHOW_EXACT_LOCATION_HINT,
   signInCopy,
+  ZONE_ONLY_UPDATE_TO_JOIN,
 } from '@huntclub/shared';
 
 import { tabTitle } from '../navigation/tabs';
@@ -29,6 +30,7 @@ const INVITE_REFUSED: Record<InviteRefusal, string> = {
   invite_used_up: `This invite has been used as many times as it allows. ${NEW_CODE}`,
   club_inactive: `The club cannot add members until its plan is on. Ask your club admin to start or renew it on the web admin's ${ADMIN_PAGES.billing} page, then tap Update club info.`,
   club_full: 'The club has no room for another member on its plan. Ask your club admin.',
+  app_update_required: ZONE_ONLY_UPDATE_TO_JOIN,
 };
 
 /** Every word the club screens show. Plain language; never channels or keys (CLAUDE.md). */

@@ -1,5 +1,6 @@
 // Port of supabase/tests/database/20_club_members.test.sql: the roster, the
 // profile/role guard and the keep-one-admin rule.
+import { APP_FEATURE_LEVEL } from '@huntclub/shared';
 import { ANONYMOUS, SERVICE } from '../index';
 import { World, expectCode, profile } from '../testing/world';
 
@@ -29,6 +30,38 @@ it('a member edits their own name and radio', async () => {
     nodeId: 305419896,
   });
   expect(me).toMatchObject({ displayName: 'Maxine', nodeId: 305419896, role: 'member' });
+});
+
+describe("a member's app level (what their app can do)", () => {
+  const level = async (who: string) =>
+    (await w.data.listMembers(SERVICE, oak())).find((m) => m.userId === w.user(who))?.appLevel;
+
+  it("only the member's own app reports it, and only upwards", async () => {
+    await w.data.updateMemberProfile(w.as('gus'), oak(), w.user('gus'), {
+      appLevel: APP_FEATURE_LEVEL,
+    });
+    expect(await level('gus')).toBe(APP_FEATURE_LEVEL);
+    // A lower level keeps the saved one; the rest of the edit goes through.
+    const after = await w.data.updateMemberProfile(w.as('gus'), oak(), w.user('gus'), {
+      appLevel: 0,
+      displayName: 'Gus',
+    });
+    expect(after).toMatchObject({ appLevel: APP_FEATURE_LEVEL, displayName: 'Gus' });
+    await w.data.updateMemberProfile(w.as('gus'), oak(), w.user('gus'), { displayName: 'gus' });
+  });
+
+  it('an admin cannot set it, through the profile or when adding someone', async () => {
+    await expectCode(
+      w.data.updateMemberProfile(w.as('ada'), oak(), w.user('max'), { appLevel: 5 }),
+      'forbidden',
+    );
+    expect(await level('max')).toBeUndefined();
+    await expectCode(
+      w.data.addMember(w.as('ada'), oak(), { ...newbie(), appLevel: 5 } as never),
+      'invalid',
+    );
+    expect(await names()).not.toContain('newbie');
+  });
 });
 
 it('a member cannot promote themselves', async () => {

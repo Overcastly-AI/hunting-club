@@ -134,6 +134,8 @@ export const REDEEM_INVITE_ERRORS = [
   'invite_used_up',
   'club_inactive',
   'club_full',
+  /** The club needs a newer app than the joining one (Zone only: ZONE_ONLY_UPDATE_TO_JOIN). */
+  'app_update_required',
 ] as const;
 export type RedeemInviteError = (typeof REDEEM_INVITE_ERRORS)[number];
 

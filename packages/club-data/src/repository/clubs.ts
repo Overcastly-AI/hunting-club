@@ -27,12 +27,13 @@ import {
   transact,
   TransactionFailed,
   update,
+  type Write,
 } from '../db';
 import { ATTR, CLUB_COLLECTIONS, GSI1, gsi1Keys, keys, type Key } from '../items';
 import { removeClubPackFiles } from '../packFiles';
 import { authorizeClub, authorizeService, fromItem, getEntity, notFound, validate } from './common';
 import { memberItem } from './members';
-import { SEAT_ATTRS, initialSeats } from './seats';
+import { BEHIND_ADMITS, SEAT_ATTRS, initialSeats } from './seats';
 import { ClubBillingSchema, knownSubscriptionIds } from './billing';
 import { clubView, saveOldAppLine } from './properties';
 
@@ -58,6 +59,10 @@ function firstSecretItem(ctx: Ctx, clubId: string, now: string) {
 export async function createClub(ctx: Ctx, actor: Actor, input: ClubProvision): Promise<Club> {
   authorizeService(actor, 'createClub');
   const { club: fields, admin } = validate(ClubProvisionSchema, input);
+  // Its first admin's app has not said it knows the policy yet (membersBehindForZoneOnly).
+  if (fields.locationPolicy === 'zone') {
+    throw new ClubDataError('conflict', zoneOnlyWaitsFor(1));
+  }
   const now = ctx.nowIso();
   const club: Club = {
     id: ctx.newId(),
@@ -137,17 +142,22 @@ export async function updateClub(
 ): Promise<Club> {
   const access = await authorizeClub(ctx, actor, clubId, 'updateClub');
   const { boundary, ...fields } = validate(ClubUpdateSchema, patch);
-  if (fields.locationPolicy !== undefined) {
-    authorize(access, 'setLocationPolicy');
-    if (fields.locationPolicy === 'zone') await assertReadyForZoneOnly(ctx, clubId);
-  }
+  if (fields.locationPolicy !== undefined) authorize(access, 'setLocationPolicy');
+  const guard = fields.locationPolicy === 'zone' ? await readyForZoneOnly(ctx, clubId) : undefined;
   const set = setFields(fields, ctx.nowIso());
   let item;
   try {
-    item = await update(ctx, keys.club(clubId), set.expression, { ...set, condition: EXISTS });
+    item = await update(ctx, keys.club(clubId), set.expression, {
+      names: { ...set.names, ...guard?.names },
+      values: { ...set.values, ...guard?.values },
+      condition: guard ? `${EXISTS} AND ${guard.condition}` : EXISTS,
+    });
   } catch (e) {
-    if (e instanceof ConditionFailed) throw notFound();
-    throw e;
+    if (!(e instanceof ConditionFailed)) throw e;
+    if (!guard || !(await get(ctx, keys.club(clubId)))) throw notFound();
+    // Someone whose app is behind joined since the roster was read: say who it waits for now.
+    await readyForZoneOnly(ctx, clubId);
+    throw new ClubDataError('conflict', 'the roster changed; retry');
   }
   if (boundary) {
     await saveOldAppLine(ctx, actor, clubId, fromItem(ClubSchema, item), boundary);
@@ -159,9 +169,14 @@ export async function updateClub(
 
 /**
  * Zone only is offered once every active member's app knows the policy (owner question 5): an
- * older app would keep sharing exact locations. Refused in the rule's words, by count.
+ * older app would keep sharing exact locations. Refused in the rule's words, by count. Returns
+ * the condition the switch lands on: the club's count of behind admissions (seats.ts
+ * BEHIND_ADMITS), read before the roster, still the same, so no one behind joined in between.
  */
-async function assertReadyForZoneOnly(ctx: Ctx, clubId: string): Promise<void> {
+async function readyForZoneOnly(ctx: Ctx, clubId: string): Promise<Write> {
+  const club = await get(ctx, keys.club(clubId));
+  if (!club) throw notFound();
+  const admits = club[BEHIND_ADMITS];
   const items = await queryAll(ctx, {
     KeyConditionExpression: '#pk = :pk AND begins_with(#sk, :prefix)',
     ExpressionAttributeNames: { '#pk': ATTR.PK, '#sk': ATTR.SK },
@@ -176,6 +191,13 @@ async function assertReadyForZoneOnly(ctx: Ctx, clubId: string): Promise<void> {
     .filter((m) => isActiveMembership(m, now));
   const behind = membersBehindForZoneOnly(active);
   if (behind.length > 0) throw new ClubDataError('conflict', zoneOnlyWaitsFor(behind.length));
+  return admits === undefined
+    ? { condition: 'attribute_not_exists(#admits)', names: { '#admits': BEHIND_ADMITS } }
+    : {
+        condition: '#admits = :admits',
+        names: { '#admits': BEHIND_ADMITS },
+        values: { ':admits': admits },
+      };
 }
 
 /** Service only: deletes the club and everything it owns (members, places, invites, pack files, …). */
