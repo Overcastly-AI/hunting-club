@@ -135,6 +135,10 @@ export type RadioServicesOptions = Omit<CoreContext, 'client'> & {
   safetyStore?: SafetyStore;
 };
 
+/** The fresher of two fixes (either may be missing). */
+const freshest = <F extends { at: number }>(a: F | undefined, b: F | undefined): F | undefined =>
+  a && b ? (b.at > a.at ? b : a) : (a ?? b);
+
 const sameChannelSets = (a: readonly ChannelSet[] = [], b: readonly ChannelSet[] = []) =>
   a.length === b.length && a.every((set, i) => sameChannelSet(set, b[i]));
 
@@ -298,12 +302,14 @@ export class RadioServices extends Emitter<{ change: void }> {
       checkIns: this.checkIns,
       applyProfile: () => this.party.applyProfile(),
       profileWrite: () => this.party.profileWrite(),
-      ...(phoneFix ? { phoneFix } : {}),
+      // What the phone finds is kept as our last fix too (Ask for a Hand, our sunset).
+      ...(phoneFix ? { phoneFix: () => this.phoneFix() } : {}),
     }).start();
     this.help = new HelpRequester(ctx, {
       // The freshest we have at once (never waited for), even old; each copy looks again.
       getLocation: () => this.latestFix(),
-      locate: () => this.findFix(),
+      // The freshest of the radio's fix and the phone's (if allowed), never waited for.
+      locate: () => this.findFix({ askPhone: true }),
       checkIns: this.checkIns,
       ...(helpSchedule ? { schedule: helpSchedule } : {}),
     });
@@ -313,6 +319,8 @@ export class RadioServices extends Emitter<{ change: void }> {
       checkIns: this.checkIns,
       board: this.board,
       config: { graceMinutes },
+      // "Still out?" never needs the radio: our sunset from the phone's fix or our stand.
+      selfPlace: () => this.selfPlace(),
       ...(sun ? { sun } : {}),
     }).start();
     this.safety = new SafetyKeeper({
@@ -453,21 +461,46 @@ export class RadioServices extends Emitter<{ change: void }> {
 
   /** The freshest position we have, however old: the radio's record or the phone's last fix. */
   private latestFix(): (LatLon & { at: number }) | undefined {
-    const radio = this.radioFix();
-    const last = this.lastFix;
-    return radio && last ? (last.at > radio.at ? last : radio) : (radio ?? last);
+    return freshest(this.radioFix(), this.lastFix);
   }
 
-  /** Looks for a fresh fix: the radio's own, else the phone's GPS. Kept as the last fix. */
-  private async findFix(): Promise<(LatLon & { at: number }) | undefined> {
-    let fix = this.ownFix();
-    if (!fix && this.options.phoneFix) {
-      const phone = await this.options.phoneFix().catch(() => null);
-      if (phone && this.isFresh(phone.time))
-        fix = { lat: phone.lat, lon: phone.lon, at: phone.time };
+  /**
+   * The phone's current fix, without ever asking for permission (null: not allowed or none). A
+   * fresh one is kept as the last fix, newer than any kept before.
+   */
+  private async phoneFix(): Promise<PhonePosition | null> {
+    const phone = (await this.options.phoneFix?.().catch(() => null)) ?? null;
+    if (phone && this.isFresh(phone.time) && !this.disposed) {
+      this.lastFix = freshest(this.lastFix, { lat: phone.lat, lon: phone.lon, at: phone.time });
     }
-    if (fix && !this.disposed) this.lastFix = fix;
+    return phone;
+  }
+
+  /**
+   * Looks for a fresh fix: the radio's own, else the phone's GPS (with `askPhone`, the phone's too,
+   * the fresher of the two). Kept as the last fix.
+   */
+  private async findFix({ askPhone = false } = {}): Promise<(LatLon & { at: number }) | undefined> {
+    let fix = this.ownFix();
+    if (!fix || askPhone) {
+      const phone = await this.phoneFix();
+      if (phone && this.isFresh(phone.time))
+        fix = freshest(fix, { lat: phone.lat, lon: phone.lon, at: phone.time });
+    }
+    if (fix && !this.disposed) this.lastFix = freshest(this.lastFix, fix);
     return fix;
+  }
+
+  /**
+   * Where we are for our own sunset ("Still out?") when the check-in has no pin and the radio is
+   * not linked: the freshest fix we have, else our stand's place. Never sent.
+   */
+  private selfPlace(): LatLon | undefined {
+    const fix = this.latestFix();
+    if (fix) return fix;
+    const placement = this.checkIns.current?.placement;
+    const standId = placement && 'standId' in placement ? placement.standId : undefined;
+    return this.current.club?.stands.find((s) => s.meshId === standId)?.position;
   }
 
   /** Which property and zone the freshest fix puts us in (ZonePresence), never a point sent. */

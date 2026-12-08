@@ -124,6 +124,8 @@ const config: ExpoConfig = {
     permissions: [
       'android.permission.ACCESS_COARSE_LOCATION',
       'android.permission.ACCESS_FINE_LOCATION',
+      // One short buzz for someone's Ask for a Hand while the app is on screen (no prompt).
+      'android.permission.VIBRATE',
     ],
   },
   web: {

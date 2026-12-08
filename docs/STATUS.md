@@ -68,6 +68,9 @@ Coordinator log. Updated by the coordinating session; read this first when resum
 
 | Task | Session | Branch / PR | Status |
 |---|---|---|---|
+| Club sync: idempotent creates, one sync at a time, no waiting on the network | — | #319 | Closed by merge (b70d730) |
+| Mesh: a failed radio write no longer stalls the send queue | — | #318 | Closed by merge (a11718e) |
+| Club keys: a scanned Club QR replaces the saved admin key; safe map pack replace | — | #317 | Closed by merge (21108b9) |
 | Reset club key on web and app, offered after switching to Zone only | — | #315 | Closed by merge (bd5ffe5) |
 | Zone only: a zone with a hunter in it is occupied, as a taken stand | — | #314 | Closed by merge (55f1fa3) |
 | Club QR: Zone only links carry the channels as `zcs`, so older apps cannot join | — | #313 | Closed by merge (6aedef7) |
@@ -111,7 +114,7 @@ Coordinator log. Updated by the coordinating session; read this first when resum
 | Redesign Phase 2c: app Map tab | — | #148 | Closed by merge (3596f7d) |
 | Redesign Phase 2a: web My club map | — | #149 | Closed by merge (63b6b94) |
 
-Active (2026-12-08): none; #312–#315 closed by merge. Next: self-audit of the sync and offline paths. More than 2 workers allowed when the owner asks (owner direction 2026-12-07). Remote branch `redesign-2b` is left in place (the proxy refused the delete).
+Active (2026-12-08): none; #317–#319 (sync and offline audit fixes) closed by merge. Next: self-audit of iOS/Android parity, permissions and background behaviour. More than 2 workers allowed when the owner asks (owner direction 2026-12-07). Remote branch `redesign-2b` is left in place (the proxy refused the delete).
 
 ## Decisions log
 
@@ -528,7 +531,21 @@ Active (2026-12-08): none; #312–#315 closed by merge. Next: self-audit of the 
   **Follow-ups done:** reset the club key after switching to Zone only (#315), so radios that joined under Exact with an older app lose the channel. Still open: old orphan pack files from before #292; `deleteClub` and `deleteMapPack` not wired to routes.
 
 - 2026-12-08 13:10 UTC: daily owner status email sent ("Hunt Club Mesh status — 2026-12-08"). The next one is due 2026-12-09 at the first check-in at or after 13:00 UTC.
-- 2026-12-08 **Next:** self-audit of the sync and offline paths (coordinator, proactive, like the location privacy audit).
+- 2026-12-08 **Sync and offline audit (coordinator, proactive).** Found 7 confirmed bugs and 4 suspicions; all are fixed, or were found already fixed:
+  - #317 at 21108b9 (club keys): a scanned Club QR replaces the saved admin key; a map pack replace keeps the old archive until the new one is in. The single-link finding was already fixed by #240.
+  - #318 at a11718e (mesh): a failed write re-pumps the send queue with backoff; the transport reconnects after 3 failed writes; a failed transaction fails as a whole; a packet cut mid-write is not reported sent. The position-while-checked-out finding was already handled by #236 and #310.
+  - #319 at b70d730 (club sync): idempotent creates (`createOnce`, the phone's UUID as the place id); one sync at a time; nothing waits on the network; one 20s `REQUEST_TIMEOUT_MS` for the club API and Cognito; only the club API's own final codes count as refusals; `map_changed` (409) is retried.
+
+  **Known gap (only firmware could close it):** if the app dies while checked in, the radio keeps sharing until the app reconnects.
+
+  **Deploy note:** the club API must deploy before any app build that includes #319. Dev deploys on merge.
+
+  **Open suggestions:**
+  - Conflicts other than `map_changed` are still final.
+  - The cached entitlement is a plain `features_until`, not the signed token SPEC describes.
+  - `firstPaid` uses the first paid club, not the radio's club.
+
+- 2026-12-08 **Next:** self-audit of iOS/Android parity, permissions and background behaviour (coordinator, proactive).
 - 2026-12-07 13:06 UTC: daily owner status email sent ("Hunt Club Mesh status — 2026-12-07", msg 1a2509b9ecaa8988). It covers #262 to #277 and both clean UAT retests, says nothing is in progress, and asks again for the Contours and Public land runs, the build 9 error log, the backlog go-ahead and the "mini map". No email, PRs or workers 00:04–13:04 UTC. The next one is due 2026-12-08 at the first check-in at or after 13:00 UTC.
 - 2026-12-06 **Follow-ups:** re-run `web/scripts/basemap-thumbs.ts` once the contours archive is on the tile host. From #274: a request ended before restore with no saved copy may be receipted again if retried (pre-existing).
 

@@ -31,7 +31,7 @@ export type SafetyRadio = {
   client: Pick<MeshClient, 'on' | 'sendText' | 'myNodeNum'> & {
     nodes: ReadonlyMap<number, MapNode>;
   };
-  help: Pick<HelpRequester, 'ask' | 'cancel' | 'current' | 'on'>;
+  help: Pick<HelpRequester, 'ask' | 'cancel' | 'current' | 'on' | 'saved'>;
   /**
    * Others' Ask for a Hand, kept (core SafetyKeeper) until the hunter closes them: seen or not,
    * answered or not, so the answer can be changed while the request is open.

@@ -7,6 +7,7 @@ import {
   setNotificationHandler,
   type NotificationResponse,
 } from 'expo-notifications';
+import { Vibration } from 'react-native';
 
 import type { ChatItem, ChatStore } from '../chat/model';
 import type { Audience } from '../domain/audience';
@@ -17,10 +18,26 @@ import { setUpNotificationChannels } from './channels';
 import { NOTICES, stillOutNoticeId, type IncomingChat } from './notices';
 import { cancelNoticeAhead, postNotice, withdrawNotice } from './post';
 
-type Deps = { away?: AwayState; now?: () => number };
+type Deps = { away?: AwayState; now?: () => number; vibrate?: (ms: number) => void };
 
 /**
- * Others' Ask for a Hand and overdue alerts, as notices while the hunter is away from the app.
+ * One short buzz for someone's Ask for a Hand heard while the app is on screen (the board keeps the
+ * screen on at the stand, where no notice sounds). One pulse, the same on iOS and Android (iOS
+ * keeps its own fixed length): calm, never a siren-like pattern or a repeat.
+ */
+export const HELP_ON_SCREEN_BUZZ_MS = 300;
+
+const buzz = (ms: number) => {
+  try {
+    Vibration.vibrate(ms);
+  } catch {
+    // A buzz is extra: the in-app alert is the record.
+  }
+};
+
+/**
+ * Others' Ask for a Hand and overdue alerts, as notices while the hunter is away from the app; an
+ * Ask for a Hand heard while the app is on screen gets one short buzz instead (its alert shows).
  * Each alert is considered once, when it first reaches the store: one shown on screen is never
  * posted later, a request heard again is the same alert (HelpInbox and the store de-duplicate it),
  * and one brought back after a relaunch (heard before this app run) was dealt with in that run.
@@ -28,7 +45,7 @@ type Deps = { away?: AwayState; now?: () => number };
 export function connectAlertNotices(
   store: AlertStore,
   me: () => LatLon | undefined,
-  { away = appAway, now = Date.now }: Deps = {},
+  { away = appAway, now = Date.now, vibrate = buzz }: Deps = {},
 ): Unsubscribe {
   const startedAt = now();
   const considered = new Set(store.getSnapshot().map((a) => a.key));
@@ -37,6 +54,7 @@ export function connectAlertNotices(
       if (considered.has(alert.key)) continue;
       considered.add(alert.key);
       if (alert.seen || alert.heardAt < startedAt) continue;
+      if (alert.kind === 'help' && !away.isAway()) vibrate(HELP_ON_SCREEN_BUZZ_MS);
       void postNotice(NOTICES.alert(alert, me()), { away });
     }
   };

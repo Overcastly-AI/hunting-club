@@ -14,6 +14,7 @@ import { CheckInScreen } from '../checkin/CheckInScreen';
 import { CheckOutSheet, SLIDE_TO_CHECK_OUT } from '../checkin/CheckOutSheet';
 import { AskForHandSheet } from '../safety/components/AskForHandSheet';
 import { StillOutPrompt } from '../safety/components/StillOutPrompt';
+import { HELP_NOT_STARTED } from '../safety/wording';
 import { SafetyRadioContext, type SafetyRadio } from '../safety/SafetyRadio';
 import { answerPermissionAlerts } from '../test-utils/alerts';
 import { CHECK_IN_HERE, checkInRadio, checkedInRadio } from '../test-utils/checkInFixtures';
@@ -146,5 +147,20 @@ describe('a drag on the thumb belongs to the slide in every host', () => {
     await dragSlide(slideThumb(), 400);
     expect(safety.help.ask).toHaveBeenCalledTimes(1);
     expect(onClose).not.toHaveBeenCalled();
+  });
+
+  it('Ask for a Hand: a slide that cannot start one never crashes; it says so calmly', async () => {
+    const safety = safetyRadio();
+    jest.mocked(safety.help.ask).mockImplementation(() => {
+      throw new Error('no radio');
+    });
+    await render(
+      withRadios(<AskForHandSheet visible onClose={jest.fn()} />, checkInRadio('party'), safety),
+    );
+    await slide('Slide to ask for a hand', 400);
+    expect(safety.help.ask).toHaveBeenCalledTimes(1);
+    expect(screen.getByText(HELP_NOT_STARTED)).toBeTruthy();
+    // The slide is still there to try again.
+    expect(screen.getByText('Slide to ask for a hand')).toBeTruthy();
   });
 });
