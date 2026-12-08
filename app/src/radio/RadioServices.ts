@@ -301,8 +301,8 @@ export class RadioServices extends Emitter<{ change: void }> {
       ...(phoneFix ? { phoneFix } : {}),
     }).start();
     this.help = new HelpRequester(ctx, {
-      // Never the radio's old record: under Zone only nothing refreshes it.
-      getLocation: () => this.freshFix(),
+      // The freshest we have at once (never waited for), even old; each copy looks again.
+      getLocation: () => this.latestFix(),
       locate: () => this.findFix(),
       checkIns: this.checkIns,
       ...(helpSchedule ? { schedule: helpSchedule } : {}),
@@ -438,20 +438,24 @@ export class RadioServices extends Emitter<{ change: void }> {
     return classifyFreshness(positionAge(at, now)) === 'fresh';
   }
 
-  /** Our radio's own fresh GPS fix, if it has one. */
-  private ownFix(): (LatLon & { at: number }) | undefined {
+  /** Our radio's own position record, however old (under Zone only nothing refreshes it). */
+  private radioFix(): (LatLon & { at: number }) | undefined {
     const mine = this.client.nodes.get(this.client.myNodeNum);
     const at = mine ? nodePosition(mine) : undefined;
-    return at && this.isFresh(at.heardAt)
-      ? { lat: at.lat, lon: at.lon, at: at.heardAt }
-      : undefined;
+    return at && { lat: at.lat, lon: at.lon, at: at.heardAt };
   }
 
-  /** Where we are now without asking anyone: the radio's fresh fix, else the phone's, if fresh. */
-  private freshFix(): LatLon | undefined {
+  /** Our radio's own fresh GPS fix, if it has one. */
+  private ownFix(): (LatLon & { at: number }) | undefined {
+    const fix = this.radioFix();
+    return fix && this.isFresh(fix.at) ? fix : undefined;
+  }
+
+  /** The freshest position we have, however old: the radio's record or the phone's last fix. */
+  private latestFix(): (LatLon & { at: number }) | undefined {
+    const radio = this.radioFix();
     const last = this.lastFix;
-    const fix = this.ownFix() ?? (last && this.isFresh(last.at) ? last : undefined);
-    return fix && { lat: fix.lat, lon: fix.lon };
+    return radio && last ? (last.at > radio.at ? last : radio) : (radio ?? last);
   }
 
   /** Looks for a fresh fix: the radio's own, else the phone's GPS. Kept as the last fix. */

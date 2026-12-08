@@ -2,7 +2,7 @@ import type { HelpResponse, HelpState, SelfPromptEvent } from '@huntclub/core';
 import { joinMeta } from '@huntclub/design';
 import { HelpAnswer, type LatLon } from '@huntclub/mesh';
 
-import { formatClockTime } from '@huntclub/shared';
+import { describeFreshness, formatClockTime, type Wording } from '@huntclub/shared';
 import { OVERDUE_ALERT_TEXT, type Audience } from '../domain/audience';
 import { distanceAndDirection } from '../map/geo';
 import { placeLabel } from '../map/labels';
@@ -118,6 +118,15 @@ export function heardHelpLine(names: readonly string[]): string {
 /** The detail line with the sender's own words under it, when they typed a note. */
 export function withNote(detail: string, note: string | undefined): string {
   return note ? `${detail}\n“${note}”` : detail;
+}
+
+/**
+ * How old the location on someone's Ask for a Hand is ("Location: 12 min ago"): the map's age
+ * wording (describeFreshness), from when the pin's fix was taken.
+ */
+export function helpPinAgeText(pinAt: number, now: number): Wording {
+  const age = describeFreshness(pinAt, now);
+  return { short: `Location: ${age.short}`, spoken: `location ${age.spoken}` };
 }
 
 /** What happens if the "Still out?" prompt goes unanswered. */

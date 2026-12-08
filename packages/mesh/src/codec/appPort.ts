@@ -118,6 +118,12 @@ export interface CheckOut extends Base {
 export interface HelpRequest extends Base, Placement {
   type: AppMessageType.HelpRequest;
   note?: string;
+  /**
+   * How old the pin's fix was when this copy was sent (seconds; absent: taken as of `time`). Every
+   * copy carries the sender's freshest fix: a receiver keeps the freshest pin it heard. An app
+   * before this field skips it and keeps the first copy's pin.
+   */
+  pinAge?: number;
 }
 
 export interface Receipt extends Base {
@@ -266,6 +272,7 @@ export const FIELDS: Readonly<Record<FieldName, FieldSpec>> = {
   propertyId: { kind: 'varint', no: 20 },
   share: { kind: 'enum', no: 21, values: Object.values(LOCATION_SHARE_CODES) },
   policy: { kind: 'enum', no: 22, values: Object.values(LOCATION_SHARE_CODES) },
+  pinAge: { kind: 'varint', no: 23, omitZero: true },
 };
 
 // ---- Shared shapes (pins, lines and areas in a direct message) ----
@@ -398,7 +405,11 @@ export const APP_MESSAGE_SCHEMAS: Readonly<Record<AppMessageType, AppMessageSche
     budget: 40,
   },
   [AppMessageType.CheckOut]: { fields: ['checkInId'], required: [], budget: 40 },
-  [AppMessageType.HelpRequest]: { fields: [...PLACEMENT_FIELDS, 'note'], required: [], budget: 60 },
+  [AppMessageType.HelpRequest]: {
+    fields: [...PLACEMENT_FIELDS, 'note', 'pinAge'],
+    required: [],
+    budget: 60,
+  },
   [AppMessageType.Receipt]: { fields: ['ackedId'], required: ['ackedId'], budget: 20 },
   [AppMessageType.HarvestShare]: {
     fields: [...PLACEMENT_FIELDS, 'species', 'sex', 'note', 'share'],

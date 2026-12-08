@@ -225,7 +225,7 @@ const readHeardHelp = (value: unknown): HeardHelp | undefined => {
   const help = readRecord<HeardHelp>(
     value,
     { id: isNumber, sender: isNumber, heardAt: isNumber },
-    { pin: isLatLon, note: isString, seen: isBoolean, endedAt: isNumber },
+    { pin: isLatLon, pinAt: isNumber, note: isString, seen: isBoolean, endedAt: isNumber },
   );
   if (!help) return undefined;
   const checkIn = help.checkIn === undefined ? undefined : readMemberCheckIn(help.checkIn);

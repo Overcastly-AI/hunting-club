@@ -39,9 +39,12 @@ export class FakeSafetyClient extends Emitter<MeshClientEvents> {
     this.sentApp.push(message);
     return { id: 1, result: Promise.resolve({ status: 'sent' as const }) };
   };
-  /** Hears an app message from the mesh (each call is one packet, so twice is a duplicate). */
-  hear(message: AppMessage) {
-    this.emit('appMessage', {
+  /**
+   * Hears an app message from the mesh (each call is one packet, so twice is a duplicate). With
+   * `repeat`, it is another copy of one heard already (a sender retry, de-duplicated by the client).
+   */
+  hear(message: AppMessage, { repeat = false } = {}) {
+    this.emit(repeat ? 'appMessageRepeat' : 'appMessage', {
       message,
       packetId: 1,
       from: message.sender,

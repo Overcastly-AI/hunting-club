@@ -3,7 +3,9 @@
  * (sender + message id: retries reuse the id), with where the sender was checked in when it
  * arrived, until the hunter closes it. Core's SafetyKeeper keeps it on the phone, so one not yet
  * closed comes back after a relaunch, a new radio link or a club reload, exactly as it first
- * arrived, and one heard again is never a second alert.
+ * arrived, and one heard again is never a second alert. Its pin follows the freshest copy heard
+ * (each copy carries the sender's freshest fix and its age, `pinAge`): a later copy with a fresher
+ * fix moves the pin, quietly (same request, no new alert).
  *
  * Seeing the alert (answering it or putting it away) does not close a request: it stays here,
  * so the hunter can open it again and change their answer ("Coming", "Can't come"; sent as a
@@ -27,12 +29,13 @@ import {
   type AppMessage,
   type HelpAnswer,
   type HelpReply,
+  type HelpRequest,
   type LatLon,
   type SendHandle,
   type Unsubscribe,
 } from '@huntclub/mesh';
 import type { CheckInBoard, MemberCheckIn } from './checkIn';
-import { CORE_CONFIG, KEPT_SAFETY_RECORDS } from './config';
+import { CORE_CONFIG, KEPT_SAFETY_RECORDS, SECOND_MS } from './config';
 import {
   jsonCopy,
   resolveContext,
@@ -57,8 +60,13 @@ export interface HeardHelp {
   sender: number;
   /** When we first heard it (ms). */
   heardAt: number;
-  /** Where the sender was, from the request itself. */
+  /** Where the sender was, from the freshest copy of the request heard. */
   pin?: LatLon;
+  /**
+   * When the pin's fix was taken (ms, the sender's clock): its age, "x min ago". Absent in one
+   * kept before it was.
+   */
+  pinAt?: number;
   note?: string;
   /** The sender's check-in as the board had it when the request arrived (their stand or zone). */
   checkIn?: MemberCheckIn;
@@ -138,7 +146,15 @@ export class HelpInbox extends Emitter<HelpInboxEvents> {
     super();
     this.ctx = resolveContext(ctx);
     this.schedule = { ...CORE_CONFIG.help, ...schedule };
-    this.off = this.ctx.client.on('appMessage', ({ message }) => this.hear(message));
+    const { client } = this.ctx;
+    const offs = [
+      client.on('appMessage', ({ message }) => this.hear(message)),
+      // A retry of a request: only its pin, when fresher.
+      client.on('appMessageRepeat', ({ message }) => {
+        if (message.type === AppMessageType.HelpRequest) this.freshenPin(message);
+      }),
+    ];
+    this.off = () => offs.forEach((off) => off());
   }
 
   private hear(message: AppMessage): void {
@@ -146,12 +162,14 @@ export class HelpInbox extends Emitter<HelpInboxEvents> {
     if (message.sender === me) return;
     switch (message.type) {
       case AppMessageType.HelpRequest: {
+        // Heard again on a new radio link (its de-duplication starts afresh): only a fresher pin.
+        if (this.freshenPin(message)) return;
         const checkIn = this.board.get(message.sender);
         this.add({
           id: message.id,
           sender: message.sender,
           heardAt: this.ctx.now(),
-          ...(message.pin ? { pin: message.pin } : {}),
+          ...this.pinOf(message),
           ...(message.note ? { note: message.note } : {}),
           ...(checkIn ? { checkIn: { ...checkIn } } : {}),
         });
@@ -394,6 +412,29 @@ export class HelpInbox extends Emitter<HelpInboxEvents> {
     this.emit('change', this.all);
   }
 
+  /** A copy's pin and when its fix was taken (as of the copy's time, else now, less its age). */
+  private pinOf(m: HelpRequest): Pick<HeardHelp, 'pin' | 'pinAt'> {
+    if (!m.pin) return {};
+    const sentAt = m.time ? m.time * SECOND_MS : this.ctx.now();
+    return { pin: m.pin, pinAt: sentAt - (m.pinAge ?? 0) * SECOND_MS };
+  }
+
+  /**
+   * Another copy of a request open here: its pin replaces ours when its fix is fresher. Nothing
+   * else changes (still one alert, seen or not). False when the request is not open here.
+   */
+  private freshenPin(m: HelpRequest): boolean {
+    if (m.sender === this.ctx.client.myNodeNum) return false;
+    const help = this.open.get(appMessageKey(m));
+    if (!help) return false;
+    const { pin, pinAt } = this.pinOf(m);
+    if (pin && pinAt !== undefined && (!help.pin || pinAt > (help.pinAt ?? 0))) {
+      Object.assign(help, { pin, pinAt });
+      this.emit('change', this.all);
+    }
+    return true;
+  }
+
   /** Remembers when the asker ended `ref`, a request not held here, until `restore` (bounded). */
   private endedEarlyAt(ref: HelpRef, at: number): void {
     this.endedEarly.set(appMessageKey(ref), at);
@@ -424,14 +465,18 @@ export class HelpInbox extends Emitter<HelpInboxEvents> {
  * A request kept on the phone (`saved`) that these services also hold (`live`: heard again or
  * answered before the store answered): as it first arrived (the saved copy), with everyone's latest
  * answer from both (ours from here included), ended if either side heard the asker end it (the
- * first time it was heard), and seen if the hunter saw it on either side.
+ * first time it was heard), seen if the hunter saw it on either side, and the freshest pin either
+ * side heard.
  */
 function merged(saved: HeardHelp, live: HeardHelp): HeardHelp {
   const responses = mergeAnswers(saved.responses ?? [], live.responses ?? []);
   const endedAt = saved.endedAt ?? live.endedAt;
+  // The freshest pin either heard.
+  const pinned = live.pin && (live.pinAt ?? 0) > (saved.pinAt ?? 0) ? live : undefined;
   return {
     ...live,
     ...saved,
+    ...(pinned ? { pin: pinned.pin, pinAt: pinned.pinAt } : {}),
     ...(saved.seen || live.seen ? { seen: true } : {}),
     ...(responses.length ? { responses } : {}),
     ...(endedAt !== undefined ? { endedAt } : {}),

@@ -43,11 +43,6 @@ export interface CoreConfig {
   /** Ask for a Hand's retries (and an answer's, HelpInbox). */
   help: RetrySchedule;
   /**
-   * With no fresh fix in hand, an Ask for a Hand's first copy waits this long for the phone's GPS
-   * (HelpOptions.locate), so its pin says where the hunter is now. Receivers keep the first copy.
-   */
-  helpFixWaitMs: number;
-  /**
    * A position-sharing write the radio failed (a lone set_channel, no reboot: LocationShare) is
    * tried again on this schedule while the radio stays connected, until it takes.
    */
@@ -106,7 +101,6 @@ export interface CoreConfig {
 export const CORE_CONFIG: Readonly<CoreConfig> = {
   receipts: { burst: 3, refillMs: 20_000, repeatMinMs: MINUTE_MS, jitterMs: 3_000 },
   help: { initialMs: 20_000, factor: 2, maxMs: 5 * MINUTE_MS, jitter: 0.2 },
-  helpFixWaitMs: 10 * SECOND_MS,
   sharingRetry: { initialMs: 5 * SECOND_MS, factor: 2, maxMs: MINUTE_MS, jitter: 0 },
   overdue: {
     graceMinutes: 30,

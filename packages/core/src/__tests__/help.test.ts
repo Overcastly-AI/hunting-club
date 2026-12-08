@@ -126,6 +126,63 @@ describe('Ask for a Hand', () => {
     });
   });
 
+  it('never waits to send: the first copy goes at once with the freshest pin we have and its age', async () => {
+    const { phones, air } = await party({ size: 2 });
+    const alice = phones[0]!;
+    // Only an old fix (12 min), and the phone's GPS never answers.
+    const old = { ...HERE, at: Date.now() - 12 * MINUTE_MS };
+    const locate = jest.fn(() => new Promise<never>(() => {}));
+    new HelpRequester(alice.ctx, { getLocation: () => old, locate }).ask();
+    await tick(500);
+    expect(onAir(air, AppMessageType.HelpRequest)).toEqual([
+      expect.objectContaining({ pin: { lat: HERE.lat, lon: HERE.lon }, pinAge: 12 * 60 }),
+    ]);
+    // It asked for a fresh fix for the next copy, without waiting for it.
+    expect(locate).toHaveBeenCalled();
+  });
+
+  it('a later copy with a fresher fix moves the pin on receivers: still one request, no new alert', async () => {
+    const { phones } = await party({ size: 2 });
+    const [alice, bob] = phones as [Phone, Phone];
+    bob.receipts.stop(); // Not answering: Alice keeps sending copies.
+    const inbox = new HelpInbox(bob.ctx, bob.board);
+    let fix: { lat: number; lon: number; at: number } = {
+      ...HOME,
+      at: Date.now() - 10 * MINUTE_MS,
+    };
+    const help = new HelpRequester(alice.ctx, { getLocation: () => fix });
+    const { id } = help.ask();
+    await tick(2_000);
+    expect(inbox.all).toEqual([
+      expect.objectContaining({ id, pin: { lat: HOME.lat, lon: HOME.lon } }),
+    ]);
+    const firstAt = inbox.all[0]!.pinAt!;
+    expect(Date.now() - firstAt).toBeGreaterThanOrEqual(10 * MINUTE_MS);
+    inbox.markSeen(alice.client.myNodeNum, id);
+
+    // Alice's phone found where she is now: the next copy carries it.
+    fix = { ...HERE, at: Date.now() };
+    await tick(CORE_CONFIG.help.initialMs * 1.5);
+    expect(inbox.all).toEqual([
+      expect.objectContaining({ id, pin: { lat: HERE.lat, lon: HERE.lon }, seen: true }),
+    ]);
+    expect(inbox.all[0]!.pinAt!).toBeGreaterThan(firstAt);
+
+    // A copy with an older fix (a slow relay) never moves it back.
+    alice.client.sendAppMessage({
+      type: AppMessageType.HelpRequest,
+      id,
+      sender: alice.client.myNodeNum,
+      time: Math.floor(Date.now() / 1000),
+      pin: HOME,
+      pinAge: 3600,
+    });
+    await tick(2_000);
+    expect(inbox.all).toEqual([expect.objectContaining({ pin: { lat: HERE.lat, lon: HERE.lon } })]);
+    help.dispose();
+    inbox.dispose();
+  });
+
   it('falls back to the check-in pin when there is no GPS fix', async () => {
     const { phones, air } = await party({ size: 2 });
     const alice = phones[0]!;

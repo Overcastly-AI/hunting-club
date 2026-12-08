@@ -335,8 +335,10 @@ it("brings back others' Ask for a Hand not yet closed, as it first arrived, with
   await tick(5 * MINUTE_MS);
   bobAsks(bob!, 77);
   await tick(5 * MINUTE_MS);
-  expect(after.helpInbox.all).toEqual(heard);
-  expect(changes).toHaveLength(1);
+  // Still the one request as it first arrived; only its pin's time follows Bob's latest copy.
+  expect(after.helpInbox.all).toEqual([{ ...heard[0], pinAt: expect.any(Number) }]);
+  expect(after.helpInbox.all[0]!.pinAt).toBeGreaterThan(heard[0]!.pinAt!);
+  expect(changes.every((all) => all.length === 1)).toBe(true);
   expect(receiptsFrom(air, alice!, 77)).toHaveLength(1);
 
   // A new request from Bob is a new alert, receipted as usual.

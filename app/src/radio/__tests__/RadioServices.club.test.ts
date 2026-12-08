@@ -661,7 +661,7 @@ describe('Zone only (Location privacy)', () => {
     });
   });
 
-  it("Ask for a Hand sends where we are now, never the radio's old record (nothing refreshes it)", async () => {
+  it('Ask for a Hand goes at once with the freshest pin we have and its age; later copies carry a fresh fix', async () => {
     const { s, radio, client, air } = await services(zoneClub(), { phoneFix });
     await clubChannelOf(s);
     // The radio's own record says HOME (an earlier outing that shared exact)...
@@ -676,10 +676,19 @@ describe('Zone only (Location privacy)', () => {
     here = { ...EAST };
     await tick(10 * MINUTE_MS);
     s.help.ask();
-    await tick(CORE_CONFIG.helpFixWaitMs);
-    const [request] = onAir(air, AppMessageType.HelpRequest);
-    expect(request?.pin?.lat).toBeCloseTo(EAST.lat, 5);
-    expect(request?.pin?.lon).toBeCloseTo(EAST.lon, 5);
+    // No wait: the first copy is on the air at once, with the old pin and how old it is.
+    await tick(1_000);
+    const [first] = onAir(air, AppMessageType.HelpRequest);
+    expect(first?.pin?.lat).toBeCloseTo(HOME.lat, 5);
+    expect(first?.pin?.lon).toBeCloseTo(HOME.lon, 5);
+    expect(first?.pinAge).toBeGreaterThanOrEqual(10 * 60);
+    // The next copy carries the phone's fresh fix.
+    await tick(CORE_CONFIG.help.initialMs * 1.5);
+    const later = onAir(air, AppMessageType.HelpRequest)[1];
+    expect(later?.id).toBe(first?.id);
+    expect(later?.pin?.lat).toBeCloseTo(EAST.lat, 5);
+    expect(later?.pin?.lon).toBeCloseTo(EAST.lon, 5);
+    expect(later?.pinAge ?? 0).toBeLessThan(60);
   });
 
   it('the club changing its policy reaches the check-in in place (setClub)', async () => {

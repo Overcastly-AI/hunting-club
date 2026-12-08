@@ -14,6 +14,7 @@ import { heardHelpAlert, onStoppedAsking, stillAsking, type SafetyRadio } from '
 import {
   HELP_ANSWER_WORDS,
   answersText,
+  helpPinAgeText,
   incomingAlertText,
   stoppedAskingText,
   withNote,
@@ -121,12 +122,18 @@ function HeardHelpEntry({
   const { title, detail } = incomingAlertText({ ...alert, seen: true }, me);
   const asked = describeAge(now - help.heardAt);
   const pin = alert.pin;
+  const pinAge = pin && help.pinAt !== undefined ? helpPinAgeText(help.pinAt, now) : undefined;
   return (
     <View style={styles.entry}>
       <Text accessibilityRole="header" style={styles.title}>
         {title}
       </Text>
       <Text style={styles.body}>{withNote(joinMeta([detail, asked.short]), alert.note)}</Text>
+      {pinAge ? (
+        <Text style={styles.label} accessibilityLabel={pinAge.spoken}>
+          {pinAge.short}
+        </Text>
+      ) : null}
       {others ? <Text style={styles.body}>{others}</Text> : null}
       <Text style={styles.label}>
         {mine === undefined ? YOUR_ANSWER : `${YOUR_ANSWER}: ${HELP_ANSWER_WORDS[mine].mine}`}

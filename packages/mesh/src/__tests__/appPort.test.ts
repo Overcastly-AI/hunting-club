@@ -64,7 +64,9 @@ const worstCases: AppMessage[] = [
     mode: CheckInMode.Stand,
     standId: MAX_U32,
     pin,
-    note: 'Hurt ankle at creek',
+    note: 'Hurt ankle, creek',
+    // An hour-old fix (a radio record nothing refreshed): its age costs a note 4 bytes.
+    pinAge: 3_600,
   },
   { ...base, type: AppMessageType.Receipt, ackedId: MAX_U32, time: undefined },
   {

@@ -122,3 +122,29 @@ it('stays open when the hunter removes a request themselves', async () => {
   expect(onClose).not.toHaveBeenCalled();
   stop();
 });
+
+it("says how old the request's location is, in the map's age wording", async () => {
+  jest.useFakeTimers({ now: Date.now() });
+  try {
+    const { radio, client, stop } = connectedSafetyRadio(alertStore);
+    const time = Math.floor(Date.now() / 1000);
+    client.hear({
+      type: AppMessageType.HelpRequest,
+      id: 5,
+      sender: DALE,
+      time,
+      pin: NEAR,
+      pinAge: 720,
+    });
+    await render(
+      withRadio(
+        radio,
+        <HeardHelpSheet visible me={HERE} onShowOnMap={jest.fn()} onClose={jest.fn()} />,
+      ),
+    );
+    expect(screen.getByText('Location: 12 min ago')).toBeTruthy();
+    stop();
+  } finally {
+    jest.useRealTimers();
+  }
+});
