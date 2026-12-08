@@ -1,6 +1,7 @@
 import { create, toBinary } from '@bufbuild/protobuf';
 import { Channel, Mesh, Portnums } from '../protobufs';
-import { MeshClient, TEXT_SPACING_MARGIN_MS } from '../MeshClient';
+import { MeshClient, TEXT_SPACING_MARGIN_MS, WRITE_RETRY } from '../MeshClient';
+import { backoffDelay } from '../runtime';
 import { FIRMWARE_TEXT_RATE_LIMIT_MS } from '../firmware';
 import {
   FakeRadio,
@@ -14,6 +15,7 @@ import {
   connectedClient as connected,
   connectedMesh,
   createClient as makeClient,
+  failNextWrites,
   swallowWrites,
   tick,
 } from '../testing/fixtures';
@@ -738,16 +740,7 @@ describe('acks and the send queue', () => {
 
   it('re-queues a packet whose write failed and sends it after reconnect', async () => {
     const { radio, client } = await connected({ nodeNum: ALICE });
-    const orig = radio.write.bind(radio);
-    let fail = true;
-    radio.write = async (b) => {
-      if (fail) {
-        fail = false;
-        radio.dropLink();
-        throw new Error('link lost');
-      }
-      return orig(b);
-    };
+    failNextWrites(radio, 1, { dropLink: true });
     const h = client.sendText('retry me');
     await tick(10);
     expect(client.pendingCount).toBe(1);
@@ -755,6 +748,78 @@ describe('acks and the send queue', () => {
     await tick(500);
     expect(client.pendingCount).toBe(0);
     await expect(h.result).resolves.toMatchObject({ status: 'acked' });
+  });
+
+  it('a write the link fails while it stays up goes again by itself, with no other traffic', async () => {
+    const { radio, client } = await connected({ nodeNum: ALICE });
+    failNextWrites(radio);
+    const h = client.sendAppMessage({ type: AppMessageType.HelpRequest, id: 7, sender: ALICE });
+    await tick(10);
+    expect(radio.sentPackets()).toHaveLength(0);
+    expect(client.pendingCount).toBe(1);
+    await tick(WRITE_RETRY.initialMs);
+    expect(radio.sentPackets()).toHaveLength(1);
+    expect(client.pendingCount).toBe(0);
+    await expect(h.result).resolves.toMatchObject({ status: 'acked' });
+  });
+
+  it('backs off while writes keep failing, and starts over once one goes through', async () => {
+    const { radio, client } = await connected({ nodeNum: ALICE });
+    failNextWrites(radio, 3);
+    const first = client.sendAppMessage({ type: AppMessageType.HelpRequest, id: 7, sender: ALICE });
+    // Tries at 0, 1 s and 3 s fail; the fourth, 4 s later, goes through.
+    const delays = [1, 2, 3].map((n) => backoffDelay(n, WRITE_RETRY));
+    await tick(delays[0]! + delays[1]! + delays[2]! - 10);
+    expect(radio.sentPackets()).toHaveLength(0);
+    await tick(20);
+    expect(radio.sentPackets()).toHaveLength(1);
+    await expect(first.result).resolves.toMatchObject({ status: 'acked' });
+    await tick(1_000); // past the pacing gap
+    // A later failure waits the first delay again, not the longer one.
+    failNextWrites(radio);
+    client.sendAppMessage({ type: AppMessageType.HelpRequest, id: 8, sender: ALICE });
+    await tick(WRITE_RETRY.initialMs + 10);
+    expect(radio.sentPackets()).toHaveLength(2);
+  });
+
+  it('a packet still being written when the link drops is not reported sent: it goes after reconnect', async () => {
+    const { radio, client } = await connected({ nodeNum: ALICE });
+    failNextWrites(radio, 1, { dropLink: true });
+    let result: unknown;
+    const h = client.sendText('x', { wantAck: false });
+    void h.result.then((r) => (result = r));
+    await tick(10);
+    expect(result).toBeUndefined();
+    expect(client.pendingCount).toBe(1);
+    radio.restoreLink();
+    await tick(500);
+    expect(result).toEqual({ status: 'sent' });
+    expect(radio.sentPackets()).toHaveLength(1);
+  });
+
+  it('one the link wrote before it dropped counts as sent, and is never written again', async () => {
+    const { radio, client } = await connected({ nodeNum: ALICE, sendQueueStatus: false });
+    const write = radio.write.bind(radio);
+    radio.write = async (b) => {
+      await write(b);
+      radio.dropLink();
+    };
+    const h = client.sendText('x', { wantAck: false });
+    await tick(10);
+    await expect(h.result).resolves.toEqual({ status: 'sent' });
+    radio.write = write;
+    radio.restoreLink();
+    await tick(10_000);
+    expect(radio.sentPackets()).toHaveLength(1);
+  });
+
+  it('a packet cut off mid-write and then closed is cancelled, never reported sent', async () => {
+    const { radio, client } = await connected({ nodeNum: ALICE });
+    failNextWrites(radio, 1, { dropLink: true });
+    const h = client.sendText('x', { wantAck: false });
+    await tick(10);
+    await client.close();
+    await expect(h.result).resolves.toEqual({ status: 'cancelled' });
   });
 
   it('keeps waiting for an ack across a link drop', async () => {

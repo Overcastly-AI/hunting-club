@@ -150,6 +150,35 @@ describe('BleTransport writes', () => {
     expect(received).toEqual([[42]]);
   });
 
+  it.each(['android', 'ios'] as const)(
+    '%s: drops and reconnects a link whose writes keep failing while it says it is up',
+    async (platform) => {
+      const { transport, statuses, reconnects } = setup({
+        platform,
+        initialBackoffMs: 1000,
+        writeFailureThreshold: 3,
+      });
+      await transport.connect();
+      fakeBle.writeErrors = ['Error writing, status=133', 'Error writing, status=133'];
+      await expect(transport.write(Uint8Array.of(1))).rejects.toMatch(/133/);
+      await expect(transport.write(Uint8Array.of(2))).rejects.toMatch(/133/);
+      // A write that goes through starts the count over.
+      await transport.write(Uint8Array.of(3));
+      fakeBle.writeErrors = Array(3).fill('Error writing, status=133');
+      for (const b of [4, 5]) await expect(transport.write(Uint8Array.of(b))).rejects.toBeTruthy();
+      expect(statuses.at(-1)).toBe('connected');
+
+      await expect(transport.write(Uint8Array.of(6))).rejects.toBeTruthy();
+      expect(statuses.at(-1)).toBe('disconnected');
+      expect(fakeBle.calls).toContain(`disconnect ${ID}`);
+      expect(reconnects).toEqual([1000]);
+      await jest.advanceTimersByTimeAsync(1000);
+      expect(statuses.at(-1)).toBe('connected');
+      await transport.write(Uint8Array.of(7));
+      expect(fakeBle.writes.map((w) => w.data)).toEqual([[3], [7]]);
+    },
+  );
+
   it('refuses to write while disconnected', async () => {
     const { transport } = setup();
     await expect(transport.write(Uint8Array.of(1))).rejects.toThrow(/not connected/);
