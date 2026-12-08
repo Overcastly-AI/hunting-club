@@ -409,6 +409,10 @@ export class MeshClient extends Emitter<MeshClientEvents> {
   private lastWriteAt = Number.NEGATIVE_INFINITY;
   private lastTextWriteAt = Number.NEGATIVE_INFINITY;
   private writing = false;
+  /** The packet being written now (its write has not settled). */
+  private inFlight: Outgoing | undefined;
+  /** Link drops so far: a write that spans one learns of it even if the link is back already. */
+  private linkLosses = 0;
   /** Writes in a row the link failed (reset by a write that went through, or a new link). */
   private writeFailures = 0;
   private pumpTimer: TimerHandle | undefined;
@@ -926,24 +930,22 @@ export class MeshClient extends Emitter<MeshClientEvents> {
   }
 
   private onLinkLost(): void {
+    this.linkLosses++;
     if (this.pumpTimer !== undefined) {
       this.timers.clearTimeout(this.pumpTimer);
       this.pumpTimer = undefined;
     }
-    // Packets already written made it into the radio's mesh queue; the
-    // firmware only drops its BLE queues. Treat them as accepted.
-    for (const item of [...this.awaitingQueueStatus.values()]) {
-      this.awaitingQueueStatus.delete(item.id);
-      if (item.timer !== undefined) this.timers.clearTimeout(item.timer);
-      item.timer = undefined;
-      this.onAccepted(item);
-    }
-    this.radioFree = RADIO_TX_QUEUE_SIZE;
     // A settings transaction cut before its commit: the radio holds half of it, unsaved (a
     // reboot drops it). Never send the rest outside the transaction; it all failed.
     if (this.openTxn !== undefined) this.failTxn(this.openTxn, 'LINK_LOST');
-    // Admin requests our radio took before the link dropped (a commit drops it at once): the
-    // radio has them, though its Routing reply never came.
+    // Written before the drop: accepted. One still being written is left to its write: back
+    // in the queue if it fails, accepted if it went through (never reported sent before then).
+    for (const item of [...this.awaitingQueueStatus.values()]) {
+      if (item !== this.inFlight) this.acceptWritten(item);
+    }
+    this.radioFree = RADIO_TX_QUEUE_SIZE;
+    // Admin requests our radio took earlier, whose Routing reply never came (a commit drops the
+    // link at once): the radio has them.
     for (const item of [...this.awaitingAck.values()]) {
       if (item.portnum === Portnums.PortNum.ADMIN_APP && item.to === this._myNodeNum) {
         this.finish(item, { status: 'sent' });
@@ -1279,6 +1281,22 @@ export class MeshClient extends Emitter<MeshClientEvents> {
     );
   }
 
+  /**
+   * A packet the link wrote to the radio before it dropped, so no QueueStatus will come: it made
+   * it into the radio's mesh queue (firmware drops only its BLE queues), so it is accepted. An
+   * admin request to our radio settles as sent, since its Routing reply never comes either.
+   */
+  private acceptWritten(item: Outgoing): void {
+    this.awaitingQueueStatus.delete(item.id);
+    if (item.timer !== undefined) this.timers.clearTimeout(item.timer);
+    item.timer = undefined;
+    if (item.portnum === Portnums.PortNum.ADMIN_APP && item.to === this._myNodeNum) {
+      this.finish(item, { status: 'sent' });
+    } else {
+      this.onAccepted(item);
+    }
+  }
+
   private onAccepted(item: Outgoing): void {
     if (!item.wantAck) {
       this.finish(item, { status: 'sent' });
@@ -1363,6 +1381,8 @@ export class MeshClient extends Emitter<MeshClientEvents> {
       }, REBOOT_SETTLE_MS);
     }
     this.writing = true;
+    this.inFlight = item;
+    const losses = this.linkLosses;
     this.lastWriteAt = this.now();
     const textBefore = this.lastTextWriteAt;
     if (item.portnum === Portnums.PortNum.TEXT_MESSAGE_APP) this.lastTextWriteAt = this.lastWriteAt;
@@ -1371,8 +1391,12 @@ export class MeshClient extends Emitter<MeshClientEvents> {
     this.transport.write(item.bytes).then(
       () => {
         this.writing = false;
+        this.inFlight = undefined;
         this.writeFailures = 0;
-        if (this.awaitingQueueStatus.has(item.id) && item.timer === undefined) {
+        if (this.linkLosses !== losses && this.awaitingQueueStatus.has(item.id)) {
+          // Written as the link dropped (a commit's reboot can drop it and bring it back first).
+          this.acceptWritten(item);
+        } else if (this.awaitingQueueStatus.has(item.id) && item.timer === undefined) {
           item.timer = this.timers.setTimeout(() => {
             item.timer = undefined;
             if (!this.awaitingQueueStatus.delete(item.id)) return;
@@ -1387,6 +1411,7 @@ export class MeshClient extends Emitter<MeshClientEvents> {
         // The write failed (the link dropped, or a GATT error on a link that stays up). The
         // radio never got it, so it doesn't count against the text limit.
         this.writing = false;
+        this.inFlight = undefined;
         this.lastTextWriteAt = textBefore;
         this.awaitingQueueStatus.delete(item.id);
         this.log('tx.writeFailed', { id: item.id });
