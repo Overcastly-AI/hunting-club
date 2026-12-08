@@ -16,7 +16,7 @@
 // theme-token classes and the shared spec's numbers as attributes (mapChrome), so the CSP needs
 // no inline styles. Parts are named by `data-slot` (slots.ts) for tests and the shoot.
 import {
-  areaOutline,
+  zoneOutline,
   COMPACT_MEDIA,
   EDIT_PADDING,
   mapChrome,
@@ -316,7 +316,7 @@ const GESTURES = mapChrome.gestures;
 /** From a label's middle to its text's baseline, px (13 px text, centred on its halo). */
 const LABEL_BASELINE = LABEL.text.size * 0.35;
 /** No names (a compact map, or nothing drawn yet). */
-const NO_LABELS: PlacedMapLabels = { stands: new Map(), areas: new Map(), groups: new Map() };
+const NO_LABELS: PlacedMapLabels = { stands: new Map(), zones: new Map(), groups: new Map() };
 /** No club map pack under the plan. */
 const NO_PACKS: readonly ReadyPack[] = [];
 /** A club with no property yet. */
@@ -2009,7 +2009,7 @@ function ClubMarkers(props: {
     select?: { open: () => void; spoken: string; pressed?: boolean; hover?: HoverHandlers },
   ) => {
     const at = ringsLabelPoint(polygonRings(place.boundary));
-    const label = labels.areas.get(place.id);
+    const label = labels.zones.get(place.id);
     if (!at || !label) return null;
     // The name's place (moved off a stand) from the place's own point, in px.
     const [x, y] = projection.project(...at);
@@ -2476,13 +2476,13 @@ export function PropertyLine(props: { d: string }) {
 }
 
 /**
- * A club zone's mark in SVG (`areaOutline`, the tokens MapLibre draws zones with, as the app
+ * A club zone's mark in SVG (`zoneOutline`, the tokens MapLibre draws zones with, as the app
  * does): its edge one 2 px dashed line in the zone colour (`dash` on, `gap` off) over a wider
  * light halo (drawn whole on Topo's light paper) and a light wash of the colour. The map key's
  * swatch and a zone's row in Stands and zones.
  */
 export function ZoneShape(props: { d: string }) {
-  const { halo } = areaOutline;
+  const { halo } = zoneOutline;
   return (
     <g data-slot={MAP_SLOTS.zone} className="[stroke-linejoin:round]">
       <path
@@ -2496,11 +2496,11 @@ export function ZoneShape(props: { d: string }) {
       <path
         data-slot={MAP_SLOTS.zoneEdge}
         d={props.d}
-        fill={areaOutline.color}
-        fillOpacity={areaOutline.fillOpacity}
-        stroke={areaOutline.color}
-        strokeWidth={areaOutline.width}
-        strokeDasharray={`${areaOutline.dash} ${areaOutline.gap}`}
+        fill={zoneOutline.color}
+        fillOpacity={zoneOutline.fillOpacity}
+        stroke={zoneOutline.color}
+        strokeWidth={zoneOutline.width}
+        strokeDasharray={`${zoneOutline.dash} ${zoneOutline.gap}`}
       />
     </g>
   );

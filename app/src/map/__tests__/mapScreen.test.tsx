@@ -35,7 +35,7 @@ import {
 } from '@huntclub/shared';
 import { propertyLineLayers } from '@huntclub/shared/clubLayers';
 import {
-  areaOutline,
+  zoneOutline,
   mapPictures,
   darkTheme,
   fontSize,
@@ -823,8 +823,8 @@ describe("the club's property line and zones", () => {
       ['<', ['zoom'], ['get', 'maxZoom']],
     ]);
     expect(paint('club-zones-dashes')).toEqual({
-      'line-color': areaOutline.color,
-      'line-width': areaOutline.width,
+      'line-color': zoneOutline.color,
+      'line-width': zoneOutline.width,
     });
     const outlines = byId('source:club-zones').props.data as GeoJSON.FeatureCollection;
     expect(outlines.features).toHaveLength(GROUND.zones.length);
@@ -832,20 +832,20 @@ describe("the club's property line and zones", () => {
       type: 'FeatureCollection',
       features: edgeDashes(
         outlines.features.map((zone) => zone.geometry as GeoJSON.Polygon),
-        { dash: areaOutline.dash, gap: areaOutline.gap, zooms: areaOutline.dashZooms },
+        { dash: zoneOutline.dash, gap: zoneOutline.gap, zooms: zoneOutline.dashZooms },
       ),
     });
     for (const layer of zoneLayers()) expect(JSON.stringify(layer)).not.toMatch(/dasharray|icon/);
     expect(paint('club-zones-halo')).toEqual({
-      'line-color': areaOutline.halo.color,
-      'line-width': areaOutline.halo.width,
-      'line-opacity': areaOutline.halo.opacity,
+      'line-color': zoneOutline.halo.color,
+      'line-width': zoneOutline.halo.width,
+      'line-opacity': zoneOutline.halo.opacity,
     });
     // Wider than the dashes, so the halo shows either side of them.
-    expect(areaOutline.halo.width).toBeGreaterThan(areaOutline.width);
+    expect(zoneOutline.halo.width).toBeGreaterThan(zoneOutline.width);
     expect(paint('club-zones-wash')).toEqual({
-      'fill-color': areaOutline.color,
-      'fill-opacity': areaOutline.fillOpacity,
+      'fill-color': zoneOutline.color,
+      'fill-opacity': zoneOutline.fillOpacity,
     });
     expect(screen.queryByTestId('zone-label')).toBeNull();
     await fireEvent(map(), 'regionDidChange', region({ zoom: mapChrome.labels.minZoom + 1 }));
@@ -881,7 +881,7 @@ describe("the club's property line and zones", () => {
     expect(paint('club-line-casing')).toEqual(casing!.paint);
     expect(paint('club-line-stroke')).toEqual(stroke!.paint);
     expect(paint('club-zones-dashes')).toMatchObject({
-      'line-color': mapPictures.red.area.color,
+      'line-color': mapPictures.red.zone.color,
     });
     expect(mapPictures.red.line).not.toEqual(mapPictures.dark.line);
   });
@@ -893,9 +893,9 @@ describe("the club's property line and zones", () => {
     const [casing, stroke] = propertyLineLayers('club-line', mapPictures.light.line);
     expect(paint('club-line-casing')).toEqual(casing!.paint);
     expect(paint('club-line-stroke')).toEqual(stroke!.paint);
-    expect(paint('club-zones-dashes')).toMatchObject({ 'line-color': areaOutline.color });
+    expect(paint('club-zones-dashes')).toMatchObject({ 'line-color': zoneOutline.color });
     expect(paint('club-zones-halo')).toMatchObject({
-      'line-opacity': areaOutline.onLight.haloOpacity,
+      'line-opacity': zoneOutline.onLight.haloOpacity,
     });
     // And back: the same two layers (TestFlight 2026-12-06: a halo coming and going renamed the
     // stroke's layer).
@@ -958,7 +958,7 @@ describe("the club's property line and zones", () => {
     });
     await fireEvent.press(row.getByRole('tab', { name: 'Low' }));
     expect(paint('club-zones-wash')['fill-opacity']).toBeCloseTo(
-      areaOutline.fillOpacity * OPACITY_STEP_VALUES.low,
+      zoneOutline.fillOpacity * OPACITY_STEP_VALUES.low,
     );
     expect(paint('club-zones-dashes')['line-opacity']).toBe(OPACITY_STEP_VALUES.low);
     // Off, the steps go.
@@ -1831,7 +1831,7 @@ describe('shapes from a direct chat', () => {
     );
     expect(byId('layer:chat-shapes-halo').props.paint['line-color']).toBe(sharedMark.halo.color);
     // Never one of the club's own layers.
-    expect(line.props.paint['line-color']).not.toBe(areaOutline.color);
+    expect(line.props.paint['line-color']).not.toBe(zoneOutline.color);
     expect(screen.getByText('Drag out this way')).toBeTruthy();
 
     const [bounds] = fakeCamera.fitBounds.mock.calls.at(-1)!;

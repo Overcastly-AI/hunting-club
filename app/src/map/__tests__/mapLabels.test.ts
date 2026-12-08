@@ -62,7 +62,7 @@ describe('mapLabels', () => {
     // North edge far above the stand: its name sits just inside it, `zone.drop` px down.
     const labels = mapLabels([stand], [zone(1, 'North 40', 0.001)], view(deep), SIZE, null);
     expect(labels.zones).toEqual([
-      expect.objectContaining({ id: '1', text: 'North 40', dy: mapChrome.labels.area.drop }),
+      expect.objectContaining({ id: '1', text: 'North 40', dy: mapChrome.labels.zone.drop }),
     ]);
   });
 
@@ -72,7 +72,7 @@ describe('mapLabels', () => {
     const edge = zone(2, 'Creek Bottom', 0.00002);
     const [label] = mapLabels([stand], [edge], view(zoom), SIZE, null).zones;
     expect(label).toBeDefined();
-    expect(label!.dy).not.toBe(mapChrome.labels.area.drop);
+    expect(label!.dy).not.toBe(mapChrome.labels.zone.drop);
     const point = screenPoint(label!.position, view(zoom), SIZE);
     const height = LABEL_HEIGHT;
     const rect = { x: 0, y: point.y + label!.dy - height / 2, width: SIZE.width, height };

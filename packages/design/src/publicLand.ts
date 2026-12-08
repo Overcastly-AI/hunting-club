@@ -8,7 +8,7 @@
  *
  * Every pair is at least 15 apart (CIEDE2000) in normal vision and under deutan, protan and tritan
  * simulation (Machado 2009 at full severity; scripts/__tests__/publicLand.test.ts holds it), and
- * none is blaze orange, the area violet or the shared-mark pink. Each is visible at the Medium
+ * none is blaze orange, the zone violet or the shared-mark pink. Each is visible at the Medium
  * opacity over timber, fields and paper. Federal is the gold hunters know from BLM maps and
  * state the blue of state maps; local is a pale aqua, tribal a rust, conservation groups and
  * private conservation land a deep plum, and other or unknown a neutral grey.
