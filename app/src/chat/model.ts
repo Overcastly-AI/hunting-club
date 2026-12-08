@@ -29,6 +29,9 @@ export const directConversation = (node: number): ConversationKey => `direct:${n
 /** The other hunter's node in a direct conversation; undefined for a group. */
 export const directPeer = (key: ConversationKey): number | undefined =>
   key.startsWith('direct:') ? Number(key.slice('direct:'.length)) : undefined;
+/** The Chat segment a conversation sits in. */
+export const conversationSegment = (key: ConversationKey): ChatSegment =>
+  key === 'group:club' ? 'club' : key === 'group:party' ? 'party' : 'direct';
 
 export const SEND_STATES = ['sending', 'sent', 'failed'] as const;
 export type SendState = (typeof SEND_STATES)[number];

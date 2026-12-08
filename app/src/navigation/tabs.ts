@@ -1,6 +1,8 @@
 import { APP_LABELS } from '@huntclub/shared';
 import { Map as MapIcon, MessageSquare, Users, type LucideIcon } from 'lucide-react-native';
 
+import { uiText, type UiTheme } from '../theme';
+
 /** One bottom tab: its route under src/app/(tabs), word label, spoken label and icon. */
 export type TabSpec = {
   readonly name: string;
@@ -46,3 +48,13 @@ export function unreadBadgeText(count: number): string {
 export function tabAccessibilityLabel(label: string, unread: number): string {
   return unread > 0 ? `${label}, ${unread} unread` : label;
 }
+
+/**
+ * An unread count's look, the one source for the tab bar's badge and every count beside a
+ * conversation: 13/500 words in the unread red (the alert token, the only red besides north).
+ */
+export const unreadBadgeStyle = (ui: UiTheme) => ({
+  ...uiText('badge'),
+  backgroundColor: ui.colors.alert,
+  color: ui.colors['alert-foreground'],
+});
