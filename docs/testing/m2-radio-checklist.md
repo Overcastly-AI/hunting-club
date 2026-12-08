@@ -44,6 +44,7 @@ For the owner, with two phones (ideally one iPhone and one Android) and two Mesh
 - [ ] **Forget this radio** in the app, then **Find radios** and pair again with the PIN: works.
 - [ ] Android: if you ever see repeated connection failures (GATT 133), note whether the app recovered by itself or showed the re-pair hint.
 - [ ] Open the official Meshtastic app while ours is connected: confirm only one app can hold the radio; note what our app shows, and that it reconnects when the official app is closed.
+- [ ] Android 8 to 11 only: switch the phone's Location off and tap Find radios: the app says "Turn on Location to find radios" with Open Location settings, instead of finding nothing.
 
 ## 5. Background link
 

@@ -1,7 +1,7 @@
-import { PermissionsAndroid, Platform, type Permission } from 'react-native';
+import { Linking, PermissionsAndroid, Platform, type Permission } from 'react-native';
 import BleManager, { BleState } from 'react-native-ble-manager';
 
-import { bluetoothAuthorization } from '../../modules/phone-settings';
+import { bluetoothAuthorization, isLocationEnabled } from '../../modules/phone-settings';
 import { bleRunning, ensureBleStarted } from '../radio/bleManager';
 import { askPermission, type PermissionCopy } from './askPermission';
 import { PERMISSION_FIXES, PERMISSION_REASONS } from './reasons';
@@ -44,7 +44,8 @@ export const BLUETOOTH_PERMISSION_COPY_BY_OS: Record<'ios' | 'android', Permissi
 export const BLUETOOTH_PERMISSION_COPY: PermissionCopy =
   BLUETOOTH_PERMISSION_COPY_BY_OS[Platform.OS === 'android' ? 'android' : 'ios'];
 
-export type BluetoothReadiness = 'granted' | 'denied' | 'bluetoothOff';
+/** `locationOff`: Android 11 and older, whose Bluetooth search needs the Location switch on. */
+export type BluetoothReadiness = 'granted' | 'denied' | 'bluetoothOff' | 'locationOff';
 
 /** Android API level where BLUETOOTH_SCAN / BLUETOOTH_CONNECT replaced location. */
 const ANDROID_NEARBY_DEVICES_API = 31;
@@ -158,7 +159,28 @@ export async function ensureBluetoothPermission(): Promise<BluetoothReadiness> {
     grantedThisSession = true;
   }
   await ensureBleStarted();
-  return (await BleManager.checkState()) === BleState.Off ? 'bluetoothOff' : 'granted';
+  if ((await BleManager.checkState()) === BleState.Off) return 'bluetoothOff';
+  return searchNeedsLocationSwitch() ? 'locationOff' : 'granted';
+}
+
+/**
+ * Android 8 to 11 (before Nearby devices) only report Bluetooth radios in a search while the
+ * phone's Location switch is on, whatever the permission. True when that switch is off there.
+ * Linking to a remembered radio needs no search, so only finding radios checks it.
+ */
+export function searchNeedsLocationSwitch(): boolean {
+  return (
+    Platform.OS === 'android' &&
+    androidApiLevel() < ANDROID_NEARBY_DEVICES_API &&
+    isLocationEnabled() === false
+  );
+}
+
+const ANDROID_LOCATION_SETTINGS = 'android.settings.LOCATION_SOURCE_SETTINGS';
+
+/** The phone's Location switch in Settings (Android); the app's own page if that won't open. */
+export function openLocationSettings(): void {
+  Linking.sendIntent(ANDROID_LOCATION_SETTINGS).catch(() => Linking.openSettings());
 }
 
 /** For tests only. */

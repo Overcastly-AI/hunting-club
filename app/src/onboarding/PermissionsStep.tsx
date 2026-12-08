@@ -15,6 +15,7 @@ import {
   ensureNotificationPermission,
   NOTIFICATIONS_PERMISSION_COPY,
 } from '../permissions/notifications';
+import { PERMISSION_FIXES } from '../permissions/reasons';
 import { radioCopy } from '../radio/copy';
 import { makeUiStyles, uiText } from '../theme';
 import { onboardingCopy } from './copy';
@@ -22,7 +23,7 @@ import { Alert, Badge, Button, Card, CardAction, CardContent, CardHeader, CardTi
 
 const copy = onboardingCopy.permissions;
 
-type Outcome = 'allowed' | 'notAllowed' | 'bluetoothOff';
+type Outcome = 'allowed' | 'notAllowed' | 'bluetoothOff' | 'locationOff';
 
 type Row = {
   id: 'location' | 'bluetooth' | 'notifications' | 'battery';
@@ -50,11 +51,7 @@ const ROWS: readonly Row[] = [
     reason: BLUETOOTH_PERMISSION_COPY,
     ask: async () => {
       const state = await ensureBluetoothPermission();
-      return state === 'granted'
-        ? 'allowed'
-        : state === 'bluetoothOff'
-          ? 'bluetoothOff'
-          : 'notAllowed';
+      return state === 'granted' ? 'allowed' : state === 'denied' ? 'notAllowed' : state;
     },
   },
   {
@@ -85,6 +82,7 @@ const rowsForThisPhone = (): readonly Row[] =>
 const NOT_ALLOWED_TEXT: Record<Exclude<Outcome, 'allowed'>, string> = {
   notAllowed: copy.notAllowed,
   bluetoothOff: radioCopy.permissions.bluetoothOff,
+  locationOff: `${PERMISSION_FIXES.locationSwitch.title}. ${PERMISSION_FIXES.locationSwitch.body}`,
 };
 
 /**

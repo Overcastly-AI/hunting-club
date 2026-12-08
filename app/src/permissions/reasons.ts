@@ -81,6 +81,12 @@ export const PERMISSION_FIXES = {
         'To pin your spot, turn on Use precise location for Hunt Club in your phone’s Settings (Permissions, Location).',
     },
   },
+  /** Android 11 and older only find Bluetooth radios with the phone's Location switch on. */
+  locationSwitch: {
+    title: 'Turn on Location to find radios',
+    body: 'On this Android version, your phone only finds Bluetooth radios with Location turned on. Hunt Club doesn’t use it to track you.',
+    open: 'Open Location settings',
+  },
   /** No fix close and fresh enough to pin a spot within the wait (PIN_FIX_LIMITS). */
   pinFix: {
     title: 'Still looking for a close GPS fix',

@@ -1,10 +1,14 @@
 import { MESHTASTIC_BLE } from '@huntclub/mesh';
 import { act, fireEvent, screen } from '@testing-library/react-native';
-import { Linking } from 'react-native';
+import { Linking, PermissionsAndroid } from 'react-native';
 
 import { PERMISSION_BUTTONS } from '../../permissions/askPermission';
 import { BLUETOOTH_PERMISSION_COPY } from '../../permissions/bluetooth';
+import { isLocationEnabled } from '../../../modules/phone-settings';
+import { PERMISSION_FIXES } from '../../permissions/reasons';
 import { answerAlerts } from '../../test-utils/alerts';
+import { resetPhoneSettings } from '../../test-utils/fakePhoneSettings';
+import { asPhone } from '../../test-utils/platform';
 import { fakeBle } from '../../test-utils/fakeBleManager';
 import { renderWithRadio } from '../../test-utils/renderWithRadio';
 import { resetBluetoothForTests } from '../../test-utils/resetBluetooth';
@@ -16,7 +20,16 @@ jest.mock(
   () => jest.requireActual('../../test-utils/fakeBleManager').fakeBleManagerModule,
 );
 
-beforeEach(resetBluetoothForTests);
+jest.mock(
+  '../../../modules/phone-settings',
+  () => jest.requireActual('../../test-utils/fakePhoneSettings').fakePhoneSettingsModule,
+);
+
+beforeEach(() => {
+  jest.restoreAllMocks();
+  resetBluetoothForTests();
+  resetPhoneSettings();
+});
 
 async function renderScreen() {
   const onDone = jest.fn();
@@ -80,5 +93,35 @@ describe('PairRadioScreen', () => {
     expect(screen.getByText(BLUETOOTH_PERMISSION_COPY.deniedTitle)).toBeTruthy();
     await fireEvent.press(screen.getByRole('button', { name: PERMISSION_BUTTONS.openSettings }));
     expect(openSettings).toHaveBeenCalled();
+  });
+
+  it('Android 11 and older with the Location switch off: explains, and opens Location settings', async () => {
+    asPhone('android', 30);
+    jest.spyOn(PermissionsAndroid, 'check').mockResolvedValue(true);
+    jest.mocked(isLocationEnabled).mockReturnValue(false);
+    const sendIntent = jest.spyOn(Linking, 'sendIntent').mockResolvedValue();
+    await renderScreen();
+
+    await fireEvent.press(screen.getByRole('button', { name: radioCopy.pair.findRadios }));
+
+    expect(await screen.findByText(PERMISSION_FIXES.locationSwitch.title)).toBeTruthy();
+    expect(screen.getByText(PERMISSION_FIXES.locationSwitch.body)).toBeTruthy();
+    expect(fakeBle.calls.some((c) => c.startsWith('scan'))).toBe(false);
+    await fireEvent.press(
+      screen.getByRole('button', { name: PERMISSION_FIXES.locationSwitch.open }),
+    );
+    expect(sendIntent).toHaveBeenCalledWith('android.settings.LOCATION_SOURCE_SETTINGS');
+  });
+
+  it('Android 12+ searches with the Location switch off (Nearby devices needs no location)', async () => {
+    asPhone('android', 31);
+    jest.spyOn(PermissionsAndroid, 'check').mockResolvedValue(true);
+    jest.mocked(isLocationEnabled).mockReturnValue(false);
+    await renderScreen();
+
+    await fireEvent.press(screen.getByRole('button', { name: radioCopy.pair.findRadios }));
+
+    expect(await screen.findByText(radioCopy.pair.searching)).toBeTruthy();
+    expect(screen.queryByText(PERMISSION_FIXES.locationSwitch.title)).toBeNull();
   });
 });

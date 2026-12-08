@@ -1,5 +1,5 @@
 import { MESHTASTIC_BLE } from '@huntclub/mesh';
-import { BluetoothSearching, Radio, RadioOff, Settings, Unlink } from 'lucide-react-native';
+import { BluetoothSearching, MapPin, Radio, RadioOff, Settings, Unlink } from 'lucide-react-native';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Linking, Platform, Text, View } from 'react-native';
 
@@ -7,8 +7,10 @@ import { PERMISSION_BUTTONS } from '../../permissions/askPermission';
 import {
   BLUETOOTH_PERMISSION_COPY,
   ensureBluetoothPermission,
+  openLocationSettings,
   type BluetoothReadiness,
 } from '../../permissions/bluetooth';
+import { PERMISSION_FIXES } from '../../permissions/reasons';
 import { Screen } from '../../components/Screen';
 import { makeUiStyles, tabularNums, uiText } from '../../theme';
 import { radioCopy } from '../copy';
@@ -154,6 +156,23 @@ export function PairRadioScreen({ onDone, onSkip }: Props) {
           }
         >
           {BLUETOOTH_PERMISSION_COPY.deniedBody}
+        </Alert>
+      ) : null}
+
+      {readiness === 'locationOff' ? (
+        <Alert
+          variant="warning"
+          title={PERMISSION_FIXES.locationSwitch.title}
+          action={
+            <Button
+              variant="outline"
+              icon={MapPin}
+              label={PERMISSION_FIXES.locationSwitch.open}
+              onPress={openLocationSettings}
+            />
+          }
+        >
+          {PERMISSION_FIXES.locationSwitch.body}
         </Alert>
       ) : null}
 

@@ -1,6 +1,6 @@
 import { PermissionsAndroid, Platform } from 'react-native';
 
-import { bluetoothAuthorization } from '../../../modules/phone-settings';
+import { bluetoothAuthorization, isLocationEnabled } from '../../../modules/phone-settings';
 import { answerAlerts } from '../../test-utils/alerts';
 import { resetPhoneSettings } from '../../test-utils/fakePhoneSettings';
 import { asPhone } from '../../test-utils/platform';
@@ -112,6 +112,26 @@ describe('bluetoothAccess (never asks)', () => {
     await expect(bluetoothAccess()).resolves.toBe('denied');
     check.mockResolvedValue(true);
     await expect(bluetoothAccess()).resolves.toBe('granted');
+  });
+});
+
+describe('ensureBluetoothPermission (Android, the Location switch)', () => {
+  beforeEach(() => {
+    answerAlerts(PERMISSION_BUTTONS.continue);
+    jest.spyOn(PermissionsAndroid, 'check').mockResolvedValue(true);
+    jest.mocked(isLocationEnabled).mockReturnValue(false);
+  });
+
+  it('Android 8 to 11: Location off means no radio can be found', async () => {
+    asPhone('android', 30);
+    await expect(ensureBluetoothPermission()).resolves.toBe('locationOff');
+    jest.mocked(isLocationEnabled).mockReturnValue(true);
+    await expect(ensureBluetoothPermission()).resolves.toBe('granted');
+  });
+
+  it('Android 12+ does not need it', async () => {
+    asPhone('android', 31);
+    await expect(ensureBluetoothPermission()).resolves.toBe('granted');
   });
 });
 
