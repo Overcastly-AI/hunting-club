@@ -5,9 +5,10 @@ import {
   Protobufs,
   isWithinBudget,
   encodeAppMessage,
+  WRITE_RETRY,
   type MeshClient,
 } from '@huntclub/mesh';
-import { collect, tick } from '@huntclub/mesh/testing';
+import { collect, failNextWrites, tick } from '@huntclub/mesh/testing';
 import { HelpRequester } from '../help';
 import { helpRetryDelay } from '../retry';
 import { HelpInbox } from '../helpInbox';
@@ -207,6 +208,21 @@ describe('Ask for a Hand', () => {
     // Link back: the queued copy goes out and the party answers.
     alice.radio.restoreLink();
     await tick(10_000);
+    expect(help.current!.status).toBe('acknowledged');
+  });
+
+  it('a write the link fails (link still up, e.g. GATT 133) never stalls it: it goes out with no other traffic', async () => {
+    const { phones } = await party({ size: 2 });
+    const alice = phones[0]!;
+    failNextWrites(alice.radio);
+    const help = requester(alice);
+    help.ask();
+    await tick(10);
+    expect(alice.client.pendingCount).toBe(1);
+    // Well before the first retry copy is due: the queued copy itself goes out.
+    await tick(WRITE_RETRY.initialMs + 10_000);
+    expect(alice.client.pendingCount).toBe(0);
+    expect(help.current!.attempts).toBe(1);
     expect(help.current!.status).toBe('acknowledged');
   });
 

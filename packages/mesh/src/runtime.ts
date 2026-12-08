@@ -38,3 +38,18 @@ export const defaultTimers: Timers = {
   setTimeout: (cb, ms) => g.setTimeout(cb, ms),
   clearTimeout: (h) => g.clearTimeout(h),
 };
+
+/** A capped exponential backoff (no jitter): the one formula for every retry delay. */
+export interface Backoff {
+  /** Delay before the first retry. */
+  initialMs: number;
+  /** Multiplier per retry. */
+  factor: number;
+  /** Longest delay. */
+  maxMs: number;
+}
+
+/** Delay before retry number `attempt` (1 = first retry). */
+export function backoffDelay(attempt: number, s: Backoff): number {
+  return Math.min(s.maxMs, s.initialMs * s.factor ** Math.max(0, attempt - 1));
+}

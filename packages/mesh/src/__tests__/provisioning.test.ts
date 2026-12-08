@@ -20,7 +20,7 @@ import {
 } from '../codec/channelUrl';
 import { base64UrlEncode } from '../codec/base64url';
 import { FakeRadio, STOCK_POSITION_CONFIG } from '../transports/FakeTransport';
-import { connectedClient, createClient, tick } from '../testing/fixtures';
+import { connectedClient, createClient, failNextWrites, tick } from '../testing/fixtures';
 import { seededRandom } from '../testing/seededRandom';
 
 const { Config_DeviceConfig_Role: Role, Config_DeviceConfig_RebroadcastMode: Rebroadcast } = Config;
@@ -338,6 +338,27 @@ describe('MeshClient.provision over a radio that behaves like stock firmware', (
     expect(radio.channels[0]!.settings).toMatchObject({ name: 'Club', psk: club.settings[0]!.psk });
     expect(radio.canTransmit).toBe(true);
     expect(client.matchesPlan(planFromChannelSet(club))).toBe(true);
+  });
+
+  it('a write the link fails mid-transaction (link still up): none of the rest is sent', async () => {
+    const { radio, client } = await connectedClient({ position: STOCK_POSITION_CONFIG });
+    const done = client.provision(planFromChannelSet(club));
+    await tick(100); // begin written; channel 0, position and commit still queued
+    failNextWrites(radio);
+    for (let t = 0; t < 15_000; t += 500) await tick(500);
+
+    await expect(done).resolves.toMatchObject({
+      failed: { status: 'failed', reason: 'WRITE_FAILED' },
+    });
+    expect(cases(radio.adminLog)).toEqual(['beginEditSettings']);
+    expect(radio.reboots).toBe(0);
+    expect(client.isReady).toBe(true);
+    // Trying again puts the whole profile on, in one transaction.
+    const again = client.provision(planFromChannelSet(club));
+    for (let t = 0; t < 10_000; t += 500) await tick(500);
+    await expect(again).resolves.toEqual({ written: 4 });
+    expect(writesOutsideTransactions(radio.adminLog)).toEqual([]);
+    expect(radio.channels[0]!.settings!.name).toBe('Club');
   });
 
   it('a link drop mid-transaction: the rest is never sent outside it, and it reports failure', async () => {

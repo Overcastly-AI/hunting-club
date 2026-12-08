@@ -7,7 +7,7 @@
  * owner calls `stop()` when the message got through (a Receipt, an answer, the radio's ack) or no
  * longer matters.
  */
-import { Protobufs, type DeliveryResult, type SendHandle } from '@huntclub/mesh';
+import { backoffDelay, Protobufs, type DeliveryResult, type SendHandle } from '@huntclub/mesh';
 import { randomFraction, type ResolvedContext } from './context';
 import { CORE_CONFIG, type CoreConfig } from './config';
 
@@ -15,7 +15,7 @@ export type HelpRetrySchedule = CoreConfig['help'];
 
 /** Delay before retry number `attempt` (1 = first retry), without jitter. */
 export function helpRetryDelay(attempt: number, s: HelpRetrySchedule = CORE_CONFIG.help): number {
-  return Math.min(s.maxMs, s.initialMs * s.factor ** Math.max(0, attempt - 1));
+  return backoffDelay(attempt, s);
 }
 
 /** Radio errors that mean "too much airtime": back off harder. */
