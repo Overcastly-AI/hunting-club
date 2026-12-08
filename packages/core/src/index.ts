@@ -2,6 +2,8 @@ export * from './config';
 export * from './context';
 export * from './party';
 export * from './checkIn';
+export * from './privacy';
+export * from './zonePresence';
 export * from './overdue';
 export * from './retry';
 export * from './help';
@@ -27,6 +29,7 @@ export {
 export {
   CLOCK_SKEW_TOLERANCE_MS,
   FRESHNESS_THRESHOLDS_MS,
+  ZONE_FRESHNESS_THRESHOLDS_MS,
   classifyFreshness,
   describeFreshness,
   positionAge,

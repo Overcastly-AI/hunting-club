@@ -1,5 +1,6 @@
 import {
   CheckInError,
+  type ZoneWhere,
   type CheckInBoard,
   type CheckInController,
   type MemberCheckIn,
@@ -7,6 +8,7 @@ import {
   type Placement,
 } from '@huntclub/core';
 import type { DeliveryResult } from '@huntclub/mesh';
+import type { LocationPolicy } from '@huntclub/shared';
 import {
   createContext,
   useCallback,
@@ -41,7 +43,60 @@ export type CheckInRadio = {
    * for free parties.
    */
   club?: { stands: readonly ClubStand[]; zones: readonly ClubZone[] } & StandOccupancy;
+  /**
+   * Location privacy (club only): the club's policy and what our check-in shares under it
+   * (CheckInController), for the Zone only note, "Your club sees", and the widen notice.
+   */
+  sharing?: Pick<CheckInController, 'share' | 'policyWaiting' | 'privacy' | 'current' | 'on'>;
 };
+
+/** What our check-in shares under the club's location policy, as the screens read it. */
+export type LocationSharing = {
+  /** The club's location policy as this phone knows it. */
+  policy: LocationPolicy;
+  showExact: boolean;
+  /** What our open check-in shares (null: checked out). */
+  share: LocationPolicy | null;
+  /** The club went back to Exact; we keep sharing zone only until the next check-in. */
+  policyWaiting: boolean;
+  /** Where our zone-only check-in is (property and zone ids). */
+  where: ZoneWhere | undefined;
+};
+
+function readSharing(sharing: NonNullable<CheckInRadio['sharing']>): LocationSharing {
+  return {
+    policy: sharing.privacy.policy,
+    showExact: sharing.privacy.showExact,
+    share: sharing.share,
+    policyWaiting: sharing.policyWaiting,
+    where: sharing.current?.where,
+  };
+}
+
+/** Location privacy for the club the radio hunts with, kept current; null outside a club. */
+export function useLocationSharing(radio: CheckInRadio | null): LocationSharing | null {
+  const sharing = radio?.sharing;
+  const store = useMemo(() => sharingStore(sharing), [sharing]);
+  return useSyncExternalStore(store.subscribe, store.get);
+}
+
+/** What a check-in shares as a store React can read: the same object until something changes. */
+function sharingStore(sharing: CheckInRadio['sharing']) {
+  let last: LocationSharing | null = sharing ? readSharing(sharing) : null;
+  return {
+    subscribe: (onChange: () => void) => {
+      if (!sharing) return () => undefined;
+      const update = () => {
+        last = readSharing(sharing);
+        onChange();
+      };
+      const offs = [sharing.privacy.on('change', update), sharing.on('change', update)];
+      last = readSharing(sharing); // a change before subscribing
+      return () => offs.forEach((off) => off());
+    },
+    get: () => last,
+  };
+}
 
 export const CheckInRadioContext = createContext<CheckInRadio | null>(null);
 

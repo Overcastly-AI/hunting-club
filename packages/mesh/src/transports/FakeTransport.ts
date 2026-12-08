@@ -704,6 +704,7 @@ export class FakeRadio implements Transport {
     this.learnNodeInfo(p);
     this.deliverFromAir(p, hopLimit, idx);
     this.answerNodeInfoRequest(p, idx);
+    this.answerPositionRequest(p, idx);
     const ch = this.channels[idx]!.settings!;
     return answer(Mesh.Routing_Error.NONE, { name: ch.name, psk: ch.psk });
   }
@@ -781,6 +782,38 @@ export class FakeRadio implements Transport {
     this.answeredRequests.add(key);
     const ch = this.channels[channelIndex]!.settings!;
     this.sendOurNodeInfo(p.from, { name: ch.name, psk: ch.psk }, p.id);
+  }
+
+  /**
+   * Like firmware's PositionModule::allocReply: a position request with want_response gets our
+   * position back on the channel it came on, but only when that channel's position_precision is
+   * non-zero ("Skip location send because precision is set to 0!"): a radio sharing zone only
+   * never answers with its position.
+   */
+  private answerPositionRequest(p: AirPacket, channelIndex: number): void {
+    if (Number(p.data.portnum) !== Portnums.PortNum.POSITION_APP || !p.data.wantResponse) return;
+    const key = `${p.from}:${p.id}:position`;
+    if (this.answeredRequests.has(key)) return; // relay copies of the same request
+    this.answeredRequests.add(key);
+    const precision = this.channels[channelIndex]?.settings?.moduleSettings?.positionPrecision ?? 0;
+    const at = this.ownPosition();
+    if (precision === 0 || !at) return;
+    const payload = toBinary(
+      Mesh.PositionSchema,
+      create(Mesh.PositionSchema, { ...at, precisionBits: precision }),
+    );
+    this.transmitOwn(channelIndex, Portnums.PortNum.POSITION_APP, payload, p.from, p.id);
+  }
+
+  /** Our position as firmware shares it: GPS, else the phone's last. */
+  private ownPosition(): Mesh.Position | undefined {
+    return this.gps
+      ? create(Mesh.PositionSchema, {
+          latitudeI: Math.round(this.gps.lat * 1e7),
+          longitudeI: Math.round(this.gps.lon * 1e7),
+          locationSource: Mesh.Position_LocSource.LOC_INTERNAL,
+        })
+      : this.localPosition;
   }
 
   // ---- Internals ----
@@ -1118,13 +1151,7 @@ export class FakeRadio implements Transport {
    * first channel with a non-zero position_precision. Returns whether it sent one.
    */
   broadcastOwnPosition(): boolean {
-    const at = this.gps
-      ? create(Mesh.PositionSchema, {
-          latitudeI: Math.round(this.gps.lat * 1e7),
-          longitudeI: Math.round(this.gps.lon * 1e7),
-          locationSource: Mesh.Position_LocSource.LOC_INTERNAL,
-        })
-      : this.localPosition;
+    const at = this.ownPosition();
     if (!at) return false;
     const index = this.channels.findIndex(
       (c) =>
@@ -1150,6 +1177,8 @@ export class FakeRadio implements Transport {
     channel: number,
     portnum: Portnums.PortNum,
     payload: Uint8Array,
+    to: number = BROADCAST_ADDR,
+    requestId = 0,
   ): AirResult & { sent: boolean } {
     const ch = this.channels[channel];
     if (
@@ -1162,12 +1191,12 @@ export class FakeRadio implements Transport {
     }
     const r = this.air.transmit(this, {
       from: this.nodeNum,
-      to: BROADCAST_ADDR,
+      to,
       id: this.nextPacketId++,
       hopStart: this.lora.hopLimit || DEFAULT_HOP_LIMIT,
       wantAck: false,
       channel: { name: ch.settings.name, psk: ch.settings.psk },
-      data: create(Mesh.DataSchema, { portnum, payload }),
+      data: create(Mesh.DataSchema, { portnum, payload, requestId }),
     });
     return { ...r, sent: true };
   }

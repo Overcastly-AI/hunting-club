@@ -1,7 +1,15 @@
 import { joinMeta, META_SEPARATOR, type SheetDetent } from '@huntclub/design';
 import { readSignal } from '@huntclub/mesh';
-import { clockReadout, describeAge, describeFreshness, positionAge } from '@huntclub/shared';
-import { Hand, LogOut, MapPin, Repeat2 } from 'lucide-react-native';
+import {
+  POLICY_WIDENED_NOTICE,
+  ZONE_FRESHNESS_THRESHOLDS_MS,
+  clockReadout,
+  describeAge,
+  describeFreshness,
+  positionAge,
+  yourClubSees,
+} from '@huntclub/shared';
+import { Hand, LogOut, MapPin, MapPinned, Repeat2 } from 'lucide-react-native';
 import { Text, View } from 'react-native';
 
 import { StandSquare } from '../../components/StandSquare';
@@ -9,11 +17,11 @@ import { HELP_AUDIENCE_TEXT, type Audience } from '../../domain/audience';
 import { meshSignalWords } from '../../radio/meshSignal';
 import { ASK_FOR_A_HAND } from '../../safety/wording';
 import { makeUiStyles, spacing, tabularNums, uiText, useUiTheme } from '../../theme';
-import { Badge, Button, ListRow, ListRowIcon, ListSection } from '../../ui';
+import { Alert, Badge, Button, ListRow, ListRowIcon, ListSection } from '../../ui';
 import { CHANGE_MODE } from '../../checkin/modes';
 import type { ClubStand } from '../../checkin/placement';
 import { OPEN_STAND, placeLabel } from '../labels';
-import type { HunterOnMap, HunterPlace } from '../types';
+import type { HunterOnMap, HunterPlace, ZoneOnlyHunter } from '../types';
 import { LogHarvestRow } from '../../harvest/LogHarvestRow';
 import { DetentSheet } from './DetentSheet';
 import { HunterRing } from './HunterMarker';
@@ -49,6 +57,8 @@ type Common = {
   onShowStand: (stand: ClubStand) => void;
   /** Everyone out, for the half sheet; a tap on one shows them on the map. */
   hunters: readonly HunterOnMap[];
+  /** Hunters sharing zone only: listed by where they are, never shown as a dot. */
+  zoneOnly?: readonly ZoneOnlyHunter[];
   onShowHunter: (hunter: HunterOnMap) => void;
   now: number;
 };
@@ -59,6 +69,10 @@ export type MapBottomSheetProps = Common &
         state: 'checkedIn';
         place: HunterPlace;
         checkedInAt: number;
+        /** Sharing zone only: where the club sees us, in words ("Zone 3", "On the property"). */
+        clubSees?: string;
+        /** The club went back to Exact: it starts at our next check-in. */
+        policyWidened?: boolean;
         onCheckOut: () => void;
         onChangeMode: () => void;
       }
@@ -118,6 +132,12 @@ export function MapBottomSheet(props: MapBottomSheetProps) {
         </View>
       }
     >
+      {checkedIn && props.clubSees ? (
+        <ListRow leading={<ListRowIcon icon={MapPinned} />} title={yourClubSees(props.clubSees)} />
+      ) : null}
+      {checkedIn && props.policyWidened ? (
+        <Alert variant="info">{POLICY_WIDENED_NOTICE}</Alert>
+      ) : null}
       {checkedIn ? (
         <ListRow
           leading={<ListRowIcon icon={Repeat2} />}
@@ -126,7 +146,12 @@ export function MapBottomSheet(props: MapBottomSheetProps) {
           onPress={props.onChangeMode}
         />
       ) : null}
-      <OutNow hunters={props.hunters} now={props.now} onPress={props.onShowHunter} />
+      <OutNow
+        hunters={props.hunters}
+        zoneOnly={props.zoneOnly ?? []}
+        now={props.now}
+        onPress={props.onShowHunter}
+      />
       {props.nearestStand ? (
         <>
           <ListSection title={NEAREST_STAND} />
@@ -187,21 +212,24 @@ function NearestStandRow({
  */
 function OutNow({
   hunters,
+  zoneOnly,
   now,
   onPress,
 }: {
   hunters: readonly HunterOnMap[];
+  zoneOnly: readonly ZoneOnlyHunter[];
   now: number;
   onPress: (hunter: HunterOnMap) => void;
 }) {
   const styles = useStyles();
+  const count = hunters.length + zoneOnly.length;
   return (
     <View>
       <ListSection
         title={OUT_NOW}
-        aside={<Badge size="count" variant="secondary" label={String(hunters.length)} />}
+        aside={<Badge size="count" variant="secondary" label={String(count)} />}
       />
-      {hunters.length === 0 ? (
+      {count === 0 ? (
         <ListRow title="Nobody else is checked in" />
       ) : (
         hunters.map((hunter) => {
@@ -230,7 +258,34 @@ function OutNow({
           );
         })
       )}
+      {zoneOnly.map((hunter) => (
+        <ZoneOnlyRow key={hunter.id} hunter={hunter} now={now} />
+      ))}
     </View>
+  );
+}
+
+/**
+ * A hunter sharing zone only: their zone in words, with its own freshness (solid under 12 min,
+ * dashed to 30, faded after). No dot to show, so the row is not a button.
+ */
+function ZoneOnlyRow({ hunter, now }: { hunter: ZoneOnlyHunter; now: number }) {
+  const styles = useStyles();
+  const heard = describeFreshness(hunter.heardAt, now, undefined, ZONE_FRESHNESS_THRESHOLDS_MS);
+  const signal = readSignal(hunter.signal, now);
+  const words = signal.kind === 'heard' ? meshSignalWords(signal) : null;
+  return (
+    <ListRow
+      leading={<HunterRing hunter={hunter} now={now} thresholds={ZONE_FRESHNESS_THRESHOLDS_MS} />}
+      title={hunter.displayName}
+      detail={joinMeta([hunter.where, words?.short])}
+      trailing={
+        <Text style={[styles.time, heard.freshness !== 'fresh' && styles.late]}>{heard.short}</Text>
+      }
+      accessibilityLabel={[hunter.displayName, hunter.where, words?.spoken, heard.spoken]
+        .filter(Boolean)
+        .join(', ')}
+    />
   );
 }
 

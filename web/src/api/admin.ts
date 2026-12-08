@@ -96,6 +96,7 @@ export function adminApi(client: ClubApiClient, session?: Pick<ClubSession, 'use
       return club;
     },
     forgetUser: forget,
+    updateClub: (patch) => changeClub((id) => client.updateClub(id, patch)),
     listProperties: () => withClub((id) => client.listProperties(id)),
     createProperty: (property) => changeClub((id) => client.createProperty(id, property)),
     updateProperty: (propertyId, patch) =>

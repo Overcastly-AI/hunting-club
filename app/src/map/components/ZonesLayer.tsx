@@ -1,6 +1,11 @@
 import { AREA_LABEL_SPACING } from '@huntclub/design';
 import type { MapStyleLayer } from '@huntclub/shared';
-import { zoneDashes, zoneLayers } from '@huntclub/shared/clubLayers';
+import {
+  ZONE_OCCUPIED_PROP,
+  occupiedZoneLayer,
+  zoneDashes,
+  zoneLayers,
+} from '@huntclub/shared/clubLayers';
 import {
   GeoJSONSource,
   Layer,
@@ -34,13 +39,15 @@ export function StyleLayer({ layer }: { layer: MapStyleLayer }) {
  * the same in both themes like the other map symbols; on the light Topo basemap the halo is drawn
  * whole. The Map tab (every member), the clubhouse board and the club map editor draw it.
  * `opacity` (the Map layers sheet's Low, Medium or Full) fades the wash, the halo and the dashes
- * together.
+ * together. A zone with a hunter sharing zone only in it (`occupied`, by zone id) gets a stronger
+ * wash (`occupiedZoneLayer`): Location privacy shows where they are without a dot.
  */
 export function ZonesLayer({
   zones,
   onLight,
   id = 'club-zones',
   opacity = 1,
+  occupied,
 }: {
   zones: readonly LabelledZone[];
   onLight: boolean;
@@ -48,17 +55,19 @@ export function ZonesLayer({
   id?: string;
   /** The hunter's chosen opacity for club zones (shared `overlayOpacity`). */
   opacity?: number;
+  /** Zones (by id) with a hunter sharing zone only in them. */
+  occupied?: ReadonlySet<string>;
 }) {
   const shapes = useMemo<GeoJSON.FeatureCollection>(
     () => ({
       type: 'FeatureCollection',
       features: zones.map((zone) => ({
         type: 'Feature' as const,
-        properties: { name: zone.name },
+        properties: { name: zone.name, [ZONE_OCCUPIED_PROP]: occupied?.has(zone.id) ?? false },
         geometry: zone.boundary as unknown as GeoJSON.Geometry,
       })),
     }),
-    [zones],
+    [zones, occupied],
   );
   const dashes = useMemo<GeoJSON.FeatureCollection>(
     () => ({
@@ -76,6 +85,7 @@ export function ZonesLayer({
         {layers.shapes.map((layer) => (
           <StyleLayer key={layer.id} layer={layer} />
         ))}
+        {occupied?.size ? <StyleLayer layer={occupiedZoneLayer(id, picture, { opacity })} /> : null}
       </GeoJSONSource>
       {/* Mounted after the outlines' source, so the dashes stack over the halo. */}
       <GeoJSONSource id={`${id}-dashes`} data={dashes}>

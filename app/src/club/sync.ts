@@ -10,10 +10,12 @@
  */
 import { decodeJoinUrl } from '@huntclub/mesh';
 import {
+  APP_FEATURE_LEVEL,
   ClubApiRequestError,
   isMyClub,
   REDEEM_INVITE_ERRORS,
   type ClubApiClient,
+  type Member,
   type MemberJoin,
   type MyClub,
   type RedeemInviteError,
@@ -83,6 +85,7 @@ export async function joinClubFromLink(
   await saveJoinedClub(db, {
     clubId: link.target.clubId,
     clubName: link.target.clubName,
+    policy: link.target.policy,
     inviteToken: link.target.inviteToken,
     displayName: profile.displayName,
     initials: profile.initials,
@@ -141,12 +144,25 @@ export async function syncClub(
     },
     now,
   );
+  await reportAppLevel(api, redeemed ?? found.membership);
   // The club's map packs are a bonus: a failed download never fails the club sync.
   if (mapPacks) {
     await syncClubMapPacks(db, api, mapPacks.files, mapPacks.env, clubId, now).catch(
       () => undefined,
     );
   }
+}
+
+/**
+ * Tells the club what this app knows (Member.appLevel), when its roster has an older level: the
+ * admin can choose Zone only once every member's app knows the location policy. A failure is
+ * tried again at the next sync.
+ */
+async function reportAppLevel(api: ClubApiClient, membership: Member): Promise<void> {
+  if ((membership.appLevel ?? 0) >= APP_FEATURE_LEVEL) return;
+  await api
+    .updateMemberProfile(membership.clubId, membership.userId, { appLevel: APP_FEATURE_LEVEL })
+    .catch(() => undefined);
 }
 
 /** What a sync of every club could not do: clubs it could not reach, and invites refused. */

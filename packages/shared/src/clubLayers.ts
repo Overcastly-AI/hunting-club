@@ -87,6 +87,30 @@ export function zoneLayers(
   };
 }
 
+/** The feature property that marks an occupied zone (a hunter sharing zone only is in it). */
+export const ZONE_OCCUPIED_PROP = 'occupied';
+
+/**
+ * The stronger wash on zones with a hunter sharing zone only in them, on the zones' source `id`
+ * (features with `occupied: true`): drawn over the light wash, under the outline.
+ */
+export function occupiedZoneLayer(
+  id: string,
+  colors: ZoneColors,
+  { opacity = 1 }: { opacity?: number } = {},
+): MapStyleLayer {
+  return {
+    id: `${id}-occupied`,
+    type: 'fill',
+    source: id,
+    filter: ['==', ['get', ZONE_OCCUPIED_PROP], true],
+    paint: {
+      'fill-color': colors.color,
+      'fill-opacity': (areaOutline.occupiedFillOpacity - areaOutline.fillOpacity) * opacity,
+    },
+  };
+}
+
 /**
  * The club's property line's layers on the source `id` (its polygon), bottom first: the dark
  * casing (`${id}-casing`), then the heavy stroke in the theme's property colour (`${id}-stroke`),

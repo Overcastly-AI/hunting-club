@@ -61,6 +61,8 @@ it('joins offline from the link: club, radio key and invite saved, nothing sent'
       pendingInvite: true,
       syncedAt: null,
       graceMinutes: 30,
+      locationPolicy: 'exact',
+      showExact: false,
     },
   ]);
   expect(await loadPendingInvite(d, CLUB_ID)).toEqual({ token: INVITE_TOKEN, ...profile });

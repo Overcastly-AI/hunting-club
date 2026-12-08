@@ -2,6 +2,7 @@ import { encodeJoinUrl, nodeId } from '@huntclub/mesh';
 import {
   CLUB_PRICING,
   CLUB_QR_SCAN_PATH,
+  clubLocationPolicy,
   ClubApiRequestError,
   DAY_MS,
   isLiveInvite,
@@ -355,7 +356,7 @@ function clubQrFor({ channelSet, club }: JoinParts, invite: Invite): ClubQr {
     kind: 'club',
     clubId: invite.clubId,
     inviteToken: invite.token,
-    ...(club ? { clubName: club.name } : {}),
+    ...(club ? { clubName: club.name, policy: clubLocationPolicy(club) } : {}),
   } as const;
   return {
     // The one join-link builder (@huntclub/mesh); the https form works in any camera app.

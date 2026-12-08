@@ -8,6 +8,10 @@
  * (helpAnswers.ts) and also counts as having seen it. `cancel()` ends the request whether or not
  * anyone saw it ("I'm OK"), and tells everyone with a HelpEnded so their phones close it too.
  *
+ * Under the club's Zone only policy an open request still shares our exact location (the safety
+ * override, docs/SPEC.md "Location privacy"): the HelpRequest always carries our pin, and while it
+ * is open the radio shares positions (LocationPrivacy.helpOpen) until it ends.
+ *
  * Retries reuse the message id (receivers de-duplicate and re-send their
  * receipt) under a new packet id, on the shared must-arrive schedule (retry.ts:
  * exponential backoff, no piling copies into the radio queue, harder backoff
@@ -21,7 +25,7 @@ import {
   type LatLon,
   type Unsubscribe,
 } from '@huntclub/mesh';
-import type { CheckInController } from './checkIn';
+import { zoneWhereFields, type CheckInController } from './checkIn';
 import { resolveContext, unixSeconds, type CoreContext, type ResolvedContext } from './context';
 import { onReceipt } from './receipts';
 import { replyTo, responseOf, withLatestAnswer, type HelpResponse } from './helpAnswers';
@@ -147,8 +151,15 @@ export class HelpRequester extends Emitter<{ change: HelpState }> {
       startedAt: now(),
     };
     this.note = note;
+    this.followOpen();
     this.retrier.start();
     return this.current!;
+  }
+
+  /** The safety override: exact location goes out while our request is open. */
+  private followOpen(): void {
+    const s = this.state;
+    this.opts.checkIns?.privacy.setHelpOpen(s !== null && s.status !== 'cancelled');
   }
 
   /** The request to keep until it ends (null once ended or never asked). */
@@ -184,6 +195,7 @@ export class HelpRequester extends Emitter<{ change: HelpState }> {
       startedAt: saved.startedAt,
     };
     this.note = saved.note;
+    this.followOpen();
     this.emit('change', this.current!);
     if (this.state.status !== 'sending') return true;
     const { client } = this.ctx;
@@ -208,6 +220,7 @@ export class HelpRequester extends Emitter<{ change: HelpState }> {
     const s = this.state;
     if (!s || s.status === 'cancelled') return;
     s.status = 'cancelled';
+    this.followOpen();
     this.retrier.stop();
     this.offReady?.();
     this.offReady = undefined;
@@ -239,7 +252,11 @@ export class HelpRequester extends Emitter<{ change: HelpState }> {
       time: unixSeconds(now()),
     };
     const open = this.opts.checkIns?.current;
-    if (open) {
+    if (open && this.opts.checkIns?.share === 'zone') {
+      // Sharing zone only: the zone our club knows, beside the exact pin (the override).
+      msg.mode = open.placement.mode;
+      Object.assign(msg, zoneWhereFields(open.where));
+    } else if (open) {
       msg.mode = open.placement.mode;
       if ('standId' in open.placement && open.placement.standId)
         msg.standId = open.placement.standId;

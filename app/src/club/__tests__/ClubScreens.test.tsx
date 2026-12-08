@@ -1,6 +1,12 @@
 // Club mode on the Club tab and the join screen, on an in-memory database and a
 // fake club API (no network, no native modules).
-import { ClubApiRequestError } from '@huntclub/shared';
+import {
+  ClubApiRequestError,
+  LOCATION_POLICY_LABELS,
+  LOCATION_POLICY_SET_BY_ADMIN,
+  SHOW_EXACT_LOCATION,
+  zoneOnlyWaitsFor,
+} from '@huntclub/shared';
 import { Fragment } from 'react';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react-native';
 
@@ -566,5 +572,50 @@ describe('two clubs with the same name (audit R8)', () => {
     expect(await screen.findByText(clubCopy.section.clubCodeNeeded)).toBeTruthy();
     expect(screen.queryByText(clubCopy.section.onRadio)).toBeNull();
     expect(screen.queryByText(clubCopy.section.useOnRadio)).toBeNull();
+  });
+});
+
+describe('Location sharing (Milestone 17)', () => {
+  const PAID = '2027-02-01T00:00:00.000Z';
+  async function open(api: ReturnType<typeof fakeClubApi>) {
+    const view = await setup({ session: fakeSession(true), api, secrets: memorySecureStorage() });
+    await render(view.wrap(<ClubSection now={() => NOW} />));
+    await screen.findByRole('header', { name: 'Oak Ridge' });
+    return view;
+  }
+
+  it('a member reads the policy their admin set, and cannot change it', async () => {
+    await open(fakeClubApi({ onRoster: true, featuresUntil: PAID }));
+    expect(screen.getByText(LOCATION_POLICY_LABELS.exact)).toBeTruthy();
+    expect(screen.getByText(new RegExp(LOCATION_POLICY_SET_BY_ADMIN))).toBeTruthy();
+    expect(screen.queryByRole('radio')).toBeNull();
+    // Under Exact, nobody can choose zone only: no switch.
+    expect(screen.queryByText(SHOW_EXACT_LOCATION)).toBeNull();
+  });
+
+  it('an admin picks Zone only; then everyone has their own Show my exact location', async () => {
+    const api = fakeClubApi({ onRoster: true, admin: true, featuresUntil: PAID });
+    const { db } = await open(api);
+    await fireEvent.press(
+      screen.getByRole('radio', { name: new RegExp(LOCATION_POLICY_LABELS.zone) }),
+    );
+    await waitFor(() =>
+      expect(api.updateClub).toHaveBeenCalledWith(CLUB_ID, { locationPolicy: 'zone' }),
+    );
+    const toggle = await screen.findByRole('switch', { name: SHOW_EXACT_LOCATION });
+    await fireEvent.press(toggle);
+    await waitFor(async () => expect((await loadClubs(db))[0]?.showExact).toBe(true));
+  });
+
+  it("says why the club won't take Zone only yet (members' apps), in the club's words", async () => {
+    const api = fakeClubApi({ onRoster: true, admin: true, featuresUntil: PAID, zoneOnlyWaits: 2 });
+    await open(api);
+    await fireEvent.press(
+      screen.getByRole('radio', { name: new RegExp(LOCATION_POLICY_LABELS.zone) }),
+    );
+    expect(await screen.findByText(zoneOnlyWaitsFor(2))).toBeTruthy();
+    expect(
+      screen.getByRole('radio', { name: new RegExp(LOCATION_POLICY_LABELS.exact) }),
+    ).toHaveProp('accessibilityState', expect.objectContaining({ checked: true }));
   });
 });

@@ -20,6 +20,11 @@ export const JOIN_PARAMS = {
   invite: 'invite',
   /** Club invites only, optional: the club's name, for the invite page's heading. */
   clubName: 'name',
+  /**
+   * Club invites only, optional: the club's location policy (`exact` or `zone`), so a member who
+   * joins offline never shares more than the club allows. Older links have none: exact.
+   */
+  policy: 'policy',
 } as const;
 
 export type JoinKind = 'club' | 'party';

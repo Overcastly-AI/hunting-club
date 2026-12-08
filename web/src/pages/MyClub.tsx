@@ -54,6 +54,17 @@ import {
   SUBSCRIPTION_STATUS_LABELS,
   SUN,
   sunReadout,
+  ClubApiRequestError,
+  clubLocationPolicy,
+  isActiveMembership,
+  LOCATION_POLICIES,
+  LOCATION_POLICY_HINTS,
+  LOCATION_POLICY_LABELS,
+  LOCATION_POLICY_SET_BY_ADMIN,
+  LOCATION_SHARING_TITLE,
+  membersBehindForZoneOnly,
+  zoneOnlyWaitsFor,
+  type LocationPolicy,
   type Zone,
   type Club,
   type DrawAction,
@@ -101,7 +112,9 @@ import {
   CircleCheck,
   Clock,
   CreditCard,
+  Crosshair,
   Info,
+  MapPinned,
   Package,
   PenLine,
   Pentagon,
@@ -123,6 +136,7 @@ import { useMediaQuery } from '@huntclub/ui/hooks/use-media-query';
 import { StandStatus } from '../components/StandStatus';
 import { standIcon } from '../components/standIcons';
 import { BusyButton } from '../components/BusyButton';
+import { ChoiceGroup } from '../components/ChoiceGroup';
 import { formActions, formColumn, formError, formNote } from '../components/formText';
 import { LabelledField } from '../components/LabelledField';
 import { PAGE_COLUMN } from '../shell/layout';
@@ -812,6 +826,12 @@ function ClubView(props: { api: ClubApi; club: Club; created: boolean }) {
                 : {})}
             />
             <ClubSummary details={value} />
+            <LocationSharing
+              api={props.api}
+              club={club}
+              members={value.members ?? []}
+              admin={canDraw}
+            />
             <MapKey />
           </>
         )}
@@ -1441,6 +1461,82 @@ function ClubSummary({ details }: { details: ClubDetails }) {
           </li>
         ))}
       </ul>
+    </section>
+  );
+}
+
+const POLICY_ICONS: Record<LocationPolicy, LucideIcon> = { exact: Crosshair, zone: MapPinned };
+
+/**
+ * Location sharing (Milestone 17): the club's policy, Exact location or Zone only. Admins pick it;
+ * Zone only waits until every active member's app knows it (named here from the roster; the
+ * club API refuses it too). Members read it. Hunters' own Show my exact location is on their phone.
+ */
+function LocationSharing(props: {
+  api: ClubApi;
+  club: Club;
+  members: readonly Member[];
+  admin: boolean;
+}) {
+  const [policy, setPolicy] = useState(() => clubLocationPolicy(props.club));
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const choose = async (next: LocationPolicy) => {
+    if (next === policy || busy) return;
+    setError(null);
+    if (next === 'zone') {
+      const now = new Date();
+      const behind = membersBehindForZoneOnly(
+        props.members.filter((m) => isActiveMembership(m, now)),
+      );
+      if (behind.length > 0) {
+        setError(zoneOnlyWaitsFor(behind.map((m) => m.displayName)));
+        return;
+      }
+    }
+    setBusy(true);
+    try {
+      setPolicy(clubLocationPolicy(await props.api.updateClub({ locationPolicy: next })));
+    } catch (e) {
+      setError(
+        isOffline(e)
+          ? 'No connection. Try again when you are online.'
+          : e instanceof ClubApiRequestError && e.code === 'conflict'
+            ? e.message
+            : 'Could not change location sharing. Try again.',
+      );
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <section className={cn(panelSection, 'grid gap-2')} aria-labelledby="location-sharing">
+      <SectionHead id="location-sharing" title={LOCATION_SHARING_TITLE} />
+      {props.admin ? (
+        <ChoiceGroup
+          label="What the club sees of a checked-in hunter"
+          value={policy}
+          onChange={(next) => void choose(next)}
+          choices={LOCATION_POLICIES.map((value) => ({
+            value,
+            label: LOCATION_POLICY_LABELS[value],
+            icon: POLICY_ICONS[value],
+            hint: LOCATION_POLICY_HINTS[value],
+          }))}
+        />
+      ) : (
+        <p className="m-0">
+          {LOCATION_POLICY_LABELS[policy]}.{' '}
+          <span className="text-muted-foreground">
+            {LOCATION_POLICY_HINTS[policy]} {LOCATION_POLICY_SET_BY_ADMIN}
+          </span>
+        </p>
+      )}
+      {error ? (
+        <p className={formError} role="alert">
+          {error}
+        </p>
+      ) : null}
     </section>
   );
 }

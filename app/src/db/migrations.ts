@@ -6,7 +6,7 @@ import {
   TEXT_SIZE_PREFERENCES,
   THEME_PREFERENCES,
 } from '@huntclub/design';
-import { MEMBER_ROLES, STAND_TYPES } from '@huntclub/shared';
+import { LOCATION_POLICIES, MEMBER_ROLES, STAND_TYPES } from '@huntclub/shared';
 
 import { CHAT_ITEM_KINDS, SEND_STATES } from '../chat/model';
 import { AUDIENCES } from '../domain/audience';
@@ -599,6 +599,17 @@ ALTER TABLE pending_club_sync_next RENAME TO pending_club_sync;
 UPDATE refused_club_edits SET key = ${zoneKey}, kind = ${zoneKind} WHERE kind = 'area';
 `;
 
+/**
+ * Location privacy (docs/SPEC.md "Location privacy"): each club's location policy as this phone
+ * last learned it (sync, the Club QR code, the mesh; null: never learned, Exact location), and
+ * the hunter's own Show my exact location for that club (on this phone only, off by default).
+ * Check-ins and others' zones are kept in the safety snapshot (JSON), so no column changes there.
+ */
+const locationPrivacy = `
+ALTER TABLE groups ADD COLUMN location_policy TEXT CHECK (location_policy IN (${sqlList(LOCATION_POLICIES)}));
+ALTER TABLE groups ADD COLUMN show_exact_location INTEGER NOT NULL DEFAULT 0;
+`;
+
 export const migrations: readonly Migration[] = [
   { version: 1, name: 'initial local schema', sql: initialSchema },
   { version: 2, name: 'map pack downloads', sql: mapPackDownloads },
@@ -626,4 +637,5 @@ export const migrations: readonly Migration[] = [
   { version: 24, name: 'last known place', sql: lastKnownPlace },
   { version: 25, name: 'club properties', sql: clubProperties },
   { version: 26, name: 'club zones', sql: clubZones },
+  { version: 27, name: 'location privacy', sql: locationPrivacy },
 ];

@@ -1,5 +1,5 @@
 import { mapChrome, type UiColorName } from '@huntclub/design';
-import { describeFreshness, type Freshness } from '@huntclub/shared';
+import { describeFreshness, type Freshness, type FreshnessThresholds } from '@huntclub/shared';
 import { Text, View } from 'react-native';
 
 import { makeUiStyles, opacity, uiText, useTextScale, useUiTheme } from '../../theme';
@@ -38,11 +38,21 @@ export const FRESHNESS_RING: Record<
  * A hunter's initials (13/600) in a 32 px circle on `--card`, ringed 2 px by their freshness
  * (redesign spec 3, HunterMarker): on the map, and as the avatar of their row in the sheet.
  */
-export function HunterRing({ hunter, now }: Pick<Props, 'hunter' | 'now'>) {
+export function HunterRing({
+  hunter,
+  now,
+  thresholds,
+}: {
+  hunter: Pick<HunterOnMap, 'heardAt' | 'initials'>;
+  now: number;
+  /** A zone's freshness for a hunter sharing zone only (ZONE_FRESHNESS_THRESHOLDS_MS). */
+  thresholds?: FreshnessThresholds;
+}) {
   const styles = useStyles();
   const ui = useUiTheme();
   const { maxMultiplier } = useTextScale();
-  const ring = FRESHNESS_RING[describeFreshness(hunter.heardAt, now).freshness];
+  const ring =
+    FRESHNESS_RING[describeFreshness(hunter.heardAt, now, undefined, thresholds).freshness];
   return (
     <View
       testID="freshness-ring"

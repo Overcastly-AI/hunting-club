@@ -58,6 +58,19 @@ export const STAND_STATUS_LABELS = { open: 'Available', closed: 'Closed' } as co
 export const zoneStandsLabel = (count: number) =>
   count === 0 ? 'No stands in it' : `${pluralize(count, 'stand')} in it`;
 
+/**
+ * A club's location policy (docs/SPEC.md "Location privacy"): what a checked-in hunter shares.
+ * `exact`: everyone shares their exact location (the default, and every free party's).
+ * `zone`: only the property and zone, unless the hunter turns on Show my exact location. The same
+ * keys say what one hunter shares (a CheckIn's `share`). Wire codes: @huntclub/mesh
+ * LOCATION_SHARE_CODES.
+ */
+export const LOCATION_POLICIES = ['exact', 'zone'] as const;
+export const LocationPolicySchema = z.enum(LOCATION_POLICIES);
+export type LocationPolicy = z.infer<typeof LocationPolicySchema>;
+/** Owner rule (2026-12-08): a new club starts at Exact location; exact is the lowest level. */
+export const DEFAULT_LOCATION_POLICY: LocationPolicy = 'exact';
+
 /** Harvest sex keys. Their wire codes live in @huntclub/mesh (HARVEST_SEX_CODES). */
 export const HARVEST_SEXES = ['male', 'female', 'unknown'] as const;
 export const HarvestSexSchema = z.enum(HARVEST_SEXES);

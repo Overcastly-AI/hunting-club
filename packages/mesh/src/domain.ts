@@ -8,7 +8,11 @@
  * stored in the club cloud data, so its keys come from @huntclub/shared (the
  * hand-written domain enums); this file only adds the frozen wire codes.
  */
-import { HARVEST_SEXES, type HarvestSex as HarvestSexKey } from '@huntclub/shared';
+import {
+  HARVEST_SEXES,
+  type HarvestSex as HarvestSexKey,
+  type LocationPolicy,
+} from '@huntclub/shared';
 
 export { HARVEST_SEXES, type HarvestSexKey };
 
@@ -45,6 +49,19 @@ export const HARVEST_SEX_CODES = {
 } as const satisfies Record<HarvestSexKey, number>;
 /** A harvest-sex wire code (0 = unknown, the omitted default). */
 export type HarvestSex = (typeof HARVEST_SEX_CODES)[HarvestSexKey];
+
+/**
+ * Wire codes for what a hunter shares (a CheckIn's `share`) and for a club's location policy (a
+ * StandListVersion's `policy`): the same keys, LOCATION_POLICIES from @huntclub/shared. Protocol
+ * values: never renumber or reuse one; `satisfies` fails the typecheck if a key is added there
+ * without a code here.
+ */
+export const LOCATION_SHARE_CODES = {
+  exact: 1,
+  zone: 2,
+} as const satisfies Record<LocationPolicy, number>;
+/** A location-share (or policy) wire code. */
+export type LocationShareCode = (typeof LOCATION_SHARE_CODES)[LocationPolicy];
 
 /** Inverts a code → key table, so the reverse mapping is derived, never retyped. */
 function invert<K extends number, V extends string>(table: Record<K, V>): Record<V, K> {
@@ -87,6 +104,8 @@ export const CHECK_IN_MODE_BY_KEY = invert(CHECK_IN_MODE_KEYS);
 export const SHARED_SHAPE_KIND_BY_KEY = invert(SHARED_SHAPE_KIND_KEYS);
 /** Wire code → database key for harvest sex. */
 export const HARVEST_SEX_KEYS = invertCodes(HARVEST_SEX_CODES);
+/** Wire code → key for a location share or policy. */
+export const LOCATION_SHARE_KEYS = invertCodes(LOCATION_SHARE_CODES);
 
 /** Values of a numeric TypeScript enum (skips the reverse-mapping keys). */
 export function enumValues<E extends Record<string, string | number>>(e: E): number[] {

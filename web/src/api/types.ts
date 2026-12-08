@@ -7,6 +7,7 @@ import type {
   StandUpdate,
   Club,
   ClubCreateRequest,
+  ClubUpdate,
   Harvest,
   Invite,
   InviteCreate,
@@ -58,6 +59,8 @@ export interface ClubApi {
   /** Forgets everything kept for the signed-in account (its selected club). On sign-out. */
   forgetUser(): void;
   createClub(request: ClubCreateRequest): Promise<Club>;
+  /** Admins: the club's own settings (its location policy). */
+  updateClub(patch: ClubUpdate): Promise<Club>;
   /** The club's properties (each with its line, acreage and map pack). */
   listProperties(): Promise<readonly Property[]>;
   /** Admins: adds, renames, redraws and removes properties (the shared rule checks them first). */

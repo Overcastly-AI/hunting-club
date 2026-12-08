@@ -85,7 +85,7 @@ it('says an admin’s map edit over the radio once it reaches the club, once', a
   advance(1000);
   await fireEvent.press(screen.getByText(SAVE));
   await waitFor(() => expect(watch.announce).toHaveBeenCalledTimes(1));
-  expect(watch.announce).toHaveBeenCalledWith(NOW + 1000);
+  expect(watch.announce).toHaveBeenCalledWith(NOW + 1000, 'exact');
   await act(async () => undefined);
   expect(watch.announce).toHaveBeenCalledTimes(1);
 });

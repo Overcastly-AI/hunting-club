@@ -28,7 +28,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useChatItems } from '../chat/chatStore';
 import { conversationItems, type ShapeItem } from '../chat/model';
 import { shapeOverlay, useShapeOverlay } from '../chat/shapeOverlay';
-import { useCheckInState, useClubStands } from '../checkin/CheckInRadio';
+import { useCheckInState, useClubStands, useLocationSharing } from '../checkin/CheckInRadio';
 import { overdueTime } from '../checkin/overdueNote';
 import { clubPlaceNames, sortStands, type ClubStand } from '../checkin/placement';
 import { useClubGround, useClubMapPacks, usePropertySelection } from '../club/ClubProvider';
@@ -89,13 +89,19 @@ import { YouMarker } from './components/YouMarker';
 import { useNow } from '../hooks/useNow';
 import { useReduceMotion } from '../hooks/useReduceMotion';
 import { useMapData, type MapDataSource } from './dataSource';
-import { clubPacksFor, fittedProperties, PROPERTY_FIT_PAD, propertyBounds } from './clubGround';
+import {
+  clubPacksFor,
+  fittedProperties,
+  PROPERTY_FIT_PAD,
+  propertyBounds,
+  zoneOccupancy,
+} from './clubGround';
 import { boundsAround, cameraViewOf, distanceMeters, formatDistance, type CameraView } from './geo';
 import { describeMeshStatus } from './meshStatus';
 import type { Bounds } from './tiles';
 import { flyToPosition, initialViewOf, moveCameraTo } from './resetCamera';
 import { useLayerChoices } from './useLayerChoices';
-import { placeOf } from './place';
+import { placeOf, zoneOnlyWords } from './place';
 import { mapLabels, splitPropertyNames } from './mapLabels';
 import { savedAreasOf, viewNotSaved } from './mapPacks';
 import { useMapPacks } from './useMapPacks';
@@ -236,12 +242,15 @@ export function MapScreen({
   // The property picked (its name tapped here, or Show on map on the Club tab): Fit fits it.
   const { propertyId: selectedProperty, selectProperty } = usePropertySelection();
   // Every property's name and acreage, placed by the same rule after the zones' (it gives way).
+  // Zones with hunters sharing zone only in them: a stronger wash, and who is there in the name.
+  const zoneOnly = data.zoneOnly;
+  const occupancy = useMemo(
+    () => zoneOccupancy(groundZones ?? [], zoneOnly ?? []),
+    [groundZones, zoneOnly],
+  );
   const namedGround = useMemo(
-    () => [
-      ...(layers.areas ? (groundZones ?? []) : []),
-      ...propertyNamePlaces(groundProperties ?? []),
-    ],
-    [groundProperties, groundZones, layers.areas],
+    () => [...(layers.areas ? occupancy.zones : []), ...propertyNamePlaces(groundProperties ?? [])],
+    [groundProperties, occupancy, layers.areas],
   );
 
   const conditionsPlace = you ?? (view.zoom >= CONDITIONS_MIN_ZOOM ? view.center : null);
@@ -545,6 +554,7 @@ export function MapScreen({
     bottom: footerAt.lift + FOOTER_ABOVE_PEEK + footerHeight + mapChrome.legend.gap,
   };
   const names = clubPlaceNames(radio?.club);
+  const sharing = useLocationSharing(radio);
   const hasZones = !!groundZones?.length;
 
   // At full a bottom sheet covers the map with its own header: the pill, stack and footer hide.
@@ -574,6 +584,7 @@ export function MapScreen({
     nearestStand,
     onShowStand: showStand,
     hunters: data.hunters,
+    zoneOnly: zoneOnly ?? [],
     onShowHunter: showHunter,
     now,
   };
@@ -602,6 +613,7 @@ export function MapScreen({
               zones={groundZones}
               onLight={onLight}
               opacity={overlayOpacity(choices, 'areas')}
+              occupied={occupancy.occupied}
             />
           ) : null}
           {groundProperties?.length ? (
@@ -793,6 +805,16 @@ export function MapScreen({
           state="checkedIn"
           place={placeOf(current.placement, names)}
           checkedInAt={current.checkedInAt}
+          {...(sharing?.share === 'zone'
+            ? {
+                clubSees: zoneOnlyWords(current.where ?? {}, {
+                  ...names,
+                  property: (id) => groundProperties?.find((p) => p.meshId === id)?.name,
+                  propertyCount: groundProperties?.length ?? 0,
+                }),
+              }
+            : {})}
+          policyWidened={sharing?.policyWaiting ?? false}
           onCheckOut={() => setPanel('checkOut')}
           onChangeMode={() => router.navigate('/check-in')}
         />

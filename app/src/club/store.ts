@@ -6,19 +6,22 @@
  * invite still to redeem), and the club's properties, stands and zones with their mesh ids.
  */
 import { type ChannelSet, clubChannelSet, decodeJoinUrl } from '@huntclub/mesh';
-import type {
-  Zone,
-  Club,
-  Entitlement,
-  Member,
-  MemberRole,
-  Polygon,
-  Property,
-  Stand,
-  StandType,
+import {
+  DEFAULT_LOCATION_POLICY,
+  clubLocationPolicy,
+  type Zone,
+  type Club,
+  type Entitlement,
+  type LocationPolicy,
+  type Member,
+  type MemberRole,
+  type Polygon,
+  type Property,
+  type Stand,
+  type StandType,
 } from '@huntclub/shared';
 
-import type { ClubZone, ClubStand } from '../checkin/placement';
+import type { ClubProperty, ClubZone, ClubStand } from '../checkin/placement';
 import type { SqlDatabase } from '../db/types';
 import { renumberingOf, unsyncedPlaceIds, type Renumbered } from './edits';
 import { saveClubMembers } from './members';
@@ -39,6 +42,10 @@ export type LocalClub = {
   syncedAt: number | null;
   /** Overdue grace time the club admin set (minutes). */
   graceMinutes: number;
+  /** The club's location policy as this phone last learned it (sync, Club QR code, the mesh). */
+  locationPolicy: LocationPolicy;
+  /** Show my exact location, the hunter's own choice for this club under Zone only. */
+  showExact: boolean;
 };
 
 /** What a sync downloads for one club. */
@@ -65,6 +72,14 @@ const flag = (b: boolean) => (b ? 1 : 0);
 const parsePolygon = (json: string | null) => (json ? (JSON.parse(json) as Polygon | null) : null);
 
 /**
+ * An offline source (a Club QR code, the mesh) may narrow the saved policy to Zone only, or fill
+ * one never learned, but never widens it: only the club sync says the club went back to Exact.
+ */
+const NARROWED_POLICY = `CASE WHEN excluded.location_policy = 'zone' OR groups.location_policy IS NULL
+       THEN COALESCE(excluded.location_policy, groups.location_policy)
+       ELSE groups.location_policy END`;
+
+/**
  * Saves a club joined from a Club QR code (works offline). Keeps any synced data. The invite
  * waits to be redeemed unless the club is already this account's (`userId`, the signed-in
  * account, if any) by its last sync: a club another account synced on this phone, or one this
@@ -77,6 +92,8 @@ export async function saveJoinedClub(
     clubId: string;
     /** The club's name as the Club QR code carries it (older codes have none). */
     clubName?: string | undefined;
+    /** The club's location policy as the Club QR code carries it (older codes have none). */
+    policy?: LocationPolicy | undefined;
     inviteToken: string;
     displayName: string;
     initials: string;
@@ -87,19 +104,21 @@ export async function saveJoinedClub(
 ): Promise<void> {
   await db.runAsync(
     `INSERT INTO groups (id, kind, name, pending_invite, pending_display_name,
-                         pending_initials, updated_at)
-     VALUES (?, 'club', ?, ?, ?, ?, ?)
+                         pending_initials, location_policy, updated_at)
+     VALUES (?, 'club', ?, ?, ?, ?, ?, ?)
      ON CONFLICT (id) DO UPDATE SET
        pending_invite = CASE WHEN my_role IS NOT NULL AND my_user_id = ? THEN NULL
                              ELSE excluded.pending_invite END,
        pending_display_name = excluded.pending_display_name,
        pending_initials = excluded.pending_initials,
+       location_policy = ${NARROWED_POLICY},
        updated_at = excluded.updated_at`,
     join.clubId,
     join.clubName ?? UNSYNCED_CLUB_NAME,
     join.inviteToken,
     join.displayName,
     join.initials,
+    join.policy ?? null,
     join.now,
     join.userId ?? null,
   );
@@ -151,12 +170,14 @@ export async function saveClubSnapshot(
   const { club, membership, entitlement } = snap;
   await db.withTransactionAsync(async () => {
     await db.runAsync(
-      `INSERT INTO groups (id, kind, name, region, overdue_grace_minutes, my_user_id, my_role,
-                           subscription_status, features_until, synced_at, updated_at)
-       VALUES (?, 'club', ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      `INSERT INTO groups (id, kind, name, region, overdue_grace_minutes, location_policy,
+                           my_user_id, my_role, subscription_status, features_until, synced_at,
+                           updated_at)
+       VALUES (?, 'club', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
        ON CONFLICT (id) DO UPDATE SET
          name = excluded.name, region = excluded.region,
          overdue_grace_minutes = excluded.overdue_grace_minutes,
+         location_policy = excluded.location_policy,
          my_user_id = excluded.my_user_id, my_role = excluded.my_role,
          subscription_status = excluded.subscription_status,
          features_until = excluded.features_until, synced_at = excluded.synced_at,
@@ -166,6 +187,7 @@ export async function saveClubSnapshot(
       club.name,
       club.region,
       club.overdueGraceMinutes,
+      clubLocationPolicy(club),
       membership.userId,
       membership.role,
       entitlement.status ?? null,
@@ -237,11 +259,14 @@ type ClubRow = {
   pending_invite: string | null;
   synced_at: number | null;
   overdue_grace_minutes: number;
+  location_policy: LocationPolicy | null;
+  show_exact_location: number;
 };
 
 export async function loadClubs(db: SqlDatabase): Promise<LocalClub[]> {
   const rows = await db.getAllAsync<ClubRow>(
-    `SELECT id, name, my_user_id, my_role, features_until, pending_invite, synced_at, overdue_grace_minutes
+    `SELECT id, name, my_user_id, my_role, features_until, pending_invite, synced_at,
+            overdue_grace_minutes, location_policy, show_exact_location
      FROM groups WHERE kind = 'club' ORDER BY name, id`,
   );
   return rows.map((r) => ({
@@ -253,7 +278,45 @@ export async function loadClubs(db: SqlDatabase): Promise<LocalClub[]> {
     pendingInvite: r.pending_invite !== null,
     syncedAt: r.synced_at,
     graceMinutes: r.overdue_grace_minutes,
+    locationPolicy: r.location_policy ?? DEFAULT_LOCATION_POLICY,
+    showExact: r.show_exact_location === 1,
   }));
+}
+
+/**
+ * The club's policy heard over the mesh (StandListVersion): narrows to Zone only at once, or
+ * fills one never learned; never widens (the club sync does).
+ */
+export async function saveHeardClubPolicy(
+  db: SqlDatabase,
+  clubId: string,
+  policy: LocationPolicy,
+): Promise<void> {
+  await db.runAsync(
+    `UPDATE groups SET location_policy = ?
+     WHERE id = ? AND (? = 'zone' OR location_policy IS NULL)`,
+    policy,
+    clubId,
+    policy,
+  );
+}
+
+/** Show my exact location for this club (the hunter's own choice; on this phone only). */
+export async function saveShowExact(db: SqlDatabase, clubId: string, on: boolean): Promise<void> {
+  await db.runAsync('UPDATE groups SET show_exact_location = ? WHERE id = ?', flag(on), clubId);
+}
+
+/** The club's active properties with mesh ids: where a point is (placeAt), on the phone. */
+export async function loadClubProperties(db: SqlDatabase, clubId: string): Promise<ClubProperty[]> {
+  const rows = await db.getAllAsync<{ meshId: number; name: string; boundary: string }>(
+    `SELECT mesh_id AS meshId, name, boundary FROM properties
+     WHERE club_id = ? AND active = 1 AND mesh_id IS NOT NULL ORDER BY mesh_id`,
+    clubId,
+  );
+  return rows.flatMap(({ boundary, ...property }) => {
+    const shape = parsePolygon(boundary);
+    return shape ? [{ ...property, boundary: shape }] : [];
+  });
 }
 
 /** Active stands with mesh ids, in the shape check-in and the board use. */
@@ -557,9 +620,10 @@ export async function loadClubRadio(
     .map((s) => s.channelSet);
   const club = radioClubOf(visible, await loadRadioClubId(db));
   if (!club) return { club: null, hiddenClubChannels };
-  const [stands, zones] = await Promise.all([
+  const [stands, zones, properties] = await Promise.all([
     loadClubStands(db, club.id),
     loadClubZones(db, club.id),
+    loadClubProperties(db, club.id),
   ]);
   const renumbering = renumberingOf(club.id, renumbered);
   const channelSet = saved.find((s) => s.clubId === club.id)?.channelSet;
@@ -567,6 +631,9 @@ export async function loadClubRadio(
     club: {
       clubId: club.id,
       graceMinutes: club.graceMinutes,
+      locationPolicy: club.locationPolicy,
+      showExact: club.showExact,
+      properties,
       stands,
       zones,
       ...(renumbering ? { renumbered: renumbering } : {}),

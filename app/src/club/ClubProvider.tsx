@@ -5,9 +5,11 @@
  */
 import {
   MINUTE_MS,
+  ClubApiRequestError,
   clubsForAccount,
   type ClubApiClient,
   type ClubSession,
+  type LocationPolicy,
   type MemberJoin,
   type PropertyFields,
 } from '@huntclub/shared';
@@ -28,6 +30,7 @@ import type { MyProfile } from '../db/appState';
 import type { SqlDatabase } from '../db/types';
 import { appAway, type AwayState } from '../notifications/away';
 import { useProfile } from '../profile/ProfileProvider';
+import { clubCopy } from './copy';
 import { ClubEntitlementContext, entitlementOf } from './entitlement';
 import type { RadioClub } from '../radio/RadioServices';
 import type { SecureStorage } from '../storage/secure';
@@ -55,7 +58,9 @@ import {
   loadClubPlan,
   loadClubRadio,
   loadClubs,
+  saveHeardClubPolicy,
   saveRadioClubId,
+  saveShowExact,
 } from './store';
 import { type LocalClubMapPack, type MapPackSync, loadClubMapPacks } from './mapPacks';
 import { type LocalMember, loadClubMembers } from './members';
@@ -158,7 +163,20 @@ export type ClubState = {
    * done now (no signal, signed out), the map is behind (useClubMapBehind) until a sync is.
    */
   mapChangedElsewhere(): Promise<void>;
+  /** Show my exact location for this club (Zone only): the hunter's own choice, on this phone. */
+  setShowExact(clubId: string, on: boolean): Promise<void>;
+  /**
+   * A club admin picks the club's location policy (needs signal). Says why when the club refused
+   * (Zone only waits for members' apps), or that it could not reach the club.
+   */
+  setLocationPolicy(clubId: string, policy: LocationPolicy): Promise<PolicyOutcome>;
+  /** The radio heard the club's policy (StandListVersion): Zone only applies at once. */
+  locationPolicyHeard(policy: LocationPolicy): Promise<void>;
 };
+
+/** The club took the new policy, refused it (with the club's reason), or could not be reached. */
+export type PolicyOutcome =
+  { status: 'saved' } | { status: 'refused'; reason: string } | { status: 'offline' };
 
 /** An edit reached the club, waits on this phone for signal, or the club refused it. */
 export type EditOutcome = 'sent' | 'queued' | 'refused';
@@ -210,6 +228,11 @@ const ClubMapBehindContext = createContext(false);
 
 export function useClubMapBehind(): boolean {
   return useContext(ClubMapBehindContext);
+}
+
+/** The club state, or null outside ClubProvider (screens that also run for free parties). */
+export function useClubOrNull(): ClubState | null {
+  return useContext(ClubContext);
 }
 
 export function useClub(): ClubState {
@@ -400,6 +423,44 @@ export function ClubStateProvider({
     [away, now, sync],
   );
 
+  const setShowExact = useCallback(
+    async (clubId: string, on: boolean) => {
+      await saveShowExact(db, clubId, on);
+      await reload();
+    },
+    [db, reload],
+  );
+  const setLocationPolicy = useCallback(
+    async (clubId: string, policy: LocationPolicy): Promise<PolicyOutcome> => {
+      if (!api) return { status: 'offline' };
+      try {
+        await api.updateClub(clubId, { locationPolicy: policy });
+      } catch (error) {
+        if (error instanceof ClubApiRequestError && error.code !== 'network') {
+          // Zone only waiting for members' apps: the club says how many (never names).
+          const reason = error.code === 'conflict' ? error.message : clubCopy.location.refused;
+          return { status: 'refused', reason };
+        }
+        return { status: 'offline' };
+      }
+      await sync().catch(() => undefined);
+      // The radio says so to the club (StandListSync), so phones with no signal follow.
+      const sentAt = now();
+      setMapSentAt((was) => ({ ...was, [clubId]: sentAt }));
+      return { status: 'saved' };
+    },
+    [api, now, sync],
+  );
+  const radioClubId = radio.club?.clubId;
+  const locationPolicyHeard = useCallback(
+    async (policy: LocationPolicy) => {
+      if (!radioClubId) return;
+      await saveHeardClubPolicy(db, radioClubId, policy);
+      await reload();
+    },
+    [db, radioClubId, reload],
+  );
+
   const loadPlan = useCallback((clubId: string) => loadClubPlan(db, clubId), [db]);
   const loadMembers = useCallback((clubId: string) => loadClubMembers(db, clubId), [db]);
 
@@ -455,8 +516,14 @@ export function ClubStateProvider({
       inviteRefusals,
       mapSentAt,
       mapChangedElsewhere,
+      setShowExact,
+      setLocationPolicy,
+      locationPolicyHeard,
     }),
     [
+      setShowExact,
+      setLocationPolicy,
+      locationPolicyHeard,
       api,
       chooseRadioClub,
       clubs,

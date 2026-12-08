@@ -22,6 +22,7 @@ import {
   AppMessageType,
   CheckInMode,
   HelpAnswer,
+  LOCATION_SHARE_CODES,
   HUNTCLUB_PORT,
   SharedShapeKind,
   encodeAppMessage,
@@ -336,6 +337,32 @@ describe('two radios over the air', () => {
       answer: HelpAnswer.Coming,
     },
     { type: AppMessageType.HelpEnded, id: 0xbeef, sender: ALICE, ackedId: 0xcafe },
+    // Zone only (Milestone 17): a zone-only CheckIn and a ZonePresence.
+    {
+      type: AppMessageType.CheckIn,
+      id: 0xbeef,
+      sender: ALICE,
+      time: 1_764_150_000,
+      mode: CheckInMode.Moving,
+      propertyId: 2,
+      zoneId: 7,
+      share: LOCATION_SHARE_CODES.zone,
+    },
+    {
+      type: AppMessageType.ZonePresence,
+      id: 0xbeef,
+      sender: ALICE,
+      time: 1_764_150_000,
+      propertyId: 2,
+      zoneId: 7,
+    },
+    {
+      type: AppMessageType.StandListVersion,
+      id: 0xbeef,
+      sender: ALICE,
+      version: 1_764_150_000,
+      policy: LOCATION_SHARE_CODES.zone,
+    },
   ];
 
   it.each(sentTwice.map((m) => [AppMessageType[m.type], m] as const))(

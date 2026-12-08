@@ -55,6 +55,7 @@ const EXPECTED: Record<
 > = {
   readClub: MEMBERS,
   updateClub: ADMINS,
+  setLocationPolicy: ADMINS,
   createClub: SERVICE_ONLY,
   deleteClub: SERVICE_ONLY,
   readClubSecret: ADMINS,

@@ -1,4 +1,5 @@
 import { CheckInMode } from '@huntclub/mesh';
+import { zoneOnlyPlace } from '@huntclub/shared';
 
 import { UNNAMED_ZONE, UNNAMED_STAND } from './labels';
 import type { HunterPlace } from './types';
@@ -7,7 +8,27 @@ import type { HunterPlace } from './types';
 export type PlaceNames = {
   stand?: (meshId: number) => string | undefined;
   zone?: (meshId: number) => string | undefined;
+  property?: (meshId: number) => string | undefined;
+  /** How many properties the club has: with more than one, "On the property" names it. */
+  propertyCount?: number;
 };
+
+/**
+ * Where a hunter sharing zone only is, in words (the shared rule, zoneOnlyPlace): their zone's
+ * name, else "On the property" (named when the club has several), else "Off the property".
+ */
+export function zoneOnlyWords(
+  where: { propertyId?: number | undefined; zoneId?: number | undefined },
+  names: PlaceNames = {},
+): string {
+  const { propertyId, zoneId } = where;
+  return zoneOnlyPlace({
+    zoneName: zoneId ? (names.zone?.(zoneId) ?? UNNAMED_ZONE) : undefined,
+    propertyName: propertyId ? names.property?.(propertyId) : undefined,
+    onProperty: propertyId !== undefined,
+    manyProperties: (names.propertyCount ?? 0) > 1,
+  });
+}
 
 /** A check-in's mode and ids: someone else's (core MemberCheckIn) or ours (core Placement). */
 export type PlaceInput = { mode: CheckInMode; standId?: number; zoneId?: number; name?: string };

@@ -1,6 +1,9 @@
+import { helpSharesExactNotice } from '@huntclub/shared';
 import { Hand } from 'lucide-react-native';
+import { useContext } from 'react';
 import { Text } from 'react-native';
 
+import { CheckInRadioContext, useLocationSharing } from '../../checkin/CheckInRadio';
 import { SlideToConfirm } from '../../components/SlideToConfirm';
 import { HELP_AUDIENCE_TEXT } from '../../domain/audience';
 import { memberIdentity } from '../../map/meshMapData';
@@ -28,6 +31,8 @@ export function AskForHandSheet({ visible, onClose }: Props) {
   const nameOf = (node: number) =>
     memberIdentity(radio?.client.nodes.get(node), node, radio?.names ?? {}).displayName;
   const progress = state ? helpProgress(state, nameOf, audience) : null;
+  // Sharing zone only: said before it goes, since our exact location goes out while it is open.
+  const sharing = useLocationSharing(useContext(CheckInRadioContext));
 
   return (
     <Sheet visible={visible} title={ASK_FOR_A_HAND} onClose={onClose}>
@@ -51,7 +56,9 @@ export function AskForHandSheet({ visible, onClose }: Props) {
       ) : (
         <>
           <Alert variant="warning" icon={Hand}>
-            {`${HELP_AUDIENCE_TEXT[audience]} with where you are, and keeps trying until someone sees it.`}
+            {`${HELP_AUDIENCE_TEXT[audience]} with where you are, and keeps trying until someone sees it.${
+              sharing?.share === 'zone' ? ` ${helpSharesExactNotice(audience)}` : ''
+            }`}
           </Alert>
           {progress ? <Text style={styles.body}>{progress.detail}</Text> : null}
           <SlideToConfirm

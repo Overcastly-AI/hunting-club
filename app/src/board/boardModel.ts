@@ -12,13 +12,13 @@ import {
   type MapNode,
 } from '../map/meshMapData';
 import { describeMeshStatus, type MeshTone } from '../map/meshStatus';
-import { placeOf } from '../map/place';
+import { placeOf, zoneOnlyWords } from '../map/place';
 
 /** Someone who is out, as the clubhouse board lists them. */
 export type BoardEntry = {
   node: number;
   name: string;
-  /** Stand, spot or zone name, or "On the move". */
+  /** Stand, spot or zone name, or "On the move" (zone only: the zone, or on or off the property). */
   place: string;
   /** When they checked in (ms). */
   since: number;
@@ -66,7 +66,11 @@ export function buildBoard(input: BoardInput, now: number): BoardModel {
       return {
         node: checkIn.node,
         name: memberIdentity(input.nodes.get(checkIn.node), checkIn.node, names).displayName,
-        place: placeLabel(placeOf(checkIn, names)),
+        // Sharing zone only: the zone, "On the property" or "Off the property", never a spot.
+        place:
+          checkIn.share === 'zone'
+            ? zoneOnlyWords(checkIn, names)
+            : placeLabel(placeOf(checkIn, names)),
         since: checkIn.since,
         ...(due === undefined ? {} : { overdueAt: due }),
         overdue: due !== undefined && now >= due,
