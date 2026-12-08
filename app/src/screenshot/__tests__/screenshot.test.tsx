@@ -8,6 +8,8 @@ import {
   hasClubFeatures,
   polygonBounds,
   STAND_STATUS_LABELS,
+  yourClubSees,
+  zoneOccupiedLabel,
 } from '@huntclub/shared';
 import { URL_SCHEME } from '@huntclub/shared/app';
 import { SAMPLE_CLUB_ID, SAMPLE_PACK_ID, SAMPLE_PROPERTY } from '@huntclub/shared/sample';
@@ -37,6 +39,8 @@ import { loadClubMapPacks } from '../../club/mapPacks';
 import { baseOf, DEFAULT_BASEMAP_LAYER } from '../../map/basemaps';
 import { layersSheetChoices } from '../../test-utils/mapFixtures';
 import { LayersSheet } from '../../map/components/LayersSheet';
+import { createMapDataStore } from '../../map/dataSource';
+import { zoneOccupancy } from '../../map/clubGround';
 import { buildMapData } from '../../map/meshMapData';
 import { loadClubPlan, loadClubs, saveClubSnapshot } from '../../club/store';
 import { migrate } from '../../db/migrate';
@@ -60,12 +64,14 @@ import { clubWrapper } from '../../test-utils/clubFixture';
 import {
   fixClock,
   NO_CLUB_SERVICE,
+  prepareMapShot,
   saveSamplePack,
   screenshotClubServices,
   standInBoard,
   standInChat,
   standInCheckIn,
   standInHarvest,
+  standInMapData,
   standInSafety,
   useAppThemeFromLinks,
 } from '../mode';
@@ -75,12 +81,15 @@ import {
   SCREENSHOT_CLUB,
   SCREENSHOT_DM,
   SCREENSHOT_ENTITLEMENT,
+  SCREENSHOT_GROUND,
   SCREENSHOT_HERE,
   SCREENSHOT_NOW,
+  SCREENSHOT_ZONE_ONLY,
   screenshotBoard,
   screenshotChat,
   screenshotClubSnapshot,
   screenshotMapData,
+  screenshotZoneOnlyMapData,
 } from '../sample';
 import {
   CHAT_SHOTS,
@@ -236,6 +245,27 @@ describe('the sample club', () => {
     ]);
   });
 
+  it('under Zone only lists Dale by his zone, never as a dot, and shades his zone as occupied', () => {
+    const data = screenshotZoneOnlyMapData(SCREENSHOT_NOW);
+    expect(data.hunters.map((h) => h.displayName)).toEqual(['Ruth K.', 'Sam L.']);
+    expect(data.zoneOnly).toEqual([
+      expect.objectContaining({
+        id: String(SCREENSHOT_DM.node),
+        displayName: SCREENSHOT_DM.name,
+        where: SCREENSHOT_ZONE_ONLY.hunter.zone,
+      }),
+    ]);
+    // His zone-only CheckIn names no stand, but the club's list keeps Creek Stand taken.
+    expect(data.openStands).toEqual(screenshotMapData(SCREENSHOT_NOW).openStands);
+    const { occupied, zones } = zoneOccupancy(SCREENSHOT_GROUND.zones, data.zoneOnly ?? []);
+    expect([...occupied]).toHaveLength(1);
+    expect(zones.map((z) => z.name)).toContain(
+      zoneOccupiedLabel(SCREENSHOT_ZONE_ONLY.hunter.zone, [SCREENSHOT_ZONE_ONLY.hunter.name]),
+    );
+    // The exact map is as it was: nobody by zone, Dale a dot.
+    expect(screenshotMapData(SCREENSHOT_NOW).zoneOnly).toBeUndefined();
+  });
+
   it('offers only open stands at check-in (Field Blind is closed)', () => {
     const active = SAMPLE_PROPERTY.stands.filter((s) => s.active).map((s) => s.name);
     expect(SCREENSHOT_CLUB.stands.map((s) => s.name)).toEqual(active);
@@ -354,7 +384,9 @@ describe('the shots', () => {
       shots.map((shot) => shotFile(shot, theme, frame)),
     );
     expect(new Set(files).size).toBe(files.length);
-    expect(files).toHaveLength(23 * 2 + 2 + 6 + 2);
+    expect(files).toHaveLength(24 * 2 + 2 + 6 + 2);
+    expect(files).toContain('phone-zone-only-390-dark.png');
+    expect(files).toContain('phone-zone-only-390-daylight.png');
     expect(files).toContain('phone-public-land-390-dark.png');
     expect(files).toContain('phone-chat-share-menu-390-daylight.png');
     expect(files).toContain('phone-layers-390-daylight.png');
@@ -373,6 +405,7 @@ describe('the shots', () => {
     expect(SCREENSHOT_PASSES[0]!.shots.map(shotUrl)).toEqual([
       `${URL_SCHEME}:///?shot=map`,
       `${URL_SCHEME}:///?shot=checked-in`,
+      `${URL_SCHEME}:///?shot=zone-only`,
       `${URL_SCHEME}:///?shot=sheet-peek`,
       `${URL_SCHEME}:///?shot=sheet-half`,
       `${URL_SCHEME}:///?shot=sheet-full`,
@@ -490,6 +523,7 @@ describe('the shots', () => {
     expect(coverage).toEqual({
       map: 'budget',
       'checked-in': 'budget',
+      'zone-only': 'report',
       'sheet-peek': 'budget',
       'sheet-half': 'report',
       'sheet-full': 'report',
@@ -548,6 +582,48 @@ describe('the shots', () => {
     expect(mapShotState('chat')).toBeUndefined();
   });
 
+  it('checks the stand-in radio in sharing exact location unless the shot puts the club under Zone only', () => {
+    const radio = standInCheckIn();
+    const sharing = radio.sharing!;
+    expect(sharing.share).toBeNull();
+    radio.setCheckedIn(true);
+    expect(sharing.privacy.policy).toBe('exact');
+    expect(sharing.share).toBe('exact');
+    expect(radio.checkIns.current?.where).toBeUndefined();
+    radio.setCheckedIn(true, 'zone');
+    expect(sharing.privacy.policy).toBe('zone');
+    expect(sharing.share).toBe('zone');
+    expect(sharing.policyWaiting).toBe(false);
+    expect(sharing.current?.where).toEqual(SCREENSHOT_ZONE_ONLY.where);
+    expect(radio.checkIns.current?.placement).toMatchObject({
+      standId: SCREENSHOT_CHECK_IN_STAND.meshId,
+    });
+    radio.setCheckedIn(false);
+    expect(sharing.privacy.policy).toBe('exact');
+    expect(sharing.share).toBeNull();
+  });
+
+  it('prepares each map shot under its policy, and swaps the map data only for the zone-only shot', () => {
+    const store = createMapDataStore();
+    const mapData = standInMapData(SCREENSHOT_NOW, store);
+    const exact = store.getSnapshot();
+    expect(exact).toEqual(screenshotMapData(SCREENSHOT_NOW));
+    const radio = standInCheckIn();
+    const changed = jest.fn();
+    store.subscribe(changed);
+    prepareMapShot('checked-in', mapData, radio);
+    expect(store.getSnapshot()).toBe(exact);
+    expect(changed).not.toHaveBeenCalled();
+    expect(radio.sharing!.share).toBe('exact');
+    prepareMapShot('zone-only', mapData, radio);
+    expect(store.getSnapshot().zoneOnly?.map((h) => h.displayName)).toEqual([SCREENSHOT_DM.name]);
+    expect(radio.sharing!.share).toBe('zone');
+    prepareMapShot('sheet-peek', mapData, radio);
+    expect(store.getSnapshot()).toBe(exact);
+    expect(radio.checkIns.current).toBeNull();
+    expect(radio.sharing!.privacy.policy).toBe('exact');
+  });
+
   it('turns public land on for its shot, Hybrid with overlays for the Layers one, and puts the chat shapes on the map', () => {
     const publicLand = mapShotState('public-land')?.layers;
     expect(publicLand?.on.publicLand).toBe(true);
@@ -580,6 +656,35 @@ describe('the shots', () => {
     expect(harvest.audience).toBe('club');
     expect(shareChoices(harvest.audience)).toContain('club');
     expect(harvest.channelOf('party')).toBe(chat.channelOf('party'));
+  });
+
+  it('puts the club under Zone only for the zone-only shot only: our zone said, Dale by his zone', () => {
+    expect(mapShotState('zone-only')).toEqual({ checkedIn: true, zoneOnly: true, detent: 'half' });
+    for (const name of Object.keys(MAP_SHOTS))
+      if (name !== 'zone-only') expect(mapShotState(name)?.zoneOnly).toBeUndefined();
+    // The words come from the shared rules: the open stand's zone, and Dale's (Creek Stand's).
+    expect(SCREENSHOT_ZONE_ONLY.mine).toBe(SAMPLE_PROPERTY.zones.north.name);
+    expect(SCREENSHOT_ZONE_ONLY.hunter).toMatchObject({
+      node: SCREENSHOT_DM.node,
+      name: SCREENSHOT_DM.name,
+      zone: SAMPLE_PROPERTY.zones.creek.name,
+    });
+    // Its check is the map sheet's line in the shared wording, so the two cannot drift.
+    expect(MAP_SHOTS['zone-only'].onScreen).toBe(yourClubSees(SCREENSHOT_ZONE_ONLY.mine));
+    expect(MAP_SHOTS['zone-only'].caption).toContain(
+      zoneOccupiedLabel(SCREENSHOT_ZONE_ONLY.hunter.zone, [SCREENSHOT_ZONE_ONLY.hunter.name]),
+    );
+  });
+
+  it('takes the zone-only shot just before another map shot, which puts the club back on Exact', () => {
+    for (const { shots } of SCREENSHOT_PASSES) {
+      const at = shots.findIndex((shot) => shot.name === 'zone-only');
+      if (at < 0) continue;
+      const next = shots[at + 1]!;
+      expect(next.name in MAP_SHOTS).toBe(true);
+      expect(mapShotState(next.name)?.zoneOnly).toBeUndefined();
+    }
+    expect(RED_LIGHT_SHOTS.map((s) => s.name)).not.toContain('zone-only');
   });
 
   it('gives every shot a caption', () => {
