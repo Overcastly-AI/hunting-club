@@ -1,10 +1,12 @@
 // The jsdom stand-ins every web test needs (modal <dialog>, ResizeObserver), from the UI kit.
 import '@huntclub/ui/testing/setup';
+import { resetLoadingRun } from '../components/Loading';
 import { clearQueryCache } from '../components/queryCache';
 import { loadGround } from '../map/engine';
 import { resetGrounds } from '../testing/fakeGround';
 
-// Each test opens on an empty cache of club data, as a fresh tab does.
+// Each test opens on an empty cache of club data and no run of placeholders, as a fresh tab does.
+beforeEach(() => resetLoadingRun());
 afterEach(() => {
   clearQueryCache();
   resetGrounds();

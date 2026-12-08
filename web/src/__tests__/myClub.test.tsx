@@ -7,6 +7,7 @@ import {
   RESET_CLUB_KEY,
   ZONE_ONLY_RESET_PROMPT,
   zoneOnlyWaitsFor,
+  ZONE_ONLY_WAITING_TITLE,
   MAP_TILE_ORIGINS,
   READOUT_LABELS,
   type MapPack,
@@ -274,8 +275,15 @@ describe('Location sharing (Milestone 17)', () => {
     );
     await renderSignedIn(data);
     fireEvent.click(await zoneChoice());
-    expect(await screen.findByText(zoneOnlyWaitsFor(['Ruth Keller', 'Sam Ortiz']))).toBeTruthy();
+    const words = await screen.findByText(zoneOnlyWaitsFor(['Ruth Keller', 'Sam Ortiz']));
     expect(data.club?.locationPolicy ?? 'exact').toBe('exact');
+    // Information, not an error (UI review 2026-12-08): a neutral status with its heading,
+    // never the red alert of a failure.
+    const notice = words.closest('[data-slot="alert"]')!;
+    expect(notice.getAttribute('role')).toBe('status');
+    expect(within(notice as HTMLElement).getByText(ZONE_ONLY_WAITING_TITLE)).toBeTruthy();
+    expect(notice.className).not.toMatch(/destructive/);
+    expect(screen.queryByRole('alert')).toBeNull();
   });
 
   it('an admin sets Zone only once every member is up to date', async () => {

@@ -8,8 +8,8 @@
  *
  * Every pair is at least 15 apart (CIEDE2000) in normal vision and under deutan, protan and tritan
  * simulation (Machado 2009 at full severity; scripts/__tests__/publicLand.test.ts holds it), and
- * none is blaze orange, the zone violet or the shared-mark pink. Each is visible at the Medium
- * opacity over timber, fields and paper. Federal is the gold hunters know from BLM maps and
+ * none is blaze orange, the zone violet or the shared-mark pink. Each fill is visible as a light
+ * wash at the Medium opacity over timber, fields and paper, and each edge clearly. Federal is the gold hunters know from BLM maps and
  * state the blue of state maps; local is a pale aqua, tribal a rust, conservation groups and
  * private conservation land a deep plum, and other or unknown a neutral grey.
  *
@@ -36,10 +36,12 @@ export const publicLand = {
     other: '#7E7E7E',
   } satisfies Record<PublicLandClass, string>,
   /**
-   * The fill inside a parcel, as a share of its colour: the aerial shows through, and the edge,
-   * drawn in the whole colour, marks where public ground meets private.
+   * The fill inside a parcel at the layer's default strength (Layers' Medium), as a share of its
+   * colour: a light wash, so the aerial's timber, fields and edges read through it (UI review
+   * 2026-12-08: 39% hid the imagery). The edge, drawn whole in the colour, marks where public
+   * ground meets private. Low and Full scale both from here (mapStyle.ts).
    */
-  fillOpacity: 0.6,
-  /** The edge's width on screen, px (the map's overlay lines are 2 px or wider in sun). */
-  edgeWidth: 2,
+  fillOpacity: 0.18,
+  /** The edge's width on screen, px: a crisp line, not a band (UI review 2026-12-08). */
+  edgeWidth: 1.5,
 } as const;

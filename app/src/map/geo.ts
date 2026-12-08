@@ -83,6 +83,19 @@ export function scentConeRing(origin: LatLon, windFromDeg: number): [number, num
   return ring;
 }
 
+/** Points on the ring round a fix's accuracy (closed by its first again). */
+export const ACCURACY_RING_STEPS = 48;
+
+/** The ring `radius` metres round `centre`, closed, for your dot's accuracy ring. */
+export function accuracyRing(centre: LatLon, radius: number): [number, number][] {
+  const ring: [number, number][] = [];
+  for (let i = 0; i < ACCURACY_RING_STEPS; i++) {
+    const p = destination(centre, (360 * i) / ACCURACY_RING_STEPS, radius);
+    ring.push([p.lon, p.lat]);
+  }
+  return [...ring, ring[0]!];
+}
+
 /** Where to place the "Your scent" label: two-thirds of the way along the cone. */
 export function scentLabelPosition(origin: LatLon, windFromDeg: number): LatLon {
   return destination(origin, downwindBearing(windFromDeg), (SCENT_CONE.lengthMeters * 2) / 3);

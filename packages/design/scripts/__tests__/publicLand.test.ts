@@ -6,6 +6,8 @@ import { deltaE2000, seenDifference, VISIONS } from '../colorVision';
 
 /** The least CIEDE2000 between any two classes, for every kind of colour vision. */
 const MIN_CLASS_DIFFERENCE = 15;
+/** The CIEDE2000 difference most eyes just notice (Sharma 2003). */
+const JUST_NOTICEABLE = 2.3;
 
 const pairs = PUBLIC_LAND_CLASSES.flatMap((a, i) =>
   PUBLIC_LAND_CLASSES.slice(i + 1).map((b) => [a, b] as const),
@@ -44,19 +46,22 @@ describe('public land palette', () => {
         );
   });
 
+  // The wash is only a tint (UI review 2026-12-08: the imagery must read through it), never under
+  // the just-noticeable difference on any ground; the whole-colour edge carries the boundary.
   it('shows over the ground (fields, timber, water): its edge clearly, its fill as a wash', () => {
     for (const id of PUBLIC_LAND_CLASSES)
       for (const ground of [basemapSwatch.field, mapPlanColors.mapGround, basemapSwatch.water]) {
         const color = publicLand.colors[id];
         expect(seenDifference(color, ground, 'normal')).toBeGreaterThan(MIN_CLASS_DIFFERENCE);
         const filled = blendOver(color, ground, publicLand.fillOpacity);
-        expect(seenDifference(filled, ground, 'normal')).toBeGreaterThan(8);
+        expect(seenDifference(filled, ground, 'normal')).toBeGreaterThan(JUST_NOTICEABLE);
       }
   });
 
-  it('draws its edges 2 px or wider, and fills less than whole so the aerial shows', () => {
-    expect(publicLand.edgeWidth).toBeGreaterThanOrEqual(2);
-    expect(publicLand.fillOpacity).toBeLessThan(1);
+  it('draws a crisp 1.5 px edge and a 15 to 20% wash, so the aerial shows (UI review 2026-12-08)', () => {
+    expect(publicLand.edgeWidth).toBe(1.5);
+    expect(publicLand.fillOpacity).toBeGreaterThanOrEqual(0.15);
+    expect(publicLand.fillOpacity).toBeLessThanOrEqual(0.2);
   });
 
   it("names the colours in map text that reads at 4.5:1 on its halo, in both themes' maps", () => {

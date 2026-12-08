@@ -31,6 +31,8 @@ import {
   type MapDraw,
   type MapStyleEntry,
   mapTheme,
+  OPACITY_STEP_VALUES,
+  OVERLAY_LAYERS,
 } from './mapLayers';
 import { CONTOURS } from './contours';
 import {
@@ -733,14 +735,20 @@ export const PUBLIC_LAND_COLOR: unknown[] = [
   publicLand.colors.other,
 ];
 
+/** The opacity public land is drawn at by default (its Layers row's default step). */
+const PUBLIC_LAND_DEFAULT_OPACITY =
+  OPACITY_STEP_VALUES[OVERLAY_LAYERS.publicLand.defaultOpacity ?? 'full'];
+
 /**
  * PAD-US public land from our archive (publicLand.ts): each fee parcel filled in its class's
- * colour at the fill opacity, the aerial showing through, and edged in the whole colour where
- * public ground meets private. Both scale with the row's opacity.
+ * colour as a light wash (`publicLand.fillOpacity` at the default step), the aerial showing
+ * through, and edged crisp and whole in the colour where public ground meets private. Low dims
+ * both; Full strengthens the wash, the edge already whole.
  */
 function publicLandPart(ctx: PartContext, opacity: number): PartLayers {
   const source = ctx.source('publicLand');
   const sourceLayer = PUBLIC_LAND.sourceLayer;
+  const strength = opacity / PUBLIC_LAND_DEFAULT_OPACITY;
   return {
     under: [
       {
@@ -750,7 +758,7 @@ function publicLandPart(ctx: PartContext, opacity: number): PartLayers {
         'source-layer': sourceLayer,
         paint: {
           'fill-color': PUBLIC_LAND_COLOR,
-          'fill-opacity': publicLand.fillOpacity * opacity,
+          'fill-opacity': publicLand.fillOpacity * strength,
         },
       },
       {
@@ -762,7 +770,7 @@ function publicLandPart(ctx: PartContext, opacity: number): PartLayers {
         paint: {
           'line-color': PUBLIC_LAND_COLOR,
           'line-width': publicLand.edgeWidth,
-          'line-opacity': opacity,
+          'line-opacity': Math.min(1, strength),
         },
       },
     ],

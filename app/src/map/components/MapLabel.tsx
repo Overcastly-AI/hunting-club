@@ -1,7 +1,8 @@
 import { mapChrome, uiColorName, type UiColorName } from '@huntclub/design';
 import { StyleSheet, Text, View, type StyleProp, type ViewStyle } from 'react-native';
 
-import { makeUiStyles, uiText, useTextScale, useUiTheme } from '../../theme';
+import { makeUiStyles, uiText, useTextScale } from '../../theme';
+import { useMapUiColors } from '../mapStyleTheme';
 
 const { text: LABEL_TEXT, maxWidth: LABEL_MAX_WIDTH } = mapChrome.labels;
 
@@ -66,13 +67,14 @@ export function MapLabel({
   letterSpacing,
 }: Props) {
   const styles = useStyles();
-  const ui = useUiTheme();
+  // The map style's theme (Night Scout's dark on a daylight phone), not only the app's.
+  const colors = useMapUiColors();
   const spaced = letterSpacing ? { letterSpacing } : null;
   return (
     <View testID={testID} pointerEvents={pointerEvents} style={[styles.label, style]}>
-      <HaloLine text={text} style={[styles.name, spaced, { color: ui.colors[color] }]} />
+      <HaloLine text={text} style={[styles.name, spaced, { color: colors[color] }]} />
       {detail ? (
-        <HaloLine text={detail} style={[styles.detail, { color: ui.colors[detailTone] }]} />
+        <HaloLine text={detail} style={[styles.detail, { color: colors[detailTone] }]} />
       ) : null}
     </View>
   );
@@ -81,6 +83,7 @@ export function MapLabel({
 /** One line of a label: its halo's copies under it, then the words. */
 function HaloLine({ text, style }: { text: string; style: StyleProp<object> }) {
   const styles = useStyles();
+  const halo = useMapUiColors()[uiColorName(LABEL_TEXT.haloColor)];
   const { maxMultiplier } = useTextScale();
   return (
     <View>
@@ -93,7 +96,7 @@ function HaloLine({ text, style }: { text: string; style: StyleProp<object> }) {
           <Text
             key={`${dx},${dy}`}
             maxFontSizeMultiplier={maxMultiplier}
-            style={[style, styles.halo, { left: dx, right: -dx, top: dy }]}
+            style={[style, styles.halo, { color: halo, left: dx, right: -dx, top: dy }]}
           >
             {text}
           </Text>
@@ -106,10 +109,10 @@ function HaloLine({ text, style }: { text: string; style: StyleProp<object> }) {
   );
 }
 
-const useStyles = makeUiStyles((ui) => ({
+const useStyles = makeUiStyles(() => ({
   label: { maxWidth: LABEL_MAX_WIDTH, padding: LABEL_TEXT.halo },
   haloLayer: { ...StyleSheet.absoluteFill },
   name: { ...uiText('mapLabel'), fontSize: LABEL_TEXT.size },
   detail: { ...uiText('mapDetail'), fontSize: LABEL_TEXT.size },
-  halo: { position: 'absolute', color: ui.colors[uiColorName(LABEL_TEXT.haloColor)] },
+  halo: { position: 'absolute' },
 }));

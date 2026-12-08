@@ -234,7 +234,7 @@ export function MapScreen({
   const [downloadBounds, setDownloadBounds] = useState<Bounds | null>(null);
   // Follows you from the start when location is already allowed (never asking): your dot, scent
   // cone and sunrise and sunset with no tap.
-  const { position: you, locate } = useYourLocation({ watchIfAllowed: true });
+  const { position: you, accuracy, locate } = useYourLocation({ watchIfAllowed: true });
   const { packs, progress, start, remove } = useMapPacks();
 
   const allClubPacks = useClubMapPacks();
@@ -609,7 +609,7 @@ export function MapScreen({
   return (
     <View style={styles.root} onLayout={onLayout} testID="map-screen">
       {/* The club's marks draw in the map style's theme (Night Scout, Red light). */}
-      <MapStyleThemeProvider value={styleTheme}>
+      <MapStyleThemeProvider value={{ theme: styleTheme, basemap: choices.basemap }}>
         <Map
           ref={mapRef}
           testID="map"
@@ -657,7 +657,11 @@ export function MapScreen({
           ) : null}
           {/* No scent cone while the wind is calm or unknown, or with its layer off. */}
           {you ? (
-            <YouMarker position={you} windFromDeg={layers.scent ? readout.wind.fromDeg : null} />
+            <YouMarker
+              position={you}
+              accuracy={accuracy}
+              windFromDeg={layers.scent ? readout.wind.fromDeg : null}
+            />
           ) : null}
         </Map>
       </MapStyleThemeProvider>

@@ -541,7 +541,8 @@ describe('public land', () => {
     expect(Object.keys(hybridOff().sources)).not.toContain(STYLE_TILES.publicLand.source);
   });
 
-  it('fills each parcel in its class colour and edges it in the whole colour, at the row opacity', () => {
+  it('washes each parcel 15 to 20% in its class colour and edges it crisp in the whole colour', () => {
+    // UI review 2026-12-08: the 39% fill hid the imagery; a light wash and a 1.5 px edge.
     const style = buildMapStyle(on(), { theme: 'dark' });
     const fill = layer(style, PUBLIC_LAND_LAYERS.fill);
     const edge = layer(style, PUBLIC_LAND_LAYERS.edge);
@@ -550,21 +551,29 @@ describe('public land', () => {
         source: STYLE_TILES.publicLand.source,
         'source-layer': PUBLIC_LAND.sourceLayer,
       });
-    // Medium, the layer's default.
-    const medium = 0.65;
+    // Medium, the layer's default: the wash at 15 to 20%, the edge whole.
     expect(fill).toMatchObject({ type: 'fill' });
     expect(fill.paint).toEqual({
       'fill-color': PUBLIC_LAND_COLOR,
-      'fill-opacity': publicLand.fillOpacity * medium,
+      'fill-opacity': publicLand.fillOpacity,
     });
+    expect(publicLand.fillOpacity).toBeGreaterThanOrEqual(0.15);
+    expect(publicLand.fillOpacity).toBeLessThanOrEqual(0.2);
     expect(edge).toMatchObject({ type: 'line' });
     expect(edge.paint).toEqual({
       'line-color': PUBLIC_LAND_COLOR,
-      'line-width': publicLand.edgeWidth,
-      'line-opacity': medium,
+      'line-width': 1.5,
+      'line-opacity': 1,
     });
-    const full = buildMapStyle(setOverlayOpacity(on(), 'publicLand', 'full'), { theme: 'dark' });
-    expect(layer(full, PUBLIC_LAND_LAYERS.edge).paint!['line-opacity']).toBe(1);
+    // Low dims both; Full strengthens the wash, the edge already whole.
+    const at = (step: 'low' | 'full') =>
+      buildMapStyle(setOverlayOpacity(on(), 'publicLand', step), { theme: 'dark' });
+    const fillAt = (step: 'low' | 'full') =>
+      layer(at(step), PUBLIC_LAND_LAYERS.fill).paint!['fill-opacity'] as number;
+    expect(fillAt('low')).toBeLessThan(publicLand.fillOpacity);
+    expect(fillAt('full')).toBeGreaterThan(publicLand.fillOpacity);
+    expect(layer(at('low'), PUBLIC_LAND_LAYERS.edge).paint!['line-opacity']).toBeLessThan(1);
+    expect(layer(at('full'), PUBLIC_LAND_LAYERS.edge).paint!['line-opacity']).toBe(1);
   });
 
   it('draws lowest of the overlays, right over the base, and under red light veil', () => {

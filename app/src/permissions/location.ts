@@ -210,9 +210,20 @@ export async function isLocationAllowed(): Promise<boolean> {
  * asked for too, and only a fix within PIN_FIX_LIMITS will do (never an old cached or an
  * approximate one).
  */
-export async function ensureLocationPermission({
+export async function ensureLocationPermission(
+  options: { forPin?: boolean } = {},
+): Promise<LatLon | null> {
+  const fix = await ensureLocationFix(options);
+  return fix && toLatLon(fix);
+}
+
+/**
+ * `ensureLocationPermission`'s fix as the phone gave it (with how far off it may be, for your
+ * dot's accuracy ring): null when location is not allowed or no fix came in time, said as there.
+ */
+export async function ensureLocationFix({
   forPin = false,
-}: { forPin?: boolean } = {}): Promise<LatLon | null> {
+}: { forPin?: boolean } = {}): Promise<GeolocationPosition | null> {
   if (!(await askLocationPermission())) return null;
   if (forPin && !(await ensurePreciseLocation())) return null;
   const position = await waitForFix(
@@ -224,8 +235,14 @@ export async function ensureLocationPermission({
     inform(words.title, words.body);
     return null;
   }
-  return toLatLon(position);
+  return position;
 }
+
+/** How far off a fix may be, in metres (null when the phone does not say). */
+export const fixAccuracy = (p: GeolocationPosition): number | null => {
+  const accuracy = p.coords.accuracy;
+  return typeof accuracy === 'number' && Number.isFinite(accuracy) ? accuracy : null;
+};
 
 /**
  * The phone's current fix for sharing over the radio while checked in, found without ever

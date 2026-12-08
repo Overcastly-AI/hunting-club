@@ -129,6 +129,7 @@ import { mapLabels, splitPropertyNames } from '../../map/mapLabels';
 import { flyToPlace, flyToPosition, initialViewOf, moveCameraTo } from '../../map/resetCamera';
 import { useSavedMaps } from '../../map/useMapPacks';
 import { useYourLocation } from '../../map/useYourLocation';
+import { YouMarker } from '../../map/components/YouMarker';
 import { useMapOpening } from '../../map/useMapOpening';
 import { FindMeControl } from '../../map/components/FindMeControl';
 import { useReduceMotion } from '../../hooks/useReduceMotion';
@@ -335,7 +336,7 @@ export function ClubMapEditor({
   // already allowed and the phone has a fix; else where the phone last was; else the zone saved
   // here last; else the phone's region, where it asks the admin to find their land). Find me (the
   // reset) goes to the shared mapResetTarget.
-  const { position: you, locate } = useYourLocation({ watchIfAllowed: true });
+  const { position: you, accuracy, locate } = useYourLocation({ watchIfAllowed: true });
   const savedMaps = useSavedMaps();
   const ground = plan
     ? propertyBounds({
@@ -796,7 +797,7 @@ export function ClubMapEditor({
       onLayout={(e: LayoutChangeEvent) => setSize(e.nativeEvent.layout)}
     >
       {plan ? (
-        <MapStyleThemeProvider value={styleTheme}>
+        <MapStyleThemeProvider value={{ theme: styleTheme, basemap: choices.basemap }}>
           <Map
             testID="map"
             style={styles.map}
@@ -888,6 +889,8 @@ export function ClubMapEditor({
                 onMove={placeStand}
               />
             ) : null}
+            {/* Where Find me found you (UI review 2026-12-08: the map moved with no dot). */}
+            {you ? <YouMarker position={you} accuracy={accuracy} /> : null}
           </Map>
         </MapStyleThemeProvider>
       ) : null}

@@ -126,7 +126,11 @@ describe('coveredFraction', () => {
 });
 
 describe('budget', () => {
-  it('is 25% on phones and 15% from the desktop breakpoint', () => {
+  it('is 25% on phones (26% at 375 and below) and 15% from the desktop breakpoint', () => {
+    // 48 px tap targets set a 26% floor at the iPhone SE's 375; every other phone width keeps 25%.
+    expect(coverageBudget(320)).toBe(0.26);
+    expect(coverageBudget(375)).toBe(0.26);
+    expect(coverageBudget(376)).toBe(0.25);
     expect(coverageBudget(390)).toBe(0.25);
     expect(coverageBudget(500)).toBe(0.25);
     expect(coverageBudget(breakpoints.desktop)).toBe(0.15);
@@ -134,12 +138,13 @@ describe('budget', () => {
   });
 
   it('reports a measurement against the budget', () => {
-    expect(measureCoverage(viewport, [rect(0, 0, 50, 50)])).toEqual({
+    // On a 390 px phone's screen (the 100 px square is the map's share of it).
+    expect(measureCoverage(viewport, [rect(0, 0, 50, 50)], 390)).toEqual({
       fraction: 0.25,
       budget: 0.25,
       withinBudget: true,
     });
-    expect(measureCoverage(viewport, [rect(0, 0, 51, 50)]).withinBudget).toBe(false);
+    expect(measureCoverage(viewport, [rect(0, 0, 51, 50)], 390).withinBudget).toBe(false);
     // A desktop map is narrower than the screen it is on: the screen's budget applies.
     expect(measureCoverage(rect(232, 0, 648, 860), [], 1280).budget).toBe(0.15);
     expect(formatCoverage(0.1834)).toBe('18.3%');
@@ -448,6 +453,23 @@ describe('zone labels give way to stands', () => {
     const long = mapLabelText('The Long Creek Bottom Hardwoods', ZONE_LABEL_SPACING);
     expect(long.text.endsWith('…')).toBe(true);
     expect(long.width).toBeLessThanOrEqual(mapChrome.labels.maxWidth);
+  });
+
+  // UI review 2026-12-08: the property's name on the map was cut ("Oak Ridge Hunt…").
+  it('wraps a long zone or property name onto two lines before cutting it', () => {
+    expect(zone.maxLines).toBe(2);
+    const name = 'Oak Ridge Hunt Club, 640 acres';
+    const box = zoneLabelBox(name, 200, 100);
+    expect(box.rows).toHaveLength(2);
+    expect(box.rows.join(' ')).toBe(name);
+    expect(box.text).toBe(name);
+    expect(box.rect.height).toBe(labelBlockHeight(2));
+    expect(box.rect.width).toBeLessThanOrEqual(mapChrome.labels.maxWidth);
+    // A short one stays one line; a longer one than two lines hold is cut on the second.
+    expect(zoneLabelBox('North 40', 0, 0).rows).toEqual(['North 40']);
+    const longer = zoneLabelBox(`${name} along the Big Muddy River bottoms`, 0, 0);
+    expect(longer.rows).toHaveLength(2);
+    expect(longer.rows[1]!.endsWith('…')).toBe(true);
   });
 
   it('stays put when nothing is in the way', () => {

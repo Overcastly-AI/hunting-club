@@ -175,6 +175,42 @@ describe('the icon stack', () => {
     expect(stack.queryByRole('radio')).toBeNull();
   });
 
+  // UI review 2026-12-08: Find me moved the map but showed no position.
+  it('Find me drops your dot where you are, in a ring as wide as the fix may be off', async () => {
+    const getCurrentPosition = vi.fn();
+    vi.stubGlobal('navigator', { ...navigator, geolocation: { getCurrentPosition } });
+    await renderSignedIn();
+    expect(document.querySelector(slot('you'))).toBeNull();
+    const findMe = () =>
+      within(screen.getByRole('group', { name: 'Map controls' })).getByRole('button', {
+        name: 'Find me',
+      });
+    const fix = (accuracy: number) =>
+      act(() =>
+        getCurrentPosition.mock.calls.at(-1)![0]({
+          coords: { longitude: -89.99, latitude: 40.0, accuracy },
+        }),
+      );
+    const ring = () => Number(document.querySelector(slot('youAccuracy'))!.getAttribute('r'));
+    fireEvent.click(findMe());
+    fix(30);
+    const you = await waitFor(() => document.querySelector(slot('you'))!);
+    expect(you.getAttribute('data-accuracy')).toBe('30');
+    // Theme tokens only: the orange dot on its card edge, the ring in the same orange.
+    expect(you.querySelector(`${slot('youAccuracy')}`)!.getAttribute('class')).toMatch(
+      /fill-primary stroke-primary/,
+    );
+    const near = ring();
+    fireEvent.click(findMe());
+    fix(300);
+    await waitFor(() => expect(ring()).toBeGreaterThan(near));
+    // A sharp fix still shows its ring round the dot's halo.
+    const { dot, halo } = mapChrome.markers.you;
+    fireEvent.click(findMe());
+    fix(0.1);
+    await waitFor(() => expect(ring()).toBe(dot / 2 + halo));
+  });
+
   // UI Director's re-review 2026-12-06: Fit property measured 36 and 40 px wide.
   it('draws every cell a full 48 px square, Fit property named by its tooltip like the rest', async () => {
     await renderSignedIn();

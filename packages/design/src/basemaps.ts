@@ -83,6 +83,12 @@ export interface BasemapPalette {
    */
   readonly contour: { readonly minor: string; readonly index: string; readonly label: string };
   /**
+   * The club's zones on this style, where the theme's own (`mapPictures[...].zone`, a light band
+   * for the aerial and Topo's paper) would read as a light map's: Night Scout's lighter violet
+   * on a dark band (UI review 2026-12-08). Null: the theme's own.
+   */
+  readonly zone: { readonly color: string; readonly halo: string } | null;
+  /**
    * Red light's paint for imagery (the aerial, public land, a club pack): greyed and dimmed under
    * a deep red veil (`RED_LIGHT_IMAGERY`), drawn over the imagery and the shading, under every
    * line and name. Null where imagery is drawn as it is.
@@ -99,6 +105,9 @@ export interface BasemapPalette {
     readonly fog: string;
   } | null;
 }
+
+/** Night Scout's halo under its names and its zones' dashes: near black, so they read on its dark paper. */
+const NIGHT_SCOUT_HALO = '#0A0C08';
 
 export const basemapPalettes = {
   hybrid: {
@@ -125,6 +134,7 @@ export const basemapPalettes = {
     boundary: '#E9E2CC',
     label: { text: '#FFFFFF', halo: '#17150F' },
     contour: { minor: '#F1E6C0', index: '#F4C661', label: '#FFF2C8' },
+    zone: null,
     veil: null,
     sky: { sky: '#8FAFC4', horizon: '#DCD6C2', fog: '#B7B4A2' },
   },
@@ -133,7 +143,8 @@ export const basemapPalettes = {
     light: true,
     ground: '#E8E5D2',
     imagery: null,
-    cover: { wood: '#9DAE7E', grass: '#D3D9B5', opacity: 0.8 },
+    // Greener woods and fields than the tan paper (UI review 2026-12-08), still muted.
+    cover: { wood: '#8FAF76', grass: '#CCDBAA', opacity: 0.8 },
     shade: {
       shadow: '#8A7A5C',
       highlight: '#FFFDF2',
@@ -152,6 +163,7 @@ export const basemapPalettes = {
     boundary: '#8C7F96',
     label: { text: '#2E2A20', halo: '#F5F2E4' },
     contour: { minor: '#B08A5C', index: '#8A6230', label: '#6E4C22' },
+    zone: null,
     veil: null,
     sky: null,
   },
@@ -177,8 +189,9 @@ export const basemapPalettes = {
     trail: { track: '#A8936A', path: '#A8936A' },
     parkEdge: '#5F9A47',
     boundary: '#7D7868',
-    label: { text: '#EFE7D2', halo: '#0A0C08' },
+    label: { text: '#EFE7D2', halo: NIGHT_SCOUT_HALO },
     contour: { minor: '#6E5526', index: '#D9A64A', label: '#E8BE6A' },
+    zone: { color: '#A47CF0', halo: NIGHT_SCOUT_HALO },
     veil: null,
     sky: null,
   },
@@ -205,7 +218,8 @@ export const basemapPalettes = {
     parkEdge: RED.line,
     boundary: RED.line,
     label: { text: RED.ink, halo: RED.canvas },
-    contour: { minor: RED.tint, index: RED.line, label: RED.quiet },
+    contour: { minor: RED.contourMinor, index: RED.line, label: RED.quiet },
+    zone: null,
     veil: RED_LIGHT_IMAGERY,
     sky: null,
   },

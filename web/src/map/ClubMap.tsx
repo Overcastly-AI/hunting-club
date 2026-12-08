@@ -25,7 +25,9 @@ import {
   REDUCED_MOTION_MEDIA,
   sizes,
   space,
+  labelBlockHeight,
   STAND_PICKER,
+  THEME_ATTRIBUTE,
   uiRadius,
   type PlacedMapLabels,
   type Rect,
@@ -121,6 +123,7 @@ import {
   propertyOfLabelId,
   PROPERTY_PICK,
 } from '@huntclub/shared';
+import { clubMarkPicture } from '@huntclub/shared/clubLayers';
 import { Badge } from '@huntclub/ui/components/badge';
 import { Button } from '@huntclub/ui/components/button';
 import { ButtonGroup, ButtonGroupSeparator } from '@huntclub/ui/components/button-group';
@@ -315,6 +318,8 @@ const GESTURES = mapChrome.gestures;
 
 /** From a label's middle to its text's baseline, px (13 px text, centred on its halo). */
 const LABEL_BASELINE = LABEL.text.size * 0.35;
+/** From one row of a two-line name to the next, px (the labels' line, `labelBlockHeight`). */
+const LABEL_LINE = labelBlockHeight(2) - labelBlockHeight(1);
 /** No names (a compact map, or nothing drawn yet). */
 const NO_LABELS: PlacedMapLabels = { stands: new Map(), zones: new Map(), groups: new Map() };
 /** No club map pack under the plan. */
@@ -780,8 +785,14 @@ export function ClubMap(props: {
     );
     closeSearch();
   };
-  const youFound = useLocate((lon, lat) => {
-    move({ lon, lat, zoom: LOCATION_ZOOM });
+  // Where Find me (or Use my location) last found this browser: its dot stays on the map.
+  const [you, setYou] = useState<LocationFix | null>(null);
+  const goToYou = (fix: LocationFix) => {
+    setYou(fix);
+    move({ lon: fix.lon, lat: fix.lat, zoom: LOCATION_ZOOM });
+  };
+  const youFound = useLocate((fix) => {
+    goToYou(fix);
     closeSearch();
   });
   useEffect(() => {
@@ -955,6 +966,9 @@ export function ClubMap(props: {
           )}
           // A map with targets on it (stands, zone names) is a group of them, not a picture.
           role={interactive ? 'application' : targets ? 'group' : 'img'}
+          // The club's marks on the ground (stands, names, your dot) in the map style's theme:
+          // Night Scout's dark tokens on a daylight page (UI review 2026-12-08), as the app's.
+          {...{ [THEME_ATTRIBUTE]: theme }}
           data-zoom={projection?.view.zoom.toFixed(2)}
           data-settled={settled}
           // Where MapLibre draws the property lines and the lit-up zone, px (the shoot measures them).
@@ -1030,6 +1044,9 @@ export function ClubMap(props: {
             onPropertySelect={props.onPropertySelect}
           />
         ) : null}
+        {you && groundMap && placing ? (
+          <YouDot map={groundMap} fix={you} metresPerPx={placing.metresPerPx} />
+        ) : null}
         {projection && props.onStandSelect && pickGroup && tapped && !tilted ? (
           <StandPicker
             stands={pickGroup.flatMap((id) => stands.filter((s) => s.id === id))}
@@ -1091,7 +1108,7 @@ export function ClubMap(props: {
                   }
                 : undefined
             }
-            onLocate={(lon, lat) => move({ lon, lat, zoom: LOCATION_ZOOM })}
+            onLocate={goToYou}
             onSearch={() => {
               setLayersOpen(false);
               setSearching(true);
@@ -1143,24 +1160,60 @@ export function ClubMap(props: {
 /** Whether this browser can find where it is (none in tests or with location turned off). */
 const canLocate = () => typeof navigator !== 'undefined' && 'geolocation' in navigator;
 
+/** Where this browser found it is: the point and how far off it may be, in metres. */
+export interface LocationFix {
+  lon: number;
+  lat: number;
+  accuracy: number;
+}
+
 /**
  * Asks this browser once where it is (Find me, and Find your land's Use my location): the
  * admin's own location, used on this map only and never sent.
  */
-function useLocate(onLocate: (lon: number, lat: number) => void) {
+function useLocate(onLocate: (fix: LocationFix) => void) {
   const [locating, setLocating] = useState<'idle' | 'busy' | 'failed'>('idle');
   const locate = () => {
     setLocating('busy');
     navigator.geolocation.getCurrentPosition(
       (position) => {
         setLocating('idle');
-        onLocate(position.coords.longitude, position.coords.latitude);
+        const { longitude: lon, latitude: lat, accuracy } = position.coords;
+        onLocate({ lon, lat, accuracy });
       },
       () => setLocating('failed'),
       { maximumAge: 60_000, timeout: 15_000 },
     );
   };
   return { locating, locate };
+}
+
+const { you: YOU_DOT } = mapChrome.markers;
+
+/**
+ * Where Find me found you (UI review 2026-12-08: the map moved but showed no one there): the
+ * orange dot on its card edge, as the app draws you, inside a ring as wide as the fix may be off,
+ * drawn to the map's scale (never inside the dot's halo). Theme tokens only; a picture for the
+ * eye (Find me's button is what a screen reader reaches).
+ */
+function YouDot(props: { map: GroundMap; fix: LocationFix; metresPerPx: number }) {
+  const { dot, border, halo, accuracy } = YOU_DOT;
+  const ring = Math.max(dot / 2 + halo, (props.fix.accuracy || 0) / props.metresPerPx);
+  return (
+    <GroundMarker map={props.map} at={[props.fix.lon, props.fix.lat]} hidden>
+      <g data-slot={MAP_SLOTS.you} data-accuracy={Math.round(props.fix.accuracy)}>
+        <circle
+          data-slot={MAP_SLOTS.youAccuracy}
+          r={ring.toFixed(1)}
+          className="fill-primary stroke-primary"
+          fillOpacity={accuracy.fill}
+          strokeOpacity={accuracy.edge}
+          strokeWidth={accuracy.width}
+        />
+        <circle r={dot / 2} className="fill-primary stroke-card" strokeWidth={border} />
+      </g>
+    </GroundMarker>
+  );
 }
 
 /** A cell of the right edge's icon group: an icon button named by its tooltip (on its left). */
@@ -1218,7 +1271,7 @@ function ControlCell(props: {
 function MapControls(
   props: LayersProps & {
     onZoom: (delta: number) => void;
-    onLocate: (lon: number, lat: number) => void;
+    onLocate: (fix: LocationFix) => void;
     /** Search for a place (PlaceSearch). */
     onSearch: () => void;
     open: boolean;
@@ -1839,7 +1892,7 @@ function groundOf(
   theme: ThemeName,
   backdrop: boolean,
   tilted: boolean,
-  club: Omit<ClubDrawing, 'light'>,
+  club: Omit<ClubDrawing, 'light' | 'picture'>,
 ): GroundStyle {
   const baseOfPack = (pack: ReadyPack) => {
     const basemap = basemapBySource(pack.source);
@@ -1856,7 +1909,7 @@ function groundOf(
     ? buildMapStyle(layers, { theme, clubPacks, ...(tilted ? { tilted } : {}) })
     : packStyle(base, { theme, clubPacks, ...(backdrop ? { opacity: opacity.backdrop } : {}) });
   return {
-    style: withClubLayers(style, { ...club, light }),
+    style: withClubLayers(style, { ...club, light, picture: clubMarkPicture(base, club.theme) }),
     light,
     packBasemap: drawn[0] ? basemapBySource(drawn[0].source) : undefined,
   };
@@ -2014,11 +2067,7 @@ function ClubMarkers(props: {
     // The name's place (moved off a stand) from the place's own point, in px.
     const [x, y] = projection.project(...at);
     const [cx, cy] = middle(label.rect);
-    const name = (
-      <ZoneLabel x={select ? 0 : cx - x} y={select ? 0 : cy - y}>
-        {label.text}
-      </ZoneLabel>
-    );
+    const name = <ZoneLabel x={select ? 0 : cx - x} y={select ? 0 : cy - y} rows={label.rows} />;
     if (!select)
       return (
         <GroundMarker key={key} map={map} at={at} hidden>
@@ -2507,16 +2556,24 @@ export function ZoneShape(props: { d: string }) {
 }
 
 /** A zone's name over the ground: 13/500, letter-spaced, on the map's halo, centred on (x, y). */
-function ZoneLabel(props: { x: number; y: number; children: string }) {
+function ZoneLabel(props: { x: number; y: number; rows: readonly string[] }) {
+  // Its rows centred on (x, y), a line apart (a long property name takes two, never cut short).
+  const top = props.y + LABEL_BASELINE - ((props.rows.length - 1) * LABEL_LINE) / 2;
   return (
     <text
       data-slot={MAP_SLOTS.zoneLabel}
       className={cn(haloText, 'pointer-events-none text-zone-label')}
       x={props.x.toFixed(1)}
-      y={(props.y + LABEL_BASELINE).toFixed(1)}
+      y={top.toFixed(1)}
       textAnchor="middle"
     >
-      {props.children}
+      {props.rows.map((row, i) => (
+        <tspan key={i} x={props.x.toFixed(1)} dy={i ? LABEL_LINE : 0}>
+          {/* The space between rows keeps the words apart in its text, which must read as its
+              button's name (a missing one fails axe's label-content-name-mismatch). */}
+          {i < props.rows.length - 1 ? `${row} ` : row}
+        </tspan>
+      ))}
     </text>
   );
 }

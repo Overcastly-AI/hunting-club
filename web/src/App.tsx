@@ -130,8 +130,12 @@ export function App(props: WebClubServices) {
       <SignedInUserContext.Provider value={auth.user}>
         <Shell api={api} user={auth.user} path={page ? page.path : null} onSignOut={signOut}>
           {/* Keyed by page: each page mounts fresh, and its heading takes focus. */}
-          {/* A map page's code loading: no column around it, so the placeholder takes one. */}
-          <Suspense key={page?.path ?? ''} fallback={<Loading padded={bleeds(page)} />}>
+          {/* A page's code loading: its own placeholder, header and all (a map page's edge to
+              edge; another with no column around it takes one). */}
+          <Suspense
+            key={page?.path ?? ''}
+            fallback={<Loading layout={page?.skeleton} heading padded={bleeds(page)} />}
+          >
             {page ? page.render(api) : <NotFound signedIn />}
           </Suspense>
         </Shell>

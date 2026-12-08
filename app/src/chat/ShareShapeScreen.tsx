@@ -63,6 +63,7 @@ import { FLAT_NORTH_UP, MAP_CHROME_OFF } from '../map/components/MapLayers';
 import { SharedShapesLayer } from '../map/components/SharedShapesLayer';
 import { CENTER_ON_ME_ZOOM, cameraViewOf, groundPoint, type CameraView } from '../map/geo';
 import { useYourLocation } from '../map/useYourLocation';
+import { YouMarker } from '../map/components/YouMarker';
 import { makeUiStyles, spacing, uiText } from '../theme';
 import { TextField } from '../ui';
 import { ChatRadioContext, ChatSendError, nameOf, sendShape } from './ChatRadio';
@@ -101,7 +102,7 @@ export function ShareShapeScreen({
   const window = useWindowDimensions();
   const reduceMotion = useReduceMotion();
   const radio = useContext(ChatRadioContext);
-  const { position: you, locate } = useYourLocation();
+  const { position: you, accuracy, locate } = useYourLocation();
   const cameraRef = useRef<CameraRef>(null);
   const name = radio ? nameOf(radio, peer) : `!${peer.toString(16)}`;
   const isPin = kind === SharedShapeKind.Pin;
@@ -289,6 +290,8 @@ export function ShareShapeScreen({
         onLongPress={onMapPress}
       >
         <Camera ref={cameraRef} initialViewState={initialViewOf(opening, openPadding)} />
+        {/* Where Find me found you (UI review 2026-12-08: the map moved with no dot). */}
+        {you ? <YouMarker position={you} accuracy={accuracy} /> : null}
         {drawn ? (
           <SharedShapesLayer id="share-draft" shapes={[{ id: 'draft', shape: drawn }]} />
         ) : null}

@@ -121,6 +121,8 @@ describe('Invites on the web admin', () => {
       const qr = within(sheet).getByTestId('club-qr-full');
       expect(qr.getAttribute('class')).toBe(CLUB_QR_SIZE);
       expect(within(qr).getByRole('img', { name: CLUB_QR_SHEET.imageLabel })).toBeTruthy();
+      // Beside the code: who it lets in (every Club QR code is open, with no approval step).
+      expect(qr.nextElementSibling?.textContent).toBe(CLUB_QR_SHEET.joinPolicy);
       expect(within(sheet).getByText(`Go to ${CLUB_QR_SCAN_PATH}.`)).toBeTruthy();
       expect(within(sheet).getByText(/Works until /)).toBeTruthy();
       // The same invite: no second one is made to show it.

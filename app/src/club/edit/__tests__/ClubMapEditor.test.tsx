@@ -59,6 +59,7 @@ import { ChevronRight } from 'lucide-react-native';
 import { StyleSheet, Text } from 'react-native';
 
 import { CENTER_ON_ME_ZOOM, groundPoint } from '../../../map/geo';
+import { yourAccessibilityLabel } from '../../../map/labels';
 import { REGION_START } from '../../../map/useMapOpening';
 import { CONTROL_LABELS } from '../../../map/components/MapControls';
 import { FIND_ME_HINT } from '../../../map/components/FindMeControl';
@@ -102,11 +103,13 @@ jest.mock('expo-sqlite', () => ({ useSQLiteContext: jest.fn() }));
 // Your position on this phone: none by default (location off, or no fix yet), for a test to set.
 const mockLocation = {
   position: null as { lat: number; lon: number } | null,
+  accuracy: null as number | null,
   locate: jest.fn<Promise<{ lat: number; lon: number } | null>, []>(),
 };
 jest.mock('../../../map/useYourLocation', () => ({ useYourLocation: () => mockLocation }));
 beforeEach(() => {
   mockLocation.position = null;
+  mockLocation.accuracy = null;
   mockLocation.locate.mockReset().mockResolvedValue(null);
 });
 
@@ -1213,6 +1216,16 @@ describe('finding the land (UAT 2026-12-05: "How am I supposed to find my land o
     await screen.findByTestId('map');
     expect(opened()).toEqual({ center: [-83.63, 32.84], zoom: CENTER_ON_ME_ZOOM });
     expect(mockLocation.locate).not.toHaveBeenCalled(); // it never asks
+  });
+
+  // UI review 2026-12-08: Find me moved the map but drew no one there.
+  it('draws your dot, in its accuracy ring, where the phone found you', async () => {
+    mockLocation.position = { lat: 32.84, lon: -83.63 };
+    mockLocation.accuracy = 20;
+    await openEditor('admin', { boundary: LINE });
+    await screen.findByTestId('map');
+    expect(screen.getByLabelText(yourAccessibilityLabel(false))).toBeTruthy();
+    expect(screen.getByTestId('layer:your-accuracy-fill')).toBeTruthy();
   });
 
   it('asks to find the land with no ground and no fix, never the whole US in silence', async () => {

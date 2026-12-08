@@ -2,6 +2,7 @@ import { ClipboardList, CreditCard, Map as MapIcon, Users, type LucideIcon } fro
 import { ADMIN_PAGES, adminPageHash, type AdminPagePath } from '@huntclub/shared/app';
 import { lazy, type ReactNode } from 'react';
 import type { ClubApi } from '../api/types';
+import type { LoadingLayout } from '../components/Loading';
 import { MAP_PACK_ICON } from '../components/pageIcons';
 import { STAND_ICON_COMPONENTS } from '../components/standIcons';
 
@@ -28,6 +29,11 @@ export interface AdminPage {
   account?: boolean;
   /** The map is the page: no content column or padding (the page lays itself out). */
   bleed?: boolean;
+  /**
+   * Its placeholder while its code loads, in its own layout (UI review 2026-12-08: blank for
+   * about 1.5 s): its header's place, then the shapes its Loadable shows while its data loads.
+   */
+  skeleton: LoadingLayout;
   render: (api: ClubApi) => ReactNode;
 }
 
@@ -40,6 +46,7 @@ export interface AdminPage {
 export const PAGES = [
   {
     path: 'club',
+    skeleton: 'map',
     label: ADMIN_PAGES.club,
     icon: MapIcon,
     bleed: true,
@@ -47,12 +54,14 @@ export const PAGES = [
   },
   {
     path: 'roster',
+    skeleton: 'table',
     label: ADMIN_PAGES.roster,
     icon: Users,
     render: (api: ClubApi) => <Roster api={api} />,
   },
   {
     path: 'stands',
+    skeleton: 'places',
     label: ADMIN_PAGES.stands,
     shortLabel: 'Stands',
     icon: STAND_ICON_COMPONENTS.TreePine,
@@ -61,12 +70,14 @@ export const PAGES = [
   },
   {
     path: 'harvests',
+    skeleton: 'stats',
     label: ADMIN_PAGES.harvests,
     icon: ClipboardList,
     render: (api: ClubApi) => <Harvests api={api} />,
   },
   {
     path: 'maps',
+    skeleton: 'table',
     label: ADMIN_PAGES.maps,
     icon: MAP_PACK_ICON,
     inMore: true,
@@ -74,6 +85,7 @@ export const PAGES = [
   },
   {
     path: 'billing',
+    skeleton: 'stats',
     label: ADMIN_PAGES.billing,
     icon: CreditCard,
     inMore: true,

@@ -32,11 +32,18 @@ import { QUERY_CACHE_PREFIX, queryKey, readCached, writeCached } from '../compon
 import { isLoading, useAsync } from '../components/useAsync';
 import { BUSY } from '../testing/app';
 import { SignedInUserContext, signOutAndForget } from '../signedInUser';
-import { Loading, LOADING_LABEL, LOADING_LAYOUTS, SKELETON_DELAY_MS } from '../components/Loading';
+import {
+  Loading,
+  LOADING_LABEL,
+  LOADING_LAYOUTS,
+  RUN_GAP_MS,
+  SKELETON_DELAY_MS,
+} from '../components/Loading';
 import { PageHeader } from '../components/PageHeader';
 import { StatusBadge } from '../components/StatusBadge';
 import { ToastProvider, useToast } from '../components/Toasts';
 import { ThemeChoice } from '../shell/Account';
+import { PAGES } from '../shell/routes';
 
 describe('Toasts', () => {
   function Trigger(props: { tone: 'success' | 'danger' }) {
@@ -416,6 +423,47 @@ describe('the loading placeholder on a phone', () => {
       vi.useRealTimers();
     }
   });
+});
+
+// UI review 2026-12-08: pages sat blank for about 1.5 s, each placeholder in the chain (app code,
+// session, page code, data) waiting its own delay. The delay now counts once per run.
+describe('a run of placeholders', () => {
+  afterEach(() => vi.useRealTimers());
+
+  it('draws the next placeholder at once when it follows a slow one, and waits again after a pause', () => {
+    vi.useFakeTimers();
+    const SHAPES = '[data-slot="skeleton"]';
+    const first = render(<Loading layout="table" heading />);
+    act(() => vi.advanceTimersByTime(SKELETON_DELAY_MS));
+    expect(first.container.querySelector('[data-shape="heading"]')).toBeTruthy();
+    first.unmount();
+    // The page's data placeholder takes over straight from its code's: no blank frame between.
+    const next = render(<Loading layout="table" />);
+    expect(next.container.querySelector(SHAPES)).toBeTruthy();
+    next.unmount();
+    // A later load (a quick one that may never need them) starts its own delay.
+    act(() => vi.advanceTimersByTime(RUN_GAP_MS + 1));
+    const later = render(<Loading layout="table" />);
+    expect(later.container.querySelector(SHAPES)).toBeNull();
+    act(() => vi.advanceTimersByTime(SKELETON_DELAY_MS));
+    expect(later.container.querySelector(SHAPES)).toBeTruthy();
+  });
+
+  it.each(PAGES)(
+    'draws $path in its own layout, its header included, while its code loads',
+    (page) => {
+      vi.useFakeTimers();
+      const { container } = render(<Loading layout={page.skeleton} heading />);
+      act(() => vi.advanceTimersByTime(SKELETON_DELAY_MS));
+      expect(container.querySelector('[data-slot="loading"]')!.getAttribute('data-layout')).toBe(
+        page.skeleton,
+      );
+      // A map page's header is its map chrome; every other page shows its title's place.
+      expect(Boolean(container.querySelector('[data-shape="heading"]'))).toBe(
+        page.skeleton !== 'map',
+      );
+    },
+  );
 });
 
 describe('CopyButton', () => {

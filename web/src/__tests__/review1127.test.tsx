@@ -128,6 +128,9 @@ const inPageGutters = (el: Element) => {
   return false;
 };
 
+/** Stands and zones' placeholder tables (drawn once the delay is over), beside its map. */
+const placesList = (el: Element) => el.querySelector('[data-shape="places-list"]');
+
 describe('loading', () => {
   afterEach(() => vi.useRealTimers());
 
@@ -181,8 +184,15 @@ describe('loading', () => {
       const check = () => {
         for (const el of document.querySelectorAll<HTMLElement>('[data-slot="loading"]')) {
           if (seen.includes(el)) continue;
+          // A map runs edge to edge; Stands and zones' tables keep the gutters beside its map.
+          if (el.dataset.layout === 'map') {
+            seen.push(el);
+            continue;
+          }
+          const inner = el.dataset.layout === 'places' ? placesList(el) : el;
+          if (!inner) continue; // its tables are not drawn yet: look again on the next change
           seen.push(el);
-          if (el.dataset.layout !== 'map' && !inPageGutters(el)) outside.push(el.dataset.layout!);
+          if (!inPageGutters(inner)) outside.push(el.dataset.layout!);
         }
       };
       const observer = new MutationObserver(check);
