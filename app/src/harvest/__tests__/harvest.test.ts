@@ -49,7 +49,7 @@ describe('harvest form', () => {
   it('fills where from the check-in and saves private', () => {
     expect(
       harvestFromDraft(
-        { species: ' Deer ', sex: 'male', notes: ' 8 point ', share: 'party' },
+        { ...EMPTY_DRAFT, species: ' Deer ', sex: 'male', notes: ' 8 point ', share: 'party' },
         atStand,
         NOW,
       ),
@@ -68,7 +68,7 @@ describe('harvest form', () => {
   });
 
   it('shares species, sex, where and the note', () => {
-    expect(harvestToShare({ ...deer, id: 'h' })).toEqual({
+    expect(harvestToShare(deer)).toEqual({
       species: 'Deer',
       sex: 'male',
       note: '8 point',
@@ -130,10 +130,12 @@ describe('shareHarvest', () => {
       audience: 'party',
       channelOf: () => 0,
       sharer: {
-        share: (h, channel) => {
-          sent.push([h, channel]);
+        share: (h, channel, choice) => {
+          sent.push([h, channel, choice]);
           return { id: 1, result: Promise.resolve(result) };
         },
+        sharing: () => 'exact',
+        whereOf: () => undefined,
       },
     }) satisfies HarvestRadio;
 
@@ -142,10 +144,22 @@ describe('shareHarvest', () => {
     const id = await insertHarvest(db, deer, NOW);
     const sent: unknown[] = [];
     await expect(
-      shareHarvest(radio({ status: 'sent' }, sent), db, { ...deer, id }, 'party', () => NOW),
+      shareHarvest(radio({ status: 'sent' }, sent), db, { ...deer, id }, 'party', {
+        now: () => NOW,
+      }),
     ).resolves.toBe(true);
-    expect(sent).toHaveLength(1);
+    expect(sent).toEqual([[harvestToShare(deer), 0, {}]]);
     expect((await listHarvests(db))[0]).toMatchObject({ sharedWith: 'party', sharedAt: NOW });
+  });
+
+  it('passes Add exact spot on to the sharer for this one share', async () => {
+    const db = await createMigratedTestDatabase();
+    const id = await insertHarvest(db, deer, NOW);
+    const sent: unknown[][] = [];
+    await shareHarvest(radio({ status: 'sent' }, sent), db, { ...deer, id }, 'party', {
+      addExactSpot: true,
+    });
+    expect(sent[0]?.[2]).toEqual({ addExactSpot: true });
   });
 
   it('leaves it private when the radio could not send', async () => {

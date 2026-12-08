@@ -1,17 +1,22 @@
+import { joinMeta } from '@huntclub/design';
 import { MAX_TEXT_CHARS, type SendProblem } from '@huntclub/mesh';
 
 import { placeLabel } from '../map/labels';
 import type { HunterPlace } from '../map/types';
 import { directPeer, type ChatItem, type TrackedItem } from './model';
 
-/** System card text for a check-in, check-out, help request or shared harvest. */
+/**
+ * System card text for a check-in, check-out, help request or shared harvest. `zone` is where a
+ * hunter sharing zone only is, in words ("Zone 3", "On the property"): it stands for the place.
+ */
 export function systemCardText(
   event: Extract<ChatItem, { kind: 'system' }>['event'],
   name: string,
-  detail?: { place?: HunterPlace; species?: string },
+  detail?: { place?: HunterPlace; zone?: string; species?: string },
 ): string {
   switch (event) {
     case 'checkIn':
+      if (detail?.zone) return `${name} checked in: ${detail.zone}`;
       return detail?.place
         ? detail.place.kind === 'moving'
           ? `${name} checked in: ${placeLabel(detail.place)}`
@@ -23,7 +28,7 @@ export function systemCardText(
       return `${name} asked for a hand`;
     case 'harvest':
       return detail?.species
-        ? `${name} shared a harvest: ${detail.species}`
+        ? `${name} shared a harvest: ${joinMeta([detail.species, detail.zone])}`
         : `${name} shared a harvest`;
   }
 }

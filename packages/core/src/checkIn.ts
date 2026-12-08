@@ -71,6 +71,22 @@ export const zoneWhereFields = (where: ZoneWhere | undefined): ZoneWhere => ({
   ...(where?.zoneId ? { zoneId: where.zoneId } : {}),
 });
 
+/**
+ * Where a placement is on the club's ground, worked out on the phone (`placeAt` of the stand,
+ * the spot's pin or the freshest local fix). The app provides it; absent outside a club.
+ */
+export type ZoneOf = (placement: Placement) => ZoneWhere | undefined;
+
+/**
+ * Where a placement is, as a zone-only message says it (a CheckIn, a harvest share): what
+ * `zoneOf` found, else the zone the placement names, if any.
+ */
+export function zoneWhereOf(placement: Placement, zoneOf: ZoneOf | undefined): ZoneWhere {
+  const found = zoneOf?.(placement);
+  if (found) return zoneWhereFields(found);
+  return 'zoneId' in placement && placement.zoneId ? { zoneId: placement.zoneId } : {};
+}
+
 /** Modes that need the club's stand or zone list. */
 export const CLUB_ONLY_MODES: readonly CheckInMode[] = [CheckInMode.Stand, CheckInMode.Zone];
 
@@ -121,7 +137,7 @@ export interface CheckInOptions {
    * the spot's pin or the freshest local fix): what a zone-only CheckIn says. Default: the zone
    * the placement names, if any.
    */
-  zoneOf?: (placement: Placement) => ZoneWhere | undefined;
+  zoneOf?: ZoneOf;
 }
 
 /**
@@ -300,15 +316,8 @@ export class CheckInController extends Emitter<CheckInEvents> {
     policy: LocationPolicy,
     share: LocationPolicy,
   ): Pick<OpenCheckIn, 'policy' | 'share' | 'where'> {
-    const where = share === 'zone' ? this.whereOf(placement) : undefined;
+    const where = share === 'zone' ? zoneWhereOf(placement, this.zoneOf) : undefined;
     return { policy, share, ...(where ? { where } : {}) };
-  }
-
-  /** Where a placement is on the club's ground (zoneOf), else the zone it names. */
-  private whereOf(placement: Placement): ZoneWhere {
-    const found = this.zoneOf?.(placement);
-    if (found) return zoneWhereFields(found);
-    return 'zoneId' in placement && placement.zoneId ? { zoneId: placement.zoneId } : {};
   }
 
   /** Says `locationSharing` when it changed. */

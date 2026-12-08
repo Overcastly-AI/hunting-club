@@ -10,7 +10,7 @@ import type { HarvestToShare, OpenCheckIn } from '@huntclub/core';
 import type { Audience } from '../domain/audience';
 import { placeLabel } from '../map/labels';
 import { placeOf } from '../map/place';
-import { type LocalHarvest, type NewHarvest, SHARE_TARGETS, type SharedWith } from './harvests';
+import { type NewHarvest, SHARE_TARGETS, type SharedWith } from './harvests';
 
 /** Quick picks above the species field; any species can be typed. */
 export const COMMON_SPECIES = ['Deer', 'Turkey', 'Elk', 'Bear', 'Hog'] as const;
@@ -26,9 +26,22 @@ export function shareChoices(audience: Audience): readonly SharedWith[] {
   return audience === 'club' ? SHARE_TARGETS : SHARE_TARGETS.filter((t) => t !== 'club');
 }
 
-export type HarvestDraft = { species: string; sex: HarvestSex; notes: string; share: SharedWith };
+export type HarvestDraft = {
+  species: string;
+  sex: HarvestSex;
+  notes: string;
+  share: SharedWith;
+  /** Under Zone only: this one share carries the stand or spot (Add exact spot). */
+  addExactSpot: boolean;
+};
 
-export const EMPTY_DRAFT: HarvestDraft = { species: '', sex: 'unknown', notes: '', share: 'none' };
+export const EMPTY_DRAFT: HarvestDraft = {
+  species: '',
+  sex: 'unknown',
+  notes: '',
+  share: 'none',
+  addExactSpot: false,
+};
 
 const speciesSchema = trimmedText(SPECIES_MAX);
 
@@ -73,7 +86,7 @@ export function harvestFromDraft(
 }
 
 /** What goes over the mesh when a harvest is shared (core trims the note to fit). */
-export function harvestToShare(h: LocalHarvest): HarvestToShare {
+export function harvestToShare(h: NewHarvest): HarvestToShare {
   return {
     species: h.species,
     sex: h.sex,

@@ -1,6 +1,7 @@
 import type { CheckInBoard, DeliveryTracker } from '@huntclub/core';
 import {
   AppMessageType,
+  LOCATION_SHARE_CODES,
   MAX_TEXT_CHARS,
   randomUint32,
   sharedShapeProblem,
@@ -18,7 +19,7 @@ import { createContext } from 'react';
 
 import type { Audience } from '../domain/audience';
 import { memberIdentity, type MapNames, type MapNode } from '../map/meshMapData';
-import { placeOf } from '../map/place';
+import { placeOf, zoneOnlyWords } from '../map/place';
 import { randomBytes } from '../radio/random';
 import {
   chatItemId,
@@ -91,8 +92,14 @@ function systemItem(
             : undefined;
   if (!event) return undefined;
   const name = nameOf(radio, message.sender);
+  const names = radio.names ?? {};
+  // A check-in or harvest from a hunter sharing zone only: their zone in words, never a spot.
+  const zoneOnly =
+    (message.type === AppMessageType.CheckIn || message.type === AppMessageType.HarvestShare) &&
+    message.share === LOCATION_SHARE_CODES.zone;
+  const zone = zoneOnly ? zoneOnlyWords(message, names) : undefined;
   const place =
-    message.type === AppMessageType.CheckIn ? placeOf(message, radio.names ?? {}) : undefined;
+    message.type === AppMessageType.CheckIn && !zoneOnly ? placeOf(message, names) : undefined;
   const species = message.type === AppMessageType.HarvestShare ? message.species : undefined;
   return {
     kind: 'system',
@@ -105,8 +112,10 @@ function systemItem(
     at,
     text: systemCardText(event, name, {
       ...(place ? { place } : {}),
+      ...(zone ? { zone } : {}),
       ...(species ? { species } : {}),
     }),
+    ...(zoneOnly ? { zoneOnly } : {}),
   };
 }
 

@@ -160,7 +160,11 @@ export function standInSafety(chat: ChatRadio): SafetyRadio {
 /** Sharing a harvest with the sample club (the Log a harvest shot): nothing is sent. */
 export function standInHarvest(chat: ChatRadio): HarvestRadio {
   return {
-    sharer: { share: sent } as unknown as HarvestRadio['sharer'],
+    sharer: {
+      share: sent,
+      sharing: () => 'exact',
+      whereOf: () => undefined,
+    } as unknown as HarvestRadio['sharer'],
     audience: chat.audience,
     channelOf: chat.channelOf,
   };

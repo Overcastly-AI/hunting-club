@@ -281,7 +281,12 @@ export class RadioServices extends Emitter<{ change: void }> {
     this.receipts = new ReceiptService(ctx, receipts).start();
     this.delivery = new DeliveryTracker(client);
     this.heard = new ChannelHeard(ctx, deliveryConfig);
-    this.sharer = new HarvestSharer(ctx);
+    // A harvest share follows the same policy, Show my exact location and zone rule as check-ins.
+    this.sharer = new HarvestSharer(ctx, {
+      privacy: this.privacy,
+      checkIns: this.checkIns,
+      zoneOf: (placement) => this.zoneOf(placement),
+    });
     this.party = new PartyService(ctx, {
       store: partyStore ?? new MemoryPartyStore(),
       sharingLocation: () => this.checkIns.sharingLocation,
@@ -369,7 +374,7 @@ export class RadioServices extends Emitter<{ change: void }> {
       segmentOfChannel,
       ...(ctx.random ? { random: ctx.random } : {}),
     };
-    this.harvestRadio = { sharer: this.sharer, audience, channelOf };
+    this.harvestRadio = { sharer: this.sharer, audience, channelOf, names: this.names };
     this.settleChannels();
     // Every connect (a reconnect, the radio back from a reboot): check the profile again.
     this.offReady = client.on('ready', () => {
