@@ -68,6 +68,12 @@ Coordinator log. Updated by the coordinating session; read this first when resum
 
 | Task | Session | Branch / PR | Status |
 |---|---|---|---|
+| Milestone 17 Location privacy (club policy Exact or Zone only) | — | `privacy` | **In progress** (2026-12-08) |
+| Milestone 16 Zones (areas become named zones of a property; /zones; SQLite migration 26) | — | #290 | Closed by merge (20526f6) |
+| Tiles (hosted contours and public land verified at Cheaha; automatic build off; thumbnails regenerated) | — | #289 | Closed by merge (5ff4ab4) |
+| Milestone 15 Properties (up to 20 per club, PROPERTY# items, lazy migration, a pack per property) | — | #288 | Closed by merge (49bcd31) |
+| Public land upload step (run the upload check from infra) | — | #287 | Closed by merge (115688d) |
+| Signal strength per person (`packages/mesh/src/signal.ts`, traceroute at most one per 30 s, PersonSignal) | — | #286 | Closed by merge (ff58fe9) |
 | Other hunters' Ask for a Hand kept until closed (incoming-help-persist) | — | #184 | Closed by merge (9d919f1) |
 | Safety-state audit (safety-state-audit: own check-in, Ask for a Hand, "Still out?" and heard check-ins persisted) | — | #183 | Closed by merge (7767d8b) |
 | Radio services survive club syncs (radio-survives-sync) | — | #181 | Closed by merge (4afcdcb) |
@@ -84,7 +90,7 @@ Coordinator log. Updated by the coordinating session; read this first when resum
 | Redesign Phase 2c: app Map tab | — | #148 | Closed by merge (3596f7d) |
 | Redesign Phase 2a: web My club map | — | #149 | Closed by merge (63b6b94) |
 
-Active: none (2026-12-04 10:10 UTC). At most 2 workers at a time. Remote branch `redesign-2b` is left in place (the proxy refused the delete).
+Active (2026-12-08): `privacy` (Milestone 17 Location privacy). More than 2 workers allowed when the owner asks (owner direction 2026-12-07). Remote branch `redesign-2b` is left in place (the proxy refused the delete).
 
 ## Decisions log
 
@@ -114,6 +120,10 @@ Active: none (2026-12-04 10:10 UTC). At most 2 workers at a time. Remote branch 
 | 2026-12-03 | Full visual redesign on shadcn/ui (UI Director order 02:41, relayed as owner-directed; the user confirmed directly ~13:10). Phases 1a–1d, 2a–2c, 3, 4. App path B (hand port); keep MapSheet (no Vaul); shared `packages/ui`; pins incl. tailwindcss 4.3.5 | The owner rejected the app. UI Director accepted the plan 14:57 with conditions (app matches web; CSP test before the Phase 1 merge, done in #144; ship 1b and 1c visibly together; no stalling) |
 | 2026-12-03 | Design with the CLAUDE.md defaults (Archivo, 48px hit area, body 16, map text 13) while the owner has not answered the four rule conflicts (Archivo vs Inter, 48 vs 44, body 16 vs 14 on desktop, map text 13 vs 12) | CLAUDE.md rules stand until the owner changes them; the UI Director says these are for Jaycob |
 | 2026-12-03 | Owner decisions D1 to D5 (`docs/design/decisions.md`, from #143) | **Still open** after the redesign shipped, waiting on the owner |
+| 2026-12-08 | Public land uses PAD-US 4.0, not 4.1 | PAD-US 4.1 downloads moved behind ScienceBase's new file manager (404) |
+| 2026-12-08 | Map data stays free: Alabama plus the dev clubs only, built on free GitHub runners (the repo is public). lower48 is prepared but off. Automatic build off now that the archives exist (#289) | No spend on tiles; contours about 471 MB, public land 2.7 MB |
+| 2026-12-08 | Location privacy (owner rule): "Default is set by the admin. Lowest level being exact. If club policy is exact then no buddy can show zone only." | Owner decision for Milestone 17 |
+| 2026-12-08 | Milestone 17 proceeds on defaults while the owner questions (sent 2026-12-08) are open: new clubs default to Exact; stands under Zone only show only the zone; an overdue hunter under Zone only shows exact automatically (leaning; alternative last zone); property cap 20; Zone only can be chosen only once all members' apps are new enough; parties follow the club policy. Background location for zone updates waits on the owner's OK | "Audit yourself and don't always wait" (owner direction 2026-12-07); each default is easy to change |
 | 2026-12-02 | Map labels give way to the sheet as drawn (plus scale and credit), not the whole column `openMapInsets` keeps clear; the property fit still uses `openMapInsets` (coordinator, #137) | Labels stay visible beside a narrow sheet; same rule on web My club and the app editor for parity |
 
 ## Backlog (coordinator)
@@ -447,6 +457,8 @@ Active: none (2026-12-04 10:10 UTC). At most 2 workers at a time. Remote branch 
 - 2026-12-07 **Merged:** #277 map picker thumbnails redrawn from the current styles (generator fixed to register pmtiles://, 3x sharp, new sample spot).
 - 2026-12-07 evening to 2026-12-08 **Owner direction (chat):** "audit yourself and don't always wait": the coordinator drives the backlog and self-checks instead of waiting on Grok Bot or owner answers; the owner allows more than 2 workers when asked ("trigger a couple workers"). Backlog go-ahead given. Map data: build on GitHub (the repo is public, so runners are free), automatically, Alabama + dev clubs only (stay free; lower 48 prepared but off); turn the push trigger off once the archives exist. New features: several properties per club, zones inside properties, club location policy (admin sets Exact location or Zone only; under Exact nobody can pick zone only; under Zone only any hunter may still show exact). Coordinator decision: Ask for a Hand always shares the asker's exact location while open.
 - 2026-12-08 **Merged:** #280 SPEC properties, zones and location privacy (milestones 15–17; open owner questions in docs/research/properties-zones-privacy-2026-12-08.md); #281 unread opens the first unread message (tab, segments, notifications); #282 crash fixes: check-in renumber and overdue alert before the radio has a node number (reproduced; likely but unproven build 9 cause), tolerant safety restore (`parseSafetySnapshot`); #283 maps: open near you or club ground (`mapOpening`), Find me on every interactive map, labeled draw tools, corner dot on the cross (camera centre from bounds; dots as a circle layer). **Ready for TestFlight build 11.** **Open:** #284 automatic contours/public land build (public land CI fails: ScienceBase moved its PAD-US downloads; worker fixing). **In progress:** signal strength per person; Milestone 15 properties. A one-off Android NDK download flake failed CI on main at 01:51 (next run green).
+- 2026-12-08 **Merged:** #286 signal strength per person (SNR/RSSI thresholds in `packages/mesh/src/signal.ts`, Check signal as a stock traceroute at most one per 30 s, PersonSignal on party rows, club members and Out now; offline, both platforms); #287 public land upload step runs from `infra`; #288 Milestone 15 properties (up to 20 per club, PROPERTY# items with lazy migration of the old boundary, a map pack per property, app and web editors); #289 tiles: hosted contours (Alabama plus the dev clubs, about 471 MB) and public land (PAD-US 4.0, 2.7 MB) verified on the map at Cheaha, automatic build off (pull requests and manual runs only), picker thumbnails regenerated with contours; #290 Milestone 16 zones (areas become named zones of a property, `/zones` with `/areas` kept for old apps, SQLite migration 26). **TestFlight build 11** carries #281–#290. **In progress:** Milestone 17 location privacy (worker on `privacy`). **Owner questions sent 2026-12-08** (proceeding on the defaults in the Decisions log): new-club default, stands under Zone only, an overdue hunter under Zone only, property cap, app-version gate for Zone only, background location for zone updates, parties and the club policy.
+- 2026-12-08 **Follow-ups:** clean up a deleted property's pack files in S3; rename the design tokens from area to zone; legal and site wording for zones and privacy; web draw bar labels on touch tablets.
 - 2026-12-07 13:06 UTC: daily owner status email sent ("Hunt Club Mesh status — 2026-12-07", msg 1a2509b9ecaa8988). It covers #262 to #277 and both clean UAT retests, says nothing is in progress, and asks again for the Contours and Public land runs, the build 9 error log, the backlog go-ahead and the "mini map". No email, PRs or workers 00:04–13:04 UTC. The next one is due 2026-12-08 at the first check-in at or after 13:00 UTC.
 - 2026-12-06 **Follow-ups:** re-run `web/scripts/basemap-thumbs.ts` once the contours archive is on the tile host. From #274: a request ended before restore with no saved copy may be receipted again if retried (pre-existing).
 
@@ -602,6 +614,9 @@ Owner rule (2026-11-26): Grok Bot runs UAT and reviews UI decisions by email. Ev
 - Creating `hunt-club-mesh-dev` (us-east-1) failed: the owner is at the 2-active-free-projects limit; the other project is in an org this connection can't see. Waiting for the owner to pause/delete that one. Until then the schema is tested against local Postgres in CI; not blocking before M8–M10.
 
 ## Owner to-dos (non-blocking)
+
+- **Location privacy questions (sent 2026-12-08; proceeding on the defaults in brackets):** (1) new-club default [Exact]; (2) stands under Zone only [show only the zone]; (3) an overdue hunter under Zone only: last zone or exact automatically [leaning exact]; (4) property cap [20]; (5) Zone only only once all members' apps are new enough [yes]; (6) background location for zone updates: OK? (7) parties follow the club policy [yes].
+- **TestFlight build 11:** build and install; it carries #281–#290.
 
 - When Stripe is set up: create monthly ($10) and yearly ($100) prices with the 14-day trial handled by Checkout, enable the Customer Portal (Settings → Billing → Customer portal), and give Grok Bot the keys for SSM `/hunt-club-mesh/dev/stripe-*`.
 - Supply a support email (SUPPORT_EMAIL), production domain, member limit, refund/retention terms, and approve Privacy/Terms drafts.
