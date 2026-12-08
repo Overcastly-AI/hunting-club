@@ -1,9 +1,13 @@
 // The contour build's plan (src/contours/plan.ts): the grid, the GDAL inputs and the lines
 // tippecanoe reads. The commands themselves run in the Contours workflow (one cell on every
-// change to the build, the whole archive by hand).
-import { CONTOURS, tileBounds } from '@huntclub/shared';
+// change to the build, the coverage's archive when it is not up yet).
+import { CONTOURS, TILE_COVERAGES, tileBounds, tileXY } from '@huntclub/shared';
 import { SAMPLE_PACK } from '@huntclub/shared/sample';
 import {
+  BLOCK_ZOOM,
+  blockCells,
+  blockOwns,
+  blocksOf,
   CELL_DEGREES,
   CONTOUR_BANDS,
   cellCommands,
@@ -13,8 +17,8 @@ import {
   contourFeature,
   feetVrt,
   mosaicVrt,
+  parseBlock,
   regionCells,
-  shardCells,
   TERRARIUM_FEET,
   tippecanoeArgs,
 } from '../src/contours/plan';
@@ -49,10 +53,47 @@ describe('the grid', () => {
     expect(() => regionCells(['atlantis'])).toThrow('unknown region atlantis');
   });
 
-  it('splits cells into shards that share none and miss none', () => {
+  it('builds in blocks, Alabama first, each block owning the tiles under it', () => {
+    const cells = regionCells(TILE_COVERAGES.starter.regions);
+    const blocks = blocksOf(cells);
+    const cheaha = tileXY(-85.8086, 33.4853, BLOCK_ZOOM);
+    expect(blocks[0]).toEqual(parseBlock(`${BLOCK_ZOOM}-${blocks[0]!.x}-${blocks[0]!.y}`));
+    expect(blocks.map((b) => b.id)).toContain(`${BLOCK_ZOOM}-${cheaha.x}-${cheaha.y}`);
+    // Every cell is built by a block it touches, and each archive tile has one owner.
+    const built = new Set(blocks.flatMap((b) => blockCells(cells, b).map((c) => c.id)));
+    expect([...built].sort()).toEqual(cells.map((c) => c.id).sort());
+    const tile = tileXY(-85.8086, 33.4853, CONTOURS.maxTileZoom);
+    const owners = blocks.filter((b) => blockOwns(b, CONTOURS.maxTileZoom, tile.x, tile.y));
+    expect(owners.map((b) => b.id)).toEqual([`${BLOCK_ZOOM}-${cheaha.x}-${cheaha.y}`]);
+    expect(() => blockOwns(blocks[0]!, BLOCK_ZOOM - 1, 0, 0)).toThrow('above the blocks');
+    expect(() => parseBlock('7-1-2')).toThrow('not a block');
+  });
+
+  it("builds a block's cells that touch it, so its edge tiles are whole", () => {
     const cells = regionCells(['alabama']);
-    const shards = [0, 1, 2].map((i) => shardCells(cells, i, 3).map((c) => c.id));
-    expect(shards.flat().sort()).toEqual(cells.map((c) => c.id).sort());
+    for (const block of blocksOf(cells)) {
+      const [west, south, east, north] = tileBounds(BLOCK_ZOOM, block.x, block.y);
+      for (const cell of cells) {
+        const [w, s, e, n] = cell.bounds;
+        const inside = w < east && west < e && s < north && south < n;
+        if (inside) expect(blockCells(cells, block)).toContainEqual(cell);
+      }
+    }
+  });
+
+  it('fits the lower 48 in one run: blocks within a matrix, each within a job', () => {
+    const cells = regionCells(TILE_COVERAGES.lower48.regions);
+    const blocks = blocksOf(cells);
+    // About 4,200 cells in some 66 blocks (infra/README.md "Contours").
+    expect(cells.length).toBeGreaterThan(4_000);
+    expect(cells.length).toBeLessThan(4_500);
+    expect(blocks.length).toBeLessThanOrEqual(256);
+    const largest = Math.max(...blocks.map((b) => blockCells(cells, b).length));
+    // At 80 s a cell (the slowest measured), within the job's 350 minutes.
+    expect(largest * 80).toBeLessThan(350 * 60);
+    // Alabama and the dev clubs first.
+    const starter = blocksOf(regionCells(TILE_COVERAGES.starter.regions)).map((b) => b.id);
+    expect(blocks.slice(0, starter.length).map((b) => b.id)).toEqual(starter);
   });
 
   it("reads a cell's elevation tiles with a one-tile margin", () => {

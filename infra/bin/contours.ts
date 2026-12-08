@@ -1,35 +1,62 @@
 // The contour build (infra/src/contours/plan.ts has the plan). Needs GDAL (gdal-bin) and
-// tippecanoe, from apt on Ubuntu 24.04; run from infra/:
+// tippecanoe, from apt on Ubuntu 24.04; run from infra/. The regions are the coverage's
+// (TILE_COVERAGE in @huntclub/shared) unless --regions names others:
 //
-//   node ../scripts/run-ts.mjs bin/contours.ts plan  --regions alabama,dev-clubs --shards 4
-//   node ../scripts/run-ts.mjs bin/contours.ts build --regions alabama,dev-clubs --shard 0/4 \
-//     --work /tmp/contours --out shard-0.pmtiles
-//   node ../scripts/run-ts.mjs bin/contours.ts join  --out contours.pmtiles shard-*.pmtiles
-//   node ../scripts/run-ts.mjs bin/contours.ts verify --file contours.pmtiles [--at lon,lat]
-//   node ../scripts/run-ts.mjs bin/contours.ts target [env] [version]  # bucket, key, upload role
+//   node ../scripts/run-ts.mjs bin/contours.ts status          # build=true when not up yet
+//   node ../scripts/run-ts.mjs bin/contours.ts plan            # the blocks, one job each
+//   node ../scripts/run-ts.mjs bin/contours.ts build --block 6-16-25 \
+//     --work /tmp/contours --out 6-16-25.pmtiles [--regions alabama] [--cells -172_66]
+//   node ../scripts/run-ts.mjs bin/contours.ts join --out contours.pmtiles|- 6-16-25.pmtiles ...
+//   node ../scripts/run-ts.mjs bin/contours.ts verify --file contours.pmtiles|URL [--at lon,lat]
+//   node ../scripts/run-ts.mjs bin/contours.ts target [env]    # bucket, key, upload role
 //
-// The Contours workflow (.github/workflows/contours.yml) runs exactly these.
-import { createReadStream, existsSync, mkdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
+// Each block's archive is named by its block (`<block>.pmtiles`, or a URL to one): the join
+// keeps each one's own tiles. The Contours workflow (.github/workflows/contours.yml) runs
+// exactly these.
+import {
+  createReadStream,
+  createWriteStream,
+  existsSync,
+  mkdirSync,
+  rmSync,
+  statSync,
+  writeFileSync,
+} from 'node:fs';
 import { appendFile } from 'node:fs/promises';
-import { join } from 'node:path';
+import { basename, join } from 'node:path';
 import { createInterface } from 'node:readline';
+import type { Writable } from 'node:stream';
+import { planJoin, writeJoin } from '@huntclub/pmtiles';
 import { CONTOUR_ARCHIVE, CONTOURS, STYLE_TILES, tileUrl } from '@huntclub/shared';
 import {
+  blockCells,
+  blockOwns,
+  blocksOf,
   CELL_FILES,
+  CONTOUR_ARCHIVE_NAME,
   CONTOUR_BANDS,
   cellCommands,
   cellTiles,
   contourFeature,
+  coverageCells,
   demTileFile,
   feetVrt,
   mosaicVrt,
+  parseBlock,
   regionCells,
-  shardCells,
   tileJoinArgs,
   tippecanoeArgs,
   type Cell,
 } from '../src/contours/plan';
-import { CHECK_AT, option, run, uploadTarget, verifyArchive } from '../src/tileBuild/cli';
+import {
+  archiveReader,
+  archiveStatus,
+  CHECK_AT,
+  option,
+  run,
+  uploadTarget,
+  verifyArchive,
+} from '../src/tileBuild/cli';
 
 /** Archives joined into `out` (one alone is copied); false: there were none. */
 function joinArchives(inputs: readonly string[], out: string): boolean {
@@ -112,29 +139,46 @@ async function buildCell(cell: Cell, work: string, bands: readonly string[]): Pr
   return count;
 }
 
+/** The cells: --regions' (comma-separated), else the coverage's. */
+const cellsFor = (args: string[]): Cell[] =>
+  args.includes('--regions') ? regionCells(option(args, 'regions').split(',')) : coverageCells();
+
+/** Writes to a stream, waiting while it is full. */
+const writeTo = (out: Writable) => (bytes: Uint8Array) =>
+  new Promise<void>((resolve, reject) =>
+    out.write(bytes, (error) => (error ? reject(error) : resolve())),
+  );
+
 async function main() {
   const [command, ...args] = process.argv.slice(2);
   switch (command) {
+    case 'status': {
+      // For the workflow's $GITHUB_OUTPUT: build=true when the coverage's archive is not up.
+      console.log(await archiveStatus(CONTOUR_ARCHIVE));
+      return;
+    }
     case 'plan': {
-      const cells = regionCells(option(args, 'regions').split(','));
-      const shards = Math.max(1, Math.min(Number(option(args, 'shards', '1')), cells.length));
+      const cells = cellsFor(args);
+      const blocks = blocksOf(cells);
+      const sizes = blocks.map((block) => blockCells(cells, block).length);
       console.log(
         JSON.stringify({
           cells: cells.length,
-          shards: Array.from({ length: shards }, (_, i) => `${i}/${shards}`),
+          largest: Math.max(...sizes),
+          blocks: blocks.map((block) => block.id),
         }),
       );
       return;
     }
     case 'build': {
-      const [index, count] = option(args, 'shard', '0/1').split('/').map(Number);
-      // --cells keeps only these cells (a quick check of one place, e.g. CI's).
+      // --block builds the cells that touch it; --cells keeps only these (a quick check of one
+      // place, e.g. CI's).
+      const block = args.includes('--block') ? parseBlock(option(args, 'block')) : null;
       const only = args.includes('--cells') ? option(args, 'cells').split(',') : null;
-      const cells = shardCells(
-        regionCells(option(args, 'regions').split(',')),
-        index!,
-        count!,
-      ).filter((cell) => !only || only.includes(cell.id));
+      const all = cellsFor(args);
+      const cells = (block ? blockCells(all, block) : all).filter(
+        (cell) => !only || only.includes(cell.id),
+      );
       const work = option(args, 'work');
       const out = option(args, 'out');
       mkdirSync(work, { recursive: true });
@@ -163,15 +207,35 @@ async function main() {
           `cell ${cell.id} (${i + 1}/${cells.length}): ${n} lines, ${Math.round((Date.now() - started) / 1000)} s`,
         );
       }
-      // A shard of sea and coast only has no lines, and no archive (join skips it).
+      // A block of sea and coast only has no lines, and no archive (the join skips it).
       if (!joinArchives(archives, out)) console.log('no contour lines in these cells: no archive');
       for (const f of archives) rmSync(f, { force: true });
       return;
     }
     case 'join': {
+      // Each block's own tiles, streamed: inputs by range (files or URLs), the output to a file
+      // or, with `--out -`, to stdout (a pipe to `aws s3 cp -`). Its size goes to --size-file.
       const out = option(args, 'out');
-      const inputs = args.filter((a, i) => !a.startsWith('--') && args[i - 1] !== '--out');
-      if (!joinArchives(inputs, out)) throw new Error('nothing to join');
+      const inputs = args.filter(
+        (a, i) => !a.startsWith('--') && !['--out', '--size-file'].includes(args[i - 1]!),
+      );
+      const readers = inputs.map(archiveReader);
+      const joinInputs = inputs.map((input, i) => {
+        const block = parseBlock(basename(input.replace(/\?.*$/, ''), '.pmtiles'));
+        return { read: readers[i]![0], owns: blockOwns.bind(null, block) };
+      });
+      const plan = await planJoin(joinInputs, { metadata: CONTOUR_ARCHIVE_NAME });
+      // Logs go to stderr: stdout may be the archive.
+      console.error(`${inputs.length} blocks, ${plan.tiles} tiles, ${plan.size} bytes`);
+      if (args.includes('--size-file')) writeFileSync(option(args, 'size-file'), String(plan.size));
+      const stream = out === '-' ? process.stdout : createWriteStream(out);
+      await writeJoin(plan, joinInputs, writeTo(stream));
+      if (stream !== process.stdout)
+        await new Promise<void>((resolve, reject) => {
+          stream.once('error', reject);
+          stream.end(() => resolve());
+        });
+      for (const [, close] of readers) close();
       return;
     }
     case 'verify': {
@@ -185,13 +249,14 @@ async function main() {
       return;
     }
     case 'target': {
-      // For the workflow's $GITHUB_OUTPUT: where a build goes and who may put it there.
-      // A new build goes up under a new version first; CONTOURS.version then moves to it.
-      console.log(uploadTarget(CONTOUR_ARCHIVE, args[0], args[1]));
+      // For the workflow's $GITHUB_OUTPUT: where the build goes and who may put it there.
+      console.log(uploadTarget(CONTOUR_ARCHIVE, args[0]));
       return;
     }
     default:
-      throw new Error('usage: contours.ts plan|build|join|verify|target (see the file header)');
+      throw new Error(
+        'usage: contours.ts status|plan|build|join|verify|target (see the file header)',
+      );
   }
 }
 

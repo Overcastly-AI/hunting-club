@@ -377,7 +377,7 @@ const DRAWN_OVERLAYS: Record<DrawnOverlayId, DrawnOverlayEntry> = {
       accuracy:
         "Lines come from each agency and can be off by tens of feet or more; small tracts and easements may be missing. The access categories are approximate, and many local parks are unreviewed. Shading does not mean you may hunt there: check the managing agency's rules.",
     },
-    vintage: `${PADUS_RELEASE.name}, published March 2025`,
+    vintage: `${PADUS_RELEASE.name}, published ${PADUS_RELEASE.published}`,
     defaultOpacity: 'medium',
     legend: PUBLIC_LAND_LEGEND,
   },
@@ -937,6 +937,13 @@ export function layerBadge(
 /** A row's note on the web for a layer only the app draws (greyed, never hidden). */
 export const APP_ONLY_NOTE = 'Available in the app';
 
+/**
+ * A row's note, app and web, for a layer whose archive is not on the tile host yet (its build
+ * has not finished: `hostedArchivePresence` says missing), so the row says so instead of the
+ * map drawing nothing.
+ */
+export const NOT_AVAILABLE_YET_NOTE = 'Not available yet';
+
 /** An overlay's row in the picker. */
 export type OverlayRow = {
   layer: OverlayLayer;
@@ -979,6 +986,8 @@ export type LayerPickerOptions = {
   saved?: (service: TileServiceId) => boolean;
   /** Overlays this map has nothing for (no club areas drawn): their rows are left out. */
   hidden?: readonly OverlayId[];
+  /** Hosted archives not on the tile host yet (`hostedArchivePresence`): their rows say so. */
+  missing?: readonly TileServiceId[];
   /** What Reset to default goes back to (the club map's Hybrid); the catalog's defaults unless set. */
   defaults?: LayerChoices;
 };
@@ -987,8 +996,14 @@ export type LayerPickerOptions = {
 export function layerPicker(choices: LayerChoices, options: LayerPickerOptions): LayerPicker {
   const saved = options.saved ?? (() => false);
   const hidden = new Set(options.hidden ?? []);
+  const missing = new Set(options.missing ?? []);
   const row = (layer: OverlayLayer): OverlayRow => {
-    const unavailable = options.surface === 'web' && !layer.web ? APP_ONLY_NOTE : null;
+    const unavailable =
+      options.surface === 'web' && !layer.web
+        ? APP_ONLY_NOTE
+        : isDrawnOverlay(layer.id) && missing.has(OVERLAY_SERVICES[layer.id])
+          ? NOT_AVAILABLE_YET_NOTE
+          : null;
     const on = unavailable === null && isOverlayOn(choices, layer.id);
     return {
       layer,

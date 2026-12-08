@@ -7,6 +7,7 @@
 
 import { PUBLIC_LAND_CLASSES, type PublicLandClass } from '@huntclub/design/publicLand';
 
+import { TILE_COVERAGE } from './tileCoverage';
 import { hostedArchiveUrl, PUBLIC_LAND_PREFIX, type HostedArchive } from './tileOrigin';
 
 /** PAD-US's own field names (its Fee layer), the only attributes the archive keeps. */
@@ -23,11 +24,19 @@ export const PUBLIC_LAND_FIELDS = {
   unitName: 'Unit_Nm',
 } as const;
 
-/** The PAD-US release the archive is built from (the build's downloads: infra/src/publicLand). */
+/**
+ * The PAD-US release the archive is built from (the build's downloads: infra/src/publicLand). 4.0,
+ * not 4.1 (2026-12-08): ScienceBase moved the 4.1 files behind its new file manager, which has no
+ * public direct link; the 4.0 state downloads still have one. Upgrading is a later change here.
+ */
 export const PADUS_RELEASE = {
-  name: 'PAD-US 4.1',
-  /** On ScienceBase (the 4.1 state downloads and full inventory). */
-  published: '2025-03-31',
+  name: 'PAD-US 4.0',
+  /** The release in its file and layer names (`PADUS4_0_State_AL_GDB.zip`). */
+  fileCode: '4_0',
+  /** ScienceBase's item of the release's state downloads (one zip per state). */
+  stateItem: '652d4f80d34e44db0e2ee45c',
+  /** Published on ScienceBase (the item's Publication Date), as the layer's Info says it. */
+  published: 'April 2024',
   /** The data release (USGS, public domain). */
   doi: 'https://doi.org/10.5066/P96WBCHS',
 } as const;
@@ -41,10 +50,12 @@ export const PUBLIC_LAND = {
    */
   minTileZoom: 6,
   maxTileZoom: 13,
-  /** The hosted build the style reads (`PUBLIC_LAND_ARCHIVE`): a new build is a new version. */
-  version: '2026-12-06',
-  attribution:
-    'U.S. Geological Survey (USGS) Gap Analysis Project (GAP), Protected Areas Database of the United States (PAD-US) 4.1: U.S. Geological Survey data release; fee lands tiled by Hunt Club Mesh.',
+  /**
+   * The hosted build the style reads (`PUBLIC_LAND_ARCHIVE`): the coverage's (tileCoverage.ts),
+   * so a wider coverage or a new build is a new version.
+   */
+  version: TILE_COVERAGE.versions.publicLand,
+  attribution: `U.S. Geological Survey (USGS) Gap Analysis Project (GAP), Protected Areas Database of the United States (${PADUS_RELEASE.name}): U.S. Geological Survey data release; fee lands tiled by Hunt Club Mesh.`,
 } as const;
 
 /** The hosted archive: `public-land/<version>/public-land.pmtiles`. */
