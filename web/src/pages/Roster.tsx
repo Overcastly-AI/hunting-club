@@ -53,7 +53,7 @@ import { Loadable } from '../components/Loadable';
 import { Page } from '../components/Page';
 import { QrCode } from '../components/QrCode';
 import { SearchInput } from '../components/SearchInput';
-import { isOffline, useAsync, type AsyncResult } from '../components/useAsync';
+import { isLoading, isOffline, useAsync, type AsyncResult } from '../components/useAsync';
 import { formatDate } from '../format';
 import { InitialsAvatar } from '../shell/InitialsAvatar';
 import { pageHref } from '../shell/routes';
@@ -423,7 +423,11 @@ function ActiveInvites(props: {
           .sort((a, b) => Date.parse(a.expiresAt) - Date.parse(b.expiresAt))
       : [];
   return (
-    <section aria-labelledby="active-invites" className="grid gap-3">
+    <section
+      aria-labelledby="active-invites"
+      aria-busy={isLoading(invites) || undefined}
+      className="grid gap-3"
+    >
       <h2 id="active-invites" className="m-0 text-title">
         {ACTIVE_INVITES.title}
       </h2>

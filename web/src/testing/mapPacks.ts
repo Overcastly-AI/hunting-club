@@ -2,6 +2,7 @@
 // Dialog, whose Start building asks for the pack; and reads each pack's Card.
 import { fireEvent, screen, within } from '@testing-library/react';
 import { BUILD_MAP_PACK, PACK_LIST, START_BUILD } from '../pages/MapPacks';
+import { findLoaded } from './app';
 
 /** The header's Build map pack. */
 export const buildButton = () =>
@@ -21,8 +22,8 @@ export async function startBuild(basemap?: string): Promise<HTMLElement> {
   return dialog;
 }
 
-/** The pack list, once it shows. */
-export const packList = () => screen.findByRole('list', { name: PACK_LIST });
+/** The pack list, once it shows loaded (not the last list while it loads again, as after a build). */
+export const packList = () => findLoaded(() => screen.getByRole('list', { name: PACK_LIST }));
 
 /** Each pack's Card as its name, Badge, meta line and (a failed build) the reason. */
 export async function packCards(): Promise<(string | null)[][]> {

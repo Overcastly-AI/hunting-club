@@ -29,7 +29,7 @@ import { EmptyState } from '../components/EmptyState';
 import { LabelledField } from '../components/LabelledField';
 import { Loadable } from '../components/Loadable';
 import { QUERY_CACHE_PREFIX, queryKey, readCached, writeCached } from '../components/queryCache';
-import { useAsync } from '../components/useAsync';
+import { isLoading, useAsync } from '../components/useAsync';
 import { SignedInUserContext, signOutAndForget } from '../signedInUser';
 import { Loading, LOADING_LABEL, LOADING_LAYOUTS, SKELETON_DELAY_MS } from '../components/Loading';
 import { PageHeader } from '../components/PageHeader';
@@ -291,12 +291,15 @@ describe('the cache of club data (useAsync cache, stale-while-revalidate)', () =
     const again = renderHook(() => useAsync(() => fresh.promise, [], { cache: 'q' }), {
       wrapper: signedIn(),
     });
-    // Before the club service answers: the cached value, with the time it was loaded.
+    // Before the club service answers: the cached value, with the time it was loaded, still
+    // loading behind it.
     expect(again.result.current).toMatchObject({ status: 'ready', value: 'Big Oak' });
+    expect(isLoading(again.result.current)).toBe(true);
     const cachedAt = (again.result.current as { loadedAt: number }).loadedAt;
     expect(cachedAt).toBeLessThanOrEqual(Date.now());
     await act(async () => fresh.resolve('Big Oak Double'));
     expect(again.result.current).toMatchObject({ status: 'ready', value: 'Big Oak Double' });
+    expect(isLoading(again.result.current)).toBe(false);
   });
 
   it('keeps it in the tab’s session storage, so a reload opens on it too', () => {
@@ -368,6 +371,22 @@ describe('a table while it loads', () => {
     } finally {
       vi.useRealTimers();
     }
+  });
+});
+
+describe('loaded content while it loads again behind', () => {
+  const view = (value: string, refreshing?: true) => (
+    <Loadable state={{ status: 'ready', value, refreshing, reload: () => {} }}>
+      {(name) => <p>{name}</p>}
+    </Loadable>
+  );
+
+  it('shows it, marked aria-busy until the fresh value lands', () => {
+    const { rerender } = render(view('Big Oak', true));
+    expect(screen.getByText('Big Oak').closest('[aria-busy="true"]')).toBeTruthy();
+    expect(screen.queryByText(LOADING_LABEL)).toBeNull();
+    rerender(view('Big Oak Double'));
+    expect(screen.getByText('Big Oak Double').closest('[aria-busy]')).toBeNull();
   });
 });
 

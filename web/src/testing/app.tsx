@@ -1,6 +1,6 @@
 // Rendering the admin in tests: signed in already (a kept session restores), on a given page.
 import { ClubSession, memoryTokenStore } from '@huntclub/shared';
-import { render, screen } from '@testing-library/react';
+import { render, screen, waitFor } from '@testing-library/react';
 import { adminApi } from '../api/admin';
 import { App } from '../App';
 import { fakeClubClient, fakeCognitoAuth, fakeTokens, sampleData } from './fakeClubApi';
@@ -37,4 +37,19 @@ export async function renderSignedIn(
   // The page's heading takes focus when it mounts: wait for it, so a menu opened next stays open.
   await screen.findByRole('heading', { level: 1 });
   return { ...view, auth, session, client };
+}
+
+/** What a page marks while it is still loading: its placeholder, or content loading again behind. */
+export const BUSY = '[aria-busy="true"]';
+
+/**
+ * What `get` finds, once it shows loaded: nothing around it is aria-busy, so it is the club
+ * service's answer, not a cached or earlier value a load is about to replace.
+ */
+export function findLoaded<E extends Element>(get: () => E): Promise<E> {
+  return waitFor(() => {
+    const found = get();
+    expect(found.closest(BUSY)).toBeNull();
+    return found;
+  });
 }

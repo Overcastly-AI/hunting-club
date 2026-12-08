@@ -5,7 +5,7 @@ import type { ReactNode } from 'react';
 import { PAGE_COLUMN } from '../shell/layout';
 import { Loading, type LoadingLayout } from './Loading';
 import { NoClub, NoClubAccess } from './NoClub';
-import type { AsyncResult, AsyncState } from './useAsync';
+import { isLoading, type AsyncResult, type AsyncState } from './useAsync';
 
 /** What Loadable reads of a query: its state, and Try again. */
 type Loaded<T> = AsyncState<T> & Pick<AsyncResult<T>, 'reload'>;
@@ -18,7 +18,8 @@ export const STALE_NOTICE = 'No connection to the club service. Showing what was
  * standard "Create your club first" for a page that has something to show before a club.
  * `padded`: on a page where the map is the page, the states get the page's column.
  * `skeleton`: the placeholder's layout while loading, matching the page (default `page`);
- * a map placeholder runs edge to edge, never padded.
+ * a map placeholder runs edge to edge, never padded. Loaded content shown while it loads again
+ * behind (a cached value, a reload) is aria-busy until the fresh value lands.
  */
 export function Loadable<T>(props: {
   state: Loaded<T>;
@@ -49,8 +50,9 @@ export function Loadable<T>(props: {
       </Alert>,
     );
   }
+  // A box of its own only for aria-busy: `contents` leaves the page's layout as it was.
   return (
-    <>
+    <div data-slot="loaded" className="contents" aria-busy={isLoading(state) || undefined}>
       {state.stale ? (
         <Alert variant="warning" className="mb-4">
           <WifiOff aria-hidden />
@@ -58,6 +60,6 @@ export function Loadable<T>(props: {
         </Alert>
       ) : null}
       {props.children(state.value)}
-    </>
+    </div>
   );
 }
