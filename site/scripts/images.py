@@ -28,12 +28,17 @@ AERIAL = ROOT / "docs" / "design" / "mockups" / "img" / "aerial-usgs.jpg"
 THEMES = ("dark", "daylight")
 QUALITY = 78
 
-# Crops of the app's captures: (name, capture, box in capture px, output width).
+# The hero phone is the home page's LCP image: a lower WebP quality keeps it near 65 KB now the
+# map draws contours over the aerial (the Lighthouse mobile budget, docs/SITE_BRIEF.md).
+HERO_QUALITY = 60
+
+# Crops of the app's captures: (name, capture, box in capture px, output width[, quality]).
 APP = [
-    ("hero-app", "phone-sheet-peek-390", (0, 0, 1170, 2532), 608),
+    ("hero-app", "phone-sheet-peek-390", (0, 0, 1170, 2532), 608, HERO_QUALITY),
     ("tile-party", "phone-checked-in-390", (0, 1230, 1170, 1600), 1170),
     ("tile-check-in", "phone-sheet-peek-390", (0, 1642, 1170, 2364), 780),
-    ("tile-offline", "phone-layers-390", (0, 1155, 1170, 1875), 780),
+    # Layers from its title down: the basemaps, Aerial marked Offline (the club's map pack).
+    ("tile-offline", "phone-layers-390", (0, 360, 1170, 1080), 780),
     ("feature-map", "phone-checked-in-390", (0, 0, 1170, 1464), 780),
     ("feature-check-in", "phone-check-in-390", (0, 540, 1170, 2004), 780),
     ("feature-safety", "phone-ask-for-hand-390", (0, 1068, 1170, 2532), 780),
@@ -41,23 +46,25 @@ APP = [
     # Log a harvest (the "log-harvest" shot, app/src/screenshot/shots.ts): the whole sheet, from a
     # strip of map above its top edge (y 627) to the bottom, so a tall phone crop, not 4:5.
     ("feature-harvests", "phone-log-harvest-390", (0, 564, 1170, 2532), 780),
-    # The club map pack (the "map-pack" shot): Saved on this phone over the property's lower half.
-    ("feature-map-pack", "phone-map-pack-390", (0, 1068, 1170, 2532), 780),
+    # The club map pack (the "map-pack" shot): Saved on this phone, its sheet open over the map, from
+    # the top (the club map row and Download sit in its upper half; the rest of the sheet is empty).
+    ("feature-map-pack", "phone-map-pack-390", (0, 0, 1170, 1464), 780),
     # The clubhouse board on the wall tablet: the whole screen below the status bar.
     ("feature-board", "tablet-board-1280", (0, 48, 1920, 1200), 1280),
 ]
 # Crops of the admin's 1280 x 800 captures.
 ADMIN_CROPS = [
-    ("tile-admin", "shell-stands-1280", (250, 100, 1013, 320), 763),
+    # Stands and zones: the stands table (with each one's zone) beside the property map's zones.
+    ("tile-admin", "shell-stands-1280", (265, 190, 1280, 483), 763),
     ("feature-roster", "shell-roster-1280", (240, 0, 1280, 650), 1040),
 ]
 
 
-def save(image, name, width, sizes, avif=False):
+def save(image, name, width, sizes, avif=False, quality=QUALITY):
     if image.width != width:
         image = image.resize((width, round(image.height * width / image.width)), Image.LANCZOS)
     image = image.convert("RGB")
-    image.save(OUT / f"{name}.webp", "WEBP", quality=QUALITY, method=6)
+    image.save(OUT / f"{name}.webp", "WEBP", quality=quality, method=6)
     if avif:
         image.save(OUT / f"{name}.avif", "AVIF", quality=55)
     sizes[name] = {"width": image.width, "height": image.height}
@@ -74,9 +81,9 @@ def main(app_dirs):
     OUT.mkdir(parents=True, exist_ok=True)
     sizes = {}
     for theme in THEMES:
-        for name, capture, box, width in APP:
+        for name, capture, box, width, *quality in APP:
             image = Image.open(capture_file(app_dirs, f"{capture}-{theme}.png")).crop(box)
-            save(image, f"{name}-{theme}", width, sizes)
+            save(image, f"{name}-{theme}", width, sizes, quality=quality[0] if quality else QUALITY)
         for name, capture, box, width in ADMIN_CROPS:
             save(Image.open(ADMIN / f"{capture}-{theme}.png").crop(box), f"{name}-{theme}", width, sizes)
     # The hero's ground: the sample property's band of the aerial, 1600 wide.

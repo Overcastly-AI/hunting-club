@@ -298,6 +298,8 @@ describe('the stand-in radio', () => {
   it("opens Layers on Saved on this phone with the club's map pack, for the map-pack shot", async () => {
     const db = createTestDatabase();
     await migrate(db, migrations);
+    // As the screenshot mode's database: the synced club (its property names the pack), then the pack.
+    await saveClubSnapshot(db, screenshotClubSnapshot(), SCREENSHOT_NOW);
     await saveSamplePack(db, { exists: true, size: 1_989_147, uri: 'file:///pack.pmtiles' });
     const clubPacks = await loadClubMapPacks(db);
     await render(
