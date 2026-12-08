@@ -6,12 +6,20 @@ import type {
   MemberCheckIn,
   OverdueMonitor,
 } from '@huntclub/core';
-import { appMessageKey, type MeshClient, type Unsubscribe } from '@huntclub/mesh';
+import { appMessageKey, type LatLon, type MeshClient, type Unsubscribe } from '@huntclub/mesh';
 import { createContext } from 'react';
 
 import type { Audience } from '../domain/audience';
-import { memberIdentity, nodePosition, type MapNames, type MapNode } from '../map/meshMapData';
-import { placeOf } from '../map/place';
+import type { HunterPlace } from '../map/types';
+import {
+  memberIdentity,
+  openHelpSenders,
+  sharesZoneOnly,
+  shownPosition,
+  type MapNames,
+  type MapNode,
+} from '../map/meshMapData';
+import { placeOf, zoneOnlyWords } from '../map/place';
 import type { AlertStore, IncomingAlert } from './alerts';
 
 /**
@@ -30,7 +38,7 @@ export type SafetyRadio = {
    */
   helpInbox: Pick<HelpInbox, 'all' | 'on' | 'dismiss' | 'markSeen' | 'answer'>;
   overdue: Pick<OverdueMonitor, 'on' | 'selfPrompt' | 'upcomingSelfPrompt'>;
-  board: Pick<CheckInBoard, 'get'>;
+  board: Pick<CheckInBoard, 'get' | 'checkedOutAt'>;
   audience: Audience;
   names?: MapNames;
 };
@@ -38,19 +46,30 @@ export type SafetyRadio = {
 export const SafetyRadioContext = createContext<SafetyRadio | null>(null);
 
 /**
- * Name, place and last known spot of another hunter, from what our radio knows. `at.checkIn` is
- * where they were checked in (none: not checked in); without `at`, what the board has now.
+ * Name, place and last known spot of another hunter, from what our radio knows, shown as the map
+ * shows them (shownPosition): a hunter sharing zone only, with no Ask for a Hand open, by their
+ * last zone and never a point, whatever old position the radio still holds. `at.checkIn` is where
+ * they were checked in (none: not checked in); without `at`, what the board has now.
  */
-export function whoIs(radio: SafetyRadio, node: number, at?: { checkIn?: MemberCheckIn }) {
+export function whoIs(
+  radio: SafetyRadio,
+  node: number,
+  at?: { checkIn?: MemberCheckIn },
+): { name: string; pin?: LatLon; place?: HunterPlace } {
   const record = radio.client.nodes.get(node);
   const checkIn = at ? at.checkIn : radio.board.get(node);
   const names = radio.names ?? {};
-  const gps = record ? nodePosition(record) : undefined;
-  const pin = gps ? { lat: gps.lat, lon: gps.lon } : checkIn?.pin;
+  const helpOpen = openHelpSenders(radio.helpInbox).has(node);
+  const shown = shownPosition(checkIn, record, radio.board.checkedOutAt(node), helpOpen);
+  const place: HunterPlace | undefined = !checkIn
+    ? undefined
+    : sharesZoneOnly(checkIn, helpOpen)
+      ? { kind: 'zone', name: zoneOnlyWords(checkIn, names) }
+      : placeOf(checkIn, names);
   return {
     name: memberIdentity(record, node, names).displayName,
-    ...(pin ? { pin } : {}),
-    ...(checkIn ? { place: placeOf(checkIn, names) } : {}),
+    ...(shown ? { pin: { lat: shown.lat, lon: shown.lon } } : {}),
+    ...(place ? { place } : {}),
   };
 }
 

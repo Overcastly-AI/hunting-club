@@ -353,6 +353,12 @@ export class MeshClient extends Emitter<MeshClientEvents> {
   private readonly appDedup: DedupCache;
 
   private readonly nodeInfoRequestedAt = new Map<number, number>();
+  /**
+   * When we forgot each node's position (forgetPosition, phone clock in ms), until a live position
+   * is heard from it: the radio's node list, handed over again at every connect, never brings an
+   * older one back.
+   */
+  private readonly positionForgottenAt = new Map<number, number>();
   private lastTracerouteAt = Number.NEGATIVE_INFINITY;
   private pendingTraceroute:
     | {
@@ -739,11 +745,15 @@ export class MeshClient extends Emitter<MeshClientEvents> {
   /**
    * Forgets the last position heard from `node` (the phone keeps only last-known positions): a
    * hunter who now shares zone only (docs/SPEC.md "Zone-only messages", receivers). A position
-   * heard later is kept again; the map decides whether to draw it. Our own node is never touched.
+   * heard later is kept again; the map decides whether to draw it. The radio's node list, handed
+   * over again after a reconnect, never brings back one from before (nodeListPositionKept). Our
+   * own node is never touched.
    */
   forgetPosition(node: number): void {
+    if (node === this._myNodeNum) return;
+    this.positionForgottenAt.set(node, this.now());
     const n = this.nodes.get(node);
-    if (!n || node === this._myNodeNum || (!n.position && n.positionAt === undefined)) return;
+    if (!n || (!n.position && n.positionAt === undefined)) return;
     this.updateNode(node, (record) => {
       delete record.position;
       delete record.positionAt;
@@ -954,7 +964,9 @@ export class MeshClient extends Emitter<MeshClientEvents> {
         if (v.value.num === this._myNodeNum && v.value.user) this.radioUser = v.value.user;
         this.updateNode(v.value.num, (n) => {
           if (v.value.user) n.user = v.value.user;
-          if (v.value.position) n.position = v.value.position;
+          if (v.value.position && this.nodeListPositionKept(v.value.num, v.value.position)) {
+            n.position = v.value.position;
+          }
           if (v.value.deviceMetrics) {
             n.deviceMetrics = v.value.deviceMetrics;
             n.deviceMetricsAt =
@@ -1017,6 +1029,15 @@ export class MeshClient extends Emitter<MeshClientEvents> {
         // Log records, file info, newer firmware variants, etc.: ignore.
         break;
     }
+  }
+
+  /**
+   * Whether a position from the radio's node list may stand for `num`: not when we forgot theirs
+   * (forgetPosition) and this one is not dated after that (an undated one could be from before).
+   */
+  private nodeListPositionKept(num: number, position: Mesh.Position): boolean {
+    const forgottenAt = this.positionForgottenAt.get(num);
+    return forgottenAt === undefined || position.time * 1000 > forgottenAt;
   }
 
   private updateNode(num: number, apply: (n: NodeRecord) => void): NodeRecord {
@@ -1096,6 +1117,8 @@ export class MeshClient extends Emitter<MeshClientEvents> {
           n.position = position;
           n.positionAt = this.now();
         });
+        // Heard live: kept again (the map decides whether to draw it).
+        this.positionForgottenAt.delete(p.from);
         const ev: PositionEvent = { ...meta, position };
         if (position.latitudeI !== undefined && position.longitudeI !== undefined) {
           ev.lat = position.latitudeI / 1e7;

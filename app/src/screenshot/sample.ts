@@ -165,14 +165,17 @@ export function screenshotClubSnapshot(): ClubSnapshot {
   };
 }
 
-/** Stands and zones for Check In: Creek Stand is taken (Dale is in it). */
+/**
+ * Stands and zones for Check In, as a club sync saves them. Who is in a stand comes from the
+ * check-ins heard, as in the app (withOccupancy, openClubStands): under Exact, Dale's names Creek
+ * Stand, so it is taken; under Zone only his names no stand, so it is open (screenshotBoardUnder).
+ */
 export const SCREENSHOT_CLUB: { stands: readonly ClubStand[]; zones: readonly ClubZone[] } = {
   stands: activeStands.map((s, i) => ({
     meshId: i + 1,
     name: s.name,
     type: s.type,
     position: { lat: s.lat, lon: s.lon },
-    ...(s.name === creekStand.name ? { occupiedBy: HUNTERS[0]!.displayName } : {}),
   })),
   zones: [northZone, creekZone].map((a, i) => ({
     meshId: i + 1,
@@ -243,8 +246,10 @@ export function screenshotMapData(now: number): MapData {
   }));
   return {
     hunters,
-    // The same rule as the radio's map data: Creek Stand is taken (Dale is in it).
-    openStands: openClubStands(SCREENSHOT_CLUB.stands, []).map(openStandOnMap),
+    // The same rule as the radio's map data: Creek Stand is taken (Dale's check-in is for it).
+    openStands: openClubStands(SCREENSHOT_CLUB.stands, screenshotBoard(now).checkIns).map(
+      openStandOnMap,
+    ),
     mesh: {
       radioConnected: true,
       radioCount: HUNTERS.length,
@@ -425,12 +430,15 @@ export function screenshotBoard(now: number, zoneOnly: readonly number[] = []) {
 /**
  * The zone-only shot: the sample club under Zone only. This phone, checked in at the open stand,
  * shares only its zone ("Your club sees: North 40"); Dale, in Creek Stand, shares only his, so
- * the map shades his zone as occupied and lists him by zone, never as a dot. The names are worked
- * out by the app's own rules (placementWhere, zoneOnlyWords), as the map sheet says them.
+ * the map shades his zone as occupied and lists him by zone, never as a dot, and his stand shows
+ * open (his check-in names no stand). The names are worked out by the app's own rules
+ * (placementWhere, zoneOnlyWords), as the map sheet says them.
  */
 const ZONE_ONLY_HUNTER = DM_HUNTER;
 const placeNames = clubPlaceNames(SCREENSHOT_PLACES);
 const myWhere = placementWhere(SCREENSHOT_PLACES, SCREENSHOT_CHECK_IN_PLACEMENT) ?? {};
+const hunterWhere = zoneWhereAt(SCREENSHOT_PLACES, ZONE_ONLY_HUNTER.position);
+const hunterZone = SCREENSHOT_CLUB.zones.find((z) => z.meshId === hunterWhere.zoneId)!;
 export const SCREENSHOT_ZONE_ONLY = {
   /** Where this phone's check-in is, for its own zone-only check-in (OpenCheckIn `where`). */
   where: myWhere,
@@ -440,17 +448,26 @@ export const SCREENSHOT_ZONE_ONLY = {
   hunter: {
     node: ZONE_ONLY_HUNTER.node,
     name: ZONE_ONLY_HUNTER.displayName,
-    zone: zoneOnlyWords(zoneWhereAt(SCREENSHOT_PLACES, ZONE_ONLY_HUNTER.position), placeNames),
+    zone: zoneOnlyWords(hunterWhere, placeNames),
   },
+  /** What the shot frames above its half sheet: his zone, shaded as occupied with its label. */
+  frame: polygonBounds(hunterZone.boundary!),
 } as const;
 
 /**
+ * What the clubhouse board's radio hears under the club's `policy`: under Zone only, Dale shares
+ * zone only (the zone-only shot); under Exact, everyone shares exactly.
+ */
+export const screenshotBoardUnder = (now: number, policy: LocationPolicy) =>
+  screenshotBoard(now, policy === 'zone' ? [ZONE_ONLY_HUNTER.node] : []);
+
+/**
  * The map under Zone only (the zone-only shot): the sample map, with Dale out of the dots and
- * listed by his zone instead, as the radio's map data has it (buildMapData of the board's radio
- * hearing him share zone only). Creek Stand stays taken: the club's list says he is in it.
+ * listed by his zone instead, and Creek Stand open, as the radio's map data has it (buildMapData
+ * of the board's radio hearing him share zone only).
  */
 export function screenshotZoneOnlyMapData(now: number): MapData {
-  const board = screenshotBoard(now, [ZONE_ONLY_HUNTER.node]);
+  const board = screenshotBoardUnder(now, 'zone');
   const fromRadio = buildMapData(
     {
       myNodeNum: board.myNodeNum,
@@ -468,5 +485,6 @@ export function screenshotZoneOnlyMapData(now: number): MapData {
     ...exact,
     hunters: exact.hunters.filter((h) => !zoneOnly.some((z) => z.id === h.id)),
     zoneOnly,
+    openStands: fromRadio.openStands,
   };
 }

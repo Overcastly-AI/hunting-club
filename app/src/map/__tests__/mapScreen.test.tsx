@@ -58,6 +58,7 @@ import {
   sharedMark,
   type Rect,
   type AppThemePreference,
+  type SheetDetent,
 } from '@huntclub/design';
 import { CheckInMode, type LatLon } from '@huntclub/mesh';
 import { act, fireEvent, render, screen, within } from '@testing-library/react-native';
@@ -111,7 +112,7 @@ import { NOT_SAVED } from '../components/NotSavedHint';
 import { HALO_STEPS } from '../components/MapLabel';
 import { PARTY_LINK } from '../components/MapPill';
 import { SCALE_LABEL_GAP } from '../components/ScaleBar';
-import { MapScreen } from '../MapScreen';
+import { MapScreen, type MapScreenProps } from '../MapScreen';
 import { ClubMapEditor } from '../../club/edit/ClubMapEditor';
 import { editCopy } from '../../club/edit/copy';
 import { joinClubFromLink, syncClub } from '../../club/sync';
@@ -523,6 +524,7 @@ async function showMap({
   layers,
   radio = clubRadio(checkedIn),
   theme = 'dark',
+  shot = {},
 }: {
   checkedIn?: boolean;
   mesh?: MapData['mesh'];
@@ -539,6 +541,8 @@ async function showMap({
   radio?: CheckInRadio;
   /** The hunter's theme (Topo is Hunt Topo's light paper only in daylight). */
   theme?: AppThemePreference;
+  /** The sheet's detent and the frame a screenshot shot asks for. */
+  shot?: Pick<MapScreenProps, 'detent' | 'frame'>;
 } = {}) {
   const store = createMapDataStore({
     hunters,
@@ -558,6 +562,7 @@ async function showMap({
                 dataSource={store}
                 {...(initialView ? { initialView } : {})}
                 {...(layers ? { layers } : {})}
+                {...shot}
               />
             </CheckInRadioContext.Provider>
           </Selecting>
@@ -1012,6 +1017,27 @@ describe("the club's property line and zones", () => {
         .map((f) => f.properties?.name),
     ).toEqual([SCREENSHOT_ZONE_ONLY.hunter.zone]);
     expect(byId('layer:club-zones-occupied')).toBeTruthy();
+  });
+
+  it("frames the zone-only shot's occupied zone above its half sheet, not under it", async () => {
+    const { fakeCamera } = jest.requireActual('../../test-utils/fakeMapLibre');
+    const { frame, detent } = MAP_SHOTS['zone-only'].state;
+    // His zone, whose shading and "Creek Bottom · occupied (Dale B.)" label the shot shows.
+    const zone = SCREENSHOT_GROUND.zones.find((z) => z.name === SCREENSHOT_ZONE_ONLY.hunter.zone)!;
+    expect(frame).toEqual(polygonBounds(zone.boundary));
+    const fitted = async (at: SheetDetent) => {
+      fakeCamera.fitBounds.mockClear();
+      const { unmount } = await showMap({ ground: SCREENSHOT_GROUND, shot: { frame, detent: at } });
+      const [bounds, options] = fakeCamera.fitBounds.mock.calls.at(-1);
+      unmount();
+      return { bounds, options };
+    };
+    const atPeek = await fitted('peek');
+    const shot = await fitted(detent);
+    expect(shot.bounds).toEqual(frame);
+    expect(shot.options.duration).toBe(0);
+    // Fitted into the map left open above the raised sheet.
+    expect(shot.options.padding.bottom).toBeGreaterThan(atPeek.options.padding.bottom + 100);
   });
 });
 
