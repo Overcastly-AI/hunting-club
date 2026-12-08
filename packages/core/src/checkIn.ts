@@ -82,6 +82,8 @@ export class CheckInController extends Emitter<CheckInEvents> {
   private readonly ctx: ResolvedContext;
   private readonly clubModes: boolean;
   private open: OpenCheckIn | null = null;
+  /** Waiting for the radio to announce a renumbered check-in (renumber). */
+  private offReady: Unsubscribe | undefined;
 
   constructor(ctx: CoreContext, opts: CheckInOptions = {}) {
     super();
@@ -121,6 +123,10 @@ export class CheckInController extends Emitter<CheckInEvents> {
    * Our open check-in names a stand or area whose mesh id changed: sends a fresh CheckIn under
    * the new id (same mode, check-in time and extension), so the club hears the place it is now.
    * Returns null, sending nothing, when not checked in, or checked in at no place that changed.
+   *
+   * With no radio link yet (a club sync that lands before the radio is ready, or with the radio
+   * out of range) the check-in names the new id at once and is announced under it when the radio
+   * is ready: a club reload never throws for want of a radio (it runs while the app draws).
    */
   renumber(ids: MeshIdRenumbering): SendHandle | null {
     const open = this.open;
@@ -138,11 +144,39 @@ export class CheckInController extends Emitter<CheckInEvents> {
       ...(standId === undefined ? {} : { standId }),
       ...(areaId === undefined ? {} : { areaId }),
     } as Placement;
+    if (!this.ctx.client.myNodeNum) {
+      this.open = { ...open, placement };
+      this.emit('change', this.open);
+      this.announceWhenReady();
+      return null;
+    }
     return this.send(placement, open.until);
+  }
+
+  /** Sends our open check-in again (as it is then) once the radio is ready. */
+  private announceWhenReady(): void {
+    if (this.offReady) return;
+    this.offReady = this.ctx.client.once('ready', () => {
+      this.offReady = undefined;
+      const open = this.open;
+      if (open && this.ctx.client.myNodeNum) this.send(open.placement, open.until);
+    });
+  }
+
+  /** Stops waiting for the radio (these services are going). */
+  dispose(): void {
+    this.stopWaiting();
+  }
+
+  private stopWaiting(): void {
+    this.offReady?.();
+    this.offReady = undefined;
   }
 
   private send(placement: Placement, until: number | undefined): SendHandle {
     const { client, random, now } = this.ctx;
+    // This CheckIn says where we are now: a renumbered one waiting for the radio is covered.
+    this.stopWaiting();
     const t = now();
     const messageId = randomUint32(random);
     const message: CheckIn = {
@@ -203,10 +237,20 @@ export class CheckInController extends Emitter<CheckInEvents> {
     if (CLUB_ONLY_MODES.includes(p.mode) && !this.clubModes) {
       throw new CheckInError('At a stand and In an area need a club');
     }
-    if (p.mode === CheckInMode.Stand && !p.standId) throw new CheckInError('Pick a stand');
-    if (p.mode === CheckInMode.Area && !p.areaId) throw new CheckInError('Pick an area');
-    if (p.mode === CheckInMode.Spot && !p.pin) throw new CheckInError('A spot needs a location');
+    const problem = placementProblem(p);
+    if (problem) throw new CheckInError(problem);
   }
+}
+
+/**
+ * What a placement lacks for its mode (a stand, an area, a spot's location), or undefined when it
+ * is whole. Checked at check-in, and on a check-in read back from the phone (safetyStore.ts).
+ */
+export function placementProblem(p: Placement): string | undefined {
+  if (p.mode === CheckInMode.Stand && !p.standId) return 'Pick a stand';
+  if (p.mode === CheckInMode.Area && !p.areaId) return 'Pick an area';
+  if (p.mode === CheckInMode.Spot && !p.pin) return 'A spot needs a location';
+  return undefined;
 }
 
 /** The parts of a Placement that go on the wire (the spot name stays on the phone). */
