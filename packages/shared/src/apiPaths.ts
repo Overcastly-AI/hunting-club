@@ -12,6 +12,8 @@ export const API_PATHS = {
   invites: '/clubs/:clubId/invites',
   invite: '/clubs/:clubId/invites/:inviteId',
   redeemInvite: '/invites/redeem',
+  properties: '/clubs/:clubId/properties',
+  property: '/clubs/:clubId/properties/:id',
   stands: '/clubs/:clubId/stands',
   stand: '/clubs/:clubId/stands/:id',
   areas: '/clubs/:clubId/areas',

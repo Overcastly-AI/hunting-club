@@ -17,6 +17,14 @@ import {
   ClubUpdateSchema,
   AreaCreateSchema,
   AreaUpdateSchema,
+  canAddProperty,
+  clubWithProperties,
+  PROPERTY_PROBLEMS,
+  propertyProblem,
+  propertyProblemWords,
+  PropertyCreateSchema,
+  PropertyUpdateSchema,
+  zonesWithin,
   StandCreateSchema,
   StandUpdateSchema,
   type CodeChallenge,
@@ -28,9 +36,11 @@ import {
   INVITE_TOKEN_BYTES,
   BASEMAPS,
   MapPackRequestSchema,
+  MAP_PACK_PROPERTY,
   estimateClubPack,
   mapPackKey,
   polygonBounds,
+  propertyLinePolygon,
   InviteCreateSchema,
   MemberProfileUpdateSchema,
   type Area,
@@ -40,6 +50,7 @@ import {
   type MapPack,
   type Member,
   type Plan,
+  type Property,
   type Stand,
   type Subscription,
 } from '@huntclub/shared';
@@ -50,6 +61,8 @@ export interface FakeClubData {
   members: Member[];
   /** Invites made (createInvite adds one). */
   invites: Invite[];
+  /** The club's properties (each with its line and its own map packs). */
+  properties: Property[];
   stands: Stand[];
   areas: Area[];
   subscription: Subscription | null;
@@ -91,13 +104,14 @@ function harvest(
   };
 }
 
-function packFields(n: number, source: string) {
+function packFields(n: number, source: string, property = SAMPLE.properties[0]!) {
   const id = `5e0a3b4c-6d7e-4f8a-9b0c-1d2e3f4a5b${String(n).padStart(2, '0')}`;
   return {
     id,
     clubId: CLUB,
-    // A pack covers the property line's box.
-    bounds: polygonBounds(SAMPLE_PROPERTY.boundary),
+    propertyId: property.id,
+    // A pack covers its property line's box.
+    bounds: polygonBounds(property.boundary),
     minZoom: 8,
     maxZoom: 15,
     source,
@@ -116,9 +130,10 @@ export function sampleData(): FakeClubData {
     role,
     ...timestamps,
   });
-  const { club, areas, stands } = sampleClubRecords();
+  const { club, properties, areas, stands } = sampleClubRecords();
   return {
     club,
+    properties,
     members: [
       { ...member(1, 'Dale Morgan', 'DM', 'admin'), nodeId: 0xdb01a2c4 },
       { ...member(2, 'Ruth Keller', 'RK', 'member'), nodeId: 0x3fe10b7d },
@@ -168,7 +183,39 @@ export function sampleData(): FakeClubData {
   };
 }
 
-/** The next radio id in a list of stands or areas (never reused, as the club service assigns them). */
+/** The second property `withSecondProperty` gives the sample club: a small lease east of it. */
+export const SECOND_PROPERTY = {
+  name: 'Pine Lease',
+  boundary: propertyLinePolygon([
+    [-89.95, 40],
+    [-89.945, 40],
+    [-89.945, 40.004],
+    [-89.95, 40.004],
+  ]),
+} as const;
+
+/**
+ * The sample club with a second property (`SECOND_PROPERTY`, its mesh id the next), and a ready
+ * aerial pack of it beside the first property's packs.
+ */
+export function withSecondProperty(data = sampleData()): FakeClubData {
+  const [first] = data.properties;
+  const second: Property = {
+    ...first!,
+    id: '3b8e0f4c-6d7a-4b2c-8e9f-1a2b3c4d5e05',
+    meshId: nextMeshId(data.properties),
+    ...SECOND_PROPERTY,
+  };
+  const pack: MapPack = {
+    ...packFields(3, 'usgs-imagery', second),
+    status: 'ready',
+    sizeBytes: 4 * 1024 * 1024,
+    builtAt: '2026-11-21T12:00:00.000Z',
+  };
+  return { ...data, properties: [...data.properties, second], mapPacks: [...data.mapPacks, pack] };
+}
+
+/** The next radio id in a list of properties, stands or areas (never reused, as the club service assigns them). */
 const nextMeshId = (places: readonly { meshId: number }[]) =>
   Math.max(0, ...places.map((p) => p.meshId)) + 1;
 
@@ -187,6 +234,20 @@ export function fakeClubClient(data: FakeClubData = sampleData()): ClubApiClient
     if (!data.club) throw new ClubApiRequestError('not_found', 404);
     return data.club;
   };
+  /** The club as the club service sends it: its acreage and line from its properties. */
+  const clubView = () => clubWithProperties(clubOrThrow(), data.properties);
+  const findProperty = (id: string) => {
+    const found = data.properties.find((p) => p.id === id);
+    if (!found) throw new ClubApiRequestError('not_found', 404);
+    return found;
+  };
+  /** The club service's own check of a property's line among the club's others (the shared rule). */
+  const checkLine = (property: Pick<Property, 'boundary'>, id?: string) => {
+    const others = data.properties.filter((p) => p.active && p.id !== id);
+    const saved = id ? findProperty(id).boundary : undefined;
+    const found = propertyProblem(property, others, zonesWithin(data.areas, saved));
+    if (found) throw new ClubApiRequestError('invalid', 400, propertyProblemWords(found));
+  };
   return {
     // As the route: a street address only, then the ones starting with its house number.
     async geocodeAddress(_clubId, address) {
@@ -198,9 +259,15 @@ export function fakeClubClient(data: FakeClubData = sampleData()): ClubApiClient
     listPlans: async () => data.plans,
     listMapPacks: async () => [...data.mapPacks],
     async requestMapPack(_clubId, request) {
-      const { basemap } = MapPackRequestSchema.parse(request);
-      // The club service's own checks: an open plan, a property line, the size cap, one build at a time.
-      const { boundary } = clubOrThrow();
+      const { basemap, propertyId } = MapPackRequestSchema.parse(request);
+      // The club service's own checks: an open plan, a property, the size cap, one build at a time.
+      clubOrThrow();
+      const active = data.properties.filter((p) => p.active);
+      const property = propertyId
+        ? active.find((p) => p.id === propertyId)
+        : active.length === 1
+          ? active[0]
+          : undefined;
       if (clubPlanState(data.subscription, Date.now()) !== 'open') {
         throw new ClubApiRequestError(
           'club_inactive',
@@ -208,21 +275,21 @@ export function fakeClubClient(data: FakeClubData = sampleData()): ClubApiClient
           'new map packs need an active club subscription',
         );
       }
-      if (!boundary) throw new ClubApiRequestError('invalid', 400, 'draw the property line first');
-      const estimate = estimateClubPack(boundary, { basemap });
+      if (!property) throw new ClubApiRequestError('invalid', 400, MAP_PACK_PROPERTY.none);
+      const estimate = estimateClubPack(property.boundary, { basemap });
       if (estimate.overLimit) throw new ClubApiRequestError('invalid', 400, 'too big');
       if (data.mapPacks.some((p) => p.status === 'building')) {
         throw new ClubApiRequestError('conflict', 409);
       }
       const n = data.mapPacks.length + 1;
       data.mapPacks.push({
-        ...packFields(n, BASEMAPS[basemap].source),
+        ...packFields(n, BASEMAPS[basemap].source, property),
         status: 'building',
         expiresAt: '2026-11-26T13:00:00.000Z',
       });
       return { packId: packFields(n, '').id, tiles: estimate.tiles, bytes: estimate.bytes };
     },
-    listMyClubs: async () => (data.club ? [{ club: data.club, membership: admin() }] : []),
+    listMyClubs: async () => (data.club ? [{ club: clubView(), membership: admin() }] : []),
     async createClub(request) {
       const { club, admin: profile } = ClubCreateRequestSchema.parse(request);
       const now = new Date().toISOString();
@@ -237,16 +304,55 @@ export function fakeClubClient(data: FakeClubData = sampleData()): ClubApiClient
           updatedAt: now,
         },
       ];
+      data.properties = [];
       data.subscription = null;
       return data.club;
     },
-    getClub: async () => clubOrThrow(),
+    getClub: async () => clubView(),
     async updateClub(_clubId, patch) {
-      // The shared request rule (a property line must pass it), as the club service applies it.
-      const fields = ClubUpdateSchema.parse(patch);
+      // The shared request rule, as the club service applies it (the web sends no line here).
+      const { boundary: _line, ...fields } = ClubUpdateSchema.parse(patch);
       const club = clubOrThrow();
       data.club = { ...club, ...fields, updatedAt: new Date().toISOString() };
-      return data.club;
+      return clubView();
+    },
+    listProperties: async () => data.properties.filter((p) => p.active),
+    async createProperty(clubId, property) {
+      const { meshId: _proposed, ...fields } = PropertyCreateSchema.parse(property);
+      if (!canAddProperty(data.properties.filter((p) => p.active).length)) {
+        throw new ClubApiRequestError('invalid', 400, PROPERTY_PROBLEMS.tooMany());
+      }
+      checkLine(fields);
+      const now = new Date().toISOString();
+      const created: Property = {
+        id: crypto.randomUUID(),
+        clubId,
+        meshId: nextMeshId(data.properties),
+        ...fields,
+        createdAt: now,
+        updatedAt: now,
+      };
+      data.properties = [...data.properties, created];
+      return created;
+    },
+    async updateProperty(_clubId, id, patch) {
+      const { acreage, ...fields } = PropertyUpdateSchema.parse(patch);
+      const { acreage: typed, ...saved } = findProperty(id);
+      if (fields.boundary) checkLine({ boundary: fields.boundary }, id);
+      const kept = acreage === null ? undefined : (acreage ?? typed);
+      const updated: Property = {
+        ...saved,
+        ...fields,
+        ...(kept === undefined ? {} : { acreage: kept }),
+        updatedAt: new Date().toISOString(),
+      };
+      data.properties = data.properties.map((p) => (p.id === id ? updated : p));
+      return updated;
+    },
+    async deleteProperty(_clubId, id) {
+      findProperty(id);
+      data.properties = data.properties.filter((p) => p.id !== id);
+      data.mapPacks = data.mapPacks.filter((p) => p.propertyId !== id);
     },
     listMembers: async () => data.members,
     async updateMemberProfile(_clubId, userId, patch) {

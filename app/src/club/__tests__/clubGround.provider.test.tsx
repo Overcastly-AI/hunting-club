@@ -32,7 +32,7 @@ function Probe() {
   return (
     <Text onPress={() => void saveArea(CLUB_ID, { fields: plot })}>
       {ground
-        ? `${ground.boundary ? 'line' : 'no line'}: ${ground.areas.map((a) => a.name).join(', ')}`
+        ? `${ground.properties.length ? 'line' : 'no line'}: ${ground.areas.map((a) => a.name).join(', ')}`
         : 'no club'}
     </Text>
   );

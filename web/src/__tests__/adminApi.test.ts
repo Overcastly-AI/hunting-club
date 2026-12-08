@@ -131,8 +131,12 @@ describe('admin API over the shared client', () => {
     const request = vi.spyOn(client, 'requestMapPack');
     const api = adminApi(client);
     expect(await api.listMapPacks()).toHaveLength(2);
-    expect((await api.requestMapPack('aerial')).tiles).toBeGreaterThan(0);
-    expect(request).toHaveBeenCalledWith(data.club!.id, { basemap: 'aerial' });
+    const [property] = data.properties;
+    expect((await api.requestMapPack(property!.id, 'aerial')).tiles).toBeGreaterThan(0);
+    expect(request).toHaveBeenCalledWith(data.club!.id, {
+      propertyId: property!.id,
+      basemap: 'aerial',
+    });
   });
 
   it('passes other errors through', async () => {

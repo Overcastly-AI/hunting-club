@@ -22,6 +22,11 @@ import {
   SubscriptionResponseSchema,
 } from './api';
 import {
+  type PropertyCreate,
+  PropertyCreateSchema,
+  PropertySchema,
+  type PropertyUpdate,
+  PropertyUpdateSchema,
   type AreaCreate,
   AreaCreateSchema,
   AreaSchema,
@@ -130,7 +135,7 @@ export function createClubApiClient(options: ClubApiClientOptions) {
     createClub: async (request: ClubCreateRequest) =>
       call('POST', API_PATHS.clubs, {}, ClubSchema, ClubCreateRequestSchema.parse(request)),
     getClub: (clubId: string) => call('GET', API_PATHS.club, club(clubId), ClubSchema),
-    /** Admin: changes the club, e.g. saves its property line (checked by the shared rule first). */
+    /** Admin: changes the club's name, region or overdue grace. */
     updateClub: async (clubId: string, patch: ClubUpdate) =>
       call('PATCH', API_PATHS.club, club(clubId), ClubSchema, ClubUpdateSchema.parse(patch)),
     listMembers: (clubId: string) =>
@@ -155,6 +160,29 @@ export function createClubApiClient(options: ClubApiClientOptions) {
         InviteSchema,
         InviteCreateSchema.parse(request),
       ),
+    listProperties: (clubId: string) =>
+      call('GET', API_PATHS.properties, club(clubId), z.array(PropertySchema)),
+    /** Admin: adds a property (its line checked by the shared rule first). */
+    createProperty: async (clubId: string, property: PropertyCreate) =>
+      call(
+        'POST',
+        API_PATHS.properties,
+        club(clubId),
+        PropertySchema,
+        PropertyCreateSchema.parse(property),
+      ),
+    /** Admin: renames a property, redraws its line or types its deeded acreage. */
+    updateProperty: async (clubId: string, id: string, patch: PropertyUpdate) =>
+      call(
+        'PATCH',
+        API_PATHS.property,
+        { clubId, id },
+        PropertySchema,
+        PropertyUpdateSchema.parse(patch),
+      ),
+    /** Admin: removes a property. */
+    deleteProperty: (clubId: string, id: string) =>
+      call('DELETE', API_PATHS.property, { clubId, id }, z.undefined()),
     listStands: (clubId: string) =>
       call('GET', API_PATHS.stands, club(clubId), z.array(StandSchema)),
     /** Admin: places a stand (the server assigns its id and radio id). */
@@ -199,7 +227,7 @@ export function createClubApiClient(options: ClubApiClientOptions) {
       call('GET', API_PATHS.secret, club(clubId), ClubSecretResponseSchema),
     listMapPacks: (clubId: string) =>
       call('GET', API_PATHS.mapPacks, club(clubId), z.array(MapPackSchema)),
-    /** Admin: starts building the club's pack for one basemap; it is listed once built. */
+    /** Admin: starts building a property's pack for one basemap; it is listed once built. */
     requestMapPack: async (clubId: string, request: MapPackRequest) =>
       call(
         'POST',

@@ -68,6 +68,7 @@ import {
 import {
   APP_LABELS,
   CLUB_MAP_LAYER_CHOICES,
+  EDIT_MENU,
   MAP_TILE_ORIGINS,
   isMapStyleChosen,
   MAP_STYLES,
@@ -492,9 +493,11 @@ const placesMenu = async (page: Page, item: string) => {
     `[...document.querySelectorAll('[role="menuitem"]')].find((b) => b.textContent === ${JSON.stringify(item)}).click()`,
   );
 };
-/** My club with its property line open in the editor (the "+" menu's Edit property line). */
+/** My club with its property open in the editor (its row in Stands and areas: Edit <name>). */
 const editLine = async (page: Page) => {
-  await placesMenu(page, 'Edit property line');
+  await page.evaluate(
+    `document.querySelector('[aria-label=${JSON.stringify(EDIT_MENU.edit(SAMPLE_PROPERTY.name))}]').click()`,
+  );
   await page.waitForSelector(slot('drawCorner'));
   await settle(page);
 };
@@ -817,17 +820,17 @@ const TILT_ONLY = [
 const [west, south, east, north] = polygonBounds(SAMPLE_PROPERTY.boundary);
 const AT_THE_PROPERTY = { latitude: (south + north) / 2, longitude: (west + east) / 2 };
 /**
- * My club with no property line yet: Find me (the browser is at the property), one level
- * closer, Draw property line (Stands and areas, in the panel or the sheet), then four corners
+ * My club with no property yet: Find me (the browser is at the property), one level
+ * closer, Add property (Stands and areas, in the panel or the sheet), then four corners
  * tapped in the open map between the pill and the footer line.
  */
 const drawLine = async (page: Page) => {
   await page.getByRole('button', { name: 'Find me' }).click();
   await page.waitForTimeout(250);
   await keys(page, '+');
-  // Off the map (no focus ring round it in the shot), then the "+" menu's Draw property line.
+  // Off the map (no focus ring round it in the shot), then the "+" menu's Add property.
   await page.evaluate(`document.activeElement.blur()`);
-  await placesMenu(page, 'Draw property line');
+  await placesMenu(page, EDIT_MENU.addProperty);
   await page.waitForSelector(slot('editPill'));
   const open = await page.evaluate<{ left: number; right: number; top: number; bottom: number }>(
     `(() => {

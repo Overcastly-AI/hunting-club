@@ -42,8 +42,10 @@ import {
   mapCredits,
   MAP_STYLES,
   chooseMapStyle,
+  propertyLabel,
 } from '@huntclub/shared';
 import { LAYERS_STORAGE_KEY, LEGACY_BASEMAP_KEY, storedLayerChoices } from '../map/basemap';
+import { sampleData } from '../testing/fakeClubApi';
 import { renderSignedIn } from '../testing/app';
 import { atTime } from '../testing/clock';
 import {
@@ -51,7 +53,7 @@ import {
   addToMap,
   ground,
   openAddMenu,
-  openLineEditor,
+  openPropertyEditor,
   translateOf,
   usePointerEvents,
 } from '../testing/mapPointer';
@@ -163,6 +165,8 @@ describe('the icon stack', () => {
     vi.stubGlobal('navigator', { ...navigator, geolocation: { getCurrentPosition: vi.fn() } });
     await renderSignedIn();
     const stack = within(screen.getByRole('group', { name: 'Map controls' }));
+    // Fit property comes once the club's properties have loaded.
+    await stack.findByRole('button', { name: APP_LABELS.fitProperty });
     const names = ['Layers', SEARCH_CONTROL, 'Zoom in', 'Zoom out', APP_LABELS.fitProperty];
     for (const name of [...names, 'Find me']) {
       const button = stack.getByRole('button', { name });
@@ -899,7 +903,7 @@ describe('on a phone on its side (SHORT_MEDIA)', () => {
       } as DOMRect);
       // jsdom has no layout: the map is its fallback size unless told (useElementSize).
       await renderSignedIn();
-      await openLineEditor('Edit property line');
+      await openPropertyEditor(sampleData().properties[0]!.name);
       const points = [...document.querySelectorAll(slot('drawCorner'))].map(translateOf);
       const xs = points.map((p) => p[0]);
       const ys = points.map((p) => p[1]);
@@ -1028,7 +1032,7 @@ describe('on a desktop', () => {
 });
 
 describe('the panel (and the sheet body)', () => {
-  it('heads Stands and areas with one row: the title and one "+" menu, the property line in it', async () => {
+  it('heads Stands and areas with one row: the title and one "+" menu, Add property in it', async () => {
     desktop();
     await renderSignedIn();
     const title = await screen.findByRole('heading', { level: 2, name: 'Stands and areas' });
@@ -1043,7 +1047,7 @@ describe('the panel (and the sheet body)', () => {
     expect(menu.getAllByRole('menuitem').map((b) => b.textContent)).toEqual([
       'Add stand',
       'Add area',
-      'Edit property line',
+      'Add property',
     ]);
     // The club summary keeps Members, never the stand and area counts again.
     const summary = within(screen.getByRole('list', { name: 'Club summary' }));
@@ -1054,6 +1058,8 @@ describe('the panel (and the sheet body)', () => {
       'button',
     );
     expect(rows.map((r) => r.textContent)).toEqual([
+      // The club's properties first, each with its acres.
+      propertyLabel(sampleData().properties[0]!),
       'Creek Stand',
       'Big Oak Ladder',
       // A closed stand says so on its row.
@@ -1063,7 +1069,7 @@ describe('the panel (and the sheet body)', () => {
     ]);
     for (const row of rows) expect(row.querySelectorAll('svg')).toHaveLength(2);
     // A stand's row opens its details, as the map does.
-    fireEvent.click(rows[1]!);
+    fireEvent.click(rows[2]!);
     expect(await screen.findByRole('dialog', { name: 'Big Oak Ladder' })).toBeTruthy();
   });
 

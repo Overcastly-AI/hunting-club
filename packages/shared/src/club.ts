@@ -68,36 +68,42 @@ export type PlanPut = z.input<typeof PlanPutSchema>;
 
 const clubEditable = {
   name: trimmedText(CLUB_NAME_MAX),
-  acreage: z.number().min(0).optional(),
-  boundary: polygonSchema.optional(),
   region: regionSchema,
   overdueGraceMinutes: z.number().int().min(0).max(720),
 };
 
+/**
+ * A club as the API returns it. Its ground is its properties (PropertySchema); `acreage` and
+ * `boundary` are worked out from them on every read, never stored with the club: the sum of
+ * their acres (clubAcres), and the first property's line for app versions from before
+ * properties (Milestone 15), which read `club.boundary`.
+ */
 export const ClubSchema = z.object({
   id: idSchema,
   ...clubEditable,
+  acreage: z.number().min(0).optional(),
+  boundary: polygonSchema.optional(),
   createdBy: userIdSchema.optional(),
   ...timestamps,
 });
 export type Club = z.infer<typeof ClubSchema>;
 
-/**
- * What a client may send for a club: a property line must pass the shared rule (propertyLine.ts).
- * Stored clubs (ClubSchema) are read as they are.
- */
-const clubInput = { ...clubEditable, boundary: propertyLineSchema.optional() };
-
 /** Provisioning Lambda input: a new club. Defaults match a typical US club. */
 export const ClubCreateSchema = z.strictObject({
-  ...clubInput,
+  ...clubEditable,
   region: clubEditable.region.default('US'),
   overdueGraceMinutes: clubEditable.overdueGraceMinutes.default(30),
 });
 export type ClubCreate = z.input<typeof ClubCreateSchema>;
 
-/** Admin: the club's name, size, property line, region or overdue grace (PATCH /clubs/:clubId). */
-export const ClubUpdateSchema = z.strictObject(clubInput).partial();
+/**
+ * Admin: the club's name, region or overdue grace (PATCH /clubs/:clubId). `boundary` is what
+ * app versions from before properties send for the property line: the club API saves it as the
+ * club's first property's line (or its first property), by the same rule (propertyProblem).
+ */
+export const ClubUpdateSchema = z
+  .strictObject({ ...clubEditable, boundary: propertyLineSchema })
+  .partial();
 export type ClubUpdate = z.input<typeof ClubUpdateSchema>;
 
 // Club secret (radio key) --------------------------------------------------------
@@ -252,20 +258,48 @@ export const InviteCreateSchema = z
   .refine(onlyGuestPassesExpire, ONLY_GUEST_PASSES_EXPIRE);
 export type InviteCreate = z.input<typeof InviteCreateSchema>;
 
-// Areas and stands -------------------------------------------------------------------
+// Places: properties, areas and stands -------------------------------------------------------
 
 const placeFields = {
   name: trimmedText(PLACE_NAME_MAX),
   notes: notesSchema.optional(),
   active: z.boolean(),
 };
-/** Server-owned fields of stands and areas. meshId and clubId never change. */
+/** Server-owned fields of properties, stands and areas. meshId and clubId never change. */
 const placeIdentity = { id: idSchema, clubId: idSchema, meshId: meshIdSchema };
 /**
  * A new place made on a phone offline proposes the mesh id it already used on the radio
  * (derivedMeshId); the club API keeps it unless another place claimed it first. Create only.
  */
 const proposedMeshId = { meshId: derivedMeshIdSchema.optional() };
+
+// Properties: the club's pieces of ground (properties.ts has their rules) ----------------------
+
+const propertyEditable = {
+  name: placeFields.name,
+  active: placeFields.active,
+  boundary: polygonSchema,
+  /** The deeded acreage the admin typed; absent = the drawn line's (propertyAcres). */
+  acreage: z.number().min(0).optional(),
+};
+/** What a client may send for a property: its line must pass the shared rule (propertyLine.ts). */
+const propertyInput = { ...propertyEditable, boundary: propertyLineSchema };
+
+export const PropertySchema = z.object({ ...placeIdentity, ...propertyEditable, ...timestamps });
+export type Property = z.infer<typeof PropertySchema>;
+export const PropertyCreateSchema = z.strictObject({
+  ...propertyInput,
+  active: placeFields.active.default(true),
+  ...proposedMeshId,
+});
+export type PropertyCreate = z.input<typeof PropertyCreateSchema>;
+/** A rename, a redrawn line or a typed acreage; `acreage: null` goes back to the line's acres. */
+export const PropertyUpdateSchema = z
+  .strictObject({ ...propertyInput, acreage: propertyInput.acreage.unwrap().nullable() })
+  .partial();
+export type PropertyUpdate = z.input<typeof PropertyUpdateSchema>;
+
+// Areas and stands --------------------------------------------------------------------------
 
 const areaEditable = { ...placeFields, boundary: polygonSchema };
 /** What a client may send for an area: its shape must pass the shared rule (propertyLine.ts). */
@@ -377,6 +411,8 @@ export const ZOOM_RANGE_ORDERED = { message: 'minZoom must not exceed maxZoom', 
 const mapPackEntity = {
   id: idSchema,
   clubId: idSchema,
+  /** The property it covers (its bounds are that property's). Absent only on packs from before properties, until the club's properties migration gives them its first. */
+  propertyId: idSchema.optional(),
   ...mapPackFields,
   /** packs/<clubId>/<id>.pmtiles (mapPackKey); served once the pack is ready. */
   s3Key: z.string().min(1).max(1024),
@@ -401,9 +437,9 @@ export const MapPackSchema = z
 export type MapPack = z.infer<typeof MapPackSchema>;
 export type MapPackStatus = MapPack['status'];
 
-/** Starting a build (the API, for an admin): what the pack will cover. */
+/** Starting a build (the API, for an admin): what the pack will cover, and of which property. */
 export const MapPackStartSchema = z
-  .strictObject(mapPackFields)
+  .strictObject({ ...mapPackFields, propertyId: idSchema })
   .refine(zoomRangeOrdered, ZOOM_RANGE_ORDERED);
 export type MapPackStart = z.input<typeof MapPackStartSchema>;
 

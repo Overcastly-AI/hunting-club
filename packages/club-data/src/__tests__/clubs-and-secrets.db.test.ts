@@ -44,7 +44,7 @@ describe('clubs', () => {
     expect(club.name).toBe('Oak Ridge');
   });
 
-  it('an admin saves a property line; the shared rule refuses one that crosses itself; a member cannot', async () => {
+  it('an app from before properties saves its line as the first property; the shared rule refuses one that crosses itself; a member cannot', async () => {
     const line = SAMPLE_PROPERTY.boundary;
     expect((await w.data.updateClub(w.as('ada'), oak(), { boundary: line })).boundary).toEqual(
       line,
@@ -58,6 +58,8 @@ describe('clubs', () => {
     await expectCode(w.data.updateClub(w.as('ada'), oak(), { boundary: bowTie }), 'invalid');
     await expectCode(w.data.updateClub(w.as('max'), oak(), { boundary: line }), 'forbidden');
     expect((await w.data.getClub(SERVICE, oak())).boundary).toEqual(line);
+    const [first] = await w.data.listProperties(SERVICE, oak());
+    expect(first).toMatchObject({ name: 'Home Farm', boundary: line });
   });
 
   it('an admin cannot update another club', async () => {

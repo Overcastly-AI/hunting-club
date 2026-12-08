@@ -60,8 +60,8 @@ describe('what works with no signal (savedAreasOf, viewNotSaved)', () => {
 
   it('counts finished areas and the club pack of the same tiles, never one still downloading', () => {
     expect(savedAreasOf('usgs-topo', [done, pack('b', 2)])).toEqual([done.bounds]);
-    expect(savedAreasOf('usgs-imagery', [done], club)).toEqual([club.bounds]);
-    expect(savedAreasOf('usgs-topo', [pack('b', 2)], club)).toEqual([]);
+    expect(savedAreasOf('usgs-imagery', [done], [club])).toEqual([club.bounds]);
+    expect(savedAreasOf('usgs-topo', [pack('b', 2)], [club])).toEqual([]);
   });
 
   it('says not saved only zoomed in to an area no saved box covers', () => {

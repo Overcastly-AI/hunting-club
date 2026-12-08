@@ -95,7 +95,7 @@ describe("the app's map styles on MapLibre Native", () => {
   );
 
   it.each(cases)('%s', (_name, choices, theme, pack) => {
-    expect(nativeProblems(mapStyle(choices, pack, theme))).toEqual([]);
+    expect(nativeProblems(mapStyle(choices, pack ? [pack] : [], theme))).toEqual([]);
   });
 
   it('saves each download with a style the phone reads', () => {

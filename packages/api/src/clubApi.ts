@@ -94,7 +94,7 @@ const secretJson = (s: ClubSecret): ClubSecretResponse => ({
   channelKey: Buffer.from(s.channelKey).toString('base64'),
 });
 
-/** CRUD routes for one club collection with the same shape (stands, areas, harvests). */
+/** CRUD routes for one club collection with the same shape (properties, stands, areas, harvests). */
 function collectionRoutes<Create, Update>(
   paths: { collection: ApiPath; item: ApiPath },
   ops: {
@@ -214,6 +214,15 @@ function routes(data: ClubData): Route<Ctx>[] {
 
     // Places and harvests (mesh ids are assigned by club-data)
     ...collectionRoutes(
+      { collection: API_PATHS.properties, item: API_PATHS.property },
+      {
+        list: data.listProperties,
+        create: data.createProperty,
+        update: data.updateProperty,
+        remove: data.deleteProperty,
+      },
+    ),
+    ...collectionRoutes(
       { collection: API_PATHS.stands, item: API_PATHS.stand },
       {
         list: data.listStands,
@@ -246,12 +255,14 @@ function routes(data: ClubData): Route<Ctx>[] {
       handle: (c, p) => data.listMapPacks(c.actor, p.clubId!),
     },
     {
-      // Admin: build a map pack of the club's property (one basemap) in the background.
+      // Admin: build a map pack of one of the club's properties (one basemap) in the background.
       method: 'POST',
       path: API_PATHS.mapPacks,
       status: 202,
       handle: async (c, p): Promise<MapPackRequestResponse> => {
-        const club = await data.getClubForMapPack(c.actor, p.clubId!);
+        const request = parse(MapPackRequestSchema, c.body ?? {});
+        const { propertyId, ...build } = request;
+        const { club, property } = await data.getPropertyForMapPack(c.actor, p.clubId!, propertyId);
         const now = c.deps.now?.() ?? new Date();
         if (!hasClubFeatures(await data.getEntitlement(c.actor, club.id), now)) {
           throw new ClubDataError(
@@ -259,9 +270,7 @@ function routes(data: ClubData): Route<Ctx>[] {
             'new map packs need an active club subscription',
           );
         }
-        const request = parse(MapPackRequestSchema, c.body ?? {});
-        if (!club.boundary) throw new ClubDataError('invalid', 'draw the property line first');
-        const { bounds, ...estimate } = estimateClubPack(club.boundary, request);
+        const { bounds, ...estimate } = estimateClubPack(property.boundary, build);
         if (estimate.overLimit) {
           throw new ClubDataError(
             'invalid',
@@ -272,15 +281,21 @@ function routes(data: ClubData): Route<Ctx>[] {
           throw new ClubDataError('not_configured', 'map packs are not set up yet');
         }
         // Records the pack as building and takes the club's build lock (409 if busy).
-        const { minZoom, maxZoom, basemap } = request;
+        const { minZoom, maxZoom, basemap } = build;
         const pack = await data.startMapPackBuild(
           c.actor,
           club.id,
-          { bounds, minZoom, maxZoom, source: BASEMAPS[basemap].source },
+          {
+            propertyId: property.id,
+            bounds,
+            minZoom,
+            maxZoom,
+            source: BASEMAPS[basemap].source,
+          },
           { id: (c.deps.newId ?? randomUUID)() },
         );
         try {
-          await c.deps.startMapPackBuild({ clubId: club.id, packId: pack.id, bounds, ...request });
+          await c.deps.startMapPackBuild({ clubId: club.id, packId: pack.id, bounds, ...build });
         } catch (error) {
           // Free the club again; the pack shows why.
           await data.failMapPack(SERVICE, club.id, pack.id, 'the build could not be started');

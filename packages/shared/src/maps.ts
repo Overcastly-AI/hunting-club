@@ -510,20 +510,21 @@ export function polygonBounds(polygon: { coordinates: unknown }): Bounds {
 
 /**
  * The club's ground a club map opens fitted to, and Fit property frames (the web admin's club
- * maps and the app's alike; UI Director, 2026-12-06): its property line alone where it has one,
- * so a stand or area drawn far off never pulls the map out to a whole region; else its areas and
- * stands (`points`, [lon, lat]) together; null with none of them.
+ * maps and the app's alike; UI Director, 2026-12-06): its property lines alone where it has any
+ * (`lines`: every property's, or the one selected), so a stand or area drawn far off never pulls
+ * the map out to a whole region; else its areas and stands (`points`, [lon, lat]) together; null
+ * with none of them.
  */
 export function clubGroundBounds({
-  boundary,
+  lines = [],
   areas = [],
   points = [],
 }: {
-  boundary?: { coordinates: unknown } | null | undefined;
+  lines?: readonly { coordinates: unknown }[];
   areas?: readonly { coordinates: unknown }[];
   points?: readonly (readonly [number, number])[];
 }): Bounds | null {
-  const line = boundary ? pointsBounds(polygonRings(boundary).flat()) : null;
+  const line = pointsBounds(lines.flatMap((l) => polygonRings(l).flat()));
   return line ?? pointsBounds([...areas.flatMap((a) => polygonRings(a).flat()), ...points]);
 }
 

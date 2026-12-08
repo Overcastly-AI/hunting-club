@@ -6,6 +6,8 @@ import {
   type Club,
   ClubSchema,
   idSchema,
+  MAP_PACK_PROPERTY,
+  type Property,
   MAP_PACK_BUILD,
   MAP_PACK_REASON_MAX,
   type MapPack,
@@ -22,7 +24,6 @@ import {
   type Ctx,
   EXISTS,
   NOT_EXISTS,
-  queryAll,
   remove,
   setFields,
   transact,
@@ -30,20 +31,38 @@ import {
   update,
 } from '../db';
 import { ClubDataError } from '../errors';
-import { ATTR, CLUB_COLLECTIONS, epochSeconds, keys, readExpiry, withExpiry } from '../items';
+import { epochSeconds, keys, readExpiry, withExpiry } from '../items';
 import { TTL_ATTRIBUTE } from '../table';
-import { authorizeClub, fromItem, getEntity, notFound, validate } from './common';
+import { authorizeClub, fromItem, notFound, validate } from './common';
+import { activeProperties, clubItems, getProperty, readClubItem } from './properties';
 
 /** A build holds both: one per club, and one account-wide (the builder runs one at a time). */
 const buildLocks = (clubId: string) =>
   [keys.mapPackBuild(clubId), keys.mapPackBuildGlobal] as const;
 
-/** Admin: the club to build a map pack for (its property line gives the bounds). */
-export async function getClubForMapPack(ctx: Ctx, actor: Actor, clubId: string): Promise<Club> {
+/**
+ * Admin: the club and the property to build a map pack of (its line gives the bounds): the one
+ * asked for, or, when none is named, the club's only active property.
+ */
+export async function getPropertyForMapPack(
+  ctx: Ctx,
+  actor: Actor,
+  clubId: string,
+  propertyId?: string,
+): Promise<{ club: Club; property: Property }> {
   await authorizeClub(ctx, actor, clubId, 'requestMapPack');
-  const club = await getEntity(ctx, ClubSchema, keys.club(clubId));
-  if (!club) throw notFound();
-  return club;
+  const item = await readClubItem(ctx, clubId);
+  if (!item) throw notFound();
+  const club = fromItem(ClubSchema, item);
+  if (propertyId !== undefined) {
+    const property = await getProperty(ctx, clubId, validate(idSchema, propertyId));
+    if (!property.active) throw notFound();
+    return { club, property };
+  }
+  const active = await activeProperties(ctx, clubId);
+  if (active.length === 0) throw new ClubDataError('invalid', MAP_PACK_PROPERTY.none);
+  if (active.length > 1) throw new ClubDataError('invalid', MAP_PACK_PROPERTY.which);
+  return { club, property: active[0]! };
 }
 
 /**
@@ -85,7 +104,7 @@ export async function startMapPackBuild(
   const [clubLock, globalLock] = buildLocks(clubId);
   try {
     await transact(ctx, [
-      { check: keys.club(clubId), condition: EXISTS },
+      { check: keys.inClub(clubId, 'property', fields.propertyId), condition: EXISTS },
       takeLock(clubLock),
       takeLock(globalLock),
       {
@@ -177,14 +196,9 @@ const TIMED_OUT = 'the build did not finish in time';
 
 export async function listMapPacks(ctx: Ctx, actor: Actor, clubId: string): Promise<MapPack[]> {
   await authorizeClub(ctx, actor, clubId, 'readMapPacks');
-  const items = await queryAll(ctx, {
-    KeyConditionExpression: '#pk = :pk AND begins_with(#sk, :prefix)',
-    ExpressionAttributeNames: { '#pk': ATTR.PK, '#sk': ATTR.SK },
-    ExpressionAttributeValues: {
-      ':pk': keys.clubPartition(clubId)[ATTR.PK],
-      ':prefix': CLUB_COLLECTIONS.mapPack,
-    },
-  });
+  // A club from before properties gets its first property (and its packs that property's id).
+  await readClubItem(ctx, clubId);
+  const items = await clubItems(ctx, clubId, 'mapPack');
   const now = ctx.now().getTime();
   return items.map((i) => {
     const pack = fromItem(MapPackSchema, readExpiry(i));

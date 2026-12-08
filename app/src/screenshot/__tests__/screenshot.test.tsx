@@ -164,7 +164,7 @@ describe('the sample club', () => {
     expect(club).toMatchObject({ name: SAMPLE_PROPERTY.name, role: 'admin' });
     expect(hasClubFeatures(entitlementOf(club), SCREENSHOT_NOW)).toBe(true);
     const plan = await loadClubPlan(db, club.id);
-    expect(plan.boundary).toEqual(SAMPLE_PROPERTY.boundary);
+    expect(plan.properties.map((p) => p.boundary)).toEqual([SAMPLE_PROPERTY.boundary]);
     expect(plan.areas.map((a) => a.name).sort()).toEqual(
       Object.values(SAMPLE_PROPERTY.areas)
         .map((a) => a.name)
@@ -299,14 +299,14 @@ describe('the stand-in radio', () => {
     const db = createTestDatabase();
     await migrate(db, migrations);
     await saveSamplePack(db, { exists: true, size: 1_989_147, uri: 'file:///pack.pmtiles' });
-    const [clubPack] = await loadClubMapPacks(db);
+    const clubPacks = await loadClubMapPacks(db);
     await render(
       <LayersSheet
         visible
         openSaved={mapShotState('map-pack')?.panel === 'savedMaps'}
         {...layersSheetChoices()}
         packs={[]}
-        {...(clubPack ? { clubPack } : {})}
+        clubPacks={clubPacks}
         progress={{}}
         saving={{ onDownload: jest.fn(), onDelete: jest.fn() }}
         onClose={jest.fn()}
@@ -514,7 +514,7 @@ describe('the shots', () => {
 
   it('opens the club map editor on each editor shot, at rest for the first', () => {
     expect(editorShotOpening('editor')).toBeUndefined();
-    expect(editorShotOpening('editor-line')).toEqual({ kind: 'line' });
+    expect(editorShotOpening('editor-line')).toEqual({ kind: 'property' });
     expect(editorShotOpening('editor-stand')).toEqual({ kind: 'stand' });
     expect(editorShotOpening('editor-area')).toEqual({
       kind: 'area',

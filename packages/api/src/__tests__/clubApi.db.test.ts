@@ -3,7 +3,16 @@
 // check the HTTP contract (status codes, error shape, auth, body validation).
 import { POLYGON, World, expectCode, keyOf } from '@huntclub/club-data/testing';
 import { SERVICE } from '@huntclub/club-data';
-import { CLUB_PRICING, GEOCODE, type MapPack, type MapPackRequestResponse } from '@huntclub/shared';
+import {
+  CLUB_PRICING,
+  GEOCODE,
+  MAP_PACK_PROPERTY,
+  type MapPack,
+  type MapPackRequestResponse,
+  PROPERTY_PROBLEMS,
+  type Property,
+  propertyLinePolygon,
+} from '@huntclub/shared';
 import { cognitoVerifier } from '../auth';
 import type { StripeApi } from '../billing';
 import { createClubApi, type ClubApiDeps } from '../clubApi';
@@ -427,13 +436,57 @@ describe('billing portal', () => {
   });
 });
 
+describe('properties', () => {
+  const path = () => `/clubs/${oak()}/properties`;
+  const lease = propertyLinePolygon([
+    [-89, 41],
+    [-88.99, 41],
+    [-88.99, 41.01],
+    [-89, 41.01],
+  ]);
+
+  it('lists them to members, and lets only admins add, rename and delete them', async () => {
+    const listed = await call('GET', path(), { as: 'gus' });
+    expect(listed).toMatchObject({ status: 200, body: [{ name: 'Home Farm', meshId: 1 }] });
+    const body = { name: 'Creek Lease', boundary: lease };
+    expect((await call('POST', path(), { as: 'max', body })).status).toBe(403);
+    const created = await call('POST', path(), { as: 'ada', body });
+    expect(created).toMatchObject({ status: 201, body: { name: 'Creek Lease', meshId: 2 } });
+    const id = (created.body as Property).id;
+    const renamed = await call('PATCH', `${path()}/${id}`, { as: 'ada', body: { name: 'North' } });
+    expect(renamed).toMatchObject({ status: 200, body: { name: 'North' } });
+    expect((await call('DELETE', `${path()}/${id}`, { as: 'max' })).status).toBe(403);
+    expect((await call('DELETE', `${path()}/${id}`, { as: 'ada' })).status).toBe(204);
+  });
+
+  it('refuses one on another property’s ground, in the rule’s words', async () => {
+    const res = await call('POST', path(), {
+      as: 'ada',
+      body: { name: 'Again', boundary: POLYGON },
+    });
+    expect(res).toMatchObject({
+      status: 400,
+      body: {
+        error: { code: 'invalid', message: PROPERTY_PROBLEMS.overlapsProperty('Home Farm') },
+      },
+    });
+  });
+
+  it('still gives the club its first property’s line as `boundary`, for older apps', async () => {
+    expect((await call('GET', `/clubs/${oak()}`, { as: 'max' })).body).toMatchObject({
+      boundary: POLYGON,
+    });
+  });
+});
+
 describe('map packs', () => {
   const path = () => `/clubs/${oak()}/map-packs`;
 
-  it('asks for the property line first', async () => {
+  it('asks for a property first', async () => {
+    await w.data.deleteProperty(SERVICE, oak(), w.property('Home Farm'));
     expect(await call('POST', path(), { as: 'ada', body: { basemap: 'topo' } })).toMatchObject({
       status: 400,
-      body: { error: { code: 'invalid', message: 'draw the property line first' } },
+      body: { error: { code: 'invalid', message: MAP_PACK_PROPERTY.none } },
     });
   });
 
@@ -497,7 +550,8 @@ describe('map packs', () => {
       ],
     };
     await expectCode(w.data.updateClub(SERVICE, oak(), { boundary: huge }), 'invalid');
-    await w.storeClubFields(oak(), { boundary: huge });
+    const [first] = await w.data.listProperties(SERVICE, oak());
+    await w.storePropertyFields(oak(), first!.id, { boundary: huge });
     expect((await w.data.getClub(SERVICE, oak())).boundary).toEqual(huge);
     expect(await call('POST', path(), { as: 'ada', body: { basemap: 'topo' } })).toMatchObject({
       status: 400,

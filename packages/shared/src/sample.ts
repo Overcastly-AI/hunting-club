@@ -1,7 +1,7 @@
 // The one sample property, shared by the web admin (drawn behind the sign-in form, captioned as a
 // sample, and the tests' and demo's in-memory club) and the app's dev-only screenshot mode. Made
 // up, in central Illinois: about a square mile, L-shaped, with two areas and three stands.
-import type { Area, Club, MapPack, Stand } from './club';
+import type { Area, Club, MapPack, Property, Stand } from './club';
 import type { StandType } from './enums';
 import { BASEMAPS, mapPackKey, polygonBounds, type BasemapId, type Bounds } from './maps';
 
@@ -79,17 +79,24 @@ const SAMPLE_AREA_IDS = {
   north: '1f0c5c1a-2f4b-4b7e-8d2a-7c1e0a5b9d02',
   creek: '2a7d9e3b-5c6f-4e1a-9b8c-0d2e4f6a8b03',
 } as const;
+/** The sample club's one property (named after the club, as the properties migration names it). */
+export const SAMPLE_PROPERTY_ID = '3b8e0f4c-6d7a-4b2c-8e9f-1a2b3c4d5e04';
 /** When every sample record was made and last changed. */
 export const SAMPLE_RECORD_TIME = '2026-11-01T12:00:00.000Z';
 const sampleTimestamps = { createdAt: SAMPLE_RECORD_TIME, updatedAt: SAMPLE_RECORD_TIME };
 
 /**
- * The sample property as the club service stores it (the shared wire types): the club, its two
- * areas and three stands, each with its id and radio (mesh) id. Fresh objects on each call, so a
+ * The sample property as the club service stores it (the shared wire types): the club, its one
+ * property, its two areas and three stands, each with its id and radio (mesh) id. Fresh objects on each call, so a
  * caller may change them. The web's fake club API serves them; the app's screenshot mode saves
  * them on the phone as a synced club.
  */
-export function sampleClubRecords(): { club: Club; areas: Area[]; stands: Stand[] } {
+export function sampleClubRecords(): {
+  club: Club;
+  properties: Property[];
+  areas: Area[];
+  stands: Stand[];
+} {
   const areas = (['north', 'creek'] as const).map((key, i): Area => ({
     id: SAMPLE_AREA_IDS[key],
     clubId: SAMPLE_CLUB_ID,
@@ -116,6 +123,18 @@ export function sampleClubRecords(): { club: Club; areas: Area[]; stands: Stand[
       overdueGraceMinutes: 30,
       ...sampleTimestamps,
     },
+    properties: [
+      {
+        id: SAMPLE_PROPERTY_ID,
+        clubId: SAMPLE_CLUB_ID,
+        meshId: 1,
+        name: SAMPLE_PROPERTY.name,
+        boundary: SAMPLE_PROPERTY.boundary,
+        acreage: 640,
+        active: true,
+        ...sampleTimestamps,
+      },
+    ],
     areas,
     stands,
   };
@@ -163,6 +182,7 @@ export function samplePack(owner: string): Extract<MapPack, { status: 'ready' }>
   return {
     id: SAMPLE_PACK_ID,
     clubId: owner,
+    propertyId: SAMPLE_PROPERTY_ID,
     bounds: grown(polygonBounds(SAMPLE_PROPERTY.boundary), SAMPLE_PACK_SURROUND),
     minZoom: SAMPLE_PACK_ZOOM,
     maxZoom: SAMPLE_PACK_ZOOM,

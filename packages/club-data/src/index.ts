@@ -14,6 +14,7 @@ import * as invites from './repository/invites';
 import * as mapPacks from './repository/mapPacks';
 import * as members from './repository/members';
 import * as places from './repository/places';
+import * as properties from './repository/properties';
 
 const AREAS = places.placeOperations('area');
 const STANDS = places.placeOperations('stand');
@@ -39,6 +40,11 @@ const OPERATIONS = {
   deleteInvite: invites.deleteInvite,
   redeemInvite: invites.redeemInvite,
 
+  listProperties: properties.listProperties,
+  createProperty: properties.createProperty,
+  updateProperty: properties.updateProperty,
+  deleteProperty: properties.deleteProperty,
+
   createArea: AREAS.create,
   listAreas: AREAS.list,
   updateArea: AREAS.update,
@@ -58,7 +64,7 @@ const OPERATIONS = {
   finishMapPack: mapPacks.finishMapPack,
   failMapPack: mapPacks.failMapPack,
   listMapPacks: mapPacks.listMapPacks,
-  getClubForMapPack: mapPacks.getClubForMapPack,
+  getPropertyForMapPack: mapPacks.getPropertyForMapPack,
   deleteMapPack: mapPacks.deleteMapPack,
 
   listPlans: billing.listPlans,

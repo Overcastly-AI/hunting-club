@@ -1,5 +1,10 @@
 import { placeMapLabels, type Rect, type StandLabelSide } from '@huntclub/design';
-import { describeFreshness, polygonRings, ringsLabelPoint } from '@huntclub/shared';
+import {
+  describeFreshness,
+  polygonRings,
+  propertyOfLabelId,
+  ringsLabelPoint,
+} from '@huntclub/shared';
 
 import type { PlanArea } from '../club/store';
 import { screenPoint, type CameraView } from './geo';
@@ -38,6 +43,15 @@ type MapSize = { width: number; height: number };
 
 /** An area to name: the club's, as saved on the phone (the Map tab and the editor alike). */
 export type LabelledArea = Pick<PlanArea, 'id' | 'name' | 'boundary'>;
+
+/** Placed names split into the properties' and the areas'. */
+export function splitPropertyNames(labels: readonly AreaLabel[]): {
+  properties: AreaLabel[];
+  areas: AreaLabel[];
+} {
+  const properties = labels.filter((l) => propertyOfLabelId(l.id) !== null);
+  return { properties, areas: labels.filter((l) => propertyOfLabelId(l.id) === null) };
+}
 
 /**
  * Which names show on a map `size` points big at `view` (docs/DESIGN.md "Map chrome" 8), with

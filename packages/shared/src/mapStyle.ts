@@ -153,8 +153,19 @@ const FONT = {
   italic: ['Noto Sans Italic'],
 } as const;
 
-/** Source and layer id of the club's map pack, drawn right above the base where it covers the map. */
+/**
+ * Source and layer id of the club's map pack, drawn right above the base where it covers the map;
+ * each further property's pack takes it with its number (clubPackSourceId).
+ */
 export const CLUB_PACK_SOURCE = 'club-pack';
+
+/** The source and layer id of the club's `index`th map pack (one per property). */
+export const clubPackSourceId = (index: number) =>
+  index === 0 ? CLUB_PACK_SOURCE : `${CLUB_PACK_SOURCE}-${index + 1}`;
+
+/** Whether a source is one of the club's map packs. */
+export const isClubPackSource = (id: string) =>
+  id === CLUB_PACK_SOURCE || id.startsWith(`${CLUB_PACK_SOURCE}-`);
 
 /** Layer id of red light's veil over the imagery and the shading. */
 export const RED_LIGHT_VEIL = 'red-light-veil';
@@ -784,8 +795,11 @@ function partLayers(draw: MapDraw, ctx: PartContext): PartLayers {
 export type MapStyleOptions = {
   /** The theme the map is drawn in: Topo is Night Scout in the dark, everything red in red light. */
   theme: ThemeName;
-  /** The club's map pack, as a raster source each surface reads its own way (app: the file). */
-  clubPack?: MapStyleSource | null;
+  /**
+   * The club's map packs (one per property), as raster sources each surface reads its own way
+   * (app: the file).
+   */
+  clubPacks?: readonly MapStyleSource[];
   /**
    * Where the tiles are read from: the tile host (TILE_HOST, the default; the web), or null for
    * each upstream host (the app: its saved offline areas are keyed by those URLs). Our own
@@ -803,23 +817,18 @@ const groundLayer = (palette: BasemapPalette): MapStyleLayer => ({
   paint: { 'background-color': palette.ground },
 });
 
-/** The club's map pack (none without one), its source added to `sources`. */
+/** The club's map packs (none without any), their sources added to `sources`. */
 function packLayers(
   palette: BasemapPalette,
-  clubPack: MapStyleSource | null | undefined,
+  clubPacks: readonly MapStyleSource[] | undefined,
   sources: Record<string, MapStyleSource>,
   opacity = 1,
 ): MapStyleLayer[] {
-  if (!clubPack) return [];
-  sources[CLUB_PACK_SOURCE] = clubPack;
-  return [
-    {
-      id: CLUB_PACK_SOURCE,
-      type: 'raster',
-      source: CLUB_PACK_SOURCE,
-      paint: imageryPaint(palette, opacity),
-    },
-  ];
+  return (clubPacks ?? []).map((pack, i) => {
+    const id = clubPackSourceId(i);
+    sources[id] = pack;
+    return { id, type: 'raster', source: id, paint: imageryPaint(palette, opacity) };
+  });
 }
 
 /** Where a club map pack covers and how deep (the pack record, or what the phone saved of it). */
@@ -857,13 +866,13 @@ export const clubPackSource = (
  */
 export function packStyle(
   base: BasemapBase,
-  options: Pick<MapStyleOptions, 'theme' | 'clubPack'> & { opacity?: number },
+  options: Pick<MapStyleOptions, 'theme' | 'clubPacks'> & { opacity?: number },
 ): MapStyle {
   const palette = stylePalette(base, options.theme);
   const sources: Record<string, MapStyleSource> = {};
   const layers = [
     groundLayer(palette),
-    ...packLayers(palette, options.clubPack, sources, options.opacity),
+    ...packLayers(palette, options.clubPacks, sources, options.opacity),
   ];
   return { version: 8, name: palette.name, sources, layers };
 }
@@ -906,7 +915,7 @@ export function buildMapStyle(choices: LayerChoices, options: MapStyleOptions): 
   if (parts.some((p) => p.layers.under.some((l) => l.source === GRAIN_SOURCE)))
     sources[GRAIN_SOURCE] = grainSource(tileHost);
   const [baseLayers, ...overlays] = parts;
-  const pack = packLayers(palette, options.clubPack, sources);
+  const pack = packLayers(palette, options.clubPacks, sources);
   // Red light's veil dims what lights the screen (imagery, public land, the shading) under the
   // lines and names drawn in its reds.
   const shaded = overlays.filter(

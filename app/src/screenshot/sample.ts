@@ -115,10 +115,10 @@ export const SCREENSHOT_USER_ID = '3c8e1f2a-4b5d-4e6f-8a9b-0c1d2e3f4a0a';
 /**
  * The sample club as a sync saves it on the phone (the shared sample records), with this phone's
  * hunter as its admin and its features open: so the Club tab offers Edit club map and the club
- * map editor opens on the property line, its areas and stands.
+ * map editor opens on its property, its areas and stands.
  */
 export function screenshotClubSnapshot(): ClubSnapshot {
-  const { club, areas, stands } = sampleClubRecords();
+  const { club, properties, areas, stands } = sampleClubRecords();
   const membership: Member = {
     clubId: SAMPLE_CLUB_ID,
     userId: SCREENSHOT_USER_ID,
@@ -129,6 +129,7 @@ export function screenshotClubSnapshot(): ClubSnapshot {
   };
   return {
     club,
+    properties,
     areas,
     stands,
     membership,
@@ -168,9 +169,15 @@ export const SCREENSHOT_CLUB: { stands: readonly ClubStand[]; areas: readonly Cl
   })),
 };
 
-/** The club's property line and its areas, as the Map tab draws them for every member. */
+/** The club's property and its areas, as the Map tab draws them for every member. */
 export const SCREENSHOT_GROUND: ClubGround = {
-  boundary: SAMPLE_PROPERTY.boundary,
+  properties: sampleClubRecords().properties.map(({ id, name, boundary, acreage }) => ({
+    id,
+    name,
+    boundary,
+    ...(acreage === undefined ? {} : { acreage }),
+    synced: true,
+  })),
   areas: SCREENSHOT_CLUB.areas.map((a) => ({
     id: `area-${a.meshId}`,
     name: a.name,

@@ -1,13 +1,14 @@
 /**
- * A club admin's map edits in the app: the property line, adding, moving, renaming and deleting
- * stands, and adding, redrawing, renaming and deleting areas. Every edit works offline, as a rename does (nameSync.ts): it is saved on the phone at once (so
+ * A club admin's map edits in the app: adding, redrawing, renaming and deleting properties (and
+ * typing a property's deeded acreage), adding, moving, renaming and deleting stands, and adding,
+ * redrawing, renaming and deleting areas. Every edit works offline, as a rename does (nameSync.ts): it is saved on the phone at once (so
  * the map shows it) and queued in the club outbox (outbox.ts), each newer edit of the same line
  * stand or area replacing the one waiting. The club sync sends the queue through the shared club API
  * client before it downloads the club, and lays any edit still waiting back over what it
- * downloaded. Whether an edit may be saved is the shared rule (propertyLineProblem, checkStand, checkArea),
+ * downloaded. Whether an edit may be saved is the shared rule (checkProperty, checkStand, checkArea),
  * and the club API checks the admin role again. Members never get here (the editor is admins only).
  *
- * A new stand or area gets its mesh id on the phone at once, derived from its id by the shared
+ * A new property, stand or area gets its mesh id on the phone at once, derived from its id by the shared
  * rule (@huntclub/shared meshIds.ts), so a check-in over the mesh can name it before it syncs;
  * its create proposes that id, and the club API keeps it unless another place claimed it first;
  * then the sync reports the new id (Renumbered), so a check-in there is announced again under it.
@@ -16,6 +17,8 @@
 import type { MeshIdRenumbering } from '@huntclub/core';
 import {
   derivedMeshId,
+  propertyUpdateOf,
+  type PropertyFields,
   type AreaCreate,
   type ClubApiClient,
   type Polygon,
@@ -37,13 +40,19 @@ import type { OutboxKind } from './outboxKinds';
 import { isRefusal, recordRefusal, type EditKind, type RefusedEdit } from './refusals';
 
 /** The map edits in the outbox (the name has its own sender, nameSync.ts). */
-const EDIT_KINDS = ['propertyLine', 'stand', 'area'] as const satisfies readonly EditKind[];
+const EDIT_KINDS = [
+  'propertyLine',
+  'property',
+  'stand',
+  'area',
+] as const satisfies readonly EditKind[];
 
 /** A stand's fields as the editor saves them (what the shared stand schema passed). */
 export type StandFields = Pick<StandCreate, 'name' | 'type' | 'lat' | 'lon'>;
 /** An area's fields as the editor saves them (what the shared area rules passed: checkArea). */
 export type AreaFields = Pick<AreaCreate, 'name' | 'boundary'>;
 
+/** The club's one line, as an app from before properties queued it (still sent if it waits). */
 type LineEdit = { boundary: Polygon };
 /** Not in the cloud yet: the club API creates it (its id here is the phone's own). */
 type Pending = { create: boolean };
@@ -55,6 +64,7 @@ type Pending = { create: boolean };
 type Deletable<F> = { fields: F; delete?: never } | { delete: true; name?: string | null };
 type StandEdit = Pending & { standId: string } & Deletable<StandFields>;
 type AreaEdit = Pending & { areaId: string } & Deletable<AreaFields>;
+type PropertyEdit = Pending & { propertyId: string } & Deletable<PropertyFields>;
 
 /** A place edit's fields: never asked of a delete (sendPlace sends a delete without them). */
 function fieldsOf<F>(edit: Deletable<F>): F {
@@ -67,7 +77,12 @@ function fieldsOf<F>(edit: Deletable<F>): F {
  * its derived one (another place claimed that first): `from` is the id this phone used on the
  * radio, `to` the club's.
  */
-export type Renumbered = { clubId: string; kind: 'stand' | 'area'; from: number; to: number };
+export type Renumbered = {
+  clubId: string;
+  kind: 'property' | 'stand' | 'area';
+  from: number;
+  to: number;
+};
 
 /** The club's renumbered places as the check-in needs them (old id to new, by kind), if any. */
 export function renumberingOf(
@@ -81,31 +96,12 @@ export function renumberingOf(
   return { stands: of('stand'), areas: of('area') };
 }
 
-const lineKey = (clubId: string) => `line:${clubId}`;
+const propertyKey = (clubId: string, propertyId: string) => `property:${clubId}:${propertyId}`;
 const standKey = (clubId: string, standId: string) => `stand:${clubId}:${standId}`;
 const areaKey = (clubId: string, areaId: string) => `area:${clubId}:${areaId}`;
 
-/** Saves the club's property line on the phone and queues it for the cloud. */
-export async function queuePropertyLine(
-  db: SqlDatabase,
-  clubId: string,
-  boundary: Polygon,
-  now: number,
-): Promise<string> {
-  const key = lineKey(clubId);
-  await db.withTransactionAsync(async () => {
-    await applyLine(db, clubId, { boundary });
-    await putInOutbox<LineEdit>(
-      db,
-      { key, kind: 'propertyLine', clubId, payload: { boundary } },
-      now,
-    );
-  });
-  return key;
-}
-
 /**
- * Saves a stand or an area on the phone and queues it under `key(id)`: a new one (no `id`) gets
+ * Saves a property, a stand or an area on the phone and queues it under `key(id)`: a new one (no `id`) gets
  * the phone's own id until the cloud creates it, and stays a create when it is edited (or
  * deleted) again before then. Returns its id here and the outbox key.
  */
@@ -157,6 +153,30 @@ export async function queueStand(
   return { standId: id, key };
 }
 
+/** Saves a property (new, renamed, redrawn or its acreage typed) on the phone and queues it. */
+export async function queueProperty(
+  db: SqlDatabase,
+  clubId: string,
+  property: { propertyId?: string | undefined; fields: PropertyFields },
+  now: number,
+  newId: () => string = randomUUID,
+): Promise<{ propertyId: string; key: string }> {
+  const { id, key } = await queuePlace<PropertyEdit>(
+    db,
+    {
+      clubId,
+      kind: 'property',
+      key: (propertyId) => propertyKey(clubId, propertyId),
+      id: property.propertyId,
+      edit: (propertyId, create) => ({ propertyId, create, fields: property.fields }),
+      apply: (edit) => applyProperty(db, clubId, edit, now),
+    },
+    now,
+    newId,
+  );
+  return { propertyId: id, key };
+}
+
 /** Saves an area (new, renamed or redrawn) on the phone and queues it (queuePlace). */
 export async function queueArea(
   db: SqlDatabase,
@@ -182,14 +202,14 @@ export async function queueArea(
 }
 
 /**
- * Deletes a stand or an area from the phone at once and queues the delete (queuePlace), with
+ * Deletes a property, a stand or an area from the phone at once and queues the delete, with
  * its name as it was, for a refusal's note. Returns the outbox key.
  */
 async function queuePlaceDelete<E extends Pending>(
   db: SqlDatabase,
   place: {
     clubId: string;
-    table: 'stands' | 'areas';
+    table: PlaceTable;
     kind: OutboxKind;
     key: (id: string) => string;
     id: string;
@@ -232,6 +252,27 @@ export const queueStandDelete = (db: SqlDatabase, clubId: string, standId: strin
     now,
   );
 
+/** Deletes a property from the phone at once and queues the delete for the cloud. */
+export const queuePropertyDelete = (
+  db: SqlDatabase,
+  clubId: string,
+  propertyId: string,
+  now: number,
+) =>
+  queuePlaceDelete<PropertyEdit>(
+    db,
+    {
+      clubId,
+      table: 'properties',
+      kind: 'property',
+      key: (id) => propertyKey(clubId, id),
+      id: propertyId,
+      edit: (create, name) => ({ propertyId, create, delete: true, name }),
+      apply: (edit) => applyProperty(db, clubId, edit, now),
+    },
+    now,
+  );
+
 /** Deletes an area from the phone at once and queues the delete for the cloud. */
 export const queueAreaDelete = (db: SqlDatabase, clubId: string, areaId: string, now: number) =>
   queuePlaceDelete<AreaEdit>(
@@ -248,14 +289,20 @@ export const queueAreaDelete = (db: SqlDatabase, clubId: string, areaId: string,
     now,
   );
 
-/** The ids of the new stands and areas made on this phone that the cloud does not have yet. */
+/** The id of the place an edit is of. */
+const placeIdOf = (edit: StandEdit | AreaEdit | PropertyEdit) =>
+  'standId' in edit ? edit.standId : 'areaId' in edit ? edit.areaId : edit.propertyId;
+
+/**
+ * The ids of the new properties, stands and areas made on this phone that the cloud does not
+ * have yet.
+ */
 export async function unsyncedPlaceIds(db: SqlDatabase, clubId: string): Promise<Set<string>> {
-  const waiting = await loadOutbox(db, ['stand', 'area']);
+  const waiting = await loadOutbox(db, ['property', 'stand', 'area']);
   return new Set(
     waiting.flatMap(({ clubId: club, payload }) => {
-      const edit = payload as StandEdit | AreaEdit;
-      if (club !== clubId || !edit.create) return [];
-      return ['standId' in edit ? edit.standId : edit.areaId];
+      const edit = payload as StandEdit | AreaEdit | PropertyEdit;
+      return club === clubId && edit.create ? [placeIdOf(edit)] : [];
     }),
   );
 }
@@ -287,8 +334,12 @@ export async function sendQueuedEdits(
     if (!clubId) continue;
     try {
       if (entry.kind === 'propertyLine') {
+        // The club API saves it as the club's first property's line.
         await api.updateClub(clubId, { boundary: (entry.payload as LineEdit).boundary });
         await removeFromOutbox(db, entry);
+      } else if (entry.kind === 'property') {
+        const ids = await sendProperty(db, api, clubId, entry as OutboxEntry<PropertyEdit>);
+        if (ids) renumbered.push({ clubId, kind: 'property', ...ids });
       } else if (entry.kind === 'stand') {
         const ids = await sendStand(db, api, clubId, entry as OutboxEntry<StandEdit>);
         if (ids) renumbered.push({ clubId, kind: 'stand', ...ids });
@@ -324,13 +375,13 @@ function refusedEdit(
 ): Pick<RefusedEdit, 'key' | 'clubId' | 'kind' | 'deleted' | 'name'> {
   const base = { key: entry.key, clubId, kind: entry.kind as EditKind };
   if (entry.kind === 'propertyLine') return { ...base, deleted: false, name: null };
-  const edit = entry.payload as StandEdit | AreaEdit;
+  const edit = entry.payload as StandEdit | AreaEdit | PropertyEdit;
   if ('fields' in edit) return { ...base, deleted: false, name: edit.fields.name };
   return { ...base, deleted: true, name: edit.name ?? null };
 }
 
 /**
- * Sends one stand or area edit: an update, a create, or (an area) a delete; a delete of one the
+ * Sends one property, stand or area edit: an update, a create, or a delete; a delete of one the
  * cloud never had is not sent at all. A place the cloud has just created keeps any newer edit
  * made meanwhile (a move, a rename, a delete) as an edit of the new place, under its new id.
  * Returns the place's mesh ids when the club created it under another one than this phone used
@@ -339,7 +390,7 @@ function refusedEdit(
 async function sendPlace<E extends Pending & { delete?: true }>(
   db: SqlDatabase,
   entry: OutboxEntry<E>,
-  place: { table: 'stands' | 'areas'; id: string },
+  place: { table: PlaceTable; id: string },
   send: {
     create: () => Promise<{ id: string; meshId: number }>;
     update: () => Promise<unknown>;
@@ -391,6 +442,31 @@ const sendStand = (
   );
 };
 
+const sendProperty = (
+  db: SqlDatabase,
+  api: ClubApiClient,
+  clubId: string,
+  entry: OutboxEntry<PropertyEdit>,
+) => {
+  const edit = entry.payload;
+  const { propertyId } = edit;
+  return sendPlace(
+    db,
+    entry,
+    { table: 'properties', id: propertyId },
+    {
+      create: () =>
+        api.createProperty(clubId, { ...fieldsOf(edit), meshId: derivedMeshId(propertyId) }),
+      update: () => api.updateProperty(clubId, propertyId, propertyUpdateOf(fieldsOf(edit))),
+      remove: () => api.deleteProperty(clubId, propertyId),
+      created: (newer, id) => ({
+        key: propertyKey(clubId, id),
+        payload: { ...newer, propertyId: id, create: false },
+      }),
+    },
+  );
+};
+
 const sendArea = (
   db: SqlDatabase,
   api: ClubApiClient,
@@ -423,19 +499,27 @@ export async function reapplyQueuedEdits(db: SqlDatabase, now: number): Promise<
   for (const entry of await loadOutbox(db, EDIT_KINDS)) {
     if (!entry.clubId) continue;
     if (entry.kind === 'propertyLine') await applyLine(db, entry.clubId, entry.payload as LineEdit);
+    else if (entry.kind === 'property')
+      await applyProperty(db, entry.clubId, entry.payload as PropertyEdit, now);
     else if (entry.kind === 'stand')
       await applyStand(db, entry.clubId, entry.payload as StandEdit, now);
     else await applyArea(db, entry.clubId, entry.payload as AreaEdit, now);
   }
 }
 
+/** The club's line from an app before properties, on the phone: its first property's line. */
 async function applyLine(db: SqlDatabase, clubId: string, edit: LineEdit): Promise<void> {
   await db.runAsync(
-    'UPDATE groups SET boundary = ? WHERE id = ?',
+    `UPDATE properties SET boundary = ? WHERE id =
+       (SELECT id FROM properties WHERE club_id = ? AND active = 1
+        ORDER BY mesh_id IS NULL, mesh_id LIMIT 1)`,
     JSON.stringify(edit.boundary),
     clubId,
   );
 }
+
+/** The tables of the club's places on the phone. */
+type PlaceTable = 'properties' | 'stands' | 'areas';
 
 /**
  * The mesh id a place gets on the phone: a new one (`create`) its derived id at once, so check-in
@@ -443,7 +527,7 @@ async function applyLine(db: SqlDatabase, clubId: string, edit: LineEdit): Promi
  * check-in waits for the club API to give it one); an existing one keeps the id it has.
  */
 function localMeshId(
-  table: 'stands' | 'areas',
+  table: PlaceTable,
   place: { clubId: string; id: string; create: boolean },
 ): { sql: string; params: SqlValue[] } {
   if (!place.create) return { sql: 'NULL', params: [] };
@@ -460,15 +544,17 @@ function localMeshId(
  * clears its references (club-data deletePlace): a deleted area's stands are left in no area,
  * and check-ins and harvests there keep their record with no place.
  */
-const PLACE_REFERENCES = {
+const PLACE_REFERENCES: Record<PlaceTable, { column: string; tables: readonly string[] }> = {
+  // Nothing on the phone names a property yet (zones and check-ins do from Milestone 16).
+  properties: { column: 'property_id', tables: [] },
   stands: { column: 'stand_id', tables: ['check_ins', 'harvests'] },
   areas: { column: 'area_id', tables: ['stands', 'check_ins', 'harvests'] },
-} as const;
+};
 
 /** Deletes a stand or an area from the phone, its references cleared first (PLACE_REFERENCES). */
 async function deletePlace(
   db: SqlDatabase,
-  table: 'stands' | 'areas',
+  table: PlaceTable,
   clubId: string,
   id: string,
 ): Promise<void> {
@@ -483,6 +569,35 @@ async function deletePlace(
     );
   }
   await db.runAsync(`DELETE FROM ${table} WHERE id = ? AND club_id = ?`, id, clubId);
+}
+
+/**
+ * A property on the phone as edited: saved (a new one with its derived mesh id: localMeshId), or
+ * deleted (deletePlace).
+ */
+async function applyProperty(
+  db: SqlDatabase,
+  clubId: string,
+  edit: PropertyEdit,
+  now: number,
+): Promise<void> {
+  if (edit.delete) return deletePlace(db, 'properties', clubId, edit.propertyId);
+  const { name, boundary, acreage } = edit.fields;
+  const meshId = localMeshId('properties', { clubId, id: edit.propertyId, create: edit.create });
+  await db.runAsync(
+    `INSERT INTO properties (id, club_id, mesh_id, name, boundary, acreage, active, updated_at)
+     VALUES (?, ?, ${meshId.sql}, ?, ?, ?, 1, ?)
+     ON CONFLICT (id) DO UPDATE SET
+       name = excluded.name, boundary = excluded.boundary, acreage = excluded.acreage,
+       updated_at = excluded.updated_at`,
+    edit.propertyId,
+    clubId,
+    ...meshId.params,
+    name,
+    JSON.stringify(boundary),
+    acreage ?? null,
+    now,
+  );
 }
 
 /**

@@ -178,7 +178,7 @@ describe('the club map', () => {
     expect(Object.values(styleTiles(ground.style)).flat()).toEqual([]);
     const credit = () => shownCredit(map().closest(slot('map'))!);
     expect(credit()).toBeNull();
-    rerender(<ClubMap {...SAMPLE_PLAN} label="Plan" pack={SAMPLE_PACK} />);
+    rerender(<ClubMap {...SAMPLE_PLAN} label="Plan" packs={[SAMPLE_PACK]} />);
     expect(styleTiles(liveGround()!.style)[CLUB_PACK_SOURCE]).toEqual(
       packTiles(mapPackPath(SAMPLE_PACK)),
     );
@@ -195,7 +195,7 @@ describe('the club map', () => {
 
   it("says it couldn't load a pack whose archive is missing, and draws the map without it", async () => {
     laidOutAt(1000, 600);
-    render(<ClubMap {...SAMPLE_PLAN} label="Plan" pack={SAMPLE_PACK} interactive />);
+    render(<ClubMap {...SAMPLE_PLAN} label="Plan" packs={[SAMPLE_PACK]} interactive />);
     await groundLoaded();
     expect(liveGround()!.style.sources[CLUB_PACK_SOURCE]).toBeDefined();
     expect(screen.queryByText(PACK_UNREADABLE)).toBeNull();

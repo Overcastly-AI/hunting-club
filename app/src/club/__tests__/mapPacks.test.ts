@@ -1,9 +1,9 @@
-// Club map packs: downloading the newest ready pack per source, offline-safe.
+// Club map packs: downloading the newest ready pack per property and source, offline-safe.
 import { BASEMAPS, DAY_MS, type MapPack, mapPackUrl } from '@huntclub/shared';
 
 import { migrate } from '../../db/migrate';
 import { migrations } from '../../db/migrations';
-import { CLUB_ID, fakeClubApi, mapPack } from '../../test-utils/fakeClubApi';
+import { CLUB_ID, fakeClubApi, mapPack, PROPERTY_ID } from '../../test-utils/fakeClubApi';
 import { createTestDatabase } from '../../test-utils/nodeSqlite';
 import { type MapPackFiles, loadClubMapPacks, syncClubMapPacks } from '../mapPacks';
 
@@ -51,6 +51,9 @@ it('downloads the newest ready pack per source and skips building and failed one
     expect.objectContaining({ source: aerial, packId: 'img' }),
     {
       clubId: CLUB_ID,
+      propertyId: PROPERTY_ID,
+      // Not synced here (the test saves no club): named once the club's properties are.
+      propertyName: null,
       source: BASEMAPS.topo.source,
       packId: 'new',
       bounds: mapPack('new').bounds,
@@ -107,4 +110,39 @@ it('changes nothing offline', async () => {
   await expect(sync()).rejects.toThrow();
   expect(phone.files.download).not.toHaveBeenCalled();
   expect(await loadClubMapPacks(db)).toEqual([]);
+});
+
+describe('one pack per property', () => {
+  const EAST = '00000000-0000-4000-8000-d00000000002';
+
+  it("keeps each property's newest pack, and removes those of a property that is gone", async () => {
+    let packs = [mapPack('home'), mapPack('east', { propertyId: EAST })];
+    const { db, phone, sync } = await setup(() => packs);
+    expect(await sync()).toEqual({ downloaded: ['home', 'east'], failed: [] });
+    expect((await loadClubMapPacks(db)).map((p) => [p.propertyId, p.packId])).toEqual(
+      expect.arrayContaining([
+        [PROPERTY_ID, 'home'],
+        [EAST, 'east'],
+      ]),
+    );
+    // The east property deleted: its pack leaves the list, and its file the phone.
+    packs = [mapPack('home')];
+    await sync(LATER);
+    expect((await loadClubMapPacks(db)).map((p) => p.packId)).toEqual(['home']);
+    expect([...phone.saved]).toEqual(['file:///packs/home.pmtiles']);
+  });
+
+  it('moves a pack saved before properties to its property, without downloading it again', async () => {
+    const { db, phone, sync } = await setup(() => [mapPack('p1')]);
+    await sync();
+    // As the phone's properties migration leaves it: under the club's old line.
+    await db.runAsync(`UPDATE club_map_packs SET property_id = ?`, `line:${CLUB_ID}`);
+    expect(await sync(LATER)).toEqual({ downloaded: [], failed: [] });
+    expect(phone.files.download).toHaveBeenCalledTimes(1);
+    expect(phone.files.remove).not.toHaveBeenCalled();
+    expect(await loadClubMapPacks(db)).toEqual([
+      expect.objectContaining({ propertyId: PROPERTY_ID, packId: 'p1' }),
+    ]);
+    expect([...phone.saved]).toEqual(['file:///packs/p1.pmtiles']);
+  });
 });

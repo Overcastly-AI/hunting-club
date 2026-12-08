@@ -19,7 +19,11 @@ import {
   DISPLAY_NAME_PURPOSE,
   INITIALS_HINT,
   INITIALS_MAX,
+  acresText,
+  canAddProperty,
   checkAreaName,
+  checkProperty,
+  clubWithProperties,
   DRAW_SUBJECTS,
   EDIT_MENU,
   drawReducer,
@@ -30,6 +34,13 @@ import {
   OVERDUE_ALERT_LABEL,
   pluralize,
   polygonBounds,
+  PROPERTY_NAME_LABEL,
+  PROPERTY_PICK,
+  PROPERTY_PROBLEMS,
+  propertyLabel,
+  propertyUpdateOf,
+  suggestedPropertyName,
+  zonesWithin,
   saveError,
   standDraft,
   standsShown,
@@ -49,6 +60,7 @@ import {
   type NeedsYouAction,
   type NeedsYouItem,
   type NeedsYouKind,
+  type Property,
   type Stand,
   type StandDraft,
   type StandLift,
@@ -87,6 +99,7 @@ import {
   Info,
   Package,
   PenLine,
+  Pentagon,
   Plus,
   SquareDashed,
   Sunset,
@@ -174,6 +187,8 @@ interface ClubDetails {
   members?: readonly Member[];
   stands?: readonly Stand[];
   areas?: readonly Area[];
+  /** The club's properties (each with its line, acreage and map pack). */
+  properties?: readonly Property[];
   subscription?: Subscription | null;
   invites?: readonly Invite[];
   mapPacks?: readonly MapPack[];
@@ -181,9 +196,12 @@ interface ClubDetails {
   harvests?: readonly Harvest[];
 }
 
-/** A stand or area the club API saved, in the places as shown (replaced, or added). */
+/** A stand, area or property the club API saved, in the places as shown (replaced, or added). */
 const savedPlace =
-  <K extends 'stands' | 'areas'>(kind: K, place: NonNullable<ClubDetails[K]>[number]) =>
+  <K extends 'stands' | 'areas' | 'properties'>(
+    kind: K,
+    place: NonNullable<ClubDetails[K]>[number],
+  ) =>
   (details: ClubDetails): ClubDetails => {
     const list = details[kind] as readonly { id: string }[] | undefined;
     if (!list) return details;
@@ -197,13 +215,20 @@ const savedPlace =
 const withoutArea = ({ areaId: _area, ...stand }: Stand): Stand => stand;
 
 /**
- * A stand or area the club API deleted, gone from the places as shown; a deleted area's stands
- * are in no area any more (as the club API leaves them).
+ * A stand, area or property the club API deleted, gone from the places as shown; a deleted
+ * area's stands are in no area any more (as the club API leaves them), and a deleted property's
+ * map packs are gone with it.
  */
 const deletedPlace =
-  (kind: 'stands' | 'areas', id: string) =>
+  (kind: 'stands' | 'areas' | 'properties', id: string) =>
   (details: ClubDetails): ClubDetails => ({
     ...details,
+    properties:
+      kind === 'properties' ? details.properties?.filter((p) => p.id !== id) : details.properties,
+    mapPacks:
+      kind === 'properties'
+        ? details.mapPacks?.filter((m) => m.propertyId !== id)
+        : details.mapPacks,
     stands:
       kind === 'stands'
         ? details.stands?.filter((s) => s.id !== id)
@@ -217,18 +242,18 @@ const settle = <T,>(load: Promise<T>) => load.catch(() => undefined);
 function useClubDetails(api: ClubApi) {
   return useAsync(
     async (): Promise<ClubDetails> => {
-      const [members, stands, areas, subscription, invites, mapPacks, harvests] = await Promise.all(
-        [
+      const [members, stands, areas, properties, subscription, invites, mapPacks, harvests] =
+        await Promise.all([
           settle(api.listMembers()),
           settle(api.listStands()),
           settle(api.listAreas()),
+          settle(api.listProperties()),
           settle(api.getSubscription()),
           settle(api.listInvites()),
           settle(api.listMapPacks()),
           settle(api.listHarvests()),
-        ],
-      );
-      return { members, stands, areas, subscription, invites, mapPacks, harvests };
+        ]);
+      return { members, stands, areas, properties, subscription, invites, mapPacks, harvests };
     },
     [api],
     { keepLastOn: isOffline, cache: 'clubDetails' },
@@ -273,7 +298,7 @@ export const overdueLine = (graceMinutes: number) => ({
   label: 'About the overdue alert',
 });
 
-/** The "+" menu beside Stands and areas: add a stand or an area, or draw the property line. */
+/** The "+" menu beside Stands and areas: add a stand, an area or a property. */
 export const PLACES_MENU = EDIT_MENU.open.name;
 /** Its visible word, beside the "+" (the start of its name, so voice control finds it). */
 export const PLACES_MENU_LABEL = EDIT_MENU.open.label;
@@ -281,11 +306,11 @@ export const PLACES_MENU_LABEL = EDIT_MENU.open.label;
 /** The map with nothing on it yet, for a member (an admin is offered the draw tool instead). */
 export const MAP_EMPTY = {
   title: 'Nothing on the map yet',
-  line: 'The property line, areas and stands show here once a club admin draws them.',
+  line: 'The properties, areas and stands show here once a club admin draws them.',
 } as const;
 
-/** The Stands and areas line for an admin whose club has no property line yet. */
-export const NO_LINE = 'No property line yet. Find the property on the map, then draw it.';
+/** The Stands and areas line for an admin whose club has no property yet. */
+export const NO_LINE = `No property yet. Find the property on the map, then ${EDIT_MENU.addProperty}.`;
 
 /** The peek's chip: how many to-dos need the admin. */
 const needsYouChip = (n: number) => `${n} ${n === 1 ? 'needs' : 'need'} you`;
@@ -293,11 +318,18 @@ const needsYouChip = (n: number) => `${n} ${n === 1 ? 'needs' : 'need'} you`;
 const lonLatOf = (p: { lon: number; lat: number }): [number, number] => [p.lon, p.lat];
 
 /**
- * What an admin is changing on the map: the property line, an area (new or saved), a stand, or
- * a stand picked up with its menu's Move.
+ * What an admin is changing on the map: a property (new or saved: its name, deeded acres and
+ * line), an area (new or saved), a stand, or a stand picked up with its menu's Move.
  */
 type Edit =
-  | { kind: 'line'; draw: DrawState }
+  | {
+      kind: 'property';
+      property: Property | null;
+      name: string;
+      acres: string;
+      draw: DrawState;
+      error: string | null;
+    }
   | { kind: 'area'; area: Area | null; name: string; draw: DrawState; error: string | null }
   | { kind: 'stand'; stand: Stand | null; draft: StandDraft }
   | { kind: 'move'; stand: Stand; lift: StandLift };
@@ -315,9 +347,6 @@ export const NEEDS_YOU_EMPTY = {
  * position is shown: positions only travel over the mesh, so "Out now" says where to see them.
  */
 function ClubView(props: { api: ClubApi; club: Club; created: boolean }) {
-  // The club as last saved here (a new property line), else as loaded.
-  const [saved, setSaved] = useState<Club | null>(null);
-  const club = saved ?? props.club;
   const details = useClubDetails(props.api);
   const [now] = useState(() => Date.now());
   const heading = usePageHeadingFocus();
@@ -329,13 +358,19 @@ function ClubView(props: { api: ClubApi; club: Club; created: boolean }) {
   const loaded: ClubDetails = details.status === 'ready' ? details.value : {};
   const stands = loaded.stands ?? [];
   const areas = loaded.areas ?? [];
-  const bounds = planBounds({ boundary: club.boundary, areas, stands });
+  const properties = loaded.properties?.filter((p) => p.active !== false) ?? [];
+  // The club with its properties as shown (acreage and first line), so a property saved here
+  // counts at once; as loaded until they load.
+  const club = loaded.properties ? clubWithProperties(props.club, properties) : props.club;
+  // The property picked on the map or in the list: Fit and the plan fit it alone.
+  const [propertyId, setPropertyId] = useState<string | null>(null);
+  const bounds = planBounds({ lines: properties.map((p) => p.boundary), areas, stands });
   const place = bounds ? boundsCentre(bounds) : null;
   const sun = sunReadout(place, now);
   const overdue = place ? overdueAt(now, place, club.overdueGraceMinutes, SUN) : undefined;
   const facts = clubFacts(club, loaded);
   // The shared club-map picture: the layer choices this browser made last, kept across reloads.
-  const { layers, setLayers, pack, saved: savedBasemaps } = useClubBasemap(loaded.mapPacks);
+  const { layers, setLayers, packs, saved: savedBasemaps } = useClubBasemap(loaded.mapPacks);
   // The stand whose details are open (tapped on the map).
   const [standId, setStandId] = useState<string | null>(null);
   const stand = stands.find((s) => s.id === standId) ?? null;
@@ -345,7 +380,7 @@ function ClubView(props: { api: ClubApi; club: Club; created: boolean }) {
   const [nameDone, setNameDone] = useState(false);
   const reloadShell = useReloadShell();
   const askName = !nameDone && needsYourName(me, user?.email);
-  // Only club admins change the property line, areas and stands (the club API refuses anyone else too).
+  // Only club admins change the properties, areas and stands (the club API refuses anyone else too).
   const canDraw = me?.role === 'admin';
   const [edit, setEdit] = useState<Edit | null>(null);
   // A hold on a stand picks it up to move it, or opens its menu (map/StandMove.tsx).
@@ -394,7 +429,16 @@ function ClubView(props: { api: ClubApi; club: Club; created: boolean }) {
     // stand's name and type are a Show more away, and Done raises them if one is missing.
     setDetent('peek');
   };
-  const startDraw = () => begin({ kind: 'line', draw: startDrawing(club.boundary) });
+  const startProperty = (property: Property | null) =>
+    begin({
+      kind: 'property',
+      property,
+      name: property?.name ?? suggestedPropertyName(club.name, properties.length),
+      acres: acresText(property?.acreage),
+      draw: startDrawing(property?.boundary),
+      error: null,
+    });
+  const startDraw = () => startProperty(null);
   const startArea = (area: Area | null) =>
     begin({
       kind: 'area',
@@ -407,7 +451,7 @@ function ClubView(props: { api: ClubApi; club: Club; created: boolean }) {
     begin({ kind: 'stand', stand: s, draft: s ? standDraft(s) : newStand() });
   const dispatch = (action: DrawAction) =>
     setEdit((e) =>
-      e && (e.kind === 'line' || e.kind === 'area')
+      e && (e.kind === 'property' || e.kind === 'area')
         ? { ...e, draw: drawReducer(e.draw, action) }
         : e,
     );
@@ -439,6 +483,8 @@ function ClubView(props: { api: ClubApi; club: Club; created: boolean }) {
   };
   // What is being edited is drawn by its editor, not as part of the plan.
   const shownAreas = edit?.kind === 'area' ? areas.filter((a) => a.id !== edit.area?.id) : areas;
+  const shownProperties =
+    edit?.kind === 'property' ? properties.filter((p) => p.id !== edit.property?.id) : properties;
   // A saved stand or area is brought into the open map when its editor opens.
   const focusAt: [number, number] | null =
     edit?.kind === 'stand' && edit.stand
@@ -447,16 +493,23 @@ function ClubView(props: { api: ClubApi; club: Club; created: boolean }) {
         ? lonLatOf(boundsCentre(polygonBounds(edit.area.boundary)))
         : null;
   const focusKey =
-    edit?.kind === 'stand' ? edit.stand?.id : edit?.kind === 'area' ? edit.area?.id : undefined;
-  // Each editor opens with the property filling the open map (else everything drawn; with
-  // nothing drawn yet, the map stays where the admin found the property).
-  // A saved area's editor fits the area itself, so its corners spread over the open map.
+    edit?.kind === 'stand'
+      ? edit.stand?.id
+      : edit?.kind === 'area'
+        ? edit.area?.id
+        : edit?.kind === 'property'
+          ? edit.property?.id
+          : undefined;
+  // Each editor opens with the properties filling the open map (else everything drawn; with
+  // nothing drawn yet, the map stays where the admin found the property). A saved area's or
+  // property's editor fits that shape itself, so its corners spread over the open map.
   const fitBounds =
     edit?.kind === 'area' && edit.area
       ? polygonBounds(edit.area.boundary)
-      : club.boundary
-        ? polygonBounds(club.boundary)
-        : bounds;
+      : edit?.kind === 'property' && edit.property
+        ? polygonBounds(edit.property.boundary)
+        : (planBounds({ lines: properties.map((p) => p.boundary), areas: [], stands: [] }) ??
+          bounds);
   const fit =
     // Move keeps the map where the admin picked the stand up.
     edit && edit.kind !== 'move' && fitBounds
@@ -515,48 +568,105 @@ function ClubView(props: { api: ClubApi; club: Club; created: boolean }) {
         </>
       );
     }
-    const area = edit.kind === 'area' ? edit : null;
+    if (edit.kind === 'property') {
+      const property = edit;
+      // The shared property rules (its name, acres, line, the club's other properties and its
+      // zones), as the club API checks them: a property they refuse is never sent.
+      const check = () =>
+        checkProperty(
+          property,
+          properties.filter((p) => p.id !== property.property?.id),
+          zonesWithin(areas, property.property?.boundary),
+        );
+      return (
+        <>
+          <DrawLayer
+            frame={frame}
+            state={edit.draw}
+            dispatch={dispatch}
+            subject={DRAW_SUBJECTS.property}
+          />
+          <DrawControls
+            frame={frame}
+            state={edit.draw}
+            dispatch={dispatch}
+            subject={DRAW_SUBJECTS.property}
+            validate={() => {
+              const checked = check();
+              return typeof checked === 'string' ? checked : null;
+            }}
+            fields={
+              <AreaFields
+                noun={DRAW_SUBJECTS.property.noun}
+                nameLabel={PROPERTY_NAME_LABEL}
+                name={property.name}
+                onName={(name) => setEdit({ ...property, name })}
+                acres={{
+                  text: property.acres,
+                  onChange: (acres) => setEdit({ ...property, acres }),
+                }}
+                onDelete={
+                  property.property
+                    ? async () => {
+                        const { id } = property.property!;
+                        await props.api.deleteProperty(id);
+                        if (propertyId === id) setPropertyId(null);
+                        done(deletedPlace('properties', id));
+                      }
+                    : undefined
+                }
+                onDeleteError={(e) =>
+                  setEdit({ ...property, error: saveError(e, DRAW_SUBJECTS.property.noun) })
+                }
+                error={property.error}
+              />
+            }
+            onSave={async () => {
+              const checked = check();
+              if (typeof checked === 'string') throw new Error(checked);
+              const saved = property.property
+                ? await props.api.updateProperty(property.property.id, propertyUpdateOf(checked))
+                : await props.api.createProperty(checked);
+              done(savedPlace('properties', saved));
+            }}
+            onCancel={close}
+          />
+        </>
+      );
+    }
+    const area = edit;
     return (
       <>
         <DrawLayer
           frame={frame}
           state={edit.draw}
           dispatch={dispatch}
-          subject={area ? DRAW_SUBJECTS.area : DRAW_SUBJECTS.line}
+          subject={DRAW_SUBJECTS.area}
         />
         <DrawControls
           frame={frame}
           state={edit.draw}
           dispatch={dispatch}
-          subject={area ? DRAW_SUBJECTS.area : DRAW_SUBJECTS.line}
-          {...(area
-            ? {
-                validate: () => checkAreaName(area.name),
-                fields: (
-                  <AreaFields
-                    name={area.name}
-                    onName={(name) => setEdit({ ...area, name })}
-                    onDelete={
-                      area.area
-                        ? async () => {
-                            const { id } = area.area!;
-                            await props.api.deleteArea(id);
-                            done(deletedPlace('areas', id));
-                          }
-                        : undefined
+          subject={DRAW_SUBJECTS.area}
+          validate={() => checkAreaName(area.name)}
+          fields={
+            <AreaFields
+              name={area.name}
+              onName={(name) => setEdit({ ...area, name })}
+              onDelete={
+                area.area
+                  ? async () => {
+                      const { id } = area.area!;
+                      await props.api.deleteArea(id);
+                      done(deletedPlace('areas', id));
                     }
-                    onDeleteError={(e) => setEdit({ ...area, error: saveError(e, 'area') })}
-                    error={area.error}
-                  />
-                ),
+                  : undefined
               }
-            : {})}
+              onDeleteError={(e) => setEdit({ ...area, error: saveError(e, 'area') })}
+              error={area.error}
+            />
+          }
           onSave={async (boundary) => {
-            if (!area) {
-              setSaved(await props.api.savePropertyLine(boundary));
-              close();
-              return;
-            }
             const fields = { name: area.name, boundary };
             const savedArea = area.area
               ? await props.api.updateArea(area.area.id, fields)
@@ -569,7 +679,6 @@ function ClubView(props: { api: ClubApi; club: Club; created: boolean }) {
     );
   };
 
-  const lineLabel = EDIT_MENU.line(!!club.boundary);
   // The sheet's peek leads with what the admin acts on: when the overdue alert goes out (or the
   // most urgent to-do), and a Badge with how many to-dos need them, which opens the list.
   const lead: ReactNode =
@@ -650,7 +759,7 @@ function ClubView(props: { api: ClubApi; club: Club; created: boolean }) {
             <NeedsYou
               items={todo ?? []}
               onDraw={canDraw ? startDraw : undefined}
-              drawing={edit?.kind === 'line'}
+              drawing={edit?.kind === 'property' && !edit.property}
               headingRef={needsHeading}
             />
             <OutNow />
@@ -658,14 +767,18 @@ function ClubView(props: { api: ClubApi; club: Club; created: boolean }) {
               facts={facts}
               stands={value.stands ?? []}
               areas={value.areas ?? []}
+              properties={properties}
+              selectedPropertyId={propertyId}
+              onSelectProperty={setPropertyId}
               noLine={canDraw && !club.boundary}
               editing={edit !== null}
               onStand={(s) => setStandId(s.id)}
               {...(canDraw
                 ? {
                     admin: {
-                      lineLabel,
-                      onLine: startDraw,
+                      canAddProperty: canAddProperty(properties.length),
+                      onAddProperty: startDraw,
+                      onProperty: startProperty,
                       onAddStand: () => startStand(null),
                       onAddArea: () => startArea(null),
                       onArea: startArea,
@@ -695,11 +808,12 @@ function ClubView(props: { api: ClubApi; club: Club; created: boolean }) {
       >
         <ClubMap
           className="absolute inset-0 lg:relative lg:inset-auto lg:min-h-0"
-          boundary={edit?.kind === 'line' ? undefined : club.boundary}
+          properties={shownProperties}
+          selectedPropertyId={edit ? null : propertyId}
           areas={shownAreas}
           stands={shownStands}
-          label={`Map of ${club.name}: ${club.boundary ? 'the property line' : 'no property line yet'}, ${pluralize(areas.length, 'area')} and ${pluralize(stands.length, 'stand')}.`}
-          pack={pack}
+          label={`Map of ${club.name}: ${pluralize(properties.length, 'property', 'properties')}, ${pluralize(areas.length, 'area')} and ${pluralize(stands.length, 'stand')}.`}
+          packs={packs}
           layers={layers}
           onLayersChange={setLayers}
           savedBasemaps={savedBasemaps}
@@ -735,6 +849,7 @@ function ClubView(props: { api: ClubApi; club: Club; created: boolean }) {
             : {
                 onStandSelect: (s: { id: string }) => setStandId(s.id),
                 selectedStandId: stand?.id ?? null,
+                onPropertySelect: setPropertyId,
                 ...(canDraw
                   ? {
                       onAreaSelect: (a: { id: string }) =>
@@ -878,10 +993,12 @@ function Today(props: { now: number; conditions: ReactNode; graceMinutes: number
   );
 }
 
-/** What the admin can do to the club's places: the property line, and adding stands and areas. */
+/** What the admin can do to the club's places: add and edit properties, stands and areas. */
 interface PlacesAdmin {
-  lineLabel: string;
-  onLine: () => void;
+  /** Below the cap (PROPERTIES_PER_CLUB_MAX): Add property is offered. */
+  canAddProperty: boolean;
+  onAddProperty: () => void;
+  onProperty: (property: Property) => void;
   onAddStand: () => void;
   onAddArea: () => void;
   onArea: (area: Area) => void;
@@ -889,14 +1006,18 @@ interface PlacesAdmin {
 
 /**
  * Stands and areas: one header row (the title, then for an admin the ghost "+ Add" menu: Add
- * stand, Add area and Draw or Edit property line), what the club holds, then a 40 px row per
- * stand and area (its icon, name, Closed when it is, and a chevron). A stand opens its details;
- * an area opens in the area editor for an admin.
+ * stand, Add area and Add property), what the club holds, then a row per property, stand and
+ * area (its icon, name, Closed when it is, and a chevron). A property opens in the property
+ * editor for an admin, and for a member picks it on the map (Fit fits it alone; again shows them
+ * all); a stand opens its details; an area opens in the area editor for an admin.
  */
 function Places(props: {
   facts: string;
   stands: readonly Stand[];
   areas: readonly Area[];
+  properties: readonly Property[];
+  selectedPropertyId: string | null;
+  onSelectProperty: (propertyId: string | null) => void;
   noLine: boolean;
   editing: boolean;
   onStand: (stand: Stand) => void;
@@ -913,8 +1034,35 @@ function Places(props: {
       />
       {props.facts ? <p className={note}>{props.facts}</p> : null}
       {props.noLine ? <p className={note}>{NO_LINE}</p> : null}
-      {props.stands.length || props.areas.length ? (
+      {admin && !admin.canAddProperty ? (
+        <p className={note}>{PROPERTY_PROBLEMS.tooMany()}</p>
+      ) : null}
+      {props.stands.length || props.areas.length || props.properties.length ? (
         <ul className="m-0 mt-1 -mx-2 grid list-none p-0" aria-label="Stands and areas">
+          {props.properties.map((property) => {
+            const picked = property.id === props.selectedPropertyId;
+            return (
+              <PlaceRow
+                key={property.id}
+                icon={Pentagon}
+                name={propertyLabel(property)}
+                label={
+                  admin
+                    ? EDIT_MENU.edit(property.name)
+                    : picked
+                      ? PROPERTY_PICK.picked(property.name)
+                      : PROPERTY_PICK.pick(property.name)
+                }
+                {...(admin ? {} : { pressed: picked })}
+                onOpen={
+                  admin
+                    ? () => admin.onProperty(property)
+                    : () => props.onSelectProperty(picked ? null : property.id)
+                }
+                disabled={props.editing}
+              />
+            );
+          })}
           {props.stands.map((stand) => (
             <PlaceRow
               key={stand.id}
@@ -944,11 +1092,11 @@ function Places(props: {
 /** The ghost "+ Add" menu beside Stands and areas (admins). */
 function PlacesMenu(props: { admin: PlacesAdmin }) {
   const { admin } = props;
-  const items = [
+  const items: (readonly [string, () => void])[] = [
     [EDIT_MENU.addStand, admin.onAddStand],
     [EDIT_MENU.addArea, admin.onAddArea],
-    [admin.lineLabel, admin.onLine],
-  ] as const;
+    ...(admin.canAddProperty ? [[EDIT_MENU.addProperty, admin.onAddProperty] as const] : []),
+  ];
   return (
     <DropdownMenu>
       <Tooltip>
@@ -979,12 +1127,14 @@ function PlacesMenu(props: { admin: PlacesAdmin }) {
   );
 }
 
-/** One stand or area: its icon, name, Closed for a closed stand and, when it opens, a chevron. */
+/** One property, stand or area: its icon, name, Closed for a closed stand and, when it opens, a chevron. */
 function PlaceRow(props: {
   icon: LucideIcon;
   name: string;
   /** The button's name, when it is not the name alone (an area's "Edit North 40"). */
   label?: string;
+  /** A row that picks (a property, for a member): whether it is picked. */
+  pressed?: boolean;
   closed?: boolean;
   onOpen?: (() => void) | undefined;
   disabled?: boolean;
@@ -1007,6 +1157,7 @@ function PlaceRow(props: {
             'cursor-pointer disabled:cursor-default disabled:text-muted-foreground disabled:hover:bg-transparent',
           )}
           aria-label={props.label}
+          aria-pressed={props.pressed}
           onClick={props.onOpen}
           disabled={props.disabled}
         >

@@ -170,11 +170,20 @@ const mapPackRequestFields = {
   maxZoom: packZoomSchema.default(DOWNLOAD_LIMITS.maxZoom),
 };
 
-/** POST /clubs/:clubId/map-packs (admin): build a pack of the club's property for one basemap. */
+/**
+ * POST /clubs/:clubId/map-packs (admin): build a pack of one of the club's properties for one
+ * basemap. `propertyId` may be left out only while the club has one property.
+ */
 export const MapPackRequestSchema = z
-  .strictObject(mapPackRequestFields)
+  .strictObject({ ...mapPackRequestFields, propertyId: idSchema.optional() })
   .refine(zoomRangeOrdered, ZOOM_RANGE_ORDERED);
 export type MapPackRequest = z.input<typeof MapPackRequestSchema>;
+
+/** Why a map-pack request names no property it can build (the club API's refusals). */
+export const MAP_PACK_PROPERTY = {
+  none: 'Draw a property first: a map pack covers one property.',
+  which: 'Pick the property to build a map pack of.',
+} as const;
 
 /** What the map-pack builder Lambda is asked to do (the API's async invoke payload). */
 export const MapPackBuildSchema = z

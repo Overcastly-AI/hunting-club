@@ -21,6 +21,7 @@ const clubPk = (clubId: string) => `CLUB#${clubId}`;
 /** Sort-key prefixes of the item collections inside a club partition. */
 export const CLUB_COLLECTIONS = {
   member: 'MEMBER#',
+  property: 'PROPERTY#',
   area: 'AREA#',
   stand: 'STAND#',
   harvest: 'HARVEST#',
@@ -29,7 +30,7 @@ export const CLUB_COLLECTIONS = {
 export type ClubCollection = keyof typeof CLUB_COLLECTIONS;
 
 /** Mesh-id counters: one per club and kind of place. */
-export type PlaceKind = 'area' | 'stand';
+export type PlaceKind = 'property' | 'area' | 'stand';
 
 export const keys = {
   clubPartition: (clubId: string) => ({ [PK]: clubPk(clubId) }),

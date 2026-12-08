@@ -1,5 +1,6 @@
 // Pointer and map helpers for tests that tap, drag and read positions on the club map (jsdom
 // lays nothing out: every map is its 960 by 640 fallback, at the page's top left).
+import { EDIT_MENU } from '@huntclub/shared';
 import { fireEvent, screen, within } from '@testing-library/react';
 import { slot } from '../map/slots';
 import { PLACES_MENU } from '../pages/MyClub';
@@ -104,16 +105,18 @@ export async function openAddMenu() {
   return screen.findByRole('menu');
 }
 
-/** Starts adding a stand or an area from My club's "+" menu. */
-export async function addToMap(what: 'stand' | 'area') {
+/** Starts adding a stand, an area or a property from My club's "+" menu. */
+export async function addToMap(what: 'stand' | 'area' | 'property') {
   await openAddMenu();
-  fireEvent.click(
-    screen.getByRole('menuitem', { name: what === 'stand' ? 'Add stand' : 'Add area' }),
-  );
+  const items = {
+    stand: EDIT_MENU.addStand,
+    area: EDIT_MENU.addArea,
+    property: EDIT_MENU.addProperty,
+  } as const;
+  fireEvent.click(screen.getByRole('menuitem', { name: items[what] }));
 }
 
-/** Opens the property line editor from My club's "+" menu ("Draw" or "Edit property line"). */
-export async function openLineEditor(label: 'Draw property line' | 'Edit property line') {
-  await openAddMenu();
-  fireEvent.click(screen.getByRole('menuitem', { name: label }));
+/** Opens a saved property in its editor from its row in Stands and areas ("Edit Home Farm"). */
+export async function openPropertyEditor(name: string) {
+  fireEvent.click(await screen.findByRole('button', { name: EDIT_MENU.edit(name) }));
 }

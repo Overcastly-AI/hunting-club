@@ -3,7 +3,7 @@
  * channel key is not here: it lives in secure storage (each club's Club QR link, or for a club
  * admin the key from the club API; sync.ts). Clubs are told apart by id, never by name.
  * the club row in `groups` (with this phone's membership, cached entitlement and any
- * invite still to redeem), and the club's stands and areas with their mesh ids.
+ * invite still to redeem), and the club's properties, stands and areas with their mesh ids.
  */
 import { type ChannelSet, clubChannelSet, decodeJoinUrl } from '@huntclub/mesh';
 import type {
@@ -13,6 +13,7 @@ import type {
   Member,
   MemberRole,
   Polygon,
+  Property,
   Stand,
   StandType,
 } from '@huntclub/shared';
@@ -44,6 +45,7 @@ export type LocalClub = {
 export type ClubSnapshot = {
   club: Club;
   membership: Member;
+  properties: readonly Property[];
   stands: readonly Stand[];
   areas: readonly Area[];
   /** The club's roster (names and roles), for the Members list offline. */
@@ -150,10 +152,10 @@ export async function saveClubSnapshot(
   await db.withTransactionAsync(async () => {
     await db.runAsync(
       `INSERT INTO groups (id, kind, name, region, overdue_grace_minutes, my_user_id, my_role,
-                           subscription_status, features_until, synced_at, boundary, updated_at)
-       VALUES (?, 'club', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                           subscription_status, features_until, synced_at, updated_at)
+       VALUES (?, 'club', ?, ?, ?, ?, ?, ?, ?, ?, ?)
        ON CONFLICT (id) DO UPDATE SET
-         name = excluded.name, region = excluded.region, boundary = excluded.boundary,
+         name = excluded.name, region = excluded.region,
          overdue_grace_minutes = excluded.overdue_grace_minutes,
          my_user_id = excluded.my_user_id, my_role = excluded.my_role,
          subscription_status = excluded.subscription_status,
@@ -169,9 +171,24 @@ export async function saveClubSnapshot(
       entitlement.status ?? null,
       ms(entitlement.featuresUntil),
       now,
-      club.boundary ? JSON.stringify(club.boundary) : null,
       ms(club.updatedAt) ?? now,
     );
+    // The club's properties as the cloud has them (a line saved before properties goes too).
+    await db.runAsync('DELETE FROM properties WHERE club_id = ?', club.id);
+    for (const p of snap.properties) {
+      await db.runAsync(
+        `INSERT INTO properties (id, club_id, mesh_id, name, boundary, acreage, active, updated_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+        p.id,
+        club.id,
+        p.meshId,
+        p.name,
+        JSON.stringify(p.boundary),
+        p.acreage ?? null,
+        flag(p.active),
+        Date.parse(p.updatedAt),
+      );
+    }
     // Areas before stands (stands reference areas).
     await db.runAsync('DELETE FROM stands WHERE club_id = ?', club.id);
     await db.runAsync('DELETE FROM areas WHERE club_id = ?', club.id);
@@ -283,6 +300,19 @@ export type PlanStand = {
   synced: boolean;
 };
 
+/**
+ * A property as the club's maps draw it: its name, its line and the deeded acreage typed for it
+ * (none: the line's), a new one not synced yet too.
+ */
+export type PlanProperty = {
+  id: string;
+  name: string;
+  boundary: Polygon;
+  acreage?: number;
+  /** In the cloud (a new one made here waits for signal). */
+  synced: boolean;
+};
+
 /** An area as the club's maps draw it: every one with an outline, a new one not synced yet too. */
 export type PlanArea = {
   id: string;
@@ -292,20 +322,21 @@ export type PlanArea = {
   synced: boolean;
 };
 
-/** The club's ground on every member's Map tab: its property line and areas (read only). */
-export type ClubGround = { boundary: Polygon | null; areas: PlanArea[] };
-
 /**
- * What the club map editor draws: the property line (null before one is drawn), the areas and
- * the stands.
+ * The club's ground on every member's Map tab: its properties (first first: the lowest mesh id,
+ * a new one not synced yet last) and its areas (read only).
  */
+export type ClubGround = { properties: PlanProperty[]; areas: PlanArea[] };
+
+/** What the club map editor draws: the properties, the areas and the stands. */
 export type ClubPlan = ClubGround & { stands: PlanStand[] };
 
-/** The club's property line and areas as saved on this phone (works offline). */
+/** The club's properties and areas as saved on this phone (works offline). */
 export async function loadClubGround(db: SqlDatabase, clubId: string): Promise<ClubGround> {
-  const [club, areas, unsynced] = await Promise.all([
-    db.getFirstAsync<{ boundary: string | null }>(
-      'SELECT boundary FROM groups WHERE id = ?',
+  const [properties, areas, unsynced] = await Promise.all([
+    db.getAllAsync<{ id: string; name: string; boundary: string; acreage: number | null }>(
+      `SELECT id, name, boundary, acreage FROM properties
+       WHERE club_id = ? AND active = 1 ORDER BY mesh_id IS NULL, mesh_id, name`,
       clubId,
     ),
     db.getAllAsync<{ id: string; name: string; boundary: string | null }>(
@@ -316,7 +347,12 @@ export async function loadClubGround(db: SqlDatabase, clubId: string): Promise<C
     unsyncedPlaceIds(db, clubId),
   ]);
   return {
-    boundary: parsePolygon(club?.boundary ?? null),
+    properties: properties.flatMap(({ boundary, acreage, ...property }) => {
+      const shape = parsePolygon(boundary);
+      if (!shape) return [];
+      const acres = acreage === null ? {} : { acreage };
+      return [{ ...property, boundary: shape, ...acres, synced: !unsynced.has(property.id) }];
+    }),
     areas: areas.flatMap(({ boundary, ...area }) => {
       const shape = parsePolygon(boundary);
       return shape ? [{ ...area, boundary: shape, synced: !unsynced.has(area.id) }] : [];

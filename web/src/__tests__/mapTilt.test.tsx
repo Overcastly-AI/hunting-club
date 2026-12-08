@@ -76,7 +76,9 @@ describe('3D on the club map', () => {
     expect(drawn().slice(style.layers.length)).toEqual(club);
     // The same club layers and markers as on the flat map: one way of drawing it.
     expect(flat.slice(-club.length)).toEqual(club);
-    expect(flatMarkers).toBe(SAMPLE_PLAN.stands.length + SAMPLE_PLAN.areas.length);
+    expect(flatMarkers).toBe(
+      SAMPLE_PLAN.stands.length + SAMPLE_PLAN.areas.length + SAMPLE_PLAN.properties.length,
+    );
     expect(markers()).toHaveLength(flatMarkers);
     for (const stand of SAMPLE_PLAN.stands)
       expect(

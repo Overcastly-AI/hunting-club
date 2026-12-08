@@ -142,9 +142,9 @@ describe('the corner handles', () => {
   });
 
   it('says what an unsaveable shape still needs, in the subject words', () => {
-    expect(drawStillNeeded(DRAW_SUBJECTS.line, 'open')).toBe(DRAW_OPEN);
-    expect(drawStillNeeded(DRAW_SUBJECTS.line, 'crosses')).toBe(PROPERTY_LINE_PROBLEMS.crosses);
-    expect(drawTitle(DRAW_SUBJECTS.line)).toBe('Drawing property line');
+    expect(drawStillNeeded(DRAW_SUBJECTS.property, 'open')).toBe(DRAW_OPEN);
+    expect(drawStillNeeded(DRAW_SUBJECTS.property, 'crosses')).toBe(PROPERTY_LINE_PROBLEMS.crosses);
+    expect(drawTitle(DRAW_SUBJECTS.property)).toBe('Drawing property');
   });
 });
 

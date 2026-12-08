@@ -30,6 +30,7 @@ const oak = () => w.club('Oak Ridge');
 async function startBuild(job: Omit<MapPackBuild, 'clubId' | 'packId'>): Promise<MapPackBuild> {
   const { bounds, minZoom, maxZoom } = job;
   const pack = await w.data.startMapPackBuild(w.as('ada'), oak(), {
+    propertyId: w.property('Home Farm'),
     bounds,
     minZoom,
     maxZoom,

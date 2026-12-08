@@ -13,7 +13,7 @@ import {
 } from '@huntclub/shared';
 import { fetchRangeReader, parseHeader } from '@huntclub/pmtiles/reader';
 import { TILE_TYPE, writePmtiles } from '@huntclub/pmtiles';
-import { basemapPack } from '../map/basemap';
+import { basemapPacks } from '../map/basemap';
 import { BASEMAP_THUMBS } from '../map/basemapThumbs';
 import {
   missingTileJson,
@@ -46,17 +46,21 @@ const ready = (n: number, source: string, builtAt: string): MapPack => ({
   builtAt,
 });
 
-describe('which pack My club draws', () => {
-  it('the newest ready aerial, else the newest ready topo, else none', () => {
+describe('which packs My club draws', () => {
+  it("each property's newest ready aerial, else its newest ready topo, else none", () => {
     const oldAerial = ready(3, 'usgs-imagery', '2026-11-01T00:00:00.000Z');
     const newAerial = ready(4, 'usgs-imagery', '2026-11-21T00:00:00.000Z');
     const newTopo = ready(5, 'usgs-topo', '2026-11-25T00:00:00.000Z');
-    expect(basemapPack([newTopo, oldAerial, newAerial])?.id).toBe(newAerial.id);
-    expect(basemapPack([topo, newTopo])?.id).toBe(newTopo.id);
+    const ids = (packs: Parameters<typeof basemapPacks>[0]) => basemapPacks(packs).map((p) => p.id);
+    expect(ids([newTopo, oldAerial, newAerial])).toEqual([newAerial.id]);
+    expect(ids([topo, newTopo])).toEqual([newTopo.id]);
     const failed = sampleData().mapPacks.filter((p) => p.status !== 'ready');
-    expect(basemapPack(failed)).toBeUndefined();
-    expect(basemapPack(undefined)).toBeUndefined();
-    expect(basemapPack([ready(6, 'someone-else', '2026-11-26T00:00:00.000Z')])).toBeUndefined();
+    expect(basemapPacks(failed)).toEqual([]);
+    expect(basemapPacks(undefined)).toEqual([]);
+    expect(basemapPacks([ready(6, 'someone-else', '2026-11-26T00:00:00.000Z')])).toEqual([]);
+    // One per property: another property's pack is drawn beside this one's, not instead of it.
+    const other = { ...ready(7, 'usgs-topo', '2026-11-27T00:00:00.000Z'), propertyId: 'other' };
+    expect(ids([newAerial, other])).toEqual([other.id, newAerial.id]);
   });
 });
 

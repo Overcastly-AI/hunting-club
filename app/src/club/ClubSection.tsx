@@ -16,14 +16,14 @@ import {
 } from 'lucide-react-native';
 
 import { makeUiStyles, spacing, uiText } from '../theme';
-import { useClub, useClubMapBehind } from './ClubProvider';
+import { useClub, useClubMapBehind, useClubMapPacks, usePropertySelection } from './ClubProvider';
 import { clubCopy } from './copy';
-import { hasClubFeatures } from '@huntclub/shared';
+import { formatBytes, hasClubFeatures, propertyLabel } from '@huntclub/shared';
 import { entitlementOf } from './entitlement';
 import { editCopy } from './edit/copy';
 import { RefusedEdits } from './RefusedEdits';
 import { CLUB_MAP_ROUTE, MEMBERS_ROUTE, SIGN_IN_ROUTE } from './routes';
-import type { LocalClub } from './store';
+import type { LocalClub, PlanProperty } from './store';
 import type { InviteRefusal } from './sync';
 import { Alert, Badge, ListGroup, ListRow, ListRowIcon } from '../ui';
 import { openWebAdmin } from './webAdmin';
@@ -187,6 +187,7 @@ function ClubEntry({
       {synced && !featuresOn ? <Alert variant="warning">{copy.featuresClosed}</Alert> : null}
       {/* Map edits from this phone the club refused: what did not save, and why. */}
       <RefusedEdits clubId={club.id} />
+      {synced ? <ClubProperties club={club} onRadio={radio !== 'off'} /> : null}
       {/* Club admins draw the property line and place stands; members never see this. */}
       <ListGroup>
         {onUseOnRadio && radio !== 'off' ? (
@@ -253,6 +254,60 @@ function ClubEntry({
       </ListGroup>
     </View>
   );
+}
+
+/**
+ * The club's properties as last synced (offline): each one's name and acreage over its map pack
+ * on this phone and its size. For the club the radio hunts with (the one the Map tab draws), a
+ * tap picks the property and shows it on the map, where Fit property fits it.
+ */
+function ClubProperties({ club, onRadio }: { club: LocalClub; onRadio: boolean }) {
+  const properties = useClubProperties(club);
+  const packs = useClubMapPacks();
+  const { selectProperty } = usePropertySelection();
+  if (properties.length === 0) return null;
+  return (
+    <ListGroup title={copy.properties}>
+      {properties.map((property) => {
+        const own = packs.filter((p) => p.clubId === club.id && p.propertyId === property.id);
+        const size = own.reduce((sum, p) => sum + p.sizeBytes, 0);
+        const detail = own.length ? copy.packOnPhone(formatBytes(size)) : copy.noPackOnPhone;
+        const title = propertyLabel(property);
+        return (
+          <ListRow
+            key={property.id}
+            leading={<ListRowIcon icon={MapIcon} />}
+            title={title}
+            detail={detail}
+            {...(onRadio
+              ? {
+                  chevron: true,
+                  accessibilityLabel: `${copy.showOnMap(property.name)}. ${title}. ${detail}`,
+                  onPress: () => {
+                    selectProperty(property.id);
+                    router.navigate('/');
+                  },
+                }
+              : { accessibilityLabel: `${title}. ${detail}` })}
+          />
+        );
+      })}
+    </ListGroup>
+  );
+}
+
+/** The club's properties as saved on this phone, re-read after each sync. */
+function useClubProperties(club: LocalClub): PlanProperty[] {
+  const { loadPlan } = useClub();
+  const [properties, setProperties] = useState<PlanProperty[]>([]);
+  useEffect(() => {
+    let live = true;
+    void loadPlan(club.id).then((plan) => live && setProperties(plan.properties));
+    return () => {
+      live = false;
+    };
+  }, [club.id, club.syncedAt, loadPlan]);
+  return properties;
 }
 
 /**

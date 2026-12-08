@@ -82,6 +82,7 @@ it('clients never see or set the counters', async () => {
   );
   expect(Items?.map((i) => [i[ATTR.SK], i.lastValue])).toEqual([
     ['MESHID#AREA', 1],
+    ['MESHID#PROPERTY', 1],
     ['MESHID#STAND', 4],
   ]);
 });

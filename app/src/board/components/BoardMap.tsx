@@ -5,14 +5,14 @@ import { StyleSheet } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { useClubGround, useClubMapPacks } from '../../club/ClubProvider';
-import { DEFAULT_LAYER_CHOICES } from '@huntclub/shared';
+import { DEFAULT_LAYER_CHOICES, propertyNamePlaces } from '@huntclub/shared';
 
 import { DEFAULT_BASEMAP_LAYER } from '../../map/basemaps';
 import { useMapStyle } from '../../map/useMapStyle';
 import { AreaNames, AreasLayer } from '../../map/components/AreasLayer';
 import { FLAT_NORTH_UP, MAP_CHROME_OFF, MapLayers } from '../../map/components/MapLayers';
 import { PropertyLineLayer } from '../../map/components/PropertyLineLayer';
-import { clubPackFor, PROPERTY_FIT_PAD, propertyBounds } from '../../map/clubGround';
+import { clubPacksFor, PROPERTY_FIT_PAD, propertyBounds } from '../../map/clubGround';
 import { createMapDataStore, useMapData } from '../../map/dataSource';
 import { useFramedBounds } from '../../map/useFramedBounds';
 import { usePlacedLabels } from '../../map/usePlacedLabels';
@@ -28,7 +28,7 @@ const ROOM = openMapInsets(null, { top: 0, pad: PROPERTY_FIT_PAD });
 
 /**
  * The board's map, drawn as the Map tab draws the club (the same layers, offline from the club's
- * map pack): the property line, the areas and their names, the open stands, everyone out and
+ * map packs): every property's line with its name and acreage, the areas and their names, the open stands, everyone out and
  * help/overdue pins. Framed on the club's ground and everyone on it (boardFramePoints), inside
  * the safe area, so nobody sits under the system bars or off the edge.
  */
@@ -38,23 +38,28 @@ export function BoardMap({ radio, now }: { radio: BoardRadio | null; now: number
   const data = useMapData(store);
   const alerts = useIncomingAlerts();
   const ground = useClubGround();
-  const clubPack = clubPackFor(useClubMapPacks(), DEFAULT_BASEMAP_LAYER);
-  const { style: mapStyle, onLight } = useMapStyle(DEFAULT_LAYER_CHOICES, clubPack);
+  const clubPacks = clubPacksFor(useClubMapPacks(), DEFAULT_BASEMAP_LAYER);
+  const { style: mapStyle, onLight } = useMapStyle(DEFAULT_LAYER_CHOICES, clubPacks);
   const insets = useSafeAreaInsets();
 
   useEffect(() => (radio ? connectMapData(radio, store, radio.names) : undefined), [radio, store]);
 
   const areas = ground?.areas;
-  // The names placed by the shared rule, so none is drawn over another.
-  const placed = usePlacedLabels(data, now, areas);
+  const properties = ground?.properties;
+  // The properties' and areas' names placed by the shared rule, so none is drawn over another.
+  const named = useMemo(
+    () => [...(areas ?? []), ...propertyNamePlaces(properties ?? [])],
+    [properties, areas],
+  );
+  const placed = usePlacedLabels(data, now, named);
 
   const self = radio?.client.nodes.get(radio.client.myNodeNum);
   const bounds = useFramedBounds(
     boardFramePoints({
       property: propertyBounds({
-        boundary: ground?.boundary,
+        properties,
         areas,
-        pack: clubPack,
+        packs: clubPacks,
         stands: radio?.stands,
       }),
       hunters: data.hunters.map((h) => h.position),
@@ -90,7 +95,9 @@ export function BoardMap({ radio, now }: { radio: BoardRadio | null; now: number
         <Camera initialViewState={initialViewOf(opening, padding)} />
       )}
       {areas ? <AreasLayer areas={areas} onLight={onLight} /> : null}
-      {ground?.boundary ? <PropertyLineLayer id="club-line" shape={ground.boundary} /> : null}
+      {properties?.length ? (
+        <PropertyLineLayer id="club-line" shapes={properties.map((p) => p.boundary)} />
+      ) : null}
       <AreaNames labels={placed.areas} />
       <MapLayers
         data={data}

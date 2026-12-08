@@ -164,9 +164,8 @@ function demoData(scenario: DemoScenario, now: number): FakeClubData {
       break;
     }
     case 'noLine': {
-      // A new club as the owner first sees it: no property line, areas, stands or packs yet.
-      const { boundary: _line, ...club } = data.club!;
-      data.club = club;
+      // A new club as the owner first sees it: no property, areas, stands or packs yet.
+      data.properties = [];
       data.areas = [];
       data.stands = [];
       data.mapPacks = [];

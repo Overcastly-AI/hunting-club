@@ -14,6 +14,7 @@ import {
   type Club,
   type MapPack,
   type Member,
+  type Property,
   type Stand,
 } from '@huntclub/shared';
 import { Button } from '@huntclub/ui/components/button';
@@ -84,6 +85,7 @@ export function StandsAndAreas(props: { api: ClubApi }) {
         props.api.getClub(),
         props.api.listMapPacks().catch((): MapPack[] => []),
         props.api.listMembers().catch((): Member[] => []),
+        props.api.listProperties().catch((): Property[] => []),
       ] as const),
     [props.api],
     { keepLastOn: isOffline, cache: 'places' },
@@ -132,8 +134,8 @@ export function StandsAndAreas(props: { api: ClubApi }) {
           <PlacesMap
             stands={ready[0]}
             areas={ready[1]}
-            club={ready[2]}
             packs={ready[3]}
+            properties={ready[5]}
             searchAddress={props.api.searchAddress}
             links={links}
             dispatch={dispatch}
@@ -164,14 +166,14 @@ function PlacesMap(
   props: Links & {
     stands: readonly Stand[];
     areas: readonly Area[];
-    club: Club | null;
     packs: readonly MapPack[];
+    properties: readonly Property[];
     searchAddress: ClubApi['searchAddress'];
   },
 ) {
   const { stands, areas, links, dispatch } = props;
   // The same picture as My club's map: the layers chosen there, over the pack.
-  const { layers, setLayers, pack, saved } = useClubBasemap(props.packs);
+  const { layers, setLayers, packs, saved } = useClubBasemap(props.packs);
   const hot = hotPlaces(links);
   const selected = links.selected?.kind === 'stand' ? links.selected.id : null;
   const ref = (kind: PlaceKind, id: string): PlaceRef => ({ kind, id });
@@ -187,13 +189,13 @@ function PlacesMap(
   return (
     <ClubMap
       className="h-full"
-      boundary={props.club?.boundary}
+      properties={props.properties.filter((p) => p.active !== false)}
       areas={areas}
       stands={stands}
       layers={layers}
       onLayersChange={setLayers}
       savedBasemaps={saved}
-      pack={pack}
+      packs={packs}
       interactive
       searchAddress={props.searchAddress}
       label={`Map of the club: ${pluralize(areas.length, 'area')} and ${pluralize(stands.length, 'stand')}. Pick a stand or an area name to find it in the tables.`}

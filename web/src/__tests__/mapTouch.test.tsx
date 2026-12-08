@@ -6,7 +6,7 @@ import { polygonRings } from '@huntclub/shared';
 import { fireEvent, render, screen } from '@testing-library/react';
 import { ClubMap, DRAW_PADDING } from '../map/ClubMap';
 import { planBounds, VIEW_ZOOM } from '../map/plan';
-import { SAMPLE_PLAN } from '../map/sampleProperty';
+import { SAMPLE_LINES, SAMPLE_PLAN } from '../map/sampleProperty';
 import { TooltipProvider } from '@huntclub/ui/components/tooltip';
 import { EditPill } from '../map/MapPill';
 import { MAP_H, MAP_W, translateOf, usePointerEvents } from '../testing/mapPointer';
@@ -235,9 +235,11 @@ describe('fitting the property for drawing', () => {
     );
     // Laid out first, then the editor opens (as on the page).
     const { rerender } = render(map(null));
-    rerender(map({ key: 'line', bounds: planBounds({ ...SAMPLE_PLAN, areas: [], stands: [] })! }));
+    rerender(
+      map({ key: 'line', bounds: planBounds({ lines: SAMPLE_LINES, areas: [], stands: [] })! }),
+    );
     // Where MapLibre draws the property line's corners.
-    const points = polygonRings(SAMPLE_PLAN.boundary)[0]!.map((at) =>
+    const points = polygonRings(SAMPLE_LINES[0]!)[0]!.map((at) =>
       liveGround()!.project(at as [number, number]),
     );
     const xs = points.map((p) => p[0]!);

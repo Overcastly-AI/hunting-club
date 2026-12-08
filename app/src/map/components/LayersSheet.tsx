@@ -90,8 +90,8 @@ type Props = {
   /** What Reset to default goes back to: the catalog's (the Map tab), or the club map's Hybrid. */
   defaults?: LayerChoices;
   packs: readonly MapPack[];
-  /** The club's map pack for this basemap, when one is downloaded. */
-  clubPack?: LocalClubMapPack;
+  /** The club's map packs for this basemap downloaded here (one per property). */
+  clubPacks?: readonly LocalClubMapPack[];
   progress: Record<string, number>;
   /**
    * The Saved on this phone row and page, where areas are downloaded and deleted (the Map tab).
@@ -135,15 +135,27 @@ export const clubPackText = (pack: LocalClubMapPack): string =>
     formatBytes(pack.sizeBytes),
   );
 
+/** A club map row's title: "Club map, Home Farm" (the property it covers). */
+export const clubPackTitle = (pack: LocalClubMapPack): string =>
+  pack.propertyName ? `${CLUB_MAP_TITLE}, ${pack.propertyName}` : CLUB_MAP_TITLE;
+
 /**
  * What is saved on this phone: the heading, then the club's map and each downloaded area. The
  * shared APP_LABELS word, as the web admin names it.
  */
 export const SAVED_ON_THIS_PHONE = APP_LABELS.savedOnThisPhone;
 
-/** The Saved on this phone row's second line: the club's map, else how many areas, else none. */
-export function savedSummary(packs: readonly MapPack[], clubPack?: LocalClubMapPack): string {
-  if (clubPack) return joinMeta([CLUB_MAP_TITLE, clubPackText(clubPack)]);
+/**
+ * The Saved on this phone row's second line: the club's map (or how many club maps, one per
+ * property), else how many areas, else none.
+ */
+export function savedSummary(
+  packs: readonly MapPack[],
+  clubPacks: readonly LocalClubMapPack[] = [],
+): string {
+  const [only] = clubPacks;
+  if (only && clubPacks.length === 1) return joinMeta([clubPackTitle(only), clubPackText(only)]);
+  if (clubPacks.length) return pluralize(clubPacks.length, CLUB_MAP_TITLE.toLowerCase());
   if (packs.length) return pluralize(packs.length, 'area');
   return 'None yet';
 }
@@ -162,9 +174,9 @@ export const recentLabel = (label: string) => `Recent: ${label}`;
  * shared savedAreasOf, the rule the map's "Not saved for no-signal use" line reads too).
  */
 const savedOnPhone =
-  (packs: readonly MapPack[], clubPack?: LocalClubMapPack) =>
+  (packs: readonly MapPack[], clubPacks?: readonly LocalClubMapPack[]) =>
   (service: TileServiceId): boolean =>
-    savedAreasOf(TILE_SERVICES[service].source, packs, clubPack).length > 0;
+    savedAreasOf(TILE_SERVICES[service].source, packs, clubPacks).length > 0;
 
 /**
  * Map layers (redesign spec 6.8; docs/research/map-layers-2026-12-05.md "Layer picker spec"),
@@ -186,7 +198,7 @@ export function LayersSheet({
   hidden,
   defaults,
   packs,
-  clubPack,
+  clubPacks = [],
   progress,
   saving,
   onClose,
@@ -212,7 +224,7 @@ export function LayersSheet({
   };
   const picker = layerPicker(choices, {
     surface: 'app',
-    saved: savedOnPhone(packs, clubPack),
+    saved: savedOnPhone(packs, clubPacks),
     ...(hidden ? { hidden } : {}),
     ...(defaults ? { defaults } : {}),
   });
@@ -249,15 +261,20 @@ export function LayersSheet({
         onClose={close}
         headerAction={back}
       >
-        {packs.length === 0 && !clubPack ? (
+        {packs.length === 0 && clubPacks.length === 0 ? (
           <Empty icon={MapIcon} title="No areas saved yet">
             Download the area you hunt so the map works with no signal.
           </Empty>
         ) : (
           <View style={styles.rows}>
-            {clubPack ? (
-              <SavedRow icon={Check} title={CLUB_MAP_TITLE} detail={clubPackText(clubPack)} />
-            ) : null}
+            {clubPacks.map((pack) => (
+              <SavedRow
+                key={pack.packId}
+                icon={Check}
+                title={clubPackTitle(pack)}
+                detail={clubPackText(pack)}
+              />
+            ))}
             {packs.map((pack) => (
               <SavedRow
                 key={pack.id}
@@ -419,7 +436,7 @@ export function LayersSheet({
       {saving ? (
         <Pressable
           accessibilityRole="button"
-          accessibilityLabel={`${SAVED_ON_THIS_PHONE}. ${savedSummary(packs, clubPack)}`}
+          accessibilityLabel={`${SAVED_ON_THIS_PHONE}. ${savedSummary(packs, clubPacks)}`}
           onPress={() => setSaved(true)}
           style={({ pressed }) => [styles.layer, pressed && styles.pressed]}
         >
@@ -430,7 +447,7 @@ export function LayersSheet({
           />
           <View style={styles.layerTexts}>
             <Text style={styles.layerLabel}>{SAVED_ON_THIS_PHONE}</Text>
-            <Text style={styles.savedDetail}>{savedSummary(packs, clubPack)}</Text>
+            <Text style={styles.savedDetail}>{savedSummary(packs, clubPacks)}</Text>
           </View>
           <ControlIcon
             icon={ChevronRight}

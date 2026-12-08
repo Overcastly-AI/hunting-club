@@ -12,7 +12,7 @@ import {
   setWorkerUrl,
   type StyleSpecification,
 } from 'maplibre-gl';
-import { CLUB_PACK_SOURCE, MAP_MAX_ZOOM, TILT } from '@huntclub/shared';
+import { isClubPackSource, MAP_MAX_ZOOM, TILT } from '@huntclub/shared';
 import type { GroundCamera, MountGround } from './engine';
 import { PACK_PROTOCOL, packProtocol } from './packProtocol';
 
@@ -42,11 +42,11 @@ export const mountGround: MountGround = (container, style, camera) => {
     // The tilt's pitch is past MapLibre's own limit of 60, where its fog starts (TILT).
     maxPitch: TILT.maxPitch,
   });
-  // The club pack's tiles fail while its archive cannot be read: the protocol reports that
+  // A club pack's tiles fail while its archive cannot be read: the protocol reports that
   // (onPackUnreadable) and the map says so and draws without the pack, so it is not logged
   // again here. Any other error is logged, as MapLibre logs it with no listener.
   map.on('error', (event: { error: unknown; sourceId?: string }) => {
-    if (event.sourceId !== CLUB_PACK_SOURCE) console.error(event.error);
+    if (!event.sourceId || !isClubPackSource(event.sourceId)) console.error(event.error);
   });
   // Every tile of the view loaded (MAP_SLOTS.basemap's `data-idle`), for the browser checks.
   map.on('idle', () => {

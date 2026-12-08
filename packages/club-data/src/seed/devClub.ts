@@ -1,6 +1,6 @@
 /**
  * Dev-only test club for UI work ("UAT Test Club"): one admin, an entitlement 90 days
- * out, a property line, one area and three stands. Idempotent: running it again
+ * out, one property, one area and three stands. Idempotent: running it again
  * updates the same club and adds only what is missing. Uses the repository functions
  * (no raw items), as the service.
  */
@@ -71,14 +71,23 @@ export async function seedDevClub(data: ClubData, input: DevSeedInput): Promise<
 
   const mine = await data.listMyClubs(userActor(input.adminSub));
   const existing = mine.find((m) => m.club.name === UAT_CLUB.name && m.membership.role === 'admin');
-  const clubId = existing
-    ? (await data.updateClub(SERVICE, existing.club.id, { boundary: UAT_CLUB.boundary })).id
-    : (
-        await data.createClub(SERVICE, {
-          club: { name: UAT_CLUB.name, boundary: UAT_CLUB.boundary },
-          admin: { userId: input.adminSub, ...profileFromEmail(input.email) },
-        })
-      ).id;
+  const clubId =
+    existing?.club.id ??
+    (
+      await data.createClub(SERVICE, {
+        club: { name: UAT_CLUB.name },
+        admin: { userId: input.adminSub, ...profileFromEmail(input.email) },
+      })
+    ).id;
+  // Its one property, named after the club (as the properties migration names a first one).
+  const [property] = await data.listProperties(SERVICE, clubId);
+  if (property)
+    await data.updateProperty(SERVICE, clubId, property.id, { boundary: UAT_CLUB.boundary });
+  else
+    await data.createProperty(SERVICE, clubId, {
+      name: UAT_CLUB.name,
+      boundary: UAT_CLUB.boundary,
+    });
 
   // featuresUntil = paidThrough + grace (entitlementFor), so pay through 90 days minus grace.
   const paid = new Date(now);

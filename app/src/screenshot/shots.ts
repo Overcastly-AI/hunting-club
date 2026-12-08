@@ -132,13 +132,12 @@ export const mapShotState = (shot: string | undefined): MapShotState | undefined
 export const EDITOR_SHOTS = {
   editor: {
     opening: null,
-    caption:
-      'Club map editor at rest on Hybrid: the property line, areas and stands, with place names',
+    caption: 'Club map editor at rest on Hybrid: the property, areas and stands, with place names',
     coverage: 'budget',
   },
   'editor-line': {
-    opening: { kind: 'line' },
-    caption: 'Club map editor: the property line',
+    opening: { kind: 'property' },
+    caption: 'Club map editor: the property',
     coverage: 'budget',
   },
   'editor-stand': {
