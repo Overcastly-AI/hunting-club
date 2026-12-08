@@ -168,7 +168,8 @@ export function screenshotClubSnapshot(): ClubSnapshot {
 /**
  * Stands and zones for Check In, as a club sync saves them. Who is in a stand comes from the
  * check-ins heard, as in the app (withOccupancy, openClubStands): under Exact, Dale's names Creek
- * Stand, so it is taken; under Zone only his names no stand, so it is open (screenshotBoardUnder).
+ * Stand, so it is taken; under Zone only his names no stand but his zone, so every stand in that
+ * zone is taken, with no name (screenshotBoardUnder; owner rule 2026-12-08).
  */
 export const SCREENSHOT_CLUB: { stands: readonly ClubStand[]; zones: readonly ClubZone[] } = {
   stands: activeStands.map((s, i) => ({
@@ -475,6 +476,7 @@ export function screenshotZoneOnlyMapData(now: number): MapData {
       nodes: board.nodes,
       checkIns: board.checkIns,
       stands: board.stands,
+      zones: SCREENSHOT_CLUB.zones,
     },
     board.names,
     now,

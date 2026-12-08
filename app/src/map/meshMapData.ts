@@ -17,7 +17,12 @@ import {
 } from '@huntclub/mesh';
 import { INITIALS_MAX } from '@huntclub/shared';
 
-import { openClubStands, openStandOnMap, type ClubStand } from '../checkin/placement';
+import {
+  openClubStands,
+  openStandOnMap,
+  type ClubStand,
+  type ClubZone,
+} from '../checkin/placement';
 import type { MapDataStore } from './dataSource';
 import { placeOf, zoneOnlyWords, type PlaceNames } from './place';
 import type { HunterOnMap, MapData, MeshStatus, ZoneOnlyHunter } from './types';
@@ -62,6 +67,8 @@ export type MeshSnapshot = {
    * free party, which has no account and no club stands.
    */
   stands?: readonly ClubStand[] | undefined;
+  /** The club's zones: under Zone only, a stand in an occupied zone is taken (withOccupancy). */
+  zones?: readonly ClubZone[] | undefined;
   /** When this phone last heard a member check out (CheckInBoard.checkedOutAt). */
   checkedOutAt?: (node: number) => number | undefined;
   /** Whether this member's Ask for a Hand is open here (their exact position is drawn). */
@@ -205,7 +212,12 @@ export function buildMapData(snapshot: MeshSnapshot, names: MapNames, now: numbe
   const zoneOnly = others
     .filter(byZone)
     .map((checkIn) => zoneOnlyFrom(checkIn, snapshot.nodes.get(checkIn.node), names));
-  const openStands = openClubStands(snapshot.stands ?? [], snapshot.checkIns).map(openStandOnMap);
+  const openStands = openClubStands(
+    snapshot.stands ?? [],
+    snapshot.checkIns,
+    snapshot.zones,
+    snapshot.myNodeNum,
+  ).map(openStandOnMap);
   return {
     hunters,
     ...(zoneOnly.length ? { zoneOnly } : {}),
@@ -220,6 +232,8 @@ export type MapRadio = {
   board: Pick<CheckInBoard, 'on' | 'all' | 'checkedOutAt'>;
   /** The club's stands from club sync; absent for a free party. */
   stands?: readonly ClubStand[] | undefined;
+  /** The club's zones from club sync, for stands in an occupied zone; absent for a free party. */
+  zones?: readonly ClubZone[] | undefined;
   /** Others' Ask for a Hand: while one is open, its hunter's exact position is drawn. */
   helpInbox?: Pick<HelpInbox, 'on' | 'all'>;
 };
@@ -249,6 +263,7 @@ export function connectMapData(
           nodes: radio.client.nodes,
           checkIns: radio.board.all,
           stands: radio.stands,
+          zones: radio.zones,
           checkedOutAt: (node) => radio.board.checkedOutAt(node),
           helpOpen: (() => {
             const open = openHelpSenders(radio.helpInbox);

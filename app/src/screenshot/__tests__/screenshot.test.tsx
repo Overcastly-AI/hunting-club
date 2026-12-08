@@ -257,11 +257,11 @@ describe('the sample club', () => {
         where: SCREENSHOT_ZONE_ONLY.hunter.zone,
       }),
     ]);
-    // His zone-only CheckIn names no stand, so Creek Stand shows open, as in the app; under
-    // Exact his check-in names it, so it is taken.
+    // His zone-only CheckIn names no stand, but his zone is occupied, so Creek Stand (in it) is
+    // taken, as in the app; under Exact his check-in names it, so it is taken by name.
     const open = (d: { openStands: readonly { name: string }[] }) =>
       d.openStands.map((s) => s.name);
-    expect(open(data)).toEqual(['Big Oak Ladder', 'Creek Stand']);
+    expect(open(data)).toEqual(['Big Oak Ladder']);
     expect(open(screenshotMapData(SCREENSHOT_NOW))).toEqual(['Big Oak Ladder']);
     // The shot frames his occupied zone (its wash and label) above the half sheet.
     const zone = SCREENSHOT_GROUND.zones.find((z) => z.name === SCREENSHOT_ZONE_ONLY.hunter.zone)!;

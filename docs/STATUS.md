@@ -113,6 +113,7 @@ Active (2026-12-08): none; `web-pages-race`, `perm-copy` and `site-shots` closed
 
 | Date | Decision | Why |
 |---|---|---|
+| 2026-12-08 | Under Zone only a zone with a hunter in it is occupied: its stands show taken and check-in there follows the taken-stand rule (owner, 2026-12-08) | A zone-only CheckIn names no stand, so an occupied stand showed open; the zone is the unit of occupancy, and a stand taken this way shows no name |
 | 2026-11-26 | Own thin Meshtastic client on `@meshtastic/protobufs`; no `@meshtastic/core` | Core removed upstream; needs heavy polyfills |
 | 2026-11-26 | `react-native-ble-manager` 13.x instead of ble-plx | ble-plx legacy-bridge only, rewrite stalled |
 | 2026-11-26 | Private port 314 + app-level receipts | Broadcast acks only prove one neighbour heard |
@@ -668,8 +669,7 @@ Owner rule (2026-11-26): Grok Bot runs UAT and reviews UI decisions by email. Ev
 
 ## Owner to-dos (non-blocking)
 
-- **Location privacy questions (sent 2026-12-08; proceeding on the defaults in brackets):** (1) new-club default [Exact]; (2) stands under Zone only [show only the zone]; (3) an overdue hunter under Zone only: last zone or exact automatically [leaning exact]; (4) property cap [20]; (5) Zone only only once all members' apps are new enough [yes]; (6) background location for zone updates: OK? (7) parties follow the club policy [yes].
-- **Stand occupancy under Zone only (safety, new 2026-12-08; no default, waits for the owner):** under Zone only, a stand with a zone-only hunter in it shows as open, so another member could check into an occupied stand. Marking it taken reveals that hunter's exact stand. Options: (a) show "taken" without a name, (b) leave it open, (c) warn when checking into a stand in an occupied zone.
+- **Location privacy questions (sent 2026-12-08; proceeding on the defaults in brackets):** (1) new-club default [Exact]; (2) stands under Zone only (answered 2026-12-08: an occupied zone's stands are taken, see Decisions log); (3) an overdue hunter under Zone only: last zone or exact automatically [leaning exact]; (4) property cap [20]; (5) Zone only only once all members' apps are new enough [yes]; (6) background location for zone updates: OK? (7) parties follow the club policy [yes].
 - **TestFlight build 11:** build and install; it carries #281–#290.
 - **Legal review (Privacy and Terms, still marked "Draft, pending owner review"; after #300):**
   1. Free hunters load map tiles from our tile server: confirm the wording, and whether tile access logs are kept.

@@ -9,7 +9,7 @@ import {
 
 import { MINUTE_MS } from '@huntclub/core';
 
-import { CLUB_STANDS } from '../../test-utils/checkInFixtures';
+import { CLUB_STANDS, CLUB_ZONES, CREEK_BOTTOM } from '../../test-utils/checkInFixtures';
 import { NOW, nodeDb } from '../../test-utils/mapFixtures';
 import { createMapDataStore } from '../dataSource';
 import { openClubStands, openStandOnMap, type ClubStand } from '../../checkin/placement';
@@ -252,6 +252,22 @@ describe('buildMapData open stands', () => {
     expect(data.openStands).toEqual([]);
     expect(data.hunters.map((h) => h.displayName)).toEqual(['Dale']);
     expect(buildMapData(snapshot({ stands: [] }), {}, NOW).openStands).toEqual([]);
+  });
+
+  it('under Zone only, closes every stand in an occupied zone, but never for our own', () => {
+    const inCreek = (n: number, share: 'zone' | 'exact') =>
+      checkIn(n, CheckInMode.Spot, { share, zoneId: CREEK_BOTTOM });
+    // Creek Bottom holds Oak Ridge (and Creek Stand, taken in the club's list); Pond Box is not in it.
+    expect(openOf({ zones: CLUB_ZONES, checkIns: [inCreek(DALE, 'zone')] })).toEqual([
+      openStandOnMap(pondBox),
+    ]);
+    // Exact: unchanged. Our own zone-only check-in: our zone stays open to us.
+    expect(openOf({ zones: CLUB_ZONES, checkIns: [inCreek(DALE, 'exact')] })).toEqual(
+      openOf({ checkIns: [] }),
+    );
+    expect(openOf({ zones: CLUB_ZONES, checkIns: [inCreek(ME, 'zone')] })).toEqual(
+      openOf({ checkIns: [] }),
+    );
   });
 
   it("lists the same open stands as the clubhouse board's list", () => {

@@ -119,6 +119,42 @@ export function zoneOnlyPlace(where: {
 export const zoneOccupiedLabel = (zoneName: string, hunters: readonly string[]) =>
   `${zoneName} · occupied (${hunters.join(', ')})`;
 
+// ---- Occupied zones (owner rule 2026-12-08) ----
+// Under Zone only a zone with a hunter sharing zone only in it is occupied: its stands are taken
+// and check-in there follows the taken-stand rule (it can't be picked). The words below are the
+// taken stand's, said of a zone.
+
+/** "Dale B.", "Dale B. and Jim", "Dale B. and 2 others": who is in a stand or zone. */
+export function huntersNamed(hunters: readonly string[]): string {
+  const [first = '', ...rest] = hunters;
+  if (rest.length === 0) return first;
+  if (rest.length === 1) return `${first} and ${rest[0]}`;
+  return `${first} and ${pluralize(rest.length, 'other')}`;
+}
+
+/** A taken stand's or occupied zone's line: "Dale B. is here", "Dale B. and Jim are here". */
+export const hereNow = (hunters: readonly string[]) =>
+  `${huntersNamed(hunters)} ${hunters.length > 1 ? 'are' : 'is'} here`;
+
+/**
+ * A stand in an occupied zone: taken, with no name on it (which stand would say where that hunter
+ * is; the zone's own label names who is in the zone).
+ */
+export const STAND_IN_OCCUPIED_ZONE = 'Taken: in an occupied zone';
+
+/** Check In refused in an occupied zone, the title: "Creek Bottom is taken". */
+export const zoneTakenTitle = (zoneName: string) => `${zoneName} is taken`;
+
+/** Under the title: who is hunting there, and what to do instead. */
+export const zoneTakenDetail = (hunters: readonly string[]) =>
+  `${hereNow(hunters)}. Pick another zone or stand, or message them.`;
+
+/** The slide's reason while the place picked is in an occupied zone. */
+export const ZONE_TAKEN_REASON = 'This zone is taken';
+
+/** The helpful action beside a refusal: "Message Dale B." (opens a direct message). */
+export const messageHunter = (name: string) => `Message ${name}`;
+
 // ---- Which app versions know the policy ----
 
 /**
