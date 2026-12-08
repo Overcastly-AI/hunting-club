@@ -246,11 +246,11 @@ export function fakeClubClient(
 function answerAfter(client: ClubApiClient, ms: number): ClubApiClient {
   const wait = () => new Promise((resolve) => setTimeout(resolve, ms));
   return Object.fromEntries(
-    Object.entries(client).map(([name, call]: [string, (...args: unknown[]) => unknown]) => [
+    Object.entries(client).map(([name, call]) => [
       name,
       async (...args: unknown[]) => {
         await wait();
-        return call(...args);
+        return (call as (...args: unknown[]) => unknown)(...args);
       },
     ]),
   ) as unknown as ClubApiClient;

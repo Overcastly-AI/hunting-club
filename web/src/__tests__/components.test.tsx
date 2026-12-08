@@ -30,6 +30,7 @@ import { LabelledField } from '../components/LabelledField';
 import { Loadable } from '../components/Loadable';
 import { QUERY_CACHE_PREFIX, queryKey, readCached, writeCached } from '../components/queryCache';
 import { isLoading, useAsync } from '../components/useAsync';
+import { BUSY } from '../testing/app';
 import { SignedInUserContext, signOutAndForget } from '../signedInUser';
 import { Loading, LOADING_LABEL, LOADING_LAYOUTS, SKELETON_DELAY_MS } from '../components/Loading';
 import { PageHeader } from '../components/PageHeader';
@@ -383,7 +384,7 @@ describe('loaded content while it loads again behind', () => {
 
   it('shows it, marked aria-busy until the fresh value lands', () => {
     const { rerender } = render(view('Big Oak', true));
-    expect(screen.getByText('Big Oak').closest('[aria-busy="true"]')).toBeTruthy();
+    expect(screen.getByText('Big Oak').closest(BUSY)).toBeTruthy();
     expect(screen.queryByText(LOADING_LABEL)).toBeNull();
     rerender(view('Big Oak Double'));
     expect(screen.getByText('Big Oak Double').closest('[aria-busy]')).toBeNull();

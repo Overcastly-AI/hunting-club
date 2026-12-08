@@ -40,7 +40,7 @@ import {
   SIGNED_IN,
   testCode,
 } from '../testing/fakeClubApi';
-import { BUSY, findLoaded, go, openAt, renderSignedIn } from '../testing/app';
+import { BUSY, findLoaded, go, openAt, renderSignedIn, settled } from '../testing/app';
 import { accountButton, requestCode, signIn } from '../testing/shell';
 import { statCells, statGrid } from '../testing/stats';
 import { tableRows } from '../testing/tables';
@@ -478,6 +478,8 @@ describe('club pages', () => {
       go('#/harvests');
       // The 2026–27 season: 1 September 2026 to 31 January 2027.
       fireEvent.change(await screen.findByLabelText('Season'), { target: { value: '2026' } });
+      // Its harvests are in (Export CSV is unavailable until they are).
+      await settled();
     }
     /** Waits for the season's Total Card to read `count` (a bare number shows elsewhere too). */
     const expectHarvestCount = (count: number) =>

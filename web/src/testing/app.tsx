@@ -20,10 +20,16 @@ export function openAt(hash: string) {
   history.replaceState(null, '', `${location.pathname}${location.search}${hash}`);
 }
 
+/** What a page marks while it is still loading: its placeholder, or content loading again behind. */
+export const BUSY = '[aria-busy="true"]';
+
+/** Resolves once nothing on the page is still loading (nothing is aria-busy). */
+export const settled = () => waitFor(() => expect(document.querySelector(BUSY)).toBeNull());
+
 /**
  * The admin over `data`, already signed in, opened at `hash`; resolves once the page shows and
  * has loaded what it lists (nothing on it is aria-busy: My club's stands, zones and properties,
- * a page's Loading). Pass `client` to watch its calls from the first one.
+ * a page's Loading, content loading again behind a cached value). Pass `client` to watch its calls from the first one.
  */
 export async function renderSignedIn(
   data = sampleData(),
@@ -37,12 +43,9 @@ export async function renderSignedIn(
   await screen.findByRole('navigation', { name: ADMIN_NAV_LABEL });
   // The page's heading takes focus when it mounts: wait for it, so a menu opened next stays open.
   await screen.findByRole('heading', { level: 1 });
-  await waitFor(() => expect(document.querySelector('[aria-busy="true"]')).toBeNull());
+  await settled();
   return { ...view, auth, session, client };
 }
-
-/** What a page marks while it is still loading: its placeholder, or content loading again behind. */
-export const BUSY = '[aria-busy="true"]';
 
 /**
  * What `get` finds, once it shows loaded: nothing around it is aria-busy, so it is the club
