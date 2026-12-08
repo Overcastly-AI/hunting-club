@@ -33,7 +33,7 @@ import {
   PUBLIC_LAND_LAYERS,
   switchOverlay,
 } from '@huntclub/shared';
-import { propertyLineLayers } from '@huntclub/shared/clubLayers';
+import { propertyLineLayers, ZONE_OCCUPIED_PROP } from '@huntclub/shared/clubLayers';
 import {
   zoneOutline,
   mapPictures,
@@ -65,6 +65,14 @@ import { AccessibilityInfo, Alert, StyleSheet, processColor } from 'react-native
 import type { TestInstance } from 'test-renderer';
 
 import { HUNTER_NAMES, heardOccupancy } from '../../test-utils/checkInFixtures';
+import { standInCheckIn } from '../../screenshot/mode';
+import {
+  SCREENSHOT_DM,
+  SCREENSHOT_GROUND,
+  SCREENSHOT_ZONE_ONLY,
+  screenshotZoneOnlyMapData,
+} from '../../screenshot/sample';
+import { MAP_SHOTS } from '../../screenshot/shots';
 import { CheckInRadioContext, type CheckInRadio } from '../../checkin/CheckInRadio';
 import { ClubGroundContext, PropertySelectionContext } from '../../club/ClubProvider';
 import { ClubEntitlementContext } from '../../club/entitlement';
@@ -509,6 +517,7 @@ async function showMap({
   mesh = heard(1),
   stands = [openStandFixture],
   hunters = [hunterFixture(0, { heardAt: NOW - 2 * 60_000 })],
+  zoneOnly,
   ground = null,
   initialView = OPENING,
   layers,
@@ -519,6 +528,8 @@ async function showMap({
   mesh?: MapData['mesh'];
   stands?: MapData['openStands'];
   hunters?: MapData['hunters'];
+  /** Hunters sharing zone only. */
+  zoneOnly?: MapData['zoneOnly'];
   ground?: ClubGround | null;
   /** Null: no view asked for, so the map opens on the property. */
   initialView?: typeof OPENING | null;
@@ -529,7 +540,12 @@ async function showMap({
   /** The hunter's theme (Topo is Hunt Topo's light paper only in daylight). */
   theme?: AppThemePreference;
 } = {}) {
-  const store = createMapDataStore({ hunters, openStands: stands, mesh });
+  const store = createMapDataStore({
+    hunters,
+    openStands: stands,
+    mesh,
+    ...(zoneOnly ? { zoneOnly } : {}),
+  });
   const rendered = await render(
     await inTheme(
       <ClubEntitlementContext.Provider
@@ -964,6 +980,38 @@ describe("the club's property line and zones", () => {
     // Off, the steps go.
     await fireEvent.press(screen.getByRole('switch', { name: 'Club zones' }));
     expect(within(byId('layer-row-areas')).queryByRole('tab', { name: 'Low' })).toBeNull();
+  });
+
+  it("draws the screenshot mode's zone-only shot: what the club sees of us, and Dale's zone occupied", async () => {
+    // The shot's own stand-ins and sample data, as the screenshot mode puts them under the map.
+    const radio = standInCheckIn();
+    radio.setCheckedIn(true, 'zone');
+    const data = screenshotZoneOnlyMapData(NOW);
+    await showMap({
+      radio,
+      ground: SCREENSHOT_GROUND,
+      hunters: data.hunters,
+      zoneOnly: data.zoneOnly,
+      stands: data.openStands,
+    });
+    // The words the shot waits for, on the map sheet raised to half (the shot's detent).
+    expect(MAP_SHOTS['zone-only'].state.detent).toBe('half');
+    await swipe('increment');
+    expect(screen.getByText(MAP_SHOTS['zone-only'].onScreen)).toBeTruthy();
+    // Dale in Out now by his zone, never as a dot.
+    expect(
+      screen.getByLabelText(
+        new RegExp(`^${SCREENSHOT_DM.name}, ${SCREENSHOT_ZONE_ONLY.hunter.zone}`),
+      ),
+    ).toBeTruthy();
+    // His zone carries the stronger wash.
+    const zones = byId('source:club-zones').props.data as GeoJSON.FeatureCollection;
+    expect(
+      zones.features
+        .filter((f) => f.properties?.[ZONE_OCCUPIED_PROP])
+        .map((f) => f.properties?.name),
+    ).toEqual([SCREENSHOT_ZONE_ONLY.hunter.zone]);
+    expect(byId('layer:club-zones-occupied')).toBeTruthy();
   });
 });
 
