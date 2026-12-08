@@ -375,7 +375,8 @@ export async function updateProperty(
  * Deletes a property and its map packs (their builds covered it alone), their files too
  * (packFiles.ts). Its mesh id is never handed out again. The files go first, so a delete that
  * fails on its way leaves the property to delete again rather than files nothing points at; a
- * pack started meanwhile has its files removed with its item.
+ * pack started meanwhile has its files removed with its item. Each pack's files go again after
+ * its item, for a build that settled in between (mapPacks.ts settle).
  */
 export async function deleteProperty(
   ctx: Ctx,
@@ -415,6 +416,7 @@ export async function deleteProperty(
     ]).catch((e: unknown) => {
       if (!(e instanceof TransactionFailed)) throw e;
     });
+    await removePackFiles(ctx, clubId, String(pack.id));
   }
 }
 
