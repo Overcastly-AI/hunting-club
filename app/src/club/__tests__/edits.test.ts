@@ -26,14 +26,15 @@ import {
   isQueued,
   queueArea,
   queueAreaDelete,
-  queuePropertyLine,
+  queueProperty,
+  queuePropertyDelete,
   queueStand,
   queueStandDelete,
   reapplyQueuedEdits,
   renumberingOf,
   sendQueuedEdits,
 } from '../edits';
-import { loadOutbox } from '../outbox';
+import { loadOutbox, putInOutbox } from '../outbox';
 import { dismissRefusedEdit, loadRefusedEdits, NOT_KEPT, refusalNotice } from '../refusals';
 import { loadClubAreas, loadClubPlan, loadClubStands } from '../store';
 import { joinClubFromLink, syncClub } from '../sync';
@@ -56,55 +57,96 @@ async function adminPhone(cloud = fakeClubApi({ admin: true })) {
   return db;
 }
 
-describe('the property line', () => {
-  it('shows on the phone at once, waits offline, and goes out when signal returns', async () => {
-    const db = await adminPhone();
-    const key = await queuePropertyLine(db, CLUB_ID, LINE, NOW);
-    expect((await loadClubPlan(db, CLUB_ID)).boundary).toEqual(LINE);
+describe('properties', () => {
+  const HOME = { name: 'Home Farm', boundary: LINE };
+
+  it('adds a property offline with its own id, then the cloud creates it once', async () => {
+    const api = fakeClubApi({ admin: true });
+    const db = await adminPhone(api);
+    const { propertyId, key } = await queueProperty(
+      db,
+      CLUB_ID,
+      { fields: { ...HOME, acreage: 320 } },
+      NOW,
+      newId,
+    );
+    expect(propertyId).toBe(NEW_ID);
+    expect((await loadClubPlan(db, CLUB_ID)).properties).toEqual([
+      { id: NEW_ID, ...HOME, acreage: 320, synced: false },
+    ]);
 
     const offline = fakeClubApi({ admin: true, offline: true });
-    expect(await sendQueuedEdits(db, offline)).toEqual({
-      failed: 1,
-      refused: 0,
-      renumbered: [],
-      changed: [],
-    });
+    expect(await sendQueuedEdits(db, offline)).toMatchObject({ failed: 1, refused: 0 });
     expect(await isQueued(db, key)).toBe(true);
 
-    const online = fakeClubApi({ admin: true });
-    expect(await sendQueuedEdits(db, online)).toEqual({
-      failed: 0,
-      refused: 0,
-      renumbered: [],
-      changed: [CLUB_ID],
-    });
-    expect(online.updateClub).toHaveBeenCalledWith(CLUB_ID, { boundary: LINE });
-    expect(await isQueued(db, key)).toBe(false);
-  });
-
-  it('keeps only the latest of two edits', async () => {
-    const db = await adminPhone();
-    const square = propertyLinePolygon(TEST_SQUARE);
-    await queuePropertyLine(db, CLUB_ID, square, NOW);
-    await queuePropertyLine(db, CLUB_ID, LINE, NOW + 1);
-    expect(await loadOutbox(db, ['propertyLine'])).toHaveLength(1);
-    const api = fakeClubApi({ admin: true });
     await sendQueuedEdits(db, api);
-    expect(api.updateClub).toHaveBeenCalledTimes(1);
-    expect(api.updateClub).toHaveBeenCalledWith(CLUB_ID, { boundary: LINE });
-  });
-
-  it('drops an edit the club API refuses (no longer an admin), and keeps a renamed name apart', async () => {
-    const db = await adminPhone();
-    const key = await queuePropertyLine(db, CLUB_ID, LINE, NOW);
-    const member = fakeClubApi();
-    expect(await sendQueuedEdits(db, member)).toEqual({
-      failed: 0,
-      refused: 1,
-      renumbered: [],
-      changed: [],
+    expect(api.createProperty).toHaveBeenCalledTimes(1);
+    expect(api.createProperty).toHaveBeenCalledWith(CLUB_ID, {
+      ...HOME,
+      acreage: 320,
+      meshId: derivedMeshId(NEW_ID),
     });
     expect(await isQueued(db, key)).toBe(false);
+    // The sync brings it back from the cloud.
+    await syncClub(db, api, CLUB_ID, NOW + 1);
+    expect((await loadClubPlan(db, CLUB_ID)).properties).toEqual([
+      expect.objectContaining({ ...HOME, acreage: 320, synced: true }),
+    ]);
+  });
+
+  it("renames and redraws a saved one, a blank acreage going back to the line's", async () => {
+    const api = fakeClubApi({ admin: true, boundary: LINE });
+    const db = await adminPhone(api);
+    const [saved] = (await loadClubPlan(db, CLUB_ID)).properties;
+    const fields = { name: 'Back Forty', boundary: propertyLinePolygon(TEST_SQUARE) };
+    await queueProperty(db, CLUB_ID, { propertyId: saved!.id, fields }, NOW);
+    await queueProperty(db, CLUB_ID, { propertyId: saved!.id, fields: HOME }, NOW + 1);
+    expect(await loadOutbox(db, ['property'])).toHaveLength(1);
+    await sendQueuedEdits(db, api);
+    expect(api.updateProperty).toHaveBeenCalledTimes(1);
+    expect(api.updateProperty).toHaveBeenCalledWith(CLUB_ID, saved!.id, {
+      ...HOME,
+      acreage: null,
+    });
+    expect(api.createProperty).not.toHaveBeenCalled();
+  });
+
+  it('deletes a property from the phone at once, and from the cloud with signal', async () => {
+    const api = fakeClubApi({ admin: true, boundary: LINE });
+    const db = await adminPhone(api);
+    const [saved] = (await loadClubPlan(db, CLUB_ID)).properties;
+    await queuePropertyDelete(db, CLUB_ID, saved!.id, NOW);
+    expect((await loadClubPlan(db, CLUB_ID)).properties).toEqual([]);
+    await sendQueuedEdits(db, api);
+    expect(api.deleteProperty).toHaveBeenCalledWith(CLUB_ID, saved!.id);
+  });
+
+  it('drops an edit the club API refuses (no longer an admin)', async () => {
+    const db = await adminPhone();
+    const { key } = await queueProperty(db, CLUB_ID, { fields: HOME }, NOW, newId);
+    expect(await sendQueuedEdits(db, fakeClubApi())).toMatchObject({ failed: 0, refused: 1 });
+    expect(await isQueued(db, key)).toBe(false);
+  });
+
+  it('still sends a line an app from before properties queued, to the first property', async () => {
+    const api = fakeClubApi({ admin: true, boundary: LINE });
+    const db = await adminPhone(api);
+    const square = propertyLinePolygon(TEST_SQUARE);
+    await putInOutbox(
+      db,
+      {
+        key: `line:${CLUB_ID}`,
+        kind: 'propertyLine',
+        clubId: CLUB_ID,
+        payload: { boundary: square },
+      },
+      NOW,
+    );
+    await reapplyQueuedEdits(db, NOW);
+    expect((await loadClubPlan(db, CLUB_ID)).properties[0]?.boundary).toEqual(square);
+    await sendQueuedEdits(db, api);
+    expect(api.updateClub).toHaveBeenCalledWith(CLUB_ID, { boundary: square });
+    expect(await loadOutbox(db, ['propertyLine'])).toEqual([]);
   });
 });
 
@@ -188,13 +230,19 @@ describe('stands', () => {
     const api = fakeClubApi({ admin: true });
     const db = await adminPhone(api);
     await queueStand(db, CLUB_ID, { fields: FIELD_BLIND }, NOW, newId);
-    await queuePropertyLine(db, CLUB_ID, LINE, NOW);
+    await queueProperty(
+      db,
+      CLUB_ID,
+      { fields: { name: 'Home Farm', boundary: LINE } },
+      NOW,
+      () => 'home',
+    );
     // A download (the club as the cloud has it) lands before the edits are sent.
     await syncClub(db, api, CLUB_ID, NOW + 1);
     expect((await loadClubPlan(db, CLUB_ID)).stands.some((s) => s.id === NEW_ID)).toBe(false);
     await reapplyQueuedEdits(db, NOW + 1);
     const plan = await loadClubPlan(db, CLUB_ID);
-    expect(plan.boundary).toEqual(LINE);
+    expect(plan.properties.map((p) => p.boundary)).toEqual([LINE]);
     expect(plan.stands.some((s) => s.id === NEW_ID)).toBe(true);
   });
 
@@ -588,9 +636,9 @@ describe('edits the club API refuses', () => {
     expect((await loadClubStands(db, CLUB_ID)).map((s) => s.name)).toContain('Creek Stand');
   });
 
-  it('names a refused property line, and an area delete as not deleted', async () => {
+  it('names a refused property, and an area delete as not deleted', async () => {
     const db = await adminPhone(fakeClubApi({ admin: true, areas: [NORTH] }));
-    await queuePropertyLine(db, CLUB_ID, LINE, NOW);
+    await queueProperty(db, CLUB_ID, { fields: { name: 'Home Farm', boundary: LINE } }, NOW);
     await queueAreaDelete(db, CLUB_ID, NORTH.id, NOW + 1);
     const member = fakeClubApi({ areas: [NORTH] });
     expect(await sendQueuedEdits(db, member, NOW + 2)).toEqual({
@@ -601,8 +649,8 @@ describe('edits the club API refuses', () => {
     });
     expect((await loadRefusedEdits(db)).map(refusalNotice)).toEqual([
       {
-        title: 'Property line not saved',
-        body: `Only club admins can change the property line. ${NOT_KEPT}`,
+        title: 'Property “Home Farm” not saved',
+        body: `Only club admins can change the property. ${NOT_KEPT}`,
       },
       {
         title: 'Area “North 40” not deleted',
@@ -642,7 +690,12 @@ describe('edits the club API refuses', () => {
   it('keeps the note until it is dismissed', async () => {
     const api = fakeClubApi({ admin: true });
     const db = await adminPhone(api);
-    const key = await queuePropertyLine(db, CLUB_ID, LINE, NOW);
+    const { key } = await queueProperty(
+      db,
+      CLUB_ID,
+      { fields: { name: 'Home Farm', boundary: LINE } },
+      NOW,
+    );
     await sendQueuedEdits(db, fakeClubApi(), NOW);
     expect(await loadRefusedEdits(db)).toHaveLength(1);
     // A later sync (the club as it is) leaves it for the hunter to read.

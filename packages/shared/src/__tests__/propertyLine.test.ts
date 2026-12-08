@@ -1,4 +1,9 @@
-import { AreaCreateSchema, AreaUpdateSchema, ClubCreateSchema, ClubUpdateSchema } from '../club';
+import {
+  AreaCreateSchema,
+  AreaUpdateSchema,
+  ClubUpdateSchema,
+  PropertyCreateSchema,
+} from '../club';
 import {
   formatAcres,
   AREA_PROBLEMS,
@@ -105,7 +110,8 @@ describe('the property line rule', () => {
     expect(update.error!.issues[0]!.message).toBe(PROPERTY_LINE_PROBLEMS.crosses);
     expect(ClubUpdateSchema.safeParse({ boundary: SAMPLE_PROPERTY.boundary }).success).toBe(true);
     expect(
-      ClubCreateSchema.safeParse({ name: 'Oak', boundary: propertyLinePolygon(square(1)) }).success,
+      PropertyCreateSchema.safeParse({ name: 'Oak', boundary: propertyLinePolygon(square(1)) })
+        .success,
     ).toBe(false);
   });
 });

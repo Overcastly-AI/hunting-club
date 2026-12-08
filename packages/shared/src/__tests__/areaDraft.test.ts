@@ -55,9 +55,8 @@ describe('an area to save', () => {
 describe('the words both editors share', () => {
   it('names the corners of each shape, the menu and the delete step', () => {
     expect(DRAW_SUBJECTS.area.corners).toBe('Area corners');
-    expect(DRAW_SUBJECTS.line.corners).toBe('Property line corners');
-    expect(EDIT_MENU.line(false)).toBe('Draw property line');
-    expect(EDIT_MENU.line(true)).toBe('Edit property line');
+    expect(DRAW_SUBJECTS.property.corners).toBe('Property line corners');
+    expect(EDIT_MENU.addProperty).toBe('Add property');
     expect(EDIT_MENU.edit('North 40')).toBe('Edit North 40');
     expect(EDIT_MENU.open.name.startsWith(EDIT_MENU.open.label)).toBe(true);
     expect(deletedTitle('area')).toBe('Area deleted');

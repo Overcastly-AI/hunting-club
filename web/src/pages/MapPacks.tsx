@@ -12,10 +12,10 @@ import {
   MAP_PACK_BUILD,
   MAP_PACK_LIMITS,
   type BasemapId,
-  type Club,
   type ClubPlanState,
   type MapPack,
   type Polygon,
+  type Property,
 } from '@huntclub/shared';
 import { Alert, AlertDescription, AlertTitle } from '@huntclub/ui/components/alert';
 import { Badge } from '@huntclub/ui/components/badge';
@@ -54,8 +54,9 @@ import { usePollWhile, useRefreshOnFocus } from '../components/usePolling';
 import { formatDate } from '../format';
 import { pageHref } from '../shell/routes';
 
-/** Where the property line is drawn: the draw tool on My club's map (admins). */
-export const DRAW_LINE_FIRST = 'Draw it on the My club map. A map pack covers exactly that area.';
+/** Where a property is drawn: Add property on My club's map (admins). */
+export const DRAW_LINE_FIRST =
+  'Add it on the My club map. A map pack covers exactly that property.';
 
 /** How long a build may take, in words ("15 minutes"). */
 const BUILD_MINUTES = `${Math.ceil(MAP_PACK_BUILD.timeoutSeconds / 60)} minutes`;
@@ -88,9 +89,10 @@ function requestError(error: unknown): string {
 }
 
 /**
- * Offline map packs of the club's property line (redesign spec 6.6): members download ready ones
- * in the app. The header's Build map pack opens the build Dialog (a basemap and its estimate); the
- * cloud builds the pack in the background, and each pack is a Card in a two-column grid.
+ * Offline map packs of the club's properties, one per property and basemap (redesign spec 6.6):
+ * members download ready ones in the app. The header's Build map pack opens the build Dialog (the
+ * property, a basemap and its estimate); the cloud builds the pack in the background, and each
+ * pack is a Card in a two-column grid, named by its property.
  */
 export function MapPacks(props: { api: ClubApi }) {
   const state = useAsync(
@@ -98,12 +100,14 @@ export function MapPacks(props: { api: ClubApi }) {
       // No club yet: nothing to list, and the page asks for a club first.
       const club = await props.api.getClub();
       if (!club) throw new NoClubError();
-      const [packs, subscription] = await Promise.all([
+      const [packs, subscription, properties] = await Promise.all([
         props.api.listMapPacks(),
         props.api.getSubscription(),
+        props.api.listProperties(),
       ]);
+      const active = properties.filter((p) => p.active !== false);
       // Map packs are a club plan feature: the same rule the club service checks.
-      return [club, packs, clubPlanState(subscription, Date.now())] as const;
+      return [active, packs, clubPlanState(subscription, Date.now())] as const;
     },
     [props.api],
     { keepLastOn: isOffline, cache: 'mapPacks' },
@@ -129,7 +133,7 @@ export function MapPacks(props: { api: ClubApi }) {
         ready && blocker === 'canBuild' ? (
           <BuildDialog
             api={props.api}
-            boundary={ready[0].boundary!}
+            properties={ready[0]}
             building={building}
             onStarted={() => {
               setRequested(true);
@@ -141,11 +145,11 @@ export function MapPacks(props: { api: ClubApi }) {
       }
     >
       <Loadable state={state} skeleton="table">
-        {([club, packs, plan]) => (
+        {([properties, packs, plan]) => (
           <div className="grid grid-cols-[minmax(0,1fr)] gap-4">
-            <Blocker club={club} plan={lapsed ? 'lapsed' : plan} />
-            {blocker === 'canBuild' && tooBig(club.boundary!) ? (
-              <TooBig estimate={tooBig(club.boundary!)!} />
+            <Blocker properties={properties} plan={lapsed ? 'lapsed' : plan} />
+            {blocker === 'canBuild' && allTooBig(properties) ? (
+              <TooBig estimate={allTooBig(properties)!} />
             ) : null}
             {building ? (
               <Alert variant="info">
@@ -156,7 +160,7 @@ export function MapPacks(props: { api: ClubApi }) {
                 </AlertDescription>
               </Alert>
             ) : null}
-            <PackGrid packs={packs} blocker={blocker ?? 'canBuild'} />
+            <PackGrid packs={packs} properties={properties} blocker={blocker ?? 'canBuild'} />
           </div>
         )}
       </Loadable>
@@ -164,14 +168,17 @@ export function MapPacks(props: { api: ClubApi }) {
   );
 }
 
-/** What stands between the club and a new pack, if anything: the plan first, then the line. */
-function buildBlocker(club: Club, plan: ClubPlanState): keyof typeof EMPTY_PACKS_BODY {
+/** What stands between the club and a new pack, if anything: the plan first, then a property. */
+function buildBlocker(
+  properties: readonly Property[],
+  plan: ClubPlanState,
+): keyof typeof EMPTY_PACKS_BODY {
   if (plan !== 'open') return 'needsPlan';
-  return club.boundary ? 'canBuild' : 'needsLine';
+  return properties.length ? 'canBuild' : 'needsLine';
 }
 
-/** The plan or the property line a new pack needs, in place of Build map pack. */
-function Blocker(props: { club: Club; plan: ClubPlanState }) {
+/** The plan or the property a new pack needs, in place of Build map pack. */
+function Blocker(props: { properties: readonly Property[]; plan: ClubPlanState }) {
   // No open plan: say so up front instead of offering a build the club service refuses.
   if (props.plan !== 'open')
     return (
@@ -189,13 +196,13 @@ function Blocker(props: { club: Club; plan: ClubPlanState }) {
         {PLAN_NEEDED[props.plan]}
       </EmptyState>
     );
-  // No estimate without a boundary; the line is drawn on My club's map.
-  if (!props.club.boundary)
+  // No estimate without a property; it is drawn on My club's map.
+  if (!props.properties.length)
     return (
       <EmptyState
         placement="page"
         icon={MapIcon}
-        title="Draw the property line first"
+        title="Add a property first"
         titleAs="h2"
         action={
           <Button asChild>
@@ -219,6 +226,14 @@ function tooBig(boundary: Polygon): Estimate | null {
     : null;
 }
 
+/** The smallest estimate when every property is too big for one pack, else null. */
+function allTooBig(properties: readonly Property[]): Estimate | null {
+  const estimates = properties.map((p) => tooBig(p.boundary));
+  return estimates.every((e) => e !== null)
+    ? estimates.reduce((a, b) => (b.tiles < a.tiles ? b : a))
+    : null;
+}
+
 /** A property too big for one pack, with the limits: said before asking the club service. */
 function TooBig(props: { estimate: Estimate }) {
   return (
@@ -234,24 +249,29 @@ function TooBig(props: { estimate: Estimate }) {
   );
 }
 
-/** The build Dialog: the basemap and its estimate (the club service's own rule), then Start building. */
+/**
+ * The build Dialog: the property (when the club has several), the basemap and its estimate (the
+ * club service's own rule), then Start building.
+ */
 function BuildDialog(props: {
   api: ClubApi;
-  boundary: Polygon;
+  properties: readonly Property[];
   building: boolean;
   onStarted: () => void;
   onLapsed: () => void;
 }) {
   const [open, setOpen] = useState(false);
+  const [picked, setPicked] = useState<string | null>(null);
+  const property = props.properties.find((p) => p.id === picked) ?? props.properties[0]!;
   const [basemap, setBasemap] = useState<BasemapId>(BASEMAP_IDS[0]!);
   const [request, setRequest] = useState<RequestState>({ kind: 'idle' });
-  const estimate = estimateClubPack(props.boundary, { basemap });
-  const blocked = props.building || tooBig(props.boundary) !== null;
+  const estimate = estimateClubPack(property.boundary, { basemap });
+  const blocked = props.building || allTooBig(props.properties) !== null;
 
   const build = async () => {
     setRequest({ kind: 'busy' });
     try {
-      await props.api.requestMapPack(basemap);
+      await props.api.requestMapPack(property.id, basemap);
       setRequest({ kind: 'idle' });
       setOpen(false);
       props.onStarted();
@@ -283,9 +303,20 @@ function BuildDialog(props: {
         <DialogHeader>
           <DialogTitle>{BUILD_MAP_PACK}</DialogTitle>
           <DialogDescription>
-            A pack covers the club's property line. {CLUB_MAP_PACK_ON_PHONES}
+            A pack covers one of the club's properties. {CLUB_MAP_PACK_ON_PHONES}
           </DialogDescription>
         </DialogHeader>
+        {props.properties.length > 1 ? (
+          <ChoiceGroup<string>
+            label="Property"
+            choices={props.properties.map((p) => ({ value: p.id, label: p.name }))}
+            value={property.id}
+            onChange={(id) => {
+              setPicked(id);
+              setRequest({ kind: 'idle' });
+            }}
+          />
+        ) : null}
         <ChoiceGroup<BasemapId>
           label="Basemap"
           choices={BASEMAP_IDS.map((id) => ({ value: id, label: BASEMAPS[id].label }))}
@@ -369,7 +400,7 @@ function packState(p: MapPack) {
 /** What the empty list says: it points at the build control only when the page shows one. */
 const EMPTY_PACKS_BODY = {
   canBuild: `Use ${BUILD_MAP_PACK} above. It takes a few minutes.`,
-  needsLine: 'Draw the property line on the My club map first, then build one here.',
+  needsLine: 'Add a property on the My club map first, then build one here.',
   needsPlan: 'Built packs show here once the club has a plan. Start one in Billing.',
 } as const;
 
@@ -382,7 +413,16 @@ const FIRST_PACK_STEPS = [
 /** The packs' list name, for screen readers. */
 export const PACK_LIST = 'Club map packs, newest first';
 
-function PackGrid(props: { packs: readonly MapPack[]; blocker: keyof typeof EMPTY_PACKS_BODY }) {
+/** A pack's card title: its property and basemap ("Home Farm, Aerial"), the basemap alone for one property. */
+const packTitle = (basemap: string, property: string | undefined) =>
+  property ? `${property}, ${basemap}` : basemap;
+
+function PackGrid(props: {
+  packs: readonly MapPack[];
+  properties: readonly Property[];
+  blocker: keyof typeof EMPTY_PACKS_BODY;
+}) {
+  const several = props.properties.length > 1;
   const packs = [...props.packs].sort((a, b) => b.createdAt.localeCompare(a.createdAt));
   if (!packs.length)
     return (
@@ -404,7 +444,10 @@ function PackGrid(props: { packs: readonly MapPack[]; blocker: keyof typeof EMPT
           reason: undefined,
           ...packState(p),
         };
-        const name = basemapBySource(p.source)?.label ?? p.source;
+        const name = packTitle(
+          basemapBySource(p.source)?.label ?? p.source,
+          several ? props.properties.find((x) => x.id === p.propertyId)?.name : undefined,
+        );
         return (
           <li key={p.id} data-slot="map-pack" className="contents">
             <Card className="relative overflow-hidden">

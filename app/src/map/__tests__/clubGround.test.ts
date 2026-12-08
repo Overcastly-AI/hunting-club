@@ -6,7 +6,7 @@ import { boardFramePoints } from '../../board/boardFrame';
 import { openStandOnMap } from '../../checkin/placement';
 import { SCREENSHOT_CLUB } from '../../screenshot/sample';
 import { baseOf, DEFAULT_BASEMAP_LAYER } from '../basemaps';
-import { boundsCorners, clubPackFor, propertyBounds } from '../clubGround';
+import { boundsCorners, clubPacksFor, fittedProperties, propertyBounds } from '../clubGround';
 import { boundsAround } from '../geo';
 import type { Bounds } from '../tiles';
 
@@ -14,35 +14,73 @@ const LINE = SAMPLE_PROPERTY.boundary;
 const PACK_BOX: Bounds = [-90.1, 39.9, -89.9, 40.1];
 const STANDS = SCREENSHOT_CLUB.stands;
 
+/** A second property east of the sample's, touching nothing. */
+const EAST_LINE = {
+  type: 'Polygon' as const,
+  coordinates: [
+    [
+      [-89.9, 40],
+      [-89.8, 40],
+      [-89.8, 40.05],
+      [-89.9, 40.05],
+      [-89.9, 40],
+    ],
+  ],
+};
+const HOME = { id: 'home', boundary: LINE };
+const EAST = { id: 'east', boundary: EAST_LINE };
+
 describe('propertyBounds', () => {
-  it('is the property line, else the areas and stands, else the map pack, else nothing', () => {
-    const pack = { bounds: PACK_BOX };
+  it('is the property lines, else the areas and stands, else the map packs, else nothing', () => {
+    const packs = [{ bounds: PACK_BOX }];
     const areas = Object.values(SAMPLE_PROPERTY.areas);
     // The line alone, as the web admin's club map opens (shared clubGroundBounds).
-    expect(propertyBounds({ boundary: LINE, areas, pack, stands: STANDS })).toEqual(
+    expect(propertyBounds({ properties: [HOME], areas, packs, stands: STANDS })).toEqual(
       polygonBounds(LINE),
     );
-    expect(propertyBounds({ boundary: null, areas, pack, stands: STANDS })).toEqual(
+    expect(propertyBounds({ properties: [], areas, packs, stands: STANDS })).toEqual(
       clubGroundBounds({
         areas: areas.map((a) => a.boundary),
         points: STANDS.map((s) => [s.position.lon, s.position.lat] as const),
       }),
     );
     // Stands alone may be one spot: framed with room around them.
-    expect(propertyBounds({ pack, stands: STANDS })).toEqual(
+    expect(propertyBounds({ packs, stands: STANDS })).toEqual(
       boundsAround(STANDS.map((s) => s.position)),
     );
-    expect(propertyBounds({ boundary: null, pack, stands: [] })).toEqual(PACK_BOX);
+    expect(propertyBounds({ properties: [], packs, stands: [] })).toEqual(PACK_BOX);
+    // Two packs (two properties): the box around both.
+    expect(propertyBounds({ packs: [...packs, { bounds: [-89, 40, -88, 41] }] })).toEqual([
+      -90.1, 39.9, -88, 41,
+    ]);
     expect(propertyBounds({ stands: [] })).toBeUndefined();
     expect(propertyBounds({})).toBeUndefined();
   });
 });
 
-it("picks the club's map pack for the basemap's tiles", () => {
-  const pack = (source: string) => ({
+describe('Fit property: all of them, or the one picked', () => {
+  it('fits every property, or the selected one alone', () => {
+    const all = propertyBounds({ properties: fittedProperties([HOME, EAST], null) });
+    const [west, south] = polygonBounds(LINE);
+    expect(all).toEqual([west, south, -89.8, 40.05]);
+    expect(propertyBounds({ properties: fittedProperties([HOME, EAST], 'east') })).toEqual(
+      polygonBounds(EAST_LINE),
+    );
+    expect(propertyBounds({ properties: fittedProperties([HOME, EAST], 'home') })).toEqual(
+      polygonBounds(LINE),
+    );
+    // A selection that is gone fits them all.
+    expect(fittedProperties([HOME, EAST], 'gone')).toEqual([HOME, EAST]);
+  });
+});
+
+it("picks the club's map packs for the basemap's tiles, one per property", () => {
+  const pack = (source: string, propertyId = 'home') => ({
     clubId: 'c1',
+    propertyId,
+    propertyName: propertyId,
     source,
-    packId: source,
+    packId: `${propertyId}-${source}`,
     bounds: PACK_BOX,
     minZoom: 10,
     maxZoom: 16,
@@ -52,8 +90,12 @@ it("picks the club's map pack for the basemap's tiles", () => {
     downloadedAt: 0,
   });
   const ours = BASEMAPS[baseOf(DEFAULT_BASEMAP_LAYER)].source;
-  expect(clubPackFor([pack('other'), pack(ours)], DEFAULT_BASEMAP_LAYER)?.source).toBe(ours);
-  expect(clubPackFor([pack('other')], DEFAULT_BASEMAP_LAYER)).toBeUndefined();
+  expect(
+    clubPacksFor([pack('other'), pack(ours), pack(ours, 'east')], DEFAULT_BASEMAP_LAYER).map(
+      (p) => p.packId,
+    ),
+  ).toEqual([`home-${ours}`, `east-${ours}`]);
+  expect(clubPacksFor([pack('other')], DEFAULT_BASEMAP_LAYER)).toEqual([]);
 });
 
 it("draws a club stand as an open stand marker, a pin when its type isn't known", () => {

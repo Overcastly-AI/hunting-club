@@ -1,4 +1,10 @@
-import { ADMIN_PAGES, CLUB_QR_SCAN_PATH, MEMBER_ROLE_LABELS, signInCopy } from '@huntclub/shared';
+import {
+  ADMIN_PAGES,
+  APP_LABELS,
+  CLUB_QR_SCAN_PATH,
+  MEMBER_ROLE_LABELS,
+  signInCopy,
+} from '@huntclub/shared';
 
 import { tabTitle } from '../navigation/tabs';
 import { partyCopy } from '../party/copy';
@@ -52,6 +58,14 @@ export const clubCopy = {
     inviteHint: `Make the Club QR code on the web admin's ${ADMIN_PAGES.roster} page. Opens in your browser.`,
     webAdmin: 'Web admin',
     webAdminHint: 'Roster, invites, billing and map packs. Opens in your browser.',
+    /**
+     * The club's properties as last synced, each with its name and acreage and its map pack on
+     * this phone; a tap shows it on the map (the club the radio hunts with).
+     */
+    properties: 'Properties',
+    packOnPhone: (size: string) => `${APP_LABELS.clubMap} saved, ${size}`,
+    noPackOnPhone: `${APP_LABELS.clubMap} not saved yet`,
+    showOnMap: (name: string) => `Show ${name} on the map`,
     /** Everyone in the club: the roster as last synced. */
     members: 'Members',
     memberCount: (n: number) => (n === 1 ? '1 member' : `${n} members`),

@@ -12,7 +12,7 @@ import { CHAT_ITEM_KINDS, SEND_STATES } from '../chat/model';
 import { AUDIENCES } from '../domain/audience';
 import { SHARE_TARGETS } from '../harvest/harvests';
 import { MAP_PACK_STATUSES } from '../map/mapPacks';
-import { OUTBOX_KINDS } from '../club/outboxKinds';
+import { OUTBOX_KINDS, SAVED_LINE_PREFIX } from '../club/outboxKinds';
 import type { Migration } from './types';
 
 /**
@@ -390,11 +390,11 @@ DROP TABLE pending_name_sync;
 `;
 
 /**
- * Club areas edited in the app (club/edits.ts): the outbox takes area edits too. SQLite cannot
- * change a CHECK, so the table is rebuilt with the app's current kinds, keeping every waiting
- * edit as it was.
+ * The outbox takes a new kind of edit (club areas in version 15, properties in 25: club/edits.ts).
+ * SQLite cannot change a CHECK, so the table is rebuilt with the app's current kinds, keeping every
+ * waiting edit as it was.
  */
-const areaEdits = `
+const outboxKindsRebuild = `
 ${outboxTable('pending_club_sync_next')}
 INSERT INTO pending_club_sync_next (key, kind, club_id, payload, revision, queued_at)
   SELECT key, kind, club_id, payload, revision, queued_at FROM pending_club_sync;
@@ -508,6 +508,53 @@ ALTER TABLE app_state ADD COLUMN last_known_lat REAL;
 ALTER TABLE app_state ADD COLUMN last_known_lon REAL;
 `;
 
+/**
+ * A club's properties (docs/SPEC.md "Properties"): its pieces of ground, each with a name, a line,
+ * an acreage (the deeded one the admin typed; null for the line's own) and a mesh id, synced from
+ * the club API. They replace the club's one line (`groups.boundary`, no longer written): a line
+ * saved before is the club's property until the next sync brings the club's real ones. The outbox
+ * takes property edits (outboxKindsRebuild), and a club map pack belongs to a property (one per
+ * property and tile source); a pack saved before is the line's.
+ */
+const clubProperties = `
+CREATE TABLE properties (
+  id TEXT PRIMARY KEY NOT NULL,
+  club_id TEXT NOT NULL REFERENCES groups (id) ON DELETE CASCADE,
+  mesh_id INTEGER,
+  name TEXT NOT NULL,
+  boundary TEXT NOT NULL,
+  acreage REAL,
+  active INTEGER NOT NULL DEFAULT 1,
+  updated_at INTEGER NOT NULL
+);
+CREATE INDEX properties_club_id ON properties (club_id);
+CREATE UNIQUE INDEX properties_club_mesh_id ON properties (club_id, mesh_id);
+INSERT INTO properties (id, club_id, name, boundary, updated_at)
+  SELECT '${SAVED_LINE_PREFIX}' || id, id, name, boundary, updated_at FROM groups
+  WHERE kind = 'club' AND boundary IS NOT NULL;
+${outboxKindsRebuild}
+CREATE TABLE club_map_packs_next (
+  club_id TEXT NOT NULL,
+  property_id TEXT NOT NULL,
+  source TEXT NOT NULL,
+  pack_id TEXT NOT NULL,
+  bounds TEXT NOT NULL,
+  min_zoom INTEGER NOT NULL,
+  max_zoom INTEGER NOT NULL,
+  size_bytes INTEGER NOT NULL,
+  built_at TEXT NOT NULL,
+  local_uri TEXT NOT NULL,
+  downloaded_at INTEGER NOT NULL,
+  PRIMARY KEY (club_id, property_id, source)
+);
+INSERT INTO club_map_packs_next (club_id, property_id, source, pack_id, bounds, min_zoom,
+    max_zoom, size_bytes, built_at, local_uri, downloaded_at)
+  SELECT club_id, '${SAVED_LINE_PREFIX}' || club_id, source, pack_id, bounds, min_zoom, max_zoom,
+         size_bytes, built_at, local_uri, downloaded_at FROM club_map_packs;
+DROP TABLE club_map_packs;
+ALTER TABLE club_map_packs_next RENAME TO club_map_packs;
+`;
+
 export const migrations: readonly Migration[] = [
   { version: 1, name: 'initial local schema', sql: initialSchema },
   { version: 2, name: 'map pack downloads', sql: mapPackDownloads },
@@ -523,7 +570,7 @@ export const migrations: readonly Migration[] = [
   { version: 12, name: 'name prompt skipped', sql: nameSkipped },
   { version: 13, name: 'pending name sync', sql: pendingNameSync },
   { version: 14, name: 'club map edits outbox', sql: clubOutbox },
-  { version: 15, name: 'club area edits', sql: areaEdits },
+  { version: 15, name: 'club area edits', sql: outboxKindsRebuild },
   { version: 16, name: 'refused club edits', sql: refusedClubEdits },
   { version: 17, name: 'safety state', sql: safetyState },
   { version: 18, name: 'map layer choices', sql: mapLayerChoices },
@@ -533,4 +580,5 @@ export const migrations: readonly Migration[] = [
   { version: 22, name: 'red light and text size', sql: displaySettings },
   { version: 23, name: 'radio club', sql: radioClub },
   { version: 24, name: 'last known place', sql: lastKnownPlace },
+  { version: 25, name: 'club properties', sql: clubProperties },
 ];

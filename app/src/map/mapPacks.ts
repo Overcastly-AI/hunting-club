@@ -108,15 +108,15 @@ type SavedArea = Pick<MapPack, 'source' | 'bounds'> & { status?: MapPackStatus }
 /**
  * The one rule for what works with no signal on this phone: the boxes saved here that draw
  * `source` (a basemap's or a cached overlay's tiles), each finished downloaded area of it and the
- * club's map pack of it. A download still running or failed never counts.
+ * club's map packs of it (one per property). A download still running or failed never counts.
  */
 export function savedAreasOf(
   source: string,
   packs: readonly SavedArea[],
-  clubPack?: Pick<SavedArea, 'source' | 'bounds'>,
+  clubPacks: readonly SavedArea[] = [],
 ): Bounds[] {
-  return [clubPack, ...packs]
-    .filter((pack): pack is SavedArea => !!pack && pack.source === source)
+  return [...clubPacks, ...packs]
+    .filter((pack: SavedArea) => pack.source === source)
     .filter((pack) => pack.status === undefined || pack.status === 'complete')
     .map((pack) => pack.bounds);
 }

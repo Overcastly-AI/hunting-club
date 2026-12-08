@@ -15,6 +15,11 @@ import {
   type MemberProfileUpdate,
   type Polygon,
   MemberProfileUpdateSchema,
+  type Property,
+  type PropertyCreate,
+  PropertyCreateSchema,
+  type PropertyUpdate,
+  PropertyUpdateSchema,
   type Stand,
   type StandCreate,
   StandCreateSchema,
@@ -115,11 +120,31 @@ export function area(meshId: number, over: Pick<Area, 'name' | 'boundary'>): Are
   };
 }
 
-/** A club map pack as the API lists it: ready unless `over` says otherwise. */
+/** The id of the club's first property (`property(1, …)`), which map packs cover by default. */
+export const PROPERTY_ID = '00000000-0000-4000-8000-d00000000001';
+
+/** A club property as the API lists it: `meshId` makes its id, `over` its name and line. */
+export function property(
+  meshId: number,
+  over: Pick<Property, 'name' | 'boundary'> & Partial<Property>,
+): Property {
+  return {
+    id: `00000000-0000-4000-8000-d${String(meshId).padStart(11, '0')}`,
+    clubId: CLUB_ID,
+    meshId,
+    active: true,
+    createdAt: ISO,
+    updatedAt: ISO,
+    ...over,
+  };
+}
+
+/** A club map pack as the API lists it (of the first property): ready unless `over` says otherwise. */
 export function mapPack(id: string, over: Partial<MapPack> = {}): MapPack {
   return {
     id,
     clubId: CLUB_ID,
+    propertyId: PROPERTY_ID,
     bounds: [-94.1, 45.9, -93.9, 46.1],
     minZoom: 10,
     maxZoom: 16,
@@ -136,7 +161,7 @@ export function mapPack(id: string, over: Partial<MapPack> = {}): MapPack {
 
 /**
  * An in-memory club API with one club ("Oak Ridge"); every method is a jest mock. The phone's
- * account is a member, or with `admin` the club's admin, who may change its property line,
+ * account is a member, or with `admin` the club's admin, who may change its properties,
  * stands and areas and read its radio key (the shared schemas check what is sent, as the real
  * API does). The account is on the roster once it redeems an invite, or from the start with
  * `onRoster` (e.g. the admin who set the club up on the web).
@@ -149,7 +174,9 @@ export function fakeClubApi(
     admin?: boolean;
     /** The club's areas (none by default). */
     areas?: Area[];
-    /** The club's property line (none by default). */
+    /** The club's properties (none by default). */
+    properties?: Property[];
+    /** Shorthand for one property named after the club with this line (PROPERTY_ID). */
     boundary?: Polygon;
     /** The club's stands (Creek Stand and Ridge Ladder by default; none for a club not yet set up). */
     stands?: Stand[];
@@ -181,9 +208,17 @@ export function fakeClubApi(
     name: 'Oak Ridge',
     region: 'US',
     overdueGraceMinutes: 30,
-    ...(options.boundary ? { boundary: options.boundary } : {}),
     createdAt: ISO,
     updatedAt: ISO,
+  };
+  const properties: Property[] = [
+    ...(options.boundary ? [property(1, { name: club.name, boundary: options.boundary })] : []),
+    ...(options.properties ?? []).map((p) => ({ ...p })),
+  ];
+  const findProperty = (id: string) => {
+    const found = properties.find((p) => p.id === id);
+    if (!found) throw new ClubApiRequestError('not_found', 404);
+    return found;
   };
   const stands: Stand[] = options.stands ?? [stand(1, 'Creek Stand'), stand(2, 'Ridge Ladder')];
   const areas: Area[] = (options.areas ?? []).map((a) => ({ ...a }));
@@ -206,9 +241,34 @@ export function fakeClubApi(
       throw new ClubApiRequestError('forbidden', 403);
     }),
     getClub: offline(() => club),
-    updateClub: asAdmin((_clubId: string, patch: ClubUpdate) =>
-      Object.assign(club, ClubUpdateSchema.parse(patch)),
-    ),
+    // An app from before properties sends its one line here: it saves to the first property.
+    updateClub: asAdmin((_clubId: string, patch: ClubUpdate) => {
+      const { boundary, ...fields } = ClubUpdateSchema.parse(patch);
+      if (boundary) {
+        const [first] = properties;
+        if (first) first.boundary = boundary;
+        else properties.push(property(1, { name: club.name, boundary }));
+      }
+      return Object.assign(club, fields);
+    }),
+    listProperties: offline(() => [...properties]),
+    createProperty: asAdmin((_clubId: string, create: PropertyCreate) => {
+      const { meshId: proposed, ...fields } = PropertyCreateSchema.parse(create);
+      const made = property(keptOrCounted(properties, proposed, 0), fields);
+      properties.push(made);
+      return made;
+    }),
+    updateProperty: asAdmin((_clubId: string, id: string, patch: PropertyUpdate) => {
+      const { acreage, ...fields } = PropertyUpdateSchema.parse(patch);
+      const found = Object.assign(findProperty(id), fields);
+      if (acreage === null) delete found.acreage;
+      else if (acreage !== undefined) found.acreage = acreage;
+      return found;
+    }),
+    deleteProperty: asAdmin((_clubId: string, id: string) => {
+      properties.splice(properties.indexOf(findProperty(id)), 1);
+      return undefined;
+    }),
     listMembers: offline(() => [member, ...(options.others ?? [])]),
     listStands: offline(() => [...stands]),
     listAreas: offline(() => [...areas]),

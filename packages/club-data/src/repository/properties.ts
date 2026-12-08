@@ -1,0 +1,388 @@
+/**
+ * A club's properties (docs/SPEC.md "Properties, zones and location privacy"): the separate
+ * pieces of ground it hunts, each with a name, a line, an acreage, its own map pack and a mesh id
+ * (the places rule, places.ts). Members read them; admins write them. Items in the club's own
+ * partition (`PROPERTY#<id>`), never infrastructure of their own.
+ *
+ * The shared rule (`propertyProblem`) needs the club's other properties and the property's zones,
+ * so every write reads them and lands only if they are unchanged since: each write bumps the
+ * club item's `propertyVersion` on condition it is still the version read (a concurrent write
+ * makes it read again). The cap on properties per club is checked the same way.
+ *
+ * Clubs from before properties kept one line on the club item (`boundary`, `acreage`). The first
+ * read or write of such a club moves it into a first property named after the club, in one
+ * transaction conditioned on the club item still having the line (migrateClubLine): idempotent,
+ * and run once however many reads race. Its map packs get that property's id. Reads of the club
+ * carry the first property's line as `boundary` for app versions from before properties
+ * (clubView).
+ */
+import {
+  canAddProperty,
+  COUNTED_MESH_IDS,
+  type Club,
+  ClubSchema,
+  clubWithProperties,
+  type Polygon,
+  type Property,
+  type PropertyCreate,
+  PropertyCreateSchema,
+  type PropertyFinding,
+  propertyProblem,
+  propertyProblemWords,
+  PropertySchema,
+  type PropertyUpdate,
+  PropertyUpdateSchema,
+  AreaSchema,
+  zonesWithin,
+} from '@huntclub/shared';
+import type { Actor } from '../actor';
+import {
+  type Ctx,
+  EXISTS,
+  get,
+  type Item,
+  NOT_EXISTS,
+  queryAll,
+  setFields,
+  transact,
+  TransactionFailed,
+  type TxItem,
+} from '../db';
+import { ClubDataError } from '../errors';
+import { ATTR, CLUB_COLLECTIONS, type ClubCollection, keys } from '../items';
+import { authorizeClub, fromItem, notFound, validate } from './common';
+import { writeNewPlace } from './places';
+
+/** The club item's count of property writes: what a property write is conditioned on. */
+const VERSION = 'propertyVersion';
+/** The club item's attributes from before properties: its line and its acreage. */
+const OLD_LINE_NAMES = { '#line': 'boundary', '#acres': 'acreage' } as const;
+/** A write that lost to a concurrent one reads the club again, up to this many times. */
+const MAX_ATTEMPTS = 5;
+/** DynamoDB's limit on the items of one transaction. */
+const TRANSACTION_MAX = 100;
+
+/** Every item of one collection in the club's partition. */
+export const clubItems = (ctx: Ctx, clubId: string, collection: ClubCollection) =>
+  queryAll(ctx, {
+    KeyConditionExpression: '#pk = :pk AND begins_with(#sk, :prefix)',
+    ExpressionAttributeNames: { '#pk': ATTR.PK, '#sk': ATTR.SK },
+    ExpressionAttributeValues: {
+      ':pk': keys.clubPartition(clubId)[ATTR.PK],
+      ':prefix': CLUB_COLLECTIONS[collection],
+    },
+  });
+
+/** The club's properties, first first (the lowest mesh id: counted ids come before derived). */
+async function readProperties(ctx: Ctx, clubId: string): Promise<Property[]> {
+  const items = await clubItems(ctx, clubId, 'property');
+  return items.map((i) => fromItem(PropertySchema, i)).sort((a, b) => a.meshId - b.meshId);
+}
+
+/** A club item still holding its line from before properties. */
+const hasOldLine = (item: Item | undefined) => item !== undefined && item.boundary !== undefined;
+
+/**
+ * Moves a club's line from before properties into its first property (see the file comment).
+ * Does nothing for a club already moved. A concurrent first read that loses reads the result.
+ */
+async function migrateClubLine(ctx: Ctx, clubId: string, item: Item): Promise<void> {
+  const club = fromItem(ClubSchema, item);
+  if (!club.boundary) return;
+  const now = ctx.nowIso();
+  const property: Property = {
+    id: ctx.newId(),
+    clubId,
+    // The club's first counted property id, its counter started in the same transaction (a
+    // club with its line on the club item never had a property), so racing reads waste none.
+    meshId: COUNTED_MESH_IDS.min,
+    name: club.name,
+    active: true,
+    boundary: club.boundary,
+    ...(club.acreage === undefined ? {} : { acreage: club.acreage }),
+    createdAt: now,
+    updatedAt: now,
+  };
+  const packs = (await clubItems(ctx, clubId, 'mapPack')).filter((p) => !p.propertyId);
+  const packUpdate = (pack: Item): TxItem => ({
+    update: { [ATTR.PK]: String(pack[ATTR.PK]), [ATTR.SK]: String(pack[ATTR.SK]) },
+    set: 'SET propertyId = :propertyId',
+    condition: `${EXISTS} AND attribute_not_exists(propertyId)`,
+    values: { ':propertyId': property.id },
+  });
+  const inline = packs.slice(0, TRANSACTION_MAX - 3);
+  try {
+    await transact(ctx, [
+      {
+        update: keys.club(clubId),
+        set: 'REMOVE #line, #acres SET #v = if_not_exists(#v, :zero) + :one',
+        condition: 'attribute_exists(#line)',
+        names: { '#v': VERSION, ...OLD_LINE_NAMES },
+        values: { ':zero': 0, ':one': 1 },
+      },
+      {
+        put: { ...keys.inClub(clubId, 'property', property.id), ...property },
+        condition: NOT_EXISTS,
+      },
+      {
+        put: { ...keys.meshCounter(clubId, 'property'), lastValue: property.meshId },
+        condition: NOT_EXISTS,
+      },
+      ...inline.map(packUpdate),
+    ]);
+  } catch (e) {
+    // Another first read moved it (or a pack changed meanwhile: the next read tries again).
+    if (e instanceof TransactionFailed) return;
+    throw e;
+  }
+  // A club with more packs than one transaction holds: the rest, each on its own.
+  for (const pack of packs.slice(inline.length)) {
+    await transact(ctx, [packUpdate(pack)]).catch((e: unknown) => {
+      if (!(e instanceof TransactionFailed)) throw e;
+    });
+  }
+}
+
+/**
+ * The club item, its line from before properties moved into a first property if it still had
+ * one (migrateClubLine); undefined for no club.
+ */
+export async function readClubItem(ctx: Ctx, clubId: string): Promise<Item | undefined> {
+  const item = await get(ctx, keys.club(clubId));
+  if (!hasOldLine(item)) return item;
+  await migrateClubLine(ctx, clubId, item!);
+  return get(ctx, keys.club(clubId));
+}
+
+/**
+ * The club as the API returns it: its acreage the sum of its active properties' (none without
+ * any), and its first active property's line as `boundary`, for app versions from before
+ * properties (until the oldest supported app reads properties).
+ */
+export async function clubView(ctx: Ctx, clubId: string, item: Item): Promise<Club> {
+  const migrated = hasOldLine(item) ? await readClubItem(ctx, clubId) : item;
+  if (!migrated) throw notFound();
+  return clubWithProperties(fromItem(ClubSchema, migrated), await readProperties(ctx, clubId));
+}
+
+/** What a property write reads: the club's version, its properties and its areas. */
+async function readGround(ctx: Ctx, clubId: string) {
+  const item = await readClubItem(ctx, clubId);
+  if (!item) throw notFound();
+  const [properties, areas] = await Promise.all([
+    readProperties(ctx, clubId),
+    clubItems(ctx, clubId, 'area').then((items) => items.map((i) => fromItem(AreaSchema, i))),
+  ]);
+  const version = typeof item[VERSION] === 'number' ? item[VERSION] : 0;
+  return { version, properties, areas };
+}
+type Ground = Awaited<ReturnType<typeof readGround>>;
+
+/** The transaction item that lands a write only on the club's ground as it was read. */
+const sameGround = (clubId: string, version: number): TxItem => ({
+  update: keys.club(clubId),
+  set: 'SET #v = :next',
+  condition: `${EXISTS} AND attribute_not_exists(#line) AND ${
+    version === 0 ? 'attribute_not_exists(#v)' : '#v = :read'
+  }`,
+  names: { '#v': VERSION, '#line': OLD_LINE_NAMES['#line'] },
+  values: { ':next': version + 1, ...(version === 0 ? {} : { ':read': version }) },
+});
+
+/** A property's zones (the shared `zonesWithin`). */
+const zonesOf = (ground: Ground, line: Polygon | undefined) => zonesWithin(ground.areas, line);
+
+/** Refuses a finding of the shared rule, in its own words. */
+function refuse(found: PropertyFinding | null) {
+  if (found) throw new ClubDataError('invalid', propertyProblemWords(found));
+}
+
+/** Runs a property write on the ground as read, again on fresh ground if another write won. */
+async function onGround<T>(
+  ctx: Ctx,
+  clubId: string,
+  write: (ground: Ground) => Promise<T>,
+): Promise<T> {
+  for (let attempt = 1; ; attempt++) {
+    const ground = await readGround(ctx, clubId);
+    try {
+      return await write(ground);
+    } catch (e) {
+      if (!(e instanceof GroundChanged) || attempt >= MAX_ATTEMPTS) {
+        if (e instanceof GroundChanged) {
+          throw new ClubDataError('conflict', 'the club map changed meanwhile; try again');
+        }
+        throw e;
+      }
+    }
+  }
+}
+
+/** The club's ground changed between the read and the write (sameGround failed). */
+class GroundChanged extends Error {}
+
+/** A failed property transaction: the ground changed (item 0), else the property is gone. */
+function propertyFailure(e: unknown): never {
+  if (e instanceof TransactionFailed) {
+    if (e.failed.has(0)) throw new GroundChanged();
+    throw notFound();
+  }
+  throw e;
+}
+
+export async function listProperties(ctx: Ctx, actor: Actor, clubId: string): Promise<Property[]> {
+  await authorizeClub(ctx, actor, clubId, 'readPlaces');
+  if (!(await readClubItem(ctx, clubId))) return [];
+  return readProperties(ctx, clubId);
+}
+
+export async function createProperty(
+  ctx: Ctx,
+  actor: Actor,
+  clubId: string,
+  input: PropertyCreate,
+): Promise<Property> {
+  await authorizeClub(ctx, actor, clubId, 'writePlaces');
+  const { meshId: proposed, ...fields } = validate(PropertyCreateSchema, input);
+  return onGround(ctx, clubId, async (ground) => {
+    if (!canAddProperty(ground.properties.length)) refuse({ problem: 'tooMany' });
+    if (fields.active) {
+      refuse(
+        propertyProblem(
+          fields,
+          ground.properties.filter((p) => p.active),
+          [],
+        ),
+      );
+    }
+    const now = ctx.nowIso();
+    const id = ctx.newId();
+    const propertyOf = (meshId: number): Property => ({
+      id,
+      clubId,
+      meshId,
+      ...fields,
+      createdAt: now,
+      updatedAt: now,
+    });
+    const meshId = await writeNewPlace(
+      ctx,
+      { clubId, kind: 'property', id, proposed },
+      (meshId) => [
+        sameGround(clubId, ground.version),
+        {
+          put: { ...keys.inClub(clubId, 'property', id), ...propertyOf(meshId) },
+          condition: NOT_EXISTS,
+        },
+      ],
+      propertyFailure,
+    );
+    return propertyOf(meshId);
+  });
+}
+
+/** A rename, a redrawn line, a typed acreage (null: back to the line's) or (in)active. */
+export async function updateProperty(
+  ctx: Ctx,
+  actor: Actor,
+  clubId: string,
+  id: string,
+  patch: PropertyUpdate,
+): Promise<Property> {
+  await authorizeClub(ctx, actor, clubId, 'writePlaces');
+  const { acreage, ...fields } = validate(PropertyUpdateSchema, patch);
+  return onGround(ctx, clubId, async (ground) => {
+    const saved = ground.properties.find((p) => p.id === id);
+    if (!saved) throw notFound();
+    const next = { ...saved, ...fields };
+    if (next.active && (fields.boundary !== undefined || fields.active !== undefined)) {
+      const others = ground.properties.filter((p) => p.active && p.id !== id);
+      refuse(
+        propertyProblem(next, others, zonesOf(ground, saved.active ? saved.boundary : undefined)),
+      );
+    }
+    const set = setFields({ ...fields, ...(acreage === null ? {} : { acreage }) }, ctx.nowIso());
+    try {
+      await transact(ctx, [
+        sameGround(clubId, ground.version),
+        {
+          update: keys.inClub(clubId, 'property', id),
+          set: acreage === null ? `${set.expression} REMOVE #acres` : set.expression,
+          names: {
+            ...set.names,
+            ...(acreage === null ? { '#acres': OLD_LINE_NAMES['#acres'] } : {}),
+          },
+          values: set.values,
+          condition: EXISTS,
+        },
+      ]);
+    } catch (e) {
+      propertyFailure(e);
+    }
+    const item = await get(ctx, keys.inClub(clubId, 'property', id));
+    if (!item) throw notFound();
+    return fromItem(PropertySchema, item);
+  });
+}
+
+/**
+ * Deletes a property and its map packs (their builds covered it alone). Its mesh id is never
+ * handed out again.
+ */
+export async function deleteProperty(
+  ctx: Ctx,
+  actor: Actor,
+  clubId: string,
+  id: string,
+): Promise<void> {
+  await authorizeClub(ctx, actor, clubId, 'writePlaces');
+  await onGround(ctx, clubId, async (ground) => {
+    try {
+      await transact(ctx, [
+        sameGround(clubId, ground.version),
+        { delete: keys.inClub(clubId, 'property', id), condition: EXISTS },
+      ]);
+    } catch (e) {
+      propertyFailure(e);
+    }
+  });
+  const packs = (await clubItems(ctx, clubId, 'mapPack')).filter((p) => p.propertyId === id);
+  for (const pack of packs) {
+    await transact(ctx, [
+      {
+        delete: { [ATTR.PK]: String(pack[ATTR.PK]), [ATTR.SK]: String(pack[ATTR.SK]) },
+        condition: 'propertyId = :id',
+        values: { ':id': id },
+      },
+    ]).catch((e: unknown) => {
+      if (!(e instanceof TransactionFailed)) throw e;
+    });
+  }
+}
+
+/**
+ * What an app from before properties sends as the club's line (PATCH club `boundary`): the club's
+ * first property's new line, or a first property named after the club when it has none.
+ */
+export async function saveOldAppLine(
+  ctx: Ctx,
+  actor: Actor,
+  clubId: string,
+  club: { name: string },
+  boundary: Polygon,
+): Promise<void> {
+  const first = (await listProperties(ctx, actor, clubId)).find((p) => p.active);
+  if (first) await updateProperty(ctx, actor, clubId, first.id, { boundary });
+  else await createProperty(ctx, actor, clubId, { name: club.name, boundary });
+}
+
+/** A property of the club, for a map-pack build of it. */
+export async function getProperty(ctx: Ctx, clubId: string, id: string): Promise<Property> {
+  const item = await get(ctx, keys.inClub(clubId, 'property', id));
+  if (!item) throw notFound();
+  return fromItem(PropertySchema, item);
+}
+
+/** The club's active properties (service use inside an authorized operation). */
+export const activeProperties = async (ctx: Ctx, clubId: string) =>
+  (await readProperties(ctx, clubId)).filter((p) => p.active);

@@ -25,6 +25,8 @@ import {
   buildMapStyle,
   CLUB_PACK_SOURCE,
   clubPackSource,
+  clubPackSourceId,
+  isClubPackSource,
   canTilt,
   CONTOUR_LABEL_ZOOM,
   CONTOUR_LAYERS,
@@ -153,10 +155,10 @@ describe('the map styles', () => {
 
   it("put the club's map pack right above the base, under every overlay", () => {
     const pack = { type: 'raster' as const, url: 'pmtiles://file:///pack.pmtiles', tileSize: 256 };
-    const style = basemapStyle('hybrid', { theme: 'dark', clubPack: pack });
+    const style = basemapStyle('hybrid', { theme: 'dark', clubPacks: [pack] });
     expect(style.sources[CLUB_PACK_SOURCE]).toBe(pack);
     expect(ids(style).slice(0, 4)).toEqual(['ground', 'imagery', CLUB_PACK_SOURCE, 'hillshade']);
-    const topo = basemapStyle('topo', { theme: 'light', clubPack: pack });
+    const topo = basemapStyle('topo', { theme: 'light', clubPacks: [pack] });
     expect(ids(topo).slice(0, 6)).toEqual([
       'ground',
       'paper-forest',
@@ -165,6 +167,16 @@ describe('the map styles', () => {
       CLUB_PACK_SOURCE,
       'hillshade',
     ]);
+    // One per property: each above the base, each its own source.
+    const two = basemapStyle('hybrid', { theme: 'dark', clubPacks: [pack, pack] });
+    expect(ids(two).slice(0, 5)).toEqual([
+      'ground',
+      'imagery',
+      CLUB_PACK_SOURCE,
+      clubPackSourceId(1),
+      'hillshade',
+    ]);
+    expect(Object.keys(two.sources).filter(isClubPackSource)).toHaveLength(2);
   });
 
   it('read a club pack within its own bounds and zooms, credited as its basemap', () => {
@@ -185,11 +197,11 @@ describe('the map styles', () => {
       attribution: 'USDA, USGS The National Map',
     });
     // With no layer choices (the sign-in backdrop): the pack on its ground, no tile host at all.
-    const backdrop = packStyle('imagery', { theme: 'dark', clubPack: web });
+    const backdrop = packStyle('imagery', { theme: 'dark', clubPacks: [web] });
     expect(ids(backdrop)).toEqual(['ground', CLUB_PACK_SOURCE]);
     expect(Object.keys(backdrop.sources)).toEqual([CLUB_PACK_SOURCE]);
     expect(ids(packStyle('imagery', { theme: 'dark' }))).toEqual(['ground']);
-    const dim = packStyle('imagery', { theme: 'dark', clubPack: web, opacity: 0.45 });
+    const dim = packStyle('imagery', { theme: 'dark', clubPacks: [web], opacity: 0.45 });
     expect(dim.layers[1]!.paint).toMatchObject({ 'raster-opacity': 0.45 });
     expect(packBase('aerial')).toBe('imagery');
     expect(packBase('topo')).toBe('paper');

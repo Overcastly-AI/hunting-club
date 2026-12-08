@@ -1,4 +1,4 @@
-// The club map editor in the app (club admins only): drawing the property line and placing,
+// The club map editor in the app (club admins only): drawing properties and placing,
 // moving and renaming stands, on an in-memory database, a fake club API and a stand-in map.
 import {
   AREA_NAME_LABEL,
@@ -25,6 +25,9 @@ import {
   SEARCH_CONTROL,
   TILE_ZOOM_OFFSET,
   PUT_AT_CROSS,
+  PROPERTY_ACRES,
+  PROPERTY_NAME_LABEL,
+  PROPERTY_PROBLEMS,
   STAND_PLACE_STEP,
   STAND_PROBLEMS,
   STAND_TYPE_LABELS,
@@ -46,6 +49,7 @@ import {
   type PlaceSearchAnswers,
 } from '@huntclub/shared/testing';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react-native';
+import { router } from 'expo-router';
 
 import { ChevronRight } from 'lucide-react-native';
 import { StyleSheet, Text } from 'react-native';
@@ -67,10 +71,12 @@ import {
   fakeClubApi,
   fakeSession,
   memorySecureStorage,
+  PROPERTY_ID,
   stand,
 } from '../../../test-utils/fakeClubApi';
 import { ClubSection } from '../../ClubSection';
-import { useClub } from '../../ClubProvider';
+import { useClub, usePropertySelection } from '../../ClubProvider';
+import { clubCopy } from '../../copy';
 import { sendQueuedEdits } from '../../edits';
 import { NOT_KEPT, REFUSAL_DISMISS } from '../../refusals';
 import { TONES } from '../../../ui/tones';
@@ -85,7 +91,9 @@ jest.mock(
   '@maplibre/maplibre-react-native',
   () => jest.requireActual('../../../test-utils/fakeMapLibre').fakeMapLibreModule,
 );
-jest.mock('expo-router', () => ({ router: { push: jest.fn(), replace: jest.fn() } }));
+jest.mock('expo-router', () => ({
+  router: { push: jest.fn(), replace: jest.fn(), navigate: jest.fn() },
+}));
 jest.mock('expo-sqlite', () => ({ useSQLiteContext: jest.fn() }));
 // Your position on this phone: none by default (location off, or no fix yet), for a test to set.
 const mockLocation = {
@@ -187,7 +195,7 @@ async function mapReady() {
 }
 
 /** Opens the Add menu (its button in the peek raises the sheet), then one of its rows. */
-async function fromMenu(item: string) {
+async function fromMenu(item: string | RegExp) {
   await fireEvent.press(await screen.findByLabelText(EDIT_MENU.open.name));
   await fireEvent.press(screen.getByText(item));
 }
@@ -216,7 +224,7 @@ describe('who sees it', () => {
     await openEditor('member');
     expect(await screen.findByText(editCopy.adminsOnly)).toBeTruthy();
     const hidden = { includeHiddenElements: true };
-    expect(screen.queryByText(editCopy.drawLine, hidden)).toBeNull();
+    expect(screen.queryByText(editCopy.addProperty, hidden)).toBeNull();
     expect(screen.queryByText(editCopy.addStand, hidden)).toBeNull();
     expect(screen.queryByText(editCopy.addArea, hidden)).toBeNull();
     expect(screen.queryByLabelText(EDIT_MENU.open.name, hidden)).toBeNull();
@@ -247,6 +255,40 @@ describe('who sees it', () => {
     expect(iconsOf(row, ChevronRight)).toHaveLength(1);
   });
 
+  it("lists the club's properties on the Club tab, and shows one on the map", async () => {
+    const synced = fakeClubApi({ ...PAID, boundary: propertyLinePolygon(SQUARE) });
+    const { db, wrap } = await clubWrapper(
+      { session: fakeSession(true), api: synced, secrets: memorySecureStorage() },
+      () => NOW,
+    );
+    await joinClubFromLink(
+      db,
+      memorySecureStorage(),
+      clubJoinUrl(),
+      { displayName: 'Max', initials: 'MX' },
+      NOW,
+    );
+    await syncClub(db, synced, CLUB_ID, NOW);
+    function Picked() {
+      return <Text testID="picked">{usePropertySelection().propertyId ?? 'none'}</Text>;
+    }
+    await render(
+      wrap(
+        <>
+          <ClubSection now={() => NOW} />
+          <Picked />
+        </>,
+      ),
+    );
+    const row = await screen.findByRole('button', {
+      name: new RegExp(`^${clubCopy.section.showOnMap('Oak Ridge')}\\. Oak Ridge · `),
+    });
+    expect(screen.getByText(clubCopy.section.noPackOnPhone)).toBeTruthy();
+    await fireEvent.press(row);
+    expect(screen.getByTestId('picked')).toHaveTextContent(PROPERTY_ID);
+    expect(router.navigate).toHaveBeenCalledWith('/');
+  });
+
   it('shows a member no editor on the Club tab', async () => {
     const synced = fakeClubApi(PAID);
     const { db, wrap } = await clubWrapper(
@@ -267,10 +309,13 @@ describe('who sees it', () => {
   });
 });
 
-describe('the property line', () => {
+/** A saved property's row in the resting sheet ("Oak Ridge · 3 acres"), which opens it. */
+const PROPERTY_ROW = /^Oak Ridge · /;
+
+describe('a property', () => {
   it('draws corners with map taps, closes on the first corner and saves through the club API', async () => {
     const { cloud } = await openEditor('admin');
-    await fromMenu(editCopy.drawLine);
+    await fromMenu(editCopy.addProperty);
     for (const corner of SQUARE) await tapMap(corner);
     expect(screen.getAllByTestId('corner')).toHaveLength(4);
     // Every corner takes a 48 px tap.
@@ -280,18 +325,21 @@ describe('the property line', () => {
     await fireEvent.press(screen.getByLabelText('Corner 1 of 4, closes the shape'));
     expect(screen.getByText(/^4 corners, \d+ acres$/)).toBeTruthy();
     await fireEvent.press(screen.getByText(EDIT_PILL.done));
+    // The club's first property is named after the club unless the admin types another.
     await waitFor(() =>
-      expect(cloud.updateClub).toHaveBeenCalledWith(CLUB_ID, {
+      expect(cloud.createProperty).toHaveBeenCalledWith(CLUB_ID, {
+        name: 'Oak Ridge',
         boundary: propertyLinePolygon(SQUARE),
+        meshId: expect.any(Number),
       }),
     );
-    expect(await screen.findByText(editCopy.saved('property line', 'sent'))).toBeTruthy();
-    expect(screen.getByText(editCopy.editLine, { includeHiddenElements: true })).toBeTruthy();
+    expect(await screen.findByText(editCopy.saved('property', 'sent'))).toBeTruthy();
+    expect(screen.getByText(PROPERTY_ROW, { includeHiddenElements: true })).toBeTruthy();
   });
 
   it('removes a selected corner, undoes, and says what an open line still needs', async () => {
     const { cloud } = await openEditor('admin');
-    await fromMenu(editCopy.drawLine);
+    await fromMenu(editCopy.addProperty);
     for (const corner of SQUARE) await tapMap(corner);
     await fireEvent.press(screen.getByLabelText('Corner 2 of 4'));
     await fireEvent.press(screen.getByLabelText(DRAW_TOOLS.remove));
@@ -300,12 +348,12 @@ describe('the property line', () => {
     expect(screen.getAllByTestId('corner')).toHaveLength(4);
     await fireEvent.press(screen.getByText(EDIT_PILL.done));
     expect(await screen.findByText(/Close the shape to save it/)).toBeTruthy();
-    expect(cloud.updateClub).not.toHaveBeenCalled();
+    expect(cloud.createProperty).not.toHaveBeenCalled();
   });
 
   it('adds a corner and moves the selected one at the cross', async () => {
     await openEditor('admin');
-    await fromMenu(editCopy.drawLine);
+    await fromMenu(editCopy.addProperty);
     await mapReady();
     await fireEvent.press(screen.getByLabelText(DRAW_TOOLS.add));
     expect(screen.getAllByTestId('corner')).toHaveLength(1);
@@ -317,7 +365,7 @@ describe('the property line', () => {
 
   it('names every draw tool under its icon, not only aloud (owner, 2026-12-08)', async () => {
     await openEditor('admin');
-    await fromMenu(editCopy.drawLine);
+    await fromMenu(editCopy.addProperty);
     const shown = screen
       .getAllByTestId('tool-short-label', { includeHiddenElements: true })
       .map((t) => t.props.children);
@@ -343,7 +391,7 @@ describe('the property line', () => {
 
   it('keeps Find me while drawing: it centres on you, and stays put when location is refused', async () => {
     await openEditor('admin');
-    await fromMenu(editCopy.drawLine);
+    await fromMenu(editCopy.addProperty);
     const findMe = screen.getByRole('button', { name: CONTROL_LABELS.findMe });
     expect(findMe.props.accessibilityHint).toBe(FIND_ME_HINT);
     fakeCamera.flyTo.mockClear();
@@ -368,62 +416,137 @@ describe('the property line', () => {
     await fireEvent.press(await screen.findByLabelText(FIND_YOUR_LAND.dismiss));
     mockLocation.locate.mockResolvedValue({ lat: 32.84, lon: -83.63 });
     fakeCamera.flyTo.mockClear();
-    await fromMenu(editCopy.drawLine);
+    await fromMenu(editCopy.addProperty);
     await waitFor(() =>
       expect(fakeCamera.flyTo).toHaveBeenCalledWith(
         expect.objectContaining({ center: [-83.63, 32.84], zoom: CENTER_ON_ME_ZOOM }),
       ),
     );
     await fireEvent.press(screen.getByText(EDIT_PILL.cancel));
-    await fromMenu(editCopy.drawLine);
+    await fromMenu(editCopy.addProperty);
     expect(mockLocation.locate).toHaveBeenCalledTimes(1);
   });
 
   it('cancels without saving', async () => {
     const { cloud } = await openEditor('admin');
-    await fromMenu(editCopy.drawLine);
+    await fromMenu(editCopy.addProperty);
     for (const corner of SQUARE) await tapMap(corner);
     await fireEvent.press(screen.getByText(EDIT_PILL.cancel));
     expect(screen.queryAllByTestId('corner')).toHaveLength(0);
-    expect(screen.getByText(editCopy.drawLine, { includeHiddenElements: true })).toBeTruthy();
-    expect(cloud.updateClub).not.toHaveBeenCalled();
+    expect(screen.getByText(editCopy.addProperty, { includeHiddenElements: true })).toBeTruthy();
+    expect(cloud.createProperty).not.toHaveBeenCalled();
   });
 
   it('saves offline on the phone and queues the line for when there is signal', async () => {
     const { db } = await openEditor('admin', { offline: true });
-    await fromMenu(editCopy.drawLine);
+    await fromMenu(editCopy.addProperty);
     for (const corner of SQUARE) await tapMap(corner);
     await fireEvent.press(screen.getByLabelText(DRAW_TOOLS.close));
     await fireEvent.press(screen.getByText(EDIT_PILL.done));
-    expect(await screen.findByText(editCopy.saved('property line', 'queued'))).toBeTruthy();
-    expect(await loadOutbox(db, ['propertyLine'])).toHaveLength(1);
-    // The saved line is the one the editor now opens to edit.
-    await fromMenu(editCopy.editLine);
+    expect(await screen.findByText(editCopy.saved('property', 'queued'))).toBeTruthy();
+    expect(await loadOutbox(db, ['property'])).toHaveLength(1);
+    // The saved property is listed, and opens to edit with its line.
+    await fromMenu(PROPERTY_ROW);
     expect(screen.getAllByTestId('corner')).toHaveLength(4);
   });
 });
 
+describe('several properties', () => {
+  const HOME_LINE = propertyLinePolygon(SQUARE);
+  /** A second square of the same size, its west side the first one's east side. */
+  const east = (shift: number): LonLat[] => {
+    const width = Math.max(...SQUARE.map(([lon]) => lon)) - Math.min(...SQUARE.map(([lon]) => lon));
+    return SQUARE.map(([lon, lat]) => [lon + width * shift, lat]);
+  };
+
+  it('adds a second named property touching the first, and refuses one that overlaps it', async () => {
+    const { cloud } = await openEditor('admin', { boundary: HOME_LINE });
+    // Overlapping the first: the shared rule says so before anything is sent.
+    await fromMenu(editCopy.addProperty);
+    for (const corner of east(0.5)) await tapMap(corner);
+    await fireEvent.press(screen.getByLabelText(DRAW_TOOLS.close));
+    await raiseSheet();
+    await fireEvent.changeText(screen.getByLabelText(PROPERTY_NAME_LABEL), 'Pine Lease');
+    await fireEvent.press(screen.getByText(EDIT_PILL.done));
+    expect(await screen.findByText(PROPERTY_PROBLEMS.overlapsProperty('Oak Ridge'))).toBeTruthy();
+    expect(cloud.createProperty).not.toHaveBeenCalled();
+    await fireEvent.press(screen.getByText(EDIT_PILL.cancel));
+    // Touching it along a side is fine, with the deeded acres typed.
+    await fromMenu(editCopy.addProperty);
+    for (const corner of east(1)) await tapMap(corner);
+    await fireEvent.press(screen.getByLabelText(DRAW_TOOLS.close));
+    await raiseSheet();
+    // Only the club's first property is offered the club's name.
+    expect(screen.getByLabelText(PROPERTY_NAME_LABEL).props.value).toBe('');
+    await fireEvent.changeText(screen.getByLabelText(PROPERTY_NAME_LABEL), 'Pine Lease');
+    await fireEvent.changeText(screen.getByLabelText(PROPERTY_ACRES.label), '1,200');
+    await fireEvent.press(screen.getByText(EDIT_PILL.done));
+    await waitFor(() =>
+      expect(cloud.createProperty).toHaveBeenCalledWith(CLUB_ID, {
+        name: 'Pine Lease',
+        boundary: propertyLinePolygon(east(1)),
+        acreage: 1200,
+        meshId: expect.any(Number),
+      }),
+    );
+    expect(
+      await screen.findByText('Pine Lease · 1,200 acres', { includeHiddenElements: true }),
+    ).toBeTruthy();
+  });
+
+  it('opens a property from its name on the map, renames it and deletes it after a confirm', async () => {
+    const { cloud } = await openEditor('admin', { boundary: HOME_LINE });
+    await mapReady();
+    await fireEvent.press(
+      await screen.findByLabelText(editCopy.propertyName('Oak Ridge'), {
+        includeHiddenElements: true,
+      }),
+    );
+    expect(screen.getByTestId('edit-pill')).toHaveProp(
+      'accessibilityLabel',
+      drawTitle(DRAW_SUBJECTS.property),
+    );
+    await raiseSheet();
+    await fireEvent.changeText(screen.getByLabelText(PROPERTY_NAME_LABEL), 'Home Farm');
+    await fireEvent.press(screen.getByText(EDIT_PILL.done));
+    await waitFor(() =>
+      expect(cloud.updateProperty).toHaveBeenCalledWith(CLUB_ID, expect.any(String), {
+        name: 'Home Farm',
+        boundary: HOME_LINE,
+        acreage: null,
+      }),
+    );
+    await fireEvent.press(await screen.findByLabelText(EDIT_MENU.open.name));
+    await fireEvent.press(screen.getByLabelText(EDIT_MENU.edit('Home Farm')));
+    await raiseSheet();
+    await fireEvent.press(screen.getByText(DELETE_CONFIRM.action('property')));
+    expect(screen.getByText(DELETE_CONFIRM.question('property', 'Home Farm'))).toBeTruthy();
+    await fireEvent.press(screen.getAllByLabelText(DELETE_CONFIRM.action('property'))[0]!);
+    await waitFor(() => expect(cloud.deleteProperty).toHaveBeenCalled());
+    expect(await screen.findByText(editCopy.deleted('property', 'sent'))).toBeTruthy();
+  });
+});
+
 describe('a change the club refuses', () => {
+  const REFUSED = 'Property “Oak Ridge” not saved';
   it('says what did not save and why, in the warning note with OK, not as saved', async () => {
     const { cloud, db } = await openEditor('admin', { demoted: true });
-    await fromMenu(editCopy.drawLine);
+    await fromMenu(editCopy.addProperty);
     for (const corner of SQUARE) await tapMap(corner);
     await fireEvent.press(screen.getByLabelText(DRAW_TOOLS.close));
     await fireEvent.press(screen.getByText(EDIT_PILL.done));
-    const title = await screen.findByText('Property line not saved');
-    expect(cloud.updateClub).toHaveBeenCalledTimes(1);
-    expect(
-      screen.getByText(`Only club admins can change the property line. ${NOT_KEPT}`),
-    ).toBeTruthy();
-    expect(screen.queryByText(editCopy.saved('property line', 'sent'))).toBeNull();
-    expect(screen.queryByText(editCopy.saved('property line', 'queued'))).toBeNull();
+    const title = await screen.findByText(REFUSED);
+    expect(cloud.createProperty).toHaveBeenCalledTimes(1);
+    expect(screen.getByText(`Only club admins can change the property. ${NOT_KEPT}`)).toBeTruthy();
+    expect(screen.queryByText(editCopy.saved('property', 'sent'))).toBeNull();
+    expect(screen.queryByText(editCopy.saved('property', 'queued'))).toBeNull();
     // In the theme's warning tone (never red), spoken when it appears.
     const { colors } = uiThemes.dark;
     expect(StyleSheet.flatten(title.props.style).color).toBe(colors[TONES.warning.color]);
     // Discarded, not queued to try again.
-    expect(await loadOutbox(db, ['propertyLine'])).toEqual([]);
-    await fireEvent.press(screen.getByLabelText(REFUSAL_DISMISS.spoken('Property line not saved')));
-    await waitFor(() => expect(screen.queryByText('Property line not saved')).toBeNull());
+    expect(await loadOutbox(db, ['property'])).toEqual([]);
+    await fireEvent.press(screen.getByLabelText(REFUSAL_DISMISS.spoken(REFUSED)));
+    await waitFor(() => expect(screen.queryByText(REFUSED)).toBeNull());
   });
 });
 
@@ -906,7 +1029,7 @@ describe('accessibility', () => {
     const { view } = await openEditor('admin');
     await screen.findByLabelText(EDIT_MENU.open.name);
     expect(a11yProblems(view.container)).toEqual([]);
-    await fromMenu(editCopy.drawLine);
+    await fromMenu(editCopy.addProperty);
     for (const corner of SQUARE) await tapMap(corner);
     expect(a11yProblems(view.container)).toEqual([]);
     await fireEvent.press(screen.getByText(EDIT_PILL.cancel));
@@ -924,9 +1047,13 @@ describe('opening on an editor (the screenshot mode shots)', () => {
   const pillTitle = () => screen.getByTestId('edit-pill').props.accessibilityLabel as string;
   const PLOT = area(101, { name: 'Food Plot', boundary: propertyLinePolygon(SQUARE) });
 
-  it('opens on the property line, as Edit property line does', async () => {
-    await openEditor('admin', { opening: { kind: 'line' } });
-    await waitFor(() => expect(pillTitle()).toBe(drawTitle(DRAW_SUBJECTS.line)));
+  it('opens on the property, as a tap on its row does', async () => {
+    await openEditor('admin', {
+      boundary: propertyLinePolygon(SQUARE),
+      opening: { kind: 'property' },
+    });
+    await waitFor(() => expect(pillTitle()).toBe(drawTitle(DRAW_SUBJECTS.property)));
+    expect(screen.getAllByTestId('corner')).toHaveLength(4);
   });
 
   it('opens on a new stand with Put at the cross, as Add stand does', async () => {
@@ -943,7 +1070,7 @@ describe('opening on an editor (the screenshot mode shots)', () => {
   });
 
   it('stays at rest with no opening, and for a member opens nothing', async () => {
-    await openEditor('member', { opening: { kind: 'line' } });
+    await openEditor('member', { opening: { kind: 'property' } });
     expect(await screen.findByText(editCopy.adminsOnly)).toBeTruthy();
     expect(screen.queryByTestId('edit-pill')).toBeNull();
   });

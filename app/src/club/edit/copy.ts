@@ -18,13 +18,14 @@ export const editCopy = {
   title: 'Club map',
   close: 'Close',
   entry: 'Edit club map',
-  entryHint: 'Draw the property line, place stands and draw areas',
+  entryHint: 'Draw your properties, place stands and draw areas',
   adminsOnly: 'Only club admins can change the club map.',
-  drawLine: EDIT_MENU.line(false),
-  editLine: EDIT_MENU.line(true),
+  addProperty: EDIT_MENU.addProperty,
   addStand: EDIT_MENU.addStand,
   addArea: EDIT_MENU.addArea,
-  restHow: 'Tap a stand or an area name to change it.',
+  restHow: 'Tap a stand, an area or a property name to change it.',
+  /** The resting sheet's list of the club's properties, each opening in the property editor. */
+  properties: 'Properties',
   /** The resting sheet's list of the club's areas, each opening in the area editor. */
   areas: 'Areas',
   moveToCross: 'Move corner to the cross',
@@ -51,5 +52,7 @@ export const editCopy = {
   standHandle: (name: string) => `${name}: drag it to move it`,
   /** An area's name on the editor's map: a button that opens it. */
   areaName: (name: string) => `${name}, area. Tap to change it`,
+  /** A property's name on the editor's map: a button that opens it. */
+  propertyName: (name: string) => `${name}, property. Tap to change it`,
   cross: 'The cross: Add corner and Put at the cross put things here',
 } as const;

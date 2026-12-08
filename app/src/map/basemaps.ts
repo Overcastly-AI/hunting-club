@@ -53,19 +53,15 @@ export type ClubPackLayer = {
  */
 export function mapStyle(
   choices: LayerChoices,
-  clubPack?: ClubPackLayer,
+  clubPacks: readonly ClubPackLayer[] = [],
   theme: ThemeName = 'dark',
 ): StyleSpecification {
-  const pack = clubPack
-    ? clubPackSource(
-        clubPack,
-        { url: `pmtiles://${clubPack.localUri}` },
-        serviceCredit(BASEMAPS[baseOf(choices.basemap)]),
-      )
-    : null;
+  const credit = serviceCredit(BASEMAPS[baseOf(choices.basemap)]);
   return buildMapStyle(choices, {
     theme,
-    clubPack: pack,
+    clubPacks: clubPacks.map((pack) =>
+      clubPackSource(pack, { url: `pmtiles://${pack.localUri}` }, credit),
+    ),
     tileHost: null,
   }) as unknown as StyleSpecification;
 }
@@ -73,6 +69,6 @@ export function mapStyle(
 /** A basemap layer's style with no overlays switched on (its preset's own overlays, if any). */
 export const basemapStyle = (
   view: BasemapLayerId,
-  clubPack?: ClubPackLayer,
+  clubPacks?: readonly ClubPackLayer[],
   theme?: ThemeName,
-): StyleSpecification => mapStyle(chooseBasemap(DEFAULT_LAYER_CHOICES, view), clubPack, theme);
+): StyleSpecification => mapStyle(chooseBasemap(DEFAULT_LAYER_CHOICES, view), clubPacks, theme);

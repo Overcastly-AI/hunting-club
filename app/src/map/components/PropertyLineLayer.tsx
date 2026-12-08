@@ -7,7 +7,7 @@ import { useClubMarkPicture } from '../mapStyleTheme';
 import { StyleLayer } from './AreasLayer';
 
 /**
- * The club's property line: the shared `propertyLineLayers` (the web draws the same), heavy and
+ * The club's property lines (every active property's): the shared `propertyLineLayers` (the web draws the same), heavy and
  * solid in the theme's property colour over a whole dark casing on every basemap (red light's
  * reds in red light: the map style's theme, `useClubMarkPicture`). The Map tab draws it for every member, the clubhouse
  * board too, and the club map editor while an admin changes it.
@@ -15,11 +15,18 @@ import { StyleLayer } from './AreasLayer';
  * Every layer is keyed by its id, so React never hands one layer's id to another (MapLibre
  * refuses "`id` cannot be changed").
  */
-export function PropertyLineLayer({ id, shape }: { id: string; shape: Polygon }) {
+export function PropertyLineLayer({ id, shapes }: { id: string; shapes: readonly Polygon[] }) {
   const picture = useClubMarkPicture().line;
-  const data = useMemo<GeoJSON.Feature>(
-    () => ({ type: 'Feature', properties: {}, geometry: shape as unknown as GeoJSON.Geometry }),
-    [shape],
+  const data = useMemo<GeoJSON.FeatureCollection>(
+    () => ({
+      type: 'FeatureCollection',
+      features: shapes.map((shape) => ({
+        type: 'Feature',
+        properties: {},
+        geometry: shape as unknown as GeoJSON.Geometry,
+      })),
+    }),
+    [shapes],
   );
   return (
     <GeoJSONSource key={id} id={id} data={data}>

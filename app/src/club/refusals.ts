@@ -22,7 +22,8 @@ export type EditKind = Exclude<OutboxKind, 'name'>;
 
 /** What each kind of change is called in its messages ("Stand saved"). */
 export const EDIT_NOUNS: Record<OutboxKind, string> = {
-  propertyLine: DRAW_SUBJECTS.line.noun,
+  propertyLine: 'property line',
+  property: DRAW_SUBJECTS.property.noun,
   stand: STAND_NOUN,
   area: DRAW_SUBJECTS.area.noun,
   name: 'name',

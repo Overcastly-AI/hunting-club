@@ -30,6 +30,7 @@ import { authorizeClub, authorizeService, fromItem, getEntity, notFound, validat
 import { memberItem } from './members';
 import { SEAT_ATTRS, initialSeats } from './seats';
 import { ClubBillingSchema, knownSubscriptionIds } from './billing';
+import { clubView, saveOldAppLine } from './properties';
 
 /** The provisioning Lambda's input: the club plus its first admin. */
 export const ClubProvisionSchema = ClubCreateRequestSchema.extend({
@@ -89,9 +90,9 @@ export async function createClub(ctx: Ctx, actor: Actor, input: ClubProvision): 
 
 export async function getClub(ctx: Ctx, actor: Actor, clubId: string): Promise<Club> {
   await authorizeClub(ctx, actor, clubId, 'readClub');
-  const club = await getEntity(ctx, ClubSchema, keys.club(clubId));
-  if (!club) throw notFound();
-  return club;
+  const item = await get(ctx, keys.club(clubId));
+  if (!item) throw notFound();
+  return clubView(ctx, clubId, item);
 }
 
 /** Any active member may search a street address for this club's map (the geocode route). */
@@ -117,8 +118,8 @@ export async function listMyClubs(
     .filter((m) => isActiveMembership(m, now));
   const clubs = await Promise.all(
     memberships.map(async (membership) => {
-      const club = await getEntity(ctx, ClubSchema, keys.club(membership.clubId));
-      return club && { club, membership };
+      const item = await get(ctx, keys.club(membership.clubId));
+      return item && { club: await clubView(ctx, membership.clubId, item), membership };
     }),
   );
   return clubs.filter((c) => c !== undefined);
@@ -131,17 +132,21 @@ export async function updateClub(
   patch: z.input<typeof ClubUpdateSchema>,
 ): Promise<Club> {
   await authorizeClub(ctx, actor, clubId, 'updateClub');
-  const fields = validate(ClubUpdateSchema, patch);
+  const { boundary, ...fields } = validate(ClubUpdateSchema, patch);
   const set = setFields(fields, ctx.nowIso());
+  let item;
   try {
-    return fromItem(
-      ClubSchema,
-      await update(ctx, keys.club(clubId), set.expression, { ...set, condition: EXISTS }),
-    );
+    item = await update(ctx, keys.club(clubId), set.expression, { ...set, condition: EXISTS });
   } catch (e) {
     if (e instanceof ConditionFailed) throw notFound();
     throw e;
   }
+  if (boundary) {
+    await saveOldAppLine(ctx, actor, clubId, fromItem(ClubSchema, item), boundary);
+    item = await get(ctx, keys.club(clubId));
+    if (!item) throw notFound();
+  }
+  return clubView(ctx, clubId, item);
 }
 
 /** Service only: deletes the club and everything it owns (members, places, invites, …). */

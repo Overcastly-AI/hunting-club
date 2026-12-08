@@ -599,7 +599,10 @@ describe('club pages', () => {
           ],
         ],
       };
-      await openMaps({ ...data, club: { ...data.club!, boundary: huge } });
+      await openMaps({
+        ...data,
+        properties: data.properties.map((p) => ({ ...p, boundary: huge })),
+      });
       expect((await screen.findByRole('alert')).textContent).toMatch(/Too big for one map pack/);
       expect(buildButton().disabled).toBe(true);
     });
@@ -652,11 +655,10 @@ describe('club pages', () => {
       expect(listMyClubs.mock.calls.length).toBe(lookups);
     });
 
-    it('asks for the property line first', async () => {
+    it('asks for a property first', async () => {
       const data = sampleData();
-      const { boundary: _none, ...club } = data.club!;
-      await openMaps({ ...data, club });
-      const ask = (await screen.findByText('Draw the property line first')).closest(EMPTY)!;
+      await openMaps({ ...data, properties: [] });
+      const ask = (await screen.findByText('Add a property first')).closest(EMPTY)!;
       // It points to the draw tool on My club's map.
       expect(within(ask as HTMLElement).getByText(DRAW_LINE_FIRST)).toBeTruthy();
       expect(
@@ -667,20 +669,17 @@ describe('club pages', () => {
       expect(screen.queryByRole('button', { name: 'Build map pack' })).toBeNull();
     });
 
-    it('tells an empty list to draw the property line when there is no build control', async () => {
+    it('tells an empty list to add a property when there is no build control', async () => {
       const data = sampleData();
-      const { boundary: _none, ...club } = data.club!;
-      await openMaps({ ...data, club, mapPacks: [] });
-      expect(
-        await screen.findByText(/Draw the property line on the My club map first/),
-      ).toBeTruthy();
+      await openMaps({ ...data, properties: [], mapPacks: [] });
+      expect(await screen.findByText(/Add a property on the My club map first/)).toBeTruthy();
       expect(screen.queryByText(/Build map pack above/)).toBeNull();
     });
 
     it('tells an empty list to build one above when the build control is there', async () => {
       await openMaps({ ...sampleData(), mapPacks: [] });
       expect(await screen.findByText(/Use Build map pack above/)).toBeTruthy();
-      expect(screen.queryByText(/Draw the property line on the My club map first/)).toBeNull();
+      expect(screen.queryByText(/Add a property on the My club map first/)).toBeNull();
     });
   });
 

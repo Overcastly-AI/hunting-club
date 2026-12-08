@@ -85,7 +85,7 @@ export function DrawLayer(props: {
   subject?: DrawSubject;
 }) {
   const { frame, state, dispatch } = props;
-  const subject = props.subject ?? DRAW_SUBJECTS.line;
+  const subject = props.subject ?? DRAW_SUBJECTS.property;
   const { projection, width, height } = frame;
   const points = state.corners.map(([lon, lat]) => projection.project(lon, lat));
   const drag = useRef<{ index: number; x: number; y: number; moved: boolean } | null>(null);
@@ -344,7 +344,7 @@ export function DrawControls(props: {
 }) {
   const { state, dispatch } = props;
   const slots = useEditSlots();
-  const subject: DrawSubject = props.subject ?? DRAW_SUBJECTS.line;
+  const subject: DrawSubject = props.subject ?? DRAW_SUBJECTS.property;
   const stillNeeded = (problem: string) => drawStillNeeded(subject, problem);
   const [busy, setBusy] = useState(false);
   const toast = useToast();

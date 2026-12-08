@@ -6,13 +6,14 @@ import { World, expectCode } from '../testing/world';
 
 let w: World;
 const oak = () => w.club('Oak Ridge');
-const PACK: MapPackStart = {
+const PACK = (): MapPackStart => ({
+  propertyId: w.property('Home Farm'),
   bounds: [-90, 40, -89.9, 40.1],
   minZoom: 8,
   maxZoom: 15,
   source: 'usgs-topo',
-};
-const start = () => w.data.startMapPackBuild(w.as('ada'), oak(), PACK);
+});
+const start = () => w.data.startMapPackBuild(w.as('ada'), oak(), PACK());
 const ready = () => ({ sizeBytes: 2048, builtAt: w.clock.inDays(0) });
 const statuses = async () =>
   Object.fromEntries((await w.data.listMapPacks(w.as('max'), oak())).map((p) => [p.id, p.status]));
@@ -62,7 +63,11 @@ describe('map pack builds', () => {
   });
 
   it('runs one build at a time across all clubs', async () => {
-    const pine = () => w.data.startMapPackBuild(w.as('pat'), w.club('Pine Hollow'), PACK);
+    const pine = () =>
+      w.data.startMapPackBuild(w.as('pat'), w.club('Pine Hollow'), {
+        ...PACK(),
+        propertyId: w.property('Pine Lease'),
+      });
     const pack = await start();
     await expectCode(pine(), 'conflict');
     await w.data.finishMapPack(SERVICE, oak(), pack.id, ready());

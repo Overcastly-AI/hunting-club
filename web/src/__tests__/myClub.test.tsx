@@ -76,10 +76,9 @@ describe('My club', () => {
     expect(screen.getByRole('heading', { level: 2, name: 'Needs you 4' })).toBeTruthy();
   });
 
-  it('offers an admin the draw tool when there is no property line, and that nothing else needs them', async () => {
+  it('offers an admin the draw tool when there is no property, and that nothing else needs them', async () => {
     const data = sampleData();
-    const { boundary: _none, ...club } = data.club!;
-    await renderSignedIn({ ...data, club, areas: [], stands: [] });
+    await renderSignedIn({ ...data, properties: [], areas: [], stands: [] });
     expect(await needsYou()).toEqual([
       { text: expect.stringMatching(/^Draw your property line/), to: undefined },
     ]);
@@ -91,18 +90,17 @@ describe('My club', () => {
     // The map goes anywhere, under the club's pill, with no empty plate in the way.
     expect(screen.getByText(NO_LINE)).toBeTruthy();
     await openAddMenu();
-    expect(screen.getByRole('menuitem', { name: 'Draw property line' })).toBeTruthy();
+    expect(screen.getByRole('menuitem', { name: 'Add property' })).toBeTruthy();
     expect(screen.queryByRole('heading', { level: 3, name: MAP_EMPTY.title })).toBeNull();
     expect(screen.getByRole('button', { name: 'Zoom in' })).toBeTruthy();
   });
 
   it('tells a member the map is empty, with no way to draw', async () => {
     const data = sampleData();
-    const { boundary: _none, ...club } = data.club!;
     // The signed-in person is a member; the club's admin is someone else.
     data.members[0] = { ...data.members[0]!, role: 'member' };
     data.members[1] = { ...data.members[1]!, role: 'admin' };
-    await renderSignedIn({ ...data, club, areas: [], stands: [] });
+    await renderSignedIn({ ...data, properties: [], areas: [], stands: [] });
     const map = (await screen.findByRole('heading', { level: 3, name: MAP_EMPTY.title })).closest(
       slot('empty'),
     )!;
@@ -236,11 +234,13 @@ describe('My club', () => {
     }
   });
 
-  it('draws the property line, areas and stands, and names the club and what it holds', async () => {
+  it('draws the property, areas and stands, and names the club and what it holds', async () => {
     await renderSignedIn();
     const map = await screen.findByRole('application', { name: /^Map of Oak Ridge Hunt Club/ });
-    expect(map.getAttribute('aria-label')).toBe(
-      'Map of Oak Ridge Hunt Club: the property line, 2 areas and 3 stands. Arrow keys move the map; plus and minus zoom in and out.',
+    await waitFor(() =>
+      expect(map.getAttribute('aria-label')).toBe(
+        'Map of Oak Ridge Hunt Club: 1 property, 2 areas and 3 stands. Arrow keys move the map; plus and minus zoom in and out.',
+      ),
     );
     // Stands open their details, so they are buttons MapLibre pins on the ground; it draws the
     // areas and the property line.
@@ -251,7 +251,7 @@ describe('My club', () => {
     expect(clubFeatures(CLUB_LAYER_IDS.line)).toHaveLength(1);
     expect(screen.getByText('640 acres, 3 stands, 2 areas')).toBeTruthy();
     // No positions: nobody's location reaches the club service.
-    // Everything pinned on the map is a stand or an area's name.
+    // Everything pinned on the map is a stand, or an area's or a property's name.
     for (const marker of map.querySelectorAll(slot('groundMarker')))
       expect(marker.querySelector(`${slot('stand')}, ${slot('areaLabel')}`)).toBeTruthy();
   });

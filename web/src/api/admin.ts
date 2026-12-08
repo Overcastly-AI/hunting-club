@@ -80,7 +80,7 @@ export function adminApi(client: ClubApiClient, session?: Pick<ClubSession, 'use
     if (!id) throw new NoClubError();
     return onClub(id, call, retry);
   };
-  /** A change (property line, stand, area, invite, map pack, Checkout, billing portal): never retried on another club. */
+  /** A change (property, stand, area, invite, map pack, Checkout, billing portal): never retried on another club. */
   const changeClub = <T>(call: (clubId: string) => Promise<T>) => withClub(call, false);
 
   return {
@@ -96,7 +96,11 @@ export function adminApi(client: ClubApiClient, session?: Pick<ClubSession, 'use
       return club;
     },
     forgetUser: forget,
-    savePropertyLine: (boundary) => changeClub((id) => client.updateClub(id, { boundary })),
+    listProperties: () => withClub((id) => client.listProperties(id)),
+    createProperty: (property) => changeClub((id) => client.createProperty(id, property)),
+    updateProperty: (propertyId, patch) =>
+      changeClub((id) => client.updateProperty(id, propertyId, patch)),
+    deleteProperty: (propertyId) => changeClub((id) => client.deleteProperty(id, propertyId)),
     listMembers: () => withClub((id) => client.listMembers(id)),
     async updateMyProfile(patch) {
       const userId = await currentUser();
@@ -134,7 +138,8 @@ export function adminApi(client: ClubApiClient, session?: Pick<ClubSession, 'use
     deleteArea: (areaId) => changeClub((id) => client.deleteArea(id, areaId)),
     listHarvests: () => withClub((id) => client.listHarvests(id)),
     listMapPacks: () => withClub((id) => client.listMapPacks(id)),
-    requestMapPack: (basemap) => changeClub((id) => client.requestMapPack(id, { basemap })),
+    requestMapPack: (propertyId, basemap) =>
+      changeClub((id) => client.requestMapPack(id, { propertyId, basemap })),
     listPlans: async () => (await client.listPlans()).filter((plan) => plan.active),
     startCheckout: async (planId, interval) =>
       (await changeClub((id) => client.startCheckout(id, { planId, interval }))).url,

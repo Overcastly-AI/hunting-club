@@ -20,9 +20,10 @@ import {
 const FEET_PER_METRE = 3.28084;
 const FEET_PER_MILE = 5280;
 
-/** What the plan draws: the property line, areas and stands, in [lon, lat]. */
+/** What the plan draws: the property lines, areas and stands, in [lon, lat]. */
 export interface PlanGeometry {
-  boundary?: { coordinates: unknown } | undefined;
+  /** The club's property lines (every property's, or the one selected). */
+  lines?: readonly { coordinates: unknown }[] | undefined;
   areas: readonly { boundary: { coordinates: unknown } }[];
   stands: readonly { lat: number; lon: number }[];
 }
@@ -79,10 +80,10 @@ export interface Projection {
   view: View;
 }
 
-/** Every point the plan draws, or none (a club with no property line, areas or stands yet). */
+/** Every point the plan draws, or none (a club with no property, areas or stands yet). */
 export function planBounds(geometry: PlanGeometry): Bounds | null {
   return pointsBounds([
-    ...(geometry.boundary ? polygonRings(geometry.boundary).flat() : []),
+    ...(geometry.lines ?? []).flatMap((line) => polygonRings(line).flat()),
     ...geometry.areas.flatMap((a) => polygonRings(a.boundary).flat()),
     ...geometry.stands.map((s): [number, number] => [s.lon, s.lat]),
   ]);
@@ -90,11 +91,11 @@ export function planBounds(geometry: PlanGeometry): Bounds | null {
 
 /**
  * The club's ground a club map opens on and Fit property frames (the shared `clubGroundBounds`):
- * its property line, else its areas and stands.
+ * its property lines, else its areas and stands.
  */
 export const groundBounds = (geometry: PlanGeometry): Bounds | null =>
   clubGroundBounds({
-    boundary: geometry.boundary,
+    lines: geometry.lines ?? [],
     areas: geometry.areas.map((a) => a.boundary),
     points: geometry.stands.map((s) => [s.lon, s.lat] as const),
   });

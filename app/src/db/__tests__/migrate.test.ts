@@ -21,6 +21,7 @@ const EXPECTED_TABLES = [
   'party',
   'pending_club_sync',
   'positions',
+  'properties',
   'radios',
   'refused_club_edits',
   'safety_state',
@@ -245,6 +246,61 @@ describe('migration 15: area edits in the club outbox', () => {
         )
         .run(),
     ).toThrow(/CHECK/);
+  });
+});
+
+describe('migration 25: club properties', () => {
+  it('makes a club’s saved line its property, keeps its packs and edits, and takes property edits', async () => {
+    const db = createTestDatabase();
+    await migrate(db, migrations.slice(0, 24));
+    const line = '{"type":"Polygon","coordinates":[[[-90,40],[-89.99,40],[-90,40.01],[-90,40]]]}';
+    db.raw
+      .prepare(
+        `INSERT INTO groups (id, kind, name, boundary, updated_at) VALUES ('c', 'club', 'Oak', ?, 3)`,
+      )
+      .run(line);
+    db.raw
+      .prepare(`INSERT INTO groups (id, kind, name, updated_at) VALUES ('d', 'club', 'Bare', 3)`)
+      .run();
+    db.raw
+      .prepare(
+        `INSERT INTO club_map_packs (club_id, source, pack_id, bounds, min_zoom, max_zoom,
+           size_bytes, built_at, local_uri, downloaded_at)
+         VALUES ('c', 'usgs-topo', 'p', '[0,0,1,1]', 8, 15, 10, 'b', 'file:///p', 4)`,
+      )
+      .run();
+    db.raw
+      .prepare(
+        `INSERT INTO pending_club_sync (key, kind, club_id, payload, queued_at)
+         VALUES ('line:c', 'propertyLine', 'c', '{}', 5)`,
+      )
+      .run();
+
+    await expect(migrate(db, migrations)).resolves.toBe(migrations.length);
+
+    expect(db.raw.prepare('SELECT * FROM properties').all()).toEqual([
+      {
+        id: 'line:c',
+        club_id: 'c',
+        mesh_id: null,
+        name: 'Oak',
+        boundary: line,
+        acreage: null,
+        active: 1,
+        updated_at: 3,
+      },
+    ]);
+    expect(db.raw.prepare('SELECT property_id, pack_id FROM club_map_packs').all()).toEqual([
+      { property_id: 'line:c', pack_id: 'p' },
+    ]);
+    expect(db.raw.prepare('SELECT key, kind FROM pending_club_sync').all()).toEqual([
+      { key: 'line:c', kind: 'propertyLine' },
+    ]);
+    db.raw
+      .prepare(
+        `INSERT INTO pending_club_sync (key, kind, payload, queued_at) VALUES ('property:c:p', 'property', '{}', 8)`,
+      )
+      .run();
   });
 });
 

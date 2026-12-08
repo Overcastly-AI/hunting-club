@@ -9,7 +9,7 @@ import {
   type ClubApiClient,
   type ClubSession,
   type MemberJoin,
-  type Polygon,
+  type PropertyFields,
 } from '@huntclub/shared';
 import type { ChannelSet } from '@huntclub/mesh';
 import { useSQLiteContext } from 'expo-sqlite';
@@ -36,7 +36,8 @@ import {
   isQueued,
   queueArea,
   queueAreaDelete,
-  queuePropertyLine,
+  queueProperty,
+  queuePropertyDelete,
   queueStand,
   queueStandDelete,
   reapplyQueuedEdits,
@@ -114,7 +115,7 @@ export type ClubState = {
   sync(): Promise<{ failed: number }>;
   /** Re-reads clubs and sign-in state (after signing in or out). */
   reload(): Promise<void>;
-  /** The club's property line, areas and stands as the map editor draws them (club admins). */
+  /** The club's properties, areas and stands as the map editor draws them (club admins). */
   loadPlan(clubId: string): Promise<ClubPlan>;
   /** The club's roster as last synced (the Members list; works offline). */
   loadMembers(clubId: string): Promise<LocalMember[]>;
@@ -122,7 +123,10 @@ export type ClubState = {
    * A club admin's map edits (edits.ts): saved on this phone at once, then sent if signed in
    * and online; otherwise they wait for the next sync. Says which.
    */
-  saveLine(clubId: string, boundary: Polygon): Promise<EditOutcome>;
+  saveProperty(
+    clubId: string,
+    property: { propertyId?: string | undefined; fields: PropertyFields },
+  ): Promise<EditOutcome>;
   saveStand(
     clubId: string,
     stand: { standId?: string | undefined; fields: StandFields },
@@ -131,7 +135,11 @@ export type ClubState = {
     clubId: string,
     area: { areaId?: string | undefined; fields: AreaFields },
   ): Promise<EditOutcome>;
-  /** Deletes a stand or an area: gone from the phone at once (its map, check-in), then sent. */
+  /**
+   * Deletes a property, a stand or an area: gone from the phone at once (its map, check-in),
+   * then sent.
+   */
+  deleteProperty(clubId: string, propertyId: string): Promise<EditOutcome>;
   deleteStand(clubId: string, standId: string): Promise<EditOutcome>;
   deleteArea(clubId: string, areaId: string): Promise<EditOutcome>;
   /**
@@ -167,7 +175,7 @@ export function useClubMapPacks(): readonly LocalClubMapPack[] {
 }
 
 /**
- * The club's property line and areas on this phone, for the Map tab (every member, read only):
+ * The club's properties and areas on this phone, for the Map tab (every member, read only):
  * the club the radio hunts with (radioClub), as last synced or edited here. Null outside ClubProvider (free
  * users) and with no club.
  */
@@ -175,6 +183,23 @@ export const ClubGroundContext = createContext<ClubGround | null>(null);
 
 export function useClubGround(): ClubGround | null {
   return useContext(ClubGroundContext);
+}
+
+/**
+ * The property picked to look at (a tap on its name on the map, or Show on map on the Club tab):
+ * Fit fits it alone. Null: all of them. Kept while the app runs, never saved.
+ */
+export type PropertySelection = {
+  propertyId: string | null;
+  selectProperty(propertyId: string | null): void;
+};
+
+const NO_SELECTION: PropertySelection = { propertyId: null, selectProperty: () => undefined };
+
+export const PropertySelectionContext = createContext<PropertySelection>(NO_SELECTION);
+
+export function usePropertySelection(): PropertySelection {
+  return useContext(PropertySelectionContext);
 }
 
 /**
@@ -234,6 +259,7 @@ export function ClubStateProvider({
   const [inviteRefusals, setInviteRefusals] = useState<Record<string, InviteRefusal>>({});
   const [mapSentAt, setMapSentAt] = useState<Record<string, number>>({});
   const [mapBehind, setMapBehind] = useState(false);
+  const [selectedPropertyId, selectProperty] = useState<string | null>(null);
   /** When the last sync started (ms), and how many downloaded every club. */
   const lastSync = useRef(-Infinity);
   const downloads = useRef(0);
@@ -327,9 +353,14 @@ export function ClubStateProvider({
     },
     [db, reload],
   );
-  const saveLine = useCallback(
-    async (clubId: string, boundary: Polygon) =>
-      afterEdit(await queuePropertyLine(db, clubId, boundary, now())),
+  const saveProperty = useCallback(
+    async (clubId: string, property: { propertyId?: string | undefined; fields: PropertyFields }) =>
+      afterEdit((await queueProperty(db, clubId, property, now())).key),
+    [afterEdit, db, now],
+  );
+  const deleteProperty = useCallback(
+    async (clubId: string, propertyId: string) =>
+      afterEdit(await queuePropertyDelete(db, clubId, propertyId, now())),
     [afterEdit, db, now],
   );
   const saveStand = useCallback(
@@ -413,9 +444,10 @@ export function ClubStateProvider({
       reload,
       loadPlan,
       loadMembers,
-      saveLine,
+      saveProperty,
       saveStand,
       saveArea,
+      deleteProperty,
       deleteStand,
       deleteArea,
       refusedEdits,
@@ -429,6 +461,7 @@ export function ClubStateProvider({
       chooseRadioClub,
       clubs,
       deleteArea,
+      deleteProperty,
       deleteStand,
       dismissRefused,
       inviteRefusals,
@@ -442,7 +475,7 @@ export function ClubStateProvider({
       refusedEdits,
       reload,
       saveArea,
-      saveLine,
+      saveProperty,
       saveStand,
       session,
       signedIn,
@@ -450,15 +483,26 @@ export function ClubStateProvider({
     ],
   );
   const firstPaid = clubs.map(entitlementOf).find((e) => e !== null) ?? null;
+  // A selected property that is gone (deleted, another club on the radio) selects none.
+  const selectedId =
+    ground?.properties.some((p) => p.id === selectedPropertyId) === true
+      ? selectedPropertyId
+      : null;
+  const selection = useMemo<PropertySelection>(
+    () => ({ propertyId: selectedId, selectProperty }),
+    [selectedId],
+  );
 
   return (
     <ClubContext.Provider value={state}>
       <ClubEntitlementContext.Provider value={firstPaid}>
         <ClubMapPacksContext.Provider value={mapPacks}>
           <ClubGroundContext.Provider value={ground}>
-            <ClubMapBehindContext.Provider value={mapBehind}>
-              {children}
-            </ClubMapBehindContext.Provider>
+            <PropertySelectionContext.Provider value={selection}>
+              <ClubMapBehindContext.Provider value={mapBehind}>
+                {children}
+              </ClubMapBehindContext.Provider>
+            </PropertySelectionContext.Provider>
           </ClubGroundContext.Provider>
         </ClubMapPacksContext.Provider>
       </ClubEntitlementContext.Provider>

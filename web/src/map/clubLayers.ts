@@ -1,4 +1,4 @@
-// The club's areas and property line as MapLibre layers, drawn over everything in the style on
+// The club's areas and property lines as MapLibre layers, drawn over everything in the style on
 // every web map, flat and tilted (on the raised ground they drape over the terrain); the stands
 // and names ride on the map as markers (ClubMap's ClubMarkers). The areas are the shared
 // `areaLayers` (the app's AreasLayer draws them too); an area lit up from its row beside the map
@@ -20,8 +20,8 @@ export const CLUB_LAYER_IDS = {
 export interface ClubDrawing {
   /** Each area's id and boundary (a GeoJSON Polygon or MultiPolygon). */
   areas: readonly { id: string; boundary: { coordinates: unknown } }[];
-  /** The property line (a GeoJSON Polygon), if there is one. */
-  boundary: { coordinates: unknown } | null;
+  /** Every property's line (a GeoJSON Polygon or MultiPolygon). */
+  lines: readonly { coordinates: unknown }[];
   /** The area lit up from its row beside the map. */
   hotAreaId: string | null;
   /** Club areas' opacity (Layers' Low, Medium or Full). */
@@ -73,7 +73,7 @@ function hotAreaLayers(id: string, club: ClubDrawing): MapStyleLayer[] {
   ];
 }
 
-/** `style` with the club's areas and property line drawn over everything in it. */
+/** `style` with the club's areas and property lines drawn over everything in it. */
 export function withClubLayers(style: MapStyle, club: ClubDrawing): MapStyle {
   const sources: Record<string, MapStyleSource> = { ...style.sources };
   const layers: MapStyleLayer[] = [...style.layers];
@@ -94,9 +94,9 @@ export function withClubLayers(style: MapStyle, club: ClubDrawing): MapStyle {
     sources[id] = geojson([polygon(hot.boundary)]);
     layers.push(...hotAreaLayers(id, club));
   }
-  if (club.boundary) {
+  if (club.lines.length > 0) {
     const id = CLUB_LAYER_IDS.line;
-    sources[id] = geojson([polygon(club.boundary)]);
+    sources[id] = geojson(club.lines.map(polygon));
     layers.push(...propertyLineLayers(id, mapPictures[club.theme].line));
   }
   return { ...style, sources, layers };

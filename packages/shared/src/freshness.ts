@@ -38,9 +38,9 @@ export function classifyFreshness(ageMs: number): Freshness {
 /** A short form for the screen ("2 min") and a spoken form for screen readers ("2 minutes"). */
 export type Wording = { short: string; spoken: string };
 
-/** "1 minute", "2 minutes". */
-export const pluralize = (count: number, word: string) =>
-  `${count} ${word}${count === 1 ? '' : 's'}`;
+/** "1 minute", "2 minutes"; a word that takes another plural names it ("2 properties"). */
+export const pluralize = (count: number, word: string, plural = `${word}s`) =>
+  `${count} ${count === 1 ? word : plural}`;
 
 /** A length of time: "12s", "2 min", "3 hr", "2 days" (negative counts as 0). */
 export function formatDuration(ms: number): Wording {

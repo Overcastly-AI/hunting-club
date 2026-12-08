@@ -1,5 +1,6 @@
 /**
- * Stands and areas ("places"): members read, admins write. Each gets a mesh id,
+ * Stands and areas ("places"; properties are places too, with rules of their own in
+ * properties.ts): members read, admins write. Each gets a mesh id,
  * the short number the radio protocol sends instead of the UUID: per club and kind,
  * never reused (a radio holding an old id must never resolve it to a new place) and
  * never changed. The rule is shared (@huntclub/shared meshIds.ts): counted from 1 from
@@ -39,10 +40,12 @@ const PLACES = {
   stand: { entity: StandSchema, create: StandCreateSchema, update: StandUpdateSchema },
 } as const;
 type Places = typeof PLACES;
-export type Place<K extends PlaceKind> = z.output<Places[K]['entity']>;
+/** The places with the same plain rules (properties have their own: properties.ts). */
+type StandOrArea = keyof Places;
+export type Place<K extends StandOrArea> = z.output<Places[K]['entity']>;
 
 /** Items that may point at a place, by the attribute that holds its id. */
-const REFERENCES: Record<PlaceKind, { attr: string; collections: ClubCollection[] }> = {
+const REFERENCES: Record<StandOrArea, { attr: string; collections: ClubCollection[] }> = {
   area: { attr: 'areaId', collections: ['stand', 'harvest'] },
   stand: { attr: 'standId', collections: ['harvest'] },
 };
@@ -73,7 +76,46 @@ function placeFailure(e: unknown): never {
   throw e;
 }
 
-export async function createPlace<K extends PlaceKind>(
+/**
+ * Writes a new place under its mesh id (the rule above): the proposed (derived) one, with its
+ * claim, while no other place of the club and kind has it; else the next counted one.
+ * `items(meshId)` are the write's transaction items, the place's own put among them (the claim
+ * goes last); a failed transaction goes to `fail`. Returns the mesh id it was written under.
+ */
+export async function writeNewPlace(
+  ctx: Ctx,
+  place: { clubId: string; kind: PlaceKind; id: string; proposed: number | undefined },
+  items: (meshId: number) => TxItem[],
+  fail: (e: unknown) => never,
+): Promise<number> {
+  const { clubId, kind, id } = place;
+  /** Writes under `meshId`; false when only the claim failed (another place has that id). */
+  const write = async (meshId: number, claim: boolean): Promise<boolean> => {
+    const all = items(meshId);
+    if (claim) {
+      all.push({
+        put: { ...keys.meshIdClaim(clubId, kind, meshId), placeId: id },
+        condition: NOT_EXISTS,
+      });
+    }
+    try {
+      await transact(ctx, all);
+      return true;
+    } catch (e) {
+      const last = all.length - 1;
+      if (claim && e instanceof TransactionFailed && e.failed.size === 1 && e.failed.has(last)) {
+        return false;
+      }
+      return fail(e);
+    }
+  };
+  if (place.proposed !== undefined && (await write(place.proposed, true))) return place.proposed;
+  const counted = await allocateMeshId(ctx, clubId, kind);
+  await write(counted, false);
+  return counted;
+}
+
+export async function createPlace<K extends StandOrArea>(
   ctx: Ctx,
   actor: Actor,
   clubId: string,
@@ -84,39 +126,28 @@ export async function createPlace<K extends PlaceKind>(
   const { meshId: proposed, ...fields } = validate(PLACES[kind].create, input);
   const now = ctx.nowIso();
   const id = ctx.newId();
-  /**
-   * Writes the place with `meshId`. A proposed (derived) id also puts its claim, last; null when
-   * only the claim failed (another place of the club has that id).
-   */
-  const write = async (meshId: number, claim: boolean): Promise<Place<K> | null> => {
-    const place = { id, clubId, meshId, ...fields, createdAt: now, updatedAt: now };
-    const items: TxItem[] = [
+  const placeOf = (meshId: number) => ({
+    id,
+    clubId,
+    meshId,
+    ...fields,
+    createdAt: now,
+    updatedAt: now,
+  });
+  const meshId = await writeNewPlace(
+    ctx,
+    { clubId, kind, id, proposed },
+    (meshId) => [
       { check: keys.club(clubId), condition: EXISTS },
       ...areaCheck(clubId, 'areaId' in fields ? fields.areaId : undefined),
-      { put: { ...keys.inClub(clubId, kind, id), ...place }, condition: NOT_EXISTS },
-    ];
-    if (claim) {
-      items.push({
-        put: { ...keys.meshIdClaim(clubId, kind, meshId), placeId: id },
-        condition: NOT_EXISTS,
-      });
-    }
-    try {
-      await transact(ctx, items);
-    } catch (e) {
-      const last = items.length - 1;
-      if (claim && e instanceof TransactionFailed && e.failed.size === 1 && e.failed.has(last)) {
-        return null;
-      }
-      placeFailure(e);
-    }
-    return fromItem(PLACES[kind].entity, place) as Place<K>;
-  };
-  const kept = proposed === undefined ? null : await write(proposed, true);
-  return kept ?? (await write(await allocateMeshId(ctx, clubId, kind), false))!;
+      { put: { ...keys.inClub(clubId, kind, id), ...placeOf(meshId) }, condition: NOT_EXISTS },
+    ],
+    placeFailure,
+  );
+  return fromItem(PLACES[kind].entity, placeOf(meshId)) as Place<K>;
 }
 
-export async function listPlaces<K extends PlaceKind>(
+export async function listPlaces<K extends StandOrArea>(
   ctx: Ctx,
   actor: Actor,
   clubId: string,
@@ -135,7 +166,7 @@ export async function listPlaces<K extends PlaceKind>(
 }
 
 /** Edits a place. id, clubId and meshId are not editable (strict input rejects them). */
-export async function updatePlace<K extends PlaceKind>(
+export async function updatePlace<K extends StandOrArea>(
   ctx: Ctx,
   actor: Actor,
   clubId: string,
@@ -169,7 +200,7 @@ export async function deletePlace(
   ctx: Ctx,
   actor: Actor,
   clubId: string,
-  kind: PlaceKind,
+  kind: StandOrArea,
   id: string,
 ): Promise<void> {
   await authorizeClub(ctx, actor, clubId, 'writePlaces');
@@ -206,7 +237,7 @@ export async function deletePlace(
 }
 
 /** The four operations for one kind of place, with the kind fixed (typed API). */
-export function placeOperations<K extends PlaceKind>(kind: K) {
+export function placeOperations<K extends StandOrArea>(kind: K) {
   return {
     create: (ctx: Ctx, actor: Actor, clubId: string, input: z.input<Places[K]['create']>) =>
       createPlace(ctx, actor, clubId, kind, input),

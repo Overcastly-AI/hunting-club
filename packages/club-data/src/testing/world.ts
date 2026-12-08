@@ -9,6 +9,7 @@ import { DynamoDBDocumentClient, UpdateCommand } from '@aws-sdk/lib-dynamodb';
 import {
   DAY_MS,
   type ClubApiError,
+  type Polygon,
   type InviteCreate,
   type MemberRole,
   type StripeEventApply,
@@ -61,6 +62,7 @@ export class World {
   readonly data: ClubData;
   private readonly users = new Map<string, string>();
   private readonly clubs = new Map<string, string>();
+  private readonly properties = new Map<string, string>();
 
   private constructor(readonly tableName: string) {
     const client = new DynamoDBClient({
@@ -84,12 +86,21 @@ export class World {
    * Writes club fields straight to the stored item, below the request schemas: a club stored
    * before a rule existed (e.g. a property line the shared rule would now refuse).
    */
-  async storeClubFields(clubId: string, fields: Record<string, unknown>) {
+  storeClubFields(clubId: string, fields: Record<string, unknown>) {
+    return this.storeFields(keys.club(clubId), fields);
+  }
+
+  /** The same for a property (e.g. a line stored before the map-pack limit). */
+  storePropertyFields(clubId: string, propertyId: string, fields: Record<string, unknown>) {
+    return this.storeFields(keys.inClub(clubId, 'property', propertyId), fields);
+  }
+
+  private async storeFields(key: Record<string, string>, fields: Record<string, unknown>) {
     const set = setFields(fields, this.clock.now().toISOString());
     await this.raw.send(
       new UpdateCommand({
         TableName: this.tableName,
-        Key: keys.club(clubId),
+        Key: key,
         UpdateExpression: set.expression,
         ExpressionAttributeNames: set.names,
         ExpressionAttributeValues: set.values,
@@ -176,6 +187,22 @@ export class World {
     });
   }
 
+  /** A property of the club (its line POLYGON unless given), by name for `property`. */
+  async createProperty(clubName: string, name: string, boundary: Polygon = POLYGON) {
+    const property = await this.data.createProperty(SERVICE, this.club(clubName), {
+      name,
+      boundary,
+    });
+    this.properties.set(name, property.id);
+    return property;
+  }
+
+  property(name: string): string {
+    const id = this.properties.get(name);
+    if (!id) throw new Error(`unknown test property ${name}`);
+    return id;
+  }
+
   createArea(clubName: string, name: string) {
     return this.data.createArea(SERVICE, this.club(clubName), { name, boundary: POLYGON });
   }
@@ -210,8 +237,10 @@ export class World {
   /**
    * The standard world used by most tests:
    *   club "Oak Ridge": admin "ada", member "max", guest "gus" (valid pass),
-   *                     expired guest "eve", area "North 40", stand "Creek Stand"
-   *   club "Pine Hollow": admin "pat" (an outsider to Oak Ridge), stand "Ridge Ladder"
+   *                     expired guest "eve", property "Home Farm", area "North 40",
+   *                     stand "Creek Stand"
+   *   club "Pine Hollow": admin "pat" (an outsider to Oak Ridge), property "Pine Lease",
+   *                     stand "Ridge Ladder"
    *   "nora": signed-in user in no club
    *   both clubs have a radio key
    */
@@ -222,6 +251,8 @@ export class World {
     await world.addMember('Oak Ridge', 'max');
     await world.addMember('Oak Ridge', 'gus', 'guest', world.clock.inDays(1));
     await world.addMember('Oak Ridge', 'eve', 'guest', world.clock.inDays(-1));
+    await world.createProperty('Oak Ridge', 'Home Farm');
+    await world.createProperty('Pine Hollow', 'Pine Lease');
     const north40 = await world.createArea('Oak Ridge', 'North 40');
     await world.createStand('Oak Ridge', 'Creek Stand', north40.id);
     await world.createStand('Pine Hollow', 'Ridge Ladder');

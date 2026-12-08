@@ -47,7 +47,7 @@ export function MapStrip({ height, onPress, dataSource }: Props) {
   // With nobody out: where every map opens (the club's ground, the phone's last place or region).
   const ground = useClubGround();
   const opening = useMapOpening({
-    ground: propertyBounds({ boundary: ground?.boundary, areas: ground?.areas }),
+    ground: propertyBounds({ properties: ground?.properties, areas: ground?.areas }),
   });
   const compact = !!onPress;
   // Every hunter's name and how long ago they were heard (owner, 2026-12-08: rings alone were

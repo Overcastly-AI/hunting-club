@@ -15,7 +15,9 @@ import type {
   Plan,
   Member,
   MemberProfileUpdate,
-  Polygon,
+  Property,
+  PropertyCreate,
+  PropertyUpdate,
   Stand,
   Subscription,
   BasemapId,
@@ -56,8 +58,12 @@ export interface ClubApi {
   /** Forgets everything kept for the signed-in account (its selected club). On sign-out. */
   forgetUser(): void;
   createClub(request: ClubCreateRequest): Promise<Club>;
-  /** Admins: saves the club's property line (the shared rule checks it first); resolves to the club. */
-  savePropertyLine(boundary: Polygon): Promise<Club>;
+  /** The club's properties (each with its line, acreage and map pack). */
+  listProperties(): Promise<readonly Property[]>;
+  /** Admins: adds, renames, redraws and removes properties (the shared rule checks them first). */
+  createProperty(property: PropertyCreate): Promise<Property>;
+  updateProperty(id: string, patch: PropertyUpdate): Promise<Property>;
+  deleteProperty(id: string): Promise<void>;
   listMembers(): Promise<readonly Member[]>;
   /** The signed-in person's own name and initials in the club (any member may change theirs). */
   updateMyProfile(patch: MemberProfileUpdate): Promise<Member>;
@@ -91,10 +97,10 @@ export interface ClubApi {
   openBillingPortal(): Promise<string>;
   /** Harvests in the club the admin may see (theirs, plus everyone's shared ones). */
   listHarvests(): Promise<readonly Harvest[]>;
-  /** The club's offline map packs (of its property line). */
+  /** The club's offline map packs (one per property and basemap). */
   listMapPacks(): Promise<readonly MapPack[]>;
-  /** Starts building a pack of the property for one basemap; resolves to the estimate. */
-  requestMapPack(basemap: BasemapId): Promise<MapPackRequestResponse>;
+  /** Starts building a pack of one property for one basemap; resolves to the estimate. */
+  requestMapPack(propertyId: string, basemap: BasemapId): Promise<MapPackRequestResponse>;
   /** Plans on sale (active only). */
   listPlans(): Promise<readonly Plan[]>;
   /** Starts Stripe Checkout (with the free trial) for the club; resolves to the Stripe page to open. */

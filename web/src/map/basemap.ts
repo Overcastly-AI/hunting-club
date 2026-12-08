@@ -59,31 +59,35 @@ export function storeLayerChoices(choices: LayerChoices): void {
 }
 
 /**
- * The pack drawn under the plan: the newest ready one of the `prefer`red basemap (aerial, the
- * picture the design is drawn for, unless the map shows another), else the newest ready one.
- * None while every pack is building or failed.
+ * The packs drawn under the plan, one per property: each property's newest ready one of the
+ * `prefer`red basemap (aerial, the picture the design is drawn for, unless the map shows
+ * another), else its newest ready one. None while every pack is building or failed.
  */
-export function basemapPack(
+export function basemapPacks(
   packs: readonly MapPack[] | undefined,
   prefer: BasemapId = CLUB_MAP_BASEMAP,
-): ReadyPack | undefined {
+): ReadyPack[] {
   const ready = (packs ?? [])
     .filter((p): p is ReadyPack => p.status === 'ready' && basemapBySource(p.source) !== undefined)
     .sort((a, b) => Date.parse(b.builtAt) - Date.parse(a.builtAt));
-  return ready.find((p) => basemapBySource(p.source)!.id === prefer) ?? ready[0];
+  const properties = [...new Set(ready.map((p) => p.propertyId))];
+  return properties.map((id) => {
+    const its = ready.filter((p) => p.propertyId === id);
+    return its.find((p) => basemapBySource(p.source)!.id === prefer) ?? its[0]!;
+  });
 }
 
 /**
  * A club map's layers and pack, as My club draws them: the layer choices this browser made
  * last (pass `layers` and `setLayers` to ClubMap's `layers` and `onLayersChange`), remembered
- * across reloads so every club map opens the same way, and the club's newest ready pack of the
- * chosen basemap's base (ClubMap's `pack`), which still shows when the tile hosts cannot be reached.
+ * across reloads so every club map opens the same way, and each property's newest ready pack of
+ * the chosen basemap's base (ClubMap's `packs`), which still shows when the tile hosts cannot be reached.
  * `saved` is each basemap with a ready pack (its Layers badge reads Offline).
  */
 export function useClubBasemap(packs: readonly MapPack[] | undefined): {
   layers: LayerChoices;
   setLayers: (layers: LayerChoices) => void;
-  pack: ReadyPack | undefined;
+  packs: ReadyPack[];
   saved: BasemapId[];
 } {
   const [layers, setLayersState] = useState<LayerChoices>(storedLayerChoices);
@@ -97,7 +101,7 @@ export function useClubBasemap(packs: readonly MapPack[] | undefined): {
   return {
     layers,
     setLayers,
-    pack: basemapPack(packs, baseOf(layers.basemap)),
+    packs: basemapPacks(packs, baseOf(layers.basemap)),
     saved,
   };
 }

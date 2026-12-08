@@ -31,7 +31,7 @@ import { shapeOverlay, useShapeOverlay } from '../chat/shapeOverlay';
 import { useCheckInState, useClubStands } from '../checkin/CheckInRadio';
 import { overdueTime } from '../checkin/overdueNote';
 import { clubPlaceNames, sortStands, type ClubStand } from '../checkin/placement';
-import { useClubGround, useClubMapPacks } from '../club/ClubProvider';
+import { useClubGround, useClubMapPacks, usePropertySelection } from '../club/ClubProvider';
 import { HarvestSheet } from '../harvest/HarvestSheet';
 import { CheckOutSheet } from '../checkin/CheckOutSheet';
 import { AskForHandSheet } from '../safety/components/AskForHandSheet';
@@ -61,6 +61,9 @@ import {
   type MapOpening,
   type MapResetTarget,
   type OverlayId,
+  propertyNamePlaces,
+  propertyOfLabelId,
+  PROPERTY_PICK,
 } from '@huntclub/shared';
 
 import { useClubEntitlement } from '../club/entitlement';
@@ -86,14 +89,14 @@ import { YouMarker } from './components/YouMarker';
 import { useNow } from '../hooks/useNow';
 import { useReduceMotion } from '../hooks/useReduceMotion';
 import { useMapData, type MapDataSource } from './dataSource';
-import { clubPackFor, PROPERTY_FIT_PAD, propertyBounds } from './clubGround';
+import { clubPacksFor, fittedProperties, PROPERTY_FIT_PAD, propertyBounds } from './clubGround';
 import { boundsAround, cameraViewOf, distanceMeters, formatDistance, type CameraView } from './geo';
 import { describeMeshStatus } from './meshStatus';
 import type { Bounds } from './tiles';
 import { flyToPosition, initialViewOf, moveCameraTo } from './resetCamera';
 import { useLayerChoices } from './useLayerChoices';
 import { placeOf } from './place';
-import { mapLabels } from './mapLabels';
+import { mapLabels, splitPropertyNames } from './mapLabels';
 import { savedAreasOf, viewNotSaved } from './mapPacks';
 import { useMapPacks } from './useMapPacks';
 import { useYourLocation } from './useYourLocation';
@@ -218,17 +221,28 @@ export function MapScreen({
   const { position: you, locate } = useYourLocation({ watchIfAllowed: true });
   const { packs, progress, start, remove } = useMapPacks();
 
-  const clubPacks = useClubMapPacks();
-  const clubPack = clubPackFor(clubPacks, basemap);
+  const allClubPacks = useClubMapPacks();
+  const clubPacks = clubPacksFor(allClubPacks, basemap);
   // The basemap and the overlays on (the shared style catalog), restyled only when they change.
   const textScale = useTextScale().scale;
-  const { style: mapStyle, onLight, theme: styleTheme } = useMapStyle(choices, clubPack);
+  const { style: mapStyle, onLight, theme: styleTheme } = useMapStyle(choices, clubPacks);
   // The club's stands with who is in each now: the nearest stand offered is always an open one.
   const clubStands = useClubStands(radio);
-  // The club's property line and areas as saved on this phone: every member sees them, offline
+  // The club's properties and areas as saved on this phone: every member sees them, offline
   // too, with or without a radio (read only; admins change them in the club map editor).
   const ground = useClubGround();
   const groundAreas = ground?.areas;
+  const groundProperties = ground?.properties;
+  // The property picked (its name tapped here, or Show on map on the Club tab): Fit fits it.
+  const { propertyId: selectedProperty, selectProperty } = usePropertySelection();
+  // Every property's name and acreage, placed by the same rule after the areas' (it gives way).
+  const namedGround = useMemo(
+    () => [
+      ...(layers.areas ? (groundAreas ?? []) : []),
+      ...propertyNamePlaces(groundProperties ?? []),
+    ],
+    [groundProperties, groundAreas, layers.areas],
+  );
 
   const conditionsPlace = you ?? (view.zoom >= CONDITIONS_MIN_ZOOM ? view.center : null);
   const weather = useConditions(conditionsPlace, now);
@@ -280,7 +294,7 @@ export function MapScreen({
     () =>
       mapLabels(
         layers.stands ? data.openStands : [],
-        layers.areas ? (groundAreas ?? []) : [],
+        namedGround,
         view,
         size,
         selectedStand,
@@ -294,9 +308,8 @@ export function MapScreen({
     [
       data.openStands,
       data.hunters,
-      groundAreas,
+      namedGround,
       layers.stands,
-      layers.areas,
       layers.hunters,
       view,
       size,
@@ -344,13 +357,16 @@ export function MapScreen({
     setSelectedStand(null);
   }, [show]);
 
-  // The club's ground (propertyBounds); nothing for a free party.
+  // The club's ground (propertyBounds): all of it where the map opens and resets; Fit property
+  // fits the one picked, else all of them. Nothing for a free party.
   const property = propertyBounds({
-    boundary: ground?.boundary,
+    properties: groundProperties,
     areas: groundAreas,
-    pack: clubPack,
+    packs: clubPacks,
     stands: clubStands,
   });
+  const fitted = groundProperties && fittedProperties(groundProperties, selectedProperty);
+  const fitTarget = selectedProperty ? propertyBounds({ properties: fitted }) : property;
   // Fit property frames it in the open map, as the web does (openMapInsets): under the pill,
   // above a bottom sheet and its footer line, or beside a side sheet; inside the safe area.
   const fitPadding = useCallback(() => {
@@ -392,10 +408,35 @@ export function MapScreen({
     const position = await locate();
     if (position) flyToYou(position);
   }, [resetTarget, moveTo, flyToYou, locate]);
+  const fitCamera = useCallback(() => {
+    if (fitTarget) cameraRef.current?.fitBounds(fitTarget, { padding: fitPadding() });
+  }, [fitTarget, fitPadding]);
   const fitProperty = useCallback(() => {
-    if (property) cameraRef.current?.fitBounds(property, { padding: fitPadding() });
+    fitCamera();
     setPanel(null);
-  }, [property, fitPadding]);
+  }, [fitCamera]);
+  // A property picked (here or on the Club tab): the map fits it at once.
+  const fitPicked = useEffectEvent(fitCamera);
+  useEffect(() => {
+    if (selectedProperty) fitPicked();
+  }, [selectedProperty]);
+  // A tap on a property's name picks it (Fit fits it alone); a tap on the picked one, all again.
+  const onPropertyNamePress = useCallback(
+    (labelId: string) => {
+      const id = propertyOfLabelId(labelId);
+      selectProperty(id === selectedProperty ? null : id);
+    },
+    [selectProperty, selectedProperty],
+  );
+  const propertyNameSpoken = useCallback(
+    (labelId: string) => {
+      const id = propertyOfLabelId(labelId);
+      const name = groundProperties?.find((p) => p.id === id)?.name ?? '';
+      return id === selectedProperty ? PROPERTY_PICK.picked(name) : PROPERTY_PICK.pick(name);
+    },
+    [groundProperties, selectedProperty],
+  );
+  const placedNames = splitPropertyNames(labels.areas);
   // With no view asked for, the map opens where every map opens (the shared mapOpening, you
   // first as its reset goes): a fly to your first fix, the property or the area saved last fitted
   // to the open map at once, or
@@ -493,9 +534,8 @@ export function MapScreen({
   // so the chrome stays within its 25% (docs/DESIGN.md "Map chrome").
   const notSaved =
     viewNotSaved(view, [
-      ...savedAreasOf(TILE_SERVICES[baseService(basemap)].source, packs),
-      // The club's pack is the one drawn for this basemap (clubPackFor): it covers it offline.
-      ...(clubPack ? [clubPack.bounds] : []),
+      // The club's packs are the ones drawn for this basemap (clubPacksFor): they cover it offline.
+      ...savedAreasOf(TILE_SERVICES[baseService(basemap)].source, packs, clubPacks),
     ]) && !overlay;
   // The one slot over the footer line (the legend chip, else the "Not saved" line): over it,
   // never on the scale bar or the credit, beside a side sheet with it.
@@ -564,8 +604,15 @@ export function MapScreen({
               opacity={overlayOpacity(choices, 'areas')}
             />
           ) : null}
-          {ground?.boundary ? <PropertyLineLayer id="club-line" shape={ground.boundary} /> : null}
-          <AreaNames labels={labels.areas} />
+          {groundProperties?.length ? (
+            <PropertyLineLayer id="club-line" shapes={groundProperties.map((p) => p.boundary)} />
+          ) : null}
+          <AreaNames labels={placedNames.areas} />
+          <AreaNames
+            labels={placedNames.properties}
+            onPress={onPropertyNamePress}
+            spoken={propertyNameSpoken}
+          />
           <MapLayers
             data={data}
             alerts={alerts}
@@ -780,7 +827,7 @@ export function MapScreen({
         }}
         {...(hasAreas ? {} : { hidden: ['areas'] as const })}
         packs={packs}
-        clubPack={clubPack}
+        clubPacks={clubPacks}
         progress={progress}
         saving={{
           onDownload: () => void openDownload('layers'),

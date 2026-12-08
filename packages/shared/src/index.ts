@@ -28,6 +28,7 @@ export * from './mapStyle';
 export * from './mapCredit';
 export * from './edgeDashes';
 export * from './propertyLine';
+export * from './properties';
 export * from './draw';
 export * from './standDraft';
 export * from './standMove';

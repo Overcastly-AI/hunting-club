@@ -233,8 +233,9 @@ export interface DrawSubject {
 }
 
 export const DRAW_SUBJECTS = {
-  line: {
-    noun: 'property line',
+  /** A property: its line (the club's other properties are checked on Done: checkProperty). */
+  property: {
+    noun: 'property',
     corners: 'Property line corners',
     rule: propertyLineProblem,
     problems: PROPERTY_LINE_PROBLEMS,
@@ -249,7 +250,7 @@ export const DRAW_OPEN = 'Close the shape to save it: tap the first corner, or C
 export const drawStillNeeded = (subject: DrawSubject, problem: string) =>
   problem === 'open' ? DRAW_OPEN : (subject.problems[problem] ?? problem);
 
-/** The editing pill's one line: "Drawing property line". */
+/** The editing pill's one line: "Drawing property". */
 export const drawTitle = (subject: DrawSubject) => `Drawing ${subject.noun}`;
 
 /** The editing pill's buttons (docs/DESIGN.md "Map chrome" 7), the same on the web and in the app. */
@@ -300,14 +301,14 @@ export const MOVE_SHAPE_HOW = `To move the whole shape, drag its middle handle, 
 
 /**
  * What an admin can start on the club map (docs/DESIGN.md "Map chrome" 7: the web's "+" menu
- * and the app editor's resting sheet): add a stand or an area, or draw (edit) the property line.
+ * and the app editor's resting sheet): add a stand, an area or a property (its name and line).
  */
 export const EDIT_MENU = {
   /** The menu's button: its visible word, and its full name (spoken, the tooltip). */
   open: { label: 'Add', name: 'Add or edit on the map' },
   addStand: 'Add stand',
   addArea: 'Add area',
-  line: (hasLine: boolean) => (hasLine ? 'Edit property line' : 'Draw property line'),
+  addProperty: 'Add property',
   /** A saved place's row, which opens it in its editor: "Edit North 40". */
   edit: (name: string) => `Edit ${name}`,
 } as const;

@@ -118,7 +118,7 @@ it('lists everyone out in two-line cards: the name and time on one line, the pla
 });
 
 it('with no club ground yet, frames everyone out as before', async () => {
-  const map = await renderBoard({ boundary: null, areas: [] });
+  const map = await renderBoard({ properties: [], areas: [] });
   expect(map.queryByTestId('source:club-line')).toBeNull();
   // Around the club's stands (propertyBounds), holding everyone out.
   expect(holdsHunters(framed()!)).toBe(true);

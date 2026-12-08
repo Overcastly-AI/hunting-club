@@ -5,6 +5,7 @@ import {
   ClubApiRequestError,
   DEFAULT_LAYER_CHOICES,
   PROPERTY_LINE_PROBLEMS,
+  PROPERTY_PROBLEMS,
   propertyLineProblem,
   shapeAcres,
   type Polygon,
@@ -20,7 +21,7 @@ import { useState, type ComponentProps } from 'react';
 import { ClubMap, DRAW_PADDING } from '../map/ClubMap';
 import { CLUB_LAYER_IDS, withClubLayers } from '../map/clubLayers';
 import { DEFAULT_VIEW, panView, VIEW_ZOOM, viewProjection, zoomView } from '../map/plan';
-import { SAMPLE_PLAN } from '../map/sampleProperty';
+import { SAMPLE_GEOMETRY, SAMPLE_PLAN } from '../map/sampleProperty';
 import { renderSignedIn } from '../testing/app';
 import { sampleData } from '../testing/fakeClubApi';
 import {
@@ -31,7 +32,8 @@ import {
   ground,
   MAP_H,
   MAP_W,
-  openLineEditor,
+  addToMap,
+  openPropertyEditor,
   tap,
   touchTap,
   translateOf,
@@ -88,7 +90,7 @@ describe("the map's ground", () => {
     // Hunt Hybrid by default, in the page's theme (dark, the web's default), the club over it.
     expect(ground.style).toEqual(
       withClubLayers(buildMapStyle(DEFAULT_LAYER_CHOICES, { theme: 'dark' }), {
-        ...SAMPLE_PLAN,
+        ...SAMPLE_GEOMETRY,
         hotAreaId: null,
         areaOpacity: overlayOpacity(DEFAULT_LAYER_CHOICES, 'areas'),
         theme: 'dark',
@@ -199,7 +201,7 @@ describe("the map's ground", () => {
     expect(zoomOf({ areas: [farArea], stands: [farStand] })).toEqual(lineOnly);
     expect(Number(lineOnly[0])).toBeGreaterThan(13);
     // With no line, it opens on the areas and stands.
-    const noLine = zoomOf({ boundary: undefined, areas: [farArea], stands: [] });
+    const noLine = zoomOf({ properties: [], areas: [farArea], stands: [] });
     expect(Number(noLine[0])).toBeGreaterThan(13);
   });
 
@@ -248,14 +250,16 @@ describe("the map's ground", () => {
 const corners = () => within(screen.getByRole('group', { name: 'Property line corners' }));
 const cornerAt = translateOf;
 
-/** My club for a club with no property line yet, zoomed in to about 2 m per px. */
+/** The sample property's name (the migration names a club's first property after the club). */
+const PROPERTY = sampleData().properties[0]!.name;
+
+/** My club for a club with no property yet, zoomed in to about 2 m per px, adding one. */
 async function noLineYet() {
   const data = sampleData();
-  const { boundary: _none, ...club } = data.club!;
-  const view = await renderSignedIn({ ...data, club, areas: [], stands: [] });
+  const view = await renderSignedIn({ ...data, properties: [], areas: [], stands: [] });
   for (let i = 0; i < 12; i++) fireEvent.keyDown(ground(), { key: '+' });
-  const save = vi.spyOn(view.client, 'updateClub');
-  await openLineEditor('Draw property line');
+  const save = vi.spyOn(view.client, 'createProperty');
+  await addToMap('property');
   return { ...view, save, data };
 }
 
@@ -296,15 +300,17 @@ describe('drawing the property line on My club', () => {
     );
     fireEvent.click(screen.getByRole('button', { name: 'Done' }));
     await waitFor(() => expect(save).toHaveBeenCalledTimes(1));
-    const [, patch] = save.mock.calls[0]!;
-    const boundary = patch.boundary as Polygon;
+    const [, created] = save.mock.calls[0]!;
+    // A new club's first property is named after the club, its acres its line's.
+    expect(created.name).toBe(PROPERTY);
+    expect(created.acreage).toBeUndefined();
+    const boundary = created.boundary as Polygon;
     expect(boundary.type).toBe('Polygon');
     expect((boundary.coordinates[0] as unknown[]).length).toBe(5);
     expect(propertyLineProblem(boundary)).toBeNull();
-    // Saved: the line is the club's, and the "+" menu offers to edit it.
-    await openAddMenu();
-    expect(screen.getByRole('menuitem', { name: 'Edit property line' })).toBeTruthy();
-    expect(screen.getByText('Property line saved')).toBeTruthy();
+    // Saved: the property is the club's, and its row in Stands and areas opens it again.
+    expect(await screen.findByRole('button', { name: `Edit ${PROPERTY}` })).toBeTruthy();
+    expect(screen.getByText('Property saved')).toBeTruthy();
     // MapLibre draws it, where the ground says.
     expect(liveGround()!.style.layers.map((l) => l.id)).toContain(`${CLUB_LAYER_IDS.line}-stroke`);
     expect(ground().getAttribute('data-line')).toMatch(/^[-\d.]+ [-\d.]+ [-\d.]+ [-\d.]+$/);
@@ -369,7 +375,7 @@ describe('drawing the property line on My club', () => {
     expect(save).not.toHaveBeenCalled();
     expect(screen.queryByRole('group', { name: 'Property line corners' })).toBeNull();
     await openAddMenu();
-    expect(screen.getByRole('menuitem', { name: 'Draw property line' })).toBeTruthy();
+    expect(screen.getByRole('menuitem', { name: 'Add property' })).toBeTruthy();
     expect(document.querySelector(slot('pill'))).toBeTruthy();
     expect(ground().querySelectorAll(slot('propertyLine'))).toHaveLength(0);
   });
@@ -379,8 +385,8 @@ describe('drawing the property line on My club', () => {
     await screen.findByRole('button', { name: ADD_MENU });
     // Far out first (the audit's refit to 1,000 ft): the editor brings the property back.
     for (let i = 0; i < 3; i++) fireEvent.keyDown(ground(), { key: '-' });
-    const save = vi.spyOn(view.client, 'updateClub');
-    await openLineEditor('Edit property line');
+    const save = vi.spyOn(view.client, 'updateProperty');
+    await openPropertyEditor(PROPERTY);
     // The line is closed, and its corners fill the open map: within the padding under the pill
     // and at the sides, touching it on the side that binds, never closer than a 48 px target.
     const points = corners()
@@ -404,13 +410,12 @@ describe('drawing the property line on My club', () => {
     fireEvent.keyDown(corners().getByRole('button', { name: /^Corner 4 of 6/ }), { key: 'Delete' });
     fireEvent.click(screen.getByRole('button', { name: 'Done' }));
     await waitFor(() => expect(save).toHaveBeenCalledTimes(1));
-    expect((save.mock.calls[0]![1].boundary as Polygon).coordinates[0]).toHaveLength(6);
+    expect((save.mock.calls[0]![2].boundary as Polygon).coordinates[0]).toHaveLength(6);
   });
 
   it("edits the club's line from the Needs you row too, and says why the club service refused a save", async () => {
     const data = sampleData();
-    const { boundary: _none, ...club } = data.club!;
-    const view = await renderSignedIn({ ...data, club, areas: [], stands: [] });
+    const view = await renderSignedIn({ ...data, properties: [], areas: [], stands: [] });
     const needs = (await screen.findByRole('heading', { level: 2, name: /^Needs you/ })).closest(
       'section',
     )!;
@@ -424,7 +429,7 @@ describe('drawing the property line on My club', () => {
     tap(630, 170);
     tap(630, 470);
     fireEvent.click(screen.getByRole('button', { name: 'Close shape' }));
-    vi.spyOn(view.client, 'updateClub').mockRejectedValueOnce(
+    vi.spyOn(view.client, 'createProperty').mockRejectedValueOnce(
       new ClubApiRequestError('network', 0),
     );
     await act(async () => {
@@ -438,12 +443,16 @@ describe('drawing the property line on My club', () => {
   });
 });
 
-/** My club with the sample property, its line open in the editor and the club API watched. */
-async function editLine() {
-  const view = await renderSignedIn();
+/**
+ * My club with the sample property, its line open in the editor and the club API watched; with
+ * `noAreas`, a club with no areas yet (a line moved or redrawn away from its areas is refused).
+ */
+async function editLine(noAreas = false) {
+  const data = sampleData();
+  const view = await renderSignedIn(noAreas ? { ...data, areas: [], stands: [] } : data);
   await screen.findByRole('button', { name: ADD_MENU });
-  const save = vi.spyOn(view.client, 'updateClub');
-  await openLineEditor('Edit property line');
+  const save = vi.spyOn(view.client, 'updateProperty');
+  await openPropertyEditor(PROPERTY);
   return { ...view, save };
 }
 
@@ -451,7 +460,7 @@ const points = () =>
   corners()
     .getAllByRole('button')
     .map((c) => cornerAt(c));
-const handle = () => screen.getByRole('button', { name: /^Move the whole property line/ });
+const handle = () => screen.getByRole('button', { name: /^Move the whole property/ });
 const tool = (name: string) => screen.getByRole('button', { name }) as HTMLButtonElement;
 
 describe('moving and redrawing the property line by touch (UAT 2026-12-05, iPhone)', () => {
@@ -475,7 +484,7 @@ describe('moving and redrawing the property line by touch (UAT 2026-12-05, iPhon
   });
 
   it('moves the whole line far away with Move shape to the cross, keeping its acres, and saves it there', async () => {
-    const { save } = await editLine();
+    const { save } = await editLine(true);
     // Pan a long way (the hunter's own place): the map moves, the line stays where it is.
     for (let i = 0; i < 6; i++) fireEvent.keyDown(ground(), { key: 'ArrowRight', shiftKey: true });
     fireEvent.click(tool('Move shape to the cross'));
@@ -489,14 +498,26 @@ describe('moving and redrawing the property line by touch (UAT 2026-12-05, iPhon
     expect(translateOf(handle())[0]).toBeCloseTo(hx, 0);
     fireEvent.click(tool('Done'));
     await waitFor(() => expect(save).toHaveBeenCalledTimes(1));
-    const moved = save.mock.calls[0]![1].boundary as Polygon;
+    const moved = save.mock.calls[0]![2].boundary as Polygon;
     expect(propertyLineProblem(moved)).toBeNull();
     expect(moved).not.toEqual(SAMPLE_PROPERTY.boundary);
     expect(shapeAcres(moved)).toBeCloseTo(shapeAcres(SAMPLE_PROPERTY.boundary), 0);
   });
 
-  it('removes a corner with a finger tap and Remove corner, and starts over to draw a new line', async () => {
+  it('refuses a line moved off its areas, naming the area it leaves outside, and sends nothing', async () => {
     const { save } = await editLine();
+    for (let i = 0; i < 6; i++) fireEvent.keyDown(ground(), { key: 'ArrowRight', shiftKey: true });
+    fireEvent.click(tool('Move shape to the cross'));
+    fireEvent.click(tool('Done'));
+    const [area] = sampleData().areas;
+    expect((await screen.findByRole('alert')).textContent).toBe(
+      PROPERTY_PROBLEMS.leavesZoneOutside(area!.name),
+    );
+    expect(save).not.toHaveBeenCalled();
+  });
+
+  it('removes a corner with a finger tap and Remove corner, and starts over to draw a new line', async () => {
+    const { save } = await editLine(true);
     const n = points().length;
     expect(tool('Remove corner').disabled).toBe(true);
     touchTap(corners().getByRole('button', { name: new RegExp(`^Corner 2 of ${n}`) }));
@@ -512,7 +533,7 @@ describe('moving and redrawing the property line by touch (UAT 2026-12-05, iPhon
     fireEvent.click(tool('Close shape'));
     fireEvent.click(tool('Done'));
     await waitFor(() => expect(save).toHaveBeenCalledTimes(1));
-    expect((save.mock.calls[0]![1].boundary as Polygon).coordinates[0]).toHaveLength(4);
+    expect((save.mock.calls[0]![2].boundary as Polygon).coordinates[0]).toHaveLength(4);
   });
 });
 
@@ -527,12 +548,12 @@ describe('drawing is its own mode', () => {
     } as DOMRect);
     const { save } = await noLineYet();
     expect(screen.queryByRole('group', { name: 'Map controls' })).toBeNull();
-    const pill = within(screen.getByRole('group', { name: 'Drawing property line' }));
+    const pill = within(screen.getByRole('group', { name: 'Drawing property' }));
     expect(pill.getByRole('button', { name: 'Done' })).toBeTruthy();
     expect(pill.getByRole('button', { name: 'Cancel' })).toBeTruthy();
     // The draw bar is the sheet's one line, so it shows at the peek.
     const sheet = screen.getByRole('region', { name: 'Club panel' });
-    const bar = within(within(sheet).getByRole('group', { name: 'Drawing the property line' }));
+    const bar = within(within(sheet).getByRole('group', { name: 'Drawing the property' }));
     expect(bar.getByText('0 corners')).toBeTruthy();
     expect(sheet.querySelector(`${slot('sheetHandle')} ${slot('drawBar')}`)).toBeTruthy();
     expect(sheet.getAttribute('data-detent')).toBe('peek');

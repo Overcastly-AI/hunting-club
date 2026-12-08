@@ -3,6 +3,7 @@
 // and stand labels. Jest has no layout, so each piece's rect comes from what it rendered: its
 // position and size styles, and for the pieces sized by their words (the pill, the footer) the
 // shared text-width estimate of the words it drew.
+import { type ReactNode, useMemo, useState } from 'react';
 import {
   BASEMAP_LAYER_IDS,
   BASEMAP_LAYERS,
@@ -65,7 +66,7 @@ import type { TestInstance } from 'test-renderer';
 
 import { HUNTER_NAMES, heardOccupancy } from '../../test-utils/checkInFixtures';
 import { CheckInRadioContext, type CheckInRadio } from '../../checkin/CheckInRadio';
-import { ClubGroundContext } from '../../club/ClubProvider';
+import { ClubGroundContext, PropertySelectionContext } from '../../club/ClubProvider';
 import { ClubEntitlementContext } from '../../club/entitlement';
 import type { ClubGround } from '../../club/store';
 import { tabBarHeight } from '../../navigation/tabBarLayout';
@@ -458,17 +459,20 @@ const STANDS = [
   { ...openStandFixture, id: 'b', name: 'Big Oak Ladder', position: { lat: 40.8, lon: -77.8498 } },
 ];
 
+/** The club's first property's line, around the map's opening centre. */
+const HOME_LINE = propertyLinePolygon([
+  [-77.866, 40.804],
+  [-77.854, 40.804],
+  [-77.854, 40.796],
+  [-77.866, 40.796],
+]);
+
 /**
- * The club's property line around the map's opening centre, and one area inside it, as a
- * member's phone has them saved (the Map tab reads them from ClubProvider).
+ * The club's property around the map's opening centre, and one area inside it, as a member's
+ * phone has them saved (the Map tab reads them from ClubProvider).
  */
 const GROUND: ClubGround = {
-  boundary: propertyLinePolygon([
-    [-77.866, 40.804],
-    [-77.854, 40.804],
-    [-77.854, 40.796],
-    [-77.866, 40.796],
-  ]),
+  properties: [{ id: 'home', name: 'Home Farm', boundary: HOME_LINE, synced: true }],
   areas: [
     {
       id: 'north',
@@ -490,6 +494,15 @@ const GROUND: ClubGround = {
  */
 const OPENING_ZOOM = mapChrome.labels.minZoom - 1;
 const OPENING = { center: [-77.86, 40.8] as [number, number], zoom: OPENING_ZOOM };
+
+/** The property picked on the map, kept as ClubProvider keeps it. */
+function Selecting({ children }: { children: ReactNode }) {
+  const [propertyId, selectProperty] = useState<string | null>(null);
+  const value = useMemo(() => ({ propertyId, selectProperty }), [propertyId]);
+  return (
+    <PropertySelectionContext.Provider value={value}>{children}</PropertySelectionContext.Provider>
+  );
+}
 
 async function showMap({
   checkedIn = false,
@@ -523,13 +536,15 @@ async function showMap({
         value={{ clubId: 'c1', clubName: 'Pine Ridge Hunt Club', featuresUntil: NOW + 1e9 }}
       >
         <ClubGroundContext.Provider value={ground}>
-          <CheckInRadioContext.Provider value={radio}>
-            <MapScreen
-              dataSource={store}
-              {...(initialView ? { initialView } : {})}
-              {...(layers ? { layers } : {})}
-            />
-          </CheckInRadioContext.Provider>
+          <Selecting>
+            <CheckInRadioContext.Provider value={radio}>
+              <MapScreen
+                dataSource={store}
+                {...(initialView ? { initialView } : {})}
+                {...(layers ? { layers } : {})}
+              />
+            </CheckInRadioContext.Provider>
+          </Selecting>
         </ClubGroundContext.Provider>
       </ClubEntitlementContext.Provider>,
       theme,
@@ -834,14 +849,23 @@ describe("the club's property line and areas", () => {
     });
     expect(screen.queryByTestId('area-label')).toBeNull();
     await fireEvent(map(), 'regionDidChange', region({ zoom: mapChrome.labels.minZoom + 1 }));
-    expect(screen.getByTestId('area-label')).toHaveTextContent(/North 40/);
+    // The area's name, and the property's with its acreage.
+    const [areaName, propertyName] = screen.getAllByTestId('area-label');
+    expect(areaName).toHaveTextContent(/^(North 40)+$/);
+    // (cut to the label's width where it runs long, the name first).
+    expect(propertyName).toHaveTextContent(/^Home Farm · [\d,]+/);
   });
 
   it('gives a member nothing to edit: names take no taps, and no Add or Edit anywhere', async () => {
     await showMap({ ground: GROUND });
     await fireEvent(map(), 'regionDidChange', region({ zoom: mapChrome.labels.minZoom + 1 }));
-    expect(byId('area-label').props.pointerEvents).toBe('none');
-    expect(screen.queryByTestId('area-button', { includeHiddenElements: true })).toBeNull();
+    expect(screen.getAllByTestId('area-label')[0]!.props.pointerEvents).toBe('none');
+    // The property's name only picks it for Fit property: never an editor.
+    expect(
+      screen
+        .queryAllByTestId('area-button', { includeHiddenElements: true })
+        .map((b) => b.props.accessibilityLabel),
+    ).toEqual(['Fit Home Farm']);
     const hidden = { includeHiddenElements: true };
     expect(screen.queryByLabelText(EDIT_MENU.open.name, hidden)).toBeNull();
     expect(screen.queryByText(EDIT_MENU.addArea, hidden)).toBeNull();
@@ -880,6 +904,35 @@ describe("the club's property line and areas", () => {
     expect(paint('club-line-stroke')).toEqual(stroke!.paint);
   });
 
+  it('Fit property fits every property, or the one whose name was tapped', async () => {
+    const EAST_LINE = propertyLinePolygon([
+      [-77.854, 40.804],
+      [-77.844, 40.804],
+      [-77.844, 40.796],
+      [-77.854, 40.796],
+    ]);
+    const east = { id: 'east', name: 'Pine Lease', boundary: EAST_LINE, synced: true };
+    await showMap({ ground: { ...GROUND, properties: [...GROUND.properties, east] } });
+    const { fakeCamera } = jest.requireActual('../../test-utils/fakeMapLibre');
+    const fit = () => screen.getByRole('button', { name: CONTROL_LABELS.fitProperty });
+    const fitted = () => fakeCamera.fitBounds.mock.calls.at(-1)[0];
+    // Both lines drawn in the one layer.
+    expect(byId('layer:club-line-stroke')).toBeTruthy();
+    await fireEvent.press(fit());
+    expect(fitted()).toEqual([-77.866, 40.796, -77.844, 40.804]);
+    // A tap on a property's name picks it: the map fits it, and so does Fit property.
+    await fireEvent(map(), 'regionDidChange', region({ zoom: mapChrome.labels.minZoom + 1 }));
+    fakeCamera.fitBounds.mockClear();
+    await fireEvent.press(screen.getByLabelText('Fit Pine Lease'));
+    expect(fitted()).toEqual(polygonBounds(EAST_LINE));
+    await fireEvent.press(fit());
+    expect(fitted()).toEqual(polygonBounds(EAST_LINE));
+    // Tapped again: all of them.
+    await fireEvent.press(screen.getByLabelText('Pine Lease, selected. Show all properties'));
+    await fireEvent.press(fit());
+    expect(fitted()).toEqual([-77.866, 40.796, -77.844, 40.804]);
+  });
+
   it('offers the areas switch, and Fit property frames the property line', async () => {
     await showMap({ ground: GROUND });
     await fireEvent.press(screen.getByRole('button', { name: CONTROL_LABELS.layers }));
@@ -892,7 +945,7 @@ describe("the club's property line and areas", () => {
     await fireEvent.press(screen.getByRole('button', { name: 'Close' }));
     await fireEvent.press(screen.getByRole('button', { name: CONTROL_LABELS.fitProperty }));
     const { fakeCamera } = jest.requireActual('../../test-utils/fakeMapLibre');
-    expect(fakeCamera.fitBounds.mock.calls.at(-1)[0]).toEqual(polygonBounds(GROUND.boundary!));
+    expect(fakeCamera.fitBounds.mock.calls.at(-1)[0]).toEqual(polygonBounds(HOME_LINE));
   });
 
   it('fades the areas with the opacity steps of an overlay that is on', async () => {
@@ -1640,7 +1693,7 @@ describe('on its side (a short window): the sheet is a side sheet', () => {
     fakeCamera.fitBounds.mockClear();
     await showMap({ ground: GROUND, initialView: null });
     const [bounds, options] = fakeCamera.fitBounds.mock.calls.at(-1);
-    expect(bounds).toEqual(polygonBounds(GROUND.boundary!));
+    expect(bounds).toEqual(polygonBounds(HOME_LINE));
     expect(options.duration).toBe(0);
     // Beside the side sheet (in the safe area), not under it; the map's whole height.
     expect(options.padding.left).toBe(
@@ -1721,7 +1774,7 @@ describe('the club map editor', () => {
 
   const modes: [string, () => Promise<void>][] = [
     ['at rest', async () => undefined],
-    ['drawing the property line', () => fromMenu(editCopy.drawLine)],
+    ['drawing a property', () => fromMenu(editCopy.addProperty)],
     ['placing a stand', () => fromMenu(editCopy.addStand)],
     ['drawing an area', () => fromMenu(editCopy.addArea)],
   ];
@@ -1928,7 +1981,7 @@ describe('Reset the map', () => {
     clearCamera();
     await fireEvent.press(reset());
     const [bounds, options] = fakeCamera.fitBounds.mock.calls.at(-1);
-    expect(bounds).toEqual(polygonBounds(GROUND.boundary!));
+    expect(bounds).toEqual(polygonBounds(HOME_LINE));
     expect(options).toMatchObject(MAP_RESET_CAMERA);
     expect(mockLocation.locate).toHaveBeenCalled();
     expect(fakeCamera.flyTo).toHaveBeenCalledWith({
@@ -2002,8 +2055,8 @@ describe('where the map opens (no view asked for)', () => {
     mockLocation.position = null;
     mockSaved.packs = [SAVED];
     await showMap({ ground: GROUND, initialView: null });
-    expect(opened().bounds).toEqual(polygonBounds(GROUND.boundary!));
-    expect(fakeCamera.fitBounds.mock.calls.at(-1)[0]).toEqual(polygonBounds(GROUND.boundary!));
+    expect(opened().bounds).toEqual(polygonBounds(HOME_LINE));
+    expect(fakeCamera.fitBounds.mock.calls.at(-1)[0]).toEqual(polygonBounds(HOME_LINE));
     expect(fakeCamera.flyTo).not.toHaveBeenCalled();
   });
 

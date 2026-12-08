@@ -29,7 +29,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { ClubMap } from '../map/ClubMap';
 import { withClubLayers } from '../map/clubLayers';
 import { legendHead } from '../map/MapLegend';
-import { SAMPLE_PLAN } from '../map/sampleProperty';
+import { SAMPLE_GEOMETRY, SAMPLE_PLAN } from '../map/sampleProperty';
 import { slot } from '../map/slots';
 import { groundLoaded, liveGround, styleLayerIds, styleTiles } from '../testing/fakeGround';
 import { creditOf, shownCredit } from '../testing/credit';
@@ -81,7 +81,7 @@ describe('overlays on the plan', () => {
     await groundLoaded();
     expect(liveGround()!.style).toEqual(
       withClubLayers(buildMapStyle(start, { theme: 'dark' }), {
-        ...SAMPLE_PLAN,
+        ...SAMPLE_GEOMETRY,
         hotAreaId: null,
         areaOpacity: overlayOpacity(start, 'areas'),
         theme: 'dark',

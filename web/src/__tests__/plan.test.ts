@@ -1,6 +1,6 @@
 import { EARTH_CIRCUMFERENCE_METRES, STAND_TYPE_ICON_NAMES, STAND_TYPES } from '@huntclub/shared';
 import { STAND_ICON_COMPONENTS, standIcon } from '../components/standIcons';
-import { SAMPLE_PLAN } from '../map/sampleProperty';
+import { SAMPLE_GEOMETRY } from '../map/sampleProperty';
 import { boundsCentre, fitPlan, planBounds, scaleBar } from '../map/plan';
 
 const insets = { top: 0, right: 0, bottom: 0, left: 0 };
@@ -9,7 +9,7 @@ describe('the club plan', () => {
   it('bounds everything it draws, or nothing when a club has drawn nothing yet', () => {
     expect(planBounds({ areas: [], stands: [] })).toBeNull();
     expect(planBounds({ areas: [], stands: [{ lat: 40, lon: -90 }] })).toEqual([-90, 40, -90, 40]);
-    const [west, south, east, north] = planBounds(SAMPLE_PLAN)!;
+    const [west, south, east, north] = planBounds(SAMPLE_GEOMETRY)!;
     expect([west, south, east, north]).toEqual([-90, 40, -89.981, 40.0145]);
     expect(boundsCentre([west, south, east, north])).toEqual({
       lat: (south + north) / 2,
@@ -18,7 +18,7 @@ describe('the club plan', () => {
   });
 
   it('fits the property in the room the plates leave, north up, at one scale both ways', () => {
-    const bounds = planBounds(SAMPLE_PLAN)!;
+    const bounds = planBounds(SAMPLE_GEOMETRY)!;
     const room = { top: 200, right: 40, bottom: 40, left: 40 };
     const { project, metresPerPx } = fitPlan(bounds, 1000, 800, room);
     const [west, south, east, north] = bounds;

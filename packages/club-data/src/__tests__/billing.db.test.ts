@@ -12,19 +12,20 @@ import { World, expectCode } from '../testing/world';
 let w: World;
 const oak = () => w.club('Oak Ridge');
 
-const PACK: MapPackStart = {
+const PACK = (): MapPackStart => ({
+  propertyId: w.property('Home Farm'),
   bounds: [-90, 40, -89.9, 40.1],
   minZoom: 10,
   maxZoom: 16,
   source: 'usgs',
-};
+});
 let packId: string;
 const syncOak = (eventId: string, overrides: Partial<StripeEventApply> = {}) =>
   w.stripeSync(oak(), { eventId, ...overrides });
 
 beforeAll(async () => {
   w = await World.seedTwoClubs();
-  packId = (await w.data.startMapPackBuild(w.as('ada'), oak(), PACK)).id;
+  packId = (await w.data.startMapPackBuild(w.as('ada'), oak(), PACK())).id;
   await w.data.finishMapPack(SERVICE, oak(), packId, {
     sizeBytes: 1024,
     builtAt: w.clock.inDays(0),
@@ -301,7 +302,7 @@ describe('map packs', () => {
   });
 
   it('members cannot start or finish map packs', async () => {
-    await expectCode(w.data.startMapPackBuild(w.as('max'), oak(), PACK), 'forbidden');
+    await expectCode(w.data.startMapPackBuild(w.as('max'), oak(), PACK()), 'forbidden');
     await expectCode(
       w.data.finishMapPack(w.as('ada'), oak(), packId, {
         sizeBytes: 1,

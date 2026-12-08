@@ -33,7 +33,7 @@ it('draws the shared style: Hunt Hybrid by default, in the dark theme unless tol
 });
 
 it('reads the club pack from the PMTiles file on the phone, right above the base', () => {
-  const style = basemapStyle('hybrid', pack);
+  const style = basemapStyle('hybrid', [pack]);
   expect(style.sources[CLUB_PACK_SOURCE]).toEqual({
     type: 'raster',
     url: 'pmtiles://file:///docs/club-map-packs/p1.pmtiles',
@@ -53,7 +53,7 @@ it('reads the club pack from the PMTiles file on the phone, right above the base
     CLUB_PACK_SOURCE,
   ]);
   // A Topo pack (USGS topo) is credited as its basemap.
-  expect(basemapStyle('topo', pack).sources[CLUB_PACK_SOURCE]).toMatchObject({
+  expect(basemapStyle('topo', [pack]).sources[CLUB_PACK_SOURCE]).toMatchObject({
     attribution: serviceCredit(BASEMAPS.topo),
   });
 });

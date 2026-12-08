@@ -114,7 +114,12 @@ import {
   type StandType,
   type Basemap,
   type CreditId,
+  type Polygon,
   type TileServiceId,
+  polygonBounds,
+  propertyNamePlaces,
+  propertyOfLabelId,
+  PROPERTY_PICK,
 } from '@huntclub/shared';
 import { Badge } from '@huntclub/ui/components/badge';
 import { Button } from '@huntclub/ui/components/button';
@@ -232,6 +237,14 @@ export interface PlanArea {
   boundary: { coordinates: unknown };
 }
 
+/** A property as the map draws it: its line, and its name and acreage on it. */
+export interface PlanProperty {
+  id: string;
+  name: string;
+  boundary: Polygon;
+  acreage?: number | undefined;
+}
+
 /** What the map says when there is nothing to draw: the EmptyState pattern on a plate. */
 export interface MapEmpty {
   /** Default: a map pin crossed out. */
@@ -304,6 +317,10 @@ const GESTURES = mapChrome.gestures;
 const LABEL_BASELINE = LABEL.text.size * 0.35;
 /** No names (a compact map, or nothing drawn yet). */
 const NO_LABELS: PlacedMapLabels = { stands: new Map(), areas: new Map(), groups: new Map() };
+/** No club map pack under the plan. */
+const NO_PACKS: readonly ReadyPack[] = [];
+/** A club with no property yet. */
+const NO_PROPERTIES: readonly PlanProperty[] = [];
 /** The gap between a tapped stand's 48 px target and the picker of the stands close to it. */
 const PICKER_GAP = space[1];
 
@@ -369,7 +386,15 @@ export const mapPoint = (box: DOMRect | undefined, e: { clientX: number; clientY
   [e.clientX - (box?.left ?? 0), e.clientY - (box?.top ?? 0)] as [number, number];
 
 export function ClubMap(props: {
-  boundary?: PlanGeometry['boundary'];
+  /** The club's properties: every line drawn, each named with its acreage. */
+  properties?: readonly PlanProperty[];
+  /**
+   * The property picked (its name tapped on the map, or its row in a list beside it): Fit
+   * property fits it alone, and the map fits it when it is picked. Null: all of them.
+   */
+  selectedPropertyId?: string | null;
+  /** A tap on a property's name: picks it (or, on the picked one, none: null). */
+  onPropertySelect?: (propertyId: string | null) => void;
   areas: readonly PlanArea[];
   stands: readonly PlanStand[];
   /** What the picture shows, for screen readers (the lists on the page carry the detail). */
@@ -378,8 +403,8 @@ export function ClubMap(props: {
   insets?: Partial<Insets> | ((size: Size) => Partial<Insets>);
   /** Hide the stands' name plates and the areas' names (the small maps beside a list). */
   compact?: boolean;
-  /** The club's own map pack under the plan (null: none). */
-  pack?: ReadyPack | null;
+  /** The club's own map packs under the plan, one per property (none: empty). */
+  packs?: readonly ReadyPack[];
   /**
    * The layer choices this browser remembers (`useClubBasemap`): the catalog's style for its
    * basemap and overlays under the plan (over the pack, which shows if the hosts cannot be
@@ -472,9 +497,13 @@ export function ClubMap(props: {
   const compact = props.compact ?? false;
   const interactive = props.interactive ?? false;
   const footer = (typeof props.footer === 'function' ? props.footer(size) : props.footer) ?? 0;
-  // The club's ground (its property line, else its areas and stands): the map opens fitted to it,
-  // and Fit property frames it again.
-  const bounds = groundBounds(props);
+  // The club's ground (its property lines, else its areas and stands): the map opens fitted to
+  // it, and Fit property frames it again, or the property picked alone.
+  const properties = props.properties ?? NO_PROPERTIES;
+  const lines = useMemo(() => properties.map((p) => p.boundary), [properties]);
+  const bounds = groundBounds({ ...props, lines });
+  const selectedProperty = properties.find((p) => p.id === props.selectedPropertyId);
+  const fitTo = selectedProperty ? polygonBounds(selectedProperty.boundary) : bounds;
   // The layer choices: the page's remembered ones, else this map's own while it is open.
   const [ownLayers, setOwnLayers] = useState<LayerChoices>(CLUB_MAP_LAYER_CHOICES);
   const choices = props.layers ?? ownLayers;
@@ -546,9 +575,9 @@ export function ClubMap(props: {
     ? viewProjection(view, width, height)
     : held
       ? viewProjection(held, width, height)
-      : bounds
+      : fitTo
         ? viewProjection(
-            (ownFit.current = fitOnce(ownFit.current, bounds, size, insets, fitRound)).view,
+            (ownFit.current = fitOnce(ownFit.current, fitTo, size, insets, fitRound)).view,
             width,
             height,
           )
@@ -559,6 +588,10 @@ export function ClubMap(props: {
   useEffect(() => {
     if (pin && !view && shown.current) setView(shown.current);
   }, [pin]);
+  // A property picked (on the map or in a list beside it): the map fits it at once.
+  useEffect(() => {
+    if (props.selectedPropertyId) setView(null);
+  }, [props.selectedPropertyId]);
   const fitted = useRef<string | null>(null);
   const fit = props.fit;
   // The fit and focus keys last carried out (or found already in view), committed with the view
@@ -632,11 +665,13 @@ export function ClubMap(props: {
     projection && tilted && groundMap
       ? { ...projection, project: (lon: number, lat: number) => groundMap.project([lon, lat]) }
       : projection;
+  // Every property's name and acreage, placed after the areas' names (it gives way to them).
+  const propertyNames = useMemo(() => propertyNamePlaces(properties), [properties]);
   // A compact map shows no names, but its stands close together still share a picker.
   const placed = placing
     ? mapLabels(
         stands,
-        areas,
+        [...areas, ...propertyNames],
         placing,
         width,
         props.hotStandId ?? props.selectedStandId ?? null,
@@ -669,42 +704,39 @@ export function ClubMap(props: {
   }, [menuOpen]);
   // A pack whose archive cannot be read (packProtocol: a 404, not an archive) is drawn without,
   // and the map says so (PACK_UNREADABLE) rather than failing tile after tile.
-  const packPath = props.pack ? mapPackPath(props.pack) : null;
-  const [unreadablePath, setUnreadablePath] = useState<string | null>(null);
+  const givenPacks = props.packs ?? NO_PACKS;
+  const packPaths = givenPacks.map(mapPackPath).join('|');
+  const [unreadablePaths, setUnreadablePaths] = useState<readonly string[]>([]);
   useEffect(
     () =>
-      packPath
+      packPaths
         ? onPackUnreadable((path) => {
-            if (path === packPath) setUnreadablePath(path);
+            if (packPaths.split('|').includes(path))
+              setUnreadablePaths((was) => (was.includes(path) ? was : [...was, path]));
           })
         : undefined,
-    [packPath],
+    [packPaths],
   );
-  const packUnreadable = packPath !== null && unreadablePath === packPath;
+  const readable = givenPacks.filter((p) => !unreadablePaths.includes(mapPackPath(p)));
+  const packUnreadable = readable.length < givenPacks.length;
+  const readableKey = readable.map(mapPackPath).join('|');
   // The ground MapLibre draws: the style and the club over it, made again only when one of them
   // changes (never as the map moves).
   const areaOpacity = overlayOpacity(choices, 'areas');
   const hotAreaId = props.hotAreaId ?? null;
   const hotArea = areas.find((a) => a.id === hotAreaId);
-  const clubKey = JSON.stringify([areas.map((a) => [a.id, a.boundary]), props.boundary, hotAreaId]);
+  const clubKey = JSON.stringify([areas.map((a) => [a.id, a.boundary]), lines, hotAreaId]);
   const ground = useMemo(
     () =>
-      groundOf(
-        props.layers ?? null,
-        packUnreadable ? null : (props.pack ?? null),
+      groundOf(props.layers ?? null, readable, theme, !!props.backdrop, tilted, {
+        areas,
+        lines,
+        hotAreaId,
+        areaOpacity,
+        // The club's own marks in the map style's theme (Night Scout, Red light), as the app's.
         theme,
-        !!props.backdrop,
-        tilted,
-        {
-          areas,
-          boundary: props.boundary ?? null,
-          hotAreaId,
-          areaOpacity,
-          // The club's own marks in the map style's theme (Night Scout, Red light), as the app's.
-          theme,
-        },
-      ),
-    [props.layers, props.pack, packUnreadable, theme, props.backdrop, tilted, clubKey, areaOpacity],
+      }),
+    [props.layers, readableKey, theme, props.backdrop, tilted, clubKey, areaOpacity],
   );
   // A light map (Hunt Topo's paper by day) needs the property line's stronger stroke.
   const light = ground.light;
@@ -925,10 +957,13 @@ export function ClubMap(props: {
           role={interactive ? 'application' : targets ? 'group' : 'img'}
           data-zoom={projection?.view.zoom.toFixed(2)}
           data-settled={settled}
-          // Where MapLibre draws the property line and the lit-up area, px (the shoot measures them).
+          // Where MapLibre draws the property lines and the lit-up area, px (the shoot measures them).
           data-line={
-            !tilted && projection && props.boundary
-              ? ringsBox(polygonRings(props.boundary), projection)
+            !tilted && projection && lines.length
+              ? ringsBox(
+                  lines.flatMap((line) => polygonRings(line)),
+                  projection,
+                )
               : undefined
           }
           data-hot-area={
@@ -990,6 +1025,9 @@ export function ClubMap(props: {
             pinching={() => pinched.current}
             onAreaSelect={props.onAreaSelect}
             onAreaHover={props.onAreaHover}
+            properties={propertyNames}
+            selectedPropertyId={props.selectedPropertyId ?? null}
+            onPropertySelect={props.onPropertySelect}
           />
         ) : null}
         {projection && props.onStandSelect && pickGroup && tapped && !tilted ? (
@@ -1797,27 +1835,30 @@ interface GroundStyle {
  */
 function groundOf(
   layers: LayerChoices | null,
-  pack: ReadyPack | null,
+  packs: readonly ReadyPack[],
   theme: ThemeName,
   backdrop: boolean,
   tilted: boolean,
   club: Omit<ClubDrawing, 'light'>,
 ): GroundStyle {
-  const packBasemap = pack ? basemapBySource(pack.source) : undefined;
-  const packOn = layers
-    ? BASEMAP_LAYERS[layers.basemap].base
-    : packBasemap && packBase(packBasemap.id);
+  const baseOfPack = (pack: ReadyPack) => {
+    const basemap = basemapBySource(pack.source);
+    return basemap && packBase(basemap.id);
+  };
+  const [first] = packs;
+  const packOn = layers ? BASEMAP_LAYERS[layers.basemap].base : first && baseOfPack(first);
   const base = packOn ?? BASEMAP_LAYERS[CLUB_MAP_LAYER_CHOICES.basemap].base;
-  const clubPack =
-    pack && packBasemap && packBase(packBasemap.id) === base ? packSource(pack) : null;
+  // The packs of the base drawn (one per property), each its own source right above it.
+  const drawn = packs.filter((pack) => baseOfPack(pack) === base);
+  const clubPacks = drawn.map(packSource);
   const light = stylePalette(base, theme).light;
   const style = layers
-    ? buildMapStyle(layers, { theme, clubPack, ...(tilted ? { tilted } : {}) })
-    : packStyle(base, { theme, clubPack, ...(backdrop ? { opacity: opacity.backdrop } : {}) });
+    ? buildMapStyle(layers, { theme, clubPacks, ...(tilted ? { tilted } : {}) })
+    : packStyle(base, { theme, clubPacks, ...(backdrop ? { opacity: opacity.backdrop } : {}) });
   return {
     style: withClubLayers(style, { ...club, light }),
     light,
-    packBasemap: clubPack ? packBasemap : undefined,
+    packBasemap: drawn[0] ? basemapBySource(drawn[0].source) : undefined,
   };
 }
 
@@ -1953,51 +1994,85 @@ function ClubMarkers(props: {
   pinching: () => boolean;
   onAreaSelect?: ((area: PlanArea) => void) | undefined;
   onAreaHover?: ((area: PlanArea | null) => void) | undefined;
+  /** The properties' names as placed with the areas' (`propertyNamePlaces`). */
+  properties: readonly PlanArea[];
+  selectedPropertyId: string | null;
+  /** Makes each property's name a button that picks it (a tap on the picked one: none). */
+  onPropertySelect?: ((propertyId: string | null) => void) | undefined;
 }) {
-  const { map, labels, projection, onStandSelect, onAreaSelect } = props;
+  const { map, labels, projection, onStandSelect, onAreaSelect, onPropertySelect } = props;
   const holdHandlers = useStandHold(props);
+  /** A place's name on the map: a picture, or with `select` a button over a 48 px tall target. */
+  const nameMarker = (
+    place: PlanArea,
+    key: string,
+    select?: { open: () => void; spoken: string; pressed?: boolean; hover?: HoverHandlers },
+  ) => {
+    const at = ringsLabelPoint(polygonRings(place.boundary));
+    const label = labels.areas.get(place.id);
+    if (!at || !label) return null;
+    // The name's place (moved off a stand) from the place's own point, in px.
+    const [x, y] = projection.project(...at);
+    const [cx, cy] = middle(label.rect);
+    const name = (
+      <AreaLabel x={select ? 0 : cx - x} y={select ? 0 : cy - y}>
+        {label.text}
+      </AreaLabel>
+    );
+    if (!select)
+      return (
+        <GroundMarker key={key} map={map} at={at} hidden>
+          {name}
+        </GroundMarker>
+      );
+    return (
+      <GroundMarker key={key} map={map} at={at}>
+        <g
+          data-slot={MAP_SLOTS.areaButton}
+          transform={`translate(${(cx - x).toFixed(1)} ${(cy - y).toFixed(1)})`}
+          className={mapTarget}
+          role="button"
+          tabIndex={0}
+          aria-label={select.spoken}
+          {...(select.pressed === undefined ? {} : { 'aria-pressed': select.pressed })}
+          onClick={select.open}
+          onKeyDown={(e) => {
+            if (e.key !== 'Enter' && e.key !== ' ') return;
+            e.preventDefault();
+            select.open();
+          }}
+          {...(select.hover ?? {})}
+        >
+          <TargetHit wide={Math.max(HIT, label.rect.width + 2 * PLATE_PAD)} />
+          {name}
+        </g>
+      </GroundMarker>
+    );
+  };
   return (
     <>
-      {props.areas.map((area) => {
-        const at = ringsLabelPoint(polygonRings(area.boundary));
-        const label = labels.areas.get(area.id);
-        if (!at || !label) return null;
-        // The name's place (moved off a stand) from the area's own point, in px.
-        const [x, y] = projection.project(...at);
-        const [cx, cy] = middle(label.rect);
-        const name = (
-          <AreaLabel x={onAreaSelect ? 0 : cx - x} y={onAreaSelect ? 0 : cy - y}>
-            {label.text}
-          </AreaLabel>
-        );
-        if (!onAreaSelect)
-          return (
-            <GroundMarker key={`area-${area.id}`} map={map} at={at} hidden>
-              {name}
-            </GroundMarker>
-          );
-        const open = () => onAreaSelect(area);
-        return (
-          <GroundMarker key={`area-${area.id}`} map={map} at={at}>
-            <g
-              data-slot={MAP_SLOTS.areaButton}
-              transform={`translate(${(cx - x).toFixed(1)} ${(cy - y).toFixed(1)})`}
-              className={mapTarget}
-              role="button"
-              tabIndex={0}
-              aria-label={`${area.name}, area`}
-              onClick={open}
-              onKeyDown={(e) => {
-                if (e.key !== 'Enter' && e.key !== ' ') return;
-                e.preventDefault();
-                open();
-              }}
-              {...hoverHandlers(props.onAreaHover, area)}
-            >
-              <TargetHit wide={Math.max(HIT, label.rect.width + 2 * PLATE_PAD)} />
-              {name}
-            </g>
-          </GroundMarker>
+      {props.areas.map((area) =>
+        nameMarker(
+          area,
+          `area-${area.id}`,
+          onAreaSelect && {
+            open: () => onAreaSelect(area),
+            spoken: `${area.name}, area`,
+            hover: hoverHandlers(props.onAreaHover, area),
+          },
+        ),
+      )}
+      {props.properties.map((place) => {
+        const id = propertyOfLabelId(place.id)!;
+        const picked = id === props.selectedPropertyId;
+        return nameMarker(
+          place,
+          place.id,
+          onPropertySelect && {
+            open: () => onPropertySelect(picked ? null : id),
+            spoken: (picked ? PROPERTY_PICK.picked : PROPERTY_PICK.pick)(place.name),
+            pressed: picked,
+          },
         );
       })}
       {props.stands.map((stand) => {

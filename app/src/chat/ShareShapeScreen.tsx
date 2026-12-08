@@ -54,7 +54,7 @@ import type { MapFrame } from '../club/edit/useMapDrag';
 import { useReduceMotion } from '../hooks/useReduceMotion';
 import { DEFAULT_BASEMAP_LAYER } from '../map/basemaps';
 import { useMapStyle } from '../map/useMapStyle';
-import { clubPackFor, PROPERTY_FIT_PAD, propertyBounds } from '../map/clubGround';
+import { clubPacksFor, PROPERTY_FIT_PAD, propertyBounds } from '../map/clubGround';
 import { FindMeControl } from '../map/components/FindMeControl';
 import { initialViewOf } from '../map/resetCamera';
 import { useMapOpening } from '../map/useMapOpening';
@@ -119,13 +119,17 @@ export function ShareShapeScreen({
   const [view, setView] = useState<CameraView | null>(null);
   const [size, setSize] = useState({ width: window.width, height: window.height });
 
-  const clubPack = clubPackFor(useClubMapPacks(), DEFAULT_BASEMAP_LAYER);
-  const { style: mapStyle } = useMapStyle(DEFAULT_LAYER_CHOICES, clubPack);
+  const clubPacks = clubPacksFor(useClubMapPacks(), DEFAULT_BASEMAP_LAYER);
+  const { style: mapStyle } = useMapStyle(DEFAULT_LAYER_CHOICES, clubPacks);
   const ground = useClubGround();
   // Opens where every map opens (the shared mapOpening): the club's ground, you, where the phone
   // last was, or its region; never the whole country.
   const opening = useMapOpening({
-    ground: propertyBounds({ boundary: ground?.boundary, areas: ground?.areas, pack: clubPack }),
+    ground: propertyBounds({
+      properties: ground?.properties,
+      areas: ground?.areas,
+      packs: clubPacks,
+    }),
     you,
   });
   const frame: MapFrame | null = view ? { view, size } : null;

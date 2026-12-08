@@ -6,7 +6,7 @@
 // map pack.
 import { z } from 'zod';
 import { polygonSchema, type Polygon } from './fields';
-import { BASEMAP_IDS, estimateClubPack, type Ring } from './maps';
+import { BASEMAP_IDS, estimateClubPack, pointsBounds, type Ring } from './maps';
 
 /** Square metres in an acre. */
 const SQUARE_METRES_PER_ACRE = 4046.8564224;
@@ -82,14 +82,19 @@ const within = (p: Point, a: Point, b: Point) =>
   Math.min(a[1], b[1]) <= p[1] &&
   p[1] <= Math.max(a[1], b[1]);
 
-/** Whether segments ab and cd touch (crossing, or one end on the other, or overlapping). */
-function segmentsTouch(a: Point, b: Point, c: Point, d: Point): boolean {
+/**
+ * Whether segments ab and cd touch (crossing, or one end on the other, or overlapping). With
+ * `proper`, only a proper crossing counts: each passes through the other's inside, so two
+ * shapes meeting along a side or at a corner do not.
+ */
+function segmentsTouch(a: Point, b: Point, c: Point, d: Point, proper = false): boolean {
   const d1 = cross(c, d, a);
   const d2 = cross(c, d, b);
   const d3 = cross(a, b, c);
   const d4 = cross(a, b, d);
   if (((d1 > 0 && d2 < 0) || (d1 < 0 && d2 > 0)) && ((d3 > 0 && d4 < 0) || (d3 < 0 && d4 > 0)))
     return true;
+  if (proper) return false;
   return (
     (d1 === 0 && within(a, c, d)) ||
     (d2 === 0 && within(b, c, d)) ||
@@ -134,6 +139,98 @@ function outerRings(polygon: { type: string; coordinates: unknown }): Ring[] {
 }
 
 type Shape = { type: string; coordinates: unknown };
+
+/**
+ * Coordinates are compared at the mesh's own resolution, 1e-7 degree (a pin's sfixed32 on the
+ * wire), so a shape the club API accepted never reads differently on a phone.
+ */
+export const COORDINATE_STEPS_PER_DEGREE = 1e7;
+
+/** Where a point lies against a ring of corners: inside, on one of its sides, or outside. */
+export type RingSide = 'inside' | 'on' | 'outside';
+
+/** Ray casting; a point on a side (or a corner) is `on`. */
+function sideOfRing(p: Point, ring: readonly Point[]): RingSide {
+  let inside = false;
+  for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
+    const a = ring[j]!;
+    const b = ring[i]!;
+    if (cross(a, b, p) === 0 && within(p, a, b)) return 'on';
+    if (a[1] > p[1] !== b[1] > p[1]) {
+      const x = a[0] + ((p[1] - a[1]) * (b[0] - a[0])) / (b[1] - a[1]);
+      if (p[0] < x) inside = !inside;
+    }
+  }
+  return inside ? 'inside' : 'outside';
+}
+
+/**
+ * Two shapes' outer rings in whole 1e-7 degree steps from the corner of their shared box, so
+ * every product stays exact; null when their boxes are apart (they cannot meet).
+ */
+function onGrid(a: Shape, b: Shape): { a: Point[][]; b: Point[][] } | null {
+  const ra = outerRings(a);
+  const rb = outerRings(b);
+  const box = (rings: Ring[]) => pointsBounds(rings.flat());
+  const [boxA, boxB] = [box(ra), box(rb)];
+  if (!boxA || !boxB) return null;
+  if (boxA[0] > boxB[2] || boxB[0] > boxA[2] || boxA[1] > boxB[3] || boxB[1] > boxA[3]) return null;
+  const west = Math.min(boxA[0], boxB[0]);
+  const south = Math.min(boxA[1], boxB[1]);
+  const step = (v: number, from: number) => Math.round((v - from) * COORDINATE_STEPS_PER_DEGREE);
+  const grid = (rings: Ring[]) =>
+    rings.map((r) => ringCorners(r.map(([lon, lat]) => [step(lon, west), step(lat, south)])));
+  return { a: grid(ra), b: grid(rb) };
+}
+
+const sides = (ring: readonly Point[]) =>
+  ring.map((p, i) => [p, ring[(i + 1) % ring.length]!] as const);
+const midpoint = ([a, b]: readonly [Point, Point]): Point => [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
+
+/** The same corners (any start, either way round). */
+function sameRing(a: readonly Point[], b: readonly Point[]): boolean {
+  const key = (p: Point) => `${p[0]},${p[1]}`;
+  const corners = new Set(b.map(key));
+  return a.length === b.length && a.every((p) => corners.has(key(p)));
+}
+
+/** Rings that share ground: a side properly crossing, a corner or side's middle strictly inside, or the same ring. */
+function ringsOverlap(a: readonly Point[], b: readonly Point[]): boolean {
+  if (sameRing(a, b)) return true;
+  for (const [p, q] of sides(a)) {
+    for (const [r, s] of sides(b)) if (segmentsTouch(p, q, r, s, true)) return true;
+  }
+  const strictlyIn = (ring: readonly Point[], other: readonly Point[]) =>
+    ring.some((p) => sideOfRing(p, other) === 'inside') ||
+    sides(ring).some((side) => sideOfRing(midpoint(side), other) === 'inside');
+  return strictlyIn(a, b) || strictlyIn(b, a);
+}
+
+/**
+ * Whether two drawn shapes share ground (inside each other at all). Touching sides and shared
+ * corners are not sharing: neighbouring pieces of ground may meet. Compared at 1e-7 degree.
+ */
+export function shapesOverlap(a: Shape, b: Shape): boolean {
+  const grid = onGrid(a, b);
+  return !!grid && grid.a.some((ra) => grid.b.some((rb) => ringsOverlap(ra, rb)));
+}
+
+/**
+ * Whether `inner` lies wholly inside `outer` (on its line counts as inside): every corner and
+ * the middle of every side inside or on it, and no side properly crossing its line.
+ */
+export function shapeWithin(inner: Shape, outer: Shape): boolean {
+  const grid = onGrid(inner, outer);
+  if (!grid) return false;
+  const inRing = (ring: readonly Point[]) =>
+    grid.b.some(
+      (o) =>
+        ring.every((p) => sideOfRing(p, o) !== 'outside') &&
+        sides(ring).every((side) => sideOfRing(midpoint(side), o) !== 'outside') &&
+        !sides(ring).some(([p, q]) => sides(o).some(([r, s]) => segmentsTouch(p, q, r, s, true))),
+    );
+  return grid.a.every(inRing);
+}
 
 /**
  * An area's size as people read it: "640 acres", "1 acre" (whole acres, US grouping). The one
