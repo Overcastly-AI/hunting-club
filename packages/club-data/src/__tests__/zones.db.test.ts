@@ -2,28 +2,14 @@
 // zone rule refused in its own words, areas from before zones given their property (kept and
 // flagged when they break the rule, never deleted), and writes on the club's ground as read.
 import { DeleteCommand, GetCommand } from '@aws-sdk/lib-dynamodb';
-import {
-  type Polygon,
-  propertyLinePolygon,
-  ZONE_PROBLEMS,
-  zoneFindings,
-  zoneProblemWords,
-} from '@huntclub/shared';
+import { ZONE_PROBLEMS, zoneFindings, zoneProblemWords } from '@huntclub/shared';
 import { SERVICE } from '../index';
 import { keys } from '../items';
-import { World, expectCode } from '../testing/world';
+import { World, box, expectCode } from '../testing/world';
 
 let w: World;
 const oak = () => w.club('Oak Ridge');
 
-/** A box from (west, south), `side` degrees across. */
-const box = (west: number, south: number, side: number): Polygon =>
-  propertyLinePolygon([
-    [west, south],
-    [west + side, south],
-    [west + side, south + side],
-    [west, south + side],
-  ]);
 /** Home Farm is the triangle (-90, 40), (-90, 40.01), (-89.99, 40.01); its north-west corner: */
 const corner = (i: number) => box(-90 + i * 0.001, 40.008, 0.001);
 const refusal = (promise: Promise<unknown>) =>

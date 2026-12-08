@@ -1,6 +1,12 @@
 /** Production clients, built once per container by the Lambda entry points in infra/. */
 import { InvokeCommand, LambdaClient } from '@aws-sdk/client-lambda';
-import { PutObjectCommand, S3Client } from '@aws-sdk/client-s3';
+import {
+  DeleteObjectsCommand,
+  ListObjectsV2Command,
+  PutObjectCommand,
+  S3Client,
+} from '@aws-sdk/client-s3';
+import type { PackFileStore } from '@huntclub/club-data';
 import Stripe from 'stripe';
 import { MAP_PACK_OBJECT, type MapPackBuild } from '@huntclub/shared';
 import { fetchRangeReader, type RangeReader } from '@huntclub/pmtiles';
@@ -50,6 +56,54 @@ export function mapPackUploader(bucket: string): (key: string, body: Buffer) => 
         CacheControl: MAP_PACK_OBJECT.cacheControl,
       }),
     );
+  };
+}
+
+/** S3's limit on the keys of one DeleteObjects request. */
+const DELETE_OBJECTS_MAX = 1000;
+
+/**
+ * Map pack files in the pack bucket, for club-data to remove with their pack, property or club
+ * (club-data packFiles.ts builds and checks every prefix). `s3` is injectable for tests.
+ */
+export function mapPackFileStore(
+  bucket: string,
+  s3: Pick<S3Client, 'send'> = new S3Client({}),
+): PackFileStore {
+  return {
+    async list(prefix) {
+      const keys: string[] = [];
+      let token: string | undefined;
+      do {
+        const page = await s3.send(
+          new ListObjectsV2Command({
+            Bucket: bucket,
+            Prefix: prefix,
+            ...(token ? { ContinuationToken: token } : {}),
+          }),
+        );
+        for (const o of page.Contents ?? []) if (o.Key) keys.push(o.Key);
+        token = page.IsTruncated ? page.NextContinuationToken : undefined;
+      } while (token);
+      return keys;
+    },
+    async delete(keys) {
+      for (let i = 0; i < keys.length; i += DELETE_OBJECTS_MAX) {
+        const out = await s3.send(
+          new DeleteObjectsCommand({
+            Bucket: bucket,
+            Delete: {
+              Objects: keys.slice(i, i + DELETE_OBJECTS_MAX).map((Key) => ({ Key })),
+              Quiet: true,
+            },
+          }),
+        );
+        // A partial failure (no exception): the delete is retried by deleting again.
+        if (out.Errors && out.Errors.length > 0) {
+          throw new Error(`could not delete ${out.Errors.length} map pack file(s)`);
+        }
+      }
+    },
   };
 }
 
