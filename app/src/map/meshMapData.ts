@@ -107,6 +107,35 @@ export function memberIdentity(node: MapNode | undefined, num: number, names: Ma
   return { displayName, initials: (shortName || displayName).slice(0, INITIALS_MAX) };
 }
 
+/** Shown by zone, never as a point: sharing zone only, with no Ask for a Hand open. */
+export const sharesZoneOnly = (checkIn: Pick<MemberCheckIn, 'share'>, helpOpen: boolean) =>
+  checkIn.share === 'zone' && !helpOpen;
+
+/**
+ * Where others may see a hunter as a point (the map's dot, the pin on an alert about them): their
+ * radio's GPS position, or for a spot, the pin sent with the check-in. A position heard before
+ * their last check-out is from an earlier outing: never shown as where they are now; nor one heard
+ * while they shared zone only (positionShown). Not checked in (`checkIn` absent): nothing, unless
+ * their Ask for a Hand is open.
+ */
+export function shownPosition(
+  checkIn: MemberCheckIn | undefined,
+  node: MapNode | undefined,
+  checkedOutAt: number | undefined,
+  helpOpen: boolean,
+): (LatLon & { heardAt: number }) | undefined {
+  if (!checkIn && !helpOpen) return undefined;
+  if (checkIn && sharesZoneOnly(checkIn, helpOpen)) return undefined;
+  const heard = node ? nodePosition(node) : undefined;
+  const gps =
+    heard &&
+    (checkedOutAt === undefined || heard.heardAt > checkedOutAt) &&
+    positionShown(checkIn ?? {}, heard.heardAt, helpOpen)
+      ? heard
+      : undefined;
+  return gps ?? (checkIn?.pin ? { ...checkIn.pin, heardAt: checkIn.since } : undefined);
+}
+
 function hunterFrom(
   checkIn: MemberCheckIn,
   node: MapNode | undefined,
@@ -114,17 +143,7 @@ function hunterFrom(
   checkedOutAt: number | undefined,
   helpOpen: boolean,
 ): HunterOnMap | undefined {
-  // The radio's GPS position, or for a spot, the pin sent with the check-in. A position heard
-  // before their last check-out is from an earlier outing: never shown as where they are now;
-  // nor one heard while they shared zone only (positionShown).
-  const heard = node ? nodePosition(node) : undefined;
-  const gps =
-    heard &&
-    (checkedOutAt === undefined || heard.heardAt > checkedOutAt) &&
-    positionShown(checkIn, heard.heardAt, helpOpen)
-      ? heard
-      : undefined;
-  const at = gps ?? (checkIn.pin ? { ...checkIn.pin, heardAt: checkIn.since } : undefined);
+  const at = shownPosition(checkIn, node, checkedOutAt, helpOpen);
   if (!at) return undefined;
   return {
     id: String(checkIn.node),
@@ -170,7 +189,7 @@ export function buildMapData(snapshot: MeshSnapshot, names: MapNames, now: numbe
   const others = snapshot.checkIns.filter((checkIn) => checkIn.node !== snapshot.myNodeNum);
   const helpOpen = (node: number) => snapshot.helpOpen?.(node) ?? false;
   // Zone only, with no Ask for a Hand open: a zone, never a dot.
-  const byZone = (checkIn: MemberCheckIn) => checkIn.share === 'zone' && !helpOpen(checkIn.node);
+  const byZone = (checkIn: MemberCheckIn) => sharesZoneOnly(checkIn, helpOpen(checkIn.node));
   const hunters = others
     .filter((checkIn) => !byZone(checkIn))
     .map((checkIn) =>
@@ -206,7 +225,7 @@ export type MapRadio = {
 };
 
 /** The hunters whose Ask for a Hand is open (not ended), by node. */
-const openHelpSenders = (inbox: MapRadio['helpInbox']) =>
+export const openHelpSenders = (inbox: MapRadio['helpInbox']) =>
   new Set((inbox?.all ?? []).filter((h) => h.endedAt === undefined).map((h) => h.sender));
 
 const READY: ClientState = 'ready';

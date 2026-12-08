@@ -15,6 +15,7 @@ import {
   switchOverlay,
   yourClubSees,
   zoneOccupiedLabel,
+  type Bounds,
   type LayerChoices,
 } from '@huntclub/shared';
 import { URL_SCHEME } from '@huntclub/shared/app';
@@ -52,6 +53,8 @@ export type ShotCoverage = CoverageCheck | 'panel';
 export interface MapShotState {
   checkedIn?: boolean;
   zoneOnly?: boolean;
+  /** What the map frames in the open map (beside or above the sheet); else where it opens. */
+  frame?: Bounds;
   detent?: SheetDetent;
   panel?: RequestedPanel;
   layers?: LayerChoices;
@@ -79,9 +82,10 @@ export const MAP_SHOTS = {
     coverage: 'budget',
   },
   // A Zone only club (Location privacy): the half sheet says what the club sees of us, and Dale's
-  // zone is shaded as occupied with his name, never his dot. The sheet is raised, so reported.
+  // zone, framed above the sheet, is shaded as occupied with his name, never his dot; his stand
+  // shows open (his check-in names none). The sheet is raised, so reported.
   'zone-only': {
-    state: { checkedIn: true, zoneOnly: true, detent: 'half' },
+    state: { checkedIn: true, zoneOnly: true, detent: 'half', frame: SCREENSHOT_ZONE_ONLY.frame },
     caption: `A ${LOCATION_POLICY_LABELS.zone} club, checked in: "${yourClubSees(SCREENSHOT_ZONE_ONLY.mine)}", and "${zoneOccupiedLabel(SCREENSHOT_ZONE_ONLY.hunter.zone, [SCREENSHOT_ZONE_ONLY.hunter.name])}" shaded on the map`,
     coverage: 'report',
     // The map sheet's own line (MapBottomSheet), in the shared words.

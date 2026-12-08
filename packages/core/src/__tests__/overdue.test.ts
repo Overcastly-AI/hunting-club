@@ -339,3 +339,55 @@ describe('configuration and location', () => {
     m.stop();
   });
 });
+
+describe("the alert's location: the overdue hunter's, never the sender's (privacy audit)", () => {
+  /** Bob's radio knows only his own position; Alice's phone goes silent before her deadline. */
+  async function aliceSilent(checkIn: Parameters<Phone['checkIns']['checkIn']>[0]) {
+    const { phones, air } = await party({ size: 2, clubModes: true });
+    const [alice, bob] = phones as [Phone, Phone];
+    bob.radio.injectFromRadio({
+      payloadVariant: {
+        case: 'nodeInfo',
+        value: {
+          num: bob.client.myNodeNum,
+          position: { latitudeI: 461234567, longitudeI: -941234567 },
+        },
+      },
+    });
+    alice.checkIns.checkIn(checkIn);
+    await tick(MINUTE_MS);
+    alice.radio.dropLink();
+    const m = new OverdueMonitor(bob.ctx, {
+      checkIns: bob.checkIns,
+      board: bob.board,
+      sun: fixedSun(),
+    }).start();
+    await until(DEADLINE + othersDelayMinutes * MINUTE_MS + NOTICE + alertJitterMs + MINUTE_MS);
+    m.stop();
+    const alerts = onAir(air, AppMessageType.OverdueAlert);
+    expect(alerts).toHaveLength(1);
+    expect(alerts[0]).toMatchObject({
+      subject: alice.client.myNodeNum,
+      sender: bob.client.myNodeNum,
+    });
+    return alerts[0]!;
+  }
+
+  it("on the move with no position for her: no pin at all, not Bob's own", async () => {
+    const alert = await aliceSilent({ mode: CheckInMode.Moving });
+    expect(alert.pin).toBeUndefined();
+    expect(alert.mode).toBe(CheckInMode.Moving);
+  });
+
+  it("at a stand with no position for her: her stand, not Bob's position", async () => {
+    const alert = await aliceSilent({ mode: CheckInMode.Stand, standId: 7 });
+    expect(alert.pin).toBeUndefined();
+    expect(alert).toMatchObject({ mode: CheckInMode.Stand, standId: 7 });
+  });
+
+  it("at a spot: her spot's pin", async () => {
+    const spot = { lat: 45.5, lon: -93.5 };
+    const alert = await aliceSilent({ mode: CheckInMode.Spot, pin: spot });
+    expect(alert.pin).toEqual(spot);
+  });
+});

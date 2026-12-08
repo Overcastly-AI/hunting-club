@@ -28,6 +28,7 @@ import { directConversation } from '../../chat/model';
 import { shapeCopy } from '../../chat/shapes';
 import { CheckInRadioContext } from '../../checkin/CheckInRadio';
 import { CheckInScreen, WHERE_ARE_YOU_HUNTING } from '../../checkin/CheckInScreen';
+import { withOccupancy } from '../../checkin/placement';
 import { AskForHandSheet } from '../../safety/components/AskForHandSheet';
 import { SafetyRadioContext } from '../../safety/SafetyRadio';
 import { answerPermissionAlerts } from '../../test-utils/alerts';
@@ -63,6 +64,7 @@ import { clubCopy } from '../../club/copy';
 import { clubWrapper } from '../../test-utils/clubFixture';
 import {
   fixClock,
+  mapProps,
   NO_CLUB_SERVICE,
   prepareMapShot,
   saveSamplePack,
@@ -255,8 +257,15 @@ describe('the sample club', () => {
         where: SCREENSHOT_ZONE_ONLY.hunter.zone,
       }),
     ]);
-    // His zone-only CheckIn names no stand, but the club's list keeps Creek Stand taken.
-    expect(data.openStands).toEqual(screenshotMapData(SCREENSHOT_NOW).openStands);
+    // His zone-only CheckIn names no stand, so Creek Stand shows open, as in the app; under
+    // Exact his check-in names it, so it is taken.
+    const open = (d: { openStands: readonly { name: string }[] }) =>
+      d.openStands.map((s) => s.name);
+    expect(open(data)).toEqual(['Big Oak Ladder', 'Creek Stand']);
+    expect(open(screenshotMapData(SCREENSHOT_NOW))).toEqual(['Big Oak Ladder']);
+    // The shot frames his occupied zone (its wash and label) above the half sheet.
+    const zone = SCREENSHOT_GROUND.zones.find((z) => z.name === SCREENSHOT_ZONE_ONLY.hunter.zone)!;
+    expect(MAP_SHOTS['zone-only'].state.frame).toEqual(polygonBounds(zone.boundary));
     const { occupied, zones } = zoneOccupancy(SCREENSHOT_GROUND.zones, data.zoneOnly ?? []);
     expect([...occupied]).toHaveLength(1);
     expect(zones.map((z) => z.name)).toContain(
@@ -585,9 +594,19 @@ describe('the shots', () => {
   it('checks the stand-in radio in sharing exact location unless the shot puts the club under Zone only', () => {
     const radio = standInCheckIn();
     const sharing = radio.sharing!;
+    // Who is in each stand, by the app's rule (withOccupancy) over the check-ins heard.
+    const club = radio.club!;
+    const heard = jest.fn();
+    club.board.on('change', heard);
+    const occupied = () =>
+      withOccupancy(club.stands, club.board.all, club.nameOf)
+        .filter((st) => st.occupiedBy)
+        .map((st) => [st.name, st.occupiedBy]);
+    expect(occupied()).toEqual([['Creek Stand', SCREENSHOT_DM.name]]);
     expect(sharing.share).toBeNull();
     radio.setCheckedIn(true);
     expect(sharing.privacy.policy).toBe('exact');
+    expect(occupied()).toEqual([['Creek Stand', SCREENSHOT_DM.name]]);
     expect(sharing.share).toBe('exact');
     expect(radio.checkIns.current?.where).toBeUndefined();
     radio.setCheckedIn(true, 'zone');
@@ -595,6 +614,9 @@ describe('the shots', () => {
     expect(sharing.share).toBe('zone');
     expect(sharing.policyWaiting).toBe(false);
     expect(sharing.current?.where).toEqual(SCREENSHOT_ZONE_ONLY.where);
+    // Dale shares zone only: his check-in names no stand, so Creek Stand is open.
+    expect(occupied()).toEqual([]);
+    expect(heard).toHaveBeenCalledTimes(2);
     expect(radio.checkIns.current?.placement).toMatchObject({
       standId: SCREENSHOT_CHECK_IN_STAND.meshId,
     });
@@ -659,9 +681,19 @@ describe('the shots', () => {
   });
 
   it('puts the club under Zone only for the zone-only shot only: our zone said, Dale by his zone', () => {
-    expect(mapShotState('zone-only')).toEqual({ checkedIn: true, zoneOnly: true, detent: 'half' });
+    expect(mapShotState('zone-only')).toEqual({
+      checkedIn: true,
+      zoneOnly: true,
+      detent: 'half',
+      frame: SCREENSHOT_ZONE_ONLY.frame,
+    });
     for (const name of Object.keys(MAP_SHOTS))
-      if (name !== 'zone-only') expect(mapShotState(name)?.zoneOnly).toBeUndefined();
+      if (name !== 'zone-only') {
+        expect(mapShotState(name)?.zoneOnly).toBeUndefined();
+        // Every other map shot goes back to where the map opens: the frame never carries over.
+        expect(mapProps(name).frame).toBeNull();
+      }
+    expect(mapProps('zone-only').frame).toBe(SCREENSHOT_ZONE_ONLY.frame);
     // The words come from the shared rules: the open stand's zone, and Dale's (Creek Stand's).
     expect(SCREENSHOT_ZONE_ONLY.mine).toBe(SAMPLE_PROPERTY.zones.north.name);
     expect(SCREENSHOT_ZONE_ONLY.hunter).toMatchObject({

@@ -24,6 +24,7 @@ import {
   type Unsubscribe,
 } from '@huntclub/mesh';
 import {
+  wirePlacement,
   zoneWhereFields,
   type CheckInBoard,
   type CheckInController,
@@ -113,7 +114,10 @@ export interface OverdueOptions {
   sun?: SunApi;
   /** Overrides of CORE_CONFIG.overdue (for example the club's grace minutes). */
   config?: Partial<CoreConfig['overdue']>;
-  /** Best known location of a node, for its sunset. Defaults to the node DB / our radio. */
+  /**
+   * Best known location of a node (its own, never another's), for its sunset and the pin in its
+   * OverdueAlert. Defaults to the node DB.
+   */
   locationOf?: (node: number) => LatLon | undefined;
 }
 
@@ -301,7 +305,7 @@ export class OverdueMonitor extends Emitter<OverdueEvents> {
   }
 
   private deadlineForSelf(mine: OpenCheckIn): number | undefined {
-    const place = mine.placement.pin ?? this.locate(this.ctx.client.myNodeNum);
+    const place = mine.placement.pin ?? this.sunPlace(this.ctx.client.myNodeNum);
     return place
       ? overdueAt(
           mine.checkedInAt,
@@ -316,7 +320,7 @@ export class OverdueMonitor extends Emitter<OverdueEvents> {
   // ---- Other members: wait, then one phone alerts ----
 
   private deadlineForMember(m: MemberCheckIn): number | undefined {
-    const place = m.pin ?? this.locate(m.node);
+    const place = m.pin ?? this.sunPlace(m.node);
     return place
       ? overdueAt(m.since, place, this.config.graceMinutes, this.opts.sun ?? SUN, m.until)
       : m.until;
@@ -417,11 +421,16 @@ export class OverdueMonitor extends Emitter<OverdueEvents> {
     // Sharing zone only: the last zone only, never a point (nobody has it; research note, owner
     // question 3). An Ask for a Hand is how such a hunter shares their exact location.
     const zoneOnly = self ? this.opts.checkIns.share === 'zone' : member?.share === 'zone';
+    // Otherwise their own last known point (never ours: locate), else the stand or zone their
+    // check-in names (one of them: the alert stays inside its size budget), else nothing.
+    const placement = self ? mine?.placement : member;
     const where = zoneOnly
       ? zoneWhereFields(self ? mine?.where : member)
       : place
         ? { pin: place }
-        : {};
+        : placement
+          ? wirePlacement(placement)
+          : {};
     client.sendAppMessage({
       type: AppMessageType.OverdueAlert,
       id: randomUint32(random),
@@ -434,12 +443,23 @@ export class OverdueMonitor extends Emitter<OverdueEvents> {
     });
   }
 
+  /**
+   * `node`'s own last known location, never anyone else's: it can go out as their pin in an
+   * OverdueAlert, so it must not be ours (that would send our position as theirs and searchers to
+   * the wrong place).
+   */
   private locate(node: number): LatLon | undefined {
     if (this.opts.locationOf) return this.opts.locationOf(node);
-    return (
-      nodeLocation(this.ctx.client, node) ??
-      nodeLocation(this.ctx.client, this.ctx.client.myNodeNum)
-    );
+    return nodeLocation(this.ctx.client, node);
+  }
+
+  /**
+   * Where to read `node`'s sunset: their location, else ours (the same ground: sunset differs by
+   * seconds). Only for the deadline; never sent.
+   */
+  private sunPlace(node: number): LatLon | undefined {
+    const me = this.ctx.client.myNodeNum;
+    return this.locate(node) ?? (node === me ? undefined : this.locate(me));
   }
 }
 

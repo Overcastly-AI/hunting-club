@@ -270,6 +270,66 @@ describe('connectSafetyAlerts', () => {
     expect(store.getSnapshot()).toEqual([]);
   });
 
+  describe('an overdue alert shows the hunter as the map does (privacy audit)', () => {
+    /** Dale overdue, with an old position of his still in our radio's node list. */
+    function daleOverdue(dale: { share?: 'zone' | 'exact'; checkedOutAt?: number } = {}) {
+      const ctx = setup();
+      const { client, checkIn, radio, overdue, store } = ctx;
+      client.nodes.set(DALE, {
+        num: DALE,
+        user: { longName: 'Dale' },
+        position: { latitudeI: NEAR.lat * 1e7, longitudeI: NEAR.lon * 1e7 },
+        positionAt: NOW - 5 * MINUTE_MS,
+      });
+      if (dale.share === 'zone') {
+        // Zone only: a zone-only CheckIn keeps only his property and zone.
+        delete checkIn.standId;
+        Object.assign(checkIn, { share: 'zone', propertyId: 3, zoneId: 11 });
+      }
+      Object.assign(radio.names, {
+        zone: (id: number) => (id === 11 ? 'Creek Bottom' : undefined),
+      });
+      if (dale.checkedOutAt !== undefined) radio.board.checkedOutAt = () => dale.checkedOutAt;
+      const fire = () =>
+        overdue.fire('overdue', {
+          subject: DALE,
+          self: false,
+          checkInId: 9,
+          overdueAt: NOW,
+          source: 'heard',
+        });
+      const alert = () => store.getSnapshot().find((a) => a.kind === 'overdue')!;
+      return { ...ctx, fire, alert };
+    }
+
+    it('sharing zone only: his last zone, never the old position our radio holds', () => {
+      const { fire, alert } = daleOverdue({ share: 'zone' });
+      fire();
+      expect(alert().pin).toBeUndefined();
+      expect(alert().place).toEqual({ kind: 'zone', name: 'Creek Bottom' });
+      expect(incomingAlertText(alert(), HERE).detail).toBe('Creek Bottom');
+    });
+
+    it('sharing zone only with his Ask for a Hand open: his exact position, as the map', () => {
+      const { client, fire, alert } = daleOverdue({ share: 'zone' });
+      client.hear({ type: AppMessageType.HelpRequest, id: 5, sender: DALE, time: 0 });
+      fire();
+      expect(alert()).toMatchObject({ kind: 'overdue', pin: NEAR });
+    });
+
+    it('sharing exact: his position, but never one heard before his last check-out', () => {
+      const shared = daleOverdue();
+      shared.fire();
+      expect(shared.alert()).toMatchObject({
+        pin: NEAR,
+        place: { kind: 'stand', name: 'Creek Stand' },
+      });
+      const stale = daleOverdue({ checkedOutAt: NOW });
+      stale.fire();
+      expect(stale.alert().pin).toBeUndefined();
+    });
+  });
+
   it('alerts when someone else is overdue, not when we are, and stops cleanly', () => {
     const { overdue, store, stop } = setup();
     overdue.fire('overdue', {
