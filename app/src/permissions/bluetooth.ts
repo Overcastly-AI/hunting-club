@@ -12,7 +12,7 @@ import { PERMISSION_REASONS } from './reasons';
  *   neverForLocation, and BLUETOOTH_CONNECT).
  * - Android 11 and older: fine location, which old Android needs for any
  *   Bluetooth scan.
- * - Android 13+: notifications, for the "Connected to your radio" notice.
+ * - Android 13+: notifications, for the "Radio link on" notice.
  *   Optional: the link works without it.
  * - iOS: iOS shows its prompt (NSBluetoothAlwaysUsageDescription in
  *   app.config.ts) the first time Bluetooth starts; afterwards only Settings
@@ -49,6 +49,8 @@ export type BluetoothReadiness = 'granted' | 'denied' | 'bluetoothOff';
 /** Android API level where BLUETOOTH_SCAN / BLUETOOTH_CONNECT replaced location. */
 const ANDROID_NEARBY_DEVICES_API = 31;
 const ANDROID_NOTIFICATIONS_API = 33;
+/** Android 14: a connectedDevice foreground service needs BLUETOOTH_CONNECT before it starts. */
+const ANDROID_CONNECTED_DEVICE_SERVICE_NEEDS_CONNECT_API = 34;
 
 type AndroidRequest = { permission: Permission; required: boolean };
 
@@ -83,6 +85,22 @@ async function androidRequest(): Promise<boolean> {
   return androidBluetoothPermissions(androidApiLevel()).every(
     (r) => !r.required || results[r.permission] === PermissionsAndroid.RESULTS.GRANTED,
   );
+}
+
+/**
+ * Whether Android would take a start of the radio link's foreground service (type
+ * connectedDevice) now. Android 14+ throws a SecurityException at the start unless Nearby devices
+ * (BLUETOOTH_CONNECT) is allowed, so it is checked first. Never asks. True elsewhere (iOS has no
+ * service; older Android needs nothing).
+ */
+export async function mayStartRadioService(): Promise<boolean> {
+  if (Platform.OS !== 'android') return true;
+  if (androidApiLevel() < ANDROID_CONNECTED_DEVICE_SERVICE_NEEDS_CONNECT_API) return true;
+  try {
+    return await PermissionsAndroid.check(PermissionsAndroid.PERMISSIONS.BLUETOOTH_CONNECT);
+  } catch {
+    return false;
+  }
 }
 
 /**

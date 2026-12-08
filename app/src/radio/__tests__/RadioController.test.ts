@@ -6,6 +6,7 @@ import {
   memoryStore,
   RADIO_A,
   RADIO_B,
+  REMEMBERED_RADIO,
 } from '../../test-utils/radioFixtures';
 import { RadioController, type RadioSnapshot } from '../RadioController';
 
@@ -80,6 +81,28 @@ describe('RadioController with the mesh FakeRadio', () => {
     expect(s.pairedRadio?.name).toBe('Old');
     expect(radio.handshakes).toBe(1);
     await controller.dispose();
+  });
+
+  it('starts the background link before the link is up, on launch and when pairing', async () => {
+    for (const begin of [
+      (c: RadioController) => c.init(),
+      (c: RadioController) => c.pair(FOUND_RADIO),
+    ]) {
+      const radio = new FakeRadio(RADIO_A);
+      const { controller, background } = phone(radio, memoryStore(REMEMBERED_RADIO));
+      let runningAtConnect: boolean | undefined;
+      const connect = radio.connect.bind(radio);
+      jest.spyOn(radio, 'connect').mockImplementation(() => {
+        runningAtConnect = background.running;
+        return connect();
+      });
+
+      await begin(controller);
+
+      expect(runningAtConnect).toBe(true);
+      await controller.dispose();
+      expect(background.running).toBe(false);
+    }
   });
 
   it('stays unpaired on launch when no radio is remembered', async () => {

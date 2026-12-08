@@ -1,6 +1,7 @@
 import { PermissionsAndroid, Platform } from 'react-native';
 
 import { answerAlerts } from '../../test-utils/alerts';
+import { asPhone } from '../../test-utils/platform';
 import { fakeBle, resetFakeBle } from '../../test-utils/fakeBleManager';
 import { ensureBleStarted, resetBleStartedForTests } from '../../radio/bleManager';
 import { PERMISSION_BUTTONS } from '../askPermission';
@@ -9,6 +10,7 @@ import {
   BLUETOOTH_PERMISSION_COPY,
   BLUETOOTH_PERMISSION_COPY_BY_OS,
   ensureBluetoothPermission,
+  mayStartRadioService,
   resetBluetoothPermissionForTests,
 } from '../bluetooth';
 
@@ -45,6 +47,30 @@ describe('androidBluetoothPermissions', () => {
     for (const r of androidBluetoothPermissions(34)) {
       expect(r.required).toBe(r.permission !== P.POST_NOTIFICATIONS);
     }
+  });
+});
+
+describe('mayStartRadioService (the background link)', () => {
+  const onAndroid = (api: number, connectAllowed: boolean) => {
+    asPhone('android', api);
+    return jest.spyOn(PermissionsAndroid, 'check').mockResolvedValue(connectAllowed);
+  };
+
+  it('Android 14+: checks Nearby devices (BLUETOOTH_CONNECT) before the service starts', async () => {
+    const check = onAndroid(34, false);
+    await expect(mayStartRadioService()).resolves.toBe(false);
+    expect(check).toHaveBeenCalledWith(P.BLUETOOTH_CONNECT);
+
+    check.mockResolvedValue(true);
+    await expect(mayStartRadioService()).resolves.toBe(true);
+  });
+
+  it('older Android and iOS need no check', async () => {
+    const check = onAndroid(33, false);
+    await expect(mayStartRadioService()).resolves.toBe(true);
+    asPhone('ios');
+    await expect(mayStartRadioService()).resolves.toBe(true);
+    expect(check).not.toHaveBeenCalled();
   });
 });
 

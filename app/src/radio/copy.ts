@@ -117,9 +117,10 @@ export const radioCopy = {
   permissions: {
     bluetoothOff: 'Bluetooth is off. Turn it on to use your radio.',
   },
+  /** The Android notice while the app keeps its radio link (from pairing or launch, not only once linked). */
   service: {
-    title: 'Connected to your radio',
-    body: 'Keeping your radio link open for texts and alerts.',
+    title: 'Radio link on',
+    body: 'Keeping your radio link open, so texts and alerts reach you with the screen off.',
     channelName: 'Radio link',
   },
   /** Putting the app's settings on the radio (RadioServices.radioSetup). */

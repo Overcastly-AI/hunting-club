@@ -49,7 +49,9 @@ For the owner, with two phones (ideally one iPhone and one Android) and two Mesh
 
 **Android**
 
-- [ ] While connected, a persistent notification "Connected to your radio" appears. Android 13+: the app asked for notification permission first (saying no is allowed; the link should still work).
+- [ ] From pairing, or from opening the app with a remembered radio, a persistent notification "Radio link on" appears (before the link is up, while the app is on screen). Android 13+: the app asked for notification permission first (saying no is allowed; the link should still work).
+- [ ] Turn the radio off, open the app, lock the phone, then turn the radio on: the link comes up with the phone locked, and a text from phone B arrives as a notification.
+- [ ] Android 14+: revoke Nearby devices in Settings, open the app: no crash and no notification; allow it again and return to the app: the notification appears.
 - [ ] Lock the phone for 10 minutes. Send a text from phone B. Unlock phone A: the text is there, and the link never dropped.
 - [ ] Swipe the app away from recent apps: note whether the notification and the link stay up.
 - [ ] **Forget this radio** removes the notification.
@@ -63,7 +65,7 @@ For the owner, with two phones (ideally one iPhone and one Android) and two Mesh
 
 ## Before publishing to Google Play (Android 14+)
 
-- [ ] In Play Console → App content → **Foreground service permissions**, declare the `connectedDevice` type (`FOREGROUND_SERVICE_CONNECTED_DEVICE`). Use case: keeps the Bluetooth link to the user's LoRa radio open in the background so texts and Ask for a Hand alerts arrive with no cell service. Google asks for a short video showing the "Connected to your radio" notification while the app is in the background.
+- [ ] In Play Console → App content → **Foreground service permissions**, declare the `connectedDevice` type (`FOREGROUND_SERVICE_CONNECTED_DEVICE`). Use case: keeps the Bluetooth link to the user's LoRa radio open in the background so texts and Ask for a Hand alerts arrive with no cell service. Google asks for a short video showing the "Radio link on" notification while the app is in the background.
 - [ ] Without this declaration, Play rejects the release; the service itself already declares the type in the app manifest.
 
 ## Report back

@@ -38,7 +38,10 @@ export type CreateTransport = (
   opts: { retryFirstConnect: boolean },
 ) => Transport & LinkEvents;
 
-/** Keeps the app alive while linked (Android foreground service); no-ops elsewhere. */
+/**
+ * Keeps the app alive while it wants a radio link (Android foreground service); no-ops elsewhere.
+ * `start` is called when the app starts wanting a link, `stop` when it no longer does.
+ */
 export type BackgroundLink = { start(): void; stop(): void };
 
 /**
@@ -216,13 +219,14 @@ export class RadioController extends Emitter<{ change: RadioSnapshot; client: Me
     this.emit('change', this.snapshot);
   }
 
-  private async stop(): Promise<void> {
+  /** Ends the session. `keepBackground`: another session follows at once (no service restart). */
+  private async stop({ keepBackground = false } = {}): Promise<void> {
+    if (!keepBackground) this.deps.background.stop();
     const session = this.session;
     if (!session) return;
     this.session = null;
     this.emit('client', null);
     for (const off of session.subscriptions) off();
-    this.deps.background.stop();
     await session.client.close().catch(() => undefined);
     this.set({ link: 'disconnected' });
   }
@@ -270,7 +274,10 @@ export class RadioController extends Emitter<{ change: RadioSnapshot; client: Me
     target: PairedRadio,
     opts: { retryFirstConnect: boolean; remember: boolean },
   ): Promise<void> {
-    await this.stop();
+    await this.stop({ keepBackground: true });
+    // The app wants a link now, while it is on screen (launch, pairing, a reconnect): Android
+    // refuses to start the background service once the app has left the screen.
+    this.deps.background.start();
     const transport = this.deps.createTransport(target, {
       retryFirstConnect: opts.retryFirstConnect,
     });
@@ -291,6 +298,7 @@ export class RadioController extends Emitter<{ change: RadioSnapshot; client: Me
         session.transportStatus = status;
         if (status === 'connected') {
           session.retrying = false;
+          // Already running from start(); tries again if that start was refused.
           this.deps.background.start();
           if (opts.remember) {
             const remembered = { ...target, pairedAt: this.now() };
