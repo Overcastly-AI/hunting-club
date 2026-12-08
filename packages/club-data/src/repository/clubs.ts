@@ -207,6 +207,9 @@ export async function deleteClub(ctx: Ctx, actor: Actor, clubId: string): Promis
   // Its map pack files first: a delete that fails on its way leaves the club to delete again.
   await removeClubPackFiles(ctx, clubId);
   await batchDelete(ctx, all);
+  // And again: a build that settled before its pack's item went uploaded after the first
+  // (mapPacks.ts settle; one that settles later removes its own).
+  await removeClubPackFiles(ctx, clubId);
 }
 
 /**

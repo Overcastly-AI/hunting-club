@@ -23,6 +23,7 @@ import {
   ConditionFailed,
   type Ctx,
   EXISTS,
+  get,
   NOT_EXISTS,
   remove,
   setFields,
@@ -160,6 +161,14 @@ export function failMapPack(
 /**
  * Ends a build: sets the outcome (built after the authorization check, so unauthorized
  * callers never reach validation), drops the expiry, releases the club's lock.
+ *
+ * Only while the pack item is there and building (a condition on the write), so a pack deleted
+ * while it built (itself, its property or its club) is never settled; `not_found` then. The
+ * builder uploads every file before it settles, so where the item is gone its files are removed
+ * here: a delete's own removal may have run before they were uploaded. Together with each
+ * delete removing the files again after the item (deleteMapPack, deleteProperty, deleteClub),
+ * no file outlives its pack: a settle that wins came after every upload and before the item's
+ * delete, so that second removal sees the files; one that loses removes them itself.
  */
 async function settle(
   ctx: Ctx,
@@ -178,9 +187,21 @@ async function settle(
       values: { ...set.values, ':building': 'building' },
     });
   } catch (e) {
-    if (e instanceof ConditionFailed) throw notFound();
-    throw e;
+    if (!(e instanceof ConditionFailed)) throw e;
+    // Gone, not merely settled already (a settled pack's files are its own): ids never return.
+    if (!(await get(ctx, keys.inClub(clubId, 'mapPack', id)))) {
+      await removePackFiles(ctx, clubId, id);
+      // Its build is over: the club and the builder are free for the next one.
+      await releaseLocks(ctx, clubId, id);
+    }
+    throw notFound();
   }
+  await releaseLocks(ctx, clubId, id);
+  return fromItem(MapPackSchema, item);
+}
+
+/** Releases the build locks this pack's build holds (only its own: see below). */
+async function releaseLocks(ctx: Ctx, clubId: string, id: string): Promise<void> {
   for (const lock of buildLocks(clubId)) {
     try {
       // Only this build's lock: a newer build may hold it once ours timed out.
@@ -189,7 +210,6 @@ async function settle(
       if (!(e instanceof ConditionFailed)) throw e;
     }
   }
-  return fromItem(MapPackSchema, item);
 }
 
 /** A pack still `building` after its expiry: its builder died (DynamoDB TTL removes it later). */
@@ -224,4 +244,6 @@ export async function deleteMapPack(
     if (e instanceof ConditionFailed) throw notFound();
     throw e;
   }
+  // And again: a build that settled between the two uploaded after the first (see settle).
+  await removePackFiles(ctx, clubId, id);
 }

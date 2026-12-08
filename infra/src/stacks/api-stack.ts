@@ -33,6 +33,21 @@ export const MAP_PACK_BUILDER_TABLE_ACTIONS = [
   'dynamodb:DeleteItem',
 ];
 
+/**
+ * Lets a function list and delete map pack files, under packs/ only, as the builder writes them
+ * (club-data packFiles.ts scopes each removal to one pack's or one club's prefix).
+ */
+function grantPackFileRemoval(bucket: s3.IBucket, fn: lambda.IFunction): void {
+  bucket.grantDelete(fn, `${MAP_PACKS_PREFIX}*`);
+  fn.addToRolePolicy(
+    new iam.PolicyStatement({
+      actions: ['s3:ListBucket'],
+      resources: [bucket.bucketArn],
+      conditions: { StringLike: { 's3:prefix': [`${MAP_PACKS_PREFIX}*`] } },
+    }),
+  );
+}
+
 /** ARN of the externally owned club table, in the stack's (explicit) account and region. */
 export function clubTableArn(stack: Stack, config: EnvConfig): string {
   return stack.formatArn({
@@ -142,6 +157,9 @@ export class ApiStack extends Stack {
       maxEventAge: Duration.seconds(MAP_PACK_BUILD.lockSeconds),
     });
     props.packBucket.grantPut(this.mapPackBuilder.function, `${MAP_PACKS_PREFIX}*`);
+    // A pack deleted while it built: the builder removes the files it uploaded (club-data
+    // mapPacks.ts settle), so they are never left behind.
+    grantPackFileRemoval(props.packBucket, this.mapPackBuilder.function);
     table.grant(this.mapPackBuilder.function, ...MAP_PACK_BUILDER_TABLE_ACTIONS);
 
     // ---- Club API ----------------------------------------------------------------
@@ -160,16 +178,8 @@ export class ApiStack extends Stack {
       },
     });
     this.mapPackBuilder.function.grantInvoke(this.clubApi.function);
-    // Deleting a pack, its property or its club removes its files: listed and deleted under
-    // packs/ only, as the builder writes them (club-data packFiles.ts scopes each delete).
-    props.packBucket.grantDelete(this.clubApi.function, `${MAP_PACKS_PREFIX}*`);
-    this.clubApi.function.addToRolePolicy(
-      new iam.PolicyStatement({
-        actions: ['s3:ListBucket'],
-        resources: [props.packBucket.bucketArn],
-        conditions: { StringLike: { 's3:prefix': [`${MAP_PACKS_PREFIX}*`] } },
-      }),
-    );
+    // Deleting a pack, its property or its club removes its files.
+    grantPackFileRemoval(props.packBucket, this.clubApi.function);
     grantSecretReads(this.clubApi, config, CLUB_API_SECRETS);
     // Table and its indexes; permissions per club are enforced in the API (tested in M9).
     table.grant(this.clubApi.function, ...CLUB_API_TABLE_ACTIONS);

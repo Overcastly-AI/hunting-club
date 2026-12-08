@@ -5,6 +5,7 @@ import {
   buildMapPack,
   clubDataForTable,
   hostedExtracts,
+  mapPackFileStore,
   mapPackUploader,
   missingEnv,
   politeTileFetcher,
@@ -23,13 +24,18 @@ export const handler = async (event: unknown) => {
   // Throwing lets Lambda's async retry (and its failure record) see the problem.
   if (missing.length > 0) throw new Error(`not configured: missing ${missing.join(', ')}`);
   const pack = await buildMapPack(event, {
-    data: clubDataForTable(env(API_ENV.tableName)),
+    // The store lets club-data remove what this build uploaded if its pack was deleted meanwhile.
+    data: clubDataForTable(env(API_ENV.tableName), {
+      packFiles: mapPackFileStore(env(API_ENV.mapPackBucket)),
+    }),
     fetchTile: politeTileFetcher({ fetch, userAgent: userAgent(env(API_ENV.webOrigin)) }),
     putObject: mapPackUploader(env(API_ENV.mapPackBucket)),
     // The pack's contours and public land, cut from the hosted archives on the tile host.
     extracts: hostedExtracts(),
     warn: (message) => console.warn(message),
   });
+  // None: the pack was no longer building (deleted meanwhile; noted through warn).
+  if (!pack) return { settled: false };
   console.log(`map pack ${pack.id} for club ${pack.clubId}: ${pack.status}`);
   return { packId: pack.id };
 };

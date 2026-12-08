@@ -104,3 +104,67 @@ describe('deleting a club', () => {
     expect(deleted().every((k) => k.startsWith(clubMapPacksPrefix(oak())))).toBe(true);
   });
 });
+
+describe('a pack deleted while it builds (the builder settles after uploading its files)', () => {
+  /** A building pack of a new property, as the API starts one. */
+  async function building() {
+    const lease = await addProperty('Lease', -89, 41);
+    const pack = await w.data.startMapPackBuild(w.as('ada'), oak(), {
+      propertyId: lease.id,
+      bounds: [-89, 41, -88.99, 41.01],
+      minZoom: 12,
+      maxZoom: 12,
+      source: 'usgs-topo',
+    });
+    return { lease, pack };
+  }
+  const settle = (packId: string) =>
+    w.data.finishMapPack(SERVICE, oak(), packId, { sizeBytes: 1, builtAt: w.clock.inDays(0) });
+
+  it('uploaded after the delete: the settle is refused and removes them, and frees the club', async () => {
+    const { lease, pack } = await building();
+    await w.data.deleteProperty(w.as('ada'), oak(), lease.id);
+    w.packFiles.storePack(oak(), pack.id);
+
+    await expectCode(settle(pack.id), 'not_found');
+    await expectCode(w.data.failMapPack(SERVICE, oak(), pack.id, 'late'), 'not_found');
+
+    expect(filesOf(oak(), pack.id)).toEqual([]);
+    expect(await w.data.listMapPacks(w.as('ada'), oak())).toEqual([]);
+    await expect(w.readyPack('Oak Ridge', w.property('Home Farm'))).resolves.toMatchObject({
+      status: 'ready',
+    });
+  });
+
+  it('settled between the delete removing the files and the pack: the delete removes them after', async () => {
+    const { lease, pack } = await building();
+    const list = w.packFiles.list.bind(w.packFiles);
+    // The build uploads and settles right after the delete's first look at the files.
+    jest.spyOn(w.packFiles, 'list').mockImplementationOnce(async (prefix) => {
+      const found = await list(prefix);
+      w.packFiles.storePack(oak(), pack.id);
+      await settle(pack.id);
+      return found;
+    });
+
+    await w.data.deleteProperty(w.as('ada'), oak(), lease.id);
+
+    expect(filesOf(oak(), pack.id)).toEqual([]);
+    expect(await w.data.listMapPacks(w.as('ada'), oak())).toEqual([]);
+  });
+
+  it('the same for a deleted club: no file of its pack is left', async () => {
+    const { pack } = await building();
+    await w.data.deleteClub(SERVICE, oak());
+    w.packFiles.storePack(oak(), pack.id);
+    await expectCode(settle(pack.id), 'not_found');
+    expect(stored().filter((k) => k.startsWith(clubMapPacksPrefix(oak())))).toEqual([]);
+  });
+
+  it('never removes the files of a pack that is there but already settled', async () => {
+    const pack = await w.readyPack('Oak Ridge', w.property('Home Farm'));
+    const files = filesOf(oak(), pack.id);
+    await expectCode(settle(pack.id), 'not_found');
+    expect(filesOf(oak(), pack.id)).toEqual(files);
+  });
+});

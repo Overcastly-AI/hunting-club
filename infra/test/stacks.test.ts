@@ -578,28 +578,38 @@ describe('api stack', () => {
       });
     });
 
-    it('writes only under packs/ in the web bucket', () => {
-      const s3 = statements('MapPackBuilder').filter((s) =>
-        actionsOf(s).some((a) => a.startsWith('s3:')),
-      );
-      expect(s3).toHaveLength(1);
-      expect(actionsOf(s3[0]!).every((a) => /^s3:(PutObject|Abort)/.test(a))).toBe(true);
-      expect(JSON.stringify(s3[0]!.Resource)).toContain(`/${MAP_PACKS_PREFIX}*`);
+    const s3Statements = (role: 'ClubApi' | 'MapPackBuilder') =>
+      statements(role).filter((s) => actionsOf(s).some((a) => a.startsWith('s3:')));
+    /** The role's pack file removal: delete and list, each only under packs/. */
+    const expectPackFileRemoval = (s3: ReturnType<typeof s3Statements>) => {
+      const deletes = s3.filter((s) => actionsOf(s).some((a) => a.startsWith('s3:DeleteObject')));
+      const lists = s3.filter((s) => actionsOf(s).includes('s3:ListBucket'));
+      expect([deletes.length, lists.length]).toEqual([1, 1]);
+      expect(actionsOf(deletes[0]!).every((a) => /^s3:DeleteObject/.test(a))).toBe(true);
+      expect(JSON.stringify(deletes[0]!.Resource)).toContain(`/${MAP_PACKS_PREFIX}*`);
+      expect(actionsOf(lists[0]!)).toEqual(['s3:ListBucket']);
+      expect(lists[0]!.Condition).toEqual({
+        StringLike: { 's3:prefix': [`${MAP_PACKS_PREFIX}*`] },
+      });
+      return s3.filter((s) => !deletes.includes(s) && !lists.includes(s));
+    };
+
+    it('writes, lists and deletes only under packs/ (a pack deleted while it built)', () => {
+      const writes = expectPackFileRemoval(s3Statements('MapPackBuilder'));
+      expect(writes).toHaveLength(1);
+      expect(actionsOf(writes[0]!).every((a) => /^s3:(PutObject|Abort)/.test(a))).toBe(true);
+      expect(JSON.stringify(writes[0]!.Resource)).toContain(`/${MAP_PACKS_PREFIX}*`);
+      // Never reads anything in the bucket.
+      expect(
+        s3Statements('MapPackBuilder')
+          .flatMap(actionsOf)
+          .some((a) => /Get/.test(a)),
+      ).toBe(false);
     });
 
     it('lets the club API list and delete pack files only under packs/ (a deleted property’s)', () => {
-      const s3 = statements('ClubApi').filter((s) => actionsOf(s).some((a) => a.startsWith('s3:')));
-      expect(s3).toHaveLength(2);
-      const [deletes, lists] = [
-        s3.find((s) => !actionsOf(s).includes('s3:ListBucket'))!,
-        s3.find((s) => actionsOf(s).includes('s3:ListBucket'))!,
-      ];
-      expect(actionsOf(deletes).every((a) => /^s3:DeleteObject/.test(a))).toBe(true);
-      expect(JSON.stringify(deletes.Resource)).toContain(`/${MAP_PACKS_PREFIX}*`);
-      expect(actionsOf(lists)).toEqual(['s3:ListBucket']);
-      expect(lists.Condition).toEqual({ StringLike: { 's3:prefix': [`${MAP_PACKS_PREFIX}*`] } });
-      // Never read, write or touch anything else in the bucket.
-      expect(s3.flatMap(actionsOf).some((a) => /Get|Put/.test(a))).toBe(false);
+      // Nothing else: never read, write or touch anything else in the bucket.
+      expect(expectPackFileRemoval(s3Statements('ClubApi'))).toEqual([]);
     });
 
     it('records packs with item access only', () => {
