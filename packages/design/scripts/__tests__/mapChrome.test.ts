@@ -50,6 +50,7 @@ import {
   type Rect,
 } from '../../src/mapChrome';
 import { PHONE_VIEWPORTS } from '../../src/phones';
+import { uiControl } from '../../src/ui';
 import {
   breakpoints,
   isShortWindow,
@@ -805,6 +806,11 @@ describe('the sheet', () => {
     expect(actionRow).toBe(sizes.minTapTarget);
     // The club map editor keeps its grabber zone over its tool row.
     expect(sheetPeek('editor')).toBe(handleZone + editorToolRow);
+    // The web's editors: the draw bar's count line, beside the touch Show more, over its tools.
+    const { drawBar, drawTool } = mapChrome;
+    expect(sheetPeek('webEditor')).toBe(drawBar.pad + drawBar.count + drawTool.height);
+    expect(drawBar.count).toBe(uiControl.controlIconSm.touch);
+    expect(drawTool.height).toBeGreaterThanOrEqual(sizes.minTapTarget);
     expect(sheetDetentHeights(700, 'app')).toEqual({
       peek: sheetPeek('app'),
       half: 350,
@@ -822,7 +828,8 @@ describe('the sheet', () => {
     expect(sheetPeek('editor', true)).toBe(sheetPeek('editor'));
     // Still under a tenth of an iPhone 15 on its side's map (851 by 345 above a 48 px tab bar).
     expect((side.width * sheetPeek('app', true)) / (851 * 345)).toBeLessThan(0.15);
-    for (const surface of ['web', 'app', 'editor'] as const) {
+    expect(sheetPeek('webEditor', true)).toBe(sheetPeek('webEditor'));
+    for (const surface of ['web', 'app', 'editor', 'webEditor'] as const) {
       expect(sheetPeek(surface, true)).toBeGreaterThanOrEqual(sizes.minTapTarget);
       // Half is three quarters of the map, full the whole of it, beside the open map.
       expect(sheetDetentHeights(289, surface, true)).toEqual({

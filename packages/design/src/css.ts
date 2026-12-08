@@ -75,7 +75,19 @@ export function tokenVariables(): Record<string, string> {
 
 /** The map chrome spec as `--map-chrome-*` variables (px and ms), e.g. `--map-chrome-pill-height`. */
 export function mapChromeVariables(): Record<string, string> {
-  const { inset, pill, stack, iconGroup, sheet, footer, legend, autoHide, labels } = mapChrome;
+  const {
+    inset,
+    pill,
+    stack,
+    iconGroup,
+    drawTool,
+    drawBar,
+    sheet,
+    footer,
+    legend,
+    autoHide,
+    labels,
+  } = mapChrome;
   const px = (n: number) => `${n}px`;
   return {
     '--map-chrome-inset': px(inset),
@@ -93,6 +105,11 @@ export function mapChromeVariables(): Record<string, string> {
     '--map-chrome-grabber-height': px(sizes.grabberHeight),
     '--map-chrome-grabber-top': px(sheet.grabber.top),
     '--map-chrome-sheet-peek': px(sheetPeek('web')),
+    '--map-chrome-sheet-peek-editor': px(sheetPeek('webEditor')),
+    '--map-chrome-draw-tool-width': px(drawTool.width),
+    '--map-chrome-draw-tool-height': px(drawTool.height),
+    '--map-chrome-draw-bar-pad': px(drawBar.pad),
+    '--map-chrome-draw-bar-count': px(drawBar.count),
     '--map-chrome-sheet-half': `${sheet.detents.half * 100}%`,
     '--map-chrome-sheet-full': `${sheet.detents.full * 100}%`,
     '--map-chrome-sheet-side-width': px(sheet.side.width),

@@ -234,6 +234,7 @@ export function StandMover(props: {
         >
           <DrawTool
             icon={Crosshair}
+            words
             onClick={() => props.onPutDown(frame.projection.unproject(...frame.cross))}
           >
             {PUT_AT_CROSS}

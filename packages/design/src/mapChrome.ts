@@ -25,6 +25,14 @@ const APP_PEEK = GRABBER.top + sizes.grabberHeight + GRABBER.gap + ACTION_ROW + 
 const STAND_MARKER = 28;
 /** The club map editor's tool row (the draw bar), under its 48 px grabber zone. */
 const EDITOR_TOOL_ROW = 56;
+/**
+ * The web's draw bar in a phone's or tablet's sheet (and atop the desktop's panel): `pad` under
+ * the sheet's top, its count (or next step) line `count` tall beside the sheet's 36 px Show more
+ * (the kit's touch `icon-sm`), then its row of tools, each one button `tool` tall: its icon over
+ * its short name in up to two 13 px lines (owner, 2026-12-08: icons alone were not understood,
+ * and a tablet has no hover for a tooltip).
+ */
+const WEB_DRAW_BAR = { pad: 4, count: 36, tool: 64 } as const;
 
 /**
  * The sheet's peek on each surface and window, px: `tall` on most windows, `short` on a short one
@@ -35,12 +43,15 @@ const EDITOR_TOOL_ROW = 56;
  * spec 6.8): the grabber, then one 48 px row with the status, Ask for a Hand and Check In, on a
  * short window too, where it is the 360 px side sheet (`sheet.side`), under a tenth of the map.
  * The club map editor's is its 48 px grabber zone (grabber and status line) over its 56 px tool
- * row. Every target stays 48 px or more.
+ * row; the web's editors' (`webEditor`) is its draw bar (`WEB_DRAW_BAR`), the same on a short
+ * window. Every target stays 48 px or more.
  */
+const WEB_EDITOR_PEEK = WEB_DRAW_BAR.pad + WEB_DRAW_BAR.count + WEB_DRAW_BAR.tool;
 const SHEET_PEEK = {
   web: { tall: 56, short: HANDLE_ZONE },
   app: { tall: APP_PEEK, short: APP_PEEK },
   editor: { tall: HANDLE_ZONE + EDITOR_TOOL_ROW, short: HANDLE_ZONE + EDITOR_TOOL_ROW },
+  webEditor: { tall: WEB_EDITOR_PEEK, short: WEB_EDITOR_PEEK },
 } as const;
 export type ChromeSurface = keyof typeof SHEET_PEEK;
 
@@ -100,13 +111,17 @@ export const mapChrome = {
     labelledWidth: 52,
   },
   /**
-   * The app's draw bar (drawing a property line, an area or a shared shape): each tool is a
-   * column this wide, its 48 px button over its short name in up to two 13 px lines ("Move /
-   * corner"). Six fit across a 375 px phone's sheet; their hit areas never overlap.
+   * The draw bar (drawing a property line, a zone or a shared shape): each tool is a column this
+   * wide with its short name (DRAW_TOOL_SHORT) under its icon in up to two 13 px lines ("Move /
+   * corner"). In the app its 48 px button is over the name; on the web the whole column is one
+   * button `height` tall. Six fit across a 375 px phone's sheet; their hit areas never overlap.
    */
   drawTool: {
     width: 56,
+    height: WEB_DRAW_BAR.tool,
   },
+  /** The web's draw bar: its top `pad` and its count line (`WEB_DRAW_BAR`), over its tools. */
+  drawBar: { pad: WEB_DRAW_BAR.pad, count: WEB_DRAW_BAR.count },
   /**
    * The app's compass (MapCompass): one more icon group cell under the group, on its surface and
    * edge, holding a dial that turns about the cell's middle. Along the dial's north, in px from
