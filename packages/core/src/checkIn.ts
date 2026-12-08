@@ -432,7 +432,10 @@ export function placementProblem(p: Placement): string | undefined {
 }
 
 /** The parts of a Placement that go on the wire (the spot name stays on the phone). */
-function wirePlacement(p: Placement): Pick<CheckIn, 'standId' | 'zoneId' | 'pin'> {
+/** The stand, zone and pin a placement (ours, or another member's check-in) says, as sent. */
+export function wirePlacement(
+  p: Placement | Pick<MemberCheckIn, 'standId' | 'zoneId' | 'pin'>,
+): Pick<CheckIn, 'standId' | 'zoneId' | 'pin'> {
   const out: Pick<CheckIn, 'standId' | 'zoneId' | 'pin'> = {};
   if ('standId' in p && p.standId) out.standId = p.standId;
   if ('zoneId' in p && p.zoneId) out.zoneId = p.zoneId;

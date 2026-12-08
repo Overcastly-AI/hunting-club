@@ -463,6 +463,45 @@ describe('two radios over the air', () => {
     expect(bob.nodes.get(ALICE)?.hopsAway).toBe(1);
   });
 
+  it("a forgotten position stays forgotten when the radio's node list comes again (privacy audit)", async () => {
+    const { bobRadio, bob } = await pair();
+    const at = (time: number) => ({ latitudeI: 445000000, longitudeI: -932500000, time });
+    const nodeList = (time: number) =>
+      bobRadio.injectFromRadio({
+        payloadVariant: { case: 'nodeInfo', value: { num: ALICE, position: at(time) } },
+      });
+    nodeList(1);
+    await tick();
+    expect(bob.nodes.get(ALICE)?.position).toBeDefined();
+
+    // Alice now shares zone only; then Bob's radio reconnects and hands over its node list.
+    bob.forgetPosition(ALICE);
+    expect(bob.nodes.get(ALICE)?.position).toBeUndefined();
+    const forgotten = Math.floor(Date.now() / 1000);
+    nodeList(forgotten - 60);
+    nodeList(0); // undated: could be from before
+    await tick();
+    expect(bob.nodes.get(ALICE)?.position).toBeUndefined();
+
+    // One dated after it is newer (her Ask for a Hand, Show my exact location): kept.
+    nodeList(forgotten + 60);
+    await tick();
+    expect(bob.nodes.get(ALICE)?.position?.time).toBe(forgotten + 60);
+
+    // A live position is kept as before, and the node list may follow it again.
+    bob.forgetPosition(ALICE);
+    bobRadio.injectData(
+      ALICE,
+      Portnums.PortNum.POSITION_APP,
+      toBinary(Mesh.PositionSchema, create(Mesh.PositionSchema, at(0))),
+    );
+    await tick();
+    expect(bob.nodes.get(ALICE)?.position).toBeDefined();
+    nodeList(0);
+    await tick();
+    expect(bob.nodes.get(ALICE)?.position).toBeDefined();
+  });
+
   it('updates node info from NODEINFO_APP packets', async () => {
     const { bobRadio, bob } = await pair();
     const infos = collect(bob, 'nodeinfo');

@@ -79,7 +79,10 @@ export function connectedSafetyRadio(store: AlertStore = createAlertStore()) {
     checkInId: 9,
     since: NOW,
   };
-  const board = { get: (n: number) => (n === DALE ? checkIn : undefined) };
+  const board = {
+    get: (n: number) => (n === DALE ? checkIn : undefined),
+    checkedOutAt: (): number | undefined => undefined,
+  };
   const helpInbox = new HelpInbox(
     { client: client as unknown as MeshClient, now: () => NOW },
     board,

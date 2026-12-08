@@ -3,7 +3,7 @@
 // onboarding, and puts a stand-in radio under the screens: the sample club's stands and chat
 // and three other hunters' radios (sample.ts), and this hunter signed in to the club account
 // as its admin. No Bluetooth, no sign-in service, no club service.
-import { LocationPrivacy, type OpenCheckIn } from '@huntclub/core';
+import { LocationPrivacy, type MemberCheckIn, type OpenCheckIn } from '@huntclub/core';
 import {
   checkInShare,
   type ClubApiClient,
@@ -24,7 +24,11 @@ import type { ChatOpening } from '../chat/ChatScreen';
 import { chatStore } from '../chat/chatStore';
 import { directConversation } from '../chat/model';
 import { shapeOverlay } from '../chat/shapeOverlay';
-import { CheckInRadioContext, type CheckInRadio } from '../checkin/CheckInRadio';
+import {
+  CheckInRadioContext,
+  type CheckInRadio,
+  type StandOccupancy,
+} from '../checkin/CheckInRadio';
 import { ClubGroundContext, type ClubServices } from '../club/ClubProvider';
 import { createAppClubServices, ENVIRONMENT_NAME } from '../club/cloud';
 import { fixedClubSession } from '../club/fixedSession';
@@ -38,6 +42,7 @@ import type { SqlDatabase } from '../db/types';
 import { HarvestRadioContext, type HarvestRadio } from '../harvest/HarvestRadio';
 import { mapDataStore, type MapDataStore } from '../map/dataSource';
 import type { MapScreenProps } from '../map/MapScreen';
+import { memberIdentity } from '../map/meshMapData';
 import { RadioProvider } from '../radio/RadioProvider';
 import { SafetyRadioContext, type SafetyRadio } from '../safety/SafetyRadio';
 import { useThemePreference } from '../theme';
@@ -54,6 +59,7 @@ import {
   SCREENSHOT_NODES,
   SCREENSHOT_NOW,
   screenshotBoard,
+  screenshotBoardUnder,
   screenshotChat,
   screenshotClubSnapshot,
   screenshotMapData,
@@ -96,11 +102,25 @@ export function standInCheckIn(): CheckInRadio & {
     extend: sent,
   };
   const privacy = new LocationPrivacy();
+  // Who is in which stand: the other hunters' check-ins as heard under the club's policy (Dale's
+  // names Creek Stand under Exact, no stand under Zone only), named as the app names them.
+  let heard = screenshotBoardUnder(Date.now(), DEFAULT_LOCATION_POLICY);
+  const heardListeners = new Set<(all: MemberCheckIn[]) => void>();
+  const board: StandOccupancy['board'] = {
+    get all() {
+      return heard.checkIns;
+    },
+    on: (_event, listener) => {
+      heardListeners.add(listener);
+      return () => heardListeners.delete(listener);
+    },
+  };
+  const nameOf = (node: number) =>
+    memberIdentity(heard.nodes.get(node), node, heard.names).displayName;
   return {
     audience: 'club',
     graceMinutes: SCREENSHOT_GRACE_MINUTES,
-    // Who is in which stand is the sample club's list (Dale in Creek Stand): nothing else heard.
-    club: { ...SCREENSHOT_CLUB, board: { all: [], on: never }, nameOf: String },
+    club: { ...SCREENSHOT_CLUB, board, nameOf },
     checkIns: checkIns as unknown as CheckInRadio['checkIns'],
     sharing: {
       privacy,
@@ -120,6 +140,8 @@ export function standInCheckIn(): CheckInRadio & {
     setCheckedIn(checkedIn, policy = DEFAULT_LOCATION_POLICY) {
       const now = Date.now();
       privacy.setPolicy(policy);
+      heard = screenshotBoardUnder(now, policy);
+      for (const listener of heardListeners) listener(heard.checkIns);
       const share = checkInShare(policy, privacy.showExact);
       checkIns.current = checkedIn
         ? {
@@ -183,7 +205,8 @@ export function standInSafety(chat: ChatRadio): SafetyRadio {
       answer: () => null,
     },
     overdue: { on: never, selfPrompt: null } as unknown as SafetyRadio['overdue'],
-    board: chat.board,
+    // A shot's board: nobody has checked out.
+    board: { get: (n) => chat.board.get(n), checkedOutAt: () => undefined },
     audience: chat.audience,
   };
 }
@@ -342,7 +365,7 @@ function RadioStandIn({ children }: { children: ReactNode }) {
  * The Map tab for a shot (shots.ts MAP_SHOTS), in that state. It opens on the sample property
  * fitted to the open map, as for any member, upright and on its side alike.
  */
-function mapProps(shot: string | undefined): MapScreenProps {
+export function mapProps(shot: string | undefined): MapScreenProps {
   const state = mapShotState(shot) ?? {};
   return shot === undefined
     ? {}
@@ -351,6 +374,8 @@ function mapProps(shot: string | undefined): MapScreenProps {
         detent: state.detent ?? 'peek',
         // Every shot sets the layers, so one shot's overlays never carry into the next.
         layers: state.layers ?? DEFAULT_LAYER_CHOICES,
+        // A shot with no frame goes back to where the map opens, so one never carries over.
+        frame: state.frame ?? null,
       };
 }
 

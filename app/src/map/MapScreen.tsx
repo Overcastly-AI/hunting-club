@@ -143,6 +143,12 @@ export type MapScreenProps = {
   detent?: SheetDetent;
   /** Sets the basemap and overlays when it changes (the dev-only screenshot mode). */
   layers?: LayerChoices;
+  /**
+   * When it changes (the dev-only screenshot mode): fits the map to these bounds in the open map,
+   * beside or above the sheet at its detent, as Fit property does; null moves it back to where
+   * the map opens.
+   */
+  frame?: Bounds | null;
 };
 
 /**
@@ -158,6 +164,7 @@ export function MapScreen({
   panel: requestedPanel,
   detent: requestedDetent,
   layers: requestedLayers,
+  frame: requestedFrame,
 }: MapScreenProps) {
   const initialView = givenView ?? REGION_START;
   const styles = useStyles();
@@ -465,6 +472,13 @@ export function MapScreen({
   useEffect(() => {
     if (openingKey) openOn();
   }, [openingKey]);
+  const frameOn = useEffectEvent(() => {
+    if (requestedFrame) moveTo({ kind: 'ground', bounds: requestedFrame }, { duration: 0 });
+    else if (requestedFrame === null) moveTo(opensOn, { duration: 0 });
+  });
+  useEffect(() => {
+    frameOn();
+  }, [requestedFrame]);
   const onRegionWillChange = useCallback(
     (event: NativeSyntheticEvent<ViewStateChangeEvent>) => {
       if (event.nativeEvent.userInteraction) movedByHand.current = true;
