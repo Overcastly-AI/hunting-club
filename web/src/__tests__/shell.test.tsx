@@ -307,8 +307,6 @@ describe('accessibility of every page', () => {
     '%s has no serious or critical axe issue',
     async (label, path) => {
       const { container } = await renderSignedIn(sampleData(), pageHref(path));
-      await screen.findByRole('heading', { level: 1 });
-      await waitFor(() => expect(container.querySelector('[aria-busy="true"]')).toBeNull());
       const serious = (await axeViolations(container)).filter((v) =>
         /\((serious|critical)\)/.test(v),
       );

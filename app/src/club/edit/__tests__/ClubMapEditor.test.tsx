@@ -31,6 +31,7 @@ import {
   STAND_PLACE_STEP,
   STAND_PROBLEMS,
   STAND_TYPE_LABELS,
+  propertyLabel,
   propertyLinePolygon,
   shapeAcres,
   shapeCentre,
@@ -520,7 +521,11 @@ describe('several properties', () => {
       }),
     );
     await fireEvent.press(await screen.findByLabelText(EDIT_MENU.open.name));
-    await fireEvent.press(screen.getByLabelText(EDIT_MENU.edit('Home Farm')));
+    await fireEvent.press(
+      screen.getByLabelText(
+        EDIT_MENU.edit(propertyLabel({ name: 'Home Farm', boundary: HOME_LINE })),
+      ),
+    );
     await raiseSheet();
     await fireEvent.press(screen.getByText(DELETE_CONFIRM.action('property')));
     expect(screen.getByText(DELETE_CONFIRM.question('property', 'Home Farm'))).toBeTruthy();

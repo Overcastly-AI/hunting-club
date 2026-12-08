@@ -37,6 +37,7 @@ import {
   MAP_W,
   addToMap,
   openPropertyEditor,
+  propertyRow,
   tap,
   touchTap,
   translateOf,
@@ -312,7 +313,7 @@ describe('drawing the property line on My club', () => {
     expect((boundary.coordinates[0] as unknown[]).length).toBe(5);
     expect(propertyLineProblem(boundary)).toBeNull();
     // Saved: the property is the club's, and its row in Stands and zones opens it again.
-    expect(await screen.findByRole('button', { name: `Edit ${PROPERTY}` })).toBeTruthy();
+    expect(await screen.findByRole('button', { name: propertyRow(PROPERTY) })).toBeTruthy();
     expect(screen.getByText('Property saved')).toBeTruthy();
     // MapLibre draws it, where the ground says.
     expect(liveGround()!.style.layers.map((l) => l.id)).toContain(`${CLUB_LAYER_IDS.line}-stroke`);
