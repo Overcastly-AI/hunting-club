@@ -6,7 +6,10 @@ import { useIncomingAlerts } from '../../safety/hooks';
 import { makeUiStyles, spacing, uiText } from '../../theme';
 import { DEFAULT_LAYER_CHOICES } from '@huntclub/shared';
 
-import { CONTINENTAL_US_VIEW } from '../basemaps';
+import { useClubGround } from '../../club/ClubProvider';
+import { propertyBounds } from '../clubGround';
+import { initialViewOf } from '../resetCamera';
+import { useMapOpening } from '../useMapOpening';
 import { useMapStyle } from '../useMapStyle';
 import { useMapData, type MapDataSource } from '../dataSource';
 import { useFramedBounds } from '../useFramedBounds';
@@ -24,7 +27,7 @@ const PADDING = { top: spacing.lg, bottom: spacing.lg, left: spacing.xl, right: 
 type Props = {
   /** How tall the strip is at least (it grows with the caption at large text sizes). */
   height: number;
-  /** The chat's strip: rings only, a caption, and a tap opens the map. */
+  /** The chat’s strip: no stands, a caption, and a tap opens the map. */
   onPress?: () => void;
   dataSource?: MapDataSource;
 };
@@ -41,8 +44,14 @@ export function MapStrip({ height, onPress, dataSource }: Props) {
   const now = useNow();
   const { style: mapStyle } = useMapStyle(DEFAULT_LAYER_CHOICES);
   const bounds = useFramedBounds(data.hunters.map((h) => h.position));
+  // With nobody out: where every map opens (the club's ground, the phone's last place or region).
+  const ground = useClubGround();
+  const opening = useMapOpening({
+    ground: propertyBounds({ boundary: ground?.boundary, areas: ground?.areas }),
+  });
   const compact = !!onPress;
-  // Above Check In: the names placed by the shared rule, so none is drawn over another.
+  // Every hunter's name and how long ago they were heard (owner, 2026-12-08: rings alone were
+  // not understood), placed by the shared rule so none is drawn over another.
   const placed = usePlacedLabels(data, now);
 
   const map = (
@@ -59,7 +68,7 @@ export function MapStrip({ height, onPress, dataSource }: Props) {
       {bounds ? (
         <Camera bounds={bounds} padding={PADDING} />
       ) : (
-        <Camera initialViewState={CONTINENTAL_US_VIEW} />
+        <Camera initialViewState={initialViewOf(opening, PADDING)} />
       )}
       <MapLayers
         data={data}

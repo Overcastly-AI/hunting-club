@@ -162,14 +162,47 @@ export function boundsAroundPoint(center: LatLon, radius: number): Bounds {
 /** Where the map's camera is: its centre, zoom (MapLibre's 512 px based) and bearing. */
 export type CameraView = { center: LatLon; zoom: number; bearing: number };
 
-/** The camera a MapLibre region event reports (`onRegionDidChange`), as a `CameraView`. */
+/**
+ * The middle of the whole map view, from the ground it shows (`bounds`, [west, south, east,
+ * north]): the Mercator middle of the box, which is the view's middle at any bearing while the
+ * map is flat. Null where the box can't say (missing, across the antimeridian, or tilted).
+ */
+export function viewMiddleOf(
+  bounds: readonly number[] | undefined,
+  pitch: number | undefined,
+): LatLon | null {
+  if (!bounds || bounds.length < 4 || (pitch ?? 0) !== 0) return null;
+  const [west, south, east, north] = bounds as [number, number, number, number];
+  if (![west, south, east, north].every(Number.isFinite) || east <= west || north <= south)
+    return null;
+  const [x0, y0] = mercatorXY(west, north);
+  const [x1, y1] = mercatorXY(east, south);
+  const [lon, lat] = mercatorLonLat((x0 + x1) / 2, (y0 + y1) / 2);
+  return { lat, lon };
+}
+
+/**
+ * The camera a MapLibre region event reports (`onRegionDidChange`), as a `CameraView` whose
+ * centre is the middle of the whole map view (what screenPoint and groundPoint measure from).
+ *
+ * MapLibre keeps the padding of the last fit (fitBounds into the open map, clear of the header
+ * and the sheet) on iOS and Android alike, and then reports its `center` as the middle of that
+ * padded space, not of the view. So the centre is taken from the view's `bounds` (the whole
+ * view, padding or not), falling back to `center` only where they can't say (owner, 2026-12-08:
+ * a corner added at the cross was drawn off the cross).
+ */
 export function cameraViewOf(state: {
   center: readonly number[];
   zoom: number;
   bearing?: number;
+  pitch?: number;
+  bounds?: readonly number[];
 }): CameraView {
   return {
-    center: { lon: state.center[0]!, lat: state.center[1]! },
+    center: viewMiddleOf(state.bounds, state.pitch) ?? {
+      lon: state.center[0]!,
+      lat: state.center[1]!,
+    },
     zoom: state.zoom,
     bearing: state.bearing ?? 0,
   };

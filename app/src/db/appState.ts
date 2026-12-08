@@ -4,6 +4,7 @@ import {
   type AppThemePreference,
   type TextSizePreference,
 } from '@huntclub/design';
+import type { LatLon } from '@huntclub/mesh';
 import type { MemberJoin } from '@huntclub/shared';
 
 import type { SqlDatabase } from './types';
@@ -77,4 +78,23 @@ export async function loadTextSize(db: SqlDatabase): Promise<TextSizePreference>
 
 export async function saveTextSize(db: SqlDatabase, size: TextSizePreference): Promise<void> {
   await db.runAsync('UPDATE app_state SET text_size = ? WHERE id = 1', size);
+}
+
+/** Where this phone last had a fix (rounded, `roundLastKnown`), or null with none yet. */
+export async function loadLastKnownPlace(db: SqlDatabase): Promise<LatLon | null> {
+  const row = await db.getFirstAsync<{
+    last_known_lat: number | null;
+    last_known_lon: number | null;
+  }>('SELECT last_known_lat, last_known_lon FROM app_state WHERE id = 1');
+  return row?.last_known_lat != null && row.last_known_lon != null
+    ? { lat: row.last_known_lat, lon: row.last_known_lon }
+    : null;
+}
+
+export async function saveLastKnownPlace(db: SqlDatabase, at: LatLon): Promise<void> {
+  await db.runAsync(
+    'UPDATE app_state SET last_known_lat = ?, last_known_lon = ? WHERE id = 1',
+    at.lat,
+    at.lon,
+  );
 }

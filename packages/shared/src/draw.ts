@@ -282,6 +282,19 @@ export const DRAW_TOOLS = {
   clear: 'Start over',
 } as const;
 
+/**
+ * Each draw tool's short name, drawn under its icon in the app's draw bar (owner, 2026-12-08:
+ * the icons alone were not understood): its whole name where it fits two short lines, else the
+ * start of its spoken name (DRAW_TOOLS).
+ */
+export const DRAW_TOOL_SHORT = {
+  add: DRAW_TOOLS.add,
+  undo: DRAW_TOOLS.undo,
+  remove: DRAW_TOOLS.remove,
+  close: DRAW_TOOLS.close,
+  moveShape: 'Move shape',
+} as const satisfies Partial<Record<keyof typeof DRAW_TOOLS, string>>;
+
 /** How the whole shape moves, in the editors' how-to (both platforms say it the same way). */
 export const MOVE_SHAPE_HOW = `To move the whole shape, drag its middle handle, or pan the map to the new place and use ${DRAW_TOOLS.moveShape}.`;
 

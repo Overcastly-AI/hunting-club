@@ -7,6 +7,8 @@ import {
   mercatorLonLat,
   mercatorXY,
   clubGroundBounds,
+  deviceTimeZone,
+  regionalView,
   pointsBounds,
   polygonRings,
   USGS_MAX_TILE_ZOOM,
@@ -55,8 +57,14 @@ const MAX_OVERZOOM = 3;
  */
 export const VIEW_ZOOM = { min: 3, max: USGS_MAX_TILE_ZOOM + MAX_OVERZOOM } as const;
 
-/** Where a club with nothing drawn yet starts: the lower 48 states. */
-export const DEFAULT_VIEW: View = { lon: -96, lat: 38.5, zoom: 4 };
+/**
+ * Where a club with nothing drawn yet starts: the shared mapOpening's regional default for the
+ * browser's time zone (a few states across, never the whole country), where Find your land asks.
+ */
+export const DEFAULT_VIEW: View = (() => {
+  const { center, tileZoom } = regionalView(deviceTimeZone());
+  return { lon: center.lon, lat: center.lat, zoom: tileZoom };
+})();
 
 /** How far in "Use my location" goes: a few square miles, enough to find the property. */
 export const LOCATION_ZOOM = 14;
