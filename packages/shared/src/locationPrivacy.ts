@@ -64,8 +64,12 @@ export const POLICY_WIDENED_NOTICE =
 /** The line above the check-in slide under Zone only. */
 export const ZONE_ONLY_CHECK_IN_NOTE = "Your club sees which zone you're in, not your spot";
 
+/** What the party or club sees of you: "Your party sees: Zone 3". */
+export const yourAudienceSees = (audience: 'club' | 'party', where: string) =>
+  `Your ${audience} sees: ${where}`;
+
 /** The map sheet's line while checked in under Zone only: "Your club sees: Zone 3". */
-export const yourClubSees = (where: string) => `Your club sees: ${where}`;
+export const yourClubSees = (where: string) => yourAudienceSees('club', where);
 
 /**
  * Said before an Ask for a Hand goes out while the hunter shares zone only: their exact location
@@ -73,6 +77,22 @@ export const yourClubSees = (where: string) => `Your club sees: ${where}`;
  */
 export const helpSharesExactNotice = (audience: 'club' | 'party') =>
   `Your exact location goes to your ${audience} until you say you're OK.`;
+
+/**
+ * What a harvest share says of where (docs/SPEC.md "Location privacy"): sharing a harvest is the
+ * hunter's own choice, so its spot may go under either policy, but under Zone only it sends the
+ * zone by default. Exact under Exact, or with Show my exact location on (as for check-ins), or
+ * when the hunter taps Add exact spot for this one share; otherwise the zone.
+ */
+export const harvestShare = (
+  policy: LocationPolicy,
+  showExact: boolean,
+  addExactSpot: boolean,
+): LocationPolicy => checkInShare(policy, showExact || addExactSpot);
+
+/** Under Zone only, the harvest sheet's switch: this one share carries the exact spot. */
+export const ADD_EXACT_SPOT = 'Add exact spot';
+export const ADD_EXACT_SPOT_HINT = 'Sends your stand or spot with this harvest only.';
 
 /** A zone-only hunter inside a property but in no zone, and outside every property. */
 export const ON_THE_PROPERTY = 'On the property';

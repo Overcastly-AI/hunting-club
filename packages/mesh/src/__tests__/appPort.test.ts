@@ -77,6 +77,18 @@ const worstCases: AppMessage[] = [
     pin,
     note: '8 point, need a drag',
   },
+  // Zone only: the zone and `share`, never a pin or a stand.
+  {
+    ...base,
+    type: AppMessageType.HarvestShare,
+    species: 'White-tailed deer',
+    sex: HARVEST_SEX_CODES.male,
+    mode: CheckInMode.Stand,
+    propertyId: MAX_U32,
+    zoneId: MAX_U32,
+    note: '8 point',
+    share: LOCATION_SHARE_CODES.zone,
+  },
   { ...base, type: AppMessageType.StandListVersion, version: MAX_U32 },
   {
     ...base,
@@ -268,6 +280,49 @@ describe('app-port codec', () => {
         r.skip(wire, no);
       }
       expect(kept).toEqual([1, 2, 3, 4, 6]);
+    });
+
+    it('a zone-only HarvestShare fits its budget, and an older app reads its species and zone', () => {
+      const msg = {
+        ...base,
+        type: AppMessageType.HarvestShare,
+        species: 'Turkey',
+        mode: CheckInMode.Moving,
+        propertyId: COUNTED,
+        zoneId: COUNTED,
+        share: LOCATION_SHARE_CODES.zone,
+      } as const;
+      const bytes = encodeAppMessage(msg);
+      expect(isWithinBudget(AppMessageType.HarvestShare, bytes)).toBe(true);
+      expect(decodeAppMessage(bytes)).toEqual(msg);
+      // What an app before this change knew of a HarvestShare: everything but `share` (21).
+      const known = new Set([1, 2, 3, 4, 5, 6, 7, 8, 12, 13, 14, 20]);
+      const kept: number[] = [];
+      const r = new BinaryReader(bytes.subarray(2));
+      while (r.pos < r.len) {
+        const [no, wire] = r.tag();
+        if (known.has(no)) kept.push(no);
+        r.skip(wire, no);
+      }
+      expect(kept).toEqual([1, 2, 3, 4, 20, 6, 13]);
+    });
+
+    it('a HarvestShare under Exact is byte for byte what it was: no `share`', () => {
+      const bytes = encodeAppMessage({
+        ...base,
+        type: AppMessageType.HarvestShare,
+        species: 'Deer',
+        mode: CheckInMode.Spot,
+        pin,
+      });
+      const r = new BinaryReader(bytes.subarray(2));
+      const numbers: number[] = [];
+      while (r.pos < r.len) {
+        const [no, wire] = r.tag();
+        numbers.push(no);
+        r.skip(wire, no);
+      }
+      expect(numbers).not.toContain(21);
     });
 
     it('an unknown share or policy value is refused, never guessed', () => {

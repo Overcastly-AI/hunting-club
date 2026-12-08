@@ -3,36 +3,78 @@
  * optional share with the party or club). The phone keeps the full record;
  * this sends a compact HarvestShare app message that fits the spec's
  * 80-byte budget by shortening the note, never the species.
+ *
+ * Location privacy (docs/SPEC.md "Location privacy"): under the club's Zone only policy a share
+ * sends the zone (or nothing past "on the property") by default, never the pin or the stand,
+ * unless Show my exact location is on or the hunter taps Add exact spot for that one share
+ * (`harvestShare` in @huntclub/shared). Under Exact nothing changes.
  */
 import {
   AppMessageType,
+  CheckInMode,
   HARVEST_SEX_CODES,
+  LOCATION_SHARE_CODES,
   encodeAppMessage,
   isWithinBudget,
   randomUint32,
   type HarvestSexKey,
   type HarvestShare,
+  type LatLon,
   type SendHandle,
 } from '@huntclub/mesh';
-import type { Placement } from './checkIn';
+import { harvestShare, policyInForce, type LocationPolicy } from '@huntclub/shared';
+import {
+  zoneWhereFields,
+  zoneWhereOf,
+  type CheckInController,
+  type Placement,
+  type ZoneOf,
+  type ZoneWhere,
+} from './checkIn';
 import { resolveContext, unixSeconds, type CoreContext, type ResolvedContext } from './context';
+import { LocationPrivacy } from './privacy';
+
+/** Where a harvest was taken, from the check-in open when it was logged (none: not checked in). */
+export type HarvestPlace = Partial<Pick<Placement, 'mode'>> & {
+  standId?: number;
+  zoneId?: number;
+  pin?: LatLon;
+};
 
 /** What gets shared: species, sex, where (from the check-in) and an optional note. */
 export interface HarvestToShare {
   species: string;
   sex: HarvestSexKey;
   note?: string;
-  placement?: Partial<Pick<Placement, 'mode'>> & {
-    standId?: number;
-    zoneId?: number;
-    pin?: { lat: number; lon: number };
-  };
+  placement?: HarvestPlace;
 }
 
-/** Builds the message, trimming the note (by characters) until it fits the budget. */
+/** A harvest's place as a check-in placement, when it has what its mode needs. */
+function asPlacement(p: HarvestPlace): Placement | undefined {
+  const pin = p.pin ? { pin: p.pin } : {};
+  switch (p.mode) {
+    case CheckInMode.Stand:
+      return p.standId ? { mode: p.mode, standId: p.standId, ...pin } : undefined;
+    case CheckInMode.Zone:
+      return p.zoneId ? { mode: p.mode, zoneId: p.zoneId, ...pin } : undefined;
+    case CheckInMode.Spot:
+      return p.pin ? { mode: p.mode, pin: p.pin } : undefined;
+    case CheckInMode.Moving:
+      return { mode: p.mode, ...pin, ...(p.zoneId ? { zoneId: p.zoneId } : {}) };
+    case undefined:
+      return undefined;
+  }
+}
+
+/**
+ * Builds the message, trimming the note (by characters) until it fits the budget. With `zone`
+ * (a zone-only share) it carries the mode, property and zone and `share = zone`: never a pin or a
+ * stand.
+ */
 export function harvestShareMessage(
   harvest: HarvestToShare,
   base: Pick<HarvestShare, 'id' | 'sender' | 'time'>,
+  zone?: ZoneWhere,
 ): HarvestShare {
   const p = harvest.placement ?? {};
   const message: HarvestShare = {
@@ -41,9 +83,13 @@ export function harvestShareMessage(
     species: harvest.species.trim(),
     sex: HARVEST_SEX_CODES[harvest.sex],
     ...(p.mode !== undefined ? { mode: p.mode } : {}),
-    ...(p.standId ? { standId: p.standId } : {}),
-    ...(p.zoneId ? { zoneId: p.zoneId } : {}),
-    ...(p.pin ? { pin: p.pin } : {}),
+    ...(zone
+      ? { ...zoneWhereFields(zone), share: LOCATION_SHARE_CODES.zone }
+      : {
+          ...(p.standId ? { standId: p.standId } : {}),
+          ...(p.zoneId ? { zoneId: p.zoneId } : {}),
+          ...(p.pin ? { pin: p.pin } : {}),
+        }),
   };
   let note = [...(harvest.note?.trim() ?? '')];
   while (note.length > 0) {
@@ -54,23 +100,62 @@ export function harvestShareMessage(
   return message;
 }
 
+export interface HarvestSharerOptions {
+  /** The club's policy and Show my exact location. Default: exact (a free party). */
+  privacy?: LocationPrivacy;
+  /** Our check-in: a share follows the policy it is under (narrowed at once, widened next time). */
+  checkIns?: Pick<CheckInController, 'current'>;
+  /** Where a place is on the club's ground (the same rule as a zone-only check-in). */
+  zoneOf?: ZoneOf;
+}
+
+export interface HarvestShareChoice {
+  /** Under Zone only, the hunter tapped Add exact spot for this one share. */
+  addExactSpot?: boolean;
+}
+
 /** Sends HarvestShare messages for this phone. */
 export class HarvestSharer {
   private readonly ctx: ResolvedContext;
+  private readonly privacy: LocationPrivacy;
+  private readonly checkIns: HarvestSharerOptions['checkIns'];
+  private readonly zoneOf: ZoneOf | undefined;
 
-  constructor(ctx: CoreContext) {
+  constructor(ctx: CoreContext, opts: HarvestSharerOptions = {}) {
     this.ctx = resolveContext(ctx);
+    this.privacy = opts.privacy ?? new LocationPrivacy();
+    this.checkIns = opts.checkIns;
+    this.zoneOf = opts.zoneOf;
+  }
+
+  /** What a share sends now: the spot (exact), or under Zone only the zone. */
+  sharing(choice: HarvestShareChoice = {}): LocationPolicy {
+    const latest = this.privacy.policy;
+    const policy = policyInForce(this.checkIns?.current?.policy ?? latest, latest);
+    return harvestShare(policy, this.privacy.showExact, choice.addExactSpot ?? false);
+  }
+
+  /**
+   * Where a harvest is on the club's ground, as a zone-only share says it; undefined when it has
+   * no place (logged while not checked in).
+   */
+  whereOf(harvest: HarvestToShare): ZoneWhere | undefined {
+    const placement = harvest.placement && asPlacement(harvest.placement);
+    return placement && zoneWhereOf(placement, this.zoneOf);
   }
 
   /** Shares on the given channel (party or club). Throws if the radio isn't connected. */
-  share(harvest: HarvestToShare, channel?: number): SendHandle {
+  share(harvest: HarvestToShare, channel?: number, choice: HarvestShareChoice = {}): SendHandle {
     const { client, random, now } = this.ctx;
     if (!client.myNodeNum) throw new Error('Radio not connected yet');
-    const message = harvestShareMessage(harvest, {
-      id: randomUint32(random),
-      sender: client.myNodeNum,
-      time: unixSeconds(now()),
-    });
+    const zoneOnly = this.sharing(choice) === 'zone';
+    const zone = zoneOnly ? this.whereOf(harvest) : undefined;
+    const message = harvestShareMessage(
+      // Zone only, a harvest with no place to put in a zone sends no place at all.
+      zoneOnly && !zone ? { ...harvest, placement: {} } : harvest,
+      { id: randomUint32(random), sender: client.myNodeNum, time: unixSeconds(now()) },
+      zone,
+    );
     return client.sendAppMessage(message, channel === undefined ? {} : { channel });
   }
 }

@@ -2,6 +2,7 @@ import {
   AppMessageType,
   CheckInMode,
   HARVEST_SEX_CODES,
+  LOCATION_SHARE_CODES,
   decodeAppMessage,
   encodeAppMessage,
   isWithinBudget,
@@ -49,6 +50,27 @@ describe('harvestShareMessage', () => {
     expect(msg.note?.length).toBeGreaterThan(0);
     expect(msg.note!.length).toBeLessThan(60);
     expect(isWithinBudget(AppMessageType.HarvestShare, encodeAppMessage(msg))).toBe(true);
+  });
+
+  it('a zone-only share carries the zone and share = zone, never the pin or the stand', () => {
+    const msg = harvestShareMessage(
+      {
+        species: 'Deer',
+        sex: 'male',
+        placement: { mode: CheckInMode.Stand, standId: 7, pin: { lat: 40.79, lon: -77.86 } },
+      },
+      base,
+      { propertyId: 2, zoneId: 9 },
+    );
+    const decoded = decodeAppMessage(encodeAppMessage(msg));
+    expect(decoded).toMatchObject({
+      mode: CheckInMode.Stand,
+      propertyId: 2,
+      zoneId: 9,
+      share: LOCATION_SHARE_CODES.zone,
+    });
+    expect(decoded).not.toHaveProperty('pin');
+    expect(decoded).not.toHaveProperty('standId');
   });
 
   it('drops the note when nothing fits and leaves it out when empty', () => {
