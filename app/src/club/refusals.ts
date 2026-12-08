@@ -106,16 +106,6 @@ export async function loadRefusedEdits(db: SqlDatabase): Promise<RefusedEdit[]> 
   }));
 }
 
-/** The edit queued under `key` was refused at or after `since`. */
-export async function isRefusedSince(db: SqlDatabase, key: string, since: number) {
-  const row = await db.getFirstAsync<{ key: string }>(
-    'SELECT key FROM refused_club_edits WHERE key = ? AND refused_at >= ?',
-    key,
-    since,
-  );
-  return row !== null;
-}
-
 /** The hunter read it. */
 export async function dismissRefusedEdit(db: SqlDatabase, key: string): Promise<void> {
   await db.runAsync('DELETE FROM refused_club_edits WHERE key = ?', key);

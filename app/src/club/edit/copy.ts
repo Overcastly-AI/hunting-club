@@ -1,13 +1,11 @@
 import { deletedTitle, EDIT_MENU, MOVE_SHAPE_HOW, savedTitle, STAND_MOVE } from '@huntclub/shared';
 
 /**
- * What a change says once Done: it reached the club, or waits on this phone for signal. One the
- * club refused says so in its own note instead (club/refusals.ts).
+ * What a change says once Done: saved on this phone at once, never waiting on signal, and sent to
+ * the club in the background. One the club refuses says so in its own note instead
+ * (club/refusals.ts).
  */
-const outcomeLine = (title: string, outcome: 'sent' | 'queued') =>
-  outcome === 'sent'
-    ? `${title}.`
-    : `${title} on this phone. It goes to the club when you have signal.`;
+const outcomeLine = (title: string) => `${title}. It goes to the club as soon as there is signal.`;
 
 /**
  * The club map editor's own words (club admins only). The tools, the pill, the menu, the
@@ -41,14 +39,13 @@ export const editCopy = {
   },
   standName: 'Stand name',
   standType: 'Type',
-  saved: (noun: string, outcome: 'sent' | 'queued') => outcomeLine(savedTitle(noun), outcome),
-  deleted: (noun: string, outcome: 'sent' | 'queued') => outcomeLine(deletedTitle(noun), outcome),
+  saved: (noun: string) => outcomeLine(savedTitle(noun)),
+  deleted: (noun: string) => outcomeLine(deletedTitle(noun)),
   /** A saved stand on the map: a tap opens it, a hold picks it up to move (StandHold). */
   standMarker: (name: string) => `${name}. Tap to change it, or hold to move it`,
   /** A stand dropped somewhere new, or put back with Undo (as `saved` says it). */
-  moved: (name: string, outcome: 'sent' | 'queued') => outcomeLine(STAND_MOVE.moved(name), outcome),
-  undone: (name: string, outcome: 'sent' | 'queued') =>
-    outcomeLine(STAND_MOVE.undone(name), outcome),
+  moved: (name: string) => outcomeLine(STAND_MOVE.moved(name)),
+  undone: (name: string) => outcomeLine(STAND_MOVE.undone(name)),
   standHandle: (name: string) => `${name}: drag it to move it`,
   /** A zone's name on the editor's map: a button that opens it. */
   zoneName: (name: string) => `${name}, zone. Tap to change it`,

@@ -8,14 +8,17 @@ import { clubWrapper } from '../../test-utils/clubFixture';
 import {
   CLUB_ID,
   FIELD_BLIND,
+  INVITE_TOKEN,
   clubJoinUrl,
   fakeClubApi,
   fakeSession,
+  mapPack,
   memorySecureStorage,
   stand,
 } from '../../test-utils/fakeClubApi';
 import type { SecureStorage } from '../../storage/secure';
-import { type ClubState, useClub } from '../ClubProvider';
+import { type ClubServices, type ClubState, useClub, useClubMapPacks } from '../ClubProvider';
+import type { LocalClubMapPack } from '../mapPacks';
 import { queueStand } from '../edits';
 import { loadOutbox } from '../outbox';
 import { loadClubPlan } from '../store';
@@ -27,25 +30,30 @@ const NOW = Date.parse('2026-12-02T12:00:00Z');
 const NEW_ID = '00000000-0000-4000-8000-00000000beef';
 const CREEK = stand(1, 'Creek Stand');
 
-/** A club admin's phone that synced the club, with ClubProvider on `api` (and `secrets`). */
-async function adminPhone(api: ReturnType<typeof fakeClubApi>, secrets?: SecureStorage) {
+/** A club admin's phone that synced the club, with ClubProvider on `api` (and `services`). */
+async function adminPhone(
+  api: ReturnType<typeof fakeClubApi>,
+  services: Partial<Pick<ClubServices, 'secrets' | 'mapPacks'>> = {},
+) {
   const { db, wrap } = await clubWrapper(
-    { session: fakeSession(true), api, secrets: secrets ?? memorySecureStorage() },
+    { session: fakeSession(true), api, secrets: memorySecureStorage(), ...services },
     () => NOW,
   );
   const me = { displayName: 'Max', initials: 'MX' };
   await joinClubFromLink(db, memorySecureStorage(), clubJoinUrl(), me, NOW);
   await syncClub(db, fakeClubApi({ admin: true }), CLUB_ID, NOW);
   let club: ClubState | null = null;
+  let packs: readonly LocalClubMapPack[] = [];
   function Probe() {
     club = useClub();
+    packs = useClubMapPacks();
     return null;
   }
   const mount = async () => {
     await render(wrap(<Probe />));
     await waitFor(() => expect(club).not.toBeNull());
   };
-  return { db, mount, club: () => club! };
+  return { db, mount, club: () => club!, packs: () => packs };
 }
 
 /** A promise the test resolves by hand. */
@@ -115,7 +123,7 @@ it('keeps an edit still waiting on the map when the sync fails after the downloa
   // Then saving the admin's radio key fails, so the sync of every club throws.
   const secrets = memorySecureStorage();
   const failing: SecureStorage = { ...secrets, set: jest.fn().mockRejectedValue(new Error('io')) };
-  const phone = await adminPhone(api, failing);
+  const phone = await adminPhone(api, { secrets: failing });
   await queueStand(phone.db, CLUB_ID, { fields: FIELD_BLIND }, NOW, () => NEW_ID);
   await phone.mount();
   await act(async () => {
@@ -126,4 +134,64 @@ it('keeps an edit still waiting on the map when the sync fails after the downloa
     expect.objectContaining({ id: NEW_ID, name: FIELD_BLIND.name, synced: false }),
   );
   expect((api as ClubApiClient).createStand).toHaveBeenCalled();
+});
+
+describe('never waiting on weak signal', () => {
+  const never = () => new Promise<never>(() => undefined);
+
+  it('saves an edit at once, while the club does not answer; it stays queued', async () => {
+    const api = fakeClubApi({ admin: true, onRoster: true });
+    const phone = await adminPhone(api);
+    await phone.mount();
+    await settle();
+    api.createStand.mockImplementation(never);
+    await act(async () => {
+      await phone.club().saveStand(CLUB_ID, { fields: FIELD_BLIND });
+    });
+    // Done: on the map and queued, though the create is still on its way.
+    expect((await loadClubPlan(phone.db, CLUB_ID)).stands).toContainEqual(
+      expect.objectContaining({ name: FIELD_BLIND.name, synced: false }),
+    );
+    expect(await loadOutbox(phone.db, ['stand'])).toHaveLength(1);
+    await waitFor(() => expect(api.createStand).toHaveBeenCalled());
+  });
+
+  it('joins at once, while the club does not answer', async () => {
+    const api = fakeClubApi({ onRoster: true });
+    const phone = await adminPhone(api);
+    await phone.mount();
+    await settle();
+    api.listMyClubs.mockImplementation(never);
+    const other = '00000000-0000-4000-8000-00000000c1ac';
+    let joined: string | undefined;
+    await act(async () => {
+      joined = await phone.club().join(clubJoinUrl(other, INVITE_TOKEN), {
+        displayName: 'Max',
+        initials: 'MX',
+      });
+    });
+    expect(joined).toBe(other);
+  });
+
+  it('finishes the sync before the map packs download; they show once downloaded', async () => {
+    const api = fakeClubApi({ onRoster: true, mapPacks: () => [mapPack('p1')] });
+    const slow = gate();
+    const files = {
+      download: jest.fn(async (_url: string, packId: string) => {
+        await slow.opened;
+        return `file:///packs/${packId}.pmtiles`;
+      }),
+      remove: jest.fn(async () => undefined),
+    };
+    const phone = await adminPhone(api, { mapPacks: { files, env: 'dev' } });
+    await phone.mount();
+    await act(async () => {
+      await phone.club().sync();
+    });
+    // The sync is done; the large file is still on its way.
+    expect(files.download).toHaveBeenCalled();
+    expect(phone.packs()).toEqual([]);
+    slow.open();
+    await waitFor(() => expect(phone.packs()).toHaveLength(1));
+  });
 });
