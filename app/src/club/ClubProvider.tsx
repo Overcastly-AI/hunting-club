@@ -13,7 +13,7 @@ import {
   type MemberJoin,
   type PropertyFields,
 } from '@huntclub/shared';
-import type { ChannelSet } from '@huntclub/mesh';
+import { newClubChannelKey, type ChannelSet, type RandomSource } from '@huntclub/mesh';
 import { useSQLiteContext } from 'expo-sqlite';
 import {
   type ReactNode,
@@ -33,6 +33,7 @@ import { useProfile } from '../profile/ProfileProvider';
 import { clubCopy } from './copy';
 import { ClubEntitlementContext, entitlementOf } from './entitlement';
 import type { RadioClub } from '../radio/RadioServices';
+import { randomBytes } from '../radio/random';
 import type { SecureStorage } from '../storage/secure';
 import {
   EDITS_NOT_SENT,
@@ -77,6 +78,8 @@ export type ClubServices = {
   mapPacks?: MapPackSync;
   /** Whether the app is on screen: coming back syncs (CLUB_SYNC_ON_RETURN_GAP_MS). */
   away?: AwayState;
+  /** Secure random bytes for a new club key (Reset club key); expo-crypto unless given. */
+  random?: RandomSource;
 };
 
 /**
@@ -172,7 +175,16 @@ export type ClubState = {
   setLocationPolicy(clubId: string, policy: LocationPolicy): Promise<PolicyOutcome>;
   /** The radio heard the club's policy (StandListVersion): Zone only applies at once. */
   locationPolicyHeard(policy: LocationPolicy): Promise<void>;
+  /**
+   * A club admin resets the club's radio key (needs signal): a new key made on this phone goes to
+   * the club, then a sync brings it back to this phone's radio. Every older Club QR code stops
+   * working. Never logs the key.
+   */
+  resetClubKey(clubId: string): Promise<ResetKeyOutcome>;
 };
+
+/** The club took the new key, or could not be reached or refused it (say so, try again). */
+export type ResetKeyOutcome = 'reset' | 'failed';
 
 /** The club took the new policy, refused it (with the club's reason), or could not be reached. */
 export type PolicyOutcome =
@@ -451,6 +463,21 @@ export function ClubStateProvider({
     },
     [api, now, sync],
   );
+  const random = services.random ?? randomBytes;
+  const resetClubKey = useCallback(
+    async (clubId: string): Promise<ResetKeyOutcome> => {
+      if (!api) return 'failed';
+      try {
+        await api.resetClubKey(clubId, { channelKey: newClubChannelKey(random) });
+      } catch {
+        return 'failed';
+      }
+      // The admin's own radio follows the new key (sync keeps admins' keys).
+      await sync().catch(() => undefined);
+      return 'reset';
+    },
+    [api, random, sync],
+  );
   const radioClubId = radio.club?.clubId;
   const locationPolicyHeard = useCallback(
     async (policy: LocationPolicy) => {
@@ -519,11 +546,13 @@ export function ClubStateProvider({
       setShowExact,
       setLocationPolicy,
       locationPolicyHeard,
+      resetClubKey,
     }),
     [
       setShowExact,
       setLocationPolicy,
       locationPolicyHeard,
+      resetClubKey,
       api,
       chooseRadioClub,
       clubs,

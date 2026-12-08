@@ -81,6 +81,11 @@ export interface ClubApi {
   /** The club radio channel an invite QR carries (from the club secret). */
   getClubChannelSet(): Promise<ChannelSet>;
   /**
+   * Admins: Reset club key. A new radio key made in this browser goes to the club; every Club QR
+   * code made before it stops working. The key never comes back to the page.
+   */
+  resetClubKey(): Promise<void>;
+  /**
    * A street address on the club's map (Search for a place), through the club API's geocode
    * route: the browser cannot ask the Census itself (no CORS headers).
    */

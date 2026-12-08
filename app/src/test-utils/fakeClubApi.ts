@@ -8,6 +8,8 @@ import {
   ZoneUpdateSchema,
   BASEMAPS,
   ClubApiRequestError,
+  type ClubSecretPutRequest,
+  ClubSecretPutRequestSchema,
   type ClubApiClient,
   type MapPack,
   mapPackKey,
@@ -252,6 +254,8 @@ export function fakeClubApi(
       if (!options.admin) throw new ClubApiRequestError('forbidden', 403);
       return change(...args);
     });
+  /** The club's radio key as the club API holds it (Reset club key changes it). */
+  const secret = { channelKey: CLUB_CHANNEL_KEY, keyVersion: 1 };
   const api = {
     listPlans: offline(() => []),
     listMyClubs: offline(() => (joined ? [{ club, membership: member }] : [])),
@@ -350,11 +354,17 @@ export function fakeClubApi(
     }),
     getClubSecret: asAdmin((clubId: string) => ({
       clubId,
-      channelKey: CLUB_CHANNEL_KEY,
-      keyVersion: 1,
+      channelKey: secret.channelKey,
+      keyVersion: secret.keyVersion,
       createdAt: ISO,
       updatedAt: ISO,
     })),
+    /** Reset club key: the new key from the admin's phone, checked as the club API does. */
+    resetClubKey: asAdmin((clubId: string, request: ClubSecretPutRequest) => {
+      secret.channelKey = ClubSecretPutRequestSchema.parse(request).channelKey;
+      secret.keyVersion += 1;
+      return { clubId, ...secret, createdAt: ISO, updatedAt: ISO };
+    }),
     listMapPacks: offline(() => options.mapPacks?.() ?? []),
     requestMapPack: offline(() => {
       throw new ClubApiRequestError('forbidden', 403);

@@ -167,3 +167,63 @@ export const ZONE_ONLY_UPDATE_TO_JOIN = `${ZONE_ONLY_NEEDS_LATEST_APP} Update th
  * person's app has not said it knows the policy: they join with a Club QR code instead.
  */
 export const ZONE_ONLY_ADD_BY_INVITE = `${ZONE_ONLY_NEEDS_LATEST_APP} Their app has not said it does: send them a Club QR code, and they join from the latest app.`;
+
+// ---- Reset club key (docs/SPEC.md "Channels and onboarding") ----
+
+/**
+ * Reset club key, for admins only (web My club, the app's Club tab): a new radio key, so every
+ * Club QR code made before it stops working. Only admins' phones fetch the key from the club API
+ * (members never get it from the cloud), so every member scans the new code to get back on the
+ * club radio; until they do, the radio cannot reach them, with or without signal. The words for
+ * the row, its confirmation and what follows, the same on the web and the phone.
+ */
+export const RESET_CLUB_KEY = {
+  /** Where it sits: with the club's QR codes, which it replaces. */
+  section: 'Club QR codes',
+  action: 'Reset club key',
+  hint: 'Old Club QR codes stop working. Members scan the new one.',
+  title: 'Reset the club key?',
+  /** What happens, one point each, in the order a hunter needs them. */
+  effects: [
+    'Every Club QR code made before now stops working, printed or shared.',
+    "Each member scans the new Club QR code to get back on the club radio. Admins' phones pick up the new key at their next sync.",
+    "Until a member scans it, their radio can't hear the club or be heard by it, even when nobody has signal. Best done when nobody is out hunting.",
+    'Once scanned, the radio works with no signal, as before.',
+  ],
+  confirm: 'Reset club key',
+  cancel: 'Keep the key',
+  busy: 'Resetting…',
+  done: 'Club key reset. Show members the new Club QR code.',
+  /** Closes the phone's sheet once the key is reset. */
+  closeDone: 'Done',
+  failed: "Couldn't reset the club key. Check your signal and try again.",
+} as const;
+
+/**
+ * After an admin switches the club to Zone only: Club QR codes printed or shared before the
+ * switch still let an app from before Zone only join (docs/SPEC.md "Zone only Club QR codes"), so
+ * the switch recommends Reset club key. "Reset key now" resets it at once (RESET_CLUB_KEY's
+ * effects say what that means); "Not now" leaves the key as it is.
+ */
+export const ZONE_ONLY_RESET_PROMPT = {
+  title: `${LOCATION_POLICY_LABELS.zone} is on. Reset the club key too?`,
+  body: 'Club QR codes printed or shared before now still let an older app join the club radio and share exact locations. Resetting the club key makes every old code stop working.',
+  reset: 'Reset key now',
+  later: 'Not now',
+} as const;
+
+/** Reset club key asked on its own (`reset`), or right after the switch to Zone only (`zoneOnly`). */
+export type ResetClubKeyAsk = 'reset' | 'zoneOnly';
+
+/** The confirmation's words for each ask, the same on the web and the phone. */
+export function resetClubKeyWords(ask: ResetClubKeyAsk) {
+  const zoneOnly = ask === 'zoneOnly';
+  return {
+    title: zoneOnly ? ZONE_ONLY_RESET_PROMPT.title : RESET_CLUB_KEY.title,
+    /** Why now, after the switch; none when asked on its own. */
+    why: zoneOnly ? ZONE_ONLY_RESET_PROMPT.body : undefined,
+    effects: RESET_CLUB_KEY.effects,
+    confirm: zoneOnly ? ZONE_ONLY_RESET_PROMPT.reset : RESET_CLUB_KEY.confirm,
+    cancel: zoneOnly ? ZONE_ONLY_RESET_PROMPT.later : RESET_CLUB_KEY.cancel,
+  };
+}

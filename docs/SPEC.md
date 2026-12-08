@@ -239,7 +239,7 @@ Use stock Meshtastic channels, positions and text messages. Put the hunting-spec
 - **Free party:** the phone that starts the party generates a primary channel with a random 256-bit key, picks the region from GPS (US: 915 MHz) and a default modem preset (LongFast). The Party QR code shares it. Max 3 people.
 - **Club:** the admin's phone generates the club's primary channel the same way, and the key is stored in the club's cloud data (DynamoDB, via the API). A hunting party inside a club is a secondary channel (Meshtastic supports up to 8 per radio).
 - QR codes wrap a standard Meshtastic channel-set URL in the app's own deep link (`huntclub://join?...`), plus the party ID or the club ID and invite token. Scanning one configures the paired radio and joins in one step.
-- **Reset club key:** the admin generates a new key and QR code. Old radios lose access.
+- **Reset club key:** the admin generates a new key and QR code. Old radios lose access. Admins only: web My club (Club QR codes) and the app's Club tab, after a confirmation in plain words (`RESET_CLUB_KEY` in `packages/shared/src/locationPrivacy.ts`). The key is made in the browser or on the phone (`newClubChannelKey`) and sent with `PUT /clubs/:clubId/secret`; admins' phones pick it up at their next sync, and members get back on the club radio by scanning the new Club QR code. Switching a club to Zone only recommends it ("Reset key now" or "Not now"), so codes from before the switch stop working.
 - Hunters never see channels, keys, presets or regions. An Advanced screen exposes them for power users.
 
 **Message types**

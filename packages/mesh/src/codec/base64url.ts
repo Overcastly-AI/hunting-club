@@ -28,6 +28,12 @@ export function base64UrlEncode(bytes: Uint8Array): string {
   return out;
 }
 
+/** Standard base64 with `=` padding (RFC 4648 §4), as the club API carries channel keys. */
+export function base64Encode(bytes: Uint8Array): string {
+  const url = base64UrlEncode(bytes).replace(/-/g, '+').replace(/_/g, '/');
+  return url + '='.repeat((4 - (url.length % 4)) % 4);
+}
+
 /** Decodes base64url (or standard base64), with or without `=` padding. */
 export function base64UrlDecode(text: string): Uint8Array {
   const s = text.replace(/=+$/, '');

@@ -63,6 +63,7 @@ import {
   LOCATION_POLICY_SET_BY_ADMIN,
   LOCATION_SHARING_TITLE,
   membersBehindForZoneOnly,
+  RESET_CLUB_KEY,
   zoneOnlyWaitsFor,
   type LocationPolicy,
   type Zone,
@@ -114,6 +115,7 @@ import {
   CreditCard,
   Crosshair,
   Info,
+  KeyRound,
   MapPinned,
   Package,
   PenLine,
@@ -136,6 +138,7 @@ import { useMediaQuery } from '@huntclub/ui/hooks/use-media-query';
 import { StandStatus } from '../components/StandStatus';
 import { standIcon } from '../components/standIcons';
 import { BusyButton } from '../components/BusyButton';
+import { ResetClubKeyDialog } from '../components/ResetClubKeyDialog';
 import { ChoiceGroup } from '../components/ChoiceGroup';
 import { formActions, formColumn, formError, formNote } from '../components/formText';
 import { LabelledField } from '../components/LabelledField';
@@ -832,6 +835,7 @@ function ClubView(props: { api: ClubApi; club: Club; created: boolean }) {
               members={value.members ?? []}
               admin={canDraw}
             />
+            {canDraw ? <ClubCodes api={props.api} /> : null}
             <MapKey />
           </>
         )}
@@ -1481,6 +1485,8 @@ function LocationSharing(props: {
   const [policy, setPolicy] = useState(() => clubLocationPolicy(props.club));
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  // Just switched to Zone only: Reset club key is recommended, so codes from before stop working.
+  const [askReset, setAskReset] = useState(false);
   const choose = async (next: LocationPolicy) => {
     if (next === policy || busy) return;
     setError(null);
@@ -1496,7 +1502,9 @@ function LocationSharing(props: {
     }
     setBusy(true);
     try {
-      setPolicy(clubLocationPolicy(await props.api.updateClub({ locationPolicy: next })));
+      const saved = clubLocationPolicy(await props.api.updateClub({ locationPolicy: next }));
+      setPolicy(saved);
+      if (saved === 'zone') setAskReset(true);
     } catch (e) {
       setError(
         isOffline(e)
@@ -1537,6 +1545,33 @@ function LocationSharing(props: {
           {error}
         </p>
       ) : null}
+      {props.admin ? (
+        <ResetClubKeyDialog
+          api={props.api}
+          ask="zoneOnly"
+          open={askReset}
+          onOpenChange={setAskReset}
+        />
+      ) : null}
+    </section>
+  );
+}
+
+/**
+ * Club QR codes (admins): Reset club key, so every code made before it stops working (members
+ * scan the new one). Asked with what it means first (ResetClubKeyDialog).
+ */
+function ClubCodes(props: { api: ClubApi }) {
+  const [open, setOpen] = useState(false);
+  return (
+    <section className={cn(panelSection, 'grid gap-2')} aria-labelledby="club-codes">
+      <SectionHead id="club-codes" title={RESET_CLUB_KEY.section} />
+      <p className={formNote}>{RESET_CLUB_KEY.hint}</p>
+      <Button variant="outline" className="justify-self-start" onClick={() => setOpen(true)}>
+        <KeyRound aria-hidden />
+        {RESET_CLUB_KEY.action}
+      </Button>
+      <ResetClubKeyDialog api={props.api} ask="reset" open={open} onOpenChange={setOpen} />
     </section>
   );
 }
