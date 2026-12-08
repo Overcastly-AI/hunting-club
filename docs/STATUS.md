@@ -68,9 +68,15 @@ Coordinator log. Updated by the coordinating session; read this first when resum
 
 | Task | Session | Branch / PR | Status |
 |---|---|---|---|
-| Web page load races | — | `web-pages-race` | **In progress** (2026-12-08) |
-| One source for the permission explanations | — | `perm-copy` | **In progress** (2026-12-08) |
-| Site screenshots retake | — | `site-shots` | **In progress** (2026-12-08) |
+| Location privacy: check-out ends Ask for a Hand, radio sharing retries, help sends at once | — | #310 | Closed by merge (19b02a1) |
+| Overdue alerts: never a zone-only hunter's point, never the sender's own | — | #309 | Closed by merge (57b2da3) |
+| Docs: say zone where the product now does (DESIGN, SPEC) | — | #308 | Closed by merge (cafb3b3) |
+| Map packs: never orphan files of a pack deleted while it builds | — | #307 | Closed by merge (2d20fe6) |
+| App screenshots: add a Zone only club shot (zone-only) | — | #306 | Closed by merge (ed8986e) |
+| Map chrome: hold an upright iPhone SE to the budget; compact the draw bar's count line | — | #305 | Closed by merge (126d52d) |
+| Site pictures: fresh captures with zones and location privacy (`site-shots`) | — | #304 | Closed by merge (b43cf9f) |
+| Permission reasons have one source for the iOS prompt and the in-app explanation (`perm-copy`) | — | #302 | Closed by merge (1a22381) |
+| Web: pages mark reloads busy; tests wait for loaded data (`web-pages-race`) | — | #301 | Closed by merge (300a537) |
 | Site and legal copy: properties, zones and the club location policy | — | #300 | Closed by merge (b7f32ba) |
 | Harvests keep the zone where they were logged (SQLite 28) | — | #299 | Closed by merge (0a7a92a) |
 | Web: row names hold their visible label (WCAG 2.5.3); tests wait for My club's data | — | #298 | Closed by merge (0a7d596) |
@@ -101,7 +107,7 @@ Coordinator log. Updated by the coordinating session; read this first when resum
 | Redesign Phase 2c: app Map tab | — | #148 | Closed by merge (3596f7d) |
 | Redesign Phase 2a: web My club map | — | #149 | Closed by merge (63b6b94) |
 
-Active (2026-12-08): `web-pages-race` (web page load races), `perm-copy` (one source for the permission explanations), `site-shots` (site screenshots retake). More than 2 workers allowed when the owner asks (owner direction 2026-12-07). Remote branch `redesign-2b` is left in place (the proxy refused the delete).
+Active (2026-12-08): none; `web-pages-race`, `perm-copy` and `site-shots` closed by merge (#301, #302, #304). More than 2 workers allowed when the owner asks (owner direction 2026-12-07). Remote branch `redesign-2b` is left in place (the proxy refused the delete).
 
 ## Decisions log
 
@@ -486,9 +492,26 @@ Active (2026-12-08): `web-pages-race` (web page load races), `perm-copy` (one so
   **Follow-ups (new):**
   - The old pack files of properties deleted before #292 remain in S3.
   - `deleteClub` and `deleteMapPack` are not wired to any route yet; whoever wires them must pass `packFiles` and the S3 grants.
-  - Race: a pack still building when its property is deleted can leave files behind.
-  - iPhone SE portrait is not covered in the web editor chrome budget check.
-  - docs/DESIGN.md product wording still says "area" in places.
+- 2026-12-08 **Merged (since #300):**
+  - #301 at 300a537: web pages mark reloads busy; tests wait for loaded data (web page load races).
+  - #302 at 1a22381: permission reasons have one source for the iOS prompt and the in-app explanation.
+  - #303 at 85bfd22: STATUS (#292–#300, Milestone 17 done, follow-ups and legal review points).
+  - #304 at b43cf9f: site pictures retaken with zones and location privacy. It also fixed the phone screenshot check, which had failed on main since properties shipped; confirmed green on main since #306.
+  - #305 at 126d52d: an upright iPhone SE holds to the map chrome budget, with a 96px editor peek; the draw bar's count line is compact.
+  - #306 at ed8986e: App screenshots add a Zone only club shot; its capture was verified.
+  - #307 at 2d20fe6: a property deleted while its pack builds leaves no pack files.
+  - #308 at cafb3b3: docs/DESIGN.md and docs/SPEC.md say zone where the product does.
+  - #309 at 57b2da3 and #310 at 19b02a1: location privacy audit fixes (below).
+
+  **Follow-ups done:** the pack build race (#307), iPhone SE in the web editor chrome budget (#305), DESIGN.md wording (#308). The two follow-ups above (old orphan pack files from before #292; `deleteClub` and `deleteMapPack` not wired to routes) stay open.
+
+- 2026-12-08 **Location privacy audit (coordinator, proactive).** Found 6 issues, all fixed in #309 and #310:
+  1. Check-out did not end an Ask for a Hand, so a later zone-only outing shared the exact location.
+  2. Other phones' overdue alerts showed a zone-only hunter's exact pin.
+  3. An overdue alert about another hunter sent the alerting phone's own GPS. This also affected Exact clubs.
+  4. Failed precision writes were not retried, and a stale plan could win.
+  5. The Ask for a Hand pin could be stale. It now sends at once with `pinAge` (field 23), and receivers keep the freshest pin.
+  6. The legal text did not match the code.
 - 2026-12-07 13:06 UTC: daily owner status email sent ("Hunt Club Mesh status — 2026-12-07", msg 1a2509b9ecaa8988). It covers #262 to #277 and both clean UAT retests, says nothing is in progress, and asks again for the Contours and Public land runs, the build 9 error log, the backlog go-ahead and the "mini map". No email, PRs or workers 00:04–13:04 UTC. The next one is due 2026-12-08 at the first check-in at or after 13:00 UTC.
 - 2026-12-06 **Follow-ups:** re-run `web/scripts/basemap-thumbs.ts` once the contours archive is on the tile host. From #274: a request ended before restore with no saved copy may be receipted again if retried (pre-existing).
 
@@ -646,6 +669,7 @@ Owner rule (2026-11-26): Grok Bot runs UAT and reviews UI decisions by email. Ev
 ## Owner to-dos (non-blocking)
 
 - **Location privacy questions (sent 2026-12-08; proceeding on the defaults in brackets):** (1) new-club default [Exact]; (2) stands under Zone only [show only the zone]; (3) an overdue hunter under Zone only: last zone or exact automatically [leaning exact]; (4) property cap [20]; (5) Zone only only once all members' apps are new enough [yes]; (6) background location for zone updates: OK? (7) parties follow the club policy [yes].
+- **Stand occupancy under Zone only (safety, new 2026-12-08; no default, waits for the owner):** under Zone only, a stand with a zone-only hunter in it shows as open, so another member could check into an occupied stand. Marking it taken reveals that hunter's exact stand. Options: (a) show "taken" without a name, (b) leave it open, (c) warn when checking into a stand in an occupied zone.
 - **TestFlight build 11:** build and install; it carries #281–#290.
 - **Legal review (Privacy and Terms, still marked "Draft, pending owner review"; after #300):**
   1. Free hunters load map tiles from our tile server: confirm the wording, and whether tile access logs are kept.
