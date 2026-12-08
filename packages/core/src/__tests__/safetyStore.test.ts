@@ -102,6 +102,40 @@ it('brings back our check-in and an Ask for a Hand, which keeps retrying until s
   after.dispose();
 });
 
+it('an Ask for a Hand made before the radio linked is kept, survives a relaunch and goes on ready', async () => {
+  const { phones, air } = await party({ size: 2 });
+  const alice = phones[0]!;
+  const store = new MemorySafetyStore();
+  // Just relaunched with the radio off: services on a link with no node number yet.
+  await alice.client.close();
+  const offline = (seed: number) => {
+    const client = createClient(alice.radio);
+    return { ...alice, client, ctx: { client, random: seededRandom(seed) } };
+  };
+  const before = safety(offline(1), store);
+  await before.keeper.restored;
+  const asked = before.help.ask();
+  await before.keeper.flushed();
+  expect((await store.load())!.help).toMatchObject({ id: asked.id, attempts: 0 });
+  before.dispose();
+
+  // Relaunched again, still before the radio links: the same request, waiting.
+  const relaunched = offline(2);
+  const after = safety(relaunched, store);
+  await after.keeper.restored;
+  expect(after.help.current).toMatchObject({ id: asked.id, status: 'sending', attempts: 0 });
+  await tick(MINUTE_MS);
+  expect(onAir(air, AppMessageType.HelpRequest)).toEqual([]);
+
+  await relaunched.client.connect();
+  await tick(10_000);
+  expect(onAir(air, AppMessageType.HelpRequest)).toEqual([
+    expect.objectContaining({ id: asked.id, sender: relaunched.client.myNodeNum }),
+  ]);
+  expect(after.help.current!.status).toBe('acknowledged');
+  after.dispose();
+});
+
 it('an Ask for a Hand already seen comes back with its answers, is not sent again, and can be ended', async () => {
   const { phones, air } = await party({ size: 2 });
   const [alice, bob] = phones;

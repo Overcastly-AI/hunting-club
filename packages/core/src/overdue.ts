@@ -5,7 +5,9 @@
  *
  * - Our own phone prompts first at the deadline ("Still out? Extend 30 min /
  *   Check out"). With no answer for `selfPromptMinutes`, it broadcasts the
- *   OverdueAlert itself.
+ *   OverdueAlert itself. The prompt never needs the radio (just relaunched,
+ *   radio off or out of range): only the alert waits for it, and the prompt
+ *   stays up, still answerable, until the radio links and the alert goes.
  * - Other phones wait `othersDelayMinutes` past someone's deadline (giving
  *   that hunter's phone the first chance), then one of them alerts: each
  *   waits a random moment and stays quiet if another alert was heard.
@@ -119,12 +121,19 @@ export interface OverdueOptions {
    * OverdueAlert. Defaults to the node DB.
    */
   locationOf?: (node: number) => LatLon | undefined;
+  /**
+   * Where the phone itself last found us (its GPS), for our own sunset when neither the check-in
+   * nor the radio says where we are (the radio not linked yet). Only for the deadline; never sent.
+   */
+  selfPlace?: () => LatLon | undefined;
 }
 
 interface SelfPrompt {
+  /** Which deadline it is (selfKeyOf). */
   key: string;
   overdueAt: number;
   alertAt: number;
+  /** Until alertAt; undefined once it passed (the alert waits for the radio). */
   timer: unknown;
 }
 
@@ -143,6 +152,11 @@ export class OverdueMonitor extends Emitter<OverdueEvents> {
    */
   private readonly unsent = new Map<string, () => void>();
   private prompt: SelfPrompt | null = null;
+  /**
+   * Where our current check-in's sunset is read (its first known place, kept for that check-in):
+   * a new fix or the radio linking never nudges our deadline by seconds.
+   */
+  private selfSunPlace: { checkedInAt: number; place: LatLon } | undefined;
   /** A prompt that was up before a relaunch (restore): it keeps its alert time. */
   private restoredPrompt: SelfPromptEvent | null = null;
   private timer: unknown;
@@ -252,47 +266,70 @@ export class OverdueMonitor extends Emitter<OverdueEvents> {
   // ---- Our own check-in: prompt first, alert if no answer ----
 
   private checkSelf(t: number): void {
-    const me = this.ctx.client.myNodeNum;
     const mine = this.opts.checkIns.current;
-    if (!mine || !me) {
+    if (!mine) {
       if (this.prompt) this.clearPrompt('checkedOut');
       return;
     }
     const due = this.deadlineForSelf(mine);
-    if (this.prompt && this.prompt.overdueAt !== due) this.clearPrompt('extended');
-    if (due === undefined || t < due) return;
-    const key = keyOf(me, due);
-    if (this.prompt || this.raised.has(key) || this.alerted.has(key)) return;
+    const key = selfKeyOf(mine);
+    if (this.prompt && !sameDeadline(this.prompt, key, due)) this.clearPrompt('extended');
+    // Unanswered past its alert time, waiting for the radio: the alert goes once it is linked.
+    if (this.prompt) {
+      if (this.prompt.timer === undefined) this.alertSelf();
+      return;
+    }
+    if (due === undefined || t < due || this.selfHandled(key, due)) return;
     // The prompt that was up before a relaunch keeps its time: no extra minutes unanswered.
-    const restored = this.restoredPrompt?.overdueAt === due ? this.restoredPrompt : null;
+    const kept = this.restoredPrompt;
+    const restored = kept && Math.abs(kept.overdueAt - due) < MINUTE_MS ? kept : null;
     this.restoredPrompt = null;
     const alertAt = restored?.alertAt ?? t + this.config.selfPromptMinutes * MINUTE_MS;
-    this.prompt = {
-      key,
-      overdueAt: due,
-      alertAt,
-      timer: this.ctx.timers.setTimeout(
-        () => {
-          const p = this.prompt;
-          this.prompt = null;
-          const still = this.opts.checkIns.current;
-          if (p && still && this.deadlineForSelf(still) === p.overdueAt) {
-            this.raise(me, still.messageId, p.overdueAt, true, 'detected');
-            const place = still.placement.pin ?? this.locate(me);
-            this.sendAlert(me, still.messageId, p.key, place);
-          }
-          this.changed();
-        },
-        Math.max(0, alertAt - t),
-      ),
-    };
+    const prompt: SelfPrompt = { key, overdueAt: due, alertAt, timer: undefined };
+    prompt.timer = this.ctx.timers.setTimeout(
+      () => {
+        prompt.timer = undefined;
+        this.alertSelf();
+      },
+      Math.max(0, alertAt - t),
+    );
+    this.prompt = prompt;
     this.emit('selfPrompt', { overdueAt: due, alertAt });
+    this.changed();
+  }
+
+  /** Our deadline `key` (at `due`) was prompted, raised or alerted already. */
+  private selfHandled(key: string, due: number): boolean {
+    if (this.raised.has(key) || this.alerted.has(key)) return true;
+    // As kept by an earlier version, by node number and deadline.
+    const me = this.ctx.client.myNodeNum;
+    const old = me ? keyOf(me, due) : undefined;
+    return old !== undefined && (this.raised.has(old) || this.alerted.has(old));
+  }
+
+  /**
+   * Our prompt went unanswered: the OverdueAlert goes, once the radio knows our node number. Until
+   * then the prompt stays up (kept, so a relaunch keeps its alert time) and can still be answered.
+   */
+  private alertSelf(): void {
+    const p = this.prompt;
+    const me = this.ctx.client.myNodeNum;
+    if (!p || p.timer !== undefined || !me) return;
+    this.prompt = null;
+    const still = this.opts.checkIns.current;
+    if (still && sameDeadline(p, selfKeyOf(still), this.deadlineForSelf(still))) {
+      this.raised.add(p.key);
+      this.alerted.add(p.key);
+      this.raise(me, still.messageId, p.overdueAt, true, 'detected');
+      const place = still.placement.pin ?? this.locate(me);
+      this.sendAlert(me, still.messageId, keyOf(me, p.overdueAt), place);
+    }
     this.changed();
   }
 
   private clearPrompt(reason?: 'extended' | 'checkedOut'): void {
     if (!this.prompt) return;
-    this.ctx.timers.clearTimeout(this.prompt.timer);
+    if (this.prompt.timer !== undefined) this.ctx.timers.clearTimeout(this.prompt.timer);
     this.prompt = null;
     // Stopping (no reason) is not an answer: what is kept still says the prompt is up.
     if (!reason) return;
@@ -305,7 +342,7 @@ export class OverdueMonitor extends Emitter<OverdueEvents> {
   }
 
   private deadlineForSelf(mine: OpenCheckIn): number | undefined {
-    const place = mine.placement.pin ?? this.sunPlace(this.ctx.client.myNodeNum);
+    const place = this.selfPlaceFor(mine);
     return place
       ? overdueAt(
           mine.checkedInAt,
@@ -315,6 +352,20 @@ export class OverdueMonitor extends Emitter<OverdueEvents> {
           mine.until,
         )
       : mine.until;
+  }
+
+  /**
+   * Where to read our sunset: the check-in's pin, else the first place known for this check-in
+   * (the radio's position, else the phone's own fix), kept so the deadline stays put.
+   */
+  private selfPlaceFor(mine: OpenCheckIn): LatLon | undefined {
+    if (mine.placement.pin) return mine.placement.pin;
+    const kept = this.selfSunPlace;
+    if (kept?.checkedInAt === mine.checkedInAt) return kept.place;
+    const me = this.ctx.client.myNodeNum;
+    const place = (me ? this.sunPlace(me) : undefined) ?? this.opts.selfPlace?.();
+    if (place) this.selfSunPlace = { checkedInAt: mine.checkedInAt, place };
+    return place;
   }
 
   // ---- Other members: wait, then one phone alerts ----
@@ -387,7 +438,11 @@ export class OverdueMonitor extends Emitter<OverdueEvents> {
       this.pending.delete(key);
     }
     this.unsent.delete(key);
-    if (a.subject === me) return;
+    if (a.subject === me) {
+      // Our own alert, sent by us before a relaunch or by another phone: no prompt for it now.
+      if (mine) this.alerted.add(selfKeyOf(mine));
+      return;
+    }
     this.raise(a.subject, a.checkInId ?? 0, due ?? this.ctx.now(), false, 'heard', key);
   }
 
@@ -464,6 +519,19 @@ export class OverdueMonitor extends Emitter<OverdueEvents> {
 }
 
 const keyOf = (subject: number, deadline: number) => `${subject >>> 0}:${deadline}`;
+
+/**
+ * Which of our own deadlines this is, without the radio's node number: the check-in (its time,
+ * kept across mode changes and new radio links) and its extension.
+ */
+const selfKeyOf = (mine: OpenCheckIn) => `self:${mine.checkedInAt}:${mine.until ?? 0}`;
+
+/**
+ * The prompt is still for this deadline: the same check-in and extension, moved by less than a
+ * minute (a fix from elsewhere puts sunset seconds away; a grace change or extension moves more).
+ */
+const sameDeadline = (p: Pick<SelfPrompt, 'key' | 'overdueAt'>, key: string, due?: number) =>
+  p.key === key && due !== undefined && Math.abs(due - p.overdueAt) < MINUTE_MS;
 
 /** Last known position of a node from the radio's node DB. */
 export function nodeLocation(client: MeshClient, node: number): LatLon | undefined {

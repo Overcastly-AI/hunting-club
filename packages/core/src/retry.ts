@@ -70,7 +70,15 @@ export class Retrier {
     if (!this.running) return;
     // Airtime: don't pile copies into the radio queue.
     if (this.lastSendSettled) {
-      const handle = this.hooks.send();
+      let handle: SendHandle;
+      try {
+        handle = this.hooks.send();
+      } catch {
+        // Not handed to the radio (the link dropped mid-write, say): the next copy tries again.
+        // A throw here would end the retries, or close the app from a timer.
+        this.scheduleNext();
+        return;
+      }
       this.attempts++;
       this.lastSendSettled = false;
       const p = handle.result;

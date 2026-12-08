@@ -17,7 +17,8 @@ import {
  * Mounted once over the tabs, beside SafetyLayer and ChatConnector: while the hunter is away from
  * the app (in the background or the phone locked), others' Ask for a Hand and overdue alerts, our
  * own "Still out?", and party and direct texts reach them as the phone's own notifications. An Ask
- * for a Hand's notice is taken back when the hunter answers it in the app or it ends. No push server: everything comes from the radio,
+ * for a Hand heard while the app is on screen gets one short buzz instead. An Ask for a Hand's
+ * notice is taken back when the hunter answers it in the app or it ends. No push server: everything comes from the radio,
  * so it works with no internet.
  */
 export function NoticeConnector() {

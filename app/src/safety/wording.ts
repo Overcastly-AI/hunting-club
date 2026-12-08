@@ -60,6 +60,13 @@ export function answersText(
   }).join(' ');
 }
 
+/** Our Ask for a Hand is kept on the phone and waits for the radio (just relaunched, off or out of range). */
+export const HELP_WAITING_FOR_RADIO =
+  'Saved on your phone. It goes out as soon as your radio links, and keeps trying until someone sees it.';
+
+/** The slide could not start an Ask for a Hand (nothing kept): calm, and how to try again. */
+export const HELP_NOT_STARTED = 'That didn’t go through. Slide again to ask for a hand.';
+
 const times = (n: number) => (n === 1 ? 'once' : n === 2 ? 'twice' : `${n} times`);
 
 /** Our own Ask for a Hand, as a title and a detail line. */
@@ -74,7 +81,9 @@ export function helpProgress(
     case 'sending':
       return {
         title: `Asking ${who} for a hand`,
-        detail: `Sent ${times(state.attempts)}. It keeps trying until someone sees it.`,
+        detail: state.attempts
+          ? `Sent ${times(state.attempts)}. It keeps trying until someone sees it.`
+          : HELP_WAITING_FOR_RADIO,
       };
     case 'acknowledged':
       return {
