@@ -9,7 +9,8 @@
  * moment after a sync is taken as newer (one extra sync), never the other way round.
  *
  * The policy rides along so a phone offline learns a change to Zone only from the mesh, and
- * narrows at once (a heard policy is passed on whatever the version: narrowing is never late).
+ * narrows at once: Zone only from a version at least as new as this phone's, any other policy
+ * only from a newer one. A stale or replayed version older than what this phone holds is ignored.
  */
 import {
   AppMessageType,
@@ -42,8 +43,8 @@ export interface StandListEvents {
   /** Another phone's version, newer than this phone's list: sync it. */
   newer: { version: number; sender: number };
   /**
-   * The club's location policy as another phone said it (with a version newer than this phone's
-   * list, or any version when it says Zone only: narrowing never waits).
+   * The club's location policy as another phone said it, with a version newer than this phone's
+   * list (or, for Zone only, as new: narrowing never waits). An older version's policy is stale.
    */
   policy: { policy: LocationPolicy; version: number; sender: number };
 }
@@ -69,7 +70,9 @@ export class StandListWatch extends Emitter<StandListEvents> {
       if (message.sender === this.ctx.client.myNodeNum) return;
       const policy = message.policy && LOCATION_SHARE_KEYS[message.policy];
       const newer = message.version > this.known;
-      if (policy && (newer || policy === 'zone')) {
+      // Zone only narrows from the version this phone holds too (never late); a stale or
+      // replayed one from before it says nothing about the policy now.
+      if (policy && (newer || (policy === 'zone' && message.version === this.known))) {
         this.emit('policy', { policy, version: message.version, sender: message.sender });
       }
       if (!newer) return;

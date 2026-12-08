@@ -112,5 +112,8 @@ export function enumValues<E extends Record<string, string | number>>(e: E): num
   return Object.values(e).filter((v): v is number => typeof v === 'number');
 }
 
-/** Spec: text messages are 200 characters max, enforced in the UI. */
+/**
+ * Texts are stored with a 200-character check (app migrations). The limit a hunter meets is in
+ * bytes: TEXT_MAX_BYTES (textLimit.ts), which never exceeds this.
+ */
 export const MAX_TEXT_CHARS = 200;

@@ -580,19 +580,25 @@ export class CheckInBoard extends Emitter<{ change: MemberCheckIn[] }> {
     this.emit('change', this.all);
   }
 
-  /** A CheckIn from before `node`'s latest check-out: the check-in it ended, or older. */
-  private beforeCheckOut(m: CheckIn): boolean {
-    const out = this.checkOuts.get(m.sender);
+  /**
+   * Whether something about `node`'s check-in `checkInId`, sent at `time` (Unix seconds), is from
+   * before their latest check-out: the check-in it ended, or older. A late CheckIn or
+   * OverdueAlert like that is history, never news.
+   */
+  beforeCheckOut(node: number, checkInId: number | undefined, time: number | undefined): boolean {
+    const out = this.checkOuts.get(node);
     if (!out) return false;
-    if (out.checkInId === m.id) return true;
-    return out.sentAt !== undefined && m.time !== undefined && m.time <= out.sentAt;
+    if (checkInId !== undefined && out.checkInId === checkInId) return true;
+    return out.sentAt !== undefined && time !== undefined && time <= out.sentAt;
   }
 
   private apply(m: AppMessage): void {
     if (m.sender === this.ctx.client.myNodeNum) return;
     if (m.type === AppMessageType.CheckIn) {
-      if (this.beforeCheckOut(m)) return;
+      if (this.beforeCheckOut(m.sender, m.id, m.time)) return;
       const prev = this.entries.get(m.sender);
+      // A slow relay's older CheckIn never undoes a newer one (where they are, what they share).
+      if (m.time !== undefined && prev?.sentAt !== undefined && m.time < prev.sentAt) return;
       const now = this.ctx.now();
       const heardAt = m.time ? m.time * SECOND_MS : now;
       const entry: MemberCheckIn = {

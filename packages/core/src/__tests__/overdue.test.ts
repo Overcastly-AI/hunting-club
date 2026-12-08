@@ -333,6 +333,43 @@ describe("others' deadlines", () => {
     expect(onAir(air, AppMessageType.OverdueAlert)).toEqual([]);
   });
 
+  describe('a late OverdueAlert for a hunter who has checked out since raises nothing', () => {
+    /** Alice checks in, then out; Carol's alert about Alice reaches Bob after that. */
+    async function lateAlert(alert: (ended: { checkInId: number; outAt: number }) => object) {
+      const { phones, air } = await party();
+      const [alice, bob, carol] = phones;
+      const events = collect(monitor(bob!), 'overdue');
+      alice!.checkIns.checkIn({ mode: CheckInMode.Spot, pin: HOME });
+      await tick(MINUTE_MS);
+      const checkInId = alice!.checkIns.current!.messageId;
+      alice!.checkIns.checkOut();
+      await tick(MINUTE_MS);
+      const [out] = onAir(air, AppMessageType.CheckOut);
+      carol!.client.sendAppMessage({
+        type: AppMessageType.OverdueAlert,
+        id: 0x0a1e47,
+        sender: carol!.client.myNodeNum,
+        subject: alice!.client.myNodeNum,
+        ...alert({ checkInId, outAt: out!.time! }),
+      });
+      await tick(MINUTE_MS);
+      return events;
+    }
+
+    it.each([
+      ['about the check-in that ended', ({ checkInId, outAt }) => ({ checkInId, time: outAt + 5 })],
+      ['sent before the check-out', ({ outAt }) => ({ checkInId: 0x5eed, time: outAt - 30 })],
+      ['sent the same second as the check-out', ({ outAt }) => ({ time: outAt })],
+    ] as [string, Parameters<typeof lateAlert>[0]][])('%s', async (_name, alert) => {
+      expect(await lateAlert(alert)).toEqual([]);
+    });
+
+    it('an alert about a later check-in is still news', async () => {
+      const events = await lateAlert(({ outAt }) => ({ checkInId: 0x5eed, time: outAt + 5 }));
+      expect(events).toEqual([expect.objectContaining({ source: 'heard', checkInId: 0x5eed })]);
+    });
+  });
+
   it('a mode change does not reset the deadline', async () => {
     const { phones } = await party({ size: 2 });
     const m = monitor(phones[0]!);

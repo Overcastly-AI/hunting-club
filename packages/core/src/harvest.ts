@@ -15,6 +15,7 @@ import {
   HARVEST_SEX_CODES,
   LOCATION_SHARE_CODES,
   encodeAppMessage,
+  isEncodable,
   isWithinBudget,
   randomUint32,
   type HarvestSexKey,
@@ -101,7 +102,12 @@ export function harvestShareMessage(
   let note = [...(harvest.note?.trim() ?? '')];
   while (note.length > 0) {
     const candidate = { ...message, note: note.join('') };
-    if (isWithinBudget(AppMessageType.HarvestShare, encodeAppMessage(candidate))) return candidate;
+    // Over the 200-byte cap the encoder throws: such a note is shortened too, never a failed share.
+    if (
+      isEncodable(candidate) &&
+      isWithinBudget(AppMessageType.HarvestShare, encodeAppMessage(candidate))
+    )
+      return candidate;
     note = note.slice(0, -1);
   }
   return message;

@@ -7,6 +7,7 @@ import {
   encodeAppMessage,
   isWithinBudget,
 } from '@huntclub/mesh';
+import { NOTES_MAX } from '@huntclub/shared';
 import { harvestShareMessage } from '../harvest';
 
 const base = { id: 0xdeadbeef, sender: 0x12345678, time: 1_790_000_000 };
@@ -50,6 +51,31 @@ describe('harvestShareMessage', () => {
     expect(msg.note?.length).toBeGreaterThan(0);
     expect(msg.note!.length).toBeLessThan(60);
     expect(isWithinBudget(AppMessageType.HarvestShare, encodeAppMessage(msg))).toBe(true);
+  });
+
+  // A note may be as long as the harvest form allows: far over the radio's 200-byte cap.
+  it.each([
+    ['letters', 'a'],
+    ['accented letters (2 bytes each)', 'é'],
+    ['emoji (4 bytes each)', '🦌'],
+  ])('shortens a %s note of NOTES_MAX characters instead of failing the share', (_name, unit) => {
+    const note = unit.repeat(NOTES_MAX);
+    const msg = harvestShareMessage(
+      {
+        species: 'Deer',
+        sex: 'male',
+        note,
+        placement: { mode: CheckInMode.Spot, pin: { lat: 40.79, lon: -77.86 } },
+      },
+      base,
+    );
+    expect(msg.note).toBeTruthy();
+    expect(note.startsWith(msg.note!)).toBe(true);
+    // Whole characters only: never half an emoji.
+    expect([...msg.note!].every((c) => c === unit)).toBe(true);
+    const bytes = encodeAppMessage(msg);
+    expect(isWithinBudget(AppMessageType.HarvestShare, bytes)).toBe(true);
+    expect(decodeAppMessage(bytes)).toMatchObject({ species: 'Deer', note: msg.note });
   });
 
   it('a zone-only share carries the zone and share = zone, never the pin or the stand', () => {

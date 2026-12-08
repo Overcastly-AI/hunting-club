@@ -23,6 +23,7 @@ import { BROADCAST_ADDR, SPECIAL_CONFIG_NONCES } from '../codec/radio';
 import {
   AppMessageType,
   CheckInMode,
+  HARVEST_SEX_CODES,
   HelpAnswer,
   LOCATION_SHARE_CODES,
   HUNTCLUB_PORT,
@@ -365,7 +366,39 @@ describe('two radios over the air', () => {
       version: 1_764_150_000,
       policy: LOCATION_SHARE_CODES.zone,
     },
+    { type: AppMessageType.CheckOut, id: 0xbeef, sender: ALICE, time: 1_764_150_000, checkInId: 7 },
+    { type: AppMessageType.Receipt, id: 0xbeef, sender: ALICE, ackedId: 0xcafe },
+    {
+      type: AppMessageType.HarvestShare,
+      id: 0xbeef,
+      sender: ALICE,
+      time: 1_764_150_000,
+      species: 'Deer',
+      sex: HARVEST_SEX_CODES.male,
+      mode: CheckInMode.Spot,
+      pin: { lat: 44.5, lon: -93.25 },
+      note: '8 point',
+    },
+    {
+      type: AppMessageType.OverdueAlert,
+      id: 0xbeef,
+      sender: ALICE,
+      time: 1_764_150_000,
+      subject: BOB,
+      checkInId: 7,
+      mode: CheckInMode.Moving,
+      propertyId: 2,
+      zoneId: 7,
+    },
   ];
+
+  it('the re-send test covers every broadcast app message type', () => {
+    // SharedShape goes to one node: its own test below.
+    const broadcast = Object.values(AppMessageType).filter(
+      (t): t is AppMessageType => typeof t === 'number' && t !== AppMessageType.SharedShape,
+    );
+    expect(new Set(sentTwice.map((m) => m.type))).toEqual(new Set(broadcast));
+  });
 
   it.each(sentTwice.map((m) => [AppMessageType[m.type], m] as const))(
     'carries a %s and de-duplicates a re-send by message id',

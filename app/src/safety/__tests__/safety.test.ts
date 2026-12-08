@@ -14,7 +14,7 @@ import { NOW } from '../../test-utils/mapFixtures';
 import { DALE, HERE, ME, NEAR, connectedSafetyRadio } from '../../test-utils/safetyRadioFakes';
 import { SRC, sourceFiles } from '../../test-utils/sourceFiles';
 import { ALERT_PIN_TTL_MS, createAlertStore, nextUnseen } from '../alerts';
-import type { SafetyRadio } from '../SafetyRadio';
+import { overdueKey, type SafetyRadio } from '../SafetyRadio';
 import {
   SAFETY_NOTE,
   answersText,
@@ -380,5 +380,32 @@ describe('connectSafetyAlerts', () => {
       source: 'heard',
     });
     expect(store.getSnapshot()).toHaveLength(1);
+  });
+
+  it('takes an overdue alert off when that hunter checks out, never for an older check-out', () => {
+    const { client, overdue, store } = setup();
+    const daleOverdue = (checkInId: number) =>
+      overdue.fire('overdue', {
+        subject: DALE,
+        self: false,
+        checkInId,
+        overdueAt: NOW,
+        source: 'heard',
+      });
+    const checkOut = (id: number, checkInId?: number) =>
+      client.hear({ type: AppMessageType.CheckOut, id, sender: DALE, time: 0, checkInId });
+    const keys = () => store.getSnapshot().map((a) => a.key);
+    daleOverdue(9);
+    // A late copy of an earlier outing's check-out: Dale is still out on check-in 9.
+    checkOut(20, 8);
+    // Someone else checking out says nothing about Dale.
+    client.hear({ type: AppMessageType.CheckOut, id: 21, sender: ME + 1, time: 0, checkInId: 9 });
+    expect(keys()).toEqual([overdueKey(DALE, 9)]);
+    checkOut(22, 9);
+    expect(keys()).toEqual([]);
+    // A check-out that names no check-in ends whatever he was out on.
+    daleOverdue(10);
+    checkOut(23);
+    expect(keys()).toEqual([]);
   });
 });

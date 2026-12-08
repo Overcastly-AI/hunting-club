@@ -8,6 +8,7 @@ export * from './provisioning';
 export * from './owner';
 export * from './domain';
 export * from './sharedShape';
+export * from './textLimit';
 export * from './ble';
 export * from './firmware';
 export * from './delivery';

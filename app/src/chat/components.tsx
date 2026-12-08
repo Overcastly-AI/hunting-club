@@ -1,6 +1,6 @@
 import { mapPlanColors, sharedMark, UI_BORDER_WIDTH } from '@huntclub/design';
 import { SharedShapeKind, type SharedShapeData } from '@huntclub/mesh';
-import { MAX_TEXT_CHARS } from '@huntclub/mesh';
+import { TEXT_MAX_BYTES } from '@huntclub/mesh';
 import { formatClockTime } from '@huntclub/shared';
 import { Hand, Map as MapIcon, MapPin, Pentagon, RotateCcw, Send } from 'lucide-react-native';
 import { Text, View } from 'react-native';
@@ -251,12 +251,21 @@ type ComposerProps = {
   disabled: boolean;
   /** "Message the club", "Message your party", "Message Dale". */
   placeholder: string;
+  /** A direct message: its radio limit can be lower (TEXT_MAX_BYTES). */
+  direct?: boolean;
 };
 
 /** The text field with its live "11 of 200" counter inside, and Send beside it. */
-export function Composer({ value, onChange, onSend, disabled, placeholder }: ComposerProps) {
+export function Composer({
+  value,
+  onChange,
+  onSend,
+  disabled,
+  placeholder,
+  direct = false,
+}: ComposerProps) {
   const styles = useStyles();
-  const counter = charactersLeft(value);
+  const counter = charactersLeft(value, direct);
   const nearLimit = counter.left <= 20;
   return (
     <View style={styles.composer}>
@@ -268,7 +277,7 @@ export function Composer({ value, onChange, onSend, disabled, placeholder }: Com
           value={value}
           onChangeText={onChange}
           multiline
-          maxLength={MAX_TEXT_CHARS + 20}
+          maxLength={TEXT_MAX_BYTES.group + 20}
           trailing={
             <Text
               accessibilityLiveRegion={nearLimit ? 'polite' : 'none'}

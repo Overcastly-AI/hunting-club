@@ -6,7 +6,13 @@ import type {
   MemberCheckIn,
   OverdueMonitor,
 } from '@huntclub/core';
-import { appMessageKey, type LatLon, type MeshClient, type Unsubscribe } from '@huntclub/mesh';
+import {
+  AppMessageType,
+  appMessageKey,
+  type LatLon,
+  type MeshClient,
+  type Unsubscribe,
+} from '@huntclub/mesh';
 import { createContext } from 'react';
 
 import type { Audience } from '../domain/audience';
@@ -72,6 +78,9 @@ export function whoIs(
     ...(place ? { place } : {}),
   };
 }
+
+/** The alert store's key for another hunter being overdue on check-in `checkInId` (0: not said). */
+export const overdueKey = (node: number, checkInId: number) => `overdue:${node}:${checkInId}`;
 
 /** The alert store's key for another hunter's Ask for a Hand. */
 export const helpKey = (help: Pick<HeardHelp, 'sender' | 'id'>) => `help:${appMessageKey(help)}`;
@@ -166,11 +175,23 @@ export function connectSafetyAlerts(
       if (event.self) return;
       store.add({
         kind: 'overdue',
-        key: `overdue:${event.subject}:${event.checkInId}`,
+        key: overdueKey(event.subject, event.checkInId),
         node: event.subject,
         heardAt: now(),
         ...whoIs(radio, event.subject),
       });
+    }),
+    // They checked out: back safe, so their overdue alert goes. A CheckOut that names another
+    // check-in (a late copy from an earlier outing) leaves an alert about this one alone.
+    radio.client.on('appMessage', ({ message: m }) => {
+      if (m.type !== AppMessageType.CheckOut) return;
+      const ended = new Set([overdueKey(m.sender, m.checkInId ?? 0), overdueKey(m.sender, 0)]);
+      store.retain(
+        (a) =>
+          a.kind !== 'overdue' ||
+          a.node !== m.sender ||
+          (m.checkInId !== undefined && !ended.has(a.key)),
+      );
     }),
   ];
   return () => offs.forEach((off) => off());
