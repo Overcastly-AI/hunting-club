@@ -208,6 +208,21 @@ describe('connectSafetyAlerts', () => {
     ]);
   });
 
+  it('a later copy with a fresher fix moves the pin: still one alert, seen stays seen', () => {
+    const { client, store } = setup();
+    const request = { type: AppMessageType.HelpRequest, id: 5, sender: DALE } as const;
+    const t = Math.floor(NOW / 1000);
+    client.hear({ ...request, time: t, pin: NEAR, pinAge: 600 });
+    store.markSeen(`help:${DALE}:5`);
+    client.hear({ ...request, time: t + 20, pin: HERE }, { repeat: true });
+    expect(store.getSnapshot()).toEqual([
+      expect.objectContaining({ key: `help:${DALE}:5`, pin: HERE, seen: true }),
+    ]);
+    // An older fix (a slow relay) never moves it back.
+    client.hear({ ...request, time: t + 40, pin: NEAR, pinAge: 900 }, { repeat: true });
+    expect(store.getSnapshot()).toEqual([expect.objectContaining({ pin: HERE, seen: true })]);
+  });
+
   it('shows one brought back after a relaunch as it first arrived; put away, it stays open until removed', () => {
     const { store, helpInbox, checkIn } = setup();
     const asked = NOW - 30 * MINUTE_MS;

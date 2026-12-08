@@ -15,6 +15,7 @@ import {
   type ChannelSettings,
   type MeshClient,
   type ProvisioningPlan,
+  type ProvisioningWrite,
 } from '@huntclub/mesh';
 
 export type ChannelApplyErrorCode =
@@ -40,8 +41,11 @@ export interface ApplyOptions {
    * radio settings come from `under`.
    */
   under?: ChannelSet;
-  /** Checked in: the hunt channel shares positions (spec: only while checked in). */
-  sharingLocation?: boolean;
+  /**
+   * Checked in: the hunt channel shares positions (spec: only while checked in). A function is
+   * asked again for every write and check, so a retry puts on what is wanted then.
+   */
+  sharingLocation?: boolean | (() => boolean);
 }
 
 /** Tries a profile this many times before giving up (the second after the radio came back). */
@@ -59,8 +63,10 @@ export async function applyChannelSet(
   if (!client.isReady) {
     throw new ChannelApplyError('radio-not-connected', 'Connect your radio first');
   }
-  const plan = planFor(client, channelSet, opts);
-  if (!plan) return;
+  // Built again for every write and check: what is wanted then (desired state), never a plan
+  // from before the hunter checked out or said they're OK.
+  const plan = () => planFor(client, channelSet, opts);
+  if (!plan()) return;
   for (let attempt = 1; ; attempt++) {
     let failed: string | undefined;
     try {
@@ -72,7 +78,7 @@ export async function applyChannelSet(
       }
       throw error;
     }
-    if (client.isReady && client.matchesPlan(plan)) return;
+    if (client.isReady && radioProfileWrite(client, channelSet, opts) === 'none') return;
     if (attempt >= ATTEMPTS) {
       throw new ChannelApplyError(
         'radio-rejected',
@@ -83,18 +89,31 @@ export async function applyChannelSet(
   }
 }
 
+/**
+ * What putting the profile for `channelSet` on our radio would write now: nothing, a lone
+ * set_channel for position sharing (no reboot), or a settings transaction (a reboot; also for a
+ * profile that can't be built).
+ */
+export function radioProfileWrite(
+  client: MeshClient,
+  channelSet: ChannelSet | null,
+  opts: ApplyOptions = {},
+): ProvisioningWrite {
+  try {
+    const plan = planFor(client, channelSet, opts);
+    return plan ? client.planWrite(plan) : 'none';
+  } catch {
+    return 'reboot';
+  }
+}
+
 /** True when our radio already carries the profile for `channelSet` (nothing to write). */
 export function radioMatchesChannelSet(
   client: MeshClient,
   channelSet: ChannelSet | null,
   opts: ApplyOptions = {},
 ): boolean {
-  const plan = planFor(client, channelSet, opts);
-  try {
-    return !plan || client.matchesPlan(plan);
-  } catch {
-    return false;
-  }
+  return radioProfileWrite(client, channelSet, opts) === 'none';
 }
 
 function planFor(
@@ -102,7 +121,10 @@ function planFor(
   channelSet: ChannelSet | null,
   opts: ApplyOptions,
 ): ProvisioningPlan | undefined {
-  const sharing = { sharingLocation: opts.sharingLocation ?? false };
+  const { sharingLocation = false } = opts;
+  const sharing = {
+    sharingLocation: typeof sharingLocation === 'function' ? sharingLocation() : sharingLocation,
+  };
   if (!channelSet) {
     const channels = radioChannels(client);
     return channels.length ? { channels, ...sharing } : undefined;

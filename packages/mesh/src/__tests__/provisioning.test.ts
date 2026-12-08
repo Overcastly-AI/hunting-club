@@ -6,6 +6,7 @@ import {
   RadioProfileError,
   buildProvisioningMessages,
   planFromChannelSet,
+  provisioningWrite,
   type AdminMessage,
   type CurrentRadioConfig,
 } from '../provisioning';
@@ -233,6 +234,10 @@ describe('the hunt radio profile (buildProvisioningMessages)', () => {
     expect(channelsOf(checkIn)[0]!.settings!.moduleSettings!.positionPrecision).toBe(
       HUNT_POSITION_PRECISION,
     );
+    // What each takes: nothing, a lone set_channel (no reboot), a transaction (a reboot).
+    expect(provisioningWrite({ ...plan, current: radio })).toBe('none');
+    expect(provisioningWrite({ ...plan, current: radio, sharingLocation: true })).toBe('precision');
+    expect(provisioningWrite(plan)).toBe('reboot');
   });
 
   it('rejects plans firmware would refuse or change', () => {

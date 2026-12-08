@@ -211,9 +211,22 @@ export function inEditTransaction(msgs: readonly AdminMessage[]): AdminMessage[]
   return [edit('beginEditSettings'), ...msgs, edit('commitEditSettings')];
 }
 
+/**
+ * What bringing the radio (`plan.current`) to the plan takes: nothing; a lone set_channel for the
+ * hunt channel's position precision, which firmware saves with no reboot (check-in, check-out,
+ * an Ask for a Hand); or a settings transaction, which reboots the radio once.
+ */
+export type ProvisioningWrite = 'none' | 'precision' | 'reboot';
+
+export function provisioningWrite(plan: ProvisioningPlan): ProvisioningWrite {
+  const msgs = buildProvisioningMessages(plan);
+  if (msgs.length === 0) return 'none';
+  return msgs[0]!.payloadVariant.case === 'beginEditSettings' ? 'reboot' : 'precision';
+}
+
 /** True when the radio already carries the plan's profile (nothing to write). */
 export function radioMatchesPlan(plan: ProvisioningPlan): boolean {
-  return buildProvisioningMessages(plan).length === 0;
+  return provisioningWrite(plan) === 'none';
 }
 
 // ---- The profile, field by field ----

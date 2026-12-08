@@ -273,6 +273,11 @@ export class FakeRadio implements Transport {
   readonly writes: Mesh.ToRadio[] = [];
   /** AdminMessages applied to this radio, in order. */
   readonly adminLog: Admin.AdminMessage[] = [];
+  /**
+   * Tests: a local admin write this returns true for is not applied and answered with an error
+   * (a radio that failed the write). Not in adminLog.
+   */
+  refuseAdmin: ((admin: Admin.AdminMessage) => boolean) | undefined;
   /** Nodes this radio has heard of (included in the config dump). */
   readonly knownNodes = new Map<number, Mesh.User>();
   /** Number of want_config_id requests answered. */
@@ -915,7 +920,12 @@ export class FakeRadio implements Transport {
 
     // Local admin: the phone configuring its own radio.
     if (data.portnum === Portnums.PortNum.ADMIN_APP && (p.to === this.nodeNum || p.to === 0)) {
-      this.applyAdmin(decodeAdmin(data.payload));
+      const admin = decodeAdmin(data.payload);
+      if (this.refuseAdmin?.(admin)) {
+        this.sendRouting(id, Mesh.Routing_Error.NO_RESPONSE, this.nodeNum);
+        return;
+      }
+      this.applyAdmin(admin);
       if (data.wantResponse || p.wantAck)
         this.sendRouting(id, Mesh.Routing_Error.NONE, this.nodeNum);
       return;

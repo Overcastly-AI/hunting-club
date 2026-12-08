@@ -30,7 +30,11 @@ describe('privacy and terms copy', () => {
     expect(privacy).toMatch(/Nobody can choose to share only their zone/);
     expect(privacy).toContain(`turn on ${SHOW_EXACT_LOCATION}`);
     expect(privacy).toMatch(/Ask for a Hand always shares your exact location while it is open/);
-    expect(privacy).toContain(`unless you use ${ADD_EXACT_SPOT}`);
+    expect(privacy).toContain(
+      `unless you use ${ADD_EXACT_SPOT} for that harvest or ${SHOW_EXACT_LOCATION} is on`,
+    );
+    // Checking out ends an open Ask for a Hand (docs/SPEC.md: HelpEnded or check-out).
+    expect(privacy).toMatch(/until you say you're OK or check out; checking out ends it/);
     expect(privacy).toMatch(/never pass through our servers/);
     expect(text(privacyPolicy) + text(termsOfUse)).not.toMatch(
       /\bareas? of the club|stands, areas/,

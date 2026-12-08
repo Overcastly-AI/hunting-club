@@ -7,10 +7,15 @@
  * Others answer "Coming" or "Can't come" (HelpReply); each person's latest answer is kept
  * (helpAnswers.ts) and also counts as having seen it. `cancel()` ends the request whether or not
  * anyone saw it ("I'm OK"), and tells everyone with a HelpEnded so their phones close it too.
+ * Checking out ends it the same way (docs/SPEC.md: the request ends on HelpEnded or check-out).
  *
  * Under the club's Zone only policy an open request still shares our exact location (the safety
  * override, docs/SPEC.md "Location privacy"): the HelpRequest always carries our pin, and while it
  * is open the radio shares positions (LocationPrivacy.helpOpen) until it ends.
+ *
+ * It never waits to send: the first copy goes at once with the freshest position we have, even an
+ * old one, with its age (`pinAge`); each copy asks for a fresh fix (locate), so later copies carry
+ * it and receivers keep the freshest pin (HelpInbox).
  *
  * Retries reuse the message id (receivers de-duplicate and re-send their
  * receipt) under a new packet id, on the shared must-arrive schedule (retry.ts:
@@ -29,7 +34,7 @@ import { zoneWhereFields, type CheckInController } from './checkIn';
 import { resolveContext, unixSeconds, type CoreContext, type ResolvedContext } from './context';
 import { onReceipt } from './receipts';
 import { replyTo, responseOf, withLatestAnswer, type HelpResponse } from './helpAnswers';
-import { CORE_CONFIG } from './config';
+import { CORE_CONFIG, SECOND_MS } from './config';
 import { Retrier, type HelpRetrySchedule } from './retry';
 
 export type HelpStatus = 'sending' | 'acknowledged' | 'cancelled';
@@ -64,8 +69,13 @@ export interface SavedHelp {
 }
 
 export interface HelpOptions {
-  /** Our current location (GPS); spec: current location, not just the stand. */
-  getLocation: () => LatLon | undefined;
+  /**
+   * Our current location (GPS); spec: current location, not just the stand. The freshest we
+   * have, even an old one, with when its fix was taken (`at`, ms) when known.
+   */
+  getLocation: () => (LatLon & { at?: number }) | undefined;
+  /** Looks for a fresh fix (the phone's GPS) for getLocation; never waited for. */
+  locate?: () => Promise<unknown>;
   /** Adds the check-in mode/stand/zone when checked in. */
   checkIns?: CheckInController;
   schedule?: Partial<HelpRetrySchedule>;
@@ -92,6 +102,7 @@ export class HelpRequester extends Emitter<{ change: HelpState }> {
         sent: (attempts) => {
           this.state!.attempts = attempts;
           this.emit('change', this.current!);
+          this.refreshLocation();
         },
       },
     );
@@ -115,6 +126,11 @@ export class HelpRequester extends Emitter<{ change: HelpState }> {
         this.emit('change', this.current!);
       }),
     ];
+    // Checking out ends the request, as "I'm OK" does: a HelpEnded, and exact sharing stops.
+    const off = opts.checkIns?.on('change', (open) => {
+      if (!open) this.cancel();
+    });
+    if (off) this.offs.push(off);
   }
 
   get current(): HelpState | null {
@@ -154,6 +170,11 @@ export class HelpRequester extends Emitter<{ change: HelpState }> {
     this.followOpen();
     this.retrier.start();
     return this.current!;
+  }
+
+  /** Asks for a fresh fix for the next copy (never waited for). */
+  private refreshLocation(): void {
+    void this.opts.locate?.().catch(() => undefined);
   }
 
   /** The safety override: exact location goes out while our request is open. */
@@ -262,8 +283,12 @@ export class HelpRequester extends Emitter<{ change: HelpState }> {
         msg.standId = open.placement.standId;
       if ('zoneId' in open.placement && open.placement.zoneId) msg.zoneId = open.placement.zoneId;
     }
-    const pin = this.opts.getLocation() ?? open?.placement.pin;
-    if (pin) msg.pin = pin;
+    const fix = this.opts.getLocation();
+    const pin = fix ?? open?.placement.pin;
+    if (pin) msg.pin = { lat: pin.lat, lon: pin.lon };
+    // How old the fix is, so receivers keep the freshest copy's pin and can say its age.
+    const age = fix?.at === undefined ? 0 : Math.round((now() - fix.at) / SECOND_MS);
+    if (age > 0) msg.pinAge = age;
     if (this.note) msg.note = this.note;
     return msg;
   }
