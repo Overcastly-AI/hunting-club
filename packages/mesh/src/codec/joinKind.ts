@@ -14,7 +14,15 @@ import { parseQuery } from './query';
 
 /** Join link parameter names (query or fragment). */
 export const JOIN_PARAMS = {
+  /** The channel set (base64url ChannelSet): party links and Exact location club invites. */
   channelSet: 'cs',
+  /**
+   * Club invites under Zone only: the channel set, in place of `cs` (never both). Builds from
+   * before it ignore `policy` but require `cs`, so they refuse this link as an invalid code and
+   * get no key, instead of joining the club channel and sharing exact positions. Implies
+   * `policy=zone`, which the link then leaves out.
+   */
+  zoneChannelSet: 'zcs',
   party: 'party',
   club: 'club',
   invite: 'invite',
@@ -22,7 +30,8 @@ export const JOIN_PARAMS = {
   clubName: 'name',
   /**
    * Club invites only, optional: the club's location policy (`exact` or `zone`), so a member who
-   * joins offline never shares more than the club allows. Older links have none: exact.
+   * joins offline never shares more than the club allows. Older links have none: exact. Zone
+   * only invites carry `zcs` instead.
    */
   policy: 'policy',
 } as const;
@@ -32,10 +41,26 @@ export type JoinKind = 'club' | 'party';
 /** The app's own join link (its URL scheme); the web link carries the same parameters. */
 export const JOIN_URL_PREFIX = 'huntclub://join';
 
+/**
+ * The channel data of a join link: `cs`, or for a Zone only club invite `zcs`. Null when there
+ * is none, or both (a link this builder never makes). Not decoded here. Holds the key: never log it.
+ */
+export function joinChannelData(
+  params: ReadonlyMap<string, string>,
+): { channelSet: string; zoneOnly: boolean } | null {
+  const cs = params.get(JOIN_PARAMS.channelSet);
+  const zcs = params.get(JOIN_PARAMS.zoneChannelSet);
+  if (cs && !zcs) return { channelSet: cs, zoneOnly: false };
+  if (zcs && !cs) return { channelSet: zcs, zoneOnly: true };
+  return null;
+}
+
 /** The kind of join link these parameters describe, or null when incomplete. */
 export function joinKindOf(params: ReadonlyMap<string, string>): JoinKind | null {
-  if (!params.get(JOIN_PARAMS.channelSet)) return null;
-  if (params.get(JOIN_PARAMS.party)) return 'party';
+  const data = joinChannelData(params);
+  if (!data) return null;
+  // Zone only is a club policy: a party link never carries `zcs`.
+  if (params.get(JOIN_PARAMS.party)) return data.zoneOnly ? null : 'party';
   if (params.get(JOIN_PARAMS.club) && params.get(JOIN_PARAMS.invite)) return 'club';
   return null;
 }
