@@ -155,10 +155,21 @@ export class ApiStack extends Stack {
         [API_ENV.webOrigin]: `https://${config.domainName}`,
         [API_ENV.stripePrices]: JSON.stringify(config.stripe.prices),
         [API_ENV.mapPackBuilder]: this.mapPackBuilder.function.functionName,
+        [API_ENV.mapPackBucket]: props.packBucket.bucketName,
         ...secretEnvironment(config, CLUB_API_SECRETS),
       },
     });
     this.mapPackBuilder.function.grantInvoke(this.clubApi.function);
+    // Deleting a pack, its property or its club removes its files: listed and deleted under
+    // packs/ only, as the builder writes them (club-data packFiles.ts scopes each delete).
+    props.packBucket.grantDelete(this.clubApi.function, `${MAP_PACKS_PREFIX}*`);
+    this.clubApi.function.addToRolePolicy(
+      new iam.PolicyStatement({
+        actions: ['s3:ListBucket'],
+        resources: [props.packBucket.bucketArn],
+        conditions: { StringLike: { 's3:prefix': [`${MAP_PACKS_PREFIX}*`] } },
+      }),
+    );
     grantSecretReads(this.clubApi, config, CLUB_API_SECRETS);
     // Table and its indexes; permissions per club are enforced in the API (tested in M9).
     table.grant(this.clubApi.function, ...CLUB_API_TABLE_ACTIONS);

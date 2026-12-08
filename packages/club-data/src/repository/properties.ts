@@ -56,6 +56,7 @@ import {
 } from '../db';
 import { ClubDataError } from '../errors';
 import { ATTR, CLUB_COLLECTIONS, type ClubCollection, keys } from '../items';
+import { removePackFiles } from '../packFiles';
 import { authorizeClub, fromItem, notFound, validate } from './common';
 import { writeNewPlace } from './places';
 
@@ -371,8 +372,10 @@ export async function updateProperty(
 }
 
 /**
- * Deletes a property and its map packs (their builds covered it alone). Its mesh id is never
- * handed out again.
+ * Deletes a property and its map packs (their builds covered it alone), their files too
+ * (packFiles.ts). Its mesh id is never handed out again. The files go first, so a delete that
+ * fails on its way leaves the property to delete again rather than files nothing points at; a
+ * pack started meanwhile has its files removed with its item.
  */
 export async function deleteProperty(
   ctx: Ctx,
@@ -381,6 +384,16 @@ export async function deleteProperty(
   id: string,
 ): Promise<void> {
   await authorizeClub(ctx, actor, clubId, 'writePlaces');
+  const packsOf = async () =>
+    (await clubItems(ctx, clubId, 'mapPack')).filter((p) => p.propertyId === id);
+  const removed = new Set<string>();
+  const removeFiles = async (pack: Item) => {
+    const packId = String(pack.id);
+    if (removed.has(packId)) return;
+    await removePackFiles(ctx, clubId, packId);
+    removed.add(packId);
+  };
+  for (const pack of await packsOf()) await removeFiles(pack);
   await onGround(ctx, clubId, async (ground) => {
     try {
       await transact(ctx, [
@@ -391,8 +404,8 @@ export async function deleteProperty(
       propertyFailure(e);
     }
   });
-  const packs = (await clubItems(ctx, clubId, 'mapPack')).filter((p) => p.propertyId === id);
-  for (const pack of packs) {
+  for (const pack of await packsOf()) {
+    await removeFiles(pack);
     await transact(ctx, [
       {
         delete: { [ATTR.PK]: String(pack[ATTR.PK]), [ATTR.SK]: String(pack[ATTR.SK]) },

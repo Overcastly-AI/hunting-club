@@ -9,6 +9,11 @@ import { DynamoDBDocumentClient, UpdateCommand } from '@aws-sdk/lib-dynamodb';
 import {
   DAY_MS,
   type ClubApiError,
+  HOSTED_ARCHIVES,
+  hostedArchivePackKey,
+  type MapPack,
+  mapPackKey,
+  propertyLinePolygon,
   type Polygon,
   type InviteCreate,
   type MemberRole,
@@ -19,6 +24,7 @@ import { type Actor, SERVICE, userActor } from '../actor';
 import { createClubData, type ClubData } from '../index';
 import { DOCUMENT_CLIENT_OPTIONS, setFields } from '../db';
 import { keys } from '../items';
+import type { PackFileStore } from '../packFiles';
 import { CLUB_STANDARD_PLAN_ID } from '../plans';
 import { createTableInput } from '../localTable';
 
@@ -49,6 +55,15 @@ export const POLYGON = {
   ],
 };
 
+/** A square property line from (west, south), `side` degrees across (clear of POLYGON). */
+export const box = (west: number, south: number, side = 0.01): Polygon =>
+  propertyLinePolygon([
+    [west, south],
+    [west + side, south],
+    [west + side, south + side],
+    [west, south + side],
+  ]);
+
 export const keyOf = (hexByte: string) => Uint8Array.from(Buffer.from(hexByte.repeat(32), 'hex'));
 
 /** Asserts a club-data call fails with this error code. */
@@ -56,8 +71,30 @@ export async function expectCode(promise: Promise<unknown>, code: ClubApiError) 
   await expect(promise).rejects.toMatchObject({ name: 'ClubDataError', code });
 }
 
+/** The pack bucket in memory, as S3 lists (by prefix) and deletes (a gone key is no error). */
+export class MemoryPackFiles implements PackFileStore {
+  readonly keys = new Set<string>();
+  /** Every delete request, in order (a store with nothing to delete is never asked). */
+  readonly deletes: string[][] = [];
+  async list(prefix: string) {
+    return [...this.keys].filter((key) => key.startsWith(prefix)).sort();
+  }
+  async delete(keys: readonly string[]) {
+    this.deletes.push([...keys]);
+    for (const key of keys) this.keys.delete(key);
+  }
+  /** The files the builder writes for a pack: its archive and its extracts beside it. */
+  storePack(clubId: string, packId: string): string[] {
+    const archive = mapPackKey(clubId, packId);
+    const files = [archive, ...HOSTED_ARCHIVES.map((a) => hostedArchivePackKey(archive, a))];
+    for (const key of files) this.keys.add(key);
+    return files;
+  }
+}
+
 export class World {
   readonly clock = new TestClock();
+  readonly packFiles = new MemoryPackFiles();
   readonly raw: DynamoDBDocumentClient;
   readonly data: ClubData;
   private readonly users = new Map<string, string>();
@@ -71,7 +108,12 @@ export class World {
       credentials: { accessKeyId: 'local', secretAccessKey: 'local' },
     });
     this.raw = DynamoDBDocumentClient.from(client, DOCUMENT_CLIENT_OPTIONS);
-    this.data = createClubData({ client: this.raw, tableName, now: this.clock.now });
+    this.data = createClubData({
+      client: this.raw,
+      tableName,
+      now: this.clock.now,
+      packFiles: this.packFiles,
+    });
   }
 
   /** A new empty table with the placeholder plans seeded. */
@@ -206,6 +248,23 @@ export class World {
     const id = this.properties.get(name);
     if (!id) throw new Error(`unknown test property ${name}`);
     return id;
+  }
+
+  /** A ready map pack of the property, its files in packFiles as the builder writes them. */
+  async readyPack(clubName: string, propertyId: string): Promise<MapPack> {
+    const clubId = this.club(clubName);
+    const pack = await this.data.startMapPackBuild(SERVICE, clubId, {
+      propertyId,
+      bounds: [-90, 40, -89.99, 40.01],
+      minZoom: 8,
+      maxZoom: 15,
+      source: 'usgs-topo',
+    });
+    this.packFiles.storePack(clubId, pack.id);
+    return this.data.finishMapPack(SERVICE, clubId, pack.id, {
+      sizeBytes: 1,
+      builtAt: this.clock.inDays(0),
+    });
   }
 
   /** A zone of the club (its shape POLYGON, its property's whole line, unless given). */

@@ -7,6 +7,7 @@ import {
   createClubApi,
   errorResponse,
   lazyHandler,
+  mapPackFileStore,
   mapPackStarter,
   missingEnv,
   readSecureParameter,
@@ -25,6 +26,7 @@ const REQUIRED_ENV = [
   API_ENV.webOrigin,
   API_ENV.stripePrices,
   API_ENV.mapPackBuilder,
+  API_ENV.mapPackBucket,
   ...CLUB_API_SECRETS.map(secretParameterEnvVar),
 ];
 
@@ -34,7 +36,10 @@ const run = lazyHandler(async () => {
   const webOrigin = env(API_ENV.webOrigin);
   let stripe: ReturnType<typeof connectStripe> | undefined;
   return createClubApi({
-    data: clubDataForTable(env(API_ENV.tableName)),
+    // Deleting a pack, its property or its club removes its files under packs/.
+    data: clubDataForTable(env(API_ENV.tableName), {
+      packFiles: mapPackFileStore(env(API_ENV.mapPackBucket)),
+    }),
     verifier: cognitoVerifier({
       userPoolId: env(API_ENV.userPoolId),
       clientIds: env(API_ENV.userPoolClientIds).split(','),
