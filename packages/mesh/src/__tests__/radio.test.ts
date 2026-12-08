@@ -11,6 +11,9 @@ import {
   wantConfig,
   disconnectMessage,
 } from '../codec/radio';
+import { MAX_TEXT_CHARS } from '../domain';
+import { encodeUtf8 } from '../runtime';
+import { PKI_OVERHEAD_BYTES, TEXT_MAX_BYTES, textRoom } from '../textLimit';
 
 describe('ToRadio / FromRadio codec', () => {
   it('encodes want_config_id, heartbeat and disconnect', () => {
@@ -65,6 +68,23 @@ describe('ToRadio / FromRadio codec', () => {
     const big = new Uint8Array(MAX_DATA_PAYLOAD_BYTES + 1);
     expect(() => encodePacket({ id: 1, portnum: 1, payload: big })).toThrow(RangeError);
     expect(() => encodePacket({ id: 1, portnum: 1, payload: big.subarray(1) })).not.toThrow();
+  });
+
+  it("a text's byte limit always fits a packet, the direct one after its encryption", () => {
+    expect(TEXT_MAX_BYTES.group).toBeLessThanOrEqual(MAX_DATA_PAYLOAD_BYTES);
+    expect(TEXT_MAX_BYTES.group).toBeLessThanOrEqual(MAX_TEXT_CHARS);
+    expect(TEXT_MAX_BYTES.direct).toBeLessThanOrEqual(MAX_DATA_PAYLOAD_BYTES - PKI_OVERHEAD_BYTES);
+    expect(TEXT_MAX_BYTES.direct).toBeLessThanOrEqual(TEXT_MAX_BYTES.group);
+    // Bytes, as the radio counts: a letter one, an accented letter two, an emoji four.
+    expect(textRoom('aé🦌', false)).toEqual({
+      used: 7,
+      limit: TEXT_MAX_BYTES.group,
+      left: TEXT_MAX_BYTES.group - 7,
+      over: false,
+    });
+    expect(textRoom('🦌'.repeat(51), true).over).toBe(true);
+    const fits = encodeUtf8('a'.repeat(TEXT_MAX_BYTES.group));
+    expect(() => encodePacket({ id: 1, portnum: 1, payload: fits })).not.toThrow();
   });
 
   it('round-trips FromRadio variants', () => {

@@ -745,7 +745,7 @@ describe('policy changes', () => {
     expect(alice.checkIns.sharingLocation).toBe(false);
   });
 
-  it('StandListVersion carries the policy; Zone only is passed on even for an old version', async () => {
+  it('StandListVersion carries the policy; Zone only from the version held, never an older one', async () => {
     const { alice, bob } = await club({ policy: 'exact' });
     const watchA = new StandListWatch(alice.ctx, 0);
     const watchB = new StandListWatch(bob.ctx, 0);
@@ -761,6 +761,14 @@ describe('policy changes', () => {
     watchA.announce(T0 - MINUTE_MS, 'exact');
     await tick(1_000);
     expect(heard).toHaveLength(2);
+    // Nor is a stale or replayed Zone only from before the version held.
+    watchA.announce(T0 - MINUTE_MS, 'zone');
+    await tick(1_000);
+    expect(heard).toHaveLength(2);
+    // A newer one is, either way.
+    watchA.announce(T0 + MINUTE_MS, 'exact');
+    await tick(1_000);
+    expect(heard.map((e) => e.policy)).toEqual(['zone', 'zone', 'exact']);
     watchA.dispose();
     watchB.dispose();
   });

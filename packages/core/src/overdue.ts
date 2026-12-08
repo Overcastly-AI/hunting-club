@@ -418,6 +418,8 @@ export class OverdueMonitor extends Emitter<OverdueEvents> {
 
   private onHeard(a: OverdueAlert): void {
     const me = this.ctx.client.myNodeNum;
+    // A late alert about a check-in they have since checked out of: they are back, no alarm.
+    if (a.subject !== me && this.opts.board.beforeCheckOut(a.subject, a.checkInId, a.time)) return;
     const mine = this.opts.checkIns.current;
     const member = this.opts.board.get(a.subject);
     const due =
