@@ -19,7 +19,11 @@ export function serveFakeRadioTcp(radio: FakeRadio, port = 0): Promise<FakeRadio
   const server: Server = createServer((socket) => {
     client?.destroy();
     client = socket;
-    const link = serveFramed(radio, (bytes) => socket.write(bytes));
+    const link = serveFramed(
+      radio,
+      (bytes) => socket.write(bytes),
+      () => socket.destroy(),
+    );
     socket.on('data', (chunk: Buffer) => link.receive(new Uint8Array(chunk)));
     socket.on('close', () => link.end());
     socket.on('error', () => socket.destroy());

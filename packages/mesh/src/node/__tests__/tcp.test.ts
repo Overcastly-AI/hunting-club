@@ -1,5 +1,7 @@
 /** Real TCP sockets (Node), real timers: TcpTransport against a FakeRadio served like meshtasticd. */
 import { MeshClient } from '../../MeshClient';
+import { generatePartyChannelSet } from '../../codec/channelUrl';
+import { planFromChannelSet } from '../../provisioning';
 import { FakeAir, FakeRadio } from '../../transports/FakeTransport';
 import { NODES } from '../../testing/fixtures';
 import { seededRandom } from '../../testing/seededRandom';
@@ -63,6 +65,25 @@ describe('TcpTransport (Node)', () => {
     await waitFor(() => a.client.state !== 'ready');
     await waitFor(() => a.client.state === 'ready');
     expect(a.radio.handshakes).toBe(2);
+  });
+
+  it('a settings commit reboots the radio, closes the connection and settles after re-handshake', async () => {
+    const air = new FakeAir();
+    const a = await node(NODES.alice, air);
+    await a.client.connect();
+    await a.client.waitUntilReady();
+    const party = generatePartyChannelSet({ random: seededRandom(0x5eed) });
+    const result = await a.client.provision({
+      ...planFromChannelSet(party),
+      sharingLocation: true,
+    });
+    expect(result.failed).toBeUndefined();
+    expect(result.written).toBeGreaterThan(0);
+    expect(a.radio.reboots).toBe(1);
+    expect(a.radio.handshakes).toBe(2);
+    expect(a.client.state).toBe('ready');
+    expect(a.client.channels.get(0)?.settings?.psk).toEqual(party.settings[0]!.psk);
+    expect(a.radio.violations).toEqual([]);
   });
 
   it('reports a refused connection', async () => {
