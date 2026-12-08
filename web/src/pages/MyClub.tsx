@@ -364,7 +364,14 @@ function ClubView(props: { api: ClubApi; club: Club; created: boolean }) {
   const club = loaded.properties ? clubWithProperties(props.club, properties) : props.club;
   // The property picked on the map or in the list: Fit and the plan fit it alone.
   const [propertyId, setPropertyId] = useState<string | null>(null);
-  const bounds = planBounds({ lines: properties.map((p) => p.boundary), areas, stands });
+  // The property lines; until the list loads, the club's first line (the club view carries it),
+  // so the sun times and the overdue alert are for the property from the first paint.
+  const lines = loaded.properties
+    ? properties.map((p) => p.boundary)
+    : club.boundary
+      ? [club.boundary]
+      : [];
+  const bounds = planBounds({ lines, areas, stands });
   const place = bounds ? boundsCentre(bounds) : null;
   const sun = sunReadout(place, now);
   const overdue = place ? overdueAt(now, place, club.overdueGraceMinutes, SUN) : undefined;

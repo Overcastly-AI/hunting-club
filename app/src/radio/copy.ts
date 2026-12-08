@@ -49,6 +49,55 @@ export const radioCopy = {
     good: 'Good signal',
     weak: 'Weak signal',
   },
+  /**
+   * How well your radio hears another person's radio over the mesh (meshSignal.ts reads
+   * @huntclub/mesh readSignal). Honest about relays: a relayed packet's signal is the nearest
+   * relay's, never the person's own radio.
+   */
+  meshSignal: {
+    level: { strong: 'Strong', ok: 'OK', weak: 'Weak' },
+    direct: 'direct',
+    /**
+     * "Via 2 relays", from the counted phrase ("2 relays", shared pluralize in meshSignal.ts).
+     * No @huntclub/shared import here: app.config.ts loads this file in plain Node.
+     */
+    relays: (relays: string) => `Via ${relays}`,
+    /** The signal of a relayed packet: from the nearest relay. "nearest OK". */
+    nearest: (level: string) => `nearest ${level}`,
+    heard: 'Heard',
+    /** Spoken on a person's row (party, club members), which opens their signal. */
+    rowHint: 'Shows how well your radio hears theirs',
+    /** "Heard 2 minutes ago". */
+    heardAgo: (ago: string) => `Heard ${ago}`,
+    notHeardFor: (span: string) => `Not heard for ${span}`,
+    notHeardYet: 'Not heard yet',
+    spoken: {
+      direct: (level: string) => `${level} signal, heard direct`,
+      directOnly: 'Heard direct',
+      relayed: (relays: string, level: string) =>
+        `Heard through ${relays}. Signal from the nearest relay is ${level}`,
+      relayedOnly: (relays: string) => `Heard through ${relays}`,
+      level: (level: string) => `${level} signal`,
+    },
+    sheet: {
+      title: (name: string) => `Signal to ${name}`,
+      relayNote: (name: string) =>
+        `Relayed messages only show how well you hear the nearest relay, not ${name}’s radio. Check signal measures every hop.`,
+      directNote: 'Heard straight from their radio, with no relay in between.',
+      check: 'Check signal',
+      checking: 'Checking signal…',
+      checkHint: 'Sends one small test message there and back. Takes up to a minute.',
+      result: 'Last check',
+      /** The whole path, there and back: its weakest hop. */
+      path: (level: string) => `${level} all the way, there and back`,
+      pathUnknown: 'Their radio answered, but did not measure the signal',
+      tooSoon: (span: string) => `To save radio airtime, you can check again in ${span}.`,
+      noAnswer: (name: string) =>
+        `${name}’s radio didn’t answer. They may be out of range, or their radio is off.`,
+      notSent: 'Your radio isn’t connected. Connect it and try again.',
+      done: 'Done',
+    },
+  },
   link: {
     none: 'No radio paired',
     connecting: 'Connecting to your radio…',

@@ -20,29 +20,21 @@ import {
   stateExtracts,
   tippecanoeArgs,
 } from '../src/publicLand/plan';
-import { regionsNamed, TILE_REGIONS } from '../src/tileBuild/regions';
-import { uploadTarget } from '../src/tileBuild/cli';
-
-describe('the regions', () => {
-  it('are Alabama and the dev clubs (the sample property, in Illinois), for every archive', () => {
-    expect(Object.keys(TILE_REGIONS)).toEqual(['alabama', 'dev-clubs']);
-    expect(TILE_REGIONS['dev-clubs']).toMatchObject({ bounds: SAMPLE_PACK.bounds, states: ['IL'] });
-    expect(() => regionsNamed(['atlantis'])).toThrow('unknown region atlantis');
-  });
-});
+import { TILE_REGIONS } from '@huntclub/shared/tileRegions';
+import { archiveStatus, uploadTarget } from '../src/tileBuild/cli';
 
 describe('the PAD-US downloads', () => {
-  it("read each state's official 4.1 zip once, within the regions that read it", () => {
+  it("read each state's official PAD-US 4.0 zip once (4.1 has no public direct link), within the regions that read it", () => {
     expect(stateExtracts(['alabama', 'dev-clubs'])).toEqual([
       { state: 'AL', bounds: TILE_REGIONS.alabama!.bounds },
       { state: 'IL', bounds: SAMPLE_PACK.bounds },
     ]);
     expect(padusStateUrl('AL')).toBe(
-      'https://www.sciencebase.gov/catalog/file/get/6759abcfd34edfeb8710a004?name=PADUS4_1_State_AL_GDB_KMZ.zip',
+      'https://www.sciencebase.gov/catalog/file/get/652d4f80d34e44db0e2ee45c?name=PADUS4_0_State_AL_GDB.zip',
     );
     expect(padusStateLayer('AL')).toEqual({
-      gdb: 'PADUS4_1_StateAL.gdb',
-      layer: 'PADUS4_1Fee_State_AL',
+      gdb: 'PADUS4_0_StateAL.gdb',
+      layer: 'PADUS4_0Fee_State_AL',
     });
   });
 
@@ -63,8 +55,8 @@ describe('the PAD-US downloads', () => {
     expect(args).toContain('-makevalid');
     expect(args.slice(-3)).toEqual([
       'AL.geojsonl',
-      '/vsizip/AL.zip/PADUS4_1_StateAL.gdb',
-      'PADUS4_1Fee_State_AL',
+      '/vsizip/AL.zip/PADUS4_0_StateAL.gdb',
+      'PADUS4_0Fee_State_AL',
     ]);
   });
 });
@@ -84,17 +76,17 @@ describe('tippecanoe', () => {
 
 describe('the upload', () => {
   it.each(HOSTED_ARCHIVES.map((a) => [a.prefix, a] as const))(
-    '%s goes to the tile bucket under its version, with the one upload role',
+    '%s goes to the tile bucket under the version the style reads, with the one upload role',
     (_, archive) => {
       const lines = Object.fromEntries(
-        uploadTarget(archive, 'dev', 'v9')
+        uploadTarget(archive, 'dev')
           .split('\n')
           .map((l) => l.split(/=(.*)/s).slice(0, 2)),
       );
       expect(lines).toEqual({
         bucket: tileBucketName(dev),
-        key: hostedArchiveKey(archive, 'v9'),
-        version: 'v9',
+        key: hostedArchiveKey(archive),
+        version: archive.version,
         role: `arn:aws:iam::${dev.account}:role/${tileUploadRoleName(dev)}`,
         content_type: MAP_PACK_OBJECT.contentType,
         cache_control: MAP_PACK_OBJECT.cacheControl,
@@ -102,10 +94,33 @@ describe('the upload', () => {
     },
   );
 
-  it('defaults to the version the style reads', () => {
+  it("is the coverage's version, in the key the style reads", () => {
     expect(uploadTarget(PUBLIC_LAND_ARCHIVE, 'dev')).toContain(
       `key=public-land/${PUBLIC_LAND.version}/public-land.pmtiles`,
     );
     expect(uploadTarget(CONTOUR_ARCHIVE, 'dev')).toContain(`version=${CONTOUR_ARCHIVE.version}`);
+  });
+});
+
+describe('the automatic build', () => {
+  const answering = (status: number) =>
+    jest.fn(async () => new Response(status === 206 ? 'P' : null, { status }));
+
+  it('builds only an archive the tile host does not have (a 404)', async () => {
+    const missing = answering(404);
+    expect(await archiveStatus(CONTOUR_ARCHIVE, missing)).toBe(
+      `build=true\nversion=${CONTOUR_ARCHIVE.version}`,
+    );
+    expect(missing).toHaveBeenCalledWith(
+      expect.stringContaining(hostedArchiveKey(CONTOUR_ARCHIVE)),
+      { headers: { range: 'bytes=0-0' } },
+    );
+    expect(await archiveStatus(PUBLIC_LAND_ARCHIVE, answering(206))).toBe(
+      `build=false\nversion=${PUBLIC_LAND_ARCHIVE.version}`,
+    );
+  });
+
+  it('fails rather than guess when the host answers anything else', async () => {
+    await expect(archiveStatus(CONTOUR_ARCHIVE, answering(503))).rejects.toThrow('could not tell');
   });
 });

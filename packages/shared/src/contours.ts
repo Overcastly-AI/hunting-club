@@ -4,6 +4,7 @@
 // host and cut into each club's map pack. The one source for the build, the map-pack builder
 // and the style (mapStyle.ts).
 
+import { TILE_COVERAGE } from './tileCoverage';
 import { CONTOURS_PREFIX, hostedArchiveUrl, type HostedArchive } from './tileOrigin';
 
 /** Metres to feet. */
@@ -40,8 +41,11 @@ export const CONTOURS = {
   ],
   /** The elevation's tile zoom the lines are drawn from (about 8 m a pixel in Alabama). */
   demZoom: 14,
-  /** The hosted build the style reads (`CONTOUR_ARCHIVE`): a new build is a new version. */
-  version: '2026-12-06',
+  /**
+   * The hosted build the style reads (`CONTOUR_ARCHIVE`): the coverage's (tileCoverage.ts), so
+   * a wider coverage or a new build is a new version.
+   */
+  version: TILE_COVERAGE.versions.contours,
   credit: 'Contours from Tilezen',
   attribution:
     'Contours drawn by Hunt Club Mesh from the AWS Terrain Tiles (Mapzen, Tilezen; in the United States, USGS 3DEP).',

@@ -3,15 +3,16 @@ name: Contours
 # The pre-built contours (owner decision 2026-12-06): AWS Terrain Tiles (Terrarium) elevation ->
 # gdal_contour -> tippecanoe -> one vector PMTiles archive on the tile host
 # (contours/<version>/contours.pmtiles). GDAL and tippecanoe come from Ubuntu's apt; nothing
-# runs anywhere but these runners (free minutes, no always-on compute). The plan and the
-# commands: infra/src/contours/plan.ts and infra/bin/contours.ts; how to extend the regions and
-# what a build costs: infra/README.md "Contours".
+# runs anywhere but these runners (free minutes, no always-on compute). What it covers and the
+# version: TILE_COVERAGE (packages/shared/src/tileCoverage.ts). The plan and the commands:
+# infra/src/contours/plan.ts and infra/bin/contours.ts; infra/README.md "Contours".
 #
 # - On a pull request that touches the build: builds one cell (Cheaha, Alabama) and checks the
 #   archive. No AWS.
-# - By hand (Actions -> Contours -> Run workflow, from main): builds the regions in parallel
-#   shards, staged in the tile bucket, joins them and uploads the archive under `version`. Then
-#   point CONTOURS.version (packages/shared/src/contours.ts) at it in a pull request.
+# - On a push to main (merging a pull request), or
+#   Actions -> Contours -> Run workflow: if the coverage's archive is not on the tile host yet,
+#   builds it in blocks (one job each, staged in the tile bucket), joins them straight into the
+#   bucket and checks it. If it is there, nothing is built (a key never changes).
 on:
   pull_request:
     paths:
@@ -19,22 +20,25 @@ on:
       - 'infra/src/tileBuild/**'
       - 'infra/bin/contours.ts'
       - 'packages/shared/src/contours.ts'
+      - 'packages/shared/src/tileCoverage.ts'
+      - 'packages/shared/src/tileRegions.ts'
+      - 'packages/pmtiles/src/**'
       - '.github/workflows/contours.yml'
       - '.github/actions/tile-build-setup/**'
+  # Every push to main (merging a pull request): the first job only reads whether the archive is
+  # up, so a push that changes nothing costs a minute. Temporary: off again once the archives are
+  # up (infra/README.md).
+  push:
+    branches: [main]
   workflow_dispatch:
-    inputs:
-      regions:
-        description: Regions (TILE_REGIONS in infra/src/tileBuild/regions.ts), comma-separated
-        default: alabama,dev-clubs
-      shards:
-        description: Parallel build jobs
-        default: '4'
-      version:
-        description: Version to upload as (contours/<version>/); a new build needs a new one
-        required: true
 
 permissions:
   contents: read
+
+# One build of a version at a time; a later push waits (and then finds the archive up).
+concurrency:
+  group: contours-${{ github.event_name == 'pull_request' && github.ref || 'main' }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   check:
@@ -52,30 +56,47 @@ jobs:
           npm run contours -- verify --file "$RUNNER_TEMP/cheaha.pmtiles" --at -85.8086,33.4853
 
   plan:
-    name: Plan
-    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
+    name: Is it up? Plan
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     outputs:
-      shards: ${{ steps.plan.outputs.shards }}
+      build: ${{ steps.status.outputs.build }}
+      version: ${{ steps.status.outputs.version }}
+      blocks: ${{ steps.plan.outputs.blocks }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: ./.github/actions/tile-build-setup
         with:
           tools: 'false'
-      - id: plan
+      - id: status
         working-directory: infra
-        env:
-          REGIONS: ${{ inputs.regions }}
-          SHARDS: ${{ inputs.shards }}
         run: |
-          plan=$(node ../scripts/run-ts.mjs bin/contours.ts plan --regions "$REGIONS" --shards "$SHARDS")
+          # A host answering neither 404 nor the archive fails the run, never skips the build.
+          set -o pipefail
+          node ../scripts/run-ts.mjs bin/contours.ts status | tee -a "$GITHUB_OUTPUT"
+      - id: plan
+        if: steps.status.outputs.build == 'true'
+        working-directory: infra
+        run: |
+          plan=$(node ../scripts/run-ts.mjs bin/contours.ts plan)
           echo "$plan"
-          echo "shards=$(echo "$plan" | jq -c .shards)" >> "$GITHUB_OUTPUT"
+          echo "blocks=$(echo "$plan" | jq -c .blocks)" >> "$GITHUB_OUTPUT"
+      - name: Summary
+        env:
+          BUILD: ${{ steps.status.outputs.build }}
+          VERSION: ${{ steps.status.outputs.version }}
+        run: |
+          if [ "$BUILD" = true ]; then
+            echo "Contours \`$VERSION\` are not up yet: building them." >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "Contours \`$VERSION\` are up: nothing to build." >> "$GITHUB_STEP_SUMMARY"
+          fi
 
   build:
-    name: Build shard ${{ matrix.shard }}
+    name: Build block ${{ matrix.block }}
     needs: plan
+    if: needs.plan.outputs.build == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 350
     environment: dev
@@ -85,45 +106,42 @@ jobs:
     strategy:
       fail-fast: true
       matrix:
-        shard: ${{ fromJSON(needs.plan.outputs.shards) }}
+        block: ${{ fromJSON(needs.plan.outputs.blocks) }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: ./.github/actions/tile-build-setup
       - id: target
         working-directory: infra
-        env:
-          VERSION: ${{ inputs.version }}
-        run: node ../scripts/run-ts.mjs bin/contours.ts target dev "$VERSION" >> "$GITHUB_OUTPUT"
+        run: node ../scripts/run-ts.mjs bin/contours.ts target dev >> "$GITHUB_OUTPUT"
       - name: Build
         working-directory: infra
         env:
-          REGIONS: ${{ inputs.regions }}
-          SHARD: ${{ matrix.shard }}
+          BLOCK: ${{ matrix.block }}
           # The runner's disk is small: each cell's downloads go once its lines are out.
           CONTOURS_CLEAN: '1'
         run: |
-          npm run contours -- build --regions "$REGIONS" --shard "$SHARD" --work "$RUNNER_TEMP/contours" --out "$RUNNER_TEMP/shard.pmtiles"
+          npm run contours -- build --block "$BLOCK" --work "$RUNNER_TEMP/contours" --out "$RUNNER_TEMP/$BLOCK.pmtiles"
       - uses: aws-actions/configure-aws-credentials@e1253824e5c10ff9df46874f81ed3ec929e19cfd # v6.3.0
         with:
           role-to-assume: ${{ steps.target.outputs.role }}
           role-session-name: huntclub-contours-${{ github.run_id }}
           aws-region: us-east-1
-      - name: Stage the shard
+      - name: Stage the block
         env:
           BUCKET: ${{ steps.target.outputs.bucket }}
           KEY: ${{ steps.target.outputs.key }}
-          SHARD: ${{ matrix.shard }}
+          BLOCK: ${{ matrix.block }}
         run: |
-          # A shard of sea only has no archive.
-          if [ -f "$RUNNER_TEMP/shard.pmtiles" ]; then
-            aws s3 cp "$RUNNER_TEMP/shard.pmtiles" "s3://$BUCKET/$(dirname "$KEY")/shards/${SHARD%/*}.pmtiles"
+          # A block of sea only has no archive.
+          if [ -f "$RUNNER_TEMP/$BLOCK.pmtiles" ]; then
+            aws s3 cp "$RUNNER_TEMP/$BLOCK.pmtiles" "s3://$BUCKET/$(dirname "$KEY")/shards/$BLOCK.pmtiles"
           fi
 
   join:
-    name: Join and upload
+    name: Join, upload and check
     needs: build
     runs-on: ubuntu-24.04
-    timeout-minutes: 60
+    timeout-minutes: 120
     environment: dev
     permissions:
       id-token: write
@@ -131,17 +149,17 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: ./.github/actions/tile-build-setup
+        with:
+          tools: 'false'
       - id: target
         working-directory: infra
-        env:
-          VERSION: ${{ inputs.version }}
-        run: node ../scripts/run-ts.mjs bin/contours.ts target dev "$VERSION" >> "$GITHUB_OUTPUT"
+        run: node ../scripts/run-ts.mjs bin/contours.ts target dev >> "$GITHUB_OUTPUT"
       - uses: aws-actions/configure-aws-credentials@e1253824e5c10ff9df46874f81ed3ec929e19cfd # v6.3.0
         with:
           role-to-assume: ${{ steps.target.outputs.role }}
           role-session-name: huntclub-contours-${{ github.run_id }}
           aws-region: us-east-1
-      - name: Join, check and upload
+      - name: Join into the bucket and check
         working-directory: infra
         env:
           BUCKET: ${{ steps.target.outputs.bucket }}
@@ -149,17 +167,22 @@ jobs:
           CONTENT_TYPE: ${{ steps.target.outputs.content_type }}
           CACHE_CONTROL: ${{ steps.target.outputs.cache_control }}
         run: |
+          set -o pipefail
           shards="s3://$BUCKET/$(dirname "$KEY")/shards/"
-          mkdir -p "$RUNNER_TEMP/shards"
-          aws s3 cp --recursive "$shards" "$RUNNER_TEMP/shards/"
-          npm run contours -- join --out "$RUNNER_TEMP/contours.pmtiles" "$RUNNER_TEMP"/shards/*.pmtiles
-          npm run contours -- verify --file "$RUNNER_TEMP/contours.pmtiles"
-          aws s3 cp "$RUNNER_TEMP/contours.pmtiles" "s3://$BUCKET/$KEY" \
-            --content-type "$CONTENT_TYPE" --cache-control "$CACHE_CONTROL"
+          # Each block's archive by a presigned URL: the join reads them by range, never whole.
+          mapfile -t inputs < <(aws s3 ls "$shards" | awk '{print $4}' | grep '\.pmtiles$' |
+            while read -r f; do aws s3 presign "$shards$f" --expires-in 3600; done)
+          # Streamed into the bucket: the runner's disk never holds the archive. A failed or
+          # short upload is deleted, so the next run builds it again.
+          fail() { aws s3 rm "s3://$BUCKET/$KEY" || true; exit 1; }
+          node ../scripts/run-ts.mjs bin/contours.ts join --out - --size-file "$RUNNER_TEMP/size" "${inputs[@]}" |
+            aws s3 cp - "s3://$BUCKET/$KEY" --content-type "$CONTENT_TYPE" --cache-control "$CACHE_CONTROL" || fail
+          size=$(aws s3api head-object --bucket "$BUCKET" --key "$KEY" --query ContentLength --output text)
+          [ "$size" = "$(cat "$RUNNER_TEMP/size")" ] || { echo "uploaded $size bytes"; fail; }
+          npm run contours -- verify --file "$(aws s3 presign "s3://$BUCKET/$KEY" --expires-in 600)" || fail
           aws s3 rm --recursive "$shards"
           {
             echo "### Contours uploaded"
             echo
-            echo "\`$KEY\`: $(du -h "$RUNNER_TEMP/contours.pmtiles" | cut -f1)."
-            echo "Next: set CONTOURS.version to \`$(basename "$(dirname "$KEY")")\` in packages/shared/src/contours.ts."
+            echo "\`$KEY\`: $((size / 1048576)) MB, ${#inputs[@]} blocks. The maps read it now (TILE_COVERAGE)."
           } >> "$GITHUB_STEP_SUMMARY"

@@ -1,5 +1,9 @@
 import { FREE_PARTY_MAX_MEMBERS, SOLO_CHANNEL_NAME } from '@huntclub/core';
-import { BATTERY_STALE_AFTER_MS, POWERED_BATTERY_LEVEL } from '@huntclub/mesh';
+import {
+  BATTERY_STALE_AFTER_MS,
+  POWERED_BATTERY_LEVEL,
+  TRACEROUTE_TIMEOUT_MS,
+} from '@huntclub/mesh';
 import { FakeRadio } from '@huntclub/mesh/testing';
 import { MINUTE_MS } from '@huntclub/shared';
 import { act, fireEvent, screen, waitFor } from '@testing-library/react-native';
@@ -7,6 +11,7 @@ import { act, fireEvent, screen, waitFor } from '@testing-library/react-native';
 import { inParty, radioKnows, renderParty } from '../../test-utils/partyFixtures';
 import { RADIO_A, RADIO_B, RADIO_C } from '../../test-utils/radioFixtures';
 import { dragSlide, layoutSlide, slideThumb } from '../../test-utils/slideGesture';
+import { radioCopy } from '../../radio/copy';
 import { partyCopy } from '../copy';
 import { PartySection } from '../PartySection';
 
@@ -15,6 +20,7 @@ beforeEach(() => jest.useFakeTimers());
 afterEach(() => jest.useRealTimers());
 
 const copy = partyCopy.section;
+const meshCopy = radioCopy.meshSignal;
 const qr = partyCopy.qr;
 const startButton = () => screen.getByRole('button', { name: partyCopy.step.start });
 
@@ -51,27 +57,42 @@ describe('PartySection (Club tab)', () => {
     expect(startButton()).toBeDisabled();
   });
 
-  it('lists each member with their name, when their radio was heard, and its battery', async () => {
+  it('lists each member with their name, when and how well their radio was heard, and its battery', async () => {
     const radio = ourRadio();
     await renderParty(<PartySection />, { radio, services: inParty([RADIO_B, RADIO_C]) });
 
     // No telemetry yet: never shown as 0%.
     expect(await screen.findByText(RADIO_B.longName)).toBeTruthy();
-    expect(screen.getAllByText('Radio heard just now · Battery unknown')).toHaveLength(2);
+    // The fake radio's node list heard both at SNR 5 dB (no hop count): Strong.
+    expect(screen.getAllByText('Radio heard just now · Strong · Battery unknown')).toHaveLength(2);
 
     radio.injectTelemetry(RADIO_B.nodeNum, { batteryLevel: 64 });
     radio.injectTelemetry(RADIO_C.nodeNum, { batteryLevel: POWERED_BATTERY_LEVEL });
     await pass(10_000);
     expect(
-      screen.getByLabelText(`${RADIO_B.longName}. Radio heard just now · Battery 64%`),
+      screen.getByLabelText(`${RADIO_B.longName}. Radio heard just now · Strong · Battery 64%`),
     ).toBeTruthy();
-    expect(screen.getByText('Radio heard just now · Charging or plugged in')).toBeTruthy();
+    expect(screen.getByText('Radio heard just now · Strong · Charging or plugged in')).toBeTruthy();
 
     // A reading the radio hasn't refreshed says how old it is.
     await pass(BATTERY_STALE_AFTER_MS + MINUTE_MS);
     expect(
-      screen.getByText(/Radio heard 1[01] minutes ago · Battery 64% \(1[01] min ago\)/),
+      screen.getByText(/Not heard for 1[01] min · Battery 64% \(1[01] min ago\)/),
     ).toBeTruthy();
+  });
+
+  it('a member opens their signal, and Check signal says when their radio did not answer', async () => {
+    await renderParty(<PartySection />, { radio: ourRadio(), services: inParty([RADIO_B]) });
+    await fireEvent.press(
+      await screen.findByRole('button', { name: new RegExp(`^${RADIO_B.longName}\\.`) }),
+    );
+    expect(screen.getByText(meshCopy.sheet.title(RADIO_B.longName))).toBeTruthy();
+    expect(screen.getAllByTestId('signal-bars-3')).toHaveLength(2); // the row and the sheet
+
+    await fireEvent.press(screen.getByRole('button', { name: meshCopy.sheet.check }));
+    expect(screen.getByRole('button', { name: meshCopy.sheet.checking })).toBeDisabled();
+    await pass(TRACEROUTE_TIMEOUT_MS);
+    expect(await screen.findByText(meshCopy.sheet.noAnswer(RADIO_B.longName))).toBeTruthy();
   });
 
   it('keeps the 3-hunter cap: a full party hides its Party QR code', async () => {

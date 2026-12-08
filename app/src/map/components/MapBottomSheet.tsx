@@ -1,10 +1,12 @@
 import { joinMeta, META_SEPARATOR, type SheetDetent } from '@huntclub/design';
+import { readSignal } from '@huntclub/mesh';
 import { clockReadout, describeAge, describeFreshness, positionAge } from '@huntclub/shared';
 import { Hand, LogOut, MapPin, Repeat2 } from 'lucide-react-native';
 import { Text, View } from 'react-native';
 
 import { StandSquare } from '../../components/StandSquare';
 import { HELP_AUDIENCE_TEXT, type Audience } from '../../domain/audience';
+import { meshSignalWords } from '../../radio/meshSignal';
 import { ASK_FOR_A_HAND } from '../../safety/wording';
 import { makeUiStyles, spacing, tabularNums, uiText, useUiTheme } from '../../theme';
 import { Badge, Button, ListRow, ListRowIcon, ListSection } from '../../ui';
@@ -178,7 +180,11 @@ function NearestStandRow({
   );
 }
 
-/** Everyone out, with their count: the freshness ring, their name, where, and how long ago heard. */
+/**
+ * Everyone out, with their count: the freshness ring, their name, where and how well your radio
+ * hears theirs (while it is heard: the ring and time already say when it went quiet), and how
+ * long ago heard.
+ */
 function OutNow({
   hunters,
   now,
@@ -200,19 +206,24 @@ function OutNow({
       ) : (
         hunters.map((hunter) => {
           const heard = describeFreshness(hunter.heardAt, now);
+          const signal = readSignal(hunter.signal, now);
+          const words = signal.kind === 'heard' ? meshSignalWords(signal) : null;
+          const where = placeLabel(hunter.place);
           return (
             <ListRow
               key={hunter.id}
               leading={<HunterRing hunter={hunter} now={now} />}
               title={hunter.displayName}
-              detail={placeLabel(hunter.place)}
+              detail={joinMeta([where, words?.short])}
               trailing={
                 <Text style={[styles.time, heard.freshness !== 'fresh' && styles.late]}>
                   {heard.short}
                 </Text>
               }
               chevron
-              accessibilityLabel={`${hunter.displayName}, ${placeLabel(hunter.place)}, ${heard.spoken}`}
+              accessibilityLabel={[hunter.displayName, where, words?.spoken, heard.spoken]
+                .filter(Boolean)
+                .join(', ')}
               accessibilityHint={SHOW_ON_MAP_HINT}
               onPress={() => onPress(hunter)}
             />

@@ -34,6 +34,7 @@ import {
   type DrawnOverlayId,
   type TileServiceId,
 } from '@huntclub/shared';
+import { useMissingArchives } from '@huntclub/shared/useMissingArchives';
 import {
   Check,
   ChevronLeft,
@@ -222,9 +223,11 @@ export function LayersSheet({
     setMaking(null);
     onClose();
   };
+  const missing = useMissingArchives(visible);
   const picker = layerPicker(choices, {
     surface: 'app',
     saved: savedOnPhone(packs, clubPacks),
+    missing,
     ...(hidden ? { hidden } : {}),
     ...(defaults ? { defaults } : {}),
   });
