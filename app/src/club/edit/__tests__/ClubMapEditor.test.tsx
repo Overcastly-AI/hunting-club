@@ -334,10 +334,11 @@ describe('a property', () => {
       expect(cloud.createProperty).toHaveBeenCalledWith(CLUB_ID, {
         name: 'Oak Ridge',
         boundary: propertyLinePolygon(SQUARE),
+        id: expect.any(String),
         meshId: expect.any(Number),
       }),
     );
-    expect(await screen.findByText(editCopy.saved('property', 'sent'))).toBeTruthy();
+    expect(await screen.findByText(editCopy.saved('property'))).toBeTruthy();
     expect(screen.getByText(PROPERTY_ROW, { includeHiddenElements: true })).toBeTruthy();
   });
 
@@ -447,7 +448,7 @@ describe('a property', () => {
     for (const corner of SQUARE) await tapMap(corner);
     await fireEvent.press(screen.getByLabelText(DRAW_TOOLS.close));
     await fireEvent.press(screen.getByText(EDIT_PILL.done));
-    expect(await screen.findByText(editCopy.saved('property', 'queued'))).toBeTruthy();
+    expect(await screen.findByText(editCopy.saved('property'))).toBeTruthy();
     expect(await loadOutbox(db, ['property'])).toHaveLength(1);
     // The saved property is listed, and opens to edit with its line.
     await fromMenu(PROPERTY_ROW);
@@ -490,6 +491,7 @@ describe('several properties', () => {
         name: 'Pine Lease',
         boundary: propertyLinePolygon(east(1)),
         acreage: 1200,
+        id: expect.any(String),
         meshId: expect.any(Number),
       }),
     );
@@ -531,7 +533,7 @@ describe('several properties', () => {
     expect(screen.getByText(DELETE_CONFIRM.question('property', 'Home Farm'))).toBeTruthy();
     await fireEvent.press(screen.getAllByLabelText(DELETE_CONFIRM.action('property'))[0]!);
     await waitFor(() => expect(cloud.deleteProperty).toHaveBeenCalled());
-    expect(await screen.findByText(editCopy.deleted('property', 'sent'))).toBeTruthy();
+    expect(await screen.findByText(editCopy.deleted('property'))).toBeTruthy();
   });
 });
 
@@ -546,8 +548,8 @@ describe('a change the club refuses', () => {
     const title = await screen.findByText(REFUSED);
     expect(cloud.createProperty).toHaveBeenCalledTimes(1);
     expect(screen.getByText(`Only club admins can change the property. ${NOT_KEPT}`)).toBeTruthy();
-    expect(screen.queryByText(editCopy.saved('property', 'sent'))).toBeNull();
-    expect(screen.queryByText(editCopy.saved('property', 'queued'))).toBeNull();
+    expect(screen.queryByText(editCopy.saved('property'))).toBeNull();
+    expect(screen.queryByText(editCopy.saved('property'))).toBeNull();
     // In the theme's warning tone (never red), spoken when it appears.
     const { colors } = uiThemes.dark;
     expect(StyleSheet.flatten(title.props.style).color).toBe(colors[TONES.warning.color]);
@@ -589,7 +591,7 @@ describe('stands', () => {
     expect(sent).toMatchObject({ name: 'Field Blind', type: 'ground_blind' });
     expect(sent.lat).toBeCloseTo(at.lat, 9);
     expect(sent.lon).toBeCloseTo(at.lon, 9);
-    expect(await screen.findByText(editCopy.saved('stand', 'sent'))).toBeTruthy();
+    expect(await screen.findByText(editCopy.saved('stand'))).toBeTruthy();
   });
 
   it('moves and renames a saved stand', async () => {
@@ -646,7 +648,7 @@ describe('stands', () => {
 
       await confirmDelete();
       await waitFor(() => expect(cloud.deleteStand).toHaveBeenCalledWith(CLUB_ID, CREEK.id));
-      expect(await screen.findByText(editCopy.deleted('stand', 'sent'))).toBeTruthy();
+      expect(await screen.findByText(editCopy.deleted('stand'))).toBeTruthy();
     });
 
     it('is gone from the map and from check-in at once', async () => {
@@ -654,7 +656,7 @@ describe('stands', () => {
       await waitFor(() => expect(radioStands()).toBe('Creek Stand, Ridge Ladder'));
       await openCreek();
       await confirmDelete();
-      expect(await screen.findByText(editCopy.deleted('stand', 'queued'))).toBeTruthy();
+      expect(await screen.findByText(editCopy.deleted('stand'))).toBeTruthy();
       expect(screen.queryByLabelText(editCopy.standMarker(CREEK.name))).toBeNull();
       expect(screen.getByLabelText(editCopy.standMarker('Ridge Ladder'))).toBeTruthy();
       // The Map tab's open stands and check-in's stand list are drawn from this one list.
@@ -665,7 +667,7 @@ describe('stands', () => {
       const { db, cloud } = await openEditor('admin', { offline: true });
       await openCreek();
       await confirmDelete();
-      expect(await screen.findByText(editCopy.deleted('stand', 'queued'))).toBeTruthy();
+      expect(await screen.findByText(editCopy.deleted('stand'))).toBeTruthy();
       expect(cloud.deleteStand).toHaveBeenCalledTimes(1); // tried, no signal
       expect(await loadOutbox(db, ['stand'])).toHaveLength(1);
 
@@ -682,7 +684,7 @@ describe('stands', () => {
       expect(await screen.findByText('Stand “Creek Stand” not deleted')).toBeTruthy();
       expect(cloud.deleteStand).toHaveBeenCalledTimes(1);
       expect(screen.getByText(`Only club admins can change the stand. ${NOT_KEPT}`)).toBeTruthy();
-      expect(screen.queryByText(editCopy.deleted('stand', 'sent'))).toBeNull();
+      expect(screen.queryByText(editCopy.deleted('stand'))).toBeNull();
       expect(await loadOutbox(db, ['stand'])).toEqual([]);
     });
   });
@@ -725,7 +727,7 @@ describe('picking a stand up (hold to move, owner request 2026-12-05)', () => {
     // Saved through the same queued stand edit as Done, then the confirmation and Undo.
     await waitFor(() => expect(cloud.updateStand).toHaveBeenCalledTimes(1));
     expectSentAt(cloud, 0, landing(40, -60));
-    expect(await screen.findByText(editCopy.moved(CREEK.name, 'sent'))).toBeTruthy();
+    expect(await screen.findByText(editCopy.moved(CREEK.name))).toBeTruthy();
     expect(screen.queryByText(STAND_MOVE.lifted)).toBeNull();
     // The confirmation is in the peek, not a dialog: the map and the stands still take taps.
     expect(screen.getByLabelText(editCopy.standMarker(RIDGE.name))).toBeTruthy();
@@ -733,7 +735,7 @@ describe('picking a stand up (hold to move, owner request 2026-12-05)', () => {
     await fireEvent.press(screen.getByLabelText(STAND_MOVE.undo));
     await waitFor(() => expect(cloud.updateStand).toHaveBeenCalledTimes(2));
     expectSentAt(cloud, 1, CREEK);
-    expect(await screen.findByText(editCopy.undone(CREEK.name, 'sent'))).toBeTruthy();
+    expect(await screen.findByText(editCopy.undone(CREEK.name))).toBeTruthy();
     // Undo is offered once.
     expect(screen.queryByLabelText(STAND_MOVE.undo)).toBeNull();
   });
@@ -742,7 +744,7 @@ describe('picking a stand up (hold to move, owner request 2026-12-05)', () => {
     const { db, cloud } = await openEditor('admin', { offline: true });
     await hold();
     await dragBy(0, 80);
-    expect(await screen.findByText(editCopy.moved(CREEK.name, 'queued'))).toBeTruthy();
+    expect(await screen.findByText(editCopy.moved(CREEK.name))).toBeTruthy();
     expect(cloud.updateStand).toHaveBeenCalledTimes(1); // tried, no signal
     expect(await loadOutbox(db, ['stand'])).toHaveLength(1);
     const online = fakeClubApi({ ...PAID, admin: true, onRoster: true });
@@ -795,7 +797,7 @@ describe('picking a stand up (hold to move, owner request 2026-12-05)', () => {
     await fireEvent.press(screen.getByLabelText(PUT_AT_CROSS));
     await waitFor(() => expect(cloud.updateStand).toHaveBeenCalledTimes(1));
     expectSentAt(cloud, 0, crossGround('peek'));
-    expect(await screen.findByText(editCopy.moved(CREEK.name, 'sent'))).toBeTruthy();
+    expect(await screen.findByText(editCopy.moved(CREEK.name))).toBeTruthy();
 
     await fireEvent(creekMarker(), 'longPress');
     await fireEvent(creekMarker(), 'pressOut');
@@ -894,10 +896,11 @@ describe('zones', () => {
         boundary: propertyLinePolygon(SQUARE),
         // Where it lies is the club's to work out (a property made offline has another id there).
         // The mesh id it has on this phone already (the shared rule), proposed to the club.
+        id: expect.any(String),
         meshId: expect.any(Number),
       }),
     );
-    expect(await screen.findByText(editCopy.saved('zone', 'sent'))).toBeTruthy();
+    expect(await screen.findByText(editCopy.saved('zone'))).toBeTruthy();
     // The new zone is in the resting sheet's list, ready to edit again.
     expect(
       screen.getByLabelText(EDIT_MENU.edit('Bean Field'), { includeHiddenElements: true }),
@@ -962,7 +965,7 @@ describe('zones', () => {
     await fireEvent.press(screen.getByLabelText(DELETE_CONFIRM.action('zone')));
     await fireEvent.press(screen.getAllByLabelText(DELETE_CONFIRM.action('zone'))[0]!);
     await waitFor(() => expect(cloud.deleteZone).toHaveBeenCalledWith(CLUB_ID, PLOT.id));
-    expect(await screen.findByText(editCopy.deleted('zone', 'sent'))).toBeTruthy();
+    expect(await screen.findByText(editCopy.deleted('zone'))).toBeTruthy();
     expect(screen.queryByLabelText(PLOT_ROW, { includeHiddenElements: true })).toBeNull();
   });
 
@@ -1027,13 +1030,13 @@ describe('zones', () => {
     await raiseSheet();
     await fireEvent.changeText(screen.getByLabelText(ZONE_NAME_LABEL), 'Bean Field');
     await fireEvent.press(screen.getByText(EDIT_PILL.done));
-    expect(await screen.findByText(editCopy.saved('zone', 'queued'))).toBeTruthy();
+    expect(await screen.findByText(editCopy.saved('zone'))).toBeTruthy();
 
     await openFromRow(PLOT.name);
     await raiseSheet();
     await fireEvent.press(screen.getByLabelText(DELETE_CONFIRM.action('zone')));
     await fireEvent.press(screen.getAllByLabelText(DELETE_CONFIRM.action('zone'))[0]!);
-    expect(await screen.findByText(editCopy.deleted('zone', 'queued'))).toBeTruthy();
+    expect(await screen.findByText(editCopy.deleted('zone'))).toBeTruthy();
     expect(await loadOutbox(db, ['zone'])).toHaveLength(2);
     expect(
       screen.getByLabelText(EDIT_MENU.edit('Bean Field'), { includeHiddenElements: true }),

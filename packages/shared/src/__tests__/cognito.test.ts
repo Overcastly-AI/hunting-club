@@ -1,4 +1,5 @@
 import { CognitoAuthError, createCognitoAuth } from '../cognito';
+import { ClubSession, memoryTokenStore } from '../session';
 import { scriptedFetch } from './fakeFetch';
 
 const NOW = 1_000_000;
@@ -103,5 +104,43 @@ it('refreshes keeping the same refresh token', async () => {
   expect(calls[0]!.body).toMatchObject({
     AuthFlow: 'REFRESH_TOKEN_AUTH',
     AuthParameters: { REFRESH_TOKEN: 'refresh' },
+  });
+});
+
+describe('weak signal (no answer in time)', () => {
+  const never = new Promise<never>(() => undefined);
+  const silent = () => {
+    const signals: (AbortSignal | undefined)[] = [];
+    const a = createCognitoAuth({
+      region: 'us-east-1',
+      clientId: 'app',
+      fetch: async (_url, init) => {
+        signals.push(init.signal);
+        return never;
+      },
+      now: () => NOW,
+      timeoutMs: 10,
+    });
+    return { a, signals };
+  };
+
+  it('gives up on a sign-in step as network, and aborts the request', async () => {
+    const { a, signals } = silent();
+    await expect(a.requestCode('max@example.com')).rejects.toEqual(new CognitoAuthError('network'));
+    await expect(
+      a.confirmCode({ kind: 'signIn', email: 'max@example.com', session: 's1' }, '123456'),
+    ).rejects.toMatchObject({ code: 'network' });
+    expect(signals.every((s) => s?.aborted)).toBe(true);
+  });
+
+  it('a refresh that times out keeps the session: still signed in, tokens kept', async () => {
+    const { a } = silent();
+    const stored = { accessToken: 'old', refreshToken: 'refresh', expiresAt: NOW - 1 };
+    const store = memoryTokenStore(stored);
+    const session = new ClubSession(a, store, () => NOW);
+    expect(await session.refresh()).toBe(false);
+    expect(await session.accessToken()).toBeUndefined(); // no fresh token yet; try again later
+    expect(await session.isSignedIn()).toBe(true);
+    expect(await store.load()).toEqual(stored);
   });
 });

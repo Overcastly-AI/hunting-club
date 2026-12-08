@@ -9,6 +9,7 @@ export const ERROR_STATUS: Record<ClubApiError, number> = {
   not_found: 404,
   invalid: 400,
   conflict: 409,
+  map_changed: 409,
   last_admin: 409,
   invite_not_found: 404,
   invite_expired: 410,

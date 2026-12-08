@@ -106,7 +106,6 @@ export async function syncClub(
   api: ClubApiClient,
   clubId: string,
   now: number,
-  mapPacks?: MapPackSync,
 ): Promise<void> {
   const pending = await loadPendingInvite(db, clubId);
   const redeemed = pending
@@ -147,8 +146,21 @@ export async function syncClub(
     now,
   );
   await reportAppLevel(api, redeemed ?? found.membership);
-  // The club's map packs are a bonus: a failed download never fails the club sync.
-  if (mapPacks) {
+}
+
+/**
+ * Downloads the map packs of clubs just synced (syncClubMapPacks), one club after another. Never
+ * part of the club sync: a large file on weak signal never holds up the club's data, an edit or
+ * joining. A failed download keeps the pack already on the phone and is tried again next time.
+ */
+export async function syncMapPacks(
+  db: SqlDatabase,
+  api: ClubApiClient,
+  mapPacks: MapPackSync,
+  clubIds: readonly string[],
+  now: number,
+): Promise<void> {
+  for (const clubId of clubIds) {
     await syncClubMapPacks(db, api, mapPacks.files, mapPacks.env, clubId, now).catch(
       () => undefined,
     );
@@ -167,8 +179,12 @@ async function reportAppLevel(api: ClubApiClient, membership: Member): Promise<v
     .catch(() => undefined);
 }
 
-/** What a sync of every club could not do: clubs it could not reach, and invites refused. */
+/**
+ * What a sync of every club did: the clubs it downloaded (whose map packs go next: syncMapPacks),
+ * the ones it could not reach, and invites refused.
+ */
 export type SyncResult = {
+  synced: string[];
   failed: { clubId: string; error: unknown }[];
   /** Clubs whose invite the club refused (the club stays on the radio, waiting for a new code). */
   refused: { clubId: string; reason: InviteRefusal }[];
@@ -188,10 +204,10 @@ export async function syncAllClubs(
   api: ClubApiClient,
   secrets: Pick<SecureStorage, 'get' | 'set' | 'delete'>,
   now: number,
-  mapPacks?: MapPackSync,
   /** The signed-in account: whose clubs here the list speaks for. */
   userId?: string,
 ): Promise<SyncResult> {
+  const synced: SyncResult['synced'] = [];
   const failed: SyncResult['failed'] = [];
   const refused: SyncResult['refused'] = [];
   const clubs = await loadClubs(db);
@@ -199,7 +215,7 @@ export async function syncAllClubs(
   try {
     mine = await api.listMyClubs();
   } catch (error) {
-    return { failed: clubs.map((club) => ({ clubId: club.id, error })), refused };
+    return { synced, failed: clubs.map((club) => ({ clubId: club.id, error })), refused };
   }
   const left = clubs
     .filter(
@@ -218,14 +234,16 @@ export async function syncAllClubs(
     ...mine.map((m) => m.club.id).filter((clubId) => !here.has(clubId)),
   ];
   for (const clubId of toSync) {
-    await syncClub(db, api, clubId, now, mapPacks).catch((error: unknown) =>
-      error instanceof InviteRefusedError
-        ? refused.push({ clubId, reason: error.reason })
-        : failed.push({ clubId, error }),
+    await syncClub(db, api, clubId, now).then(
+      () => synced.push(clubId),
+      (error: unknown) =>
+        error instanceof InviteRefusedError
+          ? refused.push({ clubId, reason: error.reason })
+          : failed.push({ clubId, error }),
     );
   }
   await syncAdminClubKeys(api, secrets, mine, left);
-  return { failed, refused };
+  return { synced, failed, refused };
 }
 
 /**

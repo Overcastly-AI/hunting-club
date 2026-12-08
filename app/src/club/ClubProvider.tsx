@@ -37,7 +37,6 @@ import { randomBytes } from '../radio/random';
 import type { SecureStorage } from '../storage/secure';
 import {
   EDITS_NOT_SENT,
-  isQueued,
   queueZone,
   queueZoneDelete,
   queueProperty,
@@ -46,6 +45,7 @@ import {
   queueStandDelete,
   reapplyQueuedEdits,
   sendQueuedEdits,
+  type SentEdits,
   type ZoneFields,
   type Renumbered,
   type StandFields,
@@ -66,15 +66,19 @@ import {
 import { type LocalClubMapPack, type MapPackSync, loadClubMapPacks } from './mapPacks';
 import { type LocalMember, loadClubMembers } from './members';
 import { sendQueuedName } from './nameSync';
-import { dismissRefusedEdit, isRefusedSince, loadRefusedEdits, type RefusedEdit } from './refusals';
-import { type InviteRefusal, joinClubFromLink, syncAllClubs } from './sync';
+import { singleFlight } from './singleFlight';
+import { dismissRefusedEdit, loadRefusedEdits, type RefusedEdit } from './refusals';
+import { type InviteRefusal, joinClubFromLink, syncAllClubs, syncMapPacks } from './sync';
 
 export type ClubServices = {
   session: ClubSession;
   api: ClubApiClient | undefined;
   /** Where club radio keys (the Club QR link, an admin's keys) are kept: secure storage. */
   secrets: SecureStorage;
-  /** Downloads the club's map packs during sync (absent in tests that don't need them). */
+  /**
+   * Downloads the club's map packs after a sync, in the background (absent in tests that don't
+   * need them).
+   */
   mapPacks?: MapPackSync;
   /** Whether the app is on screen: coming back syncs (CLUB_SYNC_ON_RETURN_GAP_MS). */
   away?: AwayState;
@@ -114,7 +118,10 @@ export type ClubState = {
    * club's plan is off, the club is full), by club id: what the hunter needs to do next.
    */
   inviteRefusals: Readonly<Record<string, InviteRefusal>>;
-  /** Saves a club from a Club QR code / invite link (offline), then syncs if possible. */
+  /**
+   * Saves a club from a Club QR code / invite link (offline) and returns its id at once; then
+   * syncs in the background if possible (a refused invite shows in inviteRefusals).
+   */
   join(url: string, profile: MemberJoin): Promise<string>;
   /**
    * Redeems pending invites, adds the account's clubs not on this phone yet and refreshes
@@ -128,28 +135,29 @@ export type ClubState = {
   /** The club's roster as last synced (the Members list; works offline). */
   loadMembers(clubId: string): Promise<LocalMember[]>;
   /**
-   * A club admin's map edits (edits.ts): saved on this phone at once, then sent if signed in
-   * and online; otherwise they wait for the next sync. Says which.
+   * A club admin's map edits (edits.ts): saved on this phone, done once saved (never waiting on
+   * signal), then sent in the background when signed in and online; otherwise they wait for the
+   * next sync. One the club refuses shows in refusedEdits.
    */
   saveProperty(
     clubId: string,
     property: { propertyId?: string | undefined; fields: PropertyFields },
-  ): Promise<EditOutcome>;
+  ): Promise<void>;
   saveStand(
     clubId: string,
     stand: { standId?: string | undefined; fields: StandFields },
-  ): Promise<EditOutcome>;
+  ): Promise<void>;
   saveZone(
     clubId: string,
     zone: { zoneId?: string | undefined; fields: ZoneFields },
-  ): Promise<EditOutcome>;
+  ): Promise<void>;
   /**
    * Deletes a property, a stand or a zone: gone from the phone at once (its map, check-in),
-   * then sent.
+   * then sent in the background.
    */
-  deleteProperty(clubId: string, propertyId: string): Promise<EditOutcome>;
-  deleteStand(clubId: string, standId: string): Promise<EditOutcome>;
-  deleteZone(clubId: string, zoneId: string): Promise<EditOutcome>;
+  deleteProperty(clubId: string, propertyId: string): Promise<void>;
+  deleteStand(clubId: string, standId: string): Promise<void>;
+  deleteZone(clubId: string, zoneId: string): Promise<void>;
   /**
    * Queued map edits the club API refused (refusals.ts): discarded, each shown until dismissed.
    * Only this account's clubs.
@@ -189,9 +197,6 @@ export type ResetKeyOutcome = 'reset' | 'failed';
 /** The club took the new policy, refused it (with the club's reason), or could not be reached. */
 export type PolicyOutcome =
   { status: 'saved' } | { status: 'refused'; reason: string } | { status: 'offline' };
-
-/** An edit reached the club, waits on this phone for signal, or the club refused it. */
-export type EditOutcome = 'sent' | 'queued' | 'refused';
 
 const ClubContext = createContext<ClubState | null>(null);
 
@@ -298,6 +303,10 @@ export function ClubStateProvider({
   /** When the last sync started (ms), and how many downloaded every club. */
   const lastSync = useRef(-Infinity);
   const downloads = useRef(0);
+  /** One club sync at a time (singleFlight): never the same queued edit sent twice at once. */
+  const [syncFlight] = useState(() => singleFlight<{ failed: number }>());
+  /** The map-pack downloads, one at a time, never awaited by a sync. */
+  const [packFlight] = useState(() => singleFlight<void>());
 
   /** Reads the clubs again; `renumbered` (from a sync's edits) goes to the radio once. */
   const load = useCallback(
@@ -340,47 +349,74 @@ export function ClubStateProvider({
     return api && userId ? sendQueuedName(db, api, userId, now()) : { failed: 0 };
   }, [api, db, now, session]);
 
-  const sync = useCallback(async () => {
+  /**
+   * One sync: map edits waiting go first, so the download that follows has them; then every club
+   * is downloaded. Only through `sync` (one at a time), so a download never lands over an edit
+   * sent after it started.
+   */
+  const syncOnce = useCallback(async () => {
     if (!api || !(await session.isSignedIn())) return { failed: 0 };
     lastSync.current = now();
-    // Map edits made offline go first, so the download that follows has them.
-    const edits = await sendQueuedEdits(db, api, now()).catch(() => EDITS_NOT_SENT);
-    if (edits.changed.length > 0) {
+    const noteSent = ({ changed }: SentEdits) => {
+      if (changed.length === 0) return;
       const sentAt = now();
       setMapSentAt((was) => ({
         ...was,
-        ...Object.fromEntries(edits.changed.map((clubId) => [clubId, sentAt])),
+        ...Object.fromEntries(changed.map((clubId) => [clubId, sentAt])),
       }));
-    }
+    };
+    let edits = await sendQueuedEdits(db, api, now()).catch(() => EDITS_NOT_SENT);
+    noteSent(edits);
     const userId = (await session.user())?.userId;
-    const { failed, refused } = await syncAllClubs(db, api, secrets, now(), mapPackSync, userId);
+    let synced: Awaited<ReturnType<typeof syncAllClubs>>;
+    try {
+      synced = await syncAllClubs(db, api, secrets, now(), userId);
+    } finally {
+      // Any edit still waiting stays on the map over what was downloaded, even if a club failed.
+      await reapplyQueuedEdits(db, now());
+    }
+    // An edit the club map moved under goes once more, laid on the club map just downloaded.
+    if (edits.mapChanged > 0) {
+      const again = await sendQueuedEdits(db, api, now()).catch(() => EDITS_NOT_SENT);
+      noteSent(again);
+      edits = { ...again, renumbered: [...edits.renumbered, ...again.renumbered] };
+    }
+    const { failed, refused } = synced;
     if (failed.length === 0) {
       downloads.current += 1;
       setMapBehind(false);
     }
     // Said on the Club tab and the join screen, not counted as "could not reach the club".
     setInviteRefusals(Object.fromEntries(refused.map((r) => [r.clubId, r.reason])));
-    // Any edit still waiting stays on the map over what was downloaded.
-    await reapplyQueuedEdits(db, now());
+    // Map packs (large files) download after the sync, in the background, then show.
+    if (mapPackSync && synced.synced.length > 0) {
+      const clubIds = synced.synced;
+      void packFlight(() =>
+        syncMapPacks(db, api, mapPackSync, clubIds, now()).then(() => load()),
+      ).catch(() => undefined);
+    }
     // After invites are redeemed, so a newly joined club gets the latest name too.
     const name = await sendName().catch(() => ({ failed: 1 }));
     // A place this phone made offline that the club gave another mesh id: the radio announces
     // a check-in there again under it.
     await load(edits.renumbered);
     return { failed: failed.length + name.failed + edits.failed };
-  }, [api, db, load, mapPackSync, now, secrets, sendName, session]);
+  }, [api, db, load, mapPackSync, now, packFlight, secrets, sendName, session]);
+  /**
+   * Redeems invites, sends queued edits and downloads every club. A call while a sync is on the
+   * way waits for one more after it (shared by every call meanwhile), so what was saved before the
+   * call is sent and downloaded.
+   */
+  const sync = useCallback(() => syncFlight(syncOnce), [syncFlight, syncOnce]);
 
-  /** After an edit is saved here: shown at once, then sent with a sync when it can be. */
-  const afterEdit = useCallback(
-    async (key: string): Promise<EditOutcome> => {
-      const sentAt = now();
-      await reload();
-      await sync().catch(() => undefined); // offline is normal: it waits queued
-      if (await isQueued(db, key)) return 'queued';
-      return (await isRefusedSince(db, key, sentAt)) ? 'refused' : 'sent';
-    },
-    [db, now, reload, sync],
-  );
+  /**
+   * After an edit is saved here: shown at once, then sent in the background by a sync (one at a
+   * time, so after any download already on the way). Offline is normal: it waits queued.
+   */
+  const afterEdit = useCallback(async () => {
+    await reload();
+    void sync().catch(() => undefined);
+  }, [reload, sync]);
   const dismissRefused = useCallback(
     async (key: string) => {
       await dismissRefusedEdit(db, key);
@@ -389,33 +425,48 @@ export function ClubStateProvider({
     [db, reload],
   );
   const saveProperty = useCallback(
-    async (clubId: string, property: { propertyId?: string | undefined; fields: PropertyFields }) =>
-      afterEdit((await queueProperty(db, clubId, property, now())).key),
+    async (
+      clubId: string,
+      property: { propertyId?: string | undefined; fields: PropertyFields },
+    ) => {
+      await queueProperty(db, clubId, property, now());
+      return afterEdit();
+    },
     [afterEdit, db, now],
   );
   const deleteProperty = useCallback(
-    async (clubId: string, propertyId: string) =>
-      afterEdit(await queuePropertyDelete(db, clubId, propertyId, now())),
+    async (clubId: string, propertyId: string) => {
+      await queuePropertyDelete(db, clubId, propertyId, now());
+      return afterEdit();
+    },
     [afterEdit, db, now],
   );
   const saveStand = useCallback(
-    async (clubId: string, stand: { standId?: string | undefined; fields: StandFields }) =>
-      afterEdit((await queueStand(db, clubId, stand, now())).key),
+    async (clubId: string, stand: { standId?: string | undefined; fields: StandFields }) => {
+      await queueStand(db, clubId, stand, now());
+      return afterEdit();
+    },
     [afterEdit, db, now],
   );
   const saveZone = useCallback(
-    async (clubId: string, zone: { zoneId?: string | undefined; fields: ZoneFields }) =>
-      afterEdit((await queueZone(db, clubId, zone, now())).key),
+    async (clubId: string, zone: { zoneId?: string | undefined; fields: ZoneFields }) => {
+      await queueZone(db, clubId, zone, now());
+      return afterEdit();
+    },
     [afterEdit, db, now],
   );
   const deleteStand = useCallback(
-    async (clubId: string, standId: string) =>
-      afterEdit(await queueStandDelete(db, clubId, standId, now())),
+    async (clubId: string, standId: string) => {
+      await queueStandDelete(db, clubId, standId, now());
+      return afterEdit();
+    },
     [afterEdit, db, now],
   );
   const deleteZone = useCallback(
-    async (clubId: string, zoneId: string) =>
-      afterEdit(await queueZoneDelete(db, clubId, zoneId, now())),
+    async (clubId: string, zoneId: string) => {
+      await queueZoneDelete(db, clubId, zoneId, now());
+      return afterEdit();
+    },
     [afterEdit, db, now],
   );
   const mapChangedElsewhere = useCallback(async () => {
@@ -498,7 +549,7 @@ export function ClubStateProvider({
       // A new code for a club whose invite was refused: nothing refused about this one yet.
       setInviteRefusals(({ [clubId]: _old, ...others }) => others);
       await reload();
-      await sync().catch(() => undefined); // offline is fine: it syncs later
+      void sync().catch(() => undefined); // in the background; offline is fine: it syncs later
       return clubId;
     },
     [db, now, reload, secrets, session, sync],

@@ -106,6 +106,8 @@ export function refusalWords(
       return own ? MEMBERSHIP_NOT_ACTIVE : `The ${noun} is no longer on the club map.`;
     case 'conflict':
       return 'It conflicts with what the club already has.';
+    case 'map_changed':
+      return 'The club map changed meanwhile. Try again.';
     case 'network':
       return 'No connection. Try again when you are online.';
   }

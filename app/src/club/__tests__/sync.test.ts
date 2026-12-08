@@ -33,6 +33,7 @@ import {
   inviteRefusalOf,
   joinClubFromLink,
   syncAllClubs,
+  syncMapPacks,
   syncClub,
 } from '../sync';
 import { migrate } from '../../db/migrate';
@@ -134,7 +135,7 @@ describe('an invite the club refuses (owner bug 2026-12-05: a second phone could
       const d = await db();
       await joinClubFromLink(d, secrets, clubJoinUrl(), profile, NOW);
       const result = await syncAllClubs(d, fakeClubApi({ redeemRefusal: reason }), secrets, NOW);
-      expect(result).toEqual({ failed: [], refused: [{ clubId: CLUB_ID, reason }] });
+      expect(result).toEqual({ synced: [], failed: [], refused: [{ clubId: CLUB_ID, reason }] });
       expect((await loadClubs(d))[0]).toMatchObject({ pendingInvite: true });
       expect(await loadPendingInvite(d, CLUB_ID)).toEqual({ token: INVITE_TOKEN, ...profile });
       const radio = await loadClubRadio(d, secrets, await loadClubs(d));
@@ -157,7 +158,11 @@ describe('an invite the club refuses (owner bug 2026-12-05: a second phone could
     const fresh = 'cd'.repeat(32);
     await joinClubFromLink(d, secrets, clubJoinUrl(CLUB_ID, fresh), profile, NOW + 1);
     const api = fakeClubApi();
-    expect(await syncAllClubs(d, api, secrets, NOW + 2)).toEqual({ failed: [], refused: [] });
+    expect(await syncAllClubs(d, api, secrets, NOW + 2)).toEqual({
+      synced: [CLUB_ID],
+      failed: [],
+      refused: [],
+    });
     expect(api.redeemInvite).toHaveBeenCalledWith({
       token: fresh,
       ...profile,
@@ -231,7 +236,7 @@ it('has no club and nothing hidden on a phone without a club', async () => {
   });
 });
 
-it('fetches the club map packs with the club, and a failed download never fails the sync', async () => {
+it('fetches map packs apart from the club sync, and a failed download never throws', async () => {
   const d = await db();
   await joinClubFromLink(d, secrets, clubJoinUrl(), profile, NOW);
   const api = fakeClubApi({ mapPacks: () => [mapPack('p1')] });
@@ -241,9 +246,14 @@ it('fetches the club map packs with the club, and a failed download never fails 
     }),
     remove: jest.fn(),
   };
-  await syncClub(d, api, CLUB_ID, NOW, { files, env: 'dev' });
-  expect(files.download).toHaveBeenCalledTimes(1);
+  await syncClub(d, api, CLUB_ID, NOW);
+  // The club sync never waits on a large file.
+  expect(api.listMapPacks).not.toHaveBeenCalled();
   expect((await loadClubs(d))[0]?.syncedAt).toBe(NOW);
+  await expect(
+    syncMapPacks(d, api, { files, env: 'dev' }, [CLUB_ID], NOW),
+  ).resolves.toBeUndefined();
+  expect(files.download).toHaveBeenCalledTimes(1);
 });
 
 describe('signed in on a phone without the club (e.g. its admin set it up on the web)', () => {
@@ -252,7 +262,11 @@ describe('signed in on a phone without the club (e.g. its admin set it up on the
   it("brings the account's club with role and entitlement, and the admin's radio key", async () => {
     const d = await db();
     const api = fakeClubApi({ onRoster: true, admin: true, featuresUntil: PAID });
-    expect(await syncAllClubs(d, api, secrets, NOW)).toEqual({ failed: [], refused: [] });
+    expect(await syncAllClubs(d, api, secrets, NOW)).toEqual({
+      synced: [CLUB_ID],
+      failed: [],
+      refused: [],
+    });
     const [club] = await loadClubs(d);
     expect(club).toMatchObject({
       id: CLUB_ID,
@@ -283,7 +297,11 @@ describe('signed in on a phone without the club (e.g. its admin set it up on the
   it('adds nothing offline, and reports no failure for a club it never had', async () => {
     const d = await db();
     const api = fakeClubApi({ onRoster: true, admin: true, offline: true });
-    expect(await syncAllClubs(d, api, secrets, NOW)).toEqual({ failed: [], refused: [] });
+    expect(await syncAllClubs(d, api, secrets, NOW)).toEqual({
+      synced: [],
+      failed: [],
+      refused: [],
+    });
     expect(await loadClubs(d)).toEqual([]);
     expect(secrets.items.size).toBe(0);
   });
@@ -326,15 +344,14 @@ describe('signed in on a phone without the club (e.g. its admin set it up on the
       fakeClubApi({ onRoster: true, featuresUntil: '2027-02-01T00:00:00.000Z', others }),
       secrets,
       NOW,
-      undefined,
       USER_ID,
     );
     expect(await loadClubMembers(d, CLUB_ID)).toHaveLength(2);
     // Offline: nothing is known, nothing changes.
-    await syncAllClubs(d, fakeClubApi({ offline: true }), secrets, NOW + 1, undefined, USER_ID);
+    await syncAllClubs(d, fakeClubApi({ offline: true }), secrets, NOW + 1, USER_ID);
     expect((await loadClubs(d))[0]).toMatchObject({ role: 'member' });
 
-    await syncAllClubs(d, fakeClubApi(), secrets, NOW + 2, undefined, USER_ID);
+    await syncAllClubs(d, fakeClubApi(), secrets, NOW + 2, USER_ID);
     const [club] = await loadClubs(d);
     expect(club).toMatchObject({ id: CLUB_ID, role: null, memberUserId: USER_ID });
     expect(hasClubFeatures(entitlementOf(club!), NOW + 2)).toBe(false);
@@ -345,19 +362,19 @@ describe('signed in on a phone without the club (e.g. its admin set it up on the
 
   it("leaves another account's club on this phone as it was", async () => {
     const d = await db();
-    await syncAllClubs(d, fakeClubApi({ onRoster: true }), secrets, NOW, undefined, USER_ID);
-    await syncAllClubs(d, fakeClubApi(), secrets, NOW + 1, undefined, 'another-account');
+    await syncAllClubs(d, fakeClubApi({ onRoster: true }), secrets, NOW, USER_ID);
+    await syncAllClubs(d, fakeClubApi(), secrets, NOW + 1, 'another-account');
     expect((await loadClubs(d))[0]).toMatchObject({ role: 'member', memberUserId: USER_ID });
   });
 
   it('rejoins with a new Club QR code after being taken off the roster', async () => {
     const d = await db();
-    await syncAllClubs(d, fakeClubApi({ onRoster: true }), secrets, NOW, undefined, USER_ID);
-    await syncAllClubs(d, fakeClubApi(), secrets, NOW + 1, undefined, USER_ID);
+    await syncAllClubs(d, fakeClubApi({ onRoster: true }), secrets, NOW, USER_ID);
+    await syncAllClubs(d, fakeClubApi(), secrets, NOW + 1, USER_ID);
     await joinClubFromLink(d, secrets, clubJoinUrl(), profile, NOW + 2, USER_ID);
     expect(await loadPendingInvite(d, CLUB_ID)).toEqual({ token: INVITE_TOKEN, ...profile });
     const api = fakeClubApi();
-    await syncAllClubs(d, api, secrets, NOW + 3, undefined, USER_ID);
+    await syncAllClubs(d, api, secrets, NOW + 3, USER_ID);
     expect(api.redeemInvite).toHaveBeenCalledTimes(1);
     expect((await loadClubs(d))[0]).toMatchObject({ role: 'member', pendingInvite: false });
   });
@@ -380,7 +397,7 @@ describe('signed in on a phone without the club (e.g. its admin set it up on the
   it('keeps the saved key offline and through a role change; drops it once off the roster', async () => {
     const d = await db();
     const sync = (api: ReturnType<typeof fakeClubApi>, at: number) =>
-      syncAllClubs(d, api, secrets, at, undefined, USER_ID);
+      syncAllClubs(d, api, secrets, at, USER_ID);
     await sync(fakeClubApi({ onRoster: true, admin: true }), NOW);
     const radioKey = async () =>
       (await loadClubRadio(d, secrets, await loadClubs(d))).club!.channelSet;
@@ -405,7 +422,7 @@ describe('signed in on a phone without the club (e.g. its admin set it up on the
     it('after a demotion, the new code puts the new key on the radio, and a sync keeps it', async () => {
       const d = await db();
       const sync = (api: ReturnType<typeof fakeClubApi>, at: number) =>
-        syncAllClubs(d, api, secrets, at, undefined, USER_ID);
+        syncAllClubs(d, api, secrets, at, USER_ID);
       await sync(fakeClubApi({ onRoster: true, admin: true }), NOW);
       await sync(fakeClubApi({ onRoster: true }), NOW + 1);
       await joinClubFromLink(d, secrets, newCode(), profile, NOW + 2, USER_ID);
@@ -417,11 +434,11 @@ describe('signed in on a phone without the club (e.g. its admin set it up on the
     it('an admin scanning the new code before their next sync uses it; the sync brings the club’s key', async () => {
       const d = await db();
       const api = fakeClubApi({ onRoster: true, admin: true });
-      await syncAllClubs(d, api, secrets, NOW, undefined, USER_ID);
+      await syncAllClubs(d, api, secrets, NOW, USER_ID);
       await api.resetClubKey(CLUB_ID, { channelKey: NEW_KEY });
       await joinClubFromLink(d, secrets, newCode(), profile, NOW + 1, USER_ID);
       expect(await radioKey(d)).toEqual(clubChannelSet(NEW_KEY));
-      await syncAllClubs(d, api, secrets, NOW + 2, undefined, USER_ID);
+      await syncAllClubs(d, api, secrets, NOW + 2, USER_ID);
       expect((await loadAdminClubKeys(secrets))[CLUB_ID]).toBe(NEW_KEY);
       expect(await radioKey(d)).toEqual(clubChannelSet(NEW_KEY));
     });

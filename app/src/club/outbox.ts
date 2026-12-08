@@ -100,16 +100,18 @@ export async function removeFromOutbox(
   return (await loadOutboxEntry(db, entry.key)) === null;
 }
 
-/** Re-keys a waiting change (a new stand the cloud has now given its own id). */
-export async function rekeyOutboxEntry<P>(
+/**
+ * Changes what a waiting change says without making it newer (its revision stays): a new place's
+ * edit made while its create was on the way, now an edit of the place the cloud has.
+ */
+export async function replaceOutboxPayload<P>(
   db: SqlDatabase,
-  from: string,
-  to: { key: string; payload: P },
+  key: string,
+  payload: P,
 ): Promise<void> {
   await db.runAsync(
-    'UPDATE pending_club_sync SET key = ?, payload = ? WHERE key = ?',
-    to.key,
-    JSON.stringify(to.payload),
-    from,
+    'UPDATE pending_club_sync SET payload = ? WHERE key = ?',
+    JSON.stringify(payload),
+    key,
   );
 }

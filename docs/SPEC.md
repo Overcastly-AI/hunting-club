@@ -288,7 +288,7 @@ Use stock Meshtastic channels, positions and text messages. Put the hunting-spec
 
 ## Local data model (on the phone)
 
-The phone's SQLite database is the source of truth in the field. For club users, the cloud tables above sync when online. IDs are UUIDs, and synced records carry `updated_at` for last-write-wins sync.
+The phone's SQLite database is the source of truth in the field. For club users, the cloud tables above sync when online. IDs are UUIDs, and synced records carry `updated_at` for last-write-wins sync. A property, zone or stand made on a phone keeps the phone's UUID in the cloud: its create carries it as the idempotency key, so a create sent again (a lost response, a retry) returns the place as saved, never a second one (`createOnce` in `packages/club-data`).
 
 | Entity | Key fields | Notes |
 |---|---|---|

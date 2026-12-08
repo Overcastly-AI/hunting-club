@@ -134,7 +134,7 @@ import { FindMeControl } from '../../map/components/FindMeControl';
 import { useReduceMotion } from '../../hooks/useReduceMotion';
 import { cameraViewOf, groundPoint, type CameraView } from '../../map/geo';
 import { makeUiStyles, spacing, uiText, useTextScale } from '../../theme';
-import { useClub, useClubMapPacks, type EditOutcome } from '../ClubProvider';
+import { useClub, useClubMapPacks } from '../ClubProvider';
 import { entitlementOf } from '../entitlement';
 import { RefusedEdits } from '../RefusedEdits';
 import type { ClubPlan, PlanZone, PlanProperty, PlanStand } from '../store';
@@ -255,6 +255,7 @@ export function ClubMapEditor({
   const reduceMotion = useReduceMotion();
   const {
     clubs,
+    refusedEdits,
     loadPlan,
     saveProperty,
     saveStand,
@@ -471,16 +472,15 @@ export function ClubMapEditor({
 
   const finish = async (
     noun: string,
-    save: () => Promise<EditOutcome>,
-    said: (noun: string, outcome: Exclude<EditOutcome, 'refused'>) => string = editCopy.saved,
+    save: () => Promise<void>,
+    said: (noun: string) => string = editCopy.saved,
   ) => {
     setBusy(true);
     try {
-      const outcome = await save();
+      // Saved on this phone; it goes to the club in the background (a refusal: refusedHere).
+      await save();
       begin(null);
-      // A change the club refused says so in its own note (RefusedEdits), raised into view.
-      setMessage(outcome === 'refused' ? null : said(noun, outcome));
-      if (outcome === 'refused') reveal();
+      setMessage(said(noun));
       await reloadPlan();
     } catch (e) {
       fail(saveError(e, noun));
@@ -500,14 +500,9 @@ export function ClubMapEditor({
     setBusy(true);
     try {
       const fields = { name: saved.name, type: saved.type, ...move.to };
-      const outcome = await saveStand(clubId, { standId: move.id, fields });
-      setMessage(
-        outcome === 'refused'
-          ? null
-          : (undoing ? editCopy.undone : editCopy.moved)(move.name, outcome),
-      );
-      if (outcome === 'refused') reveal();
-      else if (!undoing) setUndo(move);
+      await saveStand(clubId, { standId: move.id, fields });
+      setMessage((undoing ? editCopy.undone : editCopy.moved)(move.name));
+      if (!undoing) setUndo(move);
       await reloadPlan();
     } catch (e) {
       setMessage(null);
@@ -619,6 +614,26 @@ export function ClubMapEditor({
       if (opening) openOn(opening, loaded);
     });
   }, [canEdit, clubId, loadPlan, opening]);
+  // A sync in the background (an edit sent or refused, another phone's edit) reloads the clubs:
+  // the plan follows, so what still waits and what the club has show as they are now.
+  useEffect(() => {
+    if (canEdit) void reloadPlan();
+  }, [canEdit, clubs, reloadPlan]);
+  // A change the club refused after Done says so in its own note (RefusedEdits), raised into
+  // view, instead of what the change said.
+  const lastRefusal = Math.max(
+    0,
+    ...refusedEdits.filter((r) => r.clubId === clubId).map((r) => r.refusedAt),
+  );
+  const seenRefusal = useRef(lastRefusal);
+  useEffect(() => {
+    if (lastRefusal > seenRefusal.current) {
+      setMessage(null);
+      setUndo(null);
+      setDetent((d) => (d === 'peek' ? 'half' : d));
+    }
+    seenRefusal.current = lastRefusal;
+  }, [lastRefusal]);
 
   if (!canEdit) {
     return (

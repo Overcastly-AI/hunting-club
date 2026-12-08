@@ -73,7 +73,7 @@ describe('deleting a property', () => {
       () => w.storeClubFields(oak(), { propertyVersion: ++version }),
       Infinity,
     );
-    await expectCode(w.data.deleteProperty(w.as('ada'), oak(), lease.id), 'conflict');
+    await expectCode(w.data.deleteProperty(w.as('ada'), oak(), lease.id), 'map_changed');
     expect(stored()).toEqual(before);
     expect(deleted()).toEqual([]);
     const packs = await w.data.listMapPacks(w.as('ada'), oak());

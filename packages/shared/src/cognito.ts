@@ -3,7 +3,7 @@
 // client, no secret), and React Native would need polyfills for the SDK. Shared by the
 // app and the web admin (docs/research/stripe-and-auth.md: email + emailed code; the
 // code length depends on the challenge, see emailCodeRules).
-import { type FetchLike, readJson } from './http';
+import { type FetchLike, readJson, REQUEST_TIMEOUT_MS, withDeadline } from './http';
 
 export interface AuthTokens {
   accessToken: string;
@@ -54,6 +54,8 @@ export interface CognitoAuthOptions {
   clientId: string;
   fetch: FetchLike;
   now?: () => number;
+  /** How long one call may take (REQUEST_TIMEOUT_MS unless given; tests shorten it). */
+  timeoutMs?: number;
 }
 
 /** The Cognito user pools API for a region: the sign-in client calls it, the web CSP allows it. */
@@ -63,22 +65,31 @@ export function createCognitoAuth(options: CognitoAuthOptions) {
   const now = options.now ?? Date.now;
   const endpoint = cognitoEndpoint(options.region);
 
+  /**
+   * One Cognito call and its answer, read in full within the time allowed. No answer in time is
+   * `network`, like no connection: never a reason to sign out (ClubSession.refresh).
+   */
   async function call<T>(action: string, body: Record<string, unknown>): Promise<T> {
-    let res;
+    let res: { status: number; json: Record<string, unknown> | undefined };
     try {
-      res = await options.fetch(endpoint, {
-        method: 'POST',
-        headers: {
-          'content-type': 'application/x-amz-json-1.1',
-          'x-amz-target': `AWSCognitoIdentityProviderService.${action}`,
-        },
-        body: JSON.stringify({ ClientId: options.clientId, ...body }),
+      res = await withDeadline(options.timeoutMs ?? REQUEST_TIMEOUT_MS, async (signal) => {
+        const answer = await options.fetch(endpoint, {
+          method: 'POST',
+          headers: {
+            'content-type': 'application/x-amz-json-1.1',
+            'x-amz-target': `AWSCognitoIdentityProviderService.${action}`,
+          },
+          body: JSON.stringify({ ClientId: options.clientId, ...body }),
+          signal,
+        });
+        const json = (await readJson(answer).catch(() => undefined)) as
+          Record<string, unknown> | undefined;
+        return { status: answer.status, json };
       });
     } catch {
       throw new CognitoAuthError('network');
     }
-    const json = (await readJson(res).catch(() => undefined)) as
-      Record<string, unknown> | undefined;
+    const { json } = res;
     if (res.status >= 400) {
       const type =
         String(json?.__type ?? '')

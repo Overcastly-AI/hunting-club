@@ -84,13 +84,14 @@ describe('properties', () => {
     expect(api.createProperty).toHaveBeenCalledWith(CLUB_ID, {
       ...HOME,
       acreage: 320,
+      id: NEW_ID,
       meshId: derivedMeshId(NEW_ID),
     });
     expect(await isQueued(db, key)).toBe(false);
-    // The sync brings it back from the cloud.
+    // The sync brings it back from the cloud, under the id it had here.
     await syncClub(db, api, CLUB_ID, NOW + 1);
     expect((await loadClubPlan(db, CLUB_ID)).properties).toEqual([
-      expect.objectContaining({ ...HOME, acreage: 320, synced: true }),
+      expect.objectContaining({ id: NEW_ID, ...HOME, acreage: 320, synced: true }),
     ]);
   });
 
@@ -188,15 +189,61 @@ describe('stands', () => {
     expect(api.createStand).toHaveBeenCalledWith(CLUB_ID, {
       ...FIELD_BLIND,
       name: 'Big Field',
+      id: NEW_ID,
       meshId: derivedMeshId(NEW_ID),
     });
     expect(await isQueued(db, key)).toBe(false);
 
-    // The sync then brings it back from the cloud with its mesh id.
+    // The sync then brings it back from the cloud, the same stand under the same id.
     await syncClub(db, api, CLUB_ID, NOW + 2);
     const plan = await loadClubPlan(db, CLUB_ID);
-    expect(plan.stands.find((s) => s.name === 'Big Field')).toMatchObject({ synced: true });
-    expect(plan.stands.some((s) => s.id === NEW_ID)).toBe(false);
+    expect(plan.stands.filter((s) => s.name === 'Big Field')).toEqual([
+      expect.objectContaining({ id: NEW_ID, synced: true }),
+    ]);
+  });
+
+  it('creates the stand once when its create is sent again (a lost response, two syncs)', async () => {
+    const api = fakeClubApi({ admin: true });
+    const db = await adminPhone(api);
+    const { key } = await queueStand(db, CLUB_ID, { fields: FIELD_BLIND }, NOW, newId);
+    // The club saves it, but the answer never reaches the phone: the create stays queued.
+    const create = api.createStand.getMockImplementation()!;
+    api.createStand.mockImplementationOnce(async (...args: Parameters<typeof create>) => {
+      await create(...args);
+      throw new ClubApiRequestError('network', 0);
+    });
+    expect(await sendQueuedEdits(db, api)).toMatchObject({ failed: 1, refused: 0 });
+    expect(await isQueued(db, key)).toBe(true);
+    // Two syncs at once send it again: the club answers with the stand it already has.
+    await Promise.all([sendQueuedEdits(db, api), sendQueuedEdits(db, api)]);
+    expect(api.createStand).toHaveBeenCalledTimes(3);
+    expect(await isQueued(db, key)).toBe(false);
+    expect((await api.listStands()).filter((s) => s.id === NEW_ID)).toHaveLength(1);
+    expect(await api.listStands()).toHaveLength(3);
+  });
+
+  it('moves and deletes a new stand under its own id once the club created it', async () => {
+    const api = fakeClubApi({ admin: true });
+    const db = await adminPhone(api);
+    await queueStand(db, CLUB_ID, { fields: FIELD_BLIND }, NOW, newId);
+    await sendQueuedEdits(db, api);
+    // No download in between (it failed, or is still on the way): the stand keeps its id here.
+    await queueStand(
+      db,
+      CLUB_ID,
+      { standId: NEW_ID, fields: { ...FIELD_BLIND, lat: 40.002 } },
+      NOW + 1,
+    );
+    expect(await sendQueuedEdits(db, api)).toMatchObject({ failed: 0, refused: 0 });
+    expect(api.updateStand).toHaveBeenCalledWith(
+      CLUB_ID,
+      NEW_ID,
+      expect.objectContaining({ lat: 40.002 }),
+    );
+    await queueStandDelete(db, CLUB_ID, NEW_ID, NOW + 2);
+    expect(await sendQueuedEdits(db, api)).toMatchObject({ failed: 0, refused: 0 });
+    expect(api.deleteStand).toHaveBeenCalledWith(CLUB_ID, NEW_ID);
+    expect(await loadRefusedEdits(db)).toEqual([]);
   });
 
   it('turns a move made while the stand was being created into an update of the new stand', async () => {
@@ -220,7 +267,7 @@ describe('stands', () => {
     await sendQueuedEdits(db, api as ClubApiClient);
     expect(api.updateStand).toHaveBeenCalledWith(
       CLUB_ID,
-      expect.not.stringMatching(NEW_ID),
+      NEW_ID,
       expect.objectContaining({ lat: 40.002 }),
     );
     expect(await loadOutbox(db, ['stand'])).toEqual([]);
@@ -305,6 +352,7 @@ describe('stands', () => {
     api.createStand.mockRejectedValueOnce(new ClubApiRequestError('internal', 500));
     expect(await sendQueuedEdits(db, api)).toEqual({
       failed: 1,
+      mapChanged: 0,
       refused: 0,
       renumbered: [],
       changed: [],
@@ -357,6 +405,7 @@ describe('zones', () => {
 
     expect(await sendQueuedEdits(db, fakeClubApi({ admin: true, offline: true }))).toEqual({
       failed: 1,
+      mapChanged: 0,
       refused: 0,
       renumbered: [],
       changed: [],
@@ -367,13 +416,15 @@ describe('zones', () => {
     expect(api.createZone).toHaveBeenCalledTimes(1);
     expect(api.createZone).toHaveBeenCalledWith(CLUB_ID, {
       ...PLOT,
+      id: NEW_ID,
       meshId: derivedMeshId(NEW_ID),
     });
     expect(await isQueued(db, key)).toBe(false);
     await syncClub(db, api, CLUB_ID, NOW + 1);
     const zones = await planZones(db);
-    expect(zones.find((a) => a.name === 'Food Plot')).toMatchObject({ synced: true });
-    expect(zones.some((a) => a.id === NEW_ID)).toBe(false);
+    expect(zones.filter((a) => a.name === 'Food Plot')).toEqual([
+      expect.objectContaining({ id: NEW_ID, synced: true }),
+    ]);
   });
 
   it('renames and redraws a zone created offline before it reaches the cloud: one create', async () => {
@@ -392,6 +443,7 @@ describe('zones', () => {
     expect(api.createZone).toHaveBeenCalledTimes(1);
     expect(api.createZone).toHaveBeenCalledWith(CLUB_ID, {
       ...renamed,
+      id: NEW_ID,
       meshId: derivedMeshId(NEW_ID),
     });
     expect(api.updateZone).not.toHaveBeenCalled();
@@ -428,9 +480,10 @@ describe('zones', () => {
     await queueZone(db, CLUB_ID, { fields: { ...PLOT, propertyId } }, NOW, newId);
     expect(await planZones(db)).toContainEqual(expect.objectContaining({ id: NEW_ID, propertyId }));
     await sendQueuedEdits(db, api);
-    // A property made offline has another id in the cloud: the club API homes the zone itself.
+    // The club API homes the zone itself, by where it lies.
     expect(api.createZone).toHaveBeenCalledWith(CLUB_ID, {
       ...PLOT,
+      id: NEW_ID,
       meshId: derivedMeshId(NEW_ID),
     });
   });
@@ -466,7 +519,7 @@ describe('zones', () => {
     const [waiting] = await loadOutbox(db, ['zone']);
     expect(waiting?.payload).toMatchObject({ create: false, delete: true });
     await sendQueuedEdits(db, api);
-    expect(api.deleteZone).toHaveBeenCalledWith(CLUB_ID, expect.not.stringMatching(NEW_ID));
+    expect(api.deleteZone).toHaveBeenCalledWith(CLUB_ID, NEW_ID);
     expect(await loadOutbox(db, ['zone'])).toEqual([]);
     expect(await api.listZones()).toEqual([NORTH]);
   });
@@ -476,6 +529,7 @@ describe('zones', () => {
     const key = await queueZoneDelete(db, CLUB_ID, NORTH.id, NOW);
     expect(await sendQueuedEdits(db, fakeClubApi({ zones: [NORTH] }))).toEqual({
       failed: 0,
+      mapChanged: 0,
       refused: 1,
       renumbered: [],
       changed: [],
@@ -602,6 +656,7 @@ describe('edits the club API refuses', () => {
     api.createStand.mockRejectedValueOnce(error);
     expect(await sendQueuedEdits(db, api, NOW + 5)).toEqual({
       failed: 0,
+      mapChanged: 0,
       refused: 1,
       renumbered: [],
       changed: [],
@@ -624,6 +679,7 @@ describe('edits the club API refuses', () => {
     // Not retried: the next sync sends nothing.
     expect(await sendQueuedEdits(db, api, NOW + 6)).toEqual({
       failed: 0,
+      mapChanged: 0,
       refused: 0,
       renumbered: [],
       changed: [],
@@ -636,6 +692,12 @@ describe('edits the club API refuses', () => {
     ['an expired sign-in', new ClubApiRequestError('not_authenticated', 401)],
     ['a rate limit', new ClubApiRequestError('internal', 429)],
     ['a server hiccup', new ClubApiRequestError('internal', 500)],
+    ['a timeout', new ClubApiRequestError('network', 0, 'the club service did not answer in time')],
+    // Answers that are not the club API's own (no error code it knows): never a refusal.
+    ['a proxy timeout', new ClubApiRequestError('bad_response', 408)],
+    ["a captive portal's sign-in page", new ClubApiRequestError('bad_response', 403)],
+    ["a proxy's sign-in", new ClubApiRequestError('bad_response', 407)],
+    ['a missing deployment setting', new ClubApiRequestError('not_configured', 503)],
   ])('%s: keeps it waiting, with no note', async (_kind, error) => {
     const db = await adminPhone();
     const { key } = await queueStand(db, CLUB_ID, { fields: FIELD_BLIND }, NOW, newId);
@@ -643,6 +705,7 @@ describe('edits the club API refuses', () => {
     api.createStand.mockRejectedValueOnce(error);
     expect(await sendQueuedEdits(db, api, NOW)).toEqual({
       failed: 1,
+      mapChanged: 0,
       refused: 0,
       renumbered: [],
       changed: [],
@@ -651,12 +714,32 @@ describe('edits the club API refuses', () => {
     expect(await loadRefusedEdits(db)).toEqual([]);
   });
 
+  it('keeps an edit the club map moved under waiting, with no note, and says so', async () => {
+    const db = await adminPhone();
+    const { key } = await queueStand(db, CLUB_ID, { fields: FIELD_BLIND }, NOW, newId);
+    const api = fakeClubApi({ admin: true });
+    api.createStand.mockRejectedValueOnce(
+      new ClubApiRequestError('map_changed', 409, 'the club map changed meanwhile; try again'),
+    );
+    expect(await sendQueuedEdits(db, api, NOW)).toMatchObject({
+      failed: 1,
+      mapChanged: 1,
+      refused: 0,
+    });
+    expect(await isQueued(db, key)).toBe(true);
+    expect(await loadRefusedEdits(db)).toEqual([]);
+    // Sent again, it goes.
+    expect(await sendQueuedEdits(db, api, NOW + 1)).toMatchObject({ failed: 0, refused: 0 });
+    expect(await isQueued(db, key)).toBe(false);
+  });
+
   it('drops a stand delete the club API refuses, names it, and the next download brings it back', async () => {
     const db = await adminPhone();
     const key = await queueStandDelete(db, CLUB_ID, CREEK.id, NOW);
     const member = fakeClubApi({ onRoster: true });
     expect(await sendQueuedEdits(db, member, NOW + 1)).toEqual({
       failed: 0,
+      mapChanged: 0,
       refused: 1,
       renumbered: [],
       changed: [],
@@ -680,6 +763,7 @@ describe('edits the club API refuses', () => {
     const member = fakeClubApi({ zones: [NORTH] });
     expect(await sendQueuedEdits(db, member, NOW + 2)).toEqual({
       failed: 0,
+      mapChanged: 0,
       refused: 2,
       renumbered: [],
       changed: [],
@@ -711,6 +795,7 @@ describe('edits the club API refuses', () => {
     });
     expect(await sendQueuedEdits(db, api, NOW)).toEqual({
       failed: 0,
+      mapChanged: 0,
       refused: 1,
       renumbered: [],
       changed: [],
