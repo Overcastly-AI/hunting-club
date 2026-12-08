@@ -66,7 +66,7 @@ export function harvestFromDraft(
   draft: HarvestDraft,
   checkIn: OpenCheckIn | null,
   now: number,
-  sharer?: Pick<HarvestSharer, 'whereOf'>,
+  sharer?: Pick<HarvestSharer, 'whereToKeep'>,
 ): NewHarvest {
   const placement = checkIn?.placement;
   const notes = draft.notes.trim();
@@ -88,7 +88,7 @@ export function harvestFromDraft(
     sharedWith: 'none',
     harvestedAt: now,
   };
-  const where = sharer?.whereOf(harvestToShare(harvest));
+  const where = sharer?.whereToKeep(harvestToShare(harvest));
   return where ? { ...harvest, where } : harvest;
 }
 

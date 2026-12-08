@@ -24,7 +24,7 @@ export type LocalHarvest = {
   placeLabel?: string;
   standMeshId?: number;
   zoneMeshId?: number;
-  /** Its property and zone when logged (`HarvestSharer.whereOf`): what a zone-only share sends. */
+  /** Its property and zone when logged (`HarvestSharer.whereToKeep`): what a zone-only share sends. */
   where?: ZoneWhere;
   notes?: string;
   sharedWith: SharedWith;

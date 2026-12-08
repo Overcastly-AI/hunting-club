@@ -610,6 +610,14 @@ describe('Zone only (Location privacy)', () => {
       expect(sent).not.toHaveProperty('pin');
     });
 
+    it('logged on the move before the phone has a fix: nothing kept, never "off every property"', async () => {
+      const { s } = await services(zoneClub());
+      await clubChannelOf(s);
+      s.checkIns.checkIn({ mode: CheckInMode.Moving });
+      const db = await logHarvest(s);
+      expect((await listHarvests(db))[0]).not.toHaveProperty('where');
+    });
+
     it('logged at a stand: the stand’s zone, not where the phone is', async () => {
       const ridgeStand = { meshId: 5, name: 'Ridge Stand', position: EAST };
       const { s } = await services(zoneClub({ stands: [ridgeStand] }), { phoneFix });

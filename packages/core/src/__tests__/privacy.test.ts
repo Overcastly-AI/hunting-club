@@ -507,7 +507,7 @@ describe('harvest shares under Zone only', () => {
       zoneNow = CREEK_BOTTOM;
       const c = await club({ policy });
       const s = new HarvestSharer(c.alice.ctx, { privacy: c.alice.privacy, zoneOf: movingZoneOf });
-      const logged = { ...onTheMove, where: s.whereOf(onTheMove) };
+      const logged = { ...onTheMove, where: s.whereToKeep(onTheMove) };
       zoneNow = RIDGE;
       return { ...c, s, logged };
     }
@@ -531,6 +531,20 @@ describe('harvest shares under Zone only', () => {
       expect(sent).not.toHaveProperty('zoneId');
       expect(sent).not.toHaveProperty('propertyId');
       expect(sent!.share).toBe(LOCATION_SHARE_CODES.zone);
+    });
+
+    it('logged on the move with no fix: nothing kept (not "off"), so a share uses the zone then', async () => {
+      const { air, alice } = await loggedThenMoved('zone');
+      let fix = false;
+      const s = new HarvestSharer(alice.ctx, {
+        privacy: alice.privacy,
+        zoneOf: () => (fix ? movingZoneOf() : undefined),
+      });
+      const noFix = { ...onTheMove, placement: { mode: CheckInMode.Moving } };
+      expect(s.whereToKeep(noFix)).toBeUndefined();
+      fix = true;
+      await settle(s.share(noFix, 0).result);
+      expect(onAir(air, AppMessageType.HarvestShare)[0]).toMatchObject({ zoneId: RIDGE });
     });
 
     it('a harvest logged before the zone was kept falls back to the zone now', async () => {

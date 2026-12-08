@@ -123,9 +123,13 @@ export function zoneWhereAt(places: Omit<ClubPlaces, 'stands'>, at: LatLon): Zon
 /**
  * Where a check-in is on the club's ground, for a zone-only CheckIn: a stand's place, a spot's
  * pin, the zone picked (on the property holding it), or on the move the freshest fix (`here`).
- * Nothing known: the zone the placement names, if any.
+ * On the move with no fix: the zone the placement names, else undefined (the phone can't tell).
  */
-export function placementWhere(places: ClubPlaces, placement: Placement, here?: LatLon): ZoneWhere {
+export function placementWhere(
+  places: ClubPlaces,
+  placement: Placement,
+  here?: LatLon,
+): ZoneWhere | undefined {
   switch (placement.mode) {
     case CheckInMode.Stand: {
       const stand = places.stands.find((s) => s.meshId === placement.standId);
@@ -146,7 +150,7 @@ export function placementWhere(places: ClubPlaces, placement: Placement, here?: 
     case CheckInMode.Moving: {
       const at = here ?? placement.pin;
       if (at) return zoneWhereAt(places, at);
-      return placement.zoneId ? { zoneId: placement.zoneId } : {};
+      return placement.zoneId ? { zoneId: placement.zoneId } : undefined;
     }
   }
 }

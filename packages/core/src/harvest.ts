@@ -24,6 +24,7 @@ import {
 } from '@huntclub/mesh';
 import { harvestShare, policyInForce, type LocationPolicy } from '@huntclub/shared';
 import {
+  knownZoneWhere,
   zoneWhereFields,
   zoneWhereOf,
   type CheckInController,
@@ -48,9 +49,9 @@ export interface HarvestToShare {
   note?: string;
   placement?: HarvestPlace;
   /**
-   * Where the harvest was on the club's ground when it was logged (`HarvestSharer.whereOf` then):
+   * Where the harvest was on the club's ground when it was logged (`HarvestSharer.whereToKeep`):
    * what a zone-only share sends, however much later it is shared. Absent when it was logged
-   * with no place, or before the phone kept it.
+   * with no place, on the move with no fix, or before the phone kept it.
    */
   where?: ZoneWhere;
 }
@@ -143,16 +144,26 @@ export class HarvestSharer {
 
   /**
    * Where a harvest is on the club's ground, as a zone-only share says it; undefined when it has
-   * no place (logged while not checked in). The app calls this when the harvest is logged and
-   * keeps the answer as `where` (a stand's or pin's place, or the phone's fix on the move), so a
-   * share made later sends where it was taken, never where the phone is now.
+   * no place (logged while not checked in). The kept `where` when it has one.
    */
   whereOf(harvest: HarvestToShare): ZoneWhere | undefined {
     if (harvest.where) return zoneWhereFields(harvest.where);
-    // Not kept (a harvest logged before the phone kept it: app migration 28), or being logged
-    // now: worked out now. For an old harvest logged on the move that is the current zone.
+    // Nothing kept, so worked out now: a harvest logged before the phone kept it (app migration
+    // 28), one logged on the move before the phone had a fix (it didn't know where), or one being
+    // logged now. For one logged on the move that is the zone the phone is in now.
     const placement = harvest.placement && asPlacement(harvest.placement);
     return placement && zoneWhereOf(placement, this.zoneOf);
+  }
+
+  /**
+   * What the app keeps as `where` when a harvest is logged (a stand's or pin's place, or the
+   * phone's fix on the move), so a share made later sends where it was taken, never where the
+   * phone is now. Undefined when it has no place or the phone can't tell (on the move with no
+   * fix): nothing is kept, rather than a wrong "off every property" for good.
+   */
+  whereToKeep(harvest: HarvestToShare): ZoneWhere | undefined {
+    const placement = harvest.placement && asPlacement(harvest.placement);
+    return placement && knownZoneWhere(placement, this.zoneOf);
   }
 
   /** Shares on the given channel (party or club). Throws if the radio isn't connected. */

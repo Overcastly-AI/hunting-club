@@ -12,7 +12,7 @@ import { markShared, type LocalHarvest } from './harvests';
  * logging works without it (harvests are private and saved on the phone).
  */
 export type HarvestRadio = {
-  sharer: Pick<HarvestSharer, 'share' | 'sharing' | 'whereOf'>;
+  sharer: Pick<HarvestSharer, 'share' | 'sharing' | 'whereOf' | 'whereToKeep'>;
   audience: Audience;
   /** Radio channel index for the party or club. */
   channelOf: (target: Audience) => number;

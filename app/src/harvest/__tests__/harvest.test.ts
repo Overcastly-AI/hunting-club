@@ -157,7 +157,7 @@ describe('migration 28: harvest zone when logged', () => {
       atStand,
       NOW,
       {
-        whereOf: () => where,
+        whereToKeep: () => where,
       },
     );
     expect(logged).toEqual({ ...deer, where });
@@ -165,7 +165,7 @@ describe('migration 28: harvest zone when logged', () => {
     // Not checked in: no place, so nothing to keep.
     expect(
       harvestFromDraft({ ...EMPTY_DRAFT, species: 'Deer' }, null, NOW, {
-        whereOf: () => undefined,
+        whereToKeep: () => undefined,
       }),
     ).not.toHaveProperty('where');
   });
@@ -183,6 +183,7 @@ describe('shareHarvest', () => {
         },
         sharing: () => 'exact',
         whereOf: () => undefined,
+        whereToKeep: () => undefined,
       },
     }) satisfies HarvestRadio;
 

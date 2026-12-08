@@ -164,6 +164,7 @@ export function standInHarvest(chat: ChatRadio): HarvestRadio {
       share: sent,
       sharing: () => 'exact',
       whereOf: () => undefined,
+      whereToKeep: () => undefined,
     } as unknown as HarvestRadio['sharer'],
     audience: chat.audience,
     channelOf: chat.channelOf,
