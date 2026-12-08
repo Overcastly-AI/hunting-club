@@ -74,6 +74,7 @@ export const zoneWhereFields = (where: ZoneWhere | undefined): ZoneWhere => ({
 /**
  * Where a placement is on the club's ground, worked out on the phone (`placeAt` of the stand,
  * the spot's pin or the freshest local fix). The app provides it; absent outside a club.
+ * Undefined when the phone can't tell (on the move with no fix yet).
  */
 export type ZoneOf = (placement: Placement) => ZoneWhere | undefined;
 
@@ -82,9 +83,20 @@ export type ZoneOf = (placement: Placement) => ZoneWhere | undefined;
  * `zoneOf` found, else the zone the placement names, if any.
  */
 export function zoneWhereOf(placement: Placement, zoneOf: ZoneOf | undefined): ZoneWhere {
+  return knownZoneWhere(placement, zoneOf) ?? {};
+}
+
+/**
+ * `zoneWhereOf` when the phone knows: undefined, not off every property, when `zoneOf` can't
+ * tell and the placement names no zone (on the move with no fix yet).
+ */
+export function knownZoneWhere(
+  placement: Placement,
+  zoneOf: ZoneOf | undefined,
+): ZoneWhere | undefined {
   const found = zoneOf?.(placement);
   if (found) return zoneWhereFields(found);
-  return 'zoneId' in placement && placement.zoneId ? { zoneId: placement.zoneId } : {};
+  return 'zoneId' in placement && placement.zoneId ? { zoneId: placement.zoneId } : undefined;
 }
 
 /** Modes that need the club's stand or zone list. */

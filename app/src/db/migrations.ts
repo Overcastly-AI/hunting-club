@@ -610,6 +610,19 @@ ALTER TABLE groups ADD COLUMN location_policy TEXT CHECK (location_policy IN (${
 ALTER TABLE groups ADD COLUMN show_exact_location INTEGER NOT NULL DEFAULT 0;
 `;
 
+/**
+ * Where a harvest was logged (docs/SPEC.md "Location privacy"): its property and zone by mesh id
+ * as a zone-only share says it, worked out when it was logged (the stand's or pin's place, or the
+ * phone's fix on the move), so sharing it later never sends where the phone is now.
+ * `where_logged` 1: kept (both ids null: off every property); 0: logged with no place, or
+ * before this migration (a share then works it out at the time).
+ */
+const harvestWhere = `
+ALTER TABLE harvests ADD COLUMN where_logged INTEGER NOT NULL DEFAULT 0 CHECK (where_logged IN (0, 1));
+ALTER TABLE harvests ADD COLUMN where_property_mesh_id INTEGER;
+ALTER TABLE harvests ADD COLUMN where_zone_mesh_id INTEGER;
+`;
+
 export const migrations: readonly Migration[] = [
   { version: 1, name: 'initial local schema', sql: initialSchema },
   { version: 2, name: 'map pack downloads', sql: mapPackDownloads },
@@ -638,4 +651,5 @@ export const migrations: readonly Migration[] = [
   { version: 25, name: 'club properties', sql: clubProperties },
   { version: 26, name: 'club zones', sql: clubZones },
   { version: 27, name: 'location privacy', sql: locationPrivacy },
+  { version: 28, name: 'harvest zone when logged', sql: harvestWhere },
 ];
