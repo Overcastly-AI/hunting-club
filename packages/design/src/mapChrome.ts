@@ -273,7 +273,7 @@ export const mapChrome = {
     maxWidth: 140,
     maxHeight: 32,
     /**
-     * Below this map zoom, stands are icons only (the name shows on tap) and areas unnamed. A
+     * Below this map zoom, stands are icons only (the name shows on tap) and zones unnamed. A
      * club's whole ground framed on a phone or the clubhouse board is about zoom 13.5 to 14.5 (the
      * square-mile sample: 13.6 on a 390 px phone, 14.3 on the 1280 px board), so its names show
      * there; where two would overlap one still drops (`visibleLabels`). It was 15, which left
@@ -303,15 +303,15 @@ export const mapChrome = {
       haloColor: ThemeColorToken;
     },
     /**
-     * An area's name: drawn like a stand's label (13 px semibold on the 3 px halo), letter-spaced
+     * A zone's name: drawn like a stand's label (13 px semibold on the 3 px halo), letter-spaced
      * `letterSpacing` em so it reads as a place over the ground, and centred `drop` px inside the
-     * area's north edge. Where it would sit on a stand it gives way (`placeAreaLabels`): it moves
+     * zone's north edge. Where it would sit on a stand it gives way (`placeZoneLabels`): it moves
      * up or down by at most `maxShift` px, else it hides, so a tap there always lands on the stand.
      */
-    area: { drop: 20, maxShift: sizes.minTapTarget, letterSpacing: 0.06 },
+    zone: { drop: 20, maxShift: sizes.minTapTarget, letterSpacing: 0.06 },
   },
   /**
-   * Drawing on the map (the property line, an area; "Map chrome" 7), the web and the app alike:
+   * Drawing on the map (the property line, a zone; "Map chrome" 7), the web and the app alike:
    * each corner is a dot of `corner` px radius (`closes` px for the first corner once a tap on it
    * closes the shape) in a `sizes.minTapTarget` square that takes its taps; the open line is
    * dashed; the cross where Add corner and Put at the cross put things reaches `cross` px each way.
@@ -330,13 +330,13 @@ export const mapChrome = {
    * The club's own lines over the imagery: the property line (a theme's `mapPictures[...].line`,
    * `mapLine` over `mapCasing`) heavy and solid on a whole dark casing, so it reads on the aerial,
    * on Topo's paper and on Night Scout alike and never as a road (the shared `propertyLineLayers`
-   * draws it on every map). Widths in px. An area's dashed edge, halo and wash are `areaOutline`
+   * draws it on every map). Widths in px. A zone's dashed edge, halo and wash are `zoneOutline`
    * (colors.ts), the app's and the web's alike.
    */
   lines: {
     property: { width: 4, casing: 7 },
-    /** An area lit up from its row beside the map: solid, in `primary`, over a stronger wash. */
-    hotArea: { width: 2, fillOpacity: 0.14 },
+    /** A zone lit up from its row beside the map: solid, in `primary`, over a stronger wash. */
+    hotZone: { width: 2, fillOpacity: 0.14 },
   },
   /** The footer line's scale bar: at most `maxWidth` px long, its end ticks `tick` px tall. */
   scale: { maxWidth: 56, tick: 6, stroke: 1.5 },
@@ -530,8 +530,8 @@ export const LABEL_HEIGHT = labelBlockHeight(1);
 /** From a stand marker's centre to its label's near edge: half the marker, then the gap. */
 export const LABEL_FROM_CENTRE = mapChrome.labels.marker / 2 + mapChrome.labels.gap;
 
-/** An area name's letter spacing, px (`labels.area.letterSpacing` em of the label's size). */
-export const AREA_LABEL_SPACING = mapChrome.labels.area.letterSpacing * mapChrome.labels.text.size;
+/** A zone name's letter spacing, px (`labels.zone.letterSpacing` em of the label's size). */
+export const ZONE_LABEL_SPACING = mapChrome.labels.zone.letterSpacing * mapChrome.labels.text.size;
 
 /**
  * How many lines `text` takes drawn `scale` times its size with `spacing` px between letters at
@@ -571,7 +571,7 @@ export interface MapLabelBox {
 
 /**
  * A map label's text as drawn (cut to fit `labels.maxWidth` on one line at its 13 px size) and
- * its box with the halo, with `spacing` px between letters (an area's name: `AREA_LABEL_SPACING`).
+ * its box with the halo, with `spacing` px between letters (a zone's name: `ZONE_LABEL_SPACING`).
  * At `scale` (the app follows the system text size, up to 200%: `scale` 2) the cut text is drawn
  * larger in the same `labels.maxWidth` and can wrap: the box is as many lines tall as it takes
  * (`wrappedLines`), so placement keeps every line clear of other names and markers.
@@ -722,7 +722,7 @@ export function standGroups(
 export const STAND_PICKER = { title: 'Which stand?', width: 264 } as const;
 
 /**
- * A stand at (`x`, `y`) on the map as `visibleLabels` and `placeAreaLabels` see it: its 48 px
+ * A stand at (`x`, `y`) on the map as `visibleLabels` and `placeZoneLabels` see it: its 48 px
  * tap target and the label it would show (`standLabelLayout`, on the side clear of `avoid` where
  * one is), with that layout.
  */
@@ -740,17 +740,17 @@ export function standLabelCandidate(
 }
 
 /**
- * An area's name: its text as drawn and its rect, centred `area.drop` px below (`x`, `y`), its
+ * A zone's name: its text as drawn and its rect, centred `zone.drop` px below (`x`, `y`), its
  * text at `scale` times its size (`mapLabelText`).
  */
-export function areaLabelBox(
+export function zoneLabelBox(
   name: string,
   x: number,
   y: number,
   scale = 1,
 ): { text: string; rect: Rect } {
-  const { text, width, height } = mapLabelText(name, AREA_LABEL_SPACING, scale);
-  const cy = y + mapChrome.labels.area.drop;
+  const { text, width, height } = mapLabelText(name, ZONE_LABEL_SPACING, scale);
+  const cy = y + mapChrome.labels.zone.drop;
   return { text, rect: { x: x - width / 2, y: cy - height / 2, width, height } };
 }
 
@@ -781,7 +781,7 @@ export interface HunterLabelPoint extends MapLabelPoint {
  * `plateClear`) and its label overlaps none of `covered`, no marker but its own (`markers`:
  * every stand and hunter as drawn) and no hunter label placed
  * before it. Hunters show at every zoom: who is out matters more than a place name, so stand
- * and area names give way to them (`placeMapLabels`). Ids missing show the ring only. At
+ * and zone names give way to them (`placeMapLabels`). Ids missing show the ring only. At
  * `scale` (large text) the name and the age each take as many lines as they wrap to.
  */
 export function placeHunterLabels(
@@ -826,7 +826,7 @@ export function placeHunterLabels(
 export function giveWay(
   label: Rect,
   obstacles: readonly Rect[],
-  maxShift: number = mapChrome.labels.area.maxShift,
+  maxShift: number = mapChrome.labels.zone.maxShift,
 ): Rect | null {
   const gap = mapChrome.labels.gap;
   const clear = (r: Rect) => !obstacles.some((o) => rectsOverlap(o, r));
@@ -844,12 +844,12 @@ export function giveWay(
 }
 
 /**
- * The area labels that show, and where (docs/DESIGN.md "Map chrome" 8): none below
+ * The zone labels that show, and where (docs/DESIGN.md "Map chrome" 8): none below
  * `labels.minZoom`; above it each, in order, gives way (`giveWay`) to `obstacles` (the stands'
- * tap targets and their shown labels) and to the area labels already placed, so a tap on a
- * stand never lands on an area's name. Ids missing from the result are hidden.
+ * tap targets and their shown labels) and to the zone labels already placed, so a tap on a
+ * stand never lands on a zone's name. Ids missing from the result are hidden.
  */
-export function placeAreaLabels(
+export function placeZoneLabels(
   labels: readonly { id: string; rect: Rect }[],
   obstacles: readonly Rect[],
   zoom: number,
@@ -863,7 +863,7 @@ export function placeAreaLabels(
   return placed;
 }
 
-/** A stand or an area to label, at (`x`, `y`) in map px. */
+/** A stand or a zone to label, at (`x`, `y`) in map px. */
 export interface MapLabelPoint {
   id: string;
   name: string;
@@ -872,12 +872,12 @@ export interface MapLabelPoint {
 }
 
 /**
- * Every name the map shows, the stands' (and on which side) and the areas' (and where), and
+ * Every name the map shows, the stands' (and on which side) and the zones' (and where), and
  * the stands close together that share a picker (`standGroups`).
  */
 export interface PlacedMapLabels {
   stands: Map<string, StandLabelLayout>;
-  areas: Map<string, { text: string; rect: Rect }>;
+  zones: Map<string, { text: string; rect: Rect }>;
   groups: Map<string, readonly string[]>;
 }
 
@@ -910,7 +910,7 @@ export function sheetCovers(
 /**
  * Whether a marker at (`x`, `y`) shows its plate: its 48 px target is clear of `covered`
  * (`sheetCovers`), so no plate is drawn out from under the sheet (a hunter's plate;
- * `placeMapLabels` places the stands' and areas' names).
+ * `placeMapLabels` places the stands' and zones' names).
  */
 export const plateClear = (x: number, y: number, covered: readonly Rect[]) =>
   !covered.some((r) => rectsOverlap(r, standTarget(x, y)));
@@ -918,13 +918,13 @@ export const plateClear = (x: number, y: number, covered: readonly Rect[]) =>
 /**
  * Which names a map `mapWidth` px wide at `zoom` shows, and where (docs/DESIGN.md "Map chrome"
  * 8), the one rule for the app and the web: stands by `visibleLabels`, on the side
- * `standLabelLayout` picks (clear of the hunters and the other stands where it can be); then each area's name (`areaLabelBox`, at the point given for it)
- * by `placeAreaLabels`, giving way to every stand's 48 px target and every shown stand name, so
- * a tap on a stand never lands on an area's name. With `covered` (what the sheet and its footer
+ * `standLabelLayout` picks (clear of the hunters and the other stands where it can be); then each zone's name (`zoneLabelBox`, at the point given for it)
+ * by `placeZoneLabels`, giving way to every stand's 48 px target and every shown stand name, so
+ * a tap on a stand never lands on a zone's name. With `covered` (what the sheet and its footer
  * line take of the map, `sheetCovers`), the names give way to the sheet: a stand's name
- * goes on the side clear of it, else it hides, and an area's name moves or hides (`giveWay`)
+ * goes on the side clear of it, else it hides, and a zone's name moves or hides (`giveWay`)
  * rather than sit under the sheet. With `hunters`, their names go first (`placeHunterLabels`), and
- * every stand and area name gives way to each hunter's 48 px target and shown label, so no two
+ * every stand and zone name gives way to each hunter's 48 px target and shown label, so no two
  * names are ever drawn over each other. Ids missing from a map show no name. With them, at
  * every zoom, the stands whose targets overlap (`standGroups`). `textScale` is how many times
  * its 13 px size the text is drawn: the app follows the system text size up to 200%, where a
@@ -932,12 +932,12 @@ export const plateClear = (x: number, y: number, covered: readonly Rect[]) =>
  *
  * Hunters are the app's alone. The web never has a hunter's position (positions travel only over
  * the mesh, and the club API stores none: the web's "Out now" says "Live in the app only."), so
- * the web passes none and places stands and areas only; nor does it scale text (the browser's
+ * the web passes none and places stands and zones only; nor does it scale text (the browser's
  * zoom scales the whole map, so its `textScale` is 1).
  */
 export function placeMapLabels(
   stands: readonly MapLabelPoint[],
-  areas: readonly MapLabelPoint[],
+  zones: readonly MapLabelPoint[],
   mapWidth: number,
   zoom: number,
   selected?: string | null,
@@ -976,17 +976,17 @@ export function placeMapLabels(
     standLabels.set(stands[i]!.id, candidate.layout);
     obstacles.push(candidate.label);
   });
-  const boxes = areas.map((a) => ({ id: a.id, ...areaLabelBox(a.name, a.x, a.y, textScale) }));
-  const placed = placeAreaLabels(boxes, obstacles, zoom);
-  const areaLabels = new Map<string, { text: string; rect: Rect }>();
+  const boxes = zones.map((z) => ({ id: z.id, ...zoneLabelBox(z.name, z.x, z.y, textScale) }));
+  const placed = placeZoneLabels(boxes, obstacles, zoom);
+  const zoneLabels = new Map<string, { text: string; rect: Rect }>();
   for (const { id, text } of boxes) {
     const rect = placed.get(id);
-    if (rect) areaLabels.set(id, { text, rect });
+    if (rect) zoneLabels.set(id, { text, rect });
   }
   const hunterSides = new Map([...people].map(([id, { side }]) => [id, side]));
   return {
     stands: standLabels,
-    areas: areaLabels,
+    zones: zoneLabels,
     groups: standGroups(stands),
     hunters: hunterSides,
   };

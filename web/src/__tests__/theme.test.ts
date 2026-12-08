@@ -106,7 +106,7 @@ describe('web theme from @huntclub/design', () => {
     expect(css).not.toMatch(/letter-spacing/);
     // The one exception (UI Director, 2026-11-29): a zone's mixed-case name over the ground,
     // spaced by its own text style (text-zone-label), never the legacy layer.
-    expect(mapChrome.labels.area.letterSpacing).toBeGreaterThan(0);
+    expect(mapChrome.labels.zone.letterSpacing).toBeGreaterThan(0);
   });
 
   it('only pairs text and backgrounds at 4.5:1 or better', () => {

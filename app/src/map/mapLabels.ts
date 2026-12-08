@@ -103,7 +103,7 @@ export function mapLabels(
     [...placed.stands].map(([id, layout]) => [id, layout.side]),
   );
   const zoneLabels = zonePoints.flatMap(({ id, position, y }) => {
-    const label = placed.areas.get(id);
+    const label = placed.zones.get(id);
     return label
       ? [{ id, text: label.text, position, dy: label.rect.y + label.rect.height / 2 - y }]
       : [];
