@@ -63,9 +63,14 @@ export function DrawnShape({ state, onLight }: { state: DrawState; onLight: bool
 }
 
 /**
- * Each corner of the shape being drawn: a dot in a 48 px square (mapChrome.draw, as on the web).
+ * Each corner of the shape being drawn: a dot (mapChrome.draw, as on the web) in a 48 px square.
  * A tap selects it, or on the first corner closes the shape (the shared cornerTap); a drag
  * moves it, one Undo step per drag. The selected corner is the orange one.
+ *
+ * The dots are drawn by the map itself (`CornerDots`, a circle layer), from the same corners and
+ * in the same projection as the line through them and the cross, so a corner added at the cross
+ * sits exactly on it on iOS and Android (owner, 2026-12-08: on iOS a dot drawn as a marker view
+ * sat about 6 pt off its point). The markers are only the dots' 48 px tap targets and names.
  */
 export function CornerHandles({
   label,
@@ -82,12 +87,61 @@ export function CornerHandles({
 }) {
   return (
     <>
+      <CornerDots state={props.state} />
       {props.state.corners.map(([lon, lat], index) => (
         <Marker key={index} id={`corner-${index}`} lngLat={[lon, lat]} anchor="center">
           <CornerHandle {...props} group={label} index={index} at={{ lat, lon }} />
         </Marker>
       ))}
     </>
+  );
+}
+
+/** The corners' dots as map features: which is selected and which closes the shape. */
+export function cornerDotFeatures(state: DrawState): GeoJSON.FeatureCollection<GeoJSON.Point> {
+  return {
+    type: 'FeatureCollection',
+    features: state.corners.map((corner, index) => ({
+      type: 'Feature',
+      properties: { selected: state.selected === index, closes: closesShape(state, index) },
+      geometry: { type: 'Point', coordinates: corner },
+    })),
+  };
+}
+
+/**
+ * The dots, as the map draws them: the plate's colour inside an ink ring (twice as heavy on the
+ * corner that closes the shape, which is larger), the selected one orange. Their outer size is
+ * the corner's (mapChrome.draw.corner or .closes, a radius), as the web draws it.
+ */
+function CornerDots({ state }: { state: DrawState }) {
+  const ui = useUiTheme();
+  const data = useMemo(() => cornerDotFeatures(state), [state]);
+  const ring = UI_RING.width;
+  return (
+    <GeoJSONSource id="corner-dots" data={data}>
+      <Layer
+        id="corner-dots"
+        type="circle"
+        paint={{
+          'circle-radius': [
+            'case',
+            ['get', 'closes'],
+            mapChrome.draw.closes - 2 * ring,
+            mapChrome.draw.corner - ring,
+          ],
+          'circle-stroke-width': ['case', ['get', 'closes'], 2 * ring, ring],
+          'circle-color': ['case', ['get', 'selected'], ui.colors.primary, ui.colors.card],
+          'circle-stroke-color': [
+            'case',
+            ['get', 'selected'],
+            ui.colors['primary-edge'],
+            ui.colors.foreground,
+          ],
+          'circle-pitch-alignment': 'map',
+        }}
+      />
+    </GeoJSONSource>
   );
 }
 
@@ -111,8 +165,6 @@ function CornerHandle({
     dispatch({ type: 'move', index, to: lonLat(to), record: first }),
   );
   const selected = state.selected === index;
-  const closes = closesShape(state, index);
-  const radius = closes ? mapChrome.draw.closes : mapChrome.draw.corner;
   return (
     <View {...drag}>
       <Pressable
@@ -123,16 +175,7 @@ function CornerHandle({
         accessibilityState={{ selected }}
         onPress={() => dispatch(cornerTap(state, index))}
         style={styles.hit}
-      >
-        <View
-          style={[
-            styles.dot,
-            { width: radius * 2, height: radius * 2 },
-            closes && styles.closes,
-            selected && styles.selected,
-          ]}
-        />
-      </Pressable>
+      />
     </View>
   );
 }
@@ -314,14 +357,6 @@ const useStyles = makeUiStyles((ui) => ({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  // A corner as the web draws it: the plate's colour inside an ink ring; the selected one orange.
-  dot: {
-    borderRadius: ui.radius.full,
-    backgroundColor: ui.colors.card,
-    borderColor: ui.colors.foreground,
-    borderWidth: UI_RING.width,
-  },
-  closes: { borderWidth: UI_RING.width * 2 },
   // The whole shape's handle: a corner's plate and ring, a marker's size, the move arrows in ink.
   handle: {
     width: mapChrome.draw.handle.size,
@@ -333,7 +368,6 @@ const useStyles = makeUiStyles((ui) => ({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  selected: { backgroundColor: ui.colors.primary, borderColor: ui.colors['primary-edge'] },
   // A stand in hand: larger, over the map (its ring is StandSquare's selected one).
   lifted: { transform: [{ scale: mapChrome.markers.lifted.scale }] },
   selectedStand: {

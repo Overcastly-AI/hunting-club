@@ -23,6 +23,16 @@ export type MapResetInput = {
   savedMaps?: readonly { bounds: Bounds; downloadedAt: number | null }[] | undefined;
 };
 
+/** The area downloaded to this phone most recently (a pack still downloading never counts). */
+export function latestSavedMap(savedMaps: MapResetInput['savedMaps']): Bounds | null {
+  let latest: { bounds: Bounds; downloadedAt: number } | undefined;
+  for (const map of savedMaps ?? []) {
+    if (map.downloadedAt !== null && (!latest || map.downloadedAt > latest.downloadedAt))
+      latest = { bounds: map.bounds, downloadedAt: map.downloadedAt };
+  }
+  return latest?.bounds ?? null;
+}
+
 /**
  * Where the reset goes: you, else the club's ground, else the last area downloaded, else nowhere
  * new. A free party has no ground of its own (no line, pack or stands), so it falls through to
@@ -31,28 +41,9 @@ export type MapResetInput = {
 export function mapResetTarget({ you, ground, savedMaps }: MapResetInput): MapResetTarget {
   if (you) return { kind: 'you', center: you };
   if (ground) return { kind: 'ground', bounds: ground };
-  let latest: { bounds: Bounds; downloadedAt: number } | undefined;
-  for (const map of savedMaps ?? []) {
-    if (map.downloadedAt !== null && (!latest || map.downloadedAt > latest.downloadedAt))
-      latest = { bounds: map.bounds, downloadedAt: map.downloadedAt };
-  }
-  return latest ? { kind: 'savedMap', bounds: latest.bounds } : { kind: 'none' };
+  const saved = latestSavedMap(savedMaps);
+  return saved ? { kind: 'savedMap', bounds: saved } : { kind: 'none' };
 }
-
-/**
- * Where a club map opens (the web admin's club map, the app's club map editor): on the club's
- * ground first, its property line or else its areas and stands, even with a fix elsewhere (UI
- * Director, 2026-12-06: a club opens on its property); with no ground, where the reset goes.
- */
-export const clubMapOpening = (input: MapResetInput): MapResetTarget =>
-  input.ground ? { kind: 'ground', bounds: input.ground } : mapResetTarget(input);
 
 /** The camera a reset leaves the map at: north up and flat, whatever it centres on. */
 export const MAP_RESET_CAMERA = { bearing: 0, pitch: 0 } as const;
-
-/**
- * A club map with nowhere to open (no fix, no ground, no saved area) asks the admin to find
- * their land (FIND_YOUR_LAND: search, or use my location) instead of showing the whole US in
- * silence (UAT 2026-12-05). The app's club map editor and the web admin's club map both ask it.
- */
-export const asksToFindLand = (target: MapResetTarget): boolean => target.kind === 'none';

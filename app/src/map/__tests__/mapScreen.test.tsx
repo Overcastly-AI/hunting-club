@@ -73,16 +73,23 @@ import { sizes, spacing } from '../../theme';
 import { migrate, migrations, type SqlDatabase } from '../../db';
 import { createTestDatabase } from '../../test-utils/nodeSqlite';
 import { createMapDataStore } from '../dataSource';
-import { baseOf, CONTINENTAL_US_VIEW } from '../basemaps';
+import { baseOf } from '../basemaps';
+import { REGION_START } from '../useMapOpening';
 import { BASEMAP_THUMBS } from '../basemapThumbs';
 import { CENTER_ON_ME_ZOOM, boundsAround, groundPoint } from '../geo';
 import type { MapPack } from '../mapPacks';
 import { NOW, hunterFixture, openStandFixture } from '../../test-utils/mapFixtures';
 import { hitHeight, slopOf } from '../../test-utils/a11yAudit';
 import { inTheme } from '../../test-utils/themeAudit';
-import { COMPASS_HEIGHT, COMPASS_WORDS } from '../components/MapCompass';
+import {
+  COMPASS_HEIGHT,
+  COMPASS_INSET,
+  COMPASS_WIDTH,
+  COMPASS_WORDS,
+} from '../components/MapCompass';
 import {
   CONTROL_LABELS,
+  CONTROL_SHORT_LABELS,
   GROUP_CELL,
   GROUP_WIDTH,
   groupSurface,
@@ -261,9 +268,9 @@ function pillRect(): Rect {
 function compassRect(): Rect {
   const wrapper = flat(byId('map-chrome-compass'));
   return {
-    x: SCENE.width - num(wrapper.right) - GROUP_WIDTH,
+    x: SCENE.width - num(wrapper.right) - COMPASS_WIDTH,
     y: num(wrapper.top),
-    width: GROUP_WIDTH,
+    width: COMPASS_WIDTH,
     height: COMPASS_HEIGHT,
   };
 }
@@ -1808,7 +1815,8 @@ describe('the compass', () => {
     // Clear of the group: its top is under the group's bottom edge.
     const group = stackRect();
     expect(compassRect().y).toBeGreaterThan(group.y + group.height);
-    expect(compassRect().x).toBe(group.x);
+    // Centred under the group (its square dial is narrower than the named cells).
+    expect(compassRect().x).toBe(group.x + COMPASS_INSET);
   });
 
   it('turns its N against the map, and says the bearing', async () => {
@@ -1848,7 +1856,11 @@ describe('the compass', () => {
     await showMap();
     const cell = compass();
     expect(hitHeight(cell)).toBeGreaterThanOrEqual(sizes.minTapTarget);
-    expect(flat(cell)).toMatchObject({ ...groupSurface(uiThemes.dark), height: COMPASS_HEIGHT });
+    expect(flat(cell)).toMatchObject({
+      ...groupSurface(uiThemes.dark),
+      width: COMPASS_WIDTH,
+      height: COMPASS_HEIGHT,
+    });
   });
 
   it('draws a two-toned needle under an Archivo N, from theme tokens', async () => {
@@ -1885,11 +1897,15 @@ describe('Reset the map', () => {
   /** A free party's radio: no club, so no ground of its own. */
   const partyRadio = (): CheckInRadio => ({ ...clubRadio(), audience: 'party', club: undefined });
 
-  it('is where Find me was, says what it does, and is a 48 px target', async () => {
+  it('is Find me, says what it does, shows its name, and is a 48 px target', async () => {
     await showMap();
     expect(reset().props.accessibilityHint).toBe(RESET_HINT);
     expect(hitHeight(reset())).toBeGreaterThanOrEqual(sizes.minTapTarget);
-    expect(screen.queryByRole('button', { name: /^Find me$/ })).toBeNull();
+    // One Find me (the reset), its name drawn under its crosshair.
+    expect(screen.getAllByRole('button', { name: /^Find me$/ })).toHaveLength(1);
+    expect(
+      within(reset()).getByText(CONTROL_SHORT_LABELS.reset, { includeHiddenElements: true }),
+    ).toBeTruthy();
   });
 
   it('centres on you, north up and flat, with a fix', async () => {
@@ -2001,10 +2017,10 @@ describe('where the map opens (no view asked for)', () => {
     expect(options).toMatchObject({ duration: 0, ...MAP_RESET_CAMERA });
   });
 
-  it('on the continental US only with nothing known, and flies to the first fix', async () => {
+  it("on the phone's region with nothing known (never the whole US), and flies to the first fix", async () => {
     mockLocation.position = null;
     await showMap({ radio: partyRadio(), initialView: null });
-    expect(opened()).toEqual(CONTINENTAL_US_VIEW);
+    expect(opened()).toEqual(REGION_START);
     expect(fakeCamera.fitBounds).not.toHaveBeenCalled();
     expect(fakeCamera.flyTo).not.toHaveBeenCalled();
     // Location already allowed: the fix comes in with no tap.

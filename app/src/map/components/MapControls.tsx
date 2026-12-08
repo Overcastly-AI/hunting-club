@@ -1,27 +1,44 @@
 import { mapChrome, UI_BORDER_WIDTH } from '@huntclub/design';
 import { APP_LABELS, SEARCH_CONTROL } from '@huntclub/shared';
 import { Fullscreen, Layers, LocateFixed, Search, type LucideIcon } from 'lucide-react-native';
-import { Pressable, View } from 'react-native';
+import { Pressable, Text, View } from 'react-native';
 
-import { makeUiStyles, useUiTheme, type UiTheme } from '../../theme';
+import { makeUiStyles, uiText, useUiTheme, type UiTheme } from '../../theme';
 import { hitSlop } from '../../ui';
 import { ControlIcon } from '../../ui/icon';
 
-/** Each control's spoken name; Map layers and Fit property are the shared APP_LABELS the web's. */
+/** Each control's spoken name: the shared APP_LABELS and SEARCH_CONTROL, the web's too. */
 export const CONTROL_LABELS = {
   layers: APP_LABELS.layers,
-  reset: 'Reset the map',
+  reset: APP_LABELS.findMe,
+  /** Find me alone, where a map has no reset (drawing: FindMeControl). */
+  findMe: APP_LABELS.findMe,
   fitProperty: APP_LABELS.fitProperty,
   search: SEARCH_CONTROL,
 } as const;
 
-/** What Reset the map does (the shared `mapResetTarget` order), said after its name. */
-export const RESET_HINT =
-  "Turns the map north up and flat and centres it on you, else on your club's ground or the map you saved last";
+/**
+ * Each control's short name, drawn under its icon (owner, 2026-12-08: icons alone were not
+ * understood). Each is part of its spoken name, so what is seen is what is said.
+ */
+export const CONTROL_SHORT_LABELS = {
+  layers: 'Layers',
+  reset: APP_LABELS.findMe,
+  findMe: APP_LABELS.findMe,
+  fitProperty: 'Property',
+  search: 'Search',
+} as const satisfies Record<keyof typeof CONTROL_LABELS, string>;
 
-/** The group's cells: a full tap target square (`mapChrome.iconGroup`). */
+/**
+ * What Find me (the map's reset) does, said after its name: the shared `mapResetTarget` order,
+ * and the map back north up and flat.
+ */
+export const RESET_HINT =
+  "Centres the map on you, else on your club's ground or the map you saved last, and turns it north up and flat";
+
+/** The group's cells: a full tap target, wide enough for its short name (`mapChrome.iconGroup`). */
 export const GROUP_CELL = {
-  width: mapChrome.iconGroup.cell,
+  width: mapChrome.iconGroup.labelledWidth,
   height: mapChrome.iconGroup.cell,
 } as const;
 
@@ -65,66 +82,75 @@ export const controlCells = (shown: { fitProperty: boolean; search: boolean }) =
 
 /**
  * The right-edge icon group (redesign spec 6.8, MapIconGroup): one HUD surface, radius lg, its
- * cells 48 px square divided by 1 px hairlines: Layers and Reset the map, each with a
- * spoken name. No zoom buttons (pinch and double-tap zoom). Reset the map is what Find me was,
- * grown into the one way back: it keeps Find me's place and crosshair (it finds you first), and
- * also turns the map north up and flat. Fit property frames the club's ground (as the web's map
- * controls do), where there is one. The compass (MapCompass) sits under the group. The club map
- * editor adds Search for a place under them.
+ * cells a full tap target divided by 1 px hairlines, each icon with its short name under it and a
+ * spoken name: Layers and Find me. No zoom buttons (pinch and double-tap zoom). Find me is the
+ * map's one way back (the reset): it centres the map on you (finding you first), else on the
+ * club's ground, and turns it north up and flat. Fit property frames the club's ground (as the
+ * web's map controls do), where there is one. The compass (MapCompass) sits under the group. The
+ * club map editor adds Search for a place under them.
  */
 export function MapControls({ onLayers, onReset, onFitProperty, onSearch }: Props) {
   const styles = useStyles();
   return (
     <View style={styles.group}>
-      <Cell label={CONTROL_LABELS.layers} onPress={onLayers} icon={Layers} />
-      <Cell
-        label={CONTROL_LABELS.reset}
-        hint={RESET_HINT}
-        onPress={onReset}
-        icon={LocateFixed}
-        divided
-      />
+      <ControlCell control="layers" onPress={onLayers} icon={Layers} />
+      <ControlCell control="reset" hint={RESET_HINT} onPress={onReset} icon={LocateFixed} divided />
       {onFitProperty ? (
-        <Cell
-          label={CONTROL_LABELS.fitProperty}
-          onPress={onFitProperty}
-          icon={Fullscreen}
-          divided
-        />
+        <ControlCell control="fitProperty" onPress={onFitProperty} icon={Fullscreen} divided />
       ) : null}
-      {onSearch ? (
-        <Cell label={CONTROL_LABELS.search} onPress={onSearch} icon={Search} divided />
-      ) : null}
+      {onSearch ? <ControlCell control="search" onPress={onSearch} icon={Search} divided /> : null}
     </View>
   );
 }
 
-function Cell({
-  label,
+/**
+ * One cell of the group: its icon over its short name (13 px, fixed like the compass's N, as the
+ * group is fixed chrome; the spoken name follows the phone's text size), on the HUD.
+ */
+export function ControlCell({
+  control,
   hint,
   onPress,
   icon,
   divided,
+  busy,
 }: {
-  label: string;
+  control: keyof typeof CONTROL_LABELS;
   hint?: string;
   onPress: () => void;
   icon: LucideIcon;
   /** A hairline above it, between it and the cell before. */
   divided?: boolean;
+  /** Working on it (Find me looking for a GPS fix): dimmed, and said as busy. */
+  busy?: boolean;
 }) {
   const styles = useStyles();
   const ui = useUiTheme();
   return (
     <Pressable
       accessibilityRole="button"
-      accessibilityLabel={label}
+      accessibilityLabel={CONTROL_LABELS[control]}
       accessibilityHint={hint}
+      accessibilityState={busy ? { busy } : undefined}
       onPress={onPress}
       hitSlop={hitSlop(GROUP_CELL.height, GROUP_CELL.width)}
-      style={({ pressed }) => [styles.cell, divided && styles.divided, pressed && styles.pressed]}
+      style={({ pressed }) => [
+        styles.cell,
+        divided && styles.divided,
+        (pressed || busy) && styles.pressed,
+      ]}
     >
       <ControlIcon icon={icon} size={ui.control.icon} color={ui.colors.foreground} />
+      <Text
+        testID="control-short-label"
+        maxFontSizeMultiplier={1}
+        numberOfLines={1}
+        style={styles.short}
+        accessibilityElementsHidden
+        importantForAccessibility="no"
+      >
+        {CONTROL_SHORT_LABELS[control]}
+      </Text>
     </Pressable>
   );
 }
@@ -132,10 +158,11 @@ function Cell({
 const useStyles = makeUiStyles((ui) => ({
   group: groupSurface(ui),
   cell: {
-    height: GROUP_CELL.height,
+    minHeight: GROUP_CELL.height,
     alignItems: 'center',
     justifyContent: 'center',
   },
+  short: { ...uiText('badge'), color: ui.colors.foreground },
   divided: { borderTopWidth: UI_BORDER_WIDTH, borderColor: ui.colors.border },
   pressed: { backgroundColor: ui.colors.accent },
 }));

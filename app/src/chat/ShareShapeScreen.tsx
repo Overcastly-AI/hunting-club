@@ -33,14 +33,16 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { useClubMapPacks } from '../club/ClubProvider';
+import { useClubGround, useClubMapPacks } from '../club/ClubProvider';
 import { Cross } from '../club/edit/Cross';
 import { CornerHandles } from '../club/edit/EditLayers';
 import {
   EditPill,
   ErrorText,
+  PILL_BOTTOM,
   HowText,
   openMapCross,
+  openMapPadding,
   PanelStatus,
   PanelTools,
   PillButton,
@@ -50,15 +52,18 @@ import {
 } from '../club/edit/ShapeTools';
 import type { MapFrame } from '../club/edit/useMapDrag';
 import { useReduceMotion } from '../hooks/useReduceMotion';
-import { CONTINENTAL_US_VIEW, DEFAULT_BASEMAP_LAYER } from '../map/basemaps';
+import { DEFAULT_BASEMAP_LAYER } from '../map/basemaps';
 import { useMapStyle } from '../map/useMapStyle';
-import { clubPackFor } from '../map/clubGround';
+import { clubPackFor, PROPERTY_FIT_PAD, propertyBounds } from '../map/clubGround';
+import { FindMeControl } from '../map/components/FindMeControl';
+import { initialViewOf } from '../map/resetCamera';
+import { useMapOpening } from '../map/useMapOpening';
 import { DetentSheet } from '../map/components/DetentSheet';
 import { FLAT_NORTH_UP, MAP_CHROME_OFF } from '../map/components/MapLayers';
 import { SharedShapesLayer } from '../map/components/SharedShapesLayer';
 import { CENTER_ON_ME_ZOOM, cameraViewOf, groundPoint, type CameraView } from '../map/geo';
 import { useYourLocation } from '../map/useYourLocation';
-import { makeUiStyles, uiText } from '../theme';
+import { makeUiStyles, spacing, uiText } from '../theme';
 import { TextField } from '../ui';
 import { ChatRadioContext, ChatSendError, nameOf, sendShape } from './ChatRadio';
 import { chatStore } from './chatStore';
@@ -96,7 +101,7 @@ export function ShareShapeScreen({
   const window = useWindowDimensions();
   const reduceMotion = useReduceMotion();
   const radio = useContext(ChatRadioContext);
-  const { locate } = useYourLocation();
+  const { position: you, locate } = useYourLocation();
   const cameraRef = useRef<CameraRef>(null);
   const name = radio ? nameOf(radio, peer) : `!${peer.toString(16)}`;
   const isPin = kind === SharedShapeKind.Pin;
@@ -116,6 +121,13 @@ export function ShareShapeScreen({
 
   const clubPack = clubPackFor(useClubMapPacks(), DEFAULT_BASEMAP_LAYER);
   const { style: mapStyle } = useMapStyle(DEFAULT_LAYER_CHOICES, clubPack);
+  const ground = useClubGround();
+  // Opens where every map opens (the shared mapOpening): the club's ground, you, where the phone
+  // last was, or its region; never the whole country.
+  const opening = useMapOpening({
+    ground: propertyBounds({ boundary: ground?.boundary, areas: ground?.areas, pack: clubPack }),
+    you,
+  });
   const frame: MapFrame | null = view ? { view, size } : null;
   const short = isShortWindow(window.width, window.height);
   const mapTop = insets.top;
@@ -126,8 +138,15 @@ export function ShareShapeScreen({
   const sheet = sheetLayout(sheetMap, detent, 'editor', short);
   const cross = openMapCross(sheetMap, sheet, { top: mapTop, left: insets.left });
   const atCross = frame ? groundPoint(cross, frame.view, frame.size) : null;
+  // The open map (openMapPadding): a ground opens fitted in it.
+  const openPadding = openMapPadding(sheet, PROPERTY_FIT_PAD, {
+    top: mapTop,
+    right: insets.right,
+    bottom: insets.bottom,
+    left: insets.left,
+  });
 
-  // Opens on where the phone is (and for "Pin where I am" puts the pin there), else the US.
+  // Then flies to where the phone is once it is found (and for "Pin where I am" puts the pin there).
   const goTo = (at: LatLon) =>
     cameraRef.current?.flyTo({ center: [at.lon, at.lat], zoom: CENTER_ON_ME_ZOOM });
   const located = (at: LatLon | null, placePin: boolean) => {
@@ -221,8 +240,9 @@ export function ShareShapeScreen({
               label={PUT_AT_CROSS}
               disabled={!atCross}
               onPress={() => atCross && placePin(atCross)}
+              words
             />
-            <Tool icon={LocateFixed} label={shapeCopy.useMyLocation} onPress={findMe} />
+            <Tool icon={LocateFixed} label={shapeCopy.useMyLocation} onPress={findMe} words />
           </>
         ),
         body: (
@@ -264,7 +284,7 @@ export function ShareShapeScreen({
         onPress={onMapPress}
         onLongPress={onMapPress}
       >
-        <Camera ref={cameraRef} initialViewState={CONTINENTAL_US_VIEW} />
+        <Camera ref={cameraRef} initialViewState={initialViewOf(opening, openPadding)} />
         {drawn ? (
           <SharedShapesLayer id="share-draft" shapes={[{ id: 'draft', shape: drawn }]} />
         ) : null}
@@ -281,6 +301,16 @@ export function ShareShapeScreen({
       </Map>
 
       <Cross at={cross} />
+
+      <FindMeControl
+        locate={locate}
+        onFound={goTo}
+        style={{
+          position: 'absolute',
+          top: mapTop + PILL_BOTTOM + spacing.sm,
+          right: insets.right + mapChrome.inset,
+        }}
+      />
 
       <EditPill
         title={title}

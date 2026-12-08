@@ -65,7 +65,7 @@ import {
   MAP_DATA_WORDS,
   MAP_LAYER_GROUP_LABELS,
   mapLegends,
-  mapResetTarget,
+  mapOpening,
   OPACITY_STEP_LABELS,
   openLegend,
   OPACITY_STEPS,
@@ -717,7 +717,7 @@ export function ClubMap(props: {
   };
   // Find your land (the shared asksToFindLand, as the app's club map editor asks it): an
   // interactive map with no ground to open on, not yet moved, asks where the land is instead of
-  // showing the lower 48 in silence; Search (the stack's) asks the same at any time.
+  // showing its regional default in silence; Search (the stack's) asks the same at any time.
   const [searching, setSearching] = useState(false);
   const [findClosed, setFindClosed] = useState(false);
   const findLand =
@@ -725,7 +725,7 @@ export function ClubMap(props: {
     !findClosed &&
     !view &&
     !props.empty &&
-    asksToFindLand(mapResetTarget({ ground: bounds }));
+    asksToFindLand(mapOpening({ ground: bounds }));
   const searchMode =
     interactive && !props.editing && !props.covered && projection
       ? searching
@@ -1273,7 +1273,7 @@ function MapControls(
           <>
             <ButtonGroupSeparator orientation="horizontal" />
             <ControlCell
-              label="Find me"
+              label={APP_LABELS.findMe}
               icon={LocateFixed}
               busy={locating === 'busy'}
               onClick={locate}

@@ -285,7 +285,7 @@ The app has three tabs (Map, Chat, Club) plus Check In (opened from the map's sh
 - Full-screen offline basemap; for clubs, the club boundary, acreage label and club areas. Water and road labels and a 500 ft scale bar.
 - Top bar: party or club button beside one conditions panel showing Sunrise · Sunset, wind direction and speed with a "blowing toward" arrow, and temperature.
 - Mesh status line: "Mesh: 3 radios · heard 12s ago". Tapping it opens radio details.
-- Right-side controls: map layers and Reset the map (north up, flat, centred on you or the club's ground), with an always-shown compass under them that turns the map north up.
+- Right-side controls: map layers and Find me (the map's reset: centred on you or the club's ground, north up and flat), each icon with its short name under it, with an always-shown compass under them that turns the map north up.
 - Hunter markers: initials in a circle with a freshness ring, plus the stand, spot or area name (or "On the move") and "2 min ago". Club open stands: icon by stand type plus "Open".
 - Your marker: an orange dot with a pulse and a scent cone pointing downwind, labeled "Your scent".
 - Bottom sheet when checked in: "Checked in at" plus the stand, spot or area name (or "On the move") and time since check-in; **Ask for a Hand** (gold outline, "Pings your party" / "Pings club members"); **Check Out** (orange); a "Change mode" control; a "Log a harvest · Private" row.
