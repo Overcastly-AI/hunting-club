@@ -23,7 +23,7 @@ import {
   RESEND_CODE_COOLDOWN_SECONDS,
   signInCopy,
 } from '@huntclub/shared';
-import { act, fireEvent, render, screen, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { adminApi } from '../api/admin';
 import { App } from '../App';
 import { PAGES } from '../shell/routes';
@@ -40,7 +40,7 @@ import {
   SIGNED_IN,
   testCode,
 } from '../testing/fakeClubApi';
-import { go, openAt, renderSignedIn } from '../testing/app';
+import { BUSY, findLoaded, go, openAt, renderSignedIn, settled } from '../testing/app';
 import { accountButton, requestCode, signIn } from '../testing/shell';
 import { statCells, statGrid } from '../testing/stats';
 import { tableRows } from '../testing/tables';
@@ -68,11 +68,14 @@ import { creditOf, shownCredit } from '../testing/credit';
 /** An Empty block (a page's empty state). */
 const EMPTY = '[data-slot="empty"]';
 
+/** The Stands page's table of stands as it shows now (maybe what it last loaded). */
+const standsTable = () => screen.getByRole('table', { name: 'Stands' });
+
 /**
- * The Stands page's table of stands, once it shows. A stand's name is also drawn on the map
- * beside it, so a test reads names from the table.
+ * The Stands page's table of stands, once it shows loaded. A stand's name is also drawn on the
+ * map beside it, so a test reads names from the table.
  */
-const standsList = () => screen.findByRole('table', { name: 'Stands' });
+const standsList = () => findLoaded(standsTable);
 
 /** Every call that changes club data on the server: none may run just from opening a page. */
 const WRITES = [
@@ -475,6 +478,8 @@ describe('club pages', () => {
       go('#/harvests');
       // The 2026–27 season: 1 September 2026 to 31 January 2027.
       fireEvent.change(await screen.findByLabelText('Season'), { target: { value: '2026' } });
+      // Its harvests are in (Export CSV is unavailable until they are).
+      await settled();
     }
     /** Waits for the season's Total Card to read `count` (a bare number shows elsewhere too). */
     const expectHarvestCount = (count: number) =>
@@ -555,7 +560,8 @@ describe('club pages', () => {
     });
 
     it('shows the estimate, starts a build, and then shows it building', async () => {
-      await openMaps();
+      // Slow, so the list read after the build is the reloaded one, not the list before it.
+      await openMaps(sampleData(), servicesFor(fakeClubClient(sampleData(), { slow: true })));
       const dialog = await openBuildDialog();
       fireEvent.click(within(dialog).getByRole('radio', { name: 'Aerial' }));
       expect(within(dialog).getByRole('list', { name: 'Estimate' }).textContent).toMatch(
@@ -869,7 +875,8 @@ describe('errors, empty states and navigation', () => {
   });
 
   it('opens a page on what it last loaded at once, and refreshes it behind (stale-while-revalidate)', async () => {
-    const client = fakeClubClient(sampleData());
+    // Slow, so the fresh list is read only once it has landed, never the cached one before it.
+    const client = fakeClubClient(sampleData(), { slow: true });
     renderApp(undefined, servicesFor(client));
     await signIn();
     go('#/stands');
@@ -883,9 +890,11 @@ describe('errors, empty states and navigation', () => {
       .spyOn(client, 'listStands')
       .mockReturnValue(new Promise((resolve) => (answer = resolve)));
     go('#/stands');
-    const cached = within(await standsList());
-    expect(cached.getByText('Big Oak Ladder')).toBeTruthy();
+    const shown = await waitFor(standsTable);
+    expect(within(shown).getByText('Big Oak Ladder')).toBeTruthy();
     expect(screen.queryByText(LOADING_LABEL)).toBeNull();
+    // Said honestly: the list is still loading behind (aria-busy) until the fresh one lands.
+    expect(shown.closest(BUSY)).toBeTruthy();
     expect(loads).toHaveBeenCalledTimes(1);
     // The fresh list replaces it when it lands.
     await act(async () => answer([{ ...first!, name: 'Big Oak Double' }, ...rest]));

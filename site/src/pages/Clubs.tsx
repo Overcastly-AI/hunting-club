@@ -1,6 +1,14 @@
-import { CLUB_PRICING } from '@huntclub/shared';
+import {
+  CLUB_GROUND,
+  CLUB_PRICING,
+  LOCATION_POLICY_HINTS,
+  LOCATION_POLICY_LABELS,
+  LOCATION_SHARING_TITLE,
+} from '@huntclub/shared';
 import { Actions, Band, LinkButton, PageHead, Rows, SectionHead, Steps } from '../layout';
 import { CLUB_PRICE_LINE, PAGE_PATHS, START_A_CLUB } from '../routes';
+
+const { exact: EXACT, zone: ZONE_ONLY } = LOCATION_POLICY_LABELS;
 
 const SEE_PRICING = { label: 'See club pricing', href: PAGE_PATHS.pricing };
 
@@ -14,7 +22,7 @@ export const QUESTIONS = [
 const STEPS = [
   {
     title: 'Create the club',
-    text: 'Sign in on the web with a code sent to your email, name the club and draw its stands and areas.',
+    text: 'Sign in on the web with a code sent to your email, name the club and draw its properties, zones and stands.',
   },
   {
     title: 'Invite by link or QR code',
@@ -22,7 +30,7 @@ const STEPS = [
   },
   {
     title: 'Hunt',
-    text: 'Members check in at a stand, in an area, at a spot or on the move, and everyone sees the shared map.',
+    text: 'Members check in at a stand, in a zone, at a spot or on the move, and everyone sees the shared map.',
   },
 ];
 
@@ -32,8 +40,12 @@ const FEATURES = [
     text: 'A tablet on the clubhouse wall shows who is in which stand and who is overdue. It replaces the paper sign-in sheet.',
   },
   {
-    title: 'Stands and areas',
-    text: 'Draw the property line, stands and named areas like "North 40". Stands show open or occupied.',
+    title: 'Properties, zones and stands',
+    text: `Draw ${CLUB_GROUND} like "North 40", and the stands, which show open or occupied.`,
+  },
+  {
+    title: LOCATION_SHARING_TITLE,
+    text: `The admin chooses ${EXACT} or ${ZONE_ONLY}. Under ${ZONE_ONLY}: ${LOCATION_POLICY_HINTS.zone}`,
   },
   {
     title: 'Roster and roles',
@@ -41,7 +53,7 @@ const FEATURES = [
   },
   {
     title: 'Offline map pack',
-    text: 'A high-resolution offline map of your property, downloaded to every member’s phone.',
+    text: 'A high-resolution offline map of each property, downloaded to every member’s phone.',
   },
   {
     title: 'Safety for the whole club',

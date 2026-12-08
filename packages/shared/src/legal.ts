@@ -3,7 +3,16 @@
 // reviews them; every screen that shows them must show LEGAL_DRAFT_NOTICE too.
 import { APP_NAME } from './app';
 import { CLOUD_ENVIRONMENTS } from './cloud';
+import {
+  ADD_EXACT_SPOT,
+  DEFAULT_LOCATION_POLICY,
+  LOCATION_POLICY_HINTS,
+  LOCATION_POLICY_LABELS,
+  LOCATION_SHARING_TITLE,
+  SHOW_EXACT_LOCATION,
+} from './locationPrivacy';
 import { FREE_PARTY_MAX_MEMBERS } from './pricing';
+import { CLUB_GROUND } from './properties';
 
 export const LEGAL_DRAFT_NOTICE = 'Draft, pending owner review';
 
@@ -27,6 +36,8 @@ export interface LegalDoc {
 /** Where club data is stored (the one cloud environment so far). */
 const CLUB_DATA_REGION = CLOUD_ENVIRONMENTS.dev.region;
 
+const { exact: EXACT, zone: ZONE_ONLY } = LOCATION_POLICY_LABELS;
+
 const QUESTIONS: LegalSection = {
   heading: 'Questions',
   paragraphs: [
@@ -41,15 +52,24 @@ export const privacyPolicy: LegalDoc = {
     {
       heading: 'Free hunters',
       paragraphs: [
-        'If you hunt with a party and not a club, you have no account. The app never contacts our servers for you, and nothing about you is stored on them.',
-        'Maps come straight from public USGS servers.',
+        'If you hunt with a party and not a club, you have no account, and nothing about you is stored on our servers.',
+        'Maps come from public map services (USGS, OpenFreeMap and open elevation data on Amazon Web Services). Contour lines and public land come from our own map server, which serves map tiles only and needs no account.',
       ],
     },
     {
       heading: 'Your location',
       paragraphs: [
-        'Your location is shared only while you are checked in, unless you change that in settings.',
+        'Your location is shared only while you are checked in. When you are not checked in, nothing is shared.',
         'It goes over the radio mesh to your party or club. Only the last-known position is kept; there is no location history.',
+      ],
+    },
+    {
+      heading: LOCATION_SHARING_TITLE,
+      paragraphs: [
+        `A party outside a club shares each checked-in hunter's exact location. In a club, the club admin chooses how much checked-in members share: ${EXACT} or ${ZONE_ONLY}. New clubs start on ${LOCATION_POLICY_LABELS[DEFAULT_LOCATION_POLICY]}.`,
+        `${EXACT}: ${LOCATION_POLICY_HINTS.exact} Nobody can choose to share only their zone.`,
+        `${ZONE_ONLY}: ${LOCATION_POLICY_HINTS.zone} Your phone works out which zone you are in by itself and sends only the property and zone; it still shows you your own position. To share your exact location, turn on ${SHOW_EXACT_LOCATION}. That choice is kept on your phone, not on our servers.`,
+        "Ask for a Hand always shares your exact location while it is open, whatever the club's setting. When you say you're OK or check out, sharing goes back to the club's setting and your own choice.",
       ],
     },
     {
@@ -63,13 +83,23 @@ export const privacyPolicy: LegalDoc = {
       heading: 'Harvests',
       paragraphs: [
         'Harvests you log are private. You choose, one harvest at a time, whether to share it with your party or club.',
+        `Under ${ZONE_ONLY}, a harvest you share sends only the zone, unless you use ${ADD_EXACT_SPOT} for that harvest.`,
+      ],
+    },
+    {
+      heading: 'What leaves your phone',
+      paragraphs: [
+        'Over the radio mesh, to your party or club: your check-ins and check-outs, your location or zone while you are checked in, chat and direct messages, Ask for a Hand, overdue alerts, the harvests you choose to share, and the pins, lines and areas you send in a direct message. These go radio to radio and never pass through our servers.',
+        `To the club service, for club members only and only with signal: your email address to sign in, the club's setup when an admin changes it, and which version of the app you have, so the admin knows when ${ZONE_ONLY} can be used. Your location, check-ins and messages are not sent to the club service.`,
+        'With signal, the app also asks the US National Weather Service for the forecast near you.',
       ],
     },
     {
       heading: 'Clubs',
       paragraphs: [
         'Club members sign in with an email address and a one-time code. There is no password.',
-        `Club data (the club, its members, stands, areas, invites, subscription, club radio key and shared harvests) is stored with Amazon Web Services (AWS) in the ${CLUB_DATA_REGION} region. The club service checks your club role on every request.`,
+        `A club can have ${CLUB_GROUND}.`,
+        `Club data (the club, its members, properties, zones, stands, ${LOCATION_SHARING_TITLE.toLowerCase()} setting, invites, subscription, club radio key and shared harvests) is stored with Amazon Web Services (AWS) in the ${CLUB_DATA_REGION} region. The club service checks your club role on every request.`,
         'The app works in the field without the internet; the club service is never needed there.',
       ],
     },
@@ -112,7 +142,7 @@ export const termsOfUse: LegalDoc = {
     {
       heading: 'Clubs',
       paragraphs: [
-        "A club's admin manages its members, stands, areas and map packs, and pays for the club through Stripe.",
+        `A club's admin manages its members, properties, zones, stands, ${LOCATION_SHARING_TITLE.toLowerCase()} and map packs, and pays for the club through Stripe.`,
       ],
     },
     QUESTIONS,

@@ -9,8 +9,10 @@ export type AsyncState<T> =
   /**
    * `stale`: the last good value, shown because a reload failed (e.g. offline). `loadedAt`: when
    * the value came from the club service (ms), earlier than now while a cached one shows.
+   * `refreshing`: a load is under way behind the value shown (a cached or earlier value), so
+   * what shows may still change: the page marks it aria-busy (`Loadable`).
    */
-  | { status: 'ready'; value: T; stale?: boolean; loadedAt?: number }
+  | { status: 'ready'; value: T; stale?: boolean; loadedAt?: number; refreshing?: true }
   | { status: 'error'; message: string }
   /** The person runs no club yet: not an error, the page asks them to create one. */
   | { status: 'noClub' }
@@ -44,11 +46,21 @@ export const isOffline = (error: unknown) =>
 
 export const LOAD_ERROR = 'Could not load this.';
 
-const ready = <T>(kept: CachedValue<T>, stale?: boolean): AsyncState<T> => ({
+/**
+ * True while what a query shows may still change: its first load, or a load behind a cached or
+ * earlier value. Whatever shows the query's data marks itself aria-busy while this holds.
+ */
+export const isLoading = (state: AsyncState<unknown>): boolean =>
+  state.status === 'loading' || (state.status === 'ready' && state.refreshing === true);
+
+const ready = <T>(
+  kept: CachedValue<T>,
+  flags: { stale?: true; refreshing?: true } = {},
+): AsyncState<T> => ({
   status: 'ready',
   value: kept.value,
   loadedAt: kept.at,
-  ...(stale ? { stale } : {}),
+  ...flags,
 });
 
 /**
@@ -66,7 +78,7 @@ export function useAsync<T>(
   const last = useRef<CachedValue<T> | null>(null);
   const [state, setState] = useState<AsyncState<T>>(() => {
     last.current = cached() ?? null;
-    return last.current ? ready(last.current) : { status: 'loading' };
+    return last.current ? ready(last.current, { refreshing: true }) : { status: 'loading' };
   });
   const [attempt, setAttempt] = useState(0);
   const reload = useCallback(() => setAttempt((n) => n + 1), []);
@@ -84,9 +96,9 @@ export function useAsync<T>(
   useEffect(() => {
     let live = true;
     // What this query last loaded, else the last value: on screen while it loads rather than
-    // "Loading".
+    // "Loading", marked as refreshing until the load answers.
     last.current = cached() ?? last.current;
-    setState(last.current ? ready(last.current) : { status: 'loading' });
+    setState(last.current ? ready(last.current, { refreshing: true }) : { status: 'loading' });
     load().then(
       (value) => {
         if (!live) return;
@@ -102,7 +114,7 @@ export function useAsync<T>(
           if (key) forgetCached(key);
           setState({ status: 'noAccess' });
         } else if (last.current && options.keepLastOn?.(error)) {
-          setState(ready(last.current, true));
+          setState(ready(last.current, { stale: true }));
         } else {
           setState({ status: 'error', message: LOAD_ERROR });
         }

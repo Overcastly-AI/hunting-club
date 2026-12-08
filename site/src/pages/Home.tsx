@@ -58,14 +58,14 @@ export const TILES: readonly {
   {
     shot: SHOTS.offline,
     title: 'Works offline',
-    text: 'Save the property’s map to the phone before you go.',
+    text: 'Save the map to your phone before you go.',
     wide: false,
     focus: 'object-top',
   },
   {
     shot: SHOTS.admin,
     title: 'Run the club from a browser',
-    text: `Stands, areas, the roster and invites, with a ${CLUB_PRICING.trialDays}-day free trial.`,
+    text: `Properties, zones, stands, the roster and invites, with a ${CLUB_PRICING.trialDays}-day free trial.`,
     wide: true,
     focus: 'object-left-top',
   },
@@ -167,8 +167,8 @@ export function Home() {
 
       <Band>
         <SectionHead
-          title="One map for the whole property"
-          lede="Stands, areas and the property line on every member’s phone, and who is out right now."
+          title="One map for all the club’s ground"
+          lede="Every property, zone and stand on every member’s phone, and who is out right now."
         />
         <div className="mt-8 grid gap-4 sm:grid-cols-2 lg:grid-cols-6">
           {TILES.map((tile) => (
