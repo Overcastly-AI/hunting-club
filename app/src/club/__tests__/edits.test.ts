@@ -352,6 +352,7 @@ describe('stands', () => {
     api.createStand.mockRejectedValueOnce(new ClubApiRequestError('internal', 500));
     expect(await sendQueuedEdits(db, api)).toEqual({
       failed: 1,
+      mapChanged: 0,
       refused: 0,
       renumbered: [],
       changed: [],
@@ -404,6 +405,7 @@ describe('zones', () => {
 
     expect(await sendQueuedEdits(db, fakeClubApi({ admin: true, offline: true }))).toEqual({
       failed: 1,
+      mapChanged: 0,
       refused: 0,
       renumbered: [],
       changed: [],
@@ -527,6 +529,7 @@ describe('zones', () => {
     const key = await queueZoneDelete(db, CLUB_ID, NORTH.id, NOW);
     expect(await sendQueuedEdits(db, fakeClubApi({ zones: [NORTH] }))).toEqual({
       failed: 0,
+      mapChanged: 0,
       refused: 1,
       renumbered: [],
       changed: [],
@@ -653,6 +656,7 @@ describe('edits the club API refuses', () => {
     api.createStand.mockRejectedValueOnce(error);
     expect(await sendQueuedEdits(db, api, NOW + 5)).toEqual({
       failed: 0,
+      mapChanged: 0,
       refused: 1,
       renumbered: [],
       changed: [],
@@ -675,6 +679,7 @@ describe('edits the club API refuses', () => {
     // Not retried: the next sync sends nothing.
     expect(await sendQueuedEdits(db, api, NOW + 6)).toEqual({
       failed: 0,
+      mapChanged: 0,
       refused: 0,
       renumbered: [],
       changed: [],
@@ -700,6 +705,7 @@ describe('edits the club API refuses', () => {
     api.createStand.mockRejectedValueOnce(error);
     expect(await sendQueuedEdits(db, api, NOW)).toEqual({
       failed: 1,
+      mapChanged: 0,
       refused: 0,
       renumbered: [],
       changed: [],
@@ -708,12 +714,32 @@ describe('edits the club API refuses', () => {
     expect(await loadRefusedEdits(db)).toEqual([]);
   });
 
+  it('keeps an edit the club map moved under waiting, with no note, and says so', async () => {
+    const db = await adminPhone();
+    const { key } = await queueStand(db, CLUB_ID, { fields: FIELD_BLIND }, NOW, newId);
+    const api = fakeClubApi({ admin: true });
+    api.createStand.mockRejectedValueOnce(
+      new ClubApiRequestError('map_changed', 409, 'the club map changed meanwhile; try again'),
+    );
+    expect(await sendQueuedEdits(db, api, NOW)).toMatchObject({
+      failed: 1,
+      mapChanged: 1,
+      refused: 0,
+    });
+    expect(await isQueued(db, key)).toBe(true);
+    expect(await loadRefusedEdits(db)).toEqual([]);
+    // Sent again, it goes.
+    expect(await sendQueuedEdits(db, api, NOW + 1)).toMatchObject({ failed: 0, refused: 0 });
+    expect(await isQueued(db, key)).toBe(false);
+  });
+
   it('drops a stand delete the club API refuses, names it, and the next download brings it back', async () => {
     const db = await adminPhone();
     const key = await queueStandDelete(db, CLUB_ID, CREEK.id, NOW);
     const member = fakeClubApi({ onRoster: true });
     expect(await sendQueuedEdits(db, member, NOW + 1)).toEqual({
       failed: 0,
+      mapChanged: 0,
       refused: 1,
       renumbered: [],
       changed: [],
@@ -737,6 +763,7 @@ describe('edits the club API refuses', () => {
     const member = fakeClubApi({ zones: [NORTH] });
     expect(await sendQueuedEdits(db, member, NOW + 2)).toEqual({
       failed: 0,
+      mapChanged: 0,
       refused: 2,
       renumbered: [],
       changed: [],
@@ -768,6 +795,7 @@ describe('edits the club API refuses', () => {
     });
     expect(await sendQueuedEdits(db, api, NOW)).toEqual({
       failed: 0,
+      mapChanged: 0,
       refused: 1,
       renumbered: [],
       changed: [],

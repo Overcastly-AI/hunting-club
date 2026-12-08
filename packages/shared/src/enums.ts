@@ -148,6 +148,11 @@ export const CLUB_API_ERRORS = [
   'forbidden',
   'not_found',
   'conflict',
+  /**
+   * The club map (properties and zones) changed under the write on every try: nothing is wrong
+   * with the change itself, so it can be sent again once the client has the club map as it is.
+   */
+  'map_changed',
   'invalid',
   'last_admin',
   /** A deployment setting (e.g. a plan's Stripe price) isn't configured yet. */
@@ -177,6 +182,7 @@ const FINAL_CLUB_API_ERRORS: Record<ClubApiError, boolean> = {
   forbidden: true,
   not_found: true,
   conflict: true,
+  map_changed: false,
   invalid: true,
   last_admin: true,
   not_configured: false,

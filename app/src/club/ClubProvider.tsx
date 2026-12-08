@@ -45,6 +45,7 @@ import {
   queueStandDelete,
   reapplyQueuedEdits,
   sendQueuedEdits,
+  type SentEdits,
   type ZoneFields,
   type Renumbered,
   type StandFields,
@@ -356,14 +357,16 @@ export function ClubStateProvider({
   const syncOnce = useCallback(async () => {
     if (!api || !(await session.isSignedIn())) return { failed: 0 };
     lastSync.current = now();
-    const edits = await sendQueuedEdits(db, api, now()).catch(() => EDITS_NOT_SENT);
-    if (edits.changed.length > 0) {
+    const noteSent = ({ changed }: SentEdits) => {
+      if (changed.length === 0) return;
       const sentAt = now();
       setMapSentAt((was) => ({
         ...was,
-        ...Object.fromEntries(edits.changed.map((clubId) => [clubId, sentAt])),
+        ...Object.fromEntries(changed.map((clubId) => [clubId, sentAt])),
       }));
-    }
+    };
+    let edits = await sendQueuedEdits(db, api, now()).catch(() => EDITS_NOT_SENT);
+    noteSent(edits);
     const userId = (await session.user())?.userId;
     let synced: Awaited<ReturnType<typeof syncAllClubs>>;
     try {
@@ -371,6 +374,12 @@ export function ClubStateProvider({
     } finally {
       // Any edit still waiting stays on the map over what was downloaded, even if a club failed.
       await reapplyQueuedEdits(db, now());
+    }
+    // An edit the club map moved under goes once more, laid on the club map just downloaded.
+    if (edits.mapChanged > 0) {
+      const again = await sendQueuedEdits(db, api, now()).catch(() => EDITS_NOT_SENT);
+      noteSent(again);
+      edits = { ...again, renumbered: [...edits.renumbered, ...again.renumbered] };
     }
     const { failed, refused } = synced;
     if (failed.length === 0) {

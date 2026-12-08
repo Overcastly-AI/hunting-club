@@ -258,7 +258,7 @@ export async function onGround<T>(
     } catch (e) {
       if (!(e instanceof GroundChanged) || attempt >= MAX_ATTEMPTS) {
         if (e instanceof GroundChanged) {
-          throw new ClubDataError('conflict', 'the club map changed meanwhile; try again');
+          throw new ClubDataError('map_changed', 'the club map changed meanwhile; try again');
         }
         throw e;
       }

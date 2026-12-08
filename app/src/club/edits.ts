@@ -18,6 +18,7 @@
  */
 import type { MeshIdRenumbering } from '@huntclub/core';
 import {
+  ClubApiRequestError,
   derivedMeshId,
   propertyUpdateOf,
   type PropertyFields,
@@ -329,8 +330,9 @@ export async function sendQueuedEdits(
   db: SqlDatabase,
   api: ClubApiClient,
   now: number = Date.now(),
-): Promise<{ failed: number; refused: number; renumbered: Renumbered[]; changed: string[] }> {
+): Promise<SentEdits> {
   let failed = 0;
+  let mapChanged = 0;
   let refused = 0;
   const renumbered: Renumbered[] = [];
   const changed = new Set<string>();
@@ -356,6 +358,7 @@ export async function sendQueuedEdits(
     } catch (error) {
       if (!isRefusal(error)) {
         failed += 1;
+        if (error instanceof ClubApiRequestError && error.code === 'map_changed') mapChanged += 1;
         continue;
       }
       refused += 1;
@@ -367,11 +370,30 @@ export async function sendQueuedEdits(
       });
     }
   }
-  return { failed, refused, renumbered, changed: [...changed] };
+  return { failed, mapChanged, refused, renumbered, changed: [...changed] };
 }
 
+/**
+ * What a send of the queued edits did: how many failed and wait queued (`mapChanged` of them
+ * because the club map moved under them: worth sending again once the club map is downloaded,
+ * laid on top of it), how many the club refused, the places renumbered and the clubs changed.
+ */
+export type SentEdits = {
+  failed: number;
+  mapChanged: number;
+  refused: number;
+  renumbered: Renumbered[];
+  changed: string[];
+};
+
 /** What sendQueuedEdits reports when it could not run at all (no signal): one failure. */
-export const EDITS_NOT_SENT = { failed: 1, refused: 0, renumbered: [], changed: [] } as const;
+export const EDITS_NOT_SENT: SentEdits = {
+  failed: 1,
+  mapChanged: 0,
+  refused: 0,
+  renumbered: [],
+  changed: [],
+};
 
 /** What a refused edit's note says it was: its kind, a delete or not, and its name. */
 function refusedEdit(

@@ -31,10 +31,15 @@ describe('errors', () => {
     for (const code of CLUB_API_ERRORS) expect(ERROR_STATUS[code]).toBeGreaterThanOrEqual(400);
   });
 
-  it("is final for the client exactly when it is the caller's 4xx (not a sign-in to refresh)", () => {
+  it("is final for the client exactly when it is the caller's 4xx, but a sign-in or a map that moved", () => {
+    // Sent again later these can pass: a refreshed sign-in, or the club map as it is now.
+    const retryable = new Set(['not_authenticated', 'map_changed']);
     for (const code of CLUB_API_ERRORS) {
       const status = ERROR_STATUS[code];
-      expect([code, isFinalClubApiError(code)]).toEqual([code, status < 500 && status !== 401]);
+      expect([code, isFinalClubApiError(code)]).toEqual([
+        code,
+        status < 500 && !retryable.has(code),
+      ]);
     }
     // Anything that is not the club API's own answer is never final.
     for (const code of ['network', 'bad_response', 'teapot']) {

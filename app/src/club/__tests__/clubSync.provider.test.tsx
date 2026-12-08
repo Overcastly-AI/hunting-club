@@ -1,7 +1,7 @@
 // The club sync as ClubProvider runs it: one at a time (a queued create is never sent twice at
 // once), a download never lands over an edit sent after it started, and an edit still waiting
 // stays on the map even when the sync fails.
-import { type ClubApiClient } from '@huntclub/shared';
+import { ClubApiRequestError, type ClubApiClient } from '@huntclub/shared';
 import { act, render, waitFor } from '@testing-library/react-native';
 
 import { clubWrapper } from '../../test-utils/clubFixture';
@@ -193,5 +193,51 @@ describe('never waiting on weak signal', () => {
     expect(phone.packs()).toEqual([]);
     slow.open();
     await waitFor(() => expect(phone.packs()).toHaveLength(1));
+  });
+});
+
+describe('an edit the club map moved under (map_changed)', () => {
+  const moved = () =>
+    new ClubApiRequestError('map_changed', 409, 'the club map changed meanwhile; try again');
+
+  it('sends it again after the download, laid on top, in the same sync', async () => {
+    const api = fakeClubApi({ admin: true, onRoster: true });
+    const phone = await adminPhone(api);
+    await phone.mount();
+    await settle();
+    await queueStand(phone.db, CLUB_ID, { fields: FIELD_BLIND }, NOW, () => NEW_ID);
+    api.createStand.mockRejectedValueOnce(moved());
+    const downloads = api.listStands.mock.calls.length;
+    await act(async () => {
+      expect(await phone.club().sync()).toEqual({ failed: 0 });
+    });
+    expect(api.createStand).toHaveBeenCalledTimes(2);
+    // The second send came after this sync's download.
+    expect(api.listStands.mock.invocationCallOrder[downloads]!).toBeLessThan(
+      api.createStand.mock.invocationCallOrder[1]!,
+    );
+    expect(await loadOutbox(phone.db, ['stand'])).toEqual([]);
+    expect(phone.club().refusedEdits).toEqual([]);
+    expect((await loadClubPlan(phone.db, CLUB_ID)).stands).toContainEqual(
+      expect.objectContaining({ id: NEW_ID, name: FIELD_BLIND.name }),
+    );
+  });
+
+  it('keeps it queued and on the map if the club map moves again: once per sync, no note', async () => {
+    const api = fakeClubApi({ admin: true, onRoster: true });
+    const phone = await adminPhone(api);
+    await phone.mount();
+    await settle();
+    await queueStand(phone.db, CLUB_ID, { fields: FIELD_BLIND }, NOW, () => NEW_ID);
+    api.createStand.mockRejectedValue(moved());
+    await act(async () => {
+      expect((await phone.club().sync()).failed).toBeGreaterThan(0);
+    });
+    expect(api.createStand).toHaveBeenCalledTimes(2);
+    expect(await loadOutbox(phone.db, ['stand'])).toHaveLength(1);
+    expect(phone.club().refusedEdits).toEqual([]);
+    expect((await loadClubPlan(phone.db, CLUB_ID)).stands).toContainEqual(
+      expect.objectContaining({ id: NEW_ID, synced: false }),
+    );
   });
 });
