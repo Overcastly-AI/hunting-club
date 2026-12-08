@@ -1,8 +1,9 @@
 import type { MemberCheckIn, Placement } from '@huntclub/core';
 import { Emitter } from '@huntclub/mesh';
+import { propertyLinePolygon } from '@huntclub/shared';
 
 import type { CheckInRadio, StandOccupancy } from '../checkin/CheckInRadio';
-import type { ClubStand } from '../checkin/placement';
+import type { ClubStand, ClubZone, HeardCheckIn } from '../checkin/placement';
 import { nodeDisplayName } from '../map/meshMapData';
 
 /** Where the phone is in the Check In tests. */
@@ -21,6 +22,26 @@ export const CLUB_STANDS: readonly ClubStand[] = [
   { meshId: 1, name: 'Oak Ridge', type: 'ladder', position: { lat: 46.003, lon: -94 } },
 ];
 
+/** A box of ground between two latitudes around CHECK_IN_HERE's longitude. */
+const band = (south: number, north: number) =>
+  propertyLinePolygon([
+    [-94.001, south],
+    [-93.999, south],
+    [-93.999, north],
+    [-94.001, north],
+  ]);
+
+/**
+ * Two drawn zones over CLUB_STANDS: Creek Bottom holds CHECK_IN_HERE, Creek Stand and Oak Ridge;
+ * North 40 holds Pond Box.
+ */
+export const CREEK_BOTTOM = 8;
+export const NORTH_40 = 9;
+export const CLUB_ZONES: readonly ClubZone[] = [
+  { meshId: CREEK_BOTTOM, name: 'Creek Bottom', boundary: band(45.999, 46.004) },
+  { meshId: NORTH_40, name: 'North 40', boundary: band(46.004, 46.006) },
+];
+
 /** Other hunters' radios in the Check In tests, by node, with the names they show by. */
 export const HUNTER_NAMES: ReadonlyMap<number, string> = new Map([
   [0x2000, 'Sam L.'],
@@ -32,11 +53,11 @@ export const HUNTER_NAMES: ReadonlyMap<number, string> = new Map([
  * HUNTER_NAMES; `hear` puts in what the board has now and tells the screens, as CheckInBoard does.
  */
 export function heardOccupancy(
-  checkIns: readonly Pick<MemberCheckIn, 'node' | 'standId'>[] = [],
-): StandOccupancy & { hear: (now: readonly Pick<MemberCheckIn, 'node' | 'standId'>[]) => void } {
+  checkIns: readonly HeardCheckIn[] = [],
+): StandOccupancy & { hear: (now: readonly HeardCheckIn[]) => void } {
   const board = new (class extends Emitter<{ change: MemberCheckIn[] }> {
     all = checkIns as MemberCheckIn[];
-    set(next: readonly Pick<MemberCheckIn, 'node' | 'standId'>[]) {
+    set(next: readonly HeardCheckIn[]) {
       this.all = next as MemberCheckIn[];
       this.emit('change', this.all);
     }
@@ -79,4 +100,16 @@ export function checkedInRadio(audience: 'club' | 'party', placement: Placement)
   const radio = checkInRadio(audience);
   (radio.checkIns as { current: unknown }).current = { placement, checkedInAt: Date.now() };
   return radio;
+}
+
+/**
+ * A club radio whose zones are drawn (CLUB_ZONES) and whose board has heard `checkIns`; `hear`
+ * changes what it has heard. Our own node is MY_NODE.
+ */
+export const MY_NODE = 0x1000;
+export function zonedRadio(checkIns: readonly HeardCheckIn[] = []) {
+  const radio = checkInRadio('club');
+  const heard = heardOccupancy(checkIns);
+  radio.club = { ...radio.club!, zones: CLUB_ZONES, ...heard, me: () => MY_NODE };
+  return { radio, hear: heard.hear };
 }

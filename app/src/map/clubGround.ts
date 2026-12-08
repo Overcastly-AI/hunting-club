@@ -5,6 +5,7 @@
 import type { LatLon } from '@huntclub/mesh';
 import { BASEMAPS, clubGroundBounds, pointsBounds, zoneOccupiedLabel } from '@huntclub/shared';
 
+import { byZone } from '../checkin/placement';
 import type { LocalClubMapPack } from '../club/mapPacks';
 import { spacing } from '../theme';
 import { baseOf, type BasemapLayerId } from './basemaps';
@@ -80,17 +81,19 @@ export function zoneOccupancy<Z extends { id: string; meshId?: number; name: str
   zones: readonly Z[],
   hunters: readonly Pick<ZoneOnlyHunter, 'zoneId' | 'displayName'>[],
 ): { occupied: ReadonlySet<string>; zones: Z[] } {
-  const names = new Map<number, string[]>();
-  for (const h of hunters) {
-    if (h.zoneId === undefined) continue;
-    names.set(h.zoneId, [...(names.get(h.zoneId) ?? []), h.displayName]);
-  }
+  const names = byZone(hunters);
   const occupied = new Set<string>();
   const labelled = zones.map((zone) => {
     const inside = zone.meshId !== undefined ? names.get(zone.meshId) : undefined;
     if (!inside) return zone;
     occupied.add(zone.id);
-    return { ...zone, name: zoneOccupiedLabel(zone.name, inside) };
+    return {
+      ...zone,
+      name: zoneOccupiedLabel(
+        zone.name,
+        inside.map((h) => h.displayName),
+      ),
+    };
   });
   return { occupied, zones: labelled };
 }

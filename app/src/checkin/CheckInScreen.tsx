@@ -1,8 +1,23 @@
 import { UI_BORDER_WIDTH } from '@huntclub/design';
 import { CORE_CONFIG } from '@huntclub/core';
 import { CheckInMode, type LatLon } from '@huntclub/mesh';
-import { SHOW_EXACT_LOCATION, ZONE_ONLY_CHECK_IN_NOTE } from '@huntclub/shared';
-import { Footprints, MapPin, Pentagon, X, type LucideIcon } from 'lucide-react-native';
+import {
+  SHOW_EXACT_LOCATION,
+  ZONE_ONLY_CHECK_IN_NOTE,
+  ZONE_TAKEN_REASON,
+  hereNow,
+  messageHunter,
+  zoneTakenDetail,
+  zoneTakenTitle,
+} from '@huntclub/shared';
+import {
+  Footprints,
+  MapPin,
+  MessageSquare,
+  Pentagon,
+  X,
+  type LucideIcon,
+} from 'lucide-react-native';
 import { useState } from 'react';
 import { ScrollView, Text, View } from 'react-native';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -24,6 +39,7 @@ import {
   useCheckInActions,
   useCheckInState,
   useClubStands,
+  useHeardCheckIns,
   useLocationSharing,
 } from './CheckInRadio';
 import { SLIDE_TO_CHECK_OUT } from './CheckOutSheet';
@@ -33,9 +49,12 @@ import {
   clubPlaceNames,
   draftOf,
   isNewPlacement,
+  occupiedZones,
   placementFrom,
+  takenZone,
   zoneHere,
   type CheckInDraft,
+  type TakenZone,
 } from './placement';
 import { SendStatusText } from './SendStatusText';
 import { ModeTile } from './ModeTile';
@@ -103,7 +122,13 @@ export const BACK_TO_MAP = 'Back to the map';
 export function CheckInScreen({
   onCheckedIn,
   onClose,
-}: { onCheckedIn?: () => void; onClose?: () => void } = {}) {
+  onMessage,
+}: {
+  onCheckedIn?: () => void;
+  onClose?: () => void;
+  /** Opens a direct message to this hunter (Message Dale B., beside an occupied zone). */
+  onMessage?: (node: number) => void;
+} = {}) {
   const styles = useStyles();
   // The panel runs under the home indicator or navigation bar; its last control scrolls clear of it.
   const { bottom } = useSafeAreaInsets();
@@ -113,6 +138,11 @@ export function CheckInScreen({
   const club = radio?.audience === 'club' ? radio.club : undefined;
   // Who is in each stand now, as heard over the mesh: a taken stand shows who and can't be picked.
   const clubStands = useClubStands(radio);
+  // Under Zone only, a zone with a hunter sharing zone only in it is taken, as a stand is: its
+  // stands and the zone itself can't be picked, nor a spot in it (owner rule 2026-12-08).
+  const heard = useHeardCheckIns(radio);
+  const me = club?.me?.();
+  const occupied = occupiedZones(heard, me);
   // Another phone changed the club's stands or zones and this phone hasn't synced them yet.
   const mapBehind = useClubMapBehind();
   const sharing = useLocationSharing(radio);
@@ -126,7 +156,11 @@ export function CheckInScreen({
   const [locating, setLocating] = useState(false);
   const [pin, setPin] = useState<LatLon | undefined>();
 
-  const result = placementFrom({ ...draft, pin });
+  const placed = placementFrom({ ...draft, pin });
+  const taken = club ? takenZone({ ...draft, pin }, club, heard, club.nameOf, me) : undefined;
+  // A place in an occupied zone is refused as a taken stand is: the slide waits.
+  const result: typeof placed =
+    placed.ok && taken ? { ok: false, missing: ZONE_TAKEN_REASON } : placed;
   const changing = current !== null;
   // Checked in: one slide at a time. Change mode once a different, complete check-in is picked;
   // else Check out.
@@ -137,12 +171,13 @@ export function CheckInScreen({
   const heading = current ? checkedInHeading(placeOf(current.placement, names)) : null;
   // "Pick a stand" sits in the stand list's header, not under the slide.
   const standHint =
-    club && draft.mode === CheckInMode.Stand && !result.ok ? result.missing : undefined;
+    club && draft.mode === CheckInMode.Stand && !placed.ok ? placed.missing : undefined;
 
   /** In a zone picks the zone you are standing in, when we know, until you pick another. */
   const suggestZone = (here: LatLon | undefined) => {
     const zoneId = club ? zoneHere(club.zones, here) : undefined;
-    if (zoneId === undefined) return;
+    // An occupied zone is never picked for you (it can't be picked at all).
+    if (zoneId === undefined || occupied.has(zoneId)) return;
     setDraft((d) => (d.mode === CheckInMode.Zone && d.zoneId === undefined ? { ...d, zoneId } : d));
   };
   const choose = async (mode: CheckInMode) => {
@@ -248,11 +283,22 @@ export function CheckInScreen({
               value={draft.zoneId}
               onValueChange={(zoneId) => setDraft((d) => ({ ...d, zoneId }))}
             >
-              {club.zones.map((zone) => (
-                <RadioGroupItem key={zone.meshId} value={zone.meshId} label={zone.name} />
-              ))}
+              {club.zones.map((zone) => {
+                const inside = occupied.get(zone.meshId);
+                return (
+                  <RadioGroupItem
+                    key={zone.meshId}
+                    value={zone.meshId}
+                    label={zone.name}
+                    {...(inside ? { detail: hereNow(inside.map(club.nameOf)) } : {})}
+                    disabled={!!inside}
+                  />
+                );
+              })}
             </RadioGroup>
           ) : null}
+
+          {taken ? <ZoneTaken taken={taken} {...(onMessage ? { onMessage } : {})} /> : null}
 
           <OverdueLine text={note.text} time={note.time} />
 
@@ -326,6 +372,44 @@ function ZoneOnlySharing({
   );
 }
 
+/**
+ * Where Check In would put you is in an occupied zone (Zone only): refused, as a taken stand is,
+ * with who is there and Message for each, to sort it out with them (a direct message).
+ */
+export function ZoneTaken({
+  taken,
+  onMessage,
+}: {
+  taken: TakenZone;
+  onMessage?: (node: number) => void;
+}) {
+  const styles = useStyles();
+  const names = taken.hunters.map((h) => h.name);
+  return (
+    <Alert
+      icon={Pentagon}
+      title={zoneTakenTitle(taken.name)}
+      action={
+        onMessage ? (
+          <View style={styles.messages}>
+            {taken.hunters.map((hunter) => (
+              <Button
+                key={hunter.node}
+                variant="outline"
+                icon={MessageSquare}
+                label={messageHunter(hunter.name)}
+                onPress={() => onMessage(hunter.node)}
+              />
+            ))}
+          </View>
+        ) : undefined
+      }
+    >
+      {zoneTakenDetail(names)}
+    </Alert>
+  );
+}
+
 /** The overdue line, its clock time in ink. */
 function OverdueLine({ text, time }: { text: string; time: string | null }) {
   const styles = useStyles();
@@ -373,4 +457,5 @@ const useStyles = makeUiStyles((ui) => ({
   },
   noteTime: { ...uiText('label'), color: ui.colors.foreground },
   hint: { ...uiText('small'), color: ui.colors['muted-foreground'] },
+  messages: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm },
 }));

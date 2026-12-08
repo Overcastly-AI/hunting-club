@@ -1,4 +1,4 @@
-import { directPeer, type ConversationKey } from './model';
+import { directConversation, directPeer, type ConversationKey } from './model';
 import type { UnreadTarget } from './unread';
 
 /** Expo Router path of the Chat tab (src/app/(tabs)/chat.tsx). */
@@ -18,6 +18,14 @@ export function chatHref(conversation: ConversationKey, message: string): string
   const query = `conversation=${encodeURIComponent(conversation)}&message=${encodeURIComponent(message)}`;
   return `${CHAT_ROUTE}?${query}`;
 }
+
+/**
+ * The Chat tab opened on a direct thread with `node` (Message Dale B., from Check In). `tap` (each
+ * tap's own value, a time) makes each link new, as `message` does; it names no message, so the
+ * thread opens at its newest.
+ */
+export const directChatHref = (node: number, tap: number): string =>
+  chatHref(directConversation(node), String(tap));
 
 /**
  * Where tapping unread goes (the Chat tab with its badge): the first unread message, or the

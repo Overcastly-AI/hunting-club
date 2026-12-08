@@ -1,7 +1,7 @@
 import { SUN, overdueAt, type MemberCheckIn, type SunApi } from '@huntclub/core';
 import type { ClientState, LatLon } from '@huntclub/mesh';
 
-import { openClubStands, type ClubStand } from '../checkin/placement';
+import { openClubStands, type ClubStand, type ClubZone } from '../checkin/placement';
 import { formatClockTime } from '@huntclub/shared';
 import { placeLabel } from '../map/labels';
 import {
@@ -39,6 +39,8 @@ export type BoardInput = {
   nodes: ReadonlyMap<number, MapNode>;
   checkIns: readonly MemberCheckIn[];
   stands: readonly ClubStand[];
+  /** The club's zones: under Zone only, a stand in an occupied zone is not open. */
+  zones?: readonly ClubZone[] | undefined;
   graceMinutes: number;
   names?: MapNames;
   /** Defaults to the on-device sunrise/sunset calculation; tests pass fixed times. */
@@ -82,7 +84,10 @@ export function buildBoard(input: BoardInput, now: number): BoardModel {
         (a.overdue ? a.overdueAt! - b.overdueAt! : a.since - b.since),
     );
 
-  return { out, openStands: openClubStands(input.stands, input.checkIns) };
+  return {
+    out,
+    openStands: openClubStands(input.stands, input.checkIns, input.zones, input.myNodeNum),
+  };
 }
 
 /** "Since 6:12 AM" or "Overdue since 5:12 PM" — what the board prints under a name. */

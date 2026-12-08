@@ -30,7 +30,7 @@ import { conversationItems, type ShapeItem } from '../chat/model';
 import { shapeOverlay, useShapeOverlay } from '../chat/shapeOverlay';
 import { useCheckInState, useClubStands, useLocationSharing } from '../checkin/CheckInRadio';
 import { overdueTime } from '../checkin/overdueNote';
-import { clubPlaceNames, sortStands, type ClubStand } from '../checkin/placement';
+import { clubPlaceNames, sortStands, standTaken, type ClubStand } from '../checkin/placement';
 import { useClubGround, useClubMapPacks, usePropertySelection } from '../club/ClubProvider';
 import { HarvestSheet } from '../harvest/HarvestSheet';
 import { CheckOutSheet } from '../checkin/CheckOutSheet';
@@ -546,7 +546,7 @@ export function MapScreen({
 
   const nearest = clubStands ? sortStands(clubStands, you ?? undefined)[0] : undefined;
   const nearestStand: NearestStand | null =
-    nearest && !nearest.occupiedBy
+    nearest && !standTaken(nearest)
       ? {
           stand: nearest,
           distance: you ? formatDistance(distanceMeters(you, nearest.position)) : null,

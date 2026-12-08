@@ -1,6 +1,8 @@
 import { router } from 'expo-router';
 
+import { directChatHref } from '../chat/routes';
 import { CheckInScreen } from '../checkin/CheckInScreen';
+import { openAppUrl } from '../navigation/openAppUrl';
 import { useNamePromptAtCheckIn } from '../profile/NamePrompt';
 
 /** Back to the map: where Check In opens from (the sheet's Check In and Change mode). */
@@ -8,6 +10,9 @@ function backToMap() {
   if (router.canGoBack()) router.back();
   else router.replace('/');
 }
+
+/** Message Dale B. (an occupied zone, Zone only): the direct thread on the Chat tab. */
+const messageHunter = (node: number) => openAppUrl(directChatHref(node, Date.now()));
 
 /**
  * Check In, opened from the map's sheet (it is no longer a tab: docs/DESIGN.md "Map chrome").
@@ -18,7 +23,7 @@ export default function CheckInRoute() {
   const namePrompt = useNamePromptAtCheckIn();
   return (
     <>
-      <CheckInScreen onCheckedIn={namePrompt.offer} onClose={backToMap} />
+      <CheckInScreen onCheckedIn={namePrompt.offer} onClose={backToMap} onMessage={messageHunter} />
       {namePrompt.sheet}
     </>
   );

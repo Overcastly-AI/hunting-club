@@ -1,5 +1,14 @@
 import { LOCATION_POLICIES } from '../enums';
-import { checkInShare, harvestShare, yourAudienceSees, yourClubSees } from '../locationPrivacy';
+import {
+  STAND_IN_OCCUPIED_ZONE,
+  checkInShare,
+  harvestShare,
+  hereNow,
+  huntersNamed,
+  yourAudienceSees,
+  yourClubSees,
+  zoneTakenDetail,
+} from '../locationPrivacy';
 
 describe('harvestShare (docs/SPEC.md "Location privacy")', () => {
   it('sends the spot under Exact, whatever the hunter chose', () => {
@@ -29,5 +38,23 @@ describe('what the party or club sees', () => {
     expect(yourAudienceSees('party', 'Zone 3')).toBe('Your party sees: Zone 3');
     expect(yourClubSees('On the property')).toBe(yourAudienceSees('club', 'On the property'));
     expect(yourClubSees('Zone 3')).toBe('Your club sees: Zone 3');
+  });
+});
+
+describe('occupied zones under Zone only (owner rule 2026-12-08)', () => {
+  it('names one or two hunters, then "and N others"', () => {
+    expect(huntersNamed(['Dale B.'])).toBe('Dale B.');
+    expect(huntersNamed(['Dale B.', 'Jim'])).toBe('Dale B. and Jim');
+    expect(huntersNamed(['Dale B.', 'Jim', 'Sam'])).toBe('Dale B. and 2 others');
+  });
+
+  it("says who is here as a taken stand does, and a zone's refusal in the same words", () => {
+    expect(hereNow(['Dale B.'])).toBe('Dale B. is here');
+    expect(hereNow(['Dale B.', 'Jim', 'Sam'])).toBe('Dale B. and 2 others are here');
+    expect(zoneTakenDetail(['Dale B.'])).toMatch(/^Dale B\. is here\./);
+  });
+
+  it('never names anyone on a stand in an occupied zone', () => {
+    expect(STAND_IN_OCCUPIED_ZONE).toBe('Taken: in an occupied zone');
   });
 });
