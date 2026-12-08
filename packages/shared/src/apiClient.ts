@@ -54,8 +54,7 @@ import {
 } from './club';
 import { CLUB_API_ERRORS, type ClubApiError } from './enums';
 import { GEOCODE, GeocodeResponseSchema } from './geocode';
-import { DeadlinePassed, type FetchLike, readJson, withDeadline } from './http';
-import { SECOND_MS } from './time';
+import { DeadlinePassed, type FetchLike, readJson, REQUEST_TIMEOUT_MS, withDeadline } from './http';
 
 /** A failed API call: the server's error code, or `network` / `bad_response`. */
 export class ClubApiRequestError extends Error {
@@ -77,16 +76,9 @@ export interface ClubApiClientOptions {
   accessToken: () => Promise<string | undefined>;
   /** Called once on a 401; return true after refreshing the token to retry. */
   refresh?: () => Promise<boolean>;
-  /** How long one request may take (CLUB_API_TIMEOUT_MS unless given; tests shorten it). */
+  /** How long one request may take (REQUEST_TIMEOUT_MS unless given; tests shorten it). */
   timeoutMs?: number;
 }
-
-/**
- * How long the app and the web admin wait for one club API request, its answer read in full,
- * before giving up as no connection (`network`): a queued edit stays queued, and nothing shows
- * "Saving…" for minutes on weak signal.
- */
-export const CLUB_API_TIMEOUT_MS = 20 * SECOND_MS;
 
 const errorCode = (body: unknown): ClubApiError | undefined => {
   const code = (body as Partial<ApiErrorBody> | undefined)?.error?.code;
@@ -103,7 +95,7 @@ export function createClubApiClient(options: ClubApiClientOptions) {
     query?: Record<string, string>,
   ): Promise<z.output<S>> {
     const search = query ? `?${new URLSearchParams(query).toString()}` : '';
-    const timeoutMs = options.timeoutMs ?? CLUB_API_TIMEOUT_MS;
+    const timeoutMs = options.timeoutMs ?? REQUEST_TIMEOUT_MS;
     /** One request and its answer, read in full within the time allowed. */
     const attempt = async () => {
       const token = await options.accessToken();

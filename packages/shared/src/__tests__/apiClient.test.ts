@@ -1,4 +1,5 @@
-import { CLUB_API_TIMEOUT_MS, createClubApiClient, ClubApiRequestError } from '../apiClient';
+import { createClubApiClient, ClubApiRequestError } from '../apiClient';
+import { REQUEST_TIMEOUT_MS } from '../http';
 import { apiPath, API_PATHS } from '../apiPaths';
 import { clubPlanState, entitlementFor, ENTITLEMENT_GRACE_DAYS, hasClubFeatures } from '../api';
 import { DOWNLOAD_LIMITS } from '../maps';
@@ -110,7 +111,7 @@ describe('club API client', () => {
       timeoutMs: 10,
     });
     await expect(stalled.listStands(CLUB)).rejects.toMatchObject({ code: 'network' });
-    expect(CLUB_API_TIMEOUT_MS).toBeGreaterThan(0);
+    expect(REQUEST_TIMEOUT_MS).toBeGreaterThan(0);
   });
 
   it('reads a captive portal or proxy page (not the API) as bad_response, never a server code', async () => {
