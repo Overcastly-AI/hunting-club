@@ -3,7 +3,8 @@
  * - the stock Meshtastic channel URL, `https://meshtastic.org/e/#<base64url(ChannelSet)>`
  *   (`/e/?add=true#...` adds the channels as secondaries instead of replacing);
  * - our `huntclub://join?cs=<base64url(ChannelSet)>&party=<id>` (or `club=` + `invite=`)
- *   deep link, which wraps the same ChannelSet;
+ *   deep link, which wraps the same ChannelSet (a Zone only club invite carries it as `zcs=`,
+ *   which builds from before Zone only refuse);
  * - a generator for a new free-party channel.
  *
  * Channel keys are secrets: never log a ChannelSet, URL or PSK.
@@ -21,7 +22,14 @@ import type { RandomSource } from '../random';
 import { base64UrlDecode, base64UrlEncode } from './base64url';
 import { encodeUtf8 } from '../runtime';
 import { ChannelUrlError } from './channelUrlError';
-import { cleanClubName, JOIN_PARAMS, JOIN_URL_PREFIX, type JoinKind, joinKindOf } from './joinKind';
+import {
+  cleanClubName,
+  JOIN_PARAMS,
+  JOIN_URL_PREFIX,
+  joinChannelData,
+  type JoinKind,
+  joinKindOf,
+} from './joinKind';
 import { parseQuery } from './query';
 import { DEFAULT_HOP_LIMIT } from './radio';
 
@@ -117,7 +125,10 @@ export type JoinTarget =
       inviteToken: string;
       /** Shown on the invite page ("Join Oak Ridge"). Optional: older links have none. */
       clubName?: string;
-      /** The club's location policy when the code was made. Optional: older links have none. */
+      /**
+       * The club's location policy when the code was made. Optional: older links have none.
+       * Zone only puts the channel set under `zcs`, which older builds cannot join with.
+       */
       policy?: LocationPolicy;
     };
 
@@ -154,8 +165,14 @@ export function encodeJoinUrl(
   link: JoinLink,
   opts: { form?: JoinLinkForm; host?: string } = {},
 ): string {
+  // Zone only: the channels go under `zcs`, so a build from before Zone only (which ignores
+  // `policy`) refuses the code instead of sharing exact positions. Other links are unchanged.
+  const zoneOnly = link.target.kind === 'club' && link.target.policy === 'zone';
   const params: [string, string][] = [
-    [JOIN_PARAMS.channelSet, base64UrlEncode(encodeChannelSet(link.channelSet))],
+    [
+      zoneOnly ? JOIN_PARAMS.zoneChannelSet : JOIN_PARAMS.channelSet,
+      base64UrlEncode(encodeChannelSet(link.channelSet)),
+    ],
   ];
   if (link.target.kind === 'party') {
     if (!link.target.partyId) throw new ChannelUrlError('Party id is required');
@@ -172,7 +189,8 @@ export function encodeJoinUrl(
       if (!name) throw new ChannelUrlError('Club name is empty or too long');
       params.push([JOIN_PARAMS.clubName, name]);
     }
-    if (link.target.policy !== undefined) params.push([JOIN_PARAMS.policy, link.target.policy]);
+    if (link.target.policy !== undefined && !zoneOnly)
+      params.push([JOIN_PARAMS.policy, link.target.policy]);
   }
   const encoded = params.map(([k, v]) => `${k}=${encodeURIComponent(v)}`).join('&');
   if ((opts.form ?? 'app') === 'app') return `${JOIN_URL_PREFIX}?${encoded}`;
@@ -198,16 +216,19 @@ export function decodeJoinUrl(url: string): JoinLink {
 
   const params = parseQuery(query);
   for (const [k, v] of parseQuery(fragment)) params.set(k, v);
-  const cs = params.get(JOIN_PARAMS.channelSet);
-  if (!cs) throw new ChannelUrlError('Join link has no channel data');
-  const channelSet = decodeChannelSetParam(cs);
+  const data = joinChannelData(params);
+  if (!data) throw new ChannelUrlError('Join link has no channel data');
+  const channelSet = decodeChannelSetParam(data.channelSet);
   const kind = joinKindOf(params);
   if (kind === 'party')
     return { channelSet, target: { kind, partyId: params.get(JOIN_PARAMS.party)! } };
   if (kind === 'club') {
     const clubName = cleanClubName(params.get(JOIN_PARAMS.clubName));
-    // An unknown policy (a newer app's) is left out: the club sync or the mesh brings it.
-    const policy = LocationPolicySchema.safeParse(params.get(JOIN_PARAMS.policy)).data;
+    // `zcs` means Zone only. An unknown policy (a newer app's) is left out: the club sync or
+    // the mesh brings it.
+    const policy: LocationPolicy | undefined = data.zoneOnly
+      ? 'zone'
+      : LocationPolicySchema.safeParse(params.get(JOIN_PARAMS.policy)).data;
     const target = {
       kind,
       clubId: params.get(JOIN_PARAMS.club)!,
