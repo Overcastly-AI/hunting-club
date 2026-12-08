@@ -687,6 +687,12 @@ describe('edits the club API refuses', () => {
     ['an expired sign-in', new ClubApiRequestError('not_authenticated', 401)],
     ['a rate limit', new ClubApiRequestError('internal', 429)],
     ['a server hiccup', new ClubApiRequestError('internal', 500)],
+    ['a timeout', new ClubApiRequestError('network', 0, 'the club service did not answer in time')],
+    // Answers that are not the club API's own (no error code it knows): never a refusal.
+    ['a proxy timeout', new ClubApiRequestError('bad_response', 408)],
+    ["a captive portal's sign-in page", new ClubApiRequestError('bad_response', 403)],
+    ["a proxy's sign-in", new ClubApiRequestError('bad_response', 407)],
+    ['a missing deployment setting', new ClubApiRequestError('not_configured', 503)],
   ])('%s: keeps it waiting, with no note', async (_kind, error) => {
     const db = await adminPhone();
     const { key } = await queueStand(db, CLUB_ID, { fields: FIELD_BLIND }, NOW, newId);

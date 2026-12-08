@@ -158,3 +158,33 @@ export const CLUB_API_ERRORS = [
   'internal',
 ] as const;
 export type ClubApiError = (typeof CLUB_API_ERRORS)[number];
+
+/**
+ * Whether each club API error is its final answer: the same request sent again gets the same
+ * answer, so a queued change is discarded and noted (the app's refusals.ts). Exhaustive, so a new
+ * code needs a decision. The others (a sign-in to refresh, a setting not deployed yet, a failed
+ * upstream or server) may pass, and the change waits queued, as for no signal or anything that is
+ * not the club API's own answer (a timeout, a captive portal's page, a proxy's 408 or 407).
+ */
+const FINAL_CLUB_API_ERRORS: Record<ClubApiError, boolean> = {
+  not_authenticated: false,
+  invite_not_found: true,
+  invite_expired: true,
+  invite_used_up: true,
+  club_inactive: true,
+  club_full: true,
+  app_update_required: true,
+  forbidden: true,
+  not_found: true,
+  conflict: true,
+  invalid: true,
+  last_admin: true,
+  not_configured: false,
+  upstream: false,
+  internal: false,
+};
+
+/** The club API's own final answer (FINAL_CLUB_API_ERRORS); false for any other code. */
+export const isFinalClubApiError = (code: string): boolean =>
+  (CLUB_API_ERRORS as readonly string[]).includes(code) &&
+  FINAL_CLUB_API_ERRORS[code as ClubApiError];

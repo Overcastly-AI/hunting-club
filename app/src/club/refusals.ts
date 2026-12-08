@@ -9,6 +9,7 @@
 import {
   ClubApiRequestError,
   DRAW_SUBJECTS,
+  isFinalClubApiError,
   refusalWords,
   refusedTitle,
   STAND_NOUN,
@@ -45,15 +46,13 @@ export type RefusedEdit = {
 };
 
 /**
- * The club API said no, and sending again will not change that, as opposed to no signal, an
- * expired sign-in (401), being rate-limited (429) or a server hiccup (5xx): those wait queued.
+ * The club API itself said no, and sending again will not change that (isFinalClubApiError), as
+ * opposed to no signal or a timeout, an expired sign-in, a rate limit, a server hiccup, or an
+ * answer that is not the club API's (a captive portal's 403, a proxy's 407 or 408): those wait
+ * queued.
  */
 export const isRefusal = (error: unknown): error is ClubApiRequestError =>
-  error instanceof ClubApiRequestError &&
-  error.status >= 400 &&
-  error.status < 500 &&
-  error.status !== 401 &&
-  error.status !== 429;
+  error instanceof ClubApiRequestError && isFinalClubApiError(error.code);
 
 type Row = {
   key: string;

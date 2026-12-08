@@ -1,4 +1,4 @@
-import { CLUB_API_ERRORS, GEOCODE } from '@huntclub/shared';
+import { CLUB_API_ERRORS, GEOCODE, isFinalClubApiError } from '@huntclub/shared';
 import type Stripe from 'stripe';
 import { STRIPE_METADATA, subscriptionState } from '../billing';
 import { ERROR_STATUS } from '../errors';
@@ -29,6 +29,17 @@ describe('router', () => {
 describe('errors', () => {
   it('every API error code has a 4xx/5xx status', () => {
     for (const code of CLUB_API_ERRORS) expect(ERROR_STATUS[code]).toBeGreaterThanOrEqual(400);
+  });
+
+  it("is final for the client exactly when it is the caller's 4xx (not a sign-in to refresh)", () => {
+    for (const code of CLUB_API_ERRORS) {
+      const status = ERROR_STATUS[code];
+      expect([code, isFinalClubApiError(code)]).toEqual([code, status < 500 && status !== 401]);
+    }
+    // Anything that is not the club API's own answer is never final.
+    for (const code of ['network', 'bad_response', 'teapot']) {
+      expect(isFinalClubApiError(code)).toBe(false);
+    }
   });
 });
 
