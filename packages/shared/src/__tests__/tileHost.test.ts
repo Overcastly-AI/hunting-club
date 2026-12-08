@@ -2,10 +2,13 @@ import { CONTOUR_ARCHIVE, CONTOUR_ARCHIVE_URL, CONTOURS, contourMinTileZoom } fr
 import { mapPackKey, STYLE_TILES, TILE_SERVICES } from '../maps';
 import { PUBLIC_LAND, PUBLIC_LAND_ARCHIVE, PUBLIC_LAND_ARCHIVE_URL } from '../publicLand';
 import {
+  ARCHIVE_SERVICES,
   hostedArchiveKey,
   hostedArchivePackKey,
+  hostedArchivePresence,
   hostedArchiveUrl,
   HOSTED_ARCHIVES,
+  missingArchiveServices,
   mirrorTileJson,
   OPENFREEMAP_GLYPHS,
   OPENFREEMAP_TILEJSON,
@@ -124,4 +127,61 @@ describe('our hosted archives', () => {
       for (const m of TILE_MIRRORS) expect(m.prefix.startsWith(`/${archive.prefix}`)).toBe(false);
     },
   );
+});
+
+describe('whether a hosted archive is up', () => {
+  /** A tile host answering `status` for each archive URL (or failing for `null`: offline). */
+  const host = (status: (url: string) => number | null) =>
+    jest.fn(async (input: string | URL | Request) => {
+      const code = status(String(input));
+      if (code === null) throw new TypeError('offline');
+      return new Response(code === 206 ? 'P' : null, { status: code });
+    });
+
+  it('reads one byte by range: a 404 is missing, the archive is present, anything else unknown', async () => {
+    const missing = host(() => 404);
+    expect(await hostedArchivePresence(CONTOUR_ARCHIVE, missing, HOST)).toBe('missing');
+    expect(missing).toHaveBeenCalledWith(hostedArchiveUrl(CONTOUR_ARCHIVE, HOST), {
+      headers: { range: 'bytes=0-0' },
+    });
+    expect(
+      await hostedArchivePresence(
+        CONTOUR_ARCHIVE,
+        host(() => 206),
+        HOST,
+      ),
+    ).toBe('present');
+    expect(
+      await hostedArchivePresence(
+        CONTOUR_ARCHIVE,
+        host(() => 503),
+        HOST,
+      ),
+    ).toBe('unknown');
+    expect(
+      await hostedArchivePresence(
+        CONTOUR_ARCHIVE,
+        host(() => null),
+        HOST,
+      ),
+    ).toBe('unknown');
+  });
+
+  it("names the style's services whose archive is missing, never one it could not reach", async () => {
+    expect(Object.values(ARCHIVE_SERVICES)).toEqual(HOSTED_ARCHIVES);
+    const contoursOnly = host((url) => (url.includes(CONTOUR_ARCHIVE.prefix) ? 206 : 404));
+    expect(await missingArchiveServices(contoursOnly, HOST)).toEqual(['publicLand']);
+    expect(
+      await missingArchiveServices(
+        host(() => 404),
+        HOST,
+      ),
+    ).toEqual(['contours', 'publicLand']);
+    expect(
+      await missingArchiveServices(
+        host(() => null),
+        HOST,
+      ),
+    ).toEqual([]);
+  });
 });

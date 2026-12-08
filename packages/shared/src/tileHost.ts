@@ -10,9 +10,9 @@
 // (infra/src/stacks/tiles-stack.ts) builds one cache behaviour per entry of TILE_MIRRORS.
 
 import { CONTOUR_ARCHIVE } from './contours';
-import { TILE_SERVICES } from './maps';
+import { TILE_SERVICES, type StyleTilesId } from './maps';
 import { PUBLIC_LAND_ARCHIVE } from './publicLand';
-import { TILE_HOST, type HostedArchive } from './tileOrigin';
+import { hostedArchivePresence, TILE_HOST, type HostedArchive } from './tileOrigin';
 
 export * from './tileOrigin';
 
@@ -21,7 +21,29 @@ export * from './tileOrigin';
  * CDK serves and lets the build workflows upload exactly these prefixes (tiles-stack.ts), and
  * the shots' stand-in serves them from local files (web/scripts/tileHostStandIn.ts).
  */
-export const HOSTED_ARCHIVES: readonly HostedArchive[] = [CONTOUR_ARCHIVE, PUBLIC_LAND_ARCHIVE];
+export const ARCHIVE_SERVICES = {
+  contours: CONTOUR_ARCHIVE,
+  publicLand: PUBLIC_LAND_ARCHIVE,
+} as const satisfies Partial<Record<StyleTilesId, HostedArchive>>;
+/** The style's tile services that are one of our hosted archives (above). */
+export type ArchiveServiceId = keyof typeof ARCHIVE_SERVICES;
+export const HOSTED_ARCHIVES: readonly HostedArchive[] = Object.values(ARCHIVE_SERVICES);
+
+/**
+ * The tile services whose archive is not on the tile host yet (`hostedArchivePresence`
+ * missing): what the layer picker's `missing` reads, app and web. One unknown (no signal) is
+ * not counted missing.
+ */
+export async function missingArchiveServices(
+  fetchFn?: typeof fetch,
+  host: string = TILE_HOST,
+): Promise<ArchiveServiceId[]> {
+  const ids = Object.keys(ARCHIVE_SERVICES) as ArchiveServiceId[];
+  const presence = await Promise.all(
+    ids.map((id) => hostedArchivePresence(ARCHIVE_SERVICES[id], fetchFn, host)),
+  );
+  return ids.filter((_, i) => presence[i] === 'missing');
+}
 
 /** OpenFreeMap's glyphs (the basemap's names), upstream. */
 export const OPENFREEMAP_GLYPHS = 'https://tiles.openfreemap.org/fonts/{fontstack}/{range}.pbf';

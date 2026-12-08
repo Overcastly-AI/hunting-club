@@ -1,18 +1,19 @@
 name: Public land
 
 # Public land as our own vector tiles (the UI Director's request, 2026-12-06): the official USGS
-# PAD-US 4.1 state downloads (ScienceBase, public domain) -> ogr2ogr (the fee lands, the legend's
+# PAD-US 4.0 state downloads (ScienceBase, public domain; PADUS_RELEASE) -> ogr2ogr (the fee lands, the legend's
 # fields) -> tippecanoe -> one vector PMTiles archive on the tile host
 # (public-land/<version>/public-land.pmtiles). GDAL and tippecanoe come from Ubuntu's apt; nothing
-# runs anywhere but these runners (free minutes, no always-on compute). The plan and the
-# commands: infra/src/publicLand/plan.ts and infra/bin/public-land.ts; how to extend the regions:
-# infra/README.md "Public land".
+# runs anywhere but these runners (free minutes, no always-on compute). What it covers and the
+# version: TILE_COVERAGE (packages/shared/src/tileCoverage.ts). The plan and the commands:
+# infra/src/publicLand/plan.ts and infra/bin/public-land.ts; infra/README.md "Public land".
 #
 # - On a pull request that touches the build: builds Cheaha's corner of Alabama and checks the
 #   archive. No AWS.
-# - By hand (Actions -> Public land -> Run workflow, from main): builds the regions and uploads
-#   the archive under `version`. Then point PUBLIC_LAND.version
-#   (packages/shared/src/publicLand.ts) at it in a pull request.
+# - On a push to main (merging a pull request), or
+#   Actions -> Public land -> Run workflow: if the coverage's archive is not on the tile host
+#   yet, builds it, uploads it and checks it. If it is there, nothing is built (a key never
+#   changes).
 on:
   pull_request:
     paths:
@@ -20,19 +21,24 @@ on:
       - 'infra/src/tileBuild/**'
       - 'infra/bin/public-land.ts'
       - 'packages/shared/src/publicLand.ts'
+      - 'packages/shared/src/tileCoverage.ts'
+      - 'packages/shared/src/tileRegions.ts'
       - '.github/workflows/public-land.yml'
       - '.github/actions/tile-build-setup/**'
+  # Every push to main (merging a pull request): the first job only reads whether the archive is
+  # up, so a push that changes nothing costs a minute. Temporary: off again once the archives are
+  # up (infra/README.md).
+  push:
+    branches: [main]
   workflow_dispatch:
-    inputs:
-      regions:
-        description: Regions (TILE_REGIONS in infra/src/tileBuild/regions.ts), comma-separated
-        default: alabama,dev-clubs
-      version:
-        description: Version to upload as (public-land/<version>/); a new build needs a new one
-        required: true
 
 permissions:
   contents: read
+
+# One build of a version at a time; a later push waits (and then finds the archive up).
+concurrency:
+  group: public-land-${{ github.event_name == 'pull_request' && github.ref || 'main' }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   check:
@@ -49,9 +55,39 @@ jobs:
           npm run public-land -- build --regions alabama --within -86.0,33.3,-85.6,33.7 --work "$RUNNER_TEMP/public-land" --out "$RUNNER_TEMP/cheaha.pmtiles"
           npm run public-land -- verify --file "$RUNNER_TEMP/cheaha.pmtiles"
 
+  status:
+    name: Is it up?
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    outputs:
+      build: ${{ steps.status.outputs.build }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: ./.github/actions/tile-build-setup
+        with:
+          tools: 'false'
+      - id: status
+        working-directory: infra
+        run: |
+          # A host answering neither 404 nor the archive fails the run, never skips the build.
+          set -o pipefail
+          node ../scripts/run-ts.mjs bin/public-land.ts status | tee -a "$GITHUB_OUTPUT"
+      - name: Summary
+        env:
+          BUILD: ${{ steps.status.outputs.build }}
+          VERSION: ${{ steps.status.outputs.version }}
+        run: |
+          if [ "$BUILD" = true ]; then
+            echo "Public land \`$VERSION\` is not up yet: building it." >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "Public land \`$VERSION\` is up: nothing to build." >> "$GITHUB_STEP_SUMMARY"
+          fi
+
   build:
-    name: Build and upload
-    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
+    name: Build, upload and check
+    needs: status
+    if: needs.status.outputs.build == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 120
     environment: dev
@@ -63,15 +99,14 @@ jobs:
       - uses: ./.github/actions/tile-build-setup
       - id: target
         working-directory: infra
-        env:
-          VERSION: ${{ inputs.version }}
-        run: node ../scripts/run-ts.mjs bin/public-land.ts target dev "$VERSION" >> "$GITHUB_OUTPUT"
+        run: node ../scripts/run-ts.mjs bin/public-land.ts target dev >> "$GITHUB_OUTPUT"
       - name: Build and check
         working-directory: infra
         env:
-          REGIONS: ${{ inputs.regions }}
+          # The runner's disk is small: each state's zip goes once it is read.
+          PUBLIC_LAND_CLEAN: '1'
         run: |
-          npm run public-land -- build --regions "$REGIONS" --work "$RUNNER_TEMP/public-land" --out "$RUNNER_TEMP/public-land.pmtiles"
+          npm run public-land -- build --work "$RUNNER_TEMP/public-land" --out "$RUNNER_TEMP/public-land.pmtiles"
           npm run public-land -- verify --file "$RUNNER_TEMP/public-land.pmtiles"
       - uses: aws-actions/configure-aws-credentials@e1253824e5c10ff9df46874f81ed3ec929e19cfd # v6.3.0
         with:
@@ -84,13 +119,14 @@ jobs:
           KEY: ${{ steps.target.outputs.key }}
           CONTENT_TYPE: ${{ steps.target.outputs.content_type }}
           CACHE_CONTROL: ${{ steps.target.outputs.cache_control }}
-          VERSION: ${{ steps.target.outputs.version }}
         run: |
           aws s3 cp "$RUNNER_TEMP/public-land.pmtiles" "s3://$BUCKET/$KEY" \
             --content-type "$CONTENT_TYPE" --cache-control "$CACHE_CONTROL"
+          # Checked where the maps read it; a bad upload is deleted, so the next run builds it.
+          npm run public-land -- verify --file "$(aws s3 presign "s3://$BUCKET/$KEY" --expires-in 600)" ||
+            { aws s3 rm "s3://$BUCKET/$KEY"; exit 1; }
           {
             echo "### Public land uploaded"
             echo
-            echo "\`$KEY\`: $(du -h "$RUNNER_TEMP/public-land.pmtiles" | cut -f1)."
-            echo "Next: set PUBLIC_LAND.version to \`$VERSION\` in packages/shared/src/publicLand.ts."
+            echo "\`$KEY\`: $(du -h "$RUNNER_TEMP/public-land.pmtiles" | cut -f1). The maps read it now (TILE_COVERAGE)."
           } >> "$GITHUB_STEP_SUMMARY"

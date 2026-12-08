@@ -1,10 +1,12 @@
 // What the archive builds' command lines share (bin/contours.ts, bin/public-land.ts): their
-// options, running GDAL and tippecanoe, checking a built archive and where its upload goes.
+// options, running GDAL and tippecanoe, checking a built archive, whether the current one is up
+// and where its upload goes.
 import { execFileSync } from 'node:child_process';
 import { closeSync, openSync, readSync } from 'node:fs';
-import { openPmtiles, TILE_TYPE } from '@huntclub/pmtiles';
+import { fetchRangeReader, openPmtiles, TILE_TYPE, type RangeReader } from '@huntclub/pmtiles';
 import {
   hostedArchiveKey,
+  hostedArchivePresence,
   MAP_PACK_OBJECT,
   tileXY,
   type HostedArchive,
@@ -28,8 +30,23 @@ export const run = (command: string, args: string[], cwd?: string) =>
   execFileSync(command, args, { cwd, stdio: 'inherit' });
 
 /**
- * Checks an archive the style and the pack builder can read: vector tiles, the service's zooms,
- * and a tile holding `sourceLayer` at `at` (lon,lat) at its deepest zoom. Throws on any problem.
+ * Range reads of an archive: an http(s) URL (a presigned S3 URL, the tile host) or a local file.
+ * The second value closes it.
+ */
+export function archiveReader(at: string): [RangeReader, () => void] {
+  if (/^https?:\/\//.test(at)) return [fetchRangeReader(at), () => undefined];
+  const fd = openSync(at, 'r');
+  const read: RangeReader = async (offset, length) => {
+    const bytes = new Uint8Array(length);
+    return bytes.subarray(0, readSync(fd, bytes, 0, length, offset));
+  };
+  return [read, () => closeSync(fd)];
+}
+
+/**
+ * Checks an archive (a file or a URL: `archiveReader`) the style and the pack builder can read:
+ * vector tiles, the service's zooms, and a tile holding `sourceLayer` at `at` (lon,lat) at its
+ * deepest zoom. Throws on any problem.
  */
 export async function verifyArchive(
   file: string,
@@ -38,12 +55,9 @@ export async function verifyArchive(
   at: string,
 ): Promise<void> {
   const [lon, lat] = at.split(',').map(Number);
-  const fd = openSync(file, 'r');
+  const [read, close] = archiveReader(file);
   try {
-    const archive = await openPmtiles(async (offset, length) => {
-      const bytes = new Uint8Array(length);
-      return bytes.subarray(0, readSync(fd, bytes, 0, length, offset));
-    });
+    const archive = await openPmtiles(read);
     const { header } = archive;
     const xy = tileXY(lon!, lat!, service.maxTileZoom);
     const tile = await archive.getTile(service.maxTileZoom, xy.x, xy.y);
@@ -55,25 +69,41 @@ export async function verifyArchive(
       tile && !Buffer.from(tile).includes(sourceLayer) && `no ${sourceLayer} layer`,
     ].filter(Boolean);
     console.log(
-      `${file}: zooms ${header.minZoom}-${header.maxZoom}, ${tile?.length ?? 0} bytes at ${at}`,
+      `${file.replace(/\?.*$/, '')}: zooms ${header.minZoom}-${header.maxZoom}, ${tile?.length ?? 0} bytes at ${at}`,
     );
     if (problems.length) throw new Error(`not a ${sourceLayer} archive: ${problems.join('; ')}`);
   } finally {
-    closeSync(fd);
+    close();
   }
 }
 
 /**
- * For a workflow's $GITHUB_OUTPUT: where a build of `archive` goes (the tile bucket, under a new
- * version: the constant then moves to it) and the role that may put it there.
+ * For a workflow's $GITHUB_OUTPUT: whether the archive's current version (the coverage's,
+ * tileCoverage.ts) is on the tile host. `build=true` when it is missing: the workflow builds and
+ * uploads it; `build=false` when it is there (a key never changes, so it is never rebuilt).
+ * Throws when the host's answer is neither (better a failed check than a rebuild over a key the
+ * edge caches for a year).
  */
-export function uploadTarget(archive: HostedArchive, env?: string, version?: string): string {
+export async function archiveStatus(
+  archive: HostedArchive,
+  fetchFn?: typeof fetch,
+): Promise<string> {
+  const presence = await hostedArchivePresence(archive, fetchFn);
+  if (presence === 'unknown')
+    throw new Error(`could not tell whether ${hostedArchiveKey(archive)} is up`);
+  return [`build=${presence === 'missing'}`, `version=${archive.version}`].join('\n');
+}
+
+/**
+ * For a workflow's $GITHUB_OUTPUT: where a build of `archive` goes (the tile bucket, at the
+ * archive's version: the coverage's, tileCoverage.ts) and the role that may put it there.
+ */
+export function uploadTarget(archive: HostedArchive, env?: string): string {
   const config = getEnvConfig(env || undefined);
-  const v = version || archive.version;
   return [
     `bucket=${tileBucketName(config)}`,
-    `key=${hostedArchiveKey(archive, v)}`,
-    `version=${v}`,
+    `key=${hostedArchiveKey(archive)}`,
+    `version=${archive.version}`,
     `role=arn:aws:iam::${config.account}:role/${tileUploadRoleName(config)}`,
     `content_type=${MAP_PACK_OBJECT.contentType}`,
     `cache_control=${MAP_PACK_OBJECT.cacheControl}`,

@@ -7,20 +7,20 @@
 // PAD-US (USGS Gap Analysis Project, public domain) is published by state on ScienceBase: one zip
 // per state holding a file geodatabase, read in place through GDAL's /vsizip/. Only the Fee layer
 // (land owned in fee: what the map shades) is read, within each region's bounds.
-import { PUBLIC_LAND, PUBLIC_LAND_FIELDS, type Bounds } from '@huntclub/shared';
-import { regionsNamed } from '../tileBuild/regions';
+import { PADUS_RELEASE, PUBLIC_LAND, PUBLIC_LAND_FIELDS, type Bounds } from '@huntclub/shared';
+import { regionsNamed } from '@huntclub/shared/tileRegions';
 
-/** ScienceBase's item of the PAD-US 4.1 state downloads (PADUS_RELEASE in @huntclub/shared). */
-export const PADUS_STATE_ITEM = '6759abcfd34edfeb8710a004';
-
-/** A state's official PAD-US 4.1 download: a zip of its geodatabase (and KMZs we never read). */
+/**
+ * A state's official PAD-US download (PADUS_RELEASE in @huntclub/shared): a zip of its
+ * geodatabase, at ScienceBase's direct file address.
+ */
 export const padusStateUrl = (state: string): string =>
-  `https://www.sciencebase.gov/catalog/file/get/${PADUS_STATE_ITEM}?name=PADUS4_1_State_${state}_GDB_KMZ.zip`;
+  `https://www.sciencebase.gov/catalog/file/get/${PADUS_RELEASE.stateItem}?name=PADUS${PADUS_RELEASE.fileCode}_State_${state}_GDB.zip`;
 
 /** The geodatabase inside a state's zip, and its fee lands' layer. */
 export const padusStateLayer = (state: string) => ({
-  gdb: `PADUS4_1_State${state}.gdb`,
-  layer: `PADUS4_1Fee_State_${state}`,
+  gdb: `PADUS${PADUS_RELEASE.fileCode}_State${state}.gdb`,
+  layer: `PADUS${PADUS_RELEASE.fileCode}Fee_State_${state}`,
 });
 
 /** One state's part of a build: the state and the bounds of the regions that read it. */

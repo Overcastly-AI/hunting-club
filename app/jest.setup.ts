@@ -25,3 +25,7 @@ jest.mock(
     jest.requireActual<typeof import('./src/test-utils/fakeSentry')>('./src/test-utils/fakeSentry')
       .fakeSentryModule,
 );
+
+// The Layers sheet asks the real tile host whether our hosted archives are up; no test reaches
+// it (src/map/__tests__/missingArchives.test.tsx stands in a host of its own).
+jest.mock('@huntclub/shared/useMissingArchives', () => ({ useMissingArchives: () => [] }));

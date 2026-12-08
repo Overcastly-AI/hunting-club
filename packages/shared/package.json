@@ -14,6 +14,8 @@
     "./cloud": "./src/cloud.ts",
     "./maps": "./src/maps.ts",
     "./tileHost": "./src/tileHost.ts",
+    "./tileCoverage": "./src/tileCoverage.ts",
+    "./tileRegions": "./src/tileRegions.ts",
     "./contours": "./src/contours.ts",
     "./publicLand": "./src/publicLand.ts",
     "./clubLayers": "./src/clubLayers.ts",
@@ -24,6 +26,7 @@
     "./signInCopy": "./src/signInCopy.ts",
     "./useCooldown": "./src/useCooldown.ts",
     "./useCodeEntry": "./src/useCodeEntry.ts",
+    "./useMissingArchives": "./src/useMissingArchives.ts",
     "./assets/*": "./assets/*"
   },
   "scripts": {
@@ -32,6 +35,7 @@
   },
   "dependencies": {
     "@huntclub/design": "*",
+    "@huntclub/pmtiles": "*",
     "qrcode": "^1.5.4",
     "zod": "^4.6.7"
   },

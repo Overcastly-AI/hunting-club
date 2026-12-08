@@ -82,3 +82,37 @@ export function zxyToTileId(z: number, x: number, y: number): number {
   }
   return id;
 }
+
+/** z/x/y of a Hilbert tile id (spec §2.1): the inverse of zxyToTileId. */
+export function tileIdToZxy(tileId: number): { z: number; x: number; y: number } {
+  let z = 0;
+  let first = 0;
+  for (;;) {
+    const count = 4 ** z;
+    if (tileId < first + count) break;
+    first += count;
+    z++;
+    if (z > 26) throw new RangeError(`tile id ${tileId} is out of range`);
+  }
+  const n = 2 ** z;
+  let t = tileId - first;
+  let x = 0;
+  let y = 0;
+  for (let s = 1; s < n; s *= 2) {
+    // Arithmetic, not bitwise: ids pass 2^31 from zoom 16.
+    const rx = Math.floor(t / 2) % 2;
+    const ry = (t % 2) ^ rx;
+    // Undo the quadrant's rotation, then step into it.
+    if (ry === 0) {
+      if (rx === 1) {
+        x = s - 1 - x;
+        y = s - 1 - y;
+      }
+      [x, y] = [y, x];
+    }
+    x += s * rx;
+    y += s * ry;
+    t = Math.floor(t / 4);
+  }
+  return { z, x, y };
+}
