@@ -71,3 +71,23 @@ export function alertsWarning(
         : { label: words.allow, run: allowAlerts },
   };
 }
+
+/**
+ * Android battery optimisation still on while a radio is paired: Android can close the app with
+ * the screen off, and the link with it. `allowBackground`: the app explains, then Android's own
+ * dialog. Null otherwise (iOS has no such switch).
+ */
+export function batteryWarning(
+  battery: 'exempt' | 'optimised' | null,
+  radioPaired: boolean,
+  allowBackground: () => void,
+): PhoneWarning | null {
+  if (battery !== 'optimised' || !radioPaired) return null;
+  const words = PERMISSION_FIXES.battery;
+  return {
+    id: 'battery',
+    title: words.warningTitle,
+    detail: words.warning,
+    action: { label: words.allow, run: allowBackground },
+  };
+}

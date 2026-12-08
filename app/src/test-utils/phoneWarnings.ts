@@ -1,4 +1,9 @@
-import { alertsWarning, bluetoothWarning, type PhoneWarning } from '../permissions/phoneWarnings';
+import {
+  alertsWarning,
+  batteryWarning,
+  bluetoothWarning,
+  type PhoneWarning,
+} from '../permissions/phoneWarnings';
 
 const allow = async () => undefined;
 
@@ -6,4 +11,5 @@ const allow = async () => undefined;
 export const PHONE_WARNINGS_FIXTURE: readonly PhoneWarning[] = [
   bluetoothWarning('permissionDenied', allow)!,
   alertsWarning('quiet', allow)!,
+  batteryWarning('optimised', true, allow)!,
 ];

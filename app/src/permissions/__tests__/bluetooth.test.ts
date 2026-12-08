@@ -2,6 +2,7 @@ import { PermissionsAndroid, Platform } from 'react-native';
 
 import { bluetoothAuthorization } from '../../../modules/phone-settings';
 import { answerAlerts } from '../../test-utils/alerts';
+import { resetPhoneSettings } from '../../test-utils/fakePhoneSettings';
 import { asPhone } from '../../test-utils/platform';
 import { fakeBle, resetFakeBle } from '../../test-utils/fakeBleManager';
 import { ensureBleStarted, resetBleStartedForTests } from '../../radio/bleManager';
@@ -22,9 +23,10 @@ jest.mock(
 );
 
 // The phone-settings module is missing in Jest; tests that need it say what it reads.
-jest.mock('../../../modules/phone-settings', () => ({
-  bluetoothAuthorization: jest.fn(() => null),
-}));
+jest.mock(
+  '../../../modules/phone-settings',
+  () => jest.requireActual('../../test-utils/fakePhoneSettings').fakePhoneSettingsModule,
+);
 const iosAuthorization = jest.mocked(bluetoothAuthorization);
 
 const P = PermissionsAndroid.PERMISSIONS;
@@ -35,7 +37,7 @@ beforeEach(() => {
   resetFakeBle();
   resetBleStartedForTests();
   resetBluetoothPermissionForTests();
-  iosAuthorization.mockReturnValue(null);
+  resetPhoneSettings();
 });
 
 describe('androidBluetoothPermissions', () => {

@@ -57,6 +57,8 @@ For the owner, with two phones (ideally one iPhone and one Android) and two Mesh
 - [ ] Swipe the app away from recent apps: note whether the notification and the link stay up.
 - [ ] **Forget this radio** removes the notification.
 - [ ] Repeat with battery saver on.
+- [ ] Onboarding shows "Screen off" with Allow in background: the app explains, then Android's own dialog asks to stop optimising battery for Hunt Club. Allow: the row reads Allowed. Deny: the app offers Settings (Battery, Unrestricted).
+- [ ] With a radio paired and battery optimisation still on (Settings → Apps → Hunt Club → Battery → Optimised), the map's pill shows a warning mark and its card says "Battery saving may cut your radio link"; Allow in background fixes it and the warning goes on return.
 
 **iPhone**
 

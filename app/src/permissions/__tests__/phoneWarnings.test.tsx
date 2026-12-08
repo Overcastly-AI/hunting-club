@@ -2,11 +2,16 @@ import { IosAuthorizationStatus, type NotificationPermissionsStatus } from 'expo
 import { act, renderHook, waitFor } from '@testing-library/react-native';
 import { Linking } from 'react-native';
 
+import { isIgnoringBatteryOptimizations } from '../../../modules/phone-settings';
+import type { RadioContextValue } from '../../radio/RadioProvider';
 import { answerAlerts } from '../../test-utils/alerts';
+import { asPhone } from '../../test-utils/platform';
 import { fakeAway } from '../../test-utils/fakeAway';
+import { resetPhoneSettings } from '../../test-utils/fakePhoneSettings';
 import { fakeNotificationsModule } from '../../test-utils/fakeNotifications';
 import { PERMISSION_BUTTONS } from '../askPermission';
 import { NOTIFICATIONS_PERMISSION_COPY } from '../notifications';
+import type { PhoneWarning } from '../phoneWarnings';
 import { PERMISSION_FIXES } from '../reasons';
 import { usePhoneWarnings } from '../usePhoneWarnings';
 
@@ -14,6 +19,18 @@ jest.mock(
   'expo-notifications',
   () => jest.requireActual('../../test-utils/fakeNotifications').fakeNotificationsModule,
 );
+
+jest.mock(
+  '../../../modules/phone-settings',
+  () => jest.requireActual('../../test-utils/fakePhoneSettings').fakePhoneSettingsModule,
+);
+
+// The radio link the warnings read (null: no RadioProvider).
+let mockRadio: Partial<RadioContextValue> | null = null;
+jest.mock('../../radio/RadioProvider', () => ({
+  ...jest.requireActual('../../radio/RadioProvider'),
+  useOptionalRadio: () => mockRadio,
+}));
 
 const { getPermissionsAsync: get, requestPermissionsAsync: request } = fakeNotificationsModule;
 const ios = (status: IosAuthorizationStatus) =>
@@ -23,6 +40,8 @@ beforeEach(() => {
   jest.restoreAllMocks();
   get.mockReset();
   request.mockReset();
+  mockRadio = null;
+  resetPhoneSettings();
 });
 
 async function warnings() {
@@ -78,5 +97,52 @@ describe('the alerts warning (a locked phone)', () => {
       away.set(false);
     });
     await waitFor(() => expect(alerts()).toBeUndefined());
+  });
+});
+
+describe('the battery warning (Android)', () => {
+  const PAIRED = { peripheralId: 'A', name: 'Ridge radio', pairedAt: 0 };
+  const battery = (w: readonly PhoneWarning[]) => w.find((x) => x.id === 'battery');
+
+  beforeEach(() => get.mockResolvedValue({ granted: true }));
+
+  it('with a radio paired and battery optimisation on: says the link may be cut, with its fix', async () => {
+    asPhone('android');
+    jest.mocked(isIgnoringBatteryOptimizations).mockReturnValue(false);
+    mockRadio = { link: 'ready', pairedRadio: PAIRED, allowBluetooth: jest.fn() };
+    const { hook } = await warnings();
+    await waitFor(() =>
+      expect(battery(hook.result.current)?.title).toBe(PERMISSION_FIXES.battery.warningTitle),
+    );
+    expect(battery(hook.result.current)?.action.label).toBe(PERMISSION_FIXES.battery.allow);
+  });
+
+  it('clears once exempt (checked again on return from the dialog or Settings)', async () => {
+    asPhone('android');
+    jest.mocked(isIgnoringBatteryOptimizations).mockReturnValue(false);
+    mockRadio = { link: 'ready', pairedRadio: PAIRED, allowBluetooth: jest.fn() };
+    const { hook, away } = await warnings();
+    await waitFor(() => expect(battery(hook.result.current)).toBeDefined());
+
+    jest.mocked(isIgnoringBatteryOptimizations).mockReturnValue(true);
+    await act(async () => {
+      away.set(true);
+      away.set(false);
+    });
+    await waitFor(() => expect(battery(hook.result.current)).toBeUndefined());
+  });
+
+  it('none with no radio paired, and never on iOS', async () => {
+    asPhone('android');
+    jest.mocked(isIgnoringBatteryOptimizations).mockReturnValue(false);
+    const first = await warnings();
+    await waitFor(() => expect(get).toHaveBeenCalled());
+    expect(battery(first.hook.result.current)).toBeUndefined();
+
+    asPhone('ios');
+    mockRadio = { link: 'ready', pairedRadio: PAIRED, allowBluetooth: jest.fn() };
+    const second = await warnings();
+    await waitFor(() => expect(get).toHaveBeenCalledTimes(2));
+    expect(battery(second.hook.result.current)).toBeUndefined();
   });
 });

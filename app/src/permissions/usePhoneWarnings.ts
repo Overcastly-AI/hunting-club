@@ -2,12 +2,35 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 
 import { appAway, type AwayState } from '../notifications/away';
 import { useOptionalRadio } from '../radio/RadioProvider';
+import { batteryOptimisation, ensureBatteryExemption } from './battery';
 import {
   ensureNotificationPermission,
   notificationAccess,
   type NotificationAccess,
 } from './notifications';
-import { alertsWarning, bluetoothWarning, type PhoneWarning } from './phoneWarnings';
+import {
+  alertsWarning,
+  batteryWarning,
+  bluetoothWarning,
+  type PhoneWarning,
+} from './phoneWarnings';
+
+/** Reads a phone setting on mount and again each time the app comes back to the screen. */
+function useOnScreen<T>(read: () => Promise<T>, initial: T, away: AwayState): [T, () => void] {
+  const [value, setValue] = useState<T>(initial);
+  const recheck = useCallback(() => {
+    read().then(setValue, () => undefined);
+  }, [read]);
+  useEffect(() => {
+    recheck();
+    return away.onChange((isAway) => {
+      if (!isAway) recheck();
+    });
+  }, [away, recheck]);
+  return [value, recheck];
+}
+
+const readBattery = async () => batteryOptimisation();
 
 /**
  * How far the phone lets alerts through, read on mount and again each time the app comes back
@@ -16,17 +39,7 @@ import { alertsWarning, bluetoothWarning, type PhoneWarning } from './phoneWarni
 export function useNotificationAccess(
   away: AwayState = appAway,
 ): [NotificationAccess | null, () => void] {
-  const [access, setAccess] = useState<NotificationAccess | null>(null);
-  const recheck = useCallback(() => {
-    notificationAccess().then(setAccess, () => undefined);
-  }, []);
-  useEffect(() => {
-    recheck();
-    return away.onChange((isAway) => {
-      if (!isAway) recheck();
-    });
-  }, [away, recheck]);
-  return [access, recheck];
+  return useOnScreen<NotificationAccess | null>(notificationAccess, null, away);
 }
 
 /**
@@ -43,10 +56,17 @@ export function usePhoneWarnings({
   const allowAlerts = useCallback(() => {
     void ensureNotificationPermission().then(recheckAlerts, recheckAlerts);
   }, [recheckAlerts]);
+  const [battery, recheckBattery] = useOnScreen(readBattery, null, away);
+  const allowBackground = useCallback(() => {
+    void ensureBatteryExemption(away).then(recheckBattery, recheckBattery);
+  }, [away, recheckBattery]);
+  const radioPaired = !!radio?.pairedRadio;
   return useMemo(() => {
     const bluetooth = allowBluetooth ? bluetoothWarning(link, allowBluetooth) : null;
-    return [bluetooth, alertsWarning(alerts, allowAlerts)].filter(
-      (w): w is PhoneWarning => w !== null,
-    );
-  }, [link, allowBluetooth, alerts, allowAlerts]);
+    return [
+      bluetooth,
+      alertsWarning(alerts, allowAlerts),
+      batteryWarning(battery, radioPaired, allowBackground),
+    ].filter((w): w is PhoneWarning => w !== null);
+  }, [link, allowBluetooth, alerts, allowAlerts, battery, radioPaired, allowBackground]);
 }

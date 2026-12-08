@@ -52,4 +52,20 @@ export const PERMISSION_FIXES = {
       'Hunt Club alerts arrive quietly, with no sound and nothing on the Lock Screen, so an Ask for a Hand or an overdue alert can be missed.',
     allow: 'Allow alerts',
   },
+  /**
+   * Android only: battery optimisation can close the app with the screen off, taking the radio
+   * link (and so texts and alerts) with it. iOS has no such switch: its Bluetooth background mode
+   * keeps the link (the same outcome).
+   */
+  battery: {
+    askTitle: 'Keep your radio link with the screen off?',
+    why: 'With the screen off, Android’s battery saving can close Hunt Club and drop the link to your radio, so texts and alerts stop. Let Hunt Club run in the background: it only keeps the Bluetooth link open, and your radio does the long-range work.',
+    deniedTitle: 'Battery saving can still close Hunt Club',
+    deniedBody:
+      'In your phone’s Settings, open Battery for Hunt Club and choose Unrestricted (on some phones, Don’t optimise).',
+    warningTitle: 'Battery saving may cut your radio link',
+    warning:
+      'With the screen off, Android can close Hunt Club to save battery, and texts and alerts stop until you open it.',
+    allow: 'Allow in background',
+  },
 } as const;

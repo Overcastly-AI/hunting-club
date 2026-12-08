@@ -7,6 +7,10 @@ import { NOTIFICATIONS_PERMISSION_COPY } from '../../permissions/notifications';
 import { answerPermissionAlerts } from '../../test-utils/alerts';
 import { placePhone } from '../../test-utils/fakeMapLibre';
 import { resetBluetoothForTests } from '../../test-utils/resetBluetooth';
+import { asPhone } from '../../test-utils/platform';
+import { resetPhoneSettings } from '../../test-utils/fakePhoneSettings';
+import { isIgnoringBatteryOptimizations } from '../../../modules/phone-settings';
+import { BATTERY_PERMISSION_COPY } from '../../permissions/battery';
 import { onboardingCopy } from '../copy';
 import { PermissionsStep } from '../PermissionsStep';
 
@@ -21,6 +25,11 @@ jest.mock(
 jest.mock(
   'expo-notifications',
   () => jest.requireActual('../../test-utils/fakeNotifications').fakeNotificationsModule,
+);
+
+jest.mock(
+  '../../../modules/phone-settings',
+  () => jest.requireActual('../../test-utils/fakePhoneSettings').fakePhoneSettingsModule,
 );
 
 const copy = onboardingCopy.permissions;
@@ -61,5 +70,35 @@ describe('PermissionsStep', () => {
 
     await fireEvent.press(screen.getByRole('button', { name: copy.continue }));
     expect(onNext).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('PermissionsStep, running in the background (Android only)', () => {
+  afterEach(() => {
+    jest.restoreAllMocks();
+    resetPhoneSettings();
+  });
+
+  it('Android with battery optimisation on: explains why, with Allow in background', async () => {
+    asPhone('android');
+    jest.mocked(isIgnoringBatteryOptimizations).mockReturnValue(false);
+    await render(<PermissionsStep onNext={jest.fn()} />);
+    expect(screen.getByText(copy.battery)).toBeTruthy();
+    expect(screen.getByText(BATTERY_PERMISSION_COPY.askBody)).toBeTruthy();
+    expect(screen.getByRole('button', { name: copy.allow.battery })).toBeTruthy();
+  });
+
+  it('Android already exempt: shows Allowed, nothing to ask', async () => {
+    asPhone('android');
+    jest.mocked(isIgnoringBatteryOptimizations).mockReturnValue(true);
+    await render(<PermissionsStep onNext={jest.fn()} />);
+    expect(screen.getByText(copy.battery)).toBeTruthy();
+    expect(screen.queryByRole('button', { name: copy.allow.battery })).toBeNull();
+  });
+
+  it('iOS: no such step (its Bluetooth background mode keeps the link)', async () => {
+    asPhone('ios');
+    await render(<PermissionsStep onNext={jest.fn()} />);
+    expect(screen.queryByText(copy.battery)).toBeNull();
   });
 });
