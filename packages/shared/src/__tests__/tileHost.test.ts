@@ -1,5 +1,5 @@
 import { CONTOUR_ARCHIVE, CONTOUR_ARCHIVE_URL, CONTOURS, contourMinTileZoom } from '../contours';
-import { mapPackKey, STYLE_TILES, TILE_SERVICES } from '../maps';
+import { mapPackFilesPrefix, mapPackKey, STYLE_TILES, TILE_SERVICES } from '../maps';
 import { PUBLIC_LAND, PUBLIC_LAND_ARCHIVE, PUBLIC_LAND_ARCHIVE_URL } from '../publicLand';
 import {
   ARCHIVE_SERVICES,
@@ -121,6 +121,12 @@ describe('our hosted archives', () => {
       expect(hostedArchivePackKey(mapPackKey('c1', 'p1'), archive)).toBe(
         `packs/c1/p1.${archive.file}`,
       );
+      // Removed with the pack's own archive (mapPackFilesPrefix).
+      expect(
+        hostedArchivePackKey(mapPackKey('c1', 'p1'), archive).startsWith(
+          mapPackFilesPrefix('c1', 'p1'),
+        ),
+      ).toBe(true);
       // No prefix inside another, and none a mirror's path.
       for (const other of HOSTED_ARCHIVES)
         if (other !== archive) expect(other.prefix.startsWith(archive.prefix)).toBe(false);

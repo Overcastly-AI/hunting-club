@@ -19,6 +19,8 @@ import {
   estimateClubPack,
   estimatePack,
   formatBytes,
+  clubMapPacksPrefix,
+  mapPackFilesPrefix,
   mapPackKey,
   mapPackPath,
   mapPackUrl,
@@ -203,6 +205,12 @@ describe('shared map maths', () => {
       }),
     ).toEqual([-90, 40, -89.99, 40.01]);
     expect(mapPackKey('c1', 'p1')).toBe('packs/c1/p1.pmtiles');
+    // A pack's files and a club's: one pack's prefix never covers another pack's or club's.
+    expect(clubMapPacksPrefix('c1')).toBe('packs/c1/');
+    expect(mapPackFilesPrefix('c1', 'p1')).toBe('packs/c1/p1.');
+    expect(mapPackKey('c1', 'p1').startsWith(mapPackFilesPrefix('c1', 'p1'))).toBe(true);
+    expect(mapPackKey('c1', 'p10').startsWith(mapPackFilesPrefix('c1', 'p1'))).toBe(false);
+    expect(mapPackKey('c10', 'p1').startsWith(clubMapPacksPrefix('c1'))).toBe(false);
     expect(mapPackPath({ s3Key: mapPackKey('c1', 'p1') })).toBe('/packs/c1/p1.pmtiles');
     expect(mapPackUrl('dev', { s3Key: mapPackKey('c1', 'p1') })).toBe(
       'https://huntclub-dev.jaycobjones.com/packs/c1/p1.pmtiles',

@@ -92,10 +92,16 @@ export function createClubData(options: ClubDataOptions): ClubData {
   ) as ClubData;
 }
 
-/** Production: the club data layer on a real table, with the default AWS credentials. */
-export function clubDataForTable(tableName: string): ClubData {
+/**
+ * Production: the club data layer on a real table, with the default AWS credentials, and the
+ * map pack files' store where the Lambda deletes packs (the club API).
+ */
+export function clubDataForTable(
+  tableName: string,
+  options: Pick<ClubDataOptions, 'packFiles'> = {},
+): ClubData {
   const client = DynamoDBDocumentClient.from(new DynamoDBClient({}), DOCUMENT_CLIENT_OPTIONS);
-  return createClubData({ client, tableName });
+  return createClubData({ ...options, client, tableName });
 }
 
 export { seedDevClub, UAT_CLUB, type DevSeedInput, type DevSeedResult } from './seed/devClub';
@@ -103,6 +109,7 @@ export { ANONYMOUS, SERVICE, userActor, type Actor } from './actor';
 export { POLICIES, can, isActiveMembership, type Access, type Policy } from './authz';
 export { DOCUMENT_CLIENT_OPTIONS, type ClubDataOptions } from './db';
 export { ClubDataError, isClubDataError } from './errors';
+export type { PackFileStore } from './packFiles';
 export * from './table';
 export { CLUB_STANDARD_PLAN_ID, PLACEHOLDER_PLANS } from './plans';
 export { ClubProvisionSchema, type ClubProvision } from './repository/clubs';

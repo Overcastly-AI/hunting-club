@@ -29,6 +29,7 @@ import {
   update,
 } from '../db';
 import { ATTR, CLUB_COLLECTIONS, GSI1, gsi1Keys, keys, type Key } from '../items';
+import { removeClubPackFiles } from '../packFiles';
 import { authorizeClub, authorizeService, fromItem, getEntity, notFound, validate } from './common';
 import { memberItem } from './members';
 import { SEAT_ATTRS, initialSeats } from './seats';
@@ -177,7 +178,7 @@ async function assertReadyForZoneOnly(ctx: Ctx, clubId: string): Promise<void> {
   if (behind.length > 0) throw new ClubDataError('conflict', zoneOnlyWaitsFor(behind.length));
 }
 
-/** Service only: deletes the club and everything it owns (members, places, invites, …). */
+/** Service only: deletes the club and everything it owns (members, places, invites, pack files, …). */
 export async function deleteClub(ctx: Ctx, actor: Actor, clubId: string): Promise<void> {
   authorizeService(actor, 'deleteClub');
   const owned = await queryAll(ctx, {
@@ -203,6 +204,8 @@ export async function deleteClub(ctx: Ctx, actor: Actor, clubId: string): Promis
   const all: Key[] = [...owned, ...invites]
     .map((i): Key => ({ [ATTR.PK]: String(i[ATTR.PK]), [ATTR.SK]: String(i[ATTR.SK]) }))
     .concat(billing);
+  // Its map pack files first: a delete that fails on its way leaves the club to delete again.
+  await removeClubPackFiles(ctx, clubId);
   await batchDelete(ctx, all);
 }
 

@@ -22,6 +22,7 @@ export { createStripeWebhook, type StripeWebhookDeps, type ThinEvent } from './s
 export { clubDataForTable } from '@huntclub/club-data';
 export {
   connectStripe,
+  mapPackFileStore,
   mapPackStarter,
   mapPackUploader,
   hostedExtracts,
