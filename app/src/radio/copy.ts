@@ -1,5 +1,3 @@
-import { pluralize } from '@huntclub/shared';
-
 /**
  * Every word the radio screens show, in one place. Plain language for hunters:
  * no channels, keys, presets or regions (CLAUDE.md).
@@ -59,8 +57,11 @@ export const radioCopy = {
   meshSignal: {
     level: { strong: 'Strong', ok: 'OK', weak: 'Weak' },
     direct: 'direct',
-    /** "Via 2 relays". */
-    relays: (count: number) => `Via ${pluralize(count, 'relay')}`,
+    /**
+     * "Via 2 relays", from the counted phrase ("2 relays", shared pluralize in meshSignal.ts).
+     * No @huntclub/shared import here: app.config.ts loads this file in plain Node.
+     */
+    relays: (relays: string) => `Via ${relays}`,
     /** The signal of a relayed packet: from the nearest relay. "nearest OK". */
     nearest: (level: string) => `nearest ${level}`,
     heard: 'Heard',

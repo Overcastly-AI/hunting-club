@@ -36,8 +36,8 @@ function heardWords(level: SignalLevel | null, route: SignalRoute): Wording {
       : { short: copy.spoken.directOnly, spoken: copy.spoken.directOnly };
   }
   if (route.kind === 'relayed') {
-    const via = copy.relays(route.relays);
     const relays = pluralize(route.relays, 'relay');
+    const via = copy.relays(relays);
     return said
       ? {
           short: `${via}, ${copy.nearest(said)}`,
@@ -62,7 +62,10 @@ export function tracerouteWords(result: TracerouteResult, name: string): string 
   switch (result.status) {
     case 'answered': {
       const path = routeSignal(result.report);
-      const route = path.relays === 0 ? copy.direct : copy.relays(path.relays).toLowerCase();
+      const route =
+        path.relays === 0
+          ? copy.direct
+          : copy.relays(pluralize(path.relays, 'relay')).toLowerCase();
       const level = path.level ? sheet.path(levelWord(path.level)) : sheet.pathUnknown;
       return joinMeta([level, route]);
     }
