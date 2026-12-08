@@ -32,6 +32,7 @@ import {
 } from '../db';
 import { ClubDataError } from '../errors';
 import { epochSeconds, keys, readExpiry, withExpiry } from '../items';
+import { removePackFiles } from '../packFiles';
 import { TTL_ATTRIBUTE } from '../table';
 import { authorizeClub, fromItem, notFound, validate } from './common';
 import { activeProperties, clubItems, getProperty, readClubItem } from './properties';
@@ -215,6 +216,8 @@ export async function deleteMapPack(
   id: string,
 ): Promise<void> {
   await authorizeClub(ctx, actor, clubId, 'writeMapPacks');
+  // Its files first (packFiles.ts): a delete that fails on its way leaves the pack to delete again.
+  await removePackFiles(ctx, clubId, id);
   try {
     await remove(ctx, keys.inClub(clubId, 'mapPack', id), { condition: EXISTS });
   } catch (e) {

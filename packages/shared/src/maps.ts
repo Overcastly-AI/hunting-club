@@ -441,9 +441,20 @@ export const MAP_PACK_OBJECT = {
   cacheControl: 'public, max-age=31536000, immutable',
 } as const;
 
+/** Every file of a club's map packs: `packs/<clubId>/`. */
+export const clubMapPacksPrefix = (clubId: string): string => `${MAP_PACKS_PREFIX}${clubId}/`;
+
+/**
+ * Every file of one club map pack, its archive (mapPackKey) and its extracts of the hosted
+ * archives beside it (hostedArchivePackKey): `packs/<clubId>/<packId>.` (the dot keeps another
+ * pack's id that starts with this one out).
+ */
+export const mapPackFilesPrefix = (clubId: string, packId: string): string =>
+  `${clubMapPacksPrefix(clubId)}${packId}.`;
+
 /** Where a club's map pack archive lives: `packs/<clubId>/<packId>.pmtiles`. */
 export function mapPackKey(clubId: string, packId: string): string {
-  return `${MAP_PACKS_PREFIX}${clubId}/${packId}.pmtiles`;
+  return `${mapPackFilesPrefix(clubId, packId)}pmtiles`;
 }
 
 /**

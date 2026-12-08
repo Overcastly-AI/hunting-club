@@ -6,24 +6,15 @@ import {
   type Polygon,
   PROPERTIES_PER_CLUB_MAX,
   PROPERTY_PROBLEMS,
-  propertyLinePolygon,
   shapeAcres,
 } from '@huntclub/shared';
 import { SERVICE } from '../index';
 import { keys } from '../items';
-import { POLYGON, World, expectCode } from '../testing/world';
+import { POLYGON, World, box, expectCode } from '../testing/world';
 
 let w: World;
 const oak = () => w.club('Oak Ridge');
 
-/** A box from (west, south), `side` degrees across. */
-const box = (west: number, south: number, side = 0.01): Polygon =>
-  propertyLinePolygon([
-    [west, south],
-    [west + side, south],
-    [west + side, south + side],
-    [west, south + side],
-  ]);
 const add = (name: string, boundary: Polygon, actor = w.as('ada')) =>
   w.data.createProperty(actor, oak(), { name, boundary });
 const refusal = (promise: Promise<unknown>) =>
