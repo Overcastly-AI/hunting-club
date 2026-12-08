@@ -124,6 +124,53 @@ describe('migration 4: harvest places', () => {
   });
 });
 
+describe('migration 28: harvest zone when logged', () => {
+  it('keeps old harvests unkept (they fall back when shared) and stores the zone of new ones', async () => {
+    const db = createTestDatabase();
+    await migrate(db, migrations.slice(0, 27));
+    db.raw
+      .prepare(
+        `INSERT INTO harvests (id, member_id, species, place_mode, zone_mesh_id, harvested_at, updated_at)
+         VALUES ('old', 'self', 'Deer', 'moving', 3, 1, 1)`,
+      )
+      .run();
+    await expect(migrate(db, migrations)).resolves.toBe(migrations.length);
+
+    const [old] = await listHarvests(db);
+    expect(old).toMatchObject({ id: 'old', placeMode: CheckInMode.Moving, zoneMeshId: 3 });
+    expect(old).not.toHaveProperty('where');
+    expect(() =>
+      db.raw.prepare(`UPDATE harvests SET where_logged = 2 WHERE id = 'old'`).run(),
+    ).toThrow(/CHECK/);
+
+    const onGround = await insertHarvest(db, { ...deer, where: { propertyId: 2, zoneId: 7 } }, NOW);
+    const offGround = await insertHarvest(db, { ...deer, where: {}, harvestedAt: NOW - 1 }, NOW);
+    const saved = await listHarvests(db);
+    expect(saved.find((h) => h.id === onGround)?.where).toEqual({ propertyId: 2, zoneId: 7 });
+    expect(saved.find((h) => h.id === offGround)?.where).toEqual({});
+  });
+
+  it('keeps the zone the sharer gives when logged, and a share carries it', () => {
+    const where = { propertyId: 2, zoneId: 7 };
+    const logged = harvestFromDraft(
+      { ...EMPTY_DRAFT, species: 'Deer', sex: 'male', notes: '8 point' },
+      atStand,
+      NOW,
+      {
+        whereOf: () => where,
+      },
+    );
+    expect(logged).toEqual({ ...deer, where });
+    expect(harvestToShare(logged).where).toEqual(where);
+    // Not checked in: no place, so nothing to keep.
+    expect(
+      harvestFromDraft({ ...EMPTY_DRAFT, species: 'Deer' }, null, NOW, {
+        whereOf: () => undefined,
+      }),
+    ).not.toHaveProperty('where');
+  });
+});
+
 describe('shareHarvest', () => {
   const radio = (result: DeliveryResult, sent: unknown[]) =>
     ({

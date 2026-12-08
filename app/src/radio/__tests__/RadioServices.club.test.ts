@@ -20,6 +20,10 @@ import type { Polygon } from '@huntclub/shared';
 import { collect, connectedMesh, seededRandom, tick } from '@huntclub/mesh/testing';
 
 import { buildBoard } from '../../board/boardModel';
+import { EMPTY_DRAFT, harvestFromDraft } from '../../harvest/form';
+import { shareHarvest } from '../../harvest/HarvestRadio';
+import { insertHarvest, listHarvests } from '../../harvest/harvests';
+import { createMigratedTestDatabase } from '../../test-utils/nodeSqlite';
 import { connectChat } from '../../chat/ChatRadio';
 import { createChatStore, groupConversation } from '../../chat/model';
 import { openClubStands, withOccupancy } from '../../checkin/placement';
@@ -527,6 +531,12 @@ describe('Zone only (Location privacy)', () => {
   beforeEach(() => {
     here = { ...HOME };
   });
+  /** Walks to the Ridge and stays until the phone has said so. */
+  async function walkToRidge(s: RadioServices) {
+    here = { ...EAST };
+    await tick(CORE_CONFIG.zonePresence.dwellMs + 3 * CORE_CONFIG.zonePresence.fixEveryMs);
+    expect(s.checkIns.current?.where).toEqual({ propertyId: 2, zoneId: 8 });
+  }
 
   it('a check-in says the property and zone from where we are, never the point', async () => {
     const { s, air } = await services(zoneClub(), { phoneFix });
@@ -554,12 +564,90 @@ describe('Zone only (Location privacy)', () => {
     await clubChannelOf(s);
     s.checkIns.checkIn({ mode: CheckInMode.Moving });
     await tick(5_000);
-    here = { ...EAST };
-    await tick(CORE_CONFIG.zonePresence.dwellMs + 3 * CORE_CONFIG.zonePresence.fixEveryMs);
+    await walkToRidge(s);
     expect(onAir(air, AppMessageType.ZonePresence)).toEqual([
       expect.objectContaining({ propertyId: 2, zoneId: 8 }),
     ]);
-    expect(s.checkIns.current?.where).toEqual({ propertyId: 2, zoneId: 8 });
+  });
+
+  describe('a harvest shared later from My harvests (its zone is kept when logged)', () => {
+    const draft = { ...EMPTY_DRAFT, species: 'Deer', sex: 'male' as const };
+    /** Logs a harvest from the open check-in, as the Log a harvest sheet saves it. */
+    async function logHarvest(s: RadioServices, keepWhere = true) {
+      const db = await createMigratedTestDatabase();
+      const now = Date.now();
+      const sharer = keepWhere ? s.harvestRadio.sharer : undefined;
+      await insertHarvest(db, harvestFromDraft(draft, s.checkIns.current, now, sharer), now);
+      return db;
+    }
+    /** Shares it from My harvests (nobody else is on the club channel here: we read the air). */
+    async function shareFromMyHarvests(
+      s: RadioServices,
+      db: Awaited<ReturnType<typeof logHarvest>>,
+    ) {
+      const [harvest] = await listHarvests(db);
+      void shareHarvest(s.harvestRadio, db, harvest!, 'club');
+      await tick(5_000);
+    }
+
+    it('logged on the move in Creek Bottom, shared from the Ridge: sends Creek Bottom', async () => {
+      const { s, air } = await services(zoneClub(), { phoneFix });
+      await clubChannelOf(s);
+      s.checkIns.checkIn({ mode: CheckInMode.Moving });
+      await tick(2 * CORE_CONFIG.zonePresence.fixEveryMs);
+      const db = await logHarvest(s);
+      expect((await listHarvests(db))[0]?.where).toEqual({ propertyId: 2, zoneId: 7 });
+
+      await walkToRidge(s);
+      await shareFromMyHarvests(s, db);
+      const [sent] = onAir(air, AppMessageType.HarvestShare);
+      expect(sent).toMatchObject({
+        mode: CheckInMode.Moving,
+        propertyId: 2,
+        zoneId: 7,
+        share: LOCATION_SHARE_CODES.zone,
+      });
+      expect(sent).not.toHaveProperty('pin');
+    });
+
+    it('logged at a stand: the stand’s zone, not where the phone is', async () => {
+      const ridgeStand = { meshId: 5, name: 'Ridge Stand', position: EAST };
+      const { s } = await services(zoneClub({ stands: [ridgeStand] }), { phoneFix });
+      await clubChannelOf(s);
+      s.checkIns.checkIn({ mode: CheckInMode.Stand, standId: 5 });
+      await tick(5_000);
+      const db = await logHarvest(s);
+      expect((await listHarvests(db))[0]?.where).toEqual({ propertyId: 2, zoneId: 8 });
+    });
+
+    it('a harvest logged before its zone was kept (migration 28) falls back to the zone now', async () => {
+      const { s, air } = await services(zoneClub(), { phoneFix });
+      await clubChannelOf(s);
+      s.checkIns.checkIn({ mode: CheckInMode.Moving });
+      await tick(2 * CORE_CONFIG.zonePresence.fixEveryMs);
+      const db = await logHarvest(s, false);
+      expect((await listHarvests(db))[0]).not.toHaveProperty('where');
+
+      await walkToRidge(s);
+      await shareFromMyHarvests(s, db);
+      expect(onAir(air, AppMessageType.HarvestShare)[0]).toMatchObject({
+        propertyId: 2,
+        zoneId: 8,
+      });
+    });
+
+    it('under Exact nothing changes: the pin, no zone and no share field', async () => {
+      const { s, air } = await services(zoneClub({ locationPolicy: 'exact' }), { phoneFix });
+      await clubChannelOf(s);
+      s.checkIns.checkIn({ mode: CheckInMode.Spot, pin: HOME, name: 'Big oak' });
+      await tick(5_000);
+      const db = await logHarvest(s);
+      here = { ...EAST };
+      await shareFromMyHarvests(s, db);
+      const [sent] = onAir(air, AppMessageType.HarvestShare);
+      expect(sent).toMatchObject({ mode: CheckInMode.Spot, pin: { lat: HOME.lat, lon: HOME.lon } });
+      for (const field of ['share', 'propertyId', 'zoneId']) expect(sent).not.toHaveProperty(field);
+    });
   });
 
   it('the club changing its policy reaches the check-in in place (setClub)', async () => {

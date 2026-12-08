@@ -43,14 +43,15 @@ export function HarvestSheet({ visible, onClose }: Props) {
   const [status, setStatus] = useState<string | null>(null);
   const problem = draftProblem(draft);
   const choices = shareChoices(radio?.audience ?? 'party');
-  const logged = harvestFromDraft(draft, current, 0);
+  const logged = harvestFromDraft(draft, current, 0, radio?.sharer);
   const where = logged.placeLabel;
   const sees = radio ? zoneOnlySees(radio, logged, draft) : null;
 
   const save = async () => {
     if (problem) return;
     const now = Date.now();
-    const harvest = harvestFromDraft(draft, current, now);
+    // Its zone is kept now: a share from My harvests later sends where it was taken.
+    const harvest = harvestFromDraft(draft, current, now, radio?.sharer);
     const id = await insertHarvest(db, harvest, now);
     let message = 'Saved on this phone. Only you can see it.';
     if (draft.share !== 'none' && radio) {

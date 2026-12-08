@@ -47,6 +47,12 @@ export interface HarvestToShare {
   sex: HarvestSexKey;
   note?: string;
   placement?: HarvestPlace;
+  /**
+   * Where the harvest was on the club's ground when it was logged (`HarvestSharer.whereOf` then):
+   * what a zone-only share sends, however much later it is shared. Absent when it was logged
+   * with no place, or before the phone kept it.
+   */
+  where?: ZoneWhere;
 }
 
 /** A harvest's place as a check-in placement, when it has what its mode needs. */
@@ -137,9 +143,14 @@ export class HarvestSharer {
 
   /**
    * Where a harvest is on the club's ground, as a zone-only share says it; undefined when it has
-   * no place (logged while not checked in).
+   * no place (logged while not checked in). The app calls this when the harvest is logged and
+   * keeps the answer as `where` (a stand's or pin's place, or the phone's fix on the move), so a
+   * share made later sends where it was taken, never where the phone is now.
    */
   whereOf(harvest: HarvestToShare): ZoneWhere | undefined {
+    if (harvest.where) return zoneWhereFields(harvest.where);
+    // Not kept (a harvest logged before the phone kept it: app migration 28), or being logged
+    // now: worked out now. For an old harvest logged on the move that is the current zone.
     const placement = harvest.placement && asPlacement(harvest.placement);
     return placement && zoneWhereOf(placement, this.zoneOf);
   }

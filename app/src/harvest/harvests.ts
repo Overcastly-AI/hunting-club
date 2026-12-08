@@ -1,3 +1,4 @@
+import type { ZoneWhere } from '@huntclub/core';
 import type { HarvestSex } from '@huntclub/shared';
 import {
   CHECK_IN_MODE_BY_KEY,
@@ -23,6 +24,8 @@ export type LocalHarvest = {
   placeLabel?: string;
   standMeshId?: number;
   zoneMeshId?: number;
+  /** Its property and zone when logged (`HarvestSharer.whereOf`): what a zone-only share sends. */
+  where?: ZoneWhere;
   notes?: string;
   sharedWith: SharedWith;
   sharedAt?: number;
@@ -42,6 +45,9 @@ type Row = {
   place_label: string | null;
   stand_mesh_id: number | null;
   zone_mesh_id: number | null;
+  where_logged: 0 | 1;
+  where_property_mesh_id: number | null;
+  where_zone_mesh_id: number | null;
   notes: string | null;
   shared_with: SharedWith;
   shared_at: number | null;
@@ -61,6 +67,14 @@ function fromRow(r: Row): LocalHarvest {
     ...opt('placeLabel', r.place_label),
     ...opt('standMeshId', r.stand_mesh_id),
     ...opt('zoneMeshId', r.zone_mesh_id),
+    ...(r.where_logged
+      ? {
+          where: {
+            ...opt('propertyId', r.where_property_mesh_id),
+            ...opt('zoneId', r.where_zone_mesh_id),
+          },
+        }
+      : {}),
     ...opt('notes', r.notes),
     sharedWith: r.shared_with,
     ...opt('sharedAt', r.shared_at),
@@ -80,8 +94,9 @@ export async function insertHarvest(db: SqlDatabase, h: NewHarvest, now: number)
   const row = await db.getFirstAsync<{ id: string }>(
     `INSERT INTO harvests
        (id, member_id, species, sex, lat, lon, place_mode, place_label, stand_mesh_id, zone_mesh_id,
+        where_logged, where_property_mesh_id, where_zone_mesh_id,
         notes, shared_with, shared_at, harvested_at, updated_at)
-     VALUES (${SQL_UUID}, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+     VALUES (${SQL_UUID}, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
      RETURNING id`,
     SELF_MEMBER_ID,
     h.species,
@@ -92,6 +107,9 @@ export async function insertHarvest(db: SqlDatabase, h: NewHarvest, now: number)
     h.placeLabel ?? null,
     h.standMeshId ?? null,
     h.zoneMeshId ?? null,
+    h.where ? 1 : 0,
+    h.where?.propertyId ?? null,
+    h.where?.zoneId ?? null,
     h.notes ?? null,
     h.sharedWith,
     h.sharedAt ?? null,
@@ -121,7 +139,7 @@ export async function markShared(
 export async function listHarvests(db: SqlDatabase): Promise<LocalHarvest[]> {
   const rows = await db.getAllAsync<Row>(
     `SELECT id, species, sex, lat, lon, place_mode, place_label, stand_mesh_id, zone_mesh_id,
-            notes, shared_with, shared_at, harvested_at
+            where_logged, where_property_mesh_id, where_zone_mesh_id, notes, shared_with, shared_at, harvested_at
      FROM harvests WHERE member_id = ? ORDER BY harvested_at DESC, id`,
     SELF_MEMBER_ID,
   );

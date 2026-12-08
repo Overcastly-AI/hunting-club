@@ -495,6 +495,59 @@ describe('harvest shares under Zone only', () => {
       expect(sent).not.toHaveProperty(field);
   });
 
+  describe('shared later: the zone where it was logged, never where the phone is now', () => {
+    let zoneNow = CREEK_BOTTOM;
+    const movingZoneOf = (): ZoneWhere => ({ propertyId: NORTH_FARM, zoneId: zoneNow });
+    const onTheMove: HarvestToShare = {
+      species: 'Deer',
+      sex: 'male',
+      placement: { mode: CheckInMode.Moving, pin: HOME },
+    };
+    async function loggedThenMoved(policy: 'exact' | 'zone') {
+      zoneNow = CREEK_BOTTOM;
+      const c = await club({ policy });
+      const s = new HarvestSharer(c.alice.ctx, { privacy: c.alice.privacy, zoneOf: movingZoneOf });
+      const logged = { ...onTheMove, where: s.whereOf(onTheMove) };
+      zoneNow = RIDGE;
+      return { ...c, s, logged };
+    }
+
+    it('logged on the move in Creek Bottom, shared from the Ridge: Creek Bottom is sent', async () => {
+      const { air, s, logged } = await loggedThenMoved('zone');
+      expect(s.whereOf(logged)).toEqual({ propertyId: NORTH_FARM, zoneId: CREEK_BOTTOM });
+      await settle(s.share(logged, 0).result);
+      expect(onAir(air, AppMessageType.HarvestShare)[0]).toMatchObject({
+        mode: CheckInMode.Moving,
+        propertyId: NORTH_FARM,
+        zoneId: CREEK_BOTTOM,
+        share: LOCATION_SHARE_CODES.zone,
+      });
+    });
+
+    it('kept as off every property: still off, wherever the phone is now', async () => {
+      const { air, s } = await loggedThenMoved('zone');
+      await settle(s.share({ ...onTheMove, where: {} }, 0).result);
+      const [sent] = onAir(air, AppMessageType.HarvestShare);
+      expect(sent).not.toHaveProperty('zoneId');
+      expect(sent).not.toHaveProperty('propertyId');
+      expect(sent!.share).toBe(LOCATION_SHARE_CODES.zone);
+    });
+
+    it('a harvest logged before the zone was kept falls back to the zone now', async () => {
+      const { air, s } = await loggedThenMoved('zone');
+      await settle(s.share(onTheMove, 0).result);
+      expect(onAir(air, AppMessageType.HarvestShare)[0]).toMatchObject({ zoneId: RIDGE });
+    });
+
+    it('under Exact the kept zone changes nothing: the pin, no zone, no share field', async () => {
+      const { air, s, logged } = await loggedThenMoved('exact');
+      await settle(s.share(logged, 0).result);
+      const [sent] = onAir(air, AppMessageType.HarvestShare);
+      expect(sent).toMatchObject({ pin: { lat: HOME.lat, lon: HOME.lon } });
+      for (const field of ['share', 'propertyId', 'zoneId']) expect(sent).not.toHaveProperty(field);
+    });
+  });
+
   it('the club went back to Exact mid-hunt: a share keeps to the zone until the next check-in', async () => {
     const { alice, air } = await club({ policy: 'zone' });
     alice.checkIns.checkIn({ mode: CheckInMode.Stand, standId: CREEK_STAND, pin: HOME });
