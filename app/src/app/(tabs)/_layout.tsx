@@ -4,7 +4,8 @@ import { Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { ChatConnector } from '../../chat/ChatConnector';
-import { useUnreadTotal } from '../../chat/unread';
+import { unreadHref } from '../../chat/routes';
+import { unreadStore, unreadTarget, useUnreadTotal } from '../../chat/unread';
 import { ONBOARDING_ROUTE } from '../../onboarding/routes';
 import { useOnboarded } from '../../onboarding/useOnboarded';
 import {
@@ -18,7 +19,13 @@ import {
   tabLabelLines,
   tabLabelPosition,
 } from '../../navigation/tabBarLayout';
-import { TABS, tabAccessibilityLabel, unreadBadgeText } from '../../navigation/tabs';
+import {
+  TABS,
+  tabAccessibilityLabel,
+  unreadBadgeStyle,
+  unreadBadgeText,
+} from '../../navigation/tabs';
+import { openAppUrl } from '../../navigation/openAppUrl';
 import { useShortWindow } from '../../map/useShortWindow';
 import { NoticeConnector } from '../../notifications/NoticeConnector';
 import { SafetyLayer } from '../../safety/SafetyLayer';
@@ -72,6 +79,9 @@ export default function TabLayout() {
           <Tabs.Screen
             key={name}
             name={name}
+            // The Chat tab with unread opens straight at the first unread message, or a pick
+            // between the conversations that have some.
+            {...(name === 'chat' ? { listeners: { tabPress: openFirstUnread } } : {})}
             options={{
               title,
               tabBarAccessibilityLabel: tabAccessibilityLabel(
@@ -108,16 +118,20 @@ export default function TabLayout() {
   );
 }
 
+/** A Chat tab press with unread: to the first unread message (or the pick), not the tab as left. */
+function openFirstUnread(event: { preventDefault(): void }) {
+  const href = unreadHref(unreadTarget(unreadStore.list()), Date.now());
+  if (!href) return;
+  event.preventDefault();
+  openAppUrl(href);
+}
+
 const useStyles = makeUiStyles((ui) => ({
   item: { minHeight: sizes.minTapTarget, paddingVertical: TAB_BAR_PADDING },
   // A fixed icon box on every phone (the library's default box changes with the screen size).
   icon: { width: TAB_ICON_SIZE, height: TAB_ICON_SIZE },
   label: { ...uiText('tabLabel'), textAlign: 'center' },
-  badge: {
-    ...uiText('badge'),
-    backgroundColor: ui.colors.alert,
-    color: ui.colors['alert-foreground'],
-  },
+  badge: unreadBadgeStyle(ui),
   labelUnder: { marginTop: TAB_ICON_GAP },
   labelBeside: { marginStart: TAB_LABEL_BESIDE_GAP },
   // 24 x 2 on the bar's top edge: up past the item's padding and the library's.
