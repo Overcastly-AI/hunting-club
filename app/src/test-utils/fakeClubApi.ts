@@ -278,10 +278,11 @@ export function fakeClubApi(
     }),
     listProperties: offline(() => [...properties]),
     createProperty: asAdmin((_clubId: string, create: PropertyCreate) => {
-      const { meshId: proposed, ...fields } = PropertyCreateSchema.parse(create);
-      const made = property(keptOrCounted(properties, proposed, 0), fields);
-      properties.push(made);
-      return made;
+      const { id, meshId: proposed, ...fields } = PropertyCreateSchema.parse(create);
+      return createdOnce(properties, id, () => ({
+        ...property(keptOrCounted(properties, proposed, 0), fields),
+        ...(id ? { id } : {}),
+      }));
     }),
     updateProperty: asAdmin((_clubId: string, id: string, patch: PropertyUpdate) => {
       const { acreage, ...fields } = PropertyUpdateSchema.parse(patch);
@@ -299,11 +300,12 @@ export function fakeClubApi(
     listZones: offline(() => [...zones]),
     // Admins place, move and rename stands, and add, redraw, rename and delete zones.
     createStand: asAdmin((_clubId: string, create: StandCreate) => {
-      const { meshId: proposed, ...fields } = StandCreateSchema.parse(create);
-      const meshId = keptOrCounted(stands, proposed, 0);
-      const made: Stand = { ...stand(meshId, ''), ...fields };
-      stands.push(made);
-      return made;
+      const { id, meshId: proposed, ...fields } = StandCreateSchema.parse(create);
+      return createdOnce(stands, id, () => ({
+        ...stand(keptOrCounted(stands, proposed, 0), ''),
+        ...fields,
+        ...(id ? { id } : {}),
+      }));
     }),
     updateStand: asAdmin((_clubId: string, id: string, patch: StandUpdate) => {
       const found = stands.find((s) => s.id === id);
@@ -317,14 +319,15 @@ export function fakeClubApi(
       return undefined;
     }),
     createZone: asAdmin((_clubId: string, create: ZoneCreate) => {
-      const { meshId: proposed, ...fields } = ZoneCreateSchema.parse(create);
-      const meshId = keptOrCounted(zones, proposed, 100);
-      const made: Zone = {
-        ...zone(meshId, { name: '', boundary: { type: 'Polygon', coordinates: [] } }),
+      const { id, meshId: proposed, ...fields } = ZoneCreateSchema.parse(create);
+      return createdOnce(zones, id, () => ({
+        ...zone(keptOrCounted(zones, proposed, 100), {
+          name: '',
+          boundary: { type: 'Polygon', coordinates: [] },
+        }),
         ...fields,
-      };
-      zones.push(made);
-      return made;
+        ...(id ? { id } : {}),
+      }));
     }),
     updateZone: asAdmin((_clubId: string, id: string, patch: ZoneUpdate) =>
       Object.assign(findZone(id), ZoneUpdateSchema.parse(patch)),
@@ -389,6 +392,22 @@ export function fakeClubApi(
     }),
   } satisfies ClubApiClient;
   return api;
+}
+
+/**
+ * A new place saved once, as the club API does (club-data places.ts createOnce): a create sent
+ * again with the phone's id returns the place as saved.
+ */
+function createdOnce<P extends { id: string }>(
+  places: P[],
+  id: string | undefined,
+  make: () => P,
+): P {
+  const saved = id === undefined ? undefined : places.find((p) => p.id === id);
+  if (saved) return saved;
+  const made = make();
+  places.push(made);
+  return made;
 }
 
 /**

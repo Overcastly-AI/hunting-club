@@ -2,8 +2,9 @@
 //
 // For each entity: the stored shape (`XSchema`, what the API returns) and the
 // inputs clients may send (`XCreateSchema`, `XUpdateSchema`). Inputs are strict, so a
-// client can never set server-owned fields (ids, counted mesh ids, club ids, timestamps,
-// counters); a new place may only propose a derived mesh id (meshIds.ts). Field groups are plain objects spread into each schema, so every rule
+// client can never set server-owned fields (counted mesh ids, club ids, timestamps, counters);
+// a new place may only propose its own id (a UUID, its idempotency key) and a derived mesh id
+// (meshIds.ts). Field groups are plain objects spread into each schema, so every rule
 // is written once.
 import { z } from 'zod';
 import { CLUB_NAME_MAX, PLACE_NAME_MAX } from './limits';
@@ -307,10 +308,13 @@ const placeFields = {
 /** Server-owned fields of properties, stands and zones. meshId and clubId never change. */
 const placeIdentity = { id: idSchema, clubId: idSchema, meshId: meshIdSchema };
 /**
- * A new place made on a phone offline proposes the mesh id it already used on the radio
- * (derivedMeshId); the club API keeps it unless another place claimed it first. Create only.
+ * A new place made on a phone (offline or not) proposes the id the phone already gave it (its
+ * UUID) and the mesh id it already used on the radio (derivedMeshId). The club API keeps the id,
+ * and a create sent again with it (a lost response, a retry) returns the place as saved instead
+ * of saving it twice (club-data places.ts createOnce); it keeps the mesh id unless another place
+ * claimed it first. Create only; the web admin sends neither and the club API makes them.
  */
-const proposedMeshId = { meshId: derivedMeshIdSchema.optional() };
+const proposedPlace = { id: idSchema.optional(), meshId: derivedMeshIdSchema.optional() };
 
 // Properties: the club's pieces of ground (properties.ts has their rules) ----------------------
 
@@ -329,7 +333,7 @@ export type Property = z.infer<typeof PropertySchema>;
 export const PropertyCreateSchema = z.strictObject({
   ...propertyInput,
   active: placeFields.active.default(true),
-  ...proposedMeshId,
+  ...proposedPlace,
 });
 export type PropertyCreate = z.input<typeof PropertyCreateSchema>;
 /** A rename, a redrawn line or a typed acreage; `acreage: null` goes back to the line's acres. */
@@ -358,7 +362,7 @@ export type Zone = z.infer<typeof ZoneSchema>;
 export const ZoneCreateSchema = z.strictObject({
   ...zoneInput,
   active: placeFields.active.default(true),
-  ...proposedMeshId,
+  ...proposedPlace,
 });
 export type ZoneCreate = z.input<typeof ZoneCreateSchema>;
 export const ZoneUpdateSchema = z.strictObject(zoneInput).partial();
@@ -388,7 +392,7 @@ export const StandCreateSchema = z.strictObject({
   ...standEditable,
   ...oldAppStandZone,
   active: placeFields.active.default(true),
-  ...proposedMeshId,
+  ...proposedPlace,
 });
 export type StandCreate = z.input<typeof StandCreateSchema>;
 export const StandUpdateSchema = z.strictObject({ ...standEditable, ...oldAppStandZone }).partial();

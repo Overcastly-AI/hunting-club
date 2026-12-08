@@ -334,6 +334,7 @@ describe('a property', () => {
       expect(cloud.createProperty).toHaveBeenCalledWith(CLUB_ID, {
         name: 'Oak Ridge',
         boundary: propertyLinePolygon(SQUARE),
+        id: expect.any(String),
         meshId: expect.any(Number),
       }),
     );
@@ -490,6 +491,7 @@ describe('several properties', () => {
         name: 'Pine Lease',
         boundary: propertyLinePolygon(east(1)),
         acreage: 1200,
+        id: expect.any(String),
         meshId: expect.any(Number),
       }),
     );
@@ -894,6 +896,7 @@ describe('zones', () => {
         boundary: propertyLinePolygon(SQUARE),
         // Where it lies is the club's to work out (a property made offline has another id there).
         // The mesh id it has on this phone already (the shared rule), proposed to the club.
+        id: expect.any(String),
         meshId: expect.any(Number),
       }),
     );

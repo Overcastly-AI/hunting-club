@@ -58,7 +58,7 @@ import { ClubDataError } from '../errors';
 import { ATTR, CLUB_COLLECTIONS, type ClubCollection, keys } from '../items';
 import { removePackFiles } from '../packFiles';
 import { authorizeClub, fromItem, notFound, validate } from './common';
-import { writeNewPlace } from './places';
+import { createOnce, writeNewPlace } from './places';
 
 /** The club item's count of property writes: what a property write is conditioned on. */
 const VERSION = 'propertyVersion';
@@ -291,42 +291,45 @@ export async function createProperty(
   input: PropertyCreate,
 ): Promise<Property> {
   await authorizeClub(ctx, actor, clubId, 'writePlaces');
-  const { meshId: proposed, ...fields } = validate(PropertyCreateSchema, input);
-  return onGround(ctx, clubId, async (ground) => {
-    if (!canAddProperty(ground.properties.length)) refuse({ problem: 'tooMany' });
-    if (fields.active) {
-      refuse(
-        propertyProblem(
-          fields,
-          ground.properties.filter((p) => p.active),
-          [],
-        ),
+  const { id: phoneId, meshId: proposed, ...fields } = validate(PropertyCreateSchema, input);
+  const place = { clubId, kind: 'property' as const, id: phoneId, proposed };
+  const read = (item: Item) => fromItem(PropertySchema, item);
+  return createOnce(ctx, place, read, (id) =>
+    onGround(ctx, clubId, async (ground) => {
+      if (!canAddProperty(ground.properties.length)) refuse({ problem: 'tooMany' });
+      if (fields.active) {
+        refuse(
+          propertyProblem(
+            fields,
+            ground.properties.filter((p) => p.active),
+            [],
+          ),
+        );
+      }
+      const now = ctx.nowIso();
+      const propertyOf = (meshId: number): Property => ({
+        id,
+        clubId,
+        meshId,
+        ...fields,
+        createdAt: now,
+        updatedAt: now,
+      });
+      const meshId = await writeNewPlace(
+        ctx,
+        { clubId, kind: 'property', id, proposed },
+        (meshId) => [
+          sameGround(clubId, ground.version),
+          {
+            put: { ...keys.inClub(clubId, 'property', id), ...propertyOf(meshId) },
+            condition: NOT_EXISTS,
+          },
+        ],
+        propertyFailure,
       );
-    }
-    const now = ctx.nowIso();
-    const id = ctx.newId();
-    const propertyOf = (meshId: number): Property => ({
-      id,
-      clubId,
-      meshId,
-      ...fields,
-      createdAt: now,
-      updatedAt: now,
-    });
-    const meshId = await writeNewPlace(
-      ctx,
-      { clubId, kind: 'property', id, proposed },
-      (meshId) => [
-        sameGround(clubId, ground.version),
-        {
-          put: { ...keys.inClub(clubId, 'property', id), ...propertyOf(meshId) },
-          condition: NOT_EXISTS,
-        },
-      ],
-      propertyFailure,
-    );
-    return propertyOf(meshId);
-  });
+      return propertyOf(meshId);
+    }),
+  );
 }
 
 /** A rename, a redrawn line, a typed acreage (null: back to the line's) or (in)active. */

@@ -22,6 +22,7 @@ import {
   type Ctx,
   EXISTS,
   get,
+  type Item,
   NOT_EXISTS,
   queryAll,
   setFields,
@@ -120,6 +121,52 @@ export async function writeNewPlace(
   return counted;
 }
 
+/**
+ * Creates a place once. A phone sends a new place's own id (its UUID, @huntclub/shared club.ts
+ * `proposedPlace`), so a create sent again (a response lost on weak signal, a retry) returns the
+ * place as saved (`read`) instead of saving a second one under another mesh id. One that was
+ * created and has since been deleted (the claim of the derived mesh id it proposed still names
+ * it) is not made again: not_found, as an edit of a deleted place. Without an id (the web admin)
+ * the club API makes one. The caller authorizes first.
+ */
+export async function createOnce<T>(
+  ctx: Ctx,
+  place: { clubId: string; kind: PlaceKind; id: string | undefined; proposed: number | undefined },
+  read: (item: Item) => T | Promise<T>,
+  create: (id: string) => Promise<T>,
+): Promise<T> {
+  const { clubId, kind, id } = place;
+  if (id === undefined) return create(ctx.newId());
+  const saved = () => get(ctx, keys.inClub(clubId, kind, id));
+  // The claim first: it is written with the place, so a place read after it is never missed.
+  const claim =
+    place.proposed === undefined
+      ? undefined
+      : await get(ctx, keys.meshIdClaim(clubId, kind, place.proposed));
+  const existing = await saved();
+  if (existing) return read(existing);
+  if (claim?.placeId === id) throw notFound();
+  try {
+    return await create(id);
+  } catch (e) {
+    // The same create sent twice at once: the one that lost returns the one that won.
+    const raced = await saved();
+    if (raced) return read(raced);
+    throw e;
+  }
+}
+
+/** A stored place as the club API sends it (withOldAppZones). */
+async function placeFrom<K extends PlainPlace>(
+  ctx: Ctx,
+  clubId: string,
+  kind: K,
+  item: Item,
+): Promise<Place<K>> {
+  const [place] = await withOldAppZones(ctx, clubId, [fromItem(PLACES[kind].entity, item)]);
+  return place as Place<K>;
+}
+
 export async function createPlace<K extends PlainPlace>(
   ctx: Ctx,
   actor: Actor,
@@ -129,30 +176,34 @@ export async function createPlace<K extends PlainPlace>(
 ): Promise<Place<K>> {
   await authorizeClub(ctx, actor, clubId, 'writePlaces');
   // An app from before zones may send the stand's zone: where it stands says it (placeAt).
-  const { meshId: proposed, areaId: _oldApp, ...fields } = validate(PLACES[kind].create, input);
-  const now = ctx.nowIso();
-  const id = ctx.newId();
-  const placeOf = (meshId: number) => ({
-    id,
-    clubId,
-    meshId,
-    ...fields,
-    createdAt: now,
-    updatedAt: now,
+  const {
+    id: phoneId,
+    meshId: proposed,
+    areaId: _oldApp,
+    ...fields
+  } = validate(PLACES[kind].create, input);
+  const read = (item: Item) => placeFrom(ctx, clubId, kind, item);
+  return createOnce(ctx, { clubId, kind, id: phoneId, proposed }, read, async (id) => {
+    const now = ctx.nowIso();
+    const placeOf = (meshId: number) => ({
+      id,
+      clubId,
+      meshId,
+      ...fields,
+      createdAt: now,
+      updatedAt: now,
+    });
+    const meshId = await writeNewPlace(
+      ctx,
+      { clubId, kind, id, proposed },
+      (meshId) => [
+        { check: keys.club(clubId), condition: EXISTS },
+        { put: { ...keys.inClub(clubId, kind, id), ...placeOf(meshId) }, condition: NOT_EXISTS },
+      ],
+      placeFailure,
+    );
+    return read(placeOf(meshId));
   });
-  const meshId = await writeNewPlace(
-    ctx,
-    { clubId, kind, id, proposed },
-    (meshId) => [
-      { check: keys.club(clubId), condition: EXISTS },
-      { put: { ...keys.inClub(clubId, kind, id), ...placeOf(meshId) }, condition: NOT_EXISTS },
-    ],
-    placeFailure,
-  );
-  const [place] = await withOldAppZones(ctx, clubId, [
-    fromItem(PLACES[kind].entity, placeOf(meshId)),
-  ]);
-  return place as Place<K>;
 }
 
 export async function listPlaces<K extends PlainPlace>(
@@ -199,8 +250,7 @@ export async function updatePlace<K extends PlainPlace>(
   }
   const item = await get(ctx, key);
   if (!item) throw notFound();
-  const [place] = await withOldAppZones(ctx, clubId, [fromItem(PLACES[kind].entity, item)]);
-  return place as Place<K>;
+  return placeFrom(ctx, clubId, kind, item);
 }
 
 /**

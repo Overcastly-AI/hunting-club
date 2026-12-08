@@ -8,10 +8,12 @@
  * downloaded. Whether an edit may be saved is the shared rule (checkProperty, checkStand, checkZone),
  * and the club API checks the admin role again. Members never get here (the editor is admins only).
  *
- * A new property, stand or zone gets its mesh id on the phone at once, derived from its id by the shared
- * rule (@huntclub/shared meshIds.ts), so a check-in over the mesh can name it before it syncs;
- * its create proposes that id, and the club API keeps it unless another place claimed it first;
- * then the sync reports the new id (Renumbered), so a check-in there is announced again under it.
+ * A new property, stand or zone gets its id (a UUID) and its mesh id on the phone at once, the mesh
+ * id derived from its id by the shared rule (@huntclub/shared meshIds.ts), so a check-in over the
+ * mesh can name it before it syncs. Its create proposes both: the club API keeps the id (so a
+ * create sent again returns the place as saved, never a second one) and the mesh id unless
+ * another place claimed it first; then the sync reports the new mesh id (Renumbered), so a
+ * check-in there is announced again under it.
  * An edit the club API refuses is discarded and noted for the hunter (refusals.ts).
  */
 import type { MeshIdRenumbering } from '@huntclub/core';
@@ -32,8 +34,8 @@ import {
   loadOutbox,
   loadOutboxEntry,
   putInOutbox,
-  rekeyOutboxEntry,
   removeFromOutbox,
+  replaceOutboxPayload,
   type OutboxEntry,
 } from './outbox';
 import type { OutboxKind } from './outboxKinds';
@@ -57,7 +59,7 @@ export type ZoneFields = Pick<ZoneCreate, 'name' | 'boundary' | 'propertyId'>;
 
 /** The club's one line, as an app from before properties queued it (still sent if it waits). */
 type LineEdit = { boundary: Polygon };
-/** Not in the cloud yet: the club API creates it (its id here is the phone's own). */
+/** Not in the cloud yet: the club API creates it, under its id here (sendPlace). */
 type Pending = { create: boolean };
 /**
  * A stand's or a zone's edit: its fields, or a delete (with its name, for a refusal's note). A
@@ -316,8 +318,8 @@ export const isQueued = async (db: SqlDatabase, key: string) =>
 
 /**
  * Sends every map edit waiting, oldest first. A sent edit leaves the outbox unless a newer edit
- * of the same thing replaced it meanwhile; a stand the cloud has just created keeps that newer
- * edit as an update under its new id. An edit the club API refuses is discarded, never sent
+ * of the same thing replaced it meanwhile; a place the cloud has just created keeps that newer
+ * edit as an update of it (sendPlace). An edit the club API refuses is discarded, never sent
  * again (it would be refused again; the next download shows the club as it is), and noted for
  * the hunter (refusals.ts). No signal or a server hiccup keeps it waiting. Also returns the new
  * places the club gave another mesh id than the one used here (Renumbered), and the clubs whose
@@ -385,21 +387,23 @@ function refusedEdit(
 
 /**
  * Sends one property, stand or zone edit: an update, a create, or a delete; a delete of one the
- * cloud never had is not sent at all. A place the cloud has just created keeps any newer edit
- * made meanwhile (a move, a rename, a delete) as an edit of the new place, under its new id.
+ * cloud never had is not sent at all. A create carries the place's id on this phone, which the
+ * club keeps: the place is the same everywhere (anything here that names it, a check-in, a zone's
+ * property, an edit made later, still does), and a create sent again (a lost response) returns
+ * the place as saved instead of making a second one. A newer edit made while the create was on
+ * the way (a move, a rename, a delete) stays waiting as an edit of the place the cloud now has.
  * Returns the place's mesh ids when the club created it under another one than this phone used
  * (`from`, its derived id, set here only when no other place here had it: localMeshId).
  */
 async function sendPlace<E extends Pending & { delete?: true }>(
   db: SqlDatabase,
   entry: OutboxEntry<E>,
-  place: { table: PlaceTable; id: string },
+  table: PlaceTable,
+  id: string,
   send: {
     create: () => Promise<{ id: string; meshId: number }>;
     update: () => Promise<unknown>;
     remove: () => Promise<unknown>;
-    /** The newer edit, now of the place the cloud created as `id`, and its key. */
-    created: (newer: E, id: string) => { key: string; payload: E };
   },
 ): Promise<Pick<Renumbered, 'from' | 'to'> | null> {
   const { create } = entry.payload;
@@ -409,17 +413,23 @@ async function sendPlace<E extends Pending & { delete?: true }>(
     return null;
   }
   const used = await db.getFirstAsync<{ mesh_id: number | null }>(
-    `SELECT mesh_id FROM ${place.table} WHERE id = ?`,
-    place.id,
+    `SELECT mesh_id FROM ${table} WHERE id = ?`,
+    id,
   );
   const saved = await send.create();
   const from = used?.mesh_id ?? null;
   const ids = from !== null && from !== saved.meshId ? { from, to: saved.meshId } : null;
   if (await removeFromOutbox(db, entry)) return ids;
   const newer = await loadOutboxEntry<E>(db, entry.key);
-  if (newer) await rekeyOutboxEntry<E>(db, entry.key, send.created(newer.payload, saved.id));
+  if (newer) await replaceOutboxPayload<E>(db, entry.key, { ...newer.payload, create: false });
   return ids;
 }
+
+/**
+ * What a create proposes for a place made on this phone: its id here (the club keeps it, and a
+ * create sent again returns the place as saved) and the mesh id derived from it.
+ */
+const proposed = (id: string) => ({ id, meshId: derivedMeshId(id) });
 
 const sendStand = (
   db: SqlDatabase,
@@ -429,20 +439,11 @@ const sendStand = (
 ) => {
   const edit = entry.payload;
   const { standId } = edit;
-  return sendPlace(
-    db,
-    entry,
-    { table: 'stands', id: standId },
-    {
-      create: () => api.createStand(clubId, { ...fieldsOf(edit), meshId: derivedMeshId(standId) }),
-      update: () => api.updateStand(clubId, standId, fieldsOf(edit)),
-      remove: () => api.deleteStand(clubId, standId),
-      created: (newer, id) => ({
-        key: standKey(clubId, id),
-        payload: { ...newer, standId: id, create: false },
-      }),
-    },
-  );
+  return sendPlace(db, entry, 'stands', standId, {
+    create: () => api.createStand(clubId, { ...fieldsOf(edit), ...proposed(standId) }),
+    update: () => api.updateStand(clubId, standId, fieldsOf(edit)),
+    remove: () => api.deleteStand(clubId, standId),
+  });
 };
 
 const sendProperty = (
@@ -453,27 +454,17 @@ const sendProperty = (
 ) => {
   const edit = entry.payload;
   const { propertyId } = edit;
-  return sendPlace(
-    db,
-    entry,
-    { table: 'properties', id: propertyId },
-    {
-      create: () =>
-        api.createProperty(clubId, { ...fieldsOf(edit), meshId: derivedMeshId(propertyId) }),
-      update: () => api.updateProperty(clubId, propertyId, propertyUpdateOf(fieldsOf(edit))),
-      remove: () => api.deleteProperty(clubId, propertyId),
-      created: (newer, id) => ({
-        key: propertyKey(clubId, id),
-        payload: { ...newer, propertyId: id, create: false },
-      }),
-    },
-  );
+  return sendPlace(db, entry, 'properties', propertyId, {
+    create: () => api.createProperty(clubId, { ...fieldsOf(edit), ...proposed(propertyId) }),
+    update: () => api.updateProperty(clubId, propertyId, propertyUpdateOf(fieldsOf(edit))),
+    remove: () => api.deleteProperty(clubId, propertyId),
+  });
 };
 
 /**
  * A zone edit as the club API takes it: without its property, which the club API works out from
- * where the zone lies by the same rule the editor used (zoneHome). A property made offline has
- * another id here than the club gives it, so the phone's id is never sent.
+ * where the zone lies by the same rule the editor used (zoneHome), so a zone never names a
+ * property the club refused or has not got yet.
  */
 function cloudZoneFields(edit: Deletable<ZoneFields>) {
   const { propertyId: _whereItLies, ...fields } = fieldsOf(edit);
@@ -487,21 +478,12 @@ const sendZone = (
   entry: OutboxEntry<ZoneEdit>,
 ) => {
   const edit = entry.payload;
-  return sendPlace(
-    db,
-    entry,
-    { table: 'zones', id: edit.zoneId },
-    {
-      create: () =>
-        api.createZone(clubId, { ...cloudZoneFields(edit), meshId: derivedMeshId(edit.zoneId) }),
-      update: () => api.updateZone(clubId, edit.zoneId, cloudZoneFields(edit)),
-      remove: () => api.deleteZone(clubId, edit.zoneId),
-      created: (newer, id) => ({
-        key: zoneKey(clubId, id),
-        payload: { ...newer, zoneId: id, create: false },
-      }),
-    },
-  );
+  const { zoneId } = edit;
+  return sendPlace(db, entry, 'zones', zoneId, {
+    create: () => api.createZone(clubId, { ...cloudZoneFields(edit), ...proposed(zoneId) }),
+    update: () => api.updateZone(clubId, zoneId, cloudZoneFields(edit)),
+    remove: () => api.deleteZone(clubId, zoneId),
+  });
 };
 
 /**

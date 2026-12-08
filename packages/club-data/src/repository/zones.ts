@@ -20,11 +20,20 @@ import {
   ZoneUpdateSchema,
 } from '@huntclub/shared';
 import type { Actor } from '../actor';
-import { type Ctx, EXISTS, get, NOT_EXISTS, setFields, transact, TransactionFailed } from '../db';
+import {
+  type Ctx,
+  EXISTS,
+  get,
+  type Item,
+  NOT_EXISTS,
+  setFields,
+  transact,
+  TransactionFailed,
+} from '../db';
 import { ClubDataError } from '../errors';
 import { keys } from '../items';
 import { authorizeClub, fromItem, notFound, validate } from './common';
-import { clearReferences, type PlaceReferences, writeNewPlace } from './places';
+import { clearReferences, createOnce, type PlaceReferences, writeNewPlace } from './places';
 import { type Ground, GroundChanged, onGround, readGround, sameGround } from './properties';
 
 /** Harvests name the zone they were taken in (`areaId`, their stored name from before zones). */
@@ -77,32 +86,35 @@ export async function createZone(
   input: ZoneCreate,
 ): Promise<Zone> {
   await authorizeClub(ctx, actor, clubId, 'writePlaces');
-  const { meshId: proposed, ...fields } = validate(ZoneCreateSchema, input);
-  return onGround(ctx, clubId, async (ground) => {
-    assertClubProperty(ground, fields.propertyId);
-    const propertyId = fields.active ? checkedProperty(ground, fields) : fields.propertyId;
-    const now = ctx.nowIso();
-    const id = ctx.newId();
-    const zoneOf = (meshId: number): Zone => ({
-      id,
-      clubId,
-      meshId,
-      ...fields,
-      ...(propertyId === undefined ? {} : { propertyId }),
-      createdAt: now,
-      updatedAt: now,
-    });
-    const meshId = await writeNewPlace(
-      ctx,
-      { clubId, kind: 'zone', id, proposed },
-      (meshId) => [
-        sameGround(clubId, ground.version),
-        { put: { ...keys.inClub(clubId, 'zone', id), ...zoneOf(meshId) }, condition: NOT_EXISTS },
-      ],
-      zoneFailure,
-    );
-    return zoneOf(meshId);
-  });
+  const { id: phoneId, meshId: proposed, ...fields } = validate(ZoneCreateSchema, input);
+  const place = { clubId, kind: 'zone' as const, id: phoneId, proposed };
+  const read = (item: Item) => fromItem(ZoneSchema, item);
+  return createOnce(ctx, place, read, (id) =>
+    onGround(ctx, clubId, async (ground) => {
+      assertClubProperty(ground, fields.propertyId);
+      const propertyId = fields.active ? checkedProperty(ground, fields) : fields.propertyId;
+      const now = ctx.nowIso();
+      const zoneOf = (meshId: number): Zone => ({
+        id,
+        clubId,
+        meshId,
+        ...fields,
+        ...(propertyId === undefined ? {} : { propertyId }),
+        createdAt: now,
+        updatedAt: now,
+      });
+      const meshId = await writeNewPlace(
+        ctx,
+        { clubId, kind: 'zone', id, proposed },
+        (meshId) => [
+          sameGround(clubId, ground.version),
+          { put: { ...keys.inClub(clubId, 'zone', id), ...zoneOf(meshId) }, condition: NOT_EXISTS },
+        ],
+        zoneFailure,
+      );
+      return zoneOf(meshId);
+    }),
+  );
 }
 
 /** A rename, a redrawn shape, its notes, or turned on or off: active, it must pass the rule. */
