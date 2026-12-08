@@ -7,6 +7,7 @@
 
 import { PUBLIC_LAND_CLASSES, type PublicLandClass } from '@huntclub/design/publicLand';
 
+import { TILE_COVERAGE } from './tileCoverage';
 import { hostedArchiveUrl, PUBLIC_LAND_PREFIX, type HostedArchive } from './tileOrigin';
 
 /** PAD-US's own field names (its Fee layer), the only attributes the archive keeps. */
@@ -41,8 +42,11 @@ export const PUBLIC_LAND = {
    */
   minTileZoom: 6,
   maxTileZoom: 13,
-  /** The hosted build the style reads (`PUBLIC_LAND_ARCHIVE`): a new build is a new version. */
-  version: '2026-12-06',
+  /**
+   * The hosted build the style reads (`PUBLIC_LAND_ARCHIVE`): the coverage's (tileCoverage.ts),
+   * so a wider coverage or a new build is a new version.
+   */
+  version: TILE_COVERAGE.versions.publicLand,
   attribution:
     'U.S. Geological Survey (USGS) Gap Analysis Project (GAP), Protected Areas Database of the United States (PAD-US) 4.1: U.S. Geological Survey data release; fee lands tiled by Hunt Club Mesh.',
 } as const;

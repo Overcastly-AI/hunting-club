@@ -1,6 +1,8 @@
 // The tile host's address (owner decision D4, 2026-12-06), apart from what it mirrors
 // (tileHost.ts), so the tile services (maps.ts) can name our own files on it without a cycle.
 
+import { fetchRangeReader, PmtilesMissingError } from '@huntclub/pmtiles/reader';
+
 import { WEB_DOMAINS } from './app';
 
 /** The tile host's name for an environment's web domain: `tiles.<domain>`. */
@@ -47,3 +49,25 @@ export const hostedArchiveUrl = (archive: HostedArchive, host: string = TILE_HOS
  */
 export const hostedArchivePackKey = (packKey: string, archive: HostedArchive): string =>
   packKey.replace(/\.pmtiles$/, `.${archive.file}`);
+
+/** Whether a hosted archive is on the tile host (`hostedArchivePresence`). */
+export type ArchivePresence = 'present' | 'missing' | 'unknown';
+
+/**
+ * Whether a hosted archive is on the tile host: its first byte, read as the map reads it
+ * (`fetchRangeReader`). `missing` is a 404 (`PmtilesMissingError`: not built and uploaded yet,
+ * so the layer picker says so and the build workflows build it); `unknown` is any other failure
+ * (no signal, the host failing), which is never taken for missing.
+ */
+export async function hostedArchivePresence(
+  archive: HostedArchive,
+  fetchFn?: typeof fetch,
+  host: string = TILE_HOST,
+): Promise<ArchivePresence> {
+  try {
+    await fetchRangeReader(hostedArchiveUrl(archive, host), fetchFn)(0, 1);
+    return 'present';
+  } catch (error) {
+    return error instanceof PmtilesMissingError ? 'missing' : 'unknown';
+  }
+}

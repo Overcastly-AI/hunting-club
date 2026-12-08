@@ -11,6 +11,7 @@ import {
   MAP_LAYER_GROUPS,
   MAP_LAYERS,
   NEEDS_SIGNAL_BADGE,
+  NOT_AVAILABLE_YET_NOTE,
   OFFLINE_BADGE,
   OPACITY_STEP_VALUES,
   OVERLAY_IDS,
@@ -729,6 +730,20 @@ describe('the layer picker model', () => {
       'areas',
       'hunters',
     ]);
+  });
+
+  it('says a hosted archive not up yet is not available, app and web, and never draws it', () => {
+    const on = switchOverlay(choices, 'contours', true);
+    for (const surface of ['app', 'web'] as const) {
+      const rows = layerPicker(on, { surface, missing: ['contours'] }).groups.flatMap(
+        (g) => g.rows,
+      );
+      expect(rows.find((r) => r.layer.id === 'contours')).toMatchObject({
+        unavailable: NOT_AVAILABLE_YET_NOTE,
+        on: false,
+      });
+      expect(rows.find((r) => r.layer.id === 'publicLand')!.unavailable).toBeNull();
+    }
   });
 
   it('leaves out layers the map has nothing for, and offers Reset once something changed', () => {

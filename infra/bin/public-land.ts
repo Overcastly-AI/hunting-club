@@ -1,15 +1,25 @@
 // The public land build (infra/src/publicLand/plan.ts has the plan). Needs GDAL (gdal-bin) and
-// tippecanoe, from apt on Ubuntu 24.04; run from infra/:
+// tippecanoe, from apt on Ubuntu 24.04; run from infra/. The regions are the coverage's
+// (TILE_COVERAGE in @huntclub/shared) unless --regions names others:
 //
-//   node ../scripts/run-ts.mjs bin/public-land.ts build --regions alabama,dev-clubs \
-//     --work /tmp/public-land --out public-land.pmtiles [--within w,s,e,n]
-//   node ../scripts/run-ts.mjs bin/public-land.ts verify --file public-land.pmtiles [--at lon,lat]
-//   node ../scripts/run-ts.mjs bin/public-land.ts target [env] [version]  # bucket, key, role
+//   node ../scripts/run-ts.mjs bin/public-land.ts status   # build=true when not up yet
+//   node ../scripts/run-ts.mjs bin/public-land.ts build --work /tmp/public-land \
+//     --out public-land.pmtiles [--regions alabama] [--within w,s,e,n]
+//   node ../scripts/run-ts.mjs bin/public-land.ts verify --file public-land.pmtiles|URL [--at lon,lat]
+//   node ../scripts/run-ts.mjs bin/public-land.ts target [env]  # bucket, key, upload role
 //
-// The Public land workflow (.github/workflows/public-land.yml) runs exactly these.
+// PUBLIC_LAND_CLEAN=1 deletes each state's zip once it is read (a national build's 9 GB of zips
+// would crowd the runner's disk). The Public land workflow (.github/workflows/public-land.yml)
+// runs exactly these.
 import { existsSync, mkdirSync, rmSync, statSync } from 'node:fs';
 import { join } from 'node:path';
-import { PUBLIC_LAND, PUBLIC_LAND_ARCHIVE, STYLE_TILES, type Bounds } from '@huntclub/shared';
+import {
+  PUBLIC_LAND,
+  PUBLIC_LAND_ARCHIVE,
+  STYLE_TILES,
+  TILE_COVERAGE,
+  type Bounds,
+} from '@huntclub/shared';
 import {
   ogrArgs,
   padusStateUrl,
@@ -17,7 +27,14 @@ import {
   stateFiles,
   tippecanoeArgs,
 } from '../src/publicLand/plan';
-import { CHECK_AT, option, run, uploadTarget, verifyArchive } from '../src/tileBuild/cli';
+import {
+  archiveStatus,
+  CHECK_AT,
+  option,
+  run,
+  uploadTarget,
+  verifyArchive,
+} from '../src/tileBuild/cli';
 
 /** Downloads a state's zip (kept: a rerun skips it), 3 tries. */
 function download(state: string, work: string) {
@@ -37,6 +54,11 @@ const within = (a: Bounds, b: Bounds): Bounds => [
 async function main() {
   const [command, ...args] = process.argv.slice(2);
   switch (command) {
+    case 'status': {
+      // For the workflow's $GITHUB_OUTPUT: build=true when the coverage's archive is not up.
+      console.log(await archiveStatus(PUBLIC_LAND_ARCHIVE));
+      return;
+    }
     case 'build': {
       const work = option(args, 'work');
       const out = option(args, 'out');
@@ -46,7 +68,10 @@ async function main() {
         : null;
       mkdirSync(work, { recursive: true });
       const inputs: string[] = [];
-      for (const extract of stateExtracts(option(args, 'regions').split(','))) {
+      const regions = args.includes('--regions')
+        ? option(args, 'regions').split(',')
+        : TILE_COVERAGE.regions;
+      for (const extract of stateExtracts(regions)) {
         const started = Date.now();
         const part = box ? { ...extract, bounds: within(extract.bounds, box) } : extract;
         if (part.bounds[0] >= part.bounds[2] || part.bounds[1] >= part.bounds[3]) continue;
@@ -54,6 +79,7 @@ async function main() {
         const geojson = join(work, stateFiles(part.state).geojson);
         rmSync(geojson, { force: true });
         run('ogr2ogr', ogrArgs(part), work);
+        if (process.env.PUBLIC_LAND_CLEAN === '1') rmSync(join(work, stateFiles(part.state).zip));
         inputs.push(geojson);
         console.log(`${part.state}: ${Math.round((Date.now() - started) / 1000)} s`);
       }
@@ -73,13 +99,12 @@ async function main() {
       return;
     }
     case 'target': {
-      // For the workflow's $GITHUB_OUTPUT: where a build goes and who may put it there.
-      // A new build goes up under a new version first; PUBLIC_LAND.version then moves to it.
-      console.log(uploadTarget(PUBLIC_LAND_ARCHIVE, args[0], args[1]));
+      // For the workflow's $GITHUB_OUTPUT: where the build goes and who may put it there.
+      console.log(uploadTarget(PUBLIC_LAND_ARCHIVE, args[0]));
       return;
     }
     default:
-      throw new Error('usage: public-land.ts build|verify|target (see the file header)');
+      throw new Error('usage: public-land.ts status|build|verify|target (see the file header)');
   }
 }
 

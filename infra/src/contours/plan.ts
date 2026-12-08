@@ -7,6 +7,12 @@
 // touch, so regions that overlap share cells and never draw a line twice. Each cell reads its
 // Terrarium tiles at CONTOURS.demZoom plus a one-tile margin, so lines run whole through its
 // edges, and keeps only the lines inside the cell itself, so neighbours meet exactly.
+//
+// The build runs in blocks, one parallel job each: a block is one tile at BLOCK_ZOOM (a z6 tile
+// is about 5.6 degrees, some 100 cells) and owns every archive tile under it. Its job builds the
+// coverage's cells that touch it, so its own tiles are whole, and the join keeps each block's
+// own tiles only (@huntclub/pmtiles planJoin): no tile is merged, the inputs and the output are
+// streamed, and a national archive (15 to 30 GB) never has to fit a runner's disk.
 import {
   CONTOURS,
   contourMinTileZoom,
@@ -14,12 +20,14 @@ import {
   FEET_PER_METRE,
   mercatorXY,
   STYLE_TILES,
+  tileBounds,
+  TILE_COVERAGE,
   tileMercatorBox,
   tileRangeAt,
   type Bounds,
   type TileRange,
 } from '@huntclub/shared';
-import { regionsNamed } from '../tileBuild/regions';
+import { regionsNamed } from '@huntclub/shared/tileRegions';
 
 /** The grid's cell size, degrees: about 45 x 55 km, some 600 elevation tiles. */
 export const CELL_DEGREES = 0.5;
@@ -50,13 +58,71 @@ export function cellsOf(regions: readonly Bounds[]): Cell[] {
   return [...cells.values()];
 }
 
-/** The cells of named regions (tileBuild/regions.ts; throws on a name it lacks). */
+/** The cells of named regions (@huntclub/shared/tileRegions; throws on a name it lacks). */
 export const regionCells = (names: readonly string[]): Cell[] =>
   cellsOf(regionsNamed(names).map((region) => region.bounds));
 
-/** Shard `index` of `count` (zero-based): every count-th cell, so shards share no cell. */
-export const shardCells = (cells: readonly Cell[], index: number, count: number): Cell[] =>
-  cells.filter((_, i) => i % count === index);
+/** The coverage's cells (tileCoverage.ts TILE_COVERAGE: what the automatic build builds). */
+export const coverageCells = (): Cell[] => regionCells(TILE_COVERAGE.regions);
+
+/**
+ * The tile zoom of a block (one build job): every archive tile (CONTOURS.minTileZoom and
+ * deeper) lies under exactly one block tile. A z6 block is at most about 150 cells: some 3 hours
+ * of a runner at the slowest measured cell (inside the 6-hour job limit), and the lower 48 are
+ * some 70 blocks (inside a matrix's 256 jobs).
+ */
+export const BLOCK_ZOOM = 6;
+
+/** A block: its tile at BLOCK_ZOOM, as `z-x-y` (a job's name and its shard's file name). */
+export type Block = { id: string; x: number; y: number };
+
+const blockOf = (x: number, y: number): Block => ({ id: `${BLOCK_ZOOM}-${x}-${y}`, x, y });
+
+/** A block from its id (throws on anything else). */
+export function parseBlock(id: string): Block {
+  const match = /^(\d+)-(\d+)-(\d+)$/.exec(id);
+  if (!match || Number(match[1]) !== BLOCK_ZOOM) throw new Error(`not a block: ${id}`);
+  return blockOf(Number(match[2]), Number(match[3]));
+}
+
+/**
+ * The blocks cells touch, each once, in the cells' order: a coverage's first regions (Alabama,
+ * the dev clubs) are its first blocks, so they are built first.
+ */
+export function blocksOf(cells: readonly Cell[]): Block[] {
+  const blocks = new Map<string, Block>();
+  for (const cell of cells) {
+    const r = tileRangeAt(cell.bounds, BLOCK_ZOOM);
+    for (let x = r.minX; x <= r.maxX; x++)
+      for (let y = r.minY; y <= r.maxY; y++) {
+        const block = blockOf(x, y);
+        if (!blocks.has(block.id)) blocks.set(block.id, block);
+      }
+  }
+  return [...blocks.values()];
+}
+
+/**
+ * How far past a block's edge its cells reach, degrees: a cell just outside still feeds the
+ * buffer of the block's edge tiles (where a line is drawn across the tile edge).
+ */
+export const BLOCK_MARGIN_DEGREES = 0.01;
+
+/** The cells a block's job builds: those that touch it (within BLOCK_MARGIN_DEGREES). */
+export function blockCells(cells: readonly Cell[], block: Block): Cell[] {
+  const [west, south, east, north] = tileBounds(BLOCK_ZOOM, block.x, block.y);
+  const m = BLOCK_MARGIN_DEGREES;
+  return cells.filter(
+    ({ bounds: [w, s, e, n] }) => w < east + m && west - m < e && s < north + m && south - m < n,
+  );
+}
+
+/** Whether an archive tile is the block's own (it lies under the block's tile). */
+export function blockOwns(block: Block, z: number, x: number, y: number): boolean {
+  if (z < BLOCK_ZOOM) throw new Error(`tile ${z}/${x}/${y} is above the blocks`);
+  const shift = 2 ** (z - BLOCK_ZOOM);
+  return Math.floor(x / shift) === block.x && Math.floor(y / shift) === block.y;
+}
 
 /** The elevation tiles a cell reads: its own at CONTOURS.demZoom and a one-tile margin. */
 export function cellTiles(cell: Cell): TileRange {
@@ -244,9 +310,15 @@ export function tippecanoeArgs(
   ];
 }
 
-/** tile-join's arguments: bands, or shards (which share no cell), into one archive. */
+/** The archive's name and credit in its metadata (tile-join's, and the blocks' join's). */
+export const CONTOUR_ARCHIVE_NAME = {
+  name: 'Hunt Club Mesh contours',
+  attribution: CONTOURS.attribution,
+} as const;
+
+/** tile-join's arguments: a cell's bands, or a block's cells, into one archive. */
 export const tileJoinArgs = (inputs: readonly string[], output: string): string[] => [
   ...['-o', output, '--force', '--quiet', '--no-tile-size-limit'],
-  ...['-n', 'Hunt Club Mesh contours', '-A', CONTOURS.attribution],
+  ...['-n', CONTOUR_ARCHIVE_NAME.name, '-A', CONTOUR_ARCHIVE_NAME.attribution],
   ...inputs,
 ];

@@ -8,7 +8,7 @@
 // per state holding a file geodatabase, read in place through GDAL's /vsizip/. Only the Fee layer
 // (land owned in fee: what the map shades) is read, within each region's bounds.
 import { PUBLIC_LAND, PUBLIC_LAND_FIELDS, type Bounds } from '@huntclub/shared';
-import { regionsNamed } from '../tileBuild/regions';
+import { regionsNamed } from '@huntclub/shared/tileRegions';
 
 /** ScienceBase's item of the PAD-US 4.1 state downloads (PADUS_RELEASE in @huntclub/shared). */
 export const PADUS_STATE_ITEM = '6759abcfd34edfeb8710a004';

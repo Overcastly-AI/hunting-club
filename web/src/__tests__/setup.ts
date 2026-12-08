@@ -17,3 +17,7 @@ vi.mock('../map/maplibre', () => import('../testing/fakeGround'));
 beforeAll(async () => {
   await loadGround();
 });
+
+// Layers asks the real tile host whether our hosted archives are up; no test reaches it
+// (layerPicker's `missing` note is covered in @huntclub/shared and the app).
+vi.mock('@huntclub/shared/useMissingArchives', () => ({ useMissingArchives: () => [] }));

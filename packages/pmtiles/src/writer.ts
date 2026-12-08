@@ -96,6 +96,80 @@ function buildDirectories(entries: Entry[]): { root: Buffer; leaves: Buffer } {
 
 const e7 = (deg: number) => Math.round(deg * E7);
 
+/** What the header says of an archive beyond its sections' places (spec §3). */
+export interface HeadFields {
+  tileType: TileType;
+  tileCompression: number;
+  /** [west, south, east, north] in degrees. */
+  bounds: readonly [number, number, number, number];
+  minZoom: number;
+  maxZoom: number;
+  metadata: Record<string, unknown>;
+  /** Tile data in tile id order (the writer's); a join's is in its inputs' order. */
+  clustered: boolean;
+  addressedTiles: number;
+  tileContents: number;
+  dataLength: number;
+}
+
+/**
+ * Everything in an archive before its tile data, which follows it (spec §3): the header, the root
+ * directory, the metadata and the leaf directories, for these entries (sorted by tile id, offsets
+ * within the data). The writer's and a join's (join.ts) one layout.
+ */
+export function archiveHead(entries: Entry[], fields: HeadFields): Buffer {
+  const { root, leaves } = buildDirectories(entries);
+  const metadata = gzipSync(Buffer.from(JSON.stringify(fields.metadata)));
+  const [west, south, east, north] = fields.bounds;
+
+  const rootOffset = HEADER_BYTES;
+  const metadataOffset = rootOffset + root.length;
+  const leavesOffset = metadataOffset + metadata.length;
+  const dataOffset = leavesOffset + leaves.length;
+
+  const header = Buffer.alloc(HEADER_BYTES);
+  header.write(MAGIC, 0, 'ascii');
+  header.writeUInt8(VERSION, F.version);
+  const u64 = (value: number, at: number) => header.writeBigUInt64LE(BigInt(value), at);
+  u64(rootOffset, F.rootOffset);
+  u64(root.length, F.rootLength);
+  u64(metadataOffset, F.metadataOffset);
+  u64(metadata.length, F.metadataLength);
+  u64(leavesOffset, F.leavesOffset);
+  u64(leaves.length, F.leavesLength);
+  u64(dataOffset, F.dataOffset);
+  u64(fields.dataLength, F.dataLength);
+  u64(fields.addressedTiles, F.addressedTiles);
+  u64(entries.length, F.tileEntries);
+  u64(fields.tileContents, F.tileContents);
+  header.writeUInt8(fields.clustered ? 1 : 0, F.clustered);
+  header.writeUInt8(COMPRESSION.gzip, F.internalCompression);
+  header.writeUInt8(fields.tileCompression, F.tileCompression);
+  header.writeUInt8(fields.tileType, F.tileType);
+  header.writeUInt8(fields.minZoom, F.minZoom);
+  header.writeUInt8(fields.maxZoom, F.maxZoom);
+  header.writeInt32LE(e7(west), F.west);
+  header.writeInt32LE(e7(south), F.south);
+  header.writeInt32LE(e7(east), F.east);
+  header.writeInt32LE(e7(north), F.north);
+  header.writeUInt8(fields.minZoom, F.centerZoom);
+  header.writeInt32LE(e7((west + east) / 2), F.centerLon);
+  header.writeInt32LE(e7((south + north) / 2), F.centerLat);
+
+  return Buffer.concat([header, root, metadata, leaves]);
+}
+
+/**
+ * Appends a tile to sorted entries: a run grows when the tile follows the last one with the same
+ * bytes (the writer's and a join's one rule). Throws on a tile id already there.
+ */
+export function pushEntry(entries: Entry[], tileId: number, offset: number, length: number) {
+  const prev = entries[entries.length - 1];
+  if (prev && tileId < prev.tileId + prev.runLength) throw new Error(`duplicate tile id ${tileId}`);
+  if (prev && prev.offset === offset && prev.tileId + prev.runLength === tileId) prev.runLength++;
+  else entries.push({ tileId, offset, length, runLength: 1 });
+}
+
 /** Builds a complete .pmtiles archive. Throws on duplicate or out-of-range tiles. */
 export function writePmtiles(tiles: Iterable<Tile>, options: ArchiveOptions): Buffer {
   const sorted = [...tiles]
@@ -123,59 +197,21 @@ export function writePmtiles(tiles: Iterable<Tile>, options: ArchiveOptions): Bu
       dataParts.push(Buffer.from(t.data));
       dataLength += t.data.length;
     }
-    if (prev && prev.offset === stored.offset && prev.tileId + prev.runLength === t.tileId) {
-      prev.runLength += 1;
-    } else {
-      entries.push({
-        tileId: t.tileId,
-        offset: stored.offset,
-        length: stored.length,
-        runLength: 1,
-      });
-    }
+    pushEntry(entries, t.tileId, stored.offset, stored.length);
   }
 
-  const { root, leaves } = buildDirectories(entries);
-  const metadata = gzipSync(Buffer.from(JSON.stringify(options.metadata ?? {})));
-  const data = Buffer.concat(dataParts);
   const zooms = sorted.map((t) => t.z);
-  const minZoom = Math.min(...zooms);
-  const maxZoom = Math.max(...zooms);
-  const [west, south, east, north] = options.bounds;
-
-  const rootOffset = HEADER_BYTES;
-  const metadataOffset = rootOffset + root.length;
-  const leavesOffset = metadataOffset + metadata.length;
-  const dataOffset = leavesOffset + leaves.length;
-
-  const header = Buffer.alloc(HEADER_BYTES);
-  header.write(MAGIC, 0, 'ascii');
-  header.writeUInt8(VERSION, F.version);
-  const u64 = (value: number, at: number) => header.writeBigUInt64LE(BigInt(value), at);
-  u64(rootOffset, F.rootOffset);
-  u64(root.length, F.rootLength);
-  u64(metadataOffset, F.metadataOffset);
-  u64(metadata.length, F.metadataLength);
-  u64(leavesOffset, F.leavesOffset);
-  u64(leaves.length, F.leavesLength);
-  u64(dataOffset, F.dataOffset);
-  u64(data.length, F.dataLength);
-  u64(sorted.length, F.addressedTiles);
-  u64(entries.length, F.tileEntries);
-  u64(contents.size, F.tileContents);
-  header.writeUInt8(1, F.clustered);
-  header.writeUInt8(COMPRESSION.gzip, F.internalCompression);
-  header.writeUInt8(options.gzipTiles ? COMPRESSION.gzip : COMPRESSION.none, F.tileCompression);
-  header.writeUInt8(options.tileType, F.tileType);
-  header.writeUInt8(minZoom, F.minZoom);
-  header.writeUInt8(maxZoom, F.maxZoom);
-  header.writeInt32LE(e7(west), F.west);
-  header.writeInt32LE(e7(south), F.south);
-  header.writeInt32LE(e7(east), F.east);
-  header.writeInt32LE(e7(north), F.north);
-  header.writeUInt8(minZoom, F.centerZoom);
-  header.writeInt32LE(e7((west + east) / 2), F.centerLon);
-  header.writeInt32LE(e7((south + north) / 2), F.centerLat);
-
-  return Buffer.concat([header, root, metadata, leaves, data]);
+  const head = archiveHead(entries, {
+    tileType: options.tileType,
+    tileCompression: options.gzipTiles ? COMPRESSION.gzip : COMPRESSION.none,
+    bounds: options.bounds,
+    minZoom: Math.min(...zooms),
+    maxZoom: Math.max(...zooms),
+    metadata: options.metadata ?? {},
+    clustered: true,
+    addressedTiles: sorted.length,
+    tileContents: contents.size,
+    dataLength,
+  });
+  return Buffer.concat([head, ...dataParts]);
 }

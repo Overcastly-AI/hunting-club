@@ -159,12 +159,8 @@ export interface PmtilesArchive {
   getTile(z: number, x: number, y: number): Promise<Uint8Array | null>;
 }
 
-/** Opens an archive: one read for the header and root directory, more only for leaves and tiles. */
-export async function openPmtiles(
-  read: RangeReader,
-  options: { gunzip?: Gunzip } = {},
-): Promise<PmtilesArchive> {
-  const gunzip = options.gunzip ?? streamGunzip;
+/** An archive's header and root directory, and how its directories are read. */
+async function openParts(read: RangeReader, gunzip: Gunzip) {
   const first = await read(0, ROOT_SECTION_BYTES);
   const header = parseHeader(first);
   if (
@@ -176,17 +172,27 @@ export async function openPmtiles(
     throw new PmtilesFormatError('unsupported tile compression');
   const inflate = (bytes: Uint8Array) =>
     header.internalCompression === COMPRESSION.gzip ? gunzip(bytes) : Promise.resolve(bytes);
-  // Vector tiles (tippecanoe's contours) are stored gzipped; getTile hands them back plain.
-  const inflateTile = (bytes: Uint8Array) =>
-    header.tileCompression === COMPRESSION.gzip ? gunzip(bytes) : Promise.resolve(bytes);
   const directory = async (bytes: Uint8Array) => parseDirectory(await inflate(bytes));
-
   const rootEnd = header.rootOffset + header.rootLength;
   const root = await directory(
     rootEnd <= first.length
       ? first.subarray(header.rootOffset, rootEnd)
       : await read(header.rootOffset, header.rootLength),
   );
+  return { header, root, inflate, directory };
+}
+
+/** Opens an archive: one read for the header and root directory, more only for leaves and tiles. */
+export async function openPmtiles(
+  read: RangeReader,
+  options: { gunzip?: Gunzip } = {},
+): Promise<PmtilesArchive> {
+  const gunzip = options.gunzip ?? streamGunzip;
+  const { header, root, directory } = await openParts(read, gunzip);
+  // Vector tiles (tippecanoe's contours) are stored gzipped; getTile hands them back plain.
+  const inflateTile = (bytes: Uint8Array) =>
+    header.tileCompression === COMPRESSION.gzip ? gunzip(bytes) : Promise.resolve(bytes);
+
   const leaves = new Map<number, Promise<Entry[]>>();
   const leaf = (entry: Entry) => {
     let cached = leaves.get(entry.offset);
@@ -215,4 +221,44 @@ export async function openPmtiles(
       throw new PmtilesFormatError('directories nest too deep');
     },
   };
+}
+
+/** What a join reads of each archive: its header, every tile entry and its JSON metadata. */
+export interface PmtilesIndex {
+  header: PmtilesHeader;
+  /** Every run of tiles (runLength > 0), leaves followed, in tile id order. */
+  entries: Entry[];
+  metadata: Record<string, unknown>;
+}
+
+/** An archive's whole index: the header, every directory (each leaf read once) and the metadata. */
+export async function readPmtilesIndex(
+  read: RangeReader,
+  options: { gunzip?: Gunzip } = {},
+): Promise<PmtilesIndex> {
+  const { header, root, inflate, directory } = await openParts(
+    read,
+    options.gunzip ?? streamGunzip,
+  );
+  const entries: Entry[] = [];
+  const walk = async (list: readonly Entry[], depth: number): Promise<void> => {
+    if (depth > 4) throw new PmtilesFormatError('directories nest too deep');
+    for (const entry of list) {
+      if (entry.runLength > 0) entries.push(entry);
+      else
+        await walk(
+          await directory(await read(header.leavesOffset + entry.offset, entry.length)),
+          depth + 1,
+        );
+    }
+  };
+  await walk(root, 0);
+  const metadata = header.metadataLength
+    ? (JSON.parse(
+        new TextDecoder().decode(
+          await inflate(await read(header.metadataOffset, header.metadataLength)),
+        ),
+      ) as Record<string, unknown>)
+    : {};
+  return { header, entries, metadata };
 }
