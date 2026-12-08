@@ -185,7 +185,8 @@ export function CheckInScreen({
     let here = pin;
     if (LOCATES.includes(mode) && !pin) {
       setLocating(true);
-      here = (await ensureLocationPermission()) ?? undefined;
+      // A pin: precise location, and only a fresh, close fix (never an old cached one).
+      here = (await ensureLocationPermission({ forPin: true })) ?? undefined;
       setPin(here);
       setLocating(false);
     }

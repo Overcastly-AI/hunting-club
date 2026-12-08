@@ -6,7 +6,11 @@ import { resolve } from 'node:path';
 import { BLUETOOTH_PERMISSION_COPY_BY_OS } from '../permissions/bluetooth';
 import { CAMERA_PERMISSION_COPY } from '../permissions/camera';
 import { LOCATION_PERMISSION_COPY } from '../permissions/location';
-import { PERMISSION_REASONS } from '../permissions/reasons';
+import {
+  PERMISSION_FIXES,
+  PERMISSION_REASONS,
+  PRECISE_LOCATION_PURPOSE_KEY,
+} from '../permissions/reasons';
 
 jest.mock(
   '@maplibre/maplibre-react-native',
@@ -82,6 +86,12 @@ describe('app.config.ts in plain Node', () => {
     expect(
       BLUETOOTH_PERMISSION_COPY_BY_OS.android.askBody.startsWith(PERMISSION_REASONS.bluetooth),
     ).toBe(true);
+  }, 60_000);
+
+  it('words the iOS one-time precise location prompt from the same source', () => {
+    expect(
+      inPlainNode('m.default.ios.infoPlist.NSLocationTemporaryUsageDescriptionDictionary'),
+    ).toEqual({ [PRECISE_LOCATION_PURPOSE_KEY]: PERMISSION_FIXES.precise.purpose });
   }, 60_000);
 
   it("keeps eas.json's Apple Team ID equal to the shared one the AASA file names", () => {
