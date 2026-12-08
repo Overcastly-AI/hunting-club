@@ -262,7 +262,7 @@ Use stock Meshtastic channels, positions and text messages. Put the hunting-spec
 
 **Rules**
 
-- Encode app messages as small protobufs with: message ID, sender node ID, timestamp, mode, stand or area ID or pin location, and payload. De-duplicate on (sender, message ID). **The exact wire format's single source of truth is the field table in `packages/mesh/src/codec/appPort.ts`;** this spec doesn't repeat it.
+- Encode app messages as small protobufs with: message ID, sender node ID, timestamp, mode, stand or zone ID or pin location, and payload. De-duplicate on (sender, message ID). **The exact wire format's single source of truth is the field table in `packages/mesh/src/codec/appPort.ts`;** this spec doesn't repeat it.
 - Properties, zones and stands travel on the mesh as a small integer `mesh_id` (uint32, unique within the club and kind), not their UUIDs, to fit the size budgets. Zones keep the mesh ids they had as areas. Two ranges, one rule in `packages/shared/src/meshIds.ts`: **counted** (1 to 2^31−1), the club API's per-club counter for places made with signal; **derived** (2^31 to 2^32−1), FNV-1a of the place's UUID, proposed by a phone that made it offline and claimed first-come. A place whose derived id was claimed first gets a counted one, and a check-in there is sent again under it.
 - Show delivery state in the UI (for example, "Delivered to 5 of 6") using **app-level receipts** on our port: a firmware ack on a broadcast only proves one neighbour heard it. Receipts are de-duplicated and rate-limited to protect airtime. Ask for a Hand retries until at least one receipt arrives.
 - Mark positions as stale in the UI: solid ring under 2 min, dashed between 2 and 10 min, faded after that.
@@ -281,7 +281,7 @@ Use stock Meshtastic channels, positions and text messages. Put the hunting-spec
 
 - In a direct thread, Share on map offers: Pin where I am, Drop a pin on the map (tap or long-press), Draw a line, Draw an area. Drawing reuses the club editor's tools. An optional label (24 bytes).
 - One `SharedShape` app message per shape, sent to the one member (never broadcast) like a direct text: queued while the radio is away, with the same delivery state from Receipts. De-duplicated on (sender, message ID). Points travel packed at 1e-5° (first absolute, then zigzag deltas). The field table, the packing and the derived limits (`SHARED_SHAPE_LIMITS`: 35 points for a line or an area, about 0.08° across, so a shape always fits one packet) live in `packages/mesh/src/codec/appPort.ts`; the rule (`sharedShapeProblem`) in `packages/mesh/src/sharedShape.ts`.
-- The thread shows a bubble with a small preview, the label and Show on map. Show on map puts that conversation's shapes on the Map tab as a temporary overlay ("From chat with Dale", Hide), in the `sharedMark` colour, never as the club's stands, areas or property line and never on anyone else's map. Stored on the phone only, with the conversation. Free, offline, no backend.
+- The thread shows a bubble with a small preview, the label and Show on map. Show on map puts that conversation's shapes on the Map tab as a temporary overlay ("From chat with Dale", Hide), in the `sharedMark` colour, never as the club's stands, zones or property line and never on anyone else's map. Stored on the phone only, with the conversation. Free, offline, no backend.
 
 ## Local data model (on the phone)
 
