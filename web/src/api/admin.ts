@@ -127,6 +127,13 @@ export function adminApi(client: ClubApiClient, session?: Pick<ClubSession, 'use
       ]);
       return clubChannelSet(secret.channelKey);
     },
+    async resetClubKey() {
+      // The key is made here and goes only to the club API; never log it.
+      const { defaultRandom, newClubChannelKey } = await import('@huntclub/mesh');
+      await changeClub((id) =>
+        client.resetClubKey(id, { channelKey: newClubChannelKey(defaultRandom) }),
+      );
+    },
     listInvites: () => withClub((id) => client.listInvites(id)),
     searchAddress: (address) => withClub((id) => client.geocodeAddress(id, address)),
     listStands: () => withClub((id) => client.listStands(id)),

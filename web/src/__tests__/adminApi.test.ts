@@ -117,6 +117,21 @@ describe('admin API over the shared client', () => {
     expect(btoa(String.fromCharCode(...settings.psk))).toBe(secret.channelKey);
   });
 
+  it('resets the club key to a new one made in the browser, which the next Club QR code carries', async () => {
+    const data = sampleData();
+    const client = fakeClubClient(data);
+    const before = await client.getClubSecret(data.club!.id);
+    const resetClubKey = vi.spyOn(client, 'resetClubKey');
+    const api = adminApi(client);
+    await api.resetClubKey();
+    expect(resetClubKey).toHaveBeenCalledWith(data.club!.id, { channelKey: expect.any(String) });
+    const after = await client.getClubSecret(data.club!.id);
+    expect(after.keyVersion).toBe(before.keyVersion + 1);
+    expect(after.channelKey).not.toBe(before.channelKey);
+    const psk = decodeChannelSet(encodeChannelSet(await api.getClubChannelSet())).settings[0]!.psk;
+    expect(btoa(String.fromCharCode(...psk))).toBe(after.channelKey);
+  });
+
   it('offers only active plans and starts Checkout for its own club', async () => {
     const api = adminApi(fakeClubClient());
     expect((await api.listPlans()).map((p) => p.id)).toEqual(['club_standard']);

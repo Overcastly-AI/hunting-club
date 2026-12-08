@@ -4,9 +4,12 @@ import {
   ClubApiRequestError,
   LOCATION_POLICY_LABELS,
   LOCATION_POLICY_SET_BY_ADMIN,
+  RESET_CLUB_KEY,
   SHOW_EXACT_LOCATION,
+  ZONE_ONLY_RESET_PROMPT,
   zoneOnlyWaitsFor,
 } from '@huntclub/shared';
+import { seededRandom } from '@huntclub/mesh/testing';
 import { Fragment } from 'react';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react-native';
 
@@ -38,7 +41,7 @@ import { queueNameSync } from '../nameSync';
 import { loadOutbox } from '../outbox';
 import { loadRefusedEdits, NOT_KEPT, recordRefusal, REFUSAL_DISMISS } from '../refusals';
 import { SIGN_IN_ROUTE } from '../routes';
-import { loadClubs } from '../store';
+import { loadAdminClubKeys, loadClubs } from '../store';
 import { joinClubFromLink, syncClub } from '../sync';
 
 jest.mock('expo-router', () => ({ router: { push: jest.fn(), replace: jest.fn() } }));
@@ -134,6 +137,7 @@ describe('the Club tab as a list (UI review 2026-12-04)', () => {
       `${clubCopy.section.invite}. ${clubCopy.section.inviteHint}`,
       `${clubCopy.section.webAdmin}. ${clubCopy.section.webAdminHint}`,
       expect.stringMatching(/^Edit club map/),
+      `${RESET_CLUB_KEY.action}. ${RESET_CLUB_KEY.hint}`,
       clubCopy.section.sync,
       clubCopy.section.signOut,
     ]);
@@ -577,8 +581,13 @@ describe('two clubs with the same name (audit R8)', () => {
 
 describe('Location sharing (Milestone 17)', () => {
   const PAID = '2027-02-01T00:00:00.000Z';
-  async function open(api: ReturnType<typeof fakeClubApi>) {
-    const view = await setup({ session: fakeSession(true), api, secrets: memorySecureStorage() });
+  async function open(api: ReturnType<typeof fakeClubApi>, secrets = memorySecureStorage()) {
+    const view = await setup({
+      session: fakeSession(true),
+      api,
+      secrets,
+      random: seededRandom(11),
+    });
     await render(view.wrap(<ClubSection now={() => NOW} />));
     await screen.findByRole('header', { name: 'Oak Ridge' });
     return view;
@@ -602,9 +611,33 @@ describe('Location sharing (Milestone 17)', () => {
     await waitFor(() =>
       expect(api.updateClub).toHaveBeenCalledWith(CLUB_ID, { locationPolicy: 'zone' }),
     );
+    // Reset club key is recommended; Not now keeps the key.
+    expect(await screen.findByText(ZONE_ONLY_RESET_PROMPT.title)).toBeTruthy();
+    await fireEvent.press(screen.getByRole('button', { name: ZONE_ONLY_RESET_PROMPT.later }));
+    expect(api.resetClubKey).not.toHaveBeenCalled();
     const toggle = await screen.findByRole('switch', { name: SHOW_EXACT_LOCATION });
     await fireEvent.press(toggle);
     await waitFor(async () => expect((await loadClubs(db))[0]?.showExact).toBe(true));
+  });
+
+  it('Reset key now after the switch to Zone only resets the key, and the radio follows it', async () => {
+    const api = fakeClubApi({ onRoster: true, admin: true, featuresUntil: PAID });
+    const secrets = memorySecureStorage();
+    await open(api, secrets);
+    const before = (await loadAdminClubKeys(secrets))[CLUB_ID];
+    await fireEvent.press(
+      screen.getByRole('radio', { name: new RegExp(LOCATION_POLICY_LABELS.zone) }),
+    );
+    await fireEvent.press(
+      await screen.findByRole('button', { name: ZONE_ONLY_RESET_PROMPT.reset }),
+    );
+    expect(await screen.findByText(RESET_CLUB_KEY.done)).toBeTruthy();
+    const [, request] = api.resetClubKey.mock.calls[0]!;
+    expect(request.channelKey).not.toBe(before);
+    // The admin's own phone keeps the new key, so its radio moves to it.
+    await waitFor(async () =>
+      expect((await loadAdminClubKeys(secrets))[CLUB_ID]).toBe(request.channelKey),
+    );
   });
 
   it("says why the club won't take Zone only yet (members' apps), in the club's words", async () => {
@@ -617,5 +650,58 @@ describe('Location sharing (Milestone 17)', () => {
     expect(
       screen.getByRole('radio', { name: new RegExp(LOCATION_POLICY_LABELS.exact) }),
     ).toHaveProp('accessibilityState', expect.objectContaining({ checked: true }));
+    expect(screen.queryByText(ZONE_ONLY_RESET_PROMPT.title)).toBeNull();
+  });
+});
+
+describe('Reset club key (admins)', () => {
+  const PAID = '2027-02-01T00:00:00.000Z';
+  async function open(api: ReturnType<typeof fakeClubApi>) {
+    const view = await setup({
+      session: fakeSession(true),
+      api,
+      secrets: memorySecureStorage(),
+      random: seededRandom(12),
+    });
+    await render(view.wrap(<ClubSection now={() => NOW} />));
+    await screen.findByRole('header', { name: 'Oak Ridge' });
+    return view;
+  }
+  const resetRow = () =>
+    screen.findByRole('button', { name: `${RESET_CLUB_KEY.action}. ${RESET_CLUB_KEY.hint}` });
+
+  it('is not offered to a member', async () => {
+    await open(fakeClubApi({ onRoster: true, featuresUntil: PAID }));
+    expect(screen.queryByText(RESET_CLUB_KEY.action)).toBeNull();
+  });
+
+  it('says what a reset means first; Keep the key changes nothing', async () => {
+    const api = fakeClubApi({ onRoster: true, admin: true, featuresUntil: PAID });
+    await open(api);
+    await fireEvent.press(await resetRow());
+    expect(await screen.findByText(RESET_CLUB_KEY.title)).toBeTruthy();
+    for (const effect of RESET_CLUB_KEY.effects)
+      expect(screen.getByText(`\u2022 ${effect}`)).toBeTruthy();
+    await fireEvent.press(screen.getByRole('button', { name: RESET_CLUB_KEY.cancel }));
+    expect(api.resetClubKey).not.toHaveBeenCalled();
+  });
+
+  it('resets on confirm, and says so', async () => {
+    const api = fakeClubApi({ onRoster: true, admin: true, featuresUntil: PAID });
+    await open(api);
+    await fireEvent.press(await resetRow());
+    await fireEvent.press(await screen.findByRole('button', { name: RESET_CLUB_KEY.confirm }));
+    expect(await screen.findByText(RESET_CLUB_KEY.done)).toBeTruthy();
+    expect(api.resetClubKey).toHaveBeenCalledTimes(1);
+  });
+
+  it('with no signal says so and stays open to try again', async () => {
+    const api = fakeClubApi({ onRoster: true, admin: true, featuresUntil: PAID });
+    await open(api);
+    api.resetClubKey.mockRejectedValueOnce(new ClubApiRequestError('network', 0));
+    await fireEvent.press(await resetRow());
+    await fireEvent.press(await screen.findByRole('button', { name: RESET_CLUB_KEY.confirm }));
+    expect(await screen.findByText(RESET_CLUB_KEY.failed)).toBeTruthy();
+    expect(screen.getByRole('button', { name: RESET_CLUB_KEY.confirm })).toBeTruthy();
   });
 });

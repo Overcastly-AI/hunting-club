@@ -11,6 +11,8 @@ import {
   BillingPortalResponseSchema,
   type ClubCreateRequest,
   ClubCreateRequestSchema,
+  type ClubSecretPutRequest,
+  ClubSecretPutRequestSchema,
   ClubSecretResponseSchema,
   EntitlementSchema,
   type MapPackRequest,
@@ -225,6 +227,19 @@ export function createClubApiClient(options: ClubApiClientOptions) {
       call('POST', API_PATHS.billingPortal, club(clubId), BillingPortalResponseSchema),
     getClubSecret: (clubId: string) =>
       call('GET', API_PATHS.secret, club(clubId), ClubSecretResponseSchema),
+    /**
+     * Admin: resets the club's radio key to a new one the admin's app or browser made
+     * (`newClubChannelKey` in @huntclub/mesh); the key's version goes up. Old Club QR codes stop
+     * working. Never log the request or the answer.
+     */
+    resetClubKey: async (clubId: string, request: ClubSecretPutRequest) =>
+      call(
+        'PUT',
+        API_PATHS.secret,
+        club(clubId),
+        ClubSecretResponseSchema,
+        ClubSecretPutRequestSchema.parse(request),
+      ),
     listMapPacks: (clubId: string) =>
       call('GET', API_PATHS.mapPacks, club(clubId), z.array(MapPackSchema)),
     /** Admin: starts building a property's pack for one basemap; it is listed once built. */

@@ -5,6 +5,7 @@ import { Text, View } from 'react-native';
 import {
   Crosshair,
   Globe,
+  KeyRound,
   LogIn,
   LogOut,
   Map as MapIcon,
@@ -22,6 +23,7 @@ import { useClub, useClubMapBehind, useClubMapPacks, usePropertySelection } from
 import { clubCopy } from './copy';
 import {
   LOCATION_POLICIES,
+  RESET_CLUB_KEY,
   formatBytes,
   hasClubFeatures,
   propertyLabel,
@@ -30,6 +32,7 @@ import {
 import { entitlementOf } from './entitlement';
 import { editCopy } from './edit/copy';
 import { RefusedEdits } from './RefusedEdits';
+import { ResetClubKeySheet } from './ResetClubKeySheet';
 import { CLUB_MAP_ROUTE, MEMBERS_ROUTE, SIGN_IN_ROUTE } from './routes';
 import type { LocalClub, PlanProperty } from './store';
 import type { InviteRefusal } from './sync';
@@ -156,7 +159,8 @@ type ClubOnRadio = 'on' | 'needsCode' | 'off';
  * One club: its header (name, role, features), what needs saying, then its rows: with more than
  * one club, whether the radio hunts with it (or a row to make it so); Members for
  * everyone once the club has synced, and for a signed-in admin Invite hunters and Web admin (both open the club admin in
- * the browser: the Club QR code, billing and map packs are made there) and Edit club map.
+ * the browser: the Club QR code, billing and map packs are made there), Edit club map and
+ * Reset club key (ResetClubKeySheet).
  */
 function ClubEntry({
   club,
@@ -182,6 +186,7 @@ function ClubEntry({
   const admin = signedIn && club.role === 'admin';
   const memberCount = useMemberCount(club);
   const membersDetail = memberCount ? copy.memberCount(memberCount) : undefined;
+  const [resetOpen, setResetOpen] = useState(false);
   return (
     <View style={styles.club}>
       <View style={styles.header}>
@@ -270,7 +275,26 @@ function ClubEntry({
             onPress={() => router.push({ pathname: CLUB_MAP_ROUTE, params: { clubId: club.id } })}
           />
         ) : null}
+        {/* Rarely needed, so last: every older Club QR code stops working. */}
+        {admin ? (
+          <ListRow
+            key="resetKey"
+            leading={<ListRowIcon icon={KeyRound} />}
+            title={RESET_CLUB_KEY.action}
+            detail={RESET_CLUB_KEY.hint}
+            accessibilityLabel={`${RESET_CLUB_KEY.action}. ${RESET_CLUB_KEY.hint}`}
+            onPress={() => setResetOpen(true)}
+          />
+        ) : null}
       </ListGroup>
+      {admin ? (
+        <ResetClubKeySheet
+          clubId={club.id}
+          ask="reset"
+          visible={resetOpen}
+          onClose={() => setResetOpen(false)}
+        />
+      ) : null}
     </View>
   );
 }
@@ -326,6 +350,8 @@ function LocationSharing({ club, admin }: { club: LocalClub; admin: boolean }) {
   const { setLocationPolicy, setShowExact } = useClub();
   const [saving, setSaving] = useState<LocationPolicy | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
+  // Just switched to Zone only: Reset club key is recommended, so codes from before stop working.
+  const [askReset, setAskReset] = useState(false);
   const policy = saving ?? club.locationPolicy;
   const choose = async (next: LocationPolicy) => {
     if (next === club.locationPolicy || saving) return;
@@ -335,6 +361,7 @@ function LocationSharing({ club, admin }: { club: LocalClub; admin: boolean }) {
       const outcome = await setLocationPolicy(club.id, next);
       if (outcome.status === 'refused') setProblem(outcome.reason);
       if (outcome.status === 'offline') setProblem(locationCopy.offline);
+      if (outcome.status === 'saved' && next === 'zone') setAskReset(true);
     } finally {
       setSaving(null);
     }
@@ -384,6 +411,14 @@ function LocationSharing({ club, admin }: { club: LocalClub; admin: boolean }) {
         <Alert variant="warning" live>
           {problem}
         </Alert>
+      ) : null}
+      {admin ? (
+        <ResetClubKeySheet
+          clubId={club.id}
+          ask="zoneOnly"
+          visible={askReset}
+          onClose={() => setAskReset(false)}
+        />
       ) : null}
     </>
   );

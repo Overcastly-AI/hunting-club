@@ -280,6 +280,20 @@ describe('club API client', () => {
     });
   });
 
+  it("resets the club key with PUT to the secret path, and refuses a key that isn't 32 bytes", async () => {
+    const channelKey = btoa(String.fromCharCode(...new Uint8Array(32).fill(9)));
+    const secret = { clubId: CLUB, channelKey, keyVersion: 2, createdAt: ISO, updatedAt: ISO };
+    const { api, calls } = client([{ status: 200, body: secret }]);
+    expect(await api.resetClubKey(CLUB, { channelKey })).toEqual(secret);
+    expect(calls.map((c) => [c.method, c.url])).toEqual([
+      ['PUT', `https://api.test${apiPath(API_PATHS.secret, { clubId: CLUB })}`],
+    ]);
+    expect(calls[0]!.body).toEqual({ channelKey });
+    const short = btoa(String.fromCharCode(...new Uint8Array(16)));
+    await expect(api.resetClubKey(CLUB, { channelKey: short })).rejects.toThrow();
+    expect(calls).toHaveLength(1);
+  });
+
   it('validates the redeem request before sending it', async () => {
     const { api, calls } = client([]);
     await expect(

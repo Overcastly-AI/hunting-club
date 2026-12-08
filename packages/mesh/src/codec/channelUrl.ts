@@ -19,7 +19,7 @@ import {
 } from '@huntclub/shared';
 import { AppOnly, Channel, Config } from '../protobufs';
 import type { RandomSource } from '../random';
-import { base64UrlDecode, base64UrlEncode } from './base64url';
+import { base64Encode, base64UrlDecode, base64UrlEncode } from './base64url';
 import { encodeUtf8 } from '../runtime';
 import { ChannelUrlError } from './channelUrlError';
 import {
@@ -294,6 +294,18 @@ export function channelSetWithKey(
  */
 export function clubChannelSet(channelKey: string): ChannelSet {
   return channelSetWithKey(base64UrlDecode(channelKey), { name: CLUB_CHANNEL_NAME });
+}
+
+/**
+ * A new club radio key for Reset club key: 256 random bits, base64 as the club API takes it
+ * (`ClubSecretPutRequest`). The admin's app or browser makes it, as the club's first key was.
+ * Never log it.
+ */
+export function newClubChannelKey(random: RandomSource): string {
+  const key = random(CHANNEL_KEY_BYTES);
+  if (key.length !== CHANNEL_KEY_BYTES)
+    throw new Error('Random source returned the wrong number of bytes');
+  return base64Encode(key);
 }
 
 export function defaultLoRaConfig(

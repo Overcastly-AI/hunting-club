@@ -14,6 +14,7 @@ import {
   type ClubApiClient,
   CheckoutRequestSchema,
   ClubCreateRequestSchema,
+  ClubSecretPutRequestSchema,
   ClubUpdateSchema,
   ZoneCreateSchema,
   ZoneUpdateSchema,
@@ -75,6 +76,8 @@ export interface FakeClubData {
   paymentsConfigured?: boolean;
   /** The street addresses the geocode route knows (the Census's words); none when left out. */
   addresses?: GeocodeResult[];
+  /** The club key's version: 1 until Reset club key (resetClubKey) puts it up by one. */
+  keyVersion?: number;
 }
 
 const CLUB = SAMPLE_CLUB_ID;
@@ -258,7 +261,7 @@ function answerAfter(client: ClubApiClient, ms: number): ClubApiClient {
 
 /** The fake club service answering at once. */
 function instantClubClient(data: FakeClubData): ClubApiClient {
-  const channelKey = base64(defaultRandom(32));
+  let channelKey = base64(defaultRandom(32));
   const admin = () => data.members.find((m) => m.role === 'admin')!;
   const clubOrThrow = () => {
     if (!data.club) throw new ClubApiRequestError('not_found', 404);
@@ -495,10 +498,21 @@ function instantClubClient(data: FakeClubData): ClubApiClient {
     getClubSecret: async (clubId) => ({
       clubId,
       channelKey,
-      keyVersion: 1,
+      keyVersion: data.keyVersion ?? 1,
       createdAt: clubOrThrow().createdAt,
       updatedAt: clubOrThrow().updatedAt,
     }),
+    async resetClubKey(clubId, request) {
+      ({ channelKey } = ClubSecretPutRequestSchema.parse(request));
+      data.keyVersion = (data.keyVersion ?? 1) + 1;
+      return {
+        clubId,
+        channelKey,
+        keyVersion: data.keyVersion,
+        createdAt: clubOrThrow().createdAt,
+        updatedAt: new Date().toISOString(),
+      };
+    },
     redeemInvite: async () => {
       throw new ClubApiRequestError('forbidden', 403);
     },

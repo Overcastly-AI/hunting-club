@@ -16,8 +16,10 @@ import {
   encodeJoinUrl,
   expandPsk,
   generatePartyChannelSet,
+  newClubChannelKey,
   sameChannelSet,
 } from '../codec/channelUrl';
+import { ClubSecretPutRequestSchema } from '@huntclub/shared';
 import { base64UrlEncode } from '../codec/base64url';
 import { seededRandom } from '../testing/seededRandom';
 
@@ -73,6 +75,16 @@ describe('party channel generator', () => {
       encodeChannelSet(channelSetWithKey(key, { name: CLUB_CHANNEL_NAME })),
     );
     expect(() => clubChannelSet(btoa('short'))).toThrow(ChannelUrlError);
+  });
+
+  it('makes a new club key (Reset club key) the club API takes and the Club QR code reads', () => {
+    const random = jest.fn(seededRandom(5));
+    const channelKey = newClubChannelKey(random);
+    expect(random).toHaveBeenCalledWith(32);
+    expect(ClubSecretPutRequestSchema.safeParse({ channelKey }).success).toBe(true);
+    expect(clubChannelSet(channelKey).settings[0]!.psk).toEqual(seededRandom(5)(32));
+    expect(newClubChannelKey(seededRandom(6))).not.toBe(channelKey);
+    expect(() => newClubChannelKey(() => new Uint8Array(16))).toThrow();
   });
 
   it('honours region and preset overrides', () => {
