@@ -58,7 +58,7 @@ import {
 import { useState, type ReactNode } from 'react';
 import { Alert, Pressable, Text, View } from 'react-native';
 
-import { CLUB_MAP_TITLE, type LocalClubMapPack } from '../../club/mapPacks';
+import { CLUB_MAP_TITLE, clubPackTitle, type LocalClubMapPack } from '../../club/mapPacks';
 import { STAND_ICON_COMPONENTS } from '../../components/icons';
 import { makeUiStyles, spacing, uiText, useUiTheme } from '../../theme';
 import { savedAreasOf, type MapPack, type MapPackStatus } from '../mapPacks';
@@ -135,10 +135,6 @@ export const clubPackText = (pack: LocalClubMapPack): string =>
     `Downloaded ${formatShortDate(new Date(pack.downloadedAt))}`,
     formatBytes(pack.sizeBytes),
   );
-
-/** A club map row's title: "Club map, Home Farm" (the property it covers). */
-export const clubPackTitle = (pack: LocalClubMapPack): string =>
-  pack.propertyName ? `${CLUB_MAP_TITLE}, ${pack.propertyName}` : CLUB_MAP_TITLE;
 
 /**
  * What is saved on this phone: the heading, then the club's map and each downloaded area. The

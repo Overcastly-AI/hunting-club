@@ -1,6 +1,8 @@
 // The site's pictures: real captures of the phone app and the club admin, in the dark and the
 // daylight theme, and the USGS aerial behind the home hero. scripts/images.py writes the files
 // and img/images.json (each one's size); Vite fingerprints them into assets/ at build time.
+import { APP_LABELS } from '@huntclub/shared';
+import { SAMPLE_PROPERTY } from '@huntclub/shared/sample';
 import SIZES from './img/images.json';
 
 const URLS = import.meta.glob<string>('./img/*.{webp,avif}', {
@@ -47,14 +49,18 @@ export const HERO_AERIAL = {
   ...size('hero-aerial'),
 } as const;
 
+/** The sample club's zones, as the captures show them (the app's screenshot mode). */
+const { north: NORTH, creek: CREEK } = SAMPLE_PROPERTY.zones;
+const ZONES = `${NORTH.name} and ${CREEK.name} zones`;
+
 export const SHOTS = {
   heroApp: shot(
     'hero-app',
-    'The app’s map of a club: three hunters, each ringed by how long ago their radio was heard, and Check In at the bottom.',
+    `The app’s map of a club: the property line, the ${ZONES}, and three hunters, each ringed by how long ago their radio was heard, with Check In at the bottom.`,
   ),
   party: shot(
     'tile-party',
-    'Two hunters on the map, each with their name and how many minutes ago their radio was heard.',
+    `Two hunters in the ${CREEK.name} zone, each with their name and how many minutes ago their radio was heard.`,
   ),
   checkIn: shot(
     'tile-check-in',
@@ -62,19 +68,19 @@ export const SHOTS = {
   ),
   offline: shot(
     'tile-offline',
-    'Map layers: Aerial, Topo or Hybrid, and switches for stands, club areas, hunters and wind.',
+    'Map layers: the basemaps, with Aerial saved on the phone and marked Offline, and Hybrid and Topo needing signal.',
   ),
   admin: shot(
     'tile-admin',
-    'The club admin in a browser: the stands list beside the property map.',
+    'The club admin in a browser: the stands, each with its zone and whether it is available, beside the property map and its zones.',
   ),
   featureMap: shot(
     'feature-map',
-    'The live map with the club’s property line and three hunters out.',
+    `The live map, checked in at a stand: the club’s property line, the ${ZONES}, and three hunters out.`,
   ),
   featureCheckIn: shot(
     'feature-check-in',
-    'Check In: at a stand, in an area, right here or on the move, with the nearest stands.',
+    'Check In: at a stand, in a zone, right here or on the move, with the nearest stands.',
   ),
   featureSafety: shot(
     'feature-safety',
@@ -95,6 +101,6 @@ export const SHOTS = {
   featureRoster: shot('feature-roster', 'The club roster in the club admin.'),
   featureMapPack: shot(
     'feature-map-pack',
-    'Saved on this phone: the club map, downloaded, over the property line and a named area with two hunters.',
+    `${APP_LABELS.savedOnThisPhone}: the ${APP_LABELS.clubMap.toLowerCase()} of ${SAMPLE_PROPERTY.name}, downloaded, with a button to download the map for another area.`,
   ),
 } as const satisfies Record<string, Shot>;

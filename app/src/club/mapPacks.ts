@@ -23,6 +23,10 @@ export const clubMapPackFileName = (packId: string) => `${packId}.pmtiles`;
 /** What the club's map pack is called where the phone lists what it has saved (Layers). */
 export const CLUB_MAP_TITLE = APP_LABELS.clubMap;
 
+/** A club map row's title: "Club map, Home Farm" (the property it covers). */
+export const clubPackTitle = (pack: Pick<LocalClubMapPack, 'propertyName'>): string =>
+  pack.propertyName ? `${CLUB_MAP_TITLE}, ${pack.propertyName}` : CLUB_MAP_TITLE;
+
 /** A club map pack saved on this phone. */
 export type LocalClubMapPack = {
   clubId: string;
