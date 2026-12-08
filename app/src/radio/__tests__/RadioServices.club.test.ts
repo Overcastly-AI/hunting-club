@@ -2,13 +2,21 @@
 // and the club channels put on the radio (over the mesh FakeRadio, no Bluetooth).
 import {
   CLUB_PARTY_CHANNEL,
+  CORE_CONFIG,
   MINUTE_MS,
   MemoryPartyStore,
   unixSeconds,
   type Placement,
 } from '@huntclub/core';
 import { HOME, T0, fixedSun, onAir, party, savedParty } from '@huntclub/core/testing';
-import { AppMessageType, CheckInMode, generatePartyChannelSet } from '@huntclub/mesh';
+import {
+  AppMessageType,
+  CheckInMode,
+  LOCATION_SHARE_CODES,
+  Protobufs,
+  generatePartyChannelSet,
+} from '@huntclub/mesh';
+import type { Polygon } from '@huntclub/shared';
 import { collect, connectedMesh, seededRandom, tick } from '@huntclub/mesh/testing';
 
 import { buildBoard } from '../../board/boardModel';
@@ -26,6 +34,8 @@ import {
   RadioServices,
   type RadioServicesOptions,
 } from '../RadioServices';
+
+const { Portnums } = Protobufs;
 
 // Simulated time: the radio writes' pacing (200 ms each) passes instantly.
 beforeEach(() => jest.useFakeTimers());
@@ -51,11 +61,12 @@ const club = (overrides: Partial<RadioClub> = {}): RadioClub => ({
   ...overrides,
 });
 
-async function services(clubInfo?: RadioClub) {
-  const { phones, air } = await party({ size: 2 });
+async function services(clubInfo?: RadioClub, extra: Partial<RadioServicesOptions> = {}) {
+  const { phones, air } = await party({ size: 2, radio: { gpsPresent: false } });
   const phone = phones[0]!;
   const s = new RadioServices(phone.client, {
     ...DEFAULT_SERVICES_OPTIONS,
+    ...extra,
     ...(clubInfo ? { club: clubInfo } : {}),
   });
   created.push(s);
@@ -483,5 +494,83 @@ describe("club names and who is in which stand, on every mesh view (another memb
     // Only the other member was heard on the club's channel; no party, so nobody on its slot.
     expect(s.chatRadio.groupSize('club')).toBe(1);
     expect(s.chatRadio.groupSize('party')).toBe(0);
+  });
+});
+
+describe('Zone only (Location privacy)', () => {
+  /** A square around `c`, `d` degrees each way. */
+  const square = (c: { lat: number; lon: number }, d: number): Polygon => ({
+    type: 'Polygon',
+    coordinates: [
+      [
+        [c.lon - d, c.lat - d],
+        [c.lon + d, c.lat - d],
+        [c.lon + d, c.lat + d],
+        [c.lon - d, c.lat + d],
+        [c.lon - d, c.lat - d],
+      ],
+    ],
+  });
+  const EAST = { lat: HOME.lat, lon: HOME.lon + 0.02 };
+  const zoneClub = (over: Partial<RadioClub> = {}) =>
+    club({
+      locationPolicy: 'zone',
+      properties: [{ meshId: 2, name: 'North Farm', boundary: square(HOME, 0.05) }],
+      zones: [
+        { meshId: 7, name: 'Creek Bottom', boundary: square(HOME, 0.005) },
+        { meshId: 8, name: 'Ridge', boundary: square(EAST, 0.005) },
+      ],
+      ...over,
+    });
+  let here: { lat: number; lon: number } = { ...HOME };
+  const phoneFix = async () => ({ ...here, time: Date.now() });
+  beforeEach(() => {
+    here = { ...HOME };
+  });
+
+  it('a check-in says the property and zone from where we are, never the point', async () => {
+    const { s, air } = await services(zoneClub(), { phoneFix });
+    await clubChannelOf(s);
+    s.checkIns.checkIn({ mode: CheckInMode.Spot, pin: HOME, name: 'Big oak' });
+    await tick(5_000);
+    const [sent] = onAir(air, AppMessageType.CheckIn);
+    expect(sent).toMatchObject({
+      mode: CheckInMode.Spot,
+      propertyId: 2,
+      zoneId: 7,
+      share: LOCATION_SHARE_CODES.zone,
+    });
+    expect(sent).not.toHaveProperty('pin');
+    expect(sent).not.toHaveProperty('name');
+    expect(s.checkIns.sharingLocation).toBe(false);
+    await tick(10 * MINUTE_MS);
+    expect(air.log.filter((p) => Number(p.data.portnum) === Portnums.PortNum.POSITION_APP)).toEqual(
+      [],
+    );
+  });
+
+  it('on the move, the phone says a new zone once it has held for the dwell', async () => {
+    const { s, air } = await services(zoneClub(), { phoneFix });
+    await clubChannelOf(s);
+    s.checkIns.checkIn({ mode: CheckInMode.Moving });
+    await tick(5_000);
+    here = { ...EAST };
+    await tick(CORE_CONFIG.zonePresence.dwellMs + 3 * CORE_CONFIG.zonePresence.fixEveryMs);
+    expect(onAir(air, AppMessageType.ZonePresence)).toEqual([
+      expect.objectContaining({ propertyId: 2, zoneId: 8 }),
+    ]);
+    expect(s.checkIns.current?.where).toEqual({ propertyId: 2, zoneId: 8 });
+  });
+
+  it('the club changing its policy reaches the check-in in place (setClub)', async () => {
+    const exact = zoneClub({ locationPolicy: 'exact' });
+    const { s } = await services(exact, { phoneFix });
+    s.checkIns.checkIn({ mode: CheckInMode.Moving, pin: HOME });
+    expect(s.checkIns.share).toBe('exact');
+    s.setClub({ club: { ...exact, locationPolicy: 'zone' } });
+    expect(s.checkIns.share).toBe('zone');
+    s.setClub({ club: { ...exact, locationPolicy: 'zone', showExact: true } });
+    expect(s.checkIns.share).toBe('exact');
+    expect(s.privacy.current).toMatchObject({ policy: 'zone', showExact: true });
   });
 });

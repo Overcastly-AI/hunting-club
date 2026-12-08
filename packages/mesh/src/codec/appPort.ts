@@ -24,8 +24,10 @@ import {
   CheckInMode,
   HARVEST_SEX_CODES,
   HelpAnswer,
+  LOCATION_SHARE_CODES,
   SharedShapeKind,
   type HarvestSex,
+  type LocationShareCode,
   enumValues,
 } from '../domain';
 
@@ -33,8 +35,10 @@ export {
   CheckInMode,
   HARVEST_SEX_CODES,
   HelpAnswer,
+  LOCATION_SHARE_CODES,
   SharedShapeKind,
   type HarvestSex,
+  type LocationShareCode,
 } from '../domain';
 
 export const HUNTCLUB_PORT = 314;
@@ -53,6 +57,7 @@ export enum AppMessageType {
   SharedShape = 8,
   HelpReply = 9,
   HelpEnded = 10,
+  ZonePresence = 11,
 }
 
 export interface LatLon {
@@ -70,13 +75,22 @@ interface Base {
   time?: number;
 }
 
+/** Where a hunter is on the club's ground: the property's and zone's mesh ids (both absent: off it). */
+interface ZonePlace {
+  /** The property's `mesh_id` (uint32, unique within the club). */
+  propertyId?: number;
+  /**
+   * The zone's `mesh_id` (uint32, unique within the club). Wire field 6, named `areaId` before
+   * zones: an older phone still reads it.
+   */
+  zoneId?: number;
+}
+
 /** Where a hunter is. Stands are optional: spot and moving use a pin or nothing. */
-interface Placement {
+interface Placement extends ZonePlace {
   mode?: CheckInMode;
   /** The stand's `mesh_id` (uint32, unique within the club). */
   standId?: number;
-  /** The zone's `mesh_id` (uint32, unique within the club). */
-  zoneId?: number;
   pin?: LatLon;
 }
 
@@ -89,6 +103,11 @@ export interface CheckIn extends Base, Placement {
    * before this time.
    */
   until?: number;
+  /**
+   * What the hunter shares (LOCATION_SHARE_CODES): exact, or zone only (then never `pin` or
+   * `standId`: only mode, property and zone). Absent from an app before Milestone 17: exact.
+   */
+  share?: LocationShareCode;
 }
 
 export interface CheckOut extends Base {
@@ -117,6 +136,17 @@ export interface HarvestShare extends Base, Placement {
 export interface StandListVersion extends Base {
   type: AppMessageType.StandListVersion;
   version: number;
+  /** The club's location policy (LOCATION_SHARE_CODES), so a phone offline learns a change. */
+  policy?: LocationShareCode;
+}
+
+/**
+ * A hunter sharing zone only, while checked in: the property and zone they are in now (both
+ * absent: off the property). Sent when that changes (after the dwell rule) and as a keep-alive.
+ * No ack and no Receipt, like a position; the latest by `time` wins.
+ */
+export interface ZonePresence extends Base, ZonePlace {
+  type: AppMessageType.ZonePresence;
 }
 
 export interface OverdueAlert extends Base, Placement {
@@ -170,7 +200,8 @@ export type AppMessage =
   | OverdueAlert
   | SharedShape
   | HelpReply
-  | HelpEnded;
+  | HelpEnded
+  | ZonePresence;
 
 /** Every property any app message can carry (except `type`). */
 type FieldName = Exclude<{ [M in AppMessage as string]: keyof M }[string] & string, 'type'>;
@@ -226,6 +257,9 @@ export const FIELDS: Readonly<Record<FieldName, FieldSpec>> = {
   label: { kind: 'string', no: 17 },
   points: { kind: 'points', no: 18 },
   answer: { kind: 'enum', no: 19, values: enumValues(HelpAnswer) },
+  propertyId: { kind: 'varint', no: 20 },
+  share: { kind: 'enum', no: 21, values: Object.values(LOCATION_SHARE_CODES) },
+  policy: { kind: 'enum', no: 22, values: Object.values(LOCATION_SHARE_CODES) },
 };
 
 // ---- Shared shapes (pins, lines and areas in a direct message) ----
@@ -348,11 +382,12 @@ export interface AppMessageSchema {
 
 const COMMON_FIELDS: readonly FieldName[] = ['id', 'sender', 'time'];
 const COMMON_REQUIRED: readonly FieldName[] = ['id', 'sender'];
-const PLACEMENT_FIELDS: readonly FieldName[] = ['mode', 'standId', 'zoneId', 'pin'];
+const ZONE_PLACE_FIELDS: readonly FieldName[] = ['propertyId', 'zoneId'];
+const PLACEMENT_FIELDS: readonly FieldName[] = ['mode', 'standId', ...ZONE_PLACE_FIELDS, 'pin'];
 
 export const APP_MESSAGE_SCHEMAS: Readonly<Record<AppMessageType, AppMessageSchema>> = {
   [AppMessageType.CheckIn]: {
-    fields: [...PLACEMENT_FIELDS, 'until'],
+    fields: [...PLACEMENT_FIELDS, 'until', 'share'],
     required: ['mode'],
     budget: 40,
   },
@@ -364,8 +399,12 @@ export const APP_MESSAGE_SCHEMAS: Readonly<Record<AppMessageType, AppMessageSche
     required: ['species'],
     budget: 80,
   },
-  // Spec: "version number only" (no byte figure given).
-  [AppMessageType.StandListVersion]: { fields: ['version'], required: ['version'], budget: 32 },
+  // Spec: the version number and the location policy (no byte figure given).
+  [AppMessageType.StandListVersion]: {
+    fields: ['version', 'policy'],
+    required: ['version'],
+    budget: 32,
+  },
   [AppMessageType.OverdueAlert]: {
     fields: ['subject', 'checkInId', ...PLACEMENT_FIELDS],
     required: ['subject'],
@@ -383,6 +422,8 @@ export const APP_MESSAGE_SCHEMAS: Readonly<Record<AppMessageType, AppMessageSche
     budget: 32,
   },
   [AppMessageType.HelpEnded]: { fields: ['ackedId'], required: ['ackedId'], budget: 24 },
+  // Both ids absent: off the property.
+  [AppMessageType.ZonePresence]: { fields: ZONE_PLACE_FIELDS, required: [], budget: 32 },
 };
 
 /** Size budgets by type (derived from APP_MESSAGE_SCHEMAS). */

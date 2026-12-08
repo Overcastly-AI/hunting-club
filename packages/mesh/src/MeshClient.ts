@@ -736,6 +736,20 @@ export class MeshClient extends Emitter<MeshClientEvents> {
     });
   }
 
+  /**
+   * Forgets the last position heard from `node` (the phone keeps only last-known positions): a
+   * hunter who now shares zone only (docs/SPEC.md "Zone-only messages", receivers). A position
+   * heard later is kept again; the map decides whether to draw it. Our own node is never touched.
+   */
+  forgetPosition(node: number): void {
+    const n = this.nodes.get(node);
+    if (!n || node === this._myNodeNum || (!n.position && n.positionAt === undefined)) return;
+    this.updateNode(node, (record) => {
+      delete record.position;
+      delete record.positionAt;
+    });
+  }
+
   /** True when our radio knows `node`'s public key, so it can send it a direct message. */
   hasPublicKey(node: number): boolean {
     return this.nodes.get(node >>> 0)?.user?.publicKey.length === PUBLIC_KEY_BYTES;

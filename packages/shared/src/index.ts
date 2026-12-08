@@ -34,6 +34,7 @@ export * from './standDraft';
 export * from './standMove';
 export * from './zones';
 export * from './zoneDraft';
+export * from './locationPrivacy';
 export * from './legal';
 export * from './secureKeys';
 export * from './pricing';

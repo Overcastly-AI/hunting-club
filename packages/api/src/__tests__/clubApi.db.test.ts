@@ -195,6 +195,19 @@ describe('clubs and roster', () => {
     ).toBe(400);
   });
 
+  it('location policy: admins only; Zone only refused (409) while a member runs an older app', async () => {
+    const path = `/clubs/${oak()}`;
+    expect(
+      (await call('PATCH', path, { as: 'max', body: { locationPolicy: 'exact' } })).status,
+    ).toBe(403);
+    expect(
+      await call('PATCH', path, { as: 'ada', body: { locationPolicy: 'zone' } }),
+    ).toMatchObject({ status: 409, body: { error: { code: 'conflict' } } });
+    expect(
+      (await call('PATCH', path, { as: 'ada', body: { locationPolicy: 'exact' } })).body,
+    ).toMatchObject({ locationPolicy: 'exact' });
+  });
+
   it('roster: member edits own profile; promotions need an admin; keep one admin', async () => {
     const maxPath = `/clubs/${oak()}/members/${w.user('max')}`;
     expect(

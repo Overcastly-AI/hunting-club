@@ -1,6 +1,7 @@
 import { UI_BORDER_WIDTH } from '@huntclub/design';
 import { CORE_CONFIG } from '@huntclub/core';
 import { CheckInMode, type LatLon } from '@huntclub/mesh';
+import { SHOW_EXACT_LOCATION, ZONE_ONLY_CHECK_IN_NOTE } from '@huntclub/shared';
 import { Footprints, MapPin, Pentagon, X, type LucideIcon } from 'lucide-react-native';
 import { useState } from 'react';
 import { ScrollView, Text, View } from 'react-native';
@@ -9,7 +10,7 @@ import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context'
 import { STAND_ICON_COMPONENTS } from '../components/icons';
 import { SlideToConfirm } from '../components/SlideToConfirm';
 import { useNow } from '../hooks/useNow';
-import { useClubMapBehind } from '../club/ClubProvider';
+import { useClubMapBehind, useClubOrNull } from '../club/ClubProvider';
 import { clubCopy } from '../club/copy';
 import { MapStrip } from '../map/components/MapStrip';
 import { placeLabel } from '../map/labels';
@@ -19,7 +20,12 @@ import { ensureLocationPermission } from '../permissions/location';
 import { radioCopy } from '../radio/copy';
 import { NeedsRadio } from '../radio/ui/NeedsRadio';
 import { makeUiStyles, sizes, spacing, uiText } from '../theme';
-import { useCheckInActions, useCheckInState, useClubStands } from './CheckInRadio';
+import {
+  useCheckInActions,
+  useCheckInState,
+  useClubStands,
+  useLocationSharing,
+} from './CheckInRadio';
 import { SLIDE_TO_CHECK_OUT } from './CheckOutSheet';
 import { CHANGE_MODE, checkInChoices } from './modes';
 import { overdueNote } from './overdueNote';
@@ -34,7 +40,16 @@ import {
 import { SendStatusText } from './SendStatusText';
 import { ModeTile } from './ModeTile';
 import { STANDS_NEAREST_FIRST, StandList } from './StandList';
-import { Alert, Button, ListSection, RadioGroup, RadioGroupItem, TextField } from '../ui';
+import {
+  Alert,
+  Button,
+  ListRow,
+  ListSection,
+  RadioGroup,
+  RadioGroupItem,
+  Switch,
+  TextField,
+} from '../ui';
 
 /** The title over the modes, before you check in. */
 export const WHERE_ARE_YOU_HUNTING = 'Where are you hunting?';
@@ -100,6 +115,9 @@ export function CheckInScreen({
   const clubStands = useClubStands(radio);
   // Another phone changed the club's stands or zones and this phone hasn't synced them yet.
   const mapBehind = useClubMapBehind();
+  const sharing = useLocationSharing(radio);
+  const clubState = useClubOrNull();
+  const radioClubId = clubState?.radioClub?.clubId;
   const choices = checkInChoices(!!club);
   // Opens on where you are checked in now, so nothing reads as a change until you pick one.
   const [draft, setDraft] = useState<CheckInDraft>(() =>
@@ -238,6 +256,15 @@ export function CheckInScreen({
 
           <OverdueLine text={note.text} time={note.time} />
 
+          {sharing?.policy === 'zone' ? (
+            <ZoneOnlySharing
+              showExact={sharing.showExact}
+              {...(clubState && radioClubId
+                ? { onShowExact: (on: boolean) => void clubState.setShowExact(radioClubId, on) }
+                : {})}
+            />
+          ) : null}
+
           {/* No radio: the way to pair one stands in for the slide. Keyed apart, so a finished
               slide never carries over to the other action. */}
           {!radio ? (
@@ -265,6 +292,37 @@ export function CheckInScreen({
         </View>
       </ScrollView>
     </SafeAreaView>
+  );
+}
+
+/**
+ * Under Zone only, above the slide: what the club sees ("which zone you're in, not your spot")
+ * and the hunter's own Show my exact location (saved on this phone, works offline).
+ */
+function ZoneOnlySharing({
+  showExact,
+  onShowExact,
+}: {
+  showExact: boolean;
+  onShowExact?: (on: boolean) => void;
+}) {
+  const styles = useStyles();
+  return (
+    <View>
+      {showExact ? null : <Text style={styles.note}>{ZONE_ONLY_CHECK_IN_NOTE}</Text>}
+      {onShowExact ? (
+        <ListRow
+          title={SHOW_EXACT_LOCATION}
+          action={
+            <Switch
+              checked={showExact}
+              onCheckedChange={onShowExact}
+              accessibilityLabel={SHOW_EXACT_LOCATION}
+            />
+          }
+        />
+      ) : null}
+    </View>
   );
 }
 

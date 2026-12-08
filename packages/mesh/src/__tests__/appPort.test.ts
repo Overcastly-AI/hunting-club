@@ -8,6 +8,7 @@ import {
   CheckInMode,
   HARVEST_SEX_CODES,
   HelpAnswer,
+  LOCATION_SHARE_CODES,
   MAX_APP_PAYLOAD_BYTES,
   appMessageKey,
   decodeAppMessage,
@@ -17,6 +18,7 @@ import {
   tryDecodeAppMessage,
   type AppMessage,
 } from '../codec/appPort';
+import { BinaryReader } from '@bufbuild/protobuf/wire';
 import { DERIVED_MESH_IDS, derivedMeshId } from '@huntclub/shared';
 import { seededRandom } from '../testing/seededRandom';
 
@@ -36,6 +38,23 @@ const worstCases: AppMessage[] = [
   },
   { ...base, type: AppMessageType.CheckIn, mode: CheckInMode.Spot, pin },
   { ...base, type: AppMessageType.CheckIn, mode: CheckInMode.Spot, pin, until: MAX_U32 },
+  // Sharing exact (Milestone 17): as before, plus `share`.
+  {
+    ...base,
+    type: AppMessageType.CheckIn,
+    mode: CheckInMode.Spot,
+    pin,
+    until: MAX_U32,
+    share: LOCATION_SHARE_CODES.exact,
+  },
+  {
+    ...base,
+    type: AppMessageType.CheckIn,
+    mode: CheckInMode.Stand,
+    standId: MAX_U32,
+    zoneId: MAX_U32,
+    share: LOCATION_SHARE_CODES.exact,
+  },
   { ...base, type: AppMessageType.CheckIn, mode: CheckInMode.Zone, zoneId: MAX_U32 },
   { ...base, type: AppMessageType.CheckIn, mode: CheckInMode.Moving, pin },
   { ...base, type: AppMessageType.CheckOut, checkInId: MAX_U32 },
@@ -59,6 +78,17 @@ const worstCases: AppMessage[] = [
     note: '8 point, need a drag',
   },
   { ...base, type: AppMessageType.StandListVersion, version: MAX_U32 },
+  {
+    ...base,
+    type: AppMessageType.StandListVersion,
+    version: MAX_U32,
+    policy: LOCATION_SHARE_CODES.zone,
+  },
+  // Spec worst case: 2 + 5 + 5 + 6 + 7 (a 2-byte tag and a derived property id) + 6 = 31 bytes.
+  { ...base, type: AppMessageType.ZonePresence, propertyId: MAX_U32, zoneId: MAX_U32 },
+  { ...base, type: AppMessageType.ZonePresence, propertyId: 3 },
+  // Off the property: neither id.
+  { ...base, type: AppMessageType.ZonePresence },
   {
     ...base,
     type: AppMessageType.OverdueAlert,
@@ -178,6 +208,88 @@ describe('app-port codec', () => {
       [AppMessageType.SharedShape]: MAX_APP_PAYLOAD_BYTES,
       [AppMessageType.HelpReply]: 32,
       [AppMessageType.HelpEnded]: 24,
+      [AppMessageType.ZonePresence]: 32,
+    });
+  });
+
+  describe('zone only (Milestone 17)', () => {
+    /** The biggest counted mesh id that still fits a 2-byte varint: a club's first 16,383 places. */
+    const COUNTED = 16_383;
+    const zoneOnly = (ids: { propertyId?: number; zoneId?: number }, until?: number) =>
+      ({
+        ...base,
+        type: AppMessageType.CheckIn,
+        mode: CheckInMode.Moving,
+        ...ids,
+        share: LOCATION_SHARE_CODES.zone,
+        ...(until !== undefined ? { until } : {}),
+      }) as AppMessage;
+
+    it('the new fields keep their wire numbers, and zoneId is still field 6', () => {
+      expect(FIELDS.propertyId).toEqual({ kind: 'varint', no: 20 });
+      expect(FIELDS.share).toMatchObject({ kind: 'enum', no: 21 });
+      expect(FIELDS.policy).toMatchObject({ kind: 'enum', no: 22 });
+      expect(FIELDS.zoneId).toEqual({ kind: 'varint', no: 6 });
+      expect(LOCATION_SHARE_CODES).toEqual({ exact: 1, zone: 2 });
+      expect(AppMessageType.ZonePresence).toBe(11);
+      expect(APP_PROTOCOL_VERSION).toBe(1);
+    });
+
+    it('a zone-only CheckIn with counted ids and an extension is about 36 bytes, in budget', () => {
+      const bytes = encodeAppMessage(zoneOnly({ propertyId: COUNTED, zoneId: COUNTED }, MAX_U32));
+      expect(bytes.length).toBe(36);
+      expect(isWithinBudget(AppMessageType.CheckIn, bytes)).toBe(true);
+      expect(decodeAppMessage(bytes)).toMatchObject({
+        propertyId: COUNTED,
+        zoneId: COUNTED,
+        share: LOCATION_SHARE_CODES.zone,
+      });
+    });
+
+    it('two derived ids and an extension stay within 48 bytes: over the soft budget, under the cap', () => {
+      const ids = { propertyId: DERIVED_MESH_IDS.max, zoneId: DERIVED_MESH_IDS.max };
+      const bytes = encodeAppMessage(zoneOnly(ids, MAX_U32));
+      expect(bytes.length).toBe(42);
+      expect(bytes.length).toBeLessThanOrEqual(48);
+      expect(isWithinBudget(AppMessageType.CheckIn, bytes)).toBe(false);
+      expect(bytes.length).toBeLessThanOrEqual(MAX_APP_PAYLOAD_BYTES);
+      expect(decodeAppMessage(bytes)).toMatchObject(ids);
+    });
+
+    it("an older app reads a zone-only CheckIn's mode and zone and skips what it doesn't know", () => {
+      const bytes = encodeAppMessage(zoneOnly({ propertyId: 4, zoneId: 9 }));
+      // What an app from before Milestone 17 knew of a CheckIn: fields 1 to 15.
+      const known = new Set([1, 2, 3, 4, 5, 6, 7, 8, 9, 15]);
+      const kept: number[] = [];
+      const r = new BinaryReader(bytes.subarray(2));
+      while (r.pos < r.len) {
+        const [no, wire] = r.tag();
+        if (known.has(no)) kept.push(no);
+        r.skip(wire, no);
+      }
+      expect(kept).toEqual([1, 2, 3, 4, 6]);
+    });
+
+    it('an unknown share or policy value is refused, never guessed', () => {
+      expect(() => encodeAppMessage({ ...zoneOnly({}), share: 3 } as never)).toThrow(AppCodecError);
+      const bytes = encodeAppMessage({
+        ...base,
+        type: AppMessageType.StandListVersion,
+        version: 1,
+        policy: LOCATION_SHARE_CODES.zone,
+      });
+      const bad = Uint8Array.from(bytes);
+      bad[bad.length - 1] = 9;
+      expect(tryDecodeAppMessage(bad)).toBeUndefined();
+    });
+
+    it('an older app ignores a ZonePresence (unknown type), so it never breaks', () => {
+      const bytes = encodeAppMessage({ ...base, type: AppMessageType.ZonePresence, zoneId: 3 });
+      expect(bytes[1]).toBe(11);
+      // Before Milestone 17 type 11 had no schema: the same as any unknown type today.
+      const unknown = Uint8Array.from(bytes);
+      unknown[1] = 99;
+      expect(tryDecodeAppMessage(unknown)).toBeUndefined();
     });
   });
 

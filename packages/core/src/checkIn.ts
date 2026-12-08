@@ -6,6 +6,12 @@
  *   a CheckIn app message, check-out sends CheckOut. Location is shared only
  *   while checked in (`sharingLocation`). A club place that gets a new mesh id
  *   (renumber) is announced again under it.
+ * - Location privacy (docs/SPEC.md "Location privacy"): what the check-in shares follows the
+ *   club's policy and the hunter's Show my exact location (LocationPrivacy, privacy.ts). Under
+ *   Zone only a CheckIn says only the mode, property and zone (`share = zone`), never a pin or a
+ *   stand, and the radio sends no position (`sharingLocation` false) unless an Ask for a Hand is
+ *   open. A change of what we share sends a fresh CheckIn at once; a policy change to Zone only
+ *   applies at once, one back to Exact only from the next check-in.
  * - CheckInBoard: everyone else's open check-ins, from the CheckIn/CheckOut
  *   messages we hear. Overdue detection and the map read it. A check-out is
  *   remembered, so a CheckIn from before it (a slow relay, a radio replaying its
@@ -18,15 +24,26 @@ import {
   AppMessageType,
   CheckInMode,
   Emitter,
+  LOCATION_SHARE_CODES,
+  LOCATION_SHARE_KEYS,
   randomUint32,
   type AppMessage,
   type CheckIn,
   type LatLon,
   type SendHandle,
   type Unsubscribe,
+  type ZonePresence,
 } from '@huntclub/mesh';
+import {
+  DEFAULT_LOCATION_POLICY,
+  checkInShare,
+  policyInForce,
+  sendsPosition,
+  type LocationPolicy,
+} from '@huntclub/shared';
 import { resolveContext, unixSeconds, type CoreContext, type ResolvedContext } from './context';
 import { CORE_CONFIG, KEPT_SAFETY_RECORDS, MINUTE_MS, SECOND_MS } from './config';
+import { LocationPrivacy } from './privacy';
 
 /** Where the hunter is. Stand and zone are club-only modes. */
 export type Placement =
@@ -34,6 +51,25 @@ export type Placement =
   | { mode: CheckInMode.Zone; zoneId: number; pin?: LatLon }
   | { mode: CheckInMode.Spot; pin: LatLon; name?: string }
   | { mode: CheckInMode.Moving; pin?: LatLon; zoneId?: number };
+
+/**
+ * Where a hunter is on the club's ground, by mesh id: what a zone-only CheckIn and ZonePresence
+ * carry. Both absent: off every property.
+ */
+export interface ZoneWhere {
+  propertyId?: number;
+  zoneId?: number;
+}
+
+/** Two places are the same property and zone. */
+export const sameZoneWhere = (a: ZoneWhere | undefined, b: ZoneWhere | undefined): boolean =>
+  (a?.propertyId ?? 0) === (b?.propertyId ?? 0) && (a?.zoneId ?? 0) === (b?.zoneId ?? 0);
+
+/** The property and zone fields of `where` that are set (ids are never 0). */
+export const zoneWhereFields = (where: ZoneWhere | undefined): ZoneWhere => ({
+  ...(where?.propertyId ? { propertyId: where.propertyId } : {}),
+  ...(where?.zoneId ? { zoneId: where.zoneId } : {}),
+});
 
 /** Modes that need the club's stand or zone list. */
 export const CLUB_ONLY_MODES: readonly CheckInMode[] = [CheckInMode.Stand, CheckInMode.Zone];
@@ -48,6 +84,15 @@ export interface OpenCheckIn {
   modeSince: number;
   /** Set by extend(): we expect to be out until this time (ms). */
   until?: number;
+  /**
+   * The club policy this check-in follows (policyInForce): the one it started under, narrowed to
+   * Zone only the moment the club changed to it. Absent on one kept before Milestone 17: exact.
+   */
+  policy?: LocationPolicy;
+  /** What our latest CheckIn said we share. Absent on one kept before Milestone 17: exact. */
+  share?: LocationPolicy;
+  /** Sharing zone only: the property and zone our latest CheckIn or ZonePresence said. */
+  where?: ZoneWhere;
 }
 
 export class CheckInError extends Error {
@@ -59,13 +104,24 @@ export class CheckInError extends Error {
 
 export interface CheckInEvents {
   change: OpenCheckIn | null;
-  /** Location sharing switched on (checked in) or off (checked out). */
+  /**
+   * Position sharing (the radio's and the phone's own fix) switched on or off: on while checked
+   * in and sharing exact, or with an Ask for a Hand open; off otherwise (`sharingLocation`).
+   */
   locationSharing: boolean;
 }
 
 export interface CheckInOptions {
   /** Club members can use At a stand and In a zone. Default false (free party). */
   clubModes?: boolean;
+  /** The club's policy, Show my exact location and an open Ask for a Hand. Default: exact. */
+  privacy?: LocationPrivacy;
+  /**
+   * Where a placement is on the club's ground, worked out on the phone (`placeAt` of the stand,
+   * the spot's pin or the freshest local fix): what a zone-only CheckIn says. Default: the zone
+   * the placement names, if any.
+   */
+  zoneOf?: (placement: Placement) => ZoneWhere | undefined;
 }
 
 /**
@@ -81,23 +137,59 @@ export interface MeshIdRenumbering {
 export class CheckInController extends Emitter<CheckInEvents> {
   private readonly ctx: ResolvedContext;
   private readonly clubModes: boolean;
+  /** The policy, Show my exact location and Ask for a Hand this check-in follows. */
+  readonly privacy: LocationPrivacy;
+  private readonly zoneOf: CheckInOptions['zoneOf'];
   private open: OpenCheckIn | null = null;
   /** Waiting for the radio to announce a renumbered check-in (renumber). */
   private offReady: Unsubscribe | undefined;
+  private readonly offPrivacy: Unsubscribe;
+  /** What `locationSharing` said last. */
+  private sharing = false;
 
   constructor(ctx: CoreContext, opts: CheckInOptions = {}) {
     super();
     this.ctx = resolveContext(ctx);
     this.clubModes = opts.clubModes ?? false;
+    this.privacy = opts.privacy ?? new LocationPrivacy();
+    this.zoneOf = opts.zoneOf;
+    this.offPrivacy = this.privacy.on('change', () => this.followPrivacy());
   }
 
   get current(): OpenCheckIn | null {
     return this.open;
   }
 
-  /** Location is shared only while checked in. */
+  /** What our check-in shares (exact, or zone only), or null when not checked in. */
+  get share(): LocationPolicy | null {
+    return this.open ? (this.open.share ?? DEFAULT_LOCATION_POLICY) : null;
+  }
+
+  /**
+   * Our position goes out (the radio's on the hunt channel, the phone's own fix): only while
+   * checked in, and then while sharing exact or with an Ask for a Hand open.
+   */
   get sharingLocation(): boolean {
-    return this.open !== null;
+    const share = this.share;
+    return share !== null && sendsPosition(share, this.privacy.helpOpen);
+  }
+
+  /**
+   * The club went back to Exact while this check-in shares zone only: it keeps sharing zone only
+   * until the next check-in (POLICY_WIDENED_NOTICE).
+   */
+  get policyWaiting(): boolean {
+    return this.open?.policy === 'zone' && this.privacy.policy !== 'zone';
+  }
+
+  /**
+   * Sharing zone only, the phone found us in another property or zone (ZonePresenceSender, after
+   * the dwell rule): what "Your club sees" says from now on. Sends nothing itself.
+   */
+  movedTo(where: ZoneWhere): void {
+    if (!this.open || this.share !== 'zone') return;
+    this.open = { ...this.open, where: zoneWhereFields(where) };
+    this.emit('change', this.open);
   }
 
   /**
@@ -163,9 +255,68 @@ export class CheckInController extends Emitter<CheckInEvents> {
     });
   }
 
-  /** Stops waiting for the radio (these services are going). */
+  /** Stops waiting for the radio and following the privacy settings (these services are going). */
   dispose(): void {
     this.stopWaiting();
+    this.offPrivacy();
+  }
+
+  /**
+   * The policy, Show my exact location or an Ask for a Hand changed: what our open check-in
+   * shares follows at once (a fresh CheckIn when it changed: one that now says zone makes every
+   * phone drop our dot), and position sharing switches with it.
+   */
+  private followPrivacy(): void {
+    const open = this.open;
+    if (open) {
+      const { policy, share } = this.sharingFor(open);
+      if (share !== this.share) {
+        if (this.ctx.client.myNodeNum) {
+          this.send(open.placement, open.until);
+        } else {
+          this.open = { ...open, ...this.shared(open.placement, policy, share) };
+          this.emit('change', this.open);
+          this.announceWhenReady();
+        }
+      } else if (policy !== (open.policy ?? DEFAULT_LOCATION_POLICY)) {
+        this.open = { ...open, policy };
+        this.emit('change', this.open);
+      }
+    }
+    this.syncSharing();
+  }
+
+  /** The policy a check-in follows now and what it shares under it (a new one: the club's). */
+  private sharingFor(prev: OpenCheckIn | null): { policy: LocationPolicy; share: LocationPolicy } {
+    const policy = prev
+      ? policyInForce(prev.policy ?? DEFAULT_LOCATION_POLICY, this.privacy.policy)
+      : this.privacy.policy;
+    return { policy, share: checkInShare(policy, this.privacy.showExact) };
+  }
+
+  /** The privacy fields of an open check-in sharing `share` at `placement`. */
+  private shared(
+    placement: Placement,
+    policy: LocationPolicy,
+    share: LocationPolicy,
+  ): Pick<OpenCheckIn, 'policy' | 'share' | 'where'> {
+    const where = share === 'zone' ? this.whereOf(placement) : undefined;
+    return { policy, share, ...(where ? { where } : {}) };
+  }
+
+  /** Where a placement is on the club's ground (zoneOf), else the zone it names. */
+  private whereOf(placement: Placement): ZoneWhere {
+    const found = this.zoneOf?.(placement);
+    if (found) return zoneWhereFields(found);
+    return 'zoneId' in placement && placement.zoneId ? { zoneId: placement.zoneId } : {};
+  }
+
+  /** Says `locationSharing` when it changed. */
+  private syncSharing(): void {
+    const now = this.sharingLocation;
+    if (now === this.sharing) return;
+    this.sharing = now;
+    this.emit('locationSharing', now);
   }
 
   private stopWaiting(): void {
@@ -179,26 +330,31 @@ export class CheckInController extends Emitter<CheckInEvents> {
     this.stopWaiting();
     const t = now();
     const messageId = randomUint32(random);
+    const prev = this.open;
+    const { policy, share } = this.sharingFor(prev);
+    const privacy = this.shared(placement, policy, share);
     const message: CheckIn = {
       type: AppMessageType.CheckIn,
       id: messageId,
       sender: client.myNodeNum,
       time: unixSeconds(t),
-      ...wirePlacement(placement),
+      // Zone only: the mode, property and zone; never a pin or a stand.
+      ...(share === 'zone' ? zoneWhereFields(privacy.where) : wirePlacement(placement)),
       mode: placement.mode,
+      share: LOCATION_SHARE_CODES[share],
     };
     if (until !== undefined) message.until = unixSeconds(until);
     const handle = client.sendAppMessage(message);
-    const prev = this.open;
     this.open = {
       placement,
       messageId,
       checkedInAt: prev?.checkedInAt ?? t,
       modeSince: prev && prev.placement.mode === placement.mode ? prev.modeSince : t,
+      ...privacy,
     };
     if (until !== undefined) this.open.until = until;
     this.emit('change', this.open);
-    if (!prev) this.emit('locationSharing', true);
+    this.syncSharing();
     return handle;
   }
 
@@ -211,7 +367,8 @@ export class CheckInController extends Emitter<CheckInEvents> {
     if (this.open) return false;
     this.open = { ...open };
     this.emit('change', this.open);
-    this.emit('locationSharing', true);
+    // A policy learned meanwhile (Zone only) applies to it at once.
+    this.followPrivacy();
     return true;
   }
 
@@ -228,7 +385,7 @@ export class CheckInController extends Emitter<CheckInEvents> {
     });
     this.open = null;
     this.emit('change', null);
-    this.emit('locationSharing', false);
+    this.syncSharing();
     return handle;
   }
 
@@ -279,6 +436,33 @@ export interface MemberCheckIn {
   sentAt?: number;
   /** When this phone heard their latest CheckIn (ms, this phone's clock). */
   heardAt?: number;
+  /** What they share (their latest CheckIn's `share`); absent from an older app: exact. */
+  share?: LocationPolicy;
+  /** Sharing zone only: the property they are on (mesh id); absent off every property. */
+  propertyId?: number;
+  /** Sharing zone only: when this phone last heard their zone (CheckIn or ZonePresence, ms). */
+  zoneHeardAt?: number;
+  /** Sharing zone only: their latest zone's own time (Unix seconds): a later one wins. */
+  zoneSentAt?: number;
+  /**
+   * They went from zone only back to exact at this time (ms, this phone's clock): a position
+   * heard before it is from while they shared zone only and is never drawn.
+   */
+  positionsFrom?: number;
+}
+
+/**
+ * Whether the map may draw `entry`'s position heard at `heardAt`: never while they share zone only
+ * (unless their Ask for a Hand is open: `helpOpen`), nor one heard while they did.
+ */
+export function positionShown(
+  entry: Pick<MemberCheckIn, 'share' | 'positionsFrom'>,
+  heardAt: number,
+  helpOpen = false,
+): boolean {
+  if (helpOpen) return true;
+  if (entry.share === 'zone') return false;
+  return entry.positionsFrom === undefined || heardAt >= entry.positionsFrom;
 }
 
 /** Another member's latest check-out, as heard over the mesh. */
@@ -356,6 +540,22 @@ export class CheckInBoard extends Emitter<{ change: MemberCheckIn[] }> {
     if (changed) this.emit('change', this.all);
   }
 
+  /**
+   * A zone-only hunter's ZonePresence: their property and zone now. Only for an open check-in
+   * that shares zone only, and the latest by its own time wins (a slow relay never moves them
+   * back).
+   */
+  private applyZonePresence(m: ZonePresence): void {
+    const entry = this.entries.get(m.sender);
+    if (!entry || entry.share !== 'zone') return;
+    if (m.time !== undefined && entry.zoneSentAt !== undefined && m.time < entry.zoneSentAt) return;
+    const { propertyId: _p, zoneId: _z, ...rest } = entry;
+    const next: MemberCheckIn = { ...rest, ...zoneWhereFields(m), zoneHeardAt: this.ctx.now() };
+    if (m.time !== undefined) next.zoneSentAt = m.time;
+    this.entries.set(m.sender, next);
+    this.emit('change', this.all);
+  }
+
   /** A CheckIn from before `node`'s latest check-out: the check-in it ended, or older. */
   private beforeCheckOut(m: CheckIn): boolean {
     const out = this.checkOuts.get(m.sender);
@@ -382,14 +582,28 @@ export class CheckInBoard extends Emitter<{ change: MemberCheckIn[] }> {
             ? Math.min(prev.since, heardAt)
             : heardAt,
       };
-      if (m.standId) entry.standId = m.standId;
-      if (m.zoneId) entry.zoneId = m.zoneId;
-      if (m.pin) entry.pin = m.pin;
+      const share = (m.share && LOCATION_SHARE_KEYS[m.share]) || DEFAULT_LOCATION_POLICY;
+      if (share === 'zone') {
+        // Only the property and zone: a pin or stand sent anyway (a damaged or foreign
+        // message) is never kept, and the last position heard from them is forgotten.
+        Object.assign(entry, zoneWhereFields(m), { share, zoneHeardAt: now });
+        if (m.time) entry.zoneSentAt = m.time;
+        this.ctx.client.forgetPosition(m.sender);
+      } else {
+        if (m.standId) entry.standId = m.standId;
+        if (m.zoneId) entry.zoneId = m.zoneId;
+        if (m.pin) entry.pin = m.pin;
+        if (m.share) entry.share = share;
+        const fromZone = prev?.share === 'zone' ? now : prev?.positionsFrom;
+        if (fromZone !== undefined && entry.since === prev?.since) entry.positionsFrom = fromZone;
+      }
       if (m.until) entry.until = m.until * SECOND_MS;
       if (m.time) entry.sentAt = m.time;
       entry.heardAt = now;
       this.entries.set(m.sender, entry);
       this.emit('change', this.all);
+    } else if (m.type === AppMessageType.ZonePresence) {
+      this.applyZonePresence(m);
     } else if (m.type === AppMessageType.CheckOut) {
       const open = this.entries.get(m.sender);
       // A late copy of an earlier outing's check-out never ends a newer check-in.

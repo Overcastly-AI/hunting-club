@@ -3,13 +3,14 @@
 // markers are openStandOnMap (checkin/placement, free of React Native for the screenshot driver).
 // Works offline: everything comes from what the last club sync saved here.
 import type { LatLon } from '@huntclub/mesh';
-import { BASEMAPS, clubGroundBounds, pointsBounds } from '@huntclub/shared';
+import { BASEMAPS, clubGroundBounds, pointsBounds, zoneOccupiedLabel } from '@huntclub/shared';
 
 import type { LocalClubMapPack } from '../club/mapPacks';
 import { spacing } from '../theme';
 import { baseOf, type BasemapLayerId } from './basemaps';
 import { boundsAround } from './geo';
 import type { Bounds } from './tiles';
+import type { ZoneOnlyHunter } from './types';
 
 /** Ground kept around the property when a map fits it, inside the open map (openMapInsets). */
 export const PROPERTY_FIT_PAD = spacing.xl;
@@ -70,3 +71,26 @@ export const boundsCorners = ([west, south, east, north]: Bounds): LatLon[] => [
   { lon: west, lat: south },
   { lon: east, lat: north },
 ];
+
+/**
+ * Zones with hunters sharing zone only in them (Location privacy): their ids, for the stronger
+ * wash, and the zones with those names said ("Zone 3 · occupied (Dale, Jim)"), for the labels.
+ */
+export function zoneOccupancy<Z extends { id: string; meshId?: number; name: string }>(
+  zones: readonly Z[],
+  hunters: readonly Pick<ZoneOnlyHunter, 'zoneId' | 'displayName'>[],
+): { occupied: ReadonlySet<string>; zones: Z[] } {
+  const names = new Map<number, string[]>();
+  for (const h of hunters) {
+    if (h.zoneId === undefined) continue;
+    names.set(h.zoneId, [...(names.get(h.zoneId) ?? []), h.displayName]);
+  }
+  const occupied = new Set<string>();
+  const labelled = zones.map((zone) => {
+    const inside = zone.meshId !== undefined ? names.get(zone.meshId) : undefined;
+    if (!inside) return zone;
+    occupied.add(zone.id);
+    return { ...zone, name: zoneOccupiedLabel(zone.name, inside) };
+  });
+  return { occupied, zones: labelled };
+}

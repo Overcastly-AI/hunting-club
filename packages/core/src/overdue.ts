@@ -23,7 +23,13 @@ import {
   type OverdueAlert,
   type Unsubscribe,
 } from '@huntclub/mesh';
-import type { CheckInBoard, CheckInController, MemberCheckIn, OpenCheckIn } from './checkIn';
+import {
+  zoneWhereFields,
+  type CheckInBoard,
+  type CheckInController,
+  type MemberCheckIn,
+  type OpenCheckIn,
+} from './checkIn';
 import { CORE_CONFIG, DAY_MS, KEPT_SAFETY_RECORDS, MINUTE_MS, type CoreConfig } from './config';
 import { SUN, type SunApi } from '@huntclub/shared';
 import {
@@ -404,10 +410,18 @@ export class OverdueMonitor extends Emitter<OverdueEvents> {
     this.alerted.add(key);
     this.changed();
     const { client, random, now } = this.ctx;
-    const mode =
-      subject === client.myNodeNum
-        ? this.opts.checkIns.current?.placement.mode
-        : this.opts.board.get(subject)?.mode;
+    const self = subject === client.myNodeNum;
+    const mine = this.opts.checkIns.current;
+    const member = this.opts.board.get(subject);
+    const mode = self ? mine?.placement.mode : member?.mode;
+    // Sharing zone only: the last zone only, never a point (nobody has it; research note, owner
+    // question 3). An Ask for a Hand is how such a hunter shares their exact location.
+    const zoneOnly = self ? this.opts.checkIns.share === 'zone' : member?.share === 'zone';
+    const where = zoneOnly
+      ? zoneWhereFields(self ? mine?.where : member)
+      : place
+        ? { pin: place }
+        : {};
     client.sendAppMessage({
       type: AppMessageType.OverdueAlert,
       id: randomUint32(random),
@@ -415,7 +429,7 @@ export class OverdueMonitor extends Emitter<OverdueEvents> {
       time: unixSeconds(now()),
       subject,
       checkInId,
-      ...(place ? { pin: place } : {}),
+      ...where,
       ...(mode ? { mode } : {}),
     });
   }

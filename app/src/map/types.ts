@@ -30,6 +30,24 @@ export type HunterOnMap = {
   signal?: SignalInput;
 };
 
+/**
+ * Another hunter checked in sharing zone only (Location privacy): never a point, only the
+ * property and zone they are in, in words ("Zone 3", "On the property", "Off the property").
+ */
+export type ZoneOnlyHunter = {
+  id: string;
+  displayName: string;
+  initials: string;
+  /** Their zone and property (mesh ids): the map shades the zone as occupied. */
+  zoneId?: number;
+  propertyId?: number;
+  /** Where they are, in words. */
+  where: string;
+  /** When this phone last heard their zone (ms): zone freshness (ZONE_FRESHNESS_THRESHOLDS_MS). */
+  heardAt: number;
+  signal?: SignalInput;
+};
+
 /** A club stand nobody is checked in to. */
 export type OpenStandOnMap = {
   id: string;
@@ -52,6 +70,8 @@ export type MeshStatus = {
 /** Everything the map draws apart from the basemap and your own position. */
 export type MapData = {
   hunters: readonly HunterOnMap[];
+  /** Hunters sharing zone only: listed in Out now and shading their zone, never a dot. */
+  zoneOnly?: readonly ZoneOnlyHunter[];
   openStands: readonly OpenStandOnMap[];
   mesh: MeshStatus;
 };

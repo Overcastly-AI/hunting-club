@@ -14,6 +14,19 @@ export const FRESHNESS_THRESHOLDS_MS = {
   stale: 10 * MINUTE_MS,
 } as const;
 
+/** Bounds of the three freshness bands: fresh below `fresh`, stale below `stale`, faded after. */
+export type FreshnessThresholds = { readonly fresh: number; readonly stale: number };
+
+/**
+ * Zone freshness (docs/SPEC.md "Zone-only messages"): a hunter sharing zone only is heard from
+ * at least every ZonePresence keep-alive (10 min), so their zone is solid under 12 min (one
+ * keep-alive plus slack), dashed to 30 min and faded after.
+ */
+export const ZONE_FRESHNESS_THRESHOLDS_MS = {
+  fresh: 12 * MINUTE_MS,
+  stale: 30 * MINUTE_MS,
+} as const satisfies FreshnessThresholds;
+
 /**
  * A heard time up to this far ahead of the phone's clock is ordinary skew
  * (the sender's GPS clock against the phone's) and counts as just now. Further
@@ -29,9 +42,13 @@ export function positionAge(heardAt: number, now: number): number {
   return Math.max(0, now - heardAt);
 }
 
-export function classifyFreshness(ageMs: number): Freshness {
-  if (ageMs < FRESHNESS_THRESHOLDS_MS.fresh) return 'fresh';
-  if (ageMs < FRESHNESS_THRESHOLDS_MS.stale) return 'stale';
+/** A position's freshness by default; a zone's with ZONE_FRESHNESS_THRESHOLDS_MS. */
+export function classifyFreshness(
+  ageMs: number,
+  thresholds: FreshnessThresholds = FRESHNESS_THRESHOLDS_MS,
+): Freshness {
+  if (ageMs < thresholds.fresh) return 'fresh';
+  if (ageMs < thresholds.stale) return 'stale';
   return 'faded';
 }
 
@@ -89,6 +106,8 @@ export type FreshnessView = Wording & {
  * - `ago` (default): "2 min ago", "Just now", for marker plates and lists.
  * - `heard`: "heard 12s ago", to the second, for the mesh line.
  *
+ * `thresholds`: a position's by default; ZONE_FRESHNESS_THRESHOLDS_MS for a hunter's zone.
+ *
  * No time (null, 0, NaN) is faded and "Not heard yet". A time from the future
  * within CLOCK_SKEW_TOLERANCE_MS is just now; further ahead it is stale and
  * "Time unknown", so a radio with a wrong clock never looks live.
@@ -97,6 +116,7 @@ export function describeFreshness(
   heardAt: number | null | undefined,
   now: number,
   style: 'ago' | 'heard' = 'ago',
+  thresholds: FreshnessThresholds = FRESHNESS_THRESHOLDS_MS,
 ): FreshnessView {
   if (heardAt === null || heardAt === undefined || !Number.isFinite(heardAt) || heardAt <= 0) {
     return { freshness: 'faded', ageMs: null, ...NOT_HEARD };
@@ -105,7 +125,7 @@ export function describeFreshness(
     return { freshness: 'stale', ageMs: null, ...TIME_UNKNOWN };
   }
   const ageMs = positionAge(heardAt, now);
-  const freshness = classifyFreshness(ageMs);
+  const freshness = classifyFreshness(ageMs, thresholds);
   if (style === 'ago') return { freshness, ageMs, ...describeAge(ageMs) };
   const ago = describeAge(ageMs, { seconds: true });
   return { freshness, ageMs, short: `heard ${ago.short}`, spoken: `heard ${ago.spoken}` };

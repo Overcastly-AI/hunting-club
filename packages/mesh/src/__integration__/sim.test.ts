@@ -4,12 +4,12 @@
  * saw with report(), so the job log shows what works on real firmware even
  * while the job is non-blocking.
  */
-import { clone, create } from '@bufbuild/protobuf';
+import { clone, create, toBinary } from '@bufbuild/protobuf';
 import type { MeshClient, SettingsResult } from '../MeshClient';
 import { AppMessageType, CheckInMode, SharedShapeKind, type AppMessage } from '../codec/appPort';
 import { generatePartyChannelSet } from '../codec/channelUrl';
 import { inEditTransaction, planFromChannelSet } from '../provisioning';
-import { Admin, Config } from '../protobufs';
+import { Admin, Config, Mesh, Portnums } from '../protobufs';
 import { seededRandom } from '../testing/seededRandom';
 import {
   SIM_ENABLED,
@@ -235,6 +235,62 @@ suite('meshtasticd --sim', () => {
           report(`direct: B got ${received.length ? received.join(', ') : 'nothing'}`);
         } finally {
           offs.forEach((off) => off());
+        }
+      },
+    );
+
+    maybe(
+      'zone only: no POSITION_APP leaves a radio at precision 0, not even in reply to a request',
+      async () => {
+        const settle = SIM_IS_FAKE ? 1_000 : 30_000;
+        const from = a().myNodeNum;
+        const positions: string[] = [];
+        const off = b().on('heard', (h) => {
+          if (h.from === from && h.portnum === Portnums.PortNum.POSITION_APP)
+            positions.push(`ch${h.channel}:${h.packetId.toString(16)}`);
+        });
+        // A position the radio could share: the phone's fix sent to its own radio only (firmware
+        // PositionModule "Incoming update from MYSELF"), never broadcast.
+        const here = toBinary(
+          Mesh.PositionSchema,
+          create(Mesh.PositionSchema, { latitudeI: 460_001_000, longitudeI: -940_001_000 }),
+        );
+        const askForPosition = () =>
+          b().sendPacket({
+            portnum: Portnums.PortNum.POSITION_APP,
+            payload: toBinary(Mesh.PositionSchema, create(Mesh.PositionSchema)),
+            to: from,
+            wantResponse: true,
+          });
+        try {
+          // Zone only while checked in: position_precision 0 on every channel (a lone set_channel).
+          const zoneOnly = await withTimeout(
+            a().provision({ ...planFromChannelSet(party), sharingLocation: false }),
+            150_000,
+            'zone-only provisioning',
+          );
+          report(`zone only: wrote ${JSON.stringify(zoneOnly.written)}`);
+          expect(zoneOnly.failed).toBeFalsy();
+          expect(a().channels.get(0)?.settings?.moduleSettings?.positionPrecision ?? 0).toBe(0);
+          a().sendPacket({ portnum: Portnums.PortNum.POSITION_APP, payload: here, to: from });
+          askForPosition();
+          await sleep(settle);
+          report(`zone only: B heard ${positions.length} positions from A: ${positions.join(' ')}`);
+          expect(positions).toEqual([]);
+
+          // Show my exact location (or an open Ask for a Hand): precision 32 on the hunt channel.
+          await withTimeout(
+            a().provision({ ...planFromChannelSet(party), sharingLocation: true }),
+            150_000,
+            'exact provisioning',
+          );
+          askForPosition();
+          await sleep(settle);
+          report(`exact: B heard ${positions.length} positions from A after a request`);
+          // Real firmware answers only with a fix of its own; the fake radio has the phone's.
+          if (SIM_IS_FAKE) expect(positions.length).toBeGreaterThan(0);
+        } finally {
+          off();
         }
       },
     );

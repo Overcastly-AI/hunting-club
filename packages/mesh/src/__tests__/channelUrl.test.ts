@@ -181,6 +181,17 @@ describe('huntclub://join wrapper', () => {
     expect(decodeJoinUrl(url)).toEqual({ channelSet: cs, target });
   });
 
+  it("carries the club's location policy, so a member joining offline never over-shares", () => {
+    const target = { kind: 'club', clubId: 'club-1', inviteToken: 'inv', policy: 'zone' } as const;
+    const url = encodeJoinUrl({ channelSet: cs, target });
+    expect(url).toContain('&policy=zone');
+    expect(decodeJoinUrl(url).target).toEqual(target);
+    // Older links have none, and an unknown one (a newer app's) is left out, never guessed.
+    const { policy: _policy, ...older } = target;
+    expect(decodeJoinUrl(encodeJoinUrl({ channelSet: cs, target: older })).target).toEqual(older);
+    expect(decodeJoinUrl(url.replace('policy=zone', 'policy=fuzzy')).target).toEqual(older);
+  });
+
   it('wraps the same ChannelSet bytes as the Meshtastic URL', () => {
     const join = encodeJoinUrl({ channelSet: cs, target: { kind: 'party', partyId: 'x' } });
     const mesh = encodeChannelSetUrl(cs);

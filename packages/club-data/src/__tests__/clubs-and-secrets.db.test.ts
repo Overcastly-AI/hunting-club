@@ -1,8 +1,15 @@
 // Port of supabase/tests/database/10_clubs_and_secrets.test.sql.
 import { DeleteCommand } from '@aws-sdk/lib-dynamodb';
-import { propertyLinePolygon } from '@huntclub/shared';
+import {
+  APP_FEATURE_LEVEL,
+  clubLocationPolicy,
+  membersBehindForZoneOnly,
+  propertyLinePolygon,
+  zoneOnlyWaitsFor,
+} from '@huntclub/shared';
 import { SAMPLE_PROPERTY } from '@huntclub/shared/sample';
 import { ANONYMOUS, SERVICE } from '../index';
+import { isActiveMembership } from '../authz';
 import { keys } from '../items';
 import { World, expectCode, keyOf, profile } from '../testing/world';
 
@@ -60,6 +67,59 @@ describe('clubs', () => {
     expect((await w.data.getClub(SERVICE, oak())).boundary).toEqual(line);
     const [first] = await w.data.listProperties(SERVICE, oak());
     expect(first).toMatchObject({ name: 'Home Farm', boundary: line });
+  });
+
+  describe('location policy (Milestone 17)', () => {
+    const members = async () =>
+      (await w.data.listMembers(SERVICE, oak())).filter((m) =>
+        isActiveMembership(m, w.clock.now()),
+      );
+
+    it('a club starts at Exact location (owner rule: the default, and the lowest level)', async () => {
+      const club = await w.data.getClub(w.as('max'), oak());
+      expect(clubLocationPolicy(club)).toBe('exact');
+    });
+
+    it('only an admin sets it', async () => {
+      await expectCode(
+        w.data.updateClub(w.as('max'), oak(), { locationPolicy: 'exact' }),
+        'forbidden',
+      );
+      await expectCode(
+        w.data.updateClub(w.as('ada'), pine(), { locationPolicy: 'exact' }),
+        'forbidden',
+      );
+      await expectCode(
+        w.data.updateClub(w.as('ada'), oak(), { locationPolicy: 'nearby' as never }),
+        'invalid',
+      );
+    });
+
+    it("Zone only waits until every active member's app knows it, then members read it", async () => {
+      // No app has reported its level yet: refused, by count, never by name.
+      const refusal = w.data.updateClub(w.as('ada'), oak(), { locationPolicy: 'zone' });
+      await expectCode(refusal, 'conflict');
+      const behind = membersBehindForZoneOnly(await members());
+      await expect(refusal).rejects.toThrow(zoneOnlyWaitsFor(behind.length));
+      expect(clubLocationPolicy(await w.data.getClub(SERVICE, oak()))).toBe('exact');
+
+      // Each app reports its level with the club sync (a member edits their own profile).
+      for (const name of ['ada', 'max', 'gus']) {
+        await w.data.updateMemberProfile(w.as(name), oak(), w.user(name), {
+          appLevel: APP_FEATURE_LEVEL,
+        });
+      }
+      // An expired guest pass does not hold the club back.
+      const club = await w.data.updateClub(w.as('ada'), oak(), { locationPolicy: 'zone' });
+      expect(club.locationPolicy).toBe('zone');
+      expect((await w.data.getClub(w.as('max'), oak())).locationPolicy).toBe('zone');
+      const mine = await w.data.listMyClubs(w.as('max'));
+      expect(mine[0]!.club.locationPolicy).toBe('zone');
+
+      // Back to Exact is always allowed.
+      await w.data.updateClub(w.as('ada'), oak(), { locationPolicy: 'exact' });
+      expect((await w.data.getClub(SERVICE, oak())).locationPolicy).toBe('exact');
+    });
   });
 
   it('an admin cannot update another club', async () => {

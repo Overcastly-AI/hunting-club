@@ -17,8 +17,10 @@ import {
 import { derivedMeshIdSchema } from './meshIds';
 import { BILLING_INTERVALS } from './pricing';
 import {
+  DEFAULT_LOCATION_POLICY,
   HarvestSexSchema,
   InviteRoleSchema,
+  LocationPolicySchema,
   MemberRoleSchema,
   StandTypeSchema,
   SubscriptionStatusSchema,
@@ -70,6 +72,11 @@ const clubEditable = {
   name: trimmedText(CLUB_NAME_MAX),
   region: regionSchema,
   overdueGraceMinutes: z.number().int().min(0).max(720),
+  /**
+   * What a checked-in hunter shares (locationPrivacy.ts). Admins only (authz setLocationPolicy);
+   * Zone only only once every member's app knows it (membersBehindForZoneOnly).
+   */
+  locationPolicy: LocationPolicySchema,
 };
 
 /**
@@ -81,6 +88,9 @@ const clubEditable = {
 export const ClubSchema = z.object({
   id: idSchema,
   ...clubEditable,
+  // Clubs stored before Milestone 17 have none: they share exact locations, as they did
+  // (clubLocationPolicy).
+  locationPolicy: clubEditable.locationPolicy.optional(),
   acreage: z.number().min(0).optional(),
   boundary: polygonSchema.optional(),
   createdBy: userIdSchema.optional(),
@@ -88,11 +98,16 @@ export const ClubSchema = z.object({
 });
 export type Club = z.infer<typeof ClubSchema>;
 
+/** A club's location policy: Exact location unless its admin chose Zone only. */
+export const clubLocationPolicy = (club: Pick<Club, 'locationPolicy'>) =>
+  club.locationPolicy ?? DEFAULT_LOCATION_POLICY;
+
 /** Provisioning Lambda input: a new club. Defaults match a typical US club. */
 export const ClubCreateSchema = z.strictObject({
   ...clubEditable,
   region: clubEditable.region.default('US'),
   overdueGraceMinutes: clubEditable.overdueGraceMinutes.default(30),
+  locationPolicy: clubEditable.locationPolicy.default(DEFAULT_LOCATION_POLICY),
 });
 export type ClubCreate = z.input<typeof ClubCreateSchema>;
 
@@ -125,7 +140,14 @@ const memberProfile = {
   initials: initialsSchema,
   /** Meshtastic node number of the member's radio. */
   nodeId: uint32Schema.optional(),
+  /** What the member's app can do (APP_FEATURE_LEVELS), reported by the app's club sync. */
+  appLevel: z.number().int().min(0).max(1000).optional(),
 };
+
+/** A membership counts until its guest pass expires (the club API's rule, and the editors'). */
+export function isActiveMembership(member: Pick<Member, 'expiresAt'>, now: Date): boolean {
+  return member.expiresAt === undefined || Date.parse(member.expiresAt) > now.getTime();
+}
 
 /** Only guest passes expire. (Admins and members never do, so seat counts stay exact.) */
 const memberAccess = {

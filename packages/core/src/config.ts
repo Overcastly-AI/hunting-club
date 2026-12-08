@@ -60,6 +60,20 @@ export interface CoreConfig {
     /** A member's CheckIn this soon after their previous one is a mode change in the same outing. */
     sameOutingMs: number;
   };
+  /** ZonePresence (zone only, docs/SPEC.md "Zone-only messages"). */
+  zonePresence: {
+    /**
+     * ZONE_DWELL: a new property or zone is said only once the phone's fixes have kept giving it
+     * this long and at least `dwellFixes` times (whichever is later), so a hunter walking along a
+     * zone line doesn't flap.
+     */
+    dwellMs: number;
+    dwellFixes: number;
+    /** How often the phone looks where it is (ZonePresenceOptions.locate) while sharing zone only. */
+    fixEveryMs: number;
+    /** ZONE_KEEPALIVE: the zone is said again this often, so freshness works. */
+    keepAliveMs: number;
+  };
   delivery: {
     /**
      * A radio heard on a channel this recently counts as one that should get a group message
@@ -87,6 +101,12 @@ export const CORE_CONFIG: Readonly<CoreConfig> = {
     checkIntervalMs: MINUTE_MS,
   },
   checkIn: { sameOutingMs: 16 * HOUR_MS },
+  zonePresence: {
+    dwellMs: 30 * SECOND_MS,
+    dwellFixes: 2,
+    fixEveryMs: 15 * SECOND_MS,
+    keepAliveMs: 10 * MINUTE_MS,
+  },
   delivery: { groupHeardMs: HOUR_MS },
   party: { discoveryMs: 30_000, lastHeardSaveMs: 5 * MINUTE_MS },
 };

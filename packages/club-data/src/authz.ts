@@ -16,7 +16,7 @@
  * Keep-one-admin and seat limits are data rules enforced by conditional writes in
  * the repository, not here.
  */
-import type { Member } from '@huntclub/shared';
+import { isActiveMembership, type Member } from '@huntclub/shared';
 import type { Actor } from './actor';
 import { ClubDataError } from './errors';
 
@@ -28,10 +28,7 @@ export interface Access {
   readonly now: Date;
 }
 
-/** A membership counts until its guest pass expires. */
-export function isActiveMembership(member: Pick<Member, 'expiresAt'>, now: Date): boolean {
-  return member.expiresAt === undefined || Date.parse(member.expiresAt) > now.getTime();
-}
+export { isActiveMembership };
 
 const activeMember = (a: Access) =>
   a.membership !== undefined && isActiveMembership(a.membership, a.now);
@@ -54,6 +51,8 @@ interface SharedOwned extends Owned {
 export const POLICIES = {
   readClub: activeMember,
   updateClub: activeAdmin,
+  /** The club's location policy (Exact location or Zone only). */
+  setLocationPolicy: activeAdmin,
   createClub: never,
   deleteClub: never,
 

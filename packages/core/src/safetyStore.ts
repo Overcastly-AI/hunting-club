@@ -16,6 +16,7 @@ import {
   isEncodable,
   type HelpReply,
 } from '@huntclub/mesh';
+import { LOCATION_POLICIES } from '@huntclub/shared';
 import {
   placementProblem,
   type CheckInBoard,
@@ -78,6 +79,13 @@ const oneOf =
 const enumValues = (e: object): readonly unknown[] => Object.values(e).filter(isNumber);
 /** A check-in mode this build knows (a newer build's would draw as nothing). */
 const isKnownMode = oneOf(enumValues(CheckInMode));
+/** What a check-in shares, or a club's policy (a newer build's unknown one reads as absent). */
+const isLocationPolicy = oneOf(LOCATION_POLICIES);
+/** A property and zone by mesh id (both optional). */
+const isZoneWhere: Check = (value) =>
+  isRecord(value) &&
+  (value.propertyId === undefined || isNumber(value.propertyId)) &&
+  (value.zoneId === undefined || isNumber(value.zoneId));
 
 /**
  * `value` as a T when every `required` field passes its check, with each `optional` field that
@@ -123,7 +131,13 @@ function readOpenCheckIn(value: unknown): OpenCheckIn | null {
   const open = readRecord<OpenCheckIn>(
     value,
     { messageId: isNumber, checkedInAt: isNumber },
-    { modeSince: isNumber, until: isNumber },
+    {
+      modeSince: isNumber,
+      until: isNumber,
+      policy: isLocationPolicy,
+      share: isLocationPolicy,
+      where: isZoneWhere,
+    },
   );
   const placement = open && readPlacement(open.placement);
   if (!open || !placement) return null;
@@ -183,6 +197,11 @@ const readMemberCheckIn = (value: unknown): MemberCheckIn | undefined =>
       until: isNumber,
       sentAt: isNumber,
       heardAt: isNumber,
+      share: isLocationPolicy,
+      propertyId: isNumber,
+      zoneHeardAt: isNumber,
+      zoneSentAt: isNumber,
+      positionsFrom: isNumber,
     },
   );
 

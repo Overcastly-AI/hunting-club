@@ -9,7 +9,13 @@
  * Channel keys are secrets: never log a ChannelSet, URL or PSK.
  */
 import { create, fromBinary, toBinary } from '@bufbuild/protobuf';
-import { CHANNEL_KEY_BYTES, JOIN_PATH, WEB_DOMAINS } from '@huntclub/shared';
+import {
+  CHANNEL_KEY_BYTES,
+  JOIN_PATH,
+  LocationPolicySchema,
+  WEB_DOMAINS,
+  type LocationPolicy,
+} from '@huntclub/shared';
 import { AppOnly, Channel, Config } from '../protobufs';
 import type { RandomSource } from '../random';
 import { base64UrlDecode, base64UrlEncode } from './base64url';
@@ -111,6 +117,8 @@ export type JoinTarget =
       inviteToken: string;
       /** Shown on the invite page ("Join Oak Ridge"). Optional: older links have none. */
       clubName?: string;
+      /** The club's location policy when the code was made. Optional: older links have none. */
+      policy?: LocationPolicy;
     };
 
 export interface JoinLink {
@@ -164,6 +172,7 @@ export function encodeJoinUrl(
       if (!name) throw new ChannelUrlError('Club name is empty or too long');
       params.push([JOIN_PARAMS.clubName, name]);
     }
+    if (link.target.policy !== undefined) params.push([JOIN_PARAMS.policy, link.target.policy]);
   }
   const encoded = params.map(([k, v]) => `${k}=${encodeURIComponent(v)}`).join('&');
   if ((opts.form ?? 'app') === 'app') return `${JOIN_URL_PREFIX}?${encoded}`;
@@ -197,11 +206,14 @@ export function decodeJoinUrl(url: string): JoinLink {
     return { channelSet, target: { kind, partyId: params.get(JOIN_PARAMS.party)! } };
   if (kind === 'club') {
     const clubName = cleanClubName(params.get(JOIN_PARAMS.clubName));
+    // An unknown policy (a newer app's) is left out: the club sync or the mesh brings it.
+    const policy = LocationPolicySchema.safeParse(params.get(JOIN_PARAMS.policy)).data;
     const target = {
       kind,
       clubId: params.get(JOIN_PARAMS.club)!,
       inviteToken: params.get(JOIN_PARAMS.invite)!,
       ...(clubName ? { clubName } : {}),
+      ...(policy ? { policy } : {}),
     };
     return { channelSet, target };
   }

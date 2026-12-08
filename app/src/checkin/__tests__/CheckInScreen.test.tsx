@@ -1,7 +1,9 @@
 // The Check In screen in the map-first design: the four modes, stands nearest first, the overdue
 // line (sunset plus grace) and the slider.
 import { UI_BORDER_WIDTH, UI_RING, uiThemes } from '@huntclub/design';
+import { LocationPrivacy } from '@huntclub/core';
 import { CheckInMode } from '@huntclub/mesh';
+import { SHOW_EXACT_LOCATION, ZONE_ONLY_CHECK_IN_NOTE } from '@huntclub/shared';
 import { act, fireEvent, render, screen } from '@testing-library/react-native';
 import { StyleSheet } from 'react-native';
 
@@ -294,5 +296,30 @@ describe('slideLabel', () => {
     expect(slideLabel(false, 'Oak Ridge')).toBe('Slide to check in at Oak Ridge');
     expect(slideLabel(false, null)).toBe('Slide to check in');
     expect(slideLabel(true, 'Oak Ridge')).toBe(`Slide to ${CHANGE_MODE.toLowerCase()}`);
+  });
+});
+
+describe('Check In under Zone only (Location privacy)', () => {
+  const withSharing = (policy: 'exact' | 'zone') => {
+    const privacy = new LocationPrivacy({ policy });
+    const radio: CheckInRadio = {
+      ...checkInRadio('club'),
+      sharing: { privacy, share: null, policyWaiting: false, current: null, on: () => () => {} },
+    };
+    return { radio, privacy };
+  };
+
+  it('says the club sees the zone, not the spot, until the hunter shows their exact location', async () => {
+    const { radio, privacy } = withSharing('zone');
+    await show(radio);
+    expect(screen.getByText(ZONE_ONLY_CHECK_IN_NOTE)).toBeTruthy();
+    await act(async () => privacy.setShowExact(true));
+    expect(screen.queryByText(ZONE_ONLY_CHECK_IN_NOTE)).toBeNull();
+  });
+
+  it('says nothing about zones under Exact, or for a free party', async () => {
+    await show(withSharing('exact').radio);
+    expect(screen.queryByText(ZONE_ONLY_CHECK_IN_NOTE)).toBeNull();
+    expect(screen.queryByText(SHOW_EXACT_LOCATION)).toBeNull();
   });
 });

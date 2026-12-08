@@ -2,7 +2,13 @@ import {
   ADMIN_PAGES,
   APP_LABELS,
   CLUB_QR_SCAN_PATH,
+  LOCATION_POLICY_HINTS,
+  LOCATION_POLICY_LABELS,
+  LOCATION_POLICY_SET_BY_ADMIN,
+  LOCATION_SHARING_TITLE,
   MEMBER_ROLE_LABELS,
+  SHOW_EXACT_LOCATION,
+  SHOW_EXACT_LOCATION_HINT,
   signInCopy,
 } from '@huntclub/shared';
 
@@ -81,6 +87,18 @@ export const clubCopy = {
     unavailable: 'Club sign-in is not available yet.',
     /** Another phone changed the club's stands or zones (heard over the radio); not synced here yet. */
     mapBehind: 'The club map changed. It updates when you have signal.',
+  },
+  /** Location sharing (Milestone 17): the club's policy and the hunter's own switch. */
+  location: {
+    title: LOCATION_SHARING_TITLE,
+    labels: LOCATION_POLICY_LABELS,
+    hints: LOCATION_POLICY_HINTS,
+    setByAdmin: LOCATION_POLICY_SET_BY_ADMIN,
+    showExact: SHOW_EXACT_LOCATION,
+    showExactHint: SHOW_EXACT_LOCATION_HINT,
+    saving: 'Saving…',
+    offline: 'Could not reach the club service. Try again when you have signal.',
+    refused: 'The club did not accept the change.',
   },
   signIn: signInCopy,
   members: {

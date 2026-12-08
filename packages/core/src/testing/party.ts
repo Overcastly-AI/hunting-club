@@ -17,7 +17,7 @@ import {
   type MeshClientOptions,
 } from '@huntclub/mesh';
 import type { FakeAir } from '@huntclub/mesh/testing';
-import { CheckInBoard, CheckInController } from '../checkIn';
+import { CheckInBoard, CheckInController, type CheckInOptions } from '../checkIn';
 import type { StoredParty } from '../partyStore';
 import { DeliveryTracker, ReceiptService, type ReceiptPolicy } from '../receipts';
 
@@ -69,6 +69,8 @@ export async function party(
     air?: FakeAirOptions;
     receipts?: Partial<ReceiptPolicy>;
     clubModes?: boolean;
+    /** Extra check-in options for each phone, by index (its LocationPrivacy, zoneOf). */
+    checkIn?: (index: number) => Omit<CheckInOptions, 'clubModes'>;
     /** Extra options for every phone's MeshClient and every FakeRadio. */
     client?: Partial<MeshClientOptions>;
     radio?: Partial<FakeRadioOptions>;
@@ -93,7 +95,10 @@ export async function party(
     return {
       radio: mesh.radios[i]!,
       client,
-      checkIns: new CheckInController(ctx, { clubModes: opts.clubModes ?? false }),
+      checkIns: new CheckInController(ctx, {
+        clubModes: opts.clubModes ?? false,
+        ...opts.checkIn?.(i),
+      }),
       board: new CheckInBoard(ctx),
       receipts: new ReceiptService(ctx, opts.receipts).start(),
       delivery: new DeliveryTracker(client),

@@ -88,6 +88,11 @@ export const areaOutline = {
    */
   dashZooms: { min: 11, max: 17 },
   fillOpacity: 0.12,
+  /**
+   * A zone with a hunter sharing zone only in it (Location privacy): a stronger wash of the same
+   * colour, so "someone is in there" reads without a dot.
+   */
+  occupiedFillOpacity: 0.32,
   /** The light band under the dashes, so they read on dark timber and pale fields alike. */
   halo: { color: '#FFFFFF', width: 5, opacity: 0.6 },
   onLight: { haloOpacity: 1 },

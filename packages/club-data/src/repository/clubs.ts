@@ -7,12 +7,15 @@ import {
   ClubUpdateSchema,
   type Member,
   MemberSchema,
+  membersBehindForZoneOnly,
   userIdSchema,
+  zoneOnlyWaitsFor,
 } from '@huntclub/shared';
 import { BatchWriteCommand } from '@aws-sdk/lib-dynamodb';
 import { z } from 'zod';
 import type { Actor } from '../actor';
-import { isActiveMembership, requireUser } from '../authz';
+import { authorize, isActiveMembership, requireUser } from '../authz';
+import { ClubDataError } from '../errors';
 import {
   ConditionFailed,
   type Ctx,
@@ -25,7 +28,7 @@ import {
   TransactionFailed,
   update,
 } from '../db';
-import { ATTR, GSI1, gsi1Keys, keys, type Key } from '../items';
+import { ATTR, CLUB_COLLECTIONS, GSI1, gsi1Keys, keys, type Key } from '../items';
 import { authorizeClub, authorizeService, fromItem, getEntity, notFound, validate } from './common';
 import { memberItem } from './members';
 import { SEAT_ATTRS, initialSeats } from './seats';
@@ -131,8 +134,12 @@ export async function updateClub(
   clubId: string,
   patch: z.input<typeof ClubUpdateSchema>,
 ): Promise<Club> {
-  await authorizeClub(ctx, actor, clubId, 'updateClub');
+  const access = await authorizeClub(ctx, actor, clubId, 'updateClub');
   const { boundary, ...fields } = validate(ClubUpdateSchema, patch);
+  if (fields.locationPolicy !== undefined) {
+    authorize(access, 'setLocationPolicy');
+    if (fields.locationPolicy === 'zone') await assertReadyForZoneOnly(ctx, clubId);
+  }
   const set = setFields(fields, ctx.nowIso());
   let item;
   try {
@@ -147,6 +154,27 @@ export async function updateClub(
     if (!item) throw notFound();
   }
   return clubView(ctx, clubId, item);
+}
+
+/**
+ * Zone only is offered once every active member's app knows the policy (owner question 5): an
+ * older app would keep sharing exact locations. Refused in the rule's words, by count.
+ */
+async function assertReadyForZoneOnly(ctx: Ctx, clubId: string): Promise<void> {
+  const items = await queryAll(ctx, {
+    KeyConditionExpression: '#pk = :pk AND begins_with(#sk, :prefix)',
+    ExpressionAttributeNames: { '#pk': ATTR.PK, '#sk': ATTR.SK },
+    ExpressionAttributeValues: {
+      ':pk': keys.clubPartition(clubId)[ATTR.PK],
+      ':prefix': CLUB_COLLECTIONS.member,
+    },
+  });
+  const now = ctx.now();
+  const active = items
+    .map((i) => fromItem(MemberSchema, i))
+    .filter((m) => isActiveMembership(m, now));
+  const behind = membersBehindForZoneOnly(active);
+  if (behind.length > 0) throw new ClubDataError('conflict', zoneOnlyWaitsFor(behind.length));
 }
 
 /** Service only: deletes the club and everything it owns (members, places, invites, …). */

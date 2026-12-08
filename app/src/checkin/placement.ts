@@ -1,6 +1,6 @@
-import type { MemberCheckIn, Placement } from '@huntclub/core';
+import type { MemberCheckIn, Placement, ZoneWhere } from '@huntclub/core';
 import { CheckInMode, type LatLon } from '@huntclub/mesh';
-import { placeAt, type Polygon, type StandType } from '@huntclub/shared';
+import { placeAt, zoneHome, type Polygon, type StandType } from '@huntclub/shared';
 
 import { distanceMeters } from '../map/geo';
 import type { PlaceNames } from '../map/place';
@@ -101,6 +101,55 @@ export type ClubStand = {
 };
 /** A club zone as Check In lists it; its outline is drawn dotted on the map when known. */
 export type ClubZone = { meshId: number; name: string; boundary?: Polygon };
+/** A club property by mesh id, with its line: where a point is on the club's ground. */
+export type ClubProperty = { meshId: number; name: string; boundary: Polygon };
+
+/** What the phone knows of the club's ground, for where a point or a check-in is (placeAt). */
+export type ClubPlaces = {
+  properties: readonly ClubProperty[];
+  zones: readonly ClubZone[];
+  stands: readonly ClubStand[];
+};
+
+/** Where a point is on the club's ground, by mesh id (the shared rule, `placeAt`). */
+export function zoneWhereAt(places: Omit<ClubPlaces, 'stands'>, at: LatLon): ZoneWhere {
+  const byMeshId = <T extends { meshId: number }>(p: T) => ({ ...p, id: p.meshId });
+  const shaped = places.zones.flatMap((z) =>
+    z.boundary ? [{ ...byMeshId(z), boundary: z.boundary }] : [],
+  );
+  return placeAt([at.lon, at.lat], places.properties.map(byMeshId), shaped);
+}
+
+/**
+ * Where a check-in is on the club's ground, for a zone-only CheckIn: a stand's place, a spot's
+ * pin, the zone picked (on the property holding it), or on the move the freshest fix (`here`).
+ * Nothing known: the zone the placement names, if any.
+ */
+export function placementWhere(places: ClubPlaces, placement: Placement, here?: LatLon): ZoneWhere {
+  switch (placement.mode) {
+    case CheckInMode.Stand: {
+      const stand = places.stands.find((s) => s.meshId === placement.standId);
+      return stand ? zoneWhereAt(places, stand.position) : {};
+    }
+    case CheckInMode.Spot:
+      return zoneWhereAt(places, placement.pin);
+    case CheckInMode.Zone: {
+      const zone = places.zones.find((z) => z.meshId === placement.zoneId);
+      const home =
+        zone?.boundary &&
+        zoneHome(
+          zone.boundary,
+          places.properties.map((p) => ({ ...p, id: p.meshId })),
+        );
+      return { zoneId: placement.zoneId, ...(home ? { propertyId: home.meshId } : {}) };
+    }
+    case CheckInMode.Moving: {
+      const at = here ?? placement.pin;
+      if (at) return zoneWhereAt(places, at);
+      return placement.zoneId ? { zoneId: placement.zoneId } : {};
+    }
+  }
+}
 
 /**
  * The club zone you are standing in, by mesh id, for "In a zone" to suggest: the shared rule
@@ -128,11 +177,19 @@ export function sortStands(stands: readonly ClubStand[], here: LatLon | undefine
  * tab and Check In. No names for a free party (placeOf then says "Club stand").
  */
 export function clubPlaceNames(
-  club: { stands: readonly ClubStand[]; zones: readonly ClubZone[] } | undefined,
+  club:
+    | {
+        stands: readonly ClubStand[];
+        zones: readonly ClubZone[];
+        properties?: readonly ClubProperty[] | undefined;
+      }
+    | undefined,
 ): PlaceNames {
   return {
     stand: (id) => club?.stands.find((s) => s.meshId === id)?.name,
     zone: (id) => club?.zones.find((a) => a.meshId === id)?.name,
+    property: (id) => club?.properties?.find((p) => p.meshId === id)?.name,
+    propertyCount: club?.properties?.length ?? 0,
   };
 }
 

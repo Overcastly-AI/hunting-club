@@ -2,7 +2,9 @@ import {
   FRESHNESS_THRESHOLDS_MS,
   SECOND_MS,
   positionAge,
+  positionShown,
   type CheckInBoard,
+  type HelpInbox,
   type MemberCheckIn,
 } from '@huntclub/core';
 import {
@@ -17,8 +19,8 @@ import { INITIALS_MAX } from '@huntclub/shared';
 
 import { openClubStands, openStandOnMap, type ClubStand } from '../checkin/placement';
 import type { MapDataStore } from './dataSource';
-import { placeOf, type PlaceNames } from './place';
-import type { HunterOnMap, MapData, MeshStatus } from './types';
+import { placeOf, zoneOnlyWords, type PlaceNames } from './place';
+import type { HunterOnMap, MapData, MeshStatus, ZoneOnlyHunter } from './types';
 
 /**
  * Turns what the radio knows (node DB, positions, everyone's open check-ins)
@@ -28,6 +30,8 @@ import type { HunterOnMap, MapData, MeshStatus } from './types';
  * Privacy: only hunters with an open check-in are shown (location is shared
  * only while checked in), and never at a position heard before their last
  * check-out (an earlier outing's). Our own node is never in the hunter list.
+ * A hunter sharing zone only is never a dot (positionShown): they are listed by
+ * zone (zoneOnly), unless their Ask for a Hand is open.
  */
 
 /** The fields of a node record the map reads (MeshClient's NodeRecord fits). */
@@ -60,6 +64,8 @@ export type MeshSnapshot = {
   stands?: readonly ClubStand[] | undefined;
   /** When this phone last heard a member check out (CheckInBoard.checkedOutAt). */
   checkedOutAt?: (node: number) => number | undefined;
+  /** Whether this member's Ask for a Hand is open here (their exact position is drawn). */
+  helpOpen?: (node: number) => boolean;
 };
 
 /** Short Meshtastic-style id for a node with no name, e.g. "!a1b2". */
@@ -106,12 +112,18 @@ function hunterFrom(
   node: MapNode | undefined,
   names: MapNames,
   checkedOutAt: number | undefined,
+  helpOpen: boolean,
 ): HunterOnMap | undefined {
   // The radio's GPS position, or for a spot, the pin sent with the check-in. A position heard
-  // before their last check-out is from an earlier outing: never shown as where they are now.
+  // before their last check-out is from an earlier outing: never shown as where they are now;
+  // nor one heard while they shared zone only (positionShown).
   const heard = node ? nodePosition(node) : undefined;
   const gps =
-    heard && (checkedOutAt === undefined || heard.heardAt > checkedOutAt) ? heard : undefined;
+    heard &&
+    (checkedOutAt === undefined || heard.heardAt > checkedOutAt) &&
+    positionShown(checkIn, heard.heardAt, helpOpen)
+      ? heard
+      : undefined;
   const at = gps ?? (checkIn.pin ? { ...checkIn.pin, heardAt: checkIn.since } : undefined);
   if (!at) return undefined;
   return {
@@ -120,6 +132,23 @@ function hunterFrom(
     position: { lat: at.lat, lon: at.lon },
     heardAt: at.heardAt,
     place: placeOf(checkIn, names),
+    ...(node ? { signal: signalInputOf(node) } : {}),
+  };
+}
+
+/** A hunter sharing zone only: their zone in words, and when it was last heard. */
+function zoneOnlyFrom(
+  checkIn: MemberCheckIn,
+  node: MapNode | undefined,
+  names: MapNames,
+): ZoneOnlyHunter {
+  return {
+    id: String(checkIn.node),
+    ...memberIdentity(node, checkIn.node, names),
+    ...(checkIn.zoneId !== undefined ? { zoneId: checkIn.zoneId } : {}),
+    ...(checkIn.propertyId !== undefined ? { propertyId: checkIn.propertyId } : {}),
+    where: zoneOnlyWords(checkIn, names),
+    heardAt: checkIn.zoneHeardAt ?? checkIn.heardAt ?? checkIn.since,
     ...(node ? { signal: signalInputOf(node) } : {}),
   };
 }
@@ -138,19 +167,32 @@ export function meshStatusOf(snapshot: MeshSnapshot, now: number): MeshStatus {
 }
 
 export function buildMapData(snapshot: MeshSnapshot, names: MapNames, now: number): MapData {
-  const hunters = snapshot.checkIns
-    .filter((checkIn) => checkIn.node !== snapshot.myNodeNum)
+  const others = snapshot.checkIns.filter((checkIn) => checkIn.node !== snapshot.myNodeNum);
+  const helpOpen = (node: number) => snapshot.helpOpen?.(node) ?? false;
+  // Zone only, with no Ask for a Hand open: a zone, never a dot.
+  const byZone = (checkIn: MemberCheckIn) => checkIn.share === 'zone' && !helpOpen(checkIn.node);
+  const hunters = others
+    .filter((checkIn) => !byZone(checkIn))
     .map((checkIn) =>
       hunterFrom(
         checkIn,
         snapshot.nodes.get(checkIn.node),
         names,
         snapshot.checkedOutAt?.(checkIn.node),
+        helpOpen(checkIn.node),
       ),
     )
     .filter((hunter): hunter is HunterOnMap => hunter !== undefined);
+  const zoneOnly = others
+    .filter(byZone)
+    .map((checkIn) => zoneOnlyFrom(checkIn, snapshot.nodes.get(checkIn.node), names));
   const openStands = openClubStands(snapshot.stands ?? [], snapshot.checkIns).map(openStandOnMap);
-  return { hunters, openStands, mesh: meshStatusOf(snapshot, now) };
+  return {
+    hunters,
+    ...(zoneOnly.length ? { zoneOnly } : {}),
+    openStands,
+    mesh: meshStatusOf(snapshot, now),
+  };
 }
 
 /** The parts of the radio's public API the map listens to. */
@@ -159,7 +201,13 @@ export type MapRadio = {
   board: Pick<CheckInBoard, 'on' | 'all' | 'checkedOutAt'>;
   /** The club's stands from club sync; absent for a free party. */
   stands?: readonly ClubStand[] | undefined;
+  /** Others' Ask for a Hand: while one is open, its hunter's exact position is drawn. */
+  helpInbox?: Pick<HelpInbox, 'on' | 'all'>;
 };
+
+/** The hunters whose Ask for a Hand is open (not ended), by node. */
+const openHelpSenders = (inbox: MapRadio['helpInbox']) =>
+  new Set((inbox?.all ?? []).filter((h) => h.endedAt === undefined).map((h) => h.sender));
 
 const READY: ClientState = 'ready';
 
@@ -183,6 +231,10 @@ export function connectMapData(
           checkIns: radio.board.all,
           stands: radio.stands,
           checkedOutAt: (node) => radio.board.checkedOutAt(node),
+          helpOpen: (() => {
+            const open = openHelpSenders(radio.helpInbox);
+            return (node: number) => open.has(node);
+          })(),
         },
         names,
         now(),
@@ -195,6 +247,7 @@ export function connectMapData(
     radio.client.on('text', update),
     radio.client.on('appMessage', update),
     radio.board.on('change', update),
+    ...(radio.helpInbox ? [radio.helpInbox.on('change', update)] : []),
   ];
   update();
   return () => offs.forEach((off) => off());

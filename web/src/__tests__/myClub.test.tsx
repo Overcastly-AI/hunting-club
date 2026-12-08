@@ -1,6 +1,10 @@
 import {
+  APP_FEATURE_LEVEL,
   BASEMAPS,
   DAY_MS,
+  LOCATION_POLICY_LABELS,
+  LOCATION_POLICY_SET_BY_ADMIN,
+  zoneOnlyWaitsFor,
   MAP_TILE_ORIGINS,
   READOUT_LABELS,
   type MapPack,
@@ -254,5 +258,43 @@ describe('My club', () => {
     // Everything pinned on the map is a stand, or a zone's or a property's name.
     for (const marker of map.querySelectorAll(slot('groundMarker')))
       expect(marker.querySelector(`${slot('stand')}, ${slot('zoneLabel')}`)).toBeTruthy();
+  });
+});
+
+describe('Location sharing (Milestone 17)', () => {
+  const zoneChoice = () =>
+    screen.findByRole('radio', { name: new RegExp(LOCATION_POLICY_LABELS.zone) });
+
+  it("waits for Zone only until every member's app knows it, naming who from the roster", async () => {
+    const data = sampleData();
+    data.members = data.members.map((m, i) =>
+      i === 0 ? { ...m, appLevel: APP_FEATURE_LEVEL } : m,
+    );
+    await renderSignedIn(data);
+    fireEvent.click(await zoneChoice());
+    expect(await screen.findByText(zoneOnlyWaitsFor(['Ruth Keller', 'Sam Ortiz']))).toBeTruthy();
+    expect(data.club?.locationPolicy ?? 'exact').toBe('exact');
+  });
+
+  it('an admin sets Zone only once every member is up to date', async () => {
+    const data = sampleData();
+    data.members = data.members.map((m) => ({ ...m, appLevel: APP_FEATURE_LEVEL }));
+    await renderSignedIn(data);
+    fireEvent.click(await zoneChoice());
+    await waitFor(() => expect(data.club?.locationPolicy).toBe('zone'));
+    await waitFor(async () =>
+      expect((await zoneChoice()).getAttribute('aria-checked')).toBe('true'),
+    );
+  });
+
+  it('a member reads the policy and cannot change it', async () => {
+    const data = sampleData();
+    data.members[0] = { ...data.members[0]!, role: 'member' };
+    data.members[1] = { ...data.members[1]!, role: 'admin' };
+    await renderSignedIn(data);
+    expect(await screen.findByText(new RegExp(LOCATION_POLICY_SET_BY_ADMIN))).toBeTruthy();
+    expect(
+      screen.queryByRole('radio', { name: new RegExp(LOCATION_POLICY_LABELS.zone) }),
+    ).toBeNull();
   });
 });

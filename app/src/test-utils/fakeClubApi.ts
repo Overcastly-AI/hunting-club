@@ -31,6 +31,9 @@ import {
   type ClubUpdate,
   ClubUpdateSchema,
   type RedeemInviteError,
+  APP_FEATURE_LEVEL,
+  zoneOnlyWaitsFor,
+  type LocationPolicy,
 } from '@huntclub/shared';
 
 import { fixedClubSession } from '../club/fixedSession';
@@ -53,10 +56,18 @@ export function clubJoinUrl(
   inviteToken = INVITE_TOKEN,
   clubName?: string,
   channelKey = CLUB_CHANNEL_KEY,
+  /** The club's location policy, as a newer Club QR code carries it. */
+  policy?: LocationPolicy,
 ): string {
   return encodeJoinUrl({
     channelSet: clubChannelSet(channelKey),
-    target: { kind: 'club', clubId, inviteToken, ...(clubName ? { clubName } : {}) },
+    target: {
+      kind: 'club',
+      clubId,
+      inviteToken,
+      ...(clubName ? { clubName } : {}),
+      ...(policy ? { policy } : {}),
+    },
   });
 }
 
@@ -186,6 +197,10 @@ export function fakeClubApi(
     others?: Member[];
     /** The club refuses the invite, as the club API does (an expired invite, the plan off, …). */
     redeemRefusal?: RedeemInviteError;
+    /** The app level the club has for this account (this build's by default). */
+    appLevel?: number;
+    /** Members whose app is too old for Zone only: the club refuses it, as the club API does. */
+    zoneOnlyWaits?: number;
   } = {},
 ) {
   const member: Member = {
@@ -194,6 +209,8 @@ export function fakeClubApi(
     displayName: 'Max',
     initials: 'MX',
     role: options.admin ? 'admin' : 'member',
+    // This app already said it knows the location policy (sync reports it when behind).
+    appLevel: options.appLevel ?? APP_FEATURE_LEVEL,
     createdAt: ISO,
     updatedAt: ISO,
   };
@@ -244,6 +261,9 @@ export function fakeClubApi(
     // An app from before properties sends its one line here: it saves to the first property.
     updateClub: asAdmin((_clubId: string, patch: ClubUpdate) => {
       const { boundary, ...fields } = ClubUpdateSchema.parse(patch);
+      if (fields.locationPolicy === 'zone' && options.zoneOnlyWaits) {
+        throw new ClubApiRequestError('conflict', 409, zoneOnlyWaitsFor(options.zoneOnlyWaits));
+      }
       if (boundary) {
         const [first] = properties;
         if (first) first.boundary = boundary;

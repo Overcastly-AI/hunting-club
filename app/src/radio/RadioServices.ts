@@ -8,6 +8,7 @@ import {
   HarvestSharer,
   HelpInbox,
   HelpRequester,
+  LocationPrivacy,
   LocationShare,
   MemoryPartyStore,
   OverdueMonitor,
@@ -16,6 +17,7 @@ import {
   SafetyKeeper,
   MemorySafetyStore,
   StandListWatch,
+  ZonePresenceSender,
   type CoreConfig,
   ChannelApplyError,
   PartyError,
@@ -25,19 +27,30 @@ import {
   type SafetyStore,
   type SunApi,
   radioHasChannelSet,
+  type Placement,
+  type ZoneWhere,
 } from '@huntclub/core';
 import {
   Emitter,
   sameChannelSet,
   type ChannelSet,
+  type LatLon,
   type MeshClient,
   type PhonePosition,
 } from '@huntclub/mesh';
+import { MINUTE_MS, type LocationPolicy } from '@huntclub/shared';
 
 import type { BoardRadio } from '../board/BoardRadio';
 import type { ChatRadio } from '../chat/ChatRadio';
 import type { CheckInRadio } from '../checkin/CheckInRadio';
-import { clubPlaceNames, type ClubZone, type ClubStand } from '../checkin/placement';
+import {
+  clubPlaceNames,
+  placementWhere,
+  zoneWhereAt,
+  type ClubProperty,
+  type ClubZone,
+  type ClubStand,
+} from '../checkin/placement';
 import type { Audience } from '../domain/audience';
 import type { HarvestRadio } from '../harvest/HarvestRadio';
 import { memberIdentity, nodePosition, type MapNames, type MapRadio } from '../map/meshMapData';
@@ -53,6 +66,12 @@ export type RadioClub = {
   graceMinutes: number;
   stands: readonly ClubStand[];
   zones: readonly ClubZone[];
+  /** The club's properties with mesh ids: which property and zone a point is in (Zone only). */
+  properties?: readonly ClubProperty[];
+  /** The club's location policy as this phone knows it (default Exact). */
+  locationPolicy?: LocationPolicy;
+  /** Show my exact location, the hunter's own choice under Zone only. */
+  showExact?: boolean;
   /**
    * From the Club QR code (or, for an admin, the club API); put on the radio when its primary
    * channel isn't the club's.
@@ -129,6 +148,9 @@ export type RadioSetupStatus =
   'checking' | 'already' | 'applied' | 'removed' | 'failed' | 'region-unset';
 type ChannelOutcome = Exclude<RadioSetupStatus, 'checking'>;
 
+/** Our radio's own GPS fix counts as where we are for this long; then the phone's is asked. */
+const OWN_FIX_FRESH_MS = 2 * MINUTE_MS;
+
 /** Automatic tries (each connect) after which only retryRadioSetup() tries again. */
 const RADIO_SETUP_AUTO_TRIES = 3;
 
@@ -173,6 +195,10 @@ export class RadioServices extends Emitter<{ change: void }> {
   readonly location: LocationShare;
   /** The club's stand list version on the club channel (club/StandListSync); none outside a club. */
   readonly standList: StandListWatch | null;
+  /** The club's location policy, Show my exact location and an open Ask for a Hand. */
+  readonly privacy: LocationPrivacy;
+  /** Which zone we are in, said while sharing zone only (none outside a club). */
+  readonly zonePresence: ZonePresenceSender | null;
 
   // The views of the club's stands, zones and grace time: replaced by setClub().
   mapRadio!: MapRadio;
@@ -197,6 +223,8 @@ export class RadioServices extends Emitter<{ change: void }> {
   private disposed = false;
   private failedTries = 0;
   private readonly offReady: () => void;
+  /** The freshest fix the phone found (ours or the phone's), for where a check-in is. */
+  private lastFix: (LatLon & { at: number }) | undefined;
 
   /**
    * Settles once the radio carries the hunt radio profile (or failed: the radio keeps its old
@@ -237,7 +265,18 @@ export class RadioServices extends Emitter<{ change: void }> {
     };
     const graceMinutes = this.graceMinutes;
 
-    this.checkIns = new CheckInController(ctx, { clubModes: club });
+    this.privacy = new LocationPrivacy({
+      ...(clubInfo?.locationPolicy ? { policy: clubInfo.locationPolicy } : {}),
+      showExact: clubInfo?.showExact ?? false,
+    });
+    this.checkIns = new CheckInController(ctx, {
+      clubModes: club,
+      privacy: this.privacy,
+      zoneOf: (placement) => this.zoneOf(placement),
+    });
+    this.zonePresence = club
+      ? new ZonePresenceSender(ctx, { checkIns: this.checkIns, locate: () => this.locate() })
+      : null;
     this.board = new CheckInBoard(ctx);
     this.receipts = new ReceiptService(ctx, receipts).start();
     this.delivery = new DeliveryTracker(client);
@@ -291,6 +330,10 @@ export class RadioServices extends Emitter<{ change: void }> {
       ...names,
       stand: (id) => names?.stand?.(id) ?? place().stand?.(id),
       zone: (id) => names?.zone?.(id) ?? place().zone?.(id),
+      property: (id) => names?.property?.(id) ?? place().property?.(id),
+      get propertyCount() {
+        return names?.propertyCount ?? place().propertyCount;
+      },
     };
     // The primary channel is the party's, or the club's in a club; a party inside a
     // club is the secondary CLUB_PARTY_CHANNEL.
@@ -361,6 +404,8 @@ export class RadioServices extends Emitter<{ change: void }> {
     }
     this.current = next;
     const club = next.club;
+    this.privacy.setShowExact(club?.showExact ?? false);
+    if (club?.locationPolicy) this.privacy.setPolicy(club.locationPolicy);
     if (club?.renumbered) this.checkIns.renumber(club.renumbered);
     this.overdue.setGraceMinutes(this.graceMinutes);
     // Only new channels (a reset key, a new preset) are put on the radio, never the same ones
@@ -375,6 +420,37 @@ export class RadioServices extends Emitter<{ change: void }> {
     return true;
   }
 
+  /** Where our check-in is on the club's ground (a zone-only CheckIn says only this). */
+  private zoneOf(placement: Placement): ZoneWhere | undefined {
+    const club = this.current.club;
+    if (!club) return undefined;
+    const here = this.ownFix() ?? this.lastFix;
+    return placementWhere({ ...club, properties: club.properties ?? [] }, placement, here);
+  }
+
+  /** Our radio's own fresh GPS fix, if it has one. */
+  private ownFix(): (LatLon & { at: number }) | undefined {
+    const mine = this.client.nodes.get(this.client.myNodeNum);
+    const at = mine ? nodePosition(mine) : undefined;
+    const now = this.options.now?.() ?? Date.now();
+    return at && now - at.heardAt < OWN_FIX_FRESH_MS
+      ? { lat: at.lat, lon: at.lon, at: at.heardAt }
+      : undefined;
+  }
+
+  /** Which property and zone the freshest fix puts us in (ZonePresence), never a point sent. */
+  private async locate(): Promise<ZoneWhere | undefined> {
+    const club = this.current.club;
+    let fix = this.ownFix();
+    if (!fix && this.options.phoneFix) {
+      const phone = await this.options.phoneFix().catch(() => null);
+      if (phone) fix = { lat: phone.lat, lon: phone.lon, at: phone.time };
+    }
+    if (!fix || !club || this.disposed) return undefined;
+    this.lastFix = fix;
+    return zoneWhereAt({ properties: club.properties ?? [], zones: club.zones }, fix);
+  }
+
   /** The views that carry the club's stands, zones and grace time (new objects each time). */
   private buildClubViews(): void {
     const club = this.current.club;
@@ -382,6 +458,7 @@ export class RadioServices extends Emitter<{ change: void }> {
     this.mapRadio = {
       client: this.client,
       board: this.board,
+      helpInbox: this.helpInbox,
       ...(club ? { stands: club.stands } : {}),
     };
     this.checkInRadio = {
@@ -397,6 +474,7 @@ export class RadioServices extends Emitter<{ change: void }> {
               nameOf: (node: number) =>
                 memberIdentity(this.client.nodes.get(node), node, this.names).displayName,
             },
+            sharing: this.checkIns,
           }
         : {}),
     };
@@ -462,6 +540,7 @@ export class RadioServices extends Emitter<{ change: void }> {
     // First, so what the services stop below is kept as it was, for the next ones.
     this.safety.dispose();
     this.location.dispose();
+    this.zonePresence?.dispose();
     this.checkIns.dispose();
     this.party.dispose();
     this.overdue.stop();
