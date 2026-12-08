@@ -377,7 +377,7 @@ const DRAWN_OVERLAYS: Record<DrawnOverlayId, DrawnOverlayEntry> = {
       accuracy:
         "Lines come from each agency and can be off by tens of feet or more; small tracts and easements may be missing. The access categories are approximate, and many local parks are unreviewed. Shading does not mean you may hunt there: check the managing agency's rules.",
     },
-    vintage: `${PADUS_RELEASE.name}, published March 2025`,
+    vintage: `${PADUS_RELEASE.name}, published ${PADUS_RELEASE.published}`,
     defaultOpacity: 'medium',
     legend: PUBLIC_LAND_LEGEND,
   },

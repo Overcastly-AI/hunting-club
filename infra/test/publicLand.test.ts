@@ -24,17 +24,17 @@ import { TILE_REGIONS } from '@huntclub/shared/tileRegions';
 import { archiveStatus, uploadTarget } from '../src/tileBuild/cli';
 
 describe('the PAD-US downloads', () => {
-  it("read each state's official 4.1 zip once, within the regions that read it", () => {
+  it("read each state's official PAD-US 4.0 zip once (4.1 has no public direct link), within the regions that read it", () => {
     expect(stateExtracts(['alabama', 'dev-clubs'])).toEqual([
       { state: 'AL', bounds: TILE_REGIONS.alabama!.bounds },
       { state: 'IL', bounds: SAMPLE_PACK.bounds },
     ]);
     expect(padusStateUrl('AL')).toBe(
-      'https://www.sciencebase.gov/catalog/file/get/6759abcfd34edfeb8710a004?name=PADUS4_1_State_AL_GDB_KMZ.zip',
+      'https://www.sciencebase.gov/catalog/file/get/652d4f80d34e44db0e2ee45c?name=PADUS4_0_State_AL_GDB.zip',
     );
     expect(padusStateLayer('AL')).toEqual({
-      gdb: 'PADUS4_1_StateAL.gdb',
-      layer: 'PADUS4_1Fee_State_AL',
+      gdb: 'PADUS4_0_StateAL.gdb',
+      layer: 'PADUS4_0Fee_State_AL',
     });
   });
 
@@ -55,8 +55,8 @@ describe('the PAD-US downloads', () => {
     expect(args).toContain('-makevalid');
     expect(args.slice(-3)).toEqual([
       'AL.geojsonl',
-      '/vsizip/AL.zip/PADUS4_1_StateAL.gdb',
-      'PADUS4_1Fee_State_AL',
+      '/vsizip/AL.zip/PADUS4_0_StateAL.gdb',
+      'PADUS4_0Fee_State_AL',
     ]);
   });
 });

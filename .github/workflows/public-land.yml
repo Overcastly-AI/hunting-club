@@ -1,7 +1,7 @@
 name: Public land
 
 # Public land as our own vector tiles (the UI Director's request, 2026-12-06): the official USGS
-# PAD-US 4.1 state downloads (ScienceBase, public domain) -> ogr2ogr (the fee lands, the legend's
+# PAD-US 4.0 state downloads (ScienceBase, public domain; PADUS_RELEASE) -> ogr2ogr (the fee lands, the legend's
 # fields) -> tippecanoe -> one vector PMTiles archive on the tile host
 # (public-land/<version>/public-land.pmtiles). GDAL and tippecanoe come from Ubuntu's apt; nothing
 # runs anywhere but these runners (free minutes, no always-on compute). What it covers and the

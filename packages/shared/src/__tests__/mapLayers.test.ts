@@ -290,9 +290,9 @@ describe('public land', () => {
     });
     expect(layerBadge(layer, true)).toBe(NEEDS_SIGNAL_BADGE);
     expect(layer.info.source).toBe(
-      'USGS Gap Analysis Project, PAD-US 4.1 (public domain), tiled by Hunt Club Mesh',
+      'USGS Gap Analysis Project, PAD-US 4.0 (public domain), tiled by Hunt Club Mesh',
     );
-    expect(layer.vintage).toBe('PAD-US 4.1, published March 2025');
+    expect(layer.vintage).toBe('PAD-US 4.0, published April 2024');
   });
 
   it('says how far to trust it, and never that a hunter may hunt there', () => {

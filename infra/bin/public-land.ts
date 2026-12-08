@@ -8,7 +8,7 @@
 //   node ../scripts/run-ts.mjs bin/public-land.ts verify --file public-land.pmtiles|URL [--at lon,lat]
 //   node ../scripts/run-ts.mjs bin/public-land.ts target [env]  # bucket, key, upload role
 //
-// PUBLIC_LAND_CLEAN=1 deletes each state's zip once it is read (a national build's 9 GB of zips
+// PUBLIC_LAND_CLEAN=1 deletes each state's zip once it is read (a national build's 2.7 GB of zips
 // would crowd the runner's disk). The Public land workflow (.github/workflows/public-land.yml)
 // runs exactly these.
 import { existsSync, mkdirSync, rmSync, statSync } from 'node:fs';
