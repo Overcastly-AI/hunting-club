@@ -5,7 +5,7 @@ import Svg, { Path } from 'react-native-svg';
 import { makeUiStyles, uiText, useUiTheme } from '../../theme';
 import { hitSlop } from '../../ui';
 import { compassWord } from '../geo';
-import { GROUP_CELL, groupSurface } from './MapControls';
+import { GROUP_CELL, GROUP_WIDTH, groupSurface } from './MapControls';
 
 /** The compass's words: its spoken name, what a tap does, and which way the map faces. */
 export const COMPASS_WORDS = {
@@ -33,11 +33,17 @@ export const isRotated = (bearing: number) => {
 /** The compass's height: one group cell inside the group's edge. */
 export const COMPASS_HEIGHT = GROUP_CELL.height + 2 * UI_BORDER_WIDTH;
 
-/** The dial inside the cell's edge: it turns about its middle. */
+/** The dial inside the cell's edge: it turns about its middle. A square: it has no name under it. */
 export const COMPASS_DIAL = {
-  width: GROUP_CELL.width,
+  width: mapChrome.iconGroup.cell,
   height: GROUP_CELL.height,
 } as const;
+
+/** The compass's width: its square dial inside the group's edge (narrower than the named cells). */
+export const COMPASS_WIDTH = COMPASS_DIAL.width + 2 * UI_BORDER_WIDTH;
+
+/** How far in from the group's right edge the compass sits, so it is centred under the group. */
+export const COMPASS_INSET = (GROUP_WIDTH - COMPASS_WIDTH) / 2;
 
 /** How far from the dial's middle it may draw: half its width, so no bearing clips it. */
 export const COMPASS_REACH = COMPASS_DIAL.width / 2;
@@ -101,7 +107,7 @@ export function MapCompass({ bearing, live, onPress }: Props) {
       accessibilityHint={COMPASS_WORDS.hint}
       accessibilityValue={{ text: COMPASS_WORDS.facing(bearing) }}
       onPress={onPress}
-      hitSlop={hitSlop(GROUP_CELL.height, GROUP_CELL.width)}
+      hitSlop={hitSlop(COMPASS_DIAL.height, COMPASS_DIAL.width)}
       style={({ pressed }) => [styles.cell, pressed && styles.pressed]}
     >
       <Animated.View
@@ -142,7 +148,7 @@ export function MapCompass({ bearing, live, onPress }: Props) {
 
 const useStyles = makeUiStyles((ui) => ({
   // One icon group cell on its own: the group's surface, one cell tall inside its edge.
-  cell: { ...groupSurface(ui), height: COMPASS_HEIGHT },
+  cell: { ...groupSurface(ui), width: COMPASS_WIDTH, height: COMPASS_HEIGHT },
   pressed: { backgroundColor: ui.colors.accent },
   dial: { width: COMPASS_DIAL.width, height: COMPASS_DIAL.height },
   fill: { position: 'absolute', top: 0, left: 0 },

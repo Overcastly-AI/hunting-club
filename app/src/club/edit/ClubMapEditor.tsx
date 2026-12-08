@@ -2,12 +2,10 @@ import {
   EDIT_PADDING,
   isShortWindow,
   mapChrome,
-  openMapInsets,
   sheetCovers,
   sheetLayout,
   type MapInsets,
   type SheetDetent,
-  type SheetLayout,
 } from '@huntclub/design';
 import type { LatLon } from '@huntclub/mesh';
 import {
@@ -20,13 +18,14 @@ import {
   keepHiddenLegends,
   MAP_RESET_CAMERA,
   mapLegends,
-  clubMapOpening,
+  mapOpeningKey,
   mapResetTarget,
   openLegend,
   overlayOpacity,
   showLegend,
   toggleLegend,
   type LayerChoices,
+  type MapOpening,
   type MapResetTarget,
   type OverlayId,
   type PlaceResult,
@@ -93,7 +92,6 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { OptionButtons } from '../../components/OptionButtons';
-import { CONTINENTAL_US_VIEW } from '../../map/basemaps';
 import { MapStyleThemeProvider } from '../../map/mapStyleTheme';
 import { useMapStyle } from '../../map/useMapStyle';
 import { clubPackFor, propertyBounds } from '../../map/clubGround';
@@ -109,6 +107,8 @@ import { mapLabels } from '../../map/mapLabels';
 import { flyToPlace, flyToPosition, initialViewOf, moveCameraTo } from '../../map/resetCamera';
 import { useSavedMaps } from '../../map/useMapPacks';
 import { useYourLocation } from '../../map/useYourLocation';
+import { useMapOpening } from '../../map/useMapOpening';
+import { FindMeControl } from '../../map/components/FindMeControl';
 import { useReduceMotion } from '../../hooks/useReduceMotion';
 import { cameraViewOf, groundPoint, type CameraView } from '../../map/geo';
 import { makeUiStyles, spacing, uiText, useTextScale } from '../../theme';
@@ -127,6 +127,7 @@ import {
   openMapCross,
   PanelStatus,
   PanelTools,
+  openMapPadding,
   PILL_BOTTOM,
   PillButton,
   ProblemText,
@@ -277,22 +278,15 @@ export function ClubMapEditor({
   const peekFooter = sheetLayout(sheetMap, 'peek', 'editor', short).footer;
   // The icon group and the search plate sit under the pill.
   const chromeTop = mapTop + PILL_BOTTOM + spacing.sm;
-  // The open map (openMapInsets, the web's rule): under the pill (the map's width here), clear
-  // of the sheet, in the safe area; the editor fits the property into it, the cross at its middle.
-  const open = (pad: number, at: SheetLayout = sheet) =>
-    openMapInsets(at, { top: PILL_BOTTOM, pad, pillWidth: Infinity });
-  const onScreen = (o: MapInsets) => ({
-    top: mapTop + o.top,
-    right: insets.right + o.right,
-    bottom: insets.bottom + o.bottom,
-    left: insets.left + o.left,
-  });
+  // The open map (openMapPadding): the editor fits the property into it, the cross at its middle.
+  const safe = { top: mapTop, right: insets.right, bottom: insets.bottom, left: insets.left };
   const cross = openMapCross(sheetMap, sheet, { top: mapTop, left: insets.left });
   const atCross = frame ? groundPoint(cross, frame.view, frame.size) : null;
 
-  // Where the editor opens, and where Find me / Reset goes: the shared mapResetTarget (you, when
-  // location is already allowed and the phone has a fix; else the club's ground; else the area
-  // saved here last). With none of them it asks the admin to find their land.
+  // Where the editor opens: the shared mapOpening (the club's ground; else you, when location is
+  // already allowed and the phone has a fix; else where the phone last was; else the area saved
+  // here last; else the phone's region, where it asks the admin to find their land). Find me (the
+  // reset) goes to the shared mapResetTarget.
   const { position: you, locate } = useYourLocation({ watchIfAllowed: true });
   const savedMaps = useSavedMaps();
   const ground = plan
@@ -304,21 +298,18 @@ export function ClubMapEditor({
       })
     : undefined;
   const target = mapResetTarget({ you, ground, savedMaps });
-  // It opens on the club's ground (clubMapOpening), as the web admin's club map does.
-  const opensOn = clubMapOpening({ you, ground, savedMaps });
-  const fitPadding = () => onScreen(open(EDIT_PADDING));
+  // It opens on the club's ground, as the web admin's club map does.
+  const opensOn = useMapOpening({ ground, you, savedMaps });
+  const fitPadding = () => openMapPadding(sheet, EDIT_PADDING, safe);
   const stayPut = () =>
     view &&
     cameraRef.current?.easeTo({ center: [view.center.lon, view.center.lat], ...MAP_RESET_CAMERA });
-  const moveTo = (to: MapResetTarget, at?: { duration: number }) =>
+  const moveTo = (to: MapResetTarget | MapOpening, at?: { duration: number }) =>
     moveCameraTo(cameraRef.current, to, fitPadding(), stayPut, at);
   // A better place arriving (the fix, the saved areas) moves the map there, until the admin moves
   // it by hand or opens an editor.
   const movedByHand = useRef(false);
-  const targetKey =
-    opensOn.kind === 'none'
-      ? null
-      : `${opensOn.kind === 'you' ? 'you' : `${opensOn.kind}:${opensOn.bounds.join(',')}`}`;
+  const targetKey = mapOpeningKey(opensOn);
   const openOnTarget = useEffectEvent(() => {
     if (!movedByHand.current && !edit && plan)
       moveTo(opensOn, opensOn.kind === 'you' ? undefined : { duration: 0 });
@@ -331,7 +322,7 @@ export function ClubMapEditor({
   const [locating, setLocating] = useState(false);
   const [locationNote, setLocationNote] = useState<string | null>(null);
   const searching =
-    !edit && (overMap === 'search' || (!!plan && asksToFindLand(target) && !findLandClosed));
+    !edit && (overMap === 'search' || (!!plan && asksToFindLand(opensOn) && !findLandClosed));
   const closeSearch = () => {
     setOverMap(null);
     setFindLandClosed(true);
@@ -343,6 +334,7 @@ export function ClubMapEditor({
     const position = await locate();
     if (position) flyToPosition(cameraRef.current, position);
   };
+  const findMeFound = useCallback((at: LatLon) => flyToPosition(cameraRef.current, at), []);
   const goToYou = async () => {
     setLocating(true);
     setLocationNote(null);
@@ -374,8 +366,25 @@ export function ClubMapEditor({
     // The editor opens at its peek, so the area fits the open map above (or beside) the peek.
     const peek = sheetLayout(sheetMap, 'peek', 'editor', short);
     if (fit)
-      setFit({ bounds: polygonBounds(fit.boundary), padding: onScreen(open(EDIT_PADDING, peek)) });
+      setFit({
+        bounds: polygonBounds(fit.boundary),
+        padding: openMapPadding(peek, EDIT_PADDING, safe),
+      });
   };
+  // Starting to draw or place with only the region to go on (no ground, no fix, no last place):
+  // look for the admin once (explaining and asking the first time), so drawing starts near them,
+  // not a few states out (owner, 2026-12-08). A fix that comes in late moves the map only if the
+  // admin has not moved it by hand meanwhile.
+  const lookedForYou = useRef(false);
+  const lookForYouOnce = useEffectEvent(() => {
+    if (lookedForYou.current || !asksToFindLand(opensOn)) return;
+    lookedForYou.current = true;
+    void locate().then((at) => at && !movedByHand.current && findMeFound(at));
+  });
+  const editing = edit !== null;
+  useEffect(() => {
+    if (editing) lookForYouOnce();
+  }, [editing]);
   const editArea = (area: PlanArea) => begin(areaEdit(area), area);
   const openArea = (id: string) => {
     const area = plan?.areas.find((a) => a.id === id);
@@ -671,10 +680,7 @@ export function ClubMapEditor({
             onRegionDidChange={onRegionDidChange}
             onPress={onMapPress}
           >
-            <Camera
-              ref={cameraRef}
-              initialViewState={initialViewOf(opensOn, fitPadding(), CONTINENTAL_US_VIEW)}
-            />
+            <Camera ref={cameraRef} initialViewState={initialViewOf(opensOn, fitPadding())} />
             <AreasLayer
               id="club-areas"
               areas={shownAreas}
@@ -752,9 +758,15 @@ export function ClubMapEditor({
 
       {edit || moving ? <Cross at={cross} /> : null}
 
-      {/* At rest: Layers, Find me / Reset and Search for a place, under the pill (editing hides
-          them, as on the web). */}
-      {edit || moving ? null : (
+      {/* At rest: Layers, Find me (the reset) and Search for a place, under the pill. Editing
+          hides them, as on the web, but keeps Find me: drawing near you starts there. */}
+      {edit || moving ? (
+        <FindMeControl
+          locate={locate}
+          onFound={findMeFound}
+          style={[styles.stack, { top: chromeTop, right: insets.right + mapChrome.inset }]}
+        />
+      ) : (
         <View
           testID="map-chrome-stack"
           pointerEvents="box-none"
@@ -986,6 +998,7 @@ function movePanel(props: { onPutAtCross: () => void; canPutAtCross: boolean }):
         label={PUT_AT_CROSS}
         disabled={!props.canPutAtCross}
         onPress={props.onPutAtCross}
+        words
       />
     ),
     body: <HowText>{STAND_MOVE.how}</HowText>,
@@ -1012,6 +1025,7 @@ function standPanel(props: {
         label={PUT_AT_CROSS}
         disabled={!props.canPutAtCross}
         onPress={props.onPutAtCross}
+        words
       />
     ),
     body: (

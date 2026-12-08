@@ -28,6 +28,8 @@ export const editCopy = {
   /** The resting sheet's list of the club's areas, each opening in the area editor. */
   areas: 'Areas',
   moveToCross: 'Move corner to the cross',
+  /** Its short name under its icon (part of the spoken one). */
+  moveToCrossShort: 'Move corner',
   lineHow: {
     open: 'Tap the map to add corners, or move the map and use Add corner. Tap the first corner to close the shape.',
     closed: `Drag a corner to move it, or select it, move the map and use Move corner to the cross. ${MOVE_SHAPE_HOW} Done saves the shape.`,

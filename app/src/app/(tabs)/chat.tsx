@@ -1,22 +1,31 @@
 import { useIsFocused, useLocalSearchParams } from 'expo-router';
 import { useEffect, useMemo, useState } from 'react';
 
-import { ChatScreen, openingFor } from '../../chat/ChatScreen';
+import { ChatScreen, openingFor, type ChatOpening } from '../../chat/ChatScreen';
 import type { ConversationKey } from '../../chat/model';
 import { conversationParam, type ChatRouteParams } from '../../chat/routes';
-import { unreadStore } from '../../chat/unread';
+import { firstUnreadIn, unreadStore } from '../../chat/unread';
 import { screenshotMode } from '../../screenshot';
 import { SHOT_PARAM } from '../../screenshot/shotParam';
 
 export default function ChatTab() {
   // The shot param is read only by the dev-only screenshot mode (null in every other build).
   const params = useLocalSearchParams<ChatRouteParams & { [SHOT_PARAM]?: string }>();
-  // A tapped notification's conversation; each tap (its message) opens it again.
+  // A tapped notification's conversation, or the first unread's; each tap (its message) opens
+  // it again, at its oldest unread message (else the notice's own). Or the pick of conversations
+  // with unread (the Chat tab tapped with unread in several).
   const conversation = conversationParam(params.conversation);
   const opening = useMemo(
-    () => (conversation ? openingFor(conversation) : undefined),
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- a new message is a new opening
-    [conversation, params.message],
+    (): ChatOpening | undefined =>
+      params.pick
+        ? { pick: true }
+        : conversation
+          ? openingFor(
+              conversation,
+              firstUnreadIn(unreadStore.list(), conversation, params.message),
+            )
+          : undefined,
+    [conversation, params.message, params.pick],
   );
   // The conversation on screen is read while this tab is in front.
   const focused = useIsFocused();

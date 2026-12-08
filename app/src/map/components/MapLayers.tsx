@@ -47,7 +47,7 @@ type Props = {
   now: number;
   /** Which layers the hunter has switched on (Map layers sheet). */
   layers?: LayerChoices['on'];
-  /** Rings only, no labels or stands: the chat’s strip of map. */
+  /** No stands: the chat’s strip of map (its hunters still have their names, as placed). */
   compact?: boolean;
   /**
    * The Map tab: the stands that show their name and on which side (`mapLabels`); the rest are
@@ -61,7 +61,7 @@ type Props = {
   /**
    * The hunters whose label shows and on which side (`mapLabels`: placed with the stands' and
    * areas' names so none overlap); the rest are rings only. Unset: every hunter has a label on
-   * the right (unless `compact`).
+   * the right.
    */
   hunterLabels?: ReadonlyMap<string, LabelSide>;
 };
@@ -116,7 +116,7 @@ export function MapLayers({
                 <HunterMarker
                   hunter={hunter}
                   now={now}
-                  compact={compact || !side}
+                  compact={!side}
                   labelSide={side ?? 'right'}
                 />
               </Marker>

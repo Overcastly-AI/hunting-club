@@ -7,7 +7,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useClubGround, useClubMapPacks } from '../../club/ClubProvider';
 import { DEFAULT_LAYER_CHOICES } from '@huntclub/shared';
 
-import { CONTINENTAL_US_VIEW, DEFAULT_BASEMAP_LAYER } from '../../map/basemaps';
+import { DEFAULT_BASEMAP_LAYER } from '../../map/basemaps';
 import { useMapStyle } from '../../map/useMapStyle';
 import { AreaNames, AreasLayer } from '../../map/components/AreasLayer';
 import { FLAT_NORTH_UP, MAP_CHROME_OFF, MapLayers } from '../../map/components/MapLayers';
@@ -17,6 +17,8 @@ import { createMapDataStore, useMapData } from '../../map/dataSource';
 import { useFramedBounds } from '../../map/useFramedBounds';
 import { usePlacedLabels } from '../../map/usePlacedLabels';
 import { connectMapData, nodePosition } from '../../map/meshMapData';
+import { initialViewOf } from '../../map/resetCamera';
+import { useMapOpening } from '../../map/useMapOpening';
 import { useIncomingAlerts } from '../../safety/hooks';
 import type { BoardRadio } from '../BoardRadio';
 import { boardFramePoints } from '../boardFrame';
@@ -60,6 +62,8 @@ export function BoardMap({ radio, now }: { radio: BoardRadio | null; now: number
       clubhouse: self ? nodePosition(self) : undefined,
     }),
   );
+  // Nobody and nothing to frame yet: where every map opens (the phone's last place or region).
+  const opening = useMapOpening();
   const padding = useMemo(
     () => ({
       top: insets.top + ROOM.top,
@@ -83,7 +87,7 @@ export function BoardMap({ radio, now }: { radio: BoardRadio | null; now: number
       {bounds ? (
         <Camera bounds={bounds} padding={padding} duration={1000} />
       ) : (
-        <Camera initialViewState={CONTINENTAL_US_VIEW} />
+        <Camera initialViewState={initialViewOf(opening, padding)} />
       )}
       {areas ? <AreasLayer areas={areas} onLight={onLight} /> : null}
       {ground?.boundary ? <PropertyLineLayer id="club-line" shape={ground.boundary} /> : null}

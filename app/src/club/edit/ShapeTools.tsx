@@ -4,6 +4,7 @@ import {
   canClose,
   canMoveShape,
   DRAW_TOOLS,
+  DRAW_TOOL_SHORT,
   drawProblem,
   drawStillNeeded,
   formatAcres,
@@ -86,6 +87,25 @@ export function openMapCross(
   };
 }
 
+/**
+ * The open map's padding on the screen (openMapInsets, the web's rule): under the pill (the
+ * map's width here), clear of the sheet, `pad` in from each edge, inside the safe area (`safe`,
+ * with the map's top). A drawing map fits a ground or an area into it.
+ */
+export function openMapPadding(
+  sheet: SheetLayout,
+  pad: number,
+  safe: { top: number; right: number; bottom: number; left: number },
+) {
+  const o = openMapInsets(sheet, { top: PILL_BOTTOM, pad, pillWidth: Infinity });
+  return {
+    top: safe.top + o.top,
+    right: safe.right + o.right,
+    bottom: safe.bottom + o.bottom,
+    left: safe.left + o.left,
+  };
+}
+
 /** What a mode puts in the sheet: its one line, the draw bar (the peek) and its fields. */
 export type Panel = { status: string; actions: ReactNode; body: ReactNode };
 
@@ -118,6 +138,7 @@ export function shapePanel(props: {
           <Tool
             icon={Plus}
             label={DRAW_TOOLS.add}
+            short={DRAW_TOOL_SHORT.add}
             disabled={!atCross}
             onPress={() => atCross && dispatch({ type: 'add', at: lonLat(atCross) })}
           />
@@ -125,6 +146,7 @@ export function shapePanel(props: {
         <Tool
           icon={Crosshair}
           label={editCopy.moveToCross}
+          short={editCopy.moveToCrossShort}
           disabled={selected === null || !atCross}
           onPress={() =>
             selected !== null &&
@@ -135,18 +157,21 @@ export function shapePanel(props: {
         <Tool
           icon={Undo2}
           label={DRAW_TOOLS.undo}
+          short={DRAW_TOOL_SHORT.undo}
           disabled={!state.history.length}
           onPress={() => dispatch({ type: 'undo' })}
         />
         <Tool
           icon={CircleMinus}
           label={DRAW_TOOLS.remove}
+          short={DRAW_TOOL_SHORT.remove}
           disabled={selected === null}
           onPress={() => selected !== null && dispatch({ type: 'remove', index: selected })}
         />
         <Tool
           icon={Move}
           label={DRAW_TOOLS.moveShape}
+          short={DRAW_TOOL_SHORT.moveShape}
           disabled={!canMoveShape(state) || !atCross}
           onPress={() =>
             atCross && dispatch({ type: 'moveShape', to: lonLat(atCross), record: true })
@@ -157,6 +182,7 @@ export function shapePanel(props: {
           <Tool
             icon={Pentagon}
             label={DRAW_TOOLS.close}
+            short={DRAW_TOOL_SHORT.close}
             disabled={!canClose(state)}
             onPress={() => dispatch({ type: 'close' })}
           />
@@ -200,16 +226,21 @@ export function LabelText({ text }: { text: string }) {
   return <Text style={styles.label}>{text}</Text>;
 }
 
-/** A draw tool: a 48 px icon button with its name spoken (as the web's draw bar), or with words. */
-export function Tool(props: {
-  icon: typeof Plus;
-  label: string;
-  onPress: () => void;
-  disabled?: boolean;
-  /** Its name beside the icon (the resting sheet's two actions), not only spoken. */
-  words?: boolean;
-}) {
-  return (
+/**
+ * A draw tool: its name spoken (as the web's draw bar) and drawn, either beside the icon
+ * (`words`: the resting sheet's actions, a lone Put at the cross) or, in the draw bar, as its
+ * short name under a 48 px icon button (owner, 2026-12-08: icons alone were not understood).
+ */
+export function Tool(
+  props: {
+    icon: typeof Plus;
+    label: string;
+    onPress: () => void;
+    disabled?: boolean;
+  } & ({ words: true; short?: never } | { words?: never; short: string }),
+) {
+  const styles = useStyles();
+  const button = (
     <Button
       variant="outline"
       size={props.words ? 'default' : 'icon'}
@@ -218,6 +249,20 @@ export function Tool(props: {
       onPress={props.onPress}
       {...(props.disabled ? { disabled: true } : {})}
     />
+  );
+  if (props.words) return button;
+  return (
+    <View style={styles.tool}>
+      {button}
+      <Text
+        testID="tool-short-label"
+        style={[styles.toolShort, props.disabled && styles.toolShortOff]}
+        accessibilityElementsHidden
+        importantForAccessibility="no"
+      >
+        {props.short}
+      </Text>
+    </View>
   );
 }
 
@@ -272,10 +317,15 @@ const useStyles = makeUiStyles((ui) => ({
     flexDirection: 'row',
     flexWrap: 'wrap',
     alignItems: 'center',
-    // 40 px buttons 8 apart: their 48 hit areas touch but never overlap.
-    gap: spacing.sm,
+    // Each tool's column is wider than its 48 px hit area, so they never overlap.
+    columnGap: 0,
+    rowGap: spacing.sm,
     paddingBottom: spacing.xs,
   },
+  // A draw tool: its button over its short name, in a column wide enough for two short lines.
+  tool: { width: mapChrome.drawTool.width, alignItems: 'center', gap: spacing.xs },
+  toolShort: { ...uiText('badge'), color: ui.colors.foreground, textAlign: 'center' },
+  toolShortOff: { color: ui.colors['muted-foreground'] },
   // Its own width, at the start of the row (not stretched across the sheet).
   startOver: { flexDirection: 'row' },
   how: { ...uiText('body'), color: ui.colors.foreground, flexShrink: 1, flexGrow: 1 },

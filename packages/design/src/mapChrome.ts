@@ -92,6 +92,20 @@ export const mapChrome = {
    */
   iconGroup: {
     cell: sizes.minTapTarget,
+    /**
+     * The app's cells are this wide, so each icon has its short name drawn under it ("Layers",
+     * "Find me", "Property", "Search": the longest, Property, is 51 px in Archivo 500 at 13 px).
+     * Owner, 2026-12-08: icons alone were not understood. Still `cell` tall at least.
+     */
+    labelledWidth: 52,
+  },
+  /**
+   * The app's draw bar (drawing a property line, an area or a shared shape): each tool is a
+   * column this wide, its 48 px button over its short name in up to two 13 px lines ("Move /
+   * corner"). Six fit across a 375 px phone's sheet; their hit areas never overlap.
+   */
+  drawTool: {
+    width: 56,
   },
   /**
    * The app's compass (MapCompass): one more icon group cell under the group, on its surface and

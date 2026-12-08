@@ -6,6 +6,7 @@ import {
   DELETE_CONFIRM,
   DRAW_SUBJECTS,
   DRAW_TOOLS,
+  DRAW_TOOL_SHORT,
   drawTitle,
   EDIT_MENU,
   EDIT_PILL,
@@ -50,8 +51,9 @@ import { ChevronRight } from 'lucide-react-native';
 import { StyleSheet, Text } from 'react-native';
 
 import { CENTER_ON_ME_ZOOM, groundPoint } from '../../../map/geo';
-import { CONTINENTAL_US_VIEW } from '../../../map/basemaps';
+import { REGION_START } from '../../../map/useMapOpening';
 import { CONTROL_LABELS } from '../../../map/components/MapControls';
+import { FIND_ME_HINT } from '../../../map/components/FindMeControl';
 import { RESET_LAYERS } from '../../../map/components/LayersSheet';
 import { iconsOf } from '../../../test-utils/icons';
 import { fakeCamera } from '../../../test-utils/fakeMapLibre';
@@ -311,6 +313,70 @@ describe('the property line', () => {
     await fireEvent.press(screen.getByLabelText('Corner 2 of 2'));
     await fireEvent.press(screen.getByLabelText(editCopy.moveToCross));
     expect(screen.getAllByTestId('corner')).toHaveLength(2);
+  });
+
+  it('names every draw tool under its icon, not only aloud (owner, 2026-12-08)', async () => {
+    await openEditor('admin');
+    await fromMenu(editCopy.drawLine);
+    const shown = screen
+      .getAllByTestId('tool-short-label', { includeHiddenElements: true })
+      .map((t) => t.props.children);
+    expect(shown).toEqual([
+      DRAW_TOOL_SHORT.add,
+      editCopy.moveToCrossShort,
+      DRAW_TOOL_SHORT.undo,
+      DRAW_TOOL_SHORT.remove,
+      DRAW_TOOL_SHORT.moveShape,
+      DRAW_TOOL_SHORT.close,
+    ]);
+    // Each short name is the start of the name said aloud.
+    const said = [
+      DRAW_TOOLS.add,
+      editCopy.moveToCross,
+      DRAW_TOOLS.undo,
+      DRAW_TOOLS.remove,
+      DRAW_TOOLS.moveShape,
+      DRAW_TOOLS.close,
+    ];
+    shown.forEach((short, i) => expect(said[i]!.startsWith(short)).toBe(true));
+  });
+
+  it('keeps Find me while drawing: it centres on you, and stays put when location is refused', async () => {
+    await openEditor('admin');
+    await fromMenu(editCopy.drawLine);
+    const findMe = screen.getByRole('button', { name: CONTROL_LABELS.findMe });
+    expect(findMe.props.accessibilityHint).toBe(FIND_ME_HINT);
+    fakeCamera.flyTo.mockClear();
+    // Refused (or no fix in time): the map stays where it is.
+    mockLocation.locate.mockResolvedValue(null);
+    await fireEvent.press(findMe);
+    await waitFor(() => expect(mockLocation.locate).toHaveBeenCalled());
+    expect(fakeCamera.flyTo).not.toHaveBeenCalled();
+    // Found (GPS needs no signal): the map flies there, still drawing.
+    mockLocation.locate.mockResolvedValue({ lat: 32.84, lon: -83.63 });
+    await fireEvent.press(findMe);
+    await waitFor(() =>
+      expect(fakeCamera.flyTo).toHaveBeenCalledWith(
+        expect.objectContaining({ center: [-83.63, 32.84], zoom: CENTER_ON_ME_ZOOM }),
+      ),
+    );
+    expect(screen.getByText(EDIT_PILL.done)).toBeTruthy();
+  });
+
+  it('with only the region to go on, looks for the admin once as drawing starts', async () => {
+    await openEditor('admin', { stands: [] });
+    await fireEvent.press(await screen.findByLabelText(FIND_YOUR_LAND.dismiss));
+    mockLocation.locate.mockResolvedValue({ lat: 32.84, lon: -83.63 });
+    fakeCamera.flyTo.mockClear();
+    await fromMenu(editCopy.drawLine);
+    await waitFor(() =>
+      expect(fakeCamera.flyTo).toHaveBeenCalledWith(
+        expect.objectContaining({ center: [-83.63, 32.84], zoom: CENTER_ON_ME_ZOOM }),
+      ),
+    );
+    await fireEvent.press(screen.getByText(EDIT_PILL.cancel));
+    await fromMenu(editCopy.drawLine);
+    expect(mockLocation.locate).toHaveBeenCalledTimes(1);
   });
 
   it('cancels without saving', async () => {
@@ -936,7 +1002,7 @@ describe('finding the land (UAT 2026-12-05: "How am I supposed to find my land o
   it('asks to find the land with no ground and no fix, never the whole US in silence', async () => {
     await openEditor('admin', { stands: [] });
     await screen.findByTestId('map');
-    expect(opened()).toEqual(CONTINENTAL_US_VIEW);
+    expect(opened()).toEqual(REGION_START);
     expect(screen.getByText(FIND_YOUR_LAND.title)).toBeTruthy();
     expect(screen.getByText(FIND_YOUR_LAND.line)).toBeTruthy();
     expect(screen.getByLabelText(PLACE_SEARCH_WORDS.field)).toBeTruthy();

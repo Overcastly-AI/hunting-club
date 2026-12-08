@@ -1,8 +1,8 @@
-import { router } from 'expo-router';
 import { useEffect, useRef } from 'react';
 
 import { chatStore } from '../chat/chatStore';
 import { nodePosition } from '../map/meshMapData';
+import { openAppUrl } from '../navigation/openAppUrl';
 import { alertStore } from '../safety/alertStore';
 import { useSafetyRadio } from '../safety/hooks';
 import {
@@ -12,8 +12,6 @@ import {
   connectNoticeTaps,
   connectStillOutNotices,
 } from './connect';
-
-const openUrl = (url: string) => router.navigate(url as Parameters<typeof router.navigate>[0]);
 
 /**
  * Mounted once over the tabs, beside SafetyLayer and ChatConnector: while the hunter is away from
@@ -30,7 +28,7 @@ export function NoticeConnector() {
     radioRef.current = radio;
   }, [radio]);
 
-  useEffect(() => connectNoticeTaps(openUrl), []);
+  useEffect(() => connectNoticeTaps(openAppUrl), []);
   useEffect(
     () =>
       connectAlertNotices(alertStore, () => {

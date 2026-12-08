@@ -8,10 +8,13 @@ import {
   type AppMessage,
   type LatLon,
 } from '@huntclub/mesh';
-import { act, fireEvent, render, screen } from '@testing-library/react-native';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react-native';
 
 import { CHAT_DALE, fakeChatRadio } from '../../test-utils/chatFixtures';
+import { fakeCamera } from '../../test-utils/fakeMapLibre';
 import { inTheme } from '../../test-utils/themeAudit';
+import { CONTROL_LABELS } from '../../map/components/MapControls';
+import { CENTER_ON_ME_ZOOM } from '../../map/geo';
 import { ChatRadioContext } from '../ChatRadio';
 import { chatStore } from '../chatStore';
 import { directConversation } from '../model';
@@ -122,6 +125,18 @@ describe('ShareShapeScreen', () => {
       expect.objectContaining({ shape: SharedShapeKind.Line, label: 'Drag out this way' }),
     );
     expect(shape.points).toHaveLength(3);
+  });
+
+  it('has Find me on its map, which centres on the phone', async () => {
+    await compose(SharedShapeKind.Area);
+    fakeCamera.flyTo.mockClear();
+    await fireEvent.press(screen.getByRole('button', { name: CONTROL_LABELS.findMe }));
+    await waitFor(() =>
+      expect(fakeCamera.flyTo).toHaveBeenCalledWith({
+        center: [HERE.lon, HERE.lat],
+        zoom: CENTER_ON_ME_ZOOM,
+      }),
+    );
   });
 
   it('takes no more points than fit one radio message', async () => {

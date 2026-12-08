@@ -9,6 +9,7 @@ import Svg, { Path, Rect } from 'react-native-svg';
 import { OptionButtons } from '../components/OptionButtons';
 import { QUICK_REPLIES } from '../domain/quickReplies';
 import { placeLabel } from '../map/labels';
+import { unreadBadgeStyle, unreadBadgeText } from '../navigation/tabs';
 import { makeUiStyles, spacing, tabularNums, uiText, useUiTheme } from '../theme';
 import type { ChatItem, ShapeItem, TrackedItem } from './model';
 import { previewPoints, shapeCopy, shapeSummary } from './shapes';
@@ -47,6 +48,24 @@ function DeliveryLine({ item, onRetry }: { item: TrackedItem; onRetry?: () => vo
         />
       ) : null}
     </View>
+  );
+}
+
+/**
+ * A conversation's unread count beside its name (a Chat segment, a person, a pick): the tab
+ * bar's badge look. Decoration for screen readers: the control it sits in says "2 unread".
+ */
+export function UnreadCount({ count }: { count: number }) {
+  const styles = useStyles();
+  if (count <= 0) return null;
+  return (
+    <Text
+      accessibilityElementsHidden
+      importantForAccessibility="no-hide-descendants"
+      style={styles.unread}
+    >
+      {unreadBadgeText(count)}
+    </Text>
   );
 }
 
@@ -272,6 +291,15 @@ export function Composer({ value, onChange, onSend, disabled, placeholder }: Com
 }
 
 const useStyles = makeUiStyles((ui) => ({
+  unread: {
+    ...unreadBadgeStyle(ui),
+    ...tabularNums,
+    minWidth: ui.control.count,
+    paddingHorizontal: spacing.xs + spacing.xs / 2,
+    borderRadius: ui.control.count / 2,
+    overflow: 'hidden',
+    textAlign: 'center',
+  },
   message: { gap: spacing.xs },
   plate: {
     maxWidth: '86%',

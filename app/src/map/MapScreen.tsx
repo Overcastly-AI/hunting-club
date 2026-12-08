@@ -49,6 +49,7 @@ import {
   mapCredits,
   MAP_RESET_CAMERA,
   mapLegends,
+  mapOpeningKey,
   mapResetTarget,
   nextTimeReadout,
   openLegend,
@@ -57,12 +58,12 @@ import {
   showLegend,
   toggleLegend,
   type LayerChoices,
+  type MapOpening,
   type MapResetTarget,
   type OverlayId,
 } from '@huntclub/shared';
 
 import { useClubEntitlement } from '../club/entitlement';
-import { CONTINENTAL_US_VIEW } from './basemaps';
 import { MapStyleThemeProvider } from './mapStyleTheme';
 import { useMapStyle } from './useMapStyle';
 import { useAutoHide } from './chrome/useAutoHide';
@@ -72,7 +73,7 @@ import { NotSavedHint } from './components/NotSavedHint';
 import { LayersSheet } from './components/LayersSheet';
 import { StandPickerSheet } from './components/StandPickerSheet';
 import { MapBottomSheet, type NearestStand } from './components/MapBottomSheet';
-import { MapCompass } from './components/MapCompass';
+import { COMPASS_INSET, MapCompass } from './components/MapCompass';
 import { controlCells, GROUP_WIDTH, groupHeight, MapControls } from './components/MapControls';
 import { MapFooter } from './components/MapFooter';
 import { MAP_CHROME_OFF, MapLayers } from './components/MapLayers';
@@ -96,6 +97,7 @@ import { mapLabels } from './mapLabels';
 import { savedAreasOf, viewNotSaved } from './mapPacks';
 import { useMapPacks } from './useMapPacks';
 import { useYourLocation } from './useYourLocation';
+import { REGION_START, useMapOpening } from './useMapOpening';
 import { useConditions } from '../weather/useConditions';
 import { PAIR_RADIO_ROUTE } from '../radio/routes';
 import type { HunterOnMap } from './types';
@@ -119,10 +121,11 @@ export type MapScreenProps = {
   /** Hunters, open stands and mesh status; defaults to the app store the radio will feed. */
   dataSource?: MapDataSource;
   /**
-   * Where the map opens. Unset, it opens where Reset the map goes (the shared mapResetTarget): on
-   * you once the phone has a fix (location already allowed: it never asks), else the club's
-   * property fitted to the open map beside or above the sheet (as Fit property does), else the
-   * area saved last; the continental US only with none of them.
+   * Where the map opens. Unset, it opens where every map opens (the shared mapOpening, you
+   * first): on you once the phone has a fix (location already allowed: it never asks), else the
+   * club's property fitted to the open map beside or above the sheet (as Fit property does),
+   * else where the phone last was, else the area saved last, else the region of the phone's time
+   * zone. Never the whole country.
    */
   initialView?: { center: [number, number]; zoom: number };
   /** Opens a panel (Layers, its saved maps, Ask for a Hand, Log a harvest) or closes any, when it changes (the dev-only screenshot mode). */
@@ -147,7 +150,7 @@ export function MapScreen({
   detent: requestedDetent,
   layers: requestedLayers,
 }: MapScreenProps) {
-  const initialView = givenView ?? CONTINENTAL_US_VIEW;
+  const initialView = givenView ?? REGION_START;
   const styles = useStyles();
   const data = useMapData(dataSource);
   const { radio, current } = useCheckInState();
@@ -373,12 +376,12 @@ export function MapScreen({
     (position: { lat: number; lon: number }) => flyToPosition(cameraRef.current, position),
     [],
   );
-  // Reset the map (Find me grown into the one way back): north up and flat, on you if the phone
+  // Find me, the map's reset (the one way back): north up and flat, on you if the phone
   // has a fix, else the club's ground, else the area saved last (the shared mapResetTarget), at
   // once and offline. With no fix yet it still looks for you, as Find me did, and moves to you
   // when one comes in (asking for location the first time).
   const moveTo = useCallback(
-    (target: MapResetTarget, at?: { duration: number }) =>
+    (target: MapResetTarget | MapOpening, at?: { duration: number }) =>
       moveCameraTo(cameraRef.current, target, fitPadding(), northUp, at),
     [northUp, fitPadding],
   );
@@ -393,17 +396,18 @@ export function MapScreen({
     if (property) cameraRef.current?.fitBounds(property, { padding: fitPadding() });
     setPanel(null);
   }, [property, fitPadding]);
-  // With no view asked for, the map opens where Reset the map goes (mapResetTarget, the one
-  // precedence): the property or the area saved last fitted to the open map at once, or a fly to
-  // your first fix. A better one arriving (the fix, the saved areas loading) moves it there, and a
-  // new map size (a phone turned on its side) fits it again, as the web's plan does; never when
-  // only the sheet moves, and never once the hunter has moved the map by hand.
-  const opening = givenView ? null : resetTarget;
+  // With no view asked for, the map opens where every map opens (the shared mapOpening, you
+  // first as its reset goes): a fly to your first fix, the property or the area saved last fitted
+  // to the open map at once, or
+  // where the phone last was or its region. A better one arriving (the ground, the fix, the saved
+  // areas loading) moves it there, and a new map size (a phone turned on its side) fits it again,
+  // as the web's plan does; never when only the sheet moves, and never once the hunter has moved
+  // the map by hand.
+  const opensOn = useMapOpening({ ground: property, you, savedMaps: packs, first: 'you' });
+  const opening = givenView ? null : opensOn;
   const movedByHand = useRef(false);
-  const openingKey =
-    !opening || opening.kind === 'none'
-      ? null
-      : `${opening.kind === 'you' ? 'you' : `${opening.kind}:${opening.bounds.join(',')}`}|${size.width}x${size.height}`;
+  const openingPlace = opening && mapOpeningKey(opening);
+  const openingKey = openingPlace ? `${openingPlace}|${size.width}x${size.height}` : null;
   const openOn = useEffectEvent(() => {
     if (opening && !movedByHand.current)
       moveTo(opening, opening.kind === 'you' ? undefined : { duration: 0 });
@@ -551,7 +555,7 @@ export function MapScreen({
         >
           <Camera
             ref={cameraRef}
-            initialViewState={initialViewOf(opening, fitPadding(), initialView)}
+            initialViewState={givenView ?? initialViewOf(opensOn, fitPadding())}
           />
           {layers.areas && groundAreas ? (
             <AreasLayer
@@ -681,7 +685,7 @@ export function MapScreen({
               mapChrome.inset +
               groupHeight(controlCells({ fitProperty: fitOffered, search: false })) +
               COMPASS_GAP,
-            right: insets.right + mapChrome.inset,
+            right: insets.right + mapChrome.inset + COMPASS_INSET,
             opacity: sheetFull ? 0 : 1,
           },
         ]}
