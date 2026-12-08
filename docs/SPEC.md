@@ -13,7 +13,7 @@ Build a phone app that pairs over Bluetooth with low-cost Meshtastic LoRa radios
 **Who uses it**
 
 - **Hunters**, often 50–75 years old, often in gloves, in cold weather, at dawn and dusk. Most use only the free version.
-- **Club admins**, who buy the club subscription and set up the property, stands and members.
+- **Club admins**, who buy the club subscription and set up the club's properties, zones, stands, members and location policy.
 - **The clubhouse board**, a wall tablet that replaces the paper sign-in sheet (club only).
 
 **Product rules**
@@ -24,7 +24,7 @@ Build a phone app that pairs over Bluetooth with low-cost Meshtastic LoRa radios
 4. **Safety is never behind a paywall.** If a club's subscription lapses, Ask for a Hand, overdue alerts and the mesh keep working; only the club's shared setup and admin tools freeze.
 5. If you can scan a QR code, you can use it. No channels, keys or radio settings in the normal UI.
 6. Large text, large buttons and a word label on every control.
-7. Location is shared only while you're checked in (at a stand, at a spot or on the move).
+7. Location is shared only while you're checked in (at a stand, at a spot or on the move), and only as precisely as the club's location policy allows (see "Location privacy"). Ask for a Hand always shares your exact location while it is open.
 11. Stands are optional. Many hunters walk the woods; every feature must work for a hunter who never sits in a stand.
 12. **Runs on both iOS and Android, with equal features.** Every milestone is tested on both platforms (simulator/emulator at minimum; real phones for Bluetooth). No platform-only features.
 8. "Ask for a Hand" pings your party or club. Nothing in the app may look like it calls 911.
@@ -39,19 +39,20 @@ Build a phone app that pairs over Bluetooth with low-cost Meshtastic LoRa radios
 | Live map with free USGS topo and aerial (downloaded on device) | Yes | Yes |
 | Wind, sunrise and sunset, scent cone | Yes | Yes |
 | Hunting party by QR code: map, chat, quick replies, direct messages | Yes, **max 3 people** | Yes; whole-club chat plus parties |
-| Check in (see Ways to hunt) | At a spot or On the move; your party sees it | Also at a club stand or club area; open/occupied stands |
+| Check in (see Ways to hunt) | At a spot or On the move; your party sees it | Also at a club stand or in a zone; open/occupied stands |
 | Ask for a Hand | To your party | To the whole club |
 | Overdue alert (sunset + grace time) | To your party | To the whole club and the board |
-| Club property line, shared stands and areas | No | Yes |
+| Club properties (one or more, each with its line and acreage), shared stands and zones | No | Yes |
 | Roster, roles, invites, guest passes, reset club key | No | Yes |
 | Clubhouse board | No | Yes |
-| High-res offline map pack for the property | No | Yes |
+| High-res offline map pack for each property | No | Yes |
+| Club location policy: Exact location or Zone only | No (a party always shares exact location) | Yes; set by the club admin |
 | Log a harvest (private by default, optional share) | Yes; share with your party | Yes; share with the club |
 | Harvest reports and season summaries | No | Yes |
-| Club areas (named zones such as "North 40" or "Creek Bottom") | No | Yes |
+| Zones (named parts of a property such as "North 40" or "Creek Bottom"; once called club areas) | No | Yes |
 | Safety warnings near occupied stands and hunters on the move | No | Later |
 
-**MVP:** the full free version, plus club setup, stands and areas, check-in, the clubhouse board and Stripe checkout. Harvest reports and safety warnings come after the field test.
+**MVP:** the full free version, plus club setup, stands and zones, check-in, the clubhouse board and Stripe checkout. Harvest reports and safety warnings come after the field test.
 
 **Party limit:** the 3-person cap is enforced by the app (party QR codes stop being shown and the app refuses to join a full party). It is a soft limit: someone with a stock Meshtastic client and the key could still listen on the channel. That's acceptable.
 
@@ -65,11 +66,12 @@ Check-in describes where you are hunting, not just which stand you're in. Every 
 |---|---|---|---|
 | **At a stand** (club) | Tree stands, ladders, ground blinds on the club's stand list | Stand name; stand shows as occupied | Every 5 min, plus smart position on movement |
 | **At a spot** | Sitting anywhere: a log, a field edge, a portable stand | "My spot" or a name you give it, pinned where you are | Every 5 min, plus smart position on movement |
-| **On the move** | Still-hunting, stalking, walking the woods, drives | "On the move" on your live position; club area name if you're inside one | Every 2 min while moving, smart position |
-| **In an area** (club) | Hunting a named club zone without a fixed spot | Area name; area shows how many hunters are in it | As On the move |
+| **On the move** | Still-hunting, stalking, walking the woods, drives | "On the move" on your live position; the zone name if you're inside one | Every 2 min while moving, smart position |
+| **In a zone** (club) | Hunting a named zone without a fixed spot (was "In an area") | Zone name; zone shows how many hunters are in it | As On the move |
 
 - A hunter can switch modes without checking out (for example, from a stand to On the move to track a deer).
-- Club areas are optional polygons the admin draws; stands can sit inside areas.
+- Zones are optional polygons the admin draws inside a property; stands can sit inside zones.
+- "What others see" is for a club whose location policy is **Exact location** (and for every free party). Under **Zone only** others see the zone or "On the property" instead of the position, the stand or the spot, in every mode (see "Location privacy").
 
 ## System architecture
 
@@ -96,7 +98,7 @@ Everything that matters in the field travels over the LoRa mesh, with no server 
 - **Personal radio.** Any Meshtastic-compatible LoRa device **with GPS**. Positions come from the radio's GPS, so the phone doesn't need to stay awake in a pocket. Recommended test hardware: a RAK WisBlock or Heltec board with GPS.
 - **Solar repeater.** A Meshtastic node set to the ROUTER role, placed on high ground to cover the property.
 - **Clubhouse board.** A wall tablet running the app in Board mode, connected to its own radio over Bluetooth.
-- **DynamoDB + Cognito (AWS).** Club data (clubs, members, stands, areas, invites, subscriptions, club radio keys, shared harvests) in one on-demand DynamoDB table; sign-in with a Cognito user pool (email one-time code). All access goes through our Lambda API, which enforces club permissions. Never required in the field.
+- **DynamoDB + Cognito (AWS).** Club data (clubs, properties, zones, members, stands, invites, subscriptions, club radio keys, shared harvests) in one on-demand DynamoDB table; sign-in with a Cognito user pool (email one-time code). All access goes through our Lambda API, which enforces club permissions. Never required in the field.
 - **AWS.** Static web admin page, Stripe webhook and other Lambda functions, map-pack hosting, scheduled jobs. Defined as code with AWS CDK (TypeScript). An AWS budget alarm at $5/month.
 
 **Cost targets** (verify current free-tier limits before relying on them)
@@ -143,11 +145,11 @@ Everything that matters in the field travels over the LoRa mesh, with no server 
 
 1. The admin opens the web admin page (S3 + CloudFront), signs in with Cognito (email one-time code) and pays through **Stripe Checkout**.
 2. Stripe calls a **webhook Lambda**. It verifies the Stripe signature and creates or updates the club and subscription items (status and paid-through date). Webhooks are idempotent on the Stripe event ID.
-3. The admin signs in to the app with the same account. The app creates the club's radio channel key, stores it through the API, and generates the Club QR code. The admin draws the property line and adds stands.
+3. The admin signs in to the app with the same account. The app creates the club's radio channel key, stores it through the API, and generates the Club QR code. The admin draws the club's first property (its line), then any more properties, zones and stands, and picks the location policy.
 4. Members scan the Club QR code. That joins the mesh immediately, even offline. When online, the invite token in the QR code adds them to the club's members (an atomic DynamoDB transaction that also enforces expiry, use count and the plan's member limit). Members sign in once to join a club.
 5. **Club features work offline.** A Lambda signs an entitlement token (club ID, plan, expires at paid-through date + grace period). Phones and the board cache it and check the signature locally.
 
-**When a subscription lapses:** status goes to `past_due`, then `canceled`. Club features freeze when the cached entitlement expires: no stand edits, no new invites, no board, no new map packs. The mesh, chat, Ask for a Hand and overdue alerts keep working. Club data is kept for [N] days so a club can renew without losing setup.
+**When a subscription lapses:** status goes to `past_due`, then `canceled`. Club features freeze when the cached entitlement expires: no property, zone or stand edits, no new invites, no board, no new map packs. The mesh, chat, Ask for a Hand and overdue alerts keep working. Club data is kept for [N] days so a club can renew without losing setup.
 
 **Club radio keys** are stored in DynamoDB, returned by the API only to that club's admins. They let admins reset the key and add other admins. This is deliberately low-security: the key only protects radio traffic, and an attacker would also need to be within radio range of the property.
 
@@ -155,16 +157,63 @@ Everything that matters in the field travels over the LoRa mesh, with no server 
 
 | Table | Key fields | Notes |
 |---|---|---|
-| clubs | id, name, acreage, boundary (GeoJSON), region, overdue grace minutes, created by | |
+| clubs | id, name, region, overdue grace minutes, location policy (`exact` or `zone`, default `exact`), created by | The club's acreage is the sum of its properties' (derived, never stored). `boundary` and `acreage` are gone: read once by the properties migration |
+| properties | id, mesh id, club id, name, boundary (GeoJSON), acreage, active, updated at | One or more per club; replaces `clubs.boundary`. Acreage defaults to the drawn line's (`shapeAcres`); the admin may type the deeded figure. Each has its own map pack. Mesh id as stands |
 | club_secrets | club id, channel key, key version | Admins only |
 | club_members | club id, user id, display name, initials, role (admin, member, guest), node ID, expires at | Guests expire |
 | subscriptions | club id, Stripe customer ID, Stripe subscription ID, plan, status, paid through | Written only by the webhook Lambda |
 | invites | id, club id, token, created by, expires at, uses | Enforces member limit |
-| stands | id, mesh id, club id, area id, name, type, lat, lon, notes, active, updated at | mesh id = integer used on the radio |
-| areas | id, mesh id, club id, name, boundary (GeoJSON), notes, active, updated at | Optional named zones; mesh id as stands |
-| harvests | id, club id, member id, species, sex, lat, lon, stand or area id, notes, harvested at | Only harvests a member chose to share with the club; feeds reports |
-| map_packs | id, club id, bounds, zoom range, source, S3 key, size, built at | |
+| stands | id, mesh id, club id, name, type, lat, lon, notes, active, updated at | mesh id = integer used on the radio. Its property and zone are derived from lat/lon (`placeAt`), never stored |
+| zones | id, mesh id, club id, property id, name, boundary (GeoJSON), notes, active, updated at | Were `areas`: same items and mesh ids, plus the property they divide. Inside the property, never overlapping (see "Properties, zones and location privacy") |
+| harvests | id, club id, member id, species, sex, lat, lon, stand or zone id, notes, harvested at | Only harvests a member chose to share with the club; feeds reports |
+| map_packs | id, club id, property id, bounds, zoom range, source, S3 key, size, built at | One per property; bounds are that property's. Builds stay one at a time per club |
 | stripe_events | event ID, processed at | Webhook idempotency |
+
+## Properties, zones and location privacy
+
+Owner requests of 2026-12-08. Reasoning, migration detail and open questions: `docs/research/properties-zones-privacy-2026-12-08.md`.
+
+**Properties**
+
+- A club has one or more **properties**: separate pieces of ground it hunts (a home farm, a lease two counties over). Each has a name, a property line, an acreage and its own offline map pack. They replace the single `clubs.boundary`.
+- Every map that showed the property line shows every active property's line, with its name and acreage on it. **Fit property** fits all of the club's properties, or the selected one when one is selected (a property's name tapped on the map, or picked in the Club tab or the web admin's list); Reset the map centres on the club's ground (all properties) when the phone has no fix.
+- The phone downloads each property's map pack (Club tab → Map packs, one row per property, each with its size).
+
+**Zones**
+
+- Zones subdivide a property: the existing club areas become zones, each belonging to one property (`propertyId`), named by the admin (the editor offers "Zone 1", "Zone 2" and so on, which the admin may change).
+- Rule: **inside its property, no overlaps, gaps allowed.** Ground in no zone is just "on the property".
+- A stand needs no zone; its property and zone are where it stands (`placeAt`).
+
+**Shape rules (one source: `packages/shared`, next to the property-line rule in `propertyLine.ts`)**
+
+The club API refuses what breaks them (400, in the rule's own words), and the web and app editors say why first, from the same functions:
+
+- `propertyProblem(property, otherProperties, itsZones)`: `propertyLineProblem` (corners, crossing sides, size, map-pack limit), plus `overlapsProperty` (two properties of a club never share ground, so a point is on at most one) and `leavesZoneOutside` (a redrawn line may not leave one of its zones outside; the refusal names the zone).
+- `zoneProblem(zone, property, otherZonesOfProperty)`: `shapeProblem`, plus `outsideProperty` (every corner inside the property line or on it, and no zone side crossing it) and `overlapsZone` (no shared interior with another active zone of the same property: no side properly crossing another's, no corner strictly inside the other, not identical). Touching sides and shared corners are allowed; so are gaps. Coordinates are compared at 1e-7° (the mesh's resolution).
+- The editors snap a corner within `ZONE_SNAP_METRES` (3 m) of a neighbouring zone's side or the property line onto it, so neighbouring zones meet without slivers or overlaps.
+- `placeAt(point, properties, zones)` → `{ propertyId?, zoneId? }`: the one point-in-shape rule for "where is this point", used by the phone's zone-only sharing, stand placement and the club API. A point on a line counts as inside; on a side two zones share, the lower mesh id wins, so every phone agrees.
+
+**Location privacy (club location policy)**
+
+The club admin sets the club's **location policy** (web admin and app, Club settings → Location sharing; admins only):
+
+| Policy | What a checked-in hunter shares | Hunter's choice |
+|---|---|---|
+| **Exact location** (default; today's behaviour) | Exact position, stand or spot, as in "Ways to hunt" | None: everyone checked in shares their exact location; nobody can choose zone only |
+| **Zone only** | Only the property and zone they are in | Any hunter may turn on **Show my exact location** (exact is always allowed; it is the most a hunter shares). Off by default, kept per club on the phone, changeable while checked in |
+
+- **Not checked in: nothing is shared**, under either policy (rule 7).
+- **Zone only, as it works:** the phone works out the zone itself, offline, from the freshest local fix (the phone's GPS, or its own radio's GPS read over Bluetooth) with `placeAt`, and sends only the property and zone over the mesh (CheckIn and ZonePresence, below). The radio's own position broadcasts are switched off (position precision 0 on every channel, as when checked out, see "Mesh protocol"), and the phone never sends its own fix. A spot's pin and a stand's id are never sent.
+- **What others see under Zone only:** no dot. The zone is shaded as occupied with its name and who is in it, "Zone 3 · occupied (Dale)" (two or more: "Zone 3 · occupied (Dale, Jim)"), drawn from the zone tokens (never blaze, which stays for you and the selected item). Inside a property but in no zone: "On the property" (with the property's name when the club has more than one); outside every property: "Off the property". Both appear in the sheet's list of everyone out and on the board, never as a point on the map. Freshness reads from the last CheckIn or ZonePresence heard.
+- **Your own phone always shows your own dot** to you; it never leaves the phone under Zone only.
+- **Policy changes:** Exact → Zone only takes effect on every phone as soon as it learns of it (cloud sync, the Club QR code, or the StandListVersion broadcast). Zone only → Exact never widens a hunter's sharing mid-hunt: it applies from their next check-in, and the phone says so ("Your club now shares exact locations. This starts at your next check-in.").
+- **Works the same at a spot and on the move**, stands or no stands; free over the mesh; on iOS and Android alike. A free party has no policy and shares exact location, as today. A club party inherits its club's policy.
+- **Ask for a Hand overrides the policy (safety, coordinator decision 2026-12-08):** while an Ask for a Hand is open, the asker's exact location goes to their party or club, whatever the policy and their choice. Before it sends, the hunter is told plainly: "Your exact location goes to your club until you say you're OK." When the request ends (HelpEnded or check-out), sharing goes back to what the policy and the hunter's choice say. Worded and styled as every Ask for a Hand: gold, a hand, never 911-like.
+- Harvest shares and Share on map in a direct message are the hunter's own explicit choice of what to send, so a pin there is allowed under either policy; under Zone only a harvest share sends the zone by default and offers "Add exact spot".
+- Radio settings behind this (channel position precision) are never shown to members outside Advanced settings; the member sees only the policy and, under Zone only, Show my exact location.
+
+**Permissions** (`packages/club-data` authz, one rule per action): admins create, edit and delete properties and zones and set the location policy; members and guests read them (needed offline for `placeAt` and the map). A hunter's Show my exact location is on their phone only, never on the server. Everything above works offline once synced, and keeps working when a subscription lapses (only editing freezes).
 
 ## Mesh protocol
 
@@ -177,6 +226,7 @@ Use stock Meshtastic channels, positions and text messages. Put the hunting-spec
 - All app messages use **private port 314**, with a version byte and a message-type byte inside the payload. Payloads ≤ 200 bytes.
 - One **hunt radio profile** (`packages/mesh/src/provisioning.ts`, details in `docs/research/meshtastic.md` "Hunt radio profile") is put on our radio on join and at every connect, writing only what differs, by read-modify-write inside one `begin_edit_settings` / `commit_edit_settings` (one reboot), and read back after the radio comes back: device role CLIENT, `rebroadcast_mode = ALL` (CORE_PORTNUMS_ONLY drops private ports in firmware 2.7+), NodeInfo every 3 h; the group's preset and frequency slot, hop limit 3, transmit on, the radio's own LoRa region kept (never guessed: an unset region asks the hunter, in Advanced radio settings); the club's or party's channels (club primary, party secondary; slots after them disabled); the owner name and initials (licensed mode off). Failures retry at the next connect and show "Radio setup didn't finish" with Try again.
 - Positions go out only while checked in: check-in sets the hunt channel's `position_precision = 32` (one `set_channel`, no reboot) and check-out sets it back to `0` on every channel, so stock firmware sends no position at all. Channel sets and QR codes carry `0`. While checked in, the phone also shares its own GPS fix (stock POSITION_APP) when the radio has no GPS fix of its own; the radio then shares that fix on its own schedule.
+- **Zone only (club location policy):** the hunt channel's `position_precision` stays `0` while checked in, exactly as when checked out, so stock firmware sends no position of ours on any channel; the phone sends no POSITION_APP and never sets a fixed position. Only CheckIn and ZonePresence say where the hunter is (property and zone). It goes to `32` while the hunter has Show my exact location on, or while their Ask for a Hand is open, and back to `0` when that ends: each a lone `set_channel`, no reboot. The radio's GPS stays on (so the switch is instant and the phone can read its fix); a precision between 1 and 31 (a coarse position) is never used. Evidence and the firmware behaviour: `docs/research/properties-zones-privacy-2026-12-08.md`.
 - Radio GPS: `position_broadcast_secs` 120 with smart position on (30 m / 60 s), GPS enabled (a radio with no GPS keeps NOT_PRESENT), fixed position off.
 - One phone per radio at a time. The UI needs a "Forget and re-pair" helper for lost Bluetooth bonds.
 - Record each radio's firmware version; parse unknown `FromRadio` variants leniently.
@@ -195,27 +245,36 @@ Use stock Meshtastic channels, positions and text messages. Put the hunting-spec
 
 | Type | Meshtastic port | Sent when | Budget |
 |---|---|---|---|
-| Position | Position (stock, from radio GPS) | While checked in: every 5 min sitting, every 2 min on the move; smart position on movement | Stock size |
+| Position | Position (stock, from radio GPS) | While checked in and sharing exact location: every 5 min sitting, every 2 min on the move; smart position on movement. Never under Zone only (unless Show my exact location or an open Ask for a Hand) | Stock size |
 | Text | Text message (stock) | User sends | 200 characters max, enforced in UI |
-| CheckIn | Private app port | Check in or change mode (stand, area, spot, on the move) | Under 40 bytes, request ack |
+| CheckIn | Private app port | Check in, change mode (stand, zone, spot, on the move) or change what you share (zone only or exact) | Under 40 bytes with counted mesh ids (derived ids can take a zone-only one to 48; budgets are soft, 200 bytes is the cap), request ack. Under Zone only: mode, property, zone and `share = zone`; no pin, no stand id |
+| ZonePresence | Private app port | Zone only, while checked in: the property or zone you are in changed (after the dwell rule), and a keep-alive every 10 min | Under 32 bytes, no ack (like a position); the latest by time wins |
 | CheckOut | Private app port | Check out | Under 40 bytes, request ack |
-| HelpRequest | Private app port | Ask for a Hand | Under 60 bytes, retry until at least one Receipt |
+| HelpRequest | Private app port | Ask for a Hand | Under 60 bytes, retry until at least one Receipt. Always carries the asker's exact pin, whatever the policy |
 | HelpReply | Private app port | A hunter answers someone's Ask for a Hand ("I'm coming", "Can't come") or changes the answer | Under 32 bytes, request ack; the latest answer from a person wins |
 | HelpEnded | Private app port | The asker ends their Ask for a Hand ("I'm OK, stop asking"), seen or not | Under 24 bytes, request ack, sent once |
 | Receipt | Private app port | On receiving a Text, CheckIn or HelpRequest | Under 20 bytes; de-duplicated, rate-limited |
 | HarvestShare | Private app port | Hunter chooses to share | Under 80 bytes |
-| StandListVersion | Private app port | Admin edits stands or areas (club) | Version number only; full list syncs via cloud |
+| StandListVersion | Private app port | Admin edits properties, zones or stands, or the location policy (club); an admin's phone or the board also sends it when a sync brings a newer version | Version number and the location policy; full lists sync via cloud |
 | OverdueAlert | Private app port | Board or phone detects overdue | Under 40 bytes |
 | SharedShape | Private app port, direct to one member | Hunter shares a pin, line or area in a direct message | 200 bytes max (see below), request ack and Receipt |
 
 **Rules**
 
 - Encode app messages as small protobufs with: message ID, sender node ID, timestamp, mode, stand or area ID or pin location, and payload. De-duplicate on (sender, message ID). **The exact wire format's single source of truth is the field table in `packages/mesh/src/codec/appPort.ts`;** this spec doesn't repeat it.
-- Stands and areas travel on the mesh as a small integer `mesh_id` (uint32, unique within the club), not their UUIDs, to fit the size budgets. Two ranges, one rule in `packages/shared/src/meshIds.ts`: **counted** (1 to 2^31−1), the club API's per-club counter for places made with signal; **derived** (2^31 to 2^32−1), FNV-1a of the place's UUID, proposed by a phone that made it offline and claimed first-come. A place whose derived id was claimed first gets a counted one, and a check-in there is sent again under it.
+- Properties, zones and stands travel on the mesh as a small integer `mesh_id` (uint32, unique within the club and kind), not their UUIDs, to fit the size budgets. Zones keep the mesh ids they had as areas. Two ranges, one rule in `packages/shared/src/meshIds.ts`: **counted** (1 to 2^31−1), the club API's per-club counter for places made with signal; **derived** (2^31 to 2^32−1), FNV-1a of the place's UUID, proposed by a phone that made it offline and claimed first-come. A place whose derived id was claimed first gets a counted one, and a check-in there is sent again under it.
 - Show delivery state in the UI (for example, "Delivered to 5 of 6") using **app-level receipts** on our port: a firmware ack on a broadcast only proves one neighbour heard it. Receipts are de-duplicated and rate-limited to protect airtime. Ask for a Hand retries until at least one receipt arrives.
 - Mark positions as stale in the UI: solid ring under 2 min, dashed between 2 and 10 min, faded after that.
 - Keep the hop limit at the Meshtastic default (3) and avoid chatty updates. Airtime is shared by everyone in range.
 - Prefer GPS or radio time over the phone clock for timestamps.
+
+**Zone-only messages** (the field table stays in `packages/mesh/src/codec/appPort.ts`; these are its additions, all forward compatible, so `APP_PROTOCOL_VERSION` stays 1)
+
+- New fields: `propertyId` (varint, the property's mesh id), `share` (enum: 1 exact, 2 zone), `policy` (enum, the same values: the club's location policy). The zone travels in the existing `areaId` field (6), renamed `zoneId` in code: same number and mesh ids, so an older phone still reads it.
+- **CheckIn** gains `propertyId` and `share`. Under Zone only it carries mode, `propertyId` (omitted off every property), `zoneId` (omitted outside every zone), `share = zone`, `until`; never `pin` or `standId`. Under exact sharing it is as today, plus `share = exact`.
+- **ZonePresence** (new type 11): id, sender, time, `propertyId`, `zoneId`. Both absent = off the property. Sent only by a hunter sharing zone only, while checked in: when `placeAt` of the local fix gives a new property or zone and keeps giving it for `ZONE_DWELL` (30 s or two fixes, so a hunter walking a zone line doesn't flap), and every `ZONE_KEEPALIVE` (10 min) so freshness works. A phone with no fix for longer than that sends nothing; others see the last zone go stale. Zone freshness: solid under 12 min, dashed to 30 min, faded after (constants in `packages/shared` `freshness.ts` beside the position ones).
+- **StandListVersion** gains `policy`, so a phone that is offline learns a policy change from the mesh.
+- **Receivers:** a CheckIn with `share = zone` deletes that hunter's stored position at once, and while their open check-in says zone, stock positions from their node are not drawn (unless their Ask for a Hand is open): defence in depth against a relay replaying old positions or a radio still set to share. A HelpRequest shows the asker's dot until HelpEnded or check-out.
 
 **Shapes in direct messages**
 
@@ -229,17 +288,19 @@ The phone's SQLite database is the source of truth in the field. For club users,
 
 | Entity | Key fields | Notes |
 |---|---|---|
-| Group | id, kind (party or club), name, channel key, region, overdue grace minutes, entitlement token | Key never logged |
+| Group | id, kind (party or club), name, channel key, region, overdue grace minutes, entitlement token, location policy, show my exact location | Key never logged. Policy: club only (a party is always exact). Show my exact location: this phone's choice under Zone only, default off |
 | Member | id, group id, display name, initials, role, node ID | From the party QR or club sync |
 | Radio | node ID, member id, hardware model, battery, last heard, last SNR | Filled from Meshtastic node info |
-| Stand | id, club id, area id, name, type (tree stand, ladder, ground blind), lat, lon, notes, active | Club only; names, not coordinates, in the UI |
-| Area | id, club id, name, boundary, notes, active | Club only |
-| CheckIn | id, member id, mode (stand, area, spot, moving), stand id, area id, pin lat/lon, pin name, checked in at, checked out at, overdue alert sent at | One open check-in per member; mode can change |
-| Position | node ID, lat, lon, accuracy, received at | Last known only |
+| Stand | id, club id, name, type (tree stand, ladder, ground blind), lat, lon, notes, active | Club only; names, not coordinates, in the UI; zone derived (`placeAt`) |
+| Property | id, mesh id, club id, name, boundary, acreage, active | Club only |
+| Zone | id, mesh id, club id, property id, name, boundary, notes, active | Club only (was Area) |
+| CheckIn | id, member id, mode (stand, zone, spot, moving), share (exact or zone), stand id, property id, zone id, pin lat/lon, pin name, checked in at, checked out at, overdue alert sent at | One open check-in per member; mode and share can change. Under zone sharing no stand id or pin from others |
+| Position | node ID, lat, lon, accuracy, received at | Last known only; deleted when that hunter's CheckIn says zone |
+| ZonePresence | node ID, property id, zone id, heard at | Last known only, for hunters sharing zone only |
 | Message | id, channel (club, party, direct), sender, body, sent at, delivered count | 200-character limit; a direct message can be a shared shape (kind, label, points) |
 | HelpRequest | id, member id, lat, lon, created at, acknowledged by, resolved at | |
-| Harvest | id, member id, species, sex, lat, lon, stand or area id, notes, photo (local), shared with (none, party, club), harvested at | Private unless shared |
-| MapPack | id, bounds, zoom range, source, size, downloaded at | Free: USGS region; Club: the property pack |
+| Harvest | id, member id, species, sex, lat, lon, stand or zone id, notes, photo (local), shared with (none, party, club), harvested at | Private unless shared |
+| MapPack | id, property id, bounds, zoom range, source, size, downloaded at | Free: USGS region; Club: one pack per property |
 
 ## Design system (map-first)
 
@@ -282,36 +343,38 @@ The app has three tabs (Map, Chat, Club) plus Check In (opened from the map's sh
 
 **1. Map (approved: Design D)**
 
-- Full-screen offline basemap; for clubs, the club boundary, acreage label and club areas. Water and road labels and a 500 ft scale bar.
+- Full-screen offline basemap; for clubs, every property's line with its name and acreage, and its zones. Water and road labels and a 500 ft scale bar.
 - Top bar: party or club button beside one conditions panel showing Sunrise · Sunset, wind direction and speed with a "blowing toward" arrow, and temperature.
 - Mesh status line: "Mesh: 3 radios · heard 12s ago". Tapping it opens radio details.
 - Right-side controls: map layers and Reset the map (north up, flat, centred on you or the club's ground), with an always-shown compass under them that turns the map north up.
-- Hunter markers: initials in a circle with a freshness ring, plus the stand, spot or area name (or "On the move") and "2 min ago". Club open stands: icon by stand type plus "Open".
+- Hunter markers: initials in a circle with a freshness ring, plus the stand, spot or zone name (or "On the move") and "2 min ago". Club open stands: icon by stand type plus "Open".
+- Under the Zone only policy, a hunter sharing zone only has no marker: their zone is shaded as occupied ("Zone 3 · occupied (Dale)"), and "On the property" or "Off the property" hunters are in the sheet's list of everyone out (see "Location privacy").
 - Your marker: an orange dot with a pulse and a scent cone pointing downwind, labeled "Your scent".
-- Bottom sheet when checked in: "Checked in at" plus the stand, spot or area name (or "On the move") and time since check-in; **Ask for a Hand** (gold outline, "Pings your party" / "Pings club members"); **Check Out** (orange); a "Change mode" control; a "Log a harvest · Private" row.
+- Bottom sheet when checked in: "Checked in at" plus the stand, spot or zone name (or "On the move") and time since check-in, and under Zone only a line saying what the club sees ("Your club sees: Zone 3"); **Ask for a Hand** (gold outline, "Pings your party" / "Pings club members"); **Check Out** (orange); a "Change mode" control; a "Log a harvest · Private" row.
 - Bottom sheet when not checked in: one large "Check In" button (club: nearest open stand suggested).
 - No search bar on the map.
 
 **2. Chat**
 
 - Segmented control: Party and Direct (free); Whole Club, Hunting Party and Direct (club).
-- Message bubbles with sender, stand/spot/area or "On the move", and time; system cards for check-ins, help requests and shared harvests.
+- Message bubbles with sender, stand/spot/zone or "On the move" (under Zone only, the zone or "On the property"), and time; system cards for check-ins, help requests and shared harvests.
 - Quick replies: Coming to you, Seeing deer, All quiet, On my way out.
 - Text field with a live 200-character limit and delivery status ("Delivered to 5 of 6").
 
 **3. Check In**
 
-- First choice, as large buttons: **Right here** (spot, with an optional name), **On the move**, and for clubs **At a stand** and **In an area**.
+- First choice, as large buttons: **Right here** (spot, with an optional name), **On the move**, and for clubs **At a stand** and **In a zone**.
 - Club stands: the nearest open stand by GPS highlighted at the top; full stand list where open stands are tappable and occupied ones show who is there.
-- Club areas: list with how many hunters are in each; the area you're standing in is suggested.
+- Zones: list by property with how many hunters are in each; the zone you're standing in is suggested (`placeAt`).
+- Under Zone only, a line above the slide says what will be shared ("Your club sees which zone you're in, not your spot"), with Show my exact location beside it.
 - Note explaining the overdue alert: sunset plus the grace time.
 - A large "Slide to check in" control to prevent pocket taps. Same pattern for Check Out.
 
 **4. Party / Club**
 
 - Free: party members (max 3) with radio status and battery; Party QR code; "Start a club" card linking to the web admin page.
-- Club: search for stands, areas, members and pins (search lives here, not on the map); member list with radio status and battery; Club QR code to invite members (admins only).
-- Settings: location sharing, text size, red-light night mode, Advanced radio settings.
+- Club: properties (each with its map pack), search for stands, zones, members and pins (search lives here, not on the map); member list with radio status and battery; Club QR code to invite members (admins only).
+- Settings: location sharing (the club's policy, read only for members, set here by admins; under Zone only, Show my exact location), text size, red-light night mode, Advanced radio settings.
 
 **5. Onboarding**
 
@@ -324,14 +387,14 @@ The app has three tabs (Map, Chat, Club) plus Check In (opened from the map's sh
 
 **6. Clubhouse board (Club)**
 
-- A landscape tablet showing the map and a large list of everyone out: stand, spot, area or On the move, and since when. Open stands listed separately.
+- A landscape tablet showing the map and a large list of everyone out: stand, spot, zone or On the move (under Zone only: zone, On the property or Off the property), and since when. Open stands listed separately.
 - Overdue members highlighted, with a full-screen alert after sunset plus grace time.
 - Runs unattended, keeps the screen awake and auto-recovers the radio connection.
 
 **7. Web admin page (Club)**
 
 - Sign in, buy or renew the club subscription (Stripe Checkout), manage billing (Stripe customer portal).
-- Roster and roles, invite links, guest passes, stands and areas, harvest reports and season summaries, request a high-res map pack for the property.
+- Roster and roles, invite links, guest passes, properties (add, draw, rename, delete; Fit all or the selected one), zones and stands, the location policy, harvest reports and season summaries, request a high-res map pack for each property.
 
 ## Safety, privacy and accessibility
 
@@ -339,7 +402,7 @@ The app helps hunters look out for each other; it is not an emergency service. A
 
 **Safety**
 
-- Ask for a Hand sends a HelpRequest to your party or club with your current location (not just your stand or spot), and retries until at least one person acknowledges it.
+- Ask for a Hand sends a HelpRequest to your party or club with your current exact location (not just your stand, spot or zone), and retries until at least one person acknowledges it. **It always shares your exact location while it is open, whatever the club's location policy**: under Zone only the phone says so before it sends, and the radio shares positions until the request ends (see "Location privacy").
 - Everyone who hears it can answer "I'm coming" or "Can't come" (HelpReply), from the alert or later from the map, and change the answer while the request is open; the latest answer from a person wins. The asker sees each person's latest answer and ends the request ("I'm OK, stop asking", a HelpEnded), which takes its pin off every phone that hears it.
 - The overdue alert fires at sunset plus the grace time (club: admin-set; default 30 minutes). Never use legal shooting hours.
 - If the mesh is down, say so plainly ("No radios heard for 15 min"); never show stale positions as live.
@@ -348,7 +411,7 @@ The app helps hunters look out for each other; it is not an emergency service. A
 
 **Privacy**
 
-- Your location is shared only while you're checked in, unless you change it in settings. Check-out sends one CheckOut; every phone that hears it takes you off the map and out of your stand, and remembers it, so a check-in or position from before it (a slow relay, a radio replaying its queue) never puts you back.
+- Your location is shared only while you're checked in, and only as precisely as the club's location policy allows: Exact location, or Zone only (the property and zone, never a point, unless you choose Show my exact location or your Ask for a Hand is open). Check-out sends one CheckOut; every phone that hears it takes you off the map and out of your stand, and remembers it, so a check-in or position from before it (a slow relay, a radio replaying its queue) never puts you back.
 - Keep only last-known positions; no location history.
 - Harvests are private by default; sharing (party or club) is a per-harvest choice.
 - Free users have no account; nothing about them is stored on our servers.
@@ -385,6 +448,7 @@ The app is free to download and free to use for individual hunters and parties o
 3. ~~Clubhouse board~~ **Decided (2026-11-26):** Board mode inside the app on a tablet, connected by Bluetooth, reusing the app's components and core logic.
 4. **Lapsed clubs:** how many days to keep club data after cancellation ([N]).
 5. **Open or closed source.** Research found the Meshtastic `.proto` files and every Meshtastic JS package are GPL-3.0 with no app exception. A closed-source app bundling them conflicts with the license; the cloud can stay proprietary either way. **Must be decided before the app ships** (development continues meanwhile).
+6. **Properties, zones and location privacy (2026-12-08):** the owner questions in `docs/research/properties-zones-privacy-2026-12-08.md` ("Open questions for the owner"): the default policy for new clubs, stands under Zone only, overdue alerts under Zone only, a cap on properties per club, and a minimum app version before Zone only is offered. Development proceeds on the defaults written there.
 
 ## Build plan
 
@@ -399,10 +463,16 @@ Build in this order. Each milestone ends with something you can test on real rad
 7. **Chat and harvests:** party and direct channels, quick replies, delivery status; log a harvest, share with the party. *The free version is complete here.*
 8. **Cloud foundation:** AWS CDK stacks (S3, CloudFront, Lambda Function URLs, DynamoDB, Cognito, EventBridge), the club data layer and its permission checks with tests against DynamoDB Local, budget alarm.
 9. **Club subscriptions:** web admin page, Stripe Checkout and webhook, club provisioning, signed entitlements, invites and member limits.
-10. **Club in the app:** club sign-in, club key storage and reset, stand and area sync, At a stand and In an area check-in, whole-club chat and alerts, harvest sharing to the club.
+10. **Club in the app:** club sign-in, club key storage and reset, stand and area sync, At a stand and In an area check-in (areas become zones in Milestone 16), whole-club chat and alerts, harvest sharing to the club.
 11. **Clubhouse board.**
 12. **Club map packs:** build per-club PMTiles/MBTiles, host on S3 + CloudFront, download in the app.
 13. **Harvest reports:** season summaries on the web admin page.
 14. **Field test:** one real club for one weekend; log range, battery and confusion points.
+
+Next, in this order (owner requests 2026-12-08; design and migration in `docs/research/properties-zones-privacy-2026-12-08.md`):
+
+15. **Properties:** the properties entity (shared schema, club-data items and mesh-id counter, club API routes and authz), the lazy migration of `clubs.boundary` into a first property named after the club, one map pack per property, every map drawing all properties with Fit all or the selected one, the web and app property editors, the app's SQLite migration. Tests: `propertyProblem` (overlap, zone left outside) and acreage; migration idempotent and run once under concurrent reads (DynamoDB Local); authz (members read, admins write); map-pack keyed by property; Fit-bounds for all and one property; iOS and Android.
+16. **Zones:** areas become zones with a property id (same items and mesh ids, `zoneId` in code, the `areaId` wire field kept), `zoneProblem` and `placeAt` in `packages/shared` used by the API and both editors (snap to neighbours), "In a zone" check-in, migration of existing areas to the club's first property with those that break the rule flagged for the admin, not deleted. Tests: `zoneProblem` table (inside, on the line, crossing, overlapping, touching sides allowed, gaps allowed, identical), `placeAt` (edges, shared sides, lower mesh id wins, off the property), API refusals in the rule's words, old-app CheckIn with `areaId` still read; iOS and Android.
+17. **Location privacy:** the club location policy (club item, API, authz, Club QR, StandListVersion `policy`), Show my exact location, zone-only sharing (precision 0 on every channel while checked in, ZonePresence type 11 with the dwell rule and keep-alive, CheckIn `share` and `propertyId`), receivers' zone shading and "On the property" / "Off the property", the Ask for a Hand override with its plain notice. Tests: codec round trips and budgets for the new fields and ZonePresence; de-duplication; the provisioning plan gives precision 0 on every channel under Zone only and 32 on the hunt channel with Show my exact location or an open Ask for a Hand (a lone `set_channel`, no reboot); a zone-only CheckIn never carries `pin` or `standId`; the phone never sends POSITION_APP under Zone only; receivers drop a hunter's dot on `share = zone` and ignore later stock positions; dwell and keep-alive with fake timers; policy change narrows at once and widens only at the next check-in; a simulated `meshtasticd` node confirms no POSITION_APP leaves a zone-only radio (and none in reply to a position request); iOS and Android.
 
 Agent instructions live in `CLAUDE.md` at the repo root.

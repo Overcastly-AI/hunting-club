@@ -10,7 +10,13 @@ import {
 } from '@huntclub/mesh';
 
 import type { ChatRadio } from '../chat/ChatRadio';
-import { chatItemId, directConversation, type ShapeItem } from '../chat/model';
+import {
+  chatItemId,
+  directConversation,
+  type ConversationKey,
+  type ShapeItem,
+  type TextItem,
+} from '../chat/model';
 import type { MapNode } from '../map/meshMapData';
 import { NOW } from './mapFixtures';
 
@@ -110,3 +116,23 @@ export const DALE_ROUTE_ITEM: ShapeItem = {
   shape: CREEK_ROUTE,
   at: NOW,
 };
+
+/** Someone else's text as it lands in a conversation: Dale's unless `from` says, sent at `at`. */
+export function incomingText(
+  conversation: ConversationKey,
+  messageId: number,
+  at: number,
+  from = CHAT_DALE,
+): TextItem {
+  return {
+    kind: 'text',
+    id: chatItemId('text', from, messageId),
+    from,
+    messageId,
+    conversation,
+    fromName: 'Dale',
+    mine: false,
+    text: 'Seeing deer',
+    at,
+  };
+}
