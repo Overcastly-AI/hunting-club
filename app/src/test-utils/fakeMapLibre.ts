@@ -22,7 +22,14 @@ export const fakeLocationManager = {
   }),
 };
 
-const positionAt = (place: LatLon) => ({ coords: { latitude: place.lat, longitude: place.lon } });
+/** A fix at `place`, and how far off it may be when the place says (`accuracy`, metres). */
+const positionAt = (place: LatLon & { accuracy?: number }) => ({
+  coords: {
+    latitude: place.lat,
+    longitude: place.lon,
+    ...(place.accuracy === undefined ? {} : { accuracy: place.accuracy }),
+  },
+});
 
 /**
  * Stand-ins for the map's components, so screens with a map (the map strips above Chat and
@@ -175,7 +182,7 @@ export function placePhone(place: LatLon | null): void {
 }
 
 /** A location update reaches everyone listening: a GPS fix at `place`, or (null) an empty update. */
-export function fixArrives(place: LatLon | null): void {
+export function fixArrives(place: (LatLon & { accuracy?: number }) | null): void {
   for (const listener of [...locationListeners]) listener(place && positionAt(place));
 }
 

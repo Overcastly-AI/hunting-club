@@ -75,7 +75,9 @@ export const SAVING = EDIT_PILL.saving;
 
 /**
  * The pill while editing: what is being edited, Cancel and Done (the view's one orange action; it
- * saves, saying "Saving…" with a spinner meanwhile), both in words. The icon group hides while editing, so
+ * saves, saying "Saving…" with a spinner meanwhile), both in words and drawn 48 tall on every
+ * screen (`h-hit`, the owner's 48 px minimum: UI review 2026-12-08 measured them 32), so the pill
+ * is 48 tall while editing, Done its round right end. The icon group hides while editing, so
  * the pill may run the map's width ("Drawing property line" whole on an iPhone SE); beside a
  * phone's side sheet it keeps to the sheet's column, so the open map runs its whole height.
  */
@@ -95,7 +97,7 @@ export function EditPill(props: {
         topLeft,
         pillSurface,
         mapFade,
-        'max-w-[calc(100%-2*var(--map-chrome-inset)-var(--map-pill-shift,0px))] gap-1 pr-1 touch:gap-2 short:max-w-[min(calc(100%-2*var(--map-chrome-inset)-var(--map-pill-shift,0px)),calc(var(--map-chrome-sheet-side-width)-var(--map-chrome-inset)))] touch:pr-1',
+        'h-hit max-w-[calc(100%-2*var(--map-chrome-inset)-var(--map-pill-shift,0px))] gap-1 pr-0 touch:gap-2 short:max-w-[min(calc(100%-2*var(--map-chrome-inset)-var(--map-pill-shift,0px)),calc(var(--map-chrome-sheet-side-width)-var(--map-chrome-inset)))] touch:pr-0',
       )}
     >
       <p className="m-0 mr-1 min-w-0 flex-1 truncate font-semibold">{props.label}</p>
@@ -103,7 +105,7 @@ export function EditPill(props: {
       <Button
         variant="ghost"
         size="sm"
-        className="h-7 rounded-full px-2 touch:h-8"
+        className="h-hit rounded-full px-2.5"
         onClick={props.onCancel}
         disabled={busy}
       >
@@ -111,7 +113,7 @@ export function EditPill(props: {
       </Button>
       <BusyButton
         size="sm"
-        className="h-7 rounded-full touch:h-8"
+        className="h-hit rounded-full px-3.5"
         busy={busy}
         busyLabel={SAVING}
         onClick={props.onDone}

@@ -2,7 +2,7 @@
 // midpoint wherever they land, a double tap on the ground zooms in, and the whole map takes
 // every finger (touch-action: none), so no pinch ever zooms the page.
 import { mapChrome, sizes } from '@huntclub/design';
-import { polygonRings } from '@huntclub/shared';
+import { EDIT_PILL, polygonRings } from '@huntclub/shared';
 import { fireEvent, render, screen } from '@testing-library/react';
 import { ClubMap, DRAW_PADDING } from '../map/ClubMap';
 import { planBounds, VIEW_ZOOM } from '../map/plan';
@@ -269,5 +269,22 @@ describe('the edit pill on a phone', () => {
     expect(pill.classList).toContain(
       'max-w-[calc(100%-2*var(--map-chrome-inset)-var(--map-pill-shift,0px))]',
     );
+  });
+
+  // UI review 2026-12-08: Cancel and Done were drawn 32 tall; the owner's minimum is 48.
+  it('draws Cancel and Done 48 tall on every screen, in a pill as tall', () => {
+    render(
+      <TooltipProvider>
+        <EditPill label="Drawing zone" onDone={() => {}} onCancel={() => {}} />
+      </TooltipProvider>,
+    );
+    expect(sizes.minTapTarget).toBe(48);
+    const pill = screen.getByRole('group', { name: 'Drawing zone' });
+    expect(pill.classList).toContain('h-hit');
+    for (const name of [EDIT_PILL.cancel, EDIT_PILL.done]) {
+      const classes = screen.getByRole('button', { name }).classList;
+      expect(classes).toContain('h-hit');
+      expect([...classes].filter((c) => /^(touch:)?h-(7|8)$/.test(c))).toEqual([]);
+    }
   });
 });

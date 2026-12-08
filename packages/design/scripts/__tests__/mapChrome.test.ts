@@ -450,6 +450,23 @@ describe('zone labels give way to stands', () => {
     expect(long.width).toBeLessThanOrEqual(mapChrome.labels.maxWidth);
   });
 
+  // UI review 2026-12-08: the property's name on the map was cut ("Oak Ridge Hunt…").
+  it('wraps a long zone or property name onto two lines before cutting it', () => {
+    expect(zone.maxLines).toBe(2);
+    const name = 'Oak Ridge Hunt Club, 640 acres';
+    const box = zoneLabelBox(name, 200, 100);
+    expect(box.rows).toHaveLength(2);
+    expect(box.rows.join(' ')).toBe(name);
+    expect(box.text).toBe(name);
+    expect(box.rect.height).toBe(labelBlockHeight(2));
+    expect(box.rect.width).toBeLessThanOrEqual(mapChrome.labels.maxWidth);
+    // A short one stays one line; a longer one than two lines hold is cut on the second.
+    expect(zoneLabelBox('North 40', 0, 0).rows).toEqual(['North 40']);
+    const longer = zoneLabelBox(`${name} along the Big Muddy River bottoms`, 0, 0);
+    expect(longer.rows).toHaveLength(2);
+    expect(longer.rows[1]!.endsWith('…')).toBe(true);
+  });
+
   it('stays put when nothing is in the way', () => {
     const label = rect(100, 100, 80, 21);
     expect(giveWay(label, [stand(400, 400)])).toBe(label);

@@ -21,13 +21,14 @@ import {
   switchOverlay,
   type LayerChoices,
 } from '@huntclub/shared';
-import { basemapPalettes } from '@huntclub/design';
+import { basemapPalettes, publicLand } from '@huntclub/design';
 import { hudSurface } from '@huntclub/ui/lib/styles';
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { useState } from 'react';
 import { describe, expect, it, vi } from 'vitest';
 import { ClubMap } from '../map/ClubMap';
 import { withClubLayers } from '../map/clubLayers';
+import { clubMarkPicture } from '@huntclub/shared/clubLayers';
 import { legendHead } from '../map/MapLegend';
 import { SAMPLE_GEOMETRY, SAMPLE_PLAN } from '../map/sampleProperty';
 import { slot } from '../map/slots';
@@ -86,6 +87,7 @@ describe('overlays on the plan', () => {
         zoneOpacity: overlayOpacity(start, 'areas'),
         theme: 'dark',
         light: false,
+        picture: clubMarkPicture('imagery', 'dark'),
       }),
     );
     expect(drawn().slice(0, 4)).toEqual(['ground', 'imagery', 'hillshade', 'water-fill']);
@@ -197,7 +199,9 @@ describe('public land', () => {
       PUBLIC_LAND_LAYERS.edge,
       'hillshade',
     ]);
-    expect(layer(PUBLIC_LAND_LAYERS.edge).paint!['line-opacity']).toBe(OPACITY_STEP_VALUES.medium);
+    // At its default Medium: a light wash inside a whole, crisp edge (UI review 2026-12-08).
+    expect(layer(PUBLIC_LAND_LAYERS.fill).paint!['fill-opacity']).toBe(publicLand.fillOpacity);
+    expect(layer(PUBLIC_LAND_LAYERS.edge).paint!['line-opacity']).toBe(1);
     // Read by range from the tile host (the web's pmtiles protocol), never the USGS export.
     expect(liveGround()!.style.sources[STYLE_TILES.publicLand.source]).toMatchObject({
       type: 'vector',

@@ -28,6 +28,7 @@ export const DEMO_SCENARIOS = [
   'alone',
   'noLine',
   'smallZone',
+  'zoneProblem',
 ] as const;
 export type DemoScenario = (typeof DEMO_SCENARIOS)[number];
 
@@ -160,6 +161,18 @@ function demoData(scenario: DemoScenario, now: number): FakeClubData {
         id: '3b8e0f4c-6d7a-4f2b-8c9d-1e3f5a7b9c04',
         meshId: data.zones.length + 1,
         ...DEMO_SMALL_ZONE,
+      });
+      break;
+    }
+    case 'zoneProblem': {
+      // A zone saved before the zone rule over another (UI review 2026-12-08): both rows say
+      // "Fix this zone" and why, the longest words the Stands and zones tables hold.
+      const [first] = data.zones;
+      data.zones.push({
+        ...first!,
+        id: '7c2d9a1e-4b5f-4e8a-9d3c-2f6b8e1a5c07',
+        meshId: data.zones.length + 1,
+        name: 'Old Creek Bottom Hardwoods',
       });
       break;
     }

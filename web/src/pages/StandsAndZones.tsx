@@ -50,7 +50,7 @@ import { useClubBasemap } from '../map/basemap';
 import { ZoneShape as ZoneOutline, ClubMap, restPadding } from '../map/ClubMap';
 import { requestEdit, type EditIntent } from '../map/editIntent';
 import { fitPlan, planBounds, ringsPath } from '../map/plan';
-import { PAGE_GUTTERS } from '../shell/layout';
+import { PAGE_GUTTERS, PLACES_GRID, PLACES_MAP_PANE } from '../shell/layout';
 import { HOME_PATH, pageHref, PAGES } from '../shell/routes';
 import { useMyMembership } from '../signedInUser';
 import {
@@ -102,7 +102,7 @@ export function StandsAndZones(props: { api: ClubApi }) {
   const admin = useMyMembership(ready?.[4])?.role === 'admin';
 
   return (
-    <div className="grid docked:h-(--shell-view-height) docked:grid-cols-[minmax(0,min(640px,62%))_minmax(0,1fr)] short:h-(--shell-view-height) short:grid-cols-[min(var(--map-chrome-sheet-side-width),50%)_minmax(0,1fr)]">
+    <div className={PLACES_GRID}>
       <div
         data-slot="places-list"
         className={cn(
@@ -138,7 +138,7 @@ export function StandsAndZones(props: { api: ClubApi }) {
       </div>
       <div
         data-slot="places-map"
-        className={cn(MAP_PANE, !ready && 'bg-(--color-map-ground)')}
+        className={cn(PLACES_MAP_PANE, !ready && 'bg-(--color-map-ground)')}
         // The map draws what the lists show: still loading while they are.
         aria-busy={isLoading(places) || undefined}
       >
@@ -157,14 +157,6 @@ export function StandsAndZones(props: { api: ClubApi }) {
     </div>
   );
 }
-
-/**
- * The map pane: a band over the lists on a phone (sticky, so a row tapped shows its place), the
- * right pane beside them on a desktop or a phone on its side, 1 px `--border` between. The map's
- * ground holds its place while the lists load.
- */
-const MAP_PANE =
-  'sticky top-0 z-2 order-first h-[40dvh] border-b border-border docked:static docked:order-none docked:h-auto docked:min-h-0 docked:border-b-0 docked:border-l short:static short:order-none short:h-auto short:min-h-0 short:border-b-0 short:border-l';
 
 /** "3 stands and 2 zones on 640 acres. Every member's map has them." */
 function summary(stands: readonly Stand[], zones: readonly Zone[], club: Club | null): string {
@@ -555,7 +547,7 @@ const STAND_COLUMNS: DataTableColumn<StandRow>[] = [
     id: 'actions',
     header: () => <span className="sr-only">Actions</span>,
     enableSorting: false,
-    meta: { stack: 'end', fit: true },
+    meta: { stack: 'end', fit: true, pin: true },
     cell: ({ row: { original: r } }) => (
       <PlaceMenu
         name={r.stand.name}
@@ -573,15 +565,18 @@ const ZONE_COLUMNS: DataTableColumn<ZoneRow>[] = [
     header: 'Name',
     meta: { stack: 'title' },
     cell: ({ row: { original: r } }) => (
-      <PlaceName
-        place={r.place}
-        name={r.zone.name}
-        mark={
-          <Tile>
-            <ZoneMark zone={r.zone} />
-          </Tile>
-        }
-      />
+      <>
+        <PlaceName
+          place={r.place}
+          name={r.zone.name}
+          mark={
+            <Tile>
+              <ZoneMark zone={r.zone} />
+            </Tile>
+          }
+        />
+        {r.finding ? <ZoneFix finding={r.finding} /> : null}
+      </>
     ),
   },
   {
@@ -598,27 +593,10 @@ const ZONE_COLUMNS: DataTableColumn<ZoneRow>[] = [
     cell: ({ row: { original: r } }) => formatAcres(r.acres),
   },
   {
-    id: 'fix',
-    header: () => <span className="sr-only">{FIX_THIS_ZONE}</span>,
-    enableSorting: false,
-    meta: { stack: 'badge' },
-    // Kept as it was saved, never deleted: the admin redraws it on My club.
-    cell: ({ row: { original: r } }) =>
-      r.finding ? (
-        <span className="grid gap-1">
-          <Badge variant="warning">
-            <TriangleAlert aria-hidden />
-            {FIX_THIS_ZONE}
-          </Badge>
-          <span className="text-body text-muted-foreground">{zoneProblemWords(r.finding)}</span>
-        </span>
-      ) : null,
-  },
-  {
     id: 'actions',
     header: () => <span className="sr-only">Actions</span>,
     enableSorting: false,
-    meta: { stack: 'end', fit: true },
+    meta: { stack: 'end', fit: true, pin: true },
     cell: ({ row: { original: r } }) => (
       <PlaceMenu
         name={r.zone.name}
@@ -628,6 +606,23 @@ const ZONE_COLUMNS: DataTableColumn<ZoneRow>[] = [
     ),
   },
 ];
+
+/**
+ * What is wrong with a zone saved before the zone rule, under its name (kept as it was saved,
+ * never deleted: the admin redraws it on My club). Its words wrap under the name, in the table and
+ * in a phone's stacked row alike, so a long reason never widens the page (UI review 2026-12-08).
+ */
+function ZoneFix(props: { finding: ZoneFinding }) {
+  return (
+    <span className="mt-1 grid max-w-64 min-w-0 justify-items-start gap-1 pl-9.5 whitespace-normal [overflow-wrap:anywhere]">
+      <Badge variant="warning">
+        <TriangleAlert aria-hidden />
+        {FIX_THIS_ZONE}
+      </Badge>
+      <span className="text-body text-muted-foreground">{zoneProblemWords(props.finding)}</span>
+    </span>
+  );
+}
 
 /** The tile's box, in px, and the room kept around the shape inside it. */
 const SHAPE = { size: 28, pad: 4 } as const;

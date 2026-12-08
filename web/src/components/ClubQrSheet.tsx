@@ -31,6 +31,9 @@ export const CLUB_QR_SHEET = {
   ],
   noApp: 'No app yet? Scan with your phone camera to get it.',
   imageLabel: 'Club QR code',
+  // UI review 2026-12-08: say beside the code who gets in. Every Club QR code is open (SPEC
+  // "Members scan the Club QR code": the invite adds them, no admin approval step exists).
+  joinPolicy: 'Open to anyone with this code: they join at once, no approval needed.',
   print: 'Print for the clubhouse',
   done: 'Done',
 } as const;
@@ -49,7 +52,7 @@ export const worksUntil = (expiresAt: string) => `Works until ${formatDate(expir
 /**
  * The Club QR code as a notice for the clubhouse wall: the whole window on daylight paper (a
  * bright white screen scans best from a phone at arm's length, whatever theme the admin uses),
- * the club's name, the code at 320 px or more, the three steps a member takes in the app, and
+ * the club's name, the code at 320 px or more, who it lets in (open: no approval), the three steps a member takes in the app, and
  * when it stops working. Print for the clubhouse prints only this sheet, on one page
  * (print.css). It opens at its top, focus on the club's name (not Print, near its foot), the code
  * fitting the window (`CLUB_QR_SIZE`). Open while `qr` is set; `onClose` clears it.
@@ -84,6 +87,9 @@ export function ClubQrSheet(props: { qr: ClubQr | null; onClose: () => void }) {
             <div data-testid="club-qr-full" className={CLUB_QR_SIZE}>
               <QrCode value={qr.joinUrl} label={CLUB_QR_SHEET.imageLabel} />
             </div>
+            <p data-slot="club-qr-join-policy" className="m-0 text-body font-semibold text-balance">
+              {CLUB_QR_SHEET.joinPolicy}
+            </p>
             <ol className="m-0 grid list-decimal gap-1 ps-6 text-left text-body print:text-lede">
               {CLUB_QR_SHEET.steps.map((step) => (
                 <li key={step}>{step}</li>

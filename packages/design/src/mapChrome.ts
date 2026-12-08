@@ -169,7 +169,10 @@ export const mapChrome = {
     lifted: { scale: 1.25 },
     /**
      * You: a `dot` px dot with a `border` px plate edge and a `halo` px primary halo at `haloAlpha`;
-     * your scent cone in primary, its fill at `cone.fill` and its `cone.width` px edge at `cone.edge`.
+     * your scent cone in primary, its fill at `cone.fill` and its `cone.width` px edge at `cone.edge`;
+     * round it, how far off the fix may be (`accuracy`: the fix's own metres, drawn to the map's
+     * scale), a primary wash at `accuracy.fill` inside a `accuracy.width` px edge at `accuracy.edge`,
+     * never drawn smaller than the halo (UI review 2026-12-08: Find me showed no position).
      */
     you: {
       dot: 16,
@@ -177,6 +180,7 @@ export const mapChrome = {
       halo: 6,
       haloAlpha: 0.22,
       cone: { fill: 0.16, edge: 0.55, width: 1 },
+      accuracy: { fill: 0.12, edge: 0.6, width: 1.5 },
     },
   },
   /** The bottom sheet on phones (the app, and the web below the desktop breakpoint). */
@@ -315,8 +319,10 @@ export const mapChrome = {
      * `letterSpacing` em so it reads as a place over the ground, and centred `drop` px inside the
      * zone's north edge. Where it would sit on a stand it gives way (`placeZoneLabels`): it moves
      * up or down by at most `maxShift` px, else it hides, so a tap there always lands on the stand.
+     * A long name (a property's with its acreage) wraps onto `maxLines` lines before it is cut
+     * (UI review 2026-12-08: "Oak Ridge Hunt…").
      */
-    zone: { drop: 20, maxShift: sizes.minTapTarget, letterSpacing: 0.06 },
+    zone: { drop: 20, maxShift: sizes.minTapTarget, letterSpacing: 0.06, maxLines: 2 },
   },
   /**
    * Drawing on the map (the property line, a zone; "Map chrome" 7), the web and the app alike:
@@ -575,25 +581,60 @@ export interface MapLabelBox {
   width: number;
   height: number;
   lines: number;
+  /** Its text as drawn at its own size, line by line (one line, or up to `maxLines`). */
+  rows: readonly string[];
 }
 
 /**
- * A map label's text as drawn (cut to fit `labels.maxWidth` on one line at its 13 px size) and
- * its box with the halo, with `spacing` px between letters (a zone's name: `ZONE_LABEL_SPACING`).
- * At `scale` (the app follows the system text size, up to 200%: `scale` 2) the cut text is drawn
- * larger in the same `labels.maxWidth` and can wrap: the box is as many lines tall as it takes
- * (`wrappedLines`), so placement keeps every line clear of other names and markers.
+ * A map label's text as drawn (cut to fit `labels.maxWidth` on one line at its 13 px size, or
+ * wrapped word by word onto up to `maxLines` lines, the last cut) and its box with the halo, with
+ * `spacing` px between letters (a zone's name: `ZONE_LABEL_SPACING`). At `scale` (the app follows
+ * the system text size, up to 200%: `scale` 2) the text is drawn larger in the same
+ * `labels.maxWidth` and can wrap: the box is as many lines tall as it takes (`wrappedLines`), so
+ * placement keeps every line clear of other names and markers.
  */
-export function mapLabelText(name: string, spacing = 0, scale = 1): MapLabelBox {
+export function mapLabelText(name: string, spacing = 0, scale = 1, maxLines = 1): MapLabelBox {
   const { maxWidth, text: spec } = mapChrome.labels;
   const wide = (s: string) => textWidth(s, spec.size, fontWidth.normal) + s.length * spacing;
   // Spacing widens each letter by the same share of an average letter.
   const share = 1 + spacing / textWidth('m', spec.size, fontWidth.normal);
   const room = maxWidth - 2 * spec.halo;
-  const text = fitText(name, room / share, spec.size, fontWidth.normal);
-  const width = Math.min(maxWidth, 2 * spec.halo + wide(text) * scale);
-  const lines = wrappedLines(text, room, scale, spacing);
-  return { text, width, height: labelBlockHeight(lines, scale), lines };
+  const cut = (s: string) => fitText(s, room / share, spec.size, fontWidth.normal);
+  const rows = maxLines > 1 ? wrapRows(name, room, maxLines, wide, cut) : [cut(name)];
+  const text = rows.join(' ');
+  const width = Math.min(maxWidth, 2 * spec.halo + Math.max(...rows.map(wide)) * scale);
+  const lines = Math.max(rows.length, wrappedLines(text, room, scale, spacing));
+  return { text, width, height: labelBlockHeight(lines, scale), lines, rows };
+}
+
+/**
+ * `name` word by word onto at most `maxLines` lines `room` px wide (by `wide`), as
+ * `wrappedLines` counts them; what does not fit the last line is cut there (`cut`).
+ */
+function wrapRows(
+  name: string,
+  room: number,
+  maxLines: number,
+  wide: (s: string) => number,
+  cut: (s: string) => string,
+): string[] {
+  const words = name.split(/\s+/).filter(Boolean);
+  const rows: string[] = [];
+  let row = '';
+  for (const [i, word] of words.entries()) {
+    const next = row ? `${row} ${word}` : word;
+    if (wide(next) <= room) {
+      row = next;
+      continue;
+    }
+    // The last line takes the rest, cut to fit.
+    if (rows.length === maxLines - 1)
+      return [...rows, cut([row, ...words.slice(i)].join(' ').trim())];
+    // A word wider than a whole line is cut on its own line.
+    rows.push(row || cut(word));
+    row = row ? word : '';
+  }
+  return row ? [...rows, cut(row)] : rows;
 }
 
 /**
@@ -747,19 +788,26 @@ export function standLabelCandidate(
   return { id: stand.id, marker: standTarget(x, y), label: labelRect(layout, x, y), layout };
 }
 
+/** A zone's or a property's name as placed: its text, its rows as drawn and its rect. */
+export interface ZoneLabelBox {
+  text: string;
+  rows: readonly string[];
+  rect: Rect;
+}
+
 /**
  * A zone's name: its text as drawn and its rect, centred `zone.drop` px below (`x`, `y`), its
  * text at `scale` times its size (`mapLabelText`).
  */
-export function zoneLabelBox(
-  name: string,
-  x: number,
-  y: number,
-  scale = 1,
-): { text: string; rect: Rect } {
-  const { text, width, height } = mapLabelText(name, ZONE_LABEL_SPACING, scale);
+export function zoneLabelBox(name: string, x: number, y: number, scale = 1): ZoneLabelBox {
+  const { text, width, height, rows } = mapLabelText(
+    name,
+    ZONE_LABEL_SPACING,
+    scale,
+    mapChrome.labels.zone.maxLines,
+  );
   const cy = y + mapChrome.labels.zone.drop;
-  return { text, rect: { x: x - width / 2, y: cy - height / 2, width, height } };
+  return { text, rows, rect: { x: x - width / 2, y: cy - height / 2, width, height } };
 }
 
 const MARKERS = mapChrome.markers;
@@ -885,7 +933,7 @@ export interface MapLabelPoint {
  */
 export interface PlacedMapLabels {
   stands: Map<string, StandLabelLayout>;
-  zones: Map<string, { text: string; rect: Rect }>;
+  zones: Map<string, ZoneLabelBox>;
   groups: Map<string, readonly string[]>;
 }
 
@@ -986,10 +1034,10 @@ export function placeMapLabels(
   });
   const boxes = zones.map((z) => ({ id: z.id, ...zoneLabelBox(z.name, z.x, z.y, textScale) }));
   const placed = placeZoneLabels(boxes, obstacles, zoom);
-  const zoneLabels = new Map<string, { text: string; rect: Rect }>();
-  for (const { id, text } of boxes) {
+  const zoneLabels = new Map<string, ZoneLabelBox>();
+  for (const { id, text, rows } of boxes) {
     const rect = placed.get(id);
-    if (rect) zoneLabels.set(id, { text, rect });
+    if (rect) zoneLabels.set(id, { text, rows, rect });
   }
   const hunterSides = new Map([...people].map(([id, { side }]) => [id, side]));
   return {

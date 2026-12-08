@@ -1,4 +1,5 @@
 import {
+  accuracyRing,
   bearingDeg,
   boundsAround,
   boundsAroundPoint,
@@ -131,5 +132,14 @@ describe('groundPoint', () => {
     expect(east.lat).toBeCloseTo(40, 9);
     // 100 points at zoom 15 is 100 * metersPerPoint on the ground.
     expect(distanceMeters(view.center, east)).toBeCloseTo(100 * metersPerPoint(40, 15), 0);
+  });
+});
+
+describe('accuracyRing', () => {
+  it('is a closed ring `radius` metres round the fix', () => {
+    const at = { lat: 40.79, lon: -89.6 };
+    const ring = accuracyRing(at, 25);
+    expect(ring[0]).toEqual(ring.at(-1));
+    for (const [lon, lat] of ring) expect(distanceMeters(at, { lat, lon })).toBeCloseTo(25, 3);
   });
 });

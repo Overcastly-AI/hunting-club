@@ -117,14 +117,29 @@ export async function isLocationAllowed(): Promise<boolean> {
  * fix came in time ("Still looking for GPS").
  */
 export async function ensureLocationPermission(): Promise<LatLon | null> {
+  const fix = await ensureLocationFix();
+  return fix && toLatLon(fix);
+}
+
+/**
+ * `ensureLocationPermission`'s fix as the phone gave it (with how far off it may be, for your
+ * dot's accuracy ring): null when location is not allowed or no fix came in time, said as there.
+ */
+export async function ensureLocationFix(): Promise<GeolocationPosition | null> {
   if (!(await askLocationPermission())) return null;
   const position = await waitForFix();
   if (!position) {
     inform(LOCATION_NO_FIX_COPY.title, LOCATION_NO_FIX_COPY.body);
     return null;
   }
-  return toLatLon(position);
+  return position;
 }
+
+/** How far off a fix may be, in metres (null when the phone does not say). */
+export const fixAccuracy = (p: GeolocationPosition): number | null => {
+  const accuracy = p.coords.accuracy;
+  return typeof accuracy === 'number' && Number.isFinite(accuracy) ? accuracy : null;
+};
 
 /**
  * The phone's current fix for sharing over the radio while checked in, found without ever

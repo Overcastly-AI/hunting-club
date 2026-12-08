@@ -17,12 +17,20 @@ import {
   switchOverlay,
 } from '@huntclub/shared';
 import { SAMPLE_PROPERTY } from '@huntclub/shared/sample';
-import { mapChrome, mapPictures, sheetPeek, sizes, THEME_ATTRIBUTE } from '@huntclub/design';
+import {
+  basemapPalettes,
+  mapChrome,
+  mapPictures,
+  sheetPeek,
+  sizes,
+  THEME_ATTRIBUTE,
+} from '@huntclub/design';
 import { propertyLineLayers } from '@huntclub/shared/clubLayers';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { useState, type ComponentProps } from 'react';
 import { ClubMap, DRAW_PADDING } from '../map/ClubMap';
 import { CLUB_LAYER_IDS, withClubLayers } from '../map/clubLayers';
+import { clubMarkPicture } from '@huntclub/shared/clubLayers';
 import { DEFAULT_VIEW, panView, VIEW_ZOOM, viewProjection, zoomView } from '../map/plan';
 import { SAMPLE_GEOMETRY, SAMPLE_PLAN } from '../map/sampleProperty';
 import { renderSignedIn } from '../testing/app';
@@ -99,6 +107,7 @@ describe("the map's ground", () => {
         zoneOpacity: overlayOpacity(DEFAULT_LAYER_CHOICES, 'areas'),
         theme: 'dark',
         light: false,
+        picture: clubMarkPicture('imagery', 'dark'),
       }),
     );
     expect(ground.style.name).toBe('Hunt Hybrid');
@@ -135,6 +144,29 @@ describe("the map's ground", () => {
     await waitFor(() => expect(liveGround()!.style.name).toBe('Night Scout'));
     expect(box.hasAttribute('data-light')).toBe(false);
     expect(line()).toEqual(propertyLineLayers(CLUB_LAYER_IDS.line, mapPictures.dark.line));
+  });
+
+  // UI review 2026-12-08: Night Scout's club overlay was still styled for light maps.
+  it("draws the club on Night Scout in its own dark band and the dark theme's marks, on a daylight page", async () => {
+    document.documentElement.setAttribute(THEME_ATTRIBUTE, 'light');
+    render(<LayeredMap />);
+    await groundLoaded();
+    const ground = () => document.querySelector(slot('ground'))!;
+    expect(ground().getAttribute(THEME_ATTRIBUTE)).toBe('light');
+    fireEvent.click(screen.getByRole('button', { name: 'Layers' }));
+    fireEvent.click(screen.getByRole('radio', { name: basemapPalettes.nightScout.name }));
+    expect(liveGround()!.style.name).toBe('Night Scout');
+    // The stands, names and your dot take the dark theme's tokens: light words on a dark halo.
+    expect(ground().getAttribute(THEME_ATTRIBUTE)).toBe('dark');
+    // The zones' fill, dashes and band from the style, never the light band of Topo and the aerial.
+    const nightZone = basemapPalettes.nightScout.zone!;
+    const paint = (id: string) =>
+      liveGround()!.style.layers.find((l) => l.id === `${CLUB_LAYER_IDS.zones}-${id}`)!.paint!;
+    expect(paint('wash')['fill-color']).toBe(nightZone.color);
+    expect(paint('dashes')['line-color']).toBe(nightZone.color);
+    expect(paint('halo')['line-color']).toBe(nightZone.halo);
+    expect(nightZone.halo).toBe(basemapPalettes.nightScout.label.halo);
+    expect(mapPictures.dark.zone.halo).not.toBe(nightZone.halo);
   });
 
   it('follows the plan as it zooms, a level under its tile zoom', async () => {

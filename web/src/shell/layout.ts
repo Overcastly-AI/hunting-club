@@ -20,3 +20,18 @@ export const PAGE_GUTTERS = `${PAGE_GUTTER_X} pb-10`;
  * no club) and anything that stands in for a page before it loads use it too.
  */
 export const PAGE_COLUMN = `mx-auto w-full max-w-6xl ${PAGE_GUTTERS}`;
+
+/**
+ * Stands and zones' two panes (redesign spec 6.6): the lists beside the club's map, 640 at most
+ * and never more than 62% of the view beside the sidebar; half and half on a phone on its side;
+ * stacked on a phone upright. Its loading placeholder takes the same grid.
+ */
+export const PLACES_GRID =
+  'grid docked:h-(--shell-view-height) docked:grid-cols-[minmax(0,min(640px,62%))_minmax(0,1fr)] short:h-(--shell-view-height) short:grid-cols-[min(var(--map-chrome-sheet-side-width),50%)_minmax(0,1fr)]';
+
+/**
+ * Stands and zones' map pane: a band over the lists on a phone (sticky, so a row tapped shows its
+ * place), the right pane beside them on a desktop or a phone on its side, 1 px `--border` between.
+ */
+export const PLACES_MAP_PANE =
+  'sticky top-0 z-2 order-first h-[40dvh] border-b border-border docked:static docked:order-none docked:h-auto docked:min-h-0 docked:border-b-0 docked:border-l short:static short:order-none short:h-auto short:min-h-0 short:border-b-0 short:border-l';

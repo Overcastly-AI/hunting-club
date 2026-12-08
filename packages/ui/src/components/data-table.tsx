@@ -41,7 +41,16 @@ export interface DataTableColumnMeta {
   numeric?: boolean;
   /** As narrow as its content (the actions column). */
   fit?: boolean;
+  /**
+   * Held at the right edge while a table wider than its pane scrolls sideways (the actions of a
+   * table in a Card), on the Card's surface and its row's hover, lit and selected fills.
+   */
+  pin?: boolean;
 }
+
+/** A pinned cell (`pin`): its row's fill over the Card's, so nothing scrolls through it. */
+const pinCell =
+  'sticky right-0 z-[1] bg-card group-hover/row:bg-accent group-data-hot/row:bg-accent group-data-[state=selected]/row:bg-muted';
 
 /** The table features every DataTable has: sorting and a text filter on one column. */
 export const dataTableFeatures = tableFeatures({
@@ -119,6 +128,11 @@ export function DataTable<TData extends RowData>({
   });
   const rows = table.getRowModel().rows;
   const selected = (id: string) => (id === selectedRowId ? 'selected' : undefined);
+  // A table row's own props, grouped so a pinned cell takes the row's fill (`pinCell`).
+  const own = (data: TData) => {
+    const props = rowProps?.(data);
+    return { ...props, className: cn('group/row', props?.className) };
+  };
 
   return (
     <div data-slot="data-table" className={cn('flex min-w-0 flex-col gap-3', className)}>
@@ -209,7 +223,11 @@ export function DataTable<TData extends RowData>({
                   return (
                     <TableHead
                       key={header.id}
-                      className={cn(meta?.numeric && 'text-right', meta?.fit && 'w-px pr-2 pl-0')}
+                      className={cn(
+                        meta?.numeric && 'text-right',
+                        meta?.fit && 'w-px pr-2 pl-0',
+                        meta?.pin && 'sticky right-0 z-[1] bg-card',
+                      )}
                       aria-sort={
                         sorted === 'asc'
                           ? 'ascending'
@@ -249,7 +267,7 @@ export function DataTable<TData extends RowData>({
           <TableBody>
             {rows.length ? (
               rows.map((row) => (
-                <TableRow key={row.id} data-state={selected(row.id)} {...rowProps?.(row.original)}>
+                <TableRow key={row.id} data-state={selected(row.id)} {...own(row.original)}>
                   {row.getAllCells().map((cell) => {
                     const meta = cell.column.columnDef.meta;
                     return (
@@ -258,6 +276,7 @@ export function DataTable<TData extends RowData>({
                         className={cn(
                           meta?.numeric && 'text-right tabular-nums',
                           meta?.fit && 'w-px pr-2 pl-0',
+                          meta?.pin && pinCell,
                         )}
                       >
                         <table.FlexRender cell={cell} />

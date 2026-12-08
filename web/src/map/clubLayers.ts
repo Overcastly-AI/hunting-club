@@ -4,7 +4,7 @@
 // `zoneLayers` (the app's ZonesLayer draws them too); a zone lit up from its row beside the map
 // is drawn solid in `primary` over a stronger wash (mapChrome.lines.hotZone) on the same halo;
 // the property line is the shared `propertyLineLayers` (the app's PropertyLineLayer draws it too).
-import { mapChrome, mapPictures, themes } from '@huntclub/design';
+import { mapChrome, themes, type MapPicture } from '@huntclub/design';
 import type { MapStyle, MapStyleLayer, MapStyleSource } from '@huntclub/shared';
 import { zoneDashes, zoneLayers, propertyLineLayers } from '@huntclub/shared/clubLayers';
 import type { ThemeName } from '@huntclub/design/basemaps';
@@ -28,6 +28,8 @@ export interface ClubDrawing {
   zoneOpacity: number;
   /** The map style's theme (Night Scout's dark, Red light's red, else the page's). */
   theme: ThemeName;
+  /** The picture the club's marks draw in on this style (shared `clubMarkPicture`). */
+  picture: MapPicture;
   /** A light map (Topo's paper): the zones' halo is drawn whole. */
   light: boolean;
 }
@@ -47,7 +49,7 @@ const polygon = (shape: { coordinates: unknown }) => ({
 function hotZoneLayers(id: string, club: ClubDrawing): MapStyleLayer[] {
   const { hotZone } = mapChrome.lines;
   const primary = themes[club.theme].colors.accent;
-  const halo = zoneLayers(id, mapPictures[club.theme].zone, {
+  const halo = zoneLayers(id, club.picture.zone, {
     onLight: club.light,
     opacity: club.zoneOpacity,
   }).shapes.filter((layer) => layer.id === `${id}-halo`);
@@ -81,7 +83,7 @@ export function withClubLayers(style: MapStyle, club: ClubDrawing): MapStyle {
   const hot = club.zones.find((a) => a.id === club.hotZoneId);
   if (quiet.length > 0) {
     const id = CLUB_LAYER_IDS.zones;
-    const zone = zoneLayers(id, mapPictures[club.theme].zone, {
+    const zone = zoneLayers(id, club.picture.zone, {
       onLight: club.light,
       opacity: club.zoneOpacity,
     });
@@ -97,7 +99,7 @@ export function withClubLayers(style: MapStyle, club: ClubDrawing): MapStyle {
   if (club.lines.length > 0) {
     const id = CLUB_LAYER_IDS.line;
     sources[id] = geojson(club.lines.map(polygon));
-    layers.push(...propertyLineLayers(id, mapPictures[club.theme].line));
+    layers.push(...propertyLineLayers(id, club.picture.line));
   }
   return { ...style, sources, layers };
 }

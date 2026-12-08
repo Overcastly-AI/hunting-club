@@ -55,6 +55,17 @@ describe('on Android', () => {
     expect(locationListenerCount()).toBe(0);
   });
 
+  it("keeps each fix's accuracy for the ring round your dot (UI review 2026-12-08)", async () => {
+    jest.spyOn(PermissionsAndroid, 'check').mockResolvedValue(true);
+    const { result } = await mountMap();
+    expect(result.current.accuracy).toBeNull();
+    await act(async () => fixArrives({ ...HERE, accuracy: 12 }));
+    expect(result.current).toMatchObject({ position: HERE, accuracy: 12 });
+    // A phone that does not say: no ring, never a stale one.
+    await act(async () => fixArrives(HERE));
+    expect(result.current.accuracy).toBeNull();
+  });
+
   it('location not allowed: does nothing until asked', async () => {
     jest.spyOn(PermissionsAndroid, 'check').mockResolvedValue(false);
     const { result } = await mountMap();

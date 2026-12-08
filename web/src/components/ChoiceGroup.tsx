@@ -37,7 +37,9 @@ export function ChoiceGroup<T extends string>(props: {
           <div key={value} className="flex min-h-list-row items-center gap-3 px-2 py-1">
             <RadioGroupItem value={value} id={`${id}-${value}`} />
             <Label htmlFor={`${id}-${value}`} className="flex-1 gap-3 self-stretch">
-              {Icon ? <Icon aria-hidden className="size-icon text-muted-foreground" /> : null}
+              {Icon ? (
+                <Icon aria-hidden className="size-icon shrink-0 text-muted-foreground" />
+              ) : null}
               <span className="grid gap-0.5">
                 <span>{label}</span>
                 {hint ? (

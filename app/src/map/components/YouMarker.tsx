@@ -6,7 +6,7 @@ import { Animated, Easing, View } from 'react-native';
 import { useReduceMotion } from '../../hooks/useReduceMotion';
 
 import { makeUiStyles, sizes, useMapPicture } from '../../theme';
-import { scentConeRing, scentLabelPosition } from '../geo';
+import { accuracyRing, scentConeRing, scentLabelPosition } from '../geo';
 import { YOUR_SCENT, yourAccessibilityLabel } from '../labels';
 import type { LatLon } from '@huntclub/mesh';
 import { HaloText } from './HaloText';
@@ -17,6 +17,8 @@ type Props = {
   position: LatLon;
   /** Where the wind blows from, in degrees. No cone while calm or unknown. */
   windFromDeg?: number | null;
+  /** How far off the fix may be, metres: the ring round your dot (none when unknown). */
+  accuracy?: number | null;
 };
 
 const PULSE_MS = 1800;
@@ -39,11 +41,12 @@ const YOU_ANCHOR = markerAnchor(BOX);
  * text (`accentText`), and your scent cone drifting downwind. The halo breathes, still under
  * reduced motion; the cone is a map symbol, the same in both themes.
  */
-export function YouMarker({ position, windFromDeg }: Props) {
+export function YouMarker({ position, windFromDeg, accuracy }: Props) {
   const styles = useStyles();
   const showScent = windFromDeg !== undefined && windFromDeg !== null;
   return (
     <>
+      {accuracy ? <AccuracyRing position={position} accuracy={accuracy} /> : null}
       {showScent ? <ScentCone position={position} windFromDeg={windFromDeg} /> : null}
       <Marker id="you" lngLat={[position.lon, position.lat]} {...YOU_ANCHOR}>
         <View accessible accessibilityLabel={yourAccessibilityLabel(showScent)} style={styles.row}>
@@ -55,6 +58,37 @@ export function YouMarker({ position, windFromDeg }: Props) {
         </View>
       </Marker>
     </>
+  );
+}
+
+/**
+ * How far off your fix may be (UI review 2026-12-08), drawn to the map's scale round your dot:
+ * a wash of your colour inside a thin edge (`mapChrome.markers.you.accuracy`), as the web draws it.
+ */
+function AccuracyRing({ position, accuracy }: { position: LatLon; accuracy: number }) {
+  const ring = useMemo<GeoJSON.Feature<GeoJSON.Polygon>>(
+    () => ({
+      type: 'Feature',
+      properties: {},
+      geometry: { type: 'Polygon', coordinates: [accuracyRing(position, accuracy)] },
+    }),
+    [position, accuracy],
+  );
+  const { you } = useMapPicture();
+  const { fill, edge, width } = DOT.accuracy;
+  return (
+    <GeoJSONSource id="your-accuracy" data={ring}>
+      <Layer
+        id="your-accuracy-fill"
+        type="fill"
+        paint={{ 'fill-color': you, 'fill-opacity': fill }}
+      />
+      <Layer
+        id="your-accuracy-line"
+        type="line"
+        paint={{ 'line-color': you, 'line-opacity': edge, 'line-width': width }}
+      />
+    </GeoJSONSource>
   );
 }
 

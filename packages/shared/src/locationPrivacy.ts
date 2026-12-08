@@ -184,6 +184,12 @@ export const membersBehindForZoneOnly = <M extends { appLevel?: number | undefin
 const ZONE_ONLY_NEEDS_LATEST_APP = `${LOCATION_POLICY_LABELS.zone} needs the latest app on every member's phone.`;
 
 /**
+ * The heading over `zoneOnlyWaitsFor`: an information line, not an error (UI review 2026-12-08:
+ * nothing failed, the club waits on members' apps).
+ */
+export const ZONE_ONLY_WAITING_TITLE = `${LOCATION_POLICY_LABELS.zone} is waiting on app updates`;
+
+/**
  * Why Zone only is not offered yet: who must open the latest app, by name where the roster is at
  * hand (the editors), else how many (the club API's refusal, which never carries names).
  */

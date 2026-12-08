@@ -2,6 +2,8 @@
 // as a list beside a full map, with rows and markers linked; map packs that update themselves;
 // Harvests by season preset; and the plan's price and cycle on Billing.
 import {
+  FIX_THIS_ZONE,
+  zoneProblemWords,
   ZONE_NAME_LABEL,
   CLUB_PRICING,
   DAY_MS,
@@ -427,6 +429,35 @@ describe('Stands and zones: tables beside the map', () => {
     fireEvent.pointerLeave(row);
     expect(hot()).toBeUndefined();
     expect(box()).toBeNull();
+  });
+
+  it("puts an old zone's Fix this zone under its name, wrapping, with its Actions held in view", async () => {
+    // UI review 2026-12-08: the reason, unwrapped in a column of its own, made the page 756 px
+    // wide on a 390 phone and pushed Actions off the desktop table.
+    const data = sampleData();
+    const north = data.zones.find((z) => z.name === 'North 40')!;
+    data.zones = [
+      ...data.zones,
+      { ...north, id: crypto.randomUUID(), meshId: 99, name: 'Old Lease' },
+    ];
+    await renderSignedIn(data, '#/stands');
+    const zones = await screen.findByRole('table', { name: 'Zones' });
+    const words = within(zones).getByText(
+      zoneProblemWords({ problem: 'overlapsZone', name: 'Old Lease' }),
+    );
+    const nameCell = within(zones)
+      .getByRole('button', { name: /^North 40/ })
+      .closest('td')!;
+    expect(nameCell.contains(words)).toBe(true);
+    expect(within(nameCell).getByText(FIX_THIS_ZONE)).toBeTruthy();
+    const wrapping = words.closest('[class*="overflow-wrap:anywhere"]')!;
+    expect(wrapping.className).toMatch(/whitespace-normal/);
+    // The row's actions are pinned to the table's right edge while it scrolls sideways.
+    const actions = within(zones)
+      .getByRole('button', { name: 'Actions for North 40' })
+      .closest('td')!;
+    expect(actions.className).toMatch(/sticky/);
+    expect(actions.className).toMatch(/right-0/);
   });
 
   it('selecting a zone row fits the map to the zone', async () => {

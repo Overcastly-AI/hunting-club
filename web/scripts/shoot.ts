@@ -1113,6 +1113,26 @@ const adminChecks = async (page: Page, label: string, problems: string[]) => {
   );
 };
 /** A page's own check and then adminChecks. */
+/**
+ * Every row's Actions button is whole inside the tables' pane, as the page opens (no sideways
+ * scroll to reach it), and the tab bar, where there is one, is no wider than the window.
+ */
+const rowActionsInView = async (page: Page, label: string, problems: string[]) => {
+  const found = await page.evaluate<{ cut: string[]; tabBar: number }>(
+    `(() => {
+      const pane = document.querySelector('[data-slot="places-list"]').getBoundingClientRect();
+      const cut = [...document.querySelectorAll('button[aria-label^="Actions for"]')]
+        .filter((b) => b.getClientRects().length)
+        .filter((b) => { const r = b.getBoundingClientRect(); return r.left < pane.left || r.right > pane.right + 0.5; })
+        .map((b) => b.getAttribute('aria-label'));
+      const bar = document.querySelector('[data-slot="shell-tab-bar"]');
+      return { cut, tabBar: bar ? bar.getBoundingClientRect().width - window.innerWidth : 0 };
+    })()`,
+  );
+  for (const name of found.cut) problems.push(`${label}: ${name} is cut off`);
+  if (found.tabBar > 0.5)
+    problems.push(`${label}: the tab bar is ${found.tabBar}px wider than the window`);
+};
 const andAdmin =
   (check: NonNullable<Shot['check']>): NonNullable<Shot['check']> =>
   async (page, label, problems) => {
@@ -1417,6 +1437,16 @@ const ALL_SHOTS: readonly Shot[] = [
     hash: '#/stands',
     act: pickZoneRow,
     check: andAdmin(zoneSelected),
+  },
+  // UI review 2026-12-08: a zone's "Fix this zone" words wrap, so the page fits a 375 and a 390
+  // phone (no sideways scroll, the tab bar the window's width) and every row's Actions show
+  // whole in the tables' pane, unscrolled, at every My club size.
+  {
+    name: 'stands-zone-problem',
+    scenario: 'zoneProblem',
+    hash: '#/stands',
+    viewports: CLUB_VIEWPORTS,
+    check: andAdmin(rowActionsInView),
   },
   {
     name: 'stands-empty',

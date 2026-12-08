@@ -12,6 +12,10 @@ export const RED = {
   line: '#C42A1E',
   deep: '#120202',
   tint: '#1F0605',
+  // Red light's minor contours: brighter than the wood they cross (`tint`), dimmer than the
+  // index lines (`line`), so the 40 ft lines read at night without lighting the screen
+  // (UI review 2026-12-08).
+  contourMinor: '#5C1610',
 } as const;
 
 /**

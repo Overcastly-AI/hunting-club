@@ -63,6 +63,7 @@ import {
   LOCATION_POLICY_SET_BY_ADMIN,
   LOCATION_SHARING_TITLE,
   membersBehindForZoneOnly,
+  ZONE_ONLY_WAITING_TITLE,
   RESET_CLUB_KEY,
   zoneOnlyWaitsFor,
   type LocationPolicy,
@@ -1485,18 +1486,22 @@ function LocationSharing(props: {
   const [policy, setPolicy] = useState(() => clubLocationPolicy(props.club));
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  // Zone only waits for members' apps: not a failure, so said as information, never in red (UI
+  // review 2026-12-08), naming who needs to open the latest app.
+  const [waiting, setWaiting] = useState<string | null>(null);
   // Just switched to Zone only: Reset club key is recommended, so codes from before stop working.
   const [askReset, setAskReset] = useState(false);
   const choose = async (next: LocationPolicy) => {
     if (next === policy || busy) return;
     setError(null);
+    setWaiting(null);
     if (next === 'zone') {
       const now = new Date();
       const behind = membersBehindForZoneOnly(
         props.members.filter((m) => isActiveMembership(m, now)),
       );
       if (behind.length > 0) {
-        setError(zoneOnlyWaitsFor(behind.map((m) => m.displayName)));
+        setWaiting(zoneOnlyWaitsFor(behind.map((m) => m.displayName)));
         return;
       }
     }
@@ -1506,13 +1511,14 @@ function LocationSharing(props: {
       setPolicy(saved);
       if (saved === 'zone') setAskReset(true);
     } catch (e) {
-      setError(
-        isOffline(e)
-          ? 'No connection. Try again when you are online.'
-          : e instanceof ClubApiRequestError && e.code === 'conflict'
-            ? e.message
+      // The club API's own refusal of Zone only (members' apps behind) is the same wait.
+      if (e instanceof ClubApiRequestError && e.code === 'conflict') setWaiting(e.message);
+      else
+        setError(
+          isOffline(e)
+            ? 'No connection. Try again when you are online.'
             : 'Could not change location sharing. Try again.',
-      );
+        );
     } finally {
       setBusy(false);
     }
@@ -1540,6 +1546,13 @@ function LocationSharing(props: {
           </span>
         </p>
       )}
+      {waiting ? (
+        <Alert>
+          <Info aria-hidden />
+          <AlertTitle>{ZONE_ONLY_WAITING_TITLE}</AlertTitle>
+          <AlertDescription className="text-muted-foreground">{waiting}</AlertDescription>
+        </Alert>
+      ) : null}
       {error ? (
         <p className={formError} role="alert">
           {error}
