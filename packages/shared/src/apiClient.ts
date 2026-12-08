@@ -54,7 +54,8 @@ import {
 } from './club';
 import { CLUB_API_ERRORS, type ClubApiError } from './enums';
 import { GEOCODE, GeocodeResponseSchema } from './geocode';
-import { type FetchLike, readJson } from './http';
+import { DeadlinePassed, type FetchLike, readJson, withDeadline } from './http';
+import { SECOND_MS } from './time';
 
 /** A failed API call: the server's error code, or `network` / `bad_response`. */
 export class ClubApiRequestError extends Error {
@@ -76,7 +77,16 @@ export interface ClubApiClientOptions {
   accessToken: () => Promise<string | undefined>;
   /** Called once on a 401; return true after refreshing the token to retry. */
   refresh?: () => Promise<boolean>;
+  /** How long one request may take (CLUB_API_TIMEOUT_MS unless given; tests shorten it). */
+  timeoutMs?: number;
 }
+
+/**
+ * How long the app and the web admin wait for one club API request, its answer read in full,
+ * before giving up as no connection (`network`): a queued edit stays queued, and nothing shows
+ * "Saving…" for minutes on weak signal.
+ */
+export const CLUB_API_TIMEOUT_MS = 20 * SECOND_MS;
 
 const errorCode = (body: unknown): ClubApiError | undefined => {
   const code = (body as Partial<ApiErrorBody> | undefined)?.error?.code;
@@ -93,39 +103,54 @@ export function createClubApiClient(options: ClubApiClientOptions) {
     query?: Record<string, string>,
   ): Promise<z.output<S>> {
     const search = query ? `?${new URLSearchParams(query).toString()}` : '';
+    const timeoutMs = options.timeoutMs ?? CLUB_API_TIMEOUT_MS;
+    /** One request and its answer, read in full within the time allowed. */
     const attempt = async () => {
       const token = await options.accessToken();
       const headers: Record<string, string> = { accept: 'application/json' };
       if (token) headers.authorization = `Bearer ${token}`;
       if (body !== undefined) headers['content-type'] = 'application/json';
       try {
-        return await options.fetch(`${options.baseUrl}${apiPath(template, params)}${search}`, {
-          method,
-          headers,
-          ...(body !== undefined ? { body: JSON.stringify(body) } : {}),
+        return await withDeadline(timeoutMs, async (signal) => {
+          const res = await options.fetch(
+            `${options.baseUrl}${apiPath(template, params)}${search}`,
+            {
+              method,
+              headers,
+              ...(body !== undefined ? { body: JSON.stringify(body) } : {}),
+              signal,
+            },
+          );
+          try {
+            return { status: res.status, json: await readJson(res), readable: true };
+          } catch {
+            return { status: res.status, json: undefined, readable: false };
+          }
         });
-      } catch {
-        throw new ClubApiRequestError('network', 0, 'no connection to the club service');
+      } catch (e) {
+        const message =
+          e instanceof DeadlinePassed
+            ? 'the club service did not answer in time'
+            : 'no connection to the club service';
+        throw new ClubApiRequestError('network', 0, message);
       }
     };
-    let res = await attempt();
-    if (res.status === 401 && options.refresh && (await options.refresh())) res = await attempt();
-    let json: unknown;
-    try {
-      json = await readJson(res);
-    } catch {
-      throw new ClubApiRequestError('bad_response', res.status);
+    let answer = await attempt();
+    if (answer.status === 401 && options.refresh && (await options.refresh())) {
+      answer = await attempt();
     }
-    if (res.status >= 400) {
+    const { status, json } = answer;
+    if (!answer.readable) throw new ClubApiRequestError('bad_response', status);
+    if (status >= 400) {
       const code = errorCode(json) ?? 'bad_response';
       throw new ClubApiRequestError(
         code,
-        res.status,
+        status,
         (json as ApiErrorBody | undefined)?.error?.message,
       );
     }
     const parsed = response.safeParse(json);
-    if (!parsed.success) throw new ClubApiRequestError('bad_response', res.status);
+    if (!parsed.success) throw new ClubApiRequestError('bad_response', status);
     return parsed.data;
   }
 

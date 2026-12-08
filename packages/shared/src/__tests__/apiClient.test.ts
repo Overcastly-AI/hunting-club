@@ -1,4 +1,4 @@
-import { createClubApiClient, ClubApiRequestError } from '../apiClient';
+import { CLUB_API_TIMEOUT_MS, createClubApiClient, ClubApiRequestError } from '../apiClient';
 import { apiPath, API_PATHS } from '../apiPaths';
 import { clubPlanState, entitlementFor, ENTITLEMENT_GRACE_DAYS, hasClubFeatures } from '../api';
 import { DOWNLOAD_LIMITS } from '../maps';
@@ -86,6 +86,43 @@ describe('club API client', () => {
     await expect(
       client([{ status: 200, body: [{ nope: 1 }] }]).api.listStands(CLUB),
     ).rejects.toBeInstanceOf(ClubApiRequestError);
+  });
+
+  it('gives up on a request with no answer in time as no connection, and aborts it', async () => {
+    const never = new Promise<never>(() => undefined);
+    let signal: AbortSignal | undefined;
+    const silent = createClubApiClient({
+      baseUrl: 'https://api.test',
+      fetch: async (_url, init) => {
+        signal = init.signal;
+        return never;
+      },
+      accessToken: async () => 'tok',
+      timeoutMs: 10,
+    });
+    await expect(silent.listStands(CLUB)).rejects.toMatchObject({ code: 'network', status: 0 });
+    expect(signal?.aborted).toBe(true);
+    // An answer whose body never finishes arriving is no answer either.
+    const stalled = createClubApiClient({
+      baseUrl: 'https://api.test',
+      fetch: async () => ({ status: 200, text: () => never }),
+      accessToken: async () => 'tok',
+      timeoutMs: 10,
+    });
+    await expect(stalled.listStands(CLUB)).rejects.toMatchObject({ code: 'network' });
+    expect(CLUB_API_TIMEOUT_MS).toBeGreaterThan(0);
+  });
+
+  it('reads a captive portal or proxy page (not the API) as bad_response, never a server code', async () => {
+    const portal = createClubApiClient({
+      baseUrl: 'https://api.test',
+      fetch: async () => ({ status: 403, text: async () => '<html>Sign in to Wi-Fi</html>' }),
+      accessToken: async () => 'tok',
+    });
+    await expect(portal.listStands(CLUB)).rejects.toMatchObject({
+      code: 'bad_response',
+      status: 403,
+    });
   });
 
   it('creates a club and an invite with POSTs to the shared paths', async () => {
