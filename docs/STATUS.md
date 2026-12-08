@@ -68,7 +68,18 @@ Coordinator log. Updated by the coordinating session; read this first when resum
 
 | Task | Session | Branch / PR | Status |
 |---|---|---|---|
-| Milestone 17 Location privacy (club policy Exact or Zone only) | — | `privacy` | **In progress** (2026-12-08) |
+| Web page load races | — | `web-pages-race` | **In progress** (2026-12-08) |
+| One source for the permission explanations | — | `perm-copy` | **In progress** (2026-12-08) |
+| Site screenshots retake | — | `site-shots` | **In progress** (2026-12-08) |
+| Site and legal copy: properties, zones and the club location policy | — | #300 | Closed by merge (b7f32ba) |
+| Harvests keep the zone where they were logged (SQLite 28) | — | #299 | Closed by merge (0a7a92a) |
+| Web: row names hold their visible label (WCAG 2.5.3); tests wait for My club's data | — | #298 | Closed by merge (0a7d596) |
+| Location privacy: harvest shares send the zone under Zone only, with Add exact spot | — | #297 | Closed by merge (2c3b69f) |
+| Design tokens: rename area to zone (zoneOutline, labels.zone, zoneLabel) | — | #296 | Closed by merge (ca6b43c) |
+| Mesh sim (fake): a radio reboot closes the framed connection | — | #295 | Closed by merge (4c8ba2e) |
+| Web draw bar: name every tool under its icon, Cancel in words | — | #294 | Closed by merge (960ec0c) |
+| Milestone 17 Location privacy (club policy Exact or Zone only) | — | #293 | Closed by merge (3777104) |
+| Properties: deleting a property removes its map pack files from S3 | — | #292 | Closed by merge (3edaa6a) |
 | Milestone 16 Zones (areas become named zones of a property; /zones; SQLite migration 26) | — | #290 | Closed by merge (20526f6) |
 | Tiles (hosted contours and public land verified at Cheaha; automatic build off; thumbnails regenerated) | — | #289 | Closed by merge (5ff4ab4) |
 | Milestone 15 Properties (up to 20 per club, PROPERTY# items, lazy migration, a pack per property) | — | #288 | Closed by merge (49bcd31) |
@@ -90,7 +101,7 @@ Coordinator log. Updated by the coordinating session; read this first when resum
 | Redesign Phase 2c: app Map tab | — | #148 | Closed by merge (3596f7d) |
 | Redesign Phase 2a: web My club map | — | #149 | Closed by merge (63b6b94) |
 
-Active (2026-12-08): `privacy` (Milestone 17 Location privacy). More than 2 workers allowed when the owner asks (owner direction 2026-12-07). Remote branch `redesign-2b` is left in place (the proxy refused the delete).
+Active (2026-12-08): `web-pages-race` (web page load races), `perm-copy` (one source for the permission explanations), `site-shots` (site screenshots retake). More than 2 workers allowed when the owner asks (owner direction 2026-12-07). Remote branch `redesign-2b` is left in place (the proxy refused the delete).
 
 ## Decisions log
 
@@ -458,7 +469,26 @@ Active (2026-12-08): `privacy` (Milestone 17 Location privacy). More than 2 work
 - 2026-12-07 evening to 2026-12-08 **Owner direction (chat):** "audit yourself and don't always wait": the coordinator drives the backlog and self-checks instead of waiting on Grok Bot or owner answers; the owner allows more than 2 workers when asked ("trigger a couple workers"). Backlog go-ahead given. Map data: build on GitHub (the repo is public, so runners are free), automatically, Alabama + dev clubs only (stay free; lower 48 prepared but off); turn the push trigger off once the archives exist. New features: several properties per club, zones inside properties, club location policy (admin sets Exact location or Zone only; under Exact nobody can pick zone only; under Zone only any hunter may still show exact). Coordinator decision: Ask for a Hand always shares the asker's exact location while open.
 - 2026-12-08 **Merged:** #280 SPEC properties, zones and location privacy (milestones 15–17; open owner questions in docs/research/properties-zones-privacy-2026-12-08.md); #281 unread opens the first unread message (tab, segments, notifications); #282 crash fixes: check-in renumber and overdue alert before the radio has a node number (reproduced; likely but unproven build 9 cause), tolerant safety restore (`parseSafetySnapshot`); #283 maps: open near you or club ground (`mapOpening`), Find me on every interactive map, labeled draw tools, corner dot on the cross (camera centre from bounds; dots as a circle layer). **Ready for TestFlight build 11.** **Open:** #284 automatic contours/public land build (public land CI fails: ScienceBase moved its PAD-US downloads; worker fixing). **In progress:** signal strength per person; Milestone 15 properties. A one-off Android NDK download flake failed CI on main at 01:51 (next run green).
 - 2026-12-08 **Merged:** #286 signal strength per person (SNR/RSSI thresholds in `packages/mesh/src/signal.ts`, Check signal as a stock traceroute at most one per 30 s, PersonSignal on party rows, club members and Out now; offline, both platforms); #287 public land upload step runs from `infra`; #288 Milestone 15 properties (up to 20 per club, PROPERTY# items with lazy migration of the old boundary, a map pack per property, app and web editors); #289 tiles: hosted contours (Alabama plus the dev clubs, about 471 MB) and public land (PAD-US 4.0, 2.7 MB) verified on the map at Cheaha, automatic build off (pull requests and manual runs only), picker thumbnails regenerated with contours; #290 Milestone 16 zones (areas become named zones of a property, `/zones` with `/areas` kept for old apps, SQLite migration 26). **TestFlight build 11** carries #281–#290. **In progress:** Milestone 17 location privacy (worker on `privacy`). **Owner questions sent 2026-12-08** (proceeding on the defaults in the Decisions log): new-club default, stands under Zone only, an overdue hunter under Zone only, property cap, app-version gate for Zone only, background location for zone updates, parties and the club policy.
-- 2026-12-08 **Follow-ups:** clean up a deleted property's pack files in S3; rename the design tokens from area to zone; legal and site wording for zones and privacy; web draw bar labels on touch tablets.
+- 2026-12-08 **Follow-ups:** clean up a deleted property's pack files in S3 (**done**, #292); rename the design tokens from area to zone (**done**, #296); legal and site wording for zones and privacy (**done**, #300); web draw bar labels on touch tablets (**done**, #294).
+- 2026-12-08 **Merged (since #291):**
+  - #292 at 3edaa6a: deleting a property removes its map pack files from S3. The club API IAM change was deployed to dev OK.
+  - #293 at 3777104: **Milestone 17 location privacy done** (club policy Exact or Zone only).
+  - #294 at 960ec0c: web draw bar names every tool under its icon, Cancel in words.
+  - #295 at 4c8ba2e: fake meshtasticd sim: a radio reboot closes the framed connection.
+  - #296 at ca6b43c: design tokens renamed from area to zone (`zoneOutline`, `labels.zone`, `zoneLabel`).
+  - #297 at 2c3b69f: harvest shares send only the zone under Zone only, with Add exact spot.
+  - #298 at 0a7d596: web row names hold their visible label (WCAG 2.5.3); the flaky My club test waits for the club's data.
+  - #299 at 0a7a92a: harvests keep the zone where they were logged (SQLite migration 28).
+  - #300 at b7f32ba: site and legal wording for properties, zones and the club location policy.
+
+  **In progress:** `web-pages-race` (web page load races), `perm-copy` (one source for the permission explanations), `site-shots` (site screenshots retake).
+
+  **Follow-ups (new):**
+  - The old pack files of properties deleted before #292 remain in S3.
+  - `deleteClub` and `deleteMapPack` are not wired to any route yet; whoever wires them must pass `packFiles` and the S3 grants.
+  - Race: a pack still building when its property is deleted can leave files behind.
+  - iPhone SE portrait is not covered in the web editor chrome budget check.
+  - docs/DESIGN.md product wording still says "area" in places.
 - 2026-12-07 13:06 UTC: daily owner status email sent ("Hunt Club Mesh status — 2026-12-07", msg 1a2509b9ecaa8988). It covers #262 to #277 and both clean UAT retests, says nothing is in progress, and asks again for the Contours and Public land runs, the build 9 error log, the backlog go-ahead and the "mini map". No email, PRs or workers 00:04–13:04 UTC. The next one is due 2026-12-08 at the first check-in at or after 13:00 UTC.
 - 2026-12-06 **Follow-ups:** re-run `web/scripts/basemap-thumbs.ts` once the contours archive is on the tile host. From #274: a request ended before restore with no saved copy may be receipted again if retried (pre-existing).
 
@@ -617,6 +647,13 @@ Owner rule (2026-11-26): Grok Bot runs UAT and reviews UI decisions by email. Ev
 
 - **Location privacy questions (sent 2026-12-08; proceeding on the defaults in brackets):** (1) new-club default [Exact]; (2) stands under Zone only [show only the zone]; (3) an overdue hunter under Zone only: last zone or exact automatically [leaning exact]; (4) property cap [20]; (5) Zone only only once all members' apps are new enough [yes]; (6) background location for zone updates: OK? (7) parties follow the club policy [yes].
 - **TestFlight build 11:** build and install; it carries #281–#290.
+- **Legal review (Privacy and Terms, still marked "Draft, pending owner review"; after #300):**
+  1. Free hunters load map tiles from our tile server: confirm the wording, and whether tile access logs are kept.
+  2. The weather request sends a rounded location to api.weather.gov.
+  3. Crash reports (Sentry, on by default, coordinates scrubbed) are not in the policy; the owner must word that section.
+  4. Whether a harvest shared under Zone only would be stored in the cloud with only its zone, if harvests are ever uploaded.
+  5. Confirm commitment phrases such as "never pass through our servers".
+  6. Whether to disclose that mesh packet headers and node names can be heard by nearby radios.
 
 - When Stripe is set up: create monthly ($10) and yearly ($100) prices with the 14-day trial handled by Checkout, enable the Customer Portal (Settings → Billing → Customer portal), and give Grok Bot the keys for SSM `/hunt-club-mesh/dev/stripe-*`.
 - Supply a support email (SUPPORT_EMAIL), production domain, member limit, refund/retention terms, and approve Privacy/Terms drafts.
