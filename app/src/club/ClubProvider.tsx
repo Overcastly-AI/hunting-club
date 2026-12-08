@@ -66,6 +66,7 @@ import {
 import { type LocalClubMapPack, type MapPackSync, loadClubMapPacks } from './mapPacks';
 import { type LocalMember, loadClubMembers } from './members';
 import { sendQueuedName } from './nameSync';
+import { singleFlight } from './singleFlight';
 import { dismissRefusedEdit, isRefusedSince, loadRefusedEdits, type RefusedEdit } from './refusals';
 import { type InviteRefusal, joinClubFromLink, syncAllClubs } from './sync';
 
@@ -298,6 +299,8 @@ export function ClubStateProvider({
   /** When the last sync started (ms), and how many downloaded every club. */
   const lastSync = useRef(-Infinity);
   const downloads = useRef(0);
+  /** One club sync at a time (singleFlight): never the same queued edit sent twice at once. */
+  const [syncFlight] = useState(() => singleFlight<{ failed: number }>());
 
   /** Reads the clubs again; `renumbered` (from a sync's edits) goes to the radio once. */
   const load = useCallback(
@@ -340,10 +343,14 @@ export function ClubStateProvider({
     return api && userId ? sendQueuedName(db, api, userId, now()) : { failed: 0 };
   }, [api, db, now, session]);
 
-  const sync = useCallback(async () => {
+  /**
+   * One sync: map edits waiting go first, so the download that follows has them; then every club
+   * is downloaded. Only through `sync` (one at a time), so a download never lands over an edit
+   * sent after it started.
+   */
+  const syncOnce = useCallback(async () => {
     if (!api || !(await session.isSignedIn())) return { failed: 0 };
     lastSync.current = now();
-    // Map edits made offline go first, so the download that follows has them.
     const edits = await sendQueuedEdits(db, api, now()).catch(() => EDITS_NOT_SENT);
     if (edits.changed.length > 0) {
       const sentAt = now();
@@ -353,15 +360,20 @@ export function ClubStateProvider({
       }));
     }
     const userId = (await session.user())?.userId;
-    const { failed, refused } = await syncAllClubs(db, api, secrets, now(), mapPackSync, userId);
+    let synced: Awaited<ReturnType<typeof syncAllClubs>>;
+    try {
+      synced = await syncAllClubs(db, api, secrets, now(), mapPackSync, userId);
+    } finally {
+      // Any edit still waiting stays on the map over what was downloaded, even if a club failed.
+      await reapplyQueuedEdits(db, now());
+    }
+    const { failed, refused } = synced;
     if (failed.length === 0) {
       downloads.current += 1;
       setMapBehind(false);
     }
     // Said on the Club tab and the join screen, not counted as "could not reach the club".
     setInviteRefusals(Object.fromEntries(refused.map((r) => [r.clubId, r.reason])));
-    // Any edit still waiting stays on the map over what was downloaded.
-    await reapplyQueuedEdits(db, now());
     // After invites are redeemed, so a newly joined club gets the latest name too.
     const name = await sendName().catch(() => ({ failed: 1 }));
     // A place this phone made offline that the club gave another mesh id: the radio announces
@@ -369,6 +381,12 @@ export function ClubStateProvider({
     await load(edits.renumbered);
     return { failed: failed.length + name.failed + edits.failed };
   }, [api, db, load, mapPackSync, now, secrets, sendName, session]);
+  /**
+   * Redeems invites, sends queued edits and downloads every club. A call while a sync is on the
+   * way waits for one more after it (shared by every call meanwhile), so what was saved before the
+   * call is sent and downloaded.
+   */
+  const sync = useCallback(() => syncFlight(syncOnce), [syncFlight, syncOnce]);
 
   /** After an edit is saved here: shown at once, then sent with a sync when it can be. */
   const afterEdit = useCallback(
