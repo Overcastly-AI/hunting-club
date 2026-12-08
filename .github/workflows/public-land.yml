@@ -114,6 +114,7 @@ jobs:
           role-session-name: huntclub-public-land-${{ github.run_id }}
           aws-region: us-east-1
       - name: Upload
+        working-directory: infra
         env:
           BUCKET: ${{ steps.target.outputs.bucket }}
           KEY: ${{ steps.target.outputs.key }}
