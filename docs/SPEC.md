@@ -251,7 +251,7 @@ Use stock Meshtastic channels, positions and text messages. Put the hunting-spec
 | CheckIn | Private app port | Check in, change mode (stand, zone, spot, on the move) or change what you share (zone only or exact) | Under 40 bytes with counted mesh ids (derived ids can take a zone-only one to 48; budgets are soft, 200 bytes is the cap), request ack. Under Zone only: mode, property, zone and `share = zone`; no pin, no stand id |
 | ZonePresence | Private app port | Zone only, while checked in: the property or zone you are in changed (after the dwell rule), and a keep-alive every 10 min | Under 32 bytes, no ack (like a position); the latest by time wins |
 | CheckOut | Private app port | Check out | Under 40 bytes, request ack |
-| HelpRequest | Private app port | Ask for a Hand | Under 60 bytes, retry until at least one Receipt. Always carries the asker's exact pin, whatever the policy |
+| HelpRequest | Private app port | Ask for a Hand | Under 60 bytes, retry until at least one Receipt. Always carries the asker's exact pin, whatever the policy. Optional `pinAge` (field 23, seconds): how old the pin's fix was when that copy was sent (absent: as of the copy's time); older apps skip it |
 | HelpReply | Private app port | A hunter answers someone's Ask for a Hand ("I'm coming", "Can't come") or changes the answer | Under 32 bytes, request ack; the latest answer from a person wins |
 | HelpEnded | Private app port | The asker ends their Ask for a Hand ("I'm OK, stop asking"), seen or not | Under 24 bytes, request ack, sent once |
 | Receipt | Private app port | On receiving a Text, CheckIn or HelpRequest | Under 20 bytes; de-duplicated, rate-limited |
@@ -403,7 +403,7 @@ The app helps hunters look out for each other; it is not an emergency service. A
 
 **Safety**
 
-- Ask for a Hand sends a HelpRequest to your party or club with your current exact location (not just your stand, spot or zone), and retries until at least one person acknowledges it. **It always shares your exact location while it is open, whatever the club's location policy**: under Zone only the phone says so before it sends, and the radio shares positions until the request ends (see "Location privacy").
+- Ask for a Hand sends a HelpRequest to your party or club with your current exact location (not just your stand, spot or zone), and retries until at least one person acknowledges it. **It always shares your exact location while it is open, whatever the club's location policy**: under Zone only the phone says so before it sends, and the radio shares positions until the request ends (see "Location privacy"). The first copy goes immediately, never waiting for GPS, with the freshest position the phone has; later copies carry a fresher fix. Receivers keep the freshest pin heard (still one alert) and show its age ("Location: 12 min ago").
 - Everyone who hears it can answer "I'm coming" or "Can't come" (HelpReply), from the alert or later from the map, and change the answer while the request is open; the latest answer from a person wins. The asker sees each person's latest answer and ends the request ("I'm OK, stop asking", a HelpEnded), which takes its pin off every phone that hears it.
 - The overdue alert fires at sunset plus the grace time (club: admin-set; default 30 minutes). Never use legal shooting hours.
 - If the mesh is down, say so plainly ("No radios heard for 15 min"); never show stale positions as live.
