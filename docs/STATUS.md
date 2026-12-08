@@ -61,13 +61,17 @@ Coordinator log. Updated by the coordinating session; read this first when resum
 - **Never leave a worker idle (owner rule):** the moment a worker finishes or stops, give it the next task (reuse the idle session) or start a new one. Timed wake-ups are only a backup; worker messages are the main signal.
 - Workers: separate cloud sessions, up to ~5 at a time on non-overlapping files, one task each, branch `agent/<task>`, PR into `main`. Playbook: `docs/AGENTS.md`.
 - **Email is checked every 30 minutes** (owner rule): hourly check-in at :34 (`trig_01SRzKhjqQDZWWfR6krcCifn`) plus an email check at :04 (`trig_01RboB5HqcNxpdXgKpAZU6YK`), both opening every thread in full.
-- Daily status email to the owner around 13:00 UTC, subject starting "Hunt Club Mesh status" (never "Grok Bot", which is reserved for AWS requests). Last sent: 2026-12-05 13:35 UTC (msg 1a2466a60a10e555). Previous: 2026-12-04 13:05 UTC, 2026-12-03 13:05 UTC, 2026-12-02 13:05 UTC (it noted the missed days). None went out on Nov 29, 30 or Dec 1 (coordinator idle, see above).
+- Daily status email to the owner around 13:00 UTC, subject starting "Hunt Club Mesh status" (never "Grok Bot", which is reserved for AWS requests). Last sent: 2026-12-08 13:10 UTC. Previous: 2026-12-07 13:06 UTC (msg 1a2509b9ecaa8988), 2026-12-06 13:05 UTC, 2026-12-05 13:35 UTC (msg 1a2466a60a10e555), 2026-12-04 13:05 UTC, 2026-12-03 13:05 UTC, 2026-12-02 13:05 UTC (it noted the missed days). None went out on Nov 29, 30 or Dec 1 (coordinator idle, see above).
 - Commits authored as `Overcastly-AI <282247350+Overcastly-AI@users.noreply.github.com>`.
 
 ## Workers
 
 | Task | Session | Branch / PR | Status |
 |---|---|---|---|
+| Reset club key on web and app, offered after switching to Zone only | — | #315 | Closed by merge (bd5ffe5) |
+| Zone only: a zone with a hunter in it is occupied, as a taken stand | — | #314 | Closed by merge (55f1fa3) |
+| Club QR: Zone only links carry the channels as `zcs`, so older apps cannot join | — | #313 | Closed by merge (6aedef7) |
+| Club API: Zone only holds for every admission; zone, property and pack fixes (authz gaps) | — | #312 | Closed by merge (f36facf) |
 | Location privacy: check-out ends Ask for a Hand, radio sharing retries, help sends at once | — | #310 | Closed by merge (19b02a1) |
 | Overdue alerts: never a zone-only hunter's point, never the sender's own | — | #309 | Closed by merge (57b2da3) |
 | Docs: say zone where the product now does (DESIGN, SPEC) | — | #308 | Closed by merge (cafb3b3) |
@@ -107,7 +111,7 @@ Coordinator log. Updated by the coordinating session; read this first when resum
 | Redesign Phase 2c: app Map tab | — | #148 | Closed by merge (3596f7d) |
 | Redesign Phase 2a: web My club map | — | #149 | Closed by merge (63b6b94) |
 
-Active (2026-12-08): none; `web-pages-race`, `perm-copy` and `site-shots` closed by merge (#301, #302, #304). More than 2 workers allowed when the owner asks (owner direction 2026-12-07). Remote branch `redesign-2b` is left in place (the proxy refused the delete).
+Active (2026-12-08): none; #312–#315 closed by merge. Next: self-audit of the sync and offline paths. More than 2 workers allowed when the owner asks (owner direction 2026-12-07). Remote branch `redesign-2b` is left in place (the proxy refused the delete).
 
 ## Decisions log
 
@@ -513,6 +517,18 @@ Active (2026-12-08): none; `web-pages-race`, `perm-copy` and `site-shots` closed
   4. Failed precision writes were not retried, and a stale plan could win.
   5. The Ask for a Hand pin could be stale. It now sends at once with `pinAge` (field 23), and receivers keep the freshest pin.
   6. The legal text did not match the code.
+- 2026-12-08 **Merged (since #311):**
+  - #312 at f36facf: club API authz gaps. Zone only holds for every admission: appLevel is reported only by the member's own app and only goes up (admins can no longer set it); under Zone only an invite redeem, direct add or guest restore from an app that is behind is refused (`app_update_required`) without taking an invite use; a club cannot be created under Zone only; the switch and admissions cannot race (`behindAdmits`). A zone's propertyId must be the club's; a property turned back on checks its zones against its line; a refused property delete leaves its packs.
+  - #313 at 6aedef7: Club QR under Zone only carries the channels as `zcs` (no `policy`), so released apps refuse the code and get no key. Current apps and the web join page read both forms; Exact links are unchanged byte for byte. SPEC documents the link format.
+  - #314 at 55f1fa3: under Zone only a zone with a hunter in it is occupied, like a taken stand (owner decision 2026-12-08): its stands show taken with no name, and check-in there follows the taken-stand rule. On the move is never refused. Exact clubs and free parties are unchanged.
+  - #315 at bd5ffe5: Reset club key on web (My club, Club QR codes) and in the app (Club tab), admins only. Switching to Zone only offers a reset (Reset key now / Not now). Members rescan the new Club QR; keys stay admin-only per SPEC.
+
+  **Owner question answered:** stands under Zone only (occupied zone = taken), shipped in #314.
+
+  **Follow-ups done:** reset the club key after switching to Zone only (#315), so radios that joined under Exact with an older app lose the channel. Still open: old orphan pack files from before #292; `deleteClub` and `deleteMapPack` not wired to routes.
+
+- 2026-12-08 13:10 UTC: daily owner status email sent ("Hunt Club Mesh status — 2026-12-08"). The next one is due 2026-12-09 at the first check-in at or after 13:00 UTC.
+- 2026-12-08 **Next:** self-audit of the sync and offline paths (coordinator, proactive, like the location privacy audit).
 - 2026-12-07 13:06 UTC: daily owner status email sent ("Hunt Club Mesh status — 2026-12-07", msg 1a2509b9ecaa8988). It covers #262 to #277 and both clean UAT retests, says nothing is in progress, and asks again for the Contours and Public land runs, the build 9 error log, the backlog go-ahead and the "mini map". No email, PRs or workers 00:04–13:04 UTC. The next one is due 2026-12-08 at the first check-in at or after 13:00 UTC.
 - 2026-12-06 **Follow-ups:** re-run `web/scripts/basemap-thumbs.ts` once the contours archive is on the tile host. From #274: a request ended before restore with no saved copy may be receipted again if retried (pre-existing).
 
@@ -669,7 +685,7 @@ Owner rule (2026-11-26): Grok Bot runs UAT and reviews UI decisions by email. Ev
 
 ## Owner to-dos (non-blocking)
 
-- **Location privacy questions (sent 2026-12-08; proceeding on the defaults in brackets):** (1) new-club default [Exact]; (2) stands under Zone only (answered 2026-12-08: an occupied zone's stands are taken, see Decisions log); (3) an overdue hunter under Zone only: last zone or exact automatically [leaning exact]; (4) property cap [20]; (5) Zone only only once all members' apps are new enough [yes]; (6) background location for zone updates: OK? (7) parties follow the club policy [yes].
+- **Location privacy questions (sent 2026-12-08; proceeding on the defaults in brackets):** (1) new-club default [Exact]; (2) stands under Zone only (**answered** 2026-12-08: an occupied zone is taken, like a taken stand; shipped in #314, see Decisions log); (3) an overdue hunter under Zone only: last zone or exact automatically [leaning exact]; (4) property cap [20]; (5) Zone only only once all members' apps are new enough [yes]; (6) background location for zone updates: OK? (7) parties follow the club policy [yes].
 - **TestFlight build 11:** build and install; it carries #281–#290.
 - **Legal review (Privacy and Terms, still marked "Draft, pending owner review"; after #300):**
   1. Free hunters load map tiles from our tile server: confirm the wording, and whether tile access logs are kept.
