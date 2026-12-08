@@ -41,6 +41,11 @@ export type BleTransportOptions = {
   maxBackoffMs?: number;
   /** GATT 133s in a row before refreshing the cache and suggesting re-pairing. */
   gatt133Threshold?: number;
+  /**
+   * Writes failed in a row, on a link that still says it is up, before the link is dropped and
+   * connected again (a fresh handshake): a stuck GATT link must not hold up the send queue.
+   */
+  writeFailureThreshold?: number;
 };
 
 const DEFAULT_INITIAL_BACKOFF_MS = 1_000;
@@ -48,6 +53,7 @@ const DEFAULT_MAX_BACKOFF_MS = 30_000;
 /** Reconnect delays double each attempt (core's capped exponential backoff). */
 const BACKOFF_FACTOR = 2;
 const DEFAULT_GATT133_THRESHOLD = 3;
+const DEFAULT_WRITE_FAILURE_THRESHOLD = 3;
 
 /**
  * Meshtastic BLE link over react-native-ble-manager. Carries raw ToRadio /
@@ -66,6 +72,7 @@ export class BleTransport extends Emitter<BleTransportEvents> implements Transpo
   private readonly initialBackoffMs: number;
   private readonly maxBackoffMs: number;
   private readonly gatt133Threshold: number;
+  private readonly writeFailureThreshold: number;
   private readonly retryFirstConnect: boolean;
 
   /** The app wants a link (between connect() and disconnect()). */
@@ -78,6 +85,8 @@ export class BleTransport extends Emitter<BleTransportEvents> implements Transpo
   private reconnectAttempt = 0;
   private reconnectTimer: TimerHandle | undefined;
   private gatt133Count = 0;
+  /** Writes failed in a row on this link. */
+  private writeFailures = 0;
   private draining = false;
   private drainAgain = false;
   private nativeSubscriptions: { remove(): void }[] = [];
@@ -90,6 +99,7 @@ export class BleTransport extends Emitter<BleTransportEvents> implements Transpo
     this.initialBackoffMs = opts.initialBackoffMs ?? DEFAULT_INITIAL_BACKOFF_MS;
     this.maxBackoffMs = opts.maxBackoffMs ?? DEFAULT_MAX_BACKOFF_MS;
     this.gatt133Threshold = opts.gatt133Threshold ?? DEFAULT_GATT133_THRESHOLD;
+    this.writeFailureThreshold = opts.writeFailureThreshold ?? DEFAULT_WRITE_FAILURE_THRESHOLD;
     this.retryFirstConnect = opts.retryFirstConnect ?? false;
   }
 
@@ -147,9 +157,27 @@ export class BleTransport extends Emitter<BleTransportEvents> implements Transpo
       );
     } catch (error) {
       this.noteFailure(classifyError(error));
+      this.noteWriteFailure();
       throw error;
     }
+    this.writeFailures = 0;
     void this.drain();
+  }
+
+  /**
+   * The same on iOS and Android: a link whose writes keep failing while it says it is up (Android
+   * GATT 133, an iOS write that times out) is dropped and connected again with the usual backoff,
+   * so the radio gets a fresh handshake and the send queue moves (MeshClient retries meanwhile).
+   */
+  private noteWriteFailure(): void {
+    if (!this.linkUp) return;
+    this.writeFailures += 1;
+    if (this.writeFailures < this.writeFailureThreshold) return;
+    this.writeFailures = 0;
+    this.linkUp = false;
+    this.setStatus('disconnected');
+    void BleManager.disconnect(this.peripheralId).catch(() => undefined);
+    this.scheduleReconnect();
   }
 
   async disconnect(): Promise<void> {
@@ -201,6 +229,7 @@ export class BleTransport extends Emitter<BleTransportEvents> implements Transpo
       this.everConnected = true;
       this.reconnectAttempt = 0;
       this.gatt133Count = 0;
+      this.writeFailures = 0;
       this.setStatus('connected');
       void this.drain();
     } catch (error) {

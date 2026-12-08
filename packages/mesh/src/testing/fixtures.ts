@@ -80,3 +80,22 @@ export function swallowWrites(radio: FakeRadio): void {
     radio.writes.push(decodeToRadio(b));
   };
 }
+
+/**
+ * The link fails the radio's next `count` writes (a GATT error such as Android's 133): the radio
+ * never gets them. With `dropLink`, the link drops as each one fails.
+ */
+export function failNextWrites(
+  radio: FakeRadio,
+  count = 1,
+  opts: { dropLink?: boolean } = {},
+): void {
+  const write = radio.write.bind(radio);
+  let left = count;
+  radio.write = async (b) => {
+    if (left === 0) return write(b);
+    left--;
+    if (opts.dropLink) radio.dropLink();
+    throw new Error('write failed');
+  };
+}

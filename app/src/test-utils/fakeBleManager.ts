@@ -54,6 +54,8 @@ export class FakeBleManager {
   connectErrors: string[] = [];
   /** Error to throw from the next read(), once. */
   readError: string | undefined;
+  /** Errors to throw from the next write() calls, in order, with the link still up. */
+  writeErrors: string[] = [];
   /** Leave connect() pending (radio out of range on iOS). */
   holdConnect = false;
   mtuGranted = 512;
@@ -152,6 +154,8 @@ export class FakeBleManager {
     maxByteSize?: number,
   ) {
     if (!this.connected.has(peripheralId)) throw 'Device disconnected';
+    const error = this.writeErrors.shift();
+    if (error) throw error;
     this.writes.push({ peripheralId, characteristic, data, maxByteSize });
   }
   async scan(options: ScanOptions = {}) {
