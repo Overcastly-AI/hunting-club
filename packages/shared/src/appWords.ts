@@ -16,6 +16,8 @@ export const APP_LABELS = {
   savedOnThisPhone: 'Saved on this phone',
   /** The map control that frames the club's property (the app and the web admin alike). */
   fitProperty: 'Fit property',
+  /** The map control that centres the map on you (the app's maps and the web admin's alike). */
+  findMe: 'Find me',
 } as const;
 
 /** Where a member scans the Club QR code in the app: "Club tab → Scan a QR code". */

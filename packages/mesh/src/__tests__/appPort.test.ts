@@ -12,6 +12,7 @@ import {
   appMessageKey,
   decodeAppMessage,
   encodeAppMessage,
+  isEncodable,
   isWithinBudget,
   tryDecodeAppMessage,
   type AppMessage,
@@ -226,6 +227,12 @@ describe('app-port codec', () => {
       ['negative time', { ...ok, time: -5 }],
     ])('rejects %s', (_n, msg) => {
       expect(() => encodeAppMessage(msg as AppMessage)).toThrow(AppCodecError);
+      // The same check without a throw, for a message read back from the phone.
+      expect(isEncodable(msg as AppMessage)).toBe(false);
+    });
+
+    it('isEncodable accepts a message that encodes', () => {
+      expect(isEncodable(ok)).toBe(true);
     });
 
     it('rejects out-of-range coordinates', () => {

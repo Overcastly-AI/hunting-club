@@ -462,6 +462,7 @@ export class RadioServices extends Emitter<{ change: void }> {
     // First, so what the services stop below is kept as it was, for the next ones.
     this.safety.dispose();
     this.location.dispose();
+    this.checkIns.dispose();
     this.party.dispose();
     this.overdue.stop();
     this.receipts.stop();

@@ -1,5 +1,6 @@
 import { AppMessageType, CheckInMode } from '@huntclub/mesh';
-import { collect, tick } from '@huntclub/mesh/testing';
+import { collect, createClient, seededRandom, tick } from '@huntclub/mesh/testing';
+import { CheckInBoard } from '../checkIn';
 import { CORE_CONFIG } from '../config';
 import { OverdueMonitor, nodeLocation, overdueAt, type OverdueOptions } from '../overdue';
 import { HOUR_MS, MINUTE_MS } from '../config';
@@ -226,6 +227,47 @@ describe("others' deadlines", () => {
     phones[0]!.checkIns.checkIn({ mode: CheckInMode.Moving });
     await until(DEADLINE + 2 * MINUTE_MS);
     expect(prompts).toEqual([expect.objectContaining({ overdueAt: DEADLINE })]);
+  });
+
+  it('with no radio link yet, the alert waits for the radio instead of failing (build 9 audit)', async () => {
+    const { phones, air } = await party();
+    const [alice, bob] = phones;
+    alice!.checkIns.checkIn({ mode: CheckInMode.Moving });
+    await tick(MINUTE_MS);
+    const heard = bob!.board.all;
+    alice!.radio.dropLink();
+    // Bob's app is relaunched with his radio off: a new client with no node number yet, and the
+    // board as his phone kept it.
+    await bob!.client.close();
+    const client = createClient(bob!.radio);
+    const ctx = { client, random: seededRandom(1) };
+    const board = new CheckInBoard(ctx);
+    board.restore(heard);
+    const m = new OverdueMonitor(ctx, {
+      checkIns: bob!.checkIns,
+      board,
+      sun: fixedSun(),
+      locationOf: () => HOME,
+    }).start();
+    const events = collect(m, 'overdue');
+
+    // The alert's moment passes (a throw here, in a timer, would close the app).
+    await until(DEADLINE + othersDelayMinutes * MINUTE_MS + NOTICE + alertJitterMs + MINUTE_MS);
+    expect(events).toEqual([expect.objectContaining({ subject: alice!.client.myNodeNum })]);
+    expect(onAir(air, AppMessageType.OverdueAlert)).toEqual([]);
+
+    // The radio comes on: the alert goes, once.
+    await client.connect();
+    await tick(MINUTE_MS);
+    const alerts = onAir(air, AppMessageType.OverdueAlert);
+    expect(alerts).toHaveLength(1);
+    expect(alerts[0]).toMatchObject({
+      subject: alice!.client.myNodeNum,
+      sender: bob!.radio.nodeNum,
+    });
+    await tick(HOUR_MS);
+    expect(onAir(air, AppMessageType.OverdueAlert)).toHaveLength(1);
+    m.stop();
   });
 });
 

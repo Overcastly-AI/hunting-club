@@ -32,9 +32,6 @@ export {
   type BasemapLayerId,
 } from '@huntclub/shared';
 
-/** The whole continental US: where every map starts until it knows where anyone is. */
-export const CONTINENTAL_US_VIEW = { center: [-96, 39] as [number, number], zoom: 3.5 };
-
 /** The part of a downloaded club map pack the map needs (see club/mapPacks). */
 export type ClubPackLayer = {
   /** file:// URI of the PMTiles archive on this phone. */

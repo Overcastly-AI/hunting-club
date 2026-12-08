@@ -1,5 +1,6 @@
 import { createTestDatabase } from '../../test-utils/nodeSqlite';
 import {
+  loadLastKnownPlace,
   loadNameSkippedAt,
   loadOnboardedAt,
   loadProfile,
@@ -7,6 +8,7 @@ import {
   loadThemePreference,
   markNameSkipped,
   markOnboarded,
+  saveLastKnownPlace,
   saveProfile,
   saveTextSize,
   saveThemePreference,
@@ -15,6 +17,16 @@ import { migrate } from '../migrate';
 import { migrations } from '../migrations';
 
 describe('app state', () => {
+  it('keeps one last place for the phone, replaced by each new one', async () => {
+    const db = createTestDatabase();
+    await migrate(db, migrations);
+    expect(await loadLastKnownPlace(db)).toBeNull();
+
+    await saveLastKnownPlace(db, { lat: 46.36, lon: -94.2 });
+    await saveLastKnownPlace(db, { lat: 46.37, lon: -94.21 });
+    expect(await loadLastKnownPlace(db)).toEqual({ lat: 46.37, lon: -94.21 });
+  });
+
   it('starts not onboarded and remembers when onboarding finished', async () => {
     const db = createTestDatabase();
     await migrate(db, migrations);

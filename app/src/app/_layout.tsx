@@ -11,6 +11,8 @@ import { RootErrorBoundary, ScreensErrorBoundary } from '../crash/ErrorBoundary'
 import { installErrorLog } from '../crash/globalHandler';
 import { startCrashReporting } from '../crash/sentry';
 import { DATABASE_NAME, initDatabase } from '../db';
+import { loadLastKnownPlace, saveLastKnownPlace } from '../db/appState';
+import { persistLastKnownPlace } from '../map/lastKnownPlace';
 import { ProfileProvider } from '../profile/ProfileProvider';
 import { AppRadioProvider } from '../radio/AppRadioProvider';
 import { screenshotMode } from '../screenshot';
@@ -91,10 +93,19 @@ export function AppStack() {
 
 /**
  * App-wide state that needs the database: the theme choice, the hunter's profile,
- * their clubs, then the radio.
+ * their clubs, then the radio; and the phone's last place.
  */
 function AppProviders({ children }: { children: ReactNode }) {
   const db = useSQLiteContext();
+  // The phone's last place (where every map opens before a fix), kept between runs.
+  useEffect(
+    () =>
+      persistLastKnownPlace({
+        load: () => loadLastKnownPlace(db),
+        save: (at) => saveLastKnownPlace(db, at),
+      }),
+    [db],
+  );
   // The dev-only screenshot mode puts its stand-in radio here instead (src/screenshot).
   const Radio = screenshotMode?.RadioStandIn ?? AppRadioProvider;
   return (

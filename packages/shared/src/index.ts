@@ -40,6 +40,7 @@ export * from './sun';
 export * from './clock';
 export * from './compass';
 export * from './mapReset';
+export * from './mapOpening';
 export * from './freshness';
 export * from './readout';
 export * from './needsYou';

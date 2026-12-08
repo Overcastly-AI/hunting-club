@@ -498,6 +498,16 @@ const radioClub = `
 ALTER TABLE app_state ADD COLUMN radio_club_id TEXT;
 `;
 
+/**
+ * Where this phone last had a GPS fix, rounded to about a kilometre (shared `roundLastKnown`), so
+ * every map opens near the hunter before a new fix comes in. One place only, never a history, and
+ * never sent anywhere.
+ */
+const lastKnownPlace = `
+ALTER TABLE app_state ADD COLUMN last_known_lat REAL;
+ALTER TABLE app_state ADD COLUMN last_known_lon REAL;
+`;
+
 export const migrations: readonly Migration[] = [
   { version: 1, name: 'initial local schema', sql: initialSchema },
   { version: 2, name: 'map pack downloads', sql: mapPackDownloads },
@@ -522,4 +532,5 @@ export const migrations: readonly Migration[] = [
   { version: 21, name: 'chat send problem', sql: chatSendProblem },
   { version: 22, name: 'red light and text size', sql: displaySettings },
   { version: 23, name: 'radio club', sql: radioClub },
+  { version: 24, name: 'last known place', sql: lastKnownPlace },
 ];

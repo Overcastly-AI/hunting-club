@@ -645,6 +645,19 @@ export function tryDecodeAppMessage(bytes: Uint8Array): AppMessage | undefined {
   }
 }
 
+/**
+ * True when `msg` can go on the air as it is (encodeAppMessage would not throw): for a message
+ * read back from the phone's storage, which an older build or a damaged row may have left unfit.
+ */
+export function isEncodable(msg: AppMessage): boolean {
+  try {
+    encodeAppMessage(msg);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 /** De-duplication key for an app message: sender plus message id. */
 export const appMessageKey = (m: Pick<AppMessage, 'sender' | 'id'>): string =>
   `${m.sender >>> 0}:${m.id >>> 0}`;
