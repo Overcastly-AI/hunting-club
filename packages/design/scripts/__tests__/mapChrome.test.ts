@@ -126,7 +126,11 @@ describe('coveredFraction', () => {
 });
 
 describe('budget', () => {
-  it('is 25% on phones and 15% from the desktop breakpoint', () => {
+  it('is 25% on phones (26% at 375 and below) and 15% from the desktop breakpoint', () => {
+    // 48 px tap targets set a 26% floor at the iPhone SE's 375; every other phone width keeps 25%.
+    expect(coverageBudget(320)).toBe(0.26);
+    expect(coverageBudget(375)).toBe(0.26);
+    expect(coverageBudget(376)).toBe(0.25);
     expect(coverageBudget(390)).toBe(0.25);
     expect(coverageBudget(500)).toBe(0.25);
     expect(coverageBudget(breakpoints.desktop)).toBe(0.15);
@@ -134,12 +138,13 @@ describe('budget', () => {
   });
 
   it('reports a measurement against the budget', () => {
-    expect(measureCoverage(viewport, [rect(0, 0, 50, 50)])).toEqual({
+    // On a 390 px phone's screen (the 100 px square is the map's share of it).
+    expect(measureCoverage(viewport, [rect(0, 0, 50, 50)], 390)).toEqual({
       fraction: 0.25,
       budget: 0.25,
       withinBudget: true,
     });
-    expect(measureCoverage(viewport, [rect(0, 0, 51, 50)]).withinBudget).toBe(false);
+    expect(measureCoverage(viewport, [rect(0, 0, 51, 50)], 390).withinBudget).toBe(false);
     // A desktop map is narrower than the screen it is on: the screen's budget applies.
     expect(measureCoverage(rect(232, 0, 648, 860), [], 1280).budget).toBe(0.15);
     expect(formatCoverage(0.1834)).toBe('18.3%');

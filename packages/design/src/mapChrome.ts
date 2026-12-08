@@ -1,6 +1,7 @@
 // The map's chrome: the one spec for everything that floats over a map (docs/DESIGN.md "Map
 // chrome"), shared by the app and the web, plus the pure helper that measures how much of the
 // map that chrome covers. Plain numbers and functions: no DOM or React Native code here.
+import { PHONE_VIEWPORTS } from './phones';
 import { breakpoints, sizes } from './sizes';
 import type { ThemeColorToken, ThemeEffects } from './theme';
 import { fitText, fontSize, fontWeight, fontWidth, textScale, textWidth } from './type';
@@ -68,9 +69,11 @@ export const mapChrome = {
   /**
    * At rest, chrome may cover at most this fraction of the map: `phone` below the desktop
    * breakpoint (the phone at 390x844, the web at 390 and 500), `desktop` from it (1280). The
-   * map is the area between the status or app bar and the tab bar.
+   * map is the area between the status or app bar and the tab bar. `smallPhone` at the iPhone
+   * SE's width (375) and below.
    */
-  budget: { phone: 0.25, desktop: 0.15 },
+  // smallPhone: 48 px tap targets (the edit pill's Cancel and Done) set this floor at 375.
+  budget: { phone: 0.25, smallPhone: 0.26, desktop: 0.15 },
   /** Gap between every piece of chrome and the map's edge. */
   inset: 12,
   /**
@@ -358,7 +361,10 @@ export const mapChrome = {
 
 /** The coverage budget for a map this many px wide. */
 export function coverageBudget(viewportWidth: number): number {
-  return viewportWidth >= breakpoints.desktop ? mapChrome.budget.desktop : mapChrome.budget.phone;
+  if (viewportWidth >= breakpoints.desktop) return mapChrome.budget.desktop;
+  return viewportWidth <= PHONE_VIEWPORTS.sePortrait.width
+    ? mapChrome.budget.smallPhone
+    : mapChrome.budget.phone;
 }
 
 /** A rectangle in px, as `getBoundingClientRect()` and `onLayout` report one. */
