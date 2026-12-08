@@ -1,7 +1,11 @@
 // The product's features, by group: the one source for the /features page and the home
 // page's feature cards. Copy follows docs/SPEC.md ("Free vs Club", "Ways to hunt",
 // "Safety"): only what the app does today, nothing marked Later, no range numbers.
-import { FREE_PARTY_MAX_MEMBERS } from '@huntclub/shared';
+import {
+  FREE_PARTY_MAX_MEMBERS,
+  LOCATION_POLICY_LABELS,
+  PROPERTIES_PER_CLUB_MAX,
+} from '@huntclub/shared';
 import { type Shot, SHOTS } from './images';
 
 export interface FeatureGroup {
@@ -18,6 +22,8 @@ export interface FeatureGroup {
   readonly shot?: Shot;
 }
 
+const { exact: EXACT, zone: ZONE_ONLY } = LOCATION_POLICY_LABELS;
+
 /**
  * The conditions line. Wind comes from a forecast cached at the last sync (docs/SPEC.md
  * "Sun and wind"), so the site only ever says "last known wind".
@@ -31,7 +37,7 @@ export const FEATURE_GROUPS: readonly FeatureGroup[] = [
     summary:
       'Topo and aerial maps downloaded to your phone, with the last known wind, a scent cone, sunrise and sunset.',
     free: 'Free USGS topo and aerial maps, downloaded to your phone before you go. Your party on the map with no cell service. The last known wind, a scent cone, sunrise and sunset.',
-    club: "The club's property line, stands and areas on everyone's map.",
+    club: `Up to ${PROPERTIES_PER_CLUB_MAX} club properties, their named zones and the stands on everyone's map.`,
     shot: SHOTS.featureMap,
   },
   {
@@ -40,7 +46,7 @@ export const FEATURE_GROUPS: readonly FeatureGroup[] = [
     summary:
       'Check in at a stand, at a spot or on the move, and your location is shared only while you are checked in.',
     free: 'Check in at a spot (a log, a field edge, a portable stand) or on the move while you still-hunt or stalk. Switch without checking out.',
-    club: 'Also check in at a club stand, which then shows as occupied, or in a named club area.',
+    club: `Also check in at a club stand, which then shows as occupied, or in a named club zone. The club admin sets location sharing to ${EXACT} or ${ZONE_ONLY}, so the club sees your spot or only the zone you are in.`,
     shot: SHOTS.featureCheckIn,
   },
   {
@@ -49,7 +55,7 @@ export const FEATURE_GROUPS: readonly FeatureGroup[] = [
     summary:
       'Ask for a Hand pings your party or club, and if you are not back after sunset, they are told.',
     free: 'Ask for a Hand sends your current location to your party and keeps trying until someone answers. If you are still out at sunset plus your grace time, your party gets an overdue alert.',
-    club: 'Both go to the whole club and the clubhouse board. They keep working whatever a club pays.',
+    club: `Both go to the whole club and the clubhouse board. Ask for a Hand shares your exact location while it is open, even under ${ZONE_ONLY}. They keep working whatever a club pays.`,
     shot: SHOTS.featureSafety,
   },
   {
@@ -84,9 +90,9 @@ export const FEATURE_GROUPS: readonly FeatureGroup[] = [
   },
   {
     id: 'map-packs',
-    title: 'Offline map pack of the property',
-    summary: "A high-resolution offline map of the club's property.",
-    club: "A high-resolution offline map of the club's property, downloaded to every member's phone.",
+    title: 'Offline map pack for each property',
+    summary: "A high-resolution offline map of each of the club's properties.",
+    club: "A high-resolution offline map of each of the club's properties, downloaded to every member's phone.",
     shot: SHOTS.featureMapPack,
   },
 ];
