@@ -1,6 +1,7 @@
 // Joining from a Club QR code (offline), then redeeming and syncing against a fake API.
 import { createTestDatabase } from '../../test-utils/nodeSqlite';
 import {
+  CLUB_CHANNEL_KEY,
   CLUB_ID,
   INVITE_TOKEN,
   USER_ID,
@@ -13,7 +14,8 @@ import {
 } from '../../test-utils/fakeClubApi';
 import { loadClubMembers, saveClubMembers } from '../members';
 import { SECURE_KEYS } from '../../storage/secure';
-import { decodeJoinUrl } from '@huntclub/mesh';
+import { clubChannelSet, decodeJoinUrl } from '@huntclub/mesh';
+import { seededRandom } from '@huntclub/mesh/testing';
 import { APP_FEATURE_LEVEL, ClubApiRequestError, hasClubFeatures } from '@huntclub/shared';
 import { entitlementOf } from '../entitlement';
 import {
@@ -21,6 +23,7 @@ import {
   loadClubStands,
   loadClubs,
   loadPendingInvite,
+  loadAdminClubKeys,
   loadClubJoinLinks,
   loadClubRadio,
   UNSYNCED_CLUB_NAME,
@@ -391,5 +394,50 @@ describe('signed in on a phone without the club (e.g. its admin set it up on the
     await sync(fakeClubApi(), NOW + 3);
     expect(await radioKey()).toBeUndefined();
     expect(secrets.items.has(SECURE_KEYS.clubAdminKeys)).toBe(false);
+  });
+
+  describe('Reset club key: a scanned Club QR code beats the saved admin key', () => {
+    const NEW_KEY = Buffer.from(seededRandom(9)(32)).toString('base64');
+    const newCode = () => clubJoinUrl(CLUB_ID, INVITE_TOKEN, undefined, NEW_KEY);
+    const radioKey = async (d: Awaited<ReturnType<typeof db>>) =>
+      (await loadClubRadio(d, secrets, await loadClubs(d))).club!.channelSet;
+
+    it('after a demotion, the new code puts the new key on the radio, and a sync keeps it', async () => {
+      const d = await db();
+      const sync = (api: ReturnType<typeof fakeClubApi>, at: number) =>
+        syncAllClubs(d, api, secrets, at, undefined, USER_ID);
+      await sync(fakeClubApi({ onRoster: true, admin: true }), NOW);
+      await sync(fakeClubApi({ onRoster: true }), NOW + 1);
+      await joinClubFromLink(d, secrets, newCode(), profile, NOW + 2, USER_ID);
+      expect(await radioKey(d)).toEqual(clubChannelSet(NEW_KEY));
+      await sync(fakeClubApi({ onRoster: true }), NOW + 3);
+      expect(await radioKey(d)).toEqual(clubChannelSet(NEW_KEY));
+    });
+
+    it('an admin scanning the new code before their next sync uses it; the sync brings the club’s key', async () => {
+      const d = await db();
+      const api = fakeClubApi({ onRoster: true, admin: true });
+      await syncAllClubs(d, api, secrets, NOW, undefined, USER_ID);
+      await api.resetClubKey(CLUB_ID, { channelKey: NEW_KEY });
+      await joinClubFromLink(d, secrets, newCode(), profile, NOW + 1, USER_ID);
+      expect(await radioKey(d)).toEqual(clubChannelSet(NEW_KEY));
+      await syncAllClubs(d, api, secrets, NOW + 2, undefined, USER_ID);
+      expect((await loadAdminClubKeys(secrets))[CLUB_ID]).toBe(NEW_KEY);
+      expect(await radioKey(d)).toEqual(clubChannelSet(NEW_KEY));
+    });
+
+    it("leaves another club's saved admin key alone", async () => {
+      const d = await db();
+      const other = '00000000-0000-4000-8000-0000000000b2';
+      await syncAllClubs(d, fakeClubApi({ onRoster: true, admin: true }), secrets, NOW);
+      await joinClubFromLink(
+        d,
+        secrets,
+        clubJoinUrl(other, INVITE_TOKEN, undefined, NEW_KEY),
+        profile,
+        NOW + 1,
+      );
+      expect(await loadAdminClubKeys(secrets)).toEqual({ [CLUB_ID]: CLUB_CHANNEL_KEY });
+    });
   });
 });
