@@ -1,5 +1,5 @@
 import { AppMessageType, CheckInMode, type MeshClient } from '@huntclub/mesh';
-import { collect, tick } from '@huntclub/mesh/testing';
+import { collect, createClient, seededRandom, tick } from '@huntclub/mesh/testing';
 import { CheckInBoard, CheckInController, CheckInError, type Placement } from '../checkIn';
 import { CORE_CONFIG } from '../config';
 import { HOUR_MS, MINUTE_MS } from '../config';
@@ -277,6 +277,59 @@ describe('a club place renumbered (its derived mesh id claimed first elsewhere)'
     await tick(1000);
     expect(onAir(air, AppMessageType.CheckIn).at(-1)).toMatchObject({ areaId: 8 });
     expect(c.current!.placement).toEqual({ mode: CheckInMode.Moving, areaId: 8 });
+  });
+
+  it('with no radio link yet, names the new id at once and announces it when the radio is ready', async () => {
+    const { phones, air } = await party({ size: 2, clubModes: true });
+    const [alice, bob] = phones;
+    alice!.checkIns.checkIn({ mode: CheckInMode.Stand, standId: DERIVED, pin: HOME });
+    await tick(1000);
+    const open = alice!.checkIns.current!;
+    // Relaunched with the radio not linked yet; the check-in kept on the phone comes back, and a
+    // club sync renumbers the stand (RadioServices.setClub, which runs while the app draws).
+    await alice!.client.close();
+    // Its own packet ids (a real phone's are random; the seeded default repeats the first link's).
+    const client = createClient(alice!.radio, { random: seededRandom(2) });
+    const c = new CheckInController({ client, random: seededRandom(1) }, { clubModes: true });
+    c.restore(open);
+    const changes = collect(c, 'change');
+
+    expect(c.renumber(renumbered)).toBeNull();
+    expect(c.current).toMatchObject({
+      placement: { standId: COUNTED },
+      checkedInAt: open.checkedInAt,
+    });
+    expect(changes).toHaveLength(1);
+    await tick(1000);
+    expect(onAir(air, AppMessageType.CheckIn)).toHaveLength(1);
+
+    await client.connect();
+    await tick(1000);
+    const sent = onAir(air, AppMessageType.CheckIn);
+    expect(sent).toHaveLength(2);
+    expect(sent.at(-1)).toMatchObject({ standId: COUNTED, sender: alice!.radio.nodeNum });
+    expect(bob!.board.get(alice!.radio.nodeNum)).toMatchObject({ standId: COUNTED });
+    c.dispose();
+  });
+
+  it('a renumbered check-in waiting for the radio is not sent once the services are gone', async () => {
+    const { phones, air } = await party({ size: 2, clubModes: true });
+    const [alice] = phones;
+    const open = {
+      placement: { mode: CheckInMode.Stand, standId: DERIVED } as Placement,
+      messageId: 1,
+      checkedInAt: T0,
+      modeSince: T0,
+    };
+    await alice!.client.close();
+    const client = createClient(alice!.radio);
+    const c = new CheckInController({ client, random: seededRandom(1) }, { clubModes: true });
+    c.restore(open);
+    c.renumber(renumbered);
+    c.dispose();
+    await client.connect();
+    await tick(1000);
+    expect(onAir(air, AppMessageType.CheckIn)).toEqual([]);
   });
 
   it('sends nothing when the id did not change', async () => {

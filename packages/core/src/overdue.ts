@@ -127,6 +127,11 @@ export class OverdueMonitor extends Emitter<OverdueEvents> {
   /** "subject:deadline" some phone already sent an OverdueAlert for. */
   private readonly alerted = new Set<string>();
   private readonly pending = new Map<string, unknown>();
+  /**
+   * Others' alerts due while the radio has no node number yet (not linked since launch, or out of
+   * range): an OverdueAlert can't be sent without one, so each goes once the radio is ready.
+   */
+  private readonly unsent = new Map<string, () => void>();
   private prompt: SelfPrompt | null = null;
   /** A prompt that was up before a relaunch (restore): it keeps its alert time. */
   private restoredPrompt: SelfPromptEvent | null = null;
@@ -147,8 +152,12 @@ export class OverdueMonitor extends Emitter<OverdueEvents> {
       }),
       // Extend or check out answers the prompt right away.
       this.opts.checkIns.on('change', () => this.checkSelf(this.ctx.now())),
-      // A new radio link knows our node number only now: check our own deadline at once.
-      this.ctx.client.on('ready', () => this.check()),
+      // A new radio link knows our node number only now: alerts waiting for it go, and our own
+      // deadline is checked at once.
+      this.ctx.client.on('ready', () => {
+        this.sendUnsent();
+        this.check();
+      }),
     );
     const loop = () => {
       this.check();
@@ -164,6 +173,7 @@ export class OverdueMonitor extends Emitter<OverdueEvents> {
     this.clearPrompt();
     for (const t of this.pending.values()) this.ctx.timers.clearTimeout(t);
     this.pending.clear();
+    this.unsent.clear();
     this.offs.forEach((off) => off());
     this.offs = [];
   }
@@ -317,16 +327,33 @@ export class OverdueMonitor extends Emitter<OverdueEvents> {
       key,
       this.ctx.timers.setTimeout(() => {
         this.pending.delete(key);
-        const now = this.opts.board.get(m.node);
-        // Still out, and not extended or checked out meanwhile.
-        if (now && this.deadlineForMember(now) === due) {
-          this.sendAlert(m.node, now.checkInId, key, now.pin ?? this.locate(m.node));
-        }
+        this.whenLinked(key, () => {
+          const now = this.opts.board.get(m.node);
+          // Still out, and not extended or checked out meanwhile.
+          if (now && this.deadlineForMember(now) === due) {
+            this.sendAlert(m.node, now.checkInId, key, now.pin ?? this.locate(m.node));
+          }
+        });
       }, delay),
     );
   }
 
   // ---- Alerts on the air ----
+
+  /**
+   * Runs `send` now, or once the radio is ready when it has no node number yet. Never throws for
+   * want of a radio: this runs in a timer, where a throw would close the app.
+   */
+  private whenLinked(key: string, send: () => void): void {
+    if (this.ctx.client.myNodeNum) send();
+    else this.unsent.set(key, send);
+  }
+
+  private sendUnsent(): void {
+    const waiting = [...this.unsent.values()];
+    this.unsent.clear();
+    waiting.forEach((send) => send());
+  }
 
   private onHeard(a: OverdueAlert): void {
     const me = this.ctx.client.myNodeNum;
@@ -349,6 +376,7 @@ export class OverdueMonitor extends Emitter<OverdueEvents> {
       this.ctx.timers.clearTimeout(pending);
       this.pending.delete(key);
     }
+    this.unsent.delete(key);
     if (a.subject === me) return;
     this.raise(a.subject, a.checkInId ?? 0, due ?? this.ctx.now(), false, 'heard', key);
   }
