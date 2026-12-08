@@ -5,7 +5,8 @@ import { Dimensions, StyleSheet, Text } from 'react-native';
 import { MOBILE_TAB_BAR_HEIGHT, uiThemes } from '@huntclub/design';
 import TabLayout from '../../app/(tabs)/_layout';
 import { chatStore } from '../../chat/chatStore';
-import { groupConversation } from '../../chat/model';
+import { directConversation, groupConversation } from '../../chat/model';
+import { CHAT_DALE, incomingText } from '../../test-utils/chatFixtures';
 import { unreadStore } from '../../chat/unread';
 import { sizes } from '../../theme';
 import { TAB_ICON_SIZE, TAB_INDICATOR, TAB_LABEL_BESIDE_GAP, tabBarHeight } from '../tabBarLayout';
@@ -25,6 +26,17 @@ async function renderTabs() {
     TABS.map(({ name, title }) => [`(tabs)/${name}`, () => <Text>{`${title} screen`}</Text>]),
   );
   await renderRouter({ '(tabs)/_layout': TabLayout, ...screens }, { initialUrl: '/' });
+}
+
+/** Lets what is waiting on the (fake) timers happen: a new badge, a link a tab press opened. */
+const settle = () => act(async () => jest.runOnlyPendingTimers());
+
+/** Presses a tab once the bar shows it (up to date), and lets where it goes land. */
+async function pressTab(label: string) {
+  await settle();
+  const tab = await screen.findByLabelText(label);
+  await fireEvent.press(tab);
+  await settle();
 }
 
 /** The icons drawn for a tab (hidden from screen readers: the word label is spoken). */
@@ -134,7 +146,7 @@ describe('bottom tab bar', () => {
       UI.colors.foreground,
     ]);
 
-    fireEvent.press(screen.getByLabelText('Chat'));
+    await fireEvent.press(screen.getByLabelText('Chat'));
     expect(await screen.findByText('Chat screen')).toBeTruthy();
     expect(iconColors('chat')).toContain(UI.colors.foreground);
   });
@@ -153,5 +165,29 @@ describe('bottom tab bar', () => {
     expect(unreadBadgeText(140)).toBe('99+');
     expect(tabAccessibilityLabel('Chat', 0)).toBe('Chat');
     expect(tabAccessibilityLabel('Chat', 3)).toBe('Chat, 3 unread');
+  });
+
+  it('opens Chat at the first unread message, or the pick when several conversations have some', async () => {
+    await renderTabs();
+    await pressTab('Map');
+    const party = groupConversation('party');
+    const first = incomingText(party, 101, 10);
+    await act(() => {
+      chatStore.add(first);
+      chatStore.add(incomingText(party, 102, 20));
+    });
+    await pressTab('Chat, 2 unread');
+    expect(screen).toHavePathname('/chat');
+    expect(screen).toHaveSearchParams({ conversation: party, message: first.id });
+
+    await pressTab('Map');
+    await act(() => chatStore.add(incomingText(directConversation(CHAT_DALE), 103, 30)));
+    await pressTab('Chat, 3 unread');
+    expect(screen).toHavePathname('/chat');
+    expect(screen).toHaveSearchParams({ pick: expect.any(String) });
+
+    for (const { conversation } of unreadStore.list())
+      await act(() => unreadStore.view(conversation));
+    await act(() => unreadStore.view(null));
   });
 });

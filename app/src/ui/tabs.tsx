@@ -47,7 +47,21 @@ export function TabsList({
   );
 }
 
-export function TabsTrigger({ value, label }: { value: Value; label: string }) {
+/**
+ * One trigger. `badge` sits after the word (an unread count); `spoken` replaces the word for
+ * screen readers when the badge adds to it ("Direct, 2 unread").
+ */
+export function TabsTrigger({
+  value,
+  label,
+  badge,
+  spoken,
+}: {
+  value: Value;
+  label: string;
+  badge?: ReactNode;
+  spoken?: string;
+}) {
   const styles = useStyles();
   const ui = useUiTheme();
   const tabs = useContext(TabsContext);
@@ -56,7 +70,7 @@ export function TabsTrigger({ value, label }: { value: Value; label: string }) {
   return (
     <Pressable
       accessibilityRole="tab"
-      accessibilityLabel={label}
+      accessibilityLabel={spoken ?? label}
       accessibilityState={{ selected: active }}
       onPress={() => (tabs.onValueChange as (v: Value) => void)(value)}
       hitSlop={hitSlop(ui.control.tabsTrigger)}
@@ -67,6 +81,7 @@ export function TabsTrigger({ value, label }: { value: Value; label: string }) {
       ]}
     >
       <Text style={[styles.label, active && styles.activeLabel]}>{label}</Text>
+      {badge ?? null}
     </Pressable>
   );
 }
@@ -96,6 +111,8 @@ const useStyles = makeUiStyles((ui) => ({
   },
   trigger: {
     flex: 1,
+    flexDirection: 'row',
+    gap: space[1] + space[1] / 2,
     minHeight: ui.control.tabsTrigger,
     alignItems: 'center',
     justifyContent: 'center',
