@@ -5,7 +5,7 @@ import {
   trimmedText,
   type HarvestSex,
 } from '@huntclub/shared';
-import type { HarvestToShare, OpenCheckIn } from '@huntclub/core';
+import type { HarvestSharer, HarvestToShare, OpenCheckIn } from '@huntclub/core';
 
 import type { Audience } from '../domain/audience';
 import { placeLabel } from '../map/labels';
@@ -57,15 +57,20 @@ export function draftProblem(draft: HarvestDraft): string | null {
   return null;
 }
 
-/** The record to save: where comes from the open check-in, if any. Saved private; sharing marks it after it's sent. */
+/**
+ * The record to save: where comes from the open check-in, if any, and with the radio's `sharer`
+ * its property and zone are kept as they are now (a later share sends those). Saved private;
+ * sharing marks it after it's sent.
+ */
 export function harvestFromDraft(
   draft: HarvestDraft,
   checkIn: OpenCheckIn | null,
   now: number,
+  sharer?: Pick<HarvestSharer, 'whereToKeep'>,
 ): NewHarvest {
   const placement = checkIn?.placement;
   const notes = draft.notes.trim();
-  return {
+  const harvest: NewHarvest = {
     species: draft.species.trim(),
     sex: draft.sex,
     ...(notes ? { notes } : {}),
@@ -83,6 +88,8 @@ export function harvestFromDraft(
     sharedWith: 'none',
     harvestedAt: now,
   };
+  const where = sharer?.whereToKeep(harvestToShare(harvest));
+  return where ? { ...harvest, where } : harvest;
 }
 
 /** What goes over the mesh when a harvest is shared (core trims the note to fit). */
@@ -97,5 +104,6 @@ export function harvestToShare(h: NewHarvest): HarvestToShare {
       ...(h.zoneMeshId ? { zoneId: h.zoneMeshId } : {}),
       ...(h.pin ? { pin: h.pin } : {}),
     },
+    ...(h.where ? { where: h.where } : {}),
   };
 }
