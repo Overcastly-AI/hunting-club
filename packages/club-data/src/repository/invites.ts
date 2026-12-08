@@ -4,8 +4,8 @@ import {
   InviteCreateSchema,
   InviteSchema,
   type Member,
-  MemberJoinSchema,
-  type MemberJoin,
+  MemberRedeemSchema,
+  type MemberRedeem,
   type Plan,
   PlanSchema,
   type Subscription,
@@ -31,7 +31,13 @@ import {
 import { ClubDataError } from '../errors';
 import { ATTR, GSI1, gsi1Keys, keys, notExpired, withExpiry } from '../items';
 import { authorizeClub, fromItem, getEntity, getMember, notFound, validate } from './common';
-import { memberItem, memberSlotFree } from './members';
+import {
+  memberItem,
+  memberSlotFree,
+  raisedAppLevel,
+  zoneOnlyAdmits,
+  zoneOnlyAfterFailure,
+} from './members';
 import { seatChange } from './seats';
 
 function inviteItem(invite: Invite): Item {
@@ -144,6 +150,11 @@ export async function deleteInvite(
  * other than an expired guest pass (which is renewed in place). Concurrent
  * redemptions therefore can't exceed max uses or the member limit.
  *
+ * The joining app reports its level (`appLevel`, from Milestone 17 on). Under Zone only an app
+ * that does not know the policy (none reported) is refused with app_update_required, and the
+ * club item's guard (seatChange `admitsBehind`) keeps a concurrent switch to Zone only from
+ * slipping past it.
+ *
  * Re-scanning an invite while already an active member returns that membership and
  * consumes no use.
  */
@@ -151,10 +162,10 @@ export async function redeemInvite(
   ctx: Ctx,
   actor: Actor,
   token: string,
-  profile: MemberJoin,
+  profile: MemberRedeem,
 ): Promise<Member> {
   const userId = requireUser(actor);
-  const join = validate(MemberJoinSchema, profile);
+  const { appLevel: reported, ...join } = validate(MemberRedeemSchema, profile);
   const inviteItemFound = await get(ctx, keys.invite(token));
   if (!inviteItemFound) throw new ClubDataError('invite_not_found');
   const invite = fromItem(InviteSchema, inviteItemFound);
@@ -169,11 +180,15 @@ export async function redeemInvite(
     throw new ClubDataError('invite_used_up');
   }
   const { subscription, plan } = await openPlan(ctx, clubId);
+  // A renewed guest pass keeps the level its app reported before (levels only go up).
+  const level = raisedAppLevel(existing?.appLevel, reported);
+  const behind = await zoneOnlyAdmits(ctx, clubId, level.appLevel, 'join');
 
   const member: Member = {
     clubId,
     userId,
     ...join,
+    ...level,
     role: invite.role,
     ...(invite.memberExpiresAt ? { expiresAt: invite.memberExpiresAt } : {}),
     createdAt: existing?.createdAt ?? now,
@@ -183,6 +198,7 @@ export async function redeemInvite(
   const seats = seatChange(clubId, {
     to: member.role,
     ...(plan.memberLimit !== undefined ? { seatLimit: plan.memberLimit } : {}),
+    admitsBehind: behind,
   });
   const unexpired = notExpired(ctx.now());
   const tx: TxItem[] = [
@@ -206,7 +222,7 @@ export async function redeemInvite(
     await transact(ctx, tx);
   } catch (e) {
     if (!(e instanceof TransactionFailed)) throw e;
-    return redeemFailure(ctx, e.failed, { token, clubId, userId });
+    return redeemFailure(ctx, e.failed, { token, clubId, userId, behind });
   }
   return member;
 }
@@ -215,7 +231,7 @@ export async function redeemInvite(
 async function redeemFailure(
   ctx: Ctx,
   failed: ReadonlySet<number>,
-  ids: { token: string; clubId: string; userId: string },
+  ids: { token: string; clubId: string; userId: string; behind: boolean },
 ): Promise<Member> {
   if (failed.has(2)) {
     // Joined concurrently (e.g. a double scan): same result as a repeat redemption.
@@ -230,5 +246,6 @@ async function redeemFailure(
     throw new ClubDataError(invite.expiresAt <= ctx.nowIso() ? 'invite_expired' : 'invite_used_up');
   }
   if (failed.has(1)) throw new ClubDataError('club_inactive');
+  await zoneOnlyAfterFailure(ctx, ids.clubId, ids.behind, 'join');
   throw new ClubDataError('club_full');
 }

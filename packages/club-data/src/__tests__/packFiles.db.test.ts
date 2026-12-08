@@ -1,5 +1,6 @@
 // Map pack files go with their pack, property or club (packFiles.ts): only that one's files,
 // only by an admin (or the service, for a club), and nothing to delete is no error.
+import { TransactWriteCommand } from '@aws-sdk/lib-dynamodb';
 import { clubMapPacksPrefix, mapPackFilesPrefix, mapPackKey } from '@huntclub/shared';
 import { SERVICE } from '../index';
 import { World, box, expectCode } from '../testing/world';
@@ -60,6 +61,28 @@ describe('deleting a property', () => {
     expect(stored()).toEqual(before);
     expect(deleted()).toEqual([]);
     expect(await w.data.listProperties(w.as('ada'), oak())).toHaveLength(2);
+  });
+
+  it('refused because the club map kept changing (409), it leaves its ready packs and files', async () => {
+    const { lease, leasePacks } = await packsEverywhere();
+    const before = stored();
+    // Another admin's write lands before each of its tries, until it gives up.
+    let version = 1000;
+    w.interceptBefore(
+      TransactWriteCommand,
+      () => w.storeClubFields(oak(), { propertyVersion: ++version }),
+      Infinity,
+    );
+    await expectCode(w.data.deleteProperty(w.as('ada'), oak(), lease.id), 'conflict');
+    expect(stored()).toEqual(before);
+    expect(deleted()).toEqual([]);
+    const packs = await w.data.listMapPacks(w.as('ada'), oak());
+    expect(
+      packs
+        .filter((p) => p.propertyId === lease.id)
+        .map((p) => p.id)
+        .sort(),
+    ).toEqual(leasePacks.map((p) => p.id).sort());
   });
 
   it('works with no packs, with packs whose files are gone, and again (not_found)', async () => {

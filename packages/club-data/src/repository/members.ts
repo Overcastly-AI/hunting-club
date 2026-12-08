@@ -1,17 +1,23 @@
 import {
+  appBehindForZoneOnly,
+  ClubSchema,
+  clubLocationPolicy,
   type Member,
   MemberAccessUpdateSchema,
   MemberAddSchema,
   MemberProfileUpdateSchema,
   MemberSchema,
+  ZONE_ONLY_ADD_BY_INVITE,
+  ZONE_ONLY_UPDATE_TO_JOIN,
 } from '@huntclub/shared';
 import type { z } from 'zod';
 import type { Actor } from '../actor';
-import { authorize } from '../authz';
+import { authorize, isActiveMembership } from '../authz';
 import {
   ConditionFailed,
   type Ctx,
   EXISTS,
+  get,
   type Item,
   NOT_EXISTS,
   queryAll,
@@ -39,6 +45,57 @@ export function memberItem(member: Member): Item {
 export function memberSlotFree(now: Date) {
   const active = notExpired(now);
   return { ...active, condition: `${NOT_EXISTS} OR NOT ${active.condition}` };
+}
+
+/**
+ * How each way in is refused under Zone only to someone whose app has not said it knows the
+ * policy: a joining app is told to update; an admin adding or restoring someone, to invite them.
+ */
+const ZONE_ONLY_REFUSAL = {
+  join: () => new ClubDataError('app_update_required', ZONE_ONLY_UPDATE_TO_JOIN),
+  add: () => new ClubDataError('conflict', ZONE_ONLY_ADD_BY_INVITE),
+};
+type WayIn = keyof typeof ZONE_ONLY_REFUSAL;
+
+async function underZoneOnly(ctx: Ctx, clubId: string): Promise<boolean> {
+  const item = await get(ctx, keys.club(clubId));
+  return item !== undefined && clubLocationPolicy(fromItem(ClubSchema, item)) === 'zone';
+}
+
+/**
+ * Before admitting someone (a join, an admin's add, an expired guest pass restored) with this
+ * app level: refused while the club is under Zone only if their app is behind. Returns whether
+ * it is behind: the roster write must then carry seatChange's `admitsBehind` guard, and a failed
+ * one goes to `zoneOnlyAfterFailure`.
+ */
+export async function zoneOnlyAdmits(
+  ctx: Ctx,
+  clubId: string,
+  appLevel: number | undefined,
+  way: WayIn,
+): Promise<boolean> {
+  if (!appBehindForZoneOnly(appLevel)) return false;
+  if (await underZoneOnly(ctx, clubId)) throw ZONE_ONLY_REFUSAL[way]();
+  return true;
+}
+
+/** A behind admission's roster write failed: the club may have turned to Zone only meanwhile. */
+export async function zoneOnlyAfterFailure(
+  ctx: Ctx,
+  clubId: string,
+  behind: boolean,
+  way: WayIn,
+): Promise<void> {
+  if (behind && (await underZoneOnly(ctx, clubId))) throw ZONE_ONLY_REFUSAL[way]();
+}
+
+/** The higher of two reported app levels (levels only go up); undefined when neither is. */
+export function raisedAppLevel(
+  saved: number | undefined,
+  reported: number | undefined,
+): { appLevel?: number } {
+  if (saved === undefined && reported === undefined) return {};
+  return { appLevel: Math.max(saved ?? 0, reported ?? 0) };
 }
 
 /** Seat-counter failures in a roster transaction become these errors. */
@@ -70,9 +127,14 @@ export async function addMember(
 ): Promise<Member> {
   await authorizeClub(ctx, actor, clubId, 'addMember');
   const fields = validate(MemberAddSchema, input);
+  // The person's app level is theirs to report: an admin adds none, but an expired guest pass
+  // being replaced keeps what its app said.
+  const previous = await getMember(ctx, clubId, fields.userId);
+  const level = raisedAppLevel(previous?.appLevel, undefined);
+  const behind = await zoneOnlyAdmits(ctx, clubId, level.appLevel, 'add');
   const now = ctx.nowIso();
-  const member: Member = { clubId, ...fields, createdAt: now, updatedAt: now };
-  const seats = seatChange(clubId, { to: member.role });
+  const member: Member = { clubId, ...fields, ...level, createdAt: now, updatedAt: now };
+  const seats = seatChange(clubId, { to: member.role, admitsBehind: behind });
   try {
     await transact(ctx, [
       { put: memberItem(member), ...memberSlotFree(ctx.now()) },
@@ -81,12 +143,16 @@ export async function addMember(
   } catch (e) {
     if (!(e instanceof TransactionFailed)) throw e;
     if (e.failed.has(0)) throw new ClubDataError('conflict', 'already a member of this club');
+    await zoneOnlyAfterFailure(ctx, clubId, behind, 'add');
     throw notFound();
   }
   return member;
 }
 
-/** Name, initials and radio: the member themselves, or an admin. */
+/**
+ * Name, initials and radio: the member themselves, or an admin. The app level only from the
+ * member's own app (its club sync), and only upwards: a lower one keeps the saved level.
+ */
 export async function updateMemberProfile(
   ctx: Ctx,
   actor: Actor,
@@ -96,14 +162,30 @@ export async function updateMemberProfile(
 ): Promise<Member> {
   const access = await accessTo(ctx, actor, clubId);
   authorize(access, 'editMemberProfile', { userId });
-  const fields = validate(MemberProfileUpdateSchema, patch);
-  const set = setFields(fields, ctx.nowIso());
-  try {
-    const item = await update(ctx, keys.inClub(clubId, 'member', userId), set.expression, {
-      ...set,
-      condition: EXISTS,
+  const { appLevel, ...profile } = validate(MemberProfileUpdateSchema, patch);
+  if (appLevel !== undefined) authorize(access, 'reportAppLevel', { userId });
+  const key = keys.inClub(clubId, 'member', userId);
+  /** Saves the profile edit, raising the app level to `raise` if given. */
+  const save = async (raise?: number) => {
+    const set = setFields({ ...profile, appLevel: raise }, ctx.nowIso());
+    const item = await update(ctx, key, set.expression, {
+      names: { ...set.names, ...(raise === undefined ? {} : { '#level': 'appLevel' }) },
+      values: { ...set.values, ...(raise === undefined ? {} : { ':level': raise }) },
+      condition:
+        raise === undefined
+          ? EXISTS
+          : `${EXISTS} AND (attribute_not_exists(#level) OR #level <= :level)`,
     });
     return fromItem(MemberSchema, item);
+  };
+  try {
+    if (appLevel === undefined) return await save();
+    try {
+      return await save(appLevel);
+    } catch (e) {
+      if (!(e instanceof ConditionFailed)) throw e;
+      return await save(); // a lower level: the rest of the edit, the saved level kept
+    }
   } catch (e) {
     if (e instanceof ConditionFailed) throw notFound();
     throw e;
@@ -125,7 +207,11 @@ export async function setMemberAccess(
   const now = ctx.nowIso();
   const updated: Member = { ...current, ...next, updatedAt: now };
   if (next.expiresAt === undefined) delete updated.expiresAt;
-  const seats = seatChange(clubId, { from: current.role, to: next.role });
+  // An expired guest pass made good again admits them anew: the same Zone only rule as a join.
+  const restoring =
+    !isActiveMembership(current, ctx.now()) && isActiveMembership(updated, ctx.now());
+  const behind = restoring && (await zoneOnlyAdmits(ctx, clubId, current.appLevel, 'add'));
+  const seats = seatChange(clubId, { from: current.role, to: next.role, admitsBehind: behind });
   try {
     await transact(ctx, [
       {
@@ -139,6 +225,7 @@ export async function setMemberAccess(
     ]);
   } catch (e) {
     if (!(e instanceof TransactionFailed)) throw e;
+    if (e.failed.has(1)) await zoneOnlyAfterFailure(ctx, clubId, behind, 'add');
     throw rosterError(e.failed.has(1), current.role === 'admin');
   }
   return updated;

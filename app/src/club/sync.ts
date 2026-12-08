@@ -115,6 +115,8 @@ export async function syncClub(
           token: pending.token,
           displayName: pending.displayName,
           initials: pending.initials,
+          // A club under Zone only admits only an app that knows the policy.
+          appLevel: APP_FEATURE_LEVEL,
         })
         .catch((error: unknown) => {
           const reason = inviteRefusalOf(error);

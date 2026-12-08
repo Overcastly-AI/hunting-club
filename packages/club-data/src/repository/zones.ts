@@ -35,6 +35,13 @@ function refuse(found: ZoneFinding | null) {
   if (found) throw new ClubDataError('invalid', zoneProblemWords(found));
 }
 
+/** A property a zone write names must be one of this club's, active or not. */
+function assertClubProperty(ground: Ground, propertyId: string | undefined): void {
+  if (propertyId !== undefined && !ground.properties.some((p) => p.id === propertyId)) {
+    throw new ClubDataError('invalid', 'property not found in this club');
+  }
+}
+
 /**
  * The property a zone written as `zone` belongs to, after the rule passed: the one it names
  * (which must be the club's), else the one it lies in (an app from before zones sends none).
@@ -43,9 +50,7 @@ function checkedProperty(
   ground: Ground,
   zone: { id?: string; boundary: Zone['boundary']; propertyId?: string | undefined },
 ): string {
-  if (zone.propertyId !== undefined && !ground.properties.some((p) => p.id === zone.propertyId)) {
-    throw new ClubDataError('invalid', 'property not found in this club');
-  }
+  assertClubProperty(ground, zone.propertyId);
   const { property, found } = zoneOnGround(zone, ground.properties, ground.zones);
   refuse(found);
   return property!.id;
@@ -74,6 +79,7 @@ export async function createZone(
   await authorizeClub(ctx, actor, clubId, 'writePlaces');
   const { meshId: proposed, ...fields } = validate(ZoneCreateSchema, input);
   return onGround(ctx, clubId, async (ground) => {
+    assertClubProperty(ground, fields.propertyId);
     const propertyId = fields.active ? checkedProperty(ground, fields) : fields.propertyId;
     const now = ctx.nowIso();
     const id = ctx.newId();
@@ -112,6 +118,7 @@ export async function updateZone(
   return onGround(ctx, clubId, async (ground) => {
     const saved = ground.zones.find((z) => z.id === id);
     if (!saved) throw notFound();
+    assertClubProperty(ground, fields.propertyId);
     const next = { ...saved, ...fields };
     // A redrawn zone sent without its property (an app from before zones) goes where it lies.
     if (fields.boundary !== undefined && fields.propertyId === undefined) delete next.propertyId;

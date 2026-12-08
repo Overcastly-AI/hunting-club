@@ -140,9 +140,13 @@ const memberProfile = {
   initials: initialsSchema,
   /** Meshtastic node number of the member's radio. */
   nodeId: uint32Schema.optional(),
-  /** What the member's app can do (APP_FEATURE_LEVELS), reported by the app's club sync. */
-  appLevel: z.number().int().min(0).max(1000).optional(),
 };
+
+/**
+ * What the member's app can do (APP_FEATURE_LEVELS). Only that member's own app reports it (its
+ * club sync, and its invite redemption), and the club API only ever raises it; never an admin.
+ */
+const appLevelSchema = z.number().int().min(0).max(1000);
 
 /** A membership counts until its guest pass expires (the club API's rule, and the editors'). */
 export function isActiveMembership(member: Pick<Member, 'expiresAt'>, now: Date): boolean {
@@ -163,6 +167,7 @@ export const MemberSchema = z
     clubId: idSchema,
     userId: userIdSchema,
     ...memberProfile,
+    appLevel: appLevelSchema.optional(),
     displayName: storedDisplayNameSchema,
     initials: storedInitialsSchema,
     ...memberAccess,
@@ -171,8 +176,13 @@ export const MemberSchema = z
   .refine(onlyGuestsExpire, ONLY_GUESTS_EXPIRE);
 export type Member = z.infer<typeof MemberSchema>;
 
-/** What a member may change about themselves (admins may change it for anyone). */
-export const MemberProfileUpdateSchema = z.strictObject(memberProfile).partial();
+/**
+ * What a member may change about themselves (admins may change it for anyone, but `appLevel`:
+ * only the member's own app reports that, and only upwards; the club API enforces both).
+ */
+export const MemberProfileUpdateSchema = z
+  .strictObject({ ...memberProfile, appLevel: appLevelSchema })
+  .partial();
 export type MemberProfileUpdate = z.input<typeof MemberProfileUpdateSchema>;
 
 /** Admin-only: role and guest-pass expiry. */
@@ -198,6 +208,13 @@ export const MemberJoinSchema = z.strictObject({
   initials: memberProfile.initials,
 });
 export type MemberJoin = z.input<typeof MemberJoinSchema>;
+
+/**
+ * The joining profile plus what the joining app can do (sent by apps from Milestone 17 on; none
+ * from an older app): a club under Zone only admits only an app that knows the policy.
+ */
+export const MemberRedeemSchema = MemberJoinSchema.extend({ appLevel: appLevelSchema.optional() });
+export type MemberRedeem = z.input<typeof MemberRedeemSchema>;
 
 /**
  * A typed name and initials as they are saved (name normalized, initials upper case), or null

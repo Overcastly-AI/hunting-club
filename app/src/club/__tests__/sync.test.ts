@@ -14,7 +14,7 @@ import {
 import { loadClubMembers, saveClubMembers } from '../members';
 import { SECURE_KEYS } from '../../storage/secure';
 import { decodeJoinUrl } from '@huntclub/mesh';
-import { ClubApiRequestError, hasClubFeatures } from '@huntclub/shared';
+import { APP_FEATURE_LEVEL, ClubApiRequestError, hasClubFeatures } from '@huntclub/shared';
 import { entitlementOf } from '../entitlement';
 import {
   loadClubZones,
@@ -86,7 +86,11 @@ it('redeems the invite once online, then stores club, stands with mesh ids and e
   const api = fakeClubApi({ featuresUntil: '2027-09-01T00:00:00.000Z' });
   await syncClub(d, api, CLUB_ID, NOW);
 
-  expect(api.redeemInvite).toHaveBeenCalledWith({ token: INVITE_TOKEN, ...profile });
+  expect(api.redeemInvite).toHaveBeenCalledWith({
+    token: INVITE_TOKEN,
+    ...profile,
+    appLevel: APP_FEATURE_LEVEL,
+  });
   const [club] = await loadClubs(d);
   expect(club).toMatchObject({
     name: 'Oak Ridge',
@@ -151,7 +155,11 @@ describe('an invite the club refuses (owner bug 2026-12-05: a second phone could
     await joinClubFromLink(d, secrets, clubJoinUrl(CLUB_ID, fresh), profile, NOW + 1);
     const api = fakeClubApi();
     expect(await syncAllClubs(d, api, secrets, NOW + 2)).toEqual({ failed: [], refused: [] });
-    expect(api.redeemInvite).toHaveBeenCalledWith({ token: fresh, ...profile });
+    expect(api.redeemInvite).toHaveBeenCalledWith({
+      token: fresh,
+      ...profile,
+      appLevel: APP_FEATURE_LEVEL,
+    });
     expect((await loadClubs(d))[0]).toMatchObject({ pendingInvite: false, name: 'Oak Ridge' });
   });
 });

@@ -4,6 +4,7 @@
 import { POLYGON, World, box, expectCode, keyOf } from '@huntclub/club-data/testing';
 import { SERVICE } from '@huntclub/club-data';
 import {
+  APP_FEATURE_LEVEL,
   CLUB_PRICING,
   GEOCODE,
   MAP_PACK_PROPERTY,
@@ -13,6 +14,7 @@ import {
   PROPERTY_PROBLEMS,
   type Property,
   propertyLinePolygon,
+  ZONE_ONLY_UPDATE_TO_JOIN,
   ZONE_PROBLEMS,
 } from '@huntclub/shared';
 import { cognitoVerifier } from '../auth';
@@ -59,6 +61,7 @@ beforeAll(async () => {
 });
 afterAll(() => w.destroy());
 beforeEach(() => jest.spyOn(console, 'log').mockImplementation(() => undefined));
+const pine = () => w.club('Pine Hollow');
 
 const oak = () => w.club('Oak Ridge');
 async function call(
@@ -256,6 +259,36 @@ describe('invites', () => {
     expect(
       (await call('POST', '/invites/redeem', { as: 'ivy', body: { token: 'short' } })).status,
     ).toBe(400);
+  });
+
+  it('under Zone only, admits an app that reports its level; tells an older one to update (409)', async () => {
+    const pat = `/clubs/${pine()}/members/${w.user('pat')}`;
+    const level = { appLevel: APP_FEATURE_LEVEL };
+    expect((await call('PATCH', pat, { as: 'pat', body: level })).status).toBe(200);
+    const club = `/clubs/${pine()}`;
+    expect(
+      (await call('PATCH', club, { as: 'pat', body: { locationPolicy: 'zone' } })).status,
+    ).toBe(200);
+    const invite = await call('POST', `${club}/invites`, {
+      as: 'pat',
+      body: { expiresAt: w.clock.inDays(7) },
+    });
+    const join = (body: object) =>
+      call('POST', '/invites/redeem', {
+        as: 'quinn',
+        body: { token: invite.body.token, displayName: 'Quinn', initials: 'QU', ...body },
+      });
+    expect(await join({})).toMatchObject({
+      status: 409,
+      body: { error: { code: 'app_update_required', message: ZONE_ONLY_UPDATE_TO_JOIN } },
+    });
+    expect(await join(level)).toMatchObject({ status: 200, body: level });
+    // Only Quinn's own app says what it can do.
+    const quinn = `/clubs/${pine()}/members/${w.user('quinn')}`;
+    expect((await call('PATCH', quinn, { as: 'pat', body: level })).status).toBe(403);
+    expect(
+      (await call('PATCH', club, { as: 'pat', body: { locationPolicy: 'exact' } })).status,
+    ).toBe(200);
   });
 });
 

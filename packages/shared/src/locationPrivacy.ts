@@ -132,19 +132,38 @@ export const APP_FEATURE_LEVELS = {
 /** This build's level: the highest it knows. */
 export const APP_FEATURE_LEVEL = Math.max(...Object.values(APP_FEATURE_LEVELS));
 
+/** Whether an app at this level (none reported: 0) would keep sharing exact location under Zone only. */
+export const appBehindForZoneOnly = (appLevel: number | undefined): boolean =>
+  (appLevel ?? 0) < APP_FEATURE_LEVELS.locationPolicy;
+
 /**
  * Members whose app has not said it knows the location policy (an older app would keep sharing
  * exact location under Zone only). Zone only is offered once this is empty (owner question 5).
  */
 export const membersBehindForZoneOnly = <M extends { appLevel?: number | undefined }>(
   members: readonly M[],
-): M[] => members.filter((m) => (m.appLevel ?? 0) < APP_FEATURE_LEVELS.locationPolicy);
+): M[] => members.filter((m) => appBehindForZoneOnly(m.appLevel));
+
+/** What Zone only asks of a club, wherever it holds something up. */
+const ZONE_ONLY_NEEDS_LATEST_APP = `${LOCATION_POLICY_LABELS.zone} needs the latest app on every member's phone.`;
 
 /**
  * Why Zone only is not offered yet: who must open the latest app, by name where the roster is at
  * hand (the editors), else how many (the club API's refusal, which never carries names).
  */
 export const zoneOnlyWaitsFor = (who: number | readonly string[]) =>
-  `Zone only needs the latest app on every member's phone. Waiting for ${
+  `${ZONE_ONLY_NEEDS_LATEST_APP} Waiting for ${
     typeof who === 'number' ? pluralize(who, 'member') : who.join(', ')
   }: each opens the app once with signal.`;
+
+/**
+ * Said to someone joining a club under Zone only from an app that has not said it knows the
+ * policy (the club API's `app_update_required`, and the app's words for it).
+ */
+export const ZONE_ONLY_UPDATE_TO_JOIN = `${ZONE_ONLY_NEEDS_LATEST_APP} Update the app, then open it once with signal to join.`;
+
+/**
+ * Said to an admin adding someone, or restoring an expired guest pass, under Zone only when that
+ * person's app has not said it knows the policy: they join with a Club QR code instead.
+ */
+export const ZONE_ONLY_ADD_BY_INVITE = `${ZONE_ONLY_NEEDS_LATEST_APP} Their app has not said it does: send them a Club QR code, and they join from the latest app.`;

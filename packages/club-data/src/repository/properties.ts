@@ -343,9 +343,10 @@ export async function updateProperty(
     const saved = ground.properties.find((p) => p.id === id);
     if (!saved) throw notFound();
     const next = { ...saved, ...fields };
+    // Redrawn, or turned on: its zones must fit its line either way (the same rule).
     if (next.active && (fields.boundary !== undefined || fields.active !== undefined)) {
       const others = ground.properties.filter((p) => p.active && p.id !== id);
-      refuse(propertyProblem(next, others, saved.active ? zonesOf(ground, id) : []));
+      refuse(propertyProblem(next, others, zonesOf(ground, id)));
     }
     const set = setFields({ ...fields, ...(acreage === null ? {} : { acreage }) }, ctx.nowIso());
     try {
@@ -373,10 +374,11 @@ export async function updateProperty(
 
 /**
  * Deletes a property and its map packs (their builds covered it alone), their files too
- * (packFiles.ts). Its mesh id is never handed out again. The files go first, so a delete that
- * fails on its way leaves the property to delete again rather than files nothing points at; a
- * pack started meanwhile has its files removed with its item. Each pack's files go again after
- * its item, for a build that settled in between (mapPacks.ts settle).
+ * (packFiles.ts). Its mesh id is never handed out again. The property goes first, so a delete
+ * that is refused (not found, or the club map changed meanwhile) leaves every pack and its files
+ * as they were; once it is gone no build of it can start (startMapPackBuild needs it). Then each
+ * pack the way deleteMapPack goes: its files, its item, its files again, for a build that settled
+ * in between (mapPacks.ts settle; one that settles after the item removes its own).
  */
 export async function deleteProperty(
   ctx: Ctx,
@@ -385,16 +387,6 @@ export async function deleteProperty(
   id: string,
 ): Promise<void> {
   await authorizeClub(ctx, actor, clubId, 'writePlaces');
-  const packsOf = async () =>
-    (await clubItems(ctx, clubId, 'mapPack')).filter((p) => p.propertyId === id);
-  const removed = new Set<string>();
-  const removeFiles = async (pack: Item) => {
-    const packId = String(pack.id);
-    if (removed.has(packId)) return;
-    await removePackFiles(ctx, clubId, packId);
-    removed.add(packId);
-  };
-  for (const pack of await packsOf()) await removeFiles(pack);
   await onGround(ctx, clubId, async (ground) => {
     try {
       await transact(ctx, [
@@ -405,8 +397,10 @@ export async function deleteProperty(
       propertyFailure(e);
     }
   });
-  for (const pack of await packsOf()) {
-    await removeFiles(pack);
+  const packs = (await clubItems(ctx, clubId, 'mapPack')).filter((p) => p.propertyId === id);
+  for (const pack of packs) {
+    const packId = String(pack.id);
+    await removePackFiles(ctx, clubId, packId);
     await transact(ctx, [
       {
         delete: { [ATTR.PK]: String(pack[ATTR.PK]), [ATTR.SK]: String(pack[ATTR.SK]) },
@@ -416,7 +410,7 @@ export async function deleteProperty(
     ]).catch((e: unknown) => {
       if (!(e instanceof TransactionFailed)) throw e;
     });
-    await removePackFiles(ctx, clubId, String(pack.id));
+    await removePackFiles(ctx, clubId, packId);
   }
 }
 

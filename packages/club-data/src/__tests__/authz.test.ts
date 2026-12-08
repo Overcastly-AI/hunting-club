@@ -49,7 +49,12 @@ const SERVICE_ONLY: Caller[] = ['service'];
 const EXPECTED: Record<
   Exclude<
     Policy,
-    'editMemberProfile' | 'removeMember' | 'readHarvest' | 'writeOwnHarvest' | 'deleteHarvest'
+    | 'editMemberProfile'
+    | 'removeMember'
+    | 'reportAppLevel'
+    | 'readHarvest'
+    | 'writeOwnHarvest'
+    | 'deleteHarvest'
   >,
   Caller[]
 > = {
@@ -82,6 +87,7 @@ describe('club-wide policies', () => {
     const resourcePolicies = [
       'editMemberProfile',
       'removeMember',
+      'reportAppLevel',
       'readHarvest',
       'writeOwnHarvest',
       'deleteHarvest',
@@ -115,6 +121,18 @@ describe('resource policies', () => {
   ] as const)('editMemberProfile / removeMember: %s on %o → %s', (caller, target, expected) => {
     expect(can(CALLERS[caller]!, 'editMemberProfile', target)).toBe(expected);
     expect(can(CALLERS[caller]!, 'removeMember', target)).toBe(expected);
+  });
+
+  it.each([
+    ['member', self, true],
+    ['guest', self, true],
+    ['admin', someoneElse, false],
+    ['expiredGuest', self, false],
+    ['outsider', self, false],
+    ['anonymous', self, false],
+    ['service', someoneElse, true],
+  ] as const)('reportAppLevel (only their own app): %s on %o → %s', (caller, target, expected) => {
+    expect(can(CALLERS[caller]!, 'reportAppLevel', target)).toBe(expected);
   });
 
   const harvest = (owner: string, shared: boolean) => ({ userId: owner, shared });

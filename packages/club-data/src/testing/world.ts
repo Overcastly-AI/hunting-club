@@ -155,6 +155,32 @@ export class World {
     );
   }
 
+  /** The same for a member (e.g. what their app reported before their guest pass ran out). */
+  storeMemberFields(clubId: string, userId: string, fields: Record<string, unknown>) {
+    return this.storeFields(keys.inClub(clubId, 'member', userId), fields);
+  }
+
+  /**
+   * Runs `before` ahead of each of the next `times` commands of this class that club-data sends,
+   * then sends the command: a concurrent write landing at just that moment.
+   */
+  interceptBefore(
+    command: abstract new (...args: never[]) => object,
+    before: () => Promise<unknown>,
+    times = 1,
+  ): void {
+    const client = this.raw as unknown as { send: (...args: unknown[]) => Promise<unknown> };
+    const send = client.send.bind(client);
+    let left = times;
+    client.send = async (...args: unknown[]) => {
+      if (args[0] instanceof command && left > 0) {
+        left -= 1;
+        await before();
+      }
+      return send(...args);
+    };
+  }
+
   async destroy() {
     await this.raw.send(new DeleteTableCommand({ TableName: this.tableName }));
     this.raw.destroy();

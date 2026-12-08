@@ -77,6 +77,17 @@ describe('the shared rule among the club’s ground', () => {
     ).resolves.toMatchObject({ boundary: bigger });
   });
 
+  it('checks its zones against its line when it is turned back on, as for a redrawn one', async () => {
+    const home = w.property('Home Farm');
+    await w.data.updateProperty(w.as('ada'), oak(), home, { active: false });
+    // While off, its line may move away from North 40 (nothing checks an inactive line's zones).
+    await w.data.updateProperty(w.as('ada'), oak(), home, { boundary: box(-89, 41) });
+    expect(
+      await refusal(w.data.updateProperty(w.as('ada'), oak(), home, { active: true })),
+    ).toEqual({ code: 'invalid', message: PROPERTY_PROBLEMS.leavesZoneOutside('North 40') });
+    expect((await w.data.listProperties(SERVICE, oak()))[0]).toMatchObject({ active: false });
+  });
+
   it(`caps a club at ${PROPERTIES_PER_CLUB_MAX} properties`, async () => {
     for (let i = 1; i < PROPERTIES_PER_CLUB_MAX; i++)
       await add(`Lease ${i}`, box(-89, 41 + i * 0.02));

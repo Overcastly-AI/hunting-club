@@ -5,7 +5,8 @@
  * - Members, including guests whose pass hasn't expired, read their own club.
  * - Admins update the club, manage properties, stands, zones, invites and the roster, and read
  *   and write the club secret (radio key).
- * - Members edit only their own profile fields and may leave.
+ * - Members edit only their own profile fields and may leave; only a member's own app reports
+ *   its app level.
  * - Subscriptions: admins read; only the service writes. Stripe events, plans,
  *   map-pack writes and club create/delete are service-only.
  * - Harvests: the hunter's own always; the rest of the club only while shared;
@@ -66,6 +67,8 @@ export const POLICIES = {
   editMemberProfile: ((a, target: Owned) =>
     activeAdmin(a) || isSelf(a, target.userId)) as Rule<Owned>,
   removeMember: ((a, target: Owned) => activeAdmin(a) || isSelf(a, target.userId)) as Rule<Owned>,
+  /** What the member's app can do (Member.appLevel): only their own app says, never an admin. */
+  reportAppLevel: ((a, target: Owned) => isSelf(a, target.userId)) as Rule<Owned>,
 
   manageInvites: activeAdmin,
 

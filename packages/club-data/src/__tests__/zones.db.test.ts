@@ -95,6 +95,17 @@ describe('the zone rule, refused in its own words', () => {
       'invalid',
     );
   });
+
+  it('refuses another club’s property on a zone that is off, too (created or edited)', async () => {
+    const elsewhere = { propertyId: w.property('Pine Lease') };
+    const off = { name: 'Off', boundary: corner(1), active: false };
+    const refused = refusal(w.data.createZone(w.as('ada'), oak(), { ...off, ...elsewhere }));
+    expect(await refused).toEqual({ code: 'invalid', message: 'property not found in this club' });
+    const zone = await w.data.createZone(w.as('ada'), oak(), off);
+    await expectCode(w.data.updateZone(w.as('ada'), oak(), zone.id, elsewhere), 'invalid');
+    const zones = await w.data.listZones(SERVICE, oak());
+    expect(zones.map((z) => z.propertyId)).not.toContain(elsewhere.propertyId);
+  });
 });
 
 describe('areas from before zones', () => {

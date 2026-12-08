@@ -31,6 +31,7 @@ import {
   type ClubUpdate,
   ClubUpdateSchema,
   type RedeemInviteError,
+  type RedeemInviteRequest,
   APP_FEATURE_LEVEL,
   zoneOnlyWaitsFor,
   type LocationPolicy,
@@ -369,11 +370,12 @@ export function fakeClubApi(
         return member;
       },
     ),
-    redeemInvite: jest.fn(async (req: { token: string; displayName: string; initials: string }) => {
+    redeemInvite: jest.fn(async (req: RedeemInviteRequest) => {
       if (options.offline) throw new ClubApiRequestError('network', 0);
       if (options.redeemRefusal) throw new ClubApiRequestError(options.redeemRefusal, 403);
       joined = true;
-      return { ...member, displayName: req.displayName, initials: req.initials };
+      const { token: _token, ...profile } = req;
+      return { ...member, ...profile };
     }),
   } satisfies ClubApiClient;
   return api;
