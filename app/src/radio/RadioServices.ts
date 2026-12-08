@@ -486,7 +486,7 @@ export class RadioServices extends Emitter<{ change: void }> {
       client: this.client,
       board: this.board,
       helpInbox: this.helpInbox,
-      ...(club ? { stands: club.stands } : {}),
+      ...(club ? { stands: club.stands, zones: club.zones } : {}),
     };
     this.checkInRadio = {
       checkIns: this.checkIns,
@@ -500,6 +500,7 @@ export class RadioServices extends Emitter<{ change: void }> {
               board: this.board,
               nameOf: (node: number) =>
                 memberIdentity(this.client.nodes.get(node), node, this.names).displayName,
+              me: () => this.client.myNodeNum,
             },
             sharing: this.checkIns,
           }

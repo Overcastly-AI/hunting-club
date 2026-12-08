@@ -75,6 +75,7 @@ export function BoardScreen() {
         nodes: radio.client.nodes,
         checkIns: radio.board.all,
         stands: radio.stands,
+        zones: radio.zones,
         graceMinutes: radio.graceMinutes,
         ...(radio.names ? { names: radio.names } : {}),
       }

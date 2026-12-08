@@ -3,7 +3,6 @@ import {
   type ZoneWhere,
   type CheckInBoard,
   type CheckInController,
-  type MemberCheckIn,
   type OpenCheckIn,
   type Placement,
 } from '@huntclub/core';
@@ -19,13 +18,15 @@ import {
 } from 'react';
 
 import type { Audience } from '../domain/audience';
-import { withOccupancy, type ClubZone, type ClubStand } from './placement';
+import { withOccupancy, type ClubZone, type ClubStand, type HeardCheckIn } from './placement';
 
 /** Who is in the club's stands: everyone else's open check-ins as heard, and their names. */
 export type StandOccupancy = {
   board: Pick<CheckInBoard, 'all' | 'on'>;
   /** The name a hunter shows by (their roster or radio name), for "Dale B. is here". */
   nameOf: (node: number) => string;
+  /** Our own node: our own zone-only check-in never takes a zone from us (occupiedZones). */
+  me?: () => number | undefined;
 };
 
 /**
@@ -113,7 +114,7 @@ export function useCheckInState(): { radio: CheckInRadio | null; current: OpenCh
   return { radio, current };
 }
 
-type Heard = readonly Pick<MemberCheckIn, 'node' | 'standId'>[];
+type Heard = readonly HeardCheckIn[];
 const NOBODY: Heard = [];
 
 /** A board's check-ins as a store React can read: the same array until the board changes. */
@@ -133,16 +134,27 @@ function heardStore(board: StandOccupancy['board'] | undefined) {
 }
 
 /**
- * The club's stands with who is in each now (withOccupancy), kept current as check-ins and
- * check-outs are heard; undefined for a free party. The radio view itself stays the same object,
- * so nothing keyed on it (a check-in being sent) runs again when someone else checks in.
+ * Everyone's open check-ins as heard (the board), kept current as check-ins and check-outs are
+ * heard; none for a free party.
+ */
+export function useHeardCheckIns(radio: CheckInRadio | null): Heard {
+  const club = radio?.club;
+  const board = useMemo(() => heardStore(club?.board), [club]);
+  return useSyncExternalStore(board.subscribe, board.get);
+}
+
+/**
+ * The club's stands with who is in each now (withOccupancy: under Zone only, a stand in an
+ * occupied zone is taken too), kept current as check-ins and check-outs are heard; undefined for
+ * a free party. The radio view itself stays the same object, so nothing keyed on it (a check-in
+ * being sent) runs again when someone else checks in.
  */
 export function useClubStands(radio: CheckInRadio | null): readonly ClubStand[] | undefined {
   const club = radio?.club;
-  const board = useMemo(() => heardStore(club?.board), [club]);
-  const heard = useSyncExternalStore(board.subscribe, board.get);
+  const heard = useHeardCheckIns(radio);
   return useMemo(
-    () => (club ? withOccupancy(club.stands, heard, club.nameOf) : undefined),
+    () =>
+      club ? withOccupancy(club.stands, heard, club.nameOf, club.zones, club.me?.()) : undefined,
     [club, heard],
   );
 }

@@ -7,7 +7,7 @@ import {
   directConversation,
   groupConversation,
 } from '../model';
-import { CHAT_ROUTE, chatHref, conversationParam, unreadHref } from '../routes';
+import { CHAT_ROUTE, chatHref, conversationParam, directChatHref, unreadHref } from '../routes';
 import { createUnreadStore, firstUnreadIn, unreadTarget, type UnreadConversation } from '../unread';
 
 const CLUB = groupConversation('club');
@@ -102,6 +102,12 @@ describe('unreadHref', () => {
       chatHref(DALE, 'text:8192:1'),
     );
     expect(unreadHref({ kind: 'pick', choices: [] }, 42)).toBe(`${CHAT_ROUTE}?pick=42`);
+  });
+
+  it("opens a hunter's direct thread for Message Dale B. (an occupied zone), new on each tap", () => {
+    const params = new URLSearchParams(directChatHref(CHAT_DALE, 7).split('?')[1]);
+    expect(conversationParam(params.get('conversation') ?? undefined)).toBe(DALE);
+    expect(directChatHref(CHAT_DALE, 8)).not.toBe(directChatHref(CHAT_DALE, 7));
   });
 
   it('round-trips the conversation it links to', () => {

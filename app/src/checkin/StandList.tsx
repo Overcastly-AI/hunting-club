@@ -1,6 +1,6 @@
 import { UI_BORDER_WIDTH } from '@huntclub/design';
 import type { LatLon } from '@huntclub/mesh';
-import { STAND_TYPE_LABELS } from '@huntclub/shared';
+import { STAND_IN_OCCUPIED_ZONE, STAND_TYPE_LABELS, hereNow } from '@huntclub/shared';
 import { Text, View } from 'react-native';
 
 import { StandSquare } from '../components/StandSquare';
@@ -8,14 +8,18 @@ import { distanceMeters, formatDistance } from '../map/geo';
 import { OPEN_STAND } from '../map/labels';
 import { makeUiStyles, tabularNums, uiText } from '../theme';
 import { RadioGroup, RadioGroupItem } from '../ui';
-import { sortStands, type ClubStand } from './placement';
+import { sortStands, standTaken, type ClubStand } from './placement';
 
 /** The heading over the list. */
 export const STANDS_NEAREST_FIRST = 'Stands, nearest first';
 
-/** A stand's second line: "Ladder stand, available", or who is in it. */
+/**
+ * A stand's second line: "Ladder stand, available", or who is in it; under Zone only, a stand in
+ * an occupied zone is taken with no name ("Taken: in an occupied zone").
+ */
 export function standDetail(stand: ClubStand): string {
-  if (stand.occupiedBy) return `${stand.occupiedBy} is here`;
+  if (stand.occupiedBy) return hereNow([stand.occupiedBy]);
+  if (stand.inOccupiedZone) return STAND_IN_OCCUPIED_ZONE;
   return stand.type ? `${STAND_TYPE_LABELS[stand.type]}, ${OPEN_STAND.toLowerCase()}` : OPEN_STAND;
 }
 
@@ -45,7 +49,7 @@ export function StandList({ stands, here, chosen, onChoose }: Props) {
               label={stand.name}
               detail={detail}
               accessibilityLabel={`${stand.name}. ${detail}${distance ? `, ${distance} away` : ''}`}
-              disabled={!!stand.occupiedBy}
+              disabled={standTaken(stand)}
               leading={<StandSquare type={stand.type} />}
               trailing={distance ? <Text style={styles.distance}>{distance}</Text> : null}
             />
