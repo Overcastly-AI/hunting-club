@@ -1,9 +1,10 @@
-import { PermissionsAndroid, Platform, type Permission } from 'react-native';
+import { Linking, PermissionsAndroid, Platform, type Permission } from 'react-native';
 import BleManager, { BleState } from 'react-native-ble-manager';
 
+import { bluetoothAuthorization, isLocationEnabled } from '../../modules/phone-settings';
 import { bleRunning, ensureBleStarted } from '../radio/bleManager';
 import { askPermission, type PermissionCopy } from './askPermission';
-import { PERMISSION_REASONS } from './reasons';
+import { PERMISSION_FIXES, PERMISSION_REASONS } from './reasons';
 
 /**
  * The one place the app asks for Bluetooth (to pair and talk to the radio).
@@ -12,7 +13,7 @@ import { PERMISSION_REASONS } from './reasons';
  *   neverForLocation, and BLUETOOTH_CONNECT).
  * - Android 11 and older: fine location, which old Android needs for any
  *   Bluetooth scan.
- * - Android 13+: notifications, for the "Connected to your radio" notice.
+ * - Android 13+: notifications, for the "Radio link on" notice.
  *   Optional: the link works without it.
  * - iOS: iOS shows its prompt (NSBluetoothAlwaysUsageDescription in
  *   app.config.ts) the first time Bluetooth starts; afterwards only Settings
@@ -22,7 +23,7 @@ import { PERMISSION_REASONS } from './reasons';
 const WHY_BLUETOOTH = PERMISSION_REASONS.bluetooth;
 const TITLES = {
   askTitle: 'Connect to your radio?',
-  deniedTitle: 'Bluetooth is off for Hunt Club',
+  deniedTitle: PERMISSION_FIXES.bluetooth.deniedTitle,
 } as const;
 
 /** The Bluetooth explain and refusal words, written for each phone's own Settings. */
@@ -30,13 +31,12 @@ export const BLUETOOTH_PERMISSION_COPY_BY_OS: Record<'ios' | 'android', Permissi
   ios: {
     ...TITLES,
     askBody: WHY_BLUETOOTH,
-    deniedBody: 'To pair your radio, turn on Bluetooth for Hunt Club in your iPhone’s Settings.',
+    deniedBody: PERMISSION_FIXES.bluetooth.deniedBody.ios,
   },
   android: {
     ...TITLES,
     askBody: `${WHY_BLUETOOTH} Your phone may call this “Nearby devices”; older phones ask for location instead.`,
-    deniedBody:
-      'To pair your radio, allow Nearby devices (on older phones, Location) for Hunt Club in your phone’s Settings.',
+    deniedBody: PERMISSION_FIXES.bluetooth.deniedBody.android,
   },
 };
 
@@ -44,11 +44,14 @@ export const BLUETOOTH_PERMISSION_COPY_BY_OS: Record<'ios' | 'android', Permissi
 export const BLUETOOTH_PERMISSION_COPY: PermissionCopy =
   BLUETOOTH_PERMISSION_COPY_BY_OS[Platform.OS === 'android' ? 'android' : 'ios'];
 
-export type BluetoothReadiness = 'granted' | 'denied' | 'bluetoothOff';
+/** `locationOff`: Android 11 and older, whose Bluetooth search needs the Location switch on. */
+export type BluetoothReadiness = 'granted' | 'denied' | 'bluetoothOff' | 'locationOff';
 
 /** Android API level where BLUETOOTH_SCAN / BLUETOOTH_CONNECT replaced location. */
 const ANDROID_NEARBY_DEVICES_API = 31;
 const ANDROID_NOTIFICATIONS_API = 33;
+/** Android 14: a connectedDevice foreground service needs BLUETOOTH_CONNECT before it starts. */
+const ANDROID_CONNECTED_DEVICE_SERVICE_NEEDS_CONNECT_API = 34;
 
 type AndroidRequest = { permission: Permission; required: boolean };
 
@@ -86,11 +89,30 @@ async function androidRequest(): Promise<boolean> {
 }
 
 /**
- * iOS: already allowed when Bluetooth is running and reads on or off (not Unauthorized, nor
+ * Whether Android would take a start of the radio link's foreground service (type
+ * connectedDevice) now. Android 14+ throws a SecurityException at the start unless Nearby devices
+ * (BLUETOOTH_CONNECT) is allowed, so it is checked first. Never asks. True elsewhere (iOS has no
+ * service; older Android needs nothing).
+ */
+export async function mayStartRadioService(): Promise<boolean> {
+  if (Platform.OS !== 'android') return true;
+  if (androidApiLevel() < ANDROID_CONNECTED_DEVICE_SERVICE_NEEDS_CONNECT_API) return true;
+  try {
+    return await PermissionsAndroid.check(PermissionsAndroid.PERMISSIONS.BLUETOOTH_CONNECT);
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * iOS: already allowed when CBManager.authorization says so (read without asking), or, without
+ * the phone-settings module, when Bluetooth is running and reads on or off (not Unauthorized, nor
  * Unknown before iOS has decided). Bluetooth is never started just to check: starting it is
  * what shows the iOS prompt, which must come after the explanation.
  */
 async function iosGranted(): Promise<boolean> {
+  const authorization = bluetoothAuthorization();
+  if (authorization) return authorization === 'granted';
   if (!bleRunning()) return false;
   const state = await BleManager.checkState();
   return state === BleState.On || state === BleState.Off;
@@ -100,6 +122,24 @@ async function iosGranted(): Promise<boolean> {
 async function iosRequest(): Promise<boolean> {
   await ensureBleStarted();
   return (await BleManager.checkState()) !== BleState.Unauthorized;
+}
+
+/**
+ * Whether the app may use Bluetooth now, found without ever asking: `ask` when iOS has not asked
+ * on this phone yet (the app explains first, then asks), `denied` when it was refused or taken
+ * back in Settings (only Settings changes it). Android counts any Nearby devices (Android 12+) or
+ * location (older) refusal as denied: Settings always fixes it.
+ */
+export type BluetoothAccess = 'granted' | 'denied' | 'ask';
+
+export async function bluetoothAccess(): Promise<BluetoothAccess> {
+  if (Platform.OS === 'android') return (await androidGranted()) ? 'granted' : 'denied';
+  const authorization = bluetoothAuthorization();
+  if (authorization === 'notDetermined') return 'ask';
+  if (authorization) return authorization === 'granted' ? 'granted' : 'denied';
+  // Without the module only a running Bluetooth can tell, and starting it would ask: carry on.
+  if (!bleRunning()) return 'granted';
+  return (await BleManager.checkState()) === BleState.Unauthorized ? 'denied' : 'granted';
 }
 
 let grantedThisSession = false;
@@ -119,7 +159,28 @@ export async function ensureBluetoothPermission(): Promise<BluetoothReadiness> {
     grantedThisSession = true;
   }
   await ensureBleStarted();
-  return (await BleManager.checkState()) === BleState.Off ? 'bluetoothOff' : 'granted';
+  if ((await BleManager.checkState()) === BleState.Off) return 'bluetoothOff';
+  return searchNeedsLocationSwitch() ? 'locationOff' : 'granted';
+}
+
+/**
+ * Android 8 to 11 (before Nearby devices) only report Bluetooth radios in a search while the
+ * phone's Location switch is on, whatever the permission. True when that switch is off there.
+ * Linking to a remembered radio needs no search, so only finding radios checks it.
+ */
+export function searchNeedsLocationSwitch(): boolean {
+  return (
+    Platform.OS === 'android' &&
+    androidApiLevel() < ANDROID_NEARBY_DEVICES_API &&
+    isLocationEnabled() === false
+  );
+}
+
+const ANDROID_LOCATION_SETTINGS = 'android.settings.LOCATION_SOURCE_SETTINGS';
+
+/** The phone's Location switch in Settings (Android); the app's own page if that won't open. */
+export function openLocationSettings(): void {
+  Linking.sendIntent(ANDROID_LOCATION_SETTINGS).catch(() => Linking.openSettings());
 }
 
 /** For tests only. */

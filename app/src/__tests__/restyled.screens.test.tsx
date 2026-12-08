@@ -63,6 +63,7 @@ import { COMPASS_WORDS, MapCompass } from '../map/components/MapCompass';
 import { CONTROL_LABELS, MapControls } from '../map/components/MapControls';
 import { HunterMarker } from '../map/components/HunterMarker';
 import { MapPill, PARTY_LINK } from '../map/components/MapPill';
+import { PHONE_WARNINGS_FIXTURE } from '../test-utils/phoneWarnings';
 import { OpenStandMarker } from '../map/components/OpenStandMarker';
 import type { MapPack } from '../map/mapPacks';
 import { onboardingCopy } from '../onboarding/copy';
@@ -278,6 +279,24 @@ const CASES: Record<string, Case> = {
       `Pine Ridge Hunt Club. ${UNTIL_SUNSET_FIXTURE!.spoken}. Mesh: 3 radios, heard 12s ago`,
       PARTY_LINK,
     ],
+  },
+  'map pill, no radio link, a phone warning on its card': {
+    ui: () => (
+      <MapPill
+        groupLabel="Party"
+        mesh={{ radioConnected: false, radioCount: 0, lastHeardAt: null }}
+        now={NOW}
+        next={UNTIL_SUNSET_FIXTURE!}
+        readout={conditionsReadout({ place: null, now: NOW })}
+        warnings={PHONE_WARNINGS_FIXTURE}
+        open
+        onToggle={jest.fn()}
+        onParty={jest.fn()}
+        onPairRadio={jest.fn()}
+      />
+    ),
+    ready: 'Party',
+    buttons: PHONE_WARNINGS_FIXTURE.map((w) => w.action.label),
   },
   'map pill, mesh gone quiet, nothing known': {
     ui: () => (

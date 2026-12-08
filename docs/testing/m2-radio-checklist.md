@@ -44,16 +44,22 @@ For the owner, with two phones (ideally one iPhone and one Android) and two Mesh
 - [ ] **Forget this radio** in the app, then **Find radios** and pair again with the PIN: works.
 - [ ] Android: if you ever see repeated connection failures (GATT 133), note whether the app recovered by itself or showed the re-pair hint.
 - [ ] Open the official Meshtastic app while ours is connected: confirm only one app can hold the radio; note what our app shows, and that it reconnects when the official app is closed.
+- [ ] Android 8 to 11 only: switch the phone's Location off and tap Find radios: the app says "Turn on Location to find radios" with Open Location settings, instead of finding nothing.
 
 ## 5. Background link
 
 **Android**
 
-- [ ] While connected, a persistent notification "Connected to your radio" appears. Android 13+: the app asked for notification permission first (saying no is allowed; the link should still work).
+- [ ] From pairing, or from opening the app with a remembered radio, a persistent notification "Radio link on" appears (before the link is up, while the app is on screen). Android 13+: the app asked for notification permission first (saying no is allowed; the link should still work).
+- [ ] Turn the radio off, open the app, lock the phone, then turn the radio on: the link comes up with the phone locked, and a text from phone B arrives as a notification.
+- [ ] Android 14+: revoke Nearby devices in Settings, open the app: no crash and no notification; allow it again and return to the app: the notification appears.
+- [ ] Both: with a radio paired, turn Bluetooth (iPhone) or Nearby devices (Android) off for Hunt Club in Settings and open the app: the map's pill shows a warning mark, its card says "Bluetooth is off for Hunt Club" with Open Settings (never "Reconnecting…"). Allow it in Settings and come back: the radio links by itself.
 - [ ] Lock the phone for 10 minutes. Send a text from phone B. Unlock phone A: the text is there, and the link never dropped.
 - [ ] Swipe the app away from recent apps: note whether the notification and the link stay up.
 - [ ] **Forget this radio** removes the notification.
 - [ ] Repeat with battery saver on.
+- [ ] Onboarding shows "Screen off" with Allow in background: the app explains, then Android's own dialog asks to stop optimising battery for Hunt Club. Allow: the row reads Allowed. Deny: the app offers Settings (Battery, Unrestricted).
+- [ ] With a radio paired and battery optimisation still on (Settings → Apps → Hunt Club → Battery → Optimised), the map's pill shows a warning mark and its card says "Battery saving may cut your radio link"; Allow in background fixes it and the warning goes on return.
 
 **iPhone**
 
@@ -61,9 +67,14 @@ For the owner, with two phones (ideally one iPhone and one Android) and two Mesh
 - [ ] Put the app in the background (home screen), walk out of range and back: note whether it reconnected while in the background.
 - [ ] Force-quit the app (swipe up): expected to lose the link until reopened (iOS rule). Confirm it reconnects on reopening.
 
+**Both: alerts off**
+
+- [ ] Turn notifications off for Hunt Club in Settings and open the app: the map's pill shows a warning mark, and its card says "Alerts won’t reach a locked phone" with Open Settings. Turn them on and come back: the warning goes.
+- [ ] iPhone: in Settings → Notifications → Hunt Club choose Deliver Quietly (or let a quiet trial start): the warning says alerts arrive quietly, and Allow alerts shows the app's explanation, then iOS's own prompt.
+
 ## Before publishing to Google Play (Android 14+)
 
-- [ ] In Play Console → App content → **Foreground service permissions**, declare the `connectedDevice` type (`FOREGROUND_SERVICE_CONNECTED_DEVICE`). Use case: keeps the Bluetooth link to the user's LoRa radio open in the background so texts and Ask for a Hand alerts arrive with no cell service. Google asks for a short video showing the "Connected to your radio" notification while the app is in the background.
+- [ ] In Play Console → App content → **Foreground service permissions**, declare the `connectedDevice` type (`FOREGROUND_SERVICE_CONNECTED_DEVICE`). Use case: keeps the Bluetooth link to the user's LoRa radio open in the background so texts and Ask for a Hand alerts arrive with no cell service. Google asks for a short video showing the "Radio link on" notification while the app is in the background.
 - [ ] Without this declaration, Play rejects the release; the service itself already declares the type in the app manifest.
 
 ## Report back

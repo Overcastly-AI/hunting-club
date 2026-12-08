@@ -33,7 +33,10 @@ import {
 } from './RadioServices';
 
 export type RadioContextValue = RadioSnapshot &
-  Pick<RadioController, 'pair' | 'reconnect' | 'forget' | 'setOwner' | 'signalOf' | 'checkSignal'>;
+  Pick<
+    RadioController,
+    'pair' | 'reconnect' | 'allowBluetooth' | 'forget' | 'setOwner' | 'signalOf' | 'checkSignal'
+  >;
 
 const RadioContext = createContext<RadioContextValue | null>(null);
 
@@ -187,6 +190,7 @@ export function RadioProvider({
       ...snapshot,
       pair: controller.pair,
       reconnect: controller.reconnect,
+      allowBluetooth: controller.allowBluetooth,
       forget: controller.forget,
       setOwner: controller.setOwner,
       signalOf: controller.signalOf,

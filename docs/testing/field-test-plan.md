@@ -47,6 +47,9 @@ Run these in order on day 1, then again on day 2 (with the repeater). Check each
 **2. Check in (spread out to your hunting spots)**
 - [ ] A checks in **At a spot**. B checks in **On the move**.
 - [ ] Each sees the others on the map with the right label (spot name, or "On the move").
+- [ ] At a spot pins where you stand now: indoors or under heavy cover it waits for a close GPS fix (never an old one), and says "Still looking for a close GPS fix" if none comes.
+- [ ] iPhone with Precise Location off (Settings, Hunt Club, Location): At a spot explains, then iOS asks for your precise location once. Android with Approximate chosen: At a spot explains Approximate won't do, then asks for Precise.
+- [ ] iPhone with "Allow Once": leave the app in the background for a while, come back: the map no longer shows you, and Center on me explains and asks again.
 - [ ] Note how old each marker is when you look. The map shows how long ago each position was heard.
 
 **3. Ask for a Hand (once per day, agreed in advance; say it's a test out loud first)**

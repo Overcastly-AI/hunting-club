@@ -1,8 +1,9 @@
 import { mapChrome, UI_BORDER_WIDTH } from '@huntclub/design';
 import { OVERDUE_ALERT_LABEL, type ConditionsReadout, type Wording } from '@huntclub/shared';
-import { AlarmClock, Sunset, Users } from 'lucide-react-native';
+import { AlarmClock, Sunset, TriangleAlert, Users } from 'lucide-react-native';
 import { Pressable, Text, View } from 'react-native';
 
+import type { PhoneWarning } from '../../permissions/phoneWarnings';
 import { PairRadioButton } from '../../radio/ui/NeedsRadio';
 import { makeUiStyles, spacing, uiText, useUiTheme } from '../../theme';
 import { Button, hitSlop } from '../../ui';
@@ -34,6 +35,11 @@ type Props = {
   onParty: () => void;
   /** With no radio connected, the mesh row's way to pair one. */
   onPairRadio: () => void;
+  /**
+   * Permissions or settings that stop texts or alerts reaching this phone (usePhoneWarnings):
+   * a warning mark on the pill, and each in words with its fix on the card, under the mesh.
+   */
+  warnings?: readonly PhoneWarning[];
 };
 
 /**
@@ -53,20 +59,34 @@ export function MapPill(props: Props) {
   const overdue = props.next.short.startsWith(OVERDUE_ALERT_LABEL);
   const timeInk = overdue ? ui.colors.warning : ui.colors.foreground;
   const dot = { backgroundColor: ui.colors[MESH_TONE_COLOR[status.tone]] };
+  const warnings = props.warnings ?? [];
+  // Bluetooth refused: pairing is not the fix, its warning is.
+  const offerPair = status.tone === 'none' && !warnings.some((w) => w.id === 'bluetooth');
+  const spoken = [
+    props.groupLabel,
+    props.next.spoken,
+    status.text,
+    ...warnings.map((w) => w.title),
+  ];
   return (
     <View style={styles.column} pointerEvents="box-none">
       <Pressable
         testID="map-pill"
         accessibilityRole="button"
-        accessibilityLabel={`${props.groupLabel}. ${props.next.spoken}. ${status.text}`}
+        accessibilityLabel={spoken.join('. ')}
         accessibilityHint={PILL_HINT}
         accessibilityState={{ expanded: props.open }}
-        accessibilityLiveRegion={quiet ? 'polite' : 'none'}
+        accessibilityLiveRegion={quiet || warnings.length > 0 ? 'polite' : 'none'}
         onPress={props.onToggle}
         hitSlop={hitSlop(ui.control.pill)}
         style={({ pressed }) => [styles.pill, pressed && styles.pressed]}
       >
         <View testID="mesh-dot" style={[styles.dot, dot]} />
+        {warnings.length > 0 ? (
+          <View testID="pill-warning">
+            <ControlIcon icon={TriangleAlert} size={PILL.icon} color={ui.colors.warning} />
+          </View>
+        ) : null}
         {/* One line, cut with an ellipsis so the pill stays one 40 px row; the pill's spoken
             label says the whole name. */}
         <Text style={styles.name} numberOfLines={1} ellipsizeMode="tail">
@@ -96,11 +116,23 @@ export function MapPill(props: Props) {
               {quiet ? <Text style={styles.rowLabel}>{MESH_QUIET_DETAIL}</Text> : null}
             </View>
           </View>
-          {status.tone === 'none' ? (
+          {offerPair ? (
             <View style={styles.pair}>
               <PairRadioButton onPress={props.onPairRadio} />
             </View>
           ) : null}
+          {warnings.map((warning) => (
+            <View key={warning.id} testID={`phone-warning-${warning.id}`} style={styles.warning}>
+              <View accessible style={styles.warningWords}>
+                <ControlIcon icon={TriangleAlert} size={PILL.icon} color={ui.colors.warning} />
+                <View style={styles.texts}>
+                  <Text style={[styles.rowValue, styles.quiet]}>{warning.title}</Text>
+                  <Text style={styles.rowLabel}>{warning.detail}</Text>
+                </View>
+              </View>
+              <Button variant="outline" label={warning.action.label} onPress={warning.action.run} />
+            </View>
+          ))}
           <View style={styles.link}>
             <Button variant="outline" icon={Users} label={PARTY_LINK} onPress={props.onParty} />
           </View>
@@ -159,4 +191,12 @@ const useStyles = makeUiStyles((ui) => ({
   link: { padding: spacing[3], borderTopWidth: UI_BORDER_WIDTH, borderColor: ui.colors.border },
   // Under the mesh row it belongs to: no hairline between them.
   pair: { paddingHorizontal: spacing[3], paddingBottom: spacing[3] },
+  // A phone warning: its words, then its fix, under one hairline.
+  warning: {
+    gap: spacing[2],
+    padding: spacing[3],
+    borderTopWidth: UI_BORDER_WIDTH,
+    borderColor: ui.colors.border,
+  },
+  warningWords: { flexDirection: 'row', alignItems: 'flex-start', gap: spacing[2] },
 }));
