@@ -11,7 +11,7 @@ import {
 import { blendOver, contrastRatio, MIN_TEXT_CONTRAST } from '../../src/contrast';
 import { mapChromeVariables, rootVariablesCss, SHORT_MEDIA } from '../../src/css';
 import { HUD_ALPHA, themes } from '../../src/theme';
-import { fitText, fontSize, fontWeight } from '../../src/type';
+import { fitText, fontSize, fontWeight, textScale } from '../../src/type';
 import {
   chromePinned,
   coverageBudget,
@@ -806,10 +806,15 @@ describe('the sheet', () => {
     expect(actionRow).toBe(sizes.minTapTarget);
     // The club map editor keeps its grabber zone over its tool row.
     expect(sheetPeek('editor')).toBe(handleZone + editorToolRow);
-    // The web's editors: the draw bar's count line, beside the touch Show more, over its tools.
+    // The web's editors: the draw bar's count line over its tools, the touch Show more beside them.
     const { drawBar, drawTool } = mapChrome;
     expect(sheetPeek('webEditor')).toBe(drawBar.pad + drawBar.count + drawTool.height);
-    expect(drawBar.count).toBe(uiControl.controlIconSm.touch);
+    // The count's one label line, at the row's foot, clears the grabber.
+    expect(drawBar.pad + drawBar.count - textScale.label.lineHeight).toBeGreaterThan(
+      grabber.top + sizes.grabberHeight,
+    );
+    // Show more is in the peek, every target 48 px or more.
+    expect(drawBar.pad + uiControl.controlIconSm.touch).toBeLessThanOrEqual(sheetPeek('webEditor'));
     expect(drawTool.height).toBeGreaterThanOrEqual(sizes.minTapTarget);
     expect(sheetDetentHeights(700, 'app')).toEqual({
       peek: sheetPeek('app'),

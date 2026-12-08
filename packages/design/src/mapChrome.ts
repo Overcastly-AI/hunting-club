@@ -3,7 +3,7 @@
 // map that chrome covers. Plain numbers and functions: no DOM or React Native code here.
 import { breakpoints, sizes } from './sizes';
 import type { ThemeColorToken, ThemeEffects } from './theme';
-import { fitText, fontSize, fontWeight, fontWidth, textWidth } from './type';
+import { fitText, fontSize, fontWeight, fontWidth, textScale, textWidth } from './type';
 
 /** The sheet's draggable zone at its top, px: one tap target tall. */
 const HANDLE_ZONE = sizes.minTapTarget;
@@ -27,12 +27,20 @@ const STAND_MARKER = 28;
 const EDITOR_TOOL_ROW = 56;
 /**
  * The web's draw bar in a phone's or tablet's sheet (and atop the desktop's panel): `pad` under
- * the sheet's top, its count (or next step) line `count` tall beside the sheet's 36 px Show more
- * (the kit's touch `icon-sm`), then its row of tools, each one button `tool` tall: its icon over
- * its short name in up to two 13 px lines (owner, 2026-12-08: icons alone were not understood,
- * and a tablet has no hover for a tooltip).
+ * the sheet's top, its count (or next step) line `count` tall, then its row of tools, each one
+ * button `tool` tall: its icon over its short name in up to two 13 px lines (owner, 2026-12-08:
+ * icons alone were not understood, and a tablet has no hover for a tooltip). The sheet's 36 px
+ * Show more (the kit's touch `icon-sm`) is in its own column right of the bar, so the count line
+ * need only hold the `label` line: it sits at the line's foot, `COUNT_GAP` under the grabber.
+ * Not the Show more's 36: at that the bar took an upright iPhone SE's map to 25.7% while drawing.
  */
-const WEB_DRAW_BAR = { pad: 4, count: 36, tool: 64 } as const;
+const COUNT_GAP = 2;
+const DRAW_BAR_PAD = 4;
+const WEB_DRAW_BAR = {
+  pad: DRAW_BAR_PAD,
+  count: GRABBER.top + sizes.grabberHeight + COUNT_GAP + textScale.label.lineHeight - DRAW_BAR_PAD,
+  tool: 64,
+} as const;
 
 /**
  * The sheet's peek on each surface and window, px: `tall` on most windows, `short` on a short one
