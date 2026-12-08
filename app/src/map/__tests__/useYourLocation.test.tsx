@@ -59,10 +59,10 @@ describe('on Android', () => {
     jest.spyOn(PermissionsAndroid, 'check').mockResolvedValue(true);
     const { result } = await mountMap();
     expect(result.current.accuracy).toBeNull();
-    await act(async () => fixArrives({ ...HERE, accuracy: 12 }));
+    await act(async () => fixArrives(HERE, { accuracyM: 12 }));
     expect(result.current).toMatchObject({ position: HERE, accuracy: 12 });
-    // A phone that does not say: no ring, never a stale one.
-    await act(async () => fixArrives(HERE));
+    // A phone that does not say (no usable accuracy): no ring, never a stale one.
+    await act(async () => fixArrives(HERE, { accuracyM: Number.NaN }));
     expect(result.current.accuracy).toBeNull();
   });
 

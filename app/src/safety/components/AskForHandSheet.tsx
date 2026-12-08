@@ -1,6 +1,6 @@
 import { helpSharesExactNotice } from '@huntclub/shared';
 import { Hand } from 'lucide-react-native';
-import { useContext } from 'react';
+import { useContext, useState } from 'react';
 import { Text } from 'react-native';
 
 import { CheckInRadioContext, useLocationSharing } from '../../checkin/CheckInRadio';
@@ -12,7 +12,7 @@ import { NeedsRadio } from '../../radio/ui/NeedsRadio';
 import { makeUiStyles, uiText } from '../../theme';
 import { Alert, Button, Sheet } from '../../ui';
 import { useHelpState, useSafetyRadio } from '../hooks';
-import { ASK_FOR_A_HAND, helpProgress } from '../wording';
+import { ASK_FOR_A_HAND, HELP_NOT_STARTED, helpProgress } from '../wording';
 
 type Props = { visible: boolean; onClose: () => void };
 
@@ -22,6 +22,10 @@ type Props = { visible: boolean; onClose: () => void };
  * ("Sent twice…", "Seen by Dale", then each person's latest answer: "Dale is coming. Sam can’t
  * come.") with a way to end it, seen or not. Help from your party, not an emergency call: no red,
  * no siren, no flashing.
+ *
+ * The slide never crashes the app: before the radio links (just relaunched, off or out of range)
+ * the request is kept on the phone and its progress says so calmly; it goes out once the radio
+ * links. Anything else that stops it is caught and said plainly, with the slide still there.
  */
 export function AskForHandSheet({ visible, onClose }: Props) {
   const styles = useStyles();
@@ -33,6 +37,17 @@ export function AskForHandSheet({ visible, onClose }: Props) {
   const progress = state ? helpProgress(state, nameOf, audience) : null;
   // Sharing zone only: said before it goes, since our exact location goes out while it is open.
   const sharing = useLocationSharing(useContext(CheckInRadioContext));
+  const [notStarted, setNotStarted] = useState(false);
+  const ask = () => {
+    if (!radio) return;
+    try {
+      radio.help.ask();
+      setNotStarted(false);
+    } catch {
+      // Kept already (the progress shows it), or nothing started: say so and leave the slide.
+      setNotStarted(!radio.help.saved);
+    }
+  };
 
   return (
     <Sheet visible={visible} title={ASK_FOR_A_HAND} onClose={onClose}>
@@ -61,11 +76,12 @@ export function AskForHandSheet({ visible, onClose }: Props) {
             }`}
           </Alert>
           {progress ? <Text style={styles.body}>{progress.detail}</Text> : null}
-          <SlideToConfirm
-            tone="help"
-            label="Slide to ask for a hand"
-            onConfirm={() => radio.help.ask()}
-          />
+          {notStarted ? (
+            <Text accessibilityLiveRegion="polite" style={styles.body}>
+              {HELP_NOT_STARTED}
+            </Text>
+          ) : null}
+          <SlideToConfirm tone="help" label="Slide to ask for a hand" onConfirm={ask} />
         </>
       )}
     </Sheet>

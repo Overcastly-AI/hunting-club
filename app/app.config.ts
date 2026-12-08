@@ -1,7 +1,11 @@
 import type { ExpoConfig } from 'expo/config';
 
 // Expo's config loader needs the explicit .ts extension.
-import { PERMISSION_REASONS } from './src/permissions/reasons.ts';
+import {
+  PERMISSION_FIXES,
+  PERMISSION_REASONS,
+  PRECISE_LOCATION_PURPOSE_KEY,
+} from './src/permissions/reasons.ts';
 // Constants-only subpath of the shared design tokens (Expo's config loader reads it).
 import { colors } from '@huntclub/design/colors';
 // App identifiers, shared with infra (universal-link files): one source of truth.
@@ -97,6 +101,11 @@ const config: ExpoConfig = {
     infoPlist: {
       // iOS system prompts: the same words as the in-app explanations (src/permissions/reasons.ts).
       NSLocationWhenInUseUsageDescription: PERMISSION_REASONS.location,
+      // The one-time precise location prompt when pinning a check-in spot with Precise Location
+      // off (app/modules/phone-settings requestFullAccuracy).
+      NSLocationTemporaryUsageDescriptionDictionary: {
+        [PRECISE_LOCATION_PURPOSE_KEY]: PERMISSION_FIXES.precise.purpose,
+      },
       // Export compliance (App Store Connect): only standard encryption (Meshtastic AES, HTTPS).
       ITSAppUsesNonExemptEncryption: false,
       UIBackgroundModes: RADIO_IOS_BACKGROUND_MODES,
@@ -115,6 +124,8 @@ const config: ExpoConfig = {
     permissions: [
       'android.permission.ACCESS_COARSE_LOCATION',
       'android.permission.ACCESS_FINE_LOCATION',
+      // One short buzz for someone's Ask for a Hand while the app is on screen (no prompt).
+      'android.permission.VIBRATE',
     ],
   },
   web: {

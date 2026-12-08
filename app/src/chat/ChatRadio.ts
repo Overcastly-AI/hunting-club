@@ -2,9 +2,9 @@ import type { CheckInBoard, DeliveryTracker } from '@huntclub/core';
 import {
   AppMessageType,
   LOCATION_SHARE_CODES,
-  MAX_TEXT_CHARS,
   randomUint32,
   sharedShapeProblem,
+  textRoom,
   type AppMessage,
   type DeliveryResult,
   type MeshClient,
@@ -34,7 +34,7 @@ import {
   type TrackedPatch,
 } from './model';
 import { SHAPE_PROBLEMS } from './shapes';
-import { deliveryFailed, systemCardText } from './wording';
+import { TOO_LONG_FOR_RADIO, deliveryFailed, systemCardText } from './wording';
 
 /**
  * What Chat needs from the radio. RadioProvider (Milestone 2) provides it with
@@ -230,9 +230,8 @@ export function sendChat(
 ): ChatItem {
   const body = text.trim();
   if (!body) throw new ChatSendError('Type a message first');
-  if ([...body].length > MAX_TEXT_CHARS)
-    throw new ChatSendError(`Keep it to ${MAX_TEXT_CHARS} characters`);
   const route = routeOf(radio, conversation);
+  if (textRoom(body, route.peer !== undefined).over) throw new ChatSendError(TOO_LONG_FOR_RADIO);
   const handle = radio.client.sendText(body, route.opts);
   radio.delivery.track(handle.id, route.expected);
   const me = radio.client.myNodeNum;

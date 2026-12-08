@@ -26,8 +26,9 @@ export const hasRadioService = native !== null;
 
 /**
  * Starts the service, or updates its notification if it is already running.
- * Returns false if Android refused (for example, a start from the background on
- * Android 12+); the link still works while the app is open.
+ * Returns false if Android refused (a start from the background on Android 12+, or
+ * Android 14+ without Nearby devices); the link still works while the app is open,
+ * and src/radio/backgroundLink.ts tries again when the app is back on screen.
  */
 export function startRadioService(notice: RadioServiceNotice): boolean {
   if (!native) return false;

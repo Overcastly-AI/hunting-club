@@ -89,6 +89,8 @@ export class HelpRequester extends Emitter<{ change: HelpState }> {
   private note: string | undefined;
   private readonly offs: Unsubscribe[];
   private offReady: Unsubscribe | undefined;
+  /** Whether a copy of this request carried a GPS fix (not only a check-in's pin). */
+  private fixSent = false;
 
   constructor(ctx: CoreContext, opts: HelpOptions) {
     super();
@@ -150,14 +152,21 @@ export class HelpRequester extends Emitter<{ change: HelpState }> {
     if (s.status === 'sending') {
       s.status = 'acknowledged';
       this.retrier.stop();
+      this.sendLateFix();
     }
   }
 
-  /** Sends a HelpRequest and keeps retrying until a Receipt arrives. Idempotent while active. */
+  /**
+   * Sends a HelpRequest and keeps retrying until a Receipt arrives. Idempotent while active.
+   * Never throws for want of a radio: before the radio knows its node number (just relaunched,
+   * radio off or out of range) the request is kept at once (`saved`, 'change') and its first
+   * copy goes as soon as the radio is ready, as a resumed one does.
+   */
   ask(note?: string): HelpState {
     if (this.state?.status === 'sending') return this.current!;
-    const { client, random, now } = this.ctx;
-    if (!client.myNodeNum) throw new Error('Radio not connected yet');
+    const { random, now } = this.ctx;
+    this.offReady?.();
+    this.offReady = undefined;
     this.state = {
       id: randomUint32(random),
       status: 'sending',
@@ -167,14 +176,56 @@ export class HelpRequester extends Emitter<{ change: HelpState }> {
       startedAt: now(),
     };
     this.note = note;
+    this.fixSent = false;
     this.followOpen();
-    this.retrier.start();
+    // A fresh fix for the copies after the first (never waited for).
+    this.refreshLocation();
+    this.emit('change', this.current!);
+    this.sendWhenReady(0);
     return this.current!;
+  }
+
+  /** Starts the copies now, or once the radio is ready when it has no node number yet. */
+  private sendWhenReady(attempts: number): void {
+    const { client } = this.ctx;
+    const send = () => this.retrier.start(attempts);
+    if (client.myNodeNum) {
+      send();
+    } else {
+      this.offReady = client.once('ready', () => {
+        this.offReady = undefined;
+        send();
+      });
+    }
   }
 
   /** Asks for a fresh fix for the next copy (never waited for). */
   private refreshLocation(): void {
-    void this.opts.locate?.().catch(() => undefined);
+    void this.opts
+      .locate?.()
+      .then(() => this.sendLateFix())
+      .catch(() => undefined);
+  }
+
+  /**
+   * Seen before any copy carried where we are (no fix yet when it went), and a fix has come in
+   * since: one more copy, same message id, so those coming know where to go (receivers take its
+   * pin quietly: HelpInbox). While still sending, the next retry carries it instead.
+   */
+  private sendLateFix(): void {
+    const s = this.state;
+    const { client } = this.ctx;
+    if (s?.status !== 'acknowledged' || this.fixSent || s.attempts === 0) return;
+    if (!client.myNodeNum || !this.opts.getLocation()) return;
+    try {
+      client.sendAppMessage(this.buildMessage(s.id));
+    } catch {
+      // The link dropped mid-write: never a throw in a receipt's handler; the next fix tries again.
+      this.fixSent = false;
+      return;
+    }
+    s.attempts++;
+    this.emit('change', this.current!);
   }
 
   /** The safety override: exact location goes out while our request is open. */
@@ -216,19 +267,11 @@ export class HelpRequester extends Emitter<{ change: HelpState }> {
       startedAt: saved.startedAt,
     };
     this.note = saved.note;
+    this.fixSent = false;
     this.followOpen();
     this.emit('change', this.current!);
     if (this.state.status !== 'sending') return true;
-    const { client } = this.ctx;
-    const resend = () => this.retrier.start(saved.attempts);
-    if (client.myNodeNum) {
-      resend();
-    } else {
-      this.offReady = client.once('ready', () => {
-        this.offReady = undefined;
-        resend();
-      });
-    }
+    this.sendWhenReady(saved.attempts);
     return true;
   }
 
@@ -286,6 +329,7 @@ export class HelpRequester extends Emitter<{ change: HelpState }> {
     const fix = this.opts.getLocation();
     const pin = fix ?? open?.placement.pin;
     if (pin) msg.pin = { lat: pin.lat, lon: pin.lon };
+    if (fix) this.fixSent = true;
     // How old the fix is, so receivers keep the freshest copy's pin and can say its age.
     const age = fix?.at === undefined ? 0 : Math.round((now() - fix.at) / SECOND_MS);
     if (age > 0) msg.pinAge = age;

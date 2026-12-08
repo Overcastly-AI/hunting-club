@@ -3,6 +3,7 @@
 import {
   CLUB_PARTY_CHANNEL,
   CORE_CONFIG,
+  HOUR_MS,
   MINUTE_MS,
   MemoryPartyStore,
   unixSeconds,
@@ -689,6 +690,26 @@ describe('Zone only (Location privacy)', () => {
     expect(later?.pin?.lat).toBeCloseTo(EAST.lat, 5);
     expect(later?.pin?.lon).toBeCloseTo(EAST.lon, 5);
     expect(later?.pinAge ?? 0).toBeLessThan(60);
+  });
+
+  it('Ask for a Hand from a radio with no fix: seen at once, then one more copy with the phone’s fix', async () => {
+    const { phones, air } = await party({ size: 2, radio: { gpsPresent: false } });
+    const s = new RadioServices(phones[0]!.client, { ...DEFAULT_SERVICES_OPTIONS, phoneFix });
+    created.push(s);
+    here = { ...EAST };
+    const { id } = s.help.ask();
+    await tick(5_000);
+    // Never waited for a fix: the first copy went with none, and Bob saw it.
+    const [first, late] = onAir(air, AppMessageType.HelpRequest);
+    expect(first).not.toHaveProperty('pin');
+    expect(s.help.current?.status).toBe('acknowledged');
+    // The phone found where we are: the same request once more, carrying it.
+    expect(late).toMatchObject({ id });
+    expect(late?.pin?.lat).toBeCloseTo(EAST.lat, 5);
+    expect(late?.pin?.lon).toBeCloseTo(EAST.lon, 5);
+    expect(late?.pinAge ?? 0).toBeLessThan(60);
+    await tick(HOUR_MS);
+    expect(onAir(air, AppMessageType.HelpRequest)).toHaveLength(2);
   });
 
   it('the club changing its policy reaches the check-in in place (setClub)', async () => {

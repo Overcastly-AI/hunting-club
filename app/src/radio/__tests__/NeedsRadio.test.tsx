@@ -5,10 +5,13 @@ import { uiThemes } from '@huntclub/design';
 import { fireEvent, render, screen } from '@testing-library/react-native';
 import { router } from 'expo-router';
 import type { ReactElement } from 'react';
+import { Linking } from 'react-native';
 
 import { ChatScreen } from '../../chat/ChatScreen';
 import { CheckInScreen, WHERE_ARE_YOU_HUNTING } from '../../checkin/CheckInScreen';
 import { AskForHandSheet } from '../../safety/components/AskForHandSheet';
+import { PERMISSION_BUTTONS } from '../../permissions/askPermission';
+import { PERMISSION_FIXES } from '../../permissions/reasons';
 import { answerPermissionAlerts } from '../../test-utils/alerts';
 import { colorsOnScreen } from '../../test-utils/themeAudit';
 import { radioCopy } from '../copy';
@@ -105,5 +108,25 @@ describe('NeedsRadio', () => {
     expect(screen.getByText(radioCopy.link.disconnected)).toBeTruthy();
     await fireEvent.press(pairButton());
     expect(router.push).toHaveBeenCalledWith(PAIR_RADIO_ROUTE);
+  });
+
+  it('Bluetooth refused: names it and opens Settings, with no Pair button', async () => {
+    const open = jest.spyOn(Linking, 'openSettings').mockResolvedValue(undefined);
+    mockLink = { link: 'permissionDenied', pairedRadio: RIDGE_RADIO, allowBluetooth: jest.fn() };
+    await render(<NeedsRadio reason={radioCopy.needsRadio.chat} />);
+    expect(screen.getByText(radioCopy.link.permissionDenied)).toBeTruthy();
+    expect(screen.queryByRole('button', { name: radioCopy.pair.title })).toBeNull();
+    await fireEvent.press(screen.getByRole('button', { name: PERMISSION_BUTTONS.openSettings }));
+    expect(open).toHaveBeenCalled();
+    open.mockRestore();
+  });
+
+  it('iOS not asked yet: Allow Bluetooth runs the app’s own ask', async () => {
+    const allowBluetooth = jest.fn(async () => undefined);
+    mockLink = { link: 'permissionNeeded', pairedRadio: RIDGE_RADIO, allowBluetooth };
+    await render(<NeedsRadio reason={radioCopy.needsRadio.chat} />);
+    expect(screen.getByText(radioCopy.link.permissionNeeded)).toBeTruthy();
+    await fireEvent.press(screen.getByRole('button', { name: PERMISSION_FIXES.bluetooth.allow }));
+    expect(allowBluetooth).toHaveBeenCalled();
   });
 });

@@ -1,14 +1,21 @@
 import { useSQLiteContext } from 'expo-sqlite';
 import { useMemo, type ReactNode } from 'react';
 
-import { startRadioService, stopRadioService } from '../../modules/radio-service';
+import { hasRadioService, startRadioService, stopRadioService } from '../../modules/radio-service';
 import { useClub } from '../club/ClubProvider';
 import { StandListSync } from '../club/StandListSync';
 import { clearPairedRadio, loadPairedRadio, savePairedRadio } from '../db/pairedRadio';
 import { sqlitePartyStore } from '../db/partyStore';
 import { sqliteSafetyStore } from '../db/safetyStore';
+import { appAway } from '../notifications/away';
+import {
+  bluetoothAccess,
+  ensureBluetoothPermission,
+  mayStartRadioService,
+} from '../permissions/bluetooth';
 import { phoneFix } from '../permissions/location';
 import { useProfile } from '../profile/ProfileProvider';
+import { keptBackgroundLink } from './backgroundLink';
 import { BleTransport } from './BleTransport';
 import { radioCopy } from './copy';
 import { randomBytes } from './random';
@@ -19,14 +26,19 @@ import { RadioProvider } from './RadioProvider';
 const createBleTransport: CreateTransport = (radio, { retryFirstConnect }) =>
   new BleTransport({ peripheralId: radio.peripheralId, retryFirstConnect });
 
-const androidForegroundService: BackgroundLink = {
-  start: () => {
-    startRadioService(radioCopy.service);
-  },
-  stop: stopRadioService,
-};
+/** The Android foreground service, started while on screen and retried on return (Android only). */
+const androidForegroundService: BackgroundLink = hasRadioService
+  ? keptBackgroundLink({
+      service: { start: () => startRadioService(radioCopy.service), stop: stopRadioService },
+      mayStart: mayStartRadioService,
+      away: appAway,
+    })
+  : { start: () => undefined, stop: () => undefined };
 
 const clientOptions = { random: randomBytes };
+
+/** Allowed (Bluetooth itself may be off: the link waits for it). */
+const askBluetooth = async () => (await ensureBluetoothPermission()) !== 'denied';
 
 /**
  * RadioProvider wired to Bluetooth, SQLite and the Android foreground service.
@@ -57,6 +69,9 @@ export function AppRadioProvider({ children }: { children: ReactNode }) {
       store={store}
       createTransport={createBleTransport}
       background={androidForegroundService}
+      bluetoothAccess={bluetoothAccess}
+      askBluetooth={askBluetooth}
+      away={appAway}
       clientOptions={clientOptions}
       services={services}
       club={radioClub}

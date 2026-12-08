@@ -105,7 +105,8 @@ export interface CheckIn extends Base, Placement {
   until?: number;
   /**
    * What the hunter shares (LOCATION_SHARE_CODES): exact, or zone only (then never `pin` or
-   * `standId`: only mode, property and zone). Absent from an app before Milestone 17: exact.
+   * `standId`: only mode, property and zone). Absent from an app before Milestone 17: exact. A
+   * value this build doesn't know reads as zone (decodeAppMessage), never as exact.
    */
   share?: LocationShareCode;
 }
@@ -140,7 +141,8 @@ export interface HarvestShare extends Base, Placement {
   /**
    * What the harvest says of where (LOCATION_SHARE_CODES), as a CheckIn's `share`: zone (the
    * club's Zone only default) carries only mode, property and zone, never `pin` or `standId`.
-   * Absent: exact (an app before this field, and every share under Exact).
+   * Absent: exact (an app before this field, and every share under Exact, today too: so absent
+   * keeps meaning exact). A value this build doesn't know reads as zone, never as exact.
    */
   share?: LocationShareCode;
 }
@@ -225,8 +227,12 @@ type FieldSpec =
   | { kind: 'fixed32'; no: number; nonZero?: boolean }
   /** uint32 sent as varint. `omitZero`: 0 is not written and decodes as absent. */
   | { kind: 'varint'; no: number; omitZero?: boolean }
-  /** numeric enum sent as varint; `omitValue` (the enum's default) is not written. */
-  | { kind: 'enum'; no: number; values: readonly number[]; omitValue?: number }
+  /**
+   * numeric enum sent as varint; `omitValue` (the enum's default) is not written. Only `values`
+   * are written; a value this build doesn't know (from a newer app) reads as absent, or as
+   * `unknownAs` when absent would claim too much, and the message is kept.
+   */
+  | { kind: 'enum'; no: number; values: readonly number[]; omitValue?: number; unknownAs?: number }
   /** UTF-8 string; empty is not written. */
   | { kind: 'string'; no: number }
   /** LatLon as two sfixed32 fields in 1e-7 degrees. */
@@ -270,7 +276,13 @@ export const FIELDS: Readonly<Record<FieldName, FieldSpec>> = {
   points: { kind: 'points', no: 18 },
   answer: { kind: 'enum', no: 19, values: enumValues(HelpAnswer) },
   propertyId: { kind: 'varint', no: 20 },
-  share: { kind: 'enum', no: 21, values: Object.values(LOCATION_SHARE_CODES) },
+  // An unknown share never grants exact: it reads as zone only (no pin, no stand).
+  share: {
+    kind: 'enum',
+    no: 21,
+    values: Object.values(LOCATION_SHARE_CODES),
+    unknownAs: LOCATION_SHARE_CODES.zone,
+  },
   policy: { kind: 'enum', no: 22, values: Object.values(LOCATION_SHARE_CODES) },
   pinAge: { kind: 'varint', no: 23, omitZero: true },
 };
@@ -606,9 +618,11 @@ function readersFor(schema: AppMessageSchema): Map<number, Reader> {
           wire: WireType.Varint,
           name,
           read: (r, out) => {
-            const v = r.uint32();
-            if (!spec.values.includes(v)) invalid(name, 'is not a known value');
-            if (v !== spec.omitValue) out[name] = v;
+            const raw = r.uint32();
+            // From a newer app: read as absent (or `unknownAs`), never a reason to drop it.
+            const v = spec.values.includes(raw) ? raw : spec.unknownAs;
+            if (v !== undefined && v !== spec.omitValue) out[name] = v;
+            else delete out[name];
           },
         });
         break;
@@ -652,7 +666,12 @@ const READERS = new Map(
   Object.entries(APP_MESSAGE_SCHEMAS).map(([t, s]) => [Number(t), readersFor(s)]),
 );
 
-/** Decodes an app-port payload. Throws AppCodecError on anything invalid. */
+/**
+ * Decodes an app-port payload. Throws AppCodecError on anything invalid. Forward compatible: an
+ * unknown field is skipped and an unknown enum value reads as absent (see FieldSpec `enum`), so
+ * only a required field a newer app filled with a value we can't read (a CheckIn's mode, a
+ * shape's kind, a HelpReply's answer) drops the message. A HelpRequest has no required field.
+ */
 export function decodeAppMessage(bytes: Uint8Array): AppMessage {
   if (bytes.length < 2) throw new AppCodecError('too-short', 'Payload too short');
   if (bytes.length > MAX_APP_PAYLOAD_BYTES) {
@@ -686,6 +705,11 @@ export function decodeAppMessage(bytes: Uint8Array): AppMessage {
 
   const pin = out.pin as Partial<LatLon> | undefined;
   if (pin && (pin.lat === undefined || pin.lon === undefined)) delete out.pin;
+  // Zone only (said, or a share value this build doesn't know): never a pin or a stand.
+  if (out.share === LOCATION_SHARE_CODES.zone) {
+    delete out.pin;
+    delete out.standId;
+  }
   for (const name of [...COMMON_REQUIRED, ...schema.required]) {
     if (out[name] === undefined) {
       throw new AppCodecError('missing-field', `${AppMessageType[type]} needs ${name}`);

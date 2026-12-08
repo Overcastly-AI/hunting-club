@@ -1,3 +1,5 @@
+import { PERMISSION_FIXES } from '../permissions/reasons';
+
 /**
  * Every word the radio screens show, in one place. Plain language for hunters:
  * no channels, keys, presets or regions (CLAUDE.md).
@@ -104,6 +106,8 @@ export const radioCopy = {
     ready: 'Connected to your radio',
     reconnecting: 'Radio out of reach. Reconnecting…',
     disconnected: 'Radio disconnected',
+    permissionDenied: PERMISSION_FIXES.bluetooth.deniedTitle,
+    permissionNeeded: PERMISSION_FIXES.bluetooth.neededTitle,
   },
   info: {
     battery: (percent: number) => `Battery ${percent}%`,
@@ -117,9 +121,10 @@ export const radioCopy = {
   permissions: {
     bluetoothOff: 'Bluetooth is off. Turn it on to use your radio.',
   },
+  /** The Android notice while the app keeps its radio link (from pairing or launch, not only once linked). */
   service: {
-    title: 'Connected to your radio',
-    body: 'Keeping your radio link open for texts and alerts.',
+    title: 'Radio link on',
+    body: 'Keeping your radio link open, so texts and alerts reach you with the screen off.',
     channelName: 'Radio link',
   },
   /** Putting the app's settings on the radio (RadioServices.radioSetup). */

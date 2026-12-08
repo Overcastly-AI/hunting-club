@@ -452,6 +452,7 @@ export function ChatScreen({ opening, onShow }: Props = {}) {
                 onChange={setDraft}
                 onSend={() => send(draft)}
                 disabled={!radio}
+                direct={conversation !== null && directPeer(conversation) !== undefined}
               />
               {problem ? (
                 <Alert variant="warning" live>

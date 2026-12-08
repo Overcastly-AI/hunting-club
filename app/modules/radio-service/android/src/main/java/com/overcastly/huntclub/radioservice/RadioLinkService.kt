@@ -54,7 +54,10 @@ class RadioLinkService : Service() {
       0
     }
     ServiceCompat.startForeground(this, NOTIFICATION_ID, notification, type)
-    // If the system kills the process, the JS link is gone too; don't restart an empty service.
+    // Not START_STICKY: the service holds no link itself (the Bluetooth link lives in JavaScript).
+    // If the system kills the process, a sticky restart would bring back only this service, with
+    // a null intent and no JavaScript, so a notice saying the link is on while nothing listens to
+    // the radio. The app starts it again, while on screen, on its next launch.
     return START_NOT_STICKY
   }
 

@@ -3,9 +3,9 @@ import {
   AppMessageType,
   CheckInMode,
   LOCATION_SHARE_CODES,
-  MAX_TEXT_CHARS,
   SHARED_SHAPE_LIMITS,
   SharedShapeKind,
+  TEXT_MAX_BYTES,
   type AppMessage,
   type MeshClient,
 } from '@huntclub/mesh';
@@ -40,6 +40,7 @@ import {
 import {
   NOT_SENT,
   SEND_PROBLEM_TEXT,
+  TOO_LONG_FOR_RADIO,
   bubbleLabel,
   charactersLeft,
   deliveryText,
@@ -108,11 +109,20 @@ describe('chat wording', () => {
     );
   });
 
-  it('counts down the 200-character limit, counting emoji as one', () => {
-    expect(charactersLeft('')).toEqual({ left: MAX_TEXT_CHARS, over: false, text: '0 of 200' });
-    expect(charactersLeft('Seeing deer').text).toBe('11 of 200');
-    expect(charactersLeft('🦌🦌').left).toBe(198);
-    expect(charactersLeft('a'.repeat(203))).toEqual({ left: -3, over: true, text: '3 too many' });
+  it("counts down the radio's limit in bytes: an emoji takes four, as on the air", () => {
+    const { group, direct } = TEXT_MAX_BYTES;
+    expect(charactersLeft('')).toEqual({ left: group, over: false, text: `0 of ${group}` });
+    expect(charactersLeft('Seeing deer').text).toBe(`11 of ${group}`);
+    expect(charactersLeft('🦌🦌').left).toBe(group - 8);
+    expect(charactersLeft('a'.repeat(group + 3))).toEqual({
+      left: -3,
+      over: true,
+      text: 'Too long for the radio: 3 over',
+    });
+    // A direct message is measured against its own limit (never more than a group's).
+    expect(direct).toBeLessThanOrEqual(group);
+    expect(charactersLeft('a'.repeat(direct), true).over).toBe(false);
+    expect(charactersLeft('a'.repeat(direct + 1), true).over).toBe(true);
   });
 
   it('shows delivery under our own messages only', () => {
@@ -389,9 +399,18 @@ describe('sendChat', () => {
   it('refuses empty and over-long messages', () => {
     const { radio, store } = setup();
     expect(() => sendChat(radio, store, party, '   ')).toThrow(ChatSendError);
-    expect(() => sendChat(radio, store, party, 'a'.repeat(MAX_TEXT_CHARS + 1))).toThrow(
-      /200 characters/,
+    expect(() => sendChat(radio, store, party, 'a'.repeat(TEXT_MAX_BYTES.group + 1))).toThrow(
+      TOO_LONG_FOR_RADIO,
     );
+    // Few characters, too many bytes: 60 emoji are 240 bytes, over what the radio takes.
+    expect(() => sendChat(radio, store, party, '🦌'.repeat(60))).toThrow(TOO_LONG_FOR_RADIO);
+    const dm = directConversation(DALE);
+    expect(() => sendChat(radio, store, dm, 'a'.repeat(TEXT_MAX_BYTES.direct + 1))).toThrow(
+      TOO_LONG_FOR_RADIO,
+    );
+    expect(sendChat(radio, store, dm, 'a'.repeat(TEXT_MAX_BYTES.direct))).toMatchObject({
+      kind: 'text',
+    });
   });
 });
 

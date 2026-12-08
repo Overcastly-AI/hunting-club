@@ -22,13 +22,13 @@ export const fakeLocationManager = {
   }),
 };
 
-/** A fix at `place`, and how far off it may be when the place says (`accuracy`, metres). */
-const positionAt = (place: LatLon & { accuracy?: number }) => ({
-  coords: {
-    latitude: place.lat,
-    longitude: place.lon,
-    ...(place.accuracy === undefined ? {} : { accuracy: place.accuracy }),
-  },
+/** How good a fix is: by default a fresh GPS fix 5 m across, as under open sky. */
+export type FixQuality = { accuracyM?: number; ageMs?: number };
+
+/** A fix as MapLibre hands it over, its time read when it is handed over. */
+const positionAt = (place: LatLon, { accuracyM = 5, ageMs = 0 }: FixQuality = {}) => ({
+  coords: { latitude: place.lat, longitude: place.lon, accuracy: accuracyM },
+  timestamp: Date.now() - ageMs,
 });
 
 /**
@@ -176,14 +176,16 @@ export const fakeMapLibreModule = {
   Layer: FakeLayer,
 };
 
-/** Gives the phone a last fix at `place` (or none yet, with null). */
-export function placePhone(place: LatLon | null): void {
-  fakeLocationManager.getCurrentPosition.mockResolvedValue(place && positionAt(place));
+/** Gives the phone a last fix at `place` (or none yet, with null), as old and rough as `quality`. */
+export function placePhone(place: LatLon | null, quality?: FixQuality): void {
+  fakeLocationManager.getCurrentPosition.mockImplementation(
+    async () => place && positionAt(place, quality),
+  );
 }
 
 /** A location update reaches everyone listening: a GPS fix at `place`, or (null) an empty update. */
-export function fixArrives(place: (LatLon & { accuracy?: number }) | null): void {
-  for (const listener of [...locationListeners]) listener(place && positionAt(place));
+export function fixArrives(place: LatLon | null, quality?: FixQuality): void {
+  for (const listener of [...locationListeners]) listener(place && positionAt(place, quality));
 }
 
 /** How many are listening for location updates (0 means the phone's updates are off). */

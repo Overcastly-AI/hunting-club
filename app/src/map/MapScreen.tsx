@@ -109,6 +109,7 @@ import { useYourLocation } from './useYourLocation';
 import { REGION_START, useMapOpening } from './useMapOpening';
 import { useConditions } from '../weather/useConditions';
 import { PAIR_RADIO_ROUTE } from '../radio/routes';
+import { usePhoneWarnings } from '../permissions/usePhoneWarnings';
 import type { HunterOnMap } from './types';
 
 /** Zoom when showing a stand from the sheet: its name shows (labels.minZoom and up). */
@@ -172,6 +173,8 @@ export function MapScreen({
   const { radio, current } = useCheckInState();
   const alerts = useIncomingAlerts();
   const now = useNow();
+  // A permission or setting that stops texts or alerts reaching this phone, each with its fix.
+  const warnings = usePhoneWarnings();
   const insets = useSafeAreaInsets();
   const window = useWindowDimensions();
   const reduceMotion = useReduceMotion();
@@ -686,6 +689,7 @@ export function MapScreen({
           next={next}
           readout={readout}
           weatherUpdated={weatherUpdated}
+          warnings={warnings}
           overdueAt={overdueAt === undefined ? null : clockReadout(overdueAt)}
           open={cardOpen}
           onToggle={() => setCardOpen((open) => !open)}

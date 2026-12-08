@@ -122,6 +122,7 @@ Everything that matters in the field travels over the LoRa mesh, with no server 
 | Bluetooth | react-native-ble-manager 13.x (New Architecture TurboModule, Expo plugin) | ble-plx is legacy-bridge only and its rewrite has stalled; ble-plx stays the fallback. See `docs/research/meshtastic.md` |
 | Mesh protocol | `@meshtastic/protobufs` 2.8.x + `@bufbuild/protobuf`, with our own thin client in `packages/mesh` | `@meshtastic/core` and its transports were removed upstream; the BLE protocol is ~300 lines we can unit-test |
 | Android background link | Small in-repo Expo module for a `connectedDevice` foreground service | No library provides it; avoids another dependency |
+| Phone settings checks | Small in-repo Expo module (`app/modules/phone-settings`): iOS Bluetooth and location permission read without asking, iOS one-time precise location; Android battery optimisation and the Location switch | No library reads these; avoids another dependency |
 | Maps | MapLibre React Native with offline packs (app); `maplibre-gl` 6.19.0 (web admin, approved 2026-12-06) | Free, open source, works fully offline. One style catalog (`packages/shared/src/mapStyle.ts`: Hunt Hybrid by default, Hunt Topo, Night Scout in the dark theme, red light's reds) drives both |
 | Basemap data | USGS imagery (free); PAD-US 4.1 public land (USGS, public domain) as our own pre-built PMTiles on the tile host; AWS Terrain Tiles (Tilezen Terrarium) for the hillshade; OpenFreeMap vectors and glyphs (OpenStreetMap, ODbL); per-club PMTiles pack (Club). Contours: pre-built PMTiles, proposed in docs/research/contours-pipeline-2026-12-06.md | Free and keyless; the US data is public domain, OpenStreetMap credited as ODbL asks |
 | Local data | SQLite (expo-sqlite) | Offline-first storage and queueing |
@@ -250,7 +251,7 @@ Use stock Meshtastic channels, positions and text messages. Put the hunting-spec
 | Type | Meshtastic port | Sent when | Budget |
 |---|---|---|---|
 | Position | Position (stock, from radio GPS) | While checked in and sharing exact location: every 5 min sitting, every 2 min on the move; smart position on movement. Never under Zone only (unless Show my exact location or an open Ask for a Hand) | Stock size |
-| Text | Text message (stock) | User sends | 200 characters max, enforced in UI |
+| Text | Text message (stock) | User sends | 200 bytes of UTF-8 max (what the radio counts: an emoji takes 4), enforced in the UI with a live counter and "Too long to send over the radio"; a direct message's limit never exceeds what fits after its encryption (`TEXT_MAX_BYTES` in `packages/mesh/src/textLimit.ts`) |
 | CheckIn | Private app port | Check in, change mode (stand, zone, spot, on the move) or change what you share (zone only or exact) | Under 40 bytes with counted mesh ids (derived ids can take a zone-only one to 48; budgets are soft, 200 bytes is the cap), request ack. Under Zone only: mode, property, zone and `share = zone`; no pin, no stand id |
 | ZonePresence | Private app port | Zone only, while checked in: the property or zone you are in changed (after the dwell rule), and a keep-alive every 10 min | Under 32 bytes, no ack (like a position); the latest by time wins |
 | CheckOut | Private app port | Check out | Under 40 bytes, request ack |
@@ -258,9 +259,9 @@ Use stock Meshtastic channels, positions and text messages. Put the hunting-spec
 | HelpReply | Private app port | A hunter answers someone's Ask for a Hand ("I'm coming", "Can't come") or changes the answer | Under 32 bytes, request ack; the latest answer from a person wins |
 | HelpEnded | Private app port | The asker ends their Ask for a Hand ("I'm OK, stop asking"), seen or not | Under 24 bytes, request ack, sent once |
 | Receipt | Private app port | On receiving a Text, CheckIn or HelpRequest | Under 20 bytes; de-duplicated, rate-limited |
-| HarvestShare | Private app port | Hunter chooses to share | Under 80 bytes. Under Zone only (unless Show my exact location, or Add exact spot for this share): mode, property, zone and `share = zone`; no pin, no stand id |
+| HarvestShare | Private app port | Hunter chooses to share | Under 80 bytes: a long note (up to the form's 500 characters) is shortened to fit, never a failed share. Under Zone only (unless Show my exact location, or Add exact spot for this share): mode, property, zone and `share = zone`; no pin, no stand id |
 | StandListVersion | Private app port | Admin edits properties, zones or stands, or the location policy (club); an admin's phone or the board also sends it when a sync brings a newer version | Version number and the location policy; full lists sync via cloud |
-| OverdueAlert | Private app port | Board or phone detects overdue | Under 40 bytes |
+| OverdueAlert | Private app port | Board or phone detects overdue | Under 40 bytes. Dropped when heard after the subject's CheckOut for that check-in (same `checkInId`, or sent at or before it); a stored alert goes when that member's CheckOut arrives |
 | SharedShape | Private app port, direct to one member | Hunter shares a pin, line or area in a direct message | 200 bytes max (see below), request ack and Receipt |
 
 **Rules**
@@ -271,13 +272,16 @@ Use stock Meshtastic channels, positions and text messages. Put the hunting-spec
 - Mark positions as stale in the UI: solid ring under 2 min, dashed between 2 and 10 min, faded after that.
 - Keep the hop limit at the Meshtastic default (3) and avoid chatty updates. Airtime is shared by everyone in range.
 - Prefer GPS or radio time over the phone clock for timestamps.
+- **Order:** a relay can deliver an older message last. A CheckIn older (by `time`) than the one held for that hunter is ignored, as is a ZonePresence, so a late copy never moves them back or widens what they share. A CheckIn or OverdueAlert from before the hunter's latest CheckOut is history, never news.
+- **Forward compatibility:** unknown fields are skipped, and an enum value this build doesn't know (from a newer app) reads as absent and the message is kept, so an Ask for a Hand is never dropped over an optional field. Only a required enum we can't read (a CheckIn's mode, a shape's kind, a HelpReply's answer) drops that one message. The encoder writes only known values.
 
 **Zone-only messages** (the field table stays in `packages/mesh/src/codec/appPort.ts`; these are its additions, all forward compatible, so `APP_PROTOCOL_VERSION` stays 1)
 
 - New fields: `propertyId` (varint, the property's mesh id), `share` (enum: 1 exact, 2 zone), `policy` (enum, the same values: the club's location policy). The zone travels in the existing `areaId` field (6), renamed `zoneId` in code: same number and mesh ids, so an older phone still reads it.
 - **CheckIn** gains `propertyId` and `share`. Under Zone only it carries mode, `propertyId` (omitted off every property), `zoneId` (omitted outside every zone), `share = zone`, `until`; never `pin` or `standId`. Under exact sharing it is as today, plus `share = exact`.
 - **ZonePresence** (new type 11): id, sender, time, `propertyId`, `zoneId`. Both absent = off the property. Sent only by a hunter sharing zone only, while checked in: when `placeAt` of the local fix gives a new property or zone and keeps giving it for `ZONE_DWELL` (30 s or two fixes, so a hunter walking a zone line doesn't flap), and every `ZONE_KEEPALIVE` (10 min) so freshness works. A phone with no fix for longer than that sends nothing; others see the last zone go stale. Zone freshness: solid under 12 min, dashed to 30 min, faded after (constants in `packages/shared` `freshness.ts` beside the position ones).
-- **StandListVersion** gains `policy`, so a phone that is offline learns a policy change from the mesh.
+- **StandListVersion** gains `policy`, so a phone that is offline learns a policy change from the mesh. Zone only applies from a version at least as new as the one the phone holds (narrowing is never late); Exact only from a newer one. A stale or replayed version older than that is ignored.
+- **`share` absent or unknown:** an unknown value reads as zone (no pin, no stand shown: the decoder drops them), never exact. Absent keeps meaning exact because today's senders rely on it: a HarvestShare under Exact omits `share` (byte for byte as before), and apps before Milestone 17 send no `share` at all. Today's CheckIn always writes it.
 - **Receivers:** a CheckIn with `share = zone` deletes that hunter's stored position at once, and while their open check-in says zone, stock positions from their node are not drawn (unless their Ask for a Hand is open): defence in depth against a relay replaying old positions or a radio still set to share. A HelpRequest shows the asker's dot until HelpEnded or check-out.
 
 **Shapes in direct messages**
@@ -301,7 +305,7 @@ The phone's SQLite database is the source of truth in the field. For club users,
 | CheckIn | id, member id, mode (stand, zone, spot, moving), share (exact or zone), stand id, property id, zone id, pin lat/lon, pin name, checked in at, checked out at, overdue alert sent at | One open check-in per member; mode and share can change. Under zone sharing no stand id or pin from others |
 | Position | node ID, lat, lon, accuracy, received at | Last known only; deleted when that hunter's CheckIn says zone |
 | ZonePresence | node ID, property id, zone id, heard at | Last known only, for hunters sharing zone only |
-| Message | id, channel (club, party, direct), sender, body, sent at, delivered count | 200-character limit; a direct message can be a shared shape (kind, label, points) |
+| Message | id, channel (club, party, direct), sender, body, sent at, delivered count | 200-byte limit (stored under a 200-character check); a direct message can be a shared shape (kind, label, points) |
 | HelpRequest | id, member id, lat, lon, created at, acknowledged by, resolved at | |
 | Harvest | id, member id, species, sex, lat, lon, stand or zone id, notes, photo (local), shared with (none, party, club), harvested at | Private unless shared |
 | MapPack | id, property id, bounds, zoom range, source, size, downloaded at | Free: USGS region; Club: one pack per property |
@@ -363,7 +367,7 @@ The app has three tabs (Map, Chat, Club) plus Check In (opened from the map's sh
 - Segmented control: Party and Direct (free); Whole Club, Hunting Party and Direct (club).
 - Message bubbles with sender, stand/spot/zone or "On the move" (under Zone only, the zone or "On the property"), and time; system cards for check-ins, help requests and shared harvests.
 - Quick replies: Coming to you, Seeing deer, All quiet, On my way out.
-- Text field with a live 200-character limit and delivery status ("Delivered to 5 of 6").
+- Text field with a live 200-byte limit ("11 of 200", then "Too long for the radio") and delivery status ("Delivered to 5 of 6").
 
 **3. Check In**
 

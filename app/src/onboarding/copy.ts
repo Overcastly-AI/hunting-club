@@ -1,3 +1,5 @@
+import { PERMISSION_FIXES } from '../permissions/reasons';
+
 /** Words for the onboarding flow (docs/SPEC.md, Screens → 5. Onboarding). */
 export const onboardingCopy = {
   welcome: {
@@ -15,10 +17,12 @@ export const onboardingCopy = {
     location: 'Location',
     bluetooth: 'Bluetooth',
     notifications: 'Alerts',
+    battery: 'Screen off',
     allow: {
       location: 'Allow location',
-      bluetooth: 'Allow Bluetooth',
-      notifications: 'Allow alerts',
+      bluetooth: PERMISSION_FIXES.bluetooth.allow,
+      notifications: PERMISSION_FIXES.alerts.allow,
+      battery: PERMISSION_FIXES.battery.allow,
     },
     allowed: 'Allowed',
     notAllowed: 'Not allowed. You can allow it later in your phone’s Settings.',

@@ -1,5 +1,5 @@
 import { joinMeta } from '@huntclub/design';
-import { MAX_TEXT_CHARS, type SendProblem } from '@huntclub/mesh';
+import { textRoom, type SendProblem } from '@huntclub/mesh';
 
 import { placeLabel } from '../map/labels';
 import type { HunterPlace } from '../map/types';
@@ -33,14 +33,23 @@ export function systemCardText(
   }
 }
 
-/** The live counter inside the text field: "11 of 200", or "3 too many" past the limit. */
-export function charactersLeft(text: string): { left: number; text: string; over: boolean } {
-  const used = [...text].length;
-  const left = MAX_TEXT_CHARS - used;
+/** Said when a text is over the radio's limit: what is wrong and what to do. */
+export const TOO_LONG_FOR_RADIO = 'Too long to send over the radio. Shorten it.';
+
+/**
+ * The live counter inside the text field, in the radio's own measure (bytes: a letter is one, an
+ * emoji up to four): "11 of 200", or "Too long for the radio: 3 over" past the limit. A direct
+ * message may have a lower limit (TEXT_MAX_BYTES).
+ */
+export function charactersLeft(
+  text: string,
+  direct = false,
+): { left: number; text: string; over: boolean } {
+  const { used, limit, left, over } = textRoom(text, direct);
   return {
     left,
-    over: left < 0,
-    text: left >= 0 ? `${used} of ${MAX_TEXT_CHARS}` : `${-left} too many`,
+    over,
+    text: over ? `Too long for the radio: ${-left} over` : `${used} of ${limit}`,
   };
 }
 
