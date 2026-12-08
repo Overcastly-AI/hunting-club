@@ -2,7 +2,7 @@
 // served from the kit build with the real security headers (infra/src/security-headers.ts).
 // For every page at 1280 and 390 px wide (Stands and zones also at 500 and on the iPhone audit's
 // phones on their side, PHONE_VIEWPORTS; My club at CLUB_VIEWPORTS: 1280, a 768 tablet, a 390
-// phone and an 851 x 393 phone on its side, the last three with touch), in the dark and
+// phone, an SE upright (375 x 667) and an 851 x 393 phone on its side, the last four with touch), in the dark and
 // daylight themes (the audit's phones dark only), it checks:
 // no Content-Security-Policy violation, no horizontal scroll, axe with no serious or critical
 // issue, and that the phone's More sheet takes focus and gives it back to the More tab. On My
@@ -144,6 +144,8 @@ const viewportsFor = (shot: Shot) =>
     // The phones take every My club shot with no `only`, and those whose `only` names their width.
     (v) => !v.touch || !shot.only || shot.only.some(([w]) => w === v.width),
   );
+/** A phone's window size (PHONE_VIEWPORTS), as a viewport's. */
+const sizeOf = ({ width, height }: PhoneViewport) => ({ width, height });
 /**
  * The shell and sign-in review (redesign 1b): a desktop with a mouse, a tablet, an SE upright
  * and a phone on its side, the last three with touch; every one in both themes.
@@ -151,17 +153,20 @@ const viewportsFor = (shot: Shot) =>
 const SHELL_VIEWPORTS: readonly Viewport[] = [
   { name: '1280', width: 1280, height: 800 },
   { name: '768', width: 768, height: 1024, touch: true },
-  { name: '375', width: 375, height: 667, touch: true },
+  // The smallest current iPhone upright (PHONE_VIEWPORTS), its whole screen.
+  { name: '375', ...sizeOf(PHONE_VIEWPORTS.sePortrait), touch: true },
   { name: '851x393', width: 851, height: 393, touch: true },
 ];
 /**
- * My club (redesign 2a): a desktop with a mouse, a tablet, a phone upright and a phone on its
- * side (the side sheet), the last three with touch; every one in both themes.
+ * My club (redesign 2a): a desktop with a mouse, a tablet, a phone upright, an SE upright (the
+ * shortest upright map, with the editors' draw bar in its peek) and a phone on its side (the side
+ * sheet), the last four with touch; every one in both themes.
  */
 const CLUB_VIEWPORTS: readonly Viewport[] = [
   SHELL_VIEWPORTS[0]!,
   SHELL_VIEWPORTS[1]!,
   { name: '390', width: 390, height: 844, touch: true },
+  SHELL_VIEWPORTS[2]!,
   SHELL_VIEWPORTS[3]!,
 ];
 /** File name word for each stored theme preference. */

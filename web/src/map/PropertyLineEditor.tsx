@@ -330,8 +330,8 @@ export function DrawTool(
 }
 
 /**
- * The draw bar (`mapChrome.drawBar`): the editor's count (or next step) on one line, then its
- * tools in a row, each named under its icon.
+ * The draw bar (`mapChrome.drawBar`): the editor's count (or next step) on one line at the foot
+ * of its row (clear of the sheet's grabber), then its tools in a row, each named under its icon.
  */
 export function DrawBar(props: { label: string; count: ReactNode; children?: ReactNode }) {
   return (
@@ -341,7 +341,7 @@ export function DrawBar(props: { label: string; count: ReactNode; children?: Rea
       aria-label={props.label}
       className="grid min-w-0 grid-rows-[var(--map-chrome-draw-bar-count)_var(--map-chrome-draw-tool-height)]"
     >
-      <div className="flex min-w-0 items-center">{props.count}</div>
+      <div className="flex min-w-0 items-end">{props.count}</div>
       <div className="flex min-w-0 items-start">{props.children}</div>
     </div>
   );
