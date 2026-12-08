@@ -1,5 +1,7 @@
 import { CLOUD_ENVIRONMENTS } from '../cloud';
 import { privacyPolicy, termsOfUse, type LegalDoc } from '../legal';
+import { PROPERTIES_PER_CLUB_MAX } from '../limits';
+import { ADD_EXACT_SPOT, LOCATION_POLICY_LABELS, SHOW_EXACT_LOCATION } from '../locationPrivacy';
 
 const text = (doc: LegalDoc) =>
   [doc.intro, ...doc.sections.flatMap((s) => [s.heading, ...s.paragraphs])].join('\n');
@@ -7,13 +9,32 @@ const text = (doc: LegalDoc) =>
 describe('privacy and terms copy', () => {
   it('states the privacy facts from docs/SPEC.md', () => {
     const privacy = text(privacyPolicy);
-    expect(privacy).toMatch(/you have no account\. The app never contacts our servers for you/);
-    expect(privacy).toMatch(/shared only while you are checked in/);
+    expect(privacy).toMatch(/you have no account, and nothing about you is stored on our servers/);
+    expect(privacy).toMatch(
+      /shared only while you are checked in\. When you are not checked in, nothing is shared/,
+    );
+    expect(privacy).not.toMatch(/unless you change that in settings/);
     expect(privacy).toMatch(/over the radio mesh/);
     expect(privacy).toContain(`AWS) in the ${CLOUD_ENVIRONMENTS.dev.region} region`);
     expect(privacy).toMatch(/Stripe/);
     expect(privacy).toMatch(/Channel keys and message bodies are never written to logs/);
     expect(privacy).toMatch(/Ask your club admin/);
+  });
+
+  it('states the club location policy (docs/SPEC.md "Location privacy")', () => {
+    const privacy = text(privacyPolicy);
+    expect(privacy).toContain(`up to ${PROPERTIES_PER_CLUB_MAX} properties`);
+    expect(privacy).toContain(
+      `${LOCATION_POLICY_LABELS.exact} or ${LOCATION_POLICY_LABELS.zone}. New clubs start on ${LOCATION_POLICY_LABELS.exact}.`,
+    );
+    expect(privacy).toMatch(/Nobody can choose to share only their zone/);
+    expect(privacy).toContain(`turn on ${SHOW_EXACT_LOCATION}`);
+    expect(privacy).toMatch(/Ask for a Hand always shares your exact location while it is open/);
+    expect(privacy).toContain(`unless you use ${ADD_EXACT_SPOT}`);
+    expect(privacy).toMatch(/never pass through our servers/);
+    expect(text(privacyPolicy) + text(termsOfUse)).not.toMatch(
+      /\bareas? of the club|stands, areas/,
+    );
   });
 
   it('says the app is not an emergency service and the mesh stays free', () => {

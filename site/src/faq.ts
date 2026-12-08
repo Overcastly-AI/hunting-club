@@ -1,7 +1,16 @@
 // Plain answers, the one source for /faq, the home page's preview and the FAQPage JSON-LD.
 // From docs/SPEC.md only: no range numbers (they depend on terrain and antenna), and the
 // emergency answer uses SAFETY_NOTE word for word.
-import { APP_NAME, CLUB_PRICING, FREE_PARTY_MAX_MEMBERS, SAFETY_NOTE } from '@huntclub/shared';
+import {
+  CLUB_GROUND,
+  CLUB_PRICING,
+  DEFAULT_LOCATION_POLICY,
+  FREE_PARTY_MAX_MEMBERS,
+  LOCATION_POLICY_LABELS,
+  SAFETY_NOTE,
+  SHOW_EXACT_LOCATION,
+  ZONE_ONLY_CHECK_IN_NOTE,
+} from '@huntclub/shared';
 
 export interface FaqItem {
   readonly q: string;
@@ -9,6 +18,7 @@ export interface FaqItem {
 }
 
 const { intervals } = CLUB_PRICING;
+const { exact: EXACT, zone: ZONE_ONLY } = LOCATION_POLICY_LABELS;
 
 export const FAQ: readonly FaqItem[] = [
   {
@@ -37,7 +47,7 @@ export const FAQ: readonly FaqItem[] = [
   },
   {
     q: 'What can a club do?',
-    a: 'Share the property line, stands and areas, keep a roster with invites and guest passes, run a clubhouse board, download an offline map pack of the property and get harvest reports.',
+    a: `Map ${CLUB_GROUND}, with their stands. Keep a roster with invites and guest passes, run a clubhouse board, download an offline map pack of each property and get harvest reports.`,
   },
   {
     q: 'Do members pay?',
@@ -45,7 +55,11 @@ export const FAQ: readonly FaqItem[] = [
   },
   {
     q: 'What data do you collect?',
-    a: `Free hunters have no account, and ${APP_NAME} never contacts our servers for them. Your location is shared only with your party or club, only while you are checked in, and there is no location history.`,
+    a: 'Free hunters have no account, and nothing about them is stored on our servers. Your location is shared only with your party or club, only while you are checked in, and there is no location history.',
+  },
+  {
+    q: 'Can my club see exactly where I am?',
+    a: `Only while you are checked in, and only as much as the club allows. The club admin sets location sharing to ${EXACT} or ${ZONE_ONLY}; new clubs start on ${LOCATION_POLICY_LABELS[DEFAULT_LOCATION_POLICY]}. Under ${ZONE_ONLY}: ${ZONE_ONLY_CHECK_IN_NOTE}, unless you turn on ${SHOW_EXACT_LOCATION}. Ask for a Hand always shares your exact location while it is open.`,
   },
   {
     q: 'Is it an emergency service?',
@@ -62,4 +76,4 @@ export const FAQ: readonly FaqItem[] = [
 ];
 
 /** The questions the home page previews. */
-export const FAQ_PREVIEW = [0, 1, 4, 9].map((i) => FAQ[i]!);
+export const FAQ_PREVIEW = [0, 1, 4, 10].map((i) => FAQ[i]!);

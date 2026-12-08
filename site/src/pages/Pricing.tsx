@@ -1,4 +1,4 @@
-import { CLUB_PRICING, FREE_PARTY_MAX_MEMBERS } from '@huntclub/shared';
+import { CLUB_PRICING, FREE_PARTY_MAX_MEMBERS, PROPERTIES_PER_CLUB_MAX } from '@huntclub/shared';
 import {
   Table,
   TableBody,
@@ -48,11 +48,15 @@ export const COMPARISON: readonly { group: string; rows: readonly ComparisonRow[
   {
     group: 'For the club',
     rows: [
-      { feature: 'Club property line, shared stands and areas', free: 'no', club: 'yes' },
-      { feature: 'Check in at a club stand or in a club area', free: 'no', club: 'yes' },
+      {
+        feature: `Up to ${PROPERTIES_PER_CLUB_MAX} club properties, with named zones and shared stands`,
+        free: 'no',
+        club: 'yes',
+      },
+      { feature: 'Check in at a club stand or in a club zone', free: 'no', club: 'yes' },
       { feature: 'Roster, roles, invites and guest passes', free: 'no', club: 'yes' },
       { feature: 'Clubhouse board on a wall tablet', free: 'no', club: 'yes' },
-      { feature: 'High-resolution offline map pack of the property', free: 'no', club: 'yes' },
+      { feature: 'High-resolution offline map pack of each property', free: 'no', club: 'yes' },
       { feature: 'Harvest reports and season summaries', free: 'no', club: 'yes' },
     ],
   },
