@@ -424,7 +424,9 @@ function ClubView(props: { api: ClubApi; club: Club; created: boolean }) {
   // Where the sheet sits (sheetLayout): the plan's fit and the cross keep clear of it
   // (openMapInsets). The footer line rides a bottom sheet (the map keeps its row clear above it);
   // beside a side sheet it sits on the map's bottom, and the map keeps the sheet's column clear.
-  const sheet = wide ? null : sheetLayout(sectionSize, detent, 'web', short);
+  // An editor's peek holds its draw bar, its tools named under their icons (`webEditor`).
+  const surface = edit ? 'webEditor' : 'web';
+  const sheet = wide ? null : sheetLayout(sectionSize, detent, surface, short);
   const footer = sheet?.footer.lift ?? 0;
   // At full a bottom sheet covers the map: only peek and half show the map's chrome.
   const covered = sheet?.covers ?? false;
@@ -940,6 +942,7 @@ function ClubView(props: { api: ClubApi; club: Club; created: boolean }) {
             mapWidth={sectionSize.width}
             mapHeight={sectionSize.height}
             summary={edit ? bar : peek}
+            surface={surface}
             // At full only the grabber heads it: the tab bar's page already names the club.
             fullSummary={edit !== null}
             reveal={reveal}

@@ -79,6 +79,8 @@ export const MAP_SLOTS = {
   drawLine: 'draw-line',
   drawCross: 'draw-cross',
   drawBar: 'draw-bar',
+  /** A draw tool's short name, under its icon. */
+  drawToolName: 'draw-tool-name',
   drawCount: 'draw-count',
   drawPanel: 'draw-panel',
   drawFields: 'draw-fields',

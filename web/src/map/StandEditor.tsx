@@ -184,7 +184,7 @@ export function StandFields(props: {
         >
           {/* Put at the cross is how a keyboard places a new stand; a placed one moves with the arrows. */}
           {placed ? null : (
-            <DrawTool icon={Crosshair} onClick={props.onPlaceAtCross}>
+            <DrawTool icon={Crosshair} words onClick={props.onPlaceAtCross}>
               {PUT_AT_CROSS}
             </DrawTool>
           )}

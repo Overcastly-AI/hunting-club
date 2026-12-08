@@ -60,6 +60,8 @@ export function MapSheet(props: {
   mapHeight: number;
   /** The one line in the handle zone: a summary, or the draw bar while editing. */
   summary: ReactNode;
+  /** Which peek it has (`sheetPeek`): `web`, one summary line, or `webEditor`, the draw bar. */
+  surface?: 'web' | 'webEditor';
   /** Keep the summary at full (the draw bar); else at full only the grabber heads the sheet. */
   fullSummary?: boolean;
   /** Where the body scrolls to after the sheet moves (SheetReveal). */
@@ -87,19 +89,20 @@ export function MapSheet(props: {
   const [dragging, setDragging] = useState(false);
   // A phone on its side takes the short peek and the side sheet, as the stylesheet does.
   const short = useMediaQuery(SHORT_MEDIA);
-  const heights = sheetDetentHeights(props.mapHeight, 'web', short);
+  const surface = props.surface ?? 'web';
+  const heights = sheetDetentHeights(props.mapHeight, surface, short);
   const height = (d: { y: number; from: number }, y: number) =>
     Math.max(heights.peek, Math.min(heights.full, d.from + d.y - y));
   /** Moves the map's chrome clear of the sheet, `px` tall (sheetLayout). */
   const lift = (px: number) => {
     const map = { width: props.mapWidth, height: props.mapHeight };
     const style = sheet.current?.parentElement?.style;
-    const shifts = chromeShifts(sheetLayout(map, props.detent, 'web', short, px));
+    const shifts = chromeShifts(sheetLayout(map, props.detent, surface, short, px));
     for (const [name, value] of Object.entries(shifts)) style?.setProperty(name, `${value}px`);
   };
   useLayoutEffect(() => {
     lift(heights[props.detent]);
-  }, [props.detent, heights[props.detent], props.mapWidth, short]);
+  }, [props.detent, heights[props.detent], props.mapWidth, short, surface]);
   useLayoutEffect(() => {
     const parent = sheet.current?.parentElement;
     return () => {
@@ -149,12 +152,15 @@ export function MapSheet(props: {
       ref={sheet}
       data-slot={MAP_SLOTS.sheet}
       data-detent={props.detent}
+      data-surface={surface}
       data-dragging={dragging || undefined}
       aria-label={props.label}
       className={cn(
         'absolute inset-x-0 bottom-0 z-3 flex flex-col overflow-hidden rounded-t-xl border-t border-hud-border bg-card text-card-foreground shadow-sheet',
         'transition-[height] duration-200 ease-out data-dragging:h-(--sheet-drag) data-dragging:transition-none',
         'data-[detent=peek]:h-(--map-chrome-sheet-peek) data-[detent=half]:h-(--map-chrome-sheet-half) data-[detent=full]:h-(--map-chrome-sheet-full)',
+        // An editor's peek holds its draw bar: the count line over the labelled tools.
+        'data-[detent=peek]:data-[surface=webEditor]:h-(--map-chrome-sheet-peek-editor)',
         // A phone on its side: the side sheet, docked bottom left with the map open beside it.
         'short:right-auto short:w-[min(var(--map-chrome-sheet-side-width),100%)] short:rounded-tl-none short:border-r',
       )}
@@ -163,6 +169,8 @@ export function MapSheet(props: {
         data-slot={MAP_SLOTS.sheetHandle}
         className={cn(
           'relative flex min-h-(--map-chrome-sheet-handle) flex-none cursor-grab touch-none items-center gap-2 pt-2.5 pr-2 pl-4 select-none short:py-0',
+          // The draw bar (MAP_SLOTS.drawBar) fills the editor's peek, Show more beside its count line.
+          'has-[[data-slot=draw-bar]]:items-start has-[[data-slot=draw-bar]]:pt-(--map-chrome-draw-bar-pad) has-[[data-slot=draw-bar]]:pb-0',
           top && 'border-b border-border',
         )}
         onPointerDown={onPointerDown}
