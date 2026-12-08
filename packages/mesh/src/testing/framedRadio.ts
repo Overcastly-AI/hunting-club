@@ -17,20 +17,44 @@ export interface FramedRadioLink {
   end(): void;
 }
 
-/** Connects a FakeRadio to a framed byte sink (one client connection). */
-export function serveFramed(radio: FakeRadio, send: (bytes: Uint8Array) => void): FramedRadioLink {
+/** The link each radio is serving now, so a stale connection's end() leaves a newer one alone. */
+const activeLinks = new WeakMap<FakeRadio, FramedRadioLink>();
+
+/**
+ * Connects a FakeRadio to a framed byte sink (one client connection). When the radio drops its
+ * phone link itself (a reboot after commit_edit_settings or a changed owner), `onRadioDrop`
+ * closes the connection, as meshtasticd's API connection closes when it restarts; otherwise the
+ * client would never see the reboot.
+ */
+export function serveFramed(
+  radio: FakeRadio,
+  send: (bytes: Uint8Array) => void,
+  onRadioDrop: () => void,
+): FramedRadioLink {
   const decoder = new FrameDecoder();
-  const off = radio.onFromRadio((b) => send(encodeFrame(b)));
+  const offData = radio.onFromRadio((b) => send(encodeFrame(b)));
   radio.restoreLink();
-  return {
+  const offStatus = radio.onStatus((s) => {
+    if (s === 'disconnected') onRadioDrop();
+  });
+  let ended = false;
+  const link: FramedRadioLink = {
     receive(chunk) {
+      if (ended) return;
       for (const frame of decoder.push(chunk)) void radio.write(frame).catch(() => {});
     },
     end() {
-      off();
+      if (ended) return;
+      ended = true;
+      offData();
+      offStatus();
+      if (activeLinks.get(radio) !== link) return;
+      activeLinks.delete(radio);
       radio.dropLink();
     },
   };
+  activeLinks.set(radio, link);
+  return link;
 }
 
 /**
@@ -58,13 +82,13 @@ export function framedFakeRadio(radio: FakeRadio): {
     const push = (b: Uint8Array) => {
       if (!closed) for (const cb of [...dataCbs]) cb(b);
     };
-    const link = serveFramed(radio, push);
     const close = () => {
       if (closed) return;
       closed = true;
       link.end();
       for (const cb of [...closeCbs]) cb();
     };
+    const link = serveFramed(radio, push, close);
     current = { close, push };
     const stream: ByteStream = {
       write: async (bytes) => {
