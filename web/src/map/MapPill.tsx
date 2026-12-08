@@ -8,10 +8,9 @@ import { mapChrome } from '@huntclub/design';
 import { EDIT_PILL, type Wording } from '@huntclub/shared';
 import { Button } from '@huntclub/ui/components/button';
 import { Popover, PopoverContent, PopoverTrigger } from '@huntclub/ui/components/popover';
-import { Tooltip, TooltipContent, TooltipTrigger } from '@huntclub/ui/components/tooltip';
 import { focusRing, touchHit } from '@huntclub/ui/lib/styles';
 import { cn } from '@huntclub/ui/lib/utils';
-import { ChevronDown, X, type LucideIcon } from 'lucide-react';
+import { ChevronDown, type LucideIcon } from 'lucide-react';
 import { BusyButton } from '../components/BusyButton';
 import type { ReactNode } from 'react';
 import { Spoken } from '../components/ConditionsStrip';
@@ -75,8 +74,8 @@ export function MapPill(props: {
 export const SAVING = EDIT_PILL.saving;
 
 /**
- * The pill while editing: what is being edited, Done (the view's one orange action; it saves,
- * saying "Saving…" with a spinner meanwhile) and Cancel. The icon group hides while editing, so
+ * The pill while editing: what is being edited, Cancel and Done (the view's one orange action; it
+ * saves, saying "Saving…" with a spinner meanwhile), both in words. The icon group hides while editing, so
  * the pill may run the map's width ("Drawing property line" whole on an iPhone SE); beside a
  * phone's side sheet it keeps to the sheet's column, so the open map runs its whole height.
  */
@@ -100,6 +99,16 @@ export function EditPill(props: {
       )}
     >
       <p className="m-0 mr-1 min-w-0 flex-1 truncate font-semibold">{props.label}</p>
+      {/* Both in words, as in the app (a tablet has no hover for a tooltip): Cancel, then Done. */}
+      <Button
+        variant="ghost"
+        size="sm"
+        className="h-7 rounded-full px-2 touch:h-8"
+        onClick={props.onCancel}
+        disabled={busy}
+      >
+        {EDIT_PILL.cancel}
+      </Button>
       <BusyButton
         size="sm"
         className="h-7 rounded-full touch:h-8"
@@ -109,21 +118,6 @@ export function EditPill(props: {
       >
         {EDIT_PILL.done}
       </BusyButton>
-      <Tooltip>
-        <TooltipTrigger asChild>
-          <Button
-            variant="ghost"
-            size="icon-sm"
-            className="size-7 rounded-full touch:size-8"
-            aria-label={EDIT_PILL.cancel}
-            onClick={props.onCancel}
-            disabled={busy}
-          >
-            <X aria-hidden />
-          </Button>
-        </TooltipTrigger>
-        <TooltipContent>{EDIT_PILL.cancel}</TooltipContent>
-      </Tooltip>
     </div>
   );
 }

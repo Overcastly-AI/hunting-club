@@ -14,6 +14,7 @@ import {
   cornerTap,
   DRAW_SUBJECTS,
   DRAW_TOOLS,
+  DRAW_TOOL_SHORT,
   drawnPolygon,
   drawProblem,
   drawStillNeeded,
@@ -280,42 +281,68 @@ export const savedToast = (noun: string): ToastMessage => ({
   title: savedTitle(noun),
 });
 
-/** A draw-bar tool: an icon button (a 48 px target on touch) with its name as a tooltip. */
-export function DrawTool(props: {
-  icon: LucideIcon;
-  onClick: () => void;
-  disabled?: boolean;
-  children: string;
-}) {
+/**
+ * A draw-bar tool, named in words on every screen (owner, 2026-12-08: the icons alone were not
+ * understood, and a tablet has no hover for a tooltip), as in the app's draw bar (ShapeTools):
+ * - `short`: one button `mapChrome.drawTool` in size, its icon over its short name
+ *   (DRAW_TOOL_SHORT) in up to two lines; spoken by its whole name (`children`), which a tooltip
+ *   also shows where the short name is cut (Move shape to the cross).
+ * - `words`: its whole name beside its icon (a bar's one tool, Put at the cross).
+ * Disabled, its icon and name turn muted together.
+ */
+export function DrawTool(
+  props: {
+    icon: LucideIcon;
+    onClick: () => void;
+    disabled?: boolean;
+    children: string;
+  } & ({ short: string; words?: never } | { words: true; short?: never }),
+) {
+  const icon = <props.icon aria-hidden />;
+  if (props.words)
+    return (
+      <Button variant="outline" onClick={props.onClick} disabled={props.disabled}>
+        {icon}
+        {props.children}
+      </Button>
+    );
+  const button = (
+    <Button
+      variant="ghost"
+      aria-label={props.children}
+      onClick={props.onClick}
+      disabled={props.disabled}
+      className="h-(--map-chrome-draw-tool-height) w-(--map-chrome-draw-tool-width) flex-col justify-start gap-0.5 px-0 py-1 whitespace-normal"
+    >
+      {icon}
+      <span data-slot={MAP_SLOTS.drawToolName} className="text-center text-badge">
+        {props.short}
+      </span>
+    </Button>
+  );
+  if (props.short === props.children) return button;
   return (
     <Tooltip>
-      <TooltipTrigger asChild>
-        <Button
-          variant="ghost"
-          size="icon"
-          aria-label={props.children}
-          onClick={props.onClick}
-          disabled={props.disabled}
-        >
-          <props.icon aria-hidden />
-        </Button>
-      </TooltipTrigger>
+      <TooltipTrigger asChild>{button}</TooltipTrigger>
       <TooltipContent>{props.children}</TooltipContent>
     </Tooltip>
   );
 }
 
-/** The draw bar: the editor's count (or next step) and its tools, one 48 px row. */
+/**
+ * The draw bar (`mapChrome.drawBar`): the editor's count (or next step) on one line, then its
+ * tools in a row, each named under its icon.
+ */
 export function DrawBar(props: { label: string; count: ReactNode; children?: ReactNode }) {
   return (
     <div
       data-slot={MAP_SLOTS.drawBar}
       role="group"
       aria-label={props.label}
-      className="flex min-h-hit items-center gap-1 touch:gap-2"
+      className="grid min-w-0 grid-rows-[var(--map-chrome-draw-bar-count)_var(--map-chrome-draw-tool-height)]"
     >
-      {props.count}
-      {props.children}
+      <div className="flex min-w-0 items-center">{props.count}</div>
+      <div className="flex min-w-0 items-start">{props.children}</div>
     </div>
   );
 }
@@ -394,12 +421,17 @@ export function DrawControls(props: {
       <InSlot slot="bar">
         <DrawBar label={`Drawing the ${subject.noun}`} count={count}>
           {state.closed ? null : (
-            <DrawTool icon={Plus} onClick={() => act({ type: 'add', at: centre(props.frame) })}>
+            <DrawTool
+              icon={Plus}
+              short={DRAW_TOOL_SHORT.add}
+              onClick={() => act({ type: 'add', at: centre(props.frame) })}
+            >
               {DRAW_TOOLS.add}
             </DrawTool>
           )}
           <DrawTool
             icon={Undo2}
+            short={DRAW_TOOL_SHORT.undo}
             onClick={() => act({ type: 'undo' })}
             disabled={!state.history.length}
           >
@@ -407,6 +439,7 @@ export function DrawControls(props: {
           </DrawTool>
           <DrawTool
             icon={CircleMinus}
+            short={DRAW_TOOL_SHORT.remove}
             onClick={() =>
               state.selected !== null && act({ type: 'remove', index: state.selected })
             }
@@ -416,6 +449,7 @@ export function DrawControls(props: {
           </DrawTool>
           <DrawTool
             icon={Move}
+            short={DRAW_TOOL_SHORT.moveShape}
             onClick={() => act({ type: 'moveShape', to: centre(props.frame), record: true })}
             disabled={!canMoveShape(state)}
           >
@@ -424,6 +458,7 @@ export function DrawControls(props: {
           {state.closed ? null : (
             <DrawTool
               icon={Pentagon}
+              short={DRAW_TOOL_SHORT.close}
               onClick={() => act({ type: 'close' })}
               disabled={!canClose(state)}
             >
