@@ -20,6 +20,7 @@ import { DALE, HERE, ME, NEAR, connectedSafetyRadio } from '../../test-utils/saf
 import { PERMISSION_BUTTONS } from '../../permissions/askPermission';
 import { NOTIFICATION_CHANNELS, setUpNotificationChannels } from '../channels';
 import {
+  HELP_ON_SCREEN_BUZZ_MS,
   connectAlertNotices,
   connectChatNotices,
   connectHelpNoticeWithdrawal,
@@ -69,8 +70,13 @@ beforeEach(() => {
 function safetySetup(away: boolean) {
   const phone = connectedSafetyRadio();
   const state = fakeAway(away);
-  const stop = connectAlertNotices(phone.store, () => HERE, { away: state, now: () => NOW });
-  return { ...phone, state, stop };
+  const vibrate = jest.fn<void, [number]>();
+  const stop = connectAlertNotices(phone.store, () => HERE, {
+    away: state,
+    now: () => NOW,
+    vibrate,
+  });
+  return { ...phone, state, stop, vibrate };
 }
 
 describe('Ask for a Hand and overdue alerts as notifications', () => {
@@ -89,6 +95,24 @@ describe('Ask for a Hand and overdue alerts as notifications', () => {
     expect(post!.content.sound).toBe('default');
     expect(post!.trigger).toEqual({ channelId: NOTIFICATION_CHANNELS.safety.id });
     expect(texts().join('\n')).not.toMatch(NOT_911);
+  });
+
+  it('on screen, an incoming Ask for a Hand gets one short buzz, once; away, the notice instead', async () => {
+    const { client, state, vibrate, overdue } = safetySetup(false);
+    client.hear(help());
+    client.hear(help());
+    client.hear(help(), { repeat: true });
+    await settle();
+    // One pulse: never a pattern, a repeat or anything siren-like.
+    expect(vibrate.mock.calls).toEqual([[HELP_ON_SCREEN_BUZZ_MS]]);
+    expect(HELP_ON_SCREEN_BUZZ_MS).toBeLessThanOrEqual(500);
+    // Not for an overdue alert (it shows on screen), and not for one heard while away.
+    overdue.fire('overdue', { ...overdueEvent, source: 'heard' });
+    state.set(true);
+    client.hear(help(6));
+    await settle();
+    expect(vibrate).toHaveBeenCalledTimes(1);
+    expect(fakeNotifications.posts().map((p) => p.identifier)).toEqual([`help:${DALE}:6`]);
   });
 
   it('posts nothing in the foreground, and not later when the app goes to the background', async () => {

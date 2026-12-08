@@ -20,6 +20,7 @@ import {
   answersText,
   heardHelpLine,
   helpProgress,
+  HELP_WAITING_FOR_RADIO,
   incomingAlertText,
   listNames,
   selfPromptText,
@@ -58,6 +59,11 @@ describe('safety wording', () => {
       detail: 'Sent once. It keeps trying until someone sees it.',
     });
     expect(helpProgress(help({ attempts: 3 }), nameOf, 'club').detail).toMatch(/^Sent 3 times/);
+    // Kept on the phone, waiting for the radio to link: said plainly, never "Sent 0 times".
+    expect(helpProgress(help({ attempts: 0 }), nameOf, 'party')).toEqual({
+      title: 'Asking your party for a hand',
+      detail: HELP_WAITING_FOR_RADIO,
+    });
     expect(
       helpProgress(
         help({ status: 'acknowledged', acknowledgedBy: [DALE, 0x3000] }),
