@@ -1,7 +1,7 @@
 import type { ExpoConfig } from 'expo/config';
 
 // Expo's config loader needs the explicit .ts extension.
-import { radioCopy } from './src/radio/copy.ts';
+import { PERMISSION_REASONS } from './src/permissions/reasons.ts';
 // Constants-only subpath of the shared design tokens (Expo's config loader reads it).
 import { colors } from '@huntclub/design/colors';
 // App identifiers, shared with infra (universal-link files): one source of truth.
@@ -20,13 +20,6 @@ const EAS_PROJECT_ID = '1eac20db-892d-493e-ac78-fe1fd0200d42';
 const ANDROID_MIN_SDK = 26;
 
 /**
- * Plain-language reason for location, shown by iOS in the system prompt. The
- * in-app explanation before it is in src/permissions/location.ts.
- */
-const LOCATION_USAGE =
-  'Hunt Club Mesh uses your location to put you on the map and center the map on you. It stays on this phone. Your party or club only sees where you are while you are checked in.';
-
-/**
  * Radio link (Bluetooth to the Meshtastic radio). See docs/research/meshtastic.md §3.
  * iOS: keep the link in the background. Android: Bluetooth permissions with
  * BLUETOOTH_SCAN `neverForLocation`; legacy permissions only up to API 30
@@ -39,18 +32,11 @@ const RADIO_PLUGINS: NonNullable<ExpoConfig['plugins']> = [
     'react-native-ble-manager',
     {
       neverForLocation: true,
-      bluetoothAlwaysPermission: radioCopy.permissions.iosBluetoothUsage,
+      bluetoothAlwaysPermission: PERMISSION_REASONS.bluetooth,
     },
   ],
   './plugins/withRadioPermissions',
 ];
-
-/**
- * iOS camera prompt. The camera only scans Party and Club QR codes; the
- * in-app explanation before it is in src/permissions/camera.ts.
- */
-const CAMERA_USAGE =
-  'Hunt Club Mesh uses the camera only to scan party and club QR codes. No photos are taken or saved.';
 
 /**
  * Join links (`https://<web domain>/join#…`, the Club QR code a phone camera scans or a link sent
@@ -109,7 +95,8 @@ const config: ExpoConfig = {
     bundleIdentifier: APP_ID,
     associatedDomains: IOS_ASSOCIATED_DOMAINS,
     infoPlist: {
-      NSLocationWhenInUseUsageDescription: LOCATION_USAGE,
+      // iOS system prompts: the same words as the in-app explanations (src/permissions/reasons.ts).
+      NSLocationWhenInUseUsageDescription: PERMISSION_REASONS.location,
       // Export compliance (App Store Connect): only standard encryption (Meshtastic AES, HTTPS).
       ITSAppUsesNonExemptEncryption: false,
       UIBackgroundModes: RADIO_IOS_BACKGROUND_MODES,
@@ -151,7 +138,11 @@ const config: ExpoConfig = {
     ...RADIO_PLUGINS,
     [
       'expo-camera',
-      { cameraPermission: CAMERA_USAGE, microphonePermission: false, recordAudioAndroid: false },
+      {
+        cameraPermission: PERMISSION_REASONS.camera,
+        microphonePermission: false,
+        recordAudioAndroid: false,
+      },
     ],
     'expo-notifications',
     sentryPlugin(process.env),
