@@ -1,6 +1,6 @@
 /**
  * Dev-only test club for UI work ("UAT Test Club"): one admin, an entitlement 90 days
- * out, one property, one area and three stands. Idempotent: running it again
+ * out, one property, one zone and three stands. Idempotent: running it again
  * updates the same club and adds only what is missing. Uses the repository functions
  * (no raw items), as the service.
  */
@@ -32,12 +32,27 @@ export const UAT_CLUB = {
       ],
     ],
   },
-  area: 'North Timber',
+  /** The property's north part: the first two stands stand in it, the third south of it. */
+  zone: {
+    name: 'North Timber',
+    boundary: {
+      type: 'Polygon' as const,
+      coordinates: [
+        [
+          [-89.65, 40.107],
+          [-89.63, 40.107],
+          [-89.63, 40.115],
+          [-89.65, 40.115],
+          [-89.65, 40.107],
+        ],
+      ],
+    },
+  },
   stands: [
-    { name: 'Creek Bottom', type: 'tree_stand', lat: 40.112, lon: -89.645, inArea: true },
-    { name: 'Ridge Ladder', type: 'ladder', lat: 40.109, lon: -89.638, inArea: true },
-    { name: 'South Field Blind', type: 'ground_blind', lat: 40.103, lon: -89.634, inArea: false },
-  ] satisfies { name: string; type: StandType; lat: number; lon: number; inArea: boolean }[],
+    { name: 'Creek Bottom', type: 'tree_stand', lat: 40.112, lon: -89.645 },
+    { name: 'Ridge Ladder', type: 'ladder', lat: 40.109, lon: -89.638 },
+    { name: 'South Field Blind', type: 'ground_blind', lat: 40.103, lon: -89.634 },
+  ] satisfies { name: string; type: StandType; lat: number; lon: number }[],
 };
 
 export interface DevSeedInput {
@@ -103,14 +118,15 @@ export async function seedDevClub(data: ClubData, input: DevSeedInput): Promise<
     paidThrough,
   });
 
-  const areas = await data.listAreas(SERVICE, clubId);
-  const area =
-    areas.find((a) => a.name === UAT_CLUB.area) ??
-    (await data.createArea(SERVICE, clubId, { name: UAT_CLUB.area, boundary: UAT_CLUB.boundary }));
+  const zones = await data.listZones(SERVICE, clubId);
+  if (!zones.some((z) => z.name === UAT_CLUB.zone.name)) {
+    await data.createZone(SERVICE, clubId, UAT_CLUB.zone);
+  }
+  // A stand's zone is where it stands (placeAt): the first two are in North Timber.
   const standNames = new Set((await data.listStands(SERVICE, clubId)).map((s) => s.name));
-  for (const { inArea, ...stand } of UAT_CLUB.stands) {
+  for (const stand of UAT_CLUB.stands) {
     if (standNames.has(stand.name)) continue;
-    await data.createStand(SERVICE, clubId, { ...stand, ...(inArea ? { areaId: area.id } : {}) });
+    await data.createStand(SERVICE, clubId, stand);
   }
 
   const { featuresUntil } = await data.getEntitlement(SERVICE, clubId);

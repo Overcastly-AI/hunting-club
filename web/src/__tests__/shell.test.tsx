@@ -246,7 +246,7 @@ describe('the layouts', () => {
       document.querySelector(slot('clubView'))!.classList.contains(`h-(${SHELL_VIEW_HEIGHT})`),
     ).toBe(true);
     go('#/stands');
-    await screen.findByRole('heading', { level: 1, name: 'Stands and areas' });
+    await screen.findByRole('heading', { level: 1, name: 'Stands and zones' });
     // Under the 48 px topbar.
     expect(main.className).toContain(
       `docked:[${SHELL_VIEW_HEIGHT}:calc(100dvh-var(--spacing)*16-2px)]`,

@@ -129,7 +129,7 @@ const signedOut = () => ({
 
 const pack = (id: string, status: MapPack['status']): MapPack => ({
   id,
-  name: `Area ${id}`,
+  name: `Zone ${id}`,
   bounds: [-94.1, 45.9, -93.9, 46.1],
   minZoom: 10,
   maxZoom: 16,

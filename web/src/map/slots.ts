@@ -7,8 +7,8 @@ export const MAP_SLOTS = {
   map: 'map',
   /**
    * The ground: MapLibre's picture and what it pins on it, the map that takes taps, drags, the
-   * wheel and the arrow keys; `data-line` and `data-hot-area` say where it draws the property
-   * line and the lit-up area, px.
+   * wheel and the arrow keys; `data-line` and `data-hot-zone` say where it draws the property
+   * line and the lit-up zone, px.
    */
   ground: 'map-ground',
   /** A layer over the map: an editor's corners and handles, the stand being placed. */
@@ -21,20 +21,20 @@ export const MAP_SLOTS = {
   /** A basemap's thumbnail in Layers: a still render of its style in the map's theme. */
   basemapThumb: 'map-basemap-thumb',
   basemapGrid: 'map-basemap-grid',
-  /** A stand or an area's name MapLibre pins to its place, flat or on the terrain (ClubMarkers). */
+  /** A stand or a zone's name MapLibre pins to its place, flat or on the terrain (ClubMarkers). */
   groundMarker: 'map-ground-marker',
   /** An overlay's row in Layers, and its second line (the badge beside the source line). */
   layerRow: 'map-layer-row',
   layerSecondLine: 'map-layer-second-line',
   /** Layers' Map data line: the short credit, and the full one on request. */
   mapData: 'map-data',
-  area: 'map-area',
-  /** An area's light halo, under its dashed edge. */
-  areaHalo: 'map-area-halo',
-  /** An area's dashed edge and wash. */
-  areaEdge: 'map-area-edge',
-  areaLabel: 'map-area-label',
-  areaButton: 'map-area-button',
+  zone: 'map-zone',
+  /** A zone's light halo, under its dashed edge. */
+  zoneHalo: 'map-zone-halo',
+  /** A zone's dashed edge and wash. */
+  zoneEdge: 'map-zone-edge',
+  zoneLabel: 'map-zone-label',
+  zoneButton: 'map-zone-button',
   propertyLine: 'property-line',
   propertyCasing: 'property-line-casing',
   stand: 'stand-marker',

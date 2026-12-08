@@ -1,5 +1,5 @@
 // The Map tab's names (docs/DESIGN.md "Map chrome" 8) from the shared rules in
-// packages/design: stand names beside their markers, and area names that give way to stands.
+// packages/design: stand names beside their markers, and zone names that give way to stands.
 import { LABEL_HEIGHT, mapChrome, rectsOverlap, standLabelCandidate } from '@huntclub/design';
 
 import { polygonBounds } from '@huntclub/shared';
@@ -9,14 +9,14 @@ import { SCREENSHOT_GROUND, SCREENSHOT_NOW, screenshotMapData } from '../../scre
 import { NOW, hunterFixture, openStandFixture } from '../../test-utils/mapFixtures';
 import { mapTextScale, maxFontScale } from '../../theme';
 import { screenPoint, type CameraView } from '../geo';
-import { mapLabels, type LabelledArea } from '../mapLabels';
+import { mapLabels, type LabelledZone } from '../mapLabels';
 
 const SIZE = { width: 390, height: 701 };
 const CENTRE = { lat: 40.8, lon: -77.85 };
 const view = (zoom: number): CameraView => ({ center: CENTRE, zoom, bearing: 0 });
 
-/** A square area whose north edge runs `northOf` degrees above the map's centre. */
-const area = (id: number, name: string, northOf: number): LabelledArea => {
+/** A square zone whose north edge runs `northOf` degrees above the map's centre. */
+const zone = (id: number, name: string, northOf: number): LabelledZone => {
   const n = CENTRE.lat + northOf;
   const s = n - 0.002;
   const w = CENTRE.lon - 0.001;
@@ -47,7 +47,7 @@ const standTarget = (zoom: number) => {
 };
 
 describe('mapLabels', () => {
-  /** Close in: the stands' names and the areas' all show. */
+  /** Close in: the stands' names and the zones' all show. */
   const deep = 16;
 
   it('names the stands beside their markers, on the right with room there', () => {
@@ -58,19 +58,19 @@ describe('mapLabels', () => {
     );
   });
 
-  it('leaves an area name where it is when no stand is under it', () => {
-    // North edge far above the stand: its name sits just inside it, `area.drop` px down.
-    const labels = mapLabels([stand], [area(1, 'North 40', 0.001)], view(deep), SIZE, null);
-    expect(labels.areas).toEqual([
+  it('leaves a zone name where it is when no stand is under it', () => {
+    // North edge far above the stand: its name sits just inside it, `zone.drop` px down.
+    const labels = mapLabels([stand], [zone(1, 'North 40', 0.001)], view(deep), SIZE, null);
+    expect(labels.zones).toEqual([
       expect.objectContaining({ id: '1', text: 'North 40', dy: mapChrome.labels.area.drop }),
     ]);
   });
 
-  it('moves an area name off a stand it would cover, so a tap there lands on the stand', () => {
+  it('moves a zone name off a stand it would cover, so a tap there lands on the stand', () => {
     // The north edge just above the stand: the name would sit on the stand's marker.
     const zoom = deep;
-    const edge = area(2, 'Creek Bottom', 0.00002);
-    const [label] = mapLabels([stand], [edge], view(zoom), SIZE, null).areas;
+    const edge = zone(2, 'Creek Bottom', 0.00002);
+    const [label] = mapLabels([stand], [edge], view(zoom), SIZE, null).zones;
     expect(label).toBeDefined();
     expect(label!.dy).not.toBe(mapChrome.labels.area.drop);
     const point = screenPoint(label!.position, view(zoom), SIZE);
@@ -79,19 +79,19 @@ describe('mapLabels', () => {
     expect(rectsOverlap(rect, standTarget(zoom))).toBe(false);
   });
 
-  it('shows no area names below the label zoom', () => {
-    const areas = [area(1, 'North 40', 0.001)];
-    expect(mapLabels([], areas, view(mapChrome.labels.minZoom - 0.5), SIZE, null).areas).toEqual(
+  it('shows no zone names below the label zoom', () => {
+    const zones = [zone(1, 'North 40', 0.001)];
+    expect(mapLabels([], zones, view(mapChrome.labels.minZoom - 0.5), SIZE, null).zones).toEqual(
       [],
     );
-    expect(mapLabels([], areas, view(deep), SIZE, null).areas.map((a) => a.id)).toEqual(['1']);
+    expect(mapLabels([], zones, view(deep), SIZE, null).zones.map((a) => a.id)).toEqual(['1']);
   });
 
   it.each([
     // The square-mile sample fitted to each map: the 390 pt phone's open map, the board's map pane.
     ['the phone', { width: 390, height: 701 }, 13.6],
     ['the clubhouse board', { width: 616, height: 800 }, 14.3],
-  ])("names the club's open stand and areas on its framed ground on %s", (_, size, zoom) => {
+  ])("names the club's open stand and zones on its framed ground on %s", (_, size, zoom) => {
     const [west, south, east, north] = polygonBounds(SAMPLE_PROPERTY.boundary);
     const framed: CameraView = {
       center: { lat: (south + north) / 2, lon: (west + east) / 2 },
@@ -101,7 +101,7 @@ describe('mapLabels', () => {
     const { hunters, openStands } = screenshotMapData(SCREENSHOT_NOW);
     const labels = mapLabels(
       openStands,
-      SCREENSHOT_GROUND.areas,
+      SCREENSHOT_GROUND.zones,
       framed,
       size,
       null,
@@ -111,7 +111,7 @@ describe('mapLabels', () => {
     );
     expect(zoom).toBeGreaterThanOrEqual(mapChrome.labels.minZoom);
     expect([...labels.stands.keys()]).toEqual(openStands.map((s) => s.id));
-    expect(labels.areas.map((a) => a.text).sort()).toEqual(['Creek Bottom', 'North 40']);
+    expect(labels.zones.map((a) => a.text).sort()).toEqual(['Creek Bottom', 'North 40']);
     expect(labels.hunters.size).toBe(hunters.length);
   });
 

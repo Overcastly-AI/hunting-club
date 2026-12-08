@@ -36,7 +36,7 @@ async function openBareClub(answers: PlaceSearchAnswers = {}, addresses: Geocode
   const services = placeSearchFetch(answers);
   vi.stubGlobal('fetch', vi.fn(services.fetch));
   const data = sampleData();
-  await renderSignedIn({ ...data, properties: [], areas: [], stands: [], mapPacks: [], addresses });
+  await renderSignedIn({ ...data, properties: [], zones: [], stands: [], mapPacks: [], addresses });
   return services;
 }
 

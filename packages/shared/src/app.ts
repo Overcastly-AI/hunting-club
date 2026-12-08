@@ -52,7 +52,7 @@ export const ADMIN_PATH = '/app/';
 export const ADMIN_PAGES = {
   club: 'My club',
   roster: 'Roster',
-  stands: 'Stands and areas',
+  stands: 'Stands and zones',
   harvests: 'Harvests',
   maps: 'Map packs',
   billing: 'Billing',

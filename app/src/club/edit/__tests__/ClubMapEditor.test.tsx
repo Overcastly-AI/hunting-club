@@ -1,8 +1,8 @@
 // The club map editor in the app (club admins only): drawing properties and placing,
 // moving and renaming stands, on an in-memory database, a fake club API and a stand-in map.
 import {
-  AREA_NAME_LABEL,
-  AREA_NAME_PROBLEM,
+  ZONE_NAME_LABEL,
+  ZONE_NAME_PROBLEM,
   DELETE_CONFIRM,
   DRAW_SUBJECTS,
   DRAW_TOOLS,
@@ -12,7 +12,7 @@ import {
   EDIT_PILL,
   polygonBounds,
   polygonRings,
-  type Area,
+  type Zone,
   type Polygon,
   type Stand,
   BASEMAP_LAYERS,
@@ -39,6 +39,9 @@ import {
   newStand,
   STAND_MOVE,
   ClubApiRequestError,
+  fixThisZoneNote,
+  suggestedZoneName,
+  zoneProblemWords,
 } from '@huntclub/shared';
 import { mapChrome, sheetLayout, uiThemes, type SheetDetent } from '@huntclub/design';
 import {
@@ -65,7 +68,7 @@ import { a11yProblems, setLargeText } from '../../../test-utils/a11yAudit';
 import { dragSlide } from '../../../test-utils/slideGesture';
 import { clubWrapper } from '../../../test-utils/clubFixture';
 import {
-  area,
+  zone,
   CLUB_ID,
   clubJoinUrl,
   fakeClubApi,
@@ -114,21 +117,21 @@ const SIZE = { width: 390, height: 844 };
 const VIEW = { center: { lon: -90.002, lat: 40.002 }, zoom: 16, bearing: 0 };
 
 /**
- * A phone that synced CLUB_ID (with `areas`) as `role`, then opens the editor with the club API
+ * A phone that synced CLUB_ID (with `zones`) as `role`, then opens the editor with the club API
  * (signed in): online unless `offline`; `demoted`: the club has made the admin a member since.
  */
 async function openEditor(
   role: 'admin' | 'member',
   {
     offline = false,
-    areas = [],
+    zones = [],
     opening,
     demoted = false,
     stands,
     boundary,
   }: {
     offline?: boolean;
-    areas?: Area[];
+    zones?: Zone[];
     opening?: EditorOpening;
     demoted?: boolean;
     /** The club's stands (fakeClubApi's two by default; none for a club not set up yet). */
@@ -143,13 +146,13 @@ async function openEditor(
     admin: admin && !demoted,
     onRoster: true,
     offline,
-    areas,
+    zones,
     ...ground,
   });
   // Demoted since the last sync that reached this phone: the role it shows is the old one, so
   // the club list does not come through (else the sync would bring the new role first).
   if (demoted) cloud.listMyClubs.mockRejectedValue(new ClubApiRequestError('network', 0));
-  const synced = fakeClubApi({ ...PAID, admin, areas, ...ground });
+  const synced = fakeClubApi({ ...PAID, admin, zones, ...ground });
   const { db, wrap } = await clubWrapper(
     { session: fakeSession(true), api: cloud, secrets: memorySecureStorage() },
     () => NOW,
@@ -226,7 +229,7 @@ describe('who sees it', () => {
     const hidden = { includeHiddenElements: true };
     expect(screen.queryByText(editCopy.addProperty, hidden)).toBeNull();
     expect(screen.queryByText(editCopy.addStand, hidden)).toBeNull();
-    expect(screen.queryByText(editCopy.addArea, hidden)).toBeNull();
+    expect(screen.queryByText(editCopy.addZone, hidden)).toBeNull();
     expect(screen.queryByLabelText(EDIT_MENU.open.name, hidden)).toBeNull();
     expect(screen.queryByTestId('map')).toBeNull();
   });
@@ -823,10 +826,10 @@ describe('Delete in the raised sheet (WP report)', () => {
 
   it.each([
     ['stand', editCopy.standHow.placed],
-    ['area', editCopy.lineHow.closed],
+    ['zone', editCopy.lineHow.closed],
   ] as const)('puts Delete %s above the how-to, in view at half', async (noun, how) => {
-    const PLOT = area(101, { name: 'Food Plot', boundary: propertyLinePolygon(SQUARE) });
-    await openEditor('admin', { areas: [PLOT] });
+    const PLOT = zone(101, { name: 'Food Plot', boundary: propertyLinePolygon(SQUARE) });
+    await openEditor('admin', { zones: [PLOT] });
     if (noun === 'stand')
       await fireEvent.press(
         await screen.findByLabelText(editCopy.standMarker(stand(1, 'Creek Stand').name)),
@@ -843,10 +846,18 @@ describe('Delete in the raised sheet (WP report)', () => {
   });
 });
 
-describe('areas', () => {
+describe('zones', () => {
   /** A saved area on the square in the middle of the editor's view. */
-  const PLOT = area(101, { name: 'Food Plot', boundary: propertyLinePolygon(SQUARE) });
+  const PLOT = zone(101, { name: 'Food Plot', boundary: propertyLinePolygon(SQUARE) });
   const PLOT_ROW = EDIT_MENU.edit(PLOT.name);
+  /** The club's property, around the editor's view: every zone here must lie in it. */
+  const HOME: LonLat[] = [
+    [-90.01, 39.99],
+    [-89.99, 39.99],
+    [-89.99, 40.01],
+    [-90.01, 40.01],
+  ];
+  const ON_HOME = { boundary: propertyLinePolygon(HOME) };
 
   /** Opens a saved area from its row in the resting sheet. */
   async function openFromRow(name: string) {
@@ -854,49 +865,54 @@ describe('areas', () => {
     await fireEvent.press(screen.getByLabelText(EDIT_MENU.edit(name)));
   }
 
-  it('draws a new area with the corner tools, names it and saves it through the club API', async () => {
-    const { cloud } = await openEditor('admin');
-    await fromMenu(editCopy.addArea);
-    expect(screen.getByTestId('edit-pill')).toHaveProp('accessibilityLabel', 'Drawing area');
+  it('draws a new zone with the corner tools, names it and saves it through the club API', async () => {
+    const { cloud } = await openEditor('admin', ON_HOME);
+    await fromMenu(editCopy.addZone);
+    expect(screen.getByTestId('edit-pill')).toHaveProp('accessibilityLabel', 'Drawing zone');
     for (const corner of SQUARE) await tapMap(corner);
     expect(screen.getAllByTestId('corner')).toHaveLength(4);
-    expect(screen.getAllByTestId('corner')[0]).toHaveProp('accessibilityHint', 'Area corners');
+    expect(screen.getAllByTestId('corner')[0]).toHaveProp('accessibilityHint', 'Zone corners');
     await fireEvent.press(screen.getByLabelText('Corner 1 of 4, closes the shape'));
-    // Done with no name: the shared name rule, with the name field brought into view.
+    // A new zone is offered the next free "Zone N"; Done with no name: the shared name rule, with
+    // the name field brought into view.
+    await raiseSheet();
+    expect(screen.getByDisplayValue(suggestedZoneName([]))).toBeTruthy();
+    await fireEvent.changeText(screen.getByLabelText(ZONE_NAME_LABEL), '');
     await fireEvent.press(screen.getByText(EDIT_PILL.done));
-    expect(await screen.findByText(AREA_NAME_PROBLEM)).toBeTruthy();
-    expect(cloud.createArea).not.toHaveBeenCalled();
-    await fireEvent.changeText(screen.getByLabelText(AREA_NAME_LABEL), ' Bean Field ');
+    expect(await screen.findByText(ZONE_NAME_PROBLEM)).toBeTruthy();
+    expect(cloud.createZone).not.toHaveBeenCalled();
+    await fireEvent.changeText(screen.getByLabelText(ZONE_NAME_LABEL), ' Bean Field ');
     await fireEvent.press(screen.getByText(EDIT_PILL.done));
     await waitFor(() =>
-      expect(cloud.createArea).toHaveBeenCalledWith(CLUB_ID, {
+      expect(cloud.createZone).toHaveBeenCalledWith(CLUB_ID, {
         name: 'Bean Field',
         boundary: propertyLinePolygon(SQUARE),
+        // Where it lies is the club's to work out (a property made offline has another id there).
         // The mesh id it has on this phone already (the shared rule), proposed to the club.
         meshId: expect.any(Number),
       }),
     );
-    expect(await screen.findByText(editCopy.saved('area', 'sent'))).toBeTruthy();
-    // The new area is in the resting sheet's list, ready to edit again.
+    expect(await screen.findByText(editCopy.saved('zone', 'sent'))).toBeTruthy();
+    // The new zone is in the resting sheet's list, ready to edit again.
     expect(
       screen.getByLabelText(EDIT_MENU.edit('Bean Field'), { includeHiddenElements: true }),
     ).toBeTruthy();
   });
 
-  it('says what an open area still needs, and offers no delete for a new one', async () => {
-    const { cloud } = await openEditor('admin');
-    await fromMenu(editCopy.addArea);
+  it('says what an open zone still needs, and offers no delete for a new one', async () => {
+    const { cloud } = await openEditor('admin', ON_HOME);
+    await fromMenu(editCopy.addZone);
     for (const corner of SQUARE.slice(0, 2)) await tapMap(corner);
     await raiseSheet();
-    expect(screen.queryByText(DELETE_CONFIRM.action('area'))).toBeNull();
-    await fireEvent.changeText(screen.getByLabelText(AREA_NAME_LABEL), 'Bean Field');
+    expect(screen.queryByText(DELETE_CONFIRM.action('zone'))).toBeNull();
+    await fireEvent.changeText(screen.getByLabelText(ZONE_NAME_LABEL), 'Bean Field');
     await fireEvent.press(screen.getByText(EDIT_PILL.done));
-    expect(await screen.findByText(/An area needs at least 3 corners/)).toBeTruthy();
-    expect(cloud.createArea).not.toHaveBeenCalled();
+    expect(await screen.findByText(/A zone needs at least 3 corners/)).toBeTruthy();
+    expect(cloud.createZone).not.toHaveBeenCalled();
   });
 
   it('opens a saved area fitted to the open map, renames it and moves a corner', async () => {
-    const { cloud } = await openEditor('admin', { areas: [PLOT] });
+    const { cloud } = await openEditor('admin', { ...ON_HOME, zones: [PLOT] });
     await mapReady();
     fakeCamera.fitBounds.mockClear();
     await openFromRow(PLOT.name);
@@ -906,53 +922,63 @@ describe('areas', () => {
     expect(screen.getAllByTestId('corner')).toHaveLength(4);
     await raiseSheet();
     expect(screen.getByDisplayValue('Food Plot')).toBeTruthy();
-    await fireEvent.changeText(screen.getByLabelText(AREA_NAME_LABEL), 'Bean Field');
+    await fireEvent.changeText(screen.getByLabelText(ZONE_NAME_LABEL), 'Bean Field');
     await fireEvent.press(screen.getByLabelText('Corner 2 of 4'));
     await fireEvent.press(screen.getByLabelText(editCopy.moveToCross));
     await fireEvent.press(screen.getByText(EDIT_PILL.done));
-    await waitFor(() => expect(cloud.updateArea).toHaveBeenCalled());
-    const [clubId, id, sent] = cloud.updateArea.mock.calls[0]!;
+    await waitFor(() => expect(cloud.updateZone).toHaveBeenCalled());
+    const [clubId, id, sent] = cloud.updateZone.mock.calls[0]!;
     expect([clubId, id, sent.name]).toEqual([CLUB_ID, PLOT.id, 'Bean Field']);
     expect(sent.boundary).not.toEqual(PLOT.boundary);
-    expect(cloud.createArea).not.toHaveBeenCalled();
+    expect(cloud.createZone).not.toHaveBeenCalled();
   });
 
   it('opens a saved area from its name on the map (admins at rest)', async () => {
-    await openEditor('admin', { areas: [PLOT] });
+    await openEditor('admin', { ...ON_HOME, zones: [PLOT] });
     await mapReady();
-    const name = await screen.findByLabelText(editCopy.areaName(PLOT.name));
+    const name = await screen.findByLabelText(editCopy.zoneName(PLOT.name));
     expect(name).toHaveStyle({ minHeight: 48, minWidth: 48 });
     await fireEvent.press(name);
     expect(screen.getAllByTestId('corner')).toHaveLength(4);
     // While editing, names are names only.
-    expect(screen.queryByTestId('area-button')).toBeNull();
+    expect(screen.queryByTestId('zone-button')).toBeNull();
   });
 
   it('deletes a saved area after a confirm step, and Keep it keeps it', async () => {
-    const { cloud } = await openEditor('admin', { areas: [PLOT] });
+    const { cloud } = await openEditor('admin', { ...ON_HOME, zones: [PLOT] });
     await openFromRow(PLOT.name);
     await raiseSheet();
-    await fireEvent.press(screen.getByLabelText(DELETE_CONFIRM.action('area')));
-    expect(screen.getByText(DELETE_CONFIRM.question('area', PLOT.name))).toBeTruthy();
+    await fireEvent.press(screen.getByLabelText(DELETE_CONFIRM.action('zone')));
+    expect(screen.getByText(DELETE_CONFIRM.question('zone', PLOT.name))).toBeTruthy();
     await fireEvent.press(screen.getByText(DELETE_CONFIRM.keep));
-    expect(screen.queryByText(DELETE_CONFIRM.question('area', PLOT.name))).toBeNull();
-    expect(cloud.deleteArea).not.toHaveBeenCalled();
+    expect(screen.queryByText(DELETE_CONFIRM.question('zone', PLOT.name))).toBeNull();
+    expect(cloud.deleteZone).not.toHaveBeenCalled();
 
-    await fireEvent.press(screen.getByLabelText(DELETE_CONFIRM.action('area')));
-    await fireEvent.press(screen.getAllByLabelText(DELETE_CONFIRM.action('area'))[0]!);
-    await waitFor(() => expect(cloud.deleteArea).toHaveBeenCalledWith(CLUB_ID, PLOT.id));
-    expect(await screen.findByText(editCopy.deleted('area', 'sent'))).toBeTruthy();
+    await fireEvent.press(screen.getByLabelText(DELETE_CONFIRM.action('zone')));
+    await fireEvent.press(screen.getAllByLabelText(DELETE_CONFIRM.action('zone'))[0]!);
+    await waitFor(() => expect(cloud.deleteZone).toHaveBeenCalledWith(CLUB_ID, PLOT.id));
+    expect(await screen.findByText(editCopy.deleted('zone', 'sent'))).toBeTruthy();
     expect(screen.queryByLabelText(PLOT_ROW, { includeHiddenElements: true })).toBeNull();
   });
 
-  it('moves the whole area to the cross, far from where it was, keeping its acres (UAT 2026-12-05)', async () => {
-    const { cloud } = await openEditor('admin', { areas: [PLOT] });
+  it('moves the whole zone to the cross, far from where it was, keeping its acres (UAT 2026-12-05)', async () => {
+    // A property that reaches where it goes: a zone must stay on one.
+    const wide: LonLat[] = [
+      [-92, 39.5],
+      [-89.5, 39.5],
+      [-89.5, 42],
+      [-92, 42],
+    ];
+    const { cloud } = await openEditor('admin', {
+      boundary: propertyLinePolygon(wide),
+      zones: [PLOT],
+    });
     await mapReady();
     await openFromRow(PLOT.name);
     // A closed shape has its move handle at its middle, a 48 px target named for what it moves.
     const handle = screen.getByTestId('shape-handle');
     expect(handle).toHaveStyle({ width: 48, height: 48 });
-    expect(handle).toHaveProp('accessibilityLabel', shapeHandleLabel(DRAW_SUBJECTS.area));
+    expect(handle).toHaveProp('accessibilityLabel', shapeHandleLabel(DRAW_SUBJECTS.zone));
     // The map moved a long way (the hunter's own place), then Move shape to the cross.
     const far = { lon: -91.5, lat: 41.25 };
     await fireEvent(screen.getByTestId('map'), 'regionDidChange', {
@@ -960,8 +986,8 @@ describe('areas', () => {
     });
     await fireEvent.press(screen.getByLabelText(DRAW_TOOLS.moveShape));
     await fireEvent.press(screen.getByText(EDIT_PILL.done));
-    await waitFor(() => expect(cloud.updateArea).toHaveBeenCalled());
-    const sent = cloud.updateArea.mock.calls[0]![2].boundary!;
+    await waitFor(() => expect(cloud.updateZone).toHaveBeenCalled());
+    const sent = cloud.updateZone.mock.calls[0]![2].boundary!;
     const cross = groundPoint(
       openMapCross(SIZE, sheetLayout(SIZE, 'peek', 'editor', false), { top: 0, left: 0 }),
       { ...VIEW, center: far },
@@ -975,8 +1001,8 @@ describe('areas', () => {
     expect(shapeAcres(sent)).toBeCloseTo(shapeAcres(PLOT.boundary), 2);
   });
 
-  it('starts the area over to draw it again, and Undo brings it back', async () => {
-    await openEditor('admin', { areas: [PLOT] });
+  it('starts the zone over to draw it again, and Undo brings it back', async () => {
+    await openEditor('admin', { ...ON_HOME, zones: [PLOT] });
     await openFromRow(PLOT.name);
     await raiseSheet();
     await fireEvent.press(screen.getByLabelText(DRAW_TOOLS.clear));
@@ -988,25 +1014,80 @@ describe('areas', () => {
   });
 
   it('saves and deletes offline on the phone, queued for when there is signal', async () => {
-    const { db } = await openEditor('admin', { offline: true, areas: [PLOT] });
-    await fromMenu(editCopy.addArea);
-    for (const corner of SQUARE) await tapMap(corner);
+    const { db } = await openEditor('admin', { ...ON_HOME, offline: true, zones: [PLOT] });
+    await fromMenu(editCopy.addZone);
+    // Beside the plot, not on it (zones never share ground).
+    for (const [lon, lat] of SQUARE) await tapMap([lon + 0.005, lat]);
     await fireEvent.press(screen.getByLabelText(DRAW_TOOLS.close));
     await raiseSheet();
-    await fireEvent.changeText(screen.getByLabelText(AREA_NAME_LABEL), 'Bean Field');
+    await fireEvent.changeText(screen.getByLabelText(ZONE_NAME_LABEL), 'Bean Field');
     await fireEvent.press(screen.getByText(EDIT_PILL.done));
-    expect(await screen.findByText(editCopy.saved('area', 'queued'))).toBeTruthy();
+    expect(await screen.findByText(editCopy.saved('zone', 'queued'))).toBeTruthy();
 
     await openFromRow(PLOT.name);
     await raiseSheet();
-    await fireEvent.press(screen.getByLabelText(DELETE_CONFIRM.action('area')));
-    await fireEvent.press(screen.getAllByLabelText(DELETE_CONFIRM.action('area'))[0]!);
-    expect(await screen.findByText(editCopy.deleted('area', 'queued'))).toBeTruthy();
-    expect(await loadOutbox(db, ['area'])).toHaveLength(2);
+    await fireEvent.press(screen.getByLabelText(DELETE_CONFIRM.action('zone')));
+    await fireEvent.press(screen.getAllByLabelText(DELETE_CONFIRM.action('zone'))[0]!);
+    expect(await screen.findByText(editCopy.deleted('zone', 'queued'))).toBeTruthy();
+    expect(await loadOutbox(db, ['zone'])).toHaveLength(2);
     expect(
       screen.getByLabelText(EDIT_MENU.edit('Bean Field'), { includeHiddenElements: true }),
     ).toBeTruthy();
     expect(screen.queryByLabelText(PLOT_ROW, { includeHiddenElements: true })).toBeNull();
+  });
+
+  it('refuses a zone off the property in the rule’s own words, and never sends it', async () => {
+    const { cloud } = await openEditor('admin', { boundary: propertyLinePolygon(SQUARE) });
+    await fromMenu(editCopy.addZone);
+    // One corner on the property (so it is that property's zone), the rest off it.
+    const crossing: LonLat[] = [
+      [-90.002, 40.002],
+      [-89.995, 40.002],
+      [-89.995, 39.995],
+      [-90.002, 39.995],
+    ];
+    for (const corner of crossing) await tapMap(corner);
+    await fireEvent.press(screen.getByLabelText(DRAW_TOOLS.close));
+    await fireEvent.press(screen.getByText(EDIT_PILL.done));
+    expect(
+      await screen.findByText(zoneProblemWords({ problem: 'outsideProperty', name: 'Oak Ridge' }), {
+        exact: false,
+      }),
+    ).toBeTruthy();
+    expect(cloud.createZone).not.toHaveBeenCalled();
+  });
+
+  it("snaps a corner tapped near a neighbour's corner onto it, so zones meet without overlap", async () => {
+    const { cloud } = await openEditor('admin', { ...ON_HOME, zones: [PLOT] });
+    await fromMenu(editCopy.addZone);
+    // About a metre off the plot's north-east corner, then a box east of it.
+    const [east, north] = [SQUARE[1]![0], SQUARE[0]![1]];
+    const corners: LonLat[] = [
+      [east + 0.00001, north + 0.00001],
+      [east + 0.003, north],
+      [east + 0.003, north - 0.003],
+      [east + 0.00001, north - 0.003],
+    ];
+    for (const corner of corners) await tapMap(corner);
+    await fireEvent.press(screen.getByLabelText(DRAW_TOOLS.close));
+    await fireEvent.press(screen.getByText(EDIT_PILL.done));
+    await waitFor(() => expect(cloud.createZone).toHaveBeenCalled());
+    const sent = cloud.createZone.mock.calls[0]![1].boundary;
+    expect(polygonRings(sent)[0]![0]).toEqual([east, north]);
+  });
+
+  it('flags a zone saved before the rule with Fix this zone, and keeps it', async () => {
+    const OVER = zone(102, { name: 'Over', boundary: propertyLinePolygon(SQUARE) });
+    await openEditor('admin', { ...ON_HOME, zones: [PLOT, OVER] });
+    await fireEvent.press(await screen.findByLabelText(EDIT_MENU.open.name));
+    expect(
+      screen.getByText(fixThisZoneNote({ problem: 'overlapsZone', name: 'Over' }), {
+        includeHiddenElements: true,
+      }),
+    ).toBeTruthy();
+    expect(
+      screen.getByLabelText(EDIT_MENU.edit('Over'), { includeHiddenElements: true }),
+    ).toBeTruthy();
   });
 });
 
@@ -1036,7 +1117,7 @@ describe('accessibility', () => {
     await fromMenu(editCopy.addStand);
     expect(a11yProblems(view.container)).toEqual([]);
     await fireEvent.press(screen.getByText(EDIT_PILL.cancel));
-    await fromMenu(editCopy.addArea);
+    await fromMenu(editCopy.addZone);
     for (const corner of SQUARE) await tapMap(corner);
     await raiseSheet();
     expect(a11yProblems(view.container)).toEqual([]);
@@ -1045,7 +1126,7 @@ describe('accessibility', () => {
 
 describe('opening on an editor (the screenshot mode shots)', () => {
   const pillTitle = () => screen.getByTestId('edit-pill').props.accessibilityLabel as string;
-  const PLOT = area(101, { name: 'Food Plot', boundary: propertyLinePolygon(SQUARE) });
+  const PLOT = zone(101, { name: 'Food Plot', boundary: propertyLinePolygon(SQUARE) });
 
   it('opens on the property, as a tap on its row does', async () => {
     await openEditor('admin', {
@@ -1064,8 +1145,8 @@ describe('opening on an editor (the screenshot mode shots)', () => {
   });
 
   it('opens on a saved area by its name, as a tap on it does', async () => {
-    await openEditor('admin', { areas: [PLOT], opening: { kind: 'area', name: PLOT.name } });
-    await waitFor(() => expect(pillTitle()).toBe(drawTitle(DRAW_SUBJECTS.area)));
+    await openEditor('admin', { zones: [PLOT], opening: { kind: 'zone', name: PLOT.name } });
+    await waitFor(() => expect(pillTitle()).toBe(drawTitle(DRAW_SUBJECTS.zone)));
     expect(screen.getAllByTestId('corner')).toHaveLength(4);
   });
 
@@ -1209,7 +1290,7 @@ describe('finding the land (UAT 2026-12-05: "How am I supposed to find my land o
     await fireEvent.press(screen.getByLabelText(CONTROL_LABELS.layers));
     const hybrid = screen.getByLabelText(BASEMAP_LAYERS.hybrid.label);
     expect(hybrid.props.accessibilityState).toMatchObject({ selected: true });
-    // The editor always draws its stands and areas, and has no hunters or wind.
+    // The editor always draws its stands and zones, and has no hunters or wind.
     expect(screen.getByText('Places and boundaries')).toBeTruthy();
     expect(screen.queryByText('Hunters checked in')).toBeNull();
     expect(screen.queryByText('Wind and your scent')).toBeNull();

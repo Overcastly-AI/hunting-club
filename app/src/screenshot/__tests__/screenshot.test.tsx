@@ -165,8 +165,8 @@ describe('the sample club', () => {
     expect(hasClubFeatures(entitlementOf(club), SCREENSHOT_NOW)).toBe(true);
     const plan = await loadClubPlan(db, club.id);
     expect(plan.properties.map((p) => p.boundary)).toEqual([SAMPLE_PROPERTY.boundary]);
-    expect(plan.areas.map((a) => a.name).sort()).toEqual(
-      Object.values(SAMPLE_PROPERTY.areas)
+    expect(plan.zones.map((a) => a.name).sort()).toEqual(
+      Object.values(SAMPLE_PROPERTY.zones)
         .map((a) => a.name)
         .sort(),
     );
@@ -390,7 +390,7 @@ describe('the shots', () => {
       `${editor}editor`,
       `${editor}editor-line`,
       `${editor}editor-stand`,
-      `${editor}editor-area`,
+      `${editor}editor-zone`,
       `${editor}editor-search`,
     ]);
   });
@@ -507,7 +507,7 @@ describe('the shots', () => {
       editor: 'budget',
       'editor-line': 'budget',
       'editor-stand': 'budget',
-      'editor-area': 'budget',
+      'editor-zone': 'budget',
       'editor-search': 'panel',
     });
   });
@@ -516,9 +516,9 @@ describe('the shots', () => {
     expect(editorShotOpening('editor')).toBeUndefined();
     expect(editorShotOpening('editor-line')).toEqual({ kind: 'property' });
     expect(editorShotOpening('editor-stand')).toEqual({ kind: 'stand' });
-    expect(editorShotOpening('editor-area')).toEqual({
-      kind: 'area',
-      name: SAMPLE_PROPERTY.areas.north.name,
+    expect(editorShotOpening('editor-zone')).toEqual({
+      kind: 'zone',
+      name: SAMPLE_PROPERTY.zones.north.name,
     });
     expect(editorShotOpening('editor-search')).toEqual({ kind: 'search' });
     expect(editorShotOpening('map')).toBeUndefined();

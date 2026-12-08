@@ -41,9 +41,9 @@ type Props = {
   color?: Extract<UiColorName, 'foreground' | 'primary-text'>;
   style?: StyleProp<ViewStyle>;
   testID?: string;
-  /** `none` for a name that takes no taps (an area's), so they reach what is under it. */
+  /** `none` for a name that takes no taps (a zone's), so they reach what is under it. */
   pointerEvents?: 'none' | 'auto';
-  /** Px between letters: an area's name is letter-spaced (`AREA_LABEL_SPACING`). */
+  /** Px between letters: a zone's name is letter-spaced (`AREA_LABEL_SPACING`). */
   letterSpacing?: number;
 };
 

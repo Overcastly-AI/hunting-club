@@ -7,7 +7,7 @@ export const SAMPLE_PLAN = {
   properties: [
     { id: SAMPLE_PROPERTY.name, name: SAMPLE_PROPERTY.name, boundary: SAMPLE_PROPERTY.boundary },
   ],
-  areas: Object.values(SAMPLE_PROPERTY.areas).map((a) => ({ id: a.name, ...a })),
+  zones: Object.values(SAMPLE_PROPERTY.zones).map((a) => ({ id: a.name, ...a })),
   stands: SAMPLE_PROPERTY.stands.map((s) => ({ id: s.name, ...s })),
 };
 
@@ -17,6 +17,6 @@ export const SAMPLE_LINES = SAMPLE_PLAN.properties.map((p) => p.boundary);
 /** The sample as the plan's maths takes it (planBounds, withClubLayers). */
 export const SAMPLE_GEOMETRY = {
   lines: SAMPLE_LINES,
-  areas: SAMPLE_PLAN.areas,
+  zones: SAMPLE_PLAN.zones,
   stands: SAMPLE_PLAN.stands,
 };

@@ -1,7 +1,7 @@
 import { NoClubError } from '../api/types';
 import { decodeChannelSet, encodeChannelSet } from '@huntclub/mesh';
 import {
-  AreaSchema,
+  ZoneSchema,
   ClubApiRequestError,
   ClubSchema,
   ClubSecretResponseSchema,
@@ -24,7 +24,7 @@ describe('fake club API data', () => {
     for (const s of data.stands) expect(() => StandSchema.parse(s)).not.toThrow();
     for (const m of data.mapPacks) expect(() => MapPackSchema.parse(m)).not.toThrow();
     for (const p of data.plans) expect(() => PlanSchema.parse(p)).not.toThrow();
-    for (const a of data.areas) expect(() => AreaSchema.parse(a)).not.toThrow();
+    for (const a of data.zones) expect(() => ZoneSchema.parse(a)).not.toThrow();
     expect(() => SubscriptionSchema.parse(data.subscription)).not.toThrow();
     const secret = await fakeClubClient(data).getClubSecret(data.club!.id);
     expect(() => ClubSecretResponseSchema.parse(secret)).not.toThrow();

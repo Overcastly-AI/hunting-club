@@ -75,8 +75,8 @@ interface Placement {
   mode?: CheckInMode;
   /** The stand's `mesh_id` (uint32, unique within the club). */
   standId?: number;
-  /** The area's `mesh_id` (uint32, unique within the club). */
-  areaId?: number;
+  /** The zone's `mesh_id` (uint32, unique within the club). */
+  zoneId?: number;
   pin?: LatLon;
 }
 
@@ -128,9 +128,9 @@ export interface OverdueAlert extends Base, Placement {
 
 /**
  * A pin, line or area one hunter sends another in a direct message (sent to one node, like a
- * direct text). It lives in that conversation on both phones only: never a club stand, area
+ * direct text). It lives in that conversation on both phones only: never a club stand, zone
  * or property line. `points` are WGS84 degrees, carried at SHARED_SHAPE_PRECISION_DEG; an
- * area's ring is not closed on the wire (no repeated first point).
+ * zone's ring is not closed on the wire (no repeated first point).
  */
 export interface SharedShape extends Base {
   type: AppMessageType.SharedShape;
@@ -207,7 +207,7 @@ export const FIELDS: Readonly<Record<FieldName, FieldSpec>> = {
   time: { kind: 'varint', no: 3, omitZero: true },
   mode: { kind: 'enum', no: 4, values: enumValues(CheckInMode) },
   standId: { kind: 'varint', no: 5 },
-  areaId: { kind: 'varint', no: 6 },
+  zoneId: { kind: 'varint', no: 6 },
   pin: { kind: 'latlon', latNo: 7, lonNo: 8 },
   checkInId: { kind: 'fixed32', no: 9, nonZero: true },
   ackedId: { kind: 'fixed32', no: 9, nonZero: true },
@@ -348,7 +348,7 @@ export interface AppMessageSchema {
 
 const COMMON_FIELDS: readonly FieldName[] = ['id', 'sender', 'time'];
 const COMMON_REQUIRED: readonly FieldName[] = ['id', 'sender'];
-const PLACEMENT_FIELDS: readonly FieldName[] = ['mode', 'standId', 'areaId', 'pin'];
+const PLACEMENT_FIELDS: readonly FieldName[] = ['mode', 'standId', 'zoneId', 'pin'];
 
 export const APP_MESSAGE_SCHEMAS: Readonly<Record<AppMessageType, AppMessageSchema>> = {
   [AppMessageType.CheckIn]: {

@@ -39,11 +39,11 @@ function activeMemberCheck(ctx: Ctx, clubId: string, userId: string): TxItem {
   };
 }
 
-/** Stand and area references must exist in the same club. */
+/** Stand and zone references must exist in the same club. */
 function placeChecks(clubId: string, h: { standId?: string; areaId?: string }): TxItem[] {
   return [
     ...(h.standId ? [{ check: keys.inClub(clubId, 'stand', h.standId), condition: EXISTS }] : []),
-    ...(h.areaId ? [{ check: keys.inClub(clubId, 'area', h.areaId), condition: EXISTS }] : []),
+    ...(h.areaId ? [{ check: keys.inClub(clubId, 'zone', h.areaId), condition: EXISTS }] : []),
   ];
 }
 
@@ -51,7 +51,7 @@ function harvestFailure(e: unknown, notFoundIndex: number): never {
   if (e instanceof TransactionFailed) {
     if (e.failed.has(notFoundIndex)) throw notFound();
     if (e.failed.has(1)) throw new ClubDataError('forbidden');
-    throw new ClubDataError('invalid', 'stand or area not found in this club');
+    throw new ClubDataError('invalid', 'stand or zone not found in this club');
   }
   throw e;
 }

@@ -22,7 +22,7 @@ export type LocalHarvest = {
   placeMode?: CheckInMode;
   placeLabel?: string;
   standMeshId?: number;
-  areaMeshId?: number;
+  zoneMeshId?: number;
   notes?: string;
   sharedWith: SharedWith;
   sharedAt?: number;
@@ -41,7 +41,7 @@ type Row = {
   place_mode: keyof typeof CHECK_IN_MODE_BY_KEY | null;
   place_label: string | null;
   stand_mesh_id: number | null;
-  area_mesh_id: number | null;
+  zone_mesh_id: number | null;
   notes: string | null;
   shared_with: SharedWith;
   shared_at: number | null;
@@ -60,7 +60,7 @@ function fromRow(r: Row): LocalHarvest {
     ...opt('placeMode', r.place_mode === null ? null : CHECK_IN_MODE_BY_KEY[r.place_mode]),
     ...opt('placeLabel', r.place_label),
     ...opt('standMeshId', r.stand_mesh_id),
-    ...opt('areaMeshId', r.area_mesh_id),
+    ...opt('zoneMeshId', r.zone_mesh_id),
     ...opt('notes', r.notes),
     sharedWith: r.shared_with,
     ...opt('sharedAt', r.shared_at),
@@ -79,7 +79,7 @@ export type NewHarvest = Omit<LocalHarvest, 'id'>;
 export async function insertHarvest(db: SqlDatabase, h: NewHarvest, now: number): Promise<string> {
   const row = await db.getFirstAsync<{ id: string }>(
     `INSERT INTO harvests
-       (id, member_id, species, sex, lat, lon, place_mode, place_label, stand_mesh_id, area_mesh_id,
+       (id, member_id, species, sex, lat, lon, place_mode, place_label, stand_mesh_id, zone_mesh_id,
         notes, shared_with, shared_at, harvested_at, updated_at)
      VALUES (${SQL_UUID}, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
      RETURNING id`,
@@ -91,7 +91,7 @@ export async function insertHarvest(db: SqlDatabase, h: NewHarvest, now: number)
     h.placeMode === undefined ? null : CHECK_IN_MODE_KEYS[h.placeMode],
     h.placeLabel ?? null,
     h.standMeshId ?? null,
-    h.areaMeshId ?? null,
+    h.zoneMeshId ?? null,
     h.notes ?? null,
     h.sharedWith,
     h.sharedAt ?? null,
@@ -120,7 +120,7 @@ export async function markShared(
 /** Our own harvests, newest first. */
 export async function listHarvests(db: SqlDatabase): Promise<LocalHarvest[]> {
   const rows = await db.getAllAsync<Row>(
-    `SELECT id, species, sex, lat, lon, place_mode, place_label, stand_mesh_id, area_mesh_id,
+    `SELECT id, species, sex, lat, lon, place_mode, place_label, stand_mesh_id, zone_mesh_id,
             notes, shared_with, shared_at, harvested_at
      FROM harvests WHERE member_id = ? ORDER BY harvested_at DESC, id`,
     SELF_MEMBER_ID,

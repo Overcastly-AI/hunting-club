@@ -23,7 +23,7 @@ import {
   refusedTitle,
 } from '../draw';
 import {
-  areaProblem,
+  zoneShapeProblem,
   propertyLinePolygon,
   propertyLineProblem,
   PROPERTY_LINE_PROBLEMS,
@@ -151,7 +151,7 @@ describe('the corner handles', () => {
 describe('a refused change', () => {
   it('names what did not save, and a delete as not deleted', () => {
     expect(refusedTitle('stand', 'Creek Ladder')).toBe('Stand “Creek Ladder” not saved');
-    expect(refusedTitle('area', 'North 40', true)).toBe('Area “North 40” not deleted');
+    expect(refusedTitle('zone', 'North 40', true)).toBe('Zone “North 40” not deleted');
     expect(refusedTitle('property line', null)).toBe('Property line not saved');
   });
 });
@@ -190,7 +190,7 @@ describe('moving the whole shape', () => {
     expect(propertyLineProblem(propertyLinePolygon(far))).toBe(
       propertyLineProblem(propertyLinePolygon(state.corners)),
     );
-    expect(areaProblem(propertyLinePolygon(far))).toBeNull();
+    expect(zoneShapeProblem(propertyLinePolygon(far))).toBeNull();
   });
 
   it('moves nothing with no corners, and an open shape stays open', () => {
@@ -226,8 +226,8 @@ describe('moving the whole shape', () => {
     expect(DRAW_TOOLS.moveShape).toBe('Move shape to the cross');
     expect(DRAW_TOOLS.clear).toBe('Start over');
     expect(MOVE_SHAPE_HOW).toContain(DRAW_TOOLS.moveShape);
-    expect(shapeHandleLabel(DRAW_SUBJECTS.area)).toBe(
-      'Move the whole area: drag it, or use the arrow keys',
+    expect(shapeHandleLabel(DRAW_SUBJECTS.zone)).toBe(
+      'Move the whole zone: drag it, or use the arrow keys',
     );
   });
 });

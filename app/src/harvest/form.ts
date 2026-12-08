@@ -64,7 +64,7 @@ export function harvestFromDraft(
           ...('standId' in placement && placement.standId
             ? { standMeshId: placement.standId }
             : {}),
-          ...('areaId' in placement && placement.areaId ? { areaMeshId: placement.areaId } : {}),
+          ...('zoneId' in placement && placement.zoneId ? { zoneMeshId: placement.zoneId } : {}),
         }
       : {}),
     sharedWith: 'none',
@@ -81,7 +81,7 @@ export function harvestToShare(h: LocalHarvest): HarvestToShare {
     placement: {
       ...(h.placeMode !== undefined ? { mode: h.placeMode } : {}),
       ...(h.standMeshId ? { standId: h.standMeshId } : {}),
-      ...(h.areaMeshId ? { areaId: h.areaMeshId } : {}),
+      ...(h.zoneMeshId ? { zoneId: h.zoneMeshId } : {}),
       ...(h.pin ? { pin: h.pin } : {}),
     },
   };

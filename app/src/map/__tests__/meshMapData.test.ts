@@ -182,13 +182,13 @@ describe('buildMapData', () => {
     expect(anonymous.hunters[0]).toMatchObject({ displayName: '!2000', initials: '!20' });
   });
 
-  it('names the area for hunters on the move inside one', () => {
+  it('names the zone for hunters on the move inside one', () => {
     const data = buildMapData(
-      snapshot({ checkIns: [checkIn(SAM, CheckInMode.Moving, { areaId: 3 })] }),
-      { area: () => 'North 40' },
+      snapshot({ checkIns: [checkIn(SAM, CheckInMode.Moving, { zoneId: 3 })] }),
+      { zone: () => 'North 40' },
       NOW,
     );
-    expect(data.hunters[0]?.place).toEqual({ kind: 'moving', areaName: 'North 40' });
+    expect(data.hunters[0]?.place).toEqual({ kind: 'moving', zoneName: 'North 40' });
   });
 
   it('counts radios heard in the last 10 minutes, not ours', () => {
@@ -230,14 +230,14 @@ describe('buildMapData open stands', () => {
     ]);
   });
 
-  it('leaves every free stand open for a hunter on the move, at a spot or in an area', () => {
+  it('leaves every free stand open for a hunter on the move, at a spot or in a zone', () => {
     const data = buildMapData(
       snapshot({
         stands: CLUB_STANDS,
         checkIns: [
           checkIn(SAM, CheckInMode.Moving),
           checkIn(DALE, CheckInMode.Spot, { pin: { lat: 40.81, lon: -77.84 } }),
-          checkIn(ME, CheckInMode.Area, { areaId: 9 }),
+          checkIn(ME, CheckInMode.Zone, { zoneId: 9 }),
         ],
       }),
       {},

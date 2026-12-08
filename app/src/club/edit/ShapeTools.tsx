@@ -25,8 +25,8 @@ import { editCopy } from './copy';
 /**
  * The drawing mode's pieces (docs/DESIGN.md "Map chrome" 7): the pill with its title and
  * buttons, the open map's cross, and the sheet's draw bar and words. The club map editor draws
- * the property line and areas with them, and a direct message's composer draws the pin, line or
- * area it shares, so both draw the same way on iOS and Android.
+ * the property line and zones with them, and a direct message's composer draws the pin, line or
+ * zone it shares, so both draw the same way on iOS and Android.
  */
 
 /** The editor's pill's bottom, from the map's top. */
@@ -90,7 +90,7 @@ export function openMapCross(
 /**
  * The open map's padding on the screen (openMapInsets, the web's rule): under the pill (the
  * map's width here), clear of the sheet, `pad` in from each edge, inside the safe area (`safe`,
- * with the map's top). A drawing map fits a ground or an area into it.
+ * with the map's top). A drawing map fits a ground or a zone into it.
  */
 export function openMapPadding(
   sheet: SheetLayout,
@@ -110,8 +110,8 @@ export function openMapPadding(
 export type Panel = { status: string; actions: ReactNode; body: ReactNode };
 
 /**
- * Drawing a shape (the property line, an area): the count, the tools (the web's draw bar), how,
- * the subject's own fields (an area's name and delete), and what to fix.
+ * Drawing a shape (the property line, a zone): the count, the tools (the web's draw bar), how,
+ * the subject's own fields (a zone's name and delete), and what to fix.
  */
 export function shapePanel(props: {
   subject: DrawSubject;

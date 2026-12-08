@@ -18,7 +18,7 @@ import { placeOf } from '../map/place';
 export type BoardEntry = {
   node: number;
   name: string;
-  /** Stand, spot or area name, or "On the move". */
+  /** Stand, spot or zone name, or "On the move". */
   place: string;
   /** When they checked in (ms). */
   since: number;

@@ -16,7 +16,6 @@ import {
   propertyProblem,
   propertyProblemWords,
   suggestedPropertyName,
-  zonesWithin,
 } from '../properties';
 import {
   PROPERTY_LINE_PROBLEMS,
@@ -96,7 +95,7 @@ describe('the property rule (propertyProblem)', () => {
     const found = propertyProblem({ boundary: smaller }, [], [zone]);
     expect(found).toEqual({ problem: 'leavesZoneOutside', name: 'North 40' });
     expect(propertyProblemWords(found!)).toBe(
-      'The line leaves the area “North 40” outside the property. Draw the line around it, or change that area first.',
+      'The line leaves the zone “North 40” outside the property. Draw the line around it, or change that zone first.',
     );
   });
 
@@ -160,16 +159,6 @@ describe('a property as the editors save it (checkProperty)', () => {
   it('suggests the club’s name for its first property', () => {
     expect(suggestedPropertyName('Oak Ridge', 0)).toBe('Oak Ridge');
     expect(suggestedPropertyName('Oak Ridge', 1)).toBe('');
-  });
-});
-
-describe("a property's zones (zonesWithin)", () => {
-  it('are the active areas inside its saved line, and none for a new property', () => {
-    const inside = { ...named('North 40', box(-89.998, 40.002, 0.004)), active: true };
-    const off = { ...named('Creek', box(-89.95, 40.002, 0.004)), active: true };
-    const gone = { ...named('Old', box(-89.998, 40.002, 0.004)), active: false };
-    expect(zonesWithin([inside, off, gone], home)).toEqual([inside]);
-    expect(zonesWithin([inside], undefined)).toEqual([]);
   });
 });
 

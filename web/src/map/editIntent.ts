@@ -1,10 +1,10 @@
-// What another page asked My club's map to open: Stands and areas has no editor of its own (stands
-// are placed and areas drawn on the map), so its "Add stand", "Draw area" and "Edit on My club"
+// What another page asked My club's map to open: Stands and zones has no editor of its own (stands
+// are placed and zones drawn on the map), so its "Add stand", "Draw zone" and "Edit on My club"
 // leave a note here and go to My club, which opens that editor once the club's places load.
 
 export interface EditIntent {
-  kind: 'stand' | 'area';
-  /** The stand or area to edit; null adds a new one. */
+  kind: 'stand' | 'zone';
+  /** The stand or zone to edit; null adds a new one. */
   id: string | null;
 }
 

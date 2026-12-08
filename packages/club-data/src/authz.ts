@@ -3,7 +3,7 @@
  * same rules as the former Postgres RLS policies (supabase/, PR #5):
  *
  * - Members, including guests whose pass hasn't expired, read their own club.
- * - Admins update the club, manage properties, stands, areas, invites and the roster, and read
+ * - Admins update the club, manage properties, stands, zones, invites and the roster, and read
  *   and write the club secret (radio key).
  * - Members edit only their own profile fields and may leave.
  * - Subscriptions: admins read; only the service writes. Stripe events, plans,
@@ -70,7 +70,7 @@ export const POLICIES = {
 
   manageInvites: activeAdmin,
 
-  /** Properties, areas and stands (members need them offline for the map and check-in). */
+  /** Properties, zones and stands (members need them offline for the map and check-in). */
   readPlaces: activeMember,
   /** Look up a street address through the club API (the web's geocode route, to the Census). */
   searchAddress: activeMember,

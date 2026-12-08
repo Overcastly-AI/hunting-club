@@ -27,11 +27,11 @@ import {
   PropertySchema,
   type PropertyUpdate,
   PropertyUpdateSchema,
-  type AreaCreate,
-  AreaCreateSchema,
-  AreaSchema,
-  type AreaUpdate,
-  AreaUpdateSchema,
+  type ZoneCreate,
+  ZoneCreateSchema,
+  ZoneSchema,
+  type ZoneUpdate,
+  ZoneUpdateSchema,
   HarvestSchema,
   ClubSchema,
   type ClubUpdate,
@@ -194,16 +194,16 @@ export function createClubApiClient(options: ClubApiClientOptions) {
     /** Admin: removes a stand. */
     deleteStand: (clubId: string, id: string) =>
       call('DELETE', API_PATHS.stand, { clubId, id }, z.undefined()),
-    listAreas: (clubId: string) => call('GET', API_PATHS.areas, club(clubId), z.array(AreaSchema)),
-    /** Admin: adds an area (its shape checked by the shared rule first). */
-    createArea: async (clubId: string, area: AreaCreate) =>
-      call('POST', API_PATHS.areas, club(clubId), AreaSchema, AreaCreateSchema.parse(area)),
-    /** Admin: renames an area or redraws it. */
-    updateArea: async (clubId: string, id: string, patch: AreaUpdate) =>
-      call('PATCH', API_PATHS.area, { clubId, id }, AreaSchema, AreaUpdateSchema.parse(patch)),
-    /** Admin: removes an area. */
-    deleteArea: (clubId: string, id: string) =>
-      call('DELETE', API_PATHS.area, { clubId, id }, z.undefined()),
+    listZones: (clubId: string) => call('GET', API_PATHS.zones, club(clubId), z.array(ZoneSchema)),
+    /** Admin: adds a zone (its shape checked by the shared rule first). */
+    createZone: async (clubId: string, zone: ZoneCreate) =>
+      call('POST', API_PATHS.zones, club(clubId), ZoneSchema, ZoneCreateSchema.parse(zone)),
+    /** Admin: renames a zone or redraws it. */
+    updateZone: async (clubId: string, id: string, patch: ZoneUpdate) =>
+      call('PATCH', API_PATHS.zone, { clubId, id }, ZoneSchema, ZoneUpdateSchema.parse(patch)),
+    /** Admin: removes a zone. */
+    deleteZone: (clubId: string, id: string) =>
+      call('DELETE', API_PATHS.zone, { clubId, id }, z.undefined()),
     /** The club's harvests the caller may see (their own, plus everyone's shared ones). */
     listHarvests: (clubId: string) =>
       call('GET', API_PATHS.harvests, club(clubId), z.array(HarvestSchema)),

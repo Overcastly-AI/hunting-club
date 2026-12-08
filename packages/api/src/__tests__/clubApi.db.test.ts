@@ -12,6 +12,7 @@ import {
   PROPERTY_PROBLEMS,
   type Property,
   propertyLinePolygon,
+  ZONE_PROBLEMS,
 } from '@huntclub/shared';
 import { cognitoVerifier } from '../auth';
 import type { StripeApi } from '../billing';
@@ -244,7 +245,7 @@ describe('invites', () => {
   });
 });
 
-describe('stands, areas and harvests', () => {
+describe('stands, zones and harvests', () => {
   it('admin creates a stand with a server-assigned mesh id; members read; clients cannot set it', async () => {
     const path = `/clubs/${oak()}/stands`;
     const stand = { name: 'Field Blind', type: 'ground_blind', lat: 40, lon: -90 };
@@ -262,14 +263,87 @@ describe('stands, areas and harvests', () => {
     expect((await call('DELETE', `${path}/${created.body.id}`, { as: 'ada' })).status).toBe(204);
   });
 
-  it('areas and shared harvests', async () => {
-    expect((await call('GET', `/clubs/${oak()}/areas`, { as: 'gus' })).body).toHaveLength(1);
+  it('zones and shared harvests', async () => {
+    expect((await call('GET', `/clubs/${oak()}/zones`, { as: 'gus' })).body).toHaveLength(1);
     const logged = await call('POST', `/clubs/${oak()}/harvests`, {
       as: 'max',
       body: { species: 'whitetail', harvestedAt: w.clock.inDays(0) },
     });
     expect(logged).toMatchObject({ status: 201, body: { userId: w.user('max'), shared: true } });
     expect((await call('GET', `/clubs/${oak()}/harvests`, { as: 'gus' })).body).toHaveLength(1);
+  });
+});
+
+describe('zones', () => {
+  /** A small box in Home Farm's north-west corner (the triangle POLYGON). */
+  const corner = (i: number) =>
+    propertyLinePolygon([
+      [-90 + i * 0.001, 40.008],
+      [-89.999 + i * 0.001, 40.008],
+      [-89.999 + i * 0.001, 40.009],
+      [-90 + i * 0.001, 40.009],
+    ]);
+
+  it('refuses a zone that breaks the rule with 400, in the rule’s words', async () => {
+    const path = `/clubs/${oak()}/zones`;
+    const [north40] = (await call('GET', path, { as: 'ada' })).body as { id: string }[];
+    // North 40 covers the whole property: a new zone anywhere on it overlaps.
+    const res = await call('POST', path, {
+      as: 'ada',
+      body: { name: 'Zone 2', boundary: corner(1) },
+    });
+    expect(res).toMatchObject({
+      status: 400,
+      body: { error: { code: 'invalid', message: ZONE_PROBLEMS.overlapsZone('North 40') } },
+    });
+    await call('PATCH', `${path}/${north40!.id}`, { as: 'ada', body: { boundary: corner(0) } });
+    const made = await call('POST', path, {
+      as: 'ada',
+      body: { name: 'Zone 2', boundary: corner(1) },
+    });
+    expect(made).toMatchObject({ status: 201, body: { name: 'Zone 2' } });
+    const off = await call('POST', path, {
+      as: 'ada',
+      body: {
+        name: 'Off',
+        boundary: propertyLinePolygon([
+          [-80, 30],
+          [-79.99, 30],
+          [-79.99, 30.01],
+        ]),
+      },
+    });
+    expect(off).toMatchObject({
+      status: 400,
+      body: { error: { message: ZONE_PROBLEMS.outsideProperty() } },
+    });
+  });
+
+  it('still serves apps from before zones at /areas, and their stands’ areaId', async () => {
+    const old = `/clubs/${oak()}/areas`;
+    const zones = (await call('GET', `/clubs/${oak()}/zones`, { as: 'max' })).body;
+    expect((await call('GET', old, { as: 'max' })).body).toEqual(zones);
+    const [north40] = zones as { id: string }[];
+    await call('PATCH', `${old}/${north40!.id}`, { as: 'ada', body: { boundary: corner(0) } });
+    // An old app sends no propertyId: the zone gets the property it is drawn in.
+    const made = await call('POST', old, {
+      as: 'ada',
+      body: { name: 'Old app', boundary: corner(2) },
+    });
+    expect(made).toMatchObject({ status: 201, body: { propertyId: w.property('Home Farm') } });
+    // An old app's stand sends and reads its zone as areaId: taken, dropped, worked out on reads.
+    const stand = await call('POST', `/clubs/${oak()}/stands`, {
+      as: 'ada',
+      body: {
+        name: 'Old Ladder',
+        type: 'ladder',
+        lat: 40.0085,
+        lon: -89.9975,
+        areaId: north40!.id,
+      },
+    });
+    expect(stand).toMatchObject({ status: 201, body: { areaId: made.body.id } });
+    expect((await call('DELETE', `${old}/${made.body.id}`, { as: 'ada' })).status).toBe(204);
   });
 });
 

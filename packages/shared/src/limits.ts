@@ -4,7 +4,7 @@
 /** Longest club name, in characters (the club schema and the invite link's club name). */
 export const CLUB_NAME_MAX = 80;
 
-/** Longest stand or area name, in characters (the place schemas and the editors' name fields). */
+/** Longest stand or zone name, in characters (the place schemas and the editors' name fields). */
 export const PLACE_NAME_MAX = 60;
 
 /**

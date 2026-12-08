@@ -1,13 +1,15 @@
-// Drawing a shape on the club map (the property line, an area), on the web admin and in the app:
+// Drawing a shape on the club map (the property line, a zone), on the web admin and in the app:
 // the corners, whether the shape is closed, the selected corner and the undo history, plus the
 // words both say about it. Pure, so it is tested without a browser or a phone; each editor turns
 // taps, drags and keys into these actions. Whether a line may be saved is the shared rule
-// (propertyLineProblem, areaProblem), never a copy of it.
+// (propertyLineProblem, zoneShapeProblem), never a copy of it.
 import type { Polygon } from './fields';
 import { polygonRings, type Ring } from './maps';
 import {
-  AREA_PROBLEMS,
-  areaProblem,
+  SHARED_AREA_PROBLEMS,
+  shapeProblem,
+  ZONE_SHAPE_PROBLEMS,
+  zoneShapeProblem,
   PROPERTY_LINE_LIMITS,
   PROPERTY_LINE_PROBLEMS,
   propertyLinePolygon,
@@ -182,10 +184,10 @@ export const canMoveShape = (state: DrawState) => state.corners.length > 0;
  */
 export const showsShapeHandle = (state: DrawState) => state.closed;
 
-/** The handle's group on the map, spoken: "The whole area". */
+/** The handle's group on the map, spoken: "The whole zone". */
 export const shapeHandleLayer = (subject: Pick<DrawSubject, 'noun'>) => `The whole ${subject.noun}`;
 
-/** The handle's spoken name: "Move the whole area: drag it, or use the arrow keys". */
+/** The handle's spoken name: "Move the whole zone: drag it, or use the arrow keys". */
 export const shapeHandleLabel = (subject: Pick<DrawSubject, 'noun'>) =>
   `Move the whole ${subject.noun}: drag it, or use the arrow keys`;
 
@@ -212,7 +214,7 @@ export const drawnPolygon = (state: DrawState): Polygon => propertyLinePolygon(s
 
 /**
  * Why the drawn shape cannot be saved yet, or null when it can: open, else the shared `rule`
- * (the property line's by default; an area's is areaProblem).
+ * (the property line's by default; a zone's is zoneShapeProblem).
  */
 export function drawProblem<P extends string = PropertyLineProblem>(
   state: DrawState,
@@ -240,7 +242,20 @@ export const DRAW_SUBJECTS = {
     rule: propertyLineProblem,
     problems: PROPERTY_LINE_PROBLEMS,
   },
-  area: { noun: 'area', corners: 'Area corners', rule: areaProblem, problems: AREA_PROBLEMS },
+  /** A zone: its shape (its property and neighbours are checked on Done: checkZone). */
+  zone: {
+    noun: 'zone',
+    corners: 'Zone corners',
+    rule: zoneShapeProblem,
+    problems: ZONE_SHAPE_PROBLEMS,
+  },
+  /** An area shared in a direct message (a chat shape, never a club zone): the shape rule. */
+  area: {
+    noun: 'area',
+    corners: 'Area corners',
+    rule: shapeProblem,
+    problems: SHARED_AREA_PROBLEMS,
+  },
 } as const satisfies Record<string, DrawSubject>;
 
 /** What an open shape still needs before it can be saved. */
@@ -261,11 +276,11 @@ const capitalized = (noun: string) => `${noun.charAt(0).toUpperCase()}${noun.sli
 /** What a save says once it went through: "Stand saved", "Property line saved". */
 export const savedTitle = (noun: string) => `${capitalized(noun)} saved`;
 
-/** What a delete says once it went through: "Area deleted". */
+/** What a delete says once it went through: "Zone deleted". */
 export const deletedTitle = (noun: string) => `${capitalized(noun)} deleted`;
 
 /**
- * What a change the club API refused says: "Stand “Creek Ladder” not saved", "Area “North 40”
+ * What a change the club API refused says: "Stand “Creek Ladder” not saved", "Zone “North 40”
  * not deleted", "Property line not saved".
  */
 export const refusedTitle = (noun: string, name: string | null, deleted = false) =>
@@ -301,24 +316,24 @@ export const MOVE_SHAPE_HOW = `To move the whole shape, drag its middle handle, 
 
 /**
  * What an admin can start on the club map (docs/DESIGN.md "Map chrome" 7: the web's "+" menu
- * and the app editor's resting sheet): add a stand, an area or a property (its name and line).
+ * and the app editor's resting sheet): add a stand, a zone or a property (its name and line).
  */
 export const EDIT_MENU = {
   /** The menu's button: its visible word, and its full name (spoken, the tooltip). */
   open: { label: 'Add', name: 'Add or edit on the map' },
   addStand: 'Add stand',
-  addArea: 'Add area',
+  addZone: 'Add zone',
   addProperty: 'Add property',
   /** A saved place's row, which opens it in its editor: "Edit North 40". */
   edit: (name: string) => `Edit ${name}`,
 } as const;
 
 /**
- * Deleting a stand or an area: a Delete button, then a confirm step that names what goes, the
+ * Deleting a stand or a zone: a Delete button, then a confirm step that names what goes, the
  * same on the web and in the app.
  */
 export const DELETE_CONFIRM = {
-  /** "Delete area": the first button, and the one that confirms. */
+  /** "Delete zone": the first button, and the one that confirms. */
   action: (noun: string) => `Delete ${noun}`,
   /** "Delete North 40? This cannot be undone." */
   question: (noun: string, name: string) =>

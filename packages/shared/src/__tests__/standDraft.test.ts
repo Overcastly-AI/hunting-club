@@ -43,7 +43,7 @@ describe('save errors', () => {
     expect(saveError(new ClubApiRequestError('forbidden', 403), 'stand')).toBe(
       'Only club admins can change the stand.',
     );
-    expect(saveError(new ClubApiRequestError('invalid', 400, 'Too small'), 'area')).toBe(
+    expect(saveError(new ClubApiRequestError('invalid', 400, 'Too small'), 'zone')).toBe(
       'Too small',
     );
     expect(saveError(new ClubApiRequestError('network', 0), 'stand')).toMatch(/No connection/);
@@ -56,8 +56,8 @@ describe('save errors', () => {
     expect(saveError(new ClubApiRequestError('club_inactive', 403), 'stand')).toBe(
       'Club features are paused until the club renews.',
     );
-    expect(saveError(new ClubApiRequestError('not_found', 404), 'area')).toBe(
-      'The area is no longer on the club map.',
+    expect(saveError(new ClubApiRequestError('not_found', 404), 'zone')).toBe(
+      'The zone is no longer on the club map.',
     );
     expect(saveError(new ClubApiRequestError('conflict', 409), 'stand')).toBe(
       'It conflicts with what the club already has.',
@@ -68,7 +68,7 @@ describe('save errors', () => {
     expect(refusalWords({ code: 'forbidden', message: 'forbidden' }, 'property line')).toBe(
       saveError(new ClubApiRequestError('forbidden', 403), 'property line'),
     );
-    expect(refusalWords({ code: 'invalid', message: 'Too small' }, 'area')).toBe('Too small');
+    expect(refusalWords({ code: 'invalid', message: 'Too small' }, 'zone')).toBe('Too small');
   });
 
   it("words a refusal of the hunter's own change (their name) by their membership", () => {

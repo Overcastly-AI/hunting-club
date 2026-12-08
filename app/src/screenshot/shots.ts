@@ -126,13 +126,13 @@ export const mapShotState = (shot: string | undefined): MapShotState | undefined
 /**
  * The club map editor as the sample club's admin (PRs 128 and 134): at rest (on Hybrid, with its
  * Layers, Find me and Search group), then each editor it opens as an admin reaches it (the
- * property line, a new stand at the cross, the North 40 area), all held to the budget as the
+ * property line, a new stand at the cross, the North 40 zone), all held to the budget as the
  * web's editors are; and Search for a place open (a panel over the map, reported only).
  */
 export const EDITOR_SHOTS = {
   editor: {
     opening: null,
-    caption: 'Club map editor at rest on Hybrid: the property, areas and stands, with place names',
+    caption: 'Club map editor at rest on Hybrid: the property, zones and stands, with place names',
     coverage: 'budget',
   },
   'editor-line': {
@@ -145,9 +145,9 @@ export const EDITOR_SHOTS = {
     caption: 'Club map editor: placing a new stand at the cross',
     coverage: 'budget',
   },
-  'editor-area': {
-    opening: { kind: 'area', name: SAMPLE_PROPERTY.areas.north.name },
-    caption: `Club map editor: the ${SAMPLE_PROPERTY.areas.north.name} area`,
+  'editor-zone': {
+    opening: { kind: 'zone', name: SAMPLE_PROPERTY.zones.north.name },
+    caption: `Club map editor: the ${SAMPLE_PROPERTY.zones.north.name} zone`,
     coverage: 'budget',
   },
   'editor-search': {
@@ -238,7 +238,7 @@ export const SCREENSHOT_SHOTS = [
   editorShot('editor'),
   editorShot('editor-line'),
   editorShot('editor-stand'),
-  editorShot('editor-area'),
+  editorShot('editor-zone'),
   editorShot('editor-search'),
 ] as const;
 

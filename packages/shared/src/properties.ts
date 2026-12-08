@@ -29,7 +29,7 @@ export type PropertyProblem =
   | PropertyLineProblem
   /** It shares ground with another of the club's properties. */
   | 'overlapsProperty'
-  /** A redrawn line leaves one of the property's zones (areas) outside it. */
+  /** A redrawn line leaves one of the property's zones (zones) outside it. */
   | 'leavesZoneOutside'
   /** The club already has as many properties as it may. */
   | 'tooMany';
@@ -45,7 +45,7 @@ export const PROPERTY_PROBLEMS: Record<PropertyProblem, (name?: string) => strin
   overlapsProperty: (name) =>
     `This line overlaps ${name ?? 'another property'}. A club's properties never share ground: move the line off it.`,
   leavesZoneOutside: (name) =>
-    `The line leaves the ${DRAW_SUBJECTS.area.noun} ${name ? `“${name}” ` : ''}outside the property. Draw the line around it, or change that ${DRAW_SUBJECTS.area.noun} first.`,
+    `The line leaves the ${DRAW_SUBJECTS.zone.noun} ${name ? `“${name}” ` : ''}outside the property. Draw the line around it, or change that ${DRAW_SUBJECTS.zone.noun} first.`,
   tooMany: () => `A club can have up to ${PROPERTIES_PER_CLUB_MAX} properties.`,
 };
 
@@ -85,17 +85,6 @@ export function propertyProblem(
   return null;
 }
 
-/**
- * A property's zones as the club API and the editors check a redrawn line against: until zones
- * carry their property (Milestone 16), the club's active areas inside its line as saved (none for
- * a new property).
- */
-export const zonesWithin = <Z extends { boundary: Shape; active?: boolean }>(
-  areas: readonly Z[],
-  savedLine: Shape | undefined,
-): Z[] =>
-  savedLine ? areas.filter((a) => a.active !== false && shapeWithin(a.boundary, savedLine)) : [];
-
 /** Whether a club with `count` properties may add another. */
 export const canAddProperty = (count: number) => count < PROPERTIES_PER_CLUB_MAX;
 
@@ -133,16 +122,16 @@ export function clubWithProperties(
   return { ...rest, acreage: clubAcres(active), boundary: active[0]!.boundary };
 }
 
-/** A property's name among the areas' on a map (placed by the same rule), under an id no area has. */
+/** A property's name among the zones' on a map (placed by the same rule), under an id no zone has. */
 const PROPERTY_LABEL = 'property:';
 export const propertyLabelId = (propertyId: string) => `${PROPERTY_LABEL}${propertyId}`;
 
-/** The property a map name is of (`propertyLabelId`), or null for an area's. */
+/** The property a map name is of (`propertyLabelId`), or null for a zone's. */
 export const propertyOfLabelId = (labelId: string): string | null =>
   labelId.startsWith(PROPERTY_LABEL) ? labelId.slice(PROPERTY_LABEL.length) : null;
 
 /**
- * The club's properties as names to place with the areas' on a map (the app's and the web's):
+ * The club's properties as names to place with the zones' on a map (the app's and the web's):
  * each line's name and acreage (`propertyLabel`), under its `propertyLabelId`.
  */
 export const propertyNamePlaces = <B extends Shape>(

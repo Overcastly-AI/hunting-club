@@ -95,22 +95,22 @@ describe('check-in', () => {
     expect(air.log.at(-1)!.data.payload.length).toBeLessThan(40);
   });
 
-  it('allows stand and area only for clubs', async () => {
+  it('allows stand and zone only for clubs', async () => {
     const { phones } = await party({ size: 2 });
     expect(() => phones[0]!.checkIns.checkIn({ mode: CheckInMode.Stand, standId: 4 })).toThrow(
       CheckInError,
     );
-    expect(() => phones[0]!.checkIns.checkIn({ mode: CheckInMode.Area, areaId: 2 })).toThrow(
+    expect(() => phones[0]!.checkIns.checkIn({ mode: CheckInMode.Zone, zoneId: 2 })).toThrow(
       CheckInError,
     );
 
     const club = new CheckInController({ client: phones[0]!.client }, { clubModes: true });
     club.checkIn({ mode: CheckInMode.Stand, standId: 4 });
-    club.checkIn({ mode: CheckInMode.Area, areaId: 2 });
+    club.checkIn({ mode: CheckInMode.Zone, zoneId: 2 });
     await tick(1000);
     expect(phones[1]!.board.get(phones[0]!.client.myNodeNum)).toMatchObject({
-      mode: CheckInMode.Area,
-      areaId: 2,
+      mode: CheckInMode.Zone,
+      zoneId: 2,
     });
   });
 
@@ -119,7 +119,7 @@ describe('check-in', () => {
     const c = phones[0]!.checkIns;
     expect(() => c.checkOut()).toThrow('Not checked in');
     expect(() => c.checkIn({ mode: CheckInMode.Stand, standId: 0 })).toThrow('Pick a stand');
-    expect(() => c.checkIn({ mode: CheckInMode.Area, areaId: 0 })).toThrow('Pick an area');
+    expect(() => c.checkIn({ mode: CheckInMode.Zone, zoneId: 0 })).toThrow('Pick a zone');
     expect(() => c.checkIn({ mode: CheckInMode.Spot } as never)).toThrow('A spot needs a location');
   });
 
@@ -241,7 +241,7 @@ describe('check-out takes the hunter off every phone, for good', () => {
 describe('a club place renumbered (its derived mesh id claimed first elsewhere)', () => {
   const DERIVED = 0x8000_1234;
   const COUNTED = 7;
-  const renumbered = { stands: new Map([[DERIVED, COUNTED]]), areas: new Map([[DERIVED, 8]]) };
+  const renumbered = { stands: new Map([[DERIVED, COUNTED]]), zones: new Map([[DERIVED, 8]]) };
 
   it('re-announces our check-in at that stand once, under the new id, keeping its times', async () => {
     const { phones, air } = await party({ size: 2, clubModes: true });
@@ -269,14 +269,14 @@ describe('a club place renumbered (its derived mesh id claimed first elsewhere)'
     expect(onAir(air, AppMessageType.CheckOut)).toEqual([]);
   });
 
-  it('re-announces an area, and the area named while on the move', async () => {
+  it('re-announces a zone, and the zone named while on the move', async () => {
     const { phones, air } = await party({ size: 2, clubModes: true });
     const c = phones[0]!.checkIns;
-    c.checkIn({ mode: CheckInMode.Moving, areaId: DERIVED });
+    c.checkIn({ mode: CheckInMode.Moving, zoneId: DERIVED });
     c.renumber(renumbered);
     await tick(1000);
-    expect(onAir(air, AppMessageType.CheckIn).at(-1)).toMatchObject({ areaId: 8 });
-    expect(c.current!.placement).toEqual({ mode: CheckInMode.Moving, areaId: 8 });
+    expect(onAir(air, AppMessageType.CheckIn).at(-1)).toMatchObject({ zoneId: 8 });
+    expect(c.current!.placement).toEqual({ mode: CheckInMode.Moving, zoneId: 8 });
   });
 
   it('with no radio link yet, names the new id at once and announces it when the radio is ready', async () => {
@@ -347,8 +347,8 @@ describe('a club place renumbered (its derived mesh id claimed first elsewhere)'
     expect(c.renumber(renumbered)).toBeNull();
     c.checkIn({ mode: CheckInMode.Stand, standId: 3 });
     expect(c.renumber(renumbered)).toBeNull();
-    // A stand's renumbering never moves an area check-in with the same number, or a spot.
-    c.checkIn({ mode: CheckInMode.Area, areaId: COUNTED });
+    // A stand's renumbering never moves a zone check-in with the same number, or a spot.
+    c.checkIn({ mode: CheckInMode.Zone, zoneId: COUNTED });
     expect(c.renumber({ stands: new Map([[COUNTED, 9]]) })).toBeNull();
     c.checkIn({ mode: CheckInMode.Spot, pin: HOME });
     expect(c.renumber(renumbered)).toBeNull();

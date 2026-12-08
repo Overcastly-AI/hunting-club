@@ -1,4 +1,4 @@
-// What the club plan is drawn on, as My club and Stands and areas choose it: the layer choices
+// What the club plan is drawn on, as My club and Stands and zones choose it: the layer choices
 // this browser remembers (the basemap, each overlay's switch and opacity), and the club's newest
 // ready map pack of the chosen basemap's base. The map draws both with MapLibre (engine.ts): the
 // catalog's style read through our tile host (the CSP's MAP_TILE_ORIGINS), and the pack read

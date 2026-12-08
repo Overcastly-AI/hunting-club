@@ -28,6 +28,7 @@ import {
   draftOf,
   isNewPlacement,
   placementFrom,
+  zoneHere,
   type CheckInDraft,
 } from './placement';
 import { SendStatusText } from './SendStatusText';
@@ -38,16 +39,17 @@ import { Alert, Button, ListSection, RadioGroup, RadioGroupItem, TextField } fro
 /** The title over the modes, before you check in. */
 export const WHERE_ARE_YOU_HUNTING = 'Where are you hunting?';
 
-/** Each mode's icon: a ladder stand, an area's outline, a pin, footprints. */
+/** Each mode's icon: a ladder stand, a zone's outline, a pin, footprints. */
 export const MODE_ICONS: Record<CheckInMode, LucideIcon> = {
   [CheckInMode.Stand]: STAND_ICON_COMPONENTS.LadderStand,
-  [CheckInMode.Area]: Pentagon,
+  [CheckInMode.Zone]: Pentagon,
   [CheckInMode.Spot]: MapPin,
   [CheckInMode.Moving]: Footprints,
 };
 
-/** Modes that need to know where you are before the slider is ready (or to sort stands). */
-const LOCATES: readonly CheckInMode[] = [CheckInMode.Spot, CheckInMode.Stand];
+/** Modes that need to know where you are before the slider is ready (or to sort stands, or to
+ * suggest the zone you are in). */
+const LOCATES: readonly CheckInMode[] = [CheckInMode.Spot, CheckInMode.Stand, CheckInMode.Zone];
 
 /**
  * "Slide to check in at Oak Ridge" once a place is picked, else "Slide to check in";
@@ -64,11 +66,11 @@ export const CHECKED_IN = 'Checked in';
 export const NOT_AT_A_STAND = 'Not at a stand';
 
 /**
- * The header while checked in: the stand's (or area's) real name; at a spot or on the move,
+ * The header while checked in: the stand's (or zone's) real name; at a spot or on the move,
  * "Not at a stand" over the spot's name or On the move.
  */
 export function checkedInHeading(place: HunterPlace): { title: string; detail: string | null } {
-  return place.kind === 'stand' || place.kind === 'area'
+  return place.kind === 'stand' || place.kind === 'zone'
     ? { title: placeLabel(place), detail: null }
     : { title: NOT_AT_A_STAND, detail: placeLabel(place) };
 }
@@ -78,7 +80,7 @@ export const BACK_TO_MAP = 'Back to the map';
 
 /**
  * Check In (docs/DESIGN.md, Check In), opened from the map's sheet: a peek of the map, then
- * where you are hunting (at a stand, in an area, right here or on the move), the club's stands
+ * where you are hunting (at a stand, in a zone, right here or on the move), the club's stands
  * nearest first, when an overdue alert would go out, and the slider. Stands are optional: every
  * mode works without one. `onCheckedIn` runs after a check-in is sent (not a change of mode),
  * e.g. for the name prompt; `onClose` goes back to the map.
@@ -96,7 +98,7 @@ export function CheckInScreen({
   const club = radio?.audience === 'club' ? radio.club : undefined;
   // Who is in each stand now, as heard over the mesh: a taken stand shows who and can't be picked.
   const clubStands = useClubStands(radio);
-  // Another phone changed the club's stands or areas and this phone hasn't synced them yet.
+  // Another phone changed the club's stands or zones and this phone hasn't synced them yet.
   const mapBehind = useClubMapBehind();
   const choices = checkInChoices(!!club);
   // Opens on where you are checked in now, so nothing reads as a change until you pick one.
@@ -119,13 +121,22 @@ export function CheckInScreen({
   const standHint =
     club && draft.mode === CheckInMode.Stand && !result.ok ? result.missing : undefined;
 
+  /** In a zone picks the zone you are standing in, when we know, until you pick another. */
+  const suggestZone = (here: LatLon | undefined) => {
+    const zoneId = club ? zoneHere(club.zones, here) : undefined;
+    if (zoneId === undefined) return;
+    setDraft((d) => (d.mode === CheckInMode.Zone && d.zoneId === undefined ? { ...d, zoneId } : d));
+  };
   const choose = async (mode: CheckInMode) => {
     setDraft((d) => ({ ...d, mode }));
+    let here = pin;
     if (LOCATES.includes(mode) && !pin) {
       setLocating(true);
-      setPin((await ensureLocationPermission()) ?? undefined);
+      here = (await ensureLocationPermission()) ?? undefined;
+      setPin(here);
       setLocating(false);
     }
+    suggestZone(here);
   };
 
   const missing = !result.ok ? (locating ? 'Getting your location…' : result.missing) : undefined;
@@ -133,8 +144,8 @@ export function CheckInScreen({
   const pickedName =
     picked?.mode === CheckInMode.Stand
       ? names.stand?.(picked.standId)
-      : picked?.mode === CheckInMode.Area
-        ? names.area?.(picked.areaId)
+      : picked?.mode === CheckInMode.Zone
+        ? names.zone?.(picked.zoneId)
         : undefined;
   const note = overdueNote(
     current?.checkedInAt ?? now,
@@ -195,7 +206,7 @@ export function CheckInScreen({
 
           {club &&
           mapBehind &&
-          (draft.mode === CheckInMode.Stand || draft.mode === CheckInMode.Area) ? (
+          (draft.mode === CheckInMode.Stand || draft.mode === CheckInMode.Zone) ? (
             <Alert variant="info">{clubCopy.section.mapBehind}</Alert>
           ) : null}
 
@@ -214,13 +225,13 @@ export function CheckInScreen({
             </View>
           ) : null}
 
-          {club && draft.mode === CheckInMode.Area ? (
+          {club && draft.mode === CheckInMode.Zone ? (
             <RadioGroup
-              value={draft.areaId}
-              onValueChange={(areaId) => setDraft((d) => ({ ...d, areaId }))}
+              value={draft.zoneId}
+              onValueChange={(zoneId) => setDraft((d) => ({ ...d, zoneId }))}
             >
-              {club.areas.map((area) => (
-                <RadioGroupItem key={area.meshId} value={area.meshId} label={area.name} />
+              {club.zones.map((zone) => (
+                <RadioGroupItem key={zone.meshId} value={zone.meshId} label={zone.name} />
               ))}
             </RadioGroup>
           ) : null}

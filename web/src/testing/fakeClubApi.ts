@@ -15,8 +15,8 @@ import {
   CheckoutRequestSchema,
   ClubCreateRequestSchema,
   ClubUpdateSchema,
-  AreaCreateSchema,
-  AreaUpdateSchema,
+  ZoneCreateSchema,
+  ZoneUpdateSchema,
   canAddProperty,
   clubWithProperties,
   PROPERTY_PROBLEMS,
@@ -24,7 +24,9 @@ import {
   propertyProblemWords,
   PropertyCreateSchema,
   PropertyUpdateSchema,
-  zonesWithin,
+  zoneOnGround,
+  zoneProblemWords,
+  zonesOfProperty,
   StandCreateSchema,
   StandUpdateSchema,
   type CodeChallenge,
@@ -43,7 +45,7 @@ import {
   propertyLinePolygon,
   InviteCreateSchema,
   MemberProfileUpdateSchema,
-  type Area,
+  type Zone,
   type Club,
   type Harvest,
   type Invite,
@@ -64,7 +66,7 @@ export interface FakeClubData {
   /** The club's properties (each with its line and its own map packs). */
   properties: Property[];
   stands: Stand[];
-  areas: Area[];
+  zones: Zone[];
   subscription: Subscription | null;
   plans: Plan[];
   harvests: Harvest[];
@@ -80,7 +82,7 @@ const timestamps = { createdAt: SAMPLE_RECORD_TIME, updatedAt: SAMPLE_RECORD_TIM
 const userId = (n: number) => `3c8e1f2a-4b5d-4e6f-8a9b-0c1d2e3f4a${String(n).padStart(2, '0')}`;
 const SAMPLE = sampleClubRecords();
 const STAND_OAK = SAMPLE.stands.find((s) => s.name === 'Big Oak Ladder')!.id;
-const AREA_NORTH = SAMPLE.areas.find((a) => a.name === SAMPLE_PROPERTY.areas.north.name)!.id;
+const ZONE_NORTH = SAMPLE.zones.find((a) => a.name === SAMPLE_PROPERTY.zones.north.name)!.id;
 
 function harvest(
   n: number,
@@ -98,7 +100,7 @@ function harvest(
     sex,
     shared: true,
     harvestedAt,
-    ...(standId ? { standId, areaId: AREA_NORTH } : {}),
+    ...(standId ? { standId, areaId: ZONE_NORTH } : {}),
     ...(n === 1 ? { notes: '=8 point, "big" one' } : {}),
     ...timestamps,
   };
@@ -130,7 +132,7 @@ export function sampleData(): FakeClubData {
     role,
     ...timestamps,
   });
-  const { club, properties, areas, stands } = sampleClubRecords();
+  const { club, properties, zones, stands } = sampleClubRecords();
   return {
     club,
     properties,
@@ -139,7 +141,7 @@ export function sampleData(): FakeClubData {
       { ...member(2, 'Ruth Keller', 'RK', 'member'), nodeId: 0x3fe10b7d },
       { ...member(3, 'Sam Ortiz', 'SO', 'guest'), expiresAt: '2026-12-31T00:00:00.000Z' },
     ],
-    areas,
+    zones,
     invites: [],
     stands,
     harvests: [
@@ -215,7 +217,7 @@ export function withSecondProperty(data = sampleData()): FakeClubData {
   return { ...data, properties: [...data.properties, second], mapPacks: [...data.mapPacks, pack] };
 }
 
-/** The next radio id in a list of properties, stands or areas (never reused, as the club service assigns them). */
+/** The next radio id in a list of properties, stands or zones (never reused, as the club service assigns them). */
 const nextMeshId = (places: readonly { meshId: number }[]) =>
   Math.max(0, ...places.map((p) => p.meshId)) + 1;
 
@@ -244,9 +246,19 @@ export function fakeClubClient(data: FakeClubData = sampleData()): ClubApiClient
   /** The club service's own check of a property's line among the club's others (the shared rule). */
   const checkLine = (property: Pick<Property, 'boundary'>, id?: string) => {
     const others = data.properties.filter((p) => p.active && p.id !== id);
-    const saved = id ? findProperty(id).boundary : undefined;
-    const found = propertyProblem(property, others, zonesWithin(data.areas, saved));
+    const itsZones = id ? zonesOfProperty(data.zones, data.properties, id) : [];
+    const found = propertyProblem(property, others, itsZones);
     if (found) throw new ClubApiRequestError('invalid', 400, propertyProblemWords(found));
+  };
+  /**
+   * The club service's own check of an active zone (the shared rule, `zoneOnGround`), refused in
+   * its words; the property it belongs to (the one it names, else where it lies).
+   */
+  const homeZone = <Z extends Pick<Zone, 'boundary' | 'active'> & Partial<Zone>>(zone: Z): Z => {
+    if (zone.active === false) return zone;
+    const { property, found } = zoneOnGround(zone, data.properties, data.zones);
+    if (found) throw new ClubApiRequestError('invalid', 400, zoneProblemWords(found));
+    return { ...zone, propertyId: property!.id };
   };
   return {
     // As the route: a street address only, then the ones starting with its house number.
@@ -385,7 +397,7 @@ export function fakeClubClient(data: FakeClubData = sampleData()): ClubApiClient
       return invite;
     },
     listStands: async () => data.stands,
-    listAreas: async () => data.areas,
+    listZones: async () => data.zones,
     // Places: inputs through the shared schemas, ids and radio ids from the "server".
     async createStand(clubId, stand) {
       const now = new Date().toISOString();
@@ -411,29 +423,29 @@ export function fakeClubClient(data: FakeClubData = sampleData()): ClubApiClient
     async deleteStand(_clubId, id) {
       data.stands = data.stands.filter((s) => s.id !== id);
     },
-    async createArea(clubId, area) {
+    async createZone(clubId, zone) {
       const now = new Date().toISOString();
-      const created: Area = {
+      const created: Zone = homeZone({
         id: crypto.randomUUID(),
         clubId,
-        meshId: nextMeshId(data.areas),
-        ...AreaCreateSchema.parse(area),
+        meshId: nextMeshId(data.zones),
+        ...ZoneCreateSchema.parse(zone),
         createdAt: now,
         updatedAt: now,
-      };
-      data.areas = [...data.areas, created];
+      });
+      data.zones = [...data.zones, created];
       return created;
     },
-    async updateArea(_clubId, id, patch) {
-      const fields = AreaUpdateSchema.parse(patch);
-      const area = data.areas.find((a) => a.id === id);
-      if (!area) throw new ClubApiRequestError('not_found', 404);
-      const updated = { ...area, ...fields, updatedAt: new Date().toISOString() };
-      data.areas = data.areas.map((a) => (a.id === id ? updated : a));
+    async updateZone(_clubId, id, patch) {
+      const fields = ZoneUpdateSchema.parse(patch);
+      const zone = data.zones.find((a) => a.id === id);
+      if (!zone) throw new ClubApiRequestError('not_found', 404);
+      const updated = homeZone({ ...zone, ...fields, updatedAt: new Date().toISOString() });
+      data.zones = data.zones.map((a) => (a.id === id ? updated : a));
       return updated;
     },
-    async deleteArea(_clubId, id) {
-      data.areas = data.areas.filter((a) => a.id !== id);
+    async deleteZone(_clubId, id) {
+      data.zones = data.zones.filter((a) => a.id !== id);
     },
     listHarvests: async () => data.harvests,
     getEntitlement: async (clubId) => entitlementFor(clubId, data.subscription ?? undefined),

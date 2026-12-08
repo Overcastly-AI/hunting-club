@@ -39,7 +39,7 @@ export type MapNode = Pick<
   position?: { latitudeI?: number; longitudeI?: number; time?: number };
 };
 
-/** Names this phone knows for members, stands and areas (local DB). All optional. */
+/** Names this phone knows for members, stands and zones (local DB). All optional. */
 export type MapNames = PlaceNames & {
   member?: (node: number) => { displayName: string; initials: string } | undefined;
 };

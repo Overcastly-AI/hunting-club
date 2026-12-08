@@ -1,6 +1,6 @@
 /**
  * The club's stand list version over the mesh (docs/SPEC.md "StandListVersion": a version number
- * only; the full list syncs via cloud). After an admin's stand or area edit reaches the club, the
+ * only; the full list syncs via cloud). After an admin's stand or zone edit reaches the club, the
  * admin's phone says so on the club channel; another member's phone that hears a version newer
  * than its own copy of the list knows to sync (or, with no signal, that its map is behind).
  *

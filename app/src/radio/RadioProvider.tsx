@@ -150,7 +150,7 @@ export function RadioProvider({
       ...(options.hiddenClubChannels ? { hiddenClubChannels: options.hiddenClubChannels } : {}),
     });
   }, [services, options]);
-  // The club's views (stands, areas, grace time) are new after setClub: render them.
+  // The club's views (stands, zones, grace time) are new after setClub: render them.
   const subscribe = useCallback(
     (onChange: () => void) => services?.on('change', onChange) ?? noServices,
     [services],
@@ -167,7 +167,7 @@ export function RadioProvider({
     [services, setupStatus],
   );
 
-  // The map shows live party members while there is a link, with the club's stand and area names
+  // The map shows live party members while there is a link, with the club's stand and zone names
   // as they are now (a club reload gives a new mapRadio, so this runs again).
   const names = services?.names;
   useEffect(() => {

@@ -36,7 +36,7 @@ const facts = (drawer: HTMLElement) =>
 const closed = () => waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
 
 describe('stand details on the club map', () => {
-  it("opens from a stand's marker with its name, type, status and area (never coordinates), and closes with the close button", async () => {
+  it("opens from a stand's marker with its name, type, status and zone (never coordinates), and closes with the close button", async () => {
     const data = sampleData();
     const stand = sampleStand(data, 'Big Oak Ladder');
     const { marker } = await openMyClub(data, stand);

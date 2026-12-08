@@ -9,7 +9,7 @@ import {
 } from '@huntclub/design';
 import type { LatLon } from '@huntclub/mesh';
 import {
-  AREA_NAME_LABEL,
+  ZONE_NAME_LABEL,
   asksToFindLand,
   CLUB_MAP_LAYER_CHOICES,
   FIND_YOUR_LAND,
@@ -31,7 +31,7 @@ import {
   type PlaceResult,
   acresText,
   canAddProperty,
-  checkArea,
+  checkZone,
   checkProperty,
   checkStand,
   DELETE_CONFIRM,
@@ -50,7 +50,12 @@ import {
   PROPERTY_PROBLEMS,
   propertyLabel,
   suggestedPropertyName,
-  zonesWithin,
+  zonesOfProperty,
+  snapDrawAction,
+  zoneSnapTargets,
+  suggestedZoneName,
+  zoneFindings,
+  fixThisZoneNote,
   PUT_AT_CROSS,
   saveError,
   STAND_PLACE_STEP,
@@ -88,7 +93,16 @@ import {
   type CameraRef,
   type ViewStateChangeEvent,
 } from '@maplibre/maplibre-react-native';
-import { Crosshair, Move, Pencil, Pentagon, Plus, Trash2, Undo2 } from 'lucide-react-native';
+import {
+  Crosshair,
+  Move,
+  Pencil,
+  Pentagon,
+  Plus,
+  Trash2,
+  TriangleAlert,
+  Undo2,
+} from 'lucide-react-native';
 import { useCallback, useEffect, useEffectEvent, useRef, useState, type ReactNode } from 'react';
 import {
   Text,
@@ -103,7 +117,7 @@ import { OptionButtons } from '../../components/OptionButtons';
 import { MapStyleThemeProvider } from '../../map/mapStyleTheme';
 import { useMapStyle } from '../../map/useMapStyle';
 import { clubPacksFor, propertyBounds } from '../../map/clubGround';
-import { AreaNames, AreasLayer } from '../../map/components/AreasLayer';
+import { ZoneNames, ZonesLayer } from '../../map/components/ZonesLayer';
 import { DetentSheet } from '../../map/components/DetentSheet';
 import { LayersSheet } from '../../map/components/LayersSheet';
 import { GROUP_WIDTH, MapControls } from '../../map/components/MapControls';
@@ -123,7 +137,7 @@ import { makeUiStyles, spacing, uiText, useTextScale } from '../../theme';
 import { useClub, useClubMapPacks, type EditOutcome } from '../ClubProvider';
 import { entitlementOf } from '../entitlement';
 import { RefusedEdits } from '../RefusedEdits';
-import type { ClubPlan, PlanArea, PlanProperty, PlanStand } from '../store';
+import type { ClubPlan, PlanZone, PlanProperty, PlanStand } from '../store';
 import { editCopy } from './copy';
 import { Cross } from './Cross';
 import { CornerHandles, DrawnShape, ShapeHandle, StandHandle, StandMarker } from './EditLayers';
@@ -147,15 +161,15 @@ import type { MapFrame } from './useMapDrag';
 import { Alert, Button, TextField } from '../../ui';
 
 /**
- * What the admin is changing: one property, one stand or one area (new or saved). A property has
- * its name and its deeded acres (typed, or blank for its line's); an area its name; a saved one
+ * What the admin is changing: one property, one stand or one zone (new or saved). A property has
+ * its name and its deeded acres (typed, or blank for its line's); a zone its name; a saved one
  * its Delete step (DeleteStep).
  */
 type Edit =
   | { kind: 'property'; propertyId?: string; name: string; acres: string; draw: DrawState }
   /** `deleting`: opened by its menu's Delete, at the confirm step. */
   | { kind: 'stand'; draft: StandDraft; deleting?: boolean }
-  | { kind: 'area'; areaId?: string; name: string; draw: DrawState };
+  | { kind: 'zone'; zoneId?: string; name: string; draw: DrawState };
 
 /**
  * What the editor can open on, as an admin would reach it from the editor at rest: a property (a
@@ -167,24 +181,27 @@ type Edit =
 export type EditorOpening =
   | { kind: 'property'; name?: string }
   | { kind: 'stand' }
-  | { kind: 'area'; name: string }
+  | { kind: 'zone'; name: string }
   | { kind: 'search' };
 
 /** The editor's panels over the map at rest: Layers, or Search for a place. */
 type EditorPanel = 'layers' | 'search' | null;
 
 /**
- * The picker's rows the editor leaves out: it always draws the club's stands and areas (they are
+ * The picker's rows the editor leaves out: it always draws the club's stands and zones (they are
  * what it edits), and it shows no hunters or wind.
  */
 const EDITOR_HIDDEN_LAYERS = ['stands', 'areas', 'hunters', 'scent'] as const;
 
-/** Starts the area editor: a new area, or a saved one with its name and corners. */
-const areaEdit = (area?: PlanArea): Edit => ({
-  kind: 'area',
-  ...(area ? { areaId: area.id } : {}),
-  name: area?.name ?? '',
-  draw: startDrawing(area?.boundary),
+/**
+ * Starts the zone editor: a new zone (with its suggested name, the next free "Zone N"), or a
+ * saved one with its name and corners.
+ */
+const zoneEdit = (zone: PlanZone | undefined, suggestedName: string): Edit => ({
+  kind: 'zone',
+  ...(zone ? { zoneId: zone.id } : {}),
+  name: zone?.name ?? suggestedName,
+  draw: startDrawing(zone?.boundary),
 });
 
 /** Starts the property editor: a new property (with its suggested name), or a saved one. */
@@ -210,9 +227,9 @@ const typeOf = (label: string) =>
  * Show more away, and its line: tap the map (or move it and use Add corner) to add corners, drag a
  * corner or use Move corner to the cross to move it, Remove corner, Undo, and a tap on the first
  * corner closes the shape. A stand: Add stand, then tap the map or Put at the cross; drag it to
- * move it; its name and type are a Show more away, and Done raises them if one is missing. An
- * area: Add area (or tap an area's name, or its row in the sheet) draws it with the property
- * line's tools; its name is a Show more away. A saved stand or area can be deleted after a
+ * move it; its name and type are a Show more away, and Done raises them if one is missing. A
+ * zone: Add zone (or tap a zone's name, or its row in the sheet) draws it with the property
+ * line's tools; its name is a Show more away. A saved stand or zone can be deleted after a
  * confirm step, which leads the raised sheet. At rest a hold on a stand picks it up (StandHold,
  * the shared standMove.ts): drag it and let go to move it, with Undo in the peek; let go where it
  * was for its menu in the sheet (Move, Edit, Delete). Move picks it up to drag, tap the map or Put
@@ -241,10 +258,10 @@ export function ClubMapEditor({
     loadPlan,
     saveProperty,
     saveStand,
-    saveArea,
+    saveZone,
     deleteProperty,
     deleteStand,
-    deleteArea,
+    deleteZone,
   } = useClub();
   const club = clubs.find((c) => c.id === clubId);
   const canEdit = club?.role === 'admin' && hasClubFeatures(entitlementOf(club), now());
@@ -314,7 +331,7 @@ export function ClubMapEditor({
   const atCross = frame ? groundPoint(cross, frame.view, frame.size) : null;
 
   // Where the editor opens: the shared mapOpening (the club's ground; else you, when location is
-  // already allowed and the phone has a fix; else where the phone last was; else the area saved
+  // already allowed and the phone has a fix; else where the phone last was; else the zone saved
   // here last; else the phone's region, where it asks the admin to find their land). Find me (the
   // reset) goes to the shared mapResetTarget.
   const { position: you, locate } = useYourLocation({ watchIfAllowed: true });
@@ -322,7 +339,7 @@ export function ClubMapEditor({
   const ground = plan
     ? propertyBounds({
         properties: plan.properties,
-        areas: plan.areas,
+        zones: plan.zones,
         packs: basemapPacks.length ? basemapPacks : ownPacks,
         stands: plan.stands.map((s) => ({ position: { lat: s.lat, lon: s.lon } })),
       })
@@ -384,7 +401,7 @@ export function ClubMapEditor({
    * A saved area's or property's editor fits its shape into the open map, so its corners spread
    * out.
    */
-  const begin = (next: Edit | null, fit?: { boundary: PlanArea['boundary'] }) => {
+  const begin = (next: Edit | null, fit?: { boundary: PlanZone['boundary'] }) => {
     setEdit(next);
     setMenuId(null);
     setLift(null);
@@ -394,7 +411,7 @@ export function ClubMapEditor({
     setNameError(null);
     if (next) setMessage(null);
     setDetent('peek');
-    // The editor opens at its peek, so the area fits the open map above (or beside) the peek.
+    // The editor opens at its peek, so the zone fits the open map above (or beside) the peek.
     const peek = sheetLayout(sheetMap, 'peek', 'editor', short);
     if (fit)
       setFit({
@@ -416,10 +433,10 @@ export function ClubMapEditor({
   useEffect(() => {
     if (editing) lookForYouOnce();
   }, [editing]);
-  const editArea = (area: PlanArea) => begin(areaEdit(area), area);
-  const openArea = (id: string) => {
-    const area = plan?.areas.find((a) => a.id === id);
-    if (area) editArea(area);
+  const editZone = (zone: PlanZone) => begin(zoneEdit(zone, ''), zone);
+  const openZone = (id: string) => {
+    const zone = plan?.zones.find((a) => a.id === id);
+    if (zone) editZone(zone);
   };
   const editProperty = (property?: PlanProperty, loaded = plan) =>
     begin(
@@ -440,9 +457,14 @@ export function ClubMapEditor({
     setError(message);
     if (message) reveal();
   };
+  /** A drawing step; a zone's added or moved corner snaps onto its neighbours and property line. */
   const dispatch = (action: DrawAction) => {
     setError(null);
-    setEdit((e) => (e && e.kind !== 'stand' ? { ...e, draw: drawReducer(e.draw, action) } : e));
+    const step =
+      edit?.kind === 'zone' && plan
+        ? snapDrawAction(action, zoneSnapTargets(plan.properties, plan.zones, edit.zoneId))
+        : action;
+    setEdit((e) => (e && e.kind !== 'stand' ? { ...e, draw: drawReducer(e.draw, step) } : e));
   };
   const placeStand = (to: LatLon) =>
     setEdit((e) => (e?.kind === 'stand' ? { ...e, draft: { ...e.draft, ...to } } : e));
@@ -526,24 +548,27 @@ export function ClubMapEditor({
       // The shared property rules (its name, acres, line, the club's other properties and its
       // zones), as the club API checks them: a property they refuse is never saved.
       const { propertyId } = edit;
-      const saved = plan?.properties.find((p) => p.id === propertyId);
       const checked = checkProperty(
         edit,
         plan?.properties.filter((p) => p.id !== propertyId) ?? [],
-        zonesWithin(plan?.areas ?? [], saved?.boundary),
+        propertyId ? zonesOfProperty(plan?.zones ?? [], plan?.properties ?? [], propertyId) : [],
       );
       if (typeof checked === 'string') return fail(checked);
       return void finish(DRAW_SUBJECTS.property.noun, () =>
         saveProperty(clubId, { propertyId, fields: checked }),
       );
     }
-    if (edit.kind === 'area') {
-      // The shared area rules first (its name, then its shape): an area they refuse is never saved.
-      const checked = checkArea(edit.name, edit.draw);
+    if (edit.kind === 'zone') {
+      // The shared zone rules first (its name, then its shape): a zone they refuse is never saved.
+      const { zoneId } = edit;
+      const checked = checkZone(edit.name, edit.draw, {
+        properties: plan?.properties ?? [],
+        zones: plan?.zones ?? [],
+        editingId: zoneId,
+      });
       if (typeof checked === 'string') return fail(checked);
-      const { areaId } = edit;
-      return void finish(DRAW_SUBJECTS.area.noun, () =>
-        saveArea(clubId, { areaId, fields: checked }),
+      return void finish(DRAW_SUBJECTS.zone.noun, () =>
+        saveZone(clubId, { zoneId, fields: checked }),
       );
     }
     // The shared stand schema first: a stand it refuses is never saved.
@@ -583,8 +608,8 @@ export function ClubMapEditor({
     } else if (on.kind === 'stand') addStand();
     else if (on.kind === 'search') setOverMap('search');
     else {
-      const area = loaded.areas.find((a) => a.name === on.name);
-      if (area) editArea(area);
+      const zone = loaded.zones.find((a) => a.name === on.name);
+      if (zone) editZone(zone);
     }
   });
   useEffect(() => {
@@ -609,18 +634,18 @@ export function ClubMapEditor({
   const stands = standsShown(plan?.stands ?? [], lift ?? placing);
   const menuStand = menuId ? plan?.stands.find((s) => s.id === menuId) : undefined;
   const moving = lift?.via === 'move' ? lift : null;
-  const editingArea = edit?.kind === 'area' ? edit.areaId : undefined;
-  const shownAreas = plan?.areas.filter((a) => a.id !== editingArea) ?? [];
+  const editingZone = edit?.kind === 'zone' ? edit.zoneId : undefined;
+  const shownZones = plan?.zones.filter((a) => a.id !== editingZone) ?? [];
   const editingProperty = edit?.kind === 'property' ? (edit.propertyId ?? '') : undefined;
   const shownProperties = plan?.properties.filter((p) => p.id !== editingProperty) ?? [];
-  // The properties' and areas' names where they fit (the shared rule, as on the Map tab), clear
+  // The properties' and zones' names where they fit (the shared rule, as on the Map tab), clear
   // of the stands and never under the sheet (`sheetCovers`). At rest each opens its property or
-  // area; while editing they are names only.
+  // zone; while editing they are names only.
   const labels =
     frame && plan
       ? mapLabels(
           plan.stands.map((s) => ({ id: s.id, name: s.name, type: s.type, position: s })),
-          [...shownAreas, ...propertyNamePlaces(shownProperties)],
+          [...shownZones, ...propertyNamePlaces(shownProperties)],
           frame.view,
           frame.size,
           null,
@@ -628,17 +653,17 @@ export function ClubMapEditor({
           [],
           0,
           textScale,
-        ).areas
+        ).zones
       : [];
   const placedNames = splitPropertyNames(labels);
-  const areaName = (id: string) => plan?.areas.find((a) => a.id === id)?.name ?? '';
+  const zoneName = (id: string) => plan?.zones.find((a) => a.id === id)?.name ?? '';
   const propertyName = (labelId: string) =>
     plan?.properties.find((p) => p.id === propertyOfLabelId(labelId))?.name ?? '';
   const subject: DrawSubject | null =
     edit?.kind === 'property'
       ? DRAW_SUBJECTS.property
-      : edit?.kind === 'area'
-        ? DRAW_SUBJECTS.area
+      : edit?.kind === 'zone'
+        ? DRAW_SUBJECTS.zone
         : null;
   const title = moving
     ? STAND_MOVE.title(moving.name)
@@ -658,7 +683,7 @@ export function ClubMapEditor({
         : !edit
           ? restPanel({
               properties: plan?.properties ?? [],
-              areas: plan?.areas ?? [],
+              zones: plan?.zones ?? [],
               message,
               ...(undo ? { onUndo: () => void saveMove(undoMove(undo), true) } : {}),
               busy,
@@ -667,8 +692,8 @@ export function ClubMapEditor({
               onProperty: openProperty,
               onAddProperty: () => editProperty(),
               onAddStand: addStand,
-              onAddArea: () => begin(areaEdit()),
-              onArea: openArea,
+              onAddZone: () => begin(zoneEdit(undefined, suggestedZoneName(plan?.zones ?? []))),
+              onZone: openZone,
             })
           : edit.kind !== 'stand'
             ? shapePanel({
@@ -678,9 +703,9 @@ export function ClubMapEditor({
                 atCross,
                 error,
                 fields:
-                  edit.kind === 'area' ? (
+                  edit.kind === 'zone' ? (
                     <TextField
-                      label={AREA_NAME_LABEL}
+                      label={ZONE_NAME_LABEL}
                       value={edit.name}
                       maxLength={PLACE_NAME_MAX}
                       onFocus={() => setDetent('full')}
@@ -715,14 +740,14 @@ export function ClubMapEditor({
                 nameError,
                 error,
               });
-  // A saved stand or area: its Delete step leads the sheet, so at half it is in view above the
+  // A saved stand or zone: its Delete step leads the sheet, so at half it is in view above the
   // how-to and the fields, never under them (the peek, and so the map's budget, is unchanged).
   const deleting = !edit
     ? null
     : edit.kind === 'stand' && edit.draft.id
       ? { id: edit.draft.id, noun: STAND_NOUN, name: edit.draft.name, remove: deleteStand }
-      : edit.kind === 'area' && edit.areaId
-        ? { id: edit.areaId, noun: DRAW_SUBJECTS.area.noun, name: edit.name, remove: deleteArea }
+      : edit.kind === 'zone' && edit.zoneId
+        ? { id: edit.zoneId, noun: DRAW_SUBJECTS.zone.noun, name: edit.name, remove: deleteZone }
         : edit.kind === 'property' && edit.propertyId
           ? {
               id: edit.propertyId,
@@ -768,22 +793,22 @@ export function ClubMapEditor({
             onPress={onMapPress}
           >
             <Camera ref={cameraRef} initialViewState={initialViewOf(opensOn, fitPadding())} />
-            <AreasLayer
-              id="club-areas"
-              areas={shownAreas}
+            <ZonesLayer
+              id="club-zones"
+              zones={shownZones}
               onLight={onLight}
               opacity={overlayOpacity(choices, 'areas')}
             />
             {shownProperties.length ? (
               <PropertyLineLayer id="club-line" shapes={shownProperties.map((p) => p.boundary)} />
             ) : null}
-            <AreaNames
-              labels={placedNames.areas}
+            <ZoneNames
+              labels={placedNames.zones}
               {...(edit
                 ? {}
-                : { onPress: openArea, spoken: (id) => editCopy.areaName(areaName(id)) })}
+                : { onPress: openZone, spoken: (id) => editCopy.zoneName(zoneName(id)) })}
             />
-            <AreaNames
+            <ZoneNames
               labels={placedNames.properties}
               {...(edit
                 ? {}
@@ -989,13 +1014,13 @@ const NO_PROGRESS: Record<string, number> = {};
 
 /**
  * At rest: the one Add menu (docs/DESIGN.md "Map chrome" 7, as the web's "+ Add"): its button in
- * the peek raises the sheet to the menu, Add stand, Add area and Add property (until the club has
- * as many as it may); then the club's properties and areas, each opening in its editor; and what
+ * the peek raises the sheet to the menu, Add stand, Add zone and Add property (until the club has
+ * as many as it may); then the club's properties and zones, each opening in its editor; and what
  * the last change did.
  */
 function restPanel(props: {
   properties: readonly PlanProperty[];
-  areas: readonly PlanArea[];
+  zones: readonly PlanZone[];
   message: string | null;
   /** The last stand moved, while Undo is offered (beside the message). */
   onUndo?: () => void;
@@ -1006,9 +1031,10 @@ function restPanel(props: {
   onProperty: (id: string) => void;
   onAddProperty: () => void;
   onAddStand: () => void;
-  onAddArea: () => void;
-  onArea: (id: string) => void;
+  onAddZone: () => void;
+  onZone: (id: string) => void;
 }): Panel {
+  const findings = zoneFindings(props.properties, props.zones);
   return {
     status: props.message ?? editCopy.restHow,
     actions: (
@@ -1041,7 +1067,7 @@ function restPanel(props: {
         ) : null}
         <Menu>
           <MenuRow icon={Plus} label={EDIT_MENU.addStand} onPress={props.onAddStand} />
-          <MenuRow icon={Plus} label={EDIT_MENU.addArea} onPress={props.onAddArea} />
+          <MenuRow icon={Plus} label={EDIT_MENU.addZone} onPress={props.onAddZone} />
           {canAddProperty(props.properties.length) ? (
             <MenuRow icon={Pentagon} label={EDIT_MENU.addProperty} onPress={props.onAddProperty} />
           ) : null}
@@ -1063,18 +1089,24 @@ function restPanel(props: {
             ))}
           </>
         ) : null}
-        {props.areas.length ? (
+        {props.zones.length ? (
           <>
-            <LabelText text={editCopy.areas} />
-            {props.areas.map((area) => (
-              <MenuRow
-                key={area.id}
-                icon={Pencil}
-                label={area.name}
-                spoken={EDIT_MENU.edit(area.name)}
-                onPress={() => props.onArea(area.id)}
-              />
-            ))}
+            <LabelText text={editCopy.zones} />
+            {props.zones.map((zone) => {
+              // A zone saved before the zone rule that breaks it: kept, flagged for the admin.
+              const found = findings.get(zone.id);
+              return (
+                <View key={zone.id}>
+                  <MenuRow
+                    icon={found ? TriangleAlert : Pencil}
+                    label={zone.name}
+                    spoken={EDIT_MENU.edit(zone.name)}
+                    onPress={() => props.onZone(zone.id)}
+                  />
+                  {found ? <ProblemText text={fixThisZoneNote(found)} /> : null}
+                </View>
+              );
+            })}
           </>
         ) : null}
       </>
@@ -1169,7 +1201,7 @@ function standPanel(props: {
 }
 
 /**
- * A saved stand's or area's Delete: Delete stand (or area), then a confirm step that names what
+ * A saved stand's or zone's Delete: Delete stand (or zone), then a confirm step that names what
  * goes, Delete it or Keep it (DELETE_CONFIRM, the web's DeleteConfirm words).
  */
 function DeleteStep(props: {
@@ -1233,7 +1265,7 @@ function Menu({ children }: { children: ReactNode }) {
 function MenuRow(props: {
   icon: typeof Plus;
   label: string;
-  /** Its spoken name, when it is not the label alone (an area's "Edit North 40"). */
+  /** Its spoken name, when it is not the label alone (a zone's "Edit North 40"). */
   spoken?: string;
   onPress: () => void;
 }) {

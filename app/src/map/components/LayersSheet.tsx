@@ -86,7 +86,7 @@ type Props = {
   onChoicesChange: (choices: LayerChoices) => void;
   /** Puts an overlay's legend chip back on the map (its row's Legend button) and closes Layers. */
   onShowLegend: (id: OverlayId) => void;
-  /** Overlays this map has nothing for (Club areas where the club's areas have no outlines). */
+  /** Overlays this map has nothing for (Club zones where the club's zones have no outlines). */
   hidden?: readonly OverlayId[];
   /** What Reset to default goes back to: the catalog's (the Map tab), or the club map's Hybrid. */
   defaults?: LayerChoices;
@@ -95,7 +95,7 @@ type Props = {
   clubPacks?: readonly LocalClubMapPack[];
   progress: Record<string, number>;
   /**
-   * The Saved on this phone row and page, where areas are downloaded and deleted (the Map tab).
+   * The Saved on this phone row and page, where zones are downloaded and deleted (the Map tab).
    * Without them (the club map editor) the badges still read what is saved.
    */
   saving?: { onDownload: () => void; onDelete: (id: string) => void };
@@ -148,7 +148,7 @@ export const SAVED_ON_THIS_PHONE = APP_LABELS.savedOnThisPhone;
 
 /**
  * The Saved on this phone row's second line: the club's map (or how many club maps, one per
- * property), else how many areas, else none.
+ * property), else how many zones, else none.
  */
 export function savedSummary(
   packs: readonly MapPack[],
@@ -157,7 +157,7 @@ export function savedSummary(
   const [only] = clubPacks;
   if (only && clubPacks.length === 1) return joinMeta([clubPackTitle(only), clubPackText(only)]);
   if (clubPacks.length) return pluralize(clubPacks.length, CLUB_MAP_TITLE.toLowerCase());
-  if (packs.length) return pluralize(packs.length, 'area');
+  if (packs.length) return pluralize(packs.length, 'zone');
   return 'None yet';
 }
 
@@ -266,7 +266,7 @@ export function LayersSheet({
       >
         {packs.length === 0 && clubPacks.length === 0 ? (
           <Empty icon={MapIcon} title="No areas saved yet">
-            Download the area you hunt so the map works with no signal.
+            Download the zone you hunt so the map works with no signal.
           </Empty>
         ) : (
           <View style={styles.rows}>

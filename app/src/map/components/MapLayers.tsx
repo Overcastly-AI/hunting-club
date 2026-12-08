@@ -60,7 +60,7 @@ type Props = {
   selectedStand?: string | null;
   /**
    * The hunters whose label shows and on which side (`mapLabels`: placed with the stands' and
-   * areas' names so none overlap); the rest are rings only. Unset: every hunter has a label on
+   * zones' names so none overlap); the rest are rings only. Unset: every hunter has a label on
    * the right.
    */
   hunterLabels?: ReadonlyMap<string, LabelSide>;

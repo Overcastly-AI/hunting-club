@@ -1,6 +1,6 @@
-// The club's areas and property line as MapLibre layers (docs/DESIGN.md "Map chrome" 7,
+// The club's zones and property line as MapLibre layers (docs/DESIGN.md "Map chrome" 7,
 // `areaOutline`, `mapChrome.lines.property`): one definition for every MapLibre map that draws
-// them, the app's (AreasLayer and PropertyLineLayer, on the Map tab, the clubhouse board and the
+// them, the app's (ZonesLayer and PropertyLineLayer, on the Map tab, the clubhouse board and the
 // club map editor) and the web's (clubLayers.ts). A subpath of its own
 // (@huntclub/shared/clubLayers), not in the index: it reads the design tokens' colours, which the
 // Lambdas' builds never need.
@@ -10,8 +10,8 @@ import { mapChrome } from '@huntclub/design/mapChrome';
 import { edgeDashes, type DashLayout, type EdgeDash } from './edgeDashes';
 import type { MapStyleLayer } from './mapStyle';
 
-/** How an area's edge is cut into dashes (`edgeDashes`): `areaOutline`'s dash, gap and zooms. */
-export const AREA_DASHES: DashLayout = {
+/** How a zone's edge is cut into dashes (`edgeDashes`): `areaOutline`'s dash, gap and zooms. */
+export const ZONE_DASHES: DashLayout = {
   dash: areaOutline.dash,
   gap: areaOutline.gap,
   zooms: areaOutline.dashZooms,
@@ -27,26 +27,26 @@ export const DASHES_AT_ZOOM: unknown[] = [
   ['<', ['zoom'], ['get', 'maxZoom']],
 ];
 
-/** The areas' edges as dash geometry (`AREA_DASHES`), the source of the dashes layer. */
-export const areaDashes = (boundaries: readonly { coordinates: unknown }[]): EdgeDash[] =>
-  edgeDashes(boundaries, AREA_DASHES);
+/** The zones' edges as dash geometry (`ZONE_DASHES`), the source of the dashes layer. */
+export const zoneDashes = (boundaries: readonly { coordinates: unknown }[]): EdgeDash[] =>
+  edgeDashes(boundaries, ZONE_DASHES);
 
-/** An area's colour and the light band under its dashes (a theme's `mapPictures[...].area`). */
-export interface AreaColors {
+/** A zone's colour and the light band under its dashes (a theme's `mapPictures[...].area`). */
+export interface ZoneColors {
   color: string;
   halo: string;
 }
 
 /**
- * The club's areas' layers: on the source `id` (the areas' polygons) a light wash of the area
+ * The club's zones' layers: on the source `id` (the zones' polygons) a light wash of the zone
  * colour and a wider light halo along the edge (drawn whole on Topo's light paper, `onLight`),
- * and on `${id}-dashes` (their `areaDashes`) the 2 px dashed edge in the area colour, laid as
+ * and on `${id}-dashes` (their `zoneDashes`) the 2 px dashed edge in the zone colour, laid as
  * geometry: on Android's software GL neither a `line-dasharray` nor symbol icons draw anything,
  * while a plain line does. `opacity` (Layers' Low, Medium or Full) fades all three together.
  */
-export function areaLayers(
+export function zoneLayers(
   id: string,
-  colors: AreaColors,
+  colors: ZoneColors,
   { onLight, opacity = 1 }: { onLight: boolean; opacity?: number },
 ): { shapes: MapStyleLayer[]; dashes: MapStyleLayer[] } {
   const { halo } = areaOutline;

@@ -21,7 +21,7 @@ export interface DashLayout {
 /**
  * The dashes of polygons' outlines as geometry, for a map that cannot draw a dashed line itself
  * (Android's software GL draws no `line-dasharray` and no symbol icons, but plain lines; app
- * `AreasLayer`). Every ring of every boundary (outer rings, holes, the polygons of a
+ * `ZonesLayer`). Every ring of every boundary (outer rings, holes, the polygons of a
  * multipolygon) is cut into `dash` px dashes `gap` px apart, walked in Web Mercator (the map's
  * own projection) so they sit on the drawn edge, once for each whole zoom from `zooms.min` to
  * `zooms.max`. The dashes laid at zoom z show from z up to z + 1, so on screen a dash is `dash` to

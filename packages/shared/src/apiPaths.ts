@@ -16,8 +16,14 @@ export const API_PATHS = {
   property: '/clubs/:clubId/properties/:id',
   stands: '/clubs/:clubId/stands',
   stand: '/clubs/:clubId/stands/:id',
-  areas: '/clubs/:clubId/areas',
-  area: '/clubs/:clubId/areas/:id',
+  zones: '/clubs/:clubId/zones',
+  zone: '/clubs/:clubId/zones/:id',
+  /**
+   * Zones under their name from before zones (areas), served by the same handlers while app
+   * versions that call them are in use. Clients use `zones`.
+   */
+  oldAppZones: '/clubs/:clubId/areas',
+  oldAppZone: '/clubs/:clubId/areas/:id',
   harvests: '/clubs/:clubId/harvests',
   harvest: '/clubs/:clubId/harvests/:id',
   mapPacks: '/clubs/:clubId/map-packs',

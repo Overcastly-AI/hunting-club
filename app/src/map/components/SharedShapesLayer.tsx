@@ -15,9 +15,9 @@ import { MapLabel } from './MapLabel';
 /** A shape to draw, with an id unique on its map (its chat item id). */
 export type DrawnSharedShape = { id: string; shape: SharedShapeData };
 
-const AREAS: FilterSpecification = ['==', ['geometry-type'], 'Polygon'];
+const ZONES: FilterSpecification = ['==', ['geometry-type'], 'Polygon'];
 
-/** A shape as GeoJSON: an area a closed ring, a line a line string, a pin a point. */
+/** A shape as GeoJSON: a zone a closed ring, a line a line string, a pin a point. */
 export function sharedShapeGeometry(shape: SharedShapeData): GeoJSON.Geometry {
   const coordinates = shape.points.map((p) => [p.lon, p.lat]);
   if (shape.shape === SharedShapeKind.Area)
@@ -27,9 +27,9 @@ export function sharedShapeGeometry(shape: SharedShapeData): GeoJSON.Geometry {
 }
 
 /**
- * Pins, lines and areas shared in direct messages (`sharedMark`): lines and area edges one solid
- * line in flagging-tape pink over the map's dark halo, areas with a light wash of it, pins a pink
- * diamond, and each label 13 px on the map's halo. Club areas are dashed violet on a light halo
+ * Pins, lines and areas shared in direct messages (`sharedMark`): lines and zone edges one solid
+ * line in flagging-tape pink over the map's dark halo, zones with a light wash of it, pins a pink
+ * diamond, and each label 13 px on the map's halo. Club zones are dashed violet on a light halo
  * and stands are rounded squares, so a shared shape never reads as the club's own. Drawn only in
  * a conversation's overlay on the Map tab and in the composer that draws one; never on the club
  * map or anyone else's. It takes no taps.
@@ -64,7 +64,7 @@ export function SharedShapesLayer({
           <Layer
             id={`${id}-wash`}
             type="fill"
-            filter={AREAS}
+            filter={ZONES}
             paint={{ 'fill-color': picture.color, 'fill-opacity': sharedMark.fillOpacity }}
           />
           <Layer

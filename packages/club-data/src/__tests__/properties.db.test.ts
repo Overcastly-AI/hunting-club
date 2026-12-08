@@ -74,7 +74,7 @@ describe('the shared rule among the club’s ground', () => {
     await expect(add('West 80', box(-90.01, 40))).resolves.toMatchObject({ name: 'West 80' });
   });
 
-  it('refuses a redrawn line that leaves one of its areas outside, naming it', async () => {
+  it('refuses a redrawn line that leaves one of its zones outside, naming it', async () => {
     // North 40 is drawn on Home Farm's own line, so it lies inside it.
     const home = w.property('Home Farm');
     expect(

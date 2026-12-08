@@ -15,8 +15,8 @@ export const ground = () =>
   screen.getByRole('application', { name: /^Map of Oak Ridge Hunt Club/ });
 
 /**
- * The targets MapLibre pins on the (only) map: its stands and areas' names, by role and name (a
- * stand's name starts its own, an area's ends ", area").
+ * The targets MapLibre pins on the (only) map: its stands and zones' names, by role and name (a
+ * stand's name starts its own, a zone's ends ", zone").
  */
 export const onMap = () => within(document.querySelector<HTMLElement>(slot('ground'))!);
 
@@ -59,7 +59,7 @@ export function touchTap(el: Element) {
 
 /**
  * Where a map target is, in map px: its group's translate(x y), and on a marker MapLibre pins to
- * its place (a stand, an area's name) where the marker is (its CSS translate).
+ * its place (a stand, a zone's name) where the marker is (its CSS translate).
  */
 export function translateOf(el: Element): [number, number] {
   const [x, y] = el
@@ -96,7 +96,7 @@ export function crossAt(): [number, number] {
   return [Number(x), Number(y)];
 }
 
-/** My club's "+" menu beside Stands and areas (admins). */
+/** My club's "+" menu beside Stands and zones (admins). */
 export const ADD_MENU = PLACES_MENU;
 
 /** Opens My club's "+" menu (a Radix menu: it opens from the keyboard in jsdom, see pressMenuTrigger). */
@@ -105,18 +105,18 @@ export async function openAddMenu() {
   return screen.findByRole('menu');
 }
 
-/** Starts adding a stand, an area or a property from My club's "+" menu. */
-export async function addToMap(what: 'stand' | 'area' | 'property') {
+/** Starts adding a stand, a zone or a property from My club's "+" menu. */
+export async function addToMap(what: 'stand' | 'zone' | 'property') {
   await openAddMenu();
   const items = {
     stand: EDIT_MENU.addStand,
-    area: EDIT_MENU.addArea,
+    zone: EDIT_MENU.addZone,
     property: EDIT_MENU.addProperty,
   } as const;
   fireEvent.click(screen.getByRole('menuitem', { name: items[what] }));
 }
 
-/** Opens a saved property in its editor from its row in Stands and areas ("Edit Home Farm"). */
+/** Opens a saved property in its editor from its row in Stands and zones ("Edit Home Farm"). */
 export async function openPropertyEditor(name: string) {
   fireEvent.click(await screen.findByRole('button', { name: EDIT_MENU.edit(name) }));
 }

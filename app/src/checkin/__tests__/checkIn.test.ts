@@ -1,3 +1,4 @@
+import { propertyLinePolygon } from '@huntclub/shared';
 import { CORE_CONFIG, type CheckInController } from '@huntclub/core';
 import { CheckInMode } from '@huntclub/mesh';
 
@@ -12,6 +13,7 @@ import {
   placementFrom,
   sortStands,
   withOccupancy,
+  zoneHere,
   type ClubStand,
 } from '../placement';
 import { CLUB_STANDS, HUNTER_NAMES, heardOccupancy } from '../../test-utils/checkInFixtures';
@@ -29,10 +31,10 @@ describe('check-in choices', () => {
     expect(checkInChoices(false).map((c) => c.label)).toEqual(['Right here', 'On the move']);
   });
 
-  it('adds At a stand and In an area for clubs, first, in the design’s order', () => {
+  it('adds At a stand and In a zone for clubs, first, in the design’s order', () => {
     expect(checkInChoices(true).map((c) => c.label)).toEqual([
       'At a stand',
-      'In an area',
+      'In a zone',
       'Right here',
       'On the move',
     ]);
@@ -66,14 +68,14 @@ describe('placementFrom', () => {
     });
   });
 
-  it('asks for a stand or area in club modes', () => {
+  it('asks for a stand or zone in club modes', () => {
     expect(placementFrom({ mode: CheckInMode.Stand })).toEqual({
       ok: false,
       missing: 'Pick a stand',
     });
-    expect(placementFrom({ mode: CheckInMode.Area })).toEqual({
+    expect(placementFrom({ mode: CheckInMode.Zone })).toEqual({
       ok: false,
-      missing: 'Pick an area',
+      missing: 'Pick a zone',
     });
     expect(placementFrom({ mode: CheckInMode.Stand, standId: 4 })).toEqual({
       ok: true,
@@ -103,6 +105,28 @@ describe('sortStands', () => {
   });
 });
 
+describe('zoneHere: the zone In a zone suggests', () => {
+  const box = (west: number) =>
+    propertyLinePolygon([
+      [west, 40],
+      [west + 0.01, 40],
+      [west + 0.01, 40.01],
+      [west, 40.01],
+    ]);
+  const zones = [
+    { meshId: 7, name: 'Creek bottom', boundary: box(-90) },
+    { meshId: 3, name: 'Zone 3', boundary: box(-89.99) },
+    { meshId: 5, name: 'Unshaped' },
+  ];
+
+  it('is the zone you stand in, the lower mesh id on a side two share, none off every zone', () => {
+    expect(zoneHere(zones, { lat: 40.005, lon: -89.995 })).toBe(7);
+    expect(zoneHere(zones, { lat: 40.005, lon: -89.99 })).toBe(3);
+    expect(zoneHere(zones, { lat: 41, lon: -89 })).toBeUndefined();
+    expect(zoneHere(zones, undefined)).toBeUndefined();
+  });
+});
+
 describe('withOccupancy', () => {
   // CLUB_STANDS: Pond Box (2) and Oak Ridge (1) open; Creek Stand (3) taken in the club's list.
   const [SAM, RUTH] = [...HUNTER_NAMES.keys()] as [number, number];
@@ -118,7 +142,7 @@ describe('withOccupancy', () => {
     ]);
   });
 
-  it('takes no stand for a hunter at a spot, in an area or on the move', () => {
+  it('takes no stand for a hunter at a spot, in a zone or on the move', () => {
     expect(occupied([{ node: SAM }, { node: RUTH }])).toEqual(occupied([]));
   });
 
@@ -185,9 +209,9 @@ describe('changing a check-in', () => {
 
   it('opens Check In on the open check-in', () => {
     expect(draftOf({ ...stand, pin: HERE })).toEqual({ mode: CheckInMode.Stand, standId: 1 });
-    expect(draftOf({ mode: CheckInMode.Area, areaId: 9 })).toEqual({
-      mode: CheckInMode.Area,
-      areaId: 9,
+    expect(draftOf({ mode: CheckInMode.Zone, zoneId: 9 })).toEqual({
+      mode: CheckInMode.Zone,
+      zoneId: 9,
     });
     expect(draftOf(spot)).toEqual({ mode: CheckInMode.Spot, spotName: 'Big Oak' });
     expect(draftOf({ mode: CheckInMode.Moving, pin: HERE })).toEqual({ mode: CheckInMode.Moving });
@@ -198,16 +222,16 @@ describe('changing a check-in', () => {
     }
   });
 
-  it('is a change only for another mode, stand, area, or spot name or place', () => {
+  it('is a change only for another mode, stand, zone, or spot name or place', () => {
     expect(isNewPlacement(stand, stand)).toBe(false);
     expect(isNewPlacement({ ...stand, pin: HERE }, stand)).toBe(false);
     expect(isNewPlacement({ ...stand, standId: 2 }, stand)).toBe(true);
     expect(isNewPlacement({ mode: CheckInMode.Moving }, stand)).toBe(true);
     expect(
-      isNewPlacement({ mode: CheckInMode.Area, areaId: 9 }, { mode: CheckInMode.Area, areaId: 9 }),
+      isNewPlacement({ mode: CheckInMode.Zone, zoneId: 9 }, { mode: CheckInMode.Zone, zoneId: 9 }),
     ).toBe(false);
     expect(
-      isNewPlacement({ mode: CheckInMode.Area, areaId: 8 }, { mode: CheckInMode.Area, areaId: 9 }),
+      isNewPlacement({ mode: CheckInMode.Zone, zoneId: 8 }, { mode: CheckInMode.Zone, zoneId: 9 }),
     ).toBe(true);
     expect(isNewPlacement(spot, spot)).toBe(false);
     expect(isNewPlacement({ ...spot, name: 'Creek' }, spot)).toBe(true);
@@ -217,13 +241,13 @@ describe('changing a check-in', () => {
     ).toBe(false);
   });
 
-  it('names the club’s stands and areas for placeOf; a free party has none', () => {
+  it('names the club’s stands and zones for placeOf; a free party has none', () => {
     const names = clubPlaceNames({
       stands: [{ meshId: 1, name: 'Oak Ridge', position: HERE }],
-      areas: [{ meshId: 9, name: 'North 40' }],
+      zones: [{ meshId: 9, name: 'North 40' }],
     });
     expect(placeLabel(placeOf(stand, names))).toBe('Oak Ridge');
-    expect(placeLabel(placeOf({ mode: CheckInMode.Area, areaId: 9 }, names))).toBe('North 40');
+    expect(placeLabel(placeOf({ mode: CheckInMode.Zone, zoneId: 9 }, names))).toBe('North 40');
     expect(placeLabel(placeOf(stand, clubPlaceNames(undefined)))).toBe('Club stand');
   });
 });

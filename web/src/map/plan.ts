@@ -1,5 +1,5 @@
 // The club plan's maths: a Web Mercator view of the ground (where it is centred and how far
-// in), fitting the club's own geometry (property line, areas, stands) into a box of pixels,
+// in), fitting the club's own geometry (property line, zones, stands) into a box of pixels,
 // panning and zooming, and the scale bar. Mercator is what the USGS tiles are drawn in, so
 // the plan lies exactly on them. Pure, so it is tested without a browser.
 import {
@@ -20,11 +20,11 @@ import {
 const FEET_PER_METRE = 3.28084;
 const FEET_PER_MILE = 5280;
 
-/** What the plan draws: the property lines, areas and stands, in [lon, lat]. */
+/** What the plan draws: the property lines, zones and stands, in [lon, lat]. */
 export interface PlanGeometry {
   /** The club's property lines (every property's, or the one selected). */
   lines?: readonly { coordinates: unknown }[] | undefined;
-  areas: readonly { boundary: { coordinates: unknown } }[];
+  zones: readonly { boundary: { coordinates: unknown } }[];
   stands: readonly { lat: number; lon: number }[];
 }
 
@@ -80,23 +80,23 @@ export interface Projection {
   view: View;
 }
 
-/** Every point the plan draws, or none (a club with no property, areas or stands yet). */
+/** Every point the plan draws, or none (a club with no property, zones or stands yet). */
 export function planBounds(geometry: PlanGeometry): Bounds | null {
   return pointsBounds([
     ...(geometry.lines ?? []).flatMap((line) => polygonRings(line).flat()),
-    ...geometry.areas.flatMap((a) => polygonRings(a.boundary).flat()),
+    ...geometry.zones.flatMap((a) => polygonRings(a.boundary).flat()),
     ...geometry.stands.map((s): [number, number] => [s.lon, s.lat]),
   ]);
 }
 
 /**
  * The club's ground a club map opens on and Fit property frames (the shared `clubGroundBounds`):
- * its property lines, else its areas and stands.
+ * its property lines, else its zones and stands.
  */
 export const groundBounds = (geometry: PlanGeometry): Bounds | null =>
   clubGroundBounds({
     lines: geometry.lines ?? [],
-    areas: geometry.areas.map((a) => a.boundary),
+    zones: geometry.zones.map((a) => a.boundary),
     points: geometry.stands.map((s) => [s.lon, s.lat] as const),
   });
 
@@ -108,8 +108,8 @@ export const boundsCentre = ([west, south, east, north]: Bounds) => ({
 
 /**
  * A lone stand (or stands on one spot) has no extent: show this much ground around it, in metres.
- * Anything with an extent (an area, the property, stands apart) fits itself, down to VIEW_ZOOM.max,
- * so a 2 acre area's corners spread over the open map.
+ * Anything with an extent (a zone, the property, stands apart) fits itself, down to VIEW_ZOOM.max,
+ * so a 2 acre zone's corners spread over the open map.
  */
 const MIN_SPAN_METRES = 400;
 

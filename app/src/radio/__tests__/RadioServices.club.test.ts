@@ -46,7 +46,7 @@ const club = (overrides: Partial<RadioClub> = {}): RadioClub => ({
   clubId: '00000000-0000-4000-8000-00000000c1ab',
   graceMinutes: 45,
   stands: [{ meshId: 1, name: 'Creek Stand', position: { lat: 40, lon: -90 } }],
-  areas: [{ meshId: 1, name: 'North 40' }],
+  zones: [{ meshId: 1, name: 'North 40' }],
   channelSet: generatePartyChannelSet({ random: seededRandom(42), name: 'Club' }),
   ...overrides,
 });
@@ -68,7 +68,7 @@ it('switches every screen to the club: audience, grace time, places, board, chat
   expect(s.checkInRadio).toMatchObject({
     audience: 'club',
     graceMinutes: 45,
-    club: { stands: club().stands, areas: club().areas },
+    club: { stands: club().stands, zones: club().zones },
   });
   expect(s.safetyRadio.audience).toBe('club');
   expect(s.boardRadio.stands).toEqual(club().stands);

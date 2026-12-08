@@ -483,7 +483,7 @@ export function polygonRings(polygon: { coordinates: unknown }): Ring[] {
 
 /**
  * Where a polygon's name goes: the middle of its north edge (the map sets it just inside, by
- * `mapChrome.labels.area.drop`), so stands, usually inside an area, rarely sit on it.
+ * `mapChrome.labels.area.drop`), so stands, usually inside a zone, rarely sit on it.
  */
 export function ringsLabelPoint(rings: readonly Ring[]): [lon: number, lat: number] | null {
   const points = rings[0];
@@ -511,21 +511,21 @@ export function polygonBounds(polygon: { coordinates: unknown }): Bounds {
 /**
  * The club's ground a club map opens fitted to, and Fit property frames (the web admin's club
  * maps and the app's alike; UI Director, 2026-12-06): its property lines alone where it has any
- * (`lines`: every property's, or the one selected), so a stand or area drawn far off never pulls
- * the map out to a whole region; else its areas and stands (`points`, [lon, lat]) together; null
+ * (`lines`: every property's, or the one selected), so a stand or zone drawn far off never pulls
+ * the map out to a whole region; else its zones and stands (`points`, [lon, lat]) together; null
  * with none of them.
  */
 export function clubGroundBounds({
   lines = [],
-  areas = [],
+  zones = [],
   points = [],
 }: {
   lines?: readonly { coordinates: unknown }[];
-  areas?: readonly { coordinates: unknown }[];
+  zones?: readonly { coordinates: unknown }[];
   points?: readonly (readonly [number, number])[];
 }): Bounds | null {
   const line = pointsBounds(lines.flatMap((l) => polygonRings(l).flat()));
-  return line ?? pointsBounds([...areas.flatMap((a) => polygonRings(a).flat()), ...points]);
+  return line ?? pointsBounds([...zones.flatMap((z) => polygonRings(z).flat()), ...points]);
 }
 
 /** How politely the map-pack builder fetches USGS tiles (no published bulk policy). */

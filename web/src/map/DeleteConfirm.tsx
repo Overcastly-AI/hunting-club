@@ -1,5 +1,5 @@
-// Deleting a stand or an area: a Delete button, then a confirm step that names what goes
-// (Delete it, or Keep it; the words are DELETE_CONFIRM, shared with the app), then "Area
+// Deleting a stand or a zone: a Delete button, then a confirm step that names what goes
+// (Delete it, or Keep it; the words are DELETE_CONFIRM, shared with the app), then "Zone
 // deleted" (deletedTitle, as the app says it). Errors are the caller's (saveError), shown with its
 // other words.
 import { DELETE_CONFIRM, deletedTitle } from '@huntclub/shared';
@@ -11,7 +11,7 @@ import { useToast } from '../components/Toasts';
 import { drawNote } from './classes';
 
 export function DeleteConfirm(props: {
-  /** "stand", "area": the button says Delete stand. */
+  /** "stand", "zone": the button says Delete stand. */
   noun: string;
   /** Its name, in the question ("Delete Creek Stand?"). */
   name: string;

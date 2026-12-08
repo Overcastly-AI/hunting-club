@@ -1,4 +1,4 @@
-// The clubhouse board's map draws the club as the Map tab does: the property line, the areas,
+// The clubhouse board's map draws the club as the Map tab does: the property line, the zones,
 // the open stands and everyone out, framed on the club's ground (docs/SPEC.md screen 6).
 import { polygonBounds } from '@huntclub/shared';
 import { SAMPLE_PROPERTY } from '@huntclub/shared/sample';
@@ -59,10 +59,10 @@ beforeEach(() => {
 });
 afterEach(() => restore());
 
-it("draws the club's property line and areas, as the Map tab does", async () => {
+it("draws the club's property line and zones, as the Map tab does", async () => {
   const map = await renderBoard();
   expect(map.getByTestId('source:club-line')).toBeTruthy();
-  expect(map.getByTestId('source:club-areas')).toBeTruthy();
+  expect(map.getByTestId('source:club-zones')).toBeTruthy();
 });
 
 it('draws the open stands the list beside it names, and everyone out', async () => {
@@ -83,7 +83,7 @@ it("frames the club's whole ground with everyone out on it, clear of the safe ar
   for (const side of ['top', 'right', 'bottom', 'left']) expect(padding[side]).toBeGreaterThan(0);
 });
 
-it("names the open stand and the club's areas at the zoom it frames the ground at", async () => {
+it("names the open stand and the club's zones at the zoom it frames the ground at", async () => {
   const map = await renderBoard();
   const [west, south, east, north] = polygonBounds(SAMPLE_PROPERTY.boundary);
   // The board's map pane on a 1280 x 800 tablet, framed on the square-mile sample (zoom 14.3).
@@ -99,7 +99,7 @@ it("names the open stand and the club's areas at the zoom it frames the ground a
   expect(map.getByTestId('stand-label')).toHaveTextContent(
     new RegExp(`^(${SCREENSHOT_CHECK_IN_STAND.name})+$`),
   );
-  expect(map.getAllByTestId('area-label')).toHaveLength(2);
+  expect(map.getAllByTestId('zone-label')).toHaveLength(2);
   expect(map.getByText('North 40')).toBeTruthy();
   expect(map.getByText('Creek Bottom')).toBeTruthy();
   for (const initials of ['DB', 'RK', 'SL']) expect(map.getByText(initials)).toBeTruthy();
@@ -118,7 +118,7 @@ it('lists everyone out in two-line cards: the name and time on one line, the pla
 });
 
 it('with no club ground yet, frames everyone out as before', async () => {
-  const map = await renderBoard({ properties: [], areas: [] });
+  const map = await renderBoard({ properties: [], zones: [] });
   expect(map.queryByTestId('source:club-line')).toBeNull();
   // Around the club's stands (propertyBounds), holding everyone out.
   expect(holdsHunters(framed()!)).toBe(true);

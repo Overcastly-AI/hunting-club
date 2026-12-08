@@ -1,8 +1,8 @@
 // Port of supabase/tests/database/45_mesh_ids.test.sql: radio ids for stands and
-// areas are server-assigned, per club and kind, from 1, never reused, immutable; and the
+// zones are server-assigned, per club and kind, from 1, never reused, immutable; and the
 // derived ids phones propose for places they made offline.
 import { QueryCommand } from '@aws-sdk/lib-dynamodb';
-import { derivedMeshId, isDerivedMeshId } from '@huntclub/shared';
+import { derivedMeshId, isDerivedMeshId, propertyLinePolygon } from '@huntclub/shared';
 import { SERVICE } from '../index';
 import { ATTR, keys } from '../items';
 import { POLYGON, World, expectCode } from '../testing/world';
@@ -34,8 +34,8 @@ it('the next id goes to the next stand (999 was never used)', async () => {
   expect((await standNamed('Spoofed')).meshId).toBe(2);
 });
 
-it('areas count separately from stands', async () => {
-  const [north40] = await w.data.listAreas(SERVICE, oak());
+it('zones count separately from stands', async () => {
+  const [north40] = await w.data.listZones(SERVICE, oak());
   expect(north40?.meshId).toBe(1);
 });
 
@@ -96,14 +96,26 @@ it('stand mesh ids are unique within a club, even when created concurrently', as
   expect(ids).toEqual([1, 2, ...Array.from({ length: 21 }, (_, i) => i + 4)]);
 });
 
-it('area mesh ids are unique within a club, even when created concurrently', async () => {
+it('zone mesh ids are unique within a club, even when created concurrently', async () => {
+  // Small neighbours in the property's north-west corner (zones never overlap). Writes that lose
+  // to a concurrent one read the ground again; a counted id taken meanwhile is never reused.
+  const zoneAt = (i: number) =>
+    propertyLinePolygon([
+      [-90 + i * 0.0005, 40.008],
+      [-90 + i * 0.0005 + 0.0004, 40.008],
+      [-90 + i * 0.0005 + 0.0004, 40.0095],
+      [-90 + i * 0.0005, 40.0095],
+    ]);
+  const [north40] = await w.data.listZones(SERVICE, oak());
+  await w.data.deleteZone(SERVICE, oak(), north40!.id);
   await Promise.all(
-    Array.from({ length: 10 }, (_, i) =>
-      w.data.createArea(SERVICE, oak(), { name: `Zone ${i}`, boundary: POLYGON }),
+    Array.from({ length: 4 }, (_, i) =>
+      w.data.createZone(SERVICE, oak(), { name: `Zone ${i}`, boundary: zoneAt(i) }),
     ),
   );
-  const ids = (await w.data.listAreas(SERVICE, oak())).map((a) => a.meshId).sort((a, b) => a - b);
-  expect(ids).toEqual(Array.from({ length: 11 }, (_, i) => i + 1));
+  const ids = (await w.data.listZones(SERVICE, oak())).map((a) => a.meshId);
+  expect(ids).toHaveLength(4);
+  expect(new Set([1, ...ids]).size).toBe(5);
 });
 
 describe('a place made on a phone offline (derived mesh ids, @huntclub/shared meshIds.ts)', () => {
@@ -156,8 +168,8 @@ describe('a place made on a phone offline (derived mesh ids, @huntclub/shared me
     expect(isDerivedMeshId(again.meshId)).toBe(false);
   });
 
-  it('claims area ids apart from stand ids', async () => {
-    const made = await w.data.createArea(w.as('pat'), pine(), {
+  it('claims zone ids apart from stand ids', async () => {
+    const made = await w.data.createZone(w.as('pat'), pine(), {
       name: 'Offline Zone',
       boundary: POLYGON,
       meshId: proposed,
@@ -177,11 +189,12 @@ describe('a place made on a phone offline (derived mesh ids, @huntclub/shared me
     expect(new Set(ids).size).toBe(ids.length);
   });
 
-  it('refuses a proposal for a place in another club area, as any create', async () => {
+  it("refuses a proposal for a zone on another club's property, as any create", async () => {
     await expectCode(
-      w.data.createStand(w.as('pat'), pine(), {
-        ...stand('Wrong Area'),
-        areaId: (await w.data.listAreas(SERVICE, oak()))[0]!.id,
+      w.data.createZone(w.as('pat'), pine(), {
+        name: 'Wrong Property',
+        boundary: POLYGON,
+        propertyId: (await w.data.listProperties(SERVICE, oak()))[0]!.id,
         meshId: derivedMeshId('00000000-0000-4000-8000-0000000a4ea0'),
       }),
       'invalid',

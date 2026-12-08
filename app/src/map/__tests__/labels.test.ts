@@ -11,13 +11,13 @@ import {
 } from '../labels';
 
 describe('placeLabel', () => {
-  it('names the stand, area or spot, or says On the move', () => {
+  it('names the stand, zone or spot, or says On the move', () => {
     expect(placeLabel({ kind: 'stand', name: 'Creek Stand' })).toBe('Creek Stand');
-    expect(placeLabel({ kind: 'area', name: 'North 40' })).toBe('North 40');
+    expect(placeLabel({ kind: 'zone', name: 'North 40' })).toBe('North 40');
     expect(placeLabel({ kind: 'spot', name: 'Big Oak' })).toBe('Big Oak');
     expect(placeLabel({ kind: 'spot' })).toBe('Spot');
     expect(placeLabel({ kind: 'moving' })).toBe('On the move');
-    expect(placeLabel({ kind: 'moving', areaName: 'Creek Bottom' })).toBe(
+    expect(placeLabel({ kind: 'moving', zoneName: 'Creek Bottom' })).toBe(
       'On the move in Creek Bottom',
     );
   });

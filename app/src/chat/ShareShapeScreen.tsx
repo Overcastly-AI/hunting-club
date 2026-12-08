@@ -127,7 +127,7 @@ export function ShareShapeScreen({
   const opening = useMapOpening({
     ground: propertyBounds({
       properties: ground?.properties,
-      areas: ground?.areas,
+      zones: ground?.zones,
       packs: clubPacks,
     }),
     you,

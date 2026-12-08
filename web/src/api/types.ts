@@ -1,8 +1,8 @@
 import type { ChannelSet } from '@huntclub/mesh';
 import type {
-  Area,
-  AreaCreate,
-  AreaUpdate,
+  Zone,
+  ZoneCreate,
+  ZoneUpdate,
   StandCreate,
   StandUpdate,
   Club,
@@ -83,15 +83,15 @@ export interface ClubApi {
    */
   searchAddress(address: string): Promise<readonly GeocodeResult[]>;
   listStands(): Promise<readonly Stand[]>;
-  listAreas(): Promise<readonly Area[]>;
+  listZones(): Promise<readonly Zone[]>;
   /** Admins: places, moves, renames, retypes and removes stands (the shared schemas check them). */
   createStand(stand: StandCreate): Promise<Stand>;
   updateStand(id: string, patch: StandUpdate): Promise<Stand>;
   deleteStand(id: string): Promise<void>;
-  /** Admins: draws, renames, redraws and removes areas (the shared shape rule checks them). */
-  createArea(area: AreaCreate): Promise<Area>;
-  updateArea(id: string, patch: AreaUpdate): Promise<Area>;
-  deleteArea(id: string): Promise<void>;
+  /** Admins: draws, renames, redraws and removes zones (the shared shape rule checks them). */
+  createZone(zone: ZoneCreate): Promise<Zone>;
+  updateZone(id: string, patch: ZoneUpdate): Promise<Zone>;
+  deleteZone(id: string): Promise<void>;
   getSubscription(): Promise<Subscription | null>;
   /** Stripe's customer portal URL for the club's subscription (admins only). */
   openBillingPortal(): Promise<string>;

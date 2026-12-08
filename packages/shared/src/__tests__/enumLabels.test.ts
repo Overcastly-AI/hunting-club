@@ -1,5 +1,5 @@
 import {
-  assignedStandsLabel,
+  zoneStandsLabel,
   HARVEST_SEXES,
   MEMBER_ROLES,
   MEMBER_ROLE_LABELS,
@@ -36,8 +36,8 @@ it('names each stand type the way a hunter says it', () => {
   });
 });
 
-it('counts an area\'s stands as assigned ones, never "0 stands" (UAT 12-03)', () => {
-  expect(assignedStandsLabel(0)).toBe('No assigned stands');
-  expect(assignedStandsLabel(1)).toBe('1 assigned stand');
-  expect(assignedStandsLabel(3)).toBe('3 assigned stands');
+it('counts a zone\'s stands as assigned ones, never "0 stands" (UAT 12-03)', () => {
+  expect(zoneStandsLabel(0)).toBe('No stands in it');
+  expect(zoneStandsLabel(1)).toBe('1 stand in it');
+  expect(zoneStandsLabel(3)).toBe('3 stands in it');
 });

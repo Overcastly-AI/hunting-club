@@ -7,8 +7,8 @@ const insets = { top: 0, right: 0, bottom: 0, left: 0 };
 
 describe('the club plan', () => {
   it('bounds everything it draws, or nothing when a club has drawn nothing yet', () => {
-    expect(planBounds({ areas: [], stands: [] })).toBeNull();
-    expect(planBounds({ areas: [], stands: [{ lat: 40, lon: -90 }] })).toEqual([-90, 40, -90, 40]);
+    expect(planBounds({ zones: [], stands: [] })).toBeNull();
+    expect(planBounds({ zones: [], stands: [{ lat: 40, lon: -90 }] })).toEqual([-90, 40, -90, 40]);
     const [west, south, east, north] = planBounds(SAMPLE_GEOMETRY)!;
     expect([west, south, east, north]).toEqual([-90, 40, -89.981, 40.0145]);
     expect(boundsCentre([west, south, east, north])).toEqual({
@@ -44,7 +44,7 @@ describe('the club plan', () => {
     expect(metresPerPx * 400).toBeCloseTo(400, 6);
   });
 
-  it('fits a small area itself, so its corners spread over the room', () => {
+  it('fits a small zone itself, so its corners spread over the room', () => {
     // About 2 acres: 90 m on a side.
     const metresPerDegree = EARTH_CIRCUMFERENCE_METRES / 360;
     const dLat = 90 / metresPerDegree;

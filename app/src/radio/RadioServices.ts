@@ -37,7 +37,7 @@ import {
 import type { BoardRadio } from '../board/BoardRadio';
 import type { ChatRadio } from '../chat/ChatRadio';
 import type { CheckInRadio } from '../checkin/CheckInRadio';
-import { clubPlaceNames, type ClubArea, type ClubStand } from '../checkin/placement';
+import { clubPlaceNames, type ClubZone, type ClubStand } from '../checkin/placement';
 import type { Audience } from '../domain/audience';
 import type { HarvestRadio } from '../harvest/HarvestRadio';
 import { memberIdentity, nodePosition, type MapNames, type MapRadio } from '../map/meshMapData';
@@ -46,13 +46,13 @@ import { PRIMARY_CHANNEL } from './RadioController';
 
 /**
  * The club this phone hunts with, from the club layer (app/src/club): stands and
- * areas with mesh ids, the admin's overdue grace time, and the club channels.
+ * zones with mesh ids, the admin's overdue grace time, and the club channels.
  */
 export type RadioClub = {
   clubId: string;
   graceMinutes: number;
   stands: readonly ClubStand[];
-  areas: readonly ClubArea[];
+  zones: readonly ClubZone[];
   /**
    * From the Club QR code (or, for an admin, the club API); put on the radio when its primary
    * channel isn't the club's.
@@ -89,7 +89,7 @@ export type RadioServicesOptions = Omit<CoreContext, 'client'> & {
    */
   hiddenClubChannels?: readonly ChannelSet[];
   /**
-   * Names this phone knows beyond the club's stands and areas (those come from `club`, as it is
+   * Names this phone knows beyond the club's stands and zones (those come from `club`, as it is
    * now: RadioServices.names). Checked first.
    */
   names?: MapNames;
@@ -145,7 +145,7 @@ export const DEFAULT_SERVICES_OPTIONS: RadioServicesOptions = {
  * values below (CheckInRadio, SafetyRadio, ChatRadio, HarvestRadio, BoardRadio).
  *
  * A club reload (sync, an admin edit) never rebuilds them: setClub() takes the new stands,
- * areas, grace time and channels in place, so our check-in, an Ask for a Hand, a "Still out?"
+ * zones, grace time and channels in place, so our check-in, an Ask for a Hand, a "Still out?"
  * prompt and the check-ins the board has heard all carry on. 'change' says the club-dependent
  * views (mapRadio, checkInRadio, boardRadio) were replaced.
  *
@@ -174,7 +174,7 @@ export class RadioServices extends Emitter<{ change: void }> {
   /** The club's stand list version on the club channel (club/StandListSync); none outside a club. */
   readonly standList: StandListWatch | null;
 
-  // The views of the club's stands, areas and grace time: replaced by setClub().
+  // The views of the club's stands, zones and grace time: replaced by setClub().
   mapRadio!: MapRadio;
   checkInRadio!: CheckInRadio;
   boardRadio!: BoardRadio;
@@ -187,8 +187,8 @@ export class RadioServices extends Emitter<{ change: void }> {
   private current: ClubUpdate;
   private readonly audience: Audience;
   /**
-   * Member, stand and area names for every mesh view (map, board, chat cards, safety alerts):
-   * the club's stands and areas as they are now (setClub), so another hunter's check-in reads
+   * Member, stand and zone names for every mesh view (map, board, chat cards, safety alerts):
+   * the club's stands and zones as they are now (setClub), so another hunter's check-in reads
    * "Creek Stand", never "Club stand", once this phone has the club's list.
    */
   readonly names: MapNames;
@@ -290,7 +290,7 @@ export class RadioServices extends Emitter<{ change: void }> {
     this.names = {
       ...names,
       stand: (id) => names?.stand?.(id) ?? place().stand?.(id),
-      area: (id) => names?.area?.(id) ?? place().area?.(id),
+      zone: (id) => names?.zone?.(id) ?? place().zone?.(id),
     };
     // The primary channel is the party's, or the club's in a club; a party inside a
     // club is the secondary CLUB_PARTY_CHANNEL.
@@ -347,7 +347,7 @@ export class RadioServices extends Emitter<{ change: void }> {
   }
 
   /**
-   * The club reloaded on the same radio link (same club: clubLinkKey): new stands, areas, grace
+   * The club reloaded on the same radio link (same club: clubLinkKey): new stands, zones, grace
    * time or channels go into the live services. A renumbered place our check-in names is
    * announced again under its new id (once: after that the check-in names the new id). A new
    * club key is put on the radio. Returns false, changing nothing, when there is nothing new,
@@ -375,7 +375,7 @@ export class RadioServices extends Emitter<{ change: void }> {
     return true;
   }
 
-  /** The views that carry the club's stands, areas and grace time (new objects each time). */
+  /** The views that carry the club's stands, zones and grace time (new objects each time). */
   private buildClubViews(): void {
     const club = this.current.club;
     const graceMinutes = this.graceMinutes;
@@ -392,7 +392,7 @@ export class RadioServices extends Emitter<{ change: void }> {
         ? {
             club: {
               stands: club.stands,
-              areas: club.areas,
+              zones: club.zones,
               board: this.board,
               nameOf: (node: number) =>
                 memberIdentity(this.client.nodes.get(node), node, this.names).displayName,

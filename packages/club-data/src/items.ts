@@ -22,7 +22,8 @@ const clubPk = (clubId: string) => `CLUB#${clubId}`;
 export const CLUB_COLLECTIONS = {
   member: 'MEMBER#',
   property: 'PROPERTY#',
-  area: 'AREA#',
+  /** Zones keep the sort-key prefix they had as areas (no data rewritten for a rename). */
+  zone: 'AREA#',
   stand: 'STAND#',
   harvest: 'HARVEST#',
   mapPack: 'MAPPACK#',
@@ -30,7 +31,17 @@ export const CLUB_COLLECTIONS = {
 export type ClubCollection = keyof typeof CLUB_COLLECTIONS;
 
 /** Mesh-id counters: one per club and kind of place. */
-export type PlaceKind = 'property' | 'area' | 'stand';
+export type PlaceKind = 'property' | 'zone' | 'stand';
+
+/**
+ * Each kind's name in its mesh-id counter and claim keys. Zones keep the one they had as areas,
+ * so their counted ids and claims carry on (zones keep their mesh ids).
+ */
+const MESH_ID_KEY_NAMES: Record<PlaceKind, string> = {
+  property: 'PROPERTY',
+  zone: 'AREA',
+  stand: 'STAND',
+};
 
 export const keys = {
   clubPartition: (clubId: string) => ({ [PK]: clubPk(clubId) }),
@@ -45,13 +56,13 @@ export const keys = {
   subscription: (clubId: string) =>
     key(`${PARTITION_PREFIXES.subscription}${clubId}`, 'SUBSCRIPTION'),
   meshCounter: (clubId: string, kind: PlaceKind) =>
-    key(clubPk(clubId), `MESHID#${kind.toUpperCase()}`),
+    key(clubPk(clubId), `MESHID#${MESH_ID_KEY_NAMES[kind]}`),
   /**
    * Uniqueness guard: a derived mesh id (one a phone proposed for a place it made offline) is
    * claimed by one place of the club and kind, for good (kept after a delete: never reused).
    */
   meshIdClaim: (clubId: string, kind: PlaceKind, meshId: number) =>
-    key(clubPk(clubId), `MESHCLAIM#${kind.toUpperCase()}#${meshId}`),
+    key(clubPk(clubId), `MESHCLAIM#${MESH_ID_KEY_NAMES[kind]}#${meshId}`),
   inClub: (clubId: string, collection: ClubCollection, id: string) =>
     key(clubPk(clubId), `${CLUB_COLLECTIONS[collection]}${id}`),
   invite: (token: string) => key(`INVITE#${token}`, 'INVITE'),

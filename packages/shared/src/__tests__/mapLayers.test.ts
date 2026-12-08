@@ -656,7 +656,7 @@ describe('the layer picker model', () => {
       ['Hunting', ['Places and boundaries', 'Public land', 'Roads and trails', 'Water']],
       ['Terrain', ['Contours', 'Hillshade']],
       ['Weather', ['Wind and your scent']],
-      ['Club', ['Stands', 'Club areas', 'Hunters checked in']],
+      ['Club', ['Stands', 'Club zones', 'Hunters checked in']],
     ]);
   });
 

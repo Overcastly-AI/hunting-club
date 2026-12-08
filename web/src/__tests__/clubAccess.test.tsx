@@ -85,7 +85,7 @@ describe('switching accounts on one browser', () => {
     });
     window.location.hash = '#/stands';
     render(<App session={session} api={adminApi(client, session)} />);
-    expect(await screen.findByRole('heading', { level: 1, name: 'Stands and areas' })).toBeTruthy();
+    expect(await screen.findByRole('heading', { level: 1, name: 'Stands and zones' })).toBeTruthy();
     expect(requested).toContain(a.club!.id);
 
     await signOutFromMenu();
@@ -96,7 +96,7 @@ describe('switching accounts on one browser', () => {
 
     expect((await screen.findAllByText('Cedar Ridge')).length).toBeGreaterThan(0);
     go('#/stands');
-    expect(await screen.findByRole('heading', { level: 1, name: 'Stands and areas' })).toBeTruthy();
+    expect(await screen.findByRole('heading', { level: 1, name: 'Stands and zones' })).toBeTruthy();
     expect(await screen.findAllByText(/Oak/)).not.toHaveLength(0);
     for (const hash of ['#/roster', '#/billing']) {
       go(hash);

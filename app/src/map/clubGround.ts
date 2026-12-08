@@ -23,28 +23,28 @@ export const clubPacksFor = (
 /**
  * The club's ground as a box, as the web admin's club map opens on it (the shared
  * `clubGroundBounds`): its property lines (`properties`: all of them, or the one picked), else
- * its areas and stands (a lone stand with room around it, `boundsAround`), else its map packs'
- * box. Nothing for a free party (no line, areas, stands or pack).
+ * its zones and stands (a lone stand with room around it, `boundsAround`), else its map packs'
+ * box. Nothing for a free party (no line, zones, stands or pack).
  */
 export function propertyBounds({
   properties,
-  areas,
+  zones,
   packs,
   stands,
 }: {
   properties?: readonly { boundary: { coordinates: unknown } }[] | undefined;
-  areas?: readonly { boundary: { coordinates: unknown } }[] | undefined;
+  zones?: readonly { boundary: { coordinates: unknown } }[] | undefined;
   packs?: readonly Pick<LocalClubMapPack, 'bounds'>[] | undefined;
   stands?: readonly { position: LatLon }[] | undefined;
 }): Bounds | undefined {
   const lines = (properties ?? []).map((p) => p.boundary);
   const ground = clubGroundBounds({
     lines,
-    areas: (areas ?? []).map((a) => a.boundary),
+    zones: (zones ?? []).map((a) => a.boundary),
     points: (stands ?? []).map((s) => [s.position.lon, s.position.lat] as const),
   });
   // Stands alone (no line or area) may be one spot: framed with room around them.
-  const standsOnly = lines.length === 0 && !areas?.length;
+  const standsOnly = lines.length === 0 && !zones?.length;
   if (ground) return standsOnly ? boundsAround(boundsCorners(ground)) : ground;
   // No ground drawn yet: the box around the packs' boxes.
   const corners = (packs ?? []).flatMap(({ bounds: [w, s, e, n] }) => [

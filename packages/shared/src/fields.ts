@@ -2,7 +2,7 @@
 // Each limit is defined once here; the schemas only compose them.
 import { z } from 'zod';
 
-/** Largest unsigned 32-bit integer: Meshtastic node numbers and stand/area mesh ids. */
+/** Largest unsigned 32-bit integer: Meshtastic node numbers and stand/zone mesh ids. */
 export const UINT32_MAX = 0xffff_ffff;
 
 /** Club and party channel keys are AES-256 Meshtastic PSKs. */
@@ -31,12 +31,12 @@ export const latitudeSchema = z.number().min(-90).max(90);
 export const longitudeSchema = z.number().min(-180).max(180);
 export const uint32Schema = z.number().int().min(0).max(UINT32_MAX);
 /**
- * Stand and area radio ids, stored: counted by the server from 1, or derived on a phone that made
+ * Stand and zone radio ids, stored: counted by the server from 1, or derived on a phone that made
  * the place offline (meshIds.ts). Never reused.
  */
 export const meshIdSchema = z.number().int().min(1).max(UINT32_MAX);
 
-/** A GeoJSON Polygon or MultiPolygon (property lines, areas). */
+/** A GeoJSON Polygon or MultiPolygon (property lines, zones). */
 export const polygonSchema = z.looseObject({
   type: z.enum(['Polygon', 'MultiPolygon']),
   coordinates: z.array(z.unknown()),

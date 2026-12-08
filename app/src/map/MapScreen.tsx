@@ -70,7 +70,7 @@ import { useClubEntitlement } from '../club/entitlement';
 import { MapStyleThemeProvider } from './mapStyleTheme';
 import { useMapStyle } from './useMapStyle';
 import { useAutoHide } from './chrome/useAutoHide';
-import { AreaNames, AreasLayer } from './components/AreasLayer';
+import { ZoneNames, ZonesLayer } from './components/ZonesLayer';
 import { DownloadAreaSheet } from './components/DownloadAreaSheet';
 import { NotSavedHint } from './components/NotSavedHint';
 import { LayersSheet } from './components/LayersSheet';
@@ -127,7 +127,7 @@ export type MapScreenProps = {
    * Where the map opens. Unset, it opens where every map opens (the shared mapOpening, you
    * first): on you once the phone has a fix (location already allowed: it never asks), else the
    * club's property fitted to the open map beside or above the sheet (as Fit property does),
-   * else where the phone last was, else the area saved last, else the region of the phone's time
+   * else where the phone last was, else the zone saved last, else the region of the phone's time
    * zone. Never the whole country.
    */
   initialView?: { center: [number, number]; zoom: number };
@@ -228,20 +228,20 @@ export function MapScreen({
   const { style: mapStyle, onLight, theme: styleTheme } = useMapStyle(choices, clubPacks);
   // The club's stands with who is in each now: the nearest stand offered is always an open one.
   const clubStands = useClubStands(radio);
-  // The club's properties and areas as saved on this phone: every member sees them, offline
+  // The club's properties and zones as saved on this phone: every member sees them, offline
   // too, with or without a radio (read only; admins change them in the club map editor).
   const ground = useClubGround();
-  const groundAreas = ground?.areas;
+  const groundZones = ground?.zones;
   const groundProperties = ground?.properties;
   // The property picked (its name tapped here, or Show on map on the Club tab): Fit fits it.
   const { propertyId: selectedProperty, selectProperty } = usePropertySelection();
-  // Every property's name and acreage, placed by the same rule after the areas' (it gives way).
+  // Every property's name and acreage, placed by the same rule after the zones' (it gives way).
   const namedGround = useMemo(
     () => [
-      ...(layers.areas ? (groundAreas ?? []) : []),
+      ...(layers.areas ? (groundZones ?? []) : []),
       ...propertyNamePlaces(groundProperties ?? []),
     ],
-    [groundProperties, groundAreas, layers.areas],
+    [groundProperties, groundZones, layers.areas],
   );
 
   const conditionsPlace = you ?? (view.zoom >= CONDITIONS_MIN_ZOOM ? view.center : null);
@@ -287,7 +287,7 @@ export function MapScreen({
   // keeps clear for Fit property): the names and hunters' plates give way to them.
   const covered = sheetCovers(sheet, sheetMap, { x: insets.left, y: mapTop });
   const coveredKey = JSON.stringify(covered);
-  // Names on the map: stands beside their markers, areas clear of every stand, none under the
+  // Names on the map: stands beside their markers, zones clear of every stand, none under the
   // sheet, and none over a hunter or their name (shared rules); hunters' names only where their
   // marker is in the open map.
   const labels = useMemo(
@@ -361,7 +361,7 @@ export function MapScreen({
   // fits the one picked, else all of them. Nothing for a free party.
   const property = propertyBounds({
     properties: groundProperties,
-    areas: groundAreas,
+    zones: groundZones,
     packs: clubPacks,
     stands: clubStands,
   });
@@ -393,7 +393,7 @@ export function MapScreen({
     [],
   );
   // Find me, the map's reset (the one way back): north up and flat, on you if the phone
-  // has a fix, else the club's ground, else the area saved last (the shared mapResetTarget), at
+  // has a fix, else the club's ground, else the zone saved last (the shared mapResetTarget), at
   // once and offline. With no fix yet it still looks for you, as Find me did, and moves to you
   // when one comes in (asking for location the first time).
   const moveTo = useCallback(
@@ -436,12 +436,12 @@ export function MapScreen({
     },
     [groundProperties, selectedProperty],
   );
-  const placedNames = splitPropertyNames(labels.areas);
+  const placedNames = splitPropertyNames(labels.zones);
   // With no view asked for, the map opens where every map opens (the shared mapOpening, you
-  // first as its reset goes): a fly to your first fix, the property or the area saved last fitted
+  // first as its reset goes): a fly to your first fix, the property or the zone saved last fitted
   // to the open map at once, or
   // where the phone last was or its region. A better one arriving (the ground, the fix, the saved
-  // areas loading) moves it there, and a new map size (a phone turned on its side) fits it again,
+  // zones loading) moves it there, and a new map size (a phone turned on its side) fits it again,
   // as the web's plan does; never when only the sheet moves, and never once the hunter has moved
   // the map by hand.
   const opensOn = useMapOpening({ ground: property, you, savedMaps: packs, first: 'you' });
@@ -465,7 +465,7 @@ export function MapScreen({
   );
 
   // A direct conversation's shared shapes ("Show on map" in its thread): only on this phone, only
-  // until Hide, and fitted to the shape that was tapped. Never the club's stands or areas.
+  // until Hide, and fitted to the shape that was tapped. Never the club's stands or zones.
   const overlay = useShapeOverlay();
   const chatItems = useChatItems();
   const overlayShapes = useMemo(
@@ -545,7 +545,7 @@ export function MapScreen({
     bottom: footerAt.lift + FOOTER_ABOVE_PEEK + footerHeight + mapChrome.legend.gap,
   };
   const names = clubPlaceNames(radio?.club);
-  const hasAreas = !!groundAreas?.length;
+  const hasZones = !!groundZones?.length;
 
   // At full a bottom sheet covers the map with its own header: the pill, stack and footer hide.
   const sheetFull = sheet.covers;
@@ -597,9 +597,9 @@ export function MapScreen({
             ref={cameraRef}
             initialViewState={givenView ?? initialViewOf(opensOn, fitPadding())}
           />
-          {layers.areas && groundAreas ? (
-            <AreasLayer
-              areas={groundAreas}
+          {layers.areas && groundZones ? (
+            <ZonesLayer
+              zones={groundZones}
               onLight={onLight}
               opacity={overlayOpacity(choices, 'areas')}
             />
@@ -607,8 +607,8 @@ export function MapScreen({
           {groundProperties?.length ? (
             <PropertyLineLayer id="club-line" shapes={groundProperties.map((p) => p.boundary)} />
           ) : null}
-          <AreaNames labels={placedNames.areas} />
-          <AreaNames
+          <ZoneNames labels={placedNames.zones} />
+          <ZoneNames
             labels={placedNames.properties}
             onPress={onPropertyNamePress}
             spoken={propertyNameSpoken}
@@ -825,7 +825,7 @@ export function MapScreen({
           setOpenLegends((open) => openLegend(open, id));
           setPanel(null);
         }}
-        {...(hasAreas ? {} : { hidden: ['areas'] as const })}
+        {...(hasZones ? {} : { hidden: ['areas'] as const })}
         packs={packs}
         clubPacks={clubPacks}
         progress={progress}

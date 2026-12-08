@@ -17,7 +17,7 @@ import {
 } from 'react';
 
 import type { Audience } from '../domain/audience';
-import { withOccupancy, type ClubArea, type ClubStand } from './placement';
+import { withOccupancy, type ClubZone, type ClubStand } from './placement';
 
 /** Who is in the club's stands: everyone else's open check-ins as heard, and their names. */
 export type StandOccupancy = {
@@ -37,10 +37,10 @@ export type CheckInRadio = {
   /** Overdue grace time (club: admin-set). */
   graceMinutes: number;
   /**
-   * Club stands and areas from club sync, and who is in the stands now (useClubStands); absent
+   * Club stands and zones from club sync, and who is in the stands now (useClubStands); absent
    * for free parties.
    */
-  club?: { stands: readonly ClubStand[]; areas: readonly ClubArea[] } & StandOccupancy;
+  club?: { stands: readonly ClubStand[]; zones: readonly ClubZone[] } & StandOccupancy;
 };
 
 export const CheckInRadioContext = createContext<CheckInRadio | null>(null);

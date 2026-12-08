@@ -7,7 +7,7 @@
 // is written once.
 import { z } from 'zod';
 import { CLUB_NAME_MAX, PLACE_NAME_MAX } from './limits';
-import { areaShapeSchema, propertyLineSchema } from './propertyLine';
+import { zoneShapeSchema, propertyLineSchema } from './propertyLine';
 import {
   displayNameSchema,
   initialsSchema,
@@ -258,14 +258,14 @@ export const InviteCreateSchema = z
   .refine(onlyGuestPassesExpire, ONLY_GUEST_PASSES_EXPIRE);
 export type InviteCreate = z.input<typeof InviteCreateSchema>;
 
-// Places: properties, areas and stands -------------------------------------------------------
+// Places: properties, zones and stands -------------------------------------------------------
 
 const placeFields = {
   name: trimmedText(PLACE_NAME_MAX),
   notes: notesSchema.optional(),
   active: z.boolean(),
 };
-/** Server-owned fields of properties, stands and areas. meshId and clubId never change. */
+/** Server-owned fields of properties, stands and zones. meshId and clubId never change. */
 const placeIdentity = { id: idSchema, clubId: idSchema, meshId: meshIdSchema };
 /**
  * A new place made on a phone offline proposes the mesh id it already used on the radio
@@ -299,40 +299,60 @@ export const PropertyUpdateSchema = z
   .partial();
 export type PropertyUpdate = z.input<typeof PropertyUpdateSchema>;
 
-// Areas and stands --------------------------------------------------------------------------
+// Zones and stands --------------------------------------------------------------------------
 
-const areaEditable = { ...placeFields, boundary: polygonSchema };
-/** What a client may send for an area: its shape must pass the shared rule (propertyLine.ts). */
-const areaInput = { ...areaEditable, boundary: areaShapeSchema };
+/**
+ * A zone (docs/SPEC.md "Properties, zones and location privacy"; were areas: the same items and
+ * mesh ids): a named part of one property. `propertyId` is absent only on an area from before
+ * zones in a club with no property line yet ("Not on a property yet").
+ */
+const zoneEditable = { ...placeFields, boundary: polygonSchema, propertyId: idSchema.optional() };
+/**
+ * What a client may send for a zone: its shape must pass the shared shape rule (propertyLine.ts);
+ * the club API checks the rest of zoneProblem (zones.ts) against its property and neighbours. A
+ * zone sent without `propertyId` (an app from before zones) gets the property it lies in.
+ */
+const zoneInput = { ...zoneEditable, boundary: zoneShapeSchema };
 
-export const AreaSchema = z.object({ ...placeIdentity, ...areaEditable, ...timestamps });
-export type Area = z.infer<typeof AreaSchema>;
-export const AreaCreateSchema = z.strictObject({
-  ...areaInput,
+export const ZoneSchema = z.object({ ...placeIdentity, ...zoneEditable, ...timestamps });
+export type Zone = z.infer<typeof ZoneSchema>;
+export const ZoneCreateSchema = z.strictObject({
+  ...zoneInput,
   active: placeFields.active.default(true),
   ...proposedMeshId,
 });
-export type AreaCreate = z.input<typeof AreaCreateSchema>;
-export const AreaUpdateSchema = z.strictObject(areaInput).partial();
-export type AreaUpdate = z.input<typeof AreaUpdateSchema>;
+export type ZoneCreate = z.input<typeof ZoneCreateSchema>;
+export const ZoneUpdateSchema = z.strictObject(zoneInput).partial();
+export type ZoneUpdate = z.input<typeof ZoneUpdateSchema>;
 
 const standEditable = {
   ...placeFields,
-  areaId: idSchema.optional(),
   type: StandTypeSchema,
   lat: latitudeSchema,
   lon: longitudeSchema,
 };
+/**
+ * A stand's zone is where it stands (`placeAt`), never stored. App versions from before zones
+ * send and read it as `areaId`: the club API takes it and drops it, and fills it in on reads
+ * from `placeAt`, until the oldest supported app reads zones.
+ */
+const oldAppStandZone = { areaId: idSchema.optional() };
 
-export const StandSchema = z.object({ ...placeIdentity, ...standEditable, ...timestamps });
+export const StandSchema = z.object({
+  ...placeIdentity,
+  ...standEditable,
+  ...oldAppStandZone,
+  ...timestamps,
+});
 export type Stand = z.infer<typeof StandSchema>;
 export const StandCreateSchema = z.strictObject({
   ...standEditable,
+  ...oldAppStandZone,
   active: placeFields.active.default(true),
   ...proposedMeshId,
 });
 export type StandCreate = z.input<typeof StandCreateSchema>;
-export const StandUpdateSchema = z.strictObject(standEditable).partial();
+export const StandUpdateSchema = z.strictObject({ ...standEditable, ...oldAppStandZone }).partial();
 export type StandUpdate = z.input<typeof StandUpdateSchema>;
 
 // Harvests (only the ones a member shared with the club are stored) --------------------
@@ -343,6 +363,7 @@ const harvestEditable = {
   lat: latitudeSchema.optional(),
   lon: longitudeSchema.optional(),
   standId: idSchema.optional(),
+  /** The zone's id (its stored and API name from when zones were areas). */
   areaId: idSchema.optional(),
   notes: notesSchema.optional(),
   /** Lets the hunter withdraw a share without deleting the record. */
