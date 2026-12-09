@@ -46,7 +46,7 @@ export interface AdminPage {
 export const PAGES = [
   {
     path: 'club',
-    skeleton: 'map',
+    skeleton: 'club',
     label: ADMIN_PAGES.club,
     icon: MapIcon,
     bleed: true,
@@ -85,7 +85,7 @@ export const PAGES = [
   },
   {
     path: 'billing',
-    skeleton: 'stats',
+    skeleton: 'billing',
     label: ADMIN_PAGES.billing,
     icon: CreditCard,
     inMore: true,
@@ -95,6 +95,9 @@ export const PAGES = [
 ] as const satisfies readonly AdminPage[];
 
 export type PagePath = (typeof PAGES)[number]['path'];
+
+/** The phone tab bar's pages, before its More (the rest sit in the More sheet). */
+export const TAB_PAGES = PAGES.filter((p) => !('inMore' in p));
 
 /** The map is the page (`bleed`): the shell gives it no content column. */
 export const bleeds = (page: AdminPage | undefined): boolean => page?.bleed === true;

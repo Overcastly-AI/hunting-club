@@ -187,6 +187,13 @@ export function styleIdFor(base: BasemapBase, theme: ThemeName): BasemapStyleId 
   return theme === 'dark' ? 'nightScout' : 'topo';
 }
 
+/**
+ * The style a club map draws for its layer choices in the app's theme (the chosen style's own
+ * theme, else the app's): what names its ground colour while its tiles load (`MAP_STYLE_ATTRIBUTE`).
+ */
+export const mapStyleIdOf = (choices: LayerChoices, appTheme: ThemeName): BasemapStyleId =>
+  styleIdFor(BASEMAP_LAYERS[choices.basemap].base, mapTheme(choices.styleTheme, appTheme));
+
 /** Whether the map is drawn on light paper (the club's lines take their stronger stroke). */
 export const isLightMap = (basemap: BasemapLayerId, theme: ThemeName): boolean =>
   stylePalette(BASEMAP_LAYERS[basemap].base, theme).light;
@@ -655,21 +662,25 @@ export const CONTOUR_LABEL_ZOOM = 12;
 const everyFt = (ft: number) => ['==', ['%', ['get', CONTOURS.field], ft], 0];
 
 /**
- * The pre-built contours (contours.ts CONTOURS): minor and index lines, 40 ft and 200 ft, then
- * 20 ft and 100 ft from map zoom 15, each band its own layers (`CONTOUR_LAYERS`), and the
- * index lines labelled in feet (2,200'). The minor lines are left out while tilted
- * (TILT_HIDDEN_LAYERS).
+ * The pre-built contours (contours.ts CONTOURS): 200 ft index lines, the 40 ft minor lines from
+ * map zoom 13 (`minorZoom`), then 20 ft and 100 ft from map zoom 15, each band its own layers
+ * (`CONTOUR_LAYERS`), and the index lines labelled in feet (2,200') from zoom 12. One definition
+ * for every style that draws contours (Hybrid, Topo, Night Scout, Red light; the app's and the
+ * web's). The minor lines are left out while tilted (TILT_HIDDEN_LAYERS).
  */
 function vectorContours(ctx: PartContext, opacity: number): PartLayers {
   const { contour } = ctx.palette;
   const source = ctx.source('contours');
   const sourceLayer = CONTOURS.sourceLayer;
   const { far, close } = CONTOURS.intervals;
-  const zooms = (closeIn: boolean) =>
-    closeIn ? { minzoom: CONTOURS.closeZoom } : { maxzoom: CONTOURS.closeZoom };
+  const zooms = (closeIn: boolean, minor: boolean) =>
+    closeIn
+      ? { minzoom: CONTOURS.closeZoom }
+      : { ...(minor ? { minzoom: CONTOURS.minorZoom } : {}), maxzoom: CONTOURS.closeZoom };
   const line = (
     id: string,
     closeIn: boolean,
+    minor: boolean,
     filter: unknown[],
     color: string,
     width: unknown,
@@ -678,7 +689,7 @@ function vectorContours(ctx: PartContext, opacity: number): PartLayers {
     type: 'line',
     source,
     'source-layer': sourceLayer,
-    ...zooms(closeIn),
+    ...zooms(closeIn, minor),
     filter,
     layout: { 'line-join': 'round' },
     paint: { 'line-color': color, 'line-width': width, 'line-opacity': opacity },
@@ -689,6 +700,7 @@ function vectorContours(ctx: PartContext, opacity: number): PartLayers {
     line(
       closeIn ? CONTOUR_LAYERS.minorClose : CONTOUR_LAYERS.minor,
       closeIn,
+      true,
       ['all', everyFt(step.minor), ['!', everyFt(step.index)]],
       contour.minor,
       minorWidth,
@@ -696,6 +708,7 @@ function vectorContours(ctx: PartContext, opacity: number): PartLayers {
     line(
       closeIn ? CONTOUR_LAYERS.indexClose : CONTOUR_LAYERS.index,
       closeIn,
+      false,
       everyFt(step.index),
       contour.index,
       indexWidth,

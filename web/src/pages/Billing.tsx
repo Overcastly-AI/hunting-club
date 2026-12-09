@@ -40,6 +40,7 @@ import { useAsync } from '../components/useAsync';
 import { formatDate } from '../format';
 import { navigateTo } from '../navigate';
 import { pageHref } from '../shell/routes';
+import { BILLING_GRID } from '../shell/layout';
 
 /** Billing never touches the mesh: said on every state of the page. */
 export const MESH_STAYS_FREE =
@@ -68,11 +69,11 @@ export function Billing(props: { api: ClubApi }) {
 
   return (
     <Page title="Billing" description="Your club's plan, payment and invoices.">
-      <Loadable state={billing} noClub={<PlansBeforeClub />} skeleton="stats">
+      <Loadable state={billing} noClub={<PlansBeforeClub />} skeleton="billing">
         {([sub, plans]) => (
           <div className="grid grid-cols-[minmax(0,1fr)] gap-4">
             {sub ? attention(sub, entitlementFor(sub.clubId, sub).featuresUntil) : null}
-            <div className="grid items-start gap-4 docked:grid-cols-[minmax(0,1fr)_minmax(0,1.4fr)]">
+            <div className={BILLING_GRID}>
               <div className="grid grid-cols-[minmax(0,1fr)] gap-4">
                 <PlanCard api={props.api} subscription={sub} plans={plans} />
                 {sub && isEntitledStatus(sub.status) ? null : <Pay api={props.api} plans={plans} />}

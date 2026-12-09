@@ -460,7 +460,7 @@ describe('a run of placeholders', () => {
       );
       // A map page's header is its map chrome; every other page shows its title's place.
       expect(Boolean(container.querySelector('[data-shape="heading"]'))).toBe(
-        page.skeleton !== 'map',
+        page.skeleton !== 'club',
       );
     },
   );

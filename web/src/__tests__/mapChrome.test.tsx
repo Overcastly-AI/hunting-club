@@ -196,10 +196,16 @@ describe('the icon stack', () => {
     fix(30);
     const you = await waitFor(() => document.querySelector(slot('you'))!);
     expect(you.getAttribute('data-accuracy')).toBe('30');
-    // Theme tokens only: the orange dot on its card edge, the ring in the same orange.
-    expect(you.querySelector(`${slot('youAccuracy')}`)!.getAttribute('class')).toMatch(
-      /fill-primary stroke-primary/,
+    // Tokens only: the orange dot in the picture's white ring (apart from orange contours: UI
+    // review 2026-12-09), the accuracy ring in the same orange with a 1 px edge.
+    const accuracyRing = you.querySelector(`${slot('youAccuracy')}`)!;
+    expect(accuracyRing.getAttribute('class')).toMatch(/fill-primary stroke-primary/);
+    expect(accuracyRing.getAttribute('stroke-width')).toBe('1');
+    expect(mapChrome.markers.you.accuracy.width).toBe(1);
+    expect(you.querySelector(slot('youDot'))!.getAttribute('stroke')).toBe(
+      mapPictures.dark.youRing,
     );
+    expect(mapPictures.dark.youRing).toBe('#FFFFFF');
     const near = ring();
     fireEvent.click(findMe());
     fix(300);

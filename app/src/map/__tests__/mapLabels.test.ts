@@ -116,12 +116,13 @@ describe('mapLabels', () => {
   });
 
   it("names hunters first, and a stand's name gives way to a hunter beside it", () => {
-    // Dale just below the stand: alone the stand is named; with Dale there, only Dale is.
+    // Dale just below the stand: alone the stand is named on its right; with Dale there, Dale's
+    // name takes the right and the stand's gives way to the left, clear of him (its 10 px gap).
     const dale = hunterFixture(1, { position: { lat: CENTRE.lat - 0.00003, lon: CENTRE.lon } });
     expect(mapLabels([stand], [], view(deep), SIZE, null).stands.has(stand.id)).toBe(true);
     const labels = mapLabels([stand], [], view(deep), SIZE, null, [], [dale], NOW);
     expect([...labels.hunters]).toEqual([[dale.id, 'right']]);
-    expect(labels.stands.has(stand.id)).toBe(false);
+    expect([...labels.stands]).toEqual([[stand.id, 'left']]);
     // A hunter under the sheet keeps the ring only.
     const sheet = [{ x: 0, y: 0, width: SIZE.width, height: SIZE.height }];
     expect(mapLabels([], [], view(deep), SIZE, null, sheet, [dale], NOW).hunters.size).toBe(0);
@@ -136,8 +137,9 @@ describe('mapLabels', () => {
       maxFontScale,
     ]);
     // Big Oak Ladder about 40 px below Ridge Stand: at 100% each name is one line, clear of the
-    // other's 48 px target; at 200% each wraps to two lines and would reach the other's target
-    // beside it, so each moves clear of it: Ridge Stand's over its marker, Big Oak's under it.
+    // other's 48 px target. At 200% each wraps to two lines: Ridge Stand's, 10 px out from its
+    // marker (labels.standGap), still clears Big Oak's target on the right; Big Oak's two lines
+    // find no side clear of Ridge Stand's name and target, so it gives way.
     const zoom = 19;
     const oak = { ...openStandFixture, id: 'oak', name: 'Big Oak Ladder', position: CENTRE };
     const ridge = { ...stand, position: { ...CENTRE, lat: CENTRE.lat + 0.0000407 } };
@@ -145,9 +147,6 @@ describe('mapLabels', () => {
     expect(gap - screenPoint(ridge.position, view(zoom), SIZE).y).toBeCloseTo(40, 0);
     expect(mapLabels([ridge, oak], [], view(zoom), SIZE, null).stands.size).toBe(2);
     const big = mapLabels([ridge, oak], [], view(zoom), SIZE, null, [], [], 0, mapTextScale(2));
-    expect([...big.stands]).toEqual([
-      [ridge.id, 'above'],
-      [oak.id, 'below'],
-    ]);
+    expect([...big.stands]).toEqual([[ridge.id, 'right']]);
   });
 });

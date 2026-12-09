@@ -43,3 +43,16 @@ export function browserTokenStore(storage: () => Storage | undefined = defaultSt
     },
   };
 }
+
+/**
+ * A refresh token is kept in this browser: the admin will most likely land signed in, so a cold
+ * load draws the shell's placeholder, not a bare one (UI review 2026-12-09). Read synchronously,
+ * before the session or the app's code has loaded; blocked storage reads as none.
+ */
+export function hasKeptSession(storage: () => Storage | undefined = defaultStorage): boolean {
+  try {
+    return Boolean(storage()?.getItem(KEY));
+  } catch {
+    return false;
+  }
+}

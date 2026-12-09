@@ -3,7 +3,7 @@ import { Button } from '@huntclub/ui/components/button';
 import { CircleAlert, WifiOff } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { PAGE_COLUMN } from '../shell/layout';
-import { Loading, type LoadingLayout } from './Loading';
+import { edgeLayout, Loading, type LoadingLayout } from './Loading';
 import { NoClub, NoClubAccess } from './NoClub';
 import { isLoading, type AsyncResult, type AsyncState } from './useAsync';
 
@@ -18,7 +18,7 @@ export const STALE_NOTICE = 'No connection to the club service. Showing what was
  * standard "Create your club first" for a page that has something to show before a club.
  * `padded`: on a page where the map is the page, the states get the page's column.
  * `skeleton`: the placeholder's layout while loading, matching the page (default `page`);
- * a map placeholder runs edge to edge, never padded. Loaded content shown while it loads again
+ * a map page's placeholder runs edge to edge, never padded. Loaded content shown while it loads again
  * behind (a cached value, a reload) is aria-busy until the fresh value lands.
  */
 export function Loadable<T>(props: {
@@ -33,7 +33,7 @@ export function Loadable<T>(props: {
     props.padded ? <div className={PAGE_COLUMN}>{node}</div> : node;
   if (state.status === 'loading') {
     const loading = <Loading layout={props.skeleton} />;
-    return props.skeleton === 'map' ? loading : pad(loading);
+    return edgeLayout(props.skeleton) ? loading : pad(loading);
   }
   if (state.status === 'noClub') return pad(props.noClub ?? <NoClub />);
   if (state.status === 'noAccess') return pad(<NoClubAccess onStart={state.reload} />);

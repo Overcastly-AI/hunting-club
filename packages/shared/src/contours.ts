@@ -11,8 +11,9 @@ import { CONTOURS_PREFIX, hostedArchiveUrl, type HostedArchive } from './tileOri
 export const FEET_PER_METRE = 3.28084;
 
 /**
- * The lines and how the map draws them: 40 ft minor and 200 ft index lines, 20 ft and 100 ft
- * from map zoom 15 (`closeZoom`), labelled on the index lines as 2,200'.
+ * The lines and how the map draws them: 200 ft index lines, the 40 ft minor lines between them
+ * from map zoom 13 (`minorZoom`), 20 ft and 100 ft from map zoom 15 (`closeZoom`), labelled on
+ * the index lines as 2,200'.
  */
 export const CONTOURS = {
   /** The archive's vector layer. */
@@ -25,6 +26,11 @@ export const CONTOURS = {
     far: { minor: 40, index: 200 },
     close: { minor: 20, index: 100 },
   },
+  /**
+   * The map zoom from which the 40 ft minor lines draw: further out only the index lines do, so
+   * a whole county is not a mat of lines (UI review 2026-12-09).
+   */
+  minorZoom: 13,
   /** The map zoom from which the close-in intervals draw. */
   closeZoom: 15,
   /** The archive's tile zooms; the map overzooms the deepest. */

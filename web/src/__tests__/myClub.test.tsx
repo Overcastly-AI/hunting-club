@@ -286,6 +286,16 @@ describe('Location sharing (Milestone 17)', () => {
     expect(screen.queryByRole('alert')).toBeNull();
   });
 
+  it('calls the admin reading it "you", never by their own name (UI review 2026-12-09)', async () => {
+    const data = sampleData();
+    const me = data.members[0]!;
+    await renderSignedIn(data);
+    fireEvent.click(await zoneChoice());
+    const words = await screen.findByText(zoneOnlyWaitsFor(['Ruth Keller', 'Sam Ortiz'], true));
+    expect(words.textContent).toMatch(/Waiting for you, Ruth Keller and Sam Ortiz:/);
+    expect(words.textContent).not.toContain(me.displayName);
+  });
+
   it('an admin sets Zone only once every member is up to date', async () => {
     const data = sampleData();
     data.members = data.members.map((m) => ({ ...m, appLevel: APP_FEATURE_LEVEL }));

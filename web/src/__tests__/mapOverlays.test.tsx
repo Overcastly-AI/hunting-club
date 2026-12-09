@@ -29,7 +29,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { ClubMap } from '../map/ClubMap';
 import { withClubLayers } from '../map/clubLayers';
 import { clubMarkPicture } from '@huntclub/shared/clubLayers';
-import { legendHead } from '../map/MapLegend';
+import { legendCard } from '../map/MapLegend';
 import { SAMPLE_GEOMETRY, SAMPLE_PLAN } from '../map/sampleProperty';
 import { slot } from '../map/slots';
 import { groundLoaded, liveGround, styleLayerIds, styleTiles } from '../testing/fakeGround';
@@ -268,9 +268,13 @@ describe('public land', () => {
     fireEvent.click(toggle(false));
     const section = within(chip()!).getByRole('region', { name: PUBLIC_LAND.label });
     expect(toggle(true).getAttribute('aria-expanded')).toBe('true');
-    // The opened name and note are the same head on the HUD; the stops stay on the halo.
-    for (const part of legendHead.split(' '))
-      expect(toggle(true).getAttribute('class')!.split(' ')).toContain(part);
+    // One HUD card holds the head and every stop (UI review 2026-12-09: the six rows floated on
+    // the imagery apart from their title); the head inside it draws no surface of its own.
+    for (const part of legendCard.split(' '))
+      expect(section.getAttribute('class')!.split(' ')).toContain(part);
+    expect(section.getAttribute('class')).not.toContain('_var(--map-halo)');
+    expect(toggle(true).getAttribute('class')).not.toContain('bg-hud');
+    expect(section.querySelectorAll('li')).toHaveLength(legend.stops.length);
     expect(within(section).getByText('Not a right to hunt')).toBeTruthy();
     const stops = [...section.querySelectorAll('li')];
     expect(stops.map((li) => li.textContent)).toEqual(legend.stops.map((s) => s.label));

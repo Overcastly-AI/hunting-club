@@ -4,8 +4,9 @@
 // --map-footer-shift), its head on the HUD, its stops 13 px on the map halo. Folded, as it
 // first shows, a chip is one line (a 48 px target on touch): its colours as a strip, the layer's name and its note
 // ("Not a right to hunt"), so it stays inside the map's chrome budget; a tap opens it. Open, it is
-// the name and note (a tap folds it) beside its X (a HUD circle in a 48 px target), then its
-// stops: a swatch edged in the map text's colour, and the words, so colour is never the only cue.
+// one HUD card: the name and note (a tap folds it) beside its X (a circle in a 48 px target), then
+// its stops: a swatch edged in the map text's colour, and the words, so colour is never the only
+// cue (UI review 2026-12-09: the stops floated on the imagery apart from their title).
 // Past `--map-chrome-legend-list-height` the stops scroll. No inline styles: a swatch's colour is
 // an SVG attribute, every size a `--map-chrome-legend-*` variable.
 import { mapChrome } from '@huntclub/design';
@@ -31,10 +32,15 @@ const { swatch: SWATCH, strip: STRIP } = mapChrome.legend;
  * themes, not left to a halo (a button drops the inherited text-shadow); on touch its hit area is
  * 48 (`hit`).
  */
-export const legendHead = cn(
-  'hit relative flex min-h-(--map-chrome-legend-line) cursor-pointer items-center gap-2 rounded-md px-(--map-chrome-legend-head-pad) py-0 text-left text-foreground [text-shadow:none] outline-none focus-visible:outline-2 focus-visible:outline-ring',
-  hudSurface,
-);
+const legendLine =
+  'hit relative flex min-h-(--map-chrome-legend-line) cursor-pointer items-center gap-2 rounded-md px-(--map-chrome-legend-head-pad) py-0 text-left text-foreground [text-shadow:none] outline-none focus-visible:outline-2 focus-visible:outline-ring';
+export const legendHead = cn(legendLine, hudSurface);
+
+/**
+ * The opened legend: one HUD card holding its head (name and note), its X and every stop, so the
+ * rows never float on the imagery apart from their title (UI review 2026-12-09).
+ */
+export const legendCard = cn('rounded-lg p-1 pb-2 text-foreground [text-shadow:none]', hudSurface);
 
 export function MapLegend(props: {
   legends: readonly LegendChip[];
@@ -58,8 +64,7 @@ export function MapLegend(props: {
           aria-labelledby={`${id}-${layer.id}`}
           className={cn(
             'grid max-w-full gap-1 text-small',
-            layer.open && 'w-(--map-chrome-legend-width)',
-            haloHtmlText,
+            layer.open ? cn('w-(--map-chrome-legend-width)', legendCard) : haloHtmlText,
           )}
         >
           <span id={`${id}-${layer.id}-hint`} hidden>
@@ -73,7 +78,7 @@ export function MapLegend(props: {
                   aria-expanded
                   aria-describedby={`${id}-${layer.id}-hint`}
                   onClick={() => props.onToggle(layer.id)}
-                  className={cn(legendHead, 'min-w-0 flex-1')}
+                  className={cn(legendLine, 'min-w-0 flex-1')}
                 >
                   <span className="grid min-w-0 flex-1">
                     <span id={`${id}-${layer.id}`} className="font-semibold">
@@ -91,17 +96,12 @@ export function MapLegend(props: {
                   onClick={() => props.onHide(layer.id)}
                   className="group/x grid size-12 shrink-0 cursor-pointer place-items-center border-0 bg-transparent p-0 outline-none"
                 >
-                  <span
-                    className={cn(
-                      'grid size-(--map-chrome-legend-dismiss) place-items-center rounded-full text-foreground group-hover/x:bg-accent group-focus-visible/x:outline-2 group-focus-visible/x:outline-ring',
-                      hudSurface,
-                    )}
-                  >
+                  <span className="grid size-(--map-chrome-legend-dismiss) place-items-center rounded-full text-foreground group-hover/x:bg-accent group-focus-visible/x:outline-2 group-focus-visible/x:outline-ring">
                     <X aria-hidden className="size-4" />
                   </span>
                 </button>
               </div>
-              <ul className="m-0 grid max-h-(--map-chrome-legend-list-height) list-none gap-1 overflow-y-auto overscroll-contain p-0 touch-pan-y!">
+              <ul className="m-0 grid max-h-(--map-chrome-legend-list-height) list-none gap-1 overflow-y-auto overscroll-contain px-(--map-chrome-legend-head-pad) py-0 touch-pan-y!">
                 {layer.legend.stops.map((stop) => (
                   <li key={stop.label} className="flex items-center gap-2 font-medium">
                     <Swatches

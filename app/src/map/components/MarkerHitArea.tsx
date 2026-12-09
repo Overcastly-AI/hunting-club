@@ -24,11 +24,11 @@ export function markerAnchor(
 
 /**
  * From a marker's 48 px box edge to its label's box, px, for a marker `marker` px across: the
- * label's near edge `labels.gap` past the marker's, as the shared label rects have it (negative:
- * inside the box).
+ * label's near edge `gap` past the marker's (a hunter's `labels.gap`; a stand passes its
+ * `labels.standGap`), as the shared label rects have it (negative: inside the box).
  */
-export const labelFromBox = (marker: number) =>
-  marker / 2 + mapChrome.labels.gap - sizes.minTapTarget / 2;
+export const labelFromBox = (marker: number, gap: number = mapChrome.labels.gap) =>
+  marker / 2 + gap - sizes.minTapTarget / 2;
 
 /** Hunters and stands: the centre of the 48 px box on the point. */
 export const MARKER_ANCHOR = markerAnchor(sizes.minTapTarget);

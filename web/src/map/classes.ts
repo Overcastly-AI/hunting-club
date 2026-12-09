@@ -5,8 +5,47 @@ import { hudSurface } from '@huntclub/ui/lib/styles';
 import { cn } from '@huntclub/ui/lib/utils';
 import { formError } from '../components/formText';
 
-/** The map's box: the plain ground under the picture (the same in both themes, like the imagery). */
-export const mapBox = 'group/map relative isolate overflow-hidden bg-(color:--color-map-ground)';
+/**
+ * The map's box: the plain ground under the picture, in the drawn style's own background
+ * (`--map-style-ground` under MAP_STYLE_ATTRIBUTE), so the box never shows another colour before
+ * the tiles arrive (UI review 2026-12-09).
+ */
+export const mapBox = 'group/map relative isolate overflow-hidden bg-(--map-style-ground)';
+
+/**
+ * My club's view (redesign spec 6.4): the map edge to edge under its bottom sheet, or beside the
+ * 360 px side panel on a desktop, the shell's view tall. Its loading placeholder takes the same
+ * frame (Loading's `club`), so a cold load never jumps (UI review 2026-12-09).
+ */
+export const clubViewGrid =
+  'relative isolate grid h-(--shell-view-height) overflow-hidden lg:grid-cols-[minmax(0,1fr)_360px]';
+
+/** My club's map in that frame: the whole view under the sheet, the left pane beside the panel. */
+export const clubMapPlace = 'absolute inset-0 lg:relative lg:inset-auto lg:min-h-0';
+
+/** My club's side panel on a desktop, beside the map. */
+export const clubPanel =
+  'flex min-h-0 flex-col overflow-y-auto overscroll-contain border-l border-border bg-background';
+
+/**
+ * The bottom sheet's frame (MapSheet, and the loading placeholder's): `card`, radius 12 at the
+ * top, the HUD's edge; on a phone on its side the side sheet docked bottom left.
+ */
+export const sheetFrame = cn(
+  'absolute inset-x-0 bottom-0 z-3 flex flex-col overflow-hidden rounded-t-xl border-t border-hud-border bg-card text-card-foreground shadow-sheet',
+  'short:right-auto short:w-[min(var(--map-chrome-sheet-side-width),100%)] short:rounded-tl-none short:border-r',
+);
+
+/**
+ * The sheet's handle row: the 48 px handle zone with its summary and Show more. pt-2: the peek's
+ * 56 holds the 48 px Show more (the kit's touch floor) under the grabber.
+ */
+export const sheetHandle =
+  'relative flex min-h-(--map-chrome-sheet-handle) flex-none items-center gap-2 pt-2 pr-2 pl-4 short:py-0';
+
+/** The sheet's 36 x 4 grabber, centred at the top of its handle row. */
+export const sheetGrabber =
+  'absolute top-(--map-chrome-grabber-top) left-1/2 h-(--map-chrome-grabber-height) w-(--map-chrome-grabber-width) -translate-x-1/2 rounded-full bg-input short:top-1';
 
 /**
  * Map text over the imagery (redesign spec 2, map label): the plate's halo stroked behind the

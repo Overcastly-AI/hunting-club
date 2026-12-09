@@ -74,8 +74,8 @@ describe('the club map', () => {
 
   it('puts a label to the left of its stand where the right would cross the edge', () => {
     const [west, east] = drawStands(1000, 600);
-    const { marker, gap, text } = mapChrome.labels;
-    // No box: the name alone, 6 px from the 28 px marker's edge (past its halo).
+    const { marker, standGap: gap, text } = mapChrome.labels;
+    // No box: the name alone, 10 px from the 28 px marker's edge (past its halo).
     expect(west!.querySelector(`${slot('standLabel')} rect`)).toBeNull();
     const right = west!.querySelector(`${slot('standLabel')}[data-side="right"]`)!;
     expect(Number(right.getAttribute('x'))).toBeCloseTo(marker / 2 + gap + text.halo, 1);

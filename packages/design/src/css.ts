@@ -1,5 +1,6 @@
 // CSS for the web surfaces (club admin and public site), generated from the tokens so no
 // page retypes a value. Plain strings: no DOM code here.
+import { BASEMAP_STYLE_IDS, basemapPalettes } from './basemaps';
 import { colors, mapPlanColors } from './colors';
 import { mapChrome, sheetPeek } from './mapChrome';
 import { breakpoints, motion, radii, SHORT_WINDOW, sizes, spacing } from './sizes';
@@ -136,6 +137,25 @@ export function mapChromeVariables(): Record<string, string> {
   };
 }
 
+/** On a map's box: the style it draws (`BasemapStyleId`), so its ground shows in that style's colour. */
+export const MAP_STYLE_ATTRIBUTE = 'data-map-style';
+
+/**
+ * Each map style's own ground (`basemapPalettes[...].ground`) as `--map-style-ground` under
+ * MAP_STYLE_ATTRIBUTE, the plan's ground where no style is named: a map's box and its loading
+ * placeholder fill with the style's background until its tiles arrive, so a cold load never
+ * flashes another colour first (UI review 2026-12-09: the olive fill flashed before Topo).
+ */
+export function mapStyleGroundCss(): string {
+  return [
+    `:root { --map-style-ground: ${mapPlanColors.mapGround}; }`,
+    ...BASEMAP_STYLE_IDS.map(
+      (id) =>
+        `[${MAP_STYLE_ATTRIBUTE}="${id}"] { --map-style-ground: ${basemapPalettes[id].ground}; }`,
+    ),
+  ].join('\n');
+}
+
 const declarations = (vars: Record<string, string>) =>
   Object.entries(vars)
     .map(([k, v]) => `${k}: ${v};`)
@@ -262,6 +282,7 @@ export function baseCss(fontUrl: string): string {
     fontFaceCss(fontUrl),
     rootVariablesCss(),
     themeCss(),
+    mapStyleGroundCss(),
     '* { box-sizing: border-box; }',
     'html { color-scheme: var(--theme-color-scheme); -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }',
     `html, body { margin: 0; background: ${themeVar('canvas')}; color: ${themeVar('text')}; }`,

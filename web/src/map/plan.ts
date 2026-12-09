@@ -8,9 +8,11 @@ import {
   mercatorXY,
   clubGroundBounds,
   deviceTimeZone,
+  FIND_ME_ZOOM,
   regionalView,
   pointsBounds,
   polygonRings,
+  TILE_ZOOM_OFFSET,
   USGS_MAX_TILE_ZOOM,
   USGS_TILE_SIZE,
   type Bounds,
@@ -67,8 +69,11 @@ export const DEFAULT_VIEW: View = (() => {
   return { lon: center.lon, lat: center.lat, zoom: tileZoom };
 })();
 
-/** How far in "Use my location" goes: a few square miles, enough to find the property. */
-export const LOCATION_ZOOM = 14;
+/**
+ * How far in Find me and "Use my location" go, in the plan's tile zoom: the shared Find me zoom
+ * (MapLibre's, as the app's), so both fly to the same view.
+ */
+export const LOCATION_ZOOM = FIND_ME_ZOOM + TILE_ZOOM_OFFSET;
 
 export interface Projection {
   /** [x, y] in px from the box's top left. */

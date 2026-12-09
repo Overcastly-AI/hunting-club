@@ -189,14 +189,23 @@ const ZONE_ONLY_NEEDS_LATEST_APP = `${LOCATION_POLICY_LABELS.zone} needs the lat
  */
 export const ZONE_ONLY_WAITING_TITLE = `${LOCATION_POLICY_LABELS.zone} is waiting on app updates`;
 
+/** "Ruth Keller", "you and Kelsey Jones", "you, Ruth Keller and Sam Ortiz". */
+const andList = (items: readonly string[]) =>
+  items.length < 2 ? (items[0] ?? '') : `${items.slice(0, -1).join(', ')} and ${items.at(-1)}`;
+
 /**
  * Why Zone only is not offered yet: who must open the latest app, by name where the roster is at
- * hand (the editors), else how many (the club API's refusal, which never carries names).
+ * hand (the editors), else how many (the club API's refusal, which never carries names). The
+ * admin reading it is "you", never their own name (`you`: their app is behind too; UI review
+ * 2026-12-09), so the names are only the others.
  */
-export const zoneOnlyWaitsFor = (who: number | readonly string[]) =>
-  `${ZONE_ONLY_NEEDS_LATEST_APP} Waiting for ${
-    typeof who === 'number' ? pluralize(who, 'member') : who.join(', ')
-  }: each opens the app once with signal.`;
+export const zoneOnlyWaitsFor = (who: number | readonly string[], you = false) => {
+  if (typeof who === 'number')
+    return `${ZONE_ONLY_NEEDS_LATEST_APP} Waiting for ${pluralize(who, 'member')}: each opens the app once with signal.`;
+  const names = you ? ['you', ...who] : who;
+  const act = names.length > 1 ? 'each opens' : you ? 'open' : 'opens';
+  return `${ZONE_ONLY_NEEDS_LATEST_APP} Waiting for ${andList(names)}: ${act} the app once with signal.`;
+};
 
 /**
  * Said to someone joining a club under Zone only from an app that has not said it knows the

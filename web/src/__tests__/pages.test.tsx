@@ -306,6 +306,11 @@ describe('club pages', () => {
     fireEvent.click(create);
     expectFieldError(name, 'Enter the club name.');
     expectFieldError(screen.getByLabelText('Your name'), 'Enter your name.');
+    // Focus goes to the first field to fix (UI review 2026-12-09).
+    await waitFor(() => expect(document.activeElement).toBe(name));
+    fireEvent.change(name, { target: { value: 'Pine Hollow' } });
+    fireEvent.click(create);
+    await waitFor(() => expect(document.activeElement).toBe(screen.getByLabelText('Your name')));
 
     fireEvent.change(name, { target: { value: 'Pine Hollow' } });
     fireEvent.change(screen.getByLabelText('Your name'), { target: { value: 'Pat Lane' } });
@@ -843,6 +848,17 @@ describe('errors, empty states and navigation', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Create club' }));
     expect((await screen.findByRole('alert')).textContent).toMatch(/No connection/);
     expect((screen.getByLabelText('Club name') as HTMLInputElement).value).toBe('Pine');
+    // A change to the form takes the stale banner away (UI review 2026-12-09); so does a resend.
+    fireEvent.change(screen.getByLabelText('Club name'), { target: { value: 'Pine Hollow' } });
+    expect(screen.queryByText(/No connection/)).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Create club' }));
+    expect((await screen.findByRole('alert')).textContent).toMatch(/No connection/);
+    let resend!: (e: unknown) => void;
+    vi.spyOn(client, 'createClub').mockReturnValue(new Promise((_, reject) => (resend = reject)));
+    fireEvent.click(screen.getByRole('button', { name: 'Create club' }));
+    await waitFor(() => expect(screen.queryByText(/No connection/)).toBeNull());
+    resend(offline());
+    expect((await screen.findByRole('alert')).textContent).toMatch(/No connection/);
   });
 
   it('says Making invite while it works, and explains an invite that failed', async () => {

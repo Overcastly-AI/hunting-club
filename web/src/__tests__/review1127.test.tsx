@@ -1,6 +1,6 @@
 // UI Director review, 2026-11-27, batch 2: the sign-in code step and backdrop, loading
 // skeletons, empty states and wording.
-import { opacity, uiTextScale } from '@huntclub/design';
+import { MAP_STYLE_ATTRIBUTE, opacity, uiTextScale } from '@huntclub/design';
 import {
   ClubSession,
   emailCodeRules,
@@ -8,7 +8,12 @@ import {
   signInCopy,
   STAND_STATUS_LABELS,
 } from '@huntclub/shared';
-import { CLUB_PACK_SOURCE } from '@huntclub/shared';
+import {
+  CLUB_MAP_LAYER_CHOICES,
+  CLUB_PACK_SOURCE,
+  mapStyleIdOf,
+  SECURE_KEYS,
+} from '@huntclub/shared';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { adminApi } from '../api/admin';
 import { App } from '../App';
@@ -17,8 +22,11 @@ import { SKELETON_DELAY_MS } from '../components/Loading';
 import { CUSTOM_RANGE } from '../pages/Harvests';
 import { SAMPLE_PACK } from '@huntclub/shared/sample';
 import { openAt, renderSignedIn } from '../testing/app';
-import { PAGE_GUTTER_X } from '../shell/layout';
-import { bleeds, pageHref, PAGES } from '../shell/routes';
+import { BILLING_GRID, PAGE_GUTTER_X, SHELL_INSET } from '../shell/layout';
+import { ShellSkeleton } from '../shell/ShellSkeleton';
+import { hasKeptSession } from '../tokenStore';
+import { sheetFrame } from '../map/classes';
+import { bleeds, pageHref, PAGES, TAB_PAGES } from '../shell/routes';
 import {
   fakeClubClient,
   fakeCognitoAuth,
@@ -137,7 +145,9 @@ describe('loading', () => {
   it.each<[LoadingLayout, string]>([
     ['table', '[data-shape="table"] [data-slot="skeleton"]'],
     ['stats', '[data-shape="tile"]'],
-    ['map', '[data-shape="map"]'],
+    ['club', '[data-shape="map"]'],
+    ['panel', '[data-shape="needs-you"] [data-shape="row"]'],
+    ['billing', '[data-shape="card"]'],
     ['page', '[data-shape="title"]'],
   ])(
     'shows nothing for 200 ms, then the %s skeleton, with a polite status throughout',
@@ -156,6 +166,60 @@ describe('loading', () => {
         expect(el.closest('[aria-hidden="true"]')).toBeTruthy();
     },
   );
+
+  // UI review 2026-12-09: My club's cold load went blank, a three-bar stub, grey, then an olive
+  // map. Its placeholder is the view as it lands: the map in its stored style's own ground, the
+  // sheet's peek with its header row, and the side panel's Needs you rows.
+  it("draws My club's view as it lands: the style's ground, the sheet's header row and Needs you rows", () => {
+    vi.useFakeTimers();
+    const { container } = render(<Loading layout="club" />);
+    act(() => vi.advanceTimersByTime(SKELETON_DELAY_MS));
+    const map = container.querySelector<HTMLElement>('[data-shape="map"]')!;
+    expect(map.classList).toContain('bg-(--map-style-ground)');
+    expect(map.getAttribute(MAP_STYLE_ATTRIBUTE)).toBe(
+      mapStyleIdOf(CLUB_MAP_LAYER_CHOICES, 'light'),
+    );
+    expect(map.querySelector(SKELETON)).toBeNull();
+    const sheet = container.querySelector<HTMLElement>('[data-shape="sheet"]')!;
+    for (const c of sheetFrame.split(' ')) expect(sheet.classList).toContain(c);
+    expect(sheet.querySelector('[data-shape="sheet-head"] [data-shape="chip"]')).toBeTruthy();
+    const panel = container.querySelector('[data-shape="panel"]')!;
+    expect(panel.querySelectorAll('[data-shape="needs-you"] [data-shape="row"]')).toHaveLength(3);
+  });
+
+  it("draws a kept session's cold load in the shell's frame, the page's own placeholder inside", () => {
+    vi.useFakeTimers();
+    openAt(pageHref('club'));
+    const { container } = render(<ShellSkeleton />);
+    act(() => vi.advanceTimersByTime(SKELETON_DELAY_MS));
+    const inset = container.querySelector<HTMLElement>('[data-slot="sidebar-inset"]')!;
+    for (const c of SHELL_INSET.split(' ')) expect(inset.classList).toContain(c);
+    expect(inset.querySelector('[data-slot="loading"]')!.getAttribute('data-layout')).toBe('club');
+    // The tab bar's tabs and its More, in the tab bar's own row.
+    expect(container.querySelectorAll(`.h-tab-bar > div`)).toHaveLength(TAB_PAGES.length + 1);
+  });
+
+  it('knows a kept session synchronously, and reads blocked storage as none', () => {
+    const kept = new Map<string, string>();
+    const storage = { getItem: (k: string) => kept.get(k) ?? null } as Storage;
+    expect(hasKeptSession(() => storage)).toBe(false);
+    kept.set(SECURE_KEYS.webClubRefreshToken, 'r');
+    expect(hasKeptSession(() => storage)).toBe(true);
+    expect(
+      hasKeptSession(() => {
+        throw new Error('blocked');
+      }),
+    ).toBe(false);
+  });
+
+  it("draws Billing's plan card beside its invoices, in the page's own grid", () => {
+    vi.useFakeTimers();
+    const { container } = render(<Loading layout="billing" />);
+    act(() => vi.advanceTimersByTime(SKELETON_DELAY_MS));
+    const grid = container.querySelector<HTMLElement>('[data-shape="billing"]')!;
+    for (const c of BILLING_GRID.split(' ')) expect(grid.classList).toContain(c);
+    expect(grid.querySelectorAll(':scope > [data-shape="card"]')).toHaveLength(2);
+  });
 
   it('draws skeleton table rows at the table row height, and keeps every skeleton still under reduced motion', () => {
     vi.useFakeTimers();
@@ -185,7 +249,7 @@ describe('loading', () => {
         for (const el of document.querySelectorAll<HTMLElement>('[data-slot="loading"]')) {
           if (seen.includes(el)) continue;
           // A map runs edge to edge; Stands and zones' tables keep the gutters beside its map.
-          if (el.dataset.layout === 'map') {
+          if (el.dataset.layout === 'club' || el.dataset.layout === 'panel') {
             seen.push(el);
             continue;
           }

@@ -1,7 +1,8 @@
+import { basemapPalettes } from '@huntclub/design/basemaps';
 import { mapPictures } from '@huntclub/design/colors';
 import { mapChrome } from '@huntclub/design/mapChrome';
 
-import { propertyLineLayers } from '../clubLayers';
+import { clubMarkPicture, propertyLineLayers } from '../clubLayers';
 
 describe('the property line paint (web and app alike)', () => {
   const { width, casing } = mapChrome.lines.property;
@@ -26,7 +27,7 @@ describe('the property line paint (web and app alike)', () => {
     ]);
   });
 
-  it('is never faded and never white, so it cannot read as a road on Hybrid', () => {
+  it('is never faded in a theme of its own, and never white, so it cannot read as a road on Hybrid', () => {
     for (const theme of ['dark', 'light', 'red'] as const) {
       const layers = propertyLineLayers('l', mapPictures[theme].line);
       for (const layer of layers) expect(layer.paint).not.toHaveProperty('line-opacity');
@@ -40,5 +41,19 @@ describe('the property line paint (web and app alike)', () => {
     const [cased, stroke] = propertyLineLayers('l', mapPictures.red.line);
     expect(cased!.paint!['line-color']).toBe(mapPictures.red.line.casing);
     expect(stroke!.paint!['line-color']).toBe(mapPictures.red.line.stroke);
+  });
+
+  it("is dimmed on Night Scout by the style's own token (UI review 2026-12-09), on no other", () => {
+    const dim = basemapPalettes.nightScout.propertyLine!.opacity;
+    expect(dim).toBeCloseTo(0.6);
+    const night = propertyLineLayers('l', clubMarkPicture('paper', 'dark').line);
+    for (const layer of night) expect(layer.paint!['line-opacity']).toBe(dim);
+    for (const [base, theme] of [
+      ['imagery', 'dark'],
+      ['paper', 'light'],
+      ['paper', 'red'],
+    ] as const)
+      for (const layer of propertyLineLayers('l', clubMarkPicture(base, theme).line))
+        expect(layer.paint).not.toHaveProperty('line-opacity');
   });
 });

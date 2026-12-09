@@ -35,3 +35,32 @@ export const PLACES_GRID =
  */
 export const PLACES_MAP_PANE =
   'sticky top-0 z-2 order-first h-[40dvh] border-b border-border docked:static docked:order-none docked:h-auto docked:min-h-0 docked:border-b-0 docked:border-l short:static short:order-none short:h-auto short:min-h-0 short:border-b-0 short:border-l';
+
+/**
+ * Billing's two columns beside the sidebar (the plan and its payment, then the invoices); one
+ * column on a phone. Its loading placeholder takes the same grid.
+ */
+export const BILLING_GRID =
+  'grid items-start gap-4 docked:grid-cols-[minmax(0,1fr)_minmax(0,1.4fr)]';
+
+/**
+ * The shell's inset around every page (Shell, and its placeholder ShellSkeleton): on a phone clear
+ * of the notch, the home indicator and the tab bar; beside the sidebar, the inset's margins, border
+ * and the 48 px topbar. Each sets SHELL_VIEW_HEIGHT for its layout.
+ */
+export const SHELL_INSET = [
+  'pt-[env(safe-area-inset-top)] pr-[env(safe-area-inset-right)] pb-[calc(var(--ui-tab-bar)+env(safe-area-inset-bottom))] pl-[env(safe-area-inset-left)] docked:p-0',
+  '[--shell-view-height:calc(100dvh-var(--ui-tab-bar)-env(safe-area-inset-top)-env(safe-area-inset-bottom))]',
+  'docked:[--shell-view-height:calc(100dvh-var(--spacing)*16-2px)]',
+].join(' ');
+
+/** The 48 px topbar over the page beside the sidebar; none on a phone. */
+export const SHELL_TOPBAR =
+  'hidden h-12 shrink-0 items-center gap-2 border-b border-border px-3 docked:flex';
+
+/** The phone's tab bar frame (redesign spec 6.2): fixed at the bottom over the home indicator. */
+export const TAB_BAR_FRAME =
+  'fixed inset-x-0 bottom-0 z-20 border-t border-border bg-background pr-[env(safe-area-inset-right)] pb-[env(safe-area-inset-bottom)] pl-[env(safe-area-inset-left)] docked:hidden';
+
+/** The tab bar's row: its five tabs share the width, 56 tall. */
+export const TAB_BAR_ROW = 'm-0 grid h-tab-bar list-none grid-cols-5 p-0';

@@ -269,6 +269,28 @@ export const uiControl = {
 } as const satisfies Record<string, Responsive>;
 export type UiControlName = keyof typeof uiControl;
 
+/**
+ * The web kit's controls drawn at least the touch hit area (`hit`, 48) on touch: every Button
+ * size and a Tabs trigger, so a phone's Add stand, row Actions, Show more or a tab is a 48 px box
+ * you can see, not a 36 px one with an invisible margin (UI review 2026-12-09). Fixed here once,
+ * for the web kit's Button and Tabs; the app's own controls keep their sizes and `hitSlop`.
+ */
+export const WEB_TOUCH_FLOOR_CONTROLS = [
+  'controlSm',
+  'control',
+  'controlLg',
+  'controlIcon',
+  'controlIconSm',
+  'tabsTrigger',
+] as const satisfies readonly UiControlName[];
+
+/** A web kit control's drawn size in px at `at`: its `uiControl` size, floored at `hit` on touch. */
+export function webControlSize(name: UiControlName, at: keyof Responsive): number {
+  const size = uiControl[name][at];
+  const floored = (WEB_TOUCH_FLOOR_CONTROLS as readonly UiControlName[]).includes(name);
+  return at === 'touch' && floored ? Math.max(size, uiControl.hit.touch) : size;
+}
+
 /** The Checkbox tick's stroke (heavier than the icons' so it reads at 12 to 16 px). */
 export const UI_CHECK_STROKE = 2.5;
 

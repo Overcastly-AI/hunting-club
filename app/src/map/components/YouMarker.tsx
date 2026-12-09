@@ -5,7 +5,7 @@ import { Animated, Easing, View } from 'react-native';
 
 import { useReduceMotion } from '../../hooks/useReduceMotion';
 
-import { makeUiStyles, sizes, useMapPicture } from '../../theme';
+import { makeUiStyles, mapPictureOf, sizes, useMapPicture } from '../../theme';
 import { accuracyRing, scentConeRing, scentLabelPosition } from '../geo';
 import { YOUR_SCENT, yourAccessibilityLabel } from '../labels';
 import type { LatLon } from '@huntclub/mesh';
@@ -26,7 +26,7 @@ const PULSE_MS = 1800;
 /** The label beside your dot. */
 export const YOU = 'You';
 
-/** Your dot (redesign spec 3): 16 px, a 2.5 px plate edge, and a 6 px primary halo around it. */
+/** Your dot (redesign spec 3): 16 px, a 2.5 px ring (`youRing`), and a 6 px primary halo around it. */
 const { you: DOT } = mapChrome.markers;
 /** The halo at its largest: the dot and 6 px round it. */
 const HALO = DOT.dot + 2 * DOT.halo;
@@ -178,7 +178,8 @@ const useStyles = makeUiStyles((ui) => ({
     borderRadius: ui.radius.full,
     backgroundColor: ui.colors.primary,
     borderWidth: DOT.border,
-    borderColor: ui.colors.card,
+    // White round the orange dot, apart from orange contours (UI review 2026-12-09).
+    borderColor: mapPictureOf(ui).youRing,
     boxShadow: ui.effects['ui-shadow-lg'],
   },
   label: { marginLeft: labelFromBox(DOT.dot) },

@@ -318,13 +318,17 @@ describe('the map styles', () => {
       expect(styleSources(off)).not.toContain('contours');
     });
 
-    it('draw 40 ft and 200 ft lines, then 20 ft and 100 ft from zoom 15', () => {
+    it('draw 200 ft lines, 40 ft from zoom 13, then 20 ft and 100 ft from zoom 15', () => {
       expect(layer(hybrid, CONTOUR_LAYERS.minor)).toMatchObject({
         'source-layer': 'contour',
+        minzoom: CONTOURS.minorZoom,
         maxzoom: 15,
         filter: ['all', ft(40), ['!', ft(200)]],
       });
+      expect(CONTOURS.minorZoom).toBe(13);
       expect(layer(hybrid, CONTOUR_LAYERS.index)).toMatchObject({ maxzoom: 15, filter: ft(200) });
+      // Index lines draw at every zoom out to the archive's first tiles: no minzoom of their own.
+      expect(layer(hybrid, CONTOUR_LAYERS.index)!.minzoom).toBeUndefined();
       expect(layer(hybrid, CONTOUR_LAYERS.minorClose)).toMatchObject({
         minzoom: 15,
         filter: ['all', ft(20), ['!', ft(100)]],
@@ -365,6 +369,9 @@ describe('the map styles', () => {
       ] as const) {
         const style = basemapStyle(basemap, { theme });
         expect(layer(style, CONTOUR_LAYERS.minor).paint!['line-color']).toBe(palette.contour.minor);
+        // One layer definition: every style's minor lines start at the same zoom.
+        expect(layer(style, CONTOUR_LAYERS.minor).minzoom).toBe(CONTOURS.minorZoom);
+        expect(layer(style, CONTOUR_LAYERS.label).minzoom).toBe(CONTOUR_LABEL_ZOOM);
         expect(layer(style, CONTOUR_LAYERS.indexClose).paint!['line-color']).toBe(
           palette.contour.index,
         );

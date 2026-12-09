@@ -9,12 +9,15 @@ import {
   basemapBySource,
   CLUB_MAP_LAYER_CHOICES,
   DEFAULT_BASEMAP_LAYER,
+  mapStyleIdOf,
   parseLayerChoices,
   type BasemapId,
   type LayerChoices,
   type MapPack,
 } from '@huntclub/shared';
+import { MAP_STYLE_ATTRIBUTE } from '@huntclub/design';
 import { useState } from 'react';
+import { useColorTheme } from '../theme/useColorTheme';
 import type { ReadyPack } from './packProtocol';
 
 /** The basemap a club map's pack is chosen for when none is picked: the default layer's base. */
@@ -104,4 +107,16 @@ export function useClubBasemap(packs: readonly MapPack[] | undefined): {
     packs: basemapPacks(packs, baseOf(layers.basemap)),
     saved,
   };
+}
+
+/**
+ * For a club map's place before its map is drawn (a loading placeholder, Stands and zones' pane
+ * while its lists load): the style this browser will draw (its remembered choices in the page's
+ * theme) as MAP_STYLE_ATTRIBUTE, so the place fills with that style's own ground, never another
+ * colour first (UI review 2026-12-09). Spread onto the element with the `bg-(--map-style-ground)`.
+ */
+export function useStoredMapStyle(): Record<typeof MAP_STYLE_ATTRIBUTE, string> {
+  const pageTheme = useColorTheme();
+  const [choices] = useState(storedLayerChoices);
+  return { [MAP_STYLE_ATTRIBUTE]: mapStyleIdOf(choices, pageTheme) };
 }
