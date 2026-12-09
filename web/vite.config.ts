@@ -3,6 +3,7 @@ import react from '@vitejs/plugin-react';
 import { defineConfig } from 'vitest/config';
 import { ADMIN_PATH } from '@huntclub/shared/app';
 import { buildVersion } from './build-version';
+import { firstPaint } from './first-paint';
 import { globalStylesheet } from './global-stylesheet';
 import { noEvalEntry } from './no-eval-entry';
 import { siteHead } from './site-head';
@@ -18,6 +19,7 @@ export default defineConfig({
     globalStylesheet(),
     siteHead(),
     themeBootstrap(),
+    firstPaint(),
     buildVersion(),
   ],
   build: { outDir: 'dist', emptyOutDir: true },

@@ -1,11 +1,14 @@
 import { cva, type VariantProps } from 'class-variance-authority';
 import { Slot } from 'radix-ui';
 import type { ComponentProps } from 'react';
+import { focusRing, touchHit } from '../lib/styles';
 import { cn } from '../lib/utils';
 
 /**
  * Badge (redesign spec 5): 22 tall, 13/500, radius md. Tone badges carry an icon (14) and a word:
- * status is never colour alone. `count` is the 20 tall tabular count.
+ * status is never colour alone. `count` is the 20 tall tabular count. A badge that is a control
+ * (`asChild` over a button or link: a chip such as My club's "2 need you") keeps its shape and
+ * takes the 48 x 48 touch hit area and the focus ring (UI review 2026-12-09, second pass).
  */
 export const badgeVariants = cva(
   'inline-flex w-fit shrink-0 items-center justify-center gap-1 whitespace-nowrap rounded-md border border-transparent text-badge [&>svg]:pointer-events-none [&>svg]:size-badge-icon',
@@ -40,7 +43,11 @@ export function Badge({
   return (
     <Comp
       data-slot="badge"
-      className={cn(badgeVariants({ variant, size }), className)}
+      className={cn(
+        badgeVariants({ variant, size }),
+        asChild && [touchHit, focusRing, 'cursor-pointer'],
+        className,
+      )}
       {...props}
     />
   );

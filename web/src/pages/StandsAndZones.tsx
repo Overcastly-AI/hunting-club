@@ -565,8 +565,10 @@ const ZONE_COLUMNS: DataTableColumn<ZoneRow>[] = [
     accessorFn: (r) => r.zone.name,
     header: 'Name',
     meta: { stack: 'title' },
+    // A zone to fix makes a tall row: its name keeps 10 px clear of the row's top, so its 48 px
+    // touch area (the row's own) never reaches into the row above (UI review 2026-12-09).
     cell: ({ row: { original: r } }) => (
-      <>
+      <div className={cn(r.finding && 'py-2.5')}>
         <PlaceName
           place={r.place}
           name={r.zone.name}
@@ -577,7 +579,7 @@ const ZONE_COLUMNS: DataTableColumn<ZoneRow>[] = [
           }
         />
         {r.finding ? <ZoneFixNote finding={r.finding} className="mt-1 max-w-64 pl-9.5" /> : null}
-      </>
+      </div>
     ),
   },
   {

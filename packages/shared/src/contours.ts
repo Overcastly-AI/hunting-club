@@ -11,9 +11,10 @@ import { CONTOURS_PREFIX, hostedArchiveUrl, type HostedArchive } from './tileOri
 export const FEET_PER_METRE = 3.28084;
 
 /**
- * The lines and how the map draws them: 200 ft index lines, the 40 ft minor lines between them
- * from map zoom 13 (`minorZoom`), 20 ft and 100 ft from map zoom 15 (`closeZoom`), labelled on
- * the index lines as 2,200'.
+ * The lines and how the map draws them: every second index line (400 ft) below map zoom 12
+ * (`wideZoom`), 200 ft index lines from there, the 40 ft minor lines between them from map zoom
+ * 13 (`minorZoom`), 20 ft and 100 ft from map zoom 15 (`closeZoom`), labelled on the index lines
+ * as 2,200'.
  */
 export const CONTOURS = {
   /** The archive's vector layer. */
@@ -23,9 +24,17 @@ export const CONTOURS = {
   /** The finest interval the archive holds, ft (gdal_contour's `-i`). */
   interval: 20,
   intervals: {
+    /** Below `wideZoom`: only every second index line. */
+    wide: { index: 400 },
     far: { minor: 40, index: 200 },
     close: { minor: 20, index: 100 },
   },
+  /**
+   * The map zoom from which every 200 ft index line draws: further out only every second one
+   * (`intervals.wide`), so a county at zoom 10 or 11 is not an orange mat (UI review 2026-12-09,
+   * second pass: 1,919 index lines at zoom 10).
+   */
+  wideZoom: 12,
   /**
    * The map zoom from which the 40 ft minor lines draw: further out only the index lines do, so
    * a whole county is not a mat of lines (UI review 2026-12-09).

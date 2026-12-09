@@ -105,7 +105,7 @@ import {
 } from '@huntclub/ui/components/empty';
 import { Popover, PopoverContent, PopoverTrigger } from '@huntclub/ui/components/popover';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@huntclub/ui/components/tooltip';
-import { focusRing, touchHit } from '@huntclub/ui/lib/styles';
+import { focusRing } from '@huntclub/ui/lib/styles';
 import { cn } from '@huntclub/ui/lib/utils';
 import {
   AlarmClock,
@@ -745,7 +745,7 @@ function ClubView(props: { api: ClubApi; club: Club; created: boolean }) {
         <Badge asChild variant="warning">
           <button
             type="button"
-            className={cn(touchHit, focusRing, 'cursor-pointer tabular-nums')}
+            className="tabular-nums"
             onClick={() => {
               // Half, scrolled so Needs you is at the top, its heading focused.
               setDetent('half');

@@ -57,6 +57,7 @@ export const MAP_SLOTS = {
   you: 'map-you',
   youDot: 'map-you-dot',
   youAccuracy: 'map-you-accuracy',
+  youAccuracyCasing: 'map-you-accuracy-casing',
   /** The club's map pack could not be read: the map shows without it (PACK_UNREADABLE). */
   packNote: 'map-pack-note',
   /** Find your land, and Search for a place (PlaceSearch). */

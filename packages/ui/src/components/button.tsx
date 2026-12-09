@@ -8,7 +8,7 @@ import { controlIcon, focusRing, textLink, touchHit } from '../lib/styles';
  * Button (redesign spec 3 and 5). Drawn 36 tall on desktop (`sm` 32, `lg` 40, `icon` 36 square);
  * on touch every size is drawn at least 48 tall, and an icon button 48 square (the design's
  * `webControlSize`: UI review 2026-12-09 measured Add stand, row Actions and Show more at 36), and
- * on a coarse pointer the hit area is 48 x 48 too. A `link` is words in a line and keeps its
+ * on touch the hit area is 48 x 48 too. A `link` is words in a line and keeps its
  * height. `default`
  * is orange: at most one per view. `solid` is the high-contrast fill (foreground on background)
  * for a main action where the view's orange is already used (the site's sticky header button).

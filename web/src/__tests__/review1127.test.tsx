@@ -197,6 +197,8 @@ describe('loading', () => {
     expect(inset.querySelector('[data-slot="loading"]')!.getAttribute('data-layout')).toBe('club');
     // The tab bar's tabs and its More, in the tab bar's own row.
     expect(container.querySelectorAll(`.h-tab-bar > div`)).toHaveLength(TAB_PAGES.length + 1);
+    // Each with its real word (UI review 2026-12-09, second pass).
+    expect(container.querySelector(`.h-tab-bar`)!.textContent).toContain(PAGES[0].label);
   });
 
   it('knows a kept session synchronously, and reads blocked storage as none', () => {

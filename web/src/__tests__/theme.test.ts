@@ -169,7 +169,7 @@ describe('dark and light themes', () => {
     expect(file).toMatch(/^assets\/theme-[0-9a-f]{10}\.js$/);
     expect(emitted).toEqual([{ type: 'asset', fileName: file, source: themeBootstrapJs() }]);
     expect(hook(plugin, 'transformIndexHtml')()).toEqual([
-      { tag: 'script', attrs: { src: `/app/${file}` }, injectTo: 'head' },
+      { tag: 'script', attrs: { src: `/app/${file}` }, injectTo: 'head-prepend' },
     ]);
   });
 

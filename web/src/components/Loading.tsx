@@ -1,6 +1,7 @@
 import { Skeleton } from '@huntclub/ui/components/skeleton';
 import { cn } from '@huntclub/ui/lib/utils';
-import { useEffect, useState, type ReactNode } from 'react';
+import { useContext, useEffect, useState, type ReactNode } from 'react';
+import { InFirstPaint } from './firstPaint';
 import {
   clubMapPlace,
   clubPanel,
@@ -65,19 +66,31 @@ const SHAPE_GRID = 'grid grid-cols-1';
  * of a slow load (UI review 2026-12-08: blank for about 1.5 s), so the delay counts once, from
  * the first of a run; a placeholder within RUN_GAP_MS of the last one continues the run.
  */
-const run = { start: 0, mounted: 0, ended: -Infinity };
+const run = { start: 0, mounted: 0, ended: -Infinity, continued: false };
 export const RUN_GAP_MS = 100;
 
 /** Forget the run, as a fresh tab has none (each test starts with one). */
 export function resetLoadingRun() {
-  Object.assign(run, { start: 0, mounted: 0, ended: -Infinity });
+  Object.assign(run, { start: 0, mounted: 0, ended: -Infinity, continued: false });
+}
+
+/**
+ * The page has shown placeholders since before the app ran (index.html's first paint): the
+ * first placeholder React draws continues that run, its shapes at once, so the hand-over never
+ * blanks for the delay.
+ */
+export function continueLoadingRun() {
+  run.continued = true;
 }
 
 /** How long this placeholder still waits before drawing its shapes, ms (0: draw them now). */
 function joinRun(now: number): number {
   // A clock that went back (a test's fake clock) starts a run too.
   const gap = now - run.ended;
-  if (run.mounted === 0 && (gap > RUN_GAP_MS || gap < 0)) run.start = now;
+  if (run.continued) {
+    run.continued = false;
+    run.start = now - SKELETON_DELAY_MS;
+  } else if (run.mounted === 0 && (gap > RUN_GAP_MS || gap < 0)) run.start = now;
   run.mounted += 1;
   return Math.max(0, SKELETON_DELAY_MS - (now - run.start));
 }
@@ -116,7 +129,8 @@ export function Loading(props: {
   heading?: boolean;
 }) {
   const layout = props.layout ?? 'page';
-  const shown = useRunDelay();
+  const due = useRunDelay();
+  const shown = useContext(InFirstPaint) || due;
   const edge = edgeLayout(layout);
   // The club panel's rows sit in its own sections, which pad them.
   const inPanel = layout === 'panel';
@@ -242,11 +256,12 @@ function TableShape() {
  * style's colour first (UI review 2026-12-09: grey, then an olive fill, then the map).
  */
 function MapGround(props: { className?: string }) {
+  const style = useStoredMapStyle();
   return (
     <div
       data-shape="map"
       aria-hidden
-      {...useStoredMapStyle()}
+      {...(useContext(InFirstPaint) ? {} : style)}
       className={cn('bg-(--map-style-ground)', props.className)}
     />
   );

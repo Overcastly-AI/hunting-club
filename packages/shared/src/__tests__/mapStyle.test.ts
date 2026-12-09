@@ -326,7 +326,12 @@ describe('the map styles', () => {
         filter: ['all', ft(40), ['!', ft(200)]],
       });
       expect(CONTOURS.minorZoom).toBe(13);
-      expect(layer(hybrid, CONTOUR_LAYERS.index)).toMatchObject({ maxzoom: 15, filter: ft(200) });
+      // Below zoom 12 every second index line (400 ft) only, so zoom 10 and 11 are no mat.
+      expect(layer(hybrid, CONTOUR_LAYERS.index)).toMatchObject({
+        maxzoom: 15,
+        filter: ['step', ['zoom'], ft(400), CONTOURS.wideZoom, ft(200)],
+      });
+      expect(CONTOURS.wideZoom).toBe(12);
       // Index lines draw at every zoom out to the archive's first tiles: no minzoom of their own.
       expect(layer(hybrid, CONTOUR_LAYERS.index)!.minzoom).toBeUndefined();
       expect(layer(hybrid, CONTOUR_LAYERS.minorClose)).toMatchObject({
@@ -339,6 +344,7 @@ describe('the map styles', () => {
       });
       // The intervals are the shared constants the build tiles by.
       expect(CONTOURS.intervals).toEqual({
+        wide: { index: 400 },
         far: { minor: 40, index: 200 },
         close: { minor: 20, index: 100 },
       });

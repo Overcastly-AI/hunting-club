@@ -63,7 +63,8 @@ export function YouMarker({ position, windFromDeg, accuracy }: Props) {
 
 /**
  * How far off your fix may be (UI review 2026-12-08), drawn to the map's scale round your dot:
- * a wash of your colour inside a thin edge (`mapChrome.markers.you.accuracy`), as the web draws it.
+ * a wash of your colour inside its edge over a casing in your dot's ring colour (`youRing`), so it
+ * reads over orange contours (`mapChrome.markers.you.accuracy`), as the web draws it.
  */
 function AccuracyRing({ position, accuracy }: { position: LatLon; accuracy: number }) {
   const ring = useMemo<GeoJSON.Feature<GeoJSON.Polygon>>(
@@ -74,14 +75,19 @@ function AccuracyRing({ position, accuracy }: { position: LatLon; accuracy: numb
     }),
     [position, accuracy],
   );
-  const { you } = useMapPicture();
-  const { fill, edge, width } = DOT.accuracy;
+  const { you, youRing } = useMapPicture();
+  const { fill, edge, width, casing } = DOT.accuracy;
   return (
     <GeoJSONSource id="your-accuracy" data={ring}>
       <Layer
         id="your-accuracy-fill"
         type="fill"
         paint={{ 'fill-color': you, 'fill-opacity': fill }}
+      />
+      <Layer
+        id="your-accuracy-casing"
+        type="line"
+        paint={{ 'line-color': youRing, 'line-width': casing }}
       />
       <Layer
         id="your-accuracy-line"
