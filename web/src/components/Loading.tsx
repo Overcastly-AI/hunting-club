@@ -2,6 +2,7 @@ import { Skeleton } from '@huntclub/ui/components/skeleton';
 import { cn } from '@huntclub/ui/lib/utils';
 import { useContext, useEffect, useState } from 'react';
 import { BillingShape } from '../pages/billingCards';
+import { AddStandShape, PLACES_DESCRIPTION_LINES, PlacesListShape } from '../pages/placesCards';
 import { InFirstPaint } from './firstPaint';
 import { PageHeaderShape } from './PageHeader';
 import {
@@ -21,8 +22,9 @@ import { PAGE_COLUMN, PAGE_GUTTERS, PLACES_GRID, PLACES_MAP_PANE } from '../shel
  * What the placeholder looks like, matching the page it stands in for: a page heading and
  * lines (`page`), a table at its own row height (`table`), the readout cards over a table
  * (`stats`), My club's view (`club`: its map under the sheet's header row, or beside the side
- * panel), the club panel's Needs you rows (`panel`), Stands and zones' tables beside its map
- * (`places`), or Billing's plan card beside its invoices (`billing`).
+ * panel), the club panel's Needs you rows (`panel`), Stands and zones' header and cards beside
+ * its map (`places`) or its cards alone under the page's own header (`placesCards`), or Billing's
+ * plan card beside its invoices (`billing`).
  */
 export const LOADING_LAYOUTS = [
   'page',
@@ -31,6 +33,7 @@ export const LOADING_LAYOUTS = [
   'club',
   'panel',
   'places',
+  'placesCards',
   'billing',
 ] as const;
 export type LoadingLayout = (typeof LOADING_LAYOUTS)[number];
@@ -173,22 +176,25 @@ function Shapes(props: { layout: LoadingLayout }) {
     case 'billing':
       return <BillingShape />;
     case 'places':
-      // Stands and zones: its tables beside its map (or under the map's band on a phone).
+      // Stands and zones: its header and cards beside its map (or under the map's band on a
+      // phone), an admin's Add stand in the header as the page draws it.
       return (
         <div className={cn(SHAPE_GRID, PLACES_GRID, 'min-h-0 flex-1')}>
           <div
             data-shape="places-list"
             className={cn(SHAPE_GRID, 'min-w-0 content-start', PAGE_GUTTERS)}
           >
-            <PageHeaderShape />
-            <div className={cn(SHAPE_GRID, 'gap-3')}>
-              <TableShape />
-              <TableShape />
-            </div>
+            <PageHeaderShape
+              descriptionLines={PLACES_DESCRIPTION_LINES}
+              actions={<AddStandShape />}
+            />
+            <PlacesListShape />
           </div>
           <MapGround className={PLACES_MAP_PANE} />
         </div>
       );
+    case 'placesCards':
+      return <PlacesListShape />;
     case 'table':
       return <TableShape />;
     case 'stats':

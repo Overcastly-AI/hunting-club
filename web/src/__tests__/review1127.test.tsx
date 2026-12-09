@@ -23,7 +23,7 @@ import { CUSTOM_RANGE } from '../pages/Harvests';
 import { SAMPLE_PACK } from '@huntclub/shared/sample';
 import { openAt, renderSignedIn } from '../testing/app';
 import { BILLING_GRID, PAGE_GUTTER_X, SHELL_INSET } from '../shell/layout';
-import { BILLING_CARD_ATTRIBUTE } from '../pages/billingCards';
+import { STEADY_ATTRIBUTE } from '../components/shapes';
 import { ShellSkeleton } from '../shell/ShellSkeleton';
 import { hasKeptSession } from '../tokenStore';
 import { sheetFrame } from '../map/classes';
@@ -219,12 +219,11 @@ describe('loading', () => {
     vi.useFakeTimers();
     const { container } = render(<Loading layout="billing" />);
     act(() => vi.advanceTimersByTime(SKELETON_DELAY_MS));
-    const layout = container.querySelector<HTMLElement>('[data-shape="billing"]')!;
-    const grid = layout.querySelector<HTMLElement>(':scope > div')!;
+    const grid = container.querySelector<HTMLElement>('[data-shape="billing"]')!;
     for (const c of BILLING_GRID.split(' ')) expect(grid.classList).toContain(c);
     expect(
-      [...grid.querySelectorAll(`[${BILLING_CARD_ATTRIBUTE}]`)].map((card) =>
-        card.getAttribute(BILLING_CARD_ATTRIBUTE),
+      [...grid.querySelectorAll(`[${STEADY_ATTRIBUTE}]`)].map((card) =>
+        card.getAttribute(STEADY_ATTRIBUTE),
       ),
     ).toEqual(['plan', 'invoices']);
   });

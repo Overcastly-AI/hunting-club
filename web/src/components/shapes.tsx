@@ -40,3 +40,13 @@ export const filledShape = cn(
   skeletonFill,
   'pointer-events-none border-transparent text-transparent shadow-none',
 );
+
+/**
+ * On a box a page and its placeholder both draw (Billing's cards, Stands and zones' cards), named
+ * the same in each: it stands where it lands from the first paint to the data (shoot.ts compares
+ * the tops at each stage, the tests the frames).
+ */
+export const STEADY_ATTRIBUTE = 'data-steady';
+
+/** The STEADY_ATTRIBUTE prop for a box named `name`. */
+export const steady = (name: string) => ({ [STEADY_ATTRIBUTE]: name });

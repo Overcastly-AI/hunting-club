@@ -21,7 +21,6 @@ import {
   type ZoneFinding,
 } from '@huntclub/shared';
 import { Button } from '@huntclub/ui/components/button';
-import { Card, CardAction, CardContent, CardHeader, CardTitle } from '@huntclub/ui/components/card';
 import { DataTable, type DataTableColumn } from '@huntclub/ui/components/data-table';
 import {
   DropdownMenu,
@@ -33,10 +32,11 @@ import {
 import { useMediaQuery } from '@huntclub/ui/hooks/use-media-query';
 import { focusRing } from '@huntclub/ui/lib/styles';
 import { cn } from '@huntclub/ui/lib/utils';
-import { Ellipsis, MapPin, Pentagon, Plus, Settings, TreePine } from 'lucide-react';
+import { Ellipsis, MapPin, Settings, TreePine } from 'lucide-react';
 import { useEffect, useReducer, useRef, useState, type ReactNode } from 'react';
 import type { ClubApi } from '../api/types';
 import { EmptyState } from '../components/EmptyState';
+import { DescriptionShape } from '../components/PageHeader';
 import { ZoneFixNote } from '../components/ZoneFixNote';
 import { Loadable } from '../components/Loadable';
 import { Page } from '../components/Page';
@@ -51,6 +51,23 @@ import { fitPlan, planBounds, ringsPath } from '../map/plan';
 import { PAGE_GUTTERS, PLACES_GRID, PLACES_MAP_PANE } from '../shell/layout';
 import { HOME_PATH, pageHref, PAGES } from '../shell/routes';
 import { useMyMembership } from '../signedInUser';
+import {
+  ADD_STAND,
+  AddStandIcon,
+  AddStandShape,
+  Count,
+  DRAW_ZONE,
+  DrawZoneIcon,
+  FILTER_HEIGHT,
+  FILTER_STANDS,
+  FILTER_WIDTH,
+  PLACES_CARDS,
+  PLACES_DESCRIPTION_LINES,
+  PlacesCard,
+  STAND_COLUMN_FRAMES,
+  Tile,
+  ZONE_COLUMN_FRAMES,
+} from './placesCards';
 import {
   hotPlaces,
   NO_LINKS,
@@ -109,19 +126,21 @@ export function StandsAndZones(props: { api: ClubApi }) {
           PAGE_GUTTERS,
         )}
       >
+        {/* While the lists load, the summary and an admin's Add stand hold their places, as the
+            first paint's placeholder does (placesCards.tsx), so the cards never move. */}
         <Page
           title="Stands and zones"
-          description={ready ? summary(ready[0], ready[1], ready[2]) : null}
-          actions={
-            admin ? (
-              <Button onClick={() => editOnMyClub({ kind: 'stand', id: null })}>
-                <Plus aria-hidden />
-                Add stand
-              </Button>
-            ) : null
+          description={
+            ready ? (
+              summary(ready[0], ready[1], ready[2])
+            ) : (
+              <DescriptionShape lines={PLACES_DESCRIPTION_LINES} />
+            )
           }
+          descriptionLines={PLACES_DESCRIPTION_LINES}
+          actions={admin ? <AddStand /> : ready ? null : <AddStandShape />}
         >
-          <Loadable state={places} skeleton="table">
+          <Loadable state={places} skeleton="placesCards">
             {([stands, zones, , , , properties]) => (
               <Lists
                 stands={stands}
@@ -156,6 +175,16 @@ export function StandsAndZones(props: { api: ClubApi }) {
         ) : null}
       </div>
     </div>
+  );
+}
+
+/** Add stand: opens the stand editor on My club's map. */
+function AddStand() {
+  return (
+    <Button onClick={() => editOnMyClub({ kind: 'stand', id: null })}>
+      <AddStandIcon aria-hidden />
+      {ADD_STAND}
+    </Button>
   );
 }
 
@@ -337,101 +366,89 @@ function Lists(
     links.selected?.kind === kind ? `${kind}:${links.selected.id}` : null;
 
   return (
-    <div className="grid grid-cols-[minmax(0,1fr)] gap-4">
-      <Card>
-        <CardHeader className="items-center">
-          <CardTitle role="heading" aria-level={2}>
+    <div className={PLACES_CARDS}>
+      <PlacesCard
+        name="stands"
+        title={
+          <>
             Stands <Count n={stands.length} />
-          </CardTitle>
-          {stands.length ? (
-            <CardAction className="self-center">
-              <SearchInput
-                label="Filter stands"
-                value={filter}
-                onChange={(e) => setFilter(e.target.value)}
-                wrapperClassName="w-[220px]"
-                className="h-control-sm"
-              />
-            </CardAction>
-          ) : null}
-        </CardHeader>
-        <CardContent className="px-0">
-          {stands.length ? (
-            <DataTable
-              columns={STAND_COLUMNS}
-              data={standRows}
-              caption="Stands"
-              getRowId={(r) => `stand:${r.stand.id}`}
-              selectedRowId={selected('stand')}
-              rowProps={(r) => rowProps(r.place)}
-              filterColumn="name"
-              filterValue={filter}
-              initialSorting={[{ id: 'name', desc: false }]}
-              empty="No stands match."
+          </>
+        }
+        action={
+          stands.length ? (
+            <SearchInput
+              label={FILTER_STANDS}
+              value={filter}
+              onChange={(e) => setFilter(e.target.value)}
+              wrapperClassName={FILTER_WIDTH}
+              className={FILTER_HEIGHT}
             />
-          ) : (
-            <EmptyState
-              icon={TreePine}
-              title="No stands yet"
-              titleAs="h3"
-              action={
-                admin ? (
-                  <Button onClick={() => editOnMyClub({ kind: 'stand', id: null })}>
-                    <Plus aria-hidden />
-                    Add stand
-                  </Button>
-                ) : null
-              }
-            >
-              Add the stands members check in at. Stands are optional.
-            </EmptyState>
-          )}
-        </CardContent>
-      </Card>
-      <Card>
-        <CardHeader className="items-center">
-          <CardTitle role="heading" aria-level={2}>
+          ) : null
+        }
+      >
+        {stands.length ? (
+          <DataTable
+            columns={STAND_COLUMNS}
+            data={standRows}
+            caption="Stands"
+            getRowId={(r) => `stand:${r.stand.id}`}
+            selectedRowId={selected('stand')}
+            rowProps={(r) => rowProps(r.place)}
+            filterColumn="name"
+            filterValue={filter}
+            initialSorting={[{ id: 'name', desc: false }]}
+            empty="No stands match."
+          />
+        ) : (
+          <EmptyState
+            icon={TreePine}
+            title="No stands yet"
+            titleAs="h3"
+            action={admin ? <AddStand /> : null}
+          >
+            Add the stands members check in at. Stands are optional.
+          </EmptyState>
+        )}
+      </PlacesCard>
+      <PlacesCard
+        name="zones"
+        title={
+          <>
             Zones <Count n={zones.length} />
-          </CardTitle>
-          {admin ? (
-            <CardAction className="self-center">
-              <Button
-                variant="outline"
-                size="sm"
-                onClick={() => editOnMyClub({ kind: 'zone', id: null })}
-              >
-                <Pentagon aria-hidden />
-                Draw zone
-              </Button>
-            </CardAction>
-          ) : null}
-        </CardHeader>
-        <CardContent className="px-0">
-          {zones.length ? (
-            <DataTable
-              columns={ZONE_COLUMNS}
-              data={zoneRows}
-              caption="Zones"
-              getRowId={(r) => `zone:${r.zone.id}`}
-              selectedRowId={selected('zone')}
-              rowProps={(r) => rowProps(r.place)}
-              initialSorting={[{ id: 'name', desc: false }]}
-            />
-          ) : (
-            <EmptyState icon={Pentagon} title="No zones yet" titleAs="h3">
-              Draw zones to split the property into named parts, like North 40 or Creek Bottom.
-            </EmptyState>
-          )}
-        </CardContent>
-      </Card>
+          </>
+        }
+        action={
+          admin ? (
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => editOnMyClub({ kind: 'zone', id: null })}
+            >
+              <DrawZoneIcon aria-hidden />
+              {DRAW_ZONE}
+            </Button>
+          ) : null
+        }
+      >
+        {zones.length ? (
+          <DataTable
+            columns={ZONE_COLUMNS}
+            data={zoneRows}
+            caption="Zones"
+            getRowId={(r) => `zone:${r.zone.id}`}
+            selectedRowId={selected('zone')}
+            rowProps={(r) => rowProps(r.place)}
+            initialSorting={[{ id: 'name', desc: false }]}
+          />
+        ) : (
+          <EmptyState icon={DrawZoneIcon} title="No zones yet" titleAs="h3">
+            Draw zones to split the property into named parts, like North 40 or Creek Bottom.
+          </EmptyState>
+        )}
+      </PlacesCard>
     </div>
   );
 }
-
-/** A Card title's count: muted, tabular. */
-const Count = ({ n }: { n: number }) => (
-  <span className="text-muted-foreground tabular-nums">{n}</span>
-);
 
 const muted = (text: string) => <span className="text-muted-foreground">{text}</span>;
 
@@ -459,13 +476,6 @@ function PlaceName(props: { place: PlaceRow; mark: ReactNode; name: string }) {
     </button>
   );
 }
-
-/** The 28 type tile: `--secondary` with the 16 icon (a stand's type, a zone's own outline). */
-const Tile = ({ children }: { children: ReactNode }) => (
-  <span className="grid size-7 shrink-0 place-items-center rounded-md bg-secondary text-secondary-foreground [&_svg:not([class*='size-'])]:size-4">
-    {children}
-  </span>
-);
 
 /** The actions menu over its stretched row (raised above the name's hit area). */
 function PlaceMenu(props: { name: string; place: PlaceRow; edit: EditIntent | null }) {
@@ -502,11 +512,10 @@ function PlaceMenu(props: { name: string; place: PlaceRow; edit: EditIntent | nu
 // remount every row (losing the scroll target and the pointer under it).
 const STAND_COLUMNS: DataTableColumn<StandRow>[] = [
   {
+    ...STAND_COLUMN_FRAMES.name,
     id: 'name',
     accessorFn: (r) => r.stand.name,
-    header: 'Name',
     filterFn: 'includesString',
-    meta: { stack: 'title' },
     cell: ({ row: { original: r } }) => {
       const Icon = standIcon(r.stand.type);
       return (
@@ -522,10 +531,14 @@ const STAND_COLUMNS: DataTableColumn<StandRow>[] = [
       );
     },
   },
-  { accessorKey: 'type', header: 'Type', cell: ({ row: { original: r } }) => muted(r.type) },
   {
+    ...STAND_COLUMN_FRAMES.type,
+    accessorKey: 'type',
+    cell: ({ row: { original: r } }) => muted(r.type),
+  },
+  {
+    ...STAND_COLUMN_FRAMES.zone,
     accessorKey: 'zone',
-    header: 'Zone',
     // No zone: a muted "—" holds the cell (the stacked row leaves the part out instead).
     cell: ({ row: { original: r } }) =>
       r.zone ? (
@@ -538,17 +551,15 @@ const STAND_COLUMNS: DataTableColumn<StandRow>[] = [
       ),
   },
   {
+    ...STAND_COLUMN_FRAMES.status,
     accessorKey: 'status',
-    header: 'Status',
-    // Stacked: after the type and zone, so the top row keeps the name and its menu.
-    meta: { stack: 'badge' },
     cell: ({ row: { original: r } }) => <StandStatus active={r.active} />,
   },
   {
+    ...STAND_COLUMN_FRAMES.actions,
     id: 'actions',
     header: () => <span className="sr-only">Actions</span>,
     enableSorting: false,
-    meta: { stack: 'end', fit: true, pin: true },
     cell: ({ row: { original: r } }) => (
       <PlaceMenu
         name={r.stand.name}
@@ -561,10 +572,9 @@ const STAND_COLUMNS: DataTableColumn<StandRow>[] = [
 
 const ZONE_COLUMNS: DataTableColumn<ZoneRow>[] = [
   {
+    ...ZONE_COLUMN_FRAMES.name,
     id: 'name',
     accessorFn: (r) => r.zone.name,
-    header: 'Name',
-    meta: { stack: 'title' },
     // A zone to fix makes a tall row: its name keeps 10 px clear of the row's top, so its 48 px
     // touch area (the row's own) never reaches into the row above (UI review 2026-12-09).
     cell: ({ row: { original: r } }) => (
@@ -583,23 +593,21 @@ const ZONE_COLUMNS: DataTableColumn<ZoneRow>[] = [
     ),
   },
   {
+    ...ZONE_COLUMN_FRAMES.standCount,
     accessorKey: 'standCount',
-    header: 'Stands',
-    meta: { numeric: true },
     cell: ({ row: { original: r } }) => zoneStandsLabel(r.standCount),
   },
   {
+    ...ZONE_COLUMN_FRAMES.acres,
     accessorKey: 'acres',
-    header: 'Size',
-    meta: { numeric: true },
     // With its unit, so a stacked row reads "No stands in it · 3 acres".
     cell: ({ row: { original: r } }) => formatAcres(r.acres),
   },
   {
+    ...ZONE_COLUMN_FRAMES.actions,
     id: 'actions',
     header: () => <span className="sr-only">Actions</span>,
     enableSorting: false,
-    meta: { stack: 'end', fit: true, pin: true },
     cell: ({ row: { original: r } }) => (
       <PlaceMenu
         name={r.zone.name}

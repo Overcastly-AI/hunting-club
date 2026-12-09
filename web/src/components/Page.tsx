@@ -1,5 +1,5 @@
 import { useEffect, useId, useRef, type ReactNode, type RefObject } from 'react';
-import { PageHeader } from './PageHeader';
+import { PageHeader, type DescriptionLines } from './PageHeader';
 
 /** True until the first page heading of this page load has mounted. */
 let firstHeading = true;
@@ -30,6 +30,7 @@ export function usePageHeadingFocus(): RefObject<HTMLHeadingElement | null> {
 export function Page(props: {
   title: ReactNode;
   description?: ReactNode;
+  descriptionLines?: DescriptionLines;
   actions?: ReactNode;
   status?: ReactNode;
   back?: { href: string; label: string };

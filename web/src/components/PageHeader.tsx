@@ -16,6 +16,8 @@ import { LineShape } from './shapes';
 export function PageHeader(props: {
   title: ReactNode;
   description?: ReactNode;
+  /** The description's place in lines, held whatever its words (DescriptionLines). */
+  descriptionLines?: DescriptionLines;
   actions?: ReactNode;
   status?: ReactNode;
   back?: { href: string; label: string };
@@ -49,15 +51,13 @@ export function PageHeader(props: {
         </>
       }
       description={
-        props.description ? <p className={cn(descriptionText, 'm-0')}>{props.description}</p> : null
-      }
-      actions={
-        props.actions ? (
-          <div className="flex flex-wrap items-center gap-2 docked:justify-end">
-            {props.actions}
-          </div>
+        props.description ? (
+          <p className={cn(descriptionText, HELD_LINES[props.descriptionLines ?? 1], 'm-0')}>
+            {props.description}
+          </p>
         ) : null
       }
+      actions={props.actions}
     />
   );
 }
@@ -66,10 +66,32 @@ const titleText = 'text-page-title text-foreground';
 const descriptionText = 'max-w-[60ch] text-body text-muted-foreground';
 
 /**
- * A page header's place while its page loads: the same frame, its title and its one line as
- * bars at their own line heights, so the content under it starts where the page's will.
+ * How many lines a page's description holds: one, or two for a summary that loads and may wrap
+ * (Stands and zones' counts and acreage), so the header is one height while it loads and after.
  */
-export function PageHeaderShape() {
+export type DescriptionLines = 1 | 2;
+const HELD_LINES: Record<DescriptionLines, string | undefined> = {
+  1: undefined,
+  2: 'min-h-[2lh]',
+};
+
+/** A description's words before they load: a bar to each of its lines, the last one shorter. */
+export function DescriptionShape(props: { lines?: DescriptionLines }) {
+  const lines = props.lines ?? 1;
+  return Array.from({ length: lines }, (_, i) => (
+    <LineShape key={i} className={i && i === lines - 1 ? 'w-2/3' : 'w-full max-w-md'} />
+  ));
+}
+
+/**
+ * A page header's place while its page loads: the same frame, its title and its description's
+ * lines as bars at their own line heights, and its actions' places when it has any (drawn as the
+ * page draws them), so the content under it starts where the page's will.
+ */
+export function PageHeaderShape(props: {
+  descriptionLines?: DescriptionLines;
+  actions?: ReactNode;
+}) {
   return (
     <HeaderFrame
       shape
@@ -80,9 +102,10 @@ export function PageHeaderShape() {
       }
       description={
         <div className={descriptionText}>
-          <LineShape className="w-full max-w-md" />
+          <DescriptionShape lines={props.descriptionLines} />
         </div>
       }
+      actions={props.actions}
     />
   );
 }
@@ -108,7 +131,11 @@ function HeaderFrame(props: {
           <div className="flex flex-wrap items-center gap-3">{props.title}</div>
           {props.description}
         </div>
-        {props.actions}
+        {props.actions ? (
+          <div className="flex flex-wrap items-center gap-2 docked:justify-end">
+            {props.actions}
+          </div>
+        ) : null}
       </div>
       <Separator className="mt-6" />
     </header>

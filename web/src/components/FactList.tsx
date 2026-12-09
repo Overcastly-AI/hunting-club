@@ -6,7 +6,15 @@ export interface Fact {
   value: ReactNode;
   /** A 13 muted line under the value (a grace period, a discount). */
   hint?: ReactNode;
+  /**
+   * The hint's line is held whether or not there is one, so the list stands the same height in
+   * every state (Billing's status line: the free trial, the grace period, or nothing).
+   */
+  keepHintLine?: boolean;
 }
+
+/** A placeholder fact: its label and value as shapes, and its hint's line when it keeps one. */
+export type FactShape = Omit<Fact, 'label'> & { label: ReactNode };
 
 /**
  * Facts read as label and value (a plan's status and renewal, a map pack's estimate): a list
@@ -26,10 +34,7 @@ export function FactList(props: { label: string; facts: readonly Fact[]; classNa
  * A FactList's place while its facts load: the same list and rows, each label and value a
  * placeholder (`facts`, in the shapes' own text styles), so the rows stand as the facts will.
  */
-export function FactListShape(props: {
-  facts: readonly { label: ReactNode; value: ReactNode }[];
-  className?: string;
-}) {
+export function FactListShape(props: { facts: readonly FactShape[]; className?: string }) {
   return (
     <FactFrame aria-hidden className={props.className}>
       {props.facts.map((fact, i) => (
@@ -55,7 +60,7 @@ function FactFrame(props: {
   );
 }
 
-function FactItem(fact: { label: ReactNode; value: ReactNode; hint?: ReactNode }) {
+function FactItem(fact: FactShape) {
   return (
     <li className="grid min-w-0 content-start gap-0.5">
       <span className="text-small text-muted-foreground">{fact.label}</span>
@@ -64,8 +69,14 @@ function FactItem(fact: { label: ReactNode; value: ReactNode; hint?: ReactNode }
       <span className="flex min-h-lh min-w-0 items-center text-body font-medium tabular-nums">
         {fact.value}
       </span>
-      {fact.hint ? (
-        <span data-slot="fact-hint" className="max-w-[40ch] text-small text-muted-foreground">
+      {fact.hint || fact.keepHintLine ? (
+        <span
+          data-slot="fact-hint"
+          className={cn(
+            'max-w-[40ch] text-small text-muted-foreground',
+            fact.keepHintLine && 'min-h-lh',
+          )}
+        >
           {fact.hint}
         </span>
       ) : null}

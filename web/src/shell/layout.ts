@@ -39,10 +39,20 @@ export const PLACES_MAP_PANE =
 /**
  * Billing's two columns beside the sidebar (the plan and its payment, then the invoices); one
  * column on a phone, never wider than it. Its loading placeholder is the same layout
- * (pages/billingCards.tsx).
+ * (pages/billingCards.tsx). What needs attention (BILLING_PLACE.notice) comes under the plan
+ * beside the sidebar and under the invoices on a phone, never above the cards: the placeholder
+ * cannot know it is coming, so the cards stand still when it does (UI review 2026-12-09, round 4).
+ * Its second row takes the invoices' extra height, so the notice sits right under the plan.
  */
 export const BILLING_GRID =
-  'grid grid-cols-[minmax(0,1fr)] items-start gap-4 docked:grid-cols-[minmax(0,1fr)_minmax(0,1.4fr)]';
+  'grid grid-cols-[minmax(0,1fr)] items-start gap-4 docked:grid-cols-[minmax(0,1fr)_minmax(0,1.4fr)] docked:grid-rows-[auto_1fr]';
+
+/** Where each of Billing's parts goes in BILLING_GRID. */
+export const BILLING_PLACE = {
+  plan: 'row-start-1 docked:col-start-1',
+  invoices: 'row-start-2 docked:col-start-2 docked:row-span-2 docked:row-start-1',
+  notice: 'row-start-3 docked:col-start-1 docked:row-start-2',
+} as const;
 
 /**
  * The shell's inset around every page (Shell, and its placeholder ShellSkeleton): on a phone clear

@@ -15,7 +15,7 @@ import {
   type MapPack,
   type Subscription,
 } from '@huntclub/shared';
-import { act, fireEvent, renderHook, screen, within } from '@testing-library/react';
+import { act, fireEvent, render, renderHook, screen, within } from '@testing-library/react';
 import { planLabel } from '../billingStatus';
 import { POLL, pollDelay, usePollWhile, useRefreshOnFocus } from '../components/usePolling';
 import { TIME_ZONE } from '../format';
@@ -38,6 +38,9 @@ import {
   SEASON_DATES,
 } from '../pages/Harvests';
 import { renderSignedIn } from '../testing/app';
+import { steadyFrames } from '../testing/steady';
+import { STEADY_ATTRIBUTE } from '../components/shapes';
+import { continueLoadingRun, Loading } from '../components/Loading';
 import { CLUB_LAYER_IDS } from '../map/clubLayers';
 import { liveGround } from '../testing/fakeGround';
 import { sampleData } from '../testing/fakeClubApi';
@@ -306,17 +309,10 @@ describe("the plan's price and cycle (planLabel)", () => {
     expect(planLabel(sub({ interval: 'month' }), plans)).toEqual({
       value: 'Club',
       prices: [{ amount: month.amount, per: 'month' }],
-      hint: undefined,
     });
     expect(planLabel(sub({ interval: 'year' }), plans).prices).toEqual([
       { amount: year.amount, per: 'year' },
     ]);
-  });
-
-  it('says when the club is on its free trial', () => {
-    expect(planLabel(sub({ status: 'trialing', interval: 'year' }), plans).hint).toBe(
-      `On the ${CLUB_PRICING.trialDays}-day free trial`,
-    );
   });
 
   it('shows both prices, the default first, while the cycle is not known', () => {
@@ -343,9 +339,10 @@ describe("the plan's price and cycle (planLabel)", () => {
       },
       '#/billing',
     );
-    expect(await statCells(SUBSCRIPTION_STRIP)).toContain(
-      `PlanClub${CLUB_PRICING.intervals.month.amount} / monthOn the ${CLUB_PRICING.trialDays}-day free trial`,
-    );
+    const cells = await statCells(SUBSCRIPTION_STRIP);
+    expect(cells).toContain(`PlanClub${CLUB_PRICING.intervals.month.amount} / month`);
+    // The free trial is said under Status, in the line the card holds in every state.
+    expect(cells[0]).toBe(`StatusTrialOn the ${CLUB_PRICING.trialDays}-day free trial`);
   });
 });
 
@@ -372,6 +369,30 @@ describe('Stands and zones: tables beside the map', () => {
     ]);
     // The size with its unit, from the shared formatter (a stacked row reads "… · 3 acres").
     for (const row of zones) expect(row[2]).toMatch(/^\d[\d,]* acres?$/);
+  });
+
+  // UI review 2026-12-09, round 4: the placeholder's bare tables stood above the page's cards.
+  // The browser measures the tops (shoot.ts, first-paint); here the placeholder is held to the
+  // page's own cards: the same frames down to the tables, and each table's columns.
+  it("draws an admin's cards as its placeholder does: their frames, actions' places and columns", async () => {
+    await renderSignedIn(sampleData(), '#/stands');
+    await screen.findByRole('table', { name: 'Stands' });
+    const skip =
+      '[data-slot="card-title"] *, [data-slot="card-action"] *, [data-slot="data-table"] *';
+    const page = steadyFrames(document, skip);
+    const heads = (root: ParentNode) =>
+      [...root.querySelectorAll(`[${STEADY_ATTRIBUTE}]`)].map((card) =>
+        [...card.querySelectorAll('th')].map((th) => th.textContent),
+      );
+    const columns = heads(document);
+    continueLoadingRun();
+    const { container } = render(<Loading layout="placesCards" />);
+    expect(Object.keys(steadyFrames(container, skip))).toEqual(['stands', 'zones']);
+    expect(steadyFrames(container, skip)).toEqual(page);
+    // Every column's header in the placeholder (the actions' unnamed), in the page's order.
+    expect(heads(container)).toEqual(columns.map((c) => c.map((h) => (h === 'Actions' ? '' : h))));
+    for (const card of container.querySelectorAll(`[${STEADY_ATTRIBUTE}]`))
+      expect(card.getAttribute('aria-hidden')).toBe('true');
   });
 
   it('draws the names on the map the way My club does, and the map pans and zooms', async () => {
