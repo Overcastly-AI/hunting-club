@@ -32,6 +32,10 @@ const MONTHS_FREE = YEAR_SAVES_CENTS / MONTH_CENTS;
 const trialLine = (price: string) =>
   `${TRIAL_DAYS}-day free trial, then ${price}. Cancel anytime before day ${TRIAL_DAYS} and you won't be charged.`;
 
+/** "$10/month from today. Cancel anytime; …": the same line for a Checkout without the trial. */
+const paidLine = (price: string) =>
+  `${price} from today. Cancel anytime and the plan runs to the end of the paid period.`;
+
 export interface IntervalPricing {
   amountCents: number;
   /** "Yearly" / "Monthly". */
@@ -46,6 +50,8 @@ export interface IntervalPricing {
   savings?: string;
   /** The free-trial line under this interval's price. */
   trial: string;
+  /** The line under this interval's price when the club's free trial is used (no trial). */
+  paid: string;
 }
 
 export const CLUB_PRICING: {
@@ -55,6 +61,8 @@ export const CLUB_PRICING: {
   intervals: Record<BillingInterval, IntervalPricing>;
   cta: string;
   terms: string;
+  /** Words for a club whose free trial is used (once per club and per creating account). */
+  noTrial: { cta: string; terms: string };
 } = {
   currency: 'usd',
   trialDays: TRIAL_DAYS,
@@ -69,6 +77,7 @@ export const CLUB_PRICING: {
       badge: `${MONTHS_FREE} months free`,
       savings: `save ${formatUsd(YEAR_SAVES_CENTS)}`,
       trial: trialLine(`${formatUsd(YEAR_CENTS)}/year`),
+      paid: paidLine(`${formatUsd(YEAR_CENTS)}/year`),
     },
     month: {
       amountCents: MONTH_CENTS,
@@ -76,10 +85,15 @@ export const CLUB_PRICING: {
       amount: formatUsd(MONTH_CENTS),
       price: `${formatUsd(MONTH_CENTS)}/month`,
       trial: trialLine(`${formatUsd(MONTH_CENTS)}/month`),
+      paid: paidLine(`${formatUsd(MONTH_CENTS)}/month`),
     },
   },
   /** Call to action for both intervals. */
   cta: `Start your ${TRIAL_DAYS}-day free trial`,
   /** The terms line under the call to action. */
   terms: `Then ${formatUsd(YEAR_CENTS)}/year or ${formatUsd(MONTH_CENTS)}/month. Cancel anytime before day ${TRIAL_DAYS} and you won't be charged.`,
+  noTrial: {
+    cta: 'Subscribe now',
+    terms: `This club's free trial has been used (one per club and per account that creates clubs), so billing starts today: ${formatUsd(YEAR_CENTS)}/year or ${formatUsd(MONTH_CENTS)}/month.`,
+  },
 };

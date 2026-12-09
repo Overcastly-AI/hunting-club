@@ -210,8 +210,13 @@ export const MapPackRequestResponseSchema = z.object({
 });
 export type MapPackRequestResponse = z.infer<typeof MapPackRequestResponseSchema>;
 
-/** GET /clubs/{id}/subscription: null until the club's first Checkout. */
+/**
+ * GET /clubs/{id}/subscription: null until the club's first Checkout. `trialAvailable`: whether
+ * the club's next Checkout starts with the free trial (once per club and per creating account);
+ * an API from before it said nothing, and always gave the trial.
+ */
 export const SubscriptionResponseSchema = z.strictObject({
   subscription: SubscriptionSchema.nullable(),
+  trialAvailable: z.boolean().optional(),
 });
 export type SubscriptionResponse = z.infer<typeof SubscriptionResponseSchema>;

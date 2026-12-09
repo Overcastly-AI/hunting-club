@@ -136,6 +136,11 @@ export const REDEEM_INVITE_ERRORS = [
   'club_full',
   /** The club needs a newer app than the joining one (Zone only: ZONE_ONLY_UPDATE_TO_JOIN). */
   'app_update_required',
+  /**
+   * An admin took this user off the club's roster after the invite was made: only a newer invite,
+   * or an admin adding them back, lets them in again.
+   */
+  'member_removed',
 ] as const;
 export type RedeemInviteError = (typeof REDEEM_INVITE_ERRORS)[number];
 
@@ -160,6 +165,8 @@ export const CLUB_API_ERRORS = [
   'changed',
   'invalid',
   'last_admin',
+  /** The caller has created as many clubs as one account may (CLUBS_PER_USER_MAX). */
+  'club_limit',
   /** A deployment setting (e.g. a plan's Stripe price) isn't configured yet. */
   'not_configured',
   /** A service the API asks for the caller (the Census geocoder) did not answer in time or well. */
@@ -184,6 +191,7 @@ const FINAL_CLUB_API_ERRORS: Record<ClubApiError, boolean> = {
   club_inactive: true,
   club_full: true,
   app_update_required: true,
+  member_removed: true,
   forbidden: true,
   not_found: true,
   conflict: true,
@@ -191,6 +199,7 @@ const FINAL_CLUB_API_ERRORS: Record<ClubApiError, boolean> = {
   changed: false,
   invalid: true,
   last_admin: true,
+  club_limit: true,
   not_configured: false,
   upstream: false,
   internal: false,

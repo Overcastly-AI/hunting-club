@@ -35,6 +35,7 @@ import {
   isEntitledStatus,
   RedeemInviteRequestSchema,
   REQUEST_BODY_MAX_BYTES,
+  type SubscriptionResponse,
 } from '@huntclub/shared';
 import type { EntitlementSigner } from '@huntclub/shared/entitlement-signer';
 import { randomUUID } from 'node:crypto';
@@ -149,8 +150,9 @@ function routes(data: ClubData): Route<Ctx>[] {
       method: 'POST',
       path: API_PATHS.clubs,
       status: 201,
-      // Provisioning: the caller becomes the first admin. Features stay locked until
-      // the Stripe webhook records an entitled subscription.
+      // Provisioning: the caller becomes the first admin, up to CLUBS_PER_USER_MAX clubs per
+      // account (club_limit). Features stay locked until the Stripe webhook records an entitled
+      // subscription.
       handle: (c) => {
         const req = parse(ClubCreateRequestSchema, c.body);
         const userId = c.actor.kind === 'user' ? c.actor.userId : '';
@@ -355,7 +357,10 @@ function routes(data: ClubData): Route<Ctx>[] {
     {
       method: 'GET',
       path: API_PATHS.subscription,
-      handle: async (c, p) => ({ subscription: await data.getSubscription(c.actor, p.clubId!) }),
+      handle: async (c, p): Promise<SubscriptionResponse> => ({
+        subscription: await data.getSubscription(c.actor, p.clubId!),
+        trialAvailable: await data.trialAvailable(c.actor, p.clubId!),
+      }),
     },
     {
       method: 'POST',
@@ -374,11 +379,15 @@ function routes(data: ClubData): Route<Ctx>[] {
         if (!priceId) {
           throw new ClubDataError('not_configured', 'no Stripe price for this plan and interval');
         }
-        const url = await createCheckout(await c.deps.stripe(), {
+        const stripe = await c.deps.stripe();
+        // Taken as this Checkout starts (not when Stripe reports it), so none gets past it.
+        const trial = await data.claimTrial(c.actor, club.id);
+        const url = await createCheckout(stripe, {
           clubId: club.id,
           planId,
           priceId,
           config: c.deps.checkout,
+          trial,
           // A club subscribing again stays one Stripe customer (one portal, one history).
           ...(current ? { customerId: current.stripeCustomerId } : {}),
         });

@@ -144,10 +144,10 @@ Everything that matters in the field travels over the LoRa mesh, with no server 
 
 **Setting up a club**
 
-1. The admin opens the web admin page (S3 + CloudFront), signs in with Cognito (email one-time code) and pays through **Stripe Checkout**.
+1. The admin opens the web admin page (S3 + CloudFront), signs in with Cognito (email one-time code) and pays through **Stripe Checkout**. The free trial is once per club and once per account that created it, taken when its Checkout starts; one account creates at most 3 clubs (`CLUBS_PER_USER_MAX`).
 2. Stripe calls a **webhook Lambda**. It verifies the Stripe signature and creates or updates the club and subscription items (status and paid-through date). Webhooks are idempotent on the Stripe event ID.
 3. The admin signs in to the app with the same account. The app creates the club's radio channel key, stores it through the API, and generates the Club QR code. The admin draws the club's first property (its line), then any more properties, zones and stands, and picks the location policy.
-4. Members scan the Club QR code. That joins the mesh immediately, even offline. When online, the invite token in the QR code adds them to the club's members (an atomic DynamoDB transaction that also enforces expiry, use count and the plan's member limit). Members sign in once to join a club.
+4. Members scan the Club QR code. That joins the mesh immediately, even offline. When online, the invite token in the QR code adds them to the club's members (an atomic DynamoDB transaction that also enforces expiry, use count and the plan's member limit, and refuses someone an admin removed after the invite was made). Members sign in once to join a club.
 5. **Club features work offline.** A Lambda signs an entitlement token (club ID, plan, expires at paid-through date + grace period). Phones and the board cache it and check the signature locally.
 
 **When a subscription lapses:** status goes to `past_due`, then `canceled`. Club features freeze when the cached entitlement expires: no property, zone or stand edits, no new invites, no board, no new map packs. The mesh, chat, Ask for a Hand and overdue alerts keep working. Club data is kept for [N] days so a club can renew without losing setup.

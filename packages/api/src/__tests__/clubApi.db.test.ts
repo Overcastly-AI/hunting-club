@@ -6,6 +6,7 @@ import { SERVICE } from '@huntclub/club-data';
 import {
   APP_FEATURE_LEVEL,
   CLUB_PRICING,
+  CLUBS_PER_USER_MAX,
   GEOCODE,
   MAP_PACK_PROPERTY,
   mapPackFilesPrefix,
@@ -19,6 +20,7 @@ import {
   SHAPE_LIMITS,
   ZONE_ONLY_UPDATE_TO_JOIN,
   hasClubFeatures,
+  isFinalClubApiError,
   verifyEntitlementToken,
   ZONE_PROBLEMS,
 } from '@huntclub/shared';
@@ -210,6 +212,19 @@ describe('clubs and roster', () => {
     expect((await makeInvite()).status).toBe(201);
   });
 
+  it(`an account creates up to ${CLUBS_PER_USER_MAX} clubs, then a final 409 club_limit`, async () => {
+    const create = (name: string) =>
+      call('POST', '/clubs', {
+        as: 'cyd',
+        body: { club: { name }, admin: { displayName: 'Cyd', initials: 'CY' } },
+      });
+    for (let i = 1; i <= CLUBS_PER_USER_MAX; i++)
+      expect((await create(`Camp ${i}`)).status).toBe(201);
+    const refused = await create('One More');
+    expect(refused).toMatchObject({ status: 409, body: { error: { code: 'club_limit' } } });
+    expect(isFinalClubApiError(refused.body.error.code)).toBe(true);
+  });
+
   it('rejects a create body that names someone else as admin', async () => {
     const res = await call('POST', '/clubs', {
       as: 'cal',
@@ -281,6 +296,35 @@ describe('invites', () => {
       (await call('DELETE', `/clubs/${oak()}/invites/${created.body.id}`, { as: 'ada' })).status,
     ).toBe(204);
     expect((await call('GET', `/clubs/${oak()}/invites`, { as: 'ada' })).body).toEqual([]);
+  });
+
+  it('refuses a removed member their old invite (final 403 member_removed); a new one works', async () => {
+    const invite = (
+      await call('POST', `/clubs/${oak()}/invites`, {
+        as: 'ada',
+        body: { expiresAt: w.clock.inDays(7) },
+      })
+    ).body;
+    const join = (token: string) =>
+      call('POST', '/invites/redeem', {
+        as: 'rex',
+        body: { token, displayName: 'Rex', initials: 'RX' },
+      });
+    expect((await join(invite.token)).status).toBe(200);
+    w.clock.advance(1000);
+    const rex = `/clubs/${oak()}/members/${w.user('rex')}`;
+    expect((await call('DELETE', rex, { as: 'ada' })).status).toBe(204);
+    w.clock.advance(1000);
+    const refused = await join(invite.token);
+    expect(refused).toMatchObject({ status: 403, body: { error: { code: 'member_removed' } } });
+    expect(isFinalClubApiError(refused.body.error.code)).toBe(true);
+    const fresh = (
+      await call('POST', `/clubs/${oak()}/invites`, {
+        as: 'ada',
+        body: { expiresAt: w.clock.inDays(7) },
+      })
+    ).body;
+    expect((await join(fresh.token)).status).toBe(200);
   });
 
   it('maps redemption failures to their codes', async () => {
@@ -470,7 +514,7 @@ describe('billing', () => {
     });
     const res = await call('GET', `/clubs/${created.body.id}/subscription`, { as: 'nora' });
     expect(res.status).toBe(200);
-    expect(res.body).toEqual({ subscription: null });
+    expect(res.body).toEqual({ subscription: null, trialAvailable: true });
   });
 
   it('any member reads the entitlement; outsiders cannot', async () => {
@@ -533,7 +577,7 @@ describe('billing', () => {
     ['yearly by default', {}, 'price_test_year'],
     ['monthly when chosen', { interval: 'month' }, 'price_test_month'],
   ])(
-    'starts Stripe Checkout (%s) with the free trial and the club and plan in metadata',
+    'starts Stripe Checkout (%s) again for a lapsed club, with no second trial (security audit)',
     async (_, choice, price) => {
       createCheckoutSession.mockClear();
       const res = await call('POST', `/clubs/${lapsed}/checkout`, {
@@ -550,11 +594,16 @@ describe('billing', () => {
           // Subscribing again keeps the club on its Stripe customer.
           customer: `cus_${lapsed}`,
           metadata,
-          subscription_data: { metadata, trial_period_days: CLUB_PRICING.trialDays },
+          subscription_data: { metadata },
         }),
       );
     },
   );
+
+  it("a lapsed club's Billing says there is no trial", async () => {
+    const res = await call('GET', `/clubs/${lapsed}/subscription`, { as: 'lou' });
+    expect(res.body).toMatchObject({ subscription: { status: 'canceled' }, trialAvailable: false });
+  });
 
   it('starts Checkout without a customer for a club that never subscribed', async () => {
     const created = await call('POST', '/clubs', {
@@ -568,6 +617,34 @@ describe('billing', () => {
     ).toBe(200);
     expect(createCheckoutSession).toHaveBeenCalledWith(
       expect.not.objectContaining({ customer: expect.anything() }),
+    );
+    const metadata = { club_id: created.body.id, plan_id: 'club_standard' };
+    expect(createCheckoutSession).toHaveBeenCalledWith(
+      expect.objectContaining({
+        subscription_data: { metadata, trial_period_days: CLUB_PRICING.trialDays },
+      }),
+    );
+  });
+
+  it("the same creator's next club starts Checkout without a trial (security audit)", async () => {
+    const created = await call('POST', '/clubs', {
+      as: 'nell',
+      body: { club: { name: 'Second Season' }, admin: { displayName: 'Nell', initials: 'NE' } },
+    });
+    const id = created.body.id;
+    expect((await call('GET', `/clubs/${id}/subscription`, { as: 'nell' })).body).toEqual({
+      subscription: null,
+      trialAvailable: false,
+    });
+    createCheckoutSession.mockClear();
+    const path = `/clubs/${id}/checkout`;
+    expect(
+      (await call('POST', path, { as: 'nell', body: { planId: 'club_standard' } })).status,
+    ).toBe(200);
+    expect(createCheckoutSession).toHaveBeenCalledWith(
+      expect.objectContaining({
+        subscription_data: { metadata: { club_id: id, plan_id: 'club_standard' } },
+      }),
     );
   });
 

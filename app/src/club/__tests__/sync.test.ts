@@ -195,6 +195,7 @@ describe('an invite the club refuses (owner bug 2026-12-05: a second phone could
     'invite_used_up',
     'club_inactive',
     'club_full',
+    'member_removed',
   ] as const)(
     'reports %s as refused, not as a failure, and keeps the club for the radio',
     async (reason) => {

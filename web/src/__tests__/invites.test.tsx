@@ -12,6 +12,7 @@ import {
   INVITE_PLAN_NEEDED,
   INVITE_TITLE,
   MEMBER_SIGNS_IN,
+  REMOVED_NEED_NEW_INVITE,
   NO_OTHER_MEMBERS,
   ONLY_ADMINS_INVITE,
   SHOW_FULL_SCREEN,
@@ -239,6 +240,11 @@ describe('Invites on the web admin', () => {
     const dialog = await createInviteLink();
     expect(dialog.textContent).toContain(MEMBER_SIGNS_IN);
     expect(NO_OTHER_MEMBERS.steps).toContain(MEMBER_SIGNS_IN);
+  });
+
+  it('tells the admin that someone taken off the roster needs an invite made since', async () => {
+    await renderSignedIn(sampleData(), '#/roster');
+    expect((await createInviteLink()).textContent).toContain(REMOVED_NEED_NEW_INVITE);
   });
 
   it("tells the admin building a map pack how members' phones get it, in the app's words", async () => {

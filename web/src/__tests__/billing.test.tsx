@@ -35,6 +35,15 @@ const bannerTitle = (title: string) =>
 const cta = () => screen.queryByRole('button', { name: CLUB_PRICING.cta });
 const manage = () => screen.queryByRole('button', { name: 'Manage subscription' });
 
+/** Checkout without the trial: its own button and terms, and no line promises a free trial. */
+function expectNoTrialOffer() {
+  expect(cta()).toBeNull();
+  expect(screen.getByRole('button', { name: CLUB_PRICING.noTrial.cta })).toBeTruthy();
+  expect(screen.getByText(CLUB_PRICING.noTrial.terms)).toBeTruthy();
+  expect(screen.getByText(CLUB_PRICING.intervals.year.paid)).toBeTruthy();
+  expect(screen.queryByText(/-day free trial|before day/i)).toBeNull();
+}
+
 /** The grace period line under Status, which only a past-due payment shows. */
 const grace = () =>
   [...document.querySelectorAll('[data-slot="fact-hint"]')].find((e) =>
@@ -104,11 +113,20 @@ describe('Billing states', () => {
     expect(cta()).toBeNull();
   });
 
-  it('canceled: says club features need a subscription and offers the trial again', async () => {
-    await billing({ status: 'canceled', paidThrough: iso(Date.now() - 20 * DAY_MS) });
+  it('canceled: says club features need a subscription, and subscribing has no second trial', async () => {
+    await billing(
+      { status: 'canceled', paidThrough: iso(Date.now() - 20 * DAY_MS) },
+      { ...sampleData(), trialAvailable: false },
+    );
     expect(bannerTitle(SUBSCRIPTION_STATUS_LABELS.canceled)).toBeTruthy();
     expect(screen.getByText(/Club features need a subscription/)).toBeTruthy();
-    expect(cta()).toBeTruthy();
+    expectNoTrialOffer();
+  });
+
+  it("none yet, but the creator's trial is used: no trial words anywhere", async () => {
+    await billing(null, { ...sampleData(), trialAvailable: false });
+    expect(screen.getByText(`${CLUB_PRICING.noTrial.cta} below.`, { exact: false })).toBeTruthy();
+    expectNoTrialOffer();
   });
 
   it('none yet: the trial, with no Manage', async () => {

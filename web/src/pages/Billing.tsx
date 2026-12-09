@@ -57,12 +57,17 @@ export const NO_INVOICES = {
 
 /**
  * The club's plan and invoices (redesign spec 6.6): two columns on a desktop (the plan 1fr, the
- * invoices 1.4fr), with what needs attention above them. Stripe Checkout (free trial first) when
- * the club needs to pay; Stripe's portal for the card and the plan.
+ * invoices 1.4fr), with what needs attention above them. Stripe Checkout (the free trial first,
+ * while the club and its creator have not used one) when the club needs to pay; Stripe's portal for the card and the plan.
  */
 export function Billing(props: { api: ClubApi }) {
   const billing = useAsync(
-    () => Promise.all([props.api.getSubscription(), props.api.listPlans()]),
+    () =>
+      Promise.all([
+        props.api.getSubscription(),
+        props.api.listPlans(),
+        props.api.getTrialAvailable(),
+      ]),
     [props.api],
     { cache: 'billing' },
   );
@@ -70,13 +75,15 @@ export function Billing(props: { api: ClubApi }) {
   return (
     <Page title="Billing" description="Your club's plan, payment and invoices.">
       <Loadable state={billing} noClub={<PlansBeforeClub />} skeleton="billing">
-        {([sub, plans]) => (
+        {([sub, plans, trial]) => (
           <div className="grid grid-cols-[minmax(0,1fr)] gap-4">
             {sub ? attention(sub, entitlementFor(sub.clubId, sub).featuresUntil) : null}
             <div className={BILLING_GRID}>
               <div className="grid grid-cols-[minmax(0,1fr)] gap-4">
-                <PlanCard api={props.api} subscription={sub} plans={plans} />
-                {sub && isEntitledStatus(sub.status) ? null : <Pay api={props.api} plans={plans} />}
+                <PlanCard api={props.api} subscription={sub} plans={plans} trial={trial} />
+                {sub && isEntitledStatus(sub.status) ? null : (
+                  <Pay api={props.api} plans={plans} trial={trial} />
+                )}
               </div>
               <Invoices />
             </div>
@@ -202,18 +209,27 @@ function graceLine(sub: Subscription, featuresUntil: string | undefined, now: nu
     : 'The grace period is over: club features are off.';
 }
 
+/**
+ * The next step to put the club on its plan: the free trial while the club and its creator have
+ * not used one (trialAvailable), else subscribing. Billing and the Club created notice both say it.
+ */
+export const startPlanStep = (trial: boolean) =>
+  trial ? CLUB_PRICING.cta : CLUB_PRICING.noTrial.cta;
+
 /** The plan Card: its name and status, price and cycle, the next date, and Manage subscription. */
 function PlanCard(props: {
   api: ClubApi;
   subscription: Subscription | null;
   plans: readonly Plan[];
+  /** Whether the club's next Checkout starts with the free trial. */
+  trial: boolean;
 }) {
   const { subscription } = props;
   if (!subscription)
     return (
       <Notice tone="info" title="No subscription yet.">
-        Start the free trial below. Club stands, zones and the property line reach members once the
-        club is paid for.
+        {startPlanStep(props.trial)} below. Club stands, zones and the property line reach members
+        once the club is paid for.
       </Notice>
     );
   const now = Date.now();
@@ -361,7 +377,8 @@ function ManageSubscription(props: { api: ClubApi }) {
   );
 }
 
-function Pay(props: { api: ClubApi; plans: readonly Plan[] }) {
+/** Subscribe: the interval, then Stripe Checkout (with the free trial while the club has one). */
+function Pay(props: { api: ClubApi; plans: readonly Plan[]; trial: boolean }) {
   const [interval, setChosenInterval] = useState<BillingInterval>(CLUB_PRICING.defaultInterval);
   const checkout = useStripeRedirect();
   const plan = props.plans[0];
@@ -387,12 +404,16 @@ function Pay(props: { api: ClubApi; plans: readonly Plan[] }) {
             choices={BILLING_INTERVALS.map((option) => ({
               value: option,
               label: priceLabel(option),
-              hint: CLUB_PRICING.intervals[option].trial,
+              hint: props.trial
+                ? CLUB_PRICING.intervals[option].trial
+                : CLUB_PRICING.intervals[option].paid,
             }))}
             value={interval}
             onChange={setChosenInterval}
           />
-          <p className={formNote}>{CLUB_PRICING.terms}</p>
+          <p className={formNote}>
+            {props.trial ? CLUB_PRICING.terms : CLUB_PRICING.noTrial.terms}
+          </p>
           <p className={formNote}>
             Payment is handled by Stripe. You come back here when it is done.
           </p>
@@ -404,7 +425,7 @@ function Pay(props: { api: ClubApi; plans: readonly Plan[] }) {
             icon={<CreditCard aria-hidden />}
             onClick={() => void checkout.go(() => props.api.startCheckout(plan.id, interval))}
           >
-            {CLUB_PRICING.cta}
+            {startPlanStep(props.trial)}
           </BusyButton>
           {checkout.alert}
           {checkout.error === 'subscribed' ? <ManageSubscription api={props.api} /> : null}

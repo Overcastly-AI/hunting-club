@@ -152,6 +152,9 @@ export function adminApi(client: ClubApiClient, session?: Pick<ClubSession, 'use
     startCheckout: async (planId, interval) =>
       (await changeClub((id) => client.startCheckout(id, { planId, interval }))).url,
     getSubscription: async () => (await withClub((id) => client.getSubscription(id))).subscription,
+    // An API from before the field always gave the trial.
+    getTrialAvailable: async () =>
+      (await withClub((id) => client.getSubscription(id))).trialAvailable ?? true,
     openBillingPortal: async () => (await changeClub((id) => client.openBillingPortal(id))).url,
   };
 }

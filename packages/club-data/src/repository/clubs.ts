@@ -1,4 +1,5 @@
 import {
+  CLUBS_PER_USER_MAX,
   type Club,
   ClubCreateRequestSchema,
   ClubSchema,
@@ -34,6 +35,7 @@ import { removeClubPackFiles } from '../packFiles';
 import { authorizeClub, authorizeService, fromItem, getEntity, notFound, validate } from './common';
 import { memberItem } from './members';
 import { BEHIND_ADMITS, SEAT_ATTRS, initialSeats } from './seats';
+import { countClubCreated } from './users';
 import { ClubBillingSchema, knownSubscriptionIds } from './billing';
 import { checkOldAppLine, clubView, saveOldAppLine } from './properties';
 
@@ -55,7 +57,13 @@ function firstSecretItem(ctx: Ctx, clubId: string, now: string) {
   return { ...keys.secret(clubId), ...secret };
 }
 
-/** Service only: creates the club item, its first admin and its radio key together. */
+/** Where createClub's transaction counts the club against its creator's limit. */
+const CLUB_LIMIT_INDEX = 3;
+
+/**
+ * Service only: creates the club item, its first admin and its radio key together, and counts the
+ * club against its creator (CLUBS_PER_USER_MAX: more is club_limit).
+ */
 export async function createClub(ctx: Ctx, actor: Actor, input: ClubProvision): Promise<Club> {
   authorizeService(actor, 'createClub');
   const { club: fields, admin } = validate(ClubProvisionSchema, input);
@@ -81,19 +89,31 @@ export async function createClub(ctx: Ctx, actor: Actor, input: ClubProvision): 
     updatedAt: now,
   };
   const seats = initialSeats('admin');
-  await transact(ctx, [
-    {
-      put: {
-        ...keys.club(club.id),
-        ...club,
-        [SEAT_ATTRS.seats]: seats.seats,
-        [SEAT_ATTRS.admins]: seats.admins,
+  try {
+    await transact(ctx, [
+      {
+        put: {
+          ...keys.club(club.id),
+          ...club,
+          [SEAT_ATTRS.seats]: seats.seats,
+          [SEAT_ATTRS.admins]: seats.admins,
+        },
+        condition: NOT_EXISTS,
       },
-      condition: NOT_EXISTS,
-    },
-    { put: memberItem(member), condition: NOT_EXISTS },
-    { put: firstSecretItem(ctx, club.id, now), condition: NOT_EXISTS },
-  ]);
+      { put: memberItem(member), condition: NOT_EXISTS },
+      { put: firstSecretItem(ctx, club.id, now), condition: NOT_EXISTS },
+      // Last: its index is the one the club limit fails on.
+      countClubCreated(admin.userId),
+    ]);
+  } catch (e) {
+    if (e instanceof TransactionFailed && e.failed.has(CLUB_LIMIT_INDEX)) {
+      throw new ClubDataError(
+        'club_limit',
+        `one account can create up to ${CLUBS_PER_USER_MAX} clubs`,
+      );
+    }
+    throw e;
+  }
   return club;
 }
 

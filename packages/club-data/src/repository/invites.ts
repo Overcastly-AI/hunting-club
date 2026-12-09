@@ -27,7 +27,9 @@ import { ATTR, GSI1, gsi1Keys, keys, notExpired, withExpiry } from '../items';
 import { authorizeClub, fromItem, getMember, notFound, validate } from './common';
 import {
   memberItem,
+  memberRemoved,
   memberSlotFree,
+  notRemovedSince,
   raisedAppLevel,
   zoneOnlyAdmits,
   zoneOnlyAfterFailure,
@@ -133,7 +135,8 @@ export async function deleteInvite(
  * slipping past it.
  *
  * Re-scanning an invite while already an active member returns that membership and
- * consumes no use.
+ * consumes no use. Someone an admin removed after the invite was made is refused with
+ * member_removed (removeMember's record); a newer invite, or an admin adding them back, works.
  */
 export async function redeemInvite(
   ctx: Ctx,
@@ -183,6 +186,8 @@ export async function redeemInvite(
     },
     stillOpen(clubId, open),
     { put: memberItem(member), ...memberSlotFree(ctx.now()) },
+    // Not removed by an admin since the invite was made (member_removed).
+    notRemovedSince(clubId, userId, invite.createdAt),
     ...(seats ? [seats] : []),
   ];
   try {
@@ -213,6 +218,7 @@ async function redeemFailure(
     throw new ClubDataError(invite.expiresAt <= ctx.nowIso() ? 'invite_expired' : 'invite_used_up');
   }
   if (failed.has(1)) throw new ClubDataError('club_inactive');
+  if (failed.has(3)) throw memberRemoved();
   await zoneOnlyAfterFailure(ctx, ids.clubId, ids.behind, 'join');
   throw new ClubDataError('club_full');
 }

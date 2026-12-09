@@ -18,6 +18,8 @@ export const ERROR_STATUS: Record<ClubApiError, number> = {
   club_inactive: 403,
   club_full: 409,
   app_update_required: 409,
+  member_removed: 403,
+  club_limit: 409,
   not_configured: 503,
   upstream: 502,
   internal: 500,

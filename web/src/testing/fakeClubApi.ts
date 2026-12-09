@@ -69,6 +69,8 @@ export interface FakeClubData {
   stands: Stand[];
   zones: Zone[];
   subscription: Subscription | null;
+  /** False once the club's free trial is used: Checkout starts without one. Default true. */
+  trialAvailable?: boolean;
   plans: Plan[];
   harvests: Harvest[];
   mapPacks: MapPack[];
@@ -480,7 +482,10 @@ function instantClubClient(data: FakeClubData): ClubApiClient {
     },
     listHarvests: async () => data.harvests,
     getEntitlement: async (clubId) => entitlementFor(clubId, data.subscription ?? undefined),
-    getSubscription: async () => ({ subscription: data.subscription ?? null }),
+    getSubscription: async () => ({
+      subscription: data.subscription ?? null,
+      trialAvailable: data.trialAvailable ?? true,
+    }),
     async openBillingPortal() {
       if (data.paymentsConfigured === false) throw new ClubApiRequestError('not_configured', 503);
       if (!data.subscription) throw new ClubApiRequestError('not_found', 404);
