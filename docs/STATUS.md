@@ -68,6 +68,10 @@ Coordinator log. Updated by the coordinating session; read this first when resum
 
 | Task | Session | Branch / PR | Status |
 |---|---|---|---|
+| UI Director 2026-12-08 fixes (375px chrome budget 26%) | — | #324 | Closed by merge (ac6a1d6) |
+| Mesh wire-compatibility audit fixes | — | #323 | Closed by merge (e169949) |
+| Platform: Android background start, revoked permissions, precise spot pin, alert and battery warnings | — | #322 | Closed by merge (d8fd677) |
+| Ask for a Hand before the radio links; "Still out?" without the radio | — | #321 | Closed by merge (377ea50) |
 | Club sync: idempotent creates, one sync at a time, no waiting on the network | — | #319 | Closed by merge (b70d730) |
 | Mesh: a failed radio write no longer stalls the send queue | — | #318 | Closed by merge (a11718e) |
 | Club keys: a scanned Club QR replaces the saved admin key; safe map pack replace | — | #317 | Closed by merge (21108b9) |
@@ -114,7 +118,7 @@ Coordinator log. Updated by the coordinating session; read this first when resum
 | Redesign Phase 2c: app Map tab | — | #148 | Closed by merge (3596f7d) |
 | Redesign Phase 2a: web My club map | — | #149 | Closed by merge (63b6b94) |
 
-Active (2026-12-08): none; #317–#319 (sync and offline audit fixes) closed by merge. Next: self-audit of iOS/Android parity, permissions and background behaviour. More than 2 workers allowed when the owner asks (owner direction 2026-12-07). Remote branch `redesign-2b` is left in place (the proxy refused the delete).
+Active (2026-12-09): none; #321–#324 (platform and mesh audit fixes, UI review fixes) closed by merge. Next: self-audit of web admin and club API input validation. More than 2 workers allowed when the owner asks (owner direction 2026-12-07). Remote branch `redesign-2b` is left in place (the proxy refused the delete).
 
 ## Decisions log
 
@@ -545,7 +549,42 @@ Active (2026-12-08): none; #317–#319 (sync and offline audit fixes) closed by 
   - The cached entitlement is a plain `features_until`, not the signed token SPEC describes.
   - `firstPaid` uses the first paid club, not the radio's club.
 
-- 2026-12-08 **Next:** self-audit of iOS/Android parity, permissions and background behaviour (coordinator, proactive).
+- 2026-12-08 **Merged (since #319):**
+  - #320 at 66486d5: STATUS (sync and offline audit #317–#319, deploy note, open suggestions, next parity audit).
+  - #321 at 377ea50: an Ask for a Hand made before the radio links (no node number yet) is saved, not lost, and goes out when the radio links; an incoming Ask for a Hand gives one short, calm vibration while the app is on screen; the help pin uses the fresher of the radio's and the phone's fix; "Still out?" comes up on time without the radio (only the OverdueAlert waits for it).
+  - #322 at d8fd677: the Android background service starts when the app wants a link; a revoked Bluetooth permission shows its own link state (`permissionDenied`, `permissionNeeded`) with the fix; a spot pin needs a fresh, close, precise fix (`PIN_FIX_LIMITS`); warnings when alerts can't reach a locked phone and when Android battery saving may cut the radio link; new in-repo Expo module `app/modules/phone-settings` (no new dependency, listed in SPEC).
+  - #323 at e169949: mesh wire audit fixes (below).
+  - #324 at ac6a1d6: UI Director 2026-12-08 fixes (see the UAT and UI review table); chrome budget 26% at 375px and narrower, where the 48px tap targets set the floor (`mapChrome.budget`).
+
+- 2026-12-08 **Platform, permissions and background audit (coordinator, proactive).** Found 4 bugs, 1 dismissed finding and 6 suspicions. The bugs are fixed in #322 (with #321 for Ask for a Hand and "Still out?" before the radio links):
+  1. The Android background service started only once the link was up, and a refused start was dropped, so a link that first came up in the background left alerts unable to reach a locked phone.
+  2. A revoked Bluetooth permission left the link reading "Reconnecting" for ever.
+  3. The check-in pin took a cached fix of any age and accuracy; on iOS a lapsed Allow Once still counted as allowed, and iOS fix times were read as milliseconds.
+  4. Nothing warned when notifications were off (iOS Deliver Quietly counted as allowed) or when Android battery optimisation could close the app with the screen off.
+
+  **Dismissed:** the radio position broadcast was already precision 0 when checked out.
+
+  **Suspicions** that need a phone are listed under "Needs a device" below.
+
+- 2026-12-08 **Mesh wire-compatibility audit (coordinator, proactive).** Found 4 bugs and 4 suspicions; the bugs are fixed in #323. Stock firmware settings and logging (no channel keys or message bodies) were clean.
+  1. A harvest note over the 200-byte cap failed the share; it is now trimmed.
+  2. Text length had no single byte limit; one limit in `packages/mesh` (`TEXT_MAX_BYTES`, `textRoom`), with a counter on iOS and Android.
+  3. A late CheckIn could replace a newer one, and a late OverdueAlert could arrive for a check-in that had ended.
+  4. An unknown enum value dropped the whole message; it now reads as absent (a HelpRequest is never dropped over an optional field).
+
+  **Suspicions:** 4; #323 also adds StandListVersion policy versioning (a policy applies only from a version at least as new as the one held) and per-type de-duplication tests for every broadcast type.
+
+- 2026-12-08 **Needs a device** (agents can't reach phones or radios):
+  - Overdue timers on a locked phone: iOS suspend and Android Doze. Consider `SCHEDULE_EXACT_ALARM` on Android.
+  - iOS Bluetooth state-restoration wiring.
+  - Both native modules, including the new `app/modules/phone-settings`, on real iOS and Android phones.
+  - The device steps added to docs/testing.
+
+- 2026-12-08 **UI review reply:** replied in the UI Director thread (review of dev 2026-12-08) with what changed in #324 and why contour fading over towns was skipped.
+
+- 2026-12-09 **TestFlight 0.1.0 (12)** went out 01:49 UTC and is ready to test. It was built after #324 merged (2026-12-08 16:39 UTC), so it should carry #321–#324.
+
+- 2026-12-09 **Next:** self-audit of web admin and club API input validation (coordinator, proactive).
 - 2026-12-07 13:06 UTC: daily owner status email sent ("Hunt Club Mesh status — 2026-12-07", msg 1a2509b9ecaa8988). It covers #262 to #277 and both clean UAT retests, says nothing is in progress, and asks again for the Contours and Public land runs, the build 9 error log, the backlog go-ahead and the "mini map". No email, PRs or workers 00:04–13:04 UTC. The next one is due 2026-12-08 at the first check-in at or after 13:00 UTC.
 - 2026-12-06 **Follow-ups:** re-run `web/scripts/basemap-thumbs.ts` once the contours archive is on the tile host. From #274: a request ended before restore with no saved copy may be receipted again if retried (pre-existing).
 
@@ -555,17 +594,17 @@ Owner rule (2026-11-26): Grok Bot runs UAT and reviews UI decisions by email. Ev
 
 | Date | Thread / subject | Finding | Decision | PR |
 |---|---|---|---|---|
-| 2026-12-08 | UI Director: review of dev (2026-12-08) | MUST 1: Stands and zones overflows (an unwrapped zone-error line made the page 756 px wide at 390; on desktop the table clipped Actions) | Accepted. The zone's Fix this zone note sits under its name and wraps (`overflow-wrap:anywhere`, `min-w-0`); the table scrolls sideways with its Actions column pinned (`pin` in the kit's DataTable). Shoot check `stands-zone-problem` (scenario `zoneProblem`) at every CLUB_VIEWPORTS size, plus a unit test | TBD |
-| 2026-12-08 | UI Director: review of dev (2026-12-08) | MUST 2: Public land fill too heavy | Accepted. An 18% wash at the default step, a crisp 1.5 px edge at full strength, from `publicLand` tokens; the legend by category (PUBLIC_LAND_LEGEND) already existed | TBD |
-| 2026-12-08 | UI Director: review of dev (2026-12-08) | MUST 3: Find me moves the map but shows no position marker | Accepted. Web: your dot with an accuracy ring (`markers.you.accuracy` token). App: the Map screen already had the dot; the accuracy ring is added there and the dot to Edit club map and Share a shape, which had the same gap | TBD |
-| 2026-12-08 | UI Director: review of dev (2026-12-08) | SHOULD 4: Night Scout club overlay not themed | Accepted. The style's own zone colour and halo (`zone` in the basemap palette), and the club's marks and labels take the map style's theme on web and app | TBD |
-| 2026-12-08 | UI Director: review of dev (2026-12-08) | SHOULD 5: Property label truncated on the map | Accepted. Zone and property names wrap to two lines before cutting (`labels.zone.maxLines`) | TBD |
-| 2026-12-08 | UI Director: review of dev (2026-12-08) | SHOULD 6: Draw bar Cancel and Done are 32 px | Accepted at 48 px (CLAUDE.md min tap target), not the 44 px suggested | TBD |
-| 2026-12-08 | UI Director: review of dev (2026-12-08) | SHOULD 7: Zone only refusal in Location privacy styled as a red error | Accepted. A neutral info status that names who needs to update the app; real failures stay red | TBD |
-| 2026-12-08 | UI Director: review of dev (2026-12-08) | SHOULD 8: Pages blank for about 1.5 s while loading | Accepted. Each page's code loads behind a skeleton in its own layout (header included; Stands and zones' tables beside its map), and the delay counts once per run of placeholders, so the chain no longer goes blank between them | TBD |
-| 2026-12-08 | UI Director: review of dev (2026-12-08) | SHOULD 9: Club QR sheet should state the join policy | Accepted. The sheet says beside the code that it is open to anyone with it, no approval. Clubs have no approval policy (SPEC: the invite adds the member), so there is no approval state to show | TBD |
-| 2026-12-08 | UI Director: review of dev (2026-12-08) | SHOULD 10: Fade contours over dense built-up areas | Skipped. The contour tiles carry only elevation, and MapLibre cannot fade one source's lines by another source's polygons; a ground-coloured veil over OpenFreeMap landuse would also wash the aerial over towns. Revisit if contours are rebuilt with a built-up flag | TBD |
-| 2026-12-08 | UI Director: review of dev (2026-12-08) | NICE: greener Topo, brighter Red light minor contours, equal Location sharing radio icons | Accepted. Topo wood and grass greener; Red light minor contours `RED.contourMinor`; radio icons no longer shrink beside a long hint | TBD |
+| 2026-12-08 | UI Director: review of dev (2026-12-08) | MUST 1: Stands and zones overflows (an unwrapped zone-error line made the page 756 px wide at 390; on desktop the table clipped Actions) | Accepted. The zone's Fix this zone note sits under its name and wraps (`overflow-wrap:anywhere`, `min-w-0`); the table scrolls sideways with its Actions column pinned (`pin` in the kit's DataTable). Shoot check `stands-zone-problem` (scenario `zoneProblem`) at every CLUB_VIEWPORTS size, plus a unit test | #324 |
+| 2026-12-08 | UI Director: review of dev (2026-12-08) | MUST 2: Public land fill too heavy | Accepted. An 18% wash at the default step, a crisp 1.5 px edge at full strength, from `publicLand` tokens; the legend by category (PUBLIC_LAND_LEGEND) already existed | #324 |
+| 2026-12-08 | UI Director: review of dev (2026-12-08) | MUST 3: Find me moves the map but shows no position marker | Accepted. Web: your dot with an accuracy ring (`markers.you.accuracy` token). App: the Map screen already had the dot; the accuracy ring is added there and the dot to Edit club map and Share a shape, which had the same gap | #324 |
+| 2026-12-08 | UI Director: review of dev (2026-12-08) | SHOULD 4: Night Scout club overlay not themed | Accepted. The style's own zone colour and halo (`zone` in the basemap palette), and the club's marks and labels take the map style's theme on web and app | #324 |
+| 2026-12-08 | UI Director: review of dev (2026-12-08) | SHOULD 5: Property label truncated on the map | Accepted. Zone and property names wrap to two lines before cutting (`labels.zone.maxLines`) | #324 |
+| 2026-12-08 | UI Director: review of dev (2026-12-08) | SHOULD 6: Draw bar Cancel and Done are 32 px | Accepted at 48 px (CLAUDE.md min tap target), not the 44 px suggested | #324 |
+| 2026-12-08 | UI Director: review of dev (2026-12-08) | SHOULD 7: Zone only refusal in Location privacy styled as a red error | Accepted. A neutral info status that names who needs to update the app; real failures stay red | #324 |
+| 2026-12-08 | UI Director: review of dev (2026-12-08) | SHOULD 8: Pages blank for about 1.5 s while loading | Accepted. Each page's code loads behind a skeleton in its own layout (header included; Stands and zones' tables beside its map), and the delay counts once per run of placeholders, so the chain no longer goes blank between them | #324 |
+| 2026-12-08 | UI Director: review of dev (2026-12-08) | SHOULD 9: Club QR sheet should state the join policy | Accepted. The sheet says beside the code that it is open to anyone with it, no approval. Clubs have no approval policy (SPEC: the invite adds the member), so there is no approval state to show | #324 |
+| 2026-12-08 | UI Director: review of dev (2026-12-08) | SHOULD 10: Fade contours over dense built-up areas | Skipped. The contour tiles carry only elevation, and MapLibre cannot fade one source's lines by another source's polygons; a ground-coloured veil over OpenFreeMap landuse would also wash the aerial over towns. Revisit if contours are rebuilt with a built-up flag | Skipped (contour tiles carry no built-up flag) |
+| 2026-12-08 | UI Director: review of dev (2026-12-08) | NICE: greener Topo, brighter Red light minor contours, equal Location sharing radio icons | Accepted. Topo wood and grass greener; Red light minor contours `RED.contourMinor`; radio icons no longer shrink beside a long hint | #324 |
 | 2026-12-06 | UI Director: MapLibre on-screen review (dev df0a1fe) | MUST: contours and hillshade off by default; the Hillshade toggle is backwards; Topo has no timber; the "Contours" layer is the USGS raster export | Accepted. Hillshade on at sample strength, timber in Topo, the raster stays off by default and not called contours until vector contours (now approved) land | #254 |
 | 2026-12-06 | UI Director: MapLibre on-screen review | MUST: credit cut off at 390 px in 3D and with more layers; USGS listed twice | Accepted. The credit is built from the active sources, de-duplicated, and wraps or collapses to fit | #254 |
 | 2026-12-06 | UI Director: MapLibre on-screen review | MUST: Places, Roads and Water toggles do nothing; "Needs signal" chip on the web | Accepted | #253 |
@@ -714,7 +753,9 @@ Owner rule (2026-11-26): Grok Bot runs UAT and reviews UI decisions by email. Ev
 ## Owner to-dos (non-blocking)
 
 - **Location privacy questions (sent 2026-12-08; proceeding on the defaults in brackets):** (1) new-club default [Exact]; (2) stands under Zone only (**answered** 2026-12-08: an occupied zone is taken, like a taken stand; shipped in #314, see Decisions log); (3) an overdue hunter under Zone only: last zone or exact automatically [leaning exact]; (4) property cap [20]; (5) Zone only only once all members' apps are new enough [yes]; (6) background location for zone updates: OK? (7) parties follow the club policy [yes].
-- **TestFlight build 11:** build and install; it carries #281–#290.
+- **TestFlight build 12:** install and test 0.1.0 (12) (out 2026-12-09 01:49 UTC); it should carry #321–#324.
+- **Approve the Android `REQUEST_IGNORE_BATTERY_OPTIMIZATIONS` permission** (#322): Google Play reviews apps that declare it, so the store listing must justify it (alerts and the radio link with the screen off).
+- **Decide whether an unknown future CheckIn mode reads as "on the move"** (#323): today such a CheckIn is dropped.
 - **Legal review (Privacy and Terms, still marked "Draft, pending owner review"; after #300):**
   1. Free hunters load map tiles from our tile server: confirm the wording, and whether tile access logs are kept.
   2. The weather request sends a rounded location to api.weather.gov.
