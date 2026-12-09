@@ -1,4 +1,5 @@
 import { MESHTASTIC_BLE, type LinkStatus } from '@huntclub/mesh';
+import { BleState } from 'react-native-ble-manager';
 
 import { fakeBle, resetFakeBle } from '../../test-utils/fakeBleManager';
 import { resetBleStartedForTests } from '../bleManager';
@@ -104,6 +105,20 @@ describe('BleTransport fromRadio drain loop', () => {
     await flush();
 
     expect(received).toEqual([[1], [2], [3]]);
+  });
+
+  it('reads what the radio signalled while a read was failing', async () => {
+    const { transport, received } = setup();
+    await transport.connect();
+    await flush();
+
+    fakeBle.readError = 'Error reading, status=133';
+    fakeBle.notifyFromNum(ID); // This drain's read fails...
+    fakeBle.fromRadio = [[5]];
+    fakeBle.notifyFromNum(ID); // ...while the radio signals a packet.
+    await flush();
+
+    expect(received).toEqual([[5]]);
   });
 
   it('ignores notifies from other radios and other characteristics', async () => {
@@ -251,6 +266,51 @@ describe('BleTransport reconnect', () => {
 
     expect(reconnects).toEqual([500]);
     expect(transport.linkStatus).toBe('connected');
+  });
+
+  describe.each(['android', 'ios'] as const)('%s: Bluetooth switched off and on', (platform) => {
+    it('links again when the link was up', async () => {
+      const { transport, statuses } = setup({ platform, initialBackoffMs: 30_000 });
+      await transport.connect();
+
+      fakeBle.connected.delete(ID);
+      fakeBle.setBluetoothState(BleState.Off);
+      expect(statuses.at(-1)).toBe('disconnected');
+      fakeBle.setBluetoothState(BleState.On);
+      await flush();
+
+      expect(transport.linkStatus).toBe('connected');
+    });
+
+    it('links again when a connect was waiting on the radio (iOS never answers it)', async () => {
+      const { transport } = setup({ platform, initialBackoffMs: 1000 });
+      await transport.connect();
+      fakeBle.holdConnect = true;
+      fakeBle.dropLink(ID); // Out of range.
+      await jest.advanceTimersByTimeAsync(1000); // A connect is pending.
+
+      fakeBle.setBluetoothState(BleState.Off);
+      fakeBle.holdConnect = false;
+      fakeBle.setBluetoothState(BleState.On);
+      await flush();
+
+      expect(transport.linkStatus).toBe('connected');
+    });
+
+    it('waits for Bluetooth when it is off as a link starts', async () => {
+      fakeBle.state = BleState.Off;
+      fakeBle.holdConnect = true; // What iOS does with a connect asked for while off.
+      const { transport } = setup({ platform, retryFirstConnect: true, initialBackoffMs: 1000 });
+
+      await expect(transport.connect()).rejects.toThrow(/Bluetooth is off/);
+      await jest.advanceTimersByTimeAsync(60_000);
+      expect(fakeBle.calls.some((c) => c.startsWith('connect'))).toBe(false);
+
+      fakeBle.holdConnect = false;
+      fakeBle.setBluetoothState(BleState.On);
+      await flush();
+      expect(transport.linkStatus).toBe('connected');
+    });
   });
 
   it('retries at once when Bluetooth is switched back on', async () => {

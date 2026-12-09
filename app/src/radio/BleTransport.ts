@@ -56,6 +56,18 @@ const DEFAULT_GATT133_THRESHOLD = 3;
 const DEFAULT_WRITE_FAILURE_THRESHOLD = 3;
 
 /**
+ * Bluetooth states in which no link can be made: switched off (Airplane mode, Control Centre,
+ * quick settings) or being reset by iOS. iOS drops a connect pending then without ever answering
+ * it, and ignores one asked for then, so a link attempt waits for Bluetooth to come back on.
+ */
+const BLUETOOTH_OFF = 'Bluetooth is off';
+const BLUETOOTH_DOWN: ReadonlySet<string> = new Set([
+  BleState.Off,
+  BleState.TurningOff,
+  BleState.Resetting,
+]);
+
+/**
  * Meshtastic BLE link over react-native-ble-manager. Carries raw ToRadio /
  * FromRadio bytes (no serial framing); the protocol lives in MeshClient.
  *
@@ -81,6 +93,10 @@ export class BleTransport extends Emitter<BleTransportEvents> implements Transpo
   private everConnected = false;
   private linkUp = false;
   private attempting = false;
+  /** Bumped to abandon the attempt in flight (Bluetooth went off under it). */
+  private attemptGeneration = 0;
+  /** Bluetooth was last reported off (BLUETOOTH_DOWN): nothing is tried until it is back on. */
+  private bluetoothDown = false;
   private status: LinkStatus = 'disconnected';
   private reconnectAttempt = 0;
   private reconnectTimer: TimerHandle | undefined;
@@ -200,16 +216,32 @@ export class BleTransport extends Emitter<BleTransportEvents> implements Transpo
   // ---- Link setup ----
 
   private async attempt(): Promise<void> {
+    const generation = ++this.attemptGeneration;
+    /** Bluetooth went off during this attempt: the one made when it is back on takes over. */
+    const abandoned = () => generation !== this.attemptGeneration;
+    /** Stops an attempt Bluetooth went off under (its catch leaves the link to the next one). */
+    const stillCurrent = () => {
+      if (abandoned()) throw new Error(BLUETOOTH_OFF);
+    };
     this.attempting = true;
     this.setStatus('connecting');
     try {
       await ensureBleStarted();
+      // A transport made while Bluetooth is off never heard it go off: ask. iOS would hold a
+      // connect made now forever, without an answer.
+      const state = await BleManager.checkState().catch(() => undefined);
+      stillCurrent();
+      if (state !== undefined && BLUETOOTH_DOWN.has(state)) {
+        this.bluetoothDown = true;
+        throw new Error(BLUETOOTH_OFF);
+      }
       if (this.platform === 'android' && this.gatt133Count > 0) {
         // A stale GATT cache is the usual cause of status 133.
         await BleManager.refreshCache(this.peripheralId).catch(() => undefined);
       }
       // iOS: no timeout, so iOS completes it when the radio comes back in range.
       await BleManager.connect(this.peripheralId);
+      stillCurrent();
       if (!this.wanted) return;
       if (this.platform === 'android') {
         const mtu = await BleManager.requestMTU(
@@ -224,6 +256,7 @@ export class BleTransport extends Emitter<BleTransportEvents> implements Transpo
         MESHTASTIC_BLE.serviceUuid,
         MESHTASTIC_BLE.fromNumUuid,
       );
+      stillCurrent();
       if (!this.wanted) return;
       this.linkUp = true;
       this.everConnected = true;
@@ -233,6 +266,7 @@ export class BleTransport extends Emitter<BleTransportEvents> implements Transpo
       this.setStatus('connected');
       void this.drain();
     } catch (error) {
+      if (abandoned()) throw error;
       this.linkUp = false;
       this.noteFailure(classifyError(error));
       this.setStatus('disconnected');
@@ -244,8 +278,26 @@ export class BleTransport extends Emitter<BleTransportEvents> implements Transpo
       }
       throw error;
     } finally {
+      if (!abandoned()) this.attempting = false;
+    }
+  }
+
+  /**
+   * Bluetooth went off (or iOS is resetting it). A link that was up is down; an attempt in flight
+   * is abandoned, since iOS never answers a connect it dropped, and would otherwise hold off every
+   * later attempt. The next one starts when Bluetooth is back on (or a retry comes due after it).
+   */
+  private onBluetoothDown(): void {
+    this.bluetoothDown = true;
+    const dropped = this.linkUp || this.attempting;
+    if (this.attempting) {
+      this.attemptGeneration += 1;
       this.attempting = false;
     }
+    this.linkUp = false;
+    if (!dropped || !this.wanted) return;
+    this.setStatus('disconnected');
+    this.scheduleReconnect();
   }
 
   private scheduleReconnect(): void {
@@ -260,7 +312,7 @@ export class BleTransport extends Emitter<BleTransportEvents> implements Transpo
     this.emit('reconnecting', { attempt: this.reconnectAttempt, delayMs });
     this.reconnectTimer = this.timers.setTimeout(() => {
       this.reconnectTimer = undefined;
-      if (!this.wanted || this.linkUp || this.attempting) return;
+      if (!this.wanted || this.linkUp || this.attempting || this.bluetoothDown) return;
       // Failures are already handled (and the next retry scheduled) inside attempt().
       this.attempt().catch(() => undefined);
     }, delayMs);
@@ -313,6 +365,10 @@ export class BleTransport extends Emitter<BleTransportEvents> implements Transpo
     } finally {
       this.draining = false;
     }
+    // The radio signalled more while a read was failing (a notify, or a link that came back
+    // during a read on the old one, whose handshake is waiting to be read): read it now rather
+    // than at the next notify, which on a quiet mesh may be a long time coming.
+    if (this.drainAgain && this.linkUp) void this.drain();
   }
 
   // ---- Native events ----
@@ -337,6 +393,11 @@ export class BleTransport extends Emitter<BleTransportEvents> implements Transpo
         this.scheduleReconnect();
       }),
       BleManager.onDidUpdateState((e) => {
+        if (BLUETOOTH_DOWN.has(e.state)) {
+          this.onBluetoothDown();
+          return;
+        }
+        if (e.state === BleState.On) this.bluetoothDown = false;
         // Bluetooth switched back on: retry now instead of waiting out the backoff.
         if (e.state === BleState.On && this.wanted && !this.linkUp && !this.attempting) {
           this.clearReconnectTimer();

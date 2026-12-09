@@ -139,6 +139,37 @@ describe('handshake', () => {
     expect(radio.configNonces()).toHaveLength(3);
   });
 
+  it('waits out a slow config dump that keeps coming instead of restarting it', async () => {
+    const radio = new FakeRadio({ nodeNum: ALICE });
+    swallowWrites(radio);
+    const client = makeClient(radio, { handshakeTimeoutMs: 1000 });
+    await client.connect();
+    // A big node list over a slow link: one part every 600 ms, 3 s in all.
+    for (let num = 1; num <= 5; num++) {
+      await tick(600);
+      radio.injectFromRadio({ payloadVariant: { case: 'nodeInfo', value: { num } } });
+    }
+    await tick(600);
+    expect(radio.configNonces()).toHaveLength(1);
+    radio.injectFromRadio({
+      payloadVariant: { case: 'configCompleteId', value: radio.configNonces()[0]! },
+    });
+    await tick();
+    expect(client.state).toBe('ready');
+  });
+
+  it('asks again when only live packets come, not the dump', async () => {
+    const radio = new FakeRadio({ nodeNum: ALICE });
+    swallowWrites(radio);
+    const client = makeClient(radio, { handshakeTimeoutMs: 1000 });
+    await client.connect();
+    await tick(600);
+    radio.injectText(BOB, 'hello');
+    await tick(400);
+    expect(radio.configNonces()).toHaveLength(2);
+    expect(client.state).toBe('configuring');
+  });
+
   it('re-handshakes when the radio reports it rebooted', async () => {
     const { radio, client } = await connected({ nodeNum: ALICE });
     const rebooted = collect(client, 'rebooted');

@@ -92,6 +92,21 @@ export const TRACEROUTE_INTERVAL_MS = 30_000;
  */
 export const TRACEROUTE_TIMEOUT_MS = 60_000;
 
+/**
+ * FromRadio parts a config dump is made of (firmware PhoneAPI::getFromRadio, STATE_SEND_*): each
+ * one heard while configuring shows the dump is still coming.
+ */
+const CONFIG_DUMP_PARTS: ReadonlySet<string> = new Set([
+  'myInfo',
+  'nodeInfo',
+  'metadata',
+  'channel',
+  'config',
+  'moduleConfig',
+  'fileInfo',
+  'deviceuiConfig',
+]);
+
 /** How a traceroute (MeshClient.traceroute) went. */
 export type TracerouteResult =
   | { status: 'answered'; report: RouteReport }
@@ -313,7 +328,7 @@ export interface MeshClientOptions {
   queueFullProbeMs?: number;
   /** Retry of a write the link failed while it stayed up. Default WRITE_RETRY. */
   writeRetry?: Partial<Backoff>;
-  /** Re-send want_config_id if the dump hasn't completed after this long. Default 30 s. */
+  /** Re-send want_config_id if the config dump stalls (nothing heard) for this long. Default 30 s. */
   handshakeTimeoutMs?: number;
   /** Packet de-duplication window. Default 30 min. */
   dedupTtlMs?: number;
@@ -913,6 +928,17 @@ export class MeshClient extends Emitter<MeshClientEvents> {
     this.transport.write(wantConfig(nonce)).catch(() => {
       this.log('handshake.writeFailed');
     });
+    this.armHandshakeTimer();
+  }
+
+  /**
+   * (Re)starts the wait for the config dump. It measures silence, not the whole dump: every
+   * FromRadio heard while configuring starts it again. A radio with a big node list on a slow
+   * Bluetooth link can take longer than handshakeTimeoutMs to hand it all over, and asking again
+   * then would restart the dump from the top, every time, so the client would never be ready.
+   */
+  private armHandshakeTimer(): void {
+    this.clearHandshakeTimer();
     this.handshakeTimer = this.timers.setTimeout(() => {
       this.handshakeTimer = undefined;
       if (this.linkUp && this._state === 'configuring') {
@@ -972,6 +998,16 @@ export class MeshClient extends Emitter<MeshClientEvents> {
       return;
     }
     const v = fr.payloadVariant;
+    // The dump is still coming: keep waiting for the rest of it. Live packets don't count: a
+    // radio that never got want_config_id still passes them on, and must be asked again.
+    if (
+      this._state === 'configuring' &&
+      this.handshakeTimer !== undefined &&
+      v.case !== undefined &&
+      CONFIG_DUMP_PARTS.has(v.case)
+    ) {
+      this.armHandshakeTimer();
+    }
     switch (v.case) {
       case 'myInfo':
         if (this._myNodeNum && this._myNodeNum !== v.value.myNodeNum) {
