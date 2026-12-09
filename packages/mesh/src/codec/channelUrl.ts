@@ -19,7 +19,7 @@ import {
 } from '@huntclub/shared';
 import { AppOnly, Channel, Config } from '../protobufs';
 import type { RandomSource } from '../random';
-import { base64Encode, base64UrlDecode, base64UrlEncode } from './base64url';
+import { base64Encode, base64UrlDecode, base64UrlEncode } from '@huntclub/shared';
 import { encodeUtf8 } from '../runtime';
 import { ChannelUrlError } from './channelUrlError';
 import {

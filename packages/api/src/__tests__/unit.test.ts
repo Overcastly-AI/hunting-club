@@ -31,9 +31,11 @@ describe('errors', () => {
     for (const code of CLUB_API_ERRORS) expect(ERROR_STATUS[code]).toBeGreaterThanOrEqual(400);
   });
 
-  it("is final for the client exactly when it is the caller's 4xx, but a sign-in or a map that moved", () => {
-    // Sent again later these can pass: a refreshed sign-in, or the club map as it is now.
-    const retryable = new Set(['not_authenticated', 'map_changed']);
+  it("is final for the client exactly when it is the caller's 4xx, but a sign-in or a re-read", () => {
+    // Sent again later these can pass: a refreshed sign-in, or the club map, roster or harvest as
+    // it is now. Every other 409 (a seat limit, Zone only waiting for apps, mesh ids used up, a
+    // duplicate) is the same answer however often it is sent.
+    const retryable = new Set(['not_authenticated', 'map_changed', 'changed']);
     for (const code of CLUB_API_ERRORS) {
       const status = ERROR_STATUS[code];
       expect([code, isFinalClubApiError(code)]).toEqual([

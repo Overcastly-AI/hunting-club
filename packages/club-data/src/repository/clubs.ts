@@ -157,7 +157,7 @@ export async function updateClub(
     if (!guard || !(await get(ctx, keys.club(clubId)))) throw notFound();
     // Someone whose app is behind joined since the roster was read: say who it waits for now.
     await readyForZoneOnly(ctx, clubId);
-    throw new ClubDataError('conflict', 'the roster changed; retry');
+    throw new ClubDataError('changed', 'the roster changed; retry');
   }
   if (boundary) {
     await saveOldAppLine(ctx, actor, clubId, fromItem(ClubSchema, item), boundary);

@@ -6,18 +6,23 @@ export const PROJECT = 'hunt-club-mesh';
  * Secrets each Lambda may read. Values live only in SSM Parameter Store as SecureString
  * parameters (standard tier, free; encrypted with the default aws/ssm key).
  */
-export type SecretKey = 'stripeWebhookSecret' | 'stripeApiKey';
+export type SecretKey = 'stripeWebhookSecret' | 'stripeApiKey' | 'entitlementSigningKey';
 
 const SECRET_SLUGS: Record<SecretKey, string> = {
   stripeWebhookSecret: 'stripe-webhook-secret',
   stripeApiKey: 'stripe-api-key',
+  /** Ed25519 private key (PKCS#8 PEM) that signs club entitlements; its public key is in cloud.ts. */
+  entitlementSigningKey: 'entitlement-signing-key',
 };
 
 /** Secrets the Stripe webhook Lambda may read (docs/research/stripe-and-auth.md §4). */
 export const STRIPE_WEBHOOK_SECRETS: readonly SecretKey[] = ['stripeWebhookSecret', 'stripeApiKey'];
 
-/** Secrets the club API may read (the Stripe key, only for creating Checkout Sessions). */
-export const CLUB_API_SECRETS: readonly SecretKey[] = ['stripeApiKey'];
+/**
+ * Secrets the club API may read: the Stripe key, only for creating Checkout Sessions, and the
+ * key that signs entitlements.
+ */
+export const CLUB_API_SECRETS: readonly SecretKey[] = ['stripeApiKey', 'entitlementSigningKey'];
 
 /** Env var that carries a secret's parameter NAME (never its value), e.g. STRIPE_WEBHOOK_SECRET_PARAM. */
 export function secretParameterEnvVar(key: SecretKey): string {

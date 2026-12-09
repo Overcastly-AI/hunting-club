@@ -14,10 +14,12 @@ import {
   type FunctionUrlEvent,
 } from '@huntclub/api';
 import { StripePricesSchema } from '@huntclub/shared';
+import { type EntitlementSigner, entitlementSigner } from '@huntclub/shared/entitlement-signer';
 import { ADMIN_PATH, CHECKOUT_RETURN_PATHS } from '@huntclub/shared/app';
 import { API_ENV, CLUB_API_SECRETS, secretParameterEnvVar } from '../../config/types';
 
 const STRIPE_KEY_PARAM = secretParameterEnvVar('stripeApiKey');
+const ENTITLEMENT_KEY_PARAM = secretParameterEnvVar('entitlementSigningKey');
 const REQUIRED_ENV = [
   API_ENV.envName,
   API_ENV.tableName,
@@ -35,6 +37,7 @@ const env = (name: string) => process.env[name] ?? '';
 const run = lazyHandler(async () => {
   const webOrigin = env(API_ENV.webOrigin);
   let stripe: ReturnType<typeof connectStripe> | undefined;
+  let signer: Promise<EntitlementSigner> | undefined;
   return createClubApi({
     // Deleting a pack, its property or its club removes its files under packs/.
     data: clubDataForTable(env(API_ENV.tableName), {
@@ -54,6 +57,14 @@ const run = lazyHandler(async () => {
       portalReturnUrl: `${webOrigin}${ADMIN_PATH}#/billing`,
     },
     startMapPackBuild: mapPackStarter(env(API_ENV.mapPackBuilder)),
+    // Read once per container; a failed read (no key yet) is tried again next time.
+    entitlementSigner: () =>
+      (signer ??= readSecureParameter(env(ENTITLEMENT_KEY_PARAM))
+        .then(entitlementSigner)
+        .catch((error: unknown) => {
+          signer = undefined;
+          throw error;
+        })),
   });
 });
 

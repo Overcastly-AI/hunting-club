@@ -422,7 +422,12 @@ describe('api stack', () => {
           [API_ENV.stripePrices]: JSON.stringify(dev.stripe.prices),
           [API_ENV.mapPackBuilder]: Match.anyValue(),
           [API_ENV.mapPackBucket]: { 'Fn::ImportValue': Match.stringLikeRegexp('SiteBucket') },
-          [secretParameterEnvVar('stripeApiKey')]: secretParameterName(dev.name, 'stripeApiKey'),
+          ...Object.fromEntries(
+            CLUB_API_SECRETS.map((key) => [
+              secretParameterEnvVar(key),
+              secretParameterName(dev.name, key),
+            ]),
+          ),
         },
       },
     });

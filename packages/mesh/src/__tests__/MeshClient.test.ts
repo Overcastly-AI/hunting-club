@@ -32,7 +32,7 @@ import {
   type AppMessage,
 } from '../codec/appPort';
 import type { RandomSource } from '../random';
-import { base64UrlEncode } from '../codec/base64url';
+import { base64UrlEncode } from '@huntclub/shared';
 
 const { alice: ALICE, bob: BOB, carol: CAROL } = NODES;
 

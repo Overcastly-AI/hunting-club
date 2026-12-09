@@ -114,6 +114,72 @@ it('redeems the invite once online, then stores club, stands with mesh ids and e
   expect(api.redeemInvite).toHaveBeenCalledTimes(1);
 });
 
+describe('the entitlement token (club features open only from a token the club API signed)', () => {
+  const UNTIL = '2027-09-01T00:00:00.000Z';
+  const featuresUntil = async (d: Awaited<ReturnType<typeof db>>) =>
+    (await loadClubs(d))[0]!.featuresUntil;
+  const token = async (d: Awaited<ReturnType<typeof db>>) =>
+    (await d.getFirstAsync<{ entitlement_token: string | null }>(
+      'SELECT entitlement_token FROM groups',
+    ))!.entitlement_token;
+
+  async function synced() {
+    const d = await db();
+    const api = fakeClubApi({ onRoster: true, featuresUntil: UNTIL });
+    await syncClub(d, api, CLUB_ID, NOW);
+    expect(await featuresUntil(d)).toBe(Date.parse(UNTIL));
+    return { d, api };
+  }
+
+  it("stays closed when the phone's stored data is edited", async () => {
+    const { d } = await synced();
+    // The old column, and a token whose date was rewritten: neither opens anything.
+    await d.runAsync('UPDATE groups SET features_until = ?', Date.parse('2099-01-01T00:00:00Z'));
+    expect(await featuresUntil(d)).toBe(Date.parse(UNTIL));
+    const [claims, signature] = (await token(d))!.split('.') as [string, string];
+    const json = Buffer.from(claims, 'base64url').toString('ascii');
+    const later = Buffer.from(json.replace(UNTIL, '2099-01-01T00:00:00.000Z')).toString(
+      'base64url',
+    );
+    await d.runAsync('UPDATE groups SET entitlement_token = ?', `${later}.${signature}`);
+    expect(await featuresUntil(d)).toBeNull();
+  });
+
+  it('stays closed for an entitlement that comes unsigned', async () => {
+    const d = await db();
+    const api = fakeClubApi({ onRoster: true });
+    api.getEntitlement.mockResolvedValue({
+      clubId: CLUB_ID,
+      status: 'active',
+      featuresUntil: UNTIL,
+    });
+    await syncClub(d, api, CLUB_ID, NOW);
+    expect(await featuresUntil(d)).toBeNull();
+  });
+
+  it('keeps the last verified token offline, and when the club API could not sign', async () => {
+    const { d, api } = await synced();
+    api.getEntitlement.mockRejectedValueOnce(new ClubApiRequestError('network', 0));
+    await syncAllClubs(d, api, secrets, NOW + 1, USER_ID);
+    expect(await featuresUntil(d)).toBe(Date.parse(UNTIL));
+    api.getEntitlement.mockResolvedValueOnce({
+      clubId: CLUB_ID,
+      status: 'active',
+      featuresUntil: '2027-10-01T00:00:00.000Z',
+    });
+    await syncClub(d, api, CLUB_ID, NOW + 2);
+    expect(await featuresUntil(d)).toBe(Date.parse(UNTIL));
+  });
+
+  it('closes when the club API says the plan ended', async () => {
+    const { d, api } = await synced();
+    api.getEntitlement.mockResolvedValueOnce({ clubId: CLUB_ID, status: 'canceled' });
+    await syncClub(d, api, CLUB_ID, NOW + 1);
+    expect(await featuresUntil(d)).toBeNull();
+    expect(await token(d)).toBeNull();
+  });
+});
+
 it('keeps the offline join when the network is down, and reports the failure', async () => {
   const d = await db();
   await joinClubFromLink(d, secrets, clubJoinUrl(), profile, NOW);

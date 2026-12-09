@@ -30,7 +30,8 @@ import {
   type StandOccupancy,
 } from '../checkin/CheckInRadio';
 import { ClubGroundContext, type ClubServices } from '../club/ClubProvider';
-import { createAppClubServices, ENVIRONMENT_NAME } from '../club/cloud';
+import { createAppClubServices } from '../club/cloud';
+import { ENVIRONMENT_NAME } from '../club/environment';
 import { fixedClubSession } from '../club/fixedSession';
 import { ClubEntitlementContext } from '../club/entitlement';
 import { clubMapPackFile } from '../club/mapPackFiles';
@@ -52,6 +53,7 @@ import {
   SCREENSHOT_CLUB,
   SCREENSHOT_DM,
   SCREENSHOT_ENTITLEMENT,
+  SCREENSHOT_ENTITLEMENT_KEY,
   SCREENSHOT_GRACE_MINUTES,
   SCREENSHOT_GROUND,
   SCREENSHOT_USER_ID,
@@ -301,6 +303,8 @@ export function screenshotClubServices(): ClubServices {
     ...createAppClubServices(),
     session: fixedClubSession(true, SCREENSHOT_USER_ID),
     api: offline,
+    // The sample club's features open from its own signed token (sample.ts).
+    entitlementKeys: [SCREENSHOT_ENTITLEMENT_KEY],
   };
 }
 

@@ -3,7 +3,7 @@ export * from './MeshClient';
 export * from './codec/radio';
 export * from './codec/appPort';
 export * from './codec/channelUrl';
-export * from './codec/base64url';
+export { base64Encode, base64UrlDecode, base64UrlEncode } from '@huntclub/shared';
 export * from './provisioning';
 export * from './owner';
 export * from './domain';

@@ -15,8 +15,10 @@ import {
   type Property,
   propertyLinePolygon,
   ZONE_ONLY_UPDATE_TO_JOIN,
+  verifyEntitlementToken,
   ZONE_PROBLEMS,
 } from '@huntclub/shared';
+import { testEntitlementSigner } from '@huntclub/shared/entitlement-signer';
 import { cognitoVerifier } from '../auth';
 import type { StripeApi } from '../billing';
 import { createClubApi, type ClubApiDeps } from '../clubApi';
@@ -38,7 +40,7 @@ const PORTAL_RETURN = 'https://web.test/app/#/billing';
 
 const makeApi = (
   prices: Record<string, Record<string, string>>,
-  more: Partial<Pick<ClubApiDeps, 'fetch'>> = {},
+  more: Partial<Pick<ClubApiDeps, 'fetch' | 'entitlementSigner'>> = {},
 ) =>
   createClubApi({
     ...more,
@@ -448,6 +450,26 @@ describe('billing', () => {
       featuresUntil: expect.any(String),
     });
     expect((await call('GET', `/clubs/${oak()}/entitlement`, { as: 'nora' })).status).toBe(403);
+  });
+
+  it('signs the entitlement for phones to check offline, with no key yet sends it unsigned', async () => {
+    const signer = testEntitlementSigner();
+    const signing = makeApi(PRICES, { entitlementSigner: async () => signer.sign });
+    const signed = await call('GET', `/clubs/${oak()}/entitlement`, { as: 'gus', via: signing });
+    const claims = verifyEntitlementToken(signed.body.token, oak(), [signer.publicKey]);
+    expect(claims).toMatchObject({ clubId: oak(), featuresUntil: signed.body.featuresUntil });
+
+    // No key in SSM yet: the entitlement still answers (the sync goes on), unsigned and logged.
+    const log = jest.spyOn(console, 'log').mockImplementation(() => undefined);
+    const keyless = makeApi(PRICES, {
+      entitlementSigner: () => Promise.reject(new Error('ParameterNotFound')),
+    });
+    const unsigned = await call('GET', `/clubs/${oak()}/entitlement`, { as: 'gus', via: keyless });
+    expect(unsigned.status).toBe(200);
+    expect(unsigned.body.token).toBeUndefined();
+    expect(log.mock.calls.some(([line]) => String(line).includes('entitlement_unsigned'))).toBe(
+      true,
+    );
   });
 
   it('refuses a second Checkout while the club has a live subscription', async () => {

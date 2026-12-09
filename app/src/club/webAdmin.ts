@@ -1,7 +1,7 @@
 import { adminUrl, type AdminPagePath } from '@huntclub/shared';
 import { Linking } from 'react-native';
 
-import { ENVIRONMENT_NAME } from './cloud';
+import { ENVIRONMENT_NAME } from './environment';
 
 /**
  * The club admin on the web for this app's cloud (the shared web domain), on `page` or its home.

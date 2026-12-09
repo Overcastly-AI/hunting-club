@@ -12,6 +12,7 @@
     "./qr": "./src/qr.ts",
     "./limits": "./src/limits.ts",
     "./cloud": "./src/cloud.ts",
+    "./entitlement-signer": "./src/entitlementSigner.ts",
     "./maps": "./src/maps.ts",
     "./tileHost": "./src/tileHost.ts",
     "./tileCoverage": "./src/tileCoverage.ts",

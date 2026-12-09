@@ -21,6 +21,7 @@ import {
   ClubCreateRequestSchema,
   type ClubSecret,
   type ClubSecretResponse,
+  type Entitlement,
   ClubSecretPutRequestSchema,
   BASEMAPS,
   type MapPackBuild,
@@ -34,6 +35,7 @@ import {
   isEntitledStatus,
   RedeemInviteRequestSchema,
 } from '@huntclub/shared';
+import type { EntitlementSigner } from '@huntclub/shared/entitlement-signer';
 import { randomUUID } from 'node:crypto';
 import type { z } from 'zod';
 import type { TokenVerifier } from './auth';
@@ -62,6 +64,11 @@ export interface ClubApiDeps {
   /** Stripe for Checkout; resolved lazily so other routes never read the API key. */
   stripe: () => Promise<StripeApi>;
   checkout: CheckoutConfig;
+  /**
+   * Signs entitlements for phones (key from SSM, read on first use). Absent, or failing (the key
+   * not created yet), the entitlement goes unsigned and phones keep club features closed.
+   */
+  entitlementSigner?: () => Promise<EntitlementSigner>;
   /** Starts the map-pack builder Lambda (async); absent until it is deployed. */
   startMapPackBuild?: (build: MapPackBuild) => Promise<void>;
   now?: () => Date;
@@ -341,7 +348,8 @@ function routes(data: ClubData): Route<Ctx>[] {
     {
       method: 'GET',
       path: API_PATHS.entitlement,
-      handle: (c, p) => data.getEntitlement(c.actor, p.clubId!),
+      handle: async (c, p) =>
+        signedEntitlement(c.deps, await data.getEntitlement(c.actor, p.clubId!)),
     },
     {
       method: 'GET',
@@ -395,6 +403,24 @@ function routes(data: ClubData): Route<Ctx>[] {
       },
     },
   ];
+}
+
+/** The entitlement with its signed token, or as it is when it cannot be signed (logged). */
+async function signedEntitlement(
+  deps: ClubApiDeps,
+  entitlement: Entitlement,
+): Promise<Entitlement> {
+  if (!entitlement.featuresUntil || !deps.entitlementSigner) return entitlement;
+  try {
+    return (await deps.entitlementSigner())(entitlement, deps.now?.() ?? new Date());
+  } catch (error) {
+    logLine({
+      level: 'error',
+      msg: 'entitlement_unsigned',
+      error: error instanceof Error ? error.name : 'unknown',
+    });
+    return entitlement;
+  }
 }
 
 function parseJson(event: FunctionUrlEvent): unknown {

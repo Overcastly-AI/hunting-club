@@ -153,6 +153,11 @@ export const CLUB_API_ERRORS = [
    * with the change itself, so it can be sent again once the client has the club map as it is.
    */
   'map_changed',
+  /**
+   * Something the write checks (the roster, a harvest) changed under it. Nothing is wrong with the
+   * request itself: sent again once the client has re-read it, it can pass.
+   */
+  'changed',
   'invalid',
   'last_admin',
   /** A deployment setting (e.g. a plan's Stripe price) isn't configured yet. */
@@ -183,6 +188,7 @@ const FINAL_CLUB_API_ERRORS: Record<ClubApiError, boolean> = {
   not_found: true,
   conflict: true,
   map_changed: false,
+  changed: false,
   invalid: true,
   last_admin: true,
   not_configured: false,

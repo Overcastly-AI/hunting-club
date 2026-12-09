@@ -102,7 +102,7 @@ export function raisedAppLevel(
 function rosterError(seatFailed: boolean, removingAdmin: boolean): ClubDataError {
   if (seatFailed && removingAdmin)
     return new ClubDataError('last_admin', 'a club must keep at least one admin');
-  return new ClubDataError('conflict', 'the roster changed; retry');
+  return new ClubDataError('changed', 'the roster changed; retry');
 }
 
 export async function listMembers(ctx: Ctx, actor: Actor, clubId: string): Promise<Member[]> {

@@ -29,3 +29,13 @@ jest.mock(
 // The Layers sheet asks the real tile host whether our hosted archives are up; no test reaches
 // it (src/map/__tests__/missingArchives.test.tsx stands in a host of its own).
 jest.mock('@huntclub/shared/useMissingArchives', () => ({ useMissingArchives: () => [] }));
+
+// Entitlement tokens in tests are signed with a test key (fakeClubApi signs as the club API does):
+// the app trusts that key here instead of the cloud environment's.
+jest.mock('./src/club/entitlementTrust', () => ({
+  TRUSTED_ENTITLEMENT_KEYS: [
+    jest.requireActual<typeof import('./src/test-utils/entitlementKeys')>(
+      './src/test-utils/entitlementKeys',
+    ).TEST_ENTITLEMENT.publicKey,
+  ],
+}));

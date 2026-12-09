@@ -1,4 +1,11 @@
-import { type Member, MemberSchema } from '@huntclub/shared';
+import {
+  type Entitlement,
+  entitlementFor,
+  hasClubFeatures,
+  type Member,
+  MemberSchema,
+  SubscriptionSchema,
+} from '@huntclub/shared';
 import type { z } from 'zod';
 import type { Actor } from '../actor';
 import { type Access, authorize, type ResourcelessPolicy } from '../authz';
@@ -54,6 +61,27 @@ export async function authorizeClub(
   authorize(access, policy);
   return access;
 }
+/** Whether the club's features are open, from its subscription (no authorization). */
+export async function clubEntitlement(ctx: Ctx, clubId: string): Promise<Entitlement> {
+  return entitlementFor(
+    clubId,
+    await getEntity(ctx, SubscriptionSchema, keys.subscription(clubId)),
+  );
+}
+
+/**
+ * Properties, zones and stands are written by admins while club features are open (SPEC "When a
+ * subscription lapses": edits freeze), checked here, never taken from the phone; else
+ * club_inactive. The service (provisioning, seeds) passes.
+ */
+export async function authorizePlaceWrite(ctx: Ctx, actor: Actor, clubId: string): Promise<void> {
+  await authorizeClub(ctx, actor, clubId, 'writePlaces');
+  if (actor.kind === 'service') return;
+  if (!hasClubFeatures(await clubEntitlement(ctx, clubId), ctx.now())) {
+    throw new ClubDataError('club_inactive', 'club features are paused until the club renews');
+  }
+}
+
 /** Service-only operations that aren't scoped to one club's membership. */
 export function authorizeService(actor: Actor, policy: ResourcelessPolicy) {
   authorize({ actor, membership: undefined, now: new Date() }, policy);

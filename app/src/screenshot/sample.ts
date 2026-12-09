@@ -112,6 +112,16 @@ const HUNTERS: readonly Hunter[] = [
 /** The sample club's features are open for a year from the fixed day. */
 const FEATURES_UNTIL = SCREENSHOT_NOW + 365 * DAY_MS;
 
+/**
+ * The sample club's entitlement token, signed once for screenshot mode (features until
+ * FEATURES_UNTIL) by a key thrown away after signing it, so nothing else can ever be signed with
+ * it. Screenshot mode's club services trust that key (SCREENSHOT_ENTITLEMENT_KEY); the app never
+ * does.
+ */
+const SCREENSHOT_ENTITLEMENT_TOKEN =
+  'eyJ2IjoxLCJrZXkiOiJZMkNpTFVTQ2VGSFFIaHFHUFliSGczYzFoVlM0YTgzcm1vVUFUaXd6ZXNNIiwiY2x1YklkIjoiMGI5YzRiNmUtNmE0My00YzU1LTlhMWUtMmY2YThmMGMxYTAxIiwiZmVhdHVyZXNVbnRpbCI6IjIwMjctMTEtMTRUMjE6NDA6MDAuMDAwWiIsImlzc3VlZEF0IjoiMjAyNi0xMS0xNFQyMTo0MDowMC4wMDBaIn0.S4VdAB_mhkHo_my3MxsPlKFn6fmXGt4dV0DGpO0W2JUzGAjfTeTM-ZpysVFFiheWEifR6xGMOmybhOoaan0IBw';
+export const SCREENSHOT_ENTITLEMENT_KEY = 'Y2CiLUSCeFHQHhqGPYbHg3c1hVS4a83rmoUATiwzesM';
+
 export const SCREENSHOT_ENTITLEMENT: ClubEntitlement = {
   clubId: SAMPLE_CLUB_ID,
   clubName: SAMPLE_PROPERTY.name,
@@ -161,6 +171,7 @@ export function screenshotClubSnapshot(): ClubSnapshot {
       clubId: SAMPLE_CLUB_ID,
       status: 'active',
       featuresUntil: new Date(FEATURES_UNTIL).toISOString(),
+      token: SCREENSHOT_ENTITLEMENT_TOKEN,
     },
   };
 }

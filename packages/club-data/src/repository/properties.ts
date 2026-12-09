@@ -57,7 +57,7 @@ import {
 import { ClubDataError } from '../errors';
 import { ATTR, CLUB_COLLECTIONS, type ClubCollection, keys } from '../items';
 import { removePackFiles } from '../packFiles';
-import { authorizeClub, fromItem, notFound, validate } from './common';
+import { authorizeClub, authorizePlaceWrite, fromItem, notFound, validate } from './common';
 import { createOnce, writeNewPlace } from './places';
 
 /** The club item's count of property writes: what a property write is conditioned on. */
@@ -290,7 +290,7 @@ export async function createProperty(
   clubId: string,
   input: PropertyCreate,
 ): Promise<Property> {
-  await authorizeClub(ctx, actor, clubId, 'writePlaces');
+  await authorizePlaceWrite(ctx, actor, clubId);
   const { id: phoneId, meshId: proposed, ...fields } = validate(PropertyCreateSchema, input);
   const place = { clubId, kind: 'property' as const, id: phoneId, proposed };
   const read = (item: Item) => fromItem(PropertySchema, item);
@@ -340,7 +340,7 @@ export async function updateProperty(
   id: string,
   patch: PropertyUpdate,
 ): Promise<Property> {
-  await authorizeClub(ctx, actor, clubId, 'writePlaces');
+  await authorizePlaceWrite(ctx, actor, clubId);
   const { acreage, ...fields } = validate(PropertyUpdateSchema, patch);
   return onGround(ctx, clubId, async (ground) => {
     const saved = ground.properties.find((p) => p.id === id);
@@ -389,7 +389,7 @@ export async function deleteProperty(
   clubId: string,
   id: string,
 ): Promise<void> {
-  await authorizeClub(ctx, actor, clubId, 'writePlaces');
+  await authorizePlaceWrite(ctx, actor, clubId);
   await onGround(ctx, clubId, async (ground) => {
     try {
       await transact(ctx, [

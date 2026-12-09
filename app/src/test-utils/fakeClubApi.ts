@@ -40,6 +40,7 @@ import {
 } from '@huntclub/shared';
 
 import { fixedClubSession } from '../club/fixedSession';
+import { TEST_ENTITLEMENT } from './entitlementKeys';
 
 export const CLUB_ID = '00000000-0000-4000-8000-00000000c1ab';
 export const USER_ID = '00000000-0000-4000-8000-0000000000aa';
@@ -341,11 +342,16 @@ export function fakeClubApi(
     createInvite: offline(() => {
       throw new ClubApiRequestError('forbidden', 403);
     }),
-    getEntitlement: offline(() => ({
-      clubId: CLUB_ID,
-      status: 'active' as const,
-      ...(options.featuresUntil ? { featuresUntil: options.featuresUntil } : {}),
-    })),
+    getEntitlement: offline(() =>
+      TEST_ENTITLEMENT.sign(
+        {
+          clubId: CLUB_ID,
+          status: 'active' as const,
+          ...(options.featuresUntil ? { featuresUntil: options.featuresUntil } : {}),
+        },
+        new Date(),
+      ),
+    ),
     getSubscription: offline(() => {
       throw new ClubApiRequestError('forbidden', 403);
     }),
