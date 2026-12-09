@@ -166,6 +166,7 @@ export const MEASURED_CONTROLS = {
   checkbox: { height: 'check', width: 'check' },
   radio: { height: 'check', width: 'check' },
   'tabs-trigger': { height: 'tabsTrigger' },
+  chip: { height: 'chip' },
 } as const satisfies Record<string, { height: UiControlName; width?: UiControlName }>;
 export type MeasuredControl = keyof typeof MEASURED_CONTROLS;
 const measure = (id: MeasuredControl) => ({ 'data-ui-measure': id });
@@ -391,6 +392,12 @@ function Badges() {
       <Badge variant="outline">Member</Badge>
       <Badge size="count" variant="secondary">
         3
+      </Badge>
+      {/* A chip: a Badge that is a control (My club's "2 need you"), on the touch floor. */}
+      <Badge asChild variant="warning">
+        <button type="button" {...measure('chip')}>
+          <CircleAlert aria-hidden /> 2 need you
+        </button>
       </Badge>
     </Row>
   );

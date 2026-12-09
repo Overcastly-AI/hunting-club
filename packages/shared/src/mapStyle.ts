@@ -276,15 +276,25 @@ type PartContext = {
   source: (id: TileServiceId) => string;
 };
 
-/** Raster paint for imagery: the palette's lift, or red light's grey under its veil. */
+/**
+ * Raster paint for imagery (the aerial, a club pack): red light's grey under its veil, a dark
+ * style's night picture of its pack (`palette.pack`: Night Scout), else the aerial's lift.
+ */
 function imageryPaint(palette: BasemapPalette, opacity: number): Record<string, unknown> {
-  const veil = palette.veil;
+  const { veil, pack } = palette;
   const lift = basemapPalettes.hybrid.imagery;
   return {
     ...(opacity < 1 ? { 'raster-opacity': opacity } : {}),
     ...(veil
       ? { 'raster-saturation': veil.saturation, 'raster-brightness-max': veil.brightnessMax }
-      : { 'raster-contrast': lift.contrast, 'raster-saturation': lift.saturation }),
+      : pack
+        ? {
+            'raster-brightness-min': pack.brightnessMin,
+            'raster-brightness-max': pack.brightnessMax,
+            'raster-hue-rotate': pack.hueRotate,
+            'raster-saturation': pack.saturation,
+          }
+        : { 'raster-contrast': lift.contrast, 'raster-saturation': lift.saturation }),
   };
 }
 

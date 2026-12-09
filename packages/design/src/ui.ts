@@ -211,6 +211,9 @@ export type UiTextStyleName = keyof typeof uiTextScale;
 /** The smallest text anywhere, on or off the map. */
 export const UI_MIN_TEXT = 13;
 
+/** A Badge's height, and a chip's on a desktop. */
+const BADGE = both(22);
+
 /**
  * Drawn control sizes in px (redesign spec 3). The drawn box follows density; the hit area is
  * `sizes.minTapTarget` (48) on any touch input, added invisibly (the `hit` utility on the web,
@@ -229,7 +232,12 @@ export const uiControl = {
   /** Tabs track and trigger. */
   tabs: r(36, 40),
   tabsTrigger: r(30, 34),
-  badge: both(22),
+  badge: BADGE,
+  /**
+   * A Badge that is a control (`asChild` over a button or link: My club's "2 need you" chip): a
+   * badge's 22 on a desktop, on the touch floor (`WEB_TOUCH_FLOOR_CONTROLS`) on touch.
+   */
+  chip: BADGE,
   /** A Badge's icon. */
   badgeIcon: both(14),
   count: both(20),
@@ -274,7 +282,9 @@ export type UiControlName = keyof typeof uiControl;
  * size, a Tabs trigger, and an Input or Select, so a phone's Add stand, row Actions, Show more, a
  * tab or a field is a 48 px box you can see, not a 36 or 44 px one with an invisible margin (UI
  * review 2026-12-09; fields in its third round). Fixed here once, for the web kit's Button, Tabs,
- * Input and NativeSelect; the app's own controls keep their sizes and `hitSlop`.
+ * Input and NativeSelect, a Badge that is a control (a chip) and the map's top pill (UAT
+ * 2026-12-09: My club's "N need you" chip and Today pill measured 45 to 47); the app's own
+ * controls keep their sizes and `hitSlop`.
  */
 export const WEB_TOUCH_FLOOR_CONTROLS = [
   'controlSm',
@@ -284,6 +294,8 @@ export const WEB_TOUCH_FLOOR_CONTROLS = [
   'controlIconSm',
   'tabsTrigger',
   'field',
+  'chip',
+  'pill',
 ] as const satisfies readonly UiControlName[];
 
 /** A web kit control's drawn size in px at `at`: its `uiControl` size, floored at `hit` on touch. */

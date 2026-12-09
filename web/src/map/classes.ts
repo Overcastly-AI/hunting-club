@@ -32,13 +32,16 @@ export const clubPanel =
  * top, the HUD's edge; on a phone on its side the side sheet docked bottom left.
  */
 export const sheetFrame = cn(
-  'absolute inset-x-0 bottom-0 z-3 flex flex-col overflow-hidden rounded-t-xl border-t border-hud-border bg-card text-card-foreground shadow-sheet',
+  'absolute inset-x-0 bottom-0 z-3 flex flex-col overflow-hidden rounded-t-xl border-hud-border bg-card text-card-foreground shadow-sheet',
+  // The HUD's top edge, drawn over the sheet and taking no room (a border took 1 px of the peek,
+  // and its clip cut the 48 px row's last pixel: UAT 2026-12-09), never taking a tap.
+  "before:pointer-events-none before:absolute before:inset-x-0 before:top-0 before:z-1 before:h-px before:bg-hud-border before:content-['']",
   'short:right-auto short:w-[min(var(--map-chrome-sheet-side-width),100%)] short:rounded-tl-none short:border-r',
 );
 
 /**
- * The sheet's handle row: the 48 px handle zone with its summary and Show more. pt-2: the peek's
- * 56 holds the 48 px Show more (the kit's touch floor) under the grabber.
+ * The sheet's handle row: the 48 px handle zone with its summary, a chip and Show more (the kit's
+ * touch floor). pt-2: the peek's 56 holds the 48 px row under the grabber.
  */
 export const sheetHandle =
   'relative flex min-h-(--map-chrome-sheet-handle) flex-none items-center gap-2 pt-2 pr-2 pl-4 short:py-0';
@@ -82,9 +85,12 @@ export const mapFade = cn(
 export const topLeft =
   'absolute top-(--map-chrome-inset) left-[calc(var(--map-chrome-inset)+var(--map-pill-shift,0px))] z-2';
 
-/** The top pill's surface: the HUD, round, 36 tall on desktop and 40 on touch, tabular. */
+/**
+ * The top pill's surface: the HUD, round, 36 tall on desktop and on touch the touch floor's 48
+ * (WEB_TOUCH_FLOOR_CONTROLS `pill`: UAT 2026-12-09 measured its hit area 45 to 47), tabular.
+ */
 export const pillSurface = cn(
-  'inline-flex h-pill items-center gap-2 rounded-full px-3 text-pill text-foreground tabular-nums touch:px-3.5',
+  'inline-flex h-pill touch:min-h-hit items-center gap-2 rounded-full px-3 text-pill text-foreground tabular-nums touch:px-3.5',
   hudSurface,
 );
 
