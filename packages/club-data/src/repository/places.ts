@@ -34,6 +34,7 @@ import {
 import { ClubDataError } from '../errors';
 import { ATTR, CLUB_COLLECTIONS, type ClubCollection, keys, type PlaceKind } from '../items';
 import { authorizeClub, fromItem, notFound, validate } from './common';
+import { authorizeOpenClub } from './openPlan';
 import { readGround } from './properties';
 
 const PLACES = {
@@ -174,7 +175,7 @@ export async function createPlace<K extends PlainPlace>(
   kind: K,
   input: z.input<Places[K]['create']>,
 ): Promise<Place<K>> {
-  await authorizeClub(ctx, actor, clubId, 'writePlaces');
+  await authorizeOpenClub(ctx, actor, clubId, 'writePlaces');
   // An app from before zones may send the stand's zone: where it stands says it (placeAt).
   const {
     id: phoneId,
@@ -237,7 +238,7 @@ export async function updatePlace<K extends PlainPlace>(
   id: string,
   patch: z.input<Places[K]['update']>,
 ): Promise<Place<K>> {
-  await authorizeClub(ctx, actor, clubId, 'writePlaces');
+  await authorizeOpenClub(ctx, actor, clubId, 'writePlaces');
   const { areaId: _oldApp, ...fields } = validate(PLACES[kind].update, patch);
   const key = keys.inClub(clubId, kind, id);
   const set = setFields(fields, ctx.nowIso());
@@ -264,7 +265,7 @@ export async function deletePlace(
   kind: PlainPlace,
   id: string,
 ): Promise<void> {
-  await authorizeClub(ctx, actor, clubId, 'writePlaces');
+  await authorizeOpenClub(ctx, actor, clubId, 'writePlaces');
   try {
     await transact(ctx, [{ delete: keys.inClub(clubId, kind, id), condition: EXISTS }]);
   } catch (e) {

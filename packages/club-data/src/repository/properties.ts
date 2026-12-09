@@ -58,6 +58,7 @@ import { ClubDataError } from '../errors';
 import { ATTR, CLUB_COLLECTIONS, type ClubCollection, keys } from '../items';
 import { removePackFiles } from '../packFiles';
 import { authorizeClub, fromItem, notFound, validate } from './common';
+import { authorizeOpenClub } from './openPlan';
 import { createOnce, writeNewPlace } from './places';
 
 /** The club item's count of property writes: what a property write is conditioned on. */
@@ -245,6 +246,36 @@ function refuse(found: PropertyFinding | null) {
   if (found) throw new ClubDataError('invalid', propertyProblemWords(found));
 }
 
+/** Refuses a new property the shared rules would not take on this ground. */
+function checkNewProperty(ground: Ground, fields: Pick<Property, 'active' | 'boundary'>) {
+  if (!canAddProperty(ground.properties.length)) refuse({ problem: 'tooMany' });
+  if (fields.active) {
+    refuse(
+      propertyProblem(
+        fields,
+        ground.properties.filter((p) => p.active),
+        [],
+      ),
+    );
+  }
+}
+
+/** Refuses an edit of property `id` the shared rules would not take (not_found for none). */
+function checkPropertyEdit(
+  ground: Ground,
+  id: string,
+  fields: Partial<Pick<Property, 'active' | 'boundary'>>,
+) {
+  const saved = ground.properties.find((p) => p.id === id);
+  if (!saved) throw notFound();
+  const next = { ...saved, ...fields };
+  // Redrawn, or turned on: its zones must fit its line either way (the same rule).
+  if (next.active && (fields.boundary !== undefined || fields.active !== undefined)) {
+    const others = ground.properties.filter((p) => p.active && p.id !== id);
+    refuse(propertyProblem(next, others, zonesOf(ground, id)));
+  }
+}
+
 /** Runs a property or zone write on the ground as read, again on fresh ground if another write won. */
 export async function onGround<T>(
   ctx: Ctx,
@@ -290,22 +321,13 @@ export async function createProperty(
   clubId: string,
   input: PropertyCreate,
 ): Promise<Property> {
-  await authorizeClub(ctx, actor, clubId, 'writePlaces');
+  await authorizeOpenClub(ctx, actor, clubId, 'writePlaces');
   const { id: phoneId, meshId: proposed, ...fields } = validate(PropertyCreateSchema, input);
   const place = { clubId, kind: 'property' as const, id: phoneId, proposed };
   const read = (item: Item) => fromItem(PropertySchema, item);
   return createOnce(ctx, place, read, (id) =>
     onGround(ctx, clubId, async (ground) => {
-      if (!canAddProperty(ground.properties.length)) refuse({ problem: 'tooMany' });
-      if (fields.active) {
-        refuse(
-          propertyProblem(
-            fields,
-            ground.properties.filter((p) => p.active),
-            [],
-          ),
-        );
-      }
+      checkNewProperty(ground, fields);
       const now = ctx.nowIso();
       const propertyOf = (meshId: number): Property => ({
         id,
@@ -340,17 +362,10 @@ export async function updateProperty(
   id: string,
   patch: PropertyUpdate,
 ): Promise<Property> {
-  await authorizeClub(ctx, actor, clubId, 'writePlaces');
+  await authorizeOpenClub(ctx, actor, clubId, 'writePlaces');
   const { acreage, ...fields } = validate(PropertyUpdateSchema, patch);
   return onGround(ctx, clubId, async (ground) => {
-    const saved = ground.properties.find((p) => p.id === id);
-    if (!saved) throw notFound();
-    const next = { ...saved, ...fields };
-    // Redrawn, or turned on: its zones must fit its line either way (the same rule).
-    if (next.active && (fields.boundary !== undefined || fields.active !== undefined)) {
-      const others = ground.properties.filter((p) => p.active && p.id !== id);
-      refuse(propertyProblem(next, others, zonesOf(ground, id)));
-    }
+    checkPropertyEdit(ground, id, fields);
     const set = setFields({ ...fields, ...(acreage === null ? {} : { acreage }) }, ctx.nowIso());
     try {
       await transact(ctx, [
@@ -389,7 +404,7 @@ export async function deleteProperty(
   clubId: string,
   id: string,
 ): Promise<void> {
-  await authorizeClub(ctx, actor, clubId, 'writePlaces');
+  await authorizeOpenClub(ctx, actor, clubId, 'writePlaces');
   await onGround(ctx, clubId, async (ground) => {
     try {
       await transact(ctx, [
@@ -430,7 +445,32 @@ export async function saveOldAppLine(
 ): Promise<void> {
   const first = (await listProperties(ctx, actor, clubId)).find((p) => p.active);
   if (first) await updateProperty(ctx, actor, clubId, first.id, { boundary });
-  else await createProperty(ctx, actor, clubId, { name: club.name, boundary });
+  else await createProperty(ctx, actor, clubId, oldAppProperty(club, boundary));
+}
+
+/** The first property an old app's line makes: named after the club. */
+const oldAppProperty = (club: { name: string }, boundary: Polygon): PropertyCreate => ({
+  name: club.name,
+  boundary,
+});
+
+/**
+ * Refuses, before anything is written, what saveOldAppLine would refuse now: the caller's right
+ * to edit places while the club's features are open, and the line by the same rules against the
+ * club's ground. The club update checks it first, so a refused line leaves the club unchanged.
+ */
+export async function checkOldAppLine(
+  ctx: Ctx,
+  actor: Actor,
+  clubId: string,
+  club: { name: string },
+  boundary: Polygon,
+): Promise<void> {
+  await authorizeOpenClub(ctx, actor, clubId, 'writePlaces');
+  const ground = await readGround(ctx, clubId);
+  const first = ground.properties.find((p) => p.active);
+  if (first) checkPropertyEdit(ground, first.id, validate(PropertyUpdateSchema, { boundary }));
+  else checkNewProperty(ground, validate(PropertyCreateSchema, oldAppProperty(club, boundary)));
 }
 
 /** A property of the club, for a map-pack build of it. */

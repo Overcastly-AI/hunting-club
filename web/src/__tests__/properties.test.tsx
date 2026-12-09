@@ -127,9 +127,9 @@ describe('adding and editing properties on My club', () => {
       meshId: i + 1,
       name: `Lease ${i + 1}`,
       boundary: {
-        ...first!.boundary,
-        coordinates: (first!.boundary.coordinates as number[][][]).map((ring) =>
-          ring.map(([lon, lat]) => [lon!, lat! + i * 0.02]),
+        type: 'Polygon' as const,
+        coordinates: (first!.boundary.coordinates as [number, number][][]).map((ring) =>
+          ring.map(([lon, lat]): [number, number] => [lon, lat + i * 0.02]),
         ),
       },
     }));

@@ -2,7 +2,7 @@
 // cascades every other test relies on.
 import { DescribeTableCommand } from '@aws-sdk/client-dynamodb';
 import { GetCommand } from '@aws-sdk/lib-dynamodb';
-import { MEMBER_ROLES, STAND_TYPES } from '@huntclub/shared';
+import { MEMBER_ROLES, type Polygon, STAND_TYPES } from '@huntclub/shared';
 import * as api from '../index';
 import { ANONYMOUS, SERVICE, can } from '../index';
 import { ATTR, epochSeconds, keys } from '../items';
@@ -146,7 +146,7 @@ describe('validation', () => {
     await expectCode(
       w.data.createZone(SERVICE, oak(), {
         name: 'Pointy',
-        boundary: { type: 'Point' as 'Polygon', coordinates: [0, 0] },
+        boundary: { type: 'Point', coordinates: [0, 0] } as unknown as Polygon,
       }),
       'invalid',
     );

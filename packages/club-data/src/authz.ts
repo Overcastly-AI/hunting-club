@@ -15,7 +15,8 @@
  * - Anonymous callers may only list active plans.
  *
  * Keep-one-admin and seat limits are data rules enforced by conditional writes in
- * the repository, not here.
+ * the repository, not here; so is the freeze while a club's features are off
+ * (repository/openPlan.ts: invites, roster additions and place edits).
  */
 import { isActiveMembership, type Member } from '@huntclub/shared';
 import type { Actor } from './actor';
@@ -76,6 +77,7 @@ export const POLICIES = {
   readPlaces: activeMember,
   /** Look up a street address through the club API (the web's geocode route, to the Census). */
   searchAddress: activeMember,
+  /** Frozen with club features (club_inactive): repository/openPlan.ts. */
   writePlaces: activeAdmin,
 
   readMapPacks: activeMember,

@@ -11,6 +11,7 @@ import {
   GET_APP_LABEL,
   INITIALS_MAX,
   LEGAL_PATHS,
+  type Polygon,
   ClubApiRequestError,
   SUBSCRIPTION_STATUS_LABELS,
   WEB_DOMAINS,
@@ -594,8 +595,8 @@ describe('club pages', () => {
 
     it('refuses a property too big for one pack before asking the club service', async () => {
       const data = sampleData();
-      const huge = {
-        type: 'Polygon' as const,
+      const huge: Polygon = {
+        type: 'Polygon',
         coordinates: [
           [
             [-91, 40],

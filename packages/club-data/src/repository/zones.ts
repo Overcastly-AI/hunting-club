@@ -33,6 +33,7 @@ import {
 import { ClubDataError } from '../errors';
 import { keys } from '../items';
 import { authorizeClub, fromItem, notFound, validate } from './common';
+import { authorizeOpenClub } from './openPlan';
 import { clearReferences, createOnce, type PlaceReferences, writeNewPlace } from './places';
 import { type Ground, GroundChanged, onGround, readGround, sameGround } from './properties';
 
@@ -85,7 +86,7 @@ export async function createZone(
   clubId: string,
   input: ZoneCreate,
 ): Promise<Zone> {
-  await authorizeClub(ctx, actor, clubId, 'writePlaces');
+  await authorizeOpenClub(ctx, actor, clubId, 'writePlaces');
   const { id: phoneId, meshId: proposed, ...fields } = validate(ZoneCreateSchema, input);
   const place = { clubId, kind: 'zone' as const, id: phoneId, proposed };
   const read = (item: Item) => fromItem(ZoneSchema, item);
@@ -125,7 +126,7 @@ export async function updateZone(
   id: string,
   patch: ZoneUpdate,
 ): Promise<Zone> {
-  await authorizeClub(ctx, actor, clubId, 'writePlaces');
+  await authorizeOpenClub(ctx, actor, clubId, 'writePlaces');
   const fields = validate(ZoneUpdateSchema, patch);
   return onGround(ctx, clubId, async (ground) => {
     const saved = ground.zones.find((z) => z.id === id);
@@ -167,7 +168,7 @@ export async function deleteZone(
   clubId: string,
   id: string,
 ): Promise<void> {
-  await authorizeClub(ctx, actor, clubId, 'writePlaces');
+  await authorizeOpenClub(ctx, actor, clubId, 'writePlaces');
   await onGround(ctx, clubId, async (ground) => {
     try {
       await transact(ctx, [

@@ -59,8 +59,9 @@ function nameError(displayName: string): string | undefined {
 }
 
 function initialsError(initials: string): string | undefined {
-  const typed = initials.trim().toLocaleUpperCase();
-  return typed && !initialsSchema.safeParse(typed).success ? INITIALS_PROBLEM : undefined;
+  return initials.trim() && !initialsSchema.safeParse(initials).success
+    ? INITIALS_PROBLEM
+    : undefined;
 }
 
 /** The name and initials fields, held to the shared name rules (@huntclub/shared names.ts). */

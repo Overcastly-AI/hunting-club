@@ -11,6 +11,7 @@ import {
 } from '@huntclub/design';
 import {
   formatAcres,
+  CLUB_NAME_MAX,
   CLUB_PRICING,
   clockReadout,
   ClubCreateRequestSchema,
@@ -1607,10 +1608,11 @@ function CreateClub(props: { api: ClubApi; onCreated: () => void }) {
 
   const submit = async (e: FormEvent) => {
     e.preventDefault();
-    // The shared request schema is the one rule; the server checks the same.
+    // The shared request schema is the one rule (it trims and normalizes, as parseMemberProfile
+    // does); the server checks the same.
     const request = ClubCreateRequestSchema.safeParse({
-      club: { name: name.trim() },
-      admin: { displayName: displayName.trim(), initials: initials.trim().toUpperCase() },
+      club: { name },
+      admin: { displayName, initials },
     });
     if (!request.success) {
       const fields: Partial<Record<CreateField, string>> = {};
@@ -1647,7 +1649,7 @@ function CreateClub(props: { api: ClubApi; onCreated: () => void }) {
           <Input
             {...a11y}
             required
-            maxLength={80}
+            maxLength={CLUB_NAME_MAX}
             value={name}
             onChange={(e) => setName(e.target.value)}
           />

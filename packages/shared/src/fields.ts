@@ -1,6 +1,7 @@
 // Field-level validation rules reused by the entity schemas in club.ts.
 // Each limit is defined once here; the schemas only compose them.
 import { z } from 'zod';
+import { SHAPE_LIMITS } from './limits';
 
 /** Largest unsigned 32-bit integer: Meshtastic node numbers and stand/zone mesh ids. */
 export const UINT32_MAX = 0xffff_ffff;
@@ -36,11 +37,42 @@ export const uint32Schema = z.number().int().min(0).max(UINT32_MAX);
  */
 export const meshIdSchema = z.number().int().min(1).max(UINT32_MAX);
 
-/** A GeoJSON Polygon or MultiPolygon (property lines, zones). */
-export const polygonSchema = z.looseObject({
-  type: z.enum(['Polygon', 'MultiPolygon']),
-  coordinates: z.array(z.unknown()),
+/** A GeoJSON position: [lon, lat] in range, nothing else (no altitude). */
+export const positionSchema = z.tuple([longitudeSchema, latitudeSchema]);
+
+/** One ring (outer ring or hole): up to SHAPE_LIMITS.ringCorners corners plus its closing repeat. */
+const ringSchema = z.array(positionSchema).max(SHAPE_LIMITS.ringCorners + 1, {
+  message: `a ring can have up to ${SHAPE_LIMITS.ringCorners} corners`,
 });
+/** One polygon's rings: its outer ring, then its holes. */
+const polygonRingsSchema = z.array(ringSchema).max(SHAPE_LIMITS.rings, {
+  message: `a polygon can have up to ${SHAPE_LIMITS.rings} rings`,
+});
+
+/** Every position in a shape, every ring and part counted. */
+const positionCount = (polygon: { type: 'Polygon' | 'MultiPolygon'; coordinates: unknown[][] }) =>
+  (polygon.type === 'Polygon' ? [polygon.coordinates] : (polygon.coordinates as unknown[][][]))
+    .flat()
+    .reduce((sum, ring) => sum + ring.length, 0);
+
+/**
+ * A GeoJSON Polygon or MultiPolygon (property lines, zones): strict objects of in-range
+ * [lon, lat] positions, holes included, within SHAPE_LIMITS (limits.ts). The shape rules
+ * (propertyLine.ts) then judge its outer rings.
+ */
+export const polygonSchema = z
+  .discriminatedUnion('type', [
+    z.strictObject({ type: z.literal('Polygon'), coordinates: polygonRingsSchema }),
+    z.strictObject({
+      type: z.literal('MultiPolygon'),
+      coordinates: z.array(polygonRingsSchema).max(SHAPE_LIMITS.parts, {
+        message: `a shape can have up to ${SHAPE_LIMITS.parts} parts`,
+      }),
+    }),
+  ])
+  .refine((polygon) => positionCount(polygon) <= SHAPE_LIMITS.positions, {
+    message: `a shape can have up to ${SHAPE_LIMITS.positions} corners in all`,
+  });
 export type Polygon = z.infer<typeof polygonSchema>;
 
 /** Meshtastic LoRa region code, e.g. 'US'. */
