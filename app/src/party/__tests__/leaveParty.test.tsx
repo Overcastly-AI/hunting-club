@@ -6,16 +6,18 @@
 import { T0 } from '@huntclub/core/testing';
 import { CheckInMode } from '@huntclub/mesh';
 import { FakeAir } from '@huntclub/mesh/testing';
-import { act } from '@testing-library/react-native';
+import { act, screen } from '@testing-library/react-native';
 
 import { ChatHistorySync } from '../../chat/ChatHistorySync';
 import { chatStore } from '../../chat/chatStore';
 import { directConversation, groupConversation } from '../../chat/model';
 import { sqliteSafetyStore } from '../../db/safetyStore';
+import { HELP_ENDED_LEFT_PARTY } from '../../safety/wording';
 import { incomingText } from '../../test-utils/chatFixtures';
 import { createMigratedTestDatabase } from '../../test-utils/nodeSqlite';
 import { RADIO_A, RADIO_B } from '../../test-utils/radioFixtures';
 import { PIN, phone, wait } from '../../test-utils/radioPhones';
+import { PartySection } from '../PartySection';
 
 let mockDb: Awaited<ReturnType<typeof createMigratedTestDatabase>>;
 jest.mock('expo-sqlite', () => ({ useSQLiteContext: () => mockDb }));
@@ -106,4 +108,28 @@ it('leaving forgets the party’s pins, Ask for a Hand and chat, checks us out, 
   ]);
   expect(ours.helpInbox.all).toEqual([]);
   expect(chatStore.getSnapshot()).toEqual([dm]);
+});
+
+it('an Ask for a Hand made while not checked in ends on leaving, and the Club tab says why', async () => {
+  // Alone in our party: nobody sees our Ask for a Hand, so it keeps trying until we leave.
+  const me = await phone(new FakeAir(), RADIO_A, 1, { club: null, ui: <PartySection /> });
+  await wait(1_000);
+  await change(() => me.contexts.party!.create());
+  const help = me.contexts.safety!.help;
+  await act(async () => {
+    help.ask();
+  });
+  await wait(5_000);
+  expect(help.current).toMatchObject({ status: 'sending' });
+  expect(screen.queryByText(HELP_ENDED_LEFT_PARTY)).toBeNull();
+
+  await change(() => me.contexts.party!.leave());
+  expect(help.current).toMatchObject({ status: 'cancelled', endedBy: 'leftParty' });
+  expect(await screen.findByText(HELP_ENDED_LEFT_PARTY)).toBeTruthy();
+
+  // Asking again (now or in the next party) is a new request: the note goes.
+  await act(async () => {
+    help.ask();
+  });
+  expect(screen.queryByText(HELP_ENDED_LEFT_PARTY)).toBeNull();
 });

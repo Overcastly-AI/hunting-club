@@ -176,6 +176,8 @@ export class CheckInController extends Emitter<CheckInEvents> {
   private readonly offPrivacy: Unsubscribe;
   /** What `locationSharing` said last. */
   private sharing = false;
+  /** Our latest CheckOut this run (endedHere). */
+  private lastOut: Pick<MemberCheckOut, 'checkInId' | 'sentAt'> | undefined;
 
   constructor(ctx: CoreContext, opts: CheckInOptions = {}) {
     super();
@@ -188,6 +190,15 @@ export class CheckInController extends Emitter<CheckInEvents> {
 
   get current(): OpenCheckIn | null {
     return this.open;
+  }
+
+  /**
+   * Whether something about our check-in `checkInId`, sent at `time` (Unix seconds), is about one
+   * we have checked out of since (endedByCheckOut, the rule the board uses for others): a late
+   * OverdueAlert about us like that is history, never about the check-in open now.
+   */
+  endedHere(checkInId: number | undefined, time: number | undefined): boolean {
+    return this.lastOut !== undefined && endedByCheckOut(this.lastOut, checkInId, time);
   }
 
   /** What our check-in shares (exact, or zone only), or null when not checked in. */
@@ -400,13 +411,15 @@ export class CheckInController extends Emitter<CheckInEvents> {
   checkOut(): SendHandle {
     if (!this.open) throw new CheckInError('Not checked in');
     const { client, random, now } = this.ctx;
+    const out = { checkInId: this.open.messageId, sentAt: unixSeconds(now()) };
     const handle = client.sendAppMessage({
       type: AppMessageType.CheckOut,
       id: randomUint32(random),
       sender: client.myNodeNum,
-      time: unixSeconds(now()),
-      checkInId: this.open.messageId,
+      time: out.sentAt,
+      checkInId: out.checkInId,
     });
+    this.lastOut = out;
     this.open = null;
     this.emit('change', null);
     this.syncSharing();

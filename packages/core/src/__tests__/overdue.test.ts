@@ -179,6 +179,73 @@ describe('our own deadline: prompt first', () => {
     await tick(2 * HOUR_MS);
     expect(onAir(air, AppMessageType.OverdueAlert)).toHaveLength(1);
   });
+
+  describe('checked out after our alert went out, then in again the same evening', () => {
+    /**
+     * Alice's alert goes out; she checks out and, twenty minutes later, in again (a night hunt:
+     * her new deadline is tomorrow's). Then an OverdueAlert about her reaches her phone (`late`:
+     * Carol's phone, out of range of her alert and check-out, or a slow relay); none if omitted.
+     */
+    async function outAndInAgain(
+      late?: (ended: { checkInId: number; outAt: number; now: number }) => object,
+    ) {
+      const { phones, air } = await party();
+      const [alice, , carol] = phones;
+      const m = monitor(alice!);
+      alice!.checkIns.checkIn({ mode: CheckInMode.Spot, pin: HOME });
+      await until(DEADLINE + selfPromptMinutes * MINUTE_MS + NOTICE + MINUTE_MS);
+      expect(onAir(air, AppMessageType.OverdueAlert)).toHaveLength(1);
+      const checkInId = alice!.checkIns.current!.messageId;
+      alice!.checkIns.checkOut();
+      await tick(MINUTE_MS);
+      const [out] = onAir(air, AppMessageType.CheckOut);
+      await tick(20 * MINUTE_MS);
+      alice!.checkIns.checkIn({ mode: CheckInMode.Spot, pin: HOME });
+      await tick(MINUTE_MS);
+      if (late) {
+        carol!.client.sendAppMessage({
+          type: AppMessageType.OverdueAlert,
+          id: 0x1a7e,
+          sender: carol!.client.myNodeNum,
+          subject: alice!.client.myNodeNum,
+          ...late({ checkInId, outAt: out!.time!, now: Math.floor(Date.now() / SECOND_MS) }),
+        });
+        await tick(MINUTE_MS);
+      }
+      const prompts = collect(m, 'selfPrompt');
+      const tomorrow = DEADLINE + 24 * HOUR_MS;
+      await until(tomorrow + selfPromptMinutes * MINUTE_MS + NOTICE + MINUTE_MS);
+      return { alice: alice!, air, prompts, tomorrow };
+    }
+
+    it.each([
+      ['no other alert heard', undefined],
+      [
+        'a late alert about the check-in that ended',
+        ({ checkInId, now }) => ({ checkInId, time: now }),
+      ],
+      [
+        'a late alert sent before the check-out',
+        ({ outAt }) => ({ checkInId: 0x5eed, time: outAt - 30 }),
+      ],
+    ] as [string, Parameters<typeof outAndInAgain>[0]][])(
+      'the new check-in gets its own prompt and alert: %s',
+      async (_name, late) => {
+        const { alice, air, prompts, tomorrow } = await outAndInAgain(late);
+        expect(prompts).toEqual([expect.objectContaining({ overdueAt: tomorrow })]);
+        const ours = onAir(air, AppMessageType.OverdueAlert).filter(
+          (a) => a.sender === alice.client.myNodeNum,
+        );
+        expect(ours).toHaveLength(2);
+        expect(ours[1]).toMatchObject({ checkInId: alice.checkIns.current!.messageId });
+      },
+    );
+
+    it('an alert about the new check-in is still ours: no prompt for it again', async () => {
+      const { prompts } = await outAndInAgain(({ now }) => ({ checkInId: 0x5eed, time: now }));
+      expect(prompts).toEqual([]);
+    });
+  });
 });
 
 describe('our own deadline with no radio link (relaunched, radio off or out of range)', () => {

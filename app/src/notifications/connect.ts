@@ -120,16 +120,24 @@ const isIncomingChat = (item: ChatItem): item is IncomingChat =>
 const noticeWorthy = (item: IncomingChat) =>
   item.conversation === 'group:party' || item.conversation.startsWith('direct:');
 
+const posted = (item: ChatItem): item is IncomingChat => isIncomingChat(item) && noticeWorthy(item);
+
 /**
  * Party texts and direct messages as quieter notices while away. The chat store adds each
- * message once (sender and message id), so a packet heard twice posts once.
+ * message once (sender and message id), so a packet heard twice posts once. A conversation
+ * forgotten (a party left) takes its messages' notices back off the phone (a notice's id is its
+ * message's).
  */
 export function connectChatNotices(
   chat: Pick<ChatStore, 'onChange'>,
   { away = appAway }: Pick<Deps, 'away'> = {},
 ): Unsubscribe {
   return chat.onChange((change) => {
-    if (change.type !== 'add' || !isIncomingChat(change.item) || !noticeWorthy(change.item)) return;
+    if (change.type === 'forget') {
+      change.items.filter(posted).forEach((item) => void withdrawNotice(item.id));
+      return;
+    }
+    if (change.type !== 'add' || !posted(change.item)) return;
     void postNotice(NOTICES.chat(change.item), { away });
   });
 }

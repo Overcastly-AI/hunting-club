@@ -613,7 +613,7 @@ describe('leaving the group (a free party)', () => {
     expect(kept.board.all.map((m) => m.node)).toEqual([bob!.client.myNodeNum]);
     expect(kept.board.checkedOut.map((c) => c.node)).toEqual([carol!.client.myNodeNum]);
     expect(kept.helpInbox.all.map((h) => h.id)).toEqual([77]);
-    return { alice: alice!, bob: bob!, air, store, kept };
+    return { alice: alice!, bob: bob!, carol: carol!, air, store, kept };
   }
 
   /** What the store holds of the party: nothing heard in it is left. */
@@ -642,8 +642,12 @@ describe('leaving the group (a free party)', () => {
     expect(kept.helpInbox.state).toEqual({ open: [], closed: [], replying: [] });
     expect(kept.overdue.state.alerted.some(aboutBob)).toBe(false);
     expect(kept.overdue.state.alerted.some(aboutUs)).toBe(true);
-    // Made during the check-in, our Ask for a Hand ends with it, as on any check-out.
-    expect(kept.help.current).toMatchObject({ id: asked.id, status: 'cancelled' });
+    // Our Ask for a Hand ends, saying why: the hunter left the party.
+    expect(kept.help.current).toMatchObject({
+      id: asked.id,
+      status: 'cancelled',
+      endedBy: 'leftParty',
+    });
     expect(await store.load()).toMatchObject({ checkIn: null, ...nothingHeard });
     // Our CheckOut went out on the party's channel: Bob's phone drops our pin.
     await tick(5_000);
@@ -657,6 +661,30 @@ describe('leaving the group (a free party)', () => {
     expect(after.board.all).toEqual([]);
     expect(after.helpInbox.all).toEqual([]);
     after.dispose();
+  });
+
+  it('an Ask for a Hand made while not checked in ends too, saying why, and stops trying', async () => {
+    const { air, bob, carol, store, kept } = await heardInTheParty();
+    kept.checkIns.checkOut();
+    // Nobody sees it before we leave.
+    bob.receipts.stop();
+    carol.receipts.stop();
+    const asked = kept.help.ask();
+    await tick(MINUTE_MS);
+    expect(kept.help.current).toMatchObject({ id: asked.id, status: 'sending' });
+
+    await kept.keeper.leaveGroup({ checkOut: true });
+    expect(kept.help.current).toMatchObject({
+      id: asked.id,
+      status: 'cancelled',
+      endedBy: 'leftParty',
+    });
+    expect(await store.load()).toMatchObject({ help: null });
+    const copies = () => onAir(air, AppMessageType.HelpRequest).filter((h) => h.id === asked.id);
+    const sent = copies().length;
+    await tick(HOUR_MS);
+    expect(copies()).toHaveLength(sent);
+    kept.dispose();
   });
 
   it('a join refused as full keeps our check-in: we were never in that party', async () => {

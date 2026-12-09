@@ -351,9 +351,10 @@ export class SafetyKeeper {
    *
    * With `checkOut`, our own check-in to that group ends too: checked out at once, so its CheckOut
    * goes before the radio leaves the group's channel and they stop seeing us, and location sharing
-   * stops (it is shared only while checked in). An Ask for a Hand of ours made during that check-in
-   * ends with it, as on any check-out (docs/SPEC.md); one made while not checked in is left as it
-   * is. Without (a join refused as full: never in the group), our check-in stays.
+   * stops (it is shared only while checked in). Our Ask for a Hand ends too, made during the
+   * check-in or not, with its HelpEnded going while the party still hears it, and says why
+   * (`endedBy: 'leftParty'`, for the hunter's note): after the radio leaves, nobody would hear it.
+   * Without (a join refused as full: never in the group), our check-in and Ask for a Hand stay.
    *
    * Done at once when the kept state is back (so the CheckOut goes first), else as soon as it is.
    * Settles once it is written.
@@ -366,8 +367,12 @@ export class SafetyKeeper {
 
   private forget({ checkOut }: { checkOut: boolean }): void {
     if (this.disposed) return;
-    const { checkIns, overdue, board, helpInbox } = this.opts;
-    if (checkOut && checkIns.current) checkIns.checkOut();
+    const { checkIns, help, overdue, board, helpInbox } = this.opts;
+    if (checkOut) {
+      // First, so it ends saying why (a check-out would end it without a reason).
+      help.cancel('leftParty');
+      if (checkIns.current) checkIns.checkOut();
+    }
     board.clear();
     helpInbox.clear();
     overdue.forgetOthers();
