@@ -32,6 +32,7 @@ import { iconsOf } from '../../test-utils/icons';
 import { inTheme } from '../../test-utils/themeAudit';
 import type { IncomingAlert } from '../../safety/alerts';
 import { HELP_MARKER_WORDS, HelpMarker } from '../../safety/components/HelpMarker';
+import { ASK_FOR_A_HAND_SHORT } from '../../safety/wording';
 import { maxFontScale, sizes, spacing } from '../../theme';
 import { CHANGE_MODE } from '../../checkin/modes';
 import { FRESHNESS_RING, HunterMarker } from '../components/HunterMarker';
@@ -352,7 +353,10 @@ describe('the bottom sheet', () => {
     const ask = screen.getByRole('button', { name: 'Ask for a Hand' });
     expect(ask.props.accessibilityHint).toBe('Pings club members');
     const box = flat(ask.props.style);
-    expect([box.width, box.height]).toEqual([SHEET.actionRow, SHEET.actionRow]);
+    expect([box.minWidth, box.minHeight]).toEqual([SHEET.actionRow, SHEET.actionRow]);
+    // Every icon has a word: the hand over its word, in the same calm gold (never red).
+    const word = within(ask).getByText(ASK_FOR_A_HAND_SHORT);
+    expect(flat(word.props.style).color).toBe(uiThemes.dark.colors.warning);
   });
 
   it.each(THEMES)(
@@ -466,7 +470,7 @@ describe('the bottom sheet', () => {
         SHEET.actionRow,
       );
       const ask = flat(screen.getByRole('button', { name: 'Ask for a Hand' }).props.style);
-      expect([ask.width, ask.height]).toEqual([SHEET.actionRow, SHEET.actionRow]);
+      expect([ask.minWidth, ask.minHeight]).toEqual([SHEET.actionRow, SHEET.actionRow]);
       // Check In's word is never cut (200% text grows it) and never broken letter by letter: the
       // row wraps (the actions under the status) and gives it one line at the largest text size.
       const word = within(screen.getByRole('button', { name: 'Check In' })).getByText('Check In');

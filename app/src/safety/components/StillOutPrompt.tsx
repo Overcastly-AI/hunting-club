@@ -20,6 +20,7 @@ export function StillOutPrompt() {
   return (
     <AlertScreen
       visible
+      announceKey={`${STILL_OUT} ${prompt.overdueAt}`}
       title={STILL_OUT}
       detail={selfPromptText(prompt, checkInRadio.graceMinutes, checkInRadio.audience)}
     >

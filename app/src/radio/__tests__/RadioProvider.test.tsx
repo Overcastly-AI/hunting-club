@@ -14,6 +14,7 @@ import { createChatStore, groupConversation } from '../../chat/model';
 import { deliveryText } from '../../chat/wording';
 import { CheckInRadioContext, type CheckInRadio } from '../../checkin/CheckInRadio';
 import { createMapDataStore } from '../../map/dataSource';
+import { MAP_UPDATE_INTERVAL_MS } from '../../map/pace';
 import { SafetyRadioContext, type SafetyRadio } from '../../safety/SafetyRadio';
 import { helpProgress } from '../../safety/wording';
 import { RADIO_A, RADIO_B } from '../../test-utils/radioFixtures';
@@ -102,14 +103,17 @@ describe('two phones on one mesh (FakeAir)', () => {
     await act(async () => {
       phoneA.contexts.checkIn!.checkIns.checkIn({ mode: CheckInMode.Moving, pin });
     });
-    await waitFor(() =>
-      expect(phoneB.mapStore.getSnapshot().hunters).toEqual([
-        expect.objectContaining({
-          id: String(RADIO_A.nodeNum),
-          place: { kind: 'moving' },
-          position: pin,
-        }),
-      ]),
+    // The map redraws at most once a second (map/pace.ts): within two.
+    await waitFor(
+      () =>
+        expect(phoneB.mapStore.getSnapshot().hunters).toEqual([
+          expect.objectContaining({
+            id: String(RADIO_A.nodeNum),
+            place: { kind: 'moving' },
+            position: pin,
+          }),
+        ]),
+      { timeout: 2 * MAP_UPDATE_INTERVAL_MS },
     );
     expect(phoneA.mapStore.getSnapshot().hunters).toEqual([]);
 

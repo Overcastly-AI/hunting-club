@@ -1,5 +1,6 @@
 import type { CheckInBoard, MemberCheckIn } from '@huntclub/core';
 import {
+  AppMessageType,
   CheckInMode,
   Emitter,
   type ClientState,
@@ -10,8 +11,11 @@ import {
 import { MINUTE_MS } from '@huntclub/core';
 
 import { CLUB_STANDS, CLUB_ZONES, CREEK_BOTTOM } from '../../test-utils/checkInFixtures';
+import { fakeAway } from '../../test-utils/fakeAway';
 import { NOW, nodeDb } from '../../test-utils/mapFixtures';
-import { createMapDataStore } from '../dataSource';
+import { NEAR, connectedSafetyRadio } from '../../test-utils/safetyRadioFakes';
+import { createMapDataStore, type MapDataStore } from '../dataSource';
+import { MAP_UPDATE_INTERVAL_MS } from '../pace';
 import { openClubStands, openStandOnMap, type ClubStand } from '../../checkin/placement';
 import { UNNAMED_STAND } from '../labels';
 import {
@@ -26,6 +30,9 @@ import {
 type Fits<T, U extends T> = U;
 export type RealClientFits = Fits<MapRadio['client'], MeshClient>;
 export type RealBoardFits = Fits<MapRadio['board'], CheckInBoard>;
+
+/** Every change drawn at once: these tests are about what is drawn, not when (pacing below). */
+const UNPACED = { intervalMs: 0 };
 
 const ME = 0x1000;
 const DALE = 0x2000;
@@ -300,7 +307,7 @@ describe('connectMapData', () => {
     const client = new FakeClient();
     const board = new FakeBoard();
     const store = createMapDataStore();
-    const stop = connectMapData({ client, board }, store, {}, () => NOW);
+    const stop = connectMapData({ client, board }, store, {}, () => NOW, UNPACED);
     expect(store.getSnapshot().hunters).toEqual([]);
     expect(store.getSnapshot().mesh.radioConnected).toBe(true);
 
@@ -320,7 +327,7 @@ describe('connectMapData', () => {
     const client = new FakeClient();
     const board = new FakeBoard();
     const store = createMapDataStore();
-    connectMapData({ client, board }, store, {}, () => NOW);
+    connectMapData({ client, board }, store, {}, () => NOW, UNPACED);
     // Dale's radio sent a position on the last outing, then he checked out.
     client.nodes.set(DALE, { ...node(DALE, 'Dale', 'DM', 40.79, -77.86), positionAt: NOW - 1 });
     board.checkOuts.set(DALE, NOW);
@@ -346,7 +353,7 @@ describe('connectMapData', () => {
     const client = new FakeClient();
     const board = new FakeBoard();
     const store = createMapDataStore();
-    connectMapData({ client, board }, store, {}, () => NOW);
+    connectMapData({ client, board }, store, {}, () => NOW, UNPACED);
     // Yesterday's position; his check-out then never reached us.
     const yesterday = NOW - 24 * 60 * MINUTE_MS;
     client.nodes.set(DALE, { ...node(DALE, 'Dale', 'DM', 40.79, -77.86), positionAt: yesterday });
@@ -368,13 +375,13 @@ describe('connectMapData', () => {
     const client = new FakeClient();
     const board = new FakeBoard();
     const store = createMapDataStore();
-    connectMapData({ client, board, stands: CLUB_STANDS }, store, {}, () => NOW);
+    connectMapData({ client, board, stands: CLUB_STANDS }, store, {}, () => NOW, UNPACED);
     expect(store.getSnapshot().openStands.map((s) => s.name)).toEqual(['Oak Ridge', 'Pond Box']);
     board.set([checkIn(DALE, CheckInMode.Stand, { standId: 2 })]);
     expect(store.getSnapshot().openStands.map((s) => s.name)).toEqual(['Oak Ridge']);
 
     const free = createMapDataStore();
-    connectMapData({ client, board }, free, {}, () => NOW);
+    connectMapData({ client, board }, free, {}, () => NOW, UNPACED);
     expect(free.getSnapshot().openStands).toEqual([]);
   });
 
@@ -386,7 +393,7 @@ describe('connectMapData', () => {
     client.nodes.set(DALE, node(DALE, 'Dale', 'DM', 40.79, -77.86, 20));
     client.nodes.set(SAM, node(SAM, 'Sam', 'SK', 40.8, -77.85, 60));
     board.all = [checkIn(DALE, CheckInMode.Moving)];
-    connectMapData({ client, board }, store, {}, () => NOW);
+    connectMapData({ client, board }, store, {}, () => NOW, UNPACED);
     const data = store.getSnapshot();
     expect(data.hunters.map((h) => h.displayName)).toEqual(['Dale']);
     expect(data.mesh).toEqual({
@@ -394,6 +401,79 @@ describe('connectMapData', () => {
       radioCount: 2,
       lastHeardAt: secondsAgo(20) * 1000,
     });
+  });
+});
+
+/** How many times the store told the map to redraw. */
+function countDraws(store: MapDataStore) {
+  const draws = { count: 0 };
+  store.subscribe(() => draws.count++);
+  return draws;
+}
+
+describe('connectMapData pacing (the map only)', () => {
+  beforeEach(() => jest.useFakeTimers());
+  afterEach(() => jest.useRealTimers());
+
+  it('draws the first change at once and the rest of that second as one, at its end', () => {
+    const client = new FakeClient();
+    const board = new FakeBoard();
+    const store = createMapDataStore();
+    connectMapData({ client, board }, store, {}, () => NOW);
+    const draws = countDraws(store);
+    client.nodes.set(DALE, node(DALE, 'Dale', 'DM', 40.79, -77.86));
+    board.set([checkIn(DALE, CheckInMode.Moving)]);
+    expect(draws.count).toBe(1);
+
+    // He moves, checks out and is gone: one draw, at the end of the second, with him gone.
+    client.nodes.set(DALE, node(DALE, 'Dale', 'DM', 40.8, -77.85));
+    client.fire('position', undefined as never);
+    board.set([]);
+    expect(draws.count).toBe(1);
+    expect(store.getSnapshot().hunters).toHaveLength(1);
+    jest.advanceTimersByTime(MAP_UPDATE_INTERVAL_MS);
+    expect(draws.count).toBe(2);
+    expect(store.getSnapshot().hunters).toEqual([]);
+  });
+
+  it('does not redraw for a packet that changed nothing the map shows', () => {
+    const client = new FakeClient();
+    const board = new FakeBoard();
+    const store = createMapDataStore();
+    connectMapData({ client, board }, store, {}, () => NOW, UNPACED);
+    const draws = countDraws(store);
+    client.fire('text', undefined as never);
+    client.fire('nodeinfo', undefined as never);
+    expect(draws.count).toBe(0);
+  });
+
+  it('pauses while the app is away and catches up when it is back; an Ask for a Hand is handled at once all the same', () => {
+    const away = fakeAway(true);
+    const { client, helpInbox, store: alerts, stop } = connectedSafetyRadio();
+    client.nodes.set(DALE, node(DALE, 'Dale', 'DM', 40.79, -77.86));
+    const board = new FakeBoard();
+    board.all = [checkIn(DALE, CheckInMode.Moving)];
+    const map = createMapDataStore();
+    const mapClient = Object.assign(client, { state: 'ready' as const });
+    connectMapData({ client: mapClient, board, helpInbox }, map, {}, () => NOW, { away });
+    const draws = countDraws(map);
+
+    // Phone locked: Dale's radio moves (his check-in heard again) and he asks for a hand.
+    client.nodes.set(DALE, node(DALE, 'Dale', 'DM', 40.8, -77.85));
+    board.set([checkIn(DALE, CheckInMode.Moving)]);
+    client.hear({ type: AppMessageType.HelpRequest, id: 5, sender: DALE, time: 0, pin: NEAR });
+    // Safety is never paced: the alert is up while the phone is locked.
+    expect(alerts.getSnapshot()).toEqual([
+      expect.objectContaining({ kind: 'help', node: DALE, seen: false }),
+    ]);
+    jest.advanceTimersByTime(10 * MAP_UPDATE_INTERVAL_MS);
+    expect(draws.count).toBe(0);
+
+    // Back on screen: the map catches up at once.
+    away.set(false);
+    expect(draws.count).toBe(1);
+    expect(map.getSnapshot().hunters.map((h) => h.position)).toEqual([{ lat: 40.8, lon: -77.85 }]);
+    stop();
   });
 });
 

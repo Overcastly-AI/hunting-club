@@ -117,7 +117,10 @@ export type RadioControllerDeps = {
    * resolves true once Bluetooth may be used. Only ever run from a tap (allowBluetooth).
    */
   askBluetooth?: () => Promise<boolean>;
-  /** On screen or away: a link waiting on the permission is checked again on each return. */
+  /**
+   * On screen or away: a link waiting on the permission is checked again on each return, and the
+   * map's redraws pause while away (RadioProvider, connectMapData).
+   */
   away?: AwayState;
 };
 

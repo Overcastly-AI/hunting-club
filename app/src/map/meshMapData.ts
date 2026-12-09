@@ -26,6 +26,7 @@ import {
   type ClubZone,
 } from '../checkin/placement';
 import type { MapDataStore } from './dataSource';
+import { pace, type PaceOptions } from './pace';
 import { placeOf, zoneOnlyWords, type PlaceNames } from './place';
 import type { HunterOnMap, MapData, MeshStatus, ZoneOnlyHunter } from './types';
 
@@ -234,14 +235,18 @@ export const openHelpSenders = (inbox: MapRadio['helpInbox']) =>
 const READY: ClientState = 'ready';
 
 /**
- * Keeps a map data store in step with the radio: recomputes on every
- * position, node info, check-in change and link change. Returns a stop function.
+ * Keeps a map data store in step with the radio: recomputes on every position, node info,
+ * text (it updates the sender's last heard and signal), app message, check-in change, Ask for a
+ * Hand change and link change, paced (`pace`): at most once a second, and not while the app is
+ * away, catching up when it is back. The first snapshot is set at once. Returns a stop function.
+ * Only the map is paced; safety listens to the radio itself.
  */
 export function connectMapData(
   radio: MapRadio,
   store: MapDataStore,
   names: MapNames = {},
   now: () => number = Date.now,
+  pacing: PaceOptions = {},
 ): Unsubscribe {
   const update = () =>
     store.set(
@@ -263,15 +268,20 @@ export function connectMapData(
         now(),
       ),
     );
+  const paced = pace(update, pacing);
+  const request = () => paced.request();
   const offs = [
-    radio.client.on('position', update),
-    radio.client.on('nodeinfo', update),
-    radio.client.on('state', update),
-    radio.client.on('text', update),
-    radio.client.on('appMessage', update),
-    radio.board.on('change', update),
-    ...(radio.helpInbox ? [radio.helpInbox.on('change', update)] : []),
+    radio.client.on('position', request),
+    radio.client.on('nodeinfo', request),
+    radio.client.on('state', request),
+    radio.client.on('text', request),
+    radio.client.on('appMessage', request),
+    radio.board.on('change', request),
+    ...(radio.helpInbox ? [radio.helpInbox.on('change', request)] : []),
   ];
   update();
-  return () => offs.forEach((off) => off());
+  return () => {
+    offs.forEach((off) => off());
+    paced.stop();
+  };
 }

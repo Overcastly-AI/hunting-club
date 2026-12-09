@@ -173,16 +173,18 @@ export function RadioProvider({
   // The map shows live party members while there is a link, with the club's stand and zone names
   // as they are now (a club reload gives a new mapRadio, so this runs again).
   const names = services?.names;
+  const { away } = deps;
   useEffect(() => {
     if (!mapRadio) return;
-    const stop = connectMapData(mapRadio, mapStore, names);
+    // Paced, and paused while the app is away (the app passes appAway); safety is not.
+    const stop = connectMapData(mapRadio, mapStore, names, Date.now, { away });
     return () => {
       stop();
       // Keep the last known positions, but never show them as live.
       const last = mapStore.getSnapshot();
       mapStore.set({ ...last, mesh: { ...last.mesh, radioConnected: false } });
     };
-  }, [mapRadio, mapStore, names]);
+  }, [mapRadio, mapStore, names, away]);
 
   const snapshot = useSyncExternalStore(controller.subscribe, controller.getSnapshot);
   const value = useMemo<RadioContextValue>(

@@ -15,7 +15,7 @@ import { Text, View } from 'react-native';
 import { StandSquare } from '../../components/StandSquare';
 import { HELP_AUDIENCE_TEXT, type Audience } from '../../domain/audience';
 import { meshSignalWords } from '../../radio/meshSignal';
-import { ASK_FOR_A_HAND } from '../../safety/wording';
+import { ASK_FOR_A_HAND, ASK_FOR_A_HAND_SHORT } from '../../safety/wording';
 import { makeUiStyles, spacing, tabularNums, uiText, useUiTheme } from '../../theme';
 import { Alert, Badge, Button, ListRow, ListRowIcon, ListSection } from '../../ui';
 import { CHANGE_MODE } from '../../checkin/modes';
@@ -82,7 +82,7 @@ export type MapBottomSheetProps = Common &
 /**
  * The map's one bottom sheet (redesign spec 6.8). Peek: one row under the grabber, the status
  * (where you are and since when, or that nobody can see you yet), Ask for a Hand (a 48 outline
- * square, the gold hand) and Check In or Check Out (the one primary). Half: Out now (with its
+ * square, the gold hand over its word) and Check In or Check Out (the one primary). Half: Out now (with its
  * count; a tap on a hunter shows them on the map), the nearest stand and Log a harvest, divided by
  * hairlines; while checked in, Change mode first. Stands are optional: every state works at a spot or on the move. The sunset time is in
  * the top pill, not here.
@@ -114,13 +114,14 @@ export function MapBottomSheet(props: MapBottomSheetProps) {
       }
       actions={
         <View style={styles.actions}>
-          {/* A gold hand, and who it pings. Never red, never worded like an emergency. */}
+          {/* A gold hand over its word, and who it pings. Never red, never worded like an emergency. */}
           <Button
             variant="outline"
             size="icon-action"
             icon={Hand}
             iconColor="warning"
-            label={ASK_FOR_A_HAND}
+            label={ASK_FOR_A_HAND_SHORT}
+            spoken={ASK_FOR_A_HAND}
             accessibilityHint={HELP_AUDIENCE_TEXT[props.audience]}
             onPress={props.onAskForHand}
           />

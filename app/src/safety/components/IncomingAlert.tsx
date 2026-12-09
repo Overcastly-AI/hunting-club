@@ -44,7 +44,12 @@ export function IncomingAlert({ alert, me, onShowOnMap = goToMapTab, canReply = 
     close();
   };
   return (
-    <AlertScreen visible title={title} detail={withNote(detail, alert.note)}>
+    <AlertScreen
+      visible
+      announceKey={alert.key}
+      title={title}
+      detail={withNote(detail, alert.note)}
+    >
       {answerable ? (
         <>
           <HelpAnswerButtons answer={undefined} onAnswer={answer} name={alert.name} />

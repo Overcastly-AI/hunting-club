@@ -19,6 +19,7 @@ import { usePlacedLabels } from '../../map/usePlacedLabels';
 import { connectMapData, nodePosition } from '../../map/meshMapData';
 import { initialViewOf } from '../../map/resetCamera';
 import { useMapOpening } from '../../map/useMapOpening';
+import { appAway } from '../../notifications/away';
 import { useIncomingAlerts } from '../../safety/hooks';
 import type { BoardRadio } from '../BoardRadio';
 import { boardFramePoints } from '../boardFrame';
@@ -42,7 +43,11 @@ export function BoardMap({ radio, now }: { radio: BoardRadio | null; now: number
   const { style: mapStyle, onLight } = useMapStyle(DEFAULT_LAYER_CHOICES, clubPacks);
   const insets = useSafeAreaInsets();
 
-  useEffect(() => (radio ? connectMapData(radio, store, radio.names) : undefined), [radio, store]);
+  useEffect(
+    () =>
+      radio ? connectMapData(radio, store, radio.names, Date.now, { away: appAway }) : undefined,
+    [radio, store],
+  );
 
   const zones = ground?.zones;
   const properties = ground?.properties;

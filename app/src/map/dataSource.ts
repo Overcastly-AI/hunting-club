@@ -1,3 +1,4 @@
+import { structurallyEqual } from '@huntclub/shared';
 import { useSyncExternalStore } from 'react';
 
 import type { MapData } from './types';
@@ -18,7 +19,11 @@ export const EMPTY_MAP_DATA: MapData = {
   mesh: { radioConnected: false, radioCount: 0, lastHeardAt: null },
 };
 
-/** A map data source that a feeder (the radio, tests) can push snapshots into. */
+/**
+ * A map data source that a feeder (the radio, tests) can push snapshots into. A snapshot the same
+ * as the last (structurallyEqual: the same hunters, open stands and mesh status) is dropped, so
+ * the map does not redraw for a packet that changed nothing it shows.
+ */
 export type MapDataStore = MapDataSource & { set(data: MapData): void };
 
 export function createMapDataStore(initial: MapData = EMPTY_MAP_DATA): MapDataStore {
@@ -31,6 +36,7 @@ export function createMapDataStore(initial: MapData = EMPTY_MAP_DATA): MapDataSt
       return () => listeners.delete(listener);
     },
     set(data) {
+      if (structurallyEqual(snapshot, data)) return;
       snapshot = data;
       listeners.forEach((listener) => listener());
     },
