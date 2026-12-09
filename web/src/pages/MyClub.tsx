@@ -55,6 +55,7 @@ import {
   SUN,
   sunReadout,
   ClubApiRequestError,
+  CLUBS_PER_USER_MAX,
   clubLocationPolicy,
   isActiveMembership,
   LOCATION_POLICIES,
@@ -1598,6 +1599,9 @@ const CREATE_ERRORS = {
 } as const;
 type CreateField = keyof typeof CREATE_ERRORS;
 
+/** Create club refused: this account already created the most clubs one may (club_limit). */
+export const CLUB_LIMIT_REACHED = `You have already created ${CLUBS_PER_USER_MAX} clubs, the most one account can.`;
+
 function CreateClub(props: { api: ClubApi; onCreated: () => void }) {
   const [name, setName] = useState('');
   const [displayName, setDisplayName] = useState('');
@@ -1643,7 +1647,9 @@ function CreateClub(props: { api: ClubApi; onCreated: () => void }) {
       setError(
         isOffline(e)
           ? 'No connection. Try again when you are online.'
-          : 'Could not create the club. Try again.',
+          : e instanceof ClubApiRequestError && e.code === 'club_limit'
+            ? CLUB_LIMIT_REACHED
+            : 'Could not create the club. Try again.',
       );
     } finally {
       setBusy(false);

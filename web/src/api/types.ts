@@ -101,6 +101,8 @@ export interface ClubApi {
   updateZone(id: string, patch: ZoneUpdate): Promise<Zone>;
   deleteZone(id: string): Promise<void>;
   getSubscription(): Promise<Subscription | null>;
+  /** Admins: whether the club's next Checkout starts with the free trial (once per club and creator). */
+  getTrialAvailable(): Promise<boolean>;
   /** Stripe's customer portal URL for the club's subscription (admins only). */
   openBillingPortal(): Promise<string>;
   /** Harvests in the club the admin may see (theirs, plus everyone's shared ones). */
@@ -111,6 +113,6 @@ export interface ClubApi {
   requestMapPack(propertyId: string, basemap: BasemapId): Promise<MapPackRequestResponse>;
   /** Plans on sale (active only). */
   listPlans(): Promise<readonly Plan[]>;
-  /** Starts Stripe Checkout (with the free trial) for the club; resolves to the Stripe page to open. */
+  /** Starts Stripe Checkout (with the free trial if still available); resolves to the Stripe page to open. */
   startCheckout(planId: string, interval: BillingInterval): Promise<string>;
 }

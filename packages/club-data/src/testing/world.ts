@@ -212,12 +212,18 @@ export class World {
     adminName: string,
     options: { plan?: string; status?: SubscriptionStatus } = {},
   ): Promise<string> {
+    const clubId = await this.provisionClub(name, adminName);
+    await this.startPlan(clubId, options);
+    return clubId;
+  }
+
+  /** A club and its first admin, before any Checkout (no subscription yet). */
+  async provisionClub(name: string, adminName: string): Promise<string> {
     const club = await this.data.createClub(SERVICE, {
       club: { name },
       admin: { userId: this.user(adminName), ...profile(adminName) },
     });
     this.clubs.set(name, club.id);
-    await this.startPlan(club.id, options);
     return club.id;
   }
 

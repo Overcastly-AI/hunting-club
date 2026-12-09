@@ -173,15 +173,16 @@ describe('club secret (radio key)', () => {
   });
 
   it('a club created before keys were made at creation gets one on first read, once', async () => {
-    const id = await w.createClub('Old Mill', 'ada');
+    // Its own admin: ada has made as many clubs as one account may (CLUBS_PER_USER_MAX).
+    const id = await w.createClub('Old Mill', 'otto');
     await w.raw.send(new DeleteCommand({ TableName: w.tableName, Key: keys.secret(id) }));
     const [a, b] = await Promise.all([
-      w.data.getClubSecret(w.as('ada'), id),
+      w.data.getClubSecret(w.as('otto'), id),
       w.data.getClubSecret(SERVICE, id),
     ]);
     expect(a).toEqual(b);
     expect(a).toMatchObject({ clubId: id, keyVersion: 1 });
-    expect(await w.data.getClubSecret(w.as('ada'), id)).toEqual(a);
+    expect(await w.data.getClubSecret(w.as('otto'), id)).toEqual(a);
   });
 
   it('no key is made for a club that does not exist', async () => {

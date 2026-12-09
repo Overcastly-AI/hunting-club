@@ -48,6 +48,7 @@ import { tableRows } from '../testing/tables';
 import { createInviteLink, openInvite } from '../testing/roster';
 import { SAMPLE_CAPTION } from '../pages/SignIn';
 import { REDIRECT_ERRORS, SUBSCRIPTION_STRIP } from '../pages/Billing';
+import { CLUB_LIMIT_REACHED } from '../pages/MyClub';
 import { SEASON_AT_A_GLANCE } from '../pages/Harvests';
 import { DRAW_LINE_FIRST, PLAN_NEEDED, START_BUILD } from '../pages/MapPacks';
 import { buildButton, openBuildDialog, packCards, packList, startBuild } from '../testing/mapPacks';
@@ -859,6 +860,18 @@ describe('errors, empty states and navigation', () => {
     await waitFor(() => expect(screen.queryByText(/No connection/)).toBeNull());
     resend(offline());
     expect((await screen.findByRole('alert')).textContent).toMatch(/No connection/);
+  });
+
+  it('says when the account has created as many clubs as it may (club_limit)', async () => {
+    const client = fakeClubClient({ ...sampleData(), club: null });
+    vi.spyOn(client, 'createClub').mockRejectedValue(new ClubApiRequestError('club_limit', 409));
+    renderApp(undefined, servicesFor(client));
+    await signIn();
+    fireEvent.change(await screen.findByLabelText('Club name'), { target: { value: 'Pine' } });
+    fireEvent.change(screen.getByLabelText('Your name'), { target: { value: 'Pat Lane' } });
+    fireEvent.change(screen.getByLabelText('Your initials'), { target: { value: 'PL' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Create club' }));
+    expect((await screen.findByRole('alert')).textContent).toBe(CLUB_LIMIT_REACHED);
   });
 
   it('says Making invite while it works, and explains an invite that failed', async () => {

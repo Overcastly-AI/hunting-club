@@ -14,6 +14,12 @@ export const PLACE_NAME_MAX = 60;
 export const PROPERTIES_PER_CLUB_MAX = 20;
 
 /**
+ * Most clubs one account may create (POST /clubs; the club API refuses more with club_limit). Each
+ * club's free trial is also once per creating account (docs/SPEC.md "Setting up a club").
+ */
+export const CLUBS_PER_USER_MAX = 3;
+
+/**
  * Caps on a drawn shape (a GeoJSON Polygon or MultiPolygon: a property line or a zone), checked by
  * the polygon schema (fields.ts) on every request and read. They keep a property or zone item far
  * under DynamoDB's 400 KB item limit: `positions` [lon, lat] pairs take some 25 bytes each stored,

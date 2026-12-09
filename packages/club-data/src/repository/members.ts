@@ -24,6 +24,7 @@ import {
   setFields,
   transact,
   TransactionFailed,
+  type TxItem,
   update,
 } from '../db';
 import { ClubDataError } from '../errors';
@@ -262,7 +263,41 @@ export async function setMemberAccess(
   return updated;
 }
 
-/** Admin removes someone, or a member leaves. The last admin can't leave. */
+/**
+ * The removal record an admin's removal writes (keys.removal): invites made before `removedAt`
+ * no longer let this user back in (redeemInvite). A later removal moves it on, never back.
+ */
+export function removalItem(clubId: string, userId: string, removedAt: string): TxItem {
+  return {
+    put: { ...keys.removal(clubId, userId), clubId, userId, removedAt },
+    condition: `${NOT_EXISTS} OR removedAt <= :removedAt`,
+    values: { ':removedAt': removedAt },
+  };
+}
+
+/**
+ * redeemInvite's guard: this user was not removed by an admin after the invite was made. A newer
+ * invite passes, and so does an admin adding them back (addMember does not ask).
+ */
+export function notRemovedSince(clubId: string, userId: string, inviteCreatedAt: string): TxItem {
+  return {
+    check: keys.removal(clubId, userId),
+    condition: `${NOT_EXISTS} OR removedAt <= :inviteCreatedAt`,
+    values: { ':inviteCreatedAt': inviteCreatedAt },
+  };
+}
+
+/** The refusal of an invite made before an admin removed this user. */
+export const memberRemoved = () =>
+  new ClubDataError(
+    'member_removed',
+    'an admin removed you from this club after this invite was made',
+  );
+
+/**
+ * Admin removes someone, or a member leaves. The last admin can't leave. An admin's removal also
+ * writes the removal record, so an invite the person kept can't bring them back.
+ */
 export async function removeMember(
   ctx: Ctx,
   actor: Actor,
@@ -274,6 +309,8 @@ export async function removeMember(
   const current = await getMember(ctx, clubId, userId);
   if (!current) throw notFound();
   const seats = seatChange(clubId, { from: current.role });
+  // Leaving yourself is not a removal: your own invite still brings you back.
+  const byAdmin = !(actor.kind === 'user' && actor.userId === userId);
   try {
     await transact(ctx, [
       {
@@ -282,11 +319,13 @@ export async function removeMember(
         names: { '#pk': ATTR.PK, '#role': 'role' },
         values: { ':role': current.role },
       },
+      // The seat counters, when they move, are item 1.
       ...(seats ? [seats] : []),
+      ...(byAdmin ? [removalItem(clubId, userId, ctx.nowIso())] : []),
     ]);
   } catch (e) {
     if (!(e instanceof TransactionFailed)) throw e;
-    throw rosterError(e.failed.has(1), {
+    throw rosterError(seats !== undefined && e.failed.has(1), {
       removingAdmin: current.role === 'admin',
       addingSeat: false,
     });

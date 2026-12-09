@@ -1,6 +1,5 @@
 import { encodeJoinUrl, nodeId } from '@huntclub/mesh';
 import {
-  CLUB_PRICING,
   CLUB_QR_SCAN_PATH,
   clubLocationPolicy,
   ClubApiRequestError,
@@ -125,7 +124,15 @@ export const ONLY_ADMINS_INVITE = 'Only club admins can invite members.';
  * Said instead of an invite while the club has no open plan: members can only join a club with
  * one (the club service refuses the invite, and would refuse every phone that scanned it).
  */
-export const INVITE_PLAN_NEEDED = `Members can join once the club plan is on. Start the ${CLUB_PRICING.trialDays}-day free trial, or renew, in Billing. Then make the invite.`;
+export const INVITE_PLAN_NEEDED =
+  'Members can join once the club plan is on. Start or renew it in Billing, then make the invite.';
+
+/**
+ * Said with every invite: someone an admin took off the roster is refused by invites made before
+ * that (the club API's member_removed), so they need this new one, or to be added back.
+ */
+export const REMOVED_NEED_NEW_INVITE =
+  'Someone you took off the roster can only rejoin with an invite made since then.';
 
 /** How a new member finishes joining, said wherever the admin makes or waits on an invite. */
 export const MEMBER_SIGNS_IN =
@@ -511,7 +518,7 @@ function InviteDialog(props: {
           <DialogDescription>
             New members scan the code in the app ({CLUB_QR_SCAN_PATH}) or with their phone camera.
             It sets up their radio and adds them to the club, for as many hunters as you send it to.
-            {` ${MEMBER_SIGNS_IN}`}
+            {` ${MEMBER_SIGNS_IN} ${REMOVED_NEED_NEW_INVITE}`}
           </DialogDescription>
         </DialogHeader>
         <div className="grid gap-4" aria-live="polite">

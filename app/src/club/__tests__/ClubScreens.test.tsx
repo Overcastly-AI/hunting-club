@@ -306,6 +306,7 @@ describe('a second phone joining (owner bug 2026-12-05: no error text, could not
       'invite_used_up',
       'club_inactive',
       'club_full',
+      'member_removed',
     ] as const) {
       expect(clubCopy.section.inviteRefused(reason)).toMatch(/Ask your club admin/);
       expect(clubCopy.section.inviteRefused(reason)).toMatch(/radio already works/);

@@ -63,6 +63,16 @@ export const keys = {
    */
   meshIdClaim: (clubId: string, kind: PlaceKind, meshId: number) =>
     key(clubPk(clubId), `MESHCLAIM#${MESH_ID_KEY_NAMES[kind]}#${meshId}`),
+  /**
+   * An admin took this user off the club's roster (removedAt): invites made before then no longer
+   * let them back in (redeemInvite). Kept until the club is deleted; a later removal moves it on.
+   */
+  removal: (clubId: string, userId: string) => key(clubPk(clubId), `REMOVED#${userId}`),
+  /**
+   * What one account has done across clubs: how many clubs it created (CLUBS_PER_USER_MAX) and the
+   * club whose Checkout took its one free trial.
+   */
+  user: (userId: string) => key(`USER#${userId}`, 'USER'),
   inClub: (clubId: string, collection: ClubCollection, id: string) =>
     key(clubPk(clubId), `${CLUB_COLLECTIONS[collection]}${id}`),
   invite: (token: string) => key(`INVITE#${token}`, 'INVITE'),

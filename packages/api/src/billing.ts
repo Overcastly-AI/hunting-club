@@ -126,8 +126,9 @@ export async function createBillingPortal(
 }
 
 /**
- * Hosted Checkout for a club's subscription, starting with the free trial
- * (CLUB_PRICING.trialDays) on either interval; the club id rides along as metadata.
+ * Hosted Checkout for a club's subscription, on either interval; the club id rides along as
+ * metadata. It starts with the free trial (CLUB_PRICING.trialDays) only when `trial` says so:
+ * the club API's claim (club-data claimTrial), once per club and per creating account.
  */
 export async function createCheckout(
   api: StripeApi,
@@ -138,6 +139,8 @@ export async function createCheckout(
     config: CheckoutConfig;
     /** The club's existing Stripe customer, if it subscribed before. */
     customerId?: string;
+    /** Whether this Checkout starts with the free trial (claimed for it). */
+    trial: boolean;
   },
 ): Promise<string> {
   const metadata = {
@@ -150,7 +153,10 @@ export async function createCheckout(
     client_reference_id: input.clubId,
     ...(input.customerId ? { customer: input.customerId } : {}),
     metadata,
-    subscription_data: { metadata, trial_period_days: CLUB_PRICING.trialDays },
+    subscription_data: {
+      metadata,
+      ...(input.trial ? { trial_period_days: CLUB_PRICING.trialDays } : {}),
+    },
     success_url: input.config.successUrl,
     cancel_url: input.config.cancelUrl,
   });

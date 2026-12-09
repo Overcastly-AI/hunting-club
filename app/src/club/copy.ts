@@ -31,6 +31,7 @@ const INVITE_REFUSED: Record<InviteRefusal, string> = {
   club_inactive: `The club cannot add members until its plan is on. Ask your club admin to start or renew it on the web admin's ${ADMIN_PAGES.billing} page, then tap Update club info.`,
   club_full: 'The club has no room for another member on its plan. Ask your club admin.',
   app_update_required: ZONE_ONLY_UPDATE_TO_JOIN,
+  member_removed: `A club admin took you off the roster after this invite was made, so it can't add you back. ${NEW_CODE}`,
 };
 
 /** Every word the club screens show. Plain language; never channels or keys (CLAUDE.md). */
