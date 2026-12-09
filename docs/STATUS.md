@@ -70,6 +70,10 @@ Coordinator log. Updated by the coordinating session; read this first when resum
 
 | Task | Session | Branch / PR | Status |
 |---|---|---|---|
+| Leaving a party: late OverdueAlert, Ask for a Hand ends, chat notices withdrawn | — | #339 | Closed by merge (c4caaac) |
+| Leaving a free party clears that party's local data and checks the hunter out first | — | #338 | Closed by merge (b1aaff9) |
+| Storage self-audit (`serializeTransactions`) | — | #337 | Closed by merge (95d7a02) |
+| STATUS log | — | #336 | Closed by merge (c108510) |
 | UI Director re-review of #329 (cold-load skeleton, contours, Find me, 48px touch floor) | — | #332 | Merged ae17528 |
 | UI Director 2026-12-08 fixes (375px chrome budget 26%) | — | #324 | Closed by merge (ac6a1d6) |
 | Mesh wire-compatibility audit fixes | — | #323 | Closed by merge (e169949) |
@@ -121,7 +125,7 @@ Coordinator log. Updated by the coordinating session; read this first when resum
 | Redesign Phase 2c: app Map tab | — | #148 | Closed by merge (3596f7d) |
 | Redesign Phase 2a: web My club map | — | #149 | Closed by merge (63b6b94) |
 
-Active (2026-12-09): no workers; #321–#324 (platform and mesh audit fixes, UI review fixes), #332, #333, #334 and #335 closed by merge. Next self-audit: TBD. More than 2 workers allowed when the owner asks (owner direction 2026-12-07). Remote branch `redesign-2b` is left in place (the proxy refused the delete).
+Active (2026-12-09): no workers running; #321–#324 (platform and mesh audit fixes, UI review fixes), #332 through #339 closed by merge. Next self-audit: TBD. More than 2 workers allowed when the owner asks (owner direction 2026-12-07). Remote branch `redesign-2b` is left in place (the proxy refused the delete).
 
 ## Decisions log
 
@@ -553,7 +557,19 @@ Active (2026-12-09): no workers; #321–#324 (platform and mesh audit fixes, UI 
 - 2026-12-09 **Merged:** #334 at 874d444: STATUS log of #332, #333 and the offline audit.
 - 2026-12-09 **Merged:** #335 at 14538d1: mesh and Bluetooth self-audit. Fixed: (1) `BleTransport` never reconnected after Bluetooth went off and on (iOS dropped the pending connect); now an attempt generation, abandon on off, retry on on, `checkState` first; (2) `BleTransport.drain` re-reads data signalled during a failed read; (3) the `MeshClient` want_config_id timeout now measures silence in the config dump, so slow dumps finish. Audited OK: codec, dedup, hop limits, keys, send queue, permissions and background parity, logging.
 - 2026-12-09 **Open follow-ups from the mesh audit (#335):** Android `RadioLinkService.kt` calls `startForeground` in `onStartCommand` with no try/catch (crash risk if the system refuses; guarded by `mayStartRadioService`; needs a Kotlin build to test). Three GATT 133s may show "Forget and re-pair" on a plain out-of-range timeout (documented behaviour; watch in UAT). The test fake emits no disconnect on Bluetooth off.
-- 2026-12-09 **Next TestFlight build:** the app changes since build 12 are #327, #328, #330, #333 and #335. The owner builds TestFlight 0.1.0 (13) and Android; after it is out, Grok Bot re-checks `entitlement_unsigned` in the logs (Request #15 follow-up).
+- 2026-12-09 **Next TestFlight build:** the app changes since build 12 are #327, #328, #330, #333, #335, #337, #338 and #339. The owner builds TestFlight 0.1.0 (13) and Android; after it is out, Grok Bot re-checks `entitlement_unsigned` in the logs (Request #15 follow-up).
+- 2026-12-09 **Merged:** #336 at c108510 (STATUS log).
+- 2026-12-09 **Merged:** #337 at 95d7a02: storage self-audit. `serializeTransactions` makes the app's SQLite transactions take turns; overlapping transactions rolled each other back, so party text arriving during a club sync could be lost. Migrations 1-29, secrets and growth caps checked OK.
+- 2026-12-09 **Merged:** #338 at b1aaff9: leaving a free party clears that party's check-ins, pins, Ask for a Hand, overdue state and party chat, and checks the hunter out first. Club data is untouched.
+- 2026-12-09 **Merged:** #339 at c4caaac: a late OverdueAlert about an ended check-in no longer suppresses the new check-in's overdue alert; Ask for a Hand ends on leaving a free party, with a calm note; party chat notices are withdrawn on leave.
+- 2026-12-09 **Open follow-ups (storage audit and leaving a party):**
+  - Plain writes inside an open transaction are lost if it fails (needs transaction handle passing).
+  - `syncAdminClubKeys` has a lost-update window against a Club QR scan.
+  - Phones holding stale old-party data keep it until the next leave.
+  - Leaving a party inside a club clears only party chat.
+  - The remembered check-out used for overdue is per app run only (persist it in safety state).
+  - Party notices older than the 200-message window are not withdrawn.
+  - Android `RadioLinkService.kt` `startForeground` lacks try/catch (needs a Kotlin build).
 - 2026-12-09 **Done:** Request #16. Access and ID tokens last 15 minutes on both Cognito clients (web and app); refresh tokens unchanged. Stack updated 2026-12-09 16:06 UTC, drift IN_SYNC.
 - 2026-12-09 13:35 UTC: daily owner status email sent ("Hunt Club Mesh status — 2026-12-09"). The next one is due 2026-12-10 at the first check-in at or after 13:00 UTC.
 - 2026-12-08 13:10 UTC: daily owner status email sent ("Hunt Club Mesh status — 2026-12-08"). The next one is due 2026-12-09 at the first check-in at or after 13:00 UTC.
@@ -788,7 +804,8 @@ Owner rule (2026-11-26): Grok Bot runs UAT and reviews UI decisions by email. Ev
 
 - **Approve `@noble/curves`?** (#327) Phones check the entitlement signature with a small hand-written Ed25519 verify in `packages/shared/src/ed25519.ts` (Hermes has no Ed25519; no new dependency without approval). It is tested against node:crypto and RFC 8032; the audited `@noble/curves` could replace it in one file.
 - **Location privacy questions (sent 2026-12-08; proceeding on the defaults in brackets):** (1) new-club default [Exact]; (2) stands under Zone only (**answered** 2026-12-08: an occupied zone is taken, like a taken stand; shipped in #314, see Decisions log); (3) an overdue hunter under Zone only: last zone or exact automatically [leaning exact]; (4) property cap [20]; (5) Zone only only once all members' apps are new enough [yes]; (6) background location for zone updates: OK? (7) parties follow the club policy [yes].
-- **Build TestFlight 0.1.0 (13) and Android:** app changes since build 12 are #327, #328, #330, #333 and #335. After it is out, Grok Bot re-checks `entitlement_unsigned` in the logs (Request #15 follow-up).
+- **Build TestFlight 0.1.0 (13) and Android:** app changes since build 12 are #327, #328, #330, #333, #335, #337, #338 and #339. After it is out, Grok Bot re-checks `entitlement_unsigned` in the logs (Request #15 follow-up).
+- **Owner questions (club keys and parties):** (a) Should removing a member from a club also remove the club key (Club QR link) from their phone? (b) Should a full-party join refusal end an open Ask for a Hand?
 - **TestFlight build 12:** install and test 0.1.0 (12) (out 2026-12-09 01:49 UTC); it should carry #321–#324.
 - **Approve the Android `REQUEST_IGNORE_BATTERY_OPTIMIZATIONS` permission** (#322): Google Play reviews apps that declare it, so the store listing must justify it (alerts and the radio link with the screen off).
 - **Decide whether an unknown future CheckIn mode reads as "on the move"** (#323): today such a CheckIn is dropped.
