@@ -39,6 +39,13 @@ import { Retrier, type HelpRetrySchedule } from './retry';
 
 export type HelpStatus = 'sending' | 'acknowledged' | 'cancelled';
 
+/**
+ * Why our Ask for a Hand ended, when it was not the hunter's own "I'm OK" or a check-out:
+ * 'leftParty', the hunter left the free party it pinged (core's SafetyKeeper.leaveGroup), so
+ * nobody would hear it any more.
+ */
+export type HelpEndReason = 'leftParty';
+
 export interface HelpState {
   /** Message id shared by every copy. */
   id: number;
@@ -50,6 +57,8 @@ export interface HelpState {
   /** Each member's latest answer ("Coming", "Can't come"), in the order last answered. */
   responses: HelpResponse[];
   startedAt: number;
+  /** Set when it ended for a reason other than "I'm OK" or a check-out (HelpEndReason). */
+  endedBy?: HelpEndReason;
 }
 
 /**
@@ -278,12 +287,14 @@ export class HelpRequester extends Emitter<{ change: HelpState }> {
   /**
    * Ends the request ("I'm OK"), seen or not: stops retrying and, once a copy went out, tells
    * everyone with one HelpEnded (de-duplicated by its message id) so their phones close it.
-   * Receipts and answers still update the state.
+   * Receipts and answers still update the state. `reason`, when it ended for something other
+   * than "I'm OK" or a check-out, is kept on the state (`endedBy`) for the hunter's note.
    */
-  cancel(): void {
+  cancel(reason?: HelpEndReason): void {
     const s = this.state;
     if (!s || s.status === 'cancelled') return;
     s.status = 'cancelled';
+    if (reason) s.endedBy = reason;
     this.followOpen();
     this.retrier.stop();
     this.offReady?.();

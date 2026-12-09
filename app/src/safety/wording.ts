@@ -70,6 +70,13 @@ export function answersText(
 export const HELP_WAITING_FOR_RADIO =
   'Saved on your phone. It goes out as soon as your radio links, and keeps trying until someone sees it.';
 
+/**
+ * Our Ask for a Hand ended because we left the party (core: HelpState.endedBy 'leftParty'): the
+ * radio no longer reaches the party, so nobody would hear it. Calm and plain.
+ */
+export const HELP_ENDED_LEFT_PARTY =
+  'Your Ask for a Hand ended when you left the party. No one could hear it after that.';
+
 /** The slide could not start an Ask for a Hand (nothing kept): calm, and how to try again. */
 export const HELP_NOT_STARTED = 'That didn’t go through. Slide again to ask for a hand.';
 
@@ -99,7 +106,12 @@ export function helpProgress(
     case 'cancelled':
       return {
         title: 'Stopped asking',
-        detail: seen ? `Seen by ${seen}.` : 'Nobody had seen it yet.',
+        detail:
+          state.endedBy === 'leftParty'
+            ? HELP_ENDED_LEFT_PARTY
+            : seen
+              ? `Seen by ${seen}.`
+              : 'Nobody had seen it yet.',
       };
   }
 }

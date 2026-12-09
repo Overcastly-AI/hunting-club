@@ -20,6 +20,7 @@ import {
   answersText,
   heardHelpLine,
   helpProgress,
+  HELP_ENDED_LEFT_PARTY,
   HELP_WAITING_FOR_RADIO,
   incomingAlertText,
   listNames,
@@ -90,6 +91,16 @@ describe('safety wording', () => {
       title: 'Stopped asking',
       detail: 'Nobody had seen it yet.',
     });
+    // Ended by leaving the party: said calmly, whoever had seen it.
+    for (const acknowledgedBy of [[], [DALE]]) {
+      expect(
+        helpProgress(
+          help({ status: 'cancelled', endedBy: 'leftParty', acknowledgedBy }),
+          nameOf,
+          'party',
+        ),
+      ).toEqual({ title: 'Stopped asking', detail: HELP_ENDED_LEFT_PARTY });
+    }
   });
 
   it('says who answered what, leaving our own answer out', () => {

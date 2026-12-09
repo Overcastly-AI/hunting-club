@@ -324,6 +324,18 @@ describe('party texts and direct messages as notifications', () => {
     ]);
   });
 
+  it('leaving the party takes back its texts’ notices; direct messages keep theirs', async () => {
+    const { client, store } = setup(true);
+    client.fire('text', { ...meta, from: CHAT_DALE, text: 'Seeing deer', isDirect: false });
+    client.fire('text', { ...meta, packetId: 8, from: CHAT_DALE, text: 'Meet me', isDirect: true });
+    await settle();
+    expect(fakeNotifications.shown()).toHaveLength(2);
+
+    store.forget(groupConversation('party'));
+    await settle();
+    expect(fakeNotifications.shown().map((n) => n.content.body)).toEqual(['Meet me']);
+  });
+
   it('posts nothing in the foreground, nor for our own texts or the whole club', async () => {
     const inFront = setup(false);
     inFront.client.fire('text', { ...meta, from: CHAT_DALE, text: 'Seeing deer', isDirect: false });

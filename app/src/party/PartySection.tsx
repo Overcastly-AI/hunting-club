@@ -11,6 +11,8 @@ import { SlideToConfirm } from '../components/SlideToConfirm';
 import { useNow } from '../hooks/useNow';
 import { batteryText } from '../radio/battery';
 import { radioCopy } from '../radio/copy';
+import { useHelpState } from '../safety/hooks';
+import { HELP_ENDED_LEFT_PARTY } from '../safety/wording';
 import { meshSignalWords } from '../radio/meshSignal';
 import { PersonSignalSheet, SignalIcon, usePersonSignal } from '../radio/ui/PersonSignal';
 import { makeUiStyles, uiText } from '../theme';
@@ -53,11 +55,24 @@ export function PartySection() {
     }
   };
 
-  const feedback = message ? (
-    <Alert variant={message.ok ? 'success' : 'warning'} live>
-      {message.text}
-    </Alert>
-  ) : null;
+  // Our Ask for a Hand ended when we left a party (by Leave party or Leave and join): said here,
+  // calmly, until we ask again.
+  const helpEnded = useHelpState()?.endedBy === 'leftParty';
+  const feedback =
+    message || helpEnded ? (
+      <>
+        {message ? (
+          <Alert variant={message.ok ? 'success' : 'warning'} live>
+            {message.text}
+          </Alert>
+        ) : null}
+        {helpEnded ? (
+          <Alert variant="info" live>
+            {HELP_ENDED_LEFT_PARTY}
+          </Alert>
+        ) : null}
+      </>
+    ) : null;
 
   if (!service || !party) {
     return (

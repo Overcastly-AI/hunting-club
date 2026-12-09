@@ -119,7 +119,8 @@ export const CHAT_HISTORY_LIMIT = 200;
 export type ChatChange =
   | { type: 'add'; item: ChatItem }
   | { type: 'update'; item: TrackedItem }
-  | { type: 'forget'; conversation: ConversationKey };
+  /** `items`: what left the store with it (saved history may hold more). */
+  | { type: 'forget'; conversation: ConversationKey; items: readonly ChatItem[] };
 
 export type ChatStore = {
   getSnapshot(): readonly ChatItem[];
@@ -202,11 +203,10 @@ export function createChatStore(): ChatStore {
       set(trimHistory(merged.sort((a, b) => a.at - b.at)));
     },
     forget(conversation) {
-      if (items.some((i) => i.conversation === conversation)) {
-        set(items.filter((i) => i.conversation !== conversation));
-      }
+      const gone = items.filter((i) => i.conversation === conversation);
+      if (gone.length) set(items.filter((i) => i.conversation !== conversation));
       // Said even when none is here now: saved history may still hold it.
-      changed({ type: 'forget', conversation });
+      changed({ type: 'forget', conversation, items: gone });
     },
   };
 }
