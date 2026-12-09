@@ -1,6 +1,7 @@
 import {
   FRESHNESS_THRESHOLDS_MS,
   SECOND_MS,
+  memberOuting,
   outingPosition,
   positionAge,
   positionShown,
@@ -126,10 +127,7 @@ export function shownPosition(
 ): (LatLon & { heardAt: number }) | undefined {
   if (!checkIn && !helpOpen) return undefined;
   if (checkIn && sharesZoneOnly(checkIn, helpOpen)) return undefined;
-  const heard = outingPosition(node, {
-    ...(checkIn ? { since: checkIn.since } : {}),
-    ...(checkedOutAt !== undefined ? { checkedOutAt } : {}),
-  });
+  const heard = outingPosition(node, memberOuting(checkIn, checkedOutAt));
   const gps = heard && positionShown(checkIn ?? {}, heard.heardAt, helpOpen) ? heard : undefined;
   return gps ?? (checkIn?.pin ? { ...checkIn.pin, heardAt: checkIn.since } : undefined);
 }

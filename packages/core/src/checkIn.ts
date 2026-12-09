@@ -462,6 +462,11 @@ export interface MemberCheckIn {
   sentAt?: number;
   /** When this phone heard their latest CheckIn (ms, this phone's clock). */
   heardAt?: number;
+  /**
+   * When this phone first heard this outing's CheckIn (ms, this phone's clock), kept across mode
+   * changes: where its positions start (position.ts). Absent in one kept before it was.
+   */
+  outingHeardAt?: number;
   /** What they share (their latest CheckIn's `share`); absent from an older app: exact. */
   share?: LocationPolicy;
   /** Sharing zone only: the property they are on (mesh id); absent off every property. */
@@ -615,17 +620,17 @@ export class CheckInBoard extends Emitter<{ change: MemberCheckIn[] }> {
       if (m.time !== undefined && prev?.sentAt !== undefined && m.time < prev.sentAt) return;
       const now = this.ctx.now();
       const heardAt = m.time ? m.time * SECOND_MS : now;
+      // A mode change keeps the original check-in time (unless the previous
+      // check-in is from an earlier outing whose CheckOut we missed).
+      const sameOuting = prev && heardAt - prev.since < CORE_CONFIG.checkIn.sameOutingMs;
       const entry: MemberCheckIn = {
         node: m.sender,
         mode: m.mode,
         checkInId: m.id,
-        // A mode change keeps the original check-in time (unless the previous
-        // check-in is from an earlier outing whose CheckOut we missed).
-        since:
-          prev && heardAt - prev.since < CORE_CONFIG.checkIn.sameOutingMs
-            ? Math.min(prev.since, heardAt)
-            : heardAt,
+        since: sameOuting ? Math.min(prev.since, heardAt) : heardAt,
       };
+      const outingHeardAt = sameOuting ? prev.outingHeardAt : now;
+      if (outingHeardAt !== undefined) entry.outingHeardAt = outingHeardAt;
       const share = (m.share && LOCATION_SHARE_KEYS[m.share]) || DEFAULT_LOCATION_POLICY;
       if (share === 'zone') {
         // Only the property and zone: a pin or stand sent anyway (a damaged or foreign

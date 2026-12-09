@@ -1,13 +1,15 @@
 /**
  * A hunter's position from the radio's node DB, and the one freshness rule for it (docs/SPEC.md
  * "Location privacy", rule 7): a position counts as where a hunter is now only if it was heard on
- * this outing, at or after their check-in and after their last check-out. The map's dot, the pin
+ * this outing, at or after their check-in and after their last check-out, each on this phone's
+ * clock (Outing). The map's dot, the pin
  * on an alert about them (shownPosition, whoIs) and the pin in an OverdueAlert (overdue.ts) all
  * read it here, so a missed check-out or a radio still holding yesterday's fix never shows or
  * sends an old spot.
  */
 import type { LatLon, NodeRecord } from '@huntclub/mesh';
-import { SECOND_MS } from './config';
+import type { MemberCheckIn } from './checkIn';
+import { SECOND_MS, SENDER_CLOCK_SKEW_MS } from './config';
 
 /** The fields of a node record a position is read from (MeshClient's NodeRecord fits). */
 export type PositionedNode = Pick<NodeRecord, 'lastHeard' | 'positionAt'> & {
@@ -35,18 +37,50 @@ export function nodePosition(node: PositionedNode): (LatLon & { heardAt: number 
   return heardAt ? { ...fix, heardAt } : undefined;
 }
 
-/** A hunter's current outing: when they checked in, and when this phone last heard them check out. */
+/**
+ * A hunter's current outing, for dating their positions. A position's `heardAt` is this phone's
+ * clock, so each bound is compared on this phone's clock where it can be: the sender's own time
+ * (`since`) is only a fallback, less SENDER_CLOCK_SKEW_MS for their clock being off ours.
+ */
 export interface Outing {
-  /** Their check-in time (ms): MemberCheckIn.since, or our own OpenCheckIn.checkedInAt. */
+  /**
+   * When the outing started on this phone's clock: when it first heard their CheckIn
+   * (MemberCheckIn.outingHeardAt), or our own OpenCheckIn.checkedInAt.
+   */
+  startedAt?: number;
+  /** Their check-in time on their clock (MemberCheckIn.since): used when `startedAt` is unknown. */
   since?: number;
-  /** Their last check-out as heard here (ms): CheckInBoard.checkedOutAt. */
+  /** When this phone heard their last check-out (CheckInBoard.checkedOutAt: this phone's clock). */
   checkedOutAt?: number;
 }
 
+/** Where `outing` starts on this phone's clock (see Outing); undefined: no start bound. */
+function outingStart({ startedAt, since }: Outing): number | undefined {
+  if (startedAt !== undefined) return startedAt;
+  return since === undefined ? undefined : since - SENDER_CLOCK_SKEW_MS;
+}
+
 /** Whether a position heard at `heardAt` is from this outing: at or after check-in, after check-out. */
-export const heardThisOuting = (heardAt: number, { since, checkedOutAt }: Outing): boolean =>
-  (since === undefined || heardAt >= since) &&
-  (checkedOutAt === undefined || heardAt > checkedOutAt);
+export function heardThisOuting(heardAt: number, outing: Outing): boolean {
+  const start = outingStart(outing);
+  const { checkedOutAt } = outing;
+  return (
+    (start === undefined || heardAt >= start) &&
+    (checkedOutAt === undefined || heardAt > checkedOutAt)
+  );
+}
+
+/** The outing of another member checked in as `checkIn` (none: not checked in), for outingPosition. */
+export function memberOuting(
+  checkIn: Pick<MemberCheckIn, 'since' | 'outingHeardAt'> | undefined,
+  checkedOutAt: number | undefined,
+): Outing {
+  return {
+    ...(checkIn?.outingHeardAt !== undefined ? { startedAt: checkIn.outingHeardAt } : {}),
+    ...(checkIn ? { since: checkIn.since } : {}),
+    ...(checkedOutAt !== undefined ? { checkedOutAt } : {}),
+  };
+}
 
 /** The node's position if it was heard on this outing (heardThisOuting); else undefined. */
 export function outingPosition(

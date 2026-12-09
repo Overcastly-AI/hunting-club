@@ -17,6 +17,13 @@ export { DAY_MS, HOUR_MS, MINUTE_MS, SECOND_MS };
  */
 export const KEPT_SAFETY_RECORDS = 64;
 
+/**
+ * How far another phone's clock may be off ours when a time it sent (a CheckIn's `since`) is the
+ * only start we have for its outing: a position heard up to this long before that time still
+ * counts (position.ts). Only a fallback: the time this phone heard the CheckIn is used when known.
+ */
+export const SENDER_CLOCK_SKEW_MS = 5 * MINUTE_MS;
+
 /** Exponential backoff: the delay before retry n is initialMs * factor^(n-1), at most maxMs. */
 export interface RetrySchedule {
   /** Delay before the first retry. */

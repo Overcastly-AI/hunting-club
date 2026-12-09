@@ -34,7 +34,7 @@ import {
   type OpenCheckIn,
 } from './checkIn';
 import { CORE_CONFIG, DAY_MS, KEPT_SAFETY_RECORDS, MINUTE_MS, type CoreConfig } from './config';
-import { nodeFix, outingPosition, type Outing } from './position';
+import { memberOuting, nodeFix, outingPosition, type Outing } from './position';
 import { SUN, type SunApi } from '@huntclub/shared';
 import {
   randomFraction,
@@ -322,7 +322,7 @@ export class OverdueMonitor extends Emitter<OverdueEvents> {
       this.raised.add(p.key);
       this.alerted.add(p.key);
       this.raise(me, still.messageId, p.overdueAt, true, 'detected');
-      const place = still.placement.pin ?? this.locate(me, { since: still.checkedInAt });
+      const place = still.placement.pin ?? this.locate(me, { startedAt: still.checkedInAt });
       this.sendAlert(me, still.messageId, keyOf(me, p.overdueAt), place);
     }
     this.changed();
@@ -393,7 +393,7 @@ export class OverdueMonitor extends Emitter<OverdueEvents> {
           const now = this.opts.board.get(m.node);
           // Still out, and not extended or checked out meanwhile.
           if (now && this.deadlineForMember(now) === due) {
-            const outing = { since: now.since, checkedOutAt: this.opts.board.checkedOutAt(m.node) };
+            const outing = memberOuting(now, this.opts.board.checkedOutAt(m.node));
             this.sendAlert(m.node, now.checkInId, key, now.pin ?? this.locate(m.node, outing));
           }
         });
