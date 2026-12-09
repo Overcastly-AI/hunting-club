@@ -8,6 +8,7 @@ import {
   initialsFor,
   INITIALS_MAX,
   initialsSchema,
+  normalizeInitials,
   isEmailStandInName,
   NAMELESS_STAND_IN,
   normalizeDisplayName,
@@ -131,6 +132,13 @@ describe('initialsSchema', () => {
     expect(initialsSchema.safeParse('ÉØÜ').success).toBe(false); // 6 bytes
     expect(initialsSchema.safeParse('ABCD').success).toBe(false);
     expect(initialsSchema.safeParse('J.').success).toBe(false);
+  });
+
+  it('normalizes typed initials (normalizeInitials), so every writer saves the same', () => {
+    expect(initialsSchema.parse(' js ')).toBe('JS');
+    expect(initialsSchema.parse('éø')).toBe('ÉØ');
+    expect(normalizeInitials(' ab ')).toBe('AB');
+    expect(initialsSchema.safeParse('   ').success).toBe(false);
   });
 
   it('still reads stored initials of three accented letters, but never writes them', () => {

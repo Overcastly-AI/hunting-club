@@ -69,6 +69,21 @@ describe('clubs', () => {
     expect(first).toMatchObject({ name: 'Home Farm', boundary: line });
   });
 
+  it('judges an old app’s line before anything else: a refused one leaves the name unchanged', async () => {
+    // A good shape, but it would leave Home Farm's zone (North 40) outside its line.
+    const elsewhere = propertyLinePolygon([
+      [-80, 40],
+      [-79.99, 40],
+      [-79.99, 40.01],
+      [-80, 40.01],
+    ]);
+    await expectCode(
+      w.data.updateClub(w.as('ada'), oak(), { name: 'Renamed Ridge', boundary: elsewhere }),
+      'invalid',
+    );
+    expect((await w.data.getClub(SERVICE, oak())).name).toBe('Oak Ridge');
+  });
+
   describe('location policy (Milestone 17)', () => {
     const members = async () =>
       (await w.data.listMembers(SERVICE, oak())).filter((m) =>

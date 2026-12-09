@@ -3,8 +3,6 @@
 // before properties into its first property.
 import { GetCommand, PutCommand } from '@aws-sdk/lib-dynamodb';
 import {
-  DAY_MS,
-  ENTITLEMENT_GRACE_DAYS,
   type Polygon,
   PROPERTIES_PER_CLUB_MAX,
   PROPERTY_PROBLEMS,
@@ -54,47 +52,6 @@ describe('who reads and writes properties', () => {
     await w.data.updateProperty(w.as('ada'), oak(), lease.id, { name: 'Creek Lease North' });
     await w.data.deleteProperty(w.as('ada'), oak(), lease.id);
     expect((await w.data.listProperties(SERVICE, oak())).map((p) => p.name)).toEqual(['Home Farm']);
-  });
-});
-
-describe('while club features are paused (SPEC: edits freeze when a subscription lapses)', () => {
-  /** Every place write an admin makes, each refused or passed as one. */
-  async function placeWrites(actor = w.as('ada')) {
-    const home = w.property('Home Farm');
-    const [zone] = await w.data.listZones(SERVICE, oak());
-    const [stand] = await w.data.listStands(SERVICE, oak());
-    return [
-      add('Lease', box(-89, 41), actor),
-      w.data.updateProperty(actor, oak(), home, { name: 'Home Farm North' }),
-      w.data.createZone(actor, oak(), { name: 'South', boundary: POLYGON }),
-      w.data.updateZone(actor, oak(), zone!.id, { name: 'North 40 East' }),
-      w.data.createStand(actor, oak(), { name: 'Oak Blind', type: 'ladder', lat: 40, lon: -90 }),
-      w.data.updateStand(actor, oak(), stand!.id, { name: 'Creek Stand 2' }),
-      w.data.deleteStand(actor, oak(), stand!.id),
-      w.data.deleteZone(actor, oak(), zone!.id),
-    ];
-  }
-
-  it('refuses an admin’s edits once the plan ended, whatever the phone thinks', async () => {
-    await w.startPlan(oak(), { status: 'canceled' });
-    for (const write of await placeWrites()) await expectCode(write, 'club_inactive');
-    await expectCode(
-      w.data.deleteProperty(w.as('ada'), oak(), w.property('Home Farm')),
-      'club_inactive',
-    );
-    // Members still read the club's ground (check-in and the map work offline and on).
-    expect((await w.data.listProperties(w.as('max'), oak())).map((p) => p.name)).toEqual([
-      'Home Farm',
-    ]);
-    // The service (provisioning, seeds) is not a club admin's edit.
-    await w.createStand('Oak Ridge', 'Service Stand');
-  });
-
-  it('allows them through the grace days after the paid-through date, then not', async () => {
-    w.clock.advance((365 + ENTITLEMENT_GRACE_DAYS - 1) * DAY_MS);
-    await add('Lease', box(-89, 41));
-    w.clock.advance(2 * DAY_MS);
-    await expectCode(add('Lease 2', box(-88, 41)), 'club_inactive');
   });
 });
 

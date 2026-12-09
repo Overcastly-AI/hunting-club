@@ -34,6 +34,7 @@ import {
   hasClubFeatures,
   isEntitledStatus,
   RedeemInviteRequestSchema,
+  REQUEST_BODY_MAX_BYTES,
 } from '@huntclub/shared';
 import type { EntitlementSigner } from '@huntclub/shared/entitlement-signer';
 import { randomUUID } from 'node:crypto';
@@ -424,7 +425,12 @@ async function signedEntitlement(
 }
 
 function parseJson(event: FunctionUrlEvent): unknown {
-  const text = rawBody(event).toString('utf8');
+  const bytes = rawBody(event);
+  // Refused up front (a final 400), never left for DynamoDB's item limit to fail as internal.
+  if (bytes.length > REQUEST_BODY_MAX_BYTES) {
+    throw new ClubDataError('invalid', `body is over ${REQUEST_BODY_MAX_BYTES} bytes`);
+  }
+  const text = bytes.toString('utf8');
   if (text.trim() === '') return undefined;
   try {
     return JSON.parse(text) as unknown;

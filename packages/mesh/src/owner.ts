@@ -57,8 +57,8 @@ export function profileFromOwner(
 ): { displayName: string; initials: string } | null {
   const displayName = normalizeDisplayName(owner?.longName ?? '');
   if (STOCK_LONG_NAME.test(displayName) || displayNameProblem(displayName)) return null;
-  const short = (owner?.shortName ?? '').trim().toLocaleUpperCase();
-  const initials = initialsSchema.safeParse(short).success ? short : suggestInitials(displayName);
+  const short = initialsSchema.safeParse(owner?.shortName ?? '');
+  const initials = short.success ? short.data : suggestInitials(displayName);
   return { displayName, initials };
 }
 

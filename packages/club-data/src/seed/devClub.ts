@@ -8,6 +8,7 @@ import {
   emailStandInName,
   ENTITLEMENT_GRACE_DAYS,
   initialsFor,
+  type Polygon,
   type StandType,
 } from '@huntclub/shared';
 import { SERVICE, userActor } from '../actor';
@@ -21,7 +22,7 @@ export const UAT_CLUB = {
   featureDays: 90,
   plan: CLUB_STANDARD_PLAN_ID,
   boundary: {
-    type: 'Polygon' as const,
+    type: 'Polygon',
     coordinates: [
       [
         [-89.65, 40.1],
@@ -31,12 +32,12 @@ export const UAT_CLUB = {
         [-89.65, 40.1],
       ],
     ],
-  },
+  } satisfies Polygon,
   /** The property's north part: the first two stands stand in it, the third south of it. */
   zone: {
     name: 'North Timber',
     boundary: {
-      type: 'Polygon' as const,
+      type: 'Polygon',
       coordinates: [
         [
           [-89.65, 40.107],
@@ -46,7 +47,7 @@ export const UAT_CLUB = {
           [-89.65, 40.107],
         ],
       ],
-    },
+    } satisfies Polygon,
   },
   stands: [
     { name: 'Creek Bottom', type: 'tree_stand', lat: 40.112, lon: -89.645 },

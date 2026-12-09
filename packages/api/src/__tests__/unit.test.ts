@@ -1,9 +1,9 @@
-import { CLUB_API_ERRORS, GEOCODE, isFinalClubApiError } from '@huntclub/shared';
+import { API_PATHS, CLUB_API_ERRORS, GEOCODE, isFinalClubApiError } from '@huntclub/shared';
 import type Stripe from 'stripe';
 import { STRIPE_METADATA, subscriptionState } from '../billing';
 import { ERROR_STATUS } from '../errors';
 import { geocodeAddress, type GeocodeFetch } from '../geocode';
-import { matchRoute, type Route } from '../router';
+import { matchRoute, PARAM_SCHEMAS, type Route } from '../router';
 
 describe('router', () => {
   const routes: Route<null>[] = [
@@ -23,6 +23,26 @@ describe('router', () => {
   it('tells a wrong method from an unknown path', () => {
     expect(matchRoute(routes, 'POST', '/plans')).toEqual({ methodNotAllowed: true });
     expect(matchRoute(routes, 'GET', '/nope')).toEqual({ methodNotAllowed: false });
+  });
+
+  it('checks each param by its own schema: a Cognito sub without UUID variant bits is a userId', () => {
+    const member: Route<null>[] = [
+      { method: 'PATCH', path: API_PATHS.member, handle: async () => 'member' },
+    ];
+    const sub = '64d824c8-a0d1-70a9-fdfc-1f8138e91b49';
+    expect(matchRoute(member, 'PATCH', `/clubs/${id}/members/${sub}`)).toMatchObject({
+      params: { clubId: id, userId: sub },
+    });
+    // The club id is still a UUID, and a userId is still 8-4-4-4-12 hex.
+    expect(matchRoute(member, 'PATCH', `/clubs/${sub}/members/${sub}`).route).toBeUndefined();
+    expect(matchRoute(member, 'PATCH', `/clubs/${id}/members/x#y`).route).toBeUndefined();
+  });
+
+  it('has a schema for every param the API paths name', () => {
+    const names = Object.values(API_PATHS).flatMap((p) =>
+      [...p.matchAll(/:(\w+)/g)].map((m) => m[1]!),
+    );
+    expect(names.filter((name) => !(name in PARAM_SCHEMAS))).toEqual([]);
   });
 });
 

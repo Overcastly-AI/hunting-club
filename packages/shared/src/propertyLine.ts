@@ -6,6 +6,7 @@
 // map pack.
 import { z } from 'zod';
 import { polygonSchema, type Polygon } from './fields';
+import { SHAPE_LIMITS } from './limits';
 import { BASEMAP_IDS, estimateClubPack, pointsBounds, type Ring } from './maps';
 
 /** Square metres in an acre. */
@@ -16,7 +17,7 @@ export const METRES_PER_DEGREE = 111_320;
 export const PROPERTY_LINE_LIMITS = {
   /** Corners in one outer ring. */
   minPoints: 3,
-  maxPoints: 500,
+  maxPoints: SHAPE_LIMITS.ringCorners,
   /** Smaller than this is a slip of the mouse, not a hunting property. */
   minAcres: 1,
 } as const;

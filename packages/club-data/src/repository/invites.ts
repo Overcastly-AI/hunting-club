@@ -1,18 +1,12 @@
 import {
-  ENTITLED_SUBSCRIPTION_STATUSES,
   type Invite,
-  InviteCreateSchema,
+  type InviteCreate,
+  inviteCreateSchemaAt,
   InviteSchema,
   type Member,
   MemberRedeemSchema,
   type MemberRedeem,
-  type Plan,
-  PlanSchema,
-  type Subscription,
-  SubscriptionSchema,
-  isEntitledStatus,
 } from '@huntclub/shared';
-import type { z } from 'zod';
 import type { Actor } from '../actor';
 import { isActiveMembership, requireUser } from '../authz';
 import {
@@ -30,7 +24,7 @@ import {
 } from '../db';
 import { ClubDataError } from '../errors';
 import { ATTR, GSI1, gsi1Keys, keys, notExpired, withExpiry } from '../items';
-import { authorizeClub, fromItem, getEntity, getMember, notFound, validate } from './common';
+import { authorizeClub, fromItem, getMember, notFound, validate } from './common';
 import {
   memberItem,
   memberSlotFree,
@@ -38,6 +32,7 @@ import {
   zoneOnlyAdmits,
   zoneOnlyAfterFailure,
 } from './members';
+import { authorizeOpenClub, openPlan, seatLimitOf, stillOpen } from './openPlan';
 import { seatChange } from './seats';
 
 function inviteItem(invite: Invite): Item {
@@ -52,14 +47,13 @@ export async function createInvite(
   ctx: Ctx,
   actor: Actor,
   clubId: string,
-  input: z.input<typeof InviteCreateSchema>,
+  input: InviteCreate,
 ): Promise<Invite> {
-  await authorizeClub(ctx, actor, clubId, 'manageInvites');
-  const fields = validate(InviteCreateSchema, input);
   // An invite nobody could redeem is refused up front, so the admin learns why (club_inactive)
-  // instead of a member's phone (SPEC: no new invites while club features are frozen). The
-  // service (provisioning, seeds) passes, as it passes every rule.
-  if (actor.kind !== 'service') await openPlan(ctx, clubId);
+  // instead of a member's phone (SPEC: no new invites while club features are frozen).
+  await authorizeOpenClub(ctx, actor, clubId, 'manageInvites');
+  // Its dates against the club API's clock: an invite or guest pass already over is refused.
+  const fields = validate(inviteCreateSchemaAt(ctx.now()), input);
   const now = ctx.nowIso();
   const invite: Invite = {
     id: ctx.newId(),
@@ -82,23 +76,6 @@ export async function createInvite(
     throw e;
   }
   return invite;
-}
-
-/**
- * The club's subscription and plan while members can join (an entitled status on a known plan),
- * else club_inactive. The one check for making and redeeming invites.
- */
-async function openPlan(
-  ctx: Ctx,
-  clubId: string,
-): Promise<{ subscription: Subscription; plan: Plan }> {
-  const subscription = await getEntity(ctx, SubscriptionSchema, keys.subscription(clubId));
-  if (!subscription || !isEntitledStatus(subscription.status)) {
-    throw new ClubDataError('club_inactive');
-  }
-  const plan = await getEntity(ctx, PlanSchema, keys.plan(subscription.planId));
-  if (!plan) throw new ClubDataError('club_inactive');
-  return { subscription, plan };
 }
 
 const clubInviteItems = (ctx: Ctx, clubId: string, inviteId?: string) =>
@@ -179,7 +156,7 @@ export async function redeemInvite(
   if (invite.maxUses !== undefined && invite.uses >= invite.maxUses) {
     throw new ClubDataError('invite_used_up');
   }
-  const { subscription, plan } = await openPlan(ctx, clubId);
+  const open = await openPlan(ctx, clubId);
   // A renewed guest pass keeps the level its app reported before (levels only go up).
   const level = raisedAppLevel(existing?.appLevel, reported);
   const behind = await zoneOnlyAdmits(ctx, clubId, level.appLevel, 'join');
@@ -194,12 +171,7 @@ export async function redeemInvite(
     createdAt: existing?.createdAt ?? now,
     updatedAt: now,
   };
-  const statuses = Object.fromEntries(ENTITLED_SUBSCRIPTION_STATUSES.map((s, i) => [`:s${i}`, s]));
-  const seats = seatChange(clubId, {
-    to: member.role,
-    ...(plan.memberLimit !== undefined ? { seatLimit: plan.memberLimit } : {}),
-    admitsBehind: behind,
-  });
+  const seats = seatChange(clubId, { to: member.role, ...seatLimitOf(open), admitsBehind: behind });
   const unexpired = notExpired(ctx.now());
   const tx: TxItem[] = [
     {
@@ -209,12 +181,7 @@ export async function redeemInvite(
       names: { ...unexpired.names, '#pk': ATTR.PK },
       values: { ...unexpired.values, ':one': 1, ':now': now },
     },
-    {
-      check: keys.subscription(clubId),
-      condition: `#status IN (${Object.keys(statuses).join(', ')}) AND planId = :planId`,
-      names: { '#status': 'status' },
-      values: { ...statuses, ':planId': subscription.planId },
-    },
+    stillOpen(clubId, open),
     { put: memberItem(member), ...memberSlotFree(ctx.now()) },
     ...(seats ? [seats] : []),
   ];

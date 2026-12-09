@@ -122,12 +122,22 @@ export function isEmailStandInName(displayName: string, email: string | undefine
 
 /** Initials shown on map markers, e.g. "JK". */
 export const INITIALS_MAX = 3;
+
+/** Typed initials as they are saved: trimmed, upper case (" js " → "JS"). */
+export const normalizeInitials = (text: string): string => text.trim().toLocaleUpperCase();
+
+/** Initials as written: normalized (normalizeInitials) on every client and the club API, then checked. */
 export const initialsSchema = z
   .string()
-  .regex(new RegExp(`^[\\p{L}\\p{N}]{1,${INITIALS_MAX}}$`, 'u'))
-  .refine((initials) => utf8Length(initials) <= RADIO_NAME_BYTES.short, {
-    message: 'initials must fit the radio short name',
-  });
+  .transform(normalizeInitials)
+  .pipe(
+    z
+      .string()
+      .regex(new RegExp(`^[\\p{L}\\p{N}]{1,${INITIALS_MAX}}$`, 'u'))
+      .refine((initials) => utf8Length(initials) <= RADIO_NAME_BYTES.short, {
+        message: 'initials must fit the radio short name',
+      }),
+  );
 
 /**
  * Initials as stored. Read leniently, like storedDisplayNameSchema, so initials saved before

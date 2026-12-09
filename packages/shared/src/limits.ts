@@ -12,3 +12,26 @@ export const PLACE_NAME_MAX = 60;
  * "Properties"; proposed default, open question 4 of docs/research/properties-zones-privacy).
  */
 export const PROPERTIES_PER_CLUB_MAX = 20;
+
+/**
+ * Caps on a drawn shape (a GeoJSON Polygon or MultiPolygon: a property line or a zone), checked by
+ * the polygon schema (fields.ts) on every request and read. They keep a property or zone item far
+ * under DynamoDB's 400 KB item limit: `positions` [lon, lat] pairs take some 25 bytes each stored,
+ * about 50 KB at the cap, whatever the rings.
+ */
+export const SHAPE_LIMITS = {
+  /** Corners in one ring (outer ring or hole); its closing repeat comes on top. */
+  ringCorners: 500,
+  /** Rings in one polygon: its outer ring and its holes. */
+  rings: 10,
+  /** Polygons in one MultiPolygon. */
+  parts: 10,
+  /** [lon, lat] positions in the whole shape, every ring and part counted. */
+  positions: 2_000,
+} as const;
+
+/**
+ * Largest club API request body, in bytes: a shape at SHAPE_LIMITS is under 100 KB of JSON, and
+ * a body this size still fits one DynamoDB item (400 KB). A bigger body is refused as invalid.
+ */
+export const REQUEST_BODY_MAX_BYTES = 256 * 1024;

@@ -1,10 +1,22 @@
-import { idSchema } from '@huntclub/shared';
+import { idSchema, userIdSchema } from '@huntclub/shared';
+import type { z } from 'zod';
+
+/**
+ * The schema of each `:param` a route may name (API_PATHS). A user is a Cognito `sub`
+ * (userIdSchema), everything else a UUID. A param not listed here matches nothing.
+ */
+export const PARAM_SCHEMAS: Readonly<Record<string, z.ZodType<string>>> = {
+  clubId: idSchema,
+  userId: userIdSchema,
+  inviteId: idSchema,
+  id: idSchema,
+};
 
 export type Method = 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE';
 
 export interface Route<C> {
   method: Method;
-  /** e.g. `/clubs/:clubId/stands/:id`. Every `:param` must be a UUID. */
+  /** e.g. `/clubs/:clubId/stands/:id`. Every `:param` is checked by its PARAM_SCHEMAS entry. */
   path: string;
   /** `public` routes run without a token (only the plan list). */
   access?: 'public';
@@ -19,7 +31,7 @@ export type Match<C> =
   | { route: Route<C>; params: Record<string, string> }
   | { route?: undefined; methodNotAllowed: boolean };
 
-/** Finds the route for a request; params that aren't UUIDs don't match. */
+/** Finds the route for a request; a param its schema (PARAM_SCHEMAS) refuses doesn't match. */
 export function matchRoute<C>(routes: readonly Route<C>[], method: string, path: string): Match<C> {
   const parts = path.replace(/\/+$/, '').split('/');
   let pathMatched = false;
@@ -30,8 +42,9 @@ export function matchRoute<C>(routes: readonly Route<C>[], method: string, path:
     const ok = pattern.every((seg, i) => {
       const part = parts[i]!;
       if (!seg.startsWith(':')) return seg === part;
-      params[seg.slice(1)] = part;
-      return idSchema.safeParse(part).success;
+      const name = seg.slice(1);
+      params[name] = part;
+      return PARAM_SCHEMAS[name]?.safeParse(part).success ?? false;
     });
     if (!ok) continue;
     if (route.method === method) return { route, params };

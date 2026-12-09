@@ -35,7 +35,7 @@ import { authorizeClub, authorizeService, fromItem, getEntity, notFound, validat
 import { memberItem } from './members';
 import { BEHIND_ADMITS, SEAT_ATTRS, initialSeats } from './seats';
 import { ClubBillingSchema, knownSubscriptionIds } from './billing';
-import { clubView, saveOldAppLine } from './properties';
+import { checkOldAppLine, clubView, saveOldAppLine } from './properties';
 
 /** The provisioning Lambda's input: the club plus its first admin. */
 export const ClubProvisionSchema = ClubCreateRequestSchema.extend({
@@ -143,6 +143,12 @@ export async function updateClub(
   const access = await authorizeClub(ctx, actor, clubId, 'updateClub');
   const { boundary, ...fields } = validate(ClubUpdateSchema, patch);
   if (fields.locationPolicy !== undefined) authorize(access, 'setLocationPolicy');
+  if (boundary) {
+    // The line is judged first: a refused one leaves the name and the rest unchanged.
+    const club = await getEntity(ctx, ClubSchema, keys.club(clubId));
+    if (!club) throw notFound();
+    await checkOldAppLine(ctx, actor, clubId, { name: fields.name ?? club.name }, boundary);
+  }
   const guard = fields.locationPolicy === 'zone' ? await readyForZoneOnly(ctx, clubId) : undefined;
   const set = setFields(fields, ctx.nowIso());
   let item;
