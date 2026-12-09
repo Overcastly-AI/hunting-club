@@ -40,8 +40,8 @@ export const sheetFrame = cn(
 );
 
 /**
- * The sheet's handle row: the 48 px handle zone with its summary, a chip and Show more (the kit's
- * touch floor). pt-2: the peek's 56 holds the 48 px row under the grabber.
+ * The sheet's handle row: the 48 px handle zone with its summary, a chip (its 48 px hit area
+ * whole inside the row) and Show more (the kit's touch floor). pt-2: the peek's 56 holds the 48 px row under the grabber.
  */
 export const sheetHandle =
   'relative flex min-h-(--map-chrome-sheet-handle) flex-none items-center gap-2 pt-2 pr-2 pl-4 short:py-0';
@@ -85,12 +85,9 @@ export const mapFade = cn(
 export const topLeft =
   'absolute top-(--map-chrome-inset) left-[calc(var(--map-chrome-inset)+var(--map-pill-shift,0px))] z-2';
 
-/**
- * The top pill's surface: the HUD, round, 36 tall on desktop and on touch the touch floor's 48
- * (WEB_TOUCH_FLOOR_CONTROLS `pill`: UAT 2026-12-09 measured its hit area 45 to 47), tabular.
- */
+/** The top pill's surface: the HUD, round, 36 tall on desktop and 40 on touch, tabular. */
 export const pillSurface = cn(
-  'inline-flex h-pill touch:min-h-hit items-center gap-2 rounded-full px-3 text-pill text-foreground tabular-nums touch:px-3.5',
+  'inline-flex h-pill items-center gap-2 rounded-full px-3 text-pill text-foreground tabular-nums touch:px-3.5',
   hudSurface,
 );
 

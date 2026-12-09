@@ -8,8 +8,7 @@ import { cn } from '../lib/utils';
  * Badge (redesign spec 5): 22 tall, 13/500, radius md. Tone badges carry an icon (14) and a word:
  * status is never colour alone. `count` is the 20 tall tabular count. A badge that is a control
  * (`asChild` over a button or link: a chip such as My club's "2 need you") keeps its shape and
- * takes the 48 x 48 touch hit area and the focus ring (UI review 2026-12-09, second pass), drawn
- * 48 tall on touch (the touch floor, as Button: UAT 2026-12-09 measured the hit area 45).
+ * takes the 48 x 48 touch hit area and the focus ring (UI review 2026-12-09, second pass).
  */
 export const badgeVariants = cva(
   'inline-flex w-fit shrink-0 items-center justify-center gap-1 whitespace-nowrap rounded-md border border-transparent text-badge [&>svg]:pointer-events-none [&>svg]:size-badge-icon',
@@ -46,8 +45,7 @@ export function Badge({
       data-slot="badge"
       className={cn(
         badgeVariants({ variant, size }),
-        // A chip is on the touch floor (WEB_TOUCH_FLOOR_CONTROLS `chip`): a 48 px box on touch.
-        asChild && [touchHit, focusRing, 'cursor-pointer touch:min-h-hit'],
+        asChild && [touchHit, focusRing, 'cursor-pointer'],
         className,
       )}
       {...props}

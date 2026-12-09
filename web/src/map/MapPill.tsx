@@ -1,4 +1,4 @@
-// The map's one top pill (redesign spec 6.4, 6.5): the HUD, round, 36 tall on a desktop and 48 on
+// The map's one top pill (redesign spec 6.4, 6.5): the HUD, round, 36 tall on a desktop and 40 on
 // touch, at the map's top left. On the web it shows the next time only (nextTimeReadout: "Sunset
 // in 2h", "Sunset 4:35 PM" or when the overdue alert goes out), since the sidebar or the tab bar
 // already names the club, and no "N out" (positions only ever travel over the mesh). It is the

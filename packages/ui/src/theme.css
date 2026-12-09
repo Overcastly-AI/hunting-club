@@ -231,7 +231,6 @@
   --ui-tabs: 36px;
   --ui-tabs-trigger: 30px;
   --ui-badge: 22px;
-  --ui-chip: 22px;
   --ui-badge-icon: 14px;
   --ui-count: 20px;
   --ui-table-head: 36px;
@@ -446,7 +445,6 @@
   --spacing-tabs: var(--ui-tabs);
   --spacing-tabs-trigger: var(--ui-tabs-trigger);
   --spacing-badge: var(--ui-badge);
-  --spacing-chip: var(--ui-chip);
   --spacing-badge-icon: var(--ui-badge-icon);
   --spacing-count: var(--ui-count);
   --spacing-table-head: var(--ui-table-head);
