@@ -406,11 +406,22 @@ describe('the loading placeholder on a phone', () => {
       const { container } = render(<Loading layout={layout} />);
       act(() => vi.advanceTimersByTime(SKELETON_DELAY_MS));
       const root = container.querySelector<HTMLElement>('[data-slot="loading"]')!;
+      // The placeholder's own boxes: a page's own frame in it (a Card, the header's place:
+      // billingCards.tsx, PageHeaderShape) is the page's layout, measured in the browser at 375
+      // and 390 (shoot.ts: no horizontal scroll, the same card tops loading and loaded).
+      const own = (el: HTMLElement) =>
+        el.closest(
+          '[data-slot]:not([data-slot="loading"]):not([data-slot="skeleton"]), [data-shape="heading"]',
+        ) === null;
       // An auto grid track grows to its content's min-content width; minmax(0, 1fr) does not.
-      const grids = [root, ...root.querySelectorAll<HTMLElement>('.grid')];
-      for (const grid of grids) expect(grid.classList).toContain('grid-cols-1');
+      const grids = [root, ...root.querySelectorAll<HTMLElement>('.grid')].filter(own);
+      for (const grid of grids)
+        expect(
+          grid.classList.contains('grid-cols-1') ||
+            grid.classList.contains('grid-cols-[minmax(0,1fr)]'),
+        ).toBe(true);
       // Flex rows and fixed-width shapes can shrink below their set width.
-      for (const row of root.querySelectorAll<HTMLElement>('.flex'))
+      for (const row of [...root.querySelectorAll<HTMLElement>('.flex')].filter(own))
         expect(row.classList).toContain('min-w-0');
       for (const shape of root.querySelectorAll<HTMLElement>('[data-slot="skeleton"]')) {
         const fixed = [...shape.classList].some((c) => /^w-\d+$/.test(c));

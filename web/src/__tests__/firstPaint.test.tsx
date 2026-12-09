@@ -7,6 +7,8 @@ import { render } from '@testing-library/react';
 import { firstPaint, firstPaintFiles, ROOT_ELEMENT } from '../../first-paint';
 import { continueLoadingRun, Loading } from '../components/Loading';
 import {
+  APP_STYLE_ATTRIBUTE,
+  applyAppStyles,
   endFirstPaint,
   FIRST_PAINT_ATTRIBUTE,
   FIRST_PAINT_PAGE_ATTRIBUTE,
@@ -133,16 +135,77 @@ describe('the hand-over', () => {
     expect(container.querySelector('[data-shape="billing"]')).toBeTruthy();
   });
 
-  it('writes the markup into #root and links its files right after the theme bootstrap', () => {
+  it('writes the markup into #root, links its files right after the theme bootstrap, and loads the app’s stylesheets without blocking', () => {
     const plugin = firstPaint();
     (plugin.configResolved as unknown as (c: object) => void)({ base: '/app/' });
     const theme = '<script src="/app/assets/theme-0123456789.js"></script>';
+    // The app's stylesheets: a rule the placeholder uses, one it never can, and a token.
+    const appCss = [
+      '@layer utilities{.h-lh{height:1lh}.not-in-the-markup{color:red}}',
+      ':root{--canvas:#000}',
+    ];
+    const links = [
+      '<link rel="stylesheet" crossorigin href="/app/assets/index-abc.css">',
+      '<link rel="stylesheet" href="/app/assets/global-def.css">',
+    ];
+    const bundle = {
+      'assets/index-abc.css': { type: 'asset', source: appCss[0] },
+      'assets/global-def.css': { type: 'asset', source: new TextEncoder().encode(appCss[1]) },
+    };
     const out = (
-      plugin.transformIndexHtml as unknown as { handler: (h: string) => string }
-    ).handler(`<head>${theme}<meta charset="UTF-8" /></head><body>${ROOT_ELEMENT}</body>`);
-    const { js, css } = firstPaintFiles();
+      plugin.transformIndexHtml as unknown as {
+        handler: (h: string, ctx: { bundle: object }) => string;
+      }
+    ).handler(
+      `<head>${theme}<meta charset="UTF-8" />${links.join('')}</head><body>${ROOT_ELEMENT}</body>`,
+      { bundle },
+    );
+    const { js, css } = firstPaintFiles(appCss);
     expect(out.indexOf(`/app/${js.fileName}`)).toBeGreaterThan(out.indexOf(theme));
     expect(out.indexOf(`/app/${css.fileName}`)).toBeLessThan(out.indexOf('<meta charset'));
     expect(out).toContain(`<div id="root">${firstPaintHtml()}</div>`);
+    // The first paint's is the one render-blocking stylesheet; the app's load as print, and the
+    // tokens, which it holds whole, are not asked for twice.
+    expect(out.match(/<link rel="stylesheet"[^>]*>/g)).toEqual([
+      `<link rel="stylesheet" href="/app/${css.fileName}">`,
+      `<link rel="stylesheet" crossorigin href="/app/assets/index-abc.css" media="print" ${APP_STYLE_ATTRIBUTE}>`,
+    ]);
+    expect(css.source).toContain('.h-lh{height:1lh}');
+    expect(css.source).not.toContain('not-in-the-markup');
+    expect(css.source).toContain(':root{--canvas:#000}');
+    expect(css.source).toContain(firstPaintCss());
+  });
+});
+
+describe("the app's stylesheets", () => {
+  afterEach(() =>
+    document.head.querySelectorAll(`[${APP_STYLE_ATTRIBUTE}]`).forEach((l) => l.remove()),
+  );
+
+  /** A print link as index.html carries it; jsdom never loads it (no sheet until `load`). */
+  function appLink() {
+    const link = document.createElement('link');
+    link.rel = 'stylesheet';
+    link.media = 'print';
+    link.setAttribute(APP_STYLE_ATTRIBUTE, '');
+    document.head.append(link);
+    return link;
+  }
+
+  it('turns each on once it has loaded (or failed), and only then lets React draw', async () => {
+    const [loaded, failed] = [appLink(), appLink()];
+    let on = false;
+    const done = applyAppStyles().then(() => (on = true));
+    await Promise.resolve();
+    expect(on).toBe(false);
+    expect(loaded.media).toBe('print');
+    loaded.dispatchEvent(new Event('load'));
+    failed.dispatchEvent(new Event('error'));
+    await done;
+    expect([loaded.media, failed.media]).toEqual(['all', 'all']);
+  });
+
+  it('resolves at once where there are none (vite dev)', async () => {
+    await expect(applyAppStyles()).resolves.toBeUndefined();
   });
 });

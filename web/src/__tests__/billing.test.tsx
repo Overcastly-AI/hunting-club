@@ -5,9 +5,11 @@ import {
   SUBSCRIPTION_STATUS_LABELS,
   type Subscription,
 } from '@huntclub/shared';
-import { screen, within } from '@testing-library/react';
+import { render, screen, within } from '@testing-library/react';
 import { formatDate } from '../format';
+import { continueLoadingRun, Loading } from '../components/Loading';
 import { MESH_STAYS_FREE, NO_INVOICES, SUBSCRIPTION_STRIP } from '../pages/Billing';
+import { BILLING_CARD_ATTRIBUTE } from '../pages/billingCards';
 import { renderSignedIn } from '../testing/app';
 import { sampleData } from '../testing/fakeClubApi';
 import { statCells } from '../testing/stats';
@@ -168,6 +170,44 @@ describe('Billing states', () => {
       const view = await billing(change);
       expect(screen.getByText(MESH_STAYS_FREE)).toBeTruthy();
       view.unmount();
+    }
+  });
+});
+
+// UI review 2026-12-09, round 3: the placeholder's cards were shorter than the page's, so the
+// page jumped twice on a cold load. The browser measures the tops (shoot.ts, first-paint); here
+// the placeholder is held to the page's own frames, box for box.
+describe("Billing's placeholder", () => {
+  /** Every box of a card with its classes, leaving out what the words and values draw. */
+  const frame = (card: Element) =>
+    [card, ...card.querySelectorAll('*')]
+      .filter(
+        (el) =>
+          !el.closest(
+            '[data-shape="words"], [data-shape="line"], [data-slot="badge"], [data-slot="button"], [data-slot="plan-price"] *, svg',
+          ),
+      )
+      .map((el) => `${el.tagName.toLowerCase()} ${el.getAttribute('class') ?? ''}`);
+  const cards = (root: ParentNode) =>
+    Object.fromEntries(
+      [...root.querySelectorAll(`[${BILLING_CARD_ATTRIBUTE}]`)].map((card) => [
+        card.getAttribute(BILLING_CARD_ATTRIBUTE),
+        frame(card),
+      ]),
+    );
+
+  it("draws a paid club's cards, row for row: Status, Plan and price, the date, Manage subscription, and the invoices' empty state", async () => {
+    await billing({});
+    const page = cards(document);
+    continueLoadingRun();
+    const { container } = render(<Loading layout="billing" />);
+    const shape = cards(container);
+    expect(Object.keys(shape)).toEqual(['plan', 'invoices']);
+    expect(shape).toEqual(page);
+    // Its words and values are placeholders, hidden from screen readers.
+    for (const card of container.querySelectorAll(`[${BILLING_CARD_ATTRIBUTE}]`)) {
+      expect(card.getAttribute('aria-hidden')).toBe('true');
+      expect(within(card as HTMLElement).queryAllByRole('heading')).toHaveLength(0);
     }
   });
 });

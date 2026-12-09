@@ -23,6 +23,7 @@ import { CUSTOM_RANGE } from '../pages/Harvests';
 import { SAMPLE_PACK } from '@huntclub/shared/sample';
 import { openAt, renderSignedIn } from '../testing/app';
 import { BILLING_GRID, PAGE_GUTTER_X, SHELL_INSET } from '../shell/layout';
+import { BILLING_CARD_ATTRIBUTE } from '../pages/billingCards';
 import { ShellSkeleton } from '../shell/ShellSkeleton';
 import { hasKeptSession } from '../tokenStore';
 import { sheetFrame } from '../map/classes';
@@ -218,9 +219,14 @@ describe('loading', () => {
     vi.useFakeTimers();
     const { container } = render(<Loading layout="billing" />);
     act(() => vi.advanceTimersByTime(SKELETON_DELAY_MS));
-    const grid = container.querySelector<HTMLElement>('[data-shape="billing"]')!;
+    const layout = container.querySelector<HTMLElement>('[data-shape="billing"]')!;
+    const grid = layout.querySelector<HTMLElement>(':scope > div')!;
     for (const c of BILLING_GRID.split(' ')) expect(grid.classList).toContain(c);
-    expect(grid.querySelectorAll(':scope > [data-shape="card"]')).toHaveLength(2);
+    expect(
+      [...grid.querySelectorAll(`[${BILLING_CARD_ATTRIBUTE}]`)].map((card) =>
+        card.getAttribute(BILLING_CARD_ATTRIBUTE),
+      ),
+    ).toEqual(['plan', 'invoices']);
   });
 
   it('draws skeleton table rows at the table row height, and keeps every skeleton still under reduced motion', () => {

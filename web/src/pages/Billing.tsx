@@ -15,22 +15,12 @@ import {
 import { Alert, AlertDescription, AlertTitle } from '@huntclub/ui/components/alert';
 import { Button } from '@huntclub/ui/components/button';
 import { Card, CardContent, CardFooter, CardHeader, CardTitle } from '@huntclub/ui/components/card';
-import {
-  CircleAlert,
-  CreditCard,
-  ExternalLink,
-  Info,
-  Radio,
-  Receipt,
-  TriangleAlert,
-  type LucideIcon,
-} from 'lucide-react';
+import { CircleAlert, CreditCard, Info, Radio, TriangleAlert, type LucideIcon } from 'lucide-react';
 import { Fragment, useState, type ReactNode } from 'react';
 import type { ClubApi } from '../api/types';
 import { billingAlert, clubStatus, planLabel, type PlanPrice } from '../billingStatus';
 import { BusyButton } from '../components/BusyButton';
 import { ChoiceGroup } from '../components/ChoiceGroup';
-import { EmptyState } from '../components/EmptyState';
 import { FactList } from '../components/FactList';
 import { formError, formNote } from '../components/formText';
 import { Loadable } from '../components/Loadable';
@@ -40,7 +30,16 @@ import { useAsync } from '../components/useAsync';
 import { formatDate } from '../format';
 import { navigateTo } from '../navigate';
 import { pageHref } from '../shell/routes';
-import { BILLING_GRID } from '../shell/layout';
+import {
+  BillingLayout,
+  InvoicesCard,
+  MANAGE_SUBSCRIPTION,
+  ManageIcon,
+  PLAN_FACTS,
+  PlanCardFrame,
+  PlanValue,
+  RENEWS_ON,
+} from './billingCards';
 
 /** Billing never touches the mesh: said on every state of the page. */
 export const MESH_STAYS_FREE =
@@ -49,11 +48,7 @@ export const MESH_STAYS_FREE =
 /** The plan's facts' name (Status, Plan and the next date). */
 export const SUBSCRIPTION_STRIP = 'Subscription';
 
-/** The invoice list's empty state: invoices are not listed on the web yet. */
-export const NO_INVOICES = {
-  title: 'No invoices yet',
-  line: 'Invoices appear here once payments are set up.',
-} as const;
+export { NO_INVOICES } from './billingCards';
 
 /**
  * The club's plan and invoices (redesign spec 6.6): two columns on a desktop (the plan 1fr, the
@@ -76,18 +71,18 @@ export function Billing(props: { api: ClubApi }) {
     <Page title="Billing" description="Your club's plan, payment and invoices.">
       <Loadable state={billing} noClub={<PlansBeforeClub />} skeleton="billing">
         {([sub, plans, trial]) => (
-          <div className="grid grid-cols-[minmax(0,1fr)] gap-4">
-            {sub ? attention(sub, entitlementFor(sub.clubId, sub).featuresUntil) : null}
-            <div className={BILLING_GRID}>
-              <div className="grid grid-cols-[minmax(0,1fr)] gap-4">
+          <BillingLayout
+            notice={sub ? attention(sub, entitlementFor(sub.clubId, sub).featuresUntil) : null}
+            plan={
+              <>
                 <PlanCard api={props.api} subscription={sub} plans={plans} trial={trial} />
                 {sub && isEntitledStatus(sub.status) ? null : (
                   <Pay api={props.api} plans={plans} trial={trial} />
                 )}
-              </div>
-              <Invoices />
-            </div>
-          </div>
+              </>
+            }
+            invoices={<InvoicesCard />}
+          />
         )}
       </Loadable>
       <p className="mt-6 flex items-center gap-2 text-small text-muted-foreground">
@@ -138,7 +133,7 @@ function dateLabel(sub: Subscription): string {
   if (sub.status === 'trialing') return 'Free trial ends';
   // A missed payment: the date has passed, so it never reads as a renewal still to come.
   if (billingAlert(sub) === 'pastDue') return 'Payment was due';
-  return sub.cancelAtPeriodEnd || sub.status === 'canceled' ? 'Ends on' : 'Renews on';
+  return sub.cancelAtPeriodEnd || sub.status === 'canceled' ? 'Ends on' : RENEWS_ON;
 }
 
 const ALERT_ICONS: Record<'warning' | 'destructive' | 'info', LucideIcon> = {
@@ -237,16 +232,11 @@ function PlanCard(props: {
   const status = clubStatus(subscription, now);
   const plan = planLabel(subscription, props.plans);
   return (
-    <Card>
-      <CardHeader>
-        <CardTitle role="heading" aria-level={2}>
-          Club plan
-        </CardTitle>
-      </CardHeader>
-      <CardContent>
+    <PlanCardFrame
+      facts={
         <FactList
           label={SUBSCRIPTION_STRIP}
-          className="grid gap-4"
+          className={PLAN_FACTS}
           facts={[
             {
               label: 'Status',
@@ -259,12 +249,7 @@ function PlanCard(props: {
             },
             {
               label: 'Plan',
-              value: (
-                <span className="grid gap-0.5">
-                  {plan.value}
-                  <PlanPrices prices={plan.prices} />
-                </span>
-              ),
+              value: <PlanValue name={plan.value} prices={<PlanPrices prices={plan.prices} />} />,
               hint: plan.hint,
             },
             // While trialing, paidThrough is the trial's end.
@@ -276,47 +261,21 @@ function PlanCard(props: {
             },
           ]}
         />
-      </CardContent>
-      <CardFooter className="flex-col items-start">
-        <ManageSubscription api={props.api} />
-      </CardFooter>
-    </Card>
+      }
+      footer={<ManageSubscription api={props.api} />}
+    />
   );
 }
 
 /** "$100 / year" under the plan's name: the amount in tabular figures, its cycle muted. */
 function PlanPrices(props: { prices: readonly PlanPrice[] }) {
-  return (
-    <span data-slot="plan-price" className="text-stat tabular-nums">
-      {props.prices.map((price, i) => (
-        <Fragment key={price.per}>
-          {i ? <span className="text-body font-normal text-muted-foreground"> or </span> : null}
-          {price.amount}
-          <span className="text-body font-normal text-muted-foreground"> / {price.per}</span>
-        </Fragment>
-      ))}
-    </span>
-  );
-}
-
-/** Invoices: not listed on the web yet, so an empty state says when they will be. */
-function Invoices() {
-  return (
-    <section aria-labelledby="invoices">
-      <Card>
-        <CardHeader>
-          <CardTitle id="invoices" role="heading" aria-level={2}>
-            Invoices
-          </CardTitle>
-        </CardHeader>
-        <CardContent>
-          <EmptyState icon={Receipt} title={NO_INVOICES.title} titleAs="h3">
-            {NO_INVOICES.line}
-          </EmptyState>
-        </CardContent>
-      </Card>
-    </section>
-  );
+  return props.prices.map((price, i) => (
+    <Fragment key={price.per}>
+      {i ? <span className="text-body font-normal text-muted-foreground"> or </span> : null}
+      {price.amount}
+      <span className="text-body font-normal text-muted-foreground"> / {price.per}</span>
+    </Fragment>
+  ));
 }
 
 type RedirectError = 'not_configured' | 'subscribed' | 'failed';
@@ -367,10 +326,10 @@ function ManageSubscription(props: { api: ClubApi }) {
         variant="outline"
         busy={portal.busy}
         busyLabel="Opening…"
-        icon={<ExternalLink aria-hidden />}
+        icon={<ManageIcon aria-hidden />}
         onClick={() => void portal.go(() => props.api.openBillingPortal())}
       >
-        Manage subscription
+        {MANAGE_SUBSCRIPTION}
       </BusyButton>
       {portal.alert}
     </>

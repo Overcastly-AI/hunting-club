@@ -14,22 +14,61 @@ export interface Fact {
  */
 export function FactList(props: { label: string; facts: readonly Fact[]; className?: string }) {
   return (
-    <ul
-      aria-label={props.label}
-      data-slot="fact-list"
-      className={cn('m-0 flex list-none flex-wrap gap-x-8 gap-y-3 p-0', props.className)}
-    >
+    <FactFrame aria-label={props.label} className={props.className}>
       {props.facts.map((fact) => (
-        <li key={fact.label} className="grid min-w-0 content-start gap-0.5">
-          <span className="text-small text-muted-foreground">{fact.label}</span>
-          <span className="text-body font-medium tabular-nums">{fact.value}</span>
-          {fact.hint ? (
-            <span data-slot="fact-hint" className="max-w-[40ch] text-small text-muted-foreground">
-              {fact.hint}
-            </span>
-          ) : null}
-        </li>
+        <FactItem key={fact.label} {...fact} />
       ))}
-    </ul>
+    </FactFrame>
+  );
+}
+
+/**
+ * A FactList's place while its facts load: the same list and rows, each label and value a
+ * placeholder (`facts`, in the shapes' own text styles), so the rows stand as the facts will.
+ */
+export function FactListShape(props: {
+  facts: readonly { label: ReactNode; value: ReactNode }[];
+  className?: string;
+}) {
+  return (
+    <FactFrame aria-hidden className={props.className}>
+      {props.facts.map((fact, i) => (
+        <FactItem key={i} {...fact} />
+      ))}
+    </FactFrame>
+  );
+}
+
+function FactFrame(props: {
+  'aria-label'?: string;
+  'aria-hidden'?: boolean;
+  className?: string | undefined;
+  children: ReactNode;
+}) {
+  const { className, ...rest } = props;
+  return (
+    <ul
+      data-slot="fact-list"
+      className={cn('m-0 flex list-none flex-wrap gap-x-8 gap-y-3 p-0', className)}
+      {...rest}
+    />
+  );
+}
+
+function FactItem(fact: { label: ReactNode; value: ReactNode; hint?: ReactNode }) {
+  return (
+    <li className="grid min-w-0 content-start gap-0.5">
+      <span className="text-small text-muted-foreground">{fact.label}</span>
+      {/* At least a line tall, a Badge centred in it: the row's height never hangs on the
+          font's metrics (one px moved when Archivo replaced the fallback, UI review 2026-12-09). */}
+      <span className="flex min-h-lh min-w-0 items-center text-body font-medium tabular-nums">
+        {fact.value}
+      </span>
+      {fact.hint ? (
+        <span data-slot="fact-hint" className="max-w-[40ch] text-small text-muted-foreground">
+          {fact.hint}
+        </span>
+      ) : null}
+    </li>
   );
 }

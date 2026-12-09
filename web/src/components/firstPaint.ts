@@ -2,7 +2,10 @@
 // layout itself, written at build time from ShellSkeleton (../shell/firstPaintBuild.tsx), so a
 // cold load paints the shell, its tab bar and the page's placeholder before any of the app's
 // code has run. A blocking script (firstPaintJs, its own file: the CSP is script-src 'self')
-// names the page to show on <html>; React replaces the markup when it mounts.
+// names the page to show on <html>; React replaces the markup when it mounts. Its stylesheet is
+// the page's only render-blocking one (UI review 2026-12-09, round 3: the app's stylesheet held
+// the first paint behind the app's modules on slow 3G): the app's own stylesheets load without
+// blocking (media="print", APP_STYLE_ATTRIBUTE) and come on (applyAppStyles) before React draws.
 import { MAP_STYLE_ATTRIBUTE } from '@huntclub/design';
 import { createContext } from 'react';
 
@@ -30,4 +33,34 @@ export const firstPaintShown = (doc: Document = document): boolean =>
 export function endFirstPaint(doc: Document = document): void {
   doc.documentElement.removeAttribute(FIRST_PAINT_ATTRIBUTE);
   doc.documentElement.removeAttribute(MAP_STYLE_ATTRIBUTE);
+}
+
+/**
+ * On each of the app's own stylesheet links in index.html (first-paint.ts): it loads as
+ * media="print", which never blocks rendering, and applyAppStyles turns it on before React
+ * draws (no inline handler: the CSP is script-src 'self').
+ */
+export const APP_STYLE_ATTRIBUTE = 'data-app-style';
+
+/**
+ * Turns the app's stylesheets on once each has loaded (or failed), so React never draws before
+ * its styles: the first paint's own stylesheet holds only what its placeholder uses. Resolves at
+ * once where there are none (`vite dev`, tests).
+ */
+export function applyAppStyles(doc: Document = document): Promise<void> {
+  const links = [...doc.querySelectorAll<HTMLLinkElement>(`link[${APP_STYLE_ATTRIBUTE}]`)];
+  return Promise.all(
+    links.map(
+      (link) =>
+        new Promise<void>((done) => {
+          const on = () => {
+            link.media = 'all';
+            done();
+          };
+          if (link.sheet) return on();
+          link.addEventListener('load', on, { once: true });
+          link.addEventListener('error', on, { once: true });
+        }),
+    ),
+  ).then(() => undefined);
 }

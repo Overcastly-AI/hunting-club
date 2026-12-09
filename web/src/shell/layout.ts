@@ -38,10 +38,11 @@ export const PLACES_MAP_PANE =
 
 /**
  * Billing's two columns beside the sidebar (the plan and its payment, then the invoices); one
- * column on a phone. Its loading placeholder takes the same grid.
+ * column on a phone, never wider than it. Its loading placeholder is the same layout
+ * (pages/billingCards.tsx).
  */
 export const BILLING_GRID =
-  'grid items-start gap-4 docked:grid-cols-[minmax(0,1fr)_minmax(0,1.4fr)]';
+  'grid grid-cols-[minmax(0,1fr)] items-start gap-4 docked:grid-cols-[minmax(0,1fr)_minmax(0,1.4fr)]';
 
 /**
  * The shell's inset around every page (Shell, and its placeholder ShellSkeleton): on a phone clear

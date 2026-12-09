@@ -4,8 +4,17 @@
 // React replaces when it mounts; its stylesheet and its script, each a fingerprinted file linked
 // from <head> (no inline style or script: the CSP stays style-src and script-src 'self'). The
 // script runs after the theme bootstrap (theme-bootstrap.ts), before the body is parsed.
+//
+// Its stylesheet is the page's only render-blocking one (round 3: the app's 80 KB stylesheet
+// shared slow 3G with the app's modules and held the first paint to 2.6-3.0 s): the rules of the
+// app's own stylesheets that the placeholder's markup uses (css-subset.ts), then which page's
+// placeholder shows. The app's stylesheets are linked media="print" with APP_STYLE_ATTRIBUTE,
+// so they load without blocking, and the app turns them on before React draws (applyAppStyles);
+// one the placeholder uses whole (the token stylesheet) is in it and is not linked twice.
 import { createHash } from 'node:crypto';
-import type { Plugin } from 'vite';
+import type { IndexHtmlTransformContext, Plugin } from 'vite';
+import { classesIn, subsetCss } from './css-subset';
+import { APP_STYLE_ATTRIBUTE } from './src/components/firstPaint';
 import { firstPaintCss, firstPaintHtml, firstPaintJs } from './src/shell/firstPaintBuild';
 
 /** The empty root index.html carries, which the build fills. */
@@ -14,43 +23,86 @@ export const ROOT_ELEMENT = '<div id="root"></div>';
 const fingerprint = (name: string, source: string, ext: string) =>
   `assets/${name}-${createHash('sha256').update(source).digest('hex').slice(0, 10)}.${ext}`;
 
-/** The first paint's files, named by their content so index.html can link them before they are written. */
-export function firstPaintFiles() {
+/** A stylesheet link in index.html (Vite's for the app's CSS, global-stylesheet.ts's). */
+const STYLESHEET_LINK = /<link rel="stylesheet"((?: crossorigin)?) href="([^"]+)">/g;
+
+/**
+ * The first paint's stylesheet: what its markup uses of the app's stylesheets (`appCss`, in
+ * index.html's order), then which page's placeholder shows; and which of the app's stylesheets
+ * it holds whole (`whole`, by index).
+ */
+export function firstPaintStylesheet(appCss: readonly string[]) {
+  const classes = classesIn(firstPaintHtml());
+  const used = appCss.map((css) => subsetCss(css, classes));
+  return {
+    css: `${used.map((u) => u.css).join('\n')}\n${firstPaintCss()}\n`,
+    whole: used.map((u) => u.whole),
+  };
+}
+
+/**
+ * The first paint's files, named by their content so index.html can link them, and which of
+ * the app's stylesheets its own holds whole (firstPaintStylesheet).
+ */
+export function firstPaintFiles(appCss: readonly string[]) {
   const js = firstPaintJs();
-  const css = firstPaintCss();
+  const { css, whole } = firstPaintStylesheet(appCss);
   return {
     js: { fileName: fingerprint('first-paint', js, 'js'), source: js },
     css: { fileName: fingerprint('first-paint', css, 'css'), source: css },
+    whole,
   };
+}
+
+/** A built file's text, from the bundle index.html is written beside. */
+function bundled(ctx: IndexHtmlTransformContext | undefined, fileName: string): string {
+  const file = ctx?.bundle?.[fileName];
+  if (!file || file.type !== 'asset') throw new Error(`No ${fileName} in the bundle`);
+  return typeof file.source === 'string' ? file.source : new TextDecoder().decode(file.source);
 }
 
 export function firstPaint(): Plugin {
   let base = '/';
+  let files: ReturnType<typeof firstPaintFiles> | undefined;
   return {
     name: 'huntclub-first-paint',
     apply: 'build',
     configResolved(config) {
       base = config.base;
     },
-    generateBundle() {
-      for (const file of Object.values(firstPaintFiles()))
-        this.emitFile({ type: 'asset', ...file });
+    // After index.html is written (its transform below names the files).
+    generateBundle: {
+      order: 'post',
+      handler() {
+        if (!files) throw new Error('index.html was not transformed');
+        for (const file of [files.js, files.css]) this.emitFile({ type: 'asset', ...file });
+      },
     },
     // After the other plugins: the markup goes into #root, and the script and stylesheet right
     // after the theme bootstrap (first in <head>, theme-bootstrap.ts), whose data-theme the
     // script reads; asked for before the app's modules, so a slow network never holds them.
     transformIndexHtml: {
       order: 'post',
-      handler: (html) => {
+      handler: (html, ctx) => {
         if (!html.includes(ROOT_ELEMENT)) throw new Error(`No ${ROOT_ELEMENT} in index.html`);
         const theme = /<script src="[^"]*\/theme-[0-9a-f]+\.js"><\/script>/.exec(html);
         if (!theme) throw new Error('No theme bootstrap script in index.html');
-        const { js, css } = firstPaintFiles();
+        const links = [...html.matchAll(STYLESHEET_LINK)];
+        if (!links.length) throw new Error('No app stylesheet in index.html');
+        const appCss = links.map(([, , href]) => bundled(ctx, href!.slice(base.length)));
+        files = firstPaintFiles(appCss);
+        const { whole } = files;
+        let link = 0;
         const tags = [
-          `<script src="${base}${js.fileName}"></script>`,
-          `<link rel="stylesheet" href="${base}${css.fileName}">`,
+          `<script src="${base}${files.js.fileName}"></script>`,
+          `<link rel="stylesheet" href="${base}${files.css.fileName}">`,
         ].join('\n    ');
         return html
+          .replace(STYLESHEET_LINK, (_, crossorigin: string, href: string) =>
+            whole[link++]
+              ? ''
+              : `<link rel="stylesheet"${crossorigin} href="${href}" media="print" ${APP_STYLE_ATTRIBUTE}>`,
+          )
           .replace(theme[0], `${theme[0]}\n    ${tags}`)
           .replace(ROOT_ELEMENT, `<div id="root">${firstPaintHtml()}</div>`);
       },
