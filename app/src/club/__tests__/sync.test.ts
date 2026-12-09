@@ -53,6 +53,19 @@ async function db() {
   return d;
 }
 
+it('two Club QR codes scanned at the same moment are both kept', async () => {
+  const d = await db();
+  const other = '00000000-0000-4000-8000-0000000000b2';
+  await Promise.all([
+    joinClubFromLink(d, secrets, clubJoinUrl(), profile, NOW),
+    joinClubFromLink(d, secrets, clubJoinUrl(other), profile, NOW),
+  ]);
+  expect(await loadClubJoinLinks(secrets)).toEqual({
+    [CLUB_ID]: clubJoinUrl(),
+    [other]: clubJoinUrl(other),
+  });
+});
+
 it('joins offline from the link: club, radio key and invite saved, nothing sent', async () => {
   const d = await db();
   expect(await joinClubFromLink(d, secrets, clubJoinUrl(), profile, NOW)).toBe(CLUB_ID);

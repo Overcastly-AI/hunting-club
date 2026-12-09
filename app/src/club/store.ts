@@ -10,6 +10,7 @@ import {
   DEFAULT_LOCATION_POLICY,
   clubLocationPolicy,
   takeTurns,
+  type TakeTurns,
   type Zone,
   type Club,
   type Entitlement,
@@ -513,6 +514,31 @@ async function saveClubSecrets(
   else await secrets.set(key, JSON.stringify(values));
 }
 
+/** Each keystore entry of club secrets changes one update at a time (updateClubSecrets). */
+const clubSecretsTurns = new Map<SecureKey, TakeTurns>();
+
+/**
+ * Changes one keystore entry of club secrets: reads it with `load`, applies `change`, writes it
+ * back. Updates of the same entry take turns, so one never writes back values it read before
+ * another's change (two Club QR scans at once both stay; a scan while a sync waits on the network
+ * keeps its admin-key removal). `change` runs while the entry is held: never wait on the network
+ * in it, nor update the same entry (it would wait for itself).
+ */
+async function updateClubSecrets(
+  secrets: Pick<SecureStorage, 'get' | 'set' | 'delete'>,
+  key: SecureKey,
+  load: (secrets: Pick<SecureStorage, 'get'>) => Promise<ClubSecrets>,
+  change: (values: ClubSecrets) => void,
+): Promise<void> {
+  let inTurn = clubSecretsTurns.get(key);
+  if (!inTurn) clubSecretsTurns.set(key, (inTurn = takeTurns()));
+  await inTurn(async () => {
+    const values = await load(secrets);
+    change(values);
+    await saveClubSecrets(secrets, key, values);
+  });
+}
+
 /** Club id to radio key (base64, as the club API sends it). Keystore only; never log it. */
 export type AdminClubKeys = ClubSecrets;
 
@@ -520,28 +546,15 @@ export type AdminClubKeys = ClubSecrets;
 export const loadAdminClubKeys = (secrets: Pick<SecureStorage, 'get'>): Promise<AdminClubKeys> =>
   loadClubSecrets(secrets, SECURE_KEYS.clubAdminKeys);
 
-/** The phone's one keystore: its admin club keys change one update at a time. */
-const adminClubKeysTurns = takeTurns();
-
 /**
- * Changes the saved admin club keys: reads them, applies `change`, and writes them back only if
- * it changed something. Every writer of them goes through here, and updates take turns, so one
- * never writes back keys it read before another's change (a Club QR scanned while a sync waits on
- * the network keeps its admin-key removal). `change` must not wait on the network: the keys are
- * held while it runs.
+ * Changes the saved admin club keys (sync.ts, and a Club QR scan that replaces one). Every writer
+ * of them goes through here (updateClubSecrets). `change` must not wait on the network.
  */
 export const updateAdminClubKeys = (
   secrets: Pick<SecureStorage, 'get' | 'set' | 'delete'>,
   change: (keys: AdminClubKeys) => void,
 ): Promise<void> =>
-  adminClubKeysTurns(async () => {
-    const keys = await loadAdminClubKeys(secrets);
-    const before = JSON.stringify(keys);
-    change(keys);
-    if (JSON.stringify(keys) !== before) {
-      await saveClubSecrets(secrets, SECURE_KEYS.clubAdminKeys, keys);
-    }
-  });
+  updateClubSecrets(secrets, SECURE_KEYS.clubAdminKeys, loadAdminClubKeys, change);
 
 /** The Club QR code link of a club's channels, decoded; undefined for anything else. */
 function clubLinkOf(link: string): { clubId: string; channelSet: ChannelSet } | undefined {
@@ -580,9 +593,10 @@ export async function saveClubJoinLink(
   clubId: string,
   link: string,
 ): Promise<void> {
-  const links = await loadClubJoinLinks(secrets);
-  links[clubId] = link;
-  await saveClubSecrets(secrets, SECURE_KEYS.clubJoinLinks, links);
+  // The older single link is moved in with the others (loadClubJoinLinks) before it goes.
+  await updateClubSecrets(secrets, SECURE_KEYS.clubJoinLinks, loadClubJoinLinks, (links) => {
+    links[clubId] = link;
+  });
   await secrets.delete(SECURE_KEYS.legacyClubJoinLink);
   await updateAdminClubKeys(secrets, (keys) => {
     delete keys[clubId];
