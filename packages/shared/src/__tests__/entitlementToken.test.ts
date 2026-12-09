@@ -1,4 +1,5 @@
-import { createHash, generateKeyPairSync, randomBytes, sign } from 'node:crypto';
+import { createHash, createPublicKey, generateKeyPairSync, randomBytes, sign } from 'node:crypto';
+import { CLOUD_ENVIRONMENTS, type CloudEnvironment } from '../cloud';
 import { base64UrlDecode, base64UrlEncode } from '../base64url';
 import { ed25519Verify, sha512 } from '../ed25519';
 import { entitlementSigner, testEntitlementSigner } from '../entitlementSigner';
@@ -130,5 +131,17 @@ describe('entitlement tokens', () => {
     expect(() =>
       entitlementSigner(rsa.export({ format: 'pem', type: 'pkcs8' }).toString()),
     ).toThrow('not an Ed25519 private key');
+  });
+});
+
+describe('the cloud environments’ entitlement keys', () => {
+  it.each(Object.entries(CLOUD_ENVIRONMENTS))('%s trusts only Ed25519 public keys', (_, env) => {
+    const keys = (env as CloudEnvironment).entitlementKeys ?? [];
+    expect(keys.length).toBeGreaterThan(0);
+    for (const x of keys) {
+      expect(base64UrlDecode(x)).toHaveLength(32);
+      const key = createPublicKey({ key: { kty: 'OKP', crv: 'Ed25519', x }, format: 'jwk' });
+      expect(key.asymmetricKeyType).toBe('ed25519');
+    }
   });
 });

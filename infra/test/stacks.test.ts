@@ -506,6 +506,11 @@ describe('api stack', () => {
     expect(secretParameterName('dev', 'stripeWebhookSecret')).toBe(
       '/hunt-club-mesh/dev/stripe-webhook-secret',
     );
+    expect(secretParameterName('dev', 'entitlementSigningKey')).toBe(
+      '/hunt-club-mesh/dev/entitlement-signing-key',
+    );
+    // The club API reads (and decrypts) the entitlement signing key from the same list.
+    expect(CLUB_API_SECRETS).toContain('entitlementSigningKey');
   });
 
   it('limits the webhook to billing partitions of the table', () => {

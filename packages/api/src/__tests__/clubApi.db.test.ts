@@ -18,10 +18,12 @@ import {
   REQUEST_BODY_MAX_BYTES,
   SHAPE_LIMITS,
   ZONE_ONLY_UPDATE_TO_JOIN,
+  hasClubFeatures,
   verifyEntitlementToken,
   ZONE_PROBLEMS,
 } from '@huntclub/shared';
-import { testEntitlementSigner } from '@huntclub/shared/entitlement-signer';
+import { entitlementSigner, testEntitlementSigner } from '@huntclub/shared/entitlement-signer';
+import { generateKeyPairSync } from 'node:crypto';
 import { cognitoVerifier } from '../auth';
 import type { StripeApi } from '../billing';
 import { createClubApi, type ClubApiDeps } from '../clubApi';
@@ -481,12 +483,27 @@ describe('billing', () => {
     expect((await call('GET', `/clubs/${oak()}/entitlement`, { as: 'nora' })).status).toBe(403);
   });
 
-  it('signs the entitlement for phones to check offline, with no key yet sends it unsigned', async () => {
-    const signer = testEntitlementSigner();
-    const signing = makeApi(PRICES, { entitlementSigner: async () => signer.sign });
+  it('signs the entitlement end to end: an SSM-style PEM key in the API, the phone verifies', async () => {
+    // A throwaway key pair: the private key as SSM keeps it (PKCS#8 PEM), the public key as
+    // cloud.ts lists it for phones (JWK x).
+    const { privateKey, publicKey } = generateKeyPairSync('ed25519');
+    const pem = privateKey.export({ format: 'pem', type: 'pkcs8' }).toString();
+    const trusted = [publicKey.export({ format: 'jwk' }).x!];
+    // As the Lambda wires it (infra/lambda/club-api): the PEM read once, then entitlementSigner.
+    const signing = makeApi(PRICES, { entitlementSigner: async () => entitlementSigner(pem) });
     const signed = await call('GET', `/clubs/${oak()}/entitlement`, { as: 'gus', via: signing });
-    const claims = verifyEntitlementToken(signed.body.token, oak(), [signer.publicKey]);
+    expect(signed.status).toBe(200);
+
+    // The phone's own check (app/src/club/entitlement.ts): signature, club and key, then expiry.
+    const claims = verifyEntitlementToken(signed.body.token, oak(), trusted);
     expect(claims).toMatchObject({ clubId: oak(), featuresUntil: signed.body.featuresUntil });
+    expect(hasClubFeatures({ featuresUntil: Date.parse(claims!.featuresUntil) }, Date.now())).toBe(
+      true,
+    );
+    expect(verifyEntitlementToken(signed.body.token, pine(), trusted)).toBeNull();
+    expect(
+      verifyEntitlementToken(signed.body.token, oak(), [testEntitlementSigner().publicKey]),
+    ).toBeNull();
 
     // No key in SSM yet: the entitlement still answers (the sync goes on), unsigned and logged.
     const log = jest.spyOn(console, 'log').mockImplementation(() => undefined);
