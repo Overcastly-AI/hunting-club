@@ -9,6 +9,7 @@ import { type ChannelSet, clubChannelSet, decodeJoinUrl } from '@huntclub/mesh';
 import {
   DEFAULT_LOCATION_POLICY,
   clubLocationPolicy,
+  takeTurns,
   type Zone,
   type Club,
   type Entitlement,
@@ -519,10 +520,28 @@ export type AdminClubKeys = ClubSecrets;
 export const loadAdminClubKeys = (secrets: Pick<SecureStorage, 'get'>): Promise<AdminClubKeys> =>
   loadClubSecrets(secrets, SECURE_KEYS.clubAdminKeys);
 
-export const saveAdminClubKeys = (
-  secrets: Pick<SecureStorage, 'set' | 'delete'>,
-  keys: AdminClubKeys,
-): Promise<void> => saveClubSecrets(secrets, SECURE_KEYS.clubAdminKeys, keys);
+/** The phone's one keystore: its admin club keys change one update at a time. */
+const adminClubKeysTurns = takeTurns();
+
+/**
+ * Changes the saved admin club keys: reads them, applies `change`, and writes them back only if
+ * it changed something. Every writer of them goes through here, and updates take turns, so one
+ * never writes back keys it read before another's change (a Club QR scanned while a sync waits on
+ * the network keeps its admin-key removal). `change` must not wait on the network: the keys are
+ * held while it runs.
+ */
+export const updateAdminClubKeys = (
+  secrets: Pick<SecureStorage, 'get' | 'set' | 'delete'>,
+  change: (keys: AdminClubKeys) => void,
+): Promise<void> =>
+  adminClubKeysTurns(async () => {
+    const keys = await loadAdminClubKeys(secrets);
+    const before = JSON.stringify(keys);
+    change(keys);
+    if (JSON.stringify(keys) !== before) {
+      await saveClubSecrets(secrets, SECURE_KEYS.clubAdminKeys, keys);
+    }
+  });
 
 /** The Club QR code link of a club's channels, decoded; undefined for anything else. */
 function clubLinkOf(link: string): { clubId: string; channelSet: ChannelSet } | undefined {
@@ -561,17 +580,13 @@ export async function saveClubJoinLink(
   clubId: string,
   link: string,
 ): Promise<void> {
-  const [links, adminKeys] = await Promise.all([
-    loadClubJoinLinks(secrets),
-    loadAdminClubKeys(secrets),
-  ]);
+  const links = await loadClubJoinLinks(secrets);
   links[clubId] = link;
   await saveClubSecrets(secrets, SECURE_KEYS.clubJoinLinks, links);
   await secrets.delete(SECURE_KEYS.legacyClubJoinLink);
-  if (clubId in adminKeys) {
-    delete adminKeys[clubId];
-    await saveAdminClubKeys(secrets, adminKeys);
-  }
+  await updateAdminClubKeys(secrets, (keys) => {
+    delete keys[clubId];
+  });
 }
 
 /**

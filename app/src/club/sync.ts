@@ -25,11 +25,10 @@ import type { SqlDatabase } from '../db/types';
 import { type MapPackSync, syncClubMapPacks } from './mapPacks';
 import type { SecureStorage } from '../storage/secure';
 import {
-  loadAdminClubKeys,
   loadClubs,
   loadPendingInvite,
   markClubLeft,
-  saveAdminClubKeys,
+  updateAdminClubKeys,
   saveClubJoinLink,
   saveClubSnapshot,
   saveJoinedClub,
@@ -261,14 +260,16 @@ async function syncAdminClubKeys(
   mine: readonly MyClub[],
   left: readonly string[],
 ): Promise<void> {
-  const keys = await loadAdminClubKeys(secrets);
-  for (const clubId of left) delete keys[clubId];
-  await Promise.all(
+  // The network first, then one update of the saved keys: a Club QR scanned meanwhile is kept.
+  const fresh = await Promise.all(
     mine.map(async ({ club, membership }) => {
-      if (membership.role !== 'admin') return;
+      if (membership.role !== 'admin') return undefined;
       const secret = await api.getClubSecret(club.id).catch(() => undefined);
-      if (secret) keys[club.id] = secret.channelKey;
+      return secret && { clubId: club.id, channelKey: secret.channelKey };
     }),
   );
-  await saveAdminClubKeys(secrets, keys);
+  await updateAdminClubKeys(secrets, (keys) => {
+    for (const clubId of left) delete keys[clubId];
+    for (const secret of fresh) if (secret) keys[secret.clubId] = secret.channelKey;
+  });
 }
