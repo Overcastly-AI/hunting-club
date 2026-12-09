@@ -464,6 +464,77 @@ describe('answers to an Ask for a Hand', () => {
     expect(inbox.all).toEqual([]);
   });
 
+  describe('the asker checking out ends their requests (their HelpEnded may be lost)', () => {
+    const at = (ms: number) => Math.floor(ms / 1000);
+    /** Alice's request (id 9, sent now) as Bob's inbox heard it; she never sends a HelpEnded. */
+    async function requestThenCheckOut() {
+      const { phones } = await party({ size: 2 });
+      const [alice, bob] = phones as [Phone, Phone];
+      const inbox = new HelpInbox(bob.ctx, bob.board);
+      const sender = alice.client.myNodeNum;
+      const sentAt = at(Date.now());
+      alice.client.sendAppMessage({
+        type: AppMessageType.HelpRequest,
+        id: 9,
+        sender,
+        time: sentAt,
+      });
+      await tick(5_000);
+      expect(inbox.all).toEqual([expect.objectContaining({ id: 9, sentAt })]);
+      const checkOut = (id: number, time?: number, checkInId?: number) =>
+        alice.client.sendAppMessage({
+          type: AppMessageType.CheckOut,
+          id,
+          sender,
+          ...(time !== undefined ? { time } : {}),
+          ...(checkInId !== undefined ? { checkInId } : {}),
+        });
+      return { alice, inbox, sentAt, checkOut };
+    }
+
+    it('a CheckOut sent after the request ends it once; a repeat changes nothing', async () => {
+      const { inbox, sentAt, checkOut } = await requestThenCheckOut();
+      const changes = collect(inbox, 'change');
+      checkOut(20, sentAt + 60);
+      await tick(5_000);
+      expect(inbox.all).toEqual([
+        expect.objectContaining({ id: 9, seen: true, endedAt: expect.any(Number) }),
+      ]);
+      const { endedAt } = inbox.all[0]!;
+      expect(changes).toHaveLength(1);
+      // The same CheckOut again (de-duplicated) and a relayed copy under a new id: still once.
+      checkOut(20, sentAt + 60);
+      checkOut(21, sentAt + 60);
+      await tick(MINUTE_MS);
+      expect(changes).toHaveLength(1);
+      expect(inbox.all[0]!.endedAt).toBe(endedAt);
+    });
+
+    it('an older CheckOut heard late (an earlier outing) never ends a newer request', async () => {
+      const { inbox, sentAt, checkOut } = await requestThenCheckOut();
+      checkOut(20, sentAt - 60 * 60, 1234);
+      await tick(5_000);
+      expect(inbox.all).toEqual([expect.objectContaining({ id: 9 })]);
+      expect(inbox.all[0]).not.toHaveProperty('endedAt');
+    });
+
+    it('a CheckOut of the check-in the request came from ends it, even with no times', async () => {
+      const { phones } = await party({ size: 2 });
+      const [alice, bob] = phones as [Phone, Phone];
+      const inbox = new HelpInbox(bob.ctx, bob.board);
+      alice.checkIns.checkIn({ mode: CheckInMode.Moving });
+      await tick(5_000);
+      const sender = alice.client.myNodeNum;
+      alice.client.sendAppMessage({ type: AppMessageType.HelpRequest, id: 9, sender });
+      await tick(5_000);
+      expect(inbox.all[0]!.checkIn).toBeDefined();
+      const checkInId = alice.checkIns.current!.messageId;
+      alice.client.sendAppMessage({ type: AppMessageType.CheckOut, id: 20, sender, checkInId });
+      await tick(5_000);
+      expect(inbox.all).toEqual([expect.objectContaining({ id: 9, endedAt: expect.any(Number) })]);
+    });
+  });
+
   /** Bob's radio can't get his answer out (no neighbour heard it relayed) until `getsThrough()`. */
   async function answerNotGettingOut() {
     const setup = await asked();

@@ -292,15 +292,21 @@ describe('connectSafetyAlerts', () => {
   });
 
   describe('an overdue alert shows the hunter as the map does (privacy audit)', () => {
-    /** Dale overdue, with an old position of his still in our radio's node list. */
-    function daleOverdue(dale: { share?: 'zone' | 'exact'; checkedOutAt?: number } = {}) {
+    /**
+     * Dale overdue, checked in half an hour ago, with a position of his in our radio's node list
+     * (heard 5 min ago, or at `positionAt`).
+     */
+    function daleOverdue(
+      dale: { share?: 'zone' | 'exact'; checkedOutAt?: number; positionAt?: number } = {},
+    ) {
       const ctx = setup();
       const { client, checkIn, radio, overdue, store } = ctx;
+      checkIn.since = NOW - 30 * MINUTE_MS;
       client.nodes.set(DALE, {
         num: DALE,
         user: { longName: 'Dale' },
         position: { latitudeI: NEAR.lat * 1e7, longitudeI: NEAR.lon * 1e7 },
-        positionAt: NOW - 5 * MINUTE_MS,
+        positionAt: dale.positionAt ?? NOW - 5 * MINUTE_MS,
       });
       if (dale.share === 'zone') {
         // Zone only: a zone-only CheckIn keeps only his property and zone.
@@ -348,6 +354,13 @@ describe('connectSafetyAlerts', () => {
       const stale = daleOverdue({ checkedOutAt: NOW });
       stale.fire();
       expect(stale.alert().pin).toBeUndefined();
+    });
+
+    it('never a position heard before this check-in (a missed check-out): his stand instead', () => {
+      const { fire, alert } = daleOverdue({ positionAt: NOW - 24 * 60 * MINUTE_MS });
+      fire();
+      expect(alert().pin).toBeUndefined();
+      expect(alert().place).toEqual({ kind: 'stand', name: 'Creek Stand' });
     });
   });
 

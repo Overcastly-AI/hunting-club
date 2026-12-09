@@ -4,8 +4,8 @@
  * - CheckInController: our own check-in. One open check-in at a time; the
  *   mode can change without checking out; each check-in or mode change sends
  *   a CheckIn app message, check-out sends CheckOut. Location is shared only
- *   while checked in (`sharingLocation`). A club place that gets a new mesh id
- *   (renumber) is announced again under it.
+ *   while checked in, or while our Ask for a Hand is open (`sharingLocation`). A club place
+ *   that gets a new mesh id (renumber) is announced again under it.
  * - Location privacy (docs/SPEC.md "Location privacy"): what the check-in shares follows the
  *   club's policy and the hunter's Show my exact location (LocationPrivacy, privacy.ts). Under
  *   Zone only a CheckIn says only the mode, property and zone (`share = zone`), never a pin or a
@@ -134,7 +134,8 @@ export interface CheckInEvents {
   change: OpenCheckIn | null;
   /**
    * Position sharing (the radio's and the phone's own fix) switched on or off: on while checked
-   * in and sharing exact, or with an Ask for a Hand open; off otherwise (`sharingLocation`).
+   * in and sharing exact, or with an Ask for a Hand open (checked in or not); off otherwise
+   * (`sharingLocation`).
    */
   locationSharing: boolean;
 }
@@ -194,12 +195,13 @@ export class CheckInController extends Emitter<CheckInEvents> {
   }
 
   /**
-   * Our position goes out (the radio's on the hunt channel, the phone's own fix): only while
-   * checked in, and then while sharing exact or with an Ask for a Hand open.
+   * Our position goes out (the radio's on the hunt channel, the phone's own fix): while checked in
+   * and sharing exact, and while our Ask for a Hand is open, checked in or not (it shares our
+   * exact location until it ends).
    */
   get sharingLocation(): boolean {
     const share = this.share;
-    return share !== null && sendsPosition(share, this.privacy.helpOpen);
+    return share === null ? this.privacy.helpOpen : sendsPosition(share, this.privacy.helpOpen);
   }
 
   /**
@@ -500,6 +502,20 @@ export interface MemberCheckOut {
   heardAt: number;
 }
 
+/**
+ * Whether check-out `out` ended something of that hunter's (a check-in, or an Ask for a Hand made
+ * during it) from check-in `checkInId`, sent at `time` (Unix seconds): the check-in it ended, or
+ * sent at or before it. Neither known: not ended (a late, older check-out never ends a newer one).
+ */
+export function endedByCheckOut(
+  out: Pick<MemberCheckOut, 'checkInId' | 'sentAt'>,
+  checkInId: number | undefined,
+  time: number | undefined,
+): boolean {
+  if (checkInId !== undefined && out.checkInId === checkInId) return true;
+  return out.sentAt !== undefined && time !== undefined && time <= out.sentAt;
+}
+
 /** Open check-ins of other members, kept from CheckIn / CheckOut messages. */
 export class CheckInBoard extends Emitter<{ change: MemberCheckIn[] }> {
   private readonly ctx: ResolvedContext;
@@ -587,9 +603,7 @@ export class CheckInBoard extends Emitter<{ change: MemberCheckIn[] }> {
    */
   beforeCheckOut(node: number, checkInId: number | undefined, time: number | undefined): boolean {
     const out = this.checkOuts.get(node);
-    if (!out) return false;
-    if (checkInId !== undefined && out.checkInId === checkInId) return true;
-    return out.sentAt !== undefined && time !== undefined && time <= out.sentAt;
+    return out !== undefined && endedByCheckOut(out, checkInId, time);
   }
 
   private apply(m: AppMessage): void {

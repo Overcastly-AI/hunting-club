@@ -1,6 +1,7 @@
 import {
   FRESHNESS_THRESHOLDS_MS,
   SECOND_MS,
+  outingPosition,
   positionAge,
   positionShown,
   type CheckInBoard,
@@ -83,17 +84,8 @@ export function nodeDisplayName(node: Pick<MapNode, 'user'> | undefined, num: nu
   return node?.user?.longName?.trim() || node?.user?.shortName?.trim() || nodeTag(num);
 }
 
-export function nodePosition(node: MapNode): (LatLon & { heardAt: number }) | undefined {
-  const p = node.position;
-  if (p?.latitudeI === undefined || p.longitudeI === undefined) return undefined;
-  if (p.latitudeI === 0 && p.longitudeI === 0) return undefined; // no GPS fix
-  // When this phone heard the position (its own clock: no skew, and set even when the sender's
-  // radio has no clock and sends time 0), else the time in the position, else when the radio
-  // last heard the node.
-  const heardAt = node.positionAt ?? (p.time || node.lastHeard || 0) * SECOND_MS;
-  if (!heardAt) return undefined;
-  return { lat: p.latitudeI / 1e7, lon: p.longitudeI / 1e7, heardAt };
-}
+/** A node's GPS position and when it was heard: one definition, in core (position.ts). */
+export { nodePosition } from '@huntclub/core';
 
 /** The signal fields of a node record, copied: the map's data is a snapshot, the record is live. */
 function signalInputOf(node: MapNode): SignalInput {
@@ -121,9 +113,10 @@ export const sharesZoneOnly = (checkIn: Pick<MemberCheckIn, 'share'>, helpOpen: 
 /**
  * Where others may see a hunter as a point (the map's dot, the pin on an alert about them): their
  * radio's GPS position, or for a spot, the pin sent with the check-in. A position heard before
- * their last check-out is from an earlier outing: never shown as where they are now; nor one heard
- * while they shared zone only (positionShown). Not checked in (`checkIn` absent): nothing, unless
- * their Ask for a Hand is open.
+ * this check-in or their last check-out is from an earlier outing (core outingPosition, the rule
+ * overdue alerts use too): never shown as where they are now; nor one heard while they shared zone
+ * only (positionShown). Not checked in (`checkIn` absent): nothing, unless their Ask for a Hand is
+ * open.
  */
 export function shownPosition(
   checkIn: MemberCheckIn | undefined,
@@ -133,13 +126,11 @@ export function shownPosition(
 ): (LatLon & { heardAt: number }) | undefined {
   if (!checkIn && !helpOpen) return undefined;
   if (checkIn && sharesZoneOnly(checkIn, helpOpen)) return undefined;
-  const heard = node ? nodePosition(node) : undefined;
-  const gps =
-    heard &&
-    (checkedOutAt === undefined || heard.heardAt > checkedOutAt) &&
-    positionShown(checkIn ?? {}, heard.heardAt, helpOpen)
-      ? heard
-      : undefined;
+  const heard = outingPosition(node, {
+    ...(checkIn ? { since: checkIn.since } : {}),
+    ...(checkedOutAt !== undefined ? { checkedOutAt } : {}),
+  });
+  const gps = heard && positionShown(checkIn ?? {}, heard.heardAt, helpOpen) ? heard : undefined;
   return gps ?? (checkIn?.pin ? { ...checkIn.pin, heardAt: checkIn.since } : undefined);
 }
 
