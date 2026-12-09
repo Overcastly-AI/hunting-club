@@ -17,12 +17,9 @@ import {
   type Stand,
   standZoneId,
   zoneStandsLabel,
-  FIX_THIS_ZONE,
   zoneFindings,
-  zoneProblemWords,
   type ZoneFinding,
 } from '@huntclub/shared';
-import { Badge } from '@huntclub/ui/components/badge';
 import { Button } from '@huntclub/ui/components/button';
 import { Card, CardAction, CardContent, CardHeader, CardTitle } from '@huntclub/ui/components/card';
 import { DataTable, type DataTableColumn } from '@huntclub/ui/components/data-table';
@@ -36,17 +33,18 @@ import {
 import { useMediaQuery } from '@huntclub/ui/hooks/use-media-query';
 import { focusRing } from '@huntclub/ui/lib/styles';
 import { cn } from '@huntclub/ui/lib/utils';
-import { Ellipsis, MapPin, Pentagon, Plus, Settings, TreePine, TriangleAlert } from 'lucide-react';
+import { Ellipsis, MapPin, Pentagon, Plus, Settings, TreePine } from 'lucide-react';
 import { useEffect, useReducer, useRef, useState, type ReactNode } from 'react';
 import type { ClubApi } from '../api/types';
 import { EmptyState } from '../components/EmptyState';
+import { ZoneFixNote } from '../components/ZoneFixNote';
 import { Loadable } from '../components/Loadable';
 import { Page } from '../components/Page';
 import { SearchInput } from '../components/SearchInput';
 import { standIcon } from '../components/standIcons';
 import { StandStatus } from '../components/StandStatus';
 import { isLoading, isOffline, useAsync } from '../components/useAsync';
-import { useClubBasemap } from '../map/basemap';
+import { useClubBasemap, useStoredMapStyle } from '../map/basemap';
 import { ZoneShape as ZoneOutline, ClubMap, restPadding } from '../map/ClubMap';
 import { requestEdit, type EditIntent } from '../map/editIntent';
 import { fitPlan, planBounds, ringsPath } from '../map/plan';
@@ -100,6 +98,7 @@ export function StandsAndZones(props: { api: ClubApi }) {
   const ready = places.status === 'ready' ? places.value : null;
   // Only club admins place stands and draw zones (the club API refuses anyone else too).
   const admin = useMyMembership(ready?.[4])?.role === 'admin';
+  const mapStyle = useStoredMapStyle();
 
   return (
     <div className={PLACES_GRID}>
@@ -138,7 +137,9 @@ export function StandsAndZones(props: { api: ClubApi }) {
       </div>
       <div
         data-slot="places-map"
-        className={cn(PLACES_MAP_PANE, !ready && 'bg-(--color-map-ground)')}
+        className={cn(PLACES_MAP_PANE, !ready && 'bg-(--map-style-ground)')}
+        // Until the lists load, the pane fills with the style's own ground (UI review 2026-12-09).
+        {...(ready ? {} : mapStyle)}
         // The map draws what the lists show: still loading while they are.
         aria-busy={isLoading(places) || undefined}
       >
@@ -575,7 +576,7 @@ const ZONE_COLUMNS: DataTableColumn<ZoneRow>[] = [
             </Tile>
           }
         />
-        {r.finding ? <ZoneFix finding={r.finding} /> : null}
+        {r.finding ? <ZoneFixNote finding={r.finding} className="mt-1 max-w-64 pl-9.5" /> : null}
       </>
     ),
   },
@@ -606,23 +607,6 @@ const ZONE_COLUMNS: DataTableColumn<ZoneRow>[] = [
     ),
   },
 ];
-
-/**
- * What is wrong with a zone saved before the zone rule, under its name (kept as it was saved,
- * never deleted: the admin redraws it on My club). Its words wrap under the name, in the table and
- * in a phone's stacked row alike, so a long reason never widens the page (UI review 2026-12-08).
- */
-function ZoneFix(props: { finding: ZoneFinding }) {
-  return (
-    <span className="mt-1 grid max-w-64 min-w-0 justify-items-start gap-1 pl-9.5 whitespace-normal [overflow-wrap:anywhere]">
-      <Badge variant="warning">
-        <TriangleAlert aria-hidden />
-        {FIX_THIS_ZONE}
-      </Badge>
-      <span className="text-body text-muted-foreground">{zoneProblemWords(props.finding)}</span>
-    </span>
-  );
-}
 
 /** The tile's box, in px, and the room kept around the shape inside it. */
 const SHAPE = { size: 28, pad: 4 } as const;

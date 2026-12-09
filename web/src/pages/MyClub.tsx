@@ -46,7 +46,6 @@ import {
   suggestedZoneName,
   zoneSnapTargets,
   zoneFindings,
-  fixThisZoneNote,
   saveError,
   standDraft,
   standsShown,
@@ -69,6 +68,7 @@ import {
   zoneOnlyWaitsFor,
   type LocationPolicy,
   type Zone,
+  type ZoneFinding,
   type Club,
   type DrawAction,
   type DrawState,
@@ -143,12 +143,13 @@ import { BusyButton } from '../components/BusyButton';
 import { ResetClubKeyDialog } from '../components/ResetClubKeyDialog';
 import { ChoiceGroup } from '../components/ChoiceGroup';
 import { formActions, formColumn, formError, formNote } from '../components/formText';
-import { LabelledField } from '../components/LabelledField';
+import { LabelledField, useFirstInvalidFocus } from '../components/LabelledField';
+import { ZoneFixNote } from '../components/ZoneFixNote';
 import { PAGE_COLUMN } from '../shell/layout';
 import { formatWeekday } from '../format';
 import { useClubBasemap } from '../map/basemap';
 import { ZoneFields } from '../map/ZoneFields';
-import { panelSection, sectionHead } from '../map/classes';
+import { clubMapPlace, clubPanel, clubViewGrid, panelSection, sectionHead } from '../map/classes';
 import {
   ZoneShape,
   ClubMap,
@@ -181,7 +182,7 @@ export function MyClub(props: { api: ClubApi }) {
   const reloadShell = useReloadShell();
 
   return (
-    <Loadable state={state} padded skeleton="map">
+    <Loadable state={state} padded skeleton="club">
       {(club) =>
         club ? (
           <ClubView api={props.api} club={club} created={created} />
@@ -797,7 +798,7 @@ function ClubView(props: { api: ClubApi; club: Club; created: boolean }) {
         conditions={<ConditionsStrip sun={sun} overdueAt={overdue} />}
         graceMinutes={overdue === undefined ? undefined : club.overdueGraceMinutes}
       />
-      <Loadable state={details} skeleton="table">
+      <Loadable state={details} skeleton="panel">
         {(value) => (
           <>
             <NeedsYou
@@ -854,14 +855,14 @@ function ClubView(props: { api: ClubApi; club: Club; created: boolean }) {
         ref={sectionRef}
         data-slot={MAP_SLOTS.clubView}
         data-editing={edit ? edit.kind : undefined}
-        className="relative isolate grid h-(--shell-view-height) overflow-hidden lg:grid-cols-[minmax(0,1fr)_360px]"
+        className={clubViewGrid}
         aria-labelledby="club-title"
         // Its stands, zones and properties are still loading (or loading again behind what
         // was last loaded): the map and panel fill in.
         aria-busy={isLoading(details) || undefined}
       >
         <ClubMap
-          className="absolute inset-0 lg:relative lg:inset-auto lg:min-h-0"
+          className={clubMapPlace}
           properties={shownProperties}
           selectedPropertyId={edit ? null : propertyId}
           zones={shownZones}
@@ -955,11 +956,7 @@ function ClubView(props: { api: ClubApi; club: Club; created: boolean }) {
           )}
         </ClubMap>
         {wide ? (
-          <aside
-            data-slot={MAP_SLOTS.clubPanel}
-            aria-label="Club panel"
-            className="flex min-h-0 flex-col overflow-y-auto overscroll-contain border-l border-border bg-background"
-          >
+          <aside data-slot={MAP_SLOTS.clubPanel} aria-label="Club panel" className={clubPanel}>
             {edit ? <div className="border-b border-border px-4 py-1">{bar}</div> : null}
             {panel}
           </aside>
@@ -1081,14 +1078,9 @@ function Places(props: {
   const { admin } = props;
   const note = 'm-0 text-small text-muted-foreground';
   // Zones saved before the zone rule that break it: kept, flagged for the admin to fix.
-  const fixes = new Map(
-    admin
-      ? [...zoneFindings(props.properties, props.zones)].map(([id, found]) => [
-          id,
-          fixThisZoneNote(found),
-        ])
-      : [],
-  );
+  const fixes = admin
+    ? zoneFindings(props.properties, props.zones)
+    : new Map<string, ZoneFinding>();
   return (
     <section className={cn(panelSection, 'grid gap-1')} aria-labelledby="places">
       <SectionHead
@@ -1199,7 +1191,7 @@ function PlaceRow(props: {
   pressed?: boolean;
   closed?: boolean;
   /** A zone saved before the zone rule that breaks it: Fix this zone, and what is wrong. */
-  fix?: string | undefined;
+  fix?: ZoneFinding | undefined;
   onOpen?: (() => void) | undefined;
   disabled?: boolean;
 }) {
@@ -1230,7 +1222,7 @@ function PlaceRow(props: {
       ) : (
         <div className={cn(listRow, 'hover:bg-transparent')}>{content}</div>
       )}
-      {props.fix ? <p className="m-0 px-2 pb-2 text-body text-destructive">{props.fix}</p> : null}
+      {props.fix ? <ZoneFixNote finding={props.fix} className="px-2 pb-2" /> : null}
     </li>
   );
 }
@@ -1485,6 +1477,7 @@ function LocationSharing(props: {
   admin: boolean;
 }) {
   const [policy, setPolicy] = useState(() => clubLocationPolicy(props.club));
+  const myUserId = useSignedInUser()?.userId;
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   // Zone only waits for members' apps: not a failure, so said as information, never in red (UI
@@ -1502,7 +1495,14 @@ function LocationSharing(props: {
         props.members.filter((m) => isActiveMembership(m, now)),
       );
       if (behind.length > 0) {
-        setWaiting(zoneOnlyWaitsFor(behind.map((m) => m.displayName)));
+        // The admin reading this is "you", not their own name among the others.
+        const others = behind.filter((m) => m.userId !== myUserId);
+        setWaiting(
+          zoneOnlyWaitsFor(
+            others.map((m) => m.displayName),
+            others.length < behind.length,
+          ),
+        );
         return;
       }
     }
@@ -1605,9 +1605,17 @@ function CreateClub(props: { api: ClubApi; onCreated: () => void }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [invalid, setInvalid] = useState<Partial<Record<CreateField, string>>>({});
+  const { ref: form, focusFirstInvalid } = useFirstInvalidFocus();
+  /** A field changed: the last send's failure ("No connection") no longer stands (UI review 2026-12-09). */
+  const edit = (set: (value: string) => void) => (value: string) => {
+    set(value);
+    setError(null);
+  };
 
   const submit = async (e: FormEvent) => {
     e.preventDefault();
+    // A new try: the last one's failure goes, whatever this one finds.
+    setError(null);
     // The shared request schema is the one rule (it trims and normalizes, as parseMemberProfile
     // does); the server checks the same.
     const request = ClubCreateRequestSchema.safeParse({
@@ -1623,11 +1631,11 @@ function CreateClub(props: { api: ClubApi; onCreated: () => void }) {
         fields[field] ??= field === 'admin.displayName' ? issue.message : CREATE_ERRORS[field];
       }
       setInvalid(fields);
+      focusFirstInvalid();
       return;
     }
     setInvalid({});
     setBusy(true);
-    setError(null);
     try {
       await props.api.createClub(request.data);
       props.onCreated();
@@ -1643,7 +1651,7 @@ function CreateClub(props: { api: ClubApi; onCreated: () => void }) {
   };
 
   return (
-    <form className={formColumn} onSubmit={submit} noValidate>
+    <form ref={form} className={formColumn} onSubmit={submit} noValidate>
       <LabelledField label="Club name" error={invalid['club.name']}>
         {(a11y) => (
           <Input
@@ -1651,7 +1659,7 @@ function CreateClub(props: { api: ClubApi; onCreated: () => void }) {
             required
             maxLength={CLUB_NAME_MAX}
             value={name}
-            onChange={(e) => setName(e.target.value)}
+            onChange={(e) => edit(setName)(e.target.value)}
           />
         )}
       </LabelledField>
@@ -1666,7 +1674,7 @@ function CreateClub(props: { api: ClubApi; onCreated: () => void }) {
             required
             maxLength={DISPLAY_NAME_MAX}
             value={displayName}
-            onChange={(e) => setDisplayName(e.target.value)}
+            onChange={(e) => edit(setDisplayName)(e.target.value)}
           />
         )}
       </LabelledField>
@@ -1677,7 +1685,7 @@ function CreateClub(props: { api: ClubApi; onCreated: () => void }) {
             required
             maxLength={INITIALS_MAX}
             value={initials}
-            onChange={(e) => setInitials(e.target.value)}
+            onChange={(e) => edit(setInitials)(e.target.value)}
           />
         )}
       </LabelledField>

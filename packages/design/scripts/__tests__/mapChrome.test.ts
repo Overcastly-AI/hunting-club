@@ -388,8 +388,10 @@ describe('stand label layout', () => {
     expect(LABEL_HEIGHT).toBeGreaterThanOrEqual(text.size + 2 * text.halo);
   });
 
-  it('sits 6 px from the 28 px marker, on the right unless that crosses the edge', () => {
-    expect(LABEL_FROM_CENTRE).toBe(marker / 2 + gap);
+  it('sits 10 px from the 28 px marker, on the right unless that crosses the edge', () => {
+    // Clear of the pin and a zone's edge beside it (UI review 2026-12-09); hunters keep 6.
+    expect(mapChrome.labels.standGap).toBe(10);
+    expect(LABEL_FROM_CENTRE).toBe(marker / 2 + mapChrome.labels.standGap);
     const right = standLabelLayout('Creek', 100, 1000);
     expect([right.side, right.offset]).toEqual(['right', LABEL_FROM_CENTRE]);
     const left = standLabelLayout('Creek', 990, 1000);
@@ -566,9 +568,10 @@ describe("hunters' names (placeHunterLabels, placeMapLabels)", () => {
     expect(placed.hunters.get('dale')).toBe('right');
     const hunterLabel = placeHunterLabels([dale], 1000, []).get('dale')!.rect;
     const target = standTarget(dale.x, dale.y);
-    // Beside the stand its name would sit on Dale's: it goes under the stand, and the zone's moves.
+    // On the right its name would sit on Dale's: 10 px out from its marker (labels.standGap) it
+    // goes left, clear of him, and the zone's moves.
     const cb = placed.stands.get('cb')!;
-    expect(cb.side).toBe('below');
+    expect(cb.side).toBe('left');
     const cbRect = standLabelRectAt(cb, creekBottom);
     expect(rectsOverlap(cbRect, hunterLabel) || rectsOverlap(cbRect, target)).toBe(false);
     for (const { rect } of placed.zones.values()) {

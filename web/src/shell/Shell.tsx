@@ -46,9 +46,9 @@ import { STATUSES, StatusBadge } from '../components/StatusBadge';
 import { AccountMenu, AccountPanel } from './Account';
 import { ClubRow, ClubSwitcher } from './ClubSwitcher';
 import { listRow } from './listRow';
-import { bleeds, PAGES, pageHref, type AdminPage, type PagePath } from './routes';
+import { bleeds, PAGES, pageHref, TAB_PAGES, type AdminPage, type PagePath } from './routes';
 import { ShellReloadContext, useShellClub } from './shellClub';
-import { PAGE_COLUMN } from './layout';
+import { PAGE_COLUMN, SHELL_INSET, SHELL_TOPBAR, TAB_BAR_FRAME, TAB_BAR_ROW } from './layout';
 import { TONE_DOT } from './tones';
 
 /** The sidebar's navigation, and the phone's tab bar (only one shows at a time). */
@@ -63,7 +63,6 @@ const GROUPS = [
   { label: 'Club', pages: PAGES.filter((p) => !('account' in p)) },
   { label: 'Account', pages: PAGES.filter((p) => 'account' in p) },
 ] as const;
-const TABS = PAGES.filter((p) => !('inMore' in p));
 const IN_MORE = PAGES.filter((p) => 'inMore' in p);
 
 /**
@@ -145,16 +144,7 @@ export function Shell(props: {
               <AccountMenu user={props.user} me={me} onSignOut={signOut} />
             </SidebarFooter>
           </Sidebar>
-          <SidebarInset
-            id="main"
-            className={cn(
-              // A phone: clear of the notch, the home indicator and the tab bar.
-              'pt-[env(safe-area-inset-top)] pr-[env(safe-area-inset-right)] pb-[calc(var(--ui-tab-bar)+env(safe-area-inset-bottom))] pl-[env(safe-area-inset-left)] docked:p-0',
-              '[--shell-view-height:calc(100dvh-var(--ui-tab-bar)-env(safe-area-inset-top)-env(safe-area-inset-bottom))]',
-              // Beside the sidebar: the inset's margins, border and the 48 px topbar.
-              'docked:[--shell-view-height:calc(100dvh-var(--spacing)*16-2px)]',
-            )}
-          >
+          <SidebarInset id="main" className={SHELL_INSET}>
             <Topbar clubName={clubName} page={current} />
             {bleeds(current) ? (
               <div className="flex min-h-0 flex-1 flex-col">{props.children}</div>
@@ -242,10 +232,7 @@ function SidebarItem(props: { page: AdminPage; current: boolean; alert?: Billing
 /** The 48 px topbar (redesign spec 6.1): the sidebar toggle, a 16 px divider and the breadcrumb. */
 function Topbar(props: { clubName: string | undefined; page: AdminPage | undefined }) {
   return (
-    <header
-      data-slot="shell-topbar"
-      className="hidden h-12 shrink-0 items-center gap-2 border-b border-border px-3 docked:flex"
-    >
+    <header data-slot="shell-topbar" className={SHELL_TOPBAR}>
       <Tooltip>
         <TooltipTrigger asChild>
           <SidebarTrigger label={SIDEBAR_TOGGLE_LABEL} />
@@ -298,13 +285,9 @@ function TabBar(props: {
 }) {
   const { alert, currentInMore } = props;
   return (
-    <nav
-      aria-label={TAB_BAR_LABEL}
-      data-slot="shell-tab-bar"
-      className="fixed inset-x-0 bottom-0 z-20 border-t border-border bg-background pr-[env(safe-area-inset-right)] pb-[env(safe-area-inset-bottom)] pl-[env(safe-area-inset-left)] docked:hidden"
-    >
-      <ul className="m-0 grid h-tab-bar list-none grid-cols-5 p-0">
-        {TABS.map((page) => {
+    <nav aria-label={TAB_BAR_LABEL} data-slot="shell-tab-bar" className={TAB_BAR_FRAME}>
+      <ul className={TAB_BAR_ROW}>
+        {TAB_PAGES.map((page) => {
           const Icon = page.icon;
           const current = page.path === props.path;
           return (

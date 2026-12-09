@@ -5,11 +5,13 @@
 // opens on Hybrid with places and boundaries.
 import {
   CLUB_MAP_LAYER_CHOICES,
+  FIND_ME_ZOOM,
   FIND_YOUR_LAND,
   type GeocodeResult,
   PLACE_SEARCH_WORDS,
   placeView,
   SEARCH_CONTROL,
+  TILE_ZOOM_OFFSET,
   type PlaceResult,
 } from '@huntclub/shared';
 import { groundLoaded } from '../testing/fakeGround';
@@ -92,7 +94,9 @@ describe('Find your land on the club map', () => {
       coords: { longitude: MACON_GA.lon, latitude: MACON_GA.lat },
     });
     await waitFor(() => expect(plate()).toBeNull());
-    expect(zoom()).toBeGreaterThan(10);
+    // The shared Find me zoom: MapLibre's 15, as the app flies to (UI review 2026-12-09).
+    expect(FIND_ME_ZOOM).toBe(15);
+    expect(zoom()).toBe(FIND_ME_ZOOM + TILE_ZOOM_OFFSET);
   });
 
   it('never asks when the club has ground', async () => {

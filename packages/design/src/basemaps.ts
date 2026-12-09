@@ -89,6 +89,12 @@ export interface BasemapPalette {
    */
   readonly zone: { readonly color: string; readonly halo: string } | null;
   /**
+   * How strongly the club's property line draws on this style (its stroke's and casing's
+   * opacity), where the hi-vis line at full strength glares over a dark style: Night Scout's,
+   * about 40% dimmer (UI review 2026-12-09). Null: full strength.
+   */
+  readonly propertyLine: { readonly opacity: number } | null;
+  /**
    * Red light's paint for imagery (the aerial, public land, a club pack): greyed and dimmed under
    * a deep red veil (`RED_LIGHT_IMAGERY`), drawn over the imagery and the shading, under every
    * line and name. Null where imagery is drawn as it is.
@@ -135,6 +141,7 @@ export const basemapPalettes = {
     label: { text: '#FFFFFF', halo: '#17150F' },
     contour: { minor: '#F1E6C0', index: '#F4C661', label: '#FFF2C8' },
     zone: null,
+    propertyLine: null,
     veil: null,
     sky: { sky: '#8FAFC4', horizon: '#DCD6C2', fog: '#B7B4A2' },
   },
@@ -143,8 +150,9 @@ export const basemapPalettes = {
     light: true,
     ground: '#E8E5D2',
     imagery: null,
-    // Greener woods and fields than the tan paper (UI review 2026-12-08), still muted.
-    cover: { wood: '#8FAF76', grass: '#CCDBAA', opacity: 0.8 },
+    // Greener woods and fields than the tan paper (UI review 2026-12-08, one step more
+    // 2026-12-09), still muted.
+    cover: { wood: '#84AD68', grass: '#C3D99D', opacity: 0.8 },
     shade: {
       shadow: '#8A7A5C',
       highlight: '#FFFDF2',
@@ -164,6 +172,7 @@ export const basemapPalettes = {
     label: { text: '#2E2A20', halo: '#F5F2E4' },
     contour: { minor: '#B08A5C', index: '#8A6230', label: '#6E4C22' },
     zone: null,
+    propertyLine: null,
     veil: null,
     sky: null,
   },
@@ -192,6 +201,7 @@ export const basemapPalettes = {
     label: { text: '#EFE7D2', halo: NIGHT_SCOUT_HALO },
     contour: { minor: '#6E5526', index: '#D9A64A', label: '#E8BE6A' },
     zone: { color: '#A47CF0', halo: NIGHT_SCOUT_HALO },
+    propertyLine: { opacity: 0.6 },
     veil: null,
     sky: null,
   },
@@ -220,6 +230,7 @@ export const basemapPalettes = {
     label: { text: RED.ink, halo: RED.canvas },
     contour: { minor: RED.contourMinor, index: RED.line, label: RED.quiet },
     zone: null,
+    propertyLine: null,
     veil: RED_LIGHT_IMAGERY,
     sky: null,
   },

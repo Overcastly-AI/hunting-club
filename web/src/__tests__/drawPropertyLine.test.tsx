@@ -143,7 +143,10 @@ describe("the map's ground", () => {
     act(() => document.documentElement.setAttribute(THEME_ATTRIBUTE, 'dark'));
     await waitFor(() => expect(liveGround()!.style.name).toBe('Night Scout'));
     expect(box.hasAttribute('data-light')).toBe(false);
-    expect(line()).toEqual(propertyLineLayers(CLUB_LAYER_IDS.line, mapPictures.dark.line));
+    // Night Scout's own line: the dark theme's, dimmed (UI review 2026-12-09).
+    expect(line()).toEqual(
+      propertyLineLayers(CLUB_LAYER_IDS.line, clubMarkPicture('paper', 'dark').line),
+    );
   });
 
   // UI review 2026-12-08: Night Scout's club overlay was still styled for light maps.

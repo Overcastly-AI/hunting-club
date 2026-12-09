@@ -35,6 +35,12 @@ export const mapWorldSize = (zoom: number) => MAP_TILE_SIZE * 2 ** zoom;
 export const MAP_MAX_ZOOM = 24;
 /** Tile zoom = map zoom + this. */
 export const TILE_ZOOM_OFFSET = Math.log2(MAP_TILE_SIZE / USGS_TILE_SIZE);
+/**
+ * The MapLibre zoom Find me (and Use my location) flies to, on the app's maps and the web's: a
+ * few fields across, close enough to see which side of the line you are on (UI review
+ * 2026-12-09).
+ */
+export const FIND_ME_ZOOM = 15;
 
 export type BasemapId = 'topo' | 'aerial';
 

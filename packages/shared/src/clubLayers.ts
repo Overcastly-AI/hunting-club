@@ -19,8 +19,14 @@ import { stylePalette, type MapStyleLayer } from './mapStyle';
  */
 export function clubMarkPicture(base: BasemapBase, theme: ThemeName): MapPicture {
   const picture = mapPictures[theme];
-  const zone = stylePalette(base, theme).zone;
-  return zone ? { ...picture, zone } : picture;
+  const { zone, propertyLine } = stylePalette(base, theme);
+  if (!zone && !propertyLine) return picture;
+  return {
+    ...picture,
+    ...(zone ? { zone } : {}),
+    // Night Scout's dimmer line (UI review 2026-12-09: the hi-vis line glared on the dark style).
+    ...(propertyLine ? { line: { ...picture.line, opacity: propertyLine.opacity } } : {}),
+  };
 }
 
 /** How a zone's edge is cut into dashes (`edgeDashes`): `zoneOutline`'s dash, gap and zooms. */
@@ -134,20 +140,21 @@ export function occupiedZoneLayer(
 export function propertyLineLayers(id: string, colors: MapPicture['line']): MapStyleLayer[] {
   const { width, casing } = mapChrome.lines.property;
   const layout = { 'line-join': 'round', 'line-cap': 'round' };
+  const dim = colors.opacity === undefined ? {} : { 'line-opacity': colors.opacity };
   return [
     {
       id: `${id}-casing`,
       type: 'line',
       source: id,
       layout,
-      paint: { 'line-color': colors.casing, 'line-width': casing },
+      paint: { 'line-color': colors.casing, 'line-width': casing, ...dim },
     },
     {
       id: `${id}-stroke`,
       type: 'line',
       source: id,
       layout,
-      paint: { 'line-color': colors.stroke, 'line-width': width },
+      paint: { 'line-color': colors.stroke, 'line-width': width, ...dim },
     },
   ];
 }

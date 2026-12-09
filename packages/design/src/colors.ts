@@ -141,10 +141,19 @@ export interface MapPicture {
   readonly halo: string;
   /** Your heading's scent cone. */
   readonly you: string;
+  /**
+   * The ring round your dot: white in the field themes, so the orange dot reads apart from the
+   * orange contours and the orange of the main action (UI review 2026-12-09); red light's dark
+   * casing, so nothing is bright before dawn.
+   */
+  readonly youRing: string;
   /** The map's ground before tiles load (MapLibre's background). */
   readonly ground: string;
-  /** The club's property line and the dark casing under it (mapChrome.lines.property). */
-  readonly line: { readonly stroke: string; readonly casing: string };
+  /**
+   * The club's property line and the dark casing under it (mapChrome.lines.property), and how
+   * strongly both draw (`opacity`, 1 when absent; a style's `propertyLine`, Night Scout's dimmer).
+   */
+  readonly line: { readonly stroke: string; readonly casing: string; readonly opacity?: number };
   /** A club zone's dashed outline and wash, and the band under the dashes. */
   readonly zone: { readonly color: string; readonly halo: string };
   /** A pin, line or area shared in a direct message, and its band. */
@@ -158,6 +167,7 @@ const FIELD_PICTURE: MapPicture = {
   text: colors.text,
   halo: colors.mapHalo,
   you: colors.accent,
+  youRing: '#FFFFFF',
   ground: colors.surface,
   line: { stroke: dark.mapLine, casing: dark.mapCasing },
   zone: { color: zoneOutline.color, halo: zoneOutline.halo.color },
@@ -172,6 +182,7 @@ const RED_LIGHT_PICTURE: MapPicture = {
   text: red.text,
   halo: red.mapCasing,
   you: red.accent,
+  youRing: red.mapCasing,
   ground: red.canvas,
   line: { stroke: red.mapLine, casing: red.mapCasing },
   zone: { color: red.wind, halo: red.mapCasing },

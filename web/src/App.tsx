@@ -11,6 +11,8 @@ import { PAGE_COLUMN } from './shell/layout';
 import { SignIn } from './pages/SignIn';
 import { NOT_FOUND_TITLE, NotFound } from './pages/NotFound';
 import { Shell } from './shell/Shell';
+import { ShellSkeleton } from './shell/ShellSkeleton';
+import { hasKeptSession } from './tokenStore';
 import { bleeds, currentPath, HOME_PATH, PAGES, type PagePath } from './shell/routes';
 import { ADMIN_TITLE, useDocumentTitle } from './title';
 import { SignedInUserContext, signOutAndForget } from './signedInUser';
@@ -94,7 +96,10 @@ export function App(props: WebClubServices) {
   }
 
   if (auth.kind === 'restoring') {
-    return (
+    // A kept session will most likely land in the shell: its frame, with the page's placeholder.
+    return hasKeptSession() ? (
+      <ShellSkeleton />
+    ) : (
       <main className={PAGE_COLUMN}>
         <Loading />
       </main>

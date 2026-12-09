@@ -5,7 +5,7 @@
 //   DropdownMenu, Select, Tooltip, Toast, and a Popover inside a Dialog) is opened; the page
 //   must report no Content-Security-Policy violation and hold no <style> element, before or
 //   after. Never loosen the CSP: a primitive that fails is replaced.
-// - Sizes: every MEASURED_CONTROLS control is measured against its uiControl size, on a desktop
+// - Sizes: every MEASURED_CONTROLS control is measured against its webControlSize, on a desktop
 //   (1280 wide, fine pointer) and on a phone (390 wide, touch); on touch each one's hit area must
 //   take a tap anywhere in the 48 x 48 square around its centre.
 // - Layers: Tailwind's utilities win (the old `legacy` stylesheet is gone since #151).
@@ -15,7 +15,7 @@
 //
 //   npm run build:kit -w @huntclub/web
 //   cd web && NODE_PATH=/opt/node-tools/node_modules node ../scripts/run-ts.mjs scripts/ui-check.ts
-import { sizes, uiControl } from '@huntclub/design';
+import { sizes, uiControl, webControlSize } from '@huntclub/design';
 import { ADMIN_PATH } from '@huntclub/shared/app';
 import {
   MEASURED_CONTROLS,
@@ -178,8 +178,8 @@ async function sizeChecks(browser: Browser, origin: string, at: 'desktop' | 'tou
       height: keyof typeof uiControl;
       width?: keyof typeof uiControl;
     };
-    const wantH = uiControl[spec.height][at];
-    const wantW = spec.width ? uiControl[spec.width][at] : undefined;
+    const wantH = webControlSize(spec.height, at);
+    const wantW = spec.width ? webControlSize(spec.width, at) : undefined;
     const sizeOk =
       Math.abs(m.height - wantH) < 0.5 && (wantW === undefined || Math.abs(m.width - wantW) < 0.5);
     const hitOk = at === 'desktop' || m.misses.length === 0;

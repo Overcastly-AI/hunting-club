@@ -30,10 +30,11 @@ const EDITOR_TOOL_ROW = 56;
  * The web's draw bar in a phone's or tablet's sheet (and atop the desktop's panel): `pad` under
  * the sheet's top, its count (or next step) line `count` tall, then its row of tools, each one
  * button `tool` tall: its icon over its short name in up to two 13 px lines (owner, 2026-12-08:
- * icons alone were not understood, and a tablet has no hover for a tooltip). The sheet's 36 px
- * Show more (the kit's touch `icon-sm`) is in its own column right of the bar, so the count line
- * need only hold the `label` line: it sits at the line's foot, `COUNT_GAP` under the grabber.
- * Not the Show more's 36: at that the bar took an upright iPhone SE's map to 25.7% while drawing.
+ * icons alone were not understood, and a tablet has no hover for a tooltip). The sheet's 48 px
+ * Show more (the web kit's touch floor, `webControlSize`) is in its own column right of the bar,
+ * so the count line need only hold the `label` line: it sits at the line's foot, `COUNT_GAP`
+ * under the grabber. Not the Show more's height: at that the bar took an upright iPhone SE's map
+ * to 25.7% while drawing.
  */
 const COUNT_GAP = 2;
 const DRAW_BAR_PAD = 4;
@@ -171,11 +172,13 @@ export const mapChrome = {
      */
     lifted: { scale: 1.25 },
     /**
-     * You: a `dot` px dot with a `border` px plate edge and a `halo` px primary halo at `haloAlpha`;
+     * You: a `dot` px dot with a `border` px ring (`MapPicture.youRing`: white in the field themes,
+     * UI review 2026-12-09) and a `halo` px primary halo at `haloAlpha`;
      * your scent cone in primary, its fill at `cone.fill` and its `cone.width` px edge at `cone.edge`;
      * round it, how far off the fix may be (`accuracy`: the fix's own metres, drawn to the map's
-     * scale), a primary wash at `accuracy.fill` inside a `accuracy.width` px edge at `accuracy.edge`,
-     * never drawn smaller than the halo (UI review 2026-12-08: Find me showed no position).
+     * scale), a primary wash at `accuracy.fill` inside a 1 px (`accuracy.width`) edge at
+     * `accuracy.edge`, never drawn smaller than the halo (UI review 2026-12-08: Find me showed no
+     * position; 2026-12-09: a 1 px edge).
      */
     you: {
       dot: 16,
@@ -183,7 +186,7 @@ export const mapChrome = {
       halo: 6,
       haloAlpha: 0.22,
       cone: { fill: 0.16, edge: 0.55, width: 1 },
-      accuracy: { fill: 0.12, edge: 0.6, width: 1.5 },
+      accuracy: { fill: 0.12, edge: 0.6, width: 1 },
     },
   },
   /** The bottom sheet on phones (the app, and the web below the desktop breakpoint). */
@@ -297,8 +300,14 @@ export const mapChrome = {
     minZoom: 13,
     /** The stand marker a label sits beside, px (its tap target stays `sizes.minTapTarget`). */
     marker: STAND_MARKER,
-    /** Gap between the marker's edge and its label, px. */
+    /** Gap between a hunter's marker edge and its label, px. */
     gap: 6,
+    /**
+     * Gap between a stand's marker edge and its name, px: wider than a hunter's, so the name sits
+     * clear of the pin and of a zone's dashed edge running past it (UI review 2026-12-09, Night
+     * Scout).
+     */
+    standGap: 10,
     /**
      * The label itself: no box, just the name over a halo. Colours are theme tokens: light text
      * on a dark halo in the dark theme, dark text on a light halo in daylight.
@@ -547,8 +556,8 @@ export const labelBlockHeight = (lines: number, scale = 1) =>
 /** A map label's height: one line of its text over its halo, within `labels.maxHeight`. */
 export const LABEL_HEIGHT = labelBlockHeight(1);
 
-/** From a stand marker's centre to its label's near edge: half the marker, then the gap. */
-export const LABEL_FROM_CENTRE = mapChrome.labels.marker / 2 + mapChrome.labels.gap;
+/** From a stand marker's centre to its label's near edge: half the marker, then its gap. */
+export const LABEL_FROM_CENTRE = mapChrome.labels.marker / 2 + mapChrome.labels.standGap;
 
 /** A zone name's letter spacing, px (`labels.zone.letterSpacing` em of the label's size). */
 export const ZONE_LABEL_SPACING = mapChrome.labels.zone.letterSpacing * mapChrome.labels.text.size;

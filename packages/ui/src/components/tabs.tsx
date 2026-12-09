@@ -3,7 +3,11 @@ import type { ComponentProps } from 'react';
 import { cn } from '../lib/utils';
 import { controlIcon, focusRing, touchHit } from '../lib/styles';
 
-/** Tabs (redesign spec 5): a 36 track (40 touch) on `--muted`, 30 triggers (34), the active one on `--card`. */
+/**
+ * Tabs (redesign spec 5): a 36 track on `--muted` with 30 triggers, the active one on `--card`;
+ * on touch each trigger is drawn 48 tall (`webControlSize`, UI review 2026-12-09) and the track
+ * grows round it.
+ */
 export function Tabs({ className, ...props }: ComponentProps<typeof TabsPrimitive.Root>) {
   return (
     <TabsPrimitive.Root
@@ -19,9 +23,9 @@ export function Tabs({ className, ...props }: ComponentProps<typeof TabsPrimitiv
  * site's static period switch, links with `data-state="active"` on the current one).
  */
 export const tabsListClass =
-  'inline-flex h-tabs w-fit items-center justify-center gap-0.5 rounded-lg bg-muted p-[3px] text-muted-foreground';
+  'inline-flex h-tabs touch:h-auto w-fit items-center justify-center gap-0.5 rounded-lg bg-muted p-[3px] text-muted-foreground';
 export const tabsTriggerClass = cn(
-  'inline-flex h-tabs-trigger flex-1 items-center justify-center gap-1.5 whitespace-nowrap rounded-md border border-transparent px-3 text-label text-muted-foreground transition-colors hover:text-foreground disabled:pointer-events-none data-[state=active]:border-border data-[state=active]:bg-card data-[state=active]:text-foreground data-[state=active]:shadow-xs',
+  'inline-flex h-tabs-trigger touch:min-h-hit flex-1 items-center justify-center gap-1.5 whitespace-nowrap rounded-md border border-transparent px-3 text-label text-muted-foreground transition-colors hover:text-foreground disabled:pointer-events-none data-[state=active]:border-border data-[state=active]:bg-card data-[state=active]:text-foreground data-[state=active]:shadow-xs',
   touchHit,
   focusRing,
   controlIcon,

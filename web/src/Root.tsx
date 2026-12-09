@@ -4,6 +4,8 @@ import type { WebClubServices } from './cloud';
 import { Loading } from './components/Loading';
 import { UI_KIT_HASH } from './kit/routes';
 import { PublicShell } from './shell/PublicShell';
+import { ShellSkeleton } from './shell/ShellSkeleton';
+import { hasKeptSession } from './tokenStore';
 
 // Each entry path loads only its own code: the Checkout pages don't pull in the admin,
 // and the admin doesn't pull in the mesh codec until an invite is made.
@@ -69,8 +71,9 @@ export function Root(
         <NotFound signedIn={false} />
       </Page>
     );
+  // The app's code loading: a kept session gets the shell's frame and the page's placeholder.
   return (
-    <Suspense fallback={<Loading padded />}>
+    <Suspense fallback={hasKeptSession() ? <ShellSkeleton /> : <Loading padded />}>
       <App {...services} />
     </Suspense>
   );

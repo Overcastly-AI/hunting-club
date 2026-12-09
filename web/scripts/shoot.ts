@@ -50,10 +50,12 @@ import {
   COARSE_POINTER_MEDIA,
   type CoverageCheck,
   EDIT_PADDING,
+  DESKTOP_MEDIA,
   formatCoverage,
   IPHONE_15_SCREEN,
   mapChrome,
   measureCoverage,
+  MAP_STYLE_ATTRIBUTE,
   PHONE_VIEWPORTS,
   type PhoneViewport,
   SHORT_MEDIA,
@@ -62,7 +64,7 @@ import {
   STAND_PICKER,
   THEME_STORAGE_KEY,
   TOUCH_MEDIA,
-  uiControl,
+  webControlSize,
   type Rect,
 } from '@huntclub/design';
 import {
@@ -1018,7 +1020,7 @@ const SHELL_CHROME = ['sidebar', 'shell-topbar', 'shell-tab-bar', 'sign-in']
 const controlReport: string[] = [];
 /**
  * The redesign's sizes (spec 3), measured: every UI kit Button its drawn height (a default one
- * 36 on a desktop, 40 on touch), and on touch every control of the shell takes a tap anywhere in
+ * 36 on a desktop, 48 on touch: `webControlSize`), and on touch every control of the shell takes a tap anywhere in
  * the 48 x 48 square around its centre (its own hit area, never a neighbour's).
  */
 const controlSizes = async (page: Page, label: string, problems: string[]) => {
@@ -1033,7 +1035,7 @@ const controlSizes = async (page: Page, label: string, problems: string[]) => {
   for (const b of buttons) {
     const control = MEASURED_CONTROLS[`button-${b.size}` as MeasuredControl];
     if (!control) continue;
-    const want = uiControl[control.height][touch ? 'touch' : 'desktop'];
+    const want = webControlSize(control.height, touch ? 'touch' : 'desktop');
     seen.set(b.size, [...(seen.get(b.size) ?? []), Math.round(b.height * 10) / 10]);
     if (Math.abs(b.height - want) > 0.5)
       problems.push(`${label}: Button ${b.size} "${b.text}" is ${b.height}px tall, not ${want}`);
@@ -1154,6 +1156,57 @@ const GROUND_DRAWN = `${slot('basemap')}[data-idle] canvas`;
  * 8 px grid, lies on MapLibre's drawn ground (no plain ground showing), and the property is whole
  * inside it.
  */
+/**
+ * My club's cold-load placeholder (UI review 2026-12-09): the map in its stored style's own ground
+ * (never the skeleton's grey), the sheet's peek with its header row at the view's foot on a phone,
+ * or the side panel's Needs you rows beside the map on a desktop; none wider than the window.
+ */
+const clubSkeleton = async (page: Page, label: string, problems: string[]) => {
+  const seen = await page.evaluate<{
+    ground: string;
+    want: string;
+    style: string | null;
+    head: { bottom: number; height: number } | null;
+    view: number;
+    rows: number;
+    wide: number;
+  }>(`(() => {
+    const map = document.querySelector('[data-shape="map"]');
+    const box = (el) => el && el.getClientRects().length ? el.getBoundingClientRect() : null;
+    const sheet = box(document.querySelector('[data-shape="sheet"]'));
+    const view = box(document.querySelector('[data-shape="club"]'));
+    const panel = document.querySelector('[data-shape="panel"]');
+    const rows = panel && box(panel) ? panel.querySelectorAll('[data-shape="needs-you"] [data-shape="row"]').length : 0;
+    const probe = document.createElement('div');
+    probe.style.background = getComputedStyle(map).getPropertyValue('--map-style-ground');
+    document.body.append(probe);
+    const want = getComputedStyle(probe).backgroundColor;
+    probe.remove();
+    return {
+      ground: getComputedStyle(map).backgroundColor, want, style: map.getAttribute(${JSON.stringify(MAP_STYLE_ATTRIBUTE)}),
+      head: sheet && { bottom: Math.round(view.bottom - sheet.bottom), height: Math.round(sheet.height) },
+      view: Math.round(view.height), rows,
+      wide: document.documentElement.scrollWidth - innerWidth,
+    };
+  })()`);
+  if (!seen.style) problems.push(`${label}: the map placeholder names no map style`);
+  if (seen.ground !== seen.want)
+    problems.push(
+      `${label}: the map placeholder is ${seen.ground}, not its style's ground ${seen.want}`,
+    );
+  const desktop = await page.evaluate<boolean>(
+    `matchMedia(${JSON.stringify(DESKTOP_MEDIA)}).matches`,
+  );
+  if (desktop) {
+    if (seen.rows < 1) problems.push(`${label}: no Needs you rows in the side panel placeholder`);
+  } else if (!seen.head || seen.head.bottom !== 0 || seen.head.height < 48)
+    problems.push(
+      `${label}: the sheet's header row is not at the view's foot (${JSON.stringify(seen.head)})`,
+    );
+  if (seen.wide > 0)
+    problems.push(`${label}: the placeholder is ${seen.wide}px wider than the window`);
+};
+
 const mapPaneCovered = async (page: Page, label: string, problems: string[]) => {
   const found = await page.evaluate<{
     shown: boolean;
@@ -1416,11 +1469,20 @@ const ALL_SHOTS: readonly Shot[] = [
   // The club service never answers: the skeletons, past their 200 ms wait.
   { name: 'loading', scenario: 'loading', hash: '#/roster' },
   { name: 'loading-harvests', scenario: 'loading', hash: '#/harvests', only: ONCE_EACH },
+  // UI review 2026-12-09: the cold load is the view as it lands, on both phones and a desktop.
   {
     name: 'loading-my-club',
     scenario: 'loading',
     hash: '#/club',
     ready: '[data-shape="map"]',
+    only: [...ONCE_EACH, [375, 'dark']],
+    check: clubSkeleton,
+  },
+  {
+    name: 'loading-billing',
+    scenario: 'loading',
+    hash: '#/billing',
+    ready: '[data-shape="billing"]',
     only: ONCE_EACH,
   },
   { name: 'stands', scenario: 'trial', hash: '#/stands', check: andAdmin(standsLayout) },

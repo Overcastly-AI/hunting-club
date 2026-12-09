@@ -7,6 +7,7 @@ import {
   type Polygon,
   type Stand,
   suggestedZoneName,
+  FIX_THIS_ZONE,
   fixThisZoneNote,
   zoneProblemWords,
 } from '@huntclub/shared';
@@ -236,12 +237,18 @@ describe('zones on My club (admins)', () => {
       { ...north, id: crypto.randomUUID(), meshId: 99, name: 'Old Lease' },
     ];
     await myClub(data);
-    expect(
-      await screen.findByText(fixThisZoneNote({ problem: 'overlapsZone', name: 'North 40' })),
-    ).toBeTruthy();
-    expect(
-      screen.getByText(fixThisZoneNote({ problem: 'overlapsZone', name: 'Old Lease' })),
-    ).toBeTruthy();
+    // A small red Fix this zone over what is wrong in muted words (UI review 2026-12-09).
+    for (const name of ['North 40', 'Old Lease']) {
+      const words = await screen.findByText(zoneProblemWords({ problem: 'overlapsZone', name }));
+      expect(words.className).toMatch(/text-muted-foreground/);
+      const note = words.closest('[data-slot="zone-fix"]')!;
+      expect(note.textContent).toBe(
+        fixThisZoneNote({ problem: 'overlapsZone', name }).replace(': ', ''),
+      );
+      expect(within(note as HTMLElement).getByText(FIX_THIS_ZONE).className).toMatch(
+        /text-small.*text-destructive/,
+      );
+    }
   });
 
   it('refuses a zone that crosses itself, with the shared words, and sends nothing', async () => {

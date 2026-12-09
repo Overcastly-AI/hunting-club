@@ -20,6 +20,8 @@ import {
   COMPACT_MEDIA,
   EDIT_PADDING,
   mapChrome,
+  MAP_STYLE_ATTRIBUTE,
+  mapPictures,
   opacity,
   placeMapLabels,
   REDUCED_MOTION_MEDIA,
@@ -43,6 +45,7 @@ import {
   canTilt,
   chooseMapStyle,
   mapStyleThumb,
+  mapStyleIdOf,
   mapTheme,
   type MapStyleEntry,
   CLUB_MAP_LAYER_CHOICES,
@@ -932,6 +935,8 @@ export function ClubMap(props: {
         data-covered={props.covered || undefined}
         data-light={light || undefined}
         data-interactive={interactive || undefined}
+        // Its ground in the style's own background until the tiles arrive (UI review 2026-12-09).
+        {...{ [MAP_STYLE_ATTRIBUTE]: mapStyleIdOf(choices, pageTheme) }}
         className={cn(
           mapBox,
           // A map that pans and zooms owns every finger on it, on any layer and its chrome: a pinch
@@ -1045,7 +1050,12 @@ export function ClubMap(props: {
           />
         ) : null}
         {you && groundMap && placing ? (
-          <YouDot map={groundMap} fix={you} metresPerPx={placing.metresPerPx} />
+          <YouDot
+            map={groundMap}
+            fix={you}
+            metresPerPx={placing.metresPerPx}
+            ring={mapPictures[theme].youRing}
+          />
         ) : null}
         {projection && props.onStandSelect && pickGroup && tapped && !tilted ? (
           <StandPicker
@@ -1192,11 +1202,12 @@ const { you: YOU_DOT } = mapChrome.markers;
 
 /**
  * Where Find me found you (UI review 2026-12-08: the map moved but showed no one there): the
- * orange dot on its card edge, as the app draws you, inside a ring as wide as the fix may be off,
- * drawn to the map's scale (never inside the dot's halo). Theme tokens only; a picture for the
- * eye (Find me's button is what a screen reader reaches).
+ * orange dot in its `ring` (the map style's `MapPicture.youRing`, white in the field themes, so
+ * it reads apart from orange contours: UI review 2026-12-09), as the app draws you, inside a ring
+ * as wide as the fix may be off, drawn to the map's scale (never inside the dot's halo) with a
+ * 1 px edge. Tokens only; a picture for the eye (Find me's button is what a screen reader reaches).
  */
-function YouDot(props: { map: GroundMap; fix: LocationFix; metresPerPx: number }) {
+function YouDot(props: { map: GroundMap; fix: LocationFix; metresPerPx: number; ring: string }) {
   const { dot, border, halo, accuracy } = YOU_DOT;
   const ring = Math.max(dot / 2 + halo, (props.fix.accuracy || 0) / props.metresPerPx);
   return (
@@ -1210,7 +1221,13 @@ function YouDot(props: { map: GroundMap; fix: LocationFix; metresPerPx: number }
           strokeOpacity={accuracy.edge}
           strokeWidth={accuracy.width}
         />
-        <circle r={dot / 2} className="fill-primary stroke-card" strokeWidth={border} />
+        <circle
+          data-slot={MAP_SLOTS.youDot}
+          r={dot / 2}
+          className="fill-primary"
+          stroke={props.ring}
+          strokeWidth={border}
+        />
       </g>
     </GroundMarker>
   );

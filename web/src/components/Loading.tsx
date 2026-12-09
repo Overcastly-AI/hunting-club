@@ -1,15 +1,46 @@
 import { Skeleton } from '@huntclub/ui/components/skeleton';
 import { cn } from '@huntclub/ui/lib/utils';
 import { useEffect, useState, type ReactNode } from 'react';
-import { PAGE_COLUMN, PAGE_GUTTERS, PLACES_GRID, PLACES_MAP_PANE } from '../shell/layout';
+import {
+  clubMapPlace,
+  clubPanel,
+  clubViewGrid,
+  panelSection,
+  sectionHead,
+  sheetFrame,
+  sheetGrabber,
+  sheetHandle,
+} from '../map/classes';
+import { useStoredMapStyle } from '../map/basemap';
+import {
+  BILLING_GRID,
+  PAGE_COLUMN,
+  PAGE_GUTTERS,
+  PLACES_GRID,
+  PLACES_MAP_PANE,
+} from '../shell/layout';
 
 /**
  * What the placeholder looks like, matching the page it stands in for: a page heading and
  * lines (`page`), a table at its own row height (`table`), the readout cards over a table
- * (`stats`), a map block (`map`), or Stands and zones' tables beside its map (`places`).
+ * (`stats`), My club's view (`club`: its map under the sheet's header row, or beside the side
+ * panel), the club panel's Needs you rows (`panel`), Stands and zones' tables beside its map
+ * (`places`), or Billing's plan card beside its invoices (`billing`).
  */
-export const LOADING_LAYOUTS = ['page', 'table', 'stats', 'map', 'places'] as const;
+export const LOADING_LAYOUTS = [
+  'page',
+  'table',
+  'stats',
+  'club',
+  'panel',
+  'places',
+  'billing',
+] as const;
 export type LoadingLayout = (typeof LOADING_LAYOUTS)[number];
+
+/** A map page's own placeholder: it runs edge to edge in the shell, never in the page's column. */
+export const edgeLayout = (layout: LoadingLayout | undefined): boolean =>
+  layout === 'club' || layout === 'places';
 
 /** What screen readers hear while anything loads. */
 export const LOADING_LABEL = 'Loading';
@@ -86,7 +117,9 @@ export function Loading(props: {
 }) {
   const layout = props.layout ?? 'page';
   const shown = useRunDelay();
-  const edge = layout === 'map' || layout === 'places';
+  const edge = edgeLayout(layout);
+  // The club panel's rows sit in its own sections, which pad them.
+  const inPanel = layout === 'panel';
   return (
     <div
       data-slot="loading"
@@ -95,7 +128,7 @@ export function Loading(props: {
       className={cn(
         SHAPE_GRID,
         'gap-3',
-        edge ? 'min-h-0 flex-1' : 'pt-6',
+        edge ? 'min-h-0 flex-1' : !inPanel && 'pt-6',
         props.padded && !edge && PAGE_COLUMN,
       )}
     >
@@ -104,7 +137,7 @@ export function Loading(props: {
       </span>
       {shown ? (
         <>
-          {props.heading && !edge && layout !== 'page' ? <HeadingShape /> : null}
+          {props.heading && !edge && !inPanel && layout !== 'page' ? <HeadingShape /> : null}
           <Shapes layout={layout} />
         </>
       ) : null}
@@ -124,8 +157,27 @@ function HeadingShape() {
 
 function Shapes(props: { layout: LoadingLayout }) {
   switch (props.layout) {
-    case 'map':
-      return <Skeleton data-shape="map" className="h-full min-h-72 rounded-none" />;
+    case 'club':
+      return <ClubShape />;
+    case 'panel':
+      return <NeedsYouShape />;
+    case 'billing':
+      return (
+        <div data-shape="billing" className={cn(SHAPE_GRID, BILLING_GRID)}>
+          <CardShape>
+            {[0, 1, 2].map((i) => (
+              <div key={i} className="flex min-w-0 items-center justify-between gap-4">
+                <Skeleton className="h-4 w-24 min-w-0" />
+                <Skeleton className="h-4 w-32 min-w-0" />
+              </div>
+            ))}
+            <Skeleton data-shape="button" className="h-10 w-44 max-w-full" />
+          </CardShape>
+          <CardShape>
+            <TableShape />
+          </CardShape>
+        </div>
+      );
     case 'places':
       // Stands and zones: its tables beside its map (or under the map's band on a phone).
       return (
@@ -138,7 +190,7 @@ function Shapes(props: { layout: LoadingLayout }) {
             <TableShape />
             <TableShape />
           </div>
-          <Skeleton data-shape="map" className={cn(PLACES_MAP_PANE, 'rounded-none')} />
+          <MapGround className={PLACES_MAP_PANE} />
         </div>
       );
     case 'table':
@@ -180,6 +232,89 @@ function TableShape() {
           <Skeleton className="h-4 w-16 min-w-0" />
         </div>
       ))}
+    </div>
+  );
+}
+
+/**
+ * A map's place before its tiles: the stored map style's own ground (`--map-style-ground`, as
+ * the map itself fills before its tiles draw), never the skeleton's grey and never another
+ * style's colour first (UI review 2026-12-09: grey, then an olive fill, then the map).
+ */
+function MapGround(props: { className?: string }) {
+  return (
+    <div
+      data-shape="map"
+      aria-hidden
+      {...useStoredMapStyle()}
+      className={cn('bg-(--map-style-ground)', props.className)}
+    />
+  );
+}
+
+/**
+ * My club's view as it lands (redesign spec 6.4): the map in its style's ground, under the
+ * sheet's peek with its header row (the next time, the Needs you chip and Show more) on a phone,
+ * or beside the side panel's Today and Needs you rows on a desktop. Same frame, same classes as
+ * ClubView and MapSheet, so nothing moves when the club arrives (UI review 2026-12-09).
+ */
+function ClubShape() {
+  return (
+    <div data-shape="club" className={cn(SHAPE_GRID, clubViewGrid)}>
+      <MapGround className={clubMapPlace} />
+      <div
+        data-shape="sheet"
+        className={cn(sheetFrame, 'h-(--map-chrome-sheet-peek) min-w-0 lg:hidden')}
+      >
+        <div data-shape="sheet-head" className={cn(sheetHandle, 'min-w-0')}>
+          <span aria-hidden className={sheetGrabber} />
+          <Skeleton className="h-5 w-40 min-w-0" />
+          <Skeleton data-shape="chip" className="h-6 w-24 min-w-0 rounded-full" />
+          <Skeleton className="ml-auto size-hit min-w-0" />
+        </div>
+        <NeedsYouShape />
+      </div>
+      <div data-shape="panel" className={cn(clubPanel, 'hidden min-w-0 lg:flex')}>
+        <div className={cn(SHAPE_GRID, panelSection, 'gap-3')}>
+          <div className="flex min-w-0 items-center justify-between gap-2">
+            <Skeleton className="h-6 w-20 min-w-0" />
+            <Skeleton className="h-4 w-16 min-w-0" />
+          </div>
+          <Skeleton className="h-16 rounded-lg" />
+        </div>
+        <NeedsYouShape />
+      </div>
+    </div>
+  );
+}
+
+/** The club panel's Needs you section: its head, then rows of a tile, two lines and an action. */
+function NeedsYouShape() {
+  return (
+    <div data-shape="needs-you" className={cn(SHAPE_GRID, panelSection, 'gap-1')}>
+      <div className={cn(sectionHead, 'min-w-0')}>
+        <Skeleton className="h-4 w-24 min-w-0" />
+      </div>
+      {Array.from({ length: SKELETON_ROWS }, (_, i) => (
+        <div key={i} data-shape="row" className="flex min-w-0 items-center gap-3 py-2.5">
+          <Skeleton className="size-7 shrink-0" />
+          <div className={cn(SHAPE_GRID, 'min-w-0 flex-1 gap-1.5')}>
+            <Skeleton className="h-4 w-40 max-w-full" />
+            <Skeleton className="h-3 w-28 max-w-full" />
+          </div>
+          <Skeleton className="h-8 w-20 min-w-0 shrink-0" />
+        </div>
+      ))}
+    </div>
+  );
+}
+
+/** A Card's placeholder (the kit's frame): its title's place over its content. */
+function CardShape(props: { children: ReactNode }) {
+  return (
+    <div data-shape="card" className={cn(SHAPE_GRID, 'gap-4 rounded-lg border border-border p-4')}>
+      <Skeleton data-shape="title" className="h-6 w-32 max-w-full" />
+      {props.children}
     </div>
   );
 }

@@ -53,8 +53,9 @@ export const MAP_SLOTS = {
   controls: 'map-controls',
   layers: 'map-layers',
   locateNote: 'map-locate-note',
-  /** Your dot from Find me, and its accuracy ring. */
+  /** Your dot from Find me (the group, the dot itself), and its accuracy ring. */
   you: 'map-you',
+  youDot: 'map-you-dot',
   youAccuracy: 'map-you-accuracy',
   /** The club's map pack could not be read: the map shows without it (PACK_UNREADABLE). */
   packNote: 'map-pack-note',

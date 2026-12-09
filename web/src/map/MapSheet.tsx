@@ -26,6 +26,7 @@ import { cn } from '@huntclub/ui/lib/utils';
 import { ChevronDown, ChevronUp } from 'lucide-react';
 import { useLayoutEffect, useRef, useState, type PointerEvent, type ReactNode } from 'react';
 import { useMediaQuery } from '@huntclub/ui/hooks/use-media-query';
+import { sheetFrame, sheetGrabber, sheetHandle } from './classes';
 import { MAP_SLOTS } from './slots';
 
 /**
@@ -156,19 +157,19 @@ export function MapSheet(props: {
       data-dragging={dragging || undefined}
       aria-label={props.label}
       className={cn(
-        'absolute inset-x-0 bottom-0 z-3 flex flex-col overflow-hidden rounded-t-xl border-t border-hud-border bg-card text-card-foreground shadow-sheet',
+        // On a phone on its side, the side sheet: docked bottom left, the map open beside it.
+        sheetFrame,
         'transition-[height] duration-200 ease-out data-dragging:h-(--sheet-drag) data-dragging:transition-none',
         'data-[detent=peek]:h-(--map-chrome-sheet-peek) data-[detent=half]:h-(--map-chrome-sheet-half) data-[detent=full]:h-(--map-chrome-sheet-full)',
         // An editor's peek holds its draw bar: the count line over the labelled tools.
         'data-[detent=peek]:data-[surface=webEditor]:h-(--map-chrome-sheet-peek-editor)',
-        // A phone on its side: the side sheet, docked bottom left with the map open beside it.
-        'short:right-auto short:w-[min(var(--map-chrome-sheet-side-width),100%)] short:rounded-tl-none short:border-r',
       )}
     >
       <div
         data-slot={MAP_SLOTS.sheetHandle}
         className={cn(
-          'relative flex min-h-(--map-chrome-sheet-handle) flex-none cursor-grab touch-none items-center gap-2 pt-2.5 pr-2 pl-4 select-none short:py-0',
+          sheetHandle,
+          'cursor-grab touch-none select-none',
           // The draw bar (MAP_SLOTS.drawBar) fills the editor's peek, Show more beside its count line.
           'has-[[data-slot=draw-bar]]:items-start has-[[data-slot=draw-bar]]:pt-(--map-chrome-draw-bar-pad) has-[[data-slot=draw-bar]]:pb-0',
           top && 'border-b border-border',
@@ -182,11 +183,7 @@ export function MapSheet(props: {
           lift(heights[props.detent]);
         }}
       >
-        <span
-          data-slot={MAP_SLOTS.sheetGrabber}
-          aria-hidden="true"
-          className="absolute top-(--map-chrome-grabber-top) left-1/2 h-(--map-chrome-grabber-height) w-(--map-chrome-grabber-width) -translate-x-1/2 rounded-full bg-input short:top-1"
-        />
+        <span data-slot={MAP_SLOTS.sheetGrabber} aria-hidden="true" className={sheetGrabber} />
         <div className="min-w-0 flex-1">{top && !props.fullSummary ? null : props.summary}</div>
         <Button
           variant="ghost"

@@ -10,7 +10,7 @@ import { MapLabel } from './MapLabel';
 import { MarkerHitArea, labelFromBox } from './MarkerHitArea';
 
 /** From the 48 px box's edge to the label: the 6 px gap from the 28 px marker, past the box. */
-const LABEL_FROM_BOX = labelFromBox(mapChrome.labels.marker);
+const LABEL_FROM_BOX = labelFromBox(mapChrome.labels.marker, mapChrome.labels.standGap);
 
 type Props = {
   stand: OpenStandOnMap;
