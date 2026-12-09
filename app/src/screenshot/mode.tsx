@@ -252,15 +252,17 @@ export function standInBoard(now: number): BoardRadio {
  */
 export async function saveSamplePack(
   db: SqlDatabase,
-  archive: Pick<File, 'exists' | 'size' | 'uri'> = clubMapPackFile(SAMPLE_PACK_ID),
+  archive: Pick<File, 'exists' | 'size'> = clubMapPackFile(SAMPLE_PACK_ID),
 ): Promise<void> {
   const pack = samplePack(SAMPLE_CLUB_ID);
   const api = {
     listMapPacks: async () => (archive.exists ? [{ ...pack, sizeBytes: archive.size }] : []),
   } as unknown as ClubApiClient;
   const files: MapPackFiles = {
-    download: async () => archive.uri,
+    download: async () => undefined,
+    exists: () => archive.exists,
     remove: async () => undefined,
+    tidy: async () => undefined,
   };
   const { failed } = await syncClubMapPacks(
     db,

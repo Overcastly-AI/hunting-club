@@ -13,7 +13,7 @@ import { fireEvent, render, screen } from '@testing-library/react-native';
 import { useState } from 'react';
 
 import { LayersSheet, RESET_LAYERS } from '../components/LayersSheet';
-import { layersSheetChoices } from '../../test-utils/mapFixtures';
+import { layersSheetChoices, layersSheetSaving } from '../../test-utils/mapFixtures';
 
 jest.mock('@huntclub/shared', () => ({
   ...jest.requireActual('@huntclub/shared'),
@@ -41,7 +41,7 @@ function Harness({ seen }: { seen: (choices: LayerChoices) => void }) {
       }}
       packs={[]}
       progress={{}}
-      saving={{ onDownload: jest.fn(), onDelete: jest.fn() }}
+      saving={layersSheetSaving()}
       onClose={jest.fn()}
     />
   );

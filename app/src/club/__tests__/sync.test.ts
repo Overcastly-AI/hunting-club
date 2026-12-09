@@ -1,5 +1,6 @@
 // Joining from a Club QR code (offline), then redeeming and syncing against a fake API.
 import { createTestDatabase } from '../../test-utils/nodeSqlite';
+import { fakeMapPackFiles } from '../../test-utils/fakeMapPackFiles';
 import {
   CLUB_CHANNEL_KEY,
   CLUB_ID,
@@ -307,12 +308,8 @@ it('fetches map packs apart from the club sync, and a failed download never thro
   const d = await db();
   await joinClubFromLink(d, secrets, clubJoinUrl(), profile, NOW);
   const api = fakeClubApi({ mapPacks: () => [mapPack('p1')] });
-  const files = {
-    download: jest.fn(async () => {
-      throw new Error('network');
-    }),
-    remove: jest.fn(),
-  };
+  const { files, fail } = fakeMapPackFiles();
+  fail(true);
   await syncClub(d, api, CLUB_ID, NOW);
   // The club sync never waits on a large file.
   expect(api.listMapPacks).not.toHaveBeenCalled();

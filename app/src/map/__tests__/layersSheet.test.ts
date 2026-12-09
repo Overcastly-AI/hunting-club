@@ -17,7 +17,6 @@ it('says when the club map was downloaded and how big it is', () => {
     maxZoom: 16,
     sizeBytes: 48_000_000,
     builtAt: '2026-11-20T08:00:00.000Z',
-    localUri: 'file:///p1.pmtiles',
     downloadedAt,
   };
   expect(clubPackText(pack)).toBe(

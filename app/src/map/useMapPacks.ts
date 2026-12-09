@@ -5,6 +5,7 @@ import { listMapPacks, type MapPack } from './mapPacks';
 import {
   deleteDownload,
   resumeDownloads,
+  retryDownload,
   startDownload,
   type DownloadProgress,
   type DownloadRequest,
@@ -46,7 +47,18 @@ export function useMapPacks() {
     [db, refresh],
   );
 
-  return { packs, progress, start, remove };
+  const retry = useCallback(
+    async (id: string) => {
+      try {
+        await retryDownload(db, id, onProgress);
+      } finally {
+        await refresh();
+      }
+    },
+    [db, onProgress, refresh],
+  );
+
+  return { packs, progress, start, remove, retry };
 }
 
 /**

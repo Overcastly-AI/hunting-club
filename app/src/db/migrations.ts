@@ -623,6 +623,16 @@ ALTER TABLE harvests ADD COLUMN where_property_mesh_id INTEGER;
 ALTER TABLE harvests ADD COLUMN where_zone_mesh_id INTEGER;
 `;
 
+/**
+ * Club map packs by pack id only (offline audit): the saved file:// path broke the club map on
+ * iOS after an app update, which moves the app's container. The archive's place is worked out
+ * from the pack id each time (`clubMapPackFile`); every saved row keeps its pack id, so nothing
+ * is downloaded again.
+ */
+const clubMapPacksById = `
+ALTER TABLE club_map_packs DROP COLUMN local_uri;
+`;
+
 export const migrations: readonly Migration[] = [
   { version: 1, name: 'initial local schema', sql: initialSchema },
   { version: 2, name: 'map pack downloads', sql: mapPackDownloads },
@@ -652,4 +662,5 @@ export const migrations: readonly Migration[] = [
   { version: 26, name: 'club zones', sql: clubZones },
   { version: 27, name: 'location privacy', sql: locationPrivacy },
   { version: 28, name: 'harvest zone when logged', sql: harvestWhere },
+  { version: 29, name: 'club map packs by pack id', sql: clubMapPacksById },
 ];

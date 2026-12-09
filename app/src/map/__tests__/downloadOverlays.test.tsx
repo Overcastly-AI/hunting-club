@@ -11,13 +11,16 @@ import {
 } from '@huntclub/shared';
 import { fireEvent, render, screen } from '@testing-library/react-native';
 
-import {
-  DownloadAreaSheet,
-  estimateForLayers,
-  overlaysNote,
-} from '../components/DownloadAreaSheet';
+import { DownloadAreaSheet, overlaysNote } from '../components/DownloadAreaSheet';
+import { NotEnoughSpaceError } from '../../storage/diskSpace';
 import type { DownloadRequest } from '../offline';
-import { DETAIL_LEVELS, DOWNLOAD_LIMITS, downloadServices, formatBytes } from '../tiles';
+import {
+  DETAIL_LEVELS,
+  DOWNLOAD_LIMITS,
+  downloadServices,
+  estimateForLayers,
+  formatBytes,
+} from '../tiles';
 
 const AREA: Bounds = [-94.01, 45.99, -93.99, 46.01];
 const FULL = DETAIL_LEVELS.at(-1)!;
@@ -79,4 +82,14 @@ it('saves both grounds by default, counts what the map draws and sends it with t
       `Also saves ${STYLE_TILES.dem.label} and ${STYLE_TILES.vectors.label}, which are on.`,
     ),
   ).toBeTruthy();
+});
+
+it('says so, and stays open, when the phone has no room for the download', async () => {
+  const refused = new NotEnoughSpaceError(80_000_000);
+  const onStart = jest.fn<Promise<void>, [DownloadRequest]>().mockRejectedValue(refused);
+  const onClose = jest.fn();
+  await render(<DownloadAreaSheet visible bounds={AREA} onStart={onStart} onClose={onClose} />);
+  await fireEvent.press(screen.getByRole('button', { name: /^Download/ }));
+  expect(await screen.findByText(refused.message)).toBeTruthy();
+  expect(onClose).not.toHaveBeenCalled();
 });

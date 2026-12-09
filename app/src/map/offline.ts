@@ -12,6 +12,7 @@ import {
 } from '@huntclub/shared';
 
 import type { SqlDatabase } from '../db/types';
+import { ensureRoomFor } from '../storage/diskSpace';
 import { writeDocument } from '../storage/documents';
 import {
   deleteMapPack,
@@ -21,7 +22,13 @@ import {
   type MapPack,
   type MapPackProgress,
 } from './mapPacks';
-import { DOWNLOAD_LIMITS, downloadServices, type Bounds, type DetailLevel } from './tiles';
+import {
+  DOWNLOAD_LIMITS,
+  downloadServices,
+  estimateForLayers,
+  type Bounds,
+  type DetailLevel,
+} from './tiles';
 
 /**
  * Offline map downloads with MapLibre's offline pack manager. Tiles come
@@ -78,6 +85,9 @@ function progressFromStatus(status: OfflinePackStatus): MapPackProgress {
 /**
  * Listeners that keep a pack's row up to date. They wait for `ready` (the row
  * being inserted) so an early event can never update a row that isn't there yet.
+ * An error event is recoverable while the pack is still active (MapLibre keeps trying a tile host
+ * that dropped, as when signal comes and goes): only a pack that stopped is marked failed, to be
+ * resumed at the next start or with Retry.
  */
 function watchPack(
   db: SqlDatabase,
@@ -93,6 +103,8 @@ function watchPack(
   };
   const error = async (pack: OfflinePack) => {
     await ready;
+    const status = await pack.status().catch(() => null);
+    if (status?.state === 'active') return;
     onProgress?.({ packId: pack.id, service, percentage: 0, done: true, failed: true });
     await updateMapPackProgress(db, pack.id, FAILED);
   };
@@ -115,45 +127,62 @@ export type DownloadRequest = {
   overlays?: readonly TileServiceId[];
 };
 
-/** Starts one offline pack per tile service and records each in `map_packs`. */
+/** Starts one service's offline pack and records it in `map_packs`; resolves with its id. */
+async function startPack(
+  db: SqlDatabase,
+  area: Pick<MapPack, 'name' | 'bounds' | 'minZoom' | 'maxZoom'>,
+  service: TileServiceId,
+  onProgress?: (progress: DownloadProgress) => void,
+): Promise<string> {
+  let markReady: () => void = () => undefined;
+  const ready = new Promise<void>((resolve) => (markReady = resolve));
+  const listeners = watchPack(db, service, ready, onProgress);
+  const pack = await OfflineManager.createPack(
+    {
+      mapStyle: await offlineStyleUrl(service),
+      bounds: area.bounds,
+      minZoom: area.minZoom,
+      maxZoom: area.maxZoom,
+      metadata: { name: area.name, source: TILE_SERVICES[service].source },
+    },
+    listeners.progress,
+    listeners.error,
+  );
+  await insertMapPack(db, {
+    ...area,
+    id: pack.id,
+    source: TILE_SERVICES[service].source,
+    sizeBytes: null,
+    tileCount: null,
+    status: 'downloading',
+    createdAt: Date.now(),
+    downloadedAt: null,
+  });
+  markReady();
+  return pack.id;
+}
+
+/**
+ * Starts one offline pack per tile service and records each in `map_packs`. Refused
+ * (NotEnoughSpaceError) unless the phone has room for the estimate and the margin.
+ */
 export async function startDownload(
   db: SqlDatabase,
   request: DownloadRequest,
   onProgress?: (progress: DownloadProgress) => void,
 ): Promise<string[]> {
   configure();
+  const services = downloadServices(request);
+  ensureRoomFor(estimateForLayers(request.bounds, request.level, services).bytes);
+  const area = {
+    name: request.name,
+    bounds: request.bounds,
+    minZoom: request.level.minZoom,
+    maxZoom: request.level.maxZoom,
+  };
   const ids: string[] = [];
-  for (const service of downloadServices(request)) {
-    let markReady: () => void = () => undefined;
-    const ready = new Promise<void>((resolve) => (markReady = resolve));
-    const listeners = watchPack(db, service, ready, onProgress);
-    const pack = await OfflineManager.createPack(
-      {
-        mapStyle: await offlineStyleUrl(service),
-        bounds: request.bounds,
-        minZoom: request.level.minZoom,
-        maxZoom: request.level.maxZoom,
-        metadata: { name: request.name, source: TILE_SERVICES[service].source },
-      },
-      listeners.progress,
-      listeners.error,
-    );
-    const row: MapPack = {
-      id: pack.id,
-      name: request.name,
-      bounds: request.bounds,
-      minZoom: request.level.minZoom,
-      maxZoom: request.level.maxZoom,
-      source: TILE_SERVICES[service].source,
-      sizeBytes: null,
-      tileCount: null,
-      status: 'downloading',
-      createdAt: Date.now(),
-      downloadedAt: null,
-    };
-    await insertMapPack(db, row);
-    markReady();
-    ids.push(pack.id);
+  for (const service of services) {
+    ids.push(await startPack(db, area, service, onProgress));
   }
   return ids;
 }
@@ -169,32 +198,67 @@ export async function deleteDownload(db: SqlDatabase, packId: string): Promise<v
 }
 
 /**
- * After a restart, picks up downloads that were still running: finished ones
- * are marked complete, unfinished ones resume, and ones MapLibre no longer
- * knows about are marked failed.
+ * Picks up one unfinished download (`getPack`, then `resume`): finished ones are marked
+ * complete; one MapLibre no longer knows about (or of a service this build has dropped) is
+ * marked failed, and resolves false.
+ */
+async function resumePack(
+  db: SqlDatabase,
+  row: MapPack,
+  onProgress?: (progress: DownloadProgress) => void,
+): Promise<boolean> {
+  const service = tileServiceBySource(row.source)?.id;
+  let pack: OfflinePack;
+  try {
+    pack = await OfflineManager.getPack(row.id);
+  } catch {
+    await updateMapPackProgress(db, row.id, FAILED);
+    return false;
+  }
+  const status = await pack.status();
+  if (status.state === 'complete') {
+    await updateMapPackProgress(db, row.id, progressFromStatus(status));
+    return true;
+  }
+  if (!service) {
+    await updateMapPackProgress(db, row.id, FAILED);
+    return false;
+  }
+  const listeners = watchPack(db, service, Promise.resolve(), onProgress);
+  await OfflineManager.addListener(row.id, listeners.progress, listeners.error);
+  await updateMapPackProgress(db, row.id, progressFromStatus(status));
+  await pack.resume();
+  return true;
+}
+
+/**
+ * After a restart, picks up downloads that did not finish: still running when the app stopped,
+ * or failed (signal lost) since. Each resumes where it stopped (resumePack).
  */
 export async function resumeDownloads(
   db: SqlDatabase,
   onProgress?: (progress: DownloadProgress) => void,
 ): Promise<void> {
   configure();
-  const downloading = (await listMapPacks(db)).filter((pack) => pack.status === 'downloading');
-  for (const row of downloading) {
-    const service = tileServiceBySource(row.source)?.id;
-    let pack: OfflinePack;
-    try {
-      pack = await OfflineManager.getPack(row.id);
-    } catch {
-      await updateMapPackProgress(db, row.id, FAILED);
-      continue;
-    }
-    const status = await pack.status();
-    if (status.state === 'complete' || !service) {
-      await updateMapPackProgress(db, row.id, progressFromStatus(status));
-      continue;
-    }
-    const listeners = watchPack(db, service, Promise.resolve(), onProgress);
-    await OfflineManager.addListener(row.id, listeners.progress, listeners.error);
-    await pack.resume();
-  }
+  const unfinished = (await listMapPacks(db)).filter((pack) => pack.status !== 'complete');
+  for (const row of unfinished) await resumePack(db, row, onProgress);
+}
+
+/**
+ * Retry on a failed download: resumes it where it stopped; one MapLibre lost is started again
+ * under a new id, the same area, detail and layer, with room for it checked first.
+ */
+export async function retryDownload(
+  db: SqlDatabase,
+  packId: string,
+  onProgress?: (progress: DownloadProgress) => void,
+): Promise<void> {
+  configure();
+  const row = (await listMapPacks(db)).find((pack) => pack.id === packId);
+  if (!row || (await resumePack(db, row, onProgress))) return;
+  const service = tileServiceBySource(row.source)?.id;
+  if (!service) return;
+  ensureRoomFor(estimateForLayers(row.bounds, row, [service]).bytes);
+  await startPack(db, row, service, onProgress);
+  await deleteDownload(db, row.id);
 }

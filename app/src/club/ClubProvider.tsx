@@ -63,7 +63,12 @@ import {
   saveRadioClubId,
   saveShowExact,
 } from './store';
-import { type LocalClubMapPack, type MapPackSync, loadClubMapPacks } from './mapPacks';
+import {
+  type LocalClubMapPack,
+  type MapPackSync,
+  loadClubMapPacks,
+  tidyClubMapPacks,
+} from './mapPacks';
 import { type LocalMember, loadClubMembers } from './members';
 import { sendQueuedName } from './nameSync';
 import { singleFlight } from './singleFlight';
@@ -563,6 +568,15 @@ export function ClubStateProvider({
     },
     [db, now, reload, secrets, session, sync],
   );
+
+  // Once at startup, before any map pack download (the same one-at-a-time run): the club map
+  // pack folder loses what the database doesn't list (a crash's .part, .old or orphan archive).
+  const tidied = useRef(false);
+  useEffect(() => {
+    if (!mapPackSync || tidied.current) return;
+    tidied.current = true;
+    void packFlight(() => tidyClubMapPacks(db, mapPackSync.files)).catch(() => undefined);
+  }, [db, mapPackSync, packFlight]);
 
   // Load once, then sync when signed in (silently: offline is normal in the field).
   useEffect(() => {

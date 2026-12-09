@@ -1,0 +1,47 @@
+// Saved on this phone: a download cut off (signal lost) offers Retry beside Delete; Retry picks it
+// up where it stopped, and says so when the phone has no room for it.
+import { fireEvent, render, screen } from '@testing-library/react-native';
+import { Alert } from 'react-native';
+
+import { NotEnoughSpaceError } from '../../storage/diskSpace';
+import {
+  layersSheetChoices,
+  layersSheetSaving,
+  mapPackFixture,
+} from '../../test-utils/mapFixtures';
+import { LayersSheet, RETRY_REFUSED } from '../components/LayersSheet';
+
+const saved = (saving = layersSheetSaving()) =>
+  render(
+    <LayersSheet
+      visible
+      openSaved
+      {...layersSheetChoices()}
+      packs={[mapPackFixture('a', 'complete'), mapPackFixture('c', 'failed')]}
+      progress={{}}
+      saving={saving}
+      onClose={jest.fn()}
+    />,
+  );
+
+afterEach(() => jest.restoreAllMocks());
+
+it('offers Retry as well as Delete on a failed download only', async () => {
+  const saving = layersSheetSaving();
+  await saved(saving);
+  expect(screen.getAllByRole('button', { name: 'Delete' })).toHaveLength(2);
+  const retry = screen.getAllByRole('button', { name: 'Retry' });
+  expect(retry).toHaveLength(1);
+  await fireEvent.press(retry[0]!);
+  expect(saving.onRetry).toHaveBeenCalledWith('c');
+});
+
+it('says why when Retry is refused for want of room', async () => {
+  const alert = jest.spyOn(Alert, 'alert').mockImplementation(() => undefined);
+  const saving = layersSheetSaving();
+  const refused = new NotEnoughSpaceError(5_000_000);
+  saving.onRetry.mockRejectedValueOnce(refused);
+  await saved(saving);
+  await fireEvent.press(screen.getByRole('button', { name: 'Retry' }));
+  expect(alert).toHaveBeenCalledWith(RETRY_REFUSED, refused.message);
+});

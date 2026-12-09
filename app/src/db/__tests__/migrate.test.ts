@@ -394,3 +394,35 @@ describe('migration 19: chat shared shapes', () => {
     expect(index).toContainEqual({ name: 'chat_messages_conversation_at' });
   });
 });
+
+describe('migration 29: club map packs by pack id', () => {
+  it('keeps every saved pack, and forgets the path saved with it (iOS moves it on an update)', async () => {
+    const db = createTestDatabase();
+    await migrate(db, migrations.slice(0, 28));
+    db.raw
+      .prepare(
+        `INSERT INTO club_map_packs (club_id, property_id, source, pack_id, bounds, min_zoom,
+           max_zoom, size_bytes, built_at, local_uri, downloaded_at)
+         VALUES ('c', 'p', 'usgs-topo', 'pack-1', '[0,0,1,1]', 8, 15, 10, 'b',
+           'file:///var/mobile/Containers/Data/Application/OLD-UUID/Documents/club-map-packs/pack-1.pmtiles', 4)`,
+      )
+      .run();
+
+    await expect(migrate(db, migrations)).resolves.toBe(migrations.length);
+
+    expect(db.raw.prepare('SELECT * FROM club_map_packs').all()).toEqual([
+      {
+        club_id: 'c',
+        property_id: 'p',
+        source: 'usgs-topo',
+        pack_id: 'pack-1',
+        bounds: '[0,0,1,1]',
+        min_zoom: 8,
+        max_zoom: 15,
+        size_bytes: 10,
+        built_at: 'b',
+        downloaded_at: 4,
+      },
+    ]);
+  });
+});

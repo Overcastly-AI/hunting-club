@@ -17,6 +17,8 @@ import {
   type LayerChoices,
 } from '@huntclub/shared';
 
+import { clubMapPackFile } from '../club/mapPackFiles';
+
 export {
   BASEMAP_IDS,
   BASEMAPS,
@@ -34,8 +36,8 @@ export {
 
 /** The part of a downloaded club map pack the map needs (see club/mapPacks). */
 export type ClubPackLayer = {
-  /** file:// URI of the PMTiles archive on this phone. */
-  localUri: string;
+  /** The pack, whose PMTiles archive on this phone is `clubMapPackFile(packId)`. */
+  packId: string;
   bounds: Bounds;
   minZoom: number;
   maxZoom: number;
@@ -60,7 +62,7 @@ export function mapStyle(
   return buildMapStyle(choices, {
     theme,
     clubPacks: clubPacks.map((pack) =>
-      clubPackSource(pack, { url: `pmtiles://${pack.localUri}` }, credit),
+      clubPackSource(pack, { url: `pmtiles://${clubMapPackFile(pack.packId).uri}` }, credit),
     ),
     tileHost: null,
   }) as unknown as StyleSpecification;

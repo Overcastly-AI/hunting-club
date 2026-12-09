@@ -107,8 +107,9 @@ describe("a member's outing on the board, dated by this phone's clock", () => {
     return { alice, bob, checkedInAt, positionAt, shown };
   }
 
-  it('her clock 10 min fast: a position heard 2 min after Bob heard her check in counts', async () => {
-    const { bob, alice, checkedInAt, positionAt, shown } = await aliceCheckedIn(10 * MINUTE_MS);
+  // Within SENDER_CLOCK_SKEW_MS, so her own check-in time is kept (further off, it is Bob's).
+  it('her clock 4 min fast: a position heard 2 min after Bob heard her check in counts', async () => {
+    const { bob, alice, checkedInAt, positionAt, shown } = await aliceCheckedIn(4 * MINUTE_MS);
     expect(bob.board.get(alice.client.myNodeNum)!.since).toBeGreaterThan(checkedInAt);
     await tick(2 * MINUTE_MS);
     await positionAt(Date.now());

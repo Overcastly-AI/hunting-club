@@ -381,6 +381,56 @@ describe("others' deadlines", () => {
     expect(prompts).toEqual([expect.objectContaining({ overdueAt: DEADLINE })]);
   });
 
+  describe("a sender's clock that is off ours (offline audit)", () => {
+    /** Alice's CheckIn, sent with her phone's clock `skewMs` off ours, then her radio dies. */
+    async function skewedCheckIn(skewMs: number) {
+      const { phones } = await party();
+      const [alice, bob] = phones;
+      const events = collect(monitor(bob!), 'overdue');
+      alice!.client.sendAppMessage({
+        type: AppMessageType.CheckIn,
+        id: 0x5c1e,
+        sender: alice!.client.myNodeNum,
+        time: Math.floor((Date.now() + skewMs) / SECOND_MS),
+        mode: CheckInMode.Moving,
+      });
+      await tick(MINUTE_MS);
+      alice!.radio.dropLink();
+      return events;
+    }
+    const ALERTED = DEADLINE + othersDelayMinutes * MINUTE_MS + NOTICE + alertJitterMs + MINUTE_MS;
+
+    it('hours ahead: still overdue at tonight’s sunset, not tomorrow’s', async () => {
+      // Her clock says 23:45, past tonight's deadline: read as hers, the deadline is tomorrow.
+      const events = await skewedCheckIn(DEADLINE + 15 * MINUTE_MS - T0);
+      await until(ALERTED);
+      expect(events).toEqual([expect.objectContaining({ overdueAt: DEADLINE })]);
+    });
+
+    it('days behind: no alert at once, only at tonight’s sunset', async () => {
+      const events = await skewedCheckIn(-3 * 24 * HOUR_MS);
+      await until(DEADLINE - MINUTE_MS);
+      expect(events).toEqual([]);
+      await until(ALERTED);
+      expect(events).toEqual([expect.objectContaining({ overdueAt: DEADLINE })]);
+    });
+
+    it('a few minutes off: her own check-in time is kept', async () => {
+      const { phones } = await party();
+      const [alice, bob] = phones;
+      const sent = Date.now() - 2 * MINUTE_MS;
+      alice!.client.sendAppMessage({
+        type: AppMessageType.CheckIn,
+        id: 0x5c1f,
+        sender: alice!.client.myNodeNum,
+        time: sent / SECOND_MS,
+        mode: CheckInMode.Moving,
+      });
+      await tick(MINUTE_MS);
+      expect(bob!.board.get(alice!.client.myNodeNum)?.since).toBe(sent);
+    });
+  });
+
   it('with no radio link yet, the alert waits for the radio instead of failing (build 9 audit)', async () => {
     const { phones, air } = await party();
     const [alice, bob] = phones;

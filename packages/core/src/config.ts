@@ -21,6 +21,8 @@ export const KEPT_SAFETY_RECORDS = 64;
  * How far another phone's clock may be off ours when a time it sent (a CheckIn's `since`) is the
  * only start we have for its outing: a position heard up to this long before that time still
  * counts (position.ts). Only a fallback: the time this phone heard the CheckIn is used when known.
+ * Also how far a CheckIn's own time may be from when this phone heard it before it is read as
+ * the heard time instead (`onOurClock`): the overdue deadline counts from it.
  */
 export const SENDER_CLOCK_SKEW_MS = 5 * MINUTE_MS;
 

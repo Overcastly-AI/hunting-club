@@ -5,6 +5,7 @@ import { ClubApiRequestError, type ClubApiClient } from '@huntclub/shared';
 import { act, render, waitFor } from '@testing-library/react-native';
 
 import { clubWrapper } from '../../test-utils/clubFixture';
+import { fakeMapPackFiles } from '../../test-utils/fakeMapPackFiles';
 import {
   CLUB_ID,
   FIELD_BLIND,
@@ -176,13 +177,7 @@ describe('never waiting on weak signal', () => {
   it('finishes the sync before the map packs download; they show once downloaded', async () => {
     const api = fakeClubApi({ onRoster: true, mapPacks: () => [mapPack('p1')] });
     const slow = gate();
-    const files = {
-      download: jest.fn(async (_url: string, packId: string) => {
-        await slow.opened;
-        return `file:///packs/${packId}.pmtiles`;
-      }),
-      remove: jest.fn(async () => undefined),
-    };
+    const { files } = fakeMapPackFiles({ before: () => slow.opened });
     const phone = await adminPhone(api, { mapPacks: { files, env: 'dev' } });
     await phone.mount();
     await act(async () => {

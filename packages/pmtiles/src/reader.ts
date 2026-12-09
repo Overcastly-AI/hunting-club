@@ -10,10 +10,9 @@ import {
   type Entry,
   HEADER_BYTES,
   HEADER_FIELD as F,
-  MAGIC,
   ROOT_SECTION_BYTES,
+  signatureProblem,
   type TileType,
-  VERSION,
   zxyToTileId,
 } from './format';
 
@@ -50,9 +49,8 @@ export class PmtilesMissingError extends Error {}
 
 export function parseHeader(bytes: Uint8Array): PmtilesHeader {
   if (bytes.length < HEADER_BYTES) throw new PmtilesFormatError('archive is too short');
-  const magic = String.fromCharCode(...bytes.subarray(0, MAGIC.length));
-  if (magic !== MAGIC) throw new PmtilesFormatError('not a PMTiles archive');
-  if (bytes[F.version] !== VERSION) throw new PmtilesFormatError('not PMTiles version 3');
+  const problem = signatureProblem(bytes);
+  if (problem) throw new PmtilesFormatError(problem);
   const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
   const u64 = (at: number) => Number(view.getBigUint64(at, true));
   const deg = (at: number) => view.getInt32(at, true) / E7;

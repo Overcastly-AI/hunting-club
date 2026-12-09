@@ -86,7 +86,6 @@ it("picks the club's map packs for the basemap's tiles, one per property", () =>
     maxZoom: 16,
     sizeBytes: 1,
     builtAt: '2026-11-20T08:00:00.000Z',
-    localUri: `file:///${source}.pmtiles`,
     downloadedAt: 0,
   });
   const ours = BASEMAPS[baseOf(DEFAULT_BASEMAP_LAYER)].source;

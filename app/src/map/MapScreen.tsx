@@ -236,7 +236,7 @@ export function MapScreen({
   // Follows you from the start when location is already allowed (never asking): your dot, scent
   // cone and sunrise and sunset with no tap.
   const { position: you, accuracy, locate } = useYourLocation({ watchIfAllowed: true });
-  const { packs, progress, start, remove } = useMapPacks();
+  const { packs, progress, start, remove, retry } = useMapPacks();
 
   const allClubPacks = useClubMapPacks();
   const clubPacks = clubPacksFor(allClubPacks, basemap);
@@ -879,6 +879,7 @@ export function MapScreen({
         saving={{
           onDownload: () => void openDownload('layers'),
           onDelete: (id) => void remove(id),
+          onRetry: retry,
         }}
         onClose={() => setPanel(null)}
       />
