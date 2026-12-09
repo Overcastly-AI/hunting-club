@@ -51,3 +51,4 @@ export * from './readout';
 export * from './needsYou';
 export * from './geocode';
 export * from './placeSearch';
+export * from './structurallyEqual';

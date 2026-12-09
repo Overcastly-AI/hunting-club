@@ -43,7 +43,8 @@ export type ButtonSize = (typeof BUTTON_SIZES)[number];
 /**
  * The app's own two sizes, for the Map tab's sheet only (redesign spec 3; not in the web's kit,
  * so not in BUTTON_SIZES): `action`, Check In or Check Out, 48 tall, at least 128 wide, 16/600;
- * `icon-action`, Ask for a Hand, a 48 square with a 22 icon.
+ * `icon-action`, Ask for a Hand, at least a 48 square: a 22 icon over its short word (13 px, the
+ * map controls' word under their icon), the name spoken in full (`spoken`).
  */
 export const APP_BUTTON_SIZES = ['action', 'icon-action'] as const;
 export type AppButtonSize = (typeof APP_BUTTON_SIZES)[number];
@@ -73,8 +74,7 @@ const GAP: Record<ButtonSize, number> = {
   'icon-sm': 0,
 };
 
-const isIconSize = (size: ButtonSize | AppButtonSize) =>
-  size === 'icon' || size === 'icon-sm' || size === 'icon-action';
+const isIconSize = (size: ButtonSize | AppButtonSize) => size === 'icon' || size === 'icon-sm';
 
 /** Drawn height, side padding and icon-to-label gap of any size, the app's own two included. */
 function sizeBox(size: ButtonSize | AppButtonSize, ui: UiTheme) {
@@ -147,6 +147,8 @@ export function Button({
   const styles = useStyles();
   const ui = useUiTheme();
   const iconOnly = isIconSize(size);
+  // The icon over its word (Ask for a Hand).
+  const stacked = size === 'icon-action';
   const link = variant === 'link';
   const box = sizeBox(size, ui);
   const height = link ? ui.text.label.lineHeight : box.height;
@@ -169,11 +171,18 @@ export function Button({
         styles.base,
         iconOnly
           ? { width: height, height, minHeight: height }
-          : {
-              minHeight: height,
-              paddingHorizontal: link ? 0 : box.padding,
-              gap: box.gap,
-            },
+          : stacked
+            ? {
+                minWidth: height,
+                minHeight: height,
+                paddingHorizontal: space[1],
+                flexDirection: 'column',
+              }
+            : {
+                minHeight: height,
+                paddingHorizontal: link ? 0 : box.padding,
+                gap: box.gap,
+              },
         size === 'action' && styles.action,
         styles[variant],
         pressed && styles[`${variant}Pressed`],
@@ -190,7 +199,16 @@ export function Button({
           color={iconColor && !disabled ? ui.colors[iconColor] : ink}
         />
       ) : null}
-      {iconOnly ? null : (
+      {iconOnly ? null : stacked ? (
+        <Text
+          style={[
+            styles.stackedLabel,
+            { color: iconColor && !disabled ? ui.colors[iconColor] : ink },
+          ]}
+        >
+          {label}
+        </Text>
+      ) : (
         <View style={styles.texts}>
           <Text
             style={[
@@ -220,6 +238,7 @@ const useStyles = makeUiStyles((ui) => ({
   },
   texts: { alignItems: 'center', flexShrink: 1 },
   label: { ...uiText('label'), textAlign: 'center' },
+  stackedLabel: { ...uiText('badge'), textAlign: 'center' },
   action: { minWidth: mapChrome.sheet.checkIn.minWidth },
   actionLabel: uiText('title'),
   detail: { ...uiText('small'), textAlign: 'center' },

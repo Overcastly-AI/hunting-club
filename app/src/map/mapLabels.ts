@@ -53,6 +53,10 @@ export function splitPropertyNames(labels: readonly ZoneLabel[]): {
   return { properties, zones: labels.filter((l) => propertyOfLabelId(l.id) === null) };
 }
 
+/** The words under a hunter's name on the map ("2 min ago"): all of their label that moves with time. */
+export const hunterLabelDetail = (hunter: Pick<HunterOnMap, 'heardAt'>, now: number) =>
+  describeFreshness(hunter.heardAt, now).short;
+
 /**
  * Which names show on a map `size` points big at `view` (docs/DESIGN.md "Map chrome" 8), with
  * the same shared rule as the web (`placeMapLabels`): stands by `visibleLabels` (none below `labels.minZoom`
@@ -94,7 +98,7 @@ export function mapLabels(
     hunters.map((h) => ({
       id: h.id,
       name: h.displayName,
-      detail: describeFreshness(h.heardAt, now).short,
+      detail: hunterLabelDetail(h, now),
       ...at(h.position),
     })),
     textScale,

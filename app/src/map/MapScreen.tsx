@@ -69,6 +69,7 @@ import {
 import { useClubEntitlement } from '../club/entitlement';
 import { MapStyleThemeProvider } from './mapStyleTheme';
 import { useMapStyle } from './useMapStyle';
+import { useLabelNow } from './usePlacedLabels';
 import { useAutoHide } from './chrome/useAutoHide';
 import { ZoneNames, ZonesLayer } from './components/ZonesLayer';
 import { DownloadAreaSheet } from './components/DownloadAreaSheet';
@@ -306,6 +307,8 @@ export function MapScreen({
   // keeps clear for Fit property): the names and hunters' plates give way to them.
   const covered = sheetCovers(sheet, sheetMap, { x: insets.left, y: mapTop });
   const coveredKey = JSON.stringify(covered);
+  // Placed again on a clock tick only when a hunter's "heard" words changed.
+  const labelNow = useLabelNow(data.hunters, now);
   // Names on the map: stands beside their markers, zones clear of every stand, none under the
   // sheet, and none over a hunter or their name (shared rules); hunters' names only where their
   // marker is in the open map.
@@ -319,7 +322,7 @@ export function MapScreen({
         selectedStand,
         covered,
         layers.hunters ? data.hunters : [],
-        now,
+        labelNow,
         textScale,
       ),
     // `covered` is new each render; its key says when it moved.
@@ -334,7 +337,7 @@ export function MapScreen({
       size,
       selectedStand,
       coveredKey,
-      now,
+      labelNow,
       textScale,
     ],
   );

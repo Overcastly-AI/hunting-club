@@ -131,7 +131,7 @@ import { shapeOverlay } from '../../chat/shapeOverlay';
 import { shapeCopy } from '../../chat/shapes';
 import { CREEK_ROUTE, DALE_ROUTE_ITEM } from '../../test-utils/chatFixtures';
 import { fakeCamera } from '../../test-utils/fakeMapLibre';
-import { ASK_FOR_A_HAND } from '../../safety/wording';
+import { ASK_FOR_A_HAND, ASK_FOR_A_HAND_SHORT } from '../../safety/wording';
 import { router } from 'expo-router';
 import { CHANGE_MODE } from '../../checkin/modes';
 import { radioCopy } from '../../radio/copy';
@@ -1727,7 +1727,12 @@ describe('on its side (a short window): the sheet is a side sheet', () => {
     expect(
       within(screen.getByRole('button', { name: 'Check In' })).getByText('Check In'),
     ).toBeTruthy();
-    expect(flat(askForHand()).height).toBe(mapChrome.sheet.actionRow);
+    // Ask for a Hand: at least a 48 square, its gold hand over its word, its name spoken in full.
+    const ask = askForHand();
+    expect(flat(ask).minHeight).toBe(mapChrome.sheet.actionRow);
+    expect(flat(ask).minWidth).toBe(mapChrome.sheet.actionRow);
+    expect(within(ask).getByText(ASK_FOR_A_HAND_SHORT)).toBeTruthy();
+    expect(ASK_FOR_A_HAND.startsWith(ASK_FOR_A_HAND_SHORT)).toBe(true);
     expect((sheet.width * sheet.height) / (MAP.width * MAP.height)).toBeLessThan(0.15);
   });
 

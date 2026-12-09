@@ -151,3 +151,19 @@ export function a11yProblems(container: TestInstance, options: TextSizeOptions =
       return [];
     });
 }
+
+/**
+ * The controls on a full-screen alert that would end up off screen when its words grow: every one
+ * must sit in a scroll view (Jest has no layout, so this is what decides that at 200 % text on a
+ * small phone, every action can still be reached). Empty when all can.
+ */
+export function unreachableActions(container: TestInstance): string[] {
+  const inScroll = (node: TestInstance) => {
+    for (let up = node.parent; up; up = up.parent) if (up.type === 'RCTScrollView') return true;
+    return false;
+  };
+  return container
+    .queryAll((node) => TAPPABLE_ROLES.has(node.props.accessibilityRole) && !hidden(node))
+    .filter((node) => !inScroll(node))
+    .map((node) => `${describeNode(node)} is outside any scroll view`);
+}

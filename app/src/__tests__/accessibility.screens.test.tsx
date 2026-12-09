@@ -26,7 +26,7 @@ import { HeardHelpSheet } from '../safety/components/HeardHelpSheet';
 import { IncomingAlert } from '../safety/components/IncomingAlert';
 import { StillOutPrompt } from '../safety/components/StillOutPrompt';
 import { SafetyRadioContext } from '../safety/SafetyRadio';
-import { a11yProblems, setLargeText } from '../test-utils/a11yAudit';
+import { a11yProblems, setLargeText, unreachableActions } from '../test-utils/a11yAudit';
 import { answerPermissionAlerts } from '../test-utils/alerts';
 import { placePhone } from '../test-utils/fakeMapLibre';
 import { renderWithRadio } from '../test-utils/renderWithRadio';
@@ -125,6 +125,17 @@ describe('onboarding at 200 % text', () => {
   });
 });
 
+/**
+ * A full-screen alert at 200 % text: audited, and every action (answers, Close, Extend, the slide
+ * to check out) in its scroll view, so none can end up off a small phone's screen.
+ */
+async function auditAlert(ui: ReactElement) {
+  const view = await render(ui);
+  const actions = view.container.queryAll((node) => node.props.accessibilityRole === 'button');
+  expect(actions.length).toBeGreaterThan(0);
+  return [...a11yProblems(view.container), ...unreachableActions(view.container)];
+}
+
 describe('safety alerts at 200 % text', () => {
   const alert = (over: Partial<Alert>): Alert => ({
     kind: 'help',
@@ -143,7 +154,7 @@ describe('safety alerts at 200 % text', () => {
     ['help', alert({})],
     ['overdue', alert({ kind: 'overdue', key: 'overdue:1:1', note: undefined })],
   ])('%s alert', async (_kind, incoming) => {
-    const problems = await audit(
+    const problems = await auditAlert(
       <IncomingAlert alert={incoming} me={{ lat: 46.01, lon: -94 }} onShowOnMap={jest.fn()} />,
     );
     expect(problems).toEqual([]);
@@ -168,7 +179,7 @@ describe('safety alerts at 200 % text', () => {
     const prompt: SelfPromptEvent = { overdueAt: 0, alertAt: 10 * 60_000 };
     const safety = safetyRadio(prompt);
     const checkIn = { audience: 'party', graceMinutes: 30 } as unknown as CheckInRadio;
-    const problems = await audit(
+    const problems = await auditAlert(
       <SafetyRadioContext.Provider value={safety}>
         <CheckInRadioContext.Provider value={checkIn}>
           <StillOutPrompt />

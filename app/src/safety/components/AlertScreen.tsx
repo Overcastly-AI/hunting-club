@@ -1,44 +1,54 @@
 import { UI_RING } from '@huntclub/design';
-import { useEffect, type ReactNode } from 'react';
-import { AccessibilityInfo, Modal, Text, View } from 'react-native';
+import type { ReactNode } from 'react';
+import { Modal, ScrollView, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
+import { useAnnounce } from '../../components/announce';
 import { makeUiStyles, spacing, uiText } from '../../theme';
 
-type Props = { visible: boolean; title: string; detail: string; children: ReactNode };
+type Props = {
+  visible: boolean;
+  /** Which alert this is (an IncomingAlert's `key`): it is announced once, when it first shows. */
+  announceKey: string;
+  title: string;
+  detail: string;
+  children: ReactNode;
+};
 
 /**
- * Full-screen alert for safety events. Gold, not red, and announced to
- * screen readers when it appears.
+ * Full-screen alert for safety events. Gold, not red, and announced to screen readers once per
+ * alert (`announceKey`), not again each time its words change (a distance as either hunter
+ * moves). It scrolls: at 200 % text on a small phone every answer stays reachable, and when it
+ * fits it sits in the middle of the screen.
  */
-export function AlertScreen({ visible, title, detail, children }: Props) {
+export function AlertScreen({ visible, announceKey, title, detail, children }: Props) {
   const styles = useStyles();
-  useEffect(() => {
-    if (visible) AccessibilityInfo.announceForAccessibility(`${title}. ${detail}`);
-  }, [visible, title, detail]);
+  useAnnounce(visible ? `${title}. ${detail}` : undefined, {
+    withoutLiveRegion: true,
+    once: visible ? announceKey : undefined,
+  });
 
   return (
     <Modal visible={visible} animationType="fade" onRequestClose={() => undefined}>
       <SafeAreaView style={styles.screen}>
-        <View accessibilityViewIsModal style={styles.card}>
-          <Text accessibilityRole="header" accessibilityLiveRegion="assertive" style={styles.title}>
-            {title}
-          </Text>
-          <Text style={styles.detail}>{detail}</Text>
-          <View style={styles.actions}>{children}</View>
-        </View>
+        <ScrollView contentContainerStyle={styles.content}>
+          <View accessibilityViewIsModal style={styles.card}>
+            <Text accessibilityRole="header" style={styles.title}>
+              {title}
+            </Text>
+            <Text style={styles.detail}>{detail}</Text>
+            <View style={styles.actions}>{children}</View>
+          </View>
+        </ScrollView>
       </SafeAreaView>
     </Modal>
   );
 }
 
 const useStyles = makeUiStyles((ui) => ({
-  screen: {
-    flex: 1,
-    backgroundColor: ui.colors.card,
-    justifyContent: 'center',
-    padding: spacing.md,
-  },
+  screen: { flex: 1, backgroundColor: ui.colors.card },
+  // Grows to the screen and centres the card when it fits; scrolls when it doesn't.
+  content: { flexGrow: 1, justifyContent: 'center', padding: spacing.md },
   card: {
     borderWidth: UI_RING.width,
     borderColor: ui.colors.warning,

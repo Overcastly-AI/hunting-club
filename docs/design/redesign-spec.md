@@ -179,7 +179,7 @@ controls sit 8 px apart, or are joined into one group whose cells are 48 tall.
 | Button `lg` | 40 | 44 | 48 | 24 | 14 / 16 | 16 / 20 |
 | Button `icon` / `icon-sm` | 36 / 32 square | 40 / 36 square | 48 | 0 | | 16 / 20 |
 | Check In / Check Out (app, one per screen) | n/a | **48** tall, min 128 wide | 48 | 20 | 16/600 | 20 |
-| Ask for a Hand (beside Check In) | n/a | 48 x 48 outline | 48 | 0 | | 22, `--warning` |
+| Ask for a Hand (beside Check In) | n/a | min 48 x 48 outline, the hand over its word | 48 | 4 | 13 "Ask", `--warning` | 22, `--warning` |
 | Input, Select trigger | 36 | 44 | 48 | 12 | 16 | 16 |
 | InputOTP slot (sign-in code) | 40 x 44 | 40 x 48 | 48 | | 20/600 tabular | |
 | Switch | 32 x 18, knob 12 | 40 x 24, knob 18, in a 48 row | row | | | |
@@ -463,8 +463,8 @@ home indicator 34. Android uses its own insets; sizes are identical.
 - Sheet, `--card`, top radius 12, grabber 36 x 4 at 6 from the top inside a 48 drag zone.
   - **Peek 88**: grabber, 10 gap, then a 48 action row, padding 0 16, gap 8: status block (flex
     1; line 1 16/600 "Not checked in" / "At Big Oak Ladder"; line 2 13 muted "Nobody can see you
-    yet" / "Since 3:12 PM · 40 min", tabular), Ask for a Hand (outline 48 x 48, `Hand` 22 in
-    `--warning`, accessible name "Ask for a Hand"), Check In (default, 48 tall, min 128 wide,
+    yet" / "Since 3:12 PM · 40 min", tabular), Ask for a Hand (outline min 48 x 48, `Hand` 22 over the word
+    "Ask" 13, both `--warning`, accessible name "Ask for a Hand"), Check In (default, 48 tall, min 128 wide,
     MapPin 20 + "Check In" 16/600). Checked in: the same button reads "Check Out" (still the
     one primary). Landscape: this row lives in the 360 side sheet.
   - **Half 350 (0.5 of the 700 map)**: the peek row stays pinned; below it sections with 32 tall

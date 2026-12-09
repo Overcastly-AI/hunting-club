@@ -15,6 +15,12 @@ import type { IncomingAlert } from './alerts';
 
 export const ASK_FOR_A_HAND = 'Ask for a Hand';
 
+/**
+ * Ask for a Hand's word under its hand on the map's sheet (every icon has a word label, docs/SPEC.md
+ * Accessibility): the word its name starts with, so voice control finds it by what it shows.
+ */
+export const ASK_FOR_A_HAND_SHORT = ASK_FOR_A_HAND.split(' ')[0]!;
+
 /** Our own prompt at sunset plus the grace time: in the app and on a locked phone. */
 export const STILL_OUT = 'Still out?';
 

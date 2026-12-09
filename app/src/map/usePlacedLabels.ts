@@ -5,13 +5,30 @@ import { type LayoutChangeEvent, type NativeSyntheticEvent } from 'react-native'
 import { useTextScale } from '../theme';
 import { cameraViewOf, type CameraView } from './geo';
 import {
+  hunterLabelDetail,
   mapLabels,
   type LabelledZone,
   type LabelSide,
   type MapLabels,
   type StandLabelSide,
 } from './mapLabels';
-import type { MapData } from './types';
+import type { HunterOnMap, MapData } from './types';
+
+/**
+ * The time to place hunters' name labels at: `now` when one of their "heard" words (the only part
+ * of a label that moves with time) changed, else the time they were last placed at, so a clock
+ * tick that changes no word places nothing again. New hunters take `now` at once.
+ */
+export function useLabelNow(hunters: readonly Pick<HunterOnMap, 'heardAt'>[], now: number): number {
+  const words = hunters.map((hunter) => hunterLabelDetail(hunter, now)).join('\n');
+  const [placed, setPlaced] = useState({ hunters, words, now });
+  if (placed.hunters !== hunters || placed.words !== words) {
+    // Adjusted during render (no effect round trip): this render already uses the new time.
+    setPlaced({ hunters, words, now });
+    return now;
+  }
+  return placed.now;
+}
 
 const NONE = new Map<string, never>();
 const NO_ZONES: readonly LabelledZone[] = [];
@@ -38,6 +55,7 @@ export function usePlacedLabels(
   const [size, setSize] = useState<{ width: number; height: number } | null>(null);
   const [view, setView] = useState<CameraView | null>(null);
   const textScale = useTextScale().scale;
+  const labelNow = useLabelNow(data.hunters, now);
   const onLayout = useCallback((event: LayoutChangeEvent) => {
     const { width, height } = event.nativeEvent.layout;
     setSize({ width, height });
@@ -48,9 +66,9 @@ export function usePlacedLabels(
   const labels = useMemo(
     () =>
       size && view
-        ? mapLabels(data.openStands, zones, view, size, null, [], data.hunters, now, textScale)
+        ? mapLabels(data.openStands, zones, view, size, null, [], data.hunters, labelNow, textScale)
         : null,
-    [data.openStands, zones, data.hunters, view, size, now, textScale],
+    [data.openStands, zones, data.hunters, view, size, labelNow, textScale],
   );
   return {
     stands: labels?.stands ?? NONE,
