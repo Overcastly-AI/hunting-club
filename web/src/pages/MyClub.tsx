@@ -12,7 +12,6 @@ import {
 import {
   formatAcres,
   CLUB_NAME_MAX,
-  CLUB_PRICING,
   clockReadout,
   ClubCreateRequestSchema,
   DISPLAY_NAME_MAX,
@@ -149,6 +148,7 @@ import { ZoneFixNote } from '../components/ZoneFixNote';
 import { PAGE_COLUMN } from '../shell/layout';
 import { formatWeekday } from '../format';
 import { useClubBasemap } from '../map/basemap';
+import { startPlanStep } from './Billing';
 import { ZoneFields } from '../map/ZoneFields';
 import { clubMapPlace, clubPanel, clubViewGrid, panelSection, sectionHead } from '../map/classes';
 import {
@@ -766,21 +766,7 @@ function ClubView(props: { api: ClubApi; club: Club; created: boolean }) {
       <div ref={setBodySlot} hidden={!edit} />
       {props.created || (askName && me) ? (
         <div className={cn(panelSection, 'grid gap-4')}>
-          {props.created ? (
-            <Alert variant="success">
-              <CircleCheck aria-hidden />
-              <AlertTitle>Club created</AlertTitle>
-              <AlertDescription>
-                <p className="m-0">
-                  Start your {CLUB_PRICING.trialDays}-day free trial on{' '}
-                  <a className="font-medium text-current underline" href={pageHref('billing')}>
-                    Billing
-                  </a>
-                  .
-                </p>
-              </AlertDescription>
-            </Alert>
-          ) : null}
+          {props.created ? <ClubCreated api={props.api} /> : null}
           {askName && me ? (
             <YourNamePrompt
               api={props.api}
@@ -1599,6 +1585,31 @@ const CREATE_ERRORS = {
 } as const;
 type CreateField = keyof typeof CREATE_ERRORS;
 
+/**
+ * Said once a club is made: its next step on Billing, in Billing's words (startPlanStep). No free
+ * trial is promised to an account that used its own (trialAvailable), nor before the answer comes.
+ */
+function ClubCreated(props: { api: ClubApi }) {
+  const trial = useAsync(() => props.api.getTrialAvailable(), [props.api]);
+  return (
+    <Alert variant="success">
+      <CircleCheck aria-hidden />
+      <AlertTitle>Club created</AlertTitle>
+      <AlertDescription>
+        {trial.status === 'loading' ? null : (
+          <p className="m-0">
+            {startPlanStep(trial.status === 'ready' && trial.value)} on{' '}
+            <a className="font-medium text-current underline" href={pageHref('billing')}>
+              Billing
+            </a>
+            .
+          </p>
+        )}
+      </AlertDescription>
+    </Alert>
+  );
+}
+
 /** Create club refused: this account already created the most clubs one may (club_limit). */
 export const CLUB_LIMIT_REACHED = `You have already created ${CLUBS_PER_USER_MAX} clubs, the most one account can.`;
 
@@ -1705,7 +1716,7 @@ function CreateClub(props: { api: ClubApi; onCreated: () => void }) {
           {error}
         </p>
       ) : null}
-      <p className={formNote}>Next, start the free trial on the Billing page.</p>
+      <p className={formNote}>Next, start the club plan on the Billing page.</p>
     </form>
   );
 }

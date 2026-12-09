@@ -125,7 +125,7 @@ describe('Billing states', () => {
 
   it("none yet, but the creator's trial is used: no trial words anywhere", async () => {
     await billing(null, { ...sampleData(), trialAvailable: false });
-    expect(screen.getByText(/Subscribe below\./)).toBeTruthy();
+    expect(screen.getByText(`${CLUB_PRICING.noTrial.cta} below.`, { exact: false })).toBeTruthy();
     expectNoTrialOffer();
   });
 

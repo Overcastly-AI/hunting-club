@@ -319,9 +319,31 @@ describe('club pages', () => {
     fireEvent.click(create);
     expect(await screen.findByRole('heading', { level: 1, name: 'Pine Hollow' })).toBeTruthy();
     const created = screen.getByText('Club created').closest('[role="status"]') as HTMLElement;
-    expect(created.textContent).toContain(
-      `Start your ${CLUB_PRICING.trialDays}-day free trial on Billing.`,
+    await waitFor(() =>
+      expect(created.textContent).toContain(
+        `Start your ${CLUB_PRICING.trialDays}-day free trial on Billing.`,
+      ),
     );
+    expect(within(created).getByRole('link', { name: 'Billing' }).getAttribute('href')).toBe(
+      '#/billing',
+    );
+  });
+
+  it('Club created promises no free trial to an account that used its own', async () => {
+    renderApp({ ...sampleData(), club: null, trialAvailable: false });
+    await signIn();
+    fireEvent.change(await screen.findByLabelText('Club name'), {
+      target: { value: 'Second Camp' },
+    });
+    fireEvent.change(screen.getByLabelText('Your name'), { target: { value: 'Pat Lane' } });
+    fireEvent.change(screen.getByLabelText('Your initials'), { target: { value: 'PL' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Create club' }));
+    expect(await screen.findByRole('heading', { level: 1, name: 'Second Camp' })).toBeTruthy();
+    const created = screen.getByText('Club created').closest('[role="status"]') as HTMLElement;
+    await waitFor(() =>
+      expect(created.textContent).toContain(`${CLUB_PRICING.noTrial.cta} on Billing.`),
+    );
+    expect(created.textContent).not.toMatch(/free trial/i);
     expect(within(created).getByRole('link', { name: 'Billing' }).getAttribute('href')).toBe(
       '#/billing',
     );

@@ -209,6 +209,13 @@ function graceLine(sub: Subscription, featuresUntil: string | undefined, now: nu
     : 'The grace period is over: club features are off.';
 }
 
+/**
+ * The next step to put the club on its plan: the free trial while the club and its creator have
+ * not used one (trialAvailable), else subscribing. Billing and the Club created notice both say it.
+ */
+export const startPlanStep = (trial: boolean) =>
+  trial ? CLUB_PRICING.cta : CLUB_PRICING.noTrial.cta;
+
 /** The plan Card: its name and status, price and cycle, the next date, and Manage subscription. */
 function PlanCard(props: {
   api: ClubApi;
@@ -221,8 +228,8 @@ function PlanCard(props: {
   if (!subscription)
     return (
       <Notice tone="info" title="No subscription yet.">
-        {props.trial ? 'Start the free trial below.' : 'Subscribe below.'} Club stands, zones and
-        the property line reach members once the club is paid for.
+        {startPlanStep(props.trial)} below. Club stands, zones and the property line reach members
+        once the club is paid for.
       </Notice>
     );
   const now = Date.now();
@@ -418,7 +425,7 @@ function Pay(props: { api: ClubApi; plans: readonly Plan[]; trial: boolean }) {
             icon={<CreditCard aria-hidden />}
             onClick={() => void checkout.go(() => props.api.startCheckout(plan.id, interval))}
           >
-            {props.trial ? CLUB_PRICING.cta : CLUB_PRICING.noTrial.cta}
+            {startPlanStep(props.trial)}
           </BusyButton>
           {checkout.alert}
           {checkout.error === 'subscribed' ? <ManageSubscription api={props.api} /> : null}
