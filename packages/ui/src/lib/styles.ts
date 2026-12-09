@@ -18,6 +18,12 @@ export const touchHit = 'relative hit';
 /** A control's 1 px `--input` edge on the page fill (Input, Select, Checkbox, Radio, Switch). */
 export const controlEdge = 'border border-input bg-background shadow-xs';
 
+/** A field label's words and layout (Label, and a choice's placeholder row). */
+export const labelText = 'flex items-center gap-2 text-label select-none';
+
+/** A radio's round box: 16 on desktop, 20 on touch (RadioGroupItem, and its placeholder). */
+export const radioBox = 'aspect-square size-check shrink-0 rounded-full';
+
 /** Invalid: a destructive edge (the error text says what is wrong; never colour alone). */
 export const invalidEdge = 'aria-invalid:border-destructive';
 

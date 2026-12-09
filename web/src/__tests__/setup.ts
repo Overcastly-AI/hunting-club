@@ -5,11 +5,14 @@ import { clearQueryCache } from '../components/queryCache';
 import { loadGround } from '../map/engine';
 import { resetGrounds } from '../testing/fakeGround';
 
-// Each test opens on an empty cache of club data and no run of placeholders, as a fresh tab does.
+// Each test opens on an empty cache of club data, no run of placeholders and nothing kept in
+// browser storage (a remembered Billing shape among it), as a fresh browser does.
 beforeEach(() => resetLoadingRun());
 afterEach(() => {
   clearQueryCache();
   resetGrounds();
+  // Not in the node environment (kitServer.test.ts).
+  globalThis.localStorage?.clear();
 });
 
 // jsdom has no WebGL: the map's ground is MapLibre's stand-in (src/testing/fakeGround.ts),

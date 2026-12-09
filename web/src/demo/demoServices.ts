@@ -16,6 +16,7 @@ import {
 
 export const DEMO_SCENARIOS = [
   'trial',
+  'freeTrial',
   'active',
   'ending',
   'pastDue',
@@ -29,6 +30,11 @@ export const DEMO_SCENARIOS = [
   'noLine',
   'smallZone',
   'zoneProblem',
+  'oneStand',
+  'fiveStands',
+  'member',
+  'memberOneStand',
+  'memberFiveStands',
 ] as const;
 export type DemoScenario = (typeof DEMO_SCENARIOS)[number];
 
@@ -56,6 +62,31 @@ export const DEMO_SMALL_ZONE = {
     ],
   },
 };
+
+/**
+ * Stands and zones' shapes (UI review 2026-12-09, round 4): signed in as a member (no Add stand
+ * or Draw zone), and a club of one stand or five (the sample's three, and two more beside them).
+ */
+const STAND_SCENARIOS: Partial<Record<DemoScenario, { member: boolean; stands: 1 | 3 | 5 }>> = {
+  oneStand: { member: false, stands: 1 },
+  fiveStands: { member: false, stands: 5 },
+  member: { member: true, stands: 3 },
+  memberOneStand: { member: true, stands: 1 },
+  memberFiveStands: { member: true, stands: 5 },
+};
+
+function standsOf(data: FakeClubData, count: 1 | 3 | 5) {
+  const [first] = data.stands;
+  const more = ['Ridge Box Blind', 'Cedar Ladder'].map((name, i) => ({
+    ...first!,
+    id: `5d1c2b3a-4e5f-4a6b-8c7d-9e0f1a2b3c${String(i + 10)}`,
+    meshId: data.stands.length + i + 1,
+    name,
+    lat: first!.lat + 0.0012 * (i + 1),
+    lon: first!.lon - 0.0015 * (i + 1),
+  }));
+  return [...data.stands, ...more].slice(0, count);
+}
 
 /** More of a club than the tests need: people with radios, a guest whose pass ends soon. */
 function demoData(scenario: DemoScenario, now: number): FakeClubData {
@@ -100,6 +131,12 @@ function demoData(scenario: DemoScenario, now: number): FakeClubData {
     ...data.mapPacks.filter((pack) => pack.status !== 'ready'),
     samplePack(data.club!.id),
   ];
+  const stands = STAND_SCENARIOS[scenario];
+  if (stands) {
+    data.stands = standsOf(data, stands.stands);
+    // June Hadley stays an admin: the club keeps one.
+    if (stands.member) data.members[0] = { ...data.members[0]!, role: 'member' };
+  }
   const sub = data.subscription!;
   switch (scenario) {
     case 'trial':
@@ -108,6 +145,15 @@ function demoData(scenario: DemoScenario, now: number): FakeClubData {
         status: 'trialing',
         interval: 'year',
         paidThrough: iso(now + 2 * DAY_MS),
+      };
+      break;
+    case 'freeTrial':
+      // On the free trial with its end not near: the trial's line, no notice.
+      data.subscription = {
+        ...sub,
+        status: 'trialing',
+        interval: 'year',
+        paidThrough: iso(now + 10 * DAY_MS),
       };
       break;
     case 'active':

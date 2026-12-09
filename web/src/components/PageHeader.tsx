@@ -91,6 +91,8 @@ export function DescriptionShape(props: { lines?: DescriptionLines }) {
 export function PageHeaderShape(props: {
   descriptionLines?: DescriptionLines;
   actions?: ReactNode;
+  /** Wraps the actions' row (a first-paint part its stylesheet may hide, placesCards.tsx). */
+  actionsPart?: (row: ReactNode) => ReactNode;
 }) {
   return (
     <HeaderFrame
@@ -106,6 +108,7 @@ export function PageHeaderShape(props: {
         </div>
       }
       actions={props.actions}
+      actionsPart={props.actionsPart}
     />
   );
 }
@@ -117,7 +120,9 @@ function HeaderFrame(props: {
   title: ReactNode;
   description: ReactNode;
   actions?: ReactNode;
+  actionsPart?: (row: ReactNode) => ReactNode;
 }) {
+  const part = props.actionsPart ?? ((row: ReactNode) => row);
   return (
     <header
       data-slot={props.shape ? undefined : 'page-header'}
@@ -131,11 +136,13 @@ function HeaderFrame(props: {
           <div className="flex flex-wrap items-center gap-3">{props.title}</div>
           {props.description}
         </div>
-        {props.actions ? (
-          <div className="flex flex-wrap items-center gap-2 docked:justify-end">
-            {props.actions}
-          </div>
-        ) : null}
+        {props.actions
+          ? part(
+              <div className="flex flex-wrap items-center gap-2 docked:justify-end">
+                {props.actions}
+              </div>,
+            )
+          : null}
       </div>
       <Separator className="mt-6" />
     </header>

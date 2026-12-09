@@ -371,7 +371,11 @@ use the same shell, header, Card and Table specs; their layouts:
   Selecting a row fills it `--muted` and rings that stand in orange on the map (the selected
   stand is this view's second orange use, allowed by rule). Empty: Empty block (TreePine 48,
   "No stands yet", "Add the stands members check in at. Stands are optional.", one default
-  "Add stand").
+  "Add stand"). The loading placeholder draws the shape this device kept for the club (an
+  admin's Add stand and Draw zone or none, a row per stand and zone, or the empty state at
+  none), in the app and in the first paint, so repeat loads never move the cards; a club it has
+  not seen draws an admin's page of 3 and 3, which may move once (UI review 2026-12-09, round 4).
+  Billing and this page keep their shapes through one per-club helper (`web/src/clubShape.ts`).
 - **Roster**: header (title, muted "12 members, 2 admins, 1 guest", default "Invite members"
   with UserPlus). Toolbar row 16 below: Input with Search (280) and Tabs "Everyone 12 / Admins 2 /
   Guests 1" (counts muted tabular). Table: Member (32 avatar + name body/500 + email 13 muted),
@@ -390,11 +394,18 @@ use the same shell, header, Card and Table specs; their layouts:
   Badge (success "Ready" / info "Building" with a 4 px progress bar under the card header, 
   `--foreground` on `--muted` / destructive "Failed"), meta line 13 muted tabular "Aerial · 18 MB
   · updated Dec 1", footer outline `sm` "Share link" and ghost icon-sm menu.
-- **Billing**: two columns (plan 1fr, invoices 1.4fr). Alert warning while the trial ends
-  ("14-day free trial ends Sat, Dec 5. Billing starts then."), under the plan Card (under the
-  invoices on a phone), never above the cards, so they stand still when it comes (UI review
-  2026-12-09, round 4). Status holds one 13 muted line in every state: the free trial, the grace
-  period, or empty on a paid plan. Plan Card: "Club" 16/600 + Badge,
+- **Billing**: two columns (plan 1fr, invoices 1.4fr). Alert warning at top while the trial ends
+  ("14-day free trial ends Sat, Dec 5. Billing starts then."), and any other notice (past due, set
+  not to renew) there too, above the cards on every width. Status carries one 13 muted line only
+  when there is something to say (the free trial, the grace period); a paid plan has none and
+  reserves no space for it. The loading placeholder draws the shape this device last saw for the
+  club (its notice, the status line, the offer to subscribe), in the app and in the first paint,
+  so no state moves the cards; a club it has not seen gets the title block and no cards until the
+  shape is known, and a placeholder once drawn never changes shape; on that first load only, a
+  notice fades in over 200 ms (none under reduced motion). Until Archivo loads, text is
+  set in its metric-matched stand-in (`fontFallback`: Arial scaled to Archivo's widths) so lines
+  wrap the same before and after the swap (UI review 2026-12-09, round 4).
+  Plan Card: "Club" 16/600 + Badge,
   price 24/32 600 tabular "$10 per month" with "or $100 per year" muted, renewal "Renews Jan 5"
   tabular, payment method row (CreditCard 16, "Visa ending 4242", ghost sm "Change"), footer one
   outline "Manage subscription". Invoices Card: Table Date, Amount (right, tabular), Status Badge,

@@ -1,20 +1,54 @@
-// Billing's layout and cards, which the page and its placeholder share (UI review 2026-12-09,
-// round 3: the placeholder was 37 px short in its title and its Club plan card 127 px short, so
-// the cards jumped twice on a cold load). The page (Billing.tsx) fills them with the club's plan;
-// BillingShape fills the same frames with placeholders of the same rows, and Loading draws it in
-// the page, in the shell's skeleton and in index.html's first paint. Small and free of the page's
-// own code: Loading is in the app's first chunk. Round 4: the plan card is the same height in
-// every state (its status line is held, empty on a paid plan) and what needs attention comes after
-// the cards (BILLING_PLACE), so a trial or an alert moves nothing either.
+// Billing's layout, cards and notices, which the page and its placeholder share (UI review
+// 2026-12-09, round 3: the placeholder was 37 px short in its title and its Club plan card 127 px
+// short, so the cards jumped twice on a cold load). The page (Billing.tsx) fills them with the
+// club's plan; BillingShape fills the same frames with placeholders of the same rows and words,
+// and Loading draws it in the page, in the shell's skeleton and in index.html's first paint.
+// Round 4: a trial's line, a notice above the cards or the offer to subscribe moved the cards, and
+// a paid club must not carry their space. So the placeholder draws the shape this device last saw
+// for the club (billingShape.ts), and no cards for a club it has not seen. Small and free of the
+// page's own code: Loading is in the app's first chunk.
+import { joinMeta } from '@huntclub/design';
+import {
+  BILLING_INTERVALS,
+  CLUB_PRICING,
+  DAY_MS,
+  ENTITLEMENT_GRACE_DAYS,
+  inDays,
+  SUBSCRIPTION_STATUS_LABELS,
+} from '@huntclub/shared';
+import { Alert, AlertDescription, AlertTitle } from '@huntclub/ui/components/alert';
 import { Button } from '@huntclub/ui/components/button';
 import { Card, CardContent, CardFooter, CardHeader, CardTitle } from '@huntclub/ui/components/card';
-import { ExternalLink, Receipt } from 'lucide-react';
-import type { ReactNode } from 'react';
+import {
+  CircleAlert,
+  CreditCard,
+  ExternalLink,
+  Info,
+  Receipt,
+  TriangleAlert,
+  type LucideIcon,
+} from 'lucide-react';
+import { cn } from '@huntclub/ui/lib/utils';
+import { Fragment, useContext, useState, type ReactNode } from 'react';
+import {
+  BILLING_NOTICES,
+  BILLING_OFFERS,
+  BILLING_PART_ATTRIBUTE,
+  billingPartShown,
+  rememberedBillingShape,
+  type BillingNotice,
+  type BillingOffer,
+  type BillingShapePart,
+} from '../billingShape';
+import { ChoiceGroupShape } from '../components/choiceFrame';
 import { EmptyState } from '../components/EmptyState';
 import { FactListShape } from '../components/FactList';
+import { InFirstPaint } from '../components/firstPaint';
+import { formNote } from '../components/formText';
 import { filledShape, LineShape, steady, WordsShape } from '../components/shapes';
 import { StatusBadge } from '../components/StatusBadge';
-import { BILLING_GRID, BILLING_PLACE } from '../shell/layout';
+import { formatDate } from '../format';
+import { BILLING_GRID } from '../shell/layout';
 
 /** The invoice list's empty state: invoices are not listed on the web yet. */
 export const NO_INVOICES = {
@@ -31,8 +65,8 @@ export const ManageIcon = ExternalLink;
 export const RENEWS_ON = 'Renews on';
 
 /**
- * The page's content (redesign spec 6.6): two columns on a desktop (the plan 1fr, the invoices
- * 1.4fr), one on a phone, and what needs attention after the plan (BILLING_PLACE).
+ * The page's content (redesign spec 6.6): what needs attention, then two columns on a desktop
+ * (the plan 1fr, the invoices 1.4fr), one on a phone.
  */
 export function BillingLayout(props: {
   shape?: boolean;
@@ -41,17 +75,141 @@ export function BillingLayout(props: {
   invoices: ReactNode;
 }) {
   return (
-    <div data-shape={props.shape ? 'billing' : undefined} className={BILLING_GRID}>
-      <div className={`${BILLING_PLACE.plan} grid grid-cols-[minmax(0,1fr)] gap-4`}>
-        {props.plan}
+    <div
+      data-slot="billing"
+      data-shape={props.shape ? 'billing' : undefined}
+      className="grid grid-cols-[minmax(0,1fr)] gap-4"
+    >
+      {props.notice}
+      <div className={BILLING_GRID}>
+        <div className="grid grid-cols-[minmax(0,1fr)] gap-4">{props.plan}</div>
+        {props.invoices}
       </div>
-      {props.notice ? (
-        <div data-slot="billing-notice" className={BILLING_PLACE.notice}>
-          {props.notice}
-        </div>
-      ) : null}
-      <div className={BILLING_PLACE.invoices}>{props.invoices}</div>
     </div>
+  );
+}
+
+const ALERT_ICONS: Record<'warning' | 'destructive' | 'info', LucideIcon> = {
+  warning: TriangleAlert,
+  destructive: CircleAlert,
+  info: Info,
+};
+
+/**
+ * An Alert with its tone's icon, a title and a line; as a placeholder (`shape`), the same Alert
+ * on the placeholder's fill, its words unseen, so it stands as tall as the notice will.
+ */
+export function Notice(props: {
+  tone: keyof typeof ALERT_ICONS;
+  title: string;
+  children: ReactNode;
+  shape?: boolean;
+  /** Fades in (EASE_IN): its place was not held, on a club's first load. */
+  easeIn?: boolean;
+}) {
+  const Icon = ALERT_ICONS[props.tone];
+  return (
+    <Alert
+      variant={props.tone}
+      className={cn(props.shape && filledShape, props.easeIn && EASE_IN)}
+      data-shape={props.shape ? 'notice' : undefined}
+      aria-hidden={props.shape || undefined}
+    >
+      <Icon aria-hidden />
+      <AlertTitle>{props.title}</AlertTitle>
+      <AlertDescription>{props.children}</AlertDescription>
+    </Alert>
+  );
+}
+
+/**
+ * A notice that comes in where no placeholder held its place (a club's first load on this
+ * device, nothing kept): it fades in over motion.base (200 ms) rather than snapping in, and
+ * appears at once under reduced motion. Only the opacity moves; the cards come in with it.
+ */
+export const EASE_IN = 'motion-safe:animate-in motion-safe:fade-in-0 duration-200 ease-out';
+
+/** What a notice says about the club: its status, when its trial ends, when its plan ends. */
+export interface NoticeFacts {
+  /** The subscription's status label ("Past due", "Canceled"). */
+  status: string;
+  /** "in 2 days" (inDays). */
+  trialEndsIn: string;
+  /** "August 1, 2027". */
+  endsOn: string;
+}
+
+/** Each notice's tone, title and line. */
+const NOTICES: Record<
+  BillingNotice,
+  (facts: NoticeFacts) => { tone: keyof typeof ALERT_ICONS; title: string; line: string }
+> = {
+  pastDue: (f) => ({
+    tone: 'destructive',
+    title: f.status,
+    line: `Update the card under Manage subscription. Club features stay on for ${ENTITLEMENT_GRACE_DAYS} days after the paid period, then stop until a payment goes through.`,
+  }),
+  featuresOff: (f) => ({
+    tone: 'destructive',
+    title: f.status,
+    line: 'Club features are off until a payment goes through. Update the card under Manage subscription.',
+  }),
+  trialEnding: (f) => ({
+    tone: 'warning',
+    title: `The free trial ends ${f.trialEndsIn}`,
+    line: 'Billing starts then. Change the plan or card under Manage subscription.',
+  }),
+  renewalOff: (f) => ({
+    tone: 'info',
+    title: 'Set not to renew',
+    line: `The subscription ends on ${f.endsOn}. Turn renewal back on under Manage subscription.`,
+  }),
+  lapsed: (f) => ({
+    tone: 'warning',
+    title: f.status,
+    line: 'Club features need a subscription. Subscribe the club to turn them back on.',
+  }),
+};
+
+/** What needs attention above Billing's cards (billingNotice says which). */
+export function AttentionNotice(props: {
+  kind: BillingNotice;
+  facts: NoticeFacts;
+  shape?: boolean;
+  easeIn?: boolean;
+}) {
+  const { tone, title, line } = NOTICES[props.kind](props.facts);
+  return (
+    <Notice tone={tone} title={title} shape={props.shape} easeIn={props.easeIn}>
+      {line}
+    </Notice>
+  );
+}
+
+/**
+ * A notice's facts as its placeholder words them: each kind's own status, a trial ending in two
+ * days and a long month's date (the words differ by a few letters from the club's own).
+ */
+const sampleFacts = (kind: BillingNotice): NoticeFacts => ({
+  status: SUBSCRIPTION_STATUS_LABELS[kind === 'lapsed' ? 'canceled' : 'past_due'],
+  trialEndsIn: inDays(2 * DAY_MS, 0),
+  endsOn: formatDate('2027-09-30T00:00:00.000Z'),
+});
+
+/**
+ * The next step to put the club on its plan: the free trial while the club and its creator have
+ * not used one (trialAvailable), else subscribing. Billing and the Club created notice both say it.
+ */
+export const startPlanStep = (trial: boolean) =>
+  trial ? CLUB_PRICING.cta : CLUB_PRICING.noTrial.cta;
+
+/** The plan column before any subscription: what it takes, then the Subscribe card. */
+export function NoSubscriptionNotice(props: { offer: BillingOffer; shape?: boolean }) {
+  return (
+    <Notice tone="info" title="No subscription yet." shape={props.shape}>
+      {startPlanStep(props.offer === 'trial')} below. Club stands, zones and the property line reach
+      members once the club is paid for.
+    </Notice>
   );
 }
 
@@ -83,12 +241,6 @@ export function PlanCardFrame(props: { shape?: boolean; facts: ReactNode; footer
 /** The facts' list layout: one fact to a row. */
 export const PLAN_FACTS = 'grid gap-4';
 
-/**
- * The Status fact holds its line (the free trial, the grace period, or nothing on a paid plan),
- * so the plan card is one height in every state, as its placeholder is.
- */
-export const STATUS_FACT = { keepHintLine: true } as const;
-
 /** The Plan fact's value: the plan's name over its prices (`prices`: "$100 / year"). */
 export function PlanValue(props: { name: ReactNode; prices: ReactNode }) {
   return (
@@ -99,6 +251,67 @@ export function PlanValue(props: { name: ReactNode; prices: ReactNode }) {
       </span>
     </span>
   );
+}
+
+/** "Yearly: $100/year · 2 months free", from CLUB_PRICING. */
+const priceLabel = (interval: (typeof BILLING_INTERVALS)[number]) => {
+  const pricing = CLUB_PRICING.intervals[interval];
+  return `${pricing.label}: ${joinMeta([pricing.price, pricing.badge])}`;
+};
+
+/** Subscribing's billing cycles, each with what the offer means for it. */
+export const offerChoices = (offer: BillingOffer) =>
+  BILLING_INTERVALS.map((interval) => ({
+    value: interval,
+    label: priceLabel(interval),
+    hint: CLUB_PRICING.intervals[interval][offer],
+  }));
+
+/** The Subscribe card's choice of cycle, named. */
+export const CYCLE_CHOICE = 'Billing';
+
+const SUBSCRIBE_TITLE = 'Subscribe the club';
+const STRIPE_LINE = 'Payment is handled by Stripe. You come back here when it is done.';
+export const SubscribeIcon = CreditCard;
+
+/**
+ * The Subscribe card: the cycle (`choices`), the offer's terms, who takes the payment, and its
+ * button (`footer`); as a placeholder (`shape`), each in its words, unseen.
+ */
+export function SubscribeCardFrame(props: {
+  offer: BillingOffer;
+  choices: ReactNode;
+  footer: ReactNode;
+  shape?: boolean;
+}) {
+  const { shape } = props;
+  const words = (text: string) => (shape ? <WordsShape>{text}</WordsShape> : text);
+  const card = (
+    <Card
+      data-slot="subscribe-card"
+      data-shape={shape ? 'card' : undefined}
+      aria-hidden={shape || undefined}
+    >
+      <CardHeader>
+        {shape ? (
+          <CardTitle>{words(SUBSCRIBE_TITLE)}</CardTitle>
+        ) : (
+          <CardTitle id="subscribe" role="heading" aria-level={2}>
+            {SUBSCRIBE_TITLE}
+          </CardTitle>
+        )}
+      </CardHeader>
+      <CardContent className="grid gap-4">
+        {props.choices}
+        <p className={formNote}>
+          {words(props.offer === 'trial' ? CLUB_PRICING.terms : CLUB_PRICING.noTrial.terms)}
+        </p>
+        <p className={formNote}>{words(STRIPE_LINE)}</p>
+      </CardContent>
+      <CardFooter className="flex-col items-start">{props.footer}</CardFooter>
+    </Card>
+  );
+  return shape ? card : <section aria-labelledby="subscribe">{card}</section>;
 }
 
 /** Invoices: not listed on the web yet, so an empty state says when they will be. */
@@ -131,56 +344,115 @@ export function InvoicesCard(props: { shape?: boolean }) {
   return shape ? card : <section aria-labelledby="invoices">{card}</section>;
 }
 
+/** A Button's place: the button itself on the fill, its icon and words unseen. */
+function ButtonShape(props: { icon: LucideIcon; variant?: 'outline'; children: string }) {
+  return (
+    <Button asChild variant={props.variant} className={filledShape}>
+      <span data-shape="button" aria-hidden>
+        <props.icon aria-hidden />
+        {props.children}
+      </span>
+    </Button>
+  );
+}
+
 /**
- * Billing while its plan loads: the same layout and cards as the page, the plan card with its
- * rows (Status and its held line, Plan and price, the next date, Manage subscription) as
- * placeholders of their own size, and the invoices card as its empty state. Every subscribed
- * club's cards land where these stand (a trial, a notice); only a club with no subscription, whose
- * plan card is the offer to subscribe, differs.
+ * The plan card while it loads: Status (with its line under it on a trial or a missed payment,
+ * `line`), Plan and price, the next date and Manage subscription, each a placeholder of its size.
+ */
+function PlanCardShape(props: { line: boolean }) {
+  return (
+    <PlanCardFrame
+      shape
+      facts={
+        <FactListShape
+          className={PLAN_FACTS}
+          facts={[
+            {
+              label: <WordsShape>Status</WordsShape>,
+              value: <StatusBadge status="active" className={filledShape} />,
+              hint: props.line ? <LineShape className="w-40" /> : undefined,
+            },
+            {
+              label: <WordsShape>Plan</WordsShape>,
+              value: (
+                <PlanValue
+                  name={<LineShape className="w-16" />}
+                  prices={<LineShape className="w-28" />}
+                />
+              ),
+            },
+            {
+              label: <WordsShape>{RENEWS_ON}</WordsShape>,
+              value: <LineShape className="w-40" />,
+            },
+          ]}
+        />
+      }
+      footer={
+        <ButtonShape icon={ManageIcon} variant="outline">
+          {MANAGE_SUBSCRIPTION}
+        </ButtonShape>
+      }
+    />
+  );
+}
+
+/** The Subscribe card while it loads, with `offer`'s words. */
+function SubscribeCardShape(props: { offer: BillingOffer }) {
+  return (
+    <SubscribeCardFrame
+      shape
+      offer={props.offer}
+      choices={<ChoiceGroupShape label={CYCLE_CHOICE} choices={offerChoices(props.offer)} />}
+      footer={
+        <ButtonShape icon={SubscribeIcon}>{startPlanStep(props.offer === 'trial')}</ButtonShape>
+      }
+    />
+  );
+}
+
+/**
+ * Billing while its plan loads: the same layout, notices and cards as the page, in the shape
+ * this device last saw for the club (billingShape.ts): its notice, the plan card with its rows
+ * (and the status line a trial or a missed payment has) or the no-subscription notice, the
+ * Subscribe card where it shows, and the invoices card as its empty state. A club it has not seen
+ * draws no cards (the page's title alone, above): they come in where they land, never a guess
+ * that moves. The shape is read once, so a placeholder never changes shape. In index.html's first
+ * paint, before anything has run, every part is drawn, each named (BILLING_PART_ATTRIBUTE), and
+ * the first paint's stylesheet shows the ones the shape its script read names
+ * (firstPaintBuild.tsx).
  */
 export function BillingShape() {
+  const firstPaint = useContext(InFirstPaint);
+  const [remembered] = useState(() => (firstPaint ? null : rememberedBillingShape()));
+  const part = (name: BillingShapePart, node: ReactNode) =>
+    firstPaint ? (
+      <div key={name} {...{ [BILLING_PART_ATTRIBUTE]: name }}>
+        {node}
+      </div>
+    ) : remembered && billingPartShown(name, remembered) ? (
+      <Fragment key={name}>{node}</Fragment>
+    ) : null;
   return (
     <BillingLayout
       shape
+      notice={BILLING_NOTICES.map((kind) =>
+        part(`notice-${kind}`, <AttentionNotice kind={kind} facts={sampleFacts(kind)} shape />),
+      )}
       plan={
-        <PlanCardFrame
-          shape
-          facts={
-            <FactListShape
-              className={PLAN_FACTS}
-              facts={[
-                {
-                  label: <WordsShape>Status</WordsShape>,
-                  value: <StatusBadge status="active" className={filledShape} />,
-                  ...STATUS_FACT,
-                },
-                {
-                  label: <WordsShape>Plan</WordsShape>,
-                  value: (
-                    <PlanValue
-                      name={<LineShape className="w-16" />}
-                      prices={<LineShape className="w-28" />}
-                    />
-                  ),
-                },
-                {
-                  label: <WordsShape>{RENEWS_ON}</WordsShape>,
-                  value: <LineShape className="w-40" />,
-                },
-              ]}
-            />
-          }
-          footer={
-            <Button asChild variant="outline" className={filledShape}>
-              <span data-shape="button" aria-hidden>
-                <ManageIcon aria-hidden />
-                {MANAGE_SUBSCRIPTION}
-              </span>
-            </Button>
-          }
-        />
+        <>
+          {part('plan', <PlanCardShape line={false} />)}
+          {part('plan-line', <PlanCardShape line />)}
+          {BILLING_OFFERS.map((offer) =>
+            part(`none-${offer}`, <NoSubscriptionNotice offer={offer} shape />),
+          )}
+          {BILLING_OFFERS.map((offer) =>
+            part(`subscribe-${offer}`, <SubscribeCardShape offer={offer} />),
+          )}
+        </>
       }
-      invoices={<InvoicesCard shape />}
+      invoices={part('invoices', <InvoicesCard shape />)}
     />
   );
 }

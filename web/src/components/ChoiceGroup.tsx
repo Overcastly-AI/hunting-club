@@ -2,6 +2,7 @@ import { Label } from '@huntclub/ui/components/label';
 import { RadioGroup, RadioGroupItem } from '@huntclub/ui/components/radio-group';
 import type { LucideIcon } from 'lucide-react';
 import { useId, type ReactNode } from 'react';
+import { CHOICE } from './choiceFrame';
 
 export interface Choice<T extends string> {
   value: T;
@@ -23,28 +24,26 @@ export function ChoiceGroup<T extends string>(props: {
 }) {
   const id = useId();
   return (
-    <div className="grid gap-1">
-      <p id={`${id}-name`} className="m-0 text-section-head text-muted-foreground">
+    <div className={CHOICE.group}>
+      <p id={`${id}-name`} className={CHOICE.name}>
         {props.label}
       </p>
       <RadioGroup
         aria-labelledby={`${id}-name`}
         value={props.value}
         onValueChange={(next) => props.onChange(next as T)}
-        className="gap-0"
+        className={CHOICE.list}
       >
         {props.choices.map(({ value, label, icon: Icon, hint }) => (
-          <div key={value} className="flex min-h-list-row items-center gap-3 px-2 py-1">
+          <div key={value} className={CHOICE.row}>
             <RadioGroupItem value={value} id={`${id}-${value}`} />
-            <Label htmlFor={`${id}-${value}`} className="flex-1 gap-3 self-stretch">
+            <Label htmlFor={`${id}-${value}`} className={CHOICE.label}>
               {Icon ? (
                 <Icon aria-hidden className="size-icon shrink-0 text-muted-foreground" />
               ) : null}
-              <span className="grid gap-0.5">
+              <span className={CHOICE.words}>
                 <span>{label}</span>
-                {hint ? (
-                  <span className="text-small font-normal text-muted-foreground">{hint}</span>
-                ) : null}
+                {hint ? <span className={CHOICE.hint}>{hint}</span> : null}
               </span>
             </Label>
           </div>

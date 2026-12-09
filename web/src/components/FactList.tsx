@@ -6,14 +6,9 @@ export interface Fact {
   value: ReactNode;
   /** A 13 muted line under the value (a grace period, a discount). */
   hint?: ReactNode;
-  /**
-   * The hint's line is held whether or not there is one, so the list stands the same height in
-   * every state (Billing's status line: the free trial, the grace period, or nothing).
-   */
-  keepHintLine?: boolean;
 }
 
-/** A placeholder fact: its label and value as shapes, and its hint's line when it keeps one. */
+/** A placeholder fact: its label, value and hint (if it has one) as shapes. */
 export type FactShape = Omit<Fact, 'label'> & { label: ReactNode };
 
 /**
@@ -69,14 +64,8 @@ function FactItem(fact: FactShape) {
       <span className="flex min-h-lh min-w-0 items-center text-body font-medium tabular-nums">
         {fact.value}
       </span>
-      {fact.hint || fact.keepHintLine ? (
-        <span
-          data-slot="fact-hint"
-          className={cn(
-            'max-w-[40ch] text-small text-muted-foreground',
-            fact.keepHintLine && 'min-h-lh',
-          )}
-        >
+      {fact.hint ? (
+        <span data-slot="fact-hint" className="max-w-[40ch] text-small text-muted-foreground">
           {fact.hint}
         </span>
       ) : null}
