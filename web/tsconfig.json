@@ -22,6 +22,7 @@
     "global-stylesheet.ts",
     "no-eval-entry.ts",
     "theme-bootstrap.ts",
+    "first-paint.ts",
     "scripts"
   ]
 }

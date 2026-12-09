@@ -1,7 +1,8 @@
 import { ADMIN_PATH, CHECKOUT_RETURN_PATHS } from '@huntclub/shared';
-import { lazy, Suspense, type ReactNode } from 'react';
+import { lazy, Suspense, useEffect, type ReactNode } from 'react';
 import type { WebClubServices } from './cloud';
 import { Loading } from './components/Loading';
+import { endFirstPaint } from './components/firstPaint';
 import { UI_KIT_HASH } from './kit/routes';
 import { PublicShell } from './shell/PublicShell';
 import { ShellSkeleton } from './shell/ShellSkeleton';
@@ -39,6 +40,8 @@ export function Root(
   props: WebClubServices & { location: Pick<Location, 'pathname' | 'href'> & { hash?: string } },
 ) {
   const { location, ...services } = props;
+  // React has drawn over index.html's first paint: its attributes come off <html>.
+  useEffect(() => endFirstPaint(), []);
   const path = location.pathname.length > 1 ? location.pathname.replace(/\/+$/, '') : '/';
   if (UiKit && isAdminPath(path) && location.hash === UI_KIT_HASH)
     return (

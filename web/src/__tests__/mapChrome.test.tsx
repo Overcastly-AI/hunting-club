@@ -197,11 +197,17 @@ describe('the icon stack', () => {
     const you = await waitFor(() => document.querySelector(slot('you'))!);
     expect(you.getAttribute('data-accuracy')).toBe('30');
     // Tokens only: the orange dot in the picture's white ring (apart from orange contours: UI
-    // review 2026-12-09), the accuracy ring in the same orange with a 1 px edge.
+    // review 2026-12-09), the accuracy ring in the same orange, its edge over a casing in the
+    // dot's ring colour, wider than the edge, so it reads over the contours (second pass).
+    const { accuracy } = mapChrome.markers.you;
     const accuracyRing = you.querySelector(`${slot('youAccuracy')}`)!;
     expect(accuracyRing.getAttribute('class')).toMatch(/fill-primary stroke-primary/);
-    expect(accuracyRing.getAttribute('stroke-width')).toBe('1');
-    expect(mapChrome.markers.you.accuracy.width).toBe(1);
+    expect(accuracyRing.getAttribute('stroke-width')).toBe(String(accuracy.width));
+    const casing = you.querySelector(`${slot('youAccuracyCasing')}`)!;
+    expect(casing.getAttribute('stroke')).toBe(mapPictures.dark.youRing);
+    expect(casing.getAttribute('r')).toBe(accuracyRing.getAttribute('r'));
+    expect(accuracy.casing).toBeGreaterThan(accuracy.width + 1);
+    expect(accuracy.edge).toBe(1);
     expect(you.querySelector(slot('youDot'))!.getAttribute('stroke')).toBe(
       mapPictures.dark.youRing,
     );

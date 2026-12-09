@@ -296,8 +296,6 @@ export const UI_CHECK_STROKE = 2.5;
 
 /** Desktop sizes apply at >= 1024 with a fine pointer; anything else is touch (redesign spec 3). */
 export const TOUCH_MEDIA = `(max-width: ${breakpoints.desktop - 1}px), (pointer: coarse)`;
-/** Where the hit area grows to 48: any coarse pointer. */
-export const COARSE_POINTER_MEDIA = '(pointer: coarse)';
 /**
  * A primary pointer that hovers (a mouse or trackpad): the only one whose hover opens a tooltip.
  * A phone matches neither part, so WebKit's hover left behind by a tap opens nothing.
@@ -558,9 +556,12 @@ export function uiThemeCss(): string {
     customVariant('docked', SIDEBAR_MEDIA),
     // A phone on its side: the map's sheet is the side sheet with its short peek.
     customVariant('short', SHORT_MEDIA),
-    // The 48 px touch hit area, centred, invisible, never inflating the box. The control needs
-    // `relative` (in its own classes, so tailwind-merge can resolve it against `absolute`).
-    `@utility hit {\n  @media ${COARSE_POINTER_MEDIA} {\n${block(
+    // The 48 px touch hit area, centred, invisible, never inflating the box, wherever the kit
+    // draws its touch sizes (TOUCH_MEDIA: a phone or tablet, or any coarse pointer), so a field,
+    // a chip, a row's link or a small button drawn under 48 still takes a 48 x 48 tap (UI
+    // review 2026-12-09, second pass: on a coarse pointer only, a phone-width window had none).
+    // The control needs `relative` (in its own classes, so tailwind-merge can resolve it).
+    `@utility hit {\n  @media ${TOUCH_MEDIA} {\n${block(
       '&::after',
       {
         content: '""',

@@ -33,7 +33,6 @@ import {
 } from '@huntclub/ui/components/tooltip';
 import { focusRing } from '@huntclub/ui/lib/styles';
 import { cn } from '@huntclub/ui/lib/utils';
-import { Ellipsis } from 'lucide-react';
 import { useEffect, useId, useState, type ReactNode } from 'react';
 import type { ClubApi } from '../api/types';
 import {
@@ -46,7 +45,8 @@ import { STATUSES, StatusBadge } from '../components/StatusBadge';
 import { AccountMenu, AccountPanel } from './Account';
 import { ClubRow, ClubSwitcher } from './ClubSwitcher';
 import { listRow } from './listRow';
-import { bleeds, PAGES, pageHref, TAB_PAGES, type AdminPage, type PagePath } from './routes';
+import { bleeds, PAGES, pageHref, type AdminPage, type PagePath } from './routes';
+import { MORE_LABEL, MoreIcon, TabMark, TABS, tabClass } from './tabBar';
 import { ShellReloadContext, useShellClub } from './shellClub';
 import { PAGE_COLUMN, SHELL_INSET, SHELL_TOPBAR, TAB_BAR_FRAME, TAB_BAR_ROW } from './layout';
 import { TONE_DOT } from './tones';
@@ -54,8 +54,6 @@ import { TONE_DOT } from './tones';
 /** The sidebar's navigation, and the phone's tab bar (only one shows at a time). */
 export const ADMIN_NAV_LABEL = 'Club admin';
 export const TAB_BAR_LABEL = 'Club admin tabs';
-/** The phone tab bar's last slot, which opens the More sheet. */
-export const MORE_LABEL = 'More';
 export const SIDEBAR_TOGGLE_LABEL = 'Toggle sidebar';
 
 /** The sidebar's groups (redesign spec 6.1), in PAGES order. */
@@ -267,12 +265,6 @@ function Topbar(props: { clubName: string | undefined; page: AdminPage | undefin
   );
 }
 
-/** A tab: 20 icon over its 13/500 word, the current one in the foreground with a 24 x 2 mark on top. */
-const tab = cn(
-  'relative flex h-full w-full flex-col items-center justify-center gap-0.5 border-0 bg-transparent px-0.5 text-tab-label whitespace-nowrap text-muted-foreground no-underline aria-[current=page]:text-foreground data-[current=true]:text-foreground [&_svg]:size-icon',
-  focusRing,
-);
-
 /**
  * The phone's tab bar (redesign spec 6.2): 56 tall plus the home indicator's inset, on the page
  * fill with a 1 px top border; My club, Roster, Stands, Harvests and More share the width.
@@ -287,19 +279,19 @@ function TabBar(props: {
   return (
     <nav aria-label={TAB_BAR_LABEL} data-slot="shell-tab-bar" className={TAB_BAR_FRAME}>
       <ul className={TAB_BAR_ROW}>
-        {TAB_PAGES.map((page) => {
+        {TABS.map((page) => {
           const Icon = page.icon;
           const current = page.path === props.path;
           return (
             <li key={page.path}>
               <a
-                className={tab}
+                className={tabClass}
                 href={pageHref(page.path)}
                 aria-current={current ? 'page' : undefined}
               >
                 {current ? <TabMark /> : null}
                 <Icon aria-hidden />
-                {'shortLabel' in page ? page.shortLabel : page.label}
+                {page.label}
               </a>
             </li>
           );
@@ -307,7 +299,7 @@ function TabBar(props: {
         <li>
           <button
             type="button"
-            className={tab}
+            className={tabClass}
             data-current={currentInMore ? true : undefined}
             aria-haspopup="dialog"
             aria-expanded={props.more.open}
@@ -316,7 +308,7 @@ function TabBar(props: {
           >
             {currentInMore ? <TabMark /> : null}
             <span className="relative">
-              <Ellipsis aria-hidden />
+              <MoreIcon aria-hidden />
               {alert ? (
                 <span
                   aria-hidden="true"
@@ -337,16 +329,6 @@ function TabBar(props: {
         </li>
       </ul>
     </nav>
-  );
-}
-
-/** The current tab's 24 x 2 mark along the bar's top edge. */
-function TabMark() {
-  return (
-    <span
-      aria-hidden="true"
-      className="absolute top-0 left-1/2 h-0.5 w-6 -translate-x-1/2 rounded-b-sm bg-foreground"
-    />
   );
 }
 

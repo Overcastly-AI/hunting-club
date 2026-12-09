@@ -662,7 +662,8 @@ export const CONTOUR_LABEL_ZOOM = 12;
 const everyFt = (ft: number) => ['==', ['%', ['get', CONTOURS.field], ft], 0];
 
 /**
- * The pre-built contours (contours.ts CONTOURS): 200 ft index lines, the 40 ft minor lines from
+ * The pre-built contours (contours.ts CONTOURS): 400 ft index lines below zoom 12 (`wideZoom`),
+ * 200 ft index lines from there, the 40 ft minor lines from
  * map zoom 13 (`minorZoom`), then 20 ft and 100 ft from map zoom 15, each band its own layers
  * (`CONTOUR_LAYERS`), and the index lines labelled in feet (2,200') from zoom 12. One definition
  * for every style that draws contours (Hybrid, Topo, Night Scout, Red light; the app's and the
@@ -672,7 +673,7 @@ function vectorContours(ctx: PartContext, opacity: number): PartLayers {
   const { contour } = ctx.palette;
   const source = ctx.source('contours');
   const sourceLayer = CONTOURS.sourceLayer;
-  const { far, close } = CONTOURS.intervals;
+  const { wide, far, close } = CONTOURS.intervals;
   const zooms = (closeIn: boolean, minor: boolean) =>
     closeIn
       ? { minzoom: CONTOURS.closeZoom }
@@ -709,7 +710,9 @@ function vectorContours(ctx: PartContext, opacity: number): PartLayers {
       closeIn ? CONTOUR_LAYERS.indexClose : CONTOUR_LAYERS.index,
       closeIn,
       false,
-      everyFt(step.index),
+      closeIn
+        ? everyFt(step.index)
+        : ['step', ['zoom'], everyFt(wide.index), CONTOURS.wideZoom, everyFt(step.index)],
       contour.index,
       indexWidth,
     ),

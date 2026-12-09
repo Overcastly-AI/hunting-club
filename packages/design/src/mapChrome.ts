@@ -176,9 +176,11 @@ export const mapChrome = {
      * UI review 2026-12-09) and a `halo` px primary halo at `haloAlpha`;
      * your scent cone in primary, its fill at `cone.fill` and its `cone.width` px edge at `cone.edge`;
      * round it, how far off the fix may be (`accuracy`: the fix's own metres, drawn to the map's
-     * scale), a primary wash at `accuracy.fill` inside a 1 px (`accuracy.width`) edge at
-     * `accuracy.edge`, never drawn smaller than the halo (UI review 2026-12-08: Find me showed no
-     * position; 2026-12-09: a 1 px edge).
+     * scale), a primary wash at `accuracy.fill` inside a `accuracy.width` px primary edge at
+     * `accuracy.edge` over a `accuracy.casing` px casing in the dot's ring colour (`youRing`,
+     * white in the field themes), so the edge reads over orange contours; never drawn smaller
+     * than the halo (UI review 2026-12-08: Find me showed no position; 2026-12-09: the 1 px
+     * orange edge was lost on the contours).
      */
     you: {
       dot: 16,
@@ -186,7 +188,7 @@ export const mapChrome = {
       halo: 6,
       haloAlpha: 0.22,
       cone: { fill: 0.16, edge: 0.55, width: 1 },
-      accuracy: { fill: 0.12, edge: 0.6, width: 1 },
+      accuracy: { fill: 0.12, edge: 1, width: 1.5, casing: 3.5 },
     },
   },
   /** The bottom sheet on phones (the app, and the web below the desktop breakpoint). */

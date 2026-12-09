@@ -1214,6 +1214,13 @@ function YouDot(props: { map: GroundMap; fix: LocationFix; metresPerPx: number; 
     <GroundMarker map={props.map} at={[props.fix.lon, props.fix.lat]} hidden>
       <g data-slot={MAP_SLOTS.you} data-accuracy={Math.round(props.fix.accuracy)}>
         <circle
+          data-slot={MAP_SLOTS.youAccuracyCasing}
+          r={ring.toFixed(1)}
+          fill="none"
+          stroke={props.ring}
+          strokeWidth={accuracy.casing}
+        />
+        <circle
           data-slot={MAP_SLOTS.youAccuracy}
           r={ring.toFixed(1)}
           className="fill-primary stroke-primary"

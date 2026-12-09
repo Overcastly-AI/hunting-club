@@ -1,5 +1,5 @@
-// The kit build (dist-kit) served as CloudFront serves the admin: under ADMIN_PATH, with the
-// real security headers (infra/src/security-headers.ts), and the committed sample pack answered
+// The kit build (dist-kit) served as CloudFront serves the admin: under ADMIN_PATH, gzipped
+// where the browser accepts it (CloudFront compresses text), with the real security headers (infra/src/security-headers.ts), and the committed sample pack answered
 // with range requests at the demo club's key and the public sample key (any other pack is a 404). Used by the browser
 // checks: shoot.ts (pages) and ui-check.ts (the UI kit's primitives).
 import { MAP_PACKS_PREFIX, mapPackPath } from '@huntclub/shared';
@@ -7,6 +7,7 @@ import { ADMIN_PATH } from '@huntclub/shared/app';
 import { createReadStream, existsSync, readFileSync, statSync } from 'node:fs';
 import { createServer, type Server } from 'node:http';
 import { extname, join, resolve } from 'node:path';
+import { createGzip } from 'node:zlib';
 import { contentSecurityPolicy, PERMISSIONS_POLICY } from '../../infra/src/security-headers';
 import { SAMPLE_PACK, samplePack } from '@huntclub/shared/sample';
 import { sampleData } from '../src/testing/fakeClubApi';
@@ -27,6 +28,9 @@ const TYPES: Record<string, string> = {
   '.png': 'image/png',
   '.json': 'application/json',
 };
+
+/** The types CloudFront compresses. */
+const COMPRESSED = /^(text\/|application\/json|image\/svg)/;
 
 /** Serves the kit build at a local origin (port chosen by the system). */
 export function serveKit(web = process.cwd()): Promise<{ server: Server; origin: string }> {
@@ -61,7 +65,13 @@ export function serveKit(web = process.cwd()): Promise<{ server: Server; origin:
     res.setHeader('Content-Security-Policy', csp);
     res.setHeader(PERMISSIONS_POLICY.header, PERMISSIONS_POLICY.value);
     res.setHeader('X-Content-Type-Options', 'nosniff');
-    res.setHeader('Content-Type', TYPES[extname(file)] ?? 'application/octet-stream');
+    const type = TYPES[extname(file)] ?? 'application/octet-stream';
+    res.setHeader('Content-Type', type);
+    // Text is compressed, as CloudFront compresses it: slow-network checks see real sizes.
+    if (COMPRESSED.test(type) && /\bgzip\b/.test(String(req.headers['accept-encoding'] ?? ''))) {
+      res.setHeader('Content-Encoding', 'gzip');
+      return void createReadStream(file).pipe(createGzip()).pipe(res);
+    }
     createReadStream(file).pipe(res);
   });
   return new Promise((done) =>

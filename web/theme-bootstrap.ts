@@ -34,8 +34,10 @@ export function themeBootstrap(): Plugin {
         res.end(themeBootstrapJs());
       });
     },
+    // First in <head>, so it is asked for before the app's modules and stylesheets: on a slow
+    // network it would otherwise wait behind them and hold the first paint back.
     transformIndexHtml: () => [
-      { tag: 'script', attrs: { src: `${base}${file}` }, injectTo: 'head' as const },
+      { tag: 'script', attrs: { src: `${base}${file}` }, injectTo: 'head-prepend' as const },
     ],
   };
 }

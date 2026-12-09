@@ -46,8 +46,8 @@
 //   cd web && NODE_USE_ENV_PROXY=1 NODE_PATH=/opt/node-tools/node_modules \
 //     node ../scripts/run-ts.mjs scripts/shoot.ts [folder] [shot,shot,...]
 import {
+  basemapPalettes,
   breakpoints,
-  COARSE_POINTER_MEDIA,
   type CoverageCheck,
   EDIT_PADDING,
   DESKTOP_MEDIA,
@@ -63,6 +63,7 @@ import {
   TAB_BAR_MEDIA,
   STAND_PICKER,
   THEME_STORAGE_KEY,
+  themes,
   TOUCH_MEDIA,
   webControlSize,
   type Rect,
@@ -74,7 +75,10 @@ import {
   MAP_TILE_ORIGINS,
   isMapStyleChosen,
   MAP_STYLES,
+  mapStyleIdOf,
   OVERLAY_LAYERS,
+  parseLayerChoices,
+  SECURE_KEYS,
   polygonBounds,
   SEARCH_CONTROL,
   signInCopy,
@@ -89,7 +93,10 @@ import { DEMO_SMALL_ZONE } from '../src/demo/demoServices';
 import { VIEW_ZOOM } from '../src/map/plan';
 import { slot } from '../src/map/slots';
 import { SHOW_FULL_SCREEN } from '../src/pages/Roster';
+import { FIRST_PAINT_ATTRIBUTE, FIRST_PAINT_PAGE_ATTRIBUTE } from '../src/components/firstPaint';
+import { LAYERS_STORAGE_KEY } from '../src/map/basemap';
 import { PAGES } from '../src/shell/routes';
+import { MORE_LABEL, TABS } from '../src/shell/tabBar';
 import { MEASURED_CONTROLS, type MeasuredControl } from '@huntclub/ui/kit/gallery';
 import { UI_KIT_HASH } from '../src/kit/routes';
 import { serveKit } from './kitServer';
@@ -185,7 +192,7 @@ interface Shot {
   /** Only these widths and themes (default: every one). States beyond the main one are shot once. */
   only?: readonly (readonly [number, keyof typeof THEMES])[];
   /** Where the browser says it is (granted), for "My location". */
-  geolocation?: { latitude: number; longitude: number };
+  geolocation?: { latitude: number; longitude: number; accuracy?: number };
   /** My club's map chrome: measured, and with `budget` failing the run above the budget. */
   coverage?: CoverageCheck;
   /** Checks of this state after `act`, adding what is wrong to `problems`. */
@@ -1013,15 +1020,20 @@ const openAccount = async (page: Page) => {
   await page.waitForTimeout(250);
 };
 
-/** What the shell's touch checks press: its links, buttons and fields (sidebar, topbar, tab bar, sign-in). */
-const SHELL_CHROME = ['sidebar', 'shell-topbar', 'shell-tab-bar', 'sign-in']
+/**
+ * What the touch checks press: the shell's links, buttons and fields (sidebar, topbar, tab bar,
+ * sign-in) and the page's own in the inset (fields, selects, row links, chips: UI review
+ * 2026-12-09, second pass).
+ */
+const SHELL_CHROME = ['sidebar', 'shell-topbar', 'shell-tab-bar', 'sign-in', 'sidebar-inset']
   .map((slot) => `[data-slot="${slot}"]`)
   .join(', ');
 const controlReport: string[] = [];
 /**
  * The redesign's sizes (spec 3), measured: every UI kit Button its drawn height (a default one
- * 36 on a desktop, 48 on touch: `webControlSize`), and on touch every control of the shell takes a tap anywhere in
- * the 48 x 48 square around its centre (its own hit area, never a neighbour's).
+ * 36 on a desktop, 48 on touch: `webControlSize`), and on touch every control of the shell and
+ * the page takes a tap anywhere in the 48 x 48 square around its centre (its own hit area, never
+ * a neighbour's).
  */
 const controlSizes = async (page: Page, label: string, problems: string[]) => {
   const touch = await page.evaluate<boolean>(`matchMedia(${JSON.stringify(TOUCH_MEDIA)}).matches`);
@@ -1044,12 +1056,8 @@ const controlSizes = async (page: Page, label: string, problems: string[]) => {
     controlReport.push(
       `${label}: Button ${[...seen].map(([size, hs]) => `${size} ${[...new Set(hs)].join('/')}`).join(', ')}`,
     );
-  // The 48 hit area grows on a coarse pointer only (the kit's `hit`): a narrow window with a
-  // mouse draws touch sizes but needs no larger target.
-  if (
-    !(await page.evaluate<boolean>(`matchMedia(${JSON.stringify(COARSE_POINTER_MEDIA)}).matches`))
-  )
-    return;
+  // The 48 hit area grows wherever the kit draws its touch sizes (the kit's `hit`, TOUCH_MEDIA).
+  if (!touch) return;
   const hit = sizes.minTapTarget;
   const misses = await page.evaluate<string[]>(
     `(() => {
@@ -1064,9 +1072,13 @@ const controlSizes = async (page: Page, label: string, problems: string[]) => {
           if (!c.getClientRects().length || c.disabled || c.closest('[aria-hidden="true"], [hidden], [inert]')) continue;
           const r = c.getBoundingClientRect();
           const x = r.left + r.width / 2, y = r.top + r.height / 2;
+          // A corner under the fixed tab bar is out of reach until the page scrolls (not the control's own).
+          const tabs = document.querySelector('[data-slot="shell-tab-bar"]');
+          const underTabs = (px, py) => !!tabs && !tabs.contains(c) && tabs.contains(document.elementFromPoint(px, py));
           const corners = [[x - half, y - half], [x + half, y - half], [x - half, y + half], [x + half, y + half]]
-            .filter(([px, py]) => px >= 0 && py >= 0 && px < innerWidth && py < innerHeight);
-          if (!corners.length) continue;
+            .filter(([px, py]) => px >= 0 && py >= 0 && px < innerWidth && py < innerHeight && !underTabs(px, py));
+          // Scrolled under fixed chrome (the tab bar, a sticky map band): out of reach until scrolled.
+          if (!corners.length || !own(c, document.elementFromPoint(x, y))) continue;
           const miss = corners.find(([px, py]) => !own(c, document.elementFromPoint(px, py)));
           if (miss) out.push((c.getAttribute('aria-label') || c.textContent || c.name || c.tagName).trim().slice(0, 30)
             + ' (' + Math.round(r.width) + ' x ' + Math.round(r.height) + ')');
@@ -1077,7 +1089,7 @@ const controlSizes = async (page: Page, label: string, problems: string[]) => {
   );
   for (const m of misses) problems.push(`${label}: ${m} has no ${hit} x ${hit} hit area`);
   controlReport.push(
-    `${label}: touch hit areas ${misses.length ? 'missing on ' + misses.length : `${hit} x ${hit} on every shell control`}`,
+    `${label}: touch hit areas ${misses.length ? 'missing on ' + misses.length : `${hit} x ${hit} on every control`}`,
   );
 };
 const adminReport: string[] = [];
@@ -1572,7 +1584,13 @@ const ALL_SHOTS: readonly Shot[] = [
   },
   { name: 'billing-no-plans', scenario: 'noPlans', hash: '#/billing', only: ONCE },
   { name: 'billing-no-club', scenario: 'noClub', hash: '#/billing', only: ONCE },
-  { name: 'my-club-no-club', scenario: 'noClub', hash: '#/club', only: ONCE_EACH },
+  {
+    name: 'my-club-no-club',
+    scenario: 'noClub',
+    hash: '#/club',
+    only: ONCE_EACH,
+    check: controlSizes,
+  },
   // Nothing drawn yet: Find your land asks where the land is (a prompt, measured, as Layers is).
   { name: 'my-club-no-line', scenario: 'noLine', hash: '#/club', coverage: 'report' },
   {
@@ -1582,6 +1600,21 @@ const ALL_SHOTS: readonly Shot[] = [
     act: drawLine,
     geolocation: AT_THE_PROPERTY,
     coverage: 'budget',
+  },
+  // Find me at the property (UI review 2026-12-09, second pass): the accuracy ring's edge, cased
+  // in the dot's ring colour, reads over the contours.
+  {
+    name: 'my-club-find-me',
+    scenario: 'trial',
+    hash: '#/club',
+    act: async (page: Page) => {
+      await drawnAfter(page, () => page.getByRole('button', { name: APP_LABELS.findMe }).click());
+      await page.waitForSelector(slot('youAccuracyCasing'));
+      await page.evaluate(`document.activeElement.blur()`);
+    },
+    // A fix good to 60 m, so the ring shows well outside the dot.
+    geolocation: { ...AT_THE_PROPERTY, accuracy: 60 },
+    only: ONCE_EACH,
   },
   { name: 'map-packs-no-line', scenario: 'noLine', hash: '#/maps', only: ONCE_EACH },
   // 3D: Cheaha flat and tilted, and the demo club's own property tilted (MapLibre draws it); and
@@ -1892,6 +1925,170 @@ async function layersQuietAfterTap(
     problems.push(`${label}: Layers reached by Tab shows no ${keyRing ? 'tooltip' : 'focus ring'}`);
 }
 
+/**
+ * The first paint on slow 3G (UI review 2026-12-09, second pass: My club and Billing were blank
+ * for 1-2 s until the app's code ran). A kept session's cold load under Chrome's throttling (400
+ * ms and 500 Kbps), frames sampled every FRAME_MS from the response: from the first paint until
+ * React draws, every frame shows index.html's placeholder (first-paint.ts), never a blank page;
+ * the frame about FIRST_PAINT_SAMPLE_MS after the first paint is checked and kept: the shell's
+ * tab bar with its real words on a phone, My club's map in its stored style's own ground (Hybrid
+ * by default, Topo when stored) under the sheet's header or beside the panel's rows, Billing's
+ * cards, and the page in its theme's canvas.
+ */
+const SLOW_3G = { latency: 400, kbps: 500 };
+const FRAME_MS = 100;
+const FIRST_PAINT_SAMPLE_MS = 300;
+const FIRST_PAINT_VIEWPORTS: readonly Viewport[] = [
+  { name: '375', width: 375, height: 667, touch: true },
+  { name: '390', width: 390, height: 844, touch: true },
+  { name: '1280', width: 1280, height: 860 },
+];
+const FIRST_PAINT_CASES = [
+  ...(['club', 'billing'] as const).flatMap((path) =>
+    (Object.keys(THEMES) as (keyof typeof THEMES)[]).map((theme) => ({
+      path,
+      theme,
+      basemap: null as string | null,
+    })),
+  ),
+  // A stored Topo in daylight: the map's place is Topo's paper, not Hybrid's olive.
+  { path: 'club' as const, theme: 'light' as const, basemap: 'topo' },
+];
+interface FirstPaintFrame {
+  paintedAt: number | null;
+  at: number;
+  page: string | null;
+  shown: boolean;
+  canvas: string;
+  map: string | null;
+  tabs: string | null;
+  rows: number;
+  cards: number;
+  react: boolean;
+}
+const FIRST_PAINT_FRAME = `(() => {
+  const vis = (e) => !!e && e.getClientRects().length > 0 && e.getBoundingClientRect().width > 0 && e.getBoundingClientRect().height > 0;
+  const html = document.documentElement;
+  const fp = performance.getEntriesByName('first-paint')[0];
+  if (!html) return { paintedAt: fp ? Math.round(fp.startTime) : null, at: Math.round(performance.now()), page: null, shown: false, canvas: '', map: null, tabs: null, rows: 0, cards: 0, react: false };
+  const page = html.getAttribute(${JSON.stringify(FIRST_PAINT_ATTRIBUTE)});
+  const el = page && document.querySelector('[${FIRST_PAINT_PAGE_ATTRIBUTE}="' + page + '"]');
+  const map = el && el.querySelector('[data-shape="map"]');
+  const tabs = el && el.querySelector('[data-slot="shell-skeleton-tabs"]');
+  return {
+    paintedAt: fp ? Math.round(fp.startTime) : null,
+    at: Math.round(performance.now()),
+    page,
+    shown: !!el && vis(el.firstElementChild),
+    canvas: document.body ? getComputedStyle(document.body).backgroundColor : '',
+    map: vis(map) ? getComputedStyle(map).backgroundColor : null,
+    tabs: vis(tabs) ? tabs.innerText.replace(/\\s+/g, ' ').trim() : null,
+    rows: el ? [...el.querySelectorAll('[data-shape="panel"] [data-shape="row"]')].filter(vis).length : 0,
+    cards: el ? [...el.querySelectorAll('[data-shape="billing"] [data-shape="card"]')].filter(vis).length : 0,
+    react: !page && !!document.querySelector('[data-slot="shell-skeleton"], [data-slot="loading"], h1'),
+  };
+})()`;
+/** `#rrggbb` as the rgb() getComputedStyle reads. */
+const rgb = (hex: string) =>
+  `rgb(${[1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16)).join(', ')})`;
+
+async function firstPaintChecks(
+  open: (viewport: Viewport) => Promise<{
+    context: {
+      addInitScript(script: string): Promise<void>;
+      newCDPSession(page: never): Promise<Cdp>;
+      close(): Promise<void>;
+    };
+    page: Page;
+  }>,
+  origin: string,
+  problems: string[],
+) {
+  for (const viewport of FIRST_PAINT_VIEWPORTS)
+    for (const { path, theme, basemap } of FIRST_PAINT_CASES) {
+      const { context, page } = await open(viewport);
+      const label = `first-paint ${path}${basemap ? ` ${basemap}` : ''} ${viewport.name} ${THEMES[theme]}`;
+      const stored: Record<string, string> = {
+        [THEME_STORAGE_KEY]: theme,
+        [SECURE_KEYS.webClubRefreshToken]: 'kept',
+        ...(basemap ? { [LAYERS_STORAGE_KEY]: JSON.stringify({ basemap }) } : {}),
+      };
+      await context.addInitScript(
+        `try { for (const [k, v] of Object.entries(${JSON.stringify(stored)})) localStorage.setItem(k, v); } catch {}
+         window.__csp = [];
+         document.addEventListener('securitypolicyviolation', (e) => window.__csp.push(e.violatedDirective + ' ' + e.blockedURI));`,
+      );
+      const cdp = await context.newCDPSession(page as never);
+      await cdp.send('Network.enable', {});
+      await cdp.send('Network.emulateNetworkConditions', {
+        offline: false,
+        latency: SLOW_3G.latency,
+        downloadThroughput: (SLOW_3G.kbps * 1000) / 8,
+        uploadThroughput: (SLOW_3G.kbps * 1000) / 8,
+      });
+      const goto = page.goto.bind(page) as (u: string, o: object) => Promise<unknown>;
+      await goto(`${origin}${ADMIN_PATH}#/${path}`, { waitUntil: 'commit' });
+      const frames: FirstPaintFrame[] = [];
+      let sample: FirstPaintFrame | undefined;
+      for (let i = 0; i < 100 && !sample; i++) {
+        const frame = await page.evaluate<FirstPaintFrame>(FIRST_PAINT_FRAME);
+        frames.push(frame);
+        if (frame.react) break;
+        if (frame.paintedAt !== null && frame.at >= frame.paintedAt + FIRST_PAINT_SAMPLE_MS) {
+          sample = frame;
+          const shoot = page.screenshot.bind(page) as (o: object) => Promise<unknown>;
+          await shoot({
+            path: join(OUT, `${label.replace(/ /g, '-')}.jpg`),
+            type: 'jpeg',
+            quality: 55,
+          });
+        } else await page.waitForTimeout(FRAME_MS);
+      }
+      const blank = frames.filter((f) => f.paintedAt !== null && !f.react && !f.shown);
+      if (blank.length)
+        problems.push(`${label}: ${blank.length} frames after the first paint show no placeholder`);
+      if (!sample) {
+        problems.push(
+          `${label}: no frame ${FIRST_PAINT_SAMPLE_MS} ms after the first paint before React drew (${frames.length} frames)`,
+        );
+      } else {
+        const want = (hex: string) => rgb(hex);
+        const desktop = viewport.width >= breakpoints.desktop;
+        if (sample.page !== path || !sample.shown)
+          problems.push(`${label}: the first paint is blank (page ${sample.page})`);
+        if (sample.canvas !== want(themes[theme].colors.canvas))
+          problems.push(`${label}: the page is ${sample.canvas}, not the theme's canvas`);
+        if (!desktop) {
+          const words = [...TABS.map((t) => t.label), MORE_LABEL];
+          if (!sample.tabs || words.some((w) => !sample!.tabs!.includes(w)))
+            problems.push(`${label}: the tab bar reads "${sample.tabs}", not ${words.join(', ')}`);
+        }
+        if (path === 'club') {
+          const style = mapStyleIdOf(
+            parseLayerChoices(basemap ? { basemap } : {}, CLUB_MAP_LAYER_CHOICES),
+            theme,
+          );
+          const ground = want(basemapPalettes[style].ground);
+          if (sample.map !== ground)
+            problems.push(
+              `${label}: the map's place is ${sample.map}, not ${style}'s ground ${ground}`,
+            );
+          if (desktop && sample.rows === 0)
+            problems.push(`${label}: no Needs you rows beside the map`);
+        }
+        if (path === 'billing' && sample.cards !== 2)
+          problems.push(`${label}: ${sample.cards} of Billing's 2 cards show`);
+        firstPaintReport.push(
+          `${label}: first paint at ${sample.paintedAt} ms, sampled at ${sample.at} ms, ${frames.length} frames`,
+        );
+      }
+      for (const v of await page.evaluate<string[]>('window.__csp'))
+        problems.push(`${label}: CSP violation ${v}`);
+      await context.close();
+    }
+}
+const firstPaintReport: string[] = [];
+
 async function main() {
   mkdirSync(OUT, { recursive: true });
   const load = createRequire(join(WEB, 'package.json'));
@@ -1973,6 +2170,20 @@ async function main() {
         await webkit?.close();
       }
     }
+    if (!only || only.includes('first-paint'))
+      await firstPaintChecks(
+        async (viewport) => {
+          const context = await newContext({
+            viewport: { width: viewport.width, height: viewport.height },
+            deviceScaleFactor: 1,
+            ...(viewport.touch ? { isMobile: true, hasTouch: true } : {}),
+            reducedMotion: 'reduce',
+          });
+          return { context, page: (await context.newPage()) as unknown as Page };
+        },
+        origin,
+        problems,
+      );
     for (const shot of SHOTS) {
       if (only && !only.includes(shot.name)) continue;
       for (const viewport of viewportsFor(shot)) {
@@ -2101,6 +2312,8 @@ async function main() {
   if (controlReport.length) console.log(['Control sizes:', ...controlReport].join('\n'));
   if (adminReport.length) console.log(['Admin pages (rows, text):', ...adminReport].join('\n'));
   if (paneReport.length) console.log(['Sign-in map pane:', ...paneReport].join('\n'));
+  if (firstPaintReport.length)
+    console.log(['First paint (slow 3G):', ...firstPaintReport].join('\n'));
   if (problems.length) {
     console.error(problems.join('\n'));
     process.exit(1);
