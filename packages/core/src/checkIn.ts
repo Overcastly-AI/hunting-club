@@ -176,8 +176,8 @@ export class CheckInController extends Emitter<CheckInEvents> {
   private readonly offPrivacy: Unsubscribe;
   /** What `locationSharing` said last. */
   private sharing = false;
-  /** Our latest CheckOut this run (endedHere). */
-  private lastOut: Pick<MemberCheckOut, 'checkInId' | 'sentAt'> | undefined;
+  /** Our latest CheckOut (endedHere): sent this run, or kept from before a relaunch. */
+  private lastOut: OwnCheckOut | undefined;
 
   constructor(ctx: CoreContext, opts: CheckInOptions = {}) {
     super();
@@ -199,6 +199,20 @@ export class CheckInController extends Emitter<CheckInEvents> {
    */
   endedHere(checkInId: number | undefined, time: number | undefined): boolean {
     return this.lastOut !== undefined && endedByCheckOut(this.lastOut, checkInId, time);
+  }
+
+  /** Our latest CheckOut, to keep on the phone (core's SafetyKeeper), if we checked out. */
+  get lastCheckOut(): OwnCheckOut | undefined {
+    return this.lastOut && { ...this.lastOut };
+  }
+
+  /**
+   * Takes back our latest CheckOut from before the app was relaunched or the radio linked again
+   * (core's SafetyKeeper), so a late OverdueAlert about the check-in it ended is still history
+   * (endedHere). One sent since is newer and is kept.
+   */
+  restoreCheckOut(out: OwnCheckOut): void {
+    this.lastOut ??= { ...out };
   }
 
   /** What our check-in shares (exact, or zone only), or null when not checked in. */
@@ -411,7 +425,7 @@ export class CheckInController extends Emitter<CheckInEvents> {
   checkOut(): SendHandle {
     if (!this.open) throw new CheckInError('Not checked in');
     const { client, random, now } = this.ctx;
-    const out = { checkInId: this.open.messageId, sentAt: unixSeconds(now()) };
+    const out: OwnCheckOut = { checkInId: this.open.messageId, sentAt: unixSeconds(now()) };
     const handle = client.sendAppMessage({
       type: AppMessageType.CheckOut,
       id: randomUint32(random),
@@ -520,6 +534,9 @@ export interface MemberCheckOut {
   /** When this phone heard it (ms, this phone's clock). */
   heardAt: number;
 }
+
+/** Our own CheckOut: the check-in it ended and its time (Unix seconds), both always sent. */
+export type OwnCheckOut = Required<Pick<MemberCheckOut, 'checkInId' | 'sentAt'>>;
 
 /**
  * Whether check-out `out` ended something of that hunter's (a check-in, or an Ask for a Hand made

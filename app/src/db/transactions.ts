@@ -1,3 +1,4 @@
+import { takeTurns } from '@huntclub/shared';
 import type { SqlDatabase } from './types';
 
 /**
@@ -14,12 +15,7 @@ import type { SqlDatabase } from './types';
  */
 export function serializeTransactions<D extends SqlDatabase>(db: D): D {
   const run = db.withTransactionAsync.bind(db);
-  let turn: Promise<void> = Promise.resolve();
-  db.withTransactionAsync = (task) => {
-    const mine = turn.then(() => run(task));
-    // The next one waits for this one whatever its outcome; the caller still gets its error.
-    turn = mine.catch(() => undefined);
-    return mine;
-  };
+  const inTurn = takeTurns();
+  db.withTransactionAsync = (task) => inTurn(() => run(task));
   return db;
 }

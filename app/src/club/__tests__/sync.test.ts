@@ -53,6 +53,19 @@ async function db() {
   return d;
 }
 
+it('two Club QR codes scanned at the same moment are both kept', async () => {
+  const d = await db();
+  const other = '00000000-0000-4000-8000-0000000000b2';
+  await Promise.all([
+    joinClubFromLink(d, secrets, clubJoinUrl(), profile, NOW),
+    joinClubFromLink(d, secrets, clubJoinUrl(other), profile, NOW),
+  ]);
+  expect(await loadClubJoinLinks(secrets)).toEqual({
+    [CLUB_ID]: clubJoinUrl(),
+    [other]: clubJoinUrl(other),
+  });
+});
+
 it('joins offline from the link: club, radio key and invite saved, nothing sent', async () => {
   const d = await db();
   expect(await joinClubFromLink(d, secrets, clubJoinUrl(), profile, NOW)).toBe(CLUB_ID);
@@ -504,6 +517,27 @@ describe('signed in on a phone without the club (e.g. its admin set it up on the
       expect(await radioKey(d)).toEqual(clubChannelSet(NEW_KEY));
       await syncAllClubs(d, api, secrets, NOW + 2, USER_ID);
       expect((await loadAdminClubKeys(secrets))[CLUB_ID]).toBe(NEW_KEY);
+      expect(await radioKey(d)).toEqual(clubChannelSet(NEW_KEY));
+    });
+
+    it('the new code scanned while a sync waits on the network stays: the sync never writes back the old key', async () => {
+      const d = await db();
+      await syncAllClubs(d, fakeClubApi({ onRoster: true, admin: true }), secrets, NOW, USER_ID);
+      // Weak signal: the club key request hangs, then fails (a failed read keeps the saved key).
+      const api = fakeClubApi({ onRoster: true, admin: true });
+      let fail: () => void = () => undefined;
+      let asked: () => void = () => undefined;
+      const waiting = new Promise<void>((resolve) => (asked = resolve));
+      api.getClubSecret.mockImplementation(() => {
+        asked();
+        return new Promise((_resolve, reject) => (fail = () => reject(new Error('network'))));
+      });
+      const sync = syncAllClubs(d, api, secrets, NOW + 1, USER_ID);
+      await waiting;
+      await joinClubFromLink(d, secrets, newCode(), profile, NOW + 2, USER_ID);
+      fail();
+      await sync;
+      expect(await loadAdminClubKeys(secrets)).toEqual({});
       expect(await radioKey(d)).toEqual(clubChannelSet(NEW_KEY));
     });
 

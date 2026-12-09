@@ -2,6 +2,7 @@ import { AppMessageType, CheckInMode, HelpAnswer } from '@huntclub/mesh';
 import { collect, createClient, seededRandom, tick } from '@huntclub/mesh/testing';
 import { CheckInBoard, CheckInController } from '../checkIn';
 import { CORE_CONFIG, HOUR_MS, KEPT_SAFETY_RECORDS, MINUTE_MS } from '../config';
+import { unixSeconds } from '../context';
 import { HelpRequester } from '../help';
 import { HelpInbox } from '../helpInbox';
 import { answerOf } from '../helpAnswers';
@@ -223,6 +224,38 @@ it('a stopped Ask for a Hand or a check-out stays stopped', async () => {
   await after.keeper.restored;
   expect(after.help.current).toBeNull();
   expect(after.checkIns.current).toBeNull();
+  after.dispose();
+});
+
+it('our check-out is kept: after a relaunch, a late alert about the ended check-in never stands for the next', async () => {
+  const { phones } = await party();
+  const [alice, , carol] = phones;
+  carol!.receipts.stop();
+  const store = new MemorySafetyStore();
+  const before = safety(alice!, store);
+  await before.keeper.restored;
+  before.checkIns.checkIn({ mode: CheckInMode.Spot, pin: HOME });
+  const ended = before.checkIns.current!.messageId;
+  before.checkIns.checkOut();
+  await before.keeper.flushed();
+  before.dispose();
+
+  // Relaunched, checked in again; then Carol's alert about the check-in that ended arrives.
+  const after = safety(alice!, store);
+  await after.keeper.restored;
+  after.checkIns.checkIn({ mode: CheckInMode.Spot, pin: HOME });
+  const prompts = collect(after.overdue, 'selfPrompt');
+  carol!.client.sendAppMessage({
+    type: AppMessageType.OverdueAlert,
+    id: 0x1a7e,
+    sender: carol!.client.myNodeNum,
+    subject: alice!.client.myNodeNum,
+    checkInId: ended,
+    time: unixSeconds(Date.now()),
+  });
+  await tick(MINUTE_MS);
+  await until(DEADLINE + MINUTE_MS);
+  expect(prompts).toEqual([expect.objectContaining({ overdueAt: DEADLINE })]);
   after.dispose();
 });
 
@@ -998,6 +1031,7 @@ describe('a kept snapshot read back (build 9 audit: whatever an older build or a
     expect(parseSafetySnapshot('{')).toBeNull();
     const parsed = parseSafetySnapshot({
       checkIn: { placement: { mode: 99 }, messageId: 1, checkedInAt: T0 },
+      checkOut: { checkInId: 'x', sentAt: T0 },
       help: { id: 'x' },
       overdue: {},
       board: {

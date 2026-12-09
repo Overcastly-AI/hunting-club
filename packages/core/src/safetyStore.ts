@@ -24,6 +24,7 @@ import {
   type MemberCheckIn,
   type MemberCheckOut,
   type OpenCheckIn,
+  type OwnCheckOut,
   type Placement,
 } from './checkIn';
 import { jsonCopy } from './context';
@@ -35,6 +36,12 @@ import type { ReceiptService } from './receipts';
 
 export interface SafetySnapshot {
   checkIn: OpenCheckIn | null;
+  /**
+   * Our latest CheckOut, so a late OverdueAlert about the check-in it ended never stands for the
+   * next one after a relaunch. Absent when we have not checked out, or in a snapshot written
+   * before it was kept.
+   */
+  checkOut?: OwnCheckOut;
   help: SavedHelp | null;
   overdue: OverdueState;
   /**
@@ -144,6 +151,9 @@ function readOpenCheckIn(value: unknown): OpenCheckIn | null {
   // A check-in kept without its mode time starts the mode with the check-in.
   return { ...open, placement, modeSince: open.modeSince ?? open.checkedInAt };
 }
+
+const readOwnCheckOut = (value: unknown): OwnCheckOut | undefined =>
+  readRecord<OwnCheckOut>(value, { checkInId: isNumber, sentAt: isNumber });
 
 const readResponse = (value: unknown): HelpResponse | undefined =>
   readRecord<HelpResponse>(
@@ -265,8 +275,10 @@ export function parseSafetySnapshot(raw: unknown): SafetySnapshot | null {
   if (!isRecord(raw)) return null;
   const board = readBoard(raw.board);
   const helpInbox = readHelpInbox(raw.helpInbox);
+  const checkOut = readOwnCheckOut(raw.checkOut);
   return {
     checkIn: readOpenCheckIn(raw.checkIn),
+    ...(checkOut ? { checkOut } : {}),
     help: readHelp(raw.help),
     overdue: readOverdue(raw.overdue),
     // A board that can't be read belongs to no group: nothing of it comes back.
@@ -398,6 +410,7 @@ export class SafetyKeeper {
     // The monitor first, so the check-in coming back finds the alerts already sent and the
     // prompt's time; the check-in before the Ask for a Hand, which carries its place.
     overdue.restore(saved.overdue);
+    if (saved.checkOut) checkIns.restoreCheckOut(saved.checkOut);
     if (saved.board.group === group) {
       board.restore(saved.board.checkIns, saved.board.checkOuts);
     }
@@ -438,8 +451,10 @@ export class SafetyKeeper {
 
   private snapshot(): SafetySnapshot {
     const { checkIns, help, overdue, board, helpInbox, group } = this.opts;
+    const checkOut = checkIns.lastCheckOut;
     return {
       checkIn: checkIns.current,
+      ...(checkOut ? { checkOut } : {}),
       help: help.saved,
       overdue: overdue.state,
       board: { group, checkIns: board.all, checkOuts: board.checkedOut },
