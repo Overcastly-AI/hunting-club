@@ -271,9 +271,10 @@ export type UiControlName = keyof typeof uiControl;
 
 /**
  * The web kit's controls drawn at least the touch hit area (`hit`, 48) on touch: every Button
- * size and a Tabs trigger, so a phone's Add stand, row Actions, Show more or a tab is a 48 px box
- * you can see, not a 36 px one with an invisible margin (UI review 2026-12-09). Fixed here once,
- * for the web kit's Button and Tabs; the app's own controls keep their sizes and `hitSlop`.
+ * size, a Tabs trigger, and an Input or Select, so a phone's Add stand, row Actions, Show more, a
+ * tab or a field is a 48 px box you can see, not a 36 or 44 px one with an invisible margin (UI
+ * review 2026-12-09; fields in its third round). Fixed here once, for the web kit's Button, Tabs,
+ * Input and NativeSelect; the app's own controls keep their sizes and `hitSlop`.
  */
 export const WEB_TOUCH_FLOOR_CONTROLS = [
   'controlSm',
@@ -282,6 +283,7 @@ export const WEB_TOUCH_FLOOR_CONTROLS = [
   'controlIcon',
   'controlIconSm',
   'tabsTrigger',
+  'field',
 ] as const satisfies readonly UiControlName[];
 
 /** A web kit control's drawn size in px at `at`: its `uiControl` size, floored at `hit` on touch. */

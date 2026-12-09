@@ -9,6 +9,7 @@ import {
 import { cn } from '@huntclub/ui/lib/utils';
 import type { LucideIcon } from 'lucide-react';
 import type { ReactNode } from 'react';
+import { filledShape, WordsShape } from './shapes';
 
 /**
  * Where an empty state sits:
@@ -45,20 +46,35 @@ export function EmptyState(props: {
   /** Default `inset`. */
   placement?: EmptyPlacement;
   className?: string;
+  /**
+   * Its placeholder while the page loads (an empty state that never depends on the data, such
+   * as Billing's invoices): the icon and words drawn as bars at their own size (shapes.tsx).
+   */
+  shape?: boolean;
 }) {
   const Icon = props.icon;
   const placement = props.placement ?? 'inset';
   const place = PLACEMENT[placement];
+  const words = (node: ReactNode) => (props.shape ? <WordsShape>{node}</WordsShape> : node);
   return (
-    <Empty data-placement={placement} className={cn(place.root, props.className)}>
+    <Empty
+      data-placement={placement}
+      data-shape={props.shape ? 'empty' : undefined}
+      aria-hidden={props.shape || undefined}
+      className={cn(place.root, props.className)}
+    >
       <EmptyHeader className={place.column}>
         <EmptyMedia>
-          <Icon aria-hidden />
+          <Icon aria-hidden className={props.shape ? filledShape : undefined} />
         </EmptyMedia>
-        <EmptyTitle role="heading" aria-level={props.titleAs === 'h3' ? 3 : 2}>
-          {props.title}
+        <EmptyTitle
+          {...(props.shape
+            ? {}
+            : { role: 'heading', 'aria-level': props.titleAs === 'h3' ? 3 : 2 })}
+        >
+          {words(props.title)}
         </EmptyTitle>
-        {props.children ? <EmptyDescription>{props.children}</EmptyDescription> : null}
+        {props.children ? <EmptyDescription>{words(props.children)}</EmptyDescription> : null}
       </EmptyHeader>
       {props.steps?.length ? (
         <ol

@@ -93,7 +93,12 @@ import { DEMO_SMALL_ZONE } from '../src/demo/demoServices';
 import { VIEW_ZOOM } from '../src/map/plan';
 import { slot } from '../src/map/slots';
 import { SHOW_FULL_SCREEN } from '../src/pages/Roster';
-import { FIRST_PAINT_ATTRIBUTE, FIRST_PAINT_PAGE_ATTRIBUTE } from '../src/components/firstPaint';
+import {
+  APP_STYLE_ATTRIBUTE,
+  FIRST_PAINT_ATTRIBUTE,
+  FIRST_PAINT_PAGE_ATTRIBUTE,
+} from '../src/components/firstPaint';
+import { BILLING_CARD_ATTRIBUTE } from '../src/pages/billingCards';
 import { LAYERS_STORAGE_KEY } from '../src/map/basemap';
 import { PAGES } from '../src/shell/routes';
 import { MORE_LABEL, TABS } from '../src/shell/tabBar';
@@ -1933,7 +1938,9 @@ async function layersQuietAfterTap(
  * the frame about FIRST_PAINT_SAMPLE_MS after the first paint is checked and kept: the shell's
  * tab bar with its real words on a phone, My club's map in its stored style's own ground (Hybrid
  * by default, Topo when stored) under the sheet's header or beside the panel's rows, Billing's
- * cards, and the page in its theme's canvas.
+ * cards, and the page in its theme's canvas. React never draws before the app's stylesheets are on
+ * (they load without blocking the first paint, which has its own), and Billing's cards stand
+ * where they land from the first paint on (billingSteadyChecks).
  */
 const SLOW_3G = { latency: 400, kbps: 500 };
 const FRAME_MS = 100;
@@ -1964,13 +1971,31 @@ interface FirstPaintFrame {
   tabs: string | null;
   rows: number;
   cards: number;
+  /** Billing's cards (BILLING_CARD_ATTRIBUTE): each one's top and height. */
+  billing: BillingCards;
   react: boolean;
+  /** The app's stylesheets are on (APP_STYLE_ATTRIBUTE: media="all"), as React draws. */
+  appStyles: boolean;
 }
+/** Billing's Club plan and Invoices cards, where they stand (null: not drawn). */
+type BillingCards = Record<'plan' | 'invoices', { top: number; height: number } | null>;
+/** Billing's visible cards in `root` (the page, or the first paint's placeholder). */
+const BILLING_CARDS = (root: string) => `(() => {
+  const at = (name) => {
+    const card = [...(${root}).querySelectorAll('[${BILLING_CARD_ATTRIBUTE}="' + name + '"]')]
+      .find((e) => e.getBoundingClientRect().height > 0);
+    if (!card) return null;
+    const r = card.getBoundingClientRect();
+    return { top: Math.round(r.top), height: Math.round(r.height) };
+  };
+  return { plan: at('plan'), invoices: at('invoices') };
+})()`;
 const FIRST_PAINT_FRAME = `(() => {
   const vis = (e) => !!e && e.getClientRects().length > 0 && e.getBoundingClientRect().width > 0 && e.getBoundingClientRect().height > 0;
   const html = document.documentElement;
   const fp = performance.getEntriesByName('first-paint')[0];
-  if (!html) return { paintedAt: fp ? Math.round(fp.startTime) : null, at: Math.round(performance.now()), page: null, shown: false, canvas: '', map: null, tabs: null, rows: 0, cards: 0, react: false };
+  const appStyles = [...document.querySelectorAll('link[${APP_STYLE_ATTRIBUTE}]')].every((l) => l.media === 'all');
+  if (!html) return { paintedAt: fp ? Math.round(fp.startTime) : null, at: Math.round(performance.now()), page: null, shown: false, canvas: '', map: null, tabs: null, rows: 0, cards: 0, billing: { plan: null, invoices: null }, react: false, appStyles };
   const page = html.getAttribute(${JSON.stringify(FIRST_PAINT_ATTRIBUTE)});
   const el = page && document.querySelector('[${FIRST_PAINT_PAGE_ATTRIBUTE}="' + page + '"]');
   const map = el && el.querySelector('[data-shape="map"]');
@@ -1985,7 +2010,9 @@ const FIRST_PAINT_FRAME = `(() => {
     tabs: vis(tabs) ? tabs.innerText.replace(/\\s+/g, ' ').trim() : null,
     rows: el ? [...el.querySelectorAll('[data-shape="panel"] [data-shape="row"]')].filter(vis).length : 0,
     cards: el ? [...el.querySelectorAll('[data-shape="billing"] [data-shape="card"]')].filter(vis).length : 0,
+    billing: el ? ${BILLING_CARDS('el')} : { plan: null, invoices: null },
     react: !page && !!document.querySelector('[data-slot="shell-skeleton"], [data-slot="loading"], h1'),
+    appStyles,
   };
 })()`;
 /** `#rrggbb` as the rgb() getComputedStyle reads. */
@@ -2030,11 +2057,16 @@ async function firstPaintChecks(
       await goto(`${origin}${ADMIN_PATH}#/${path}`, { waitUntil: 'commit' });
       const frames: FirstPaintFrame[] = [];
       let sample: FirstPaintFrame | undefined;
-      for (let i = 0; i < 100 && !sample; i++) {
+      // Until React draws (the hand-over is checked too), or about 15 s.
+      for (let i = 0; i < 150; i++) {
         const frame = await page.evaluate<FirstPaintFrame>(FIRST_PAINT_FRAME);
         frames.push(frame);
         if (frame.react) break;
-        if (frame.paintedAt !== null && frame.at >= frame.paintedAt + FIRST_PAINT_SAMPLE_MS) {
+        if (
+          !sample &&
+          frame.paintedAt !== null &&
+          frame.at >= frame.paintedAt + FIRST_PAINT_SAMPLE_MS
+        ) {
           sample = frame;
           const shoot = page.screenshot.bind(page) as (o: object) => Promise<unknown>;
           await shoot({
@@ -2044,9 +2076,17 @@ async function firstPaintChecks(
           });
         } else await page.waitForTimeout(FRAME_MS);
       }
+      if (!frames.at(-1)?.react)
+        problems.push(`${label}: React had not drawn after ${frames.length} frames`);
       const blank = frames.filter((f) => f.paintedAt !== null && !f.react && !f.shown);
       if (blank.length)
         problems.push(`${label}: ${blank.length} frames after the first paint show no placeholder`);
+      // The app's stylesheets load without blocking the first paint; React never draws unstyled.
+      const unstyled = frames.find((f) => f.react && !f.appStyles);
+      if (unstyled)
+        problems.push(
+          `${label}: React drew at ${unstyled.at} ms before the app's stylesheets were on`,
+        );
       if (!sample) {
         problems.push(
           `${label}: no frame ${FIRST_PAINT_SAMPLE_MS} ms after the first paint before React drew (${frames.length} frames)`,
@@ -2078,8 +2118,10 @@ async function firstPaintChecks(
         }
         if (path === 'billing' && sample.cards !== 2)
           problems.push(`${label}: ${sample.cards} of Billing's 2 cards show`);
+        if (path === 'billing')
+          await billingSteadyChecks(open, origin, viewport, theme, label, sample.billing, problems);
         firstPaintReport.push(
-          `${label}: first paint at ${sample.paintedAt} ms, sampled at ${sample.at} ms, ${frames.length} frames`,
+          `${label}: first paint at ${sample.paintedAt} ms, sampled at ${sample.at} ms, React drew at ${frames.at(-1)?.at} ms (app styles on: ${frames.at(-1)?.appStyles})`,
         );
       }
       for (const v of await page.evaluate<string[]>('window.__csp'))
@@ -2088,6 +2130,54 @@ async function firstPaintChecks(
     }
 }
 const firstPaintReport: string[] = [];
+
+/**
+ * Billing's cards stand still from the first paint to the club's plan (UI review 2026-12-09,
+ * round 3: its Invoices card moved 37 px when the title drew and 103 px when the data came):
+ * the first paint's card tops (`first`, sampled above) must equal the tops with the page's title
+ * drawn and its data loading (the `loading` demo) and with a paid club's plan loaded (`active`,
+ * the placeholder's shape: no notice above, no trial line).
+ */
+async function billingSteadyChecks(
+  open: Parameters<typeof firstPaintChecks>[0],
+  origin: string,
+  viewport: Viewport,
+  theme: keyof typeof THEMES,
+  label: string,
+  first: BillingCards,
+  problems: string[],
+) {
+  const stages: [string, BillingCards][] = [['first paint', first]];
+  for (const [stage, scenario, ready] of [
+    ['title drawn', 'loading', '[data-shape="billing"]'],
+    ['loaded', 'active', `[${BILLING_CARD_ATTRIBUTE}="plan"]:not([data-shape])`],
+  ] as const) {
+    const { context, page } = await open(viewport);
+    await context.addInitScript(
+      `try { localStorage.setItem(${JSON.stringify(THEME_STORAGE_KEY)}, ${JSON.stringify(theme)}); } catch {}`,
+    );
+    await page.goto(`${origin}${ADMIN_PATH}?demo=${scenario}#/billing`);
+    await page.waitForSelector(ready);
+    await page.waitForTimeout(300);
+    stages.push([stage, await page.evaluate<BillingCards>(BILLING_CARDS('document'))]);
+    await context.close();
+  }
+  const say = (cards: BillingCards) =>
+    `plan ${cards.plan?.top ?? '-'}/${cards.plan?.height ?? '-'}, invoices ${cards.invoices?.top ?? '-'}`;
+  const [, want] = stages[stages.length - 1]!;
+  for (const [stage, cards] of stages)
+    for (const name of ['plan', 'invoices'] as const)
+      if (
+        cards[name]?.top !== want[name]?.top ||
+        (name === 'plan' && cards.plan?.height !== want.plan?.height)
+      )
+        problems.push(
+          `${label}: Billing's ${name} card at ${stage} (${say(cards)}) is not where it lands (${say(want)})`,
+        );
+  firstPaintReport.push(
+    `${label}: Billing's cards ${stages.map(([stage, cards]) => `${stage} ${say(cards)}`).join('; ')}`,
+  );
+}
 
 async function main() {
   mkdirSync(OUT, { recursive: true });

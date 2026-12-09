@@ -1,7 +1,9 @@
 import { Skeleton } from '@huntclub/ui/components/skeleton';
 import { cn } from '@huntclub/ui/lib/utils';
-import { useContext, useEffect, useState, type ReactNode } from 'react';
+import { useContext, useEffect, useState } from 'react';
+import { BillingShape } from '../pages/billingCards';
 import { InFirstPaint } from './firstPaint';
+import { PageHeaderShape } from './PageHeader';
 import {
   clubMapPlace,
   clubPanel,
@@ -13,13 +15,7 @@ import {
   sheetHandle,
 } from '../map/classes';
 import { useStoredMapStyle } from '../map/basemap';
-import {
-  BILLING_GRID,
-  PAGE_COLUMN,
-  PAGE_GUTTERS,
-  PLACES_GRID,
-  PLACES_MAP_PANE,
-} from '../shell/layout';
+import { PAGE_COLUMN, PAGE_GUTTERS, PLACES_GRID, PLACES_MAP_PANE } from '../shell/layout';
 
 /**
  * What the placeholder looks like, matching the page it stands in for: a page heading and
@@ -118,9 +114,10 @@ function useRunDelay(): boolean {
  * kit's Skeleton, still under reduced motion) follow after SKELETON_DELAY_MS in the page's
  * layout, so a quick load shows nothing at all, and a slow one is never blank past that delay.
  * `heading`: the page's own header is not drawn yet (its code is loading), so the shapes start
- * with its title and line. `padded`: where nothing around it gives the page's column (a page's
- * code still loading, or a map page's own), it takes PAGE_COLUMN itself, so the page that
- * replaces it starts where it did.
+ * with its place (PageHeaderShape: the header's frame, its title and line at their own line
+ * heights). `padded`: where nothing around it gives the page's column (a page's code still
+ * loading, or a map page's own), it takes PAGE_COLUMN itself, so the page that replaces it
+ * starts where it did.
  */
 export function Loading(props: {
   layout?: LoadingLayout | undefined;
@@ -132,8 +129,10 @@ export function Loading(props: {
   const due = useRunDelay();
   const shown = useContext(InFirstPaint) || due;
   const edge = edgeLayout(layout);
-  // The club panel's rows sit in its own sections, which pad them.
-  const inPanel = layout === 'panel';
+  // The page's header is drawn in its place (PageHeaderShape, the header's own frame), never
+  // on a map page (its own header is in its list pane) or the club panel's rows.
+  const header = props.heading === true && !edge && layout !== 'page' && layout !== 'panel';
+  const shapes = <Shapes layout={layout} />;
   return (
     <div
       data-slot="loading"
@@ -141,8 +140,10 @@ export function Loading(props: {
       aria-busy="true"
       className={cn(
         SHAPE_GRID,
-        'gap-3',
-        edge ? 'min-h-0 flex-1' : !inPanel && 'pt-6',
+        !header && 'gap-3',
+        // Under a page's header its content starts at the header's edge, as the page's does;
+        // `page` draws its own title, so it starts where a header's title would.
+        edge ? 'min-h-0 flex-1' : layout === 'page' && 'pt-6',
         props.padded && !edge && PAGE_COLUMN,
       )}
     >
@@ -150,21 +151,15 @@ export function Loading(props: {
         {props.label ?? LOADING_LABEL}
       </span>
       {shown ? (
-        <>
-          {props.heading && !edge && !inPanel && layout !== 'page' ? <HeadingShape /> : null}
-          <Shapes layout={layout} />
-        </>
+        header ? (
+          <>
+            <PageHeaderShape />
+            <div className={cn(SHAPE_GRID, 'gap-3')}>{shapes}</div>
+          </>
+        ) : (
+          shapes
+        )
       ) : null}
-    </div>
-  );
-}
-
-/** A page header's place: its title and its one muted line, as PageHeader draws them. */
-function HeadingShape() {
-  return (
-    <div data-shape="heading" className={cn(SHAPE_GRID, 'mb-4 gap-2')}>
-      <Skeleton data-shape="title" className="h-8 w-48 max-w-full" />
-      <Skeleton className="h-4 w-full max-w-md" />
     </div>
   );
 }
@@ -176,33 +171,20 @@ function Shapes(props: { layout: LoadingLayout }) {
     case 'panel':
       return <NeedsYouShape />;
     case 'billing':
-      return (
-        <div data-shape="billing" className={cn(SHAPE_GRID, BILLING_GRID)}>
-          <CardShape>
-            {[0, 1, 2].map((i) => (
-              <div key={i} className="flex min-w-0 items-center justify-between gap-4">
-                <Skeleton className="h-4 w-24 min-w-0" />
-                <Skeleton className="h-4 w-32 min-w-0" />
-              </div>
-            ))}
-            <Skeleton data-shape="button" className="h-10 w-44 max-w-full" />
-          </CardShape>
-          <CardShape>
-            <TableShape />
-          </CardShape>
-        </div>
-      );
+      return <BillingShape />;
     case 'places':
       // Stands and zones: its tables beside its map (or under the map's band on a phone).
       return (
         <div className={cn(SHAPE_GRID, PLACES_GRID, 'min-h-0 flex-1')}>
           <div
             data-shape="places-list"
-            className={cn(SHAPE_GRID, 'min-w-0 content-start gap-3 pt-6', PAGE_GUTTERS)}
+            className={cn(SHAPE_GRID, 'min-w-0 content-start', PAGE_GUTTERS)}
           >
-            <HeadingShape />
-            <TableShape />
-            <TableShape />
+            <PageHeaderShape />
+            <div className={cn(SHAPE_GRID, 'gap-3')}>
+              <TableShape />
+              <TableShape />
+            </div>
           </div>
           <MapGround className={PLACES_MAP_PANE} />
         </div>
@@ -320,16 +302,6 @@ function NeedsYouShape() {
           <Skeleton className="h-8 w-20 min-w-0 shrink-0" />
         </div>
       ))}
-    </div>
-  );
-}
-
-/** A Card's placeholder (the kit's frame): its title's place over its content. */
-function CardShape(props: { children: ReactNode }) {
-  return (
-    <div data-shape="card" className={cn(SHAPE_GRID, 'gap-4 rounded-lg border border-border p-4')}>
-      <Skeleton data-shape="title" className="h-6 w-32 max-w-full" />
-      {props.children}
     </div>
   );
 }

@@ -2,6 +2,8 @@
 // at build time and links the stylesheet from index.html: no inline <style>, so the
 // Content-Security-Policy (infra/src/security-headers.ts) needs no 'unsafe-inline'.
 // `vite dev` injects the same stylesheet at run time instead (src/main.tsx).
+// The first paint's stylesheet uses all of it, so holds it whole and drops this link
+// (first-paint.ts): the tokens are asked for once, before the first paint.
 import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';

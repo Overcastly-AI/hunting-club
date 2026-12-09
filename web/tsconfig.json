@@ -23,6 +23,7 @@
     "no-eval-entry.ts",
     "theme-bootstrap.ts",
     "first-paint.ts",
+    "css-subset.ts",
     "scripts"
   ]
 }
