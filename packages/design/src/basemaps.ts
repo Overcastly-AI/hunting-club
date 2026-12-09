@@ -95,6 +95,21 @@ export interface BasemapPalette {
    */
   readonly propertyLine: { readonly opacity: number } | null;
   /**
+   * How a club map pack (the USGS Topo raster saved for offline use, drawn right over the paper
+   * where it covers the map: at property zoom, the whole picture) is painted on a dark paper
+   * style: turned to a night picture (MapLibre's raster brightness range reversed, `brightnessMin`
+   * over `brightnessMax`, so white paper goes near black and the pack's own lines and names go
+   * dim light; hues turned back by `hueRotate` so timber stays green, `saturation` its strength).
+   * Without it the pack drew as daylight Topo over Night Scout's ground (UAT 2026-12-09). Null:
+   * the aerial's lift (`hybrid.imagery`), as on Hunt Topo.
+   */
+  readonly pack: {
+    readonly brightnessMin: number;
+    readonly brightnessMax: number;
+    readonly hueRotate: number;
+    readonly saturation: number;
+  } | null;
+  /**
    * Red light's paint for imagery (the aerial, public land, a club pack): greyed and dimmed under
    * a deep red veil (`RED_LIGHT_IMAGERY`), drawn over the imagery and the shading, under every
    * line and name. Null where imagery is drawn as it is.
@@ -142,6 +157,7 @@ export const basemapPalettes = {
     contour: { minor: '#F1E6C0', index: '#F4C661', label: '#FFF2C8' },
     zone: null,
     propertyLine: null,
+    pack: null,
     veil: null,
     sky: { sky: '#8FAFC4', horizon: '#DCD6C2', fog: '#B7B4A2' },
   },
@@ -173,6 +189,7 @@ export const basemapPalettes = {
     contour: { minor: '#B08A5C', index: '#8A6230', label: '#6E4C22' },
     zone: null,
     propertyLine: null,
+    pack: null,
     veil: null,
     sky: null,
   },
@@ -202,6 +219,9 @@ export const basemapPalettes = {
     contour: { minor: '#6E5526', index: '#D9A64A', label: '#E8BE6A' },
     zone: { color: '#A47CF0', halo: NIGHT_SCOUT_HALO },
     propertyLine: { opacity: 0.6 },
+    // White paper to about #1F (under the ground), black to #6B: a dark, low-glare picture whose
+    // timber reads a touch lighter than the clearings, as on Night Scout's own paper.
+    pack: { brightnessMin: 0.42, brightnessMax: 0.12, hueRotate: 180, saturation: 0.3 },
     veil: null,
     sky: null,
   },
@@ -231,6 +251,7 @@ export const basemapPalettes = {
     contour: { minor: RED.contourMinor, index: RED.line, label: RED.quiet },
     zone: null,
     propertyLine: null,
+    pack: null,
     veil: RED_LIGHT_IMAGERY,
     sky: null,
   },

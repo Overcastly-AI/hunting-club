@@ -2,7 +2,9 @@
 
 /**
  * The height a map page fills (My club, Stands and zones beside its map), set on <main> by the
- * shell for each layout: the window less the tab bar and the safe-area insets on a phone; less
+ * shell for each layout: the window less the tab bar, its 1 px top border (TAB_BAR_FRAME: it
+ * covered the page's last pixel, and the sheet's 48 px peek row with it, UAT 2026-12-09) and the
+ * safe-area insets on a phone; less
  * the inset's 8 px margins, its 1 px border and the topbar (when the page has one) beside the
  * sidebar.
  */
@@ -56,12 +58,12 @@ export const BILLING_PLACE = {
 
 /**
  * The shell's inset around every page (Shell, and its placeholder ShellSkeleton): on a phone clear
- * of the notch, the home indicator and the tab bar; beside the sidebar, the inset's margins, border
+ * of the notch, the home indicator and the tab bar with its border; beside the sidebar, the inset's margins, border
  * and the 48 px topbar. Each sets SHELL_VIEW_HEIGHT for its layout.
  */
 export const SHELL_INSET = [
-  'pt-[env(safe-area-inset-top)] pr-[env(safe-area-inset-right)] pb-[calc(var(--ui-tab-bar)+env(safe-area-inset-bottom))] pl-[env(safe-area-inset-left)] docked:p-0',
-  '[--shell-view-height:calc(100dvh-var(--ui-tab-bar)-env(safe-area-inset-top)-env(safe-area-inset-bottom))]',
+  'pt-[env(safe-area-inset-top)] pr-[env(safe-area-inset-right)] pb-[calc(var(--ui-tab-bar)+1px+env(safe-area-inset-bottom))] pl-[env(safe-area-inset-left)] docked:p-0',
+  '[--shell-view-height:calc(100dvh-var(--ui-tab-bar)-1px-env(safe-area-inset-top)-env(safe-area-inset-bottom))]',
   'docked:[--shell-view-height:calc(100dvh-var(--spacing)*16-2px)]',
 ].join(' ');
 

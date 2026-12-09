@@ -10,6 +10,7 @@ import {
   SHORT_MEDIA,
   sizes,
   THEME_ATTRIBUTE,
+  webControlSize,
 } from '@huntclub/design';
 import { QUIET_FOCUS, SHOWN_FOCUS } from '@huntclub/ui/lib/focus';
 import { axeViolations } from '@huntclub/ui/testing/axe';
@@ -743,6 +744,31 @@ describe('the bottom sheet (phones and tablets)', () => {
     expect(detentOf()).toBe('half');
     expect(document.activeElement).toBe(needs);
     expect(body.scrollTop).toBe(120);
+  });
+
+  it('keeps the Needs you chip and the pill small, each with a whole 48 px hit area', async () => {
+    // UAT 2026-12-09: the chip's and the Today pill's hit areas measured 45 to 47 px. Their
+    // shapes stay small (the chip a badge's 22, the pill 40 on touch); the invisible `hit`
+    // area makes the 48 (sizes measured on real layout by scripts/ui-check.ts and shoot.ts).
+    phone();
+    await renderSignedIn();
+    const handle = sheet().querySelector(slot('sheetHandle')) as HTMLElement;
+    const chip = await within(handle).findByRole('button', { name: /needs? you$/ });
+    const pill = document.querySelector(slot('pill'))!;
+    for (const control of [chip, pill]) {
+      expect(control.className).toMatch(/(^| )hit( |$)/);
+      expect(control.className).not.toContain('min-h-hit');
+    }
+    expect(chip.className).toContain('h-badge');
+    expect(webControlSize('badge', 'touch')).toBe(22);
+    expect(pill.className).toContain('h-pill');
+    // The row is the 48 px hit area's height, so the chip's hit area fits it whole.
+    expect(mapChrome.sheet.handleZone).toBe(sizes.minTapTarget);
+    // The sheet's top edge is drawn over it, taking no room, so the 48 px handle row under the
+    // grabber fills the peek whole and the frame's clip never cuts its last pixel.
+    expect(sheet().className).not.toMatch(/(^| )border-t( |$)/);
+    expect(sheet().className).toContain('before:h-px');
+    expect(sheetPeek('web', true)).toBe(mapChrome.sheet.handleZone);
   });
 
   it('keeps the map where it is when the sheet rises (no refit)', async () => {

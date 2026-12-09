@@ -1,4 +1,5 @@
 import { basemapPalettes, basemapText, THEME_NAMES } from '@huntclub/design/basemaps';
+import { contrastRatio, MIN_TEXT_CONTRAST } from '@huntclub/design/contrast';
 import { publicLand } from '@huntclub/design/publicLand';
 
 import {
@@ -177,6 +178,37 @@ describe('the map styles', () => {
       'hillshade',
     ]);
     expect(Object.keys(two.sources).filter(isClubPackSource)).toHaveLength(2);
+  });
+
+  it("draw a club's Topo pack on Night Scout as a dark night picture, never daylight paper", () => {
+    // UAT 2026-12-09: at property zoom the pack covers the map, and Night Scout read as Topo.
+    const pack = { type: 'raster' as const, url: 'pmtiles://file:///pack.pmtiles', tileSize: 256 };
+    const packPaint = (theme: 'light' | 'dark') =>
+      basemapStyle('topo', { theme, clubPacks: [pack] }).layers.find(
+        (l) => l.id === CLUB_PACK_SOURCE,
+      )!.paint!;
+    const night = packPaint('dark');
+    // MapLibre draws each channel v as min + v * (max - min) (0 and 1 when unset): white paper
+    // comes out at the brightness max, the pack's black ink at the brightness min.
+    const level = (key: string, unset: number) => (night[key] as number | undefined) ?? unset;
+    const grey = (v: number) =>
+      `#${Math.round(v * 255)
+        .toString(16)
+        .padStart(2, '0')
+        .repeat(3)}`;
+    const paper = grey(level('raster-brightness-max', 1));
+    const { nightScout } = basemapPalettes;
+    const glow = (hex: string) => contrastRatio(hex, '#000000');
+    // The paper goes no brighter than Night Scout's own timber, and its names read on it.
+    expect(glow(paper)).toBeLessThanOrEqual(glow(nightScout.cover.wood));
+    expect(contrastRatio(nightScout.label.text, paper)).toBeGreaterThanOrEqual(MIN_TEXT_CONTRAST);
+    // Reversed, so the pack's own lines and names (its contours offline) read light on it.
+    expect(level('raster-brightness-min', 0)).toBeGreaterThan(level('raster-brightness-max', 1));
+    // Hunt Topo by day keeps the aerial's lift.
+    expect(packPaint('light')).toEqual({
+      'raster-contrast': basemapPalettes.hybrid.imagery.contrast,
+      'raster-saturation': basemapPalettes.hybrid.imagery.saturation,
+    });
   });
 
   it('read a club pack within its own bounds and zooms, credited as its basemap', () => {
