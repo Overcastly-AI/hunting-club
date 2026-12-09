@@ -8,8 +8,17 @@ import {
 import { render, screen, within } from '@testing-library/react';
 import { formatDate } from '../format';
 import { continueLoadingRun, Loading } from '../components/Loading';
-import { MESH_STAYS_FREE, NO_INVOICES, SUBSCRIPTION_STRIP } from '../pages/Billing';
-import { BILLING_CARD_ATTRIBUTE } from '../pages/billingCards';
+import {
+  FEATURES_OFF_LINE,
+  GRACE_LINE,
+  MESH_STAYS_FREE,
+  NO_INVOICES,
+  SUBSCRIPTION_STRIP,
+  TRIAL_LINE,
+} from '../pages/Billing';
+import { STEADY_ATTRIBUTE } from '../components/shapes';
+import { BILLING_GRID, BILLING_PLACE } from '../shell/layout';
+import { steadyFrames } from '../testing/steady';
 import { renderSignedIn } from '../testing/app';
 import { sampleData } from '../testing/fakeClubApi';
 import { statCells } from '../testing/stats';
@@ -46,10 +55,13 @@ function expectNoTrialOffer() {
   expect(screen.queryByText(/-day free trial|before day/i)).toBeNull();
 }
 
+/** The status line under Status, held (empty) on a paid plan. */
+const statusLine = () => document.querySelector('[data-slot="fact-hint"]')!.textContent;
+
 /** The grace period line under Status, which only a past-due payment shows. */
 const grace = () =>
   [...document.querySelectorAll('[data-slot="fact-hint"]')].find((e) =>
-    /grace period/i.test(e.textContent ?? ''),
+    /Club features/.test(e.textContent ?? ''),
   ) ?? null;
 
 describe('Billing states', () => {
@@ -62,6 +74,7 @@ describe('Billing states', () => {
       'Renews onAugust 1, 2027',
     ]);
     expect(screen.queryAllByText(/grace period/i)).toHaveLength(0);
+    expect(statusLine()).toBe('');
     expect(manage()).toBeTruthy();
     expect(cta()).toBeNull();
     expect(screen.queryByRole('alert')).toBeNull();
@@ -83,7 +96,7 @@ describe('Billing states', () => {
   it('trial ending soon: a warning with the days left', async () => {
     await billing({ status: 'trialing', paidThrough: iso(Date.now() + 2 * DAY_MS) });
     expect(bannerTitle('The free trial ends in 2 days')).toBeTruthy();
-    expect((await cells())[0]).toBe('StatusEnding');
+    expect((await cells())[0]).toBe(`StatusEnding${TRIAL_LINE}`);
     expect((await cells())[2]).toMatch(/^Free trial ends/);
     expect(grace()).toBeNull();
     expect(cta()).toBeNull();
@@ -96,16 +109,20 @@ describe('Billing states', () => {
     expect(grace()).toBeNull();
   });
 
-  it('payment overdue: the grace period under Status, and Manage only', async () => {
+  it('payment overdue: the grace period under Status and in the notice, and Manage only', async () => {
     const paidThrough = Date.now() - 2 * DAY_MS;
     await billing({ status: 'past_due', paidThrough: iso(paidThrough) });
     expect(bannerTitle(SUBSCRIPTION_STATUS_LABELS.past_due)).toBeTruthy();
-    expect(screen.getByText(/Update the card under Manage subscription/)).toBeTruthy();
+    expect(
+      screen.getByText(
+        new RegExp(
+          `Update the card under Manage subscription. Club features stay on for ${ENTITLEMENT_GRACE_DAYS} days after the paid period`,
+        ),
+      ),
+    ).toBeTruthy();
     const until = formatDate(iso(paidThrough + ENTITLEMENT_GRACE_DAYS * DAY_MS));
     const line = grace()!;
-    expect(line.textContent).toBe(
-      `Grace period: club features stay on until ${until}, ${ENTITLEMENT_GRACE_DAYS} days after the paid period.`,
-    );
+    expect(line.textContent).toBe(`${GRACE_LINE} ${until}`);
     expect((await cells())[0]).toBe(
       `Status${SUBSCRIPTION_STATUS_LABELS.past_due}${line.textContent}`,
     );
@@ -146,7 +163,7 @@ describe('Billing states', () => {
 
   it('payment overdue past the grace period: says club features are off', async () => {
     await billing({ status: 'past_due', paidThrough: iso(Date.now() - 30 * DAY_MS) });
-    expect(grace()!.textContent).toBe('The grace period is over: club features are off.');
+    expect(grace()!.textContent).toBe(FEATURES_OFF_LINE);
     expect(screen.getByText(/Club features are off until a payment goes through/)).toBeTruthy();
   });
 
@@ -175,39 +192,55 @@ describe('Billing states', () => {
 });
 
 // UI review 2026-12-09, round 3: the placeholder's cards were shorter than the page's, so the
-// page jumped twice on a cold load. The browser measures the tops (shoot.ts, first-paint); here
-// the placeholder is held to the page's own frames, box for box.
+// page jumped twice on a cold load. Round 4: a trial and a notice moved them too. The browser
+// measures the tops (shoot.ts, first-paint); here the placeholder is held to the page's own
+// frames, box for box, in every state of a subscribed club.
 describe("Billing's placeholder", () => {
-  /** Every box of a card with its classes, leaving out what the words and values draw. */
-  const frame = (card: Element) =>
-    [card, ...card.querySelectorAll('*')]
-      .filter(
-        (el) =>
-          !el.closest(
-            '[data-shape="words"], [data-shape="line"], [data-slot="badge"], [data-slot="button"], [data-slot="plan-price"] *, svg',
-          ),
-      )
-      .map((el) => `${el.tagName.toLowerCase()} ${el.getAttribute('class') ?? ''}`);
-  const cards = (root: ParentNode) =>
-    Object.fromEntries(
-      [...root.querySelectorAll(`[${BILLING_CARD_ATTRIBUTE}]`)].map((card) => [
-        card.getAttribute(BILLING_CARD_ATTRIBUTE),
-        frame(card),
-      ]),
-    );
+  const cards = (root: ParentNode) => steadyFrames(root, '[data-slot="plan-price"] *');
 
-  it("draws a paid club's cards, row for row: Status, Plan and price, the date, Manage subscription, and the invoices' empty state", async () => {
-    await billing({});
-    const page = cards(document);
-    continueLoadingRun();
-    const { container } = render(<Loading layout="billing" />);
-    const shape = cards(container);
-    expect(Object.keys(shape)).toEqual(['plan', 'invoices']);
-    expect(shape).toEqual(page);
-    // Its words and values are placeholders, hidden from screen readers.
-    for (const card of container.querySelectorAll(`[${BILLING_CARD_ATTRIBUTE}]`)) {
-      expect(card.getAttribute('aria-hidden')).toBe('true');
-      expect(within(card as HTMLElement).queryAllByRole('heading')).toHaveLength(0);
-    }
+  it.each([
+    ['paid', { status: 'active' as const }],
+    [
+      'on the free trial',
+      { status: 'trialing' as const, paidThrough: iso(Date.now() + 10 * DAY_MS) },
+    ],
+    [
+      'ending its trial',
+      { status: 'trialing' as const, paidThrough: iso(Date.now() + 2 * DAY_MS) },
+    ],
+    ['set not to renew', { cancelAtPeriodEnd: true }],
+    ['past due', { status: 'past_due' as const, paidThrough: iso(Date.now() - 2 * DAY_MS) }],
+  ])(
+    "draws a %s club's cards, row for row: Status and its line, Plan and price, the date, Manage subscription, and the invoices' empty state",
+    async (_, change) => {
+      await billing(change);
+      const page = cards(document);
+      continueLoadingRun();
+      const { container } = render(<Loading layout="billing" />);
+      const shape = cards(container);
+      expect(Object.keys(shape)).toEqual(['plan', 'invoices']);
+      expect(shape).toEqual(page);
+      // Its words and values are placeholders, hidden from screen readers.
+      for (const card of container.querySelectorAll(`[${STEADY_ATTRIBUTE}]`)) {
+        expect(card.getAttribute('aria-hidden')).toBe('true');
+        expect(within(card as HTMLElement).queryAllByRole('heading')).toHaveLength(0);
+      }
+    },
+  );
+
+  it('puts what needs attention after the cards, never above them', async () => {
+    await billing({ status: 'past_due', paidThrough: iso(Date.now() - 2 * DAY_MS) });
+    const notice = document.querySelector<HTMLElement>('[data-slot="billing-notice"]')!;
+    for (const c of BILLING_PLACE.notice.split(' ')) expect(notice.classList).toContain(c);
+    const grid = notice.parentElement!;
+    for (const c of BILLING_GRID.split(' ')) expect(grid.classList).toContain(c);
+    // The plan, the notice, the invoices: each in its place (under the plan beside the sidebar,
+    // under the invoices on a phone).
+    const [plan, , invoices] = grid.children;
+    expect(plan!.className).toContain(BILLING_PLACE.plan);
+    expect(plan!.querySelector(`[${STEADY_ATTRIBUTE}="plan"]`)).toBeTruthy();
+    expect(invoices!.className).toBe(BILLING_PLACE.invoices);
+    expect(invoices!.querySelector(`[${STEADY_ATTRIBUTE}="invoices"]`)).toBeTruthy();
+    expect([...grid.children].indexOf(notice)).toBe(1);
   });
 });

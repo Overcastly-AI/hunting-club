@@ -89,7 +89,7 @@ import { ADMIN_PATH } from '@huntclub/shared/app';
 import { mkdirSync, readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { join, resolve } from 'node:path';
-import { DEMO_SMALL_ZONE } from '../src/demo/demoServices';
+import { DEMO_SMALL_ZONE, type DemoScenario } from '../src/demo/demoServices';
 import { VIEW_ZOOM } from '../src/map/plan';
 import { slot } from '../src/map/slots';
 import { SHOW_FULL_SCREEN } from '../src/pages/Roster';
@@ -98,7 +98,7 @@ import {
   FIRST_PAINT_ATTRIBUTE,
   FIRST_PAINT_PAGE_ATTRIBUTE,
 } from '../src/components/firstPaint';
-import { BILLING_CARD_ATTRIBUTE } from '../src/pages/billingCards';
+import { STEADY_ATTRIBUTE } from '../src/components/shapes';
 import { LAYERS_STORAGE_KEY } from '../src/map/basemap';
 import { PAGES } from '../src/shell/routes';
 import { MORE_LABEL, TABS } from '../src/shell/tabBar';
@@ -1502,6 +1502,13 @@ const ALL_SHOTS: readonly Shot[] = [
     ready: '[data-shape="billing"]',
     only: ONCE_EACH,
   },
+  {
+    name: 'loading-stands',
+    scenario: 'loading',
+    hash: '#/stands',
+    ready: '[data-shape="places-cards"]',
+    only: ONCE_EACH,
+  },
   { name: 'stands', scenario: 'trial', hash: '#/stands', check: andAdmin(standsLayout) },
   {
     name: 'stands-selected',
@@ -1939,8 +1946,8 @@ async function layersQuietAfterTap(
  * tab bar with its real words on a phone, My club's map in its stored style's own ground (Hybrid
  * by default, Topo when stored) under the sheet's header or beside the panel's rows, Billing's
  * cards, and the page in its theme's canvas. React never draws before the app's stylesheets are on
- * (they load without blocking the first paint, which has its own), and Billing's cards stand
- * where they land from the first paint on (billingSteadyChecks).
+ * (they load without blocking the first paint, which has its own), and Billing's and Stands and
+ * zones' cards stand where they land from the first paint on (steadyChecks).
  */
 const SLOW_3G = { latency: 400, kbps: 500 };
 const FRAME_MS = 100;
@@ -1951,7 +1958,7 @@ const FIRST_PAINT_VIEWPORTS: readonly Viewport[] = [
   { name: '1280', width: 1280, height: 860 },
 ];
 const FIRST_PAINT_CASES = [
-  ...(['club', 'billing'] as const).flatMap((path) =>
+  ...(['club', 'billing', 'stands'] as const).flatMap((path) =>
     (Object.keys(THEMES) as (keyof typeof THEMES)[]).map((theme) => ({
       path,
       theme,
@@ -1970,32 +1977,49 @@ interface FirstPaintFrame {
   map: string | null;
   tabs: string | null;
   rows: number;
-  cards: number;
-  /** Billing's cards (BILLING_CARD_ATTRIBUTE): each one's top and height. */
-  billing: BillingCards;
+  /** The placeholder's steady boxes (STEADY_ATTRIBUTE): each one's top and height. */
+  steady: SteadyBoxes;
   react: boolean;
   /** The app's stylesheets are on (APP_STYLE_ATTRIBUTE: media="all"), as React draws. */
   appStyles: boolean;
 }
-/** Billing's Club plan and Invoices cards, where they stand (null: not drawn). */
-type BillingCards = Record<'plan' | 'invoices', { top: number; height: number } | null>;
-/** Billing's visible cards in `root` (the page, or the first paint's placeholder). */
-const BILLING_CARDS = (root: string) => `(() => {
-  const at = (name) => {
-    const card = [...(${root}).querySelectorAll('[${BILLING_CARD_ATTRIBUTE}="' + name + '"]')]
-      .find((e) => e.getBoundingClientRect().height > 0);
-    if (!card) return null;
-    const r = card.getBoundingClientRect();
-    return { top: Math.round(r.top), height: Math.round(r.height) };
-  };
-  return { plan: at('plan'), invoices: at('invoices') };
+/**
+ * The pages whose boxes (STEADY_ATTRIBUTE) stand where they land from the first paint: their
+ * names, those whose height is held too, and the demo clubs each is loaded as. Billing: a paid
+ * club, a club on its free trial with its end near (the trial line and a notice), one set not to
+ * renew (a notice) and one past due (the grace line and a notice). Stands and zones: the sample
+ * club (as many stands as the placeholder's rows), its Zones card under them.
+ */
+const STEADY_PAGES = {
+  billing: {
+    boxes: ['plan', 'invoices'],
+    heights: ['plan'],
+    loaded: ['active', 'trial', 'ending', 'pastDue'],
+  },
+  stands: { boxes: ['stands', 'zones'], heights: [], loaded: ['active'] },
+} as const satisfies Record<
+  string,
+  { boxes: readonly string[]; heights: readonly string[]; loaded: readonly DemoScenario[] }
+>;
+type SteadyPath = keyof typeof STEADY_PAGES;
+const isSteady = (path: string): path is SteadyPath => path in STEADY_PAGES;
+/** A page's steady boxes by name, where they stand (null: not drawn). */
+type SteadyBoxes = Record<string, { top: number; height: number } | null>;
+/** The visible steady boxes in `root` (the page, or the first paint's placeholder). */
+const STEADY_BOXES = (root: string) => `(() => {
+  const boxes = {};
+  for (const box of (${root}).querySelectorAll('[${STEADY_ATTRIBUTE}]')) {
+    const r = box.getBoundingClientRect();
+    if (r.height > 0) boxes[box.getAttribute('${STEADY_ATTRIBUTE}')] = { top: Math.round(r.top), height: Math.round(r.height) };
+  }
+  return boxes;
 })()`;
 const FIRST_PAINT_FRAME = `(() => {
   const vis = (e) => !!e && e.getClientRects().length > 0 && e.getBoundingClientRect().width > 0 && e.getBoundingClientRect().height > 0;
   const html = document.documentElement;
   const fp = performance.getEntriesByName('first-paint')[0];
   const appStyles = [...document.querySelectorAll('link[${APP_STYLE_ATTRIBUTE}]')].every((l) => l.media === 'all');
-  if (!html) return { paintedAt: fp ? Math.round(fp.startTime) : null, at: Math.round(performance.now()), page: null, shown: false, canvas: '', map: null, tabs: null, rows: 0, cards: 0, billing: { plan: null, invoices: null }, react: false, appStyles };
+  if (!html) return { paintedAt: fp ? Math.round(fp.startTime) : null, at: Math.round(performance.now()), page: null, shown: false, canvas: '', map: null, tabs: null, rows: 0, steady: {}, react: false, appStyles };
   const page = html.getAttribute(${JSON.stringify(FIRST_PAINT_ATTRIBUTE)});
   const el = page && document.querySelector('[${FIRST_PAINT_PAGE_ATTRIBUTE}="' + page + '"]');
   const map = el && el.querySelector('[data-shape="map"]');
@@ -2009,8 +2033,7 @@ const FIRST_PAINT_FRAME = `(() => {
     map: vis(map) ? getComputedStyle(map).backgroundColor : null,
     tabs: vis(tabs) ? tabs.innerText.replace(/\\s+/g, ' ').trim() : null,
     rows: el ? [...el.querySelectorAll('[data-shape="panel"] [data-shape="row"]')].filter(vis).length : 0,
-    cards: el ? [...el.querySelectorAll('[data-shape="billing"] [data-shape="card"]')].filter(vis).length : 0,
-    billing: el ? ${BILLING_CARDS('el')} : { plan: null, invoices: null },
+    steady: el ? ${STEADY_BOXES('el')} : {},
     react: !page && !!document.querySelector('[data-slot="shell-skeleton"], [data-slot="loading"], h1'),
     appStyles,
   };
@@ -2116,10 +2139,12 @@ async function firstPaintChecks(
           if (desktop && sample.rows === 0)
             problems.push(`${label}: no Needs you rows beside the map`);
         }
-        if (path === 'billing' && sample.cards !== 2)
-          problems.push(`${label}: ${sample.cards} of Billing's 2 cards show`);
-        if (path === 'billing')
-          await billingSteadyChecks(open, origin, viewport, theme, label, sample.billing, problems);
+        if (isSteady(path)) {
+          const missing = STEADY_PAGES[path].boxes.filter((name) => !sample!.steady[name]);
+          if (missing.length)
+            problems.push(`${label}: the placeholder draws no ${missing.join(' or ')} card`);
+          await steadyChecks(open, origin, viewport, theme, label, path, sample.steady, problems);
+        }
         firstPaintReport.push(
           `${label}: first paint at ${sample.paintedAt} ms, sampled at ${sample.at} ms, React drew at ${frames.at(-1)?.at} ms (app styles on: ${frames.at(-1)?.appStyles})`,
         );
@@ -2132,50 +2157,61 @@ async function firstPaintChecks(
 const firstPaintReport: string[] = [];
 
 /**
- * Billing's cards stand still from the first paint to the club's plan (UI review 2026-12-09,
- * round 3: its Invoices card moved 37 px when the title drew and 103 px when the data came):
- * the first paint's card tops (`first`, sampled above) must equal the tops with the page's title
- * drawn and its data loading (the `loading` demo) and with a paid club's plan loaded (`active`,
- * the placeholder's shape: no notice above, no trial line).
+ * A page's cards stand still from the first paint to its data (UI review 2026-12-09, round 3:
+ * Billing's Invoices card moved 37 px when the title drew and 103 px when the data came; round
+ * 4: a trial or a notice moved Billing's, and Stands and zones' moved 24 px beside the sidebar
+ * and 88 px on a phone): the first paint's tops (`first`, sampled above) must equal the tops with
+ * the page's title drawn and its data loading (the `loading` demo) and with each of its demo
+ * clubs loaded (STEADY_PAGES), and the heights it holds too.
  */
-async function billingSteadyChecks(
+async function steadyChecks(
   open: Parameters<typeof firstPaintChecks>[0],
   origin: string,
   viewport: Viewport,
   theme: keyof typeof THEMES,
   label: string,
-  first: BillingCards,
+  path: SteadyPath,
+  first: SteadyBoxes,
   problems: string[],
 ) {
-  const stages: [string, BillingCards][] = [['first paint', first]];
+  const { boxes, heights, loaded } = STEADY_PAGES[path];
+  const stages: [string, SteadyBoxes][] = [['first paint', first]];
+  const boxOf = (name: string) => `[${STEADY_ATTRIBUTE}="${name}"]`;
   for (const [stage, scenario, ready] of [
-    ['title drawn', 'loading', '[data-shape="billing"]'],
-    ['loaded', 'active', `[${BILLING_CARD_ATTRIBUTE}="plan"]:not([data-shape])`],
+    // The page's own title over its placeholder (the shell's has none).
+    ['title drawn', 'loading', `${boxOf(boxes[0])}[data-shape]`],
+    ...loaded.map((club) => [`loaded (${club})`, club, `${boxOf(boxes[0])}:not([data-shape])`]),
   ] as const) {
     const { context, page } = await open(viewport);
     await context.addInitScript(
       `try { localStorage.setItem(${JSON.stringify(THEME_STORAGE_KEY)}, ${JSON.stringify(theme)}); } catch {}`,
     );
-    await page.goto(`${origin}${ADMIN_PATH}?demo=${scenario}#/billing`);
+    await page.goto(`${origin}${ADMIN_PATH}?demo=${scenario}#/${path}`);
+    await page.waitForSelector('h1');
     await page.waitForSelector(ready);
     await page.waitForTimeout(300);
-    stages.push([stage, await page.evaluate<BillingCards>(BILLING_CARDS('document'))]);
+    stages.push([stage, await page.evaluate<SteadyBoxes>(STEADY_BOXES('document'))]);
     await context.close();
   }
-  const say = (cards: BillingCards) =>
-    `plan ${cards.plan?.top ?? '-'}/${cards.plan?.height ?? '-'}, invoices ${cards.invoices?.top ?? '-'}`;
-  const [, want] = stages[stages.length - 1]!;
-  for (const [stage, cards] of stages)
-    for (const name of ['plan', 'invoices'] as const)
+  const say = (at: SteadyBoxes) =>
+    boxes
+      .map(
+        (name) =>
+          `${name} ${at[name]?.top ?? '-'}${(heights as readonly string[]).includes(name) ? `/${at[name]?.height ?? '-'}` : ''}`,
+      )
+      .join(', ');
+  const [, want] = stages.find(([stage]) => stage.startsWith('loaded'))!;
+  for (const [stage, at] of stages)
+    for (const name of boxes)
       if (
-        cards[name]?.top !== want[name]?.top ||
-        (name === 'plan' && cards.plan?.height !== want.plan?.height)
+        at[name]?.top !== want[name]?.top ||
+        ((heights as readonly string[]).includes(name) && at[name]?.height !== want[name]?.height)
       )
         problems.push(
-          `${label}: Billing's ${name} card at ${stage} (${say(cards)}) is not where it lands (${say(want)})`,
+          `${label}: the ${name} card at ${stage} (${say(at)}) is not where it lands (${say(want)})`,
         );
   firstPaintReport.push(
-    `${label}: Billing's cards ${stages.map(([stage, cards]) => `${stage} ${say(cards)}`).join('; ')}`,
+    `${label}: cards ${stages.map(([stage, at]) => `${stage} ${say(at)}`).join('; ')}`,
   );
 }
 

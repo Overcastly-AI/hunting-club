@@ -39,6 +39,7 @@ import {
   PlanCardFrame,
   PlanValue,
   RENEWS_ON,
+  STATUS_FACT,
 } from './billingCards';
 
 /** Billing never touches the mesh: said on every state of the page. */
@@ -52,7 +53,7 @@ export { NO_INVOICES } from './billingCards';
 
 /**
  * The club's plan and invoices (redesign spec 6.6): two columns on a desktop (the plan 1fr, the
- * invoices 1.4fr), with what needs attention above them. Stripe Checkout (the free trial first,
+ * invoices 1.4fr), with what needs attention after the plan (under the invoices on a phone). Stripe Checkout (the free trial first,
  * while the club and its creator have not used one) when the club needs to pay; Stripe's portal for the card and the plan.
  */
 export function Billing(props: { api: ClubApi }) {
@@ -162,7 +163,7 @@ function attention(sub: Subscription, featuresUntil: string | undefined): ReactN
       return (
         <Notice tone="destructive" title={SUBSCRIPTION_STATUS_LABELS[sub.status]}>
           {inGrace(featuresUntil, now)
-            ? 'Update the card under Manage subscription before the grace period ends.'
+            ? `Update the card under Manage subscription. Club features stay on for ${ENTITLEMENT_GRACE_DAYS} days after the paid period, then stop until a payment goes through.`
             : 'Club features are off until a payment goes through. Update the card under Manage subscription.'}
         </Notice>
       );
@@ -186,7 +187,7 @@ function attention(sub: Subscription, featuresUntil: string | undefined): ReactN
   if (!isEntitledStatus(sub.status))
     return (
       <Notice tone="warning" title={SUBSCRIPTION_STATUS_LABELS[sub.status]}>
-        Club features need a subscription. Start one below.
+        Club features need a subscription. Subscribe the club to turn them back on.
       </Notice>
     );
   return null;
@@ -196,12 +197,23 @@ function attention(sub: Subscription, featuresUntil: string | undefined): ReactN
 const inGrace = (featuresUntil: string | undefined, now: number) =>
   featuresUntil !== undefined && Date.parse(featuresUntil) > now;
 
-/** The grace period, as help text under Status: only while a payment is past due. */
-function graceLine(sub: Subscription, featuresUntil: string | undefined, now: number) {
-  if (billingAlert(sub, now) !== 'pastDue') return undefined;
-  return featuresUntil && inGrace(featuresUntil, now)
-    ? `Grace period: club features stay on until ${formatDate(featuresUntil)}, ${ENTITLEMENT_GRACE_DAYS} days after the paid period.`
-    : 'The grace period is over: club features are off.';
+/** The grace period under Status, before its last day ("… September 30, 2027"), and after it. */
+export const GRACE_LINE = 'Club features on until';
+export const FEATURES_OFF_LINE = 'Club features are off';
+
+/** The free trial, said under Status while the club is on it. */
+export const TRIAL_LINE = `On the ${CLUB_PRICING.trialDays}-day free trial`;
+
+/**
+ * The status line under Status (one short line, held in every state: STATUS_FACT): the free
+ * trial, or the grace period while a payment is past due; nothing on a paid plan.
+ */
+function statusLine(sub: Subscription, featuresUntil: string | undefined, now: number) {
+  if (billingAlert(sub, now) === 'pastDue')
+    return featuresUntil && inGrace(featuresUntil, now)
+      ? `${GRACE_LINE} ${formatDate(featuresUntil)}`
+      : FEATURES_OFF_LINE;
+  return sub.status === 'trialing' ? TRIAL_LINE : undefined;
 }
 
 /**
@@ -245,12 +257,12 @@ function PlanCard(props: {
               ) : (
                 SUBSCRIPTION_STATUS_LABELS[subscription.status]
               ),
-              hint: graceLine(subscription, featuresUntil, now),
+              hint: statusLine(subscription, featuresUntil, now),
+              ...STATUS_FACT,
             },
             {
               label: 'Plan',
               value: <PlanValue name={plan.value} prices={<PlanPrices prices={plan.prices} />} />,
-              hint: plan.hint,
             },
             // While trialing, paidThrough is the trial's end.
             {

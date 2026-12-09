@@ -3,25 +3,24 @@
 // the cards jumped twice on a cold load). The page (Billing.tsx) fills them with the club's plan;
 // BillingShape fills the same frames with placeholders of the same rows, and Loading draws it in
 // the page, in the shell's skeleton and in index.html's first paint. Small and free of the page's
-// own code: Loading is in the app's first chunk.
+// own code: Loading is in the app's first chunk. Round 4: the plan card is the same height in
+// every state (its status line is held, empty on a paid plan) and what needs attention comes after
+// the cards (BILLING_PLACE), so a trial or an alert moves nothing either.
 import { Button } from '@huntclub/ui/components/button';
 import { Card, CardContent, CardFooter, CardHeader, CardTitle } from '@huntclub/ui/components/card';
 import { ExternalLink, Receipt } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { EmptyState } from '../components/EmptyState';
 import { FactListShape } from '../components/FactList';
-import { filledShape, LineShape, WordsShape } from '../components/shapes';
+import { filledShape, LineShape, steady, WordsShape } from '../components/shapes';
 import { StatusBadge } from '../components/StatusBadge';
-import { BILLING_GRID } from '../shell/layout';
+import { BILLING_GRID, BILLING_PLACE } from '../shell/layout';
 
 /** The invoice list's empty state: invoices are not listed on the web yet. */
 export const NO_INVOICES = {
   title: 'No invoices yet',
   line: 'Invoices appear here once payments are set up.',
 } as const;
-
-/** Each card's name on its element, the same in the page and its placeholder (layout checks). */
-export const BILLING_CARD_ATTRIBUTE = 'data-billing-card';
 
 /** The Club plan card's name. */
 const PLAN_TITLE = 'Club plan';
@@ -32,8 +31,8 @@ export const ManageIcon = ExternalLink;
 export const RENEWS_ON = 'Renews on';
 
 /**
- * The page's content (redesign spec 6.6): what needs attention, then two columns on a desktop
- * (the plan 1fr, the invoices 1.4fr), one on a phone.
+ * The page's content (redesign spec 6.6): two columns on a desktop (the plan 1fr, the invoices
+ * 1.4fr), one on a phone, and what needs attention after the plan (BILLING_PLACE).
  */
 export function BillingLayout(props: {
   shape?: boolean;
@@ -42,15 +41,16 @@ export function BillingLayout(props: {
   invoices: ReactNode;
 }) {
   return (
-    <div
-      data-shape={props.shape ? 'billing' : undefined}
-      className="grid grid-cols-[minmax(0,1fr)] gap-4"
-    >
-      {props.notice}
-      <div className={BILLING_GRID}>
-        <div className="grid grid-cols-[minmax(0,1fr)] gap-4">{props.plan}</div>
-        {props.invoices}
+    <div data-shape={props.shape ? 'billing' : undefined} className={BILLING_GRID}>
+      <div className={`${BILLING_PLACE.plan} grid grid-cols-[minmax(0,1fr)] gap-4`}>
+        {props.plan}
       </div>
+      {props.notice ? (
+        <div data-slot="billing-notice" className={BILLING_PLACE.notice}>
+          {props.notice}
+        </div>
+      ) : null}
+      <div className={BILLING_PLACE.invoices}>{props.invoices}</div>
     </div>
   );
 }
@@ -59,7 +59,7 @@ export function BillingLayout(props: {
 export function PlanCardFrame(props: { shape?: boolean; facts: ReactNode; footer: ReactNode }) {
   return (
     <Card
-      {...{ [BILLING_CARD_ATTRIBUTE]: 'plan' }}
+      {...steady('plan')}
       data-shape={props.shape ? 'card' : undefined}
       aria-hidden={props.shape || undefined}
     >
@@ -83,6 +83,12 @@ export function PlanCardFrame(props: { shape?: boolean; facts: ReactNode; footer
 /** The facts' list layout: one fact to a row. */
 export const PLAN_FACTS = 'grid gap-4';
 
+/**
+ * The Status fact holds its line (the free trial, the grace period, or nothing on a paid plan),
+ * so the plan card is one height in every state, as its placeholder is.
+ */
+export const STATUS_FACT = { keepHintLine: true } as const;
+
 /** The Plan fact's value: the plan's name over its prices (`prices`: "$100 / year"). */
 export function PlanValue(props: { name: ReactNode; prices: ReactNode }) {
   return (
@@ -100,7 +106,7 @@ export function InvoicesCard(props: { shape?: boolean }) {
   const { shape } = props;
   const card = (
     <Card
-      {...{ [BILLING_CARD_ATTRIBUTE]: 'invoices' }}
+      {...steady('invoices')}
       data-shape={shape ? 'card' : undefined}
       aria-hidden={shape || undefined}
     >
@@ -127,9 +133,10 @@ export function InvoicesCard(props: { shape?: boolean }) {
 
 /**
  * Billing while its plan loads: the same layout and cards as the page, the plan card with its
- * rows (Status, Plan and price, the next date, Manage subscription) as placeholders of their
- * own size, and the invoices card as its empty state. The plan's shape is a paid club's (no
- * attention notice, no trial line), the steady state.
+ * rows (Status and its held line, Plan and price, the next date, Manage subscription) as
+ * placeholders of their own size, and the invoices card as its empty state. Every subscribed
+ * club's cards land where these stand (a trial, a notice); only a club with no subscription, whose
+ * plan card is the offer to subscribe, differs.
  */
 export function BillingShape() {
   return (
@@ -145,6 +152,7 @@ export function BillingShape() {
                 {
                   label: <WordsShape>Status</WordsShape>,
                   value: <StatusBadge status="active" className={filledShape} />,
+                  ...STATUS_FACT,
                 },
                 {
                   label: <WordsShape>Plan</WordsShape>,

@@ -390,8 +390,11 @@ use the same shell, header, Card and Table specs; their layouts:
   Badge (success "Ready" / info "Building" with a 4 px progress bar under the card header, 
   `--foreground` on `--muted` / destructive "Failed"), meta line 13 muted tabular "Aerial · 18 MB
   · updated Dec 1", footer outline `sm` "Share link" and ghost icon-sm menu.
-- **Billing**: two columns (plan 1fr, invoices 1.4fr). Alert warning at top while trialing
-  ("14-day free trial ends Sat, Dec 5. Billing starts then."). Plan Card: "Club" 16/600 + Badge,
+- **Billing**: two columns (plan 1fr, invoices 1.4fr). Alert warning while the trial ends
+  ("14-day free trial ends Sat, Dec 5. Billing starts then."), under the plan Card (under the
+  invoices on a phone), never above the cards, so they stand still when it comes (UI review
+  2026-12-09, round 4). Status holds one 13 muted line in every state: the free trial, the grace
+  period, or empty on a paid plan. Plan Card: "Club" 16/600 + Badge,
   price 24/32 600 tabular "$10 per month" with "or $100 per year" muted, renewal "Renews Jan 5"
   tabular, payment method row (CreditCard 16, "Visa ending 4242", ghost sm "Change"), footer one
   outline "Manage subscription". Invoices Card: Table Date, Amount (right, tabular), Status Badge,

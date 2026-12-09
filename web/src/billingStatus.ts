@@ -61,15 +61,15 @@ export interface PlanPrice {
 }
 
 /**
- * The plan as Billing shows it: its name (the plan record), its price and cycle (CLUB_PRICING)
- * under the name, and under that the free trial while the club is on one. A subscription synced
+ * The plan as Billing shows it: its name (the plan record) and its price and cycle (CLUB_PRICING)
+ * under the name (the free trial is said under Status). A subscription synced
  * before the interval was recorded (#129) has none: it shows both prices, the default first, so
  * the card never goes without a price.
  */
 export function planLabel(
   sub: Subscription,
   plans: readonly Plan[],
-): { value: string; prices: readonly PlanPrice[]; hint: string | undefined } {
+): { value: string; prices: readonly PlanPrice[] } {
   const name = plans.find((p) => p.id === sub.planId)?.name ?? 'Club';
   const per: readonly BillingInterval[] = sub.interval ? [sub.interval] : BILLING_INTERVALS;
   return {
@@ -78,6 +78,5 @@ export function planLabel(
       amount: CLUB_PRICING.intervals[interval].amount,
       per: interval,
     })),
-    hint: sub.status === 'trialing' ? `On the ${CLUB_PRICING.trialDays}-day free trial` : undefined,
   };
 }

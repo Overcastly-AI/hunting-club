@@ -13,10 +13,20 @@ import {
   type SortingState,
 } from '@tanstack/react-table';
 import { ArrowDown, ArrowUp, ArrowUpDown } from 'lucide-react';
-import { Fragment, useState, type HTMLAttributes, type ReactNode } from 'react';
+import { useState, type ReactNode } from 'react';
 import { useMediaQuery } from '../hooks/use-media-query';
 import { cn } from '../lib/utils';
 import { Button } from './button';
+import {
+  cellClass,
+  DATA_TABLE_FRAME,
+  type DataTableColumnMeta,
+  type DataTableRowProps,
+  headClass,
+  STACK_LIST,
+  StackRow,
+  stackPlace,
+} from './data-table-frame';
 import { Input } from './input';
 import {
   Table,
@@ -27,30 +37,6 @@ import {
   TableHeader,
   TableRow,
 } from './table';
-
-/** What a column says about its cells, beside TanStack's own column definition. */
-export interface DataTableColumnMeta {
-  /**
-   * Where the cell goes when the rows stack on a phone (redesign spec 6.6): the row's name
-   * (`title`), the muted second line under it (`line`, the default), after that line on the same
-   * row (`badge`: a status Badge), the top row's right end (`end`: the actions, a role Badge),
-   * or nowhere (`none`).
-   */
-  stack?: 'title' | 'line' | 'badge' | 'end' | 'none';
-  /** A count, an acreage or an amount: right-aligned, tabular figures. */
-  numeric?: boolean;
-  /** As narrow as its content (the actions column). */
-  fit?: boolean;
-  /**
-   * Held at the right edge while a table wider than its pane scrolls sideways (the actions of a
-   * table in a Card), on the Card's surface and its row's hover, lit and selected fills.
-   */
-  pin?: boolean;
-}
-
-/** A pinned cell (`pin`): its row's fill over the Card's, so nothing scrolls through it. */
-const pinCell =
-  'sticky right-0 z-[1] bg-card group-hover/row:bg-accent group-data-hot/row:bg-accent group-data-[state=selected]/row:bg-muted';
 
 /** The table features every DataTable has: sorting and a text filter on one column. */
 export const dataTableFeatures = tableFeatures({
@@ -68,8 +54,7 @@ export type DataTableColumn<TData extends RowData> = ColumnDef<typeof dataTableF
 /** Where the rows stack: a phone held either way (the admin's tab bar layout). */
 export const DATA_TABLE_STACK_MEDIA = TAB_BAR_MEDIA;
 
-/** Props a page puts on one row: hover and pointer handlers, `data-*` states. */
-export type DataTableRowProps = HTMLAttributes<HTMLElement> & { [data: `data-${string}`]: unknown };
+export type { DataTableColumnMeta, DataTableRowProps };
 
 /**
  * DataTable (redesign spec 5 and 6.6): the Table on TanStack Table, with sortable headers and a
@@ -135,7 +120,7 @@ export function DataTable<TData extends RowData>({
   };
 
   return (
-    <div data-slot="data-table" className={cn('flex min-w-0 flex-col gap-3', className)}>
+    <div data-slot="data-table" className={cn(DATA_TABLE_FRAME, className)}>
       {filterColumn && filterLabel && filterValue === undefined ? (
         <Input
           type="search"
@@ -149,61 +134,26 @@ export function DataTable<TData extends RowData>({
       ) : null}
       {stacked ? (
         rows.length ? (
-          <ul data-slot="data-table-stack" aria-label={caption} className="m-0 list-none p-0">
+          <ul data-slot="data-table-stack" aria-label={caption} className={STACK_LIST}>
             {rows.map((row) => {
               const cells = row.getAllCells();
               const at = (place: NonNullable<DataTableColumnMeta['stack']>) =>
-                cells.filter((c) => (c.column.columnDef.meta?.stack ?? 'line') === place);
+                cells.filter((c) => stackPlace(c.column.columnDef.meta) === place);
+              const render = (list: typeof cells) =>
+                list.map((cell) => <table.FlexRender key={cell.id} cell={cell} />);
               // A cell with no value (a stand in no area) has no part in the line, nor a separator.
               const line = at('line').filter((c) => isMetaPart(c.getValue()));
-              const badges = at('badge');
-              const own = rowProps?.(row.original);
               return (
-                <li
+                <StackRow
                   key={row.id}
-                  data-slot="data-table-row"
                   data-state={selected(row.id)}
-                  {...own}
-                  className={cn(
-                    'grid min-h-hit grid-cols-[minmax(0,1fr)_auto] content-center items-center gap-x-3 gap-y-0.5 border-b border-border px-4 py-2 transition-colors last:border-b-0 hover:bg-accent data-[state=selected]:bg-muted',
-                    own?.className,
-                  )}
-                >
-                  <div className="min-w-0">
-                    {at('title').map((cell) => (
-                      <div key={cell.id} className="min-w-0 truncate">
-                        <table.FlexRender cell={cell} />
-                      </div>
-                    ))}
-                  </div>
-                  {/* The top row's right end: the actions stay beside the name. */}
-                  <div className="flex shrink-0 items-center gap-1 justify-self-end">
-                    {at('end').map((cell) => (
-                      <Fragment key={cell.id}>
-                        <table.FlexRender cell={cell} />
-                      </Fragment>
-                    ))}
-                  </div>
-                  {line.length || badges.length ? (
-                    <div className="col-span-2 flex min-w-0 items-center gap-2">
-                      {line.length ? (
-                        <p className="m-0 min-w-0 truncate text-small text-muted-foreground">
-                          {line.map((cell, i) => (
-                            <Fragment key={cell.id}>
-                              {i ? META_SEPARATOR : null}
-                              <table.FlexRender cell={cell} />
-                            </Fragment>
-                          ))}
-                        </p>
-                      ) : null}
-                      {badges.map((cell) => (
-                        <div key={cell.id} className="flex shrink-0 items-center">
-                          <table.FlexRender cell={cell} />
-                        </div>
-                      ))}
-                    </div>
-                  ) : null}
-                </li>
+                  {...rowProps?.(row.original)}
+                  top={render(at('title'))}
+                  end={render(at('end'))}
+                  line={render(line)}
+                  badges={render(at('badge'))}
+                  separator={META_SEPARATOR}
+                />
               );
             })}
           </ul>
@@ -223,11 +173,7 @@ export function DataTable<TData extends RowData>({
                   return (
                     <TableHead
                       key={header.id}
-                      className={cn(
-                        meta?.numeric && 'text-right',
-                        meta?.fit && 'w-px pr-2 pl-0',
-                        meta?.pin && 'sticky right-0 z-[1] bg-card',
-                      )}
+                      className={headClass(meta)}
                       aria-sort={
                         sorted === 'asc'
                           ? 'ascending'
@@ -268,21 +214,11 @@ export function DataTable<TData extends RowData>({
             {rows.length ? (
               rows.map((row) => (
                 <TableRow key={row.id} data-state={selected(row.id)} {...own(row.original)}>
-                  {row.getAllCells().map((cell) => {
-                    const meta = cell.column.columnDef.meta;
-                    return (
-                      <TableCell
-                        key={cell.id}
-                        className={cn(
-                          meta?.numeric && 'text-right tabular-nums',
-                          meta?.fit && 'w-px pr-2 pl-0',
-                          meta?.pin && pinCell,
-                        )}
-                      >
-                        <table.FlexRender cell={cell} />
-                      </TableCell>
-                    );
-                  })}
+                  {row.getAllCells().map((cell) => (
+                    <TableCell key={cell.id} className={cellClass(cell.column.columnDef.meta)}>
+                      <table.FlexRender cell={cell} />
+                    </TableCell>
+                  ))}
                 </TableRow>
               ))
             ) : (
