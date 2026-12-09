@@ -82,8 +82,11 @@ describe('party lifecycle', () => {
     await settle(b!.party.join(oldQr));
     await settle(c!.party.join(oldQr));
     const over = collect(a!.party, 'overCapacity');
+    const left = collect(d!.party, 'left');
 
     await expect(settle(d!.party.join(oldQr))).rejects.toThrow(PartyFullError);
+    // Said as a refused join: Dave was never in it (his check-in, if any, stays).
+    expect(left).toEqual([{ id: a!.party.current!.id, refused: true }]);
     expect(d!.party.current).toBeNull();
     expect(await d!.store.load()).toBeNull();
     expect(d!.radio.channels[0]!.settings!.name).toBe(SOLO_CHANNEL_NAME);
@@ -201,8 +204,13 @@ describe('party lifecycle', () => {
     await settle(b!.party.join(a!.party.qrLink()!));
     const partyKey = b!.radio.channels[0]!.settings!.psk;
     const changes = collect(b!.party, 'change');
+    const left = collect(b!.party, 'left');
 
-    await settle(b!.party.leave());
+    const leaving = b!.party.leave();
+    // Said at once, while the radio is still on the party's channel (a check-out still reaches it).
+    expect(left).toEqual([{ id: a!.party.current!.id, refused: false }]);
+    expect(b!.radio.channels[0]!.settings!.psk).toEqual(partyKey);
+    await settle(leaving);
     expect(b!.party.current).toBeNull();
     expect(changes.at(-1)).toBeNull();
     expect(await b!.store.load()).toBeNull();

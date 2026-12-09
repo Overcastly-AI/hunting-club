@@ -153,5 +153,8 @@ export function sqliteChatHistory(db: SqlDatabase): ChatHistory {
         item.messageId,
       );
     },
+    async forget(conversation) {
+      await db.runAsync('DELETE FROM chat_messages WHERE conversation = ?', conversation);
+    },
   };
 }

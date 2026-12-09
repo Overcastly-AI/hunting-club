@@ -224,6 +224,7 @@ export class RadioServices extends Emitter<{ change: void }> {
   private disposed = false;
   private failedTries = 0;
   private readonly offReady: () => void;
+  private readonly offPartyLeft: () => void;
   /** The freshest fix the phone found (ours or the phone's), for where a check-in is. */
   private lastFix: (LatLon & { at: number }) | undefined;
 
@@ -333,6 +334,13 @@ export class RadioServices extends Emitter<{ change: void }> {
       receipts: this.receipts,
       group: clubInfo?.clubId ?? 'party',
     });
+    // A free party's board is the party's: leaving it forgets what was heard in it and ends our
+    // check-in to it. A club's board is the club's, whatever party there is inside it.
+    this.offPartyLeft = club
+      ? () => undefined
+      : this.party.on('left', ({ refused }) => {
+          void this.safety.leaveGroup({ checkOut: !refused });
+        });
 
     const place = () => clubPlaceNames(this.current.club);
     this.names = {
@@ -598,6 +606,7 @@ export class RadioServices extends Emitter<{ change: void }> {
   dispose(): void {
     this.disposed = true;
     this.offReady();
+    this.offPartyLeft();
     // First, so what the services stop below is kept as it was, for the next ones.
     this.safety.dispose();
     this.location.dispose();

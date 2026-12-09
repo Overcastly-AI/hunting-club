@@ -322,6 +322,8 @@ export class SafetyKeeper {
   readonly restored: Promise<void>;
   private offs: (() => void)[] = [];
   private disposed = false;
+  /** The kept state is back and every change is being kept. */
+  private subscribed = false;
   private pending: SafetySnapshot | null = null;
   private writing: Promise<void> = Promise.resolve();
 
@@ -339,6 +341,38 @@ export class SafetyKeeper {
     this.disposed = true;
     this.offs.forEach((off) => off());
     this.offs = [];
+  }
+
+  /**
+   * The hunter left the group the board hears (a free party), and stays with these services.
+   * Everything heard in it goes, here and in the store: the board's check-ins and check-outs,
+   * others' Ask for a Hand (and our answers still being sent), and overdue alerts about others.
+   * None of it would ever end: its check-outs and "I'm OK" are no longer heard.
+   *
+   * With `checkOut`, our own check-in to that group ends too: checked out at once, so its CheckOut
+   * goes before the radio leaves the group's channel and they stop seeing us, and location sharing
+   * stops (it is shared only while checked in). An Ask for a Hand of ours made during that check-in
+   * ends with it, as on any check-out (docs/SPEC.md); one made while not checked in is left as it
+   * is. Without (a join refused as full: never in the group), our check-in stays.
+   *
+   * Done at once when the kept state is back (so the CheckOut goes first), else as soon as it is.
+   * Settles once it is written.
+   */
+  leaveGroup(opts: { checkOut: boolean }): Promise<void> {
+    if (this.subscribed) this.forget(opts);
+    else void this.restored.then(() => this.forget(opts));
+    return this.restored.then(() => this.flushed());
+  }
+
+  private forget({ checkOut }: { checkOut: boolean }): void {
+    if (this.disposed) return;
+    const { checkIns, overdue, board, helpInbox } = this.opts;
+    if (checkOut && checkIns.current) checkIns.checkOut();
+    board.clear();
+    helpInbox.clear();
+    overdue.forgetOthers();
+    // Written even when nothing here changed: the store may still hold what was heard.
+    this.save();
   }
 
   private async restore(): Promise<void> {
@@ -381,6 +415,7 @@ export class SafetyKeeper {
       board.on('change', this.save),
       helpInbox.on('change', this.save),
     ];
+    this.subscribed = true;
     this.save();
   }
 

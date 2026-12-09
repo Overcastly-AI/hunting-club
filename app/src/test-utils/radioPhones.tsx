@@ -3,7 +3,7 @@
  * mesh (FakeAir), for the radio lifecycle tests: club reloads, link drops, relaunches, club
  * switches. Each phone exposes what its screens get from the provider.
  */
-import type { ReceiptPolicy, SafetyStore } from '@huntclub/core';
+import type { PartyService, ReceiptPolicy, SafetyStore } from '@huntclub/core';
 import { T0, fixedSun } from '@huntclub/core/testing';
 import { FakeAir, FakeRadio } from '@huntclub/mesh/testing';
 import { act } from '@testing-library/react-native';
@@ -14,6 +14,7 @@ import { ChatRadioContext, connectChat, type ChatRadio } from '../chat/ChatRadio
 import { createChatStore } from '../chat/model';
 import { CheckInRadioContext, type CheckInRadio } from '../checkin/CheckInRadio';
 import { createMapDataStore } from '../map/dataSource';
+import { PartyRadioContext } from '../party/PartyRadio';
 import { useRadio, type RadioContextValue } from '../radio/RadioProvider';
 import type { RadioClub } from '../radio/RadioServices';
 import { createAlertStore, type AlertStore } from '../safety/alerts';
@@ -28,6 +29,7 @@ export type Contexts = {
   safety: SafetyRadio | null;
   chat: ChatRadio | null;
   board: BoardRadio | null;
+  party: PartyService | null;
   radio: RadioContextValue | null;
 };
 
@@ -37,10 +39,11 @@ function Probe({ into }: { into: Contexts }) {
   const safety = useContext(SafetyRadioContext);
   const chat = useContext(ChatRadioContext);
   const board = useContext(BoardRadioContext);
+  const party = useContext(PartyRadioContext);
   const radio = useRadio();
   useEffect(() => {
-    Object.assign(into, { checkIn, safety, chat, board, radio });
-  }, [into, checkIn, safety, chat, board, radio]);
+    Object.assign(into, { checkIn, safety, chat, board, party, radio });
+  }, [into, checkIn, safety, chat, board, party, radio]);
   return null;
 }
 
@@ -108,7 +111,14 @@ export async function phone(
 ) {
   const radio = existing ?? new FakeRadio(fixture);
   if (!existing) air.attach(radio);
-  const contexts: Contexts = { checkIn: null, safety: null, chat: null, board: null, radio: null };
+  const contexts: Contexts = {
+    checkIn: null,
+    safety: null,
+    chat: null,
+    board: null,
+    party: null,
+    radio: null,
+  };
   const chat = createChatStore();
   const alerts = createAlertStore();
   const mapStore = createMapDataStore();
