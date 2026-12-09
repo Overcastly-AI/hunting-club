@@ -1,5 +1,7 @@
 // The app's map style: the shared style catalog (its own tests are in @huntclub/shared
 // mapStyle.test.ts), with the club's downloaded map pack read straight from the phone's file.
+import { File, Paths } from 'expo-file-system';
+
 import { basemapPalettes } from '@huntclub/design';
 import {
   buildMapStyle,
@@ -10,10 +12,11 @@ import {
   serviceCredit,
 } from '@huntclub/shared';
 
+import { clubMapPackFile } from '../../club/mapPackFiles';
 import { CLUB_PACK_SOURCE, BASEMAPS, basemapStyle, mapStyle } from '../basemaps';
 
 const pack = {
-  localUri: 'file:///docs/club-map-packs/p1.pmtiles',
+  packId: 'p1',
   bounds: [-94.1, 45.9, -93.9, 46.1] as [number, number, number, number],
   minZoom: 10,
   maxZoom: 16,
@@ -34,9 +37,12 @@ it('draws the shared style: Hunt Hybrid by default, in the dark theme unless tol
 
 it('reads the club pack from the PMTiles file on the phone, right above the base', () => {
   const style = basemapStyle('hybrid', [pack]);
+  // Found by its pack id in today's documents folder (iOS moves it when the app is updated).
+  const file = clubMapPackFile('p1').uri;
+  expect(file).toBe(new File(Paths.document, 'club-map-packs', 'p1.pmtiles').uri);
   expect(style.sources[CLUB_PACK_SOURCE]).toEqual({
     type: 'raster',
-    url: 'pmtiles://file:///docs/club-map-packs/p1.pmtiles',
+    url: `pmtiles://${file}`,
     tileSize: 256,
     // The pack's map zooms 10 to 16, as tile zooms (USGS's deepest is 16).
     minzoom: 11,
@@ -45,7 +51,7 @@ it('reads the club pack from the PMTiles file on the phone, right above the base
     attribution: serviceCredit(BASEMAPS.aerial),
   });
   expect(style.sources[CLUB_PACK_SOURCE]).toEqual(
-    clubPackSource(pack, { url: `pmtiles://${pack.localUri}` }, serviceCredit(BASEMAPS.aerial)),
+    clubPackSource(pack, { url: `pmtiles://${file}` }, serviceCredit(BASEMAPS.aerial)),
   );
   expect(style.layers.map((l) => l.id).slice(0, 3)).toEqual([
     'ground',

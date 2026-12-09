@@ -54,6 +54,16 @@ export interface Outing {
   checkedOutAt?: number;
 }
 
+/**
+ * A time another phone sent (`sentAt`, ms on its clock) as this phone's clock, given when this
+ * phone heard it (`heardAt`): the sent time while it is within SENDER_CLOCK_SKEW_MS of that, else
+ * the heard time (their clock is wrong: hours ahead would move a deadline to tomorrow, days behind
+ * would make it long past).
+ */
+export function onOurClock(sentAt: number, heardAt: number): number {
+  return Math.abs(sentAt - heardAt) > SENDER_CLOCK_SKEW_MS ? heardAt : sentAt;
+}
+
 /** Where `outing` starts on this phone's clock (see Outing); undefined: no start bound. */
 function outingStart({ startedAt, since }: Outing): number | undefined {
   if (startedAt !== undefined) return startedAt;

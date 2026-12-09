@@ -17,8 +17,14 @@ import type { SqlDatabase } from '../db/types';
 /** The folder, in the app's documents, that holds downloaded club map pack archives. */
 export const CLUB_MAP_PACK_FOLDER = 'club-map-packs';
 
+const ARCHIVE_EXTENSION = '.pmtiles';
+
 /** A downloaded archive's file name in that folder. */
-export const clubMapPackFileName = (packId: string) => `${packId}.pmtiles`;
+export const clubMapPackFileName = (packId: string) => `${packId}${ARCHIVE_EXTENSION}`;
+
+/** The pack whose archive a file in that folder is (clubMapPackFileName), else null. */
+export const clubMapPackIdOf = (fileName: string): string | null =>
+  fileName.endsWith(ARCHIVE_EXTENSION) ? fileName.slice(0, -ARCHIVE_EXTENSION.length) : null;
 
 /** What the club's map pack is called where the phone lists what it has saved (Layers). */
 export const CLUB_MAP_TITLE = APP_LABELS.clubMap;
@@ -27,7 +33,11 @@ export const CLUB_MAP_TITLE = APP_LABELS.clubMap;
 export const clubPackTitle = (pack: Pick<LocalClubMapPack, 'propertyName'>): string =>
   pack.propertyName ? `${CLUB_MAP_TITLE}, ${pack.propertyName}` : CLUB_MAP_TITLE;
 
-/** A club map pack saved on this phone. */
+/**
+ * A club map pack saved on this phone. Its archive is found by its pack id
+ * (`clubMapPackFile(packId)`), never by a saved path: iOS moves the app's container (and so its
+ * documents folder) when the app is updated.
+ */
 export type LocalClubMapPack = {
   clubId: string;
   /** The property it covers. */
@@ -43,19 +53,24 @@ export type LocalClubMapPack = {
   sizeBytes: number;
   /** When the club's builder made it (ISO). */
   builtAt: string;
-  /** file:// URI of the archive. */
-  localUri: string;
   downloadedAt: number;
 };
 
 /** How the club sync fetches map packs: where the files go, and which cloud serves them. */
 export type MapPackSync = { files: MapPackFiles; env: keyof typeof WEB_DOMAINS };
 
-/** Saves archives to and removes them from the phone (expo-file-system in the app). */
+/** Saves archives to and removes them from the phone, by pack id (expo-file-system in the app). */
 export type MapPackFiles = {
-  /** Downloads `url` as pack `packId`; resolves with the file:// URI once it is complete. */
-  download(url: string, packId: string): Promise<string>;
-  remove(localUri: string): Promise<void>;
+  /**
+   * Downloads `url` as pack `packId`, `sizeBytes` long; resolves once it is complete and checked
+   * (refused: not enough room, or not the archive listed), else the archive already here stays.
+   */
+  download(url: string, packId: string, sizeBytes: number): Promise<void>;
+  /** Whether pack `packId`'s archive is on the phone. */
+  exists(packId: string): boolean;
+  remove(packId: string): Promise<void>;
+  /** Removes every file in the folder but the archives of `keep` (left over by a crash). */
+  tidy(keep: ReadonlySet<string>): Promise<void>;
 };
 
 type ReadyPack = Extract<MapPack, { status: 'ready' }>;
@@ -71,7 +86,6 @@ type Row = {
   max_zoom: number;
   size_bytes: number;
   built_at: string;
-  local_uri: string;
   downloaded_at: number;
 };
 
@@ -86,7 +100,6 @@ const fromRow = (r: Row): LocalClubMapPack => ({
   maxZoom: r.max_zoom,
   sizeBytes: r.size_bytes,
   builtAt: r.built_at,
-  localUri: r.local_uri,
   downloadedAt: r.downloaded_at,
 });
 
@@ -135,30 +148,38 @@ export async function syncClubMapPacks(
   const downloaded: string[] = [];
   const failed: { packId: string; error: unknown }[] = [];
   const ready = newestReady(await api.listMapPacks(clubId));
-  const kept = new Set<string>();
+  /** Removes a pack's archive once no row on the phone (any club, any property) lists it. */
+  const removeIfUnlisted = async (packId: string) => {
+    const listed = await db.getFirstAsync<{ n: number }>(
+      'SELECT COUNT(*) AS n FROM club_map_packs WHERE pack_id = ?',
+      packId,
+    );
+    if (!listed?.n) await files.remove(packId).catch(() => undefined);
+  };
   for (const pack of ready) {
     const old = have.get(slotOf(pack));
+    // Saved here, under this property or another (the line from before properties), and its
+    // archive still on the phone (a file gone missing is fetched again).
     const same = (p: LocalClubMapPack | undefined) =>
       p !== undefined && p.packId === pack.id && p.builtAt === pack.builtAt;
-    if (same(old)) continue;
-    // The same archive saved here under another property (the line from before properties).
-    const moved = here.find(same);
-    let localUri: string;
-    try {
-      localUri = moved ? moved.localUri : await files.download(mapPackUrl(env, pack), pack.id);
-    } catch (error) {
-      failed.push({ packId: pack.id, error });
-      continue;
+    const onPhone = here.some(same) && files.exists(pack.id);
+    if (same(old) && onPhone) continue;
+    if (!onPhone) {
+      try {
+        await files.download(mapPackUrl(env, pack), pack.id, pack.sizeBytes);
+      } catch (error) {
+        failed.push({ packId: pack.id, error });
+        continue;
+      }
     }
-    if (moved) kept.add(moved.localUri);
     await db.runAsync(
       `INSERT INTO club_map_packs (club_id, property_id, source, pack_id, bounds, min_zoom,
-         max_zoom, size_bytes, built_at, local_uri, downloaded_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+         max_zoom, size_bytes, built_at, downloaded_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
        ON CONFLICT (club_id, property_id, source) DO UPDATE SET pack_id = excluded.pack_id,
          bounds = excluded.bounds, min_zoom = excluded.min_zoom, max_zoom = excluded.max_zoom,
          size_bytes = excluded.size_bytes, built_at = excluded.built_at,
-         local_uri = excluded.local_uri, downloaded_at = excluded.downloaded_at`,
+         downloaded_at = excluded.downloaded_at`,
       clubId,
       pack.propertyId!,
       pack.source,
@@ -168,11 +189,10 @@ export async function syncClubMapPacks(
       pack.maxZoom,
       pack.sizeBytes,
       pack.builtAt,
-      localUri,
       now,
     );
-    if (old && old.localUri !== localUri) await files.remove(old.localUri).catch(() => undefined);
-    if (!moved) downloaded.push(pack.id);
+    if (old && old.packId !== pack.id) await removeIfUnlisted(old.packId);
+    if (!onPhone) downloaded.push(pack.id);
   }
   // Packs of a property the club no longer has (deleted, or the line saved before properties).
   const properties = new Set(ready.map((p) => p.propertyId));
@@ -183,7 +203,15 @@ export async function syncClubMapPacks(
       gone.propertyId,
       gone.source,
     );
-    if (!kept.has(gone.localUri)) await files.remove(gone.localUri).catch(() => undefined);
+    await removeIfUnlisted(gone.packId);
   }
   return { downloaded, failed };
+}
+
+/**
+ * At startup, before any download: clears the club map pack folder of every file no row lists
+ * (an archive saved before its row, a half-done `.part`, an archive set aside mid-replace).
+ */
+export async function tidyClubMapPacks(db: SqlDatabase, files: MapPackFiles): Promise<void> {
+  await files.tidy(new Set((await loadClubMapPacks(db)).map((p) => p.packId)));
 }

@@ -44,6 +44,7 @@ import {
 import { resolveContext, unixSeconds, type CoreContext, type ResolvedContext } from './context';
 import { CORE_CONFIG, KEPT_SAFETY_RECORDS, MINUTE_MS, SECOND_MS } from './config';
 import { LocationPrivacy } from './privacy';
+import { onOurClock } from './position';
 
 /** Where the hunter is. Stand and zone are club-only modes. */
 export type Placement =
@@ -619,7 +620,9 @@ export class CheckInBoard extends Emitter<{ change: MemberCheckIn[] }> {
       // A slow relay's older CheckIn never undoes a newer one (where they are, what they share).
       if (m.time !== undefined && prev?.sentAt !== undefined && m.time < prev.sentAt) return;
       const now = this.ctx.now();
-      const heardAt = m.time ? m.time * SECOND_MS : now;
+      // Their check-in time, unless their clock is off ours (then when we heard it): the overdue
+      // deadline is the first sunset after it.
+      const heardAt = m.time ? onOurClock(m.time * SECOND_MS, now) : now;
       // A mode change keeps the original check-in time (unless the previous
       // check-in is from an earlier outing whose CheckOut we missed).
       const sameOuting = prev && heardAt - prev.since < CORE_CONFIG.checkIn.sameOutingMs;

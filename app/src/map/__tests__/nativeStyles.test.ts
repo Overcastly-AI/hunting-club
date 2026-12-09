@@ -18,7 +18,7 @@ import { mapLibreStyleSpec } from '../../test-utils/fakeMapLibre';
 import { mapStyle, type ClubPackLayer } from '../basemaps';
 
 const PACK: ClubPackLayer = {
-  localUri: 'file:///documents/club-packs/pack.pmtiles',
+  packId: 'pack',
   bounds: [-84.2, 32.7, -84.1, 32.8],
   minZoom: 10,
   maxZoom: 16,

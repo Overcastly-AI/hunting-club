@@ -46,6 +46,7 @@ import {
   MapPin,
   Mountain,
   Pentagon,
+  RefreshCw,
   RotateCcw,
   Route,
   Spline,
@@ -60,6 +61,7 @@ import { Alert, Pressable, Text, View } from 'react-native';
 
 import { CLUB_MAP_TITLE, clubPackTitle, type LocalClubMapPack } from '../../club/mapPacks';
 import { STAND_ICON_COMPONENTS } from '../../components/icons';
+import { NotEnoughSpaceError } from '../../storage/diskSpace';
 import { makeUiStyles, spacing, uiText, useUiTheme } from '../../theme';
 import { savedAreasOf, type MapPack, type MapPackStatus } from '../mapPacks';
 import { formatBytes } from '../tiles';
@@ -98,7 +100,12 @@ type Props = {
    * The Saved on this phone row and page, where zones are downloaded and deleted (the Map tab).
    * Without them (the club map editor) the badges still read what is saved.
    */
-  saving?: { onDownload: () => void; onDelete: (id: string) => void };
+  saving?: {
+    onDownload: () => void;
+    onDelete: (id: string) => void;
+    /** Picks a failed download up where it stopped (rejects: no room on the phone). */
+    onRetry: (id: string) => Promise<void>;
+  };
   onClose: () => void;
 };
 
@@ -115,6 +122,9 @@ const LAYER_ICONS: Record<OverlayIconName, LucideIcon> = {
   Mountain,
   MapPin,
 };
+
+/** The alert's title when Retry is refused (no room on the phone: its message says how much). */
+export const RETRY_REFUSED = 'Could not retry the download';
 
 export function packStatusText(pack: MapPack, percentage: number | undefined): string {
   if (pack.status === 'failed') return 'Download failed';
@@ -251,6 +261,11 @@ export function LayersSheet({
       { text: 'Delete', style: 'destructive', onPress: () => saving?.onDelete(pack.id) },
     ]);
 
+  const retry = (pack: MapPack) =>
+    saving?.onRetry(pack.id).catch((error: unknown) => {
+      if (error instanceof NotEnoughSpaceError) Alert.alert(RETRY_REFUSED, error.message);
+    });
+
   if (saved && saving) {
     return (
       <Sheet
@@ -286,13 +301,24 @@ export function LayersSheet({
                   />
                 }
               >
-                <Button
-                  variant="outline"
-                  icon={Trash2}
-                  label="Delete"
-                  accessibilityHint={`Deletes ${pack.name} from this phone`}
-                  onPress={() => confirmDelete(pack)}
-                />
+                <View style={styles.savedActions}>
+                  {pack.status === 'failed' ? (
+                    <Button
+                      variant="outline"
+                      icon={RefreshCw}
+                      label="Retry"
+                      accessibilityHint={`Downloads the rest of ${pack.name}`}
+                      onPress={() => void retry(pack)}
+                    />
+                  ) : null}
+                  <Button
+                    variant="outline"
+                    icon={Trash2}
+                    label="Delete"
+                    accessibilityHint={`Deletes ${pack.name} from this phone`}
+                    onPress={() => confirmDelete(pack)}
+                  />
+                </View>
               </SavedRow>
             ))}
           </View>
@@ -693,6 +719,7 @@ const useStyles = makeUiStyles((ui) => ({
     borderTopWidth: UI_BORDER_WIDTH,
     borderColor: ui.colors.border,
   },
+  savedActions: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm },
   savedHead: { flexDirection: 'row', alignItems: 'flex-start', gap: spacing.sm + spacing.xs },
   savedTexts: { flex: 1, gap: spacing.xs },
   savedTitle: { ...uiText('label'), color: ui.colors.foreground },

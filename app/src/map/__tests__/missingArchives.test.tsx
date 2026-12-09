@@ -10,7 +10,7 @@ import {
 import { render, screen } from '@testing-library/react-native';
 
 import { LayersSheet } from '../components/LayersSheet';
-import { layersSheetChoices } from '../../test-utils/mapFixtures';
+import { layersSheetChoices, layersSheetSaving } from '../../test-utils/mapFixtures';
 
 jest.unmock('@huntclub/shared/useMissingArchives');
 
@@ -20,7 +20,7 @@ const sheet = (visible: boolean) => (
     {...layersSheetChoices()}
     packs={[]}
     progress={{}}
-    saving={{ onDownload: jest.fn(), onDelete: jest.fn() }}
+    saving={layersSheetSaving()}
     onClose={jest.fn()}
   />
 );

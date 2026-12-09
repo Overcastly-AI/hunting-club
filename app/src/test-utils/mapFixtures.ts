@@ -1,5 +1,6 @@
 import { DEFAULT_LAYER_CHOICES, HOUR_MS, MINUTE_MS, untilSunset } from '@huntclub/shared';
 import type { MapBottomSheetProps } from '../map/components/MapBottomSheet';
+import type { MapPack } from '../map/mapPacks';
 import type { MapNode } from '../map/meshMapData';
 import type { HunterOnMap, OpenStandOnMap } from '../map/types';
 
@@ -68,4 +69,26 @@ export const layersSheetChoices = () => ({
   choices: DEFAULT_LAYER_CHOICES,
   onChoicesChange: jest.fn(),
   onShowLegend: jest.fn(),
+});
+
+/** The Map layers sheet's Saved on this phone actions (download, delete, retry), as mocks. */
+export const layersSheetSaving = () => ({
+  onDownload: jest.fn(),
+  onDelete: jest.fn(),
+  onRetry: jest.fn(async (_id: string) => undefined),
+});
+
+/** A downloaded area `id` in `status` ("Zone a"), saved at NOW when complete. */
+export const mapPackFixture = (id: string, status: MapPack['status']): MapPack => ({
+  id,
+  name: `Zone ${id}`,
+  bounds: [-94.1, 45.9, -93.9, 46.1],
+  minZoom: 10,
+  maxZoom: 16,
+  source: 'usgs-topo',
+  sizeBytes: 12_000_000,
+  tileCount: 400,
+  status,
+  createdAt: NOW,
+  downloadedAt: status === 'complete' ? NOW : null,
 });

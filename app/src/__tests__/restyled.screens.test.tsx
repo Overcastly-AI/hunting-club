@@ -65,7 +65,6 @@ import { HunterMarker } from '../map/components/HunterMarker';
 import { MapPill, PARTY_LINK } from '../map/components/MapPill';
 import { PHONE_WARNINGS_FIXTURE } from '../test-utils/phoneWarnings';
 import { OpenStandMarker } from '../map/components/OpenStandMarker';
-import type { MapPack } from '../map/mapPacks';
 import { onboardingCopy } from '../onboarding/copy';
 import { nameCopy } from '../profile/copy';
 import { PermissionsStep } from '../onboarding/PermissionsStep';
@@ -90,6 +89,8 @@ import {
   UNTIL_SUNSET_FIXTURE,
   hunterFixture,
   layersSheetChoices,
+  layersSheetSaving,
+  mapPackFixture as pack,
   openStandFixture,
   sheetFixture,
 } from '../test-utils/mapFixtures';
@@ -128,20 +129,6 @@ const signedOut = () => ({
   secrets: memorySecureStorage(),
 });
 
-const pack = (id: string, status: MapPack['status']): MapPack => ({
-  id,
-  name: `Zone ${id}`,
-  bounds: [-94.1, 45.9, -93.9, 46.1],
-  minZoom: 10,
-  maxZoom: 16,
-  source: 'usgs-topo',
-  sizeBytes: 12_000_000,
-  tileCount: 400,
-  status,
-  createdAt: NOW,
-  downloadedAt: status === 'complete' ? NOW : null,
-});
-
 const overdue: BoardEntry = {
   node: 1,
   name: 'Cody Hart',
@@ -175,7 +162,7 @@ const layersProps = (): ComponentProps<typeof LayersSheet> => ({
   choices: chooseBasemap(switchOverlay(DEFAULT_LAYER_CHOICES, 'hunters', false), 'topo'),
   packs: [pack('a', 'complete'), pack('b', 'downloading'), pack('c', 'failed')],
   progress: { b: 40 },
-  saving: { onDownload: jest.fn(), onDelete: jest.fn() },
+  saving: layersSheetSaving(),
   onClose: jest.fn(),
 });
 

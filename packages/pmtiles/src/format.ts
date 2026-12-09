@@ -47,6 +47,22 @@ export const HEADER_FIELD = {
 export const MAGIC = 'PMTiles';
 export const VERSION = 3;
 
+/** How many bytes from an archive's start `signatureProblem` reads: the magic and the version. */
+export const SIGNATURE_BYTES = HEADER_FIELD.version + 1;
+
+/**
+ * The one check that bytes start a PMTiles v3 archive (the reader's header, and the phone's
+ * check of a downloaded club map pack, which catches a captive portal's HTML page): null if they
+ * do, else why not.
+ */
+export function signatureProblem(bytes: Uint8Array): string | null {
+  if (String.fromCharCode(...bytes.subarray(0, MAGIC.length)) !== MAGIC) {
+    return 'not a PMTiles archive';
+  }
+  if (bytes[HEADER_FIELD.version] !== VERSION) return 'not PMTiles version 3';
+  return null;
+}
+
 /** Degrees are stored as integers of 1e-7 degrees. */
 export const E7 = 1e7;
 

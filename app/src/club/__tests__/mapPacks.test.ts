@@ -5,32 +5,17 @@ import { migrate } from '../../db/migrate';
 import { migrations } from '../../db/migrations';
 import { CLUB_ID, fakeClubApi, mapPack, PROPERTY_ID } from '../../test-utils/fakeClubApi';
 import { createTestDatabase } from '../../test-utils/nodeSqlite';
-import { type MapPackFiles, loadClubMapPacks, syncClubMapPacks } from '../mapPacks';
+import { fakeMapPackFiles } from '../../test-utils/fakeMapPackFiles';
+import { loadClubMapPacks, syncClubMapPacks, tidyClubMapPacks } from '../mapPacks';
 
 const NOW = Date.parse('2026-11-26T12:00:00Z');
 const LATER = NOW + DAY_MS;
-
-/** Files on a pretend phone: a download "saves" to file:///packs/<id>.pmtiles. */
-function fakeFiles() {
-  const saved = new Set<string>();
-  let failing = false;
-  const files = {
-    download: jest.fn(async (_url: string, packId: string) => {
-      if (failing) throw new Error('network');
-      const uri = `file:///packs/${packId}.pmtiles`;
-      saved.add(uri);
-      return uri;
-    }),
-    remove: jest.fn(async (uri: string) => void saved.delete(uri)),
-  } satisfies MapPackFiles;
-  return { files, saved, fail: (on: boolean) => (failing = on) };
-}
 
 async function setup(packs: () => MapPack[], options: { offline?: boolean } = {}) {
   const db = createTestDatabase();
   await migrate(db, migrations);
   const api = fakeClubApi({ mapPacks: packs, ...options });
-  const phone = fakeFiles();
+  const phone = fakeMapPackFiles();
   const sync = (now = NOW) => syncClubMapPacks(db, api, phone.files, 'dev', CLUB_ID, now);
   return { db, api, phone, sync };
 }
@@ -46,7 +31,12 @@ it('downloads the newest ready pack per source and skips building and failed one
   ]);
 
   expect(await sync()).toEqual({ downloaded: ['new', 'img'], failed: [] });
-  expect(phone.files.download).toHaveBeenCalledWith(mapPackUrl('dev', mapPack('new')), 'new');
+  // With the size listed, which the download is checked against.
+  expect(phone.files.download).toHaveBeenCalledWith(
+    mapPackUrl('dev', mapPack('new')),
+    'new',
+    48_000_000,
+  );
   expect(await loadClubMapPacks(db)).toEqual([
     expect.objectContaining({ source: aerial, packId: 'img' }),
     {
@@ -61,14 +51,10 @@ it('downloads the newest ready pack per source and skips building and failed one
       maxZoom: 16,
       sizeBytes: 48_000_000,
       builtAt: '2026-11-20T08:00:00.000Z',
-      localUri: 'file:///packs/new.pmtiles',
       downloadedAt: NOW,
     },
   ]);
-  expect([...phone.saved].sort()).toEqual([
-    'file:///packs/img.pmtiles',
-    'file:///packs/new.pmtiles',
-  ]);
+  expect([...phone.saved].sort()).toEqual(['img', 'new']);
 });
 
 it('skips a pack it already has', async () => {
@@ -76,6 +62,25 @@ it('skips a pack it already has', async () => {
   await sync();
   expect(await sync(LATER)).toEqual({ downloaded: [], failed: [] });
   expect(phone.files.download).toHaveBeenCalledTimes(1);
+});
+
+it('downloads again a pack whose archive has gone from the phone', async () => {
+  const { db, phone, sync } = await setup(() => [mapPack('p1')]);
+  await sync();
+  phone.saved.delete('p1');
+  expect(await sync(LATER)).toEqual({ downloaded: ['p1'], failed: [] });
+  expect(phone.files.download).toHaveBeenCalledTimes(2);
+  expect(phone.saved).toEqual(new Set(['p1']));
+  expect(await loadClubMapPacks(db)).toEqual([
+    expect.objectContaining({ packId: 'p1', downloadedAt: LATER }),
+  ]);
+});
+
+it('tidies the folder down to the packs the database lists', async () => {
+  const { db, phone, sync } = await setup(() => [mapPack('p1'), mapPack('img', { source: 'x' })]);
+  await sync();
+  await tidyClubMapPacks(db, phone.files);
+  expect(phone.files.tidy).toHaveBeenCalledWith(new Set(['p1', 'img']));
 });
 
 it('replaces a rebuilt pack and removes the old file', async () => {
@@ -88,7 +93,7 @@ it('replaces a rebuilt pack and removes the old file', async () => {
   expect(await loadClubMapPacks(db)).toEqual([
     expect.objectContaining({ packId: 'p2', downloadedAt: LATER }),
   ]);
-  expect([...phone.saved]).toEqual(['file:///packs/p2.pmtiles']);
+  expect([...phone.saved]).toEqual(['p2']);
 });
 
 it('keeps the pack on the phone when the new one fails to download', async () => {
@@ -129,7 +134,7 @@ describe('one pack per property', () => {
     packs = [mapPack('home')];
     await sync(LATER);
     expect((await loadClubMapPacks(db)).map((p) => p.packId)).toEqual(['home']);
-    expect([...phone.saved]).toEqual(['file:///packs/home.pmtiles']);
+    expect([...phone.saved]).toEqual(['home']);
   });
 
   it('moves a pack saved before properties to its property, without downloading it again', async () => {
@@ -143,6 +148,6 @@ describe('one pack per property', () => {
     expect(await loadClubMapPacks(db)).toEqual([
       expect.objectContaining({ propertyId: PROPERTY_ID, packId: 'p1' }),
     ]);
-    expect([...phone.saved]).toEqual(['file:///packs/p1.pmtiles']);
+    expect([...phone.saved]).toEqual(['p1']);
   });
 });

@@ -11,14 +11,14 @@ import {
 } from '@huntclub/shared';
 import { makeUiStyles, uiText } from '../../theme';
 import type { DownloadRequest } from '../offline';
+import { NotEnoughSpaceError } from '../../storage/diskSpace';
 import {
   DETAIL_LEVELS,
   DOWNLOAD_LIMITS,
   downloadServices,
-  estimateDownload,
+  estimateForLayers,
   formatBytes,
   type Bounds,
-  type DetailLevel,
 } from '../tiles';
 import { Button, RadioGroup, RadioGroupItem, Sheet, TextField } from '../../ui';
 
@@ -54,19 +54,6 @@ type Props = {
 const DEFAULT_INTRO =
   'Saves the map you can see now so it works with no signal. Maps come free from USGS. Use Wi-Fi if you can.';
 
-/** Total estimate for one detail level across the chosen layers (basemaps and cached overlays). */
-export function estimateForLayers(
-  bounds: Bounds,
-  level: DetailLevel,
-  services: readonly TileServiceId[],
-) {
-  const estimates = services.map((service) => estimateDownload(bounds, level, service));
-  return {
-    bytes: estimates.reduce((sum, e) => sum + e.bytes, 0),
-    tooBig: estimates.some((e) => e.overLimit !== null),
-  };
-}
-
 const defaultName = () => `Area saved ${formatShortDate(new Date())}`;
 
 /**
@@ -101,6 +88,8 @@ export function DownloadAreaSheet({
   const [levelId, setLevelId] = useState(DETAIL_LEVELS[DETAIL_LEVELS.length - 1]!.id);
   const [name, setName] = useState('');
   const [busy, setBusy] = useState(false);
+  // Why the last Download was refused (no room on the phone), until the next try.
+  const [refused, setRefused] = useState<string | null>(null);
 
   const basemaps = LAYER_CHOICES.find((c) => c.id === layer)!.basemaps;
   const saved = downloadServices({ basemaps, overlays });
@@ -114,6 +103,7 @@ export function DownloadAreaSheet({
   const start = async () => {
     if (!bounds || !chosen) return;
     setBusy(true);
+    setRefused(null);
     try {
       await onStart({
         name: name.trim() || defaultName(),
@@ -123,6 +113,9 @@ export function DownloadAreaSheet({
         ...(overlays.length ? { overlays } : {}),
       });
       onClose();
+    } catch (error) {
+      if (!(error instanceof NotEnoughSpaceError)) throw error;
+      setRefused(error.message);
     } finally {
       setBusy(false);
     }
@@ -178,6 +171,11 @@ export function DownloadAreaSheet({
         disabled={!busy && !canStart}
         onPress={() => void start()}
       />
+      {refused ? (
+        <Text accessibilityRole="alert" style={styles.refused}>
+          {refused}
+        </Text>
+      ) : null}
     </Sheet>
   );
 }
@@ -186,4 +184,5 @@ const useStyles = makeUiStyles((ui) => ({
   heading: { ...uiText('sectionHead'), color: ui.colors['muted-foreground'] },
   body: { ...uiText('body'), color: ui.colors['muted-foreground'] },
   caption: { ...uiText('small'), color: ui.colors['muted-foreground'] },
+  refused: { ...uiText('body'), color: ui.colors.foreground },
 }));

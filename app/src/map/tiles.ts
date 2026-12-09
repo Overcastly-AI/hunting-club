@@ -35,6 +35,19 @@ export function estimateDownload(
   return estimatePack(bounds, level.minZoom, level.maxZoom, service);
 }
 
+/** Total estimate for one detail level across the chosen layers (basemaps and cached overlays). */
+export function estimateForLayers(
+  bounds: Bounds,
+  level: Pick<DetailLevel, 'minZoom' | 'maxZoom'>,
+  services: readonly TileServiceId[],
+): { bytes: number; tooBig: boolean } {
+  const estimates = services.map((service) => estimateDownload(bounds, level, service));
+  return {
+    bytes: estimates.reduce((sum, e) => sum + e.bytes, 0),
+    tooBig: estimates.some((e) => e.overLimit !== null),
+  };
+}
+
 /**
  * The tile services a download saves, each once: its basemaps' (the aerial, or the vector paper and
  * its elevation), then the cached ones among those drawn (shared `savedServicesDrawn`). Our

@@ -38,7 +38,7 @@ import { screenshotMode } from '../index';
 import { ClubEntitlementContext, entitlementOf } from '../../club/entitlement';
 import { loadClubMapPacks } from '../../club/mapPacks';
 import { baseOf, DEFAULT_BASEMAP_LAYER } from '../../map/basemaps';
-import { layersSheetChoices } from '../../test-utils/mapFixtures';
+import { layersSheetChoices, layersSheetSaving } from '../../test-utils/mapFixtures';
 import { LayersSheet } from '../../map/components/LayersSheet';
 import { createMapDataStore } from '../../map/dataSource';
 import { zoneOccupancy } from '../../map/clubGround';
@@ -225,13 +225,13 @@ describe('the sample club', () => {
   it("saves the sample pack as the club's map pack for the map's basemap, only when the archive is there", async () => {
     const db = createTestDatabase();
     await migrate(db, migrations);
-    const missing = { exists: false, size: 0, uri: 'file:///nowhere.pmtiles' };
+    const missing = { exists: false, size: 0 };
     const warn = jest.spyOn(console, 'warn').mockImplementation(() => undefined);
     await saveSamplePack(db, missing);
     expect(warn).toHaveBeenCalledWith('Screenshot mode: no sample map pack saved');
     warn.mockRestore();
     expect(await loadClubMapPacks(db)).toEqual([]);
-    const archive = { exists: true, size: 1_989_147, uri: 'file:///files/pack.pmtiles' };
+    const archive = { exists: true, size: 1_989_147 };
     // Saved at every start: the same pack, once.
     await saveSamplePack(db, archive);
     await saveSamplePack(db, archive);
@@ -242,7 +242,6 @@ describe('the sample club', () => {
         packId: SAMPLE_PACK_ID,
         source: BASEMAPS[baseOf(DEFAULT_BASEMAP_LAYER)].source,
         sizeBytes: archive.size,
-        localUri: archive.uri,
       }),
     ]);
   });
@@ -339,7 +338,7 @@ describe('the stand-in radio', () => {
     await migrate(db, migrations);
     // As the screenshot mode's database: the synced club (its property names the pack), then the pack.
     await saveClubSnapshot(db, screenshotClubSnapshot(), SCREENSHOT_NOW);
-    await saveSamplePack(db, { exists: true, size: 1_989_147, uri: 'file:///pack.pmtiles' });
+    await saveSamplePack(db, { exists: true, size: 1_989_147 });
     const clubPacks = await loadClubMapPacks(db);
     await render(
       <LayersSheet
@@ -349,7 +348,7 @@ describe('the stand-in radio', () => {
         packs={[]}
         clubPacks={clubPacks}
         progress={{}}
-        saving={{ onDownload: jest.fn(), onDelete: jest.fn() }}
+        saving={layersSheetSaving()}
         onClose={jest.fn()}
       />,
     );
