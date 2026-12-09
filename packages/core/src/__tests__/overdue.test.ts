@@ -3,7 +3,7 @@ import { collect, createClient, seededRandom, tick } from '@huntclub/mesh/testin
 import { CheckInBoard } from '../checkIn';
 import { CORE_CONFIG } from '../config';
 import { OverdueMonitor, nodeLocation, overdueAt, type OverdueOptions } from '../overdue';
-import { HOUR_MS, MINUTE_MS } from '../config';
+import { HOUR_MS, MINUTE_MS, SECOND_MS } from '../config';
 import { HOME, T0, fixedSun, onAir, party, type Phone } from '../testing/party';
 
 beforeEach(() => jest.useFakeTimers({ now: T0 }));
@@ -492,9 +492,18 @@ describe('configuration and location', () => {
   });
 });
 
+/** Alice's radio's position, as Bob's node DB may hold it. */
+const HER_FIX = { latitudeI: 465000000, longitudeI: -945000000 };
+
 describe("the alert's location: the overdue hunter's, never the sender's (privacy audit)", () => {
-  /** Bob's radio knows only his own position; Alice's phone goes silent before her deadline. */
-  async function aliceSilent(checkIn: Parameters<Phone['checkIns']['checkIn']>[0]) {
+  /**
+   * Bob's radio knows only his own position, and Alice's when `herFixAt` (ms) says when it was
+   * taken; Alice's phone goes silent before her deadline.
+   */
+  async function aliceSilent(
+    checkIn: Parameters<Phone['checkIns']['checkIn']>[0],
+    herFixAt?: number,
+  ) {
     const { phones, air } = await party({ size: 2, clubModes: true });
     const [alice, bob] = phones as [Phone, Phone];
     bob.radio.injectFromRadio({
@@ -508,6 +517,18 @@ describe("the alert's location: the overdue hunter's, never the sender's (privac
     });
     alice.checkIns.checkIn(checkIn);
     await tick(MINUTE_MS);
+    if (herFixAt !== undefined) {
+      bob.radio.injectFromRadio({
+        payloadVariant: {
+          case: 'nodeInfo',
+          value: {
+            num: alice.client.myNodeNum,
+            position: { ...HER_FIX, time: Math.floor(herFixAt / SECOND_MS) },
+          },
+        },
+      });
+      await tick();
+    }
     alice.radio.dropLink();
     const m = new OverdueMonitor(bob.ctx, {
       checkIns: bob.checkIns,
@@ -533,6 +554,22 @@ describe("the alert's location: the overdue hunter's, never the sender's (privac
 
   it("at a stand with no position for her: her stand, not Bob's position", async () => {
     const alert = await aliceSilent({ mode: CheckInMode.Stand, standId: 7 });
+    expect(alert.pin).toBeUndefined();
+    expect(alert).toMatchObject({ mode: CheckInMode.Stand, standId: 7 });
+  });
+
+  it('her position from this outing goes out as her pin', async () => {
+    const alert = await aliceSilent({ mode: CheckInMode.Moving }, T0 + MINUTE_MS);
+    expect(alert.pin).toEqual({ lat: 46.5, lon: -94.5 });
+  });
+
+  it('on the move, her position from before this check-in (a missed check-out) never goes out', async () => {
+    const alert = await aliceSilent({ mode: CheckInMode.Moving }, T0 - 24 * HOUR_MS);
+    expect(alert.pin).toBeUndefined();
+  });
+
+  it('at a stand, her position from before this check-in gives way to her stand', async () => {
+    const alert = await aliceSilent({ mode: CheckInMode.Stand, standId: 7 }, T0 - HOUR_MS);
     expect(alert.pin).toBeUndefined();
     expect(alert).toMatchObject({ mode: CheckInMode.Stand, standId: 7 });
   });

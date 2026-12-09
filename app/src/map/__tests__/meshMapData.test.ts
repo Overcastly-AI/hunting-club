@@ -342,6 +342,28 @@ describe('connectMapData', () => {
     ]);
   });
 
+  it('never shows a hunter at a position heard before this check-in (a missed check-out)', () => {
+    const client = new FakeClient();
+    const board = new FakeBoard();
+    const store = createMapDataStore();
+    connectMapData({ client, board }, store, {}, () => NOW);
+    // Yesterday's position; his check-out then never reached us.
+    const yesterday = NOW - 24 * 60 * MINUTE_MS;
+    client.nodes.set(DALE, { ...node(DALE, 'Dale', 'DM', 40.79, -77.86), positionAt: yesterday });
+    board.set([checkIn(DALE, CheckInMode.Moving)]);
+    expect(store.getSnapshot().hunters).toEqual([]);
+    const spot = { lat: 40.7, lon: -77.7 };
+    board.set([checkIn(DALE, CheckInMode.Spot, { pin: spot })]);
+    expect(store.getSnapshot().hunters.map((h) => h.position)).toEqual([spot]);
+    // Heard at the moment he checked in: from this outing.
+    const since = NOW - 30 * MINUTE_MS;
+    client.nodes.set(DALE, { ...node(DALE, 'Dale', 'DM', 40.8, -77.85), positionAt: since });
+    client.fire('position', undefined as never);
+    expect(store.getSnapshot().hunters.map((h) => h.position)).toEqual([
+      { lat: 40.8, lon: -77.85 },
+    ]);
+  });
+
   it("keeps the club's open stands in step with check-ins, and none without club stands", () => {
     const client = new FakeClient();
     const board = new FakeBoard();

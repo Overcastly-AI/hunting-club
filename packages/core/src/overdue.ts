@@ -34,6 +34,7 @@ import {
   type OpenCheckIn,
 } from './checkIn';
 import { CORE_CONFIG, DAY_MS, KEPT_SAFETY_RECORDS, MINUTE_MS, type CoreConfig } from './config';
+import { memberOuting, nodeFix, outingPosition, type Outing } from './position';
 import { SUN, type SunApi } from '@huntclub/shared';
 import {
   randomFraction,
@@ -321,7 +322,7 @@ export class OverdueMonitor extends Emitter<OverdueEvents> {
       this.raised.add(p.key);
       this.alerted.add(p.key);
       this.raise(me, still.messageId, p.overdueAt, true, 'detected');
-      const place = still.placement.pin ?? this.locate(me);
+      const place = still.placement.pin ?? this.locate(me, { startedAt: still.checkedInAt });
       this.sendAlert(me, still.messageId, keyOf(me, p.overdueAt), place);
     }
     this.changed();
@@ -392,7 +393,8 @@ export class OverdueMonitor extends Emitter<OverdueEvents> {
           const now = this.opts.board.get(m.node);
           // Still out, and not extended or checked out meanwhile.
           if (now && this.deadlineForMember(now) === due) {
-            this.sendAlert(m.node, now.checkInId, key, now.pin ?? this.locate(m.node));
+            const outing = memberOuting(now, this.opts.board.checkedOutAt(m.node));
+            this.sendAlert(m.node, now.checkInId, key, now.pin ?? this.locate(m.node, outing));
           }
         });
       }, delay),
@@ -503,11 +505,12 @@ export class OverdueMonitor extends Emitter<OverdueEvents> {
   /**
    * `node`'s own last known location, never anyone else's: it can go out as their pin in an
    * OverdueAlert, so it must not be ours (that would send our position as theirs and searchers to
-   * the wrong place).
+   * the wrong place). With `outing` (a pin to send), only a position heard on that outing
+   * (position.ts): one from before the check-in or a check-out never goes out as where they are.
    */
-  private locate(node: number): LatLon | undefined {
+  private locate(node: number, outing?: Outing): LatLon | undefined {
     if (this.opts.locationOf) return this.opts.locationOf(node);
-    return nodeLocation(this.ctx.client, node);
+    return nodeLocation(this.ctx.client, node, outing);
   }
 
   /**
@@ -535,10 +538,18 @@ const selfKeyOf = (mine: OpenCheckIn) => `self:${mine.checkedInAt}:${mine.until 
 const sameDeadline = (p: Pick<SelfPrompt, 'key' | 'overdueAt'>, key: string, due?: number) =>
   p.key === key && due !== undefined && Math.abs(due - p.overdueAt) < MINUTE_MS;
 
-/** Last known position of a node from the radio's node DB. */
-export function nodeLocation(client: MeshClient, node: number): LatLon | undefined {
-  const p = client.nodes.get(node)?.position;
-  if (p?.latitudeI === undefined || p.longitudeI === undefined) return undefined;
-  if (p.latitudeI === 0 && p.longitudeI === 0) return undefined;
-  return { lat: p.latitudeI / 1e7, lon: p.longitudeI / 1e7 };
+/**
+ * Last known position of a node from the radio's node DB. With `outing`, only one heard on that
+ * outing (position.ts, the rule the map uses); without, any fix (for sunset: the same ground).
+ */
+export function nodeLocation(
+  client: Pick<MeshClient, 'nodes'>,
+  node: number,
+  outing?: Outing,
+): LatLon | undefined {
+  const record = client.nodes.get(node);
+  if (!record) return undefined;
+  if (!outing) return nodeFix(record);
+  const at = outingPosition(record, outing);
+  return at && { lat: at.lat, lon: at.lon };
 }

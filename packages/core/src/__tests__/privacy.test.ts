@@ -232,6 +232,34 @@ describe('positions under Zone only', () => {
   });
 });
 
+describe('an Ask for a Hand while not checked in', () => {
+  it('shares position (32 and the phone fix) until it ends, not just its first pin', async () => {
+    const { alice, air } = await club({ policy: 'exact' });
+    const help = new HelpRequester(alice.ctx, {
+      getLocation: () => HOME,
+      checkIns: alice.checkIns,
+      schedule: { initialMs: 60 * MINUTE_MS },
+    });
+    expect(alice.checkIns.current).toBeNull();
+    help.ask('Turned an ankle');
+    await tick(2_000);
+    expect(alice.checkIns.sharingLocation).toBe(true);
+    expect(precisions(alice.radio)[0]).toBe(HUNT_POSITION_PRECISION);
+    const first = positionsFrom(air, alice.client.myNodeNum);
+    await tick(2 * LOCATION_SHARE_INTERVAL_MS);
+    expect(positionsFrom(air, alice.client.myNodeNum)).toBeGreaterThan(first);
+
+    help.cancel();
+    await tick(2_000);
+    expect(alice.checkIns.sharingLocation).toBe(false);
+    expect(precisions(alice.radio)).toEqual(Array(8).fill(0));
+    const ended = positionsFrom(air, alice.client.myNodeNum);
+    await tick(2 * LOCATION_SHARE_INTERVAL_MS);
+    expect(positionsFrom(air, alice.client.myNodeNum)).toBe(ended);
+    help.dispose();
+  });
+});
+
 describe('ending an Ask for a Hand, and the radio following what is wanted', () => {
   const ZEROS = Array(8).fill(0);
   /** Alice checked in at a spot under Zone only, her Ask for a Hand not asked yet. */

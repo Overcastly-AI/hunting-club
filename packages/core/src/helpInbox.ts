@@ -10,7 +10,8 @@
  * Seeing the alert (answering it or putting it away) does not close a request: it stays here,
  * so the hunter can open it again and change their answer ("Coming", "Can't come"; sent as a
  * HelpReply, the latest from a person wins) for as long as it is open. Everyone's answers are kept
- * with it. When the asker ends it ("I'm OK": a HelpEnded) it is marked ended; the hunter closes it.
+ * with it. When the asker ends it ("I'm OK": a HelpEnded) or checks out (a CheckOut sent after it,
+ * or ending the check-in it was made from) it is marked ended; the hunter closes it.
  *
  * Our answer must arrive: it is sent again on the must-arrive schedule (retry.ts) until the radio
  * reports it went out (its ack), under the same packet id, so a phone that heard an earlier copy
@@ -34,7 +35,7 @@ import {
   type SendHandle,
   type Unsubscribe,
 } from '@huntclub/mesh';
-import type { CheckInBoard, MemberCheckIn } from './checkIn';
+import { endedByCheckOut, type CheckInBoard, type MemberCheckIn } from './checkIn';
 import { CORE_CONFIG, KEPT_SAFETY_RECORDS, SECOND_MS } from './config';
 import {
   jsonCopy,
@@ -60,6 +61,8 @@ export interface HeardHelp {
   sender: number;
   /** When we first heard it (ms). */
   heardAt: number;
+  /** The request's own time (Unix seconds), when it had one: a later CheckOut of theirs ends it. */
+  sentAt?: number;
   /** Where the sender was, from the freshest copy of the request heard. */
   pin?: LatLon;
   /**
@@ -169,6 +172,7 @@ export class HelpInbox extends Emitter<HelpInboxEvents> {
           id: message.id,
           sender: message.sender,
           heardAt: this.ctx.now(),
+          ...(message.time !== undefined ? { sentAt: message.time } : {}),
           ...this.pinOf(message),
           ...(message.note ? { note: message.note } : {}),
           ...(checkIn ? { checkIn: { ...checkIn } } : {}),
@@ -192,14 +196,36 @@ export class HelpInbox extends Emitter<HelpInboxEvents> {
           if (this.close(ref)) this.endedEarlyAt(ref, this.ctx.now());
           return;
         }
-        if (help.endedAt !== undefined) return;
-        this.stopReplying(ref);
-        help.endedAt = this.ctx.now();
-        help.seen = true;
-        this.emit('change', this.all);
+        if (this.end(help)) this.emit('change', this.all);
+        return;
+      }
+      case AppMessageType.CheckOut: {
+        // Checking out ends the asker's requests as "I'm OK" does (their HelpEnded may be lost),
+        // but only those from the check-in it ended or sent at or before it: a late copy of an
+        // older check-out never ends a newer request.
+        const out = {
+          ...(message.checkInId !== undefined ? { checkInId: message.checkInId } : {}),
+          ...(message.time !== undefined ? { sentAt: message.time } : {}),
+        };
+        let ended = false;
+        for (const help of this.open.values()) {
+          if (help.sender !== message.sender) continue;
+          if (!endedByCheckOut(out, help.checkIn?.checkInId, help.sentAt)) continue;
+          if (this.end(help)) ended = true;
+        }
+        if (ended) this.emit('change', this.all);
         return;
       }
     }
+  }
+
+  /** The asker ended `help` (HelpEnded or check-out): no more alerting, our answer stops. */
+  private end(help: HeardHelp): boolean {
+    if (help.endedAt !== undefined) return false;
+    this.stopReplying(help);
+    help.endedAt = this.ctx.now();
+    help.seen = true;
+    return true;
   }
 
   /** Requests not closed yet, oldest first. */
