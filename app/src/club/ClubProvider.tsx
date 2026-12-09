@@ -84,6 +84,8 @@ export type ClubServices = {
   away?: AwayState;
   /** Secure random bytes for a new club key (Reset club key); expo-crypto unless given. */
   random?: RandomSource;
+  /** Keys whose signed entitlements open club features; the app's own (entitlementTrust) unless given. */
+  entitlementKeys?: readonly string[];
 };
 
 /**
@@ -287,7 +289,14 @@ export function ClubStateProvider({
   children: ReactNode;
   now?: () => number;
 }) {
-  const { session, api, secrets, mapPacks: mapPackSync, away = appAway } = services;
+  const {
+    session,
+    api,
+    secrets,
+    mapPacks: mapPackSync,
+    away = appAway,
+    entitlementKeys,
+  } = services;
   const [clubs, setClubs] = useState<LocalClub[]>([]);
   const [signedIn, setSignedIn] = useState(false);
   const savedProfile = useProfile().profile; // undefined while loading
@@ -312,7 +321,7 @@ export function ClubStateProvider({
   const load = useCallback(
     (renumbered: readonly Renumbered[] = []) =>
       Promise.all([
-        loadClubs(db),
+        loadClubs(db, entitlementKeys),
         session.isSignedIn(),
         session.user(),
         loadClubMapPacks(db),
@@ -331,7 +340,7 @@ export function ClubStateProvider({
         const shown = new Set(visible.map((club) => club.id));
         setRefusedEdits(refused.filter((edit) => shown.has(edit.clubId)));
       }),
-    [db, secrets, session],
+    [db, entitlementKeys, secrets, session],
   );
   const reload = useCallback(() => load(), [load]);
 
@@ -629,7 +638,12 @@ export function ClubStateProvider({
       sync,
     ],
   );
-  const firstPaid = clubs.map(entitlementOf).find((e) => e !== null) ?? null;
+  // Paid features (the board, the Map tab's club layers) follow the club the radio hunts with, as
+  // the board's stands and the map's ground do: never another club's plan.
+  const radioEntitlement = useMemo(() => {
+    const club = clubs.find((c) => c.id === radioClubId);
+    return club ? entitlementOf(club) : null;
+  }, [clubs, radioClubId]);
   // A selected property that is gone (deleted, another club on the radio) selects none.
   const selectedId =
     ground?.properties.some((p) => p.id === selectedPropertyId) === true
@@ -642,7 +656,7 @@ export function ClubStateProvider({
 
   return (
     <ClubContext.Provider value={state}>
-      <ClubEntitlementContext.Provider value={firstPaid}>
+      <ClubEntitlementContext.Provider value={radioEntitlement}>
         <ClubMapPacksContext.Provider value={mapPacks}>
           <ClubGroundContext.Provider value={ground}>
             <PropertySelectionContext.Provider value={selection}>

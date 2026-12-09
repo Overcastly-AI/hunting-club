@@ -169,7 +169,7 @@ describe('the sample club', () => {
     // Saved at every start: the same club, not a second one.
     await saveClubSnapshot(db, screenshotClubSnapshot(), SCREENSHOT_NOW);
     await saveClubSnapshot(db, screenshotClubSnapshot(), SCREENSHOT_NOW);
-    const clubs = await loadClubs(db);
+    const clubs = await loadClubs(db, screenshotClubServices().entitlementKeys);
     expect(clubs).toHaveLength(1);
     const [club] = clubs as [(typeof clubs)[number]];
     expect(club).toMatchObject({ name: SAMPLE_PROPERTY.name, role: 'admin' });

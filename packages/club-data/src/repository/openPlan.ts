@@ -6,6 +6,8 @@
  */
 import {
   ENTITLED_SUBSCRIPTION_STATUSES,
+  type Entitlement,
+  entitlementFor,
   isEntitledStatus,
   type Plan,
   PlanSchema,
@@ -36,6 +38,24 @@ export async function openPlan(ctx: Ctx, clubId: string): Promise<OpenPlan> {
   const plan = await getEntity(ctx, PlanSchema, keys.plan(subscription.planId));
   if (!plan) throw new ClubDataError('club_inactive');
   return { subscription, plan };
+}
+
+/**
+ * The club's entitlement as members' phones get it, signed (GET /clubs/:clubId/entitlement): open
+ * (featuresUntil, paid through plus grace) only while openPlan is, so a signed token never opens
+ * on a phone what the club API's writes refuse.
+ */
+export async function clubEntitlement(ctx: Ctx, clubId: string): Promise<Entitlement> {
+  try {
+    return entitlementFor(clubId, (await openPlan(ctx, clubId)).subscription);
+  } catch (error) {
+    if (!(error instanceof ClubDataError) || error.code !== 'club_inactive') throw error;
+  }
+  const { featuresUntil: _closed, ...closed } = entitlementFor(
+    clubId,
+    await getEntity(ctx, SubscriptionSchema, keys.subscription(clubId)),
+  );
+  return closed;
 }
 
 /**

@@ -18,7 +18,7 @@ import {
   encodeJoinUrl,
   generatePartyChannelSet,
 } from '../codec/channelUrl';
-import { base64UrlEncode } from '../codec/base64url';
+import { base64UrlEncode } from '@huntclub/shared';
 import { FakeRadio, STOCK_POSITION_CONFIG } from '../transports/FakeTransport';
 import { connectedClient, createClient, failNextWrites, tick } from '../testing/fixtures';
 import { seededRandom } from '../testing/seededRandom';

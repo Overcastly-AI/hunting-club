@@ -7,7 +7,6 @@ import { isDeepStrictEqual } from 'node:util';
 import {
   ClubSchema,
   type Entitlement,
-  entitlementFor,
   type Plan,
   PlanPutSchema,
   PlanSchema,
@@ -34,6 +33,7 @@ import {
 import { ClubDataError } from '../errors';
 import { ATTR, GSI1, gsi1Keys, keys } from '../items';
 import { PLACEHOLDER_PLANS } from '../plans';
+import { clubEntitlement } from './openPlan';
 import { authorizeClub, authorizeService, fromItem, getEntity, notFound, validate } from './common';
 
 /** Active plans for everyone; the service also sees retired ones. */
@@ -97,10 +97,7 @@ export async function getSubscription(
 /** Any member: whether club features are open (cached by phones for offline use). */
 export async function getEntitlement(ctx: Ctx, actor: Actor, clubId: string): Promise<Entitlement> {
   await authorizeClub(ctx, actor, clubId, 'readEntitlement');
-  return entitlementFor(
-    clubId,
-    await getEntity(ctx, SubscriptionSchema, keys.subscription(clubId)),
-  );
+  return clubEntitlement(ctx, clubId);
 }
 
 /** The club an admin may buy a subscription for (Stripe Checkout). */

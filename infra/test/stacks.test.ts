@@ -422,7 +422,12 @@ describe('api stack', () => {
           [API_ENV.stripePrices]: JSON.stringify(dev.stripe.prices),
           [API_ENV.mapPackBuilder]: Match.anyValue(),
           [API_ENV.mapPackBucket]: { 'Fn::ImportValue': Match.stringLikeRegexp('SiteBucket') },
-          [secretParameterEnvVar('stripeApiKey')]: secretParameterName(dev.name, 'stripeApiKey'),
+          ...Object.fromEntries(
+            CLUB_API_SECRETS.map((key) => [
+              secretParameterEnvVar(key),
+              secretParameterName(dev.name, key),
+            ]),
+          ),
         },
       },
     });
@@ -501,6 +506,11 @@ describe('api stack', () => {
     expect(secretParameterName('dev', 'stripeWebhookSecret')).toBe(
       '/hunt-club-mesh/dev/stripe-webhook-secret',
     );
+    expect(secretParameterName('dev', 'entitlementSigningKey')).toBe(
+      '/hunt-club-mesh/dev/entitlement-signing-key',
+    );
+    // The club API reads (and decrypts) the entitlement signing key from the same list.
+    expect(CLUB_API_SECRETS).toContain('entitlementSigningKey');
   });
 
   it('limits the webhook to billing partitions of the table', () => {

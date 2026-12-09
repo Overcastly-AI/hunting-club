@@ -12,7 +12,7 @@ import {
   encodeJoinUrl,
   type JoinTarget,
 } from '../codec/channelUrl';
-import { base64UrlDecode, base64UrlEncode } from '../codec/base64url';
+import { base64UrlDecode, base64UrlEncode } from '@huntclub/shared';
 import { appJoinUrl, classifyJoinFragment, joinClubName } from '../codec/joinKind';
 import { parseQuery } from '../codec/query';
 

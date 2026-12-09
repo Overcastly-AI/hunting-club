@@ -117,6 +117,27 @@ describe('a club whose features are frozen (subscription canceled)', () => {
   });
 });
 
+describe('the entitlement phones get (and the club API signs)', () => {
+  it('is open exactly while edits are: an entitled status on a known plan', async () => {
+    expect((await w.data.getEntitlement(w.as('sid'), small())).featuresUntil).toEqual(
+      expect.any(String),
+    );
+    const closed = await w.data.getEntitlement(w.as('gwen'), lapsed());
+    expect(closed).toMatchObject({ clubId: lapsed(), status: 'canceled' });
+    expect(closed.featuresUntil).toBeUndefined();
+
+    // Active, but on a plan the club API does not know: edits refuse, so no features either.
+    const unknown = await w.createClub('Ghost Camp', 'gus2', { plan: 'no_such_plan' });
+    await expectCode(
+      w.data.createZone(w.as('gus2'), unknown, { name: 'Z', boundary: POLYGON }),
+      'club_inactive',
+    );
+    const ghost = await w.data.getEntitlement(w.as('gus2'), unknown);
+    expect(ghost).toMatchObject({ status: 'active' });
+    expect(ghost.featuresUntil).toBeUndefined();
+  });
+});
+
 describe('invites', () => {
   it('a guest invite must say when the guest pass ends', async () => {
     await expectCode(

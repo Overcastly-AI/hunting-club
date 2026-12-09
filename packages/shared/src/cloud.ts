@@ -13,6 +13,12 @@ export interface CloudEnvironment {
   readonly clubApiUrl?: string;
   /** Stripe webhook Function URL (no trailing slash); set once deployed. */
   readonly stripeWebhookUrl?: string;
+  /**
+   * Public keys (base64url, Ed25519) whose signed entitlement tokens phones accept: the club API's
+   * signing key (SSM `entitlement-signing-key`), and during a key change the old one too. None
+   * until the operator creates the key: then no club features open on phones.
+   */
+  readonly entitlementKeys?: readonly string[];
 }
 
 export const CLOUD_ENVIRONMENTS = {
@@ -23,6 +29,8 @@ export const CLOUD_ENVIRONMENTS = {
     webClientId: '6mpfpr6nrdqddim7trfqckegu5',
     clubApiUrl: 'https://cmiavlwk3hqfou64bhxdbinhvm0rkxuj.lambda-url.us-east-1.on.aws',
     stripeWebhookUrl: 'https://ehbje6gqn4puhaukhpcke7drja0rajrt.lambda-url.us-east-1.on.aws',
+    // The public half of /hunt-club-mesh/dev/entitlement-signing-key (JWK x).
+    entitlementKeys: ['RKHpBzrUqr1bWwS_fHJ9HebdnLQRbyP4oFIxPofXCBU'],
   },
 } as const satisfies Record<string, CloudEnvironment>;
 

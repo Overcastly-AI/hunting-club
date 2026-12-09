@@ -1,4 +1,4 @@
-import { base64Encode, base64UrlDecode, base64UrlEncode } from '../codec/base64url';
+import { base64Encode, base64UrlDecode, base64UrlEncode } from '../base64url';
 
 describe('base64url', () => {
   const vectors: [number[], string][] = [

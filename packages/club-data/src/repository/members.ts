@@ -106,7 +106,7 @@ function rosterError(
   if (seatFailed && change.removingAdmin)
     return new ClubDataError('last_admin', 'a club must keep at least one admin');
   if (seatFailed && change.addingSeat) return new ClubDataError('club_full');
-  return new ClubDataError('conflict', 'the roster changed; retry');
+  return new ClubDataError('changed', 'the roster changed; retry');
 }
 
 /** Whether a role change takes one more of the plan's seats (guests never count). */

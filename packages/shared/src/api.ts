@@ -108,6 +108,11 @@ export const EntitlementSchema = z.object({
   paidThrough: timestampSchema.optional(),
   /** Club features are open until this moment; absent = closed. */
   featuresUntil: timestampSchema.optional(),
+  /**
+   * The same, signed by the club API (entitlementToken.ts), when open and the signing key is set
+   * up. Phones open club features only from a token they verify.
+   */
+  token: z.string().optional(),
 });
 export type Entitlement = z.infer<typeof EntitlementSchema>;
 

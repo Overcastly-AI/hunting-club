@@ -41,7 +41,7 @@ import { queueNameSync } from '../nameSync';
 import { loadOutbox } from '../outbox';
 import { loadRefusedEdits, NOT_KEPT, recordRefusal, REFUSAL_DISMISS } from '../refusals';
 import { SIGN_IN_ROUTE } from '../routes';
-import { loadAdminClubKeys, loadClubs } from '../store';
+import { loadAdminClubKeys, loadClubs, saveRadioClubId } from '../store';
 import { joinClubFromLink, syncClub } from '../sync';
 
 jest.mock('expo-router', () => ({ router: { push: jest.fn(), replace: jest.fn() } }));
@@ -215,6 +215,37 @@ it("the radio's club channel and paid features follow the signed-in account", as
   // A comes back: its club, key and features again.
   session.user = async () => ({ userId: USER_ID });
   await view.rerender(<Fragment key="a">{wrap(<RadioProbe />)}</Fragment>);
+  expect(await screen.findByText(`radio:${CLUB_ID} key:yes hidden:0 paid:yes`)).toBeTruthy();
+});
+
+it("paid features follow the radio's club, never another club's plan (audit: firstPaid)", async () => {
+  const secrets = memorySecureStorage();
+  const { db, wrap } = await setup({
+    session: fakeSession(true),
+    api: fakeClubApi({ offline: true }),
+    secrets,
+  });
+  const profile = { displayName: 'Max', initials: 'MX' };
+  // Oak Ridge is paid; a second club, unpaid (never synced), is joined last, so the radio hunts
+  // with it.
+  await joinClubFromLink(db, secrets, clubJoinUrl(), profile, NOW);
+  await syncClub(db, fakeClubApi({ featuresUntil: '2027-09-01T00:00:00.000Z' }), CLUB_ID, NOW);
+  const unpaid = '7d2c9a10-0000-4000-8000-00000000000f';
+  const key = Buffer.from(seededRandom(9)(32)).toString('base64');
+  await joinClubFromLink(
+    db,
+    secrets,
+    clubJoinUrl(unpaid, undefined, 'Pine Hollow', key),
+    profile,
+    NOW,
+  );
+
+  const view = await render(wrap(<RadioProbe />));
+  expect(await screen.findByText(`radio:${unpaid} key:yes hidden:0 paid:no`)).toBeTruthy();
+
+  // Oak Ridge back on the radio: its plan again.
+  await saveRadioClubId(db, CLUB_ID);
+  await view.rerender(<Fragment key="oak">{wrap(<RadioProbe />)}</Fragment>);
   expect(await screen.findByText(`radio:${CLUB_ID} key:yes hidden:0 paid:yes`)).toBeTruthy();
 });
 

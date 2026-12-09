@@ -20,7 +20,7 @@ import {
   sameChannelSet,
 } from '../codec/channelUrl';
 import { ClubSecretPutRequestSchema } from '@huntclub/shared';
-import { base64UrlEncode } from '../codec/base64url';
+import { base64UrlEncode } from '@huntclub/shared';
 import { seededRandom } from '../testing/seededRandom';
 
 describe('party channel generator', () => {

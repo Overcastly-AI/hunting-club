@@ -164,7 +164,8 @@ export async function deleteHarvest(
       values: { ':updatedAt': harvest.updatedAt },
     });
   } catch (e) {
-    if (e instanceof ConditionFailed) throw new ClubDataError('conflict');
+    if (e instanceof ConditionFailed)
+      throw new ClubDataError('changed', 'the harvest changed; retry');
     throw e;
   }
 }

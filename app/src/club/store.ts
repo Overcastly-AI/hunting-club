@@ -22,6 +22,7 @@ import {
 } from '@huntclub/shared';
 
 import type { ClubProperty, ClubZone, ClubStand } from '../checkin/placement';
+import { verifiedFeaturesUntil } from './entitlement';
 import type { SqlDatabase } from '../db/types';
 import { renumberingOf, unsyncedPlaceIds, type Renumbered } from './edits';
 import { saveClubMembers } from './members';
@@ -35,7 +36,10 @@ export type LocalClub = {
   role: MemberRole | null;
   /** The account this phone last synced the club as (null before the first sync). */
   memberUserId: string | null;
-  /** Club features are open until this moment (ms); null = closed or unknown. */
+  /**
+   * Club features are open until this moment (ms), from the saved entitlement token as verified
+   * on the phone (verifiedFeaturesUntil); null = closed, unknown or not verified.
+   */
   featuresUntil: number | null;
   /** Joined on the mesh from a link, not yet added to the roster (needs sign-in + internet). */
   pendingInvite: boolean;
@@ -132,7 +136,7 @@ export async function saveJoinedClub(
 export async function markClubLeft(db: SqlDatabase, clubId: string): Promise<void> {
   await db.withTransactionAsync(async () => {
     await db.runAsync(
-      `UPDATE groups SET my_role = NULL, subscription_status = NULL, features_until = NULL
+      `UPDATE groups SET my_role = NULL, subscription_status = NULL, entitlement_token = NULL
        WHERE id = ?`,
       clubId,
     );
@@ -161,7 +165,11 @@ export async function loadPendingInvite(
   };
 }
 
-/** Replaces the club's synced data (one transaction; the invite is cleared). */
+/**
+ * Replaces the club's synced data (one transaction; the invite is cleared). The entitlement token
+ * is replaced, but an open entitlement the club API could not sign keeps the token saved (still
+ * open until it expires); a closed one clears it.
+ */
 export async function saveClubSnapshot(
   db: SqlDatabase,
   snap: ClubSnapshot,
@@ -171,8 +179,8 @@ export async function saveClubSnapshot(
   await db.withTransactionAsync(async () => {
     await db.runAsync(
       `INSERT INTO groups (id, kind, name, region, overdue_grace_minutes, location_policy,
-                           my_user_id, my_role, subscription_status, features_until, synced_at,
-                           updated_at)
+                           my_user_id, my_role, subscription_status, entitlement_token,
+                           synced_at, updated_at)
        VALUES (?, 'club', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
        ON CONFLICT (id) DO UPDATE SET
          name = excluded.name, region = excluded.region,
@@ -180,7 +188,9 @@ export async function saveClubSnapshot(
          location_policy = excluded.location_policy,
          my_user_id = excluded.my_user_id, my_role = excluded.my_role,
          subscription_status = excluded.subscription_status,
-         features_until = excluded.features_until, synced_at = excluded.synced_at,
+         entitlement_token = CASE WHEN ? THEN groups.entitlement_token
+                                  ELSE excluded.entitlement_token END,
+         synced_at = excluded.synced_at,
          pending_invite = NULL, pending_display_name = NULL, pending_initials = NULL,
          updated_at = excluded.updated_at`,
       club.id,
@@ -191,9 +201,10 @@ export async function saveClubSnapshot(
       membership.userId,
       membership.role,
       entitlement.status ?? null,
-      ms(entitlement.featuresUntil),
+      entitlement.token ?? null,
       now,
       ms(club.updatedAt) ?? now,
+      flag(entitlement.featuresUntil !== undefined && entitlement.token === undefined),
     );
     // The club's properties as the cloud has them (a line saved before properties goes too).
     await db.runAsync('DELETE FROM properties WHERE club_id = ?', club.id);
@@ -255,7 +266,7 @@ type ClubRow = {
   name: string;
   my_user_id: string | null;
   my_role: MemberRole | null;
-  features_until: number | null;
+  entitlement_token: string | null;
   pending_invite: string | null;
   synced_at: number | null;
   overdue_grace_minutes: number;
@@ -263,9 +274,13 @@ type ClubRow = {
   show_exact_location: number;
 };
 
-export async function loadClubs(db: SqlDatabase): Promise<LocalClub[]> {
+/** The clubs saved here; `trustedKeys` verify their entitlements (default: the app's own). */
+export async function loadClubs(
+  db: SqlDatabase,
+  trustedKeys?: readonly string[],
+): Promise<LocalClub[]> {
   const rows = await db.getAllAsync<ClubRow>(
-    `SELECT id, name, my_user_id, my_role, features_until, pending_invite, synced_at,
+    `SELECT id, name, my_user_id, my_role, entitlement_token, pending_invite, synced_at,
             overdue_grace_minutes, location_policy, show_exact_location
      FROM groups WHERE kind = 'club' ORDER BY name, id`,
   );
@@ -274,7 +289,7 @@ export async function loadClubs(db: SqlDatabase): Promise<LocalClub[]> {
     name: r.name,
     role: r.my_role,
     memberUserId: r.my_user_id,
-    featuresUntil: r.features_until,
+    featuresUntil: verifiedFeaturesUntil(r.id, r.entitlement_token, trustedKeys),
     pendingInvite: r.pending_invite !== null,
     syncedAt: r.synced_at,
     graceMinutes: r.overdue_grace_minutes,

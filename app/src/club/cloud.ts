@@ -3,23 +3,16 @@
  * The ids come from @huntclub/shared/cloud (the same values infra uses).
  */
 import {
-  CLOUD_ENVIRONMENTS,
   ClubSession,
-  type CloudEnvironment,
   createClubApiClient,
   createCognitoAuth,
   type FetchLike,
-  type WEB_DOMAINS,
 } from '@huntclub/shared';
 
 import { secureStorage } from '../storage/secure';
+import { ENVIRONMENT, ENVIRONMENT_NAME } from './environment';
 import { appMapPackFiles } from './mapPackFiles';
 import { secureTokenStore } from './secureTokenStore';
-
-/** The app talks to dev until a production environment exists. */
-export const ENVIRONMENT_NAME = 'dev' as const satisfies keyof typeof CLOUD_ENVIRONMENTS &
-  keyof typeof WEB_DOMAINS;
-const ENVIRONMENT: CloudEnvironment = CLOUD_ENVIRONMENTS[ENVIRONMENT_NAME];
 
 /** The club API URL; until it's deployed, club sign-in shows "not available yet". */
 export const CLUB_API_URL: string | undefined =
