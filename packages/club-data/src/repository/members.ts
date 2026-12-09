@@ -24,12 +24,12 @@ import {
   setFields,
   transact,
   TransactionFailed,
-  type TxItem,
   update,
 } from '../db';
 import { ClubDataError } from '../errors';
 import { ATTR, CLUB_COLLECTIONS, gsi1Keys, keys, notExpired, withExpiry } from '../items';
 import { accessTo, authorizeClub, fromItem, getMember, notFound, validate } from './common';
+import { authorizeOpenClub, seatLimitOf, stillOpen } from './openPlan';
 import { seatChange } from './seats';
 
 /** Member → item: keyed in the club partition, indexed by user, TTL on guest passes. */
@@ -99,11 +99,19 @@ export function raisedAppLevel(
 }
 
 /** Seat-counter failures in a roster transaction become these errors. */
-function rosterError(seatFailed: boolean, removingAdmin: boolean): ClubDataError {
-  if (seatFailed && removingAdmin)
+function rosterError(
+  seatFailed: boolean,
+  change: { removingAdmin: boolean; addingSeat: boolean },
+): ClubDataError {
+  if (seatFailed && change.removingAdmin)
     return new ClubDataError('last_admin', 'a club must keep at least one admin');
+  if (seatFailed && change.addingSeat) return new ClubDataError('club_full');
   return new ClubDataError('conflict', 'the roster changed; retry');
 }
+
+/** Whether a role change takes one more of the plan's seats (guests never count). */
+const takesSeat = (from: Member['role'] | undefined, to: Member['role']) =>
+  to !== 'guest' && (from === undefined || from === 'guest');
 
 export async function listMembers(ctx: Ctx, actor: Actor, clubId: string): Promise<Member[]> {
   await authorizeClub(ctx, actor, clubId, 'readRoster');
@@ -118,14 +126,17 @@ export async function listMembers(ctx: Ctx, actor: Actor, clubId: string): Promi
   return items.map((i) => fromItem(MemberSchema, i));
 }
 
-/** Admin adds a user directly (not through an invite). */
+/**
+ * Admin adds a user directly (not through an invite): like an invite, only while the club's
+ * features are open, and within its plan's seats.
+ */
 export async function addMember(
   ctx: Ctx,
   actor: Actor,
   clubId: string,
   input: z.input<typeof MemberAddSchema>,
 ): Promise<Member> {
-  await authorizeClub(ctx, actor, clubId, 'addMember');
+  const { open } = await authorizeOpenClub(ctx, actor, clubId, 'addMember');
   const fields = validate(MemberAddSchema, input);
   // The person's app level is theirs to report: an admin adds none, but an expired guest pass
   // being replaced keeps what its app said.
@@ -134,17 +145,23 @@ export async function addMember(
   const behind = await zoneOnlyAdmits(ctx, clubId, level.appLevel, 'add');
   const now = ctx.nowIso();
   const member: Member = { clubId, ...fields, ...level, createdAt: now, updatedAt: now };
-  const seats = seatChange(clubId, { to: member.role, admitsBehind: behind });
+  const seats = seatChange(clubId, { to: member.role, ...seatLimitOf(open), admitsBehind: behind });
   try {
     await transact(ctx, [
       { put: memberItem(member), ...memberSlotFree(ctx.now()) },
-      ...(seats ? [seats] : [{ check: keys.club(clubId), condition: EXISTS } satisfies TxItem]),
+      seats ?? { check: keys.club(clubId), condition: EXISTS },
+      ...(open ? [stillOpen(clubId, open)] : []),
     ]);
   } catch (e) {
     if (!(e instanceof TransactionFailed)) throw e;
     if (e.failed.has(0)) throw new ClubDataError('conflict', 'already a member of this club');
+    if (e.failed.has(2)) throw new ClubDataError('club_inactive');
+    if (!(await get(ctx, keys.club(clubId)))) throw notFound();
     await zoneOnlyAfterFailure(ctx, clubId, behind, 'add');
-    throw notFound();
+    throw rosterError(true, {
+      removingAdmin: false,
+      addingSeat: takesSeat(undefined, member.role),
+    });
   }
   return member;
 }
@@ -192,7 +209,10 @@ export async function updateMemberProfile(
   }
 }
 
-/** Admin only: change role and guest-pass expiry. The last admin can't step down. */
+/**
+ * Admin only: change role and guest-pass expiry, while the club's features are open. The last
+ * admin can't step down; a guest made a member takes one of the plan's seats.
+ */
 export async function setMemberAccess(
   ctx: Ctx,
   actor: Actor,
@@ -200,7 +220,7 @@ export async function setMemberAccess(
   userId: string,
   input: z.input<typeof MemberAccessUpdateSchema>,
 ): Promise<Member> {
-  await authorizeClub(ctx, actor, clubId, 'setMemberAccess');
+  const { open } = await authorizeOpenClub(ctx, actor, clubId, 'setMemberAccess');
   const next = validate(MemberAccessUpdateSchema, input);
   const current = await getMember(ctx, clubId, userId);
   if (!current) throw notFound();
@@ -211,7 +231,16 @@ export async function setMemberAccess(
   const restoring =
     !isActiveMembership(current, ctx.now()) && isActiveMembership(updated, ctx.now());
   const behind = restoring && (await zoneOnlyAdmits(ctx, clubId, current.appLevel, 'add'));
-  const seats = seatChange(clubId, { from: current.role, to: next.role, admitsBehind: behind });
+  const seats = seatChange(clubId, {
+    from: current.role,
+    to: next.role,
+    ...seatLimitOf(open),
+    admitsBehind: behind,
+  });
+  const change = {
+    removingAdmin: current.role === 'admin',
+    addingSeat: takesSeat(current.role, next.role),
+  };
   try {
     await transact(ctx, [
       {
@@ -221,12 +250,14 @@ export async function setMemberAccess(
         names: { '#pk': ATTR.PK, '#role': 'role' },
         values: { ':role': current.role, ':updatedAt': current.updatedAt },
       },
-      ...(seats ? [seats] : []),
+      seats ?? { check: keys.club(clubId), condition: EXISTS },
+      ...(open ? [stillOpen(clubId, open)] : []),
     ]);
   } catch (e) {
     if (!(e instanceof TransactionFailed)) throw e;
+    if (e.failed.has(2)) throw new ClubDataError('club_inactive');
     if (e.failed.has(1)) await zoneOnlyAfterFailure(ctx, clubId, behind, 'add');
-    throw rosterError(e.failed.has(1), current.role === 'admin');
+    throw rosterError(e.failed.has(1), change);
   }
   return updated;
 }
@@ -255,6 +286,9 @@ export async function removeMember(
     ]);
   } catch (e) {
     if (!(e instanceof TransactionFailed)) throw e;
-    throw rosterError(e.failed.has(1), current.role === 'admin');
+    throw rosterError(e.failed.has(1), {
+      removingAdmin: current.role === 'admin',
+      addingSeat: false,
+    });
   }
 }

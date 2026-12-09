@@ -11,9 +11,12 @@ import {
   mapPackFilesPrefix,
   type MapPack,
   type MapPackRequestResponse,
+  type Polygon,
   PROPERTY_PROBLEMS,
   type Property,
   propertyLinePolygon,
+  REQUEST_BODY_MAX_BYTES,
+  SHAPE_LIMITS,
   ZONE_ONLY_UPDATE_TO_JOIN,
   ZONE_PROBLEMS,
 } from '@huntclub/shared';
@@ -132,6 +135,32 @@ describe('routing and errors', () => {
   it('rejects a body that is not JSON with 400 invalid', async () => {
     const res = await call('PATCH', `/clubs/${oak()}`, { as: 'ada', rawBody: '{nope' });
     expect(res).toMatchObject({ status: 400, body: { error: { code: 'invalid' } } });
+  });
+
+  it('routes a member by a Cognito sub without UUID variant bits', async () => {
+    const sub = '64d824c8-a0d1-70a9-fdfc-1f8138e91b49';
+    await w.data.addMember(SERVICE, oak(), { userId: sub, displayName: 'Cog', initials: 'CG' });
+    const member = `/clubs/${oak()}/members/${sub}`;
+    const renamed = await call('PATCH', member, { as: 'ada', body: { initials: ' cx ' } });
+    // Initials saved as every client normalizes them (the shared schema).
+    expect(renamed).toMatchObject({ status: 200, body: { userId: sub, initials: 'CX' } });
+    const access = { role: 'guest', expiresAt: w.clock.inDays(1) };
+    expect((await call('PUT', `${member}/access`, { as: 'ada', body: access })).status).toBe(200);
+    expect((await call('DELETE', member, { as: 'ada' })).status).toBe(204);
+  });
+
+  it('refuses an oversize body or shape with a final 400, never internal', async () => {
+    const huge = JSON.stringify({ name: 'x'.repeat(REQUEST_BODY_MAX_BYTES) });
+    const big = await call('PATCH', `/clubs/${oak()}`, { as: 'ada', rawBody: huge });
+    expect(big).toMatchObject({ status: 400, body: { error: { code: 'invalid' } } });
+    // Within the body cap, but more rings than a shape may have.
+    const ring = POLYGON.coordinates[0]!;
+    const rings = { type: 'Polygon', coordinates: Array(SHAPE_LIMITS.rings + 1).fill(ring) };
+    const shape = await call('POST', `/clubs/${oak()}/zones`, {
+      as: 'ada',
+      body: { name: 'Holey', boundary: rings },
+    });
+    expect(shape).toMatchObject({ status: 400, body: { error: { code: 'invalid' } } });
   });
 
   it('returns 403 forbidden in the standard error shape', async () => {
@@ -673,8 +702,8 @@ describe('map packs', () => {
     // Far over the caps. The shared property-line rule now refuses such a line on save, so it is
     // stored directly, as a club saved before the rule would hold it; the map-pack request's own
     // size check is the second line of defence.
-    const huge = {
-      type: 'Polygon' as const,
+    const huge: Polygon = {
+      type: 'Polygon',
       coordinates: [
         [
           [-95, 35],

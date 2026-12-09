@@ -1,5 +1,6 @@
 // Port of supabase/tests/database/60_redeem_invite.test.sql: expiry, use count,
 // subscription status, plan member limit, idempotency, guest renewal, concurrency.
+import { DAY_MS } from '@huntclub/shared';
 import { ANONYMOUS, SERVICE } from '../index';
 import { World, expectCode, profile } from '../testing/world';
 
@@ -21,7 +22,8 @@ beforeAll(async () => {
   await w.addMember('Race Camp', 'ray'); // 2 of 3 seats taken
 
   tokens.oak = await w.createInvite('Oak Ridge');
-  tokens.expired = await w.createInvite('Oak Ridge', { expiresAt: w.clock.inDays(-0.001) });
+  // Made for a few minutes (an invite must end in the future), run out below.
+  tokens.expired = await w.createInvite('Oak Ridge', { expiresAt: w.clock.inDays(0.001) });
   tokens.single = await w.createInvite('Oak Ridge', { maxUses: 1 });
   tokens.small = await w.createInvite('Small Camp');
   tokens.small_guest = await w.createInvite('Small Camp', {
@@ -35,6 +37,7 @@ beforeAll(async () => {
   });
   tokens.race = await w.createInvite('Race Camp');
   tokens.race_single = await w.createInvite('Oak Ridge', { maxUses: 1 });
+  w.clock.advance(0.002 * DAY_MS);
 });
 afterAll(() => w.destroy());
 

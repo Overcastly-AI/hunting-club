@@ -43,8 +43,8 @@ export class TestClock {
   }
 }
 
-export const POLYGON = {
-  type: 'Polygon' as const,
+export const POLYGON: Polygon = {
+  type: 'Polygon',
   coordinates: [
     [
       [-90, 40],

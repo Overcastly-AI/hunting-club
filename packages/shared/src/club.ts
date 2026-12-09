@@ -218,14 +218,12 @@ export const MemberRedeemSchema = MemberJoinSchema.extend({ appLevel: appLevelSc
 export type MemberRedeem = z.input<typeof MemberRedeemSchema>;
 
 /**
- * A typed name and initials as they are saved (name normalized, initials upper case), or null
- * when they break the shared name rules. The app's name prompt and the web's both use it.
+ * A typed name and initials as they are saved (name normalized, initials upper case: the same
+ * schema the club API saves them through), or null when they break the shared name rules. The
+ * app's name prompt and the web's both use it.
  */
 export function parseMemberProfile(input: MemberJoin): MemberJoin | null {
-  const result = MemberJoinSchema.safeParse({
-    displayName: input.displayName,
-    initials: input.initials.trim().toLocaleUpperCase(),
-  });
+  const result = MemberJoinSchema.safeParse(input);
   return result.success ? result.data : null;
 }
 
@@ -295,8 +293,26 @@ export type Invite = z.infer<typeof InviteSchema>;
 
 export const InviteCreateSchema = z
   .strictObject({ ...inviteGrant, role: inviteGrant.role.default('member') })
-  .refine(onlyGuestPassesExpire, ONLY_GUEST_PASSES_EXPIRE);
+  .refine(onlyGuestPassesExpire, ONLY_GUEST_PASSES_EXPIRE)
+  // A guest invite always says when the pass ends (stored invites from before are read as they are).
+  .refine((i) => i.role !== 'guest' || i.memberExpiresAt !== undefined, {
+    message: 'a guest invite needs a membership expiry',
+    path: ['memberExpiresAt'],
+  });
 export type InviteCreate = z.input<typeof InviteCreateSchema>;
+
+/** InviteCreateSchema as of `now` (the caller's clock): the invite and its guest pass end later. */
+export const inviteCreateSchemaAt = (now: Date) =>
+  InviteCreateSchema.refine((i) => Date.parse(i.expiresAt) > now.getTime(), {
+    message: 'the invite must expire in the future',
+    path: ['expiresAt'],
+  }).refine(
+    (i) => i.memberExpiresAt === undefined || Date.parse(i.memberExpiresAt) > now.getTime(),
+    {
+      message: 'the guest pass must expire in the future',
+      path: ['memberExpiresAt'],
+    },
+  );
 
 // Places: properties, zones and stands -------------------------------------------------------
 

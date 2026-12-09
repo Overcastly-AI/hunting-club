@@ -102,7 +102,11 @@ describe('admin API over the shared client', () => {
     const data = sampleData();
     const api = adminApi(fakeClubClient(data));
     expect(await api.listInvites()).toEqual([]);
-    const made = await api.createInvite({ role: 'guest', expiresAt: '2027-01-01T00:00:00.000Z' });
+    const made = await api.createInvite({
+      role: 'guest',
+      expiresAt: '2027-01-01T00:00:00.000Z',
+      memberExpiresAt: '2027-01-08T00:00:00.000Z',
+    });
     const invites = await api.listInvites();
     expect(invites.map((invite) => InviteSchema.parse(invite).id)).toEqual([made.id]);
   });
