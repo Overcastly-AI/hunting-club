@@ -348,6 +348,20 @@ export class HelpInbox extends Emitter<HelpInboxEvents> {
     return taken;
   }
 
+  /**
+   * Forgets every request heard, open or closed, and stops sending our answers: the hunter left
+   * the group they were heard in (a party; core's SafetyKeeper.leaveGroup).
+   */
+  clear(): void {
+    const had = this.open.size > 0 || this.closed.size > 0 || this.replying.size > 0;
+    this.replying.forEach(stopSending);
+    this.replying.clear();
+    this.open.clear();
+    this.closed.clear();
+    this.endedEarly.clear();
+    if (had) this.emit('change', this.all);
+  }
+
   dispose(): void {
     this.off();
     this.replying.forEach(stopSending);

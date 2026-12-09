@@ -125,6 +125,24 @@ it('leaves a radio alone that already has the club channels', async () => {
   expect(await clubChannelOf(s)).toBe('already');
 });
 
+it("leaving a party inside the club keeps the club's board and our check-in to the club", async () => {
+  const { s } = await services(club());
+  await clubChannelOf(s);
+  const dale = { node: 0x2222, mode: CheckInMode.Moving, checkInId: 5, since: Date.now() };
+  s.board.restore([dale]);
+  s.checkIns.checkIn({ mode: CheckInMode.Moving });
+  const open = s.checkIns.current;
+  const started = s.party.create();
+  await tick(10_000);
+  await started;
+  const left = s.party.leave();
+  await tick(10_000);
+  await left;
+  await s.safety.flushed();
+  expect(s.board.all).toEqual([dale]);
+  expect(s.checkIns.current).toEqual(open);
+});
+
 it('stays a free party without a club', async () => {
   const { s } = await services();
   expect(s.checkInRadio.audience).toBe('party');

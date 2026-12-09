@@ -55,8 +55,11 @@ export function createUnreadStore(
   };
   const offs = [
     chat.onChange((change) => {
+      // A forgotten conversation (a party left) has nothing left to read.
+      if (change.type === 'forget') return read(change.conversation);
+      if (change.type !== 'add') return;
       const { item } = change;
-      if (change.type !== 'add' || item.kind === 'system' || item.mine) return;
+      if (item.kind === 'system' || item.mine) return;
       if (item.conversation === viewing && !away.isAway()) return;
       const was = unread.get(item.conversation);
       // A message heard late can be older than the first one counted: it is the first now.

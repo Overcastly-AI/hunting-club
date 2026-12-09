@@ -2,6 +2,7 @@ import { useSQLiteContext } from 'expo-sqlite';
 import { useMemo, type ReactNode } from 'react';
 
 import { hasRadioService, startRadioService, stopRadioService } from '../../modules/radio-service';
+import { ChatHistorySync } from '../chat/ChatHistorySync';
 import { useClub } from '../club/ClubProvider';
 import { StandListSync } from '../club/StandListSync';
 import { clearPairedRadio, loadPairedRadio, savePairedRadio } from '../db/pairedRadio';
@@ -79,6 +80,7 @@ export function AppRadioProvider({ children }: { children: ReactNode }) {
     >
       <OwnerSync profile={profile} />
       <StandListSync />
+      <ChatHistorySync />
       {children}
     </RadioProvider>
   );

@@ -98,6 +98,19 @@ export interface PartyServiceEvents {
   change: PartyView | null;
   /** A radio beyond the cap was heard on our party channel. */
   overCapacity: PartyView;
+  /**
+   * We left party `id` (leave(), or a join refused as full: `refused`). Said at once, before
+   * anything is written or our radio leaves the party's channel, so what was heard in the party
+   * can be forgotten and a check-in to it ended while the party still hears us (core's
+   * SafetyKeeper.leaveGroup).
+   */
+  left: PartyLeft;
+}
+
+/** Which party we left, and whether it was a join refused as full (we were never in it). */
+export interface PartyLeft {
+  id: string;
+  refused: boolean;
 }
 
 export interface PartyServiceOptions {
@@ -236,7 +249,7 @@ export class PartyService extends Emitter<PartyServiceEvents> {
         this.maxMembers !== null &&
         party.members.length + this.refused.length >= this.maxMembers
       ) {
-        await this.leaveNow();
+        await this.leaveNow({ refused: true });
         throw new PartyFullError(this.maxMembers);
       }
       return this.current ?? view;
@@ -248,7 +261,7 @@ export class PartyService extends Emitter<PartyServiceEvents> {
    * channel, or, inside a club, keeps just the club's channel.
    */
   async leave(): Promise<void> {
-    return this.exclusive(() => this.leaveNow());
+    return this.exclusive(() => this.leaveNow({ refused: false }));
   }
 
   /**
@@ -335,11 +348,13 @@ export class PartyService extends Emitter<PartyServiceEvents> {
 
   // ---- Internals ----
 
-  private async leaveNow(): Promise<void> {
-    if (!this.party) throw new PartyError('not-in-party', 'Not in a party');
+  private async leaveNow({ refused }: Pick<PartyLeft, 'refused'>): Promise<void> {
+    const party = this.party;
+    if (!party) throw new PartyError('not-in-party', 'Not in a party');
     this.party = null;
     this.refused = [];
     this.lastSaved.clear();
+    this.emit('left', { id: party.id, refused });
     await this.store.clear();
     this.emit('change', null);
     if (this.clubChannelSet) {

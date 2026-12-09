@@ -225,6 +225,26 @@ export class OverdueMonitor extends Emitter<OverdueEvents> {
     this.check();
   }
 
+  /**
+   * Forgets every alert raised, sent or waiting to go about others: the hunter left the group
+   * they are in (a party; core's SafetyKeeper.leaveGroup). Ours stay: our own check-in decides
+   * them (checked out, the prompt goes; still out, an alert already sent is not sent again).
+   */
+  forgetOthers(): void {
+    const me = this.ctx.client.myNodeNum;
+    const others = (key: string) => !isSelfKey(key, me);
+    for (const [key, timer] of this.pending) {
+      if (!others(key)) continue;
+      this.ctx.timers.clearTimeout(timer);
+      this.pending.delete(key);
+    }
+    for (const key of this.unsent.keys()) if (others(key)) this.unsent.delete(key);
+    for (const key of this.raised) if (others(key)) this.raised.delete(key);
+    const before = this.alerted.size;
+    for (const key of this.alerted) if (others(key)) this.alerted.delete(key);
+    if (this.alerted.size !== before) this.changed();
+  }
+
   /** Our current deadline (ms), if computable. */
   get selfDeadline(): number | undefined {
     const mine = this.opts.checkIns.current;
@@ -530,6 +550,10 @@ const keyOf = (subject: number, deadline: number) => `${subject >>> 0}:${deadlin
  * kept across mode changes and new radio links) and its extension.
  */
 const selfKeyOf = (mine: OpenCheckIn) => `self:${mine.checkedInAt}:${mine.until ?? 0}`;
+
+/** A key about our own deadline: selfKeyOf's, or an earlier version's keyOf(our node, …). */
+const isSelfKey = (key: string, me: number) =>
+  key.startsWith('self:') || (me !== 0 && key.startsWith(`${me >>> 0}:`));
 
 /**
  * The prompt is still for this deadline: the same check-in and extension, moved by less than a

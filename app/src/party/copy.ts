@@ -63,7 +63,7 @@ export const partyCopy = {
     leave: 'Leave party',
     leaveTitle: 'Leave this party?',
     leaveBody:
-      'Your radio stops hearing this party, and they stop seeing you. Scan a friend’s Party QR code to come back.',
+      'Your radio stops hearing this party, and they stop seeing you. The party’s chat is cleared from this phone. Scan a friend’s Party QR code to come back.',
     slideToLeave: 'Slide to leave party',
     leaveFailed: 'Could not leave the party. Check your radio is connected and try again.',
     left: 'You left the party.',

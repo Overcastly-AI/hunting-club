@@ -1,0 +1,109 @@
+/**
+ * Leaving a free party, and joining the next one, with the app's whole radio stack on two phones
+ * (FakeAir) and SQLite: what was heard in the party (pins, Ask for a Hand, overdue state) and its
+ * chat go, in memory and on the phone, and our check-in to it ends while the party still hears it.
+ */
+import { T0 } from '@huntclub/core/testing';
+import { CheckInMode } from '@huntclub/mesh';
+import { FakeAir } from '@huntclub/mesh/testing';
+import { act } from '@testing-library/react-native';
+
+import { ChatHistorySync } from '../../chat/ChatHistorySync';
+import { chatStore } from '../../chat/chatStore';
+import { directConversation, groupConversation } from '../../chat/model';
+import { sqliteSafetyStore } from '../../db/safetyStore';
+import { incomingText } from '../../test-utils/chatFixtures';
+import { createMigratedTestDatabase } from '../../test-utils/nodeSqlite';
+import { RADIO_A, RADIO_B } from '../../test-utils/radioFixtures';
+import { PIN, phone, wait } from '../../test-utils/radioPhones';
+
+let mockDb: Awaited<ReturnType<typeof createMigratedTestDatabase>>;
+jest.mock('expo-sqlite', () => ({ useSQLiteContext: () => mockDb }));
+
+beforeEach(async () => {
+  mockDb = await createMigratedTestDatabase();
+  jest.useFakeTimers({ now: T0 });
+});
+afterEach(() => jest.useRealTimers());
+
+const PARTY = groupConversation('party');
+/** Party discovery (30 s) and the radio writes, with room to spare. */
+const PARTY_CHANGE_MS = 60_000;
+
+/** Runs a party change on the radio while its writes and discovery take their time. */
+async function change(run: () => Promise<unknown>) {
+  let done: Promise<unknown> = Promise.resolve();
+  await act(async () => {
+    done = run();
+  });
+  await wait(PARTY_CHANGE_MS);
+  await act(() => done);
+}
+
+/** Conversations saved on the phone. */
+const savedConversations = () =>
+  (
+    mockDb.raw
+      .prepare('SELECT DISTINCT conversation FROM chat_messages ORDER BY conversation')
+      .all() as { conversation: string }[]
+  ).map((row) => row.conversation);
+
+it('leaving forgets the party’s pins, Ask for a Hand and chat, checks us out, and the next party starts clean', async () => {
+  const safetyStore = sqliteSafetyStore(mockDb);
+  const air = new FakeAir();
+  const me = await phone(air, RADIO_A, 1, { club: null, safetyStore, ui: <ChatHistorySync /> });
+  const dale = await phone(air, RADIO_B, 2, { club: null });
+  await wait(1_000);
+  await change(() => me.contexts.party!.create());
+  await change(() => dale.contexts.party!.join(me.contexts.party!.qrLink()!));
+
+  // Both out; Dale asks for a hand and texts the party; he also sent us a direct message.
+  await act(async () => {
+    me.contexts.checkIn!.checkIns.checkIn({ mode: CheckInMode.Moving, pin: PIN });
+    dale.contexts.checkIn!.checkIns.checkIn({ mode: CheckInMode.Spot, pin: PIN });
+    dale.contexts.safety!.help.ask('Truck stuck');
+  });
+  const dm = incomingText(directConversation(RADIO_B.nodeNum), 2, T0, RADIO_B.nodeNum);
+  await act(async () => {
+    chatStore.add(incomingText(PARTY, 1, T0, RADIO_B.nodeNum));
+    chatStore.add(dm);
+  });
+  await wait(5_000);
+  const ours = me.contexts.safety!;
+  /** The check-ins our board holds (the map and the clubhouse board read it). */
+  const heard = () => me.contexts.board!.board.all;
+  expect(heard().map((m) => m.node)).toEqual([RADIO_B.nodeNum]);
+  expect(ours.helpInbox.all).toHaveLength(1);
+  expect(dale.contexts.safety!.board.get(RADIO_A.nodeNum)).toBeDefined();
+  expect(savedConversations()).toEqual([dm.conversation, PARTY].sort());
+
+  await change(() => me.contexts.party!.leave());
+  expect(me.contexts.checkIn!.checkIns.current).toBeNull();
+  expect(heard()).toEqual([]);
+  expect(ours.helpInbox.all).toEqual([]);
+  // Our check-out went out before the radio left the party's channel: Dale's pin of us is gone.
+  expect(dale.contexts.safety!.board.get(RADIO_A.nodeNum)).toBeUndefined();
+  expect(await safetyStore.load()).toMatchObject({
+    checkIn: null,
+    board: { group: 'party', checkIns: [], checkOuts: [] },
+    helpInbox: { group: 'party', open: [], closed: [] },
+  });
+  // The party's chat is gone here and on the phone; the direct message stays.
+  expect(chatStore.getSnapshot()).toEqual([dm]);
+  expect(savedConversations()).toEqual([dm.conversation]);
+
+  // Dale starts another party and we join it: only what is heard there shows.
+  await change(() => dale.contexts.party!.leave());
+  await change(() => dale.contexts.party!.create());
+  await change(() => me.contexts.party!.join(dale.contexts.party!.qrLink()!));
+  await act(async () => {
+    dale.contexts.checkIn!.checkIns.checkIn({ mode: CheckInMode.Spot, pin: PIN });
+  });
+  await wait(5_000);
+  const fresh = dale.contexts.checkIn!.checkIns.current!;
+  expect(heard()).toEqual([
+    expect.objectContaining({ node: RADIO_B.nodeNum, checkInId: fresh.messageId }),
+  ]);
+  expect(ours.helpInbox.all).toEqual([]);
+  expect(chatStore.getSnapshot()).toEqual([dm]);
+});

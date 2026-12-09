@@ -587,6 +587,17 @@ export class CheckInBoard extends Emitter<{ change: MemberCheckIn[] }> {
   }
 
   /**
+   * Forgets every check-in and check-out heard: the hunter left the group they were heard in (a
+   * party), whose check-outs this phone no longer hears (core's SafetyKeeper.leaveGroup).
+   */
+  clear(): void {
+    const had = this.entries.size > 0 || this.checkOuts.size > 0;
+    this.entries.clear();
+    this.checkOuts.clear();
+    if (had) this.emit('change', this.all);
+  }
+
+  /**
    * A zone-only hunter's ZonePresence: their property and zone now. Only for an open check-in
    * that shares zone only, and the latest by its own time wins (a slow relay never moves them
    * back).

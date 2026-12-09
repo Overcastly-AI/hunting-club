@@ -52,6 +52,16 @@ describe('the unread store’s first unread', () => {
     expect(unread.list()).toEqual([expect.objectContaining({ conversation: DALE })]);
     expect(unread.list()).not.toBe(before);
   });
+
+  it('drops a party left (its chat forgotten), and nothing else', () => {
+    const { chat, unread } = setup();
+    chat.add(incomingText(PARTY, 1, 100));
+    chat.add(incomingText(DALE, 2, 300));
+    chat.forget(PARTY);
+    expect(chat.getSnapshot().map((i) => i.conversation)).toEqual([DALE]);
+    expect(unread.list()).toEqual([expect.objectContaining({ conversation: DALE, count: 1 })]);
+    expect(unread.total()).toBe(1);
+  });
 });
 
 describe('unreadTarget', () => {

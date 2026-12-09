@@ -116,7 +116,10 @@ const isTracked = (item: ChatItem): item is TrackedItem => item.kind !== 'system
 export const CHAT_HISTORY_LIMIT = 200;
 
 /** What changed in the store (for saving history). */
-export type ChatChange = { type: 'add'; item: ChatItem } | { type: 'update'; item: TrackedItem };
+export type ChatChange =
+  | { type: 'add'; item: ChatItem }
+  | { type: 'update'; item: TrackedItem }
+  | { type: 'forget'; conversation: ConversationKey };
 
 export type ChatStore = {
   getSnapshot(): readonly ChatItem[];
@@ -133,6 +136,8 @@ export type ChatStore = {
   updateMine(by: 'packetId' | 'messageId', id: number, patch: TrackedPatch): void;
   /** Merges saved history in (by time), skipping what arrived again since start. */
   hydrate(saved: readonly ChatItem[]): void;
+  /** Drops a whole conversation (a party left: its chat goes with it). */
+  forget(conversation: ConversationKey): void;
 };
 
 /** Keeps the newest CHAT_HISTORY_LIMIT items of each conversation (by time). */
@@ -195,6 +200,13 @@ export function createChatStore(): ChatStore {
       const here = new Set(items.map((i) => i.id));
       const merged = [...saved.filter((i) => !here.has(i.id)), ...items];
       set(trimHistory(merged.sort((a, b) => a.at - b.at)));
+    },
+    forget(conversation) {
+      if (items.some((i) => i.conversation === conversation)) {
+        set(items.filter((i) => i.conversation !== conversation));
+      }
+      // Said even when none is here now: saved history may still hold it.
+      changed({ type: 'forget', conversation });
     },
   };
 }

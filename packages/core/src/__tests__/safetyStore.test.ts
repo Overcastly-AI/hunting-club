@@ -383,21 +383,21 @@ it("brings back others' Ask for a Hand not yet closed, as it first arrived, with
   after.dispose();
 });
 
-describe('a request heard again on a new radio link before the store answers', () => {
-  /** `store`, read only once `answer()` is called (a slow phone store). */
-  function slow(store: SafetyStore) {
-    let answer!: () => void;
-    const answered = new Promise<void>((resolve) => (answer = resolve));
-    const slowStore: SafetyStore = {
-      load: async () => {
-        await answered;
-        return store.load();
-      },
-      save: (snapshot) => store.save(snapshot),
-    };
-    return { store: slowStore, answer };
-  }
+/** `store`, read only once `answer()` is called (a slow phone store). */
+function slow(store: SafetyStore) {
+  let answer!: () => void;
+  const answered = new Promise<void>((resolve) => (answer = resolve));
+  const slowStore: SafetyStore = {
+    load: async () => {
+      await answered;
+      return store.load();
+    },
+    save: (snapshot) => store.save(snapshot),
+  };
+  return { store: slowStore, answer };
+}
 
+describe('a request heard again on a new radio link before the store answers', () => {
   /**
    * Bob asks; Carol answers "Coming" and Alice's phone keeps both. Then Alice's radio link goes
    * and comes back (its de-duplication starts afresh), with her store slow to answer.
@@ -588,6 +588,105 @@ describe('a request heard again on a new radio link before the store answers', (
     gate.answer();
     await after.keeper.restored;
     expect(after.helpInbox.all.map((h) => h.id)).toEqual([76, 77, 79]);
+    after.dispose();
+  });
+});
+
+describe('leaving the group (a free party)', () => {
+  /**
+   * Alice (kept in `store`), Bob and Carol check in; Carol checks out again and Bob asks for a
+   * hand: everything Alice's phone keeps about the party.
+   */
+  async function heardInTheParty() {
+    const { phones, air } = await party();
+    const [alice, bob, carol] = phones;
+    const store = new MemorySafetyStore();
+    const kept = safety(alice!, store);
+    await kept.keeper.restored;
+    kept.checkIns.checkIn({ mode: CheckInMode.Moving });
+    bob!.checkIns.checkIn({ mode: CheckInMode.Spot, pin: HOME });
+    carol!.checkIns.checkIn({ mode: CheckInMode.Moving });
+    await tick(5_000);
+    carol!.checkIns.checkOut();
+    bobAsks(bob!, 77);
+    await tick(5_000);
+    expect(kept.board.all.map((m) => m.node)).toEqual([bob!.client.myNodeNum]);
+    expect(kept.board.checkedOut.map((c) => c.node)).toEqual([carol!.client.myNodeNum]);
+    expect(kept.helpInbox.all.map((h) => h.id)).toEqual([77]);
+    return { alice: alice!, bob: bob!, air, store, kept };
+  }
+
+  /** What the store holds of the party: nothing heard in it is left. */
+  const nothingHeard = {
+    board: { group: 'party', checkIns: [], checkOuts: [] },
+    helpInbox: { group: 'party', open: [], closed: [], replying: [] },
+  };
+
+  it('forgets what was heard, here and in the store, and checks us out while the party hears it', async () => {
+    const { alice, bob, store, kept } = await heardInTheParty();
+    // Past Bob's deadline: Alice's phone alerted the party about him (and about her own).
+    await until(DEADLINE + 14 * MINUTE_MS);
+    const aboutBob = (key: string) => key.startsWith(`${bob.client.myNodeNum >>> 0}:`);
+    const aboutUs = (key: string) => key.startsWith('self:');
+    expect(kept.overdue.state.alerted.some(aboutBob)).toBe(true);
+    expect(kept.overdue.state.alerted.some(aboutUs)).toBe(true);
+    expect(bob.board.get(alice.client.myNodeNum)).toBeDefined();
+    const asked = kept.help.ask();
+    const sharing = collect(kept.checkIns, 'locationSharing');
+
+    await kept.keeper.leaveGroup({ checkOut: true });
+    expect(kept.checkIns.current).toBeNull();
+    expect(sharing.at(-1)).toBe(false);
+    expect(kept.board.all).toEqual([]);
+    expect(kept.board.checkedOut).toEqual([]);
+    expect(kept.helpInbox.state).toEqual({ open: [], closed: [], replying: [] });
+    expect(kept.overdue.state.alerted.some(aboutBob)).toBe(false);
+    expect(kept.overdue.state.alerted.some(aboutUs)).toBe(true);
+    // Made during the check-in, our Ask for a Hand ends with it, as on any check-out.
+    expect(kept.help.current).toMatchObject({ id: asked.id, status: 'cancelled' });
+    expect(await store.load()).toMatchObject({ checkIn: null, ...nothingHeard });
+    // Our CheckOut went out on the party's channel: Bob's phone drops our pin.
+    await tick(5_000);
+    expect(bob.board.get(alice.client.myNodeNum)).toBeUndefined();
+    kept.dispose();
+
+    // Relaunched (or the next party joined): none of it comes back.
+    const after = safety(alice, store);
+    await after.keeper.restored;
+    expect(after.checkIns.current).toBeNull();
+    expect(after.board.all).toEqual([]);
+    expect(after.helpInbox.all).toEqual([]);
+    after.dispose();
+  });
+
+  it('a join refused as full keeps our check-in: we were never in that party', async () => {
+    const { store, kept } = await heardInTheParty();
+    const open = kept.checkIns.current;
+    const asked = kept.help.ask();
+
+    await kept.keeper.leaveGroup({ checkOut: false });
+    expect(kept.checkIns.current).toEqual(open);
+    expect(kept.help.current).toMatchObject({ id: asked.id, status: 'sending' });
+    expect(kept.board.all).toEqual([]);
+    expect(kept.helpInbox.all).toEqual([]);
+    expect(await store.load()).toMatchObject({ checkIn: open, ...nothingHeard });
+    kept.dispose();
+  });
+
+  it('left before the kept state is back: what comes back is forgotten too', async () => {
+    const { alice, store, kept } = await heardInTheParty();
+    await kept.keeper.flushed();
+    kept.dispose();
+
+    const gate = slow(store);
+    const after = safety(alice, gate.store);
+    const left = after.keeper.leaveGroup({ checkOut: true });
+    gate.answer();
+    await left;
+    expect(after.checkIns.current).toBeNull();
+    expect(after.board.all).toEqual([]);
+    expect(after.helpInbox.all).toEqual([]);
+    expect(await store.load()).toMatchObject({ checkIn: null, ...nothingHeard });
     after.dispose();
   });
 });

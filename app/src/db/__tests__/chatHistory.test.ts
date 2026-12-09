@@ -238,4 +238,31 @@ describe('persistChat', () => {
     expect(deliveryText(item)).toBe(SEND_PROBLEM_TEXT['peer-does-not-know-us'].direct);
     expect(deliveryFailed(item)).toBe(true);
   });
+
+  it('forgets a left party’s chat on the phone too; the saved history never brings it back', async () => {
+    const db = await createMigratedTestDatabase();
+    const first = createChatStore();
+    const stopFirst = persistChat(first, sqliteChatHistory(db));
+    const dm = { ...received(8, 2), conversation: directConversation(DALE) };
+    first.add(received(7, 1));
+    first.add(dm);
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    stopFirst();
+
+    // Next app start: the party is left before the saved history has loaded.
+    const next = createChatStore();
+    const stopNext = persistChat(next, sqliteChatHistory(db));
+    next.forget(party);
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(next.getSnapshot()).toEqual([dm]);
+    // The next party's first text is kept as usual.
+    next.add(received(12, 5));
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    stopNext();
+
+    const third = createChatStore();
+    persistChat(third, sqliteChatHistory(db));
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(third.getSnapshot()).toEqual([dm, received(12, 5)]);
+  });
 });
