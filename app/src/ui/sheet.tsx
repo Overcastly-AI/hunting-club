@@ -1,11 +1,12 @@
 import { mapChrome, UI_BORDER_WIDTH } from '@huntclub/design';
 import { X } from 'lucide-react-native';
 import type { ReactNode } from 'react';
-import { Modal, Pressable, ScrollView, Text, View } from 'react-native';
+import { KeyboardAvoidingView, Modal, Pressable, ScrollView, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { makeUiStyles, sizes, spacing as space, uiText } from '../theme';
 import { Button } from './button';
+import { KEYBOARD_SCROLL_PROPS, keyboardAvoidingBehavior } from './keyboard';
 
 /** The tallest a sheet gets, of the screen (a steady one is always this tall). */
 const SHEET_MAX_HEIGHT = '88%';
@@ -36,6 +37,8 @@ type Props = {
  * a 1 px `--border` top edge, the grabber, then SheetHeader (SheetTitle 17/24/600 and the ghost
  * icon-sm close) and the content, 16 from the sides. A modal over the map; the map's own sheet
  * (peek, half, full) keeps its detent logic (map/components/DetentSheet) and shares the grabber.
+ * A text field in it (a harvest's notes, a download's name) and the footer stay above the
+ * keyboard on iOS as on Android (keyboard.ts).
  */
 export function Sheet({
   visible,
@@ -51,7 +54,7 @@ export function Sheet({
   const insets = useSafeAreaInsets();
   return (
     <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose}>
-      <View style={styles.backdrop}>
+      <KeyboardAvoidingView style={styles.backdrop} behavior={keyboardAvoidingBehavior()}>
         {/* Tapping above the sheet closes it; screen readers use the Close button instead. */}
         <Pressable
           style={styles.dismiss}
@@ -86,10 +89,12 @@ export function Sheet({
             <SheetTitle>{title}</SheetTitle>
             {description ? <SheetDescription>{description}</SheetDescription> : null}
           </SheetHeader>
-          <ScrollView contentContainerStyle={styles.content}>{children}</ScrollView>
+          <ScrollView {...KEYBOARD_SCROLL_PROPS} contentContainerStyle={styles.content}>
+            {children}
+          </ScrollView>
           {footer ? <SheetFooter>{footer}</SheetFooter> : null}
         </View>
-      </View>
+      </KeyboardAvoidingView>
     </Modal>
   );
 }

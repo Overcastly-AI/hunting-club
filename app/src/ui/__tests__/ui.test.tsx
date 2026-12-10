@@ -9,6 +9,8 @@ import { migrations } from '../../db/migrations';
 import { a11yProblems, setLargeText } from '../../test-utils/a11yAudit';
 import { iconsOf } from '../../test-utils/icons';
 import { createTestDatabase } from '../../test-utils/nodeSqlite';
+import { asPhone } from '../../test-utils/platform';
+import { Screen } from '../../components/Screen';
 import { ThemeProvider } from '../../theme';
 import {
   Alert,
@@ -27,6 +29,8 @@ import {
   CardTitle,
   Checkbox,
   Empty,
+  KEYBOARD_SCROLL_PROPS,
+  keyboardAvoidingBehavior,
   ListGroup,
   ListGroupBody,
   ListRow,
@@ -362,6 +366,57 @@ describe('Sheet', () => {
     expect(screen.getByText('What the map shows')).toBeTruthy();
     await fireEvent.press(button(SHEET_CLOSE));
     expect(onClose).toHaveBeenCalled();
+  });
+});
+
+describe('the keyboard, on iOS and Android', () => {
+  afterEach(() => jest.restoreAllMocks());
+
+  /** The view the sheet sits in: padded by the keyboard's height on iOS (KeyboardAvoidingView). */
+  const sheetFrame = () => flat(screen.getByTestId('sheet').parent?.props.style);
+  const scrollProps = () =>
+    screen.container.queryAll((node) => node.type === 'RCTScrollView').map((n) => n.props);
+
+  async function sheetWithField() {
+    await render(
+      <Sheet
+        visible
+        title="Log a harvest"
+        onClose={jest.fn()}
+        footer={<Button label="Save" onPress={jest.fn()} />}
+      >
+        <TextField label="Notes" />
+      </Sheet>,
+    );
+  }
+
+  it('pads by the keyboard on iOS only: Android resizes the window itself', () => {
+    asPhone('ios');
+    expect(keyboardAvoidingBehavior()).toBe('padding');
+    asPhone('android');
+    expect(keyboardAvoidingBehavior()).toBeUndefined();
+  });
+
+  it('lifts a sheet, its field and its footer above the keyboard on iOS', async () => {
+    asPhone('ios');
+    await sheetWithField();
+    expect(sheetFrame()).toHaveProperty('paddingBottom', 0);
+    expect(scrollProps()).toEqual([expect.objectContaining(KEYBOARD_SCROLL_PROPS)]);
+  });
+
+  it('leaves a sheet on Android unpadded', async () => {
+    asPhone('android');
+    await sheetWithField();
+    expect(sheetFrame()).not.toHaveProperty('paddingBottom');
+  });
+
+  it('scrolls a screen’s focused field into view above the keyboard', async () => {
+    await render(
+      <Screen title="Sign in">
+        <TextField label="Email" />
+      </Screen>,
+    );
+    expect(scrollProps()).toEqual([expect.objectContaining(KEYBOARD_SCROLL_PROPS)]);
   });
 });
 
