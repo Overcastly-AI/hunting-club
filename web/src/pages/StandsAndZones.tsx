@@ -32,7 +32,7 @@ import {
 import { useMediaQuery } from '@huntclub/ui/hooks/use-media-query';
 import { focusRing } from '@huntclub/ui/lib/styles';
 import { cn } from '@huntclub/ui/lib/utils';
-import { Ellipsis, MapPin, Settings, TreePine } from 'lucide-react';
+import { Ellipsis, MapPin, Settings } from 'lucide-react';
 import { useEffect, useReducer, useRef, useState, type ReactNode } from 'react';
 import type { ClubApi } from '../api/types';
 import { EmptyState } from '../components/EmptyState';
@@ -61,13 +61,17 @@ import {
   FILTER_HEIGHT,
   FILTER_STANDS,
   FILTER_WIDTH,
+  NO_STANDS,
+  NO_ZONES,
   PLACES_CARDS,
   PLACES_DESCRIPTION_LINES,
   PlacesCard,
   STAND_COLUMN_FRAMES,
   Tile,
+  usePlacesAdmin,
   ZONE_COLUMN_FRAMES,
 } from './placesCards';
+import { rememberPlacesShape } from '../placesShape';
 import {
   hotPlaces,
   NO_LINKS,
@@ -114,8 +118,20 @@ export function StandsAndZones(props: { api: ClubApi }) {
   const [links, dispatch] = useReducer(placeLinks, NO_LINKS);
   const ready = places.status === 'ready' ? places.value : null;
   // Only club admins place stands and draw zones (the club API refuses anyone else too).
-  const admin = useMyMembership(ready?.[4])?.role === 'admin';
+  const me = useMyMembership(ready?.[4]);
+  const admin = me?.role === 'admin';
+  // While the lists load, the header holds an admin's Add stand as the placeholder does.
+  const keptAdmin = usePlacesAdmin();
   const mapStyle = useStoredMapStyle();
+  // The club's shape (the role and the counts), for its next cold load's placeholder.
+  useEffect(() => {
+    if (ready && me)
+      rememberPlacesShape(me.clubId, {
+        admin: me.role === 'admin',
+        stands: ready[0].length,
+        zones: ready[1].length,
+      });
+  }, [ready, me]);
 
   return (
     <div className={PLACES_GRID}>
@@ -138,7 +154,7 @@ export function StandsAndZones(props: { api: ClubApi }) {
             )
           }
           descriptionLines={PLACES_DESCRIPTION_LINES}
-          actions={admin ? <AddStand /> : ready ? null : <AddStandShape />}
+          actions={admin ? <AddStand /> : ready || !keptAdmin ? null : <AddStandShape />}
         >
           <Loadable state={places} skeleton="placesCards">
             {([stands, zones, , , , properties]) => (
@@ -401,12 +417,12 @@ function Lists(
           />
         ) : (
           <EmptyState
-            icon={TreePine}
-            title="No stands yet"
+            icon={NO_STANDS.icon}
+            title={NO_STANDS.title}
             titleAs="h3"
             action={admin ? <AddStand /> : null}
           >
-            Add the stands members check in at. Stands are optional.
+            {NO_STANDS.line}
           </EmptyState>
         )}
       </PlacesCard>
@@ -441,8 +457,8 @@ function Lists(
             initialSorting={[{ id: 'name', desc: false }]}
           />
         ) : (
-          <EmptyState icon={DrawZoneIcon} title="No zones yet" titleAs="h3">
-            Draw zones to split the property into named parts, like North 40 or Creek Bottom.
+          <EmptyState icon={NO_ZONES.icon} title={NO_ZONES.title} titleAs="h3">
+            {NO_ZONES.line}
           </EmptyState>
         )}
       </PlacesCard>

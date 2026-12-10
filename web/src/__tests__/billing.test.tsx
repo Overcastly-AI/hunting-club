@@ -17,7 +17,9 @@ import {
   TRIAL_LINE,
 } from '../pages/Billing';
 import { STEADY_ATTRIBUTE } from '../components/shapes';
-import { BILLING_GRID, BILLING_PLACE } from '../shell/layout';
+import { CLUB_SHAPE_CLUB, clubShapeKey } from '../clubShape';
+import { EASE_IN } from '../pages/billingCards';
+import { BILLING_GRID } from '../shell/layout';
 import { steadyFrames } from '../testing/steady';
 import { renderSignedIn } from '../testing/app';
 import { sampleData } from '../testing/fakeClubApi';
@@ -55,8 +57,8 @@ function expectNoTrialOffer() {
   expect(screen.queryByText(/-day free trial|before day/i)).toBeNull();
 }
 
-/** The status line under Status, held (empty) on a paid plan. */
-const statusLine = () => document.querySelector('[data-slot="fact-hint"]')!.textContent;
+/** The status line under Status (none on a paid plan). */
+const statusLine = () => document.querySelector('[data-slot="fact-hint"]');
 
 /** The grace period line under Status, which only a past-due payment shows. */
 const grace = () =>
@@ -74,7 +76,7 @@ describe('Billing states', () => {
       'Renews onAugust 1, 2027',
     ]);
     expect(screen.queryAllByText(/grace period/i)).toHaveLength(0);
-    expect(statusLine()).toBe('');
+    expect(statusLine()).toBeNull();
     expect(manage()).toBeTruthy();
     expect(cta()).toBeNull();
     expect(screen.queryByRole('alert')).toBeNull();
@@ -192,11 +194,34 @@ describe('Billing states', () => {
 });
 
 // UI review 2026-12-09, round 3: the placeholder's cards were shorter than the page's, so the
-// page jumped twice on a cold load. Round 4: a trial and a notice moved them too. The browser
-// measures the tops (shoot.ts, first-paint); here the placeholder is held to the page's own
-// frames, box for box, in every state of a subscribed club.
+// page jumped twice on a cold load. Round 4: a trial, a notice or the offer to subscribe moved
+// them too, and a paid club must not carry their space: the page remembers the club's shape on
+// this device and the placeholder draws it. The browser measures the tops (shoot.ts,
+// first-paint); here the placeholder is held to the page's own parts and frames, box for box.
 describe("Billing's placeholder", () => {
   const cards = (root: ParentNode) => steadyFrames(root, '[data-slot="plan-price"] *');
+
+  /** The layout's parts in order: each notice by its icon, the plan card, the Subscribe card. */
+  const outline = (root: ParentNode) =>
+    [
+      ...root
+        .querySelector('[data-slot="billing"]')!
+        .querySelectorAll(
+          `[data-slot="alert"], [${STEADY_ATTRIBUTE}], [data-slot="subscribe-card"], [data-slot="fact-hint"]`,
+        ),
+    ].map((el) =>
+      el.matches('[data-slot="alert"]')
+        ? `notice ${el.querySelector('svg')!.getAttribute('class')}`
+        : el.matches('[data-slot="fact-hint"]')
+          ? 'status line'
+          : (el.getAttribute(STEADY_ATTRIBUTE) ?? 'subscribe'),
+    );
+
+  /** The placeholder as React draws it now, from what the page remembered. */
+  function placeholder() {
+    continueLoadingRun();
+    return render(<Loading layout="billing" />);
+  }
 
   it.each([
     ['paid', { status: 'active' as const }],
@@ -210,37 +235,72 @@ describe("Billing's placeholder", () => {
     ],
     ['set not to renew', { cancelAtPeriodEnd: true }],
     ['past due', { status: 'past_due' as const, paidThrough: iso(Date.now() - 2 * DAY_MS) }],
+    [
+      'past its grace period',
+      { status: 'past_due' as const, paidThrough: iso(Date.now() - 30 * DAY_MS) },
+    ],
+    ['unpaid', { status: 'unpaid' as const, paidThrough: iso(Date.now() - 30 * DAY_MS) }],
+    ['canceled', { status: 'canceled' as const, paidThrough: iso(Date.now() - 20 * DAY_MS) }],
+    ['with no subscription', null],
   ])(
-    "draws a %s club's cards, row for row: Status and its line, Plan and price, the date, Manage subscription, and the invoices' empty state",
+    "draws a %s club's shape as it last saw it: its notice, cards and rows where the page puts them",
     async (_, change) => {
-      await billing(change);
-      const page = cards(document);
-      continueLoadingRun();
-      const { container } = render(<Loading layout="billing" />);
-      const shape = cards(container);
-      expect(Object.keys(shape)).toEqual(['plan', 'invoices']);
-      expect(shape).toEqual(page);
-      // Its words and values are placeholders, hidden from screen readers.
-      for (const card of container.querySelectorAll(`[${STEADY_ATTRIBUTE}]`)) {
-        expect(card.getAttribute('aria-hidden')).toBe('true');
-        expect(within(card as HTMLElement).queryAllByRole('heading')).toHaveLength(0);
+      for (const trialAvailable of [true, false]) {
+        const view = await billing(change, { ...sampleData(), trialAvailable });
+        const page = { outline: outline(document), cards: cards(document) };
+        const shape = placeholder();
+        const { container } = shape;
+        expect(outline(container)).toEqual(page.outline);
+        expect(cards(container)).toEqual(page.cards);
+        // Its words and values are placeholders, hidden from screen readers.
+        expect(container.querySelector('[data-shape="billing"]')).toBeTruthy();
+        expect(within(container).queryAllByRole('heading')).toHaveLength(0);
+        for (const card of container.querySelectorAll(`[${STEADY_ATTRIBUTE}], [data-slot="alert"]`))
+          expect(card.getAttribute('aria-hidden')).toBe('true');
+        shape.unmount();
+        view.unmount();
+        localStorage.clear();
       }
     },
   );
 
-  it('puts what needs attention after the cards, never above them', async () => {
+  // UI Director, round 4: only on a first load with nothing kept may the notice come in late,
+  // and then it fades in (200 ms, none under reduced motion) rather than snapping.
+  it('fades the notice in on a first load, and draws it at once where its place was held', async () => {
+    const pastDue = { status: 'past_due', paidThrough: iso(Date.now() - 2 * DAY_MS) } as const;
+    const notice = () => document.querySelector<HTMLElement>('[data-slot="alert"]')!;
+    const first = await billing(pastDue);
+    for (const c of EASE_IN.split(' ')) expect(notice().classList).toContain(c);
+    expect(EASE_IN).toMatch(/(^| )motion-safe:animate-in( |$)/);
+    first.unmount();
+    // Kept from that load: its placeholder held the notice's place.
+    await billing(pastDue);
+    expect(notice().className).not.toMatch(/animate-in/);
+  });
+
+  it("keeps only the shape, under the club's id, and draws no cards for a club it has not seen", async () => {
     await billing({ status: 'past_due', paidThrough: iso(Date.now() - 2 * DAY_MS) });
-    const notice = document.querySelector<HTMLElement>('[data-slot="billing-notice"]')!;
-    for (const c of BILLING_PLACE.notice.split(' ')) expect(notice.classList).toContain(c);
-    const grid = notice.parentElement!;
-    for (const c of BILLING_GRID.split(' ')) expect(grid.classList).toContain(c);
-    // The plan, the notice, the invoices: each in its place (under the plan beside the sidebar,
-    // under the invoices on a phone).
-    const [plan, , invoices] = grid.children;
-    expect(plan!.className).toContain(BILLING_PLACE.plan);
-    expect(plan!.querySelector(`[${STEADY_ATTRIBUTE}="plan"]`)).toBeTruthy();
-    expect(invoices!.className).toBe(BILLING_PLACE.invoices);
-    expect(invoices!.querySelector(`[${STEADY_ATTRIBUTE}="invoices"]`)).toBeTruthy();
-    expect([...grid.children].indexOf(notice)).toBe(1);
+    const clubId = sampleData().club!.id;
+    expect(localStorage.getItem(CLUB_SHAPE_CLUB)).toBe(clubId);
+    expect(JSON.parse(localStorage.getItem(clubShapeKey('billing', clubId))!)).toEqual({
+      plan: 'pastDue',
+      notice: 'pastDue',
+      offer: null,
+    });
+    localStorage.clear();
+    const { container } = placeholder();
+    expect(container.querySelector('[data-shape="billing"]')).toBeTruthy();
+    expect(container.querySelector('[data-slot="alert"], [data-slot="card"]')).toBeNull();
+    expect(cards(container)).toEqual({});
+  });
+
+  it('puts what needs attention above the cards, where it is seen', async () => {
+    await billing({ status: 'past_due', paidThrough: iso(Date.now() - 2 * DAY_MS) });
+    const layout = document.querySelector('[data-slot="billing"]')!;
+    const [notice, grid] = layout.children;
+    expect(notice!.getAttribute('data-slot')).toBe('alert');
+    for (const c of BILLING_GRID.split(' ')) expect(grid!.classList).toContain(c);
+    expect(grid!.querySelector(`[${STEADY_ATTRIBUTE}="plan"]`)).toBeTruthy();
+    expect(grid!.querySelector(`[${STEADY_ATTRIBUTE}="invoices"]`)).toBeTruthy();
   });
 });

@@ -10,12 +10,20 @@
 // app's own stylesheets that the placeholder's markup uses (css-subset.ts), then which page's
 // placeholder shows. The app's stylesheets are linked media="print" with APP_STYLE_ATTRIBUTE,
 // so they load without blocking, and the app turns them on before React draws (applyAppStyles);
-// one the placeholder uses whole (the token stylesheet) is in it and is not linked twice.
+// one the placeholder uses whole is in it and is not linked twice. Round 4: only the rules,
+// tokens and keyframes the placeholders can use (css-subset.ts), under a gzipped budget the build
+// holds it to (FIRST_PAINT_CSS_BUDGET).
 import { createHash } from 'node:crypto';
+import { gzipSync } from 'node:zlib';
 import type { IndexHtmlTransformContext, Plugin } from 'vite';
-import { classesIn, subsetCss } from './css-subset';
+import { markupOf, renameClasses, shortClassNames, subsetCss } from './css-subset';
 import { APP_STYLE_ATTRIBUTE } from './src/components/firstPaint';
-import { firstPaintCss, firstPaintHtml, firstPaintJs } from './src/shell/firstPaintBuild';
+import {
+  FIRST_PAINT_ROOT_ATTRIBUTES,
+  firstPaintCss,
+  firstPaintHtml,
+  firstPaintJs,
+} from './src/shell/firstPaintBuild';
 
 /** The empty root index.html carries, which the build fills. */
 export const ROOT_ELEMENT = '<div id="root"></div>';
@@ -27,30 +35,53 @@ const fingerprint = (name: string, source: string, ext: string) =>
 const STYLESHEET_LINK = /<link rel="stylesheet"((?: crossorigin)?) href="([^"]+)">/g;
 
 /**
- * The first paint's stylesheet: what its markup uses of the app's stylesheets (`appCss`, in
- * index.html's order), then which page's placeholder shows; and which of the app's stylesheets
- * it holds whole (`whole`, by index).
+ * The first paint's markup and stylesheet: what its markup uses of the app's stylesheets
+ * (`appCss`, in index.html's order), then which page's placeholder shows; which of the app's
+ * stylesheets it holds whole (`whole`, by index); and the markup (`html`), its classes by short
+ * names in both (shortClassNames: React's own markup, which replaces it, keeps the long ones).
  */
 export function firstPaintStylesheet(appCss: readonly string[]) {
-  const classes = classesIn(firstPaintHtml());
-  const used = appCss.map((css) => subsetCss(css, classes));
+  const html = firstPaintHtml();
+  const names = shortClassNames(html, appCss);
+  const used = subsetCss(appCss, markupOf(html, FIRST_PAINT_ROOT_ATTRIBUTES), names);
   return {
-    css: `${used.map((u) => u.css).join('\n')}\n${firstPaintCss()}\n`,
-    whole: used.map((u) => u.whole),
+    css: `${used.css.join('\n')}\n${firstPaintCss()}\n`,
+    whole: used.whole,
+    html: renameClasses(html, names),
   };
 }
 
 /**
+ * The most the first paint's stylesheet may weigh gzipped, in bytes: it blocks the first paint,
+ * and on slow 3G it shares the line with the app's module preloads (UI review 2026-12-09, round
+ * 4: 9.7 KB compressed held the first paint to 2.3-2.7 s on dev). The build fails above it. Its
+ * floor is what the shell and every page's placeholder need to stand where the pages land
+ * (about 2.4 KB of base, tokens and faces and 3.1 KB of utilities); the 2 KB asked for would
+ * leave cards out of the first paint.
+ */
+export const FIRST_PAINT_CSS_BUDGET = 5.75 * 1024;
+
+/** The first paint's stylesheet's gzipped size, as CloudFront serves it. */
+export const gzippedSize = (text: string) => gzipSync(text, { level: 9 }).length;
+
+/**
  * The first paint's files, named by their content so index.html can link them, and which of
- * the app's stylesheets its own holds whole (firstPaintStylesheet).
+ * the app's stylesheets its own holds whole (firstPaintStylesheet). Throws when its stylesheet
+ * is over FIRST_PAINT_CSS_BUDGET.
  */
 export function firstPaintFiles(appCss: readonly string[]) {
   const js = firstPaintJs();
-  const { css, whole } = firstPaintStylesheet(appCss);
+  const { css, whole, html } = firstPaintStylesheet(appCss);
+  const size = gzippedSize(css);
+  if (size > FIRST_PAINT_CSS_BUDGET)
+    throw new Error(
+      `The first paint's stylesheet is ${size} bytes gzipped, over its ${FIRST_PAINT_CSS_BUDGET} byte budget (first-paint.ts): its placeholders use more of the app's CSS than before.`,
+    );
   return {
     js: { fileName: fingerprint('first-paint', js, 'js'), source: js },
     css: { fileName: fingerprint('first-paint', css, 'css'), source: css },
     whole,
+    html,
   };
 }
 
@@ -104,7 +135,7 @@ export function firstPaint(): Plugin {
               : `<link rel="stylesheet"${crossorigin} href="${href}" media="print" ${APP_STYLE_ATTRIBUTE}>`,
           )
           .replace(theme[0], `${theme[0]}\n    ${tags}`)
-          .replace(ROOT_ELEMENT, `<div id="root">${firstPaintHtml()}</div>`);
+          .replace(ROOT_ELEMENT, `<div id="root">${files.html}</div>`);
       },
     },
   };

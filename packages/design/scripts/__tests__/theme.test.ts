@@ -9,6 +9,7 @@ import {
 } from '../../src/contrast';
 import {
   baseCss,
+  fontFallbackCss,
   PHONE_MEDIA,
   rootVariablesCss,
   textClasses,
@@ -38,7 +39,14 @@ import {
   type ThemeColorToken,
   type ThemeName,
 } from '../../src/theme';
-import { fontAxisLimits, fontSize, fontWidth, textScale } from '../../src/type';
+import {
+  fontAxisLimits,
+  fontFallback,
+  fontSize,
+  fontWidth,
+  textScale,
+  webFontStack,
+} from '../../src/type';
 import { uiControl } from '../../src/ui';
 
 const THEME_NAMES = Object.keys(themes) as ThemeName[];
@@ -204,6 +212,27 @@ describe('base stylesheet (club admin and public site)', () => {
     expect(css).toContain("src: url('/font.woff2') format('woff2')");
     expect(css).toContain(rootVariablesCss());
     expect(css).toContain(themeCss());
+  });
+
+  it("stands Arial in for Archivo at Archivo's widths and ascent while its file loads", () => {
+    const css = baseCss('/font.woff2');
+    expect(css).toContain(fontFallbackCss());
+    const faces = fontFallbackCss().split('@font-face').slice(1);
+    expect(faces).toHaveLength(fontFallback.faces.length);
+    // Local fonts only: nothing to fetch, so the first paint has it at once.
+    for (const face of faces) {
+      expect(face).toContain(`font-family: '${fontFallback.family}'`);
+      expect(face).not.toContain('url(');
+    }
+    expect(faces[0]).toContain("src: local('Arial')");
+    expect(faces[0]).toContain('font-weight: 100 599');
+    expect(faces[0]).toContain('size-adjust: 98.4%');
+    // Archivo's 0.878 ascent, scaled back by the size-adjust the browser applies to it.
+    expect(faces[0]).toContain(`ascent-override: ${Math.round((0.878 / 0.984) * 10000) / 100}%`);
+    expect(faces[1]).toContain("src: local('Arial Bold')");
+    // The weights meet: every weight the design uses (450-800) finds a face.
+    expect(fontFallback.faces[0].weight[1] + 1).toBe(fontFallback.faces[1].weight[0]);
+    expect(webFontStack.startsWith(`'Archivo', '${fontFallback.family}', `)).toBe(true);
   });
 
   it('caps phone sheets at the full detent of the window', () => {

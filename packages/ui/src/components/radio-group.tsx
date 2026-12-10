@@ -3,6 +3,9 @@ import type { ComponentProps } from 'react';
 import { cn } from '../lib/utils';
 import { focusRing, invalidEdge, touchHit } from '../lib/styles';
 
+/** A radio's round box: 16 on desktop, 20 on touch (RadioGroupItem, and its placeholder). */
+export const radioBox = 'aspect-square size-check shrink-0 rounded-full';
+
 export function RadioGroup({
   className,
   ...props
@@ -25,7 +28,8 @@ export function RadioGroupItem({
     <RadioGroupPrimitive.Item
       data-slot="radio-group-item"
       className={cn(
-        'aspect-square size-check shrink-0 rounded-full border border-input bg-background shadow-xs transition-colors disabled:cursor-not-allowed disabled:border-border disabled:bg-muted data-[state=checked]:border-foreground',
+        radioBox,
+        'border border-input bg-background shadow-xs transition-colors disabled:cursor-not-allowed disabled:border-border disabled:bg-muted data-[state=checked]:border-foreground',
         touchHit,
         invalidEdge,
         focusRing,

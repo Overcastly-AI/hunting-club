@@ -15,11 +15,22 @@ import {
 import { fieldClasses } from '@huntclub/ui/components/input';
 import { Skeleton } from '@huntclub/ui/components/skeleton';
 import { cn } from '@huntclub/ui/lib/utils';
-import { Pentagon, Plus } from 'lucide-react';
-import type { ReactNode } from 'react';
-import type { DescriptionLines } from '../components/PageHeader';
+import { Pentagon, Plus, TreePine } from 'lucide-react';
+import { Fragment, useContext, useState, type ReactNode } from 'react';
+import { EmptyState } from '../components/EmptyState';
+import { InFirstPaint } from '../components/firstPaint';
+import { PageHeaderShape, type DescriptionLines } from '../components/PageHeader';
 import { filledShape, LineShape, steady, WordsShape } from '../components/shapes';
 import { StandStatus } from '../components/StandStatus';
+import {
+  PLACES_FIRST_PAINT_ROWS,
+  PLACES_FIRST_VISIT,
+  PLACES_PART_ATTRIBUTE,
+  placesPartShown,
+  rememberedPlacesShape,
+  type PlacesShapePart,
+  type PlacesShapeState,
+} from '../placesShape';
 
 /**
  * The summary under the title ("3 stands and 2 zones on 640 acres. Every member's map has
@@ -38,8 +49,17 @@ export const FILTER_STANDS = 'Filter stands';
 export const FILTER_WIDTH = 'w-[220px]';
 export const FILTER_HEIGHT = 'h-control-sm';
 
-/** Placeholder rows in each table. */
-const SHAPE_ROWS = 3;
+/** Each table's empty state, the page's and its placeholder's. */
+export const NO_STANDS = {
+  icon: TreePine,
+  title: 'No stands yet',
+  line: 'Add the stands members check in at. Stands are optional.',
+};
+export const NO_ZONES = {
+  icon: DrawZoneIcon,
+  title: 'No zones yet',
+  line: 'Draw zones to split the property into named parts, like North 40 or Creek Bottom.',
+};
 
 /** A Card title's count: muted, tabular. */
 export const Count = ({ n }: { n: number }) => (
@@ -156,18 +176,71 @@ export function AddStandShape() {
 }
 
 /**
+ * The shape Stands and zones' placeholder draws: the one this device kept for the club
+ * (placesShape.ts), else the first visit's; in index.html's first paint none (null), as every
+ * part is drawn there and its stylesheet shows the ones the kept shape names. Read once, so a
+ * placeholder never changes shape.
+ */
+function usePlacesShape(): PlacesShapeState | null {
+  const firstPaint = useContext(InFirstPaint);
+  const [shape] = useState(() =>
+    firstPaint ? null : (rememberedPlacesShape() ?? PLACES_FIRST_VISIT),
+  );
+  return shape;
+}
+
+/**
+ * A part of the placeholder (PLACES_SHAPE_PARTS) as `shape` draws it: in the first paint (null)
+ * always, named for its stylesheet (PLACES_PART_ATTRIBUTE); else when the shape draws it.
+ */
+const placesPart = (shape: PlacesShapeState | null) => (name: PlacesShapePart, node: ReactNode) =>
+  shape === null ? (
+    <div key={name} {...{ [PLACES_PART_ATTRIBUTE]: name }}>
+      {node}
+    </div>
+  ) : placesPartShown(name, shape) ? (
+    <Fragment key={name}>{node}</Fragment>
+  ) : null;
+
+/**
+ * Whether the placeholder draws an admin's Add stand in the page's header (the page's own
+ * header while its lists load, StandsAndZones.tsx).
+ */
+export function usePlacesAdmin(): boolean {
+  return usePlacesShape()?.admin ?? true;
+}
+
+/** Stands and zones' header while it loads: the title, the summary's lines and an admin's Add stand. */
+export function PlacesHeaderShape() {
+  const shape = usePlacesShape();
+  return (
+    <PageHeaderShape
+      descriptionLines={PLACES_DESCRIPTION_LINES}
+      actions={shape === null || shape.admin ? <AddStandShape /> : null}
+      actionsPart={(row) => placesPart(shape)('add-stand', row)}
+    />
+  );
+}
+
+/**
  * Stands and zones' cards while they load: the same cards as the page, each with its header (the
- * Stands filter, an admin's Draw zone) and SHAPE_ROWS rows of its own table, so the Stands card
- * stands where it lands and the Zones card too for a club of that many stands.
+ * Stands filter, an admin's Draw zone) and a row of its own table for each of the club's stands
+ * and zones, or its empty state at none, in the shape this device kept for the club (the first
+ * visit's when none), so the cards stand where they land. The first paint draws
+ * PLACES_FIRST_PAINT_ROWS rows of each and its stylesheet hides those past the kept counts.
  */
 export function PlacesListShape() {
+  const shape = usePlacesShape();
+  const part = placesPart(shape);
+  const rows = (count: number | undefined) => count ?? PLACES_FIRST_PAINT_ROWS;
   return (
     <div data-shape="places-cards" className={PLACES_CARDS}>
       <PlacesCard
         name="stands"
         shape
         title={<WordsShape>Stands</WordsShape>}
-        action={
+        action={part(
+          'stands-filter',
           // A block, not the field's inline box: an empty inline box would sit on the line's
           // baseline and stand taller than the field.
           <span className={cn('flex max-w-full', FILTER_WIDTH)}>
@@ -175,26 +248,50 @@ export function PlacesListShape() {
               data-shape="field"
               className={cn(fieldClasses, FILTER_HEIGHT, filledShape, 'block')}
             />
-          </span>
-        }
+          </span>,
+        )}
       >
-        <DataTableShape columns={shapeColumns(STAND_COLUMN_FRAMES)} rows={SHAPE_ROWS} />
+        {part(
+          'stands-table',
+          <DataTableShape columns={shapeColumns(STAND_COLUMN_FRAMES)} rows={rows(shape?.stands)} />,
+        )}
+        {part('stands-empty-admin', <EmptyShape {...NO_STANDS} action={<AddStandShape />} />)}
+        {part('stands-empty-member', <EmptyShape {...NO_STANDS} />)}
       </PlacesCard>
       <PlacesCard
         name="zones"
         shape
         title={<WordsShape>Zones</WordsShape>}
-        action={
+        action={part(
+          'draw-zone',
           <Button asChild variant="outline" size="sm" className={filledShape}>
             <span data-shape="button" aria-hidden>
               <DrawZoneIcon aria-hidden />
               {DRAW_ZONE}
             </span>
-          </Button>
-        }
+          </Button>,
+        )}
       >
-        <DataTableShape columns={shapeColumns(ZONE_COLUMN_FRAMES)} rows={SHAPE_ROWS} />
+        {part(
+          'zones-table',
+          <DataTableShape columns={shapeColumns(ZONE_COLUMN_FRAMES)} rows={rows(shape?.zones)} />,
+        )}
+        {part('zones-empty', <EmptyShape {...NO_ZONES} />)}
       </PlacesCard>
     </div>
+  );
+}
+
+/** A table's empty state while it loads, as the page draws it (NO_STANDS, NO_ZONES). */
+function EmptyShape(props: {
+  icon: typeof TreePine;
+  title: string;
+  line: string;
+  action?: ReactNode;
+}) {
+  return (
+    <EmptyState icon={props.icon} title={props.title} titleAs="h3" action={props.action} shape>
+      {props.line}
+    </EmptyState>
   );
 }

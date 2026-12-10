@@ -395,6 +395,59 @@ describe('Stands and zones: tables beside the map', () => {
       expect(card.getAttribute('aria-hidden')).toBe('true');
   });
 
+  // UI review 2026-12-09, round 4 (again): a member's page, or a club of more or fewer stands
+  // than the placeholder drew, moved the Zones card. The page keeps its shape (the role and the
+  // counts, placesShape.ts) and its next placeholder draws it: the same frames, the same rows
+  // (or empty states), and the header's Add stand for an admin alone.
+  it.each<[string, 'admin' | 'member', (d: ReturnType<typeof sampleData>) => void]>([
+    ['an admin', 'admin', () => undefined],
+    ['a member', 'member', () => undefined],
+    [
+      'an admin of a club with no stands or zones',
+      'admin',
+      (d) => ((d.stands = []), (d.zones = [])),
+    ],
+    ['a member of a club with no stands', 'member', (d) => (d.stands = [])],
+    [
+      'an admin of a club of five stands and one zone',
+      'admin',
+      (d) => {
+        d.stands = [0, 1, 2, 3, 4].map((i) => ({
+          ...d.stands[i % d.stands.length]!,
+          id: `s${i}`,
+          name: `Stand ${i}`,
+        }));
+        d.zones = d.zones.slice(0, 1);
+      },
+    ],
+  ])("draws %s's page as the placeholder its kept shape draws", async (_, role, change) => {
+    const data = sampleData();
+    change(data);
+    data.members[0] = { ...data.members[0]!, role };
+    data.members[1] = { ...data.members[1]!, role: 'admin' };
+    const view = await renderSignedIn(data, '#/stands');
+    await screen.findByText(/Every member's map has them\./);
+    const skip =
+      '[data-slot="card-title"] *, [data-slot="card-action"] *, [data-slot="data-table"] *';
+    const rows = (root: ParentNode) =>
+      [...root.querySelectorAll(`[${STEADY_ATTRIBUTE}]`)].map(
+        (card) => card.querySelectorAll('tbody tr').length,
+      );
+    const page = steadyFrames(document, skip);
+    const pageRows = rows(document);
+    expect(pageRows).toEqual([data.stands.length, data.zones.length]);
+    view.unmount();
+    continueLoadingRun();
+    const cards = render(<Loading layout="placesCards" />);
+    expect(steadyFrames(cards.container, skip)).toEqual(page);
+    expect(rows(cards.container)).toEqual(pageRows);
+    cards.unmount();
+    const header = render(<Loading layout="places" />);
+    expect(!!header.container.querySelector('[data-shape="heading"] [data-shape="button"]')).toBe(
+      role === 'admin',
+    );
+  });
+
   it('draws the names on the map the way My club does, and the map pans and zooms', async () => {
     await renderSignedIn(sampleData(), '#/stands');
     await screen.findByRole('table', { name: 'Stands' });

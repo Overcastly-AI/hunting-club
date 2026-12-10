@@ -8,6 +8,15 @@
 // blocking (media="print", APP_STYLE_ATTRIBUTE) and come on (applyAppStyles) before React draws.
 import { MAP_STYLE_ATTRIBUTE } from '@huntclub/design';
 import { createContext } from 'react';
+import { BILLING_SHAPE_ATTRIBUTES } from '../billingShape';
+import { PLACES_ROWS_ATTRIBUTES, PLACES_SHAPE_ATTRIBUTES } from '../placesShape';
+
+/** The kept pages' shapes on <html> (billingShape.ts, placesShape.ts), from the first-paint script. */
+export const SHAPE_ROOT_ATTRIBUTES = [
+  ...Object.values(BILLING_SHAPE_ATTRIBUTES),
+  ...Object.values(PLACES_SHAPE_ATTRIBUTES),
+  ...Object.values(PLACES_ROWS_ATTRIBUTES),
+];
 
 /** On <html>: the page whose first-paint placeholder shows (a kept session on the admin's root). */
 export const FIRST_PAINT_ATTRIBUTE = 'data-first-paint';
@@ -27,12 +36,13 @@ export const firstPaintShown = (doc: Document = document): boolean =>
   doc.documentElement.hasAttribute(FIRST_PAINT_ATTRIBUTE);
 
 /**
- * React has drawn: the first-paint attributes come off <html>, so the map style it named never
- * outlives the markup it was for (each map names its own from then on).
+ * React has drawn: the first-paint attributes come off <html>, so the map style and Billing shape
+ * it named never outlive the markup they were for (each map names its own from then on).
  */
 export function endFirstPaint(doc: Document = document): void {
   doc.documentElement.removeAttribute(FIRST_PAINT_ATTRIBUTE);
   doc.documentElement.removeAttribute(MAP_STYLE_ATTRIBUTE);
+  for (const attribute of SHAPE_ROOT_ATTRIBUTES) doc.documentElement.removeAttribute(attribute);
 }
 
 /**

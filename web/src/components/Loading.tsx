@@ -2,7 +2,7 @@ import { Skeleton } from '@huntclub/ui/components/skeleton';
 import { cn } from '@huntclub/ui/lib/utils';
 import { useContext, useEffect, useState } from 'react';
 import { BillingShape } from '../pages/billingCards';
-import { AddStandShape, PLACES_DESCRIPTION_LINES, PlacesListShape } from '../pages/placesCards';
+import { PlacesHeaderShape, PlacesListShape } from '../pages/placesCards';
 import { InFirstPaint } from './firstPaint';
 import { PageHeaderShape } from './PageHeader';
 import {
@@ -184,10 +184,7 @@ function Shapes(props: { layout: LoadingLayout }) {
             data-shape="places-list"
             className={cn(SHAPE_GRID, 'min-w-0 content-start', PAGE_GUTTERS)}
           >
-            <PageHeaderShape
-              descriptionLines={PLACES_DESCRIPTION_LINES}
-              actions={<AddStandShape />}
-            />
+            <PlacesHeaderShape />
             <PlacesListShape />
           </div>
           <MapGround className={PLACES_MAP_PANE} />

@@ -99,6 +99,7 @@ import {
   FIRST_PAINT_PAGE_ATTRIBUTE,
 } from '../src/components/firstPaint';
 import { STEADY_ATTRIBUTE } from '../src/components/shapes';
+import { CLUB_SHAPE_CLUB, CLUB_SHAPE_PREFIX } from '../src/clubShape';
 import { LAYERS_STORAGE_KEY } from '../src/map/basemap';
 import { PAGES } from '../src/shell/routes';
 import { MORE_LABEL, TABS } from '../src/shell/tabBar';
@@ -1957,16 +1958,70 @@ const FIRST_PAINT_VIEWPORTS: readonly Viewport[] = [
   { name: '390', width: 390, height: 844, touch: true },
   { name: '1280', width: 1280, height: 860 },
 ];
+/**
+ * The pages whose boxes (STEADY_ATTRIBUTE) stand where they land from the first paint: their
+ * names, those whose height is held too, and the demo clubs each is loaded as. Billing (UI review
+ * 2026-12-09, round 4): a paid club, one on its free trial (the trial's line), one ending its
+ * trial (the line and a notice above the cards), one set not to renew and one past due (notices),
+ * and one with no subscription (the offer to subscribe in place of the plan card). Stands and
+ * zones: an admin's and a member's page of one, three and five stands (the Zones card under
+ * them). Each with its shape kept from its last load (clubShape.ts), where nothing may move, and
+ * on a first visit with nothing kept (`firstVisit`): Billing then draws no cards until the shape
+ * is known (`noCards`: never a guess that moves), and Stands and zones draws the first visit's
+ * shape, which may move once (`mayMove`: measured and reported, not held).
+ */
+const STEADY_PAGES = {
+  billing: {
+    boxes: ['plan', 'invoices'],
+    heights: ['plan'],
+    loaded: ['active', 'freeTrial', 'trial', 'ending', 'pastDue', 'none'],
+    firstVisit: 'noCards',
+  },
+  stands: {
+    boxes: ['stands', 'zones'],
+    heights: [],
+    loaded: ['oneStand', 'active', 'fiveStands', 'memberOneStand', 'member', 'memberFiveStands'],
+    firstVisit: 'mayMove',
+  },
+} as const satisfies Record<
+  string,
+  {
+    boxes: readonly string[];
+    heights: readonly string[];
+    loaded: readonly DemoScenario[];
+    firstVisit: 'noCards' | 'mayMove';
+  }
+>;
+/** Browser storage a page keeps for its placeholder (Billing's shape), read after it loads. */
+const KEPT_FOR_PLACEHOLDER = [CLUB_SHAPE_PREFIX, CLUB_SHAPE_CLUB];
+/**
+ * The first paint's cases: My club in each theme (and a stored Topo in daylight: the map's place
+ * is Topo's paper, not Hybrid's olive), and each STEADY_PAGES page in each theme as each of its
+ * demo clubs, whose shape this device remembers from loading it, and on a first visit where the
+ * page has one (steadyChecks).
+ */
 const FIRST_PAINT_CASES = [
-  ...(['club', 'billing', 'stands'] as const).flatMap((path) =>
-    (Object.keys(THEMES) as (keyof typeof THEMES)[]).map((theme) => ({
-      path,
-      theme,
-      basemap: null as string | null,
-    })),
+  ...(Object.keys(THEMES) as (keyof typeof THEMES)[]).map((theme) => ({
+    path: 'club' as string,
+    theme,
+    basemap: null as string | null,
+    club: null as DemoScenario | null,
+    firstVisit: false,
+  })),
+  { path: 'club', theme: 'light' as const, basemap: 'topo', club: null, firstVisit: false },
+  ...(Object.keys(STEADY_PAGES) as SteadyPath[]).flatMap((path) =>
+    (Object.keys(THEMES) as (keyof typeof THEMES)[]).flatMap((theme) =>
+      STEADY_PAGES[path].loaded.flatMap((club: DemoScenario) =>
+        [false, true].map((firstVisit) => ({
+          path,
+          theme,
+          basemap: null,
+          club,
+          firstVisit,
+        })),
+      ),
+    ),
   ),
-  // A stored Topo in daylight: the map's place is Topo's paper, not Hybrid's olive.
-  { path: 'club' as const, theme: 'light' as const, basemap: 'topo' },
 ];
 interface FirstPaintFrame {
   paintedAt: number | null;
@@ -1983,24 +2038,6 @@ interface FirstPaintFrame {
   /** The app's stylesheets are on (APP_STYLE_ATTRIBUTE: media="all"), as React draws. */
   appStyles: boolean;
 }
-/**
- * The pages whose boxes (STEADY_ATTRIBUTE) stand where they land from the first paint: their
- * names, those whose height is held too, and the demo clubs each is loaded as. Billing: a paid
- * club, a club on its free trial with its end near (the trial line and a notice), one set not to
- * renew (a notice) and one past due (the grace line and a notice). Stands and zones: the sample
- * club (as many stands as the placeholder's rows), its Zones card under them.
- */
-const STEADY_PAGES = {
-  billing: {
-    boxes: ['plan', 'invoices'],
-    heights: ['plan'],
-    loaded: ['active', 'trial', 'ending', 'pastDue'],
-  },
-  stands: { boxes: ['stands', 'zones'], heights: [], loaded: ['active'] },
-} as const satisfies Record<
-  string,
-  { boxes: readonly string[]; heights: readonly string[]; loaded: readonly DemoScenario[] }
->;
 type SteadyPath = keyof typeof STEADY_PAGES;
 const isSteady = (path: string): path is SteadyPath => path in STEADY_PAGES;
 /** A page's steady boxes by name, where they stand (null: not drawn). */
@@ -2055,13 +2092,22 @@ async function firstPaintChecks(
   problems: string[],
 ) {
   for (const viewport of FIRST_PAINT_VIEWPORTS)
-    for (const { path, theme, basemap } of FIRST_PAINT_CASES) {
+    for (const { path, theme, basemap, club, firstVisit } of FIRST_PAINT_CASES) {
+      const label = `first-paint ${path}${basemap ? ` ${basemap}` : ''}${club ? ` ${club}` : ''}${firstVisit ? ' first-visit' : ''} ${viewport.name} ${THEMES[theme]}`;
+      // A steady page's club loaded first: where its boxes land, and what it keeps for its
+      // placeholder on this device (Billing's shape), as a cold load after a visit has it (on a
+      // first visit, nothing).
+      const loaded =
+        club && isSteady(path)
+          ? await loadedStage(open, origin, viewport, theme, path, club)
+          : null;
+      const kept = firstVisit ? {} : loaded?.kept;
       const { context, page } = await open(viewport);
-      const label = `first-paint ${path}${basemap ? ` ${basemap}` : ''} ${viewport.name} ${THEMES[theme]}`;
       const stored: Record<string, string> = {
         [THEME_STORAGE_KEY]: theme,
         [SECURE_KEYS.webClubRefreshToken]: 'kept',
         ...(basemap ? { [LAYERS_STORAGE_KEY]: JSON.stringify({ basemap }) } : {}),
+        ...kept,
       };
       await context.addInitScript(
         `try { for (const [k, v] of Object.entries(${JSON.stringify(stored)})) localStorage.setItem(k, v); } catch {}
@@ -2139,12 +2185,19 @@ async function firstPaintChecks(
           if (desktop && sample.rows === 0)
             problems.push(`${label}: no Needs you rows beside the map`);
         }
-        if (isSteady(path)) {
-          const missing = STEADY_PAGES[path].boxes.filter((name) => !sample!.steady[name]);
-          if (missing.length)
-            problems.push(`${label}: the placeholder draws no ${missing.join(' or ')} card`);
-          await steadyChecks(open, origin, viewport, theme, label, path, sample.steady, problems);
-        }
+        if (loaded && isSteady(path))
+          await steadyChecks(
+            open,
+            origin,
+            viewport,
+            theme,
+            label,
+            path,
+            loaded,
+            firstVisit,
+            sample.steady,
+            problems,
+          );
         firstPaintReport.push(
           `${label}: first paint at ${sample.paintedAt} ms, sampled at ${sample.at} ms, React drew at ${frames.at(-1)?.at} ms (app styles on: ${frames.at(-1)?.appStyles})`,
         );
@@ -2157,12 +2210,44 @@ async function firstPaintChecks(
 const firstPaintReport: string[] = [];
 
 /**
+ * A steady page loaded as demo club `club`: its boxes where they land, and the browser storage it
+ * keeps for its placeholder (KEPT_FOR_PLACEHOLDER), which a cold load then reads.
+ */
+async function loadedStage(
+  open: Parameters<typeof firstPaintChecks>[0],
+  origin: string,
+  viewport: Viewport,
+  theme: keyof typeof THEMES,
+  path: SteadyPath,
+  club: DemoScenario,
+): Promise<{ club: DemoScenario; boxes: SteadyBoxes; kept: Record<string, string> }> {
+  const { context, page } = await open(viewport);
+  await context.addInitScript(
+    `try { localStorage.setItem(${JSON.stringify(THEME_STORAGE_KEY)}, ${JSON.stringify(theme)}); } catch {}`,
+  );
+  await page.goto(`${origin}${ADMIN_PATH}?demo=${club}#/${path}`);
+  await page.waitForSelector('h1');
+  // Loaded: the page's own boxes, not its placeholder's.
+  await page.waitForSelector(`[${STEADY_ATTRIBUTE}]:not([data-shape])`);
+  await page.waitForTimeout(300);
+  const boxes = await page.evaluate<SteadyBoxes>(STEADY_BOXES('document'));
+  const kept = await page.evaluate<Record<string, string>>(
+    `Object.fromEntries(Object.keys(localStorage).filter((k) => ${JSON.stringify(KEPT_FOR_PLACEHOLDER)}.some((p) => k.startsWith(p))).map((k) => [k, localStorage.getItem(k)]))`,
+  );
+  await context.close();
+  return { club, boxes, kept };
+}
+
+/**
  * A page's cards stand still from the first paint to its data (UI review 2026-12-09, round 3:
  * Billing's Invoices card moved 37 px when the title drew and 103 px when the data came; round
  * 4: a trial or a notice moved Billing's, and Stands and zones' moved 24 px beside the sidebar
- * and 88 px on a phone): the first paint's tops (`first`, sampled above) must equal the tops with
- * the page's title drawn and its data loading (the `loading` demo) and with each of its demo
- * clubs loaded (STEADY_PAGES), and the heights it holds too.
+ * and 88 px on a phone): with what the page kept on this device from its last load (`loaded`),
+ * the first paint's boxes (`first`, sampled above) and those with the page's title drawn over its
+ * placeholder (the `loading` demo) must stand where the club's land, the heights it holds too.
+ * On a first visit (`firstVisit`: nothing kept) the page does not know the club's shape: Billing
+ * draws no card at either stage (they come in where they land when the data does), and Stands and
+ * zones' first visit shape is reported, not held.
  */
 async function steadyChecks(
   open: Parameters<typeof firstPaintChecks>[0],
@@ -2171,28 +2256,35 @@ async function steadyChecks(
   theme: keyof typeof THEMES,
   label: string,
   path: SteadyPath,
+  loaded: Awaited<ReturnType<typeof loadedStage>>,
+  firstVisit: boolean,
   first: SteadyBoxes,
   problems: string[],
 ) {
-  const { boxes, heights, loaded } = STEADY_PAGES[path];
-  const stages: [string, SteadyBoxes][] = [['first paint', first]];
-  const boxOf = (name: string) => `[${STEADY_ATTRIBUTE}="${name}"]`;
-  for (const [stage, scenario, ready] of [
-    // The page's own title over its placeholder (the shell's has none).
-    ['title drawn', 'loading', `${boxOf(boxes[0])}[data-shape]`],
-    ...loaded.map((club) => [`loaded (${club})`, club, `${boxOf(boxes[0])}:not([data-shape])`]),
-  ] as const) {
-    const { context, page } = await open(viewport);
-    await context.addInitScript(
-      `try { localStorage.setItem(${JSON.stringify(THEME_STORAGE_KEY)}, ${JSON.stringify(theme)}); } catch {}`,
-    );
-    await page.goto(`${origin}${ADMIN_PATH}?demo=${scenario}#/${path}`);
-    await page.waitForSelector('h1');
-    await page.waitForSelector(ready);
-    await page.waitForTimeout(300);
-    stages.push([stage, await page.evaluate<SteadyBoxes>(STEADY_BOXES('document'))]);
-    await context.close();
-  }
+  const { boxes, heights } = STEADY_PAGES[path];
+  const { context, page } = await open(viewport);
+  const kept = firstVisit ? {} : loaded.kept;
+  await context.addInitScript(
+    `try { for (const [k, v] of Object.entries(${JSON.stringify({ [THEME_STORAGE_KEY]: theme, ...kept })})) localStorage.setItem(k, v); } catch {}`,
+  );
+  // The page's own title over its placeholder (the shell's has none).
+  await page.goto(`${origin}${ADMIN_PATH}?demo=loading#/${path}`);
+  await page.waitForSelector('h1');
+  const noCards = firstVisit && STEADY_PAGES[path].firstVisit === 'noCards';
+  // A first visit's Billing placeholder is the title alone: its (empty) loading box is in the page.
+  if (noCards)
+    await page.waitForFunction(`!!document.querySelector('[data-slot="loading"]')`, undefined, {
+      timeout: 30000,
+    });
+  else await page.waitForSelector(`[data-slot="loading"] [${STEADY_ATTRIBUTE}]`);
+  await page.waitForTimeout(300);
+  const title = await page.evaluate<SteadyBoxes>(STEADY_BOXES('document'));
+  await context.close();
+  const stages: [string, SteadyBoxes][] = [
+    ['first paint', first],
+    ['title drawn', title],
+    [`loaded (${loaded.club})`, loaded.boxes],
+  ];
   const say = (at: SteadyBoxes) =>
     boxes
       .map(
@@ -2200,10 +2292,18 @@ async function steadyChecks(
           `${name} ${at[name]?.top ?? '-'}${(heights as readonly string[]).includes(name) ? `/${at[name]?.height ?? '-'}` : ''}`,
       )
       .join(', ');
-  const [, want] = stages.find(([stage]) => stage.startsWith('loaded'))!;
+  const want = loaded.boxes;
+  if (!boxes.some((name) => want[name]))
+    problems.push(`${label}: the loaded page draws none of ${boxes.join(', ')}`);
   for (const [stage, at] of stages)
     for (const name of boxes)
-      if (
+      if (firstVisit && STEADY_PAGES[path].firstVisit === 'mayMove') continue;
+      else if (noCards && stage !== stages.at(-1)![0]) {
+        if (at[name])
+          problems.push(
+            `${label}: the ${name} card is drawn at ${stage} (${say(at)}) on a first visit, a guess at a shape not yet known`,
+          );
+      } else if (
         at[name]?.top !== want[name]?.top ||
         ((heights as readonly string[]).includes(name) && at[name]?.height !== want[name]?.height)
       )

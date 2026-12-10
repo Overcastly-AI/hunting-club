@@ -349,7 +349,7 @@
   --color-hud: var(--hud);
   --color-hud-border: var(--hud-border);
   --color-scrim: var(--scrim);
-  --font-sans: 'Archivo', ui-sans-serif, system-ui, sans-serif;
+  --font-sans: 'Archivo', 'Archivo fallback', ui-sans-serif, system-ui, sans-serif;
   --font-weight-normal: 400;
   --font-weight-medium: 500;
   --font-weight-semibold: 600;

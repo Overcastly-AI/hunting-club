@@ -16,9 +16,11 @@ import {
 } from './theme';
 import {
   fontAxisLimits,
+  fontFallback,
   fontFamily,
   fontWidth,
   textScale,
+  webFontStack,
   type TextScaleEntry,
   type TextStyleName,
 } from './type';
@@ -229,7 +231,7 @@ export function themeBootstrapJs(): string {
 export function textStyleCss(entry: TextScaleEntry): string {
   const width = entry.width ?? fontWidth.normal;
   return [
-    `font-family: '${fontFamily}', sans-serif`,
+    `font-family: ${webFontStack}`,
     `font-weight: ${entry.weight}`,
     `font-stretch: ${width}%`,
     `font-size: ${rem(entry.size)}`,
@@ -280,6 +282,7 @@ export function textClasses(): string {
 export function baseCss(fontUrl: string): string {
   return [
     fontFaceCss(fontUrl),
+    fontFallbackCss(),
     rootVariablesCss(),
     themeCss(),
     mapStyleGroundCss(),
@@ -298,6 +301,24 @@ export function fontFaceCss(url: string): string {
   font-stretch: ${fontAxisLimits.width.min}% ${fontAxisLimits.width.max}%;
   font-display: swap;
 }`;
+}
+
+/** Archivo's stand-in faces (fontFallback): local fonts, so nothing to fetch. */
+export function fontFallbackCss(): string {
+  const pct = (n: number) => `${Math.round(n * 10000) / 100}%`;
+  return fontFallback.faces
+    .map(
+      (face) => `@font-face {
+  font-family: '${fontFallback.family}';
+  src: ${face.local.map((name) => `local('${name}')`).join(', ')};
+  font-weight: ${face.weight.join(' ')};
+  size-adjust: ${pct(face.sizeAdjust)};
+  ascent-override: ${pct(fontFallback.ascent / face.sizeAdjust)};
+  descent-override: ${pct(fontFallback.descent / face.sizeAdjust)};
+  line-gap-override: 0%;
+}`,
+    )
+    .join('\n');
 }
 
 /** Matches the fingerprinted font file name, for the preload link. */

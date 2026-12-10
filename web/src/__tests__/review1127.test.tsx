@@ -22,6 +22,7 @@ import { SKELETON_DELAY_MS } from '../components/Loading';
 import { CUSTOM_RANGE } from '../pages/Harvests';
 import { SAMPLE_PACK } from '@huntclub/shared/sample';
 import { openAt, renderSignedIn } from '../testing/app';
+import { rememberBillingShape } from '../billingShape';
 import { BILLING_GRID, PAGE_GUTTER_X, SHELL_INSET } from '../shell/layout';
 import { STEADY_ATTRIBUTE } from '../components/shapes';
 import { ShellSkeleton } from '../shell/ShellSkeleton';
@@ -140,6 +141,13 @@ const inPageGutters = (el: Element) => {
 /** Stands and zones' placeholder tables (drawn once the delay is over), beside its map. */
 const placesList = (el: Element) => el.querySelector('[data-shape="places-list"]');
 
+/**
+ * A paid club this device has seen, so Billing's placeholder draws its cards (with none it
+ * draws none: billing.test.tsx).
+ */
+const rememberPaidClub = () =>
+  rememberBillingShape('club', { plan: 'paid', notice: null, offer: null });
+
 describe('loading', () => {
   afterEach(() => vi.useRealTimers());
 
@@ -153,6 +161,7 @@ describe('loading', () => {
   ])(
     'shows nothing for 200 ms, then the %s skeleton, with a polite status throughout',
     (layout, shape) => {
+      rememberPaidClub();
       vi.useFakeTimers();
       const { container } = render(<Loading layout={layout} />);
       const status = within(container).getByRole('status');
@@ -216,10 +225,12 @@ describe('loading', () => {
   });
 
   it("draws Billing's plan card beside its invoices, in the page's own grid", () => {
+    rememberPaidClub();
     vi.useFakeTimers();
     const { container } = render(<Loading layout="billing" />);
     act(() => vi.advanceTimersByTime(SKELETON_DELAY_MS));
-    const grid = container.querySelector<HTMLElement>('[data-shape="billing"]')!;
+    // Under what needs attention (a paid club: none).
+    const grid = container.querySelector<HTMLElement>('[data-shape="billing"] > :last-child')!;
     for (const c of BILLING_GRID.split(' ')) expect(grid.classList).toContain(c);
     expect(
       [...grid.querySelectorAll(`[${STEADY_ATTRIBUTE}]`)].map((card) =>
@@ -244,6 +255,7 @@ describe('loading', () => {
   it.each(PAGES.map((p) => p.path))(
     'keeps every placeholder on %s in the page gutters while it loads',
     async (path) => {
+      rememberPaidClub();
       const client = fakeClubClient(sampleData());
       for (const [name, value] of Object.entries(client))
         if (typeof value === 'function')

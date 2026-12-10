@@ -12,7 +12,7 @@ import {
   type ThemeEffects,
   type ThemeName,
 } from './theme';
-import { fontFamily, textScale } from './type';
+import { textScale, webFontStack } from './type';
 
 /**
  * Each theme token's shadcn variable(s), one to one (redesign spec 1.2). The first name is the
@@ -490,7 +490,7 @@ function tailwindTheme(): Record<string, string> {
     const name = UI_EFFECT_VARIABLES[k];
     t[`--color-${name}`] = `var(--${name})`;
   }
-  t['--font-sans'] = `'${fontFamily}', ui-sans-serif, system-ui, sans-serif`;
+  t['--font-sans'] = webFontStack;
   for (const [name, w] of Object.entries(uiFontWeight)) t[`--font-weight-${name}`] = String(w);
   for (const [name, s] of Object.entries(uiTextScale) as [UiTextStyleName, UiTextStyle][]) {
     const v = uiTextVariable(name);

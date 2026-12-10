@@ -14,6 +14,38 @@
  */
 export const fontFamily = 'Archivo';
 
+/**
+ * Archivo's stand-in while its file loads on the web (font-display: swap): the system's Arial
+ * (Helvetica on iOS, Liberation Sans on Linux, the same widths) scaled to Archivo's, so text wraps
+ * the same before and after the swap and a placeholder drawn first stands as tall as the page
+ * (UI review 2026-12-09, round 4: Billing's first paint wrapped the Subscribe card's lines in the
+ * system font and its Invoices card dropped 24-42 px). Each face covers a weight range with
+ * Arial's regular or bold cut, at the size that matches Archivo's laid-out width for that range's
+ * text: titles run 0.953 of Arial Bold's; body lines 0.976-0.981 of Arial's, and 0.983-0.986
+ * wraps every Billing state's lines as Archivo does at widths 320 to 1440 (measured in Chromium).
+ */
+export const fontFallback = {
+  family: `${fontFamily} fallback`,
+  /** Archivo's ascent and descent per em (its hhea table), which the stand-in takes on. */
+  ascent: 0.878,
+  descent: 0.21,
+  faces: [
+    {
+      weight: [100, 599],
+      local: ['Arial', 'ArialMT', 'Helvetica', 'Liberation Sans', 'Arimo'],
+      sizeAdjust: 0.984,
+    },
+    {
+      weight: [600, 900],
+      local: ['Arial Bold', 'Arial-BoldMT', 'Helvetica Bold', 'Liberation Sans Bold', 'Arimo Bold'],
+      sizeAdjust: 0.955,
+    },
+  ],
+} as const;
+
+/** The web's font-family list: Archivo, its stand-in, then the system's. */
+export const webFontStack = `'${fontFamily}', '${fontFallback.family}', ui-sans-serif, system-ui, sans-serif`;
+
 /** Weights the design system uses (450–800). */
 export const fontWeight = {
   /** Body text. */
