@@ -11,13 +11,15 @@ describe('privacy and terms copy', () => {
     const privacy = text(privacyPolicy);
     expect(privacy).toMatch(/you have no account, and nothing about you is stored on our servers/);
     expect(privacy).toMatch(
-      /shared only while you are checked in\. When you are not checked in, nothing is shared/,
+      /shared only while you are checked in or while your Ask for a Hand is open\. Otherwise, nothing is shared/,
     );
     expect(privacy).not.toMatch(/unless you change that in settings/);
     expect(privacy).toMatch(/over the radio mesh/);
-    expect(privacy).toContain(`AWS) in the ${CLOUD_ENVIRONMENTS.dev.region} region`);
+    expect(privacy).toContain(`AWS) in their ${CLOUD_ENVIRONMENTS.dev.region} data centers`);
     expect(privacy).toMatch(/Stripe/);
-    expect(privacy).toMatch(/Channel keys and message bodies are never written to logs/);
+    expect(privacy).toMatch(
+      /What your messages say, and the secrets that encrypt them, are never written to logs/,
+    );
     expect(privacy).toMatch(/Ask your club admin/);
   });
 

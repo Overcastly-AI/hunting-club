@@ -20,7 +20,7 @@ Build a phone app that pairs over Bluetooth with low-cost Meshtastic LoRa radios
 
 1. Works with zero cell service. Cloud features are extras, never required in the field.
 2. **Everything that travels over the Meshtastic mesh is free, forever.** Paid features are the cloud and club-admin layer only.
-3. **Free users cost us close to nothing.** Free users have no account and never call our backend. Their maps come straight from public USGS servers.
+3. **Free users cost us close to nothing.** Free users have no account and never call our backend (the club API and its Lambdas). Their basemaps come straight from public servers (USGS imagery and the other public map services in "Basemap data"); the contours and public land come from our tile host (owner decision D4, see docs/STATUS.md). The tile host is static CloudFront hosting of map tiles only (it also mirrors the public tiles for the web): no account, no sign-in, no club API and no Lambda.
 4. **Safety is never behind a paywall.** If a club's subscription lapses, Ask for a Hand, overdue alerts and the mesh keep working; only the club's shared setup and admin tools freeze.
 5. If you can scan a QR code, you can use it. No channels, keys or radio settings in the normal UI.
 6. Large text, large buttons and a word label on every control.
@@ -84,12 +84,14 @@ Everything that matters in the field travels over the LoRa mesh, with no server 
         ┆ club users only, only when online
         ├┄ AWS DynamoDB (on-demand, always-free tier) + Cognito (sign-in)
         └┄ AWS
-            ├─ S3 + CloudFront: web admin + checkout page, club map packs, DB backups
+            ├─ S3 + CloudFront: web admin + checkout page, club map packs, DB backups,
+            │    tile host (map tiles only, read by free users too: D4)
             ├─ Lambda (function URLs, no API Gateway): Stripe webhook, club
             │    provisioning, signed entitlements, map-pack builds, backups
             └─ EventBridge Scheduler: daily jobs (subscription expiry, keep-alive, backup)
 
- Free users ┄┄ USGS public tile servers (map downloads; no traffic to us)
+ Free users ┄┄ USGS and other public tile servers, and our CloudFront tile host
+              (map tiles only: no account, no club API, no Lambda)
 ```
 
 **Components**
@@ -105,7 +107,7 @@ Everything that matters in the field travels over the LoRa mesh, with no server 
 
 | Item | Expected cost at launch |
 |---|---|
-| Free users | ~$0 (no backend calls; maps from USGS) |
+| Free users | ~$0 (no account, no club API or Lambda calls; basemaps from USGS and other public servers; contours and public land from our CloudFront tile host, pay-per-use cents) |
 | DynamoDB + Cognito | $0 (always-free: 25 GB DynamoDB; Cognito free to 10,000 monthly users) |
 | Lambda, CloudFront, EventBridge | $0 within always-free tiers |
 | S3 | Cents per month |

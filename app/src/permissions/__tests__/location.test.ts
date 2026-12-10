@@ -274,3 +274,13 @@ describe('iOS "Allow Once" (the real status, read each time)', () => {
     await expect(phoneFix()).resolves.toEqual({ ...HERE, altitude: 300, time: at });
   });
 });
+
+describe('why the app asks for location (iOS prompt and in-app explanation, both phones)', () => {
+  it('says when it is shared: while checked in or while your Ask for a Hand is open', () => {
+    const why = LOCATION_PERMISSION_COPY.askBody;
+    expect(why).toMatch(/only while you are checked in or while your Ask for a Hand is open/);
+    // Not "stays on this phone unless you are checked in": an open Ask for a Hand shares it too.
+    expect(why).not.toMatch(/stays on this phone/);
+    expect(why).not.toMatch(/\b(911|emergency|SOS)\b/i);
+  });
+});
