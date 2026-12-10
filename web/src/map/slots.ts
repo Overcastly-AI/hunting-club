@@ -42,6 +42,8 @@ export const MAP_SLOTS = {
   standHit: 'stand-hit',
   standLabel: 'stand-label',
   footer: 'map-footer',
+  /** The scale bar's and its length's translucent backing (mapChrome.scale.backing). */
+  scaleBacking: 'map-scale-backing',
   credit: 'map-credit',
   /** The legend chips of the layers on, bottom left over the footer line (one `data-legend` each). */
   legend: 'map-legend',

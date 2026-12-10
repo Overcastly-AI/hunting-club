@@ -666,6 +666,9 @@ Owner rule (2026-11-26): Grok Bot runs UAT and reviews UI decisions by email. Ev
 
 | Date | Thread / subject | Finding | Decision | PR |
 |---|---|---|---|---|
+| 2026-12-10 | UI Director: web review of #361, #363, #365 (dev) | No regression; the web stays signed off | Signed off | #361, #363, #365 |
+| 2026-12-10 | UI Director: web review of #361, #363, #365 (dev) | Nice to have: at 375 px the map credit wraps to two lines, so "contributors" sits beside the scale and crowds the (i) button | Accepted. The shared `fitCredit` keeps the credit to one line, else collapses it to "©" and the (i) button (48 px target); the credit sits 8 px (`mapChrome.footer.gap`) clear of the scale. Web and app (iOS, Android) alike. Shots in docs/redesign/ui-1210/ | branch `map-footer` |
+| 2026-12-10 | UI Director: web review of #361, #363, #365 (dev) | Nice to have: on the desktop aerial, place labels run under the scale bar and are hard to read | Accepted. The scale bar and its length sit on a translucent backing (`mapChrome.scale.backing`: 4 px pad, small radius), the new `mapBacking` theme token (plate at `MAP_BACKING_ALPHA`, light, dark and red) on the web and the map picture's `backing` in the app; text stays 13 px, 4.5:1 over every basemap | branch `map-footer` |
 | 2026-12-10 | UAT retest: Deploy dev runs 206-207 (#361, #363) | 0 new issues; no regressions from the DRY refactors | Closed | — |
 | 2026-12-10 | UAT retest: Deploy dev runs 199-205 | 0 new issues. The Stands and zones Zones card jump (Polish, 2026-12-09) is fixed: it holds on reload at 1280, 375 and 390 px, in WebKit and Chromium. A shift on a true first load is expected | Closed (verified fixed) | #346 |
 | 2026-12-10 | UAT retest: Deploy dev runs 199-205 | On a true first visit, the Billing Invoices card moves 20 px on phones (below the fold) | Accepted as is, as the UI Director already did | #349 |

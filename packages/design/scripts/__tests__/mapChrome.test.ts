@@ -10,7 +10,8 @@ import {
 } from '../../src/colors';
 import { blendOver, contrastRatio, MIN_TEXT_CONTRAST } from '../../src/contrast';
 import { mapChromeVariables, rootVariablesCss, SHORT_MEDIA } from '../../src/css';
-import { HUD_ALPHA, themes } from '../../src/theme';
+import { HUD_ALPHA, HUD_WORST_GROUND, MAP_BACKING_ALPHA, themes } from '../../src/theme';
+import { THEME_NAMES } from '../../src/themeNames';
 import { fitText, fontSize, fontWeight, textScale } from '../../src/type';
 import {
   chromePinned,
@@ -54,12 +55,15 @@ import { uiControl } from '../../src/ui';
 import {
   breakpoints,
   isShortWindow,
+  radii,
   MOBILE_TAB_BAR_HEIGHT,
   SHORT_WINDOW,
   sizes,
 } from '../../src/sizes';
 
 /** USGS Topo's paper and its tint for wooded land: the lightest grounds a map mark crosses. */
+/** A `#RRGGBBAA` colour. */
+const HEX_ALPHA = /^#[0-9A-F]{8}$/i;
 const TOPO_GROUNDS = ['#FFFFFF', '#F4F2EC', '#D3E9C8'];
 /** The darkest: the aerial's fields, timber and water, and black imagery. */
 const DARK_GROUNDS = [basemapSwatch.field, mapPlanColors.mapGround, basemapSwatch.water, '#000000'];
@@ -222,10 +226,11 @@ describe('mapChrome spec', () => {
   });
 });
 
+/** A `#RRGGBBAA` colour (an effect, a picture's backing) as seen over `ground`. */
+const over = (rgba: string, ground: string) =>
+  blendOver(rgba.slice(0, 7), ground, parseInt(rgba.slice(7, 9), 16) / 255);
+
 describe("a legend's head (its name and the safety note)", () => {
-  /** A `#RRGGBBAA` effect colour as seen over `ground`. */
-  const over = (rgba: string, ground: string) =>
-    blendOver(rgba.slice(0, 7), ground, parseInt(rgba.slice(7, 9), 16) / 255);
   const { head } = mapChrome.legend;
 
   it('is the HUD, the theme plate at HUD_ALPHA, so the app and the web draw one surface', () => {
@@ -247,6 +252,64 @@ describe("a legend's head (its name and the safety note)", () => {
         ).toBeGreaterThanOrEqual(MIN_TEXT_CONTRAST);
     },
   );
+});
+
+describe("the footer's scale backing (UI Director's review, 2026-12-10)", () => {
+  const { backing } = mapChrome.scale;
+  const alpha = (rgba: string) => parseInt(rgba.slice(7, 9), 16) / 255;
+
+  it('pads the bar and its length 4 px on a small radius, the credit 8 px clear of it', () => {
+    expect(backing.pad).toBe(4);
+    expect(backing.radius).toBe(radii.sm);
+    expect(mapChrome.footer.gap).toBeGreaterThanOrEqual(8);
+  });
+
+  it('is translucent: the theme plate (and the app picture its halo) at MAP_BACKING_ALPHA', () => {
+    expect(backing.surface).toBe('mapBacking');
+    expect(MAP_BACKING_ALPHA).toBeLessThan(HUD_ALPHA);
+    for (const name of THEME_NAMES) {
+      const theme = themes[name];
+      expect(theme.effects[backing.surface]).toMatch(HEX_ALPHA);
+      expect(over(theme.effects[backing.surface], '#000000')).toBe(
+        blendOver(theme.colors.plate, '#000000', MAP_BACKING_ALPHA),
+      );
+      const picture = mapPictures[name];
+      expect(picture.backing).toMatch(HEX_ALPHA);
+      expect(picture.backing.slice(0, 7)).toBe(picture.halo);
+      expect(alpha(picture.backing)).toBeCloseTo(MAP_BACKING_ALPHA, 2);
+    }
+  });
+
+  it.each(['dark', 'light'] as const)(
+    'keeps the scale words 4.5:1 or better over every basemap in the %s theme, web and app',
+    (name) => {
+      const theme = themes[name];
+      const picture = mapPictures[name];
+      for (const ground of [...TOPO_GROUNDS, ...DARK_GROUNDS]) {
+        // The web: the theme's text on its map backing.
+        expect(
+          contrastRatio(theme.colors.text, over(theme.effects[backing.surface], ground)),
+        ).toBeGreaterThanOrEqual(MIN_TEXT_CONTRAST);
+        // The app: the map picture's text on its backing.
+        expect(contrastRatio(picture.text, over(picture.backing, ground))).toBeGreaterThanOrEqual(
+          MIN_TEXT_CONTRAST,
+        );
+      }
+    },
+  );
+
+  it('keeps the scale words readable in red light over its dimmed imagery', () => {
+    const picture = mapPictures.red;
+    expect(
+      contrastRatio(picture.text, over(picture.backing, HUD_WORST_GROUND.red)),
+    ).toBeGreaterThanOrEqual(MIN_TEXT_CONTRAST);
+    expect(
+      contrastRatio(
+        themes.red.colors.text,
+        over(themes.red.effects[backing.surface], HUD_WORST_GROUND.red),
+      ),
+    ).toBeGreaterThanOrEqual(MIN_TEXT_CONTRAST);
+  });
 });
 
 describe('the property line', () => {

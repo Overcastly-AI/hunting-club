@@ -78,10 +78,10 @@ describe('fitting the credit', () => {
   /** A measure of 7 px a character: every width below is easy to read off. */
   const seven = (text: string) => text.length * 7;
 
-  it('draws at the map text size, at most two lines', () => {
+  it('draws at the map text size, on one line', () => {
     expect(CREDIT_FIT.px).toBe(basemapText.min);
     expect(CREDIT_FIT.px).toBeGreaterThanOrEqual(13);
-    expect(CREDIT_FIT.maxLines).toBe(2);
+    expect(CREDIT_FIT.maxLines).toBe(1);
   });
 
   it('takes the whole credit on one line where it fits (a desktop)', () => {
@@ -89,26 +89,21 @@ describe('fitting the credit', () => {
     expect(fit).toEqual({ form: 'full', lines: [creditLine(hybrid, 'full')] });
   });
 
-  it('then the short one on one line, then either over two lines, then collapses', () => {
+  it('then the short one on one line, then collapses: never a second line', () => {
     const short = creditLine(hybrid, 'short');
     // A short credit leaves room for its info button.
     expect(fitCredit(hybrid, seven(short) + CREDIT_FIT.info, seven)).toEqual({
       form: 'short',
       lines: [short],
     });
-    expect(fitCredit(hybrid, seven(short), seven).lines).toHaveLength(2);
-    // Topo's short credit is near its whole one: over two lines the whole one wins.
+    // Where the short one and its button do not fit on one line, the credit collapses to the
+    // info button (UI Director's review, 2026-12-10: a second line crowded the scale at 375).
+    expect(fitCredit(hybrid, seven(short), seven)).toEqual({ form: 'collapsed', lines: [] });
     const topo = mapCredits(chooseBasemap(DEFAULT_LAYER_CHOICES, 'topo'));
-    expect(fitCredit(topo, 200, seven)).toEqual({
-      form: 'full',
-      lines: ['OpenFreeMap © OpenMapTiles ©', 'OpenStreetMap, Tilezen'],
-    });
-    const shortTwo = fitCredit(hybrid, 250, seven);
-    expect(shortTwo).toEqual({
-      form: 'short',
-      lines: ['USGS, © OpenMapTiles © OSM', 'contributors'],
-    });
-    expect(fitCredit(hybrid, 60, seven)).toEqual({ form: 'collapsed', lines: [] });
+    expect(fitCredit(topo, 200, seven)).toEqual({ form: 'collapsed', lines: [] });
+    expect(fitCredit(hybrid, 250, seven)).toEqual({ form: 'collapsed', lines: [] });
+    for (let width = 40; width <= 1000; width += 10)
+      expect(fitCredit(hybrid, width, seven).lines.length).toBeLessThanOrEqual(1);
   });
 
   it('offers every credit in full by an info button wherever the line is not whole', () => {
@@ -117,21 +112,27 @@ describe('fitting the credit', () => {
     expect(creditHasInfo(fitCredit(hybrid, 60, seven))).toBe(true);
   });
 
-  it('fits every layer on at a 390 px phone, flat and tilted, never past its width', () => {
-    // The room on a 390 px map: less the insets, and flat the scale and its length (~130 px).
-    for (const basemap of BASEMAP_LAYER_IDS)
-      for (const tilted of [false, true]) {
-        const room = 390 - 2 * 12 - (tilted ? 0 : 130);
-        const credits = mapCredits(everything(basemap), { tilted });
-        const fit = fitCredit(credits, room);
-        expect(fit.form).not.toBe('collapsed');
-        expect(fit.lines.length).toBeLessThanOrEqual(CREDIT_FIT.maxLines);
-        for (const line of fit.lines) expect(estimateCreditWidth(line)).toBeLessThanOrEqual(room);
-        // The info button fits after a short credit's last line.
-        const last = fit.lines[fit.lines.length - 1];
-        if (creditHasInfo(fit) && last)
-          expect(estimateCreditWidth(last) + CREDIT_FIT.info).toBeLessThanOrEqual(room);
-      }
+  it('collapses to the info button beside the scale on a 375 px phone', () => {
+    // The room on a 375 px map: less the insets, the scale, its length and its backing (~140 px).
+    expect(fitCredit(hybrid, 375 - 2 * 12 - 140)).toEqual({ form: 'collapsed', lines: [] });
+    expect(creditHasInfo(fitCredit(hybrid, 375 - 2 * 12 - 140))).toBe(true);
+  });
+
+  it('fits every layer on at a 375 and a 390 px phone, flat and tilted, on one line or as the info button', () => {
+    // The room on the map: less the insets, and flat the scale, its length and its backing.
+    for (const phone of [375, 390])
+      for (const basemap of BASEMAP_LAYER_IDS)
+        for (const tilted of [false, true]) {
+          const room = phone - 2 * 12 - (tilted ? 0 : 140);
+          const credits = mapCredits(everything(basemap), { tilted });
+          const fit = fitCredit(credits, room);
+          expect(fit.lines.length).toBeLessThanOrEqual(CREDIT_FIT.maxLines);
+          for (const line of fit.lines) expect(estimateCreditWidth(line)).toBeLessThanOrEqual(room);
+          // The info button fits after a short credit's last line.
+          const last = fit.lines[fit.lines.length - 1];
+          if (creditHasInfo(fit) && last)
+            expect(estimateCreditWidth(last) + CREDIT_FIT.info).toBeLessThanOrEqual(room);
+        }
   });
 
   it('draws nothing where nothing is credited', () => {

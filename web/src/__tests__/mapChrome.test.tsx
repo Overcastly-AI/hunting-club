@@ -593,13 +593,13 @@ describe('the icon stack', () => {
         },
       });
     try {
-      drawnAt(20);
+      drawnAt(12);
       const { unmount } = await renderSignedIn();
       await waitFor(() =>
         expect(shownCredit(document)).toEqual(creditOf(CLUB_MAP_LAYER_CHOICES, null, 'short')),
       );
       unmount();
-      // Too wide even over two lines: "©" and an info button listing every credit.
+      // Too wide even for the short credit on its one line: "©" and an info button listing every credit.
       drawnAt(200);
       await renderSignedIn();
       const info = await screen.findByRole('button', { name: CREDIT_WORDS.button });
@@ -611,6 +611,37 @@ describe('the icon stack', () => {
     } finally {
       delete (SVGElement.prototype as { getComputedTextLength?: unknown }).getComputedTextLength;
       vi.unstubAllGlobals();
+    }
+  });
+
+  it('backs the scale bar and its length on the map backing, the credit 8 px clear of it', async () => {
+    desktop();
+    Object.defineProperty(SVGElement.prototype, 'getComputedTextLength', {
+      configurable: true,
+      value(this: SVGElement) {
+        return (this.textContent ?? '').length * 7;
+      },
+    });
+    try {
+      await renderSignedIn();
+      const { pad, radius } = mapChrome.scale.backing;
+      const backing = await waitFor(() => document.querySelector(slot('scaleBacking'))!);
+      // A theme token (theme.css `--map-backing`), never a raw colour, on a small radius.
+      expect(backing.getAttribute('class')).toBe('fill-map-backing');
+      expect(backing.getAttribute('fill')).toBeNull();
+      expect(Number(backing.getAttribute('rx'))).toBe(radius);
+      expect(Number(backing.getAttribute('x'))).toBe(-pad);
+      const footer = document.querySelector(slot('footer'))!;
+      const [label, credit] = [...footer.querySelectorAll('text')];
+      // Round the bar and its length, `pad` px past the length's end.
+      const labelEnd = Number(label!.getAttribute('x')) + label!.textContent!.length * 7;
+      const right = -pad + Number(backing.getAttribute('width'));
+      expect(right).toBe(labelEnd + pad);
+      // The credit starts `footer.gap` (8 px) past the backing.
+      expect(Number(credit!.getAttribute('x')) - right).toBe(mapChrome.footer.gap);
+      expect(mapChrome.footer.gap).toBeGreaterThanOrEqual(8);
+    } finally {
+      delete (SVGElement.prototype as { getComputedTextLength?: unknown }).getComputedTextLength;
     }
   });
 

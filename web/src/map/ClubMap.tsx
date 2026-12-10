@@ -291,8 +291,19 @@ export const DRAW_PADDING = EDIT_PADDING;
 export const restPadding = (short: boolean) => (short ? DRAW_PADDING : FIT_PADDING);
 /** The scale bar (mapChrome.scale): it shares the footer line with its length and the credit. */
 const SCALE = mapChrome.scale;
-/** Gaps on the footer line: bar to its length, length to the credit, in px. */
-const FOOTER_GAP = { label: 6, credit: 12 };
+/**
+ * Gaps on the footer line, px: bar to its length, and its length to the credit (past the scale's
+ * backing, `mapChrome.footer.gap` clear of it).
+ */
+const FOOTER_GAP = { label: 6, credit: SCALE.backing.pad + mapChrome.footer.gap };
+/**
+ * The scale's backing round the bar and its length (mapChrome.scale.backing), px from the
+ * footer's baseline: up past the ticks and the length's capitals, down past its descenders.
+ */
+const SCALE_BACKING = {
+  top: Math.max(SCALE.tick, Math.ceil(CREDIT_FIT.px * 0.75)) + SCALE.backing.pad,
+  bottom: Math.ceil(CREDIT_FIT.px * 0.25) + SCALE.backing.pad,
+};
 /** Stand marker and label geometry (mapChrome.labels). */
 const LABEL = mapChrome.labels;
 /**
@@ -2307,7 +2318,7 @@ const CREDIT_LINE_HEIGHT = Math.round(CREDIT_FIT.px * 1.25);
 
 /**
  * The footer's credit fitted to the room right of the scale (mapCredit.ts `fitCredit`: whole,
- * short, over two lines, else "©" and the info button), measured with the footer's own text
+ * short, else "©" and the info button, always one line), measured with the footer's own text
  * before paint each time the credit, the scale's length or the map's width changes; where nothing
  * can be measured (no layout) by the shared estimate, which errs wide.
  */
@@ -2321,11 +2332,12 @@ function useCreditFit(
   /** Where nothing can be measured: the shared estimate, which errs wide. */
   const estimate = estimateCreditWidth;
   const fitFor = (measure: (text: string) => number) => {
-    const left = x + (scaleLabel === null ? 0 : measure(scaleLabel) + FOOTER_GAP.credit);
+    const labelWidth = scaleLabel === null ? 0 : measure(scaleLabel);
+    const left = x + (scaleLabel === null ? 0 : labelWidth + FOOTER_GAP.credit);
     const fit = fitCredit(credits, width - 2 * mapChrome.inset - left, measure);
     // The info button after a short credit's last line, or in place of a collapsed one.
     const last = fit.lines[fit.lines.length - 1];
-    return { left, fit, infoLeft: last === undefined ? left : left + measure(last) };
+    return { left, labelWidth, fit, infoLeft: last === undefined ? left : left + measure(last) };
   };
   const key = `${width} ${x} ${scaleLabel} ${credits.join()}`;
   const [measured, setMeasured] = useState<({ key: string } & ReturnType<typeof fitFor>) | null>(
@@ -2345,11 +2357,11 @@ function useCreditFit(
 }
 
 /**
- * The footer line (redesign spec 6.4): the scale bar, its length and the credit, bottom left, on
- * the map's halo with no box (no scale holds across a tilted map: only the credit then). The
- * credit takes one line, or two stacked up from the footer's baseline, never under 13 px; where
- * even two lines of the short credit do not fit it collapses to "©" and an info button listing
- * every credit. A sheet over the map lifts it by --map-footer-lift (MapSheet sets it, live while
+ * The footer line (redesign spec 6.4): the scale bar and its length on a translucent backing
+ * (mapChrome.scale.backing, the theme's `map-backing`, so they read where place labels run under
+ * them), then the credit on the map's halo, bottom left (no scale holds across a tilted map: only
+ * the credit then). The credit takes one line, never under 13 px; where even the short credit
+ * does not fit it collapses to "©" and an info button listing every credit. A sheet over the map lifts it by --map-footer-lift (MapSheet sets it, live while
  * dragging), so it rides the sheet's top with the clearance under it; beside a side sheet it
  * moves right (--map-footer-shift).
  */
@@ -2396,6 +2408,15 @@ function MapFooter(props: {
         >
           {tilted ? null : (
             <>
+              <rect
+                data-slot={MAP_SLOTS.scaleBacking}
+                x={-SCALE.backing.pad}
+                y={-SCALE_BACKING.top}
+                width={labelX + credit.labelWidth + 2 * SCALE.backing.pad}
+                height={SCALE_BACKING.top + SCALE_BACKING.bottom}
+                rx={SCALE.backing.radius}
+                className="fill-map-backing"
+              />
               <path
                 d={bar}
                 className="fill-none stroke-map-halo [stroke-linejoin:round]"
