@@ -3,6 +3,7 @@ import { ScrollView, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { makeUiStyles, spacing, uiText } from '../theme';
+import { KEYBOARD_SCROLL_PROPS } from '../ui';
 
 type Props = {
   title: string;
@@ -29,7 +30,7 @@ export function Screen({ title, description, scroll = true, children }: Props) {
   return (
     <SafeAreaView style={styles.safeArea} edges={['top', 'left', 'right']}>
       {scroll ? (
-        <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
+        <ScrollView {...KEYBOARD_SCROLL_PROPS} contentContainerStyle={styles.content}>
           {header}
           {children}
         </ScrollView>

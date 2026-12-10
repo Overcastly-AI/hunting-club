@@ -2,7 +2,7 @@ import { joinMeta, UI_BORDER_WIDTH } from '@huntclub/design';
 import { router } from 'expo-router';
 import { formatClockTime } from '@huntclub/shared';
 import { useContext, useEffect, useMemo, useRef, useState } from 'react';
-import { FlatList, KeyboardAvoidingView, Platform, ScrollView, Text, View } from 'react-native';
+import { FlatList, KeyboardAvoidingView, ScrollView, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import {
@@ -56,6 +56,7 @@ import {
   Alert,
   Button,
   Empty,
+  keyboardAvoidingBehavior,
   ListGroup,
   ListRow,
   ListRowIcon,
@@ -279,10 +280,7 @@ export function ChatScreen({ opening, onShow }: Props = {}) {
 
   return (
     <SafeAreaView style={styles.safe} edges={['top', 'left', 'right']}>
-      <KeyboardAvoidingView
-        style={styles.flex}
-        behavior={Platform.OS === 'ios' ? 'padding' : undefined}
-      >
+      <KeyboardAvoidingView style={styles.flex} behavior={keyboardAvoidingBehavior()}>
         <View style={styles.header}>
           <Text accessibilityRole="header" style={styles.title}>
             Chat
