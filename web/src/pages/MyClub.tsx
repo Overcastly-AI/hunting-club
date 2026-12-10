@@ -84,6 +84,7 @@ import {
   type StandDraft,
   type StandLift,
   type Subscription,
+  NO_CONNECTION,
 } from '@huntclub/shared';
 import { DOWNLOAD_PATH } from '@huntclub/shared/app';
 import { Alert, AlertDescription, AlertTitle } from '@huntclub/ui/components/alert';
@@ -1501,12 +1502,7 @@ function LocationSharing(props: {
     } catch (e) {
       // The club API's own refusal of Zone only (members' apps behind) is the same wait.
       if (e instanceof ClubApiRequestError && e.code === 'conflict') setWaiting(e.message);
-      else
-        setError(
-          isOffline(e)
-            ? 'No connection. Try again when you are online.'
-            : 'Could not change location sharing. Try again.',
-        );
+      else setError(isOffline(e) ? NO_CONNECTION : 'Could not change location sharing. Try again.');
     } finally {
       setBusy(false);
     }
@@ -1657,7 +1653,7 @@ function CreateClub(props: { api: ClubApi; onCreated: () => void }) {
     } catch (e) {
       setError(
         isOffline(e)
-          ? 'No connection. Try again when you are online.'
+          ? NO_CONNECTION
           : e instanceof ClubApiRequestError && e.code === 'club_limit'
             ? CLUB_LIMIT_REACHED
             : 'Could not create the club. Try again.',

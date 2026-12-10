@@ -70,7 +70,7 @@ import {
 import { RECOMMENDED_POSITION_CONFIG } from '../provisioning';
 import type { LatLon } from '../codec/appPort';
 import { FIRMWARE_ERRNO } from '../delivery';
-import { encodeUtf8 } from '../runtime';
+import { bytesEqual, encodeUtf8 } from '../runtime';
 
 type FromRadioInit = MessageInitShape<typeof Mesh.FromRadioSchema>;
 type MeshPacketInit = MessageInitShape<typeof Mesh.MeshPacketSchema>;
@@ -1288,12 +1288,6 @@ export class FakeAir {
     }
     return result;
   }
-}
-
-function bytesEqual(a: Uint8Array, b: Uint8Array): boolean {
-  if (a.length !== b.length) return false;
-  for (let i = 0; i < a.length; i++) if (a[i] !== b[i]) return false;
-  return true;
 }
 
 export type { AirPacket, AirReply };

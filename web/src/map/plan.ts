@@ -4,6 +4,7 @@
 // the plan lies exactly on them. Pure, so it is tested without a browser.
 import {
   EARTH_CIRCUMFERENCE_METRES,
+  FEET_PER_METRE,
   mercatorLonLat,
   mercatorXY,
   clubGroundBounds,
@@ -19,7 +20,6 @@ import {
   type Ring,
 } from '@huntclub/shared';
 
-const FEET_PER_METRE = 3.28084;
 const FEET_PER_MILE = 5280;
 
 /** What the plan draws: the property lines, zones and stands, in [lon, lat]. */

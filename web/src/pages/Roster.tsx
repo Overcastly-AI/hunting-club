@@ -11,6 +11,7 @@ import {
   type Invite,
   type Member,
   type MemberRole,
+  NO_CONNECTION,
 } from '@huntclub/shared';
 import { Alert, AlertDescription } from '@huntclub/ui/components/alert';
 import { Badge } from '@huntclub/ui/components/badge';
@@ -375,7 +376,7 @@ function clubQrFor({ channelSet, club }: JoinParts, invite: Invite): ClubQr {
 
 /** Why an invite could not be made or shown: no connection, or try again. */
 const inviteFailure = (error: unknown, what: string) =>
-  isOffline(error) ? 'No connection. Try again when you are online.' : `${what} Try again.`;
+  isOffline(error) ? NO_CONNECTION : `${what} Try again.`;
 
 /**
  * A new member invite as a join link. Channel first, invite last: a failed key read must not

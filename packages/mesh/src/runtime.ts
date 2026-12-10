@@ -25,6 +25,10 @@ export const encodeUtf8 = (s: string): Uint8Array => (encoder ??= new g.TextEnco
 export const decodeUtf8 = (b: Uint8Array): string =>
   (decoder ??= new g.TextDecoder('utf-8', { fatal: false })).decode(b);
 
+/** Same bytes in the same order (channel keys, public keys). */
+export const bytesEqual = (a: Uint8Array, b: Uint8Array): boolean =>
+  a.length === b.length && a.every((v, i) => v === b[i]);
+
 export type TimerHandle = unknown;
 
 /** Timer functions, injectable so tests can drive time deterministically. */

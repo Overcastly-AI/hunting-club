@@ -1,7 +1,7 @@
 // A stand as a club admin places and edits it, on the web admin and in the app: the draft, what
 // the shared stand schema (StandCreateSchema) makes of it, and the plain words for what to fix or
 // why the club API refused a save. Pure, so both editors share it and it is tested in Node.
-import { ClubApiRequestError } from './apiClient';
+import { ClubApiRequestError, NO_CONNECTION } from './apiClient';
 import { StandCreateSchema, type Stand, type StandCreate } from './club';
 import type { StandType } from './enums';
 import { PLACE_NAME_MAX } from './limits';
@@ -109,7 +109,7 @@ export function refusalWords(
     case 'map_changed':
       return 'The club map changed meanwhile. Try again.';
     case 'network':
-      return 'No connection. Try again when you are online.';
+      return NO_CONNECTION;
   }
   return `Could not save the ${noun}. Try again.`;
 }

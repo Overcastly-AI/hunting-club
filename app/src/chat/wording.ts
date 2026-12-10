@@ -53,6 +53,9 @@ export function charactersLeft(
   };
 }
 
+/** When the radio refused a send or a retry outright (no reason given). */
+export const RADIO_DID_NOT_TAKE = 'Your radio didn’t take the message. Try again.';
+
 /** When the radio gives no reason, or the reason is the radio itself. */
 export const NOT_SENT = 'Not sent. Check your radio.';
 

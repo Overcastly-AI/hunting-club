@@ -1,6 +1,7 @@
 import Constants from 'expo-constants';
 
 import type { LatLon } from '@huntclub/mesh';
+import { SECOND_MS, withDeadline } from '@huntclub/shared';
 import { parseHourly, parsePoints, pointsUrl } from './nws';
 import type { ForecastHour } from './types';
 
@@ -11,7 +12,8 @@ import type { ForecastHour } from './types';
  */
 export const NWS_USER_AGENT = `HuntClubMesh/${Constants.expoConfig?.version ?? '0'}`;
 
-const REQUEST_TIMEOUT_MS = 15_000;
+/** How long one NWS request may take before the forecast counts as failed. */
+const NWS_TIMEOUT_MS = 15 * SECOND_MS;
 
 export type FetchOutcome =
   | { kind: 'ok'; hours: ForecastHour[] }
@@ -22,18 +24,13 @@ export type FetchOutcome =
 
 export type Fetch = (url: string, init: RequestInit) => Promise<Response>;
 
-async function getJson(fetchImpl: Fetch, url: string): Promise<Response> {
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
-  try {
-    return await fetchImpl(url, {
+const getJson = (fetchImpl: Fetch, url: string): Promise<Response> =>
+  withDeadline(NWS_TIMEOUT_MS, (signal) =>
+    fetchImpl(url, {
       headers: { Accept: 'application/geo+json', 'User-Agent': NWS_USER_AGENT },
-      signal: controller.signal,
-    });
-  } finally {
-    clearTimeout(timer);
-  }
-}
+      signal,
+    }),
+  );
 
 /** The hourly forecast for `place` from api.weather.gov. Never throws. */
 export async function fetchForecastHours(

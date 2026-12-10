@@ -56,6 +56,9 @@ import { CLUB_API_ERRORS, type ClubApiError } from './enums';
 import { GEOCODE, GeocodeResponseSchema } from './geocode';
 import { DeadlinePassed, type FetchLike, readJson, REQUEST_TIMEOUT_MS, withDeadline } from './http';
 
+/** What the app and the web admin say when a club API call failed with `network`. */
+export const NO_CONNECTION = 'No connection. Try again when you are online.';
+
 /** A failed API call: the server's error code, or `network` / `bad_response`. */
 export class ClubApiRequestError extends Error {
   constructor(

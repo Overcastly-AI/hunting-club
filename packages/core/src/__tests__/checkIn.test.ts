@@ -2,6 +2,7 @@ import { AppMessageType, CheckInMode, LOCATION_SHARE_CODES, type MeshClient } fr
 import { collect, createClient, seededRandom, tick } from '@huntclub/mesh/testing';
 import { CheckInBoard, CheckInController, CheckInError, type Placement } from '../checkIn';
 import { CORE_CONFIG } from '../config';
+import { RADIO_NOT_CONNECTED } from '../context';
 import { HOUR_MS, MINUTE_MS } from '../config';
 import { HOME, T0, onAir, party } from '../testing/party';
 
@@ -128,7 +129,7 @@ describe('check-in', () => {
     const offline = { myNodeNum: 0 } as unknown as MeshClient;
     expect(() =>
       new CheckInController({ client: offline }).checkIn({ mode: CheckInMode.Moving }),
-    ).toThrow('Radio not connected yet');
+    ).toThrow(RADIO_NOT_CONNECTED);
   });
 
   it('a new check-in long after a missed check-out starts a new outing', async () => {
