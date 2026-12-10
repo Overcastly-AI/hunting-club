@@ -11,6 +11,9 @@ import {
   sizes,
   THEME_ATTRIBUTE,
   webControlSize,
+  FOOTER_ROW,
+  PHONE_VIEWPORTS,
+  sheetLayout,
 } from '@huntclub/design';
 import { QUIET_FOCUS, SHOWN_FOCUS } from '@huntclub/ui/lib/focus';
 import { axeViolations } from '@huntclub/ui/testing/axe';
@@ -1011,12 +1014,13 @@ describe('on a phone on its side (SHORT_MEDIA)', () => {
       const points = [...document.querySelectorAll(slot('drawCorner'))].map(translateOf);
       const xs = points.map((p) => p[0]);
       const ys = points.map((p) => p[1]);
-      // Beside the sheet's column, top to bottom of the map, touching the padding up and down.
+      // Beside the sheet's column, top to bottom of the map, touching the padding up and down:
+      // below, the padding over the footer line's row, so no corner lands on the scale bar.
       const pad = DRAW_PADDING;
       expect(Math.min(...xs)).toBeGreaterThanOrEqual(sideWidth + pad - 0.5);
       expect(Math.max(...xs)).toBeLessThanOrEqual(map.width - pad + 0.5);
       expect(Math.min(...ys)).toBeCloseTo(pad, 0);
-      expect(Math.max(...ys)).toBeCloseTo(map.height - pad, 0);
+      expect(Math.max(...ys)).toBeCloseTo(map.height - FOOTER_ROW - pad, 0);
       // No two corners' dots touch.
       for (const [i, a] of points.entries())
         for (const b of points.slice(i + 1))
@@ -1042,7 +1046,10 @@ describe('on a phone on its side (SHORT_MEDIA)', () => {
       const ys = points.map((p) => p[1]);
       const xs = points.map((p) => p[0]);
       // The zone fills the open map's height beside the sheet, corners well apart.
-      expect(Math.max(...ys) - Math.min(...ys)).toBeGreaterThan(map.height - 2 * DRAW_PADDING - 2);
+      expect(Math.max(...ys) - Math.min(...ys)).toBeGreaterThan(
+        map.height - FOOTER_ROW - 2 * DRAW_PADDING - 2,
+      );
+      expect(Math.max(...ys)).toBeLessThanOrEqual(map.height - FOOTER_ROW - DRAW_PADDING + 0.5);
       expect(Math.min(...xs)).toBeGreaterThanOrEqual(sideWidth + DRAW_PADDING - 0.5);
       for (const [i, a] of points.entries())
         for (const b of points.slice(i + 1))
@@ -1089,6 +1096,28 @@ describe('on a phone on its side (SHORT_MEDIA)', () => {
     // The peek is the 48 px handle zone, never less (the shell's tab bar: shell.test.tsx).
     expect(sheetPeek('web', true)).toBe(mapChrome.sheet.handleZone);
     expect(sheetPeek('web', true)).toBeGreaterThanOrEqual(sizes.minTapTarget);
+  });
+});
+
+describe('drawing on an iPhone SE (375x667)', () => {
+  it("keeps every corner's 48 px target off the footer line (UAT 2026-12-10)", async () => {
+    // The SE's map down to Safari's bottom bar (its fold): short, so the line fits by height.
+    const map = {
+      width: PHONE_VIEWPORTS.sePortrait.width,
+      height: PHONE_VIEWPORTS.sePortrait.fold!,
+    };
+    vi.spyOn(Element.prototype, 'getBoundingClientRect').mockReturnValue({
+      ...map,
+      left: 0,
+      top: 0,
+    } as DOMRect);
+    await renderSignedIn();
+    await openPropertyEditor(sampleData().properties[0]!.name);
+    const ys = [...document.querySelectorAll(slot('drawCorner'))].map((c) => translateOf(c)[1]);
+    expect(ys.length).toBeGreaterThan(2);
+    // The footer line (scale bar, backing, credit) rides the editor's peek: its row's top.
+    const footerTop = map.height - sheetLayout(map, 'peek', 'webEditor').footer.lift - FOOTER_ROW;
+    expect(Math.max(...ys) + sizes.minTapTarget / 2).toBeLessThanOrEqual(footerTop + 0.5);
   });
 });
 

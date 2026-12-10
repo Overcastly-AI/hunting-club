@@ -1,7 +1,7 @@
 // Touch on the club map (the iPhone audit, 2026-11-28): two fingers pinch to zoom about their
 // midpoint wherever they land, a double tap on the ground zooms in, and the whole map takes
 // every finger (touch-action: none), so no pinch ever zooms the page.
-import { mapChrome, sizes } from '@huntclub/design';
+import { FOOTER_ROW, mapChrome, sizes } from '@huntclub/design';
 import { EDIT_PILL, polygonRings } from '@huntclub/shared';
 import { fireEvent, render, screen } from '@testing-library/react';
 import { ClubMap, DRAW_PADDING } from '../map/ClubMap';
@@ -244,7 +244,7 @@ describe('fitting the property for drawing', () => {
     );
     const xs = points.map((p) => p[0]!);
     const ys = points.map((p) => p[1]!);
-    const bottom = height - (footer + mapChrome.footer.height + mapChrome.inset);
+    const bottom = height - (footer + FOOTER_ROW);
     // Inside the open map, and filling it on the side that binds (here its height).
     expect(Math.min(...xs)).toBeGreaterThanOrEqual(DRAW_PADDING - 0.5);
     expect(Math.max(...xs)).toBeLessThanOrEqual(width - DRAW_PADDING + 0.5);

@@ -864,12 +864,13 @@ function ClubView(props: { api: ClubApi; club: Club; created: boolean }) {
           searchAddress={props.api.searchAddress}
           editing={edit !== null}
           pinned={chromePinned({ now, overdueAt: overdue })}
-          // Editors fit the property into the open map as closely as a corner's target allows.
+          // Editors fit the property into the open map as closely as a corner's target allows,
+          // its handles clear of the footer line too.
           insets={openMapInsets(sheet, {
             top: pillBottom,
             // At rest a phone on its side keeps the editors' closer padding: its map is short.
             ...(edit
-              ? { pad: DRAW_PADDING }
+              ? { pad: DRAW_PADDING, handles: true }
               : { pad: restPadding(short), sheetGap: mapChrome.inset }),
           })}
           footer={footer}

@@ -35,6 +35,7 @@ import {
   type Rect,
   type StandLabelLayout,
   type ThemeName,
+  FOOTER_ROW,
 } from '@huntclub/design';
 import {
   BASEMAP_LAYERS,
@@ -544,7 +545,7 @@ export function ClubMap(props: {
   // (While editing the stack hides, and the plan and the cross centre in the whole width.)
   const stackRoom =
     interactive && !props.editing ? mapChrome.stack.button + 2 * mapChrome.inset : 0;
-  const footerRoom = footer + mapChrome.footer.height + mapChrome.inset;
+  const footerRoom = footer + FOOTER_ROW;
   const insets: Insets = {
     top: given?.top ?? EDGE,
     right: Math.max(given?.right ?? EDGE, stackRoom),
