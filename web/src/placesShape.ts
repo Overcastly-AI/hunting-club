@@ -23,7 +23,12 @@ export interface PlacesShapeState {
 
 /** Rows in each table of a club this device has not seen. */
 export const PLACES_SHAPE_ROWS = 3;
-/** A club this device has not seen: an admin's page, PLACES_SHAPE_ROWS of each. */
+/**
+ * A club this device has not seen: an admin's page, PLACES_SHAPE_ROWS of each. The role is known
+ * before anything loads: the admin opens only a club the signed-in person administers (GET
+ * /me/clubs, adminApi's chooseClub), so a member's page shows only when the club's member list
+ * has since said otherwise, and that is kept for the next load.
+ */
 export const PLACES_FIRST_VISIT: PlacesShapeState = {
   admin: true,
   stands: PLACES_SHAPE_ROWS,

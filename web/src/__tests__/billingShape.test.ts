@@ -1,7 +1,8 @@
 // Billing's remembered shape (UI review 2026-12-09, round 4): what it keeps, and that blocked or
-// unreadable storage knows no shape (the placeholder then draws no cards).
+// unreadable storage knows no shape (the placeholder then draws the first visit's).
 import { DAY_MS, type Subscription } from '@huntclub/shared';
 import {
+  BILLING_FIRST_VISIT,
   billingShapeOf,
   parseBillingShape,
   rememberBillingShape,
@@ -59,6 +60,10 @@ describe("Billing's shape", () => {
     ['with none yet', null, true, { plan: 'none', notice: null, offer: 'trial' }],
   ] as const)('a club %s', (_, subscription, trial, shape) => {
     expect(billingShapeOf(subscription, trial)).toEqual(shape);
+  });
+
+  it("draws a first visit as a kept paid plan's shape", () => {
+    expect(BILLING_FIRST_VISIT).toEqual(billingShapeOf(sub({ status: 'active' }), true));
   });
 
   it("keeps the shape under the club's id and reads the club opened last", () => {

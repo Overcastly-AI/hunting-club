@@ -5,8 +5,8 @@
 // and Loading draws it in the page, in the shell's skeleton and in index.html's first paint.
 // Round 4: a trial's line, a notice above the cards or the offer to subscribe moved the cards, and
 // a paid club must not carry their space. So the placeholder draws the shape this device last saw
-// for the club (billingShape.ts), and no cards for a club it has not seen. Small and free of the
-// page's own code: Loading is in the app's first chunk.
+// for the club (billingShape.ts), and for a club it has not seen the first visit's (a paid plan,
+// no notice). Small and free of the page's own code: Loading is in the app's first chunk.
 import { joinMeta } from '@huntclub/design';
 import {
   BILLING_INTERVALS,
@@ -31,6 +31,7 @@ import {
 import { cn } from '@huntclub/ui/lib/utils';
 import { Fragment, useContext, useState, type ReactNode } from 'react';
 import {
+  BILLING_FIRST_VISIT,
   BILLING_NOTICES,
   BILLING_OFFERS,
   BILLING_PART_ATTRIBUTE,
@@ -417,21 +418,24 @@ function SubscribeCardShape(props: { offer: BillingOffer }) {
  * this device last saw for the club (billingShape.ts): its notice, the plan card with its rows
  * (and the status line a trial or a missed payment has) or the no-subscription notice, the
  * Subscribe card where it shows, and the invoices card as its empty state. A club it has not seen
- * draws no cards (the page's title alone, above): they come in where they land, never a guess
- * that moves. The shape is read once, so a placeholder never changes shape. In index.html's first
+ * draws the first visit's shape (BILLING_FIRST_VISIT: the plan card and the invoices card), so
+ * the content area is never blank; its cards may move once when the club's plan differs. The
+ * shape is read once, so a placeholder never changes shape. In index.html's first
  * paint, before anything has run, every part is drawn, each named (BILLING_PART_ATTRIBUTE), and
  * the first paint's stylesheet shows the ones the shape its script read names
  * (firstPaintBuild.tsx).
  */
 export function BillingShape() {
   const firstPaint = useContext(InFirstPaint);
-  const [remembered] = useState(() => (firstPaint ? null : rememberedBillingShape()));
+  const [shape] = useState(() =>
+    firstPaint ? null : (rememberedBillingShape() ?? BILLING_FIRST_VISIT),
+  );
   const part = (name: BillingShapePart, node: ReactNode) =>
-    firstPaint ? (
+    shape === null ? (
       <div key={name} {...{ [BILLING_PART_ATTRIBUTE]: name }}>
         {node}
       </div>
-    ) : remembered && billingPartShown(name, remembered) ? (
+    ) : billingPartShown(name, shape) ? (
       <Fragment key={name}>{node}</Fragment>
     ) : null;
   return (
