@@ -59,6 +59,7 @@ import {
   type Rect,
   type AppThemePreference,
   type SheetDetent,
+  FOOTER_ROW,
 } from '@huntclub/design';
 import { CheckInMode, type LatLon } from '@huntclub/mesh';
 import { act, fireEvent, render, screen, within } from '@testing-library/react-native';
@@ -1479,9 +1480,7 @@ describe('Fit property', () => {
     const pillBottom = mapChrome.inset + mapChrome.pill.height;
     expect(options.padding.top).toBeGreaterThan(pillBottom);
     // The sheet at its peek, and the footer line's row above it.
-    expect(options.padding.bottom).toBe(
-      sheetPeek('app') + mapChrome.footer.height + mapChrome.inset,
-    );
+    expect(options.padding.bottom).toBe(sheetPeek('app') + FOOTER_ROW);
     expect(options.padding.right).toBeGreaterThanOrEqual(spacing.xl);
   });
 });
@@ -1795,9 +1794,7 @@ describe('on its side (a short window): the sheet is a side sheet', () => {
       ON_ITS_SIDE.insets.left + mapChrome.sheet.side.width + spacing.xl,
     );
     // The property clears the footer line.
-    expect(options.padding.bottom).toBeGreaterThanOrEqual(
-      mapChrome.footer.height + mapChrome.inset,
-    );
+    expect(options.padding.bottom).toBeGreaterThanOrEqual(FOOTER_ROW);
     // Moving the sheet never refits it.
     const calls = fakeCamera.fitBounds.mock.calls.length;
     await swipe('increment');

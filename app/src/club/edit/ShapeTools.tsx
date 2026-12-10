@@ -90,14 +90,15 @@ export function openMapCross(
 /**
  * The open map's padding on the screen (openMapInsets, the web's rule): under the pill (the
  * map's width here), clear of the sheet, `pad` in from each edge, inside the safe area (`safe`,
- * with the map's top). A drawing map fits a ground or a zone into it.
+ * with the map's top), and `pad` above the footer line's row too (`handles`: a corner's target
+ * never lands on the scale bar). A drawing map fits a ground or a zone into it.
  */
 export function openMapPadding(
   sheet: SheetLayout,
   pad: number,
   safe: { top: number; right: number; bottom: number; left: number },
 ) {
-  const o = openMapInsets(sheet, { top: PILL_BOTTOM, pad, pillWidth: Infinity });
+  const o = openMapInsets(sheet, { top: PILL_BOTTOM, pad, pillWidth: Infinity, handles: true });
   return {
     top: safe.top + o.top,
     right: safe.right + o.right,

@@ -1,7 +1,7 @@
 // The drawing maps' centre and padding maths (owner, 2026-12-08: "dots are not centered on
 // crosshairs"): the cross is the middle of the open map the camera fits into, a corner added at
 // the cross is drawn exactly on it, and its dot is drawn by the map at that same corner.
-import { sheetLayout } from '@huntclub/design';
+import { EDIT_PADDING, FOOTER_ROW, sheetLayout, sizes } from '@huntclub/design';
 import { drawReducer, startDrawing } from '@huntclub/shared';
 
 import { cameraViewOf, groundPoint, screenPoint } from '../../../map/geo';
@@ -34,6 +34,13 @@ describe.each([
     const pad = openMapPadding(sheet, 0, SAFE);
     expect(cross.x).toBeCloseTo((pad.left + SCREEN.width - pad.right) / 2, 6);
     expect(cross.y).toBeCloseTo((pad.top + SCREEN.height - pad.bottom) / 2, 6);
+  });
+
+  it("fits a shape with every corner's 48 px target above the footer line, centred on the cross", () => {
+    const fit = openMapPadding(sheet, EDIT_PADDING, SAFE);
+    const footerTop = SCREEN.height - SAFE.bottom - sheet.footer.lift - FOOTER_ROW;
+    expect(SCREEN.height - fit.bottom + sizes.minTapTarget / 2).toBeLessThanOrEqual(footerTop);
+    expect((fit.top + SCREEN.height - fit.bottom) / 2).toBeCloseTo(cross.y, 6);
   });
 
   it('reads the camera after a fit into the open map as the whole view, padding and all', () => {

@@ -975,6 +975,12 @@ export interface PlacedMapLabelsWithHunters extends PlacedMapLabels {
 }
 
 /**
+ * The footer line's row, px from the map's bottom (or the sheet's top it rides): its height (the
+ * scale bar on its backing, and the credit) and the chrome's inset under it.
+ */
+export const FOOTER_ROW = mapChrome.footer.height + mapChrome.inset;
+
+/**
  * What the sheet takes of a `map`-sized map at its `layout` (`sheetLayout`), px from the map's
  * top left plus `origin` (where the map starts on screen): the sheet itself and the footer line's
  * row, above a bottom sheet or beside a side one, as `openMapInsets` keeps them clear for the fit.
@@ -986,7 +992,7 @@ export function sheetCovers(
   map: { width: number; height: number },
   origin: { x: number; y: number } = { x: 0, y: 0 },
 ): Rect[] {
-  const row = mapChrome.footer.height + mapChrome.inset;
+  const row = FOOTER_ROW;
   const { lift, shift } = layout.footer;
   const at = (r: Rect): Rect => ({ ...r, x: r.x + origin.x, y: r.y + origin.y });
   return [
@@ -1206,15 +1212,18 @@ export interface MapInsets {
  * map's whole height: a pill no wider than the column (`pillWidth`, by default the pill's
  * `maxWidth`) sits over the column too, until a sheet that reaches it moves it beside
  * (`layout.pillShift`); a wider pill (the app editor's, the map's width) keeps the top clear.
- * With no sheet (a desktop panel beside the map), only the footer line's row.
+ * With no sheet (a desktop panel beside the map), only the footer line's row. With `handles`
+ * (an editor: its corners' 48 px targets overhang the shape), `pad` is kept above the footer
+ * line's row as well, as it is below the pill, so no corner handle lands on the scale bar or the
+ * credit (UAT 2026-12-10, iPhone SE at 375x667) and the fitted shape centres on the cross.
  */
 export function openMapInsets(
   layout: SheetLayout | null,
-  chrome: { top: number; pad: number; sheetGap?: number; pillWidth?: number },
+  chrome: { top: number; pad: number; sheetGap?: number; pillWidth?: number; handles?: boolean },
 ): MapInsets {
-  const { pad, sheetGap = pad, pillWidth = mapChrome.pill.maxWidth } = chrome;
+  const { pad, sheetGap = pad, pillWidth = mapChrome.pill.maxWidth, handles = false } = chrome;
   const room = layout?.room ?? { left: 0, bottom: 0 };
-  const footer = (layout?.footer.lift ?? 0) + mapChrome.footer.height + mapChrome.inset;
+  const footer = (layout?.footer.lift ?? 0) + FOOTER_ROW + (handles ? pad : 0);
   const pillOverColumn =
     layout?.side && !layout.pillShift && mapChrome.inset + pillWidth <= layout.rect.width;
   return {
