@@ -39,6 +39,7 @@ import {
   INVITE_TOKEN_BYTES,
   BASEMAPS,
   MapPackRequestSchema,
+  MAP_PACK_CLUB_INACTIVE,
   MAP_PACK_PROPERTY,
   estimateClubPack,
   mapPackKey,
@@ -314,11 +315,7 @@ function instantClubClient(data: FakeClubData): ClubApiClient {
           ? active[0]
           : undefined;
       if (clubPlanState(data.subscription, Date.now()) !== 'open') {
-        throw new ClubApiRequestError(
-          'club_inactive',
-          403,
-          'new map packs need an active club subscription',
-        );
+        throw new ClubApiRequestError('club_inactive', 403, MAP_PACK_CLUB_INACTIVE);
       }
       if (!property) throw new ClubApiRequestError('invalid', 400, MAP_PACK_PROPERTY.none);
       const estimate = estimateClubPack(property.boundary, { basemap });

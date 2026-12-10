@@ -23,6 +23,7 @@ import { SAMPLE_CLUB_ID, SAMPLE_PROPERTY } from '@huntclub/shared/sample';
 
 import type { ChatOpening } from '../chat/ChatScreen';
 import { CHAT_ROUTE } from '../chat/routes';
+import { CHECK_IN_ROUTE } from '../checkin/routes';
 import type { EditorOpening } from '../club/edit/ClubMapEditor';
 import { clubPackTitle } from '../club/mapPacks';
 import { BOARD_ROUTE, CLUB_MAP_ROUTE, CLUB_TAB_ROUTE, SIGN_IN_ROUTE } from '../club/routes';
@@ -254,7 +255,7 @@ export const SCREENSHOT_SHOTS = [
   { name: 'chat', path: CHAT_ROUTE, caption: 'Chat' },
   chatShot('chat-share-menu'),
   chatShot('chat-shape'),
-  { name: 'check-in', path: '/check-in', caption: 'Check In' },
+  { name: 'check-in', path: CHECK_IN_ROUTE, caption: 'Check In' },
   // The Club tab as a settings list (app/src/ui ListGroup and ListRow), signed in as the admin.
   {
     name: 'club',

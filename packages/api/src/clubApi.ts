@@ -25,6 +25,7 @@ import {
   ClubSecretPutRequestSchema,
   BASEMAPS,
   type MapPackBuild,
+  MAP_PACK_CLUB_INACTIVE,
   MapPackRequestSchema,
   type MapPackRequestResponse,
   estimateClubPack,
@@ -278,10 +279,7 @@ function routes(data: ClubData): Route<Ctx>[] {
         const { club, property } = await data.getPropertyForMapPack(c.actor, p.clubId!, propertyId);
         const now = c.deps.now?.() ?? new Date();
         if (!hasClubFeatures(await data.getEntitlement(c.actor, club.id), now)) {
-          throw new ClubDataError(
-            'club_inactive',
-            'new map packs need an active club subscription',
-          );
+          throw new ClubDataError('club_inactive', MAP_PACK_CLUB_INACTIVE);
         }
         const { bounds, ...estimate } = estimateClubPack(property.boundary, build);
         if (estimate.overLimit) {

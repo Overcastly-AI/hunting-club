@@ -191,6 +191,9 @@ export const MAP_PACK_PROPERTY = {
   which: 'Pick the property to build a map pack of.',
 } as const;
 
+/** Why a club with no active subscription cannot build a new map pack (club_inactive). */
+export const MAP_PACK_CLUB_INACTIVE = 'new map packs need an active club subscription';
+
 /** What the map-pack builder Lambda is asked to do (the API's async invoke payload). */
 export const MapPackBuildSchema = z
   .strictObject({

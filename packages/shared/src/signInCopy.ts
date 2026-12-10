@@ -1,5 +1,6 @@
 // The words of the email-code sign-in, shared by the app and the web admin so both
 // say the same thing. Plain language; no passwords.
+import { SOMETHING_WENT_WRONG } from './appWords';
 import type { CodeChallenge, CognitoAuthErrorCode } from './cognito';
 
 /** Digits in the code Cognito emails to confirm a new account (sign-up). */
@@ -72,7 +73,7 @@ export const signInCopy = {
     too_many_attempts: 'Too many tries. Wait a few minutes, then try again.',
     invalid_email: 'Check the email address.',
     network: 'No connection. Try again when you have signal.',
-    unknown: 'Something went wrong. Try again.',
+    unknown: SOMETHING_WENT_WRONG,
   } satisfies Record<CognitoAuthErrorCode, string>,
 } as const;
 

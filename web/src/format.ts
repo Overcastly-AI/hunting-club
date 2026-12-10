@@ -1,4 +1,4 @@
-import { localDay } from '@huntclub/shared';
+import { deviceTimeZone, localDay } from '@huntclub/shared';
 
 /** "August 1, 2027" from an ISO date. */
 export function formatDate(iso: string): string {
@@ -10,8 +10,11 @@ export function formatDate(iso: string): string {
   });
 }
 
-/** The admin's own time zone: harvest days and weeks are local calendar days. */
-export const TIME_ZONE = Intl.DateTimeFormat().resolvedOptions().timeZone;
+/**
+ * The admin's own time zone: harvest days and weeks are local calendar days. UTC where the
+ * browser cannot say (as formatDate's days are), so a day is always a real calendar day.
+ */
+export const TIME_ZONE = deviceTimeZone() ?? 'UTC';
 
 /** "November 15, 2026" from a calendar day, YYYY-MM-DD (no time zone shift). */
 export const formatDay = (day: string) => formatDate(`${day}T00:00:00.000Z`);

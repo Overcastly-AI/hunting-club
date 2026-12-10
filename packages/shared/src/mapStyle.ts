@@ -1030,6 +1030,12 @@ export const BASEMAP_THUMB_NAMES: readonly string[] = [
 ];
 
 /**
+ * Cheaha, Alabama's high point (in Talladega National Forest), [lon, lat]: where a built tile
+ * archive is checked (infra) and the map render check is drawn (web/scripts/map-renders.ts).
+ */
+export const CHEAHA: [lon: number, lat: number] = [-85.8086, 33.4853];
+
+/**
  * Where the thumbnails are drawn: Cheaha, Alabama's high point, just east of the summit so the
  * state park's open ground, the national forest's timber, the shading on the ridge, creeks,
  * trails and the park edge are all in the picture, at MapLibre zoom 13, over 216 x 144 CSS px

@@ -511,6 +511,12 @@ export function ringsLabelPoint(rings: readonly Ring[]): [lon: number, lat: numb
   return [(Math.min(...lons) + Math.max(...lons)) / 2, north];
 }
 
+/** The point halfway between two points (two fingers on the map, or a side's two ends). */
+export const midpoint = ([a, b]: readonly [readonly [number, number], readonly [number, number]]): [
+  number,
+  number,
+] => [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
+
 /** Bounding box of [lon, lat] points (null with none). */
 export function pointsBounds(points: readonly (readonly [number, number])[]): Bounds | null {
   if (points.length === 0) return null;

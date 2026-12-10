@@ -1,7 +1,7 @@
 // The contour build's plan (src/contours/plan.ts): the grid, the GDAL inputs and the lines
 // tippecanoe reads. The commands themselves run in the Contours workflow (one cell on every
 // change to the build, the coverage's archive when it is not up yet).
-import { CONTOURS, TILE_COVERAGES, tileBounds, tileXY } from '@huntclub/shared';
+import { CHEAHA, CONTOURS, TILE_COVERAGES, tileBounds, tileXY } from '@huntclub/shared';
 import { SAMPLE_PACK } from '@huntclub/shared/sample';
 import {
   BLOCK_ZOOM,
@@ -23,13 +23,13 @@ import {
   tippecanoeArgs,
 } from '../src/contours/plan';
 
-const CHEAHA = { lon: -85.8086, lat: 33.4853 };
+const [cheahaLon, cheahaLat] = CHEAHA;
 const cheahaCell = regionCells(['alabama']).find(
   (c) =>
-    c.bounds[0] <= CHEAHA.lon &&
-    CHEAHA.lon < c.bounds[2] &&
-    c.bounds[1] <= CHEAHA.lat &&
-    CHEAHA.lat < c.bounds[3],
+    c.bounds[0] <= cheahaLon &&
+    cheahaLon < c.bounds[2] &&
+    c.bounds[1] <= cheahaLat &&
+    cheahaLat < c.bounds[3],
 )!;
 
 describe('the grid', () => {
@@ -56,7 +56,7 @@ describe('the grid', () => {
   it('builds in blocks, Alabama first, each block owning the tiles under it', () => {
     const cells = regionCells(TILE_COVERAGES.starter.regions);
     const blocks = blocksOf(cells);
-    const cheaha = tileXY(-85.8086, 33.4853, BLOCK_ZOOM);
+    const cheaha = tileXY(cheahaLon, cheahaLat, BLOCK_ZOOM);
     expect(blocks[0]).toEqual(parseBlock(`${BLOCK_ZOOM}-${blocks[0]!.x}-${blocks[0]!.y}`));
     expect(blocks.map((b) => b.id)).toContain(`${BLOCK_ZOOM}-${cheaha.x}-${cheaha.y}`);
     // Every cell is built by a block it touches, and each archive tile has one owner.

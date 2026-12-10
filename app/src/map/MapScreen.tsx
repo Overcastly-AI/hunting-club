@@ -34,6 +34,7 @@ import { clubPlaceNames, sortStands, standTaken, type ClubStand } from '../check
 import { useClubGround, useClubMapPacks, usePropertySelection } from '../club/ClubProvider';
 import { HarvestSheet } from '../harvest/HarvestSheet';
 import { CheckOutSheet } from '../checkin/CheckOutSheet';
+import { CHECK_IN_ROUTE } from '../checkin/routes';
 import { AskForHandSheet } from '../safety/components/AskForHandSheet';
 import { HeardHelpBanner } from '../safety/components/HeardHelpBanner';
 import { HeardHelpSheet } from '../safety/components/HeardHelpSheet';
@@ -841,13 +842,13 @@ export function MapScreen({
             : {})}
           policyWidened={sharing?.policyWaiting ?? false}
           onCheckOut={() => setPanel('checkOut')}
-          onChangeMode={() => router.navigate('/check-in')}
+          onChangeMode={() => router.navigate(CHECK_IN_ROUTE)}
         />
       ) : (
         <MapBottomSheet
           {...sheetCommon}
           state="notCheckedIn"
-          onCheckIn={() => router.navigate('/check-in')}
+          onCheckIn={() => router.navigate(CHECK_IN_ROUTE)}
         />
       )}
 
