@@ -66,6 +66,9 @@ export const fakeNotificationsModule = {
     channels.set(id, channel);
     return channel;
   }),
+  deleteNotificationChannelAsync: jest.fn(async (id: string) => {
+    channels.delete(id);
+  }),
   scheduleNotificationAsync: jest.fn(async (input: NotificationRequestInput) => {
     const request: Request = {
       identifier: input.identifier ?? `n${posts.length}`,
