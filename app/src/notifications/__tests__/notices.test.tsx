@@ -2,7 +2,12 @@ import type { SelfPromptEvent } from '@huntclub/core';
 import { MINUTE_MS } from '@huntclub/core';
 import { AppMessageType, HelpAnswer } from '@huntclub/mesh';
 import { render, screen } from '@testing-library/react-native';
-import { getPermissionsAsync, requestPermissionsAsync } from 'expo-notifications';
+import {
+  AndroidImportance,
+  getPermissionsAsync,
+  requestPermissionsAsync,
+  setNotificationChannelAsync,
+} from 'expo-notifications';
 import { Platform } from 'react-native';
 
 import { connectChat, ChatRadioContext } from '../../chat/ChatRadio';
@@ -512,12 +517,12 @@ describe('notification channels', () => {
     Platform.OS = os;
   });
 
-  it('one table for both platforms: safety alerts high, chat default, never critical', () => {
-    expect(NOTIFICATION_CHANNELS.safety.androidImportance).toBeGreaterThan(
-      NOTIFICATION_CHANNELS.chat.androidImportance,
-    );
+  it('one table for both platforms: an iOS banner is an Android heads-up, calm and never critical', () => {
     for (const channel of Object.values(NOTIFICATION_CHANNELS)) {
-      expect(['active', 'passive']).toContain(channel.iosInterruptionLevel);
+      // iOS 'active' shows a banner, so Android shows a heads-up (HIGH); never MAX.
+      expect(channel.androidImportance).toBe(
+        channel.iosInterruptionLevel === 'active' ? AndroidImportance.HIGH : AndroidImportance.LOW,
+      );
       expect(`${channel.name} ${channel.description}`).not.toMatch(NOT_911);
     }
   });
@@ -528,6 +533,9 @@ describe('notification channels', () => {
     expect([...fakeNotifications.channels()].map(([id, c]) => [id, c.importance])).toEqual(
       Object.values(NOTIFICATION_CHANNELS).map((c) => [c.id, c.androidImportance]),
     );
+    for (const channel of fakeNotifications.channels().values()) {
+      expect(channel).toMatchObject({ sound: 'default', bypassDnd: false });
+    }
 
     fakeNotifications.reset();
     jest.mocked(getPermissionsAsync).mockResolvedValue({ granted: false } as never);
@@ -538,6 +546,20 @@ describe('notification channels', () => {
     });
     answerAlerts(PERMISSION_BUTTONS.continue);
     await expect(ensureNotificationPermission()).resolves.toBe(true);
+  });
+
+  it('Android: a chat channel made by an older build (DEFAULT, no banner) is replaced by the HIGH one', async () => {
+    Platform.OS = 'android';
+    await setNotificationChannelAsync('chat', {
+      name: 'Chat',
+      importance: AndroidImportance.DEFAULT,
+    });
+    await setUpNotificationChannels();
+    expect(fakeNotifications.channels().has('chat')).toBe(false);
+    expect(fakeNotifications.channels().get(NOTIFICATION_CHANNELS.chat.id)).toMatchObject({
+      name: 'Chat',
+      importance: AndroidImportance.HIGH,
+    });
   });
 
   it('iOS has no channels: each notice carries its row’s interruption level', async () => {
