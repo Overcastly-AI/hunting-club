@@ -91,16 +91,34 @@ function grantSecretReads(fn: NodeLambda, config: EnvConfig, keys: readonly Secr
   );
 }
 
-/** Data actions the club API needs (no Scan, no streams, no table management). */
+/**
+ * Data actions the club API needs (no Scan, no streams, no table management): club-data's
+ * db.ts helpers (Get, Query, Put, Update, Delete, TransactWriteItems, whose items IAM checks
+ * as Put/Update/Delete/ConditionCheck). No Batch*: no club API path uses them (deleteClub's
+ * BatchWriteItem is service-only and no Lambda calls it).
+ */
 export const CLUB_API_TABLE_ACTIONS = [
   'dynamodb:GetItem',
-  'dynamodb:BatchGetItem',
   'dynamodb:Query',
   'dynamodb:PutItem',
   'dynamodb:UpdateItem',
   'dynamodb:DeleteItem',
-  'dynamodb:BatchWriteItem',
   'dynamodb:ConditionCheckItem',
+];
+
+/** Partition keys of the billing items (subscriptions, processed Stripe events). */
+export const BILLING_LEADING_KEYS = Object.values(PARTITION_PREFIXES).map((p) => `${p}*`);
+
+/**
+ * Writes the club API may never make to billing partitions: only the Stripe webhook writes
+ * them (club-data applyStripeEvent). The club API still reads them (GetItem) and checks them
+ * in transactions (ConditionCheckItem: claimTrial, stillOpen).
+ */
+export const CLUB_API_DENIED_BILLING_ACTIONS = [
+  'dynamodb:PutItem',
+  'dynamodb:UpdateItem',
+  'dynamodb:DeleteItem',
+  'dynamodb:BatchWriteItem',
 ];
 
 /** Item actions the Stripe webhook needs to record events and upsert subscriptions. */
@@ -135,6 +153,8 @@ export class ApiStack extends Stack {
     });
     const userPool = cognito.UserPool.fromUserPoolId(this, 'Users', config.cognito.userPoolId);
     const clientIds = userPoolClientIds(config);
+    // Checkout picks a price by plan and interval; the webhook maps a price back to its plan.
+    const stripePrices = JSON.stringify(config.stripe.prices);
 
     // ---- Map-pack builder (on demand: the club API invokes it asynchronously) -----------
     this.mapPackBuilder = new NodeLambda(this, 'MapPackBuilder', {
@@ -171,7 +191,7 @@ export class ApiStack extends Stack {
         [API_ENV.userPoolId]: userPool.userPoolId,
         [API_ENV.userPoolClientIds]: clientIds.join(','),
         [API_ENV.webOrigin]: `https://${config.domainName}`,
-        [API_ENV.stripePrices]: JSON.stringify(config.stripe.prices),
+        [API_ENV.stripePrices]: stripePrices,
         [API_ENV.mapPackBuilder]: this.mapPackBuilder.function.functionName,
         [API_ENV.mapPackBucket]: props.packBucket.bucketName,
         ...secretEnvironment(config, CLUB_API_SECRETS),
@@ -183,6 +203,16 @@ export class ApiStack extends Stack {
     grantSecretReads(this.clubApi, config, CLUB_API_SECRETS);
     // Table and its indexes; permissions per club are enforced in the API (tested in M9).
     table.grant(this.clubApi.function, ...CLUB_API_TABLE_ACTIONS);
+    // But never a billing write: IAM checks each item's partition key (dynamodb:LeadingKeys),
+    // also for every item of a TransactWriteItems.
+    this.clubApi.function.addToRolePolicy(
+      new iam.PolicyStatement({
+        effect: iam.Effect.DENY,
+        actions: CLUB_API_DENIED_BILLING_ACTIONS,
+        resources: [table.tableArn],
+        conditions: { 'ForAnyValue:StringLike': { 'dynamodb:LeadingKeys': BILLING_LEADING_KEYS } },
+      }),
+    );
     // Cognito can't authorize Function URLs directly: the handler verifies the JWT.
     this.clubApiUrl = this.clubApi.function.addFunctionUrl({
       authType: lambda.FunctionUrlAuthType.NONE,
@@ -199,6 +229,7 @@ export class ApiStack extends Stack {
       environment: {
         [API_ENV.envName]: config.name,
         [API_ENV.tableName]: table.tableName,
+        [API_ENV.stripePrices]: stripePrices,
         ...secretEnvironment(config, STRIPE_WEBHOOK_SECRETS),
       },
     });
@@ -211,9 +242,7 @@ export class ApiStack extends Stack {
         actions: STRIPE_WEBHOOK_TABLE_ACTIONS,
         resources: [table.tableArn],
         conditions: {
-          'ForAllValues:StringLike': {
-            'dynamodb:LeadingKeys': Object.values(PARTITION_PREFIXES).map((p) => `${p}*`),
-          },
+          'ForAllValues:StringLike': { 'dynamodb:LeadingKeys': BILLING_LEADING_KEYS },
         },
       }),
     );

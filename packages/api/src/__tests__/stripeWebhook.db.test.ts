@@ -1,7 +1,7 @@
 // Stripe webhook end to end: Stripe's own signature code (stripe-node, no network) →
 // thin event → re-fetch from a fake Stripe API → applyStripeEvent on DynamoDB Local.
 import { randomUUID } from 'node:crypto';
-import { SERVICE, userActor } from '@huntclub/club-data';
+import { CLUB_STANDARD_PLAN_ID, SERVICE, userActor } from '@huntclub/club-data';
 import { World, expectCode, profile } from '@huntclub/club-data/testing';
 import Stripe from 'stripe';
 import { STRIPE_METADATA, type StripeApi } from '../billing';
@@ -9,6 +9,7 @@ import { connectStripe } from '../clients';
 import type { Handler } from '../http';
 import { createStripeWebhook } from '../stripeWebhook';
 import { urlEvent } from '../testing/requests';
+import { TEST_STRIPE_PRICES, testSubscriptionItem } from '../testing/stripe';
 
 const SECRET = 'whsec_test_secret';
 const stripe = new Stripe('sk_test_dummy');
@@ -31,10 +32,13 @@ const fakeApi = {
 
 const oak = () => w.club('Oak Ridge');
 const periodEnd = Math.floor(Date.parse('2027-08-01T00:00:00Z') / 1000);
+const PRICE = TEST_STRIPE_PRICES[CLUB_STANDARD_PLAN_ID];
+const onPrice = (priceId: string) => ({ data: [testSubscriptionItem(priceId, periodEnd)] });
 
 function subscription(
   id: string,
-  overrides: Partial<Stripe.Subscription> = {},
+  // Loose: tests set items as plain objects (onPrice), not Stripe's full list type.
+  overrides: Record<string, unknown> = {},
 ): Stripe.Subscription {
   return {
     id,
@@ -42,7 +46,7 @@ function subscription(
     status: 'active',
     trial_end: null,
     metadata: { [STRIPE_METADATA.clubId]: oak(), [STRIPE_METADATA.planId]: 'club_standard' },
-    items: { data: [{ current_period_end: periodEnd }] },
+    items: onPrice(PRICE.year),
     ...overrides,
   } as unknown as Stripe.Subscription;
 }
@@ -76,6 +80,7 @@ beforeAll(async () => {
     data: w.data,
     verify: connectStripe('sk_test_dummy').verifier(SECRET),
     stripe: fakeApi,
+    prices: TEST_STRIPE_PRICES,
   });
   // Oak Ridge's subscription as World created it (sub_<club>).
   subscriptions.set(`sub_${oak()}`, subscription(`sub_${oak()}`, { status: 'past_due' }));
@@ -146,6 +151,47 @@ it('ignores event types it does not handle, and subscriptions that are not a clu
   ).toMatchObject({
     outcome: 'ignored',
   });
+});
+
+it('takes the plan from the price: a plan changed in the customer portal follows', async () => {
+  // The portal changes the subscription's price, never the metadata Checkout set.
+  const stale = { [STRIPE_METADATA.clubId]: oak(), [STRIPE_METADATA.planId]: 'old_plan' };
+  subscriptions.set(
+    `sub_${oak()}`,
+    subscription(`sub_${oak()}`, { items: onPrice(PRICE.month), metadata: stale }),
+  );
+  expect(
+    (await send(delivery('v1.customer.subscription.updated', `sub_${oak()}`))).body,
+  ).toMatchObject({ outcome: 'applied' });
+  expect(await w.data.getSubscription(SERVICE, oak())).toMatchObject({
+    planId: CLUB_STANDARD_PLAN_ID,
+    interval: 'month',
+  });
+  subscriptions.set(`sub_${oak()}`, subscription(`sub_${oak()}`, { items: onPrice(PRICE.year) }));
+  await send(delivery('v1.customer.subscription.updated', `sub_${oak()}`));
+  expect(await w.data.getSubscription(SERVICE, oak())).toMatchObject({ interval: 'year' });
+});
+
+it('grants no plan for an unknown price: the club keeps its state, the log says why', async () => {
+  const before = await w.data.getSubscription(SERVICE, oak());
+  subscriptions.set(
+    `sub_${oak()}`,
+    subscription(`sub_${oak()}`, { status: 'canceled', items: onPrice('price_unknown') }),
+  );
+  const log = jest.spyOn(console, 'log').mockImplementation(() => undefined);
+  const res = await send(
+    delivery('v1.customer.subscription.updated', `sub_${oak()}`, { id: 'evt_test_unknown' }),
+  );
+  expect(res).toEqual({
+    status: 200,
+    body: { received: true, outcome: 'ignored', reason: 'unknown_price' },
+  });
+  expect(await w.data.getSubscription(SERVICE, oak())).toEqual(before);
+  expect(await w.data.getStripeEvent(SERVICE, 'evt_test_unknown')).toBeUndefined();
+  // Only the event id, its type and the reason: nothing from the subscription.
+  const line = JSON.parse(String(log.mock.calls.at(-1)?.[0])) as Record<string, unknown>;
+  expect(Object.keys(line).sort()).toEqual(['eventId', 'msg', 'outcome', 'reason', 'type']);
+  expect(line).toMatchObject({ eventId: 'evt_test_unknown', reason: 'unknown_price' });
 });
 
 it('answers 500 when Stripe fails, records nothing, and succeeds on the retry', async () => {

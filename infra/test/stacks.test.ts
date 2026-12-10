@@ -22,7 +22,12 @@ import {
   userPoolClientIds,
 } from '../config';
 import { dev } from '../config/dev';
-import { CLUB_API_TABLE_ACTIONS, MAP_PACK_BUILDER_TABLE_ACTIONS } from '../src/stacks/api-stack';
+import {
+  BILLING_LEADING_KEYS,
+  CLUB_API_DENIED_BILLING_ACTIONS,
+  CLUB_API_TABLE_ACTIONS,
+  MAP_PACK_BUILDER_TABLE_ACTIONS,
+} from '../src/stacks/api-stack';
 import { buildApp } from '../src/app';
 import {
   ADMIN_PREFIX,
@@ -392,7 +397,12 @@ describe('club table keys (@huntclub/club-data)', () => {
 describe('api stack', () => {
   const t = templates.api;
 
-  type Statement = { Action: string | string[]; Resource: unknown; Condition?: unknown };
+  type Statement = {
+    Effect: string;
+    Action: string | string[];
+    Resource: unknown;
+    Condition?: unknown;
+  };
   /** Policy statements, optionally only those attached to one Lambda's role (by logical id). */
   const statements = (lambda?: 'ClubApi' | 'StripeWebhook' | 'MapPackBuilder') =>
     Object.values(t.findResources('AWS::IAM::Policy'))
@@ -446,10 +456,11 @@ describe('api stack', () => {
     });
   });
 
-  it('passes the webhook secret NAMES, never values', () => {
+  it('passes the webhook secret NAMES, never values, and the same Stripe prices as Checkout', () => {
     const variables: Record<string, unknown> = {
       [API_ENV.envName]: dev.name,
       [API_ENV.tableName]: dev.clubTableName,
+      [API_ENV.stripePrices]: JSON.stringify(dev.stripe.prices),
     };
     for (const key of STRIPE_WEBHOOK_SECRETS) {
       variables[secretParameterEnvVar(key)] = secretParameterName(dev.name, key);
@@ -514,10 +525,11 @@ describe('api stack', () => {
   });
 
   it('limits the webhook to billing partitions of the table', () => {
-    const conditioned = statements().filter(
+    const conditioned = statements('StripeWebhook').filter(
       (s) => s.Condition !== undefined && actionsOf(s).some((a) => a.startsWith('dynamodb:')),
     );
     expect(conditioned).toHaveLength(1);
+    expect(conditioned[0]?.Effect).toBe('Allow');
     expect(conditioned[0]?.Condition).toEqual({
       'ForAllValues:StringLike': {
         'dynamodb:LeadingKeys': Object.values(PARTITION_PREFIXES).map((p) => `${p}*`),
@@ -525,15 +537,43 @@ describe('api stack', () => {
     });
     expect(actionsOf(conditioned[0]!).every((a) => !/Scan|Query|Delete|Batch/.test(a))).toBe(true);
     expect(conditioned[0]!.Resource).toEqual(clubTableArn());
+    // Nothing else may touch the table unconditioned.
+    expect(
+      statements('StripeWebhook').filter(
+        (s) => s.Condition === undefined && actionsOf(s).some((a) => a.startsWith('dynamodb:')),
+      ),
+    ).toEqual([]);
   });
 
-  it('gives the club API item and query access only: no Scan, no streams, no table admin', () => {
+  it('gives the club API item and query access only: no Scan, no Batch, no streams, no table admin', () => {
     const clubApi = statements('ClubApi').filter(
       (s) => s.Condition === undefined && actionsOf(s).some((a) => a.startsWith('dynamodb:')),
     );
     expect(clubApi).toHaveLength(1);
+    expect(clubApi[0]!.Effect).toBe('Allow');
     expect(actionsOf(clubApi[0]!).sort()).toEqual([...CLUB_API_TABLE_ACTIONS].sort());
+    expect(actionsOf(clubApi[0]!).some((a) => /Scan|Batch|Stream|Table/.test(a))).toBe(false);
     expect(clubApi[0]!.Resource).toEqual([clubTableArn(), clubTableArn('/index/*')]);
+  });
+
+  it('denies the club API every write to billing partitions (only the webhook writes them)', () => {
+    const conditioned = statements('ClubApi').filter(
+      (s) => s.Condition !== undefined && actionsOf(s).some((a) => a.startsWith('dynamodb:')),
+    );
+    expect(conditioned).toHaveLength(1);
+    const deny = conditioned[0]!;
+    expect(deny.Effect).toBe('Deny');
+    expect(deny.Resource).toEqual(clubTableArn());
+    expect(deny.Condition).toEqual({
+      'ForAnyValue:StringLike': { 'dynamodb:LeadingKeys': BILLING_LEADING_KEYS },
+    });
+    expect(BILLING_LEADING_KEYS).toEqual(Object.values(PARTITION_PREFIXES).map((p) => `${p}*`));
+    // Every write the club API is allowed is denied there; reads and checks stay allowed.
+    const writes = CLUB_API_TABLE_ACTIONS.filter((a) => /Put|Update|Delete|Write/.test(a));
+    expect(writes.every((a) => actionsOf(deny).includes(a))).toBe(true);
+    expect(actionsOf(deny).sort()).toEqual([...CLUB_API_DENIED_BILLING_ACTIONS].sort());
+    expect(actionsOf(deny)).not.toContain('dynamodb:GetItem');
+    expect(actionsOf(deny)).not.toContain('dynamodb:ConditionCheckItem');
   });
 
   it('looks up street addresses in the club API Lambda itself: no new resource, room for the Census', () => {

@@ -1,9 +1,11 @@
 import { API_PATHS, CLUB_API_ERRORS, GEOCODE, isFinalClubApiError } from '@huntclub/shared';
 import type Stripe from 'stripe';
-import { STRIPE_METADATA, subscriptionState } from '../billing';
+import { CLUB_STANDARD_PLAN_ID } from '@huntclub/club-data';
+import { planForPrice, STRIPE_METADATA, subscriptionState } from '../billing';
 import { ERROR_STATUS } from '../errors';
 import { geocodeAddress, type GeocodeFetch } from '../geocode';
 import { matchRoute, PARAM_SCHEMAS, type Route } from '../router';
+import { TEST_STRIPE_PRICES, testSubscriptionItem } from '../testing/stripe';
 
 describe('router', () => {
   const routes: Route<null>[] = [
@@ -71,16 +73,17 @@ describe('errors', () => {
 });
 
 describe('subscriptionState', () => {
+  const { year, month } = TEST_STRIPE_PRICES[CLUB_STANDARD_PLAN_ID];
   const base = {
     id: 'sub_1',
     customer: { id: 'cus_1' },
     status: 'active',
     trial_end: null,
     metadata: { [STRIPE_METADATA.clubId]: 'club', [STRIPE_METADATA.planId]: 'club_standard' },
-    items: { data: [{ current_period_end: 100 }, { current_period_end: 200 }] },
+    items: { data: [testSubscriptionItem(year, 100), testSubscriptionItem(year, 200)] },
   };
   const state = (o: object) =>
-    subscriptionState({ ...base, ...o } as unknown as Stripe.Subscription);
+    subscriptionState({ ...base, ...o } as unknown as Stripe.Subscription, TEST_STRIPE_PRICES);
 
   it('uses the latest item period end as paid-through', () => {
     expect(state({})).toMatchObject({
@@ -90,28 +93,54 @@ describe('subscriptionState', () => {
   });
 
   it('uses the trial end while trialing', () => {
-    expect(state({ status: 'trialing', trial_end: 300 })?.paidThrough).toBe(
-      new Date(300_000).toISOString(),
-    );
+    expect(state({ status: 'trialing', trial_end: 300 })).toMatchObject({
+      paidThrough: new Date(300_000).toISOString(),
+    });
   });
 
-  it('records the billing interval and whether it is set to end, not renew', () => {
+  it('takes the plan and interval from the price, not metadata (a portal plan change)', () => {
+    expect(state({})).toMatchObject({ planId: CLUB_STANDARD_PLAN_ID, interval: 'year' });
+    const switched = { data: [testSubscriptionItem(month, 200)] };
+    const stale = { [STRIPE_METADATA.clubId]: 'club', [STRIPE_METADATA.planId]: 'old_plan' };
+    expect(state({ items: switched, metadata: stale })).toMatchObject({
+      planId: CLUB_STANDARD_PLAN_ID,
+      interval: 'month',
+    });
+    // Metadata without a plan (the club id is all the webhook reads).
+    expect(state({ metadata: { [STRIPE_METADATA.clubId]: 'club' } })).toMatchObject({
+      planId: CLUB_STANDARD_PLAN_ID,
+    });
+  });
+
+  it('grants no plan for a price in no plan config', () => {
+    expect(state({ items: { data: [testSubscriptionItem('price_unknown', 200)] } })).toBe(
+      'unknown_price',
+    );
+    expect(state({ items: { data: [{ current_period_end: 200 }] } })).toBe('unknown_price');
+    expect(state({ items: { data: [] } })).toBe('unknown_price');
+    expect(subscriptionState(base as unknown as Stripe.Subscription, {})).toBe('unknown_price');
+  });
+
+  it('records whether it is set to end, not renew', () => {
     expect(state({})).toMatchObject({ cancelAtPeriodEnd: false });
-    expect(state({}) ?? {}).not.toHaveProperty('interval');
-    const yearly = {
-      data: [{ current_period_end: 200, price: { recurring: { interval: 'year' } } }],
-    };
-    expect(state({ items: yearly })).toMatchObject({ interval: 'year' });
-    const weekly = {
-      data: [{ current_period_end: 200, price: { recurring: { interval: 'week' } } }],
-    };
-    expect(state({ items: weekly }) ?? {}).not.toHaveProperty('interval');
     expect(state({ cancel_at_period_end: true })).toMatchObject({ cancelAtPeriodEnd: true });
     expect(state({ cancel_at: 200 })).toMatchObject({ cancelAtPeriodEnd: true });
   });
 
   it('ignores subscriptions without our club metadata', () => {
-    expect(state({ metadata: {} })).toBeUndefined();
+    expect(state({ metadata: {} })).toBe('not_ours');
+  });
+});
+
+describe('planForPrice', () => {
+  it('maps each configured price back to its plan and interval', () => {
+    for (const [planId, byInterval] of Object.entries(TEST_STRIPE_PRICES)) {
+      for (const [interval, priceId] of Object.entries(byInterval)) {
+        expect(planForPrice(TEST_STRIPE_PRICES, priceId)).toEqual({ planId, interval });
+      }
+    }
+    expect(planForPrice(TEST_STRIPE_PRICES, 'price_unknown')).toBeUndefined();
+    expect(planForPrice(TEST_STRIPE_PRICES, undefined)).toBeUndefined();
   });
 });
 
