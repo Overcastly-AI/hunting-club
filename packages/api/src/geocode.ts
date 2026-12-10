@@ -3,7 +3,13 @@
 // the limits and what is kept of the answer are @huntclub/shared geocode.ts, as the app's.
 // The address is personal data: it is never logged, nor put in an error's message.
 import { ClubDataError } from '@huntclub/club-data';
-import { censusGeocodeUrl, censusMatches, GEOCODE, type GeocodeResult } from '@huntclub/shared';
+import {
+  censusGeocodeUrl,
+  censusMatches,
+  GEOCODE,
+  type GeocodeResult,
+  withDeadline,
+} from '@huntclub/shared';
 
 /** The slice of `fetch` the route uses (a test's stand-in). */
 export type GeocodeFetch = (
@@ -26,18 +32,16 @@ export async function geocodeAddress(
   fetcher: GeocodeFetch,
   address: string,
 ): Promise<GeocodeResult[]> {
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), GEOCODE.upstreamTimeoutMs);
   try {
-    const response = await fetcher(censusGeocodeUrl(address), {
-      signal: controller.signal,
-      headers: { accept: 'application/json' },
+    return await withDeadline(GEOCODE.upstreamTimeoutMs, async (signal) => {
+      const response = await fetcher(censusGeocodeUrl(address), {
+        signal,
+        headers: { accept: 'application/json' },
+      });
+      if (!response.ok) throw new Error('census answered an error');
+      return censusMatches(await response.json());
     });
-    if (!response.ok) throw new Error('census answered an error');
-    return censusMatches(await response.json());
   } catch {
     throw new ClubDataError('upstream', 'the address service is not answering');
-  } finally {
-    clearTimeout(timer);
   }
 }

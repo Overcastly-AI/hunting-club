@@ -16,6 +16,7 @@ import {
   type MapPack,
   type Polygon,
   type Property,
+  NO_CONNECTION,
 } from '@huntclub/shared';
 import { Alert, AlertDescription, AlertTitle } from '@huntclub/ui/components/alert';
 import { Badge } from '@huntclub/ui/components/badge';
@@ -82,7 +83,7 @@ function requestError(error: unknown): string {
       case 'not_configured':
         return 'Map packs are not set up yet.';
       case 'network':
-        return 'No connection. Try again when you are online.';
+        return NO_CONNECTION;
     }
   }
   return 'Could not start the map pack. Try again.';

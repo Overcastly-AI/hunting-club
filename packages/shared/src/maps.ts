@@ -312,17 +312,18 @@ export const EARTH_CIRCUMFERENCE_METRES = 2 * Math.PI * 6_378_137;
 /** The Earth's mean radius in metres, for distances over the ground (great circles). */
 export const EARTH_RADIUS_METRES = 6_371_008.8;
 
-const DEG = Math.PI / 180;
+/** Degrees to radians: multiply by it (divide to go back). */
+export const RADIANS_PER_DEGREE = Math.PI / 180;
 
 /** Great-circle distance in metres. */
 export function distanceMeters(
   a: { lat: number; lon: number },
   b: { lat: number; lon: number },
 ): number {
-  const phi1 = a.lat * DEG;
-  const phi2 = b.lat * DEG;
-  const dPhi = (b.lat - a.lat) * DEG;
-  const dLambda = (b.lon - a.lon) * DEG;
+  const phi1 = a.lat * RADIANS_PER_DEGREE;
+  const phi2 = b.lat * RADIANS_PER_DEGREE;
+  const dPhi = (b.lat - a.lat) * RADIANS_PER_DEGREE;
+  const dLambda = (b.lon - a.lon) * RADIANS_PER_DEGREE;
   const h = Math.sin(dPhi / 2) ** 2 + Math.cos(phi1) * Math.cos(phi2) * Math.sin(dLambda / 2) ** 2;
   return 2 * EARTH_RADIUS_METRES * Math.asin(Math.min(1, Math.sqrt(h)));
 }

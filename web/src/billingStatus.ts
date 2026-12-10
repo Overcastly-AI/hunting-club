@@ -2,6 +2,7 @@ import {
   BILLING_INTERVALS,
   type BillingInterval,
   CLUB_PRICING,
+  DAY_MS,
   type Plan,
   type Subscription,
 } from '@huntclub/shared';
@@ -9,8 +10,6 @@ import type { Status } from './components/StatusBadge';
 
 /** A free trial "is ending" (warning dot on Billing) within this many days of its end. */
 export const TRIAL_ENDING_DAYS = 3;
-
-const DAY_MS = 24 * 60 * 60 * 1000;
 
 /** While trialing, paidThrough is the trial's end. */
 const trialEnding = (sub: Subscription, now: number) =>

@@ -4,9 +4,9 @@
  *
  * Rule: never show legal shooting hours. This module gives sunrise and sunset only.
  */
+import { RADIANS_PER_DEGREE } from './maps';
 import { DAY_MS } from './time';
 
-const DEG = Math.PI / 180;
 const J1970 = 2440587.5;
 const J2000 = 2451545;
 /** Standard altitude of the sun's centre at sunrise/sunset: refraction plus solar radius. */
@@ -34,20 +34,21 @@ export function sunTimes(day: CalendarDay, lat: number, lon: number): SunTimes {
   const n = Math.ceil(midnightUtc - J2000 + 0.0008);
   const meanSolarTime = n - lon / 360;
   const meanAnomaly = (357.5291 + 0.98560028 * meanSolarTime) % 360;
-  const m = meanAnomaly * DEG;
+  const m = meanAnomaly * RADIANS_PER_DEGREE;
   const center = 1.9148 * Math.sin(m) + 0.02 * Math.sin(2 * m) + 0.0003 * Math.sin(3 * m);
-  const eclipticLon = ((meanAnomaly + center + 180 + 102.9372) % 360) * DEG;
+  const eclipticLon = ((meanAnomaly + center + 180 + 102.9372) % 360) * RADIANS_PER_DEGREE;
   const transit = J2000 + meanSolarTime + 0.0053 * Math.sin(m) - 0.0069 * Math.sin(2 * eclipticLon);
-  const sinDecl = Math.sin(eclipticLon) * Math.sin(EARTH_OBLIQUITY_DEG * DEG);
+  const sinDecl = Math.sin(eclipticLon) * Math.sin(EARTH_OBLIQUITY_DEG * RADIANS_PER_DEGREE);
   const cosDecl = Math.cos(Math.asin(sinDecl));
-  const phi = lat * DEG;
+  const phi = lat * RADIANS_PER_DEGREE;
   const cosHourAngle =
-    (Math.sin(SUN_ALTITUDE_DEG * DEG) - Math.sin(phi) * sinDecl) / (Math.cos(phi) * cosDecl);
+    (Math.sin(SUN_ALTITUDE_DEG * RADIANS_PER_DEGREE) - Math.sin(phi) * sinDecl) /
+    (Math.cos(phi) * cosDecl);
 
   if (cosHourAngle < -1) return { kind: 'polarDay' };
   if (cosHourAngle > 1) return { kind: 'polarNight' };
 
-  const halfDay = Math.acos(cosHourAngle) / DEG / 360;
+  const halfDay = Math.acos(cosHourAngle) / RADIANS_PER_DEGREE / 360;
   return {
     kind: 'normal',
     sunrise: fromJulian(transit - halfDay),

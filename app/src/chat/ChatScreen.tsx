@@ -51,6 +51,7 @@ import {
   type TrackedItem,
 } from './model';
 import { unreadTarget, useUnreadList, type UnreadConversation } from './unread';
+import { RADIO_DID_NOT_TAKE } from './wording';
 import { tabAccessibilityLabel } from '../navigation/tabs';
 import {
   Alert,
@@ -224,11 +225,7 @@ export function ChatScreen({ opening, onShow }: Props = {}) {
       setProblem(null);
       if (text === draft) setDraft('');
     } catch (error) {
-      setProblem(
-        error instanceof ChatSendError
-          ? error.message
-          : 'Your radio didn’t take the message. Try again.',
-      );
+      setProblem(error instanceof ChatSendError ? error.message : RADIO_DID_NOT_TAKE);
     }
   };
 
@@ -238,7 +235,7 @@ export function ChatScreen({ opening, onShow }: Props = {}) {
       retryChat(radio, chatStore, item);
       setProblem(null);
     } catch {
-      setProblem('Your radio didn’t take the message. Try again.');
+      setProblem(RADIO_DID_NOT_TAKE);
     }
   };
 

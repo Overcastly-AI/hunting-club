@@ -22,10 +22,13 @@ import { URL_SCHEME } from '@huntclub/shared/app';
 import { SAMPLE_CLUB_ID, SAMPLE_PROPERTY } from '@huntclub/shared/sample';
 
 import type { ChatOpening } from '../chat/ChatScreen';
+import { CHAT_ROUTE } from '../chat/routes';
 import type { EditorOpening } from '../club/edit/ClubMapEditor';
 import { clubPackTitle } from '../club/mapPacks';
-import { BOARD_ROUTE, CLUB_MAP_ROUTE, SIGN_IN_ROUTE } from '../club/routes';
+import { BOARD_ROUTE, CLUB_MAP_ROUTE, CLUB_TAB_ROUTE, SIGN_IN_ROUTE } from '../club/routes';
 import type { RequestedPanel } from '../map/MapScreen';
+import { advancedRadioCopy } from '../settings/advancedRadioCopy';
+import { ADVANCED_RADIO_ROUTE } from '../settings/routes';
 import { SCREENSHOT_CHECK_IN_STAND, SCREENSHOT_DM, SCREENSHOT_ZONE_ONLY } from './sample';
 import { SHOT_PARAM } from './shotParam';
 
@@ -226,7 +229,11 @@ export const chatShotOpening = (shot: string | undefined): ChatOpening | undefin
   shot !== undefined && shot in CHAT_SHOTS ? CHAT_SHOTS[shot as ChatShotName].opening : undefined;
 
 const chatShot = <N extends ChatShotName>(name: N) =>
-  ({ name, path: `/chat?${SHOT_PARAM}=${name}`, caption: CHAT_SHOTS[name].caption }) as const;
+  ({
+    name,
+    path: `${CHAT_ROUTE}?${SHOT_PARAM}=${name}`,
+    caption: CHAT_SHOTS[name].caption,
+  }) as const;
 
 /** The upright passes' shots. The editor's come last: the screens before them are tabs. */
 export const SCREENSHOT_SHOTS = [
@@ -244,14 +251,14 @@ export const SCREENSHOT_SHOTS = [
   mapShot('public-land'),
   mapShot('layers-overlays'),
   mapShot('chat-shapes'),
-  { name: 'chat', path: '/chat', caption: 'Chat' },
+  { name: 'chat', path: CHAT_ROUTE, caption: 'Chat' },
   chatShot('chat-share-menu'),
   chatShot('chat-shape'),
   { name: 'check-in', path: '/check-in', caption: 'Check In' },
   // The Club tab as a settings list (app/src/ui ListGroup and ListRow), signed in as the admin.
   {
     name: 'club',
-    path: '/party',
+    path: CLUB_TAB_ROUTE,
     caption:
       'Club tab, signed in as the admin: the club header (name, role, features), then grouped rows',
   },
@@ -274,10 +281,10 @@ export const RED_LIGHT_SHOTS = [
   mapShot('layers'),
   {
     name: 'club',
-    path: '/party',
+    path: CLUB_TAB_ROUTE,
     caption: 'Club tab: the settings list',
   },
-  { name: 'advanced', path: '/advanced', caption: 'Advanced radio settings' },
+  { name: 'advanced', path: ADVANCED_RADIO_ROUTE, caption: advancedRadioCopy.title },
 ] as const;
 
 /** The phone on its side (the short window, docs/DESIGN.md "Map chrome" 4): the map at rest and half open. */

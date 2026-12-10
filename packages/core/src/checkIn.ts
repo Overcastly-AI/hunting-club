@@ -41,7 +41,13 @@ import {
   sendsPosition,
   type LocationPolicy,
 } from '@huntclub/shared';
-import { resolveContext, unixSeconds, type CoreContext, type ResolvedContext } from './context';
+import {
+  RADIO_NOT_CONNECTED,
+  resolveContext,
+  unixSeconds,
+  type CoreContext,
+  type ResolvedContext,
+} from './context';
 import { CORE_CONFIG, KEPT_SAFETY_RECORDS, MINUTE_MS, SECOND_MS } from './config';
 import { LocationPrivacy } from './privacy';
 import { onOurClock } from './position';
@@ -442,7 +448,7 @@ export class CheckInController extends Emitter<CheckInEvents> {
   }
 
   private validate(p: Placement): void {
-    if (!this.ctx.client.myNodeNum) throw new CheckInError('Radio not connected yet');
+    if (!this.ctx.client.myNodeNum) throw new CheckInError(RADIO_NOT_CONNECTED);
     if (CLUB_ONLY_MODES.includes(p.mode) && !this.clubModes) {
       throw new CheckInError('At a stand and In a zone need a club');
     }

@@ -10,6 +10,7 @@ import {
   parseMemberProfile,
   suggestInitials,
   type Member,
+  NO_CONNECTION,
 } from '@huntclub/shared';
 import { useState, type FormEvent } from 'react';
 import type { ClubApi } from '../api/types';
@@ -30,7 +31,7 @@ export const YOUR_NAME = {
   save: 'Save name',
   saving: 'Saving name…',
   keep: (name: string) => `Keep “${name}”`,
-  offline: 'No connection. Try again when you are online.',
+  offline: NO_CONNECTION,
   failed: 'Could not save your name. Try again.',
 } as const;
 

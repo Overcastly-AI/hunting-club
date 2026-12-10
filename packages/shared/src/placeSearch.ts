@@ -21,6 +21,7 @@ import {
   type GeocodeResult,
   looksLikeAddress,
 } from './geocode';
+import { withDeadline } from './http';
 import { distanceMeters, polygonBounds, TILE_ZOOM_OFFSET, type Bounds } from './maps';
 /** The National Map's dynamic services: geographic names (GNIS) and governmental units. */
 const USGS_CARTO = 'https://carto.nationalmap.gov/arcgis/rest/services';
@@ -259,16 +260,12 @@ class SourceFailed extends Error {
 }
 
 async function getJson(fetcher: Fetch, url: string, timeoutMs: number): Promise<unknown> {
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), timeoutMs);
   let response: Response;
   try {
-    response = await fetcher(url, { signal: controller.signal });
+    response = await withDeadline(timeoutMs, (signal) => fetcher(url, { signal }));
   } catch {
     // No connection, DNS or TLS failure, or too slow: the service is out of reach.
     throw new SourceFailed(true);
-  } finally {
-    clearTimeout(timer);
   }
   if (!response.ok) throw new SourceFailed(false);
   try {

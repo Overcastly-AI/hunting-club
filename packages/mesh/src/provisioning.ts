@@ -34,6 +34,7 @@ import {
 import { Admin, Channel, Config } from './protobufs';
 import type { ChannelSet, ChannelSettings } from './codec/channelUrl';
 import {
+  BAD_KEY_LENGTH,
   HUNT_POSITION_PRECISION,
   MAX_CHANNELS,
   MAX_CHANNEL_NAME_BYTES,
@@ -41,7 +42,7 @@ import {
 } from './codec/channelUrl';
 import { DEFAULT_HOP_LIMIT } from './codec/radio';
 import { FIRMWARE_MAX_HOP_LIMIT, FIRMWARE_NODE_INFO_BROADCAST_SECS } from './firmware';
-import { encodeUtf8 } from './runtime';
+import { bytesEqual, encodeUtf8 } from './runtime';
 import { ownerChange } from './owner';
 
 export type AdminMessage = Admin.AdminMessage;
@@ -241,7 +242,7 @@ function validatePlan(plan: ProvisioningPlan): void {
   for (const s of channels) {
     // Firmware pads a short key with zeros (Channels::getKey): the radio would not match others.
     if (!VALID_PSK_LENGTHS.includes(s.psk.length)) {
-      throw new RadioProfileError('bad-plan', 'Channel key has an invalid length');
+      throw new RadioProfileError('bad-plan', BAD_KEY_LENGTH);
     }
     if (encodeUtf8(s.name).length > MAX_CHANNEL_NAME_BYTES) {
       throw new RadioProfileError('bad-plan', 'Channel name is too long');
@@ -369,8 +370,4 @@ function sameFields(a: object, b: object, fields: readonly string[]): boolean {
   const x = a as Record<string, unknown>;
   const y = b as Record<string, unknown>;
   return fields.every((f) => x[f] === y[f]);
-}
-
-function bytesEqual(a: Uint8Array, b: Uint8Array): boolean {
-  return a.length === b.length && a.every((v, i) => v === b[i]);
 }

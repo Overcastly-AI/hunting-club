@@ -23,7 +23,13 @@ import {
   type Unsubscribe,
 } from '@huntclub/mesh';
 import type { LocationPolicy } from '@huntclub/shared';
-import { resolveContext, unixSeconds, type CoreContext, type ResolvedContext } from './context';
+import {
+  RADIO_NOT_CONNECTED,
+  resolveContext,
+  unixSeconds,
+  type CoreContext,
+  type ResolvedContext,
+} from './context';
 
 /** The message that says the club's list (and policy) changed at `changedAtMs`. */
 export function standListVersionMessage(
@@ -93,7 +99,7 @@ export class StandListWatch extends Emitter<StandListEvents> {
    */
   announce(changedAtMs: number, policy?: LocationPolicy): SendHandle {
     const { client, random, now } = this.ctx;
-    if (!client.myNodeNum) throw new Error('Radio not connected yet');
+    if (!client.myNodeNum) throw new Error(RADIO_NOT_CONNECTED);
     const message = standListVersionMessage(
       changedAtMs,
       { id: randomUint32(random), sender: client.myNodeNum, time: unixSeconds(now()) },

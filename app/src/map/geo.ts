@@ -8,11 +8,11 @@ import {
   mapWorldSize,
   mercatorLonLat,
   mercatorXY,
+  RADIANS_PER_DEGREE,
 } from '@huntclub/shared';
 
 import type { Bounds } from './tiles';
 
-const DEG = Math.PI / 180;
 const FOOT_M = 0.3048;
 export const MILE_M = 1609.344;
 
@@ -21,7 +21,7 @@ export const worldPoints = mapWorldSize;
 
 /** Ground metres per screen point at a MapLibre (512 px based) zoom. */
 export function metersPerPoint(lat: number, zoom: number): number {
-  return (EARTH_CIRCUMFERENCE_METRES * Math.cos(lat * DEG)) / worldPoints(zoom);
+  return (EARTH_CIRCUMFERENCE_METRES * Math.cos(lat * RADIANS_PER_DEGREE)) / worldPoints(zoom);
 }
 
 /** Scale bar lengths, shortest first. 500 ft is the spec's default at hunting zooms. */
@@ -53,9 +53,9 @@ export function scaleBar(lat: number, zoom: number): { width: number; label: str
 /** The point reached by going `distance` metres from `start` on a compass bearing. */
 export function destination(start: LatLon, bearingDeg: number, distance: number): LatLon {
   const d = distance / EARTH_RADIUS_METRES;
-  const theta = bearingDeg * DEG;
-  const phi1 = start.lat * DEG;
-  const lambda1 = start.lon * DEG;
+  const theta = bearingDeg * RADIANS_PER_DEGREE;
+  const phi1 = start.lat * RADIANS_PER_DEGREE;
+  const lambda1 = start.lon * RADIANS_PER_DEGREE;
   const phi2 = Math.asin(
     Math.sin(phi1) * Math.cos(d) + Math.cos(phi1) * Math.sin(d) * Math.cos(theta),
   );
@@ -65,7 +65,10 @@ export function destination(start: LatLon, bearingDeg: number, distance: number)
       Math.sin(theta) * Math.sin(d) * Math.cos(phi1),
       Math.cos(d) - Math.sin(phi1) * Math.sin(phi2),
     );
-  return { lat: phi2 / DEG, lon: ((lambda2 / DEG + 540) % 360) - 180 };
+  return {
+    lat: phi2 / RADIANS_PER_DEGREE,
+    lon: ((lambda2 / RADIANS_PER_DEGREE + 540) % 360) - 180,
+  };
 }
 
 export const SCENT_CONE = { lengthMeters: 300, halfAngleDeg: 20, arcSteps: 8 } as const;
@@ -107,12 +110,12 @@ export { distanceMeters };
 
 /** Initial compass bearing from `a` to `b`, 0–360 degrees. */
 export function bearingDeg(a: LatLon, b: LatLon): number {
-  const phi1 = a.lat * DEG;
-  const phi2 = b.lat * DEG;
-  const dLambda = (b.lon - a.lon) * DEG;
+  const phi1 = a.lat * RADIANS_PER_DEGREE;
+  const phi2 = b.lat * RADIANS_PER_DEGREE;
+  const dLambda = (b.lon - a.lon) * RADIANS_PER_DEGREE;
   const y = Math.sin(dLambda) * Math.cos(phi2);
   const x = Math.cos(phi1) * Math.sin(phi2) - Math.sin(phi1) * Math.cos(phi2) * Math.cos(dLambda);
-  return (((Math.atan2(y, x) / DEG) % 360) + 360) % 360;
+  return (((Math.atan2(y, x) / RADIANS_PER_DEGREE) % 360) + 360) % 360;
 }
 
 const COMPASS_WORDS = [
@@ -238,7 +241,7 @@ export function screenPoint(
   const dx = (px - cx) * world;
   const dy = (py - cy) * world;
   // The map turned `bearing` degrees clockwise turns the ground the other way on screen.
-  const b = view.bearing * DEG;
+  const b = view.bearing * RADIANS_PER_DEGREE;
   return {
     x: size.width / 2 + dx * Math.cos(b) + dy * Math.sin(b),
     y: size.height / 2 - dx * Math.sin(b) + dy * Math.cos(b),
@@ -257,7 +260,7 @@ export function groundPoint(
   const world = worldPoints(view.zoom);
   const sx = at.x - size.width / 2;
   const sy = at.y - size.height / 2;
-  const b = view.bearing * DEG;
+  const b = view.bearing * RADIANS_PER_DEGREE;
   const dx = sx * Math.cos(b) - sy * Math.sin(b);
   const dy = sx * Math.sin(b) + sy * Math.cos(b);
   const [cx, cy] = mercatorXY(view.center.lon, view.center.lat);

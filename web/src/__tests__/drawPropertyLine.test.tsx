@@ -15,6 +15,7 @@ import {
   overlayOpacity,
   OVERLAY_LAYERS,
   switchOverlay,
+  NO_CONNECTION,
 } from '@huntclub/shared';
 import { SAMPLE_PROPERTY } from '@huntclub/shared/sample';
 import {
@@ -474,9 +475,7 @@ describe('drawing the property line on My club', () => {
     await act(async () => {
       fireEvent.click(screen.getByRole('button', { name: 'Done' }));
     });
-    expect((await screen.findByRole('alert')).textContent).toBe(
-      'No connection. Try again when you are online.',
-    );
+    expect((await screen.findByRole('alert')).textContent).toBe(NO_CONNECTION);
     // Still drawing: nothing is lost.
     expect(corners().getAllByRole('button')).toHaveLength(3);
   });

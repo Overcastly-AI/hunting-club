@@ -33,7 +33,13 @@ import {
   type ZoneOf,
   type ZoneWhere,
 } from './checkIn';
-import { resolveContext, unixSeconds, type CoreContext, type ResolvedContext } from './context';
+import {
+  RADIO_NOT_CONNECTED,
+  resolveContext,
+  unixSeconds,
+  type CoreContext,
+  type ResolvedContext,
+} from './context';
 import { LocationPrivacy } from './privacy';
 
 /** Where a harvest was taken, from the check-in open when it was logged (none: not checked in). */
@@ -175,7 +181,7 @@ export class HarvestSharer {
   /** Shares on the given channel (party or club). Throws if the radio isn't connected. */
   share(harvest: HarvestToShare, channel?: number, choice: HarvestShareChoice = {}): SendHandle {
     const { client, random, now } = this.ctx;
-    if (!client.myNodeNum) throw new Error('Radio not connected yet');
+    if (!client.myNodeNum) throw new Error(RADIO_NOT_CONNECTED);
     const zoneOnly = this.sharing(choice) === 'zone';
     const zone = zoneOnly ? this.whereOf(harvest) : undefined;
     const message = harvestShareMessage(

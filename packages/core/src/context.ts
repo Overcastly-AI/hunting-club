@@ -31,6 +31,9 @@ export function resolveContext(ctx: CoreContext): ResolvedContext {
   };
 }
 
+/** What a send throws before the radio has said which node it is (`myNodeNum`). */
+export const RADIO_NOT_CONNECTED = 'Radio not connected yet';
+
 /** A copy of plain JSON data (what the phone's stores write): a JSON round trip. */
 export const jsonCopy = <T>(value: T): T => JSON.parse(JSON.stringify(value)) as T;
 

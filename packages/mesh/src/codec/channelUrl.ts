@@ -44,6 +44,8 @@ export const MAX_CHANNEL_NAME_BYTES = 11;
 export const MAX_CHANNELS = 8;
 /** PSK lengths firmware accepts: none, 1-byte shorthand, AES-128, AES-256. */
 export const VALID_PSK_LENGTHS: readonly number[] = [0, 1, 16, 32];
+/** Why a channel key of any other length is refused (a join link or a radio plan). */
+export const BAD_KEY_LENGTH = 'Channel key has an invalid length';
 /** We always generate AES-256 keys (same length as club keys). */
 export const PARTY_PSK_BYTES = CHANNEL_KEY_BYTES;
 export const PARTY_CHANNEL_NAME = 'Party';
@@ -91,8 +93,7 @@ function decodeChannelSetParam(b64: string): ChannelSet {
     throw new ChannelUrlError(`Channel set has more than ${MAX_CHANNELS} channels`);
   }
   for (const s of cs.settings) {
-    if (!VALID_PSK_LENGTHS.includes(s.psk.length))
-      throw new ChannelUrlError('Channel key has an invalid length');
+    if (!VALID_PSK_LENGTHS.includes(s.psk.length)) throw new ChannelUrlError(BAD_KEY_LENGTH);
   }
   return cs;
 }
