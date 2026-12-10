@@ -105,7 +105,7 @@ export function Notice(props: {
   title: string;
   children: ReactNode;
   shape?: boolean;
-  /** Fades in (EASE_IN): its place was not held, on a club's first load. */
+  /** Its words fade in (EASE_IN): its place was not held, on a club's first load. */
   easeIn?: boolean;
 }) {
   const Icon = ALERT_ICONS[props.tone];
@@ -125,10 +125,13 @@ export function Notice(props: {
 
 /**
  * A notice that comes in where no placeholder held its place (a club's first load on this
- * device, nothing kept): it fades in over motion.base (200 ms) rather than snapping in, and
- * appears at once under reduced motion. Only the opacity moves; the cards come in with it.
+ * device, nothing kept). Its box (tint, border, space) is drawn whole in the frame the cards move
+ * to their place; only its icon and words fade in over motion.base (200 ms), starting on that
+ * frame, and appear at once under reduced motion. UI Director, #349 review: fading the whole
+ * Alert from opacity 0 left its slot reading empty for 50-150 ms (a faint tint at low opacity,
+ * and the animation's first frames) before the notice showed.
  */
-export const EASE_IN = 'motion-safe:animate-in motion-safe:fade-in-0 duration-200 ease-out';
+export const EASE_IN = 'motion-safe:*:animate-in motion-safe:*:fade-in-0 *:duration-200 *:ease-out';
 
 /** What a notice says about the club: its status, when its trial ends, when its plan ends. */
 export interface NoticeFacts {

@@ -265,14 +265,48 @@ describe("Billing's placeholder", () => {
   );
 
   // UI Director, round 4: only on a first load with nothing kept may the notice come in late,
-  // and then it fades in (200 ms, none under reduced motion) rather than snapping.
-  it('fades the notice in on a first load, and draws it at once where its place was held', async () => {
+  // and then its words fade in (200 ms, none under reduced motion) rather than snapping.
+  // #349 review: its box is drawn whole, in its place, in the same render the loaded cards move
+  // to theirs; only the opacity of what is inside it moves.
+  it.each([
+    ['ending its trial', { status: 'trialing', paidThrough: iso(Date.now() + 2 * DAY_MS) }],
+    ['past due', { status: 'past_due', paidThrough: iso(Date.now() - 2 * DAY_MS) }],
+  ] as const)(
+    "draws a %s club's notice in the render its cards load, on a first visit",
+    async (_, change) => {
+      const page = '[data-slot="billing"]:not([data-shape])';
+      // Each DOM commit as it lands: is the loaded plan card there, and the notice above it?
+      const commits: { cards: boolean; notice: Element | null }[] = [];
+      const watch = new MutationObserver(() => {
+        const layout = document.querySelector(page);
+        commits.push({
+          cards: !!layout?.querySelector(`[${STEADY_ATTRIBUTE}="plan"]`),
+          notice: layout?.firstElementChild?.matches('[data-slot="alert"]')
+            ? layout.firstElementChild
+            : null,
+        });
+      });
+      watch.observe(document.body, { childList: true, subtree: true });
+      await billing(change);
+      watch.disconnect();
+      const loaded = commits.find((c) => c.cards);
+      expect(loaded?.notice).toBeTruthy();
+      const notice = loaded!.notice!;
+      // The box itself never fades or hides (its own classes, not its children's `*:` ones): it
+      // holds its space from that render.
+      const own = [...notice.classList].filter((c) => !c.includes('*:'));
+      expect(own.join(' ')).not.toMatch(/animate-in|fade-in|opacity-|hidden|invisible/);
+      expect(notice.getAttribute('aria-hidden')).toBeNull();
+      // What is inside it fades in, from that render, unless motion is reduced.
+      for (const c of EASE_IN.split(' ')) expect(notice.classList).toContain(c);
+      expect(EASE_IN).toMatch(/(^| )motion-safe:\*:animate-in( |$)/);
+    },
+  );
+
+  it('draws the notice at once where its place was held', async () => {
     const pastDue = { status: 'past_due', paidThrough: iso(Date.now() - 2 * DAY_MS) } as const;
     const notice = () => document.querySelector<HTMLElement>('[data-slot="alert"]')!;
-    const first = await billing(pastDue);
-    for (const c of EASE_IN.split(' ')) expect(notice().classList).toContain(c);
-    expect(EASE_IN).toMatch(/(^| )motion-safe:animate-in( |$)/);
-    first.unmount();
+    (await billing(pastDue)).unmount();
     // Kept from that load: its placeholder held the notice's place.
     await billing(pastDue);
     expect(notice().className).not.toMatch(/animate-in/);

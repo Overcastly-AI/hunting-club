@@ -83,7 +83,7 @@ export function Billing(props: { api: ClubApi }) {
     { cache: 'billing' },
   );
   const loaded = billing.status === 'ready' ? billing.value : null;
-  // Nothing kept for the club: its placeholder held no notice, so one eases in (EASE_IN).
+  // Nothing kept for the club: its placeholder held no notice, so one's words ease in (EASE_IN).
   const [firstLoad] = useState(() => rememberedBillingShape() === null);
   useEffect(() => {
     if (!loaded) return;
