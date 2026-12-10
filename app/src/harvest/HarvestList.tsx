@@ -1,5 +1,4 @@
 import { joinMeta } from '@huntclub/design';
-import { useSQLiteContext } from 'expo-sqlite';
 import { useContext, useState } from 'react';
 
 import { Lock, Share2, Users } from 'lucide-react-native';
@@ -12,6 +11,7 @@ import type { LocalHarvest } from './harvests';
 import { LogHarvestRow } from './LogHarvestRow';
 import { harvestsChanged, useHarvests } from './useHarvests';
 import { Button, ListGroup, ListRow, ListRowIcon } from '../ui';
+import { useAppDatabase } from '../db/useAppDatabase';
 
 /** The group's heading on the Club tab. */
 export const MY_HARVESTS = 'My harvests';
@@ -43,7 +43,7 @@ const sharedLabel = (h: LocalHarvest) =>
  * private one has a small Share button at its right when a radio can send it.
  */
 export function HarvestList() {
-  const db = useSQLiteContext();
+  const db = useAppDatabase();
   const radio = useContext(HarvestRadioContext);
   const harvests = useHarvests();
   const [logging, setLogging] = useState(false);

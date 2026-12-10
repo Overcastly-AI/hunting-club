@@ -1,14 +1,14 @@
 import { router } from 'expo-router';
-import { useSQLiteContext } from 'expo-sqlite';
 
 import { openJoinClub } from '../club/openJoinClub';
 import { markOnboarded } from '../db/appState';
 import { useMapPacks } from '../map/useMapPacks';
 import { OnboardingScreen } from '../onboarding/OnboardingScreen';
 import { useProfile } from '../profile/ProfileProvider';
+import { useAppDatabase } from '../db/useAppDatabase';
 
 export default function OnboardingRoute() {
-  const db = useSQLiteContext();
+  const db = useAppDatabase();
   // Saving the profile also writes the name to the radio (OwnerSync).
   const { profile, save } = useProfile();
   // Downloads started here keep going; the Map tab shows their progress.

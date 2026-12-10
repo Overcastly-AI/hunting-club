@@ -5,7 +5,6 @@ import {
   HARVEST_SEX_LABELS,
   yourAudienceSees,
 } from '@huntclub/shared';
-import { useSQLiteContext } from 'expo-sqlite';
 import { useContext, useState } from 'react';
 import { Text } from 'react-native';
 
@@ -28,13 +27,14 @@ import { LOG_A_HARVEST } from './LogHarvestRow';
 import { harvestsChanged } from './useHarvests';
 import { zoneOnlyWords } from '../map/place';
 import { Button, ListRow, Sheet, Switch, Tabs, TabsList, TabsTrigger, TextField } from '../ui';
+import { useAppDatabase } from '../db/useAppDatabase';
 
 type Props = { visible: boolean; onClose: () => void };
 
 /** Log a harvest: private by default, saved on this phone; optionally shared over the radio. */
 export function HarvestSheet({ visible, onClose }: Props) {
   const styles = useStyles();
-  const db = useSQLiteContext();
+  const db = useAppDatabase();
   const radio = useContext(HarvestRadioContext);
   const { radio: checkInRadio, current } = useCheckInState();
   // Read again when the club's policy or Show my exact location changes (what a share sends).

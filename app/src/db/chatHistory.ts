@@ -110,8 +110,8 @@ export function sqliteChatHistory(db: SqlDatabase): ChatHistory {
     },
     async add(item) {
       const tracked = item.kind === 'system' ? undefined : item;
-      await db.withTransactionAsync(async () => {
-        await db.runAsync(
+      await db.withTransactionAsync(async (tx) => {
+        await tx.runAsync(
           `INSERT OR IGNORE INTO chat_messages
              (kind, sender, message_id, conversation, body, at, mine, send_state,
               delivered_to, delivered_of, send_problem, extra)
@@ -129,7 +129,7 @@ export function sqliteChatHistory(db: SqlDatabase): ChatHistory {
           tracked?.problem ?? null,
           JSON.stringify(extraOf(item)),
         );
-        await db.runAsync(
+        await tx.runAsync(
           `DELETE FROM chat_messages WHERE conversation = ? AND rowid NOT IN (
              SELECT rowid FROM chat_messages WHERE conversation = ?
              ORDER BY at DESC, rowid DESC LIMIT ?)`,

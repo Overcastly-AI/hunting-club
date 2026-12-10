@@ -14,7 +14,6 @@ import {
   type PropertyFields,
 } from '@huntclub/shared';
 import { newClubChannelKey, type ChannelSet, type RandomSource } from '@huntclub/mesh';
-import { useSQLiteContext } from 'expo-sqlite';
 import {
   type ReactNode,
   createContext,
@@ -74,6 +73,7 @@ import { sendQueuedName } from './nameSync';
 import { singleFlight } from './singleFlight';
 import { dismissRefusedEdit, loadRefusedEdits, type RefusedEdit } from './refusals';
 import { type InviteRefusal, joinClubFromLink, syncAllClubs, syncMapPacks } from './sync';
+import { useAppDatabase } from '../db/useAppDatabase';
 
 export type ClubServices = {
   session: ClubSession;
@@ -274,7 +274,7 @@ export function ClubProvider({
   children: ReactNode;
   now?: () => number;
 }) {
-  const db = useSQLiteContext();
+  const db = useAppDatabase();
   return (
     <ClubStateProvider db={db} services={services} now={now}>
       {children}

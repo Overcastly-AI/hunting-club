@@ -31,10 +31,10 @@ export async function migrate(db: SqlDatabase, list: readonly Migration[]): Prom
   }
 
   for (const migration of list.slice(current)) {
-    await db.withTransactionAsync(async () => {
-      await db.execAsync(migration.sql);
+    await db.withTransactionAsync(async (tx) => {
+      await tx.execAsync(migration.sql);
       // PRAGMA does not accept bound parameters; version is a checked integer.
-      await db.execAsync(`PRAGMA user_version = ${migration.version}`);
+      await tx.execAsync(`PRAGMA user_version = ${migration.version}`);
     });
   }
   return getSchemaVersion(db);

@@ -1,7 +1,7 @@
 import { useFonts } from 'expo-font';
 import { Stack } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
-import { SQLiteProvider, useSQLiteContext } from 'expo-sqlite';
+import { SQLiteProvider } from 'expo-sqlite';
 import { StatusBar } from 'expo-status-bar';
 import { useEffect, type ReactNode } from 'react';
 
@@ -17,6 +17,7 @@ import { ProfileProvider } from '../profile/ProfileProvider';
 import { AppRadioProvider } from '../radio/AppRadioProvider';
 import { screenshotMode } from '../screenshot';
 import { fontSources, ThemeProvider, useUiTheme } from '../theme';
+import { useAppDatabase } from '../db/useAppDatabase';
 
 // Crash reporting first (off without a DSN or when the hunter turned it off), then the on-phone
 // error log, so a fatal JavaScript error is logged and then reported (src/crash).
@@ -96,7 +97,7 @@ export function AppStack() {
  * their clubs, then the radio; and the phone's last place.
  */
 function AppProviders({ children }: { children: ReactNode }) {
-  const db = useSQLiteContext();
+  const db = useAppDatabase();
   // The phone's last place (where every map opens before a fix), kept between runs.
   useEffect(
     () =>

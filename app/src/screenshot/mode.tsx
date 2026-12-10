@@ -38,7 +38,7 @@ import { clubMapPackFile } from '../club/mapPackFiles';
 import { syncClubMapPacks, type MapPackFiles } from '../club/mapPacks';
 import { saveClubSnapshot } from '../club/store';
 import { loadOnboardedAt, markOnboarded, saveProfile } from '../db/appState';
-import { initDatabase } from '../db';
+import { openAppDatabase } from '../db';
 import type { SqlDatabase } from '../db/types';
 import { HarvestRadioContext, type HarvestRadio } from '../harvest/HarvestRadio';
 import { mapDataStore, type MapDataStore } from '../map/dataSource';
@@ -279,8 +279,8 @@ export async function saveSamplePack(
  * The app's database, set up as after onboarding and a club sync: this phone's hunter, onboarded,
  * the sample club with this hunter as its admin (the club map editor's shots) and its map pack.
  */
-async function screenshotDatabase(db: SQLiteDatabase): Promise<void> {
-  await initDatabase(db);
+async function screenshotDatabase(opened: SQLiteDatabase): Promise<void> {
+  const db = await openAppDatabase(opened);
   await saveProfile(db, SCREENSHOT_ME);
   if ((await loadOnboardedAt(db)) === null) await markOnboarded(db, Date.now());
   await saveClubSnapshot(db, screenshotClubSnapshot(), Date.now());

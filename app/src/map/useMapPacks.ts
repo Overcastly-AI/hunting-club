@@ -1,4 +1,3 @@
-import { useSQLiteContext } from 'expo-sqlite';
 import { useCallback, useEffect, useState } from 'react';
 
 import { listMapPacks, type MapPack } from './mapPacks';
@@ -10,10 +9,11 @@ import {
   type DownloadProgress,
   type DownloadRequest,
 } from './offline';
+import { useAppDatabase } from '../db/useAppDatabase';
 
 /** Downloaded areas from the local DB, plus live progress for running downloads. */
 export function useMapPacks() {
-  const db = useSQLiteContext();
+  const db = useAppDatabase();
   const [packs, setPacks] = useState<MapPack[]>([]);
   const [progress, setProgress] = useState<Record<string, number>>({});
 
@@ -67,7 +67,7 @@ export function useMapPacks() {
  * badges Offline. A phone whose database cannot be read has none.
  */
 export function useSavedMaps(): MapPack[] {
-  const db = useSQLiteContext();
+  const db = useAppDatabase();
   const [packs, setPacks] = useState<MapPack[]>([]);
   useEffect(() => {
     let live = true;

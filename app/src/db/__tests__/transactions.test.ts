@@ -3,9 +3,12 @@ import { markClubLeft } from '../../club/store';
 import { incomingText } from '../../test-utils/chatFixtures';
 import { NOW } from '../../test-utils/mapFixtures';
 import { createMigratedTestDatabase, createTestDatabase } from '../../test-utils/nodeSqlite';
+import { SAFETY_SNAPSHOT } from '../../test-utils/safetyFixtures';
 import { sqliteChatHistory } from '../chatHistory';
 import { migrate } from '../migrate';
 import { migrations } from '../migrations';
+import { sqliteSafetyStore } from '../safetyStore';
+import type { SqlStatements } from '../types';
 
 type TestDatabase = ReturnType<typeof createTestDatabase>;
 
@@ -30,6 +33,36 @@ function leaveClubWhileATextArrives(db: TestDatabase) {
   ]);
 }
 
+/**
+ * A club sync's transaction, held open: it has renamed the club and waits until the test ends it
+ * (`commit`, or `fail` to roll it back). `writing` resolves once the rename is in.
+ */
+function openSync(db: TestDatabase) {
+  let end!: (ok: boolean) => void;
+  const ended = new Promise<boolean>((resolve) => (end = resolve));
+  let renamed!: () => void;
+  const writing = new Promise<void>((resolve) => (renamed = resolve));
+  const done = db.withTransactionAsync(async (tx) => {
+    await tx.runAsync(`UPDATE groups SET name = 'Renamed' WHERE id = 'c'`);
+    renamed();
+    if (!(await ended)) throw new Error('sync failed');
+  });
+  return { writing, done, commit: () => end(true), fail: () => end(false) };
+}
+
+/** The safety state saved while a club sync is open, then the sync rolled back. */
+async function saveSafetyDuringFailedSync(db: TestDatabase) {
+  const sync = openSync(db);
+  await sync.writing;
+  const saved = sqliteSafetyStore(db).save(SAFETY_SNAPSHOT);
+  sync.fail();
+  await expect(sync.done).rejects.toThrow('sync failed');
+  await saved;
+}
+
+const clubName = (db: TestDatabase) =>
+  db.raw.prepare(`SELECT name FROM groups WHERE id = 'c'`).get();
+const savedSafety = (db: TestDatabase) => sqliteSafetyStore(db).load();
 const clubRole = (db: TestDatabase) =>
   db.raw.prepare(`SELECT my_role, entitlement_token FROM groups WHERE id = 'c'`).get();
 const rosterSize = (db: TestDatabase) =>
@@ -70,18 +103,66 @@ describe('transactions on the app database', () => {
     seedClub(db);
 
     const [failed, text] = await Promise.allSettled([
-      db.withTransactionAsync(async () => {
-        await db.runAsync(`UPDATE groups SET name = 'Renamed' WHERE id = 'c'`);
-        await db.runAsync('INSERT INTO missing_table VALUES (1)');
+      db.withTransactionAsync(async (tx) => {
+        await tx.runAsync(`UPDATE groups SET name = 'Renamed' WHERE id = 'c'`);
+        await tx.runAsync('INSERT INTO missing_table VALUES (1)');
       }),
       sqliteChatHistory(db).add(incomingText(groupConversation('party'), 1, NOW)),
     ]);
 
     expect(failed.status).toBe('rejected');
     expect(text.status).toBe('fulfilled');
-    expect(db.raw.prepare(`SELECT name FROM groups WHERE id = 'c'`).get()).toEqual({
-      name: 'Oak',
-    });
+    expect(clubName(db)).toEqual({ name: 'Oak' });
     expect(savedTexts(db)).toBe(1);
+  });
+
+  it('without taking turns (expo-sqlite as is), a plain write joins an open transaction and is lost with it', async () => {
+    const db = createTestDatabase();
+    await migrate(db, migrations);
+    seedClub(db);
+
+    await saveSafetyDuringFailedSync(db);
+
+    expect(await savedSafety(db)).toBeNull();
+  });
+
+  it('as the app opens it, a plain write made while a transaction is open waits, and survives its rollback', async () => {
+    const db = await createMigratedTestDatabase();
+    seedClub(db);
+
+    await saveSafetyDuringFailedSync(db);
+
+    expect(await savedSafety(db)).toEqual(SAFETY_SNAPSHOT);
+    expect(clubName(db)).toEqual({ name: 'Oak' });
+  });
+
+  it("a transaction body's writes commit with it", async () => {
+    const db = await createMigratedTestDatabase();
+    seedClub(db);
+
+    const sync = openSync(db);
+    await sync.writing;
+    const read = db.getFirstAsync<{ name: string }>(`SELECT name FROM groups WHERE id = 'c'`);
+    sync.commit();
+    await sync.done;
+
+    expect(clubName(db)).toEqual({ name: 'Renamed' });
+    // A read waits its turn too: it sees the transaction committed, never part-way.
+    expect(await read).toEqual({ name: 'Renamed' });
+  });
+
+  it('a transaction body cannot write once its transaction has ended', async () => {
+    const db = await createMigratedTestDatabase();
+    seedClub(db);
+    let leaked: SqlStatements | undefined;
+
+    await db.withTransactionAsync(async (tx) => {
+      leaked = tx;
+    });
+
+    await expect(
+      leaked?.runAsync(`UPDATE groups SET name = 'Late' WHERE id = 'c'`),
+    ).rejects.toThrow('This transaction has ended');
+    expect(clubName(db)).toEqual({ name: 'Oak' });
   });
 });

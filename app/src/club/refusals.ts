@@ -15,7 +15,7 @@ import {
   STAND_NOUN,
 } from '@huntclub/shared';
 
-import type { SqlDatabase } from '../db/types';
+import type { SqlDatabase, SqlStatements } from '../db/types';
 import type { OutboxKind } from './outboxKinds';
 
 /** The map edits (edits.ts); the name has its own sender (nameSync.ts). */
@@ -67,7 +67,7 @@ type Row = {
 
 /** Notes the refusal, replacing an older one of the same edit. */
 export async function recordRefusal(
-  db: SqlDatabase,
+  db: SqlStatements,
   edit: Pick<RefusedEdit, 'key' | 'clubId' | 'kind' | 'deleted' | 'name'>,
   error: ClubApiRequestError,
   now: number,
