@@ -654,6 +654,7 @@ Active (2026-12-10): none; #321–#324 (platform and mesh audit fixes, UI review
 - 2026-12-09 **Next:** self-audit of web admin and club API input validation (coordinator, proactive).
 - 2026-12-07 13:06 UTC: daily owner status email sent ("Hunt Club Mesh status — 2026-12-07", msg 1a2509b9ecaa8988). It covers #262 to #277 and both clean UAT retests, says nothing is in progress, and asks again for the Contours and Public land runs, the build 9 error log, the backlog go-ahead and the "mini map". No email, PRs or workers 00:04–13:04 UTC. The next one is due 2026-12-08 at the first check-in at or after 13:00 UTC.
 - 2026-12-06 **Follow-ups:** re-run `web/scripts/basemap-thumbs.ts` once the contours archive is on the tile host. From #274: a request ended before restore with no saved copy may be receipted again if retried (pre-existing).
+- 2026-12-10 13:35 UTC: daily owner status email sent ("Hunt Club Mesh status — 2026-12-10", msg 1a2602c5c163a82e). Covers #325–#359, the three self-audits, the web UI sign-off, build 13 device checks, the Privacy text to read, and open questions (member removal and club key, full-party refusal and Ask for a Hand, older ones, and the D4 approval date: STATUS says 2026-12-06, the coordinator said 2026-12-08). Next one due 2026-12-11 at the first check-in at or after 13:00 UTC.
 
 ## UAT and UI review (Grok Bot)
 
