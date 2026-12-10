@@ -308,7 +308,7 @@ export const screenshotShapeId = (now: number) => screenshotShape(now).id;
 export function screenshotChat(now: number): ChatItem[] {
   const [dale, ruth, sam] = HUNTERS as [Hunter, Hunter, Hunter];
   const lines: { from: Hunter | null; minutesAgo: number; text: string }[] = [
-    { from: dale, minutesAgo: 52, text: 'Two does crossed the creek below me at first light.' },
+    { from: dale, minutesAgo: 52, text: 'Two does crossed the creek below me just after sunrise.' },
     { from: ruth, minutesAgo: 31, text: 'Walking the north fence line. Out by sunset.' },
     { from: null, minutesAgo: 18, text: `Sitting ${bigOak.name} till dark if it's free.` },
     { from: sam, minutesAgo: 9, text: 'Wind is out of the northwest. Big Oak should be good.' },

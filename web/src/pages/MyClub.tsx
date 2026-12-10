@@ -191,7 +191,7 @@ export function MyClub(props: { api: ClubApi }) {
           <div className={PAGE_COLUMN}>
             <Page
               title="My club"
-              description="Start a club to share stands, zones and the club radio channel with your members."
+              description="Start a club to share stands, zones and the club radio with your members."
             >
               <CreateClub
                 api={props.api}

@@ -366,6 +366,8 @@ describe('the stand-in radio', () => {
     );
     expect(await screen.findByText(/Big Oak should be good/)).toBeTruthy();
     expect(screen.getByText(/Two does crossed the creek/)).toBeTruthy();
+    // Store screenshots too: sunrise and sunset only, never shooting hours or first/last light.
+    expect(screen.queryByText(/shooting|first light|last light/i)).toBeNull();
     expect(screen.queryByText(radioCopy.needsRadio.chat)).toBeNull();
   });
 
