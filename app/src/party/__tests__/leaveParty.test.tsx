@@ -3,6 +3,7 @@
  * (FakeAir) and SQLite: what was heard in the party (pins, Ask for a Hand, overdue state) and its
  * chat go, in memory and on the phone, and our check-in to it ends while the party still hears it.
  */
+import { HOUR_MS, type OpenCheckIn, type SafetySnapshot } from '@huntclub/core';
 import { T0 } from '@huntclub/core/testing';
 import { CheckInMode } from '@huntclub/mesh';
 import { FakeAir } from '@huntclub/mesh/testing';
@@ -10,7 +11,8 @@ import { act, screen } from '@testing-library/react-native';
 
 import { ChatHistorySync } from '../../chat/ChatHistorySync';
 import { chatStore } from '../../chat/chatStore';
-import { directConversation, groupConversation } from '../../chat/model';
+import { conversationItems, directConversation, groupConversation } from '../../chat/model';
+import { sqliteChatHistory } from '../../db/chatHistory';
 import { sqliteSafetyStore } from '../../db/safetyStore';
 import { HELP_ENDED_LEFT_PARTY } from '../../safety/wording';
 import { incomingText } from '../../test-utils/chatFixtures';
@@ -132,4 +134,57 @@ it('an Ask for a Hand made while not checked in ends on leaving, and the Club ta
     help.ask();
   });
   expect(screen.queryByText(HELP_ENDED_LEFT_PARTY)).toBeNull();
+});
+
+it('what a party left before this app run kept on the phone goes at the start (no party now)', async () => {
+  // Left while the app was killed, or with a build that kept it: Dale's pin and Ask for a Hand
+  // (one noted as the old party's, one kept before parties were noted), and the party's chat.
+  const safetyStore = sqliteSafetyStore(mockDb);
+  const before = T0 - HOUR_MS;
+  const ours: OpenCheckIn = {
+    checkedInAt: before,
+    modeSince: before,
+    messageId: 3,
+    placement: { mode: CheckInMode.Moving },
+  };
+  const stale: SafetySnapshot = {
+    checkIn: ours,
+    help: null,
+    overdue: { alerted: [], selfPrompt: null },
+    board: {
+      group: 'party',
+      checkIns: [
+        { node: RADIO_B.nodeNum, mode: CheckInMode.Spot, pin: PIN, checkInId: 5, since: before },
+      ],
+      checkOuts: [],
+    },
+    helpInbox: {
+      group: 'party',
+      open: [{ id: 9, sender: RADIO_B.nodeNum, heardAt: before, party: 'oldParty' }],
+      closed: [],
+    },
+  };
+  await safetyStore.save(stale);
+  const history = sqliteChatHistory(mockDb);
+  const dm = incomingText(directConversation(RADIO_B.nodeNum), 4, before, RADIO_B.nodeNum);
+  await history.add(incomingText(PARTY, 3, before, RADIO_B.nodeNum));
+  await history.add(dm);
+
+  const me = await phone(new FakeAir(), RADIO_A, 1, {
+    club: null,
+    safetyStore,
+    ui: <ChatHistorySync />,
+  });
+  await wait(1_000);
+  expect(me.contexts.board!.board.all).toEqual([]);
+  expect(me.contexts.safety!.helpInbox.all).toEqual([]);
+  // Our own check-in is ours: it stays.
+  expect(me.contexts.checkIn!.checkIns.current).toMatchObject({ messageId: 3 });
+  expect(await safetyStore.load()).toMatchObject({
+    board: { checkIns: [] },
+    helpInbox: { open: [] },
+  });
+  expect(conversationItems(chatStore.getSnapshot(), PARTY)).toEqual([]);
+  expect(chatStore.getSnapshot()).toContainEqual(dm);
+  expect(savedConversations()).toEqual([dm.conversation]);
 });

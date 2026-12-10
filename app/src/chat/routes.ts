@@ -10,13 +10,32 @@ export const CHAT_ROUTE = '/chat';
  */
 export type ChatRouteParams = { conversation?: string; message?: string; pick?: string };
 
+const CONVERSATION_QUERY = 'conversation=';
+
 /**
  * The Chat tab opened on one conversation at one message (a notification's tap, or the first
  * unread). `message` makes each link new, so a second tap for the same conversation opens it again.
  */
 export function chatHref(conversation: ConversationKey, message: string): string {
-  const query = `conversation=${encodeURIComponent(conversation)}&message=${encodeURIComponent(message)}`;
+  const query = `${CONVERSATION_QUERY}${encodeURIComponent(conversation)}&message=${encodeURIComponent(message)}`;
   return `${CHAT_ROUTE}?${query}`;
+}
+
+/**
+ * The conversation a chatHref link opens (a posted notice's `url`), whenever it was posted;
+ * undefined for any other link.
+ */
+export function chatHrefConversation(href: unknown): ConversationKey | undefined {
+  if (typeof href !== 'string' || !href.startsWith(`${CHAT_ROUTE}?`)) return undefined;
+  const query = href.slice(CHAT_ROUTE.length + 1).split('&');
+  const value = query.find((part) => part.startsWith(CONVERSATION_QUERY));
+  try {
+    return value
+      ? conversationParam(decodeURIComponent(value.slice(CONVERSATION_QUERY.length)))
+      : undefined;
+  } catch {
+    return undefined;
+  }
 }
 
 /**

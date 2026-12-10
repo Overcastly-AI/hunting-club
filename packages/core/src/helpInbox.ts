@@ -52,6 +52,7 @@ import {
   type HelpRef,
   type HelpResponse,
 } from './helpAnswers';
+import type { Heard, HeardFilter, PartyOfPacket } from './heardIn';
 import { Retrier, type HelpRetrySchedule } from './retry';
 
 /** Another hunter's Ask for a Hand, as it first arrived. */
@@ -79,7 +80,16 @@ export interface HeardHelp {
   responses?: HelpResponse[];
   /** When the asker ended it ("I'm OK"), as heard here (ms). */
   endedAt?: number;
+  /** The party it was heard in (heardIn.ts); absent in one kept before it was. */
+  party?: string;
 }
+
+/** A request as something heard (heardIn.ts): about its sender. */
+export const helpHeard = (help: HeardHelp): Heard => ({
+  node: help.sender,
+  heardAt: help.heardAt,
+  ...(help.party !== undefined ? { party: help.party } : {}),
+});
 
 /** What the inbox keeps on the phone (core's SafetyKeeper). */
 export interface HelpInboxState {
@@ -139,19 +149,21 @@ export class HelpInbox extends Emitter<HelpInboxEvents> {
 
   /**
    * `board` says where the sender is checked in when a request arrives; `schedule` overrides the
-   * must-arrive retry schedule for our answers (tests).
+   * must-arrive retry schedule for our answers (tests); `partyOf` notes the party each request was
+   * heard in (none: not noted).
    */
   constructor(
     ctx: CoreContext,
     private readonly board: Pick<CheckInBoard, 'get'>,
     schedule: Partial<HelpRetrySchedule> = {},
+    partyOf?: PartyOfPacket,
   ) {
     super();
     this.ctx = resolveContext(ctx);
     this.schedule = { ...CORE_CONFIG.help, ...schedule };
     const { client } = this.ctx;
     const offs = [
-      client.on('appMessage', ({ message }) => this.hear(message)),
+      client.on('appMessage', (e) => this.hear(e.message, partyOf?.(e))),
       // A retry of a request: only its pin, when fresher.
       client.on('appMessageRepeat', ({ message }) => {
         if (message.type === AppMessageType.HelpRequest) this.freshenPin(message);
@@ -160,7 +172,7 @@ export class HelpInbox extends Emitter<HelpInboxEvents> {
     this.off = () => offs.forEach((off) => off());
   }
 
-  private hear(message: AppMessage): void {
+  private hear(message: AppMessage, party: string | undefined): void {
     const me = this.ctx.client.myNodeNum;
     if (message.sender === me) return;
     switch (message.type) {
@@ -176,6 +188,7 @@ export class HelpInbox extends Emitter<HelpInboxEvents> {
           ...this.pinOf(message),
           ...(message.note ? { note: message.note } : {}),
           ...(checkIn ? { checkIn: { ...checkIn } } : {}),
+          ...(party !== undefined ? { party } : {}),
         });
         return;
       }
@@ -350,15 +363,24 @@ export class HelpInbox extends Emitter<HelpInboxEvents> {
 
   /**
    * Forgets every request heard, open or closed, and stops sending our answers: the hunter left
-   * the group they were heard in (a party; core's SafetyKeeper.leaveGroup).
+   * the group they were heard in (a party; core's SafetyKeeper.leaveGroup). With `which`, only the
+   * open requests it picks, and our answers to them (closed ones stay closed).
    */
-  clear(): void {
-    const had = this.open.size > 0 || this.closed.size > 0 || this.replying.size > 0;
-    this.replying.forEach(stopSending);
-    this.replying.clear();
-    this.open.clear();
-    this.closed.clear();
-    this.endedEarly.clear();
+  clear(which?: HeardFilter): void {
+    const gone = [...this.open].filter(([, help]) => !which || which(helpHeard(help)));
+    const had = gone.length > 0 || (!which && (this.closed.size > 0 || this.replying.size > 0));
+    for (const [key] of gone) {
+      this.open.delete(key);
+      const replying = this.replying.get(key);
+      if (replying) stopSending(replying);
+      this.replying.delete(key);
+    }
+    if (!which) {
+      this.replying.forEach(stopSending);
+      this.replying.clear();
+      this.closed.clear();
+      this.endedEarly.clear();
+    }
     if (had) this.emit('change', this.all);
   }
 

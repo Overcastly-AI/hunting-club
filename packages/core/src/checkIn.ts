@@ -45,6 +45,7 @@ import { resolveContext, unixSeconds, type CoreContext, type ResolvedContext } f
 import { CORE_CONFIG, KEPT_SAFETY_RECORDS, MINUTE_MS, SECOND_MS } from './config';
 import { LocationPrivacy } from './privacy';
 import { onOurClock } from './position';
+import type { Heard, HeardFilter, PartyOfPacket } from './heardIn';
 
 /** Where the hunter is. Stand and zone are club-only modes. */
 export type Placement =
@@ -508,7 +509,15 @@ export interface MemberCheckIn {
    * heard before it is from while they shared zone only and is never drawn.
    */
   positionsFrom?: number;
+  /** The party their latest CheckIn was heard in (heardIn.ts); absent in one kept before it was. */
+  party?: string;
 }
+
+/** A check-in as something heard (heardIn.ts): one kept without its hearing time, by `since`. */
+export const checkInHeard = (entry: MemberCheckIn): Heard => ({
+  ...entry,
+  heardAt: entry.heardAt ?? entry.since,
+});
 
 /**
  * Whether the map may draw `entry`'s position heard at `heardAt`: never while they share zone only
@@ -533,6 +542,8 @@ export interface MemberCheckOut {
   sentAt?: number;
   /** When this phone heard it (ms, this phone's clock). */
   heardAt: number;
+  /** The party it was heard in (heardIn.ts); absent in one kept before it was. */
+  party?: string;
 }
 
 /** Our own CheckOut: the check-in it ended and its time (Unix seconds), both always sent. */
@@ -560,10 +571,11 @@ export class CheckInBoard extends Emitter<{ change: MemberCheckIn[] }> {
   private readonly checkOuts = new Map<number, MemberCheckOut>();
   private offs: Unsubscribe[] = [];
 
-  constructor(ctx: CoreContext) {
+  /** `partyOf` notes the party each check-in and check-out was heard in (none: not noted). */
+  constructor(ctx: CoreContext, partyOf?: PartyOfPacket) {
     super();
     this.ctx = resolveContext(ctx);
-    this.offs.push(this.ctx.client.on('appMessage', ({ message }) => this.apply(message)));
+    this.offs.push(this.ctx.client.on('appMessage', (e) => this.apply(e.message, partyOf?.(e))));
   }
 
   get all(): MemberCheckIn[] {
@@ -617,14 +629,17 @@ export class CheckInBoard extends Emitter<{ change: MemberCheckIn[] }> {
   }
 
   /**
-   * Forgets every check-in and check-out heard: the hunter left the group they were heard in (a
-   * party), whose check-outs this phone no longer hears (core's SafetyKeeper.leaveGroup).
+   * Forgets the check-ins and check-outs heard that `which` picks (default: all of them): the
+   * hunter left the group they were heard in (a party), whose check-outs this phone no longer
+   * hears (core's SafetyKeeper.leaveGroup). Returns whose check-ins went.
    */
-  clear(): void {
-    const had = this.entries.size > 0 || this.checkOuts.size > 0;
-    this.entries.clear();
-    this.checkOuts.clear();
-    if (had) this.emit('change', this.all);
+  clear(which: HeardFilter = () => true): number[] {
+    const gone = this.all.filter((entry) => which(checkInHeard(entry))).map((e) => e.node);
+    gone.forEach((node) => this.entries.delete(node));
+    const outs = [...this.checkOuts.values()].filter(which);
+    outs.forEach((out) => this.checkOuts.delete(out.node));
+    if (gone.length || outs.length) this.emit('change', this.all);
+    return gone;
   }
 
   /**
@@ -653,7 +668,7 @@ export class CheckInBoard extends Emitter<{ change: MemberCheckIn[] }> {
     return out !== undefined && endedByCheckOut(out, checkInId, time);
   }
 
-  private apply(m: AppMessage): void {
+  private apply(m: AppMessage, party: string | undefined): void {
     if (m.sender === this.ctx.client.myNodeNum) return;
     if (m.type === AppMessageType.CheckIn) {
       if (this.beforeCheckOut(m.sender, m.id, m.time)) return;
@@ -693,6 +708,7 @@ export class CheckInBoard extends Emitter<{ change: MemberCheckIn[] }> {
       if (m.until) entry.until = m.until * SECOND_MS;
       if (m.time) entry.sentAt = m.time;
       entry.heardAt = now;
+      if (party !== undefined) entry.party = party;
       this.entries.set(m.sender, entry);
       this.emit('change', this.all);
     } else if (m.type === AppMessageType.ZonePresence) {
@@ -714,6 +730,7 @@ export class CheckInBoard extends Emitter<{ change: MemberCheckIn[] }> {
         ...(m.checkInId !== undefined ? { checkInId: m.checkInId } : {}),
         ...(m.time !== undefined ? { sentAt: m.time } : {}),
         heardAt: this.ctx.now(),
+        ...(party !== undefined ? { party } : {}),
       });
       while (this.checkOuts.size > KEPT_SAFETY_RECORDS) {
         this.checkOuts.delete(this.checkOuts.keys().next().value!);

@@ -1,11 +1,13 @@
 // Parties inside a club (spec "Free vs Club": whole-club chat plus parties): the party
 // is a secondary channel next to the club's primary, which it never disturbs, and has
 // no size cap. Four club members over FakeAir.
-import { Protobufs, generatePartyChannelSet } from '@huntclub/mesh';
+import { AppMessageType, CheckInMode, Protobufs, generatePartyChannelSet } from '@huntclub/mesh';
 
 const { Channel } = Protobufs;
 import { seededRandom, tick } from '@huntclub/mesh/testing';
+import { CheckInBoard } from '../checkIn';
 import { CORE_CONFIG } from '../config';
+import { NO_PARTY, heardInParty } from '../heardIn';
 import { CLUB_PARTY_CHANNEL, PartyService } from '../partyService';
 import { MemoryPartyStore } from '../partyStore';
 import { applyChannelSet } from '../radioChannels';
@@ -67,6 +69,34 @@ it('leaving a club party keeps the club channel and drops only the party channel
   expect(b!.party.current).toBeNull();
   expect(b!.radio.channels[0]!.settings!.psk).toEqual(clubKey);
   expect(b!.radio.channels[CLUB_PARTY_CHANNEL]!.role).toBe(Channel.Channel_Role.DISABLED);
+});
+
+it('notes what is heard on the party channel as the party’s, and the club channel’s as no party’s', async () => {
+  const [a, b, c] = await clubMembers();
+  const board = new CheckInBoard(a!.ctx, a!.party.partyOf);
+  const created = await settle(a!.party.create());
+  await settle(b!.party.join(a!.party.qrLink()!));
+  // Carol checks in to the club; Bob's check-in comes on the party's channel (as a party member
+  // outside the club, whose primary channel is the party's, sends it).
+  c!.checkIns.checkIn({ mode: CheckInMode.Moving });
+  b!.client.sendAppMessage(
+    { type: AppMessageType.CheckIn, id: 5, sender: b!.client.myNodeNum, mode: CheckInMode.Moving },
+    { channel: CLUB_PARTY_CHANNEL },
+  );
+  await tick(5_000);
+  const [bob, carol] = [b!.client.myNodeNum, c!.client.myNodeNum];
+  expect(board.get(carol)?.party).toBe(NO_PARTY);
+  expect(board.get(bob)?.party).toBe(created.id);
+  // A direct message's channel says nothing about the group.
+  expect(a!.party.partyOf({ channel: CLUB_PARTY_CHANNEL, pkiEncrypted: true })).toBe(NO_PARTY);
+
+  // Left: only the party's goes (what RadioServices does on 'left' in a club), and nothing heard
+  // from here on is the old party's.
+  await settle(a!.party.leave());
+  expect(board.clear(heardInParty(created.id))).toEqual([bob]);
+  expect(board.all.map((m) => m.node)).toEqual([carol]);
+  expect(a!.party.partyOf({ channel: CLUB_PARTY_CHANNEL })).toBe(NO_PARTY);
+  board.dispose();
 });
 
 it('takes the reset club key in place: the party stays on its secondary channel under it', async () => {

@@ -18,6 +18,8 @@ type Request = {
   identifier: string;
   content: NotificationRequestInput['content'];
   trigger: unknown;
+  /** When the app posted it (ms): the notification's `date`. */
+  postedAt: number;
 };
 
 const shown = new Map<string, Request>();
@@ -32,7 +34,7 @@ const isAhead = (trigger: unknown) =>
   typeof trigger === 'object' && trigger !== null && 'date' in trigger;
 
 const notification = (request: Request): Notification =>
-  ({ date: 0, request }) as unknown as Notification;
+  ({ date: request.postedAt, request }) as unknown as Notification;
 
 const response = (request: Request): NotificationResponse =>
   ({
@@ -69,6 +71,7 @@ export const fakeNotificationsModule = {
       identifier: input.identifier ?? `n${posts.length}`,
       content: input.content,
       trigger: input.trigger,
+      postedAt: Date.now(),
     };
     posts.push(request);
     (isAhead(input.trigger) ? ahead : shown).set(request.identifier, request);

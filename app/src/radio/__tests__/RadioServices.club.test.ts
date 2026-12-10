@@ -6,6 +6,7 @@ import {
   HOUR_MS,
   MINUTE_MS,
   MemoryPartyStore,
+  NO_PARTY,
   unixSeconds,
   type Placement,
 } from '@huntclub/core';
@@ -125,21 +126,33 @@ it('leaves a radio alone that already has the club channels', async () => {
   expect(await clubChannelOf(s)).toBe('already');
 });
 
-it("leaving a party inside the club keeps the club's board and our check-in to the club", async () => {
+it("leaving a party inside the club forgets only what its guests said; the club's board, Ask for a Hand and our check-in stay", async () => {
   const { s } = await services(club());
   await clubChannelOf(s);
-  const dale = { node: 0x2222, mode: CheckInMode.Moving, checkInId: 5, since: Date.now() };
-  s.board.restore([dale]);
   s.checkIns.checkIn({ mode: CheckInMode.Moving });
   const open = s.checkIns.current;
   const started = s.party.create();
   await tick(10_000);
-  await started;
+  const { id } = await started;
+  const heardAt = Date.now();
+  // Dale is in the club (heard on its channel, or kept by an older build); Gus is a party guest
+  // outside the club, heard on the party's channel.
+  const dale = { node: 0x2222, mode: CheckInMode.Moving, checkInId: 5, since: heardAt };
+  const gus = { ...dale, node: 0x3333, party: id };
+  s.board.restore([dale, gus]);
+  s.helpInbox.restore({
+    open: [
+      { id: 7, sender: dale.node, heardAt, party: NO_PARTY },
+      { id: 8, sender: gus.node, heardAt, party: id },
+    ],
+    closed: [],
+  });
   const left = s.party.leave();
   await tick(10_000);
   await left;
   await s.safety.flushed();
   expect(s.board.all).toEqual([dale]);
+  expect(s.helpInbox.all.map((h) => h.id)).toEqual([7]);
   expect(s.checkIns.current).toEqual(open);
 });
 

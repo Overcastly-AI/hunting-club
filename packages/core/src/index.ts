@@ -2,6 +2,7 @@ export * from './config';
 export * from './context';
 export * from './party';
 export * from './checkIn';
+export * from './heardIn';
 export * from './position';
 export * from './privacy';
 export * from './zonePresence';

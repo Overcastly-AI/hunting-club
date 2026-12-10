@@ -5,6 +5,13 @@ import { CORE_CONFIG, HOUR_MS, KEPT_SAFETY_RECORDS, MINUTE_MS } from '../config'
 import { unixSeconds } from '../context';
 import { HelpRequester } from '../help';
 import { HelpInbox } from '../helpInbox';
+import {
+  NO_PARTY,
+  heardInParty,
+  heardOutsideParty,
+  type HeardFilter,
+  type PartyOfPacket,
+} from '../heardIn';
 import { answerOf } from '../helpAnswers';
 import { OverdueMonitor } from '../overdue';
 import { ReceiptService } from '../receipts';
@@ -27,14 +34,20 @@ const until = (at: number) => tick(at - Date.now());
 /**
  * One phone's safety services, as RadioServices builds them for each radio link or club, kept in
  * `store`. Building them again on the same phone is what a relaunch or a new link does (its
- * receipts too: the phone's own stop).
+ * receipts too: the phone's own stop). `partyOf` notes the party things are heard in; `stale` is
+ * what of the kept state was heard in a party left before.
  */
-function safety(p: Phone, store: SafetyStore, group = 'party') {
+function safety(
+  p: Phone,
+  store: SafetyStore,
+  group = 'party',
+  { partyOf, stale }: { partyOf?: PartyOfPacket; stale?: HeardFilter } = {},
+) {
   p.receipts.stop();
   const receipts = new ReceiptService(p.ctx, { jitterMs: 0 }).start();
   const checkIns = new CheckInController(p.ctx);
-  const board = new CheckInBoard(p.ctx);
-  const helpInbox = new HelpInbox(p.ctx, board);
+  const board = new CheckInBoard(p.ctx, partyOf);
+  const helpInbox = new HelpInbox(p.ctx, board, {}, partyOf);
   const help = new HelpRequester(p.ctx, { getLocation: () => HOME, checkIns });
   const overdue = new OverdueMonitor(p.ctx, {
     checkIns,
@@ -51,6 +64,7 @@ function safety(p: Phone, store: SafetyStore, group = 'party') {
     helpInbox,
     receipts,
     group,
+    ...(stale ? { stale: Promise.resolve(stale) } : {}),
   });
   const dispose = () => {
     keeper.dispose();
@@ -750,6 +764,133 @@ describe('leaving the group (a free party)', () => {
     expect(await store.load()).toMatchObject({ checkIn: null, ...nothingHeard });
     after.dispose();
   });
+});
+
+describe('a party left before this app run (killed while leaving, or by a build that kept it)', () => {
+  /** Alice checked in and Bob checked in and asked for a hand, all heard in party A. */
+  async function heardInPartyA() {
+    const { phones } = await party({ size: 2 });
+    const [alice, bob] = phones;
+    const store = new MemorySafetyStore();
+    const before = safety(alice!, store, 'party', { partyOf: () => 'partyA' });
+    await before.keeper.restored;
+    before.checkIns.checkIn({ mode: CheckInMode.Moving });
+    bob!.checkIns.checkIn({ mode: CheckInMode.Spot, pin: HOME });
+    bobAsks(bob!, 77);
+    await tick(5_000);
+    expect(before.board.all).toEqual([expect.objectContaining({ party: 'partyA' })]);
+    expect(before.helpInbox.all).toEqual([expect.objectContaining({ id: 77, party: 'partyA' })]);
+    const open = before.checkIns.current;
+    await before.keeper.flushed();
+    before.dispose();
+    return { alice: alice!, store, open };
+  }
+
+  const inParty = (id: string, joinedAt = T0) =>
+    heardOutsideParty({ id, joinedAt }, { wholeBoard: true });
+
+  it('still in it: everything comes back', async () => {
+    const { alice, store } = await heardInPartyA();
+    const after = safety(alice, store, 'party', { stale: inParty('partyA') });
+    await after.keeper.restored;
+    expect(after.board.all).toHaveLength(1);
+    expect(after.helpInbox.all).toHaveLength(1);
+    after.dispose();
+  });
+
+  it('in another party, or none: what was heard in it never comes back and goes from the store, once', async () => {
+    for (const stale of [
+      inParty('partyB', Date.now()),
+      heardOutsideParty(null, { wholeBoard: true }),
+    ]) {
+      const { alice, store, open } = await heardInPartyA();
+      const after = safety(alice, store, 'party', { stale });
+      await after.keeper.restored;
+      expect(after.board.all).toEqual([]);
+      expect(after.helpInbox.all).toEqual([]);
+      // Our own check-in is ours: it comes back.
+      expect(after.checkIns.current).toEqual(open);
+      await after.keeper.flushed();
+      expect(await store.load()).toMatchObject({
+        checkIn: open,
+        board: { checkIns: [], checkOuts: [] },
+        helpInbox: { open: [], replying: [] },
+      });
+      after.dispose();
+      // Idempotent: the next start finds nothing more to forget.
+      const next = safety(alice, store, 'party', { stale });
+      await next.keeper.restored;
+      expect(next.checkIns.current).toEqual(open);
+      expect(next.board.all).toEqual([]);
+      next.dispose();
+    }
+  });
+
+  it('kept by a build that noted no party: what was heard before the current party was joined goes', async () => {
+    const { phones } = await party({ size: 2 });
+    const [alice, bob] = phones;
+    const store = new MemorySafetyStore();
+    const before = safety(alice!, store);
+    await before.keeper.restored;
+    bob!.checkIns.checkIn({ mode: CheckInMode.Spot, pin: HOME });
+    bobAsks(bob!, 77);
+    await tick(5_000);
+    expect(before.board.all[0]!.party).toBeUndefined();
+    await before.keeper.flushed();
+    before.dispose();
+
+    // Joined before it was heard: the current party's, so it stays.
+    const same = safety(alice!, store, 'party', { stale: inParty('partyA', T0) });
+    await same.keeper.restored;
+    expect(same.board.all).toHaveLength(1);
+    expect(same.helpInbox.all).toHaveLength(1);
+    await same.keeper.flushed();
+    same.dispose();
+    // Joined since: it was another party's.
+    const after = safety(alice!, store, 'party', { stale: inParty('partyB', Date.now()) });
+    await after.keeper.restored;
+    expect(after.board.all).toEqual([]);
+    expect(after.helpInbox.all).toEqual([]);
+    after.dispose();
+  });
+});
+
+it('inside a club, leaving a party forgets only what was heard on its channel; the club’s stays', async () => {
+  const { phones } = await party();
+  const [alice, bob, carol] = phones;
+  // Bob is in the party but not the club (heard on the party's channel); Carol is in the club.
+  let heardIn = 'partyA';
+  const store = new MemorySafetyStore();
+  const kept = safety(alice!, store, 'club-a', { partyOf: () => heardIn });
+  await kept.keeper.restored;
+  kept.checkIns.checkIn({ mode: CheckInMode.Moving });
+  bob!.checkIns.checkIn({ mode: CheckInMode.Spot, pin: HOME });
+  bobAsks(bob!, 77);
+  await tick(5_000);
+  heardIn = NO_PARTY;
+  carol!.checkIns.checkIn({ mode: CheckInMode.Moving });
+  bobAsks(carol!, 88);
+  await until(DEADLINE + 14 * MINUTE_MS);
+  const about = (p: Phone) => (key: string) => key.startsWith(`${p.client.myNodeNum >>> 0}:`);
+  expect(kept.overdue.state.alerted.some(about(bob!))).toBe(true);
+  expect(kept.overdue.state.alerted.some(about(carol!))).toBe(true);
+  const open = kept.checkIns.current;
+  const asked = kept.help.ask();
+
+  await kept.keeper.leaveGroup({ checkOut: false, heard: heardInParty('partyA') });
+  const carolNode = carol!.client.myNodeNum;
+  expect(kept.board.all.map((m) => m.node)).toEqual([carolNode]);
+  expect(kept.helpInbox.all.map((h) => [h.sender, h.id])).toEqual([[carolNode, 88]]);
+  expect(kept.overdue.state.alerted.some(about(bob!))).toBe(false);
+  expect(kept.overdue.state.alerted.some(about(carol!))).toBe(true);
+  // Our check-in and Ask for a Hand went to the whole club: they stay.
+  expect(kept.checkIns.current).toEqual(open);
+  expect(kept.help.current).toMatchObject({ id: asked.id, status: 'sending' });
+  expect(await store.load()).toMatchObject({
+    board: { checkIns: [expect.objectContaining({ node: carolNode })] },
+    helpInbox: { open: [expect.objectContaining({ id: 88 })] },
+  });
+  kept.dispose();
 });
 
 it("a closed Ask for a Hand stays closed, and another group's are not brought back", async () => {

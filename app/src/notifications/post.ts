@@ -7,6 +7,8 @@ import {
   type NotificationTriggerInput,
 } from 'expo-notifications';
 
+import { chatHrefConversation } from '../chat/routes';
+import type { ConversationKey } from '../chat/model';
 import { notificationsAllowed } from '../permissions/notifications';
 import { appAway, type AwayState } from './away';
 import { NOTIFICATION_CHANNELS } from './channels';
@@ -62,6 +64,28 @@ export function cancelNoticeAhead(id: string): Promise<void> {
 /** Takes back a notice: not yet shown (handed ahead), or shown and still on the phone. */
 export async function withdrawNotice(id: string): Promise<void> {
   await Promise.all([cancelNoticeAhead(id), quietly(() => dismissNotificationAsync(id))]);
+}
+
+/**
+ * Takes every notice of `conversation`'s messages still on the phone off it (with `before`, ms,
+ * only those posted before then), however old: the phone's notification centre is asked, not the
+ * chat's newest messages. A notice's conversation is in the link it opens (chatHref).
+ */
+export async function withdrawChatNotices(
+  conversation: ConversationKey,
+  before = Infinity,
+): Promise<void> {
+  try {
+    const presented = await getPresentedNotificationsAsync();
+    const ours = presented.filter(
+      (n) => n.date < before && chatHrefConversation(n.request.content.data?.url) === conversation,
+    );
+    await Promise.all(
+      ours.map((n) => quietly(() => dismissNotificationAsync(n.request.identifier))),
+    );
+  } catch {
+    // The notification centre could not be read: nothing to take back.
+  }
 }
 
 async function quietly(task: () => Promise<unknown>): Promise<void> {

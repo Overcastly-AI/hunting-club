@@ -27,6 +27,9 @@ import {
   type SafetyStore,
   type SunApi,
   radioHasChannelSet,
+  heardInParty,
+  heardOutsideParty,
+  type PartyOfPacket,
   type Placement,
   type ZoneWhere,
 } from '@huntclub/core';
@@ -279,7 +282,10 @@ export class RadioServices extends Emitter<{ change: void }> {
     this.zonePresence = club
       ? new ZonePresenceSender(ctx, { checkIns: this.checkIns, locate: () => this.locate() })
       : null;
-    this.board = new CheckInBoard(ctx);
+    // What was heard on a party's channel is noted as that party's (heardIn.ts): it goes when we
+    // leave the party, or at the start once we are in another one or none.
+    const partyOf: PartyOfPacket = (packet) => this.party.partyOf(packet);
+    this.board = new CheckInBoard(ctx, partyOf);
     this.receipts = new ReceiptService(ctx, receipts).start();
     this.delivery = new DeliveryTracker(client);
     this.heard = new ChannelHeard(ctx, deliveryConfig);
@@ -314,7 +320,7 @@ export class RadioServices extends Emitter<{ change: void }> {
       checkIns: this.checkIns,
       ...(helpSchedule ? { schedule: helpSchedule } : {}),
     });
-    this.helpInbox = new HelpInbox(ctx, this.board, helpSchedule);
+    this.helpInbox = new HelpInbox(ctx, this.board, helpSchedule, partyOf);
     this.standList = club ? new StandListWatch(ctx, PRIMARY_CHANNEL) : null;
     this.overdue = new OverdueMonitor(ctx, {
       checkIns: this.checkIns,
@@ -333,14 +339,18 @@ export class RadioServices extends Emitter<{ change: void }> {
       helpInbox: this.helpInbox,
       receipts: this.receipts,
       group: clubInfo?.clubId ?? 'party',
+      // A free party's board is all the party's; in a club only what came on the party's channel.
+      stale: this.party.restored.then((party) => heardOutsideParty(party, { wholeBoard: !club })),
     });
     // A free party's board is the party's: leaving it forgets what was heard in it and ends our
-    // check-in to it. A club's board is the club's, whatever party there is inside it.
-    this.offPartyLeft = club
-      ? () => undefined
-      : this.party.on('left', ({ refused }) => {
-          void this.safety.leaveGroup({ checkOut: !refused });
-        });
+    // check-in to it. A club's board is the club's, whatever party there is inside it: leaving a
+    // party there forgets only what was heard on the party's channel (party members outside the
+    // club), and our check-in and Ask for a Hand, which went to the whole club, stay.
+    this.offPartyLeft = this.party.on('left', ({ id, refused }) => {
+      void this.safety.leaveGroup(
+        club ? { checkOut: false, heard: heardInParty(id) } : { checkOut: !refused },
+      );
+    });
 
     const place = () => clubPlaceNames(this.current.club);
     this.names = {

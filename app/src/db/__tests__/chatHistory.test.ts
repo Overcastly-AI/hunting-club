@@ -265,4 +265,27 @@ describe('persistChat', () => {
     await new Promise((resolve) => setTimeout(resolve, 0));
     expect(third.getSnapshot()).toEqual([dm, received(12, 5)]);
   });
+
+  it('forgets only what an old party said (before the current party was joined), on the phone too', async () => {
+    const db = await createMigratedTestDatabase();
+    const first = createChatStore();
+    const stopFirst = persistChat(first, sqliteChatHistory(db));
+    first.add(received(7, 1));
+    first.add(received(8, 5));
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    stopFirst();
+
+    // Next start, before the saved history has loaded.
+    const next = createChatStore();
+    const stopNext = persistChat(next, sqliteChatHistory(db));
+    next.forget(party, 3);
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(next.getSnapshot()).toEqual([received(8, 5)]);
+    stopNext();
+
+    const third = createChatStore();
+    persistChat(third, sqliteChatHistory(db));
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(third.getSnapshot()).toEqual([received(8, 5)]);
+  });
 });

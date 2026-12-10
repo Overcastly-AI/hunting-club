@@ -115,12 +115,19 @@ const isTracked = (item: ChatItem): item is TrackedItem => item.kind !== 'system
 /** Messages kept per conversation, in memory and on the phone (the newest). */
 export const CHAT_HISTORY_LIMIT = 200;
 
+/**
+ * A conversation forgotten: all of it, or (`before`, ms) what is older than that. Saved history
+ * and the phone's notices may hold more of it than the store does.
+ */
+export type ChatForget = { type: 'forget'; conversation: ConversationKey; before?: number };
+
 /** What changed in the store (for saving history). */
 export type ChatChange =
-  | { type: 'add'; item: ChatItem }
-  | { type: 'update'; item: TrackedItem }
-  /** `items`: what left the store with it (saved history may hold more). */
-  | { type: 'forget'; conversation: ConversationKey; items: readonly ChatItem[] };
+  { type: 'add'; item: ChatItem } | { type: 'update'; item: TrackedItem } | ChatForget;
+
+/** Whether forgetting `before` (ms; undefined: the whole conversation) takes something at `at`. */
+export const forgetsAt = (before: number | undefined, at: number): boolean =>
+  before === undefined || at < before;
 
 export type ChatStore = {
   getSnapshot(): readonly ChatItem[];
@@ -137,8 +144,11 @@ export type ChatStore = {
   updateMine(by: 'packetId' | 'messageId', id: number, patch: TrackedPatch): void;
   /** Merges saved history in (by time), skipping what arrived again since start. */
   hydrate(saved: readonly ChatItem[]): void;
-  /** Drops a whole conversation (a party left: its chat goes with it). */
-  forget(conversation: ConversationKey): void;
+  /**
+   * Drops a whole conversation (a party left: its chat goes with it), or only what is older than
+   * `before` (ms: what was said before the party now joined).
+   */
+  forget(conversation: ConversationKey, before?: number): void;
 };
 
 /** Keeps the newest CHAT_HISTORY_LIMIT items of each conversation (by time). */
@@ -202,11 +212,11 @@ export function createChatStore(): ChatStore {
       const merged = [...saved.filter((i) => !here.has(i.id)), ...items];
       set(trimHistory(merged.sort((a, b) => a.at - b.at)));
     },
-    forget(conversation) {
-      const gone = items.filter((i) => i.conversation === conversation);
-      if (gone.length) set(items.filter((i) => i.conversation !== conversation));
-      // Said even when none is here now: saved history may still hold it.
-      changed({ type: 'forget', conversation, items: gone });
+    forget(conversation, before) {
+      const goes = (i: ChatItem) => i.conversation === conversation && forgetsAt(before, i.at);
+      if (items.some(goes)) set(items.filter((i) => !goes(i)));
+      // Said even when none is here now: saved history and notices may still hold it.
+      changed({ type: 'forget', conversation, ...(before !== undefined ? { before } : {}) });
     },
   };
 }
