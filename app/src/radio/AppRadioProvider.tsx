@@ -1,6 +1,11 @@
 import { useMemo, type ReactNode } from 'react';
 
-import { hasRadioService, startRadioService, stopRadioService } from '../../modules/radio-service';
+import {
+  hasRadioService,
+  isRadioServiceRunning,
+  startRadioService,
+  stopRadioService,
+} from '../../modules/radio-service';
 import { ChatHistorySync } from '../chat/ChatHistorySync';
 import { useClub } from '../club/ClubProvider';
 import { StandListSync } from '../club/StandListSync';
@@ -30,7 +35,11 @@ const createBleTransport: CreateTransport = (radio, { retryFirstConnect }) =>
 /** The Android foreground service, started while on screen and retried on return (Android only). */
 const androidForegroundService: BackgroundLink = hasRadioService
   ? keptBackgroundLink({
-      service: { start: () => startRadioService(radioCopy.service), stop: stopRadioService },
+      service: {
+        start: () => startRadioService(radioCopy.service),
+        isRunning: isRadioServiceRunning,
+        stop: stopRadioService,
+      },
       mayStart: mayStartRadioService,
       away: appAway,
     })

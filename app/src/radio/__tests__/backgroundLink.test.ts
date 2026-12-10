@@ -1,7 +1,10 @@
 import { fakeAway } from '../../test-utils/fakeAway';
 import { keptBackgroundLink } from '../backgroundLink';
 
-/** The native service: `refuse` makes Android refuse the next starts (a start from the background). */
+/**
+ * The native service: `refuse` makes Android refuse the next starts (a start from the background);
+ * `refuseLater` stops it as the service does when Android refuses startForeground after start.
+ */
 function fakeService() {
   const service = {
     running: false,
@@ -13,7 +16,13 @@ function fakeService() {
       service.running = true;
       return true;
     },
+    isRunning() {
+      return service.running;
+    },
     stop() {
+      service.running = false;
+    },
+    refuseLater() {
       service.running = false;
     },
   };
@@ -64,6 +73,20 @@ describe('keptBackgroundLink (Android foreground service)', () => {
     appAway.set(true);
     appAway.set(false);
     await settle();
+    expect(service.running).toBe(true);
+  });
+
+  it('starts again on return to the screen when Android refused it inside the service', async () => {
+    const { service, appAway, link } = setUp();
+    link.start();
+    await settle();
+    expect(service.starts).toBe(1);
+
+    service.refuseLater();
+    appAway.set(true);
+    appAway.set(false);
+    await settle();
+    expect(service.starts).toBe(2);
     expect(service.running).toBe(true);
   });
 
