@@ -70,6 +70,7 @@ Coordinator log. Updated by the coordinating session; read this first when resum
 
 | Task | Session | Branch / PR | Status |
 |---|---|---|---|
+| UI Director #349 review: Billing first-visit alert drawn in the frame the cards load; STATUS | — | `billing-alert-frame` (no PR yet) | Active |
 | UI Director #346 review: Billing first visit draws the paid shape; STATUS | — | `ui-first-visit` (no PR yet) | Active |
 | Plain database writes no longer join another transaction (`takeDatabaseTurns`) | — | #348 | Closed by merge (cb27568) |
 | STATUS: #343-#346 merged, UAT and UI review rows, open first-paint item | — | #347 | Closed by merge (4156443) |
@@ -575,6 +576,7 @@ Active (2026-12-10): worker `ui-first-visit` (UI Director's #346 review); #321�
 - 2026-12-10 **Merged:** #347 at 4156443 (STATUS: #343-#346 merged, UAT and UI review rows, open first-paint item).
 - 2026-12-10 **Merged:** #348 at cb27568: plain database writes no longer join another transaction. `takeDatabaseTurns` replaces `serializeTransactions`: every statement on the shared expo-sqlite connection is queued through `takeTurns`; transactions run BEGIN/COMMIT/ROLLBACK on the connection's own statements and give their body a `tx` handle that refuses use after the transaction ends; a lint rule forbids `db` inside a `withTransactionAsync` body. `useAppDatabase`/`openAppDatabase` open it. 2164 app tests pass. Device check pending in TestFlight build 13.
 - 2026-12-10 **Resolved (UI Director, first paint):** the UI Director accepted #346 on dev and first-paint.css at 5.4 KB as is (no inline CSS, no CSP change). Their Should fix (Billing's first visit drew a blank content area for about 7 s on slow 3G) is on branch `ui-first-visit`: a first visit draws the paid plan's shape. The fallback font is not checked on a real iPhone or Android phone. A no-cache first load of Stands and zones may move once.
+- 2026-12-10 **Branch `billing-alert-frame`:** the UI Director signed off the web UI after #349. Their Nice to have 1: on a first visit (trial ending, past due) the alert's box is drawn whole in the frame the cards load, and only its icon and words fade in (none under reduced motion); before, the whole Alert faded from opacity 0, so its slot read empty for 50-150 ms. A test watches each DOM commit and finds the notice, unhidden, above the loaded cards in their first one. Nice to have 2 (trial line 20 px) not taken.
 - 2026-12-09 **Merged:** #339 at c4caaac: a late OverdueAlert about an ended check-in no longer suppresses the new check-in's overdue alert; Ask for a Hand ends on leaving a free party, with a calm note; party chat notices are withdrawn on leave.
 - 2026-12-10 **Branch `party-leave-2` (#350 at e95ba12):** the three leaving-a-party follow-ups.
   - Check-ins, check-outs and others' Ask for a Hand note the party they were heard in (`packages/core/src/heardIn.ts`; `PartyService.partyOf`: the party's id on its channel, else `NO_PARTY`).
@@ -650,6 +652,11 @@ Owner rule (2026-11-26): Grok Bot runs UAT and reviews UI decisions by email. Ev
 
 | Date | Thread / subject | Finding | Decision | PR |
 |---|---|---|---|---|
+| 2026-12-10 | UI Director: review of #349 (dev) | Billing first visit: the blank content area is fixed | Accepted as fixed | #349 |
+| 2026-12-10 | UI Director: review of #349 (dev) | Repeat visits and first paint: no regression | Accepted as fixed | #349 |
+| 2026-12-10 | UI Director: review of #349 (dev) | Web UI signed off | Signed off | #349 |
+| 2026-12-10 | UI Director: review of #349 (dev) | NICE TO HAVE 1: Billing first visit, trial ending and past due: the cards move to their place in one frame, but the alert slot above them reads empty for about 50-150 ms before the alert fades in (about 150 ms) | Accepted (branch `billing-alert-frame`). Cause: the first-visit fade (`EASE_IN`) animated the whole Alert from opacity 0, tint and border included, so its box held the space but drew nothing for the first frames (a faint tint at low opacity, plus the animation's start). The notice already mounted in the same render as the cards (`firstLoad` is read once, at mount). Fix: the box is drawn whole in that frame; only its icon and words fade in (`motion-safe:*:`, 200 ms, none under reduced motion). Repeat visits and no subscription unchanged; first-paint.css byte-identical | `billing-alert-frame` |
+| 2026-12-10 | UI Director: review of #349 (dev) | NICE TO HAVE 2: a trial club's first visit moves the trial line 20 px | Not taken: not worth a change, per the reviewer | — |
 | 2026-12-10 | UI Director: review of #346 (dev) | Billing repeat visit: fixed in all states, widths and themes | Accepted as fixed | #346 |
 | 2026-12-10 | UI Director: review of #346 (dev) | Stands and zones repeat visit: fixed | Accepted as fixed | #346 |
 | 2026-12-10 | UI Director: review of #346 (dev) | Font: no headline jump on WebKit and Chromium (not checked on a real iPhone or Android phone) | Accepted; real-device check still open | #346 |
