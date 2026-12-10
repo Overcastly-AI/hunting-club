@@ -53,7 +53,19 @@ class RadioLinkService : Service() {
     } else {
       0
     }
-    ServiceCompat.startForeground(this, NOTIFICATION_ID, notification, type)
+    try {
+      ServiceCompat.startForeground(this, NOTIFICATION_ID, notification, type)
+    } catch (refused: IllegalStateException) {
+      // Android 12+: ForegroundServiceStartNotAllowedException (a start from the background).
+      // Android 14+: MissingForegroundServiceTypeException and the other
+      // ForegroundServiceTypeExceptions. All are IllegalStateExceptions; caught by that type so
+      // no class newer than the device is referenced.
+      return refuse()
+    } catch (refused: SecurityException) {
+      // Android 14+: the connectedDevice type without its permission (Nearby devices).
+      return refuse()
+    }
+    running = true
     // Not START_STICKY: the service holds no link itself (the Bluetooth link lives in JavaScript).
     // If the system kills the process, a sticky restart would bring back only this service, with
     // a null intent and no JavaScript, so a notice saying the link is on while nothing listens to
@@ -61,7 +73,28 @@ class RadioLinkService : Service() {
     return START_NOT_STICKY
   }
 
+  override fun onDestroy() {
+    running = false
+    super.onDestroy()
+  }
+
+  /**
+   * Android refused the foreground service. Stop instead of crashing; JavaScript sees
+   * `isRunning` false and starts it again when the app is back on screen.
+   */
+  private fun refuse(): Int {
+    running = false
+    stopSelf()
+    return START_NOT_STICKY
+  }
+
   companion object {
+    /** True while the service is in the foreground; read by RadioServiceModule.isRunning. */
+    @Volatile
+    var running = false
+      private set
+
+
     const val CHANNEL_ID = "radio-link"
     const val NOTIFICATION_ID = 314
     const val EXTRA_TITLE = "title"

@@ -8,6 +8,7 @@ import { requireOptionalNativeModule } from 'expo';
  */
 type RadioServiceNative = {
   start(title: string, body: string, channelName: string): void;
+  isRunning(): boolean;
   stop(): void;
 };
 
@@ -35,6 +36,18 @@ export function startRadioService(notice: RadioServiceNotice): boolean {
   try {
     native.start(notice.title, notice.body, notice.channelName);
     return true;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * False once Android refused the service after `start` returned true (the refusal reaches the
+ * service a moment later; it stops itself instead of crashing the app).
+ */
+export function isRadioServiceRunning(): boolean {
+  try {
+    return native?.isRunning() ?? false;
   } catch {
     return false;
   }

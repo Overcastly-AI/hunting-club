@@ -22,6 +22,11 @@ class RadioServiceModule : Module() {
       ContextCompat.startForegroundService(context, intent)
     }
 
+    /** False once Android refused the service after `start` returned (see RadioLinkService.refuse). */
+    Function("isRunning") {
+      RadioLinkService.running
+    }
+
     Function("stop") {
       context.stopService(Intent(context, RadioLinkService::class.java))
     }
