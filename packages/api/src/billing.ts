@@ -13,9 +13,14 @@ import {
   SubscriptionStatusSchema,
   type StripeEventApply,
   type StripePrices,
+  StripePricesSchema,
 } from '@huntclub/shared';
 
-/** Metadata keys we put on Checkout Sessions and Subscriptions (read back by the webhook). */
+/**
+ * Metadata keys we put on Checkout Sessions and Subscriptions. The webhook reads back only
+ * the club id: the plan comes from the subscription's price (planForPrice), because a plan
+ * changed in the customer portal changes the price, never our metadata.
+ */
 export const STRIPE_METADATA = { clubId: 'club_id', planId: 'plan_id' } as const;
 
 export interface StripeApi {
@@ -72,37 +77,61 @@ export async function subscriptionIdForEvent(
   return resolve && objectId ? resolve(api, objectId) : undefined;
 }
 
+/** The club API's and webhook's Stripe Price config (STRIPE_PRICES env var, JSON). */
+export const parseStripePrices = (json: string): StripePrices =>
+  StripePricesSchema.parse(JSON.parse(json));
+
+/** The plan and billing interval a Stripe Price id is configured for, or undefined. */
+export function planForPrice(
+  prices: StripePrices,
+  priceId: string | undefined,
+): { planId: string; interval: BillingInterval } | undefined {
+  if (!priceId) return undefined;
+  for (const [planId, byInterval] of Object.entries(prices)) {
+    const interval = BILLING_INTERVALS.find((i) => byInterval[i] === priceId);
+    if (interval) return { planId, interval };
+  }
+  return undefined;
+}
+
 /**
- * The subscription's current state as club-data input (minus the event id), or
- * undefined if it isn't one of ours (no club metadata). "Paid through" is the latest
- * item period end (since API 2025-03-31.basil), or the trial end while trialing.
+ * Why a subscription is not synced:
+ * - `not_ours`: no club metadata (not a club subscription).
+ * - `unknown_price`: its price is in no plan's config, so it grants no plan; the club keeps
+ *   its previous state.
+ */
+export type SubscriptionSkip = 'not_ours' | 'unknown_price';
+
+/**
+ * The subscription's current state as club-data input (minus the event id), or why it is
+ * skipped. The plan and interval come from the price (CheckoutConfig.prices), not metadata.
+ * "Paid through" is the latest item period end (since API 2025-03-31.basil), or the trial
+ * end while trialing.
  */
 export function subscriptionState(
   sub: Stripe.Subscription,
-): Omit<StripeEventApply, 'eventId'> | undefined {
+  prices: StripePrices,
+): Omit<StripeEventApply, 'eventId'> | SubscriptionSkip {
   const clubId = sub.metadata[STRIPE_METADATA.clubId];
-  const planId = sub.metadata[STRIPE_METADATA.planId];
   const customer = idOf(sub.customer);
-  if (!clubId || !planId || !customer) return undefined;
+  if (!clubId || !customer) return 'not_ours';
+  const plan = planForPrice(prices, sub.items.data[0]?.price?.id);
+  if (!plan) return 'unknown_price';
   const periodEnds = sub.items.data.map((item) => item.current_period_end);
   const paidThrough =
     sub.status === 'trialing' && sub.trial_end ? sub.trial_end : Math.max(0, ...periodEnds);
-  const interval = sub.items.data[0]?.price?.recurring?.interval;
   return {
     clubId,
-    planId,
+    planId: plan.planId,
+    interval: plan.interval,
     stripeCustomerId: customer,
     stripeSubscriptionId: sub.id,
     status: SubscriptionStatusSchema.parse(sub.status),
     ...(paidThrough > 0 ? { paidThrough: new Date(paidThrough * 1000).toISOString() } : {}),
-    ...(isBillingInterval(interval) ? { interval } : {}),
     // The portal cancels at period end with cancel_at (API 2025+) or the older flag.
     cancelAtPeriodEnd: sub.cancel_at_period_end === true || sub.cancel_at != null,
   };
 }
-
-const isBillingInterval = (value: string | undefined): value is BillingInterval =>
-  (BILLING_INTERVALS as readonly (string | undefined)[]).includes(value);
 
 export interface CheckoutConfig {
   /** Stripe Price id per plan and billing interval (test mode in dev). */

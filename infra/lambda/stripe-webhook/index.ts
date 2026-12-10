@@ -8,6 +8,7 @@ import {
   headerOf,
   lazyHandler,
   missingEnv,
+  parseStripePrices,
   readSecureParameter,
   type FunctionUrlEvent,
 } from '@huntclub/api';
@@ -21,6 +22,7 @@ import {
 const REQUIRED_ENV = [
   API_ENV.envName,
   API_ENV.tableName,
+  API_ENV.stripePrices,
   ...STRIPE_WEBHOOK_SECRETS.map(secretParameterEnvVar),
 ];
 
@@ -37,6 +39,8 @@ const run = lazyHandler(async () => {
     data: clubDataForTable(process.env[API_ENV.tableName] ?? ''),
     verify: stripe.verifier(webhookSecret),
     stripe: stripe.api,
+    // The same Price config as Checkout: a subscription's plan comes from its price.
+    prices: parseStripePrices(process.env[API_ENV.stripePrices] ?? ''),
   });
 });
 

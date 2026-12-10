@@ -33,6 +33,7 @@ import type { GeocodeFetch } from '../geocode';
 import type { Handler } from '../http';
 import { TEST_POOL, TestUserPool } from '../testing/jwt';
 import { urlEvent } from '../testing/requests';
+import { TEST_STRIPE_PRICES } from '../testing/stripe';
 
 let w: World;
 let api: Handler;
@@ -42,7 +43,6 @@ let ids = 0;
 const createCheckoutSession = jest.fn(async () => ({ url: 'https://checkout.stripe.test/s' }));
 const createPortalSession = jest.fn(async () => ({ url: 'https://billing.stripe.test/p' }));
 const fakeStripe = { createCheckoutSession, createPortalSession } as unknown as StripeApi;
-const PRICES = { club_standard: { year: 'price_test_year', month: 'price_test_month' } };
 const PORTAL_RETURN = 'https://web.test/app/#/billing';
 
 const makeApi = (
@@ -66,7 +66,7 @@ const makeApi = (
 
 beforeAll(async () => {
   w = await World.seedTwoClubs();
-  api = makeApi(PRICES);
+  api = makeApi(TEST_STRIPE_PRICES);
 });
 afterAll(() => w.destroy());
 beforeEach(() => jest.spyOn(console, 'log').mockImplementation(() => undefined));
@@ -534,7 +534,9 @@ describe('billing', () => {
     const pem = privateKey.export({ format: 'pem', type: 'pkcs8' }).toString();
     const trusted = [publicKey.export({ format: 'jwk' }).x!];
     // As the Lambda wires it (infra/lambda/club-api): the PEM read once, then entitlementSigner.
-    const signing = makeApi(PRICES, { entitlementSigner: async () => entitlementSigner(pem) });
+    const signing = makeApi(TEST_STRIPE_PRICES, {
+      entitlementSigner: async () => entitlementSigner(pem),
+    });
     const signed = await call('GET', `/clubs/${oak()}/entitlement`, { as: 'gus', via: signing });
     expect(signed.status).toBe(200);
 
@@ -551,7 +553,7 @@ describe('billing', () => {
 
     // No key in SSM yet: the entitlement still answers (the sync goes on), unsigned and logged.
     const log = jest.spyOn(console, 'log').mockImplementation(() => undefined);
-    const keyless = makeApi(PRICES, {
+    const keyless = makeApi(TEST_STRIPE_PRICES, {
       entitlementSigner: () => Promise.reject(new Error('ParameterNotFound')),
     });
     const unsigned = await call('GET', `/clubs/${oak()}/entitlement`, { as: 'gus', via: keyless });
@@ -574,8 +576,8 @@ describe('billing', () => {
   });
 
   it.each([
-    ['yearly by default', {}, 'price_test_year'],
-    ['monthly when chosen', { interval: 'month' }, 'price_test_month'],
+    ['yearly by default', {}, TEST_STRIPE_PRICES.club_standard.year],
+    ['monthly when chosen', { interval: 'month' }, TEST_STRIPE_PRICES.club_standard.month],
   ])(
     'starts Stripe Checkout (%s) again for a lapsed club, with no second trial (security audit)',
     async (_, choice, price) => {
@@ -875,7 +877,7 @@ describe('street address search (geocode)', () => {
   }));
   let geocodeApi: Handler;
   beforeAll(() => {
-    geocodeApi = makeApi(PRICES, { fetch: census });
+    geocodeApi = makeApi(TEST_STRIPE_PRICES, { fetch: census });
   });
   beforeEach(() => census.mockClear());
 
