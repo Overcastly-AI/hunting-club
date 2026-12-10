@@ -576,10 +576,13 @@ Active (2026-12-10): worker `ui-first-visit` (UI Director's #346 review); #321â€
 - 2026-12-10 **Merged:** #348 at cb27568: plain database writes no longer join another transaction. `takeDatabaseTurns` replaces `serializeTransactions`: every statement on the shared expo-sqlite connection is queued through `takeTurns`; transactions run BEGIN/COMMIT/ROLLBACK on the connection's own statements and give their body a `tx` handle that refuses use after the transaction ends; a lint rule forbids `db` inside a `withTransactionAsync` body. `useAppDatabase`/`openAppDatabase` open it. 2164 app tests pass. Device check pending in TestFlight build 13.
 - 2026-12-10 **Resolved (UI Director, first paint):** the UI Director accepted #346 on dev and first-paint.css at 5.4 KB as is (no inline CSS, no CSP change). Their Should fix (Billing's first visit drew a blank content area for about 7 s on slow 3G) is on branch `ui-first-visit`: a first visit draws the paid plan's shape. The fallback font is not checked on a real iPhone or Android phone. A no-cache first load of Stands and zones may move once.
 - 2026-12-09 **Merged:** #339 at c4caaac: a late OverdueAlert about an ended check-in no longer suppresses the new check-in's overdue alert; Ask for a Hand ends on leaving a free party, with a calm note; party chat notices are withdrawn on leave.
+- 2026-12-10 **Branch `party-leave-2` (PR pending):** the three leaving-a-party follow-ups.
+  - Check-ins, check-outs and others' Ask for a Hand note the party they were heard in (`packages/core/src/heardIn.ts`; `PartyService.partyOf`: the party's id on its channel, else `NO_PARTY`).
+  - At the start, once the saved party is back (`PartyService.restored`), anything heard in a party other than the current one does not come back and goes from the store, once and idempotently (`SafetyKeeper` `stale`, `heardOutsideParty`). Party chat said before the current party was joined goes too (all of it with no party; a 5 min clock margin), with its notices.
+  - Data kept by an older build has no party noted. In a free party it goes if heard before the current party was joined, or always with no party now. In a club it stays.
+  - Leaving a party inside a club now forgets only what was heard on the party's channel: check-ins, check-outs, Ask for a Hand and overdue alerts of party members outside the club. Club members send on the club channel, so their check-ins and Ask for a Hand are never dropped. Our check-in and Ask for a Hand went to the whole club, so they stay.
+  - Leaving withdraws every party notice on the phone, read from the notification centre (`withdrawChatNotices`), not only those in the 200-message window.
 - 2026-12-09 **Open follow-ups (storage audit and leaving a party):**
-  - Phones holding stale old-party data keep it until the next leave.
-  - Leaving a party inside a club clears only party chat.
-  - Party notices older than the 200-message window are not withdrawn.
   - Android `RadioLinkService.kt` `startForeground` lacks try/catch (needs a Kotlin build).
   - Billing skeleton matches a paid club only (trial clubs' extra line and alerts still shift).
   - Stands and zones loading positions are not measured across stages.

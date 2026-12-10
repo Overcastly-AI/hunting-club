@@ -18,6 +18,7 @@ import {
 } from '@huntclub/mesh';
 import { LOCATION_POLICIES } from '@huntclub/shared';
 import {
+  checkInHeard,
   placementProblem,
   type CheckInBoard,
   type CheckInController,
@@ -30,7 +31,14 @@ import {
 import { jsonCopy } from './context';
 import type { HelpRequester, SavedHelp } from './help';
 import type { HelpRef, HelpResponse } from './helpAnswers';
-import type { HeardHelp, HelpInbox, HelpInboxState, PendingHelpReply } from './helpInbox';
+import {
+  helpHeard,
+  type HeardHelp,
+  type HelpInbox,
+  type HelpInboxState,
+  type PendingHelpReply,
+} from './helpInbox';
+import type { Heard, HeardFilter } from './heardIn';
 import type { OverdueMonitor, OverdueState, SelfPromptEvent } from './overdue';
 import type { ReceiptService } from './receipts';
 
@@ -212,6 +220,7 @@ const readMemberCheckIn = (value: unknown): MemberCheckIn | undefined =>
       zoneHeardAt: isNumber,
       zoneSentAt: isNumber,
       positionsFrom: isNumber,
+      party: isString,
     },
   );
 
@@ -219,7 +228,7 @@ const readMemberCheckOut = (value: unknown): MemberCheckOut | undefined =>
   readRecord<MemberCheckOut>(
     value,
     { node: isNumber, heardAt: isNumber },
-    { checkInId: isNumber, sentAt: isNumber },
+    { checkInId: isNumber, sentAt: isNumber, party: isString },
   );
 
 function readBoard(value: unknown): SafetySnapshot['board'] | null {
@@ -235,7 +244,14 @@ const readHeardHelp = (value: unknown): HeardHelp | undefined => {
   const help = readRecord<HeardHelp>(
     value,
     { id: isNumber, sender: isNumber, heardAt: isNumber },
-    { pin: isLatLon, pinAt: isNumber, note: isString, seen: isBoolean, endedAt: isNumber },
+    {
+      pin: isLatLon,
+      pinAt: isNumber,
+      note: isString,
+      seen: isBoolean,
+      endedAt: isNumber,
+      party: isString,
+    },
   );
   if (!help) return undefined;
   const checkIn = help.checkIn === undefined ? undefined : readMemberCheckIn(help.checkIn);
@@ -287,6 +303,22 @@ export function parseSafetySnapshot(raw: unknown): SafetySnapshot | null {
   };
 }
 
+/** `saved` without what `which` picks of what was heard (the rest as it is). */
+function withoutHeard(saved: SafetySnapshot, which: HeardFilter): SafetySnapshot {
+  const keep = <T>(list: readonly T[], heard: (entry: T) => Heard) =>
+    list.filter((entry) => !which(heard(entry)));
+  const { board, helpInbox } = saved;
+  return {
+    ...saved,
+    board: {
+      ...board,
+      checkIns: keep(board.checkIns, checkInHeard),
+      checkOuts: keep(board.checkOuts ?? [], (out) => out),
+    },
+    ...(helpInbox ? { helpInbox: { ...helpInbox, open: keep(helpInbox.open, helpHeard) } } : {}),
+  };
+}
+
 export interface SafetyStore {
   load(): Promise<SafetySnapshot | null>;
   save(snapshot: SafetySnapshot): Promise<void>;
@@ -322,6 +354,12 @@ export interface SafetyKeeperOptions {
    * are the hunter's own).
    */
   group: string;
+  /**
+   * What of the kept state was heard in a party this phone is no longer in (heardIn.ts
+   * heardOutsideParty), once the saved party is back: it never comes back, and goes from the
+   * store. Default: everything kept in the same group comes back.
+   */
+  stale?: Promise<HeardFilter | undefined>;
 }
 
 /**
@@ -368,16 +406,20 @@ export class SafetyKeeper {
    * (`endedBy: 'leftParty'`, for the hunter's note): after the radio leaves, nobody would hear it.
    * Without (a join refused as full: never in the group), our check-in and Ask for a Hand stay.
    *
+   * With `heard`, only what it picks of what was heard goes (a party inside a club: what was heard
+   * on the party's channel; the club's board is the club's), and overdue alerts only about those
+   * whose check-ins went.
+   *
    * Done at once when the kept state is back (so the CheckOut goes first), else as soon as it is.
    * Settles once it is written.
    */
-  leaveGroup(opts: { checkOut: boolean }): Promise<void> {
+  leaveGroup(opts: { checkOut: boolean; heard?: HeardFilter }): Promise<void> {
     if (this.subscribed) this.forget(opts);
     else void this.restored.then(() => this.forget(opts));
     return this.restored.then(() => this.flushed());
   }
 
-  private forget({ checkOut }: { checkOut: boolean }): void {
+  private forget({ checkOut, heard }: { checkOut: boolean; heard?: HeardFilter }): void {
     if (this.disposed) return;
     const { checkIns, help, overdue, board, helpInbox } = this.opts;
     if (checkOut) {
@@ -385,19 +427,24 @@ export class SafetyKeeper {
       help.cancel('leftParty');
       if (checkIns.current) checkIns.checkOut();
     }
-    board.clear();
-    helpInbox.clear();
-    overdue.forgetOthers();
+    const gone = board.clear(heard);
+    helpInbox.clear(heard);
+    overdue.forgetOthers(heard && ((node) => gone.includes(node)));
     // Written even when nothing here changed: the store may still hold what was heard.
     this.save();
   }
 
   private async restore(): Promise<void> {
-    const { store } = this.opts;
-    const saved = parseSafetySnapshot(await store.load().catch(() => null));
+    const { store, stale } = this.opts;
+    const [raw, which] = await Promise.all([
+      store.load().catch(() => null),
+      // Not known (the saved party could not be read): everything comes back, as before.
+      stale?.catch(() => undefined),
+    ]);
+    const saved = parseSafetySnapshot(raw);
     if (this.disposed) return;
     try {
-      if (saved) this.put(saved);
+      if (saved) this.put(which ? withoutHeard(saved, which) : saved);
     } finally {
       // Kept from here on whatever came back, so one bad part never stops the keeping.
       this.subscribe();

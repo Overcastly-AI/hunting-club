@@ -7,7 +7,14 @@ import {
   directConversation,
   groupConversation,
 } from '../model';
-import { CHAT_ROUTE, chatHref, conversationParam, directChatHref, unreadHref } from '../routes';
+import {
+  CHAT_ROUTE,
+  chatHref,
+  chatHrefConversation,
+  conversationParam,
+  directChatHref,
+  unreadHref,
+} from '../routes';
 import { createUnreadStore, firstUnreadIn, unreadTarget, type UnreadConversation } from '../unread';
 
 const CLUB = groupConversation('club');
@@ -61,6 +68,19 @@ describe('the unread store’s first unread', () => {
     expect(chat.getSnapshot().map((i) => i.conversation)).toEqual([DALE]);
     expect(unread.list()).toEqual([expect.objectContaining({ conversation: DALE, count: 1 })]);
     expect(unread.total()).toBe(1);
+  });
+
+  it('forgetting only an old party’s chat keeps the party’s newer texts, and their unread', () => {
+    const { chat, unread } = setup();
+    chat.add(incomingText(PARTY, 1, 100));
+    chat.add(incomingText(PARTY, 2, 300));
+    chat.forget(PARTY, 200);
+    expect(chat.getSnapshot().map((i) => i.at)).toEqual([300]);
+    // Its first unread went: it counts again from the next text.
+    expect(unread.list()).toEqual([]);
+    chat.add(incomingText(PARTY, 3, 400));
+    chat.forget(PARTY, 200);
+    expect(unread.list()).toEqual([expect.objectContaining({ conversation: PARTY, count: 1 })]);
   });
 });
 
@@ -125,6 +145,16 @@ describe('unreadHref', () => {
     const params = new URLSearchParams(href.split('?')[1]);
     expect(conversationParam(params.get('conversation') ?? undefined)).toBe(DALE);
     expect(params.get('message')).toBe('text:8192:1');
+    // A posted notice's link says its conversation (withdrawing an old party's notices).
+    expect([PARTY, CLUB, DALE].map((c) => chatHrefConversation(chatHref(c, 'm')))).toEqual([
+      PARTY,
+      CLUB,
+      DALE,
+    ]);
+    expect(chatHrefConversation('/')).toBeUndefined();
+    expect(chatHrefConversation(`${CHAT_ROUTE}?pick=4`)).toBeUndefined();
+    expect(chatHrefConversation(`${CHAT_ROUTE}?conversation=%E0%A4%A`)).toBeUndefined();
+    expect(chatHrefConversation(undefined)).toBeUndefined();
   });
 
   it('puts each conversation in its Chat segment', () => {

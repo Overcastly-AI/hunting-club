@@ -12,7 +12,7 @@ import { CHAT_ROUTE, conversationParam } from '../../chat/routes';
 import { createUnreadStore } from '../../chat/unread';
 import { ensureNotificationPermission } from '../../permissions/notifications';
 import { answerAlerts } from '../../test-utils/alerts';
-import { CHAT_DALE, fakeChatRadio } from '../../test-utils/chatFixtures';
+import { CHAT_DALE, fakeChatRadio, incomingText } from '../../test-utils/chatFixtures';
 import { fakeAway } from '../../test-utils/fakeAway';
 import { fakeNotifications } from '../../test-utils/fakeNotifications';
 import { NOW } from '../../test-utils/mapFixtures';
@@ -27,7 +27,8 @@ import {
   connectNoticeTaps,
   connectStillOutNotices,
 } from '../connect';
-import { SAFETY_NOTICE_ROUTE, stillOutNoticeId } from '../notices';
+import { NOTICES, SAFETY_NOTICE_ROUTE, stillOutNoticeId } from '../notices';
+import { postNotice } from '../post';
 
 jest.mock(
   'expo-notifications',
@@ -334,6 +335,28 @@ describe('party texts and direct messages as notifications', () => {
     store.forget(groupConversation('party'));
     await settle();
     expect(fakeNotifications.shown().map((n) => n.content.body)).toEqual(['Meet me']);
+  });
+
+  it('takes back every party notice on the phone, however old (beyond the chat it keeps)', async () => {
+    const { store } = setup(true);
+    // Posted in an earlier app run, for texts the chat no longer holds; then one this run.
+    const away = fakeAway(true);
+    const old = (messageId: number) => incomingText(groupConversation('party'), messageId, NOW);
+    for (const item of [old(1), old(2)]) await postNotice(NOTICES.chat(item), { away });
+    const startOfRun = Date.now() + 1;
+    const clock = jest.spyOn(Date, 'now').mockReturnValue(startOfRun + 1);
+    await postNotice(NOTICES.chat(old(3)), { away });
+    clock.mockRestore();
+    expect(fakeNotifications.shown()).toHaveLength(3);
+
+    // At the start: only what was posted before the current party.
+    store.forget(groupConversation('party'), startOfRun);
+    await settle();
+    expect(fakeNotifications.shown().map((n) => n.identifier)).toEqual([old(3).id]);
+    // Left: all of it.
+    store.forget(groupConversation('party'));
+    await settle();
+    expect(fakeNotifications.shown()).toEqual([]);
   });
 
   it('posts nothing in the foreground, nor for our own texts or the whole club', async () => {

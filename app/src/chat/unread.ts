@@ -2,7 +2,7 @@ import { useSyncExternalStore } from 'react';
 
 import { appAway, type AwayState } from '../notifications/away';
 import { chatStore } from './chatStore';
-import type { ChatStore, ConversationKey } from './model';
+import { forgetsAt, type ChatStore, type ConversationKey } from './model';
 
 /** One conversation with messages not yet seen, and where they start. */
 export type UnreadConversation = {
@@ -55,8 +55,12 @@ export function createUnreadStore(
   };
   const offs = [
     chat.onChange((change) => {
-      // A forgotten conversation (a party left) has nothing left to read.
-      if (change.type === 'forget') return read(change.conversation);
+      // A forgotten conversation (a party left) has nothing left to read; one whose first unread
+      // was forgotten (an old party's) starts again.
+      if (change.type === 'forget') {
+        const was = unread.get(change.conversation);
+        return was && forgetsAt(change.before, was.firstAt) ? read(change.conversation) : undefined;
+      }
       if (change.type !== 'add') return;
       const { item } = change;
       if (item.kind === 'system' || item.mine) return;

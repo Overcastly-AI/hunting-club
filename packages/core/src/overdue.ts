@@ -226,13 +226,14 @@ export class OverdueMonitor extends Emitter<OverdueEvents> {
   }
 
   /**
-   * Forgets every alert raised, sent or waiting to go about others: the hunter left the group
-   * they are in (a party; core's SafetyKeeper.leaveGroup). Ours stay: our own check-in decides
-   * them (checked out, the prompt goes; still out, an alert already sent is not sent again).
+   * Forgets every alert raised, sent or waiting to go about others (with `about`, only about the
+   * hunters it picks): the hunter left the group they are in (a party; core's
+   * SafetyKeeper.leaveGroup). Ours stay: our own check-in decides them (checked out, the prompt
+   * goes; still out, an alert already sent is not sent again).
    */
-  forgetOthers(): void {
+  forgetOthers(about: (node: number) => boolean = () => true): void {
     const me = this.ctx.client.myNodeNum;
-    const others = (key: string) => !isSelfKey(key, me);
+    const others = (key: string) => !isSelfKey(key, me) && about(subjectOfKey(key));
     for (const [key, timer] of this.pending) {
       if (!others(key)) continue;
       this.ctx.timers.clearTimeout(timer);
@@ -549,6 +550,8 @@ export class OverdueMonitor extends Emitter<OverdueEvents> {
 }
 
 const keyOf = (subject: number, deadline: number) => `${subject >>> 0}:${deadline}`;
+/** Whom a keyOf key is about. */
+const subjectOfKey = (key: string) => Number(key.slice(0, key.indexOf(':')));
 
 /**
  * Which of our own deadlines this is, without the radio's node number: the check-in (its time,

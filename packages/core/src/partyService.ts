@@ -31,6 +31,7 @@ import {
 } from '@huntclub/mesh';
 import { CORE_CONFIG, type CoreConfig } from './config';
 import { resolveContext, type CoreContext, type ResolvedContext } from './context';
+import { NO_PARTY, type PartyOfPacket } from './heardIn';
 import { FREE_PARTY_MAX_MEMBERS, PartyFullError, canJoinParty } from './party';
 import type { PartyMember, PartyStore, StoredParty } from './partyStore';
 import {
@@ -154,6 +155,12 @@ export class PartyService extends Emitter<PartyServiceEvents> {
   private readonly offHeard: Unsubscribe;
   private busy = false;
   private readonly sharingLocation: () => boolean;
+  private settleRestored!: (party: PartyView | null) => void;
+  /**
+   * The saved party, once restore() has put it back (null: none): what was kept for another party
+   * can then be told apart and forgotten (heardIn.ts, the app's party chat).
+   */
+  readonly restored = new Promise<PartyView | null>((settle) => (this.settleRestored = settle));
 
   constructor(ctx: CoreContext, opts: PartyServiceOptions) {
     super();
@@ -188,8 +195,16 @@ export class PartyService extends Emitter<PartyServiceEvents> {
     this.party = party;
     this.refused = [];
     this.emit('change', this.current);
+    this.settleRestored(this.current);
     return this.current;
   }
+
+  /**
+   * The party a packet was heard in: ours when it came on our party's channel, else NO_PARTY (a
+   * club's channel, no party, or a direct message, whose channel says nothing about the group).
+   */
+  readonly partyOf: PartyOfPacket = ({ channel, pkiEncrypted }) =>
+    this.party && !pkiEncrypted && channel === this.partyChannel ? this.party.id : NO_PARTY;
 
   /**
    * The link for the Party QR code, or null when there is no party or it is
