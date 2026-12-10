@@ -30,7 +30,7 @@ import {
 } from '@huntclub/shared';
 import { randomUUID } from 'expo-crypto';
 
-import type { SqlDatabase, SqlValue } from '../db/types';
+import type { SqlDatabase, SqlStatements, SqlValue } from '../db/types';
 import {
   loadOutbox,
   loadOutboxEntry,
@@ -119,18 +119,18 @@ async function queuePlace<E extends Pending>(
     key: (id: string) => string;
     id: string | undefined;
     edit: (id: string, create: boolean) => E;
-    apply: (edit: E) => Promise<void>;
+    apply: (tx: SqlStatements, edit: E) => Promise<void>;
   },
   now: number,
   newId: () => string,
 ): Promise<{ id: string; key: string }> {
   const id = place.id ?? newId();
   const key = place.key(id);
-  await db.withTransactionAsync(async () => {
-    const waiting = await loadOutboxEntry<E>(db, key);
+  await db.withTransactionAsync(async (tx) => {
+    const waiting = await loadOutboxEntry<E>(tx, key);
     const edit = place.edit(id, place.id === undefined || waiting?.payload.create === true);
-    await place.apply(edit);
-    await putInOutbox<E>(db, { key, kind: place.kind, clubId: place.clubId, payload: edit }, now);
+    await place.apply(tx, edit);
+    await putInOutbox<E>(tx, { key, kind: place.kind, clubId: place.clubId, payload: edit }, now);
   });
   return { id, key };
 }
@@ -151,7 +151,7 @@ export async function queueStand(
       key: (standId) => standKey(clubId, standId),
       id: stand.standId,
       edit: (standId, create) => ({ standId, create, fields: stand.fields }),
-      apply: (edit) => applyStand(db, clubId, edit, now),
+      apply: (tx, edit) => applyStand(tx, clubId, edit, now),
     },
     now,
     newId,
@@ -175,7 +175,7 @@ export async function queueProperty(
       key: (propertyId) => propertyKey(clubId, propertyId),
       id: property.propertyId,
       edit: (propertyId, create) => ({ propertyId, create, fields: property.fields }),
-      apply: (edit) => applyProperty(db, clubId, edit, now),
+      apply: (tx, edit) => applyProperty(tx, clubId, edit, now),
     },
     now,
     newId,
@@ -199,7 +199,7 @@ export async function queueZone(
       key: (zoneId) => zoneKey(clubId, zoneId),
       id: zone.zoneId,
       edit: (zoneId, create) => ({ zoneId, create, fields: zone.fields }),
-      apply: (edit) => applyZone(db, clubId, edit, now),
+      apply: (tx, edit) => applyZone(tx, clubId, edit, now),
     },
     now,
     newId,
@@ -220,7 +220,7 @@ async function queuePlaceDelete<E extends Pending>(
     key: (id: string) => string;
     id: string;
     edit: (create: boolean, name: string | null) => E;
-    apply: (edit: E) => Promise<void>;
+    apply: (tx: SqlStatements, edit: E) => Promise<void>;
   },
   now: number,
 ): Promise<string> {
@@ -253,7 +253,7 @@ export const queueStandDelete = (db: SqlDatabase, clubId: string, standId: strin
       key: (id) => standKey(clubId, id),
       id: standId,
       edit: (create, name) => ({ standId, create, delete: true, name }),
-      apply: (edit) => applyStand(db, clubId, edit, now),
+      apply: (tx, edit) => applyStand(tx, clubId, edit, now),
     },
     now,
   );
@@ -274,7 +274,7 @@ export const queuePropertyDelete = (
       key: (id) => propertyKey(clubId, id),
       id: propertyId,
       edit: (create, name) => ({ propertyId, create, delete: true, name }),
-      apply: (edit) => applyProperty(db, clubId, edit, now),
+      apply: (tx, edit) => applyProperty(tx, clubId, edit, now),
     },
     now,
   );
@@ -290,7 +290,7 @@ export const queueZoneDelete = (db: SqlDatabase, clubId: string, zoneId: string,
       key: (id) => zoneKey(clubId, id),
       id: zoneId,
       edit: (create, name) => ({ zoneId, create, delete: true, name }),
-      apply: (edit) => applyZone(db, clubId, edit, now),
+      apply: (tx, edit) => applyZone(tx, clubId, edit, now),
     },
     now,
   );
@@ -363,9 +363,9 @@ export async function sendQueuedEdits(
       }
       refused += 1;
       // Noted only once discarded: a newer edit of the same thing made meanwhile still goes.
-      await db.withTransactionAsync(async () => {
-        if (await removeFromOutbox(db, entry)) {
-          await recordRefusal(db, refusedEdit(entry, clubId), error, now);
+      await db.withTransactionAsync(async (tx) => {
+        if (await removeFromOutbox(tx, entry)) {
+          await recordRefusal(tx, refusedEdit(entry, clubId), error, now);
         }
       });
     }
@@ -525,7 +525,7 @@ export async function reapplyQueuedEdits(db: SqlDatabase, now: number): Promise<
 }
 
 /** The club's line from an app before properties, on the phone: its first property's line. */
-async function applyLine(db: SqlDatabase, clubId: string, edit: LineEdit): Promise<void> {
+async function applyLine(db: SqlStatements, clubId: string, edit: LineEdit): Promise<void> {
   await db.runAsync(
     `UPDATE properties SET boundary = ? WHERE id =
        (SELECT id FROM properties WHERE club_id = ? AND active = 1
@@ -571,7 +571,7 @@ const PLACE_REFERENCES: Record<PlaceTable, { column: string; tables: readonly st
 
 /** Deletes a stand or a zone from the phone, its references cleared first (PLACE_REFERENCES). */
 async function deletePlace(
-  db: SqlDatabase,
+  db: SqlStatements,
   table: PlaceTable,
   clubId: string,
   id: string,
@@ -594,7 +594,7 @@ async function deletePlace(
  * deleted (deletePlace).
  */
 async function applyProperty(
-  db: SqlDatabase,
+  db: SqlStatements,
   clubId: string,
   edit: PropertyEdit,
   now: number,
@@ -623,7 +623,7 @@ async function applyProperty(
  * deleted (deletePlace).
  */
 async function applyStand(
-  db: SqlDatabase,
+  db: SqlStatements,
   clubId: string,
   edit: StandEdit,
   now: number,
@@ -653,7 +653,7 @@ async function applyStand(
  * deleted (deletePlace).
  */
 async function applyZone(
-  db: SqlDatabase,
+  db: SqlStatements,
   clubId: string,
   edit: ZoneEdit,
   now: number,

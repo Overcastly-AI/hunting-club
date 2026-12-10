@@ -6,7 +6,7 @@
  * newer edit replaced it meanwhile (its revision moved on). Free users never queue anything
  * here, and nothing in it is ever logged.
  */
-import type { SqlDatabase } from '../db/types';
+import type { SqlDatabase, SqlStatements } from '../db/types';
 import type { OutboxKind } from './outboxKinds';
 
 export type OutboxEntry<P = unknown> = {
@@ -42,7 +42,7 @@ const COLUMNS = 'key, kind, club_id, payload, revision, queued_at';
 
 /** Queues a change, replacing any change to the same `key` still waiting. Local only. */
 export async function putInOutbox<P>(
-  db: SqlDatabase,
+  db: SqlStatements,
   change: { key: string; kind: OutboxKind; clubId: string | null; payload: P },
   now: number,
 ): Promise<void> {
@@ -61,7 +61,7 @@ export async function putInOutbox<P>(
 
 /** The change waiting for `key`, if any. */
 export async function loadOutboxEntry<P>(
-  db: SqlDatabase,
+  db: SqlStatements,
   key: string,
 ): Promise<OutboxEntry<P> | null> {
   const row = await db.getFirstAsync<Row>(
@@ -89,7 +89,7 @@ export async function loadOutbox(
  * meanwhile. Returns whether it was removed (false: the newer edit still waits).
  */
 export async function removeFromOutbox(
-  db: SqlDatabase,
+  db: SqlStatements,
   entry: Pick<OutboxEntry, 'key' | 'revision'>,
 ): Promise<boolean> {
   await db.runAsync(

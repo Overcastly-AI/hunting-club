@@ -1,11 +1,11 @@
-import { useSQLiteContext } from 'expo-sqlite';
 import { useEffect, useState } from 'react';
 
 import { loadOnboardedAt } from '../db/appState';
+import { useAppDatabase } from '../db/useAppDatabase';
 
 /** Whether this phone finished onboarding; undefined while loading. */
 export function useOnboarded(): boolean | undefined {
-  const db = useSQLiteContext();
+  const db = useAppDatabase();
   const [onboarded, setOnboarded] = useState<boolean>();
   useEffect(() => {
     let cancelled = false;

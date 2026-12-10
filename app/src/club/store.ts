@@ -136,13 +136,13 @@ export async function saveJoinedClub(
  * go, so the Club tab never shows a membership the club has ended (and the name is not sent).
  */
 export async function markClubLeft(db: SqlDatabase, clubId: string): Promise<void> {
-  await db.withTransactionAsync(async () => {
-    await db.runAsync(
+  await db.withTransactionAsync(async (tx) => {
+    await tx.runAsync(
       `UPDATE groups SET my_role = NULL, subscription_status = NULL, entitlement_token = NULL
        WHERE id = ?`,
       clubId,
     );
-    await saveClubMembers(db, clubId, []);
+    await saveClubMembers(tx, clubId, []);
   });
 }
 
@@ -178,8 +178,8 @@ export async function saveClubSnapshot(
   now: number,
 ): Promise<void> {
   const { club, membership, entitlement } = snap;
-  await db.withTransactionAsync(async () => {
-    await db.runAsync(
+  await db.withTransactionAsync(async (tx) => {
+    await tx.runAsync(
       `INSERT INTO groups (id, kind, name, region, overdue_grace_minutes, location_policy,
                            my_user_id, my_role, subscription_status, entitlement_token,
                            synced_at, updated_at)
@@ -209,9 +209,9 @@ export async function saveClubSnapshot(
       flag(entitlement.featuresUntil !== undefined && entitlement.token === undefined),
     );
     // The club's properties as the cloud has them (a line saved before properties goes too).
-    await db.runAsync('DELETE FROM properties WHERE club_id = ?', club.id);
+    await tx.runAsync('DELETE FROM properties WHERE club_id = ?', club.id);
     for (const p of snap.properties) {
-      await db.runAsync(
+      await tx.runAsync(
         `INSERT INTO properties (id, club_id, mesh_id, name, boundary, acreage, active, updated_at)
          VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
         p.id,
@@ -225,10 +225,10 @@ export async function saveClubSnapshot(
       );
     }
     // A stand's zone is where it stands (placeAt), never stored: `stands.zone_id` stays empty.
-    await db.runAsync('DELETE FROM stands WHERE club_id = ?', club.id);
-    await db.runAsync('DELETE FROM zones WHERE club_id = ?', club.id);
+    await tx.runAsync('DELETE FROM stands WHERE club_id = ?', club.id);
+    await tx.runAsync('DELETE FROM zones WHERE club_id = ?', club.id);
     for (const a of snap.zones) {
-      await db.runAsync(
+      await tx.runAsync(
         `INSERT INTO zones (id, club_id, mesh_id, property_id, name, boundary, notes, active,
                             updated_at)
          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
@@ -244,7 +244,7 @@ export async function saveClubSnapshot(
       );
     }
     for (const s of snap.stands) {
-      await db.runAsync(
+      await tx.runAsync(
         `INSERT INTO stands (id, club_id, mesh_id, name, type, lat, lon, notes, active, updated_at)
          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
         s.id,
@@ -259,7 +259,7 @@ export async function saveClubSnapshot(
         Date.parse(s.updatedAt),
       );
     }
-    await saveClubMembers(db, club.id, snap.members);
+    await saveClubMembers(tx, club.id, snap.members);
   });
 }
 

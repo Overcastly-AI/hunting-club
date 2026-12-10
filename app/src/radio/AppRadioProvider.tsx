@@ -1,4 +1,3 @@
-import { useSQLiteContext } from 'expo-sqlite';
 import { useMemo, type ReactNode } from 'react';
 
 import { hasRadioService, startRadioService, stopRadioService } from '../../modules/radio-service';
@@ -23,6 +22,7 @@ import { randomBytes } from './random';
 import type { BackgroundLink, CreateTransport, PairedRadioStore } from './RadioController';
 import { OwnerSync } from './OwnerSync';
 import { RadioProvider } from './RadioProvider';
+import { useAppDatabase } from '../db/useAppDatabase';
 
 const createBleTransport: CreateTransport = (radio, { retryFirstConnect }) =>
   new BleTransport({ peripheralId: radio.peripheralId, retryFirstConnect });
@@ -46,7 +46,7 @@ const askBluetooth = async () => (await ensureBluetoothPermission()) !== 'denied
  * Keeps the radio's owner name in step with the hunter's profile.
  */
 export function AppRadioProvider({ children }: { children: ReactNode }) {
-  const db = useSQLiteContext();
+  const db = useAppDatabase();
   const store = useMemo<PairedRadioStore>(
     () => ({
       load: () => loadPairedRadio(db),

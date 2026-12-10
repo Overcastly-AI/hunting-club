@@ -7,12 +7,13 @@ import type { SqlDatabase, SqlValue } from '../db/types';
  * An in-memory SQLite database (Node's built-in engine) behind the same
  * interface the app uses with expo-sqlite, so migrations run as real SQL in tests. Its
  * transactions behave as expo-sqlite's own (one connection, not exclusive: a BEGIN that fails
- * still rolls back), before initDatabase makes them take turns.
+ * still rolls back, and a statement made meanwhile runs inside it), before initDatabase makes them
+ * take turns (takeDatabaseTurns).
  */
 export function createTestDatabase(): SqlDatabase & { raw: DatabaseSync } {
   const raw = new DatabaseSync(':memory:');
   raw.exec('PRAGMA foreign_keys = ON');
-  return {
+  const db: SqlDatabase & { raw: DatabaseSync } = {
     raw,
     async execAsync(source) {
       raw.exec(source);
@@ -30,7 +31,8 @@ export function createTestDatabase(): SqlDatabase & { raw: DatabaseSync } {
     async withTransactionAsync(task) {
       try {
         raw.exec('BEGIN');
-        await task();
+        // As expo-sqlite's: the body's statements run on the connection itself.
+        await task(db);
         raw.exec('COMMIT');
       } catch (error) {
         try {
@@ -42,6 +44,7 @@ export function createTestDatabase(): SqlDatabase & { raw: DatabaseSync } {
       }
     },
   };
+  return db;
 }
 
 /** A test database opened as the app opens its own (initDatabase): every migration applied. */

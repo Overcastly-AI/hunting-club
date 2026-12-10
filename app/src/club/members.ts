@@ -5,7 +5,7 @@
  */
 import type { Member, MemberRole } from '@huntclub/shared';
 
-import type { SqlDatabase } from '../db/types';
+import type { SqlDatabase, SqlStatements } from '../db/types';
 
 /** A club member as the Club tab lists them. */
 export type LocalMember = {
@@ -17,9 +17,9 @@ export type LocalMember = {
   nodeId?: number;
 };
 
-/** Replaces the club's saved roster (call inside the sync's transaction). */
+/** Replaces the club's saved roster (call inside the sync's transaction, with its `tx`). */
 export async function saveClubMembers(
-  db: SqlDatabase,
+  db: SqlStatements,
   clubId: string,
   members: readonly Member[],
 ): Promise<void> {

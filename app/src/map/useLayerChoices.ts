@@ -1,8 +1,8 @@
 import { DEFAULT_LAYER_CHOICES, type LayerChoices } from '@huntclub/shared';
-import { useSQLiteContext } from 'expo-sqlite';
 import { useEffect, useRef, useState } from 'react';
 
 import { loadLayerChoices, saveLayerChoices } from '../db/mapLayers';
+import { useAppDatabase } from '../db/useAppDatabase';
 
 /**
  * The hunter's map layer choices, kept on this phone (db/mapLayers): the Map tab opens as it was
@@ -10,7 +10,7 @@ import { loadLayerChoices, saveLayerChoices } from '../db/mapLayers';
  * then wins over them. Every change is saved.
  */
 export function useLayerChoices(): [LayerChoices, (choices: LayerChoices) => void] {
-  const db = useSQLiteContext();
+  const db = useAppDatabase();
   const [choices, setChoices] = useState<LayerChoices>(DEFAULT_LAYER_CHOICES);
   const changed = useRef(false);
   useEffect(() => {
