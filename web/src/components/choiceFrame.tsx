@@ -1,4 +1,5 @@
-import { labelText, radioBox } from '@huntclub/ui/lib/styles';
+import { labelText } from '@huntclub/ui/components/label';
+import { radioBox } from '@huntclub/ui/components/radio-group';
 import { cn } from '@huntclub/ui/lib/utils';
 import { skeletonFill } from '@huntclub/ui/components/skeleton';
 import type { ReactNode } from 'react';

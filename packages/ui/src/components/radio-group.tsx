@@ -1,7 +1,10 @@
 import { RadioGroup as RadioGroupPrimitive } from 'radix-ui';
 import type { ComponentProps } from 'react';
 import { cn } from '../lib/utils';
-import { focusRing, invalidEdge, radioBox, touchHit } from '../lib/styles';
+import { focusRing, invalidEdge, touchHit } from '../lib/styles';
+
+/** A radio's round box: 16 on desktop, 20 on touch (RadioGroupItem, and its placeholder). */
+export const radioBox = 'aspect-square size-check shrink-0 rounded-full';
 
 export function RadioGroup({
   className,
