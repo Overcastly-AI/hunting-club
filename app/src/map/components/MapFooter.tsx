@@ -15,10 +15,10 @@ import { makeUiStyles, mapPictureOf, spacing, uiText } from '../../theme';
 import { hitSlop } from '../../ui/hit';
 import { mapScaleBar } from '../geo';
 import { HaloText } from './HaloText';
-import { SCALE_LABEL_GAP, ScaleBar } from './ScaleBar';
+import { SCALE_BACKING, SCALE_LABEL_GAP, ScaleBar } from './ScaleBar';
 
-/** The gap between the scale and the credit. */
-export const FOOTER_GAP = spacing.sm;
+/** The gap between the scale's backing and the credit. */
+export const FOOTER_GAP = mapChrome.footer.gap;
 
 /** The credit's info icon, px (its target grows to 48 x 48). */
 const INFO_ICON = CREDIT_FIT.icon;
@@ -28,10 +28,10 @@ export const showCredits = (credits: readonly CreditId[]) =>
   Alert.alert(CREDIT_WORDS.title, creditWords(credits, 'full').join('\n'));
 
 /**
- * The footer line (docs/DESIGN.md "Map chrome" 6): the scale bar and its length, then the credit
- * of every source the map draws (the shared `mapCredits`), bottom left above the sheet's peek,
- * fitted to the room right of the scale in `width` (the shared `fitCredit`, estimated as text is
- * not measured here): one line, or two, never under 13 px, else "©". Wherever it is not whole, an
+ * The footer line (docs/DESIGN.md "Map chrome" 6): the scale bar and its length on their backing,
+ * then the credit of every source the map draws (the shared `mapCredits`), bottom left above the
+ * sheet's peek, fitted to the room right of the scale in `width` (the shared `fitCredit`,
+ * estimated as text is not measured here): one line, never under 13 px, else "©". Wherever it is not whole, an
  * info button after it (a 48 px target) lists every credit in full. The full attribution is in
  * Map layers.
  */
@@ -49,7 +49,12 @@ export function MapFooter({
 }) {
   const styles = useStyles();
   const scale = mapScaleBar(lat, zoom);
-  const left = scale.length + SCALE_LABEL_GAP + estimateCreditWidth(scale.label) + FOOTER_GAP;
+  const left =
+    scale.length +
+    SCALE_LABEL_GAP +
+    estimateCreditWidth(scale.label) +
+    SCALE_BACKING.pad +
+    FOOTER_GAP;
   const fit = fitCredit(credits, width - left);
   const last = fit.lines[fit.lines.length - 1];
   return (

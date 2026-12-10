@@ -2,7 +2,7 @@
 // chrome"), shared by the app and the web, plus the pure helper that measures how much of the
 // map that chrome covers. Plain numbers and functions: no DOM or React Native code here.
 import { PHONE_VIEWPORTS } from './phones';
-import { breakpoints, sizes } from './sizes';
+import { breakpoints, radii, sizes, spacing } from './sizes';
 import type { ThemeColorToken, ThemeEffects } from './theme';
 import { fitText, fontSize, fontWeight, fontWidth, textScale, textWidth } from './type';
 
@@ -240,9 +240,10 @@ export const mapChrome = {
    * The single footer line: scale bar and attribution, bottom left, above the peek. It moves
    * with the sheet and keeps `clearance` px between its lowest ink and the sheet's top. One
    * line of the 13/16 detail text, so the phone's credit (OpenMapTiles' and OpenStreetMap's
-   * required words) fits within the 25% chrome budget.
+   * required words) fits within the 25% chrome budget. The credit keeps `gap` px clear of the
+   * scale's backing (UI Director's review, 2026-12-10: at 375 the credit crowded the scale).
    */
-  footer: { height: 18, clearance: 8 },
+  footer: { height: 18, clearance: 8, gap: spacing.sm },
   /**
    * A layer's legend chip (docs/research/map-layers-2026-12-05.md "Legend"): bottom left, `gap`
    * px above the footer line (riding it, and beside a side sheet with it), its words 13 px: the
@@ -366,8 +367,22 @@ export const mapChrome = {
     /** A zone lit up from its row beside the map: solid, in `primary`, over a stronger wash. */
     hotZone: { width: 2, fillOpacity: 0.14 },
   },
-  /** The footer line's scale bar: at most `maxWidth` px long, its end ticks `tick` px tall. */
-  scale: { maxWidth: 56, tick: 6, stroke: 1.5 },
+  /**
+   * The footer line's scale bar: at most `maxWidth` px long, its end ticks `tick` px tall. The
+   * bar and its length sit on a translucent `backing` (the theme's `mapBacking`, the app
+   * picture's `backing`), `pad` px round them with a small tag's `radius` corner, so they read where
+   * place labels run under them on imagery and every basemap (UI Director's review, 2026-12-10).
+   */
+  scale: {
+    maxWidth: 56,
+    tick: 6,
+    stroke: 1.5,
+    backing: { surface: 'mapBacking', pad: spacing.xs, radius: radii.sm } as const satisfies {
+      surface: keyof ThemeEffects;
+      pad: number;
+      radius: number;
+    },
+  },
 } as const;
 
 /** The coverage budget for a map this many px wide. */

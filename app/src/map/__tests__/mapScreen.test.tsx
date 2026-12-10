@@ -111,7 +111,7 @@ import { FOOTER_GAP } from '../components/MapFooter';
 import { NOT_SAVED } from '../components/NotSavedHint';
 import { HALO_STEPS } from '../components/MapLabel';
 import { PARTY_LINK } from '../components/MapPill';
-import { SCALE_LABEL_GAP } from '../components/ScaleBar';
+import { SCALE_BACKING, SCALE_LABEL_GAP } from '../components/ScaleBar';
 import { MapScreen, type MapScreenProps } from '../MapScreen';
 import { ClubMapEditor } from '../../club/edit/ClubMapEditor';
 import { editCopy } from '../../club/edit/copy';
@@ -301,8 +301,9 @@ function stackRect(): Rect {
 }
 
 /**
- * The footer: the scale bar, its length and the credit on one 24 px line, above the peek. Its
- * wrapper hugs the line (no right edge), so the emulator's shoot measures just the line.
+ * The footer: the scale bar and its length on their backing, and the credit on one 24 px line,
+ * above the peek. Its wrapper hugs the line (no right edge), so the emulator's shoot measures
+ * just the line.
  */
 function footerRect(): Rect {
   const wrapper = flat(byId('map-chrome-footer'));
@@ -312,10 +313,19 @@ function footerRect(): Rect {
   const [label, credit] = footer.queryAll((n) => n.type === 'Text').map((n) => textOf(n));
   const words = (text: string) => textWidth(text, fontSize.mapLabelMin, fontWidth.markerDetail);
   const height = mapChrome.footer.height;
+  // The scale's backing reaches `pad` px left of the bar and past its length.
+  const { pad } = SCALE_BACKING;
   return {
-    x: num(wrapper.left),
+    x: num(wrapper.left) - pad,
     y: SCENE.height - num(wrapper.bottom) - height,
-    width: num(flat(bar).width) + SCALE_LABEL_GAP + words(label!) + FOOTER_GAP + words(credit!),
+    width:
+      pad +
+      num(flat(bar).width) +
+      SCALE_LABEL_GAP +
+      words(label!) +
+      pad +
+      FOOTER_GAP +
+      words(credit!),
     height,
   };
 }
@@ -1221,9 +1231,14 @@ describe('the Layers sheet', () => {
     await openLayers();
     await fireEvent.press(screen.getByRole('button', { name: 'Aerial' }));
     await fireEvent.press(screen.getByRole('button', { name: 'Hybrid' }));
-    // The footer's short credit: USGS, OpenMapTiles and OpenStreetMap on the map, each once.
-    expect(footerCredit()).toBe('USGS, © OpenMapTiles © OSM contributors');
-    // Short, so an info button after it lists every credit in full.
+    // The short credit (USGS, OpenMapTiles and OpenStreetMap, each once) does not fit beside the
+    // scale on one line upright, so it collapses to "©" and the info button (never a second line:
+    // UI Director's review, 2026-12-10), which lists every credit in full.
+    expect(creditLine(mapCredits(DEFAULT_LAYER_CHOICES), 'short')).toBe(
+      'USGS, © OpenMapTiles © OSM contributors',
+    );
+    expect(footerCredit()).toBe('');
+    expect(screen.getByText(CREDIT_WORDS.mark, { includeHiddenElements: true })).toBeTruthy();
     const alert = jest.spyOn(Alert, 'alert').mockImplementation(() => {});
     await fireEvent.press(
       screen.getByRole('button', { name: CREDIT_WORDS.button, includeHiddenElements: true }),
@@ -1285,8 +1300,8 @@ describe('public land and its legend', () => {
     expect(screen.getByRole('button', { name: LEGEND_WORDS.show }).props.accessibilityHint).toBe(
       LEGEND_WORDS.showHint(PUBLIC_LAND.label),
     );
-    // Too long for the phone's footer beside the scale even over two lines: "©" and an info
-    // button that lists every credit, PAD-US among them.
+    // Too long for the phone's footer beside the scale on one line: "©" and an info button that
+    // lists every credit, PAD-US among them.
     expect(footerCredit()).toBe('');
     const alert = jest.spyOn(Alert, 'alert').mockImplementation(() => {});
     await fireEvent.press(

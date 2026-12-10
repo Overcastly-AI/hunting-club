@@ -57,6 +57,7 @@
   --scrim: rgba(0, 0, 0, 0.6);
   --hud: #121614EB;
   --hud-border: rgba(255, 255, 255, 0.1);
+  --map-backing: #121614B8;
   --radius: 8px;
 }
 @media (prefers-color-scheme: light) {
@@ -117,6 +118,7 @@
     --scrim: rgba(0, 0, 0, 0.4);
     --hud: #FFFFFFEB;
     --hud-border: rgba(0, 0, 0, 0.1);
+    --map-backing: #FFFFFFB8;
   }
 }
 [data-theme="light"] {
@@ -176,6 +178,7 @@
   --scrim: rgba(0, 0, 0, 0.4);
   --hud: #FFFFFFEB;
   --hud-border: rgba(0, 0, 0, 0.1);
+  --map-backing: #FFFFFFB8;
 }
 :root {
   --ui-text-display: 3.5rem;
@@ -349,6 +352,7 @@
   --color-hud: var(--hud);
   --color-hud-border: var(--hud-border);
   --color-scrim: var(--scrim);
+  --color-map-backing: var(--map-backing);
   --font-sans: 'Archivo', 'Archivo fallback', ui-sans-serif, system-ui, sans-serif;
   --font-weight-normal: 400;
   --font-weight-medium: 500;

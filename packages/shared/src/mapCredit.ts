@@ -1,10 +1,11 @@
 // The map's credit line (the UI Director's review, 2026-12-06): built from the sources the map
 // draws now (mapStyle.ts `styleSources`, the same list the style's sources come from), each
 // credit once (MAP_CREDITS: USGS once however many USGS services are on), and fitted to the
-// map: the whole credit on one line, else the short one, else either over two lines, else
-// collapsed to "©". Wherever it is not whole (short or collapsed), an info button beside it lists
-// every credit in full (UI Director's re-review, 2026-12-06). Never under 13 px. One builder for
-// the app's footer, the web's footer and the Layers' Map data line.
+// map: the whole credit on one line, else the short one, else collapsed to "©". Never two lines:
+// at 375 px a second line put "contributors" beside the scale and crowded the info button (UI
+// Director's review, 2026-12-10). Wherever it is not whole (short or collapsed), an info button
+// beside it lists every credit in full (UI Director's re-review, 2026-12-06). Never under 13 px.
+// One builder for the app's footer, the web's footer and the Layers' Map data line.
 
 import { basemapText } from '@huntclub/design/basemaps';
 
@@ -52,11 +53,11 @@ export const creditLine = (credits: readonly CreditId[], form: CreditForm = 'ful
   creditWords(credits, form).join(', ');
 
 /**
- * How the credit fits: its text size (the map's smallest, 13 px), at most two lines, the info
+ * How the credit fits: its text size (the map's smallest, 13 px), one line, the info
  * button's icon, px, and the room a short credit leaves after its last line for that icon and its
  * gap, px (the button's 48 px target is centred on the icon).
  */
-export const CREDIT_FIT = { px: basemapText.min, maxLines: 2, icon: 16, info: 24 } as const;
+export const CREDIT_FIT = { px: basemapText.min, maxLines: 1, icon: 16, info: 24 } as const;
 
 /** The info button's words, beside a short credit or in place of a collapsed one ("©"). */
 export const CREDIT_WORDS = {
@@ -110,27 +111,20 @@ export type CreditFit = { form: CreditForm; lines: string[] } | { form: 'collaps
 export const creditHasInfo = (fit: CreditFit): boolean => fit.form !== 'full';
 
 /**
- * The credit fitted to `width` px, the first that fits: the whole credit on one line, the short
- * one on one line, the whole over two lines, the short over two; else collapsed ("©"). A short
- * credit's last line leaves room after it for the info button (`CREDIT_FIT.info`,
- * `creditHasInfo`).
+ * The credit fitted to `width` px, the first that fits on `CREDIT_FIT.maxLines` (one) line: the
+ * whole credit, then the short one; else collapsed ("©"). A short credit's line leaves room
+ * after it for the info button (`CREDIT_FIT.info`, `creditHasInfo`).
  */
 export function fitCredit(
   credits: readonly CreditId[],
   width: number,
   measure: MeasureText = estimateCreditWidth,
 ): CreditFit {
-  const tries: [CreditForm, number][] = [
-    ['full', 1],
-    ['short', 1],
-    ['full', CREDIT_FIT.maxLines],
-    ['short', CREDIT_FIT.maxLines],
-  ];
-  for (const [form, maxLines] of tries) {
+  for (const form of ['full', 'short'] as const) {
     const text = creditLine(credits, form);
     if (!text) return { form, lines: [] };
     const lines = wrap(text, width, measure, form === 'short' ? CREDIT_FIT.info : 0);
-    if (lines && lines.length <= maxLines) return { form, lines };
+    if (lines && lines.length <= CREDIT_FIT.maxLines) return { form, lines };
   }
   return { form: 'collapsed', lines: [] };
 }

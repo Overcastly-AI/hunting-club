@@ -100,6 +100,11 @@ export interface ThemeEffects {
   readonly hud: string;
   /** The HUD's 1 px edge over imagery. */
   readonly hudBorder: string;
+  /**
+   * A light backing for map chrome drawn on the map's halo where place labels run under it (the
+   * footer's scale bar and its length): `plate` at MAP_BACKING_ALPHA (#RRGGBBAA).
+   */
+  readonly mapBacking: string;
 }
 
 export interface Theme {
@@ -111,8 +116,14 @@ export interface Theme {
 
 /** The HUD (map pill, icon group, layers popover) is `plate` at 92% over the map. */
 export const HUD_ALPHA = 0.92;
-/** `hex` at `alpha` as #RRGGBBAA (the HUD fill). */
-const withAlpha = (hex: string, alpha: number) =>
+/**
+ * The map backing (`mapBacking`, and the app picture's `backing`) is its plate at 72% over the
+ * map: translucent, so the ground still shows through, yet the map's words on it read over any
+ * imagery and every basemap (UI Director's review, 2026-12-10: place labels ran under the scale).
+ */
+export const MAP_BACKING_ALPHA = 0.72;
+/** `hex` at `alpha` as #RRGGBBAA (the HUD fill, the map backing). */
+export const withAlpha = (hex: string, alpha: number) =>
   `${hex}${Math.round(alpha * 255)
     .toString(16)
     .toUpperCase()
@@ -189,6 +200,7 @@ export const darkTheme = {
     scrim: 'rgba(0, 0, 0, 0.6)',
     hud: withAlpha(FIELD.plate, HUD_ALPHA),
     hudBorder: 'rgba(255, 255, 255, 0.1)',
+    mapBacking: withAlpha(FIELD.plate, MAP_BACKING_ALPHA),
   },
 } as const satisfies Theme;
 
@@ -248,6 +260,7 @@ export const lightTheme = {
     scrim: 'rgba(0, 0, 0, 0.4)',
     hud: withAlpha(WHITE, HUD_ALPHA),
     hudBorder: 'rgba(0, 0, 0, 0.1)',
+    mapBacking: withAlpha(WHITE, MAP_BACKING_ALPHA),
   },
 } as const satisfies Theme;
 
@@ -303,6 +316,7 @@ export const redTheme = {
     scrim: 'rgba(0, 0, 0, 0.7)',
     hud: withAlpha(RED.plate, HUD_ALPHA),
     hudBorder: 'rgba(255, 51, 34, 0.18)',
+    mapBacking: withAlpha(RED.plate, MAP_BACKING_ALPHA),
   },
 } as const satisfies Theme;
 

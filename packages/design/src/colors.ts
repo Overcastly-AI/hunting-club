@@ -1,5 +1,12 @@
 import { blendOver, rgbChannels } from './contrast.ts';
-import { darkTheme, RED_LIGHT_IMAGERY, redTheme, type ThemeName } from './theme.ts';
+import {
+  darkTheme,
+  MAP_BACKING_ALPHA,
+  RED_LIGHT_IMAGERY,
+  redTheme,
+  type ThemeName,
+  withAlpha,
+} from './theme.ts';
 
 export * from './publicLand.ts';
 
@@ -139,6 +146,12 @@ export interface MapPicture {
   readonly text: string;
   /** The 3 px outline behind every word on the map. */
   readonly halo: string;
+  /**
+   * The translucent backing behind the footer's scale bar and its length, so they read where
+   * place labels run under them: `halo` at MAP_BACKING_ALPHA (#RRGGBBAA), as the web's
+   * `mapBacking` is its theme's plate at that alpha.
+   */
+  readonly backing: string;
   /** Your heading's scent cone. */
   readonly you: string;
   /**
@@ -166,6 +179,7 @@ export interface MapPicture {
 const FIELD_PICTURE: MapPicture = {
   text: colors.text,
   halo: colors.mapHalo,
+  backing: withAlpha(colors.mapHalo, MAP_BACKING_ALPHA),
   you: colors.accent,
   youRing: '#FFFFFF',
   ground: colors.surface,
@@ -181,6 +195,7 @@ const red = redTheme.colors;
 const RED_LIGHT_PICTURE: MapPicture = {
   text: red.text,
   halo: red.mapCasing,
+  backing: withAlpha(red.mapCasing, MAP_BACKING_ALPHA),
   you: red.accent,
   youRing: red.mapCasing,
   ground: red.canvas,
