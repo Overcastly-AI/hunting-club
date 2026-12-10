@@ -299,6 +299,8 @@ describe('club pages', () => {
     renderApp({ ...sampleData(), club: null });
     await signIn();
     const name = await screen.findByLabelText('Club name');
+    // Members never see channels, keys, presets or regions outside Advanced settings (CLAUDE.md).
+    expect(document.body.textContent).not.toMatch(/\b(channel|key|preset|region)s?\b/i);
     const create = screen.getByRole('button', { name: 'Create club' }) as HTMLButtonElement;
     expect(create.disabled).toBe(false);
     expect(
