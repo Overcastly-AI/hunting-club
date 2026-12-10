@@ -10,11 +10,13 @@ import { APP_NAME } from '@huntclub/shared/app';
  */
 export const PERMISSION_REASONS = {
   /**
-   * NSLocationWhenInUseUsageDescription. Location privacy (docs/SPEC.md): shared only while
-   * checked in; under the club's Zone only policy, only the property and zone, unless the hunter
-   * shows their exact location or their Ask for a Hand is open.
+   * NSLocationWhenInUseUsageDescription, and the in-app explanation before it on iOS and Android.
+   * Location privacy (docs/SPEC.md rule 7): shared only while checked in or while the hunter's Ask
+   * for a Hand is open (which always shares the exact location); under the club's Zone only
+   * policy a check-in shares only the property and zone, unless the hunter shows their exact
+   * location.
    */
-  location: `${APP_NAME} uses your phone’s location to put you on the map and center the map on you. It stays on this phone unless you are checked in: then your party or club sees where you are. If your club shares zones only, they see just the property and zone you are in, unless you show your exact location or ask for a hand.`,
+  location: `${APP_NAME} uses your phone’s location to put you on the map and center the map on you. Your party or club sees where you are only while you are checked in or while your Ask for a Hand is open. If your club shares zones only, a check-in shows just the property and zone you are in, unless you show your exact location.`,
   /** NSBluetoothAlwaysUsageDescription. */
   bluetooth: `${APP_NAME} uses Bluetooth to find your radio and talk to it, so you can text and share your location with your party with no cell service. It does not use Bluetooth to find your location.`,
   /** NSCameraUsageDescription. */

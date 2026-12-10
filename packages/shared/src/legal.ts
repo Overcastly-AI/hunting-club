@@ -59,7 +59,7 @@ export const privacyPolicy: LegalDoc = {
     {
       heading: 'Your location',
       paragraphs: [
-        'Your location is shared only while you are checked in. When you are not checked in, nothing is shared.',
+        'Your location is shared only while you are checked in or while your Ask for a Hand is open. Otherwise, nothing is shared.',
         'It goes over the radio mesh to your party or club. Only the last-known position is kept; there is no location history.',
       ],
     },
@@ -73,10 +73,10 @@ export const privacyPolicy: LegalDoc = {
       ],
     },
     {
-      heading: 'Messages and keys',
+      heading: 'Messages',
       paragraphs: [
-        'Messages over the mesh are encrypted with your party or club key.',
-        'Channel keys and message bodies are never written to logs.',
+        'Messages over the mesh are encrypted, so only your party or club can read them.',
+        'What your messages say, and the secrets that encrypt them, are never written to logs.',
       ],
     },
     {
@@ -99,7 +99,7 @@ export const privacyPolicy: LegalDoc = {
       paragraphs: [
         'Club members sign in with an email address and a one-time code. There is no password.',
         `A club can have ${CLUB_GROUND}.`,
-        `Club data (the club, its members, properties, zones, stands, ${LOCATION_SHARING_TITLE.toLowerCase()} setting, invites, subscription, club radio key and shared harvests) is stored with Amazon Web Services (AWS) in the ${CLUB_DATA_REGION} region. The club service checks your club role on every request.`,
+        `Club data (the club, its members, properties, zones, stands, ${LOCATION_SHARING_TITLE.toLowerCase()} setting, invites, subscription, the club radio's encryption secret and shared harvests) is stored with Amazon Web Services (AWS) in their ${CLUB_DATA_REGION} data centers. The club service checks your club role on every request.`,
         'The app works in the field without the internet; the club service is never needed there.',
       ],
     },
