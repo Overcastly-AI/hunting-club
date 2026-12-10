@@ -1,9 +1,10 @@
 import { Download } from 'lucide-react-native';
 import { useState } from 'react';
+import { METRES_PER_MILE } from '@huntclub/shared';
 
 import { Screen } from '../components/Screen';
 import { DownloadAreaSheet } from '../map/components/DownloadAreaSheet';
-import { boundsAroundPoint, MILE_M } from '../map/geo';
+import { boundsAroundPoint } from '../map/geo';
 import type { DownloadRequest } from '../map/offline';
 import type { Bounds } from '../map/tiles';
 import { ensureLocationPermission } from '../permissions/location';
@@ -12,7 +13,7 @@ import { onboardingCopy } from './copy';
 import { Alert, Button } from '../ui';
 
 /** How far around the hunter the onboarding download reaches (a 4-mile square). */
-export const ONBOARDING_MAP_RADIUS_M = 2 * MILE_M;
+export const ONBOARDING_MAP_RADIUS_M = 2 * METRES_PER_MILE;
 
 type Props = {
   onNext: () => void;

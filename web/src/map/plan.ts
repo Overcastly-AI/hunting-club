@@ -1,10 +1,9 @@
 // The club plan's maths: a Web Mercator view of the ground (where it is centred and how far
 // in), fitting the club's own geometry (property line, zones, stands) into a box of pixels,
-// panning and zooming, and the scale bar. Mercator is what the USGS tiles are drawn in, so
-// the plan lies exactly on them. Pure, so it is tested without a browser.
+// panning and zooming (the scale bar is the shared `scaleBar`). Mercator is what the USGS tiles
+// are drawn in, so the plan lies exactly on them. Pure, so it is tested without a browser.
 import {
   EARTH_CIRCUMFERENCE_METRES,
-  FEET_PER_METRE,
   mercatorLonLat,
   mercatorXY,
   midpoint,
@@ -20,8 +19,6 @@ import {
   type Bounds,
   type Ring,
 } from '@huntclub/shared';
-
-const FEET_PER_MILE = 5280;
 
 /** What the plan draws: the property lines, zones and stands, in [lon, lat]. */
 export interface PlanGeometry {
@@ -242,41 +239,4 @@ export function ringsPath(rings: readonly Ring[], projection: Projection): strin
 export function ringsBox(rings: readonly Ring[], projection: Projection): string | null {
   const box = pointsBounds(rings.flat().map(([lon, lat]) => projection.project(lon, lat)));
   return box && box.map((n) => n.toFixed(1)).join(' ');
-}
-
-/** Scale bar lengths a hunter reads at a glance, in feet (US clubs). */
-const SCALE_STEPS_FEET = [
-  50,
-  100,
-  200,
-  500,
-  1000,
-  2000,
-  FEET_PER_MILE / 2,
-  FEET_PER_MILE,
-  2 * FEET_PER_MILE,
-  5 * FEET_PER_MILE,
-];
-
-export interface ScaleBar {
-  /** Length on screen, in px. */
-  px: number;
-  /** Length on the ground, in metres (the grid's spacing too). */
-  metres: number;
-  /** "500 ft", "½ mi", "1 mi". */
-  label: string;
-}
-
-const feetLabel = (feet: number) => {
-  if (feet < FEET_PER_MILE / 2) return `${feet.toLocaleString('en-US')} ft`;
-  if (feet === FEET_PER_MILE / 2) return '½ mi';
-  return `${feet / FEET_PER_MILE} mi`;
-};
-
-/** The longest round length that fits in `maxPx`. */
-export function scaleBar(metresPerPx: number, maxPx: number): ScaleBar {
-  const fits = (feet: number) => feet / FEET_PER_METRE / metresPerPx <= maxPx;
-  const feet = [...SCALE_STEPS_FEET].reverse().find(fits) ?? SCALE_STEPS_FEET[0]!;
-  const metres = feet / FEET_PER_METRE;
-  return { px: metres / metresPerPx, metres, label: feetLabel(feet) };
 }

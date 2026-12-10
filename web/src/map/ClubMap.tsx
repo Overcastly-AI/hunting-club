@@ -95,6 +95,7 @@ import {
   TILT_CONTROL,
   toggleLegend,
   ringsLabelPoint,
+  scaleBar,
   STAND_STATUS_LABELS,
   STAND_TYPE_LABELS,
   TAP_SLOP,
@@ -217,7 +218,6 @@ import {
   pinchView,
   groundBounds,
   ringsBox,
-  scaleBar,
   viewProjection,
   zoomView,
   type Insets,
@@ -2362,14 +2362,14 @@ function MapFooter(props: {
 }) {
   const { projection, width, height, tilted } = props;
   const scale = scaleBar(projection.metresPerPx, SCALE.maxWidth);
-  const labelX = scale.px + FOOTER_GAP.label;
+  const labelX = scale.length + FOOTER_GAP.label;
   const credit = useCreditFit(
     props.credits,
     tilted ? null : scale.label,
     tilted ? 0 : labelX,
     width,
   );
-  const bar = `M0 ${-SCALE.tick} V0 H${scale.px.toFixed(1)} V${-SCALE.tick}`;
+  const bar = `M0 ${-SCALE.tick} V0 H${scale.length.toFixed(1)} V${-SCALE.tick}`;
   const ride =
     'transition-[opacity,visibility,translate] [translate:var(--map-footer-shift,0px)_calc(-1*var(--map-footer-lift,0px))] in-data-sheet-dragging:transition-none';
   const { lines } = credit.fit;

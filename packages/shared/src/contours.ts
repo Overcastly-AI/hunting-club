@@ -7,9 +7,6 @@
 import { TILE_COVERAGE } from './tileCoverage';
 import { CONTOURS_PREFIX, hostedArchiveUrl, type HostedArchive } from './tileOrigin';
 
-/** Metres to feet. */
-export const FEET_PER_METRE = 3.28084;
-
 /**
  * The lines and how the map draws them: every second index line (400 ft) below map zoom 12
  * (`wideZoom`), 200 ft index lines from there, the 40 ft minor lines between them from map zoom

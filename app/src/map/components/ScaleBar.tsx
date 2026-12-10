@@ -1,7 +1,7 @@
 import { View } from 'react-native';
 
 import { makeUiStyles, mapMarkHalo, mapPictureOf, sizes, spacing, uiText } from '../../theme';
-import { scaleBar } from '../geo';
+import { mapScaleBar } from '../geo';
 import { HaloText } from './HaloText';
 
 /** The gap between the bar and its length. */
@@ -10,10 +10,10 @@ export const SCALE_LABEL_GAP = spacing.xs;
 /** Distance scale for the current view, its length beside it on one line; 500 ft at hunting zooms. */
 export function ScaleBar({ lat, zoom }: { lat: number; zoom: number }) {
   const styles = useStyles();
-  const { width, label } = scaleBar(lat, zoom);
+  const { length, label } = mapScaleBar(lat, zoom);
   return (
     <View accessible accessibilityLabel={`Scale: bar is ${label}`} style={styles.container}>
-      <View style={[styles.bar, { width }]}>
+      <View style={[styles.bar, { width: length }]}>
         <View style={[styles.tick, styles.left]} />
         <View style={[styles.tick, styles.right]} />
       </View>
