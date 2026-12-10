@@ -23,6 +23,8 @@ export * from './signInCopy';
 export * from './maps';
 export * from './tileHost';
 export * from './tileCoverage';
+export * from './units';
+export * from './scaleBar';
 export * from './contours';
 export * from './publicLand';
 export * from './mapLayers';

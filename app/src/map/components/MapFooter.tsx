@@ -13,7 +13,7 @@ import { Alert, Pressable, View } from 'react-native';
 
 import { makeUiStyles, mapPictureOf, spacing, uiText } from '../../theme';
 import { hitSlop } from '../../ui/hit';
-import { scaleBar } from '../geo';
+import { mapScaleBar } from '../geo';
 import { HaloText } from './HaloText';
 import { SCALE_LABEL_GAP, ScaleBar } from './ScaleBar';
 
@@ -48,8 +48,8 @@ export function MapFooter({
   width: number;
 }) {
   const styles = useStyles();
-  const scale = scaleBar(lat, zoom);
-  const left = scale.width + SCALE_LABEL_GAP + estimateCreditWidth(scale.label) + FOOTER_GAP;
+  const scale = mapScaleBar(lat, zoom);
+  const left = scale.length + SCALE_LABEL_GAP + estimateCreditWidth(scale.label) + FOOTER_GAP;
   const fit = fitCredit(credits, width - left);
   const last = fit.lines[fit.lines.length - 1];
   return (

@@ -1,7 +1,6 @@
 import type { LatLon } from '@huntclub/mesh';
 import { HOUR_MS } from '@huntclub/core';
-import { MILE_M } from '../map/geo';
-import { compassPointToDegrees } from '@huntclub/shared';
+import { compassPointToDegrees, METRES_PER_MILE } from '@huntclub/shared';
 import type { ForecastHour } from './types';
 
 /**
@@ -40,9 +39,9 @@ export function parsePoints(body: Json): string | null {
 
 /** mph per one unit of each WMO speed unit NWS may send in quantitative values. */
 const MPH_PER_UNIT: Record<string, number> = {
-  'wmoUnit:km_h-1': 1000 / MILE_M,
-  'wmoUnit:m_s-1': HOUR_MS / 1000 / MILE_M,
-  'wmoUnit:kn': 1852 / MILE_M,
+  'wmoUnit:km_h-1': 1000 / METRES_PER_MILE,
+  'wmoUnit:m_s-1': HOUR_MS / 1000 / METRES_PER_MILE,
+  'wmoUnit:kn': 1852 / METRES_PER_MILE,
   'wmoUnit:mi_h-1': 1,
 };
 

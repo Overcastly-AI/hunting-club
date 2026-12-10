@@ -4,17 +4,18 @@ import {
   downwindBearing,
   EARTH_CIRCUMFERENCE_METRES,
   EARTH_RADIUS_METRES,
+  FEET_PER_METRE,
   FIND_ME_ZOOM,
   mapWorldSize,
   mercatorLonLat,
   mercatorXY,
+  METRES_PER_MILE,
   RADIANS_PER_DEGREE,
+  scaleBar,
+  type ScaleBar,
 } from '@huntclub/shared';
 
 import type { Bounds } from './tiles';
-
-const FOOT_M = 0.3048;
-export const MILE_M = 1609.344;
 
 /** The world's width in screen points at a MapLibre zoom (512 px based, shared `mapWorldSize`). */
 export const worldPoints = mapWorldSize;
@@ -24,30 +25,11 @@ export function metersPerPoint(lat: number, zoom: number): number {
   return (EARTH_CIRCUMFERENCE_METRES * Math.cos(lat * RADIANS_PER_DEGREE)) / worldPoints(zoom);
 }
 
-/** Scale bar lengths, shortest first. 500 ft is the spec's default at hunting zooms. */
-const SCALE_STEPS = [
-  { meters: 100 * FOOT_M, label: '100 ft' },
-  { meters: 250 * FOOT_M, label: '250 ft' },
-  { meters: 500 * FOOT_M, label: '500 ft' },
-  { meters: 1000 * FOOT_M, label: '1000 ft' },
-  { meters: 0.5 * MILE_M, label: '½ mi' },
-  { meters: MILE_M, label: '1 mi' },
-  { meters: 2 * MILE_M, label: '2 mi' },
-  { meters: 5 * MILE_M, label: '5 mi' },
-  { meters: 10 * MILE_M, label: '10 mi' },
-  { meters: 25 * MILE_M, label: '25 mi' },
-] as const;
-
 export const SCALE_BAR_MAX_WIDTH = 140;
 
-/** The longest scale step that fits within the max width. */
-export function scaleBar(lat: number, zoom: number): { width: number; label: string } {
-  const mpp = metersPerPoint(lat, zoom);
-  let chosen: (typeof SCALE_STEPS)[number] = SCALE_STEPS[0];
-  for (const step of SCALE_STEPS) {
-    if (step.meters / mpp <= SCALE_BAR_MAX_WIDTH) chosen = step;
-  }
-  return { width: chosen.meters / mpp, label: chosen.label };
+/** The view's scale bar (shared `scaleBar`), in screen points; 500 ft at hunting zooms. */
+export function mapScaleBar(lat: number, zoom: number): ScaleBar {
+  return scaleBar(metersPerPoint(lat, zoom), SCALE_BAR_MAX_WIDTH);
 }
 
 /** The point reached by going `distance` metres from `start` on a compass bearing. */
@@ -136,10 +118,10 @@ export function compassWord(bearing: number): (typeof COMPASS_WORDS)[number] {
 
 /** "300 ft" under 1000 ft (to the nearest 10, at least 10), else "0.4 mi". */
 export function formatDistance(meters: number): string {
-  const feet = meters / FOOT_M;
+  const feet = meters * FEET_PER_METRE;
   return feet < 1000
     ? `${Math.max(10, Math.round(feet / 10) * 10)} ft`
-    : `${(meters / MILE_M).toFixed(1)} mi`;
+    : `${(meters / METRES_PER_MILE).toFixed(1)} mi`;
 }
 
 /** "0.4 mi northeast" or "300 ft south": how far and which way someone is from you. */

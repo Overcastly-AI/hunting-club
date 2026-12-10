@@ -9,23 +9,20 @@ import {
   distanceMeters,
   groundPoint,
   metersPerPoint,
-  MILE_M,
   MIN_BOUNDS_SPAN_DEG,
-  scaleBar,
+  mapScaleBar,
   scentConeRing,
   SCENT_CONE,
   screenPoint,
 } from '../geo';
+import { FEET_PER_METRE, METRES_PER_MILE } from '@huntclub/shared';
 
-describe('scaleBar', () => {
+describe('mapScaleBar', () => {
+  // The steps and labels are tested with the shared `scaleBar`; this is the view's zoom to it.
   it('shows 500 ft at a typical hunting zoom', () => {
-    const bar = scaleBar(40.79, 15.5);
+    const bar = mapScaleBar(40.79, 15.5);
     expect(bar.label).toBe('500 ft');
-    expect(bar.width).toBeCloseTo((500 * 0.3048) / metersPerPoint(40.79, 15.5), 5);
-  });
-
-  it('switches to longer distances when zoomed out', () => {
-    expect(scaleBar(40.79, 10).label).toMatch(/mi$/);
+    expect(bar.length).toBeCloseTo(500 / FEET_PER_METRE / metersPerPoint(40.79, 15.5), 5);
   });
 });
 
@@ -97,14 +94,14 @@ describe('boundsAround', () => {
 describe('boundsAroundPoint', () => {
   it('reaches the radius in every direction', () => {
     const center = { lat: 40.79, lon: -77.86 };
-    const [west, south, east, north] = boundsAroundPoint(center, MILE_M);
+    const [west, south, east, north] = boundsAroundPoint(center, METRES_PER_MILE);
     for (const corner of [
       { lat: north, lon: center.lon },
       { lat: south, lon: center.lon },
       { lat: center.lat, lon: east },
       { lat: center.lat, lon: west },
     ]) {
-      expect(distanceMeters(center, corner)).toBeCloseTo(MILE_M, 0);
+      expect(distanceMeters(center, corner)).toBeCloseTo(METRES_PER_MILE, 0);
     }
   });
 });

@@ -1,7 +1,7 @@
 import { EARTH_CIRCUMFERENCE_METRES, STAND_TYPE_ICON_NAMES, STAND_TYPES } from '@huntclub/shared';
 import { STAND_ICON_COMPONENTS, standIcon } from '../components/standIcons';
 import { SAMPLE_GEOMETRY } from '../map/sampleProperty';
-import { boundsCentre, fitPlan, planBounds, scaleBar } from '../map/plan';
+import { boundsCentre, fitPlan, planBounds } from '../map/plan';
 
 const insets = { top: 0, right: 0, bottom: 0, left: 0 };
 
@@ -57,18 +57,6 @@ describe('the club plan', () => {
     // The tighter side touches the room: 300 - 120 px tall.
     expect(y1 - y0).toBeCloseTo(180, 0);
     expect(x1 - x0).toBeGreaterThan(170);
-  });
-
-  it('picks the longest round scale bar that fits, in feet then miles', () => {
-    const ft = 0.3048;
-    expect(scaleBar(1, 200)).toMatchObject({ label: '500 ft' });
-    expect(scaleBar(1, 200).px).toBeCloseTo(500 * ft);
-    expect(scaleBar(3, 140)).toMatchObject({ label: '1,000 ft' });
-    expect(scaleBar(10, 140)).toMatchObject({ label: '½ mi' });
-    expect(scaleBar(20, 140)).toMatchObject({ label: '1 mi' });
-    expect(scaleBar(50, 140)).toMatchObject({ label: '2 mi' });
-    // Never longer than asked, down to the shortest step.
-    expect(scaleBar(10, 1).label).toBe('50 ft');
   });
 });
 
