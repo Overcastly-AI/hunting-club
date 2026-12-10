@@ -7,6 +7,7 @@ import {
   FEET_PER_METRE,
   mercatorLonLat,
   mercatorXY,
+  midpoint,
   clubGroundBounds,
   deviceTimeZone,
   FIND_ME_ZOOM,
@@ -202,7 +203,6 @@ export function zoomView(
 /** Two fingers on the map, in px. */
 export type Pinch = readonly [[number, number], [number, number]];
 
-const midpoint = ([a, b]: Pinch): [number, number] => [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
 const spread = ([a, b]: Pinch) => Math.max(1, Math.hypot(a[0] - b[0], a[1] - b[1]));
 
 /**
@@ -240,13 +240,8 @@ export function ringsPath(rings: readonly Ring[], projection: Projection): strin
 
 /** The box rings of [lon, lat] points take on the map, px: "left top right bottom" (none: null). */
 export function ringsBox(rings: readonly Ring[], projection: Projection): string | null {
-  const points = rings.flat().map(([lon, lat]) => projection.project(lon, lat));
-  if (!points.length) return null;
-  const xs = points.map(([x]) => x);
-  const ys = points.map(([, y]) => y);
-  return [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)]
-    .map((n) => n.toFixed(1))
-    .join(' ');
+  const box = pointsBounds(rings.flat().map(([lon, lat]) => projection.project(lon, lat)));
+  return box && box.map((n) => n.toFixed(1)).join(' ');
 }
 
 /** Scale bar lengths a hunter reads at a glance, in feet (US clubs). */

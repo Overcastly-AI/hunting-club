@@ -5,11 +5,9 @@
 //   cd web && NODE_PATH=/opt/node-tools/node_modules node ../scripts/run-ts.mjs scripts/map-renders.ts [dir]
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
-import { basemapStyle, type BasemapLayerId } from '@huntclub/shared';
+import { basemapStyle, CHEAHA, type BasemapLayerId } from '@huntclub/shared';
 import type { ThemeName } from '@huntclub/design';
 import { openStills, WEB, type StillView } from './mapStill';
-
-const CHEAHA: [number, number] = [-85.8086, 33.4853];
 
 const STYLES: { file: string; basemap: BasemapLayerId; theme: ThemeName }[] = [
   { file: 'hybrid', basemap: 'hybrid', theme: 'dark' },

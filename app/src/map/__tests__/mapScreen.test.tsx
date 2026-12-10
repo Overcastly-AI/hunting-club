@@ -134,6 +134,7 @@ import { fakeCamera } from '../../test-utils/fakeMapLibre';
 import { ASK_FOR_A_HAND, ASK_FOR_A_HAND_SHORT } from '../../safety/wording';
 import { router } from 'expo-router';
 import { CHANGE_MODE } from '../../checkin/modes';
+import { CHECK_IN_ROUTE } from '../../checkin/routes';
 import { radioCopy } from '../../radio/copy';
 import { PAIR_RADIO_ROUTE } from '../../radio/routes';
 
@@ -2192,7 +2193,7 @@ describe("the sheet's Out now and Change mode", () => {
     await swipe('increment');
     expect(screen.queryByText('Change spot')).toBeNull();
     await fireEvent.press(screen.getByRole('button', { name: CHANGE_MODE }));
-    expect(router.navigate).toHaveBeenCalledWith('/check-in');
+    expect(router.navigate).toHaveBeenCalledWith(CHECK_IN_ROUTE);
   });
 });
 

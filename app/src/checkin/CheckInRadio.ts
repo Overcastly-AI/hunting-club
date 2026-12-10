@@ -7,7 +7,7 @@ import {
   type Placement,
 } from '@huntclub/core';
 import type { DeliveryResult } from '@huntclub/mesh';
-import type { LocationPolicy } from '@huntclub/shared';
+import { SOMETHING_WENT_WRONG, type LocationPolicy } from '@huntclub/shared';
 import {
   createContext,
   useCallback,
@@ -187,8 +187,7 @@ export function useCheckInActions(radio: CheckInRadio | null) {
         void handle.result.then((result) => setStatus(describeDelivery(result, sent)));
         return true;
       } catch (error) {
-        const text =
-          error instanceof CheckInError ? error.message : 'Something went wrong. Try again.';
+        const text = error instanceof CheckInError ? error.message : SOMETHING_WENT_WRONG;
         setStatus({ tone: 'problem', text });
         return false;
       }

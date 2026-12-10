@@ -7,7 +7,7 @@
 import { z } from 'zod';
 import { polygonSchema, type Polygon } from './fields';
 import { SHAPE_LIMITS } from './limits';
-import { BASEMAP_IDS, estimateClubPack, pointsBounds, type Ring } from './maps';
+import { BASEMAP_IDS, estimateClubPack, midpoint, pointsBounds, type Ring } from './maps';
 
 /** Square metres in an acre. */
 const SQUARE_METRES_PER_ACRE = 4046.8564224;
@@ -214,7 +214,6 @@ function onGrid(a: Shape, b: Shape): { a: Point[][]; b: Point[][] } | null {
 
 const sides = (ring: readonly Point[]) =>
   ring.map((p, i) => [p, ring[(i + 1) % ring.length]!] as const);
-const midpoint = ([a, b]: readonly [Point, Point]): Point => [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
 
 /** The same corners (any start, either way round). */
 function sameRing(a: readonly Point[], b: readonly Point[]): boolean {

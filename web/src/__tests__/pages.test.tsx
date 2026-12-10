@@ -11,6 +11,7 @@ import {
   GET_APP_LABEL,
   INITIALS_MAX,
   LEGAL_PATHS,
+  MAP_PACK_CLUB_INACTIVE,
   type Polygon,
   ClubApiRequestError,
   SUBSCRIPTION_STATUS_LABELS,
@@ -670,11 +671,7 @@ describe('club pages', () => {
       const client = fakeClubClient(sampleData());
       const listMyClubs = vi.spyOn(client, 'listMyClubs');
       vi.spyOn(client, 'requestMapPack').mockRejectedValue(
-        new ClubApiRequestError(
-          'club_inactive',
-          403,
-          'new map packs need an active club subscription',
-        ),
+        new ClubApiRequestError('club_inactive', 403, MAP_PACK_CLUB_INACTIVE),
       );
       await openMaps(sampleData(), {
         session: new ClubSession(fakeCognitoAuth(), memoryTokenStore()),

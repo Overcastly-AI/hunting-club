@@ -20,6 +20,9 @@ export const APP_LABELS = {
   findMe: 'Find me',
 } as const;
 
+/** What a screen says when something fails for a reason it cannot name (app and web alike). */
+export const SOMETHING_WENT_WRONG = 'Something went wrong. Try again.';
+
 /** Where a member scans the Club QR code in the app: "Club tab → Scan a QR code". */
 export const CLUB_QR_SCAN_PATH = `${APP_LABELS.clubTab} tab → ${APP_LABELS.scanQrCode}`;
 

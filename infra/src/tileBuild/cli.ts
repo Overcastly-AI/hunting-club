@@ -5,6 +5,7 @@ import { execFileSync } from 'node:child_process';
 import { closeSync, openSync, readSync } from 'node:fs';
 import { fetchRangeReader, openPmtiles, TILE_TYPE, type RangeReader } from '@huntclub/pmtiles';
 import {
+  CHEAHA,
   hostedArchiveKey,
   hostedArchivePresence,
   MAP_PACK_OBJECT,
@@ -14,8 +15,8 @@ import {
 } from '@huntclub/shared';
 import { getEnvConfig, tileBucketName, tileUploadRoleName } from '../../config';
 
-/** Cheaha, Alabama's high point (in Talladega National Forest): where a build is checked. */
-export const CHECK_AT = '-85.8086,33.4853';
+/** Where a build is checked (`--at lon,lat`): Cheaha, Alabama's high point. */
+export const CHECK_AT = CHEAHA.join(',');
 
 /** `--name value` from the arguments. */
 export function option(args: string[], name: string, fallback?: string): string {
