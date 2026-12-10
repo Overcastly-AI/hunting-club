@@ -11,7 +11,6 @@ export const SCALE_STEPS_FEET = [
   50,
   100,
   200,
-  250,
   500,
   1000,
   2000,
@@ -32,7 +31,7 @@ export interface ScaleBar {
 
 /** "500 ft" under half a mile, then "½ mi", "1 mi", "2 mi". */
 export function scaleBarLabel(feet: number): string {
-  if (feet < FEET_PER_MILE / 2) return `${feet} ft`;
+  if (feet < FEET_PER_MILE / 2) return `${feet.toLocaleString('en-US')} ft`;
   if (feet === FEET_PER_MILE / 2) return '½ mi';
   return `${feet / FEET_PER_MILE} mi`;
 }

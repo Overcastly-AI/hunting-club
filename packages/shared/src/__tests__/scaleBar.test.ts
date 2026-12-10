@@ -7,17 +7,18 @@ describe('scaleBar', () => {
   it('picks the longest round length that fits, in feet then miles', () => {
     expect(scaleBar(1, 200)).toMatchObject({ label: '500 ft' });
     expect(scaleBar(1, 200).length).toBeCloseTo(metres(500));
-    expect(scaleBar(3, 140)).toMatchObject({ label: '1000 ft' });
+    expect(scaleBar(3, 140)).toMatchObject({ label: '1,000 ft' });
     expect(scaleBar(10, 140)).toMatchObject({ label: '½ mi' });
     expect(scaleBar(20, 140)).toMatchObject({ label: '1 mi' });
     expect(scaleBar(50, 140)).toMatchObject({ label: '2 mi' });
     expect(scaleBar(300, 140)).toMatchObject({ label: '25 mi' });
   });
 
-  it('keeps both the 200 ft and 250 ft steps', () => {
-    // 1 m per unit: 200 ft is 61 units, 250 ft is 76.2.
+  it('steps 1-2-5: 200 ft up to where 500 ft fits', () => {
+    // 1 m per unit: 200 ft is 61 units, 500 ft is 152.4.
     expect(scaleBar(1, 70).label).toBe('200 ft');
-    expect(scaleBar(1, 80).label).toBe('250 ft');
+    expect(scaleBar(1, 150).label).toBe('200 ft');
+    expect(scaleBar(1, 153).label).toBe('500 ft');
   });
 
   it('never draws longer than the room, down to the shortest step', () => {
@@ -42,10 +43,9 @@ describe('scaleBarLabel', () => {
       '50 ft',
       '100 ft',
       '200 ft',
-      '250 ft',
       '500 ft',
-      '1000 ft',
-      '2000 ft',
+      '1,000 ft',
+      '2,000 ft',
       '½ mi',
       '1 mi',
       '2 mi',
@@ -57,8 +57,8 @@ describe('scaleBarLabel', () => {
 });
 
 describe('units', () => {
-  it('a mile is 5280 ft, about 1609.34 m', () => {
-    expect(METRES_PER_MILE * FEET_PER_METRE).toBeCloseTo(FEET_PER_MILE);
-    expect(METRES_PER_MILE).toBeCloseTo(1609.344, 2);
+  it('a mile is 5280 ft, exactly 1609.344 m', () => {
+    expect(METRES_PER_MILE).toBe(1609.344);
+    expect(METRES_PER_MILE * FEET_PER_METRE).toBeCloseTo(FEET_PER_MILE, 2);
   });
 });
