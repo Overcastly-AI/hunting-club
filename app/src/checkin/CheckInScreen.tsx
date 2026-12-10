@@ -62,6 +62,7 @@ import { STANDS_NEAREST_FIRST, StandList } from './StandList';
 import {
   Alert,
   Button,
+  KEYBOARD_SCROLL_PROPS,
   ListRow,
   ListSection,
   RadioGroup,
@@ -210,7 +211,11 @@ export function CheckInScreen({
 
   return (
     <SafeAreaView style={styles.safe} edges={['top', 'left', 'right']}>
-      <ScrollView testID="check-in-scroll" contentContainerStyle={styles.scroll}>
+      <ScrollView
+        {...KEYBOARD_SCROLL_PROPS}
+        testID="check-in-scroll"
+        contentContainerStyle={styles.scroll}
+      >
         <MapStrip height={sizes.checkInMapPeek} />
         <View
           testID="check-in-panel"

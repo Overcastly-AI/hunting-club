@@ -27,6 +27,7 @@ import {
 } from '../../test-utils/checkInFixtures';
 import { placePhone } from '../../test-utils/fakeMapLibre';
 import { sizes } from '../../theme';
+import { KEYBOARD_SCROLL_PROPS } from '../../ui';
 import { CheckInRadioContext, type CheckInRadio } from '../CheckInRadio';
 import type { HeardCheckIn } from '../placement';
 import { CHANGE_MODE } from '../modes';
@@ -212,6 +213,8 @@ describe('Check In fits a phone (UI review 2026-12-03)', () => {
     );
     expect(await screen.findByRole('button', { name: SLIDE_TO_CHECK_OUT })).toBeTruthy();
     expect(screen.getByTestId('check-in-scroll').type).toBe('RCTScrollView');
+    // A spot's name field scrolls above the keyboard on iOS too (Android resizes on its own).
+    expect(screen.getByTestId('check-in-scroll').props).toMatchObject(KEYBOARD_SCROLL_PROPS);
     expect(flat(screen.getByTestId('check-in-panel')).paddingBottom).toBe(
       PANEL_BOTTOM + mockInsets.bottom,
     );

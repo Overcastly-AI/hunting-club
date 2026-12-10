@@ -36,6 +36,7 @@ export {
 } from './field';
 export { HIT, hitSlop } from './hit';
 export { Input, Textarea, type InputProps, type InputRef } from './input';
+export { KEYBOARD_SCROLL_PROPS, keyboardAvoidingBehavior } from './keyboard';
 export { Label } from './label';
 export { ListGroup, ListGroupBody, ListRow, ListRowIcon, ListSection } from './list-row';
 export { RadioGroup, RadioGroupIndicator, RadioGroupItem } from './radio-group';
