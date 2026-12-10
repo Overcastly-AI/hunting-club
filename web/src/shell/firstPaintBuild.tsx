@@ -15,6 +15,7 @@ import {
 } from '@huntclub/shared';
 import { renderToStaticMarkup } from 'react-dom/server';
 import {
+  BILLING_FIRST_VISIT,
   BILLING_NOTICES,
   BILLING_OFFERS,
   BILLING_PART_ATTRIBUTE,
@@ -151,16 +152,17 @@ const page = (name: ClubShapePage) => JSON.stringify(name);
  * The first-paint script's part for Billing: the shape this device last saw for the club it
  * opened last (billingShape.ts, read as parseBillingShape reads it: each of plan, notice and offer
  * one of its own) on <html>, for the first paint's stylesheet to show (firstPaintCss). With no
- * readable shape it names none: the first paint draws Billing's title and no cards.
+ * readable shape it names the first visit's (BILLING_FIRST_VISIT: the plan and invoices cards).
  */
 function billingShapeJs(): string {
   const json = JSON.stringify;
   const attr = BILLING_SHAPE_ATTRIBUTES;
   return (
     `var h=g(${page('billing')});` +
-    `if(${json(BILLING_PLANS)}.indexOf(h.plan)>=0){d.setAttribute(${json(attr.plan)},h.plan);` +
+    `if(${json(BILLING_PLANS)}.indexOf(h.plan)<0)h=${json(BILLING_FIRST_VISIT)};` +
+    `d.setAttribute(${json(attr.plan)},h.plan);` +
     `if(${json(BILLING_NOTICES)}.indexOf(h.notice)>=0)d.setAttribute(${json(attr.notice)},h.notice);` +
-    `if(${json(BILLING_OFFERS)}.indexOf(h.offer)>=0)d.setAttribute(${json(attr.offer)},h.offer)}`
+    `if(${json(BILLING_OFFERS)}.indexOf(h.offer)>=0)d.setAttribute(${json(attr.offer)},h.offer);`
   );
 }
 

@@ -278,7 +278,7 @@ describe("Billing's placeholder", () => {
     expect(notice().className).not.toMatch(/animate-in/);
   });
 
-  it("keeps only the shape, under the club's id, and draws no cards for a club it has not seen", async () => {
+  it("keeps only the shape, under the club's id", async () => {
     await billing({ status: 'past_due', paidThrough: iso(Date.now() - 2 * DAY_MS) });
     const clubId = sampleData().club!.id;
     expect(localStorage.getItem(CLUB_SHAPE_CLUB)).toBe(clubId);
@@ -287,11 +287,20 @@ describe("Billing's placeholder", () => {
       notice: 'pastDue',
       offer: null,
     });
+  });
+
+  // UI Director, #346 review (2026-12-10): a first visit's content area was blank until the
+  // club loaded; it draws the paid plan's shape, the one a kept paid shape draws.
+  it('draws a paid club’s shape, no notice, for a club it has not seen', async () => {
+    const view = await billing({ status: 'active' });
+    const paid = { outline: outline(document), cards: cards(document) };
+    view.unmount();
     localStorage.clear();
     const { container } = placeholder();
     expect(container.querySelector('[data-shape="billing"]')).toBeTruthy();
-    expect(container.querySelector('[data-slot="alert"], [data-slot="card"]')).toBeNull();
-    expect(cards(container)).toEqual({});
+    expect(container.querySelector('[data-slot="alert"]')).toBeNull();
+    expect(outline(container)).toEqual(paid.outline);
+    expect(cards(container)).toEqual(paid.cards);
   });
 
   it('puts what needs attention above the cards, where it is seen', async () => {

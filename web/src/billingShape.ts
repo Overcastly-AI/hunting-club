@@ -4,11 +4,12 @@
 // the club's last shape on this device, and the placeholder draws that shape (billingCards.tsx's
 // BillingShape, in the app and in index.html's first paint, whose script reads it before the
 // app runs: firstPaintBuild.tsx). Nothing else is kept: no dates, amounts or names. A club this
-// device has not seen has no shape: its placeholder draws the page's title and no cards, so the
-// cards come in where they land, never guessed and moved; a paid club never carries space for a
-// notice it does not have. (No earlier source knows the shape: GET /me/clubs, which the shell
-// has first, carries no subscription, and the shell's own subscription request runs beside
-// Billing's.)
+// device has not seen draws the first-visit shape (BILLING_FIRST_VISIT: a paid plan, no notice),
+// so its content area is never blank while the club loads (UI review 2026-12-10: 7 s blank on
+// slow 3G); its cards may move once, on that first load only, and a notice then eases in. A paid
+// club never carries space for a notice it does not have. (No earlier source knows the shape:
+// GET /me/clubs, which the shell has first, carries no subscription, and the shell's own
+// subscription request runs beside Billing's.)
 import { entitlementFor, isEntitledStatus, type Subscription } from '@huntclub/shared';
 import { billingAlert } from './billingStatus';
 import { fieldOf, rememberClubShape, rememberedClubShape, shapePartShown } from './clubShape';
@@ -98,6 +99,13 @@ export function parseBillingShape(value: unknown): BillingShapeState | null {
   };
 }
 
+/**
+ * A club this device has not seen: a paid plan with no notice (the plan card and the invoices
+ * card), drawn from the same parts table as a kept paid shape (billingShapeOf's for an active
+ * plan). Neutral: no notice or offer that a club may not have.
+ */
+export const BILLING_FIRST_VISIT: BillingShapeState = { plan: 'paid', notice: null, offer: null };
+
 /** The shape this device last saw for the club it opened last; null when it has seen none. */
 export const rememberedBillingShape = () => rememberedClubShape('billing', parseBillingShape);
 
@@ -113,11 +121,10 @@ function noticeParts() {
 }
 
 /**
- * Each part of Billing's placeholder and the shapes that draw it (none draws without a known
- * shape): the invoices card in every shape, a notice of each kind
- * above the cards, the plan card without or with its status line, the no-subscription notice and
- * the Subscribe card with each offer. The app's placeholder draws the parts its remembered shape
- * names (billingPartShown); the first paint draws them all and its stylesheet shows the ones the
+ * Each part of Billing's placeholder and the shapes that draw it: the invoices card in every
+ * shape, a notice of each kind above the cards, the plan card without or with its status line,
+ * the no-subscription notice and the Subscribe card with each offer. The app's placeholder draws
+ * the parts its shape (remembered, else the first visit's) names (billingPartShown); the first paint draws them all and its stylesheet shows the ones the
  * attributes its script put on <html> name (firstPaintBuild.tsx).
  */
 export const BILLING_SHAPE_PARTS = {
@@ -144,8 +151,8 @@ export const billingPartShown = (part: BillingShapePart, state: BillingShapeStat
   shapePartShown(BILLING_SHAPE_PARTS[part], { ...state });
 
 /**
- * On <html>, from the first-paint script: the remembered shape's plan, notice and offer (none
- * when nothing is remembered: no cards). On each first-paint part: its name.
+ * On <html>, from the first-paint script: the remembered shape's plan, notice and offer (the
+ * first visit's when nothing is remembered). On each first-paint part: its name.
  */
 export const BILLING_SHAPE_ATTRIBUTES = {
   plan: 'data-billing-plan',

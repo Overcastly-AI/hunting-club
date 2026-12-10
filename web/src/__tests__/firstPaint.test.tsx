@@ -37,6 +37,7 @@ import {
   type PlacesShapePart,
 } from '../placesShape';
 import {
+  BILLING_FIRST_VISIT,
   BILLING_NOTICES,
   BILLING_OFFERS,
   BILLING_PART_ATTRIBUTE,
@@ -286,7 +287,7 @@ describe('first paint script', () => {
     ['nothing remembered', null],
     ['an unreadable shape', '{not json'],
     ['values it does not know', JSON.stringify({ plan: 'gold', notice: 'x', offer: 1 })],
-  ])('names no shape (no cards) for %s', (_, stored) => {
+  ])("names the first visit's shape (a paid plan, no notice) for %s", (_, stored) => {
     localStorage.setItem(SESSION, 'r');
     if (stored !== null) {
       localStorage.setItem(CLUB_SHAPE_CLUB, 'club-1');
@@ -294,7 +295,7 @@ describe('first paint script', () => {
     }
     boot(`${root}#/billing`);
     expect(html.getAttribute(FIRST_PAINT_ATTRIBUTE)).toBe('billing');
-    expect(billingShape()).toEqual({ plan: null, notice: null, offer: null });
+    expect(billingShape()).toEqual(BILLING_FIRST_VISIT);
   });
 
   /** The Stands and zones shape the script put on <html>. */
