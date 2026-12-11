@@ -2,21 +2,23 @@
 // zone rule refused in its own words, areas from before zones given their property (kept and
 // flagged when they break the rule, never deleted), and writes on the club's ground as read.
 import { DeleteCommand, GetCommand } from '@aws-sdk/lib-dynamodb';
-import { ZONE_PROBLEMS, zoneFindings, zoneProblemWords } from '@huntclub/shared';
+import {
+  ONE_OUTLINE,
+  shapeAcres,
+  ZONE_PROBLEMS,
+  zoneFindings,
+  zoneProblemWords,
+} from '@huntclub/shared';
+import { NOT_ONE_OUTLINE_SHAPES } from '@huntclub/shared/testing';
 import { SERVICE } from '../index';
 import { keys } from '../items';
-import { World, box, expectCode } from '../testing/world';
+import { World, box, expectCode, refusal } from '../testing/world';
 
 let w: World;
 const oak = () => w.club('Oak Ridge');
 
 /** Home Farm is the triangle (-90, 40), (-90, 40.01), (-89.99, 40.01); its north-west corner: */
 const corner = (i: number) => box(-90 + i * 0.001, 40.008, 0.001);
-const refusal = (promise: Promise<unknown>) =>
-  promise.then(
-    () => undefined,
-    (e: { code: string; message: string }) => ({ code: e.code, message: e.message }),
-  );
 /** Stores a zone as an area was stored before zones: the same item and mesh id, no propertyId. */
 async function storeAsArea(zone: { id: string; propertyId?: string | undefined }) {
   await w.raw.send(
@@ -168,5 +170,31 @@ describe("a property's zones", () => {
       w.data.updateProperty(SERVICE, oak(), lease.id, { boundary: box(-89, 41.005, 0.01) }),
       'invalid',
     );
+  });
+});
+
+describe('one outline per zone (stored ones read as they are)', () => {
+  it('refuses a hole or a second part on create and update, never echoing it', async () => {
+    const zone = await north40();
+    for (const boundary of NOT_ONE_OUTLINE_SHAPES) {
+      const refused = { code: 'invalid', message: ONE_OUTLINE.problem };
+      expect(
+        await refusal(w.data.createZone(w.as('ada'), oak(), { name: 'Holed', boundary })),
+      ).toEqual(refused);
+      expect(await refusal(w.data.updateZone(w.as('ada'), oak(), zone.id, { boundary }))).toEqual(
+        refused,
+      );
+    }
+    expect((await north40()).boundary).toEqual(corner(0));
+  });
+
+  it('reads a stored zone with a hole or a second part, and measures it', async () => {
+    const zone = await north40();
+    for (const boundary of NOT_ONE_OUTLINE_SHAPES) {
+      await w.storeZoneFields(oak(), zone.id, { boundary });
+      const read = await north40();
+      expect(read.boundary).toEqual(boundary);
+      expect(shapeAcres(read.boundary)).toBeGreaterThan(0);
+    }
   });
 });

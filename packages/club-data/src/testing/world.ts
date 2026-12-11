@@ -71,6 +71,13 @@ export async function expectCode(promise: Promise<unknown>, code: ClubApiError) 
   await expect(promise).rejects.toMatchObject({ name: 'ClubDataError', code });
 }
 
+/** How a write was refused (its code and words), or undefined when it was not. */
+export const refusal = (promise: Promise<unknown>) =>
+  promise.then(
+    () => undefined,
+    (e: { code: string; message: string }) => ({ code: e.code, message: e.message }),
+  );
+
 /** The pack bucket in memory, as S3 lists (by prefix) and deletes (a gone key is no error). */
 export class MemoryPackFiles implements PackFileStore {
   readonly keys = new Set<string>();

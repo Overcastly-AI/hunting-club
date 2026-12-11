@@ -1,10 +1,15 @@
 import {
   ClubCreateRequestSchema,
+  DATE_PROBLEMS,
+  DAY_MS,
   DISPLAY_NAME_PROBLEMS,
+  GUEST_PASS_DAYS_MAX,
+  memberAccessUpdateSchemaAt,
+  ONE_OUTLINE,
   PropertyUpdateSchema,
   TEXT_PROBLEMS,
 } from '@huntclub/shared';
-import { NOT_ONE_LINE_NAMES } from '@huntclub/shared/testing';
+import { NOT_ONE_LINE_NAMES, NOT_ONE_OUTLINE_SHAPES } from '@huntclub/shared/testing';
 import { ClubDataError, invalidMessage, validate } from '..';
 
 /** The message validate refuses `input` with. */
@@ -47,6 +52,20 @@ describe('validate', () => {
     for (const name of NOT_ONE_LINE_NAMES) {
       expect(refusal(PropertyUpdateSchema, { name })).toBe(TEXT_PROBLEMS.singleLine);
     }
+  });
+
+  it('refuses a hole or a second part in a shape in the rule’s words, never the coordinates', () => {
+    for (const boundary of NOT_ONE_OUTLINE_SHAPES) {
+      expect(refusal(PropertyUpdateSchema, { boundary })).toBe(ONE_OUTLINE.problem);
+    }
+  });
+
+  it('refuses a guest pass ending more than a year ahead in the rule’s words', () => {
+    const now = new Date('2026-12-11T12:00:00.000Z');
+    const expiresAt = new Date(now.getTime() + (GUEST_PASS_DAYS_MAX + 1) * DAY_MS).toISOString();
+    expect(refusal(memberAccessUpdateSchemaAt(now), { role: 'guest', expiresAt })).toBe(
+      DATE_PROBLEMS.guestPassTooLong,
+    );
   });
 
   it('says invalid when there is no issue to tell', () => {

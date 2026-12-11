@@ -3,8 +3,10 @@ import {
   ClubSchema,
   clubLocationPolicy,
   type Member,
-  MemberAccessUpdateSchema,
-  MemberAddSchema,
+  type MemberAccessUpdate,
+  type MemberAdd,
+  memberAccessUpdateSchemaAt,
+  memberAddSchemaAt,
   MemberProfileUpdateSchema,
   MemberSchema,
   ZONE_ONLY_ADD_BY_INVITE,
@@ -135,10 +137,10 @@ export async function addMember(
   ctx: Ctx,
   actor: Actor,
   clubId: string,
-  input: z.input<typeof MemberAddSchema>,
+  input: MemberAdd,
 ): Promise<Member> {
   const { open } = await authorizeOpenClub(ctx, actor, clubId, 'addMember');
-  const fields = validate(MemberAddSchema, input);
+  const fields = validate(memberAddSchemaAt(ctx.now()), input);
   // The person's app level is theirs to report: an admin adds none, but an expired guest pass
   // being replaced keeps what its app said.
   const previous = await getMember(ctx, clubId, fields.userId);
@@ -219,10 +221,10 @@ export async function setMemberAccess(
   actor: Actor,
   clubId: string,
   userId: string,
-  input: z.input<typeof MemberAccessUpdateSchema>,
+  input: MemberAccessUpdate,
 ): Promise<Member> {
   const { open } = await authorizeOpenClub(ctx, actor, clubId, 'setMemberAccess');
-  const next = validate(MemberAccessUpdateSchema, input);
+  const next = validate(memberAccessUpdateSchemaAt(ctx.now()), input);
   const current = await getMember(ctx, clubId, userId);
   if (!current) throw notFound();
   const now = ctx.nowIso();

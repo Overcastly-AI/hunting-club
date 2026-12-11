@@ -9,9 +9,11 @@ import {
   CLUBS_PER_USER_MAX,
   DATE_PROBLEMS,
   GEOCODE,
+  GUEST_PASS_DAYS_MAX,
   HARVEST_CLOCK_SKEW_MS,
   INVITE_DAYS_MAX,
   MINUTE_MS,
+  ONE_OUTLINE,
   MAP_PACK_PROPERTY,
   mapPackFilesPrefix,
   type MapPack,
@@ -30,7 +32,7 @@ import {
   ZONE_PROBLEMS,
 } from '@huntclub/shared';
 import { entitlementSigner, testEntitlementSigner } from '@huntclub/shared/entitlement-signer';
-import { NOT_ONE_LINE_NAMES } from '@huntclub/shared/testing';
+import { NOT_ONE_LINE_NAMES, NOT_ONE_OUTLINE_SHAPES } from '@huntclub/shared/testing';
 import { generateKeyPairSync } from 'node:crypto';
 import { cognitoVerifier } from '../auth';
 import type { StripeApi } from '../billing';
@@ -373,6 +375,71 @@ describe('input rules on names and dates (refused on the way in, stored data sti
       }),
       DATE_PROBLEMS.inviteTooLong,
     );
+  });
+
+  it('refuses a guest pass that ends more than a year ahead, on an invite or access', async () => {
+    const late = w.clock.inDays(GUEST_PASS_DAYS_MAX + 1);
+    refused(
+      await call('POST', `/clubs/${oak()}/invites`, {
+        as: 'ada',
+        body: { role: 'guest', expiresAt: w.clock.inDays(1), memberExpiresAt: late },
+      }),
+      DATE_PROBLEMS.guestPassTooLong,
+    );
+    refused(
+      await call('PUT', `/clubs/${oak()}/members/${w.user('gus')}/access`, {
+        as: 'ada',
+        body: { role: 'guest', expiresAt: late },
+      }),
+      DATE_PROBLEMS.guestPassTooLong,
+    );
+    const made = await call('POST', `/clubs/${oak()}/invites`, {
+      as: 'ada',
+      body: {
+        role: 'guest',
+        expiresAt: w.clock.inDays(1),
+        memberExpiresAt: w.clock.inDays(GUEST_PASS_DAYS_MAX),
+      },
+    });
+    expect(made.status).toBe(201);
+    expect(
+      (await call('DELETE', `/clubs/${oak()}/invites/${made.body.id}`, { as: 'ada' })).status,
+    ).toBe(204);
+  });
+
+  it('refuses a shape with a hole or a second part, never echoing it', async () => {
+    const home = `/clubs/${oak()}/properties/${w.property('Home Farm')}`;
+    for (const boundary of NOT_ONE_OUTLINE_SHAPES) {
+      const sends = [
+        call('POST', `/clubs/${oak()}/properties`, {
+          as: 'ada',
+          body: { name: 'Lease', boundary },
+        }),
+        call('PATCH', home, { as: 'ada', body: { boundary } }),
+        call('PATCH', `/clubs/${oak()}`, { as: 'ada', body: { boundary } }),
+        call('POST', `/clubs/${oak()}/zones`, { as: 'ada', body: { name: 'Holed', boundary } }),
+      ];
+      for (const res of await Promise.all(sends)) refused(res, ONE_OUTLINE.problem);
+    }
+  });
+
+  it('still reads a stored line with a hole or a second part', async () => {
+    const id = w.property('Home Farm');
+    const [saved] = (await call('GET', `/clubs/${oak()}/properties`, { as: 'max' })).body;
+    try {
+      for (const boundary of NOT_ONE_OUTLINE_SHAPES) {
+        await w.storePropertyFields(oak(), id, { boundary });
+        expect(await call('GET', `/clubs/${oak()}/properties`, { as: 'max' })).toMatchObject({
+          status: 200,
+          body: [{ id, boundary }],
+        });
+        const club = await call('GET', `/clubs/${oak()}`, { as: 'max' });
+        expect(club.status).toBe(200);
+        expect(Number.isFinite(club.body.acreage)).toBe(true);
+      }
+    } finally {
+      await w.storePropertyFields(oak(), id, { boundary: saved.boundary });
+    }
   });
 });
 

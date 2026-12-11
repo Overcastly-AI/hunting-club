@@ -1,5 +1,6 @@
 // Test helpers shared by the app, web and package tests. Not for production code.
 import type { SignedInUser } from './cognito';
+import type { Polygon } from './fields';
 
 /** An unsigned JWT carrying `sub` and `email`, as Cognito's ID token does. */
 export function fakeIdToken(user: SignedInUser): string {
@@ -33,6 +34,34 @@ export const NOT_ONE_LINE_NAMES = [
   'North\u0085Ridge',
   'North\u2028Ridge',
 ] as const;
+
+/** A closed ring of `corners` (the first repeated last), as GeoJSON stores it. */
+const closedRing = (corners: [lon: number, lat: number][]) => [...corners, corners[0]!];
+
+/** A small square in the middle of TEST_SQUARE: a hole in it. */
+const TEST_SQUARE_HOLE: [lon: number, lat: number][] = [
+  [-90.003, 40.003],
+  [-90.001, 40.003],
+  [-90.001, 40.001],
+  [-90.003, 40.001],
+];
+
+/**
+ * Shapes of good corners that are not one outline (ONE_OUTLINE, propertyLine.ts), which the club
+ * API refuses on create and update: TEST_SQUARE with a hole, TEST_SQUARE and a second square
+ * beside it, and one part with a hole. Every input test of a shape's outline uses this one list.
+ */
+export const NOT_ONE_OUTLINE_SHAPES: readonly Polygon[] = [
+  { type: 'Polygon', coordinates: [closedRing(TEST_SQUARE), closedRing(TEST_SQUARE_HOLE)] },
+  {
+    type: 'MultiPolygon',
+    coordinates: [
+      [closedRing(TEST_SQUARE)],
+      [closedRing(TEST_SQUARE.map(([lon, lat]) => [lon + 0.01, lat]))],
+    ],
+  },
+  { type: 'MultiPolygon', coordinates: [[closedRing(TEST_SQUARE), closedRing(TEST_SQUARE_HOLE)]] },
+];
 
 type Box = [west: number, south: number, east: number, north: number];
 

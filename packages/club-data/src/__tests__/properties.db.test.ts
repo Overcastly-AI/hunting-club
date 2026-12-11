@@ -3,25 +3,22 @@
 // before properties into its first property.
 import { GetCommand, PutCommand } from '@aws-sdk/lib-dynamodb';
 import {
+  ONE_OUTLINE,
   type Polygon,
   PROPERTIES_PER_CLUB_MAX,
   PROPERTY_PROBLEMS,
   shapeAcres,
 } from '@huntclub/shared';
+import { NOT_ONE_OUTLINE_SHAPES } from '@huntclub/shared/testing';
 import { SERVICE } from '../index';
 import { keys } from '../items';
-import { POLYGON, World, box, expectCode } from '../testing/world';
+import { POLYGON, World, box, expectCode, refusal } from '../testing/world';
 
 let w: World;
 const oak = () => w.club('Oak Ridge');
 
 const add = (name: string, boundary: Polygon, actor = w.as('ada')) =>
   w.data.createProperty(actor, oak(), { name, boundary });
-const refusal = (promise: Promise<unknown>) =>
-  promise.then(
-    () => undefined,
-    (e: { code: string; message: string }) => ({ code: e.code, message: e.message }),
-  );
 
 beforeEach(async () => {
   w = await World.seedTwoClubs();
@@ -118,6 +115,37 @@ describe('acreage', () => {
     expect(cleared).not.toHaveProperty('acreage');
     await w.data.deleteProperty(w.as('ada'), oak(), lease.id);
     expect((await w.data.getClub(w.as('max'), oak())).acreage).toBeCloseTo(shapeAcres(POLYGON));
+  });
+});
+
+describe('one outline per property line (stored ones read as they are)', () => {
+  const refused = { code: 'invalid', message: ONE_OUTLINE.problem };
+
+  it('refuses a hole or a second part on create and update, and on the club’s old line', async () => {
+    const home = w.property('Home Farm');
+    for (const boundary of NOT_ONE_OUTLINE_SHAPES) {
+      expect(await refusal(add('Lease', boundary))).toEqual(refused);
+      expect(await refusal(w.data.updateProperty(w.as('ada'), oak(), home, { boundary }))).toEqual(
+        refused,
+      );
+      expect(await refusal(w.data.updateClub(w.as('ada'), oak(), { boundary }))).toEqual(refused);
+    }
+    expect((await w.data.listProperties(w.as('ada'), oak())).map((p) => p.boundary)).toEqual([
+      POLYGON,
+    ]);
+  });
+
+  it('reads a stored line with a hole or a second part, measures it and lets it be renamed', async () => {
+    const home = w.property('Home Farm');
+    for (const boundary of NOT_ONE_OUTLINE_SHAPES) {
+      await w.storePropertyFields(oak(), home, { boundary });
+      const [listed] = await w.data.listProperties(w.as('max'), oak());
+      expect(listed!.boundary).toEqual(boundary);
+      expect(shapeAcres(listed!.boundary)).toBeGreaterThan(0);
+      expect(Number.isFinite((await w.data.getClub(w.as('max'), oak())).acreage)).toBe(true);
+      const renamed = await w.data.updateProperty(w.as('ada'), oak(), home, { name: 'Home' });
+      expect(renamed).toMatchObject({ name: 'Home', boundary });
+    }
   });
 });
 

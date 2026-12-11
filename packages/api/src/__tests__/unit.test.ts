@@ -1,13 +1,19 @@
 import {
   API_PATHS,
   CLUB_API_ERRORS,
+  DATE_PROBLEMS,
+  DAY_MS,
   GEOCODE,
+  GUEST_PASS_DAYS_MAX,
   isFinalClubApiError,
+  memberAccessUpdateSchemaAt,
+  ONE_OUTLINE,
+  PropertyUpdateSchema,
   TEXT_PROBLEMS,
 } from '@huntclub/shared';
-import { NOT_ONE_LINE_NAMES } from '@huntclub/shared/testing';
+import { NOT_ONE_LINE_NAMES, NOT_ONE_OUTLINE_SHAPES } from '@huntclub/shared/testing';
 import type Stripe from 'stripe';
-import { CLUB_STANDARD_PLAN_ID, type ClubData } from '@huntclub/club-data';
+import { CLUB_STANDARD_PLAN_ID, type ClubData, validate } from '@huntclub/club-data';
 import { createClubApi } from '../clubApi';
 import { urlEvent } from '../testing/requests';
 import { planForPrice, STRIPE_METADATA, subscriptionState } from '../billing';
@@ -232,5 +238,59 @@ describe('club API request validation (before any club data is read)', () => {
         body: { error: { code: 'invalid', message: TEXT_PROBLEMS.singleLine } },
       });
     }
+  });
+});
+
+describe('club data refusals of shapes and guest passes (400, in the rule’s words)', () => {
+  const now = new Date('2026-12-11T12:00:00.000Z');
+  const id = '00000000-0000-4000-8000-000000000001';
+  // club-data's own validate with the shared input schemas, as its repository runs them.
+  const data = {
+    updateProperty: async (_a: unknown, _c: string, _p: string, input: unknown) =>
+      validate(PropertyUpdateSchema, input),
+    setMemberAccess: async (_a: unknown, _c: string, _u: string, input: unknown) =>
+      validate(memberAccessUpdateSchemaAt(now), input),
+  } as unknown as ClubData;
+  const api = createClubApi({
+    data,
+    verifier: { verify: async () => '00000000-0000-4000-8000-0000000000aa' },
+    stripe: async () => {
+      throw new Error('not used');
+    },
+    checkout: { prices: {}, successUrl: '', cancelUrl: '', portalReturnUrl: '' },
+  });
+  const send = async (method: 'PATCH' | 'PUT', path: string, body: unknown) => {
+    const res = await api(
+      urlEvent(method, path, {
+        rawBody: JSON.stringify(body),
+        headers: { authorization: 'Bearer t' },
+      }),
+    );
+    return { status: res.statusCode, body: JSON.parse(res.body) as unknown };
+  };
+  const refused = (message: string) => ({
+    status: 400,
+    body: { error: { code: 'invalid', message } },
+  });
+  let log: jest.SpyInstance;
+  beforeEach(() => {
+    log = jest.spyOn(console, 'log').mockImplementation(() => undefined);
+  });
+  afterEach(() => log.mockRestore());
+
+  it('refuses a hole or a second part, never echoing or logging the coordinates', async () => {
+    const path = API_PATHS.property.replace(':clubId', id).replace(':id', id);
+    for (const boundary of NOT_ONE_OUTLINE_SHAPES) {
+      expect(await send('PATCH', path, { boundary })).toEqual(refused(ONE_OUTLINE.problem));
+    }
+    expect(JSON.stringify(log.mock.calls)).not.toMatch(/-90\.00/);
+  });
+
+  it('refuses a guest pass ending more than a year ahead', async () => {
+    const path = API_PATHS.memberAccess.replace(':clubId', id).replace(':userId', id);
+    const expiresAt = new Date(now.getTime() + (GUEST_PASS_DAYS_MAX + 1) * DAY_MS).toISOString();
+    expect(await send('PUT', path, { role: 'guest', expiresAt })).toEqual(
+      refused(DATE_PROBLEMS.guestPassTooLong),
+    );
   });
 });
