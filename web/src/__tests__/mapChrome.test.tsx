@@ -14,6 +14,7 @@ import {
   surfaceTheme,
   themes,
   uiThemeCss,
+  uiStylesCss,
   stylePictures,
   type BasemapStyleId,
   SHEET_TOGGLE,
@@ -51,6 +52,7 @@ import {
   OVERLAY_LAYERS,
   parseLayerChoices,
   SEARCH_CONTROL,
+  PLACE_SEARCH_WORDS,
   creditLine,
   creditWords,
   CREDIT_WORDS,
@@ -63,7 +65,9 @@ import {
   switchOverlay,
 } from '@huntclub/shared';
 import {
+  colorsIn,
   floatingContrast,
+  isNearWhite,
   offRedLight,
   footerContrast,
   footerMatchesStyle,
@@ -93,6 +97,7 @@ import {
   RESET_LAYERS,
 } from '../map/ClubMap';
 import { PLACES_MENU_LABEL } from '../pages/MyClub';
+import { TAB_BAR_LABEL } from '../shell/Shell';
 import { slot } from '../map/slots';
 import { CLUB_LAYER_IDS } from '../map/clubLayers';
 import { propertyLineLayers } from '@huntclub/shared/clubLayers';
@@ -1433,4 +1438,102 @@ describe('the surfaces over the map follow the night styles', () => {
       document.documentElement.removeAttribute(THEME_ATTRIBUTE);
     }
   });
+
+  // UI Director's review of PR 370 (2026-12-11): the desktop's Today panel beside the map, the
+  // frame round it (the inset's corners) and the phone's tab bar under it follow the night styles
+  // too; the icon stack's tooltip is the style's dark surface; Red light's search clear icon red.
+  describe.each(['light', 'dark'] as const)(
+    'beside and round the map, in the %s page theme',
+    (pageTheme) => {
+      const at = async (id: (typeof MAP_STYLES)[number]['id'], size: () => void) => {
+        const choices = chooseMapStyle(DEFAULT_LAYER_CHOICES, id);
+        localStorage.setItem(LAYERS_STORAGE_KEY, JSON.stringify(choices));
+        document.documentElement.setAttribute(THEME_ATTRIBUTE, pageTheme);
+        size();
+        atTime(MIDDAY);
+        await renderSignedIn();
+        return surfaceTheme(mapStyleIdOf(choices, pageTheme), pageTheme);
+      };
+      afterEach(() => {
+        localStorage.removeItem(LAYERS_STORAGE_KEY);
+        document.documentElement.removeAttribute(THEME_ATTRIBUTE);
+        vi.unstubAllGlobals();
+      });
+
+      it.each(MAP_STYLES.map((entry) => [entry.label, entry.id] as const))(
+        'draws the desktop’s Today panel and the frame round the map on %s in its surfaces’ theme',
+        async (_label, id) => {
+          const expected = await at(id, desktop);
+          const panel = document.querySelector(slot('clubPanel'))!;
+          expect(within(panel as HTMLElement).getByText('Today')).toBeTruthy();
+          expect(themeOf(panel)).toBe(expected);
+          // The inset round the map (its edge and corners) too; its topbar keeps the page's.
+          const main = document.getElementById('main')!;
+          expect(main.getAttribute(THEME_ATTRIBUTE)).toBe(expected);
+          expect(themeOf(document.querySelector('[data-slot="shell-topbar"]'))).toBe(pageTheme);
+          // Its words and icons at WCAG AA on its fill (the canvas) and every surface in it.
+          const style = mapStyleIdOf(chooseMapStyle(DEFAULT_LAYER_CHOICES, id), pageTheme);
+          const { text, icon } = floatingContrast(themes[expected], style);
+          expect(text).toBeGreaterThanOrEqual(MIN_TEXT_CONTRAST);
+          expect(icon).toBeGreaterThanOrEqual(MIN_UI_CONTRAST);
+          if (expected === 'red') expect(offRedLight([themeBlock('red')])).toEqual([]);
+        },
+      );
+
+      it.each(MAP_STYLES.map((entry) => [entry.label, entry.id] as const))(
+        'draws the phone’s tab bar under My club’s map on %s in its surfaces’ theme, the page’s elsewhere',
+        async (_label, id) => {
+          const expected = await at(id, () => matchMediaOnly(COMPACT_MEDIA));
+          const bar = screen.getByRole('navigation', { name: TAB_BAR_LABEL });
+          expect(bar.getAttribute(THEME_ATTRIBUTE)).toBe(expected);
+          // Off the map page it is the page's again.
+          fireEvent.click(within(bar).getByRole('link', { name: /Roster/ }));
+          await screen.findByRole('heading', { level: 1, name: /Roster/ });
+          expect(bar.getAttribute(THEME_ATTRIBUTE)).toBeNull();
+        },
+      );
+
+      it.each([
+        ['Night Scout', 'nightScout'],
+        ['Red light', 'redLight'],
+      ] as const)(
+        'opens the icon stack’s tooltip on %s on its dark surface, never a light slab',
+        async (_label, id) => {
+          const expected = await at(id, desktop);
+          fireEvent.pointerMove(screen.getByRole('button', { name: 'Layers' }), {
+            pointerType: 'mouse',
+            movementX: 4,
+            movementY: 4,
+          });
+          const tip = await screen.findByRole('tooltip', {}, { timeout: 2000 });
+          const content = tip.closest('[data-slot="tooltip-content"]') ?? tip.parentElement!;
+          expect(themeOf(content)).toBe(expected);
+          expect(content.className).toContain('bg-tooltip');
+          const { tooltip, onTooltip } = themes[expected].colors;
+          expect(isNearWhite(tooltip)).toBe(false);
+          expect(contrastRatio(onTooltip, tooltip)).toBeGreaterThanOrEqual(MIN_TEXT_CONTRAST);
+          // The page's stylesheet declares that fill under the theme.
+          expect(themeBlock(expected)).toContain(`--tooltip: ${tooltip};`);
+        },
+      );
+
+      it('draws Red light’s search clear icon, once a place is typed, in its reds', async () => {
+        const expected = await at('redLight', desktop);
+        fireEvent.click(screen.getByRole('button', { name: SEARCH_CONTROL }));
+        const field = screen.getByRole('searchbox', { name: PLACE_SEARCH_WORDS.field });
+        fireEvent.change(field, { target: { value: 'Cass County' } });
+        expect(themeOf(field)).toBe(expected);
+        // The clear icon is the browser's pseudo-element: the kit's stylesheet fills it with a
+        // theme variable, which Red light declares in its reds.
+        const rule = /input\[type='search'\]::-webkit-search-cancel-button \{([^}]*)\}/.exec(
+          uiStylesCss(),
+        )![1]!;
+        expect(rule).toContain('appearance: none;');
+        const variable = /background-color: var\((--[\w-]+)\)/.exec(rule)![1]!;
+        const value = new RegExp(`${variable}: ([^;]+);`).exec(themeBlock(expected))![1]!;
+        expect(offRedLight(colorsIn(value))).toEqual([]);
+        expect(colorsIn(value).some(isNearWhite)).toBe(false);
+      });
+    },
+  );
 });

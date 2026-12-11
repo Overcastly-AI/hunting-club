@@ -47,6 +47,10 @@ export const Input = forwardRef<InputRef, InputProps>(function Input(
       placeholderTextColor={ui.colors.placeholder}
       // iOS draws its keyboard to match the app's theme (Android's follows the phone).
       keyboardAppearance={ui.colorScheme}
+      // The caret and selection in the theme's accent, never the system's blue (iOS) or teal
+      // (Android): Red light's reds in a search over a Red light map (UI Director, 2026-12-11).
+      selectionColor={ui.colors.primary}
+      cursorColor={ui.colors.primary}
       editable={editable}
       multiline={multiline}
       textAlignVertical={multiline ? 'top' : 'center'}

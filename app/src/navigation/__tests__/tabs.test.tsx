@@ -2,7 +2,7 @@ import { act, fireEvent, screen } from '@testing-library/react-native';
 import { renderRouter } from 'expo-router/testing-library';
 import { Dimensions, StyleSheet, Text } from 'react-native';
 
-import { MOBILE_TAB_BAR_HEIGHT, uiThemes } from '@huntclub/design';
+import { MOBILE_TAB_BAR_HEIGHT, uiThemes, type ThemeName } from '@huntclub/design';
 import TabLayout from '../../app/(tabs)/_layout';
 import { chatStore } from '../../chat/chatStore';
 import { directConversation, groupConversation } from '../../chat/model';
@@ -11,6 +11,7 @@ import { unreadStore } from '../../chat/unread';
 import { sizes } from '../../theme';
 import { TAB_ICON_SIZE, TAB_INDICATOR, TAB_LABEL_BESIDE_GAP, tabBarHeight } from '../tabBarLayout';
 import { TABS, tabAccessibilityLabel, unreadBadgeText } from '../tabs';
+import { usePublishTabBarMapSurface } from '../tabBarTheme';
 
 // The tab layout's own data and radio layers are not what this test is about.
 jest.mock('../../onboarding/useOnboarded', () => ({ useOnboarded: () => true }));
@@ -21,12 +22,30 @@ jest.mock('../../notifications/NoticeConnector', () => ({ NoticeConnector: () =>
 let mockShortWindow = false;
 jest.mock('../../map/useShortWindow', () => ({ useShortWindow: () => mockShortWindow }));
 
-async function renderTabs() {
+async function renderTabs(mapSurface?: ThemeName) {
   const screens = Object.fromEntries(
     TABS.map(({ name, title }) => [`(tabs)/${name}`, () => <Text>{`${title} screen`}</Text>]),
   );
+  // The Map tab's map, publishing its surfaces' theme as MapScreen does.
+  if (mapSurface) screens['(tabs)/index'] = () => <MapPublishing theme={mapSurface} />;
   await renderRouter({ '(tabs)/_layout': TabLayout, ...screens }, { initialUrl: '/' });
 }
+
+function MapPublishing(props: { theme: ThemeName }) {
+  usePublishTabBarMapSurface(props.theme);
+  return <Text>Map screen</Text>;
+}
+
+/** The tab bar's own view: the one drawn with its top edge. */
+const barStyle = () =>
+  StyleSheet.flatten(
+    screen.container.queryAll(
+      (n) =>
+        typeof n.type === 'string' &&
+        StyleSheet.flatten(n.props.style)?.borderTopColor !== undefined &&
+        StyleSheet.flatten(n.props.style)?.backgroundColor !== undefined,
+    )[0]!.props.style,
+  );
 
 /** Lets what is waiting on the (fake) timers happen: a new badge, a link a tab press opened. */
 const settle = () => act(async () => jest.runOnlyPendingTimers());
@@ -190,4 +209,31 @@ describe('bottom tab bar', () => {
       await act(() => unreadStore.view(conversation));
     await act(() => unreadStore.view(null));
   });
+
+  // UI Director's review of PR 370 (2026-12-11): under a Red light or Night Scout map the tab bar
+  // is in the map's surfaces' theme, not a light strip; on the other tabs it is the app's.
+  // (The app here is in its dark theme, so Red light's reds are the case that shows it.)
+  it.each(['red'] as const)(
+    'draws the bar under the Map tab in the map’s surfaces’ theme (%s), the app’s elsewhere',
+    async (theme) => {
+      await renderTabs(theme);
+      await pressTab('Map');
+      const map = uiThemes[theme];
+      expect(barStyle()).toEqual(
+        expect.objectContaining({
+          backgroundColor: map.colors.background,
+          borderTopColor: map.colors.border,
+        }),
+      );
+      expect(iconColors('index')).toContain(map.colors.foreground);
+      expect(iconColors('chat')).toContain(map.colors['muted-foreground']);
+      expect(StyleSheet.flatten(indicator('index')!.props.style).backgroundColor).toBe(
+        map.colors.foreground,
+      );
+      await pressTab('Chat');
+      expect(barStyle().backgroundColor).toBe(UI.colors.background);
+      expect(iconColors('chat')).toContain(UI.colors.foreground);
+      await pressTab('Map');
+    },
+  );
 });

@@ -59,13 +59,19 @@ export const SHELL_INSET = [
   'docked:[--shell-view-height:calc(100dvh-var(--spacing)*16-2px)]',
 ].join(' ');
 
-/** The 48 px topbar over the page beside the sidebar; none on a phone. */
+/**
+ * The 48 px topbar over the page beside the sidebar; none on a phone. On its own fill and ink, the
+ * page's, where the inset round a night map takes the map's theme (Shell's `ShellMapSurface`).
+ */
 export const SHELL_TOPBAR =
-  'hidden h-12 shrink-0 items-center gap-2 border-b border-border px-3 docked:flex';
+  'hidden h-12 shrink-0 items-center gap-2 border-b border-border bg-card px-3 text-foreground docked:flex';
 
-/** The phone's tab bar frame (redesign spec 6.2): fixed at the bottom over the home indicator. */
+/**
+ * The phone's tab bar frame (redesign spec 6.2): fixed at the bottom over the home indicator; in a
+ * night map's surfaces' theme under My club's map (Shell's `ShellMapSurface`).
+ */
 export const TAB_BAR_FRAME =
-  'fixed inset-x-0 bottom-0 z-20 border-t border-border bg-background pr-[env(safe-area-inset-right)] pb-[env(safe-area-inset-bottom)] pl-[env(safe-area-inset-left)] docked:hidden';
+  'fixed inset-x-0 bottom-0 z-20 border-t border-border bg-background text-foreground pr-[env(safe-area-inset-right)] pb-[env(safe-area-inset-bottom)] pl-[env(safe-area-inset-left)] docked:hidden';
 
 /** The tab bar's row: its five tabs share the width, 56 tall. */
 export const TAB_BAR_ROW = 'm-0 grid h-tab-bar list-none grid-cols-5 p-0';

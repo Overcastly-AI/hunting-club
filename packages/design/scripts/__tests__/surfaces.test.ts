@@ -3,7 +3,7 @@
 // and icon on them at WCAG AA, and nothing near-white or blue on Red light's.
 import { BASEMAP_STYLE_IDS } from '../../src/basemaps';
 import { styleSurfaceThemes, surfacePictureTheme, surfaceTheme } from '../../src/colors';
-import { MIN_TEXT_CONTRAST, MIN_UI_CONTRAST } from '../../src/contrast';
+import { contrastRatio, MIN_TEXT_CONTRAST, MIN_UI_CONTRAST } from '../../src/contrast';
 import { RED } from '../../src/redLight';
 import { themes } from '../../src/theme';
 import {
@@ -55,6 +55,28 @@ describe('contrast on the floating surfaces (WCAG AA)', () => {
         expect(text).toBeGreaterThanOrEqual(MIN_TEXT_CONTRAST);
         expect(icon).toBeGreaterThanOrEqual(MIN_UI_CONTRAST);
       });
+});
+
+// UI Director's review of PR 370 (2026-12-11): Night Scout's icon-stack tooltip was #ECEEEC, the
+// dark theme's ink inverted. Over a night style a tooltip is the style's dark surface, light words.
+describe('a tooltip over the night styles', () => {
+  for (const style of NIGHT_STYLES)
+    for (const page of PAGE_THEMES)
+      it(`on ${style} under the ${page} page: a dark fill, its words at 4.5:1`, () => {
+        const theme = surfaceTheme(style, page);
+        const { tooltip, onTooltip, plate } = themes[theme].colors;
+        expect(isNearWhite(tooltip)).toBe(false);
+        // As dark as the surfaces it opens beside (no lighter than a step up from the plate).
+        expect(contrastRatio(tooltip, plate)).toBeLessThan(1.5);
+        expect(contrastRatio(onTooltip, tooltip)).toBeGreaterThanOrEqual(MIN_TEXT_CONTRAST);
+        expect(uiThemes[theme].colors.tooltip).toBe(tooltip);
+        expect(uiThemes[theme].colors['tooltip-foreground']).toBe(onTooltip);
+      });
+
+  it('stays inverted on the daylight page (its ink, the canvas’s words)', () => {
+    expect(themes.light.colors.tooltip).toBe(themes.light.colors.text);
+    expect(themes.light.colors.onTooltip).toBe(themes.light.colors.canvas);
+  });
 });
 
 describe("Red light's surfaces", () => {

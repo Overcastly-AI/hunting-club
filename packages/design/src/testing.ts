@@ -76,10 +76,12 @@ export const footerMatchesStyle = (footer: FooterColors, style: BasemapStyleId) 
 
 /**
  * The surfaces floating over a map (the icon stack, the pill and its card, the sheet, Layers, Map
- * data, a legend's head; colors.ts `surfaceTheme`) in `theme` over `style`: the worst contrast of
- * their words (ink and second lines on the plate, raised and pressed fills and on the HUD over
- * every ground of the style, and the "need you" badge's words on its tint) and of their icons,
- * rings and edges (on the plate and on the HUD over those grounds). WCAG AA wants 4.5 and 3.
+ * data, a legend's head, a tooltip; colors.ts `surfaceTheme`) and beside it (the desktop's Today
+ * panel and the phone's tab bar, on the canvas) in `theme` over `style`: the worst contrast of
+ * their words (ink and second lines on the canvas, the plate, raised and pressed fills and on the
+ * HUD over every ground of the style, the "need you" badge's words on its tint, a tooltip's words
+ * on its fill) and of their icons, rings and edges (on the canvas, the plate and on the HUD over
+ * those grounds). WCAG AA wants 4.5 and 3.
  */
 export function floatingContrast(
   theme: Theme,
@@ -91,9 +93,11 @@ export function floatingContrast(
     Math.min(...fore.flatMap((f) => backs.map((b) => contrastRatio(c[f], b))));
   return {
     text: Math.min(
-      worst(['text', 'textSecondary'], [c.plate, c.raised, c.pressed, ...hud]),
+      worst(['text', 'textSecondary'], [c.canvas, c.plate, c.raised, c.pressed, ...hud]),
       contrastRatio(c.warning, c.warningTint),
       contrastRatio(c.onAccent, c.accent),
+      // An icon button's tooltip (the icon stack's, hovered or focused).
+      contrastRatio(c.onTooltip, c.tooltip),
     ),
     icon: worst(
       [
@@ -107,7 +111,7 @@ export function floatingContrast(
         'fresh',
         'stale',
       ],
-      [c.plate, c.raised, ...hud],
+      [c.canvas, c.plate, c.raised, ...hud],
     ),
   };
 }

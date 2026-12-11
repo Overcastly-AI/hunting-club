@@ -78,6 +78,14 @@ export interface ThemeColors {
   readonly mapLine: string;
   /** The dark casing under the property line (the same in both themes). */
   readonly mapCasing: string;
+  /**
+   * A tooltip's fill (an icon button's name on hover or keyboard focus). Daylight: the ink,
+   * inverted. Field and Red light: their raised fill, never a light slab over a night map (UI
+   * Director's review of PR 370, 2026-12-11: Night Scout's stack tooltip was #ECEEEC).
+   */
+  readonly tooltip: string;
+  /** A tooltip's words. */
+  readonly onTooltip: string;
 }
 
 /**
@@ -143,6 +151,8 @@ const MAP_CASING = '#0A0C0B';
 const FIELD = {
   canvas: MAP_CASING,
   plate: '#121614',
+  raised: '#1A1F1C',
+  ink: '#ECEEEC',
   green: '#4ADE80',
   gold: '#F5C04E',
   sky: '#8EC5FF',
@@ -155,11 +165,11 @@ export const darkTheme = {
   colors: {
     canvas: FIELD.canvas,
     plate: FIELD.plate,
-    raised: '#1A1F1C',
+    raised: FIELD.raised,
     pressed: '#232925',
     borderSubtle: '#252B28',
     borderControl: '#6F7A74',
-    text: '#ECEEEC',
+    text: FIELD.ink,
     textSecondary: '#9CA6A0',
     textTertiary: '#8F9993',
     accent: BLAZE,
@@ -186,6 +196,8 @@ export const darkTheme = {
     wind: FIELD.sky,
     mapLine: MAP_LINE,
     mapCasing: MAP_CASING,
+    tooltip: FIELD.raised,
+    onTooltip: FIELD.ink,
   },
   effects: {
     shadowXs: '0 1px 2px rgba(0, 0, 0, 0.4)',
@@ -201,6 +213,8 @@ export const darkTheme = {
 /** Daylight values that more than one token uses. */
 const DAYLIGHT = {
   blue: '#1B5EA6',
+  canvas: '#F6F7F5',
+  ink: '#0E1412',
 } as const;
 
 /**
@@ -210,13 +224,13 @@ const DAYLIGHT = {
 export const lightTheme = {
   colorScheme: 'light',
   colors: {
-    canvas: '#F6F7F5',
+    canvas: DAYLIGHT.canvas,
     plate: WHITE,
     raised: '#EFF1EE',
     pressed: '#E6E9E5',
     borderSubtle: '#E0E4DF',
     borderControl: '#7A847F',
-    text: '#0E1412',
+    text: DAYLIGHT.ink,
     // 7:1 or better on every daylight surface, like body text (DAYLIGHT_BODY_TOKENS).
     textSecondary: '#424D48',
     textTertiary: '#56615B',
@@ -245,6 +259,8 @@ export const lightTheme = {
     wind: DAYLIGHT.blue,
     mapLine: MAP_LINE,
     mapCasing: MAP_CASING,
+    tooltip: DAYLIGHT.ink,
+    onTooltip: DAYLIGHT.canvas,
   },
   effects: {
     shadowXs: '0 1px 2px rgba(0, 0, 0, 0.05)',
@@ -270,7 +286,7 @@ export const redTheme = {
   colors: {
     canvas: RED.canvas,
     plate: RED.plate,
-    raised: '#170505',
+    raised: RED.raised,
     pressed: '#210707',
     borderSubtle: RED.ember,
     borderControl: RED.line,
@@ -300,6 +316,8 @@ export const redTheme = {
     wind: '#D82818',
     mapLine: RED.line,
     mapCasing: RED.canvas,
+    tooltip: RED.raised,
+    onTooltip: RED.ink,
   },
   effects: {
     shadowXs: '0 1px 2px rgba(0, 0, 0, 0.5)',
@@ -426,6 +444,8 @@ export const THEME_CONTRAST_RULES: readonly ContrastRule[] = [
   { foreground: 'info', backgrounds: ['infoTint'], kind: 'text' },
   // Ask for a Hand's second line ("Pings club members") is ink on the gold wash.
   { foreground: 'text', backgrounds: ['warningTint'], kind: 'text' },
+  // A tooltip's words on its fill.
+  { foreground: 'onTooltip', backgrounds: ['tooltip'], kind: 'text' },
 ];
 
 /** Grey at `level` (0 to 1) as #RRGGBB: white under raster-brightness-max. */

@@ -103,6 +103,7 @@ import { describeMeshStatus } from './meshStatus';
 import type { Bounds } from './tiles';
 import { flyToPosition, initialViewOf, moveCameraTo } from './resetCamera';
 import { useLayerChoices } from './useLayerChoices';
+import { usePublishTabBarMapSurface } from '../navigation/tabBarTheme';
 import { placeOf, zoneOnlyWords } from './place';
 import { mapLabels, splitPropertyNames } from './mapLabels';
 import { savedAreasOf, viewNotSaved } from './mapPacks';
@@ -614,6 +615,8 @@ export function MapScreen({
   const drawnIn = { theme: styleTheme, basemap: choices.basemap };
   // The screen's own fill (where a sliding sheet shows it) in the surfaces' theme, as they are.
   const surfaces = useSurfaceThemes(drawnIn)!;
+  // The tab bar under the map in the same theme (Red light's reds, not a light strip).
+  usePublishTabBarMapSurface(surfaces.theme);
 
   return (
     <View

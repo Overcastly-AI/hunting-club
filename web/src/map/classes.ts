@@ -25,9 +25,12 @@ export const clubViewGrid =
 /** My club's map in that frame: the whole view under the sheet, the left pane beside the panel. */
 export const clubMapPlace = 'absolute inset-0 lg:relative lg:inset-auto lg:min-h-0';
 
-/** My club's side panel on a desktop, beside the map. */
+/**
+ * My club's side panel on a desktop, beside the map: in the surfaces' theme (its `data-theme`), so
+ * its own words take that theme's ink, not the page's they would inherit.
+ */
 export const clubPanel =
-  'flex min-h-0 flex-col overflow-y-auto overscroll-contain border-l border-border bg-background';
+  'flex min-h-0 flex-col overflow-y-auto overscroll-contain border-l border-border bg-background text-foreground';
 
 /**
  * The bottom sheet's frame (MapSheet, and the loading placeholder's): `card`, radius 12 at the
