@@ -4,21 +4,22 @@
 // club map editor) and the web's (clubLayers.ts). A subpath of its own
 // (@huntclub/shared/clubLayers), not in the index: it reads the design tokens' colours, which the
 // Lambdas' builds never need.
-import { mapPictures, zoneOutline, type MapPicture } from '@huntclub/design/colors';
+import { stylePictures, zoneOutline, type MapPicture } from '@huntclub/design/colors';
 import type { ThemeName } from '@huntclub/design/basemaps';
 import { mapChrome } from '@huntclub/design/mapChrome';
 
 import { edgeDashes, type DashLayout, type EdgeDash } from './edgeDashes';
 import type { BasemapBase } from './mapLayers';
-import { stylePalette, type MapStyleLayer } from './mapStyle';
+import { styleIdFor, stylePalette, type MapStyleLayer } from './mapStyle';
 
 /**
- * The picture the club's own marks draw in on a map: its theme's (`mapPictures`), with the
- * style's own zone colours where it has them (Night Scout's, UI review 2026-12-08: the light band
- * made the dark map's zones look styled for a light one). The app's and the web's maps alike.
+ * The picture everything drawn on a map takes (the club's marks, every word and its halo, the
+ * footer line): its style's (`stylePictures`), with the style's own zone colours where it has
+ * them (Night Scout's, UI review 2026-12-08: the light band made the dark map's zones look styled
+ * for a light one). The app's and the web's maps alike.
  */
-export function clubMarkPicture(base: BasemapBase, theme: ThemeName): MapPicture {
-  const picture = mapPictures[theme];
+export function mapStylePicture(base: BasemapBase, theme: ThemeName): MapPicture {
+  const picture = stylePictures[styleIdFor(base, theme)];
   const { zone, propertyLine } = stylePalette(base, theme);
   if (!zone && !propertyLine) return picture;
   return {

@@ -148,6 +148,8 @@ export interface MapPicture {
   readonly text: string;
   /** The 3 px outline behind every word on the map. */
   readonly halo: string;
+  /** A quieter word on the same halo (a closed stand's name on the web). */
+  readonly quiet: string;
   /**
    * The translucent backing behind the footer's scale bar and its length, so they read where
    * place labels run under them: `halo` at MAP_BACKING_ALPHA (#RRGGBBAA). The footer takes it,
@@ -181,6 +183,7 @@ export interface MapPicture {
 const FIELD_PICTURE: MapPicture = {
   text: colors.text,
   halo: colors.mapHalo,
+  quiet: colors.textSecondary,
   backing: withAlpha(colors.mapHalo, MAP_BACKING_ALPHA),
   you: colors.accent,
   youRing: '#FFFFFF',
@@ -197,6 +200,7 @@ const red = redTheme.colors;
 const RED_LIGHT_PICTURE: MapPicture = {
   text: red.text,
   halo: red.mapCasing,
+  quiet: red.textSecondary,
   backing: withAlpha(red.mapCasing, MAP_BACKING_ALPHA),
   you: red.accent,
   youRing: red.mapCasing,
@@ -251,6 +255,7 @@ const LIGHT_PAPER_PICTURE: MapPicture = {
   ...FIELD_PICTURE,
   text: light.text,
   halo: light.plate,
+  quiet: light.textSecondary,
   backing: withAlpha(light.plate, MAP_BACKING_ALPHA),
 };
 

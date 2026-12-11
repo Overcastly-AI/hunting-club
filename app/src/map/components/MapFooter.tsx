@@ -81,9 +81,7 @@ export function MapFooter({
               style={styles.info}
             >
               {fit.form === 'collapsed' ? (
-                <HaloText picture={picture} style={styles.credit}>
-                  {CREDIT_WORDS.mark}
-                </HaloText>
+                <HaloText style={styles.credit}>{CREDIT_WORDS.mark}</HaloText>
               ) : null}
               <Info size={INFO_ICON} color={picture.text} />
             </Pressable>
@@ -97,9 +95,8 @@ export function MapFooter({
 /** One line of the credit. */
 function CreditText({ line }: { line: string }) {
   const styles = useStyles();
-  const picture = useStylePicture();
   return (
-    <HaloText testID="map-credit" picture={picture} style={styles.credit}>
+    <HaloText testID="map-credit" style={styles.credit}>
       {line}
     </HaloText>
   );

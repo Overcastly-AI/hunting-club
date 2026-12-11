@@ -34,9 +34,7 @@ export function ScaleBar({ lat, zoom }: { lat: number; zoom: number }) {
         <View style={[styles.tick, styles.left, ink]} />
         <View style={[styles.tick, styles.right, ink]} />
       </View>
-      <HaloText picture={picture} style={styles.label}>
-        {label}
-      </HaloText>
+      <HaloText style={styles.label}>{label}</HaloText>
     </View>
   );
 }

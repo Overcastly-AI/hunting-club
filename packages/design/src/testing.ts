@@ -57,15 +57,19 @@ export const footerContrast = (footer: FooterColors, style: BasemapStyleId) =>
     ),
   );
 
+/** A word on the map as drawn: its ink and its halo (a stand's, zone's or property's name). */
+export type WordColors = Pick<MapPicture, 'text' | 'halo'>;
+
 /**
- * Whether the footer matches its style: a dark style (the aerial, Night Scout, Red light) a dark
- * backing and halo under light words, light paper (Topo) a light one under dark words.
+ * Whether a word on the map matches its style: on a dark style (the aerial, Night Scout, Red
+ * light) light ink on a dark halo, on light paper (Topo) dark ink on a light one.
  */
-export const footerMatchesStyle = (footer: FooterColors, style: BasemapStyleId) => {
+export const wordMatchesStyle = (word: WordColors, style: BasemapStyleId) => {
   const dark = !basemapPalettes[style].light;
-  return (
-    isDark(footer.backing.slice(0, 7)) === dark &&
-    isDark(footer.halo) === dark &&
-    isDark(footer.text) === !dark
-  );
+  return isDark(word.halo) === dark && isDark(word.text) === !dark;
 };
+
+/** Whether the footer matches its style: its words, and a backing as dark or light as their halo. */
+export const footerMatchesStyle = (footer: FooterColors, style: BasemapStyleId) =>
+  wordMatchesStyle(footer, style) &&
+  isDark(footer.backing.slice(0, 7)) === !basemapPalettes[style].light;

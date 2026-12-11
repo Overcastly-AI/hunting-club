@@ -38,6 +38,7 @@ import {
   zoneOutline,
   mapPictures,
   darkTheme,
+  stylePictures,
   fontSize,
   fontWidth,
   formatCoverage,
@@ -1623,18 +1624,18 @@ describe('stand labels', () => {
     expect(labelled()).toHaveLength(0);
   });
 
-  it('draw no box: 13 px semibold theme text on a 3 px plate halo, beside a 28 px marker, in a 48 px target', async () => {
+  it("draw no box: 13 px semibold text on the map style's 3 px halo, beside a 28 px marker, in a 48 px target", async () => {
     await showMap({ stands: [openStandFixture] });
     await fireEvent(map(), 'regionDidChange', region({ zoom: 16, center: [-77.8501, 40.8] }));
     const { text, marker, halo } = { ...mapChrome.labels, halo: mapChrome.labels.text.halo };
     const name = flat(screen.getByText('Ridge Stand'));
-    expect([name.fontSize, name.color]).toEqual([text.size, darkTheme.colors[text.color]]);
+    expect([name.fontSize, name.color]).toEqual([text.size, stylePictures.hybrid.text]);
     expect(name.fontFamily).toBe(UI_FONT_FACES[text.weight]);
     expect(name.fontSize).toBeGreaterThanOrEqual(13);
     // The halo: the name again in the plate colour, filling the 3 px around it (two rings of
     // copies, at half the halo and at the halo), hidden from screen readers.
     const copies = byId('stand-label').queryAll(
-      (n) => n.type === 'Text' && flat(n).color === darkTheme.colors[text.haloColor],
+      (n) => n.type === 'Text' && flat(n).color === stylePictures.hybrid.halo,
     );
     const radii = copies.map((copy) => Math.hypot(num(flat(copy).left), num(flat(copy).top)));
     expect(copies).toHaveLength(HALO_STEPS.length);

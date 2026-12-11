@@ -355,17 +355,16 @@ describe("the club map's zone names (placeMapLabels, as in the app)", () => {
     expect(Math.abs(centreY! - free)).toBeLessThanOrEqual(mapChrome.labels.zone.maxShift);
   });
 
-  it("draws zone names like stand names (no box, the theme's text on the map's halo), letter-spaced", () => {
+  it("draws zone names like stand names (no box, the map style's ink on its halo), letter-spaced", () => {
     draw([SOUTH]);
     const zone = document.querySelector(slot('zoneLabel'))!;
     const stand = drawStands(1000, 600)[0]!.querySelector(slot('standLabel'))!;
-    // One halo for both (haloText: the theme's text over the plate's halo, paint-order stroke).
+    // One halo for both (haloText: the map style's ink over its halo, paint-order stroke).
     for (const label of [zone, stand])
       for (const name of haloText.split(' ')) expect(label.classList).toContain(name);
     // A zone's name is the letter-spaced zone style, a stand's the map label style.
     expect(zone.classList).toContain('text-zone-label');
     expect(stand.classList).toContain('text-map-label');
     expect(mapChrome.labels.zone.letterSpacing).toBe(0.06);
-    expect(mapChrome.labels.text).toMatchObject({ color: 'text', haloColor: 'plate' });
   });
 });

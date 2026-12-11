@@ -143,7 +143,7 @@ export function MapLegend(props: {
 }
 
 /**
- * Stops' colours as `size` px squares in a row, edged in the map text's colour: one beside its
+ * Stops' colours as `size` px squares in a row, edged in the map style's ink (`--map-style-text`): one beside its
  * words when open, the whole strip on the folded line. The colours are the layer's tokens (map
  * data, not theme colours), set as SVG attributes.
  */
@@ -168,7 +168,7 @@ function Swatches(props: { stops: readonly LegendStop[]; size: number; className
         height={size - 2}
         fill="none"
         strokeWidth={2}
-        className="stroke-foreground"
+        className="stroke-(--map-style-text)"
       />
     </svg>
   );

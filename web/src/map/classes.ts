@@ -58,34 +58,27 @@ const haloStroke =
 const haloShadow =
   '[text-shadow:0_0_var(--map-chrome-label-halo)_var(--halo),0_0_var(--map-chrome-label-halo)_var(--halo),0_0_var(--map-chrome-label-halo)_var(--halo)]';
 
-/** Map text over the imagery (redesign spec 2, map label): the plate's halo behind the fill. */
-export const haloText = cn('fill-foreground stroke-map-halo', haloStroke);
+/**
+ * Words drawn on the map (redesign spec 2, map label: stand, zone and property names, the footer
+ * line): the map style's picture's ink over its halo (`--map-style-text` on `--map-style-halo`,
+ * design css.ts MAP_STYLE_PICTURE_VARIABLES), never the page's theme, so Night Scout's and Red
+ * light's names are light on dark (in its reds) on a daylight page too, as the app draws them (UI
+ * Director's reviews, 2026-12-11).
+ */
+export const haloText = cn('fill-(--map-style-text) stroke-(--map-style-halo)', haloStroke);
 
 /**
- * The footer line's words (the scale's length, the credit) on the same halo as `haloText`, in the
- * map style's picture (`--map-style-text` on `--map-style-halo`, design css.ts
- * MAP_STYLE_PICTURE_VARIABLES), never the page's theme: Night Scout's light words on a dark halo
- * in the daylight theme too, as the app draws them (UI Director's review of #367, 2026-12-11).
+ * Map words that are HTML (a legend's, which wrap; the credit's "©"), on the same halo as
+ * `haloText`: the style's halo blurred `mapChrome.labels.text.halo` px around its ink, laid three
+ * deep so it reads over any imagery, as the app's map text does.
  */
-export const styleHaloText = cn('fill-(--map-style-text) stroke-(--map-style-halo)', haloStroke);
-
-/**
- * Map text that is HTML (a legend's words, which wrap), on the same halo as `haloText`: the plate's
- * colour blurred `mapChrome.labels.text.halo` px around the foreground ink, laid three deep so it
- * reads over any imagery, as the app's map text does. The halo is the theme's `--map-halo` itself:
- * the older global `--color-map-halo` (the app's fixed dark halo) shadows Tailwind's of that name,
- * and drew daylight's dark words on a dark halo.
- */
-export const haloHtmlText = cn('text-foreground [--halo:var(--map-halo)]', haloShadow);
-
-/** The footer's HTML words (the credit's "©" and info button) in the map style's picture, as `styleHaloText`. */
-export const styleHaloHtmlText = cn(
+export const haloHtmlText = cn(
   'text-(--map-style-text) [--halo:var(--map-style-halo)]',
   haloShadow,
 );
 
-/** A legend swatch's halo: the same themed halo, around the square. */
-export const haloSwatch = 'drop-shadow-[0_0_var(--map-chrome-label-halo)_var(--map-halo)]';
+/** A legend swatch's halo: the same halo, around the square. */
+export const haloSwatch = 'drop-shadow-[0_0_var(--map-chrome-label-halo)_var(--map-style-halo)]';
 
 /**
  * Chrome that is fully gone while the map moves (`data-moving` on the map) or under a full sheet

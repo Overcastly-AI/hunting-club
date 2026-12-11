@@ -312,22 +312,16 @@ export const mapChrome = {
      */
     standGap: 10,
     /**
-     * The label itself: no box, just the name over a halo. Colours are theme tokens: light text
-     * on a dark halo in the dark theme, dark text on a light halo in daylight.
+     * The label itself: no box, just the name over a halo. Its colours are the map style's
+     * picture's `text` on its `halo` (colors.ts `stylePictures`), never the page's or app's theme:
+     * light on dark on the aerial, Night Scout and (in its reds) Red light, dark on light on Topo's
+     * paper (UI Director's review, 2026-12-11).
      */
     text: {
       size: fontSize.mapLabelMin,
       weight: fontWeight.semiBold,
       /** The halo's width around each glyph, px (redesign spec 2: 3 px; `sizes.mapHaloWidth`). */
       halo: sizes.mapHaloWidth,
-      color: 'text',
-      haloColor: 'plate',
-    } as const satisfies {
-      size: number;
-      weight: number;
-      halo: number;
-      color: ThemeColorToken;
-      haloColor: ThemeColorToken;
     },
     /**
      * A zone's name: drawn like a stand's label (13 px semibold on the 3 px halo), letter-spaced

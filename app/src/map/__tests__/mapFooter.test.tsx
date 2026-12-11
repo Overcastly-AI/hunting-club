@@ -1,8 +1,16 @@
 // The map's footer line (UI Director's review, 2026-12-10, as on the web): the scale bar and its
 // length on the map picture's translucent backing, the credit on one line `footer.gap` px clear of
 // it, and on a narrow phone the credit collapsed to "©" and its info button (a 48 px target).
-import { mapChrome, mapPictures, MIN_TEXT_CONTRAST, sizes, stylePictures } from '@huntclub/design';
-import { footerContrast, footerMatchesStyle } from '@huntclub/design/testing';
+import {
+  contrastRatio,
+  mapChrome,
+  mapPictures,
+  MIN_TEXT_CONTRAST,
+  sizes,
+  stylePictures,
+  uiThemes,
+} from '@huntclub/design';
+import { footerContrast, footerMatchesStyle, wordMatchesStyle } from '@huntclub/design/testing';
 import {
   CREDIT_FIT,
   CREDIT_WORDS,
@@ -18,10 +26,12 @@ import { render, screen } from '@testing-library/react-native';
 import { StyleSheet } from 'react-native';
 
 import { inTheme } from '../../test-utils/themeAudit';
+import { openStandFixture } from '../../test-utils/mapFixtures';
 import { MapFooter } from '../components/MapFooter';
+import { OpenStandMarker } from '../components/OpenStandMarker';
 import { SCALE_BACKING, ScaleBar } from '../components/ScaleBar';
 import { mapScaleBar, SCALE_BAR_MAX_WIDTH } from '../geo';
-import { MapStyleThemeProvider } from '../mapStyleTheme';
+import { MapGround, MapStyleThemeProvider } from '../mapStyleTheme';
 
 const AT = { lat: 40.79, zoom: 15.5 };
 const scale = () => StyleSheet.flatten(screen.getByLabelText(/^Scale: bar is/).props.style);
@@ -107,6 +117,42 @@ describe.each(['dark', 'light'] as const)('the footer in the %s app theme', (app
       }
       expect(footerMatchesStyle(drawn, style)).toBe(true);
       expect(footerContrast(drawn, style)).toBeGreaterThanOrEqual(MIN_TEXT_CONTRAST);
+    },
+  );
+
+  // UI Director, 2026-12-11: stand names in Red light by day kept the page's white halo. Every word
+  // on the map (stand, zone, property and shape names, hunters' and help labels: `MapLabel`) is
+  // the style's ink on its halo; the stand's plate on the ground is the style's theme.
+  it.each(MAP_STYLES.map((entry) => [entry.label, entry] as const))(
+    "writes a stand's name on %s in that style's picture, its plate in the style's theme",
+    async (_label, entry) => {
+      const choices = chooseMapStyle(DEFAULT_LAYER_CHOICES, entry.id);
+      const theme = mapTheme(choices.styleTheme, appTheme);
+      await render(
+        await inTheme(
+          <MapStyleThemeProvider value={{ theme, basemap: choices.basemap }}>
+            <MapGround>
+              <OpenStandMarker stand={openStandFixture} />
+            </MapGround>
+          </MapStyleThemeProvider>,
+          appTheme,
+        ),
+      );
+      const style = mapStyleIdOf(choices, appTheme);
+      const picture = stylePictures[style];
+      const colourOf = (node: ReturnType<typeof screen.getByText>) =>
+        StyleSheet.flatten(node.props.style).color as string;
+      const name = await screen.findByText(openStandFixture.name);
+      const copies = screen
+        .getAllByText(openStandFixture.name, { includeHiddenElements: true })
+        .filter((node) => node !== name);
+      const drawn = { text: colourOf(name), halo: colourOf(copies[0]!) };
+      expect(drawn).toEqual({ text: picture.text, halo: picture.halo });
+      expect(new Set(copies.map(colourOf))).toEqual(new Set([picture.halo]));
+      expect(wordMatchesStyle(drawn, style)).toBe(true);
+      expect(contrastRatio(drawn.text, drawn.halo)).toBeGreaterThanOrEqual(MIN_TEXT_CONTRAST);
+      const plate = StyleSheet.flatten(screen.getByTestId('stand-square').props.style);
+      expect(plate.backgroundColor).toBe(uiThemes[theme].colors.card);
     },
   );
 });

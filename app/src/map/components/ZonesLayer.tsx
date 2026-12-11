@@ -16,7 +16,7 @@ import { useMemo } from 'react';
 import { Pressable } from 'react-native';
 
 import { sizes } from '../../theme';
-import { useClubMarkPicture } from '../mapStyleTheme';
+import { useStylePicture } from '../mapStyleTheme';
 import type { ZoneLabel, LabelledZone } from '../mapLabels';
 import { MapLabel } from './MapLabel';
 
@@ -76,7 +76,7 @@ export function ZonesLayer({
     }),
     [zones],
   );
-  const picture = useClubMarkPicture().zone;
+  const picture = useStylePicture().zone;
   if (shapes.features.length === 0) return null;
   const layers = zoneLayers(id, picture, { onLight, opacity });
   return (

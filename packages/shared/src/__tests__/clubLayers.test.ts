@@ -2,7 +2,7 @@ import { basemapPalettes } from '@huntclub/design/basemaps';
 import { mapPictures } from '@huntclub/design/colors';
 import { mapChrome } from '@huntclub/design/mapChrome';
 
-import { clubMarkPicture, propertyLineLayers } from '../clubLayers';
+import { mapStylePicture, propertyLineLayers } from '../clubLayers';
 
 describe('the property line paint (web and app alike)', () => {
   const { width, casing } = mapChrome.lines.property;
@@ -46,14 +46,14 @@ describe('the property line paint (web and app alike)', () => {
   it("is dimmed on Night Scout by the style's own token (UI review 2026-12-09), on no other", () => {
     const dim = basemapPalettes.nightScout.propertyLine!.opacity;
     expect(dim).toBeCloseTo(0.6);
-    const night = propertyLineLayers('l', clubMarkPicture('paper', 'dark').line);
+    const night = propertyLineLayers('l', mapStylePicture('paper', 'dark').line);
     for (const layer of night) expect(layer.paint!['line-opacity']).toBe(dim);
     for (const [base, theme] of [
       ['imagery', 'dark'],
       ['paper', 'light'],
       ['paper', 'red'],
     ] as const)
-      for (const layer of propertyLineLayers('l', clubMarkPicture(base, theme).line))
+      for (const layer of propertyLineLayers('l', mapStylePicture(base, theme).line))
         expect(layer.paint).not.toHaveProperty('line-opacity');
   });
 });

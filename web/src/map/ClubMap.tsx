@@ -128,7 +128,7 @@ import {
   propertyOfLabelId,
   PROPERTY_PICK,
 } from '@huntclub/shared';
-import { clubMarkPicture } from '@huntclub/shared/clubLayers';
+import { mapStylePicture } from '@huntclub/shared/clubLayers';
 import { Badge } from '@huntclub/ui/components/badge';
 import { Button } from '@huntclub/ui/components/button';
 import { ButtonGroup, ButtonGroupSeparator } from '@huntclub/ui/components/button-group';
@@ -179,6 +179,8 @@ import {
 } from 'lucide-react';
 import {
   Children,
+  createContext,
+  useContext,
   useEffect,
   useId,
   useLayoutEffect,
@@ -208,7 +210,7 @@ import {
   type MountGround,
 } from './engine';
 import { onPackUnreadable, packSource, type ReadyPack } from './packProtocol';
-import { haloText, mapBox, mapFade, styleHaloHtmlText, styleHaloText } from './classes';
+import { haloHtmlText, haloText, mapBox, mapFade } from './classes';
 import { MapLegend } from './MapLegend';
 import { PlaceSearch } from './PlaceSearch';
 import {
@@ -1100,8 +1102,9 @@ export function ClubMap(props: {
               ) : null;
             })()
           : null}
-        {projection && props.overlay
-          ? props.overlay({
+        {projection && props.overlay ? (
+          <GroundTheme.Provider value={theme}>
+            {props.overlay({
               projection,
               width,
               height,
@@ -1110,8 +1113,9 @@ export function ClubMap(props: {
                 (insets.left + width - insets.right) / 2,
                 (insets.top + height - insets.bottom) / 2,
               ],
-            })
-          : null}
+            })}
+          </GroundTheme.Provider>
+        ) : null}
         {props.children}
         {interactive && projection && !props.editing ? (
           <MapControls
@@ -1945,7 +1949,7 @@ function groundOf(
     ? buildMapStyle(layers, { theme, clubPacks, ...(tilted ? { tilted } : {}) })
     : packStyle(base, { theme, clubPacks, ...(backdrop ? { opacity: opacity.backdrop } : {}) });
   return {
-    style: withClubLayers(style, { ...club, light, picture: clubMarkPicture(base, club.theme) }),
+    style: withClubLayers(style, { ...club, light, picture: mapStylePicture(base, club.theme) }),
     light,
     packBasemap: drawn[0] ? basemapBySource(drawn[0].source) : undefined,
   };
@@ -2431,7 +2435,7 @@ function MapFooter(props: {
               <text
                 x={labelX}
                 y={0}
-                className={cn(styleHaloText, 'text-small font-medium tabular-nums')}
+                className={cn(haloText, 'text-small font-medium tabular-nums')}
               >
                 {scale.label}
               </text>
@@ -2443,7 +2447,7 @@ function MapFooter(props: {
               data-credit={credit.fit.form}
               x={credit.left}
               y={0}
-              className={cn(styleHaloText, 'text-small font-medium')}
+              className={cn(haloText, 'text-small font-medium')}
             >
               {lines.map((line, i) => (
                 <tspan key={i} x={credit.left} y={-(lines.length - 1 - i) * CREDIT_LINE_HEIGHT}>
@@ -2529,7 +2533,7 @@ function CreditInfo(props: { credits: readonly CreditId[]; collapsed: boolean; l
             aria-label={CREDIT_WORDS.button}
             className={cn(
               'flex size-12 items-center justify-center gap-0.5 text-small font-medium',
-              styleHaloHtmlText,
+              haloHtmlText,
               focusRing,
             )}
           >
@@ -2636,9 +2640,12 @@ export function MapLayer(props: {
   children: ReactNode;
 }) {
   const { width, height } = props;
+  const theme = useContext(GroundTheme);
   return (
     <svg
       data-slot={MAP_SLOTS.layer}
+      // Drawn on the ground, so in the map style's theme, as the ground's marks are.
+      {...(theme ? { [THEME_ATTRIBUTE]: theme } : {})}
       className="pointer-events-none absolute inset-0 block"
       width={width}
       height={height}
@@ -2650,6 +2657,12 @@ export function MapLayer(props: {
     </svg>
   );
 }
+
+/**
+ * The map style's theme (shared `mapTheme`) for what an editor draws on the ground (MapLayer: its
+ * corners, handles and cross), as the ground's own marks take it (`THEME_ATTRIBUTE`).
+ */
+const GroundTheme = createContext<ThemeName | null>(null);
 
 /** A map target (a stand, a zone's name, a corner): it takes taps, and focus rings its 48 px square. */
 export const mapTarget = 'group/target pointer-events-auto cursor-pointer outline-none';
@@ -2932,7 +2945,7 @@ function Stand(props: {
           className={cn(
             haloText,
             'pointer-events-none text-map-label',
-            !stand.active && 'fill-muted-foreground',
+            !stand.active && 'fill-(--map-style-quiet)',
           )}
           x={(label.offset + LABEL.text.halo).toFixed(1)}
           y={(label.dy + LABEL_BASELINE).toFixed(1)}

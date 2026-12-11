@@ -1,31 +1,26 @@
-import type { MapPicture } from '@huntclub/design';
 import { Text, type TextProps } from 'react-native';
 
-import { makeUiStyles, mapPictureOf, mapTextHalo, uiText, useTextScale } from '../../theme';
+import { makeUiStyles, mapTextHalo, uiText, useTextScale } from '../../theme';
+import { useStylePicture } from '../mapStyleTheme';
 
 /**
- * Text drawn on the map: at least 13 px in the map's ink on its halo (in red light, both reds).
- * Follows the text size up to 200%, then stops so markers stay on the map. `picture`: another
- * picture's ink and halo than the app theme's (the footer line's, its map style's).
+ * Text drawn on the map: at least 13 px in the map style's ink on its halo (`useStylePicture`:
+ * Red light's reds, light on dark on the aerial and Night Scout, dark on light on Topo's paper),
+ * never the app theme's. Follows the text size up to 200%, then stops so markers stay on the map.
  */
-export function HaloText({ style, picture, ...props }: TextProps & { picture?: MapPicture }) {
+export function HaloText({ style, ...props }: TextProps) {
   const styles = useStyles();
+  const picture = useStylePicture();
   const { maxMultiplier } = useTextScale();
   return (
     <Text
       maxFontSizeMultiplier={maxMultiplier}
       {...props}
-      style={[
-        styles.text,
-        picture ? { color: picture.text } : null,
-        style,
-        picture ? mapTextHalo(picture) : styles.halo,
-      ]}
+      style={[styles.text, { color: picture.text }, style, mapTextHalo(picture)]}
     />
   );
 }
 
-const useStyles = makeUiStyles((ui) => ({
-  text: { ...uiText('mapLabel'), color: mapPictureOf(ui).text },
-  halo: mapTextHalo(mapPictureOf(ui)),
+const useStyles = makeUiStyles(() => ({
+  text: uiText('mapLabel'),
 }));

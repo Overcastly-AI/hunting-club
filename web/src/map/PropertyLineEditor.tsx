@@ -264,11 +264,12 @@ export function Cross(props: { at: [number, number] }) {
   const d = `M${x - CROSS} ${y} H${x + CROSS} M${x} ${y - CROSS} V${y + CROSS}`;
   return (
     <g aria-hidden="true" className="fill-none">
-      <path d={d} className="stroke-map-halo" strokeWidth={CROSS_WIDTH + 2 * HALO} />
+      {/* The map style's ink on its halo, as the map's words (UI Director, 2026-12-11). */}
+      <path d={d} className="stroke-(--map-style-halo)" strokeWidth={CROSS_WIDTH + 2 * HALO} />
       <path
         data-slot={MAP_SLOTS.drawCross}
         d={d}
-        className="stroke-foreground"
+        className="stroke-(--map-style-text)"
         strokeWidth={CROSS_WIDTH}
       />
     </g>

@@ -202,7 +202,7 @@ describe('mapChrome spec', () => {
     expect(css).toMatch(/prefers-reduced-motion[^}]*--map-chrome-fade: 0ms/);
   });
 
-  it('draws stand labels as 13px semibold text on a 3px themed halo, 6px from a 28px marker', () => {
+  it('draws stand labels as 13px semibold text on a 3px halo, 6px from a 28px marker', () => {
     const { marker, gap, text, maxHeight } = mapChrome.labels;
     expect(text.size).toBe(fontSize.mapLabelMin);
     expect(text.size).toBeGreaterThanOrEqual(13);
@@ -214,21 +214,8 @@ describe('mapChrome spec', () => {
     expect(marker).toBe(28);
     expect(marker).toBeLessThan(sizes.minTapTarget);
     expect(text.size + 2 * text.halo).toBeLessThanOrEqual(maxHeight);
-    const vars = mapChromeVariables();
-    expect(vars['--map-chrome-label-color']).toBe('var(--theme-text)');
-    expect(vars['--map-chrome-label-halo-color']).toBe('var(--theme-plate)');
-    // Light on dark in the dark theme, dark on light in daylight; readable either way.
-    for (const theme of [themes.dark, themes.light]) {
-      const ink = theme.colors[text.color];
-      const halo = theme.colors[text.haloColor];
-      expect(contrastRatio(ink, halo)).toBeGreaterThanOrEqual(7);
-    }
-    expect(contrastRatio(themes.dark.colors[text.color], '#000000')).toBeGreaterThan(
-      contrastRatio(themes.dark.colors[text.haloColor], '#000000'),
-    );
-    expect(contrastRatio(themes.light.colors[text.color], '#000000')).toBeLessThan(
-      contrastRatio(themes.light.colors[text.haloColor], '#000000'),
-    );
+    // No theme colour of its own: the map style's picture draws it (`stylePictures`, below).
+    expect(mapChrome.labels.text).not.toHaveProperty('color');
   });
 });
 
@@ -297,12 +284,19 @@ describe("the footer's scale backing (UI Director's review, 2026-12-10)", () => 
     }
   });
 
-  it('draws Red light in its reds, Topo on a light plate, the aerial and Night Scout on a dark one', () => {
-    expect(stylePictures.redLight).toBe(mapPictures.red);
-    expect(stylePictures.hybrid).toBe(mapPictures.dark);
-    expect(stylePictures.nightScout).toBe(mapPictures.dark);
-    expect(isDark(stylePictures.topo.backing.slice(0, 7))).toBe(false);
-    expect(stylePictures.topo.text).toBe(themes.light.colors.text);
+  // UI Director's review, 2026-12-11: stand names in Red light by day kept daylight's white
+  // halo. Every word drawn on a map (stand, zone and property names, legend stops) is the
+  // style's text on its halo, so it reads wherever the halo is.
+  it.each(BASEMAP_STYLE_IDS)('draws the names on %s at 7:1 or better on their halo', (style) => {
+    const picture = stylePictures[style];
+    expect(contrastRatio(picture.text, picture.halo)).toBeGreaterThanOrEqual(
+      style === 'redLight' ? MIN_TEXT_CONTRAST : 7,
+    );
+  });
+
+  it.each(BASEMAP_STYLE_IDS)("draws a closed stand's quieter name on %s at 4.5:1", (style) => {
+    const { quiet, halo } = stylePictures[style];
+    expect(contrastRatio(quiet, halo)).toBeGreaterThanOrEqual(MIN_TEXT_CONTRAST);
   });
 });
 

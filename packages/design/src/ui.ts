@@ -92,7 +92,7 @@ export type UiColorName =
   | (typeof UI_EFFECT_VARIABLES)[(typeof UI_EFFECT_COLORS)[number]];
 /**
  * A theme token's own shadcn name (its first variable), e.g. `textSecondary` is `muted-foreground`:
- * for a token the shared specs name (`mapChrome.labels.text.color`), read from the app's `ui.colors`.
+ * for a token the shared specs name (`mapChrome.legend.head`'s), read from the app's `ui.colors`.
  */
 export const uiColorName = <T extends ThemeColorToken>(
   token: T,
@@ -540,6 +540,9 @@ export function uiThemeCss(): string {
     block(`:root,\n${attr('dark')}`, { ...dark, '--radius': `${uiRadius.base}px` }),
     `@media (prefers-color-scheme: light) {\n${block(`:root:not(${attr('dark')})`, light, '  ')}\n}`,
     block(attr('light'), light),
+    // Never a page's theme on the web: red light's tokens where a map is drawn in it (the ground
+    // and an editor's layer under the map style's data-theme: the stands' plates and icons).
+    block(attr('red'), themeDeclarations(themes.red)),
     block(':root', sizeDeclarations('desktop')),
     `@media ${TOUCH_MEDIA} {\n${block(':root', touchOverrides(), '  ')}\n}`,
     `@media ${PHONE_MEDIA} {\n${block(':root', phoneOverrides(), '  ')}\n}`,
