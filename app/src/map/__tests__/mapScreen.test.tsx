@@ -34,6 +34,8 @@ import {
   propertyLinePolygon,
   PUBLIC_LAND_LAYERS,
   switchOverlay,
+  OPACITY_STEPS,
+  OPACITY_STEP_LABELS,
 } from '@huntclub/shared';
 import { propertyLineLayers, ZONE_OCCUPIED_PROP } from '@huntclub/shared/clubLayers';
 import {
@@ -1349,6 +1351,47 @@ describe('public land and its legend', () => {
     return button;
   };
 
+  // UAT 2026-12-11 (runs 209-215): on Hybrid with public land on, Legend beside the steps
+  // squeezed them until "Medium" broke as "Mediu / m". The steps take the row's whole width, each
+  // label on one line, and Legend sits on its own line under them, every target 48 px.
+  it("lays out public land's steps across the row, Legend under them, no step wrapping", async () => {
+    const layers = switchOverlay(
+      chooseBasemap(DEFAULT_LAYER_CHOICES, 'hybrid'),
+      'publicLand',
+      true,
+    );
+    await showMap({ ground: GROUND, layers });
+    await openLayers();
+    const steps = screen.getByTestId('layer-opacity-publicLand');
+    const legend = screen.getByTestId('layer-legend-publicLand');
+    // A column: the steps stretched across it, Legend at its start under them.
+    const column = flat(steps.parent!);
+    expect(column.flexDirection ?? 'column').toBe('column');
+    expect(column.alignItems).toBe('stretch');
+    expect(flat(steps).alignSelf).toBe('stretch');
+    expect(flat(steps).flex).toBeUndefined();
+    expect(flat(legend).alignSelf).toBe('flex-start');
+    expect(steps.parent!.children.indexOf(legend)).toBeGreaterThan(
+      steps.parent!.children.indexOf(steps),
+    );
+    // The steps share the row's whole width, nothing beside them, each an equal share (no
+    // line cap: text outside the map may still grow and wrap at the largest text sizes, the
+    // accessibility rule); every target 48 px, Legend's too.
+    const tabs = OPACITY_STEPS.map((step) =>
+      within(steps).getByRole('tab', { name: OPACITY_STEP_LABELS[step] }),
+    );
+    for (const tab of tabs) {
+      expect(flat(tab).flex).toBe(1);
+      expect(hitHeight(tab)).toBeGreaterThanOrEqual(sizes.minTapTarget);
+    }
+    const [list] = steps.queryAll(
+      (n) => n.props.accessibilityRole === 'tablist' && typeof n.type === 'string',
+    );
+    expect(flat(list!).alignSelf).toBe('stretch');
+    const button = within(legend).getByRole('button', { name: LEGEND_WORDS.show });
+    expect(hitHeight(button)).toBeGreaterThanOrEqual(sizes.minTapTarget);
+  });
+
   it('shows the legend folded to one line: its colours, its name and not a right to hunt', async () => {
     await showMap();
     await turnOnPublicLand();
@@ -1549,6 +1592,39 @@ describe('the sheet', () => {
     expect(screen.getByRole('button', { name: 'Check Out' })).toBeTruthy();
     expect(askForHand()).toBeTruthy();
   });
+
+  // UAT 2026-12-11 (runs 209-215): checked in at a stand, the status took two lines, the peek
+  // grew past the spec's and its top cut through the scale bar and the credit. The footer line
+  // and the open map are laid out from the heights the sheet draws (sheetDetentHeights with the
+  // measured peek), in every theme.
+  it.each(['dark', 'red', 'light'] as const)(
+    'keeps the footer line above a checked-in peek that grew, in the %s theme',
+    async (theme) => {
+      await showMap({ checkedIn: true, theme });
+      const grown = sheetPeek('app') + 2 * mapChrome.footer.height;
+      // The peek is a pan responder that declines touches, so the test renderer will not fire
+      // its layout: its handler is called as the native layout would.
+      const peek = screen.getByTestId('map-sheet-peek');
+      await act(() =>
+        peek.props.onLayout({
+          nativeEvent: { layout: { x: 0, y: 0, width: SCENE.width, height: grown } },
+        }),
+      );
+      // The sheet's top edge at the measured peek (DetentSheet draws it from the same heights),
+      // up from the tab bar's top (sheetRect's bottom).
+      const sheetTop = SCENE.height - grown;
+      const footer = footerRect();
+      // Wholly above the sheet's top edge, as when not checked in.
+      expect(footer.y + footer.height).toBeLessThanOrEqual(sheetTop);
+      // The same rule Fit property keeps (openMapInsets: the peek, then the footer line's row).
+      await fireEvent.press(
+        await screen.findByRole('button', { name: CONTROL_LABELS.fitProperty }),
+      );
+      const { fakeCamera } = jest.requireActual('../../test-utils/fakeMapLibre');
+      const [, options] = fakeCamera.fitBounds.mock.calls.at(-1);
+      expect(options.padding.bottom).toBe(grown + FOOTER_ROW);
+    },
+  );
 });
 
 describe('auto-hide', () => {

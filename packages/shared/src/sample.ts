@@ -4,6 +4,7 @@
 import type { Zone, Club, MapPack, Property, Stand } from './club';
 import type { StandType } from './enums';
 import { BASEMAPS, mapPackKey, polygonBounds, type BasemapId, type Bounds } from './maps';
+import { clubWithProperties } from './properties';
 
 /** A closed GeoJSON Polygon from [lon, lat] points (the first point repeated last). */
 const polygon = (...points: [number, number][]) => ({
@@ -110,28 +111,33 @@ export function sampleClubRecords(): {
     ...stand,
     ...sampleTimestamps,
   }));
-  return {
-    club: {
-      id: SAMPLE_CLUB_ID,
+  // No typed (deeded) acreage: the property's acres are its drawn line's (propertyAcres), and
+  // the club's their sum, worked out as the club API works them out (clubWithProperties). One
+  // source, the shape: a hard-coded 640 once disagreed with the 558 its line encloses (UAT
+  // 2026-12-11).
+  const properties: Property[] = [
+    {
+      id: SAMPLE_PROPERTY_ID,
+      clubId: SAMPLE_CLUB_ID,
+      meshId: 1,
       name: SAMPLE_PROPERTY.name,
-      acreage: 640,
       boundary: SAMPLE_PROPERTY.boundary,
-      region: 'US',
-      overdueGraceMinutes: 30,
+      active: true,
       ...sampleTimestamps,
     },
-    properties: [
+  ];
+  return {
+    club: clubWithProperties(
       {
-        id: SAMPLE_PROPERTY_ID,
-        clubId: SAMPLE_CLUB_ID,
-        meshId: 1,
+        id: SAMPLE_CLUB_ID,
         name: SAMPLE_PROPERTY.name,
-        boundary: SAMPLE_PROPERTY.boundary,
-        acreage: 640,
-        active: true,
+        region: 'US',
+        overdueGraceMinutes: 30,
         ...sampleTimestamps,
       },
-    ],
+      properties,
+    ),
+    properties,
     zones,
     stands,
   };

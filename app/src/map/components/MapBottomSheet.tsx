@@ -47,6 +47,9 @@ type Common = {
   title: string;
   detent: SheetDetent;
   onDetent: (detent: SheetDetent) => void;
+  /** The peek's measured height and where a new one goes (DetentSheet's `useMeasuredPeek`). */
+  measuredPeek: number;
+  onMeasuredPeek: (px: number) => void;
   reduceMotion: boolean;
   /** Who Ask for a Hand pings: your party or your club. */
   audience: Audience;
@@ -104,6 +107,8 @@ export function MapBottomSheet(props: MapBottomSheetProps) {
       title={props.title}
       detent={props.detent}
       onDetent={props.onDetent}
+      measuredPeek={props.measuredPeek}
+      onMeasuredPeek={props.onMeasuredPeek}
       reduceMotion={props.reduceMotion}
       statusSpoken={`${status.title}. ${status.rest}`}
       status={

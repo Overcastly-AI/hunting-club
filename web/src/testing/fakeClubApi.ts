@@ -7,6 +7,7 @@ import {
   sampleClubRecords,
 } from '@huntclub/shared/sample';
 import {
+  formatAcres,
   type AuthTokens,
   ClubApiRequestError,
   clubPlanState,
@@ -87,6 +88,8 @@ const CLUB = SAMPLE_CLUB_ID;
 const timestamps = { createdAt: SAMPLE_RECORD_TIME, updatedAt: SAMPLE_RECORD_TIME };
 const userId = (n: number) => `3c8e1f2a-4b5d-4e6f-8a9b-0c1d2e3f4a${String(n).padStart(2, '0')}`;
 const SAMPLE = sampleClubRecords();
+/** The sample club's acres in words: its property line's (no deeded figure), "558 acres". */
+export const SAMPLE_CLUB_ACRES = formatAcres(SAMPLE.club.acreage!);
 const STAND_OAK = SAMPLE.stands.find((s) => s.name === 'Big Oak Ladder')!.id;
 const ZONE_NORTH = SAMPLE.zones.find((a) => a.name === SAMPLE_PROPERTY.zones.north.name)!.id;
 
@@ -194,6 +197,8 @@ export function sampleData(): FakeClubData {
 /** The second property `withSecondProperty` gives the sample club: a small lease east of it. */
 export const SECOND_PROPERTY = {
   name: 'Pine Lease',
+  /** Its deeded acres, as the admin typed them (more than its line's: the lease's papers). */
+  acreage: 40,
   boundary: propertyLinePolygon([
     [-89.95, 40],
     [-89.945, 40],

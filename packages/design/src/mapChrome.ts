@@ -973,6 +973,16 @@ export interface PlacedMapLabelsWithHunters extends PlacedMapLabels {
 export const FOOTER_ROW = mapChrome.footer.height + mapChrome.inset;
 
 /**
+ * How wide the footer line may run on a map `mapWidth` px wide, px: inside the chrome's inset on
+ * each side, less the side sheet it sits beside (`shift`, `sheetLayout`'s `footer.shift`; 0 over
+ * a bottom sheet or with none). The credit is fitted to what the scale leaves of it
+ * (`fitCredit`), the one rule for the app and the web, so beside a side sheet it never runs off
+ * the map's right edge (UAT 2026-12-11, a phone on its side).
+ */
+export const footerLineWidth = (mapWidth: number, shift = 0) =>
+  Math.max(0, mapWidth - 2 * mapChrome.inset - shift);
+
+/**
  * What the sheet takes of a `map`-sized map at its `layout` (`sheetLayout`), px from the map's
  * top left plus `origin` (where the map starts on screen): the sheet itself and the footer line's
  * row, above a bottom sheet or beside a side one, as `openMapInsets` keeps them clear for the fit.
@@ -1097,15 +1107,19 @@ export const sheetPeek = (surface: ChromeSurface, short = false) =>
 
 /**
  * Each detent's height in px on a map this tall, on `surface` (the web by default), on a short
- * window or not (`sheetPeek`; on a short window the side sheet's full is the map's height).
+ * window or not (`sheetPeek`; on a short window the side sheet's full is the map's height). A
+ * peek measured taller than the spec's (`measuredPeek`: a status on two lines, large text) is
+ * never cut: the sheet takes the measured height, and so does everything laid out from it
+ * (`sheetLayout`, the footer line above it, `openMapInsets`).
  */
 export function sheetDetentHeights(
   mapHeight: number,
   surface: ChromeSurface = 'web',
   short = false,
+  measuredPeek = 0,
 ): Record<SheetDetent, number> {
   const { detents, side } = mapChrome.sheet;
-  const peek = sheetPeek(surface, short);
+  const peek = Math.max(sheetPeek(surface, short), measuredPeek);
   const half = short ? side.half : detents.half;
   const full = short ? side.full : detents.full;
   return {

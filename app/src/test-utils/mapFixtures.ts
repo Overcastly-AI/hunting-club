@@ -51,6 +51,8 @@ export function sheetFixture(overrides: Partial<SheetCommon> = {}): SheetCommon 
     title: 'Pine Ridge Hunt Club',
     detent: 'peek',
     onDetent: jest.fn(),
+    measuredPeek: 0,
+    onMeasuredPeek: jest.fn(),
     reduceMotion: true,
     audience: 'party',
     onAskForHand: jest.fn(),

@@ -21,6 +21,7 @@ import {
   sheetPeek,
   SHORT_MEDIA,
   sizes,
+  footerLineWidth,
   THEME_ATTRIBUTE,
   webControlSize,
   FOOTER_ROW,
@@ -76,7 +77,7 @@ import {
 } from '@huntclub/design/testing';
 import { haloText } from '../map/classes';
 import { LAYERS_STORAGE_KEY, LEGACY_BASEMAP_KEY, storedLayerChoices } from '../map/basemap';
-import { sampleData } from '../testing/fakeClubApi';
+import { SAMPLE_CLUB_ACRES, sampleData } from '../testing/fakeClubApi';
 import { renderSignedIn } from '../testing/app';
 import { atTime } from '../testing/clock';
 import {
@@ -872,7 +873,7 @@ describe('the bottom sheet (phones and tablets)', () => {
     expect(handle.getByText('Overdue at 5:05 PM')).toBeTruthy();
     // The stand and zone counts are in the body, not the peek.
     expect(handle.queryByText(/stands/)).toBeNull();
-    expect(within(sheet()).getByText('640 acres, 3 stands, 2 zones')).toBeTruthy();
+    expect(within(sheet()).getByText(`${SAMPLE_CLUB_ACRES}, 3 stands, 2 zones`)).toBeTruthy();
     const chip = handle.getByRole('button', { name: /needs? you$/ });
     const needs = await screen.findByRole('heading', { level: 2, name: /^Needs you/ });
     expect(chip.textContent).toBe(
@@ -1087,6 +1088,60 @@ describe('on a phone on its side (SHORT_MEDIA)', () => {
       vi.unstubAllGlobals();
     }
   });
+
+  // UAT 2026-12-11 (runs 209-215): on its side on Hybrid the whole credit was fitted to the map's
+  // whole width, drawn beside the side sheet and cut at the right edge with no info button. It is
+  // fitted to the footer line beside the sheet (footerLineWidth): one line inside the map, and
+  // wherever it is not whole, the info button with its 48 px target, inside the map too.
+  it.each([
+    [667, 375],
+    [852, 393],
+    [734, 343],
+  ])(
+    'fits the credit on one line beside the side sheet at %i x %i, on Hybrid',
+    async (width, height) => {
+      onItsSide();
+      const charPx = 7;
+      Object.defineProperty(SVGElement.prototype, 'getComputedTextLength', {
+        configurable: true,
+        value(this: SVGElement) {
+          return (this.textContent ?? '').length * charPx;
+        },
+      });
+      const hybrid = chooseBasemap(DEFAULT_LAYER_CHOICES, 'hybrid');
+      localStorage.setItem(LAYERS_STORAGE_KEY, JSON.stringify(hybrid));
+      try {
+        vi.spyOn(Element.prototype, 'getBoundingClientRect').mockReturnValue({
+          width,
+          height,
+          left: 0,
+          top: 0,
+        } as DOMRect);
+        await renderSignedIn();
+        await waitFor(() => expect(shifted('--map-footer-shift')).toBe(sideWidth));
+        const room = footerLineWidth(width, sideWidth);
+        await waitFor(() => {
+          const credit = shownCredit(document)!;
+          expect(credit.form).not.toBe('full');
+        });
+        const credit = shownCredit(document)!;
+        const text = plan().querySelector(`svg ${slot('credit')}`);
+        // One line, its end inside the room beside the sheet, the info button after it.
+        const left = text ? Number(text.getAttribute('x')) : 0;
+        expect(left + credit.text.length * charPx).toBeLessThanOrEqual(room);
+        const info = screen.getByRole('button', { name: CREDIT_WORDS.button });
+        const box = info.closest<HTMLElement>(slot('credit'))!;
+        // Its 48 px target (beside the sheet, --map-footer-shift) inside the map's right edge.
+        const infoLeft = parseFloat(box.style.getPropertyValue('--credit-left'));
+        expect(sideWidth + infoLeft + sizes.minTapTarget).toBeLessThanOrEqual(width);
+        expect(info.className).toContain('size-12');
+      } finally {
+        localStorage.removeItem(LAYERS_STORAGE_KEY);
+        delete (SVGElement.prototype as { getComputedTextLength?: unknown }).getComputedTextLength;
+        vi.unstubAllGlobals();
+      }
+    },
+  );
 
   it('places a stand with the sheet at its peek: Put at the cross in reach, the map open', async () => {
     onItsSide();

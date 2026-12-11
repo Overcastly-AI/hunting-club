@@ -59,8 +59,24 @@ type Props = {
   actions: ReactNode;
   /** What half and full show under the peek. */
   children: ReactNode;
+  /**
+   * The peek's measured height, px, and where a new one goes (`useMeasuredPeek`, held by the
+   * screen): the screen lays out its chrome from the same heights (`sheetDetentHeights`), so
+   * the footer line stays above a peek that grew (a status on two lines, large text).
+   */
+  measuredPeek: number;
+  onMeasuredPeek: (px: number) => void;
   testID?: string;
 };
+
+/**
+ * The sheet's measured peek, px (0 until laid out), held by the screen that lays out its map's
+ * chrome from it: `sheetDetentHeights(…, measuredPeek)` for the sheet and `sheetLayout` alike.
+ */
+export function useMeasuredPeek() {
+  const [measuredPeek, onMeasuredPeek] = useState(0);
+  return { measuredPeek, onMeasuredPeek };
+}
 
 /**
  * One bottom sheet with real detents (docs/design/redesign-spec.md 6.8): peek (`sheetPeek`), half
@@ -79,13 +95,12 @@ export function DetentSheet(props: Props) {
   const styles = useStyles();
   const full = props.detent === 'full';
   const short = useShortWindow();
-  const [measuredPeek, setMeasuredPeek] = useState(0);
-  const heights = useMemo(() => {
-    const spec = sheetDetentHeights(props.mapHeight, props.surface, short);
-    // Large text makes the peek taller; it is never cut.
-    const peek = Math.max(spec.peek, measuredPeek);
-    return { peek, half: Math.max(peek, spec.half), full: Math.max(peek, spec.full) };
-  }, [props.mapHeight, props.surface, measuredPeek, short]);
+  const { measuredPeek, onMeasuredPeek } = props;
+  // A peek measured taller (two status lines, large text) is never cut (sheetDetentHeights).
+  const heights = useMemo(
+    () => sheetDetentHeights(props.mapHeight, props.surface, short, measuredPeek),
+    [props.mapHeight, props.surface, measuredPeek, short],
+  );
   const offsetOf = (detent: SheetDetent) => heights.full - heights[detent];
   const [translate] = useState(() => new Animated.Value(offsetOf(props.detent)));
 
@@ -188,7 +203,7 @@ export function DetentSheet(props: Props) {
         {...pan.panHandlers}
         testID="map-sheet-peek"
         style={inline ? styles.peek : null}
-        onLayout={(e: LayoutChangeEvent) => setMeasuredPeek(e.nativeEvent.layout.height)}
+        onLayout={(e: LayoutChangeEvent) => onMeasuredPeek(e.nativeEvent.layout.height)}
       >
         {inline ? (
           <>

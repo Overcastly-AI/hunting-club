@@ -1,9 +1,11 @@
 import {
   chromePinned,
+  footerLineWidth,
   isShortWindow,
   mapChrome,
   openMapInsets,
   sheetCovers,
+  sheetDetentHeights,
   sheetLayout,
   type SheetDetent,
 } from '@huntclub/design';
@@ -78,6 +80,7 @@ import { NotSavedHint } from './components/NotSavedHint';
 import { LayersSheet } from './components/LayersSheet';
 import { StandPickerSheet } from './components/StandPickerSheet';
 import { MapBottomSheet, type NearestStand } from './components/MapBottomSheet';
+import { useMeasuredPeek } from './components/DetentSheet';
 import { COMPASS_INSET, MapCompass } from './components/MapCompass';
 import { controlCells, GROUP_WIDTH, groupHeight, MapControls } from './components/MapControls';
 import { MapFooter } from './components/MapFooter';
@@ -302,9 +305,15 @@ export function MapScreen({
   // window (a phone on its side) the side sheet, docked bottom left inside the safe area.
   const short = isShortWindow(window.width, window.height);
   const sheetMap = { width: size.width - insets.left - insets.right, height: mapHeight };
-  const sheet = sheetLayout(sheetMap, detent, 'app', short);
+  // From the sheet's heights as it draws them: a peek measured taller (checked in, the status
+  // on two lines; large text) lifts the footer line and the open map with it.
+  const peek = useMeasuredPeek();
+  const heights = sheetDetentHeights(mapHeight, 'app', short, peek.measuredPeek);
+  const sheet = sheetLayout(sheetMap, detent, 'app', short, heights[detent]);
   // The footer line sits above the peek, or beside a side sheet on the map's bottom.
-  const footerAt = sheetLayout(sheetMap, 'peek', 'app', short).footer;
+  const footerAt = sheetLayout(sheetMap, 'peek', 'app', short, heights.peek).footer;
+  /** How wide the footer line, and the slot over it, may run (beside a side sheet, the rest). */
+  const footerWidth = footerLineWidth(sheetMap.width, footerAt.shift);
   // What the sheet and its footer line's row take of the map on screen (the rects openMapInsets
   // keeps clear for Fit property): the names and hunters' plates give way to them.
   const covered = sheetCovers(sheet, sheetMap, { x: insets.left, y: mapTop });
@@ -572,7 +581,7 @@ export function MapScreen({
   // never on the scale bar or the credit, beside a side sheet with it.
   const overFooter = {
     left: insets.left + mapChrome.inset + footerAt.shift,
-    maxWidth: sheetMap.width - 2 * mapChrome.inset - footerAt.shift,
+    maxWidth: footerWidth,
     bottom: footerAt.lift + FOOTER_ABOVE_PEEK + footerHeight + mapChrome.legend.gap,
   };
   const names = clubPlaceNames(radio?.club);
@@ -599,6 +608,7 @@ export function MapScreen({
     title: groupLabel,
     detent,
     onDetent: setDetent,
+    ...peek,
     reduceMotion,
     audience,
     onAskForHand: () => setPanel('askForHand'),
@@ -809,7 +819,7 @@ export function MapScreen({
               {
                 left: insets.left + mapChrome.inset + footerAt.shift,
                 // As wide as its line (it covers only that), wrapping before the map's right edge.
-                maxWidth: sheetMap.width - 2 * mapChrome.inset - footerAt.shift,
+                maxWidth: footerWidth,
                 bottom: footerAt.lift + FOOTER_ABOVE_PEEK,
               },
               fade.style,
@@ -819,7 +829,7 @@ export function MapScreen({
               lat={view.center.lat}
               zoom={view.zoom}
               credits={mapCredits(choices)}
-              width={sheetMap.width - 2 * mapChrome.inset - footerAt.shift}
+              width={footerWidth}
             />
           </Animated.View>
 

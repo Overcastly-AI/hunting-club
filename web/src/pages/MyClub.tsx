@@ -886,6 +886,7 @@ function ClubView(props: { api: ClubApi; club: Club; created: boolean }) {
               : { pad: restPadding(short), sheetGap: mapChrome.inset }),
           })}
           footer={footer}
+          footerShift={sheet?.footer.shift ?? 0}
           covered={covered}
           {...(sheet ? { sheetRects: sheetCovers(sheet, sectionSize) } : {})}
           fit={fit}
