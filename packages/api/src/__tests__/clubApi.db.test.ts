@@ -143,6 +143,18 @@ describe('routing and errors', () => {
     expect(res).toMatchObject({ status: 400, body: { error: { code: 'invalid' } } });
   });
 
+  it('names the refused field and never echoes an unknown one', async () => {
+    const sent = '<script>' + 'x'.repeat(100);
+    const extra = await call('PATCH', `/clubs/${oak()}`, { as: 'ada', body: { [sent]: 1 } });
+    expect(extra).toMatchObject({ status: 400, body: { error: { code: 'invalid' } } });
+    expect(JSON.stringify(extra.body)).not.toContain('script');
+    // Checked before the property is looked up, so any id will do.
+    const property = `/clubs/${oak()}/properties/00000000-0000-4000-8000-0000000000ff`;
+    const huge = await call('PATCH', property, { as: 'ada', body: { acreage: 1e308 } });
+    expect(huge).toMatchObject({ status: 400, body: { error: { code: 'invalid' } } });
+    expect(huge.body.error.message).toMatch(/^acreage: /);
+  });
+
   it('routes a member by a Cognito sub without UUID variant bits', async () => {
     const sub = '64d824c8-a0d1-70a9-fdfc-1f8138e91b49';
     await w.data.addMember(SERVICE, oak(), { userId: sub, displayName: 'Cog', initials: 'CG' });

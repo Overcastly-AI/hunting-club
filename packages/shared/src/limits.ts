@@ -14,6 +14,13 @@ export const PLACE_NAME_MAX = 60;
 export const PROPERTIES_PER_CLUB_MAX = 20;
 
 /**
+ * Most deeded acres an admin may type for one property (the largest US ranches are under a
+ * million). Bounded so a club's acreage, the sum of its properties', stays a readable, finite
+ * number: a huge one summed to Infinity, which JSON sends as null and every client then refused.
+ */
+export const PROPERTY_ACRES_MAX = 1_000_000;
+
+/**
  * Most clubs one account may create (POST /clubs; the club API refuses more with club_limit). Each
  * club's free trial is also once per creating account (docs/SPEC.md "Setting up a club").
  */

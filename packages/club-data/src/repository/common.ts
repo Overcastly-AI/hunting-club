@@ -6,10 +6,26 @@ import { type Ctx, get, type Item } from '../db';
 import { ClubDataError } from '../errors';
 import { keys, readExpiry } from '../items';
 
-/** Validates client or service input; failures become `invalid`. */
+/**
+ * Why an input was refused, in words that never repeat what was sent: a shared rule's own words
+ * (custom issues, written for people: the editors show them), else zod's, after the field they
+ * are about. An unknown field is named only by where it is, never by its (sent) name.
+ */
+export function invalidMessage(issue: z.core.$ZodIssue | undefined): string {
+  if (!issue) return 'invalid';
+  if (issue.code === 'custom') return issue.message;
+  const field = issue.path.map(String).join('.');
+  const message = issue.code === 'unrecognized_keys' ? 'unknown field' : issue.message;
+  return field ? `${field}: ${message}` : message;
+}
+
+/**
+ * Validates client or service input with its shared schema; failures become `invalid`
+ * (invalidMessage). The one check for club-data and the club API's own request shapes.
+ */
 export function validate<S extends z.ZodType>(schema: S, input: unknown): z.output<S> {
   const result = schema.safeParse(input);
-  if (!result.success) throw new ClubDataError('invalid', result.error.issues[0]?.message);
+  if (!result.success) throw new ClubDataError('invalid', invalidMessage(result.error.issues[0]));
   return result.data;
 }
 

@@ -1,5 +1,6 @@
 import { DAY_MS } from '../time';
-import { InviteCreateSchema, inviteCreateSchemaAt } from '../club';
+import { HarvestCreateSchema, InviteCreateSchema, inviteCreateSchemaAt } from '../club';
+import { NOTES_MAX } from '../fields';
 
 describe('invite requests', () => {
   const now = new Date('2026-12-09T12:00:00Z');
@@ -22,5 +23,19 @@ describe('invite requests', () => {
       inviteCreateSchemaAt(new Date(now.getTime() - 2 * DAY_MS)).safeParse({ expiresAt: at(-1) })
         .success,
     ).toBe(true);
+  });
+});
+
+describe('harvest notes', () => {
+  const harvest = { species: 'Deer', harvestedAt: '2026-12-09T12:00:00.000Z' };
+
+  it('are stored trimmed, and their cap counts what is left', () => {
+    const padded = `  ${'n'.repeat(NOTES_MAX)}  `;
+    expect(HarvestCreateSchema.parse({ ...harvest, notes: padded }).notes).toBe(
+      'n'.repeat(NOTES_MAX),
+    );
+    expect(
+      HarvestCreateSchema.safeParse({ ...harvest, notes: 'n'.repeat(NOTES_MAX + 1) }).success,
+    ).toBe(false);
   });
 });

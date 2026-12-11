@@ -1,6 +1,6 @@
 import { PropertyCreateSchema, PropertyUpdateSchema } from '../club';
 import { startDrawing } from '../draw';
-import { PROPERTIES_PER_CLUB_MAX } from '../limits';
+import { PROPERTIES_PER_CLUB_MAX, PROPERTY_ACRES_MAX } from '../limits';
 import type { Ring } from '../maps';
 import {
   canAddProperty,
@@ -131,6 +131,11 @@ describe('acreage', () => {
     expect(parseAcres('40.5')).toBe(40.5);
     expect(parseAcres('forty')).toBeNull();
     expect(parseAcres('-3')).toBeNull();
+    // Up to the cap the club API takes, so a club's summed acres stay finite.
+    expect(parseAcres('1,000,000')).toBe(PROPERTY_ACRES_MAX);
+    expect(parseAcres(String(PROPERTY_ACRES_MAX + 1))).toBeNull();
+    expect(parseAcres('1e308')).toBeNull();
+    expect(parseAcres('Infinity')).toBeNull();
   });
 
   it('is cleared with null on an update, and never negative', () => {
@@ -138,6 +143,17 @@ describe('acreage', () => {
     expect(PropertyCreateSchema.safeParse({ name: 'A', boundary: home, acreage: -1 }).success).toBe(
       false,
     );
+  });
+
+  it('is at most PROPERTY_ACRES_MAX when sent (a huge one summed to Infinity, sent as null)', () => {
+    const over = PROPERTY_ACRES_MAX + 1;
+    expect(
+      PropertyCreateSchema.safeParse({ name: 'A', boundary: home, acreage: over }).success,
+    ).toBe(false);
+    expect(PropertyUpdateSchema.safeParse({ acreage: 1e308 }).success).toBe(false);
+    expect(PropertyUpdateSchema.parse({ acreage: PROPERTY_ACRES_MAX })).toEqual({
+      acreage: PROPERTY_ACRES_MAX,
+    });
   });
 });
 

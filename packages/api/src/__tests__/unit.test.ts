@@ -1,6 +1,8 @@
 import { API_PATHS, CLUB_API_ERRORS, GEOCODE, isFinalClubApiError } from '@huntclub/shared';
 import type Stripe from 'stripe';
-import { CLUB_STANDARD_PLAN_ID } from '@huntclub/club-data';
+import { CLUB_STANDARD_PLAN_ID, type ClubData } from '@huntclub/club-data';
+import { createClubApi } from '../clubApi';
+import { urlEvent } from '../testing/requests';
 import { planForPrice, STRIPE_METADATA, subscriptionState } from '../billing';
 import { ERROR_STATUS } from '../errors';
 import { geocodeAddress, type GeocodeFetch } from '../geocode';
@@ -169,5 +171,50 @@ describe('geocodeAddress', () => {
   it("keeps nothing of an answer that is not the Census's shape", async () => {
     const odd: GeocodeFetch = async () => ({ ok: true, json: async () => ({ result: 'x' }) });
     expect(await geocodeAddress(odd, '1 Main St')).toEqual([]);
+  });
+});
+
+describe('club API request validation (before any club data is read)', () => {
+  const api = createClubApi({
+    // Never reached: every request below is refused first.
+    data: {} as ClubData,
+    verifier: { verify: async () => '00000000-0000-4000-8000-0000000000aa' },
+    stripe: async () => {
+      throw new Error('not used');
+    },
+    checkout: { prices: {}, successUrl: '', cancelUrl: '', portalReturnUrl: '' },
+  });
+  const post = async (rawBody: string) => {
+    const res = await api(
+      urlEvent('POST', API_PATHS.clubs, { rawBody, headers: { authorization: 'Bearer t' } }),
+    );
+    return { status: res.statusCode, body: JSON.parse(res.body) as { error: unknown } };
+  };
+  const club = { club: { name: 'Oak Ridge' }, admin: { displayName: 'Ada', initials: 'AD' } };
+  let log: jest.SpyInstance;
+  beforeEach(() => {
+    log = jest.spyOn(console, 'log').mockImplementation(() => undefined);
+  });
+  afterEach(() => log.mockRestore());
+
+  it('refuses a body that is not JSON with 400 invalid, not 500', async () => {
+    expect(await post('{nope')).toEqual({
+      status: 400,
+      body: { error: { code: 'invalid', message: 'body is not JSON' } },
+    });
+  });
+
+  it('names the field it refuses, and never echoes an unknown one', async () => {
+    const sent = '<script>alert(1)</script>';
+    const extra = await post(JSON.stringify({ ...club, [sent]: true }));
+    expect(extra).toEqual({
+      status: 400,
+      body: { error: { code: 'invalid', message: 'unknown field' } },
+    });
+    const long = await post(JSON.stringify({ ...club, club: { name: 'x'.repeat(81) } }));
+    expect(long).toMatchObject({ status: 400, body: { error: { code: 'invalid' } } });
+    // The log line has the route and status only, never the body.
+    expect(JSON.stringify(log.mock.calls)).not.toMatch(/script|Oak Ridge/);
+    expect(JSON.stringify(long.body)).toMatch(/"message":"club\.name: /);
   });
 });
