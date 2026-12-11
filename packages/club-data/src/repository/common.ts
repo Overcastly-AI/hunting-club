@@ -21,7 +21,7 @@ export function invalidMessage(issue: z.core.$ZodIssue | undefined): string {
 
 /**
  * Validates client or service input with its shared schema; failures become `invalid`
- * (invalidMessage). The one check for club-data and the club API's own request shapes.
+ * (invalidMessage). The one check for club-data's inputs and the club API's request bodies.
  */
 export function validate<S extends z.ZodType>(schema: S, input: unknown): z.output<S> {
   const result = schema.safeParse(input);
