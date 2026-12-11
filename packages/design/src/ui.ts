@@ -61,6 +61,8 @@ export const UI_COLOR_VARIABLES = {
   wind: ['wind'],
   mapLine: ['map-line'],
   mapCasing: ['map-casing'],
+  tooltip: ['tooltip'],
+  onTooltip: ['tooltip-foreground'],
 } as const satisfies Record<ThemeColorToken, readonly [string, ...string[]]>;
 
 /** Each effect's CSS variable (`--ui-` because Tailwind owns `--shadow-*` in @theme). */
@@ -583,6 +585,16 @@ export function uiThemeCss(): string {
   ].join('\n');
 }
 
+/** A search field's clear icon, in px: the kit's small icon (a field's leading Search is 16). */
+const SEARCH_CLEAR_ICON = 16;
+/**
+ * Its shape: Lucide's X (the kit's icons), as a mask, so it fills with the theme's colour. A mask
+ * reads only the shape's alpha: `currentColor` in an image is opaque, whatever its hue.
+ */
+const SEARCH_CLEAR_MASK = `url("data:image/svg+xml,${encodeURIComponent(
+  "<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='currentColor' stroke-width='2' stroke-linecap='round'><path d='M18 6 6 18M6 6l12 12'/></svg>",
+)}") center / contain no-repeat`;
+
 /**
  * packages/ui/src/styles.css, the entry a web surface imports: the layer order first (so the
  * web's `base` layer sits between preflight and the utilities), Tailwind with no
@@ -616,6 +628,19 @@ export function uiStylesCss(): string {
     '  }',
     '  ::placeholder {',
     '    color: var(--placeholder);',
+    '  }',
+    // A search field's clear (x), once there is text: the theme's second-line ink, drawn through
+    // the X icon's shape, never the browser's own (white in a dark scheme: Red light's Search
+    // for a place drew #FFFFFF, UI Director's review of PR 370, 2026-12-11).
+    "  input[type='search']::-webkit-search-cancel-button {",
+    '    -webkit-appearance: none;',
+    '    appearance: none;',
+    `    width: ${rem(SEARCH_CLEAR_ICON)};`,
+    `    height: ${rem(SEARCH_CLEAR_ICON)};`,
+    '    cursor: pointer;',
+    '    background-color: var(--muted-foreground);',
+    `    -webkit-mask: ${SEARCH_CLEAR_MASK};`,
+    `    mask: ${SEARCH_CLEAR_MASK};`,
     '  }',
     '  @media (prefers-reduced-motion: reduce) {',
     '    [data-slot],',

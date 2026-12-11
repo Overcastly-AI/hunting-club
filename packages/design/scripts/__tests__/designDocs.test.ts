@@ -11,9 +11,9 @@ describe('design docs generated from theme.ts', () => {
   );
 
   it('checks as many pairs as the redesign spec counts, and none is below its floor', () => {
-    // redesign-spec.md 1.3: field 74 of 74, daylight 82 of 82 (the 7:1 body rule and the HUD).
-    expect(contrastRows('dark')).toHaveLength(74);
-    expect(contrastRows('light')).toHaveLength(82);
+    // redesign-spec.md 1.3: field 75 of 75, daylight 83 of 83 (the 7:1 body rule and the HUD).
+    expect(contrastRows('dark')).toHaveLength(75);
+    expect(contrastRows('light')).toHaveLength(83);
     for (const name of ['dark', 'light'] as const)
       expect(contrastRows(name).filter((r) => r.ratio < r.floor)).toEqual([]);
   });
