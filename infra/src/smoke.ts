@@ -45,7 +45,16 @@ export interface SmokeResult {
   name: string;
   ok: boolean;
   detail: string;
+  /**
+   * Not run because the environment is not configured for it yet (a config gate, not a failure):
+   * printed as NOTE. Only the site forms use it, until their Function URL is in CLOUD_ENVIRONMENTS.
+   */
+  notConfigured?: true;
 }
+
+/** What the smoke run says while the site forms' Function URL is not configured. */
+export const SITE_FORMS_NOT_CONFIGURED =
+  'not checked: no siteFormsUrl in CLOUD_ENVIRONMENTS yet (copy the SiteFormsUrl stack output there after the first deploy)';
 
 /** The universal-link files infra knows about; each is either published or absent. */
 const WELL_KNOWN_KEYS = ['.well-known/apple-app-site-association', '.well-known/assetlinks.json'];
@@ -402,10 +411,13 @@ export async function runSmoke(
   // Site forms: an empty body is refused before anything is stored -----------------------
   const forms = cloud.siteFormsUrl;
   if (!forms) {
+    // The URL exists only after the first deploy of the Api stack, and the site is built before
+    // that deploy: until it is listed, the forms say they are not open and this is a NOTE.
     results.push({
       name: 'site forms',
-      ok: false,
-      detail: 'no siteFormsUrl in CLOUD_ENVIRONMENTS (the SiteFormsUrl output once deployed)',
+      ok: true,
+      notConfigured: true,
+      detail: SITE_FORMS_NOT_CONFIGURED,
     });
   } else {
     const waitlist = `${forms}${SITE_FORM_PATHS.waitlist}`;
@@ -444,11 +456,14 @@ export async function runSmoke(
 
 /** One line per check, then a summary; the exit code is 0 only if every check passed. */
 export function formatSmoke(envName: string, results: readonly SmokeResult[]): string {
-  const lines = results.map((r) => `${r.ok ? 'PASS' : 'FAIL'}  ${r.name}: ${r.detail}`);
+  const lines = results.map(
+    (r) => `${r.notConfigured ? 'NOTE' : r.ok ? 'PASS' : 'FAIL'}  ${r.name}: ${r.detail}`,
+  );
   const failed = results.filter((r) => !r.ok).length;
+  const noted = results.filter((r) => r.notConfigured).length;
   lines.push(
     failed === 0
-      ? `${envName}: all ${results.length} checks passed`
+      ? `${envName}: all ${results.length - noted} checks passed${noted ? `, ${noted} not configured yet (NOTE)` : ''}`
       : `${envName}: ${failed} of ${results.length} checks failed`,
   );
   return lines.join('\n');

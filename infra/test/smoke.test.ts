@@ -15,6 +15,7 @@ import {
   cloudFor,
   formatSmoke,
   runSmoke,
+  SITE_FORMS_NOT_CONFIGURED,
   SMOKE_REDIRECTS,
   UNKNOWN_PAGE_PATH,
   type SmokeFetch,
@@ -171,18 +172,30 @@ describe('dev smoke check', () => {
     expect(formatSmoke('dev', results)).toMatch(/all \d+ checks passed$/);
   });
 
-  it('fails site forms that take an empty body, and says to add the URL until it is deployed', async () => {
+  it('fails site forms that take an empty body, and notes (passing) when the URL is not configured yet', async () => {
     const { fetch } = fakeDev({ [FORMS_WAITLIST]: 200 });
     const failed = (await runSmoke(dev, fetch, CLOUD)).filter((r) => !r.ok);
     expect(failed.map((r) => r.detail)).toEqual(['empty POST → 200']);
-    const undeployed = await runSmoke(dev, fakeDev().fetch, { ...CLOUD, siteFormsUrl: undefined });
+    // Not deployed yet: a NOTE that passes, so Deploy dev stays green, and says what to do.
+    const bare = { ...CLOUD, siteFormsUrl: undefined };
+    const { fetch: healthy } = fakeDev();
+    // A deployment without the URL sends the CSP without its origin.
+    const withoutForms: SmokeFetch = async (url, init) => {
+      const res = await healthy(url, init);
+      const get = (n: string) =>
+        n.toLowerCase() === 'content-security-policy' && res.headers.get(n)
+          ? contentSecurityPolicy(dev, bare)
+          : res.headers.get(n);
+      return { ...res, headers: { get } };
+    };
+    const undeployed = await runSmoke(dev, withoutForms, bare);
+    expect(undeployed.filter((r) => !r.ok)).toEqual([]);
     expect(undeployed.filter((r) => r.name.startsWith('site forms'))).toEqual([
-      {
-        name: 'site forms',
-        ok: false,
-        detail: 'no siteFormsUrl in CLOUD_ENVIRONMENTS (the SiteFormsUrl output once deployed)',
-      },
+      { name: 'site forms', ok: true, notConfigured: true, detail: SITE_FORMS_NOT_CONFIGURED },
     ]);
+    const report = formatSmoke('dev', undeployed);
+    expect(report).toContain(`NOTE  site forms: ${SITE_FORMS_NOT_CONFIGURED}`);
+    expect(report).toMatch(/all \d+ checks passed, 1 not configured yet \(NOTE\)$/);
   });
 
   it('fails a webhook that errors instead of refusing, and says how many failed', async () => {
