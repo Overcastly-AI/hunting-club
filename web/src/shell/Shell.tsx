@@ -32,6 +32,7 @@ import {
   TooltipProvider,
   TooltipTrigger,
 } from '@huntclub/ui/components/tooltip';
+import { PortalTheme } from '@huntclub/ui/lib/portalTheme';
 import { focusRing } from '@huntclub/ui/lib/styles';
 import { cn } from '@huntclub/ui/lib/utils';
 import { useEffect, useId, useState, type ReactNode } from 'react';
@@ -50,7 +51,6 @@ import { bleeds, PAGES, pageHref, type AdminPage, type PagePath } from './routes
 import { MORE_LABEL, MoreIcon, TabMark, TABS, tabClass } from './tabBar';
 import { ShellReloadContext, useShellClub } from './shellClub';
 import { ShellMapSurface } from './mapSurface';
-import { useColorTheme } from '../theme/useColorTheme';
 import { PAGE_COLUMN, SHELL_INSET, SHELL_TOPBAR, TAB_BAR_FRAME, TAB_BAR_ROW } from './layout';
 import { TONE_DOT } from './tones';
 
@@ -75,8 +75,9 @@ const IN_MORE = PAGES.filter((p) => 'inMore' in p);
  * the bottom tab bar (My club, Roster, Stands, Harvests, More), and the More sheet with the
  * other pages, the club and the account. Pages are at most 1152 px wide with 24 px gutters (16
  * on a phone), except where the map is the page (`bleed`), which fills the inset. While My club's
- * map shows, the frame round it (the inset's edge and corners, the tab bar) takes its surfaces'
- * theme (`ShellMapSurface`); the topbar keeps the page's.
+ * map shows, the whole shell round it (the sidebar, the topbar, the inset's edge and corners, the
+ * tab bar, and what they open) takes its surfaces' theme (`ShellMapSurface`), from one
+ * `data-theme` on the shell's wrapper; every other page keeps the page's.
  */
 export function Shell(props: {
   api: ClubApi;
@@ -88,10 +89,9 @@ export function Shell(props: {
 }) {
   const club = useShellClub(props.api);
   const [moreOpen, setMoreOpen] = useState(false);
-  // The map page's surfaces' theme, while one shows (`useShellMapSurface`), for the frame round it.
+  // The map page's surfaces' theme, while one shows (`useShellMapSurface`), for the shell round it.
   const [mapSurface, setMapSurface] = useState<ThemeName | null>(null);
   const frame: Record<string, string> = mapSurface ? { [THEME_ATTRIBUTE]: mapSurface } : {};
-  const pageTheme = useColorTheme();
   const moreSheet = useId();
   // Any move to another page (a link, Back, a typed address) closes the More sheet.
   useEffect(() => {
@@ -112,108 +112,105 @@ export function Shell(props: {
   return (
     <ShellReloadContext.Provider value={club.reload}>
       <ShellMapSurface.Provider value={setMapSurface}>
-        <TooltipProvider>
-          <SidebarProvider>
-            <a
-              href="#main"
-              className={cn(
-                'sr-only z-50 rounded-md bg-accent px-4 py-2 text-label text-foreground focus:not-sr-only focus:fixed focus:top-4 focus:left-4',
-                focusRing,
-              )}
-            >
-              Skip to content
-            </a>
-            <Sidebar variant="inset" collapsible="icon">
-              <SidebarHeader>
-                <ClubSwitcher state={club} />
-              </SidebarHeader>
-              <SidebarContent>
-                <nav aria-label={ADMIN_NAV_LABEL}>
-                  {GROUPS.map((group) => (
-                    <SidebarGroup key={group.label}>
-                      <SidebarGroupLabel>{group.label}</SidebarGroupLabel>
-                      <SidebarGroupContent>
-                        <SidebarMenu>
-                          {group.pages.map((page) => (
-                            <SidebarItem
-                              key={page.path}
+        <PortalTheme.Provider value={mapSurface}>
+          <TooltipProvider>
+            <SidebarProvider className="text-foreground" {...frame}>
+              <a
+                href="#main"
+                className={cn(
+                  'sr-only z-50 rounded-md bg-accent px-4 py-2 text-label text-foreground focus:not-sr-only focus:fixed focus:top-4 focus:left-4',
+                  focusRing,
+                )}
+              >
+                Skip to content
+              </a>
+              <Sidebar variant="inset" collapsible="icon">
+                <SidebarHeader>
+                  <ClubSwitcher state={club} />
+                </SidebarHeader>
+                <SidebarContent>
+                  <nav aria-label={ADMIN_NAV_LABEL}>
+                    {GROUPS.map((group) => (
+                      <SidebarGroup key={group.label}>
+                        <SidebarGroupLabel>{group.label}</SidebarGroupLabel>
+                        <SidebarGroupContent>
+                          <SidebarMenu>
+                            {group.pages.map((page) => (
+                              <SidebarItem
+                                key={page.path}
+                                page={page}
+                                current={page.path === props.path}
+                                alert={page.path === 'billing' ? alert : undefined}
+                              />
+                            ))}
+                          </SidebarMenu>
+                        </SidebarGroupContent>
+                      </SidebarGroup>
+                    ))}
+                  </nav>
+                </SidebarContent>
+                <SidebarFooter>
+                  <AccountMenu user={props.user} me={me} onSignOut={signOut} />
+                </SidebarFooter>
+              </Sidebar>
+              <SidebarInset id="main" className={SHELL_INSET}>
+                <Topbar clubName={clubName} page={current} />
+                {bleeds(current) ? (
+                  <div className="flex min-h-0 flex-1 flex-col">{props.children}</div>
+                ) : (
+                  <div className={PAGE_COLUMN}>{props.children}</div>
+                )}
+              </SidebarInset>
+              <TabBar
+                path={props.path}
+                alert={alert}
+                currentInMore={currentInMore}
+                more={{ open: moreOpen, id: moreSheet, onOpen: () => setMoreOpen(true) }}
+              />
+              <Sheet open={moreOpen} onOpenChange={setMoreOpen}>
+                <SheetContent id={moreSheet} side="bottom">
+                  <SheetHeader>
+                    <SheetTitle>{MORE_LABEL}</SheetTitle>
+                  </SheetHeader>
+                  <div className="grid gap-4 px-4 pb-4">
+                    <nav aria-label="More pages">
+                      <ul className="m-0 grid list-none p-0">
+                        {IN_MORE.map((page) => (
+                          <li key={page.path}>
+                            <MoreLink
                               page={page}
                               current={page.path === props.path}
                               alert={page.path === 'billing' ? alert : undefined}
+                              onClick={() => setMoreOpen(false)}
                             />
-                          ))}
-                        </SidebarMenu>
-                      </SidebarGroupContent>
-                    </SidebarGroup>
-                  ))}
-                </nav>
-              </SidebarContent>
-              <SidebarFooter>
-                <AccountMenu user={props.user} me={me} onSignOut={signOut} />
-              </SidebarFooter>
-            </Sidebar>
-            <SidebarInset id="main" className={SHELL_INSET} {...frame}>
-              <Topbar
-                clubName={clubName}
-                page={current}
-                theme={mapSurface ? pageTheme : undefined}
-              />
-              {bleeds(current) ? (
-                <div className="flex min-h-0 flex-1 flex-col">{props.children}</div>
-              ) : (
-                <div className={PAGE_COLUMN}>{props.children}</div>
-              )}
-            </SidebarInset>
-            <TabBar
-              path={props.path}
-              alert={alert}
-              currentInMore={currentInMore}
-              more={{ open: moreOpen, id: moreSheet, onOpen: () => setMoreOpen(true) }}
-              frame={frame}
-            />
-            <Sheet open={moreOpen} onOpenChange={setMoreOpen}>
-              <SheetContent id={moreSheet} side="bottom">
-                <SheetHeader>
-                  <SheetTitle>{MORE_LABEL}</SheetTitle>
-                </SheetHeader>
-                <div className="grid gap-4 px-4 pb-4">
-                  <nav aria-label="More pages">
-                    <ul className="m-0 grid list-none p-0">
-                      {IN_MORE.map((page) => (
-                        <li key={page.path}>
-                          <MoreLink
-                            page={page}
-                            current={page.path === props.path}
-                            alert={page.path === 'billing' ? alert : undefined}
-                            onClick={() => setMoreOpen(false)}
-                          />
-                        </li>
-                      ))}
-                    </ul>
-                  </nav>
-                  <section aria-labelledby={`${moreSheet}-club`} className="grid gap-1">
-                    <h3
-                      id={`${moreSheet}-club`}
-                      className="m-0 text-section-head text-muted-foreground"
-                    >
-                      Club
-                    </h3>
-                    <ClubRow state={club} />
-                  </section>
-                  <section aria-labelledby={`${moreSheet}-account`} className="grid gap-2">
-                    <h3
-                      id={`${moreSheet}-account`}
-                      className="m-0 text-section-head text-muted-foreground"
-                    >
-                      Account
-                    </h3>
-                    <AccountPanel user={props.user} me={me} onSignOut={signOut} />
-                  </section>
-                </div>
-              </SheetContent>
-            </Sheet>
-          </SidebarProvider>
-        </TooltipProvider>
+                          </li>
+                        ))}
+                      </ul>
+                    </nav>
+                    <section aria-labelledby={`${moreSheet}-club`} className="grid gap-1">
+                      <h3
+                        id={`${moreSheet}-club`}
+                        className="m-0 text-section-head text-muted-foreground"
+                      >
+                        Club
+                      </h3>
+                      <ClubRow state={club} />
+                    </section>
+                    <section aria-labelledby={`${moreSheet}-account`} className="grid gap-2">
+                      <h3
+                        id={`${moreSheet}-account`}
+                        className="m-0 text-section-head text-muted-foreground"
+                      >
+                        Account
+                      </h3>
+                      <AccountPanel user={props.user} me={me} onSignOut={signOut} />
+                    </section>
+                  </div>
+                </SheetContent>
+              </Sheet>
+            </SidebarProvider>
+          </TooltipProvider>
+        </PortalTheme.Provider>
       </ShellMapSurface.Provider>
     </ShellReloadContext.Provider>
   );
@@ -243,21 +240,10 @@ function SidebarItem(props: { page: AdminPage; current: boolean; alert?: Billing
   );
 }
 
-/**
- * The 48 px topbar (redesign spec 6.1): the sidebar toggle, a 16 px divider and the breadcrumb;
- * `theme`, the page's, where the inset round it takes a map's (`ShellMapSurface`).
- */
-function Topbar(props: {
-  clubName: string | undefined;
-  page: AdminPage | undefined;
-  theme: ThemeName | undefined;
-}) {
+/** The 48 px topbar (redesign spec 6.1): the sidebar toggle, a 16 px divider and the breadcrumb. */
+function Topbar(props: { clubName: string | undefined; page: AdminPage | undefined }) {
   return (
-    <header
-      data-slot="shell-topbar"
-      className={SHELL_TOPBAR}
-      {...(props.theme ? { [THEME_ATTRIBUTE]: props.theme } : {})}
-    >
+    <header data-slot="shell-topbar" className={SHELL_TOPBAR}>
       <Tooltip>
         <TooltipTrigger asChild>
           <SidebarTrigger label={SIDEBAR_TOGGLE_LABEL} />
@@ -301,17 +287,10 @@ function TabBar(props: {
   alert: BillingAlert | undefined;
   currentInMore: AdminPage | undefined;
   more: { open: boolean; id: string; onOpen: () => void };
-  /** The map page's surfaces' theme while one shows (`ShellMapSurface`), else none. */
-  frame: Record<string, string>;
 }) {
   const { alert, currentInMore } = props;
   return (
-    <nav
-      aria-label={TAB_BAR_LABEL}
-      data-slot="shell-tab-bar"
-      className={TAB_BAR_FRAME}
-      {...props.frame}
-    >
+    <nav aria-label={TAB_BAR_LABEL} data-slot="shell-tab-bar" className={TAB_BAR_FRAME}>
       <ul className={TAB_BAR_ROW}>
         {TABS.map((page) => {
           const Icon = page.icon;

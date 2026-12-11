@@ -60,15 +60,16 @@ export const SHELL_INSET = [
 ].join(' ');
 
 /**
- * The 48 px topbar over the page beside the sidebar; none on a phone. On its own fill and ink, the
- * page's, where the inset round a night map takes the map's theme (Shell's `ShellMapSurface`).
+ * The 48 px topbar over the page beside the sidebar; none on a phone. On the inset's fill, its
+ * divider the theme's `--border`: in a night map's surfaces' theme with the whole shell while My
+ * club's map shows (Shell's `ShellMapSurface`), so it and the panel read as one card.
  */
 export const SHELL_TOPBAR =
-  'hidden h-12 shrink-0 items-center gap-2 border-b border-border bg-card px-3 text-foreground docked:flex';
+  'hidden h-12 shrink-0 items-center gap-2 border-b border-border px-3 text-foreground docked:flex';
 
 /**
  * The phone's tab bar frame (redesign spec 6.2): fixed at the bottom over the home indicator; in a
- * night map's surfaces' theme under My club's map (Shell's `ShellMapSurface`).
+ * night map's surfaces' theme with the whole shell under My club's map (Shell's `ShellMapSurface`).
  */
 export const TAB_BAR_FRAME =
   'fixed inset-x-0 bottom-0 z-20 border-t border-border bg-background text-foreground pr-[env(safe-area-inset-right)] pb-[env(safe-area-inset-bottom)] pl-[env(safe-area-inset-left)] docked:hidden';
