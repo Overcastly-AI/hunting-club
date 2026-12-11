@@ -8,6 +8,7 @@ import {
   UI_FONT_FACES,
   lightTheme,
   mapChrome,
+  mapPictures,
   sheetDetentHeights,
   sheetPeek,
   textWidth,
@@ -120,21 +121,20 @@ describe('the freshness ring', () => {
 });
 
 describe("a hunter's label (UI review 2026-12-03: crisp words on a solid halo)", () => {
-  it.each(THEMES)(
-    "draws the age in the theme's foreground, not muted grey (%s)",
-    async (name, theme) => {
-      const hunter = hunterFixture(2);
-      const age = describeFreshness(hunter.heardAt, NOW).short;
-      await draw(<HunterMarker hunter={hunter} now={NOW} />, name, age);
-      // The words themselves (the halo's copies are hidden from screen readers).
-      expect(flat(screen.getByText(age).props.style).color).toBe(theme.colors.text);
-      const halo = within(screen.getByTestId('hunter-label')).getAllByText(age, {
-        includeHiddenElements: true,
-      });
-      const copies = halo.filter((n) => flat(n.props.style).color === theme.colors.plate);
-      expect(copies).toHaveLength(HALO_STEPS.length);
-    },
-  );
+  it.each(THEMES)("draws the age in the map picture's ink, not muted grey (%s)", async (name) => {
+    const hunter = hunterFixture(2);
+    const age = describeFreshness(hunter.heardAt, NOW).short;
+    await draw(<HunterMarker hunter={hunter} now={NOW} />, name, age);
+    // Off a styled map, the app theme's picture (on a map, its style's: mapFooter.test).
+    const picture = mapPictures[name as 'dark' | 'light'];
+    // The words themselves (the halo's copies are hidden from screen readers).
+    expect(flat(screen.getByText(age).props.style).color).toBe(picture.text);
+    const halo = within(screen.getByTestId('hunter-label')).getAllByText(age, {
+      includeHiddenElements: true,
+    });
+    const copies = halo.filter((n) => flat(n.props.style).color === picture.halo);
+    expect(copies).toHaveLength(HALO_STEPS.length);
+  });
 
   it('fills the halo: two rings of copies, no gap over 1.25 px on a ring', () => {
     const halo = mapChrome.labels.text.halo;

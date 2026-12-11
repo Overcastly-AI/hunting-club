@@ -1,4 +1,5 @@
-import { scaleBar, scaleBarLabel, SCALE_STEPS_FEET } from '../scaleBar';
+import { SCALE_BAR_MIN_SHARE, scaleBar, scaleBarLabel, SCALE_STEPS_FEET } from '../scaleBar';
+import { EARTH_CIRCUMFERENCE_METRES, mapWorldSize } from '../maps';
 import { FEET_PER_METRE, FEET_PER_MILE, METRES_PER_MILE } from '../units';
 
 const metres = (feet: number) => feet / FEET_PER_METRE;
@@ -52,7 +53,37 @@ describe('scaleBarLabel', () => {
       '5 mi',
       '10 mi',
       '25 mi',
+      '50 mi',
+      '100 mi',
+      '200 mi',
+      '500 mi',
+      '1,000 mi',
+      '2,000 mi',
+      '5,000 mi',
     ]);
+  });
+});
+
+describe('the shortest bar (UI Director, 2026-12-11: a 2.5 px stub beside "25 mi")', () => {
+  it('rises at most 2.5 times a step, so the bar is never under 40% of its room', () => {
+    expect(SCALE_BAR_MIN_SHARE).toBe(0.4);
+    for (const [i, feet] of SCALE_STEPS_FEET.entries())
+      if (i) expect(SCALE_STEPS_FEET[i - 1]! / feet).toBeGreaterThanOrEqual(SCALE_BAR_MIN_SHARE);
+  });
+
+  it('holds from the shortest step to the longest, in either room', () => {
+    for (const max of [56, 140]) {
+      const shortest = metres(SCALE_STEPS_FEET[0]) / max;
+      const longest = metres(SCALE_STEPS_FEET[SCALE_STEPS_FEET.length - 1]!) / max;
+      for (let mpu = shortest; mpu <= longest; mpu *= 1.07)
+        expect(scaleBar(mpu, max).length).toBeGreaterThanOrEqual(SCALE_BAR_MIN_SHARE * max - 1e-9);
+    }
+  });
+
+  it('reaches the whole world: the equator at the app’s zoom 0 still draws a long bar', () => {
+    const atZoom0 = EARTH_CIRCUMFERENCE_METRES / mapWorldSize(0);
+    expect(scaleBar(atZoom0, 140)).toMatchObject({ label: '5,000 mi' });
+    expect(scaleBar(atZoom0, 140).length).toBeGreaterThanOrEqual(SCALE_BAR_MIN_SHARE * 140);
   });
 });
 

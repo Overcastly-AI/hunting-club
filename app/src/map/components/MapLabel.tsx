@@ -1,8 +1,8 @@
-import { mapChrome, uiColorName, type UiColorName } from '@huntclub/design';
+import { mapChrome, type UiColorName } from '@huntclub/design';
 import { StyleSheet, Text, View, type StyleProp, type ViewStyle } from 'react-native';
 
 import { makeUiStyles, uiText, useTextScale } from '../../theme';
-import { useMapUiColors } from '../mapStyleTheme';
+import { useMapUiColors, useStylePicture } from '../mapStyleTheme';
 
 const { text: LABEL_TEXT, maxWidth: LABEL_MAX_WIDTH } = mapChrome.labels;
 
@@ -26,11 +26,11 @@ export const HALO_STEPS = [LABEL_TEXT.halo / 2, LABEL_TEXT.halo].flatMap((radius
 });
 
 /**
- * A second line's ink: `--foreground` by default (a hunter's "2 min ago": muted grey over aerial
- * imagery did not read, UI review 2026-12-03); `fresh` for a stand that is open; `warning` for
- * someone who asked for a hand (Ask for a Hand's gold, text on every surface).
+ * A second line's ink: the map's own ink by default (a hunter's "2 min ago": muted grey over
+ * aerial imagery did not read, UI review 2026-12-03); `fresh` for a stand that is open; `warning`
+ * for someone who asked for a hand (Ask for a Hand's gold, text on every surface).
  */
-export type LabelDetailTone = Extract<UiColorName, 'foreground' | 'fresh' | 'warning'>;
+export type LabelDetailTone = Extract<UiColorName, 'fresh' | 'warning'>;
 
 type Props = {
   /** The words as drawn (`mapLabelText`: cut to fit the label's 140 px). */
@@ -38,8 +38,8 @@ type Props = {
   /** A second line, 13/400 (redesign spec 2, map label second line): a hunter's age, "Available". */
   detail?: string;
   detailTone?: LabelDetailTone;
-  /** `primary-text` for the one orange label, "You" (redesign spec 1.2). */
-  color?: Extract<UiColorName, 'foreground' | 'primary-text'>;
+  /** `primary-text` for the one orange label, "You" (redesign spec 1.2); else the map's ink. */
+  color?: Extract<UiColorName, 'primary-text'>;
   style?: StyleProp<ViewStyle>;
   testID?: string;
   /** `none` for a name that takes no taps (a zone's), so they reach what is under it. */
@@ -50,17 +50,17 @@ type Props = {
 
 /**
  * Words on the map with no box (redesign spec 2, `mapChrome.labels.text`): the first line 13/600
- * in `--foreground` (or `color`), an optional second line 13/400 in `--foreground` (or its tone),
- * both on a solid halo of
- * `--map-halo` (light on dark in the dark theme, dark on light in daylight), one line each within
+ * in the map style's ink (or `color`), an optional second line 13/400 in that ink (or its tone),
+ * both on a solid halo of the style's halo (`useStylePicture`: light on dark on the aerial, Night
+ * Scout and, in its reds, Red light; dark on light on Topo's paper), one line each within
  * the 140 px cap (at large text a line wraps within it; `placeMapLabels` sizes the box to its
  * lines). Only the words are read out; the halo's copies are hidden from screen readers.
  */
 export function MapLabel({
   text,
   detail,
-  detailTone = 'foreground',
-  color = uiColorName(LABEL_TEXT.color),
+  detailTone,
+  color,
   style,
   testID,
   pointerEvents = 'auto',
@@ -69,12 +69,16 @@ export function MapLabel({
   const styles = useStyles();
   // The map style's theme (Night Scout's dark on a daylight phone), not only the app's.
   const colors = useMapUiColors();
+  const ink = useStylePicture().text;
   const spaced = letterSpacing ? { letterSpacing } : null;
   return (
     <View testID={testID} pointerEvents={pointerEvents} style={[styles.label, style]}>
-      <HaloLine text={text} style={[styles.name, spaced, { color: colors[color] }]} />
+      <HaloLine text={text} style={[styles.name, spaced, { color: color ? colors[color] : ink }]} />
       {detail ? (
-        <HaloLine text={detail} style={[styles.detail, { color: colors[detailTone] }]} />
+        <HaloLine
+          text={detail}
+          style={[styles.detail, { color: detailTone ? colors[detailTone] : ink }]}
+        />
       ) : null}
     </View>
   );
@@ -83,7 +87,7 @@ export function MapLabel({
 /** One line of a label: its halo's copies under it, then the words. */
 function HaloLine({ text, style }: { text: string; style: StyleProp<object> }) {
   const styles = useStyles();
-  const halo = useMapUiColors()[uiColorName(LABEL_TEXT.haloColor)];
+  const { halo } = useStylePicture();
   const { maxMultiplier } = useTextScale();
   return (
     <View>

@@ -22,7 +22,7 @@ import { Pressable, View, type AccessibilityActionEvent } from 'react-native';
 
 import { StandSquare } from '../../components/StandSquare';
 import { PropertyLineLayer } from '../../map/components/PropertyLineLayer';
-import { useClubMarkPicture } from '../../map/mapStyleTheme';
+import { useStylePicture } from '../../map/mapStyleTheme';
 import { makeUiStyles, sizes, useUiTheme } from '../../theme';
 import { editCopy } from './copy';
 import { useMapDrag, type MapFrame } from './useMapDrag';
@@ -34,7 +34,7 @@ const lonLat = (p: LatLon): [number, number] => [p.lon, p.lat];
  * corners (mapChrome.draw.line, as on the web).
  */
 export function DrawnShape({ state, onLight }: { state: DrawState; onLight: boolean }) {
-  const picture = useClubMarkPicture();
+  const picture = useStylePicture();
   const open = useMemo<GeoJSON.Feature>(
     () => ({
       type: 'Feature',

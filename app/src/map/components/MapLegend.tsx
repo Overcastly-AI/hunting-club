@@ -12,16 +12,15 @@ import { Pressable, ScrollView, Text, View } from 'react-native';
 import {
   makeUiStyles,
   mapMarkHalo,
-  mapPictureOf,
   sizes,
   spacing,
   uiText,
-  useMapPicture,
   useTextScale,
   useUiTheme,
 } from '../../theme';
 import { hitSlop } from '../../ui/hit';
 import { ControlIcon } from '../../ui/icon';
+import { useStylePicture } from '../mapStyleTheme';
 import { HaloText } from './HaloText';
 
 const LEGEND = mapChrome.legend;
@@ -148,9 +147,17 @@ function Swatches({
   onHead?: boolean;
 }) {
   const styles = useStyles();
-  const picture = useMapPicture();
+  const picture = useStylePicture();
   return (
-    <View testID="legend-swatches" style={[styles.swatches, onHead && styles.headSwatches]}>
+    <View
+      testID="legend-swatches"
+      style={[
+        styles.swatches,
+        // Edged in the map style's ink on its halo, as its words (UI Director, 2026-12-11).
+        { borderColor: picture.text, ...mapMarkHalo(picture) },
+        onHead && styles.headSwatches,
+      ]}
+    >
       {stops.map((stop) => (
         <View
           key={stop.label}
@@ -212,12 +219,7 @@ const useStyles = makeUiStyles((ui) => ({
   list: { maxHeight: LEGEND.listHeight, flexGrow: 0 },
   stops: { gap: spacing.xs },
   row: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
-  swatches: {
-    flexDirection: 'row',
-    borderWidth: sizes.hairline,
-    borderColor: mapPictureOf(ui).text,
-    ...mapMarkHalo(mapPictureOf(ui)),
-  },
+  swatches: { flexDirection: 'row', borderWidth: sizes.hairline },
   name: { flexShrink: 1 },
   stop: { ...uiText('mapDetail'), flexShrink: 1 },
 }));

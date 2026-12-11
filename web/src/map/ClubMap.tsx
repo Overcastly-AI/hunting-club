@@ -128,7 +128,7 @@ import {
   propertyOfLabelId,
   PROPERTY_PICK,
 } from '@huntclub/shared';
-import { clubMarkPicture } from '@huntclub/shared/clubLayers';
+import { mapStylePicture } from '@huntclub/shared/clubLayers';
 import { Badge } from '@huntclub/ui/components/badge';
 import { Button } from '@huntclub/ui/components/button';
 import { ButtonGroup, ButtonGroupSeparator } from '@huntclub/ui/components/button-group';
@@ -179,6 +179,8 @@ import {
 } from 'lucide-react';
 import {
   Children,
+  createContext,
+  useContext,
   useEffect,
   useId,
   useLayoutEffect,
@@ -1100,8 +1102,9 @@ export function ClubMap(props: {
               ) : null;
             })()
           : null}
-        {projection && props.overlay
-          ? props.overlay({
+        {projection && props.overlay ? (
+          <GroundTheme.Provider value={theme}>
+            {props.overlay({
               projection,
               width,
               height,
@@ -1110,8 +1113,9 @@ export function ClubMap(props: {
                 (insets.left + width - insets.right) / 2,
                 (insets.top + height - insets.bottom) / 2,
               ],
-            })
-          : null}
+            })}
+          </GroundTheme.Provider>
+        ) : null}
         {props.children}
         {interactive && projection && !props.editing ? (
           <MapControls
@@ -1945,7 +1949,7 @@ function groundOf(
     ? buildMapStyle(layers, { theme, clubPacks, ...(tilted ? { tilted } : {}) })
     : packStyle(base, { theme, clubPacks, ...(backdrop ? { opacity: opacity.backdrop } : {}) });
   return {
-    style: withClubLayers(style, { ...club, light, picture: clubMarkPicture(base, club.theme) }),
+    style: withClubLayers(style, { ...club, light, picture: mapStylePicture(base, club.theme) }),
     light,
     packBasemap: drawn[0] ? basemapBySource(drawn[0].source) : undefined,
   };
@@ -2359,8 +2363,8 @@ function useCreditFit(
 
 /**
  * The footer line (redesign spec 6.4): the scale bar and its length on a translucent backing
- * (mapChrome.scale.backing, the theme's `map-backing`, so they read where place labels run under
- * them), then the credit on the map's halo, bottom left (no scale holds across a tilted map: only
+ * (mapChrome.scale.backing, so they read where place labels run under them), then the credit on
+ * the map's halo, all in the map style's picture (`--map-style-*`, never the page's theme), bottom left (no scale holds across a tilted map: only
  * the credit then). The credit takes one line, never under 13 px; where even the short credit
  * does not fit it collapses to "©" and an info button listing every credit. A sheet over the map lifts it by --map-footer-lift (MapSheet sets it, live while
  * dragging), so it rides the sheet's top with the clearance under it; beside a side sheet it
@@ -2416,14 +2420,18 @@ function MapFooter(props: {
                 width={labelX + credit.labelWidth + 2 * SCALE.backing.pad}
                 height={SCALE_BACKING.top + SCALE_BACKING.bottom}
                 rx={SCALE.backing.radius}
-                className="fill-map-backing"
+                className="fill-(--map-style-backing)"
               />
               <path
                 d={bar}
-                className="fill-none stroke-map-halo [stroke-linejoin:round]"
+                className="fill-none stroke-(--map-style-halo) [stroke-linejoin:round]"
                 strokeWidth={SCALE.stroke + 2 * LABEL.text.halo}
               />
-              <path d={bar} className="fill-none stroke-foreground" strokeWidth={SCALE.stroke} />
+              <path
+                d={bar}
+                className="fill-none stroke-(--map-style-text)"
+                strokeWidth={SCALE.stroke}
+              />
               <text
                 x={labelX}
                 y={0}
@@ -2632,9 +2640,12 @@ export function MapLayer(props: {
   children: ReactNode;
 }) {
   const { width, height } = props;
+  const theme = useContext(GroundTheme);
   return (
     <svg
       data-slot={MAP_SLOTS.layer}
+      // Drawn on the ground, so in the map style's theme, as the ground's marks are.
+      {...(theme ? { [THEME_ATTRIBUTE]: theme } : {})}
       className="pointer-events-none absolute inset-0 block"
       width={width}
       height={height}
@@ -2646,6 +2657,12 @@ export function MapLayer(props: {
     </svg>
   );
 }
+
+/**
+ * The map style's theme (shared `mapTheme`) for what an editor draws on the ground (MapLayer: its
+ * corners, handles and cross), as the ground's own marks take it (`THEME_ATTRIBUTE`).
+ */
+const GroundTheme = createContext<ThemeName | null>(null);
 
 /** A map target (a stand, a zone's name, a corner): it takes taps, and focus rings its 48 px square. */
 export const mapTarget = 'group/target pointer-events-auto cursor-pointer outline-none';
@@ -2928,7 +2945,7 @@ function Stand(props: {
           className={cn(
             haloText,
             'pointer-events-none text-map-label',
-            !stand.active && 'fill-muted-foreground',
+            !stand.active && 'fill-(--map-style-quiet)',
           )}
           x={(label.offset + LABEL.text.halo).toFixed(1)}
           y={(label.dy + LABEL_BASELINE).toFixed(1)}

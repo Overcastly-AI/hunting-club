@@ -50,25 +50,35 @@ export const sheetHandle =
 export const sheetGrabber =
   'absolute top-(--map-chrome-grabber-top) left-1/2 h-(--map-chrome-grabber-height) w-(--map-chrome-grabber-width) -translate-x-1/2 rounded-full bg-input short:top-1';
 
-/**
- * Map text over the imagery (redesign spec 2, map label): the plate's halo stroked behind the
- * fill (`paint-order`), `mapChrome.labels.text.halo` px each way.
- */
-export const haloText =
-  'fill-foreground stroke-map-halo [paint-order:stroke] [stroke-linejoin:round] [stroke-width:calc(2*var(--map-chrome-label-halo))]';
+/** A halo stroked behind an SVG word's fill (`paint-order`), `mapChrome.labels.text.halo` px each way. */
+const haloStroke =
+  '[paint-order:stroke] [stroke-linejoin:round] [stroke-width:calc(2*var(--map-chrome-label-halo))]';
+
+/** An HTML word's halo: `--halo` blurred `mapChrome.labels.text.halo` px round it, three deep. */
+const haloShadow =
+  '[text-shadow:0_0_var(--map-chrome-label-halo)_var(--halo),0_0_var(--map-chrome-label-halo)_var(--halo),0_0_var(--map-chrome-label-halo)_var(--halo)]';
 
 /**
- * Map text that is HTML (a legend's words, which wrap), on the same halo as `haloText`: the plate's
- * colour blurred `mapChrome.labels.text.halo` px around the foreground ink, laid three deep so it
- * reads over any imagery, as the app's map text does. The halo is the theme's `--map-halo` itself:
- * the older global `--color-map-halo` (the app's fixed dark halo) shadows Tailwind's of that name,
- * and drew daylight's dark words on a dark halo.
+ * Words drawn on the map (redesign spec 2, map label: stand, zone and property names, the footer
+ * line): the map style's picture's ink over its halo (`--map-style-text` on `--map-style-halo`,
+ * design css.ts MAP_STYLE_PICTURE_VARIABLES), never the page's theme, so Night Scout's and Red
+ * light's names are light on dark (in its reds) on a daylight page too, as the app draws them (UI
+ * Director's reviews, 2026-12-11).
  */
-export const haloHtmlText =
-  'text-foreground [text-shadow:0_0_var(--map-chrome-label-halo)_var(--map-halo),0_0_var(--map-chrome-label-halo)_var(--map-halo),0_0_var(--map-chrome-label-halo)_var(--map-halo)]';
+export const haloText = cn('fill-(--map-style-text) stroke-(--map-style-halo)', haloStroke);
 
-/** A legend swatch's halo: the same themed halo, around the square. */
-export const haloSwatch = 'drop-shadow-[0_0_var(--map-chrome-label-halo)_var(--map-halo)]';
+/**
+ * Map words that are HTML (a legend's, which wrap; the credit's "©"), on the same halo as
+ * `haloText`: the style's halo blurred `mapChrome.labels.text.halo` px around its ink, laid three
+ * deep so it reads over any imagery, as the app's map text does.
+ */
+export const haloHtmlText = cn(
+  'text-(--map-style-text) [--halo:var(--map-style-halo)]',
+  haloShadow,
+);
+
+/** A legend swatch's halo: the same halo, around the square. */
+export const haloSwatch = 'drop-shadow-[0_0_var(--map-chrome-label-halo)_var(--map-style-halo)]';
 
 /**
  * Chrome that is fully gone while the map moves (`data-moving` on the map) or under a full sheet

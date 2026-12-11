@@ -18,7 +18,8 @@
     "./aerial": "./src/aerial.ts",
     "./dawnScene": "./src/dawnScene.ts",
     "./dawnControl": "./src/dawnControl.ts",
-    "./basemaps": "./src/basemaps.ts"
+    "./basemaps": "./src/basemaps.ts",
+    "./testing": "./src/testing.ts"
   },
   "scripts": {
     "typecheck": "tsc --noEmit && tsc --noEmit -p tsconfig.scripts.json",

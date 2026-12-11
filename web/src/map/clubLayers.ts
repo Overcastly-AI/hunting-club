@@ -28,7 +28,7 @@ export interface ClubDrawing {
   zoneOpacity: number;
   /** The map style's theme (Night Scout's dark, Red light's red, else the page's). */
   theme: ThemeName;
-  /** The picture the club's marks draw in on this style (shared `clubMarkPicture`). */
+  /** The picture the club's marks draw in on this style (shared `mapStylePicture`). */
   picture: MapPicture;
   /** A light map (Topo's paper): the zones' halo is drawn whole. */
   light: boolean;

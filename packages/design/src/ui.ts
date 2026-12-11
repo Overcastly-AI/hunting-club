@@ -72,12 +72,11 @@ export const UI_EFFECT_VARIABLES = {
   scrim: 'scrim',
   hud: 'hud',
   hudBorder: 'hud-border',
-  mapBacking: 'map-backing',
 } as const satisfies Record<keyof ThemeEffects, string>;
 
 /**
- * The effects that are colours (a fill or an edge, not a shadow): the HUD's fill and edge, the
- * scrim and the map backing. They are colours too, by their variable name: Tailwind's `bg-hud` on the web and
+ * The effects that are colours (a fill or an edge, not a shadow): the HUD's fill and edge and the
+ * scrim. They are colours too, by their variable name: Tailwind's `bg-hud` on the web and
  * `ui.colors.hud` in the app (the app read `ui.colors.hud` while only `ui.effects.hud` existed,
  * so the map HUD drew with no fill on either platform).
  */
@@ -85,7 +84,6 @@ export const UI_EFFECT_COLORS = [
   'hud',
   'hudBorder',
   'scrim',
-  'mapBacking',
 ] as const satisfies readonly (keyof ThemeEffects)[];
 
 /** Every colour name the app's `ui.colors` has: each token's shadcn variables and the effect colours. */
@@ -94,7 +92,7 @@ export type UiColorName =
   | (typeof UI_EFFECT_VARIABLES)[(typeof UI_EFFECT_COLORS)[number]];
 /**
  * A theme token's own shadcn name (its first variable), e.g. `textSecondary` is `muted-foreground`:
- * for a token the shared specs name (`mapChrome.labels.text.color`), read from the app's `ui.colors`.
+ * for a token the shared specs name (`mapChrome.legend.head`'s), read from the app's `ui.colors`.
  */
 export const uiColorName = <T extends ThemeColorToken>(
   token: T,
@@ -542,6 +540,9 @@ export function uiThemeCss(): string {
     block(`:root,\n${attr('dark')}`, { ...dark, '--radius': `${uiRadius.base}px` }),
     `@media (prefers-color-scheme: light) {\n${block(`:root:not(${attr('dark')})`, light, '  ')}\n}`,
     block(attr('light'), light),
+    // Never a page's theme on the web: red light's tokens where a map is drawn in it (the ground
+    // and an editor's layer under the map style's data-theme: the stands' plates and icons).
+    block(attr('red'), themeDeclarations(themes.red)),
     block(':root', sizeDeclarations('desktop')),
     `@media ${TOUCH_MEDIA} {\n${block(':root', touchOverrides(), '  ')}\n}`,
     `@media ${PHONE_MEDIA} {\n${block(':root', phoneOverrides(), '  ')}\n}`,

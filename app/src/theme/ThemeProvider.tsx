@@ -172,3 +172,30 @@ export function ThemeProvider({ db, children }: { db: SqlDatabase; children: Rea
   if (!value) return null;
   return <ThemeContext.Provider value={value}>{children}</ThemeContext.Provider>;
 }
+
+/**
+ * Draws `children` in another theme at the same Text size: what is drawn on a map in its style's
+ * theme (the stands' and hunters' plates, your dot: Red light's reds on a daylight phone), as the
+ * web's map ground does under its `data-theme` (UI Director's review, 2026-12-11).
+ */
+export function ThemeOverride({ name, children }: { name: ThemeName; children: ReactNode }) {
+  const outer = useContext(ThemeContext);
+  const { fontScale } = useWindowDimensions();
+  const value = useMemo<ThemeContextValue>(() => {
+    const textScale = outer?.textScale ?? textScaleFor(DEFAULT_TEXT_SIZE_PREFERENCE, fontScale);
+    const base = outer ?? {
+      preference: DEFAULT_THEME_PREFERENCE,
+      setPreference: async () => {},
+      textSize: DEFAULT_TEXT_SIZE_PREFERENCE,
+      setTextSize: async () => {},
+    };
+    return {
+      ...base,
+      name,
+      theme: themes[name],
+      ui: scaledUiTheme(name, textScale.factor),
+      textScale,
+    };
+  }, [outer, name, fontScale]);
+  return <ThemeContext.Provider value={value}>{children}</ThemeContext.Provider>;
+}

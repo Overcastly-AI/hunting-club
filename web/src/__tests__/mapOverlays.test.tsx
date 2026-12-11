@@ -28,7 +28,7 @@ import { useState } from 'react';
 import { describe, expect, it, vi } from 'vitest';
 import { ClubMap } from '../map/ClubMap';
 import { withClubLayers } from '../map/clubLayers';
-import { clubMarkPicture } from '@huntclub/shared/clubLayers';
+import { mapStylePicture } from '@huntclub/shared/clubLayers';
 import { legendCard } from '../map/MapLegend';
 import { SAMPLE_GEOMETRY, SAMPLE_PLAN } from '../map/sampleProperty';
 import { slot } from '../map/slots';
@@ -87,7 +87,7 @@ describe('overlays on the plan', () => {
         zoneOpacity: overlayOpacity(start, 'areas'),
         theme: 'dark',
         light: false,
-        picture: clubMarkPicture('imagery', 'dark'),
+        picture: mapStylePicture('imagery', 'dark'),
       }),
     );
     expect(drawn().slice(0, 4)).toEqual(['ground', 'imagery', 'hillshade', 'water-fill']);
@@ -258,7 +258,7 @@ describe('public land', () => {
     expect(classes).toContain('left-[calc(var(--map-chrome-inset)+var(--map-footer-shift,0px))]');
     expect(classes).toContain('group-data-[moving]/map:opacity-0');
     expect(section.getAttribute('class')).toContain('text-small');
-    expect(section.getAttribute('class')).toContain('_var(--map-halo)');
+    expect(section.getAttribute('class')).toContain('[--halo:var(--map-style-halo)]');
     expect(section.getAttribute('class')).not.toContain('--color-map-halo');
     expect(inlineStyled(document)).toHaveLength(0);
   });
@@ -272,7 +272,7 @@ describe('public land', () => {
     // the imagery apart from their title); the head inside it draws no surface of its own.
     for (const part of legendCard.split(' '))
       expect(section.getAttribute('class')!.split(' ')).toContain(part);
-    expect(section.getAttribute('class')).not.toContain('_var(--map-halo)');
+    expect(section.getAttribute('class')).not.toContain('[--halo:var(--map-style-halo)]');
     expect(toggle(true).getAttribute('class')).not.toContain('bg-hud');
     expect(section.querySelectorAll('li')).toHaveLength(legend.stops.length);
     expect(within(section).getByText('Not a right to hunt')).toBeTruthy();

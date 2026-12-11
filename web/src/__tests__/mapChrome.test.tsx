@@ -5,6 +5,14 @@ import {
   COMPACT_MEDIA,
   mapChrome,
   mapPictures,
+  mapStyleCss,
+  MAP_STYLE_ATTRIBUTE,
+  MAP_STYLE_PICTURE_VARIABLES,
+  MIN_TEXT_CONTRAST,
+  contrastRatio,
+  uiThemeCss,
+  stylePictures,
+  type BasemapStyleId,
   SHEET_TOGGLE,
   sheetPeek,
   SHORT_MEDIA,
@@ -46,8 +54,17 @@ import {
   mapCredits,
   MAP_STYLES,
   chooseMapStyle,
+  mapStyleIdOf,
+  mapTheme,
   propertyLabel,
 } from '@huntclub/shared';
+import {
+  footerContrast,
+  footerMatchesStyle,
+  wordMatchesStyle,
+  type FooterColors,
+} from '@huntclub/design/testing';
+import { haloText } from '../map/classes';
 import { LAYERS_STORAGE_KEY, LEGACY_BASEMAP_KEY, storedLayerChoices } from '../map/basemap';
 import { sampleData } from '../testing/fakeClubApi';
 import { renderSignedIn } from '../testing/app';
@@ -109,6 +126,21 @@ const detentOf = () => sheet().getAttribute('data-detent');
 const plan = () => ground().closest(slot('map'))!;
 
 /** On a desktop (from the desktop breakpoint): the side panel, not the sheet. */
+/** The footer's colours `mapStyleCss` declares under a map box drawing `style`. */
+function stylePictureVariables(style: BasemapStyleId): FooterColors & { quiet: string } {
+  const rule = mapStyleCss()
+    .split('\n')
+    .find((line) => line.startsWith(`[${MAP_STYLE_ATTRIBUTE}="${style}"]`))!;
+  const value = (name: string) => new RegExp(`${name}: ([^;]+);`).exec(rule)![1]!;
+  const { text, halo, quiet, backing } = MAP_STYLE_PICTURE_VARIABLES;
+  return {
+    text: value(text),
+    halo: value(halo),
+    quiet: value(quiet),
+    backing: value(backing),
+  };
+}
+
 const desktop = () =>
   vi.stubGlobal(
     'matchMedia',
@@ -629,8 +661,8 @@ describe('the icon stack', () => {
       await renderSignedIn();
       const { pad, radius } = mapChrome.scale.backing;
       const backing = await waitFor(() => document.querySelector(slot('scaleBacking'))!);
-      // A theme token (theme.css `--map-backing`), never a raw colour, on a small radius.
-      expect(backing.getAttribute('class')).toBe('fill-map-backing');
+      // The map style's picture (`--map-style-backing`), never a raw colour, on a small radius.
+      expect(backing.getAttribute('class')).toBe('fill-(--map-style-backing)');
       expect(backing.getAttribute('fill')).toBeNull();
       expect(Number(backing.getAttribute('rx'))).toBe(radius);
       expect(Number(backing.getAttribute('x'))).toBe(-pad);
@@ -646,6 +678,77 @@ describe('the icon stack', () => {
     } finally {
       delete (SVGElement.prototype as { getComputedTextLength?: unknown }).getComputedTextLength;
     }
+  });
+
+  // UI Director's review of #367 (2026-12-11): in the daylight theme the footer drew Night Scout's
+  // and Red light's scale on the theme's light plate with white halos. Every style, in both page
+  // themes: the footer takes the style's picture, dark on a dark style, light on Topo's paper.
+  describe.each(['dark', 'light'] as const)('in the %s page theme', (pageTheme) => {
+    it.each(MAP_STYLES.map((entry) => [entry.label, entry] as const))(
+      "draws the footer and every name on %s in that style's picture, 4.5:1 or better",
+      async (_label, entry) => {
+        const choices = chooseMapStyle(DEFAULT_LAYER_CHOICES, entry.id);
+        localStorage.setItem(LAYERS_STORAGE_KEY, JSON.stringify(choices));
+        document.documentElement.setAttribute(THEME_ATTRIBUTE, pageTheme);
+        try {
+          await renderSignedIn();
+          const backing = await waitFor(() => document.querySelector(slot('scaleBacking'))!);
+          const style = backing.closest(slot('map'))!.getAttribute(MAP_STYLE_ATTRIBUTE)!;
+          expect(style).toBe(mapStyleIdOf(choices, pageTheme));
+          // The bar, its length and the credit draw in the style's picture, never the theme's.
+          const footer = document.querySelector(slot('footer'))!;
+          expect(backing.getAttribute('class')).toBe('fill-(--map-style-backing)');
+          const [halo, bar] = [...footer.querySelectorAll('path')];
+          expect(halo!.getAttribute('class')).toContain('stroke-(--map-style-halo)');
+          expect(bar!.getAttribute('class')).toContain('stroke-(--map-style-text)');
+          for (const text of footer.querySelectorAll('text:not([visibility])'))
+            for (const name of haloText.split(' '))
+              expect(text.getAttribute('class')!.split(' ')).toContain(name);
+          expect(footer.innerHTML).not.toMatch(/map-halo|foreground|map-backing/);
+          // What those variables are under the box's style (design css.ts `mapStyleCss`).
+          const drawn = stylePictureVariables(style as BasemapStyleId);
+          const picture = stylePictures[style as BasemapStyleId];
+          expect(drawn).toEqual({
+            text: picture.text,
+            halo: picture.halo,
+            quiet: picture.quiet,
+            backing: picture.backing,
+          });
+          expect(contrastRatio(picture.quiet, picture.halo)).toBeGreaterThanOrEqual(
+            MIN_TEXT_CONTRAST,
+          );
+          expect(footerMatchesStyle(drawn, style as BasemapStyleId)).toBe(true);
+          expect(footerContrast(drawn, style as BasemapStyleId)).toBeGreaterThanOrEqual(
+            MIN_TEXT_CONTRAST,
+          );
+          // Every word on the map (stand, zone and property names) is the same ink on the same
+          // halo (UI Director, 2026-12-11: stand names in Red light by day kept a white halo).
+          const box = backing.closest(slot('map'))!;
+          const names = [...box.querySelectorAll(`${slot('standLabel')}, ${slot('zoneLabel')}`)];
+          expect(names.length).toBeGreaterThan(0);
+          for (const name of names) {
+            const classes = name.getAttribute('class')!.split(' ');
+            // A closed stand's name is the style's quieter ink, on the same halo.
+            const closed = !!name.closest('[data-closed]');
+            for (const part of haloText.split(' '))
+              expect(classes).toContain(
+                closed && part.startsWith('fill-') ? 'fill-(--map-style-quiet)' : part,
+              );
+          }
+          expect(box.querySelector('[class*="map-halo"]')).toBeNull();
+          expect(wordMatchesStyle(drawn, style as BasemapStyleId)).toBe(true);
+          expect(contrastRatio(drawn.text, drawn.halo)).toBeGreaterThanOrEqual(MIN_TEXT_CONTRAST);
+          // The stands' plates and icons on the ground take the style's theme, which the page's
+          // stylesheet declares (red light's too, though never a page theme on the web).
+          const theme = mapTheme(choices.styleTheme, pageTheme);
+          expect(box.querySelector(slot('ground'))!.getAttribute(THEME_ATTRIBUTE)).toBe(theme);
+          expect(uiThemeCss()).toContain(`[${THEME_ATTRIBUTE}="${theme}"] {`);
+        } finally {
+          localStorage.removeItem(LAYERS_STORAGE_KEY);
+          document.documentElement.removeAttribute(THEME_ATTRIBUTE);
+        }
+      },
+    );
   });
 
   it('remembers the layer choices in this browser across reloads', async () => {

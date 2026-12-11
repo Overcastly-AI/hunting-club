@@ -11,9 +11,10 @@ import {
 import { Info } from 'lucide-react-native';
 import { Alert, Pressable, View } from 'react-native';
 
-import { makeUiStyles, mapPictureOf, spacing, uiText } from '../../theme';
+import { makeUiStyles, spacing, uiText } from '../../theme';
 import { hitSlop } from '../../ui/hit';
 import { mapScaleBar } from '../geo';
+import { useStylePicture } from '../mapStyleTheme';
 import { HaloText } from './HaloText';
 import { SCALE_BACKING, SCALE_LABEL_GAP, ScaleBar } from './ScaleBar';
 
@@ -33,7 +34,7 @@ export const showCredits = (credits: readonly CreditId[]) =>
  * sheet's peek, fitted to the room right of the scale in `width` (the shared `fitCredit`,
  * estimated as text is not measured here): one line, never under 13 px, else "©". Wherever it is not whole, an
  * info button after it (a 48 px target) lists every credit in full. The full attribution is in
- * Map layers.
+ * Map layers. All of it draws in the map style's picture (`useStylePicture`), never the app's theme.
  */
 export function MapFooter({
   lat,
@@ -48,6 +49,7 @@ export function MapFooter({
   width: number;
 }) {
   const styles = useStyles();
+  const picture = useStylePicture();
   const scale = mapScaleBar(lat, zoom);
   const left =
     scale.length +
@@ -81,7 +83,7 @@ export function MapFooter({
               {fit.form === 'collapsed' ? (
                 <HaloText style={styles.credit}>{CREDIT_WORDS.mark}</HaloText>
               ) : null}
-              <Info size={INFO_ICON} color={styles.icon.color} />
+              <Info size={INFO_ICON} color={picture.text} />
             </Pressable>
           ) : null}
         </View>
@@ -100,7 +102,7 @@ function CreditText({ line }: { line: string }) {
   );
 }
 
-const useStyles = makeUiStyles((ui) => ({
+const useStyles = makeUiStyles(() => ({
   line: {
     minHeight: mapChrome.footer.height,
     flexDirection: 'row',
@@ -110,5 +112,4 @@ const useStyles = makeUiStyles((ui) => ({
   credit: uiText('mapDetail'),
   last: { flexDirection: 'row', alignItems: 'center', columnGap: CREDIT_FIT.info - INFO_ICON },
   info: { flexDirection: 'row', alignItems: 'center', gap: spacing.xs },
-  icon: { color: mapPictureOf(ui).text },
 }));

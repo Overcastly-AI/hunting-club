@@ -387,7 +387,6 @@ describe('red light (night)', () => {
   const drawn = [
     ...Object.entries(red.colors),
     ['hud', red.effects.hud.slice(0, 7)],
-    ['mapBacking', red.effects.mapBacking.slice(0, 7)],
     ...Object.entries({
       text: mapPictures.red.text,
       halo: mapPictures.red.halo,

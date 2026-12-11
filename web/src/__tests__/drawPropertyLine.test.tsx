@@ -31,7 +31,7 @@ import { act, fireEvent, render, screen, waitFor, within } from '@testing-librar
 import { useState, type ComponentProps } from 'react';
 import { ClubMap, DRAW_PADDING } from '../map/ClubMap';
 import { CLUB_LAYER_IDS, withClubLayers } from '../map/clubLayers';
-import { clubMarkPicture } from '@huntclub/shared/clubLayers';
+import { mapStylePicture } from '@huntclub/shared/clubLayers';
 import { DEFAULT_VIEW, panView, VIEW_ZOOM, viewProjection, zoomView } from '../map/plan';
 import { SAMPLE_GEOMETRY, SAMPLE_PLAN } from '../map/sampleProperty';
 import { renderSignedIn } from '../testing/app';
@@ -108,7 +108,7 @@ describe("the map's ground", () => {
         zoneOpacity: overlayOpacity(DEFAULT_LAYER_CHOICES, 'areas'),
         theme: 'dark',
         light: false,
-        picture: clubMarkPicture('imagery', 'dark'),
+        picture: mapStylePicture('imagery', 'dark'),
       }),
     );
     expect(ground.style.name).toBe('Hunt Hybrid');
@@ -146,7 +146,7 @@ describe("the map's ground", () => {
     expect(box.hasAttribute('data-light')).toBe(false);
     // Night Scout's own line: the dark theme's, dimmed (UI review 2026-12-09).
     expect(line()).toEqual(
-      propertyLineLayers(CLUB_LAYER_IDS.line, clubMarkPicture('paper', 'dark').line),
+      propertyLineLayers(CLUB_LAYER_IDS.line, mapStylePicture('paper', 'dark').line),
     );
   });
 

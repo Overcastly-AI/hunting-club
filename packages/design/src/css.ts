@@ -1,7 +1,7 @@
 // CSS for the web surfaces (club admin and public site), generated from the tokens so no
 // page retypes a value. Plain strings: no DOM code here.
 import { BASEMAP_STYLE_IDS, basemapPalettes } from './basemaps';
-import { colors, mapPlanColors } from './colors';
+import { colors, mapPlanColors, stylePictures, type MapPicture } from './colors';
 import { mapChrome, sheetPeek } from './mapChrome';
 import { breakpoints, motion, radii, SHORT_WINDOW, sizes, spacing } from './sizes';
 import {
@@ -134,8 +134,6 @@ export function mapChromeVariables(): Record<string, string> {
     '--map-chrome-label-size': px(labels.text.size),
     '--map-chrome-label-weight': String(labels.text.weight),
     '--map-chrome-label-halo': px(labels.text.halo),
-    '--map-chrome-label-color': themeVar(labels.text.color),
-    '--map-chrome-label-halo-color': themeVar(labels.text.haloColor),
   };
 }
 
@@ -143,17 +141,40 @@ export function mapChromeVariables(): Record<string, string> {
 export const MAP_STYLE_ATTRIBUTE = 'data-map-style';
 
 /**
- * Each map style's own ground (`basemapPalettes[...].ground`) as `--map-style-ground` under
- * MAP_STYLE_ATTRIBUTE, the plan's ground where no style is named: a map's box and its loading
+ * A map style's picture (colors.ts `stylePictures`) as CSS variables under MAP_STYLE_ATTRIBUTE:
+ * every word drawn on or over the map, its halo, a quieter word (a closed stand's) and the
+ * footer's translucent backing, so the web's map words follow the map's style, never the page's
+ * theme, as the app's do (UI Director's reviews, 2026-12-11).
+ */
+export const MAP_STYLE_PICTURE_VARIABLES = {
+  text: '--map-style-text',
+  halo: '--map-style-halo',
+  quiet: '--map-style-quiet',
+  backing: '--map-style-backing',
+} as const satisfies Partial<Record<keyof MapPicture, string>>;
+
+/** A style's ground and picture as declarations. */
+const styleDeclarations = (ground: string, picture: MapPicture) =>
+  [
+    `--map-style-ground: ${ground};`,
+    ...Object.entries(MAP_STYLE_PICTURE_VARIABLES).map(
+      ([key, name]) => `${name}: ${picture[key as keyof typeof MAP_STYLE_PICTURE_VARIABLES]};`,
+    ),
+  ].join(' ');
+
+/**
+ * Each map style's own ground (`basemapPalettes[...].ground`) as `--map-style-ground` and its
+ * picture (MAP_STYLE_PICTURE_VARIABLES) under MAP_STYLE_ATTRIBUTE; where no style is named, the
+ * plan's ground (the aerial's base tone) and Hybrid's picture. A map's box and its loading
  * placeholder fill with the style's background until its tiles arrive, so a cold load never
  * flashes another colour first (UI review 2026-12-09: the olive fill flashed before Topo).
  */
-export function mapStyleGroundCss(): string {
+export function mapStyleCss(): string {
   return [
-    `:root { --map-style-ground: ${mapPlanColors.mapGround}; }`,
+    `:root { ${styleDeclarations(mapPlanColors.mapGround, stylePictures.hybrid)} }`,
     ...BASEMAP_STYLE_IDS.map(
       (id) =>
-        `[${MAP_STYLE_ATTRIBUTE}="${id}"] { --map-style-ground: ${basemapPalettes[id].ground}; }`,
+        `[${MAP_STYLE_ATTRIBUTE}="${id}"] { ${styleDeclarations(basemapPalettes[id].ground, stylePictures[id])} }`,
     ),
   ].join('\n');
 }
@@ -285,7 +306,7 @@ export function baseCss(fontUrl: string): string {
     fontFallbackCss(),
     rootVariablesCss(),
     themeCss(),
-    mapStyleGroundCss(),
+    mapStyleCss(),
     '* { box-sizing: border-box; }',
     'html { color-scheme: var(--theme-color-scheme); -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }',
     `html, body { margin: 0; background: ${themeVar('canvas')}; color: ${themeVar('text')}; }`,

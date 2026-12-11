@@ -312,22 +312,16 @@ export const mapChrome = {
      */
     standGap: 10,
     /**
-     * The label itself: no box, just the name over a halo. Colours are theme tokens: light text
-     * on a dark halo in the dark theme, dark text on a light halo in daylight.
+     * The label itself: no box, just the name over a halo. Its colours are the map style's
+     * picture's `text` on its `halo` (colors.ts `stylePictures`), never the page's or app's theme:
+     * light on dark on the aerial, Night Scout and (in its reds) Red light, dark on light on Topo's
+     * paper (UI Director's review, 2026-12-11).
      */
     text: {
       size: fontSize.mapLabelMin,
       weight: fontWeight.semiBold,
       /** The halo's width around each glyph, px (redesign spec 2: 3 px; `sizes.mapHaloWidth`). */
       halo: sizes.mapHaloWidth,
-      color: 'text',
-      haloColor: 'plate',
-    } as const satisfies {
-      size: number;
-      weight: number;
-      halo: number;
-      color: ThemeColorToken;
-      haloColor: ThemeColorToken;
     },
     /**
      * A zone's name: drawn like a stand's label (13 px semibold on the 3 px halo), letter-spaced
@@ -369,19 +363,17 @@ export const mapChrome = {
   },
   /**
    * The footer line's scale bar: at most `maxWidth` px long, its end ticks `tick` px tall. The
-   * bar and its length sit on a translucent `backing` (the theme's `mapBacking`, the app
-   * picture's `backing`), `pad` px round them with a small tag's `radius` corner, so they read where
-   * place labels run under them on imagery and every basemap (UI Director's review, 2026-12-10).
+   * bar and its length sit on a translucent `backing`, `pad` px round them with a small tag's
+   * `radius` corner, so they read where place labels run under them on imagery and every basemap
+   * (UI Director's review, 2026-12-10). The backing, the bar, its length and the credit draw in
+   * the map style's picture (colors.ts `stylePictures`), never the app's theme (UI Director's
+   * review of #367, 2026-12-11), on the app and the web alike.
    */
   scale: {
     maxWidth: 56,
     tick: 6,
     stroke: 1.5,
-    backing: { surface: 'mapBacking', pad: spacing.xs, radius: radii.sm } as const satisfies {
-      surface: keyof ThemeEffects;
-      pad: number;
-      radius: number;
-    },
+    backing: { pad: spacing.xs, radius: radii.sm },
   },
 } as const;
 

@@ -312,6 +312,7 @@ const CASES: Record<string, Case> = {
       </>
     ),
     ready: 'Ridge Stand',
+    onMap: true,
   },
   'check in, a club with stands': {
     ui: () => (

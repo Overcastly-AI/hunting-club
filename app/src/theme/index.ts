@@ -13,6 +13,7 @@ import {
 
 import { fontSources } from './fonts';
 import {
+  ThemeOverride,
   ThemeProvider,
   useTextScale,
   useTextSizePreference,
@@ -53,6 +54,7 @@ export {
   spacing,
   scaleTypeStyles,
   tabularNums,
+  ThemeOverride,
   ThemeProvider,
   useMapPicture,
   useTextScale,
