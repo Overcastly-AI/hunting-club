@@ -101,6 +101,37 @@ describe('tile host', () => {
     });
   });
 
+  it('never lists the bucket: private, read through CloudFront with s3:GetObject only', () => {
+    t.hasResourceProperties('AWS::S3::Bucket', {
+      BucketName: tileBucketName(dev),
+      PublicAccessBlockConfiguration: {
+        BlockPublicAcls: true,
+        BlockPublicPolicy: true,
+        IgnorePublicAcls: true,
+        RestrictPublicBuckets: true,
+      },
+    });
+    // No S3 website endpoint (it would list nothing, but it would serve the bucket publicly).
+    for (const bucket of Object.values(t.findResources('AWS::S3::Bucket')))
+      expect(bucket.Properties.WebsiteConfiguration).toBeUndefined();
+    const policies = Object.values(t.findResources('AWS::S3::BucketPolicy'));
+    expect(policies).toHaveLength(1);
+    type Statement = { Effect: string; Action: string | string[]; Principal?: unknown };
+    const statements = (policies[0]!.Properties.PolicyDocument as { Statement: Statement[] })
+      .Statement;
+    const actions = (s: Statement) => [s.Action].flat();
+    const allows = statements.filter((s) => s.Effect === 'Allow');
+    // Nobody is allowed to list: "/" on the tile host would be S3's ListObjects.
+    expect(allows.filter((s) => actions(s).some((a) => /^s3:(List|\*)/.test(a)))).toEqual([]);
+    // The distribution reads objects and nothing else, and nothing is public.
+    expect(allows.map((s) => [actions(s), s.Principal])).toEqual([
+      [['s3:GetObject'], { Service: 'cloudfront.amazonaws.com' }],
+    ]);
+    // The root goes to the bucket (no default root object), so without ListBucket it is a 403.
+    expect(isBucket(originOf(config.DefaultCacheBehavior))).toBe(true);
+    expect((config as { DefaultRootObject?: string }).DefaultRootObject).toBeUndefined();
+  });
+
   it('runs nothing at the edge: no CloudFront Functions, no Lambda@Edge', () => {
     t.resourceCountIs('AWS::CloudFront::Function', 0);
     for (const b of [config.DefaultCacheBehavior, ...config.CacheBehaviors]) {

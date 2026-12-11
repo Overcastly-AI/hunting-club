@@ -67,6 +67,9 @@ const UPSTREAM_TILES = `${OPENFREEMAP_TILEJSON.upstream}/20261122_1_pt/{z}/{x}/{
 const tileJson = (tile = viaTileHost(UPSTREAM_TILES, TILE_HOST)) =>
   JSON.stringify({ tilejson: '3.0.0', tiles: [tile] });
 
+/** S3's answer to the tile host's root without s3:ListBucket. */
+const ACCESS_DENIED = '<Error><Code>AccessDenied</Code><Message>Access Denied</Message></Error>';
+
 /** A healthy deployment as the checks expect it; `override` breaks one URL. */
 function fakeDev(override: Record<string, number> = {}): {
   fetch: SmokeFetch;
@@ -118,6 +121,8 @@ function fakeDev(override: Record<string, number> = {}): {
       if (init.headers?.origin) headers['access-control-allow-origin'] = '*';
       return reply(200, tileJson(), headers);
     }
+    if (url === `${TILE_HOST}/`)
+      return reply(403, ACCESS_DENIED, { 'content-type': 'application/xml' });
     if (url.startsWith(SITE)) return reply(404, NOT_FOUND, HTML);
     if (url === `${cloud.clubApiUrl}${API_PATHS.myClubs}`) {
       if (method === 'OPTIONS') {
@@ -320,6 +325,24 @@ describe('dev smoke check', () => {
     const failed = (await runSmoke(dev, unmirrored)).filter((r) => !r.ok);
     expect(failed.map((r) => r.detail)).toEqual([
       `tiles off the tile host's mirrors: ${UPSTREAM_TILES}`,
+    ]);
+  });
+
+  it('fails a tile host root that lists the bucket (UAT 2026-12-11)', async () => {
+    const { fetch } = fakeDev();
+    const listing: SmokeFetch = async (url, init) => {
+      const res = await fetch(url, init);
+      return url === `${TILE_HOST}/`
+        ? {
+            ...res,
+            status: 200,
+            text: async () => '<ListBucketResult><Name>b</Name></ListBucketResult>',
+          }
+        : res;
+    };
+    const failed = (await runSmoke(dev, listing)).filter((r) => !r.ok);
+    expect(failed.map((r) => [r.name, r.detail])).toEqual([
+      [`tile host root ${TILE_HOST}/ does not list the bucket`, 'GET → 200'],
     ]);
   });
 });
