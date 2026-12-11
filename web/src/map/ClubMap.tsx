@@ -37,6 +37,7 @@ import {
   type MapPicture,
   type ThemeName,
   FOOTER_ROW,
+  footerLineWidth,
 } from '@huntclub/design';
 import {
   BASEMAP_LAYERS,
@@ -452,6 +453,11 @@ export function ClubMap(props: {
    * map's size): the scale bar, the credit and the map's controls stay above it.
    */
   footer?: number | ((size: Size) => number);
+  /**
+   * Beside a side sheet (a phone on its side), how far right the footer line sits, px
+   * (`sheetLayout`'s `footer.shift`): its credit is fitted to the room left beside the sheet.
+   */
+  footerShift?: number;
   className?: string;
   /** Plates floating over the map. */
   children?: ReactNode;
@@ -1046,6 +1052,7 @@ export function ClubMap(props: {
               tilted={tilted}
               projection={projection}
               width={width}
+              shift={props.footerShift ?? 0}
               height={height}
             />
           ) : null}
@@ -1554,8 +1561,9 @@ const OPACITY_OPTIONS = OPACITY_STEPS.map((step) => ({
  * An overlay's row, at least 48 tall: icon, label (16, the row's whole width so it never wraps
  * for a badge) over its second line, the badge beside its source line (13, muted); Info (its own
  * 48 target) and the Switch, as the app's row is. The label is the switch's (the whole row but
- * Info toggles). On, with an opacity, Low, Medium, Full show under it, with Legend beside them for
- * a layer with one. A layer the web cannot draw is greyed with "Available in the app", never hidden.
+ * Info toggles). On, with an opacity, Low, Medium, Full show under it across the row's whole
+ * width, with Legend on its own line under them for a layer with one (never beside, where it
+ * squeezed the steps: UAT 2026-12-11), as the app's row is laid out. A layer the web cannot draw is greyed with "Available in the app", never hidden.
  */
 function LayerRow(props: {
   row: OverlayRow;
@@ -1613,21 +1621,21 @@ function LayerRow(props: {
         />
       </div>
       {props.row.opacity || props.row.legend ? (
-        <div className="flex items-center gap-2 pb-2">
+        <div data-slot={MAP_SLOTS.layerExpanded} className="grid justify-items-stretch gap-2 pb-2">
           {props.row.opacity ? (
             <Segmented
               aria-label={`${layer.label} opacity`}
               value={props.row.opacity}
               options={OPACITY_OPTIONS}
               onValueChange={props.onOpacity}
-              className="w-full min-w-0 flex-1"
+              className="w-full min-w-0"
             />
           ) : null}
           {props.row.legend ? (
             <>
               <Button
                 variant="ghost"
-                className="h-12"
+                className="h-12 justify-self-start"
                 aria-describedby={`${id}-legend`}
                 data-legend-button={layer.id}
                 onClick={props.onLegend}
@@ -2341,9 +2349,10 @@ function GroundMarker(props: {
 const CREDIT_LINE_HEIGHT = Math.round(CREDIT_FIT.px * 1.25);
 
 /**
- * The footer's credit fitted to the room right of the scale (mapCredit.ts `fitCredit`: whole,
+ * The footer's credit fitted to the room right of the scale on the footer line (`footerLineWidth`:
+ * the map's width, less a side sheet it sits beside, `shift`) (mapCredit.ts `fitCredit`: whole,
  * short, else "©" and the info button, always one line), measured with the footer's own text
- * before paint each time the credit, the scale's length or the map's width changes; where nothing
+ * before paint each time the credit, the scale's length, the map's width or the shift changes; where nothing
  * can be measured (no layout) by the shared estimate, which errs wide.
  */
 function useCreditFit(
@@ -2351,6 +2360,7 @@ function useCreditFit(
   scaleLabel: string | null,
   x: number,
   width: number,
+  shift: number,
 ) {
   const measureRef = useRef<SVGTextElement>(null);
   /** Where nothing can be measured: the shared estimate, which errs wide. */
@@ -2358,12 +2368,12 @@ function useCreditFit(
   const fitFor = (measure: (text: string) => number) => {
     const labelWidth = scaleLabel === null ? 0 : measure(scaleLabel);
     const left = x + (scaleLabel === null ? 0 : labelWidth + FOOTER_GAP.credit);
-    const fit = fitCredit(credits, width - 2 * mapChrome.inset - left, measure);
+    const fit = fitCredit(credits, footerLineWidth(width, shift) - left, measure);
     // The info button after a short credit's last line, or in place of a collapsed one.
     const last = fit.lines[fit.lines.length - 1];
     return { left, labelWidth, fit, infoLeft: last === undefined ? left : left + measure(last) };
   };
-  const key = `${width} ${x} ${scaleLabel} ${credits.join()}`;
+  const key = `${width} ${shift} ${x} ${scaleLabel} ${credits.join()}`;
   const [measured, setMeasured] = useState<({ key: string } & ReturnType<typeof fitFor>) | null>(
     null,
   );
@@ -2394,6 +2404,8 @@ function MapFooter(props: {
   tilted: boolean;
   projection: Projection;
   width: number;
+  /** Beside a side sheet, how far right it sits (--map-footer-shift), px. */
+  shift: number;
   height: number;
 }) {
   const { projection, width, height, tilted } = props;
@@ -2404,6 +2416,7 @@ function MapFooter(props: {
     tilted ? null : scale.label,
     tilted ? 0 : labelX,
     width,
+    props.shift,
   );
   const bar = `M0 ${-SCALE.tick} V0 H${scale.length.toFixed(1)} V${-SCALE.tick}`;
   const ride =

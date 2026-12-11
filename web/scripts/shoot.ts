@@ -72,6 +72,8 @@ import {
 import {
   APP_LABELS,
   CLUB_MAP_LAYER_CHOICES,
+  CREDIT_FIT,
+  CREDIT_WORDS,
   EDIT_MENU,
   MAP_TILE_ORIGINS,
   isMapStyleChosen,
@@ -341,6 +343,55 @@ const redLightLayersOpen = async (page: Page) => {
   await chooseStyle(mapStyleEntry('redLight').label)(page);
   await publicLandOn(page);
   await openLayers(page);
+};
+
+/**
+ * Phones on their side from Grok Bot's UAT of 2026-12-11 (runs 209-215), with touch: the side
+ * sheet beside the map, the footer line beside it.
+ */
+const SIDE_CREDIT_VIEWPORTS: readonly Viewport[] = [
+  { name: '667x375', width: 667, height: 375, touch: true },
+  { name: '852x393', width: 852, height: 393, touch: true },
+  { name: '734x343', width: 734, height: 343, touch: true },
+];
+/**
+ * The footer's credit on one line inside the map, beside the side sheet: its words end inside
+ * the map's right edge, and wherever it is not whole its info button is there, a 48 px target
+ * inside the map (UAT 2026-12-11: the whole credit ran off the edge, cut after "Tile").
+ */
+const creditInsideMap: Shot['check'] = async (page, label, problems) => {
+  const found = await page.evaluate<{
+    form: string | null;
+    words: { right: number; lines: number } | null;
+    info: { left: number; right: number; width: number; height: number } | null;
+    map: { right: number };
+  } | null>(
+    `(() => {
+      const map = document.querySelector('${slot('map')}');
+      if (!map) return null;
+      const text = map.querySelector('svg ${slot('credit')}');
+      const button = map.querySelector('button[aria-label="${CREDIT_WORDS.button}"]');
+      const box = (el) => { const r = el.getBoundingClientRect(); return { left: r.left, right: r.right, width: r.width, height: r.height }; };
+      return {
+        form: text ? text.getAttribute('data-credit') : (button ? 'collapsed' : null),
+        words: text ? { right: text.getBoundingClientRect().right, lines: text.querySelectorAll('tspan').length } : null,
+        info: button ? box(button) : null,
+        map: { right: map.getBoundingClientRect().right },
+      };
+    })()`,
+  );
+  if (!found) return void problems.push(`${label}: no map`);
+  const { form, words, info, map } = found;
+  if (words && words.lines > 1) problems.push(`${label}: the credit takes ${words.lines} lines`);
+  if (words && words.right > map.right - mapChrome.inset + 1)
+    problems.push(`${label}: the credit runs off the map (${words.right} > ${map.right})`);
+  if (form !== 'full' && !info) problems.push(`${label}: a ${form} credit with no info button`);
+  const target = sizes.minTapTarget;
+  if (info && (info.width < target || info.height < target))
+    problems.push(`${label}: the credit's info button is ${info.width} x ${info.height}`);
+  if (info && info.left + (target + CREDIT_FIT.icon) / 2 > map.right)
+    problems.push(`${label}: the credit's info icon is off the map`);
+  console.log(`${label}: credit ${form}`);
 };
 
 /** The shell's topbar and its sidebar beside the page (Shell.tsx, the kit's Sidebar). */
@@ -1680,6 +1731,30 @@ const ALL_SHOTS: readonly Shot[] = [
     hash: '#/club',
     act: publicLandLegendOpen,
     coverage: 'report',
+  },
+  // UAT 2026-12-11: on a phone on its side (Hybrid, the default) the credit fits beside the side
+  // sheet, on one line inside the map, with its info button wherever it is not whole.
+  {
+    name: 'my-club-side-credit',
+    scenario: 'trial',
+    hash: '#/club',
+    viewports: SIDE_CREDIT_VIEWPORTS,
+    check: creditInsideMap,
+  },
+  // UAT 2026-12-11: public land on, Layers open: Low, Medium, Full across the row, Legend on its
+  // own line under them (as the app's row).
+  {
+    name: 'my-club-public-land-layers',
+    scenario: 'trial',
+    hash: '#/club',
+    act: async (page) => {
+      await publicLandOn(page);
+      await openLayers(page);
+    },
+    only: [
+      [1280, 'dark'],
+      [390, 'dark'],
+    ],
   },
   // The desktop panel's end: Out now and the overdue alert, one line each, and the club summary.
   {

@@ -26,6 +26,8 @@ export const MAP_SLOTS = {
   /** An overlay's row in Layers, and its second line (the badge beside the source line). */
   layerRow: 'map-layer-row',
   layerSecondLine: 'map-layer-second-line',
+  /** An overlay's row on: its opacity steps across the row, Legend on its own line under them. */
+  layerExpanded: 'map-layer-expanded',
   /** Layers' Map data line: the short credit, and the full one on request. */
   mapData: 'map-data',
   zone: 'map-zone',

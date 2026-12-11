@@ -304,6 +304,19 @@ describe('public land', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Layers' }));
     const legendButton = screen.getByRole('button', { name: LEGEND_WORDS.show });
     expect(legendButton.getAttribute('class')).toContain('h-12');
+    // UAT 2026-12-11: the steps take the row's whole width and Legend its own line under them
+    // (never beside, where it squeezed "Medium"), as the app's row is; no step wraps.
+    const expanded = legendButton.closest<HTMLElement>(slot('layerExpanded'))!;
+    expect(expanded.className).toMatch(/\bgrid\b/);
+    expect(expanded.className).not.toMatch(/\bflex\b/);
+    const steps = expanded.querySelector<HTMLElement>('[data-slot="segmented"]')!;
+    expect(steps.className).toContain('w-full');
+    expect(
+      steps.compareDocumentPosition(legendButton) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+    expect(legendButton.getAttribute('class')).toContain('justify-self-start');
+    for (const step of steps.querySelectorAll('[data-slot="segmented-item"]'))
+      expect(step.getAttribute('class')).toContain('whitespace-nowrap');
     expect(legendButton.getAttribute('aria-describedby')).toBeTruthy();
     expect(
       document.getElementById(legendButton.getAttribute('aria-describedby')!)!.textContent,

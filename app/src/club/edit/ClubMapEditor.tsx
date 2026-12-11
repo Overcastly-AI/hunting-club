@@ -3,6 +3,7 @@ import {
   isShortWindow,
   mapChrome,
   sheetCovers,
+  sheetDetentHeights,
   sheetLayout,
   type MapInsets,
   type SheetDetent,
@@ -123,7 +124,7 @@ import {
 import { useMapStyle } from '../../map/useMapStyle';
 import { clubPacksFor, propertyBounds } from '../../map/clubGround';
 import { ZoneNames, ZonesLayer } from '../../map/components/ZonesLayer';
-import { DetentSheet } from '../../map/components/DetentSheet';
+import { DetentSheet, useMeasuredPeek } from '../../map/components/DetentSheet';
 import { LayersSheet } from '../../map/components/LayersSheet';
 import { GROUP_WIDTH, MapControls } from '../../map/components/MapControls';
 import { FLAT_NORTH_UP, MAP_CHROME_OFF } from '../../map/components/MapLayers';
@@ -330,9 +331,13 @@ export function ClubMapEditor({
     width: Math.max(0, size.width - insets.left - insets.right),
     height: Math.max(0, size.height - mapTop - insets.bottom),
   };
-  const sheet = sheetLayout(sheetMap, detent, 'editor', short);
+  // From the sheet's heights as it draws them (a peek measured taller is never cut).
+  const measured = useMeasuredPeek();
+  const heights = sheetDetentHeights(sheetMap.height, 'editor', short, measured.measuredPeek);
+  const sheet = sheetLayout(sheetMap, detent, 'editor', short, heights[detent]);
+  const peekLayout = sheetLayout(sheetMap, 'peek', 'editor', short, heights.peek);
   // The legend chips sit above the sheet's peek (or beside a side sheet), as on the Map tab.
-  const peekFooter = sheetLayout(sheetMap, 'peek', 'editor', short).footer;
+  const peekFooter = peekLayout.footer;
   // The icon group and the search plate sit under the pill.
   const chromeTop = mapTop + PILL_BOTTOM + spacing.sm;
   // The open map (openMapPadding): the editor fits the property into it, the cross at its middle.
@@ -422,11 +427,10 @@ export function ClubMapEditor({
     if (next) setMessage(null);
     setDetent('peek');
     // The editor opens at its peek, so the zone fits the open map above (or beside) the peek.
-    const peek = sheetLayout(sheetMap, 'peek', 'editor', short);
     if (fit)
       setFit({
         bounds: polygonBounds(fit.boundary),
-        padding: openMapPadding(peek, EDIT_PADDING, safe),
+        padding: openMapPadding(peekLayout, EDIT_PADDING, safe),
       });
   };
   // Starting to draw or place with only the region to go on (no ground, no fix, no last place):
@@ -1017,6 +1021,7 @@ export function ClubMapEditor({
             title={title}
             detent={detent}
             onDetent={setDetent}
+            {...measured}
             reduceMotion={reduceMotion}
             status={<PanelStatus text={panel.status} />}
             statusSpoken={panel.status}

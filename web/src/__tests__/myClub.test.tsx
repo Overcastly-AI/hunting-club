@@ -29,7 +29,7 @@ import { MAP_EMPTY, NEEDS_YOU_EMPTY, NO_LINE, OUT_NOW_EMPTY, overdueLine } from 
 import { renderSignedIn } from '../testing/app';
 import { needsYou } from '../testing/needsYou';
 import { atTime } from '../testing/clock';
-import { sampleData } from '../testing/fakeClubApi';
+import { SAMPLE_CLUB_ACRES, sampleData } from '../testing/fakeClubApi';
 import { ADD_MENU, ground, openAddMenu } from '../testing/mapPointer';
 import { CLUB_LAYER_IDS } from '../map/clubLayers';
 import { nodeGunzip, packArchive, packFetch, tileBytes } from '../testing/packArchive';
@@ -256,7 +256,7 @@ describe('My club', () => {
     );
     expect(clubFeatures(CLUB_LAYER_IDS.zones)).toHaveLength(2);
     expect(clubFeatures(CLUB_LAYER_IDS.line)).toHaveLength(1);
-    expect(screen.getByText('640 acres, 3 stands, 2 zones')).toBeTruthy();
+    expect(screen.getByText(`${SAMPLE_CLUB_ACRES}, 3 stands, 2 zones`)).toBeTruthy();
     // No positions: nobody's location reaches the club service.
     // Everything pinned on the map is a stand, or a zone's or a property's name.
     for (const marker of map.querySelectorAll(slot('groundMarker')))

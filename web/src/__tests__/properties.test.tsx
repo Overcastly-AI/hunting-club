@@ -3,9 +3,11 @@
 // and named on the map, Fit fitting them all or the one picked; and a map pack per property.
 import {
   APP_LABELS,
+  clubAcres,
   clubPackSourceId,
   CLUB_PACK_SOURCE,
   DELETE_CONFIRM,
+  formatAcres,
   propertyLabel,
   PROPERTY_ACRES,
   PROPERTY_NAME_LABEL,
@@ -88,7 +90,11 @@ describe('adding and editing properties on My club', () => {
     // Both are the club's: each its row, and the club's acres their sum.
     expect(await screen.findByRole('button', { name: propertyRow('Pine Lease') })).toBeTruthy();
     expect(screen.getByRole('button', { name: propertyRow(FIRST) })).toBeTruthy();
-    expect(screen.getByText(/^1,840 acres, /)).toBeTruthy();
+    const sum = clubAcres([
+      ...sampleData().properties,
+      { boundary: created.boundary, acreage: 1200 },
+    ]);
+    expect(screen.getByText(new RegExp(`^${formatAcres(sum)}, `))).toBeTruthy();
   });
 
   it('renames a property, clears its deeded acres, and deletes it after a confirm', async () => {
@@ -99,7 +105,7 @@ describe('adding and editing properties on My club', () => {
     expect(field(PROPERTY_NAME_LABEL).value).toBe(SECOND_PROPERTY.name);
     fireEvent.change(field(PROPERTY_NAME_LABEL), { target: { value: 'Home Farm' } });
     // Its deeded acres show to change; cleared, it takes its line's.
-    expect(field(PROPERTY_ACRES.label).value).toBe('640');
+    expect(field(PROPERTY_ACRES.label).value).toBe(String(SECOND_PROPERTY.acreage));
     fireEvent.change(field(PROPERTY_ACRES.label), { target: { value: '' } });
     done();
     await waitFor(() => expect(update).toHaveBeenCalledTimes(1));

@@ -491,8 +491,9 @@ export function LayersSheet({
  * for a badge) over its second line, the Offline or Needs signal badge beside its source line
  * (13, muted); Info (its own 48 target) and the Switch. The whole row but Info is the switch
  * (its hit area), so the Switch inside only draws the state (the knob's side says it, not colour
- * alone). On, with an opacity, it shows Low, Medium, Full under it, and Legend beside them for a
- * layer with one.
+ * alone). On, with an opacity, it shows Low, Medium, Full under it across the row's whole width,
+ * and Legend on its own line under them for a layer with one: beside them it squeezed the steps
+ * until "Medium" broke (UAT 2026-12-11, Hybrid with public land), as the web's row is laid out.
  */
 function LayerRow({
   row,
@@ -561,7 +562,7 @@ function LayerRow({
       {row.opacity || row.legend ? (
         <View style={styles.expanded}>
           {row.opacity ? (
-            <View style={styles.opacityBox}>
+            <View testID={`layer-opacity-${layer.id}`} style={styles.opacityBox}>
               <Tabs value={row.opacity} onValueChange={onOpacity}>
                 <TabsList style={styles.opacity}>
                   {OPACITY_STEPS.map((step) => (
@@ -572,12 +573,14 @@ function LayerRow({
             </View>
           ) : null}
           {row.legend ? (
-            <Button
-              variant="ghost"
-              label={LEGEND_WORDS.show}
-              accessibilityHint={LEGEND_WORDS.showHint(layer.label)}
-              onPress={onLegend}
-            />
+            <View testID={`layer-legend-${layer.id}`} style={styles.legend}>
+              <Button
+                variant="ghost"
+                label={LEGEND_WORDS.show}
+                accessibilityHint={LEGEND_WORDS.showHint(layer.label)}
+                onPress={onLegend}
+              />
+            </View>
           ) : null}
         </View>
       ) : null}
@@ -665,13 +668,14 @@ const useStyles = makeUiStyles((ui) => ({
   infoTerm: { ...uiText('label'), color: ui.colors.foreground },
   infoText: { ...uiText('body'), color: ui.colors['muted-foreground'] },
   opacity: { alignSelf: 'stretch' },
+  // The steps across the row, Legend under them at its start: never beside, never wrapping a step.
   expanded: {
-    flexDirection: 'row',
-    alignItems: 'center',
+    alignItems: 'stretch',
     gap: spacing[2],
     marginBottom: spacing[2],
   },
-  opacityBox: { flex: 1 },
+  opacityBox: { alignSelf: 'stretch' },
+  legend: { alignSelf: 'flex-start' },
   muted: { color: ui.colors['muted-foreground'] },
   rows: { borderBottomWidth: UI_BORDER_WIDTH, borderColor: ui.colors.border },
   credit: { ...uiText('small'), color: ui.colors['muted-foreground'] },

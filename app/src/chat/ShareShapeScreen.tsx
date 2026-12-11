@@ -1,4 +1,10 @@
-import { isShortWindow, mapChrome, sheetLayout, type SheetDetent } from '@huntclub/design';
+import {
+  isShortWindow,
+  mapChrome,
+  sheetDetentHeights,
+  sheetLayout,
+  type SheetDetent,
+} from '@huntclub/design';
 import {
   SHARED_SHAPE_LIMITS,
   SharedShapeKind,
@@ -58,7 +64,7 @@ import { clubPacksFor, PROPERTY_FIT_PAD, propertyBounds } from '../map/clubGroun
 import { FindMeControl } from '../map/components/FindMeControl';
 import { initialViewOf } from '../map/resetCamera';
 import { useMapOpening } from '../map/useMapOpening';
-import { DetentSheet } from '../map/components/DetentSheet';
+import { DetentSheet, useMeasuredPeek } from '../map/components/DetentSheet';
 import { FLAT_NORTH_UP, MAP_CHROME_OFF } from '../map/components/MapLayers';
 import { SharedShapesLayer } from '../map/components/SharedShapesLayer';
 import { CENTER_ON_ME_ZOOM, cameraViewOf, groundPoint, type CameraView } from '../map/geo';
@@ -140,7 +146,10 @@ export function ShareShapeScreen({
     width: Math.max(0, size.width - insets.left - insets.right),
     height: Math.max(0, size.height - mapTop - insets.bottom),
   };
-  const sheet = sheetLayout(sheetMap, detent, 'editor', short);
+  // From the sheet's heights as it draws them (a peek measured taller is never cut).
+  const measured = useMeasuredPeek();
+  const heights = sheetDetentHeights(sheetMap.height, 'editor', short, measured.measuredPeek);
+  const sheet = sheetLayout(sheetMap, detent, 'editor', short, heights[detent]);
   const cross = openMapCross(sheetMap, sheet, { top: mapTop, left: insets.left });
   const atCross = frame ? groundPoint(cross, frame.view, frame.size) : null;
   // The open map (openMapPadding): a ground opens fitted in it.
@@ -341,6 +350,7 @@ export function ShareShapeScreen({
         title={title}
         detent={detent}
         onDetent={setDetent}
+        {...measured}
         reduceMotion={reduceMotion}
         status={<PanelStatus text={panel.status} />}
         statusSpoken={panel.status}

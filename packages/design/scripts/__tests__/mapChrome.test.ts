@@ -36,6 +36,7 @@ import {
   mapChrome,
   EDIT_PADDING,
   FOOTER_ROW,
+  footerLineWidth,
   mapLabelText,
   measureCoverage,
   openMapInsets,
@@ -919,6 +920,54 @@ describe('the sheet', () => {
         full: 289,
       });
     }
+  });
+});
+
+describe('a peek measured taller (UAT 2026-12-11: checked in, the status on two lines)', () => {
+  const grown = sheetPeek('app') + 36;
+
+  it('takes the measured peek, never cut, and never less than the spec', () => {
+    const heights = sheetDetentHeights(700, 'app', false, grown);
+    expect(heights.peek).toBe(grown);
+    expect(heights.half).toBe(350);
+    expect(sheetDetentHeights(700, 'app', false, 40).peek).toBe(sheetPeek('app'));
+    // Above a short map's half the peek still wins.
+    expect(sheetDetentHeights(150, 'app', false, grown).half).toBe(grown);
+  });
+
+  it('lifts the footer line and the open map by the measured peek (sheetLayout, openMapInsets)', () => {
+    const map = { width: 390, height: 701 };
+    const heights = sheetDetentHeights(map.height, 'app', false, grown);
+    const layout = sheetLayout(map, 'peek', 'app', false, heights.peek);
+    expect(layout.footer.lift).toBe(grown);
+    expect(layout.rect.y).toBe(map.height - grown);
+    const room = openMapInsets(layout, { top: 0, pad: 0 });
+    expect(room.bottom).toBe(grown + FOOTER_ROW);
+    // The footer line's row sits wholly above the sheet's top edge.
+    const [, row] = sheetCovers(layout, map);
+    expect(row!.y + row!.height).toBe(layout.rect.y);
+  });
+});
+
+describe('the footer line beside a side sheet (footerLineWidth)', () => {
+  it("runs inside the inset, less the side sheet's column (UAT 2026-12-11, landscape)", () => {
+    expect(footerLineWidth(390)).toBe(390 - 2 * mapChrome.inset);
+    for (const [width, height] of [
+      [667, 375],
+      [852, 393],
+      [734, 343],
+    ] as const) {
+      const { footer } = sheetLayout({ width, height }, 'peek', 'web', true);
+      expect(footer.shift).toBe(mapChrome.sheet.side.width);
+      expect(footerLineWidth(width, footer.shift)).toBe(
+        width - mapChrome.sheet.side.width - 2 * mapChrome.inset,
+      );
+      // Inside the map from where the line starts beside the sheet.
+      expect(mapChrome.inset + footer.shift + footerLineWidth(width, footer.shift)).toBe(
+        width - mapChrome.inset,
+      );
+    }
+    expect(footerLineWidth(100, 360)).toBe(0);
   });
 });
 
