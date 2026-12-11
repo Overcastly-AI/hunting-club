@@ -97,7 +97,7 @@ import {
   RESET_LAYERS,
 } from '../map/ClubMap';
 import { PLACES_MENU_LABEL } from '../pages/MyClub';
-import { TAB_BAR_LABEL } from '../shell/Shell';
+import { ADMIN_NAV_LABEL, TAB_BAR_LABEL } from '../shell/Shell';
 import { slot } from '../map/slots';
 import { CLUB_LAYER_IDS } from '../map/clubLayers';
 import { propertyLineLayers } from '@huntclub/shared/clubLayers';
@@ -1461,16 +1461,24 @@ describe('the surfaces over the map follow the night styles', () => {
       });
 
       it.each(MAP_STYLES.map((entry) => [entry.label, entry.id] as const))(
-        'draws the desktop’s Today panel and the frame round the map on %s in its surfaces’ theme',
+        'draws the desktop’s Today panel and the whole shell round the map on %s in its surfaces’ theme',
         async (_label, id) => {
           const expected = await at(id, desktop);
           const panel = document.querySelector(slot('clubPanel'))!;
           expect(within(panel as HTMLElement).getByText('Today')).toBeTruthy();
           expect(themeOf(panel)).toBe(expected);
-          // The inset round the map (its edge and corners) too; its topbar keeps the page's.
-          const main = document.getElementById('main')!;
-          expect(main.getAttribute(THEME_ATTRIBUTE)).toBe(expected);
-          expect(themeOf(document.querySelector('[data-slot="shell-topbar"]'))).toBe(pageTheme);
+          // The shell round the map too (UI Director's review of PR 371): the inset (its edge and
+          // corners), the topbar and the sidebar, from one data-theme on the shell, none of their own.
+          const topbar = document.querySelector('[data-slot="shell-topbar"]')!;
+          const sidebar = screen.getByRole('navigation', { name: ADMIN_NAV_LABEL });
+          for (const part of [document.getElementById('main'), topbar, sidebar]) {
+            expect(themeOf(part)).toBe(expected);
+            expect(part!.hasAttribute(THEME_ATTRIBUTE)).toBe(false);
+          }
+          // The topbar on the inset's fill, its divider the Today panel's token.
+          expect(topbar.className).not.toMatch(/\bbg-/);
+          expect(topbar.className).toContain('border-border');
+          expect(panel.className).toContain('border-border');
           // Its words and icons at WCAG AA on its fill (the canvas) and every surface in it.
           const style = mapStyleIdOf(chooseMapStyle(DEFAULT_LAYER_CHOICES, id), pageTheme);
           const { text, icon } = floatingContrast(themes[expected], style);
@@ -1485,11 +1493,27 @@ describe('the surfaces over the map follow the night styles', () => {
         async (_label, id) => {
           const expected = await at(id, () => matchMediaOnly(COMPACT_MEDIA));
           const bar = screen.getByRole('navigation', { name: TAB_BAR_LABEL });
-          expect(bar.getAttribute(THEME_ATTRIBUTE)).toBe(expected);
+          expect(themeOf(bar)).toBe(expected);
           // Off the map page it is the page's again.
           fireEvent.click(within(bar).getByRole('link', { name: /Roster/ }));
           await screen.findByRole('heading', { level: 1, name: /Roster/ });
-          expect(bar.getAttribute(THEME_ATTRIBUTE)).toBeNull();
+          expect(themeOf(bar)).toBe(pageTheme);
+        },
+      );
+
+      it.each([
+        ['Night Scout', 'nightScout'],
+        ['Red light', 'redLight'],
+      ] as const)(
+        'keeps the shell on Stands and zones in the page’s theme on %s',
+        async (_label, id) => {
+          await at(id, desktop);
+          window.location.hash = '#/stands';
+          await screen.findByRole('heading', { level: 1, name: /Stands and zones/ });
+          const topbar = document.querySelector('[data-slot="shell-topbar"]')!;
+          const sidebar = screen.getByRole('navigation', { name: ADMIN_NAV_LABEL });
+          for (const part of [document.getElementById('main'), topbar, sidebar])
+            expect(themeOf(part)).toBe(pageTheme);
         },
       );
 

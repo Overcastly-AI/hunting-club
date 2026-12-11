@@ -45,7 +45,9 @@ export const Input = forwardRef<InputRef, InputProps>(function Input(
         else if (ref) ref.current = node;
       }}
       placeholderTextColor={ui.colors.placeholder}
-      // iOS draws its keyboard to match the app's theme (Android's follows the phone).
+      // iOS draws its keyboard in the theme the field is drawn in (`ui` is the nearest
+      // ThemeOverride's): dark over a Night Scout or Red light map (MapSurfaces) even in a
+      // daylight app. Android has no such setting: its keyboard is the keyboard app's own theme.
       keyboardAppearance={ui.colorScheme}
       // The caret and selection in the theme's accent, never the system's blue (iOS) or teal
       // (Android): Red light's reds in a search over a Red light map (UI Director, 2026-12-11).

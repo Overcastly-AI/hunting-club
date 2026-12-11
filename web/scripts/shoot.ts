@@ -188,6 +188,11 @@ const CLUB_VIEWPORTS: readonly Viewport[] = [
   SHELL_VIEWPORTS[2]!,
   SHELL_VIEWPORTS[3]!,
 ];
+/** The shell round a night map at the desktop and the smallest docked width (1024). */
+const NIGHT_SHELL_VIEWPORTS: readonly Viewport[] = [
+  SHELL_VIEWPORTS[0]!,
+  { name: '1024', width: 1024, height: 768 },
+];
 /** File name word for each stored theme preference. */
 const THEMES = { dark: 'dark', light: 'daylight' } as const;
 
@@ -338,10 +343,15 @@ const redLightLayersOpen = async (page: Page) => {
   await openLayers(page);
 };
 
+/** The shell's topbar and its sidebar beside the page (Shell.tsx, the kit's Sidebar). */
+const SHELL_TOPBAR_SLOT = '[data-slot="shell-topbar"]';
+const SHELL_SIDEBAR_SLOT = '[data-slot="sidebar"]';
+
 /**
  * The surfaces over and beside the map: the stack, the pill, the sheet, a legend, Layers, Search
  * for a place, the desktop's side panel (Today) and the phone's tab bar under it (UI Director's
- * review of #370, 2026-12-11), and a tooltip open.
+ * review of #370, 2026-12-11), a tooltip open, and the shell's topbar and sidebar beside it (the
+ * review of #371, the same day).
  */
 const FLOATING_SURFACES = [
   slot('controls'),
@@ -354,9 +364,34 @@ const FLOATING_SURFACES = [
   slot('clubPanel'),
   '[data-slot="shell-tab-bar"]',
   '[data-slot="tooltip-content"]',
+  SHELL_TOPBAR_SLOT,
+  SHELL_SIDEBAR_SLOT,
 ];
-/** The inset round the map beside the sidebar: its own fill and edge (its corners' backing). */
-const MAP_FRAME = '[data-slot="sidebar-inset"]';
+/**
+ * The inset round the map beside the sidebar and the shell's wrapper behind its corners: their own
+ * fill and edge.
+ */
+const MAP_FRAME = '[data-slot="sidebar-inset"], [data-slot="sidebar-wrapper"]';
+
+/**
+ * On Night Scout the shell round the map (the topbar, the sidebar, the inset and its wrapper) is
+ * the dark theme's: no near-white fill under it, whatever the page's theme (UI Director's review
+ * of #371, 2026-12-11: a white topbar slab over the dark map). A transparent part is read through
+ * to the fill it shows.
+ */
+const nightShell: Shot['check'] = async (page, label, problems) => {
+  const fills = await page.evaluate<string[]>(
+    `[${JSON.stringify([SHELL_TOPBAR_SLOT, SHELL_SIDEBAR_SLOT, MAP_FRAME].join(', '))}].flatMap((s) => [...document.querySelectorAll(s)]).map((el) => {
+      for (let at = el; at; at = at.parentElement) {
+        const fill = getComputedStyle(at).backgroundColor;
+        if (!/rgba\([^)]*,\s*0\)/.test(fill)) return fill;
+      }
+      return '';
+    })`,
+  );
+  const light = fills.filter((fill) => colorsIn(fill).some(isNearWhite));
+  if (light.length) problems.push(`${label}: the shell round Night Scout is ${light.join(', ')}`);
+};
 
 /**
  * On Red light the floating surfaces, as the browser draws them (computed fills, words and
@@ -1535,6 +1570,7 @@ const ALL_SHOTS: readonly Shot[] = [
     act: chooseStyle(mapStyleEntry(id).label),
     only,
     ...(id === 'redLight' ? { check: redLightSurfaces } : {}),
+    ...(id === 'nightScout' ? { check: nightShell } : {}),
   })),
   // Red light with a place typed: the search field's clear icon in its reds (UI Director's review
   // of #370, 2026-12-11).
@@ -1564,6 +1600,60 @@ const ALL_SHOTS: readonly Shot[] = [
     check: async (page, label, problems) => {
       await nightTooltip!(page, label, problems);
       await redLightSurfaces!(page, label, problems);
+    },
+  },
+  // The whole shell round a night map (UI Director's review of #371, 2026-12-11): the sidebar, the
+  // topbar, the inset and the panel in the style's theme at 1024 and 1280, both page themes; the
+  // stand drawer on a phone, its rows scrolled into reach; Stands and zones keeps the page's.
+  ...(
+    [
+      ['night-scout', 'nightScout'],
+      ['red-light', 'redLight'],
+    ] as const
+  ).flatMap(([name, id]): Shot[] => {
+    const check = id === 'redLight' ? redLightSurfaces : nightShell;
+    return [
+      {
+        name: `my-club-${name}-shell`,
+        scenario: 'trial',
+        hash: '#/club',
+        act: chooseStyle(mapStyleEntry(id).label),
+        viewports: NIGHT_SHELL_VIEWPORTS,
+        check,
+      },
+      {
+        name: `my-club-${name}-stand`,
+        scenario: 'trial',
+        hash: '#/club',
+        act: async (page) => {
+          await chooseStyle(mapStyleEntry(id).label)(page);
+          await openStand(page);
+          await page.evaluate(
+            `(() => { const d = document.querySelector('${OPEN_SHEET}'); for (const el of [d, ...d.querySelectorAll('*')]) if (el.scrollHeight > el.clientHeight + 1 && getComputedStyle(el).overflowY !== 'visible') el.scrollTop = el.scrollHeight; })()`,
+          );
+          await page.waitForTimeout(250);
+        },
+        viewports: [SHELL_VIEWPORTS[2]!],
+        check,
+      },
+    ];
+  }),
+  {
+    name: 'stands-red-light',
+    scenario: 'trial',
+    hash: '#/stands',
+    act: async (page) => {
+      await chooseStyle(mapStyleEntry('redLight').label)(page);
+      await page.waitForTimeout(400);
+    },
+    viewports: [SHELL_VIEWPORTS[0]!],
+    only: [[1280, 'light']],
+    check: async (page, label, problems) => {
+      const themed = await page.evaluate<string[]>(
+        `[${JSON.stringify([SHELL_TOPBAR_SLOT, SHELL_SIDEBAR_SLOT, MAP_FRAME].join(', '))}].flatMap((s) => [...document.querySelectorAll(s)]).map((el) => el.closest('[data-theme]')?.getAttribute('data-theme') ?? '').filter((t) => t && t !== document.documentElement.getAttribute('data-theme'))`,
+      );
+      if (themed.length)
+        problems.push(`${label}: the shell takes ${themed.join(', ')}, not the page's`);
     },
   },
   // Every surface over Red light at once, Layers open (UI Director's ruling, 2026-12-11).

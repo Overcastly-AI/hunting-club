@@ -327,6 +327,25 @@ describe('each app component measures as the web kit, per variant and size', () 
     expect(offRedLight(colorsOnScreen(container))).toEqual([]);
   });
 
+  // iOS's keyboard follows the theme the field is drawn in, not the app's: a daylight app's search
+  // over a Red light or Night Scout map (MapSurfaces, a ThemeOverride) brings up the dark
+  // keyboard, never the white one (UI Director's review of PR 371, 2026-12-11).
+  it.each(['red', 'dark'] as const)(
+    'Input: the dark iOS keyboard in a %s field over a map in a daylight app',
+    async (surface) => {
+      await render(
+        <ThemeOverride name="light">
+          <Input accessibilityLabel="Page field" />
+          <ThemeOverride name={surface}>
+            <Input accessibilityLabel="Place or address" />
+          </ThemeOverride>
+        </ThemeOverride>,
+      );
+      expect(screen.getByLabelText('Page field').props.keyboardAppearance).toBe('light');
+      expect(screen.getByLabelText('Place or address').props.keyboardAppearance).toBe('dark');
+    },
+  );
+
   it('Label: 16/20/500 on touch', async () => {
     await render(<Label>Email</Label>);
     const text = textOf(screen.getByText('Email', { includeHiddenElements: true }));

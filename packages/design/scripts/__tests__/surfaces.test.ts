@@ -107,3 +107,32 @@ describe("Red light's surfaces", () => {
     expect(isBlue('#FF4A36')).toBe(false);
   });
 });
+
+// UI Director's review of PR 371 (2026-12-11): while My club shows on a night style the whole
+// shell round the map (the sidebar, the topbar, the inset and the tab bar) takes its surfaces'
+// theme, so no white topbar slab or light sidebar sits beside a Red light map.
+describe('the shell round a night map', () => {
+  // What the sidebar and the topbar draw with: the sidebar's own aliases, the inset's card under
+  // the topbar, its words and icons, and the divider it shares with the Today panel.
+  const SHELL_FILLS = ['sidebar', 'sidebar-accent', 'card', 'background'] as const;
+  const SHELL_WORDS = ['sidebar-foreground', 'sidebar-accent-foreground', 'foreground'] as const;
+  for (const style of NIGHT_STYLES)
+    for (const page of PAGE_THEMES)
+      it(`on ${style} under the ${page} page: dark, its words 4.5:1, icons and second lines 3:1`, () => {
+        const ui = uiThemes[surfaceTheme(style, page)].colors;
+        for (const fill of SHELL_FILLS) {
+          expect(isNearWhite(ui[fill])).toBe(false);
+          for (const word of SHELL_WORDS)
+            expect(contrastRatio(ui[word], ui[fill])).toBeGreaterThanOrEqual(MIN_TEXT_CONTRAST);
+          expect(contrastRatio(ui['muted-foreground'], ui[fill])).toBeGreaterThanOrEqual(
+            MIN_UI_CONTRAST,
+          );
+        }
+        // The topbar's divider is the Today panel's, one token.
+        expect(ui['sidebar-border']).toBe(ui.border);
+        if (style === 'redLight') {
+          const used = [...SHELL_FILLS, ...SHELL_WORDS, 'muted-foreground', 'border'] as const;
+          expect(offRedLight(used.map((name) => ui[name]))).toEqual([]);
+        }
+      });
+});

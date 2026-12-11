@@ -409,7 +409,7 @@ function ClubView(props: { api: ClubApi; club: Club; created: boolean }) {
   // beside it: all in its night style's theme, as the map's own chrome is (UI Director,
   // 2026-12-11, and on PR 370: a light panel beside a Red light map). The page's on the rest.
   const surfaces = useSurfaceTheme(layers).theme;
-  // The shell's frame round the map (the inset's corners, the phone's tab bar) follows it too.
+  // The whole shell round the map (the sidebar, the topbar, the inset, the phone's tab bar) too.
   useShellMapSurface(surfaces);
   // How the map draws, for the map key's marks.
   const drawing = useMapDrawing(layers);
