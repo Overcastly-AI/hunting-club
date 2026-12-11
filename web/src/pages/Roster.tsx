@@ -4,6 +4,7 @@ import {
   clubLocationPolicy,
   ClubApiRequestError,
   DAY_MS,
+  INVITE_DAYS,
   isLiveInvite,
   MEMBER_ROLE_LABELS,
   pluralize,
@@ -59,8 +60,7 @@ import { InitialsAvatar } from '../shell/InitialsAvatar';
 import { pageHref } from '../shell/routes';
 import { useMyMembership, useSignedInUser } from '../signedInUser';
 
-/** How long a new member invite can stay valid, in days; the first is offered. */
-export const INVITE_DAYS = [7, 14, 30] as const;
+/** How long a new member invite can stay valid, in days (the shared choices; the first is offered). */
 type InviteDays = (typeof INVITE_DAYS)[number];
 
 /** The roster's word for a member with no radio paired yet. */

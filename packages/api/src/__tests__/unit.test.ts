@@ -1,4 +1,11 @@
-import { API_PATHS, CLUB_API_ERRORS, GEOCODE, isFinalClubApiError } from '@huntclub/shared';
+import {
+  API_PATHS,
+  CLUB_API_ERRORS,
+  GEOCODE,
+  isFinalClubApiError,
+  TEXT_PROBLEMS,
+} from '@huntclub/shared';
+import { NOT_ONE_LINE_NAMES } from '@huntclub/shared/testing';
 import type Stripe from 'stripe';
 import { CLUB_STANDARD_PLAN_ID, type ClubData } from '@huntclub/club-data';
 import { createClubApi } from '../clubApi';
@@ -216,5 +223,14 @@ describe('club API request validation (before any club data is read)', () => {
     // The log line has the route and status only, never the body.
     expect(JSON.stringify(log.mock.calls)).not.toMatch(/script|Oak Ridge/);
     expect(JSON.stringify(long.body)).toMatch(/"message":"club\.name: /);
+  });
+
+  it('refuses a club name with a line break or control character in the rule’s words', async () => {
+    for (const name of NOT_ONE_LINE_NAMES) {
+      expect(await post(JSON.stringify({ ...club, club: { name } }))).toEqual({
+        status: 400,
+        body: { error: { code: 'invalid', message: TEXT_PROBLEMS.singleLine } },
+      });
+    }
   });
 });

@@ -4,6 +4,7 @@
 import { ClubApiRequestError, NO_CONNECTION } from './apiClient';
 import { StandCreateSchema, type Stand, type StandCreate } from './club';
 import type { StandType } from './enums';
+import { TEXT_PROBLEMS, textProblem } from './fields';
 import { PLACE_NAME_MAX } from './limits';
 
 /** The stand as it is being edited: an existing one (with its id) or a new one. */
@@ -62,10 +63,13 @@ export function checkStand(draft: StandDraft): StandCreate | string {
     lon: draft.lon,
   });
   if (result.success) return result.data;
-  return result.error.issues.some((i) => i.path[0] === 'name')
-    ? STAND_PROBLEMS.name
-    : STAND_PROBLEMS.place;
+  const nameIssues = result.error.issues.filter((i) => i.path[0] === 'name');
+  return nameIssues.length ? textProblem(nameIssues, STAND_PROBLEMS.name) : STAND_PROBLEMS.place;
 }
+
+/** Whether checkStand refused the stand's name (the editors show it under the name field). */
+export const isStandNameProblem = (checked: StandCreate | string): checked is string =>
+  checked === STAND_PROBLEMS.name || checked === TEXT_PROBLEMS.singleLine;
 
 /** The stand's spoken name while it is placed: its name, or "New stand" before it has one. */
 export const standDraftName = (draft: StandDraft) => draft.name.trim() || 'New stand';

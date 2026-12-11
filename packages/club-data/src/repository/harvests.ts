@@ -6,8 +6,10 @@
 import {
   type Harvest,
   HarvestCreateSchema,
+  harvestCreateSchemaAt,
   HarvestSchema,
   HarvestUpdateSchema,
+  harvestUpdateSchemaAt,
 } from '@huntclub/shared';
 import type { z } from 'zod';
 import type { Actor } from '../actor';
@@ -66,7 +68,7 @@ export async function createHarvest(
   const access = await accessTo(ctx, actor, clubId);
   const userId = requireUser(actor);
   authorize(access, 'writeOwnHarvest', { userId });
-  const fields = validate(HarvestCreateSchema, input);
+  const fields = validate(harvestCreateSchemaAt(ctx.now()), input);
   const now = ctx.nowIso();
   const harvest: Harvest = {
     id: ctx.newId(),
@@ -124,7 +126,7 @@ export async function updateHarvest(
 ): Promise<Harvest> {
   const { access, harvest } = await visibleHarvest(ctx, actor, clubId, id);
   authorize(access, 'writeOwnHarvest', harvest);
-  const fields = validate(HarvestUpdateSchema, patch);
+  const fields = validate(harvestUpdateSchemaAt(ctx.now()), patch);
   const set = setFields(fields, ctx.nowIso());
   const now = ctx.nowIso();
   try {

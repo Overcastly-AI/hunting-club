@@ -5,9 +5,12 @@
 // client can never set server-owned fields (counted mesh ids, club ids, timestamps, counters);
 // a new place may only propose its own id (a UUID, its idempotency key) and a derived mesh id
 // (meshIds.ts). Field groups are plain objects spread into each schema, so every rule
-// is written once.
+// is written once. Names and notes are held to the input rules (singleLineText, notesSchema)
+// on the way in only: stored ones are read with the lenient rules (storedText), so data saved
+// before a rule still loads.
 import { z } from 'zod';
 import { CLUB_NAME_MAX, PLACE_NAME_MAX, PROPERTY_ACRES_MAX } from './limits';
+import { DATE_PROBLEMS, isInviteExpiryInReach, isNotFuture } from './dateBounds';
 import { zoneShapeSchema, propertyLineSchema } from './propertyLine';
 import {
   displayNameSchema,
@@ -39,7 +42,10 @@ import {
   planIdSchema,
   polygonSchema,
   regionSchema,
+  singleLineText,
   SPECIES_MAX,
+  speciesSchema,
+  storedNotesSchema,
   stripeEventIdSchema,
   timestampSchema,
   trimmedText,
@@ -48,6 +54,13 @@ import {
 } from './fields';
 
 const timestamps = { createdAt: timestampSchema, updatedAt: timestampSchema };
+
+/** How stored names and notes are read: trimmed and capped, nothing more (see the header). */
+const storedText = {
+  club: { name: trimmedText(CLUB_NAME_MAX) },
+  place: { name: trimmedText(PLACE_NAME_MAX), notes: storedNotesSchema.optional() },
+  harvest: { species: trimmedText(SPECIES_MAX), notes: storedNotesSchema.optional() },
+};
 
 // Plans ------------------------------------------------------------------------
 
@@ -70,7 +83,7 @@ export type PlanPut = z.input<typeof PlanPutSchema>;
 // Clubs ------------------------------------------------------------------------
 
 const clubEditable = {
-  name: trimmedText(CLUB_NAME_MAX),
+  name: singleLineText(CLUB_NAME_MAX),
   region: regionSchema,
   overdueGraceMinutes: z.number().int().min(0).max(720),
   /**
@@ -89,6 +102,7 @@ const clubEditable = {
 export const ClubSchema = z.object({
   id: idSchema,
   ...clubEditable,
+  ...storedText.club,
   // Clubs stored before Milestone 17 have none: they share exact locations, as they did
   // (clubLocationPolicy).
   locationPolicy: clubEditable.locationPolicy.optional(),
@@ -301,23 +315,31 @@ export const InviteCreateSchema = z
   });
 export type InviteCreate = z.input<typeof InviteCreateSchema>;
 
-/** InviteCreateSchema as of `now` (the caller's clock): the invite and its guest pass end later. */
+/**
+ * InviteCreateSchema as of `now` (the caller's clock): the invite and its guest pass end later,
+ * and the invite within INVITE_DAYS_MAX (dateBounds.ts).
+ */
 export const inviteCreateSchemaAt = (now: Date) =>
   InviteCreateSchema.refine((i) => Date.parse(i.expiresAt) > now.getTime(), {
     message: 'the invite must expire in the future',
     path: ['expiresAt'],
-  }).refine(
-    (i) => i.memberExpiresAt === undefined || Date.parse(i.memberExpiresAt) > now.getTime(),
-    {
-      message: 'the guest pass must expire in the future',
-      path: ['memberExpiresAt'],
-    },
-  );
+  })
+    .refine((i) => isInviteExpiryInReach(i.expiresAt, now), {
+      message: DATE_PROBLEMS.inviteTooLong,
+      path: ['expiresAt'],
+    })
+    .refine(
+      (i) => i.memberExpiresAt === undefined || Date.parse(i.memberExpiresAt) > now.getTime(),
+      {
+        message: 'the guest pass must expire in the future',
+        path: ['memberExpiresAt'],
+      },
+    );
 
 // Places: properties, zones and stands -------------------------------------------------------
 
 const placeFields = {
-  name: trimmedText(PLACE_NAME_MAX),
+  name: singleLineText(PLACE_NAME_MAX),
   notes: notesSchema.optional(),
   active: z.boolean(),
 };
@@ -351,7 +373,12 @@ const propertyInput = {
   acreage: z.number().min(0).max(PROPERTY_ACRES_MAX).optional(),
 };
 
-export const PropertySchema = z.object({ ...placeIdentity, ...propertyEditable, ...timestamps });
+export const PropertySchema = z.object({
+  ...placeIdentity,
+  ...propertyEditable,
+  name: storedText.place.name,
+  ...timestamps,
+});
 export type Property = z.infer<typeof PropertySchema>;
 export const PropertyCreateSchema = z.strictObject({
   ...propertyInput,
@@ -380,7 +407,12 @@ const zoneEditable = { ...placeFields, boundary: polygonSchema, propertyId: idSc
  */
 const zoneInput = { ...zoneEditable, boundary: zoneShapeSchema };
 
-export const ZoneSchema = z.object({ ...placeIdentity, ...zoneEditable, ...timestamps });
+export const ZoneSchema = z.object({
+  ...placeIdentity,
+  ...zoneEditable,
+  ...storedText.place,
+  ...timestamps,
+});
 export type Zone = z.infer<typeof ZoneSchema>;
 export const ZoneCreateSchema = z.strictObject({
   ...zoneInput,
@@ -407,6 +439,7 @@ const oldAppStandZone = { areaId: idSchema.optional() };
 export const StandSchema = z.object({
   ...placeIdentity,
   ...standEditable,
+  ...storedText.place,
   ...oldAppStandZone,
   ...timestamps,
 });
@@ -424,7 +457,7 @@ export type StandUpdate = z.input<typeof StandUpdateSchema>;
 // Harvests (only the ones a member shared with the club are stored) --------------------
 
 const harvestEditable = {
-  species: trimmedText(SPECIES_MAX),
+  species: speciesSchema,
   sex: HarvestSexSchema,
   lat: latitudeSchema.optional(),
   lon: longitudeSchema.optional(),
@@ -443,6 +476,7 @@ export const HarvestSchema = z
     clubId: idSchema,
     userId: userIdSchema,
     ...harvestEditable,
+    ...storedText.harvest,
     ...timestamps,
   })
   .refine(hasLatLonPair, LAT_LON_PAIR_MESSAGE);
@@ -460,6 +494,18 @@ export const HarvestUpdateSchema = z
   .partial()
   .refine(hasLatLonPair, LAT_LON_PAIR_MESSAGE);
 export type HarvestUpdate = z.input<typeof HarvestUpdateSchema>;
+
+/** A harvest date sent is not ahead of `now` (beyond the sender's clock skew, dateBounds.ts). */
+const harvestedBy = (now: Date) => (h: { harvestedAt?: string | undefined }) =>
+  h.harvestedAt === undefined || isNotFuture(h.harvestedAt, now);
+const HARVEST_AHEAD = { message: DATE_PROBLEMS.harvestAhead, path: ['harvestedAt'] };
+
+/** HarvestCreateSchema as of `now` (the caller's clock): the harvest is not dated ahead. */
+export const harvestCreateSchemaAt = (now: Date) =>
+  HarvestCreateSchema.refine(harvestedBy(now), HARVEST_AHEAD);
+/** HarvestUpdateSchema as of `now` (the caller's clock): a new date is not ahead. */
+export const harvestUpdateSchemaAt = (now: Date) =>
+  HarvestUpdateSchema.refine(harvestedBy(now), HARVEST_AHEAD);
 
 // Map packs (written by the map-pack Lambda) -------------------------------------------
 

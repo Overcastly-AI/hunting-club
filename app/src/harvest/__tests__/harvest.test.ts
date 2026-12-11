@@ -1,6 +1,7 @@
 import type { HarvestSharer, OpenCheckIn } from '@huntclub/core';
 import { CheckInMode, type DeliveryResult } from '@huntclub/mesh';
-import { NOTES_MAX, SPECIES_MAX } from '@huntclub/shared';
+import { NOTES_MAX, SPECIES_MAX, TEXT_PROBLEMS } from '@huntclub/shared';
+import { NOT_ONE_LINE_NAMES } from '@huntclub/shared/testing';
 
 import { migrate } from '../../db/migrate';
 import { migrations } from '../../db/migrations';
@@ -44,6 +45,14 @@ describe('harvest form', () => {
       draftProblem({ ...EMPTY_DRAFT, species: 'Deer', notes: 'n'.repeat(NOTES_MAX + 1) }),
     ).toMatch(/notes/);
     expect(draftProblem({ ...EMPTY_DRAFT, species: ' Deer ' })).toBeNull();
+    // The shared line rules, in their own words: a species on one line, notes with no control
+    // character but their line breaks.
+    for (const species of NOT_ONE_LINE_NAMES) {
+      expect(draftProblem({ ...EMPTY_DRAFT, species })).toBe(TEXT_PROBLEMS.singleLine);
+    }
+    const notes = (text: string) => draftProblem({ ...EMPTY_DRAFT, species: 'Deer', notes: text });
+    expect(notes('Big 8.\nBy the creek.')).toBeNull();
+    expect(notes('Big 8.\u0000')).toBe(TEXT_PROBLEMS.notes);
   });
 
   it('fills where from the check-in and saves private', () => {

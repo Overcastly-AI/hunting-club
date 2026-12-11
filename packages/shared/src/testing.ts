@@ -19,6 +19,21 @@ export const TEST_SQUARE: [lon: number, lat: number][] = [
   [-90.004, 40],
 ];
 
+/**
+ * Names the single-line rule refuses (singleLineText): a line break, a carriage return, a tab, a
+ * NUL, an escape (a terminal colour code), a C1 control and the Unicode line separator, each
+ * inside the name (an edge one is trimmed away). Every input test of a name uses this one list.
+ */
+export const NOT_ONE_LINE_NAMES = [
+  'North\nRidge',
+  'North\rRidge',
+  'North\tRidge',
+  'North\u0000Ridge',
+  'North\u001b[31mRidge',
+  'North\u0085Ridge',
+  'North\u2028Ridge',
+] as const;
+
 type Box = [west: number, south: number, east: number, north: number];
 
 /** What the place search's services answer in a test (placeSearchFetch). */

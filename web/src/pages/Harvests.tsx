@@ -6,7 +6,6 @@ import {
   HARVEST_SEX_LABELS,
   HARVEST_SEXES,
   harvestReport,
-  isSeason,
   localDay,
   memberNames,
   pluralize,
@@ -14,6 +13,8 @@ import {
   seasonName,
   seasonOf,
   seasonPreset,
+  seasonProblem,
+  SEASON_BOUNDS,
   type Zone,
   type Harvest,
   type HarvestReport,
@@ -68,10 +69,12 @@ export const REFRESH = 'Refresh';
 
 /** The header's one action: the season's harvests as a CSV file. */
 export const EXPORT_CSV = 'Export CSV';
-/** Why Export CSV is unavailable, said under it (its description) and in its tooltip. */
+/**
+ * Why Export CSV is unavailable, said under it (its description) and in its tooltip. A season
+ * the shared rule refuses says that rule's own words (seasonProblem).
+ */
 export const EXPORT_UNAVAILABLE = {
   loading: 'The harvests are still loading.',
-  badRange: 'Pick a season end on or after its start.',
   none: 'No shared harvests in this season to export.',
 } as const;
 
@@ -110,8 +113,9 @@ export function Harvests(props: { api: ClubApi }) {
   const [custom, setCustom] = useState(false);
   const [rangeOpen, setRangeOpen] = useState(false);
   const preset = custom ? null : seasonPreset(season);
-  // Loads again for each season picked (a custom range once its dates are in order).
-  const loadKey = isSeason(season) ? `${season.from}/${season.to}` : null;
+  const rangeProblem = seasonProblem(season);
+  // Loads again for each season picked (a custom range once its dates are in order and range).
+  const loadKey = rangeProblem ? null : `${season.from}/${season.to}`;
   const club = useAsync(
     async (): Promise<ClubHarvests> => {
       const [harvests, members, stands, zones] = await Promise.all([
@@ -131,8 +135,8 @@ export function Harvests(props: { api: ClubApi }) {
   // until the fresh load lands, and a load that fails offline keeps the last value and its time.
   const loadedAt = club.status === 'ready' ? (club.loadedAt ?? null) : null;
   const report = useMemo(
-    () => (data && isSeason(season) ? harvestReport(data.harvests, season, TIME_ZONE) : null),
-    [data, season],
+    () => (data && !rangeProblem ? harvestReport(data.harvests, season, TIME_ZONE) : null),
+    [data, season, rangeProblem],
   );
   const names = useMemo(() => memberNames(data?.members ?? []), [data]);
   const exportCsv = () =>
@@ -156,7 +160,7 @@ export function Harvests(props: { api: ClubApi }) {
             !data
               ? EXPORT_UNAVAILABLE.loading
               : !report
-                ? EXPORT_UNAVAILABLE.badRange
+                ? rangeProblem
                 : report.total === 0
                   ? EXPORT_UNAVAILABLE.none
                   : null
@@ -237,7 +241,7 @@ export function Harvests(props: { api: ClubApi }) {
           ) : (
             <Alert variant="destructive" role="alert">
               <CircleAlert aria-hidden />
-              <AlertDescription>{EXPORT_UNAVAILABLE.badRange}</AlertDescription>
+              <AlertDescription>{rangeProblem}</AlertDescription>
             </Alert>
           )
         }
@@ -305,6 +309,8 @@ function DateField(props: { label: string; value: string; onChange: (day: string
         <Input
           {...field}
           type="date"
+          min={SEASON_BOUNDS.earliest}
+          max={SEASON_BOUNDS.latest}
           className="tabular-nums"
           value={props.value}
           onChange={(e) => props.onChange(e.target.value)}

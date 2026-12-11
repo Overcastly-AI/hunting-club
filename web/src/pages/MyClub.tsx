@@ -67,6 +67,7 @@ import {
   membersBehindForZoneOnly,
   ZONE_ONLY_WAITING_TITLE,
   RESET_CLUB_KEY,
+  textProblem,
   zoneOnlyWaitsFor,
   type LocationPolicy,
   type Zone,
@@ -1669,8 +1670,11 @@ function CreateClub(props: { api: ClubApi; onCreated: () => void }) {
       for (const issue of request.error.issues) {
         const field = issue.path.join('.') as CreateField;
         if (!(field in CREATE_ERRORS)) continue;
-        // The name rule says which part it refuses (blank, too long, a character).
-        fields[field] ??= field === 'admin.displayName' ? issue.message : CREATE_ERRORS[field];
+        // The name rules say which part they refuse (blank, too long, a character, a line break).
+        fields[field] ??=
+          field === 'admin.displayName'
+            ? issue.message
+            : textProblem([issue], CREATE_ERRORS[field]);
       }
       setInvalid(fields);
       focusFirstInvalid();

@@ -13,7 +13,7 @@ import {
   saveError,
   STAND_NOUN,
   STAND_PLACE_STEP,
-  STAND_PROBLEMS,
+  isStandNameProblem,
   STAND_TYPE_LABELS,
   STAND_TYPES,
   standDraftName,
@@ -145,8 +145,8 @@ export function StandFields(props: {
   const save = async () => {
     // The shared schema first: a stand it refuses is never sent.
     const checked = checkStand(draft);
-    const named = checked !== STAND_PROBLEMS.name;
-    setNameError(named ? null : STAND_PROBLEMS.name);
+    const named = !isStandNameProblem(checked);
+    setNameError(named ? null : checked);
     if (typeof checked === 'string') {
       setError(named ? checked : null);
       slots.reveal();

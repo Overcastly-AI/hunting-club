@@ -1,8 +1,11 @@
 // A stand as an admin places it, shared by the web admin and the app.
 import { ClubApiRequestError } from '../apiClient';
+import { TEXT_PROBLEMS } from '../fields';
+import { NOT_ONE_LINE_NAMES } from '../testing';
 import {
   checkStand,
   isPlaced,
+  isStandNameProblem,
   newStand,
   refusalWords,
   saveError,
@@ -20,6 +23,13 @@ describe('a stand draft', () => {
     const placed = { ...draft, lat: 40, lon: -90 };
     expect(checkStand(placed)).toBe(STAND_PROBLEMS.name);
     expect(checkStand({ ...placed, name: 'x'.repeat(61) })).toBe(STAND_PROBLEMS.name);
+    expect(isStandNameProblem(checkStand(placed))).toBe(true);
+    for (const name of NOT_ONE_LINE_NAMES) {
+      const checked = checkStand({ ...placed, name });
+      expect(checked).toBe(TEXT_PROBLEMS.singleLine);
+      expect(isStandNameProblem(checked)).toBe(true);
+    }
+    expect(isStandNameProblem(STAND_PROBLEMS.place)).toBe(false);
     expect(checkStand({ ...placed, name: '  Creek Stand ' })).toMatchObject({
       name: 'Creek Stand',
       type: 'tree_stand',

@@ -24,6 +24,8 @@ import {
   shapesOverlap,
   shapeWithin,
 } from '../propertyLine';
+import { TEXT_PROBLEMS } from '../fields';
+import { NOT_ONE_LINE_NAMES } from '../testing';
 
 /** A box from (west, south), `w` by `h` degrees, as a closed polygon. */
 const box = (west: number, south: number, w: number, h = w) =>
@@ -161,6 +163,9 @@ describe('a property as the editors save it (checkProperty)', () => {
   const draw = startDrawing(home);
   it('names it first, then its acres, then its line among the club’s ground', () => {
     expect(checkProperty({ name: ' ', acres: '', draw }, [], [])).toBe(PROPERTY_NAME_PROBLEM);
+    for (const name of NOT_ONE_LINE_NAMES) {
+      expect(checkProperty({ name, acres: '', draw }, [], [])).toBe(TEXT_PROBLEMS.singleLine);
+    }
     expect(checkProperty({ name: 'Home', acres: 'x', draw }, [], [])).toBe(PROPERTY_ACRES.problem);
     expect(checkProperty({ name: 'Home', acres: '', draw }, [named('Home')], [])).toBe(
       PROPERTY_PROBLEMS.overlapsProperty('Home'),
