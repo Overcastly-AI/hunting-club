@@ -1,0 +1,110 @@
+// My harvests: Share on a private harvest offers the same Party / Club choice as Log a harvest,
+// the row then says where it actually went, and with no party and no club plan nothing claims
+// it was shared (UAT 2026-12-11).
+import { AppMessageType } from '@huntclub/mesh';
+import { fireEvent, render, screen } from '@testing-library/react-native';
+
+import type { SqlDatabase } from '../../db/types';
+import {
+  HarvestProviders,
+  harvestSetup,
+  type HarvestSetup,
+} from '../../test-utils/harvestFixtures';
+import { createMigratedTestDatabase } from '../../test-utils/nodeSqlite';
+import { HarvestList } from '../HarvestList';
+import { insertHarvest, listHarvests } from '../harvests';
+import { SHARE_FAILED, SHARE_HARVEST } from '../ShareHarvestSheet';
+
+let mockDb: SqlDatabase;
+jest.mock('expo-sqlite', () => ({ useSQLiteContext: () => mockDb }));
+
+const NOW = Date.parse('2026-11-30T12:52:00Z');
+
+beforeEach(async () => {
+  mockDb = await createMigratedTestDatabase();
+  await insertHarvest(
+    mockDb,
+    { species: 'Deer', sex: 'male', sharedWith: 'none', harvestedAt: NOW },
+    NOW,
+  );
+});
+
+async function show(s: HarvestSetup) {
+  await render(
+    <HarvestProviders setup={s}>
+      <HarvestList />
+    </HarvestProviders>,
+  );
+  await screen.findByText(/^Deer/);
+}
+
+const shareButton = () => screen.queryByRole('button', { name: SHARE_HARVEST });
+const tabs = () => ['Party', 'Club'].filter((name) => screen.queryByRole('tab', { name }) !== null);
+
+/** Opens Share on the row, picks `target`, and shares. */
+async function shareWith(target: 'Party' | 'Club') {
+  await fireEvent.press(shareButton()!);
+  await fireEvent.press(screen.getByRole('tab', { name: target }));
+  // The sheet's own Share harvest button is the last one of that name.
+  await fireEvent.press(screen.getAllByRole('button', { name: SHARE_HARVEST }).at(-1)!);
+}
+
+describe('My harvests: Share', () => {
+  it('offers Party and Club, as Log a harvest does, and says it went to the club', async () => {
+    const s = harvestSetup();
+    await show(s);
+    expect(screen.queryByText(/^Shared with/)).toBeNull();
+    await fireEvent.press(shareButton()!);
+    expect(tabs()).toEqual(['Party', 'Club']);
+    await fireEvent.press(screen.getByRole('tab', { name: 'Club' }));
+    await fireEvent.press(screen.getAllByRole('button', { name: SHARE_HARVEST }).at(-1)!);
+    expect(await screen.findByText('Shared with club')).toBeTruthy();
+    expect(screen.queryByText('Shared with party')).toBeNull();
+    expect(s.sent.filter((m) => m.type === AppMessageType.HarvestShare)).toHaveLength(1);
+    expect((await listHarvests(mockDb))[0]).toMatchObject({ sharedWith: 'club' });
+    // Shared: no Share button any more.
+    expect(shareButton()).toBeNull();
+  });
+
+  it('says party when it went to the party', async () => {
+    await show(harvestSetup());
+    await shareWith('Party');
+    expect(await screen.findByText('Shared with party')).toBeTruthy();
+    expect((await listHarvests(mockDb))[0]).toMatchObject({ sharedWith: 'party' });
+  });
+
+  it('offers only Club when there is no party', async () => {
+    await show(harvestSetup({ party: false }));
+    await fireEvent.press(shareButton()!);
+    expect(tabs()).toEqual([]);
+    expect(screen.getByText('Sends species, sex and where to your club.')).toBeTruthy();
+  });
+
+  it('offers only Party when the club plan has lapsed', async () => {
+    await show(harvestSetup({ plan: false }));
+    await fireEvent.press(shareButton()!);
+    expect(tabs()).toEqual([]);
+    expect(screen.getByText('Sends species, sex and where to your party.')).toBeTruthy();
+  });
+
+  it('has no Share for a free hunter with no party, so it never claims a share', async () => {
+    await show(harvestSetup({ audience: 'party', party: false }));
+    expect(shareButton()).toBeNull();
+    expect(screen.queryByText(/^Shared with/)).toBeNull();
+  });
+
+  it('has no Share in a club with no party and a lapsed plan', async () => {
+    await show(harvestSetup({ party: false, plan: false }));
+    expect(shareButton()).toBeNull();
+    expect(screen.queryByText(/^Shared with/)).toBeNull();
+  });
+
+  it('stays private and says so when the radio did not send it', async () => {
+    const s = harvestSetup({ sendStatus: 'failed' });
+    await show(s);
+    await shareWith('Club');
+    expect(await screen.findByText(SHARE_FAILED)).toBeTruthy();
+    expect(screen.queryByText(/^Shared with/)).toBeNull();
+    expect((await listHarvests(mockDb))[0]).toMatchObject({ sharedWith: 'none' });
+  });
+});

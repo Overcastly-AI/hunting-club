@@ -13,6 +13,7 @@ import {
   Radio,
   RefreshCw,
   ShieldCheck,
+  Tablet,
   UserPlus,
   UserRound,
   Users,
@@ -29,11 +30,12 @@ import {
   propertyLabel,
   type LocationPolicy,
 } from '@huntclub/shared';
-import { entitlementOf } from './entitlement';
+import { adminToolsOpen, entitlementOf } from './entitlement';
 import { editCopy } from './edit/copy';
 import { RefusedEdits } from './RefusedEdits';
 import { ResetClubKeySheet } from './ResetClubKeySheet';
-import { CLUB_MAP_ROUTE, MEMBERS_ROUTE, SIGN_IN_ROUTE } from './routes';
+import { boardCopy } from '../board/copy';
+import { BOARD_ROUTE, CLUB_MAP_ROUTE, MEMBERS_ROUTE, SIGN_IN_ROUTE } from './routes';
 import type { LocalClub, PlanProperty } from './store';
 import type { InviteRefusal } from './sync';
 import {
@@ -93,6 +95,7 @@ export function ClubSection({ now = Date.now }: { now?: () => number }) {
           key={club.id}
           club={club}
           featuresOn={hasClubFeatures(entitlementOf(club), now())}
+          adminTools={adminToolsOpen(club, now())}
           signedIn={signedIn}
           refusal={signedIn ? inviteRefusals[club.id] : undefined}
           radio={
@@ -159,12 +162,13 @@ type ClubOnRadio = 'on' | 'needsCode' | 'off';
  * One club: its header (name, role, features), what needs saying, then its rows: with more than
  * one club, whether the radio hunts with it (or a row to make it so); Members for
  * everyone once the club has synced, and for a signed-in admin Invite hunters and Web admin (both open the club admin in
- * the browser: the Club QR code, billing and map packs are made there), Edit club map and
- * Reset club key (ResetClubKeySheet).
+ * the browser: the Club QR code, billing and map packs are made there), Edit club map, Clubhouse
+ * board (Board mode) and Reset club key (ResetClubKeySheet).
  */
 function ClubEntry({
   club,
   featuresOn,
+  adminTools,
   signedIn,
   refusal,
   radio,
@@ -172,6 +176,8 @@ function ClubEntry({
 }: {
   club: LocalClub;
   featuresOn: boolean;
+  /** Its admin, with its plan on (adminToolsOpen): Edit club map and Clubhouse board, offline. */
+  adminTools: boolean;
   signedIn: boolean;
   /** Why the club refused this phone's invite at the last sync, if it did. */
   refusal: InviteRefusal | undefined;
@@ -264,7 +270,7 @@ function ClubEntry({
             onPress={() => openWebAdmin()}
           />
         ) : null}
-        {club.role === 'admin' && featuresOn ? (
+        {adminTools ? (
           <ListRow
             key="editMap"
             leading={<ListRowIcon icon={MapIcon} />}
@@ -273,6 +279,18 @@ function ClubEntry({
             chevron
             accessibilityLabel={`${editCopy.entry}. ${editCopy.entryHint}`}
             onPress={() => router.push({ pathname: CLUB_MAP_ROUTE, params: { clubId: club.id } })}
+          />
+        ) : null}
+        {/* Board mode follows the club the radio hunts with, so it is offered on that club only. */}
+        {adminTools && radio !== 'off' ? (
+          <ListRow
+            key="board"
+            leading={<ListRowIcon icon={Tablet} />}
+            title={boardCopy.title}
+            detail={boardCopy.entryHint}
+            chevron
+            accessibilityLabel={`${boardCopy.title}. ${boardCopy.entryHint}`}
+            onPress={() => router.push(BOARD_ROUTE)}
           />
         ) : null}
         {/* Rarely needed, so last: every older Club QR code stops working. */}

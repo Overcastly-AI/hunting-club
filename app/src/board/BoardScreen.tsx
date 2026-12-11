@@ -1,11 +1,12 @@
 import { useKeepAwake } from 'expo-keep-awake';
-import { Sunrise, Tablet } from 'lucide-react-native';
+import { LogOut, Sunrise, Tablet } from 'lucide-react-native';
 import { useEffect, useState } from 'react';
-import { ScrollView, Text, View } from 'react-native';
+import { BackHandler, ScrollView, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { formatClockTime, hasClubFeatures, sunReadout } from '@huntclub/shared';
 import { useClubEntitlement } from '../club/entitlement';
+import { HoldToConfirm } from '../components/HoldToConfirm';
 import { Screen } from '../components/Screen';
 import { useNow } from '../hooks/useNow';
 import { sunSentence } from './sunLine';
@@ -13,6 +14,7 @@ import { nodePosition } from '../map/meshMapData';
 import { SafetyLayer } from '../safety/SafetyLayer';
 import { ICON_SIZE, makeUiStyles, spacing, tabularNums, uiText, useUiTheme } from '../theme';
 import { useBoardRadio, type BoardRadio } from './BoardRadio';
+import { boardCopy } from './copy';
 import { boardLinkStatus, buildBoard } from './boardModel';
 import { BoardMap } from './components/BoardMap';
 import { LinkBanner } from './components/LinkBanner';
@@ -40,29 +42,43 @@ function useBoardRadioUpdates(radio: BoardRadio | null): void {
 }
 
 /**
+ * Android's back button does nothing on the board: only Leave board (held) leaves it, so a bump
+ * can't. On iOS the stack's swipe-back is off for the board (app/src/app/_layout.tsx).
+ */
+function useNoHardwareBack(): void {
+  useEffect(() => {
+    const subscription = BackHandler.addEventListener('hardwareBackPress', () => true);
+    return () => subscription.remove();
+  }, []);
+}
+
+/**
  * Clubhouse board (club only): a landscape wall tablet with the map on one
  * side and everyone out on the other. Overdue hunters are highlighted, and the
  * full-screen alert comes from the same SafetyLayer as the phone app. The
  * screen stays awake. Safety alerts show even when the club's subscription
- * has lapsed; only the board itself freezes.
+ * has lapsed; only the board itself freezes. Leave board (press and hold)
+ * calls `onLeave`, in both states.
  */
-export function BoardScreen() {
+export function BoardScreen({ onLeave }: { onLeave: () => void }) {
   const styles = useStyles();
   const ui = useUiTheme();
   useKeepAwake();
+  useNoHardwareBack();
   const radio = useBoardRadio();
   const entitlement = useClubEntitlement();
   const now = useNow(BOARD_TICK_MS);
   useBoardRadioUpdates(radio);
+  const leave = <HoldToConfirm label={boardCopy.leave} icon={LogOut} onConfirm={onLeave} />;
 
   if (!hasClubFeatures(entitlement, now)) {
     return (
       <>
-        <Screen title="Clubhouse board">
-          <Empty icon={Tablet} title="The clubhouse board is part of a club subscription">
-            Ask your club admin to sign this tablet in to the club. Ask for a Hand and overdue
-            alerts still show here.
+        <Screen title={boardCopy.title}>
+          <Empty icon={Tablet} title={boardCopy.lockedTitle}>
+            {boardCopy.lockedBody}
           </Empty>
+          {leave}
         </Screen>
         <SafetyLayer canReply={false} onShowOnMap={() => undefined} />
       </>
@@ -111,6 +127,7 @@ export function BoardScreen() {
           <OutList entries={board.out} />
           <OpenStandsList stands={board.openStands} />
         </ScrollView>
+        {leave}
       </SafeAreaView>
       <SafetyLayer canReply={false} onShowOnMap={() => undefined} />
     </View>

@@ -12,6 +12,7 @@ import {
 import { ChevronRight } from 'lucide-react-native';
 
 import { ICON_SIZE, makeUiStyles, sizes, spacing, uiText, useUiTheme } from '../theme';
+import { DOUBLE_TAP_TO_CONFIRM } from './confirm';
 import { clampSlide, slideConfirms } from './slide';
 
 type Props = {
@@ -91,7 +92,7 @@ export function SlideToConfirm({
         accessible
         accessibilityRole="button"
         accessibilityLabel={label}
-        accessibilityHint={disabled ? disabledReason : 'Double-tap to confirm'}
+        accessibilityHint={disabled ? disabledReason : DOUBLE_TAP_TO_CONFIRM}
         accessibilityState={{ disabled: !!disabled }}
         accessibilityActions={[{ name: 'activate', label }]}
         onAccessibilityAction={onAccessibilityAction}

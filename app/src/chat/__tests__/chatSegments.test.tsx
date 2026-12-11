@@ -1,10 +1,10 @@
 // Chat in a club: the Party segment shows only while a party exists inside the club. With none,
 // the radio has no party channel, so a Party message would go nowhere (field audit R9).
-import type { PartyService, PartyServiceEvents, PartyView } from '@huntclub/core';
-import { Emitter } from '@huntclub/mesh';
+import type { PartyService } from '@huntclub/core';
 import { act, render, screen } from '@testing-library/react-native';
 
 import { PartyRadioContext } from '../../party/PartyRadio';
+import { FakeParty, PARTY_VIEW as PARTY } from '../../test-utils/partyFixtures';
 import { fakeChatRadio } from '../../test-utils/chatFixtures';
 import { ChatRadioContext } from '../ChatRadio';
 import { ChatScreen } from '../ChatScreen';
@@ -15,28 +15,6 @@ jest.mock(
   () => jest.requireActual('../../test-utils/fakeMapLibre').fakeMapLibreModule,
 );
 jest.mock('expo-router', () => ({ router: { push: jest.fn(), navigate: jest.fn() } }));
-
-const PARTY: PartyView = {
-  id: 'party1',
-  role: 'creator',
-  joinedAt: 0,
-  members: [],
-  size: 1,
-  isFull: false,
-  refused: [],
-  overCapacity: false,
-};
-
-/** The party service as Chat reads it: the current party and its changes. */
-class FakeParty extends Emitter<PartyServiceEvents> {
-  constructor(public current: PartyView | null) {
-    super();
-  }
-  set(view: PartyView | null) {
-    this.current = view;
-    this.emit('change', view);
-  }
-}
 
 async function clubChat(party: FakeParty) {
   await render(
