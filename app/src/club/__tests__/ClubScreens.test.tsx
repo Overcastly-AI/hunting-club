@@ -28,6 +28,7 @@ import { StyleSheet, Text } from 'react-native';
 import { uiThemes } from '@huntclub/design';
 import { router } from 'expo-router';
 
+import { boardCopy } from '../../board/copy';
 import { ClubSection } from '../ClubSection';
 import { useClub } from '../ClubProvider';
 import { useClubEntitlement } from '../entitlement';
@@ -137,6 +138,7 @@ describe('the Club tab as a list (UI review 2026-12-04)', () => {
       `${clubCopy.section.invite}. ${clubCopy.section.inviteHint}`,
       `${clubCopy.section.webAdmin}. ${clubCopy.section.webAdminHint}`,
       expect.stringMatching(/^Edit club map/),
+      `${boardCopy.title}. ${boardCopy.entryHint}`,
       `${RESET_CLUB_KEY.action}. ${RESET_CLUB_KEY.hint}`,
       clubCopy.section.sync,
       clubCopy.section.signOut,

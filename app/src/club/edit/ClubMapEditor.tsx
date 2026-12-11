@@ -41,7 +41,6 @@ import {
   drawTitle,
   EDIT_MENU,
   EDIT_PILL,
-  hasClubFeatures,
   isPlaced,
   newStand,
   PLACE_NAME_MAX,
@@ -142,7 +141,7 @@ import { useReduceMotion } from '../../hooks/useReduceMotion';
 import { cameraViewOf, groundPoint, type CameraView } from '../../map/geo';
 import { makeUiStyles, spacing, uiText, uiThemes, useTextScale } from '../../theme';
 import { useClub, useClubMapPacks } from '../ClubProvider';
-import { entitlementOf } from '../entitlement';
+import { adminToolsOpen } from '../entitlement';
 import { RefusedEdits } from '../RefusedEdits';
 import type { ClubPlan, PlanZone, PlanProperty, PlanStand } from '../store';
 import { editCopy } from './copy';
@@ -272,7 +271,7 @@ export function ClubMapEditor({
     deleteZone,
   } = useClub();
   const club = clubs.find((c) => c.id === clubId);
-  const canEdit = club?.role === 'admin' && hasClubFeatures(entitlementOf(club), now());
+  const canEdit = !!club && adminToolsOpen(club, now());
   const clubPacks = useClubMapPacks();
   const [plan, setPlan] = useState<ClubPlan | null>(null);
   const [edit, setEdit] = useState<Edit | null>(null);

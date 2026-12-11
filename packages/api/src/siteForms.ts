@@ -1,0 +1,157 @@
+/**
+ * The public site's forms (Lambda Function URL, launch order B1): `POST /waitlist` adds an
+ * address to the beta list, `POST /contact` stores a message. No sign-in and no email sent.
+ *
+ * - Bodies are capped (SITE_FORM_BODY_MAX_BYTES) and validated with the same shared schema the
+ *   site's form script uses; anything wrong is a 400 that names the fields, never their values.
+ * - A filled honeypot field (a bot) and an address already on the list get the same quiet 200
+ *   as a new sign-up, so the answer never tells whether an address is listed.
+ * - Rate limit per caller (its IP, hashed by the store): SITE_FORM_RATE_LIMIT sends per window
+ *   across both forms, then 429.
+ * - Logs carry the route and the status only: never an address, a name, a message or the IP.
+ */
+import type { SiteFormStore } from '@huntclub/club-data';
+import {
+  ContactMessageSchema,
+  fieldProblems,
+  HONEYPOT_FIELD,
+  SITE_FORM_BODY_MAX_BYTES,
+  SITE_FORM_ERRORS,
+  SITE_FORM_PATHS,
+  SITE_FORM_RATE_LIMIT,
+  type SiteFormError,
+  type SiteFormKind,
+  type SiteFormResponse,
+  WaitlistSignupSchema,
+} from '@huntclub/shared/siteForms';
+import {
+  type FunctionUrlResult,
+  type Handler,
+  jsonResponse,
+  logLine,
+  methodOf,
+  rawBody,
+} from './http';
+
+export interface SiteFormsDeps {
+  store: SiteFormStore;
+  now?: () => Date;
+}
+
+const OK: SiteFormResponse = { ok: true };
+
+/** A refusal in the site forms' answer shape (SiteFormResponse). */
+export function siteFormFailure(
+  code: SiteFormError,
+  message: string,
+  fields?: Record<string, string>,
+): FunctionUrlResult {
+  const body: SiteFormResponse = { error: { code, message, ...(fields ? { fields } : {}) } };
+  return jsonResponse(SITE_FORM_ERRORS[code], body);
+}
+
+const KINDS = Object.entries(SITE_FORM_PATHS) as [SiteFormKind, string][];
+
+/** The form a path names, if any (a trailing slash is the same path). */
+const kindOf = (path: string) => KINDS.find(([, p]) => p === path.replace(/\/+$/, ''))?.[0];
+
+/** The body as a JSON object, or the 400 for it. */
+function readBody(
+  bytes: Buffer,
+): { body: Record<string, unknown> } | { refused: FunctionUrlResult } {
+  if (bytes.length > SITE_FORM_BODY_MAX_BYTES) {
+    return {
+      refused: siteFormFailure('invalid', `body is over ${SITE_FORM_BODY_MAX_BYTES} bytes`),
+    };
+  }
+  try {
+    const body = JSON.parse(bytes.toString('utf8')) as unknown;
+    if (body !== null && typeof body === 'object' && !Array.isArray(body)) {
+      return { body: body as Record<string, unknown> };
+    }
+  } catch {
+    // Not JSON: the same answer as JSON that is not an object.
+  }
+  return { refused: siteFormFailure('invalid', 'body must be a JSON object') };
+}
+
+/** A bot filled the field people never see. */
+const isBot = (body: Record<string, unknown>) => {
+  const trap = body[HONEYPOT_FIELD];
+  return typeof trap === 'string' && trap.trim() !== '';
+};
+
+/**
+ * The body checked with the form's shared schema: the problems by field, or how to store it
+ * (without the honeypot field). A sign-up for an address already listed stores nothing.
+ */
+function validated(
+  store: SiteFormStore,
+  kind: SiteFormKind,
+  body: Record<string, unknown>,
+): { problems: Record<string, string> } | { save: () => Promise<unknown> } {
+  if (kind === 'waitlist') {
+    const parsed = WaitlistSignupSchema.safeParse(body);
+    if (!parsed.success) return { problems: fieldProblems(parsed.error) };
+    const { [HONEYPOT_FIELD]: _trap, ...entry } = parsed.data;
+    return { save: () => store.addWaitlistSignup(entry) };
+  }
+  const parsed = ContactMessageSchema.safeParse(body);
+  if (!parsed.success) return { problems: fieldProblems(parsed.error) };
+  const { [HONEYPOT_FIELD]: _trap, ...entry } = parsed.data;
+  return { save: () => store.addContactMessage(entry) };
+}
+
+export function createSiteForms(deps: SiteFormsDeps): Handler {
+  const now = deps.now ?? (() => new Date());
+
+  async function handle(kind: SiteFormKind, bytes: Buffer, caller: string) {
+    const read = readBody(bytes);
+    if ('refused' in read) return read.refused;
+    const { body } = read;
+    if (isBot(body)) return jsonResponse(200, OK);
+
+    const checked = validated(deps.store, kind, body);
+    if ('problems' in checked) {
+      return siteFormFailure('invalid', 'some fields need changing', checked.problems);
+    }
+
+    const { max, windowMs } = SITE_FORM_RATE_LIMIT;
+    const at = now().getTime();
+    if ((await deps.store.countSends(caller, new Date(at - windowMs), max)) >= max) {
+      return siteFormFailure('rate_limited', 'too many sends; try again later');
+    }
+    await deps.store.recordSend(caller, new Date(at + windowMs));
+    await checked.save();
+    return jsonResponse(200, OK);
+  }
+
+  return async (event) => {
+    const path = event.rawPath ?? '/';
+    const kind = kindOf(path);
+    let status = 0;
+    try {
+      let result: FunctionUrlResult;
+      if (!kind) result = siteFormFailure('not_found', 'no such form');
+      else if (methodOf(event) !== 'POST')
+        result = siteFormFailure('method_not_allowed', 'use POST');
+      else {
+        const caller = event.requestContext?.http?.sourceIp ?? 'unknown';
+        result = await handle(kind, rawBody(event), caller);
+      }
+      status = result.statusCode;
+      return result;
+    } catch (error) {
+      logLine({
+        level: 'error',
+        msg: 'unhandled',
+        error: error instanceof Error ? error.name : 'unknown',
+      });
+      status = SITE_FORM_ERRORS.internal;
+      return siteFormFailure('internal', 'internal');
+    } finally {
+      // The form's path pattern, never the raw path, the body or the caller.
+      logLine({ msg: 'site-forms', route: kind ? SITE_FORM_PATHS[kind] : 'unmatched', status });
+    }
+  };
+}

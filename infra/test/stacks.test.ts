@@ -4,7 +4,13 @@ import { OG_IMAGE } from '@huntclub/site/routes';
 import { contentSecurityPolicy, PERMISSIONS_POLICY } from '../src/security-headers';
 import { App } from 'aws-cdk-lib';
 import { Match } from 'aws-cdk-lib/assertions';
-import { GSIS, PARTITION_PREFIXES, TABLE_KEYS, TTL_ATTRIBUTE } from '@huntclub/club-data';
+import {
+  GSIS,
+  PARTITION_PREFIXES,
+  SITE_FORM_PREFIXES,
+  TABLE_KEYS,
+  TTL_ATTRIBUTE,
+} from '@huntclub/club-data';
 import { APP_ID, GEOCODE } from '@huntclub/shared';
 import { MAP_PACK_BUILD, MAP_PACK_OBJECT, MAP_PACKS_PREFIX } from '@huntclub/shared/maps';
 import { SAMPLE_PACK_ID, SAMPLE_PACK_OWNER } from '@huntclub/shared/sample';
@@ -27,6 +33,8 @@ import {
   CLUB_API_DENIED_BILLING_ACTIONS,
   CLUB_API_TABLE_ACTIONS,
   MAP_PACK_BUILDER_TABLE_ACTIONS,
+  SITE_FORM_LEADING_KEYS,
+  SITE_FORMS_TABLE_ACTIONS,
 } from '../src/stacks/api-stack';
 import { buildApp } from '../src/app';
 import {
@@ -404,14 +412,14 @@ describe('api stack', () => {
     Condition?: unknown;
   };
   /** Policy statements, optionally only those attached to one Lambda's role (by logical id). */
-  const statements = (lambda?: 'ClubApi' | 'StripeWebhook' | 'MapPackBuilder') =>
+  const statements = (lambda?: 'ClubApi' | 'StripeWebhook' | 'MapPackBuilder' | 'SiteForms') =>
     Object.values(t.findResources('AWS::IAM::Policy'))
       .filter((p) => !lambda || JSON.stringify(p.Properties.Roles).includes(lambda))
       .flatMap((p) => p.Properties.PolicyDocument.Statement as Statement[]);
   const actionsOf = (s: { Action: string | string[] }) => [s.Action].flat();
 
-  it('exposes both Lambdas through Function URLs, no API Gateway', () => {
-    t.resourceCountIs('AWS::Lambda::Url', 2);
+  it('exposes the club API, the webhook and the site forms through Function URLs, no API Gateway', () => {
+    t.resourceCountIs('AWS::Lambda::Url', 3);
     t.hasResourceProperties('AWS::Lambda::Url', {
       AuthType: 'NONE',
       Cors: Match.objectLike({ AllowOrigins: [`https://${dev.domainName}`] }),
@@ -556,6 +564,64 @@ describe('api stack', () => {
     expect(clubApi[0]!.Resource).toEqual([clubTableArn(), clubTableArn('/index/*')]);
   });
 
+  describe('site forms', () => {
+    const tableStatements = () =>
+      statements('SiteForms').filter((s) => actionsOf(s).some((a) => a.startsWith('dynamodb:')));
+
+    it('may only PutItem and Query, only the site-form partitions of the shared table: no Scan, no Get, no admin list yet', () => {
+      const table = tableStatements();
+      expect(table).toHaveLength(1);
+      expect(table[0]!.Effect).toBe('Allow');
+      expect(actionsOf(table[0]!).sort()).toEqual([...SITE_FORMS_TABLE_ACTIONS].sort());
+      expect(
+        SITE_FORMS_TABLE_ACTIONS.every((a) =>
+          ['dynamodb:PutItem', 'dynamodb:GetItem', 'dynamodb:Query'].includes(a),
+        ),
+      ).toBe(true);
+      expect(
+        actionsOf(table[0]!).some((a) => /Scan|Batch|Update|Delete|Stream|Table|\*/.test(a)),
+      ).toBe(false);
+      // The shared table (owned by the data stack), not its indexes, and no table of its own.
+      expect(table[0]!.Resource).toEqual(clubTableArn());
+      t.resourceCountIs('AWS::DynamoDB::Table', 0);
+      expect(table[0]!.Condition).toEqual({
+        'ForAllValues:StringLike': { 'dynamodb:LeadingKeys': SITE_FORM_LEADING_KEYS },
+      });
+      expect(SITE_FORM_LEADING_KEYS).toEqual(Object.values(SITE_FORM_PREFIXES).map((p) => `${p}*`));
+      // Nothing in the API stack may Scan the table (a read-only admin list is a follow-up).
+      expect(statements().some((s) => actionsOf(s).some((a) => /Scan/.test(a)))).toBe(false);
+    });
+
+    it('keeps its partitions apart from billing and club items', () => {
+      for (const prefix of Object.values(SITE_FORM_PREFIXES)) {
+        expect(BILLING_LEADING_KEYS.some((k) => prefix.startsWith(k.slice(0, -1)))).toBe(false);
+        expect(prefix.startsWith('CLUB#')).toBe(false);
+      }
+    });
+
+    it('takes POST from the site origin only, with no sign-in, and reads no secrets', () => {
+      t.hasResourceProperties('AWS::Lambda::Url', {
+        AuthType: 'NONE',
+        TargetFunctionArn: { 'Fn::GetAtt': [Match.stringLikeRegexp('^SiteForms'), 'Arn'] },
+        Cors: {
+          AllowOrigins: [`https://${dev.domainName}`],
+          AllowMethods: ['POST'],
+          AllowHeaders: ['content-type'],
+        },
+      });
+      t.hasResourceProperties('AWS::Lambda::Function', {
+        Environment: {
+          Variables: { [API_ENV.envName]: dev.name, [API_ENV.tableName]: dev.clubTableName },
+        },
+      });
+      expect(
+        statements('SiteForms').some((s) =>
+          actionsOf(s).some((a) => /^(ssm|kms|s3|lambda):/.test(a)),
+        ),
+      ).toBe(false);
+    });
+  });
+
   it('denies the club API every write to billing partitions (only the webhook writes them)', () => {
     const conditioned = statements('ClubApi').filter(
       (s) => s.Condition !== undefined && actionsOf(s).some((a) => a.startsWith('dynamodb:')),
@@ -578,9 +644,10 @@ describe('api stack', () => {
 
   it('looks up street addresses in the club API Lambda itself: no new resource, room for the Census', () => {
     // The geocode route (web admin address search) is one more route on the same pay-per-use
-    // Function URL: still three Lambdas and two URLs, no API Gateway, nothing always on.
-    t.resourceCountIs('AWS::Lambda::Function', 3);
-    t.resourceCountIs('AWS::Lambda::Url', 2);
+    // Function URL: still four Lambdas (with the site forms') and three URLs, no API Gateway,
+    // nothing always on.
+    t.resourceCountIs('AWS::Lambda::Function', 4);
+    t.resourceCountIs('AWS::Lambda::Url', 3);
     const [, fn] = Object.entries(t.findResources('AWS::Lambda::Function')).find(([id]) =>
       id.startsWith('ClubApi'),
     )!;
@@ -616,7 +683,12 @@ describe('api stack', () => {
         [API_ENV.mapPackBucket]: { 'Fn::ImportValue': expect.stringContaining('SiteBucket') },
         [API_ENV.webOrigin]: `https://${dev.domainName}`,
       });
-      t.resourceCountIs('AWS::Lambda::Url', 2);
+      const urlTargets = JSON.stringify(
+        Object.values(t.findResources('AWS::Lambda::Url')).map(
+          (u) => u.Properties.TargetFunctionArn,
+        ),
+      );
+      expect(urlTargets).not.toContain(id);
       t.resourceCountIs('AWS::Events::Rule', 0);
       // The shared tile cap (MAP_PACK_LIMITS) assumes exactly this timeout.
       expect(fn.Properties.Timeout).toBe(MAP_PACK_BUILD.timeoutSeconds);

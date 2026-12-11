@@ -1,6 +1,10 @@
+import { joinMeta } from '@huntclub/design';
 import {
+  HARVEST_SEX_LABELS,
   NOTES_MAX,
   SPECIES_MAX,
+  formatClockTime,
+  formatShortDate,
   notesSchema,
   speciesSchema,
   textProblem,
@@ -8,10 +12,10 @@ import {
 } from '@huntclub/shared';
 import type { HarvestSharer, HarvestToShare, OpenCheckIn } from '@huntclub/core';
 
-import type { Audience } from '../domain/audience';
+import { AUDIENCES, type Audience } from '../domain/audience';
 import { placeLabel } from '../map/labels';
 import { placeOf } from '../map/place';
-import { type NewHarvest, SHARE_TARGETS, type SharedWith } from './harvests';
+import { type LocalHarvest, type NewHarvest, SHARE_TARGETS, type SharedWith } from './harvests';
 
 /** Quick picks above the species field; any species can be typed. */
 export const COMMON_SPECIES = ['Deer', 'Turkey', 'Elk', 'Bear', 'Hog'] as const;
@@ -22,9 +26,39 @@ export const SHARE_LABELS: Record<SharedWith, string> = {
   club: 'Club',
 };
 
-/** Private always; Party for everyone; Club only for club members. */
-export function shareChoices(audience: Audience): readonly SharedWith[] {
-  return audience === 'club' ? SHARE_TARGETS : SHARE_TARGETS.filter((t) => t !== 'club');
+/** One line about a harvest: "Deer · Male · Creek Stand · Nov 30, 6:52 AM". */
+export function harvestSummary(h: LocalHarvest): string {
+  const when = new Date(h.harvestedAt);
+  return joinMeta([
+    h.species,
+    HARVEST_SEX_LABELS[h.sex],
+    h.placeLabel,
+    `${formatShortDate(when)}, ${formatClockTime(when)}`,
+  ]);
+}
+
+/** "your party" or "your club": where a share goes, in a sentence. */
+export const yourAudience = (target: Audience) => `your ${SHARE_LABELS[target].toLowerCase()}`;
+
+/**
+ * Who a harvest can be shared with now: the party while there is one, and the club while the
+ * radio hunts with a club whose plan is on. Neither: it can only stay private.
+ */
+export function shareTargets({
+  audience,
+  hasParty,
+  clubPlanOn,
+}: {
+  audience: Audience;
+  hasParty: boolean;
+  clubPlanOn: boolean;
+}): readonly Audience[] {
+  return AUDIENCES.filter((t) => (t === 'party' ? hasParty : audience === 'club' && clubPlanOn));
+}
+
+/** The Log a harvest sheet's choices: Private always, then who it can be shared with. */
+export function shareChoices(targets: readonly Audience[]): readonly SharedWith[] {
+  return SHARE_TARGETS.filter((t) => t === 'none' || targets.includes(t));
 }
 
 export type HarvestDraft = {

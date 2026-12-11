@@ -54,5 +54,6 @@ export * from './readout';
 export * from './needsYou';
 export * from './geocode';
 export * from './placeSearch';
+export * from './usStates';
 export * from './structurallyEqual';
 export * from './turns';

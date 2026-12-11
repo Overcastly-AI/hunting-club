@@ -1,4 +1,4 @@
-import { verifyEntitlementToken } from '@huntclub/shared';
+import { hasClubFeatures, verifyEntitlementToken } from '@huntclub/shared';
 import { createContext, useContext } from 'react';
 
 import { TRUSTED_ENTITLEMENT_KEYS } from './entitlementTrust';
@@ -47,6 +47,14 @@ export function entitlementOf(club: LocalClub): ClubEntitlement | null {
   return club.featuresUntil === null
     ? null
     : { clubId: club.id, clubName: club.name, featuresUntil: club.featuresUntil };
+}
+
+/**
+ * Whether this phone's club admin tools are open for the club (Edit club map, the clubhouse
+ * board): its admin, while its cached entitlement is on. Works offline; members never get them.
+ */
+export function adminToolsOpen(club: LocalClub, now: number): boolean {
+  return club.role === 'admin' && hasClubFeatures(entitlementOf(club), now);
 }
 
 /** Null for free users and before a club has synced. Filled by ClubProvider. */

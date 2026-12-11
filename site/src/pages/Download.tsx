@@ -1,6 +1,6 @@
 import { APP_NAME } from '@huntclub/shared';
-import { Band, LinkButton, PageHead, Rows, SectionHead } from '../layout';
-import { PAGE_PATHS } from '../routes';
+import { WaitlistForm } from '../forms/SiteForms';
+import { Band, PageHead, Rows, SectionHead } from '../layout';
 
 /** What "beta" means here, in plain words. No store badges or links until the listings exist. */
 export const BETA_POINTS = [
@@ -18,19 +18,17 @@ export function Download() {
       />
 
       <Band wrapClassName="grid items-start gap-8 lg:grid-cols-2 lg:gap-12">
+        <SectionHead
+          title="Join the beta list"
+          lede="Leave your email and we'll tell you when the beta opens and when the app is in the stores. When it is, this page will link to it."
+        />
+        <WaitlistForm variant="full" />
+      </Band>
+
+      <Band wrapClassName="grid items-start gap-8 lg:grid-cols-2 lg:gap-12">
         <SectionHead title="What beta means" />
         <div className="grid gap-6">
           <Rows plain rows={BETA_POINTS.map((point) => ({ title: point }))} />
-          <div className="grid gap-2">
-            <h3 className="text-title">What to do now</h3>
-            <p className="text-muted-foreground">
-              Want to help test it? Ask on the contact page. When the app is in the stores, this
-              page will link to it.
-            </p>
-          </div>
-          <div>
-            <LinkButton link={{ label: 'Ask about testing', href: PAGE_PATHS.contact }} />
-          </div>
         </div>
       </Band>
 

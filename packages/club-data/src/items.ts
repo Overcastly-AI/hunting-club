@@ -2,7 +2,7 @@
  * Single-table item layout: how every entity is keyed. The README's access-pattern
  * table documents the same layout; change both together.
  */
-import { GSIS, PARTITION_PREFIXES, TABLE_KEYS, TTL_ATTRIBUTE } from './table';
+import { GSIS, PARTITION_PREFIXES, SITE_FORM_PREFIXES, TABLE_KEYS, TTL_ATTRIBUTE } from './table';
 
 export type Key = Record<string, string>;
 
@@ -86,6 +86,16 @@ export const keys = {
    */
   stripeSubscription: (subscriptionId: string) =>
     key(`${PARTITION_PREFIXES.subscription}${subscriptionId}`, 'STRIPE_SUBSCRIPTION'),
+  // The public site's forms (SITE_FORM_PREFIXES): outside every club, in partitions of their own.
+  /** One beta list entry per address: the hash of the normalized address, so a repeat collapses. */
+  waitlistSignup: (emailHash: string) =>
+    key(`${SITE_FORM_PREFIXES.waitlist}${emailHash}`, 'WAITLIST'),
+  contactMessage: (messageId: string) =>
+    key(`${SITE_FORM_PREFIXES.contact}${messageId}`, 'CONTACT'),
+  /** One send from a caller (its address hashed), counted for the rate limit; expires (TTL). */
+  formSend: (addressHash: string, atIso: string, sendId: string) =>
+    key(`${SITE_FORM_PREFIXES.send}${addressHash}`, `SEND#${atIso}#${sendId}`),
+  formSendsPartition: (addressHash: string) => `${SITE_FORM_PREFIXES.send}${addressHash}`,
 };
 
 /** GSI1 entries (overloaded index). */
@@ -98,6 +108,12 @@ export const gsi1Keys = {
     gsi1(clubInvitesPartition(clubId), `INVITE#${inviteId}`),
   clubInvitesPartition: (clubId: string) => clubInvitesPartition(clubId),
   plan: (planId: string) => gsi1(PLANS_PARTITION, `PLAN#${planId}`),
+  /**
+   * The site's beta list and contact messages, newest last, for a read-only admin list (a Query on
+   * the index; never a Scan of the table).
+   */
+  siteFormEntry: (kind: 'waitlist' | 'contact', createdAt: string, id: string) =>
+    gsi1(`SITE_FORMS#${kind.toUpperCase()}`, `${createdAt}#${id}`),
   plansPartition: () => PLANS_PARTITION,
 };
 const PLANS_PARTITION = 'PLANS';

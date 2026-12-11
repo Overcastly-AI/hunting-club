@@ -1,4 +1,6 @@
-import { z } from 'zod';
+// zod's core setting, shared by `zod` and `zod/mini`; imported alone so a small page script
+// (the site's forms) does not bundle the whole of zod.
+import { config } from 'zod/v4/core';
 
 /**
  * Validates without zod's eval-based fast path, for a web page under the
@@ -8,5 +10,5 @@ import { z } from 'zod';
  * loads no schemas) and call it from the page's first import.
  */
 export function validateWithoutEval(): void {
-  z.config({ jitless: true });
+  config({ jitless: true });
 }
