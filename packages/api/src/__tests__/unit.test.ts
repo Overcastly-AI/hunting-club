@@ -1,5 +1,6 @@
 import {
   API_PATHS,
+  apiPath,
   CLUB_API_ERRORS,
   DATE_PROBLEMS,
   DAY_MS,
@@ -7,6 +8,7 @@ import {
   GUEST_PASS_DAYS_MAX,
   isFinalClubApiError,
   memberAccessUpdateSchemaAt,
+  memberAddSchemaAt,
   ONE_OUTLINE,
   PropertyUpdateSchema,
   TEXT_PROBLEMS,
@@ -19,10 +21,14 @@ import { urlEvent } from '../testing/requests';
 import { planForPrice, STRIPE_METADATA, subscriptionState } from '../billing';
 import { ERROR_STATUS } from '../errors';
 import { geocodeAddress, type GeocodeFetch } from '../geocode';
-import { matchRoute, PARAM_SCHEMAS, type Route } from '../router';
+import { matchRoute, PARAM_SCHEMAS, type Route, routesFor, runRoute } from '../router';
 import { TEST_STRIPE_PRICES, testSubscriptionItem } from '../testing/stripe';
 
 describe('router', () => {
+  const member = {
+    clubId: '00000000-0000-4000-8000-000000000001',
+    userId: '64d824c8-a0d1-70a9-fdfc-1f8138e91b49',
+  };
   const routes: Route<null>[] = [
     { method: 'GET', path: '/clubs/:clubId', handle: async () => 'club' },
     { method: 'GET', path: '/plans', handle: async () => 'plans' },
@@ -60,6 +66,45 @@ describe('router', () => {
       [...p.matchAll(/:(\w+)/g)].map((m) => m[1]!),
     );
     expect(names.filter((name) => !(name in PARAM_SCHEMAS))).toEqual([]);
+  });
+
+  it('types params from the path template', async () => {
+    const route = routesFor<null>()({
+      method: 'DELETE',
+      path: API_PATHS.member,
+      handle: async (_c, p) => {
+        // @ts-expect-error `id` is not a param of /clubs/:clubId/members/:userId
+        void p.id;
+        return [p.clubId, p.userId];
+      },
+    });
+    const match = matchRoute([route], 'DELETE', apiPath(API_PATHS.member, member));
+    expect(match.route && (await runRoute(match.route, null, match.params, undefined))).toEqual([
+      member.clubId,
+      member.userId,
+    ]);
+  });
+
+  it('parses the body with the schema, or the factory given the context, before handle', async () => {
+    const now = new Date('2026-12-11T12:00:00.000Z');
+    const handle = jest.fn(async (_c: { now: Date }, _p: unknown, body: unknown) => body);
+    const route = routesFor<{ now: Date }>()({
+      method: 'POST',
+      path: API_PATHS.members,
+      body: (c) => memberAddSchemaAt(c.now),
+      handle,
+    });
+    const add = { userId: member.userId, displayName: 'Ada', initials: 'AD', role: 'member' };
+    await runRoute(route, { now }, member, add);
+    expect(handle.mock.calls[0]?.[2]).toMatchObject(add);
+    // A guest pass too long by the context's clock: refused, handle never runs.
+    const over = {
+      ...add,
+      role: 'guest',
+      expiresAt: new Date(now.getTime() + (GUEST_PASS_DAYS_MAX + 1) * DAY_MS).toISOString(),
+    };
+    await expect(runRoute(route, { now }, member, over)).rejects.toMatchObject({ code: 'invalid' });
+    expect(handle).toHaveBeenCalledTimes(1);
   });
 });
 
@@ -187,16 +232,20 @@ describe('geocodeAddress', () => {
   });
 });
 
-describe('club API request validation (before any club data is read)', () => {
-  const api = createClubApi({
-    // Never reached: every request below is refused first.
-    data: {} as ClubData,
+/** The club API over `data` (no database), with any token accepted and no Stripe. */
+const unitApi = (data: ClubData) =>
+  createClubApi({
+    data,
     verifier: { verify: async () => '00000000-0000-4000-8000-0000000000aa' },
     stripe: async () => {
       throw new Error('not used');
     },
     checkout: { prices: {}, successUrl: '', cancelUrl: '', portalReturnUrl: '' },
   });
+
+describe('club API request validation (before any club data is read)', () => {
+  // Never reached: every request below is refused first.
+  const api = unitApi({} as ClubData);
   const post = async (rawBody: string) => {
     const res = await api(
       urlEvent('POST', API_PATHS.clubs, { rawBody, headers: { authorization: 'Bearer t' } }),
@@ -251,14 +300,7 @@ describe('club data refusals of shapes and guest passes (400, in the rule’s wo
     setMemberAccess: async (_a: unknown, _c: string, _u: string, input: unknown) =>
       validate(memberAccessUpdateSchemaAt(now), input),
   } as unknown as ClubData;
-  const api = createClubApi({
-    data,
-    verifier: { verify: async () => '00000000-0000-4000-8000-0000000000aa' },
-    stripe: async () => {
-      throw new Error('not used');
-    },
-    checkout: { prices: {}, successUrl: '', cancelUrl: '', portalReturnUrl: '' },
-  });
+  const api = unitApi(data);
   const send = async (method: 'PATCH' | 'PUT', path: string, body: unknown) => {
     const res = await api(
       urlEvent(method, path, {
@@ -293,4 +335,57 @@ describe('club data refusals of shapes and guest passes (400, in the rule’s wo
       refused(DATE_PROBLEMS.guestPassTooLong),
     );
   });
+});
+
+describe('club API bodies are parsed at the boundary (never reaching club data)', () => {
+  const id = '00000000-0000-4000-8000-000000000001';
+  const reached = jest.fn();
+  // Every club-data operation is this spy: any call means a body got past the boundary.
+  const api = unitApi(new Proxy({}, { get: () => reached }) as ClubData);
+  const club = { clubId: id };
+  const item = { clubId: id, id };
+  const member = { clubId: id, userId: id };
+  const routes: [method: string, path: string][] = [
+    ['POST', apiPath(API_PATHS.clubs)],
+    ['PATCH', apiPath(API_PATHS.club, club)],
+    ['POST', apiPath(API_PATHS.members, club)],
+    ['PATCH', apiPath(API_PATHS.member, member)],
+    ['PUT', apiPath(API_PATHS.memberAccess, member)],
+    ['POST', apiPath(API_PATHS.invites, club)],
+    ['POST', apiPath(API_PATHS.redeemInvite)],
+    ...[
+      [API_PATHS.properties, API_PATHS.property],
+      [API_PATHS.stands, API_PATHS.stand],
+      [API_PATHS.zones, API_PATHS.zone],
+      [API_PATHS.oldAppZones, API_PATHS.oldAppZone],
+      [API_PATHS.harvests, API_PATHS.harvest],
+    ].flatMap(([collection, one]): [string, string][] => [
+      ['POST', apiPath(collection!, club)],
+      ['PATCH', apiPath(one!, item)],
+    ]),
+    ['POST', apiPath(API_PATHS.mapPacks, club)],
+    ['PUT', apiPath(API_PATHS.secret, club)],
+    ['POST', apiPath(API_PATHS.checkout, club)],
+  ];
+  let log: jest.SpyInstance;
+  beforeEach(() => {
+    log = jest.spyOn(console, 'log').mockImplementation(() => undefined);
+  });
+  afterEach(() => log.mockRestore());
+
+  it.each(routes)(
+    '%s %s refuses a malformed body with 400, naming no sent value',
+    async (method, path) => {
+      const sent = 'sent<script>';
+      const res = await api(
+        urlEvent(method, path, { body: [sent], headers: { authorization: 'Bearer t' } }),
+      );
+      expect(res.statusCode).toBe(400);
+      expect(JSON.parse(res.body)).toEqual({
+        error: { code: 'invalid', message: expect.any(String) },
+      });
+      expect(res.body + JSON.stringify(log.mock.calls)).not.toContain('script');
+      expect(reached).not.toHaveBeenCalled();
+    },
+  );
 });
