@@ -75,6 +75,7 @@ import {
   MAP_TILE_ORIGINS,
   isMapStyleChosen,
   MAP_STYLES,
+  mapStyleEntry,
   mapStyleIdOf,
   OVERLAY_LAYERS,
   parseLayerChoices,
@@ -1287,6 +1288,13 @@ const ONCE_EACH = [
   [390, 'light'],
 ] as const;
 
+/** The footer's map-style shots: 1280 and the 375 SE, in both themes. */
+const FOOTER_DESKTOP = [
+  [1280, 'dark'],
+  [1280, 'light'],
+] as const;
+const FOOTER_EACH = [...FOOTER_DESKTOP, [375, 'dark'], [375, 'light']] as const;
+
 const ALL_SHOTS: readonly Shot[] = [
   // The shell and sign-in (redesign 1b): every SHELL_VIEWPORTS size, both themes, measured.
   ...(
@@ -1389,6 +1397,21 @@ const ALL_SHOTS: readonly Shot[] = [
     only: PHONES,
   },
   { name: 'my-club-topo', scenario: 'trial', hash: '#/club', act: topo, only: ONCE_EACH },
+  // The footer line in the map style's picture whatever the page's theme: dark styles on a dark
+  // backing and halo in daylight too (UI Director's review of #367, 2026-12-11).
+  ...(
+    [
+      ['night-scout', 'nightScout', FOOTER_EACH],
+      ['red-light', 'redLight', FOOTER_EACH],
+      ['aerial', 'aerial', FOOTER_DESKTOP],
+    ] as const
+  ).map(([name, id, only]): Shot => ({
+    name: `my-club-${name}`,
+    scenario: 'trial',
+    hash: '#/club',
+    act: chooseStyle(mapStyleEntry(id).label),
+    only,
+  })),
   // Public land on: its legend chip folded to one line is chrome, held to the budget; opened to
   // every class it is reported, as a raised sheet is.
   {

@@ -1,6 +1,8 @@
+import type { BasemapStyleId } from './basemaps.ts';
 import { blendOver, rgbChannels } from './contrast.ts';
 import {
   darkTheme,
+  lightTheme,
   MAP_BACKING_ALPHA,
   RED_LIGHT_IMAGERY,
   redTheme,
@@ -148,8 +150,8 @@ export interface MapPicture {
   readonly halo: string;
   /**
    * The translucent backing behind the footer's scale bar and its length, so they read where
-   * place labels run under them: `halo` at MAP_BACKING_ALPHA (#RRGGBBAA), as the web's
-   * `mapBacking` is its theme's plate at that alpha.
+   * place labels run under them: `halo` at MAP_BACKING_ALPHA (#RRGGBBAA). The footer takes it,
+   * with `text` and `halo`, from its map style's picture (`stylePictures`), on the app and the web.
    */
   readonly backing: string;
   /** Your heading's scent cone. */
@@ -238,6 +240,33 @@ export const mapPictures = {
   light: FIELD_PICTURE,
   red: RED_LIGHT_PICTURE,
 } as const satisfies Record<ThemeName, MapPicture>;
+
+const light = lightTheme.colors;
+
+/**
+ * Light paper's picture (Hunt Topo): the field picture with daylight's ink on its white halo and
+ * backing, so the footer on paper is a light plate, never a dark one.
+ */
+const LIGHT_PAPER_PICTURE: MapPicture = {
+  ...FIELD_PICTURE,
+  text: light.text,
+  halo: light.plate,
+  backing: withAlpha(light.plate, MAP_BACKING_ALPHA),
+};
+
+/**
+ * The map's picture on each basemap style, whatever the app's theme: the footer line (the scale
+ * bar, its length, their backing and the credit) draws in it on the app and the web, so a dark
+ * style (Hybrid's aerial, Night Scout) always has a dark backing and halo, light paper (Topo) a
+ * light one and Red light its reds (UI Director's review of #367, 2026-12-11: in the daylight
+ * theme the web drew Night Scout's and Red light's scale on a light plate with white halos).
+ */
+export const stylePictures = {
+  hybrid: FIELD_PICTURE,
+  topo: LIGHT_PAPER_PICTURE,
+  nightScout: FIELD_PICTURE,
+  redLight: RED_LIGHT_PICTURE,
+} as const satisfies Record<BasemapStyleId, MapPicture>;
 
 /**
  * The club plan: the map the web admin draws from the club's own geometry (property line,

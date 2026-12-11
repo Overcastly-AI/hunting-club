@@ -610,10 +610,13 @@ export function MapScreen({
     now,
   };
 
+  /** The map's style: the club's marks and the footer line draw in it, not the app's theme. */
+  const drawnIn = { theme: styleTheme, basemap: choices.basemap };
+
   return (
     <View style={styles.root} onLayout={onLayout} testID="map-screen">
       {/* The club's marks draw in the map style's theme (Night Scout, Red light). */}
-      <MapStyleThemeProvider value={{ theme: styleTheme, basemap: choices.basemap }}>
+      <MapStyleThemeProvider value={drawnIn}>
         <Map
           ref={mapRef}
           testID="map"
@@ -793,12 +796,15 @@ export function MapScreen({
           fade.style,
         ]}
       >
-        <MapFooter
-          lat={view.center.lat}
-          zoom={view.zoom}
-          credits={mapCredits(choices)}
-          width={sheetMap.width - 2 * mapChrome.inset - footerAt.shift}
-        />
+        {/* The footer draws in the map style's picture (UI Director's footer review, 2026-12-11). */}
+        <MapStyleThemeProvider value={drawnIn}>
+          <MapFooter
+            lat={view.center.lat}
+            zoom={view.zoom}
+            credits={mapCredits(choices)}
+            width={sheetMap.width - 2 * mapChrome.inset - footerAt.shift}
+          />
+        </MapStyleThemeProvider>
       </Animated.View>
 
       {legends.length ? (

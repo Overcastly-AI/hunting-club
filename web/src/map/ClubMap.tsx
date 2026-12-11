@@ -208,7 +208,7 @@ import {
   type MountGround,
 } from './engine';
 import { onPackUnreadable, packSource, type ReadyPack } from './packProtocol';
-import { haloHtmlText, haloText, mapBox, mapFade } from './classes';
+import { haloText, mapBox, mapFade, styleHaloHtmlText, styleHaloText } from './classes';
 import { MapLegend } from './MapLegend';
 import { PlaceSearch } from './PlaceSearch';
 import {
@@ -2359,8 +2359,8 @@ function useCreditFit(
 
 /**
  * The footer line (redesign spec 6.4): the scale bar and its length on a translucent backing
- * (mapChrome.scale.backing, the theme's `map-backing`, so they read where place labels run under
- * them), then the credit on the map's halo, bottom left (no scale holds across a tilted map: only
+ * (mapChrome.scale.backing, so they read where place labels run under them), then the credit on
+ * the map's halo, all in the map style's picture (`--map-style-*`, never the page's theme), bottom left (no scale holds across a tilted map: only
  * the credit then). The credit takes one line, never under 13 px; where even the short credit
  * does not fit it collapses to "©" and an info button listing every credit. A sheet over the map lifts it by --map-footer-lift (MapSheet sets it, live while
  * dragging), so it rides the sheet's top with the clearance under it; beside a side sheet it
@@ -2416,18 +2416,22 @@ function MapFooter(props: {
                 width={labelX + credit.labelWidth + 2 * SCALE.backing.pad}
                 height={SCALE_BACKING.top + SCALE_BACKING.bottom}
                 rx={SCALE.backing.radius}
-                className="fill-map-backing"
+                className="fill-(--map-style-backing)"
               />
               <path
                 d={bar}
-                className="fill-none stroke-map-halo [stroke-linejoin:round]"
+                className="fill-none stroke-(--map-style-halo) [stroke-linejoin:round]"
                 strokeWidth={SCALE.stroke + 2 * LABEL.text.halo}
               />
-              <path d={bar} className="fill-none stroke-foreground" strokeWidth={SCALE.stroke} />
+              <path
+                d={bar}
+                className="fill-none stroke-(--map-style-text)"
+                strokeWidth={SCALE.stroke}
+              />
               <text
                 x={labelX}
                 y={0}
-                className={cn(haloText, 'text-small font-medium tabular-nums')}
+                className={cn(styleHaloText, 'text-small font-medium tabular-nums')}
               >
                 {scale.label}
               </text>
@@ -2439,7 +2443,7 @@ function MapFooter(props: {
               data-credit={credit.fit.form}
               x={credit.left}
               y={0}
-              className={cn(haloText, 'text-small font-medium')}
+              className={cn(styleHaloText, 'text-small font-medium')}
             >
               {lines.map((line, i) => (
                 <tspan key={i} x={credit.left} y={-(lines.length - 1 - i) * CREDIT_LINE_HEIGHT}>
@@ -2525,7 +2529,7 @@ function CreditInfo(props: { credits: readonly CreditId[]; collapsed: boolean; l
             aria-label={CREDIT_WORDS.button}
             className={cn(
               'flex size-12 items-center justify-center gap-0.5 text-small font-medium',
-              haloHtmlText,
+              styleHaloHtmlText,
               focusRing,
             )}
           >

@@ -1,7 +1,14 @@
-import { EARTH_CIRCUMFERENCE_METRES, STAND_TYPE_ICON_NAMES, STAND_TYPES } from '@huntclub/shared';
+import { mapChrome } from '@huntclub/design';
+import {
+  EARTH_CIRCUMFERENCE_METRES,
+  SCALE_BAR_MIN_SHARE,
+  scaleBar,
+  STAND_TYPE_ICON_NAMES,
+  STAND_TYPES,
+} from '@huntclub/shared';
 import { STAND_ICON_COMPONENTS, standIcon } from '../components/standIcons';
 import { SAMPLE_GEOMETRY } from '../map/sampleProperty';
-import { boundsCentre, fitPlan, planBounds } from '../map/plan';
+import { boundsCentre, fitPlan, planBounds, VIEW_ZOOM, viewProjection } from '../map/plan';
 
 const insets = { top: 0, right: 0, bottom: 0, left: 0 };
 
@@ -66,5 +73,22 @@ describe('stand icons', () => {
       expect(standIcon(type)).toBe(STAND_ICON_COMPONENTS[STAND_TYPE_ICON_NAMES[type]]);
       expect(standIcon(type).displayName).toBe(STAND_TYPE_ICON_NAMES[type]);
     }
+  });
+});
+
+describe("the scale bar at the map's furthest zoom (UI Director, 2026-12-11)", () => {
+  it(`never shrinks to a stub: at VIEW_ZOOM.min the bar is at least ${SCALE_BAR_MIN_SHARE * 100}% of its 56 px`, () => {
+    const max = mapChrome.scale.maxWidth;
+    expect(max).toBe(56);
+    // The equator (the most ground per px) up to the far north.
+    for (const lat of [0, 30, 45, 60, 70]) {
+      const { metresPerPx } = viewProjection({ lon: -90, lat, zoom: VIEW_ZOOM.min }, 1280, 800);
+      const bar = scaleBar(metresPerPx, max);
+      expect(bar.length).toBeLessThanOrEqual(max);
+      expect(bar.length).toBeGreaterThanOrEqual(SCALE_BAR_MIN_SHARE * max);
+    }
+    // Before the steps reached past 25 mi, the bar was a 2.5 px stub here.
+    const { metresPerPx } = viewProjection({ lon: -90, lat: 40, zoom: VIEW_ZOOM.min }, 1280, 800);
+    expect(scaleBar(metresPerPx, max).label).toBe('500 mi');
   });
 });

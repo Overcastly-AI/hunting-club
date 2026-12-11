@@ -72,12 +72,11 @@ export const UI_EFFECT_VARIABLES = {
   scrim: 'scrim',
   hud: 'hud',
   hudBorder: 'hud-border',
-  mapBacking: 'map-backing',
 } as const satisfies Record<keyof ThemeEffects, string>;
 
 /**
- * The effects that are colours (a fill or an edge, not a shadow): the HUD's fill and edge, the
- * scrim and the map backing. They are colours too, by their variable name: Tailwind's `bg-hud` on the web and
+ * The effects that are colours (a fill or an edge, not a shadow): the HUD's fill and edge and the
+ * scrim. They are colours too, by their variable name: Tailwind's `bg-hud` on the web and
  * `ui.colors.hud` in the app (the app read `ui.colors.hud` while only `ui.effects.hud` existed,
  * so the map HUD drew with no fill on either platform).
  */
@@ -85,7 +84,6 @@ export const UI_EFFECT_COLORS = [
   'hud',
   'hudBorder',
   'scrim',
-  'mapBacking',
 ] as const satisfies readonly (keyof ThemeEffects)[];
 
 /** Every colour name the app's `ui.colors` has: each token's shadcn variables and the effect colours. */

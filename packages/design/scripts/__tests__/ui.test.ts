@@ -61,7 +61,6 @@ describe('shadcn tokens from theme.ts (redesign spec 1 to 3)', () => {
       );
       expect(uiThemes[name].colors).toEqual({ ...colors, ...effectColors });
       expect(uiThemes[name].colors.hud).toBe(themes[name].effects.hud);
-      expect(uiThemes[name].colors['map-backing']).toBe(themes[name].effects.mapBacking);
     }
   });
 

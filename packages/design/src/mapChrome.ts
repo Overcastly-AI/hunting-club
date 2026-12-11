@@ -369,19 +369,17 @@ export const mapChrome = {
   },
   /**
    * The footer line's scale bar: at most `maxWidth` px long, its end ticks `tick` px tall. The
-   * bar and its length sit on a translucent `backing` (the theme's `mapBacking`, the app
-   * picture's `backing`), `pad` px round them with a small tag's `radius` corner, so they read where
-   * place labels run under them on imagery and every basemap (UI Director's review, 2026-12-10).
+   * bar and its length sit on a translucent `backing`, `pad` px round them with a small tag's
+   * `radius` corner, so they read where place labels run under them on imagery and every basemap
+   * (UI Director's review, 2026-12-10). The backing, the bar, its length and the credit draw in
+   * the map style's picture (colors.ts `stylePictures`), never the app's theme (UI Director's
+   * review of #367, 2026-12-11), on the app and the web alike.
    */
   scale: {
     maxWidth: 56,
     tick: 6,
     stroke: 1.5,
-    backing: { surface: 'mapBacking', pad: spacing.xs, radius: radii.sm } as const satisfies {
-      surface: keyof ThemeEffects;
-      pad: number;
-      radius: number;
-    },
+    backing: { pad: spacing.xs, radius: radii.sm },
   },
 } as const;
 

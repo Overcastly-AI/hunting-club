@@ -62,20 +62,16 @@ describe('React Native colour formats', () => {
       expect(typeof processColor(bad)).not.toBe('number');
   });
 
-  it.each(SCHEMES)(
-    'the %s theme has the HUD fill and edge, the scrim and the map backing as colours',
-    (s) => {
-      const ui = uiThemes[s];
-      for (const key of ['hud', 'hud-border', 'scrim', 'map-backing'] as const) {
-        expect(typeof processColor(ui.colors[key])).toBe('number');
-      }
-      expect(UI_EFFECT_COLORS).toEqual(['hud', 'hudBorder', 'scrim', 'mapBacking']);
-      // The same values as the effects the web's theme.css draws.
-      expect(ui.colors.hud).toBe(ui.effects.hud);
-      expect(ui.colors['hud-border']).toBe(ui.effects['hud-border']);
-      expect(ui.colors['map-backing']).toBe(ui.effects['map-backing']);
-    },
-  );
+  it.each(SCHEMES)('the %s theme has the HUD fill and edge and the scrim as colours', (s) => {
+    const ui = uiThemes[s];
+    for (const key of ['hud', 'hud-border', 'scrim'] as const) {
+      expect(typeof processColor(ui.colors[key])).toBe('number');
+    }
+    expect(UI_EFFECT_COLORS).toEqual(['hud', 'hudBorder', 'scrim']);
+    // The same values as the effects the web's theme.css draws.
+    expect(ui.colors.hud).toBe(ui.effects.hud);
+    expect(ui.colors['hud-border']).toBe(ui.effects['hud-border']);
+  });
 
   it.each(SCHEMES)('the %s HUD fill is the card at 92 to 94%% opacity', (s) => {
     const argb = processColor(uiThemes[s].colors.hud) as number;

@@ -1,6 +1,6 @@
-import type { MapPicture } from '@huntclub/design';
+import { stylePictures, type MapPicture } from '@huntclub/design';
 import type { ThemeName } from '@huntclub/design/basemaps';
-import { BASEMAP_LAYERS, type BasemapLayerId } from '@huntclub/shared';
+import { BASEMAP_LAYERS, styleIdFor, type BasemapLayerId } from '@huntclub/shared';
 import { clubMarkPicture } from '@huntclub/shared/clubLayers';
 import { createContext, useContext } from 'react';
 
@@ -42,4 +42,18 @@ export function useMapUiColors(): UiTheme['colors'] {
   const style = useContext(MapStyleThemeContext);
   const app = useUiTheme();
   return style ? uiThemes[style.theme].colors : app.colors;
+}
+
+/**
+ * The picture the map's footer line (the scale bar, its length, their backing and the credit)
+ * draws in: the map style's own (`stylePictures`: a dark backing and halo on the aerial and Night
+ * Scout, a light one on Topo's paper, Red light's reds), whatever the app's theme, as the web's
+ * footer does (UI Director's footer review, 2026-12-11); the app's theme on a map with no style given.
+ */
+export function useStylePicture(): MapPicture {
+  const style = useContext(MapStyleThemeContext);
+  const appPicture = useMapPicture();
+  return style
+    ? stylePictures[styleIdFor(BASEMAP_LAYERS[style.basemap].base, style.theme)]
+    : appPicture;
 }

@@ -1,16 +1,24 @@
 import {
   zoneOutline,
-  basemapSwatch,
   boundary,
   colors,
   mapPictures,
-  mapPlanColors,
   publicLand,
   sharedMark,
+  stylePictures,
 } from '../../src/colors';
+import { BASEMAP_STYLE_IDS } from '../../src/basemaps';
+import {
+  DARK_GROUNDS,
+  footerContrast,
+  footerMatchesStyle,
+  isDark,
+  over,
+  TOPO_GROUNDS,
+} from '../../src/testing';
 import { blendOver, contrastRatio, MIN_TEXT_CONTRAST } from '../../src/contrast';
 import { mapChromeVariables, rootVariablesCss, SHORT_MEDIA } from '../../src/css';
-import { HUD_ALPHA, HUD_WORST_GROUND, MAP_BACKING_ALPHA, themes } from '../../src/theme';
+import { HUD_ALPHA, MAP_BACKING_ALPHA, themes } from '../../src/theme';
 import { THEME_NAMES } from '../../src/themeNames';
 import { fitText, fontSize, fontWeight, textScale } from '../../src/type';
 import {
@@ -63,12 +71,8 @@ import {
   sizes,
 } from '../../src/sizes';
 
-/** USGS Topo's paper and its tint for wooded land: the lightest grounds a map mark crosses. */
 /** A `#RRGGBBAA` colour. */
 const HEX_ALPHA = /^#[0-9A-F]{8}$/i;
-const TOPO_GROUNDS = ['#FFFFFF', '#F4F2EC', '#D3E9C8'];
-/** The darkest: the aerial's fields, timber and water, and black imagery. */
-const DARK_GROUNDS = [basemapSwatch.field, mapPlanColors.mapGround, basemapSwatch.water, '#000000'];
 
 const viewport: Rect = { x: 0, y: 0, width: 100, height: 100 };
 /** A stand's label rect, laid out by `layout` around the stand at (`x`, `y`). */
@@ -228,10 +232,6 @@ describe('mapChrome spec', () => {
   });
 });
 
-/** A `#RRGGBBAA` colour (an effect, a picture's backing) as seen over `ground`. */
-const over = (rgba: string, ground: string) =>
-  blendOver(rgba.slice(0, 7), ground, parseInt(rgba.slice(7, 9), 16) / 255);
-
 describe("a legend's head (its name and the safety note)", () => {
   const { head } = mapChrome.legend;
 
@@ -266,51 +266,43 @@ describe("the footer's scale backing (UI Director's review, 2026-12-10)", () => 
     expect(mapChrome.footer.gap).toBeGreaterThanOrEqual(8);
   });
 
-  it('is translucent: the theme plate (and the app picture its halo) at MAP_BACKING_ALPHA', () => {
-    expect(backing.surface).toBe('mapBacking');
-    expect(MAP_BACKING_ALPHA).toBeLessThan(HUD_ALPHA);
-    for (const name of THEME_NAMES) {
-      const theme = themes[name];
-      expect(theme.effects[backing.surface]).toMatch(HEX_ALPHA);
-      expect(over(theme.effects[backing.surface], '#000000')).toBe(
-        blendOver(theme.colors.plate, '#000000', MAP_BACKING_ALPHA),
-      );
-      const picture = mapPictures[name];
+  it.each(BASEMAP_STYLE_IDS)(
+    "is translucent on %s: the style picture's halo at MAP_BACKING_ALPHA",
+    (style) => {
+      expect(MAP_BACKING_ALPHA).toBeLessThan(HUD_ALPHA);
+      const picture = stylePictures[style];
       expect(picture.backing).toMatch(HEX_ALPHA);
+      expect(picture.backing.slice(0, 7)).toBe(picture.halo);
+      expect(alpha(picture.backing)).toBeCloseTo(MAP_BACKING_ALPHA, 2);
+    },
+  );
+
+  // UI Director's review of #367 (2026-12-11): the web drew the daylight theme's light plate
+  // and white halo on Night Scout and Red light. The footer follows the style, not the theme.
+  it.each(BASEMAP_STYLE_IDS)(
+    'draws a backing and halo of its own lightness on %s, its words 4.5:1 over every ground',
+    (style) => {
+      const picture = stylePictures[style];
+      expect(footerMatchesStyle(picture, style)).toBe(true);
+      expect(footerContrast(picture, style)).toBeGreaterThanOrEqual(MIN_TEXT_CONTRAST);
+      expect(contrastRatio(picture.text, picture.halo)).toBeGreaterThanOrEqual(MIN_TEXT_CONTRAST);
+    },
+  );
+
+  it("keeps the theme's own map picture where no style is given (the app off a map)", () => {
+    for (const name of THEME_NAMES) {
+      const picture = mapPictures[name];
       expect(picture.backing.slice(0, 7)).toBe(picture.halo);
       expect(alpha(picture.backing)).toBeCloseTo(MAP_BACKING_ALPHA, 2);
     }
   });
 
-  it.each(['dark', 'light'] as const)(
-    'keeps the scale words 4.5:1 or better over every basemap in the %s theme, web and app',
-    (name) => {
-      const theme = themes[name];
-      const picture = mapPictures[name];
-      for (const ground of [...TOPO_GROUNDS, ...DARK_GROUNDS]) {
-        // The web: the theme's text on its map backing.
-        expect(
-          contrastRatio(theme.colors.text, over(theme.effects[backing.surface], ground)),
-        ).toBeGreaterThanOrEqual(MIN_TEXT_CONTRAST);
-        // The app: the map picture's text on its backing.
-        expect(contrastRatio(picture.text, over(picture.backing, ground))).toBeGreaterThanOrEqual(
-          MIN_TEXT_CONTRAST,
-        );
-      }
-    },
-  );
-
-  it('keeps the scale words readable in red light over its dimmed imagery', () => {
-    const picture = mapPictures.red;
-    expect(
-      contrastRatio(picture.text, over(picture.backing, HUD_WORST_GROUND.red)),
-    ).toBeGreaterThanOrEqual(MIN_TEXT_CONTRAST);
-    expect(
-      contrastRatio(
-        themes.red.colors.text,
-        over(themes.red.effects[backing.surface], HUD_WORST_GROUND.red),
-      ),
-    ).toBeGreaterThanOrEqual(MIN_TEXT_CONTRAST);
+  it('draws Red light in its reds, Topo on a light plate, the aerial and Night Scout on a dark one', () => {
+    expect(stylePictures.redLight).toBe(mapPictures.red);
+    expect(stylePictures.hybrid).toBe(mapPictures.dark);
+    expect(stylePictures.nightScout).toBe(mapPictures.dark);
+    expect(isDark(stylePictures.topo.backing.slice(0, 7))).toBe(false);
+    expect(stylePictures.topo.text).toBe(themes.light.colors.text);
   });
 });
 

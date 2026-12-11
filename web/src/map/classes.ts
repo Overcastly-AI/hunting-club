@@ -50,12 +50,24 @@ export const sheetHandle =
 export const sheetGrabber =
   'absolute top-(--map-chrome-grabber-top) left-1/2 h-(--map-chrome-grabber-height) w-(--map-chrome-grabber-width) -translate-x-1/2 rounded-full bg-input short:top-1';
 
+/** A halo stroked behind an SVG word's fill (`paint-order`), `mapChrome.labels.text.halo` px each way. */
+const haloStroke =
+  '[paint-order:stroke] [stroke-linejoin:round] [stroke-width:calc(2*var(--map-chrome-label-halo))]';
+
+/** An HTML word's halo: `--halo` blurred `mapChrome.labels.text.halo` px round it, three deep. */
+const haloShadow =
+  '[text-shadow:0_0_var(--map-chrome-label-halo)_var(--halo),0_0_var(--map-chrome-label-halo)_var(--halo),0_0_var(--map-chrome-label-halo)_var(--halo)]';
+
+/** Map text over the imagery (redesign spec 2, map label): the plate's halo behind the fill. */
+export const haloText = cn('fill-foreground stroke-map-halo', haloStroke);
+
 /**
- * Map text over the imagery (redesign spec 2, map label): the plate's halo stroked behind the
- * fill (`paint-order`), `mapChrome.labels.text.halo` px each way.
+ * The footer line's words (the scale's length, the credit) on the same halo as `haloText`, in the
+ * map style's picture (`--map-style-text` on `--map-style-halo`, design css.ts
+ * MAP_STYLE_PICTURE_VARIABLES), never the page's theme: Night Scout's light words on a dark halo
+ * in the daylight theme too, as the app draws them (UI Director's review of #367, 2026-12-11).
  */
-export const haloText =
-  'fill-foreground stroke-map-halo [paint-order:stroke] [stroke-linejoin:round] [stroke-width:calc(2*var(--map-chrome-label-halo))]';
+export const styleHaloText = cn('fill-(--map-style-text) stroke-(--map-style-halo)', haloStroke);
 
 /**
  * Map text that is HTML (a legend's words, which wrap), on the same halo as `haloText`: the plate's
@@ -64,8 +76,13 @@ export const haloText =
  * the older global `--color-map-halo` (the app's fixed dark halo) shadows Tailwind's of that name,
  * and drew daylight's dark words on a dark halo.
  */
-export const haloHtmlText =
-  'text-foreground [text-shadow:0_0_var(--map-chrome-label-halo)_var(--map-halo),0_0_var(--map-chrome-label-halo)_var(--map-halo),0_0_var(--map-chrome-label-halo)_var(--map-halo)]';
+export const haloHtmlText = cn('text-foreground [--halo:var(--map-halo)]', haloShadow);
+
+/** The footer's HTML words (the credit's "©" and info button) in the map style's picture, as `styleHaloText`. */
+export const styleHaloHtmlText = cn(
+  'text-(--map-style-text) [--halo:var(--map-style-halo)]',
+  haloShadow,
+);
 
 /** A legend swatch's halo: the same themed halo, around the square. */
 export const haloSwatch = 'drop-shadow-[0_0_var(--map-chrome-label-halo)_var(--map-halo)]';
