@@ -111,6 +111,7 @@ export { ANONYMOUS, SERVICE, userActor, type Actor } from './actor';
 export { POLICIES, can, isActiveMembership, type Access, type Policy } from './authz';
 export { DOCUMENT_CLIENT_OPTIONS, type ClubDataOptions } from './db';
 export { ClubDataError, isClubDataError } from './errors';
+export { invalidMessage, validate } from './repository/common';
 export type { PackFileStore } from './packFiles';
 export * from './table';
 export { CLUB_STANDARD_PLAN_ID, PLACEHOLDER_PLANS } from './plans';

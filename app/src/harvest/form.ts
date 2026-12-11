@@ -52,8 +52,7 @@ export function draftProblem(draft: HarvestDraft): string | null {
       ? `Keep the species to ${SPECIES_MAX} characters`
       : 'Pick or type a species';
   }
-  if (!notesSchema.safeParse(draft.notes.trim()).success)
-    return `Keep notes to ${NOTES_MAX} characters`;
+  if (!notesSchema.safeParse(draft.notes).success) return `Keep notes to ${NOTES_MAX} characters`;
   return null;
 }
 

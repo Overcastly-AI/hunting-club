@@ -7,7 +7,7 @@
 // (meshIds.ts). Field groups are plain objects spread into each schema, so every rule
 // is written once.
 import { z } from 'zod';
-import { CLUB_NAME_MAX, PLACE_NAME_MAX } from './limits';
+import { CLUB_NAME_MAX, PLACE_NAME_MAX, PROPERTY_ACRES_MAX } from './limits';
 import { zoneShapeSchema, propertyLineSchema } from './propertyLine';
 import {
   displayNameSchema,
@@ -341,8 +341,15 @@ const propertyEditable = {
   /** The deeded acreage the admin typed; absent = the drawn line's (propertyAcres). */
   acreage: z.number().min(0).optional(),
 };
-/** What a client may send for a property: its line must pass the shared rule (propertyLine.ts). */
-const propertyInput = { ...propertyEditable, boundary: propertyLineSchema };
+/**
+ * What a client may send for a property: its line must pass the shared rule (propertyLine.ts),
+ * and a typed acreage is at most PROPERTY_ACRES_MAX (stored ones are read as they are).
+ */
+const propertyInput = {
+  ...propertyEditable,
+  boundary: propertyLineSchema,
+  acreage: z.number().min(0).max(PROPERTY_ACRES_MAX).optional(),
+};
 
 export const PropertySchema = z.object({ ...placeIdentity, ...propertyEditable, ...timestamps });
 export type Property = z.infer<typeof PropertySchema>;

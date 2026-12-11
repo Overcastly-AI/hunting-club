@@ -4,7 +4,7 @@
 // (which refuses what breaks it, in these words) and by the web and app editors (which say why
 // first), and the one rule for a property's and a club's acreage. Pure, so it runs everywhere.
 import { DRAW_SUBJECTS, drawnPolygon, drawProblem, drawStillNeeded, type DrawState } from './draw';
-import { PLACE_NAME_MAX, PROPERTIES_PER_CLUB_MAX } from './limits';
+import { PLACE_NAME_MAX, PROPERTIES_PER_CLUB_MAX, PROPERTY_ACRES_MAX } from './limits';
 import {
   PropertyCreateSchema,
   type Club,
@@ -167,15 +167,18 @@ export const PROPERTY_NAME_PROBLEM = `Enter the property name, up to ${PLACE_NAM
 export const PROPERTY_ACRES = {
   label: 'Deeded acres (optional)',
   hint: 'Leave blank to use the acres of the line you drew.',
-  problem: 'Enter the acres as a number, or leave it blank.',
+  problem: `Enter the acres as a number up to ${PROPERTY_ACRES_MAX.toLocaleString('en-US')}, or leave it blank.`,
 } as const;
 
-/** A typed acreage: undefined when blank, null when it is not a number of acres. */
+/**
+ * A typed acreage: undefined when blank, null when it is not a number of acres the club API takes
+ * (the property schema's own acreage rule).
+ */
 export function parseAcres(text: string): number | undefined | null {
   const trimmed = text.trim().replaceAll(',', '');
   if (!trimmed) return undefined;
-  const acres = Number(trimmed);
-  return Number.isFinite(acres) && acres >= 0 ? acres : null;
+  const acres = PropertyCreateSchema.shape.acreage.unwrap().safeParse(Number(trimmed));
+  return acres.success ? acres.data : null;
 }
 
 /** A saved acreage as the field shows it (blank when the line's acres are used). */

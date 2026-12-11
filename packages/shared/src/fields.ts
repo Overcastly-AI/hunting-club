@@ -27,7 +27,8 @@ export const timestampSchema = z.iso.datetime();
 /** Text that must have 1..max characters after trimming (stored trimmed). */
 export const trimmedText = (max: number) => z.string().trim().min(1).max(max);
 
-export const notesSchema = z.string().max(NOTES_MAX);
+/** Free-text notes: stored trimmed, at most NOTES_MAX characters after trimming. */
+export const notesSchema = z.string().trim().max(NOTES_MAX);
 export const latitudeSchema = z.number().min(-90).max(90);
 export const longitudeSchema = z.number().min(-180).max(180);
 export const uint32Schema = z.number().int().min(0).max(UINT32_MAX);

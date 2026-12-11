@@ -13,6 +13,7 @@ import {
   SERVICE,
   type Actor,
   userActor,
+  validate,
 } from '@huntclub/club-data';
 import {
   API_PATHS,
@@ -40,7 +41,6 @@ import {
 } from '@huntclub/shared';
 import type { EntitlementSigner } from '@huntclub/shared/entitlement-signer';
 import { randomUUID } from 'node:crypto';
-import type { z } from 'zod';
 import type { TokenVerifier } from './auth';
 import {
   type CheckoutConfig,
@@ -87,13 +87,6 @@ interface Ctx {
   /** The query string's parameters. */
   query: URLSearchParams;
   deps: ClubApiDeps;
-}
-
-/** Validates an API-only request body; failures are `invalid`. */
-function parse<S extends z.ZodType>(schema: S, body: unknown): z.output<S> {
-  const result = schema.safeParse(body);
-  if (!result.success) throw new ClubDataError('invalid', result.error.issues[0]?.message);
-  return result.data;
 }
 
 /** Entity inputs go straight to club-data, which validates them with the shared schemas. */
@@ -155,7 +148,7 @@ function routes(data: ClubData): Route<Ctx>[] {
       // account (club_limit). Features stay locked until the Stripe webhook records an entitled
       // subscription.
       handle: (c) => {
-        const req = parse(ClubCreateRequestSchema, c.body);
+        const req = validate(ClubCreateRequestSchema, c.body);
         const userId = c.actor.kind === 'user' ? c.actor.userId : '';
         return data.createClub(SERVICE, { club: req.club, admin: { ...req.admin, userId } });
       },
@@ -218,7 +211,7 @@ function routes(data: ClubData): Route<Ctx>[] {
       method: 'POST',
       path: API_PATHS.redeemInvite,
       handle: (c) => {
-        const { token, ...profile } = parse(RedeemInviteRequestSchema, c.body);
+        const { token, ...profile } = validate(RedeemInviteRequestSchema, c.body);
         return data.redeemInvite(c.actor, token, profile);
       },
     },
@@ -274,7 +267,7 @@ function routes(data: ClubData): Route<Ctx>[] {
       path: API_PATHS.mapPacks,
       status: 202,
       handle: async (c, p): Promise<MapPackRequestResponse> => {
-        const request = parse(MapPackRequestSchema, c.body ?? {});
+        const request = validate(MapPackRequestSchema, c.body ?? {});
         const { propertyId, ...build } = request;
         const { club, property } = await data.getPropertyForMapPack(c.actor, p.clubId!, propertyId);
         const now = c.deps.now?.() ?? new Date();
@@ -324,7 +317,7 @@ function routes(data: ClubData): Route<Ctx>[] {
       headers: GEOCODE_HEADERS,
       handle: async (c, p): Promise<GeocodeResponse> => {
         await data.authorizeAddressSearch(c.actor, p.clubId!);
-        const address = parse(GeocodeQuerySchema, c.query.get(GEOCODE.queryParam) ?? '');
+        const address = validate(GeocodeQuerySchema, c.query.get(GEOCODE.queryParam) ?? '');
         return { results: await geocodeAddress(c.deps.fetch ?? fetch, address) };
       },
     },
@@ -339,7 +332,7 @@ function routes(data: ClubData): Route<Ctx>[] {
       method: 'PUT',
       path: API_PATHS.secret,
       handle: async (c, p) => {
-        const { channelKey } = parse(ClubSecretPutRequestSchema, c.body);
+        const { channelKey } = validate(ClubSecretPutRequestSchema, c.body);
         const key = Uint8Array.from(Buffer.from(channelKey, 'base64'));
         return secretJson(await data.setClubSecret(c.actor, p.clubId!, key));
       },
@@ -370,7 +363,7 @@ function routes(data: ClubData): Route<Ctx>[] {
         if (current && isEntitledStatus(current.status)) {
           throw new ClubDataError('conflict', 'this club already has a subscription');
         }
-        const { planId, interval } = parse(CheckoutRequestSchema, c.body);
+        const { planId, interval } = validate(CheckoutRequestSchema, c.body);
         const plan = (await data.listPlans(ANONYMOUS)).find((pl) => pl.id === planId);
         if (!plan) throw new ClubDataError('invalid', 'unknown plan');
         const priceId = c.deps.checkout.prices[planId]?.[interval];
