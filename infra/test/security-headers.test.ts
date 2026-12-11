@@ -23,6 +23,16 @@ const directives = (csp: string) =>
 describe('Content-Security-Policy', () => {
   const csp = directives(contentSecurityPolicy(dev));
 
+  it("lets the site's forms post to the site-forms Function URL once it is deployed, and scripts stay 'self'", () => {
+    const formsUrl = 'https://forms123.lambda-url.us-east-1.on.aws';
+    const withForms = directives(
+      contentSecurityPolicy(dev, { ...cloudFor(dev), siteFormsUrl: formsUrl }),
+    );
+    expect(withForms['connect-src']).toContain(formsUrl);
+    expect(withForms['script-src']).toEqual(["'self'"]);
+    expect(withForms['form-action']).toEqual(["'self'"]);
+  });
+
   it('allows only this origin, plus Cognito, the club API, the place search and the map tile hosts', () => {
     const cloud = cloudFor(dev);
     expect(csp['default-src']).toEqual(["'self'"]);
@@ -30,6 +40,8 @@ describe('Content-Security-Policy', () => {
       "'self'",
       new URL(cognitoEndpoint(cloud.region)).origin,
       new URL(cloud.clubApiUrl!).origin,
+      // The site's forms, once deployed (the next test).
+      ...(cloud.siteFormsUrl ? [new URL(cloud.siteFormsUrl).origin] : []),
       // The club map's search: USGS The National Map's names and counties, read straight from
       // the browser. The Census geocoder sends no CORS headers, so the web never calls it: a
       // street address goes through the club API's geocode route (its origin is above).

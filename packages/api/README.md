@@ -4,15 +4,16 @@ The two Lambda handlers behind Function URLs (Milestone 9 backend). `infra/lambd
 `infra/lambda/stripe-webhook` are thin entry points that read configuration from env vars, build
 these handlers once per container, and let esbuild bundle them.
 
-| File                   | What                                                                                             |
-| ---------------------- | ------------------------------------------------------------------------------------------------ |
-| `src/clubApi.ts`       | Club API routes over `@huntclub/club-data` (permissions are club-data's authz).                  |
-| `src/stripeWebhook.ts` | Stripe webhook: verify signature, thin event → re-fetch subscription → `applyStripeEvent`.       |
-| `src/auth.ts`          | Cognito access-token verification (`aws-jwt-verify`): signature, issuer, client id, `token_use`. |
-| `src/billing.ts`       | Narrow Stripe interface, event → subscription mapping, Checkout Session creation.                |
-| `src/router.ts`        | Tiny router; every `:param` must be a UUID (nothing else reaches a table key).                   |
-| `src/errors.ts`        | Error code → HTTP status (exhaustive over `CLUB_API_ERRORS`).                                    |
-| `src/geocode.ts`       | The geocode route's Census call: timeout, `{label, lat, lon}` only, private caching headers.     |
+| File                   | What                                                                                                         |
+| ---------------------- | ------------------------------------------------------------------------------------------------------------ |
+| `src/clubApi.ts`       | Club API routes over `@huntclub/club-data` (permissions are club-data's authz).                              |
+| `src/stripeWebhook.ts` | Stripe webhook: verify signature, thin event → re-fetch subscription → `applyStripeEvent`.                   |
+| `src/auth.ts`          | Cognito access-token verification (`aws-jwt-verify`): signature, issuer, client id, `token_use`.             |
+| `src/billing.ts`       | Narrow Stripe interface, event → subscription mapping, Checkout Session creation.                            |
+| `src/router.ts`        | Tiny router; every `:param` must be a UUID (nothing else reaches a table key).                               |
+| `src/errors.ts`        | Error code → HTTP status (exhaustive over `CLUB_API_ERRORS`).                                                |
+| `src/siteForms.ts`     | The public site's beta list and contact forms (no sign-in): cap, honeypot, shared schema, rate limit, store. |
+| `src/geocode.ts`       | The geocode route's Census call: timeout, `{label, lat, lon}` only, private caching headers.                 |
 
 ## Club API
 

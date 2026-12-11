@@ -27,6 +27,18 @@ export const PARTITION_PREFIXES = {
   stripeEvent: 'STRIPE_EVENT#',
 } as const;
 
+/**
+ * Partition-key prefixes of the public site's forms (launch order B1): the beta list (one item per
+ * address, keyed by its hash), contact messages, and the sends counted per caller for the rate
+ * limit (expiring). The site-forms Lambda's IAM policy is limited to them with
+ * `dynamodb:LeadingKeys`; nothing else in the table is theirs.
+ */
+export const SITE_FORM_PREFIXES = {
+  waitlist: 'WAITLIST#',
+  contact: 'CONTACT#',
+  send: 'FORM_SEND#',
+} as const;
+
 /** Every key attribute above is a string ('S' in DynamoDB and CDK's AttributeType). */
 export const KEY_ATTRIBUTE_TYPE = 'S';
 

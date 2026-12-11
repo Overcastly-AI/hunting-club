@@ -14,6 +14,12 @@ export interface CloudEnvironment {
   /** Stripe webhook Function URL (no trailing slash); set once deployed. */
   readonly stripeWebhookUrl?: string;
   /**
+   * The public site's forms Function URL (beta list and contact; no trailing slash); set once
+   * deployed (CloudFormation output SiteFormsUrl). Until then the site's forms say they are not
+   * open yet.
+   */
+  readonly siteFormsUrl?: string;
+  /**
    * Public keys (base64url, Ed25519) whose signed entitlement tokens phones accept: the club API's
    * signing key (SSM `entitlement-signing-key`), and during a key change the old one too. None
    * until the operator creates the key: then no club features open on phones.

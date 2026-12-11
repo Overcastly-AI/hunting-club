@@ -4,13 +4,20 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { gzipSync } from 'node:zlib';
 import { build, type Rollup } from 'vite';
-import { CLIENT_MODE, JOIN_SCRIPT_ENTRY, MENU_SCRIPT_ENTRY } from '../../vite.config';
+import {
+  CLIENT_MODE,
+  FORMS_SCRIPT_ENTRY,
+  JOIN_SCRIPT_ENTRY,
+  MENU_SCRIPT_ENTRY,
+} from '../../vite.config';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
 /** The /join script's gzipped budget (docs/SITE_BRIEF.md: keep the JS tiny). */
 const MAX_JOIN_SCRIPT_GZIP = 12_000;
 /** The menu script is on every page: a few hundred bytes. */
 const MAX_MENU_SCRIPT_GZIP = 1_000;
+/** The forms' script is on most pages: the shared schema on zod/mini, no full zod. */
+const MAX_FORMS_SCRIPT_GZIP = 10_000;
 
 async function clientChunks(): Promise<Rollup.OutputChunk[]> {
   const result = await build({
@@ -34,8 +41,9 @@ describe('client scripts', () => {
     chunks = await clientChunks();
   }, 60_000);
 
-  it('are two files: the header menu script and the /join page script', () => {
-    expect(chunks.map((c) => c.name).sort()).toEqual(['join', 'menu']);
+  it('are three files: the header menu script, the forms script and the /join page script', () => {
+    expect(chunks.map((c) => c.name).sort()).toEqual(['forms', 'join', 'menu']);
+    expect(chunk('forms').facadeModuleId?.endsWith(FORMS_SCRIPT_ENTRY)).toBe(true);
     expect(chunk('join').facadeModuleId?.endsWith(JOIN_SCRIPT_ENTRY)).toBe(true);
     expect(chunk('menu').facadeModuleId?.endsWith(MENU_SCRIPT_ENTRY)).toBe(true);
   });
@@ -44,6 +52,18 @@ describe('client scripts', () => {
     const join = chunk('join');
     expect(join.moduleIds.filter((id) => /dawn|aerial|lucide/i.test(id))).toEqual([]);
     expect(gzipSync(join.code).length).toBeLessThanOrEqual(MAX_JOIN_SCRIPT_GZIP);
+  });
+
+  it('keep the forms script small: the forms, the shared schema and zod/mini, nothing else', () => {
+    const forms = chunk('forms');
+    const outside = forms.moduleIds.filter(
+      (id) =>
+        !/\/site\/src\/forms\//.test(id) &&
+        !/\/packages\/shared\/src\/(siteForms|usStates|time|schemaRuntime)\.ts$/.test(id) &&
+        !/\/node_modules\/zod\/v4\/(core|mini)\//.test(id),
+    );
+    expect(outside).toEqual([]);
+    expect(gzipSync(forms.code).length).toBeLessThanOrEqual(MAX_FORMS_SCRIPT_GZIP);
   });
 
   it('keep the menu script tiny, with nothing but the menu in it', () => {
