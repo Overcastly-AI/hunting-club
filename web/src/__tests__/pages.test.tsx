@@ -15,6 +15,7 @@ import {
   type Polygon,
   ClubApiRequestError,
   SUBSCRIPTION_STATUS_LABELS,
+  TEXT_PROBLEMS,
   WEB_DOMAINS,
 } from '@huntclub/shared';
 import { buildMapStyle } from '@huntclub/shared';
@@ -312,6 +313,10 @@ describe('club pages', () => {
     expectFieldError(screen.getByLabelText('Your name'), 'Enter your name.');
     // Focus goes to the first field to fix (UI review 2026-12-09).
     await waitFor(() => expect(document.activeElement).toBe(name));
+    // A control character (a terminal escape) is refused in the shared rule's words.
+    fireEvent.change(name, { target: { value: 'Pine\u001b[31mHollow' } });
+    fireEvent.click(create);
+    expectFieldError(name, TEXT_PROBLEMS.singleLine);
     fireEvent.change(name, { target: { value: 'Pine Hollow' } });
     fireEvent.click(create);
     await waitFor(() => expect(document.activeElement).toBe(screen.getByLabelText('Your name')));

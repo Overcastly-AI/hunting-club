@@ -2,7 +2,8 @@ import {
   NOTES_MAX,
   SPECIES_MAX,
   notesSchema,
-  trimmedText,
+  speciesSchema,
+  textProblem,
   type HarvestSex,
 } from '@huntclub/shared';
 import type { HarvestSharer, HarvestToShare, OpenCheckIn } from '@huntclub/core';
@@ -43,16 +44,17 @@ export const EMPTY_DRAFT: HarvestDraft = {
   addExactSpot: false,
 };
 
-const speciesSchema = trimmedText(SPECIES_MAX);
-
 /** What's wrong with the draft (shared validation rules), or null when it can be saved. */
 export function draftProblem(draft: HarvestDraft): string | null {
-  if (!speciesSchema.safeParse(draft.species).success) {
+  const species = speciesSchema.safeParse(draft.species);
+  if (!species.success) {
     return draft.species.trim()
-      ? `Keep the species to ${SPECIES_MAX} characters`
+      ? textProblem(species.error.issues, `Keep the species to ${SPECIES_MAX} characters`)
       : 'Pick or type a species';
   }
-  if (!notesSchema.safeParse(draft.notes).success) return `Keep notes to ${NOTES_MAX} characters`;
+  const notes = notesSchema.safeParse(draft.notes);
+  if (!notes.success)
+    return textProblem(notes.error.issues, `Keep notes to ${NOTES_MAX} characters`);
   return null;
 }
 

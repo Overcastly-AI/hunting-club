@@ -3,6 +3,7 @@
 // for a property's line among the club's other properties and its zones, used by the club API
 // (which refuses what breaks it, in these words) and by the web and app editors (which say why
 // first), and the one rule for a property's and a club's acreage. Pure, so it runs everywhere.
+import { textProblem } from './fields';
 import { DRAW_SUBJECTS, drawnPolygon, drawProblem, drawStillNeeded, type DrawState } from './draw';
 import { PLACE_NAME_MAX, PROPERTIES_PER_CLUB_MAX, PROPERTY_ACRES_MAX } from './limits';
 import {
@@ -203,7 +204,7 @@ export function checkProperty(
   itsZones: readonly Named[],
 ): PropertyFields | string {
   const name = PropertyCreateSchema.shape.name.safeParse(draft.name);
-  if (!name.success) return PROPERTY_NAME_PROBLEM;
+  if (!name.success) return textProblem(name.error.issues, PROPERTY_NAME_PROBLEM);
   const acreage = parseAcres(draft.acres);
   if (acreage === null) return PROPERTY_ACRES.problem;
   const subject = DRAW_SUBJECTS.property;

@@ -4,6 +4,7 @@
 // tested in Node.
 import { ZoneCreateSchema, type ZoneCreate } from './club';
 import { DRAW_SUBJECTS, drawnPolygon, drawProblem, drawStillNeeded, type DrawState } from './draw';
+import { textProblem } from './fields';
 import { PLACE_NAME_MAX } from './limits';
 import {
   type ZoneGroundProperty,
@@ -20,7 +21,8 @@ export const ZONE_NAME_PROBLEM = `Enter the zone name, up to ${PLACE_NAME_MAX} c
 
 /** The zone's name as the shared schema reads it: null when it is good, else what to fix. */
 export function checkZoneName(name: string): string | null {
-  return ZoneCreateSchema.shape.name.safeParse(name).success ? null : ZONE_NAME_PROBLEM;
+  const result = ZoneCreateSchema.shape.name.safeParse(name);
+  return result.success ? null : textProblem(result.error.issues, ZONE_NAME_PROBLEM);
 }
 
 /**

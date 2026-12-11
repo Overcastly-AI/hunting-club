@@ -61,7 +61,7 @@ import {
   saveError,
   STAND_PLACE_STEP,
   STAND_NOUN,
-  STAND_PROBLEMS,
+  isStandNameProblem,
   STAND_TYPE_LABELS,
   STAND_TYPES,
   standDraft,
@@ -581,7 +581,7 @@ export function ClubMapEditor({
     }
     // The shared stand schema first: a stand it refuses is never saved.
     const checked = checkStand(edit.draft);
-    const unnamed = checked === STAND_PROBLEMS.name;
+    const unnamed = isStandNameProblem(checked);
     setNameError(unnamed ? checked : null);
     if (typeof checked === 'string') {
       fail(unnamed ? null : checked);

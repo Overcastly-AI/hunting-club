@@ -24,11 +24,55 @@ export const idSchema = z.uuid();
 export const userIdSchema = z.guid();
 export const timestampSchema = z.iso.datetime();
 
-/** Text that must have 1..max characters after trimming (stored trimmed). */
+/**
+ * Text that must have 1..max characters after trimming (stored trimmed). The read rule for stored
+ * names; a name a client sends goes through singleLineText.
+ */
 export const trimmedText = (max: number) => z.string().trim().min(1).max(max);
 
-/** Free-text notes: stored trimmed, at most NOTES_MAX characters after trimming. */
-export const notesSchema = z.string().trim().max(NOTES_MAX);
+/**
+ * The text rules' own words, said as they are by the club API and the editors. They name the
+ * rule and never repeat what was typed.
+ */
+export const TEXT_PROBLEMS = {
+  singleLine: 'Use one line, with no line breaks or hidden control characters.',
+  notes: 'Notes can have line breaks and tabs, but no hidden control characters.',
+} as const;
+
+/** Control characters (C0, DEL, C1) and the Unicode line and paragraph separators. */
+const LINE_BREAK_OR_CONTROL = /[\p{Cc}\p{Zl}\p{Zp}]/u;
+/** Control characters but the line breaks (\n, \r) and tab notes may hold. */
+const CONTROL_BUT_LINE_BREAK = /(?![\t\n\r])\p{Cc}/u;
+
+/**
+ * A name a client sends (a club, property, zone or stand name, a species): trimmedText on one
+ * line, with no line break or control character. Stored names are read with trimmedText, so a
+ * name saved before this rule still loads.
+ */
+export const singleLineText = (max: number) =>
+  trimmedText(max).refine((text) => !LINE_BREAK_OR_CONTROL.test(text), {
+    message: TEXT_PROBLEMS.singleLine,
+  });
+
+/** Free-text notes as stored: trimmed, at most NOTES_MAX characters after trimming. */
+export const storedNotesSchema = z.string().trim().max(NOTES_MAX);
+
+/** Notes a client sends: storedNotesSchema, line breaks and tabs kept, no other control character. */
+export const notesSchema = storedNotesSchema.refine((text) => !CONTROL_BUT_LINE_BREAK.test(text), {
+  message: TEXT_PROBLEMS.notes,
+});
+
+/** A harvest's species as a client sends it (the app's harvest form and the club API). */
+export const speciesSchema = singleLineText(SPECIES_MAX);
+
+const TEXT_PROBLEM_WORDS: ReadonlySet<string> = new Set(Object.values(TEXT_PROBLEMS));
+
+/**
+ * What an editor says for a refused text field: a text rule's own words (TEXT_PROBLEMS) when that
+ * rule refused it, else `fallback` (the field's own words: blank, too long).
+ */
+export const textProblem = (issues: readonly { message: string }[], fallback: string): string =>
+  issues.find((issue) => TEXT_PROBLEM_WORDS.has(issue.message))?.message ?? fallback;
 export const latitudeSchema = z.number().min(-90).max(90);
 export const longitudeSchema = z.number().min(-180).max(180);
 export const uint32Schema = z.number().int().min(0).max(UINT32_MAX);

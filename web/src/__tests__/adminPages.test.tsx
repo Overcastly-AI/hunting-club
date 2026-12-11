@@ -6,11 +6,13 @@ import {
   zoneProblemWords,
   ZONE_NAME_LABEL,
   CLUB_PRICING,
+  DATE_PROBLEMS,
   DAY_MS,
   defaultSeason,
   localDay,
   seasonName,
   seasonOf,
+  SEASON_BOUNDS,
   STAND_STATUS_LABELS,
   type MapPack,
   type Subscription,
@@ -293,6 +295,15 @@ describe('Harvests by season', () => {
     expect(start.value).toBe(seasonOf(current).from);
     fireEvent.change(screen.getByLabelText('Season ends'), { target: { value: '2000-01-01' } });
     expect((await screen.findByRole('alert')).textContent).toMatch(/on or after its start/);
+  });
+
+  it('a custom range stays within the shared season bounds (min, max and its words)', async () => {
+    await renderSignedIn(sampleData(), '#/harvests');
+    fireEvent.change(await seasonField(), { target: { value: CUSTOM_RANGE.value } });
+    const start = (await screen.findByLabelText('Season starts')) as HTMLInputElement;
+    expect([start.min, start.max]).toEqual([SEASON_BOUNDS.earliest, SEASON_BOUNDS.latest]);
+    fireEvent.change(start, { target: { value: '2001-01-01' } });
+    expect((await screen.findByRole('alert')).textContent).toBe(DATE_PROBLEMS.seasonRange);
   });
 });
 

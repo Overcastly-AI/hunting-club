@@ -7,7 +7,11 @@ import {
   APP_FEATURE_LEVEL,
   CLUB_PRICING,
   CLUBS_PER_USER_MAX,
+  DATE_PROBLEMS,
   GEOCODE,
+  HARVEST_CLOCK_SKEW_MS,
+  INVITE_DAYS_MAX,
+  MINUTE_MS,
   MAP_PACK_PROPERTY,
   mapPackFilesPrefix,
   type MapPack,
@@ -18,6 +22,7 @@ import {
   propertyLinePolygon,
   REQUEST_BODY_MAX_BYTES,
   SHAPE_LIMITS,
+  TEXT_PROBLEMS,
   ZONE_ONLY_UPDATE_TO_JOIN,
   hasClubFeatures,
   isFinalClubApiError,
@@ -25,6 +30,7 @@ import {
   ZONE_PROBLEMS,
 } from '@huntclub/shared';
 import { entitlementSigner, testEntitlementSigner } from '@huntclub/shared/entitlement-signer';
+import { NOT_ONE_LINE_NAMES } from '@huntclub/shared/testing';
 import { generateKeyPairSync } from 'node:crypto';
 import { cognitoVerifier } from '../auth';
 import type { StripeApi } from '../billing';
@@ -286,6 +292,87 @@ describe('clubs and roster', () => {
       body: { error: { code: 'last_admin' } },
     });
     expect((await call('GET', `/clubs/${oak()}/members`, { as: 'gus' })).body).toHaveLength(4);
+  });
+});
+
+describe('input rules on names and dates (refused on the way in, stored data still read)', () => {
+  const refused = (res: { status: number; body: any }, words: string) =>
+    expect(res).toEqual({ status: 400, body: { error: { code: 'invalid', message: words } } });
+
+  it('refuses a name with a line break or control character, never echoing it', async () => {
+    const stands = `/clubs/${oak()}/stands`;
+    for (const name of NOT_ONE_LINE_NAMES) {
+      refused(
+        await call('PATCH', `/clubs/${oak()}`, { as: 'ada', body: { name } }),
+        TEXT_PROBLEMS.singleLine,
+      );
+      refused(
+        await call('POST', stands, {
+          as: 'ada',
+          body: { name, type: 'ladder', lat: 40, lon: -90 },
+        }),
+        TEXT_PROBLEMS.singleLine,
+      );
+      refused(
+        await call('POST', `/clubs/${oak()}/harvests`, {
+          as: 'max',
+          body: { species: name, harvestedAt: w.clock.inDays(0) },
+        }),
+        TEXT_PROBLEMS.singleLine,
+      );
+    }
+    refused(
+      await call('POST', `/clubs/${oak()}/harvests`, {
+        as: 'max',
+        body: { species: 'Deer', notes: 'big\u0000one', harvestedAt: w.clock.inDays(0) },
+      }),
+      TEXT_PROBLEMS.notes,
+    );
+  });
+
+  it('still reads a name stored with a line break, and lets it be renamed', async () => {
+    await w.storeClubFields(oak(), { name: 'Oak\nRidge' });
+    expect(await call('GET', `/clubs/${oak()}`, { as: 'max' })).toMatchObject({
+      status: 200,
+      body: { name: 'Oak\nRidge' },
+    });
+    const renamed = await call('PATCH', `/clubs/${oak()}`, {
+      as: 'ada',
+      body: { name: 'Oak Ridge' },
+    });
+    expect(renamed).toMatchObject({ status: 200, body: { name: 'Oak Ridge' } });
+  });
+
+  it('refuses a harvest dated ahead of its clock, on create and update', async () => {
+    const harvests = `/clubs/${oak()}/harvests`;
+    const ahead = new Date(
+      w.clock.now().getTime() + HARVEST_CLOCK_SKEW_MS + MINUTE_MS,
+    ).toISOString();
+    refused(
+      await call('POST', harvests, { as: 'max', body: { species: 'Deer', harvestedAt: ahead } }),
+      DATE_PROBLEMS.harvestAhead,
+    );
+    const logged = await call('POST', harvests, {
+      as: 'max',
+      body: { species: 'Deer', harvestedAt: w.clock.inDays(0), shared: false },
+    });
+    expect(logged.status).toBe(201);
+    const harvest = `${harvests}/${logged.body.id}`;
+    refused(
+      await call('PATCH', harvest, { as: 'max', body: { harvestedAt: ahead } }),
+      DATE_PROBLEMS.harvestAhead,
+    );
+    expect((await call('DELETE', harvest, { as: 'max' })).status).toBe(204);
+  });
+
+  it('refuses an invite that stays valid longer than the longest offered', async () => {
+    refused(
+      await call('POST', `/clubs/${oak()}/invites`, {
+        as: 'ada',
+        body: { expiresAt: w.clock.inDays(INVITE_DAYS_MAX + 1) },
+      }),
+      DATE_PROBLEMS.inviteTooLong,
+    );
   });
 });
 

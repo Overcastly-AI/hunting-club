@@ -2,7 +2,9 @@ import {
   ClubCreateRequestSchema,
   DISPLAY_NAME_PROBLEMS,
   PropertyUpdateSchema,
+  TEXT_PROBLEMS,
 } from '@huntclub/shared';
+import { NOT_ONE_LINE_NAMES } from '@huntclub/shared/testing';
 import { ClubDataError, invalidMessage, validate } from '..';
 
 /** The message validate refuses `input` with. */
@@ -39,6 +41,12 @@ describe('validate', () => {
       admin: { displayName: ' ', initials: 'AD' },
     });
     expect(message).toBe(DISPLAY_NAME_PROBLEMS.empty);
+  });
+
+  it('refuses a line break in a name in the rule’s words, never the name', () => {
+    for (const name of NOT_ONE_LINE_NAMES) {
+      expect(refusal(PropertyUpdateSchema, { name })).toBe(TEXT_PROBLEMS.singleLine);
+    }
   });
 
   it('says invalid when there is no issue to tell', () => {

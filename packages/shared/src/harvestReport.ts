@@ -3,6 +3,7 @@
 // given time zone, never legal shooting hours.
 import type { Harvest, Member } from './club';
 import { HARVEST_SEXES, type HarvestSex } from './enums';
+import { DATE_PROBLEMS, SEASON_BOUNDS } from './dateBounds';
 import { DAY_MS } from './time';
 
 /** Plain words for harvest sex (app and web admin). */
@@ -96,12 +97,23 @@ export function seasonPreset(season: Season): number | null {
 /** The default season: the one under way (or the last one, from February to August). */
 export const defaultSeason = (today: string): Season => seasonOf(seasonStartYear(today));
 
-/** True when the season's days are valid and in order. */
-export function isSeason(season: Season): boolean {
+/**
+ * What is wrong with a season an admin picked, in the shared words (DATE_PROBLEMS), or null:
+ * its days must be dates in order, within SEASON_BOUNDS and at most SEASON_BOUNDS.maxDays long.
+ */
+export function seasonProblem(season: Season): string | null {
   const from = dayNumber(season.from);
   const to = dayNumber(season.to);
-  return Number.isFinite(from) && Number.isFinite(to) && from <= to;
+  if (!Number.isFinite(from) || !Number.isFinite(to) || from > to) return DATE_PROBLEMS.seasonOrder;
+  const inBounds =
+    from >= dayNumber(SEASON_BOUNDS.earliest) &&
+    to <= dayNumber(SEASON_BOUNDS.latest) &&
+    to - from < SEASON_BOUNDS.maxDays;
+  return inBounds ? null : DATE_PROBLEMS.seasonRange;
 }
+
+/** True when the season's days are valid, in order and in range (seasonProblem). */
+export const isSeason = (season: Season): boolean => seasonProblem(season) === null;
 
 function countBy(
   harvests: readonly Harvest[],

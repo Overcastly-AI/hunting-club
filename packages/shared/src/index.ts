@@ -2,6 +2,7 @@ export * from './app';
 export * from './appWords';
 export * from './enums';
 export * from './limits';
+export * from './dateBounds';
 export * from './fields';
 export * from './hash';
 export * from './base64url';

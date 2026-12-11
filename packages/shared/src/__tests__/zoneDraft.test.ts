@@ -14,7 +14,8 @@ import {
 } from '../index';
 import { ZONE_SHAPE_PROBLEMS } from '../propertyLine';
 import { ZONE_PROBLEMS } from '../zones';
-import { TEST_SQUARE } from '../testing';
+import { NOT_ONE_LINE_NAMES, TEST_SQUARE } from '../testing';
+import { TEXT_PROBLEMS } from '../fields';
 
 const drawn = (corners: [number, number][], close: boolean): DrawState => {
   const open = corners.reduce<DrawState>(
@@ -30,6 +31,8 @@ describe("a zone's name", () => {
     expect(checkZoneName('   ')).toBe(ZONE_NAME_PROBLEM);
     expect(checkZoneName('x'.repeat(61))).toBe(ZONE_NAME_PROBLEM);
     expect(ZONE_NAME_PROBLEM).toBe('Enter the zone name, up to 60 characters.');
+    for (const name of NOT_ONE_LINE_NAMES)
+      expect(checkZoneName(name)).toBe(TEXT_PROBLEMS.singleLine);
   });
 });
 
