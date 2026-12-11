@@ -51,6 +51,7 @@ import {
   type CoverageCheck,
   EDIT_PADDING,
   DESKTOP_MEDIA,
+  FOOTER_ROW,
   formatCoverage,
   IPHONE_15_SCREEN,
   mapChrome,
@@ -657,7 +658,8 @@ const fillReport: string[] = [];
 
 /**
  * An editor opened (UAT 11-28, 12-02): the property (a zone's editor: the zone) fills the map left open (beside a side sheet, or
- * above a bottom sheet, under the pill), less the editor's padding (EDIT_PADDING) all round: at
+ * above a bottom sheet, under the pill, above the footer line's row: #368 keeps the corner handles
+ * off the scale bar and credit), less the editor's padding (EDIT_PADDING) all round: at
  * least 95% of that width or height, and inside it. No two corner handles overlap.
  */
 const fillsOpenMap = async (page: Page, label: string, problems: string[]) => {
@@ -666,8 +668,13 @@ const fillsOpenMap = async (page: Page, label: string, problems: string[]) => {
       const map = box(document.querySelector('${CLUB_MAP}'));
       const open = { ...map };
       const sheet = document.querySelector('${slot('sheet')}');
+      // The footer line's row (FOOTER_ROW: scale bar and credit) sits on the map's bottom, or rides
+      // a bottom sheet's top: an editor keeps its pad above it as below the pill (#368,
+      // openMapInsets' handles), so the open map ends at the row's top.
+      let floor = map.bottom;
       if (sheet) { const s = box(sheet);
-        if (s.right < map.right - 1) open.left = Math.max(open.left, s.right); else open.bottom = Math.min(open.bottom, s.top); }
+        if (s.right < map.right - 1) open.left = Math.max(open.left, s.right); else floor = Math.min(floor, s.top); }
+      open.bottom = Math.min(open.bottom, floor - ${FOOTER_ROW});
       const pill = document.querySelector('${slot('pill')}, ${slot('editPill')}');
       if (pill) { const p = box(pill); if (p.right > open.left && p.left < open.right) open.top = Math.max(open.top, p.bottom); }
       // The shape being edited (its corners' middles: a zone, or the line), else the property line.
@@ -2029,16 +2036,19 @@ const FIRST_PAINT_VIEWPORTS: readonly Viewport[] = [
  * and one with no subscription (the offer to subscribe in place of the plan card). Stands and
  * zones: an admin's and a member's page of one, three and five stands (the Zones card under
  * them). Each with its shape kept from its last load (clubShape.ts), where nothing may move, and
- * on a first visit with nothing kept (`firstVisit`): Billing then draws no cards until the shape
- * is known (`noCards`: never a guess that moves), and Stands and zones draws the first visit's
- * shape, which may move once (`mayMove`: measured and reported, not held).
+ * on a first visit with nothing kept (`firstVisit`): Billing then draws a paid club's shape
+ * (BILLING_FIRST_VISIT, UI Director's #346 review, #349: never a blank content area), so its
+ * cards must stand where the paid demo club's land (`{ drawsAs: 'active' }`) until the data comes,
+ * and may move once then (a club of another shape: reported, accepted in the 2026-12-10 UAT);
+ * Stands and zones draws the first visit's shape, which may move once (`mayMove`: measured and
+ * reported, not held).
  */
 const STEADY_PAGES = {
   billing: {
     boxes: ['plan', 'invoices'],
     heights: ['plan'],
     loaded: ['active', 'freeTrial', 'trial', 'ending', 'pastDue', 'none'],
-    firstVisit: 'noCards',
+    firstVisit: { drawsAs: 'active' },
   },
   stands: {
     boxes: ['stands', 'zones'],
@@ -2052,7 +2062,7 @@ const STEADY_PAGES = {
     boxes: readonly string[];
     heights: readonly string[];
     loaded: readonly DemoScenario[];
-    firstVisit: 'noCards' | 'mayMove';
+    firstVisit: 'mayMove' | { drawsAs: DemoScenario };
   }
 >;
 /** Browser storage a page keeps for its placeholder (Billing's shape), read after it loads. */
@@ -2102,6 +2112,7 @@ interface FirstPaintFrame {
   appStyles: boolean;
 }
 type SteadyPath = keyof typeof STEADY_PAGES;
+type SteadyFirstVisit = (typeof STEADY_PAGES)[SteadyPath]['firstVisit'];
 const isSteady = (path: string): path is SteadyPath => path in STEADY_PAGES;
 /** A page's steady boxes by name, where they stand (null: not drawn). */
 type SteadyBoxes = Record<string, { top: number; height: number } | null>;
@@ -2309,8 +2320,8 @@ async function loadedStage(
  * the first paint's boxes (`first`, sampled above) and those with the page's title drawn over its
  * placeholder (the `loading` demo) must stand where the club's land, the heights it holds too.
  * On a first visit (`firstVisit`: nothing kept) the page does not know the club's shape: Billing
- * draws no card at either stage (they come in where they land when the data does), and Stands and
- * zones' first visit shape is reported, not held.
+ * draws its first-visit shape (a paid club's) at the first two stages, held where the paid demo
+ * club (`drawsAs`) lands, and Stands and zones' first visit shape is reported, not held.
  */
 async function steadyChecks(
   open: Parameters<typeof firstPaintChecks>[0],
@@ -2333,16 +2344,18 @@ async function steadyChecks(
   // The page's own title over its placeholder (the shell's has none).
   await page.goto(`${origin}${ADMIN_PATH}?demo=loading#/${path}`);
   await page.waitForSelector('h1');
-  const noCards = firstVisit && STEADY_PAGES[path].firstVisit === 'noCards';
-  // A first visit's Billing placeholder is the title alone: its (empty) loading box is in the page.
-  if (noCards)
-    await page.waitForFunction(`!!document.querySelector('[data-slot="loading"]')`, undefined, {
-      timeout: 30000,
-    });
-  else await page.waitForSelector(`[data-slot="loading"] [${STEADY_ATTRIBUTE}]`);
+  await page.waitForSelector(`[data-slot="loading"] [${STEADY_ATTRIBUTE}]`);
   await page.waitForTimeout(300);
   const title = await page.evaluate<SteadyBoxes>(STEADY_BOXES('document'));
   await context.close();
+  const mode: SteadyFirstVisit = STEADY_PAGES[path].firstVisit;
+  const mayMove = firstVisit && mode === 'mayMove';
+  // A first visit's placeholder draws the shape of the club it names (Billing: a paid club's).
+  const drawsAs = firstVisit && typeof mode === 'object' ? mode.drawsAs : null;
+  const placeholder =
+    drawsAs === null || drawsAs === loaded.club
+      ? loaded
+      : await loadedStage(open, origin, viewport, theme, path, drawsAs);
   const stages: [string, SteadyBoxes][] = [
     ['first paint', first],
     ['title drawn', title],
@@ -2355,24 +2368,24 @@ async function steadyChecks(
           `${name} ${at[name]?.top ?? '-'}${(heights as readonly string[]).includes(name) ? `/${at[name]?.height ?? '-'}` : ''}`,
       )
       .join(', ');
-  const want = loaded.boxes;
-  if (!boxes.some((name) => want[name]))
+  if (!boxes.some((name) => loaded.boxes[name]))
     problems.push(`${label}: the loaded page draws none of ${boxes.join(', ')}`);
-  for (const [stage, at] of stages)
+  for (const [stage, at] of stages) {
+    if (mayMove) break;
+    // Before the data (first paint, title drawn) the placeholder's shape; then the club's own.
+    const [where, want] =
+      stage === stages.at(-1)![0]
+        ? ['where it lands', loaded.boxes]
+        : [`where ${placeholder.club}'s land, the first visit's shape`, placeholder.boxes];
     for (const name of boxes)
-      if (firstVisit && STEADY_PAGES[path].firstVisit === 'mayMove') continue;
-      else if (noCards && stage !== stages.at(-1)![0]) {
-        if (at[name])
-          problems.push(
-            `${label}: the ${name} card is drawn at ${stage} (${say(at)}) on a first visit, a guess at a shape not yet known`,
-          );
-      } else if (
+      if (
         at[name]?.top !== want[name]?.top ||
         ((heights as readonly string[]).includes(name) && at[name]?.height !== want[name]?.height)
       )
         problems.push(
-          `${label}: the ${name} card at ${stage} (${say(at)}) is not where it lands (${say(want)})`,
+          `${label}: the ${name} card at ${stage} (${say(at)}) is not ${where} (${say(want)})`,
         );
+  }
   firstPaintReport.push(
     `${label}: cards ${stages.map(([stage, at]) => `${stage} ${say(at)}`).join('; ')}`,
   );
