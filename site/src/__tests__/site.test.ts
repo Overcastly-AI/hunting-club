@@ -28,7 +28,7 @@ import {
   periodId,
   PERIODS,
 } from '../plans';
-import { assets, CSS, domOf, FONT, FORWARD_SCRIPT, MENU_SCRIPT } from './fixtures';
+import { assets, CSS, domOf, FONT, FORMS_SCRIPT, FORWARD_SCRIPT, MENU_SCRIPT } from './fixtures';
 import {
   canonicalUrl,
   CLUB_PRICE_LINE,
@@ -114,13 +114,16 @@ describe.each(pages)('page $route.path', ({ route, html }) => {
     }
   });
 
-  it('ships no JavaScript but the header menu and the home bookmark forward (no analytics)', () => {
+  it('ships no JavaScript but the header menu, the forms and the home bookmark forward (no analytics)', () => {
     const home = route.path === '/';
     const data = count(html, /<script type="application\/ld\+json">/g);
     const classic = html.match(/<script src="[^"]*"><\/script>/g) ?? [];
     const modules = html.match(/<script type="module" src="[^"]*"><\/script>/g) ?? [];
     expect(classic).toEqual(home ? [`<script src="${FORWARD_SCRIPT}"></script>`] : []);
-    expect(modules).toEqual([`<script type="module" src="${MENU_SCRIPT}"></script>`]);
+    expect(modules).toEqual([
+      `<script type="module" src="${MENU_SCRIPT}"></script>`,
+      `<script type="module" src="${FORMS_SCRIPT}"></script>`,
+    ]);
     expect(count(html, /<script/gi)).toBe(classic.length + modules.length + data);
   });
 
@@ -257,9 +260,10 @@ describe('404 page', () => {
       'Go to the home page',
     );
     expect(main.querySelector(`a[href="${ADMIN_PATH}"]`)).not.toBeNull();
-    // Only the header menu's script.
+    // Only the header menu's script and the footer form's.
     expect(notFound.match(/<script[^>]*>/g)).toEqual([
       `<script type="module" src="${MENU_SCRIPT}">`,
+      `<script type="module" src="${FORMS_SCRIPT}">`,
     ]);
   });
 });
@@ -467,15 +471,23 @@ describe('page content', () => {
     }
   });
 
-  it('says plainly on Download what beta means and what to do next, with no store links', () => {
+  it('says plainly on Download what beta means and offers the beta list, with no store links', () => {
     const html = page(PAGE_PATHS.download);
     const download = textOf(html);
     expect(download).toMatch(/is in beta\. It is not in the App Store or Google Play yet/);
     expect(download).toContain('What beta means');
     for (const point of BETA_POINTS) expect(download).toContain(point);
-    expect(download).toContain('What to do now');
-    const ask = domOf(html).querySelector(`main a[href="${PAGE_PATHS.contact}"]`)!;
-    expect(ask.getAttribute('data-variant')).toBe('default');
+    expect(download).not.toContain('Ask on the contact page');
+    const dom = domOf(html);
+    // The whole form in the page, so no short one in the footer.
+    expect(dom.querySelectorAll('main form[data-site-form="waitlist"]')).toHaveLength(1);
+    expect(dom.querySelector('footer form')).toBeNull();
+    expect(dom.querySelector('main button[type="submit"]')!.getAttribute('data-variant')).toBe(
+      'default',
+    );
+    expect(
+      dom.querySelector('main a[href*="apps.apple.com"], main a[href*="play.google"]'),
+    ).toBeNull();
     expect(download).toMatch(/Meshtastic radio with GPS/);
   });
 
@@ -497,11 +509,12 @@ describe('page content', () => {
     }
   });
 
-  it('gives the support email on Contact once there is one, and says it is coming until then', () => {
+  it('gives Contact a message form, and the support email once there is one (none shown yet)', () => {
     const contact = page(PAGE_PATHS.contact);
+    expect(domOf(contact).querySelectorAll('main form[data-site-form="contact"]')).toHaveLength(1);
     if (SUPPORT_EMAIL) expect(contact).toContain(`href="mailto:${SUPPORT_EMAIL}"`);
     else {
-      expect(textOf(contact)).toMatch(/support email address is coming soon/);
+      expect(textOf(contact)).toMatch(/Send us a message/);
       expect(contact).not.toContain('mailto:');
     }
   });

@@ -1,0 +1,6 @@
+// The site forms' script (bundled by `vite build --mode client`, self-hosted, on every page:
+// the footer has the short beta list form). A module script runs after the page is parsed.
+import './noEval';
+import { setUpForms } from './forms';
+
+setUpForms(document, (url, init) => fetch(url, { ...init, credentials: 'omit' }));

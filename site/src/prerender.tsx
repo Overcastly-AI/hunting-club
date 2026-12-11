@@ -11,7 +11,7 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { FAVICON_SVG, fontFaceCss, logoMarkSvg } from '@huntclub/design';
 import { ogImageSvg, OG_FONT_FILE, renderPng } from './og';
-import { JOIN_SCRIPT_ENTRY, MENU_SCRIPT_ENTRY } from '../vite.config';
+import { FORMS_SCRIPT_ENTRY, JOIN_SCRIPT_ENTRY, MENU_SCRIPT_ENTRY } from '../vite.config';
 import { renderJoin, renderNotFound, renderPage } from './render';
 import {
   HASH_FORWARD_SCRIPT,
@@ -65,6 +65,8 @@ const assets = {
   forwardScriptUrl: hashedAsset('forward', 'js', HASH_FORWARD_SCRIPT),
   // The phone header menu, on every page.
   menuScriptUrl: clientScript(MENU_SCRIPT_ENTRY),
+  // The beta list and contact forms (the footer's short form is on every page).
+  formsScriptUrl: clientScript(FORMS_SCRIPT_ENTRY),
 };
 for (const route of ROUTES) {
   const file = join(DIST, outputFile(route.path));

@@ -8,8 +8,10 @@ import {
   secretParameterEnvVar,
 } from '../config';
 import { API_PATHS, apiPath } from '@huntclub/shared';
+import { SITE_FORM_PATHS } from '@huntclub/shared/siteForms';
 import { handler as clubApi } from '../lambda/club-api';
 import { handler as mapPackBuilder, userAgent } from '../lambda/map-pack-builder';
+import { handler as siteForms } from '../lambda/site-forms';
 import { handler as stripeWebhook } from '../lambda/stripe-webhook';
 import { handler as tileJsonMirror } from '../lambda/tilejson-mirror';
 
@@ -72,6 +74,32 @@ describe('club-api entry', () => {
     expect(JSON.parse(res.body).error).toEqual({
       code: 'not_configured',
       message: `missing ${API_ENV.userPoolId}`,
+    });
+  });
+});
+
+describe('site-forms entry', () => {
+  const post = (body: string) => ({
+    rawPath: SITE_FORM_PATHS.waitlist,
+    body,
+    requestContext: { http: { method: 'POST', sourceIp: '203.0.113.9' } },
+  });
+
+  it('answers 400 to an empty body before touching the table (the smoke check)', async () => {
+    wireEnv();
+    const res = await siteForms(post(''));
+    expect(res.statusCode).toBe(400);
+    expect(JSON.parse(res.body).error.code).toBe('invalid');
+  });
+
+  it('answers 503 and names what is missing when misconfigured', async () => {
+    wireEnv();
+    delete process.env[API_ENV.tableName];
+    const res = await siteForms(post('{}'));
+    expect(res.statusCode).toBe(503);
+    expect(JSON.parse(res.body).error).toEqual({
+      code: 'not_configured',
+      message: `missing ${API_ENV.tableName}`,
     });
   });
 });

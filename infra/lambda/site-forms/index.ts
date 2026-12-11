@@ -1,0 +1,26 @@
+// Site forms Lambda (Function URL, launch order B1): the public site's beta list sign-up and
+// contact form, stored in the shared club table. The handler lives in @huntclub/api. No
+// secrets, no email sent; logs carry the route and the status only.
+import {
+  createSiteForms,
+  type FunctionUrlEvent,
+  lazyHandler,
+  missingEnv,
+  siteFormFailure,
+  siteFormStoreForTable,
+} from '@huntclub/api';
+import { API_ENV } from '../../config/types';
+
+const REQUIRED_ENV = [API_ENV.envName, API_ENV.tableName];
+
+const run = lazyHandler(async () =>
+  createSiteForms({ store: siteFormStoreForTable(process.env[API_ENV.tableName] ?? '') }),
+);
+
+export const handler = async (event: FunctionUrlEvent) => {
+  const missing = missingEnv(REQUIRED_ENV);
+  if (missing.length > 0) {
+    return siteFormFailure('not_configured', `missing ${missing.join(', ')}`);
+  }
+  return run(event);
+};

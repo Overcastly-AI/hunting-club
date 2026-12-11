@@ -1,7 +1,7 @@
 // Read-only smoke check of a deployed environment: the public site and club admin, the
 // CloudFront redirects and 404s, the universal-link
 // files, the tile host's TileJSON copy, the club API's auth and CORS, and the Stripe webhook's
-// signature check.
+// signature check, and the site forms' refusal of an empty body.
 // Every URL comes from the single sources (CLOUD_ENVIRONMENTS, the env config); nothing
 // here writes, signs anyone up or sends email.
 import { FAVICON_ICO } from '@huntclub/design';
@@ -23,6 +23,8 @@ import {
   upstreamOf,
   viaTileHost,
 } from '@huntclub/shared/tileHost';
+import type { CloudEnvironment } from '@huntclub/shared/cloud';
+import { SITE_FORM_PATHS } from '@huntclub/shared/siteForms';
 import type { EnvConfig } from '../config';
 import { cloudFor } from './cloud';
 import { contentSecurityPolicy, PERMISSIONS_POLICY, REFERRER_POLICY } from './security-headers';
@@ -72,8 +74,15 @@ const metaContent = (html: string, name: string) =>
 
 export { cloudFor };
 
-export async function runSmoke(config: EnvConfig, fetch: SmokeFetch): Promise<SmokeResult[]> {
-  const cloud = cloudFor(config);
+/**
+ * Runs every check. `cloud` is the environment's public identifiers (CLOUD_ENVIRONMENTS); tests
+ * pass one with URLs that are not deployed yet.
+ */
+export async function runSmoke(
+  config: EnvConfig,
+  fetch: SmokeFetch,
+  cloud: CloudEnvironment = cloudFor(config),
+): Promise<SmokeResult[]> {
   const site = `https://${config.domainName}`;
   const results: SmokeResult[] = [];
   const check = async (name: string, run: () => Promise<string>) => {
@@ -198,7 +207,7 @@ export async function runSmoke(config: EnvConfig, fetch: SmokeFetch): Promise<Sm
 
   // Security headers (security-headers.ts): the same CSP everywhere; /join sends no referrer.
   const expected = {
-    'content-security-policy': contentSecurityPolicy(config),
+    'content-security-policy': contentSecurityPolicy(config, cloud),
     [PERMISSIONS_POLICY.header.toLowerCase()]: PERMISSIONS_POLICY.value,
     'x-frame-options': 'DENY',
     'x-content-type-options': 'nosniff',
@@ -387,6 +396,46 @@ export async function runSmoke(config: EnvConfig, fetch: SmokeFetch): Promise<Sm
       });
       expect(res.status >= 400 && res.status < 500, `unsigned POST → ${res.status}`);
       return `unsigned POST → ${res.status}`;
+    });
+  }
+
+  // Site forms: an empty body is refused before anything is stored -----------------------
+  const forms = cloud.siteFormsUrl;
+  if (!forms) {
+    results.push({
+      name: 'site forms',
+      ok: false,
+      detail: 'no siteFormsUrl in CLOUD_ENVIRONMENTS (the SiteFormsUrl output once deployed)',
+    });
+  } else {
+    const waitlist = `${forms}${SITE_FORM_PATHS.waitlist}`;
+    await check(`site forms ${SITE_FORM_PATHS.waitlist} refuses an empty body`, async () => {
+      // Signs no one up: an empty body is a 400 before the table or the rate limit is touched.
+      const res = await fetch(waitlist, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: '',
+      });
+      const body = JSON.parse(await res.text()) as { error?: { code?: string } };
+      expect(res.status === 400, `empty POST → ${res.status}`);
+      expect(body.error?.code === 'invalid', `error code ${body.error?.code}`);
+      return 'empty POST → 400 invalid';
+    });
+    const preflight = (origin: string) =>
+      fetch(waitlist, {
+        method: 'OPTIONS',
+        headers: {
+          origin,
+          'access-control-request-method': 'POST',
+          'access-control-request-headers': 'content-type',
+        },
+      });
+    await check('site forms CORS: the site origin only', async () => {
+      const allowed = (await preflight(site)).headers.get('access-control-allow-origin');
+      expect(allowed === site, `site allow-origin is ${allowed ?? 'missing'}`);
+      const foreign = (await preflight(FOREIGN_ORIGIN)).headers.get('access-control-allow-origin');
+      expect(foreign !== FOREIGN_ORIGIN && foreign !== '*', `foreign allow-origin is ${foreign}`);
+      return `allow-origin ${site}, not ${FOREIGN_ORIGIN}`;
     });
   }
 

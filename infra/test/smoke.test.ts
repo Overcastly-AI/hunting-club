@@ -8,6 +8,7 @@ import {
   SITEMAP_FILE,
   THEME_COLOR,
 } from '@huntclub/site/routes';
+import { SITE_FORM_PATHS } from '@huntclub/shared/siteForms';
 import { OPENFREEMAP_TILEJSON, tileHostName, viaTileHost } from '@huntclub/shared/tileHost';
 import { dev } from '../config/dev';
 import {
@@ -27,6 +28,10 @@ import { NOINDEX_HEADER, robotsTxt } from '../src/web-pages';
 import { wellKnownFiles } from '../src/well-known';
 
 const SITE = `https://${dev.domainName}`;
+/** The site forms' Function URL as deployed (CLOUD_ENVIRONMENTS gets it after the first deploy). */
+const FORMS = 'https://forms123.lambda-url.us-east-1.on.aws';
+const CLOUD = { ...cloudFor(dev), siteFormsUrl: FORMS };
+const FORMS_WAITLIST = `${FORMS}${SITE_FORM_PATHS.waitlist}`;
 /** The head the site's Shell writes, then one H1. */
 const HOME = [
   '<!doctype html><head><title>Hunt Club Mesh</title>',
@@ -51,7 +56,7 @@ const ADMIN_PATHS = [ADMIN_PATH, ...WEB_PAGE_PATHS];
 const HTML = { 'content-type': 'text/html' };
 /** The security headers a healthy deployment sends (security-headers.ts). */
 const SECURITY = {
-  'content-security-policy': contentSecurityPolicy(dev),
+  'content-security-policy': contentSecurityPolicy(dev, CLOUD),
   [PERMISSIONS_POLICY.header.toLowerCase()]: PERMISSIONS_POLICY.value,
   'x-frame-options': 'DENY',
   'x-content-type-options': 'nosniff',
@@ -141,6 +146,13 @@ function fakeDev(override: Record<string, number> = {}): {
       return reply(401, JSON.stringify({ error: { code: 'not_authenticated' } }));
     }
     if (url === cloud.stripeWebhookUrl) return reply(400, '{}');
+    if (url === FORMS_WAITLIST) {
+      if (method === 'OPTIONS') {
+        const origin = init.headers?.origin;
+        return reply(200, '', origin === SITE ? { 'access-control-allow-origin': SITE } : {});
+      }
+      return reply(400, JSON.stringify({ error: { code: 'invalid' } }));
+    }
     throw new Error(`unexpected ${method} ${url}`);
   };
   return { fetch, calls };
@@ -149,25 +161,40 @@ function fakeDev(override: Record<string, number> = {}): {
 describe('dev smoke check', () => {
   it('passes against a healthy deployment, with read-only requests and one unsigned POST', async () => {
     const { fetch, calls } = fakeDev();
-    const results = await runSmoke(dev, fetch);
+    const results = await runSmoke(dev, fetch, CLOUD);
     expect(results.filter((r) => !r.ok)).toEqual([]);
     expect(calls.filter((c) => c.method === 'POST')).toEqual([
       { url: cloudFor(dev).stripeWebhookUrl, method: 'POST' },
+      { url: FORMS_WAITLIST, method: 'POST' },
     ]);
     expect(calls.every((c) => ['GET', 'OPTIONS', 'POST'].includes(c.method))).toBe(true);
     expect(formatSmoke('dev', results)).toMatch(/all \d+ checks passed$/);
   });
 
+  it('fails site forms that take an empty body, and says to add the URL until it is deployed', async () => {
+    const { fetch } = fakeDev({ [FORMS_WAITLIST]: 200 });
+    const failed = (await runSmoke(dev, fetch, CLOUD)).filter((r) => !r.ok);
+    expect(failed.map((r) => r.detail)).toEqual(['empty POST → 200']);
+    const undeployed = await runSmoke(dev, fakeDev().fetch, { ...CLOUD, siteFormsUrl: undefined });
+    expect(undeployed.filter((r) => r.name.startsWith('site forms'))).toEqual([
+      {
+        name: 'site forms',
+        ok: false,
+        detail: 'no siteFormsUrl in CLOUD_ENVIRONMENTS (the SiteFormsUrl output once deployed)',
+      },
+    ]);
+  });
+
   it('fails a webhook that errors instead of refusing, and says how many failed', async () => {
     const { fetch } = fakeDev({ [cloudFor(dev).stripeWebhookUrl!]: 502 });
-    const results = await runSmoke(dev, fetch);
+    const results = await runSmoke(dev, fetch, CLOUD);
     expect(results.filter((r) => !r.ok).map((r) => r.detail)).toEqual(['unsigned POST → 502']);
     expect(formatSmoke('dev', results)).toMatch(/1 of \d+ checks failed$/);
   });
 
   it('fails an unknown path answered with 200 instead of the 404 page', async () => {
     const { fetch } = fakeDev({ [`${SITE}${UNKNOWN_PAGE_PATH}`]: 200 });
-    const failed = (await runSmoke(dev, fetch)).filter((r) => !r.ok);
+    const failed = (await runSmoke(dev, fetch, CLOUD)).filter((r) => !r.ok);
     expect(failed.map((r) => r.name)).toEqual([
       `unknown path ${UNKNOWN_PAGE_PATH} is the 404 page`,
     ]);
@@ -176,13 +203,13 @@ describe('dev smoke check', () => {
   it('fails when a real admin path is not rewritten to the admin', async () => {
     const path = WEB_PAGE_PATHS[0];
     const { fetch } = fakeDev({ [`${SITE}${path}`]: 404 });
-    const failed = (await runSmoke(dev, fetch)).filter((r) => !r.ok);
+    const failed = (await runSmoke(dev, fetch, CLOUD)).filter((r) => !r.ok);
     expect(failed.map((r) => r.name)).toEqual([`page path ${path} serves the admin`]);
   });
 
   it('fails a redirect that serves the page instead', async () => {
     const { fetch } = fakeDev({ [`${SITE}/index.html`]: 200 });
-    const failed = (await runSmoke(dev, fetch)).filter((r) => !r.ok);
+    const failed = (await runSmoke(dev, fetch, CLOUD)).filter((r) => !r.ok);
     expect(failed.map((r) => r.detail)).toEqual(['GET /index.html → 200']);
   });
 
@@ -192,7 +219,7 @@ describe('dev smoke check', () => {
       const res = await fetch(url, init);
       return url === `${SITE}/` ? { ...res, headers: { get: () => null } } : res;
     };
-    const results = await runSmoke(dev, stripped);
+    const results = await runSmoke(dev, stripped, CLOUD);
     expect(results.filter((r) => !r.ok).map((r) => r.name)).toContain('site serves the home page');
     for (const from of Object.keys(SMOKE_REDIRECTS)) {
       expect(results.some((r) => r.name.startsWith(`${from} redirects`))).toBe(true);
@@ -201,7 +228,7 @@ describe('dev smoke check', () => {
 
   it('fails when the admin version file is missing', async () => {
     const { fetch } = fakeDev({ [`${SITE}${BUILD_VERSION_URL}`]: 404 });
-    const failed = (await runSmoke(dev, fetch)).filter((r) => !r.ok);
+    const failed = (await runSmoke(dev, fetch, CLOUD)).filter((r) => !r.ok);
     expect(failed.map((r) => r.name)).toEqual([`${BUILD_VERSION_URL} is served uncached`]);
   });
 
@@ -209,7 +236,7 @@ describe('dev smoke check', () => {
     const { fetch } = fakeDev();
     const wrong: SmokeFetch = async (url, init) =>
       url === `${SITE}/pricing` ? fetch(`${SITE}/`, init) : fetch(url, init);
-    const failed = (await runSmoke(dev, wrong)).filter((r) => !r.ok);
+    const failed = (await runSmoke(dev, wrong, CLOUD)).filter((r) => !r.ok);
     expect(failed.map((r) => [r.name, r.detail])).toEqual([
       ['site page /pricing is served', 'not this page (title differs)'],
     ]);
@@ -221,7 +248,7 @@ describe('dev smoke check', () => {
       const res = await fetch(url, init);
       return url === `${SITE}${JOIN_PAGE.path}` ? { ...res, headers: { get: () => null } } : res;
     };
-    const failed = (await runSmoke(dev, leaky)).filter((r) => !r.ok);
+    const failed = (await runSmoke(dev, leaky, CLOUD)).filter((r) => !r.ok);
     expect(failed.map((r) => r.detail)).toEqual([
       'referrer-policy is missing',
       expect.stringMatching(/^wrong or missing: .*referrer-policy/),
@@ -236,7 +263,7 @@ describe('dev smoke check', () => {
       const body = HOME.replace('</head>', '<script>alert(1)</script></head>');
       return { ...res, text: async () => body };
     };
-    const failed = (await runSmoke(dev, inline)).filter((r) => !r.ok);
+    const failed = (await runSmoke(dev, inline, CLOUD)).filter((r) => !r.ok);
     expect(failed.map((r) => r.detail)).toEqual(['CSP would block: inline script']);
   });
 
@@ -247,7 +274,7 @@ describe('dev smoke check', () => {
       if (url !== `${SITE}${UNKNOWN_PAGE_PATH}`) return res;
       return { ...res, text: async () => `<title>${NOT_FOUND_PAGE.title}</title>` };
     };
-    const failed = (await runSmoke(dev, bare)).filter((r) => !r.ok);
+    const failed = (await runSmoke(dev, bare, CLOUD)).filter((r) => !r.ok);
     expect(failed.map((r) => r.name)).toEqual([
       `unknown path ${UNKNOWN_PAGE_PATH} is the 404 page`,
     ]);
@@ -255,7 +282,7 @@ describe('dev smoke check', () => {
 
   it('fails a missing share card', async () => {
     const { fetch } = fakeDev({ [`${SITE}/og/home.png`]: 404 });
-    const failed = (await runSmoke(dev, fetch)).filter((r) => !r.ok);
+    const failed = (await runSmoke(dev, fetch, CLOUD)).filter((r) => !r.ok);
     expect(failed.map((r) => r.detail)).toEqual([`GET ${SITE}/og/home.png → 404`]);
   });
 
@@ -272,7 +299,7 @@ describe('dev smoke check', () => {
             : res.headers.get(n);
       return { ...res, headers: { get } };
     };
-    const failed = (await runSmoke(dev, weak)).filter((r) => !r.ok);
+    const failed = (await runSmoke(dev, weak, CLOUD)).filter((r) => !r.ok);
     expect(failed.map((r) => [r.name, r.detail])).toEqual([
       [
         `${ADMIN_PATH} sends the security headers`,
@@ -283,25 +310,25 @@ describe('dev smoke check', () => {
 
   it('fails when the sitemap is missing', async () => {
     const { fetch } = fakeDev({ [`${SITE}/${SITEMAP_FILE}`]: 404 });
-    const failed = (await runSmoke(dev, fetch)).filter((r) => !r.ok);
+    const failed = (await runSmoke(dev, fetch, CLOUD)).filter((r) => !r.ok);
     expect(failed.map((r) => r.name)).toEqual([`/${SITEMAP_FILE} lists the site`]);
   });
 
   it('fails a missing file answered with 403 instead of 404', async () => {
     const { fetch } = fakeDev({ [`${SITE}/assets/smoke-missing.js`]: 403 });
-    const failed = (await runSmoke(dev, fetch)).filter((r) => !r.ok);
+    const failed = (await runSmoke(dev, fetch, CLOUD)).filter((r) => !r.ok);
     expect(failed.map((r) => r.detail)).toEqual(['GET /assets/smoke-missing.js → 403']);
   });
 
   it('fails when /favicon.ico is a raw 404 instead of the icon', async () => {
     const { fetch } = fakeDev({ [`${SITE}/favicon.ico`]: 404 });
-    const failed = (await runSmoke(dev, fetch)).filter((r) => !r.ok);
+    const failed = (await runSmoke(dev, fetch, CLOUD)).filter((r) => !r.ok);
     expect(failed.map((r) => r.name)).toEqual(['/favicon.ico is served']);
   });
 
   it('fails when robots.txt or the favicon is missing', async () => {
     const { fetch } = fakeDev({ [`${SITE}/robots.txt`]: 404, [`${SITE}/favicon.svg`]: 404 });
-    const failed = (await runSmoke(dev, fetch)).filter((r) => !r.ok);
+    const failed = (await runSmoke(dev, fetch, CLOUD)).filter((r) => !r.ok);
     expect(failed.map((r) => r.name).sort()).toEqual([
       '/robots.txt matches infra',
       'favicon is served',
@@ -310,7 +337,7 @@ describe('dev smoke check', () => {
 
   it('fails when the tile host has no TileJSON copy (the dev basemap without vectors)', async () => {
     const { fetch } = fakeDev({ [TILE_JSON_URL]: 404 });
-    const failed = (await runSmoke(dev, fetch)).filter((r) => !r.ok);
+    const failed = (await runSmoke(dev, fetch, CLOUD)).filter((r) => !r.ok);
     expect(failed.map((r) => [r.name, r.detail])).toEqual([
       [`tile host serves the vector TileJSON ${TILE_JSON_URL}`, 'GET → 404'],
     ]);
@@ -322,7 +349,7 @@ describe('dev smoke check', () => {
       const res = await fetch(url, init);
       return url === TILE_JSON_URL ? { ...res, text: async () => tileJson(UPSTREAM_TILES) } : res;
     };
-    const failed = (await runSmoke(dev, unmirrored)).filter((r) => !r.ok);
+    const failed = (await runSmoke(dev, unmirrored, CLOUD)).filter((r) => !r.ok);
     expect(failed.map((r) => r.detail)).toEqual([
       `tiles off the tile host's mirrors: ${UPSTREAM_TILES}`,
     ]);
@@ -340,7 +367,7 @@ describe('dev smoke check', () => {
           }
         : res;
     };
-    const failed = (await runSmoke(dev, listing)).filter((r) => !r.ok);
+    const failed = (await runSmoke(dev, listing, CLOUD)).filter((r) => !r.ok);
     expect(failed.map((r) => [r.name, r.detail])).toEqual([
       [`tile host root ${TILE_HOST}/ does not list the bucket`, 'GET → 200'],
     ]);

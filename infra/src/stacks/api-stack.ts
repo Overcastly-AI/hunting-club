@@ -6,7 +6,7 @@ import * as lambda from 'aws-cdk-lib/aws-lambda';
 import type * as s3 from 'aws-cdk-lib/aws-s3';
 import * as ssm from 'aws-cdk-lib/aws-ssm';
 import type { Construct } from 'constructs';
-import { PARTITION_PREFIXES } from '@huntclub/club-data';
+import { PARTITION_PREFIXES, SITE_FORM_PREFIXES } from '@huntclub/club-data';
 import { MAP_PACK_BUILD, MAP_PACKS_PREFIX } from '@huntclub/shared/maps';
 import {
   API_ENV,
@@ -130,9 +130,19 @@ export const STRIPE_WEBHOOK_TABLE_ACTIONS = [
 ];
 
 /**
+ * Item actions the site forms need (club-data siteForms.ts): PutItem for a sign-up, a message and
+ * a counted send, Query to count a caller's sends. No GetItem, no Update or Delete, no Scan.
+ */
+export const SITE_FORMS_TABLE_ACTIONS = ['dynamodb:PutItem', 'dynamodb:Query'];
+
+/** Partition keys of the site forms' items: the only ones the site-forms Lambda may touch. */
+export const SITE_FORM_LEADING_KEYS = Object.values(SITE_FORM_PREFIXES).map((p) => `${p}*`);
+
+/**
  * Pay-per-use HTTP endpoints: Lambda Function URLs, no API Gateway.
  * - Club API: every request must carry a Cognito access token (checked in the handler).
  * - Stripe webhook: public (Stripe signs requests); may touch only billing partitions.
+ * - Site forms: public; may touch only the site-form partitions (SITE_FORM_PREFIXES).
  * Both handlers are stubs until Milestone 9 wires real logic.
  */
 export class ApiStack extends Stack {
@@ -141,6 +151,8 @@ export class ApiStack extends Stack {
   readonly clubApiUrl: lambda.FunctionUrl;
   readonly stripeWebhook: NodeLambda;
   readonly stripeWebhookUrl: lambda.FunctionUrl;
+  readonly siteForms: NodeLambda;
+  readonly siteFormsUrl: lambda.FunctionUrl;
 
   constructor(scope: Construct, id: string, props: ApiStackProps) {
     super(scope, id, props);
@@ -253,7 +265,38 @@ export class ApiStack extends Stack {
       authType: lambda.FunctionUrlAuthType.NONE,
     });
 
+    // ---- Site forms (launch order B1): the public site's beta list and contact form ------
+    this.siteForms = new NodeLambda(this, 'SiteForms', {
+      entry: 'site-forms',
+      environment: {
+        [API_ENV.envName]: config.name,
+        [API_ENV.tableName]: table.tableName,
+      },
+    });
+    // The shared club table, but only its site-form partitions: IAM checks every item's
+    // partition key (dynamodb:LeadingKeys), for a Query too.
+    this.siteForms.function.addToRolePolicy(
+      new iam.PolicyStatement({
+        actions: SITE_FORMS_TABLE_ACTIONS,
+        resources: [table.tableArn],
+        conditions: {
+          'ForAllValues:StringLike': { 'dynamodb:LeadingKeys': SITE_FORM_LEADING_KEYS },
+        },
+      }),
+    );
+    // Public (no sign-in): the handler caps, validates and rate-limits. Browsers may call it
+    // from the site's own origin only.
+    this.siteFormsUrl = this.siteForms.function.addFunctionUrl({
+      authType: lambda.FunctionUrlAuthType.NONE,
+      cors: {
+        allowedOrigins: [`https://${config.domainName}`],
+        allowedMethods: [lambda.HttpMethod.POST],
+        allowedHeaders: ['content-type'],
+      },
+    });
+
     new CfnOutput(this, 'ClubApiUrl', { value: this.clubApiUrl.url });
+    new CfnOutput(this, 'SiteFormsUrl', { value: this.siteFormsUrl.url });
     new CfnOutput(this, 'StripeWebhookUrl', { value: this.stripeWebhookUrl.url });
   }
 }

@@ -13,6 +13,7 @@ import { cn } from '@huntclub/ui/lib/utils';
 import { Menu as MenuIcon } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { LinkButton, Wrap } from './layout';
+import { WaitlistForm } from './forms/SiteForms';
 import { MENU_LABEL, MENU_SHEET_ID, MENU_TOGGLE_ATTR } from './menu/menu';
 import { jsonLd } from './structuredData';
 import {
@@ -20,7 +21,9 @@ import {
   FOOTER_GROUPS,
   GET_THE_APP,
   NAV_LINKS,
+  JOIN_PAGE,
   OG_IMAGE,
+  PAGE_PATHS,
   SIGN_IN,
   THEME_COLOR,
 } from './routes';
@@ -41,6 +44,8 @@ export interface PageAssets {
   readonly forwardScriptUrl: string;
   /** The phone header menu's script (src/menu/main.ts), a self-hosted module on every page. */
   readonly menuScriptUrl: string;
+  /** The forms' script (src/forms/main.ts): the footer's beta list form is on every page. */
+  readonly formsScriptUrl: string;
 }
 
 /** What a page's head says about it (from the route registry). */
@@ -111,6 +116,7 @@ export function Document(props: { meta: PageMeta; assets: PageAssets; children: 
         <link rel="stylesheet" href={assets.cssUrl} />
         {meta.blockingScriptSrc ? <script src={meta.blockingScriptSrc} /> : null}
         <script type="module" src={assets.menuScriptUrl} />
+        {meta.path === JOIN_PAGE.path ? null : <script type="module" src={assets.formsScriptUrl} />}
         {meta.scriptSrc ? <script type="module" src={meta.scriptSrc} /> : null}
         {(meta.structuredData ?? []).map((data, i) => (
           <script
@@ -134,7 +140,7 @@ export function Document(props: { meta: PageMeta; assets: PageAssets; children: 
         <Header current={meta.path} />
         <MenuSheet />
         <main id="main">{props.children}</main>
-        <Footer />
+        <Footer current={meta.path} />
       </body>
     </html>
   );
@@ -249,10 +255,39 @@ const FOOTER_LINK = cn(
   focusRing,
 );
 
-function Footer() {
+/**
+ * Pages without the footer's form: the download page has the whole form, and the /join invite
+ * page loads only its own script (its URL holds an invite).
+ */
+const NO_FOOTER_FORM: readonly string[] = [PAGE_PATHS.download, JOIN_PAGE.path];
+
+/**
+ * The footer's short beta list form: the email and the box. Not on the download page, which has
+ * the whole form.
+ */
+function FooterSignUp() {
+  return (
+    <section aria-labelledby="footer-beta" className="grid max-w-2xl gap-3 text-foreground">
+      <div className="grid gap-1">
+        <h2 id="footer-beta" className="text-title">
+          Beta news by email
+        </h2>
+        <p className="text-muted-foreground">
+          We'll email you when the beta opens and when the app is in the stores.
+        </p>
+      </div>
+      <WaitlistForm variant="short" />
+    </section>
+  );
+}
+
+function Footer(props: { current: string | undefined }) {
   return (
     <footer className="text-label text-muted-foreground">
       <Wrap className="grid gap-8 pt-8 pb-12">
+        {props.current !== undefined && NO_FOOTER_FORM.includes(props.current) ? null : (
+          <FooterSignUp />
+        )}
         <nav aria-label="Footer" className="grid grid-cols-2 gap-6 sm:grid-cols-4">
           {FOOTER_GROUPS.map((group) => (
             <div key={group.heading}>

@@ -3,6 +3,7 @@
 // origin and one policy; /join differs only in sending no referrer.
 import { HeadersReferrerPolicy } from 'aws-cdk-lib/aws-cloudfront';
 import { cognitoEndpoint, MAP_TILE_ORIGINS, placeSearchOrigins } from '@huntclub/shared';
+import type { CloudEnvironment } from '@huntclub/shared/cloud';
 import type { EnvConfig } from '../config';
 import { cloudFor } from './cloud';
 
@@ -10,6 +11,7 @@ import { cloudFor } from './cloud';
  * Content-Security-Policy. Everything is self-hosted: scripts and styles are files, with no
  * inline scripts or styles at all (the site tests and the smoke check hold pages to it with
  * cspViolations from @huntclub/site/csp).
+ * The site's beta list and contact forms post to the site-forms Function URL (once deployed).
  * The admin calls Cognito (sign-in), the club API and the public place search's services (the
  * club map's search, placeSearchOrigins('web'): USGS The National Map), and the map's tile
  * host. The map is MapLibre GL JS (web/src/map/maplibre.ts): it fetches the style catalog's
@@ -20,13 +22,16 @@ import { cloudFor } from './cloud';
  * (style-src 'self'). Stripe Checkout is a full-page navigation, which the CSP does not
  * restrict. No page may be framed.
  */
-export function contentSecurityPolicy(config: Pick<EnvConfig, 'name'>): string {
-  const cloud = cloudFor(config);
+export function contentSecurityPolicy(
+  config: Pick<EnvConfig, 'name'>,
+  cloud: CloudEnvironment = cloudFor(config),
+): string {
   const connect = [
     ...new Set([
       "'self'",
       new URL(cognitoEndpoint(cloud.region)).origin,
       ...(cloud.clubApiUrl ? [new URL(cloud.clubApiUrl).origin] : []),
+      ...(cloud.siteFormsUrl ? [new URL(cloud.siteFormsUrl).origin] : []),
       ...placeSearchOrigins('web'),
       ...MAP_TILE_ORIGINS,
     ]),

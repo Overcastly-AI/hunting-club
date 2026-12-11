@@ -1,5 +1,5 @@
 import { CLOUD_ENVIRONMENTS } from '../cloud';
-import { privacyPolicy, termsOfUse, type LegalDoc } from '../legal';
+import { privacyPolicy, termsOfUse, WEBSITE_FORMS_HEADING, type LegalDoc } from '../legal';
 import { PROPERTIES_PER_CLUB_MAX } from '../limits';
 import { ADD_EXACT_SPOT, LOCATION_POLICY_LABELS, SHOW_EXACT_LOCATION } from '../locationPrivacy';
 
@@ -41,6 +41,20 @@ describe('privacy and terms copy', () => {
     expect(text(privacyPolicy) + text(termsOfUse)).not.toMatch(
       /\bareas? of the club|stands, areas/,
     );
+  });
+
+  it("says what the website's beta list and contact forms store, and why, in one paragraph", () => {
+    const section = privacyPolicy.sections.find((s) => s.heading === WEBSITE_FORMS_HEADING)!;
+    expect(section.paragraphs).toHaveLength(1);
+    const [text] = section.paragraphs;
+    expect(text).toMatch(/beta list form on our website stores your email address/);
+    expect(text).toMatch(/contact form stores your name, email address and message/);
+    expect(text).toContain(`AWS) in their ${CLOUD_ENVIRONMENTS.dev.region} data centers`);
+    expect(text).toMatch(
+      /only so we can email you about the launch and beta and answer your message/,
+    );
+    expect(text).toMatch(/never sell them or use them for ads/);
+    expect(text).toMatch(/free hunters still have no account/);
   });
 
   it('says the app is not an emergency service and the mesh stays free', () => {
