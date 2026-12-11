@@ -129,9 +129,11 @@ export class TilesStack extends Stack {
       securityHeadersBehavior: { contentTypeOptions: { override: true } },
     });
 
+    // Read only (s3:GetObject), never LIST: with s3:ListBucket a request for "/" is S3's
+    // ListObjects and answers with the bucket's name, owner and keys (UAT 2026-12-11). Without it
+    // the root and any missing key are S3's 403, which is fine for a tile host.
     const bucketOrigin = origins.S3BucketOrigin.withOriginAccessControl(this.bucket, {
-      // LIST: a missing key is a 404, not a 403.
-      originAccessLevels: [cloudfront.AccessLevel.READ, cloudfront.AccessLevel.LIST],
+      originAccessLevels: [cloudfront.AccessLevel.READ],
     });
     const behavior = (
       origin: cloudfront.IOrigin,
@@ -165,7 +167,7 @@ export class TilesStack extends Stack {
       httpVersion: cloudfront.HttpVersion.HTTP2_AND_3,
       // North America and Europe edges only: the cheapest price class.
       priceClass: cloudfront.PriceClass.PRICE_CLASS_100,
-      // Nothing else is served: anything off the mirrors is the bucket's 404.
+      // Nothing else is served: anything off the mirrors and our keys is the bucket's 403.
       defaultBehavior: behavior(bucketOrigin, 'hour'),
       additionalBehaviors: {
         [`/${OPENFREEMAP_TILEJSON.key}`]: behavior(bucketOrigin, 'hour'),
