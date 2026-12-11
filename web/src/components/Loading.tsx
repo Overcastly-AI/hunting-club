@@ -1,3 +1,4 @@
+import { THEME_ATTRIBUTE } from '@huntclub/design';
 import { Skeleton } from '@huntclub/ui/components/skeleton';
 import { cn } from '@huntclub/ui/lib/utils';
 import { useContext, useEffect, useState } from 'react';
@@ -15,7 +16,7 @@ import {
   sheetGrabber,
   sheetHandle,
 } from '../map/classes';
-import { useStoredMapStyle } from '../map/basemap';
+import { useStoredMapStyle, useStoredSurfaceTheme } from '../map/basemap';
 import { PAGE_COLUMN, PAGE_GUTTERS, PLACES_GRID, PLACES_MAP_PANE } from '../shell/layout';
 
 /**
@@ -259,11 +260,16 @@ function MapGround(props: { className?: string }) {
  * ClubView and MapSheet, so nothing moves when the club arrives (UI review 2026-12-09).
  */
 function ClubShape() {
+  // The sheet in the surfaces' theme of the stored style (Red light's reds, Night Scout's dark),
+  // as MapSheet draws it; none in the first paint, built before any choice is known.
+  const surfaces = useStoredSurfaceTheme();
+  const theme = useContext(InFirstPaint) ? {} : { [THEME_ATTRIBUTE]: surfaces };
   return (
     <div data-shape="club" className={cn(SHAPE_GRID, clubViewGrid)}>
       <MapGround className={clubMapPlace} />
       <div
         data-shape="sheet"
+        {...theme}
         className={cn(sheetFrame, 'h-(--map-chrome-sheet-peek) min-w-0 lg:hidden')}
       >
         <div data-shape="sheet-head" className={cn(sheetHandle, 'min-w-0')}>

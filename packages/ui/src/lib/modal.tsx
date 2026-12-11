@@ -20,6 +20,7 @@ import {
   type SyntheticEvent,
 } from 'react';
 import { focusChosenRadio, focusInitial, focusQuietly, markQuiet } from './focus';
+import { usePortalTheme } from './portalTheme';
 
 interface ModalContext {
   open: boolean;
@@ -136,6 +137,7 @@ export function ModalContent({
   ...props
 }: ModalContentProps) {
   const { open, setOpen, titleId, descriptionId } = useModal('Content');
+  const portalTheme = usePortalTheme();
   const ref = useRef<HTMLDialogElement>(null);
   const [container, setContainer] = useState<HTMLDialogElement | null>(null);
   // How it was last used: closed from the keyboard (Esc, Enter on Close) the opener shows its
@@ -196,6 +198,7 @@ export function ModalContent({
       data-state={open ? 'open' : 'closed'}
       onKeyDownCapture={() => (keyboard.current = true)}
       onPointerDownCapture={() => (keyboard.current = false)}
+      {...portalTheme}
       {...props}
     >
       {open ? (

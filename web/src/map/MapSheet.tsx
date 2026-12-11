@@ -18,10 +18,13 @@ import {
   sheetDetentHeights,
   sheetLayout,
   snapDetent,
+  THEME_ATTRIBUTE,
   type SheetDetent,
   type SheetLayout,
+  type ThemeName,
 } from '@huntclub/design';
 import { Button } from '@huntclub/ui/components/button';
+import { PortalTheme } from '@huntclub/ui/lib/portalTheme';
 import { cn } from '@huntclub/ui/lib/utils';
 import { ChevronDown, ChevronUp } from 'lucide-react';
 import { useLayoutEffect, useRef, useState, type PointerEvent, type ReactNode } from 'react';
@@ -67,6 +70,11 @@ export function MapSheet(props: {
   fullSummary?: boolean;
   /** Where the body scrolls to after the sheet moves (SheetReveal). */
   reveal?: SheetReveal | null;
+  /**
+   * The theme of the surfaces over the map it rises over (`useSurfaceTheme`: a night style's own,
+   * else the page's), for the sheet and what it portals out; the page's when none is given.
+   */
+  theme?: ThemeName;
   children: ReactNode;
 }) {
   const sheet = useRef<HTMLElement>(null);
@@ -149,69 +157,74 @@ export function MapSheet(props: {
   };
   const top = props.detent === 'full';
   return (
-    <section
-      ref={sheet}
-      data-slot={MAP_SLOTS.sheet}
-      data-detent={props.detent}
-      data-surface={surface}
-      data-dragging={dragging || undefined}
-      aria-label={props.label}
-      className={cn(
-        // On a phone on its side, the side sheet: docked bottom left, the map open beside it.
-        sheetFrame,
-        'transition-[height] duration-200 ease-out data-dragging:h-(--sheet-drag) data-dragging:transition-none',
-        'data-[detent=peek]:h-(--map-chrome-sheet-peek) data-[detent=half]:h-(--map-chrome-sheet-half) data-[detent=full]:h-(--map-chrome-sheet-full)',
-        // An editor's peek holds its draw bar: the count line over the labelled tools.
-        'data-[detent=peek]:data-[surface=webEditor]:h-(--map-chrome-sheet-peek-editor)',
-      )}
-    >
-      <div
-        data-slot={MAP_SLOTS.sheetHandle}
+    // What it portals out (a menu, a dialog) takes its theme too; a provider adds no element, so
+    // the sheet's parent is still the view it sets the chrome's shifts on.
+    <PortalTheme.Provider value={props.theme ?? null}>
+      <section
+        ref={sheet}
+        data-slot={MAP_SLOTS.sheet}
+        data-detent={props.detent}
+        data-surface={surface}
+        data-dragging={dragging || undefined}
+        {...(props.theme ? { [THEME_ATTRIBUTE]: props.theme } : {})}
+        aria-label={props.label}
         className={cn(
-          sheetHandle,
-          'cursor-grab touch-none select-none',
-          // The draw bar (MAP_SLOTS.drawBar) fills the editor's peek, Show more beside its count line.
-          'has-[[data-slot=draw-bar]]:items-start has-[[data-slot=draw-bar]]:pt-(--map-chrome-draw-bar-pad) has-[[data-slot=draw-bar]]:pb-0',
-          top && 'border-b border-border',
+          // On a phone on its side, the side sheet: docked bottom left, the map open beside it.
+          sheetFrame,
+          'transition-[height] duration-200 ease-out data-dragging:h-(--sheet-drag) data-dragging:transition-none',
+          'data-[detent=peek]:h-(--map-chrome-sheet-peek) data-[detent=half]:h-(--map-chrome-sheet-half) data-[detent=full]:h-(--map-chrome-sheet-full)',
+          // An editor's peek holds its draw bar: the count line over the labelled tools.
+          'data-[detent=peek]:data-[surface=webEditor]:h-(--map-chrome-sheet-peek-editor)',
         )}
-        onPointerDown={onPointerDown}
-        onPointerMove={onPointerMove}
-        onPointerUp={onPointerUp}
-        onPointerCancel={() => {
-          drag.current = null;
-          setDragging(false);
-          lift(heights[props.detent]);
-        }}
       >
-        <span data-slot={MAP_SLOTS.sheetGrabber} aria-hidden="true" className={sheetGrabber} />
-        <div className="min-w-0 flex-1">{top && !props.fullSummary ? null : props.summary}</div>
-        <Button
-          variant="ghost"
-          size="icon-sm"
-          aria-label={top ? SHEET_TOGGLE.less : SHEET_TOGGLE.more}
-          aria-expanded={props.detent !== 'peek'}
-          // Show more raises it a detent; Show less, at full, lowers it to half (as in the app).
-          onClick={() => props.onDetent(step(props.detent, top ? -1 : 1))}
-          onKeyDown={(e) => {
-            const by = e.key === 'ArrowUp' ? 1 : e.key === 'ArrowDown' ? -1 : 0;
-            if (!by) return;
-            e.preventDefault();
-            props.onDetent(step(props.detent, by));
+        <div
+          data-slot={MAP_SLOTS.sheetHandle}
+          className={cn(
+            sheetHandle,
+            'cursor-grab touch-none select-none',
+            // The draw bar (MAP_SLOTS.drawBar) fills the editor's peek, Show more beside its count line.
+            'has-[[data-slot=draw-bar]]:items-start has-[[data-slot=draw-bar]]:pt-(--map-chrome-draw-bar-pad) has-[[data-slot=draw-bar]]:pb-0',
+            top && 'border-b border-border',
+          )}
+          onPointerDown={onPointerDown}
+          onPointerMove={onPointerMove}
+          onPointerUp={onPointerUp}
+          onPointerCancel={() => {
+            drag.current = null;
+            setDragging(false);
+            lift(heights[props.detent]);
           }}
         >
-          {top ? <ChevronDown aria-hidden /> : <ChevronUp aria-hidden />}
-        </Button>
-      </div>
-      <div
-        ref={body}
-        data-slot={MAP_SLOTS.sheetBody}
-        className="min-h-0 flex-1 overflow-y-auto overscroll-contain pb-8"
-        onFocus={() => {
-          if (props.detent === 'peek') props.onDetent('half');
-        }}
-      >
-        {props.children}
-      </div>
-    </section>
+          <span data-slot={MAP_SLOTS.sheetGrabber} aria-hidden="true" className={sheetGrabber} />
+          <div className="min-w-0 flex-1">{top && !props.fullSummary ? null : props.summary}</div>
+          <Button
+            variant="ghost"
+            size="icon-sm"
+            aria-label={top ? SHEET_TOGGLE.less : SHEET_TOGGLE.more}
+            aria-expanded={props.detent !== 'peek'}
+            // Show more raises it a detent; Show less, at full, lowers it to half (as in the app).
+            onClick={() => props.onDetent(step(props.detent, top ? -1 : 1))}
+            onKeyDown={(e) => {
+              const by = e.key === 'ArrowUp' ? 1 : e.key === 'ArrowDown' ? -1 : 0;
+              if (!by) return;
+              e.preventDefault();
+              props.onDetent(step(props.detent, by));
+            }}
+          >
+            {top ? <ChevronDown aria-hidden /> : <ChevronUp aria-hidden />}
+          </Button>
+        </div>
+        <div
+          ref={body}
+          data-slot={MAP_SLOTS.sheetBody}
+          className="min-h-0 flex-1 overflow-y-auto overscroll-contain pb-8"
+          onFocus={() => {
+            if (props.detent === 'peek') props.onDetent('half');
+          }}
+        >
+          {props.children}
+        </div>
+      </section>
+    </PortalTheme.Provider>
   );
 }

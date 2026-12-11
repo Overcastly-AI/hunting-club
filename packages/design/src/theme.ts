@@ -272,7 +272,7 @@ export const redTheme = {
     plate: RED.plate,
     raised: '#170505',
     pressed: '#210707',
-    borderSubtle: '#2C0A08',
+    borderSubtle: RED.ember,
     borderControl: RED.line,
     text: RED.ink,
     textSecondary: RED.quiet,

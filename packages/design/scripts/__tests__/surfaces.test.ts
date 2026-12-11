@@ -1,0 +1,87 @@
+// The surfaces floating over the map follow the night styles (UI Director's ruling, 2026-12-11):
+// Red light's reds and Night Scout's dark theme whatever the page's or app's theme, every word
+// and icon on them at WCAG AA, and nothing near-white or blue on Red light's.
+import { BASEMAP_STYLE_IDS } from '../../src/basemaps';
+import { styleSurfaceThemes, surfacePictureTheme, surfaceTheme } from '../../src/colors';
+import { MIN_TEXT_CONTRAST, MIN_UI_CONTRAST } from '../../src/contrast';
+import { RED } from '../../src/redLight';
+import { themes } from '../../src/theme';
+import {
+  colorsIn,
+  floatingContrast,
+  isBlue,
+  isNearWhite,
+  isRedOrAmber,
+  offRedLight,
+} from '../../src/testing';
+import { uiThemes } from '../../src/ui';
+
+const PAGE_THEMES = ['light', 'dark'] as const;
+const NIGHT_STYLES = ['nightScout', 'redLight'] as const;
+
+describe("the surfaces' theme on each map style", () => {
+  it('is the night style’s own, whatever the page’s theme', () => {
+    for (const page of PAGE_THEMES) {
+      expect(surfaceTheme('redLight', page)).toBe('red');
+      expect(surfaceTheme('nightScout', page)).toBe('dark');
+    }
+  });
+
+  it('keeps the page’s theme on Hybrid (and Aerial, drawn as Hybrid) and Topo', () => {
+    for (const page of PAGE_THEMES) {
+      expect(surfaceTheme('hybrid', page)).toBe(page);
+      expect(surfaceTheme('topo', page)).toBe(page);
+    }
+  });
+
+  it('names every style', () => {
+    expect(Object.keys(styleSurfaceThemes).sort()).toEqual([...BASEMAP_STYLE_IDS].sort());
+  });
+
+  it('shows Layers’ thumbnails in red light only on its own surfaces', () => {
+    for (const page of PAGE_THEMES) {
+      expect(surfacePictureTheme('redLight', page)).toBe('red');
+      expect(surfacePictureTheme('nightScout', page)).toBe(page);
+      expect(surfacePictureTheme('hybrid', page)).toBe(page);
+    }
+  });
+});
+
+describe('contrast on the floating surfaces (WCAG AA)', () => {
+  for (const style of NIGHT_STYLES)
+    for (const page of PAGE_THEMES)
+      it(`on ${style} under the ${page} page: words 4.5:1, icons 3:1`, () => {
+        const { text, icon } = floatingContrast(themes[surfaceTheme(style, page)], style);
+        expect(text).toBeGreaterThanOrEqual(MIN_TEXT_CONTRAST);
+        expect(icon).toBeGreaterThanOrEqual(MIN_UI_CONTRAST);
+      });
+});
+
+describe("Red light's surfaces", () => {
+  it('resolve to no near-white or blue colour, under either page theme', () => {
+    for (const page of PAGE_THEMES) {
+      const theme = themes[surfaceTheme('redLight', page)];
+      const values = [...Object.values(theme.colors), ...Object.values(theme.effects)];
+      expect(offRedLight(values)).toEqual([]);
+      // The app's theme object (theme.css is held equal to it by the parity test).
+      expect(offRedLight(Object.values(uiThemes[surfaceTheme('redLight', page)].colors))).toEqual(
+        [],
+      );
+    }
+  });
+
+  it('draw their dividers in a dark red', () => {
+    expect(themes.red.colors.borderSubtle).toBe(RED.ember);
+    expect(isRedOrAmber(RED.ember)).toBe(true);
+  });
+
+  it('catch what would spoil night vision', () => {
+    expect(
+      offRedLight(['#FFFFFF', '#ECEEEC', '#8EC5FF', '#4ADE80', '#121614', '#FF4A36', '#FFB000']),
+    ).toEqual(['#FFFFFF', '#ECEEEC', '#8EC5FF', '#4ADE80']);
+    expect(colorsIn('0 4px 12px rgba(0, 0, 0, 0.55), #0E0303EB')).toEqual(['#0E0303', '#000000']);
+    expect(isNearWhite('#F6F7F5')).toBe(true);
+    expect(isBlue('#1B5EA6')).toBe(true);
+    expect(isBlue('#FF4A36')).toBe(false);
+  });
+});

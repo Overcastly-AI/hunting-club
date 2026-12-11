@@ -114,7 +114,12 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { OptionButtons } from '../../components/OptionButtons';
-import { MapGround, MapStyleThemeProvider } from '../../map/mapStyleTheme';
+import {
+  MapGround,
+  MapStyleThemeProvider,
+  MapSurfaces,
+  useSurfaceThemes,
+} from '../../map/mapStyleTheme';
 import { useMapStyle } from '../../map/useMapStyle';
 import { clubPacksFor, propertyBounds } from '../../map/clubGround';
 import { ZoneNames, ZonesLayer } from '../../map/components/ZonesLayer';
@@ -134,7 +139,7 @@ import { useMapOpening } from '../../map/useMapOpening';
 import { FindMeControl } from '../../map/components/FindMeControl';
 import { useReduceMotion } from '../../hooks/useReduceMotion';
 import { cameraViewOf, groundPoint, type CameraView } from '../../map/geo';
-import { makeUiStyles, spacing, uiText, useTextScale } from '../../theme';
+import { makeUiStyles, spacing, uiText, uiThemes, useTextScale } from '../../theme';
 import { useClub, useClubMapPacks } from '../ClubProvider';
 import { entitlementOf } from '../entitlement';
 import { RefusedEdits } from '../RefusedEdits';
@@ -314,6 +319,9 @@ export function ClubMapEditor({
   const basemapPacks = clubPacksFor(ownPacks, choices.basemap);
   const textScale = useTextScale().scale;
   const { style: mapStyle, onLight, theme: styleTheme } = useMapStyle(choices, basemapPacks);
+  /** The map's style: its marks and words draw in it, the surfaces over it in its theme. */
+  const drawnIn = { theme: styleTheme, basemap: choices.basemap };
+  const surfaces = useSurfaceThemes(drawnIn)!;
   const frame: MapFrame | null = view ? { view, size } : null;
   // The map below the status bar, and the sheet on it (sheetLayout, as the Map tab lays it out).
   const short = isShortWindow(window.width, window.height);
@@ -792,12 +800,13 @@ export function ClubMapEditor({
 
   return (
     <View
-      style={styles.root}
+      // Its own fill (where a sliding sheet shows it) in the surfaces' theme, as they are.
+      style={[styles.root, { backgroundColor: uiThemes[surfaces.theme].colors.card }]}
       testID="club-map-editor"
       onLayout={(e: LayoutChangeEvent) => setSize(e.nativeEvent.layout)}
     >
       {/* Everything on and over the map draws in its style (its words, marks and cross). */}
-      <MapStyleThemeProvider value={{ theme: styleTheme, basemap: choices.basemap }}>
+      <MapStyleThemeProvider value={drawnIn}>
         {plan ? (
           <Map
             testID="map"
@@ -898,134 +907,141 @@ export function ClubMapEditor({
           </Map>
         ) : null}
 
-        {edit || moving ? <Cross at={cross} /> : null}
+        {/* Everything floating over the map in its style's surfaces' theme, as on the Map tab. */}
+        <MapSurfaces>
+          {edit || moving ? <Cross at={cross} /> : null}
 
-        {/* At rest: Layers, Find me (the reset) and Search for a place, under the pill. Editing
+          {/* At rest: Layers, Find me (the reset) and Search for a place, under the pill. Editing
           hides them, as on the web, but keeps Find me: drawing near you starts there. */}
-        {edit || moving ? (
-          <FindMeControl
-            locate={locate}
-            onFound={findMeFound}
-            style={[styles.stack, { top: chromeTop, right: insets.right + mapChrome.inset }]}
-          />
-        ) : (
-          <View
-            testID="map-chrome-stack"
-            pointerEvents="box-none"
-            style={[styles.stack, { top: chromeTop, right: insets.right + mapChrome.inset }]}
-          >
-            <MapControls
-              onLayers={() => setOverMap('layers')}
-              onReset={() => void resetMap()}
-              onFitProperty={
-                ground
-                  ? () => cameraRef.current?.fitBounds(ground, { padding: fitPadding() })
-                  : undefined
-              }
-              onSearch={() => setOverMap('search')}
+          {edit || moving ? (
+            <FindMeControl
+              locate={locate}
+              onFound={findMeFound}
+              style={[styles.stack, { top: chromeTop, right: insets.right + mapChrome.inset }]}
             />
-          </View>
-        )}
-
-        {searching ? (
-          <PlaceSearchPlate
-            mode={overMap === 'search' ? 'search' : 'findLand'}
-            near={placeSearchNear(you, view?.center, overMap === 'search' ? 'search' : 'findLand')}
-            onPick={goToPlace}
-            onUseLocation={() => void goToYou()}
-            locating={locating}
-            locationNote={locationNote}
-            onClose={closeSearch}
-            style={{
-              top: chromeTop,
-              left: insets.left + sheet.pillShift + mapChrome.inset,
-              right: insets.right + 2 * mapChrome.inset + GROUP_WIDTH,
-            }}
-          />
-        ) : null}
-
-        {legends.length && !edit && !moving ? (
-          <View
-            testID="map-chrome-legend"
-            pointerEvents="box-none"
-            style={[
-              styles.legend,
-              {
-                left: insets.left + mapChrome.inset + peekFooter.shift,
-                bottom: insets.bottom + peekFooter.lift + mapChrome.inset,
-              },
-            ]}
-          >
-            <MapLegend
-              legends={legends}
-              onToggle={(id) => setOpenLegends((open) => toggleLegend(open, id))}
-              onHide={(id) => setHiddenLegends((hidden) => hideLegend(hidden, id))}
-            />
-          </View>
-        ) : null}
-
-        <EditPill
-          title={title}
-          style={{
-            top: mapTop + mapChrome.inset,
-            // Beside a side sheet that reaches it, as the Map tab's pill (sheetLayout).
-            left: insets.left + sheet.pillShift + mapChrome.inset,
-            right: insets.right + mapChrome.inset,
-          }}
-        >
-          {moving ? (
-            <PillButton label={EDIT_PILL.cancel} onPress={() => setLift(null)} disabled={busy} />
-          ) : menuStand ? (
-            <PillButton label={editCopy.close} onPress={() => setMenuId(null)} />
-          ) : edit ? (
-            <>
-              <PillButton label={EDIT_PILL.cancel} onPress={() => begin(null)} disabled={busy} />
-              <PillButton
-                label={busy ? EDIT_PILL.saving : EDIT_PILL.done}
-                onPress={done}
-                disabled={busy}
-                primary
-              />
-            </>
           ) : (
-            <PillButton label={editCopy.close} onPress={onClose} />
+            <View
+              testID="map-chrome-stack"
+              pointerEvents="box-none"
+              style={[styles.stack, { top: chromeTop, right: insets.right + mapChrome.inset }]}
+            >
+              <MapControls
+                onLayers={() => setOverMap('layers')}
+                onReset={() => void resetMap()}
+                onFitProperty={
+                  ground
+                    ? () => cameraRef.current?.fitBounds(ground, { padding: fitPadding() })
+                    : undefined
+                }
+                onSearch={() => setOverMap('search')}
+              />
+            </View>
           )}
-        </EditPill>
 
-        <DetentSheet
-          testID="edit-sheet"
-          surface="editor"
-          mapTop={mapTop}
-          mapHeight={sheetMap.height}
-          mapLeft={insets.left}
-          mapWidth={sheetMap.width}
-          title={title}
-          detent={detent}
-          onDetent={setDetent}
-          reduceMotion={reduceMotion}
-          status={<PanelStatus text={panel.status} />}
-          statusSpoken={panel.status}
-          actions={<PanelTools>{panel.actions}</PanelTools>}
-        >
-          {body}
-        </DetentSheet>
+          {searching ? (
+            <PlaceSearchPlate
+              mode={overMap === 'search' ? 'search' : 'findLand'}
+              near={placeSearchNear(
+                you,
+                view?.center,
+                overMap === 'search' ? 'search' : 'findLand',
+              )}
+              onPick={goToPlace}
+              onUseLocation={() => void goToYou()}
+              locating={locating}
+              locationNote={locationNote}
+              onClose={closeSearch}
+              style={{
+                top: chromeTop,
+                left: insets.left + sheet.pillShift + mapChrome.inset,
+                right: insets.right + 2 * mapChrome.inset + GROUP_WIDTH,
+              }}
+            />
+          ) : null}
 
-        <LayersSheet
-          visible={overMap === 'layers'}
-          choices={choices}
-          onChoicesChange={setChoices}
-          defaults={CLUB_MAP_LAYER_CHOICES}
-          onShowLegend={(id) => {
-            setHiddenLegends((hidden) => showLegend(hidden, id));
-            setOpenLegends((open) => openLegend(open, id));
-            setOverMap(null);
-          }}
-          hidden={EDITOR_HIDDEN_LAYERS}
-          packs={savedMaps}
-          clubPacks={basemapPacks}
-          progress={NO_PROGRESS}
-          onClose={() => setOverMap(null)}
-        />
+          {legends.length && !edit && !moving ? (
+            <View
+              testID="map-chrome-legend"
+              pointerEvents="box-none"
+              style={[
+                styles.legend,
+                {
+                  left: insets.left + mapChrome.inset + peekFooter.shift,
+                  bottom: insets.bottom + peekFooter.lift + mapChrome.inset,
+                },
+              ]}
+            >
+              <MapLegend
+                legends={legends}
+                onToggle={(id) => setOpenLegends((open) => toggleLegend(open, id))}
+                onHide={(id) => setHiddenLegends((hidden) => hideLegend(hidden, id))}
+              />
+            </View>
+          ) : null}
+
+          <EditPill
+            title={title}
+            style={{
+              top: mapTop + mapChrome.inset,
+              // Beside a side sheet that reaches it, as the Map tab's pill (sheetLayout).
+              left: insets.left + sheet.pillShift + mapChrome.inset,
+              right: insets.right + mapChrome.inset,
+            }}
+          >
+            {moving ? (
+              <PillButton label={EDIT_PILL.cancel} onPress={() => setLift(null)} disabled={busy} />
+            ) : menuStand ? (
+              <PillButton label={editCopy.close} onPress={() => setMenuId(null)} />
+            ) : edit ? (
+              <>
+                <PillButton label={EDIT_PILL.cancel} onPress={() => begin(null)} disabled={busy} />
+                <PillButton
+                  label={busy ? EDIT_PILL.saving : EDIT_PILL.done}
+                  onPress={done}
+                  disabled={busy}
+                  primary
+                />
+              </>
+            ) : (
+              <PillButton label={editCopy.close} onPress={onClose} />
+            )}
+          </EditPill>
+
+          <DetentSheet
+            testID="edit-sheet"
+            surface="editor"
+            mapTop={mapTop}
+            mapHeight={sheetMap.height}
+            mapLeft={insets.left}
+            mapWidth={sheetMap.width}
+            title={title}
+            detent={detent}
+            onDetent={setDetent}
+            reduceMotion={reduceMotion}
+            status={<PanelStatus text={panel.status} />}
+            statusSpoken={panel.status}
+            actions={<PanelTools>{panel.actions}</PanelTools>}
+          >
+            {body}
+          </DetentSheet>
+
+          <LayersSheet
+            visible={overMap === 'layers'}
+            choices={choices}
+            onChoicesChange={setChoices}
+            defaults={CLUB_MAP_LAYER_CHOICES}
+            onShowLegend={(id) => {
+              setHiddenLegends((hidden) => showLegend(hidden, id));
+              setOpenLegends((open) => openLegend(open, id));
+              setOverMap(null);
+            }}
+            hidden={EDITOR_HIDDEN_LAYERS}
+            packs={savedMaps}
+            clubPacks={basemapPacks}
+            progress={NO_PROGRESS}
+            onClose={() => setOverMap(null)}
+          />
+        </MapSurfaces>
       </MapStyleThemeProvider>
     </View>
   );
@@ -1306,7 +1322,7 @@ function MenuRow(props: {
 }
 
 const useStyles = makeUiStyles((ui) => ({
-  root: { flex: 1, backgroundColor: ui.colors.card, overflow: 'hidden' },
+  root: { flex: 1, overflow: 'hidden' },
   refused: { padding: spacing.lg, gap: spacing.md },
   map: { flex: 1 },
   stack: { position: 'absolute' },

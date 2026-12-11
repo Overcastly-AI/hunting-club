@@ -9,7 +9,10 @@ import {
   MAP_STYLE_ATTRIBUTE,
   MAP_STYLE_PICTURE_VARIABLES,
   MIN_TEXT_CONTRAST,
+  MIN_UI_CONTRAST,
   contrastRatio,
+  surfaceTheme,
+  themes,
   uiThemeCss,
   stylePictures,
   type BasemapStyleId,
@@ -57,8 +60,11 @@ import {
   mapStyleIdOf,
   mapTheme,
   propertyLabel,
+  switchOverlay,
 } from '@huntclub/shared';
 import {
+  floatingContrast,
+  offRedLight,
   footerContrast,
   footerMatchesStyle,
   wordMatchesStyle,
@@ -1335,6 +1341,96 @@ describe('stands on the map', () => {
         mapChrome.labels.marker,
       );
       expect(Number(stand.querySelector(slot('standHit'))!.getAttribute('width'))).toBe(48);
+    }
+  });
+});
+
+// UI Director's ruling (2026-12-11): on the night styles every surface floating over the map
+// follows the style, not the page's theme (a white slab on a red-light map ruins night vision):
+// Red light's reds and Night Scout's dark in both page themes, the page's on the rest.
+describe('the surfaces over the map follow the night styles', () => {
+  /** The theme an element is drawn in: its own or its nearest `data-theme`'s. */
+  const themeOf = (element: Element | null) =>
+    element?.closest(`[${THEME_ATTRIBUTE}]`)?.getAttribute(THEME_ATTRIBUTE) ?? null;
+  /** The declarations theme.css makes for `[data-theme="<theme>"]`. */
+  const themeBlock = (theme: string) => {
+    const css = uiThemeCss();
+    const start = css.indexOf(`[${THEME_ATTRIBUTE}="${theme}"] {`);
+    return css.slice(start, css.indexOf('}', start));
+  };
+
+  describe.each(['light', 'dark'] as const)('in the %s page theme', (pageTheme) => {
+    it.each(MAP_STYLES.map((entry) => [entry.label, entry] as const))(
+      'draws the stack, the pill and its card, the sheet, Layers, Map data and a legend on %s in its surfaces’ theme',
+      async (_label, entry) => {
+        const choices = switchOverlay(
+          chooseMapStyle(DEFAULT_LAYER_CHOICES, entry.id),
+          'publicLand',
+          true,
+        );
+        localStorage.setItem(LAYERS_STORAGE_KEY, JSON.stringify(choices));
+        document.documentElement.setAttribute(THEME_ATTRIBUTE, pageTheme);
+        try {
+          atTime(MIDDAY);
+          await renderSignedIn();
+          const style = mapStyleIdOf(choices, pageTheme);
+          const expected = surfaceTheme(style, pageTheme);
+          if (entry.id === 'redLight') expect(expected).toBe('red');
+          if (entry.id === 'nightScout') expect(expected).toBe('dark');
+          if (entry.theme === null) expect(expected).toBe(pageTheme);
+          const box = plan();
+          expect(themeOf(box)).toBe(expected);
+          for (const part of ['controls', 'pill', 'legend'] as const)
+            expect(themeOf(box.querySelector(slot(part)))).toBe(expected);
+          // The sheet sits beside the map in the view, not inside its box.
+          expect(themeOf(sheet())).toBe(expected);
+          // The conditions card and Layers portal out to the page: they carry it with them.
+          fireEvent.click(box.querySelector(slot('pill'))!);
+          expect(themeOf(document.querySelector(slot('conditions')))).toBe(expected);
+          fireEvent.keyDown(box.querySelector(slot('pill'))!, { key: 'Escape' });
+          fireEvent.click(screen.getByRole('button', { name: 'Layers' }));
+          const layers = document.querySelector(slot('layers'))!;
+          expect(themeOf(layers)).toBe(expected);
+          expect(themeOf(layers.querySelector(slot('mapData')))).toBe(expected);
+          // Every word and icon on them at WCAG AA over the style's grounds.
+          const { text, icon } = floatingContrast(themes[expected], style);
+          expect(text).toBeGreaterThanOrEqual(MIN_TEXT_CONTRAST);
+          expect(icon).toBeGreaterThanOrEqual(MIN_UI_CONTRAST);
+          // The page's stylesheet declares that theme, red light's too.
+          expect(themeBlock(expected)).toContain('--card:');
+        } finally {
+          localStorage.removeItem(LAYERS_STORAGE_KEY);
+          document.documentElement.removeAttribute(THEME_ATTRIBUTE);
+        }
+      },
+    );
+  });
+
+  it("resolves Red light's surfaces to no near-white or blue colour", () => {
+    expect(offRedLight([themeBlock('red')])).toEqual([]);
+    // The check catches the daylight theme's white plate and blue.
+    expect(offRedLight([themeBlock('light')])).toEqual(
+      expect.arrayContaining(['#FFFFFF', '#1B5EA6']),
+    );
+  });
+
+  it("shows Layers' thumbnails in red light's reds on its surfaces, by day too", async () => {
+    localStorage.setItem(
+      LAYERS_STORAGE_KEY,
+      JSON.stringify(chooseMapStyle(DEFAULT_LAYER_CHOICES, 'redLight')),
+    );
+    document.documentElement.setAttribute(THEME_ATTRIBUTE, 'light');
+    try {
+      await renderSignedIn();
+      fireEvent.click(screen.getByRole('button', { name: 'Layers' }));
+      for (const id of BASEMAP_LAYER_IDS) {
+        const radio = screen.getByRole('radio', { name: BASEMAP_LAYERS[id].label });
+        const img = radio.parentElement!.querySelector(`${slot('basemapThumb')} img`)!;
+        expect(img.getAttribute('src')).toContain(`${basemapThumbName(id, 'red')}.jpg`);
+      }
+    } finally {
+      localStorage.removeItem(LAYERS_STORAGE_KEY);
+      document.documentElement.removeAttribute(THEME_ATTRIBUTE);
     }
   });
 });

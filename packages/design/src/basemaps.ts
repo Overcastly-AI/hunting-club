@@ -248,7 +248,7 @@ export const basemapPalettes = {
     parkEdge: RED.line,
     boundary: RED.line,
     label: { text: RED.ink, halo: RED.canvas },
-    contour: { minor: RED.contourMinor, index: RED.line, label: RED.quiet },
+    contour: { minor: RED.ember, index: RED.line, label: RED.quiet },
     zone: null,
     propertyLine: null,
     pack: null,

@@ -4,6 +4,7 @@ import { SHOWN_FOCUS } from '../lib/focus';
 import { focusOpens, hoverOpens, trackTouch } from '../lib/hover';
 import { cn } from '../lib/utils';
 import { usePortalContainer } from '../lib/modal';
+import { usePortalTheme } from '../lib/portalTheme';
 import { floatingMotion } from '../lib/styles';
 
 /**
@@ -77,6 +78,7 @@ export function TooltipContent({
   return (
     <TooltipPrimitive.Portal container={usePortalContainer()}>
       <TooltipPrimitive.Content
+        {...usePortalTheme()}
         data-slot="tooltip-content"
         sideOffset={sideOffset}
         className={cn(

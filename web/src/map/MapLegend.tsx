@@ -9,7 +9,7 @@
 // cue (UI review 2026-12-09: the stops floated on the imagery apart from their title).
 // Past `--map-chrome-legend-list-height` the stops scroll. No inline styles: a swatch's colour is
 // an SVG attribute, every size a `--map-chrome-legend-*` variable.
-import { mapChrome } from '@huntclub/design';
+import { imageryColor, mapChrome, type MapPicture } from '@huntclub/design';
 import {
   LEGEND_WORDS,
   legendToggleHint,
@@ -44,6 +44,8 @@ export const legendCard = cn('rounded-lg p-1 pb-2 text-foreground [text-shadow:n
 
 export function MapLegend(props: {
   legends: readonly LegendChip[];
+  /** The map style's picture: the swatches show each class as the map draws it (`imageryColor`). */
+  picture: MapPicture;
   onToggle: (id: OverlayId) => void;
   onHide: (id: OverlayId) => void;
 }) {
@@ -106,6 +108,7 @@ export function MapLegend(props: {
                   <li key={stop.label} className="flex items-center gap-2 font-medium">
                     <Swatches
                       stops={[stop]}
+                      picture={props.picture}
                       size={SWATCH}
                       className="size-(--map-chrome-legend-swatch)"
                     />
@@ -124,6 +127,7 @@ export function MapLegend(props: {
             >
               <Swatches
                 stops={layer.legend.stops}
+                picture={props.picture}
                 size={STRIP}
                 className="h-(--map-chrome-legend-strip)"
               />
@@ -145,9 +149,15 @@ export function MapLegend(props: {
 /**
  * Stops' colours as `size` px squares in a row, edged in the map style's ink (`--map-style-text`): one beside its
  * words when open, the whole strip on the folded line. The colours are the layer's tokens (map
- * data, not theme colours), set as SVG attributes.
+ * data, not theme colours), drawn as the map draws them in its style's picture (red light greys
+ * and dims them under its veil, `imageryColor`, as the app's), set as SVG attributes.
  */
-function Swatches(props: { stops: readonly LegendStop[]; size: number; className: string }) {
+function Swatches(props: {
+  stops: readonly LegendStop[];
+  picture: MapPicture;
+  size: number;
+  className: string;
+}) {
   const { size, stops } = props;
   const width = size * stops.length;
   return (
@@ -159,7 +169,14 @@ function Swatches(props: { stops: readonly LegendStop[]; size: number; className
       height={size}
     >
       {stops.map((stop, i) => (
-        <rect key={stop.label} x={i * size} y={0} width={size} height={size} fill={stop.color} />
+        <rect
+          key={stop.label}
+          x={i * size}
+          y={0}
+          width={size}
+          height={size}
+          fill={imageryColor(stop.color, props.picture)}
+        />
       ))}
       <rect
         x={1}

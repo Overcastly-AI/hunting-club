@@ -9,7 +9,7 @@
 | `pressed` | `--accent`, `--sidebar-accent` | `#232925` | `#E6E9E5` | `#210707` |
 | `textSecondary` | `--muted-foreground` | `#9CA6A0` | `#424D48` | `#F2301E` |
 | `textTertiary` | `--placeholder` | `#8F9993` | `#56615B` | `#EE2E1C` |
-| `borderSubtle` | `--border`, `--sidebar-border` | `#252B28` | `#E0E4DF` | `#2C0A08` |
+| `borderSubtle` | `--border`, `--sidebar-border` | `#252B28` | `#E0E4DF` | `#5C1610` |
 | `borderControl` | `--input` | `#6F7A74` | `#7A847F` | `#C42A1E` |
 | `accent` | `--primary`, `--sidebar-primary` | `#FF7A1F` | `#FF7A1F` | `#FF3322` |
 | `accentHover` | `--primary-hover` | `#FF8F40` | `#FF8F40` | `#FF4A36` |

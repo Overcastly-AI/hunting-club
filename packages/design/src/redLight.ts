@@ -13,9 +13,10 @@ export const RED = {
   deep: '#120202',
   tint: '#1F0605',
   // Red light's minor contours: brighter than the wood they cross (`tint`), dimmer than the
-  // index lines (`line`), so the 40 ft lines read at night without lighting the screen
-  // (UI review 2026-12-08).
-  contourMinor: '#5C1610',
+  // index lines (`line`), so the 40 ft lines read at night without lighting the screen (UI review
+  // 2026-12-08). Also its hairlines (`borderSubtle`): the dark red dividers on the surfaces over
+  // its map (UI Director's ruling, 2026-12-11).
+  ember: '#5C1610',
 } as const;
 
 /**

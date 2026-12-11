@@ -274,6 +274,33 @@ export const stylePictures = {
 } as const satisfies Record<BasemapStyleId, MapPicture>;
 
 /**
+ * The theme of the surfaces floating over each map style (the icon stack, the pill and its
+ * conditions card, the bottom sheet, Layers, Map data, a legend's head): the night styles' own,
+ * whatever the page's or app's theme, so no white slab lights the screen over a night map (UI
+ * Director's ruling, 2026-12-11): Red light its reds, Night Scout the dark theme's. Null where they
+ * keep the page's or app's theme (Hybrid, Topo, and Aerial, which draws as Hybrid). The web sets it
+ * as the surfaces' `data-theme`, the app as their `ThemeOverride`.
+ */
+export const styleSurfaceThemes = {
+  hybrid: null,
+  topo: null,
+  nightScout: 'dark',
+  redLight: 'red',
+} as const satisfies Record<BasemapStyleId, ThemeName | null>;
+
+/** The theme the surfaces over `style` draw in (`styleSurfaceThemes`), else the page's or app's. */
+export const surfaceTheme = (style: BasemapStyleId, pageTheme: ThemeName): ThemeName =>
+  styleSurfaceThemes[style] ?? pageTheme;
+
+/**
+ * The theme those surfaces show pictures of the map in (Layers' style thumbnails): red light's on
+ * its own surfaces, so no bright or blue imagery sits on them; else the page's or app's, so each
+ * thumbnail shows what choosing it draws (Topo's paper by day, under Night Scout's dark surfaces too).
+ */
+export const surfacePictureTheme = (style: BasemapStyleId, pageTheme: ThemeName): ThemeName =>
+  styleSurfaceThemes[style] === 'red' ? 'red' : pageTheme;
+
+/**
  * The club plan: the map the web admin draws from the club's own geometry (property line,
  * zones, stands) where it has no imagery. Its ground is the aerial's base tone and its
  * distance grid the aerial's contour tone (the direction's world), the same in both themes,
