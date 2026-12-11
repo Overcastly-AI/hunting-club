@@ -458,7 +458,7 @@ const CASES: Record<string, Case> = {
       <ClubEntitlementContext.Provider
         value={{ clubId: 'c1', clubName: 'Oak Ridge', featuresUntil: Date.now() + DAY_MS }}
       >
-        <BoardScreen />
+        <BoardScreen onLeave={() => undefined} />
       </ClubEntitlementContext.Provider>
     ),
     ready: 'Oak Ridge',
@@ -468,7 +468,7 @@ const CASES: Record<string, Case> = {
     ready: 'Cody Hart',
   },
   'clubhouse board, no club subscription': {
-    ui: () => <BoardScreen />,
+    ui: () => <BoardScreen onLeave={() => undefined} />,
     ready: 'Clubhouse board',
   },
   'map layers, with downloaded areas': {

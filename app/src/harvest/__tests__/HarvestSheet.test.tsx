@@ -1,82 +1,39 @@
 // Log a harvest under the club's location policy (docs/SPEC.md "Location privacy"): under Zone
 // only a share sends the zone by default and offers Add exact spot for that one share.
-import { HarvestSharer, LocationPrivacy, type ZoneWhere } from '@huntclub/core';
-import {
-  AppMessageType,
-  CheckInMode,
-  LOCATION_SHARE_CODES,
-  type AppMessage,
-  type MeshClient,
-} from '@huntclub/mesh';
+import { AppMessageType, LOCATION_SHARE_CODES, type AppMessage } from '@huntclub/mesh';
 import { ADD_EXACT_SPOT, type LocationPolicy } from '@huntclub/shared';
 import { act, fireEvent, render, screen } from '@testing-library/react-native';
 
-import { CheckInRadioContext, type CheckInRadio } from '../../checkin/CheckInRadio';
 import type { SqlDatabase } from '../../db/types';
 import { UNNAMED_STAND } from '../../map/labels';
-import { checkedInRadio } from '../../test-utils/checkInFixtures';
+import {
+  CREEK_BOTTOM,
+  CREEK_STAND,
+  HARVEST_PIN as PIN,
+  HarvestProviders,
+  harvestSetup,
+  type HarvestSetup,
+} from '../../test-utils/harvestFixtures';
 import { createMigratedTestDatabase } from '../../test-utils/nodeSqlite';
-import { HarvestRadioContext, type HarvestRadio } from '../HarvestRadio';
 import { HarvestSheet } from '../HarvestSheet';
 import { listHarvests } from '../harvests';
+import { SHARE_COPY } from '../ShareChoice';
 
 let mockDb: SqlDatabase;
 jest.mock('expo-sqlite', () => ({ useSQLiteContext: () => mockDb }));
-
-const PIN = { lat: 46.358, lon: -94.2 };
-const CREEK_STAND = 41;
-/** Where the phone puts Creek Stand (placeAt in the app): Creek Bottom on North Farm. */
-const CREEK_BOTTOM: ZoneWhere = { propertyId: 2, zoneId: 9 };
 
 beforeEach(async () => {
   mockDb = await createMigratedTestDatabase();
 });
 
-/** Checked in at Creek Stand in a club, with the real sharer over a radio that records sends. */
-function setup(policy: LocationPolicy, showExact = false) {
-  const privacy = new LocationPrivacy({ policy, showExact });
-  const sent: AppMessage[] = [];
-  const client = {
-    myNodeNum: 0x1234,
-    sendAppMessage: (message: AppMessage) => {
-      sent.push(message);
-      return { id: 1, result: Promise.resolve({ status: 'sent' }) };
-    },
-  } as unknown as MeshClient;
-  const base = checkedInRadio('club', {
-    mode: CheckInMode.Stand,
-    standId: CREEK_STAND,
-    pin: PIN,
-  });
-  const checkInRadio: CheckInRadio = {
-    ...base,
-    sharing: {
-      privacy,
-      share: null,
-      policyWaiting: false,
-      current: base.checkIns.current,
-      on: () => () => undefined,
-    },
-  };
-  const harvestRadio: HarvestRadio = {
-    sharer: new HarvestSharer(
-      { client },
-      { privacy, checkIns: base.checkIns, zoneOf: () => CREEK_BOTTOM },
-    ),
-    audience: 'club',
-    channelOf: () => 0,
-    names: { zone: (id) => (id === CREEK_BOTTOM.zoneId ? 'Creek Bottom' : undefined) },
-  };
-  return { privacy, sent, checkInRadio, harvestRadio };
-}
+/** Checked in at Creek Stand in a club whose plan is on, under the club's `policy`. */
+const setup = (policy: LocationPolicy, showExact = false) => harvestSetup({ policy, showExact });
 
-async function show({ checkInRadio, harvestRadio }: ReturnType<typeof setup>) {
+async function show(s: HarvestSetup) {
   await render(
-    <CheckInRadioContext.Provider value={checkInRadio}>
-      <HarvestRadioContext.Provider value={harvestRadio}>
-        <HarvestSheet visible onClose={() => undefined} />
-      </HarvestRadioContext.Provider>
-    </CheckInRadioContext.Provider>,
+    <HarvestProviders setup={s}>
+      <HarvestSheet visible onClose={() => undefined} />
+    </HarvestProviders>,
   );
 }
 
@@ -142,5 +99,37 @@ describe('Log a harvest under Zone only', () => {
     const share = await shareDeer(s.sent);
     expect(share).toMatchObject({ standId: CREEK_STAND, pin: PIN });
     expect(share).not.toHaveProperty('share');
+  });
+});
+
+describe('Log a harvest: who it can be shared with', () => {
+  const tabs = () =>
+    ['Private', 'Party', 'Club'].filter((name) => screen.queryByRole('tab', { name }) !== null);
+
+  it('offers Party and Club in a club with a party and its plan on', async () => {
+    await show(harvestSetup());
+    expect(tabs()).toEqual(['Private', 'Party', 'Club']);
+  });
+
+  it('offers no Club once the club plan has lapsed', async () => {
+    await show(harvestSetup({ plan: false }));
+    expect(tabs()).toEqual(['Private', 'Party']);
+  });
+
+  it('offers no Party without a party', async () => {
+    await show(harvestSetup({ party: false }));
+    expect(tabs()).toEqual(['Private', 'Club']);
+  });
+
+  it('with neither, only saves it privately and never says it was shared', async () => {
+    const s = harvestSetup({ audience: 'party', party: false });
+    await show(s);
+    expect(tabs()).toEqual([]);
+    expect(screen.getByText(SHARE_COPY.noOne)).toBeTruthy();
+    await fireEvent.press(screen.getByRole('button', { name: /^Deer/ }));
+    await fireEvent.press(screen.getByRole('button', { name: /^Save harvest/ }));
+    expect(await screen.findByText('Saved on this phone. Only you can see it.')).toBeTruthy();
+    expect(s.sent).toHaveLength(0);
+    expect((await listHarvests(mockDb))[0]).toMatchObject({ sharedWith: 'none' });
   });
 });

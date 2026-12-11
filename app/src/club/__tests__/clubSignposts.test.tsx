@@ -22,7 +22,8 @@ import { clubCopy } from '../copy';
 import { JoinClubScreen } from '../JoinClubScreen';
 import { MEMBER_SEARCH_FROM, searchMembers, type LocalMember } from '../members';
 import { MembersScreen } from '../MembersScreen';
-import { MEMBERS_ROUTE } from '../routes';
+import { boardCopy } from '../../board/copy';
+import { BOARD_ROUTE, MEMBERS_ROUTE } from '../routes';
 import { loadClubs } from '../store';
 import { joinClubFromLink, syncClub } from '../sync';
 
@@ -45,7 +46,9 @@ const OTHERS = [
 ];
 
 /** A phone that joined the club from its Club QR code, then synced while signed in. */
-async function syncedClub(options: { admin?: boolean; others?: typeof OTHERS } = {}) {
+async function syncedClub(
+  options: { admin?: boolean; others?: typeof OTHERS; featuresUntil?: string } = {},
+) {
   const online = fakeClubApi({ featuresUntil: '2027-09-01T00:00:00.000Z', ...options });
   const setup = await clubWrapper(
     { session: fakeSession(true), api: online, secrets: memorySecureStorage() },
@@ -121,6 +124,47 @@ describe('Club tab rows', () => {
       pathname: MEMBERS_ROUTE,
       params: { clubId: CLUB_ID },
     });
+  });
+});
+
+/** The club's plan ran out before NOW: club features are paused. */
+const LAPSED = '2026-11-01T00:00:00.000Z';
+const boardRow = () =>
+  screen.queryByRole('button', { name: `${boardCopy.title}. ${boardCopy.entryHint}` });
+
+describe('Clubhouse board row', () => {
+  it('shows for a club admin while the plan is on, and opens Board mode', async () => {
+    const { wrap } = await syncedClub({ admin: true });
+    await render(wrap(<ClubSection now={() => NOW} />));
+    await screen.findByText(copy.memberCount(1));
+    await fireEvent.press(boardRow()!);
+    expect(router.push).toHaveBeenCalledWith(BOARD_ROUTE);
+  });
+
+  it('shows for the admin offline too: the plan is the one cached at the last sync', async () => {
+    const { db } = await syncedClub({ admin: true });
+    const { offline, wrap } = await offlineWrap(db);
+    await render(wrap(<ClubSection now={() => NOW} />));
+    await waitFor(() => expect(offline.listMyClubs).toHaveBeenCalled());
+    expect(boardRow()).toBeTruthy();
+  });
+
+  it('never shows for a member, plan on', async () => {
+    const { wrap } = await syncedClub();
+    await render(wrap(<ClubSection now={() => NOW} />));
+    await screen.findByText(copy.memberCount(1));
+    expect(boardRow()).toBeNull();
+    expect(screen.queryByText(boardCopy.title)).toBeNull();
+  });
+
+  it('does not show for an admin once the plan has lapsed, nor for a member', async () => {
+    for (const admin of [true, false]) {
+      const { wrap } = await syncedClub({ admin, featuresUntil: LAPSED });
+      const { unmount } = await render(wrap(<ClubSection now={() => NOW} />));
+      expect(await screen.findByText(copy.featuresClosed)).toBeTruthy();
+      expect(boardRow()).toBeNull();
+      await unmount();
+    }
   });
 });
 

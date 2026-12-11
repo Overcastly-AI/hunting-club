@@ -6,7 +6,14 @@ import { NOT_ONE_LINE_NAMES } from '@huntclub/shared/testing';
 import { migrate } from '../../db/migrate';
 import { migrations } from '../../db/migrations';
 import { createMigratedTestDatabase, createTestDatabase } from '../../test-utils/nodeSqlite';
-import { EMPTY_DRAFT, draftProblem, harvestFromDraft, harvestToShare, shareChoices } from '../form';
+import {
+  EMPTY_DRAFT,
+  draftProblem,
+  harvestFromDraft,
+  harvestToShare,
+  shareChoices,
+  shareTargets,
+} from '../form';
 import { shareHarvest, type HarvestRadio } from '../HarvestRadio';
 import { insertHarvest, listHarvests, markShared, type NewHarvest } from '../harvests';
 
@@ -71,9 +78,19 @@ describe('harvest form', () => {
     });
   });
 
-  it('offers Club sharing only to club members', () => {
-    expect(shareChoices('party')).toEqual(['none', 'party']);
-    expect(shareChoices('club')).toEqual(['none', 'party', 'club']);
+  it('offers Party only with a party, and Club only to club members while the plan is on', () => {
+    const targets = (audience: 'party' | 'club', hasParty: boolean, clubPlanOn: boolean) =>
+      shareTargets({ audience, hasParty, clubPlanOn });
+    expect(targets('party', true, false)).toEqual(['party']);
+    expect(targets('party', true, true)).toEqual(['party']);
+    expect(targets('club', true, true)).toEqual(['party', 'club']);
+    expect(targets('club', false, true)).toEqual(['club']);
+    expect(targets('club', true, false)).toEqual(['party']);
+    // Neither a party nor a club plan: nothing to share with, so it can only stay private.
+    expect(targets('party', false, false)).toEqual([]);
+    expect(targets('club', false, false)).toEqual([]);
+    expect(shareChoices([])).toEqual(['none']);
+    expect(shareChoices(['party', 'club'])).toEqual(['none', 'party', 'club']);
   });
 
   it('shares species, sex, where and the note', () => {

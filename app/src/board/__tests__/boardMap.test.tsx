@@ -31,7 +31,7 @@ async function renderBoard(ground = SCREENSHOT_GROUND) {
     <ClubEntitlementContext.Provider value={SCREENSHOT_ENTITLEMENT}>
       <ClubGroundContext.Provider value={ground}>
         <BoardRadioContext.Provider value={standInBoard(SCREENSHOT_NOW)}>
-          <BoardScreen />
+          <BoardScreen onLeave={() => undefined} />
         </BoardRadioContext.Provider>
       </ClubGroundContext.Provider>
     </ClubEntitlementContext.Provider>,
