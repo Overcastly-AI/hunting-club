@@ -6,10 +6,10 @@ import { SERVICE } from '@huntclub/club-data';
 import {
   APP_FEATURE_LEVEL,
   CLUB_PRICING,
-  CLOCK_SKEW_MS,
   CLUBS_PER_USER_MAX,
   DATE_PROBLEMS,
   GEOCODE,
+  HARVEST_CLOCK_SKEW_MS,
   INVITE_DAYS_MAX,
   MINUTE_MS,
   MAP_PACK_PROPERTY,
@@ -345,7 +345,9 @@ describe('input rules on names and dates (refused on the way in, stored data sti
 
   it('refuses a harvest dated ahead of its clock, on create and update', async () => {
     const harvests = `/clubs/${oak()}/harvests`;
-    const ahead = new Date(w.clock.now().getTime() + CLOCK_SKEW_MS + MINUTE_MS).toISOString();
+    const ahead = new Date(
+      w.clock.now().getTime() + HARVEST_CLOCK_SKEW_MS + MINUTE_MS,
+    ).toISOString();
     refused(
       await call('POST', harvests, { as: 'max', body: { species: 'Deer', harvestedAt: ahead } }),
       DATE_PROBLEMS.harvestAhead,

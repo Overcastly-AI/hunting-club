@@ -1,6 +1,6 @@
 // Date bounds on what clients send: one rule for the club API (with its injected clock) and the
 // forms. Only inputs are held to them; stored dates are read as they are.
-import { DAY_MS, MINUTE_MS } from './time';
+import { DAY_MS, HOUR_MS, MINUTE_MS } from './time';
 
 /**
  * How far ahead of the checking clock a sender's clock may run (a phone set a few minutes fast,
@@ -8,15 +8,22 @@ import { DAY_MS, MINUTE_MS } from './time';
  */
 export const CLOCK_SKEW_MS = 15 * MINUTE_MS;
 
+/**
+ * How far ahead of the club API's clock a harvest may be dated. Wider than CLOCK_SKEW_MS: a
+ * harvest is stamped by the phone's own clock, offline, and may reach the club long after, so a
+ * phone set fast must not have it refused for good. A day still refuses a date typed far ahead.
+ */
+export const HARVEST_CLOCK_SKEW_MS = 24 * HOUR_MS;
+
 /** How long a new member invite can stay valid, in days: the web admin offers these, the first by default. */
 export const INVITE_DAYS = [7, 14, 30] as const;
 
 /** The longest an invite may stay valid, in days: the longest one offered. */
 export const INVITE_DAYS_MAX = Math.max(...INVITE_DAYS);
 
-/** True when `iso` is no later than `now` (with CLOCK_SKEW_MS for the sender's clock). */
-export const isNotFuture = (iso: string, now: Date): boolean =>
-  Date.parse(iso) <= now.getTime() + CLOCK_SKEW_MS;
+/** True when `iso` is no later than `now`, give or take `skewMs` (the sender's clock). */
+export const isNotFuture = (iso: string, now: Date, skewMs = CLOCK_SKEW_MS): boolean =>
+  Date.parse(iso) <= now.getTime() + skewMs;
 
 /** True when an invite expiring at `expiresAt` stays valid at most INVITE_DAYS_MAX from `now`. */
 export const isInviteExpiryInReach = (expiresAt: string, now: Date): boolean =>

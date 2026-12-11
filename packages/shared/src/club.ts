@@ -10,7 +10,12 @@
 // before a rule still loads.
 import { z } from 'zod';
 import { CLUB_NAME_MAX, PLACE_NAME_MAX, PROPERTY_ACRES_MAX } from './limits';
-import { DATE_PROBLEMS, isInviteExpiryInReach, isNotFuture } from './dateBounds';
+import {
+  DATE_PROBLEMS,
+  HARVEST_CLOCK_SKEW_MS,
+  isInviteExpiryInReach,
+  isNotFuture,
+} from './dateBounds';
 import { zoneShapeSchema, propertyLineSchema } from './propertyLine';
 import {
   displayNameSchema,
@@ -495,9 +500,9 @@ export const HarvestUpdateSchema = z
   .refine(hasLatLonPair, LAT_LON_PAIR_MESSAGE);
 export type HarvestUpdate = z.input<typeof HarvestUpdateSchema>;
 
-/** A harvest date sent is not ahead of `now` (beyond the sender's clock skew, dateBounds.ts). */
+/** A harvest date sent is not ahead of `now` (beyond HARVEST_CLOCK_SKEW_MS, dateBounds.ts). */
 const harvestedBy = (now: Date) => (h: { harvestedAt?: string | undefined }) =>
-  h.harvestedAt === undefined || isNotFuture(h.harvestedAt, now);
+  h.harvestedAt === undefined || isNotFuture(h.harvestedAt, now, HARVEST_CLOCK_SKEW_MS);
 const HARVEST_AHEAD = { message: DATE_PROBLEMS.harvestAhead, path: ['harvestedAt'] };
 
 /** HarvestCreateSchema as of `now` (the caller's clock): the harvest is not dated ahead. */

@@ -20,6 +20,7 @@ import {
 import {
   CLOCK_SKEW_MS,
   DATE_PROBLEMS,
+  HARVEST_CLOCK_SKEW_MS,
   INVITE_DAYS,
   INVITE_DAYS_MAX,
   isInviteExpiryInReach,
@@ -92,11 +93,12 @@ describe('single-line names', () => {
 });
 
 describe('notes', () => {
-  it('keep their line breaks but refuse other control characters', () => {
+  it('keep their line breaks and tabs but refuse other control characters', () => {
     expect(notesSchema.parse('Big 8.\nNear the creek.\r\nDragged out.')).toBe(
       'Big 8.\nNear the creek.\r\nDragged out.',
     );
-    for (const notes of ['a\u0000b', 'a\u001b[2Jb', 'a\tb', 'a\u0085b']) {
+    expect(notesSchema.parse('Spot\tCount\n8\t2')).toBe('Spot\tCount\n8\t2');
+    for (const notes of ['a\u0000b', 'a\u001b[2Jb', 'a\u000bb', 'a\u0085b']) {
       expect(problem(notesSchema, notes)).toBe(TEXT_PROBLEMS.notes);
     }
   });
@@ -133,10 +135,13 @@ describe('date bounds', () => {
     const create = (ms: number) =>
       problem(harvestCreateSchemaAt(now), { species: 'Deer', harvestedAt: at(ms) });
     expect(create(-30 * DAY_MS)).toBeNull();
-    expect(create(CLOCK_SKEW_MS)).toBeNull();
-    expect(create(CLOCK_SKEW_MS + MINUTE_MS)).toBe(DATE_PROBLEMS.harvestAhead);
+    // A phone set fast stamps its harvests ahead and may sync them much later: a day's allowance.
+    expect(HARVEST_CLOCK_SKEW_MS).toBeGreaterThan(CLOCK_SKEW_MS);
+    expect(create(CLOCK_SKEW_MS + MINUTE_MS)).toBeNull();
+    expect(create(HARVEST_CLOCK_SKEW_MS)).toBeNull();
+    expect(create(HARVEST_CLOCK_SKEW_MS + MINUTE_MS)).toBe(DATE_PROBLEMS.harvestAhead);
     const update = harvestUpdateSchemaAt(now);
-    expect(problem(update, { harvestedAt: at(DAY_MS) })).toBe(DATE_PROBLEMS.harvestAhead);
+    expect(problem(update, { harvestedAt: at(2 * DAY_MS) })).toBe(DATE_PROBLEMS.harvestAhead);
     // A patch without a date (sharing, unsharing) is not about the date.
     expect(problem(update, { shared: false })).toBeNull();
     expect(isNotFuture(at(0), now)).toBe(true);

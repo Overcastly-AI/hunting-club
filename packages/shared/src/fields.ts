@@ -36,13 +36,13 @@ export const trimmedText = (max: number) => z.string().trim().min(1).max(max);
  */
 export const TEXT_PROBLEMS = {
   singleLine: 'Use one line, with no line breaks or hidden control characters.',
-  notes: 'Notes can have line breaks, but no hidden control characters.',
+  notes: 'Notes can have line breaks and tabs, but no hidden control characters.',
 } as const;
 
 /** Control characters (C0, DEL, C1) and the Unicode line and paragraph separators. */
 const LINE_BREAK_OR_CONTROL = /[\p{Cc}\p{Zl}\p{Zp}]/u;
-/** Control characters but the two line breaks (\n, \r) notes may hold. */
-const CONTROL_BUT_LINE_BREAK = /(?![\n\r])\p{Cc}/u;
+/** Control characters but the line breaks (\n, \r) and tab notes may hold. */
+const CONTROL_BUT_LINE_BREAK = /(?![\t\n\r])\p{Cc}/u;
 
 /**
  * A name a client sends (a club, property, zone or stand name, a species): trimmedText on one
@@ -57,7 +57,7 @@ export const singleLineText = (max: number) =>
 /** Free-text notes as stored: trimmed, at most NOTES_MAX characters after trimming. */
 export const storedNotesSchema = z.string().trim().max(NOTES_MAX);
 
-/** Notes a client sends: storedNotesSchema, line breaks kept, no other control character. */
+/** Notes a client sends: storedNotesSchema, line breaks and tabs kept, no other control character. */
 export const notesSchema = storedNotesSchema.refine((text) => !CONTROL_BUT_LINE_BREAK.test(text), {
   message: TEXT_PROBLEMS.notes,
 });

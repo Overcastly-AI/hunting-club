@@ -51,7 +51,7 @@ describe('harvest form', () => {
       expect(draftProblem({ ...EMPTY_DRAFT, species })).toBe(TEXT_PROBLEMS.singleLine);
     }
     const notes = (text: string) => draftProblem({ ...EMPTY_DRAFT, species: 'Deer', notes: text });
-    expect(notes('Big 8.\nBy the creek.')).toBeNull();
+    expect(notes('Big 8.\nBy the creek.\tDragged 200 yd.')).toBeNull();
     expect(notes('Big 8.\u0000')).toBe(TEXT_PROBLEMS.notes);
   });
 
