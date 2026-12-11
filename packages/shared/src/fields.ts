@@ -94,11 +94,18 @@ const polygonRingsSchema = z.array(ringSchema).max(SHAPE_LIMITS.rings, {
   message: `a polygon can have up to ${SHAPE_LIMITS.rings} rings`,
 });
 
+type ShapeCoordinates = { type: 'Polygon' | 'MultiPolygon'; coordinates: unknown[][] };
+
+/** Every ring of a shape as sent (each part's outer ring and holes), empty ones included. */
+export const shapeRingsAsSent = (polygon: ShapeCoordinates): unknown[][] =>
+  (polygon.type === 'Polygon'
+    ? [polygon.coordinates]
+    : (polygon.coordinates as unknown[][][])
+  ).flat();
+
 /** Every position in a shape, every ring and part counted. */
-const positionCount = (polygon: { type: 'Polygon' | 'MultiPolygon'; coordinates: unknown[][] }) =>
-  (polygon.type === 'Polygon' ? [polygon.coordinates] : (polygon.coordinates as unknown[][][]))
-    .flat()
-    .reduce((sum, ring) => sum + ring.length, 0);
+const positionCount = (polygon: ShapeCoordinates) =>
+  shapeRingsAsSent(polygon).reduce((sum, ring) => sum + ring.length, 0);
 
 /**
  * A GeoJSON Polygon or MultiPolygon (property lines, zones): strict objects of in-range

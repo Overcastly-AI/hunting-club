@@ -1,8 +1,8 @@
 // Port of supabase/tests/database/20_club_members.test.sql: the roster, the
 // profile/role guard and the keep-one-admin rule.
-import { APP_FEATURE_LEVEL } from '@huntclub/shared';
+import { APP_FEATURE_LEVEL, DATE_PROBLEMS, GUEST_PASS_DAYS_MAX } from '@huntclub/shared';
 import { ANONYMOUS, SERVICE } from '../index';
-import { World, expectCode, profile } from '../testing/world';
+import { World, expectCode, profile, refusal } from '../testing/world';
 
 let w: World;
 beforeAll(async () => {
@@ -141,4 +141,54 @@ it('a member can leave the club', async () => {
 
 it('anonymous users cannot read rosters', async () => {
   await expectCode(w.data.listMembers(ANONYMOUS, oak()), 'not_authenticated');
+});
+
+describe('a guest pass ends at most a year ahead (stored ones read as they are)', () => {
+  // A world of its own: the tests above change who is an admin.
+  let g: World;
+  beforeAll(async () => {
+    g = await World.seedTwoClubs();
+  });
+  afterAll(() => g.destroy());
+  const club = () => g.club('Oak Ridge');
+  const tooLong = { code: 'invalid', message: DATE_PROBLEMS.guestPassTooLong };
+  const gus = async () =>
+    (await g.data.listMembers(SERVICE, club())).find((m) => m.userId === g.user('gus'))!;
+
+  it('an admin may set or add one up to a year ahead, and no later', async () => {
+    const before = (await gus()).expiresAt;
+    const late = g.clock.inDays(GUEST_PASS_DAYS_MAX + 1);
+    expect(
+      await refusal(
+        g.data.setMemberAccess(g.as('ada'), club(), g.user('gus'), {
+          role: 'guest',
+          expiresAt: late,
+        }),
+      ),
+    ).toEqual(tooLong);
+    expect(
+      await refusal(
+        g.data.addMember(g.as('ada'), club(), {
+          userId: g.user('cal'),
+          ...profile('cal'),
+          role: 'guest',
+          expiresAt: late,
+        }),
+      ),
+    ).toEqual(tooLong);
+    expect((await gus()).expiresAt).toBe(before);
+    const year = g.clock.inDays(GUEST_PASS_DAYS_MAX);
+    const set = await g.data.setMemberAccess(g.as('ada'), club(), g.user('gus'), {
+      role: 'guest',
+      expiresAt: year,
+    });
+    expect(set.expiresAt).toBe(year);
+  });
+
+  it('a guest pass stored further ahead is still read', async () => {
+    await g.storeMemberFields(club(), g.user('gus'), { expiresAt: '2099-01-01T00:00:00.000Z' });
+    expect((await gus()).expiresAt).toBe('2099-01-01T00:00:00.000Z');
+    // Gus still reads the club as a member of it.
+    expect((await g.data.listMembers(g.as('gus'), club())).length).toBeGreaterThan(0);
+  });
 });

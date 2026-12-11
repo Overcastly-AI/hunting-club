@@ -13,6 +13,7 @@ import { CLUB_NAME_MAX, PLACE_NAME_MAX, PROPERTY_ACRES_MAX } from './limits';
 import {
   DATE_PROBLEMS,
   HARVEST_CLOCK_SKEW_MS,
+  isGuestPassEndInReach,
   isInviteExpiryInReach,
   isNotFuture,
 } from './dateBounds';
@@ -182,6 +183,19 @@ const onlyGuestsExpire = (m: { role?: string; expiresAt?: string | undefined }) 
   m.expiresAt === undefined || m.role === 'guest';
 const ONLY_GUESTS_EXPIRE = { message: 'only guest memberships can expire', path: ['expiresAt'] };
 
+/**
+ * The refinement that holds a guest pass's end (`field`: a member's `expiresAt`, an invite's
+ * `memberExpiresAt`) within GUEST_PASS_DAYS_MAX of `now` (dateBounds.ts). Inputs only: stored
+ * memberships and invites are read as they are.
+ */
+const guestPassInReach = <K extends string>(
+  now: Date,
+  field: K,
+): [(i: { [F in K]?: string | undefined }) => boolean, { message: string; path: string[] }] => [
+  (i) => i[field] === undefined || isGuestPassEndInReach(i[field]!, now),
+  { message: DATE_PROBLEMS.guestPassTooLong, path: [field] },
+];
+
 export const MemberSchema = z
   .object({
     clubId: idSchema,
@@ -211,6 +225,10 @@ export const MemberAccessUpdateSchema = z
   .refine(onlyGuestsExpire, ONLY_GUESTS_EXPIRE);
 export type MemberAccessUpdate = z.input<typeof MemberAccessUpdateSchema>;
 
+/** MemberAccessUpdateSchema as of `now` (the club API's clock): a guest pass ends within reach. */
+export const memberAccessUpdateSchemaAt = (now: Date) =>
+  MemberAccessUpdateSchema.refine(...guestPassInReach(now, 'expiresAt'));
+
 /** Admin adds someone to the roster directly. */
 export const MemberAddSchema = z
   .strictObject({
@@ -221,6 +239,10 @@ export const MemberAddSchema = z
   })
   .refine(onlyGuestsExpire, ONLY_GUESTS_EXPIRE);
 export type MemberAdd = z.input<typeof MemberAddSchema>;
+
+/** MemberAddSchema as of `now` (the club API's clock): a guest pass ends within reach. */
+export const memberAddSchemaAt = (now: Date) =>
+  MemberAddSchema.refine(...guestPassInReach(now, 'expiresAt'));
 
 /** The joining user's profile when redeeming an invite. */
 export const MemberJoinSchema = z.strictObject({
@@ -322,7 +344,7 @@ export type InviteCreate = z.input<typeof InviteCreateSchema>;
 
 /**
  * InviteCreateSchema as of `now` (the caller's clock): the invite and its guest pass end later,
- * and the invite within INVITE_DAYS_MAX (dateBounds.ts).
+ * the invite within INVITE_DAYS_MAX and the guest pass within GUEST_PASS_DAYS_MAX (dateBounds.ts).
  */
 export const inviteCreateSchemaAt = (now: Date) =>
   InviteCreateSchema.refine((i) => Date.parse(i.expiresAt) > now.getTime(), {
@@ -339,7 +361,8 @@ export const inviteCreateSchemaAt = (now: Date) =>
         message: 'the guest pass must expire in the future',
         path: ['memberExpiresAt'],
       },
-    );
+    )
+    .refine(...guestPassInReach(now, 'memberExpiresAt'));
 
 // Places: properties, zones and stands -------------------------------------------------------
 

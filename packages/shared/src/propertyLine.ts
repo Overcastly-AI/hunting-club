@@ -1,11 +1,12 @@
 // The shape rules for drawn polygons: one source for the club API (which refuses a bad property
 // line in the club create and update requests, and a bad zone in the zone requests, club.ts) and
-// the web admin's draw tool (which says why first). A shape is a GeoJSON Polygon or
-// MultiPolygon; each outer ring is checked. Every shape needs enough corners and sides that do
-// not cross; a property line must also be big enough to be a property and small enough for a
-// map pack.
+// the web admin's draw tool (which says why first). A stored shape is a GeoJSON Polygon or
+// MultiPolygon, holes allowed, and each outer ring is read and checked; a shape sent to the club
+// API is one outline (ONE_OUTLINE: the editors draw one ring). Every shape needs enough corners
+// and sides that do not cross; a property line must also be big enough to be a property and
+// small enough for a map pack.
 import { z } from 'zod';
-import { polygonSchema, type Polygon } from './fields';
+import { polygonSchema, shapeRingsAsSent, type Polygon } from './fields';
 import { SHAPE_LIMITS } from './limits';
 import { BASEMAP_IDS, estimateClubPack, midpoint, pointsBounds, type Ring } from './maps';
 
@@ -298,12 +299,31 @@ export function propertyLineProblem(polygon: Shape): PropertyLineProblem | null 
 /** Why a zone is refused, or null when it is a good one (the shape rule alone). */
 export const zoneShapeProblem = (polygon: Shape): ShapeProblem | null => shapeProblem(polygon);
 
-/** A schema for a drawn shape that refuses what `problem` refuses, in `words`. */
+/**
+ * The club API takes one outline per shape: no holes and no second part. No editor draws either
+ * (drawnPolygon is one ring), and neither has a rule of its own (a hole crossing itself or lying
+ * outside its ring, parts sharing ground and counting acres twice), so both are refused on the
+ * way in. Shapes stored before are read as they are, and the acreage helpers still read them.
+ */
+export const ONE_OUTLINE = {
+  problem: 'Draw one outline with no holes or separate parts.',
+  /** Whether a shape is at most one ring in all (none is the corner rule's to refuse). */
+  holds: (polygon: Polygon) => shapeRingsAsSent(polygon).length <= 1,
+} as const;
+
+/**
+ * A schema for a drawn shape sent to the club API: one outline (ONE_OUTLINE), and not what
+ * `problem` refuses, in `words`. The words never repeat what was sent.
+ */
 const shapeSchema = <P extends string>(
   problem: (polygon: Shape) => P | null,
   words: Record<P, string>,
 ) =>
   polygonSchema.superRefine((polygon, ctx) => {
+    if (!ONE_OUTLINE.holds(polygon)) {
+      ctx.addIssue({ code: 'custom', message: ONE_OUTLINE.problem });
+      return;
+    }
     const found = problem(polygon);
     if (found) ctx.addIssue({ code: 'custom', message: words[found] });
   });
