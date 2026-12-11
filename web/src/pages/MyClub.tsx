@@ -2,6 +2,8 @@ import { overdueAt } from '@huntclub/core';
 import {
   chromePinned,
   DESKTOP_MEDIA,
+  MAP_STYLE_ATTRIBUTE,
+  THEME_ATTRIBUTE,
   mapChrome,
   openMapInsets,
   sheetCovers,
@@ -106,6 +108,7 @@ import {
 } from '@huntclub/ui/components/empty';
 import { Popover, PopoverContent, PopoverTrigger } from '@huntclub/ui/components/popover';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@huntclub/ui/components/tooltip';
+import { PortalTheme } from '@huntclub/ui/lib/portalTheme';
 import { focusRing } from '@huntclub/ui/lib/styles';
 import { cn } from '@huntclub/ui/lib/utils';
 import {
@@ -148,7 +151,7 @@ import { LabelledField, useFirstInvalidFocus } from '../components/LabelledField
 import { ZoneFixNote } from '../components/ZoneFixNote';
 import { PAGE_COLUMN } from '../shell/layout';
 import { formatWeekday } from '../format';
-import { useClubBasemap } from '../map/basemap';
+import { useClubBasemap, useMapDrawing, useSurfaceTheme } from '../map/basemap';
 import { startPlanStep } from './Billing';
 import { ZoneFields } from '../map/ZoneFields';
 import { clubMapPlace, clubPanel, clubViewGrid, panelSection, sectionHead } from '../map/classes';
@@ -401,6 +404,12 @@ function ClubView(props: { api: ClubApi; club: Club; created: boolean }) {
   const facts = clubFacts(club, loaded);
   // The shared club-map picture: the layer choices this browser made last, kept across reloads.
   const { layers, setLayers, packs, saved: savedBasemaps } = useClubBasemap(loaded.mapPacks);
+  // The sheet and a stand's drawer rise over the map: in its night style's theme, as the map's
+  // own chrome is (UI Director, 2026-12-11). The desktop's side panel sits beside the map, in the
+  // page's theme.
+  const surfaces = useSurfaceTheme(layers).theme;
+  // How the map draws, for the map key's marks.
+  const drawing = useMapDrawing(layers);
   // The stand whose details are open (tapped on the map).
   const [standId, setStandId] = useState<string | null>(null);
   const stand = stands.find((s) => s.id === standId) ?? null;
@@ -827,7 +836,7 @@ function ClubView(props: { api: ClubApi; club: Club; created: boolean }) {
               admin={canDraw}
             />
             {canDraw ? <ClubCodes api={props.api} /> : null}
-            <MapKey />
+            <MapKey drawing={drawing} />
           </>
         )}
       </Loadable>
@@ -961,18 +970,21 @@ function ClubView(props: { api: ClubApi; club: Club; created: boolean }) {
             // At full only the grabber heads it: the tab bar's page already names the club.
             fullSummary={edit !== null}
             reveal={reveal}
+            theme={surfaces}
           >
             {panel}
           </MapSheet>
         )}
-        <StandDrawer
-          stand={stand}
-          onClose={() => setStandId(null)}
-          zones={loaded.zones}
-          harvests={loaded.harvests}
-          members={loaded.members}
-          onEdit={canDraw ? startStand : undefined}
-        />
+        <PortalTheme.Provider value={wide ? null : surfaces}>
+          <StandDrawer
+            stand={stand}
+            onClose={() => setStandId(null)}
+            zones={loaded.zones}
+            harvests={loaded.harvests}
+            members={loaded.members}
+            onEdit={canDraw ? startStand : undefined}
+          />
+        </PortalTheme.Provider>
       </section>
     </EditSlotsContext.Provider>
   );
@@ -1218,12 +1230,15 @@ function PlaceRow(props: {
 
 /**
  * The map key: what each mark on the map means, folded away under one row so the panel keeps
- * its room. The marks are the map's own (PropertyLine, ZoneShape, StandMarker), so they match.
+ * its room. The marks are the map's own (PropertyLine, ZoneShape, StandMarker), drawn as the map
+ * draws them: on its style's ground, in its theme and picture (Red light's reds), so they match.
  */
-function MapKey() {
+function MapKey(props: { drawing: ReturnType<typeof useMapDrawing> }) {
+  const { drawing } = props;
   const swatch = (children: ReactNode) => (
     <svg
-      className="shrink-0 rounded-sm bg-(color:--color-map-ground)"
+      {...{ [THEME_ATTRIBUTE]: drawing.theme, [MAP_STYLE_ATTRIBUTE]: drawing.style }}
+      className="shrink-0 rounded-sm bg-(--map-style-ground)"
       width={48}
       height={32}
       viewBox="0 0 48 32"
@@ -1240,7 +1255,11 @@ function MapKey() {
     );
   const rows: { key: string; mark: ReactNode; label: string }[] = [
     { key: 'line', mark: swatch(<PropertyLine d="M4 26 L16 6 L44 10" />), label: 'Property line' },
-    { key: 'zone', mark: swatch(<ZoneShape d="M6 6 H42 V26 H6 Z" />), label: 'Club zone' },
+    {
+      key: 'zone',
+      mark: swatch(<ZoneShape d="M6 6 H42 V26 H6 Z" zone={drawing.picture.zone} />),
+      label: 'Club zone',
+    },
     { key: 'stand', mark: marker(false), label: 'Stand' },
     { key: 'selected', mark: marker(true), label: 'Stand you opened' },
   ];

@@ -3,6 +3,7 @@ import type { ComponentProps } from 'react';
 import { cn } from '../lib/utils';
 import { focusChosenRadio } from '../lib/focus';
 import { usePortalContainer } from '../lib/modal';
+import { usePortalTheme } from '../lib/portalTheme';
 import { floatingMotion, floatingSurface } from '../lib/styles';
 
 /**
@@ -32,6 +33,7 @@ export function PopoverContent({
   return (
     <PopoverPrimitive.Portal container={usePortalContainer()}>
       <PopoverPrimitive.Content
+        {...usePortalTheme()}
         data-slot="popover-content"
         align={align}
         sideOffset={sideOffset}

@@ -34,6 +34,7 @@ import {
   type PlacedMapLabels,
   type Rect,
   type StandLabelLayout,
+  type MapPicture,
   type ThemeName,
   FOOTER_ROW,
 } from '@huntclub/design';
@@ -151,6 +152,7 @@ import {
   TooltipProvider,
   TooltipTrigger,
 } from '@huntclub/ui/components/tooltip';
+import { PortalTheme } from '@huntclub/ui/lib/portalTheme';
 import { focusRing, hudSurface } from '@huntclub/ui/lib/styles';
 import { cn } from '@huntclub/ui/lib/utils';
 import {
@@ -198,7 +200,8 @@ import { STAND_ICON_COMPONENTS, standIcon } from '../components/standIcons';
 import { useElementSize, type Size } from '../components/useElementSize';
 import { useMediaQuery } from '@huntclub/ui/hooks/use-media-query';
 import { useMissingArchives } from '@huntclub/shared/useMissingArchives';
-import { useColorTheme, type ColorTheme } from '../theme/useColorTheme';
+import { useColorTheme } from '../theme/useColorTheme';
+import { useMapDrawing, useSurfaceTheme } from './basemap';
 import { BASEMAP_THUMBS } from './basemapThumbs';
 import { withClubLayers, type ClubDrawing } from './clubLayers';
 import {
@@ -660,7 +663,11 @@ export function ClubMap(props: {
   const frame = (): DOMRect | undefined => box.current?.getBoundingClientRect();
   // The map's theme: the chosen style's own (Night Scout, Red light), else the page's.
   const pageTheme = useColorTheme();
-  const theme = mapTheme(choices.styleTheme, pageTheme);
+  const drawing = useMapDrawing(choices);
+  const { theme } = drawing;
+  // The surfaces floating over it (the stack, the pill and its card, Layers, a legend, and what
+  // they portal out) in the night styles' own theme, else the page's (UI Director, 2026-12-11).
+  const surfaces = useSurfaceTheme(choices);
   // 3D (the UI Director's MapLibre brief, item 4): one tap tilts Hunt Hybrid onto the terrain
   // (`TILT`), on a map that pans and zooms with live layers, while nothing is being drawn or
   // moved. Tilted, MapLibre takes the gestures (the club drapes over the terrain, drawn as it is
@@ -942,243 +949,248 @@ export function ClubMap(props: {
   return (
     // Its own tooltips work wherever the map is drawn (the sign-in page has no shell).
     <TooltipProvider>
-      <div
-        ref={box}
-        data-slot={MAP_SLOTS.map}
-        data-moving={(moving && !props.pinned) || undefined}
-        data-covered={props.covered || undefined}
-        data-light={light || undefined}
-        data-interactive={interactive || undefined}
-        // Its ground in the style's own background until the tiles arrive (UI review 2026-12-09).
-        {...{ [MAP_STYLE_ATTRIBUTE]: mapStyleIdOf(choices, pageTheme) }}
-        className={cn(
-          mapBox,
-          // A map that pans and zooms owns every finger on it, on any layer and its chrome: a pinch
-          // zooms the map, never the page, and no drag scrolls the page.
-          interactive && 'touch-none [&_*]:touch-none',
-          props.className,
-        )}
-        // Focus reaching the chrome (Tab from the map) brings it back.
-        onFocus={(e) => {
-          if ((e.target as Element) !== surface.current) still();
-        }}
-        onPointerDownCapture={onFingerDown}
-        onPointerMoveCapture={onFingerMove}
-        onPointerUpCapture={onFingerUp}
-        onPointerCancelCapture={onFingerUp}
-        // A stand under a finger that pinched does not open (a click from a key still does).
-        onClickCapture={(e) => {
-          if (pinched.current && e.detail > 0) e.stopPropagation();
-        }}
-      >
-        {/* The ground: MapLibre's picture of the style and the club (Ground), and the map the
-            keys and a screen reader reach. Flat, it takes taps, drags, the wheel and the keys. */}
+      <PortalTheme.Provider value={surfaces.theme}>
         <div
-          ref={surface}
-          data-slot={MAP_SLOTS.ground}
+          ref={box}
+          data-slot={MAP_SLOTS.map}
+          data-moving={(moving && !props.pinned) || undefined}
+          data-covered={props.covered || undefined}
+          data-light={light || undefined}
+          data-interactive={interactive || undefined}
+          // Its ground in the style's own background until the tiles arrive (UI review 2026-12-09).
+          {...{ [MAP_STYLE_ATTRIBUTE]: drawing.style }}
+          // Everything floating over it in the surfaces' theme (its ground sets the map's own).
+          {...{ [THEME_ATTRIBUTE]: surfaces.theme }}
           className={cn(
-            'absolute inset-0 block',
-            (interactive || props.onMapClick) &&
-              !tilted &&
-              'cursor-crosshair touch-none outline-none focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring',
-            interactive && !tilted && 'cursor-grab active:cursor-grabbing',
+            mapBox,
+            // A map that pans and zooms owns every finger on it, on any layer and its chrome: a pinch
+            // zooms the map, never the page, and no drag scrolls the page.
+            interactive && 'touch-none [&_*]:touch-none',
+            props.className,
           )}
-          // A map with targets on it (stands, zone names) is a group of them, not a picture.
-          role={interactive ? 'application' : targets ? 'group' : 'img'}
-          // The club's marks on the ground (stands, names, your dot) in the map style's theme:
-          // Night Scout's dark tokens on a daylight page (UI review 2026-12-08), as the app's.
-          {...{ [THEME_ATTRIBUTE]: theme }}
-          data-zoom={projection?.view.zoom.toFixed(2)}
-          data-settled={settled}
-          // Where MapLibre draws the property lines and the lit-up zone, px (the shoot measures them).
-          data-line={
-            !tilted && projection && lines.length
-              ? ringsBox(
-                  lines.flatMap((line) => polygonRings(line)),
-                  projection,
-                )
-              : undefined
-          }
-          data-hot-zone={
-            !tilted && projection && hotZone
-              ? ringsBox(polygonRings(hotZone.boundary), projection)
-              : undefined
-          }
-          aria-label={
-            interactive && !tilted
-              ? `${props.label} Arrow keys move the map; plus and minus zoom in and out.`
-              : props.label
-          }
-          {...(tilted
-            ? {}
-            : interactive
-              ? { tabIndex: 0, onKeyDown, onPointerDown, onPointerMove, onPointerUp }
-              : props.onMapClick
-                ? { onPointerDown, onPointerUp }
-                : {})}
-          onPointerCancel={() => (drag.current = null)}
+          // Focus reaching the chrome (Tab from the map) brings it back.
+          onFocus={(e) => {
+            if ((e.target as Element) !== surface.current) still();
+          }}
+          onPointerDownCapture={onFingerDown}
+          onPointerMoveCapture={onFingerMove}
+          onPointerUpCapture={onFingerUp}
+          onPointerCancelCapture={onFingerUp}
+          // A stand under a finger that pinched does not open (a click from a key still does).
+          onClickCapture={(e) => {
+            if (pinched.current && e.detail > 0) e.stopPropagation();
+          }}
         >
+          {/* The ground: MapLibre's picture of the style and the club (Ground), and the map the
+            keys and a screen reader reach. Flat, it takes taps, drags, the wheel and the keys. */}
+          <div
+            ref={surface}
+            data-slot={MAP_SLOTS.ground}
+            className={cn(
+              'absolute inset-0 block',
+              (interactive || props.onMapClick) &&
+                !tilted &&
+                'cursor-crosshair touch-none outline-none focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring',
+              interactive && !tilted && 'cursor-grab active:cursor-grabbing',
+            )}
+            // A map with targets on it (stands, zone names) is a group of them, not a picture.
+            role={interactive ? 'application' : targets ? 'group' : 'img'}
+            // The club's marks on the ground (stands, names, your dot) in the map style's theme:
+            // Night Scout's dark tokens on a daylight page (UI review 2026-12-08), as the app's.
+            {...{ [THEME_ATTRIBUTE]: theme }}
+            data-zoom={projection?.view.zoom.toFixed(2)}
+            data-settled={settled}
+            // Where MapLibre draws the property lines and the lit-up zone, px (the shoot measures them).
+            data-line={
+              !tilted && projection && lines.length
+                ? ringsBox(
+                    lines.flatMap((line) => polygonRings(line)),
+                    projection,
+                  )
+                : undefined
+            }
+            data-hot-zone={
+              !tilted && projection && hotZone
+                ? ringsBox(polygonRings(hotZone.boundary), projection)
+                : undefined
+            }
+            aria-label={
+              interactive && !tilted
+                ? `${props.label} Arrow keys move the map; plus and minus zoom in and out.`
+                : props.label
+            }
+            {...(tilted
+              ? {}
+              : interactive
+                ? { tabIndex: 0, onKeyDown, onPointerDown, onPointerMove, onPointerUp }
+                : props.onMapClick
+                  ? { onPointerDown, onPointerUp }
+                  : {})}
+            onPointerCancel={() => (drag.current = null)}
+          >
+            {projection ? (
+              <Ground
+                style={ground.style}
+                view={projection.view}
+                threeD={threeD}
+                motionMs={reduceMotion ? 0 : TILT.durationMs}
+                onMoved={setView}
+                onLanded={() => setThreeD('off')}
+                onMap={setGroundMap}
+              />
+            ) : null}
+          </div>
           {projection ? (
-            <Ground
-              style={ground.style}
-              view={projection.view}
-              threeD={threeD}
-              motionMs={reduceMotion ? 0 : TILT.durationMs}
-              onMoved={setView}
-              onLanded={() => setThreeD('off')}
-              onMap={setGroundMap}
+            <MapFooter
+              credits={credits}
+              tilted={tilted}
+              projection={projection}
+              width={width}
+              height={height}
+            />
+          ) : null}
+          {/* Rendered beside the ground (not in it), so a press on a stand never pans the map. */}
+          {placing && groundMap ? (
+            <ClubMarkers
+              map={groundMap}
+              projection={placing}
+              stands={stands}
+              zones={zones}
+              labels={labels}
+              tilted={tilted}
+              onStandSelect={props.onStandSelect}
+              onStandHover={props.onStandHover}
+              onPick={setPicking}
+              selectedId={props.selectedStandId ?? null}
+              hotId={props.hotStandId ?? null}
+              hold={tilted ? undefined : props.standHold}
+              box={frame}
+              pinching={() => pinched.current}
+              onZoneSelect={props.onZoneSelect}
+              onZoneHover={props.onZoneHover}
+              properties={propertyNames}
+              selectedPropertyId={props.selectedPropertyId ?? null}
+              onPropertySelect={props.onPropertySelect}
+            />
+          ) : null}
+          {you && groundMap && placing ? (
+            <YouDot
+              map={groundMap}
+              fix={you}
+              metresPerPx={placing.metresPerPx}
+              ring={mapPictures[theme].youRing}
+            />
+          ) : null}
+          {projection && props.onStandSelect && pickGroup && tapped && !tilted ? (
+            <StandPicker
+              stands={pickGroup.flatMap((id) => stands.filter((s) => s.id === id))}
+              at={projection.project(tapped.lon, tapped.lat)}
+              width={width}
+              height={height}
+              bottom={footer}
+              onSelect={(stand) => {
+                setPicking(null);
+                props.onStandSelect!(stand);
+              }}
+            />
+          ) : null}
+          {projection && props.standMenu && !tilted
+            ? (() => {
+                const { id, label, children } = props.standMenu;
+                const at = stands.find((s) => s.id === id);
+                return at ? (
+                  <FloatBeside
+                    slot={MAP_SLOTS.standMenu}
+                    label={label}
+                    at={projection.project(at.lon, at.lat)}
+                    width={width}
+                    height={height}
+                    bottom={footer}
+                  >
+                    {children}
+                  </FloatBeside>
+                ) : null;
+              })()
+            : null}
+          {projection && props.overlay ? (
+            <GroundTheme.Provider value={theme}>
+              {props.overlay({
+                projection,
+                width,
+                height,
+                box: frame,
+                cross: [
+                  (insets.left + width - insets.right) / 2,
+                  (insets.top + height - insets.bottom) / 2,
+                ],
+              })}
+            </GroundTheme.Provider>
+          ) : null}
+          {props.children}
+          {interactive && projection && !props.editing ? (
+            <MapControls
+              layers={choices}
+              onLayersChange={setChoices}
+              pickBasemap={!!props.layers && !!props.onLayersChange}
+              savedBasemaps={props.savedBasemaps ?? []}
+              pack={ground.packBasemap}
+              theme={surfaces.pictures}
+              onZoom={(delta) => move(zoomView(projection.view, delta, width, height))}
+              onFit={
+                bounds
+                  ? () => {
+                      setFitRound((n) => n + 1);
+                      setView(null);
+                    }
+                  : undefined
+              }
+              onLocate={goToYou}
+              onSearch={() => {
+                setLayersOpen(false);
+                setSearching(true);
+              }}
+              tilt={
+                tiltable
+                  ? {
+                      on: threeD === 'on',
+                      onToggle: () => setThreeD((now) => (now === 'on' ? 'landing' : 'on')),
+                    }
+                  : undefined
+              }
+              packUnreadable={packUnreadable}
+              open={layersOpen}
+              onOpenChange={setLayersOpen}
+              onShowLegend={(id) => {
+                setHiddenLegends((hidden) => showLegend(hidden, id));
+                setOpenLegends((open) => openLegend(open, id));
+                setLayersOpen(false);
+              }}
+            />
+          ) : null}
+          {legends.length ? (
+            <MapLegend
+              legends={legends}
+              picture={drawing.picture}
+              onToggle={(id) => setOpenLegends((open) => toggleLegend(open, id))}
+              onHide={(id) => setHiddenLegends((hidden) => hideLegend(hidden, id))}
+            />
+          ) : null}
+          {/* After the plates, so its heading follows the page's own in the outline. */}
+          {bounds || !props.empty ? null : <MapEmptyPlate {...props.empty} />}
+          {searchMode ? (
+            <PlaceSearch
+              mode={searchMode}
+              {...(props.searchAddress ? { geocode: props.searchAddress } : {})}
+              near={placeSearchNear(null, projection?.view, searchMode)}
+              onPick={goToPlace}
+              onUseLocation={canLocate() ? youFound.locate : null}
+              locating={youFound.locating === 'busy'}
+              locationNote={youFound.locating === 'failed' ? FIND_YOUR_LAND.noLocation : null}
+              onClose={closeSearch}
             />
           ) : null}
         </div>
-        {projection ? (
-          <MapFooter
-            credits={credits}
-            tilted={tilted}
-            projection={projection}
-            width={width}
-            height={height}
-          />
-        ) : null}
-        {/* Rendered beside the ground (not in it), so a press on a stand never pans the map. */}
-        {placing && groundMap ? (
-          <ClubMarkers
-            map={groundMap}
-            projection={placing}
-            stands={stands}
-            zones={zones}
-            labels={labels}
-            tilted={tilted}
-            onStandSelect={props.onStandSelect}
-            onStandHover={props.onStandHover}
-            onPick={setPicking}
-            selectedId={props.selectedStandId ?? null}
-            hotId={props.hotStandId ?? null}
-            hold={tilted ? undefined : props.standHold}
-            box={frame}
-            pinching={() => pinched.current}
-            onZoneSelect={props.onZoneSelect}
-            onZoneHover={props.onZoneHover}
-            properties={propertyNames}
-            selectedPropertyId={props.selectedPropertyId ?? null}
-            onPropertySelect={props.onPropertySelect}
-          />
-        ) : null}
-        {you && groundMap && placing ? (
-          <YouDot
-            map={groundMap}
-            fix={you}
-            metresPerPx={placing.metresPerPx}
-            ring={mapPictures[theme].youRing}
-          />
-        ) : null}
-        {projection && props.onStandSelect && pickGroup && tapped && !tilted ? (
-          <StandPicker
-            stands={pickGroup.flatMap((id) => stands.filter((s) => s.id === id))}
-            at={projection.project(tapped.lon, tapped.lat)}
-            width={width}
-            height={height}
-            bottom={footer}
-            onSelect={(stand) => {
-              setPicking(null);
-              props.onStandSelect!(stand);
-            }}
-          />
-        ) : null}
-        {projection && props.standMenu && !tilted
-          ? (() => {
-              const { id, label, children } = props.standMenu;
-              const at = stands.find((s) => s.id === id);
-              return at ? (
-                <FloatBeside
-                  slot={MAP_SLOTS.standMenu}
-                  label={label}
-                  at={projection.project(at.lon, at.lat)}
-                  width={width}
-                  height={height}
-                  bottom={footer}
-                >
-                  {children}
-                </FloatBeside>
-              ) : null;
-            })()
-          : null}
-        {projection && props.overlay ? (
-          <GroundTheme.Provider value={theme}>
-            {props.overlay({
-              projection,
-              width,
-              height,
-              box: frame,
-              cross: [
-                (insets.left + width - insets.right) / 2,
-                (insets.top + height - insets.bottom) / 2,
-              ],
-            })}
-          </GroundTheme.Provider>
-        ) : null}
-        {props.children}
-        {interactive && projection && !props.editing ? (
-          <MapControls
-            layers={choices}
-            onLayersChange={setChoices}
-            pickBasemap={!!props.layers && !!props.onLayersChange}
-            savedBasemaps={props.savedBasemaps ?? []}
-            pack={ground.packBasemap}
-            theme={pageTheme}
-            onZoom={(delta) => move(zoomView(projection.view, delta, width, height))}
-            onFit={
-              bounds
-                ? () => {
-                    setFitRound((n) => n + 1);
-                    setView(null);
-                  }
-                : undefined
-            }
-            onLocate={goToYou}
-            onSearch={() => {
-              setLayersOpen(false);
-              setSearching(true);
-            }}
-            tilt={
-              tiltable
-                ? {
-                    on: threeD === 'on',
-                    onToggle: () => setThreeD((now) => (now === 'on' ? 'landing' : 'on')),
-                  }
-                : undefined
-            }
-            packUnreadable={packUnreadable}
-            open={layersOpen}
-            onOpenChange={setLayersOpen}
-            onShowLegend={(id) => {
-              setHiddenLegends((hidden) => showLegend(hidden, id));
-              setOpenLegends((open) => openLegend(open, id));
-              setLayersOpen(false);
-            }}
-          />
-        ) : null}
-        {legends.length ? (
-          <MapLegend
-            legends={legends}
-            onToggle={(id) => setOpenLegends((open) => toggleLegend(open, id))}
-            onHide={(id) => setHiddenLegends((hidden) => hideLegend(hidden, id))}
-          />
-        ) : null}
-        {/* After the plates, so its heading follows the page's own in the outline. */}
-        {bounds || !props.empty ? null : <MapEmptyPlate {...props.empty} />}
-        {searchMode ? (
-          <PlaceSearch
-            mode={searchMode}
-            {...(props.searchAddress ? { geocode: props.searchAddress } : {})}
-            near={placeSearchNear(null, projection?.view, searchMode)}
-            onPick={goToPlace}
-            onUseLocation={canLocate() ? youFound.locate : null}
-            locating={youFound.locating === 'busy'}
-            locationNote={youFound.locating === 'failed' ? FIND_YOUR_LAND.noLocation : null}
-            onClose={closeSearch}
-          />
-        ) : null}
-      </div>
+      </PortalTheme.Provider>
     </TooltipProvider>
   );
 }
@@ -1513,18 +1525,21 @@ interface LayersProps {
   savedBasemaps: readonly TileServiceId[];
   /** The basemap of the club's pack drawn under the layers, credited under Map data. */
   pack: Basemap | undefined;
-  /** The page's theme: the thumbnails show each style as it draws in it (`mapStyleThumb`). */
-  theme: ColorTheme;
+  /**
+   * The theme the thumbnails show each style as it draws in (`mapStyleThumb`): the page's, or red
+   * light's on its own surfaces (`surfacePictureTheme`).
+   */
+  theme: ThemeName;
   onFit?: (() => void) | undefined;
   /** Puts an overlay's legend chip back on the map (its row's Legend button) and closes Layers. */
   onShowLegend: (id: OverlayId) => void;
 }
 
 /**
- * A style's picture: a still render of it in the page's theme (the shared `mapStyleThumb`, drawn
- * by scripts/basemap-thumbs.ts), bundled so it shows with no signal.
+ * A style's picture: a still render of it in `theme` (the shared `mapStyleThumb`, drawn by
+ * scripts/basemap-thumbs.ts), bundled so it shows with no signal.
  */
-function StyleThumb(props: { style: MapStyleEntry; theme: ColorTheme }) {
+function StyleThumb(props: { style: MapStyleEntry; theme: ThemeName }) {
   const src = BASEMAP_THUMBS[mapStyleThumb(props.style, props.theme)];
   return src ? <img src={src} alt="" className="block size-full object-cover" /> : null;
 }
@@ -1799,8 +1814,12 @@ function LayersPanel(props: LayersProps) {
                 />
                 <span
                   data-slot={MAP_SLOTS.basemapThumb}
+                  // Behind its picture while it loads: the ground of the style it shows.
+                  {...{
+                    [MAP_STYLE_ATTRIBUTE]: mapStyleIdOf(chooseMapStyle(c, style.id), props.theme),
+                  }}
                   className={cn(
-                    'block aspect-3/2 w-full max-w-basemap-thumb-width overflow-hidden rounded-md border border-border bg-(color:--color-map-ground) peer-checked:ring-2 peer-checked:ring-primary peer-checked:ring-offset-2 peer-checked:ring-offset-popover',
+                    'block aspect-3/2 w-full max-w-basemap-thumb-width overflow-hidden rounded-md border border-border bg-(--map-style-ground) peer-checked:ring-2 peer-checked:ring-primary peer-checked:ring-offset-2 peer-checked:ring-offset-popover',
                     BASEMAP_FOCUS,
                   )}
                 >
@@ -2584,24 +2603,26 @@ export function PropertyLine(props: { d: string }) {
  * light halo (drawn whole on Topo's light paper) and a light wash of the colour. The map key's
  * swatch and a zone's row in Stands and zones.
  */
-export function ZoneShape(props: { d: string }) {
+export function ZoneShape(props: { d: string; zone?: MapPicture['zone'] }) {
   const { halo } = zoneOutline;
+  // Its colour and its band's: the map style's picture's (a key over Red light: its reds).
+  const zone = props.zone ?? mapPictures.dark.zone;
   return (
     <g data-slot={MAP_SLOTS.zone} className="[stroke-linejoin:round]">
       <path
         data-slot={MAP_SLOTS.zoneHalo}
         d={props.d}
         className="fill-none group-data-light/map:[stroke-opacity:1]"
-        stroke={halo.color}
+        stroke={zone.halo}
         strokeWidth={halo.width}
         strokeOpacity={halo.opacity}
       />
       <path
         data-slot={MAP_SLOTS.zoneEdge}
         d={props.d}
-        fill={zoneOutline.color}
+        fill={zone.color}
         fillOpacity={zoneOutline.fillOpacity}
-        stroke={zoneOutline.color}
+        stroke={zone.color}
         strokeWidth={zoneOutline.width}
         strokeDasharray={`${zoneOutline.dash} ${zoneOutline.gap}`}
       />

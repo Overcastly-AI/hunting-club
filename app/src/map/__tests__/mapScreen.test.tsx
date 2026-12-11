@@ -11,6 +11,8 @@ import {
   basemapThumbName,
   buildMapStyle,
   chooseBasemap,
+  chooseMapStyle,
+  mapStyleIdOf,
   DEFAULT_LAYER_CHOICES,
   type LayerChoices,
   EDIT_MENU,
@@ -57,6 +59,10 @@ import {
   textWidth,
   type CoverageReport,
   sharedMark,
+  surfaceTheme,
+  themes,
+  MIN_TEXT_CONTRAST,
+  MIN_UI_CONTRAST,
   type Rect,
   type AppThemePreference,
   type SheetDetent,
@@ -92,7 +98,13 @@ import { CENTER_ON_ME_ZOOM, boundsAround, groundPoint } from '../geo';
 import type { MapPack } from '../mapPacks';
 import { NOW, hunterFixture, openStandFixture } from '../../test-utils/mapFixtures';
 import { hitHeight, slopOf } from '../../test-utils/a11yAudit';
-import { inTheme } from '../../test-utils/themeAudit';
+import {
+  colorsOnScreen,
+  inTheme,
+  mapPictureColors,
+  offThemeColors,
+} from '../../test-utils/themeAudit';
+import { floatingContrast, offRedLight } from '@huntclub/design/testing';
 import {
   COMPASS_HEIGHT,
   COMPASS_INSET,
@@ -2251,5 +2263,69 @@ describe("the pill card's mesh row", () => {
     await showMap();
     await fireEvent.press(screen.getByTestId('map-pill'));
     expect(screen.queryByRole('button', { name: radioCopy.pair.title })).toBeNull();
+  });
+});
+
+// UI Director's ruling (2026-12-11): on the night styles every surface floating over the map takes
+// the style's theme, not the app's: Red light's reds and Night Scout's dark in both app themes (a
+// white slab on a red-light map ruins night vision). Hybrid, Topo and Aerial keep the app's.
+describe('the surfaces over the map on the night styles', () => {
+  /** The floating pieces: the pill, the icon stack, the compass, the sheet and the legend. */
+  const SURFACES = [
+    'map-chrome-pill',
+    'map-chrome-stack',
+    'map-chrome-compass',
+    'map-chrome-sheet',
+    'map-chrome-legend',
+  ];
+
+  describe.each(['light', 'dark'] as const)('in the %s app theme', (appTheme) => {
+    it.each(['nightScout', 'redLight'] as const)(
+      'draws the pill, stack, compass, sheet, legend and Layers on %s in its theme, at WCAG AA',
+      async (id) => {
+        const layers = switchOverlay(chooseMapStyle(DEFAULT_LAYER_CHOICES, id), 'publicLand', true);
+        const style = mapStyleIdOf(layers, appTheme);
+        const expected = surfaceTheme(style, appTheme);
+        expect(expected).toBe(id === 'redLight' ? 'red' : 'dark');
+        await showMap({ layers, theme: appTheme, ground: GROUND });
+        // Only the surfaces' theme and the map's own picture (the legend's swatches and words).
+        const allowed = mapPictureColors(expected);
+        for (const testID of SURFACES)
+          expect(offThemeColors(byId(testID), expected, allowed)).toEqual([]);
+        // Layers and its thumbnails too: red light's pictures on its own surfaces.
+        await fireEvent.press(screen.getByRole('button', { name: CONTROL_LABELS.layers }));
+        const sheet = (await screen.findByText('Map layers')).parent!.parent!;
+        expect(offThemeColors(sheet, expected, allowed)).toEqual([]);
+        if (expected === 'red')
+          for (const basemap of BASEMAP_LAYER_IDS)
+            expect(
+              screen.getAllByTestId(`basemap-thumb-${basemapThumbName(basemap, 'red')}`, {
+                includeHiddenElements: true,
+              }).length,
+            ).toBeGreaterThan(0);
+        const { text, icon } = floatingContrast(themes[expected], style);
+        expect(text).toBeGreaterThanOrEqual(MIN_TEXT_CONTRAST);
+        expect(icon).toBeGreaterThanOrEqual(MIN_UI_CONTRAST);
+      },
+    );
+
+    it('keeps the app’s theme on the surfaces over Hybrid', async () => {
+      await showMap({ theme: appTheme, ground: GROUND });
+      for (const testID of SURFACES.slice(0, 4))
+        expect(offThemeColors(byId(testID), appTheme, mapPictureColors(appTheme))).toEqual([]);
+    });
+  });
+
+  it('draws nothing near-white or blue on the Map tab on Red light in a daylight app', async () => {
+    const layers = switchOverlay(
+      chooseMapStyle(DEFAULT_LAYER_CHOICES, 'redLight'),
+      'publicLand',
+      true,
+    );
+    const { container } = await showMap({ layers, theme: 'light', ground: GROUND });
+    expect(offRedLight(colorsOnScreen(container))).toEqual([]);
+    await fireEvent.press(screen.getByRole('button', { name: CONTROL_LABELS.layers }));
+    await screen.findByText('Map layers');
+    expect(offRedLight(colorsOnScreen(container))).toEqual([]);
   });
 });

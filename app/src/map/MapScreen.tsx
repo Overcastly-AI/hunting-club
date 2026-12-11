@@ -39,7 +39,7 @@ import { AskForHandSheet } from '../safety/components/AskForHandSheet';
 import { HeardHelpBanner } from '../safety/components/HeardHelpBanner';
 import { HeardHelpSheet } from '../safety/components/HeardHelpSheet';
 import { useIncomingAlerts } from '../safety/hooks';
-import { makeUiStyles, spacing, useTextScale } from '../theme';
+import { makeUiStyles, spacing, uiThemes, useTextScale } from '../theme';
 import {
   TILE_SERVICES,
   baseService,
@@ -68,7 +68,7 @@ import {
 } from '@huntclub/shared';
 
 import { useClubEntitlement } from '../club/entitlement';
-import { MapGround, MapStyleThemeProvider } from './mapStyleTheme';
+import { MapGround, MapStyleThemeProvider, MapSurfaces, useSurfaceThemes } from './mapStyleTheme';
 import { useMapStyle } from './useMapStyle';
 import { useLabelNow } from './usePlacedLabels';
 import { useAutoHide } from './chrome/useAutoHide';
@@ -612,9 +612,15 @@ export function MapScreen({
 
   /** The map's style: the club's marks and the footer line draw in it, not the app's theme. */
   const drawnIn = { theme: styleTheme, basemap: choices.basemap };
+  // The screen's own fill (where a sliding sheet shows it) in the surfaces' theme, as they are.
+  const surfaces = useSurfaceThemes(drawnIn)!;
 
   return (
-    <View style={styles.root} onLayout={onLayout} testID="map-screen">
+    <View
+      style={[styles.root, { backgroundColor: uiThemes[surfaces.theme].colors.card }]}
+      onLayout={onLayout}
+      testID="map-screen"
+    >
       {/* Everything on and over the map draws in its style (Night Scout, Red light), not the
           app's theme: its words and halos, the club's marks and the footer line. */}
       <MapStyleThemeProvider value={drawnIn}>
@@ -676,242 +682,248 @@ export function MapScreen({
           </MapGround>
         </Map>
 
-        <Animated.View
-          testID="map-chrome-pill"
-          {...fade}
-          style={[
-            styles.pill,
-            {
-              top: mapTop + mapChrome.inset,
-              // Beside a side sheet that reaches it.
-              left: insets.left + mapChrome.inset + sheet.pillShift,
-              // As wide as the pill (it covers only itself), and with the card open the room to the
-              // stack's left: the pill and its card never run under it.
-              ...(cardOpen ? { width: pillRoom } : { maxWidth: pillRoom }),
-            },
-            fade.style,
-          ]}
-        >
-          <MapPill
-            groupLabel={groupLabel}
-            mesh={data.mesh}
-            now={now}
-            next={next}
-            readout={readout}
-            weatherUpdated={weatherUpdated}
-            warnings={warnings}
-            overdueAt={overdueAt === undefined ? null : clockReadout(overdueAt)}
-            open={cardOpen}
-            onToggle={() => setCardOpen((open) => !open)}
-            onParty={() => {
-              setCardOpen(false);
-              router.navigate('/party');
-            }}
-            onPairRadio={() => {
-              setCardOpen(false);
-              router.push(PAIR_RADIO_ROUTE);
-            }}
-          />
-        </Animated.View>
-
-        <View
-          onLayout={(event: LayoutChangeEvent) =>
-            setHeardHelpHeight(event.nativeEvent.layout.height)
-          }
-          pointerEvents="box-none"
-          style={[
-            styles.heardHelp,
-            {
-              top: mapTop + mapChrome.inset + mapChrome.pill.height + spacing.sm,
-              left: insets.left + mapChrome.inset + sheet.pillShift,
-              maxWidth: pillRoom,
-            },
-          ]}
-        >
-          <HeardHelpBanner onOpen={() => setPanel('heardHelp')} style={styles.heardHelpPlate} />
-        </View>
-
-        {overlay ? (
-          <ShapeOverlayBanner
-            name={overlay.name}
-            onHide={shapeOverlay.hide}
-            style={{
-              top:
-                mapTop +
-                mapChrome.inset +
-                mapChrome.pill.height +
-                spacing.sm +
-                (heardHelpHeight ? heardHelpHeight + spacing.sm : 0),
-              left: insets.left + mapChrome.inset + sheet.pillShift,
-              maxWidth: pillRoom,
-            }}
-          />
-        ) : null}
-
-        <Animated.View
-          testID="map-chrome-stack"
-          {...fade}
-          style={[
-            styles.stack,
-            { top: mapTop + mapChrome.inset, right: insets.right + mapChrome.inset },
-            fade.style,
-          ]}
-        >
-          <MapControls
-            onLayers={() => setPanel('layers')}
-            onReset={() => void resetMap()}
-            onFitProperty={onFitProperty}
-          />
-        </Animated.View>
-
-        {/* The compass stays while the map moves (it is what shows the turn); only a full sheet hides it. */}
-        <View
-          testID="map-chrome-compass"
-          pointerEvents={sheetFull ? 'none' : 'box-none'}
-          accessibilityElementsHidden={sheetFull}
-          importantForAccessibility={sheetFull ? 'no-hide-descendants' : 'auto'}
-          style={[
-            styles.compass,
-            {
-              top:
-                mapTop +
-                mapChrome.inset +
-                groupHeight(controlCells({ fitProperty: fitOffered, search: false })) +
-                COMPASS_GAP,
-              right: insets.right + mapChrome.inset + COMPASS_INSET,
-              opacity: sheetFull ? 0 : 1,
-            },
-          ]}
-        >
-          <MapCompass bearing={view.bearing} live={liveBearing} onPress={northUp} />
-        </View>
-
-        <Animated.View
-          testID="map-chrome-footer"
-          {...fade}
-          onLayout={(event: LayoutChangeEvent) => setFooterHeight(event.nativeEvent.layout.height)}
-          style={[
-            styles.footer,
-            {
-              left: insets.left + mapChrome.inset + footerAt.shift,
-              // As wide as its line (it covers only that), wrapping before the map's right edge.
-              maxWidth: sheetMap.width - 2 * mapChrome.inset - footerAt.shift,
-              bottom: footerAt.lift + FOOTER_ABOVE_PEEK,
-            },
-            fade.style,
-          ]}
-        >
-          <MapFooter
-            lat={view.center.lat}
-            zoom={view.zoom}
-            credits={mapCredits(choices)}
-            width={sheetMap.width - 2 * mapChrome.inset - footerAt.shift}
-          />
-        </Animated.View>
-
-        {legends.length ? (
+        {/* Everything floating over the map in its style's surfaces' theme: Red light's reds and
+            Night Scout's dark whatever the app's (UI Director, 2026-12-11). */}
+        <MapSurfaces>
           <Animated.View
-            testID="map-chrome-legend"
+            testID="map-chrome-pill"
             {...fade}
-            style={[styles.legend, overFooter, fade.style]}
+            style={[
+              styles.pill,
+              {
+                top: mapTop + mapChrome.inset,
+                // Beside a side sheet that reaches it.
+                left: insets.left + mapChrome.inset + sheet.pillShift,
+                // As wide as the pill (it covers only itself), and with the card open the room to the
+                // stack's left: the pill and its card never run under it.
+                ...(cardOpen ? { width: pillRoom } : { maxWidth: pillRoom }),
+              },
+              fade.style,
+            ]}
           >
-            <MapLegend
-              legends={legends}
-              onToggle={(id) => setOpenLegends((open) => toggleLegend(open, id))}
-              onHide={(id) => setHiddenLegends((hidden) => hideLegend(hidden, id))}
+            <MapPill
+              groupLabel={groupLabel}
+              mesh={data.mesh}
+              now={now}
+              next={next}
+              readout={readout}
+              weatherUpdated={weatherUpdated}
+              warnings={warnings}
+              overdueAt={overdueAt === undefined ? null : clockReadout(overdueAt)}
+              open={cardOpen}
+              onToggle={() => setCardOpen((open) => !open)}
+              onParty={() => {
+                setCardOpen(false);
+                router.navigate('/party');
+              }}
+              onPairRadio={() => {
+                setCardOpen(false);
+                router.push(PAIR_RADIO_ROUTE);
+              }}
             />
           </Animated.View>
-        ) : null}
 
-        {notSaved && !legends.length ? (
-          <Animated.View
-            testID="map-chrome-offline"
-            {...fade}
-            style={[styles.legend, overFooter, fade.style]}
+          <View
+            onLayout={(event: LayoutChangeEvent) =>
+              setHeardHelpHeight(event.nativeEvent.layout.height)
+            }
+            pointerEvents="box-none"
+            style={[
+              styles.heardHelp,
+              {
+                top: mapTop + mapChrome.inset + mapChrome.pill.height + spacing.sm,
+                left: insets.left + mapChrome.inset + sheet.pillShift,
+                maxWidth: pillRoom,
+              },
+            ]}
           >
-            <NotSavedHint onDownload={() => void openDownload(null)} />
+            <HeardHelpBanner onOpen={() => setPanel('heardHelp')} style={styles.heardHelpPlate} />
+          </View>
+
+          {overlay ? (
+            <ShapeOverlayBanner
+              name={overlay.name}
+              onHide={shapeOverlay.hide}
+              style={{
+                top:
+                  mapTop +
+                  mapChrome.inset +
+                  mapChrome.pill.height +
+                  spacing.sm +
+                  (heardHelpHeight ? heardHelpHeight + spacing.sm : 0),
+                left: insets.left + mapChrome.inset + sheet.pillShift,
+                maxWidth: pillRoom,
+              }}
+            />
+          ) : null}
+
+          <Animated.View
+            testID="map-chrome-stack"
+            {...fade}
+            style={[
+              styles.stack,
+              { top: mapTop + mapChrome.inset, right: insets.right + mapChrome.inset },
+              fade.style,
+            ]}
+          >
+            <MapControls
+              onLayers={() => setPanel('layers')}
+              onReset={() => void resetMap()}
+              onFitProperty={onFitProperty}
+            />
           </Animated.View>
-        ) : null}
 
-        {current && radio ? (
-          <MapBottomSheet
-            {...sheetCommon}
-            state="checkedIn"
-            place={placeOf(current.placement, names)}
-            checkedInAt={current.checkedInAt}
-            {...(sharing?.share === 'zone'
-              ? {
-                  clubSees: zoneOnlyWords(current.where ?? {}, {
-                    ...names,
-                    property: (id) => groundProperties?.find((p) => p.meshId === id)?.name,
-                    propertyCount: groundProperties?.length ?? 0,
-                  }),
-                }
-              : {})}
-            policyWidened={sharing?.policyWaiting ?? false}
-            onCheckOut={() => setPanel('checkOut')}
-            onChangeMode={() => router.navigate(CHECK_IN_ROUTE)}
-          />
-        ) : (
-          <MapBottomSheet
-            {...sheetCommon}
-            state="notCheckedIn"
-            onCheckIn={() => router.navigate(CHECK_IN_ROUTE)}
-          />
-        )}
+          {/* The compass stays while the map moves (it is what shows the turn); only a full sheet hides it. */}
+          <View
+            testID="map-chrome-compass"
+            pointerEvents={sheetFull ? 'none' : 'box-none'}
+            accessibilityElementsHidden={sheetFull}
+            importantForAccessibility={sheetFull ? 'no-hide-descendants' : 'auto'}
+            style={[
+              styles.compass,
+              {
+                top:
+                  mapTop +
+                  mapChrome.inset +
+                  groupHeight(controlCells({ fitProperty: fitOffered, search: false })) +
+                  COMPASS_GAP,
+                right: insets.right + mapChrome.inset + COMPASS_INSET,
+                opacity: sheetFull ? 0 : 1,
+              },
+            ]}
+          >
+            <MapCompass bearing={view.bearing} live={liveBearing} onPress={northUp} />
+          </View>
 
-        <StandPickerSheet
-          stands={(pickingStands ?? []).flatMap((id) =>
-            data.openStands.filter((stand) => stand.id === id),
+          <Animated.View
+            testID="map-chrome-footer"
+            {...fade}
+            onLayout={(event: LayoutChangeEvent) =>
+              setFooterHeight(event.nativeEvent.layout.height)
+            }
+            style={[
+              styles.footer,
+              {
+                left: insets.left + mapChrome.inset + footerAt.shift,
+                // As wide as its line (it covers only that), wrapping before the map's right edge.
+                maxWidth: sheetMap.width - 2 * mapChrome.inset - footerAt.shift,
+                bottom: footerAt.lift + FOOTER_ABOVE_PEEK,
+              },
+              fade.style,
+            ]}
+          >
+            <MapFooter
+              lat={view.center.lat}
+              zoom={view.zoom}
+              credits={mapCredits(choices)}
+              width={sheetMap.width - 2 * mapChrome.inset - footerAt.shift}
+            />
+          </Animated.View>
+
+          {legends.length ? (
+            <Animated.View
+              testID="map-chrome-legend"
+              {...fade}
+              style={[styles.legend, overFooter, fade.style]}
+            >
+              <MapLegend
+                legends={legends}
+                onToggle={(id) => setOpenLegends((open) => toggleLegend(open, id))}
+                onHide={(id) => setHiddenLegends((hidden) => hideLegend(hidden, id))}
+              />
+            </Animated.View>
+          ) : null}
+
+          {notSaved && !legends.length ? (
+            <Animated.View
+              testID="map-chrome-offline"
+              {...fade}
+              style={[styles.legend, overFooter, fade.style]}
+            >
+              <NotSavedHint onDownload={() => void openDownload(null)} />
+            </Animated.View>
+          ) : null}
+
+          {current && radio ? (
+            <MapBottomSheet
+              {...sheetCommon}
+              state="checkedIn"
+              place={placeOf(current.placement, names)}
+              checkedInAt={current.checkedInAt}
+              {...(sharing?.share === 'zone'
+                ? {
+                    clubSees: zoneOnlyWords(current.where ?? {}, {
+                      ...names,
+                      property: (id) => groundProperties?.find((p) => p.meshId === id)?.name,
+                      propertyCount: groundProperties?.length ?? 0,
+                    }),
+                  }
+                : {})}
+              policyWidened={sharing?.policyWaiting ?? false}
+              onCheckOut={() => setPanel('checkOut')}
+              onChangeMode={() => router.navigate(CHECK_IN_ROUTE)}
+            />
+          ) : (
+            <MapBottomSheet
+              {...sheetCommon}
+              state="notCheckedIn"
+              onCheckIn={() => router.navigate(CHECK_IN_ROUTE)}
+            />
           )}
-          visible={pickingStands !== null}
-          onSelect={(id) => {
-            setPickingStands(null);
-            setSelectedStand(id);
-          }}
-          onClose={() => setPickingStands(null)}
-        />
-        <LayersSheet
-          visible={panel === 'layers' || panel === 'savedMaps'}
-          openSaved={panel === 'savedMaps'}
-          choices={choices}
-          onChoicesChange={setChoices}
-          onShowLegend={(id) => {
-            setHiddenLegends((hidden) => showLegend(hidden, id));
-            setOpenLegends((open) => openLegend(open, id));
-            setPanel(null);
-          }}
-          {...(hasZones ? {} : { hidden: ['areas'] as const })}
-          packs={packs}
-          clubPacks={clubPacks}
-          progress={progress}
-          saving={{
-            onDownload: () => void openDownload('layers'),
-            onDelete: (id) => void remove(id),
-            onRetry: retry,
-          }}
-          onClose={() => setPanel(null)}
-        />
-        <CheckOutSheet
-          radio={radio}
-          visible={panel === 'checkOut'}
-          onClose={() => setPanel(null)}
-        />
-        <AskForHandSheet visible={panel === 'askForHand'} onClose={() => setPanel(null)} />
-        <HeardHelpSheet
-          visible={panel === 'heardHelp'}
-          me={you ?? undefined}
-          onShowOnMap={showPosition}
-          onClose={() => setPanel(null)}
-        />
-        <HarvestSheet visible={panel === 'harvest'} onClose={() => setPanel(null)} />
-        <DownloadAreaSheet
-          visible={panel === 'download'}
-          bounds={downloadBounds}
-          overlays={savedServicesDrawn(choices)}
-          onStart={start}
-          onClose={() => setPanel(downloadFrom)}
-        />
+
+          <StandPickerSheet
+            stands={(pickingStands ?? []).flatMap((id) =>
+              data.openStands.filter((stand) => stand.id === id),
+            )}
+            visible={pickingStands !== null}
+            onSelect={(id) => {
+              setPickingStands(null);
+              setSelectedStand(id);
+            }}
+            onClose={() => setPickingStands(null)}
+          />
+          <LayersSheet
+            visible={panel === 'layers' || panel === 'savedMaps'}
+            openSaved={panel === 'savedMaps'}
+            choices={choices}
+            onChoicesChange={setChoices}
+            onShowLegend={(id) => {
+              setHiddenLegends((hidden) => showLegend(hidden, id));
+              setOpenLegends((open) => openLegend(open, id));
+              setPanel(null);
+            }}
+            {...(hasZones ? {} : { hidden: ['areas'] as const })}
+            packs={packs}
+            clubPacks={clubPacks}
+            progress={progress}
+            saving={{
+              onDownload: () => void openDownload('layers'),
+              onDelete: (id) => void remove(id),
+              onRetry: retry,
+            }}
+            onClose={() => setPanel(null)}
+          />
+          <CheckOutSheet
+            radio={radio}
+            visible={panel === 'checkOut'}
+            onClose={() => setPanel(null)}
+          />
+          <AskForHandSheet visible={panel === 'askForHand'} onClose={() => setPanel(null)} />
+          <HeardHelpSheet
+            visible={panel === 'heardHelp'}
+            me={you ?? undefined}
+            onShowOnMap={showPosition}
+            onClose={() => setPanel(null)}
+          />
+          <HarvestSheet visible={panel === 'harvest'} onClose={() => setPanel(null)} />
+          <DownloadAreaSheet
+            visible={panel === 'download'}
+            bounds={downloadBounds}
+            overlays={savedServicesDrawn(choices)}
+            onStart={start}
+            onClose={() => setPanel(downloadFrom)}
+          />
+        </MapSurfaces>
       </MapStyleThemeProvider>
     </View>
   );
@@ -919,7 +931,7 @@ export function MapScreen({
 
 const useStyles = makeUiStyles((ui) => ({
   // Clips the sheet where it slides below the tab bar's edge.
-  root: { flex: 1, backgroundColor: ui.colors.card, overflow: 'hidden' },
+  root: { flex: 1, overflow: 'hidden' },
   map: { flex: 1 },
   pill: { position: 'absolute' },
   stack: { position: 'absolute' },

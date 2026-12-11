@@ -6,16 +6,26 @@
 // reached.
 import {
   baseOf,
+  BASEMAP_LAYERS,
   basemapBySource,
   CLUB_MAP_LAYER_CHOICES,
   DEFAULT_BASEMAP_LAYER,
   mapStyleIdOf,
+  mapTheme,
   parseLayerChoices,
   type BasemapId,
   type LayerChoices,
   type MapPack,
 } from '@huntclub/shared';
-import { MAP_STYLE_ATTRIBUTE } from '@huntclub/design';
+import {
+  MAP_STYLE_ATTRIBUTE,
+  surfacePictureTheme,
+  surfaceTheme,
+  type BasemapStyleId,
+  type MapPicture,
+  type ThemeName,
+} from '@huntclub/design';
+import { mapStylePicture } from '@huntclub/shared/clubLayers';
 import { useState } from 'react';
 import { useColorTheme } from '../theme/useColorTheme';
 import type { ReadyPack } from './packProtocol';
@@ -119,4 +129,42 @@ export function useStoredMapStyle(): Record<typeof MAP_STYLE_ATTRIBUTE, string> 
   const pageTheme = useColorTheme();
   const [choices] = useState(storedLayerChoices);
   return { [MAP_STYLE_ATTRIBUTE]: mapStyleIdOf(choices, pageTheme) };
+}
+
+/**
+ * How a map drawn with `choices` in the page's theme draws: its style (MAP_STYLE_ATTRIBUTE), its
+ * theme (shared `mapTheme`: the chosen style's own, else the page's), which its marks take, and
+ * its picture (shared `mapStylePicture`), which its words, zones and a legend's swatches take.
+ */
+export function useMapDrawing(choices: LayerChoices): {
+  style: BasemapStyleId;
+  theme: ThemeName;
+  picture: MapPicture;
+} {
+  const pageTheme = useColorTheme();
+  const theme = mapTheme(choices.styleTheme, pageTheme);
+  return {
+    style: mapStyleIdOf(choices, pageTheme),
+    theme,
+    picture: mapStylePicture(BASEMAP_LAYERS[choices.basemap].base, theme),
+  };
+}
+
+/**
+ * The theme the surfaces floating over a map drawn with `choices` take (design `surfaceTheme`):
+ * Red light's reds and Night Scout's dark whatever the page's theme, else the page's (UI
+ * Director's ruling, 2026-12-11). Set as their `data-theme`, and as the kit's PortalTheme so what
+ * they portal out (popovers, tooltips, menus, dialogs) takes it too. `pictures`: the theme
+ * Layers' thumbnails are drawn in on them (`surfacePictureTheme`).
+ */
+export function useSurfaceTheme(choices: LayerChoices): { theme: ThemeName; pictures: ThemeName } {
+  const pageTheme = useColorTheme();
+  const style = mapStyleIdOf(choices, pageTheme);
+  return { theme: surfaceTheme(style, pageTheme), pictures: surfacePictureTheme(style, pageTheme) };
+}
+
+/** For a club map's place before its map is drawn: the surfaces' theme of the stored choices. */
+export function useStoredSurfaceTheme(): ThemeName {
+  const [choices] = useState(storedLayerChoices);
+  return useSurfaceTheme(choices).theme;
 }

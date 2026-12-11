@@ -86,6 +86,7 @@ import {
   TILT_CONTROL,
 } from '@huntclub/shared';
 import { SAMPLE_PROPERTY } from '@huntclub/shared/sample';
+import { offRedLight } from '@huntclub/design/testing';
 import { ADMIN_PATH } from '@huntclub/shared/app';
 import { mkdirSync, readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
@@ -324,6 +325,35 @@ const publicLandOn = async (page: Page) => {
   await closeLayersQuietly(page);
   await page.waitForSelector(slot('legend'));
 };
+/**
+ * Red light with its legend's head on the map and Layers open: every surface floating over the
+ * map at once (UI Director's ruling, 2026-12-11).
+ */
+const redLightLayersOpen = async (page: Page) => {
+  await chooseStyle(mapStyleEntry('redLight').label)(page);
+  await publicLandOn(page);
+  await openLayers(page);
+};
+
+/** The surfaces floating over the map: the stack, the pill, the sheet, a legend and Layers. */
+const FLOATING_SURFACES = ['controls', 'pill', 'sheet', 'legend', 'layers', 'conditions'] as const;
+
+/**
+ * On Red light the floating surfaces, as the browser draws them (computed fills, words and
+ * edges, every element in them), keep to its reds: nothing near-white or blue, whatever the page's
+ * theme (UI Director's ruling, 2026-12-11).
+ */
+const redLightSurfaces: Shot['check'] = async (page, label, problems) => {
+  const drawn = await page.evaluate<string[]>(
+    `(() => [${FLOATING_SURFACES.map((name) => `'${slot(name)}'`).join(', ')}]
+      .flatMap((s) => [...document.querySelectorAll(s)])
+      .flatMap((el) => [el, ...el.querySelectorAll('*')])
+      .flatMap((el) => { const c = getComputedStyle(el); return [c.backgroundColor, c.color, c.borderTopColor, c.fill, c.stroke]; }))()`,
+  );
+  const off = offRedLight(drawn.filter((value) => !/rgba\([^)]*,\s*0\)/.test(value)));
+  if (off.length) problems.push(`${label}: Red light's surfaces draw ${off.join(', ')}`);
+};
+
 /** Public land on with its legend chip opened to every class. */
 const publicLandLegendOpen = async (page: Page) => {
   await publicLandOn(page);
@@ -1411,7 +1441,17 @@ const ALL_SHOTS: readonly Shot[] = [
     hash: '#/club',
     act: chooseStyle(mapStyleEntry(id).label),
     only,
+    ...(id === 'redLight' ? { check: redLightSurfaces } : {}),
   })),
+  // Every surface over Red light at once, Layers open (UI Director's ruling, 2026-12-11).
+  {
+    name: 'my-club-red-light-layers',
+    scenario: 'trial',
+    hash: '#/club',
+    act: redLightLayersOpen,
+    only: FOOTER_EACH,
+    check: redLightSurfaces,
+  },
   // Public land on: its legend chip folded to one line is chrome, held to the budget; opened to
   // every class it is reported, as a raised sheet is.
   {

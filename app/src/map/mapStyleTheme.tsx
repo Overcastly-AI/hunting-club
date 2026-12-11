@@ -1,10 +1,17 @@
-import type { MapPicture } from '@huntclub/design';
+import { surfacePictureTheme, surfaceTheme, type MapPicture } from '@huntclub/design';
 import type { ThemeName } from '@huntclub/design/basemaps';
-import { BASEMAP_LAYERS, type BasemapLayerId } from '@huntclub/shared';
+import { BASEMAP_LAYERS, styleIdFor, type BasemapLayerId } from '@huntclub/shared';
 import { mapStylePicture } from '@huntclub/shared/clubLayers';
 import { createContext, useContext, type ReactNode } from 'react';
 
-import { ThemeOverride, useMapPicture, useUiTheme, uiThemes, type UiTheme } from '../theme';
+import {
+  ThemeOverride,
+  useMapPicture,
+  useThemeName,
+  useUiTheme,
+  uiThemes,
+  type UiTheme,
+} from '../theme';
 
 /** The style a map is drawn in: its theme (shared `mapTheme`) and its basemap. */
 export interface MapStyleTheme {
@@ -28,6 +35,51 @@ export const MapStyleThemeProvider = MapStyleThemeContext.Provider;
 export function MapGround({ children }: { children: ReactNode }) {
   const style = useContext(MapStyleThemeContext);
   return style ? <ThemeOverride name={style.theme}>{children}</ThemeOverride> : <>{children}</>;
+}
+
+/** The theme Layers' thumbnails show the styles in on the surfaces over a map (`MapSurfaces`). */
+const SurfacePictureContext = createContext<ThemeName | null>(null);
+
+/**
+ * The surfaces floating over the map (the pill and its card, the icon stack, the compass, the
+ * bottom sheet, Layers and every sheet over the map, a legend's head) in the theme of the map's
+ * style (design `surfaceTheme`): Red light's reds and Night Scout's dark whatever the app's theme,
+ * the app's on Hybrid, Topo and Aerial (UI Director's ruling, 2026-12-11: a white slab on a
+ * red-light map ruins night vision), as the web's surfaces take it under `data-theme`.
+ */
+export function MapSurfaces({ children }: { children: ReactNode }) {
+  const style = useContext(MapStyleThemeContext);
+  const surfaces = useSurfaceThemes(style);
+  if (!surfaces) return <>{children}</>;
+  return (
+    <SurfacePictureContext.Provider value={surfaces.pictures}>
+      <ThemeOverride name={surfaces.theme}>{children}</ThemeOverride>
+    </SurfacePictureContext.Provider>
+  );
+}
+
+/**
+ * The theme of the surfaces over a map drawn in `style` (design `surfaceTheme`) and of the
+ * thumbnails on them (`surfacePictureTheme`), in the app's theme; null with no style. For what
+ * sits under them outside `MapSurfaces` (the screen's own fill, where a sliding sheet shows it).
+ */
+export function useSurfaceThemes(
+  style: MapStyleTheme | null,
+): { theme: ThemeName; pictures: ThemeName } | null {
+  const app = useThemeName();
+  if (!style) return null;
+  const id = styleIdFor(BASEMAP_LAYERS[style.basemap].base, style.theme);
+  return { theme: surfaceTheme(id, app), pictures: surfacePictureTheme(id, app) };
+}
+
+/**
+ * The theme a style's thumbnail is drawn in (design `surfacePictureTheme`): red light's on its own
+ * surfaces, else the app's, so each shows what choosing it draws; the app's off a map.
+ */
+export function useSurfacePictureTheme(): ThemeName {
+  const surfaces = useContext(SurfacePictureContext);
+  const app = useThemeName();
+  return surfaces ?? app;
 }
 
 /**

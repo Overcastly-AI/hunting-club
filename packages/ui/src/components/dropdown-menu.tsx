@@ -3,6 +3,7 @@ import { DropdownMenu as DropdownMenuPrimitive } from 'radix-ui';
 import type { ComponentProps } from 'react';
 import { cn } from '../lib/utils';
 import { usePortalContainer } from '../lib/modal';
+import { usePortalTheme } from '../lib/portalTheme';
 import { controlIcon, floatingMotion, floatingSurface, menuRow } from '../lib/styles';
 
 /**
@@ -41,6 +42,7 @@ export function DropdownMenuContent({
   return (
     <DropdownMenuPrimitive.Portal container={usePortalContainer()}>
       <DropdownMenuPrimitive.Content
+        {...usePortalTheme()}
         data-slot="dropdown-menu-content"
         sideOffset={sideOffset}
         className={cn(
@@ -193,6 +195,7 @@ export function DropdownMenuSubContent({
   return (
     <DropdownMenuPrimitive.Portal container={usePortalContainer()}>
       <DropdownMenuPrimitive.SubContent
+        {...usePortalTheme()}
         data-slot="dropdown-menu-sub-content"
         className={cn(
           'origin-(--radix-dropdown-menu-content-transform-origin)',

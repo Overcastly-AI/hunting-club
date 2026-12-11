@@ -8,9 +8,11 @@ import { formError } from '../components/formText';
 /**
  * The map's box: the plain ground under the picture, in the drawn style's own background
  * (`--map-style-ground` under MAP_STYLE_ATTRIBUTE), so the box never shows another colour before
- * the tiles arrive (UI review 2026-12-09).
+ * the tiles arrive (UI review 2026-12-09). Its words take the ink of the theme it sets for the
+ * surfaces over it (`data-theme`, design `surfaceTheme`), not the page's they would inherit.
  */
-export const mapBox = 'group/map relative isolate overflow-hidden bg-(--map-style-ground)';
+export const mapBox =
+  'group/map relative isolate overflow-hidden bg-(--map-style-ground) text-foreground';
 
 /**
  * My club's view (redesign spec 6.4): the map edge to edge under its bottom sheet, or beside the

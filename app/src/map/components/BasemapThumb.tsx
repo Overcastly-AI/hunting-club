@@ -2,8 +2,9 @@ import { UI_BORDER_WIDTH, UI_RING, uiControl } from '@huntclub/design';
 import { mapStyleThumb, type BasemapRow } from '@huntclub/shared';
 import { Image, Pressable, Text, View } from 'react-native';
 
-import { makeUiStyles, opacity, sizes, uiText, useThemeName } from '../../theme';
+import { makeUiStyles, opacity, sizes, uiText } from '../../theme';
 import { BASEMAP_THUMBS } from '../basemapThumbs';
+import { useSurfacePictureTheme } from '../mapStyleTheme';
 import { Badge } from '../../ui';
 
 /**
@@ -27,12 +28,12 @@ type Props = {
  * One map style in the layers sheet (the shared MAP_STYLES: Night Scout and Red light by name): a
  * still render of it in the app's theme (the shared `mapStyleThumb`, drawn by
  * web/scripts/basemap-thumbs.ts: Topo is Night Scout in the dark, everything is red light's reds
- * in red light), bundled so it shows with no signal, over its name
+ * in red light and on Red light's surfaces: `useSurfacePictureTheme`), bundled so it shows with no signal, over its name
  * and whether it works offline; the chosen one ringed.
  */
 export function BasemapThumb({ row, onPress }: Props) {
   const styles = useStyles();
-  const theme = useThemeName();
+  const theme = useSurfacePictureTheme();
   const { style, selected, badge } = row;
   const thumb = mapStyleThumb(style, theme);
   return (
