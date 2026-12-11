@@ -150,6 +150,7 @@ import { formActions, formColumn, formError, formNote } from '../components/form
 import { LabelledField, useFirstInvalidFocus } from '../components/LabelledField';
 import { ZoneFixNote } from '../components/ZoneFixNote';
 import { PAGE_COLUMN } from '../shell/layout';
+import { useShellMapSurface } from '../shell/mapSurface';
 import { formatWeekday } from '../format';
 import { useClubBasemap, useMapDrawing, useSurfaceTheme } from '../map/basemap';
 import { startPlanStep } from './Billing';
@@ -404,10 +405,12 @@ function ClubView(props: { api: ClubApi; club: Club; created: boolean }) {
   const facts = clubFacts(club, loaded);
   // The shared club-map picture: the layer choices this browser made last, kept across reloads.
   const { layers, setLayers, packs, saved: savedBasemaps } = useClubBasemap(loaded.mapPacks);
-  // The sheet and a stand's drawer rise over the map: in its night style's theme, as the map's
-  // own chrome is (UI Director, 2026-12-11). The desktop's side panel sits beside the map, in the
-  // page's theme.
+  // The sheet and a stand's drawer rise over the map, and the desktop's side panel (Today) sits
+  // beside it: all in its night style's theme, as the map's own chrome is (UI Director,
+  // 2026-12-11, and on PR 370: a light panel beside a Red light map). The page's on the rest.
   const surfaces = useSurfaceTheme(layers).theme;
+  // The shell's frame round the map (the inset's corners, the phone's tab bar) follows it too.
+  useShellMapSurface(surfaces);
   // How the map draws, for the map key's marks.
   const drawing = useMapDrawing(layers);
   // The stand whose details are open (tapped on the map).
@@ -954,10 +957,17 @@ function ClubView(props: { api: ClubApi; club: Club; created: boolean }) {
           )}
         </ClubMap>
         {wide ? (
-          <aside data-slot={MAP_SLOTS.clubPanel} aria-label="Club panel" className={clubPanel}>
-            {edit ? <div className="border-b border-border px-4 py-1">{bar}</div> : null}
-            {panel}
-          </aside>
+          <PortalTheme.Provider value={surfaces}>
+            <aside
+              data-slot={MAP_SLOTS.clubPanel}
+              aria-label="Club panel"
+              className={clubPanel}
+              {...{ [THEME_ATTRIBUTE]: surfaces }}
+            >
+              {edit ? <div className="border-b border-border px-4 py-1">{bar}</div> : null}
+              {panel}
+            </aside>
+          </PortalTheme.Provider>
         ) : (
           <MapSheet
             label="Club panel"
@@ -975,7 +985,7 @@ function ClubView(props: { api: ClubApi; club: Club; created: boolean }) {
             {panel}
           </MapSheet>
         )}
-        <PortalTheme.Provider value={wide ? null : surfaces}>
+        <PortalTheme.Provider value={surfaces}>
           <StandDrawer
             stand={stand}
             onClose={() => setStandId(null)}

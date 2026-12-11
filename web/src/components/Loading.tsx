@@ -260,8 +260,9 @@ function MapGround(props: { className?: string }) {
  * ClubView and MapSheet, so nothing moves when the club arrives (UI review 2026-12-09).
  */
 function ClubShape() {
-  // The sheet in the surfaces' theme of the stored style (Red light's reds, Night Scout's dark),
-  // as MapSheet draws it; none in the first paint, built before any choice is known.
+  // The sheet and the desktop's side panel in the surfaces' theme of the stored style (Red light's
+  // reds, Night Scout's dark), as MapSheet and ClubView draw them; none in the first paint, built
+  // before any choice is known.
   const surfaces = useStoredSurfaceTheme();
   const theme = useContext(InFirstPaint) ? {} : { [THEME_ATTRIBUTE]: surfaces };
   return (
@@ -280,7 +281,7 @@ function ClubShape() {
         </div>
         <NeedsYouShape />
       </div>
-      <div data-shape="panel" className={cn(clubPanel, 'hidden min-w-0 lg:flex')}>
+      <div data-shape="panel" {...theme} className={cn(clubPanel, 'hidden min-w-0 lg:flex')}>
         <div className={cn(SHAPE_GRID, panelSection, 'gap-3')}>
           <div className="flex min-w-0 items-center justify-between gap-2">
             <Skeleton className="h-6 w-20 min-w-0" />

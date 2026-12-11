@@ -9,8 +9,10 @@ import { render, screen } from '@testing-library/react-native';
 import { Users } from 'lucide-react-native';
 import { StyleSheet, Text } from 'react-native';
 
+import { offRedLight } from '@huntclub/design/testing';
 import { iconsOf } from '../../test-utils/icons';
-import { uiText, uiThemes } from '..';
+import { colorsOnScreen } from '../../test-utils/themeAudit';
+import { ThemeOverride, uiText, uiThemes } from '..';
 import {
   Alert,
   ALERT_VARIANTS,
@@ -309,6 +311,20 @@ describe('each app component measures as the web kit, per variant and size', () 
       ],
       ['textarea height', area.minHeight, 'min-h-16', 'textarea', step(16)],
     ]);
+  });
+
+  // The field's caret and selection are the theme's accent, never the system's blue (iOS) or teal
+  // (Android): a search typed over a Red light map stays in its reds (UI Director, 2026-12-11).
+  it('Input: its caret and selection in the theme’s accent, Red light’s reds over its map', async () => {
+    const { container } = await render(
+      <ThemeOverride name="red">
+        <Input accessibilityLabel="Place or address" defaultValue="Cass County" />
+      </ThemeOverride>,
+    );
+    const field = screen.getByLabelText('Place or address');
+    expect(field.props.selectionColor).toBe(uiThemes.red.colors.primary);
+    expect(field.props.cursorColor).toBe(uiThemes.red.colors.primary);
+    expect(offRedLight(colorsOnScreen(container))).toEqual([]);
   });
 
   it('Label: 16/20/500 on touch', async () => {

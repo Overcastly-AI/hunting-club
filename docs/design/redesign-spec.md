@@ -82,7 +82,7 @@ Map label halo = `plate`. Unchanged rule: status is never colour alone (icon plu
 
 Every rule in `THEME_CONTRAST_RULES` (text 4.5:1 and UI 3:1 on canvas, plate, raised and pressed,
 plus the listed pairs) and the daylight 7:1 body rule, recomputed for these values:
-**Field: 74 of 74 pairs pass. Daylight: 82 of 82 pass** (the daylight count adds the 7:1 body rule; both add the two HUD-over-imagery checks). Full list:
+**Field: 75 of 75 pairs pass. Daylight: 83 of 83 pass** (the daylight count adds the 7:1 body rule; both add the two HUD-over-imagery checks and the tooltip's words on its fill). Full list:
 `docs/design/contrast-table.md` (generated). The tightest pairs and the ones people ask about:
 
 | Pair | Field | Daylight | Floor |
@@ -231,7 +231,7 @@ and site; `app/src/ui` for the hand-port).
 | Sidebar | variant `inset`, collapsible `icon` | 240 / 48 | Section 6.1 |
 | Sheet | side right (desktop editors), bottom (phone, our MapSheet logic) | | Top radius 12 |
 | Dialog, AlertDialog | | max-w 440 (480 invite) | Radix, CSP-tested |
-| Popover, DropdownMenu, Tooltip | | shadow-md | Tooltip on every icon button; 13 px, 6 px radius, `--foreground` fill with `--background` text |
+| Popover, DropdownMenu, Tooltip | | shadow-md | Tooltip on every icon button; 13 px, 6 px radius, `--tooltip` fill with `--tooltip-foreground` text and the HUD's edge: daylight's ink inverted, the dark and red themes' raised fill (never a light slab over a night map; UI Director, 2026-12-11) |
 | Alert | default, warning, destructive, info, success | p-3, radius lg | Replaces Banner |
 | Avatar | round, square (club) | 28, 32 | Initials 13/600 |
 | Separator, Skeleton, Breadcrumb, Empty | | | Empty: 48 icon in muted, title 16/600, one line, one button |

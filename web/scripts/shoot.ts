@@ -81,12 +81,13 @@ import {
   parseLayerChoices,
   SECURE_KEYS,
   polygonBounds,
+  PLACE_SEARCH_WORDS,
   SEARCH_CONTROL,
   signInCopy,
   TILT_CONTROL,
 } from '@huntclub/shared';
 import { SAMPLE_PROPERTY } from '@huntclub/shared/sample';
-import { offRedLight } from '@huntclub/design/testing';
+import { colorsIn, isNearWhite, offRedLight } from '@huntclub/design/testing';
 import { ADMIN_PATH } from '@huntclub/shared/app';
 import { mkdirSync, readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
@@ -221,12 +222,13 @@ interface Page {
   mouse: {
     click(x: number, y: number): Promise<void>;
   };
-  locator(selector: string): { click(): Promise<void> };
+  locator(selector: string): { click(): Promise<void>; hover(): Promise<void> };
   waitForSelector(selector: string): Promise<unknown>;
   waitForFunction(fn: string, arg: undefined, options: { timeout: number }): Promise<unknown>;
   waitForTimeout(ms: number): Promise<void>;
   evaluate<T>(fn: string | (() => T)): Promise<T>;
   screenshot(options: { path: string; fullPage: boolean }): Promise<unknown>;
+  screenshot(options: { clip: Rect }): Promise<Buffer>;
   getByRole(
     role: string,
     options: { name: string | RegExp },
@@ -335,23 +337,107 @@ const redLightLayersOpen = async (page: Page) => {
   await openLayers(page);
 };
 
-/** The surfaces floating over the map: the stack, the pill, the sheet, a legend and Layers. */
-const FLOATING_SURFACES = ['controls', 'pill', 'sheet', 'legend', 'layers', 'conditions'] as const;
+/**
+ * The surfaces over and beside the map: the stack, the pill, the sheet, a legend, Layers, Search
+ * for a place, the desktop's side panel (Today) and the phone's tab bar under it (UI Director's
+ * review of #370, 2026-12-11), and a tooltip open.
+ */
+const FLOATING_SURFACES = [
+  slot('controls'),
+  slot('pill'),
+  slot('sheet'),
+  slot('legend'),
+  slot('layers'),
+  slot('conditions'),
+  slot('placeSearch'),
+  slot('clubPanel'),
+  '[data-slot="shell-tab-bar"]',
+  '[data-slot="tooltip-content"]',
+];
+/** The inset round the map beside the sidebar: its own fill and edge (its corners' backing). */
+const MAP_FRAME = '[data-slot="sidebar-inset"]';
 
 /**
  * On Red light the floating surfaces, as the browser draws them (computed fills, words and
- * edges, every element in them), keep to its reds: nothing near-white or blue, whatever the page's
- * theme (UI Director's ruling, 2026-12-11).
+ * edges, every element in them, and a search field's clear icon once it has text), and the
+ * frame round the map keep to its reds: nothing near-white or blue, whatever the page's theme
+ * (UI Director's rulings, 2026-12-11).
  */
 const redLightSurfaces: Shot['check'] = async (page, label, problems) => {
   const drawn = await page.evaluate<string[]>(
-    `(() => [${FLOATING_SURFACES.map((name) => `'${slot(name)}'`).join(', ')}]
-      .flatMap((s) => [...document.querySelectorAll(s)])
-      .flatMap((el) => [el, ...el.querySelectorAll('*')])
-      .flatMap((el) => { const c = getComputedStyle(el); return [c.backgroundColor, c.color, c.borderTopColor, c.fill, c.stroke]; }))()`,
+    `(() => {
+      const drawn = (el, pseudo) => { const c = getComputedStyle(el, pseudo); return [c.backgroundColor, c.color, c.borderTopColor, c.fill, c.stroke]; };
+      const surfaces = ${JSON.stringify(FLOATING_SURFACES)}
+        .flatMap((s) => [...document.querySelectorAll(s)])
+        .flatMap((el) => [el, ...el.querySelectorAll('*')]);
+      const frame = [...document.querySelectorAll('${MAP_FRAME}')].flatMap((el) => { const c = getComputedStyle(el); return [c.backgroundColor, c.borderBottomColor]; });
+      return [...surfaces.flatMap((el) => drawn(el)), ...frame];
+    })()`,
   );
+  // A search field's clear icon is a pseudo-element no script can read the colour of: read its
+  // pixels, at the field's end, where the browser draws it once there is text.
+  const clears = await page.evaluate<Rect[]>(
+    `[...document.querySelectorAll('input[type="search"]')].filter((el) => el.value).map((el) => {
+      const r = el.getBoundingClientRect();
+      return { x: r.right - ${SEARCH_CLEAR_ROOM}, y: r.top + 1, width: ${SEARCH_CLEAR_ROOM} - 1, height: r.height - 2 };
+    })`,
+  );
+  for (const clip of clears) drawn.push(...(await pixelsIn(page, clip)));
   const off = offRedLight(drawn.filter((value) => !/rgba\([^)]*,\s*0\)/.test(value)));
-  if (off.length) problems.push(`${label}: Red light's surfaces draw ${off.join(', ')}`);
+  const more = off.length > 6 ? ` and ${off.length - 6} more` : '';
+  if (off.length)
+    problems.push(`${label}: Red light's surfaces draw ${off.slice(0, 6).join(', ')}${more}`);
+};
+
+/** The end of a search field where its clear icon is drawn, in px (the icon and the field's padding). */
+const SEARCH_CLEAR_ROOM = 32;
+
+/**
+ * Every colour drawn in `clip` of the window, as `#RRGGBB`: the screenshot decoded in the page (a
+ * blob, no address, so the page's CSP is untouched).
+ */
+async function pixelsIn(page: Page, clip: Rect): Promise<string[]> {
+  const png = (await page.screenshot({ clip })).toString('base64');
+  return page.evaluate<string[]>(
+    `(async () => {
+      const bytes = Uint8Array.from(atob('${png}'), (c) => c.charCodeAt(0));
+      const bitmap = await createImageBitmap(new Blob([bytes], { type: 'image/png' }));
+      const canvas = new OffscreenCanvas(bitmap.width, bitmap.height);
+      const context = canvas.getContext('2d');
+      context.drawImage(bitmap, 0, 0);
+      const data = context.getImageData(0, 0, bitmap.width, bitmap.height).data;
+      const seen = new Set();
+      for (let i = 0; i < data.length; i += 4)
+        seen.add('#' + [data[i], data[i + 1], data[i + 2]].map((n) => n.toString(16).padStart(2, '0')).join(''));
+      return [...seen];
+    })()`,
+  );
+}
+
+/** Red light with a place typed in Search for a place: its clear icon showing. */
+const redLightTypedSearch = async (page: Page) => {
+  await chooseStyle(mapStyleEntry('redLight').label)(page);
+  await openSearch(page);
+  await page.getByRole('searchbox', { name: PLACE_SEARCH_WORDS.field }).fill('Cass County');
+};
+
+/** The icon stack's Layers button hovered on a night style: its tooltip open. */
+const stackTooltipOn = (id: 'nightScout' | 'redLight') => async (page: Page) => {
+  await chooseStyle(mapStyleEntry(id).label)(page);
+  await page.locator(`${slot('controls')} button[aria-label="Layers"]`).hover();
+  await page.waitForSelector('[data-slot="tooltip-content"]');
+  await page.waitForTimeout(250);
+};
+
+/**
+ * A tooltip over a night style is that style's dark surface with light (or red) words: never a
+ * near-white slab (UI Director's review of #370, 2026-12-11: Night Scout's was #ECEEEC).
+ */
+const nightTooltip: Shot['check'] = async (page, label, problems) => {
+  const fill = await page.evaluate<string>(
+    `getComputedStyle(document.querySelector('[data-slot="tooltip-content"]')).backgroundColor`,
+  );
+  if (colorsIn(fill).some(isNearWhite)) problems.push(`${label}: the tooltip is ${fill}`);
 };
 
 /** Public land on with its legend chip opened to every class. */
@@ -1443,6 +1529,36 @@ const ALL_SHOTS: readonly Shot[] = [
     only,
     ...(id === 'redLight' ? { check: redLightSurfaces } : {}),
   })),
+  // Red light with a place typed: the search field's clear icon in its reds (UI Director's review
+  // of #370, 2026-12-11).
+  {
+    name: 'my-club-red-light-search',
+    scenario: 'trial',
+    hash: '#/club',
+    act: redLightTypedSearch,
+    only: FOOTER_EACH,
+    check: redLightSurfaces,
+  },
+  // The icon stack's tooltip on the night styles: their dark surface, never a light slab (the same).
+  {
+    name: 'my-club-night-scout-tooltip',
+    scenario: 'trial',
+    hash: '#/club',
+    act: stackTooltipOn('nightScout'),
+    only: FOOTER_DESKTOP,
+    check: nightTooltip,
+  },
+  {
+    name: 'my-club-red-light-tooltip',
+    scenario: 'trial',
+    hash: '#/club',
+    act: stackTooltipOn('redLight'),
+    only: FOOTER_DESKTOP,
+    check: async (page, label, problems) => {
+      await nightTooltip!(page, label, problems);
+      await redLightSurfaces!(page, label, problems);
+    },
+  },
   // Every surface over Red light at once, Layers open (UI Director's ruling, 2026-12-11).
   {
     name: 'my-club-red-light-layers',

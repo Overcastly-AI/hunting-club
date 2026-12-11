@@ -34,8 +34,10 @@
 | `wind` | `--wind` | `#8EC5FF` | `#1B5EA6` | `#D82818` |
 | `mapLine` | `--map-line` | `#CCFF00` | `#CCFF00` | `#C42A1E` |
 | `mapCasing` | `--map-casing` | `#0A0C0B` | `#0A0C0B` | `#060101` |
+| `tooltip` | `--tooltip` | `#1A1F1C` | `#0E1412` | `#170505` |
+| `onTooltip` | `--tooltip-foreground` | `#ECEEEC` | `#F6F7F5` | `#FF4A36` |
 
-**Field (dark): 74 pairs checked, 0 below the floor.**
+**Field (dark): 75 pairs checked, 0 below the floor.**
 
 | Foreground | On | Rule | Ratio | Floor |
 |---|---|---|---|---|
@@ -111,10 +113,11 @@
 | `danger` | `dangerTint` | text | 5.21 | 4.5 |
 | `info` | `infoTint` | text | 9.01 | 4.5 |
 | `text` | `warningTint` | text | 13.38 | 4.5 |
+| `onTooltip` | `tooltip` | text | 14.33 | 4.5 |
 | `text` | `HUD 92% over #FFFFFF` | text | 12.64 | 4.5 |
 | `textSecondary` | `HUD 92% over #FFFFFF` | text | 5.88 | 4.5 |
 
-**Daylight (light): 82 pairs checked, 0 below the floor.**
+**Daylight (light): 83 pairs checked, 0 below the floor.**
 
 | Foreground | On | Rule | Ratio | Floor |
 |---|---|---|---|---|
@@ -190,6 +193,7 @@
 | `danger` | `dangerTint` | text | 5.33 | 4.5 |
 | `info` | `infoTint` | text | 5.45 | 4.5 |
 | `text` | `warningTint` | text | 15.74 | 4.5 |
+| `onTooltip` | `tooltip` | text | 17.33 | 4.5 |
 | `text` | `canvas` | body7 | 17.33 | 7 |
 | `text` | `plate` | body7 | 18.63 | 7 |
 | `text` | `raised` | body7 | 16.40 | 7 |
@@ -201,7 +205,7 @@
 | `text` | `HUD 92% over #000000` | text | 15.62 | 4.5 |
 | `textSecondary` | `HUD 92% over #000000` | text | 7.38 | 4.5 |
 
-**Red light (night): 74 pairs checked, 0 below the floor.**
+**Red light (night): 75 pairs checked, 0 below the floor.**
 
 | Foreground | On | Rule | Ratio | Floor |
 |---|---|---|---|---|
@@ -277,5 +281,6 @@
 | `danger` | `dangerTint` | text | 5.20 | 4.5 |
 | `info` | `infoTint` | text | 4.80 | 4.5 |
 | `text` | `warningTint` | text | 5.47 | 4.5 |
+| `onTooltip` | `tooltip` | text | 5.93 | 4.5 |
 | `text` | `HUD 92% over #4D2E2E` | text | 5.95 | 4.5 |
 | `textSecondary` | `HUD 92% over #4D2E2E` | text | 4.94 | 4.5 |

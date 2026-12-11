@@ -65,6 +65,7 @@ import {
   MIN_UI_CONTRAST,
   type Rect,
   type AppThemePreference,
+  type ThemeName,
   type SheetDetent,
   FOOTER_ROW,
 } from '@huntclub/design';
@@ -105,6 +106,7 @@ import {
   offThemeColors,
 } from '../../test-utils/themeAudit';
 import { floatingContrast, offRedLight } from '@huntclub/design/testing';
+import { TabBarMapSurface } from '../../navigation/tabBarTheme';
 import {
   COMPASS_HEIGHT,
   COMPASS_INSET,
@@ -550,6 +552,7 @@ async function showMap({
   radio = clubRadio(checkedIn),
   theme = 'dark',
   shot = {},
+  onTabBarTheme,
 }: {
   checkedIn?: boolean;
   mesh?: MapData['mesh'];
@@ -568,6 +571,8 @@ async function showMap({
   theme?: AppThemePreference;
   /** The sheet's detent and the frame a screenshot shot asks for. */
   shot?: Pick<MapScreenProps, 'detent' | 'frame'>;
+  /** Hears the theme the map gives the tab bar under it (TabBarMapSurface). */
+  onTabBarTheme?: (theme: ThemeName | null) => void;
 } = {}) {
   const store = createMapDataStore({
     hunters,
@@ -583,12 +588,14 @@ async function showMap({
         <ClubGroundContext.Provider value={ground}>
           <Selecting>
             <CheckInRadioContext.Provider value={radio}>
-              <MapScreen
-                dataSource={store}
-                {...(initialView ? { initialView } : {})}
-                {...(layers ? { layers } : {})}
-                {...shot}
-              />
+              <TabBarMapSurface.Provider value={onTabBarTheme ?? (() => undefined)}>
+                <MapScreen
+                  dataSource={store}
+                  {...(initialView ? { initialView } : {})}
+                  {...(layers ? { layers } : {})}
+                  {...shot}
+                />
+              </TabBarMapSurface.Provider>
             </CheckInRadioContext.Provider>
           </Selecting>
         </ClubGroundContext.Provider>
@@ -2327,5 +2334,23 @@ describe('the surfaces over the map on the night styles', () => {
     await fireEvent.press(screen.getByRole('button', { name: CONTROL_LABELS.layers }));
     await screen.findByText('Map layers');
     expect(offRedLight(colorsOnScreen(container))).toEqual([]);
+  });
+
+  // UI Director's review of PR 370 (2026-12-11): the tab bar under the map takes the same theme.
+  describe.each(['light', 'dark'] as const)('in the %s app theme', (appTheme) => {
+    it.each(['hybrid', 'nightScout', 'redLight'] as const)(
+      'gives the tab bar under the map on %s its surfaces’ theme',
+      async (id) => {
+        const layers = chooseMapStyle(DEFAULT_LAYER_CHOICES, id);
+        const onTabBarTheme = jest.fn();
+        const { unmount } = await showMap({ layers, theme: appTheme, onTabBarTheme });
+        const expected = surfaceTheme(mapStyleIdOf(layers, appTheme), appTheme);
+        expect(onTabBarTheme).toHaveBeenLastCalledWith(expected);
+        if (id === 'redLight') expect(expected).toBe('red');
+        // Gone with the map.
+        await unmount();
+        expect(onTabBarTheme).toHaveBeenLastCalledWith(null);
+      },
+    );
   });
 });

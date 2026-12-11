@@ -36,7 +36,16 @@ export async function inTheme(
 }
 
 /** Style keys and props that carry a colour (text, fills, edges, icons, placeholders). */
-const COLOR_PROPS = ['color', 'fill', 'stroke', 'placeholderTextColor', 'tintColor'];
+const COLOR_PROPS = [
+  'color',
+  'fill',
+  'stroke',
+  'placeholderTextColor',
+  'tintColor',
+  // A field's caret and selection (the system's blue where a field leaves them unset).
+  'selectionColor',
+  'cursorColor',
+];
 const NOT_A_COLOR = new Set(['transparent', 'none', 'currentColor']);
 
 function colorsOf(node: TestInstance): [string, string][] {
