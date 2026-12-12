@@ -16,6 +16,9 @@ import {
   type Member,
   type MemberProfileUpdate,
   type Polygon,
+  lastAdminBlock,
+  type MemberAccessUpdate,
+  MemberAccessUpdateSchema,
   MemberProfileUpdateSchema,
   type Property,
   type PropertyCreate,
@@ -227,6 +230,13 @@ export function fakeClubApi(
     updatedAt: ISO,
   };
   let joined = options.onRoster ?? false;
+  /** The club's roster as the club API holds it (the admin's member actions change it). */
+  const roster: Member[] = [member, ...(options.others ?? []).map((m) => ({ ...m }))];
+  const findMember = (userId: string) => {
+    const found = roster.find((m) => m.userId === userId);
+    if (!found) throw new ClubApiRequestError('not_found', 404);
+    return found;
+  };
   const offline = <T>(value: () => T) =>
     jest.fn(async () => {
       if (options.offline) throw new ClubApiRequestError('network', 0);
@@ -306,7 +316,23 @@ export function fakeClubApi(
       properties.splice(properties.indexOf(findProperty(id)), 1);
       return undefined;
     }),
-    listMembers: offline(() => [member, ...(options.others ?? [])]),
+    listMembers: offline(() => [...roster]),
+    /** A club admin's member actions, checked as the club API does (the club keeps one admin). */
+    setMemberAccess: asAdmin((_clubId: string, userId: string, access: MemberAccessUpdate) => {
+      const found = findMember(userId);
+      const next = MemberAccessUpdateSchema.parse(access);
+      if (lastAdminBlock(roster, found, { kind: 'role', role: next.role }))
+        throw new ClubApiRequestError('last_admin', 409);
+      delete found.expiresAt;
+      return Object.assign(found, next);
+    }),
+    removeMember: asAdmin((_clubId: string, userId: string) => {
+      const found = findMember(userId);
+      if (lastAdminBlock(roster, found, { kind: 'remove' }))
+        throw new ClubApiRequestError('last_admin', 409);
+      roster.splice(roster.indexOf(found), 1);
+      return undefined;
+    }),
     listStands: offline(() => [...stands]),
     listZones: offline(() => [...zones]),
     // Admins place, move and rename stands, and add, redraw, rename and delete zones.
@@ -370,6 +396,9 @@ export function fakeClubApi(
       return Object.assign(found, harvestUpdateSchemaAt(new Date()).parse(patch));
     }),
     listInvites: offline(() => []),
+    revokeInvite: asAdmin(() => {
+      throw new ClubApiRequestError('not_found', 404);
+    }),
     createInvite: offline(() => {
       throw new ClubApiRequestError('forbidden', 403);
     }),
@@ -413,11 +442,14 @@ export function fakeClubApi(
     geocodeAddress: offline(() => {
       throw new ClubApiRequestError('forbidden', 403);
     }),
+    // Your own name (any member), or anyone's (an admin).
     updateMemberProfile: jest.fn(
-      async (_clubId: string, _userId: string, patch: MemberProfileUpdate) => {
+      async (_clubId: string, userId: string, patch: MemberProfileUpdate) => {
         if (options.offline) throw new ClubApiRequestError('network', 0);
-        Object.assign(member, MemberProfileUpdateSchema.parse(patch));
-        return member;
+        if (userId !== member.userId && !options.admin)
+          throw new ClubApiRequestError('forbidden', 403);
+        const found = userId === member.userId ? member : findMember(userId);
+        return Object.assign(found, MemberProfileUpdateSchema.parse(patch));
       },
     ),
     redeemInvite: jest.fn(async (req: RedeemInviteRequest) => {

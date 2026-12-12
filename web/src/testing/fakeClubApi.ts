@@ -47,6 +47,8 @@ import {
   polygonBounds,
   propertyLinePolygon,
   InviteCreateSchema,
+  lastAdminBlock,
+  MemberAccessUpdateSchema,
   MemberProfileUpdateSchema,
   type Zone,
   type Club,
@@ -410,7 +412,31 @@ function instantClubClient(data: FakeClubData): ClubApiClient {
       Object.assign(member, MemberProfileUpdateSchema.parse(patch));
       return member;
     },
+    async setMemberAccess(_clubId, userId, access) {
+      const member = data.members.find((m) => m.userId === userId);
+      if (!member) throw new ClubApiRequestError('not_found', 404);
+      const next = MemberAccessUpdateSchema.parse(access);
+      // The club service's own rule: a club keeps one admin.
+      if (lastAdminBlock(data.members, member, { kind: 'role', role: next.role }))
+        throw new ClubApiRequestError('last_admin', 409);
+      const { expiresAt: _was, ...rest } = member;
+      const updated: Member = { ...rest, ...next, updatedAt: new Date().toISOString() };
+      data.members = data.members.map((m) => (m.userId === userId ? updated : m));
+      return updated;
+    },
+    async removeMember(_clubId, userId) {
+      const member = data.members.find((m) => m.userId === userId);
+      if (!member) throw new ClubApiRequestError('not_found', 404);
+      if (lastAdminBlock(data.members, member, { kind: 'remove' }))
+        throw new ClubApiRequestError('last_admin', 409);
+      data.members = data.members.filter((m) => m.userId !== userId);
+    },
     listInvites: async () => data.invites,
+    async revokeInvite(_clubId, inviteId) {
+      if (!data.invites.some((i) => i.id === inviteId))
+        throw new ClubApiRequestError('not_found', 404);
+      data.invites = data.invites.filter((i) => i.id !== inviteId);
+    },
     async createInvite(clubId, request) {
       // The club service's own check: an invite nobody could redeem is refused.
       if (clubPlanState(data.subscription, Date.now()) !== 'open') {

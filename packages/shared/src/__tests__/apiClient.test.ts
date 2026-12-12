@@ -231,6 +231,44 @@ describe('club API client', () => {
     expect(calls).toHaveLength(1);
   });
 
+  it("changes a member's role, removes them and revokes an invite at the shared paths", async () => {
+    const USER = '64d824c8-a0d1-70a9-fdfc-1f8138e91b49';
+    const INVITE = '00000000-0000-4000-8000-000000000009';
+    const expiresAt = '2026-12-20T00:00:00.000Z';
+    const guest = {
+      clubId: CLUB,
+      userId: USER,
+      displayName: 'Jane Doe',
+      initials: 'JD',
+      role: 'guest',
+      expiresAt,
+      createdAt: ISO,
+      updatedAt: ISO,
+    };
+    const { api, calls } = client([
+      { status: 200, body: guest },
+      { status: 409, body: { error: { code: 'last_admin', message: 'keep one admin' } } },
+      { status: 204 },
+      { status: 204 },
+    ]);
+    expect(await api.setMemberAccess(CLUB, USER, { role: 'guest', expiresAt })).toEqual(guest);
+    await expect(api.setMemberAccess(CLUB, USER, { role: 'member' })).rejects.toMatchObject({
+      code: 'last_admin',
+    });
+    await api.removeMember(CLUB, USER);
+    await api.revokeInvite(CLUB, INVITE);
+    expect(calls.map((c) => `${c.method} ${c.url.replace('https://api.test', '')}`)).toEqual([
+      `PUT /clubs/${CLUB}/members/${USER}/access`,
+      `PUT /clubs/${CLUB}/members/${USER}/access`,
+      `DELETE /clubs/${CLUB}/members/${USER}`,
+      `DELETE /clubs/${CLUB}/invites/${INVITE}`,
+    ]);
+    expect(calls[0]!.body).toEqual({ role: 'guest', expiresAt });
+    // Refused before sending: only a guest pass ends.
+    await expect(api.setMemberAccess(CLUB, USER, { role: 'member', expiresAt })).rejects.toThrow();
+    expect(calls).toHaveLength(4);
+  });
+
   it("saves the club's property line with PATCH, and refuses a line that crosses itself", async () => {
     const boundary = SAMPLE_PROPERTY.boundary;
     const club = { id: CLUB, name: 'Oak', boundary, region: 'US', overdueGraceMinutes: 30 };
