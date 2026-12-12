@@ -89,14 +89,10 @@ import {
   translateOf,
   stubPointerEvents,
 } from '../testing/mapPointer';
-import {
-  BACK_TO_LAYERS,
-  BASEMAP_FOCUS,
-  DRAW_PADDING,
-  LAYERS_POPOVER,
-  LAYERS_SHEET,
-  RESET_LAYERS,
-} from '../map/ClubMap';
+import { BACK_TO_LAYERS } from '../map/LayerPages';
+import { BASEMAP_FOCUS, RESET_LAYERS } from '../map/LayersPanel';
+import { DRAW_PADDING } from '../map/clubMapLayout';
+import { LAYERS_POPOVER, LAYERS_SHEET } from '../map/MapControls';
 import { PLACES_MENU_LABEL } from '../pages/MyClub';
 import { ADMIN_NAV_LABEL, TAB_BAR_LABEL } from '../shell/Shell';
 import { slot } from '../map/slots';

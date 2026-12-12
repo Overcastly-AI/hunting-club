@@ -15,7 +15,8 @@ import {
 } from '@huntclub/shared';
 import { matchMediaOnly } from '@huntclub/ui/testing/media';
 import { act, fireEvent, render, screen } from '@testing-library/react';
-import { ClubMap, type PlanStand } from '../map/ClubMap';
+import { ClubMap } from '../map/ClubMap';
+import { type PlanStand } from '../map/mapTypes';
 import { CLUB_LAYER_IDS } from '../map/clubLayers';
 import { SAMPLE_PLAN } from '../map/sampleProperty';
 import { slot } from '../map/slots';
