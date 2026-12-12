@@ -10,17 +10,17 @@ import { ADMIN_NAV_LABEL, OPERATOR_GROUP, TAB_BAR_LABEL } from '../shell/Shell';
 import { MORE_LABEL } from '../shell/tabBar';
 import { renderSignedIn } from '../testing/app';
 import {
-  type FakeClubData,
   sampleContactMessages,
   sampleData,
   sampleSiteVisits,
   siteVisitsReport,
 } from '../testing/fakeClubApi';
+import type { MemoryClubData } from '@huntclub/shared/testing';
 
 const AT = Date.parse('2026-12-11T15:00:00.000Z');
 const nav = () => screen.getByRole('navigation', { name: ADMIN_NAV_LABEL });
 
-function asOperator(count = 3): FakeClubData {
+function asOperator(count = 3): MemoryClubData {
   return { ...sampleData(), operator: true, contactMessages: sampleContactMessages(AT, count) };
 }
 

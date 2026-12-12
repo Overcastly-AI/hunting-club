@@ -18,7 +18,7 @@ import { Fragment } from 'react';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react-native';
 
 import { saveProfile } from '../../db/appState';
-import { clubWrapper } from '../../test-utils/clubFixture';
+import { clubWrapper, joinedClubWrapper } from '../../test-utils/clubFixture';
 import {
   CLUB_ID,
   clubJoinUrl,
@@ -56,6 +56,9 @@ jest.mock('expo-sqlite', () => ({ useSQLiteContext: jest.fn() }));
 const NOW = Date.parse('2026-11-26T12:00:00Z');
 
 const setup = (services: ClubServices) => clubWrapper(services, () => NOW);
+/** A phone that joined Oak Ridge as Max (joinedClubWrapper) over these services. */
+const joined = (services: Pick<ClubServices, 'session' | 'api'>) =>
+  joinedClubWrapper(services, () => NOW);
 
 it('shows how to join when the phone has no club (free user: no API calls)', async () => {
   const api = fakeClubApi();
@@ -71,36 +74,14 @@ it('shows how to join when the phone has no club (free user: no API calls)', asy
 });
 
 it('shows a club joined offline as pending until sign-in', async () => {
-  const { db, wrap } = await setup({
-    session: fakeSession(false),
-    api: fakeClubApi(),
-    secrets: memorySecureStorage(),
-  });
-  await joinClubFromLink(
-    db,
-    memorySecureStorage(),
-    clubJoinUrl(),
-    { displayName: 'Max', initials: 'MX' },
-    NOW,
-  );
+  const { wrap } = await joined({ session: fakeSession(false), api: fakeClubApi() });
   await render(wrap(<ClubSection now={() => NOW} />));
   expect(await screen.findByText(clubCopy.section.pending)).toBeTruthy();
 });
 
 it('when signed in, syncs on open and shows club mode with features on', async () => {
   const api = fakeClubApi({ featuresUntil: '2027-09-01T00:00:00.000Z' });
-  const { db, wrap } = await setup({
-    session: fakeSession(true),
-    api,
-    secrets: memorySecureStorage(),
-  });
-  await joinClubFromLink(
-    db,
-    memorySecureStorage(),
-    clubJoinUrl(),
-    { displayName: 'Max', initials: 'MX' },
-    NOW,
-  );
+  const { wrap } = await joined({ session: fakeSession(true), api });
   await render(wrap(<ClubSection now={() => NOW} />));
   expect(await screen.findByText('Oak Ridge')).toBeTruthy();
   expect(screen.getByText(clubCopy.section.role.member)).toBeTruthy();
@@ -118,18 +99,10 @@ describe('the Club tab as a list (UI review 2026-12-04)', () => {
     });
 
   it('never offers Sign in once signed in: Update club info, Sign out and Delete account rows instead', async () => {
-    const { db, wrap } = await setup({
+    const { wrap } = await joined({
       session: fakeSession(true),
       api: fakeClubApi({ admin: true, featuresUntil: '2027-09-01T00:00:00.000Z' }),
-      secrets: memorySecureStorage(),
     });
-    await joinClubFromLink(
-      db,
-      memorySecureStorage(),
-      clubJoinUrl(),
-      { displayName: 'Max', initials: 'MX' },
-      NOW,
-    );
     await render(wrap(<ClubSection now={() => NOW} />));
     // The header: the club's name, the role and whether its features are on.
     expect(await screen.findByRole('header', { name: 'Oak Ridge' })).toBeTruthy();
@@ -155,18 +128,7 @@ describe('the Club tab as a list (UI review 2026-12-04)', () => {
   });
 
   it('signed out, says so and offers Sign in as a row that opens the sign-in screen', async () => {
-    const { db, wrap } = await setup({
-      session: fakeSession(false),
-      api: fakeClubApi(),
-      secrets: memorySecureStorage(),
-    });
-    await joinClubFromLink(
-      db,
-      memorySecureStorage(),
-      clubJoinUrl(),
-      { displayName: 'Max', initials: 'MX' },
-      NOW,
-    );
+    const { wrap } = await joined({ session: fakeSession(false), api: fakeClubApi() });
     await render(wrap(<ClubSection now={() => NOW} />));
     expect(await screen.findByText(clubCopy.section.signedOut)).toBeTruthy();
     expect(accountRows()).toEqual([clubCopy.section.signIn]);
@@ -177,15 +139,8 @@ describe('the Club tab as a list (UI review 2026-12-04)', () => {
 
 it("hides another account's club after a user switch, keeps it saved, and shows it again for its own account", async () => {
   const session = fakeSession(true, '00000000-0000-4000-8000-0000000000bb');
-  const { db, wrap } = await setup({ session, api: fakeClubApi(), secrets: memorySecureStorage() });
   // The first account (USER_ID) joined and synced Oak Ridge on this phone.
-  await joinClubFromLink(
-    db,
-    memorySecureStorage(),
-    clubJoinUrl(),
-    { displayName: 'Max', initials: 'MX' },
-    NOW,
-  );
+  const { db, wrap } = await joined({ session, api: fakeClubApi() });
   await syncClub(db, fakeClubApi(), CLUB_ID, NOW);
 
   const view = await render(wrap(<ClubSection now={() => NOW} />));
@@ -271,23 +226,10 @@ it('with no club on the phone, the radio has no club and nothing hidden', async 
 });
 
 describe('a second phone joining (owner bug 2026-12-05: no error text, could not join)', () => {
-  const joinedOffline = async (services: ClubServices) => {
-    const fixture = await setup(services);
-    await joinClubFromLink(
-      fixture.db,
-      memorySecureStorage(),
-      clubJoinUrl(),
-      { displayName: 'Max', initials: 'MX' },
-      NOW,
-    );
-    return fixture;
-  };
-
   it('says on the Club tab why the club refused the invite and what to do, not "could not reach"', async () => {
-    const { wrap } = await joinedOffline({
+    const { wrap } = await joined({
       session: fakeSession(true),
       api: fakeClubApi({ redeemRefusal: 'club_inactive' }),
-      secrets: memorySecureStorage(),
     });
     await render(wrap(<ClubSection now={() => NOW} />));
     expect(await screen.findByText(clubCopy.section.notAdded)).toBeTruthy();
@@ -300,10 +242,9 @@ describe('a second phone joining (owner bug 2026-12-05: no error text, could not
   });
 
   it('signed in with no signal yet, never asks to sign in again', async () => {
-    const { wrap } = await joinedOffline({
+    const { wrap } = await joined({
       session: fakeSession(true),
       api: fakeClubApi({ offline: true }),
-      secrets: memorySecureStorage(),
     });
     await render(wrap(<ClubSection now={() => NOW} />));
     expect(await screen.findByText(clubCopy.section.pendingSignedIn)).toBeTruthy();
@@ -421,18 +362,7 @@ describe('a queued map edit the club refused in a background sync', () => {
     const synced = fakeClubApi({ admin: true });
     // The club has since made this admin a member: the club API refuses map edits.
     const cloud = fakeClubApi();
-    const { db, wrap } = await setup({
-      session: fakeSession(true),
-      api: cloud,
-      secrets: memorySecureStorage(),
-    });
-    await joinClubFromLink(
-      db,
-      memorySecureStorage(),
-      clubJoinUrl(),
-      { displayName: 'Max', initials: 'MX' },
-      NOW,
-    );
+    const { db, wrap } = await joined({ session: fakeSession(true), api: cloud });
     await syncClub(db, synced, CLUB_ID, NOW);
     const blind = { name: 'Field Blind', type: 'ground_blind' as const, lat: 40, lon: -90 };
     await queueStand(db, CLUB_ID, { fields: blind }, NOW);
@@ -453,18 +383,7 @@ describe('a queued map edit the club refused in a background sync', () => {
   });
 
   it("shows nothing for another club's refusals", async () => {
-    const { db, wrap } = await setup({
-      session: fakeSession(true),
-      api: fakeClubApi(),
-      secrets: memorySecureStorage(),
-    });
-    await joinClubFromLink(
-      db,
-      memorySecureStorage(),
-      clubJoinUrl(),
-      { displayName: 'Max', initials: 'MX' },
-      NOW,
-    );
+    const { db, wrap } = await joined({ session: fakeSession(true), api: fakeClubApi() });
     await syncClub(db, fakeClubApi({ admin: true }), CLUB_ID, NOW);
     const other = '00000000-0000-4000-8000-0000000000ff';
     await recordRefusal(
@@ -483,13 +402,7 @@ it('shows a renamed name the club refused in the same place, why in its words, u
   // The club lapsed after this hunter synced it: it refuses the new name.
   const cloud = fakeClubApi({ onRoster: true });
   cloud.updateMemberProfile.mockRejectedValue(new ClubApiRequestError('club_inactive', 403));
-  const { db, wrap } = await setup({
-    session: fakeSession(true),
-    api: cloud,
-    secrets: memorySecureStorage(),
-  });
-  const max = { displayName: 'Max', initials: 'MX' };
-  await joinClubFromLink(db, memorySecureStorage(), clubJoinUrl(), max, NOW);
+  const { db, wrap } = await joined({ session: fakeSession(true), api: cloud });
   await syncClub(db, fakeClubApi(), CLUB_ID, NOW);
   await queueNameSync(db, { displayName: 'Jake Smith', initials: 'JS' }, NOW);
 
@@ -555,13 +468,7 @@ describe('signed in on a phone the club was never scanned on (owner bug 2026-12-
 
 it('says a club that took this account off its roster is radio only: no role, features or name sent (owner bug 2026-12-06)', async () => {
   const cloud = fakeClubApi(); // GET /me/clubs no longer lists the club
-  const { db, wrap } = await setup({
-    session: fakeSession(true),
-    api: cloud,
-    secrets: memorySecureStorage(),
-  });
-  const max = { displayName: 'Max', initials: 'MX' };
-  await joinClubFromLink(db, memorySecureStorage(), clubJoinUrl(), max, NOW);
+  const { db, wrap } = await joined({ session: fakeSession(true), api: cloud });
   await syncClub(db, fakeClubApi({ featuresUntil: '2027-09-01T00:00:00.000Z' }), CLUB_ID, NOW);
   await queueNameSync(db, { displayName: 'Kelsey Jones', initials: 'KJ' }, NOW);
 

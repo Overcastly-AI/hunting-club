@@ -17,7 +17,8 @@ import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { ACTIVE_INVITES } from '../pages/Roster';
 import { YOUR_NAME } from '../pages/YourName';
 import { renderSignedIn } from '../testing/app';
-import { asMember, fakeClubClient, sampleData, type FakeClubData } from '../testing/fakeClubApi';
+import { asMember, fakeClubClient, sampleData } from '../testing/fakeClubApi';
+import type { MemoryClubData } from '@huntclub/shared/testing';
 import { accountButton, openAccountMenu, pressMenuTrigger } from '../testing/shell';
 import { MORE_LABEL } from '../shell/tabBar';
 import { TAB_BAR_LABEL } from '../shell/Shell';
@@ -46,7 +47,7 @@ const toastSays = (title: string) =>
     expect(screen.getAllByRole('status').some((s) => s.textContent?.includes(title))).toBe(true),
   );
 
-const member = (data: FakeClubData, name: string) =>
+const member = (data: MemoryClubData, name: string) =>
   data.members.find((m) => m.displayName === name);
 
 describe('Roster member actions (A09, A10)', () => {
@@ -223,7 +224,7 @@ describe('Roster member actions (A09, A10)', () => {
 });
 
 describe('Revoke an unused invite (A11)', () => {
-  const invite = (data: FakeClubData): Invite => {
+  const invite = (data: MemoryClubData): Invite => {
     const now = Date.now();
     return {
       id: '7b2c3d4e-5f6a-4b7c-8d9e-0f1a2b3c4d01',

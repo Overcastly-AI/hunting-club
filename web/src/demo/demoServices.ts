@@ -1,21 +1,21 @@
-// Dev-only: the admin over the tests' in-memory club API, for screenshots and design review
-// (/app/?demo=<scenario>). Only the kit build and `vite dev` include it (Root.tsx); production
-// builds drop it. Signed in as the sample admin unless the scenario says otherwise.
+// Dev-only: the admin over the in-memory club API (the tests' too), for screenshots and design
+// review (/app/?demo=<scenario>). Only the kit build and `vite dev` include it (Root.tsx);
+// production builds drop it. Signed in as the sample admin unless the scenario says otherwise.
 import { ClubSession, DAY_MS, memoryTokenStore, type Member } from '@huntclub/shared';
 import { adminApi } from '../api/admin';
 import type { ClubApi } from '../api/types';
 import type { WebClubServices } from '../cloud';
 import { samplePack } from '@huntclub/shared/sample';
 import {
-  fakeClubClient,
+  createMemoryClubApi,
   fakeCognitoAuth,
   fakeTokens,
+  type MemoryClubData,
   otherClub,
-  sampleData,
-  type FakeClubData,
   sampleContactMessages,
+  sampleData,
   sampleSiteVisits,
-} from '../testing/fakeClubApi';
+} from '@huntclub/shared/memoryClub';
 
 export const DEMO_SCENARIOS = [
   'trial',
@@ -82,7 +82,7 @@ const STAND_SCENARIOS: Partial<Record<DemoScenario, { member: boolean; stands: 1
   memberFiveStands: { member: true, stands: 5 },
 };
 
-function standsOf(data: FakeClubData, count: 1 | 3 | 5) {
+function standsOf(data: MemoryClubData, count: 1 | 3 | 5) {
   const [first] = data.stands;
   const more = ['Ridge Box Blind', 'Cedar Ladder'].map((name, i) => ({
     ...first!,
@@ -96,7 +96,7 @@ function standsOf(data: FakeClubData, count: 1 | 3 | 5) {
 }
 
 /** More of a club than the tests need: people with radios, a guest whose pass ends soon. */
-function demoData(scenario: DemoScenario, now: number): FakeClubData {
+function demoData(scenario: DemoScenario, now: number): MemoryClubData {
   const data = sampleData();
   // The admin's row as the pattern, without their radio.
   const { nodeId: _radio, ...first } = data.members[0]!;
@@ -268,7 +268,7 @@ function neverAnswers(api: ClubApi): ClubApi {
 export function demoServices(scenario: DemoScenario, now = Date.now()): WebClubServices {
   const store = memoryTokenStore(scenario === 'signedOut' ? null : fakeTokens());
   const session = new ClubSession(fakeCognitoAuth(), store);
-  const api = adminApi(fakeClubClient(demoData(scenario, now)), session);
+  const api = adminApi(createMemoryClubApi(demoData(scenario, now)), session);
   return {
     session,
     api: scenario === 'loading' ? neverAnswers(api) : api,

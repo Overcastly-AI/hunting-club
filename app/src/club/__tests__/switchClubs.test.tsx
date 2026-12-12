@@ -44,7 +44,7 @@ const twoClubs = () =>
   );
 
 /** The Club tab, signed in, once its first sync is done; `db` is the phone's. */
-async function clubTab(api: ReturnType<typeof fakeClubApi> | ReturnType<typeof fakeClubsApi>) {
+async function clubTab(api: ReturnType<typeof fakeClubsApi>) {
   const view = await clubWrapper(
     { session: fakeSession(true), api, secrets: memorySecureStorage() },
     () => NOW,

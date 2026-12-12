@@ -1,16 +1,16 @@
 // Test helpers shared by the app, web and package tests. Not for production code.
-import type { SignedInUser } from './cognito';
-import { ClubApiRequestError, type ClubApiClient } from './apiClient';
-import { atClubLimit } from './clubChoice';
-import { CLUBS_PER_USER_MAX } from './limits';
 import type { Polygon } from './fields';
 
-/** An unsigned JWT carrying `sub` and `email`, as Cognito's ID token does. */
-export function fakeIdToken(user: SignedInUser): string {
-  const part = (value: object) =>
-    btoa(JSON.stringify(value)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
-  return `${part({ alg: 'none' })}.${part({ sub: user.userId, ...(user.email ? { email: user.email } : {}) })}.`;
-}
+/**
+ * The one in-memory club service (memoryClub/), for every test of the app, the web and the
+ * packages; the app and the web adapt it thinly (jest mocks, a slow network).
+ */
+export {
+  createMemoryClubApi,
+  fakeIdToken,
+  type MemoryClubApiOptions,
+  type MemoryClubData,
+} from './memoryClub';
 
 /**
  * A square of corners about a quarter mile on a side at 40° N (some 30 acres), clockwise from
@@ -235,63 +235,4 @@ export function placeSearchFetch(answers: PlaceSearchAnswers) {
 export function fetchedUrl(input: string | URL | Request): string {
   if (typeof input === 'string') return input;
   return input instanceof URL ? input.href : input.url;
-}
-
-/** Club API calls about the account rather than one club: no club id comes first. */
-const ACCOUNT_CALLS: ReadonlySet<string> = new Set<keyof ClubApiClient>([
-  'listPlans',
-  'listMyClubs',
-  'deleteMyAccount',
-  'createClub',
-  'redeemInvite',
-  'getOperatorStatus',
-  'listContactMessages',
-  'getSiteVisits',
-]);
-
-/**
- * One fake club service over several one-club fakes (the club switcher's tests, web and app): a
- * call about a club goes to that club's fake, `forClub` picking it by the call's first argument
- * (the club id); account calls go to `account`; GET /me/clubs lists every club's. Create club is
- * the caller's to override (where a new club goes, and the club limit).
- */
-export function routeClubCalls<T extends ClubApiClient>(
-  account: T,
-  forClub: (clubId: unknown) => ClubApiClient,
-  all: () => readonly ClubApiClient[],
-): ClubApiClient {
-  const routed = Object.fromEntries(
-    Object.entries(account).map(([name, call]) => [
-      name,
-      ACCOUNT_CALLS.has(name)
-        ? call
-        : (clubId: unknown, ...rest: unknown[]) =>
-            (forClub(clubId)[name as keyof ClubApiClient] as (...args: unknown[]) => unknown)(
-              clubId,
-              ...rest,
-            ),
-    ]),
-  ) as unknown as ClubApiClient;
-  return {
-    ...routed,
-    async listMyClubs() {
-      return (await Promise.all(all().map((client) => client.listMyClubs()))).flat();
-    },
-  };
-}
-
-/**
- * A fake club service's Create club, held to the club limit as the club API holds it: refuses
- * (409 club_limit) once `userId` created CLUBS_PER_USER_MAX of `clubs`.
- */
-export function refuseOverClubLimit(
-  clubs: readonly { createdBy?: string | null | undefined }[],
-  userId: string,
-): void {
-  if (atClubLimit(clubs, userId))
-    throw new ClubApiRequestError(
-      'club_limit',
-      409,
-      `one account can create up to ${CLUBS_PER_USER_MAX} clubs`,
-    );
 }
