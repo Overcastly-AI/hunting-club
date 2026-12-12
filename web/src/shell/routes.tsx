@@ -8,25 +8,38 @@ import {
   type LucideIcon,
 } from 'lucide-react';
 import { ADMIN_PAGES, adminPageHash, type AdminPagePath } from '@huntclub/shared/app';
-import { lazy, type ReactNode } from 'react';
+import { lazy, type ComponentType, type ReactNode } from 'react';
 import type { ClubApi } from '../api/types';
 import type { LoadingLayout } from '../components/Loading';
 import { MAP_PACK_ICON } from '../components/pageIcons';
 import { STAND_ICON_COMPONENTS } from '../components/standIcons';
 
 // Each admin page loads on first visit (the roster also pulls in the mesh codec and QR encoder).
-const MyClub = lazy(() => import('../pages/MyClub').then((m) => ({ default: m.MyClub })));
-const ClubSettings = lazy(() =>
-  import('../pages/ClubSettings').then((m) => ({ default: m.ClubSettings })),
+const pageLoaders: (() => Promise<unknown>)[] = [];
+
+/** A page whose code `load` fetches on its first visit (React's lazy), kept for `loadPages`. */
+function lazyPage<P extends object>(load: () => Promise<ComponentType<P>>) {
+  pageLoaders.push(load);
+  return lazy(() => load().then((Page) => ({ default: Page })));
+}
+
+/**
+ * Loads every page's code, as a tab that has visited each page already has it. Tests load it
+ * before a file's first test (src/__tests__/setup.ts), so no test's wait for a page's heading
+ * also pays for compiling that page's code.
+ */
+export const loadPages = () => Promise.all(pageLoaders.map((load) => load()));
+
+const MyClub = lazyPage(() => import('../pages/MyClub').then((m) => m.MyClub));
+const ClubSettings = lazyPage(() => import('../pages/ClubSettings').then((m) => m.ClubSettings));
+const Roster = lazyPage(() => import('../pages/Roster').then((m) => m.Roster));
+const StandsAndZones = lazyPage(() =>
+  import('../pages/StandsAndZones').then((m) => m.StandsAndZones),
 );
-const Roster = lazy(() => import('../pages/Roster').then((m) => ({ default: m.Roster })));
-const StandsAndZones = lazy(() =>
-  import('../pages/StandsAndZones').then((m) => ({ default: m.StandsAndZones })),
-);
-const Harvests = lazy(() => import('../pages/Harvests').then((m) => ({ default: m.Harvests })));
-const MapPacks = lazy(() => import('../pages/MapPacks').then((m) => ({ default: m.MapPacks })));
-const Billing = lazy(() => import('../pages/Billing').then((m) => ({ default: m.Billing })));
-const Operator = lazy(() => import('../pages/Operator').then((m) => ({ default: m.Operator })));
+const Harvests = lazyPage(() => import('../pages/Harvests').then((m) => m.Harvests));
+const MapPacks = lazyPage(() => import('../pages/MapPacks').then((m) => m.MapPacks));
+const Billing = lazyPage(() => import('../pages/Billing').then((m) => m.Billing));
+const Operator = lazyPage(() => import('../pages/Operator').then((m) => m.Operator));
 
 export interface AdminPage {
   path: AdminPagePath;
