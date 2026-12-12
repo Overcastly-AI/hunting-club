@@ -50,8 +50,9 @@ export function entitlementOf(club: LocalClub): ClubEntitlement | null {
 }
 
 /**
- * Whether this phone's club admin tools are open for the club (Edit club map, the clubhouse
- * board): its admin, while its cached entitlement is on. Works offline; members never get them.
+ * Whether this phone's club admin tools are open for the club (Edit club map): its admin, while
+ * its cached entitlement is on. Works offline; members never get them. (The clubhouse board is
+ * every member's while the plan is on: BoardEntryRow.)
  */
 export function adminToolsOpen(club: LocalClub, now: number): boolean {
   return club.role === 'admin' && hasClubFeatures(entitlementOf(club), now);

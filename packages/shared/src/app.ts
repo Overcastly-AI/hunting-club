@@ -181,6 +181,26 @@ export const WEB_PAGE_PATHS = Object.values(CHECKOUT_RETURN_PATHS);
 export const SUPPORT_EMAIL = 'hello@overcastly.com';
 
 /**
+ * Send feedback's email (the app's Club tab, About): to SUPPORT_EMAIL, its subject naming the app
+ * and the build, its body a short template that ends with this version and build. The hunter's
+ * own mail app sends it; nothing else (no location, no account) goes in it.
+ */
+export const FEEDBACK_EMAIL = {
+  to: SUPPORT_EMAIL,
+  subject: (build: string) => `${APP_NAME} feedback (build ${build})`,
+  body: ({ version, build }: { version: string; build: string }) =>
+    [
+      'What happened?',
+      '',
+      '',
+      'What did you expect to happen?',
+      '',
+      '',
+      `${APP_NAME} ${version} (build ${build})`,
+    ].join('\n'),
+} as const;
+
+/**
  * Who runs the app and site (compliance correction, 2026-12-12 01:39 UTC): the "we" of the
  * Privacy Policy and Terms.
  */

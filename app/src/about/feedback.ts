@@ -1,4 +1,4 @@
-import { APP_NAME, SUPPORT_EMAIL } from '@huntclub/shared/app';
+import { FEEDBACK_EMAIL } from '@huntclub/shared/app';
 import { Linking } from 'react-native';
 
 import { appBuild } from '../crash/sentry';
@@ -6,18 +6,16 @@ import { MAIL_SCHEME } from './mailScheme';
 
 /**
  * Send feedback (Club tab → About): a new email to us in the phone's own mail app, its subject
- * naming the app and this build. Nothing is sent from the app and no account is needed: the
- * hunter writes and sends it, or not, from their mail app.
+ * and body from FEEDBACK_EMAIL (@huntclub/shared/app) with this version and build. Nothing is
+ * sent from the app and no account is needed: the hunter writes and sends it, or not, from their
+ * mail app.
  */
 
-/** The email's subject: the app's name and this build's number ("Overcastly feedback (build 7)"). */
-export function feedbackSubject(build: string = appBuild().build): string {
-  return `${APP_NAME} feedback (build ${build})`;
-}
-
-/** The mail app's link: to SUPPORT_EMAIL, with the subject filled in. */
-export function feedbackMailUrl(build?: string): string {
-  return `${MAIL_SCHEME}:${SUPPORT_EMAIL}?subject=${encodeURIComponent(feedbackSubject(build))}`;
+/** The mail app's link: to FEEDBACK_EMAIL.to, with the subject and the body template filled in. */
+export function feedbackMailUrl(app: { version: string; build: string } = appBuild()): string {
+  const subject = encodeURIComponent(FEEDBACK_EMAIL.subject(app.build));
+  const body = encodeURIComponent(FEEDBACK_EMAIL.body(app));
+  return `${MAIL_SCHEME}:${FEEDBACK_EMAIL.to}?subject=${subject}&body=${body}`;
 }
 
 /**

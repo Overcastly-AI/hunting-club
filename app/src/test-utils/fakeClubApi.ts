@@ -22,6 +22,7 @@ import {
   type RedeemInviteError,
   APP_FEATURE_LEVEL,
   type LocationPolicy,
+  type SubscriptionStatus,
 } from '@huntclub/shared';
 
 import { fixedClubSession } from '../club/fixedSession';
@@ -163,6 +164,8 @@ export function mapPack(id: string, over: Partial<MapPack> = {}): MapPack {
 export interface FakeClubOptions {
   /** The club's plan is on until then (no plan by default). */
   featuresUntil?: string;
+  /** The plan's Stripe status, with `featuresUntil` (active by default). */
+  planStatus?: SubscriptionStatus;
   /** Every call fails as with no signal. */
   offline?: boolean;
   /** The club's map packs as the club service lists them now (none by default). */
@@ -200,12 +203,12 @@ export interface FakeClubOptions {
 }
 
 /** A plan on until `featuresUntil` (its entitlement's), as Stripe last reported it. */
-const planUntil = (clubId: string, featuresUntil: string) => ({
+const planUntil = (clubId: string, featuresUntil: string, status: SubscriptionStatus) => ({
   clubId,
   stripeCustomerId: 'cus_test',
   stripeSubscriptionId: 'sub_test',
   planId: 'club_standard',
-  status: 'active' as const,
+  status,
   paidThrough: new Date(Date.parse(featuresUntil) - ENTITLEMENT_GRACE_DAYS * DAY_MS).toISOString(),
   createdAt: ISO,
   updatedAt: ISO,
@@ -255,7 +258,9 @@ function clubData(options: FakeClubOptions): MemoryClubData {
     stands:
       options.stands ?? (options.clubId ? [] : [stand(1, 'Creek Stand'), stand(2, 'Ridge Ladder')]),
     zones: (options.zones ?? []).map((a) => ({ ...a })),
-    subscription: featuresUntil ? planUntil(clubId, featuresUntil) : null,
+    subscription: featuresUntil
+      ? planUntil(clubId, featuresUntil, options.planStatus ?? 'active')
+      : null,
     mapPacks: [],
     channelKey: CLUB_CHANNEL_KEY,
     ...(zoneOnlyWaits ? { zoneOnlyWaits } : {}),
