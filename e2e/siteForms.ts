@@ -12,6 +12,8 @@ export { expect };
 /** One site form's job: where it is, its name and button, and how to fill it in. */
 export interface SiteFormJob {
   id: string;
+  /** Which of the page's forms, when the job has more than one (added to the test's title). */
+  which?: string;
   kind: SiteFormKind;
   path: string;
   form: string;
@@ -41,7 +43,8 @@ async function stubEndpoint(page: Page, form: Locator, kind: SiteFormKind) {
 
 /** The job's test: problems inline with focus on the first, then the form sent. */
 export function siteFormTest(job: SiteFormJob): void {
-  base(jobTitle(job.id), async ({ page }) => {
+  const title = job.which ? `${jobTitle(job.id)} (${job.which})` : jobTitle(job.id);
+  base(title, async ({ page }) => {
     await page.goto(job.path);
     const form = page.getByRole('form', { name: job.form });
     const sent = await stubEndpoint(page, form, job.kind);
@@ -55,7 +58,8 @@ export function siteFormTest(job: SiteFormJob): void {
 
     const values = await job.fill(form);
     await submit.click();
-    const done = page.getByText(DONE[job.kind]);
+    // In this form: a page with two forms has the sent line twice.
+    const done = form.getByText(DONE[job.kind]);
     await expect(done).toBeVisible();
     await expect(done).toBeFocused();
     expect(sent).toEqual([values]);

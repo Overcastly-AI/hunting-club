@@ -22,6 +22,7 @@ import {
   presetBetaForm,
   setUpForm,
 } from '../forms/forms';
+import { SIGN_UP_FORMS } from '../clubs';
 import { renderPage } from '../render';
 import { CTAS, PAGE_PATHS, SITE_ORIGIN, type SitePath } from '../routes';
 
@@ -194,6 +195,48 @@ describe("the footer's short beta list form", () => {
       },
     ]);
     expect(doneOf(f).hidden).toBe(false);
+  });
+});
+
+describe("the clubs page's two club forms (launch order S4)", () => {
+  const forms = () => [
+    ...document.querySelectorAll<HTMLFormElement>('main form[data-site-form="waitlist"]'),
+  ];
+
+  it('come with "Club admin or president" chosen, ids apart, and send it with the email', async () => {
+    load(PAGE_PATHS.clubs);
+    expect(forms().map((f) => f.getAttribute('aria-label'))).toEqual(
+      Object.values(SIGN_UP_FORMS).map((place) => place.label),
+    );
+    // The page ends with its own form, so the footer has none.
+    expect(document.querySelector('footer form')).toBeNull();
+    const emails = forms().map((f) => field(f, 'email').id);
+    expect(new Set(emails).size).toBe(emails.length);
+    for (const f of forms()) {
+      expect(f.querySelector<HTMLInputElement>('[name="role"]:checked')!.value).toBe('club_admin');
+      const { fetch, sent } = fakeFetch();
+      fill(f, 'email', 'president@example.com');
+      tick(f, 'consent');
+      await setUpForm(f, fetch)();
+      expect(sent).toEqual([
+        {
+          url: `${ENDPOINT}${SITE_FORM_PATHS.waitlist}`,
+          body: { email: 'president@example.com', role: 'club_admin', consent: true },
+        },
+      ]);
+      expect(doneOf(f).hidden).toBe(false);
+    }
+  });
+
+  it('let a visitor change the preset answer', async () => {
+    load(PAGE_PATHS.clubs);
+    const f = forms()[0]!;
+    tick(f, 'role', 'both');
+    fill(f, 'email', 'jo@example.com');
+    tick(f, 'consent');
+    const { fetch, sent } = fakeFetch();
+    await setUpForm(f, fetch)();
+    expect(sent.map((r) => (r.body as { role?: string }).role)).toEqual(['both']);
   });
 });
 
