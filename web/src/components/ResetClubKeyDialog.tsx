@@ -13,11 +13,11 @@ import {
   AlertDialogTitle,
 } from '@huntclub/ui/components/alert-dialog';
 import { KeyRound } from 'lucide-react';
-import { useState } from 'react';
 import type { ClubApi } from '../api/types';
 import { BusyButton } from './BusyButton';
-import { formError } from './formText';
+import { FormError } from './FormError';
 import { useToast } from './Toasts';
+import { useBusyAction } from './useBusyAction';
 
 export function ResetClubKeyDialog(props: {
   api: Pick<ClubApi, 'resetClubKey'>;
@@ -25,28 +25,19 @@ export function ResetClubKeyDialog(props: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
 }) {
-  const [busy, setBusy] = useState(false);
-  const [failed, setFailed] = useState(false);
+  const { busy, failed, run, dismiss } = useBusyAction();
   const toast = useToast();
   const words = resetClubKeyWords(props.ask);
-  const setOpen = (open: boolean) => {
-    if (busy) return; // the reset is on its way: its answer closes the dialog
-    setFailed(false);
-    props.onOpenChange(open);
-  };
-  const reset = async () => {
-    setBusy(true);
-    setFailed(false);
-    try {
-      await props.api.resetClubKey();
-      toast({ tone: 'success', title: RESET_CLUB_KEY.done });
-      setBusy(false);
-      props.onOpenChange(false);
-    } catch {
-      setBusy(false);
-      setFailed(true);
-    }
-  };
+  const setOpen = (open: boolean) => dismiss(() => props.onOpenChange(open));
+  const reset = () =>
+    run(
+      async () => {
+        await props.api.resetClubKey();
+        toast({ tone: 'success', title: RESET_CLUB_KEY.done });
+        props.onOpenChange(false);
+      },
+      () => RESET_CLUB_KEY.failed,
+    );
   return (
     <AlertDialog open={props.open} onOpenChange={setOpen}>
       <AlertDialogContent className="max-w-dialog">
@@ -59,11 +50,7 @@ export function ResetClubKeyDialog(props: {
             <li key={effect}>{effect}</li>
           ))}
         </ul>
-        {failed ? (
-          <p className={formError} role="alert">
-            {RESET_CLUB_KEY.failed}
-          </p>
-        ) : null}
+        <FormError>{failed}</FormError>
         <AlertDialogFooter>
           <AlertDialogCancel disabled={busy}>{words.cancel}</AlertDialogCancel>
           <BusyButton
