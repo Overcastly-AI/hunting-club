@@ -37,7 +37,7 @@ import {
   stubPointerEvents,
 } from '../testing/mapPointer';
 import { packSource, type ReadyPack } from '../map/packProtocol';
-import { START_BUILD } from '../pages/MapPacks';
+import { START_BUILD } from '../pages/MapPackBuild';
 import { SAMPLE_PACK } from '@huntclub/shared/sample';
 
 stubPointerEvents();
