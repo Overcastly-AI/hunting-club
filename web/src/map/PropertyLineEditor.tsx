@@ -40,21 +40,16 @@ import { Button } from '@huntclub/ui/components/button';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@huntclub/ui/components/tooltip';
 import { cn } from '@huntclub/ui/lib/utils';
 import { CircleMinus, Eraser, Move, Pentagon, Plus, Undo2, type LucideIcon } from 'lucide-react';
-import {
-  useEffect,
-  useRef,
-  useState,
-  type KeyboardEvent,
-  type PointerEvent,
-  type ReactNode,
-} from 'react';
+import { useEffect, useRef, type KeyboardEvent, type PointerEvent, type ReactNode } from 'react';
+import { FormError } from '../components/FormError';
 import { useToast, type ToastMessage } from '../components/Toasts';
+import { useBusyAction } from '../components/useBusyAction';
 import { MapLayer } from './MapLayer';
 import { mapPoint } from './clubMapLayout';
 import { mapTarget, TargetHit } from './mapTargets';
 import { PropertyLine } from './mapShapes';
 import { type MapFrame } from './mapTypes';
-import { drawError, drawNote, drawPanel } from './classes';
+import { drawNote, drawPanel } from './classes';
 import { InSlot, useEditSlots } from './editSlots';
 import { EditPill } from './MapPill';
 import { ringsPath } from './plan';
@@ -387,9 +382,8 @@ export function DrawControls(props: {
   const slots = useEditSlots();
   const subject: DrawSubject = props.subject ?? DRAW_SUBJECTS.property;
   const stillNeeded = (problem: string) => drawStillNeeded(subject, problem);
-  const [busy, setBusy] = useState(false);
+  const { busy, failed: error, setFailed: setErrorState, run } = useBusyAction();
   const toast = useToast();
-  const [error, setErrorState] = useState<string | null>(null);
   // A refusal comes into view in the sheet or panel however far it was scrolled.
   const errorRef = useRef<HTMLParagraphElement>(null);
   useEffect(() => {
@@ -414,15 +408,17 @@ export function DrawControls(props: {
     if (invalid) return setError(invalid);
     const left = drawProblem(draw, subject.rule);
     if (left) return setError(stillNeeded(left));
-    setBusy(true);
-    setErrorState(null);
-    try {
-      await props.onSave(drawnPolygon(draw), draw);
-      toast(savedToast(subject.noun));
-    } catch (e) {
-      setError(saveError(e, subject.noun));
-      setBusy(false);
-    }
+    await run(
+      async () => {
+        await props.onSave(drawnPolygon(draw), draw);
+        toast(savedToast(subject.noun));
+      },
+      (e) => {
+        slots.reveal();
+        return saveError(e, subject.noun);
+      },
+      { staysBusy: true },
+    );
   };
 
   const count = (
@@ -494,11 +490,7 @@ export function DrawControls(props: {
         <div data-slot={MAP_SLOTS.drawPanel} className={drawPanel}>
           {/* Why Done was refused, first: the sheet rises to the editor's top, so on a phone the
               words are on screen, never under Delete below the sheet's edge (UAT 2026-12-11). */}
-          {error ? (
-            <p ref={errorRef} className={drawError} role="alert">
-              {error}
-            </p>
-          ) : null}
+          <FormError ref={errorRef}>{error}</FormError>
           <p className="m-0 text-body">
             {state.closed
               ? `Drag a corner to move it, or select it and use the arrow keys. ${MOVE_SHAPE_HOW} Done saves the shape.`

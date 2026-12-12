@@ -65,17 +65,16 @@ interface ActiveInvitesProps {
 
 /** Show QR code: which invite's code is on its way, and why the last one could not be shown. */
 function useShowInvite(props: ActiveInvitesProps) {
-  const [busy, setBusy] = useState<string | null>(null);
-  const [failed, setFailed] = useState<string | null>(null);
+  const { busy, failed, run } = useBusyAction();
+  const [showing, setShowing] = useState<string | null>(null);
   const show = (invite: Invite) => {
-    setBusy(invite.id);
-    setFailed(null);
-    joinParts(props.api)
-      .then((parts) => props.onShow(clubQrFor(parts, invite)))
-      .catch((error: unknown) => setFailed(inviteFailure(error, 'Could not show the QR code.')))
-      .finally(() => setBusy(null));
+    setShowing(invite.id);
+    void run(
+      async () => props.onShow(clubQrFor(await joinParts(props.api), invite)),
+      (error) => inviteFailure(error, 'Could not show the QR code.'),
+    );
   };
-  return { busy, failed, show };
+  return { busy: busy ? showing : null, failed, show };
 }
 
 /**

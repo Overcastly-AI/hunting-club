@@ -28,13 +28,15 @@ import { NativeSelect, NativeSelectOption } from '@huntclub/ui/components/native
 import { cn } from '@huntclub/ui/lib/utils';
 import { Crosshair } from 'lucide-react';
 import { useRef, useState, type KeyboardEvent, type PointerEvent } from 'react';
+import { FormError } from '../components/FormError';
 import { useToast } from '../components/Toasts';
+import { useBusyAction } from '../components/useBusyAction';
 import { LIFTED, StandMarker } from './StandMarker';
 import { MapLayer } from './MapLayer';
 import { mapPoint } from './clubMapLayout';
 import { mapTarget, TargetHit } from './mapTargets';
 import { type MapFrame } from './mapTypes';
-import { drawError, drawPanel } from './classes';
+import { drawPanel } from './classes';
 import { DeleteConfirm } from './DeleteConfirm';
 import { InSlot, useEditSlots } from './editSlots';
 import { LabelledField } from '../components/LabelledField';
@@ -130,13 +132,12 @@ export function StandFields(props: {
 }) {
   const { draft } = props;
   const slots = useEditSlots();
-  const [busy, setBusy] = useState(false);
+  const { busy, failed: error, setFailed: setError, run } = useBusyAction();
   const toast = useToast();
-  const [error, setError] = useState<string | null>(null);
   const [nameError, setNameError] = useState<string | null>(null);
-  const failed = (e: unknown) => {
-    setError(saveError(e, STAND_NOUN));
+  const problem = (e: unknown) => {
     slots.reveal();
+    return saveError(e, STAND_NOUN);
   };
   const save = async () => {
     // The shared schema first: a stand it refuses is never sent.
@@ -148,15 +149,14 @@ export function StandFields(props: {
       slots.reveal();
       return;
     }
-    setBusy(true);
-    setError(null);
-    try {
-      await props.onSave(checked);
-      toast(savedToast('stand'));
-    } catch (e) {
-      failed(e);
-      setBusy(false);
-    }
+    await run(
+      async () => {
+        await props.onSave(checked);
+        toast(savedToast('stand'));
+      },
+      problem,
+      { staysBusy: true },
+    );
   };
   const placed = isPlaced(draft);
   return (
@@ -230,15 +230,11 @@ export function StandFields(props: {
               noun="stand"
               name={draft.name}
               onDelete={props.onDelete}
-              onError={failed}
+              onError={(e) => setError(problem(e))}
               disabled={busy}
             />
           ) : null}
-          {error ? (
-            <p className={drawError} role="alert">
-              {error}
-            </p>
-          ) : null}
+          <FormError>{error}</FormError>
         </div>
       </InSlot>
     </>

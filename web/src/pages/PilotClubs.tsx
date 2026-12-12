@@ -11,12 +11,14 @@ import { useId, useState, type FormEvent } from 'react';
 import type { ClubApi } from '../api/types';
 import { BusyButton } from '../components/BusyButton';
 import { EmptyState } from '../components/EmptyState';
-import { formActions, formColumn, formError, formNote } from '../components/formText';
+import { FormError } from '../components/FormError';
+import { formActions, formColumn, formNote } from '../components/formText';
 import { LabelledField, useFirstInvalidFocus } from '../components/LabelledField';
 import { Loadable } from '../components/Loadable';
 import { QUERIES } from '../components/queryCache';
 import { useToast } from '../components/Toasts';
 import { useAsync } from '../components/useAsync';
+import { useBusyAction } from '../components/useBusyAction';
 import { formatDate } from '../format';
 import { LOG_ENTRY } from '../shell/layout';
 import { PILOT_COPY } from './operatorCopy';
@@ -100,8 +102,7 @@ function useGrant(api: ClubApi) {
   const { ref, focusFirstInvalid } = useFirstInvalidFocus();
   const [clubId, setClubId] = useState('');
   const [until, setUntil] = useState('');
-  const [busy, setBusy] = useState(false);
-  const [problem, setProblem] = useState<Problem>({});
+  const { busy, failed, setFailed: setProblem, run } = useBusyAction<Problem>();
   const days = compPlanDays(Date.now());
 
   /** Checked here as the club API checks them, so a refusal names the field to fix. */
@@ -123,21 +124,21 @@ function useGrant(api: ClubApi) {
     e.preventDefault();
     const request = check();
     if (!request) return;
-    setBusy(true);
-    setProblem({});
-    try {
-      const plan = await api.grantCompPlan(request);
-      const day = formatDate(plan.paidThrough);
-      toast({ tone: 'success', title: PILOT_COPY.given(plan.clubName ?? plan.clubId, day) });
-      setClubId('');
-      setUntil('');
-    } catch (error) {
-      setProblem(refusal(error));
-      focusFirstInvalid();
-    } finally {
-      setBusy(false);
-    }
+    await run(
+      async () => {
+        const plan = await api.grantCompPlan(request);
+        const day = formatDate(plan.paidThrough);
+        toast({ tone: 'success', title: PILOT_COPY.given(plan.clubName ?? plan.clubId, day) });
+        setClubId('');
+        setUntil('');
+      },
+      (error) => {
+        focusFirstInvalid();
+        return refusal(error);
+      },
+    );
   };
+  const problem = failed ?? {};
   return { ref, clubId, setClubId, until, setUntil, busy, problem, days, submit };
 }
 
@@ -168,11 +169,7 @@ function GrantForm(props: { api: ClubApi }) {
           {PILOT_COPY.give}
         </BusyButton>
       </div>
-      {form.problem.failed ? (
-        <p className={formError} role="alert">
-          {form.problem.failed}
-        </p>
-      ) : null}
+      <FormError>{form.problem.failed}</FormError>
     </form>
   );
 }

@@ -8,6 +8,7 @@ import { Trash2 } from 'lucide-react';
 import { Spinner } from '@huntclub/ui/components/spinner';
 import { useState } from 'react';
 import { useToast } from '../components/Toasts';
+import { useBusyAction } from '../components/useBusyAction';
 import { drawNote } from './classes';
 
 export function DeleteConfirm(props: {
@@ -23,7 +24,7 @@ export function DeleteConfirm(props: {
   confirming?: boolean;
 }) {
   const [confirming, setConfirming] = useState(props.confirming ?? false);
-  const [busy, setBusy] = useState(false);
+  const { busy, run } = useBusyAction();
   const toast = useToast();
   const label = DELETE_CONFIRM.action(props.noun);
   if (!confirming)
@@ -39,16 +40,16 @@ export function DeleteConfirm(props: {
         {label}
       </Button>
     );
-  const remove = async () => {
-    setBusy(true);
-    try {
-      await props.onDelete();
-      toast({ tone: 'success', title: deletedTitle(props.noun) });
-    } catch (e) {
-      props.onError(e);
-      setBusy(false);
-    }
-  };
+  const remove = () =>
+    run(
+      () =>
+        props.onDelete().then(() => toast({ tone: 'success', title: deletedTitle(props.noun) })),
+      (e) => {
+        props.onError(e);
+        return null;
+      },
+      { staysBusy: true },
+    );
   return (
     <div className="grid gap-2" role="group" aria-label={label}>
       <p className={drawNote}>{DELETE_CONFIRM.question(props.noun, props.name)}</p>

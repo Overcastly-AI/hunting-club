@@ -2,6 +2,7 @@ import { checkClubCreate, createClubProblem, type ClubCreateField } from '@huntc
 import { useState, type FormEvent } from 'react';
 import type { ClubApi } from '../api/types';
 import { useFirstInvalidFocus } from '../components/LabelledField';
+import { useBusyAction } from '../components/useBusyAction';
 
 /**
  * One of the form's text fields. A change means the last send's failure ("No connection") no
@@ -21,13 +22,12 @@ function useTextField(clearError: () => void) {
  * server checks the same), and a refusal said in the create form's words (createClubProblem).
  */
 export function useCreateClub(props: { api: ClubApi; onCreated: () => void }) {
-  const [error, setError] = useState<string | null>(null);
+  const { busy, failed: error, setFailed: setError, run } = useBusyAction();
   const fields = {
     name: useTextField(() => setError(null)),
     displayName: useTextField(() => setError(null)),
     initials: useTextField(() => setError(null)),
   };
-  const [busy, setBusy] = useState(false);
   const [invalid, setInvalid] = useState<Partial<Record<ClubCreateField, string>>>({});
   const { ref: form, focusFirstInvalid } = useFirstInvalidFocus();
   const submit = async (e: FormEvent) => {
@@ -47,15 +47,10 @@ export function useCreateClub(props: { api: ClubApi; onCreated: () => void }) {
       return;
     }
     setInvalid({});
-    setBusy(true);
-    try {
+    await run(async () => {
       await props.api.createClub(checked.request);
       props.onCreated();
-    } catch (e) {
-      setError(createClubProblem(e));
-    } finally {
-      setBusy(false);
-    }
+    }, createClubProblem);
   };
 
   return {
