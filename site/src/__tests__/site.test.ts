@@ -523,7 +523,7 @@ describe('page content', () => {
   it('answers Pricing\'s "Can I cancel?" with the refund terms and a Terms link (M4)', () => {
     const dom = domOf(page(PAGE_PATHS.pricing));
     const answer = [...dom.querySelectorAll('details')].find((d) =>
-      d.querySelector('summary')!.textContent!.startsWith('Can I cancel?'),
+      d.querySelector('summary')!.textContent.startsWith('Can I cancel?'),
     )!;
     expect(answer.textContent).toContain(REFUND_POLICY);
     expect(answer.querySelector(`a[href="${PAGE_PATHS.terms}"]`)).not.toBeNull();
