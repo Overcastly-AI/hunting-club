@@ -8,7 +8,7 @@ import {
   ADMIN_PAGES,
   ClubApiRequestError,
   DELETE_ACCOUNT_WORD,
-  NO_CONNECTION,
+  requestFailedMessage,
   soleAdminLine,
 } from '@huntclub/shared';
 import { CreditCard, UserRoundX, Users } from 'lucide-react';
@@ -51,8 +51,7 @@ function failureOf(error: unknown): DangerFailure {
       },
     };
   }
-  const offline = error instanceof ClubApiRequestError && error.code === 'network';
-  return { kind: 'failed', words: offline ? NO_CONNECTION : ACCOUNT_DELETION.failed };
+  return { kind: 'failed', words: requestFailedMessage(ACCOUNT_DELETION.failed, error) };
 }
 
 export function DeleteAccountDialog(props: {

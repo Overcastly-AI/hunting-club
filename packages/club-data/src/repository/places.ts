@@ -10,8 +10,10 @@
 import {
   COUNTED_MESH_IDS,
   type Stand,
+  type StandCreate,
   StandCreateSchema,
   StandSchema,
+  type StandUpdate,
   StandUpdateSchema,
   standZoneId,
 } from '@huntclub/shared';
@@ -33,6 +35,7 @@ import {
 import { ClubDataError } from '../errors';
 import { ATTR, type ClubCollection, keys, type PlaceKind } from '../items';
 import { authorizeClub, fromItem, notFound, queryClubCollection, validate } from './common';
+import { emitFirstInClub } from '../productEvents';
 import { authorizeOpenClub } from './openPlan';
 import { readGround } from './properties';
 
@@ -43,6 +46,8 @@ type Places = typeof PLACES;
 /** The places with the same plain rules (properties and zones have their own). */
 type PlainPlace = keyof Places;
 export type Place<K extends PlainPlace> = z.output<Places[K]['entity']>;
+/** What each place's create and update take (the shared named input types). */
+type PlaceInputs = { stand: { create: StandCreate; update: StandUpdate } };
 
 /** Items that may point at a place, by the attribute that holds its id. */
 export type PlaceReferences = { attr: string; collections: ClubCollection[] };
@@ -181,7 +186,7 @@ export async function createPlace<K extends PlainPlace>(
   actor: Actor,
   clubId: string,
   kind: K,
-  input: z.input<Places[K]['create']>,
+  input: PlaceInputs[K]['create'],
 ): Promise<Place<K>> {
   await authorizeOpenClub(ctx, actor, clubId, 'writePlaces');
   // An app from before zones may send the stand's zone: where it stands says it (placeAt).
@@ -211,7 +216,11 @@ export async function createPlace<K extends PlainPlace>(
       ],
       placeFailure,
     );
-    return read(placeOf(meshId));
+    const place = placeOf(meshId);
+    // stand_created: the club's first stand only.
+    if (kind === 'stand')
+      await emitFirstInClub(ctx, 'stand_created', actor, clubId, place.createdAt);
+    return read(place);
   });
 }
 
@@ -237,7 +246,7 @@ export async function updatePlace<K extends PlainPlace>(
   clubId: string,
   kind: K,
   id: string,
-  patch: z.input<Places[K]['update']>,
+  patch: PlaceInputs[K]['update'],
 ): Promise<Place<K>> {
   await authorizeOpenClub(ctx, actor, clubId, 'writePlaces');
   const { areaId: _oldApp, ...fields } = validate(PLACES[kind].update, patch);
@@ -305,16 +314,11 @@ export async function clearReferences(
 /** The four operations for one kind of place, with the kind fixed (typed API). */
 export function placeOperations<K extends PlainPlace>(kind: K) {
   return {
-    create: (ctx: Ctx, actor: Actor, clubId: string, input: z.input<Places[K]['create']>) =>
+    create: (ctx: Ctx, actor: Actor, clubId: string, input: PlaceInputs[K]['create']) =>
       createPlace(ctx, actor, clubId, kind, input),
     list: (ctx: Ctx, actor: Actor, clubId: string) => listPlaces(ctx, actor, clubId, kind),
-    update: (
-      ctx: Ctx,
-      actor: Actor,
-      clubId: string,
-      id: string,
-      patch: z.input<Places[K]['update']>,
-    ) => updatePlace(ctx, actor, clubId, kind, id, patch),
+    update: (ctx: Ctx, actor: Actor, clubId: string, id: string, patch: PlaceInputs[K]['update']) =>
+      updatePlace(ctx, actor, clubId, kind, id, patch),
     delete: (ctx: Ctx, actor: Actor, clubId: string, id: string) =>
       deletePlace(ctx, actor, clubId, kind, id),
   };

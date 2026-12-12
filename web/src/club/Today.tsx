@@ -52,7 +52,7 @@ function OverdueLine(props: { graceMinutes: number }) {
         <PopoverContent
           align="end"
           aria-label={words.label}
-          className="w-[min(18rem,calc(100vw-2rem))]"
+          className="w-[min(var(--container-hint),calc(100vw-2rem))]"
         >
           <p className="m-0 text-small">{words.details}</p>
         </PopoverContent>

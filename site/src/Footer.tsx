@@ -30,7 +30,10 @@ export const NO_FOOTER_FORM: readonly string[] = [
 /** The footer's short beta list form: the email and the box (not on NO_FOOTER_FORM's pages). */
 function FooterSignUp() {
   return (
-    <section aria-labelledby="footer-beta" className="grid max-w-2xl gap-3 text-foreground">
+    <section
+      aria-labelledby="footer-beta"
+      className="grid max-w-section gap-3 text-foreground lg:col-span-5"
+    >
       <div className="grid gap-1">
         <h2 id="footer-beta" className="text-title">
           Beta news by email
@@ -45,13 +48,19 @@ function FooterSignUp() {
 }
 
 export function Footer(props: { current: string | undefined }) {
+  const form = !(props.current !== undefined && NO_FOOTER_FORM.includes(props.current));
   return (
     <footer className="text-label text-muted-foreground">
-      <Wrap className="grid gap-8 pt-8 pb-12">
-        {props.current !== undefined && NO_FOOTER_FORM.includes(props.current) ? null : (
-          <FooterSignUp />
-        )}
-        <nav aria-label="Footer" className="grid grid-cols-2 gap-6 sm:grid-cols-4">
+      {/* On a desktop the beta form and the link columns share the row (5 and 7 of 12). */}
+      <Wrap className="grid gap-8 pt-8 pb-12 lg:grid-cols-12 lg:gap-x-12">
+        {form ? <FooterSignUp /> : null}
+        <nav
+          aria-label="Footer"
+          className={cn(
+            'grid grid-cols-2 gap-6 sm:grid-cols-4',
+            form ? 'lg:col-span-7' : 'lg:col-span-12',
+          )}
+        >
           {FOOTER_GROUPS.map((group) => (
             <div key={group.heading}>
               {/* A column's name, not a heading (order S3): the list carries it for screen readers. */}
@@ -70,7 +79,7 @@ export function Footer(props: { current: string | undefined }) {
             </div>
           ))}
         </nav>
-        <div className="grid max-w-[72ch] gap-2 text-small">
+        <div className="grid max-w-prose gap-2 text-small lg:col-span-12">
           <p>{SAFETY_NOTE}</p>
           <p>{MESHTASTIC_ATTRIBUTION}</p>
         </div>

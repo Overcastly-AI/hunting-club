@@ -14,7 +14,6 @@ import {
   SidebarMenuItem,
   useSidebar,
 } from '@huntclub/ui/components/sidebar';
-import { Skeleton } from '@huntclub/ui/components/skeleton';
 import { Check, ChevronsUpDown, CreditCard, PenLine, Plus, Settings } from 'lucide-react';
 import { useId } from 'react';
 import { editOnMyClub } from '../map/editIntent';
@@ -30,6 +29,7 @@ import {
   type ShownClub,
   type SwitcherState,
 } from './clubIdentity';
+import { IdentityShape } from './IdentityShape';
 import { HOME_PATH, pageHref } from './routes';
 
 /** The switcher's name for screen readers: "Switch club: Oak Ridge Hunt Club". */
@@ -50,17 +50,11 @@ const switcherItem = 'min-h-sidebar-item text-foreground no-underline';
 /**
  * The sidebar's header (redesign spec 6.1; job A19): the club switcher, 48 tall, opening a menu
  * of every club the account is in with the person's role in it (SwitcherMenu). With no club yet
- * it is "Create club", to My club's form.
+ * it is "Create club", to My club's form. Its place is held while the club loads (IdentityShape).
  */
 export function ClubSwitcher(props: { state: SwitcherState }) {
   const { state } = props;
-  if (state.loading)
-    return (
-      <div className="flex h-12 items-center gap-2 px-2" aria-hidden="true">
-        <Skeleton className="size-8 shrink-0 rounded-md" />
-        <Skeleton className="h-4 flex-1 group-data-[collapsible=icon]:hidden" />
-      </div>
-    );
+  if (state.loading) return <IdentityShape shape="square" />;
   const shown = shownClub(state);
   return (
     <SidebarMenu>

@@ -651,6 +651,21 @@ describe('club pages', () => {
       );
     });
 
+    it("never shows the club service's own words for a refused build", async () => {
+      const client = fakeClubClient(sampleData());
+      vi.spyOn(client, 'requestMapPack').mockRejectedValue(
+        new ClubApiRequestError('invalid', 400, 'raw server words'),
+      );
+      await openMaps(sampleData(), {
+        session: new ClubSession(fakeCognitoAuth(), memoryTokenStore()),
+        api: adminApi(client),
+      });
+      await startBuild();
+      const alert = await screen.findByRole('alert');
+      expect(alert.textContent).not.toContain('raw server words');
+      expect(alert.textContent).toMatch(/^\S.*\. \S.*\.$/); // what happened, then what to do
+    });
+
     it('refuses a property too big for one pack before asking the club service', async () => {
       const data = sampleData();
       const huge: Polygon = {
@@ -988,13 +1003,13 @@ describe('errors, empty states and navigation', () => {
     // Not centred in a void: left aligned like the header, at the top, as wide as its line.
     expect(empty.className).not.toMatch(/\bjustify-center\b|\btext-center\b|\bflex-1\b/);
     expect(empty.className).toMatch(/\bitems-start\b/);
-    expect(empty.className).toMatch(/\bmax-w-\[60ch\]/);
+    expect(empty.className).toMatch(/\bmax-w-measure\b/);
     // In the page, after its header, inside the capped content column.
     const page = screen.getByRole('region', { name: 'Map packs' });
     expect(page.contains(empty)).toBe(true);
     const header = page.querySelector('[data-slot="page-header"]')!;
     expect(header.compareDocumentPosition(empty) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    expect(empty.closest('.max-w-6xl')).toBeTruthy();
+    expect(empty.closest('.max-w-page')).toBeTruthy();
     expect(within(empty).getAllByRole('listitem').length).toBeGreaterThan(0);
   });
 

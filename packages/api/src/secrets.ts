@@ -1,5 +1,5 @@
 import { GetParameterCommand, ParameterNotFound, SSMClient } from '@aws-sdk/client-ssm';
-import { cachedOperatorSubs, NO_OPERATORS, type OperatorSubs } from '@huntclub/club-data';
+import { type CachedList, cachedListParameter, NO_OPERATORS } from '@huntclub/club-data';
 import { errorFields, log } from './log';
 
 const ssm = new SSMClient({});
@@ -12,10 +12,12 @@ export async function readSecureParameter(name: string): Promise<string> {
   return value;
 }
 
-/** A plain String or StringList parameter's value, or undefined when it does not exist. */
-export async function readOptionalParameter(name: string): Promise<string | undefined> {
+/** A parameter's value, or undefined when it does not exist. */
+async function parameterIfSet(name: string, withDecryption: boolean): Promise<string | undefined> {
   try {
-    const out = await ssm.send(new GetParameterCommand({ Name: name }));
+    const out = await ssm.send(
+      new GetParameterCommand({ Name: name, WithDecryption: withDecryption }),
+    );
     return out.Parameter?.Value;
   } catch (error) {
     if (error instanceof ParameterNotFound) return undefined;
@@ -23,17 +25,30 @@ export async function readOptionalParameter(name: string): Promise<string | unde
   }
 }
 
+/** A plain String or StringList parameter's value, or undefined when it does not exist. */
+export const readOptionalParameter = (name: string) => parameterIfSet(name, false);
+
+/** A SecureString's value (decrypted), or undefined when it does not exist. Never log it. */
+export const readOptionalSecureParameter = (name: string) => parameterIfSet(name, true);
+
 /**
- * The operator allow-list from its SSM parameter (`parameterName` empty: nobody), cached per
- * container (club-data cachedOperatorSubs). A failed read logs the error's name only, never the
- * list, and leaves nobody an operator until the next read.
+ * A list from its SSM parameter (`parameterName` empty: nobody on it), cached per container
+ * (club-data cachedListParameter). A failed read logs `unreadEvent` with the error's name only,
+ * never the list, and leaves the list empty until the next read.
  */
-export function operatorSubsFromParameter(
+export function listFromParameter(
   parameterName: string,
+  unreadEvent: string,
   read: (name: string) => Promise<string | undefined> = readOptionalParameter,
-): OperatorSubs {
+): CachedList {
   if (!parameterName) return NO_OPERATORS;
-  return cachedOperatorSubs(() => read(parameterName), {
-    onError: (error) => log.error('operator_list_unread', errorFields(error)),
+  return cachedListParameter(() => read(parameterName), {
+    onError: (error) => log.error(unreadEvent, errorFields(error)),
   });
 }
+
+/** The operator allow-list from its SSM parameter (listFromParameter). */
+export const operatorSubsFromParameter = (
+  parameterName: string,
+  read?: (name: string) => Promise<string | undefined>,
+) => listFromParameter(parameterName, 'operator_list_unread', read);

@@ -75,3 +75,29 @@ export function focusQuietly(element: HTMLElement | SVGElement): void {
   element.focus({ focusVisible: false });
   if (element.ownerDocument.activeElement !== element) clear();
 }
+
+/** The documents whose last input is watched (`watchInput`), and whether it was a key press. */
+const lastInput = new WeakMap<Document, 'key' | 'pointer'>();
+
+/**
+ * Starts watching `doc` for how the person last acted: a key press, or a pointer (mouse, pen or
+ * touch). Once per document; capture phase, so a handler that stops the event still counts.
+ */
+export function watchInput(doc: Document): void {
+  if (lastInput.has(doc)) return;
+  // Nothing done yet: as a key press (the browsers' own rule for focus with no input before it).
+  lastInput.set(doc, 'key');
+  doc.addEventListener('keydown', () => lastInput.set(doc, 'key'), true);
+  doc.addEventListener('pointerdown', () => lastInput.set(doc, 'pointer'), true);
+}
+
+/**
+ * Moves focus to `element` when a view arrives (a page's heading after a route change), ringed
+ * only for someone on the keyboard: after a click or tap it is given quietly (`focusQuietly`),
+ * as WebKit draws `:focus-visible` on a heading focused by script whatever came before
+ * (`focusRing` skips quiet focus). Screen readers land on it either way.
+ */
+export function focusOnArrival(element: HTMLElement): void {
+  if (lastInput.get(element.ownerDocument) === 'pointer') focusQuietly(element);
+  else element.focus();
+}

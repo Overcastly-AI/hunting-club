@@ -6,6 +6,7 @@ import type * as s3 from 'aws-cdk-lib/aws-s3';
 import type { Construct } from 'constructs';
 import {
   PARTITION_PREFIXES,
+  PRODUCT_EVENT_PREFIXES,
   RATE_SALT_PREFIXES,
   SITE_ANALYTICS_PREFIXES,
   SITE_FORM_PREFIXES,
@@ -14,9 +15,9 @@ import { APP_NAME, httpsOrigin } from '@huntclub/shared/app';
 import { MAP_PACK_BUILD, MAP_PACKS_PREFIX } from '@huntclub/shared/maps';
 import {
   API_ENV,
-  CLUB_API_CONFIG,
+  CLUB_DATA_CONFIG,
   CLUB_API_SECRETS,
-  configParameterName,
+  MAP_PACK_BUILDER_SECRETS,
   PUBLIC_FUNCTIONS,
   type PublicFunction,
   reservedConcurrency,
@@ -29,6 +30,7 @@ import { NodeLambda } from '../constructs/node-lambda';
 import {
   allowPartitions,
   clubTableArn,
+  configEnvironment,
   denyPartitions,
   grantConfigRead,
   grantPackFileRemoval,
@@ -69,8 +71,14 @@ export const CLUB_API_TABLE_ACTIONS = [
 /** Partition keys of the billing items (subscriptions, processed Stripe events). */
 export const BILLING_LEADING_KEYS = Object.values(PARTITION_PREFIXES).map((p) => `${p}*`);
 
-/** What the club API may do in the user pool: delete an account's sign-in (DELETE /me). */
-export const CLUB_API_USER_POOL_ACTIONS = ['cognito-idp:AdminDeleteUser'];
+/**
+ * What the club API may do in the user pool: delete an account's sign-in (DELETE /me), and read
+ * an account's email and creation date for its product events (account_created, internal).
+ */
+export const CLUB_API_USER_POOL_ACTIONS = [
+  'cognito-idp:AdminDeleteUser',
+  'cognito-idp:AdminGetUser',
+];
 
 /**
  * Writes the club API may never make to billing partitions: only the Stripe webhook writes
@@ -115,6 +123,13 @@ export const RATE_SALT_TABLE_ACTIONS = ['dynamodb:GetItem', 'dynamodb:PutItem'];
 
 /** Partition keys of the rate-limit salts: only the site-forms Lambda reads or makes them. */
 export const RATE_SALT_LEADING_KEYS = Object.values(RATE_SALT_PREFIXES).map((p) => `${p}*`);
+
+/**
+ * The map-pack builder's one product event (map_pack_built, club-data productEvents.ts): a
+ * conditional PutItem, only in the events' day partitions.
+ */
+export const PRODUCT_EVENT_BUILDER_ACTIONS = ['dynamodb:PutItem'];
+export const PRODUCT_EVENT_DAY_LEADING_KEYS = [`${PRODUCT_EVENT_PREFIXES.day}*`];
 
 /** Partition keys of the visit counts: the site-forms Lambda adds to them, nothing else. */
 export const SITE_ANALYTICS_LEADING_KEYS = Object.values(SITE_ANALYTICS_PREFIXES).map(
@@ -227,6 +242,8 @@ export class ApiStack extends Stack {
         ...tableEnvironment(config, table),
         [API_ENV.mapPackBucket]: packBucket.bucketName,
         [API_ENV.webOrigin]: httpsOrigin(config.domainName),
+        ...secretEnvironment(config, MAP_PACK_BUILDER_SECRETS),
+        ...configEnvironment(config, CLUB_DATA_CONFIG),
       },
     });
     // No retries (a failed build is recorded on the pack; the admin can start another).
@@ -241,6 +258,11 @@ export class ApiStack extends Stack {
     // mapPacks.ts settle), so they are never left behind.
     grantPackFileRemoval(packBucket, builder.function);
     table.grant(builder.function, ...MAP_PACK_BUILDER_TABLE_ACTIONS);
+    // map_pack_built (product events): the userHash key, the internal-accounts lists, and a
+    // conditional put of the event in its day's partition.
+    grantSecretReads(builder, config, MAP_PACK_BUILDER_SECRETS);
+    for (const key of CLUB_DATA_CONFIG) grantConfigRead(builder, config, key);
+    allowPartitions(builder, table, PRODUCT_EVENT_BUILDER_ACTIONS, PRODUCT_EVENT_DAY_LEADING_KEYS);
     return builder;
   }
 
@@ -258,19 +280,21 @@ export class ApiStack extends Stack {
         [API_ENV.stripePrices]: resources.stripePrices,
         [API_ENV.mapPackBuilder]: this.mapPackBuilder.function.functionName,
         [API_ENV.mapPackBucket]: packBucket.bucketName,
-        [API_ENV.operatorSubsParam]: configParameterName(config.name, 'operatorSubs'),
+        ...configEnvironment(config, CLUB_DATA_CONFIG),
         ...secretEnvironment(config, CLUB_API_SECRETS),
       },
     });
     this.mapPackBuilder.function.grantInvoke(clubApi.function);
-    // Delete account (DELETE /me): the club API deletes the caller's own sign-in, and nothing
-    // else in the pool (one action, on the referenced pool only; the data stack owns the pool).
+    // Delete account (DELETE /me): the club API deletes the caller's own sign-in; and it reads an
+    // account (its email, when it was made) for its product events. Nothing else in the pool, on
+    // the referenced pool only (the data stack owns it).
     userPool.grant(clubApi.function, ...CLUB_API_USER_POOL_ACTIONS);
     // Deleting a pack, its property or its club removes its files.
     grantPackFileRemoval(packBucket, clubApi.function);
     grantSecretReads(clubApi, config, CLUB_API_SECRETS);
-    // The operator allow-list (club-data isOperator); a missing parameter means nobody.
-    for (const key of CLUB_API_CONFIG) grantConfigRead(clubApi, config, key);
+    // The operator allow-list (club-data isOperator) and the internal accounts (product events);
+    // a missing parameter means nobody.
+    for (const key of CLUB_DATA_CONFIG) grantConfigRead(clubApi, config, key);
     // Table and its indexes; permissions per club are enforced in the API (tested in M9).
     table.grant(clubApi.function, ...CLUB_API_TABLE_ACTIONS);
     // But never a billing write: IAM checks each item's partition key (dynamodb:LeadingKeys),

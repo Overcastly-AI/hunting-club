@@ -17,7 +17,7 @@ import { type ClubViewState } from './useClubView';
 
 /** Said at the panel's top: the club was just made, or what name you go by is asked. */
 function PanelNotes({ view }: { view: ClubViewState }) {
-  const { me, askName, setNameDone, reloadShell } = view.you;
+  const { me, askName, setNameDone } = view.you;
   if (!(view.created || (askName && me))) return null;
   return (
     <div className={cn(panelSection, 'grid gap-4')}>
@@ -27,9 +27,7 @@ function PanelNotes({ view }: { view: ClubViewState }) {
           api={view.api}
           me={me}
           onDone={() => {
-            setNameDone(true);
-            view.details.reload();
-            reloadShell(); // the account menu shows the new name
+            setNameDone(true); // the saved name invalidated the shell and details (MUTATION_TOUCHES)
           }}
         />
       ) : null}

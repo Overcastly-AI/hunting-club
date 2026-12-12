@@ -1,6 +1,7 @@
 import { ACCOUNT_DELETION, ADMIN_PATH, type SignedInUser } from '@huntclub/shared';
-import { Suspense, useEffect, useState } from 'react';
+import { Suspense, useEffect, useMemo, useState } from 'react';
 import { bundleBuildId, newerBuildIsLive } from './buildVersion';
+import { invalidating } from './api/invalidating';
 import type { WebClubServices } from './cloud';
 import { Loading } from './components/Loading';
 import { Alert, AlertDescription } from '@huntclub/ui/components/alert';
@@ -45,7 +46,9 @@ function signInNotice(auth: Auth): string | undefined {
 }
 
 export function App(props: WebClubServices) {
-  const { session, api } = props;
+  const { session } = props;
+  // Every change made through it invalidates the cached queries it touches (MUTATION_TOUCHES).
+  const api = useMemo(() => props.api && invalidating(props.api), [props.api]);
   const [auth, setAuth] = useState<Auth>({ kind: 'restoring' });
   // The route asked for (deep link or reload). Sign-in never changes it, so the admin
   // lands on that page once signed in.

@@ -2,10 +2,11 @@
 // rule that keeps a club its last admin, and a guest pass's end picked as a day. The web admin's
 // Roster and the app's Members screen both use them; the club API holds the same last-admin rule
 // on every change (club-data members.ts, `last_admin`) and the guest pass rule (dateBounds.ts).
-import { ClubApiRequestError, NO_CONNECTION } from './apiClient';
+import { ClubApiRequestError } from './apiClient';
 import type { Member } from './club';
 import { DATE_PROBLEMS, GUEST_PASS_DAYS_MAX, isGuestPassEndInReach } from './dateBounds';
 import { MEMBER_ROLE_LABELS, type MemberRole } from './enums';
+import { errorText, NO_CONNECTION } from './errorCopy';
 import { localDay } from './harvestReport';
 
 /** A role in a sentence: "an admin", "a member", "a guest". */
@@ -61,7 +62,7 @@ export const MEMBER_ACTIONS = {
   /** These change the club's roster on the club service: only with signal. */
   needsSignal: 'Changing members needs signal.',
   offline: NO_CONNECTION,
-  failed: 'Could not save the change. Try again.',
+  failed: errorText('Could not save the change.'),
   /** The club service's own last-admin refusal, when the roster here was out of date. */
   lastAdminRefused: 'The club must keep at least one admin.',
 } as const;

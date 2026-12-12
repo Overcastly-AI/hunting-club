@@ -25,7 +25,9 @@ export function showInvite(doc: Document, href: string): Exclude<JoinState, 'gen
   const hash = hashAt < 0 ? '' : href.slice(hashAt);
   const state = joinStateOf(hash);
   for (const el of doc.querySelectorAll<HTMLElement>(`[${JOIN_HOOKS.state}]`)) {
-    el.hidden = !(el.getAttribute(JOIN_HOOKS.state) ?? '').split(' ').includes(state);
+    const shown = (el.getAttribute(JOIN_HOOKS.state) ?? '').split(' ').includes(state);
+    if (el.hasAttribute(JOIN_HOOKS.hold)) el.toggleAttribute('inert', !shown);
+    else el.hidden = !shown;
   }
   const clubName = state === 'club' ? joinClubName(hash) : null;
   for (const el of doc.querySelectorAll<HTMLElement>(`[${JOIN_HOOKS.heading}]`)) {

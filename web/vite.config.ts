@@ -28,7 +28,14 @@ export default defineConfig({
     firstPaint(),
     buildVersion(),
   ],
-  build: { outDir: 'dist', emptyOutDir: true },
+  build: {
+    outDir: 'dist',
+    emptyOutDir: true,
+    // Rolldown merges modules the lazy chunks share into the entry by default, so the entry grew
+    // with every page (the club schemas, map styles and the kit). Kept apart, they load with the
+    // page that needs them and the entry holds only React and what starts the page (main.tsx).
+    rolldownOptions: { experimental: { chunkOptimization: false } },
+  },
   test: {
     environment: 'jsdom',
     globals: true,

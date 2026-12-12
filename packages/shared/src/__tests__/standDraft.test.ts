@@ -53,8 +53,9 @@ describe('save errors', () => {
     expect(saveError(new ClubApiRequestError('forbidden', 403), 'stand')).toBe(
       'Only club admins can change the stand.',
     );
+    // Never the club service's own words (its message is for logs): what happened, what to do.
     expect(saveError(new ClubApiRequestError('invalid', 400, 'Too small'), 'zone')).toBe(
-      'Too small',
+      "The club service didn't accept the zone. Check it and try again.",
     );
     expect(saveError(new ClubApiRequestError('network', 0), 'stand')).toMatch(/No connection/);
     expect(saveError(new Error('x'), 'property line')).toBe(
@@ -74,19 +75,20 @@ describe('save errors', () => {
     );
   });
 
-  it('words a stored refusal (code and message) as it words the error', () => {
-    expect(refusalWords({ code: 'forbidden', message: 'forbidden' }, 'property line')).toBe(
+  it('words a stored refusal (its code) as it words the error', () => {
+    expect(refusalWords({ code: 'forbidden' }, 'property line')).toBe(
       saveError(new ClubApiRequestError('forbidden', 403), 'property line'),
     );
-    expect(refusalWords({ code: 'invalid', message: 'Too small' }, 'zone')).toBe('Too small');
+    expect(refusalWords({ code: 'invalid' }, 'zone')).toBe(
+      saveError(new ClubApiRequestError('invalid', 400, 'Too small'), 'zone'),
+    );
   });
 
   it("words a refusal of the hunter's own change (their name) by their membership", () => {
-    const own = (code: ClubApiRequestError['code']) =>
-      refusalWords({ code, message: code }, 'name', true);
+    const own = (code: ClubApiRequestError['code']) => refusalWords({ code }, 'name', true);
     expect(own('forbidden')).toBe('Your club membership is not active.');
     expect(own('not_found')).toBe('Your club membership is not active.');
-    expect(own('club_inactive')).toBe(refusalWords({ code: 'club_inactive', message: '' }, 'name'));
+    expect(own('club_inactive')).toBe(refusalWords({ code: 'club_inactive' }, 'name'));
     expect(own('conflict')).toBe('It conflicts with what the club already has.');
   });
 });

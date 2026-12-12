@@ -18,6 +18,7 @@ import * as operator from './repository/operator';
 import * as places from './repository/places';
 import * as properties from './repository/properties';
 import * as zones from './repository/zones';
+import { deleteAccountEvents, recordActivity } from './accountEvents';
 
 const STANDS = places.placeOperations('stand');
 
@@ -86,6 +87,9 @@ const OPERATIONS = {
   getSiteVisits: operator.getSiteVisits,
 
   deleteAccount: account.deleteAccount,
+  deleteAccountEvents,
+
+  recordActivity,
 };
 
 type Operations = typeof OPERATIONS;
@@ -104,11 +108,12 @@ export function createClubData(options: ClubDataOptions): ClubData {
 
 /**
  * Production: the club data layer on a real table, with the default AWS credentials, the map
- * pack files' store where the Lambda deletes packs, and the operator allow-list (the club API).
+ * pack files' store where the Lambda deletes packs, the operator allow-list and the product
+ * events (the club API, the map-pack builder).
  */
 export function clubDataForTable(
   tableName: string,
-  options: Pick<ClubDataOptions, 'packFiles' | 'operators'> = {},
+  options: Pick<ClubDataOptions, 'packFiles' | 'operators' | 'events'> = {},
 ): ClubData {
   const client = DynamoDBDocumentClient.from(new DynamoDBClient({}), DOCUMENT_CLIENT_OPTIONS);
   return createClubData({ ...options, client, tableName });
@@ -127,17 +132,20 @@ export {
   type Policy,
 } from './authz';
 export {
-  cachedOperatorSubs,
+  cachedListParameter,
+  cachedValue,
+  type CachedList,
   NO_OPERATORS,
   OPERATOR_LIST_CACHE_MS,
-  parseOperatorSubs,
-  type OperatorListOptions,
+  parseListParameter,
+  type ListParameterOptions,
   type OperatorSubs,
 } from './operators';
 export { DOCUMENT_CLIENT_OPTIONS, type ClubDataOptions } from './db';
 export { ClubDataError, isClubDataError } from './errors';
 export { invalidMessage, validate } from './repository/common';
 export type { PackFileStore } from './packFiles';
+export type { ProductEventsOptions, UserProfile } from './productEvents';
 export * from './table';
 export { CLUB_STANDARD_PLAN_ID, PLACEHOLDER_PLANS } from './plans';
 export { ClubProvisionSchema, type ClubProvision } from './repository/clubs';

@@ -1,6 +1,9 @@
+import { readdirSync, readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { PHONE_MEDIA } from '../../src/css';
 import { fontSize } from '../../src/type';
 import { sizes } from '../../src/sizes';
+import { uiContainer } from '../../src/containers';
 import { themes, type ThemeColorToken } from '../../src/theme';
 import {
   CSS_LAYER_ORDER,
@@ -109,8 +112,48 @@ describe('shadcn tokens from theme.ts (redesign spec 1 to 3)', () => {
         expect(size.touch).toBeLessThanOrEqual(uiControl.hit.touch);
   });
 
-  it('uses the spec radii: 8 base, 4, 6, 8, 12', () => {
-    expect(uiRadius).toEqual({ base: 8, sm: 4, md: 6, lg: 8, xl: 12, full: 999 });
+  it('uses the spec radii: 8 base, 4, 6, 8, 12, and the drawn device frames', () => {
+    expect(uiRadius).toEqual({
+      base: 8,
+      sm: 4,
+      md: 6,
+      lg: 8,
+      xl: 12,
+      device: 48,
+      board: 28,
+      full: 999,
+    });
+  });
+
+  it('gives Tailwind one set of container widths, ours, with its own scale cleared', () => {
+    const css = uiThemeCss();
+    expect(css).toContain('--container-*: initial;');
+    for (const [name, width] of Object.entries(uiContainer))
+      expect(css).toContain(`--container-${name}: ${width};`);
+    // Every width a rem or a measure in characters: never a px one-off.
+    for (const width of Object.values(uiContainer)) expect(width).toMatch(/^[\d.]+(rem|ch)$/);
+  });
+
+  it('leaves the web admin, the site and the kit no one-off type size, radius or width', () => {
+    const root = join(__dirname, '../../../..');
+    const sources = (dir: string): string[] =>
+      readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
+        const path = join(dir, entry.name);
+        if (entry.isDirectory()) return entry.name === '__tests__' ? [] : sources(path);
+        return /\.(tsx?|css)$/.test(entry.name) ? [path] : [];
+      });
+    // A literal size in a class (`text-[15px]`, `rounded-[10px]`, `max-w-[480px]`, `w-[min(22rem,`)
+    // or Tailwind's cleared container names: each has a token (uiTextScale, uiRadius, uiContainer).
+    const ONE_OFF =
+      /\b(?:text|rounded(?:-[trbl]{1,2})?|tracking|leading|max-w|min-w|w)-\[(?:min\()?[\d.]+(?:px|rem|em|ch)\b|\bmax-w-(?:xs|sm|md|lg|xl|[2-7]xl)\b/g;
+    const found = ['web/src', 'site/src', 'packages/ui/src'].flatMap((dir) =>
+      sources(join(root, dir)).flatMap((file) =>
+        [...readFileSync(file, 'utf8').matchAll(ONE_OFF)].map(
+          (m) => `${file.slice(root.length)}: ${m[0]}`,
+        ),
+      ),
+    );
+    expect(found).toEqual([]);
   });
 
   it('puts touch sizes under the touch media (below desktop width, or any coarse pointer)', () => {

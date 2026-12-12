@@ -8,6 +8,7 @@ import { ADMIN_PAGES, ADMIN_PATH, type AdminPagePath } from '@huntclub/shared/ap
 import { jobById, readJobs, type Job, type JobSurface } from '@huntclub/shared/jobs';
 import type { DemoScenario } from '../web/src/demo/demoServices';
 import { DEMO_PARAM } from '../web/src/kit/routes';
+import { originOf } from './servers';
 
 /** docs/JOBS.md, the one source of every job's entry and budget. */
 export const JOBS = readJobs(fileURLToPath(new URL('..', import.meta.url)));
@@ -135,19 +136,33 @@ export class Journey {
  * The admin signed in over a seeded club: the kit build's demo (web/src/demo, never in a
  * production build) at /app/ with no hash, so every test starts on the landing page (My club).
  * `scenario` picks the seed (default `trial`: the sample club with its roster, stands, zones,
- * harvests and map packs).
+ * harvests and map packs). `entry` `site` starts on the public site's home page instead, for a
+ * job that starts there (A01): its links to the admin go on to the admin over the scenario.
  */
 export interface JobOptions {
   scenario: DemoScenario;
   surface: JobSurface;
+  entry: 'admin' | 'site';
 }
+
+const demoPath = (scenario: DemoScenario) => `${ADMIN_PATH}?${DEMO_PARAM}=${scenario}`;
 
 export const test = base.extend<JobOptions & { admin: Page }>({
   scenario: ['trial', { option: true }],
   // Each project sets its surface (playwright.config.ts).
   surface: ['W', { option: true }],
-  admin: async ({ page, scenario }, use) => {
-    await page.goto(`${ADMIN_PATH}?${DEMO_PARAM}=${scenario}`);
+  entry: ['admin', { option: true }],
+  admin: async ({ page, scenario, entry }, use) => {
+    if (entry === 'site') {
+      // One origin in production (CloudFront serves the admin under the site); two servers here.
+      await page.route(`${originOf('site')}${ADMIN_PATH}`, (route) =>
+        route.fulfill({
+          status: 302,
+          headers: { location: `${originOf('web')}${demoPath(scenario)}` },
+        }),
+      );
+      await page.goto(`${originOf('site')}/`);
+    } else await page.goto(demoPath(scenario));
     await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
     await use(page);
   },
@@ -158,7 +173,7 @@ export { expect };
 /** How a job's test walks it, from the landing page. */
 export type JobWalk = (journey: Journey, page: Page) => Promise<void>;
 
-/** The test's body: signed in at /app/, the walk, then the job's budget. */
+/** The test's body: at the entry (signed in at /app/ unless the job starts on the site), the walk, then the job's budget. */
 const walkJob =
   (job: Job, walk: JobWalk) =>
   async ({ admin, surface }: { admin: Page; surface: JobSurface }, info: TestInfo) => {

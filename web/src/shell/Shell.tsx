@@ -1,6 +1,7 @@
 import { THEME_ATTRIBUTE, type ThemeName } from '@huntclub/design';
 import {
   atClubLimit,
+  CLUB_SWITCHER,
   DISPLAY_NAME_PURPOSE,
   MEMBER_ACTIONS,
   type SignedInUser,
@@ -38,10 +39,10 @@ import {
   TooltipTrigger,
 } from '@huntclub/ui/components/tooltip';
 import { PortalTheme } from '@huntclub/ui/lib/portalTheme';
-import { focusRing } from '@huntclub/ui/lib/styles';
+import { skipLinkClass } from '@huntclub/ui/components/button';
 import { cn } from '@huntclub/ui/lib/utils';
 import { ChevronRight } from 'lucide-react';
-import { Fragment, useCallback, useEffect, useId, useState, type ReactNode } from 'react';
+import { Fragment, useEffect, useId, useState, type ReactNode } from 'react';
 import type { ClubApi } from '../api/types';
 import {
   BILLING_ALERT_LABELS,
@@ -61,7 +62,7 @@ import { listRow } from './listRow';
 import { bleeds, isOperatorPage, PAGES, pageHref, type AdminPage, type PagePath } from './routes';
 import { useOperator } from './useOperator';
 import { MORE_LABEL, MoreIcon, TabMark, TABS, tabClass } from './tabBar';
-import { ShellReloadContext, useMyClubs, useShellClub } from './shellClub';
+import { useMyClubs, useShellClub } from './shellClub';
 import { ShellMapSurface } from './mapSurface';
 import { PAGE_COLUMN, SHELL_INSET, SHELL_TOPBAR, TAB_BAR_FRAME, TAB_BAR_ROW } from './layout';
 import { TONE_DOT } from './tones';
@@ -148,13 +149,6 @@ export function Shell(props: {
     setMoreOpen(false);
     setDeleteOpen(true);
   };
-  // A created, renamed, left or deleted club: the club shown and the list of clubs load again.
-  const { reload: reloadClub } = club;
-  const { reload: reloadClubs } = myClubs;
-  const reloadShell = useCallback(() => {
-    reloadClub();
-    reloadClubs();
-  }, [reloadClub, reloadClubs]);
   const clubs = myClubs.status === 'ready' ? myClubs.value : [];
   const shown = club.status === 'ready' ? club.value : null;
   const switcher: SwitcherState = {
@@ -174,177 +168,172 @@ export function Shell(props: {
   };
 
   return (
-    <ShellReloadContext.Provider value={reloadShell}>
-      <ShellMapSurface.Provider value={setMapSurface}>
-        <PortalTheme.Provider value={mapSurface}>
-          <TooltipProvider>
-            <SidebarProvider className="text-foreground" {...frame}>
-              <a
-                href="#main"
-                className={cn(
-                  'sr-only z-50 rounded-md bg-accent px-4 py-2 text-label text-foreground focus:not-sr-only focus:fixed focus:top-4 focus:left-4',
-                  focusRing,
-                )}
-              >
-                Skip to content
-              </a>
-              <Sidebar variant="inset" collapsible="icon">
-                <SidebarHeader>
+    <ShellMapSurface.Provider value={setMapSurface}>
+      <PortalTheme.Provider value={mapSurface}>
+        <TooltipProvider>
+          <SidebarProvider className="text-foreground" {...frame}>
+            <a href="#main" className={skipLinkClass}>
+              Skip to content
+            </a>
+            <Sidebar variant="inset" collapsible="icon">
+              <SidebarHeader>
+                {/* A landmark of its own, so the switcher (or Create club) is never outside one. */}
+                <nav aria-label={CLUB_SWITCHER.clubs}>
                   <ClubSwitcher state={switcher} />
-                </SidebarHeader>
-                <SidebarContent>
-                  <nav aria-label={ADMIN_NAV_LABEL}>
-                    {GROUPS.filter((group) => operator || !('operator' in group)).map((group) => (
-                      <SidebarGroup key={group.label}>
-                        <SidebarGroupLabel>{group.label}</SidebarGroupLabel>
-                        <SidebarGroupContent>
-                          <SidebarMenu>
-                            {group.pages.map((page) => (
-                              <SidebarItem
-                                key={page.path}
-                                page={page}
-                                current={page.path === props.path}
-                                alert={page.path === 'billing' ? alert : undefined}
-                              />
-                            ))}
-                          </SidebarMenu>
-                        </SidebarGroupContent>
-                      </SidebarGroup>
-                    ))}
-                  </nav>
-                </SidebarContent>
-                <SidebarFooter>
-                  <AccountMenu
-                    user={props.user}
-                    me={me}
-                    noClub={noClub}
-                    onSignOut={signOut}
-                    onYourName={openYourName}
-                    onDeleteAccount={openDeleteAccount}
-                  />
-                </SidebarFooter>
-              </Sidebar>
-              <SidebarInset id="main" className={SHELL_INSET}>
-                <Topbar clubName={clubName} page={current} />
-                {/* Keyed by switch: the page mounts afresh on the club just chosen. */}
-                {bleeds(current) ? (
-                  <div className="flex min-h-0 flex-1 flex-col">
-                    <Fragment key={switches}>{props.children}</Fragment>
-                  </div>
-                ) : (
-                  <div className={PAGE_COLUMN}>
-                    <Fragment key={switches}>{props.children}</Fragment>
-                  </div>
-                )}
-              </SidebarInset>
-              <TabBar
-                path={props.path}
-                alert={alert}
-                currentInMore={currentInMore}
-                more={{ open: moreOpen, id: moreSheet, onOpen: () => setMoreOpen(true) }}
-              />
-              <Sheet open={moreOpen} onOpenChange={setMoreOpen}>
-                <SheetContent id={moreSheet} side="bottom">
-                  <SheetHeader>
-                    <SheetTitle>{MORE_LABEL}</SheetTitle>
-                  </SheetHeader>
-                  <div className="grid gap-4 px-4 pb-4">
-                    {/* The club first, and under it its settings (UI Director, 2026-12-11): two
-                        taps from any page to the club's name field. */}
-                    <section aria-labelledby={`${moreSheet}-club`} className="grid gap-1">
-                      <h3
-                        id={`${moreSheet}-club`}
-                        className="m-0 text-section-head text-muted-foreground"
-                      >
-                        Club
-                      </h3>
-                      <ClubRows
-                        state={switcher}
-                        onLeave={() => setMoreOpen(false)}
-                        settings={CLUB_ROWS.map((page) => (
-                          <MoreLink
-                            key={page.path}
-                            page={page}
-                            current={page.path === props.path}
-                            chevron
-                            onClick={() => setMoreOpen(false)}
-                          />
-                        ))}
-                      />
-                    </section>
-                    <nav aria-label="More pages">
-                      <ul className="m-0 grid list-none p-0">
-                        {IN_MORE.map((page) => (
-                          <li key={page.path}>
-                            <MoreLink
+                </nav>
+              </SidebarHeader>
+              <SidebarContent>
+                <nav aria-label={ADMIN_NAV_LABEL}>
+                  {GROUPS.filter((group) => operator || !('operator' in group)).map((group) => (
+                    <SidebarGroup key={group.label}>
+                      <SidebarGroupLabel>{group.label}</SidebarGroupLabel>
+                      <SidebarGroupContent>
+                        <SidebarMenu>
+                          {group.pages.map((page) => (
+                            <SidebarItem
+                              key={page.path}
                               page={page}
                               current={page.path === props.path}
                               alert={page.path === 'billing' ? alert : undefined}
-                              onClick={() => setMoreOpen(false)}
                             />
-                          </li>
-                        ))}
-                      </ul>
-                    </nav>
-                    {operator ? (
-                      <section aria-labelledby={`${moreSheet}-operator`} className="grid gap-1">
-                        <h3
-                          id={`${moreSheet}-operator`}
-                          className="m-0 text-section-head text-muted-foreground"
-                        >
-                          {OPERATOR_GROUP}
-                        </h3>
-                        {OPERATOR_PAGES.map((page) => (
+                          ))}
+                        </SidebarMenu>
+                      </SidebarGroupContent>
+                    </SidebarGroup>
+                  ))}
+                </nav>
+              </SidebarContent>
+              <SidebarFooter>
+                <AccountMenu
+                  user={props.user}
+                  me={me}
+                  noClub={noClub}
+                  loading={club.status === 'loading'}
+                  onSignOut={signOut}
+                  onYourName={openYourName}
+                  onDeleteAccount={openDeleteAccount}
+                />
+              </SidebarFooter>
+            </Sidebar>
+            <SidebarInset id="main" className={SHELL_INSET}>
+              <Topbar clubName={clubName} page={current} />
+              {/* Keyed by switch: the page mounts afresh on the club just chosen. */}
+              {bleeds(current) ? (
+                <div className="flex min-h-0 flex-1 flex-col">
+                  <Fragment key={switches}>{props.children}</Fragment>
+                </div>
+              ) : (
+                <div className={PAGE_COLUMN}>
+                  <Fragment key={switches}>{props.children}</Fragment>
+                </div>
+              )}
+            </SidebarInset>
+            <TabBar
+              path={props.path}
+              alert={alert}
+              currentInMore={currentInMore}
+              more={{ open: moreOpen, id: moreSheet, onOpen: () => setMoreOpen(true) }}
+            />
+            <Sheet open={moreOpen} onOpenChange={setMoreOpen}>
+              <SheetContent id={moreSheet} side="bottom">
+                <SheetHeader>
+                  <SheetTitle>{MORE_LABEL}</SheetTitle>
+                </SheetHeader>
+                <div className="grid gap-4 px-4 pb-4">
+                  {/* The club first, and under it its settings (UI Director, 2026-12-11): two
+                        taps from any page to the club's name field. */}
+                  <section aria-labelledby={`${moreSheet}-club`} className="grid gap-1">
+                    <h3
+                      id={`${moreSheet}-club`}
+                      className="m-0 text-section-head text-muted-foreground"
+                    >
+                      Club
+                    </h3>
+                    <ClubRows
+                      state={switcher}
+                      onLeave={() => setMoreOpen(false)}
+                      settings={CLUB_ROWS.map((page) => (
+                        <MoreLink
+                          key={page.path}
+                          page={page}
+                          current={page.path === props.path}
+                          chevron
+                          onClick={() => setMoreOpen(false)}
+                        />
+                      ))}
+                    />
+                  </section>
+                  <nav aria-label="More pages">
+                    <ul className="m-0 grid list-none p-0">
+                      {IN_MORE.map((page) => (
+                        <li key={page.path}>
                           <MoreLink
-                            key={page.path}
                             page={page}
                             current={page.path === props.path}
+                            alert={page.path === 'billing' ? alert : undefined}
                             onClick={() => setMoreOpen(false)}
                           />
-                        ))}
-                      </section>
-                    ) : null}
-                    <section aria-labelledby={`${moreSheet}-account`} className="grid gap-2">
+                        </li>
+                      ))}
+                    </ul>
+                  </nav>
+                  {operator ? (
+                    <section aria-labelledby={`${moreSheet}-operator`} className="grid gap-1">
                       <h3
-                        id={`${moreSheet}-account`}
+                        id={`${moreSheet}-operator`}
                         className="m-0 text-section-head text-muted-foreground"
                       >
-                        Account
+                        {OPERATOR_GROUP}
                       </h3>
-                      <AccountPanel
-                        user={props.user}
-                        me={me}
-                        onSignOut={signOut}
-                        onYourName={openYourName}
-                        onDeleteAccount={openDeleteAccount}
-                      />
+                      {OPERATOR_PAGES.map((page) => (
+                        <MoreLink
+                          key={page.path}
+                          page={page}
+                          current={page.path === props.path}
+                          onClick={() => setMoreOpen(false)}
+                        />
+                      ))}
                     </section>
-                  </div>
-                </SheetContent>
-              </Sheet>
-              <DeleteAccountDialog
-                api={props.api}
-                open={deleteOpen}
-                onOpenChange={setDeleteOpen}
-                onDeleted={props.onAccountDeleted}
-              />
-              <NameDialog
-                open={nameOpen}
-                onOpenChange={setNameOpen}
-                title={YOUR_NAME.title}
-                description={DISPLAY_NAME_PURPOSE}
-                initial={me ? { displayName: me.displayName, initials: me.initials } : undefined}
-                onSave={async (profile) => {
-                  await props.api.updateMyProfile(profile);
-                  club.reload(); // the account menu shows the new name
-                  toast({ tone: 'success', title: MEMBER_ACTIONS.nameSaved });
-                }}
-              />
-            </SidebarProvider>
-          </TooltipProvider>
-        </PortalTheme.Provider>
-      </ShellMapSurface.Provider>
-    </ShellReloadContext.Provider>
+                  ) : null}
+                  <section aria-labelledby={`${moreSheet}-account`} className="grid gap-2">
+                    <h3
+                      id={`${moreSheet}-account`}
+                      className="m-0 text-section-head text-muted-foreground"
+                    >
+                      Account
+                    </h3>
+                    <AccountPanel
+                      user={props.user}
+                      me={me}
+                      onSignOut={signOut}
+                      onYourName={openYourName}
+                      onDeleteAccount={openDeleteAccount}
+                    />
+                  </section>
+                </div>
+              </SheetContent>
+            </Sheet>
+            <DeleteAccountDialog
+              api={props.api}
+              open={deleteOpen}
+              onOpenChange={setDeleteOpen}
+              onDeleted={props.onAccountDeleted}
+            />
+            <NameDialog
+              open={nameOpen}
+              onOpenChange={setNameOpen}
+              title={YOUR_NAME.title}
+              description={DISPLAY_NAME_PURPOSE}
+              initial={me ? { displayName: me.displayName, initials: me.initials } : undefined}
+              onSave={async (profile) => {
+                await props.api.updateMyProfile(profile); // the account menu loads again
+                toast({ tone: 'success', title: MEMBER_ACTIONS.nameSaved });
+              }}
+            />
+          </SidebarProvider>
+        </TooltipProvider>
+      </PortalTheme.Provider>
+    </ShellMapSurface.Provider>
   );
 }
 

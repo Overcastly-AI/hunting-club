@@ -131,7 +131,7 @@ export function DataTable<TData extends RowData>({
           placeholder={filterLabel}
           value={ownFilter}
           onChange={(e) => setOwnFilter(e.target.value)}
-          wrapperClassName="max-w-xs"
+          wrapperClassName="max-w-hint"
           className="h-control-sm"
         />
       ) : null}

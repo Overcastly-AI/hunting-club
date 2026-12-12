@@ -16,7 +16,8 @@ import {
   type MapPack,
   type Polygon,
   type Property,
-  NO_CONNECTION,
+  errorText,
+  requestFailedMessage,
 } from '@huntclub/shared';
 import { Alert, AlertDescription, AlertTitle } from '@huntclub/ui/components/alert';
 import { Badge } from '@huntclub/ui/components/badge';
@@ -50,6 +51,7 @@ import { formNote } from '../components/formText';
 import { Loadable } from '../components/Loadable';
 import { Page } from '../components/Page';
 import { MAP_PACK_ICON } from '../components/pageIcons';
+import { QUERIES } from '../components/queryCache';
 import { isOffline, useAsync } from '../components/useAsync';
 import { usePollWhile, useRefreshOnFocus } from '../components/usePolling';
 import { formatDate } from '../format';
@@ -77,16 +79,20 @@ function requestError(error: unknown): string {
   if (error instanceof ClubApiRequestError) {
     switch (error.code) {
       case 'conflict':
-        return `A map pack is already being built. Try again when it is done (up to ${BUILD_MINUTES}).`;
+        return errorText(
+          'A map pack is already being built.',
+          `Try again when it is done (up to ${BUILD_MINUTES}).`,
+        );
       case 'invalid':
-        return `The club service refused this map pack: ${error.message}.`;
+        return errorText(
+          "The club service didn't accept this map pack.",
+          'Check the property and basemap, then try again.',
+        );
       case 'not_configured':
-        return 'Map packs are not set up yet.';
-      case 'network':
-        return NO_CONNECTION;
+        return errorText('Map packs are not set up yet.', 'Check back soon.');
     }
   }
-  return 'Could not start the map pack. Try again.';
+  return requestFailedMessage(errorText('Could not start the map pack.'), error);
 }
 
 /**
@@ -111,7 +117,7 @@ export function MapPacks(props: { api: ClubApi }) {
       return [active, packs, clubPlanState(subscription, Date.now())] as const;
     },
     [props.api],
-    { keepLastOn: isOffline, cache: 'mapPacks', what: 'the map packs' },
+    { keepLastOn: isOffline, cache: QUERIES.mapPacks, what: 'the map packs' },
   );
   // A build was just asked for: it counts as building until the next list (which shows it).
   const [requested, setRequested] = useState(false);
@@ -300,7 +306,7 @@ function BuildDialog(props: {
           {BUILD_MAP_PACK}
         </Button>
       </DialogTrigger>
-      <DialogContent className="max-w-[480px]">
+      <DialogContent className="max-w-dialog">
         <DialogHeader>
           <DialogTitle>{BUILD_MAP_PACK}</DialogTitle>
           <DialogDescription>

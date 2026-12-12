@@ -34,7 +34,6 @@ import {
   BILLING_FIRST_VISIT,
   BILLING_NOTICES,
   BILLING_OFFERS,
-  BILLING_PART_ATTRIBUTE,
   billingPartShown,
   rememberedBillingShape,
   type BillingNotice,
@@ -44,7 +43,7 @@ import {
 import { ChoiceGroupShape } from '../components/choiceFrame';
 import { EmptyState } from '../components/EmptyState';
 import { FactListShape } from '../components/FactList';
-import { InFirstPaint } from '../components/firstPaint';
+import { InFirstPaint, BILLING_PART_ATTRIBUTE } from '../components/firstPaint';
 import { formNote } from '../components/formText';
 import { filledShape, LineShape, steady, WordsShape } from '../components/shapes';
 import { StatusBadge } from '../components/StatusBadge';

@@ -8,7 +8,7 @@ import { Dialog, DialogContent, DialogTitle } from '../components/dialog';
 import { fieldClasses } from '../components/input';
 import { Popover, PopoverContent, PopoverTrigger } from '../components/popover';
 import { Sheet, SheetContent, SheetTitle } from '../components/sheet';
-import { INITIAL_FOCUS } from '../lib/focus';
+import { focusOnArrival, INITIAL_FOCUS, QUIET_FOCUS, watchInput } from '../lib/focus';
 import { renderKitSection, tabStops } from '../testing/kit';
 
 describe('Button', () => {
@@ -126,6 +126,63 @@ describe('Tabs', () => {
   });
 });
 
+/** The kit's Segmented group's radios, which of them is checked, and the one Tab stop. */
+const radios = () => {
+  const group = screen.getByRole('radiogroup', { name: 'Public land opacity' });
+  const options = within(group).getAllByRole('radio');
+  return {
+    group,
+    options,
+    checked: options.filter((o) => o.getAttribute('aria-checked') === 'true'),
+    tabbable: tabStops(group),
+  };
+};
+
+describe('Segmented', () => {
+  it('is a named radio group with one Tab stop, the chosen option', () => {
+    renderKitSection('segmented');
+    const { options, checked, tabbable } = radios();
+    expect(options.map((o) => o.textContent)).toEqual(['Low', 'Medium', 'Full']);
+    expect(checked.map((o) => o.textContent)).toEqual(['Medium']);
+    expect(tabbable).toEqual(checked);
+    // Drawn active only on the chosen one (the track's look).
+    expect(options.map((o) => o.getAttribute('data-state'))).toEqual([
+      'inactive',
+      'active',
+      'inactive',
+    ]);
+  });
+
+  it('moves the choice and focus with the arrows, Home and End, the Tab stop following', async () => {
+    renderKitSection('segmented');
+    const [low, medium, full] = radios().options;
+    act(() => medium!.focus());
+    const press = async (key: string, to: HTMLElement) => {
+      fireEvent.keyDown(document.activeElement!, { key });
+      await waitFor(() => expect(to.getAttribute('aria-checked')).toBe('true'));
+      expect(document.activeElement).toBe(to);
+      expect(radios().checked).toEqual([to]);
+      expect(radios().tabbable).toEqual([to]);
+    };
+    await press('ArrowRight', full!);
+    await press('ArrowRight', low!);
+    await press('ArrowLeft', full!);
+    await press('ArrowUp', medium!);
+    await press('ArrowDown', full!);
+    await press('Home', low!);
+    await press('End', full!);
+  });
+
+  it('chooses an option on a click, focusing it', () => {
+    renderKitSection('segmented');
+    const [low] = radios().options;
+    fireEvent.click(low!);
+    expect(low!.getAttribute('aria-checked')).toBe('true');
+    expect(document.activeElement).toBe(low);
+    expect(radios().tabbable).toEqual([low]);
+  });
+});
+
 describe('Sheet and Popover opening on a radio group', () => {
   // Both focus their first control on open; in a radio group that must be the chosen radio (as
   // Tab reaches it), or WebKit rings an unchosen option on open (UAT 2026-12-04).
@@ -182,5 +239,33 @@ describe('a modal with a marked heading', () => {
       </Dialog>,
     );
     expect(document.activeElement).toBe(screen.getByRole('heading', { name: 'Pine Ridge Club' }));
+  });
+});
+
+describe('focusOnArrival (a page heading on a route change)', () => {
+  const heading = () => {
+    const { container } = render(<h1 tabIndex={-1}>Members</h1>);
+    return container.querySelector('h1')!;
+  };
+
+  it('focuses quietly (no ring) after a click or tap', () => {
+    watchInput(document);
+    const h1 = heading();
+    fireEvent.pointerDown(document.body);
+    act(() => focusOnArrival(h1));
+    expect(document.activeElement).toBe(h1);
+    expect(h1.hasAttribute(QUIET_FOCUS)).toBe(true);
+    // A key press after it: the ring may show again.
+    fireEvent.keyDown(document.body, { key: 'Tab' });
+    expect(h1.hasAttribute(QUIET_FOCUS)).toBe(false);
+  });
+
+  it('focuses with the ring after a key press', () => {
+    watchInput(document);
+    const h1 = heading();
+    fireEvent.keyDown(document.body, { key: 'Enter' });
+    act(() => focusOnArrival(h1));
+    expect(document.activeElement).toBe(h1);
+    expect(h1.hasAttribute(QUIET_FOCUS)).toBe(false);
   });
 });

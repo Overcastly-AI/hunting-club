@@ -77,12 +77,14 @@ describe('client scripts', () => {
     expect(gzipSync(join.code).length).toBeLessThanOrEqual(MAX_JOIN_SCRIPT_GZIP);
   });
 
-  it('keep the forms script small: the forms, the shared schema, zod/mini and the app constants', () => {
+  it('keep the forms script small: the forms, the shared schema, zod/mini, the app constants and the error copy shape', () => {
     const forms = chunk('forms');
     const outside = forms.moduleIds.filter(
       (id) =>
         !/\/site\/src\/forms\//.test(id) &&
-        !/\/packages\/shared\/src\/(app|siteForms|usStates|time|schemaRuntime)\.ts$/.test(id) &&
+        !/\/packages\/shared\/src\/(app|siteForms|usStates|time|schemaRuntime|errorCopy)\.ts$/.test(
+          id,
+        ) &&
         !/\/node_modules\/zod\/v4\/(core|mini)\//.test(id),
     );
     expect(outside).toEqual([]);

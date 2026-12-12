@@ -25,6 +25,7 @@ import {
   inviteTokenSchema,
   planIdSchema,
   timestampSchema,
+  userIdSchema,
 } from './fields';
 import type { ClubApiError } from './enums';
 import { BASEMAP_IDS, DOWNLOAD_LIMITS, type BasemapId } from './maps';
@@ -220,6 +221,8 @@ export const MapPackBuildSchema = z
     clubId: idSchema,
     packId: idSchema,
     bounds: boundsSchema,
+    /** The admin who asked for it: the finished pack's map_pack_built is theirs (productEvents). */
+    requestedBy: userIdSchema.optional(),
   })
   .refine(zoomRangeOrdered, ZOOM_RANGE_ORDERED);
 export type MapPackBuild = z.infer<typeof MapPackBuildSchema>;

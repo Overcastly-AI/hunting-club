@@ -1,4 +1,5 @@
-import { ClubApiRequestError, NO_CONNECTION } from '../apiClient';
+import { ClubApiRequestError } from '../apiClient';
+import { NO_CONNECTION } from '../errorCopy';
 import {
   checkClubCreate,
   CLUB_LIMIT_REACHED,

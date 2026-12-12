@@ -12,6 +12,7 @@ import {
   type Zone,
 } from '@huntclub/shared';
 import type { ClubApi } from '../api/types';
+import { QUERIES } from '../components/queryCache';
 import { useAsync } from '../components/useAsync';
 
 /** Everything My club reads about the club; a list that failed to load is undefined. */
@@ -84,7 +85,11 @@ export function useClubDetails(api: ClubApi) {
     },
     [api],
     // A failed reload keeps the last good stands, zones and roster on the map (a 500 never wipes it).
-    { keepLastOn: () => true, cache: 'clubDetails', what: "the club's stands, zones and members" },
+    {
+      keepLastOn: () => true,
+      cache: QUERIES.clubDetails,
+      what: "the club's stands, zones and members",
+    },
   );
 }
 

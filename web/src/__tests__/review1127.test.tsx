@@ -121,8 +121,8 @@ describe('sign-in page (redesign spec 6.3)', () => {
     renderSignInPage();
     const code = (await requestCode()) as HTMLInputElement;
     expect(code.getAttribute('autocomplete')).toBe('one-time-code');
-    expect(code.className).toContain('text-stat');
-    expect(uiTextScale.stat.tabular).toBe(true);
+    expect(code.className).toContain('text-code');
+    expect(uiTextScale.code.tabular).toBe(true);
     expect(screen.getByRole('heading', { level: 1, name: signInCopy.checkEmail })).toBeTruthy();
   });
 });

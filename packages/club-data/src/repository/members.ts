@@ -7,6 +7,7 @@ import {
   type MemberAdd,
   memberAccessUpdateSchemaAt,
   memberAddSchemaAt,
+  type MemberProfileUpdate,
   MemberProfileUpdateSchema,
   MemberSchema,
   leaveClubBlock,
@@ -15,7 +16,6 @@ import {
   ZONE_ONLY_ADD_BY_INVITE,
   ZONE_ONLY_UPDATE_TO_JOIN,
 } from '@huntclub/shared';
-import type { z } from 'zod';
 import type { Actor } from '../actor';
 import { authorize, isActiveMembership } from '../authz';
 import {
@@ -33,6 +33,7 @@ import {
 } from '../db';
 import { ClubDataError } from '../errors';
 import { ATTR, gsi1Keys, keys, notExpired, withExpiry } from '../items';
+import { actingUser, emitEvent } from '../productEvents';
 import {
   accessTo,
   authorizeClub,
@@ -182,7 +183,7 @@ export async function updateMemberProfile(
   actor: Actor,
   clubId: string,
   userId: string,
-  patch: z.input<typeof MemberProfileUpdateSchema>,
+  patch: MemberProfileUpdate,
 ): Promise<Member> {
   const access = await accessTo(ctx, actor, clubId);
   authorize(access, 'editMemberProfile', { userId });
@@ -318,6 +319,15 @@ export async function removeMember(
   const byAdmin = !(actor.kind === 'user' && actor.userId === userId);
   if (!byAdmin && current.role === 'admin') await refuseSoleAdminLeaving(ctx, clubId, userId);
   await takeOffRoster(ctx, current, { removal: byAdmin });
+  const at = ctx.nowIso();
+  await emitEvent(ctx, {
+    event: 'member_removed',
+    userId: actingUser(actor),
+    clubId,
+    at,
+    scope: `${clubId}#${at}`,
+    extras: { by: byAdmin ? 'admin' : 'self' },
+  });
 }
 
 /** What Leave club's refusals say (the clients show the shared words, clubEndRefusalWords). */

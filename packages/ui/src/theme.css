@@ -258,6 +258,8 @@
   --ui-text-brand-lh: 1.5rem;
   --ui-text-stat: 1.25rem;
   --ui-text-stat-lh: 1.75rem;
+  --ui-text-code: 1.25rem;
+  --ui-text-code-lh: 1.75rem;
   --ui-text-price: 2.25rem;
   --ui-text-price-lh: 2.5rem;
   --ui-text-body: 1rem;
@@ -361,6 +363,7 @@
   --font-weight-*: initial;
   --text-*: initial;
   --radius-*: initial;
+  --container-*: initial;
   --shadow-*: initial;
   --breakpoint-*: initial;
 }
@@ -450,6 +453,10 @@
   --text-stat--line-height: var(--ui-text-stat-lh);
   --text-stat--font-weight: 600;
   --text-stat--letter-spacing: -0.01em;
+  --text-code: var(--ui-text-code);
+  --text-code--line-height: var(--ui-text-code-lh);
+  --text-code--font-weight: 600;
+  --text-code--letter-spacing: 0.3em;
   --text-price: var(--ui-text-price);
   --text-price--line-height: var(--ui-text-price-lh);
   --text-price--font-weight: 600;
@@ -501,6 +508,23 @@
   --radius-md: 6px;
   --radius-lg: 8px;
   --radius-xl: 12px;
+  --radius-device: 48px;
+  --radius-board: 28px;
+  --container-tag: 13.75rem;
+  --container-hint: 20rem;
+  --container-panel: 22.5rem;
+  --container-phone: 24rem;
+  --container-form: 27.5rem;
+  --container-dialog: 30rem;
+  --container-column: 36rem;
+  --container-section: 40rem;
+  --container-head: 48rem;
+  --container-table: 55rem;
+  --container-wide: 64rem;
+  --container-page: 72rem;
+  --container-fact: 40ch;
+  --container-measure: 60ch;
+  --container-prose: 68ch;
   --shadow-xs: var(--ui-shadow-xs);
   --shadow-md: var(--ui-shadow-md);
   --shadow-lg: var(--ui-shadow-lg);

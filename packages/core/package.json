@@ -2,6 +2,7 @@
   "name": "@huntclub/core",
   "version": "0.1.0",
   "private": true,
+  "sideEffects": false,
   "description": "Pure TypeScript hunting domain logic (check-in, overdue, Ask for a Hand, receipts, party rules) on top of @huntclub/mesh.",
   "main": "src/index.ts",
   "types": "src/index.ts",

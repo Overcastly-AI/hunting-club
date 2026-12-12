@@ -1,5 +1,6 @@
-import { ADMIN_PATH, CHECKOUT_RETURN_PATHS } from '@huntclub/shared';
+import { CHECKOUT_RETURN_PATHS } from '@huntclub/shared';
 import { lazy, Suspense, useEffect, type ReactNode } from 'react';
+import { isAdminPath, trimPath } from './adminPath';
 import type { WebClubServices } from './cloud';
 import { Loading } from './components/Loading';
 import { endFirstPaint } from './components/firstPaint';
@@ -40,7 +41,7 @@ export function Root(
   const { location, ...services } = props;
   // React has drawn over index.html's first paint: its attributes come off <html>.
   useEffect(() => endFirstPaint(), []);
-  const path = location.pathname.length > 1 ? location.pathname.replace(/\/+$/, '') : '/';
+  const path = trimPath(location.pathname);
   if (UiKit && isAdminPath(path) && location.hash === UI_KIT_HASH)
     return (
       <Suspense fallback={<Loading padded />}>
@@ -79,10 +80,6 @@ export function Root(
     </Suspense>
   );
 }
-
-/** The admin (ADMIN_PATH, served at /app/ with hash routes) and anything CloudFront sends under it. */
-const ADMIN_ROOT = ADMIN_PATH.replace(/\/$/, '');
-const isAdminPath = (path: string) => path === ADMIN_ROOT || path.startsWith(`${ADMIN_ROOT}/`);
 
 function Page(props: { children: ReactNode }) {
   return (

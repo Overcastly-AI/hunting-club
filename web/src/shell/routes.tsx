@@ -17,8 +17,11 @@ import { STAND_ICON_COMPONENTS } from '../components/standIcons';
 // Each admin page loads on first visit (the roster also pulls in the mesh codec and QR encoder).
 const pageLoaders: (() => Promise<unknown>)[] = [];
 
-/** A page whose code `load` fetches on its first visit (React's lazy), kept for `loadPages`. */
-function lazyPage<P extends object>(load: () => Promise<ComponentType<P>>) {
+/**
+ * A page whose code `load` fetches on its first visit (React's lazy), kept for `loadPages`; also a
+ * heavy part of a page that can draw after it (the sign-in page's sample map).
+ */
+export function lazyPage<P extends object>(load: () => Promise<ComponentType<P>>) {
   pageLoaders.push(load);
   return lazy(() => load().then((Page) => ({ default: Page })));
 }

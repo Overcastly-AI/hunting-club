@@ -8,11 +8,13 @@ import {
   ClubSchema,
   type Entitlement,
   type Plan,
+  type PlanPut,
   PlanPutSchema,
   PlanSchema,
   isEntitledStatus,
   isTerminalStatus,
   type StripeEvent,
+  type StripeEventApply,
   StripeEventApplySchema,
   StripeEventSchema,
   type Subscription,
@@ -52,11 +54,7 @@ export async function listPlans(ctx: Ctx, actor: Actor): Promise<Plan[]> {
 }
 
 /** Service only: creates or replaces a plan (config). */
-export async function putPlan(
-  ctx: Ctx,
-  actor: Actor,
-  input: z.input<typeof PlanPutSchema>,
-): Promise<Plan> {
+export async function putPlan(ctx: Ctx, actor: Actor, input: PlanPut): Promise<Plan> {
   authorizeService(actor, 'writeBilling');
   const fields = validate(PlanPutSchema, input);
   const existing = await getEntity(ctx, PlanSchema, keys.plan(fields.id));
@@ -255,7 +253,7 @@ const VERSION = 'billingVersion';
 export async function applyStripeEvent(
   ctx: Ctx,
   actor: Actor,
-  input: z.input<typeof StripeEventApplySchema>,
+  input: StripeEventApply,
 ): Promise<ApplyStripeEventResult> {
   authorizeService(actor, 'writeBilling');
   const { eventId, ...fields } = validate(StripeEventApplySchema, input);

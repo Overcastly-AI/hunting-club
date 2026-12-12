@@ -25,7 +25,7 @@ export function CheckoutConsent(props: { interval: BillingInterval; trial: boole
 /** The refund terms (owner decision, 2026-12-12), on every state of the Billing page. */
 export function RefundTerms() {
   return (
-    <section aria-label="Refunds" className="mt-6 grid max-w-[68ch] gap-2">
+    <section aria-label="Refunds" className="mt-6 grid max-w-prose gap-2">
       <p className={formNote}>{REFUND_POLICY}</p>
       <p className={formNote}>{TRIAL_ONCE}</p>
       <LegalSentence sentence={SEE_LEGAL} />

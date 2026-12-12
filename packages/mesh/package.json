@@ -2,6 +2,7 @@
   "name": "@huntclub/mesh",
   "version": "0.1.0",
   "private": true,
+  "sideEffects": false,
   "description": "Pure TypeScript Meshtastic client and Hunt Club app-port codec. No React Native or BLE code.",
   "main": "src/index.ts",
   "types": "src/index.ts",
@@ -15,7 +16,7 @@
   "dependencies": {
     "@huntclub/shared": "*",
     "@bufbuild/protobuf": "^2.17.0",
-    "@meshtastic/protobufs": "2.8.0"
+    "@meshtastic/protobufs": "2.8.3"
   },
   "devDependencies": {
     "@types/jest": "30.0.0",
@@ -28,6 +29,7 @@
   "exports": {
     ".": "./src/index.ts",
     "./join-kind": "./src/codec/joinKind.ts",
+    "./node-id": "./src/codec/nodeId.ts",
     "./testing": "./src/testing.ts",
     "./node": "./src/node.ts"
   }

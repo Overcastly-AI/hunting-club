@@ -1,38 +1,39 @@
 import {
   ADMIN_PAGES,
-  CLUB_NAME_MAX,
-  LORA_REGIONS,
-  loraRegion,
-  loraRegionLabel,
-  propertyRegion,
-  CLUB_SETTINGS,
   checkClubDetails,
-  clubDetailsDraft,
+  type Club,
+  CLUB_NAME_MAX,
+  CLUB_SETTINGS,
   ClubApiRequestError,
+  clubDetailsDraft,
+  type ClubDetailsDraft,
+  type ClubDetailsField,
   clubLocationPolicy,
+  DELETE_CLUB,
   formatAcres,
   isActiveMembership,
+  LEAVE_CLUB,
+  leaveClubBlock,
   LOCATION_POLICIES,
   LOCATION_POLICY_HINTS,
   LOCATION_POLICY_LABELS,
   LOCATION_POLICY_SET_BY_ADMIN,
   LOCATION_SHARING_TITLE,
-  membersBehindForZoneOnly,
-  NO_CONNECTION,
-  pluralize,
-  RESET_CLUB_KEY,
-  DELETE_CLUB,
-  LEAVE_CLUB,
-  leaveClubBlock,
-  planKeepsClub,
-  zoneOnlyWaitsFor,
-  ZONE_ONLY_WAITING_TITLE,
-  type Club,
-  type ClubDetailsDraft,
-  type ClubDetailsField,
   type LocationPolicy,
+  LORA_REGIONS,
+  loraRegion,
+  loraRegionLabel,
   type Member,
+  membersBehindForZoneOnly,
+  planKeepsClub,
+  pluralize,
+  propertyRegion,
+  requestFailedMessage,
+  RESET_CLUB_KEY,
   type Subscription,
+  ZONE_ONLY_REFUSED,
+  ZONE_ONLY_WAITING_TITLE,
+  zoneOnlyWaitsFor,
 } from '@huntclub/shared';
 import { Alert, AlertDescription, AlertTitle } from '@huntclub/ui/components/alert';
 import { Button } from '@huntclub/ui/components/button';
@@ -74,14 +75,13 @@ import { ResetClubKeyDialog } from '../components/ResetClubKeyDialog';
 import { StatusBadge } from '../components/StatusBadge';
 import { ClubInvite } from '../components/ClubInvite';
 import { DeleteClubDialog, LeaveClubDialog } from '../components/ClubEndDialogs';
-import { clearQueryCache } from '../components/queryCache';
+import { clearQueryCache, QUERIES } from '../components/queryCache';
 import { useToast } from '../components/Toasts';
 import { isOffline, useAsync } from '../components/useAsync';
 import { editOnMyClub } from '../map/editIntent';
 import { SETTINGS_COLUMN } from '../shell/layout';
 import { listRow } from '../shell/listRow';
 import { HOME_PATH, pageHref } from '../shell/routes';
-import { useReloadShell } from '../shell/shellClub';
 import { useMyMembership, useSignedInUser } from '../signedInUser';
 
 /** What the page reads besides the club; a list that failed to load is undefined. */
@@ -109,7 +109,7 @@ export const rosterSummary = (members: readonly Member[]) =>
  */
 export function ClubSettings(props: { api: ClubApi }) {
   const club = useAsync(() => props.api.getClub(), [props.api], {
-    cache: 'club',
+    cache: QUERIES.club,
     what: 'the club settings',
   });
   const details = useAsync(
@@ -121,11 +121,10 @@ export function ClubSettings(props: { api: ClubApi }) {
       return { members, subscription };
     },
     [props.api],
-    { keepLastOn: isOffline, what: "the club's members and plan" },
+    { keepLastOn: isOffline, cache: QUERIES.settingsDetails, what: "the club's members and plan" },
   );
   const loaded = details.status === 'ready' ? details.value : {};
   const me = useMyMembership(loaded.members);
-  const reloadShell = useReloadShell();
   return (
     <Page title={CLUB_SETTINGS.title}>
       <Loadable state={club} skeleton="settings">
@@ -138,10 +137,8 @@ export function ClubSettings(props: { api: ClubApi }) {
               // Until the roster loads, the page is the admin's (only admins reach the web admin's
               // club); a member who opens it reads it.
               admin={me ? me.role === 'admin' : true}
-              onSaved={(saved) => {
-                club.change(() => saved);
-                reloadShell(); // the switcher and the breadcrumb name the club
-              }}
+              // The switcher and the breadcrumb load again too (MUTATION_TOUCHES).
+              onSaved={(saved) => club.change(() => saved)}
             />
           ) : null
         }
@@ -296,7 +293,7 @@ function ClubDetailsCard(props: {
       props.onSaved(saved);
       toast({ tone: 'success', title: words.saved });
     } catch (e) {
-      setError(isOffline(e) ? NO_CONNECTION : words.failed);
+      setError(requestFailedMessage(words.failed, e));
     } finally {
       setBusy(false);
     }
@@ -326,7 +323,7 @@ function ClubDetailsCard(props: {
                 <NativeSelect
                   {...a11y}
                   required
-                  wrapperClassName="max-w-sm"
+                  wrapperClassName="max-w-phone"
                   value={draft.region}
                   onChange={(e) => edit('region')(e.target.value)}
                 >
@@ -460,8 +457,8 @@ function LocationSharing(props: {
       if (saved === 'zone') setAskReset(true);
     } catch (e) {
       // The club API's own refusal of Zone only (members' apps behind) is the same wait.
-      if (e instanceof ClubApiRequestError && e.code === 'conflict') setWaiting(e.message);
-      else setError(isOffline(e) ? NO_CONNECTION : 'Could not change location sharing. Try again.');
+      if (e instanceof ClubApiRequestError && e.code === 'conflict') setWaiting(ZONE_ONLY_REFUSED);
+      else setError(requestFailedMessage(CLUB_SETTINGS.locationSharing.failed, e));
     } finally {
       setBusy(false);
     }
@@ -549,18 +546,19 @@ function DangerZone(props: { api: ClubApi; club: Club; details: SettingsDetails;
   const [open, setOpen] = useState<'reset' | 'leave' | 'delete' | null>(null);
   const me = useMyMembership(details.members);
   const toast = useToast();
-  const reloadShell = useReloadShell();
   const leaveBlock =
     me && details.members ? leaveClubBlock(details.members, me.userId, new Date()) : null;
   const deleteBlock = planKeepsClub(details.subscription) ? 'planOn' : null;
   const opener = (which: 'reset' | 'leave' | 'delete') => (isOpen: boolean) =>
     setOpen(isOpen ? which : null);
-  /** Gone from the club: say so, forget what the pages kept, and look the clubs up again. */
+  /**
+   * Gone from the club: say so, forget what the pages kept, and look the clubs up again (the
+   * shell's, as the change invalidated them: MUTATION_TOUCHES).
+   */
   const ended = (done: string) => {
     toast({ tone: 'success', title: done });
     clearQueryCache();
     window.location.hash = pageHref(HOME_PATH);
-    reloadShell();
   };
   return (
     <SettingsCard title={CLUB_SETTINGS.dangerZone} danger>

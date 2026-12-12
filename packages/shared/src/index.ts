@@ -17,6 +17,7 @@ export * from './clubSwitcher';
 export * from './api';
 export * from './apiPaths';
 export * from './operator';
+export * from './errorCopy';
 export * from './apiClient';
 export * from './memberActions';
 export * from './accountDeletion';

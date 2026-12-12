@@ -5,7 +5,8 @@
  */
 import { randomUUID } from 'node:crypto';
 import { CreateTableCommand, DeleteTableCommand, DynamoDBClient } from '@aws-sdk/client-dynamodb';
-import { DynamoDBDocumentClient, UpdateCommand } from '@aws-sdk/lib-dynamodb';
+import { createHmac } from 'node:crypto';
+import { DynamoDBDocumentClient, QueryCommand, UpdateCommand } from '@aws-sdk/lib-dynamodb';
 import {
   DAY_MS,
   type ClubApiError,
@@ -23,12 +24,16 @@ import {
 import { type Actor, SERVICE, userActor } from '../actor';
 import { createClubData, type ClubData } from '../index';
 import { DOCUMENT_CLIENT_OPTIONS, setFields } from '../db';
-import { keys } from '../items';
+import { ATTR, GSI1, gsi1Keys, keys } from '../items';
+import type { UserProfile } from '../productEvents';
 import type { PackFileStore } from '../packFiles';
 import { CLUB_STANDARD_PLAN_ID } from '../plans';
 import { createTableInput } from '../localTable';
 import { createPageViewStore, type PageViewStore } from '../siteAnalytics';
 import { createSiteFormStore, type SiteFormStore } from '../siteForms';
+
+/** The test userHash key (production's is an SSM SecureString). */
+const EVENT_USER_KEY = new Uint8Array(32).fill(9);
 
 export const DYNAMODB_ENDPOINT = process.env.DYNAMODB_ENDPOINT ?? 'http://localhost:8000';
 
@@ -108,6 +113,10 @@ export class World {
   readonly data: ClubData;
   /** The operator allow-list's subs (makeOperator adds one); empty: nobody is an operator. */
   readonly operatorSubs = new Set<string>();
+  /** The internal-accounts list (subs, club ids, emails); empty: nobody is internal. */
+  readonly internalAccounts = new Set<string>();
+  /** The user pool as product events see it: each user's email (`<name>@example.test`). */
+  readonly profiles = new Map<string, UserProfile | null>();
   private readonly users = new Map<string, string>();
   private readonly clubs = new Map<string, string>();
   private readonly properties = new Map<string, string>();
@@ -125,7 +134,54 @@ export class World {
       now: this.clock.now,
       packFiles: this.packFiles,
       operators: () => Promise.resolve(this.operatorSubs),
+      events: {
+        userKey: () => Promise.resolve(EVENT_USER_KEY),
+        internalAccounts: () => Promise.resolve(this.internalAccounts),
+        userProfile: (userId) => Promise.resolve(this.profiles.get(userId) ?? null),
+        // A test fails on a recording error rather than passing without the event.
+        onError: (error) => {
+          throw error;
+        },
+      },
     });
+  }
+
+  /** The user's sign-in is deleted from the user pool (Cognito AdminDeleteUser). */
+  deleteSignIn(name: string) {
+    this.profiles.set(this.user(name), null);
+  }
+
+  /** Signs the user up with this email (before their first request). */
+  signUp(name: string, email: string) {
+    this.profiles.set(this.user(name), { email, createdAt: this.clock.now().toISOString() });
+  }
+
+  /** The user's userHash, as product events key them. */
+  userHash(name: string): string {
+    return createHmac('sha256', EVENT_USER_KEY).update(this.user(name)).digest('hex');
+  }
+
+  /** Every product-event item of the user (their events and their marker), from the index. */
+  eventItemsOf(name: string) {
+    return this.query(GSI1, ATTR.GPK, gsi1Keys.eventUserPartition(this.userHash(name)));
+  }
+
+  /** The product events of one UTC day (YYYY-MM-DD; default: the clock's). */
+  eventsOn(day = this.clock.now().toISOString().slice(0, 10)) {
+    return this.query(undefined, ATTR.PK, `EVENTS#${day}`);
+  }
+
+  private async query(index: string | undefined, attribute: string, value: string) {
+    const out = await this.raw.send(
+      new QueryCommand({
+        TableName: this.tableName,
+        ...(index ? { IndexName: index } : {}),
+        KeyConditionExpression: '#pk = :pk',
+        ExpressionAttributeNames: { '#pk': attribute },
+        ExpressionAttributeValues: { ':pk': value },
+      }),
+    );
+    return out.Items ?? [];
   }
 
   /** Puts the test user on the operator allow-list. */
@@ -229,6 +285,10 @@ export class World {
     if (!id) {
       id = randomUUID();
       this.users.set(name, id);
+      this.profiles.set(id, {
+        email: `${name}@example.test`,
+        createdAt: this.clock.now().toISOString(),
+      });
     }
     return id;
   }

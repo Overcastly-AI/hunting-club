@@ -1,9 +1,10 @@
 // A stand as a club admin places and edits it, on the web admin and in the app: the draft, what
 // the shared stand schema (StandCreateSchema) makes of it, and the plain words for what to fix or
 // why the club API refused a save. Pure, so both editors share it and it is tested in Node.
-import { ClubApiRequestError, NO_CONNECTION } from './apiClient';
+import { ClubApiRequestError } from './apiClient';
 import { StandCreateSchema, type Stand, type StandCreate } from './club';
 import type { StandType } from './enums';
+import { errorText, NO_CONNECTION } from './errorCopy';
 import { TEXT_PROBLEMS, textProblem } from './fields';
 import { PLACE_NAME_MAX } from './limits';
 
@@ -81,27 +82,30 @@ export const standEditTitle = (draft: StandDraft) =>
 /** Why the club refused the hunter's own change: they are not (or no longer) an active member. */
 const MEMBERSHIP_NOT_ACTIVE = 'Your club membership is not active.';
 
+/** Said when a save of the `noun` failed for no reason the club API names. */
+const saveFailed = (noun: string) => errorText(`Could not save the ${noun}.`);
+
 /** Plain words for the club API's refusals of a save (of a shape, a stand or a deletion). */
 export function saveError(error: unknown, noun: string): string {
-  return error instanceof ClubApiRequestError
-    ? refusalWords(error, noun)
-    : `Could not save the ${noun}. Try again.`;
+  return error instanceof ClubApiRequestError ? refusalWords(error, noun) : saveFailed(noun);
 }
 
 /**
- * Why the club API refused a change to the `noun`, in plain words, from its error code (and its
- * message for `invalid`). The editors' save errors and the app's note on a queued edit the club
- * refused (club/refusals.ts) both say it this way. `own`: a change to the hunter's own member
+ * Why the club API refused a change to the `noun`, in plain words, from its error code only: its
+ * message is the service's own text, never shown (errorCopy). A refusal states the club's rule,
+ * which is itself what to do; anything else says what happened, then what to do. The editors'
+ * save errors and the app's note on a queued edit the club refused
+ * (club/refusals.ts) both say it this way. `own`: a change to the hunter's own member
  * profile (their name), which any active member may make, so a refusal means the membership.
  */
 export function refusalWords(
-  refusal: Pick<ClubApiRequestError, 'code' | 'message'>,
+  refusal: Pick<ClubApiRequestError, 'code'>,
   noun: string,
   own = false,
 ): string {
   switch (refusal.code) {
     case 'invalid':
-      return refusal.message;
+      return errorText(`The club service didn't accept the ${noun}.`, 'Check it and try again.');
     case 'forbidden':
       return own ? MEMBERSHIP_NOT_ACTIVE : `Only club admins can change the ${noun}.`;
     case 'club_inactive':
@@ -115,5 +119,5 @@ export function refusalWords(
     case 'network':
       return NO_CONNECTION;
   }
-  return `Could not save the ${noun}. Try again.`;
+  return saveFailed(noun);
 }

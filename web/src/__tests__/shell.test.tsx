@@ -7,6 +7,8 @@ import {
 } from '@huntclub/design';
 import {
   ADMIN_PATH,
+  CLUB_SWITCHER,
+  CREATE_CLUB,
   emailStandInName,
   LEGAL_DOCS,
   LEGAL_PATHS,
@@ -17,7 +19,7 @@ import { SESSION_EXPIRED } from '../App';
 import { BILLING_ALERT_LABELS } from '../billingStatus';
 import { axeViolations } from '@huntclub/ui/testing/axe';
 import { STATUSES } from '../components/StatusBadge';
-import { accountIdentity } from '../shell/Account';
+import { ACCOUNT_LABEL, accountIdentity } from '../shell/Account';
 import { CLUB_LABEL } from '../shell/ClubSwitcher';
 import { SHELL_VIEW_HEIGHT } from '../shell/layout';
 import { ADMIN_NAV_LABEL, TAB_BAR_LABEL } from '../shell/Shell';
@@ -25,7 +27,7 @@ import { MORE_LABEL } from '../shell/tabBar';
 import { isOperatorPage, PAGES, pageHref } from '../shell/routes';
 import { slot } from '../map/slots';
 import { go, renderSignedIn } from '../testing/app';
-import { sampleData, SIGNED_IN } from '../testing/fakeClubApi';
+import { fakeClubClient, sampleData, SIGNED_IN } from '../testing/fakeClubApi';
 import {
   accountButton,
   openAccountMenu,
@@ -146,6 +148,27 @@ describe('navigation', () => {
 });
 
 describe('the account menu', () => {
+  it('holds the account row in its shape while the club loads, then fills it', async () => {
+    const data = sampleData();
+    const client = fakeClubClient(data);
+    const getClub = client.getClub.bind(client);
+    const waiting: (() => void)[] = [];
+    vi.spyOn(client, 'getClub').mockImplementation(
+      (id) => new Promise((resolve) => waiting.push(() => resolve(getClub(id)))),
+    );
+    const shown = renderSignedIn(data, '', client);
+    await screen.findByRole('navigation', { name: ADMIN_NAV_LABEL });
+    // The account row in its own shape, no guess at a role or name (the club's row holds its
+    // shape too, until the account's list of clubs names it).
+    expect(document.querySelector('[data-shape="identity"]')).not.toBeNull();
+    expect(screen.queryByRole('button', { name: new RegExp(`^${ACCOUNT_LABEL}`) })).toBeNull();
+    vi.mocked(client.getClub).mockImplementation(getClub);
+    waiting.forEach((answer) => answer());
+    await shown;
+    await accountButton();
+    expect(document.querySelector('[data-shape="identity"]')).toBeNull();
+  });
+
   it("shows the member's saved name and initials, with the email in the menu", async () => {
     const data = sampleData();
     const me = data.members.find((m) => m.userId === SIGNED_IN.userId)!;
@@ -240,6 +263,13 @@ describe('the club switcher', () => {
     const item = within(menu).getAllByRole('menuitem')[0]!;
     expect(item.getAttribute('href')).toBe(pageHref(PAGES[0].path));
     expect(item.textContent).toContain(club.name);
+  });
+
+  it('sits in a landmark of its own, Create club too before there is a club (#447 axe region)', async () => {
+    await renderSignedIn({ ...sampleData(), club: null });
+    const clubs = screen.getByRole('navigation', { name: CLUB_SWITCHER.clubs });
+    const create = await within(clubs).findByRole('link', { name: CREATE_CLUB.action });
+    expect(create.getAttribute('href')).toBe(pageHref(PAGES[0].path));
   });
 });
 

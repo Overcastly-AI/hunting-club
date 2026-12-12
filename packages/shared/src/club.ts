@@ -8,6 +8,11 @@
 // is written once. Names and notes are held to the input rules (singleLineText, notesSchema)
 // on the way in only: stored ones are read with the lenient rules (storedText), so data saved
 // before a rule still loads.
+//
+// Each input has one named type, `XCreate`/`XUpdate` (z.input: what a caller may send, defaults
+// left out). club-data's repositories take these named input types and validate() each one
+// inside, which yields the schema's output (defaults filled in, names normalized): defense in
+// depth for callers other than the club API, which parses every body first.
 import { LORA_REGION_CODES } from './loraRegions';
 import { z } from 'zod';
 import {
