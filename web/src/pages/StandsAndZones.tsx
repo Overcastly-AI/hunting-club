@@ -46,10 +46,10 @@ import { StandStatus } from '../components/StandStatus';
 import { isLoading, isOffline, useAsync } from '../components/useAsync';
 import { useClubBasemap, useStoredMapStyle } from '../map/basemap';
 import { ZoneShape as ZoneOutline, ClubMap, restPadding } from '../map/ClubMap';
-import { requestEdit, type EditIntent } from '../map/editIntent';
+import { editOnMyClub, type EditIntent } from '../map/editIntent';
 import { fitPlan, planBounds, ringsPath } from '../map/plan';
 import { PAGE_GUTTERS, PLACES_GRID, PLACES_MAP_PANE } from '../shell/layout';
-import { HOME_PATH, pageHref, PAGES } from '../shell/routes';
+import { HOME_PATH, PAGES } from '../shell/routes';
 import { useMyMembership } from '../signedInUser';
 import {
   ADD_STAND,
@@ -85,12 +85,6 @@ import {
 
 /** Where the web edits them: My club's map (its name from the routes). */
 const MY_CLUB = PAGES.find((p) => p.path === HOME_PATH)!.label;
-
-/** Opens an editor on My club's map (Stands and zones has none of its own). */
-function editOnMyClub(intent: EditIntent) {
-  requestEdit(intent);
-  window.location.hash = pageHref(HOME_PATH);
-}
 
 /**
  * The club's stands and named zones (redesign spec 6.6): two tables beside the club's map, each

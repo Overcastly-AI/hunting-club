@@ -9,7 +9,12 @@
 // on the way in only: stored ones are read with the lenient rules (storedText), so data saved
 // before a rule still loads.
 import { z } from 'zod';
-import { CLUB_NAME_MAX, PLACE_NAME_MAX, PROPERTY_ACRES_MAX } from './limits';
+import {
+  CLUB_NAME_MAX,
+  OVERDUE_GRACE_MAX_MINUTES,
+  PLACE_NAME_MAX,
+  PROPERTY_ACRES_MAX,
+} from './limits';
 import {
   DATE_PROBLEMS,
   HARVEST_CLOCK_SKEW_MS,
@@ -91,7 +96,7 @@ export type PlanPut = z.input<typeof PlanPutSchema>;
 const clubEditable = {
   name: singleLineText(CLUB_NAME_MAX),
   region: regionSchema,
-  overdueGraceMinutes: z.number().int().min(0).max(720),
+  overdueGraceMinutes: z.number().int().min(0).max(OVERDUE_GRACE_MAX_MINUTES),
   /**
    * What a checked-in hunter shares (locationPrivacy.ts). Admins only (authz setLocationPolicy);
    * Zone only only once every member's app knows it (membersBehindForZoneOnly).
@@ -141,6 +146,18 @@ export const ClubUpdateSchema = z
   .strictObject({ ...clubEditable, boundary: propertyLineSchema })
   .partial();
 export type ClubUpdate = z.input<typeof ClubUpdateSchema>;
+
+/**
+ * Club details as Club settings saves them (web) and Edit club (app): its name, LoRa region and
+ * overdue grace, all three at once. The same rules as the club's own (clubEditable), so a save
+ * the club API would refuse is never sent; the app queues one offline (club/edits.ts).
+ */
+export const ClubDetailsSchema = z.strictObject({
+  name: clubEditable.name,
+  region: clubEditable.region,
+  overdueGraceMinutes: clubEditable.overdueGraceMinutes,
+});
+export type ClubDetails = z.infer<typeof ClubDetailsSchema>;
 
 // Club secret (radio key) --------------------------------------------------------
 

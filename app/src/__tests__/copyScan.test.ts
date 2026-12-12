@@ -33,6 +33,10 @@ const SHARED_ALLOWED: Readonly<Record<string, string>> = {
     'Reset club key is for admins only (web My club, the app Club tab for admins; SPEC)',
   'locationPrivacy.ts: ZONE_ONLY_RESET_PROMPT':
     'asked of an admin only, right after they switch the club to Zone only',
+  'clubSettings.ts: CLUB_SETTINGS':
+    "the club's radio region in Club settings (web, admins) and Edit club (the app, admins only)",
+  'clubSettings.ts: CLUB_DETAILS_PROBLEMS':
+    'what to fix in the radio region field of Club settings and Edit club, admins only',
   'draw.ts: shapeHandleLabel': 'the keyboard’s arrow keys, in the admin shape editor',
   'api.ts: channelKeyBase64Schema': 'a validation message for a bad payload, never shown',
   'fields.ts: channelKeySchema': 'a validation message for bad stored data, never shown',

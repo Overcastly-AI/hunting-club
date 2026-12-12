@@ -51,6 +51,7 @@ export const ADMIN_PATH = '/app/';
  */
 export const ADMIN_PAGES = {
   club: 'My club',
+  settings: 'Club settings',
   roster: 'Roster',
   stands: 'Stands and zones',
   harvests: 'Harvests',

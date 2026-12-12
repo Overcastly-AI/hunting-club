@@ -27,6 +27,7 @@ export const EDIT_NOUNS: Record<OutboxKind, string> = {
   property: DRAW_SUBJECTS.property.noun,
   stand: STAND_NOUN,
   zone: DRAW_SUBJECTS.zone.noun,
+  club: 'club details',
   name: 'name',
 };
 

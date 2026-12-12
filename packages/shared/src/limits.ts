@@ -4,6 +4,9 @@
 /** Longest club name, in characters (the club schema and the invite link's club name). */
 export const CLUB_NAME_MAX = 80;
 
+/** Most minutes after sunset an admin may set the overdue alert (the club schema and its fields). */
+export const OVERDUE_GRACE_MAX_MINUTES = 720;
+
 /** Longest stand or zone name, in characters (the place schemas and the editors' name fields). */
 export const PLACE_NAME_MAX = 60;
 

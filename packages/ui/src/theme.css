@@ -305,6 +305,7 @@
   --ui-sidebar-item: 36px;
   --ui-sidebar: 240px;
   --ui-sidebar-rail: 48px;
+  --ui-settings-column: 640px;
   --ui-tab-bar: 56px;
   --ui-switch-width: 32px;
   --ui-switch-height: 18px;
@@ -521,6 +522,7 @@
   --spacing-sidebar-item: var(--ui-sidebar-item);
   --spacing-sidebar: var(--ui-sidebar);
   --spacing-sidebar-rail: var(--ui-sidebar-rail);
+  --spacing-settings-column: var(--ui-settings-column);
   --spacing-tab-bar: var(--ui-tab-bar);
   --spacing-switch-width: var(--ui-switch-width);
   --spacing-switch-height: var(--ui-switch-height);
