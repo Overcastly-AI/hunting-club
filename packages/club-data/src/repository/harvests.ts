@@ -24,11 +24,13 @@ import {
   setFields,
   transact,
   TransactionFailed,
+  type Item,
   type TxItem,
 } from '../db';
 import { ClubDataError } from '../errors';
 import { ATTR, CLUB_COLLECTIONS, keys, notExpired } from '../items';
 import { accessTo, fromItem, getEntity, notFound, validate } from './common';
+import { createOnce } from './places';
 
 /** ConditionCheck: this member item exists and its guest pass (if any) is unexpired. */
 function activeMemberCheck(ctx: Ctx, clubId: string, userId: string): TxItem {
@@ -58,7 +60,11 @@ function harvestFailure(e: unknown, notFoundIndex: number): never {
   throw e;
 }
 
-/** Logs a harvest as the caller (never as someone else). */
+/**
+ * Logs a harvest as the caller (never as someone else). A phone's upload carries the harvest's
+ * own id from the phone, so one sent again returns the harvest as saved, never a second one
+ * (createOnce); an id another hunter's harvest has is refused (conflict).
+ */
 export async function createHarvest(
   ctx: Ctx,
   actor: Actor,
@@ -68,26 +74,26 @@ export async function createHarvest(
   const access = await accessTo(ctx, actor, clubId);
   const userId = requireUser(actor);
   authorize(access, 'writeOwnHarvest', { userId });
-  const fields = validate(harvestCreateSchemaAt(ctx.now()), input);
-  const now = ctx.nowIso();
-  const harvest: Harvest = {
-    id: ctx.newId(),
-    clubId,
-    userId,
-    ...fields,
-    createdAt: now,
-    updatedAt: now,
+  const { id: phoneId, ...fields } = validate(harvestCreateSchemaAt(ctx.now()), input);
+  const read = (item: Item) => {
+    const saved = fromItem(HarvestSchema, item);
+    if (saved.userId !== userId) throw new ClubDataError('conflict', 'harvest id already used');
+    return saved;
   };
-  try {
-    await transact(ctx, [
-      { put: { ...keys.inClub(clubId, 'harvest', harvest.id), ...harvest }, condition: NOT_EXISTS },
-      activeMemberCheck(ctx, clubId, userId),
-      ...placeChecks(clubId, fields),
-    ]);
-  } catch (e) {
-    harvestFailure(e, 0);
-  }
-  return harvest;
+  return createOnce(ctx, { clubId, kind: 'harvest', id: phoneId }, read, async (id) => {
+    const now = ctx.nowIso();
+    const harvest: Harvest = { id, clubId, userId, ...fields, createdAt: now, updatedAt: now };
+    try {
+      await transact(ctx, [
+        { put: { ...keys.inClub(clubId, 'harvest', id), ...harvest }, condition: NOT_EXISTS },
+        activeMemberCheck(ctx, clubId, userId),
+        ...placeChecks(clubId, fields),
+      ]);
+    } catch (e) {
+      harvestFailure(e, 0);
+    }
+    return harvest;
+  });
 }
 
 /** The harvests in this club the caller may see. */

@@ -32,6 +32,12 @@ import {
   isDerivedMeshId,
   type ClubUpdate,
   ClubUpdateSchema,
+  type ClubApiError,
+  type Harvest,
+  type HarvestCreate,
+  harvestCreateSchemaAt,
+  type HarvestUpdate,
+  harvestUpdateSchemaAt,
   type RedeemInviteError,
   type RedeemInviteRequest,
   APP_FEATURE_LEVEL,
@@ -205,6 +211,8 @@ export function fakeClubApi(
     appLevel?: number;
     /** Members whose app is too old for Zone only: the club refuses it, as the club API does. */
     zoneOnlyWaits?: number;
+    /** The club refuses a harvest upload with this code (e.g. forbidden: membership not active). */
+    harvestRefusal?: ClubApiError;
   } = {},
 ) {
   const member: Member = {
@@ -243,6 +251,8 @@ export function fakeClubApi(
   };
   const stands: Stand[] = options.stands ?? [stand(1, 'Creek Stand'), stand(2, 'Ridge Ladder')];
   const zones: Zone[] = (options.zones ?? []).map((a) => ({ ...a }));
+  /** The harvests members shared with the club (createHarvest). */
+  const harvests: Harvest[] = [];
   const findZone = (id: string) => {
     const found = zones.find((a) => a.id === id);
     if (!found) throw new ClubApiRequestError('not_found', 404);
@@ -337,7 +347,28 @@ export function fakeClubApi(
       zones.splice(zones.indexOf(findZone(id)), 1);
       return undefined;
     }),
-    listHarvests: offline(() => []),
+    listHarvests: offline(() => [...harvests]),
+    // Any member shares their own harvest, once under the phone's id (createdOnce), checked by
+    // the shared rule as the club API does.
+    createHarvest: jest.fn(async (clubId: string, create: HarvestCreate) => {
+      if (options.offline) throw new ClubApiRequestError('network', 0);
+      if (options.harvestRefusal) throw new ClubApiRequestError(options.harvestRefusal, 403);
+      const { id, ...fields } = harvestCreateSchemaAt(new Date()).parse(create);
+      return createdOnce(harvests, id, () => ({
+        id: id ?? `00000000-0000-4000-8000-e${String(harvests.length + 1).padStart(11, '0')}`,
+        clubId,
+        userId: USER_ID,
+        ...fields,
+        createdAt: ISO,
+        updatedAt: ISO,
+      }));
+    }),
+    updateHarvest: jest.fn(async (_clubId: string, id: string, patch: HarvestUpdate) => {
+      if (options.offline) throw new ClubApiRequestError('network', 0);
+      const found = harvests.find((h) => h.id === id);
+      if (!found) throw new ClubApiRequestError('not_found', 404);
+      return Object.assign(found, harvestUpdateSchemaAt(new Date()).parse(patch));
+    }),
     listInvites: offline(() => []),
     createInvite: offline(() => {
       throw new ClubApiRequestError('forbidden', 403);

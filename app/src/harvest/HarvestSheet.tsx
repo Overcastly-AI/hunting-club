@@ -3,6 +3,7 @@ import { useContext, useState } from 'react';
 import { Text } from 'react-native';
 
 import { useCheckInState } from '../checkin/CheckInRadio';
+import { useClubOrNull } from '../club/ClubProvider';
 import { OptionButtons } from '../components/OptionButtons';
 import { makeUiStyles, uiText } from '../theme';
 import {
@@ -29,6 +30,7 @@ export function HarvestSheet({ visible, onClose }: Props) {
   const styles = useStyles();
   const db = useAppDatabase();
   const radio = useContext(HarvestRadioContext);
+  const club = useClubOrNull();
   const { current } = useCheckInState();
   const [draft, setDraft] = useState(EMPTY_DRAFT);
   const [status, setStatus] = useState<string | null>(null);
@@ -49,6 +51,7 @@ export function HarvestSheet({ visible, onClose }: Props) {
     if (share !== 'none' && radio) {
       const sent = await shareHarvest(radio, db, { ...harvest, id }, share, {
         addExactSpot: draft.addExactSpot,
+        club,
       });
       message = sent
         ? `Saved and shared with ${yourAudience(share)}.`

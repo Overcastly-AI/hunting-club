@@ -6,6 +6,7 @@
 import {
   MINUTE_MS,
   ClubApiRequestError,
+  hasClubFeatures,
   clubsForAccount,
   type ClubApiClient,
   type ClubDetails,
@@ -27,6 +28,9 @@ import {
 } from 'react';
 
 import type { MyProfile } from '../db/appState';
+import { queueHarvestUpload, type SharedPlace } from '../harvest/clubUpload';
+import type { LocalHarvest } from '../harvest/harvests';
+import { harvestsChanged } from '../harvest/useHarvests';
 import type { SqlDatabase } from '../db/types';
 import { appAway, type AwayState } from '../notifications/away';
 import { useProfile } from '../profile/ProfileProvider';
@@ -203,6 +207,13 @@ export type ClubState = {
    * working. Never logs the key.
    */
   resetClubKey(clubId: string): Promise<ResetKeyOutcome>;
+  /**
+   * The hunter shared a harvest with the club over the radio: when signed in, in the club the
+   * radio hunts with and its plan on, it goes to the club API too (harvest/clubUpload.ts), queued
+   * on the phone and sent in the background (offline, at the next sync). Returns whether it was
+   * queued; never for a free hunter (signed out), so never a call to the club API.
+   */
+  uploadHarvest(harvest: LocalHarvest, place: SharedPlace): Promise<boolean>;
 };
 
 /** The club took the new key, or could not be reached or refused it (say so, try again). */
@@ -388,6 +399,8 @@ export function ClubStateProvider({
     };
     let edits = await sendQueuedEdits(db, api, now()).catch(() => EDITS_NOT_SENT);
     noteSent(edits);
+    // A harvest the club saved or refused: its row in My harvests says so.
+    if (edits.harvests > 0) harvestsChanged();
     const userId = (await session.user())?.userId;
     let synced: Awaited<ReturnType<typeof syncAllClubs>>;
     try {
@@ -567,6 +580,24 @@ export function ClubStateProvider({
     [db, radioClubId, reload],
   );
 
+  // Paid features (the board, the Map tab's club layers, a harvest's upload) follow the club the
+  // radio hunts with, as the board's stands and the map's ground do: never another club's plan.
+  const radioEntitlement = useMemo(() => {
+    const club = clubs.find((c) => c.id === radioClubId);
+    return club ? entitlementOf(club) : null;
+  }, [clubs, radioClubId]);
+  const uploadHarvest = useCallback(
+    async (harvest: LocalHarvest, place: SharedPlace) => {
+      if (!api || !radioClubId || !hasClubFeatures(radioEntitlement, now())) return false;
+      if (!(await session.isSignedIn())) return false;
+      await queueHarvestUpload(db, radioClubId, harvest, place, now());
+      harvestsChanged();
+      void sync().catch(() => undefined);
+      return true;
+    },
+    [api, db, now, radioClubId, radioEntitlement, session, sync],
+  );
+
   const loadPlan = useCallback((clubId: string) => loadClubPlan(db, clubId), [db]);
   const loadMembers = useCallback((clubId: string) => loadClubMembers(db, clubId), [db]);
 
@@ -636,8 +667,10 @@ export function ClubStateProvider({
       setLocationPolicy,
       locationPolicyHeard,
       resetClubKey,
+      uploadHarvest,
     }),
     [
+      uploadHarvest,
       setShowExact,
       setLocationPolicy,
       locationPolicyHeard,
@@ -668,12 +701,6 @@ export function ClubStateProvider({
       sync,
     ],
   );
-  // Paid features (the board, the Map tab's club layers) follow the club the radio hunts with, as
-  // the board's stands and the map's ground do: never another club's plan.
-  const radioEntitlement = useMemo(() => {
-    const club = clubs.find((c) => c.id === radioClubId);
-    return club ? entitlementOf(club) : null;
-  }, [clubs, radioClubId]);
   // A selected property that is gone (deleted, another club on the radio) selects none.
   const selectedId =
     ground?.properties.some((p) => p.id === selectedPropertyId) === true

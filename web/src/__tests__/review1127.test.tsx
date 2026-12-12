@@ -259,9 +259,11 @@ describe('loading', () => {
       const client = fakeClubClient(sampleData());
       for (const [name, value] of Object.entries(client))
         if (typeof value === 'function')
-          vi.spyOn(client, name as keyof typeof client).mockImplementation(
-            () => new Promise<never>(() => undefined),
-          );
+          // Spied by name as plain calls: the client's own union of methods is too large for tsc.
+          vi.spyOn(
+            client as unknown as Record<string, () => Promise<never>>,
+            name,
+          ).mockImplementation(() => new Promise<never>(() => undefined));
       const seen: HTMLElement[] = [];
       const outside: string[] = [];
       const check = () => {

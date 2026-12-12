@@ -5,7 +5,8 @@ import { clubPlanState, entitlementFor, ENTITLEMENT_GRACE_DAYS, hasClubFeatures 
 import { DOWNLOAD_LIMITS } from '../maps';
 import { ZONE_SHAPE_PROBLEMS, PROPERTY_LINE_PROBLEMS, propertyLinePolygon } from '../propertyLine';
 import { SAMPLE_PROPERTY } from '../sample';
-import { DAY_MS } from '../time';
+import { DATE_PROBLEMS, HARVEST_CLOCK_SKEW_MS } from '../dateBounds';
+import { DAY_MS, HOUR_MS } from '../time';
 import { scriptedFetch } from './fakeFetch';
 
 const CLUB = '00000000-0000-4000-8000-000000000001';
@@ -301,6 +302,47 @@ describe('club API client', () => {
       ZONE_SHAPE_PROBLEMS.crosses,
     );
     expect(calls).toHaveLength(6);
+  });
+
+  it("shares a hunter's harvest with POST under the phone's id, and edits it with PATCH", async () => {
+    const id = '00000000-0000-4000-8000-000000000004';
+    const harvestedAt = new Date(Date.now() - HOUR_MS).toISOString();
+    const harvest = {
+      id,
+      clubId: CLUB,
+      userId: '00000000-0000-4000-8000-0000000000aa',
+      species: 'Deer',
+      sex: 'male' as const,
+      shared: true,
+      harvestedAt,
+      createdAt: ISO,
+      updatedAt: ISO,
+    };
+    const { api, calls } = client([
+      { status: 201, body: harvest },
+      { status: 200, body: { ...harvest, shared: false } },
+    ]);
+    expect(
+      await api.createHarvest(CLUB, { id, species: ' Deer ', sex: 'male', harvestedAt }),
+    ).toEqual(harvest);
+    expect((await api.updateHarvest(CLUB, id, { shared: false })).shared).toBe(false);
+    expect(calls.map((c) => `${c.method} ${c.url.replace('https://api.test', '')}`)).toEqual([
+      `POST /clubs/${CLUB}/harvests`,
+      `PATCH /clubs/${CLUB}/harvests/${id}`,
+    ]);
+    // The shared rule's defaults and trimming, and the phone's id so a resend is the same one.
+    expect(calls[0]!.body).toEqual({ id, species: 'Deer', sex: 'male', shared: true, harvestedAt });
+    // A phone clock a little ahead is allowed (HARVEST_CLOCK_SKEW_MS); a day and more is not.
+    const aheadOk = new Date(Date.now() + HOUR_MS).toISOString();
+    const { api: again, calls: sent } = client([{ status: 201, body: harvest }]);
+    await again.createHarvest(CLUB, { id, species: 'Deer', harvestedAt: aheadOk });
+    expect(sent).toHaveLength(1);
+    const tooFar = new Date(Date.now() + HARVEST_CLOCK_SKEW_MS + HOUR_MS).toISOString();
+    await expect(api.createHarvest(CLUB, { species: 'Deer', harvestedAt: tooFar })).rejects.toThrow(
+      DATE_PROBLEMS.harvestAhead,
+    );
+    await expect(api.createHarvest(CLUB, { species: ' ', harvestedAt })).rejects.toThrow();
+    expect(calls).toHaveLength(2);
   });
 
   it('looks up a street address for the club with GET ?q= and keeps only {label, lat, lon}', async () => {

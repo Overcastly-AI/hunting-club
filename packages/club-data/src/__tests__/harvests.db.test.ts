@@ -114,3 +114,30 @@ it("an admin cannot see or touch a member's private harvest", async () => {
 it('anonymous users cannot read harvests', async () => {
   await expectCode(w.data.listHarvests(ANONYMOUS, oak()), 'not_authenticated');
 });
+
+describe("a phone's upload under the harvest's own id", () => {
+  const PHONE_ID = '0d6f4a2b-1c3e-4f5a-8b7c-9d0e1f2a3b4c';
+  const upload = (who: string, notes?: string) =>
+    w.data.createHarvest(w.as(who), oak(), {
+      id: PHONE_ID,
+      species: 'Deer',
+      sex: 'female',
+      harvestedAt: w.clock.inDays(0),
+      ...(notes ? { notes } : {}),
+    });
+
+  it('keeps the id, and a resend returns the harvest as saved instead of a second one', async () => {
+    const first = await upload('gus', 'first');
+    expect(first).toMatchObject({ id: PHONE_ID, userId: w.user('gus'), shared: true });
+    // The response was lost on weak signal; the phone sends the same upload again.
+    expect(await upload('gus', 'sent again')).toEqual(first);
+    const saved = (await w.data.listHarvests(SERVICE, oak())).filter((h) => h.id === PHONE_ID);
+    expect(saved).toEqual([first]);
+  });
+
+  it("refuses an id another hunter's harvest already has, never showing or changing it", async () => {
+    await expectCode(upload('max'), 'conflict');
+    const saved = (await w.data.listHarvests(SERVICE, oak())).find((h) => h.id === PHONE_ID);
+    expect(saved).toMatchObject({ userId: w.user('gus'), notes: 'first' });
+  });
+});

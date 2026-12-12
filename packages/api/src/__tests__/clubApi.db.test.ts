@@ -367,6 +367,19 @@ describe('input rules on names and dates (refused on the way in, stored data sti
     expect((await call('DELETE', harvest, { as: 'max' })).status).toBe(204);
   });
 
+  it("saves a phone's harvest upload once under its own id, however often it is sent", async () => {
+    const harvests = `/clubs/${oak()}/harvests`;
+    const id = '0e7a5b3c-2d4f-4a6b-9c8d-0e1f2a3b4c5d';
+    const body = { id, species: 'Deer', harvestedAt: w.clock.inDays(0) };
+    const first = await call('POST', harvests, { as: 'max', body });
+    expect(first).toMatchObject({ status: 201, body: { id, userId: w.user('max') } });
+    const again = await call('POST', harvests, { as: 'max', body });
+    expect(again).toMatchObject({ status: 201, body: first.body });
+    const listed = (await call('GET', harvests, { as: 'ada' })).body as { id: string }[];
+    expect(listed.filter((h) => h.id === id)).toHaveLength(1);
+    expect((await call('DELETE', `${harvests}/${id}`, { as: 'max' })).status).toBe(204);
+  });
+
   it('refuses an invite that stays valid longer than the longest offered', async () => {
     refused(
       await call('POST', `/clubs/${oak()}/invites`, {

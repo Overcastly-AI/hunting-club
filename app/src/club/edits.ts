@@ -16,6 +16,10 @@
  * another place claimed it first; then the sync reports the new mesh id (Renumbered), so a
  * check-in there is announced again under it.
  * An edit the club API refuses is discarded and noted for the hunter (refusals.ts).
+ *
+ * A member's harvest shared with the club (harvest/clubUpload.ts) waits in the same outbox and is
+ * sent here too, with the same refusal handling; it is not a map edit (never laid over a download,
+ * never announced to the club as a map change).
  */
 import type { MeshIdRenumbering } from '@huntclub/core';
 import {
@@ -33,6 +37,12 @@ import {
 import { randomUUID } from 'expo-crypto';
 
 import type { SqlDatabase, SqlStatements, SqlValue } from '../db/types';
+import {
+  harvestUploadName,
+  harvestUploadRefused,
+  sendHarvestUpload,
+  type HarvestUpload,
+} from '../harvest/clubUpload';
 import {
   loadOutbox,
   loadOutboxEntry,
@@ -52,6 +62,8 @@ const EDIT_KINDS = [
   'zone',
   'club',
 ] as const satisfies readonly EditKind[];
+/** What sendQueuedEdits sends: the admin's edits and the member's harvests for the club. */
+const SENT_KINDS = [...EDIT_KINDS, 'harvest'] as const satisfies readonly EditKind[];
 
 /** A stand's fields as the editor saves them (what the shared stand schema passed). */
 export type StandFields = Pick<StandCreate, 'name' | 'type' | 'lat' | 'lon'>;
@@ -379,12 +391,19 @@ export async function sendQueuedEdits(
   let failed = 0;
   let mapChanged = 0;
   let refused = 0;
+  let harvests = 0;
   const renumbered: Renumbered[] = [];
   const changed = new Set<string>();
-  for (const entry of await loadOutbox(db, EDIT_KINDS)) {
+  for (const entry of await loadOutbox(db, SENT_KINDS)) {
     const clubId = entry.clubId;
     if (!clubId) continue;
     try {
+      if (entry.kind === 'harvest') {
+        // Not a map edit: the club's map did not change.
+        await sendHarvestUpload(db, api, clubId, entry as OutboxEntry<HarvestUpload>);
+        harvests += 1;
+        continue;
+      }
       if (entry.kind === 'propertyLine') {
         // The club API saves it as the club's first property's line.
         await api.updateClub(clubId, { boundary: (entry.payload as LineEdit).boundary });
@@ -411,26 +430,30 @@ export async function sendQueuedEdits(
         continue;
       }
       refused += 1;
+      if (entry.kind === 'harvest') harvests += 1;
       // Noted only once discarded: a newer edit of the same thing made meanwhile still goes.
       await db.withTransactionAsync(async (tx) => {
         if (await removeFromOutbox(tx, entry)) {
           await recordRefusal(tx, refusedEdit(entry, clubId), error, now);
+          if (entry.kind === 'harvest') await harvestUploadRefused(tx, entry);
         }
       });
     }
   }
-  return { failed, mapChanged, refused, renumbered, changed: [...changed] };
+  return { failed, mapChanged, refused, harvests, renumbered, changed: [...changed] };
 }
 
 /**
  * What a send of the queued edits did: how many failed and wait queued (`mapChanged` of them
  * because the club map moved under them: worth sending again once the club map is downloaded,
- * laid on top of it), how many the club refused, the places renumbered and the clubs changed.
+ * laid on top of it), how many the club refused, how many harvests the club saved or refused
+ * (`harvests`: their rows change), the places renumbered and the clubs changed.
  */
 export type SentEdits = {
   failed: number;
   mapChanged: number;
   refused: number;
+  harvests: number;
   renumbered: Renumbered[];
   changed: string[];
 };
@@ -440,6 +463,7 @@ export const EDITS_NOT_SENT: SentEdits = {
   failed: 1,
   mapChanged: 0,
   refused: 0,
+  harvests: 0,
   renumbered: [],
   changed: [],
 };
@@ -451,6 +475,7 @@ function refusedEdit(
 ): Pick<RefusedEdit, 'key' | 'clubId' | 'kind' | 'deleted' | 'name'> {
   const base = { key: entry.key, clubId, kind: entry.kind as EditKind };
   if (entry.kind === 'propertyLine') return { ...base, deleted: false, name: null };
+  if (entry.kind === 'harvest') return { ...base, deleted: false, name: harvestUploadName(entry) };
   const edit = entry.payload as StandEdit | ZoneEdit | PropertyEdit | ClubDetailsEdit;
   if ('fields' in edit) return { ...base, deleted: false, name: edit.fields.name };
   return { ...base, deleted: true, name: edit.name ?? null };

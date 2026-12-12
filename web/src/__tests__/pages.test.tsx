@@ -561,6 +561,28 @@ describe('club pages', () => {
       save.mockRestore();
     });
 
+    // UI Director H03: a harvest a member shares with the club from the app is uploaded through
+    // the shared client (createHarvest, under its id on the phone) and shows here and in the CSV.
+    it("lists a member's harvest uploaded from the app, once however often it was sent", async () => {
+      const data = sampleData();
+      const app = fakeClubClient(data);
+      const upload = {
+        id: '7b2c3d4e-5f6a-4b7c-8d9e-0f1a2b3c4d5e',
+        species: 'Elk',
+        sex: 'female' as const,
+        harvestedAt: '2026-12-05T14:00:00.000Z',
+      };
+      await app.createHarvest(data.club!.id, upload);
+      // A lost answer: the app sends it again.
+      await app.createHarvest(data.club!.id, upload);
+      await openHarvests(data);
+      await expectHarvestCount(6);
+      const harvests = tableRows(screen.getByRole('table', { name: 'Harvests in the season' }));
+      expect(harvests.filter((r) => r.includes('Elk'))).toEqual([
+        expect.arrayContaining(['December 5, 2026', 'Elk']),
+      ]);
+    });
+
     it('keeps showing the last loaded harvests when the connection drops', async () => {
       const client = fakeClubClient(sampleData());
       await openHarvests(sampleData(), {
