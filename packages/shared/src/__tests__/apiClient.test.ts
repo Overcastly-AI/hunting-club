@@ -1,7 +1,12 @@
 import { createClubApiClient, ClubApiRequestError } from '../apiClient';
 import { REQUEST_TIMEOUT_MS } from '../http';
 import { apiPath, API_PATHS } from '../apiPaths';
-import { clubPlanState, entitlementFor, ENTITLEMENT_GRACE_DAYS, hasClubFeatures } from '../api';
+import {
+  clubPlanState,
+  entitlementFor,
+  ENTITLEMENT_GRACE_DAYS,
+  hasClubFeatures,
+} from '../entitlement';
 import { DOWNLOAD_LIMITS } from '../maps';
 import { ZONE_SHAPE_PROBLEMS, PROPERTY_LINE_PROBLEMS, propertyLinePolygon } from '../propertyLine';
 import { SAMPLE_PROPERTY } from '../sample';

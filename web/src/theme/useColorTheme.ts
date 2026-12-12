@@ -7,7 +7,7 @@ import {
   THEME_ATTRIBUTE,
   THEME_PREFERENCES,
   type ThemePreference,
-} from '@huntclub/design';
+} from '@huntclub/design/theme';
 import { useMediaQuery } from '@huntclub/ui/hooks/use-media-query';
 import { useEffect, useState } from 'react';
 

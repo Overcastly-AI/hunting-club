@@ -27,11 +27,11 @@ import {
   SidebarInset,
   SidebarMenu,
   SidebarMenuBadge,
-  SidebarMenuButton,
   SidebarMenuItem,
   SidebarProvider,
   SidebarTrigger,
 } from '@huntclub/ui/components/sidebar';
+import { SidebarMenuButton } from '@huntclub/ui/components/sidebar-menu-button';
 import {
   Tooltip,
   TooltipContent,

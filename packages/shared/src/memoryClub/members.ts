@@ -8,7 +8,7 @@ import {
   MemberAccessUpdateSchema,
   MemberProfileUpdateSchema,
 } from '../club';
-import { clubPlanState } from '../api';
+import { clubPlanState } from '../entitlement';
 import { leaveClubBlock, planKeepsClub } from '../clubLeaving';
 import { INVITE_TOKEN_BYTES } from '../fields';
 import { lastAdminBlock } from '../memberActions';

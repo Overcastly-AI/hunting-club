@@ -863,33 +863,35 @@ describe('club pages', () => {
 });
 
 describe('pages on their own paths (no sign-in)', () => {
-  const services = { session: undefined, api: undefined };
+  const services = Promise.resolve({ session: undefined, api: undefined });
   const at = (pathname: string, hash = '') => ({
     pathname,
     href: `https://${WEB_DOMAINS.dev}${pathname}${hash}`,
   });
 
   it('thanks the admin after Checkout, and reassures after a cancel', async () => {
-    const { unmount } = render(<Root {...services} location={at(CHECKOUT_RETURN_PATHS.success)} />);
+    const { unmount } = render(
+      <Root services={services} location={at(CHECKOUT_RETURN_PATHS.success)} />,
+    );
     expect(await screen.findByRole('heading', { name: 'Payment received' })).toBeTruthy();
     expect(screen.getByRole('link', { name: 'Back to club admin' }).getAttribute('href')).toBe(
       `${ADMIN_PATH}#/billing`,
     );
     unmount();
-    render(<Root {...services} location={at(CHECKOUT_RETURN_PATHS.cancel)} />);
+    render(<Root services={services} location={at(CHECKOUT_RETURN_PATHS.cancel)} />);
     expect(await screen.findByText(/Nothing was charged/)).toBeTruthy();
   });
 
   it('shows the club admin at /app/, /app and /app/index.html', async () => {
     for (const path of [ADMIN_PATH, '/app', '/app/index.html']) {
-      const { unmount } = render(<Root {...services} location={at(path)} />);
+      const { unmount } = render(<Root services={services} location={at(path)} />);
       expect(await screen.findByText(/not available yet/)).toBeTruthy();
       unmount();
     }
   });
 
   it('shows Page not found on any other path, with a way back to sign in', async () => {
-    render(<Root {...services} location={at('/nope/deeper')} />);
+    render(<Root services={services} location={at('/nope/deeper')} />);
     expect(await screen.findByRole('heading', { name: 'Page not found' })).toBeTruthy();
     expect(screen.getByRole('link', { name: 'Back to sign in' }).getAttribute('href')).toBe(
       ADMIN_PATH,

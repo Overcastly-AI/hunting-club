@@ -22,3 +22,15 @@ export function formatLongDate(iso: string): string {
 
 /** "November 15, 2026" from a calendar day, YYYY-MM-DD (no time zone shift). */
 export const formatLongDay = (day: string) => formatLongDate(`${day}T00:00:00.000Z`);
+
+/**
+ * This phone's or browser's IANA time zone (offline: it is the device's own setting), or null
+ * where it cannot be read. The same call on Hermes (iOS and Android) and in browsers.
+ */
+export function deviceTimeZone(): string | null {
+  try {
+    return Intl.DateTimeFormat().resolvedOptions().timeZone || null;
+  } catch {
+    return null;
+  }
+}

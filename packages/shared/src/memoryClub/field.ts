@@ -1,10 +1,6 @@
 // The in-memory club service's harvests, map packs and address search.
-import {
-  clubPlanState,
-  MAP_PACK_CLUB_INACTIVE,
-  MAP_PACK_PROPERTY,
-  MapPackRequestSchema,
-} from '../api';
+import { clubPlanState } from '../entitlement';
+import { MAP_PACK_CLUB_INACTIVE, MAP_PACK_PROPERTY, MapPackRequestSchema } from '../api';
 import { ClubApiRequestError } from '../apiClient';
 import { type Harvest, harvestCreateSchemaAt, harvestUpdateSchemaAt } from '../club';
 import { GeocodeQuerySchema } from '../geocode';

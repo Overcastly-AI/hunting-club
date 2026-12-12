@@ -5,7 +5,6 @@ import { BASEMAPS, STYLE_TILES, TILE_SERVICES, USGS_BASEMAP_ORIGIN } from '../ma
 import { PUBLIC_LAND_MANAGERS } from '../publicLand';
 import {
   APP_ONLY_NOTE,
-  BASEMAP_LAYER_IDS,
   CLUB_MAP_LAYER_CHOICES,
   BASEMAP_LAYERS,
   DEFAULT_LAYER_CHOICES,
@@ -53,13 +52,13 @@ import {
   swapOverlay,
   switchOverlay,
   chooseMapStyle,
-  mapTheme,
   PRESET_CONTOURS,
   type LayerChoices,
   type OverlayId,
   MAP_STYLES,
 } from '../mapLayers';
 import { creditLine, mapCredits } from '../mapCredit';
+import { BASEMAP_LAYER_IDS, mapTheme } from '../mapStyleChoice';
 import { TILE_HOST, viaTileHost } from '../tileHost';
 
 describe('the map layer catalog', () => {

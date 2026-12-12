@@ -112,11 +112,11 @@ import {
   SidebarInset,
   SidebarMenu,
   SidebarMenuBadge,
-  SidebarMenuButton,
   SidebarMenuItem,
   SidebarProvider,
   SidebarTrigger,
 } from '../components/sidebar';
+import { SidebarMenuButton } from '../components/sidebar-menu-button';
 import { Skeleton } from '../components/skeleton';
 import { Switch } from '../components/switch';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '../components/table';

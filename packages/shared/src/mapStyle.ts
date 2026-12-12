@@ -13,7 +13,6 @@ import {
   basemapText,
   THEME_NAMES,
   type BasemapPalette,
-  type BasemapStyleId,
   type ThemeName,
 } from '@huntclub/design/basemaps';
 
@@ -24,15 +23,13 @@ import {
   mapDraws,
   servicesDrawn,
   switchOverlay,
-  type BasemapBase,
-  type BasemapLayerId,
   type LayerChoices,
   type MapDraw,
   type MapStyleEntry,
-  mapTheme,
   OPACITY_STEP_VALUES,
   OVERLAY_LAYERS,
 } from './mapLayers';
+import { mapTheme, styleIdFor, type BasemapBase, type BasemapLayerId } from './mapStyleChoice';
 import { CONTOURS } from './contours';
 import {
   serviceCredit,
@@ -178,20 +175,6 @@ export const PUBLIC_LAND_LAYERS = { fill: 'public-land', edge: 'public-land-edge
 export function stylePalette(base: BasemapBase, theme: ThemeName): BasemapPalette {
   return basemapPalettes[styleIdFor(base, theme)];
 }
-
-/** Which style a base is drawn as in a theme. */
-export function styleIdFor(base: BasemapBase, theme: ThemeName): BasemapStyleId {
-  if (theme === 'red') return 'redLight';
-  if (base === 'imagery') return 'hybrid';
-  return theme === 'dark' ? 'nightScout' : 'topo';
-}
-
-/**
- * The style a club map draws for its layer choices in the app's theme (the chosen style's own
- * theme, else the app's): what names its ground colour while its tiles load (`MAP_STYLE_ATTRIBUTE`).
- */
-export const mapStyleIdOf = (choices: LayerChoices, appTheme: ThemeName): BasemapStyleId =>
-  styleIdFor(BASEMAP_LAYERS[choices.basemap].base, mapTheme(choices.styleTheme, appTheme));
 
 /** Whether the map is drawn on light paper (the club's lines take their stronger stroke). */
 export const isLightMap = (basemap: BasemapLayerId, theme: ThemeName): boolean =>

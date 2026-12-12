@@ -5,7 +5,7 @@
  * and `now`. A list it didn't load (undefined) adds nothing, so a page that
  * is still loading never shows a false to-do.
  */
-import { entitlementFor } from './api';
+import { entitlementFor } from './entitlement';
 import { CLUB_QR_SCAN_PATH } from './appWords';
 import { SUBSCRIPTION_STATUS_LABELS } from './enums';
 import type { Club, Invite, MapPack, Member, Subscription } from './club';

@@ -41,7 +41,7 @@ import {
   PLACES_ROWS_ATTRIBUTES,
   PLACES_SHAPE_ATTRIBUTES,
 } from '../components/firstPaint';
-import { LAYERS_STORAGE_KEY, LEGACY_BASEMAP_KEY } from '../map/basemap';
+import { LAYERS_STORAGE_KEY, LEGACY_BASEMAP_KEY } from '../map/storedMapStyle';
 import type { ColorTheme } from '../theme/useColorTheme';
 import { HOME_PATH, PAGES } from './routes';
 import { ShellSkeleton } from './ShellSkeleton';
