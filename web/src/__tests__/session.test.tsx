@@ -112,7 +112,7 @@ describe('the web session across reloads', () => {
     expect(auth.refresh).not.toHaveBeenCalled();
     expect(window.location.hash).toBe('#/roster');
     await signIn();
-    expect(await screen.findByRole('heading', { level: 1, name: 'Roster' })).toBeTruthy();
+    expect(await screen.findByRole('heading', { level: 1, name: 'Members' })).toBeTruthy();
   });
 
   it('says the session expired only for a kept one that did, and restores the deep link', async () => {
@@ -160,7 +160,7 @@ describe('the web session across reloads', () => {
 
 describe('pages before there is a club', () => {
   it.each([
-    ['#/roster', 'Roster'],
+    ['#/roster', 'Members'],
     ['#/stands', 'Stands and zones'],
     ['#/harvests', 'Harvests'],
     ['#/maps', 'Map packs'],

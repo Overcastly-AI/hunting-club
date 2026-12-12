@@ -7,16 +7,14 @@ import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { CLUB_QR_SHEET, CLUB_QR_SIZE } from '../components/ClubQrSheet';
+import { ACTIVE_INVITES, NO_OTHER_MEMBERS, ONLY_ADMINS_INVITE } from '../pages/Roster';
 import {
-  ACTIVE_INVITES,
   INVITE_PLAN_NEEDED,
   INVITE_TITLE,
   MEMBER_SIGNS_IN,
   REMOVED_NEED_NEW_INVITE,
-  NO_OTHER_MEMBERS,
-  ONLY_ADMINS_INVITE,
   SHOW_FULL_SCREEN,
-} from '../pages/Roster';
+} from '../components/ClubInvite';
 import { renderSignedIn } from '../testing/app';
 import { fakeClubClient, sampleData, type FakeClubData } from '../testing/fakeClubApi';
 import { openBuildDialog } from '../testing/mapPacks';

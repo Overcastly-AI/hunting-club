@@ -59,3 +59,4 @@ export * from './placeSearch';
 export * from './usStates';
 export * from './structurallyEqual';
 export * from './turns';
+export * from './loraRegions';

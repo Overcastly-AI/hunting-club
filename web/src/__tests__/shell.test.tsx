@@ -51,7 +51,7 @@ describe('navigation', () => {
     const links = within(tabs()).getAllByRole('link');
     const main = PAGES.filter((p) => !('inMore' in p));
     expect(links.map((a) => a.getAttribute('href'))).toEqual(main.map((p) => pageHref(p.path)));
-    expect(links.map((a) => a.textContent)).toEqual(['My club', 'Roster', 'Stands', 'Harvests']);
+    expect(links.map((a) => a.textContent)).toEqual(['My club', 'Members', 'Stands', 'Harvests']);
     expect(
       within(tabs()).getByRole('link', { name: 'Harvests' }).getAttribute('aria-current'),
     ).toBe('page');
@@ -109,7 +109,7 @@ describe('navigation', () => {
     await renderSignedIn(sampleData(), '#/roster');
     const crumbs = () => screen.getByRole('navigation', { name: 'Breadcrumb' });
     expect(within(crumbs()).getByRole('link', { name: sampleData().club!.name })).toBeTruthy();
-    expect(within(crumbs()).getByText('Roster').getAttribute('aria-current')).toBe('page');
+    expect(within(crumbs()).getByText('Members').getAttribute('aria-current')).toBe('page');
     expect(screen.getByRole('button', { name: 'Toggle sidebar' })).toBeTruthy();
     go('#/club');
     await screen.findByRole('heading', { level: 2, name: /^Needs you/ });

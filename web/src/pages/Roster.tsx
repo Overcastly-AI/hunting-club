@@ -1,5 +1,6 @@
-import { encodeJoinUrl, nodeId } from '@huntclub/mesh';
+import { nodeId } from '@huntclub/mesh';
 import {
+  ADMIN_PAGES,
   CLUB_QR_SCAN_PATH,
   clubLocationPolicy,
   ClubApiRequestError,
@@ -52,11 +53,18 @@ import {
   Trash2,
   UserPlus,
 } from 'lucide-react';
-import type { ChannelSet } from '@huntclub/mesh';
 import { useMemo, useState } from 'react';
 import type { ClubApi } from '../api/types';
 import { BusyButton } from '../components/BusyButton';
-import { CLUB_QR_SHEET, ClubQrSheet, worksUntil, type ClubQr } from '../components/ClubQrSheet';
+import {
+  ClubInvite,
+  clubQrFor,
+  INVITE_TITLE,
+  inviteFailure,
+  joinParts,
+  MEMBER_SIGNS_IN,
+} from '../components/ClubInvite';
+import { ClubQrSheet, worksUntil, type ClubQr } from '../components/ClubQrSheet';
 import { CopyButton } from '../components/CopyButton';
 import { EmptyState } from '../components/EmptyState';
 import { formError, formNote } from '../components/formText';
@@ -79,9 +87,6 @@ import {
   type MemberAction,
   type OpenMemberAction,
 } from './rosterActions';
-
-/** How long a new member invite can stay valid, in days (the shared choices; the first is offered). */
-type InviteDays = (typeof INVITE_DAYS)[number];
 
 /** The roster's word for a member with no radio paired yet. */
 export const NO_RADIO = 'No radio paired';
@@ -115,15 +120,6 @@ function RoleBadge(props: { member: Member }) {
 
 type Filter = 'all' | MemberRole;
 
-/** The invite: nothing is made until the admin asks (`idle`), then busy, then the link. */
-type InviteState =
-  | { kind: 'idle' }
-  | { kind: 'busy' }
-  | { kind: 'error'; message: string }
-  /** The club service refused it: no open club plan, so nobody could join with it. */
-  | { kind: 'needsPlan' }
-  | { kind: 'ready'; qr: ClubQr };
-
 /**
  * Members other than the signed-in admin. Without a known user (an ID token that could
  * not be read), the viewer is still on the roster, so one row is theirs.
@@ -132,35 +128,8 @@ function otherMembers(list: readonly Member[], me: string | undefined): number {
   return me ? list.filter((m) => m.userId !== me).length : Math.max(0, list.length - 1);
 }
 
-/** The header's button and the dialog it opens: the roster's one invite path. */
-export const INVITE_TITLE = 'Invite members';
-
-/** The dialog's button that makes the invite. */
-export const CREATE_INVITE = 'Create invite link';
-
 /** Said instead of Invite members to anyone who is not a club admin (the club API refuses them). */
 export const ONLY_ADMINS_INVITE = 'Only club admins can invite members.';
-
-/**
- * Said instead of an invite while the club has no open plan: members can only join a club with
- * one (the club service refuses the invite, and would refuse every phone that scanned it).
- */
-export const INVITE_PLAN_NEEDED =
-  'Members can join once the club plan is on. Start or renew it in Billing, then make the invite.';
-
-/**
- * Said with every invite: someone an admin took off the roster is refused by invites made before
- * that (the club API's member_removed), so they need this new one, or to be added back.
- */
-export const REMOVED_NEED_NEW_INVITE =
-  'Someone you took off the roster can only rejoin with an invite made since then.';
-
-/** How a new member finishes joining, said wherever the admin makes or waits on an invite. */
-export const MEMBER_SIGNS_IN =
-  'They sign in once in the app with their email, then show up on the roster.';
-
-/** Opens the Club QR code over the whole window, to scan from a phone or print. */
-export const SHOW_FULL_SCREEN = 'Show full screen';
 
 /** The admin's list of invites someone could still join with. */
 export const ACTIVE_INVITES = {
@@ -196,10 +165,6 @@ export function Roster(props: { api: ClubApi }) {
   );
   // The Club QR code shown over the whole window (Show full screen, or an active invite's).
   const [shown, setShown] = useState<ClubQr | null>(null);
-  // Nothing is made on open: the invite is made only by its "Create invite link" button
-  // (never by an effect, which could run twice and leave unused invites behind).
-  const [invite, setInvite] = useState<InviteState>({ kind: 'idle' });
-  const [days, setDays] = useState<InviteDays>(INVITE_DAYS[0]);
   // A member's sheet or action dialog, opened from their row (admins only).
   const [action, setAction] = useState<MemberAction | null>(null);
   const reloadShell = useReloadShell();
@@ -212,32 +177,21 @@ export function Roster(props: { api: ClubApi }) {
     );
     if (userId === me?.userId) reloadShell(); // the account menu follows your own name and role
   };
-  const makeInvite = () => {
-    setInvite({ kind: 'busy' });
-    void createInviteLink(props.api, days).then((made) => {
-      setInvite(made);
-      if (made.kind === 'ready') invites.reload();
-    });
-  };
-
   return (
     <Page
-      title="Roster"
+      title={ADMIN_PAGES.roster}
       description={ready ? rosterTally(members.value) : undefined}
       // Invites need a club and an admin: only offered once the roster says who you are.
       actions={
         ready && admin ? (
-          <InviteDialog
-            state={invite}
-            days={days}
-            onDays={setDays}
-            onCreate={makeInvite}
-            onFullScreen={setShown}
-            // A failed invite starts over next time; a made one stays to share again.
-            onClose={() =>
-              setInvite((s) =>
-                s.kind === 'error' || s.kind === 'needsPlan' ? { kind: 'idle' } : s,
-              )
+          <ClubInvite
+            api={props.api}
+            onMade={invites.reload}
+            trigger={
+              <Button>
+                <UserPlus aria-hidden />
+                {INVITE_TITLE}
+              </Button>
             }
           />
         ) : null
@@ -423,54 +377,6 @@ function memberColumns(
   ];
 }
 
-/** What every Club QR code of the club carries besides its invite: the radio channel and the club. */
-type JoinParts = { channelSet: ChannelSet; club: Club | null };
-
-const joinParts = async (api: ClubApi): Promise<JoinParts> => {
-  const [channelSet, club] = await Promise.all([api.getClubChannelSet(), api.getClub()]);
-  return { channelSet, club };
-};
-
-/** An invite's Club QR code: its join link, the club's name and when it stops working. */
-function clubQrFor({ channelSet, club }: JoinParts, invite: Invite): ClubQr {
-  // The club's name goes in the link so the invite page can say "Join <club name>".
-  const target = {
-    kind: 'club',
-    clubId: invite.clubId,
-    inviteToken: invite.token,
-    ...(club ? { clubName: club.name, policy: clubLocationPolicy(club) } : {}),
-  } as const;
-  return {
-    // The one join-link builder (@huntclub/mesh); the https form works in any camera app.
-    joinUrl: encodeJoinUrl({ channelSet, target }, { form: 'web' }),
-    clubName: club?.name ?? CLUB_QR_SHEET.imageLabel,
-    expiresAt: invite.expiresAt,
-  };
-}
-
-/** Why an invite could not be made or shown: no connection, or try again. */
-const inviteFailure = (error: unknown, what: string) =>
-  isOffline(error) ? NO_CONNECTION : `${what} Try again.`;
-
-/**
- * A new member invite as a join link. Channel first, invite last: a failed key read must not
- * leave an unused invite behind.
- */
-async function createInviteLink(api: ClubApi, days: number): Promise<InviteState> {
-  try {
-    const parts = await joinParts(api);
-    const created = await api.createInvite({
-      role: 'member',
-      expiresAt: new Date(Date.now() + days * DAY_MS).toISOString(),
-    });
-    return { kind: 'ready', qr: clubQrFor(parts, created) };
-  } catch (error) {
-    if (error instanceof ClubApiRequestError && error.code === 'club_inactive')
-      return { kind: 'needsPlan' };
-    return { kind: 'error', message: inviteFailure(error, 'Could not make the invite.') };
-  }
-}
-
 /** "Not used yet.", "Used 3 times." or, with a limit, "1 of 5 uses." */
 function inviteUses(invite: Invite): string {
   if (invite.maxUses !== undefined) return `${invite.uses} of ${pluralize(invite.maxUses, 'use')}.`;
@@ -652,140 +558,5 @@ function RevokeInviteDialog(props: {
         </AlertDialogFooter>
       </AlertDialogContent>
     </AlertDialog>
-  );
-}
-
-/** The copy button's word: what it copies. */
-export const COPY_INVITE = 'Copy invite link';
-
-/**
- * The invite Dialog (480): how long the link works and Create invite link; then the QR code (160
- * on white) and the link in a read-only Input with Copy, and when it stops working. Done closes.
- */
-function InviteDialog(props: {
-  state: InviteState;
-  days: InviteDays;
-  onDays: (days: InviteDays) => void;
-  onCreate: () => void;
-  onFullScreen: (qr: ClubQr) => void;
-  onClose: () => void;
-}) {
-  const { state } = props;
-  return (
-    <Dialog onOpenChange={(open) => (open ? undefined : props.onClose())}>
-      <DialogTriggerButton />
-      <DialogContent className="max-w-[480px]">
-        <DialogHeader>
-          <DialogTitle>{INVITE_TITLE}</DialogTitle>
-          <DialogDescription>
-            New members scan the code in the app ({CLUB_QR_SCAN_PATH}) or with their phone camera.
-            It sets up their radio and adds them to the club, for as many hunters as you send it to.
-            {` ${MEMBER_SIGNS_IN} ${REMOVED_NEED_NEW_INVITE}`}
-          </DialogDescription>
-        </DialogHeader>
-        <div className="grid gap-4" aria-live="polite">
-          {state.kind === 'idle' || state.kind === 'error' ? (
-            <LabelledField label="Link works for">
-              {(field) => (
-                <NativeSelect
-                  {...field}
-                  value={props.days}
-                  onChange={(e) => props.onDays(Number(e.target.value) as InviteDays)}
-                  wrapperClassName="relative max-w-[200px]"
-                >
-                  {INVITE_DAYS.map((d) => (
-                    <NativeSelectOption key={d} value={d}>
-                      {pluralize(d, 'day')}
-                    </NativeSelectOption>
-                  ))}
-                </NativeSelect>
-              )}
-            </LabelledField>
-          ) : null}
-          {state.kind === 'idle' ? (
-            <Button className="justify-self-start" onClick={props.onCreate}>
-              <Link2 aria-hidden />
-              {CREATE_INVITE}
-            </Button>
-          ) : null}
-          {state.kind === 'busy' ? (
-            <p className={`${formNote} flex items-center gap-2`} role="status">
-              <Spinner className="size-4" />
-              Making invite…
-            </p>
-          ) : null}
-          {state.kind === 'error' ? (
-            <Alert variant="destructive" role="alert">
-              <CircleAlert aria-hidden />
-              <AlertDescription className="flex flex-wrap items-center justify-between gap-3">
-                {state.message}
-                <Button variant="outline" size="sm" onClick={props.onCreate}>
-                  Try again
-                </Button>
-              </AlertDescription>
-            </Alert>
-          ) : null}
-          {state.kind === 'needsPlan' ? (
-            <Alert variant="info" role="alert">
-              <Info aria-hidden />
-              <AlertDescription className="grid gap-3">
-                {INVITE_PLAN_NEEDED}
-                <Button asChild variant="outline" className="justify-self-start">
-                  <a href={pageHref('billing')}>
-                    <CreditCard aria-hidden />
-                    Go to Billing
-                  </a>
-                </Button>
-              </AlertDescription>
-            </Alert>
-          ) : null}
-          {state.kind === 'ready' ? (
-            <>
-              <div className="grid justify-items-center gap-2">
-                <div className="w-40 rounded-md bg-white p-3">
-                  <QrCode value={state.qr.joinUrl} label="Club invite QR code" />
-                </div>
-                <Button variant="outline" onClick={() => props.onFullScreen(state.qr)}>
-                  <Maximize aria-hidden />
-                  {SHOW_FULL_SCREEN}
-                </Button>
-              </div>
-              <LabelledField label="Or send this link" hint={worksUntil(state.qr.expiresAt)}>
-                {(field) => (
-                  <div className="flex items-center gap-2">
-                    <Input
-                      {...field}
-                      readOnly
-                      value={state.qr.joinUrl}
-                      data-testid="invite-link"
-                      onFocus={(e) => e.currentTarget.select()}
-                      wrapperClassName="min-w-0 flex-1"
-                    />
-                    <CopyButton text={state.qr.joinUrl} label={COPY_INVITE} />
-                  </div>
-                )}
-              </LabelledField>
-            </>
-          ) : null}
-        </div>
-        <DialogFooter>
-          <DialogClose asChild>
-            <Button variant="outline">Done</Button>
-          </DialogClose>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
-  );
-}
-
-/** The header's Invite members: the page's one primary action. */
-function DialogTriggerButton() {
-  return (
-    <DialogTrigger asChild>
-      <Button>
-        <UserPlus aria-hidden />
-        {INVITE_TITLE}
-      </Button>
-    </DialogTrigger>
   );
 }

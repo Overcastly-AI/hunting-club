@@ -5,6 +5,7 @@ import { ADMIN_PAGES } from './app';
 import { ClubDetailsSchema, type ClubDetails } from './club';
 import { textProblem } from './fields';
 import { OVERDUE_GRACE_MAX_MINUTES } from './limits';
+import { DEFAULT_LORA_REGION, loraRegion, propertyRegion } from './loraRegions';
 
 /** A club details field, by the club's own field name. */
 export type ClubDetailsField = keyof ClubDetails;
@@ -15,7 +16,7 @@ export type ClubDetailsDraft = Record<ClubDetailsField, string>;
 /** What each refused field says (the name's own rules say which part they refuse first). */
 export const CLUB_DETAILS_PROBLEMS: Record<ClubDetailsField, string> = {
   name: 'Enter the club name.',
-  region: 'Enter the radio region code, such as US or EU_868.',
+  region: 'Pick where the club hunts from the list.',
   overdueGraceMinutes: `Enter 0 to ${OVERDUE_GRACE_MAX_MINUTES} minutes.`,
 };
 
@@ -29,7 +30,12 @@ export const CLUB_SETTINGS = {
     title: 'Club details',
     name: 'Club name',
     region: 'Radio region',
-    regionHint: "The LoRa region code your club's radios use, such as US or EU_868.",
+    regionHint: 'Where the club hunts. It sets the band every club radio uses.',
+    /** Under the picker, small: the code other Meshtastic apps show. */
+    regionCode: (code: string) => `Radio code ${code}`,
+    /** The saved region is not where the property line is: offered, never switched silently. */
+    regionAway: (label: string) => `Your property line is in ${label}.`,
+    useRegion: (place: string) => `Use ${place}`,
     overdue: 'Overdue alert',
     /** "Sunset + [n] min": the words either side of the minutes field. */
     overdueBefore: 'Sunset +',
@@ -50,21 +56,40 @@ export const CLUB_SETTINGS = {
     none: 'No property line yet.',
   },
   qrCodes: {
-    line: 'Members join by scanning a Club QR code. Make one, show it full screen or print it on the Roster.',
+    line: 'Members join by scanning a Club QR code. Make one here, then show it full screen or print it.',
     open: 'Make a Club QR code',
   },
-  members: { title: 'Members and roles', open: 'Open Roster' },
-  plan: { title: 'Plan', open: 'Open Billing' },
+  /**
+   * Location sharing saves the moment a choice is picked (the page's one other save model,
+   * Club details' Save, is a form): said under its heading, and toasted when it lands.
+   */
+  locationSharing: {
+    savesAtOnce: 'Saves as soon as you pick one.',
+    saved: (label: string) => `Location sharing set to ${label}.`,
+  },
+  /** The club at a glance: one card, a row to Members and a row to Billing. */
+  summary: {
+    title: 'Club',
+    /** A row's spoken name: where it goes, then what it shows ("Open Members: 2 members, 1 admin"). */
+    open: (page: string, shows: string) => `Open ${page}: ${shows}`,
+  },
   dangerZone: 'Danger zone',
   /** The web club switcher's actions under the clubs. */
   editPropertyLine: 'Edit property line',
   createAnother: 'Create another club',
 } as const;
 
-/** The draft of a club's saved details. */
-export const clubDetailsDraft = (club: ClubDetails): ClubDetailsDraft => ({
+/**
+ * The draft of a club's saved details. A region saved before the region list (or none yet) starts
+ * from where the property line is (`boundary`), else the default.
+ */
+export const clubDetailsDraft = (
+  club: ClubDetails & { boundary?: { coordinates: unknown } | undefined },
+): ClubDetailsDraft => ({
   name: club.name,
-  region: club.region,
+  region: loraRegion(club.region)
+    ? club.region
+    : (propertyRegion(club.boundary)?.code ?? DEFAULT_LORA_REGION),
   overdueGraceMinutes: String(club.overdueGraceMinutes),
 });
 

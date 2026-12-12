@@ -311,7 +311,7 @@ describe('loading', () => {
     window.location.hash = '#/roster';
     const session = new ClubSession(fakeCognitoAuth(), memoryTokenStore(fakeTokens()));
     render(<App session={session} api={adminApi(client)} />);
-    await screen.findByRole('heading', { level: 1, name: 'Roster' });
+    await screen.findByRole('heading', { level: 1, name: 'Members' });
     await waitFor(() =>
       expect(
         document.querySelector('[data-slot="loading"][data-layout="table"] [data-shape="table"]'),
