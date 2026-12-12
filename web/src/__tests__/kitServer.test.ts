@@ -36,7 +36,7 @@ const head = (path: string) =>
 
 it('serves every ready pack the demo lists as an archive', async () => {
   for (const scenario of DEMO_SCENARIOS) {
-    if (scenario === 'signedOut' || scenario === 'loading' || scenario === 'noClub') continue;
+    if (['signedOut', 'signUp', 'loading', 'noClub'].includes(scenario)) continue;
     const packs = await demoServices(scenario).api!.listMapPacks();
     for (const pack of packs.filter((p) => p.status === 'ready')) {
       const response = await head(mapPackPath(pack));
