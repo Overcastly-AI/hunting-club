@@ -35,8 +35,7 @@ const seats = async (clubId: string) => {
   const club = await raw(keys.club(clubId));
   return { seats: club?.[SEAT_ATTRS.seats], admins: club?.[SEAT_ATTRS.admins] };
 };
-const leave = (clubId: string, who: string) =>
-  w.data.removeMember(w.as(who), clubId, w.user(who));
+const leave = (clubId: string, who: string) => w.data.removeMember(w.as(who), clubId, w.user(who));
 /** A club of its own: `admin` its first admin, `members` beside them, the plan as given. */
 const clubOf = async (
   name: string,
@@ -169,9 +168,7 @@ describe('Delete club', () => {
 
     it('an admin deletes it: nothing it owned is left but its billing records', async () => {
       const partition = keys.clubPartition(clubId)[ATTR.PK];
-      const kinds = new Set(
-        (await query(partition)).map((i) => String(i[ATTR.SK]).split('#')[0]),
-      );
+      const kinds = new Set((await query(partition)).map((i) => String(i[ATTR.SK]).split('#')[0]));
       // The seed above really holds every kind of club item.
       expect([...kinds].sort()).toEqual(
         [

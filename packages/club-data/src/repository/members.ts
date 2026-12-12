@@ -341,7 +341,11 @@ async function refuseSoleAdminLeaving(ctx: Ctx, clubId: string, userId: string):
     throw new ClubDataError('last_admin', 'you are the only one in the club: delete it instead');
   if (block === 'soleAdmin') {
     const subscription = await getEntity(ctx, SubscriptionSchema, keys.subscription(clubId));
-    const club = { id: clubId, name: String(clubItem?.name), livePlan: planKeepsClub(subscription) };
+    const club = {
+      id: clubId,
+      name: String(clubItem?.name),
+      livePlan: planKeepsClub(subscription),
+    };
     throw new ClubDataError('sole_admin', SOLE_ADMIN_LEAVING, [club]);
   }
 }

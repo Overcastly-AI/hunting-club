@@ -472,7 +472,9 @@ function instantClubClient(data: FakeClubData): ClubApiClient {
       const block = leaving ? leaveClubBlock(data.members, userId, new Date()) : null;
       if (block === 'soleAdmin') {
         const club = clubOrThrow();
-        const clubs = [{ id: club.id, name: club.name, livePlan: planKeepsClub(data.subscription) }];
+        const clubs = [
+          { id: club.id, name: club.name, livePlan: planKeepsClub(data.subscription) },
+        ];
         throw new ClubApiRequestError('sole_admin', 409, 'sole_admin', clubs);
       }
       if (block === 'alone' || lastAdminBlock(data.members, member, { kind: 'remove' }))
