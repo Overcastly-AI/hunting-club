@@ -3,7 +3,7 @@
 import { EDIT_MENU } from '@huntclub/shared';
 import { fireEvent, screen, within } from '@testing-library/react';
 import { slot } from '../map/slots';
-import { PLACES_MENU } from '../pages/MyClub';
+import { PLACES_MENU } from '../club/myClubCopy';
 import { pressMenuTrigger } from './shell';
 
 export { stubPointerEvents } from '@huntclub/ui/testing/pointer';
