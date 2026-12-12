@@ -19,6 +19,7 @@ import {
 import type { EntitlementSigner } from '@huntclub/shared/entitlement-signer';
 import { createClubApi, type ClubApiDeps } from '../clubApi';
 import { UNIT_USER, unitDeps } from '../testing/deps';
+import { loggedEvents, spiedLines } from '../testing/logs';
 import { callApi } from '../testing/requests';
 import { fakeStripeApi, TEST_CHECKOUT_CONFIG, TEST_STRIPE_PRICES } from '../testing/stripe';
 
@@ -181,10 +182,11 @@ describe('GET entitlement', () => {
         entitlementSigner: () => Promise.reject(failure),
       });
       expect(res).toEqual({ status: 200, body: open });
-      const lines = log.mock.calls.map(([line]) => String(line));
-      expect(lines).toContainEqual(
-        JSON.stringify({ level: 'error', msg: 'entitlement_unsigned', error: name }),
-      );
+      expect(loggedEvents(spiedLines(log))).toContainEqual({
+        level: 'error',
+        msg: 'entitlement_unsigned',
+        error: name,
+      });
     },
   );
 });

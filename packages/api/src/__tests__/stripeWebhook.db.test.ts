@@ -17,6 +17,7 @@ import {
   testSubscription,
   webhookDelivery,
 } from '../testing/stripe';
+import { loggedEvents, spiedLines } from '../testing/logs';
 
 let w: World;
 let webhook: Handler;
@@ -153,8 +154,15 @@ it('grants no plan for an unknown price: the club keeps its state, the log says 
   expect(await w.data.getSubscription(SERVICE, oak())).toEqual(before);
   expect(await w.data.getStripeEvent(SERVICE, 'evt_test_unknown')).toBeUndefined();
   // Only the event id, its type and the reason: nothing from the subscription.
-  const line = JSON.parse(String(log.mock.calls.at(-1)?.[0])) as Record<string, unknown>;
-  expect(Object.keys(line).sort()).toEqual(['eventId', 'msg', 'outcome', 'reason', 'type']);
+  const line = loggedEvents(spiedLines(log)).at(-1) ?? {};
+  expect(Object.keys(line).sort()).toEqual([
+    'eventId',
+    'level',
+    'msg',
+    'outcome',
+    'reason',
+    'type',
+  ]);
   expect(line).toMatchObject({ eventId: 'evt_test_unknown', reason: 'unknown_price' });
 });
 

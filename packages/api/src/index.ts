@@ -23,6 +23,7 @@ export {
   type Handler,
   headerOf,
 } from './http';
+export { errorFields, log, type LogFields, type LogLevel } from './log';
 export { operatorSubsFromParameter, readOptionalParameter, readSecureParameter } from './secrets';
 export { createSiteForms, siteFormFailure, type SiteFormsDeps } from './siteForms';
 export { pageViewStoreForTable, siteFormStoreForTable } from '@huntclub/club-data';

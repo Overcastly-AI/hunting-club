@@ -1,6 +1,6 @@
 import { GetParameterCommand, ParameterNotFound, SSMClient } from '@aws-sdk/client-ssm';
 import { cachedOperatorSubs, NO_OPERATORS, type OperatorSubs } from '@huntclub/club-data';
-import { logLine } from './http';
+import { errorFields, log } from './log';
 
 const ssm = new SSMClient({});
 
@@ -34,11 +34,6 @@ export function operatorSubsFromParameter(
 ): OperatorSubs {
   if (!parameterName) return NO_OPERATORS;
   return cachedOperatorSubs(() => read(parameterName), {
-    onError: (error) =>
-      logLine({
-        level: 'error',
-        msg: 'operator_list_unread',
-        error: error instanceof Error ? error.name : 'unknown',
-      }),
+    onError: (error) => log.error('operator_list_unread', errorFields(error)),
   });
 }

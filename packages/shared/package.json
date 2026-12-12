@@ -58,6 +58,6 @@
     "typescript": "~6.0.3"
   },
   "peerDependencies": {
-    "react": "*"
+    "react": "^19.3.1"
   }
 }

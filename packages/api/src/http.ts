@@ -70,8 +70,3 @@ export function lazyHandler(build: () => Promise<Handler>): Handler {
     return (await built)(event);
   };
 }
-
-/** One structured log line. Never pass bodies, tokens or keys. */
-export function logLine(fields: Record<string, unknown>) {
-  console.log(JSON.stringify(fields));
-}
