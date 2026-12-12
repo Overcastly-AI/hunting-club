@@ -6,7 +6,7 @@ export {
   type CheckoutConfig,
   type StripeApi,
 } from './billing';
-export { createClubApi, type ClubApiDeps } from './clubApi';
+export { createClubApi, type ClubApiDeps, type UserDirectory } from './clubApi';
 export {
   answerCustomResource,
   isCustomResourceEvent,
@@ -29,6 +29,7 @@ export { siteFormStoreForTable } from '@huntclub/club-data';
 export { createStripeWebhook, type StripeWebhookDeps, type ThinEvent } from './stripeWebhook';
 export { clubDataForTable } from '@huntclub/club-data';
 export {
+  cognitoUsers,
   connectStripe,
   mapPackFileStore,
   mapPackStarter,

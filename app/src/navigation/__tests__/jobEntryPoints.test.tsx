@@ -5,7 +5,7 @@
 // yet is an `it.failing` naming why: it passes while the entry is missing, and fails (to be made
 // an ordinary case) once it is there.
 import { ADMIN_PATH, adminPageHash, APP_NAME, FORMER_APP_NAME } from '@huntclub/shared/app';
-import { CLUB_SETTINGS, RESET_CLUB_KEY } from '@huntclub/shared';
+import { ACCOUNT_DELETION, CLUB_SETTINGS, RESET_CLUB_KEY } from '@huntclub/shared';
 import { jobById, readJobs } from '@huntclub/shared/jobs';
 import { SAMPLE_PROPERTY } from '@huntclub/shared/sample';
 import { act, fireEvent, screen } from '@testing-library/react-native';
@@ -179,6 +179,13 @@ const APP_JOBS: AppJob[] = [
     tab: 'party',
     entry: [titled(nameCopy.title)],
     opens: { text: nameCopy.nameLabel },
+  },
+  // The last of the Club account rows (signed in only), opening its confirm sheet.
+  {
+    id: 'A23',
+    tab: 'party',
+    entry: [titled(ACCOUNT_DELETION.action)],
+    opens: { text: ACCOUNT_DELETION.title },
   },
   {
     id: 'H01',

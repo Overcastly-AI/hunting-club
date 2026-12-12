@@ -16,6 +16,7 @@ import {
   type MemberJoin,
   memberActionProblem,
   type PropertyFields,
+  type SoleAdminClub,
 } from '@huntclub/shared';
 import { newClubChannelKey, type ChannelSet, type RandomSource } from '@huntclub/mesh';
 import {
@@ -66,9 +67,11 @@ import {
   loadClubPlan,
   loadClubRadio,
   loadClubs,
+  markClubLeft,
   saveHeardClubPolicy,
   saveRadioClubId,
   saveShowExact,
+  updateAdminClubKeys,
 } from './store';
 import {
   type LocalClubMapPack,
@@ -228,7 +231,21 @@ export type ClubState = {
   ) => Promise<ClubCallOutcome>;
   renameMember: (clubId: string, userId: string, profile: MemberJoin) => Promise<ClubCallOutcome>;
   removeMember: (clubId: string, userId: string) => Promise<ClubCallOutcome>;
+  /**
+   * Delete account (needs signal): the club service deletes the signed-in account (DELETE /me).
+   * Then this phone ends the account's clubs as a sync does when taken off a roster
+   * (markClubLeft), forgets the radio keys the account had as an admin, and signs out. Refused
+   * while the account is the only admin of a club that still needs one (the clubs to sort out).
+   */
+  deleteAccount: () => Promise<DeleteAccountOutcome>;
 };
+
+/** The account is deleted; refused (sole_admin, with the clubs); no signal; or another failure. */
+export type DeleteAccountOutcome =
+  | { status: 'deleted' }
+  | { status: 'refused'; clubs: readonly SoleAdminClub[] }
+  | { status: 'offline' }
+  | { status: 'failed' };
 
 /** The club took the new key, or could not be reached or refused it (say so, try again). */
 export type ResetKeyOutcome = 'reset' | 'failed';
@@ -618,6 +635,30 @@ export function ClubStateProvider({
     (clubId: string, userId: string) => memberCall((client) => client.removeMember(clubId, userId)),
     [memberCall],
   );
+  const deleteAccount = useCallback(async (): Promise<DeleteAccountOutcome> => {
+    if (!api) return { status: 'offline' };
+    const userId = (await session.user())?.userId;
+    try {
+      await api.deleteMyAccount();
+    } catch (error) {
+      if (!(error instanceof ClubApiRequestError) || error.code === 'network')
+        return { status: 'offline' };
+      return error.code === 'sole_admin'
+        ? { status: 'refused', clubs: error.clubs }
+        : { status: 'failed' };
+    }
+    // Its clubs keep only the radio links scanned from Club QR codes (free, the mesh's own).
+    const ended = (await loadClubs(db))
+      .filter((club) => userId !== undefined && club.memberUserId === userId)
+      .map((club) => club.id);
+    for (const clubId of ended) await markClubLeft(db, clubId);
+    await updateAdminClubKeys(secrets, (keys) => {
+      for (const clubId of ended) delete keys[clubId];
+    });
+    await session.signOut();
+    await reload();
+    return { status: 'deleted' };
+  }, [api, db, reload, secrets, session]);
   const radioClubId = radio.club?.clubId;
   const locationPolicyHeard = useCallback(
     async (policy: LocationPolicy) => {
@@ -719,8 +760,10 @@ export function ClubStateProvider({
       setMemberAccess,
       renameMember,
       removeMember,
+      deleteAccount,
     }),
     [
+      deleteAccount,
       uploadHarvest,
       setMemberAccess,
       renameMember,

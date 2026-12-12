@@ -35,6 +35,9 @@ const INVITE_REFUSED: Record<InviteRefusal, string> = {
   member_removed: `A club admin took you off the roster after this invite was made, so it can't add you back. ${NEW_CODE}`,
 };
 
+/** The club's roster screen on the phone (the web admin's page has the same name). */
+const MEMBERS = 'Members';
+
 /** Every word the club screens show. Plain language; never channels or keys (CLAUDE.md). */
 export const clubCopy = {
   section: {
@@ -77,10 +80,10 @@ export const clubCopy = {
     noPackOnPhone: `${APP_LABELS.clubMap} not saved yet`,
     showOnMap: (name: string) => `Show ${name} on the map`,
     /** Everyone in the club: the roster as last synced. */
-    members: 'Members',
+    members: MEMBERS,
     memberCount: (n: number) => (n === 1 ? '1 member' : `${n} members`),
     /** The rows that act on this phone's club account (after the clubs). */
-    account: 'Club account',
+    account: APP_LABELS.clubAccount,
     signIn: 'Sign in',
     signedOut: 'Signed out. Sign in to update club info and finish joining.',
     signOut: 'Sign out',
@@ -91,6 +94,13 @@ export const clubCopy = {
     unavailable: 'Club sign-in is not available yet.',
     /** Another phone changed the club's stands or zones (heard over the radio); not synced here yet. */
     mapBehind: 'The club map changed. It updates when you have signal.',
+    /** Delete account's refusal (DeleteAccountSheet): where the app sends an admin first. */
+    deleteAccountPlaces: {
+      billing: `the web admin's ${ADMIN_PAGES.billing} page`,
+      members: `the club’s ${MEMBERS} screen`,
+    },
+    /** Opens the web admin's Billing page from that refusal. */
+    openBilling: `Open ${ADMIN_PAGES.billing} on the web`,
   },
   /** Location sharing (Milestone 17): the club's policy and the hunter's own switch. */
   location: {

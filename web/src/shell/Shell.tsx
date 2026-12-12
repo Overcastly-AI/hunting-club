@@ -44,6 +44,7 @@ import {
   billingAlert,
   type BillingAlert,
 } from '../billingStatus';
+import { DeleteAccountDialog } from '../components/DeleteAccountDialog';
 import { STATUSES, StatusBadge } from '../components/StatusBadge';
 import { useToast } from '../components/Toasts';
 import { NameDialog, YOUR_NAME } from '../pages/YourName';
@@ -97,6 +98,8 @@ export function Shell(props: {
   /** The page shown, or null for Page not found. */
   path: PagePath | null;
   onSignOut: () => void;
+  /** The account was deleted (Delete account): sign out, saying so. */
+  onAccountDeleted: () => void;
   children: ReactNode;
 }) {
   const club = useShellClub(props.api);
@@ -104,6 +107,8 @@ export function Shell(props: {
   const [moreOpen, setMoreOpen] = useState(false);
   // Your name (the account menu, the More sheet): the first-run name form in a Dialog.
   const [nameOpen, setNameOpen] = useState(false);
+  // Delete account (the account menu, the More sheet): its confirm step in an AlertDialog.
+  const [deleteOpen, setDeleteOpen] = useState(false);
   const toast = useToast();
   // The map page's surfaces' theme, while one shows (`useShellMapSurface`), for the shell round it.
   const [mapSurface, setMapSurface] = useState<ThemeName | null>(null);
@@ -128,6 +133,10 @@ export function Shell(props: {
   const openYourName = () => {
     setMoreOpen(false);
     setNameOpen(true);
+  };
+  const openDeleteAccount = () => {
+    setMoreOpen(false);
+    setDeleteOpen(true);
   };
 
   return (
@@ -177,6 +186,7 @@ export function Shell(props: {
                     noClub={noClub}
                     onSignOut={signOut}
                     onYourName={openYourName}
+                    onDeleteAccount={openDeleteAccount}
                   />
                 </SidebarFooter>
               </Sidebar>
@@ -266,11 +276,18 @@ export function Shell(props: {
                         me={me}
                         onSignOut={signOut}
                         onYourName={openYourName}
+                        onDeleteAccount={openDeleteAccount}
                       />
                     </section>
                   </div>
                 </SheetContent>
               </Sheet>
+              <DeleteAccountDialog
+                api={props.api}
+                open={deleteOpen}
+                onOpenChange={setDeleteOpen}
+                onDeleted={props.onAccountDeleted}
+              />
               <NameDialog
                 open={nameOpen}
                 onOpenChange={setNameOpen}

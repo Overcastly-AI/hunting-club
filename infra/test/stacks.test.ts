@@ -35,6 +35,7 @@ import {
   BILLING_LEADING_KEYS,
   CLUB_API_DENIED_BILLING_ACTIONS,
   CLUB_API_TABLE_ACTIONS,
+  CLUB_API_USER_POOL_ACTIONS,
   MAP_PACK_BUILDER_TABLE_ACTIONS,
   SITE_FORM_LEADING_KEYS,
   SITE_FORMS_TABLE_ACTIONS,
@@ -648,6 +649,18 @@ describe('api stack', () => {
         ),
       ).toBe(false);
     });
+  });
+
+  it('lets the club API delete a sign-in in the referenced user pool, and nothing else there (DELETE /me)', () => {
+    const pool = statements().filter((s) => actionsOf(s).some((a) => a.startsWith('cognito-idp:')));
+    expect(pool).toHaveLength(1);
+    expect(pool[0]!.Effect).toBe('Allow');
+    expect(actionsOf(pool[0]!)).toEqual(['cognito-idp:AdminDeleteUser']);
+    expect(CLUB_API_USER_POOL_ACTIONS).toEqual(['cognito-idp:AdminDeleteUser']);
+    expect(JSON.stringify(pool[0]!.Resource)).toContain(`userpool/${dev.cognito.userPoolId}`);
+    expect(statements('ClubApi')).toContainEqual(pool[0]);
+    // Referenced, never created: the data stack owns the pool.
+    t.resourceCountIs('AWS::Cognito::UserPool', 0);
   });
 
   it('denies the club API every write to billing partitions (only the webhook writes them)', () => {

@@ -1,4 +1,9 @@
 /** Production clients, built once per container by the Lambda entry points in infra/. */
+import {
+  AdminDeleteUserCommand,
+  CognitoIdentityProviderClient,
+  UserNotFoundException,
+} from '@aws-sdk/client-cognito-identity-provider';
 import { InvokeCommand, LambdaClient } from '@aws-sdk/client-lambda';
 import {
   DeleteObjectsCommand,
@@ -13,7 +18,31 @@ import { fetchRangeReader, type RangeReader } from '@huntclub/pmtiles';
 import { hostedArchiveUrl, OPENFREEMAP_TILEJSON } from '@huntclub/shared/tileHost';
 import { stripeApi, type StripeApi } from './billing';
 import { PACK_EXTRACT_IDS, PACK_EXTRACTS, type PackExtractId } from './mapPackBuilder';
+import type { UserDirectory } from './clubApi';
 import type { ThinEvent } from './stripeWebhook';
+
+/**
+ * The club API's view of the user pool: AdminDeleteUser only (its IAM grant is that one action on
+ * that pool). A local user's `sub` names them (Cognito accepts it as the username). `cognito` is
+ * injectable for tests.
+ */
+export function cognitoUsers(
+  userPoolId: string,
+  cognito: Pick<CognitoIdentityProviderClient, 'send'> = new CognitoIdentityProviderClient({}),
+): UserDirectory {
+  return {
+    async deleteUser(userId) {
+      try {
+        await cognito.send(
+          new AdminDeleteUserCommand({ UserPoolId: userPoolId, Username: userId }),
+        );
+      } catch (error) {
+        // Deleted already (the request sent again): done.
+        if (!(error instanceof UserNotFoundException)) throw error;
+      }
+    },
+  };
+}
 
 /** Stripe pinned to the SDK's API version (2026-11-18.endive for stripe-node 23). */
 export function connectStripe(apiKey: string): {

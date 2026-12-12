@@ -1,5 +1,6 @@
 import { THEME_LABEL, type ThemePreference } from '@huntclub/design';
 import {
+  ACCOUNT_DELETION,
   emailStandInName,
   LEGAL_DOCS,
   LEGAL_PATHS,
@@ -29,8 +30,10 @@ import {
   LogOut,
   Shield,
   UserRoundPen,
+  UserRoundX,
   type LucideIcon,
 } from 'lucide-react';
+import { cn } from '@huntclub/ui/lib/utils';
 import { ChoiceGroup } from '../components/ChoiceGroup';
 import { YOUR_NAME } from '../pages/YourName';
 import { THEME_OPTIONS, useThemePreference } from '../theme/useThemePreference';
@@ -57,6 +60,8 @@ export interface AccountProps {
   onSignOut: () => void;
   /** Opens Your name (the first-run name form, in a Dialog); only with a club membership. */
   onYourName?: (() => void) | undefined;
+  /** Opens Delete account (DeleteAccountDialog): last, under Sign out. */
+  onDeleteAccount?: (() => void) | undefined;
 }
 
 /**
@@ -114,9 +119,9 @@ function Who(props: Pick<AccountProps, 'user' | 'me' | 'noClub'> & { second: 'ro
 
 /**
  * The sidebar's footer (redesign spec 6.1): the account row (48 tall, round 32 avatar, name
- * 14/600, "Club admin", "Member" or "No club yet" 13 muted) opening the account menu: who is signed in, Theme (System /
- * Dark / Light), Your name, Privacy, Terms and Sign out. Sign out lives only here and in the
- * phone's More sheet.
+ * 14/600, "Club admin", "Member" or "No club yet" 13 muted) opening the account menu: who is
+ * signed in, Theme (System / Dark / Light), Your name, Privacy, Terms, Sign out and Delete
+ * account. Sign out and Delete account live only here and in the phone's More sheet.
  */
 export function AccountMenu(props: AccountProps) {
   const { state } = useSidebar();
@@ -177,6 +182,12 @@ export function AccountMenu(props: AccountProps) {
               <LogOut aria-hidden />
               {SIGN_OUT}
             </DropdownMenuItem>
+            {props.onDeleteAccount ? (
+              <DropdownMenuItem variant="destructive" onSelect={props.onDeleteAccount}>
+                <UserRoundX aria-hidden />
+                {ACCOUNT_DELETION.action}
+              </DropdownMenuItem>
+            ) : null}
           </DropdownMenuContent>
         </DropdownMenu>
       </SidebarMenuItem>
@@ -186,7 +197,7 @@ export function AccountMenu(props: AccountProps) {
 
 /**
  * The account in the phone's More sheet: who is signed in, Your name, the same Theme choice (rows
- * 48 tall), Privacy, Terms and Sign out.
+ * 48 tall), Privacy, Terms, Sign out and Delete account.
  */
 export function AccountPanel(props: AccountProps) {
   return (
@@ -218,6 +229,18 @@ export function AccountPanel(props: AccountProps) {
             {SIGN_OUT}
           </button>
         </li>
+        {props.onDeleteAccount ? (
+          <li>
+            <button
+              type="button"
+              className={cn(listRow, 'text-destructive [&_svg]:text-destructive')}
+              onClick={props.onDeleteAccount}
+            >
+              <UserRoundX aria-hidden />
+              {ACCOUNT_DELETION.action}
+            </button>
+          </li>
+        ) : null}
       </ul>
     </div>
   );
