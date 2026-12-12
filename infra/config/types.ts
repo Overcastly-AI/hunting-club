@@ -44,6 +44,9 @@ export const CLUB_API_SECRETS: readonly SecretKey[] = [
 /** Secrets the map-pack builder may read: the userHash key (its map_pack_built event). */
 export const MAP_PACK_BUILDER_SECRETS: readonly SecretKey[] = ['eventUserKey'];
 
+/** The comp-plans Lambda: its events' key (comp_granted, comp_ended need it set to be recorded). */
+export const COMP_PLANS_SECRETS: readonly SecretKey[] = ['eventUserKey'];
+
 /** Env var that carries a parameter's NAME (never its value), e.g. STRIPE_WEBHOOK_SECRET_PARAM. */
 const parameterEnvVar = (key: string) =>
   `${key.replace(/[A-Z]/g, (c) => `_${c}`).toUpperCase()}_PARAM`;
@@ -63,6 +66,8 @@ export const API_ENV = {
   webOrigin: 'WEB_ORIGIN',
   /** JSON object: plan id → Stripe Price id. */
   stripePrices: 'STRIPE_PRICES',
+  /** Name of the comp-plans Lambda (the club API runs an operator's grant through it). */
+  compPlans: 'COMP_PLANS_FUNCTION',
   /** Name of the map-pack builder Lambda (the club API starts it). */
   mapPackBuilder: 'MAP_PACK_BUILDER_FUNCTION',
   /** Bucket the map-pack builder writes packs/ into (the web stack's bucket). */

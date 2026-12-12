@@ -6,7 +6,15 @@ import { clubHoldsAdmin } from '../accountDeletion';
 import { atClubLimit } from '../clubChoice';
 import { planKeepsClub } from '../clubLeaving';
 import { CLUBS_PER_USER_MAX } from '../limits';
-import { OPERATOR_PAGING, SITE_VISITS_REPORT } from '../operator';
+import { isCompPlan, isEntitledStatus } from '../enums';
+import {
+  CompPlanGrantSchema,
+  compPaidThrough,
+  compPlanRefusal,
+  compSubscription,
+  OPERATOR_PAGING,
+  SITE_VISITS_REPORT,
+} from '../operator';
 import { clubView } from './club';
 import { type AnsweredCalls, type ClubContext, myMembership, stamp } from './context';
 import { type MemoryClubData, newClubData } from './data';
@@ -98,6 +106,11 @@ export function accountCalls(
   };
 }
 
+/** Operators only, as the club API's /operator routes answer anyone else (403). */
+function operatorOnly(data: MemoryClubData) {
+  if (!data.operator) throw new ClubApiRequestError('forbidden', 403);
+}
+
 export function operatorCalls({
   data,
 }: AccountContext): AnsweredCalls<'getOperatorStatus' | 'listContactMessages' | 'getSiteVisits'> {
@@ -105,7 +118,7 @@ export function operatorCalls({
     getOperatorStatus: () => ({ operator: data.operator === true }),
     // As the route: operators only, newest first, a page at a time (the cursor: where the next starts).
     listContactMessages(cursor) {
-      if (!data.operator) throw new ClubApiRequestError('forbidden', 403);
+      operatorOnly(data);
       const newest = [...(data.contactMessages ?? [])].sort((a, b) =>
         b.createdAt.localeCompare(a.createdAt),
       );
@@ -118,10 +131,54 @@ export function operatorCalls({
     },
     // As the route: operators only; the last `days` days of the stored report, or none counted.
     getSiteVisits(days = SITE_VISITS_REPORT.defaultDays) {
-      if (!data.operator) throw new ClubApiRequestError('forbidden', 403);
+      operatorOnly(data);
       const report = data.siteVisits ?? siteVisitsReport(new Date(), days, () => []);
       const kept = report.days.slice(-days);
       return { ...report, from: kept[0]!.day, days: kept };
+    },
+  };
+}
+
+/** A club's complimentary plan as the Operator area lists it, while it has not ended. */
+function openCompPlan({ club, subscription: sub }: MemoryClubData) {
+  return club && sub && isCompPlan(sub) && isEntitledStatus(sub.status) && sub.paidThrough
+    ? [{ clubId: club.id, clubName: club.name, paidThrough: sub.paidThrough }]
+    : [];
+}
+
+/** Complimentary plans (product order item 9), over every club the service keeps. */
+export function compPlanCalls({
+  data,
+  clubs,
+}: AccountContext): AnsweredCalls<'listCompPlans' | 'grantCompPlan'> {
+  return {
+    // As the route: operators only; the clubs on one still open, soonest end first.
+    listCompPlans() {
+      operatorOnly(data);
+      const plans = clubs().flatMap((c) => openCompPlan(c.data));
+      return { plans: plans.sort((a, b) => a.paidThrough.localeCompare(b.paidThrough)) };
+    },
+    // As the route: operators only, the shared grant rules, any club the service keeps.
+    grantCompPlan(request) {
+      operatorOnly(data);
+      const { clubId, until } = CompPlanGrantSchema.parse(request);
+      const club = clubs().find((c) => c.data.club?.id === clubId)?.data;
+      if (!club?.club) throw new ClubApiRequestError('not_found', 404);
+      const paidThrough = compPaidThrough(until);
+      const refusal = compPlanRefusal(club.subscription, paidThrough, Date.now());
+      if (refusal) {
+        const status = refusal.code === 'conflict' ? 409 : 400;
+        throw new ClubApiRequestError(refusal.code, status, refusal.message);
+      }
+      const now = stamp();
+      const createdAt = club.subscription?.createdAt ?? now;
+      // As the service: the Stripe customer stays, for the club's old invoices and its next Checkout.
+      const customer = club.subscription?.stripeCustomerId;
+      club.subscription = {
+        ...compSubscription(clubId, paidThrough, createdAt, now),
+        ...(customer ? { stripeCustomerId: customer } : {}),
+      };
+      return { clubId, clubName: club.club.name, paidThrough };
     },
   };
 }

@@ -10,6 +10,7 @@ import { type ClubDataOptions, createCtx, type Ctx, DOCUMENT_CLIENT_OPTIONS } fr
 import * as account from './repository/account';
 import * as billing from './repository/billing';
 import * as clubs from './repository/clubs';
+import * as compPlans from './repository/compPlans';
 import * as harvests from './repository/harvests';
 import * as invites from './repository/invites';
 import * as mapPacks from './repository/mapPacks';
@@ -82,6 +83,11 @@ const OPERATIONS = {
   getStripeEvent: billing.getStripeEvent,
 
   seedPlans: billing.seedPlans,
+
+  authorizeCompGrant: compPlans.authorizeCompGrant,
+  grantCompPlan: compPlans.grantCompPlan,
+  listCompPlans: compPlans.listCompPlans,
+  endCompPlans: compPlans.endCompPlans,
 
   getOperatorStatus: operator.getOperatorStatus,
   listContactMessages: operator.listContactMessages,

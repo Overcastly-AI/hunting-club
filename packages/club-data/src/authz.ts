@@ -14,8 +14,9 @@
  * - The service (trusted Lambdas) passes every rule, like Postgres' service_role.
  * - Anonymous callers may only list active plans.
  * - Operators (the product owner, from an allow-list of Cognito subs: operators.ts) read the
- *   operator views (the site's contact messages). Club admins are not operators, and operators
- *   get no club rights from it.
+ *   operator views (the site's contact messages) and grant complimentary club plans to pilot
+ *   clubs (compPlans.ts). Club admins are not operators (they may never grant one, even to their
+ *   own club), and operators get no other club rights from it.
  * - Anyone signed in may delete their own account, never another's (account.ts; whether a club
  *   still needs them as its admin is a data rule there).
  *
@@ -165,7 +166,10 @@ export async function isOperator(
   return (await operators()).has(claims.sub);
 }
 
-/** The operator views: the service passes; anyone else must be an operator (else forbidden). */
+/**
+ * The operator views and grants: the service passes; anyone else must be an operator (else
+ * forbidden).
+ */
 export async function authorizeOperator(actor: Actor, operators: OperatorSubs): Promise<void> {
   if (actor.kind === 'service') return;
   const userId = requireUser(actor);

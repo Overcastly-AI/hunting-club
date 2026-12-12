@@ -1,4 +1,4 @@
-// Product events (product order items 1, 2 and 5): each event's allow-list, and the internal
+// Product events (product order items 1, 2, 5 and 9): each event's allow-list, and the internal
 // accounts' email tags. Fails the build when an event could carry a field outside its allow-list.
 import {
   INTERNAL_EMAIL_TAGS,
@@ -28,6 +28,8 @@ const EXTRAS: Record<ProductEventName, readonly string[]> = {
   subscription_renewed: ['interval'],
   payment_failed: ['interval', 'attempt'],
   subscription_canceled: ['interval', 'reason'],
+  comp_granted: ['until'],
+  comp_ended: ['until'],
 };
 
 /** The service's (Stripe's billing) events: no account acted, so no userHash. */
@@ -37,6 +39,8 @@ const SERVICE: readonly ProductEventName[] = [
   'subscription_renewed',
   'payment_failed',
   'subscription_canceled',
+  'comp_granted',
+  'comp_ended',
 ];
 
 /** Personal data no event may ever name: an email, a name, a position, a key or a token. */

@@ -63,6 +63,10 @@ import {
 import { CLUB_API_ERRORS, type ClubApiError } from './enums';
 import { GEOCODE, GeocodeResponseSchema } from './geocode';
 import {
+  type CompPlanGrant,
+  CompPlanGrantSchema,
+  CompPlanListSchema,
+  CompPlanSchema,
   ContactMessagePageSchema,
   OPERATOR_PAGING,
   OperatorStatusSchema,
@@ -406,6 +410,17 @@ export function createClubApiClient(options: ClubApiClientOptions) {
         SiteVisitsReportSchema,
         undefined,
         days === undefined ? undefined : { [SITE_VISITS_REPORT.daysParam]: String(days) },
+      ),
+    /** Operators only: the clubs on a complimentary plan, the soonest to end first. */
+    listCompPlans: () => call('GET', API_PATHS.operatorCompPlans, {}, CompPlanListSchema),
+    /** Operators only: the club plan free through `until` (product order item 9). */
+    grantCompPlan: (request: CompPlanGrant) =>
+      call(
+        'POST',
+        API_PATHS.operatorCompPlans,
+        {},
+        CompPlanSchema,
+        CompPlanGrantSchema.parse(request),
       ),
     redeemInvite: async (request: RedeemInviteRequest) =>
       call(

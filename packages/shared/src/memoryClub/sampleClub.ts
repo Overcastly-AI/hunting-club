@@ -2,7 +2,9 @@
 // sample property (sample.ts) with its people, harvests, map packs, plans and subscription, and
 // the other clubs its admin is in (job A19).
 import { DAY_MS } from '../time';
-import type { Harvest, Member, Property } from '../club';
+import { CLUB_STANDARD_PLAN_ID } from '../pricing';
+import type { Harvest, Member, Property, Subscription } from '../club';
+import { compPaidThrough, compPlanDays, compSubscription } from '../operator';
 import { mapPackKey, polygonBounds } from '../maps';
 import { SAMPLE_CLUB_ID, SAMPLE_PROPERTY, SAMPLE_RECORD_TIME, sampleClubRecords } from '../sample';
 import type { MemoryClubData } from './data';
@@ -106,14 +108,14 @@ export function sampleData(): MemoryClubData {
       { ...packFields(2, 'usgs-imagery'), status: 'failed', reason: 'USGS did not answer' },
     ],
     plans: [
-      { id: 'club_standard', name: 'Club', active: true, ...timestamps },
+      { id: CLUB_STANDARD_PLAN_ID, name: 'Club', active: true, ...timestamps },
       { id: 'club_legacy', name: 'Old club plan', active: false, ...timestamps },
     ],
     subscription: {
       clubId: CLUB,
       stripeCustomerId: 'cus_sample',
       stripeSubscriptionId: 'sub_sample',
-      planId: 'club_standard',
+      planId: CLUB_STANDARD_PLAN_ID,
       status: 'active',
       paidThrough: '2027-08-01T00:00:00.000Z',
       ...timestamps,
@@ -172,3 +174,18 @@ export function otherClub(
     },
   };
 }
+
+/** A sample pilot plan's last day: this many days from today (UTC). */
+export const SAMPLE_COMP_DAYS = 60;
+
+/**
+ * `sub`'s club on a complimentary pilot plan (product order item 9) through SAMPLE_COMP_DAYS from
+ * `now`: the club plan with no Stripe ids, as an operator's grant leaves it.
+ */
+export const samplePilotPlan = (sub: Subscription, now: number): Subscription =>
+  compSubscription(
+    sub.clubId,
+    compPaidThrough(compPlanDays(now + SAMPLE_COMP_DAYS * DAY_MS).min),
+    sub.createdAt,
+    sub.updatedAt,
+  );

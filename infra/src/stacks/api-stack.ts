@@ -1,10 +1,13 @@
 import { CfnOutput, Duration, Stack, type StackProps } from 'aws-cdk-lib';
 import * as cognito from 'aws-cdk-lib/aws-cognito';
 import * as dynamodb from 'aws-cdk-lib/aws-dynamodb';
+import * as events from 'aws-cdk-lib/aws-events';
+import * as eventTargets from 'aws-cdk-lib/aws-events-targets';
 import * as lambda from 'aws-cdk-lib/aws-lambda';
 import type * as s3 from 'aws-cdk-lib/aws-s3';
 import type { Construct } from 'constructs';
 import {
+  CLUB_PARTITION_PREFIX,
   PARTITION_PREFIXES,
   PRODUCT_EVENT_PREFIXES,
   RATE_SALT_PREFIXES,
@@ -17,6 +20,7 @@ import {
   API_ENV,
   CLUB_DATA_CONFIG,
   CLUB_API_SECRETS,
+  COMP_PLANS_SECRETS,
   MAP_PACK_BUILDER_SECRETS,
   PUBLIC_FUNCTIONS,
   type PublicFunction,
@@ -101,6 +105,26 @@ export const STRIPE_WEBHOOK_TABLE_ACTIONS = [
 ];
 
 /**
+ * Item actions the comp-plans Lambda needs in billing partitions (club-data compPlans.ts): read
+ * and write a club's billing item and its grant's end item (puts and deletes, in transactions),
+ * and Query the end items' one partition (the sweep, never a Scan). No UpdateItem, no Batch.
+ */
+export const COMP_PLANS_TABLE_ACTIONS = [
+  'dynamodb:GetItem',
+  'dynamodb:Query',
+  'dynamodb:PutItem',
+  'dynamodb:DeleteItem',
+  'dynamodb:ConditionCheckItem',
+];
+
+/** The comp-plans Lambda reads only the club item in a club's partition (its name; it exists). */
+export const COMP_PLANS_CLUB_ACTIONS = ['dynamodb:GetItem'];
+export const CLUB_LEADING_KEYS = [`${CLUB_PARTITION_PREFIX}*`];
+
+/** How often the comp-plans Lambda ends the grants whose last day has passed. */
+export const COMP_PLANS_SWEEP = Duration.hours(1);
+
+/**
  * Item actions the site forms need (club-data siteForms.ts): PutItem for a sign-up, a message and
  * a counted send, Query to count a caller's sends. No GetItem, no Update or Delete, no Scan.
  */
@@ -158,6 +182,7 @@ interface ApiResources {
 export class ApiStack extends Stack {
   readonly clubApi: NodeLambda;
   readonly mapPackBuilder: NodeLambda;
+  readonly compPlans: NodeLambda;
   readonly clubApiUrl: lambda.FunctionUrl;
   readonly stripeWebhook: NodeLambda;
   readonly stripeWebhookUrl: lambda.FunctionUrl;
@@ -180,6 +205,7 @@ export class ApiStack extends Stack {
     });
 
     this.mapPackBuilder = this.buildMapPackBuilder(resources);
+    this.compPlans = this.buildCompPlans(resources);
     this.clubApi = this.buildClubApi(resources);
     // Cognito can't authorize Function URLs directly: the handler verifies the JWT.
     this.clubApiUrl = siteOriginFunctionUrl(this.clubApi, config, {
@@ -267,6 +293,34 @@ export class ApiStack extends Stack {
     return builder;
   }
 
+  /**
+   * Complimentary plans (product order item 9): an operator's grant, invoked by the club API, and
+   * an hourly EventBridge rule that ends the grants whose last day has passed. No Function URL;
+   * pay per use, no always-on compute.
+   */
+  private buildCompPlans({ config, table }: ApiResources): NodeLambda {
+    const compPlans = new NodeLambda(this, 'CompPlans', {
+      entry: 'comp-plans',
+      environment: {
+        ...tableEnvironment(config, table),
+        ...secretEnvironment(config, COMP_PLANS_SECRETS),
+        ...configEnvironment(config, CLUB_DATA_CONFIG),
+      },
+    });
+    // The operator allow-list (it checks the operator again) and the events' key and lists.
+    grantSecretReads(compPlans, config, COMP_PLANS_SECRETS);
+    for (const key of CLUB_DATA_CONFIG) grantConfigRead(compPlans, config, key);
+    allowPartitions(compPlans, table, COMP_PLANS_TABLE_ACTIONS, BILLING_LEADING_KEYS);
+    allowPartitions(compPlans, table, COMP_PLANS_CLUB_ACTIONS, CLUB_LEADING_KEYS);
+    allowPartitions(compPlans, table, PRODUCT_EVENT_DAY_ACTIONS, PRODUCT_EVENT_DAY_LEADING_KEYS);
+    new events.Rule(this, 'CompPlansSchedule', {
+      description: 'Ends complimentary club plans whose last day has passed',
+      schedule: events.Schedule.rate(COMP_PLANS_SWEEP),
+      targets: [new eventTargets.LambdaFunction(compPlans.function, { retryAttempts: 2 })],
+    });
+    return compPlans;
+  }
+
   /** Club API (its Function URL is added by the constructor). */
   private buildClubApi(resources: ApiResources): NodeLambda {
     const { config, table, userPool, packBucket } = resources;
@@ -281,11 +335,14 @@ export class ApiStack extends Stack {
         [API_ENV.stripePrices]: resources.stripePrices,
         [API_ENV.mapPackBuilder]: this.mapPackBuilder.function.functionName,
         [API_ENV.mapPackBucket]: packBucket.bucketName,
+        [API_ENV.compPlans]: this.compPlans.function.functionName,
         ...configEnvironment(config, CLUB_DATA_CONFIG),
         ...secretEnvironment(config, CLUB_API_SECRETS),
       },
     });
     this.mapPackBuilder.function.grantInvoke(clubApi.function);
+    // An operator's complimentary plan grant (the club API may not write billing items).
+    this.compPlans.function.grantInvoke(clubApi.function);
     // Delete account (DELETE /me): the club API deletes the caller's own sign-in; and it reads an
     // account (its email, when it was made) for its product events. Nothing else in the pool, on
     // the referenced pool only (the data stack owns it).

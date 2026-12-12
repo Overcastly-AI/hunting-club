@@ -1,12 +1,16 @@
-import { BILLING_INTERVALS, CLUB_PRICING, type PlanPut } from '@huntclub/shared';
+import {
+  BILLING_INTERVALS,
+  CLUB_PRICING,
+  CLUB_STANDARD_PLAN_ID,
+  type PlanPut,
+} from '@huntclub/shared';
 
 /** Each plan's price per billing interval, from the one pricing source. */
 const CLUB_PRICES = Object.fromEntries(
   BILLING_INTERVALS.map((interval) => [interval, CLUB_PRICING.intervals[interval].amountCents]),
 );
 
-/** The one club plan's id (plan records, Stripe Price config, seeds and fixtures). */
-export const CLUB_STANDARD_PLAN_ID = 'club_standard';
+export { CLUB_STANDARD_PLAN_ID };
 
 /**
  * The club plans. Prices are the owner's (CLUB_PRICING, monthly and yearly). The

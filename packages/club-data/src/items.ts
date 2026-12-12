@@ -5,6 +5,7 @@
 import type { SiteFormKind } from '@huntclub/shared/siteForms';
 import type { ShareRef } from '@huntclub/shared/shareLinks';
 import {
+  CLUB_PARTITION_PREFIX,
   GSIS,
   PARTITION_PREFIXES,
   PRODUCT_EVENT_PREFIXES,
@@ -27,7 +28,7 @@ export const GSI1 = GSIS.gsi1.indexName;
 const key = (pk: string, sk: string): Key => ({ [PK]: pk, [SK]: sk });
 const gsi1 = (pk: string, sk: string): Key => ({ [GPK]: pk, [GSK]: sk });
 
-const clubPk = (clubId: string) => `CLUB#${clubId}`;
+const clubPk = (clubId: string) => `${CLUB_PARTITION_PREFIX}${clubId}`;
 
 /** Sort-key prefixes of the item collections inside a club partition. */
 export const CLUB_COLLECTIONS = {
@@ -97,6 +98,14 @@ export const keys = {
    */
   stripeSubscription: (subscriptionId: string) =>
     key(`${PARTITION_PREFIXES.subscription}${subscriptionId}`, 'STRIPE_SUBSCRIPTION'),
+  /**
+   * When an open complimentary plan ends (compPlans.ts): one item per club on one, sorted by its
+   * end in one partition, so the hourly sweep finds the ended ones and the Operator area lists
+   * them, each with one Query (never a Scan). In the subscription prefix, so only the billing
+   * writers write it; club ids are UUIDs and Stripe ids start with `sub_`, so it never collides.
+   */
+  compPlanEnd: (paidThrough: string, clubId: string) =>
+    key(COMP_PLANS_PARTITION, `${COMP_PLAN_END}${paidThrough}#${clubId}`),
   // The public site's forms (SITE_FORM_PREFIXES): outside every club, in partitions of their own.
   /** One beta list entry per address: the hash of the normalized address, so a repeat collapses. */
   waitlistSignup: (emailHash: string) =>
@@ -133,6 +142,10 @@ export const keys = {
   eventOnce: (clubId: string, event: string) =>
     key(`${PRODUCT_EVENT_PREFIXES.once}${clubId}`, event),
 };
+
+/** The complimentary plans' end items' partition and their sort keys' prefix (keys.compPlanEnd). */
+export const COMP_PLANS_PARTITION = `${PARTITION_PREFIXES.subscription}COMP_PLANS`;
+export const COMP_PLAN_END = 'END#';
 
 /** Sort-key prefixes inside a day's visit counts: a page's counter, a linking site's, a share tag's. */
 export const PAGE_VIEW_SORT = { path: 'PATH#', ref: 'REF#', share: 'SHARE#' } as const;

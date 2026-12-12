@@ -3,6 +3,7 @@
 import {
   API_ENV,
   CLUB_API_SECRETS,
+  COMP_PLANS_SECRETS,
   STRIPE_WEBHOOK_SECRETS,
   secretParameterName,
   secretParameterEnvVar,
@@ -11,6 +12,7 @@ import { API_PATHS, apiPath } from '@huntclub/shared';
 import { SITE_FORM_PATHS } from '@huntclub/shared/siteForms';
 import { fetchedUrl } from '@huntclub/shared/testing';
 import { handler as clubApi } from '../lambda/club-api';
+import { handler as compPlans } from '../lambda/comp-plans';
 import { handler as mapPackBuilder, userAgent } from '../lambda/map-pack-builder';
 import { handler as siteForms } from '../lambda/site-forms';
 import { handler as stripeWebhook } from '../lambda/stripe-webhook';
@@ -33,7 +35,8 @@ function wireEnv() {
   process.env[API_ENV.stripePrices] = '{}';
   process.env[API_ENV.mapPackBuilder] = 'builder';
   process.env[API_ENV.mapPackBucket] = 'bucket';
-  for (const key of [...CLUB_API_SECRETS, ...STRIPE_WEBHOOK_SECRETS]) {
+  process.env[API_ENV.compPlans] = 'comp-plans';
+  for (const key of [...CLUB_API_SECRETS, ...STRIPE_WEBHOOK_SECRETS, ...COMP_PLANS_SECRETS]) {
     process.env[secretParameterEnvVar(key)] = secretParameterName('dev', key);
   }
 }
@@ -124,6 +127,21 @@ describe('stripe-webhook entry', () => {
     expect(JSON.parse(res.body).error.message).toBe(
       `missing ${API_ENV.tableName}, ${secretParameterEnvVar('stripeWebhookSecret')}`,
     );
+  });
+});
+
+describe('comp-plans entry', () => {
+  it('fails loudly and names what is missing when misconfigured', async () => {
+    wireEnv();
+    delete process.env[API_ENV.tableName];
+    await expect(compPlans({ source: 'aws.events' })).rejects.toThrow(
+      `missing ${API_ENV.tableName}`,
+    );
+  });
+
+  it('rejects an event that is neither a grant nor the schedule', async () => {
+    wireEnv();
+    await expect(compPlans({ hello: 'world' })).rejects.toThrow();
   });
 });
 

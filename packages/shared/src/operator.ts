@@ -2,7 +2,11 @@
 // /operator routes, one source for the API (packages/api), its client and the web admin's
 // Operator area. Who is an operator is decided by club-data's authz (isOperator), never here.
 import { z } from 'zod';
-import { timestampSchema } from './fields';
+import type { Subscription } from './club';
+import { isCompPlan, isEntitledStatus } from './enums';
+import { idSchema, timestampSchema } from './fields';
+import { CLUB_STANDARD_PLAN_ID } from './pricing';
+import { DAY_MS } from './time';
 import { SHARE_REFS } from './shareLinks';
 import { COUNTED_PATHS, PAGE_VIEW_LIMITS } from './siteAnalytics';
 import { SITE_FORM_LIMITS } from './siteForms';
@@ -83,3 +87,87 @@ export const SiteVisitsReportSchema = z.object({
   shareLinks: z.array(z.object({ share: z.enum(SHARE_REFS), views: countSchema })),
 });
 export type SiteVisitsReport = z.infer<typeof SiteVisitsReportSchema>;
+
+/**
+ * Complimentary club plans (product order item 9): the pilot clubs get the club plan free until a
+ * day an operator picks, with no Stripe charge and no card. Stored as the club's plan (club-data
+ * compPlans.ts: club_standard, source comp, paid through that day's end), so the signed
+ * entitlement and the lapse rules are a paid plan's. A grant ends within `maxDays` of today.
+ */
+export const COMP_PLAN = { maxDays: 730 } as const;
+
+/** A calendar day, YYYY-MM-DD (a grant's last day, in UTC). */
+export const calendarDaySchema = z.iso.date();
+
+/** The instant a grant's last day ends (UTC): its paidThrough, which Billing shows as that day. */
+export const compPaidThrough = (day: string) => `${day}T23:59:59.999Z`;
+
+/** The UTC calendar day `at` (ms) falls on. */
+const utcDay = (at: number) => new Date(at).toISOString().slice(0, 10);
+
+/**
+ * The last days a grant may have now (UTC, YYYY-MM-DD): from today to the last day that ends
+ * within `maxDays`, exactly what compPlanRefusal lets through. The grant form's date picker.
+ */
+export const compPlanDays = (now: number) => ({
+  min: utcDay(now),
+  max: utcDay(now + (COMP_PLAN.maxDays - 1) * DAY_MS),
+});
+
+/** POST /operator/comp-plans: give a club the club plan free through `until` (or move its end). */
+export const CompPlanGrantSchema = z.strictObject({
+  clubId: idSchema,
+  until: calendarDaySchema,
+});
+export type CompPlanGrant = z.input<typeof CompPlanGrantSchema>;
+
+/** A club on a complimentary plan that has not ended, as the Operator area lists it. */
+export const CompPlanSchema = z.object({
+  clubId: idSchema,
+  /** The club's name, or null where the club is gone. */
+  clubName: z.string().nullable(),
+  /** The end of its last day (compPaidThrough). */
+  paidThrough: timestampSchema,
+});
+export type CompPlan = z.infer<typeof CompPlanSchema>;
+
+/** GET /operator/comp-plans: every club on one, the soonest to end first. */
+export const CompPlanListSchema = z.object({ plans: z.array(CompPlanSchema) });
+export type CompPlanList = z.infer<typeof CompPlanListSchema>;
+
+/** Why a grant is refused (the club API's error code and words), or undefined when it may go. */
+export function compPlanRefusal(
+  current: Pick<Subscription, 'status' | 'source'> | null | undefined,
+  paidThrough: string,
+  now: number,
+): { code: 'invalid' | 'conflict'; message: string } | undefined {
+  const end = Date.parse(paidThrough);
+  if (end <= now) return { code: 'invalid', message: 'the last day must be today or later' };
+  if (end > now + COMP_PLAN.maxDays * DAY_MS) {
+    return { code: 'invalid', message: `the last day must be within ${COMP_PLAN.maxDays} days` };
+  }
+  // A paying (or trialing) Stripe subscription is never replaced: it bills on its own.
+  if (current && !isCompPlan(current) && isEntitledStatus(current.status)) {
+    return { code: 'conflict', message: 'this club already has a Stripe subscription' };
+  }
+  return undefined;
+}
+
+/**
+ * The club's plan once granted: club_standard, active, paid through the last day's end, with no
+ * Stripe ids, interval or lifecycle fields (it bills nothing). `createdAt` stays the plan's first.
+ */
+export const compSubscription = (
+  clubId: string,
+  paidThrough: string,
+  createdAt: string,
+  now: string,
+): Subscription => ({
+  clubId,
+  planId: CLUB_STANDARD_PLAN_ID,
+  status: 'active',
+  paidThrough,
+  source: 'comp',
+  createdAt,
+  updatedAt: now,
+});

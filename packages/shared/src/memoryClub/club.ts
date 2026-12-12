@@ -114,8 +114,10 @@ export function billingCalls(
     }),
     openBillingPortal() {
       if (data.paymentsConfigured === false) throw new ClubApiRequestError('not_configured', 503);
-      if (!data.subscription) throw new ClubApiRequestError('not_found', 404);
-      return { url: `https://billing.stripe.com/p/session/${data.subscription.stripeCustomerId}` };
+      // As the route: a plan with no Stripe customer (complimentary) has no portal.
+      const customer = data.subscription?.stripeCustomerId;
+      if (!customer) throw new ClubApiRequestError('not_found', 404);
+      return { url: `https://billing.stripe.com/p/session/${customer}` };
     },
     startCheckout(clubId, request) {
       const { planId, interval } = CheckoutRequestSchema.parse(request);

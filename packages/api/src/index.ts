@@ -8,6 +8,7 @@ export {
   type StripeApi,
 } from './billing';
 export { createClubApi, type ClubApiDeps, type UserDirectory } from './clubApi';
+export { compPlanGranter, createCompPlans, type CompPlansDeps } from './compPlans';
 export {
   answerCustomResource,
   isCustomResourceEvent,
@@ -34,6 +35,7 @@ export { clubDataForTable } from '@huntclub/club-data';
 export {
   cognitoProfiles,
   cognitoUsers,
+  compPlansInvoker,
   connectStripe,
   mapPackFileStore,
   mapPackStarter,

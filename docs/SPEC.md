@@ -166,7 +166,7 @@ Everything that matters in the field travels over the LoRa mesh, with no server 
 | properties | id, mesh id, club id, name, boundary (GeoJSON), acreage, active, updated at | One or more per club; replaces `clubs.boundary`. Acreage defaults to the drawn line's (`shapeAcres`); the admin may type the deeded figure. Each has its own map pack. Mesh id as stands |
 | club_secrets | club id, channel key, key version | Admins only |
 | club_members | club id, user id, display name, initials, role (admin, member, guest), node ID, expires at | Guests expire |
-| subscriptions | club id, Stripe customer ID, Stripe subscription ID, plan, status, paid through | Written only by the webhook Lambda |
+| subscriptions | club id, Stripe customer ID, Stripe subscription ID, plan, status, paid through, source (`stripe`, or `comp` for an operator's complimentary pilot plan) | Written only by the webhook Lambda, and for a pilot plan the comp-plans Lambda |
 | invites | id, club id, token, created by, expires at, uses | Enforces member limit |
 | stands | id, mesh id, club id, name, type, lat, lon, notes, active, updated at | mesh id = integer used on the radio. Its property and zone are derived from lat/lon (`placeAt`), never stored |
 | zones | id, mesh id, club id, property id, name, boundary (GeoJSON), notes, active, updated at | Were `areas`: same items and mesh ids, plus the property they divide. Inside the property, never overlapping (see "Properties, zones and location privacy") |

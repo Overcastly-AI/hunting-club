@@ -19,6 +19,12 @@ export const GSIS = {
 export const TTL_ATTRIBUTE = 'expiresAt';
 
 /**
+ * Partition-key prefix of a club's own items (the club, its roster, places, packs...). The
+ * comp-plans Lambda may only read the club item there (its name, that it exists).
+ */
+export const CLUB_PARTITION_PREFIX = 'CLUB#';
+
+/**
  * Partition-key prefixes that IAM policies match on. Billing items live in their own
  * partitions so the Stripe webhook can be limited to them with `dynamodb:LeadingKeys`.
  */

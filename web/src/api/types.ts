@@ -26,6 +26,8 @@ import type {
   BasemapId,
   BillingInterval,
   ContactMessagePage,
+  CompPlan,
+  CompPlanGrant,
   SiteVisitsReport,
   GeocodeResult,
 } from '@huntclub/shared';
@@ -160,4 +162,8 @@ export interface ClubApi {
   listContactMessages(cursor?: string): Promise<ContactMessagePage>;
   /** Operators only: the site's visit counts for the last `days` UTC days, and top referrers. */
   getSiteVisits(days?: number): Promise<SiteVisitsReport>;
+  /** Operators only: the clubs on a complimentary pilot plan, by last day. */
+  listCompPlans(): Promise<readonly CompPlan[]>;
+  /** Operators only: gives a club the club plan free through `until` (no Stripe, no card). */
+  grantCompPlan(request: CompPlanGrant): Promise<CompPlan>;
 }

@@ -20,6 +20,7 @@ import {
   otherClub,
   sampleContactMessages,
   sampleData,
+  samplePilotPlan,
   sampleSiteVisits,
 } from '@huntclub/shared/memoryClub';
 
@@ -48,6 +49,8 @@ export const DEMO_SCENARIOS = [
   'memberFiveStands',
   'operator',
   'operatorEmpty',
+  'pilot',
+  'comp',
   'clubs',
   'clubLimit',
 ] as const;
@@ -221,8 +224,13 @@ function demoData(scenario: DemoScenario, now: number): MemoryClubData {
       data.siteVisits = sampleSiteVisits(new Date(now));
       break;
     case 'operatorEmpty':
-      data.operator = true;
-      data.contactMessages = [];
+    case 'pilot':
+      // `pilot`: their club on no plan yet, so Pilot clubs' form can give it one (job O03).
+      Object.assign(data, { operator: true, contactMessages: [] });
+      if (scenario === 'pilot') data.subscription = null;
+      break;
+    case 'comp':
+      data.subscription = samplePilotPlan(sub, now); // A pilot club (product order item 9).
       break;
     case 'clubs':
       // Job A19: two more clubs, one as a member and one the sample admin made; one more may be made.

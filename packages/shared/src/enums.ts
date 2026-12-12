@@ -113,6 +113,18 @@ export function isEntitledStatus(status: SubscriptionStatus): boolean {
   return (ENTITLED_SUBSCRIPTION_STATUSES as readonly SubscriptionStatus[]).includes(status);
 }
 
+/**
+ * Where a club's plan comes from: Stripe (paid, or its free trial), or a complimentary plan an
+ * operator granted (product order item 9: the pilot clubs), with no card and no charge. Absent on
+ * a stored subscription means Stripe.
+ */
+export const SUBSCRIPTION_SOURCES = ['stripe', 'comp'] as const;
+export type SubscriptionSource = (typeof SUBSCRIPTION_SOURCES)[number];
+
+/** A complimentary plan (an operator's grant), whatever its status. */
+export const isCompPlan = (subscription: { source?: SubscriptionSource | undefined }) =>
+  subscription.source === 'comp';
+
 /** Statuses a Stripe subscription never leaves (a new subscription is needed instead). */
 export const TERMINAL_SUBSCRIPTION_STATUSES = [
   'canceled',

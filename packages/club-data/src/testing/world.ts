@@ -6,7 +6,12 @@
 import { randomUUID } from 'node:crypto';
 import { CreateTableCommand, DeleteTableCommand, DynamoDBClient } from '@aws-sdk/client-dynamodb';
 import { createHmac } from 'node:crypto';
-import { DynamoDBDocumentClient, QueryCommand, UpdateCommand } from '@aws-sdk/lib-dynamodb';
+import {
+  DynamoDBDocumentClient,
+  GetCommand,
+  QueryCommand,
+  UpdateCommand,
+} from '@aws-sdk/lib-dynamodb';
 import {
   DAY_MS,
   type ClubApiError,
@@ -182,6 +187,14 @@ export class World {
       }),
     );
     return out.Items ?? [];
+  }
+
+  /** The club's billing item as stored, below the admin's view (a pilot club's mark included). */
+  async billingItem(clubId: string) {
+    const out = await this.raw.send(
+      new GetCommand({ TableName: this.tableName, Key: keys.subscription(clubId) }),
+    );
+    return out.Item;
   }
 
   /** Puts the test user on the operator allow-list. */

@@ -1,8 +1,9 @@
 import type { Plan, Subscription } from '@huntclub/shared';
-import { SUBSCRIPTION_STATUS_LABELS } from '@huntclub/shared/enums';
+import { isCompPlan, isEntitledStatus, SUBSCRIPTION_STATUS_LABELS } from '@huntclub/shared/enums';
 import { BILLING_INTERVALS, CLUB_PRICING, type BillingInterval } from '@huntclub/shared/pricing';
 import { DAY_MS } from '@huntclub/shared/time';
 import type { Status } from './components/StatusBadge';
+import { COMP_PLAN } from './pages/billingCopy';
 
 /** A free trial "is ending" (warning dot on Billing) within this many days of its end. */
 export const TRIAL_ENDING_DAYS = 3;
@@ -29,9 +30,16 @@ export function clubStatus(sub: Subscription | null, now = Date.now()): Status |
   }
 }
 
+/**
+ * A complimentary pilot plan the club is on now (an operator granted it): no price, no card and
+ * no Stripe portal; it ends on its last day like any plan that does not renew.
+ */
+export const onCompPlan = (sub: Subscription | null): boolean =>
+  sub !== null && isCompPlan(sub) && isEntitledStatus(sub.status);
+
 /** The plan in a word, where its status is summed up (My club, Club settings): Not started without one. */
 export const subscriptionLabel = (sub: Subscription | null): string =>
-  sub ? SUBSCRIPTION_STATUS_LABELS[sub.status] : 'Not started';
+  onCompPlan(sub) ? COMP_PLAN.label : sub ? SUBSCRIPTION_STATUS_LABELS[sub.status] : 'Not started';
 
 /** Why Billing carries a warning dot in the nav: payment past due or the trial ending. */
 export type BillingAlert = 'pastDue' | 'trialEnding';

@@ -3,7 +3,7 @@
 // and the web's tests use it through `@huntclub/shared/testing` and thin adapters of their own;
 // the web admin's dev-only demo serves it. Never in a production build.
 import type { ClubApiClient } from '../apiClient';
-import { accountCalls, type AccountContext, operatorCalls } from './account';
+import { accountCalls, type AccountContext, compPlanCalls, operatorCalls } from './account';
 import { billingCalls, clubCalls, secretCalls } from './club';
 import { type AnsweredCalls, type ClubContext, type SignEntitlement } from './context';
 import type { MemoryClubData } from './data';
@@ -15,7 +15,15 @@ import { SIGNED_IN } from './auth';
 export type { MemoryClubData } from './data';
 export { keptOrCounted, recordId } from './data';
 export { fakeCognitoAuth, fakeIdToken, fakeTokens, SIGNED_IN, testCode } from './auth';
-export { OTHER_CLUBS, otherClub, packFields, sampleData, sampleUserId } from './sampleClub';
+export {
+  OTHER_CLUBS,
+  otherClub,
+  packFields,
+  SAMPLE_COMP_DAYS,
+  sampleData,
+  samplePilotPlan,
+  sampleUserId,
+} from './sampleClub';
 export { sampleContactMessages, sampleSiteVisits, siteVisitsReport } from './operatorSamples';
 
 /** The calls about no one club: answered over the account's clubs, never routed by club id. */
@@ -27,7 +35,9 @@ type AccountCall =
   | 'redeemInvite'
   | 'getOperatorStatus'
   | 'listContactMessages'
-  | 'getSiteVisits';
+  | 'getSiteVisits'
+  | 'listCompPlans'
+  | 'grantCompPlan';
 
 /** Every call about one club, over that club's data. */
 const oneClubCalls = (
@@ -95,5 +105,10 @@ export function createMemoryClubApi(
       },
     ]),
   );
-  return answering({ ...routed, ...accountCalls(account), ...operatorCalls(account) });
+  return answering({
+    ...routed,
+    ...accountCalls(account),
+    ...operatorCalls(account),
+    ...compPlanCalls(account),
+  });
 }

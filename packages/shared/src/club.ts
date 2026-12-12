@@ -44,6 +44,7 @@ import {
   LocationPolicySchema,
   MemberRoleSchema,
   StandTypeSchema,
+  SubscriptionSourceSchema,
   SubscriptionStatusSchema,
 } from './enumSchemas';
 import {
@@ -303,10 +304,14 @@ export const STRIPE_CANCEL_REASONS = [
   'payment_failed',
 ] as const;
 
-const subscriptionFields = {
-  clubId: idSchema,
+/** A Stripe subscription's own ids: every Stripe subscription has them; a complimentary plan none. */
+const stripeIds = {
   stripeCustomerId: z.string().min(1).max(255),
   stripeSubscriptionId: z.string().min(1).max(255),
+};
+
+const subscriptionFields = {
+  clubId: idSchema,
   planId: planIdSchema,
   status: SubscriptionStatusSchema,
   paidThrough: timestampSchema.optional(),
@@ -331,13 +336,27 @@ const subscriptionFields = {
   cancelReason: z.enum(STRIPE_CANCEL_REASONS).optional(),
 };
 
+/**
+ * A club's plan as admins read it: a Stripe subscription, or a complimentary plan (`source` comp,
+ * product order item 9) an operator granted, with no Stripe ids, no interval and no payments:
+ * club_standard, active, paid through the grant's last day, then canceled by the comp-plans
+ * sweep, so the entitlement and its lapse are a Stripe plan's.
+ */
 export const SubscriptionSchema = z.object({
   ...subscriptionFields,
+  stripeCustomerId: stripeIds.stripeCustomerId.optional(),
+  stripeSubscriptionId: stripeIds.stripeSubscriptionId.optional(),
+  /** Where the plan comes from (absent: Stripe). */
+  source: SubscriptionSourceSchema.optional(),
   /** Its first successful payment (an invoice paid with money): set once, never moved. */
   firstPaidAt: timestampSchema.optional(),
   ...timestamps,
 });
 export type Subscription = z.infer<typeof SubscriptionSchema>;
+
+/** One Stripe subscription as the webhook stores it: its ids always there. */
+export const StripeSubscriptionSchema = SubscriptionSchema.extend(stripeIds);
+export type StripeSubscription = z.infer<typeof StripeSubscriptionSchema>;
 
 /**
  * The invoice a Stripe event is about (invoice.paid with money taken, invoice.payment_failed).
@@ -360,6 +379,7 @@ export type StripePayment = z.infer<typeof StripePaymentSchema>;
  */
 export const StripeEventApplySchema = z.strictObject({
   eventId: stripeEventIdSchema,
+  ...stripeIds,
   ...subscriptionFields,
   payment: StripePaymentSchema.optional(),
 });
