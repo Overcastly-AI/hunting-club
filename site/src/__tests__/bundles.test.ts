@@ -10,7 +10,7 @@ import {
   JOIN_SCRIPT_ENTRY,
   MENU_SCRIPT_ENTRY,
   PAGE_VIEW_SCRIPT_ENTRY,
-} from '../../vite.config';
+} from '../buildEntries';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
 /** The /join script's gzipped budget (docs/SITE_BRIEF.md: keep the JS tiny). */
