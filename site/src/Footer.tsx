@@ -18,15 +18,16 @@ const FOOTER_LINK = cn(
 );
 
 /**
- * Pages without the footer's form: the download page has the whole form, and the /join invite
- * page loads only its own script (its URL holds an invite).
+ * Pages without the footer's form: the download and clubs pages have the whole form (clubs ends
+ * with it), and the /join invite page loads only its own script (its URL holds an invite).
  */
-const NO_FOOTER_FORM: readonly string[] = [PAGE_PATHS.download, JOIN_PAGE.path];
+export const NO_FOOTER_FORM: readonly string[] = [
+  PAGE_PATHS.download,
+  PAGE_PATHS.clubs,
+  JOIN_PAGE.path,
+];
 
-/**
- * The footer's short beta list form: the email and the box. Not on the download page, which has
- * the whole form.
- */
+/** The footer's short beta list form: the email and the box (not on NO_FOOTER_FORM's pages). */
 function FooterSignUp() {
   return (
     <section aria-labelledby="footer-beta" className="grid max-w-2xl gap-3 text-foreground">

@@ -3,6 +3,7 @@
 import { join } from 'node:path';
 import {
   CLUB_PRICING,
+  CLUBS_PER_USER_MAX,
   FRESHNESS_THRESHOLDS_MS,
   LEGAL_DOCS,
   effectiveLine,
@@ -27,7 +28,8 @@ import { renderJoin, renderNotFound, renderPage } from '../render';
 import { cspViolations } from '../csp';
 import { FORM_ENDPOINT_ATTR, FORM_KIND_ATTR } from '../forms/forms';
 import { SITE_FORMS_URL } from '../forms/SiteForms';
-import { FAQ, FAQ_PREVIEW } from '../faq';
+import { CLUB_FAQ, FAQ, FAQ_PREVIEW } from '../faq';
+import { BEFORE_AFTER, ONE_PRICE_LINE } from '../pages/Clubs';
 import { CONDITIONS, FEATURE_GROUPS } from '../features';
 import { HERO_AERIAL, SHOTS } from '../images';
 import { BETA_POINTS, IPHONE_ONLY_LINE } from '../pages/Download';
@@ -447,7 +449,7 @@ describe('page content', () => {
     expect(pricing).toContain(CTAS.club.label);
     expect(pricing).toContain('$0');
     const clubs = textOf(page(PAGE_PATHS.clubs));
-    expect(clubs).toContain(`One price per club: ${CLUB_PRICE_LINE}`);
+    expect(clubs).toContain(ONE_PRICE_LINE);
     expect(clubs).toContain(CLUB_PRICING.terms);
     // The club's button is orange on Pricing and at the head of Clubs.
     for (const path of [PAGE_PATHS.pricing, PAGE_PATHS.clubs]) {
@@ -642,6 +644,91 @@ describe('page content', () => {
     ]);
     expect(forms.length).toBeGreaterThan(0);
     for (const form of forms) expect(form.getAttribute(FORM_ENDPOINT_ATTR)).toBe(SITE_FORMS_URL);
+  });
+});
+
+describe('clubs page (launch order S4)', () => {
+  const doc = domOf(page(PAGE_PATHS.clubs));
+  const main = doc.querySelector('main')!;
+  /** The words a visitor reads in main, the forms' fields and choices left out. */
+  const words = () => {
+    const copy = main.cloneNode(true) as HTMLElement;
+    for (const el of copy.querySelectorAll('form, [hidden]')) el.remove();
+    return (copy.textContent ?? '').split(/\s+/).filter((w) => /[A-Za-z0-9]/.test(w));
+  };
+
+  it('says the price plainly, word for word, from the one pricing source', () => {
+    expect(ONE_PRICE_LINE).toBe(
+      `One price for the whole club: ${CLUB_PRICING.intervals.year.amount} a year. Members pay nothing.`,
+    );
+    expect(ONE_PRICE_LINE).toBe('One price for the whole club: $100 a year. Members pay nothing.');
+    expect([...main.querySelectorAll('h2')].map((h) => h.textContent)).toContain(ONE_PRICE_LINE);
+    expect(bodyText(page(PAGE_PATHS.clubs))).toContain(CLUB_PRICING.intervals.month.price);
+  });
+
+  it('names no competitor and compares no prices (that is for the /compare pages)', () => {
+    expect(textOf(page(PAGE_PATHS.clubs))).not.toMatch(
+      /cohunt|huntingclub\.app|hunt club app|onx|huntstand|spartan|basemap|garmin|\$24\.99|\$99/i,
+    );
+  });
+
+  it('shows the before and after, word for word', () => {
+    const items = [...main.querySelectorAll('dl > div')].map((d) => [
+      d.querySelector('dt')!.textContent,
+      d.querySelector('dd')!.textContent,
+    ]);
+    expect(items).toEqual(BEFORE_AFTER.map((b) => [b.label, b.text]));
+    expect(
+      BEFORE_AFTER.map((b) => `${b.label}: ${b.text[0]!.toLowerCase()}${b.text.slice(1)}`),
+    ).toEqual([
+      'Before: a paper sheet at the gate, a group text, and a headcount at dark.',
+      'After: the board shows who is in which stand and who is overdue, even with no bars.',
+    ]);
+  });
+
+  it('shows four or more real captures, each with its own description', () => {
+    const pictures = [...main.querySelectorAll('img')];
+    expect(pictures.length).toBeGreaterThanOrEqual(4);
+    const known = new Map(Object.values(SHOTS).map((s) => [s.dark, s.alt]));
+    for (const img of pictures) expect(known.get(img.getAttribute('src')!)).toBe(img.alt);
+    const alts = pictures.map((img) => img.alt);
+    expect(new Set(alts).size).toBe(alts.length);
+    for (const alt of alts) expect(alt.split(' ').length).toBeGreaterThanOrEqual(12);
+    // The board, the stands, the roster and a harvest.
+    for (const shot of [
+      SHOTS.featureBoard,
+      SHOTS.featureCheckIn,
+      SHOTS.featureRoster,
+      SHOTS.featureHarvests,
+    ]) {
+      expect(pictures.map((img) => img.getAttribute('src'))).toContain(shot.dark);
+    }
+    // The board loads first; the rest lazily.
+    expect(pictures[0]!.getAttribute('src')).toBe(SHOTS.featureBoard.dark);
+    expect(pictures[0]!.getAttribute('loading')).toBe('eager');
+  });
+
+  it('has the club form halfway down and again at the bottom', () => {
+    const bands = [...main.children];
+    const withForm = bands
+      .map((band, i) => (band.querySelector('form[data-site-form="waitlist"]') ? i : -1))
+      .filter((i) => i >= 0);
+    expect(withForm).toHaveLength(2);
+    const [middle, bottom] = withForm as [number, number];
+    expect(middle / (bands.length - 1)).toBeGreaterThanOrEqual(0.25);
+    expect(middle / (bands.length - 1)).toBeLessThanOrEqual(0.6);
+    expect(bottom).toBe(bands.length - 1);
+  });
+
+  it('has 900 or more words of real copy', () => {
+    expect(words().length).toBeGreaterThanOrEqual(900);
+  });
+
+  it('answers club questions from the one FAQ list', () => {
+    for (const item of CLUB_FAQ) expect(FAQ).toContain(item);
+    const text = bodyText(page(PAGE_PATHS.clubs));
+    for (const item of CLUB_FAQ) expect(text).toContain(item.q);
+    expect(text).toContain(`up to ${CLUBS_PER_USER_MAX} clubs`);
   });
 });
 

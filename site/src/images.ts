@@ -90,7 +90,7 @@ export const SHOTS = {
   ),
   featureCheckIn: shot(
     'feature-check-in',
-    'Check In: at a stand, in a zone, right here or on the move, with the nearest stands.',
+    'Check In: at a stand, in a zone, right here or on the move. The club’s stands are listed nearest first, one available and one with the hunter already in it named.',
   ),
   featureSafety: shot(
     'feature-safety',
@@ -108,7 +108,10 @@ export const SHOTS = {
     'feature-board',
     'The clubhouse board on a wall tablet: the property map with the hunters out, sunrise and sunset, who is out now and where, and the open stands.',
   ),
-  featureRoster: shot('feature-roster', 'The club roster in the club admin.'),
+  featureRoster: shot(
+    'feature-roster',
+    'The club roster in the club admin: each member with their role (admin, member, or a guest until a set date), their paired radio and the day they joined, with an Invite members button.',
+  ),
   featureMapPack: shot(
     'feature-map-pack',
     `${APP_LABELS.savedOnThisPhone}: the ${APP_LABELS.clubMap.toLowerCase()} of ${SAMPLE_PROPERTY.name}, downloaded, with a button to download the map for another area.`,
