@@ -26,6 +26,7 @@
     "./jobs": "./src/jobs.ts",
     "./schema-runtime": "./src/schemaRuntime.ts",
     "./siteForms": "./src/siteForms.ts",
+    "./errorCopy": "./src/errorCopy.ts",
     "./siteAnalytics": "./src/siteAnalytics.ts",
     "./siteAnalyticsSchema": "./src/siteAnalyticsSchema.ts",
     "./shareLinks": "./src/shareLinks.ts",

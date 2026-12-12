@@ -24,10 +24,16 @@ const TARGETS: JoinTarget[] = [
   { kind: 'club', clubId: 'club-1', inviteToken: 'ab'.repeat(32) },
 ];
 
+/**
+ * What a visitor never sees: a hidden state, a state holding its place (inert, drawn invisible)
+ * and the heading's unseen copies that hold its height.
+ */
+const UNSEEN = '[hidden], [inert], .invisible';
+
 /** The text a visitor sees: hidden states removed. */
 function visibleText(root: HTMLElement): string {
   const copy = root.cloneNode(true) as HTMLElement;
-  for (const el of copy.querySelectorAll('[hidden]')) el.remove();
+  for (const el of copy.querySelectorAll(UNSEEN)) el.remove();
   return copy.textContent ?? '';
 }
 
@@ -35,7 +41,7 @@ function visibleText(root: HTMLElement): string {
 function open(href: string) {
   document.documentElement.innerHTML = html.replace(/^<!doctype html><html[^>]*>|<\/html>$/g, '');
   const state = showInvite(document, href);
-  const visible = (el: Element) => !el.closest('[hidden]');
+  const visible = (el: Element) => !el.closest(UNSEEN);
   const openLink = document.querySelector<HTMLAnchorElement>(`[${JOIN_HOOKS.open}]`)!;
   return {
     state,
@@ -111,12 +117,12 @@ describe('the /join script', () => {
     expect(page.heading).toBe(JOIN_INVALID_HEADING);
     expect(page.text).toContain(JOIN_INVALID_NEXT_STEP);
     expect(page.text).not.toMatch(/You're invited|Install the app/);
-    expect(document.querySelector('[role="alert"]')?.closest('[hidden]')).toBeNull();
+    expect(document.querySelector('[role="alert"]')?.closest(UNSEEN)).toBeNull();
     expect(page.open).toBeNull();
     expect(page.qr).toBeNull();
     // One next step: no buttons or links in the visible content besides the shell's own.
     const visibleLinks = [...document.querySelectorAll('.join a, .join button')].filter(
-      (el) => !el.closest('[hidden]'),
+      (el) => !el.closest(UNSEEN),
     );
     expect(visibleLinks).toEqual([]);
   });

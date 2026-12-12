@@ -8,6 +8,7 @@ import { ClubApiRequestError } from './apiClient';
 import { APP_NAME } from './app';
 import { isActiveMembership, type Member } from './club';
 import { isEntitledStatus, type SubscriptionStatus } from './enums';
+import { errorText } from './errorCopy';
 
 /**
  * Why someone can't leave: they are the club's only admin and others are still in it
@@ -87,7 +88,7 @@ export const LEAVE_CLUB = {
   done: (club: string) => `You left ${club}.`,
   /** No signal: said where the step was asked, which stays open. */
   needsSignal: 'Leaving the club needs signal. Everything on the radio keeps working.',
-  failed: 'Could not leave the club. Try again.',
+  failed: errorText('Could not leave the club.'),
 } as const;
 
 export const DELETE_CLUB = {
@@ -109,5 +110,5 @@ export const DELETE_CLUB = {
   done: (club: string) => `${club} is deleted.`,
   /** No signal: said where the step was asked, which stays open. */
   needsSignal: 'Deleting the club needs signal. Everything on the radio keeps working.',
-  failed: 'Could not delete the club. Try again.',
+  failed: errorText('Could not delete the club.'),
 } as const;

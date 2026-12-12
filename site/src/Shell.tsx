@@ -1,5 +1,4 @@
-import { buttonVariants } from '@huntclub/ui/components/button';
-import { cn } from '@huntclub/ui/lib/utils';
+import { skipLinkClass } from '@huntclub/ui/components/button';
 import type { ReactNode } from 'react';
 import { Footer } from './Footer';
 import { PageHead, type PageAssets, type PageMeta } from './Head';
@@ -14,13 +13,7 @@ export function Document(props: { meta: PageMeta; assets: PageAssets; children: 
       <PageHead meta={meta} assets={assets} />
       {/* The iPhone's notch and home indicator (viewport-fit=cover): the page keeps clear of them. */}
       <body className="pr-[env(safe-area-inset-right)] pb-[env(safe-area-inset-bottom)] pl-[env(safe-area-inset-left)]">
-        <a
-          href="#main"
-          className={cn(
-            buttonVariants({ variant: 'outline' }),
-            'sr-only focus:not-sr-only focus:absolute focus:top-3 focus:left-4 focus:z-50',
-          )}
-        >
+        <a href="#main" className={skipLinkClass}>
           Skip to content
         </a>
         <Header current={meta.path} />

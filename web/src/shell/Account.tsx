@@ -38,6 +38,7 @@ import { ChoiceGroup } from '../components/ChoiceGroup';
 import { YOUR_NAME } from '../pages/YourName';
 import { THEME_OPTIONS, useThemePreference } from '../theme/useThemePreference';
 import { ADMIN_TITLE } from '../title';
+import { IdentityShape } from './IdentityShape';
 import { InitialsAvatar } from './InitialsAvatar';
 import { listRow } from './listRow';
 
@@ -57,6 +58,8 @@ export interface AccountProps {
   me: (Pick<Member, 'displayName' | 'initials'> & Partial<Pick<Member, 'role'>>) | null;
   /** Signed in with no club yet: the account row says so, never "Club admin". */
   noClub?: boolean;
+  /** The membership is still loading (/me): the row's place is held, never a guessed role. */
+  loading?: boolean;
   onSignOut: () => void;
   /** Opens Your name (the first-run name form, in a Dialog); only with a club membership. */
   onYourName?: (() => void) | undefined;
@@ -126,6 +129,7 @@ function Who(props: Pick<AccountProps, 'user' | 'me' | 'noClub'> & { second: 'ro
 export function AccountMenu(props: AccountProps) {
   const { state } = useSidebar();
   const [theme, setTheme] = useThemePreference();
+  if (props.loading) return <IdentityShape shape="round" />;
   return (
     <SidebarMenu>
       <SidebarMenuItem>

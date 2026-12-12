@@ -1,3 +1,4 @@
+import { focusOnArrival, watchInput } from '@huntclub/ui/lib/focus';
 import { useEffect, useId, useRef, type ReactNode, type RefObject } from 'react';
 import { PageHeader, type DescriptionLines } from './PageHeader';
 
@@ -8,7 +9,8 @@ let firstHeading = true;
  * The page heading's ref: it takes focus when the page opens after a route change (or
  * sign-in, or sign-out), so keyboard and screen-reader users land on the new page instead of
  * staying on the old link. The first page of a load keeps focus at the top of the document,
- * where the skip link is (and no ring is drawn on arrival).
+ * where the skip link is (and no ring is drawn on arrival). After a click or tap the heading's
+ * ring stays hidden; after a key press it shows (`focusOnArrival`).
  */
 export function usePageHeadingFocus(): RefObject<HTMLHeadingElement | null> {
   const heading = useRef<HTMLHeadingElement>(null);
@@ -17,11 +19,12 @@ export function usePageHeadingFocus(): RefObject<HTMLHeadingElement | null> {
     // Once per mount, also under StrictMode's second effect run.
     if (done.current) return;
     done.current = true;
+    watchInput(document);
     if (firstHeading) {
       firstHeading = false;
       return;
     }
-    heading.current?.focus();
+    if (heading.current) focusOnArrival(heading.current);
   }, []);
   return heading;
 }

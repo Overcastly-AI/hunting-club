@@ -208,6 +208,12 @@ export const zoneOnlyWaitsFor = (who: number | readonly string[], you = false) =
 };
 
 /**
+ * The club API's refusal of Zone only while members' apps are behind (its `conflict`), when the
+ * roster at hand did not show who: the same wait, in the client's own words (errorCopy).
+ */
+export const ZONE_ONLY_REFUSED = `${ZONE_ONLY_NEEDS_LATEST_APP} Each member opens the latest app once with signal, then try again.`;
+
+/**
  * Said to someone joining a club under Zone only from an app that has not said it knows the
  * policy (the club API's `app_update_required`, and the app's words for it).
  */

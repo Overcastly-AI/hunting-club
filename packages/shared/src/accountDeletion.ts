@@ -6,6 +6,7 @@
 import type { SoleAdminClub } from './api';
 import { APP_NAME, SUPPORT_EMAIL } from './app';
 import { APP_LABELS } from './appWords';
+import { errorText } from './errorCopy';
 import { typedToConfirm } from './typedConfirm';
 
 /** What is typed to confirm (any case; spaces around it ignored). */
@@ -45,7 +46,7 @@ export const ACCOUNT_DELETION = {
   done: 'Your account is deleted.',
   /** The app with no signal: the row stays, and says so. */
   needsSignal: 'Deleting your account needs signal. Everything on the radio keeps working.',
-  failed: 'Could not delete your account. Try again.',
+  failed: errorText('Could not delete your account.'),
   /** The club service refused (sole_admin): the clubs to sort out first. */
   refusedTitle: 'Your clubs need an admin first',
   refusedIntro: 'You are the only admin of:',

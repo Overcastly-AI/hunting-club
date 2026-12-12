@@ -3,16 +3,18 @@ import {
   DISPLAY_NAME_PROBLEMS,
   DISPLAY_NAME_PURPOSE,
   displayNameProblem,
+  errorText,
   INITIALS_HINT,
   INITIALS_MAX,
   INITIALS_PROBLEM,
   isEmailStandInName,
-  MEMBER_ACTIONS,
-  parseMemberProfile,
-  suggestInitials,
   type Member,
+  MEMBER_ACTIONS,
   type MemberJoin,
   NO_CONNECTION,
+  parseMemberProfile,
+  requestFailedMessage,
+  suggestInitials,
 } from '@huntclub/shared';
 import {
   Dialog,
@@ -23,7 +25,6 @@ import {
 } from '@huntclub/ui/components/dialog';
 import { useState, type FormEvent, type ReactNode } from 'react';
 import type { ClubApi } from '../api/types';
-import { isOffline } from '../components/useAsync';
 import { Button } from '@huntclub/ui/components/button';
 import { Input } from '@huntclub/ui/components/input';
 import { BusyButton } from '../components/BusyButton';
@@ -41,7 +42,7 @@ export const YOUR_NAME = {
   saving: MEMBER_ACTIONS.savingName,
   keep: (name: string) => `Keep “${name}”`,
   offline: NO_CONNECTION,
-  failed: 'Could not save your name. Try again.',
+  failed: errorText('Could not save your name.'),
   cancel: 'Cancel',
 } as const;
 
@@ -122,7 +123,7 @@ export function NameForm(props: {
     try {
       await props.onSave(profile);
     } catch (err) {
-      setError(isOffline(err) ? NO_CONNECTION : words.failed);
+      setError(requestFailedMessage(words.failed, err));
     } finally {
       setBusy(false);
     }

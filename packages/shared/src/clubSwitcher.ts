@@ -2,8 +2,9 @@
 // app's Club tab: the words, and the one check of the create form (ClubCreateRequestSchema), so
 // both say and refuse the same things. The 3-club limit is CLUBS_PER_USER_MAX.
 import { ClubCreateRequestSchema, type ClubCreateRequest } from './api';
-import { ClubApiRequestError, NO_CONNECTION } from './apiClient';
+import { ClubApiRequestError } from './apiClient';
 import { CLUB_DETAILS_PROBLEMS, CLUB_SETTINGS } from './clubSettings';
+import { errorText, NO_CONNECTION } from './errorCopy';
 import { textProblem } from './fields';
 import { CLUBS_PER_USER_MAX } from './limits';
 import { DISPLAY_NAME_PROBLEMS, INITIALS_PROBLEM } from './names';
@@ -33,7 +34,7 @@ export const CREATE_CLUB = {
   yourName: 'Your name',
   yourInitials: 'Your initials',
   cancel: 'Cancel',
-  failed: 'Could not create the club. Try again.',
+  failed: errorText('Could not create the club.'),
   /** After the form: where the club's plan starts (`where`: the web's page, or the app's way there). */
   next: (where: string) => `Next, start the club plan on ${where}.`,
 } as const;

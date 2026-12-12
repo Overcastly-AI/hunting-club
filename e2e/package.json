@@ -12,6 +12,7 @@
     "serve:site": "node ../scripts/run-ts.mjs serve-site.ts"
   },
   "devDependencies": {
+    "@huntclub/design": "*",
     "@huntclub/shared": "*",
     "@playwright/test": "1.65.2",
     "@types/node": "^22.20.7",

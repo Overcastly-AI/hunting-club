@@ -26,6 +26,11 @@ export const JOIN_HEADINGS: Record<Exclude<JoinState, 'generic'>, string> = {
 export const JOIN_HOOKS = {
   /** Space-separated states an element is shown in; hidden in every other state. */
   state: 'data-join-state',
+  /**
+   * On a `state` element that holds its place while hidden: made inert (unseen, out of reach of
+   * Tab, screen readers and Find) instead of `hidden`, so the page never moves when it shows.
+   */
+  hold: 'data-join-hold',
   /** The "Open in <app>" link: its href is set to the app link. */
   open: 'data-join-open',
   /** Where the invite QR code is drawn (shown on wide screens). */

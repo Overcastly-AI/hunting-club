@@ -3,6 +3,7 @@
 // both say and refuse the same things. The rules are the club schema's (ClubDetailsSchema).
 import { ADMIN_PAGES } from './app';
 import { ClubDetailsSchema, type ClubDetails } from './club';
+import { errorText } from './errorCopy';
 import { textProblem } from './fields';
 import { OVERDUE_GRACE_MAX_MINUTES } from './limits';
 import { DEFAULT_LORA_REGION, loraRegion, propertyRegion } from './loraRegions';
@@ -46,7 +47,7 @@ export const CLUB_SETTINGS = {
     saved: 'Club details saved.',
     /** The app, with no signal: kept on the phone and sent at the next sync. */
     queued: 'Club details saved on this phone. They go to the club when you have signal.',
-    failed: "Couldn't save the club details. Check your signal and try again.",
+    failed: errorText("Couldn't save the club details.", 'Check your signal and try again.'),
     /** The app could not keep them on the phone (its own storage, never the signal). */
     notKept: "Couldn't save the club details on this phone. Try again.",
   },
@@ -66,6 +67,7 @@ export const CLUB_SETTINGS = {
   locationSharing: {
     savesAtOnce: 'Saves as soon as you pick one.',
     saved: (label: string) => `Location sharing set to ${label}.`,
+    failed: errorText('Could not change location sharing.'),
   },
   /** The club at a glance: one card, a row to Members and a row to Billing. */
   summary: {

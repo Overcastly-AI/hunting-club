@@ -1,4 +1,5 @@
-import { ClubApiRequestError, NO_CONNECTION } from '../apiClient';
+import { ClubApiRequestError } from '../apiClient';
+import { NO_CONNECTION } from '../errorCopy';
 import { DATE_PROBLEMS, GUEST_PASS_DAYS_MAX, isGuestPassEndInReach } from '../dateBounds';
 import {
   GUEST_PASS_LENGTHS,

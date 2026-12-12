@@ -54,6 +54,15 @@ export const buttonVariants = cva(
   },
 );
 
+/**
+ * The skip link to the page's main content (the admin and the public site): unseen until it has
+ * keyboard focus, then an outline Button over the page's top left corner, 48 tall on touch.
+ */
+export const skipLinkClass = cn(
+  buttonVariants({ variant: 'outline' }),
+  'sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-4 focus:z-50',
+);
+
 export type ButtonProps = ComponentProps<'button'> &
   VariantProps<typeof buttonVariants> & { asChild?: boolean };
 

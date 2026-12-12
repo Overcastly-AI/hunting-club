@@ -16,7 +16,8 @@ import {
   type MapPack,
   type Polygon,
   type Property,
-  NO_CONNECTION,
+  errorText,
+  requestFailedMessage,
 } from '@huntclub/shared';
 import { Alert, AlertDescription, AlertTitle } from '@huntclub/ui/components/alert';
 import { Badge } from '@huntclub/ui/components/badge';
@@ -77,16 +78,20 @@ function requestError(error: unknown): string {
   if (error instanceof ClubApiRequestError) {
     switch (error.code) {
       case 'conflict':
-        return `A map pack is already being built. Try again when it is done (up to ${BUILD_MINUTES}).`;
+        return errorText(
+          'A map pack is already being built.',
+          `Try again when it is done (up to ${BUILD_MINUTES}).`,
+        );
       case 'invalid':
-        return `The club service refused this map pack: ${error.message}.`;
+        return errorText(
+          "The club service didn't accept this map pack.",
+          'Check the property and basemap, then try again.',
+        );
       case 'not_configured':
-        return 'Map packs are not set up yet.';
-      case 'network':
-        return NO_CONNECTION;
+        return errorText('Map packs are not set up yet.', 'Check back soon.');
     }
   }
-  return 'Could not start the map pack. Try again.';
+  return requestFailedMessage(errorText('Could not start the map pack.'), error);
 }
 
 /**
