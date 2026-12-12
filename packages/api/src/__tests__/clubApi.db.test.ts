@@ -39,23 +39,21 @@ import { entitlementSigner, testEntitlementSigner } from '@huntclub/shared/entit
 import { NOT_ONE_LINE_NAMES, NOT_ONE_OUTLINE_SHAPES } from '@huntclub/shared/testing';
 import { generateKeyPairSync } from 'node:crypto';
 import { cognitoVerifier } from '../auth';
-import type { StripeApi } from '../billing';
 import { createClubApi, type ClubApiDeps } from '../clubApi';
 import type { GeocodeFetch } from '../geocode';
 import type { Handler } from '../http';
 import { TEST_POOL, TestUserPool } from '../testing/jwt';
 import { callApi, urlEvent } from '../testing/requests';
-import { TEST_STRIPE_PRICES } from '../testing/stripe';
+import { fakeStripeApi, TEST_CHECKOUT_CONFIG, TEST_STRIPE_PRICES } from '../testing/stripe';
 
 let w: World;
 let api: Handler;
 const pool = new TestUserPool();
 const startMapPackBuild = jest.fn(async (_build: unknown) => undefined);
 let ids = 0;
-const createCheckoutSession = jest.fn(async () => ({ url: 'https://checkout.stripe.test/s' }));
-const createPortalSession = jest.fn(async () => ({ url: 'https://billing.stripe.test/p' }));
-const fakeStripe = { createCheckoutSession, createPortalSession } as unknown as StripeApi;
-const PORTAL_RETURN = 'https://web.test/app/#/billing';
+const fakeStripe = fakeStripeApi();
+const { createCheckoutSession, createPortalSession } = fakeStripe;
+const PORTAL_RETURN = TEST_CHECKOUT_CONFIG.portalReturnUrl;
 
 const makeApi = (
   prices: Record<string, Record<string, string>>,
@@ -68,12 +66,7 @@ const makeApi = (
     stripe: async () => fakeStripe,
     startMapPackBuild,
     newId: () => `00000000-0000-4000-8000-${(++ids).toString(16).padStart(12, '0')}`,
-    checkout: {
-      prices,
-      successUrl: 'https://web.test/checkout/done',
-      cancelUrl: 'https://web.test/checkout/cancel',
-      portalReturnUrl: PORTAL_RETURN,
-    },
+    checkout: { ...TEST_CHECKOUT_CONFIG, prices },
   });
 
 beforeAll(async () => {

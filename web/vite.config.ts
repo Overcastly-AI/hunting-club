@@ -1,3 +1,4 @@
+import { createRequire } from 'node:module';
 import tailwindcss from '@tailwindcss/vite';
 import react from '@vitejs/plugin-react';
 import { defineConfig } from 'vitest/config';
@@ -8,6 +9,11 @@ import { globalStylesheet } from './global-stylesheet';
 import { noEvalEntry } from './no-eval-entry';
 import { siteHead } from './site-head';
 import { themeBootstrap } from './theme-bootstrap';
+
+// Node loads the shared CommonJS coverage setup (Vite's config runner can't).
+const { vitestCoverage } = createRequire(import.meta.url)(
+  '../scripts/test-coverage/coverage.cjs',
+) as typeof import('../scripts/test-coverage/coverage.cjs');
 
 export default defineConfig({
   // Served under /app/ (the public site is at the root): asset URLs are /app/assets/….
@@ -27,5 +33,6 @@ export default defineConfig({
     environment: 'jsdom',
     globals: true,
     setupFiles: ['./src/__tests__/setup.ts'],
+    coverage: vitestCoverage(import.meta.dirname),
   },
 });

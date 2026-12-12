@@ -152,5 +152,10 @@ module.exports = defineConfig([
       ],
     },
   },
+  {
+    // Node loads the app's Jest config (Expo's preset gives Node globals to metro.config.js only).
+    files: ['app/jest.config.js'],
+    languageOptions: { globals: { __dirname: 'readonly' } },
+  },
   prettierConfig,
 ]);

@@ -1,7 +1,17 @@
+const { jestCoverage } = require('../scripts/test-coverage/coverage.cjs');
+
 /** Jest runs the TypeScript sources (stacks, config, Lambda handlers) through ts-jest. */
 module.exports = {
+  ...jestCoverage(__dirname),
   testEnvironment: 'node',
-  roots: ['<rootDir>/test'],
+  // Tests live in test/; the source folders are roots too so untested files count in coverage.
+  roots: [
+    '<rootDir>/test',
+    '<rootDir>/src',
+    '<rootDir>/lambda',
+    '<rootDir>/bin',
+    '<rootDir>/config',
+  ],
   testMatch: ['**/*.test.ts'],
   transform: { '^.+\\.ts$': ['ts-jest', { tsconfig: '<rootDir>/tsconfig.jest.json' }] },
   // Synthesizing bundles each Lambda with esbuild.
