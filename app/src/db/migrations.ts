@@ -647,6 +647,17 @@ ${outboxRebuild(OUTBOX_KINDS)}
 ALTER TABLE harvests ADD COLUMN club_upload TEXT CHECK (club_upload IN (${sqlList(CLUB_UPLOADS)}));
 `;
 
+/**
+ * The club switcher (job A19): the club the Club tab shows, by id, chosen there and kept on this
+ * phone (never the radio's: that stays `radio_club_id`, changed only by joining a club or Hunt
+ * with this club). And who made each club (its `createdBy`, from sync), so the Club tab knows when
+ * the account has made as many clubs as one may (CLUBS_PER_USER_MAX) before it asks.
+ */
+const currentClub = `
+ALTER TABLE app_state ADD COLUMN current_club_id TEXT;
+ALTER TABLE groups ADD COLUMN created_by TEXT;
+`;
+
 export const migrations: readonly Migration[] = [
   { version: 1, name: 'initial local schema', sql: initialSchema },
   { version: 2, name: 'map pack downloads', sql: mapPackDownloads },
@@ -679,4 +690,5 @@ export const migrations: readonly Migration[] = [
   { version: 29, name: 'club map packs by pack id', sql: clubMapPacksById },
   { version: 30, name: 'club details edits', sql: clubDetailsOutbox },
   { version: 31, name: 'harvest uploads', sql: harvestUploads },
+  { version: 32, name: 'current club', sql: currentClub },
 ];

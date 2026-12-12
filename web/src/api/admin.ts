@@ -1,49 +1,71 @@
 import {
   chooseClub,
   ClubApiRequestError,
+  isMyClub,
   isNoClubAccess,
   type ClubApiClient,
-  type ClubChoice,
   type ClubSession,
   type Member,
   type MemberProfileUpdate,
   type MyClub,
 } from '@huntclub/shared';
+import { keepForClub } from '../components/queryCache';
+import { isOffline } from '../components/useAsync';
+import { readClubChoice, writeClubChoice } from './clubChoiceStore';
 import { NoClubAccessError, NoClubError, type ClubApi } from './types';
 
 const administers = (m: MyClub) => m.membership.role === 'admin';
 
 /**
- * The admin pages' view of the shared club API client: "my club" is the first club the
- * signed-in person administers (from GET /me/clubs), and every call is about that club.
- * The choice is keyed to the signed-in account (the session's Cognito sub), so after a
- * sign-out another account never inherits it; forgetUser() drops it on sign-out. A 403 on
- * the club drops the choice and falls back to the account's own clubs (NoClubAccessError
- * when it has none).
+ * The admin pages' view of the shared club API client: "my club" is the club chosen in the club
+ * switcher (selectClub), kept on this device (clubChoiceStore), while the account is still in it;
+ * else the first club the signed-in person administers, else their first club (GET /me/clubs).
+ * Every call is about that club. The choice is keyed to the signed-in account (the session's
+ * Cognito sub), so after a sign-out another account never inherits it; forgetUser() drops it on
+ * sign-out. A 403 on the club, Leave club and Delete club drop the choice and fall back to the
+ * account's other clubs (NoClubAccessError after a 403 when it has none).
  */
 export function adminApi(client: ClubApiClient, session?: Pick<ClubSession, 'user'>): ClubApi {
   const currentUser = async () => (await session?.user())?.userId;
-  let choice: ClubChoice | null = null;
   let lookup: { userId: string | undefined; clubId: Promise<string | null> } | undefined;
+  /** The club every call is about, once known. */
+  let shown: string | null = null;
   // The signed-in person's membership per club, as GET /me/clubs (or their own update) gave it.
   const memberships = new Map<string, Member>();
-  const rememberMine = (mine: readonly MyClub[]) => {
+  /** The account's clubs as GET /me/clubs last listed them (the switcher's list offline). */
+  let listed: { userId: string | undefined; mine: readonly MyClub[] } | undefined;
+  const rememberMine = (userId: string | undefined, mine: readonly MyClub[]) => {
+    listed = { userId, mine };
     for (const m of mine) memberships.set(m.club.id, m.membership);
   };
+  /** Works with `clubId` from now on, and keeps the choice on this device. */
+  const choose = (userId: string | undefined, clubId: string) => {
+    writeClubChoice({ userId, clubId });
+    shown = clubId;
+    lookup = { userId, clubId: Promise.resolve(clubId) };
+  };
   const forget = () => {
-    choice = null;
+    writeClubChoice(null);
+    shown = null;
     lookup = undefined;
+    listed = undefined;
     memberships.clear();
   };
   const myClubId = async (): Promise<string | null> => {
     const userId = await currentUser();
     if (!lookup || lookup.userId !== userId) {
-      const stored = choice;
       const clubId: Promise<string | null> = client.listMyClubs().then(
         (mine) => {
-          rememberMine(mine);
-          choice = chooseClub(mine, userId, stored, administers);
-          return choice?.clubId ?? null;
+          rememberMine(userId, mine);
+          const stored = readClubChoice();
+          const choice = chooseClub(mine, userId, stored, administers);
+          // A choice made on this device stays kept; one no longer this account's goes. The
+          // account's first club is not written down, so the pages' cache keys (queryKey) stay
+          // the same until someone switches.
+          if (stored && (stored.userId !== userId || stored.clubId !== choice?.clubId))
+            writeClubChoice(null);
+          shown = choice?.clubId ?? null;
+          return shown;
         },
         (error: unknown) => {
           if (lookup?.clubId === clubId) lookup = undefined; // try again next time (e.g. back online)
@@ -98,10 +120,31 @@ export function adminApi(client: ClubApiClient, session?: Pick<ClubSession, 'use
     },
     async createClub(request) {
       const club = await client.createClub(request);
-      const userId = await currentUser();
-      choice = { userId, clubId: club.id };
-      lookup = { userId, clubId: Promise.resolve(club.id) };
+      choose(await currentUser(), club.id);
       return club;
+    },
+    async listMyClubs() {
+      const userId = await currentUser();
+      try {
+        rememberMine(userId, await client.listMyClubs());
+      } catch (error) {
+        // No connection: the clubs listed last, so another one can still be chosen.
+        if (!listed || listed.userId !== userId || !isOffline(error)) throw error;
+      }
+      return listed!.mine;
+    },
+    currentClubId() {
+      return shown ?? readClubChoice()?.clubId ?? null;
+    },
+    async selectClub(clubId) {
+      const userId = await currentUser();
+      // Only one of the account's own clubs: no club id from elsewhere is ever sent.
+      if (!listed || listed.userId !== userId || !isMyClub(listed.mine, clubId)) {
+        throw new NoClubAccessError();
+      }
+      // The first choice on this device: the club shown until now keeps what its pages loaded.
+      if (userId && shown && !readClubChoice()) keepForClub(userId, shown);
+      choose(userId, clubId);
     },
     forgetUser: forget,
     async deleteMyAccount() {
@@ -140,7 +183,7 @@ export function adminApi(client: ClubApiClient, session?: Pick<ClubSession, 'use
       const id = await myClubId();
       if (!id) return null;
       // Known from the club lookup, except just after createClub: then one fresh lookup.
-      if (!memberships.has(id)) rememberMine(await client.listMyClubs());
+      if (!memberships.has(id)) rememberMine(await currentUser(), await client.listMyClubs());
       return memberships.get(id) ?? null;
     },
     createInvite: (request) => changeClub((id) => client.createInvite(id, request)),

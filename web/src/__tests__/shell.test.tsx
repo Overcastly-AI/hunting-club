@@ -18,6 +18,7 @@ import { BILLING_ALERT_LABELS } from '../billingStatus';
 import { axeViolations } from '@huntclub/ui/testing/axe';
 import { STATUSES } from '../components/StatusBadge';
 import { accountIdentity } from '../shell/Account';
+import { CLUB_LABEL } from '../shell/ClubSwitcher';
 import { SHELL_VIEW_HEIGHT } from '../shell/layout';
 import { ADMIN_NAV_LABEL, TAB_BAR_LABEL } from '../shell/Shell';
 import { MORE_LABEL } from '../shell/tabBar';
@@ -229,7 +230,7 @@ describe('the club switcher', () => {
   it('names the club with its status and acreage, and opens a menu of the clubs', async () => {
     await renderSignedIn(sampleData(), '#/roster');
     const club = sampleData().club!;
-    const trigger = await screen.findByRole('button', { name: new RegExp(`^Club: `) });
+    const trigger = await screen.findByRole('button', { name: new RegExp(`^${CLUB_LABEL}: `) });
     expect(trigger.textContent).toContain(club.name);
     expect(trigger.textContent).toMatch(/· [\d,]+ acres$/);
     expect(trigger.querySelector('[data-slot="club-status-dot"]')).toBeTruthy();

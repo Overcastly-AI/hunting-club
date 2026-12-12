@@ -9,6 +9,7 @@ import { type ChannelSet, clubChannelSet, decodeJoinUrl } from '@huntclub/mesh';
 import {
   DEFAULT_LOCATION_POLICY,
   clubLocationPolicy,
+  pickCurrent,
   takeTurns,
   type TakeTurns,
   type Zone,
@@ -54,6 +55,8 @@ export type LocalClub = {
   locationPolicy: LocationPolicy;
   /** Show my exact location, the hunter's own choice for this club under Zone only. */
   showExact: boolean;
+  /** The account that made the club (its `createdBy`, from its last sync); null if not known. */
+  createdBy: string | null;
 };
 
 /** What a sync downloads for one club. */
@@ -145,6 +148,11 @@ export async function markClubLeft(db: SqlDatabase, clubId: string): Promise<voi
       clubId,
     );
     await saveClubMembers(tx, clubId, []);
+    // The Club tab falls back from it to a club still on (currentClubOf).
+    await tx.runAsync(
+      'UPDATE app_state SET current_club_id = NULL WHERE id = 1 AND current_club_id = ?',
+      clubId,
+    );
   });
 }
 
@@ -184,10 +192,10 @@ export async function saveClubSnapshot(
     await tx.runAsync(
       `INSERT INTO groups (id, kind, name, region, overdue_grace_minutes, location_policy,
                            my_user_id, my_role, subscription_status, entitlement_token,
-                           synced_at, updated_at)
-       VALUES (?, 'club', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                           synced_at, updated_at, created_by)
+       VALUES (?, 'club', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
        ON CONFLICT (id) DO UPDATE SET
-         name = excluded.name, region = excluded.region,
+         name = excluded.name, region = excluded.region, created_by = excluded.created_by,
          overdue_grace_minutes = excluded.overdue_grace_minutes,
          location_policy = excluded.location_policy,
          my_user_id = excluded.my_user_id, my_role = excluded.my_role,
@@ -208,6 +216,7 @@ export async function saveClubSnapshot(
       entitlement.token ?? null,
       now,
       ms(club.updatedAt) ?? now,
+      club.createdBy ?? null,
       flag(entitlement.featuresUntil !== undefined && entitlement.token === undefined),
     );
     // The club's properties as the cloud has them (a line saved before properties goes too).
@@ -277,6 +286,7 @@ type ClubRow = {
   region: string | null;
   location_policy: LocationPolicy | null;
   show_exact_location: number;
+  created_by: string | null;
 };
 
 /** The clubs saved here; `trustedKeys` verify their entitlements (default: the app's own). */
@@ -286,7 +296,7 @@ export async function loadClubs(
 ): Promise<LocalClub[]> {
   const rows = await db.getAllAsync<ClubRow>(
     `SELECT id, name, my_user_id, my_role, entitlement_token, pending_invite, synced_at,
-            overdue_grace_minutes, region, location_policy, show_exact_location
+            overdue_grace_minutes, region, location_policy, show_exact_location, created_by
      FROM groups WHERE kind = 'club' ORDER BY name, id`,
   );
   return rows.map((r) => ({
@@ -301,6 +311,7 @@ export async function loadClubs(
     region: r.region,
     locationPolicy: r.location_policy ?? DEFAULT_LOCATION_POLICY,
     showExact: r.show_exact_location === 1,
+    createdBy: r.created_by,
   }));
 }
 
@@ -650,7 +661,51 @@ export function radioClubOf<T extends { id: string }>(
   visible: readonly T[],
   pickedId: string | null,
 ): T | undefined {
-  return visible.find((club) => club.id === pickedId) ?? visible[0];
+  return pickCurrent(visible, (club) => club.id, pickedId);
+}
+
+/**
+ * The club the Club tab shows (the club switcher, job A19), by id: the one chosen there, or null.
+ * Never the radio's (loadRadioClubId): choosing a club to look at changes no channel.
+ */
+export async function loadCurrentClubId(db: SqlDatabase): Promise<string | null> {
+  const row = await db.getFirstAsync<{ current_club_id: string | null }>(
+    'SELECT current_club_id FROM app_state WHERE id = 1',
+  );
+  return row?.current_club_id ?? null;
+}
+
+/** Keeps the club the Club tab shows on this phone (works offline). */
+export async function saveCurrentClubId(db: SqlDatabase, clubId: string): Promise<void> {
+  await db.runAsync('UPDATE app_state SET current_club_id = ? WHERE id = 1', clubId);
+}
+
+/** Synced, then taken off its roster (left, deleted): kept on this phone for its radio only. */
+export const endedHere = (club: Pick<LocalClub, 'syncedAt' | 'role' | 'pendingInvite'>): boolean =>
+  club.syncedAt !== null && club.role === null && !club.pendingInvite;
+
+/**
+ * The club the Club tab shows: the one chosen in the switcher while it is still listed for the
+ * account, else the club the radio hunts with, else the first, a club still on before one that
+ * ended here; null with none. A club left or deleted drops the choice (markClubLeft), so the tab
+ * falls back the same way.
+ */
+export function currentClubOf<T extends LocalClub>(
+  visible: readonly T[],
+  chosenId: string | null,
+  radioId: string | null | undefined,
+): T | null {
+  const idOf = (club: T) => club.id;
+  return (
+    visible.find((club) => club.id === chosenId) ??
+    pickCurrent(
+      visible.filter((club) => !endedHere(club)),
+      idOf,
+      radioId ?? null,
+    ) ??
+    pickCurrent(visible, idOf, radioId ?? null) ??
+    null
+  );
 }
 
 /** What the radio uses of the clubs: the account's club, and channels it must never use. */

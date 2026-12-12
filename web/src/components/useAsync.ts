@@ -51,6 +51,11 @@ export interface AsyncOptions {
    * loads afresh behind it (stale-while-revalidate). Without a signed-in account, not cached.
    */
   cache?: string;
+  /**
+   * The cached value is the account's, not one club's (the club switcher's list): kept across a
+   * switch. Otherwise each club keeps its own (clubCacheScope).
+   */
+  accountWide?: boolean;
 }
 
 /** The club service could not be reached: keep what was loaded rather than an error. */
@@ -84,7 +89,7 @@ export function useAsync<T>(
   options: AsyncOptions = {},
 ): AsyncResult<T> {
   const userId = useSignedInUser()?.userId;
-  const key = options.cache && userId ? queryKey(userId, options.cache) : null;
+  const key = options.cache && userId ? queryKey(userId, options.cache, options.accountWide) : null;
   const cached = () => (key ? readCached<T>(key) : undefined);
   const last = useRef<CachedValue<T> | null>(null);
   const [state, setState] = useState<AsyncState<T>>(() => {

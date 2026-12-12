@@ -33,6 +33,7 @@ import {
 import { adminToolsOpen, entitlementOf } from './entitlement';
 import { editCopy } from './edit/copy';
 import { RefusedEdits } from './RefusedEdits';
+import { ClubSwitcher, CreateClubRow } from './ClubSwitcher';
 import { ResetClubKeySheet } from './ResetClubKeySheet';
 import { DeleteAccountSheet } from './DeleteAccountSheet';
 import { LocationSharing } from './LocationSharing';
@@ -44,7 +45,7 @@ import {
   MEMBERS_ROUTE,
   SIGN_IN_ROUTE,
 } from './routes';
-import type { LocalClub, PlanProperty } from './store';
+import { endedHere, type LocalClub, type PlanProperty } from './store';
 import type { InviteRefusal } from './sync';
 import { Alert, Badge, ListGroup, ListRow, ListRowIcon } from '../ui';
 import { openWebAdmin } from './webAdmin';
@@ -52,8 +53,8 @@ import { openWebAdmin } from './webAdmin';
 const copy = clubCopy.section;
 
 /**
- * Club mode on the Club tab: each club on this phone as a header (its name, your role, whether
- * its features are on) over its rows, then the club account's rows (Update club info, Sign out
+ * Club mode on the Club tab: the club switcher (with more than one club), then the club it shows as a header (its name, your role, whether its features are on) over its
+ * rows, then the club account's rows (Update club info, Create another club, Sign out
  * and Delete account, or Sign in). Rows, never full-width buttons. Sign in shows only while
  * signed out; a free hunter (no account) never sees Delete account.
  */
@@ -69,6 +70,7 @@ export function ClubSection({ now = Date.now }: { now?: () => number }) {
     inviteRefusals,
     radioClub,
     chooseRadioClub,
+    currentClub,
   } = useClub();
   const mapBehind = useClubMapBehind();
   const [busy, setBusy] = useState(false);
@@ -90,7 +92,9 @@ export function ClubSection({ now = Date.now }: { now?: () => number }) {
   return (
     <View style={styles.section}>
       {clubs.length === 0 ? <Text style={styles.body}>{copy.none}</Text> : null}
-      {clubs.map((club) => (
+      <ClubSwitcher />
+      {/* The club the switcher shows; the others are a tap away there. */}
+      {(currentClub ? [currentClub] : []).map((club) => (
         <ClubEntry
           key={club.id}
           club={club}
@@ -128,6 +132,8 @@ export function ClubSection({ now = Date.now }: { now?: () => number }) {
               onPress={() => void runSync()}
             />
           ) : null}
+          {/* The account's: Create another club, or the club limit in its place (job A19). */}
+          {signedIn ? <CreateClubRow key="create" /> : null}
           {signedIn ? (
             <ListRow
               key="signOut"
@@ -204,7 +210,7 @@ function ClubEntry({
   const styles = useStyles();
   // Synced and still on the roster: a club that took this account off keeps only its radio.
   const synced = club.syncedAt !== null && club.role !== null;
-  const offRoster = club.syncedAt !== null && club.role === null && !club.pendingInvite;
+  const offRoster = endedHere(club);
   const admin = signedIn && club.role === 'admin';
   const memberCount = useMemberCount(club);
   const membersDetail = memberCount ? copy.memberCount(memberCount) : undefined;

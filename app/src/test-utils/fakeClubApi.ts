@@ -1,5 +1,6 @@
 import { clubChannelSet, encodeJoinUrl, generatePartyChannelSet } from '@huntclub/mesh';
 import { seededRandom } from '@huntclub/mesh/testing';
+import { refuseOverClubLimit, routeClubCalls } from '@huntclub/shared/testing';
 import {
   type Zone,
   type ZoneCreate,
@@ -11,6 +12,8 @@ import {
   type ClubSecretPutRequest,
   ClubSecretPutRequestSchema,
   type ClubApiClient,
+  type ClubCreateRequest,
+  ClubCreateRequestSchema,
   type MapPack,
   mapPackKey,
   type Member,
@@ -204,7 +207,10 @@ export function fakeClubApi(
     properties?: Property[];
     /** Shorthand for one property named after the club with this line (PROPERTY_ID). */
     boundary?: Polygon;
-    /** The club's stands (Creek Stand and Ridge Ladder by default; none for a club not yet set up). */
+    /**
+     * The club's stands (Creek Stand and Ridge Ladder by default, none for another `clubId`; none
+     * for a club not yet set up).
+     */
     stands?: Stand[];
     /** Already on the club's roster (no invite needed). */
     onRoster?: boolean;
@@ -218,10 +224,16 @@ export function fakeClubApi(
     zoneOnlyWaits?: number;
     /** The club refuses a harvest upload with this code (e.g. forbidden: membership not active). */
     harvestRefusal?: ClubApiError;
+    /** Another club than Oak Ridge (CLUB_ID): its id and name (fakeClubsApi). */
+    clubId?: string;
+    name?: string;
+    /** The account that made the club (none by default). */
+    createdBy?: string;
   } = {},
 ) {
+  const clubId = options.clubId ?? CLUB_ID;
   const member: Member = {
-    clubId: CLUB_ID,
+    clubId,
     userId: USER_ID,
     displayName: 'Max',
     initials: 'MX',
@@ -245,8 +257,9 @@ export function fakeClubApi(
       return value();
     });
   const club: Club = {
-    id: CLUB_ID,
-    name: 'Oak Ridge',
+    id: clubId,
+    name: options.name ?? 'Oak Ridge',
+    ...(options.createdBy ? { createdBy: options.createdBy } : {}),
     region: 'US',
     overdueGraceMinutes: 30,
     createdAt: ISO,
@@ -261,7 +274,9 @@ export function fakeClubApi(
     if (!found) throw new ClubApiRequestError('not_found', 404);
     return found;
   };
-  const stands: Stand[] = options.stands ?? [stand(1, 'Creek Stand'), stand(2, 'Ridge Ladder')];
+  // Another club (`clubId`) has none by default: the sample stands' ids are Oak Ridge's.
+  const stands: Stand[] =
+    options.stands ?? (options.clubId ? [] : [stand(1, 'Creek Stand'), stand(2, 'Ridge Ladder')]);
   const zones: Zone[] = (options.zones ?? []).map((a) => ({ ...a }));
   /** The harvests members shared with the club (createHarvest). */
   const harvests: Harvest[] = [];
@@ -429,7 +444,7 @@ export function fakeClubApi(
     getEntitlement: offline(() =>
       TEST_ENTITLEMENT.sign(
         {
-          clubId: CLUB_ID,
+          clubId,
           status: 'active' as const,
           ...(options.featuresUntil ? { featuresUntil: options.featuresUntil } : {}),
         },
@@ -506,7 +521,8 @@ export function fakeClubApi(
       throw new ClubApiRequestError('forbidden', 403);
     }),
   } satisfies ClubApiClient;
-  return api;
+  // The club it serves, for fakeClubsApi.
+  return Object.assign(api, { club });
 }
 
 /**
@@ -538,6 +554,34 @@ function keptOrCounted(
   if (proposed !== undefined && !places.some((p) => p.meshId === proposed)) return proposed;
   const counted = places.map((p) => p.meshId).filter((id) => !isDerivedMeshId(id));
   return Math.max(from, ...counted) + 1;
+}
+
+/**
+ * The club service for an account in several clubs (the club switcher, job A19), each a
+ * fakeClubApi with its own `clubId`: a call about a club goes to that club's, GET /me/clubs lists
+ * them all, and Create club adds a club made by USER_ID, its admin, up to the club limit.
+ */
+export function fakeClubsApi(...clubs: ReturnType<typeof fakeClubApi>[]) {
+  const first = clubs[0]!;
+  const forClub = (clubId: unknown) => clubs.find((c) => c.club.id === clubId) ?? first;
+  return {
+    ...routeClubCalls(first, forClub, () => clubs),
+    createClub: jest.fn(async (request: ClubCreateRequest) => {
+      refuseOverClubLimit(
+        clubs.map((c) => c.club),
+        USER_ID,
+      );
+      const added = fakeClubApi({
+        clubId: `00000000-0000-4000-8000-00000000c${String(clubs.length).padStart(3, '0')}`,
+        name: ClubCreateRequestSchema.parse(request).club.name,
+        createdBy: USER_ID,
+        admin: true,
+        onRoster: true,
+      });
+      clubs.push(added);
+      return added.club;
+    }),
+  } satisfies ClubApiClient;
 }
 
 /** A session stub: signed in (as `userId`, USER_ID by default) or not, no network. */

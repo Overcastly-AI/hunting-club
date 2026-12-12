@@ -1,5 +1,5 @@
 import { defaultRandom } from '@huntclub/mesh';
-import { fakeIdToken } from '@huntclub/shared/testing';
+import { fakeIdToken, refuseOverClubLimit, routeClubCalls } from '@huntclub/shared/testing';
 import {
   SAMPLE_CLUB_ID,
   SAMPLE_PROPERTY,
@@ -9,6 +9,7 @@ import {
 import {
   formatAcres,
   type AuthTokens,
+  DAY_MS,
   ClubApiRequestError,
   clubPlanState,
   entitlementFor,
@@ -97,6 +98,11 @@ export interface FakeClubData {
   operator?: boolean;
   /** The site's contact messages, as the site-forms Lambda stored them (operators read them). */
   contactMessages?: ContactMessageRecord[];
+  /**
+   * The signed-in person's other clubs (job A19), each as the club service keeps it, listed by
+   * GET /me/clubs after this one. Create club with a club already here adds one.
+   */
+  otherClubs?: FakeClubData[];
 }
 
 const CLUB = SAMPLE_CLUB_ID;
@@ -215,6 +221,63 @@ export function sampleData(): FakeClubData {
   };
 }
 
+/** Job A19's other clubs: an id each, and their names. */
+export const OTHER_CLUBS = [
+  { id: '9a1b2c3d-4e5f-4a6b-8c7d-0e1f2a3b4c01', name: 'Cedar Bottom Lease' },
+  { id: '9a1b2c3d-4e5f-4a6b-8c7d-0e1f2a3b4c02', name: 'Pine Hollow Camp' },
+] as const;
+
+/**
+ * Another club the sample admin is in (job A19), as `role`: Cedar Bottom Lease shares the sample's
+ * ground under its own name and plan; Pine Hollow Camp is new, with no property line yet.
+ * `created`: the sample admin made it (it counts against CLUBS_PER_USER_MAX).
+ */
+export function otherClub(
+  which: 0 | 1,
+  role: Member['role'],
+  created: boolean,
+  now = Date.now(),
+): FakeClubData {
+  const data = sampleData();
+  const { id, name } = OTHER_CLUBS[which];
+  const [me, ...others] = data.members.map((m): Member => ({ ...m, clubId: id }));
+  // Someone else runs the club when the sample admin is only a member.
+  const members = [
+    { ...me!, role },
+    ...others.map((m, i) => (i === 0 && role !== 'admin' ? { ...m, role: 'admin' as const } : m)),
+  ];
+  const club = {
+    ...data.club!,
+    id,
+    name,
+    ...(created ? { createdBy: me!.userId } : {}),
+  };
+  if (which === 1)
+    return {
+      ...data,
+      club,
+      members,
+      properties: [],
+      stands: [],
+      zones: [],
+      mapPacks: [],
+      harvests: [],
+      subscription: null,
+    };
+  return {
+    ...data,
+    club,
+    members,
+    mapPacks: [],
+    subscription: {
+      ...data.subscription!,
+      clubId: id,
+      interval: 'year',
+      paidThrough: new Date(now + 200 * DAY_MS).toISOString(),
+    },
+  };
+}
+
 /** The second property `withSecondProperty` gives the sample club: a small lease east of it. */
 export const SECOND_PROPERTY = {
   name: 'Pine Lease',
@@ -288,8 +351,52 @@ function answerAfter(client: ClubApiClient, ms: number): ClubApiClient {
   ) as unknown as ClubApiClient;
 }
 
-/** The fake club service answering at once. */
+/** The calls about no one club (the account's, the plans, the operator's): never routed by club. */
+/** A club the signed-in person has just created beside the ones they are in. */
+const newClubData = (plans: Plan[]): FakeClubData => ({
+  club: null,
+  members: [],
+  invites: [],
+  properties: [],
+  stands: [],
+  zones: [],
+  subscription: null,
+  plans,
+  harvests: [],
+  mapPacks: [],
+});
+
+/**
+ * The fake club service over `data` and its `otherClubs`: each call about a club goes to that
+ * club's data (its first argument, the club id); GET /me/clubs lists them all; Create club adds a
+ * club once one is here, up to CLUBS_PER_USER_MAX of the signed-in person's own (club_limit).
+ */
 function instantClubClient(data: FakeClubData): ClubApiClient {
+  const own = oneClubClient(data);
+  const clients = new Map<FakeClubData, ClubApiClient>([[data, own]]);
+  const clientOf = (club: FakeClubData) => {
+    if (!clients.has(club)) clients.set(club, oneClubClient(club));
+    return clients.get(club)!;
+  };
+  const others = () => data.otherClubs ?? [];
+  const forClub = (clubId: unknown) =>
+    clientOf(others().find((other) => other.club?.id === clubId) ?? data);
+  return {
+    ...routeClubCalls(own, forClub, () => [data, ...others()].map(clientOf)),
+    async createClub(request) {
+      if (!data.club) return own.createClub(request);
+      const clubs = [data, ...others()].flatMap((c) => (c.club ? [c.club] : []));
+      refuseOverClubLimit(clubs, SIGNED_IN.userId);
+      const added = newClubData(data.plans);
+      const club = await clientOf(added).createClub(request);
+      data.otherClubs = [...others(), added];
+      return club;
+    },
+  };
+}
+
+/** The fake club service of one club, answering at once. */
+function oneClubClient(data: FakeClubData): ClubApiClient {
   let channelKey = base64(defaultRandom(32));
   const admin = () => data.members.find((m) => m.role === 'admin')!;
   const clubOrThrow = () => {
@@ -357,7 +464,16 @@ function instantClubClient(data: FakeClubData): ClubApiClient {
       });
       return { packId: packFields(n, '').id, tiles: estimate.tiles, bytes: estimate.bytes };
     },
-    listMyClubs: async () => (data.club ? [{ club: clubView(), membership: admin() }] : []),
+    // The signed-in person's own membership (a test club without them: its first admin's).
+    listMyClubs: async () =>
+      data.club
+        ? [
+            {
+              club: clubView(),
+              membership: data.members.find((m) => m.userId === SIGNED_IN.userId) ?? admin(),
+            },
+          ]
+        : [],
     // Signed in as the club's (first) admin, held to the club service's rule (clubHoldsAdmin).
     async deleteMyAccount() {
       if (!data.club) return;
@@ -375,11 +491,17 @@ function instantClubClient(data: FakeClubData): ClubApiClient {
     async createClub(request) {
       const { club, admin: profile } = ClubCreateRequestSchema.parse(request);
       const now = new Date().toISOString();
-      data.club = { id: crypto.randomUUID(), ...club, createdAt: now, updatedAt: now };
+      data.club = {
+        id: crypto.randomUUID(),
+        ...club,
+        createdBy: SIGNED_IN.userId,
+        createdAt: now,
+        updatedAt: now,
+      };
       data.members = [
         {
           clubId: data.club.id,
-          userId: crypto.randomUUID(),
+          userId: SIGNED_IN.userId,
           role: 'admin',
           ...profile,
           createdAt: now,

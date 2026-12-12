@@ -5,6 +5,7 @@
  */
 import type { MyClub } from './api';
 import { ClubApiRequestError } from './apiClient';
+import { CLUBS_PER_USER_MAX } from './limits';
 
 /** A club picked by one account, keyed to that account (Cognito sub). */
 export interface ClubChoice {
@@ -17,21 +18,55 @@ export const isMyClub = (mine: readonly MyClub[], clubId: string): boolean =>
   mine.some((m) => m.club.id === clubId);
 
 /**
- * The club this account works with: the stored choice if it is this account's and still
- * one of its clubs (that pass `eligible`), otherwise the account's first eligible club,
- * otherwise null. Another account's choice, or a club the account left, is dropped.
+ * The one item of `items` to work with: the one chosen on this device (`chosenId`) while it is
+ * still listed, else the first `prefer` picks, else the first; undefined with none. The web
+ * admin's club, the app's current club on the Club tab and the club its radio hunts with.
+ */
+export function pickCurrent<T>(
+  items: readonly T[],
+  idOf: (item: T) => string,
+  chosenId: string | null | undefined,
+  prefer?: (item: T) => boolean,
+): T | undefined {
+  return (
+    items.find((item) => idOf(item) === chosenId) ??
+    (prefer ? items.find(prefer) : undefined) ??
+    items[0]
+  );
+}
+
+/**
+ * The club this account works with: the stored choice if it is this account's and still one of
+ * its clubs, otherwise the first that `prefer` picks (the web admin: one it administers),
+ * otherwise its first club, otherwise null. Another account's choice, or a club the account
+ * left, is dropped.
  */
 export function chooseClub(
   mine: readonly MyClub[],
   userId: string | undefined,
   stored: ClubChoice | null,
-  eligible: (club: MyClub) => boolean = () => true,
+  prefer?: (club: MyClub) => boolean,
 ): ClubChoice | null {
-  const allowed = mine.filter(eligible);
-  if (stored && stored.userId === userId && isMyClub(allowed, stored.clubId)) return stored;
-  const first = allowed[0];
-  return first ? { userId, clubId: first.club.id } : null;
+  const chosen = stored && stored.userId === userId ? stored.clubId : null;
+  const club = pickCurrent(mine, (m) => m.club.id, chosen, prefer);
+  return club ? { userId, clubId: club.club.id } : null;
 }
+
+/**
+ * How many of `clubs` the account `userId` created (each club's `createdBy`): what counts against
+ * CLUBS_PER_USER_MAX that this device can see. A club it created and later deleted still counts on
+ * the club service, which says so with `club_limit` when the form is sent.
+ */
+export const clubsCreatedBy = (
+  clubs: readonly { createdBy?: string | null | undefined }[],
+  userId: string | undefined,
+): number => (userId === undefined ? 0 : clubs.filter((club) => club.createdBy === userId).length);
+
+/** True when the account already created CLUBS_PER_USER_MAX of the clubs it is in: no Create. */
+export const atClubLimit = (
+  clubs: readonly { createdBy?: string | null | undefined }[],
+  userId: string | undefined,
+): boolean => clubsCreatedBy(clubs, userId) >= CLUBS_PER_USER_MAX;
 
 /** Which account a club saved on a device belongs to (from its last sync). */
 export interface SavedClubOwner {

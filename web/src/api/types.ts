@@ -17,6 +17,7 @@ import type {
   Member,
   MemberAccessUpdate,
   MemberProfileUpdate,
+  MyClub,
   Property,
   PropertyCreate,
   PropertyUpdate,
@@ -58,6 +59,18 @@ export class NoClubAccessError extends Error {
  */
 export interface ClubApi {
   getClub(): Promise<Club | null>;
+  /**
+   * Every club the signed-in person belongs to, with their membership (GET /me/clubs): the club
+   * switcher's list. With no connection, the clubs listed last.
+   */
+  listMyClubs(): Promise<readonly MyClub[]>;
+  /** The club chosen on this device (the club switcher), if any; no call. */
+  currentClubId(): string | null;
+  /**
+   * Club switcher: works with another of the account's clubs from now on, kept on this device.
+   * Needs no connection (it is one of the clubs listed already); the radio is never touched.
+   */
+  selectClub(clubId: string): Promise<void>;
   /** Forgets everything kept for the signed-in account (its selected club). On sign-out. */
   forgetUser(): void;
   /**

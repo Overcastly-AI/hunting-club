@@ -1,4 +1,4 @@
-import type { Club, Member, Subscription } from '@huntclub/shared';
+import type { Club, Member, MyClub, Subscription } from '@huntclub/shared';
 import { createContext, useContext } from 'react';
 import type { ClubApi } from '../api/types';
 import { isOffline, useAsync, type AsyncResult } from '../components/useAsync';
@@ -29,6 +29,19 @@ export function useShellClub(api: ClubApi): AsyncResult<ShellClub> {
     [api],
     { keepLastOn: isOffline, cache: 'shell', what: 'your club' },
   );
+}
+
+/**
+ * Every club the account is in, with its role (the club switcher's list): kept for the account,
+ * not per club, so it shows at once after a switch and, offline, the last list.
+ */
+export function useMyClubs(api: ClubApi): AsyncResult<readonly MyClub[]> {
+  return useAsync(() => api.listMyClubs(), [api], {
+    keepLastOn: isOffline,
+    cache: 'myClubs',
+    accountWide: true,
+    what: 'your clubs',
+  });
 }
 
 /** Lets a page tell the shell the club changed (e.g. just created), so it reloads. */
