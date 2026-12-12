@@ -1,16 +1,18 @@
+import { createRequire } from 'node:module';
 import tailwindcss from '@tailwindcss/vite';
 import { defineConfig } from 'vitest/config';
+import {
+  CLIENT_MODE,
+  FORMS_SCRIPT_ENTRY,
+  JOIN_SCRIPT_ENTRY,
+  MENU_SCRIPT_ENTRY,
+  PAGE_VIEW_SCRIPT_ENTRY,
+} from './src/buildEntries';
 
-/** `vite build --mode client`: the browser scripts (the header menu's, the forms', the visit count's and /join's). */
-export const CLIENT_MODE = 'client';
-/** Entry of the /join page script; the prerender finds its built file in the manifest. */
-export const JOIN_SCRIPT_ENTRY = 'src/join/main.ts';
-/** Entry of the header menu's script, on every page. */
-export const MENU_SCRIPT_ENTRY = 'src/menu/main.ts';
-/** Entry of the site forms' script (the beta list and contact forms), on every page. */
-export const FORMS_SCRIPT_ENTRY = 'src/forms/main.ts';
-/** Entry of the visit count script (launch order B2), on every page and /join. */
-export const PAGE_VIEW_SCRIPT_ENTRY = 'src/analytics/main.ts';
+// Node loads the shared CommonJS coverage setup (Vite's config runner can't).
+const { vitestCoverage } = createRequire(import.meta.url)(
+  '../scripts/test-coverage/coverage.cjs',
+) as typeof import('../scripts/test-coverage/coverage.cjs');
 
 /**
  * Two builds. First `--mode client` bundles the menu and /join scripts into dist/assets (with a
@@ -52,5 +54,5 @@ export default defineConfig(({ mode }) => ({
         },
   // Workspace packages are TypeScript sources: bundle them rather than import them at run time.
   ssr: { noExternal: [/^@huntclub\//] },
-  test: { environment: 'node', globals: true },
+  test: { environment: 'node', globals: true, coverage: vitestCoverage(import.meta.dirname) },
 }));
